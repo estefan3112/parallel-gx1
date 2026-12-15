@@ -9,6 +9,12 @@
 
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
 
+/* Whether a CPU address is in a GameCube's main memory, as the game maps it */
+static int in_main_ram(uint32_t address)
+{
+  return address >= 0x80000000u && address < 0x81800000u;
+}
+
 /* 4:3 and 16:9 as single floats */
 #define ASPECT_4_3 0x3FAAAAABu
 #define ASPECT_16_9 0x3FE38E39u
@@ -5133,11 +5139,6 @@ static const patch_manager_write_t g4be08_fast_io[] = {
     {G4BE08_FIO_TRAP, 0x4A8CCCA0u, 0x00000000u},
 };
 
-static int g4be08_in_ram(uint32_t address)
-{
-  return address >= 0x80000000u && address < 0x81800000u;
-}
-
 /* The disc's bytes the routine would read: from the open file's start, the length within the
  * file as the SDK checks it (which allows the last read's rounding up). Read into to. */
 static int g4be08_read_file(uint8_t *to, uint32_t reader, uint32_t offset, uint32_t length)
@@ -5158,7 +5159,7 @@ static uint32_t g4be08_fast_header(uint32_t *gpr, uint32_t lr)
   const uint32_t length = (gpr[5] + 31u) & ~31u;
   uint8_t *const to = patch_manager_main_ram(gpr[4], length);
 
-  if (!g4be08_in_ram(reader) || !to || !g4be08_read_file(to, reader, gpr[6], length))
+  if (!in_main_ram(reader) || !to || !g4be08_read_file(to, reader, gpr[6], length))
     return G4BE08_FIO_READ;
   patch_manager_main_ram_written(gpr[4], length);
   patch_manager_write32(reader + 0x34u, reader);
@@ -5181,10 +5182,10 @@ static uint32_t g4be08_fast_file(uint32_t *gpr)
   uint32_t count;
   uint8_t *to;
 
-  if (!g4be08_in_ram(reader) || !g4be08_in_ram(gpr[28]))
+  if (!in_main_ram(reader) || !in_main_ram(gpr[28]))
     return G4BE08_FIO_READ;
   file = patch_manager_read32(gpr[28]);
-  if (!g4be08_in_ram(file))
+  if (!in_main_ram(file))
     return G4BE08_FIO_READ;
   copy = patch_manager_read32(file);
   if (copy > 7u)
@@ -6696,6 +6697,121 @@ static const patch_manager_write_t gpne08_120fps[] = {
     {0x80070F10u, 0x60000000u, 0x901D0000u}
 };
 
+/* GPNE08's Fast I/O. The game loads its files on a thread of its own that runs one step a
+ * frame: a part of a file, at most 0x80000 bytes, read into a buffer at 0x80380000, waited for,
+ * copied to its place (into main memory, or into ARAM through the ARAM queue), and counted, at
+ * least three steps a part. Its one read of the disc for this calls the trap instead, which
+ * brings the part (up to GPNE08_FIO_MOST bytes) from the disc image straight to its place,
+ * counted as the copy counts it, the thread going on in the same step to what follows the copy.
+ * Where the trap cannot (no disc, or a reader or a file it does not know) the SDK's routine runs
+ * as it always does. The streamed sound has its own reads, left to the drive. */
+#define GPNE08_FIO_READ 0x801061ACu
+/* the trap, below the executable, between the Unlocked FPS routines and their variables */
+#define GPNE08_FIO_TRAP 0x80002D00u
+/* the return of the read, and the thread's step after a part is copied: counts it, and finishes
+ * the file or starts the next part. That step has the file's number in r10. */
+#define GPNE08_FIO_LOADER 0x8007B394u
+#define GPNE08_FIO_COPIED 0x8007B41Cu
+/* the files being loaded, by number, each where its entry is: the kind of copy the entry's
+ * first word; the copy routines by kind, 4 bytes each, and the two of them */
+#define GPNE08_FIO_FILES 0x8018A6D8u
+#define GPNE08_FIO_COPIES 0x801735C4u
+#define GPNE08_FIO_TO_RAM 0x8007AE7Cu
+#define GPNE08_FIO_TO_ARAM 0x8007AF24u
+/* the bytes copied, 12 bytes for each counter: to main memory at +4, to ARAM at +8 */
+#define GPNE08_FIO_COUNTS 0x8018A6E8u
+/* the reader: its flags (0x08000000 once a read brought other than the part), its open file
+ * (the SDK's, the start on the disc and the length in it), what is left of the file, the part
+ * being read, the place, and a word with the counter's number and the file's */
+#define GPNE08_FIO_FLAGS 0x00u
+#define GPNE08_FIO_FILE 0x0Cu
+#define GPNE08_FIO_FILE_START 0x3Cu
+#define GPNE08_FIO_FILE_LENGTH 0x40u
+#define GPNE08_FIO_LEFT 0x58u
+#define GPNE08_FIO_PART 0x5Cu
+#define GPNE08_FIO_TO 0x64u
+#define GPNE08_FIO_NUMBERS 0x9Cu
+/* the most of a file one call brings in, a whole number of the game's parts */
+#define GPNE08_FIO_MOST 0x200000u
+
+static const patch_manager_write_t gpne08_fast_io[] = {
+    {0x8007B390u, 0x4BF87971u, 0x4808AE1Du}, {GPNE08_FIO_TRAP, 0x481034ACu, 0x00000000u},
+};
+
+/* A part of the file, to its place: into main memory the bytes the copy would make, into ARAM
+ * those rounded up to 32 as the ARAM queue copies them. r31 holds the reader, r3 its open
+ * file, r6 the part's offset in the file, r10 the file's number. */
+static uint32_t gpne08_fast_file(uint32_t *gpr)
+{
+  const uint32_t reader = gpr[31];
+  uint32_t numbers;
+  uint32_t file;
+  uint32_t copy;
+  uint32_t left;
+  uint32_t part;
+  uint32_t length;
+  uint32_t place;
+  uint32_t count;
+  uint32_t file_length;
+  uint8_t *to;
+
+  if (!in_main_ram(reader) || gpr[3] != reader + GPNE08_FIO_FILE)
+    return GPNE08_FIO_READ;
+  numbers = patch_manager_read32(reader + GPNE08_FIO_NUMBERS);
+  if (gpr[10] != ((numbers >> 16) & 0xFFu))
+    return GPNE08_FIO_READ;
+  file = patch_manager_read32(GPNE08_FIO_FILES + gpr[10] * 4u);
+  if (!in_main_ram(file))
+    return GPNE08_FIO_READ;
+  copy = patch_manager_read32(file);
+  if (copy > 3u)
+    return GPNE08_FIO_READ;
+  copy = patch_manager_read32(GPNE08_FIO_COPIES + copy * 4u);
+  left = patch_manager_read32(reader + GPNE08_FIO_LEFT);
+  if (!left || left > 0x01800000u)
+    return GPNE08_FIO_READ;
+  part = left < GPNE08_FIO_MOST ? left : GPNE08_FIO_MOST;
+  place = patch_manager_read32(reader + GPNE08_FIO_TO);
+  count = GPNE08_FIO_COUNTS + (numbers >> 24) * 12u;
+  if (copy == GPNE08_FIO_TO_RAM)
+  {
+    length = part;
+    count += 4u;
+    to = patch_manager_main_ram(place, length);
+  }
+  else if (copy == GPNE08_FIO_TO_ARAM)
+  {
+    length = (part + 31u) & ~31u;
+    count += 8u;
+    to = patch_manager_aram(place, length);
+  }
+  else
+    return GPNE08_FIO_READ;
+  /* the disc's bytes the read would bring, within the file as the SDK checks it */
+  file_length = patch_manager_read32(reader + GPNE08_FIO_FILE_LENGTH);
+  if (!to || gpr[6] > file_length || length > file_length + 32u - gpr[6] ||
+      !patch_manager_read_image(
+          to, (uint64_t)patch_manager_read32(reader + GPNE08_FIO_FILE_START) + gpr[6], length))
+    return GPNE08_FIO_READ;
+  if (copy == GPNE08_FIO_TO_RAM)
+    patch_manager_main_ram_written(place, length);
+  patch_manager_write32(count, patch_manager_read32(count) + length);
+  patch_manager_write32(reader + GPNE08_FIO_PART, part);
+  /* the read's callback marks a read that brought other than the part: the last part of a file
+   * whose length is not a multiple of 32 */
+  if (part & 31u)
+    patch_manager_write32(reader + GPNE08_FIO_FLAGS,
+                          patch_manager_read32(reader + GPNE08_FIO_FLAGS) | 0x08000000u);
+  return GPNE08_FIO_COPIED;
+}
+
+static uint32_t gpne08_trap(uint32_t *gpr, uint32_t lr)
+{
+  if (lr == GPNE08_FIO_LOADER)
+    return gpne08_fast_file(gpr);
+  return GPNE08_FIO_READ;
+}
+
 static const patch_manager_patch_t gpne08_patches[] = {
     {gpne08_60fps, "dolphin_patch_gpne08_60fps", "Unlocked FPS",
      "Draws 60, 90 or 120 pictures per second at the same game speed. The game itself runs "
@@ -6709,12 +6825,14 @@ static const patch_manager_patch_t gpne08_patches[] = {
      PATCH_MANAGER_FIELD_CPU | PATCH_MANAGER_FAST_GPU, "90", "90", 90},
     {gpne08_120fps, "dolphin_patch_gpne08_60fps", NULL, NULL, COUNT(gpne08_120fps),
      PATCH_MANAGER_FIELD_CPU | PATCH_MANAGER_FAST_GPU, "120", "120", 120},
+    {gpne08_fast_io, "dolphin_patch_gpne08_fast_io", "Fast I/O", FAST_IO_INFO,
+     COUNT(gpne08_fast_io), PATCH_MANAGER_IMAGE_READ},
 };
 
 /* Sorted by game ID */
 static const patch_manager_game_t games[] = {
     {g4be08_patches, "G4BE08", COUNT(g4be08_patches), G4BE08_FIO_TRAP, g4be08_trap},
-    {gpne08_patches, "GPNE08", COUNT(gpne08_patches), 0, NULL},
+    {gpne08_patches, "GPNE08", COUNT(gpne08_patches), GPNE08_FIO_TRAP, gpne08_trap},
 };
 
 static const patch_manager_game_t *s_selected_game;
