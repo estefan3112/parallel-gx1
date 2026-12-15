@@ -20,12 +20,13 @@ static int in_main_ram(uint32_t address)
 #define ASPECT_16_9 0x3FE38E39u
 
 /* Every game's Fast I/O says the same thing */
-#define FAST_IO_INFO                                                                         \
-  "Reads the game's files from the disc image at once instead of through the emulated "      \
-  "drive, so loading is as fast as the disk the image is on, byte for byte what the drive "   \
-  "would bring. 'Speed Up Disc Transfer' still paces what this does not cover, such as "      \
-  "streamed sound and video. Savestates, netplay and run-ahead need it the same on both "     \
-  "sides. Restart content to take effect."
+#define FAST_IO_INFO                                                                      \
+  "Reads the game's files from the disc image at once instead of through the emulated "   \
+  "drive, byte for byte what the drive would bring, and cuts the waits the game adds to " \
+  "its loads and to reading the memory card, such as a loading message held on screen. " \
+  "'Speed Up Disc Transfer' still paces what this does not cover, such as streamed "      \
+  "sound and video. Savestates, netplay and run-ahead need it the same on both sides. "   \
+  "Restart content to take effect."
 
 /* G4BE08 (NTSC-U). The letterbox is the bars drawn over the picture each frame, the HUD's own
  * pair of bar sprites made at room start, and a letterbox mode that clips the 3D render to the
@@ -5134,9 +5135,18 @@ static const patch_manager_write_t g4be08_selfshadow[] = {
 /* the trap, in the high memory */
 #define G4BE08_FIO_TRAP 0x817F8000u
 
+/* The memory card's waits. The card task's check of the save slots looks at one slot a frame,
+ * twenty frames, though each look is the SDK's open of a file in the card's directory, already
+ * read: a slot with no file goes on to the next in the same step,
+ *   addi r9,r9,1; stb r9,0x1D(r31); b <the next slot>
+ * and a slot with one reads it as before. Loading the system data at boot shows a message and
+ * keeps it 30 frames however soon the data is read: it is not shown, and is kept for none. */
 static const patch_manager_write_t g4be08_fast_io[] = {
     {0x800C4540u, 0x49733AC1u, 0x48000761u}, {0x800C3D04u, 0x497342FDu, 0x48000F9Du},
     {G4BE08_FIO_TRAP, 0x4A8CCCA0u, 0x00000000u},
+    {0x817F8010u, 0x39290001u, 0x00000000u}, {0x817F8014u, 0x993F001Du, 0x00000000u},
+    {0x817F8018u, 0x4A8153F0u, 0x00000000u}, {0x8000D4D8u, 0x497EAB38u, 0x480001B8u},
+    {0x8000C5F8u, 0x38000000u, 0x3800001Eu}, {0x8000C618u, 0x60000000u, 0x48001A39u},
 };
 
 /* The disc's bytes the routine would read: from the open file's start, the length within the
