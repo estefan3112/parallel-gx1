@@ -167,8 +167,9 @@ void PatchFixedFunctions(Core::System& system)
   Patch(system, Gecko::HLE_TRAMPOLINE_ADDRESS, "GeckoHandlerReturnTrampoline");
 
   // The Patch Manager's trap, where a patch turned on calls it
-  if (patch_manager_trap_wanted(SConfig::GetInstance().GetGameID().c_str()))
-    Patch(system, PATCH_MANAGER_TRAP, "PatchManagerTrap");
+  const u32 trap = patch_manager_trap_address(SConfig::GetInstance().GetGameID().c_str());
+  if (trap)
+    Patch(system, trap, "PatchManagerTrap");
 }
 
 void PatchFunctions(Core::System& system)

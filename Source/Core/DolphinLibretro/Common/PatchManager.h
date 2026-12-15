@@ -24,8 +24,8 @@ extern "C" {
  * 60 fields a second */
 #define PATCH_MANAGER_FIELD_CPU 8u
 /* The patch has the game's reads of the disc done by the core at once, from the disc image,
- * in the call (Fast I/O): its writes call the trap at PATCH_MANAGER_TRAP, which the core sets
- * while the patch is on */
+ * in the call (Fast I/O): its writes call the game's trap, which the core sets while the patch
+ * is on */
 #define PATCH_MANAGER_IMAGE_READ 16u
 
 /* The free memory below a GameCube executable, where a patch keeps code of its own: the
@@ -40,12 +40,6 @@ extern "C" {
  * written as the memory below the executable is */
 #define PATCH_MANAGER_HIGH_MEMORY_BEGIN 0x817F4000u
 #define PATCH_MANAGER_HIGH_MEMORY_END 0x817FA000u
-
-/* The core's trap, in the high memory: a game's patch calls it in place of the game's own read
- * of the disc, and patch_manager_trap does the read there and then. The word at the address
- * branches to the game's own routine, so that where the trap is not set (a savestate taken with
- * the patch on, loaded with it off) the game reads the disc itself. */
-#define PATCH_MANAGER_TRAP 0x817F8000u
 
 /* One 32-bit write, made only while the address holds the original word:
  * another revision of the game, or a word the game has replaced, is left alone.
@@ -76,11 +70,20 @@ typedef struct patch_manager_patch
   unsigned fields;
 } patch_manager_patch_t;
 
+/* A game's trap: a word in memory the game leaves alone, which a game's patch calls in place of
+ * the game's own read of the disc, and the core sets to call the game's routine with the
+ * registers and the return address, there and then. The word branches to the game's own read,
+ * so that where the trap is not set (a savestate taken with the patch on, loaded with it off)
+ * the game reads the disc itself. The routine returns where the game goes on. */
+typedef uint32_t (*patch_manager_trap_t)(uint32_t *gpr, uint32_t lr);
+
 typedef struct patch_manager_game
 {
   const patch_manager_patch_t *patches;
   const char *game_id;
   unsigned num_patches;
+  uint32_t trap;
+  patch_manager_trap_t trap_call;
 } patch_manager_game_t;
 
 /* The built-in patches of the game with this six-character ID, NULL when it has none */
@@ -104,14 +107,15 @@ double patch_manager_field_rate(void);
  * more needs, for each field the display shows of the console's own */
 double patch_manager_gpu_clock(void);
 
-/* Whether the patches turned on for the game with this ID call the trap, which the core then
- * sets at PATCH_MANAGER_TRAP (PATCH_MANAGER_IMAGE_READ) */
-int patch_manager_trap_wanted(const char *game_id);
+/* The address of the trap of the game with this ID, which the core then sets, where the
+ * patches turned on call it (PATCH_MANAGER_IMAGE_READ); else 0 */
+uint32_t patch_manager_trap_address(const char *game_id);
 
-/* The trap, on the CPU thread: gpr is the CPU's 32 general registers, read and written, lr its
- * link register. Returns where the CPU goes on: the read done, past it; else the game's own
- * routine, with every register as it was. Every decision is made from the emulated machine's
- * state alone, so that the same game run twice takes the same path. */
+/* The trap, on the CPU thread: the selected game's routine. gpr is the CPU's 32 general
+ * registers, read and written, lr its link register. Returns where the CPU goes on: the read
+ * done, past it; else the game's own routine, with every register as it was. Every decision
+ * is made from the emulated machine's state alone, so that the same game run twice takes the
+ * same path. */
 uint32_t patch_manager_trap(uint32_t *gpr, uint32_t lr);
 
 /* The core's, for the trap. A word of emulated memory as the CPU sees it (through its data

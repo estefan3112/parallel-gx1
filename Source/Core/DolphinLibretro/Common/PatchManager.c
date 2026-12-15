@@ -5125,9 +5125,12 @@ static const patch_manager_write_t g4be08_selfshadow[] = {
  * in the call, so a long file comes in over a few steps */
 #define G4BE08_FIO_MOST 0x200000u
 
+/* the trap, in the high memory */
+#define G4BE08_FIO_TRAP 0x817F8000u
+
 static const patch_manager_write_t g4be08_fast_io[] = {
     {0x800C4540u, 0x49733AC1u, 0x48000761u}, {0x800C3D04u, 0x497342FDu, 0x48000F9Du},
-    {PATCH_MANAGER_TRAP, 0x4A8CCCA0u, 0x00000000u},
+    {G4BE08_FIO_TRAP, 0x4A8CCCA0u, 0x00000000u},
 };
 
 static int g4be08_in_ram(uint32_t address)
@@ -6710,8 +6713,8 @@ static const patch_manager_patch_t gpne08_patches[] = {
 
 /* Sorted by game ID */
 static const patch_manager_game_t games[] = {
-    {g4be08_patches, "G4BE08", COUNT(g4be08_patches)},
-    {gpne08_patches, "GPNE08", COUNT(gpne08_patches)},
+    {g4be08_patches, "G4BE08", COUNT(g4be08_patches), G4BE08_FIO_TRAP, g4be08_trap},
+    {gpne08_patches, "GPNE08", COUNT(gpne08_patches), 0, NULL},
 };
 
 static const patch_manager_game_t *s_selected_game;
@@ -6826,23 +6829,23 @@ uint32_t patch_manager_low_memory(const char *game_id)
   return lowest;
 }
 
-int patch_manager_trap_wanted(const char *game_id)
+uint32_t patch_manager_trap_address(const char *game_id)
 {
   const patch_manager_game_t *game;
   const uint32_t enabled = patch_manager_selected(game_id, &game);
   unsigned i;
 
-  for (i = 0; enabled && i < game->num_patches && i < 32; i++)
+  for (i = 0; enabled && game->trap_call && i < game->num_patches && i < 32; i++)
   {
     if ((enabled & (1u << i)) && (game->patches[i].flags & PATCH_MANAGER_IMAGE_READ))
-      return 1;
+      return game->trap;
   }
   return 0;
 }
 
 uint32_t patch_manager_trap(uint32_t *gpr, uint32_t lr)
 {
-  if (s_selected_game && !strncmp(s_selected_game->game_id, "G4BE08", 6))
-    return g4be08_trap(gpr, lr);
+  if (s_selected_game && s_selected_game->trap_call)
+    return s_selected_game->trap_call(gpr, lr);
   return lr;
 }
