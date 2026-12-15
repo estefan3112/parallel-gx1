@@ -23,6 +23,10 @@ extern "C" {
  * emulated CPU's clock, left on Auto, is 100% for each field of the game's frame, 200% at
  * 60 fields a second */
 #define PATCH_MANAGER_FIELD_CPU 8u
+/* The patch has the game's reads of the disc done by the core at once, from the disc image,
+ * in the call (Fast I/O): its writes call the trap at PATCH_MANAGER_TRAP, which the core sets
+ * while the patch is on */
+#define PATCH_MANAGER_IMAGE_READ 16u
 
 /* The free memory below a GameCube executable, where a patch keeps code of its own: the
  * gaps between the exception vectors and the vectors the console has none for, then where
@@ -36,6 +40,12 @@ extern "C" {
  * written as the memory below the executable is */
 #define PATCH_MANAGER_HIGH_MEMORY_BEGIN 0x817F4000u
 #define PATCH_MANAGER_HIGH_MEMORY_END 0x817FA000u
+
+/* The core's trap, in the high memory: a game's patch calls it in place of the game's own read
+ * of the disc, and patch_manager_trap does the read there and then. The word at the address
+ * branches to the game's own routine, so that where the trap is not set (a savestate taken with
+ * the patch on, loaded with it off) the game reads the disc itself. */
+#define PATCH_MANAGER_TRAP 0x817F8000u
 
 /* One 32-bit write, made only while the address holds the original word:
  * another revision of the game, or a word the game has replaced, is left alone.
@@ -93,6 +103,30 @@ double patch_manager_field_rate(void);
 /* The emulated GPU's clock the patches turned on need, 1 for 100%: what a patch that draws
  * more needs, for each field the display shows of the console's own */
 double patch_manager_gpu_clock(void);
+
+/* Whether the patches turned on for the game with this ID call the trap, which the core then
+ * sets at PATCH_MANAGER_TRAP (PATCH_MANAGER_IMAGE_READ) */
+int patch_manager_trap_wanted(const char *game_id);
+
+/* The trap, on the CPU thread: gpr is the CPU's 32 general registers, read and written, lr its
+ * link register. Returns where the CPU goes on: the read done, past it; else the game's own
+ * routine, with every register as it was. Every decision is made from the emulated machine's
+ * state alone, so that the same game run twice takes the same path. */
+uint32_t patch_manager_trap(uint32_t *gpr, uint32_t lr);
+
+/* The core's, for the trap. A word of emulated memory as the CPU sees it (through its data
+ * cache), at an address the caller knows to be in main memory */
+uint32_t patch_manager_read32(uint32_t address);
+void patch_manager_write32(uint32_t address, uint32_t value);
+/* Main memory at a CPU address, or ARAM at an ARAM address, for length bytes, to be written
+ * straight; NULL where the range is not all there */
+uint8_t *patch_manager_main_ram(uint32_t address, uint32_t length);
+uint8_t *patch_manager_aram(uint32_t address, uint32_t length);
+/* Main memory written straight: the CPU's data cache, where it is emulated, forgets the range */
+void patch_manager_main_ram_written(uint32_t address, uint32_t length);
+/* Length bytes from offset of the GameCube disc in the drive, an image, into to, in the call;
+ * 0 where there is no disc or the read fails */
+int patch_manager_read_image(uint8_t *to, uint64_t offset, uint32_t length);
 
 /* Where the code of the patches turned on for the game begins in the memory Gecko codes go
  * in, which they fill from the other end; 0 when the patches keep none there */

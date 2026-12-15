@@ -1418,6 +1418,8 @@ void dvdi_finish_executing_command(dvd_interface_t* dvdi, ReplyType reply_type,
   switch (reply_type)
   {
   case ReplyType::NoReply:
+  /* never here: dvdt_read_now takes its own result */
+  case ReplyType::Direct:
   {
     break;
   }

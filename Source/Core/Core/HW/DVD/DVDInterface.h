@@ -106,6 +106,8 @@ enum class ReplyType : u32
   Interrupt,
   IOS,
   DTK,
+  /* dvdt_read_now's: read straight into the caller's buffer, which it waits for */
+  Direct,
 };
 
 enum class EjectCause

@@ -13,6 +13,14 @@
 #define ASPECT_4_3 0x3FAAAAABu
 #define ASPECT_16_9 0x3FE38E39u
 
+/* Every game's Fast I/O says the same thing */
+#define FAST_IO_INFO                                                                         \
+  "Reads the game's files from the disc image at once instead of through the emulated "      \
+  "drive, so loading is as fast as the disk the image is on, byte for byte what the drive "   \
+  "would bring. 'Speed Up Disc Transfer' still paces what this does not cover, such as "      \
+  "streamed sound and video. Savestates, netplay and run-ahead need it the same on both "     \
+  "sides. Restart content to take effect."
+
 /* G4BE08 (NTSC-U). The letterbox is the bars drawn over the picture each frame, the HUD's own
  * pair of bar sprites made at room start, and a letterbox mode that clips the 3D render to the
  * strip between them and has the screen effects cover that strip only: each test of the mode
@@ -5079,6 +5087,145 @@ static const patch_manager_write_t g4be08_selfshadow[] = {
     {0x80159974u, 0x70090010u, 0x74090400u}, {0x80159B7Cu, 0x60000000u, 0x418200F4u},
 };
 
+/* Fast I/O. The game reads the disc in two places, both through one routine (r3 the reader,
+ * r4 where to, r5 how many bytes, r6 from where in the reader's open file), which starts the
+ * read and returns; the reader's next step finds it done. Its loader steps through a list of
+ * files, each read 0x20000 bytes at a time into a buffer, which the next step copies to the
+ * file's place in main memory or ARAM, and the step after counts it and starts the next part:
+ * three steps for each 0x20000 bytes. A package's header, 0x400 bytes, is read the same way and
+ * waited for a step. Both calls go to the trap instead, which brings what they want in from the
+ * disc image before it returns: the header into its buffer, the file (up to G4BE08_FIO_MOST
+ * bytes of it a call) straight to its place, counted as the copy counts it, the loader going on
+ * in the same step to what follows the copy. Where the trap cannot (no disc, or a reader or a
+ * file it does not know) the game's routine runs as it always does. */
+#define G4BE08_FIO_READ 0x800C4CA0u
+/* the returns of the two calls: after the loader's read, and after a header's */
+#define G4BE08_FIO_LOADER 0x800C4544u
+#define G4BE08_FIO_HEADER 0x800C3D08u
+/* the loader's step after a part of a file is copied: counts it, and finishes the file or
+ * starts the next part */
+#define G4BE08_FIO_COPIED 0x800C4620u
+/* the copy routines by kind of file, 8 bytes each, the routine's address the second word, and
+ * the two of them: into main memory, and into ARAM through the ARAM queue */
+#define G4BE08_FIO_COPIES 0x802014D8u
+#define G4BE08_FIO_TO_RAM 0x800C3A48u
+#define G4BE08_FIO_TO_ARAM 0x800C3AC0u
+/* the reader: its flags (0x20 while a part is on its way), its open file's start on the disc and
+ * length as the SDK keeps them, the file's place, what is left of it, the part being read, and
+ * the bytes copied to each memory */
+#define G4BE08_FIO_FLAGS 0x00u
+#define G4BE08_FIO_FILE_START 0x38u
+#define G4BE08_FIO_FILE_LENGTH 0x3Cu
+#define G4BE08_FIO_TO 0x60u
+#define G4BE08_FIO_LEFT 0x68u
+#define G4BE08_FIO_PART 0x6Cu
+#define G4BE08_FIO_RAM_COUNT 0x2C4u
+#define G4BE08_FIO_ARAM_COUNT 0x2C8u
+/* the most of a file one call brings in, a whole number of the game's parts: the image is read
+ * in the call, so a long file comes in over a few steps */
+#define G4BE08_FIO_MOST 0x200000u
+
+static const patch_manager_write_t g4be08_fast_io[] = {
+    {0x800C4540u, 0x49733AC1u, 0x48000761u}, {0x800C3D04u, 0x497342FDu, 0x48000F9Du},
+    {PATCH_MANAGER_TRAP, 0x4A8CCCA0u, 0x00000000u},
+};
+
+static int g4be08_in_ram(uint32_t address)
+{
+  return address >= 0x80000000u && address < 0x81800000u;
+}
+
+/* The disc's bytes the routine would read: from the open file's start, the length within the
+ * file as the SDK checks it (which allows the last read's rounding up). Read into to. */
+static int g4be08_read_file(uint8_t *to, uint32_t reader, uint32_t offset, uint32_t length)
+{
+  const uint32_t file_length = patch_manager_read32(reader + G4BE08_FIO_FILE_LENGTH);
+
+  if (offset > file_length || length > file_length + 32u - offset)
+    return 0;
+  return patch_manager_read_image(
+      to, (uint64_t)patch_manager_read32(reader + G4BE08_FIO_FILE_START) + offset, length);
+}
+
+/* The header: into the buffer the routine was given, as the routine's read would, and the
+ * routine's one word on the reader; the read is as done as the game asks it to be. */
+static uint32_t g4be08_fast_header(uint32_t *gpr, uint32_t lr)
+{
+  const uint32_t reader = gpr[3];
+  const uint32_t length = (gpr[5] + 31u) & ~31u;
+  uint8_t *const to = patch_manager_main_ram(gpr[4], length);
+
+  if (!g4be08_in_ram(reader) || !to || !g4be08_read_file(to, reader, gpr[6], length))
+    return G4BE08_FIO_READ;
+  patch_manager_main_ram_written(gpr[4], length);
+  patch_manager_write32(reader + 0x34u, reader);
+  gpr[3] = 1;
+  return lr;
+}
+
+/* A part of the file, to its place: into main memory the bytes the copy would make, into ARAM
+ * those rounded up to 32 as the ARAM queue copies them. r28 holds where the loader keeps the
+ * file it is on, the kind of file its first word. */
+static uint32_t g4be08_fast_file(uint32_t *gpr)
+{
+  const uint32_t reader = gpr[3];
+  uint32_t file;
+  uint32_t copy;
+  uint32_t left;
+  uint32_t part;
+  uint32_t length;
+  uint32_t place;
+  uint32_t count;
+  uint8_t *to;
+
+  if (!g4be08_in_ram(reader) || !g4be08_in_ram(gpr[28]))
+    return G4BE08_FIO_READ;
+  file = patch_manager_read32(gpr[28]);
+  if (!g4be08_in_ram(file))
+    return G4BE08_FIO_READ;
+  copy = patch_manager_read32(file);
+  if (copy > 7u)
+    return G4BE08_FIO_READ;
+  copy = patch_manager_read32(G4BE08_FIO_COPIES + copy * 8u + 4u);
+  left = patch_manager_read32(reader + G4BE08_FIO_LEFT);
+  if (!left || left > 0x01800000u)
+    return G4BE08_FIO_READ;
+  part = left < G4BE08_FIO_MOST ? left : G4BE08_FIO_MOST;
+  place = patch_manager_read32(reader + G4BE08_FIO_TO);
+  if (copy == G4BE08_FIO_TO_RAM)
+  {
+    length = part;
+    count = G4BE08_FIO_RAM_COUNT;
+    to = patch_manager_main_ram(place, length);
+  }
+  else if (copy == G4BE08_FIO_TO_ARAM)
+  {
+    length = (part + 31u) & ~31u;
+    count = G4BE08_FIO_ARAM_COUNT;
+    to = patch_manager_aram(place, length);
+  }
+  else
+    return G4BE08_FIO_READ;
+  if (!to || !g4be08_read_file(to, reader, gpr[6], length))
+    return G4BE08_FIO_READ;
+  if (copy == G4BE08_FIO_TO_RAM)
+    patch_manager_main_ram_written(place, length);
+  patch_manager_write32(reader + count, patch_manager_read32(reader + count) + length);
+  patch_manager_write32(reader + G4BE08_FIO_PART, part);
+  patch_manager_write32(reader + G4BE08_FIO_FLAGS,
+                        patch_manager_read32(reader + G4BE08_FIO_FLAGS) & ~0x20u);
+  return G4BE08_FIO_COPIED;
+}
+
+static uint32_t g4be08_trap(uint32_t *gpr, uint32_t lr)
+{
+  if (lr == G4BE08_FIO_HEADER)
+    return g4be08_fast_header(gpr, lr);
+  if (lr == G4BE08_FIO_LOADER)
+    return g4be08_fast_file(gpr);
+  return G4BE08_FIO_READ;
+}
+
 static const patch_manager_patch_t g4be08_patches[] = {
     {g4be08_widescreen, "dolphin_patch_g4be08_widescreen", "Widescreen 16:9",
      "Draws the 3D scene 16:9, wider at the same height, with the HUD at its shape and no "
@@ -5119,6 +5266,8 @@ static const patch_manager_patch_t g4be08_patches[] = {
      "scenes it works by itself. Each one counts as another shadow of the 24 the game makes at "
      "once, and is drawn every frame. Restart content to take effect.",
      COUNT(g4be08_selfshadow), PATCH_MANAGER_FAST_CPU | PATCH_MANAGER_FAST_GPU},
+    {g4be08_fast_io, "dolphin_patch_g4be08_fast_io", "Fast I/O", FAST_IO_INFO,
+     COUNT(g4be08_fast_io), PATCH_MANAGER_IMAGE_READ},
 };
 
 /* GPNE08 (NTSC-U). The game's loop runs once every two fields: it reads the pad, draws what
@@ -6675,4 +6824,25 @@ uint32_t patch_manager_low_memory(const char *game_id)
     }
   }
   return lowest;
+}
+
+int patch_manager_trap_wanted(const char *game_id)
+{
+  const patch_manager_game_t *game;
+  const uint32_t enabled = patch_manager_selected(game_id, &game);
+  unsigned i;
+
+  for (i = 0; enabled && i < game->num_patches && i < 32; i++)
+  {
+    if ((enabled & (1u << i)) && (game->patches[i].flags & PATCH_MANAGER_IMAGE_READ))
+      return 1;
+  }
+  return 0;
+}
+
+uint32_t patch_manager_trap(uint32_t *gpr, uint32_t lr)
+{
+  if (s_selected_game && !strncmp(s_selected_game->game_id, "G4BE08", 6))
+    return g4be08_trap(gpr, lr);
+  return lr;
 }

@@ -442,6 +442,44 @@ static void dvdt_start_read_internal(dvd_thread_t* dvdt, bool copy_to_ram, u32 o
   ct_schedule_event(&core_timing, ticks_until_completion, dvdt->finish_read, id, CT_FROM_CPU);
 }
 
+bool dvdt_read_now(dvd_thread_t* dvdt, u8* to, u64 dvd_offset, u32 length)
+{
+  dvd_read_request_t request = {};
+  dvd_read_result_t* node;
+  const u8* view;
+  bool done;
+
+  if (!dvdt->disc || !length)
+    return false;
+  view = dvdt->disc->View(dvd_offset, length, DiscIO::PARTITION_NONE);
+  if (view)
+  {
+    std::memcpy(to, view, length);
+    return true;
+  }
+
+  request.dvd_offset = dvd_offset;
+  request.length = length;
+  request.partition = DiscIO::PARTITION_NONE;
+  request.reply_type = DVD::ReplyType::Direct;
+  request.id = dvdt->next_id++;
+  dvdt->direct_to = to;
+  dvdt->work_queue.Push(request);
+  while (!(node = dvdt_take_result(dvdt, request.id)))
+  {
+    const int key = retro_eventcount_prepare_wait(&dvdt->result_ready);
+    if (!mpsc_stack_empty(&dvdt->result_queue))
+    {
+      retro_eventcount_cancel_wait(&dvdt->result_ready);
+      continue;
+    }
+    retro_eventcount_commit_wait(&dvdt->result_ready, key);
+  }
+  done = node->size == length;
+  mpsc_stack_push(&dvdt->free_results, &node->link);
+  return done;
+}
+
 static void dvdt_materialize_lent_reads(dvd_thread_t* dvdt)
 {
   for (int i = 0; i < dvdt->num_lent_reads; i++)
@@ -568,6 +606,17 @@ static void dvdt_process_read_request(dvd_thread_t* dvdt, const dvd_read_request
   dvd_read_result_t* const node = dvdt_take_free_result(dvdt);
   node->request = *request;
   node->size = 0;
+  if (request->reply_type == DVD::ReplyType::Direct)
+  {
+    if (node->request.length &&
+        dvdt->disc->Read(request->dvd_offset, request->length, dvdt->direct_to, request->partition))
+    {
+      node->size = request->length;
+    }
+    mpsc_stack_push(&dvdt->result_queue, &node->link);
+    retro_eventcount_notify(&dvdt->result_ready);
+    return;
+  }
   if (node->capacity < request->length)
   {
     // grows to the largest read, then stays

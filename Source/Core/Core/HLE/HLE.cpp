@@ -14,6 +14,7 @@
 #include "Common/CommonTypes.h"
 
 #include "Core/Config/MainSettings.h"
+#include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/GeckoCode.h"
 #include "Core/HLE/HLE_Misc.h"
@@ -23,6 +24,7 @@
 #include "Core/PowerPC/PPCSymbolDB.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
+#include "DolphinLibretro/Common/PatchManager.h"
 
 namespace HLE
 {
@@ -85,7 +87,7 @@ static void RemoveHookSlot(u32 slot)
 }
 
 // clang-format off
-constexpr Hook os_patches[23]{
+constexpr Hook os_patches[24]{
     // Placeholder, os_patches[0] is the "non-existent function" index
     {"FAKE_TO_SKIP_0",               HLE_Misc::UnimplementedFunction,       HookType::Replace, HookFlag::Generic},
 
@@ -117,7 +119,8 @@ constexpr Hook os_patches[23]{
 
     {"GeckoCodehandler",             HLE_Misc::GeckoCodeHandlerICacheFlush, HookType::Start,   HookFlag::Fixed},
     {"GeckoHandlerReturnTrampoline", HLE_Misc::GeckoReturnTrampoline,       HookType::Replace, HookFlag::Fixed},
-    {"AppLoaderReport",              HLE_OS::HLE_GeneralDebugPrint,         HookType::Start,   HookFlag::Fixed} // apploader needs OSReport-like function
+    {"AppLoaderReport",              HLE_OS::HLE_GeneralDebugPrint,         HookType::Start,   HookFlag::Fixed}, // apploader needs OSReport-like function
+    {"PatchManagerTrap",             HLE_Misc::PatchManagerTrap,            HookType::Replace, HookFlag::Fixed}
 };
 // clang-format on
 
@@ -162,6 +165,10 @@ void PatchFixedFunctions(Core::System& system)
   // This has to always be installed even if cheats are not enabled because of the possibility of
   // loading a savestate where PC is inside the code handler while cheats are disabled.
   Patch(system, Gecko::HLE_TRAMPOLINE_ADDRESS, "GeckoHandlerReturnTrampoline");
+
+  // The Patch Manager's trap, where a patch turned on calls it
+  if (patch_manager_trap_wanted(SConfig::GetInstance().GetGameID().c_str()))
+    Patch(system, PATCH_MANAGER_TRAP, "PatchManagerTrap");
 }
 
 void PatchFunctions(Core::System& system)

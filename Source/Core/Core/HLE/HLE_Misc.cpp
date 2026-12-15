@@ -7,10 +7,14 @@
 #include "Core/Core.h"
 #include "Core/GeckoCode.h"
 #include "Core/HW/CPU.h"
+#include "Core/HW/DSP.h"
+#include "Core/HW/DVD/DVDThread.h"
+#include "Core/HW/Memmap.h"
 #include "Core/Host.h"
 #include "Core/PowerPC/MMU.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
+#include "DolphinLibretro/Common/PatchManager.h"
 
 namespace HLE_Misc
 {
@@ -78,4 +82,59 @@ void GeckoReturnTrampoline()
                             mmu_host_read_u64(SP + 24 + (2 * i + 1) * sizeof(u64)));
   }
 }
+
+void PatchManagerTrap()
+{
+  auto& ppc_state = Core::System::GetInstance().GetPPCState();
+  ppc_state.npc = patch_manager_trap(ppc_state.gpr, LR(ppc_state));
+}
 }  // namespace HLE_Misc
+
+/* The Patch Manager trap's view of the machine */
+extern "C" uint32_t patch_manager_read32(uint32_t address)
+{
+  return mmu_host_read_u32(address);
+}
+
+extern "C" void patch_manager_write32(uint32_t address, uint32_t value)
+{
+  mmu_host_write_u32(value, address);
+}
+
+extern "C" uint8_t* patch_manager_main_ram(uint32_t address, uint32_t length)
+{
+  const memory_manager_t& memory = Core::System::GetInstance().GetMemory();
+  /* main memory's cached and uncached views */
+  const uint32_t physical = address & 0x3FFFFFFFu;
+
+  if ((address >> 30) < 2 || !memory.ram || physical >= memory.ram_size ||
+      length > memory.ram_size - physical)
+    return NULL;
+  return memory.ram + physical;
+}
+
+extern "C" uint8_t* patch_manager_aram(uint32_t address, uint32_t length)
+{
+  const dsp_interface_t& dsp = Core::System::GetInstance().GetDSP();
+
+  if (dsp.aram.wii_mode || !dsp.aram.ptr || address >= dsp.aram.size ||
+      length > dsp.aram.size - address)
+    return NULL;
+  return dsp.aram.ptr + address;
+}
+
+extern "C" void patch_manager_main_ram_written(uint32_t address, uint32_t length)
+{
+  auto& system = Core::System::GetInstance();
+  uint32_t line;
+
+  if (!system.GetPPCState().m_enable_dcache || !length)
+    return;
+  for (line = address & ~31u; line - (address & ~31u) < length + (address & 31u); line += 32)
+    mmu_invalidate_dcache_line(&system.GetMMU(), line);
+}
+
+extern "C" int patch_manager_read_image(uint8_t* to, uint64_t offset, uint32_t length)
+{
+  return dvdt_read_now(&Core::System::GetInstance().GetDVDThread(), to, offset, length) ? 1 : 0;
+}
