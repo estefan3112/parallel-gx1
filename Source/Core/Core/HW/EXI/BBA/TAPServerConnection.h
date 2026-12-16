@@ -42,7 +42,7 @@ private:
   void* const m_recv_user;
   const std::size_t m_max_frame_size;
   u8* m_frame_buffer;  // owned, m_max_frame_size bytes: the frame being read
-  Common::SocketContext m_socket_context;
+  common_socket_context_t m_socket_context;
 
   int m_fd = -1;
   sthread_t* m_read_thread = nullptr;

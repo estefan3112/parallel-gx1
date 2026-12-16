@@ -450,7 +450,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Common/Network.cpp \
 	$(CORE_DIR)/Source/Core/Common/SDCardUtil.cpp \
 	$(CORE_DIR)/Source/Core/Common/SettingsHandler.c \
-	$(CORE_DIR)/Source/Core/Common/SocketContext.cpp \
+	$(CORE_DIR)/Source/Core/Common/SocketContext.c \
 	$(CORE_DIR)/Source/Core/Common/StringUtil.cpp \
 	$(CORE_DIR)/Source/Core/Common/GL/GLContext.cpp \
 	$(CORE_DIR)/Source/Core/Common/GL/GLUtil.cpp \

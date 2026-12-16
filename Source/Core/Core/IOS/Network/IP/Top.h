@@ -69,6 +69,7 @@ class NetIPTopDevice : public EmulationDevice
 {
 public:
   NetIPTopDevice(EmulationKernel& ios, const char* device_name);
+  ~NetIPTopDevice() override;
 
   void DoState(PointerWrap& p) override;
   IPCReply IOCtl(const IOCtlRequest& request) override;
@@ -131,7 +132,7 @@ private:
   IPCReply HandleGetAddressInfoRequest(const IOCtlVRequest& request);
   IPCReply HandleICMPPingRequest(const IOCtlVRequest& request);
 
-  Common::SocketContext m_socket_context;
+  common_socket_context_t m_socket_context;
   Common::WorkQueueThreadSP<AsyncTask> m_work_queue;
   // Replies from the network worker, handed to the emulation thread by Update.
   mpsc_stack_t m_async_replies{};

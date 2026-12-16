@@ -41,6 +41,7 @@ TAPServerConnection::TAPServerConnection(const char* destination, RecvCallback r
       m_recv_user(recv_user), m_max_frame_size(max_frame_size),
       m_frame_buffer(static_cast<u8*>(std::malloc(max_frame_size ? max_frame_size : 1)))
 {
+  common_socket_context_init(&m_socket_context);
 }
 
 TAPServerConnection::~TAPServerConnection()
@@ -49,6 +50,7 @@ TAPServerConnection::~TAPServerConnection()
   Deactivate();
   std::free(m_frame_buffer);
   std::free(m_destination);
+  common_socket_context_free(&m_socket_context);
 }
 
 static int ConnectToDestination(const char* destination)

@@ -91,6 +91,7 @@ const char* GaiStrError(s32 error)
 NetIPTopDevice::NetIPTopDevice(EmulationKernel& ios, const char* device_name)
     : EmulationDevice(ios, device_name)
 {
+  common_socket_context_init(&m_socket_context);
 #if defined(SKIP_NETWORK_WORKER_THREAD)
   return;
 #endif
@@ -110,6 +111,13 @@ NetIPTopDevice::NetIPTopDevice(EmulationKernel& ios, const char* device_name)
     auto* async_reply = new AsyncReply{{}, task.request, return_value};
     mpsc_stack_push(&m_async_replies, &async_reply->link);
   });
+}
+
+NetIPTopDevice::~NetIPTopDevice()
+{
+  // The worker may be in a socket call: Winsock stays up until it has stopped.
+  m_work_queue.Shutdown();
+  common_socket_context_free(&m_socket_context);
 }
 
 void NetIPTopDevice::DoState(PointerWrap& p)
