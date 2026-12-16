@@ -30,11 +30,11 @@ namespace IOS::HLE
 static ReturnCode WriteTicket(FS::FileSystem* fs, const ES::TicketReader& ticket)
 {
   const u64 title_id = ticket.GetTitleId();
-  char path[Common::NAND_PATH_SIZE];
+  char path[COMMON_NAND_PATH_SIZE];
   if (ticket.IsV1Ticket())
-    Common::GetV1TicketFileName(title_id, path, sizeof(path));
+    common_nand_v1_ticket_file_name(title_id, path, sizeof(path));
   else
-    Common::GetTicketFileName(title_id, path, sizeof(path));
+    common_nand_ticket_file_name(title_id, path, sizeof(path));
 
   constexpr FS::Modes ticket_modes{FS::Mode::ReadWrite, FS::Mode::ReadWrite, FS::Mode::None};
   fs->CreateFullPath(PID_KERNEL, PID_KERNEL, path, 0, ticket_modes);
@@ -508,7 +508,7 @@ ReturnCode ESCore::ImportContentEnd(Context& context, u32 content_fd)
   }
 
   const auto fs = m_ios.GetFS();
-  char content_path[Common::NAND_PATH_SIZE];
+  char content_path[COMMON_NAND_PATH_SIZE];
   if (content_info.IsShared())
   {
     ES::SharedContentMap shared_content{m_ios.GetFSCore()};
@@ -525,7 +525,7 @@ ReturnCode ESCore::ImportContentEnd(Context& context, u32 content_fd)
                          sizeof(content_path));
   }
 
-  char temp_path[sizeof("/tmp/") + Common::NAND_PATH_SIZE];
+  char temp_path[sizeof("/tmp/") + COMMON_NAND_PATH_SIZE];
   const char* const last_separator = std::strrchr(content_path, '/');
   std::snprintf(temp_path, sizeof(temp_path), "/tmp/%s",
                 last_separator ? last_separator + 1 : content_path);
@@ -578,7 +578,7 @@ static bool HasAllRequiredContents(Kernel& ios, const ES::TMDReader& tmd)
 
     if (content.IsShared())
     {
-      char filename[Common::NAND_PATH_SIZE];
+      char filename[COMMON_NAND_PATH_SIZE];
       if (!shared_content_map.GetFilenameFromSHA1(content.sha1, filename, sizeof(filename)))
         return false;
       continue;
@@ -586,7 +586,7 @@ static bool HasAllRequiredContents(Kernel& ios, const ES::TMDReader& tmd)
 
     // Note: the import hasn't been finalised yet, so the whole title directory
     // is still in /import, not /title.
-    char path[Common::NAND_PATH_SIZE];
+    char path[COMMON_NAND_PATH_SIZE];
     GetImportContentPath(title_id, content.id, path, sizeof(path));
     FS::Metadata metadata;
     if (ios.GetFS()->GetMetadata(PID_KERNEL, PID_KERNEL, path, &metadata) !=
@@ -677,8 +677,8 @@ ReturnCode ESCore::DeleteTitle(u64 title_id)
   if (!CanDeleteTitle(title_id))
     return ES_EINVAL;
 
-  char title_dir[Common::NAND_PATH_SIZE];
-  Common::GetTitlePath(title_id, title_dir, sizeof(title_dir));
+  char title_dir[COMMON_NAND_PATH_SIZE];
+  common_nand_title_path(title_id, title_dir, sizeof(title_dir));
   return FS::ConvertResult(m_ios.GetFS()->Delete(PID_KERNEL, PID_KERNEL, title_dir));
 }
 
@@ -711,11 +711,11 @@ ReturnCode ESCore::DeleteTicket(const u8* ticket_view)
     return FS_ENOENT;
 
   const bool was_v1_ticket = ticket.IsV1Ticket();
-  char ticket_path[Common::NAND_PATH_SIZE];
+  char ticket_path[COMMON_NAND_PATH_SIZE];
   if (was_v1_ticket)
-    Common::GetV1TicketFileName(title_id, ticket_path, sizeof(ticket_path));
+    common_nand_v1_ticket_file_name(title_id, ticket_path, sizeof(ticket_path));
   else
-    Common::GetTicketFileName(title_id, ticket_path, sizeof(ticket_path));
+    common_nand_ticket_file_name(title_id, ticket_path, sizeof(ticket_path));
 
   const u64 ticket_id = Common::swap64(ticket_view + offsetof(ES::TicketView, ticket_id));
   ticket.DeleteTicket(ticket_id);
@@ -771,8 +771,8 @@ ReturnCode ESCore::DeleteTitleContent(u64 title_id) const
   if (!CanDeleteTitle(title_id))
     return ES_EINVAL;
 
-  char content_dir[Common::NAND_PATH_SIZE];
-  Common::GetTitleContentPath(title_id, content_dir, sizeof(content_dir));
+  char content_dir[COMMON_NAND_PATH_SIZE];
+  common_nand_title_content_path(title_id, content_dir, sizeof(content_dir));
   FS::DirectoryList files;
   const FS::ResultCode result =
       m_ios.GetFS()->ReadDirectory(PID_KERNEL, PID_KERNEL, content_dir, &files);
@@ -784,8 +784,8 @@ ReturnCode ESCore::DeleteTitleContent(u64 title_id) const
     const char* const file_name = files.names[i];
     if (std::strlen(file_name) == 12 && !std::strcmp(file_name + 8, ".app"))
     {
-      char path[Common::NAND_PATH_SIZE];
-      Common::GetTitleContentFilePath(title_id, file_name, path, sizeof(path));
+      char path[COMMON_NAND_PATH_SIZE];
+      common_nand_title_content_file_path(title_id, file_name, path, sizeof(path));
       m_ios.GetFS()->Delete(PID_KERNEL, PID_KERNEL, path);
     }
   }
@@ -818,9 +818,9 @@ ReturnCode ESCore::DeleteContent(u64 title_id, u32 content_id) const
     return ES_EINVAL;
 
   char content_name[16];
-  char path[Common::NAND_PATH_SIZE];
+  char path[COMMON_NAND_PATH_SIZE];
   std::snprintf(content_name, sizeof(content_name), "%08x.app", content_id);
-  Common::GetTitleContentFilePath(title_id, content_name, path, sizeof(path));
+  common_nand_title_content_file_path(title_id, content_name, path, sizeof(path));
   return FS::ConvertResult(m_ios.GetFS()->Delete(PID_KERNEL, PID_KERNEL, path));
 }
 
@@ -1047,7 +1047,7 @@ bool IsSharedContentUsedBy(u64 title_id, void* context)
 ReturnCode ESCore::DeleteSharedContent(const u8* sha1) const
 {
   ES::SharedContentMap map{m_ios.GetFSCore()};
-  char content_path[Common::NAND_PATH_SIZE];
+  char content_path[COMMON_NAND_PATH_SIZE];
   if (!map.GetFilenameFromSHA1(sha1, content_path, sizeof(content_path)))
     return ES_EINVAL;
 

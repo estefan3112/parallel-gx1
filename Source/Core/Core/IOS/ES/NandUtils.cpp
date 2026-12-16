@@ -41,7 +41,7 @@ static ES::TMDReader FindTMD(FSCore& fs, const char* tmd_path, Ticks ticks)
 
 ES::TMDReader ESCore::FindImportTMD(u64 title_id, Ticks ticks) const
 {
-  char path[Common::NAND_PATH_SIZE];
+  char path[COMMON_NAND_PATH_SIZE];
   std::snprintf(path, sizeof(path), "/import/%08x/%08x/content/title.tmd",
                 static_cast<u32>(title_id >> 32), static_cast<u32>(title_id));
   return FindTMD(m_ios.GetFSCore(), path, ticks);
@@ -49,18 +49,18 @@ ES::TMDReader ESCore::FindImportTMD(u64 title_id, Ticks ticks) const
 
 ES::TMDReader ESCore::FindInstalledTMD(u64 title_id, Ticks ticks) const
 {
-  char path[Common::NAND_PATH_SIZE];
-  Common::GetTMDFileName(title_id, path, sizeof(path));
+  char path[COMMON_NAND_PATH_SIZE];
+  common_nand_tmd_file_name(title_id, path, sizeof(path));
   return FindTMD(m_ios.GetFSCore(), path, ticks);
 }
 
 ES::TicketReader ESCore::FindSignedTicket(u64 title_id, int desired_version) const
 {
-  char path[Common::NAND_PATH_SIZE];
+  char path[COMMON_NAND_PATH_SIZE];
   if (desired_version == 1)
-    Common::GetV1TicketFileName(title_id, path, sizeof(path));
+    common_nand_v1_ticket_file_name(title_id, path, sizeof(path));
   else
-    Common::GetTicketFileName(title_id, path, sizeof(path));
+    common_nand_ticket_file_name(title_id, path, sizeof(path));
   auto ticket_file = m_ios.GetFS()->OpenFile(PID_KERNEL, PID_KERNEL, path, FS::Mode::Read);
   if (!ticket_file)
   {
@@ -69,7 +69,7 @@ ES::TicketReader ESCore::FindSignedTicket(u64 title_id, int desired_version) con
       return {};
 
     // Check if we are dealing with a v1 ticket
-    Common::GetV1TicketFileName(title_id, path, sizeof(path));
+    common_nand_v1_ticket_file_name(title_id, path, sizeof(path));
     ticket_file = m_ios.GetFS()->OpenFile(PID_KERNEL, PID_KERNEL, path, FS::Mode::Read);
 
     if (!ticket_file)
@@ -319,7 +319,7 @@ void ESCore::ForEachSharedContent(HashVisitor visit, void* context) const
 // Deletes path if it is empty, then each of its parents in turn up to the top-level directory.
 static bool DeleteDirectoriesIfEmpty(FS::FileSystem* fs, const char* path)
 {
-  char directory_path[Common::NAND_PATH_SIZE];
+  char directory_path[COMMON_NAND_PATH_SIZE];
   std::snprintf(directory_path, sizeof(directory_path), "%s", path);
   for (;;)
   {
@@ -350,9 +350,9 @@ bool ESCore::CreateTitleDirectories(u64 title_id, u16 group_id) const
 {
   const auto fs = m_ios.GetFS();
 
-  char content_dir[Common::NAND_PATH_SIZE];
-  char content_dir_slash[Common::NAND_PATH_SIZE + 1];
-  Common::GetTitleContentPath(title_id, content_dir, sizeof(content_dir));
+  char content_dir[COMMON_NAND_PATH_SIZE];
+  char content_dir_slash[COMMON_NAND_PATH_SIZE + 1];
+  common_nand_title_content_path(title_id, content_dir, sizeof(content_dir));
   std::snprintf(content_dir_slash, sizeof(content_dir_slash), "%s/", content_dir);
   const auto result1 =
       fs->CreateFullPath(PID_KERNEL, PID_KERNEL, content_dir_slash, 0, title_dir_modes);
@@ -365,8 +365,8 @@ bool ESCore::CreateTitleDirectories(u64 title_id, u16 group_id) const
     return false;
   }
 
-  char data_dir[Common::NAND_PATH_SIZE];
-  Common::GetTitleDataPath(title_id, data_dir, sizeof(data_dir));
+  char data_dir[COMMON_NAND_PATH_SIZE];
+  common_nand_title_data_path(title_id, data_dir, sizeof(data_dir));
   FS::Metadata data_dir_metadata;
   const FS::ResultCode data_dir_result =
       fs->GetMetadata(PID_KERNEL, PID_KERNEL, data_dir, &data_dir_metadata);
@@ -398,8 +398,8 @@ bool ESCore::InitImport(const ES::TMDReader& tmd)
 
   const auto fs = m_ios.GetFS();
   const u64 title_id = tmd.GetTitleId();
-  char import_content_dir[Common::NAND_PATH_SIZE];
-  char import_content_dir_slash[Common::NAND_PATH_SIZE + 1];
+  char import_content_dir[COMMON_NAND_PATH_SIZE];
+  char import_content_dir_slash[COMMON_NAND_PATH_SIZE + 1];
   std::snprintf(import_content_dir, sizeof(import_content_dir), "/import/%08x/%08x/content",
                 static_cast<u32>(title_id >> 32), static_cast<u32>(title_id));
   std::snprintf(import_content_dir_slash, sizeof(import_content_dir_slash), "%s/",
@@ -414,8 +414,8 @@ bool ESCore::InitImport(const ES::TMDReader& tmd)
   }
 
   // IOS moves the title content directory to /import if the TMD exists during an import.
-  char tmd_path[Common::NAND_PATH_SIZE];
-  Common::GetTMDFileName(title_id, tmd_path, sizeof(tmd_path));
+  char tmd_path[COMMON_NAND_PATH_SIZE];
+  common_nand_tmd_file_name(title_id, tmd_path, sizeof(tmd_path));
   FS::Metadata file_info;
   if (fs->GetMetadata(PID_KERNEL, PID_KERNEL, tmd_path, &file_info) != FS::ResultCode::Success ||
       !file_info.is_file)
@@ -423,8 +423,8 @@ bool ESCore::InitImport(const ES::TMDReader& tmd)
     return true;
   }
 
-  char content_dir[Common::NAND_PATH_SIZE];
-  Common::GetTitleContentPath(title_id, content_dir, sizeof(content_dir));
+  char content_dir[COMMON_NAND_PATH_SIZE];
+  common_nand_title_content_path(title_id, content_dir, sizeof(content_dir));
   const auto rename_result = fs->Rename(PID_KERNEL, PID_KERNEL, content_dir, import_content_dir);
   if (rename_result != FS::ResultCode::Success)
   {
@@ -472,7 +472,7 @@ bool ESCore::FinishImport(const ES::TMDReader& tmd)
   for (u32 i = 0; i < entries.count; i++)
   {
     const char* const name = entries.names[i];
-    char absolute_path[Common::NAND_PATH_SIZE];
+    char absolute_path[COMMON_NAND_PATH_SIZE];
     std::snprintf(absolute_path, sizeof(absolute_path), "%s/%s", import_content_dir, name);
     // There should not be any directory in there. Remove it.
     if (IsDirectory(fs, absolute_path))
@@ -482,8 +482,8 @@ bool ESCore::FinishImport(const ES::TMDReader& tmd)
   }
   FS::FreeDirectoryList(&entries);
 
-  char content_dir[Common::NAND_PATH_SIZE];
-  Common::GetTitleContentPath(title_id, content_dir, sizeof(content_dir));
+  char content_dir[COMMON_NAND_PATH_SIZE];
+  common_nand_title_content_path(title_id, content_dir, sizeof(content_dir));
   if (fs->Rename(PID_KERNEL, PID_KERNEL, import_content_dir, content_dir) !=
       FS::ResultCode::Success)
   {
@@ -506,7 +506,7 @@ bool ESCore::WriteImportTMD(const ES::TMDReader& tmd)
   }
 
   const u64 title_id = tmd.GetTitleId();
-  char dest[Common::NAND_PATH_SIZE];
+  char dest[COMMON_NAND_PATH_SIZE];
   std::snprintf(dest, sizeof(dest), "/import/%08x/%08x/content/title.tmd",
                 static_cast<u32>(title_id >> 32), static_cast<u32>(title_id));
   return fs->Rename(PID_KERNEL, PID_KERNEL, tmd_path, dest) == FS::ResultCode::Success;
@@ -518,14 +518,14 @@ void ESCore::FinishStaleImport(u64 title_id)
   const auto import_tmd = FindImportTMD(title_id);
   if (!import_tmd.IsValid())
   {
-    char path[Common::NAND_PATH_SIZE];
+    char path[COMMON_NAND_PATH_SIZE];
     char import_content_dir[sizeof("/import/00000000/00000000/content")];
-    Common::GetImportTitlePath(title_id, path, sizeof(path));
+    common_nand_import_title_path(title_id, path, sizeof(path));
     std::snprintf(import_content_dir, sizeof(import_content_dir), "/import/%08x/%08x/content",
                   static_cast<u32>(title_id >> 32), static_cast<u32>(title_id));
     fs->Delete(PID_KERNEL, PID_KERNEL, import_content_dir);
     DeleteDirectoriesIfEmpty(fs, path);
-    Common::GetTitlePath(title_id, path, sizeof(path));
+    common_nand_title_path(title_id, path, sizeof(path));
     DeleteDirectoriesIfEmpty(fs, path);
   }
   else
@@ -556,7 +556,7 @@ bool ESCore::GetContentPath(const u64 title_id, const ES::Content& content, char
     ticks.Add(map_ticks);
     return found;
   }
-  // Common::GetTitleContentPath, without a root.
+  // common_nand_title_content_path, without a root.
   const int length =
       snprintf(out, out_size, "/title/%08x/%08x/content/%08x.app", static_cast<u32>(title_id >> 32),
                static_cast<u32>(title_id), content.id);
@@ -567,7 +567,7 @@ s32 ESDevice::WriteSystemFile(const char* path, const u8* data, u32 size, Ticks 
 {
   auto& fs = GetEmulationKernel().GetFSCore();
   const char* const last_separator = std::strrchr(path, '/');
-  char tmp_path[sizeof("/tmp/") + Common::NAND_PATH_SIZE];
+  char tmp_path[sizeof("/tmp/") + COMMON_NAND_PATH_SIZE];
   std::snprintf(tmp_path, sizeof(tmp_path), "/tmp/%s", last_separator ? last_separator + 1 : path);
 
   auto result = fs.CreateFile(PID_KERNEL, PID_KERNEL, tmp_path, {},

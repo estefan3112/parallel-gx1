@@ -39,7 +39,7 @@ bool FileSystem::BuildFilename(const char* wii_path, char* out, size_t out_size)
     return false;
   std::memcpy(out, m_root_path, root_length + 1);
   if (wii_path[0] == '/')
-    return Common::EscapePathTo(wii_path, out + root_length, out_size - root_length);
+    return common_nand_escape_path(wii_path, out + root_length, out_size - root_length);
 
   ASSERT_MSG(IOS_FS, false, "Invalid Wii path '%s' given to BuildFilename()", wii_path);
   return true;
@@ -118,7 +118,7 @@ static void CountDirectoryEntries(char* path, size_t path_size, size_t length, b
     std::memcpy(path + length, name, name_length + 1);
     // Decode escaped invalid file system characters so that games (such as Harry Potter and the
     // Half-Blood Prince) can find what they expect.
-    const size_t unescaped_length = Common::UnescapeFileName(path + length, name_length);
+    const size_t unescaped_length = common_nand_unescape_file_name(path + length, name_length);
     if (unescaped_length > MaxFilenameLength || std::memchr(path + length, '/', unescaped_length))
       continue;
 
@@ -751,7 +751,7 @@ static bool AddDirectoryEntry(DirectoryList* list, u32* capacity, const char* ho
 
   // Decode escaped invalid file system characters so that games (such as Harry Potter and the
   // Half-Blood Prince) can find what they expect, and drop files that have too long filenames.
-  length = Common::UnescapeFileName(name, length);
+  length = common_nand_unescape_file_name(name, length);
   if (length > MaxFilenameLength || std::memchr(name, '/', length))
     return true;
 

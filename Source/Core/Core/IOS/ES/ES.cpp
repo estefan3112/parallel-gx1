@@ -379,7 +379,7 @@ bool ESDevice::LaunchIOS(u64 ios_title_id, HangPPC hang_ppc)
     const ES::TMDReader tmd = m_core.FindInstalledTMD(ios_title_id);
     const ES::TicketReader ticket = m_core.FindSignedTicket(ios_title_id);
     ES::Content content;
-    char content_path[Common::NAND_PATH_SIZE];
+    char content_path[COMMON_NAND_PATH_SIZE];
     bool launched =
         tmd.IsValid() && ticket.IsValid() && tmd.GetContent(tmd.GetBootIndex(), &content);
     if (launched)
@@ -863,10 +863,10 @@ static ReturnCode WriteTmdForDiVerify(FS::FileSystem* fs, const ES::TMDReader& t
       return ES_EIO;
   }
 
-  char tmd_dir[Common::NAND_PATH_SIZE];
-  char tmd_path[Common::NAND_PATH_SIZE];
-  Common::GetTitleContentPath(tmd.GetTitleId(), tmd_dir, sizeof(tmd_dir));
-  Common::GetTMDFileName(tmd.GetTitleId(), tmd_path, sizeof(tmd_path));
+  char tmd_dir[COMMON_NAND_PATH_SIZE];
+  char tmd_path[COMMON_NAND_PATH_SIZE];
+  common_nand_title_content_path(tmd.GetTitleId(), tmd_dir, sizeof(tmd_dir));
+  common_nand_tmd_file_name(tmd.GetTitleId(), tmd_path, sizeof(tmd_path));
   constexpr FS::Modes parent_modes{FS::Mode::ReadWrite, FS::Mode::ReadWrite, FS::Mode::Read};
   const auto result = fs->CreateFullPath(PID_KERNEL, PID_KERNEL, tmd_path, 0, parent_modes);
   if (result != FS::ResultCode::Success)
@@ -910,8 +910,8 @@ ReturnCode ESDevice::DIVerify(const ES::TMDReader& tmd, const ES::TicketReader& 
     return ES_SHORT_READ;
   }
 
-  char data_dir[Common::NAND_PATH_SIZE];
-  Common::GetTitleDataPath(tmd.GetTitleId(), data_dir, sizeof(data_dir));
+  char data_dir[COMMON_NAND_PATH_SIZE];
+  common_nand_title_data_path(tmd.GetTitleId(), data_dir, sizeof(data_dir));
   // Might already exist, so we only need to check whether the second operation succeeded.
   constexpr FS::Modes data_dir_modes{FS::Mode::ReadWrite, FS::Mode::None, FS::Mode::None};
   fs->CreateDirectory(PID_KERNEL, PID_KERNEL, data_dir, 0, data_dir_modes);

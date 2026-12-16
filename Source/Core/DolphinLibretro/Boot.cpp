@@ -1040,8 +1040,8 @@ bool retro_load_game(const struct retro_game_info* game)
       DiscIO::DestroyVolume(volume);
     }
 
-    char wii_menu_tmd_path[Common::NAND_PATH_SIZE];
-    Common::GetTMDFileName(Titles::SYSTEM_MENU, wii_menu_tmd_path, sizeof(wii_menu_tmd_path));
+    char wii_menu_tmd_path[COMMON_NAND_PATH_SIZE];
+    common_nand_tmd_file_name(Titles::SYSTEM_MENU, wii_menu_tmd_path, sizeof(wii_menu_tmd_path));
     // The user path ends with a separator, which the NAND path starts with.
     const std::string wii_menu_tmd_file_name =
         File::GetUserPath(D_WIIROOT_IDX) + (wii_menu_tmd_path + 1);

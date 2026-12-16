@@ -3,6 +3,7 @@
 
 #include "Core/IOS/WFS/WFSSRV.h"
 
+#include <cstring>
 #include <cinttypes>
 #include <cstdlib>
 #include <string>
@@ -24,7 +25,12 @@ namespace WFS
 {
 std::string NativePath(const std::string& wfs_path)
 {
-  return File::GetUserPath(D_WFSROOT_IDX) + Common::EscapePath(wfs_path);
+  // each character escapes to six at most
+  std::string escaped(wfs_path.size() * 6 + 1, '\0');
+  if (!common_nand_escape_path(wfs_path.c_str(), escaped.data(), escaped.size()))
+    escaped[0] = '\0';
+  escaped.resize(std::strlen(escaped.c_str()));
+  return File::GetUserPath(D_WFSROOT_IDX) + escaped;
 }
 }  // namespace WFS
 

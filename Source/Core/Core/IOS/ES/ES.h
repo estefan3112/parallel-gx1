@@ -450,6 +450,6 @@ private:
 
   ESCore& m_core;
   Context m_contexts[NUM_CONTEXTS];
-  char m_pending_ppc_boot_content_path[Common::NAND_PATH_SIZE] = {};
+  char m_pending_ppc_boot_content_path[COMMON_NAND_PATH_SIZE] = {};
 };
 }  // namespace IOS::HLE

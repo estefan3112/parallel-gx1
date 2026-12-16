@@ -96,7 +96,12 @@ std::string GenerateFilename(const DEntry& entry)
     ++length;
   }
   const std::string filename(reinterpret_cast<const char*>(entry.m_filename), length);
+  const std::string name = maker + '-' + gamecode + '-' + filename;
 
-  return Common::EscapeFileName(maker + '-' + gamecode + '-' + filename);
+  // each character escapes to six at most
+  char escaped[ARRAY_SIZE(entry.m_makercode) + ARRAY_SIZE(entry.m_gamecode) +
+               ARRAY_SIZE(entry.m_filename) * 6 + 32];
+  common_nand_escape_file_name(name.data(), name.size(), escaped, sizeof(escaped));
+  return escaped;
 }
 }  // namespace Memcard

@@ -65,7 +65,7 @@ static bool GenerateDefaultGCIFilename(const Memcard::DEntry& entry,
   decode(filename, sizeof(filename), reinterpret_cast<const char*>(entry.m_filename),
          ARRAY_SIZE(entry.m_filename));
   snprintf(name, sizeof(name), "%s-%s-%s.gci", makercode, gamecode, filename);
-  return Common::EscapeFileNameTo(name, std::strlen(name), out, out_size);
+  return common_nand_escape_file_name(name, std::strlen(name), out, out_size);
 }
 
 /* A string as a std::string was: a u32 length, then the characters */

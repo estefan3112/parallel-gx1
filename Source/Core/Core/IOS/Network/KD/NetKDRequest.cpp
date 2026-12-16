@@ -1056,8 +1056,8 @@ IPCReply NetKDRequestDevice::HandleRequestRegisterUserId(const IOS::HLE::IOCtlRe
   }
 
   // We require the user's serial number.
-  char settings_file_path[Common::NAND_PATH_SIZE];
-  Common::GetTitleDataFilePath(Titles::SYSTEM_MENU, WII_SETTING, settings_file_path,
+  char settings_file_path[COMMON_NAND_PATH_SIZE];
+  common_nand_title_data_file_path(Titles::SYSTEM_MENU, WII_SETTING, settings_file_path,
                                sizeof(settings_file_path));
   const auto file = m_ios.GetFS()->OpenFile(PID_KD, PID_KD, settings_file_path, FS::Mode::Read);
   if (!file)
@@ -1223,8 +1223,8 @@ IPCReply NetKDRequestDevice::IOCtl(const IOCtlRequest& request)
     INFO_LOG(IOS_WC24, "NET_KD_REQ: IOCTL_NWC24_REQUEST_GENERATED_USER_ID");
     if (m_config.IsCreated())
     {
-      char settings_file_path[Common::NAND_PATH_SIZE];
-      Common::GetTitleDataFilePath(Titles::SYSTEM_MENU, WII_SETTING, settings_file_path,
+      char settings_file_path[COMMON_NAND_PATH_SIZE];
+      common_nand_title_data_file_path(Titles::SYSTEM_MENU, WII_SETTING, settings_file_path,
                                    sizeof(settings_file_path));
       char area[SETTINGS_VALUE_SIZE] = "";
       char model[SETTINGS_VALUE_SIZE] = "";

@@ -123,8 +123,8 @@ void BackupWiiSettings()
   // during emulation, since the config system will restore the SYSCONF settings at emulation end.
   // For setting.txt, there is no other code that restores the original values for us.
 
-  char settings_file_path[Common::NAND_PATH_SIZE];
-  Common::GetTitleDataFilePath(Titles::SYSTEM_MENU, WII_SETTING, settings_file_path,
+  char settings_file_path[COMMON_NAND_PATH_SIZE];
+  common_nand_title_data_file_path(Titles::SYSTEM_MENU, WII_SETTING, settings_file_path,
                                sizeof(settings_file_path));
   BackupFile(settings_file_path);
   BackupFile("/shared2/sys/SYSCONF");
@@ -132,8 +132,8 @@ void BackupWiiSettings()
 
 void RestoreWiiSettings(RestoreReason reason)
 {
-  char settings_file_path[Common::NAND_PATH_SIZE];
-  Common::GetTitleDataFilePath(Titles::SYSTEM_MENU, WII_SETTING, settings_file_path,
+  char settings_file_path[COMMON_NAND_PATH_SIZE];
+  common_nand_title_data_file_path(Titles::SYSTEM_MENU, WII_SETTING, settings_file_path,
                                sizeof(settings_file_path));
   RestoreFile(settings_file_path);
 

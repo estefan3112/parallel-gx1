@@ -393,8 +393,8 @@ bool CBoot::SetupWiiMemory(Core::System& system, IOS::HLE::IOSC::ConsoleType con
   char model[SETTINGS_VALUE_SIZE];
   std::snprintf(model, sizeof(model), "RVL-001(%s)", default_area);
   CreateSystemMenuTitleDirs();
-  char settings_file_path[Common::NAND_PATH_SIZE];
-  Common::GetTitleDataFilePath(Titles::SYSTEM_MENU, WII_SETTING, settings_file_path,
+  char settings_file_path[COMMON_NAND_PATH_SIZE];
+  common_nand_title_data_file_path(Titles::SYSTEM_MENU, WII_SETTING, settings_file_path,
                                sizeof(settings_file_path));
 
   const auto fs = system.GetIOS()->GetFS();
@@ -547,8 +547,9 @@ bool CBoot::SetupWiiMemory(Core::System& system, IOS::HLE::IOSC::ConsoleType con
 static void WriteEmptyPlayRecord()
 {
   CreateSystemMenuTitleDirs();
-  char file_path[Common::NAND_PATH_SIZE];
-  Common::GetTitleDataFilePath(Titles::SYSTEM_MENU, "play_rec.dat", file_path, sizeof(file_path));
+  char file_path[COMMON_NAND_PATH_SIZE];
+  common_nand_title_data_file_path(Titles::SYSTEM_MENU, "play_rec.dat", file_path,
+                                   sizeof(file_path));
   const auto fs = Core::System::GetInstance().GetIOS()->GetFS();
   constexpr IOS::HLE::FS::Mode rw_mode = IOS::HLE::FS::Mode::ReadWrite;
   const auto playrec_file = fs->CreateAndOpenFile(IOS::SYSMENU_UID, IOS::SYSMENU_GID, file_path,

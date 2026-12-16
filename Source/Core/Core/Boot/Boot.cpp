@@ -856,8 +856,8 @@ void StateFlags::UpdateChecksum()
 void UpdateStateFlags(void (*update_function)(StateFlags*))
 {
   CreateSystemMenuTitleDirs();
-  char file_path[Common::NAND_PATH_SIZE];
-  Common::GetTitleDataFilePath(Titles::SYSTEM_MENU, WII_STATE, file_path, sizeof(file_path));
+  char file_path[COMMON_NAND_PATH_SIZE];
+  common_nand_title_data_file_path(Titles::SYSTEM_MENU, WII_STATE, file_path, sizeof(file_path));
   const auto fs = Core::System::GetInstance().GetIOS()->GetFS();
   constexpr IOS::HLE::FS::Mode rw_mode = IOS::HLE::FS::Mode::ReadWrite;
   const auto file = fs->CreateAndOpenFile(IOS::SYSMENU_UID, IOS::SYSMENU_GID, file_path,
