@@ -133,12 +133,12 @@ void UpdatePerformanceMonitor(u32 cycles, u32 num_load_stores, u32 num_fp_inst,
 
 void PowerPCState::UpdateFPRFDouble(double dvalue)
 {
-  fpscr.FPRF = Common::ClassifyDouble(dvalue);
+  fpscr.FPRF = common_classify_double(dvalue);
 }
 
 void PowerPCState::UpdateFPRFSingle(float fvalue)
 {
-  fpscr.FPRF = Common::ClassifyFloat(fvalue);
+  fpscr.FPRF = common_classify_float(fvalue);
 }
 
 void RoundingModeUpdated(PowerPCState& ppc_state)

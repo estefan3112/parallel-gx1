@@ -85,7 +85,7 @@ void ConvertToInteger(PowerPC::PowerPCState& ppc_state, UGeckoInstruction inst,
 
   if (std::isnan(b))
   {
-    if (Common::IsSNAN(b))
+    if (common_is_snan(b))
       SetFPException(ppc_state, FPSCR_VXSNAN);
 
     value = 0x80000000;
@@ -152,7 +152,7 @@ void interp_helper_float_compare_ordered(PowerPC::PowerPCState& ppc_state, UGeck
   if (std::isnan(fa) || std::isnan(fb))
   {
     compare_result = FPCC::FU;
-    if (Common::IsSNAN(fa) || Common::IsSNAN(fb))
+    if (common_is_snan(fa) || common_is_snan(fb))
     {
       SetFPException(ppc_state, FPSCR_VXSNAN);
       if (ppc_state.fpscr.VE == 0)
@@ -195,7 +195,7 @@ void interp_helper_float_compare_unordered(PowerPC::PowerPCState& ppc_state, UGe
   {
     compare_result = FPCC::FU;
 
-    if (Common::IsSNAN(fa) || Common::IsSNAN(fb))
+    if (common_is_snan(fa) || common_is_snan(fb))
     {
       SetFPException(ppc_state, FPSCR_VXSNAN);
     }
@@ -316,7 +316,7 @@ void interp_frspx(interpreter_t* interpreter, UGeckoInstruction inst)  // round 
 
   if (std::isnan(b))
   {
-    const bool is_snan = Common::IsSNAN(b);
+    const bool is_snan = common_is_snan(b);
 
     if (is_snan)
       SetFPException(ppc_state, FPSCR_VXSNAN);
@@ -516,7 +516,7 @@ void interp_fresx(interpreter_t* interpreter, UGeckoInstruction inst)
   const double b = ppc_state.ps[inst.FB].PS0AsDouble();
 
   const auto compute_result = [&ppc_state, inst](double value) {
-    const double result = Common::ApproximateReciprocal(value);
+    const double result = common_approximate_reciprocal(value);
     ppc_state.ps[inst.FD].Fill(result);
     ppc_state.UpdateFPRFSingle(float(result));
   };
@@ -529,7 +529,7 @@ void interp_fresx(interpreter_t* interpreter, UGeckoInstruction inst)
     if (ppc_state.fpscr.ZE == 0)
       compute_result(b);
   }
-  else if (Common::IsSNAN(b))
+  else if (common_is_snan(b))
   {
     SetFPException(ppc_state, FPSCR_VXSNAN);
     ppc_state.fpscr.ClearFIFR();
@@ -555,7 +555,7 @@ void interp_frsqrtex(interpreter_t* interpreter, UGeckoInstruction inst)
   const double b = ppc_state.ps[inst.FB].PS0AsDouble();
 
   const auto compute_result = [&ppc_state, inst](double value) {
-    const double result = Common::ApproximateReciprocalSquareRoot(value);
+    const double result = common_approximate_reciprocal_square_root(value);
     ppc_state.ps[inst.FD].SetPS0(result);
     ppc_state.UpdateFPRFDouble(result);
   };
@@ -576,7 +576,7 @@ void interp_frsqrtex(interpreter_t* interpreter, UGeckoInstruction inst)
     if (ppc_state.fpscr.ZE == 0)
       compute_result(b);
   }
-  else if (Common::IsSNAN(b))
+  else if (common_is_snan(b))
   {
     SetFPException(ppc_state, FPSCR_VXSNAN);
     ppc_state.fpscr.ClearFIFR();

@@ -153,11 +153,11 @@ void interp_ps_res(interpreter_t* interpreter, UGeckoInstruction inst)
   if (std::isnan(a) || std::isinf(a) || std::isnan(b) || std::isinf(b))
     ppc_state.fpscr.ClearFIFR();
 
-  if (Common::IsSNAN(a) || Common::IsSNAN(b))
+  if (common_is_snan(a) || common_is_snan(b))
     SetFPException(ppc_state, FPSCR_VXSNAN);
 
-  const double ps0 = Common::ApproximateReciprocal(a);
-  const double ps1 = Common::ApproximateReciprocal(b);
+  const double ps0 = common_approximate_reciprocal(a);
+  const double ps1 = common_approximate_reciprocal(b);
 
   ppc_state.ps[inst.FD].SetBoth(ps0, ps1);
   ppc_state.UpdateFPRFSingle(float(ps0));
@@ -187,11 +187,13 @@ void interp_ps_rsqrte(interpreter_t* interpreter, UGeckoInstruction inst)
   if (std::isnan(ps0) || std::isinf(ps0) || std::isnan(ps1) || std::isinf(ps1))
     ppc_state.fpscr.ClearFIFR();
 
-  if (Common::IsSNAN(ps0) || Common::IsSNAN(ps1))
+  if (common_is_snan(ps0) || common_is_snan(ps1))
     SetFPException(ppc_state, FPSCR_VXSNAN);
 
-  const float dst_ps0 = ForceSingle(ppc_state.fpscr, Common::ApproximateReciprocalSquareRoot(ps0));
-  const float dst_ps1 = ForceSingle(ppc_state.fpscr, Common::ApproximateReciprocalSquareRoot(ps1));
+  const float dst_ps0 =
+      ForceSingle(ppc_state.fpscr, common_approximate_reciprocal_square_root(ps0));
+  const float dst_ps1 =
+      ForceSingle(ppc_state.fpscr, common_approximate_reciprocal_square_root(ps1));
 
   ppc_state.ps[inst.FD].SetBoth(dst_ps0, dst_ps1);
   ppc_state.UpdateFPRFSingle(dst_ps0);
