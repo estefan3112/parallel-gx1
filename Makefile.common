@@ -892,8 +892,8 @@ ifneq (,$(filter 1,$(OS_UNIX) $(OS_APPLE)))
 	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerNix.cpp
 endif
 ifeq ($(OS_UNIX),1)
-   DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Common/MemArenaUnix.cpp
+   DOLPHIN_SOURCES_C += \
+	$(CORE_DIR)/Source/Core/Common/MemArenaUnix.c
 endif
 ifeq ($(ARCH_X86_64),1)
    DOLPHIN_SOURCES_C += \
@@ -977,10 +977,10 @@ endif
 ifeq ($(OS_WIN),1)
    DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/HRWrap.c \
+	$(CORE_DIR)/Source/Core/Common/MemArenaWin.c \
 	$(CORE_DIR)/Source/Core/Common/WindowsRegistry.c
    DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerWin.cpp \
-	$(CORE_DIR)/Source/Core/Common/MemArenaWin.cpp \
 	$(CORE_DIR)/Source/Core/Common/WindowsDevice.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAP_Win32.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteReal/IOWin.cpp
@@ -1039,13 +1039,15 @@ ifeq ($(ARCH_ARM64),1)
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_Tables.cpp
 endif
 ifeq ($(OS_ANDROID),1)
+   DOLPHIN_SOURCES_C += \
+	$(CORE_DIR)/Source/Core/Common/MemArenaUnix.c
    DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerDroid.cpp \
-	$(CORE_DIR)/Source/Core/Common/MemArenaAndroid.cpp
+	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerDroid.cpp
 endif
 ifeq ($(OS_APPLE),1)
+   DOLPHIN_SOURCES_C += \
+	$(CORE_DIR)/Source/Core/Common/MemArenaDarwin.c
    DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Common/MemArenaDarwin.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAP_Apple.cpp
    DOLPHIN_SOURCES_OBJCXX += \
 	$(CORE_DIR)/Source/Core/Common/CommonFuncsObjC.mm
