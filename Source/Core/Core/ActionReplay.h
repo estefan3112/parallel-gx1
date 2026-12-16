@@ -7,10 +7,7 @@
 
 #include "Common/CommonTypes.h"
 
-namespace Common
-{
-class IniFile;
-}
+struct ini_data;
 
 namespace ActionReplay
 {
@@ -46,9 +43,9 @@ void RunAllActive();
 
 void ApplyCodes(const ARCode* codes, size_t count);
 size_t CountEnabledCodes();
-void LoadAndApplyCodes(const Common::IniFile& global_ini, const Common::IniFile& local_ini);
+void LoadAndApplyCodes(const ini_data* global_ini, const ini_data* local_ini);
 
 // The codes of both files into list, whose earlier codes are freed.
-void LoadCodes(const Common::IniFile& global_ini, const Common::IniFile& local_ini,
+void LoadCodes(const ini_data* global_ini, const ini_data* local_ini,
                ARCodeList* list);
 }  // namespace ActionReplay

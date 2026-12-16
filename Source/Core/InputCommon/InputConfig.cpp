@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "Common/FileUtil.h"
-#include "Common/IniFile.h"
+#include "Common/IniData.h"
 #include "Common/MsgHandler.h"
 #include "Common/StringUtil.h"
 #include "Core/ConfigManager.h"
@@ -32,7 +32,8 @@ InputConfig::~InputConfig()
 
 bool InputConfig::LoadConfig()
 {
-  Common::IniFile inifile;
+  ini_data inifile;
+  bool loaded;
   bool useProfile[MAX_BBMOTES] = {false, false, false, false, false};
   static const char* const num[MAX_BBMOTES] = {"1", "2", "3", "4", "BB"};
   std::string profile[MAX_BBMOTES];
@@ -41,45 +42,50 @@ bool InputConfig::LoadConfig()
   {
     const std::string profile_directory = GetUserProfileDirectoryPath();
 
-    Common::IniFile game_ini = SConfig::GetInstance().LoadGameIni();
-    auto* control_section = game_ini.GetOrCreateSection("Controls");
+    ini_data game_ini;
+    ini_data_init(&game_ini);
+    SConfig::GetInstance().LoadGameIni(&game_ini);
+    const ini_section* const control_section = ini_data_section_named(&game_ini, "Controls");
 
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < 4 && control_section; i++)
     {
       char profile_name[64];
       snprintf(profile_name, sizeof(profile_name), "%sProfile%s", m_profile_key, num[i]);
 
-      if (control_section->Exists(profile_name))
+      const char* const profile_setting =
+          ini_section_get(control_section, profile_name, std::strlen(profile_name));
+      if (profile_setting)
       {
-        std::string profile_setting;
-        if (control_section->Get(profile_name, &profile_setting))
+        auto profiles = InputProfile::GetProfilesFromSetting(profile_setting, profile_directory);
+
+        if (profiles.empty())
         {
-          auto profiles = InputProfile::GetProfilesFromSetting(profile_setting, profile_directory);
-
-          if (profiles.empty())
-          {
-            // TODO: PanicAlert shouldn't be used for this.
-            PanicAlert("No profiles found for game setting '%s'", profile_setting.c_str());
-            continue;
-          }
-
-          // Use the first profile by default
-          profile[i] = profiles[0];
-          useProfile[i] = true;
+          // TODO: PanicAlert shouldn't be used for this.
+          PanicAlert("No profiles found for game setting '%s'", profile_setting);
+          continue;
         }
+
+        // Use the first profile by default
+        profile[i] = profiles[0];
+        useProfile[i] = true;
       }
     }
+    ini_data_free(&game_ini);
   }
 
-  if (inifile.Load(File::GetUserPath(D_CONFIG_IDX) + m_ini_name + ".ini") &&
-      inifile.NumSections() != 0)
+  ini_data_init(&inifile);
+  {
+    const std::string path = File::GetUserPath(D_CONFIG_IDX) + m_ini_name + ".ini";
+    loaded = ini_data_load(&inifile, path.c_str(), false) && inifile.num_sections != 0;
+  }
+  if (loaded)
   {
     int n;
 
     for (n = 0; n < m_num_controllers; n++)
     {
       ControllerEmu::EmulatedController* const controller = m_controllers[n];
-      Common::IniFile::Section* config;
+      ini_section* config;
       // Load settings from ini
       if (useProfile[n])
       {
@@ -88,20 +94,22 @@ bool InputConfig::LoadConfig()
         Core::DisplayMessage("Loading game specific input profile '%s' for device '%s'",
                              base.c_str(), controller->GetName());
 
-        inifile.Load(profile[n]);
-        config = inifile.GetOrCreateSection("Profile");
+        ini_data_load(&inifile, profile[n].c_str(), false);
+        config = ini_data_section_make_named(&inifile, "Profile");
       }
       else
       {
-        config = inifile.GetOrCreateSection(controller->GetName());
+        config = ini_data_section_make_named(&inifile, controller->GetName());
       }
       controller->LoadConfig(config);
       controller->UpdateReferences(g_controller_interface);
     }
+    ini_data_free(&inifile);
     return true;
   }
   else
   {
+    ini_data_free(&inifile);
     // Only load the default profile for the first controller and clear the others,
     // otherwise they would all share the same mappings on the same (default) device
     int i;
@@ -124,14 +132,17 @@ void InputConfig::SaveConfig()
 {
   std::string ini_filename = File::GetUserPath(D_CONFIG_IDX) + m_ini_name + ".ini";
 
-  Common::IniFile inifile;
+  ini_data inifile;
   int i;
-  inifile.Load(ini_filename);
+  ini_data_init(&inifile);
+  ini_data_load(&inifile, ini_filename.c_str(), false);
 
   for (i = 0; i < m_num_controllers; i++)
-    m_controllers[i]->SaveConfig(inifile.GetOrCreateSection(m_controllers[i]->GetName()));
+    m_controllers[i]->SaveConfig(
+        ini_data_section_make_named(&inifile, m_controllers[i]->GetName()));
 
-  inifile.Save(ini_filename);
+  ini_data_save(&inifile, ini_filename.c_str());
+  ini_data_free(&inifile);
 }
 
 ControllerEmu::EmulatedController* InputConfig::GetController(int index) const
@@ -178,7 +189,7 @@ void InputConfig::UnregisterHotplugCallback()
   m_hotplug_event_hook.reset();
 }
 
-void InputConfig::GenerateControllerTextures(const Common::IniFile& file)
+void InputConfig::GenerateControllerTextures(const ini_data* file)
 {
   m_dynamic_input_tex_config_manager.Load();
 
@@ -194,12 +205,15 @@ void InputConfig::GenerateControllerTextures()
 {
   const std::string ini_filename = File::GetUserPath(D_CONFIG_IDX) + m_ini_name + ".ini";
 
-  Common::IniFile inifile;
+  ini_data inifile;
   int i;
-  inifile.Load(ini_filename);
+  ini_data_init(&inifile);
+  ini_data_load(&inifile, ini_filename.c_str(), false);
 
   for (i = 0; i < m_num_controllers; i++)
-    m_controllers[i]->SaveConfig(inifile.GetOrCreateSection(m_controllers[i]->GetName()));
+    m_controllers[i]->SaveConfig(
+        ini_data_section_make_named(&inifile, m_controllers[i]->GetName()));
 
-  GenerateControllerTextures(inifile);
+  GenerateControllerTextures(&inifile);
+  ini_data_free(&inifile);
 }

@@ -25,6 +25,7 @@
 #include "Core/Config/GraphicsSettings.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/Config/SYSCONFSettings.h"
+#include "Common/IniData.h"
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/GeckoCode.h"
@@ -145,14 +146,21 @@ void reload_cheats_from_ini()
 {
   // Load Dolphin INI files
   const auto& sconfig = SConfig::GetInstance();
-  Common::IniFile globalIni = sconfig.LoadDefaultGameIni();
-  Common::IniFile localIni = sconfig.LoadLocalGameIni();
+  ini_data globalIni;
+  ini_data localIni;
+  ini_data_init(&globalIni);
+  ini_data_init(&localIni);
+  sconfig.LoadDefaultGameIni(&globalIni);
+  sconfig.LoadLocalGameIni(&localIni);
 
   // Load ActionReplay codes
-  ActionReplay::LoadCodes(globalIni, localIni, &Libretro::g_ar_codes);
+  ActionReplay::LoadCodes(&globalIni, &localIni, &Libretro::g_ar_codes);
 
   // Load Gecko codes
-  Gecko::LoadCodes(globalIni, localIni, &Libretro::g_gecko_codes);
+  Gecko::LoadCodes(&globalIni, &localIni, &Libretro::g_gecko_codes);
+
+  ini_data_free(&localIni);
+  ini_data_free(&globalIni);
 }
 
 // Writes the codes as a RetroArch .cht named after the game, beside the system directory

@@ -8,10 +8,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/Swap.h"
 
-namespace Common
-{
-class IniFile;
-}
+struct ini_data;
 namespace Core
 {
 class System;

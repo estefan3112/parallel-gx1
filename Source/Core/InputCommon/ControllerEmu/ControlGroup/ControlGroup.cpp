@@ -5,7 +5,7 @@
 
 #include <cstdlib>
 
-#include "Common/IniFile.h"
+#include "Common/IniData.h"
 
 #include "InputCommon/ControlReference/ControlReference.h"
 #include "InputCommon/ControllerEmu/Control/Input.h"
@@ -100,11 +100,11 @@ void ControlGroup::PushSetting(NumericSetting* setting)
   numeric_settings[num_numeric_settings++] = setting;
 }
 
-void ControlGroup::LoadConfigDefault(Common::IniFile::Section* sec, const char* base)
+void ControlGroup::LoadConfigDefault(ini_section* sec, const char* base)
 {
   char group[INI_KEY_SIZE];
   char key[INI_KEY_SIZE];
-  Common::JoinIniKey(group, sizeof(group), base, name, "/");
+  ini_join_key(group, sizeof(group), base, name, "/");
 
   // enabled
   if (HasEnabledSetting())
@@ -118,22 +118,22 @@ void ControlGroup::LoadConfigDefault(Common::IniFile::Section* sec, const char* 
   {
     Control* const c = controls[i];
     // control expression
-    Common::JoinIniKey(key, sizeof(key), group, c->name);
+    ini_join_key(key, sizeof(key), group, c->name, "");
     LoadExpressionFromIni(*sec, key, c->control_ref);
 
     // range
     double range = 100.0;
-    Common::JoinIniKey(key, sizeof(key), group, c->name, "/Range");
-    sec->Get(key, &range, 100.0);
+    ini_join_key(key, sizeof(key), group, c->name, "/Range");
+    ini_section_get_double(sec, key, &range, 100.0);
     c->control_ref->SetRange(range / 100);
   }
 }
 
-void ControlGroup::SaveConfigDefault(Common::IniFile::Section* sec, const char* base)
+void ControlGroup::SaveConfigDefault(ini_section* sec, const char* base)
 {
   char group[INI_KEY_SIZE];
   char key[INI_KEY_SIZE];
-  Common::JoinIniKey(group, sizeof(group), base, name, "/");
+  ini_join_key(group, sizeof(group), base, name, "/");
 
   // enabled
   if (HasEnabledSetting())
@@ -147,12 +147,18 @@ void ControlGroup::SaveConfigDefault(Common::IniFile::Section* sec, const char* 
   {
     Control* const c = controls[i];
     // control expression
-    if (Common::JoinIniKey(key, sizeof(key), group, c->name))
+    if (ini_join_key(key, sizeof(key), group, c->name, ""))
       SaveExpressionToIni(*sec, key, *c->control_ref, "");
 
     // range
-    if (Common::JoinIniKey(key, sizeof(key), group, c->name, "/Range"))
-      sec->Set(key, c->control_ref->GetRange() * 100.0, 100.0);
+    if (ini_join_key(key, sizeof(key), group, c->name, "/Range"))
+    {
+      const double range = c->control_ref->GetRange() * 100.0;
+      if (range != 100.0)
+        ini_section_set_double(sec, key, range);
+      else
+        ini_section_delete(sec, key, std::strlen(key));
+    }
   }
 }
 
@@ -201,7 +207,7 @@ static bool IsReshapable(GroupType type)
          type == GroupType::Cursor;
 }
 
-void ControlGroup::LoadConfig(Common::IniFile::Section* sec, const char* base)
+void ControlGroup::LoadConfig(ini_section* sec, const char* base)
 {
   if (IsReshapable(type))
     static_cast<ReshapableInput*>(this)->LoadConfig(sec, base);
@@ -211,7 +217,7 @@ void ControlGroup::LoadConfig(Common::IniFile::Section* sec, const char* base)
     LoadConfigDefault(sec, base);
 }
 
-void ControlGroup::SaveConfig(Common::IniFile::Section* sec, const char* base)
+void ControlGroup::SaveConfig(ini_section* sec, const char* base)
 {
   if (IsReshapable(type))
     static_cast<ReshapableInput*>(this)->SaveConfig(sec, base);

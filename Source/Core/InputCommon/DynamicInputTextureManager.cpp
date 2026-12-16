@@ -39,7 +39,7 @@ void DynamicInputTextureManager::Load()
   path_list_free(&directories);
 }
 
-void DynamicInputTextureManager::GenerateTextures(const Common::IniFile& file,
+void DynamicInputTextureManager::GenerateTextures(const ini_data* file,
                                                   const std::vector<std::string>& controller_names)
 {
   DynamicInputTextures::OutputDetails output;

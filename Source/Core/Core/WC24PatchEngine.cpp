@@ -13,7 +13,7 @@
 #include <cstring>
 
 #include "Common/IniData.h"
-#include "Common/IniFile.h"
+#include "Common/IniData.h"
 
 #include "Core/CheatCodes.h"
 #include "Core/CommonTitles.h"
@@ -175,17 +175,17 @@ static void PatchKeepCopy(const NetworkPatch* patch)
   s_patches[s_num_patches++] = copy;
 }
 
-static void LoadPatchSection(const Common::IniFile& ini)
+static void LoadPatchSection(const ini_data* ini)
 {
-  const Common::IniFile::Section* const lines = ini.GetSection("WC24Patch");
+  const ini_section* const lines = ini_data_section_named(ini, "WC24Patch");
   NetworkPatch patch = {};
   size_t i;
 
-  for (i = 0; lines && i < lines->Data()->num_lines; i++)
+  for (i = 0; lines && i < lines->num_lines; i++)
   {
     const char* text;
     size_t len;
-    if (!ini_section_line(lines->Data(), i, true, &text, &len) || !len)
+    if (!ini_section_line(lines, i, true, &text, &len) || !len)
       continue;
 
     if (text[0] == '$')
@@ -225,14 +225,16 @@ static void LoadPatches()
   if (!IsWC24Channel())
     return;
 
-  Common::IniFile ini;
+  ini_data ini;
+  ini_data_init(&ini);
   // If WiiLink is enabled then we load the Default Ini as that has the WiiLink URLs.
   if (Config::Get(Config::MAIN_WII_WIILINK_ENABLE))
-    ini = sconfig.LoadDefaultGameIni();
+    sconfig.LoadDefaultGameIni(&ini);
   else
-    ini = sconfig.LoadLocalGameIni();
+    sconfig.LoadLocalGameIni(&ini);
 
-  LoadPatchSection(ini);
+  LoadPatchSection(&ini);
+  ini_data_free(&ini);
 }
 
 void Reload()

@@ -17,7 +17,7 @@
 #include "Common/Align.h"
 #include "Common/Assert.h"
 #include "Common/IniData.h"
-#include "Common/IniFile.h"
+#include "Common/IniData.h"
 
 #include "Core/ActionReplay.h"
 #include "Core/CheatCodes.h"
@@ -217,17 +217,17 @@ static void PatchAddEntry(Patch* patch, const PatchEntry* entry)
 }
 
 /* The OnFrame patches of one INI file, behind those already read. */
-static void LoadPatchSection(const Common::IniFile& ini)
+static void LoadPatchSection(const ini_data* ini)
 {
-  const Common::IniFile::Section* const lines = ini.GetSection("OnFrame");
+  const ini_section* const lines = ini_data_section_named(ini, "OnFrame");
   Patch current = {};
   size_t i;
 
-  for (i = 0; lines && i < lines->Data()->num_lines; i++)
+  for (i = 0; lines && i < lines->num_lines; i++)
   {
     const char* text;
     size_t len;
-    if (!ini_section_line(lines->Data(), i, true, &text, &len) || !len)
+    if (!ini_section_line(lines, i, true, &text, &len) || !len)
       continue;
 
     if (text[0] == '$')
@@ -324,22 +324,28 @@ static void LoadBuiltInPatches(const char* game_id)
 void LoadPatches()
 {
   const auto& sconfig = SConfig::GetInstance();
-  Common::IniFile globalIni = sconfig.LoadDefaultGameIni();
-  Common::IniFile localIni = sconfig.LoadLocalGameIni();
+  ini_data globalIni;
+  ini_data localIni;
   u32 enabled_patch_count = 0;
   u32 i;
 
-  LoadPatchSection(globalIni);
-  LoadPatchSection(localIni);
+  ini_data_init(&globalIni);
+  ini_data_init(&localIni);
+  sconfig.LoadDefaultGameIni(&globalIni);
+  sconfig.LoadLocalGameIni(&localIni);
+  LoadPatchSection(&globalIni);
+  LoadPatchSection(&localIni);
   LoadBuiltInPatches(sconfig.GetGameID().c_str());
 
   {
     Gecko::GeckoCodeList gecko_codes = {};
-    Gecko::LoadCodes(globalIni, localIni, &gecko_codes);
+    Gecko::LoadCodes(&globalIni, &localIni, &gecko_codes);
     Gecko::SetActiveCodes(gecko_codes.codes, gecko_codes.count);
     Gecko::FreeCodeList(&gecko_codes);
   }
-  ActionReplay::LoadAndApplyCodes(globalIni, localIni);
+  ActionReplay::LoadAndApplyCodes(&globalIni, &localIni);
+  ini_data_free(&localIni);
+  ini_data_free(&globalIni);
 
   for (i = 0; i < s_num_on_frame; i++)
     enabled_patch_count += s_on_frame[i].enabled ? 1 : 0;

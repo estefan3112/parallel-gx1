@@ -9,7 +9,7 @@
 #include <string>
 #include <utility>
 
-#include "Common/IniFile.h"
+#include "Common/IniData.h"
 
 #include "InputCommon/ControlReference/ControlReference.h"
 #include "InputCommon/ControllerEmu/ControlGroup/ControlGroup.h"
@@ -130,44 +130,44 @@ void ControlGroupContainer::AddGroup(ControlGroup* group)
   groups[num_groups++] = group;
 }
 
-void EmulatedController::LoadConfig(Common::IniFile::Section* sec)
+void EmulatedController::LoadConfig(ini_section* sec)
 {
-  std::string defdev;
-  if (sec->Get("Device", &defdev, "") && !defdev.empty())
-    SetDefaultDevice(defdev.c_str());
+  const char* const defdev = ini_section_get(sec, "Device", 6);
+  if (defdev && *defdev)
+    SetDefaultDevice(defdev);
 
   LoadGroupsConfig(sec, "");
 }
 
-void ControlGroupContainer::LoadGroupsConfig(Common::IniFile::Section* sec, const char* base)
+void ControlGroupContainer::LoadGroupsConfig(ini_section* sec, const char* base)
 {
   int i;
   for (i = 0; i < num_groups; i++)
     groups[i]->LoadConfig(sec, base);
 }
 
-void EmulatedController::SaveConfig(Common::IniFile::Section* sec)
+void EmulatedController::SaveConfig(ini_section* sec)
 {
   const ciface::Core::DeviceQualifier device = GetDefaultDevice();
   char text[256];
   const std::size_t len = device.ToString(text, sizeof(text));
 
   if (!len)
-    sec->Delete("Device");
+    ini_section_delete(sec, "Device", 6);
   else if (len < sizeof(text))
-    sec->SetText("Device", text, len);
+    ini_section_set(sec, "Device", 6, text, len);
   else if (char* const long_text = static_cast<char*>(std::malloc(len + 1)))
   {
     // a name too long for the stack
     device.ToString(long_text, len + 1);
-    sec->SetText("Device", long_text, len);
+    ini_section_set(sec, "Device", 6, long_text, len);
     std::free(long_text);
   }
 
   SaveGroupsConfig(sec, "");
 }
 
-void ControlGroupContainer::SaveGroupsConfig(Common::IniFile::Section* sec, const char* base)
+void ControlGroupContainer::SaveGroupsConfig(ini_section* sec, const char* base)
 {
   int i;
   for (i = 0; i < num_groups; i++)
@@ -177,8 +177,10 @@ void ControlGroupContainer::SaveGroupsConfig(Common::IniFile::Section* sec, cons
 void EmulatedController::LoadDefaults(const ControllerInterface& ciface)
 {
   // load an empty inifile section, clears everything
-  Common::IniFile::Section sec;
+  ini_section sec;
+  ini_section_init(&sec);
   LoadConfig(&sec);
+  ini_section_clear(&sec);
 
   ciface::Core::DeviceQualifier default_device;
   if (ciface.GetDefaultDevice(&default_device))

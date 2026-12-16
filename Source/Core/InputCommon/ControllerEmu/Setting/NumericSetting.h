@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "Common/CommonTypes.h"
-#include "Common/IniFile.h"
+#include "Common/IniData.h"
 #include "InputCommon/ControlReference/ControlReference.h"
 #include "InputCommon/ControllerInterface/CoreDevice.h"
 
@@ -20,10 +20,10 @@
 namespace ControllerEmu
 {
 // Sets ref to the expression under key, or to none when there is no key.
-void LoadExpressionFromIni(const Common::IniFile::Section& section, const char* key,
+void LoadExpressionFromIni(const ini_section& section, const char* key,
                            ControlReference* ref);
 // Writes ref's expression under key on one line, removing the key when it is default_value.
-void SaveExpressionToIni(Common::IniFile::Section& section, const char* key,
+void SaveExpressionToIni(ini_section& section, const char* key,
                          const ControlReference& ref, const char* default_value);
 
 /* A setting's value lives in one atomic 64-bit word, as its bits. */
@@ -104,8 +104,8 @@ public:
 
   void SetToDefault() { SetValue(m_default_value); }
 
-  void LoadFromIni(const Common::IniFile::Section& section, const char* group_name);
-  void SaveToIni(Common::IniFile::Section& section, const char* group_name) const;
+  void LoadFromIni(const ini_section& section, const char* group_name);
+  void SaveToIni(ini_section& section, const char* group_name) const;
 
   InputReference& GetInputReference() { return *m_input; }
   const InputReference& GetInputReference() const { return *m_input; }

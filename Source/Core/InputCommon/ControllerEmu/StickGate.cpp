@@ -297,26 +297,28 @@ ReshapableInput::ReshapeData ReshapableInput::GetCenter() const
   return PeekShape().center;
 }
 
-void ReshapableInput::LoadConfig(Common::IniFile::Section* section, const char* base_name)
+void ReshapableInput::LoadConfig(ini_section* section, const char* base_name)
 {
   char group[INI_KEY_SIZE];
   char key[INI_KEY_SIZE];
   LoadConfigDefault(section, base_name);
 
-  Common::JoinIniKey(group, sizeof(group), base_name, name, "/");
+  ini_join_key(group, sizeof(group), base_name, name, "/");
 
   // Special handling for "Modifier" button "Range" settings which default to 50% instead of 100%.
   if (const auto* modifier_input = GetModifierInput())
   {
     double range = 50.0;
-    Common::JoinIniKey(key, sizeof(key), group, modifier_input->name, "/Range");
-    section->Get(key, &range, 50.0);
+    ini_join_key(key, sizeof(key), group, modifier_input->name, "/Range");
+    ini_section_get_double(section, key, &range, 50.0);
     modifier_input->control_ref->SetRange(range / 100);
   }
 
+  const char* found;
   std::string load_str;
-  Common::JoinIniKey(key, sizeof(key), group, CALIBRATION_CONFIG_NAME);
-  section->Get(key, &load_str, "");
+  ini_join_key(key, sizeof(key), group, CALIBRATION_CONFIG_NAME, "");
+  found = ini_section_get(section, key, std::strlen(key));
+  load_str = found ? found : "";
   const auto load_data = SplitString(load_str, ' ');
 
   // Samples past the most a calibration holds are dropped
@@ -332,8 +334,9 @@ void ReshapableInput::LoadConfig(Common::IniFile::Section* section, const char* 
       sample /= CALIBRATION_CONFIG_SCALE;
   }
 
-  Common::JoinIniKey(key, sizeof(key), group, CENTER_CONFIG_NAME);
-  section->Get(key, &load_str, "");
+  ini_join_key(key, sizeof(key), group, CENTER_CONFIG_NAME, "");
+  found = ini_section_get(section, key, std::strlen(key));
+  load_str = found ? found : "";
   const auto center_data = SplitString(load_str, ' ');
 
   ReshapeData center = Common::DVec2();
@@ -353,20 +356,26 @@ void ReshapableInput::LoadConfig(Common::IniFile::Section* section, const char* 
   });
 }
 
-void ReshapableInput::SaveConfig(Common::IniFile::Section* section, const char* base_name)
+void ReshapableInput::SaveConfig(ini_section* section, const char* base_name)
 {
   char group[INI_KEY_SIZE];
   char key[INI_KEY_SIZE];
   SaveConfigDefault(section, base_name);
 
-  if (!Common::JoinIniKey(group, sizeof(group), base_name, name, "/"))
+  if (!ini_join_key(group, sizeof(group), base_name, name, "/"))
     return;
 
   // Special handling for "Modifier" button "Range" settings which default to 50% instead of 100%.
   if (const auto* modifier_input = GetModifierInput())
   {
-    if (Common::JoinIniKey(key, sizeof(key), group, modifier_input->name, "/Range"))
-      section->Set(key, modifier_input->control_ref->GetRange() * 100, 50.0);
+    if (ini_join_key(key, sizeof(key), group, modifier_input->name, "/Range"))
+    {
+      const double range = modifier_input->control_ref->GetRange() * 100;
+      if (range != 50.0)
+        ini_section_set_double(section, key, range);
+      else
+        ini_section_delete(section, key, std::strlen(key));
+    }
   }
 
   const CalibrationData calibration = GetCalibrationData();
@@ -382,15 +391,25 @@ void ReshapableInput::SaveConfig(Common::IniFile::Section* section, const char* 
                         static_cast<double>(val * CALIBRATION_CONFIG_SCALE));
     calibration_data += text;
   }
-  if (Common::JoinIniKey(key, sizeof(key), group, CALIBRATION_CONFIG_NAME))
-    section->Set(key, calibration_data, "");
+  if (ini_join_key(key, sizeof(key), group, CALIBRATION_CONFIG_NAME, ""))
+  {
+    if (!calibration_data.empty())
+      ini_section_set_text(section, key, calibration_data.c_str());
+    else
+      ini_section_delete(section, key, std::strlen(key));
+  }
 
   // Save center value.
   char center_data[64];
   CharArrayFromFormat(center_data, "%.2f %.2f", static_cast<double>(center.x * CENTER_CONFIG_SCALE),
                       static_cast<double>(center.y * CENTER_CONFIG_SCALE));
-  if (Common::JoinIniKey(key, sizeof(key), group, CENTER_CONFIG_NAME))
-    section->Set(key, std::string(center_data), "0.00 0.00");
+  if (ini_join_key(key, sizeof(key), group, CENTER_CONFIG_NAME, ""))
+  {
+    if (std::strcmp(center_data, "0.00 0.00"))
+      ini_section_set_text(section, key, center_data);
+    else
+      ini_section_delete(section, key, std::strlen(key));
+  }
 }
 
 ReshapableInput::ReshapeData ReshapableInput::Reshape(ControlState x, ControlState y,

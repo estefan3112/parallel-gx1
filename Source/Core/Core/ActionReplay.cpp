@@ -31,7 +31,7 @@
 
 #include "Common/CommonTypes.h"
 #include "Common/IniData.h"
-#include "Common/IniFile.h"
+#include "Common/IniData.h"
 #include "Common/Logging/Log.h"
 #include "Common/Logging/LogManager.h"
 #include "Common/MsgHandler.h"
@@ -197,7 +197,7 @@ size_t CountEnabledCodes()
   return s_num_active_codes;
 }
 
-void LoadAndApplyCodes(const Common::IniFile& global_ini, const Common::IniFile& local_ini)
+void LoadAndApplyCodes(const ini_data* global_ini, const ini_data* local_ini)
 {
   ARCodeList codes = {};
   LoadCodes(global_ini, local_ini, &codes);
@@ -371,18 +371,18 @@ static void EncryptedAdd(EncryptedLines* lines, const char* line)
 }
 
 // Parses the Action Replay section of one game ini file, behind the codes already read.
-static void LoadSection(const Common::IniFile& ini, ARCodeList* list)
+static void LoadSection(const ini_data* ini, ARCodeList* list)
 {
-  const Common::IniFile::Section* const lines = ini.GetSection("ActionReplay");
+  const ini_section* const lines = ini_data_section_named(ini, "ActionReplay");
   EncryptedLines encrypted_lines = {};
   ARCode current_code = {};
   size_t i;
 
-  for (i = 0; lines && i < lines->Data()->num_lines; i++)
+  for (i = 0; lines && i < lines->num_lines; i++)
   {
     const char* text;
     size_t len;
-    if (!ini_section_line(lines->Data(), i, true, &text, &len) || !len)
+    if (!ini_section_line(lines, i, true, &text, &len) || !len)
       continue;
 
     // Check if the line is a name of the code
@@ -438,7 +438,7 @@ static void LoadSection(const Common::IniFile& ini, ARCodeList* list)
                          offsetof(ARCode, name), offsetof(ARCode, enabled));
 }
 
-void LoadCodes(const Common::IniFile& global_ini, const Common::IniFile& local_ini,
+void LoadCodes(const ini_data* global_ini, const ini_data* local_ini,
                ARCodeList* list)
 {
   FreeCodeList(list);

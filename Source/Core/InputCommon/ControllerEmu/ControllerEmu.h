@@ -15,7 +15,7 @@
 
 #include "Common/BitUtils.h"
 #include "Common/Common.h"
-#include "Common/IniFile.h"
+#include "Common/IniData.h"
 #include "Common/MathUtil.h"
 #include "InputCommon/ControlReference/ExpressionParser.h"
 #include "InputCommon/ControllerEmu/ControlGroup/ControlGroup.h"
@@ -207,8 +207,8 @@ public:
   ControlGroupContainer(const ControlGroupContainer&) = delete;
   ControlGroupContainer& operator=(const ControlGroupContainer&) = delete;
 
-  virtual void LoadGroupsConfig(Common::IniFile::Section* sec, const char* base);
-  virtual void SaveGroupsConfig(Common::IniFile::Section* sec, const char* base);
+  virtual void LoadGroupsConfig(ini_section* sec, const char* base);
+  virtual void SaveGroupsConfig(ini_section* sec, const char* base);
 
   // The name in config files, kept by the container
   virtual const char* GetName() const = 0;
@@ -236,8 +236,8 @@ public:
 
   virtual void LoadDefaults(const ControllerInterface& ciface);
 
-  void LoadConfig(Common::IniFile::Section* sec);
-  void SaveConfig(Common::IniFile::Section* sec);
+  void LoadConfig(ini_section* sec);
+  void SaveConfig(ini_section* sec);
 
   EmulatedController();
   EmulatedController(const EmulatedController&) = delete;

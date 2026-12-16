@@ -10,7 +10,7 @@
 #include "Common/CommonPaths.h"
 #include "Common/CommonTypes.h"
 #include "Common/FileUtil.h"
-#include "Common/IniFile.h"
+#include "Common/IniData.h"
 #include "Common/Logging/Log.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/Config/WiimoteSettings.h"
@@ -1548,39 +1548,52 @@ static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned
 
   // Step 1: game ini [Controls] WiimoteProfile{n} -> Profiles/Wiimote/<name>.ini [Profile]
   // LoadGameIni() already resolves the priority chain: S.ini, SOE.ini, SOUE01.ini, SOUE01r{n}.ini
-  Common::IniFile game_ini = SConfig::GetInstance().LoadGameIni();
-  const auto* control_section = game_ini.GetOrCreateSection("Controls");
-  std::string profile_setting;
-  if (control_section->Get(profile_key, &profile_setting))
+  ini_data game_ini;
+  ini_data_init(&game_ini);
+  SConfig::GetInstance().LoadGameIni(&game_ini);
+  const ini_section* const control_section = ini_data_section_named(&game_ini, "Controls");
+  const char* const profile_setting =
+      control_section ? ini_section_get(control_section, profile_key, strlen(profile_key)) :
+                        nullptr;
+  if (profile_setting)
   {
     const auto profiles = InputProfile::GetProfilesFromSetting(profile_setting, profile_directory);
+    ini_data_free(&game_ini);
     if (!profiles.empty())
     {
-      Common::IniFile profile_ini;
-      if (profile_ini.Load(profiles[0]))
+      ini_data profile_ini;
+      ini_data_init(&profile_ini);
+      if (ini_data_load(&profile_ini, profiles[0].c_str(), false))
       {
-        Common::IniFile::Section* profile_sec = profile_ini.GetOrCreateSection("Profile");
-        wm->LoadConfig(profile_sec);
+        wm->LoadConfig(ini_data_section_make_named(&profile_ini, "Profile"));
+        ini_data_free(&profile_ini);
         wm->SetDefaultDevice(devJoypad);
         wm->UpdateReferences(g_controller_interface);
         refresh_all_wiimote_flags(port, device);
         ::Wiimote::GetConfig()->SaveConfig();
         return wm;  // Per-game profile loaded
       }
+      ini_data_free(&profile_ini);
     }
+  }
+  else
+  {
+    ini_data_free(&game_ini);
   }
 
   // Step 2: WiimoteNew.ini [Wiimote{n}] - GetSection not GetOrCreateSection so a
   // missing section doesn't silently bypass the hard-coded defaults in the caller.
   const std::string wiimote_ini_path =
       File::GetUserPath(D_CONFIG_IDX) + WIIMOTE_INI_NAME ".ini";
-  Common::IniFile wiimote_new_ini;
-  if (wiimote_new_ini.Load(wiimote_ini_path))
+  ini_data wiimote_new_ini;
+  ini_data_init(&wiimote_new_ini);
+  if (ini_data_load(&wiimote_new_ini, wiimote_ini_path.c_str(), false))
   {
-    Common::IniFile::Section* wm_sec = wiimote_new_ini.GetSection(wm->GetName());
+    ini_section* const wm_sec = ini_data_section_named(&wiimote_new_ini, wm->GetName());
     if (wm_sec)
     {
       wm->LoadConfig(wm_sec);
+      ini_data_free(&wiimote_new_ini);
       wm->SetDefaultDevice(devJoypad);
       wm->UpdateReferences(g_controller_interface);
       refresh_all_wiimote_flags(port, device);
@@ -1588,6 +1601,7 @@ static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned
       return wm;  // WiimoteNew.ini loaded
     }
   }
+  ini_data_free(&wiimote_new_ini);
 
   return nullptr;  // nothing found, applies hard-coded defaults
 }
@@ -1624,8 +1638,12 @@ void retro_set_controller_port_device_gc(unsigned port, unsigned device)
 
   GCPad* gcPad = (GCPad*)Pad::GetConfig()->GetController(port > 3 ? port - 4 : port);
   // load an empty inifile section, clears everything
-  Common::IniFile::Section sec;
-  gcPad->LoadConfig(&sec);
+  {
+    ini_section sec;
+    ini_section_init(&sec);
+    gcPad->LoadConfig(&sec);
+    ini_section_clear(&sec);
+  }
   gcPad->SetDefaultDevice(devJoypad);
 
   ControllerEmu::ControlGroup* gcButtons = gcPad->GetGroup(PadGroup::Buttons);
@@ -1691,7 +1709,7 @@ static void retro_set_controller_port_device_gba(unsigned port)
   GBAPad* gbaPad;
   ControllerEmu::ControlGroup* gbaButtons;
   ControllerEmu::ControlGroup* gbaDPad;
-  Common::IniFile::Section sec;
+  ini_section sec;
 
   /* the SI puts the GBA on the port on the CPU thread, as it polls */
   Config::SetBaseOrCurrent(Config::GetInfoForSIDevice(port),
@@ -1700,7 +1718,9 @@ static void retro_set_controller_port_device_gba(unsigned port)
   Libretro::Input::QualifiedName(devJoypad, port, "Joypad");
   gbaPad = (GBAPad*)Pad::GetGBAConfig()->GetController(port);
   // load an empty inifile section, clears everything
+  ini_section_init(&sec);
   gbaPad->LoadConfig(&sec);
+  ini_section_clear(&sec);
   gbaPad->SetDefaultDevice(devJoypad);
 
   gbaButtons = gbaPad->GetGroup(GBAPadGroup::Buttons);
@@ -1758,8 +1778,12 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
   wm = (WiimoteEmu::Wiimote*)Wiimote::GetConfig()->GetController(port);
 
   // load an empty inifile section, clears everything
-  Common::IniFile::Section sec;
-  wm->LoadConfig(&sec);
+  {
+    ini_section sec;
+    ini_section_init(&sec);
+    wm->LoadConfig(&sec);
+    ini_section_clear(&sec);
+  }
 
   wm->SetDefaultDevice(devJoypad);
 

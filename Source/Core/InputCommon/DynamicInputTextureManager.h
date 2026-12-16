@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "Common/IniFile.h"
+#include "Common/IniData.h"
 
 #include <string>
 #include <vector>
@@ -20,7 +20,7 @@ public:
   DynamicInputTextureManager();
   ~DynamicInputTextureManager();
   void Load();
-  void GenerateTextures(const Common::IniFile& file,
+  void GenerateTextures(const ini_data* file,
                         const std::vector<std::string>& controller_names);
 
 private:

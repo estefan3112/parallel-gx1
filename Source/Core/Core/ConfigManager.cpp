@@ -17,7 +17,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
 #include "Common/FileUtil.h"
-#include "Common/IniFile.h"
+#include "Common/IniData.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
 #include "Common/StringUtil.h"
@@ -521,43 +521,26 @@ DiscIO::Language SConfig::GetLanguageAdjustedForRegion(bool wii, DiscIO::Region 
   return language;
 }
 
-Common::IniFile SConfig::LoadDefaultGameIni() const
+void SConfig::LoadDefaultGameIni(ini_data* ini) const
 {
-  return LoadDefaultGameIni(GetGameID(), GetRevision());
+  for (const std::string& filename : ConfigLoaders::GetGameIniFilenames(GetGameID(), GetRevision()))
+  {
+    const std::string path = File::GetSysDirectory() + GAMESETTINGS_DIR DIR_SEP + filename;
+    ini_data_load(ini, path.c_str(), true);
+  }
 }
 
-Common::IniFile SConfig::LoadLocalGameIni() const
+void SConfig::LoadLocalGameIni(ini_data* ini) const
 {
-  return LoadLocalGameIni(GetGameID(), GetRevision());
+  for (const std::string& filename : ConfigLoaders::GetGameIniFilenames(GetGameID(), GetRevision()))
+  {
+    const std::string path = File::GetUserPath(D_GAMESETTINGS_IDX) + filename;
+    ini_data_load(ini, path.c_str(), true);
+  }
 }
 
-Common::IniFile SConfig::LoadGameIni() const
+void SConfig::LoadGameIni(ini_data* ini) const
 {
-  return LoadGameIni(GetGameID(), GetRevision());
-}
-
-Common::IniFile SConfig::LoadDefaultGameIni(std::string_view id, u16 revision)
-{
-  Common::IniFile game_ini;
-  for (const std::string& filename : ConfigLoaders::GetGameIniFilenames(id, revision))
-    game_ini.Load(File::GetSysDirectory() + GAMESETTINGS_DIR DIR_SEP + filename, true);
-  return game_ini;
-}
-
-Common::IniFile SConfig::LoadLocalGameIni(std::string_view id, u16 revision)
-{
-  Common::IniFile game_ini;
-  for (const std::string& filename : ConfigLoaders::GetGameIniFilenames(id, revision))
-    game_ini.Load(File::GetUserPath(D_GAMESETTINGS_IDX) + filename, true);
-  return game_ini;
-}
-
-Common::IniFile SConfig::LoadGameIni(std::string_view id, u16 revision)
-{
-  Common::IniFile game_ini;
-  for (const std::string& filename : ConfigLoaders::GetGameIniFilenames(id, revision))
-    game_ini.Load(File::GetSysDirectory() + GAMESETTINGS_DIR DIR_SEP + filename, true);
-  for (const std::string& filename : ConfigLoaders::GetGameIniFilenames(id, revision))
-    game_ini.Load(File::GetUserPath(D_GAMESETTINGS_IDX) + filename, true);
-  return game_ini;
+  LoadDefaultGameIni(ini);
+  LoadLocalGameIni(ini);
 }

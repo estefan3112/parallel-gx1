@@ -69,6 +69,10 @@ struct ini_section *ini_data_section(const struct ini_data *ini,
 struct ini_section *ini_data_section_make(struct ini_data *ini,
       const char *name, size_t name_len);
 
+/* The same, by a terminated name */
+struct ini_section *ini_data_section_named(const struct ini_data *ini, const char *name);
+struct ini_section *ini_data_section_make_named(struct ini_data *ini, const char *name);
+
 /* A section of no file, such as one made to be read as empty: it starts
  * with ini_section_init, and ini_section_clear frees what it was given. */
 void ini_section_init(struct ini_section *section);
@@ -86,6 +90,27 @@ bool ini_section_set(struct ini_section *section,
 /* Removes the key. False if the section has no such key. */
 bool ini_section_delete(struct ini_section *section,
       const char *key, size_t key_len);
+
+/* The key first, then second, then third into key, which has room for size characters: false,
+ * and an empty key, when they do not fit. */
+bool ini_join_key(char *key, size_t size, const char *first, const char *second,
+      const char *third);
+
+/* Typed values, read and written as Common/ValueText.h keeps them, by a terminated key. A
+ * get gives the default, and false, when the section has no such key or its value does not
+ * read as the type. */
+bool ini_section_get_bool(const struct ini_section *section, const char *key, bool *value,
+      bool default_value);
+bool ini_section_get_int(const struct ini_section *section, const char *key, int *value,
+      int default_value);
+bool ini_section_get_double(const struct ini_section *section, const char *key,
+      double *value, double default_value);
+
+/* Gives the key that terminated text, or that value. False only when out of memory. */
+bool ini_section_set_text(struct ini_section *section, const char *key, const char *value);
+bool ini_section_set_bool(struct ini_section *section, const char *key, bool value);
+bool ini_section_set_int(struct ini_section *section, const char *key, int value);
+bool ini_section_set_double(struct ini_section *section, const char *key, double value);
 
 /* The section's line at index, without the whitespace at either end: lent
  * from the section, not terminated. With remove_comments, also without a

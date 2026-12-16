@@ -5,7 +5,7 @@
 
 #include <string>
 
-#include "Common/IniFile.h"
+#include "Common/IniData.h"
 #include "Common/Logging/Log.h"
 #include "Common/StringUtil.h"
 #include "Core/ConfigManager.h"
@@ -22,7 +22,7 @@ Configuration::Configuration(const std::string& json_path)
 
 Configuration::~Configuration() = default;
 
-void Configuration::GenerateTextures(const Common::IniFile& file,
+void Configuration::GenerateTextures(const ini_data* file,
                                      const std::vector<std::string>& controller_names,
                                      OutputDetails* output) const
 {
@@ -32,7 +32,7 @@ void Configuration::GenerateTextures(const Common::IniFile& file,
   }
 }
 
-void Configuration::GenerateTexture(const Common::IniFile& file,
+void Configuration::GenerateTexture(const ini_data* file,
                                     const std::vector<std::string>& controller_names,
                                     const Data& texture_data, OutputDetails* output) const
 {
@@ -52,17 +52,18 @@ void Configuration::GenerateTexture(const Common::IniFile& file,
 
   for (const auto& controller_name : controller_names)
   {
-    auto* sec = file.GetSection(controller_name);
+    const ini_section* const sec = ini_data_section_named(file, controller_name.c_str());
     if (!sec)
     {
       continue;
     }
 
-    std::string device_name;
-    if (!sec->Get("Device", &device_name))
+    const char* const found_device = ini_section_get(sec, "Device", 6);
+    if (!found_device)
     {
       continue;
     }
+    const std::string device_name = found_device;
 
     auto emulated_controls_iter = texture_data.m_emulated_controllers.find(controller_name);
     if (emulated_controls_iter == texture_data.m_emulated_controllers.end())
@@ -95,8 +96,8 @@ void Configuration::GenerateTexture(const Common::IniFile& file,
         continue;
       }
 
-      std::string host_key;
-      sec->Get(emulated_key, &host_key);
+      const char* const found_key = ini_section_get(sec, emulated_key.c_str(), emulated_key.size());
+      const std::string host_key = found_key ? found_key : "";
 
       const auto input_image_iter = host_devices_iter->second.find(host_key);
       if (input_image_iter == host_devices_iter->second.end())

@@ -7,22 +7,22 @@
 #include <cstring>
 
 #include "Common/IniData.h"
-#include "Common/IniFile.h"
+#include "Common/IniData.h"
 
-static void ReadEnabledOrDisabled(const Common::IniFile& ini, const char* section, bool enabled,
+static void ReadEnabledOrDisabled(const ini_data* ini, const char* section, bool enabled,
                                   char* codes, size_t count, size_t stride, size_t name_offset,
                                   size_t enabled_offset)
 {
-  const Common::IniFile::Section* const lines = ini.GetSection(section);
+  const ini_section* const lines = ini_data_section_named(ini, section);
   size_t i;
   if (!lines)
     return;
-  for (i = 0; i < lines->Data()->num_lines; i++)
+  for (i = 0; i < lines->num_lines; i++)
   {
     const char* text;
     size_t len;
     size_t c;
-    if (!ini_section_line(lines->Data(), i, false, &text, &len) || !len || text[0] != '$')
+    if (!ini_section_line(lines, i, false, &text, &len) || !len || text[0] != '$')
       continue;
     for (c = 0; c < count; c++)
     {
@@ -36,7 +36,7 @@ static void ReadEnabledOrDisabled(const Common::IniFile& ini, const char* sectio
   }
 }
 
-void ReadEnabledAndDisabled(const Common::IniFile& ini, const char* section, void* codes,
+void ReadEnabledAndDisabled(const ini_data* ini, const char* section, void* codes,
                             size_t count, size_t stride, size_t name_offset, size_t enabled_offset)
 {
   char name[64];

@@ -12,7 +12,7 @@
 #include <type_traits>
 #include <vector>
 
-#include "Common/IniFile.h"
+#include "Common/IniData.h"
 #include "InputCommon/ControllerEmu/Control/Control.h"
 #include "InputCommon/ControllerEmu/Setting/NumericSetting.h"
 #include "InputCommon/ControllerInterface/CoreDevice.h"
@@ -66,8 +66,8 @@ public:
   ControlGroup& operator=(const ControlGroup&) = delete;
 
   // These branch on the group's type to the reshapable inputs' and the attachments' own
-  void LoadConfig(Common::IniFile::Section* sec, const char* base);
-  void SaveConfig(Common::IniFile::Section* sec, const char* base);
+  void LoadConfig(ini_section* sec, const char* base);
+  void SaveConfig(ini_section* sec, const char* base);
 
   void UpdateReferences(ciface::ExpressionParser::ControlEnvironment& env);
 
@@ -105,8 +105,8 @@ public:
 
 protected:
   // What every group does with its controls and settings
-  void LoadConfigDefault(Common::IniFile::Section* sec, const char* base);
-  void SaveConfigDefault(Common::IniFile::Section* sec, const char* base);
+  void LoadConfigDefault(ini_section* sec, const char* base);
+  void SaveConfigDefault(ini_section* sec, const char* base);
 
   // Room for a key: the group's prefix, a control's name and "/Range"
   static constexpr size_t INI_KEY_SIZE = 256;

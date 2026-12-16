@@ -443,7 +443,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Common/FatFsUtil.cpp \
 	$(CORE_DIR)/Source/Core/Common/FileUtil.cpp \
 	$(CORE_DIR)/Source/Core/Common/FloatUtils.cpp \
-	$(CORE_DIR)/Source/Core/Common/IniFile.cpp \
 	$(CORE_DIR)/Source/Core/Common/Logging/LogManager.cpp \
 	$(CORE_DIR)/Source/Core/Common/Matrix.cpp \
 	$(CORE_DIR)/Source/Core/Common/NandPaths.cpp \

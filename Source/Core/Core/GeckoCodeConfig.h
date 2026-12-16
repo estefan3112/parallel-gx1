@@ -5,14 +5,11 @@
 
 #include "Core/GeckoCode.h"
 
-namespace Common
-{
-class IniFile;
-}
+struct ini_data;
 
 namespace Gecko
 {
 // The codes of both files into list, whose earlier codes are freed.
-void LoadCodes(const Common::IniFile& globalIni, const Common::IniFile& localIni,
+void LoadCodes(const ini_data* globalIni, const ini_data* localIni,
                GeckoCodeList* list);
 }  // namespace Gecko

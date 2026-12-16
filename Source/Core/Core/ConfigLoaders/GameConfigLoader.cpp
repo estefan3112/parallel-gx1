@@ -16,7 +16,7 @@
 #include "Common/CommonPaths.h"
 #include "Common/Config/Config.h"
 #include "Common/FileUtil.h"
-#include "Common/IniFile.h"
+#include "Common/IniData.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
 #include "Common/StringUtil.h"
@@ -195,20 +195,28 @@ public:
 
   void Load(Config::Layer* layer) override
   {
-    Common::IniFile ini;
+    ini_data ini;
+    ini_data_init(&ini);
     if (layer->GetLayer() == Config::LayerType::GlobalGame)
     {
       for (const std::string& filename : GetGameIniFilenames(m_id, m_revision))
-        ini.Load(File::GetSysDirectory() + GAMESETTINGS_DIR DIR_SEP + filename, true);
+      {
+        const std::string path = File::GetSysDirectory() + GAMESETTINGS_DIR DIR_SEP + filename;
+        ini_data_load(&ini, path.c_str(), true);
+      }
     }
     else
     {
       for (const std::string& filename : GetGameIniFilenames(m_id, m_revision))
-        ini.Load(File::GetUserPath(D_GAMESETTINGS_IDX) + filename, true);
+      {
+        const std::string path = File::GetUserPath(D_GAMESETTINGS_IDX) + filename;
+        ini_data_load(&ini, path.c_str(), true);
+      }
     }
 
-    for (size_t i = 0; i < ini.NumSections(); i++)
-      LoadFromSystemSection(layer, ini.SectionAt(i));
+    for (size_t i = 0; i < ini.num_sections; i++)
+      LoadFromSystemSection(layer, *ini.sections[i]);
+    ini_data_free(&ini);
 
     LoadControllerConfig(layer);
   }
@@ -255,31 +263,35 @@ private:
             continue;
           }
 
-          Common::IniFile profile_ini;
-          profile_ini.Load(ini_path);
+          ini_data profile_ini;
+          ini_data_init(&profile_ini);
+          ini_data_load(&profile_ini, ini_path.c_str(), false);
 
-          const auto* ini_section = profile_ini.GetOrCreateSection("Profile");
+          const ini_section* const profile_section =
+              ini_data_section_named(&profile_ini, "Profile");
           // the profile directory, then the number
           char section_name[16];
           snprintf(section_name, sizeof(section_name), "%s%c", use_data.profile_dir, num);
-          for (size_t i = 0; i < ini_section->NumKeys(); i++)
+          for (size_t i = 0; profile_section && i < profile_section->num_keys; i++)
           {
-            const Config::Location location{use_data.system, section_name, ini_section->KeyName(i)};
-            layer->Set(location, ini_section->KeyValue(i));
+            const Config::Location location{use_data.system, section_name,
+                                            profile_section->keys[i].name};
+            layer->Set(location, profile_section->keys[i].value);
           }
+          ini_data_free(&profile_ini);
         }
       }
     }
   }
 
-  void LoadFromSystemSection(Config::Layer* layer, const Common::IniFile::Section& section) const
+  void LoadFromSystemSection(Config::Layer* layer, const ini_section& section) const
   {
-    const std::string section_name = section.GetName();
+    const std::string section_name = section.name;
 
-    for (size_t i = 0; i < section.NumKeys(); i++)
+    for (size_t i = 0; i < section.num_keys; i++)
     {
-      const std::string key = section.KeyName(i);
-      const std::string value = section.KeyValue(i);
+      const std::string key = section.keys[i].name;
+      const std::string value = section.keys[i].value;
       char section_buffer[SECTION_BUFFER_SIZE];
       const auto location = MapINIToRealLocation(section_name, key, section_buffer);
 
@@ -302,9 +314,13 @@ void INIGameConfigLayerLoader::Save(Config::Layer* layer)
   if (layer->GetLayer() != Config::LayerType::LocalGame)
     return;
 
-  Common::IniFile ini;
+  ini_data ini;
+  ini_data_init(&ini);
   for (const std::string& file_name : GetGameIniFilenames(m_id, m_revision))
-    ini.Load(File::GetUserPath(D_GAMESETTINGS_IDX) + file_name, true);
+  {
+    const std::string path = File::GetUserPath(D_GAMESETTINGS_IDX) + file_name;
+    ini_data_load(&ini, path.c_str(), true);
+  }
 
   const Config::LayerEntry* const entries = layer->GetEntries();
   for (u32 entry_index = 0; entry_index < layer->GetEntryCount(); entry_index++)
@@ -321,12 +337,15 @@ void INIGameConfigLayerLoader::Save(Config::Layer* layer)
 
     if (value)
     {
-      auto* ini_section = ini.GetOrCreateSection(ini_location.section);
-      ini_section->Set(ini_location.key, std::string(value));
+      ini_section* const section = ini_data_section_make_named(&ini, ini_location.section.c_str());
+      if (section)
+        ini_section_set_text(section, ini_location.key.c_str(), value);
     }
     else
     {
-      ini.DeleteKey(ini_location.section, ini_location.key);
+      ini_section* const section = ini_data_section_named(&ini, ini_location.section.c_str());
+      if (section)
+        ini_section_delete(section, ini_location.key.data(), ini_location.key.size());
     }
   }
 
@@ -336,7 +355,8 @@ void INIGameConfigLayerLoader::Save(Config::Layer* layer)
                        (unsigned)m_revision);
   if (File::Exists(gameini_with_rev))
   {
-    ini.Save(gameini_with_rev);
+    ini_data_save(&ini, gameini_with_rev.c_str());
+    ini_data_free(&ini);
     return;
   }
 
@@ -344,7 +364,8 @@ void INIGameConfigLayerLoader::Save(Config::Layer* layer)
   // likely cause issues with cheat codes and game patches.
   const std::string gameini =
       StringFromFormat("%s%s.ini", File::GetUserPath(D_GAMESETTINGS_IDX).c_str(), m_id.c_str());
-  ini.Save(gameini);
+  ini_data_save(&ini, gameini.c_str());
+  ini_data_free(&ini);
 }
 
 // Loader generation

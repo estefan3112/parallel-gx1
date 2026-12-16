@@ -5,7 +5,7 @@
 
 #include <algorithm>
 #include <cstring>
-#include <map>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <variant>
@@ -16,7 +16,7 @@
 #include "Common/Config/Config.h"
 #include "Common/Config/Layer.h"
 #include "Common/FileUtil.h"
-#include "Common/IniFile.h"
+#include "Common/IniData.h"
 #include "Common/Logging/Log.h"
 
 #include "Core/Config/MainSettings.h"
@@ -128,7 +128,12 @@ void SaveToSYSCONF(Config::LayerType layer, SkipIfControlledByGuest skip)
   delete ios;
 }
 
-const std::map<Config::System, int> system_to_ini = {
+// The systems kept in INI files, in the order of the enum, and the user path of each
+static const struct
+{
+  Config::System system;
+  int file;
+} system_to_ini[] = {
     {Config::System::Main, F_DOLPHINCONFIG_IDX},
     {Config::System::GCPad, F_GCPADCONFIG_IDX},
     {Config::System::WiiPad, F_WIIPADCONFIG_IDX},
@@ -154,24 +159,25 @@ public:
     LoadFromSYSCONF(layer);
     for (const auto& system : system_to_ini)
     {
-      Common::IniFile ini;
-      ini.Load(File::GetUserPath(system.second));
-      for (size_t s = 0; s < ini.NumSections(); s++)
+      ini_data ini;
+      ini_data_init(&ini);
+      ini_data_load(&ini, File::GetUserPath(system.file).c_str(), false);
+      for (size_t s = 0; s < ini.num_sections; s++)
       {
-        const Common::IniFile::Section& section = ini.SectionAt(s);
-        const std::string section_name = section.GetName();
+        const ini_section& section = *ini.sections[s];
 
-        for (size_t k = 0; k < section.NumKeys(); k++)
+        for (size_t k = 0; k < section.num_keys; k++)
         {
-          const Config::Location location{system.first, section_name.c_str(), section.KeyName(k)};
+          const Config::Location location{system.system, section.name, section.keys[k].name};
           const bool load_disallowed = std::ranges::any_of(
               s_setting_disallowed, [&location](const auto* l) { return *l == location; });
           if (load_disallowed)
             continue;
 
-          layer->Set(location, std::string(section.KeyValue(k)));
+          layer->Set(location, std::string(section.keys[k].value));
         }
       }
+      ini_data_free(&ini);
     }
   }
 
@@ -179,11 +185,13 @@ public:
   {
     SaveToSYSCONF(layer->GetLayer(), SkipIfControlledByGuest::Yes);
 
-    std::map<Config::System, Common::IniFile> inis;
+    ini_data inis[std::size(system_to_ini)];
+    size_t i;
 
-    for (const auto& system : system_to_ini)
+    for (i = 0; i < std::size(system_to_ini); i++)
     {
-      inis[system.first].Load(File::GetUserPath(system.second));
+      ini_data_init(&inis[i]);
+      ini_data_load(&inis[i], File::GetUserPath(system_to_ini[i].file).c_str(), false);
     }
 
     const Config::LayerEntry* const entries = layer->GetEntries();
@@ -203,8 +211,12 @@ public:
       if (location.system == Config::System::GameSettingsOnly)
         continue;
 
-      auto ini = inis.find(location.system);
-      if (ini == inis.end())
+      for (i = 0; i < std::size(system_to_ini); i++)
+      {
+        if (system_to_ini[i].system == location.system)
+          break;
+      }
+      if (i == std::size(system_to_ini))
       {
         ERROR_LOG(COMMON, "Config can't map system '%s' to an INI file!",
                   Config::GetSystemName(location.system));
@@ -216,18 +228,22 @@ public:
 
       if (value)
       {
-        auto* ini_section = ini->second.GetOrCreateSection(location.section);
-        ini_section->Set(location.key, std::string(value));
+        ini_section* const section = ini_data_section_make_named(&inis[i], location.section);
+        if (section)
+          ini_section_set_text(section, location.key, value);
       }
       else
       {
-        ini->second.DeleteKey(location.section, location.key);
+        ini_section* const section = ini_data_section_named(&inis[i], location.section);
+        if (section)
+          ini_section_delete(section, location.key, std::strlen(location.key));
       }
     }
 
-    for (const auto& system : system_to_ini)
+    for (i = 0; i < std::size(system_to_ini); i++)
     {
-      inis[system.first].Save(File::GetUserPath(system.second));
+      ini_data_save(&inis[i], File::GetUserPath(system_to_ini[i].file).c_str());
+      ini_data_free(&inis[i]);
     }
   }
 

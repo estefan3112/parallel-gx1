@@ -11,10 +11,7 @@
 #include "InputCommon/DynamicInputTextures/DITData.h"
 #include "InputCommon/ImageOperations.h"
 
-namespace Common
-{
-class IniFile;
-}
+struct ini_data;
 
 namespace InputCommon::DynamicInputTextures
 {
@@ -25,12 +22,12 @@ class Configuration
 public:
   explicit Configuration(const std::string& json_path);
   ~Configuration();
-  void GenerateTextures(const Common::IniFile& file,
+  void GenerateTextures(const ini_data* file,
                         const std::vector<std::string>& controller_names,
                         OutputDetails* output) const;
 
 private:
-  void GenerateTexture(const Common::IniFile& file,
+  void GenerateTexture(const ini_data* file,
                        const std::vector<std::string>& controller_names, const Data& texture_data,
                        OutputDetails* output) const;
 

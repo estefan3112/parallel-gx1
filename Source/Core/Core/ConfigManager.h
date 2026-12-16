@@ -12,10 +12,7 @@
 #include "Common/Quiesce.h"
 #include "Common/CommonTypes.h"
 
-namespace Common
-{
-class IniFile;
-}
+struct ini_data;
 
 namespace Core
 {
@@ -95,13 +92,11 @@ struct SConfig
   DiscIO::Language GetCurrentLanguage(bool wii) const;
   DiscIO::Language GetLanguageAdjustedForRegion(bool wii, DiscIO::Region region) const;
 
-  Common::IniFile LoadDefaultGameIni() const;
-  Common::IniFile LoadLocalGameIni() const;
-  Common::IniFile LoadGameIni() const;
-
-  static Common::IniFile LoadDefaultGameIni(std::string_view id, u16 revision);
-  static Common::IniFile LoadLocalGameIni(std::string_view id, u16 revision);
-  static Common::IniFile LoadGameIni(std::string_view id, u16 revision);
+  // The game's INI files read into ini, which the caller has made with ini_data_init and
+  // frees: the defaults, the user's, or the defaults and then the user's over them
+  void LoadDefaultGameIni(ini_data* ini) const;
+  void LoadLocalGameIni(ini_data* ini) const;
+  void LoadGameIni(ini_data* ini) const;
 
   SConfig(const SConfig&) = delete;
   SConfig& operator=(const SConfig&) = delete;

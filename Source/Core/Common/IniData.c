@@ -3,11 +3,15 @@
 
 #include "Common/IniData.h"
 
+#include <limits.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include <streams/file_stream.h>
+
+#include "Common/ValueText.h"
 
 static char ini_lower(char c)
 {
@@ -143,6 +147,16 @@ struct ini_section *ini_data_section_make(struct ini_data *ini,
    return section;
 }
 
+struct ini_section *ini_data_section_named(const struct ini_data *ini, const char *name)
+{
+   return ini_data_section(ini, name, strlen(name));
+}
+
+struct ini_section *ini_data_section_make_named(struct ini_data *ini, const char *name)
+{
+   return ini_data_section_make(ini, name, strlen(name));
+}
+
 static struct ini_key *ini_section_key(const struct ini_section *section,
       const char *key, size_t key_len)
 {
@@ -219,6 +233,78 @@ bool ini_section_delete(struct ini_section *section,
          (section->num_keys - at - 1) * sizeof(*found));
    section->num_keys--;
    return true;
+}
+
+bool ini_join_key(char *key, size_t size, const char *first, const char *second,
+      const char *third)
+{
+   const int len = snprintf(key, size, "%s%s%s", first, second, third);
+   if (len < 0 || (size_t)len >= size)
+   {
+      key[0] = '\0';
+      return false;
+   }
+   return true;
+}
+
+bool ini_section_get_bool(const struct ini_section *section, const char *key, bool *value,
+      bool default_value)
+{
+   const char *found = ini_section_get(section, key, strlen(key));
+   if (found && common_value_parse_bool(found, value))
+      return true;
+   *value = default_value;
+   return false;
+}
+
+bool ini_section_get_int(const struct ini_section *section, const char *key, int *value,
+      int default_value)
+{
+   const char *found = ini_section_get(section, key, strlen(key));
+   int64_t parsed;
+   if (found && common_value_parse_signed(found, 0, INT_MIN, INT_MAX, &parsed))
+   {
+      *value = (int)parsed;
+      return true;
+   }
+   *value = default_value;
+   return false;
+}
+
+bool ini_section_get_double(const struct ini_section *section, const char *key,
+      double *value, double default_value)
+{
+   const char *found = ini_section_get(section, key, strlen(key));
+   if (found && common_value_parse_double(found, value))
+      return true;
+   *value = default_value;
+   return false;
+}
+
+bool ini_section_set_text(struct ini_section *section, const char *key, const char *value)
+{
+   return ini_section_set(section, key, strlen(key), value, strlen(value));
+}
+
+bool ini_section_set_bool(struct ini_section *section, const char *key, bool value)
+{
+   char text[COMMON_VALUE_TEXT_SIZE];
+   common_value_format_bool(text, sizeof(text), value);
+   return ini_section_set_text(section, key, text);
+}
+
+bool ini_section_set_int(struct ini_section *section, const char *key, int value)
+{
+   char text[COMMON_VALUE_TEXT_SIZE];
+   common_value_format_signed(text, sizeof(text), value);
+   return ini_section_set_text(section, key, text);
+}
+
+bool ini_section_set_double(struct ini_section *section, const char *key, double value)
+{
+   char text[COMMON_VALUE_TEXT_SIZE];
+   common_value_format_double(text, sizeof(text), value);
+   return ini_section_set_text(section, key, text);
 }
 
 bool ini_section_line(const struct ini_section *section, size_t index,

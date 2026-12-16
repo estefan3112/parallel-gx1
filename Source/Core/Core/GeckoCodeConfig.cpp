@@ -9,7 +9,7 @@
 #include <cstring>
 
 #include "Common/IniData.h"
-#include "Common/IniFile.h"
+#include "Common/IniData.h"
 #include "Core/CheatCodes.h"
 
 namespace Gecko
@@ -142,17 +142,17 @@ static bool IsSpace(char c)
 }
 
 /* The codes of one INI file, behind those already read. */
-static void LoadSection(const Common::IniFile& ini, GeckoCodeList* list)
+static void LoadSection(const ini_data* ini, GeckoCodeList* list)
 {
-  const Common::IniFile::Section* const lines = ini.GetSection("Gecko");
+  const ini_section* const lines = ini_data_section_named(ini, "Gecko");
   GeckoCode code = {};
   size_t i;
 
-  for (i = 0; lines && i < lines->Data()->num_lines; i++)
+  for (i = 0; lines && i < lines->num_lines; i++)
   {
     const char* text;
     size_t len;
-    if (!ini_section_line(lines->Data(), i, false, &text, &len) || !len || text[0] == '#')
+    if (!ini_section_line(lines, i, false, &text, &len) || !len || text[0] == '#')
       continue;
 
     switch (text[0])
@@ -202,7 +202,7 @@ static void LoadSection(const Common::IniFile& ini, GeckoCodeList* list)
                          offsetof(GeckoCode, name), offsetof(GeckoCode, enabled));
 }
 
-void LoadCodes(const Common::IniFile& globalIni, const Common::IniFile& localIni,
+void LoadCodes(const ini_data* globalIni, const ini_data* localIni,
                GeckoCodeList* list)
 {
   FreeCodeList(list);

@@ -7,7 +7,7 @@
 #include <string.h>
 
 #include "Common/FileUtil.h"
-#include "Common/IniFile.h"
+#include "Common/IniData.h"
 #include "Common/Logging/Log.h"
 #include "Common/Swap.h"
 #include "Core/Config/MainSettings.h"
@@ -198,9 +198,12 @@ USB_KBD::~USB_KBD()
 IPCReply USB_KBD::Open(const OpenRequest& request)
 {
   INFO_LOG(IOS, "USB_KBD: Open");
-  Common::IniFile ini;
-  ini.Load(File::GetUserPath(F_DOLPHINCONFIG_IDX));
-  ini.GetOrCreateSection("USB Keyboard")->Get("Layout", &m_keyboard_layout, KBD_LAYOUT_QWERTY);
+  ini_data ini;
+  ini_data_init(&ini);
+  ini_data_load(&ini, File::GetUserPath(F_DOLPHINCONFIG_IDX).c_str(), false);
+  ini_section_get_int(ini_data_section_make_named(&ini, "USB Keyboard"), "Layout",
+                      &m_keyboard_layout, KBD_LAYOUT_QWERTY);
+  ini_data_free(&ini);
 
   usb_kbd_messages_clear(&m_message_queue);
   std::memset(m_old_key_buffer, 0, sizeof(m_old_key_buffer));

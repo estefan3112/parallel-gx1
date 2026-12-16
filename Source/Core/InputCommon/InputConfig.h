@@ -9,10 +9,7 @@
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
 #include "InputCommon/DynamicInputTextureManager.h"
 
-namespace Common
-{
-class IniFile;
-}
+struct ini_data;
 
 namespace ControllerEmu
 {
@@ -57,7 +54,7 @@ public:
   void RegisterHotplugCallback();
   void UnregisterHotplugCallback();
 
-  void GenerateControllerTextures(const Common::IniFile& file);
+  void GenerateControllerTextures(const ini_data* file);
   void GenerateControllerTextures();
 
 private:

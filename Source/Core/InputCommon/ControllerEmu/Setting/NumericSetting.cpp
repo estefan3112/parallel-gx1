@@ -3,19 +3,21 @@
 
 #include "InputCommon/ControllerEmu/Setting/NumericSetting.h"
 
+#include "Common/StringUtil.h"
+
 #include <cstdlib>
 #include <cstring>
 
 namespace ControllerEmu
 {
-void LoadExpressionFromIni(const Common::IniFile::Section& section, const char* key,
+void LoadExpressionFromIni(const ini_section& section, const char* key,
                            ControlReference* ref)
 {
-  const char* const found = ini_section_get(section.Data(), key, std::strlen(key));
+  const char* const found = ini_section_get(&section, key, std::strlen(key));
   ref->SetExpression(found ? found : "");
 }
 
-void SaveExpressionToIni(Common::IniFile::Section& section, const char* key,
+void SaveExpressionToIni(ini_section& section, const char* key,
                          const ControlReference& ref, const char* default_value)
 {
   char* const expression = ref.CopyExpression();
@@ -34,9 +36,9 @@ void SaveExpressionToIni(Common::IniFile::Section& section, const char* key,
     length = static_cast<size_t>(c - expression);
   }
   if (std::strcmp(value, default_value))
-    section.SetText(key, value, length);
+    ini_section_set(&section, key, std::strlen(key), value, length);
   else
-    section.Delete(key);
+    ini_section_delete(&section, key, std::strlen(key));
   std::free(expression);
 }
 
@@ -111,12 +113,12 @@ void NumericSetting::SetValue(double value)
   m_input->SetExpression("");
 }
 
-void NumericSetting::LoadFromIni(const Common::IniFile::Section& section, const char* group_name)
+void NumericSetting::LoadFromIni(const ini_section& section, const char* group_name)
 {
   char key[256];
   const char* found = nullptr;
-  if (Common::JoinIniKey(key, sizeof(key), group_name, m_ini_name))
-    found = ini_section_get(section.Data(), key, std::strlen(key));
+  if (ini_join_key(key, sizeof(key), group_name, m_ini_name, ""))
+    found = ini_section_get(&section, key, std::strlen(key));
   if (found)
   {
     m_input->SetExpression(found);
@@ -128,10 +130,10 @@ void NumericSetting::LoadFromIni(const Common::IniFile::Section& section, const 
   }
 }
 
-void NumericSetting::SaveToIni(Common::IniFile::Section& section, const char* group_name) const
+void NumericSetting::SaveToIni(ini_section& section, const char* group_name) const
 {
   char key[256];
-  if (!Common::JoinIniKey(key, sizeof(key), group_name, m_ini_name))
+  if (!ini_join_key(key, sizeof(key), group_name, m_ini_name, ""))
     return;
   if (IsSimpleValue())
   {
@@ -139,13 +141,22 @@ void NumericSetting::SaveToIni(Common::IniFile::Section& section, const char* gr
     switch (m_type)
     {
     case Type::Int:
-      section.Set(key, static_cast<int>(value), static_cast<int>(m_default_value));
+      if (static_cast<int>(value) != static_cast<int>(m_default_value))
+        ini_section_set_int(&section, key, static_cast<int>(value));
+      else
+        ini_section_delete(&section, key, std::strlen(key));
       break;
     case Type::Bool:
-      section.Set(key, value != 0, m_default_value != 0);
+      if ((value != 0) != (m_default_value != 0))
+        ini_section_set_bool(&section, key, value != 0);
+      else
+        ini_section_delete(&section, key, std::strlen(key));
       break;
     default:
-      section.Set(key, value, m_default_value);
+      if (value != m_default_value)
+        ini_section_set_double(&section, key, value);
+      else
+        ini_section_delete(&section, key, std::strlen(key));
       break;
     }
   }

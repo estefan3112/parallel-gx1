@@ -48,15 +48,15 @@ NumericSetting& Attachments::GetSelectionSetting()
   return m_selection_setting;
 }
 
-void Attachments::LoadConfig(Common::IniFile::Section* sec, const char* base)
+void Attachments::LoadConfig(ini_section* sec, const char* base)
 {
   char key[INI_KEY_SIZE];
   LoadConfigDefault(sec, base);
 
   SetSelectedAttachment(0);
 
-  Common::JoinIniKey(key, sizeof(key), base, name);
-  const char* attachment_text = ini_section_get(sec->Data(), key, std::strlen(key));
+  ini_join_key(key, sizeof(key), base, name, "");
+  const char* attachment_text = ini_section_get(sec, key, std::strlen(key));
   if (!attachment_text)
     attachment_text = "";
 
@@ -69,7 +69,7 @@ void Attachments::LoadConfig(Common::IniFile::Section* sec, const char* base)
   {
     AttachedController* const ai = m_attachments[n];
     const char* const attachment_name = ai->GetName();
-    Common::JoinIniKey(key, sizeof(key), base, attachment_name, "/");
+    ini_join_key(key, sizeof(key), base, attachment_name, "/");
     ai->LoadGroupsConfig(sec, key);
 
     if (!std::strcmp(attachment_name, attachment_text))
@@ -77,21 +77,21 @@ void Attachments::LoadConfig(Common::IniFile::Section* sec, const char* base)
   }
 }
 
-void Attachments::SaveConfig(Common::IniFile::Section* sec, const char* base)
+void Attachments::SaveConfig(ini_section* sec, const char* base)
 {
   char key[INI_KEY_SIZE];
   SaveConfigDefault(sec, base);
 
-  if (!Common::JoinIniKey(key, sizeof(key), base, name))
+  if (!ini_join_key(key, sizeof(key), base, name, ""))
   {
   }
   else if (GetSelectionSetting().IsSimpleValue())
   {
     const char* const attachment_name = m_attachments[GetSelectedAttachment()]->GetName();
     if (std::strcmp(attachment_name, "None"))
-      sec->SetText(key, attachment_name, std::strlen(attachment_name));
+      ini_section_set_text(sec, key, attachment_name);
     else
-      sec->Delete(key);
+      ini_section_delete(sec, key, std::strlen(key));
   }
   else
   {
@@ -101,7 +101,7 @@ void Attachments::SaveConfig(Common::IniFile::Section* sec, const char* base)
   u32 i;
   for (i = 0; i < m_num_attachments; i++)
   {
-    if (Common::JoinIniKey(key, sizeof(key), base, m_attachments[i]->GetName(), "/"))
+    if (ini_join_key(key, sizeof(key), base, m_attachments[i]->GetName(), "/"))
       m_attachments[i]->SaveGroupsConfig(sec, key);
   }
 }

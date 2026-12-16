@@ -41,8 +41,8 @@ public:
   AttachedController* GetAttachment(u32 index) const { return m_attachments[index]; }
   u32 GetAttachmentCount() const { return m_num_attachments; }
 
-  void LoadConfig(Common::IniFile::Section* sec, const char* base);
-  void SaveConfig(Common::IniFile::Section* sec, const char* base);
+  void LoadConfig(ini_section* sec, const char* base);
+  void SaveConfig(ini_section* sec, const char* base);
 
   void UpdateReferences(ciface::ExpressionParser::ControlEnvironment& env);
 
