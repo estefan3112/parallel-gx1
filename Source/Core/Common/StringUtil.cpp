@@ -4,7 +4,6 @@
 #include "Common/StringUtil.h"
 
 #include <cassert>
-#include <cerrno>
 #include <cinttypes>
 #include <clocale>
 #include <cstdarg>
@@ -181,36 +180,14 @@ std::string ArrayToString(const u8* data, u32 size, int line_len, bool spaces)
   return out;
 }
 
-/* strtod/strtof read the decimal point of the host locale, so the separator is swapped for it */
-template <typename T>
-static bool TryParseDecimal(const char* str, T* output, T (*parse)(const char*, char**))
-{
-  char buf[64];
-  const size_t len = strlen(str);
-  if (!len || len >= sizeof(buf))
-    return false;
-  const char point = *localeconv()->decimal_point;
-  for (size_t i = 0; i < len; i++)
-    buf[i] = (str[i] == '.' || str[i] == ',') ? point : str[i];
-  buf[len] = '\0';
-
-  char* end = nullptr;
-  errno = 0;
-  const T value = parse(buf, &end);
-  if (end == buf || *end != '\0' || errno == ERANGE)
-    return false;
-  *output = value;
-  return true;
-}
-
 bool TryParse(const char* str, float* output)
 {
-  return TryParseDecimal(str, output, strtof);
+  return common_value_parse_float(str, output);
 }
 
 bool TryParse(const char* str, double* output)
 {
-  return TryParseDecimal(str, output, strtod);
+  return common_value_parse_double(str, output);
 }
 
 template <typename T>
@@ -264,80 +241,63 @@ void TruncateToCString(std::string* s)
 
 bool TryParse(const char* str, bool* const output)
 {
-  float value;
-  const bool is_valid_float = TryParse(str, &value);
-  if ((is_valid_float && value == 1) || !strcasecmp("true", str))
-    *output = true;
-  else if ((is_valid_float && value == 0) || !strcasecmp("false", str))
-    *output = false;
-  else
-    return false;
-
-  return true;
+  return common_value_parse_bool(str, output);
 }
 
 std::string ValueToString(u16 value)
 {
-  char buf[8];
-  snprintf(buf, sizeof(buf), "0x%04x", value);
+  char buf[COMMON_VALUE_TEXT_SIZE];
+  common_value_format_u16(buf, sizeof(buf), value);
   return buf;
 }
 
 std::string ValueToString(u32 value)
 {
-  char buf[12];
-  snprintf(buf, sizeof(buf), "0x%08x", value);
+  char buf[COMMON_VALUE_TEXT_SIZE];
+  common_value_format_u32(buf, sizeof(buf), value);
   return buf;
 }
 
 std::string ValueToString(u64 value)
 {
-  char buf[20];
-  snprintf(buf, sizeof(buf), "0x%016" PRIx64, value);
-  return buf;
-}
-
-/* The shortest decimal form that reads back as the same value, always with a decimal point, in
- * the C locale whatever the host's locale is. */
-template <typename T>
-static std::string FloatToString(T value, int max_digits)
-{
-  char buf[32];
-  for (int digits = 1; digits <= max_digits; digits++)
-  {
-    CharArrayFromFormat(buf, "%.*g", digits, static_cast<double>(value));
-    T parsed;
-    if (TryParse(std::string(buf), &parsed) && parsed == value)
-      break;
-  }
-  if (!strpbrk(buf, ".eEnN"))
-    strncat(buf, ".0", sizeof(buf) - strlen(buf) - 1);
+  char buf[COMMON_VALUE_TEXT_SIZE];
+  common_value_format_u64(buf, sizeof(buf), value);
   return buf;
 }
 
 std::string ValueToString(float value)
 {
-  return FloatToString(value, 9);
+  char buf[COMMON_VALUE_TEXT_SIZE];
+  common_value_format_float(buf, sizeof(buf), value);
+  return buf;
 }
 
 std::string ValueToString(double value)
 {
-  return FloatToString(value, 17);
+  char buf[COMMON_VALUE_TEXT_SIZE];
+  common_value_format_double(buf, sizeof(buf), value);
+  return buf;
 }
 
 std::string ValueToString(int value)
 {
-  return std::to_string(value);
+  char buf[COMMON_VALUE_TEXT_SIZE];
+  common_value_format_signed(buf, sizeof(buf), value);
+  return buf;
 }
 
 std::string ValueToString(s64 value)
 {
-  return std::to_string(value);
+  char buf[COMMON_VALUE_TEXT_SIZE];
+  common_value_format_signed(buf, sizeof(buf), value);
+  return buf;
 }
 
 std::string ValueToString(bool value)
 {
-  return value ? "True" : "False";
+  char buf[COMMON_VALUE_TEXT_SIZE];
+  common_value_format_bool(buf, sizeof(buf), value);
+  return buf;
 }
 
 bool SplitPath(std::string_view full_path, std::string* path, std::string* filename,

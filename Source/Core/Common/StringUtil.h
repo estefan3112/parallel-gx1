@@ -17,6 +17,7 @@
 
 #include "Common/CommonTypes.h"
 #include "Common/TypeUtils.h"
+#include "Common/ValueText.h"
 
 std::string StringFromFormat(const char* format, ...) DOLPHIN_PRINTF_ATTR(1, 2);
 
@@ -53,38 +54,28 @@ template <typename T>
 requires(std::is_integral_v<T> || (std::is_enum_v<T> && !Common::BooleanEnum<T>))
 bool TryParse(const char* str, T* output, int base = 0)
 {
-  char* end_ptr = nullptr;
-
-  // Set errno to a clean slate.
-  errno = 0;
-
-  // Read a u64 for unsigned types and s64 otherwise.
-  using ReadType = std::conditional_t<std::is_unsigned_v<T>, u64, s64>;
-  ReadType value;
-
-  if constexpr (std::is_unsigned_v<T>)
-    value = std::strtoull(str, &end_ptr, base);
-  else
-    value = std::strtoll(str, &end_ptr, base);
-
-  // Fail if the end of the string wasn't reached.
-  if (end_ptr == nullptr || *end_ptr != '\0')
-    return false;
-
-  // Fail if the value was out of 64-bit range.
-  if (errno == ERANGE)
-    return false;
-
   using LimitsType = typename std::conditional_t<std::is_enum_v<T>, std::underlying_type<T>,
                                                  std::common_type<T>>::type;
-  // Fail if outside numeric limits.
-  if (value < std::numeric_limits<LimitsType>::min() ||
-      value > std::numeric_limits<LimitsType>::max())
+  // Unsigned types read as a u64, anything else (enums included) as an s64
+  if constexpr (std::is_unsigned_v<T>)
   {
-    return false;
+    uint64_t value;
+    if (!common_value_parse_unsigned(str, base, std::numeric_limits<LimitsType>::max(), &value))
+      return false;
+    *output = static_cast<T>(value);
   }
-
-  *output = static_cast<T>(value);
+  else
+  {
+    constexpr int64_t min = static_cast<int64_t>(std::numeric_limits<LimitsType>::min());
+    constexpr int64_t max =
+        static_cast<uint64_t>(std::numeric_limits<LimitsType>::max()) > uint64_t(INT64_MAX) ?
+            INT64_MAX :
+            static_cast<int64_t>(std::numeric_limits<LimitsType>::max());
+    int64_t value;
+    if (!common_value_parse_signed(str, base, min, max, &value))
+      return false;
+    *output = static_cast<T>(value);
+  }
   return true;
 }
 
