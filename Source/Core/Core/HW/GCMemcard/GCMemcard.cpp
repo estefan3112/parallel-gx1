@@ -674,7 +674,11 @@ void InitializeHeaderData(HeaderData* data, const CardFlashId& flash_id, u16 siz
   // Changing the constants will break memory card support
   data->m_size_mb = size_mbits;
   data->m_encoding = shift_jis ? 1 : 0;
-  data->m_format_time = format_time;
+  {
+    /* The header is packed: the time is unaligned, so it is copied in, not assigned */
+    const Common::BigEndianValue<u64> format_time_be(format_time);
+    std::memcpy(&data->m_format_time, &format_time_be, sizeof(format_time_be));
+  }
   u64 rand = format_time;
   for (int i = 0; i < 12; i++)
   {
