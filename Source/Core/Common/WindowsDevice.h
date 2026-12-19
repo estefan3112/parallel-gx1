@@ -1,11 +1,14 @@
-// Copyright 2025 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2025 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef COMMON_WINDOWS_DEVICE_H
+#define COMMON_WINDOWS_DEVICE_H
 
 #ifdef _WIN32
 
-#include <string>
+#include <stddef.h>
+
+#include <boolean.h>
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -18,51 +21,54 @@
 #include <devpropdef.h>
 #include <setupapi.h>
 
-namespace Common
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Room, in characters with the terminator, for the device strings read here: instance IDs
+ * (MAX_DEVICE_ID_LEN), class names, endpoint IDs and device names */
+#define COMMON_WIN_DEVICE_STRING_LEN 512
+
+/* A string property, read straight into out and terminated. Each false, with out empty, when
+ * the property is missing, not a string or longer than the out_len characters out has. */
+bool common_win_devnode_string_property(DEVINST device, const DEVPROPKEY *requested_property,
+                                        WCHAR *out, size_t out_len);
+bool common_win_device_interface_string_property(LPCWSTR iface,
+                                                 const DEVPROPKEY *requested_property,
+                                                 WCHAR *out, size_t out_len);
+
+/* The device interfaces as a list of null-terminated strings, ended by an empty one; freed with
+ * free(). */
+WCHAR *common_win_device_interface_list(LPGUID iface_class_guid, DEVINSTID_W device_id,
+                                        ULONG flags);
+
+enum common_win_device_event
 {
-// Each false when the property is missing or not a string
-bool GetDevNodeStringProperty(DEVINST device, const DEVPROPKEY* requested_property,
-                              std::wstring* out);
-
-bool GetDeviceInterfaceStringProperty(LPCWSTR iface, const DEVPROPKEY* requested_property,
-                                      std::wstring* out);
-
-// The device interfaces as a list of null-terminated strings, ended by an empty one;
-// freed with std::free.
-WCHAR* GetDeviceInterfaceList(LPGUID iface_class_guid, DEVINSTID device_id, ULONG flags);
-
-class DeviceChangeNotification
-{
-public:
-  enum class EventType : bool
-  {
-    Arrival,
-    Removal,
-  };
-  typedef void (*CallbackType)(void* user, EventType event);
-  struct Listener
-  {
-    CallbackType callback;
-    void* user;
-  };
-
-  DeviceChangeNotification();
-  ~DeviceChangeNotification();
-
-  // FYI: Currently hardcoded to a GUID_DEVINTERFACE_HID filter.
-  void Register(CallbackType callback, void* user);
-  void Unregister();
-
-  DeviceChangeNotification(const DeviceChangeNotification&) = delete;
-  DeviceChangeNotification(DeviceChangeNotification&&) = delete;
-  void operator=(const DeviceChangeNotification&) = delete;
-  void operator=(DeviceChangeNotification&&) = delete;
-
-private:
-  Listener m_listener{};
-  HCMNOTIFICATION m_notify_handle{nullptr};
+   COMMON_WIN_DEVICE_ARRIVAL,
+   COMMON_WIN_DEVICE_REMOVAL
 };
 
-}  // namespace Common
+typedef void (*common_win_device_change_fn)(void *user, enum common_win_device_event event);
+
+/* Zeroed before its first use, and kept where it is while registered */
+typedef struct common_win_device_change
+{
+   common_win_device_change_fn callback;
+   void *user;
+   HCMNOTIFICATION notify_handle;
+} common_win_device_change_t;
+
+/* callback is called, on a system thread, as HID device interfaces come and go; a notification
+ * already registered is unregistered first. */
+void common_win_device_change_register(common_win_device_change_t *change,
+                                       common_win_device_change_fn callback, void *user);
+/* No callback runs once this returns; nothing to do when not registered */
+void common_win_device_change_unregister(common_win_device_change_t *change);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
 
 #endif

@@ -347,14 +347,14 @@ static bool GetDeviceInfo(const WCHAR* hid_iface, USBUtils::DeviceInfo* info)
 
 static bool GetInst(const WCHAR* hid_iface, DEVINST* dev_inst)
 {
-  std::wstring dev_inst_id;
-  if (!Common::GetDeviceInterfaceStringProperty(hid_iface, &DEVPKEY_Device_InstanceId,
-                                                &dev_inst_id))
+  WCHAR dev_inst_id[COMMON_WIN_DEVICE_STRING_LEN];
+  if (!common_win_device_interface_string_property(hid_iface, &DEVPKEY_Device_InstanceId,
+                                                   dev_inst_id, ARRAY_SIZE(dev_inst_id)))
     return false;
 
   constexpr ULONG locate_flags = CM_LOCATE_DEVNODE_NORMAL;
   *dev_inst = {};
-  if (CM_Locate_DevNode(dev_inst, dev_inst_id.data(), locate_flags) != CR_SUCCESS)
+  if (CM_Locate_DevNode(dev_inst, dev_inst_id, locate_flags) != CR_SUCCESS)
   {
     ERROR_LOG(WIIMOTE, "CM_Locate_DevNode");
     return false;
@@ -381,8 +381,8 @@ static bool GetBluetoothName(DEVINST dev_inst, std::string* name)
   const auto aep_id_key = std::bit_cast<DEVPROPKEY>(PKEY_Devices_Aep_AepId);
 
   // This provides a string like "Bluetooth#Bluetoothbc:fc:e7:2d:83:72-d8:6b:f7:32:db:46".
-  std::wstring aep_id;
-  if (!Common::GetDevNodeStringProperty(dev_inst, &aep_id_key, &aep_id))
+  WCHAR aep_id[COMMON_WIN_DEVICE_STRING_LEN];
+  if (!common_win_devnode_string_property(dev_inst, &aep_id_key, aep_id, ARRAY_SIZE(aep_id)))
     return false;
 
   // Traverse all siblings and find the "Bluetooth" class device with a matching AepID.
@@ -396,12 +396,16 @@ static bool GetBluetoothName(DEVINST dev_inst, std::string* name)
 
   while (true)
   {
-    std::wstring property;
-    if (Common::GetDevNodeStringProperty(child, &DEVPKEY_Device_Class, &property) &&
-        property == L"Bluetooth" &&
-        Common::GetDevNodeStringProperty(child, &aep_id_key, &property) && property == aep_id)
+    WCHAR property[COMMON_WIN_DEVICE_STRING_LEN];
+    if (common_win_devnode_string_property(child, &DEVPKEY_Device_Class, property,
+                                           ARRAY_SIZE(property)) &&
+        !wcscmp(property, L"Bluetooth") &&
+        common_win_devnode_string_property(child, &aep_id_key, property,
+                                           ARRAY_SIZE(property)) &&
+        !wcscmp(property, aep_id))
     {
-      if (!Common::GetDevNodeStringProperty(child, &DEVPKEY_NAME, &property))
+      if (!common_win_devnode_string_property(child, &DEVPKEY_NAME, property,
+                                              ARRAY_SIZE(property)))
         return false;
       *name = WStringToUTF8(property);
       return true;
@@ -596,16 +600,23 @@ void WiimoteScannerWindows::RemoveRememberedWiimotes()
   NOTICE_LOG(WIIMOTE, "Removed remembered Wiimotes: %u", forget_count);
 }
 
+// user is the scanner's m_devices_changed
+static void OnDevicesChanged(void* user, enum common_win_device_event)
+{
+  retro_atomic_store_release_int(static_cast<retro_atomic_int_t*>(user), 1);
+}
+
 WiimoteScannerWindows::WiimoteScannerWindows()
 {
   init_lib();
 
-  m_device_change_notification.Register(
-      [](void* user, Common::DeviceChangeNotification::EventType) {
-        retro_atomic_store_release_int(
-            &static_cast<WiimoteScannerWindows*>(user)->m_devices_changed, 1);
-      },
-      this);
+  common_win_device_change_register(&m_device_change_notification, OnDevicesChanged,
+                                    &m_devices_changed);
+}
+
+WiimoteScannerWindows::~WiimoteScannerWindows()
+{
+  common_win_device_change_unregister(&m_device_change_notification);
 }
 
 void WiimoteScannerWindows::Update()
@@ -861,7 +872,7 @@ static std::vector<WiimoteScannerWindows::EnumeratedWiimoteInterface> GetAllWiim
   auto class_guid = GUID_DEVINTERFACE_HID;
   constexpr ULONG flags = CM_GET_DEVICE_INTERFACE_LIST_PRESENT;
 
-  WCHAR* const hid_ifaces = Common::GetDeviceInterfaceList(&class_guid, nullptr, flags);
+  WCHAR* const hid_ifaces = common_win_device_interface_list(&class_guid, nullptr, flags);
   for (WCHAR* hid_iface = hid_ifaces; hid_iface && *hid_iface; hid_iface += wcslen(hid_iface) + 1)
   {
     DEBUG_LOG(WIIMOTE, "Found HID interface.");
@@ -878,11 +889,12 @@ static std::vector<WiimoteScannerWindows::EnumeratedWiimoteInterface> GetAllWiim
 
     // For some reason, a Balance Board `BusReportedDeviceDesc` is "Nintendo RVL-CNT-01".
     std::string device_description;
-    std::wstring device_description_wide;
+    WCHAR device_description_wide[COMMON_WIN_DEVICE_STRING_LEN];
     const bool has_device_description =
         has_parent_inst &&
-        Common::GetDevNodeStringProperty(parent_inst, &DEVPKEY_Device_BusReportedDeviceDesc,
-                                         &device_description_wide);
+        common_win_devnode_string_property(parent_inst, &DEVPKEY_Device_BusReportedDeviceDesc,
+                                           device_description_wide,
+                                           ARRAY_SIZE(device_description_wide));
     if (has_device_description)
       device_description = WStringToUTF8(device_description_wide);
     DEBUG_LOG(WIIMOTE, " BusReportedDeviceDesc: %s",

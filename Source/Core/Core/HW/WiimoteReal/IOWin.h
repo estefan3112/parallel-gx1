@@ -63,6 +63,7 @@ public:
   };
 
   WiimoteScannerWindows();
+  ~WiimoteScannerWindows() override;
 
   void FindNewWiimotes(FoundFn found, void* user) override;
   void FindAttachedWiimotes(FoundFn found, void* user) override;
@@ -80,7 +81,7 @@ private:
   std::vector<EnumeratedWiimoteInterface> m_wiimote_hid_interfaces;
   retro_atomic_int_t m_devices_changed{1};
 
-  Common::DeviceChangeNotification m_device_change_notification;
+  common_win_device_change_t m_device_change_notification{};
 };
 }  // namespace WiimoteReal
 
