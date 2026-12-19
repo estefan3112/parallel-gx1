@@ -18,6 +18,7 @@
 #include "Common/Assert.h"
 #include "Common/IniData.h"
 #include "Common/IniData.h"
+#include "Common/Swap.h"
 
 #include "Core/ActionReplay.h"
 #include "Core/CheatCodes.h"
@@ -25,6 +26,7 @@
 #include "Core/Core.h"
 #include "Core/GeckoCode.h"
 #include "Core/GeckoCodeConfig.h"
+#include "Core/HW/Memmap.h"
 #include "Core/PowerPC/MMU.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
@@ -414,15 +416,60 @@ static bool IsInLowMemory()
   return false;
 }
 
+/* Main memory as the CPU reads it, to check the patches' words against each field: where its
+ * data cache is not emulated and the cached view begins at main memory's start, as the
+ * console's OS maps it. NULL where the CPU's own reads are needed. */
+typedef struct
+{
+  const u8* ram;
+  u32 size;
+} PatchView;
+
+static PatchView GetPatchView()
+{
+  Core::System& system = Core::System::GetInstance();
+  const memory_manager_t& memory = system.GetMemory();
+  PatchView view;
+  u32 word;
+
+  view.ram = NULL;
+  view.size = 0;
+  if (system.GetPPCState().m_enable_dcache || !memory.ram || memory.ram_size < 4)
+    return view;
+  std::memcpy(&word, memory.ram, sizeof(word));
+  if (Common::swap32(word) != mmu_host_read_u32(0x80000000u))
+    return view;
+  view.ram = memory.ram;
+  view.size = memory.ram_size;
+  return view;
+}
+
+/* Whether a word's address is in the view: main memory through the cached or uncached view */
+static bool InPatchView(const PatchView* view, u32 address)
+{
+  return view->ram && address >> 30 >= 2 && (address & 0x3FFFFFFFu) <= view->size - 4;
+}
+
+/* The word at a patch's address, as the CPU reads it */
+static u32 ReadPatchWord(const PatchView* view, u32 address)
+{
+  u32 word;
+
+  if (!InPatchView(view, address))
+    return mmu_host_read_u32(address);
+  std::memcpy(&word, view->ram + (address & 0x3FFFFFFFu), sizeof(word));
+  return Common::swap32(word);
+}
+
 /* Whether a built-in patch's code below the executable is not the code in memory: a savestate
  * of an earlier version of the patch, or the patch just turned on. */
-static bool HasOtherCode(const Patch* patch)
+static bool HasOtherCode(const Patch* patch, const PatchView* view)
 {
   u32 e;
   for (e = 0; e < patch->num_entries; e++)
   {
     const PatchEntry* const entry = &patch->entries[e];
-    if (!entry->conditional && mmu_host_read_u32(entry->address) != entry->value)
+    if (!entry->conditional && ReadPatchWord(view, entry->address) != entry->value)
       return true;
   }
   return false;
@@ -430,6 +477,7 @@ static bool HasOtherCode(const Patch* patch)
 
 static void ApplyPatches()
 {
+  const PatchView view = GetPatchView();
   u32 p;
   for (p = 0; p < s_num_on_frame; p++)
   {
@@ -439,7 +487,7 @@ static void ApplyPatches()
       continue;
     /* The code is changed once the game is out of it: until then the patch is left as it is in
      * memory, whole */
-    if (patch->built_in && HasOtherCode(patch) && IsInLowMemory())
+    if (patch->built_in && HasOtherCode(patch, &view) && IsInLowMemory())
       continue;
     for (e = 0; e < patch->num_entries; e++)
     {
@@ -462,16 +510,23 @@ static void ApplyPatches()
         }
         break;
       case PATCH_32BIT:
-        if (!entry->conditional)
-          ApplyMemoryPatch<u32>(value, addr);
-        else
+      {
+        u32 word;
+        if (!entry->conditional && !InPatchView(&view, addr))
         {
-          /* A hook another version or rate of a built-in patch left is the patch's too */
-          const u32 word = mmu_host_read_u32(addr);
-          if (word == comparand || (patch->built_in && word != value && IsPatchBranch(addr, word)))
-            ApplyMemoryPatch<u32>(value, addr);
+          ApplyMemoryPatch<u32>(value, addr);
+          break;
         }
+        /* A word already patched is left as it is. A hook another version or rate of a
+         * built-in patch left is the patch's too. */
+        word = ReadPatchWord(&view, addr);
+        if (word == value)
+          break;
+        if (!entry->conditional || word == comparand ||
+            (patch->built_in && IsPatchBranch(addr, word)))
+          ApplyMemoryPatch<u32>(value, addr);
         break;
+      }
       default:
         break;
       }
