@@ -1946,7 +1946,7 @@ void Jit64::rlwinmx(UGeckoInstruction inst)
       needs_sext = (mask & 0x80000000) != 0;
     }
     // Use BEXTR where possible: Only AMD implements this in one uop
-    else if (field_extract && cpu_info.bBMI1 && cpu_info.vendor == CPUVendor::AMD)
+    else if (field_extract && cpu_info.bBMI1 && cpu_info.vendor == CPU_VENDOR_AMD)
     {
       MOV(32, R(RSCRATCH), Imm32((mask_size << 8) | (32 - inst.SH)));
       BEXTR(32, Ra, Rs, RSCRATCH);

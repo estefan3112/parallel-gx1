@@ -1,68 +1,65 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-// Detect the CPU, so we'll know which optimizations to use
-#pragma once
+/* Detect the CPU, so we'll know which optimizations to use */
+#ifndef COMMON_CPU_DETECT_H
+#define COMMON_CPU_DETECT_H
 
-#include <string>
+#include <boolean.h>
 
-enum class CPUVendor
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum cpu_vendor
 {
-  Intel,
-  AMD,
-  ARM,
-  Other,
+   CPU_VENDOR_OTHER = 0,
+   CPU_VENDOR_INTEL,
+   CPU_VENDOR_AMD,
+   CPU_VENDOR_ARM
 };
 
-struct CPUInfo
+typedef struct CPUInfo
 {
-  CPUVendor vendor = CPUVendor::Other;
+   int vendor; /* an enum cpu_vendor */
+   int num_cores;
 
-  std::string cpu_id;
-  std::string model_name;
+   bool HTT;
+   bool bSSE3;
+   bool bSSSE3;
+   bool bSSE4_1;
+   bool bSSE4_2;
+   bool bLZCNT;
+   bool bAVX;
+   bool bBMI1;
+   bool bBMI2;
+   /* PDEP and PEXT are ridiculously slow on AMD Zen1, Zen1+ and Zen2 (Family 17h) */
+   bool bBMI2FastParallelBitOps;
+   bool bFMA;
+   bool bFMA4;
+   bool bAES;
+   bool bMOVBE;
+   /* This flag indicates that the hardware supports some mode
+    * in which denormal inputs _and_ outputs are automatically set to (signed) zero. */
+   bool bFlushToZero;
+   bool bAtom;
+   bool bCRC32;
+   bool bSHA1;
+   bool bSHA2;
 
-  bool HTT = false;
-  int num_cores = 0;
+   /* ARMv8 specific */
+   bool bAFP; /* Alternate floating-point behavior */
+} CPUInfo;
 
-  bool bSSE3 = false;
-  bool bSSSE3 = false;
-  bool bSSE4_1 = false;
-  bool bSSE4_2 = false;
-  bool bLZCNT = false;
-  bool bAVX = false;
-  bool bBMI1 = false;
-  bool bBMI2 = false;
-  // PDEP and PEXT are ridiculously slow on AMD Zen1, Zen1+ and Zen2 (Family 17h)
-  bool bBMI2FastParallelBitOps = false;
-  bool bFMA = false;
-  bool bFMA4 = false;
-  bool bAES = false;
-  bool bMOVBE = false;
-  // This flag indicates that the hardware supports some mode
-  // in which denormal inputs _and_ outputs are automatically set to (signed) zero.
-  bool bFlushToZero = false;
-  bool bAtom = false;
-  bool bCRC32 = false;
-  bool bSHA1 = false;
-  bool bSHA2 = false;
-
-  // ARMv8 specific
-  bool bAFP = false;  // Alternate floating-point behavior
-
-  // Call Detect()
-  explicit CPUInfo();
-
-  // The returned string consists of "<model_name>,<cpu_id>,<flag...>"
-  // Where:
-  //  model_name and cpud_id may be zero-length
-  //  model_name is human-readable marketing name
-  //  cpu_id is ':'-delimited string of id info
-  //  flags are optionally included if the related feature is supported and reporting its enablement
-  //  seems useful to report
-  std::string Summarize();
-
-private:
-  void Detect();
-};
-
+/* What common_cpu_detect() found; zeroes before it */
 extern CPUInfo cpu_info;
+
+/* Fills cpu_info, the first time it is called: the core's init calls it, as does anything that
+ * may read cpu_info before that. */
+void common_cpu_detect(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

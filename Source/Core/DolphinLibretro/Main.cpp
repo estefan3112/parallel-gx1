@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "Common/CPUDetect.h"
 #include "Common/ChunkFile.h"
 #include "Common/Event.h"
 #include "Common/FPURoundMode.h"
@@ -211,6 +212,7 @@ static void WakeForRequest(void)
 
 void retro_init(void)
 {
+  common_cpu_detect();
   /* the frontend thread's SIMD state is the default the GPU decodes with */
   common_fpu_init();
   async_requests_init();

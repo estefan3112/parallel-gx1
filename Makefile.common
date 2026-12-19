@@ -897,11 +897,11 @@ ifeq ($(OS_UNIX),1)
 endif
 ifeq ($(ARCH_X86_64),1)
    DOLPHIN_SOURCES_C += \
+	$(CORE_DIR)/Source/Core/Common/x64CPUDetect.c \
 	$(CORE_DIR)/Source/Core/Common/x64FPURoundMode.c
    DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Common/x64ABI.cpp \
 	$(CORE_DIR)/Source/Core/Common/x64Emitter.cpp \
-	$(CORE_DIR)/Source/Core/Common/x64CPUDetect.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/TextureDecoder_x64.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoaderX64.cpp \
 	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPEmitter.cpp \
