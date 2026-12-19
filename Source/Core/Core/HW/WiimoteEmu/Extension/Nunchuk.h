@@ -52,13 +52,13 @@ public:
 
   struct DataFormat
   {
-    using StickType = Common::TVec2<u8>;
+    using StickType = common_vec2_u8_t;
     using StickRawValue = ControllerEmu::RawValue<StickType, 8>;
 
     using AccelType = WiimoteCommon::AccelType;
     using AccelData = WiimoteCommon::AccelData;
 
-    auto GetStick() const { return StickRawValue(StickType(jx, jy)); }
+    auto GetStick() const { return StickRawValue(StickType{{jx, jy}}); }
 
     // Components have 10 bits of precision.
     u16 GetAccelX() const { return ax << 2 | bt.acc_x_lsb; }

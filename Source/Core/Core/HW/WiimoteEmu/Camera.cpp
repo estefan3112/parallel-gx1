@@ -50,22 +50,20 @@ int CameraLogic::BusWrite(u8 slave_addr, u8 addr, int count, const u8* data_in)
   return RawWrite(&m_reg_data, addr, count, data_in);
 }
 
-void CameraLogic::GetCameraPoints(const Common::Matrix44& transform, Common::Vec2 field_of_view,
+void CameraLogic::GetCameraPoints(const common_mat44_t& transform, common_vec2_t field_of_view,
                                   CameraPoint* camera_points)
 {
-  using Common::Matrix33;
-  using Common::Matrix44;
-  using Common::Vec3;
-  using Common::Vec4;
-
-  const Vec3 leds[2] = {
-      Vec3{-SENSOR_BAR_LED_SEPARATION / 2, 0, 0},
-      Vec3{SENSOR_BAR_LED_SEPARATION / 2, 0, 0},
+  const common_vec3_t leds[2] = {
+      {{-SENSOR_BAR_LED_SEPARATION / 2, 0, 0}},
+      {{SENSOR_BAR_LED_SEPARATION / 2, 0, 0}},
   };
 
-  const auto camera_view =
-      Matrix44::Perspective(field_of_view.y, field_of_view.x / field_of_view.y, 0.001f, 1000) *
-      Matrix44::FromMatrix33(Matrix33::RotateX(float(MathUtil::TAU / 4))) * transform;
+  const common_mat33_t rotate_x = common_mat33_rotate_x(float(MathUtil::TAU / 4));
+  const common_mat44_t rotation = common_mat44_from_mat33(&rotate_x);
+  common_mat44_t camera_view = common_mat44_perspective(
+      field_of_view.y, field_of_view.x / field_of_view.y, 0.001f, 1000);
+  common_mat44_mul(&camera_view, &rotation, &camera_view);
+  common_mat44_mul(&camera_view, &transform, &camera_view);
 
   // the points past the LEDs see nothing
   for (int i = 0; i < NUM_POINTS; i++)
@@ -73,7 +71,8 @@ void CameraLogic::GetCameraPoints(const Common::Matrix44& transform, Common::Vec
 
   for (int i = 0; i < 2; i++)
   {
-    const auto point = camera_view * Vec4(leds[i], 1.0);
+    common_vec4_t point = common_vec4_make(leds[i].x, leds[i].y, leds[i].z, 1.0);
+    common_mat44_mul_vec4(&camera_view, &point, &point);
 
     // Check if LED is behind camera.
     if (point.z < 0)
@@ -93,7 +92,7 @@ void CameraLogic::GetCameraPoints(const Common::Matrix44& transform, Common::Vec
 
     const auto clamped_point_size = std::clamp<s32>(std::lround(point_size), 1, MAX_POINT_SIZE);
 
-    camera_points[i] = CameraPoint({u16(x), u16(y)}, u8(clamped_point_size));
+    camera_points[i] = CameraPoint(IRObject{{u16(x), u16(y)}}, u8(clamped_point_size));
   }
 }
 

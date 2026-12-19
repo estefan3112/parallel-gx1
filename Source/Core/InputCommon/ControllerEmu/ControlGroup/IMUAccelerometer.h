@@ -13,7 +13,7 @@ namespace ControllerEmu
 class IMUAccelerometer : public ControlGroup
 {
 public:
-  using StateData = Common::Vec3;
+  using StateData = common_vec3_t;
 
   IMUAccelerometer(const char* name, const char* ui_name);
 

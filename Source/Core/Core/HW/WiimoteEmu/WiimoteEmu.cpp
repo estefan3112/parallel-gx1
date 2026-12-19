@@ -226,8 +226,10 @@ Wiimote::Wiimote(const unsigned int index) : m_index(index), m_bt_device_index(i
   AddGroup(m_swing = new ControllerEmu::Force(_trans("Swing")));
 
   AddGroup(m_imu_ir = new ControllerEmu::IMUCursor("IMUIR", _trans("Point")));
-  const auto fov_default =
-      Common::DVec2(CameraLogic::CAMERA_FOV_X, CameraLogic::CAMERA_FOV_Y) / MathUtil::TAU * 360;
+  const common_dvec2_t fov_default = common_dvec2_scale(
+      common_dvec2_div(common_dvec2_make(CameraLogic::CAMERA_FOV_X, CameraLogic::CAMERA_FOV_Y),
+                       MathUtil::TAU),
+      360);
   m_imu_ir->AddSetting(&m_fov_x_setting,
                        // i18n: FOV stands for "Field of view".
                        {_trans("Horizontal FOV"),
@@ -495,8 +497,10 @@ void Wiimote::BuildDesiredWiimoteState(DesiredWiimoteState* target_state,
   {
     CameraLogic::GetCameraPoints(
         GetTotalTransformation(),
-        Common::Vec2(m_fov_x_setting.GetValue(), m_fov_y_setting.GetValue()) / 360 *
-            float(MathUtil::TAU),
+        common_vec2_scale(common_vec2_div(common_vec2_make(float(m_fov_x_setting.GetValue()),
+                                                           float(m_fov_y_setting.GetValue())),
+                                          360),
+                          float(MathUtil::TAU)),
         target_state->camera_points);
   }
   else
@@ -825,63 +829,84 @@ void Wiimote::StepDynamics()
                    1.f / ::Wiimote::UPDATE_FREQ);
 }
 
-Common::Vec3 Wiimote::GetAcceleration(Common::Vec3 extra_acceleration) const
+common_vec3_t Wiimote::GetAcceleration(common_vec3_t extra_acceleration) const
 {
-  Common::Vec3 accel = GetOrientation() * GetTransformation().Transform(
-                                              m_swing_state.acceleration + extra_acceleration, 0);
+  const common_quat_t orientation = GetOrientation();
+  const common_mat44_t transformation = GetTransformation();
+  const common_vec3_t swing =
+      common_vec3_add(m_swing_state.acceleration, extra_acceleration);
+  const common_vec3_t transformed = common_mat44_transform(&transformation, &swing, 0);
+  const common_vec3_t accel = common_quat_rotate_vec3(&orientation, &transformed);
 
   // Our shake effects have never been affected by orientation. Should they be?
-  accel += m_shake_state.acceleration;
-
-  return accel;
+  return common_vec3_add(accel, m_shake_state.acceleration);
 }
 
-Common::Vec3 Wiimote::GetAngularVelocity(Common::Vec3 extra_angular_velocity) const
+common_vec3_t Wiimote::GetAngularVelocity(common_vec3_t extra_angular_velocity) const
 {
-  return GetOrientation() * (m_tilt_state.angular_velocity + m_swing_state.angular_velocity +
-                             m_point_state.angular_velocity + extra_angular_velocity);
+  const common_quat_t orientation = GetOrientation();
+  const common_vec3_t total = common_vec3_add(
+      common_vec3_add(
+          common_vec3_add(m_tilt_state.angular_velocity, m_swing_state.angular_velocity),
+          m_point_state.angular_velocity),
+      extra_angular_velocity);
+  return common_quat_rotate_vec3(&orientation, &total);
 }
 
-Common::Matrix44 Wiimote::GetTransformation(const Common::Matrix33& extra_rotation) const
+common_mat44_t Wiimote::GetTransformation(const common_mat33_t& extra_rotation) const
 {
   // Includes positional and rotational effects of:
   // Point, Swing, Tilt, Shake
 
   // TODO: Think about and clean up matrix order + make nunchuk match.
-  return Common::Matrix44::Translate(-m_shake_state.position) *
-         Common::Matrix44::FromMatrix33(extra_rotation * GetRotationalMatrix(-m_tilt_state.angle) *
-                                        GetRotationalMatrix(-m_point_state.angle) *
-                                        GetRotationalMatrix(-m_swing_state.angle)) *
-         Common::Matrix44::Translate(-m_swing_state.position - m_point_state.position);
+  const common_vec3_t shake_offset = common_vec3_neg(m_shake_state.position);
+  const common_vec3_t swing_offset =
+      common_vec3_sub(common_vec3_neg(m_swing_state.position), m_point_state.position);
+  const common_mat33_t tilt = GetRotationalMatrix(common_vec3_neg(m_tilt_state.angle));
+  const common_mat33_t point = GetRotationalMatrix(common_vec3_neg(m_point_state.angle));
+  const common_mat33_t swing = GetRotationalMatrix(common_vec3_neg(m_swing_state.angle));
+  const common_mat44_t swing_translation = common_mat44_translate(&swing_offset);
+  common_mat33_t rotation;
+  common_mat44_t rotation44;
+  common_mat44_t result = common_mat44_translate(&shake_offset);
+
+  common_mat33_mul(&extra_rotation, &tilt, &rotation);
+  common_mat33_mul(&rotation, &point, &rotation);
+  common_mat33_mul(&rotation, &swing, &rotation);
+  rotation44 = common_mat44_from_mat33(&rotation);
+  common_mat44_mul(&result, &rotation44, &result);
+  common_mat44_mul(&result, &swing_translation, &result);
+  return result;
 }
 
-Common::Quaternion Wiimote::GetOrientation() const
+common_quat_t Wiimote::GetOrientation() const
 {
-  return Common::Quaternion::RotateZ(float(MathUtil::TAU / -4 * IsSideways())) *
-         Common::Quaternion::RotateX(float(MathUtil::TAU / 4 * IsUpright()));
+  const common_quat_t sideways = common_quat_rotate_z(float(MathUtil::TAU / -4 * IsSideways()));
+  const common_quat_t upright = common_quat_rotate_x(float(MathUtil::TAU / 4 * IsUpright()));
+  return common_quat_mul(&sideways, &upright);
 }
 
-Common::Vec3 Wiimote::GetTotalAcceleration() const
+common_vec3_t Wiimote::GetTotalAcceleration() const
 {
-  Common::Vec3 accel = Common::Vec3(0, 0, float(GRAVITY_ACCELERATION));
+  common_vec3_t accel = common_vec3_make(0, 0, float(GRAVITY_ACCELERATION));
   m_imu_accelerometer->GetState(&accel);
 
   return GetAcceleration(accel);
 }
 
-Common::Vec3 Wiimote::GetTotalAngularVelocity() const
+common_vec3_t Wiimote::GetTotalAngularVelocity() const
 {
-  Common::Vec3 ang_vel = {};
+  common_vec3_t ang_vel = {};
   m_imu_gyroscope->GetState(&ang_vel);
 
   return GetAngularVelocity(ang_vel);
 }
 
-Common::Matrix44 Wiimote::GetTotalTransformation() const
+common_mat44_t Wiimote::GetTotalTransformation() const
 {
-  return GetTransformation(Common::Matrix33::FromQuaternion(
-      m_imu_cursor_state.rotation *
-      Common::Quaternion::RotateX(m_imu_cursor_state.recentered_pitch)));
+  const common_quat_t recentered = common_quat_rotate_x(m_imu_cursor_state.recentered_pitch);
+  const common_quat_t rotation = common_quat_mul(&m_imu_cursor_state.rotation, &recentered);
+  return GetTransformation(common_mat33_from_quat(&rotation));
 }
 
 }  // namespace WiimoteEmu

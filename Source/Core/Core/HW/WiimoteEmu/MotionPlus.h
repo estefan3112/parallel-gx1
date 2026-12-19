@@ -37,13 +37,13 @@ public:
 
   struct CalibrationBlocks
   {
-    using GyroType = Common::TVec3<u16>;
-    using SlowType = Common::TVec3<bool>;
+    using GyroType = common_vec3_u16_t;
+    using SlowType = common_vec3_bool_t;
 
     struct RelevantCalibration
     {
       ControllerEmu::TwoPointCalibration<GyroType, 16> value;
-      Common::TVec3<u16> degrees;
+      common_vec3_u16_t degrees{};
     };
 
     // Each axis may be using either slow or fast calibration.
@@ -76,17 +76,18 @@ public:
     struct Data
     {
       // Return radian/s following "right-hand rule" with given calibration blocks.
-      Common::Vec3 GetAngularVelocity(const CalibrationBlocks&) const;
+      common_vec3_t GetAngularVelocity(const CalibrationBlocks&) const;
 
-      GyroRawValue gyro;
-      SlowType is_slow;
+      GyroRawValue gyro{};
+      SlowType is_slow{};
     };
 
     auto GetData() const
     {
       return Data{
-          GyroRawValue{GyroType(pitch1 | pitch2 << 8, roll1 | roll2 << 8, yaw1 | yaw2 << 8)},
-          SlowType(pitch_slow, roll_slow, yaw_slow)};
+          GyroRawValue{GyroType{
+              {u16(pitch1 | pitch2 << 8), u16(roll1 | roll2 << 8), u16(yaw1 | yaw2 << 8)}}},
+          SlowType{{bool(pitch_slow), bool(roll_slow), bool(yaw_slow)}}};
     }
 
     // yaw1, roll1, pitch1: Bits 0-7
@@ -150,8 +151,8 @@ public:
 
   ExtensionPort& GetExtPort();
 
-  // Vec3 is interpreted as radians/s about the x,y,z axes following the "right-hand rule".
-  static MotionPlus::DataFormat::Data GetGyroscopeData(const Common::Vec3& angular_velocity);
+  // The vector is interpreted as radians/s about the x,y,z axes following the "right-hand rule".
+  static MotionPlus::DataFormat::Data GetGyroscopeData(const common_vec3_t& angular_velocity);
   static MotionPlus::DataFormat::Data GetDefaultGyroscopeData();
 
   void PrepareInput(const MotionPlus::DataFormat::Data& gyroscope_data);

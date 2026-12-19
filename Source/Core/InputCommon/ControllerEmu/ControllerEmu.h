@@ -62,8 +62,8 @@ struct TwoPointCalibration
 
   static constexpr size_t BITS_OF_PRECISION = Bits;
 
-  T zero;
-  T max;
+  T zero{};
+  T max{};
 };
 
 // Represents calibration data with a min, zero, and max value. (e.g. joystick data)
@@ -100,15 +100,13 @@ struct ThreePointCalibration
 
   static constexpr size_t BITS_OF_PRECISION = Bits;
 
-  T min;
-  T zero;
-  T max;
+  T min{};
+  T zero{};
+  T max{};
 };
 
 // Represents a raw/uncalibrated N-dimensional value of input data. (e.g. Joystick X and Y)
-// A normalized value can be calculated with a provided {Two,Three}PointCalibration.
-// Values are adjusted with mismatched bits of precision.
-// Underlying type may be an unsigned type or a a Common::TVecN<> of an unsigned type.
+// Underlying type may be an unsigned type or a vector of an unsigned type.
 template <typename T, size_t Bits>
 struct RawValue
 {
@@ -117,62 +115,9 @@ struct RawValue
 
   static constexpr size_t BITS_OF_PRECISION = Bits;
 
-  T value;
+  T value{};
 
   constexpr bool operator==(const RawValue& other) const = default;
-
-  template <typename OtherT, size_t OtherBits>
-  auto GetNormalizedValue(const TwoPointCalibration<OtherT, OtherBits>& calibration) const
-  {
-    const auto value_expansion =
-        MAX(0, int(calibration.BITS_OF_PRECISION) - int(BITS_OF_PRECISION));
-
-    const auto calibration_expansion =
-        MAX(0, int(BITS_OF_PRECISION) - int(calibration.BITS_OF_PRECISION));
-
-    const auto calibration_zero = ExpandValue(calibration.zero, calibration_expansion) * 1.f;
-    const auto calibration_max = ExpandValue(calibration.max, calibration_expansion) * 1.f;
-
-    // Multiplication by 1.f to floatify either a scalar or a Vec.
-    return (ExpandValue(value, value_expansion) * 1.f - calibration_zero) /
-           (calibration_max - calibration_zero);
-  }
-
-  template <typename OtherT, size_t OtherBits>
-  auto GetNormalizedValue(const ThreePointCalibration<OtherT, OtherBits>& calibration) const
-  {
-    const auto value_expansion =
-        MAX(0, int(calibration.BITS_OF_PRECISION) - int(BITS_OF_PRECISION));
-
-    const auto calibration_expansion =
-        MAX(0, int(BITS_OF_PRECISION) - int(calibration.BITS_OF_PRECISION));
-
-    const auto calibration_min = ExpandValue(calibration.min, calibration_expansion) * 1.f;
-    const auto calibration_zero = ExpandValue(calibration.zero, calibration_expansion) * 1.f;
-    const auto calibration_max = ExpandValue(calibration.max, calibration_expansion) * 1.f;
-
-    const auto use_max = calibration.zero < value;
-
-    // Multiplication by 1.f to floatify either a scalar or a Vec.
-    return (ExpandValue(value, value_expansion) * 1.f - calibration_zero) /
-           (use_max * 1.f * (calibration_max - calibration_zero) +
-            !use_max * 1.f * (calibration_zero - calibration_min));
-  }
-
-  template <typename OtherT>
-  static OtherT ExpandValue(OtherT value, size_t bits)
-  {
-    if constexpr (std::is_arithmetic_v<OtherT>)
-    {
-      return Common::ExpandValue(value, bits);
-    }
-    else
-    {
-      for (size_t i = 0; i != std::size(value.data); ++i)
-        value.data[i] = Common::ExpandValue(value.data[i], bits);
-      return value;
-    }
-  }
 };
 
 // Maps a float from -1.0..+1.0 to an integer in the provided range.

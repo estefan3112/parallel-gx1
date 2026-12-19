@@ -76,15 +76,17 @@ void Nunchuk::BuildDesiredExtensionState(DesiredExtensionState* target_state)
   EmulateTilt(&m_tilt_state, m_tilt, 1.f / ::Wiimote::UPDATE_FREQ);
   EmulateShake(&m_shake_state, m_shake, 1.f / ::Wiimote::UPDATE_FREQ);
 
-  const auto transformation =
-      GetRotationalMatrix(-m_tilt_state.angle) * GetRotationalMatrix(-m_swing_state.angle);
+  const common_mat33_t swing = GetRotationalMatrix(common_vec3_neg(m_swing_state.angle));
+  common_mat33_t transformation = GetRotationalMatrix(common_vec3_neg(m_tilt_state.angle));
+  common_mat33_mul(&transformation, &swing, &transformation);
 
-  Common::Vec3 imu_accel(0, 0, float(GRAVITY_ACCELERATION));
+  common_vec3_t imu_accel = common_vec3_make(0, 0, float(GRAVITY_ACCELERATION));
   m_imu_accelerometer->GetState(&imu_accel);
-  Common::Vec3 accel = transformation * (m_swing_state.acceleration + imu_accel);
+  common_vec3_t accel = common_vec3_add(m_swing_state.acceleration, imu_accel);
+  common_mat33_mul_vec3(&transformation, &accel, &accel);
 
   // shake
-  accel += m_shake_state.acceleration;
+  accel = common_vec3_add(accel, m_shake_state.acceleration);
 
   // Calibration values are 8-bit but we want 10-bit precision, so << 2.
   const auto acc = ConvertAccelData(accel, ACCEL_ZERO_G << 2, ACCEL_ONE_G << 2);

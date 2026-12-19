@@ -8,14 +8,9 @@
 #include "Common/Matrix.h"
 #include "Core/HW/WiimoteEmu/I2CBus.h"
 
-namespace Common
-{
-class Matrix44;
-}
-
 namespace WiimoteEmu
 {
-using IRObject = Common::TVec2<u16>;
+using IRObject = common_vec2_u16_t;
 
 struct CameraPoint
 {
@@ -23,11 +18,12 @@ struct CameraPoint
   u8 size;
 
   // 0xFFFFs are interpreted as "not visible".
-  constexpr CameraPoint() : position({0xffff, 0xffff}), size(0xff) {}
+  constexpr CameraPoint() : position{{0xffff, 0xffff}}, size(0xff) {}
   constexpr CameraPoint(IRObject position_, u8 size_) : position(position_), size(size_) {}
   constexpr bool operator==(const CameraPoint& other) const
   {
-    return this->position == other.position && this->size == other.size;
+    return this->position.x == other.position.x && this->position.y == other.position.y &&
+           this->size == other.size;
   }
 };
 
@@ -43,8 +39,8 @@ struct IRBasic
   u8 x2;
   u8 y2;
 
-  auto GetObject1() const { return IRObject(x1hi << 8 | x1, y1hi << 8 | y1); }
-  auto GetObject2() const { return IRObject(x2hi << 8 | x2, y2hi << 8 | y2); }
+  auto GetObject1() const { return IRObject{{u16(x1hi << 8 | x1), u16(y1hi << 8 | y1)}}; }
+  auto GetObject2() const { return IRObject{{u16(x2hi << 8 | x2), u16(y2hi << 8 | y2)}}; }
 
   void SetObject1(const IRObject& obj)
   {
@@ -72,7 +68,7 @@ struct IRExtended
   u8 xhi : 2;
   u8 yhi : 2;
 
-  auto GetPosition() const { return IRObject(xhi << 8 | x, yhi << 8 | y); }
+  auto GetPosition() const { return IRObject{{u16(xhi << 8 | x), u16(yhi << 8 | y)}}; }
   void SetPosition(const IRObject& obj)
   {
     x = obj.x;
@@ -133,7 +129,7 @@ public:
   void Reset();
   void DoState(PointerWrap& p);
   // The NUM_POINTS points the camera sees, into points
-  static void GetCameraPoints(const Common::Matrix44& transform, Common::Vec2 field_of_view,
+  static void GetCameraPoints(const common_mat44_t& transform, common_vec2_t field_of_view,
                               CameraPoint* points);
   void Update(const CameraPoint* camera_points);  // NUM_POINTS of them
   void SetEnabled(bool is_enabled);

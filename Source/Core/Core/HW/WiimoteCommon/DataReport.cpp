@@ -83,7 +83,7 @@ void DataReportManipulator::SetCoreData(const CoreData& new_core)
 
 void DataReportManipulator::GetAccelData(AccelData* result) const
 {
-  using AccelMSB = Common::TVec3<u8>;
+  using AccelMSB = common_vec3_u8_t;
   static_assert(sizeof(AccelMSB) == 3, "Wrong size");
 
   switch (layout->accel)
@@ -141,13 +141,15 @@ void DataReportManipulator::GetAccelData(AccelData* result) const
 
 void DataReportManipulator::SetAccelData(const AccelData& new_accel)
 {
-  using AccelMSB = Common::TVec3<u8>;
+  using AccelMSB = common_vec3_u8_t;
 
   switch (layout->accel)
   {
   case DataReportLayout::ACCEL_NORMAL:
   {
-    Common::BitCastPtr<AccelMSB>(data_ptr + 2) = AccelMSB(new_accel.value / 4);
+    const AccelMSB msb = {
+        {u8(new_accel.value.x / 4), u8(new_accel.value.y / 4), u8(new_accel.value.z / 4)}};
+    Common::BitCastPtr<AccelMSB>(data_ptr + 2) = msb;
 
     // LSBs
     CoreData core = Common::BitCastPtr<CoreData>(data_ptr);

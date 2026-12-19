@@ -86,7 +86,7 @@ public:
 
   ReshapableInput(const char* name, const char* ui_name, GroupType type, ReshapeKind kind);
 
-  using ReshapeData = Common::DVec2;
+  using ReshapeData = common_dvec2_t;
 
   // Angle is in radians and should be non-negative
   ControlState GetInputRadiusAtAngle(double angle) const;
@@ -141,7 +141,7 @@ private:
   {
     quiesce_node_t node;  // first: the free callback casts it back
     CalibrationData calibration;
-    ReshapeData center;
+    ReshapeData center{};
   };
   static void FreeShape(quiesce_node_t* node);
   // Only inside an InputReadScope.

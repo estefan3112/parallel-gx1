@@ -53,25 +53,35 @@ double CalculateStopDistance(double velocity, double max_accel)
   return velocity * velocity / (2 * std::copysign(max_accel, velocity));
 }
 
+// 1, 0 or -1 for each element
+common_vec3_t SignVec3(common_vec3_t v)
+{
+  return common_vec3_make(float((0 < v.x) - (v.x < 0)), float((0 < v.y) - (v.y < 0)),
+                          float((0 < v.z) - (v.z < 0)));
+}
+
 }  // namespace
 
 namespace WiimoteEmu
 {
-Common::Quaternion ComplementaryFilter(const Common::Quaternion& gyroscope,
-                                       const Common::Vec3& accelerometer, float accel_weight,
-                                       const Common::Vec3& accelerometer_normal)
+common_quat_t ComplementaryFilter(const common_quat_t& gyroscope,
+                                  const common_vec3_t& accelerometer, float accel_weight,
+                                  const common_vec3_t& accelerometer_normal)
 {
-  const auto gyro_vec = gyroscope * accelerometer_normal;
-  const auto normalized_accel = accelerometer.Normalized();
+  const common_vec3_t gyro_vec = common_quat_rotate_vec3(&gyroscope, &accelerometer_normal);
+  const common_vec3_t normalized_accel = common_vec3_normalized(accelerometer);
 
-  const auto cos_angle = normalized_accel.Dot(gyro_vec);
+  const float cos_angle = common_vec3_dot(normalized_accel, gyro_vec);
 
   // If gyro to accel angle difference is between 0 and 180 degrees we make an adjustment.
   const auto abs_cos_angle = std::abs(cos_angle);
   if (abs_cos_angle > 0 && abs_cos_angle < 1)
   {
-    const auto axis = gyro_vec.Cross(normalized_accel).Normalized();
-    return Common::Quaternion::Rotate(std::acos(cos_angle) * accel_weight, axis) * gyroscope;
+    const common_vec3_t axis =
+        common_vec3_normalized(common_vec3_cross(gyro_vec, normalized_accel));
+    const common_quat_t adjustment =
+        common_quat_rotate(std::acos(cos_angle) * accel_weight, &axis);
+    return common_quat_mul(&adjustment, &gyroscope);
   }
   else
   {
@@ -82,7 +92,8 @@ Common::Quaternion ComplementaryFilter(const Common::Quaternion& gyroscope,
 void EmulateShake(PositionalState* state, ControllerEmu::Shake* const shake_group,
                   float time_elapsed)
 {
-  auto target_position = shake_group->GetState() * float(shake_group->GetIntensity() / 2);
+  auto target_position =
+      common_vec3_scale(shake_group->GetState(), float(shake_group->GetIntensity() / 2));
   for (std::size_t i = 0; i != ARRAY_SIZE(target_position.data); ++i)
   {
     if (state->velocity.data[i] * std::copysign(1.f, target_position.data[i]) < 0 ||
@@ -95,7 +106,7 @@ void EmulateShake(PositionalState* state, ControllerEmu::Shake* const shake_grou
   // Time from "top" to "bottom" of one shake.
   const auto travel_time = 1 / shake_group->GetFrequency() / 2;
 
-  Common::Vec3 jerk;
+  common_vec3_t jerk = {};
   for (std::size_t i = 0; i != ARRAY_SIZE(target_position.data); ++i)
   {
     const auto half_distance =
@@ -115,7 +126,7 @@ void EmulateTilt(RotationalState* state, ControllerEmu::Tilt* const tilt_group, 
   const ControlState roll = target.x * MathUtil::PI;
   const ControlState pitch = target.y * MathUtil::PI;
 
-  const auto target_angle = Common::Vec3(pitch, -roll, 0);
+  const common_vec3_t target_angle = common_vec3_make(float(pitch), float(-roll), 0);
 
   // For each axis, wrap around current angle if target is farther than 180 degrees.
   for (std::size_t i = 0; i != ARRAY_SIZE(target_angle.data); ++i)
@@ -138,26 +149,35 @@ void EmulateSwing(MotionState* state, ControllerEmu::Force* swing_group, float t
 
   // Note: Y/Z swapped because X/Y axis to the swing_group is X/Z to the wiimote.
   // X is negated because Wiimote X+ is to the left.
-  const auto target_position = Common::Vec3{-input_state.x, -input_state.z, input_state.y};
+  const auto target_position = common_vec3_t{-input_state.x, -input_state.z, input_state.y};
 
   // Jerk is scaled based on input distance from center.
   // X and Z scale is connected for sane movement about the circle.
-  const auto xz_target_dist = Common::Vec2{target_position.x, target_position.z}.Length();
+  const float xz_target_dist =
+      common_vec2_length(common_vec2_make(target_position.x, target_position.z));
   const auto y_target_dist = std::abs(target_position.y);
-  const auto target_dist = Common::Vec3{xz_target_dist, y_target_dist, xz_target_dist};
-  const auto speed = MathUtil::Lerp(Common::Vec3{1, 1, 1} * float(swing_group->GetReturnSpeed()),
-                                    Common::Vec3{1, 1, 1} * float(swing_group->GetSpeed()),
-                                    target_dist / max_distance);
+  const common_vec3_t target_dist =
+      common_vec3_make(xz_target_dist, y_target_dist, xz_target_dist);
+  const common_vec3_t ones = common_vec3_make(1, 1, 1);
+  const common_vec3_t return_speed =
+      common_vec3_scale(ones, float(swing_group->GetReturnSpeed()));
+  const common_vec3_t full_speed = common_vec3_scale(ones, float(swing_group->GetSpeed()));
+  // From the return speed at the center to the full speed at the edge
+  const common_vec3_t speed = common_vec3_add(
+      return_speed, common_vec3_mul(common_vec3_sub(full_speed, return_speed),
+                                    common_vec3_div(target_dist, max_distance)));
 
   // Convert our m/s "speed" to the jerk required to reach this speed when traveling 1 meter.
-  const auto max_jerk = speed * speed * speed * 4;
+  const common_vec3_t max_jerk =
+      common_vec3_scale(common_vec3_mul(common_vec3_mul(speed, speed), speed), 4);
 
   // Rotational acceleration to approximately match the completion time of our swing.
   const auto max_accel = max_angle * speed.x * speed.x;
 
   // Apply rotation based on amount of swing.
-  const auto target_angle =
-      Common::Vec3{-target_position.z, 0, target_position.x} / max_distance * max_angle;
+  const common_vec3_t target_angle = common_vec3_scale(
+      common_vec3_div(common_vec3_make(-target_position.z, 0, target_position.x), max_distance),
+      max_angle);
 
   // Angular acceleration * 2 seems to reduce "spurious stabs" in ZSS.
   // TODO: Fix properly.
@@ -180,12 +200,13 @@ void EmulateSwing(MotionState* state, ControllerEmu::Force* swing_group, float t
 
   // TODO: Backswing jerk should be based on x/z speed.
 
-  ApproachPositionWithJerk(state, target_position + Common::Vec3{0, backwards_movement, 0},
-                           max_jerk, time_elapsed);
+  ApproachPositionWithJerk(
+      state, common_vec3_add(target_position, common_vec3_make(0, backwards_movement, 0)),
+      max_jerk, time_elapsed);
 
   // Clamp Left/Right/Up/Down movement within the configured circle.
-  const auto xz_progress =
-      Common::Vec2{state->position.x, state->position.z}.Length() / max_distance;
+  const float xz_progress =
+      common_vec2_length(common_vec2_make(state->position.x, state->position.z)) / max_distance;
   if (xz_progress > 1)
   {
     state->position.x /= xz_progress;
@@ -208,17 +229,19 @@ void EmulateSwing(MotionState* state, ControllerEmu::Force* swing_group, float t
   }
 }
 
-WiimoteCommon::AccelData ConvertAccelData(const Common::Vec3& accel, u16 zero_g, u16 one_g)
+WiimoteCommon::AccelData ConvertAccelData(const common_vec3_t& accel, u16 zero_g, u16 one_g)
 {
-  const auto scaled_accel = accel * (one_g - zero_g) / float(GRAVITY_ACCELERATION);
+  const common_vec3_t scaled_accel = common_vec3_div(
+      common_vec3_scale(accel, float(one_g - zero_g)), float(GRAVITY_ACCELERATION));
+  common_vec3_u16_t value;
 
   // 10-bit integers.
   constexpr long MAX_VALUE = (1 << 10) - 1;
 
-  return WiimoteCommon::AccelData(
-      {u16(std::clamp(std::lround(scaled_accel.x + zero_g), 0l, MAX_VALUE)),
-       u16(std::clamp(std::lround(scaled_accel.y + zero_g), 0l, MAX_VALUE)),
-       u16(std::clamp(std::lround(scaled_accel.z + zero_g), 0l, MAX_VALUE))});
+  value.x = u16(std::clamp(std::lround(scaled_accel.x + zero_g), 0l, MAX_VALUE));
+  value.y = u16(std::clamp(std::lround(scaled_accel.y + zero_g), 0l, MAX_VALUE));
+  value.z = u16(std::clamp(std::lround(scaled_accel.z + zero_g), 0l, MAX_VALUE));
+  return WiimoteCommon::AccelData(value);
 }
 
 void EmulatePoint(MotionState* state, ControllerEmu::Cursor* ir_group, float time_elapsed)
@@ -229,7 +252,7 @@ void EmulatePoint(MotionState* state, ControllerEmu::Cursor* ir_group, float tim
   {
     // Move the wiimote a kilometer forward so the sensor bar is always behind it.
     *state = {};
-    state->position = {0, -1000, 0};
+    state->position = common_vec3_make(0, -1000, 0);
     return;
   }
 
@@ -246,11 +269,12 @@ void EmulatePoint(MotionState* state, ControllerEmu::Cursor* ir_group, float tim
   const float pitch_scale = ir_group->GetTotalPitch() / 2;
 
   // Just jump to the target position.
-  state->position = {0, NEUTRAL_DISTANCE, -height};
+  state->position = common_vec3_make(0, NEUTRAL_DISTANCE, -height);
   state->velocity = {};
   state->acceleration = {};
 
-  const auto target_angle = Common::Vec3(pitch_scale * -cursor.y, 0, yaw_scale * -cursor.x);
+  const common_vec3_t target_angle =
+      common_vec3_make(float(pitch_scale * -cursor.y), 0, float(yaw_scale * -cursor.x));
 
   // If cursor was hidden, jump to the target angle immediately.
   if (state->position.y < 0)
@@ -269,22 +293,25 @@ void EmulatePoint(MotionState* state, ControllerEmu::Cursor* ir_group, float tim
   ApproachAngleWithAccel(state, target_angle, MAX_ACCEL, time_elapsed);
 }
 
-void ApproachAngleWithAccel(RotationalState* state, const Common::Vec3& angle_target,
+void ApproachAngleWithAccel(RotationalState* state, const common_vec3_t& angle_target,
                             float max_accel, float time_elapsed)
 {
-  const auto stop_distance =
-      Common::Vec3(CalculateStopDistance(state->angular_velocity.x, max_accel),
-                   CalculateStopDistance(state->angular_velocity.y, max_accel),
-                   CalculateStopDistance(state->angular_velocity.z, max_accel));
+  const common_vec3_t stop_distance =
+      common_vec3_make(float(CalculateStopDistance(state->angular_velocity.x, max_accel)),
+                       float(CalculateStopDistance(state->angular_velocity.y, max_accel)),
+                       float(CalculateStopDistance(state->angular_velocity.z, max_accel)));
 
-  const auto offset = angle_target - state->angle;
-  const auto stop_offset = offset - stop_distance;
-  const auto accel = MathUtil::Sign(stop_offset) * max_accel;
+  const common_vec3_t offset = common_vec3_sub(angle_target, state->angle);
+  const common_vec3_t stop_offset = common_vec3_sub(offset, stop_distance);
+  const common_vec3_t accel = common_vec3_scale(SignVec3(stop_offset), max_accel);
 
-  state->angular_velocity += accel * time_elapsed;
+  state->angular_velocity =
+      common_vec3_add(state->angular_velocity, common_vec3_scale(accel, time_elapsed));
 
-  const auto change_in_angle =
-      state->angular_velocity * time_elapsed + accel * time_elapsed * time_elapsed / 2;
+  const common_vec3_t change_in_angle = common_vec3_add(
+      common_vec3_scale(state->angular_velocity, time_elapsed),
+      common_vec3_div(common_vec3_scale(common_vec3_scale(accel, time_elapsed), time_elapsed),
+                      2));
 
   for (std::size_t i = 0; i != ARRAY_SIZE(offset.data); ++i)
   {
@@ -306,7 +333,7 @@ void EmulateIMUCursor(IMUCursorState* state, ControllerEmu::IMUCursor* imu_ir_gr
                       ControllerEmu::IMUAccelerometer* imu_accelerometer_group,
                       ControllerEmu::IMUGyroscope* imu_gyroscope_group, float time_elapsed)
 {
-  Common::Vec3 ang_vel;
+  common_vec3_t ang_vel = {};
   const bool has_ang_vel = imu_gyroscope_group->GetState(&ang_vel);
 
   // Reset if pointing is disabled or we have no gyro data.
@@ -317,14 +344,15 @@ void EmulateIMUCursor(IMUCursorState* state, ControllerEmu::IMUCursor* imu_ir_gr
   }
 
   // Apply rotation from gyro data.
-  const auto gyro_rotation = GetRotationFromGyroscope(ang_vel * -1 * time_elapsed);
-  state->rotation = gyro_rotation * state->rotation;
+  const common_quat_t gyro_rotation = GetRotationFromGyroscope(
+      common_vec3_scale(common_vec3_scale(ang_vel, -1), time_elapsed));
+  state->rotation = common_quat_mul(&gyro_rotation, &state->rotation);
 
   // If we have some non-zero accel data use it to adjust gyro drift.
   const auto accel_weight = imu_ir_group->GetAccelWeight();
-  Common::Vec3 accel{};
+  common_vec3_t accel{};
   imu_accelerometer_group->GetState(&accel);
-  if (accel.LengthSquared())
+  if (common_vec3_length_squared(accel))
     state->rotation = ComplementaryFilter(state->rotation, accel, accel_weight);
 
   // Clamp yaw within configured bounds.
@@ -341,31 +369,44 @@ void EmulateIMUCursor(IMUCursorState* state, ControllerEmu::IMUCursor* imu_ir_gr
 
   // Adjust yaw as needed.
   if (yaw != target_yaw)
-    state->rotation *= Common::Quaternion::RotateZ(target_yaw - yaw);
+  {
+    const common_quat_t yaw_adjustment = common_quat_rotate_z(target_yaw - yaw);
+    state->rotation = common_quat_mul(&state->rotation, &yaw_adjustment);
+  }
 
   // Normalize for floating point inaccuracies.
-  state->rotation = state->rotation.Normalized();
+  state->rotation = common_quat_normalized(&state->rotation);
 }
 
-void ApproachPositionWithJerk(PositionalState* state, const Common::Vec3& position_target,
-                              const Common::Vec3& max_jerk, float time_elapsed)
+void ApproachPositionWithJerk(PositionalState* state, const common_vec3_t& position_target,
+                              const common_vec3_t& max_jerk, float time_elapsed)
 {
-  const auto stop_distance =
-      Common::Vec3(CalculateStopDistance(state->velocity.x, state->acceleration.x, max_jerk.x),
-                   CalculateStopDistance(state->velocity.y, state->acceleration.y, max_jerk.y),
-                   CalculateStopDistance(state->velocity.z, state->acceleration.z, max_jerk.z));
+  const common_vec3_t stop_distance = common_vec3_make(
+      float(CalculateStopDistance(state->velocity.x, state->acceleration.x, max_jerk.x)),
+      float(CalculateStopDistance(state->velocity.y, state->acceleration.y, max_jerk.y)),
+      float(CalculateStopDistance(state->velocity.z, state->acceleration.z, max_jerk.z)));
 
-  const auto offset = position_target - state->position;
-  const auto stop_offset = offset - stop_distance;
-  const auto jerk = MathUtil::Sign(stop_offset) * max_jerk;
+  const common_vec3_t offset = common_vec3_sub(position_target, state->position);
+  const common_vec3_t stop_offset = common_vec3_sub(offset, stop_distance);
+  const common_vec3_t jerk = common_vec3_mul(SignVec3(stop_offset), max_jerk);
+  // jerk * t, * t^2 and * t^3
+  const common_vec3_t jerk_t = common_vec3_scale(jerk, time_elapsed);
+  const common_vec3_t jerk_t2 = common_vec3_scale(jerk_t, time_elapsed);
+  const common_vec3_t jerk_t3 = common_vec3_scale(jerk_t2, time_elapsed);
 
-  state->acceleration += jerk * time_elapsed;
+  state->acceleration = common_vec3_add(state->acceleration, jerk_t);
 
-  state->velocity += state->acceleration * time_elapsed + jerk * time_elapsed * time_elapsed / 2;
+  state->velocity = common_vec3_add(
+      state->velocity, common_vec3_add(common_vec3_scale(state->acceleration, time_elapsed),
+                                       common_vec3_div(jerk_t2, 2)));
 
-  const auto change_in_position = state->velocity * time_elapsed +
-                                  state->acceleration * time_elapsed * time_elapsed / 2 +
-                                  jerk * time_elapsed * time_elapsed * time_elapsed / 6;
+  const common_vec3_t change_in_position = common_vec3_add(
+      common_vec3_add(
+          common_vec3_scale(state->velocity, time_elapsed),
+          common_vec3_div(
+              common_vec3_scale(common_vec3_scale(state->acceleration, time_elapsed), time_elapsed),
+              2)),
+      common_vec3_div(jerk_t3, 6));
 
   for (std::size_t i = 0; i != ARRAY_SIZE(offset.data); ++i)
   {
@@ -384,34 +425,46 @@ void ApproachPositionWithJerk(PositionalState* state, const Common::Vec3& positi
   }
 }
 
-Common::Quaternion GetRotationFromGyroscope(const Common::Vec3& gyro)
+common_quat_t GetRotationFromGyroscope(const common_vec3_t& gyro)
 {
-  const auto length = gyro.Length();
-  return (length != 0) ? Common::Quaternion::Rotate(length, gyro / length) :
-                         Common::Quaternion::Identity();
+  const float length = common_vec3_length(gyro);
+  if (length != 0)
+  {
+    const common_vec3_t axis = common_vec3_div(gyro, length);
+    return common_quat_rotate(length, &axis);
+  }
+  return common_quat_identity();
 }
 
-Common::Matrix33 GetRotationalMatrix(const Common::Vec3& angle)
+common_mat33_t GetRotationalMatrix(const common_vec3_t& angle)
 {
-  return Common::Matrix33::RotateZ(angle.z) * Common::Matrix33::RotateY(angle.y) *
-         Common::Matrix33::RotateX(angle.x);
+  const common_mat33_t rotate_y = common_mat33_rotate_y(angle.y);
+  const common_mat33_t rotate_x = common_mat33_rotate_x(angle.x);
+  common_mat33_t result = common_mat33_rotate_z(angle.z);
+  common_mat33_mul(&result, &rotate_y, &result);
+  common_mat33_mul(&result, &rotate_x, &result);
+  return result;
 }
 
-float GetPitch(const Common::Quaternion& world_rotation)
+float GetPitch(const common_quat_t& world_rotation)
 {
-  const auto vec = world_rotation * Common::Vec3{0, 0, 1};
-  return std::atan2(vec.y, Common::Vec2(vec.x, vec.z).Length());
+  const common_vec3_t up = common_vec3_make(0, 0, 1);
+  const common_vec3_t vec = common_quat_rotate_vec3(&world_rotation, &up);
+  return std::atan2(vec.y, common_vec2_length(common_vec2_make(vec.x, vec.z)));
 }
 
-float GetRoll(const Common::Quaternion& world_rotation)
+float GetRoll(const common_quat_t& world_rotation)
 {
-  const auto vec = world_rotation * Common::Vec3{0, 0, 1};
+  const common_vec3_t up = common_vec3_make(0, 0, 1);
+  const common_vec3_t vec = common_quat_rotate_vec3(&world_rotation, &up);
   return std::atan2(vec.x, vec.z);
 }
 
-float GetYaw(const Common::Quaternion& world_rotation)
+float GetYaw(const common_quat_t& world_rotation)
 {
-  const auto vec = world_rotation.Inverted() * Common::Vec3{0, 1, 0};
+  const common_vec3_t forward = common_vec3_make(0, 1, 0);
+  const common_quat_t inverted = common_quat_inverted(&world_rotation);
+  const common_vec3_t vec = common_quat_rotate_vec3(&inverted, &forward);
   return std::atan2(vec.x, vec.y);
 }
 

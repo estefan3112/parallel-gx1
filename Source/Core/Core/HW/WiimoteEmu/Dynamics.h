@@ -20,25 +20,26 @@ using MathUtil::GRAVITY_ACCELERATION;
 struct PositionalState
 {
   // meters
-  Common::Vec3 position{};
+  common_vec3_t position{};
   // meters/second
-  Common::Vec3 velocity{};
+  common_vec3_t velocity{};
   // meters/second^2
-  Common::Vec3 acceleration{};
+  common_vec3_t acceleration{};
 };
 
 struct RotationalState
 {
   // radians
-  Common::Vec3 angle{};
+  common_vec3_t angle{};
   // radians/second
-  Common::Vec3 angular_velocity{};
+  common_vec3_t angular_velocity{};
 };
 
 struct IMUCursorState
 {
   // Rotation of world around device.
-  Common::Quaternion rotation = Common::Quaternion::Identity();
+  // The identity: x, y, z and w
+  common_quat_t rotation = {{{0.0f, 0.0f, 0.0f, 1.0f}}};
 
   float recentered_pitch = {};
 };
@@ -52,24 +53,24 @@ struct MotionState : PositionalState, RotationalState
 // Note that 'gyroscope' is rotation of world around device.
 // Alternative accelerometer_normal can be supplied to correct from non-accelerometer data.
 // e.g. Used for yaw/pitch correction with IR data.
-Common::Quaternion ComplementaryFilter(const Common::Quaternion& gyroscope,
-                                       const Common::Vec3& accelerometer, float accel_weight,
-                                       const Common::Vec3& accelerometer_normal = {0, 0, 1});
+common_quat_t ComplementaryFilter(const common_quat_t& gyroscope,
+                                  const common_vec3_t& accelerometer, float accel_weight,
+                                  const common_vec3_t& accelerometer_normal = {{0, 0, 1}});
 
 // Get a quaternion from current gyro data.
-Common::Quaternion GetRotationFromGyroscope(const Common::Vec3& gyro);
+common_quat_t GetRotationFromGyroscope(const common_vec3_t& gyro);
 
 // Build a rotational matrix from euler angles.
-Common::Matrix33 GetRotationalMatrix(const Common::Vec3& angle);
+common_mat33_t GetRotationalMatrix(const common_vec3_t& angle);
 
-float GetPitch(const Common::Quaternion& world_rotation);
-float GetRoll(const Common::Quaternion& world_rotation);
-float GetYaw(const Common::Quaternion& world_rotation);
+float GetPitch(const common_quat_t& world_rotation);
+float GetRoll(const common_quat_t& world_rotation);
+float GetYaw(const common_quat_t& world_rotation);
 
-void ApproachPositionWithJerk(PositionalState* state, const Common::Vec3& target,
-                              const Common::Vec3& max_jerk, float time_elapsed);
+void ApproachPositionWithJerk(PositionalState* state, const common_vec3_t& target,
+                              const common_vec3_t& max_jerk, float time_elapsed);
 
-void ApproachAngleWithAccel(RotationalState* state, const Common::Vec3& target, float max_accel,
+void ApproachAngleWithAccel(RotationalState* state, const common_vec3_t& target, float max_accel,
                             float time_elapsed);
 
 void EmulateShake(PositionalState* state, ControllerEmu::Shake* shake_group, float time_elapsed);
@@ -81,6 +82,6 @@ void EmulateIMUCursor(IMUCursorState* state, ControllerEmu::IMUCursor* imu_ir_gr
                       ControllerEmu::IMUGyroscope* imu_gyroscope_group, float time_elapsed);
 
 // Convert m/s/s acceleration data to the format used by Wiimote/Nunchuk (10-bit unsigned integers).
-WiimoteCommon::AccelData ConvertAccelData(const Common::Vec3& accel, u16 zero_g, u16 one_g);
+WiimoteCommon::AccelData ConvertAccelData(const common_vec3_t& accel, u16 zero_g, u16 one_g);
 
 }  // namespace WiimoteEmu

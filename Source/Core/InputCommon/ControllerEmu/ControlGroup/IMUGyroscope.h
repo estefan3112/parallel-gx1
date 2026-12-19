@@ -15,7 +15,7 @@ namespace ControllerEmu
 class IMUGyroscope : public ControlGroup
 {
 public:
-  using StateData = Common::Vec3;
+  using StateData = common_vec3_t;
 
   IMUGyroscope(const char* name, const char* ui_name);
 
@@ -38,7 +38,9 @@ private:
   SettingValue<double> m_calibration_period_setting;
 
   StateData m_calibration = {};
-  MathUtil::RunningMean<StateData> m_running_calibration;
+  // The mean of the m_running_calibration_count states pushed since the last restart
+  StateData m_running_calibration = {};
+  size_t m_running_calibration_count = 0;
   TimePoint m_calibration_period_start = Clock::now();
 };
 }  // namespace ControllerEmu

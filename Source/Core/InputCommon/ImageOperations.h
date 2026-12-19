@@ -22,7 +22,7 @@ struct Pixel
   bool operator==(const Pixel& o) const { return r == o.r && g == o.g && b == o.b && a == o.a; }
 };
 
-using Point = Common::TVec2<u32>;
+using Point = common_vec2_u32_t;
 using Rect = MathUtil::Rectangle<u32>;
 
 struct ImagePixelData

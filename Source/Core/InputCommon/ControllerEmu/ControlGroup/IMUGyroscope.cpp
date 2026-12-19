@@ -49,10 +49,18 @@ IMUGyroscope::IMUGyroscope(const char* name_, const char* ui_name_)
              3, 0, 30);
 }
 
+// x into the running mean of *count values
+static void PushRunningMean(common_vec3_t* mean, size_t* count, common_vec3_t x)
+{
+  ++*count;
+  *mean = common_vec3_add(*mean, common_vec3_div(common_vec3_sub(x, *mean), float(*count)));
+}
+
 void IMUGyroscope::RestartCalibration()
 {
   m_calibration_period_start = Clock::now();
-  m_running_calibration.Clear();
+  m_running_calibration = {};
+  m_running_calibration_count = 0;
 }
 
 void IMUGyroscope::UpdateCalibration(const StateData& state)
@@ -71,17 +79,16 @@ void IMUGyroscope::UpdateCalibration(const StateData& state)
 
   // If there is no running calibration a new gyro was just mapped or calibration was just enabled,
   // apply the current state as calibration, it's often better than zeros.
-  if (!m_running_calibration.Count())
+  if (!m_running_calibration_count)
   {
     m_calibration = state;
   }
   else
   {
     const auto calibration_freq =
-        m_running_calibration.Count() / DTToSeconds(now - m_calibration_period_start);
+        m_running_calibration_count / DTToSeconds(now - m_calibration_period_start);
 
-    const auto potential_calibration = m_running_calibration.Mean();
-    const auto current_difference = state - potential_calibration;
+    const common_vec3_t current_difference = common_vec3_sub(state, m_running_calibration);
     const auto deadzone = GetDeadzone();
 
     // Check for required calibration update frequency
@@ -95,27 +102,27 @@ void IMUGyroscope::UpdateCalibration(const StateData& state)
   }
 
   // Update running mean stable value.
-  m_running_calibration.Push(state);
+  PushRunningMean(&m_running_calibration, &m_running_calibration_count, state);
 
   // Apply calibration after configured time.
   const auto calibration_duration = now - m_calibration_period_start;
   if (DTToSeconds(calibration_duration) >= calibration_period)
   {
-    m_calibration = m_running_calibration.Mean();
+    m_calibration = m_running_calibration;
 
     if (calibration_duration >= MAXIMUM_CALIBRATION_DURATION)
     {
       RestartCalibration();
-      m_running_calibration.Push(m_calibration);
+      PushRunningMean(&m_running_calibration, &m_running_calibration_count, m_calibration);
     }
   }
 }
 
 auto IMUGyroscope::GetRawState() const -> StateData
 {
-  return StateData(controls[1]->GetState() - controls[0]->GetState(),
-                   controls[2]->GetState() - controls[3]->GetState(),
-                   controls[4]->GetState() - controls[5]->GetState());
+  return common_vec3_make(float(controls[1]->GetState() - controls[0]->GetState()),
+                          float(controls[2]->GetState() - controls[3]->GetState()),
+                          float(controls[4]->GetState() - controls[5]->GetState()));
 }
 
 bool IMUGyroscope::AreInputsBound() const
@@ -155,7 +162,7 @@ bool IMUGyroscope::GetState(StateData* out, bool update)
   if (update && CanCalibrate())
     UpdateCalibration(state);
 
-  state -= m_calibration;
+  state = common_vec3_sub(state, m_calibration);
 
   // Apply "deadzone".
   for (auto& c : state.data)

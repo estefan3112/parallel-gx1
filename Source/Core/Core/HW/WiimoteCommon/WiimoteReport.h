@@ -243,7 +243,7 @@ struct InputReportReadDataReply
 static_assert(sizeof(InputReportReadDataReply) == 21, "Wrong size");
 
 // Accel data handled as if there were always 10 bits of precision.
-using AccelType = Common::TVec3<u16>;
+using AccelType = common_vec3_u16_t;
 using AccelData = ControllerEmu::RawValue<AccelType, 10>;
 
 // Found in Wiimote EEPROM and Nunchuk "register".

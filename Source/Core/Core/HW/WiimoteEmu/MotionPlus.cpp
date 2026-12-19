@@ -44,19 +44,32 @@ static const u8 s_challenge_y1[0x40] = {
 
 namespace WiimoteEmu
 {
-Common::Vec3 MotionPlus::DataFormat::Data::GetAngularVelocity(const CalibrationBlocks& blocks) const
+common_vec3_t
+MotionPlus::DataFormat::Data::GetAngularVelocity(const CalibrationBlocks& blocks) const
 {
   // Each axis may be using either slow or fast calibration.
   const auto calibration = blocks.GetRelevantCalibration(is_slow);
 
   // It seems M+ calibration data does not follow the "right-hand rule".
-  const auto sign_fix = Common::Vec3(-1, +1, -1);
+  static const float sign_fix[3] = {-1, +1, -1};
 
   // Adjust deg/s to rad/s.
   constexpr auto scalar = float(MathUtil::TAU / 360);
 
-  return gyro.GetNormalizedValue(calibration.value) * sign_fix * Common::Vec3(calibration.degrees) *
-         scalar;
+  // The gyro value has 14 bits and the calibration 16
+  constexpr size_t value_expansion =
+      calibration.value.BITS_OF_PRECISION - DataFormat::GyroRawValue::BITS_OF_PRECISION;
+
+  common_vec3_t result;
+  for (size_t i = 0; i != ARRAY_SIZE(result.data); ++i)
+  {
+    const float zero = calibration.value.zero.data[i];
+    const float max = calibration.value.max.data[i];
+    const float value = Common::ExpandValue(gyro.value.data[i], value_expansion);
+    const float normalized = (value - zero) / (max - zero);
+    result.data[i] = normalized * sign_fix[i] * float(calibration.degrees.data[i]) * scalar;
+  }
+  return result;
 }
 
 auto MotionPlus::CalibrationBlocks::GetRelevantCalibration(SlowType is_slow) const
@@ -484,9 +497,9 @@ void MotionPlus::Update(const DesiredExtensionState& target_state)
   }
 }
 
-MotionPlus::DataFormat::Data MotionPlus::GetGyroscopeData(const Common::Vec3& angular_velocity)
+MotionPlus::DataFormat::Data MotionPlus::GetGyroscopeData(const common_vec3_t& angular_velocity)
 {
-  DataFormat::Data result;
+  DataFormat::Data result{};
   for (size_t i = 0; i != ARRAY_SIZE(angular_velocity.data); ++i)
   {
     const float rad_per_sec = angular_velocity.data[i];

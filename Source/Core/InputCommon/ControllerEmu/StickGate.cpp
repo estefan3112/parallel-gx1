@@ -29,26 +29,27 @@ constexpr auto CENTER_CONFIG_SCALE = 100;
 
 // Calculate distance to intersection of a ray with a line segment defined by two points.
 // Returns false, leaving distance as it was, when there is none.
-static bool GetRayLineIntersection(Common::DVec2 ray, Common::DVec2 point1, Common::DVec2 point2,
+static bool GetRayLineIntersection(common_dvec2_t ray, common_dvec2_t point1, common_dvec2_t point2,
                                    double* distance)
 {
-  const auto diff = point2 - point1;
+  const common_dvec2_t diff = common_dvec2_sub(point2, point1);
 
-  const auto dot = diff.Dot({-ray.y, ray.x});
+  const double dot = common_dvec2_dot(diff, common_dvec2_make(-ray.y, ray.x));
   if (std::abs(dot) < 0.00001)
   {
     // Both points are on top of each other.
     return false;
   }
 
-  const auto segment_position = point1.Dot({ray.y, -ray.x}) / dot;
+  const double segment_position =
+      common_dvec2_dot(point1, common_dvec2_make(ray.y, -ray.x)) / dot;
   if (segment_position < -0.00001 || segment_position > 1.00001)
   {
     // Ray does not pass through segment.
     return false;
   }
 
-  *distance = diff.Cross(-point1) / dot;
+  *distance = common_dvec2_cross(diff, common_dvec2_make(-point1.x, -point1.y)) / dot;
   return true;
 }
 
@@ -62,9 +63,9 @@ double GetNearestNotch(double angle, double virtual_notch_angle)
   return std::abs(angle_diff) < virtual_notch_angle / 2 ? closest_notch : angle;
 }
 
-Common::DVec2 GetPointFromAngleAndLength(double angle, double length)
+common_dvec2_t GetPointFromAngleAndLength(double angle, double length)
 {
-  return Common::DVec2{std::cos(angle), std::sin(angle)} * length;
+  return common_dvec2_scale(common_dvec2_make(std::cos(angle), std::sin(angle)), length);
 }
 }  // namespace
 
@@ -339,7 +340,7 @@ void ReshapableInput::LoadConfig(ini_section* section, const char* base_name)
   load_str = found ? found : "";
   const auto center_data = SplitString(load_str, ' ');
 
-  ReshapeData center = Common::DVec2();
+  ReshapeData center = common_dvec2_t();
 
   if (center_data.size() == 2)
   {
@@ -416,7 +417,7 @@ ReshapableInput::ReshapeData ReshapableInput::Reshape(ControlState x, ControlSta
                                                       ControlState modifier,
                                                       ControlState clamp) const
 {
-  ReshapeData center;
+  ReshapeData center = {};
   {
     ciface::InputReadScope scope;
     center = PeekShape().center;
@@ -437,7 +438,7 @@ ReshapableInput::ReshapeData ReshapableInput::Reshape(ControlState x, ControlSta
   // If input radius (from calibration) is zero apply no scaling to prevent division by zero.
   const ControlState max_dist = input_max_dist ? input_max_dist : gate_max_dist;
 
-  ControlState dist = Common::DVec2{x, y}.Length() / max_dist;
+  ControlState dist = common_dvec2_length(common_dvec2_make(x, y)) / max_dist;
 
   const double virtual_notch_size = GetVirtualNotchSize();
 

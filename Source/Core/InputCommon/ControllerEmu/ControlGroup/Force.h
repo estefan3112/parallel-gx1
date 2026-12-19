@@ -16,7 +16,7 @@ class Force : public ReshapableInput
   friend class ReshapableInput;
 
 public:
-  using StateData = Common::Vec3;
+  using StateData = common_vec3_t;
 
   explicit Force(const char* name);
 
@@ -47,7 +47,7 @@ private:
 class Shake : public ControlGroup
 {
 public:
-  using StateData = Common::Vec3;
+  using StateData = common_vec3_t;
 
   explicit Shake(const char* name, ControlState default_intensity_scale = 1);
 

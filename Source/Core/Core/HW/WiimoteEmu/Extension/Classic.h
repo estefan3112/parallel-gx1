@@ -64,7 +64,7 @@ public:
 
   struct DataFormat
   {
-    using StickType = Common::TVec2<u8>;
+    using StickType = common_vec2_u8_t;
     using LeftStickRawValue = ControllerEmu::RawValue<StickType, LEFT_STICK_BITS>;
     using RightStickRawValue = ControllerEmu::RawValue<StickType, RIGHT_STICK_BITS>;
 
@@ -72,7 +72,7 @@ public:
     using TriggerRawValue = ControllerEmu::RawValue<TriggerType, TRIGGER_BITS>;
 
     // 6-bit X and Y values (0-63)
-    auto GetLeftStick() const { return LeftStickRawValue{StickType(lx, ly)}; }
+    auto GetLeftStick() const { return LeftStickRawValue{StickType{{lx, ly}}}; }
     void SetLeftStick(const StickType& value)
     {
       lx = value.x;
@@ -81,7 +81,7 @@ public:
     // 5-bit X and Y values (0-31)
     auto GetRightStick() const
     {
-      return RightStickRawValue{StickType(rx1 | rx2 << 1 | rx3 << 3, ry)};
+      return RightStickRawValue{StickType{{u8(rx1 | rx2 << 1 | rx3 << 3), ry}}};
     }
     void SetRightStick(const StickType& value)
     {
