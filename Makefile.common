@@ -447,7 +447,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Common/Matrix.cpp \
 	$(CORE_DIR)/Source/Core/Common/NandPaths.c \
 	$(CORE_DIR)/Source/Core/Common/Network.cpp \
-	$(CORE_DIR)/Source/Core/Common/SDCardUtil.cpp \
+	$(CORE_DIR)/Source/Core/Common/SDCardUtil.c \
 	$(CORE_DIR)/Source/Core/Common/SettingsHandler.c \
 	$(CORE_DIR)/Source/Core/Common/SocketContext.c \
 	$(CORE_DIR)/Source/Core/Common/StringUtil.cpp \

@@ -93,7 +93,7 @@ void SDIOSlot0Device::OpenInternal()
   if (!m_card)
   {
     WARN_LOG(IOS_SD, "Failed to open SD Card image, trying to create a new 128 MB image...");
-    if (Common::SDCardCreate(128, filename))
+    if (common_sd_card_create(128, filename.c_str()))
     {
       INFO_LOG(IOS_SD, "Successfully created %s", filename.c_str());
       m_card = rfile_open(filename.c_str(), "r+b");
