@@ -752,7 +752,7 @@ void mem_shutdown(memory_manager_t* mem)
     *region.out_pointer = NULL;
   }
   mem_arena_release_shm_segment(&mem->arena);
-  delete mem->mmio_mapping;
+  mmio_mapping_free(mem->mmio_mapping);
   mem->mmio_mapping = NULL;
   INFO_LOG(MEMMAP, "Memory system shut down.");
 }
