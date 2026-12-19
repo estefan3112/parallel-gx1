@@ -77,7 +77,7 @@ enum
 static inline int CalcClipMask(const OutputVertexData* v)
 {
   int cmask = 0;
-  Common::Vec4 pos = v->projectedPosition;
+  common_vec4_t pos = v->projectedPosition;
 
   if (pos.w - pos.x < 0)
     cmask |= CLIP_POS_X_BIT;
@@ -541,8 +541,8 @@ bool IsBackface(const OutputVertexData* v0, const OutputVertexData* v1, const Ou
 
 void PerspectiveDivide(OutputVertexData* vertex)
 {
-  Common::Vec4& projected = vertex->projectedPosition;
-  Common::Vec3& screen = vertex->screenPosition;
+  common_vec4_t& projected = vertex->projectedPosition;
+  common_vec3_t& screen = vertex->screenPosition;
 
   float wInverse = 1.0f / projected.w;
   screen.x = projected.x * wInverse * xfmem.viewport.wd + xfmem.viewport.xOrig;

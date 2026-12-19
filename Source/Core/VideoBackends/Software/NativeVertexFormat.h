@@ -13,10 +13,10 @@ struct InputVertexData
   u8 posMtx;
   u8 texMtx[8];
 
-  Common::Vec3 position;
-  Common::Vec3 normal[3];
+  common_vec3_t position{};
+  common_vec3_t normal[3]{};
   u8 color[2][4];
-  Common::Vec2 texCoords[8];
+  common_vec2_t texCoords[8]{};
 };
 
 struct OutputVertexData
@@ -30,20 +30,22 @@ struct OutputVertexData
     ALP_C
   };
 
-  Common::Vec3 mvPosition = {};
-  Common::Vec4 projectedPosition = {};
-  Common::Vec3 screenPosition = {};
-  Common::Vec3 normal[3]{};
+  common_vec3_t mvPosition = {};
+  common_vec4_t projectedPosition = {};
+  common_vec3_t screenPosition = {};
+  common_vec3_t normal[3]{};
   u8 color[2][4]{};
-  Common::Vec3 texCoords[8]{};
+  common_vec3_t texCoords[8]{};
 
   void Lerp(float t, const OutputVertexData* a, const OutputVertexData* b)
   {
 #define LINTERP(T, OUT, IN) (OUT) + ((IN - OUT) * T)
+#define LINTERP_VEC3(T, OUT, IN) \
+  common_vec3_add(OUT, common_vec3_scale(common_vec3_sub(IN, OUT), T))
 
 #define LINTERP_INT(T, OUT, IN) (OUT) + (((IN - OUT) * T) >> 8)
 
-    mvPosition = LINTERP(t, a->mvPosition, b->mvPosition);
+    mvPosition = LINTERP_VEC3(t, a->mvPosition, b->mvPosition);
 
     projectedPosition.x = LINTERP(t, a->projectedPosition.x, b->projectedPosition.x);
     projectedPosition.y = LINTERP(t, a->projectedPosition.y, b->projectedPosition.y);
@@ -52,7 +54,7 @@ struct OutputVertexData
 
     for (std::size_t i = 0; i < 3; ++i)
     {
-      normal[i] = LINTERP(t, a->normal[i], b->normal[i]);
+      normal[i] = LINTERP_VEC3(t, a->normal[i], b->normal[i]);
     }
 
     const u16 t_int = static_cast<u16>(t * 256);
@@ -64,10 +66,11 @@ struct OutputVertexData
 
     for (std::size_t i = 0; i < 8; ++i)
     {
-      texCoords[i] = LINTERP(t, a->texCoords[i], b->texCoords[i]);
+      texCoords[i] = LINTERP_VEC3(t, a->texCoords[i], b->texCoords[i]);
     }
 
 #undef LINTERP
+#undef LINTERP_VEC3
 #undef LINTERP_INT
   }
 };

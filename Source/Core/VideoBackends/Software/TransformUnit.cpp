@@ -22,8 +22,8 @@
 namespace TransformUnit
 {
 
-using Vec3 = Common::Vec3;
-using Vec4 = Common::Vec4;
+using Vec3 = common_vec3_t;
+using Vec4 = common_vec4_t;
 
 static void MultiplyVec2Mat24(const Vec3& vec, const float* mat, Vec3& result)
 {
@@ -105,7 +105,7 @@ void TransformNormal(const InputVertexData* src, OutputVertexData* dst)
   // By normalising the first transformed normal (which is used by lighting calculations and needs
   // to be unit length), the same transform matrix can do double duty, scaling for emboss mapping,
   // and not scaling for lighting.
-  dst->normal[0] = dst->normal[0].Normalized();
+  dst->normal[0] = common_vec3_normalized(dst->normal[0]);
 }
 
 static void TransformTexCoordRegular(const TexMtxInfo& texinfo, int coordNum,
@@ -173,7 +173,7 @@ static void TransformTexCoordRegular(const TexMtxInfo& texinfo, int coordNum,
     const float* postMat = &xfmem.postMatrices[postInfo.index * 4];
 
     if (postInfo.normalize)
-      tempCoord = dst->Normalized();
+      tempCoord = common_vec3_normalized(*dst);
     else
       tempCoord = *dst;
 
@@ -223,30 +223,33 @@ static float CalculateLightAttn(const LightPointer* light, Vec3* _ldir, const Ve
   case AttenuationFunc::None:
   case AttenuationFunc::Dir:
   {
-    ldir = ldir.Normalized();
-    if (ldir == Vec3(0.0f, 0.0f, 0.0f))
+    ldir = common_vec3_normalized(ldir);
+    if (ldir.x == 0.0f && ldir.y == 0.0f && ldir.z == 0.0f)
       ldir = normal;
     break;
   }
   case AttenuationFunc::Spec:
   {
-    ldir = ldir.Normalized();
-    attn = ldir.Dot(normal) >= 0.0 ? std::max(0.0f, light->dir.Dot(normal)) : 0;
-    Vec3 attLen = Vec3(1.0, attn, attn * attn);
+    ldir = common_vec3_normalized(ldir);
+    attn = common_vec3_dot(ldir, normal) >= 0.0 ?
+               std::max(0.0f, common_vec3_dot(light->dir, normal)) :
+               0;
+    Vec3 attLen = common_vec3_make(1.0, attn, attn * attn);
     Vec3 cosAttn = light->cosatt;
     Vec3 distAttn = light->distatt;
     if (chan.diffusefunc != DiffuseFunc::None)
-      distAttn = distAttn.Normalized();
+      distAttn = common_vec3_normalized(distAttn);
 
-    attn = SafeDivide(std::max(0.0f, attLen.Dot(cosAttn)), attLen.Dot(distAttn));
+    attn = SafeDivide(std::max(0.0f, common_vec3_dot(attLen, cosAttn)),
+                      common_vec3_dot(attLen, distAttn));
     break;
   }
   case AttenuationFunc::Spot:
   {
-    float dist2 = ldir.LengthSquared();
+    float dist2 = common_vec3_length_squared(ldir);
     float dist = sqrtf(dist2);
-    ldir = ldir / dist;
-    attn = std::max(0.0f, ldir.Dot(light->dir));
+    ldir = common_vec3_div(ldir, dist);
+    attn = std::max(0.0f, common_vec3_dot(ldir, light->dir));
 
     float cosAtt = light->cosatt.x + (light->cosatt.y * attn) + (light->cosatt.z * attn * attn);
     float distAtt = light->distatt.x + (light->distatt.y * dist) + (light->distatt.z * dist2);
@@ -265,10 +268,10 @@ static void LightColor(const Vec3& pos, const Vec3& normal, u8 lightNum, const L
 {
   const LightPointer* light = (const LightPointer*)&xfmem.lights[lightNum];
 
-  Vec3 ldir = light->pos - pos;
+  Vec3 ldir = common_vec3_sub(light->pos, pos);
   float attn = CalculateLightAttn(light, &ldir, normal, chan);
 
-  float difAttn = ldir.Dot(normal);
+  float difAttn = common_vec3_dot(ldir, normal);
   switch (chan.diffusefunc)
   {
   case DiffuseFunc::None:
@@ -291,10 +294,10 @@ static void LightAlpha(const Vec3& pos, const Vec3& normal, u8 lightNum, const L
 {
   const LightPointer* light = (const LightPointer*)&xfmem.lights[lightNum];
 
-  Vec3 ldir = light->pos - pos;
+  Vec3 ldir = common_vec3_sub(light->pos, pos);
   float attn = CalculateLightAttn(light, &ldir, normal, chan);
 
-  float difAttn = ldir.Dot(normal);
+  float difAttn = common_vec3_dot(ldir, normal);
   switch (chan.diffusefunc)
   {
   case DiffuseFunc::None:
@@ -414,9 +417,9 @@ void TransformTexCoord(const InputVertexData* src, OutputVertexData* dst)
     {
       const LightPointer* light = (const LightPointer*)&xfmem.lights[texinfo.embosslightshift];
 
-      Vec3 ldir = (light->pos - dst->mvPosition).Normalized();
-      float d1 = ldir.Dot(dst->normal[1]);
-      float d2 = ldir.Dot(dst->normal[2]);
+      Vec3 ldir = common_vec3_normalized(common_vec3_sub(light->pos, dst->mvPosition));
+      float d1 = common_vec3_dot(ldir, dst->normal[1]);
+      float d2 = common_vec3_dot(ldir, dst->normal[2]);
 
       dst->texCoords[coordNum].x = dst->texCoords[texinfo.embosssourceshift].x + d1;
       dst->texCoords[coordNum].y = dst->texCoords[texinfo.embosssourceshift].y + d2;
