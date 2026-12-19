@@ -70,7 +70,7 @@ void vsm_init(vertex_shader_manager_t* vsm)
 }
 
 /* The projection from XF into vsm->projection_matrix, and with the headset's view into @out */
-static void vsm_load_projection(vertex_shader_manager_t* vsm, Common::Matrix44* out)
+static void vsm_load_projection(vertex_shader_manager_t* vsm, common_mat44_t* out)
 {
   const float* const rawProjection = xfmem.projection.rawProjection;
   float* const proj = vsm->projection_matrix;
@@ -176,14 +176,14 @@ static void vsm_load_projection(vertex_shader_manager_t* vsm, Common::Matrix44* 
   memcpy(out->data, proj, sizeof(vsm->projection_matrix));
 
   if (use_vr_camera)
-    *out *= vr->view;
+    common_mat44_mul(out, &vr->view, out);
 }
 
 void vsm_set_projection_matrix(vertex_shader_manager_t* vsm, xf_state_t* xf_state)
 {
   if (xf_state->projection_changed || LibretroVRCameraChanged())
   {
-    Common::Matrix44 corrected_matrix;
+    common_mat44_t corrected_matrix;
     xf_state->projection_changed = false;
     vsm_load_projection(vsm, &corrected_matrix);
     memcpy(vsm->constants.projection, corrected_matrix.data, 4 * sizeof(float4));
@@ -354,7 +354,7 @@ static void vsm_set_projection(vertex_shader_manager_t* vsm, const char* const* 
   if (xf_state->projection_changed || have_projection_actions ||
       vsm->projection_graphics_mod_change || LibretroVRCameraChanged())
   {
-    Common::Matrix44 corrected_matrix;
+    common_mat44_t corrected_matrix;
     GraphicsModActionData::Projection projection;
     xf_state->projection_changed = false;
     vsm->projection_graphics_mod_change = have_projection_actions;
@@ -571,13 +571,13 @@ static void DoCameraState(PointerWrap& p)
   p.Do(fov_y);
   if (kind == 1 || kind == 2)
   {
-    Common::Vec3 rotation{};
-    Common::Quaternion rotate_quat = Common::Quaternion::Identity();
+    common_vec3_t rotation{};
+    common_quat_t rotate_quat = common_quat_identity();
     p.Do(rotation);
     p.Do(rotate_quat);
     if (kind == 1)
     {
-      Common::Vec3 position{};
+      common_vec3_t position{};
       p.Do(position);
     }
     else
@@ -588,7 +588,7 @@ static void DoCameraState(PointerWrap& p)
   }
   else
   {
-    Common::Matrix44 view = Common::Matrix44::Identity();
+    common_mat44_t view = common_mat44_identity();
     p.Do(view);
   }
 }

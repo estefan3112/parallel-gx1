@@ -315,7 +315,7 @@ bool ReadGroup(rjson_t* json, GraphicsTargetGroupConfig* group)
 }
 
 /* { "X": ..., "Y": ..., "Z": ... } after its '{'; members that are not numbers are 0 */
-bool ReadActionData(rjson_t* json, Common::Vec3* xyz)
+bool ReadActionData(rjson_t* json, common_vec3_t* xyz)
 {
   static const char* const names[] = {"X", "Y", "Z"};
   enum rjson_type t;
@@ -352,7 +352,7 @@ bool ReadFeature(rjson_t* json, GraphicsModFeatureConfig* feature)
     }
     else if (k == 2)
     {
-      feature->m_action_xyz = Common::Vec3();
+      feature->m_action_xyz = common_vec3_make(0.0f, 0.0f, 0.0f);
       if (!(t == RJSON_OBJECT ? ReadActionData(json, &feature->m_action_xyz) : Skip(json, t)))
         return false;
     }

@@ -22,7 +22,9 @@ struct LibretroVRCamera
   bool applied = false;
   bool screen_applied = false;
   // Head rotation, applied after the game's view like the Free Look camera.
-  Common::Matrix44 view = Common::Matrix44::Identity();
+  // The identity
+  common_mat44_t view = {{1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
+                          0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f}};
   // The headset's eye frustums averaged into one centred projection, in Dolphin's layout.
   float scale_x = 1.0f;
   float offset_x = 0.0f;

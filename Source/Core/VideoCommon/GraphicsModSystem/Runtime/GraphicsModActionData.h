@@ -26,7 +26,7 @@ struct PreEFB
 
 struct Projection
 {
-  Common::Matrix44* matrix;
+  common_mat44_t* matrix;
 };
 struct TextureLoad
 {

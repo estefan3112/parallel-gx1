@@ -11,5 +11,5 @@ struct GraphicsModFeatureConfig
   char* m_group;   // owned, null when the mod names none
   char* m_action;  // owned, null when the mod names none
   /* X, Y and Z of action_data, as move and scale take them */
-  Common::Vec3 m_action_xyz;
+  common_vec3_t m_action_xyz{};
 };

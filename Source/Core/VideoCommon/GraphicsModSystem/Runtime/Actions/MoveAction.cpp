@@ -3,7 +3,7 @@
 
 #include "VideoCommon/GraphicsModSystem/Runtime/Actions/MoveAction.h"
 
-MoveAction::MoveAction(Common::Vec3 position_offset) : m_position_offset(position_offset)
+MoveAction::MoveAction(common_vec3_t position_offset) : m_position_offset(position_offset)
 {
 }
 
@@ -15,8 +15,8 @@ void MoveAction::OnProjection(GraphicsModActionData::Projection* projection)
   if (!projection->matrix) [[unlikely]]
     return;
 
-  auto& matrix = *projection->matrix;
-  matrix = matrix * Common::Matrix44::Translate(m_position_offset);
+  const common_mat44_t translation = common_mat44_translate(&m_position_offset);
+  common_mat44_mul(projection->matrix, &translation, projection->matrix);
 }
 
 void MoveAction::OnProjectionAndTexture(GraphicsModActionData::Projection* projection)
@@ -27,6 +27,6 @@ void MoveAction::OnProjectionAndTexture(GraphicsModActionData::Projection* proje
   if (!projection->matrix) [[unlikely]]
     return;
 
-  auto& matrix = *projection->matrix;
-  matrix = matrix * Common::Matrix44::Translate(m_position_offset);
+  const common_mat44_t translation = common_mat44_translate(&m_position_offset);
+  common_mat44_mul(projection->matrix, &translation, projection->matrix);
 }

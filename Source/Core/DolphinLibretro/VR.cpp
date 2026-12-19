@@ -22,7 +22,8 @@ namespace VR
 static bool s_views_sent = false;
 // heading that counts as straight ahead for the game camera
 static bool s_have_forward = false;
-static Common::Quaternion s_forward = Common::Quaternion::Identity();
+// The identity: x, y, z and w
+static common_quat_t s_forward = {{{0.0f, 0.0f, 0.0f, 1.0f}}};
 // The frontend showed both eyes this session, then stopped):
 // stereoscopy is off until it shows both again, so the GPU doesn't draw a second eye.
 static bool s_frontend_stereo_seen = false;
@@ -30,14 +31,15 @@ static bool s_frontend_flat = false;
 // The right controller as player 1's Wiimote: its last velocity, for acceleration, and the
 // heading the cursor is measured from.
 static bool s_have_controller_velocity = false;
-static Common::Vec3 s_controller_velocity;
+static common_vec3_t s_controller_velocity;
 static TimePoint s_controller_time;
 static bool s_have_point_forward = false;
-static Common::Quaternion s_point_forward = Common::Quaternion::Identity();
+static common_quat_t s_point_forward = {{{0.0f, 0.0f, 0.0f, 1.0f}}};
 
-static Common::Quaternion ToQuaternion(const float* xyzw)
+static common_quat_t ToQuaternion(const float* xyzw)
 {
-  return Common::Quaternion(xyzw[3], xyzw[0], xyzw[1], xyzw[2]).Normalized();
+  const common_quat_t q = common_quat_make(xyzw[3], xyzw[0], xyzw[1], xyzw[2]);
+  return common_quat_normalized(&q);
 }
 
 /* v within -1 to 1; NaN stays NaN, as std::clamp left it. */
@@ -47,12 +49,12 @@ static float ClampUnit(float v)
 }
 
 // A rotation about +Y by the heading of q's forward (-Z) axis, leaving out pitch and roll.
-static Common::Quaternion Heading(const Common::Quaternion& q)
+static common_quat_t Heading(const common_quat_t& q)
 {
-  const Common::Vec4& v = q.data;  // x, y, z, w
+  const common_vec4_t& v = q.data;  // x, y, z, w
   const float yaw =
       atan2f(2.0f * (v.x * v.z + v.w * v.y), 1.0f - 2.0f * (v.x * v.x + v.y * v.y));
-  return Common::Quaternion(cosf(yaw * 0.5f), 0.0f, sinf(yaw * 0.5f), 0.0f);
+  return common_quat_make(cosf(yaw * 0.5f), 0.0f, sinf(yaw * 0.5f), 0.0f);
 }
 
 Mode GetMode()
@@ -133,15 +135,17 @@ static bool UpdateCamera(const retro_vr_frame_state& state)
   camera.scale_y = 4.0f / (left[2] + left[3] + right[2] + right[3]);
   camera.offset_y = (offset(left[3], left[2]) + offset(right[3], right[2])) * 0.5f;
 
-  const Common::Quaternion head = ToQuaternion(state.eyes[RETRO_VR_EYE_LEFT].orientation);
+  const common_quat_t head = ToQuaternion(state.eyes[RETRO_VR_EYE_LEFT].orientation);
 
   if (!s_have_forward || (state.flags & RETRO_VR_FRAME_RECENTERED))
   {
     s_forward = Heading(head);
     s_have_forward = true;
   }
-  const Common::Quaternion relative = s_forward.Conjugate() * head;
-  camera.view = Common::Matrix44::FromQuaternion(relative.Conjugate());
+  const common_quat_t from_forward = common_quat_conjugate(&s_forward);
+  const common_quat_t relative = common_quat_mul(&from_forward, &head);
+  const common_quat_t to_relative = common_quat_conjugate(&relative);
+  camera.view = common_mat44_from_quat(&to_relative);
 
   camera.enabled = true;
   camera.dirty = true;
@@ -169,18 +173,19 @@ static void UpdateVRMotion()
     return;
   }
 
-  const Common::Quaternion remote = ToQuaternion(aim.orientation);
-  const Common::Quaternion to_remote = remote.Conjugate();
+  const common_quat_t remote = ToQuaternion(aim.orientation);
+  const common_quat_t to_remote = common_quat_conjugate(&remote);
 
-  Common::Vec3 acceleration(0.0f, G, 0.0f);
+  common_vec3_t acceleration = {{0.0f, G, 0.0f}};
   const auto now = Clock::now();
   if (aim.flags & RETRO_VR_POSE_LINEAR_VELOCITY_VALID)
   {
-    const Common::Vec3 velocity(aim.linear_velocity[0], aim.linear_velocity[1],
-                                aim.linear_velocity[2]);
+    const common_vec3_t velocity = {
+        {aim.linear_velocity[0], aim.linear_velocity[1], aim.linear_velocity[2]}};
     const float dt = static_cast<float>(DTToSeconds(now - s_controller_time));
     if (s_have_controller_velocity && dt > 1.0f / 500.0f && dt < 0.1f)
-      acceleration += (velocity - s_controller_velocity) / dt;
+      acceleration = common_vec3_add(
+          acceleration, common_vec3_div(common_vec3_sub(velocity, s_controller_velocity), dt));
     s_controller_velocity = velocity;
     s_have_controller_velocity = true;
   }
@@ -190,15 +195,15 @@ static void UpdateVRMotion()
   }
   s_controller_time = now;
 
-  Common::Vec3 rotation;
+  common_vec3_t rotation = {{0.0f, 0.0f, 0.0f}};
   if (aim.flags & RETRO_VR_POSE_ANGULAR_VELOCITY_VALID)
-    rotation = Common::Vec3(aim.angular_velocity[0], aim.angular_velocity[1],
-                            aim.angular_velocity[2]);
+    rotation = common_vec3_make(aim.angular_velocity[0], aim.angular_velocity[1],
+                                aim.angular_velocity[2]);
 
   // Into the remote's axes (+X right, +Y up, +Z back), then the Wiimote's (+X left, +Y back,
   // +Z up): a rotation, so rates map the same way as accelerations.
-  const Common::Vec3 a = to_remote * acceleration;
-  const Common::Vec3 w = to_remote * rotation;
+  const common_vec3_t a = common_quat_rotate_vec3(&to_remote, &acceleration);
+  const common_vec3_t w = common_quat_rotate_vec3(&to_remote, &rotation);
   accel[0] = -a.x;
   accel[1] = a.z;
   accel[2] = a.y;
@@ -218,10 +223,14 @@ static void UpdateVRMotion()
       environ_cb(RETRO_ENVIRONMENT_GET_VR_HEAD_POSE, &head) &&
       (head.flags & RETRO_VR_HEAD_POSE_ORIENTATION_VALID))
   {
-    s_point_forward = Heading(ToQuaternion(head.orientation));
+    const common_quat_t head_orientation = ToQuaternion(head.orientation);
+    s_point_forward = Heading(head_orientation);
     s_have_point_forward = true;
   }
-  const Common::Vec3 direction = s_point_forward.Conjugate() * (remote * Common::Vec3(0, 0, -1));
+  const common_vec3_t forward = {{0.0f, 0.0f, -1.0f}};
+  const common_vec3_t pointed = common_quat_rotate_vec3(&remote, &forward);
+  const common_quat_t from_point_forward = common_quat_conjugate(&s_point_forward);
+  const common_vec3_t direction = common_quat_rotate_vec3(&from_point_forward, &pointed);
   const float yaw = atan2f(direction.x, -direction.z);
   const float pitch =
       atan2f(direction.y, sqrtf(direction.x * direction.x + direction.z * direction.z));

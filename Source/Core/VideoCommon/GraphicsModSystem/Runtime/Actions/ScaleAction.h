@@ -12,11 +12,11 @@ class ScaleAction final : public GraphicsModAction
 {
 public:
   static constexpr char factory_name[] = "scale";
-  explicit ScaleAction(Common::Vec3 scale);
+  explicit ScaleAction(common_vec3_t scale);
   void BeforeEFB(GraphicsModActionData::PreEFB*) override;
   void OnProjection(GraphicsModActionData::Projection*) override;
   void OnProjectionAndTexture(GraphicsModActionData::Projection*) override;
 
 private:
-  Common::Vec3 m_scale;
+  common_vec3_t m_scale;
 };

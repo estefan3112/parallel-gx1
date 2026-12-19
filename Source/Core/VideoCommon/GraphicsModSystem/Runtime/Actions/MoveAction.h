@@ -12,10 +12,10 @@ class MoveAction final : public GraphicsModAction
 {
 public:
   static constexpr char factory_name[] = "move";
-  explicit MoveAction(Common::Vec3 position_offset);
+  explicit MoveAction(common_vec3_t position_offset);
   void OnProjection(GraphicsModActionData::Projection* projection) override;
   void OnProjectionAndTexture(GraphicsModActionData::Projection* projection) override;
 
 private:
-  Common::Vec3 m_position_offset;
+  common_vec3_t m_position_offset;
 };

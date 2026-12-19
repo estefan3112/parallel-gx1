@@ -12,7 +12,7 @@
 
 namespace GraphicsModActionFactory
 {
-GraphicsModAction* Create(const char* name, const Common::Vec3& xyz)
+GraphicsModAction* Create(const char* name, const common_vec3_t& xyz)
 {
   if (!std::strcmp(name, PrintAction::factory_name))
   {

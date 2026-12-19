@@ -3,7 +3,7 @@
 
 #include "VideoCommon/GraphicsModSystem/Runtime/Actions/ScaleAction.h"
 
-ScaleAction::ScaleAction(Common::Vec3 scale) : m_scale(scale)
+ScaleAction::ScaleAction(common_vec3_t scale) : m_scale(scale)
 {
 }
 

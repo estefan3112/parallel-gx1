@@ -9,5 +9,5 @@
 namespace GraphicsModActionFactory
 {
 // Freed with delete; null for an unknown name
-GraphicsModAction* Create(const char* name, const Common::Vec3& xyz);
+GraphicsModAction* Create(const char* name, const common_vec3_t& xyz);
 }
