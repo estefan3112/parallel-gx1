@@ -317,6 +317,10 @@ VertexLoaderBase* GetOrCreateLoader(int vtx_attr_group)
   attr_dirty[vtx_attr_group] = false;
   return loader;
 }
+
+/* RefreshLoader, in the header, calls both from other files */
+template VertexLoaderBase* GetOrCreateLoader<false>(int vtx_attr_group);
+template VertexLoaderBase* GetOrCreateLoader<true>(int vtx_attr_group);
 }  // namespace detail
 
 static void CheckCPConfiguration(int vtx_attr_group)
