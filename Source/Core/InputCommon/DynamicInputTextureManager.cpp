@@ -25,7 +25,7 @@ void DynamicInputTextureManager::Load()
   path_list_t json_files;
   path_list_init(&directories);
   path_list_init(&json_files);
-  GetTextureDirectoriesForFirstMatchingGameId(File::GetUserPath(D_DYNAMICINPUT_IDX).c_str(),
+  GetTextureDirectoriesForFirstMatchingGameId(common_file_user_path(D_DYNAMICINPUT_IDX),
                                               SConfig::GetInstance().GetGameIDsForTextures(),
                                               &directories);
   for (unsigned d = 0; d < directories.count; d++)
@@ -51,20 +51,21 @@ void DynamicInputTextureManager::GenerateTextures(const ini_data* file,
   const std::string& game_id_for_textures = SConfig::GetInstance().GetGameIDForTextures();
   for (const auto& [generated_folder_name, images] : output)
   {
-    const auto hi_res_folder = File::GetUserPath(D_HIRESTEXTURES_IDX) + generated_folder_name;
+    const auto hi_res_folder =
+        std::string(common_file_user_path(D_HIRESTEXTURES_IDX)) + generated_folder_name;
 
-    if (!File::IsDirectory(hi_res_folder))
+    if (!common_file_is_directory(hi_res_folder.c_str()))
     {
-      File::CreateDir(hi_res_folder);
+      common_file_create_dir(hi_res_folder.c_str());
     }
 
     const auto game_id_folder = hi_res_folder + DIR_SEP + "gameids";
-    if (!File::IsDirectory(game_id_folder))
+    if (!common_file_is_directory(game_id_folder.c_str()))
     {
-      File::CreateDir(game_id_folder);
+      common_file_create_dir(game_id_folder.c_str());
     }
 
-    File::CreateEmptyFile(game_id_folder + DIR_SEP + game_id_for_textures + ".txt");
+    common_file_create_empty((game_id_folder + DIR_SEP + game_id_for_textures + ".txt").c_str());
 
     for (const auto& [image_name, image] : images)
     {

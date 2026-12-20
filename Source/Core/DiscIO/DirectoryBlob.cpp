@@ -292,14 +292,14 @@ void DiscContentContainer::AddBytes(u64 offset, const void* data, size_t size)
 
 u64 DiscContentContainer::CheckSizeAndAdd(u64 offset, const char* path)
 {
-  const u64 size = File::GetSize(path);
+  const u64 size = common_file_size(path);
   Add(offset, size, ContentFile(path, 0));
   return size;
 }
 
 u64 DiscContentContainer::CheckSizeAndAdd(u64 offset, u64 max_size, const char* path)
 {
-  const u64 file_size = File::GetSize(path);
+  const u64 file_size = common_file_size(path);
   const u64 size = file_size < max_size ? file_size : max_size;
   Add(offset, size, ContentFile(path, 0));
   return size;
@@ -477,7 +477,7 @@ static char* IsValidDirectoryBlob(const char* dol_path, size_t* true_root_length
     return nullptr;
   std::memcpy(partition_root, dol_path, root_length);
 
-  if (File::GetSize(RootPath(partition_root, root_length, "sys/boot.bin")) < 0x20)
+  if (common_file_size(RootPath(partition_root, root_length, "sys/boot.bin")) < 0x20)
   {
     std::free(partition_root);
     return nullptr;

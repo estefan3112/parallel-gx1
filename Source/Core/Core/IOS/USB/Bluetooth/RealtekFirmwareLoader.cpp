@@ -469,7 +469,7 @@ static std::string GetFirmwareName(const hci_read_local_ver_rp& local_ver)
 
 static std::string GetFirmwareLoadPath()
 {
-  return File::GetUserPath(D_FIRMWARE_IDX) + "rtl_bt/";
+  return std::string(common_file_user_path(D_FIRMWARE_IDX)) + "rtl_bt/";
 }
 
 static void DownloadFirmwareFilesWith(common_http_request_t* request,
@@ -484,7 +484,7 @@ static void DownloadFirmwareFilesWith(common_http_request_t* request,
   request->follow_redirects = true;
 
   const auto firmware_load_path = GetFirmwareLoadPath();
-  File::CreateFullPath(firmware_load_path);
+  common_file_create_full_path(firmware_load_path.c_str());
 
   // _fw.bin
   {
@@ -495,9 +495,8 @@ static void DownloadFirmwareFilesWith(common_http_request_t* request,
       return;
     }
 
-    File::WriteStringToFile(
-        firmware_load_path + fw_filename,
-        std::string_view{reinterpret_cast<const char*>(request->body), request->body_size});
+    common_file_write_string((firmware_load_path + fw_filename).c_str(),
+                             reinterpret_cast<const char*>(request->body), request->body_size);
   }
 
   // _config.bin
@@ -520,9 +519,8 @@ static void DownloadFirmwareFilesWith(common_http_request_t* request,
       return;
     }
 
-    File::WriteStringToFile(
-        firmware_load_path + config_filename,
-        std::string_view{reinterpret_cast<const char*>(request->body), request->body_size});
+    common_file_write_string((firmware_load_path + config_filename).c_str(),
+                             reinterpret_cast<const char*>(request->body), request->body_size);
   }
 }
 
@@ -580,7 +578,7 @@ bool InitializeRealtekBluetoothDevice(LibUSBBluetoothAdapter& adapter)
 
   NOTICE_LOG(IOS_WIIMOTE, "Loading firmware: %s", base_filename.c_str());
 
-  if (!File::Exists(fw_path))
+  if (!common_file_exists(fw_path.c_str()))
   {
     const bool should_download = AskYesNo("Bluetooth passthrough requires missing firmware: %s\n\n"
                                           "Automatically download from gitlab.com now?",
@@ -590,8 +588,9 @@ bool InitializeRealtekBluetoothDevice(LibUSBBluetoothAdapter& adapter)
       DownloadFirmwareFilesFromInternet(fw_filename, config_filename);
   }
 
-  std::string fw_data;
-  if (!File::ReadFileToString(fw_path, fw_data))
+  char* fw_data;
+  size_t fw_size;
+  if (!common_file_read_string(fw_path.c_str(), &fw_data, &fw_size))
   {
     ShowFirmwareReadError(fw_path);
     return false;
@@ -601,13 +600,17 @@ bool InitializeRealtekBluetoothDevice(LibUSBBluetoothAdapter& adapter)
   if (local_ver.lmp_subversion == RTL_ROM_LMP_8723A)
   {
     // File should *not* have the epatch signature.
-    if (fw_data.starts_with(RTL_EPATCH_SIGNATURE))
+    if (fw_size >= RTL_EPATCH_SIGNATURE.size() &&
+        !std::memcmp(fw_data, RTL_EPATCH_SIGNATURE.data(), RTL_EPATCH_SIGNATURE.size()))
     {
       ERROR_LOG(IOS_WIIMOTE, "Unexpected EPATCH signature");
+      free(fw_data);
       return false;
     }
 
-    return LoadFirmware(adapter, fw_data.data(), fw_data.size());
+    const bool loaded = LoadFirmware(adapter, fw_data, fw_size);
+    free(fw_data);
+    return loaded;
   }
 
   // Read ROM version.
@@ -616,11 +619,13 @@ bool InitializeRealtekBluetoothDevice(LibUSBBluetoothAdapter& adapter)
   if (!adapter.SendBlockingCommand(&read_rom, sizeof(read_rom), &read_rom_ver,
                                    sizeof(read_rom_ver)))
   {
+    free(fw_data);
     return false;
   }
   if (read_rom_ver.status != 0x00)
   {
     ERROR_LOG(IOS_WIIMOTE, "Bad ROM version status: 0x%02x", (unsigned)read_rom_ver.status);
+    free(fw_data);
     return false;
   }
 
@@ -628,10 +633,13 @@ bool InitializeRealtekBluetoothDevice(LibUSBBluetoothAdapter& adapter)
   INFO_LOG(IOS_WIIMOTE, "ROM version: 0x%02x", (unsigned)rom_version);
 
   // Apparently only certain devices require the config binary. We load it whenever present.
-  std::string config_data;
-  File::ReadFileToString(config_path, config_data);
+  char* config_data;
+  size_t config_size;
+  common_file_read_string(config_path.c_str(), &config_data, &config_size);
 
-  const auto firmware = ParseFirmware(fw_data.data(), fw_data.size(), config_data.data(),
-                                     config_data.size(), local_ver, rom_version);
+  const auto firmware =
+      ParseFirmware(fw_data, fw_size, config_data, config_size, local_ver, rom_version);
+  free(config_data);
+  free(fw_data);
   return LoadFirmware(adapter, firmware.data(), firmware.size());
 }

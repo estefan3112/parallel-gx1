@@ -219,7 +219,7 @@ FileSystem::FileSystem(const char* root_path)
     std::memcpy(m_root_path, root_path, length);
     m_root_path[length] = '/';
     m_root_path[length + 1] = '\0';
-    File::CreateFullPath(m_root_path);
+    common_file_create_full_path(m_root_path);
     m_root_path[length] = '\0';
   }
   ResetFst();
@@ -344,7 +344,7 @@ void FileSystem::SaveFst()
       return;
     }
   }
-  if (!File::Rename(temp_path, dest_path))
+  if (!common_file_rename(temp_path, dest_path))
     PanicAlert("IOS_FS: Failed to rename temporary FST file");
   std::free(dest_path);
 }
@@ -360,8 +360,9 @@ FileSystem::FstEntry* FileSystem::GetFstEntryForPath(const char* path)
   char host_path[HOST_PATH_SIZE];
   if (!BuildFilename(path, host_path, sizeof(host_path)))
     return nullptr;
-  const File::FileInfo host_file_info{host_path};
-  if (!host_file_info.Exists())
+  common_file_info_t host_file_info;
+  common_file_stat(host_path, &host_file_info);
+  if (!host_file_info.exists)
     return nullptr;
 
   // A valid non-root path is '/' and components of at most MaxFilenameLength between '/'s
@@ -393,7 +394,7 @@ FileSystem::FstEntry* FileSystem::GetFstEntryForPath(const char* path)
       component++;
   }
 
-  entry->data.is_file = host_file_info.IsFile();
+  entry->data.is_file = host_file_info.exists && !host_file_info.is_directory;
   if (entry->data.is_file && entry->child_count)
   {
     WARN_LOG(IOS_FS, "%s is a file but also has children; clearing children", path);
@@ -486,8 +487,8 @@ ResultCode FileSystem::Format(Uid uid)
   if (!m_root_path || !*m_root_path)
     return ResultCode::AccessDenied;
   char root[HOST_PATH_SIZE];
-  if (!BuildFilename("/", root, sizeof(root)) || !File::DeleteDirRecursively(root) ||
-      !File::CreateDir(root))
+  if (!BuildFilename("/", root, sizeof(root)) || !common_file_delete_dir_recursively(root) ||
+      !common_file_create_dir(root))
     return ResultCode::UnknownError;
   ResetFst();
   SaveFst();
@@ -528,10 +529,10 @@ ResultCode FileSystem::CreateFileOrDirectory(Uid uid, Gid gid, const char* path,
   if (!parent->CheckPermission(uid, gid, Mode::Write))
     return ResultCode::AccessDenied;
 
-  if (File::Exists(host_path))
+  if (common_file_exists(host_path))
     return ResultCode::AlreadyExists;
 
-  const bool ok = is_file ? File::CreateEmptyFile(host_path) : File::CreateDir(host_path);
+  const bool ok = is_file ? common_file_create_empty(host_path) : common_file_create_dir(host_path);
   if (!ok)
   {
     ERROR_LOG(IOS_FS, "Failed to create file or directory: %s", host_path);
@@ -605,13 +606,13 @@ ResultCode FileSystem::Delete(Uid uid, Gid gid, const char* path)
   if (!parent->CheckPermission(uid, gid, Mode::Write))
     return ResultCode::AccessDenied;
 
-  if (!File::Exists(host_path))
+  if (!common_file_exists(host_path))
     return ResultCode::NotFound;
 
-  if (File::IsFile(host_path) && !IsFileOpened(path))
-    File::Delete(host_path);
-  else if (File::IsDirectory(host_path) && !IsDirectoryInUse(path))
-    File::DeleteDirRecursively(host_path);
+  if (common_file_is_file(host_path) && !IsFileOpened(path))
+    common_file_delete(host_path);
+  else if (common_file_is_directory(host_path) && !IsDirectoryInUse(path))
+    common_file_delete_dir_recursively(host_path);
   else
     return ResultCode::InUse;
 
@@ -632,19 +633,19 @@ ResultCode FileSystem::Delete(Uid uid, Gid gid, const char* path)
 static ResultCode RenameHostPath(const char* host_old_path, const char* host_new_path)
 {
   // If there is already something of the same type at the new path, delete it.
-  if (File::Exists(host_new_path))
+  if (common_file_exists(host_new_path))
   {
-    const bool old_is_file = File::IsFile(host_old_path);
-    const bool new_is_file = File::IsFile(host_new_path);
+    const bool old_is_file = common_file_is_file(host_old_path);
+    const bool new_is_file = common_file_is_file(host_new_path);
     if (old_is_file && new_is_file)
-      File::Delete(host_new_path);
+      common_file_delete(host_new_path);
     else if (!old_is_file && !new_is_file)
-      File::DeleteDirRecursively(host_new_path);
+      common_file_delete_dir_recursively(host_new_path);
     else
       return ResultCode::Invalid;
   }
 
-  if (!File::Rename(host_old_path, host_new_path))
+  if (!common_file_rename(host_old_path, host_new_path))
   {
     ERROR_LOG(IOS_FS, "Rename %s to %s - failed", host_old_path, host_new_path);
     return ResultCode::NotFound;
@@ -902,7 +903,7 @@ ResultCode FileSystem::GetMetadata(Uid uid, Gid gid, const char* path, Metadata*
 
   *out = entry->data;
   char host_path[HOST_PATH_SIZE];
-  out->size = BuildFilename(path, host_path, sizeof(host_path)) ? File::GetSize(host_path) : 0;
+  out->size = BuildFilename(path, host_path, sizeof(host_path)) ? common_file_size(host_path) : 0;
   return ResultCode::Success;
 }
 
@@ -923,7 +924,7 @@ ResultCode FileSystem::SetMetadata(Uid caller_uid, const char* path, Uid uid, Gi
 
   char host_path[HOST_PATH_SIZE];
   const bool is_empty =
-      !BuildFilename(path, host_path, sizeof(host_path)) || File::GetSize(host_path) == 0;
+      !BuildFilename(path, host_path, sizeof(host_path)) || common_file_size(host_path) == 0;
   if (entry->data.uid != uid && entry->data.is_file && !is_empty)
     return ResultCode::FileNotEmpty;
 
@@ -979,12 +980,13 @@ ResultCode FileSystem::GetExtendedDirectoryStats(const char* wii_path, ExtendedD
   char path[HOST_PATH_SIZE];
   if (!BuildFilename(wii_path, path, sizeof(path)))
     return ResultCode::Invalid;
-  File::FileInfo info(path);
-  if (!info.Exists())
+  common_file_info_t info;
+  common_file_stat(path, &info);
+  if (!info.exists)
   {
     return ResultCode::NotFound;
   }
-  if (info.IsDirectory())
+  if (info.is_directory)
   {
     u64 entries = 0;
     u64 clusters = 0;

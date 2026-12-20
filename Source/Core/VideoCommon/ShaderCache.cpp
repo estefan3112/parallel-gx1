@@ -563,7 +563,7 @@ void ShaderCache::LoadPipelineCache(T& cache, Common::LinearDiskCache<DiskKeyTyp
     WARN_LOG(VIDEO, "Failed to load one or more pipelines from cache '%s'. Discarding.",
              filename.c_str());
     disk_cache.Close();
-    File::Delete(filename);
+    common_file_delete(filename.c_str());
     disk_cache.OpenAndRead(filename, reader);
   }
 }
@@ -1215,8 +1215,8 @@ void ShaderCache::LoadPipelineUIDCache()
 {
   constexpr u32 CACHE_FILE_MAGIC = 0x44495550;  // PUID
   constexpr size_t CACHE_HEADER_SIZE = sizeof(u32) + sizeof(u32);
-  std::string filename =
-      File::GetUserPath(D_CACHE_IDX) + SConfig::GetInstance().GetGameID() + ".uidcache";
+  std::string filename = std::string(common_file_user_path(D_CACHE_IDX)) +
+                         SConfig::GetInstance().GetGameID() + ".uidcache";
   rfile_close(m_gx_pipeline_uid_cache_file);
   m_gx_pipeline_uid_cache_file = rfile_open(filename.c_str(), "rb+");
   if (m_gx_pipeline_uid_cache_file)
@@ -1324,8 +1324,8 @@ void ShaderCache::LoadUberPipelineUIDCache()
 {
   const u32 magic = 0x44495555;  // UUID
   const u32 header_size = sizeof(u32) + sizeof(u32);
-  const std::string filename =
-      File::GetUserPath(D_CACHE_IDX) + SConfig::GetInstance().GetGameID() + ".uberuidcache";
+  const std::string filename = std::string(common_file_user_path(D_CACHE_IDX)) +
+                               SConfig::GetInstance().GetGameID() + ".uberuidcache";
   rfile_close(m_gx_uber_pipeline_uid_cache_file);
   RFILE* file = rfile_open(filename.c_str(), "rb+");
   bool valid = false;

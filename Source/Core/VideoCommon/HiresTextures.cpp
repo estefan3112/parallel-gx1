@@ -171,7 +171,7 @@ void HiresTexture::Update()
 
   path_list_t texture_directories;
   path_list_init(&texture_directories);
-  GetTextureDirectoriesForFirstMatchingGameId(File::GetUserPath(D_HIRESTEXTURES_IDX).c_str(),
+  GetTextureDirectoriesForFirstMatchingGameId(common_file_user_path(D_HIRESTEXTURES_IDX),
                                               SConfig::GetInstance().GetGameIDsForTextures(),
                                               &texture_directories);
 
@@ -324,7 +324,7 @@ void GetTextureDirectoriesWithGameId(const char* root_directory, const char* gam
   std::memcpy(directory, root_directory, root_length);
   std::memcpy(directory + root_length, game_id, id_length + 1);
 
-  if (File::Exists(directory))
+  if (common_file_exists(directory))
   {
     path_list_add(result, directory);
   }
@@ -332,7 +332,7 @@ void GetTextureDirectoriesWithGameId(const char* root_directory, const char* gam
   {
     // If there's no directory with the region-specific ID, look for a 3-character region-free one
     directory[root_length + (id_length < 3 ? id_length : 3)] = '\0';
-    if (File::Exists(directory))
+    if (common_file_exists(directory))
       path_list_add(result, directory);
   }
   std::free(directory);

@@ -169,8 +169,11 @@ bool BootCore(Core::System& system, BootParameters* boot)
     {
       // Check for "<system_dir>/dolphin-emu/Sys/GC/<region>/IPL.bin"
       // and "<save_dir>/User/GC/<region>/IPL.bin" respectively
-      skip_ipl = !(File::Exists(File::GetSysDirectory() + GC_SYS_DIR DIR_SEP + ipl_path) ||
-                   File::Exists(File::GetUserPath(D_GCUSER_IDX) + ipl_path));
+      skip_ipl = !(
+          common_file_exists(
+              (std::string(common_file_sys_directory()) + GC_SYS_DIR DIR_SEP + ipl_path).c_str()) ||
+          common_file_exists(
+              (std::string(common_file_user_path(D_GCUSER_IDX)) + ipl_path).c_str()));
     }
 
     // If the file is missing or if the returned region is unknown we set Config::MAIN_SKIP_IPL

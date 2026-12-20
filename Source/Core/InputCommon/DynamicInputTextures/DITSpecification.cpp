@@ -396,7 +396,7 @@ bool LoadSpecification(const std::string& json_file, std::vector<Data>& input_te
     texture_data.m_generated_folder_name = generated_folder_name;
 
     const std::string image_full_path = base_path + texture_data.m_image_name;
-    if (!File::Exists(image_full_path))
+    if (!common_file_exists(image_full_path.c_str()))
     {
       ERROR_LOG(VIDEO,
                 "Failed to load dynamic input json file '%s' because the image '%s' "

@@ -515,7 +515,7 @@ bool MagneticCardReader::CardFileExists() const
 {
   char full_path[PATH_MAX_LENGTH];
   GetCardFilePath(full_path, sizeof(full_path));
-  return File::Exists(full_path);
+  return common_file_exists(full_path);
 }
 
 void MagneticCardReader::ReadCardFile()

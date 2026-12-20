@@ -200,7 +200,7 @@ IPCReply USB_KBD::Open(const OpenRequest& request)
   INFO_LOG(IOS, "USB_KBD: Open");
   ini_data ini;
   ini_data_init(&ini);
-  ini_data_load(&ini, File::GetUserPath(F_DOLPHINCONFIG_IDX).c_str(), false);
+  ini_data_load(&ini, common_file_user_path(F_DOLPHINCONFIG_IDX), false);
   ini_section_get_int(ini_data_section_make_named(&ini, "USB Keyboard"), "Layout",
                       &m_keyboard_layout, KBD_LAYOUT_QWERTY);
   ini_data_free(&ini);

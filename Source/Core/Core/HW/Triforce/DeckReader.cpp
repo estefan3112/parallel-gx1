@@ -38,7 +38,7 @@ constexpr u32 FIRMWARE_UPDATE_TIMEOUT = 240;
 
 auto GetFirmwareDumpFilename()
 {
-  return File::GetUserPath(D_TRIUSER_IDX) + "card_deck_reader_firmware.bin";
+  return std::string(common_file_user_path(D_TRIUSER_IDX)) + "card_deck_reader_firmware.bin";
 }
 
 enum class CDReaderCommand : u8
@@ -124,7 +124,7 @@ bool LoadCardDeckFromFile(CardIdentifier* deck, std::size_t* count)
 
   char filename[PATH_MAX_LENGTH];
   snprintf(filename, sizeof(filename), "%stricard_%s_deck.json",
-           File::GetUserPath(D_TRIUSER_IDX).c_str(), SConfig::GetInstance().GetGameID().c_str());
+           common_file_user_path(D_TRIUSER_IDX), SConfig::GetInstance().GetGameID().c_str());
 
   RFILE* const file =
       filestream_open(filename, RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE);

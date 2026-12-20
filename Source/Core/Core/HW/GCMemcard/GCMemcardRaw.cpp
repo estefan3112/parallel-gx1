@@ -266,9 +266,9 @@ void MemoryCard::FlushThread()
     {
       std::string dir;
       SplitPath(m_filename, &dir, nullptr, nullptr);
-      if (!File::IsDirectory(dir))
+      if (!common_file_is_directory(dir.c_str()))
       {
-        File::CreateFullPath(dir);
+        common_file_create_full_path(dir.c_str());
       }
       file = rfile_open(m_filename.c_str(), "wb");
     }

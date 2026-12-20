@@ -84,19 +84,28 @@ static void ReadM3ULine(void* ud, const char* text, size_t length)
   if (!length || text[0] == '#') /* Comments start with # */
     return;
 
-  std::string path_to_add = File::JoinPath(reader->folder_path, std::string(text, length));
-  if (File::Exists(path_to_add))
+  /* the line, terminated, and after it the room for it joined to the folder */
+  const size_t joined_size = strlen(reader->folder_path) + 1 + length + 1;
+  char* const line = static_cast<char*>(malloc(length + 1 + joined_size));
+  char* const path_to_add = line + length + 1;
+  if (!line)
+    return;
+  memcpy(line, text, length);
+  line[length] = '\0';
+  common_file_join_path(reader->folder_path, line, path_to_add, joined_size);
+  if (common_file_exists(path_to_add))
   {
-    path_list_add(reader->result, path_to_add.c_str());
+    path_list_add(reader->result, path_to_add);
   }
   else if (reader->missing_len < sizeof(reader->missing))
   {
     const int n = snprintf(reader->missing + reader->missing_len,
                            sizeof(reader->missing) - reader->missing_len, "%s%s",
-                           reader->missing_len ? "\n" : "", path_to_add.c_str());
+                           reader->missing_len ? "\n" : "", path_to_add);
     reader->missing_len =
         n < 0 ? sizeof(reader->missing) : reader->missing_len + static_cast<size_t>(n);
   }
+  free(line);
 }
 
 void ReadM3UFile(const char* m3u_path, const char* folder_path, path_list_t* paths)
@@ -108,7 +117,7 @@ void ReadM3UFile(const char* m3u_path, const char* folder_path, path_list_t* pat
   reader.folder_path = folder_path;
   reader.result = paths;
   reader.missing_len = 0;
-  File::ForEachLine(m3u_path, ReadM3ULine, &reader);
+  common_file_for_each_line(m3u_path, ReadM3ULine, &reader);
 
   if (reader.missing_len)
   {
@@ -157,7 +166,7 @@ static BootParameters* GenerateFromPath(const char* path, path_list_t* paths,
 
   // Check if the file exist, we may have gotten it from a --elf command line
   // that gave an incorrect file name
-  if (!File::Exists(path))
+  if (!common_file_exists(path))
   {
     PanicAlert("The specified file \"%s\" does not exist", path);
     return nullptr;
@@ -705,7 +714,7 @@ bool CBoot::BootUp(Core::System& system, BootParameters* boot)
     bool operator()(const BootParameters::IPL& ipl) const
     {
       NOTICE_LOG(BOOT, "Booting GC IPL: %s", ipl.path);
-      if (!File::Exists(ipl.path))
+      if (!common_file_exists(ipl.path))
       {
         PanicAlert("Cannot start the game, because the GC IPL could not be found.");
         return false;

@@ -42,7 +42,7 @@ bool LoadMips(const std::string& asset_path, CustomTextureData::ArraySlice* data
     const std::string mip_level_filename = filename + mip_suffix;
 
     const auto full_path = path + mip_level_filename + extension;
-    if (!File::Exists(full_path))
+    if (!common_file_exists(full_path.c_str()))
       return true;
 
     VideoCommon::CustomTextureData::ArraySlice::Level& level = data->m_levels[mip_level];

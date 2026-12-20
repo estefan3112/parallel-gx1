@@ -709,7 +709,7 @@ void GCMemcardDirectory::QueueDirtySaves()
           // Check to see if another file is using the same name
           // This seems unlikely except in the case of file corruption
           // otherwise what user would name another file this way?
-          for (int j = 0; File::Exists(default_save_name) && j < 10; ++j)
+          for (int j = 0; common_file_exists(default_save_name) && j < 10; ++j)
           {
             // Insert a '0' before the ".gci", as long as there is room for it.
             const size_t length = std::strlen(default_save_name);
@@ -718,7 +718,7 @@ void GCMemcardDirectory::QueueDirtySaves()
             std::memmove(default_save_name + length - 3, default_save_name + length - 4, 5);
             default_save_name[length - 4] = '0';
           }
-          if (File::Exists(default_save_name))
+          if (common_file_exists(default_save_name))
           {
             PanicAlert("Failed to find new filename.\n%s\n will be overwritten", default_save_name);
           }
@@ -771,9 +771,9 @@ void GCMemcardDirectory::WriteQueuedJobs()
     {
       char deleted_name[sizeof(Memcard::GCIFile::m_filename) + 8];
       snprintf(deleted_name, sizeof(deleted_name), "%s.deleted", job->filename);
-      if (File::Exists(deleted_name))
-        File::Delete(deleted_name);
-      File::Rename(job->filename, deleted_name);
+      if (common_file_exists(deleted_name))
+        common_file_delete(deleted_name);
+      common_file_rename(job->filename, deleted_name);
       continue;
     }
 
@@ -827,9 +827,9 @@ void GCMemcardDirectory::DoState(PointerWrap& p)
 void MigrateFromMemcardFile(const std::string& directory_name, ExpansionInterface::Slot card_slot,
                             DiscIO::Region region)
 {
-  File::CreateFullPath(directory_name);
+  common_file_create_full_path(directory_name.c_str());
   const std::string ini_memcard = Config::GetMemcardPath(card_slot, region);
-  if (File::Exists(ini_memcard))
+  if (common_file_exists(ini_memcard.c_str()))
   {
     // The card's system blocks alone are 40 KiB, too large for the stack
     Memcard::GCMemcard* const memcard = new Memcard::GCMemcard;

@@ -547,7 +547,7 @@ bool Metal::Util::TranslateShaderToMSL(ShaderStage stage, std::string_view sourc
   {
     std::string path = VideoBackendBase::BadShaderFilename("rslc", num_failures++);
     ERROR_LOG(VIDEO, "rslc could not print the MSL of a shader: %s", err);
-    File::CreateFullPath(path);
+    common_file_create_full_path(path);
     f = fopen(path.c_str(), "wb");
     if (f)
     {

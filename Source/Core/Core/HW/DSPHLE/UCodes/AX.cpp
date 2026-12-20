@@ -55,15 +55,15 @@ bool AXUCode::LoadResamplingCoefficients(bool require_same_checksum, u32 desired
   m_coeffs_loaded = false;
 
   const std::string filenames[2] = {
-      File::GetUserPath(D_GCUSER_IDX) + "dsp_coef.bin",
-      File::GetSysDirectory() + "/GC/dsp_coef.bin",
+      std::string(common_file_user_path(D_GCUSER_IDX)) + "dsp_coef.bin",
+      std::string(common_file_sys_directory()) + "/GC/dsp_coef.bin",
   };
 
   for (const std::string& filename : filenames)
   {
     INFO_LOG(DSPHLE, "Checking for polyphase resampling coeffs at %s", filename.c_str());
 
-    if (File::GetSize(filename) != raw_coeffs_size)
+    if (common_file_size(filename.c_str()) != raw_coeffs_size)
       continue;
 
     // read in place: the table is used only once marked loaded

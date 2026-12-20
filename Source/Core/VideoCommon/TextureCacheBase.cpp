@@ -2344,7 +2344,7 @@ static void NameAndDumpCopy(TCacheEntry* entry, std::string_view prefix, const c
     char tail[96];
     snprintf(tail, sizeof(tail), "%.*s_n%06d_%s.png", static_cast<int>(prefix.size()),
              prefix.data(), (*dump_count)++, id);
-    entry->texture->Save(File::GetUserPath(D_DUMPTEXTURES_IDX) + tail, 0);
+    entry->texture->Save(std::string(common_file_user_path(D_DUMPTEXTURES_IDX)) + tail, 0);
   }
 }
 

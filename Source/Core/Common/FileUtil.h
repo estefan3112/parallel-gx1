@@ -1,237 +1,191 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef COMMON_FILE_UTIL_H
+#define COMMON_FILE_UTIL_H
 
-#include <string>
-#include <string_view>
-#include <vector>
+#include <stddef.h>
+#include <stdint.h>
 
-#include "Common/CommonTypes.h"
+#include <boolean.h>
+
 #include "Common/RFile.h"
 
-// User directory indices for GetUserPath
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* User directory indices for GetUserPath */
 enum
 {
-  D_USER_IDX,
-  D_GCUSER_IDX,
-  D_WIIROOT_IDX,  // always points to User/Wii or global user-configured directory
-  D_TRIUSER_IDX,
-  D_SESSION_WIIROOT_IDX,  // may point to minimal temporary directory for determinism
-  D_CONFIG_IDX,           // global settings
-  D_GAMESETTINGS_IDX,     // user-specified settings which override both the global and the default
-                          // settings (per game)
+   D_USER_IDX,
+   D_GCUSER_IDX,
+   D_WIIROOT_IDX,  /* always points to User/Wii or global user-configured directory */
+   D_TRIUSER_IDX,
+   D_SESSION_WIIROOT_IDX,  /* may point to minimal temporary directory for determinism */
+   D_CONFIG_IDX,           /* global settings */
+   D_GAMESETTINGS_IDX,     /* user-specified settings which override both the global and the
+                            * default settings (per game) */
 
-  D_MAPS_IDX,
-  D_CACHE_IDX,
-  D_COVERCACHE_IDX,
-  D_SHADERCACHE_IDX,
-  D_RETROACHIEVEMENTSCACHE_IDX,
-  D_HIRESTEXTURES_IDX,
-  D_DUMP_IDX,
-  D_DUMPOBJECTS_IDX,
-  D_DUMPAUDIO_IDX,
-  D_DUMPTEXTURES_IDX,
-  D_DUMPDSP_IDX,
-  D_DUMPSSL_IDX,
-  D_LOAD_IDX,
-  D_LOGS_IDX,
-  D_WFSROOT_IDX,
-  D_BACKUP_IDX,
-  D_DYNAMICINPUT_IDX,
-  D_GRAPHICSMOD_IDX,
-  D_FIRMWARE_IDX,
-  D_GBAUSER_IDX,
-  D_GBASAVES_IDX,
-  D_WIISDCARDSYNCFOLDER_IDX,
-  D_ASM_ROOT_IDX,
-  D_BANNERS_WIIROOT_IDX,
-  FIRST_FILE_USER_PATH_IDX,
-  F_DOLPHINCONFIG_IDX = FIRST_FILE_USER_PATH_IDX,
-  F_GCPADCONFIG_IDX,
-  F_WIIPADCONFIG_IDX,
-  F_GCKEYBOARDCONFIG_IDX,
-  F_GFXCONFIG_IDX,
-  F_LOGGERCONFIG_IDX,
-  F_MAINLOG_IDX,
-  F_GCSRAM_IDX,
-  F_WIISDCARDIMAGE_IDX,
-  F_GBABIOS_IDX,
-  F_RETROACHIEVEMENTSCONFIG_IDX,
-  NUM_PATH_INDICES
+   D_MAPS_IDX,
+   D_CACHE_IDX,
+   D_COVERCACHE_IDX,
+   D_SHADERCACHE_IDX,
+   D_RETROACHIEVEMENTSCACHE_IDX,
+   D_HIRESTEXTURES_IDX,
+   D_DUMP_IDX,
+   D_DUMPOBJECTS_IDX,
+   D_DUMPAUDIO_IDX,
+   D_DUMPTEXTURES_IDX,
+   D_DUMPDSP_IDX,
+   D_DUMPSSL_IDX,
+   D_LOAD_IDX,
+   D_LOGS_IDX,
+   D_WFSROOT_IDX,
+   D_BACKUP_IDX,
+   D_DYNAMICINPUT_IDX,
+   D_GRAPHICSMOD_IDX,
+   D_FIRMWARE_IDX,
+   D_GBAUSER_IDX,
+   D_GBASAVES_IDX,
+   D_WIISDCARDSYNCFOLDER_IDX,
+   D_ASM_ROOT_IDX,
+   D_BANNERS_WIIROOT_IDX,
+   FIRST_FILE_USER_PATH_IDX,
+   F_DOLPHINCONFIG_IDX = FIRST_FILE_USER_PATH_IDX,
+   F_GCPADCONFIG_IDX,
+   F_WIIPADCONFIG_IDX,
+   F_GCKEYBOARDCONFIG_IDX,
+   F_GFXCONFIG_IDX,
+   F_LOGGERCONFIG_IDX,
+   F_MAINLOG_IDX,
+   F_GCSRAM_IDX,
+   F_WIISDCARDIMAGE_IDX,
+   F_GBABIOS_IDX,
+   F_RETROACHIEVEMENTSCONFIG_IDX,
+   NUM_PATH_INDICES
 };
 
-namespace File
+/* What a path is, found once for the queries a caller makes of it. */
+typedef struct common_file_info
 {
-// FileSystem tree node
-struct FSTEntry
+   uint64_t size;     /* a file's length; 0 for anything else */
+   bool exists;
+   bool is_directory; /* exists and is a directory */
+} common_file_info_t;
+
+/* FileSystem tree node */
+typedef struct common_fst_entry
 {
-  bool isDirectory = false;
-  u64 size = 0;              // File length, or for directories, recursive count of children
-  std::string physicalName;  // Name on disk
-  std::string virtualName;   // Name in FST names table
-  std::vector<FSTEntry> children;
-};
+   uint64_t size;                     /* File length, or for directories, recursive count of
+                                       * children */
+   char *physical_name;               /* Name on disk */
+   const char *virtual_name;          /* Name in FST names table: the end of physical_name, and
+                                       * empty for the root */
+   struct common_fst_entry *children; /* num_children of them */
+   size_t num_children;
+   bool is_directory;
+} common_fst_entry_t;
 
-// What a path is, found once for the queries a caller makes of it.
-class FileInfo final
+/* The lines of a file, one common_line_reader_next() at a time, without their line endings
+ * ("\n" or "\r\n"). Lines are lent from the file's mapping where it has one, else from a
+ * window read a block at a time; each is valid until the next call. */
+typedef struct common_line_reader
 {
-public:
-  explicit FileInfo(const std::string& path);
-  explicit FileInfo(const char* path);
+   RFILE *file;
+   const char *map;
+   char *window;       /* malloc'd, when the file is not mapped */
+   size_t window_size;
+   size_t size;        /* mapped length, or octets held in the window */
+   size_t pos;         /* the next line's start */
+   bool eof;
+} common_line_reader_t;
 
-  // Returns true if the path exists
-  bool Exists() const { return m_exists; }
-  // Returns true if the path exists and is a directory
-  bool IsDirectory() const { return m_is_directory; }
-  // Returns true if the path exists and is a file
-  bool IsFile() const { return m_exists && !m_is_directory; }
-  // Returns the size of a file (or returns 0 if the path doesn't refer to a file)
-  u64 GetSize() const { return m_size; }
+void common_file_stat(const char *path, common_file_info_t *info);
 
-private:
-  u64 m_size = 0;
-  bool m_exists = false;
-  bool m_is_directory = false;
-};
+/* Returns true if the path exists */
+bool common_file_exists(const char *path);
 
-// Returns true if the path exists
-bool Exists(const char* path);
-inline bool Exists(const std::string& path)
-{
-  return Exists(path.c_str());
+/* Returns true if the path exists and is a directory */
+bool common_file_is_directory(const char *path);
+
+/* Returns true if the path exists and is a file */
+bool common_file_is_file(const char *path);
+
+/* Returns the size of a file (or returns 0 if the path isn't a file that exists) */
+uint64_t common_file_size(const char *path);
+
+/* Returns true if successful, or path already exists. */
+bool common_file_create_dir(const char *path);
+
+/* Creates the full path of full_path: the directories up to its last separator. Returns true
+ * on success */
+bool common_file_create_full_path(const char *full_path);
+
+/* Deletes a given file; true too when it was not there, which is logged */
+bool common_file_delete(const char *filename);
+
+/* Renames/moves file src to dest, replacing dest if it exists */
+bool common_file_rename(const char *src, const char *dest);
+
+/* Copies a regular file src to dest */
+bool common_file_copy_regular(const char *src, const char *dest);
+
+/* Creates an empty file filename, returns true on success */
+bool common_file_create_empty(const char *filename);
+
+/* The files and directories under directory, into root; recursive goes into the directories
+ * too. root is freed with common_fst_entry_free() whatever was found. */
+void common_file_scan_directory_tree(const char *directory, bool recursive,
+                                     common_fst_entry_t *root);
+void common_fst_entry_free(common_fst_entry_t *root);
+
+/* Deletes the given directory and anything under it. Returns true on success. */
+bool common_file_delete_dir_recursively(const char *directory);
+
+/* Moves src to dest, replacing what is there; a directory over a non-empty one is merged
+ * into it. */
+bool common_file_move_with_overwrite(const char *src, const char *dest);
+
+/* The name a file is written under before it replaces path: false, with out empty, when
+ * out_len octets cannot hold it. */
+bool common_file_temp_name(const char *path, char *out, size_t out_len);
+
+/* Returns a pointer to a string with a Dolphin data dir in the user's home
+ * directory. To be used in "multi-user" mode (that is, installed). Empty until set. */
+const char *common_file_user_path(unsigned int dir_index);
+
+/* Sets a user directory path
+ * Rebuilds internal directory structure to compensate for the new directory */
+void common_file_set_user_path(unsigned int dir_index, const char *path);
+
+/* Returns the path to where the sys files are, with its separator */
+const char *common_file_sys_directory(void);
+void common_file_set_sys_directory(const char *path);
+
+/* False when the file cannot be opened; closed with common_line_reader_close() either way. */
+bool common_line_reader_open(common_line_reader_t *reader, const char *filename);
+/* The next line, lent: false at the end */
+bool common_line_reader_next(common_line_reader_t *reader, const char **text, size_t *length);
+void common_line_reader_close(common_line_reader_t *reader);
+
+/* path taken relative to directory, unless path is absolute: false, with out empty, when
+ * out_len octets cannot hold it. */
+bool common_file_join_path(const char *directory, const char *path, char *out, size_t out_len);
+
+/* Calls line(ud, text, length) for each line of the file, without its line ending ("\n" or
+ * "\r\n"). Lines are lent from the file's mapping where it has one, else from a window read
+ * a block at a time; valid only during the call. False if the file cannot be opened. */
+bool common_file_for_each_line(const char *filename,
+                               void (*line)(void *ud, const char *text, size_t length),
+                               void *ud);
+
+bool common_file_write_string(const char *filename, const char *data, size_t length);
+/* The whole file into a malloc'd, terminated buffer of *length octets; the caller frees it. */
+bool common_file_read_string(const char *filename, char **data, size_t *length);
+
+#ifdef __cplusplus
 }
+#endif
 
-// Returns true if the path exists and is a directory
-bool IsDirectory(const char* path);
-inline bool IsDirectory(const std::string& path)
-{
-  return IsDirectory(path.c_str());
-}
-
-// Returns true if the path exists and is a file
-bool IsFile(const char* path);
-inline bool IsFile(const std::string& path)
-{
-  return IsFile(path.c_str());
-}
-
-// Returns the size of a file (or returns 0 if the path isn't a file that exists)
-u64 GetSize(const char* path);
-inline u64 GetSize(const std::string& path)
-{
-  return GetSize(path.c_str());
-}
-
-// Creates a single directory. Returns true if successful or if the path already exists.
-bool CreateDir(const char* filename);
-inline bool CreateDir(const std::string& filename)
-{
-  return CreateDir(filename.c_str());
-}
-
-// Creates the full path to the file given in fullPath.
-// That is, for path '/a/b/c.bin', creates folders '/a' and '/a/b'.
-// Returns true if creation is successful or if the path already exists.
-bool CreateFullPath(std::string_view fullPath);
-
-enum class IfAbsentBehavior
-{
-  ConsoleWarning,
-  NoConsoleWarning
-};
-
-// Deletes a given filename, return true on success
-// Doesn't supports deleting a directory
-bool Delete(const char* filename, IfAbsentBehavior behavior = IfAbsentBehavior::ConsoleWarning);
-inline bool Delete(const std::string& filename,
-                   IfAbsentBehavior behavior = IfAbsentBehavior::ConsoleWarning)
-{
-  return Delete(filename.c_str(), behavior);
-}
-
-// renames file srcFilename to destFilename, returns true on success
-bool Rename(const char* srcFilename, const char* destFilename);
-inline bool Rename(const std::string& srcFilename, const std::string& destFilename)
-{
-  return Rename(srcFilename.c_str(), destFilename.c_str());
-}
-
-// Copies a file at source_path to destination_path.
-// If a file already exists at destination_path it is overwritten. Returns true on success.
-bool CopyRegularFile(std::string_view source_path, std::string_view destination_path);
-
-// creates an empty file filename, returns true on success
-bool CreateEmptyFile(const std::string& filename);
-
-// Recursive or non-recursive list of files and directories under directory.
-FSTEntry ScanDirectoryTree(const std::string& directory, bool recursive);
-
-// deletes the given directory and anything under it. Returns true on success.
-bool DeleteDirRecursively(const std::string& directory);
-
-// Copies source_path to dest_path, directories recursively. Returns true on success or if the
-// source and destination are the same path.
-bool Copy(std::string_view source_path, std::string_view dest_path,
-          bool overwrite_existing = false);
-
-// Moves source_path to dest_path. On success, the source_path will no longer exist, and the
-// dest_path will contain the data previously in source_path. Files in dest_path will be overwritten
-// if they match files in source_path, but files that only exist in dest_path will be kept. No
-// guarantee on the state is given on failure; the move may have completely failed or partially
-// completed.
-bool MoveWithOverwrite(std::string_view source_path, std::string_view dest_path);
-
-// Get a filename that can hopefully be atomically renamed to the given path.
-std::string GetTempFilenameForAtomicWrite(std::string path);
-
-// Gets a set user directory path
-// Don't call prior to setting the base user directory
-const std::string& GetUserPath(unsigned int dir_index);
-
-// Sets a user directory path
-// Rebuilds internal directory structure to compensate for the new directory
-void SetUserPath(unsigned int dir_index, std::string path);
-
-// Returns the path to where the sys file are
-const std::string& GetSysDirectory();
-
-
-void SetSysDirectory(const std::string& path);
-
-// The lines of a file, one Next() at a time, without their line endings ("\n" or "\r\n").
-// Lines are lent from the file's mapping where it has one, else from a window read a block
-// at a time; each is valid until the next call.
-class LineReader final
-{
-public:
-  explicit LineReader(const std::string& filename);
-  ~LineReader();
-  LineReader(const LineReader&) = delete;
-  LineReader& operator=(const LineReader&) = delete;
-  bool IsOpen() const { return m_file != nullptr; }
-  bool Next(const char** text, size_t* length);
-
-private:
-  RFILE* m_file;
-  const char* m_map = nullptr;
-  char* m_window = nullptr;  // malloc'd, when the file is not mapped
-  size_t m_window_size = 0;
-  size_t m_size = 0;  // mapped length, or octets held in the window
-  size_t m_pos = 0;   // the next line's start
-  bool m_eof = false;
-};
-
-// path taken relative to directory, unless path is absolute.
-std::string JoinPath(const std::string& directory, const std::string& path);
-
-// Calls line(ud, text, length) for each line of the file, without its line ending ("\n" or
-// "\r\n"). Lines are lent from the file's mapping where it has one, else from a window read
-// a block at a time; valid only during the call. False if the file cannot be opened.
-bool ForEachLine(const std::string& filename, void (*line)(void* ud, const char* text, size_t length),
-                 void* ud);
-
-bool WriteStringToFile(const std::string& filename, std::string_view str);
-bool ReadFileToString(const std::string& filename, std::string& str);
-
-}  // namespace File
+#endif

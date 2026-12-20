@@ -547,10 +547,11 @@ const char* GetDirectoryForRegion(DiscIO::Region region, RegionDirectoryStyle st
 
 std::string GetBootROMPath(const std::string& region_directory)
 {
-  const std::string path =
-      File::GetUserPath(D_GCUSER_IDX) + DIR_SEP + region_directory + DIR_SEP GC_IPL;
-  if (!File::Exists(path))
-    return File::GetSysDirectory() + GC_SYS_DIR + DIR_SEP + region_directory + DIR_SEP GC_IPL;
+  const std::string path = std::string(common_file_user_path(D_GCUSER_IDX)) + DIR_SEP +
+                           region_directory + DIR_SEP GC_IPL;
+  if (!common_file_exists(path.c_str()))
+    return std::string(common_file_sys_directory()) + GC_SYS_DIR + DIR_SEP + region_directory +
+           DIR_SEP GC_IPL;
   return path;
 }
 
@@ -573,7 +574,7 @@ std::string GetMemcardPath(std::string configured_filename, ExpansionInterface::
     const bool is_slot_a = slot == ExpansionInterface::Slot::A;
     const std::string region_string =
         Config::GetDirectoryForRegion(Config::ToGameCubeRegion(region));
-    return StringFromFormat("%s%s.%s%s.raw", File::GetUserPath(D_GCUSER_IDX).c_str(),
+    return StringFromFormat("%s%s.%s%s.raw", common_file_user_path(D_GCUSER_IDX),
                             is_slot_a ? GC_MEMCARDA : GC_MEMCARDB, region_string.c_str(),
                             blocks_string.c_str());
   }
@@ -629,7 +630,7 @@ std::string GetGCIFolderPath(std::string configured_folder, ExpansionInterface::
   {
     const auto region_dir = Config::GetDirectoryForRegion(Config::ToGameCubeRegion(region));
     const bool is_slot_a = slot == ExpansionInterface::Slot::A;
-    return StringFromFormat("%s%s/Card %c", File::GetUserPath(D_GCUSER_IDX).c_str(), region_dir,
+    return StringFromFormat("%s%s/Card %c", common_file_user_path(D_GCUSER_IDX), region_dir,
                             is_slot_a ? 'A' : 'B');
   }
 

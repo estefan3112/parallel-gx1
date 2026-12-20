@@ -47,8 +47,8 @@ static char* Concat(const char* a, size_t a_length, const char* b)
 
 static char* UserPath(unsigned int dir_index, const char* name)
 {
-  const std::string& dir = File::GetUserPath(dir_index);
-  return Concat(dir.c_str(), dir.size(), name);
+  const char* const dir = common_file_user_path(dir_index);
+  return Concat(dir, std::strlen(dir), name);
 }
 
 // The file name in a NAND path, after its last '/'
@@ -60,19 +60,19 @@ static const char* NandFileName(const char* path_in_nand)
 
 static bool CopyBackupFile(const char* path_from, const char* path_to)
 {
-  if (!File::Exists(path_from))
+  if (!common_file_exists(path_from))
     return false;
 
-  File::CreateFullPath(path_to);
+  common_file_create_full_path(path_to);
 
-  return File::CopyRegularFile(path_from, path_to);
+  return common_file_copy_regular(path_from, path_to);
 }
 
 static void DeleteBackupFile(const char* file_name)
 {
   char* const path = UserPath(D_BACKUP_IDX, file_name);
   if (path)
-    File::Delete(path);
+    common_file_delete(path);
   std::free(path);
 }
 
@@ -102,7 +102,7 @@ static void RestoreFile(const char* path_in_nand)
 void InitializeWiiRoot()
 {
   ASSERT(!s_wii_root_initialized);
-  File::SetUserPath(D_SESSION_WIIROOT_IDX, File::GetUserPath(D_WIIROOT_IDX));
+  common_file_set_user_path(D_SESSION_WIIROOT_IDX, common_file_user_path(D_WIIROOT_IDX));
   s_wii_root_initialized = true;
 }
 
@@ -231,15 +231,16 @@ void InitializeWiiFileSystemContents(const BootSessionData& boot_session_data)
   // even upon the first launch as they are normally created by the system menu.
   // Because we do not require the system menu to be run, WiiConnect24 files must be copied
   // to the NAND manually.
-  const std::string& sys_directory = File::GetSysDirectory();
+  const char* const sys_directory = common_file_sys_directory();
+  const size_t sys_directory_length = std::strlen(sys_directory);
   char* const host_path = static_cast<char*>(std::malloc(PATH_MAX_LENGTH));
   char* const nand_path = static_cast<char*>(std::malloc(PATH_MAX_LENGTH));
-  const size_t host_length = sys_directory.size() + sizeof(WII_USER_DIR) - 1;
+  const size_t host_length = sys_directory_length + sizeof(WII_USER_DIR) - 1;
   bool copied = false;
   if (host_path && nand_path && host_length < PATH_MAX_LENGTH)
   {
-    std::memcpy(host_path, sys_directory.c_str(), sys_directory.size());
-    std::memcpy(host_path + sys_directory.size(), WII_USER_DIR, sizeof(WII_USER_DIR));
+    std::memcpy(host_path, sys_directory, sys_directory_length);
+    std::memcpy(host_path + sys_directory_length, WII_USER_DIR, sizeof(WII_USER_DIR));
     nand_path[0] = '\0';
     copied = CopySysmenuFilesToFS(fs, host_path, host_length, nand_path, 0);
   }

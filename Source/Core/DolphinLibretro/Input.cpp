@@ -1584,7 +1584,7 @@ static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned
   // Step 2: WiimoteNew.ini [Wiimote{n}] - GetSection not GetOrCreateSection so a
   // missing section doesn't silently bypass the hard-coded defaults in the caller.
   const std::string wiimote_ini_path =
-      File::GetUserPath(D_CONFIG_IDX) + WIIMOTE_INI_NAME ".ini";
+      std::string(common_file_user_path(D_CONFIG_IDX)) + WIIMOTE_INI_NAME ".ini";
   ini_data wiimote_new_ini;
   ini_data_init(&wiimote_new_ini);
   if (ini_data_load(&wiimote_new_ini, wiimote_ini_path.c_str(), false))

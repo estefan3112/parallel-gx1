@@ -54,8 +54,7 @@ void SplitPathAndBasename(const char* path, SplitPathResult* out)
 FileSystem* MakeFileSystem(Location location)
 {
   return new FileSystem(
-      File::GetUserPath(location == Location::Session ? D_SESSION_WIIROOT_IDX : D_WIIROOT_IDX)
-          .c_str());
+      common_file_user_path(location == Location::Session ? D_SESSION_WIIROOT_IDX : D_WIIROOT_IDX));
 }
 
 IOS::HLE::ReturnCode ConvertResult(ResultCode code)

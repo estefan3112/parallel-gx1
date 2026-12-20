@@ -134,7 +134,7 @@ static void ReportFailure(const char* stage_name, const char* text, size_t len, 
   const std::string path = VideoBackendBase::BadShaderFilename(stage_name, counter++);
 
   ERROR_LOG(VIDEO, "rslc could not compile a %s shader: %s", stage_name, err);
-  File::CreateFullPath(path);
+  common_file_create_full_path(path.c_str());
   RFILE* const file = rfile_open(path.c_str(), "wb");
   rfile_write(file, text, len);
   rfile_write(file, "\n/* rslc: ", 10);

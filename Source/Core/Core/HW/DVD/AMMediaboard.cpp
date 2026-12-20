@@ -438,7 +438,7 @@ static void OpenOrCreateFile(RFILE** file, const std::string& filename)
 {
   rfile_close(*file);
   // Try opening for read/write first, else create new file
-  *file = rfile_open(filename.c_str(), File::Exists(filename) ? "rb+" : "wb+");
+  *file = rfile_open(filename.c_str(), common_file_exists(filename.c_str()) ? "rb+" : "wb+");
 }
 
 static void TestHwPhase2Callback(Core::System& system, u64 userdata, s64 cycles_late)
@@ -491,7 +491,7 @@ void Init()
   s_gcam_key_b = 0;
   s_gcam_key_c = 0;
 
-  const std::string base_path = File::GetUserPath(D_TRIUSER_IDX);
+  const std::string base_path = common_file_user_path(D_TRIUSER_IDX);
 
   OpenOrCreateFile(&s_netcfg, base_path + "trinetcfg.bin");
   OpenOrCreateFile(&s_netctrl, base_path + "trinetctrl.bin");
@@ -512,7 +512,7 @@ void Init()
 
   // SegaBoot is firmware, but older installations keep it alongside other Triforce data.
   const std::string system_sega_boot_filename =
-      File::GetSysDirectory() + TRI_SYS_DIR DIR_SEP "segaboot.gcm";
+      std::string(common_file_sys_directory()) + TRI_SYS_DIR DIR_SEP "segaboot.gcm";
   const std::string legacy_sega_boot_filename = base_path + "segaboot.gcm";
   RFILE* sega_boot = rfile_open(system_sega_boot_filename.c_str(), "rb");
   if (!sega_boot)

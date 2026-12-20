@@ -41,7 +41,7 @@ bool DumpDSPCode(const u8* code_be, size_t size_in_bytes, u32 crc)
 {
   char name[24];
   snprintf(name, sizeof(name), "DSP_UC_%08X", crc);
-  const std::string root_name = File::GetUserPath(D_DUMPDSP_IDX) + name;
+  const std::string root_name = std::string(common_file_user_path(D_DUMPDSP_IDX)) + name;
   const std::string binary_file = root_name + ".bin";
   const std::string text_file = root_name + ".txt";
 
@@ -65,7 +65,7 @@ bool DumpDSPCode(const u8* code_be, size_t size_in_bytes, u32 crc)
   if (!disassembled)
     return false;
 
-  return File::WriteStringToFile(text_file, text);
+  return common_file_write_string(text_file.c_str(), text.data(), text.size());
 }
 
 }  // namespace DSP

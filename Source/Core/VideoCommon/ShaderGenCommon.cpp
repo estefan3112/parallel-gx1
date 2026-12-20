@@ -87,10 +87,10 @@ ShaderHostConfig ShaderHostConfig::GetCurrent()
 std::string GetDiskShaderCacheFileName(APIType api_type, const char* type, bool include_gameid,
                                        bool include_host_config, bool include_api)
 {
-  if (!File::Exists(File::GetUserPath(D_SHADERCACHE_IDX)))
-    File::CreateDir(File::GetUserPath(D_SHADERCACHE_IDX));
+  if (!common_file_exists(common_file_user_path(D_SHADERCACHE_IDX)))
+    common_file_create_dir(common_file_user_path(D_SHADERCACHE_IDX));
 
-  std::string filename = File::GetUserPath(D_SHADERCACHE_IDX);
+  std::string filename = common_file_user_path(D_SHADERCACHE_IDX);
   if (include_api)
   {
     switch (api_type)

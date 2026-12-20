@@ -87,7 +87,7 @@ void SDIOSlot0Device::EventNotify()
 
 void SDIOSlot0Device::OpenInternal()
 {
-  const std::string filename = File::GetUserPath(F_WIISDCARDIMAGE_IDX);
+  const std::string filename = common_file_user_path(F_WIISDCARDIMAGE_IDX);
   rfile_close(m_card);
   m_card = rfile_open(filename.c_str(), "r+b");
   if (!m_card)

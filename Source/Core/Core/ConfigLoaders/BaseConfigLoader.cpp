@@ -161,7 +161,7 @@ public:
     {
       ini_data ini;
       ini_data_init(&ini);
-      ini_data_load(&ini, File::GetUserPath(system.file).c_str(), false);
+      ini_data_load(&ini, common_file_user_path(system.file), false);
       for (size_t s = 0; s < ini.num_sections; s++)
       {
         const ini_section& section = *ini.sections[s];
@@ -191,7 +191,7 @@ public:
     for (i = 0; i < std::size(system_to_ini); i++)
     {
       ini_data_init(&inis[i]);
-      ini_data_load(&inis[i], File::GetUserPath(system_to_ini[i].file).c_str(), false);
+      ini_data_load(&inis[i], common_file_user_path(system_to_ini[i].file), false);
     }
 
     const Config::LayerEntry* const entries = layer->GetEntries();
@@ -242,7 +242,7 @@ public:
 
     for (i = 0; i < std::size(system_to_ini); i++)
     {
-      ini_data_save(&inis[i], File::GetUserPath(system_to_ini[i].file).c_str());
+      ini_data_save(&inis[i], common_file_user_path(system_to_ini[i].file));
       ini_data_free(&inis[i]);
     }
   }

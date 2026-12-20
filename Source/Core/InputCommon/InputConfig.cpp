@@ -75,7 +75,7 @@ bool InputConfig::LoadConfig()
 
   ini_data_init(&inifile);
   {
-    const std::string path = File::GetUserPath(D_CONFIG_IDX) + m_ini_name + ".ini";
+    const std::string path = std::string(common_file_user_path(D_CONFIG_IDX)) + m_ini_name + ".ini";
     loaded = ini_data_load(&inifile, path.c_str(), false) && inifile.num_sections != 0;
   }
   if (loaded)
@@ -130,7 +130,7 @@ bool InputConfig::LoadConfig()
 
 void InputConfig::SaveConfig()
 {
-  std::string ini_filename = File::GetUserPath(D_CONFIG_IDX) + m_ini_name + ".ini";
+  std::string ini_filename = std::string(common_file_user_path(D_CONFIG_IDX)) + m_ini_name + ".ini";
 
   ini_data inifile;
   int i;
@@ -167,7 +167,8 @@ bool InputConfig::ControllersNeedToBeCreated() const
 
 std::string InputConfig::GetUserProfileDirectoryPath() const
 {
-  return File::GetUserPath(D_CONFIG_IDX) + "Profiles/" + m_profile_directory_name + "/";
+  return std::string(common_file_user_path(D_CONFIG_IDX)) + "Profiles/" + m_profile_directory_name +
+         "/";
 }
 
 void InputConfig::RegisterHotplugCallback()
@@ -203,7 +204,8 @@ void InputConfig::GenerateControllerTextures(const ini_data* file)
 
 void InputConfig::GenerateControllerTextures()
 {
-  const std::string ini_filename = File::GetUserPath(D_CONFIG_IDX) + m_ini_name + ".ini";
+  const std::string ini_filename =
+      std::string(common_file_user_path(D_CONFIG_IDX)) + m_ini_name + ".ini";
 
   ini_data inifile;
   int i;

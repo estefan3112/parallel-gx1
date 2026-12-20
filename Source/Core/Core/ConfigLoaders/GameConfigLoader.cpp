@@ -201,7 +201,8 @@ public:
     {
       for (const std::string& filename : GetGameIniFilenames(m_id, m_revision))
       {
-        const std::string path = File::GetSysDirectory() + GAMESETTINGS_DIR DIR_SEP + filename;
+        const std::string path =
+            std::string(common_file_sys_directory()) + GAMESETTINGS_DIR DIR_SEP + filename;
         ini_data_load(&ini, path.c_str(), true);
       }
     }
@@ -209,7 +210,7 @@ public:
     {
       for (const std::string& filename : GetGameIniFilenames(m_id, m_revision))
       {
-        const std::string path = File::GetUserPath(D_GAMESETTINGS_IDX) + filename;
+        const std::string path = std::string(common_file_user_path(D_GAMESETTINGS_IDX)) + filename;
         ini_data_load(&ini, path.c_str(), true);
       }
     }
@@ -255,8 +256,9 @@ private:
         if (layer->Get<std::string>(
                 Config::Location{use_data.system, "Controls", profile_key.c_str()}, &profile))
         {
-          std::string ini_path = File::GetUserPath(D_CONFIG_IDX) + path + profile + ".ini";
-          if (!File::Exists(ini_path))
+          std::string ini_path =
+              std::string(common_file_user_path(D_CONFIG_IDX)) + path + profile + ".ini";
+          if (!common_file_exists(ini_path.c_str()))
           {
             // TODO: PanicAlert shouldn't be used for this.
             PanicAlert("Selected controller profile does not exist");
@@ -318,7 +320,7 @@ void INIGameConfigLayerLoader::Save(Config::Layer* layer)
   ini_data_init(&ini);
   for (const std::string& file_name : GetGameIniFilenames(m_id, m_revision))
   {
-    const std::string path = File::GetUserPath(D_GAMESETTINGS_IDX) + file_name;
+    const std::string path = std::string(common_file_user_path(D_GAMESETTINGS_IDX)) + file_name;
     ini_data_load(&ini, path.c_str(), true);
   }
 
@@ -350,10 +352,9 @@ void INIGameConfigLayerLoader::Save(Config::Layer* layer)
   }
 
   // Try to save to the revision specific INI first, if it exists.
-  const std::string gameini_with_rev =
-      StringFromFormat("%s%sr%u.ini", File::GetUserPath(D_GAMESETTINGS_IDX).c_str(), m_id.c_str(),
-                       (unsigned)m_revision);
-  if (File::Exists(gameini_with_rev))
+  const std::string gameini_with_rev = StringFromFormat(
+      "%s%sr%u.ini", common_file_user_path(D_GAMESETTINGS_IDX), m_id.c_str(), (unsigned)m_revision);
+  if (common_file_exists(gameini_with_rev.c_str()))
   {
     ini_data_save(&ini, gameini_with_rev.c_str());
     ini_data_free(&ini);
@@ -363,7 +364,7 @@ void INIGameConfigLayerLoader::Save(Config::Layer* layer)
   // Otherwise, save to the game INI. We don't try any INI broader than that because it will
   // likely cause issues with cheat codes and game patches.
   const std::string gameini =
-      StringFromFormat("%s%s.ini", File::GetUserPath(D_GAMESETTINGS_IDX).c_str(), m_id.c_str());
+      StringFromFormat("%s%s.ini", common_file_user_path(D_GAMESETTINGS_IDX), m_id.c_str());
   ini_data_save(&ini, gameini.c_str());
   ini_data_free(&ini);
 }

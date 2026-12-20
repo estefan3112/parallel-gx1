@@ -193,7 +193,7 @@ void ICCardReader::CreateCards(u8 card_count)
 
     char filename[PATH_MAX_LENGTH];
     snprintf(filename, sizeof(filename), "%stricard_%s_%s.bin",
-             File::GetUserPath(D_TRIUSER_IDX).c_str(), SConfig::GetInstance().GetGameID().c_str(),
+             common_file_user_path(D_TRIUSER_IDX), SConfig::GetInstance().GetGameID().c_str(),
              slot_name);
 
     card_id[IC_PAGE_SIZE - 1] = i;

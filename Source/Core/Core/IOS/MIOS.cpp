@@ -71,12 +71,12 @@ bool Load(Core::System& system)
   // Load symbols for the IPL if they exist.
   symbol_db_clear(&ppc_symbol_db);
 
-  const std::string& maps_directory = File::GetUserPath(D_MAPS_IDX);
-  const size_t map_path_size = maps_directory.size() + sizeof("mios-ipl.map");
+  const char* const maps_directory = common_file_user_path(D_MAPS_IDX);
+  const size_t map_path_size = strlen(maps_directory) + sizeof("mios-ipl.map");
   char* const map_path = static_cast<char*>(std::malloc(map_path_size));
   if (map_path)
   {
-    snprintf(map_path, map_path_size, "%smios-ipl.map", maps_directory.c_str());
+    snprintf(map_path, map_path_size, "%smios-ipl.map", maps_directory);
     if (ppc_symbols_load_map(&ppc_symbol_db, map_path, false))
     {
       ::HLE::Clear();

@@ -674,7 +674,8 @@ void IOSC::LoadDefaultEntries()
 
 void IOSC::LoadEntries()
 {
-  RFILE* const file = rfile_open((File::GetUserPath(D_WIIROOT_IDX) + "keys.bin").c_str(), "rb");
+  RFILE* const file =
+      rfile_open((std::string(common_file_user_path(D_WIIROOT_IDX)) + "keys.bin").c_str(), "rb");
   if (!file)
   {
     WARN_LOG(IOS, "keys.bin could not be found. Default values will be used.");

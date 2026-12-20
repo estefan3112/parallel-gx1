@@ -118,7 +118,8 @@ IPCReply GetRealProductCode(Core::System& system, const IOCtlVRequest& request)
     return IPCReply(IPC_EINVAL);
   }
 
-  const std::string backup_file_path = File::GetUserPath(D_BACKUP_IDX) + DIR_SEP + WII_SETTING;
+  const std::string backup_file_path =
+      std::string(common_file_user_path(D_BACKUP_IDX)) + DIR_SEP + WII_SETTING;
 
   settings_buffer_t data;
 

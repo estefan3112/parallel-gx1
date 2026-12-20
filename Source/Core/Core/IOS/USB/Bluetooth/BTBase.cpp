@@ -17,8 +17,9 @@ namespace IOS::HLE
 {
 void BackUpBTInfoSection(const SysConf* sysconf)
 {
-  const std::string filename = File::GetUserPath(D_CONFIG_IDX) + DIR_SEP WII_BTDINF_BACKUP;
-  if (File::Exists(filename))
+  const std::string filename =
+      std::string(common_file_user_path(D_CONFIG_IDX)) + DIR_SEP WII_BTDINF_BACKUP;
+  if (common_file_exists(filename.c_str()))
     return;
   /* created even without the section, as a marker that the backup was made */
   const SysConf::Entry* btdinf = sysconf->GetEntry("BT.DINF");
@@ -34,7 +35,8 @@ void BackUpBTInfoSection(const SysConf* sysconf)
 
 void RestoreBTInfoSection(SysConf* sysconf)
 {
-  const std::string filename = File::GetUserPath(D_CONFIG_IDX) + DIR_SEP WII_BTDINF_BACKUP;
+  const std::string filename =
+      std::string(common_file_user_path(D_CONFIG_IDX)) + DIR_SEP WII_BTDINF_BACKUP;
   {
     RFILE* const backup = rfile_open(filename.c_str(), "rb");
     if (!backup)
@@ -50,6 +52,6 @@ void RestoreBTInfoSection(SysConf* sysconf)
     }
   }
 
-  File::Delete(filename);
+  common_file_delete(filename.c_str());
 }
 }  // namespace IOS::HLE

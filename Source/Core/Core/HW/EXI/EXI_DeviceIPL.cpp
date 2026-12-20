@@ -127,8 +127,11 @@ CEXIIPL::CEXIIPL(Core::System& system) : IEXIDevice(system, EXIDeviceClass::IPL)
       memcpy(&m_rom[0], iplverPAL, sizeof(iplverPAL));
 
     // Load fonts
-    LoadFontFile((File::GetSysDirectory() + GC_SYS_DIR + DIR_SEP + FONT_SHIFT_JIS), 0x1aff00);
-    LoadFontFile((File::GetSysDirectory() + GC_SYS_DIR + DIR_SEP + FONT_WINDOWS_1252), 0x1fcf00);
+    LoadFontFile((std::string(common_file_sys_directory()) + GC_SYS_DIR + DIR_SEP + FONT_SHIFT_JIS),
+                 0x1aff00);
+    LoadFontFile(
+        (std::string(common_file_sys_directory()) + GC_SYS_DIR + DIR_SEP + FONT_WINDOWS_1252),
+        0x1fcf00);
   }
 
   auto& sram = system.GetSRAM();
@@ -183,16 +186,16 @@ bool CEXIIPL::LoadFileToIPL(const std::string& filename, u32 offset)
 
 std::string CEXIIPL::FindIPLDump(const std::string& path_prefix)
 {
-  std::string ipl_dump_path;
+  static const char* const regions[] = {USA_DIR, EUR_DIR, JAP_DIR};
 
-  if (File::Exists(path_prefix + DIR_SEP + USA_DIR + DIR_SEP + GC_IPL))
-    ipl_dump_path = path_prefix + DIR_SEP + USA_DIR + DIR_SEP + GC_IPL;
-  else if (File::Exists(path_prefix + DIR_SEP + EUR_DIR + DIR_SEP + GC_IPL))
-    ipl_dump_path = path_prefix + DIR_SEP + EUR_DIR + DIR_SEP + GC_IPL;
-  else if (File::Exists(path_prefix + DIR_SEP + JAP_DIR + DIR_SEP + GC_IPL))
-    ipl_dump_path = path_prefix + DIR_SEP + JAP_DIR + DIR_SEP + GC_IPL;
+  for (size_t i = 0; i < ARRAY_SIZE(regions); i++)
+  {
+    std::string ipl_dump_path = path_prefix + DIR_SEP + regions[i] + DIR_SEP + GC_IPL;
+    if (common_file_exists(ipl_dump_path.c_str()))
+      return ipl_dump_path;
+  }
 
-  return ipl_dump_path;
+  return std::string();
 }
 
 void CEXIIPL::LoadFontFile(const std::string& filename, u32 offset)
@@ -210,11 +213,11 @@ void CEXIIPL::LoadFontFile(const std::string& filename, u32 offset)
   }
 
   // Check for IPL dumps in User folder
-  std::string ipl_rom_path = FindIPLDump(File::GetUserPath(D_GCUSER_IDX));
+  std::string ipl_rom_path = FindIPLDump(common_file_user_path(D_GCUSER_IDX));
 
   // If not found, check again in Sys folder
   if (ipl_rom_path.empty())
-    ipl_rom_path = FindIPLDump(File::GetSysDirectory() + GC_SYS_DIR);
+    ipl_rom_path = FindIPLDump(std::string(common_file_sys_directory()) + GC_SYS_DIR);
 
   // If the user has an IPL dump, load the font from it
   RFILE* const file = rfile_open(ipl_rom_path.c_str(), "rb");

@@ -290,8 +290,7 @@ static bool LoadCertFile(rfile_loan_t* cert, const char* name, const u8* correct
   u8 hash[32];
   struct sha256_state sha;
 
-  std::snprintf(path, sizeof(path), "%s/%s", File::GetUserPath(D_SESSION_WIIROOT_IDX).c_str(),
-                name);
+  std::snprintf(path, sizeof(path), "%s/%s", common_file_user_path(D_SESSION_WIIROOT_IDX), name);
 
   if (!rfile_loan_begin(cert, path))
   {
@@ -444,7 +443,8 @@ IPCReply NetSSLDevice::IOCtlV(const IOCtlVRequest& request)
 
       if (der && Config::Get(Config::MAIN_NETWORK_SSL_DUMP_ROOT_CA))
       {
-        std::string filename = File::GetUserPath(D_DUMPSSL_IDX) + ssl->hostname + "_rootca.der";
+        std::string filename =
+            std::string(common_file_user_path(D_DUMPSSL_IDX)) + ssl->hostname + "_rootca.der";
         filestream_write_file(filename.c_str(), der, BufferOutSize2);
       }
 

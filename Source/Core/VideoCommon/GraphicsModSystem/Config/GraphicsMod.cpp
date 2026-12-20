@@ -490,11 +490,12 @@ bool ReadProfileMod(rjson_t* json, GraphicsModList* mods)
         source.kind == GraphicsTargetField::Kind::String && !std::strcmp(source.text, "system");
     const bool created =
         mod &&
-        (is_system ? GraphicsModConfig::Create(File::GetSysDirectory() +
+        (is_system ? GraphicsModConfig::Create(std::string(common_file_sys_directory()) +
                                                    DOLPHIN_SYSTEM_GRAPHICS_MOD_DIR + path.text,
                                                GraphicsModConfig::Source::System, mod) :
-                     GraphicsModConfig::Create(File::GetUserPath(D_GRAPHICSMOD_IDX) + path.text,
-                                               GraphicsModConfig::Source::User, mod));
+                     GraphicsModConfig::Create(
+                         std::string(common_file_user_path(D_GRAPHICSMOD_IDX)) + path.text,
+                         GraphicsModConfig::Source::User, mod));
     if (!created)
     {
       if (mod)
@@ -537,7 +538,7 @@ bool GraphicsModConfig::Create(const std::string& file_path, Source source,
   result.m_source = source;
   if (source == Source::User)
   {
-    const std::string base_path = File::GetUserPath(D_GRAPHICSMOD_IDX);
+    const std::string base_path = common_file_user_path(D_GRAPHICSMOD_IDX);
     if (base_path.size() > file_path.size())
     {
       ERROR_LOG(
@@ -550,7 +551,8 @@ bool GraphicsModConfig::Create(const std::string& file_path, Source source,
   }
   else
   {
-    const std::string base_path = File::GetSysDirectory() + DOLPHIN_SYSTEM_GRAPHICS_MOD_DIR;
+    const std::string base_path =
+        std::string(common_file_sys_directory()) + DOLPHIN_SYSTEM_GRAPHICS_MOD_DIR;
     if (base_path.size() > file_path.size())
     {
       ERROR_LOG(
@@ -569,12 +571,13 @@ std::string GraphicsModConfig::GetAbsolutePath() const
 {
   if (m_source == Source::System)
   {
-    return WithUnifiedPathSeparators(File::GetSysDirectory() + DOLPHIN_SYSTEM_GRAPHICS_MOD_DIR +
+    return WithUnifiedPathSeparators(std::string(common_file_sys_directory()) +
+                                     DOLPHIN_SYSTEM_GRAPHICS_MOD_DIR +
                                      (m_relative_path ? m_relative_path : ""));
   }
   else
   {
-    return WithUnifiedPathSeparators(File::GetUserPath(D_GRAPHICSMOD_IDX) +
+    return WithUnifiedPathSeparators(std::string(common_file_user_path(D_GRAPHICSMOD_IDX)) +
                                      (m_relative_path ? m_relative_path : ""));
   }
 }

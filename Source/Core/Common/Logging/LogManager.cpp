@@ -43,15 +43,15 @@ static HANDLE s_log_file = INVALID_HANDLE_VALUE;
 static int s_log_file = -1;
 #endif
 
-static void FileLogOpen(const std::string& filename)
+static void FileLogOpen(const char* filename)
 {
-  File::CreateFullPath(filename);
+  common_file_create_full_path(filename);
 #ifdef _WIN32
   s_log_file = CreateFileW(UTF8ToWString(filename).c_str(), FILE_APPEND_DATA,
                            FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
                            FILE_ATTRIBUTE_NORMAL, nullptr);
 #else
-  s_log_file = open(filename.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+  s_log_file = open(filename, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
 #endif
 }
 
@@ -293,7 +293,7 @@ LogManager::LogManager()
   m_log[LogType::WIIMOTE] = {"Wiimote", "Wii Remote"};
   m_log[LogType::WII_IPC] = {"WII_IPC", "WII IPC"};
 
-  FileLogOpen(File::GetUserPath(F_MAINLOG_IDX));
+  FileLogOpen(common_file_user_path(F_MAINLOG_IDX));
   RegisterListener(LogListener::FILE_LISTENER, LogListener{FileLog, nullptr});
   ConsoleListenerInit();
   RegisterListener(LogListener::CONSOLE_LISTENER, LogListener{ConsoleListenerLog, nullptr});

@@ -252,7 +252,7 @@ bool Core::Start(u64 gc_ticks)
 
   if (m_core->platform(m_core) == mPLATFORM_GBA)
   {
-    LoadBIOS(File::GetUserPath(F_GBABIOS_IDX).c_str());
+    LoadBIOS(common_file_user_path(F_GBABIOS_IDX));
   }
 
   if (rom)
@@ -762,8 +762,8 @@ std::string Core::GetSavePath(std::string_view rom_path, int device_number)
 
   if (!Config::Get(Config::MAIN_GBA_SAVES_IN_ROM_PATH))
   {
-    save_path =
-        File::GetUserPath(D_GBASAVES_IDX) + save_path.substr(save_path.find_last_of("\\/") + 1);
+    save_path = std::string(common_file_user_path(D_GBASAVES_IDX)) +
+                save_path.substr(save_path.find_last_of("\\/") + 1);
   }
 
   return save_path;

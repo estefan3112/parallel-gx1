@@ -148,7 +148,7 @@ bool CompileWithRslc(D3D_FEATURE_LEVEL feature_level, ShaderStage stage, ShaderC
   ERROR_LOG(VIDEO, "rslc could not compile a shader: %s", err);
   {
     const std::string path = VideoBackendBase::BadShaderFilename("rslc", num_failures++);
-    File::CreateFullPath(path);
+    common_file_create_full_path(path.c_str());
     RFILE* const file = rfile_open(path.c_str(), "wb");
     rfile_write(file, full, full_len);
     rfile_write(file, "\n/* rslc: ", 10);

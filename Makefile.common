@@ -404,6 +404,7 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/JitRegister.c \
 	$(CORE_DIR)/Source/Core/Common/Thread.c \
 	$(CORE_DIR)/Source/Core/Common/MsgHandler.c \
+	$(CORE_DIR)/Source/Core/Common/FileUtil.c \
 	$(CORE_DIR)/Source/Core/Common/Matrix.c \
 	$(CORE_DIR)/Source/Core/Common/MemoryUtil.c \
 	$(CORE_DIR)/Source/Core/Common/DynamicLibrary.c \
@@ -442,7 +443,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Common/Config/ConfigInfo.cpp \
 	$(CORE_DIR)/Source/Core/Common/Config/Layer.cpp \
 	$(CORE_DIR)/Source/Core/Common/FatFsUtil.cpp \
-	$(CORE_DIR)/Source/Core/Common/FileUtil.cpp \
 	$(CORE_DIR)/Source/Core/Common/FloatUtils.c \
 	$(CORE_DIR)/Source/Core/Common/Logging/LogManager.cpp \
 	$(CORE_DIR)/Source/Core/Common/NandPaths.c \

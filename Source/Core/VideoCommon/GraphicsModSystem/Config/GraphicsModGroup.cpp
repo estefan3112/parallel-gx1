@@ -33,7 +33,7 @@ void GraphicsModGroupConfig::Load()
   // The profile's mods, then those found in the folders that it does not list
   path_list_t known_paths;
   path_list_init(&known_paths);
-  if (File::Exists(file_path))
+  if (common_file_exists(file_path.c_str()))
   {
     if (!LoadGraphicsModProfile(file_path, &m_graphics_mods))
     {
@@ -70,12 +70,13 @@ void GraphicsModGroupConfig::Load()
 
   path_list_t directories;
   path_list_init(&directories);
-  GetTextureDirectoriesWithGameId(File::GetUserPath(D_GRAPHICSMOD_IDX).c_str(), m_game_id.c_str(),
+  GetTextureDirectoriesWithGameId(common_file_user_path(D_GRAPHICSMOD_IDX), m_game_id.c_str(),
                                   &directories);
   for (unsigned i = 0; i < directories.count; i++)
     try_add_mod(path_list_get(&directories, i), GraphicsModConfig::Source::User);
 
-  const std::string system_directory = File::GetSysDirectory() + DOLPHIN_SYSTEM_GRAPHICS_MOD_DIR;
+  const std::string system_directory =
+      std::string(common_file_sys_directory()) + DOLPHIN_SYSTEM_GRAPHICS_MOD_DIR;
   path_list_clear(&directories);
   GetTextureDirectoriesWithGameId(system_directory.c_str(), m_game_id.c_str(), &directories);
   for (unsigned i = 0; i < directories.count; i++)
@@ -109,6 +110,7 @@ const std::string& GraphicsModGroupConfig::GetGameID() const
 
 std::string GraphicsModGroupConfig::GetPath() const
 {
-  const std::string game_mod_root = File::GetUserPath(D_CONFIG_IDX) + GRAPHICSMOD_CONFIG_DIR;
+  const std::string game_mod_root =
+      std::string(common_file_user_path(D_CONFIG_IDX)) + GRAPHICSMOD_CONFIG_DIR;
   return game_mod_root + "/" + m_game_id + ".json";
 }

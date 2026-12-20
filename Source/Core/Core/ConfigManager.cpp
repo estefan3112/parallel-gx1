@@ -81,13 +81,13 @@ SConfig::~SConfig()
 
 void SConfig::SaveSettings()
 {
-  NOTICE_LOG(BOOT, "Saving settings to %s", File::GetUserPath(F_DOLPHINCONFIG_IDX).c_str());
+  NOTICE_LOG(BOOT, "Saving settings to %s", common_file_user_path(F_DOLPHINCONFIG_IDX));
   Config::Save();
 }
 
 void SConfig::LoadSettings()
 {
-  INFO_LOG(BOOT, "Loading Settings from %s", File::GetUserPath(F_DOLPHINCONFIG_IDX).c_str());
+  INFO_LOG(BOOT, "Loading Settings from %s", common_file_user_path(F_DOLPHINCONFIG_IDX));
   Config::Load();
 }
 
@@ -467,7 +467,7 @@ bool SConfig::SetPathsAndGameMetadata(Core::System& system, const BootParameters
 
   // Set up paths
   const std::string region_dir = Config::GetDirectoryForRegion(Config::ToGameCubeRegion(m_region));
-  m_strSRAM = File::GetUserPath(F_GCSRAM_IDX);
+  m_strSRAM = common_file_user_path(F_GCSRAM_IDX);
   m_strBootROM = Config::GetBootROMPath(region_dir);
 
   return true;
@@ -525,7 +525,8 @@ void SConfig::LoadDefaultGameIni(ini_data* ini) const
 {
   for (const std::string& filename : ConfigLoaders::GetGameIniFilenames(GetGameID(), GetRevision()))
   {
-    const std::string path = File::GetSysDirectory() + GAMESETTINGS_DIR DIR_SEP + filename;
+    const std::string path =
+        std::string(common_file_sys_directory()) + GAMESETTINGS_DIR DIR_SEP + filename;
     ini_data_load(ini, path.c_str(), true);
   }
 }
@@ -534,7 +535,7 @@ void SConfig::LoadLocalGameIni(ini_data* ini) const
 {
   for (const std::string& filename : ConfigLoaders::GetGameIniFilenames(GetGameID(), GetRevision()))
   {
-    const std::string path = File::GetUserPath(D_GAMESETTINGS_IDX) + filename;
+    const std::string path = std::string(common_file_user_path(D_GAMESETTINGS_IDX)) + filename;
     ini_data_load(ini, path.c_str(), true);
   }
 }

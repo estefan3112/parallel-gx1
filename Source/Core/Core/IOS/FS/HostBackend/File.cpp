@@ -127,13 +127,13 @@ FileHandle FileSystem::OpenFile(Uid, Gid, const char* path, Mode mode)
     *handle = Handle{};
     return FileHandle{ResultCode::Invalid};
   }
-  if (File::IsDirectory(host_path))
+  if (common_file_is_directory(host_path))
   {
     *handle = Handle{};
     return FileHandle{ResultCode::Invalid};
   }
 
-  if (!File::IsFile(host_path))
+  if (!common_file_is_file(host_path))
   {
     *handle = Handle{};
     return FileHandle{ResultCode::NotFound};

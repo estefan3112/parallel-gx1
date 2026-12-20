@@ -86,16 +86,16 @@ const symbol_t* ppc_symbols_from_addr(const symbol_db_t* db, u32 addr)
 bool ppc_symbols_load_map_on_boot(symbol_db_t* db)
 {
   // the map file for the active title
-  const std::string& maps_directory = File::GetUserPath(D_MAPS_IDX);
+  const char* const maps_directory = common_file_user_path(D_MAPS_IDX);
   const std::string& game_id = SConfig::GetInstance().m_debugger_game_id;
-  const size_t path_size = maps_directory.size() + game_id.size() + sizeof(".map");
+  const size_t path_size = std::strlen(maps_directory) + game_id.size() + sizeof(".map");
   char* const existing_map_file = static_cast<char*>(std::malloc(path_size));
   if (!existing_map_file)
     return symbol_db_clear(db);
-  snprintf(existing_map_file, path_size, "%s%s.map", maps_directory.c_str(), game_id.c_str());
+  snprintf(existing_map_file, path_size, "%s%s.map", maps_directory, game_id.c_str());
 
   bool changed;
-  if (!File::Exists(existing_map_file))
+  if (!common_file_exists(existing_map_file))
     changed = symbol_db_clear(db);
   // If the map is already loaded (such as restarting the same game), skip reloading.
   else if (!symbol_db_is_empty(db) && db->map_name && !std::strcmp(existing_map_file, db->map_name))
@@ -208,8 +208,8 @@ static void ParseAlignment(char* name_buf, u32* alignment_buf)
 // bad=true means carefully load map files that might not be from exactly the right version
 bool ppc_symbols_load_map(symbol_db_t* db, const char* filename, bool bad)
 {
-  File::LineReader f(filename);
-  if (!f.IsOpen())
+  common_line_reader_t f;
+  if (!common_line_reader_open(&f, filename))
     return false;
 
   symbol_list_t new_functions = {};
@@ -225,7 +225,7 @@ bool ppc_symbols_load_map(symbol_db_t* db, const char* filename, bool bad)
   char section_name[256] = "";
   const char* text;
   size_t text_length;
-  while (f.Next(&text, &text_length))
+  while (common_line_reader_next(&f, &text, &text_length))
   {
     // as the line a 512-octet fgets() gives
     if (text_length > sizeof(line) - 2)
@@ -437,6 +437,8 @@ bool ppc_symbols_load_map(symbol_db_t* db, const char* filename, bool bad)
 
   symbol_list_free(&db->functions);
   db->functions = new_functions;
+  common_line_reader_close(&f);
+
   const size_t filename_size = std::strlen(filename) + 1;
   char* const map_name = static_cast<char*>(std::malloc(filename_size));
   if (map_name)

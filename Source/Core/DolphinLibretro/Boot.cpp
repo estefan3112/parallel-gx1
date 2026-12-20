@@ -191,7 +191,7 @@ static void generate_cht_from_ini(const char* file_name, size_t file_name_len)
   if (len < 0 || (size_t)len >= sizeof(cheatFile))
     return;
 
-  if (File::Exists(cheatFile))
+  if (common_file_exists(cheatFile))
   {
     INFO_LOG(BOOT, "Cheats: pre-existing cht file found: %s", cheatFile);
     return;
@@ -204,7 +204,7 @@ static void generate_cht_from_ini(const char* file_name, size_t file_name_len)
     return;
   }
 
-  if (!File::CreateFullPath(cheatFile))
+  if (!common_file_create_full_path(cheatFile))
     return;
 
   RFILE* const out =
@@ -547,11 +547,11 @@ bool retro_load_game(const struct retro_game_info* game)
 
   if(!sysdir_set)
   {
-    File::SetSysDirectory(sys_dir);
+    common_file_set_sys_directory(sys_dir.c_str());
     sysdir_set = true;
   }
 #else
-  File::SetSysDirectory(sys_dir);
+  common_file_set_sys_directory(sys_dir.c_str());
 #endif
 
   UICommon::SetUserDirectory(user_dir);
@@ -561,8 +561,8 @@ bool retro_load_game(const struct retro_game_info* game)
   {
     const std::string shader_dir = std::string(system_dir) + DIR_SEP "dolphin-emu" DIR_SEP
                                    "User" DIR_SEP "Cache" DIR_SEP "Shaders" DIR_SEP;
-    File::CreateFullPath(shader_dir);
-    File::SetUserPath(D_SHADERCACHE_IDX, shader_dir);
+    common_file_create_full_path(shader_dir.c_str());
+    common_file_set_user_path(D_SHADERCACHE_IDX, shader_dir.c_str());
   }
   UICommon::CreateDirectories();
   UICommon::Init();
@@ -571,8 +571,8 @@ bool retro_load_game(const struct retro_game_info* game)
   if (system_dir && *system_dir)
   {
     const std::string gba_bios = std::string(system_dir) + DIR_SEP GBA_BIOS;
-    if (File::Exists(gba_bios))
-      File::SetUserPath(F_GBABIOS_IDX, gba_bios);
+    if (common_file_exists(gba_bios.c_str()))
+      common_file_set_user_path(F_GBABIOS_IDX, gba_bios.c_str());
   }
   Libretro::Log::Init();
 
@@ -615,7 +615,7 @@ bool retro_load_game(const struct retro_game_info* game)
   NOTICE_LOG(BOOT, "System Directory set to '%s'", sys_dir.c_str());
 
   // The game settings stand for the system files as a whole
-  if (!File::IsDirectory((sys_dir + DIR_SEP "GameSettings").c_str()))
+  if (!common_file_is_directory((sys_dir + DIR_SEP "GameSettings").c_str()))
   {
 #if defined(ANDROID) || defined(IPHONEOS)
     // for reduced area to display the message..
@@ -1044,8 +1044,8 @@ bool retro_load_game(const struct retro_game_info* game)
     common_nand_tmd_file_name(Titles::SYSTEM_MENU, wii_menu_tmd_path, sizeof(wii_menu_tmd_path));
     // The user path ends with a separator, which the NAND path starts with.
     const std::string wii_menu_tmd_file_name =
-        File::GetUserPath(D_WIIROOT_IDX) + (wii_menu_tmd_path + 1);
-    const bool wii_menu_installed = File::Exists(wii_menu_tmd_file_name);
+        std::string(common_file_user_path(D_WIIROOT_IDX)) + (wii_menu_tmd_path + 1);
+    const bool wii_menu_installed = common_file_exists(wii_menu_tmd_file_name.c_str());
     if (is_disc_title && !wii_menu_installed)
       WARN_LOG(BOOT,
                "'Disc Based Games Boot to Wii System Menu' enabled but Wii Menu not found at save "

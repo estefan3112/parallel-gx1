@@ -47,43 +47,44 @@ static Common::HookableEvent<> s_flush_unsaved_data_event_hook;
 static void CreateDumpPath(std::string path)
 {
   if (!path.empty())
-    File::SetUserPath(D_DUMP_IDX, std::move(path));
-  File::CreateFullPath(File::GetUserPath(D_DUMPAUDIO_IDX));
-  File::CreateFullPath(File::GetUserPath(D_DUMPDSP_IDX));
-  File::CreateFullPath(File::GetUserPath(D_DUMPSSL_IDX));
-  File::CreateFullPath(File::GetUserPath(D_DUMPOBJECTS_IDX));
-  File::CreateFullPath(File::GetUserPath(D_DUMPTEXTURES_IDX));
+    common_file_set_user_path(D_DUMP_IDX, path.c_str());
+  common_file_create_full_path(common_file_user_path(D_DUMPAUDIO_IDX));
+  common_file_create_full_path(common_file_user_path(D_DUMPDSP_IDX));
+  common_file_create_full_path(common_file_user_path(D_DUMPSSL_IDX));
+  common_file_create_full_path(common_file_user_path(D_DUMPOBJECTS_IDX));
+  common_file_create_full_path(common_file_user_path(D_DUMPTEXTURES_IDX));
 }
 
 static void CreateLoadPath(std::string path)
 {
   if (!path.empty())
-    File::SetUserPath(D_LOAD_IDX, std::move(path));
-  File::CreateFullPath(File::GetUserPath(D_HIRESTEXTURES_IDX));
-  File::CreateFullPath(File::GetUserPath(D_GRAPHICSMOD_IDX));
-  File::CreateFullPath(File::GetUserPath(D_DYNAMICINPUT_IDX));
+    common_file_set_user_path(D_LOAD_IDX, path.c_str());
+  common_file_create_full_path(common_file_user_path(D_HIRESTEXTURES_IDX));
+  common_file_create_full_path(common_file_user_path(D_GRAPHICSMOD_IDX));
+  common_file_create_full_path(common_file_user_path(D_DYNAMICINPUT_IDX));
 }
 
 static void CreateWFSPath(const std::string& path)
 {
   if (!path.empty())
-    File::SetUserPath(D_WFSROOT_IDX, path + '/');
+    common_file_set_user_path(D_WFSROOT_IDX, (path + '/').c_str());
 }
 
 static void InitCustomPaths()
 {
-  File::SetUserPath(D_WIIROOT_IDX, Config::Get(Config::MAIN_FS_PATH));
+  common_file_set_user_path(D_WIIROOT_IDX, Config::Get(Config::MAIN_FS_PATH).c_str());
   CreateLoadPath(Config::Get(Config::MAIN_LOAD_PATH));
   CreateDumpPath(Config::Get(Config::MAIN_DUMP_PATH));
   CreateWFSPath(Config::Get(Config::MAIN_WFS_PATH));
-  File::SetUserPath(F_WIISDCARDIMAGE_IDX, Config::Get(Config::MAIN_WII_SD_CARD_IMAGE_PATH));
-  File::SetUserPath(D_WIISDCARDSYNCFOLDER_IDX,
-                    Config::Get(Config::MAIN_WII_SD_CARD_SYNC_FOLDER_PATH));
-  File::CreateFullPath(File::GetUserPath(D_WIISDCARDSYNCFOLDER_IDX));
+  common_file_set_user_path(F_WIISDCARDIMAGE_IDX,
+                            Config::Get(Config::MAIN_WII_SD_CARD_IMAGE_PATH).c_str());
+  common_file_set_user_path(D_WIISDCARDSYNCFOLDER_IDX,
+                            Config::Get(Config::MAIN_WII_SD_CARD_SYNC_FOLDER_PATH).c_str());
+  common_file_create_full_path(common_file_user_path(D_WIISDCARDSYNCFOLDER_IDX));
 #ifdef HAS_LIBMGBA
-  File::SetUserPath(F_GBABIOS_IDX, Config::Get(Config::MAIN_GBA_BIOS_PATH));
-  File::SetUserPath(D_GBASAVES_IDX, Config::Get(Config::MAIN_GBA_SAVES_PATH));
-  File::CreateFullPath(File::GetUserPath(D_GBASAVES_IDX));
+  common_file_set_user_path(F_GBABIOS_IDX, Config::Get(Config::MAIN_GBA_BIOS_PATH).c_str());
+  common_file_set_user_path(D_GBASAVES_IDX, Config::Get(Config::MAIN_GBA_SAVES_PATH).c_str());
+  common_file_create_full_path(common_file_user_path(D_GBASAVES_IDX));
 #endif
 }
 
@@ -132,37 +133,42 @@ void ShutdownControllers()
 
 void CreateDirectories()
 {
-  File::CreateFullPath(File::GetUserPath(D_USER_IDX));
-  File::CreateFullPath(File::GetUserPath(D_CACHE_IDX));
-  File::CreateFullPath(File::GetUserPath(D_COVERCACHE_IDX));
-  File::CreateFullPath(File::GetUserPath(D_CONFIG_IDX));
-  File::CreateFullPath(File::GetUserPath(D_CONFIG_IDX) + GRAPHICSMOD_CONFIG_DIR DIR_SEP);
-  File::CreateFullPath(File::GetUserPath(D_DUMPDSP_IDX));
-  File::CreateFullPath(File::GetUserPath(D_DUMPSSL_IDX));
-  File::CreateFullPath(File::GetUserPath(D_DUMPTEXTURES_IDX));
-  File::CreateFullPath(File::GetUserPath(D_GAMESETTINGS_IDX));
-  File::CreateFullPath(File::GetUserPath(D_GCUSER_IDX));
-  File::CreateFullPath(File::GetUserPath(D_GCUSER_IDX) + USA_DIR DIR_SEP);
-  File::CreateFullPath(File::GetUserPath(D_GCUSER_IDX) + EUR_DIR DIR_SEP);
-  File::CreateFullPath(File::GetUserPath(D_GCUSER_IDX) + JAP_DIR DIR_SEP);
-  File::CreateFullPath(File::GetUserPath(D_TRIUSER_IDX));
-  File::CreateFullPath(File::GetUserPath(D_HIRESTEXTURES_IDX));
-  File::CreateFullPath(File::GetUserPath(D_GRAPHICSMOD_IDX));
-  File::CreateFullPath(File::GetUserPath(D_LOGS_IDX));
-  File::CreateFullPath(File::GetUserPath(D_MAPS_IDX));
-  File::CreateFullPath(File::GetUserPath(D_RETROACHIEVEMENTSCACHE_IDX));
-  File::CreateFullPath(File::GetUserPath(D_ASM_ROOT_IDX));
-  File::CreateFullPath(File::GetUserPath(D_WFSROOT_IDX));
+  common_file_create_full_path(common_file_user_path(D_USER_IDX));
+  common_file_create_full_path(common_file_user_path(D_CACHE_IDX));
+  common_file_create_full_path(common_file_user_path(D_COVERCACHE_IDX));
+  common_file_create_full_path(common_file_user_path(D_CONFIG_IDX));
+  common_file_create_full_path(
+      (std::string(common_file_user_path(D_CONFIG_IDX)) + GRAPHICSMOD_CONFIG_DIR DIR_SEP).c_str());
+  common_file_create_full_path(common_file_user_path(D_DUMPDSP_IDX));
+  common_file_create_full_path(common_file_user_path(D_DUMPSSL_IDX));
+  common_file_create_full_path(common_file_user_path(D_DUMPTEXTURES_IDX));
+  common_file_create_full_path(common_file_user_path(D_GAMESETTINGS_IDX));
+  common_file_create_full_path(common_file_user_path(D_GCUSER_IDX));
+  common_file_create_full_path(
+      (std::string(common_file_user_path(D_GCUSER_IDX)) + USA_DIR DIR_SEP).c_str());
+  common_file_create_full_path(
+      (std::string(common_file_user_path(D_GCUSER_IDX)) + EUR_DIR DIR_SEP).c_str());
+  common_file_create_full_path(
+      (std::string(common_file_user_path(D_GCUSER_IDX)) + JAP_DIR DIR_SEP).c_str());
+  common_file_create_full_path(common_file_user_path(D_TRIUSER_IDX));
+  common_file_create_full_path(common_file_user_path(D_HIRESTEXTURES_IDX));
+  common_file_create_full_path(common_file_user_path(D_GRAPHICSMOD_IDX));
+  common_file_create_full_path(common_file_user_path(D_LOGS_IDX));
+  common_file_create_full_path(common_file_user_path(D_MAPS_IDX));
+  common_file_create_full_path(common_file_user_path(D_RETROACHIEVEMENTSCACHE_IDX));
+  common_file_create_full_path(common_file_user_path(D_ASM_ROOT_IDX));
+  common_file_create_full_path(common_file_user_path(D_WFSROOT_IDX));
 #ifdef ANDROID
   // Disable media scanning in directories with a .nomedia file
-  File::CreateEmptyFile(File::GetUserPath(D_COVERCACHE_IDX) + DIR_SEP NOMEDIA_FILE);
+  common_file_create_empty(
+      (std::string(common_file_user_path(D_COVERCACHE_IDX)) + DIR_SEP NOMEDIA_FILE).c_str());
 #endif
 }
 
 void SetUserDirectory(std::string custom_path)
 {
-  File::CreateFullPath(custom_path + DIR_SEP);
-  File::SetUserPath(D_USER_IDX, std::move(custom_path));
+  common_file_create_full_path((custom_path + DIR_SEP).c_str());
+  common_file_set_user_path(D_USER_IDX, custom_path.c_str());
 }
 
 bool TriggerSTMPowerEvent()

@@ -29,7 +29,7 @@ std::vector<std::string> GetProfilesFromSetting(const std::string& setting, cons
   for (const std::string& setting_choice : setting_choices)
   {
     const std::string path = root + std::string(StripWhitespace(setting_choice));
-    if (File::IsDirectory(path))
+    if (common_file_is_directory(path.c_str()))
     {
       path_list_t files_under_directory;
       path_list_init(&files_under_directory);
@@ -41,7 +41,7 @@ std::vector<std::string> GetProfilesFromSetting(const std::string& setting, cons
     else
     {
       const std::string file_path = path + ".ini";
-      if (File::Exists(file_path))
+      if (common_file_exists(file_path.c_str()))
       {
         result.push_back(file_path);
       }

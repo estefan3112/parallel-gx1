@@ -30,7 +30,7 @@ std::string NativePath(const std::string& wfs_path)
   if (!common_nand_escape_path(wfs_path.c_str(), escaped.data(), escaped.size()))
     escaped[0] = '\0';
   escaped.resize(std::strlen(escaped.c_str()));
-  return File::GetUserPath(D_WFSROOT_IDX) + escaped;
+  return std::string(common_file_user_path(D_WFSROOT_IDX)) + escaped;
 }
 }  // namespace WFS
 
@@ -132,12 +132,12 @@ IPCReply WFSSRVDevice::IOCtl(const IOCtlRequest& request)
         &memory, request.buffer_in + 34, mem_read_u16(&memory, request.buffer_in + 32)));
     const std::string native_path = WFS::NativePath(path);
 
-    if (File::Exists(native_path))
+    if (common_file_exists(native_path.c_str()))
     {
       INFO_LOG(IOS_WFS, "IOCTL_WFS_MKDIR(%s): already exists", path.c_str());
       return_error_code = WFS_EEXIST;
     }
-    else if (!File::CreateDir(native_path))
+    else if (!common_file_create_dir(native_path.c_str()))
     {
       INFO_LOG(IOS_WFS, "IOCTL_WFS_MKDIR(%s): no such file or directory", path.c_str());
       return_error_code = WFS_ENOENT;
@@ -193,19 +193,19 @@ IPCReply WFSSRVDevice::IOCtl(const IOCtlRequest& request)
     const std::string native_path = WFS::NativePath(path);
 
     mem_memset(&memory, 0, request.buffer_out, request.buffer_out_size);
-    if (!File::Exists(native_path))
+    if (!common_file_exists(native_path.c_str()))
     {
       INFO_LOG(IOS_WFS, "IOCTL_WFS_GET_ATTRIBUTES(%s): no such file or directory", path.c_str());
       return_error_code = WFS_ENOENT;
     }
-    else if (File::IsDirectory(native_path))
+    else if (common_file_is_directory(native_path.c_str()))
     {
       INFO_LOG(IOS_WFS, "IOCTL_WFS_GET_ATTRIBUTES(%s): directory", path.c_str());
       mem_write_u32(&memory, 0x80000000, request.buffer_out + 4);
     }
     else
     {
-      const auto size = static_cast<u32>(File::GetSize(native_path));
+      const auto size = static_cast<u32>(common_file_size(native_path.c_str()));
       INFO_LOG(IOS_WFS, "IOCTL_WFS_GET_ATTRIBUTES(%s): file with size %u", path.c_str(), size);
       mem_write_u32(&memory, size, request.buffer_out);
     }
@@ -435,7 +435,7 @@ s32 WFSSRVDevice::Rename(std::string source, std::string dest) const
     return WFS_FILE_IS_OPENED;
 
   // TODO(wfs): Handle other rename failures
-  if (!File::Rename(WFS::NativePath(source), WFS::NativePath(dest)))
+  if (!common_file_rename(WFS::NativePath(source).c_str(), WFS::NativePath(dest).c_str()))
     return WFS_ENOENT;
 
   return IPC_SUCCESS;

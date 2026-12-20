@@ -185,23 +185,24 @@ void CEXIMemoryCard::SetupGciFolder(const Memcard::HeaderData& header_data)
   std::string dir_path;
   const bool migrate = GetGCIFolderPath(m_card_slot, &dir_path);
 
-  const File::FileInfo file_info(dir_path);
-  if (!file_info.Exists())
+  common_file_info_t file_info;
+  common_file_stat(dir_path.c_str(), &file_info);
+  if (!file_info.exists)
   {
     if (migrate)  // first use of memcard folder, migrate automatically
       MigrateFromMemcardFile(dir_path + DIR_SEP, m_card_slot, SConfig::GetInstance().m_region);
     else
-      File::CreateFullPath(dir_path + DIR_SEP);
+      common_file_create_full_path((dir_path + DIR_SEP).c_str());
   }
-  else if (!file_info.IsDirectory())
+  else if (!file_info.is_directory)
   {
-    if (File::Rename(dir_path, dir_path + ".original"))
+    if (common_file_rename(dir_path.c_str(), (dir_path + ".original").c_str()))
     {
       PanicAlert("%s was not a directory, moved to *.original", dir_path.c_str());
       if (migrate)
         MigrateFromMemcardFile(dir_path + DIR_SEP, m_card_slot, SConfig::GetInstance().m_region);
       else
-        File::CreateFullPath(dir_path + DIR_SEP);
+        common_file_create_full_path((dir_path + DIR_SEP).c_str());
     }
     else  // we tried but the user wants to crash
     {

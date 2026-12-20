@@ -82,7 +82,8 @@ void Wiimote::Reset()
   // TODO: This feels sketchy, this needs to properly handle the case where the load and the write
   // happen under different Wii Roots and/or determinism modes.
 
-  std::string eeprom_file = (File::GetUserPath(D_SESSION_WIIROOT_IDX) + "/" + GetName() + ".bin");
+  std::string eeprom_file =
+      (std::string(common_file_user_path(D_SESSION_WIIROOT_IDX)) + "/" + GetName() + ".bin");
   if (m_eeprom_dirty)
   {
     // Write out existing EEPROM
@@ -93,7 +94,7 @@ void Wiimote::Reset()
   }
   m_eeprom = {};
 
-  if (File::Exists(eeprom_file))
+  if (common_file_exists(eeprom_file.c_str()))
   {
     // Read existing EEPROM
     rfile_read_first(eeprom_file.c_str(), m_eeprom.data, EEPROM_FREE_SIZE);
@@ -145,8 +146,8 @@ void Wiimote::Reset()
                                             0x77, 0x88, 0x00, 0x00, 0x2B, 0x01, 0xE8, 0x13};
     memcpy(m_eeprom.unk_2, EEPROM_DATA_16D0, sizeof(EEPROM_DATA_16D0));
 
-    std::string mii_file = File::GetUserPath(D_SESSION_WIIROOT_IDX) + "/mii.bin";
-    if (File::Exists(mii_file))
+    std::string mii_file = std::string(common_file_user_path(D_SESSION_WIIROOT_IDX)) + "/mii.bin";
+    if (common_file_exists(mii_file.c_str()))
     {
       // Import from the existing mii.bin file, if present
       rfile_read_first(mii_file.c_str(), m_eeprom.mii_data_1, sizeof(m_eeprom.mii_data_1));

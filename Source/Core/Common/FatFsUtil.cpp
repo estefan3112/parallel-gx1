@@ -16,6 +16,7 @@
 // clang-format on
 
 #include <retro_atomic.h>
+#include <retro_miscellaneous.h>
 #include "Common/Align.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
@@ -294,32 +295,33 @@ static constexpr u64 GibibytesToBytes(u64 gibibytes)
   return gibibytes * 1024 * 1024 * 1024;
 }
 
-static bool CheckIfFATCompatible(const File::FSTEntry& entry)
+static bool CheckIfFATCompatible(const common_fst_entry_t& entry)
 {
-  if (!entry.isDirectory)
+  if (!entry.is_directory)
     return true;
 
-  if (entry.children.size() > 65536)
+  if (entry.num_children > 65536)
   {
-    ERROR_LOG(COMMON, "Directory %s has too many entries (%" PRIu64 ")", entry.physicalName.c_str(),
-              (u64)entry.children.size());
+    ERROR_LOG(COMMON, "Directory %s has too many entries (%" PRIu64 ")", entry.physical_name,
+              (u64)entry.num_children);
     return false;
   }
 
-  for (const File::FSTEntry& child : entry.children)
+  for (size_t i = 0; i < entry.num_children; i++)
   {
-    const size_t size = UTF8ToUTF16(child.virtualName).size();
+    const common_fst_entry_t& child = entry.children[i];
+    const size_t size = UTF8ToUTF16(child.virtual_name).size();
     if (size > 255)
     {
       ERROR_LOG(COMMON, "Filename %s (in directory %s) is too long (%" PRIu64 ")",
-                child.virtualName.c_str(), entry.physicalName.c_str(), (u64)size);
+                child.virtual_name, entry.physical_name, (u64)size);
       return false;
     }
 
     if (child.size >= GibibytesToBytes(4))
     {
-      ERROR_LOG(COMMON, "File %s (in directory %s) is too large (%" PRIu64 ")",
-                child.virtualName.c_str(), entry.physicalName.c_str(), (u64)child.size);
+      ERROR_LOG(COMMON, "File %s (in directory %s) is too large (%" PRIu64 ")", child.virtual_name,
+                entry.physical_name, (u64)child.size);
       return false;
     }
 
@@ -330,23 +332,24 @@ static bool CheckIfFATCompatible(const File::FSTEntry& entry)
   return true;
 }
 
-static u64 GetSize(const File::FSTEntry& entry)
+static u64 GetSize(const common_fst_entry_t& entry)
 {
-  if (!entry.isDirectory)
+  if (!entry.is_directory)
     return AlignUp(entry.size, MAX_CLUSTER_SIZE);
 
   u64 size = 0;
-  for (const File::FSTEntry& child : entry.children)
+  for (size_t i = 0; i < entry.num_children; i++)
   {
+    const common_fst_entry_t& child = entry.children[i];
     size += 32;
     // For simplicity, assume that all names are LFN.
-    const u64 num_lfn_entries = (UTF8ToUTF16(child.virtualName).size() + 13 - 1) / 13;
+    const u64 num_lfn_entries = (UTF8ToUTF16(child.virtual_name).size() + 13 - 1) / 13;
     size += num_lfn_entries * 32;
   }
   size = AlignUp(size, MAX_CLUSTER_SIZE);
 
-  for (const File::FSTEntry& child : entry.children)
-    size += GetSize(child);
+  for (size_t i = 0; i < entry.num_children; i++)
+    size += GetSize(entry.children[i]);
 
   return size;
 }
@@ -360,13 +363,13 @@ static bool CloseImage(RFILE** image)
 }
 
 // The file entry describes, open in src, copied into the SD image
-static bool PackFile(RFILE* src, const File::FSTEntry& entry, std::vector<u8>& tmp_buffer)
+static bool PackFile(RFILE* src, const common_fst_entry_t& entry, std::vector<u8>& tmp_buffer)
 {
   FIL dst{};
-  const auto open_error_code = f_open(&dst, entry.virtualName.c_str(), FA_CREATE_ALWAYS | FA_WRITE);
+  const auto open_error_code = f_open(&dst, entry.virtual_name, FA_CREATE_ALWAYS | FA_WRITE);
   if (open_error_code != FR_OK)
   {
-    ERROR_LOG(COMMON, "Failed to open file %s in SD image: %s", entry.physicalName.c_str(),
+    ERROR_LOG(COMMON, "Failed to open file %s in SD image: %s", entry.physical_name,
               FatFsErrorToString(open_error_code));
     return false;
   }
@@ -376,14 +379,14 @@ static bool PackFile(RFILE* src, const File::FSTEntry& entry, std::vector<u8>& t
   {
     ERROR_LOG(COMMON,
               "File at %s does not match previously read filesize (%" PRIu64 " != %" PRIu64 ")",
-              entry.physicalName.c_str(), (u64)entry.size, (u64)src_size);
+              entry.physical_name, (u64)entry.size, (u64)src_size);
     return false;
   }
 
   if (entry.size >= GibibytesToBytes(4))
   {
     ERROR_LOG(COMMON, "File at %s is too large to fit into FAT (%" PRIu64 " >= 4GiB)",
-              entry.physicalName.c_str(), (u64)entry.size);
+              entry.physical_name, (u64)entry.size);
     return false;
   }
 
@@ -393,7 +396,7 @@ static bool PackFile(RFILE* src, const File::FSTEntry& entry, std::vector<u8>& t
     u32 chunk_size = static_cast<u32>(size < tmp_buffer.size() ? size : u64(tmp_buffer.size()));
     if (!rfile_read(src, tmp_buffer.data(), chunk_size))
     {
-      ERROR_LOG(COMMON, "Failed to read data from file at %s", entry.physicalName.c_str());
+      ERROR_LOG(COMMON, "Failed to read data from file at %s", entry.physical_name);
       return false;
     }
 
@@ -401,7 +404,7 @@ static bool PackFile(RFILE* src, const File::FSTEntry& entry, std::vector<u8>& t
     const auto write_error_code = f_write(&dst, tmp_buffer.data(), chunk_size, &written_size);
     if (write_error_code != FR_OK)
     {
-      ERROR_LOG(COMMON, "Failed to write file %s to SD image: %s", entry.physicalName.c_str(),
+      ERROR_LOG(COMMON, "Failed to write file %s to SD image: %s", entry.physical_name,
                 FatFsErrorToString(write_error_code));
       return false;
     }
@@ -409,7 +412,7 @@ static bool PackFile(RFILE* src, const File::FSTEntry& entry, std::vector<u8>& t
     if (written_size != chunk_size)
     {
       ERROR_LOG(COMMON, "Failed to write bytes of file %s to SD image (%u != %u)",
-                entry.physicalName.c_str(), written_size, chunk_size);
+                entry.physical_name, written_size, chunk_size);
       return false;
     }
 
@@ -419,7 +422,7 @@ static bool PackFile(RFILE* src, const File::FSTEntry& entry, std::vector<u8>& t
   const auto close_error_code = f_close(&dst);
   if (close_error_code != FR_OK)
   {
-    ERROR_LOG(COMMON, "Failed to close file %s in SD image: %s", entry.physicalName.c_str(),
+    ERROR_LOG(COMMON, "Failed to close file %s in SD image: %s", entry.physical_name,
               FatFsErrorToString(close_error_code));
     return false;
   }
@@ -427,21 +430,21 @@ static bool PackFile(RFILE* src, const File::FSTEntry& entry, std::vector<u8>& t
   return true;
 }
 
-static bool Pack(const File::FSTEntry& entry, bool is_root, std::vector<u8>& tmp_buffer)
+static bool Pack(const common_fst_entry_t& entry, bool is_root, std::vector<u8>& tmp_buffer)
 {
-  if (!entry.isDirectory)
+  if (!entry.is_directory)
   {
-    RFILE* const src = rfile_open(entry.physicalName.c_str(), "rb");
+    RFILE* const src = rfile_open(entry.physical_name, "rb");
     if (!src)
     {
-      ERROR_LOG(COMMON, "Failed to open file %s", entry.physicalName.c_str());
+      ERROR_LOG(COMMON, "Failed to open file %s", entry.physical_name);
       return false;
     }
 
     const bool packed = PackFile(src, entry, tmp_buffer);
     if (!rfile_close(src) && packed)
     {
-      ERROR_LOG(COMMON, "Failed to close file %s", entry.physicalName.c_str());
+      ERROR_LOG(COMMON, "Failed to close file %s", entry.physical_name);
       return false;
     }
     return packed;
@@ -449,26 +452,26 @@ static bool Pack(const File::FSTEntry& entry, bool is_root, std::vector<u8>& tmp
 
   if (!is_root)
   {
-    const auto mkdir_error_code = f_mkdir(entry.virtualName.c_str());
+    const auto mkdir_error_code = f_mkdir(entry.virtual_name);
     if (mkdir_error_code != FR_OK)
     {
-      ERROR_LOG(COMMON, "Failed to make directory %s in SD image: %s", entry.physicalName.c_str(),
+      ERROR_LOG(COMMON, "Failed to make directory %s in SD image: %s", entry.physical_name,
                 FatFsErrorToString(mkdir_error_code));
       return false;
     }
 
-    const auto chdir_error_code = f_chdir(entry.virtualName.c_str());
+    const auto chdir_error_code = f_chdir(entry.virtual_name);
     if (chdir_error_code != FR_OK)
     {
-      ERROR_LOG(COMMON, "Failed to entry directory %s in SD image: %s", entry.physicalName.c_str(),
+      ERROR_LOG(COMMON, "Failed to entry directory %s in SD image: %s", entry.physical_name,
                 FatFsErrorToString(chdir_error_code));
       return false;
     }
   }
 
-  for (const File::FSTEntry& child : entry.children)
+  for (size_t i = 0; i < entry.num_children; i++)
   {
-    if (!Pack(child, false, tmp_buffer))
+    if (!Pack(entry.children[i], false, tmp_buffer))
       return false;
   }
 
@@ -477,7 +480,7 @@ static bool Pack(const File::FSTEntry& entry, bool is_root, std::vector<u8>& tmp
     const auto chdir_up_error_code = f_chdir("..");
     if (chdir_up_error_code != FR_OK)
     {
-      ERROR_LOG(COMMON, "Failed to leave directory %s in SD image: %s", entry.physicalName.c_str(),
+      ERROR_LOG(COMMON, "Failed to leave directory %s in SD image: %s", entry.physical_name,
                 FatFsErrorToString(chdir_up_error_code));
       return false;
     }
@@ -488,21 +491,23 @@ static bool Pack(const File::FSTEntry& entry, bool is_root, std::vector<u8>& tmp
 
 bool SyncSDFolderToSDImage()
 {
-  const std::string source_dir = File::GetUserPath(D_WIISDCARDSYNCFOLDER_IDX);
-  const std::string image_path = File::GetUserPath(F_WIISDCARDIMAGE_IDX);
+  const std::string source_dir = common_file_user_path(D_WIISDCARDSYNCFOLDER_IDX);
+  const std::string image_path = common_file_user_path(F_WIISDCARDIMAGE_IDX);
   if (source_dir.empty() || image_path.empty())
     return false;
 
   INFO_LOG(COMMON, "Starting SD card conversion from folder %s to file %s", source_dir.c_str(),
            image_path.c_str());
 
-  if (!File::IsDirectory(source_dir))
+  if (!common_file_is_directory(source_dir.c_str()))
   {
     ERROR_LOG(COMMON, "%s is not a directory, not converting", source_dir.c_str());
     return false;
   }
 
-  File::FSTEntry root = File::ScanDirectoryTree(source_dir, true);
+  common_fst_entry_t root;
+  common_file_scan_directory_tree(source_dir.c_str(), true, &root);
+  Common::ScopeGuard root_guard{[&root] { common_fst_entry_free(&root); }};
   if (!CheckIfFATCompatible(root))
     return false;
 
@@ -525,8 +530,10 @@ bool SyncSDFolderToSDImage()
   s_callbacks = &callbacks;
   Common::ScopeGuard callbacks_guard{[] { s_callbacks = nullptr; }};
 
-  const std::string temp_image_path = File::GetTempFilenameForAtomicWrite(image_path);
-  RFILE* image = rfile_open(temp_image_path.c_str(), "w+b");
+  char temp_image_path[PATH_MAX_LENGTH];
+  if (!common_file_temp_name(image_path.c_str(), temp_image_path, sizeof(temp_image_path)))
+    return false;
+  RFILE* image = rfile_open(temp_image_path, "w+b");
   if (!image)
   {
     ERROR_LOG(COMMON, "Failed to create or overwrite SD image at %s", image_path.c_str());
@@ -537,7 +544,7 @@ bool SyncSDFolderToSDImage()
   // delete temp file in failure case
   Common::ScopeGuard image_delete_guard{[&] {
     CloseImage(&image);
-    File::Delete(temp_image_path);
+    common_file_delete(temp_image_path);
   }};
 
   if (!rfile_truncate(image, size))
@@ -577,7 +584,7 @@ bool SyncSDFolderToSDImage()
   if (!Pack(root, true, tmp_buffer))
   {
     ERROR_LOG(COMMON, "Failed to pack folder %s to SD image at %s", source_dir.c_str(),
-              temp_image_path.c_str());
+              temp_image_path);
     return false;
   }
 
@@ -585,13 +592,13 @@ bool SyncSDFolderToSDImage()
 
   if (!CloseImage(&image))
   {
-    ERROR_LOG(COMMON, "Failed to close SD image at %s", temp_image_path.c_str());
+    ERROR_LOG(COMMON, "Failed to close SD image at %s", temp_image_path);
     return false;
   }
 
-  if (!File::Rename(temp_image_path, image_path))
+  if (!common_file_rename(temp_image_path, image_path.c_str()))
   {
-    ERROR_LOG(COMMON, "Failed to rename SD image from %s to %s", temp_image_path.c_str(),
+    ERROR_LOG(COMMON, "Failed to rename SD image from %s to %s", temp_image_path,
               image_path.c_str());
     return false;
   }
@@ -677,7 +684,7 @@ static bool Unpack(const std::string& path, bool is_directory, const char* name,
     return true;
   }
 
-  if (!File::CreateDir(path))
+  if (!common_file_create_dir(path.c_str()))
   {
     ERROR_LOG(COMMON, "Failed to create directory %s", path.c_str());
     return false;
@@ -766,8 +773,8 @@ static bool Unpack(const std::string& path, bool is_directory, const char* name,
 
 bool SyncSDImageToSDFolder()
 {
-  const std::string image_path = File::GetUserPath(F_WIISDCARDIMAGE_IDX);
-  const std::string target_dir = File::GetUserPath(D_WIISDCARDSYNCFOLDER_IDX);
+  const std::string image_path = common_file_user_path(F_WIISDCARDIMAGE_IDX);
+  const std::string target_dir = common_file_user_path(D_WIISDCARDSYNCFOLDER_IDX);
   if (image_path.empty() || target_dir.empty())
     return false;
 
@@ -809,16 +816,19 @@ bool SyncSDImageToSDFolder()
 
   // Most systems don't offer atomic directory renaming, so it's simpler to directly work on the
   // actual one and rollback if needed.
-  const bool target_dir_exists = File::IsDirectory(target_dir);
-  const std::string backup_target_dir_without_slash =
-      File::GetTempFilenameForAtomicWrite(target_dir_without_slash);
+  const bool target_dir_exists = common_file_is_directory(target_dir.c_str());
+  char backup_target_dir_without_slash[PATH_MAX_LENGTH];
+  if (!common_file_temp_name(target_dir_without_slash.c_str(), backup_target_dir_without_slash,
+                             sizeof(backup_target_dir_without_slash)))
+  {
+    return false;
+  }
 
   if (target_dir_exists)
   {
-    if (!File::Rename(target_dir_without_slash, backup_target_dir_without_slash))
+    if (!common_file_rename(target_dir_without_slash.c_str(), backup_target_dir_without_slash))
     {
-      ERROR_LOG(COMMON, "Failed to move old SD folder to %s",
-                backup_target_dir_without_slash.c_str());
+      ERROR_LOG(COMMON, "Failed to move old SD folder to %s", backup_target_dir_without_slash);
       return false;
     }
   }
@@ -827,16 +837,16 @@ bool SyncSDImageToSDFolder()
   if (!Unpack(target_dir_without_slash, true, "", tmp_buffer))
   {
     ERROR_LOG(COMMON, "Failed to unpack SD image %s to %s", image_path.c_str(), target_dir.c_str());
-    File::DeleteDirRecursively(target_dir_without_slash);
+    common_file_delete_dir_recursively(target_dir_without_slash.c_str());
     if (target_dir_exists)
-      File::Rename(backup_target_dir_without_slash, target_dir_without_slash);
+      common_file_rename(backup_target_dir_without_slash, target_dir_without_slash.c_str());
     return false;
   }
 
   unmount_guard.Exit();  // unmount before closing the image
 
   if (target_dir_exists)
-    File::DeleteDirRecursively(backup_target_dir_without_slash);
+    common_file_delete_dir_recursively(backup_target_dir_without_slash);
 
   // even if this fails the conversion has already succeeded, so we still return true
   if (!CloseImage(&image))

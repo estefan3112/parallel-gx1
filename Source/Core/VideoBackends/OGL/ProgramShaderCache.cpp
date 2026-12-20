@@ -397,7 +397,7 @@ bool ProgramShaderCache::CheckShaderCompileResult(GLuint id, GLenum type, std::s
       dump += common_scm_rev_str();
       dump += "\nVideo Backend: ";
       dump += g_video_backend->GetDisplayName();
-      File::WriteStringToFile(filename, dump);
+      common_file_write_string(filename.c_str(), dump.data(), dump.size());
 
       PanicAlert("Failed to compile %s shader: %s\n"
                  "Debug info (%s, %s, %s):\n%s",
@@ -444,7 +444,7 @@ bool ProgramShaderCache::CheckProgramLinkResult(GLuint id, std::string_view vcod
       dump += common_scm_rev_str();
       dump += "\nVideo Backend: ";
       dump += g_video_backend->GetDisplayName();
-      File::WriteStringToFile(filename, dump);
+      common_file_write_string(filename.c_str(), dump.data(), dump.size());
 
       PanicAlert("Failed to link shaders: %s\n"
                  "Debug info (%s, %s, %s):\n%s",

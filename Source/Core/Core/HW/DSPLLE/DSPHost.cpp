@@ -127,13 +127,13 @@ static bool LoadDSPRom(u16* rom, const std::string& filename, u32 size_in_bytes)
 
 static bool FillDSPInitOptions(DSPInitOptions* opts, u16* irom, u16* coef)
 {
-  std::string irom_file = File::GetUserPath(D_GCUSER_IDX) + DSP_IROM;
-  std::string coef_file = File::GetUserPath(D_GCUSER_IDX) + DSP_COEF;
+  std::string irom_file = std::string(common_file_user_path(D_GCUSER_IDX)) + DSP_IROM;
+  std::string coef_file = std::string(common_file_user_path(D_GCUSER_IDX)) + DSP_COEF;
 
-  if (!File::Exists(irom_file))
-    irom_file = File::GetSysDirectory() + GC_SYS_DIR DIR_SEP DSP_IROM;
-  if (!File::Exists(coef_file))
-    coef_file = File::GetSysDirectory() + GC_SYS_DIR DIR_SEP DSP_COEF;
+  if (!common_file_exists(irom_file.c_str()))
+    irom_file = std::string(common_file_sys_directory()) + GC_SYS_DIR DIR_SEP DSP_IROM;
+  if (!common_file_exists(coef_file.c_str()))
+    coef_file = std::string(common_file_sys_directory()) + GC_SYS_DIR DIR_SEP DSP_COEF;
 
   if (!LoadDSPRom(irom, irom_file, DSP_IROM_BYTE_SIZE))
     return false;
@@ -149,7 +149,7 @@ static bool FillDSPInitOptions(DSPInitOptions* opts, u16* irom, u16* coef)
 #endif
 
   if (Config::Get(Config::MAIN_DSP_CAPTURE_LOG))
-    opts->capture_path = File::GetUserPath(D_DUMPDSP_IDX) + "dsp.pcap";
+    opts->capture_path = std::string(common_file_user_path(D_DUMPDSP_IDX)) + "dsp.pcap";
 
   return true;
 }

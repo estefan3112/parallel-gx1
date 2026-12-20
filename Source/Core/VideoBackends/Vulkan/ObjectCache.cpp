@@ -681,7 +681,7 @@ bool ObjectCache::LoadPipelineCache()
   if (reader.invalid)
   {
     // Don't use this data. In fact, we should delete it to prevent it from being used next time.
-    File::Delete(m_pipeline_cache_filename);
+    common_file_delete(m_pipeline_cache_filename.c_str());
     return CreatePipelineCache();
   }
   if (reader.count == 1 && reader.result == VK_SUCCESS)
