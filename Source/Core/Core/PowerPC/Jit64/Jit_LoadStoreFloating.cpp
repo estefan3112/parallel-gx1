@@ -9,7 +9,6 @@
 #include "Core/PowerPC/Jit64/RegCache/JitRegCache.h"
 #include "Core/PowerPC/Jit64Common/Jit64Constants.h"
 
-using namespace Gen;
 
 // TODO: Add peephole optimizations for multiple consecutive lfd/lfs/stfd/stfs since they are so
 // common,
@@ -36,7 +35,7 @@ void Jit64::lfXXX(UGeckoInstruction inst)
 
   if (update && jo.memcheck)
   {
-    MOV(32, R(RSCRATCH2), addr);
+    common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH2), addr);
     addr = RCOpArg::R(RSCRATCH2);
   }
   if (indexed)
@@ -45,18 +44,19 @@ void Jit64::lfXXX(UGeckoInstruction inst)
     RegCache::Realize(Rb);
     if (update)
     {
-      ADD(32, addr, Rb);
+      common_x64_add(&m_code.emit, 32, addr, Rb);
     }
     else
     {
-      MOV_sum(32, RSCRATCH2, a ? addr.Location() : Imm32(0), Rb);
+      common_x64_mov_sum(&m_code.emit, 32, RSCRATCH2, a ? addr.Location() : common_x64_imm32(0),
+                         Rb);
       addr = RCOpArg::R(RSCRATCH2);
     }
   }
   else
   {
     if (update)
-      ADD(32, addr, Imm32((s32)(s16)inst.SIMM_16));
+      common_x64_add(&m_code.emit, 32, addr, common_x64_imm32((s32)(s16)inst.SIMM_16));
     else
       offset = (s16)inst.SIMM_16;
   }
@@ -75,14 +75,14 @@ void Jit64::lfXXX(UGeckoInstruction inst)
   }
   else
   {
-    MOVQ_xmm(XMM0, R(RSCRATCH));
-    MOVSD(Rd, R(XMM0));
+    common_x64_movq_xmm_rm(&m_code.emit, XMM0, common_x64_r(RSCRATCH));
+    common_x64_movsd_rm(&m_code.emit, Rd, common_x64_r(XMM0));
   }
   if (update && jo.memcheck)
   {
     RCX64Reg Ra = gpr.Bind(a, RCMode::Write);
     RegCache::Realize(Ra);
-    MOV(32, Ra, addr);
+    common_x64_mov(&m_code.emit, 32, Ra, addr);
   }
 }
 
@@ -109,15 +109,15 @@ void Jit64::stfXXX(UGeckoInstruction inst)
     {
       RCOpArg Rs = fpr.Use(s, RCMode::Read);
       RegCache::Realize(Rs);
-      CVTSD2SS(XMM0, Rs);
-      MOVD_xmm(R(RSCRATCH), XMM0);
+      common_x64_cvtsd2ss(&m_code.emit, XMM0, Rs);
+      common_x64_movd_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), XMM0);
     }
     else
     {
       RCX64Reg Rs = fpr.Bind(s, RCMode::Read);
       RegCache::Realize(Rs);
-      MOVAPD(XMM0, Rs);
-      CALL(asm_routines.cdts);
+      common_x64_movapd_rm(&m_code.emit, XMM0, Rs);
+      common_x64_call(&m_code.emit, asm_routines.cdts);
     }
   }
   else
@@ -125,16 +125,16 @@ void Jit64::stfXXX(UGeckoInstruction inst)
     RCOpArg Rs = fpr.Use(s, RCMode::Read);
     RegCache::Realize(Rs);
     if (Rs.IsSimpleReg())
-      MOVQ_xmm(R(RSCRATCH), Rs.GetSimpleReg());
+      common_x64_movq_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), Rs.GetSimpleReg());
     else
-      MOV(64, R(RSCRATCH), Rs);
+      common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH), Rs);
   }
 
   if (!indexed && (!a || gpr.IsImm(a)))
   {
     u32 addr = (a ? gpr.Imm32(a) : 0) + imm;
-    bool exception =
-        WriteToConstAddress(accessSize, R(RSCRATCH), addr, CallerSavedRegistersInUse(), update);
+    bool exception = WriteToConstAddress(accessSize, common_x64_r(RSCRATCH), addr,
+                                         CallerSavedRegistersInUse(), update);
 
     if (update)
     {
@@ -147,7 +147,7 @@ void Jit64::stfXXX(UGeckoInstruction inst)
         RCOpArg Ra = gpr.RevertableBind(a, RCMode::Write);
         RegCache::Realize(Ra);
         MemoryExceptionCheck();
-        MOV(32, Ra, Imm32(addr));
+        common_x64_mov(&m_code.emit, 32, Ra, common_x64_imm32(addr));
       }
     }
     return;
@@ -160,18 +160,18 @@ void Jit64::stfXXX(UGeckoInstruction inst)
   {
     RCOpArg Rb = gpr.Use(b, RCMode::Read);
     RegCache::Realize(Rb);
-    MOV_sum(32, RSCRATCH2, a ? Ra.Location() : Imm32(0), Rb);
+    common_x64_mov_sum(&m_code.emit, 32, RSCRATCH2, a ? Ra.Location() : common_x64_imm32(0), Rb);
   }
   else
   {
     if (update)
     {
-      MOV_sum(32, RSCRATCH2, Ra, Imm32(imm));
+      common_x64_mov_sum(&m_code.emit, 32, RSCRATCH2, Ra, common_x64_imm32(imm));
     }
     else
     {
       offset = imm;
-      MOV(32, R(RSCRATCH2), Ra);
+      common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH2), Ra);
     }
   }
 
@@ -183,7 +183,7 @@ void Jit64::stfXXX(UGeckoInstruction inst)
   SafeWriteRegToReg(RSCRATCH, RSCRATCH2, accessSize, offset, registersInUse);
 
   if (update)
-    MOV(32, Ra, R(RSCRATCH2));
+    common_x64_mov(&m_code.emit, 32, Ra, common_x64_r(RSCRATCH2));
 }
 
 // This one is a little bit weird; it stores the low 32 bits of a double without converting it
@@ -201,11 +201,11 @@ void Jit64::stfiwx(UGeckoInstruction inst)
   RCOpArg Rs = fpr.Use(s, RCMode::Read);
   RegCache::Realize(Ra, Rb, Rs);
 
-  MOV_sum(32, RSCRATCH2, Ra, Rb);
+  common_x64_mov_sum(&m_code.emit, 32, RSCRATCH2, Ra, Rb);
 
   if (Rs.IsSimpleReg())
-    MOVD_xmm(R(RSCRATCH), Rs.GetSimpleReg());
+    common_x64_movd_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), Rs.GetSimpleReg());
   else
-    MOV(32, R(RSCRATCH), Rs);
+    common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH), Rs);
   SafeWriteRegToReg(RSCRATCH, RSCRATCH2, 32, 0, CallerSavedRegistersInUse());
 }

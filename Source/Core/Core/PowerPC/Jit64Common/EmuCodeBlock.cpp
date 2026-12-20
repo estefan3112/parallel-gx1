@@ -20,26 +20,27 @@
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
 
-using namespace Gen;
 
 namespace
 {
-OpArg SwapImmediate(int access_size, const OpArg& reg_value)
+x64_oparg_t SwapImmediate(int access_size, const x64_oparg_t& reg_value)
 {
   if (access_size == 32)
-    return Imm32(Common::swap32(reg_value.Imm32()));
+    return common_x64_imm32(Common::swap32(common_x64_oparg_imm32(reg_value)));
 
   if (access_size == 16)
-    return Imm16(Common::swap16(reg_value.Imm16()));
+    return common_x64_imm16(Common::swap16(common_x64_oparg_imm16(reg_value)));
 
-  return Imm8(reg_value.Imm8());
+  return common_x64_imm8(common_x64_oparg_imm8(reg_value));
 }
 
-OpArg FixImmediate(int access_size, OpArg arg)
+x64_oparg_t FixImmediate(int access_size, x64_oparg_t arg)
 {
-  if (arg.IsImm())
+  if (common_x64_oparg_is_imm(arg))
   {
-    arg = access_size == 8 ? arg.AsImm8() : access_size == 16 ? arg.AsImm16() : arg.AsImm32();
+    arg = access_size == 8  ? common_x64_oparg_as_imm8(arg) :
+          access_size == 16 ? common_x64_oparg_as_imm16(arg) :
+                              common_x64_oparg_as_imm32(arg);
   }
   return arg;
 }
@@ -59,8 +60,8 @@ void EmuCodeBlock::MemoryExceptionCheck()
   {
     if (js.trampolineExceptionHandler)
     {
-      TEST(32, PPCSTATE(Exceptions), Gen::Imm32(EXCEPTION_DSI));
-      J_CC(CC_NZ, js.trampolineExceptionHandler);
+      common_x64_test(&m_code.emit, 32, PPCSTATE(Exceptions), common_x64_imm32(EXCEPTION_DSI));
+      common_x64_j_cc_to(&m_code.emit, CC_NZ, js.trampolineExceptionHandler);
     }
     return;
   }
@@ -70,111 +71,119 @@ void EmuCodeBlock::MemoryExceptionCheck()
   // exception check.
   if (m_jit.jo.memcheck && !js.fastmemLoadStore && !js.fixupExceptionHandler)
   {
-    TEST(32, PPCSTATE(Exceptions), Gen::Imm32(EXCEPTION_DSI));
-    js.exceptionHandler = J_CC(Gen::CC_NZ, Jump::Near);
+    common_x64_test(&m_code.emit, 32, PPCSTATE(Exceptions), common_x64_imm32(EXCEPTION_DSI));
+    js.exceptionHandler = common_x64_j_cc(&m_code.emit, CC_NZ, X64_JUMP_NEAR);
     js.fixupExceptionHandler = true;
   }
 }
 
 void EmuCodeBlock::SwitchToFarCode()
 {
-  m_near_code = GetWritableCodePtr();
-  m_near_code_end = GetWritableCodeEnd();
-  m_near_code_write_failed = HasWriteFailed();
-  SetCodePtr(m_far_code.GetWritableCodePtr(), m_far_code.GetWritableCodeEnd(),
-             m_far_code.HasWriteFailed());
+  m_near_code = m_code.emit.code;
+  m_near_code_end = m_code.emit.code_end;
+  m_near_code_write_failed = m_code.emit.write_failed;
+  common_x64_block_set_code_ptr(&m_code, m_far_code.m_code.emit.code,
+                                m_far_code.m_code.emit.code_end,
+                                m_far_code.m_code.emit.write_failed);
 }
 
 void EmuCodeBlock::SwitchToNearCode()
 {
-  m_far_code.SetCodePtr(GetWritableCodePtr(), GetWritableCodeEnd(), HasWriteFailed());
-  SetCodePtr(m_near_code, m_near_code_end, m_near_code_write_failed);
+  common_x64_block_set_code_ptr(&m_far_code.m_code, m_code.emit.code, m_code.emit.code_end,
+                                m_code.emit.write_failed);
+  common_x64_block_set_code_ptr(&m_code, m_near_code, m_near_code_end, m_near_code_write_failed);
 }
 
 void EmuCodeBlock::FlushPCBeforeSlowAccess()
 {
   // PC is used by memory watchpoints (if enabled), profiling where to insert gather pipe
   // interrupt checks, and printing accurate PC locations in debug logs.
-  MOV(32, PPCSTATE(pc), Imm32(m_jit.js.compilerPC));
+  common_x64_mov(&m_code.emit, 32, PPCSTATE(pc), common_x64_imm32(m_jit.js.compilerPC));
 }
 
-FixupBranch EmuCodeBlock::BATAddressLookup(X64Reg addr, X64Reg tmp, const void* bat_table)
+x64_fixup_branch_t EmuCodeBlock::BATAddressLookup(X64Reg addr, X64Reg tmp, const void* bat_table)
 {
-  MOV(64, R(tmp), ImmPtr(bat_table));
-  SHR(32, R(addr), Imm8(PowerPC::BAT_INDEX_SHIFT));
-  MOV(32, R(addr), MComplex(tmp, addr, SCALE_4, 0));
-  BT(32, R(addr), Imm8(MathUtil::IntLog2(PowerPC::BAT_MAPPED_BIT)));
+  common_x64_mov(&m_code.emit, 64, common_x64_r(tmp), common_x64_imm_ptr(bat_table));
+  common_x64_shr(&m_code.emit, 32, common_x64_r(addr), common_x64_imm8(PowerPC::BAT_INDEX_SHIFT));
+  common_x64_mov(&m_code.emit, 32, common_x64_r(addr), common_x64_mcomplex(tmp, addr, SCALE_4, 0));
+  common_x64_bt(&m_code.emit, 32, common_x64_r(addr),
+                common_x64_imm8(MathUtil::IntLog2(PowerPC::BAT_MAPPED_BIT)));
 
-  return J_CC(CC_NC, m_far_code.Enabled() ? Jump::Near : Jump::Short);
+  return common_x64_j_cc(&m_code.emit, CC_NC,
+                         m_far_code.Enabled() ? X64_JUMP_NEAR : X64_JUMP_SHORT);
 }
 
-FixupBranch EmuCodeBlock::CheckIfSafeAddress(const OpArg& reg_value, X64Reg reg_addr,
-                                             BitSet32 registers_in_use)
+x64_fixup_branch_t EmuCodeBlock::CheckIfSafeAddress(const x64_oparg_t& reg_value, X64Reg reg_addr,
+                                                    BitSet32 registers_in_use)
 {
   registers_in_use[reg_addr] = true;
-  if (reg_value.IsSimpleReg())
-    registers_in_use[reg_value.GetSimpleReg()] = true;
+  if (common_x64_oparg_is_simple_reg(reg_value))
+    registers_in_use[common_x64_oparg_get_simple_reg(reg_value)] = true;
 
   // Get ourselves two free registers
   if (registers_in_use[RSCRATCH])
-    PUSH(RSCRATCH);
+    common_x64_push_r(&m_code.emit, RSCRATCH);
   if (registers_in_use[RSCRATCH_EXTRA])
-    PUSH(RSCRATCH_EXTRA);
+    common_x64_push_r(&m_code.emit, RSCRATCH_EXTRA);
 
   if (reg_addr != RSCRATCH_EXTRA)
-    MOV(32, R(RSCRATCH_EXTRA), R(reg_addr));
+    common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH_EXTRA), common_x64_r(reg_addr));
 
   // Perform lookup to see if we can use fast path.
-  MOV(64, R(RSCRATCH), ImmPtr(m_jit.m_mmu.dbat_table));
-  SHR(32, R(RSCRATCH_EXTRA), Imm8(PowerPC::BAT_INDEX_SHIFT));
-  TEST(32, MComplex(RSCRATCH, RSCRATCH_EXTRA, SCALE_4, 0), Imm32(PowerPC::BAT_PHYSICAL_BIT));
+  common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH),
+                 common_x64_imm_ptr(m_jit.m_mmu.dbat_table));
+  common_x64_shr(&m_code.emit, 32, common_x64_r(RSCRATCH_EXTRA),
+                 common_x64_imm8(PowerPC::BAT_INDEX_SHIFT));
+  common_x64_test(&m_code.emit, 32, common_x64_mcomplex(RSCRATCH, RSCRATCH_EXTRA, SCALE_4, 0),
+                  common_x64_imm32(PowerPC::BAT_PHYSICAL_BIT));
 
   if (registers_in_use[RSCRATCH_EXTRA])
-    POP(RSCRATCH_EXTRA);
+    common_x64_pop_r(&m_code.emit, RSCRATCH_EXTRA);
   if (registers_in_use[RSCRATCH])
-    POP(RSCRATCH);
+    common_x64_pop_r(&m_code.emit, RSCRATCH);
 
-  return J_CC(CC_Z, m_far_code.Enabled() ? Jump::Near : Jump::Short);
+  return common_x64_j_cc(&m_code.emit, CC_Z, m_far_code.Enabled() ? X64_JUMP_NEAR : X64_JUMP_SHORT);
 }
 
-void EmuCodeBlock::UnsafeWriteRegToReg(OpArg reg_value, X64Reg reg_addr, int accessSize, s32 offset,
-                                       bool swap, MovInfo* info)
+void EmuCodeBlock::UnsafeWriteRegToReg(x64_oparg_t reg_value, X64Reg reg_addr, int accessSize,
+                                       s32 offset, bool swap, x64_mov_info_t* info)
 {
   if (info)
   {
-    info->address = GetWritableCodePtr();
-    info->nonAtomicSwapStore = false;
+    info->address = m_code.emit.code;
+    info->non_atomic_swap_store = false;
   }
 
-  OpArg dest = MComplex(RMEM, reg_addr, SCALE_1, offset);
-  if (reg_value.IsImm())
+  x64_oparg_t dest = common_x64_mcomplex(RMEM, reg_addr, SCALE_1, offset);
+  if (common_x64_oparg_is_imm(reg_value))
   {
     if (swap)
       reg_value = SwapImmediate(accessSize, reg_value);
-    MOV(accessSize, dest, reg_value);
+    common_x64_mov(&m_code.emit, accessSize, dest, reg_value);
   }
   else if (swap)
   {
-    SwapAndStore(accessSize, dest, reg_value.GetSimpleReg(), info);
+    common_x64_swap_and_store(&m_code.emit, accessSize, dest,
+                              common_x64_oparg_get_simple_reg(reg_value), info);
   }
   else
   {
-    MOV(accessSize, dest, reg_value);
+    common_x64_mov(&m_code.emit, accessSize, dest, reg_value);
   }
 }
 
-void EmuCodeBlock::UnsafeWriteRegToReg(Gen::X64Reg reg_value, Gen::X64Reg reg_addr, int accessSize,
-                                       s32 offset, bool swap, Gen::MovInfo* info)
+void EmuCodeBlock::UnsafeWriteRegToReg(X64Reg reg_value, X64Reg reg_addr, int accessSize,
+                                       s32 offset, bool swap, x64_mov_info_t* info)
 {
-  UnsafeWriteRegToReg(R(reg_value), reg_addr, accessSize, offset, swap, info);
+  UnsafeWriteRegToReg(common_x64_r(reg_value), reg_addr, accessSize, offset, swap, info);
 }
 
-bool EmuCodeBlock::UnsafeLoadToReg(X64Reg reg_value, OpArg opAddress, int accessSize, s32 offset,
-                                   bool signExtend, MovInfo* info)
+bool EmuCodeBlock::UnsafeLoadToReg(X64Reg reg_value, x64_oparg_t opAddress, int accessSize,
+                                   s32 offset, bool signExtend, x64_mov_info_t* info)
 {
   bool offsetAddedToAddress = false;
-  OpArg memOperand;
-  if (opAddress.IsSimpleReg())
+  x64_oparg_t memOperand = {};
+  if (common_x64_oparg_is_simple_reg(opAddress))
   {
     // Deal with potential wraparound.  (This is just a heuristic, and it would
     // be more correct to actually mirror the first page at the end, but the
@@ -187,34 +196,37 @@ bool EmuCodeBlock::UnsafeLoadToReg(X64Reg reg_value, OpArg opAddress, int access
       // This method can potentially clobber the address if it shares a register
       // with the load target. In this case we can just subtract offset from the
       // register (see Jit64 for this implementation).
-      offsetAddedToAddress = (reg_value == opAddress.GetSimpleReg());
+      offsetAddedToAddress = (reg_value == common_x64_oparg_get_simple_reg(opAddress));
 
-      LEA(32, reg_value, MDisp(opAddress.GetSimpleReg(), offset));
-      opAddress = R(reg_value);
+      common_x64_lea(&m_code.emit, 32, reg_value,
+                     common_x64_mdisp(common_x64_oparg_get_simple_reg(opAddress), offset));
+      opAddress = common_x64_r(reg_value);
       offset = 0;
     }
-    memOperand = MComplex(RMEM, opAddress.GetSimpleReg(), SCALE_1, offset);
+    memOperand =
+        common_x64_mcomplex(RMEM, common_x64_oparg_get_simple_reg(opAddress), SCALE_1, offset);
   }
-  else if (opAddress.IsImm())
+  else if (common_x64_oparg_is_imm(opAddress))
   {
-    MOV(32, R(reg_value), Imm32((u32)(opAddress.Imm32() + offset)));
-    memOperand = MRegSum(RMEM, reg_value);
+    common_x64_mov(&m_code.emit, 32, common_x64_r(reg_value),
+                   common_x64_imm32((u32)(common_x64_oparg_imm32(opAddress) + offset)));
+    memOperand = common_x64_mreg_sum(RMEM, reg_value);
   }
   else
   {
-    MOV(32, R(reg_value), opAddress);
-    memOperand = MComplex(RMEM, reg_value, SCALE_1, offset);
+    common_x64_mov(&m_code.emit, 32, common_x64_r(reg_value), opAddress);
+    memOperand = common_x64_mcomplex(RMEM, reg_value, SCALE_1, offset);
   }
 
-  LoadAndSwap(accessSize, reg_value, memOperand, signExtend, info);
+  common_x64_load_and_swap(&m_code.emit, accessSize, reg_value, memOperand, signExtend, info);
   return offsetAddedToAddress;
 }
 
 // The load from a MMIO register into dst_reg, extended to 32 bits: a constant, a load from the
 // register's backing memory, or a call to its read function.
 template <typename T, typename M>
-static void MMIOLoad(Core::System* system, Gen::X64CodeBlock* code, BitSet32 registers_in_use,
-                     Gen::X64Reg dst_reg, u32 address, bool sign_extend, const M& m)
+static void MMIOLoad(Core::System* system, x64_emitter_t* emit, BitSet32 registers_in_use,
+                     X64Reg dst_reg, u32 address, bool sign_extend, const M& m)
 {
   const int sbits = 8 * sizeof(T);
   const u32 all_ones = (1ULL << sbits) - 1;
@@ -228,63 +240,63 @@ static void MMIOLoad(Core::System* system, Gen::X64CodeBlock* code, BitSet32 reg
     u32 value = m.value;
     if (sign_extend && sbits < 32 && (value & (1u << (sbits - 1))))
       value |= ~all_ones;
-    code->MOV(32, R(dst_reg), Gen::Imm32(value));
+    common_x64_mov(emit, 32, common_x64_r(dst_reg), common_x64_imm32(value));
     return;
   }
   case MMIO_HANDLER_DIRECT:
-    code->MOV(64, R(RSCRATCH), ImmPtr(m.ptr));
+    common_x64_mov(emit, 64, common_x64_r(RSCRATCH), common_x64_imm_ptr(m.ptr));
     // If we do not need to mask, we can do the sign extend while loading from memory. If masking
     // is required, we have to first zero extend, then mask, then sign extend if needed (1 instr
     // vs. 2/3).
     if ((all_ones & m.mask) == all_ones)
     {
       if (sign_extend)
-        code->MOVSX(32, sbits, dst_reg, MatR(RSCRATCH));
+        common_x64_movsx(emit, 32, sbits, dst_reg, common_x64_mat_r(RSCRATCH));
       else
-        code->MOVZX(32, sbits, dst_reg, MatR(RSCRATCH));
+        common_x64_movzx(emit, 32, sbits, dst_reg, common_x64_mat_r(RSCRATCH));
     }
     else
     {
-      code->MOVZX(32, sbits, dst_reg, MatR(RSCRATCH));
-      code->AND(32, R(dst_reg), Imm32(m.mask));
+      common_x64_movzx(emit, 32, sbits, dst_reg, common_x64_mat_r(RSCRATCH));
+      common_x64_and(emit, 32, common_x64_r(dst_reg), common_x64_imm32(m.mask));
       if (sign_extend)
-        code->MOVSX(32, sbits, dst_reg, R(dst_reg));
+        common_x64_movsx(emit, 32, sbits, dst_reg, common_x64_r(dst_reg));
     }
     return;
   default:
-    code->ABI_PushRegistersAndAdjustStack(registers_in_use, 0);
-    code->ABI_CallFunctionPPC(m.fn, system, reinterpret_cast<const void*>(m.ctx), address);
-    code->ABI_PopRegistersAndAdjustStack(registers_in_use, 0);
+    common_x64_abi_push_registers_and_adjust_stack(emit, registers_in_use.m_val, 0, 0);
+    common_x64_abi_call_function_ppc(emit, (const void*)m.fn, system,
+                                     reinterpret_cast<const void*>(m.ctx), address);
+    common_x64_abi_pop_registers_and_adjust_stack(emit, registers_in_use.m_val, 0, 0);
     if (sign_extend)
-      code->MOVSX(32, sbits, dst_reg, R(ABI_RETURN));
+      common_x64_movsx(emit, 32, sbits, dst_reg, common_x64_r(ABI_RETURN));
     else
-      code->MOVZX(32, sbits, dst_reg, R(ABI_RETURN));
+      common_x64_movzx(emit, 32, sbits, dst_reg, common_x64_r(ABI_RETURN));
     return;
   }
 }
 
-void EmuCodeBlock::MMIOLoadToReg(mmio_mapping_t* mmio, Gen::X64Reg reg_value,
-                                 BitSet32 registers_in_use, u32 address, int access_size,
-                                 bool sign_extend)
+void EmuCodeBlock::MMIOLoadToReg(mmio_mapping_t* mmio, X64Reg reg_value, BitSet32 registers_in_use,
+                                 u32 address, int access_size, bool sign_extend)
 {
   switch (access_size)
   {
   case 8:
-    MMIOLoad<u8>(&m_jit.m_system, this, registers_in_use, reg_value, address, sign_extend,
+    MMIOLoad<u8>(&m_jit.m_system, &m_code.emit, registers_in_use, reg_value, address, sign_extend,
                  *mmio_read8_method(mmio, address));
     break;
   case 16:
-    MMIOLoad<u16>(&m_jit.m_system, this, registers_in_use, reg_value, address, sign_extend,
+    MMIOLoad<u16>(&m_jit.m_system, &m_code.emit, registers_in_use, reg_value, address, sign_extend,
                   *mmio_read16_method(mmio, address));
     break;
   case 32:
-    MMIOLoad<u32>(&m_jit.m_system, this, registers_in_use, reg_value, address, sign_extend,
+    MMIOLoad<u32>(&m_jit.m_system, &m_code.emit, registers_in_use, reg_value, address, sign_extend,
                   *mmio_read32_method(mmio, address));
     break;
   }
 }
 
-void EmuCodeBlock::SafeLoadToReg(X64Reg reg_value, const Gen::OpArg& opAddress, int accessSize,
+void EmuCodeBlock::SafeLoadToReg(X64Reg reg_value, const x64_oparg_t& opAddress, int accessSize,
                                  s32 offset, BitSet32 registersInUse, bool signExtend, int flags)
 {
   bool force_slow_access = (flags & SAFE_LOADSTORE_FORCE_SLOW_ACCESS) != 0;
@@ -294,13 +306,14 @@ void EmuCodeBlock::SafeLoadToReg(X64Reg reg_value, const Gen::OpArg& opAddress, 
   if (m_jit.jo.fastmem && !(flags & (SAFE_LOADSTORE_NO_FASTMEM | SAFE_LOADSTORE_NO_UPDATE_PC)) &&
       !force_slow_access)
   {
-    u8* backpatchStart = GetWritableCodePtr();
-    MovInfo mov;
+    u8* backpatchStart = m_code.emit.code;
+    x64_mov_info_t mov;
     bool offsetAddedToAddress =
         UnsafeLoadToReg(reg_value, opAddress, accessSize, offset, signExtend, &mov);
     TrampolineInfo& info = *back_patch_infos_get(&m_back_patch_info, mov.address);
     info.pc = js.compilerPC;
-    info.nonAtomicSwapStoreSrc = mov.nonAtomicSwapStore ? mov.nonAtomicSwapStoreSrc : INVALID_REG;
+    info.nonAtomicSwapStoreSrc =
+        mov.non_atomic_swap_store ? mov.non_atomic_swap_store_src : INVALID_REG;
     info.start = backpatchStart;
     info.trampoline = nullptr;
     info.read = true;
@@ -312,47 +325,48 @@ void EmuCodeBlock::SafeLoadToReg(X64Reg reg_value, const Gen::OpArg& opAddress, 
     info.registersInUse = registersInUse;
     info.flags = flags;
     info.signExtend = signExtend;
-    ptrdiff_t padding = BACKPATCH_SIZE - (GetCodePtr() - backpatchStart);
+    ptrdiff_t padding = BACKPATCH_SIZE - (common_x64_get_code_ptr(&m_code.emit) - backpatchStart);
     if (padding > 0)
     {
-      NOP(padding);
+      common_x64_nop(&m_code.emit, padding);
     }
-    info.len = static_cast<u16>(GetCodePtr() - info.start);
+    info.len = static_cast<u16>(common_x64_get_code_ptr(&m_code.emit) - info.start);
 
     js.fastmemLoadStore = mov.address;
     return;
   }
 
-  if (opAddress.IsImm())
+  if (common_x64_oparg_is_imm(opAddress))
   {
-    u32 address = opAddress.Imm32() + offset;
+    u32 address = common_x64_oparg_imm32(opAddress) + offset;
     SafeLoadToRegImmediate(reg_value, address, accessSize, registersInUse, signExtend);
     return;
   }
 
-  ASSERT_MSG(DYNA_REC, opAddress.IsSimpleReg(),
+  ASSERT_MSG(DYNA_REC, common_x64_oparg_is_simple_reg(opAddress),
              "Incorrect use of SafeLoadToReg (address isn't register or immediate)");
-  X64Reg reg_addr = opAddress.GetSimpleReg();
+  X64Reg reg_addr = common_x64_oparg_get_simple_reg(opAddress);
   if (offset)
   {
     reg_addr = RSCRATCH;
-    LEA(32, RSCRATCH, MDisp(opAddress.GetSimpleReg(), offset));
+    common_x64_lea(&m_code.emit, 32, RSCRATCH,
+                   common_x64_mdisp(common_x64_oparg_get_simple_reg(opAddress), offset));
   }
 
-  FixupBranch exit;
+  x64_fixup_branch_t exit;
   const bool dr_set =
       (flags & SAFE_LOADSTORE_DR_ON) || (m_jit.m_ppc_state.feature_flags & FEATURE_FLAG_MSR_DR);
   const bool fast_check_address =
       !force_slow_access && dr_set && m_jit.jo.fastmem_arena && !m_jit.m_ppc_state.m_enable_dcache;
   if (fast_check_address)
   {
-    FixupBranch slow = CheckIfSafeAddress(R(reg_value), reg_addr, registersInUse);
-    UnsafeLoadToReg(reg_value, R(reg_addr), accessSize, 0, signExtend);
+    x64_fixup_branch_t slow = CheckIfSafeAddress(common_x64_r(reg_value), reg_addr, registersInUse);
+    UnsafeLoadToReg(reg_value, common_x64_r(reg_addr), accessSize, 0, signExtend);
     if (m_far_code.Enabled())
       SwitchToFarCode();
     else
-      exit = J(Jump::Near);
-    SetJumpTarget(slow);
+      exit = common_x64_j(&m_code.emit, X64_JUMP_NEAR);
+    common_x64_set_jump_target(&m_code.emit, slow);
   }
 
   // In the case of Jit64AsmCommon routines, the state we want to store here isn't known
@@ -363,43 +377,49 @@ void EmuCodeBlock::SafeLoadToReg(X64Reg reg_value, const Gen::OpArg& opAddress, 
   }
 
   size_t rsp_alignment = (flags & SAFE_LOADSTORE_NO_PROLOG) ? 8 : 0;
-  ABI_PushRegistersAndAdjustStack(registersInUse, rsp_alignment);
+  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, rsp_alignment,
+                                                 0);
   switch (accessSize)
   {
   case 64:
-    ABI_CallFunctionPR(mmu_read_u64_from_jit, &m_jit.m_mmu, reg_addr);
+    common_x64_abi_call_function_pr(&m_code.emit, (const void*)mmu_read_u64_from_jit, &m_jit.m_mmu,
+                                    reg_addr);
     break;
   case 32:
-    ABI_CallFunctionPR(mmu_read_u32_from_jit, &m_jit.m_mmu, reg_addr);
+    common_x64_abi_call_function_pr(&m_code.emit, (const void*)mmu_read_u32_from_jit, &m_jit.m_mmu,
+                                    reg_addr);
     break;
   case 16:
-    ABI_CallFunctionPR(mmu_read_u16_from_jit, &m_jit.m_mmu, reg_addr);
+    common_x64_abi_call_function_pr(&m_code.emit, (const void*)mmu_read_u16_from_jit, &m_jit.m_mmu,
+                                    reg_addr);
     break;
   case 8:
-    ABI_CallFunctionPR(mmu_read_u8_from_jit, &m_jit.m_mmu, reg_addr);
+    common_x64_abi_call_function_pr(&m_code.emit, (const void*)mmu_read_u8_from_jit, &m_jit.m_mmu,
+                                    reg_addr);
     break;
   }
-  ABI_PopRegistersAndAdjustStack(registersInUse, rsp_alignment);
+  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, rsp_alignment,
+                                                0);
 
   MemoryExceptionCheck();
   if (signExtend && accessSize < 32)
   {
     // Need to sign extend values coming from the Read_U* functions.
-    MOVSX(32, accessSize, reg_value, R(ABI_RETURN));
+    common_x64_movsx(&m_code.emit, 32, accessSize, reg_value, common_x64_r(ABI_RETURN));
   }
   else if (reg_value != ABI_RETURN)
   {
-    MOVZX(64, accessSize, reg_value, R(ABI_RETURN));
+    common_x64_movzx(&m_code.emit, 64, accessSize, reg_value, common_x64_r(ABI_RETURN));
   }
 
   if (fast_check_address)
   {
     if (m_far_code.Enabled())
     {
-      exit = J(Jump::Near);
+      exit = common_x64_j(&m_code.emit, X64_JUMP_NEAR);
       SwitchToNearCode();
     }
-    SetJumpTarget(exit);
+    common_x64_set_jump_target(&m_code.emit, exit);
   }
 }
 
@@ -409,7 +429,7 @@ void EmuCodeBlock::SafeLoadToRegImmediate(X64Reg reg_value, u32 address, int acc
   // If the address is known to be RAM, just load it directly.
   if (m_jit.jo.fastmem_arena && mmu_is_optimizable_ram_address(&m_jit.m_mmu, address, accessSize))
   {
-    UnsafeLoadToReg(reg_value, Imm32(address), accessSize, 0, signExtend);
+    UnsafeLoadToReg(reg_value, common_x64_imm32(address), accessSize, 0, signExtend);
     return;
   }
 
@@ -426,38 +446,42 @@ void EmuCodeBlock::SafeLoadToRegImmediate(X64Reg reg_value, u32 address, int acc
   FlushPCBeforeSlowAccess();
 
   // Fall back to general-case code.
-  ABI_PushRegistersAndAdjustStack(registersInUse, 0);
+  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, 0, 0);
   switch (accessSize)
   {
   case 64:
-    ABI_CallFunctionPC(mmu_read_u64_from_jit, &m_jit.m_mmu, address);
+    common_x64_abi_call_function_pc(&m_code.emit, (const void*)mmu_read_u64_from_jit, &m_jit.m_mmu,
+                                    address);
     break;
   case 32:
-    ABI_CallFunctionPC(mmu_read_u32_from_jit, &m_jit.m_mmu, address);
+    common_x64_abi_call_function_pc(&m_code.emit, (const void*)mmu_read_u32_from_jit, &m_jit.m_mmu,
+                                    address);
     break;
   case 16:
-    ABI_CallFunctionPC(mmu_read_u16_from_jit, &m_jit.m_mmu, address);
+    common_x64_abi_call_function_pc(&m_code.emit, (const void*)mmu_read_u16_from_jit, &m_jit.m_mmu,
+                                    address);
     break;
   case 8:
-    ABI_CallFunctionPC(mmu_read_u8_from_jit, &m_jit.m_mmu, address);
+    common_x64_abi_call_function_pc(&m_code.emit, (const void*)mmu_read_u8_from_jit, &m_jit.m_mmu,
+                                    address);
     break;
   }
-  ABI_PopRegistersAndAdjustStack(registersInUse, 0);
+  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, 0, 0);
 
   MemoryExceptionCheck();
   if (signExtend && accessSize < 32)
   {
     // Need to sign extend values coming from the Read_U* functions.
-    MOVSX(32, accessSize, reg_value, R(ABI_RETURN));
+    common_x64_movsx(&m_code.emit, 32, accessSize, reg_value, common_x64_r(ABI_RETURN));
   }
   else if (reg_value != ABI_RETURN)
   {
-    MOVZX(64, accessSize, reg_value, R(ABI_RETURN));
+    common_x64_movzx(&m_code.emit, 64, accessSize, reg_value, common_x64_r(ABI_RETURN));
   }
 }
 
-void EmuCodeBlock::SafeWriteRegToReg(OpArg reg_value, X64Reg reg_addr, int accessSize, s32 offset,
-                                     BitSet32 registersInUse, int flags)
+void EmuCodeBlock::SafeWriteRegToReg(x64_oparg_t reg_value, X64Reg reg_addr, int accessSize,
+                                     s32 offset, BitSet32 registersInUse, int flags)
 {
   bool swap = !(flags & SAFE_LOADSTORE_NO_SWAP);
   bool force_slow_access = (flags & SAFE_LOADSTORE_FORCE_SLOW_ACCESS) != 0;
@@ -469,12 +493,13 @@ void EmuCodeBlock::SafeWriteRegToReg(OpArg reg_value, X64Reg reg_addr, int acces
   if (m_jit.jo.fastmem && !(flags & (SAFE_LOADSTORE_NO_FASTMEM | SAFE_LOADSTORE_NO_UPDATE_PC)) &&
       !force_slow_access)
   {
-    u8* backpatchStart = GetWritableCodePtr();
-    MovInfo mov;
+    u8* backpatchStart = m_code.emit.code;
+    x64_mov_info_t mov;
     UnsafeWriteRegToReg(reg_value, reg_addr, accessSize, offset, swap, &mov);
     TrampolineInfo& info = *back_patch_infos_get(&m_back_patch_info, mov.address);
     info.pc = js.compilerPC;
-    info.nonAtomicSwapStoreSrc = mov.nonAtomicSwapStore ? mov.nonAtomicSwapStoreSrc : INVALID_REG;
+    info.nonAtomicSwapStoreSrc =
+        mov.non_atomic_swap_store ? mov.non_atomic_swap_store_src : INVALID_REG;
     info.start = backpatchStart;
     info.trampoline = nullptr;
     info.read = false;
@@ -485,12 +510,12 @@ void EmuCodeBlock::SafeWriteRegToReg(OpArg reg_value, X64Reg reg_addr, int acces
     info.offset = offset;
     info.registersInUse = registersInUse;
     info.flags = flags;
-    ptrdiff_t padding = BACKPATCH_SIZE - (GetCodePtr() - backpatchStart);
+    ptrdiff_t padding = BACKPATCH_SIZE - (common_x64_get_code_ptr(&m_code.emit) - backpatchStart);
     if (padding > 0)
     {
-      NOP(padding);
+      common_x64_nop(&m_code.emit, padding);
     }
-    info.len = static_cast<u16>(GetCodePtr() - info.start);
+    info.len = static_cast<u16>(common_x64_get_code_ptr(&m_code.emit) - info.start);
 
     js.fastmemLoadStore = mov.address;
 
@@ -501,29 +526,29 @@ void EmuCodeBlock::SafeWriteRegToReg(OpArg reg_value, X64Reg reg_addr, int acces
   {
     if (flags & SAFE_LOADSTORE_CLOBBER_RSCRATCH_INSTEAD_OF_ADDR)
     {
-      LEA(32, RSCRATCH, MDisp(reg_addr, (u32)offset));
+      common_x64_lea(&m_code.emit, 32, RSCRATCH, common_x64_mdisp(reg_addr, (u32)offset));
       reg_addr = RSCRATCH;
     }
     else
     {
-      ADD(32, R(reg_addr), Imm32((u32)offset));
+      common_x64_add(&m_code.emit, 32, common_x64_r(reg_addr), common_x64_imm32((u32)offset));
     }
   }
 
-  FixupBranch exit;
+  x64_fixup_branch_t exit;
   const bool dr_set =
       (flags & SAFE_LOADSTORE_DR_ON) || (m_jit.m_ppc_state.feature_flags & FEATURE_FLAG_MSR_DR);
   const bool fast_check_address =
       !force_slow_access && dr_set && m_jit.jo.fastmem_arena && !m_jit.m_ppc_state.m_enable_dcache;
   if (fast_check_address)
   {
-    FixupBranch slow = CheckIfSafeAddress(reg_value, reg_addr, registersInUse);
+    x64_fixup_branch_t slow = CheckIfSafeAddress(reg_value, reg_addr, registersInUse);
     UnsafeWriteRegToReg(reg_value, reg_addr, accessSize, 0, swap);
     if (m_far_code.Enabled())
       SwitchToFarCode();
     else
-      exit = J(Jump::Near);
-    SetJumpTarget(slow);
+      exit = common_x64_j(&m_code.emit, X64_JUMP_NEAR);
+    common_x64_set_jump_target(&m_code.emit, slow);
   }
 
   // In the case of Jit64AsmCommon routines, the state we want to store here isn't known
@@ -534,39 +559,45 @@ void EmuCodeBlock::SafeWriteRegToReg(OpArg reg_value, X64Reg reg_addr, int acces
   }
 
   size_t rsp_alignment = (flags & SAFE_LOADSTORE_NO_PROLOG) ? 8 : 0;
-  ABI_PushRegistersAndAdjustStack(registersInUse, rsp_alignment);
+  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, rsp_alignment,
+                                                 0);
 
   // If the input is an immediate, we need to put it in a register.
   X64Reg reg;
-  if (reg_value.IsImm())
+  if (common_x64_oparg_is_imm(reg_value))
   {
     reg = reg_addr == ABI_PARAM1 ? RSCRATCH : ABI_PARAM1;
-    MOV(accessSize, R(reg), reg_value);
+    common_x64_mov(&m_code.emit, accessSize, common_x64_r(reg), reg_value);
   }
   else
   {
-    reg = reg_value.GetSimpleReg();
+    reg = common_x64_oparg_get_simple_reg(reg_value);
   }
 
   switch (accessSize)
   {
   case 64:
-    ABI_CallFunctionPRR(swap ? mmu_write_u64_from_jit : mmu_write_u64_swap_from_jit, &m_jit.m_mmu,
-                        reg, reg_addr);
+    common_x64_abi_call_function_prr(
+        &m_code.emit, (const void*)(swap ? mmu_write_u64_from_jit : mmu_write_u64_swap_from_jit),
+        &m_jit.m_mmu, reg, reg_addr);
     break;
   case 32:
-    ABI_CallFunctionPRR(swap ? mmu_write_u32_from_jit : mmu_write_u32_swap_from_jit, &m_jit.m_mmu,
-                        reg, reg_addr);
+    common_x64_abi_call_function_prr(
+        &m_code.emit, (const void*)(swap ? mmu_write_u32_from_jit : mmu_write_u32_swap_from_jit),
+        &m_jit.m_mmu, reg, reg_addr);
     break;
   case 16:
-    ABI_CallFunctionPRR(swap ? mmu_write_u16_from_jit : mmu_write_u16_swap_from_jit, &m_jit.m_mmu,
-                        reg, reg_addr);
+    common_x64_abi_call_function_prr(
+        &m_code.emit, (const void*)(swap ? mmu_write_u16_from_jit : mmu_write_u16_swap_from_jit),
+        &m_jit.m_mmu, reg, reg_addr);
     break;
   case 8:
-    ABI_CallFunctionPRR(mmu_write_u8_from_jit, &m_jit.m_mmu, reg, reg_addr);
+    common_x64_abi_call_function_prr(&m_code.emit, (const void*)mmu_write_u8_from_jit, &m_jit.m_mmu,
+                                     reg, reg_addr);
     break;
   }
-  ABI_PopRegistersAndAdjustStack(registersInUse, rsp_alignment);
+  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, rsp_alignment,
+                                                0);
 
   MemoryExceptionCheck();
 
@@ -574,17 +605,17 @@ void EmuCodeBlock::SafeWriteRegToReg(OpArg reg_value, X64Reg reg_addr, int acces
   {
     if (m_far_code.Enabled())
     {
-      exit = J(Jump::Near);
+      exit = common_x64_j(&m_code.emit, X64_JUMP_NEAR);
       SwitchToNearCode();
     }
-    SetJumpTarget(exit);
+    common_x64_set_jump_target(&m_code.emit, exit);
   }
 }
 
-void EmuCodeBlock::SafeWriteRegToReg(Gen::X64Reg reg_value, Gen::X64Reg reg_addr, int accessSize,
-                                     s32 offset, BitSet32 registersInUse, int flags)
+void EmuCodeBlock::SafeWriteRegToReg(X64Reg reg_value, X64Reg reg_addr, int accessSize, s32 offset,
+                                     BitSet32 registersInUse, int flags)
 {
-  SafeWriteRegToReg(R(reg_value), reg_addr, accessSize, offset, registersInUse, flags);
+  SafeWriteRegToReg(common_x64_r(reg_value), reg_addr, accessSize, offset, registersInUse, flags);
 }
 
 bool EmuCodeBlock::WriteClobbersRegValue(int accessSize, bool swap)
@@ -592,7 +623,7 @@ bool EmuCodeBlock::WriteClobbersRegValue(int accessSize, bool swap)
   return swap && !cpu_info.bMOVBE && accessSize > 8;
 }
 
-bool EmuCodeBlock::WriteToConstAddress(int accessSize, OpArg arg, u32 address,
+bool EmuCodeBlock::WriteToConstAddress(int accessSize, x64_oparg_t arg, u32 address,
                                        BitSet32 registersInUse, bool update)
 {
   arg = FixImmediate(accessSize, arg);
@@ -604,17 +635,18 @@ bool EmuCodeBlock::WriteToConstAddress(int accessSize, OpArg arg, u32 address,
     X64Reg arg_reg = RSCRATCH;
 
     // With movbe, we can store inplace without temporary register
-    if (arg.IsSimpleReg() && cpu_info.bMOVBE)
-      arg_reg = arg.GetSimpleReg();
+    if (common_x64_oparg_is_simple_reg(arg) && cpu_info.bMOVBE)
+      arg_reg = common_x64_oparg_get_simple_reg(arg);
 
-    if (!arg.IsSimpleReg(arg_reg))
-      MOV(accessSize, R(arg_reg), arg);
+    if (!common_x64_oparg_is_simple_reg_eq(arg, arg_reg))
+      common_x64_mov(&m_code.emit, accessSize, common_x64_r(arg_reg), arg);
 
     // And store it in the gather pipe
-    MOV(64, R(RSCRATCH2), PPCSTATE(gather_pipe_ptr));
-    SwapAndStore(accessSize, MatR(RSCRATCH2), arg_reg);
-    ADD(64, R(RSCRATCH2), Imm8(accessSize >> 3));
-    MOV(64, PPCSTATE(gather_pipe_ptr), R(RSCRATCH2));
+    common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2), PPCSTATE(gather_pipe_ptr));
+    common_x64_swap_and_store(&m_code.emit, accessSize, common_x64_mat_r(RSCRATCH2), arg_reg,
+                              nullptr);
+    common_x64_add(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm8(accessSize >> 3));
+    common_x64_mov(&m_code.emit, 64, PPCSTATE(gather_pipe_ptr), common_x64_r(RSCRATCH2));
 
     m_jit.js.fifoBytesSinceCheck += accessSize >> 3;
     return false;
@@ -630,13 +662,14 @@ bool EmuCodeBlock::WriteToConstAddress(int accessSize, OpArg arg, u32 address,
   {
     // An address the page table translates: fastmem, as for one in a register, the fault
     // handler mapping its page or sending the access to its slow path.
-    if (!arg.IsImm() && (!arg.IsSimpleReg() ||
-                         (WriteClobbersRegValue(accessSize, true) && !arg.IsSimpleReg(RSCRATCH))))
+    if (!common_x64_oparg_is_imm(arg) && (!common_x64_oparg_is_simple_reg(arg) ||
+                                          (WriteClobbersRegValue(accessSize, true) &&
+                                           !common_x64_oparg_is_simple_reg_eq(arg, RSCRATCH))))
     {
-      MOV(accessSize, R(RSCRATCH), arg);
-      arg = R(RSCRATCH);
+      common_x64_mov(&m_code.emit, accessSize, common_x64_r(RSCRATCH), arg);
+      arg = common_x64_r(RSCRATCH);
     }
-    MOV(32, R(RSCRATCH2), Imm32(address));
+    common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_imm32(address));
     SafeWriteRegToReg(arg, RSCRATCH2, accessSize, 0, registersInUse);
     return true;
   }
@@ -644,189 +677,202 @@ bool EmuCodeBlock::WriteToConstAddress(int accessSize, OpArg arg, u32 address,
   {
     FlushPCBeforeSlowAccess();
 
-    ABI_PushRegistersAndAdjustStack(registersInUse, 0);
+    common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, 0, 0);
     switch (accessSize)
     {
     case 64:
-      ABI_CallFunctionPAC(64, mmu_write_u64_from_jit, &m_jit.m_mmu, arg, address);
+      common_x64_abi_call_function_pac(&m_code.emit, 64, (const void*)mmu_write_u64_from_jit,
+                                       &m_jit.m_mmu, arg, address);
       break;
     case 32:
-      ABI_CallFunctionPAC(32, mmu_write_u32_from_jit, &m_jit.m_mmu, arg, address);
+      common_x64_abi_call_function_pac(&m_code.emit, 32, (const void*)mmu_write_u32_from_jit,
+                                       &m_jit.m_mmu, arg, address);
       break;
     case 16:
-      ABI_CallFunctionPAC(16, mmu_write_u16_from_jit, &m_jit.m_mmu, arg, address);
+      common_x64_abi_call_function_pac(&m_code.emit, 16, (const void*)mmu_write_u16_from_jit,
+                                       &m_jit.m_mmu, arg, address);
       break;
     case 8:
-      ABI_CallFunctionPAC(8, mmu_write_u8_from_jit, &m_jit.m_mmu, arg, address);
+      common_x64_abi_call_function_pac(&m_code.emit, 8, (const void*)mmu_write_u8_from_jit,
+                                       &m_jit.m_mmu, arg, address);
       break;
     }
-    ABI_PopRegistersAndAdjustStack(registersInUse, 0);
+    common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, 0, 0);
     return true;
   }
 }
 
-void EmuCodeBlock::WriteToConstRamAddress(int accessSize, OpArg arg, u32 address, bool swap)
+void EmuCodeBlock::WriteToConstRamAddress(int accessSize, x64_oparg_t arg, u32 address, bool swap)
 {
   X64Reg reg;
-  if (arg.IsImm())
+  if (common_x64_oparg_is_imm(arg))
   {
     arg = SwapImmediate(accessSize, arg);
-    MOV(32, R(RSCRATCH), Imm32(address));
-    MOV(accessSize, MRegSum(RMEM, RSCRATCH), arg);
+    common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm32(address));
+    common_x64_mov(&m_code.emit, accessSize, common_x64_mreg_sum(RMEM, RSCRATCH), arg);
     return;
   }
 
-  if (!arg.IsSimpleReg() || (!cpu_info.bMOVBE && swap && arg.GetSimpleReg() != RSCRATCH))
+  if (!common_x64_oparg_is_simple_reg(arg) ||
+      (!cpu_info.bMOVBE && swap && common_x64_oparg_get_simple_reg(arg) != RSCRATCH))
   {
-    MOV(accessSize, R(RSCRATCH), arg);
+    common_x64_mov(&m_code.emit, accessSize, common_x64_r(RSCRATCH), arg);
     reg = RSCRATCH;
   }
   else
   {
-    reg = arg.GetSimpleReg();
+    reg = common_x64_oparg_get_simple_reg(arg);
   }
 
-  MOV(32, R(RSCRATCH2), Imm32(address));
+  common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_imm32(address));
   if (swap)
-    SwapAndStore(accessSize, MRegSum(RMEM, RSCRATCH2), reg);
+    common_x64_swap_and_store(&m_code.emit, accessSize, common_x64_mreg_sum(RMEM, RSCRATCH2), reg,
+                              nullptr);
   else
-    MOV(accessSize, MRegSum(RMEM, RSCRATCH2), R(reg));
+    common_x64_mov(&m_code.emit, accessSize, common_x64_mreg_sum(RMEM, RSCRATCH2),
+                   common_x64_r(reg));
 }
 
 void EmuCodeBlock::JitGetAndClearCAOV(bool oe)
 {
   if (oe)
-    AND(8, PPCSTATE(xer_so_ov), Imm8(~XER_OV_MASK));  // XER.OV = 0
-  SHR(8, PPCSTATE(xer_ca), Imm8(1));                  // carry = XER.CA, XER.CA = 0
+    common_x64_and(&m_code.emit, 8, PPCSTATE(xer_so_ov),
+                   common_x64_imm8(~XER_OV_MASK));  // XER.OV = 0
+  common_x64_shr(&m_code.emit, 8, PPCSTATE(xer_ca),
+                 common_x64_imm8(1));  // carry = XER.CA, XER.CA = 0
 }
 
 void EmuCodeBlock::JitSetCA()
 {
-  MOV(8, PPCSTATE(xer_ca), Imm8(1));  // XER.CA = 1
+  common_x64_mov(&m_code.emit, 8, PPCSTATE(xer_ca), common_x64_imm8(1));  // XER.CA = 1
 }
 
 // Some testing shows CA is set roughly ~1/3 of the time (relative to clears), so
 // branchless calculation of CA is probably faster in general.
 void EmuCodeBlock::JitSetCAIf(CCFlags conditionCode)
 {
-  SETcc(conditionCode, PPCSTATE(xer_ca));
+  common_x64_setcc(&m_code.emit, conditionCode, PPCSTATE(xer_ca));
 }
 
 void EmuCodeBlock::JitClearCA()
 {
-  MOV(8, PPCSTATE(xer_ca), Imm8(0));
+  common_x64_mov(&m_code.emit, 8, PPCSTATE(xer_ca), common_x64_imm8(0));
 }
 
 // Abstract between AVX and SSE: automatically handle 3-operand instructions
-void EmuCodeBlock::avx_op(void (XEmitter::*avxOp)(X64Reg, X64Reg, const OpArg&),
-                          void (XEmitter::*sseOp)(X64Reg, const OpArg&), X64Reg regOp,
-                          const OpArg& arg1, const OpArg& arg2, bool packed, bool reversible,
-                          X64Reg scratch)
+void EmuCodeBlock::avx_op(u8 op_prefix, u16 op, X64Reg regOp, const x64_oparg_t& arg1,
+                          const x64_oparg_t& arg2, bool packed, bool reversible, X64Reg scratch)
 {
-  if (arg1.IsSimpleReg(regOp))
+  if (common_x64_oparg_is_simple_reg_eq(arg1, regOp))
   {
-    (this->*sseOp)(regOp, arg2);
+    common_x64_write_sse_op(&m_code.emit, op_prefix, op, regOp, arg2, 0);
   }
-  else if (reversible && arg2.IsSimpleReg(regOp))
+  else if (reversible && common_x64_oparg_is_simple_reg_eq(arg2, regOp))
   {
-    (this->*sseOp)(regOp, arg1);
+    common_x64_write_sse_op(&m_code.emit, op_prefix, op, regOp, arg1, 0);
   }
-  else if (cpu_info.bAVX && arg1.IsSimpleReg())
+  else if (cpu_info.bAVX && common_x64_oparg_is_simple_reg(arg1))
   {
-    (this->*avxOp)(regOp, arg1.GetSimpleReg(), arg2);
+    common_x64_write_avx_op(&m_code.emit, op_prefix, op, regOp,
+                            common_x64_oparg_get_simple_reg(arg1), arg2, 0, 0);
   }
-  else if (cpu_info.bAVX && reversible && arg2.IsSimpleReg())
+  else if (cpu_info.bAVX && reversible && common_x64_oparg_is_simple_reg(arg2))
   {
-    (this->*avxOp)(regOp, arg2.GetSimpleReg(), arg1);
+    common_x64_write_avx_op(&m_code.emit, op_prefix, op, regOp,
+                            common_x64_oparg_get_simple_reg(arg2), arg1, 0, 0);
   }
-  else if (!arg2.IsSimpleReg(regOp))
+  else if (!common_x64_oparg_is_simple_reg_eq(arg2, regOp))
   {
     if (packed)
-      MOVAPD(regOp, arg1);
+      common_x64_movapd_rm(&m_code.emit, regOp, arg1);
     else
-      MOVSD(regOp, arg1);
-    (this->*sseOp)(regOp, arg1 == arg2 ? R(regOp) : arg2);
+      common_x64_movsd_rm(&m_code.emit, regOp, arg1);
+    common_x64_write_sse_op(&m_code.emit, op_prefix, op, regOp,
+                            common_x64_oparg_equals(arg1, arg2) ? common_x64_r(regOp) : arg2, 0);
   }
-  else if (reversible && !arg1.IsSimpleReg(regOp))
+  else if (reversible && !common_x64_oparg_is_simple_reg_eq(arg1, regOp))
   {
     if (packed)
-      MOVAPD(regOp, arg2);
+      common_x64_movapd_rm(&m_code.emit, regOp, arg2);
     else
-      MOVSD(regOp, arg2);
-    (this->*sseOp)(regOp, arg1 == arg2 ? R(regOp) : arg1);
+      common_x64_movsd_rm(&m_code.emit, regOp, arg2);
+    common_x64_write_sse_op(&m_code.emit, op_prefix, op, regOp,
+                            common_x64_oparg_equals(arg1, arg2) ? common_x64_r(regOp) : arg1, 0);
   }
   else
   {
     // The ugly case: Not reversible, and we have regOp == arg2 without AVX or with arg1 == memory
-    if (!arg1.IsSimpleReg(scratch))
-      MOVAPD(scratch, arg1);
+    if (!common_x64_oparg_is_simple_reg_eq(arg1, scratch))
+      common_x64_movapd_rm(&m_code.emit, scratch, arg1);
     if (cpu_info.bAVX)
     {
-      (this->*avxOp)(regOp, scratch, arg2);
+      common_x64_write_avx_op(&m_code.emit, op_prefix, op, regOp, scratch, arg2, 0, 0);
     }
     else
     {
-      (this->*sseOp)(scratch, arg2);
+      common_x64_write_sse_op(&m_code.emit, op_prefix, op, scratch, arg2, 0);
       if (packed)
-        MOVAPD(regOp, R(scratch));
+        common_x64_movapd_rm(&m_code.emit, regOp, common_x64_r(scratch));
       else
-        MOVSD(regOp, R(scratch));
+        common_x64_movsd_rm(&m_code.emit, regOp, common_x64_r(scratch));
     }
   }
 }
 
 // Abstract between AVX and SSE: automatically handle 3-operand instructions
-void EmuCodeBlock::avx_op(void (XEmitter::*avxOp)(X64Reg, X64Reg, const OpArg&, u8),
-                          void (XEmitter::*sseOp)(X64Reg, const OpArg&, u8), X64Reg regOp,
-                          const OpArg& arg1, const OpArg& arg2, u8 imm, X64Reg scratch)
+void EmuCodeBlock::avx_op(void (*avxOp)(x64_emitter_t*, X64Reg, X64Reg, x64_oparg_t, u8),
+                          void (*sseOp)(x64_emitter_t*, X64Reg, x64_oparg_t, u8), X64Reg regOp,
+                          const x64_oparg_t& arg1, const x64_oparg_t& arg2, u8 imm, X64Reg scratch)
 {
-  if (arg1.IsSimpleReg(regOp))
+  if (common_x64_oparg_is_simple_reg_eq(arg1, regOp))
   {
-    (this->*sseOp)(regOp, arg2, imm);
+    sseOp(&m_code.emit, regOp, arg2, imm);
   }
-  else if (cpu_info.bAVX && arg1.IsSimpleReg())
+  else if (cpu_info.bAVX && common_x64_oparg_is_simple_reg(arg1))
   {
-    (this->*avxOp)(regOp, arg1.GetSimpleReg(), arg2, imm);
+    avxOp(&m_code.emit, regOp, common_x64_oparg_get_simple_reg(arg1), arg2, imm);
   }
-  else if (!arg2.IsSimpleReg(regOp))
+  else if (!common_x64_oparg_is_simple_reg_eq(arg2, regOp))
   {
-    MOVAPD(regOp, arg1);
-    (this->*sseOp)(regOp, arg1 == arg2 ? R(regOp) : arg2, imm);
+    common_x64_movapd_rm(&m_code.emit, regOp, arg1);
+    sseOp(&m_code.emit, regOp, common_x64_oparg_equals(arg1, arg2) ? common_x64_r(regOp) : arg2,
+          imm);
   }
   else
   {
     // The ugly case: regOp == arg2 without AVX, or with arg1 == memory
-    if (!arg1.IsSimpleReg(scratch))
-      MOVAPD(scratch, arg1);
+    if (!common_x64_oparg_is_simple_reg_eq(arg1, scratch))
+      common_x64_movapd_rm(&m_code.emit, scratch, arg1);
     if (cpu_info.bAVX)
     {
-      (this->*avxOp)(regOp, scratch, arg2, imm);
+      avxOp(&m_code.emit, regOp, scratch, arg2, imm);
     }
     else
     {
-      (this->*sseOp)(scratch, arg2, imm);
+      sseOp(&m_code.emit, scratch, arg2, imm);
       if (regOp != scratch)
-        MOVAPD(regOp, R(scratch));
+        common_x64_movapd_rm(&m_code.emit, regOp, common_x64_r(scratch));
     }
   }
 }
 
 // Abstract between AVX and SSE: automatically handle 3-operand instructions
-void EmuCodeBlock::avx_op(void (XEmitter::*avxOp)(X64Reg, X64Reg, u8),
-                          void (XEmitter::*sseOp)(X64Reg, u8), X64Reg regOp1, X64Reg regOp2, u8 imm)
+void EmuCodeBlock::avx_op(void (*avxOp)(x64_emitter_t*, X64Reg, X64Reg, u8),
+                          void (*sseOp)(x64_emitter_t*, X64Reg, u8), X64Reg regOp1, X64Reg regOp2,
+                          u8 imm)
 {
   if (regOp1 == regOp2)
   {
-    (this->*sseOp)(regOp1, imm);
+    sseOp(&m_code.emit, regOp1, imm);
   }
   else if (cpu_info.bAVX)
   {
-    (this->*avxOp)(regOp1, regOp2, imm);
+    avxOp(&m_code.emit, regOp1, regOp2, imm);
   }
   else
   {
-    MOVAPD(regOp1, R(regOp2));
-    (this->*sseOp)(regOp1, imm);
+    common_x64_movapd_rm(&m_code.emit, regOp1, common_x64_r(regOp2));
+    sseOp(&m_code.emit, regOp1, imm);
   }
 }
 
@@ -837,30 +883,33 @@ alignas(16) static const u64 psRoundBit[2] = {0x8000000, 0x8000000};
 // a single precision multiply. To be precise, it drops the low 28 bits of the mantissa,
 // rounding to nearest as it does.
 // It needs a temp, so let the caller pass that in.
-void EmuCodeBlock::Force25BitPrecision(X64Reg output, const OpArg& input, X64Reg tmp)
+void EmuCodeBlock::Force25BitPrecision(X64Reg output, const x64_oparg_t& input, X64Reg tmp)
 {
   if (m_jit.jo.accurateSinglePrecision)
   {
     DEBUG_ASSERT(output != tmp);
     // mantissa = (mantissa & ~0xFFFFFFF) + ((mantissa & (1ULL << 27)) << 1);
-    if (input.IsSimpleReg() && !input.IsSimpleReg(tmp) && cpu_info.bAVX)
+    if (common_x64_oparg_is_simple_reg(input) && !common_x64_oparg_is_simple_reg_eq(input, tmp) &&
+        cpu_info.bAVX)
     {
-      VPAND(tmp, input.GetSimpleReg(), MConst(psRoundBit));
-      VPAND(output, input.GetSimpleReg(), MConst(psMantissaTruncate));
-      PADDQ(output, R(tmp));
+      common_x64_vpand(&m_code.emit, tmp, common_x64_oparg_get_simple_reg(input),
+                       MConst(psRoundBit));
+      common_x64_vpand(&m_code.emit, output, common_x64_oparg_get_simple_reg(input),
+                       MConst(psMantissaTruncate));
+      common_x64_paddq(&m_code.emit, output, common_x64_r(tmp));
     }
     else
     {
-      if (!input.IsSimpleReg(output))
-        MOVAPD(output, input);
-      avx_op(&XEmitter::VPAND, &XEmitter::PAND, tmp, R(output), MConst(psRoundBit), true, true);
-      PAND(output, MConst(psMantissaTruncate));
-      PADDQ(output, R(tmp));
+      if (!common_x64_oparg_is_simple_reg_eq(input, output))
+        common_x64_movapd_rm(&m_code.emit, output, input);
+      avx_op(0x66, 0xDB /* PAND */, tmp, common_x64_r(output), MConst(psRoundBit), true, true);
+      common_x64_pand(&m_code.emit, output, MConst(psMantissaTruncate));
+      common_x64_paddq(&m_code.emit, output, common_x64_r(tmp));
     }
   }
-  else if (!input.IsSimpleReg(output))
+  else if (!common_x64_oparg_is_simple_reg_eq(input, output))
   {
-    MOVAPD(output, input);
+    common_x64_movapd_rm(&m_code.emit, output, input);
   }
 }
 
@@ -873,30 +922,30 @@ void EmuCodeBlock::ConvertSingleToDouble(X64Reg dst, X64Reg src, bool src_is_gpr
   X64Reg gprsrc = src_is_gpr ? src : RSCRATCH;
   if (src_is_gpr)
   {
-    MOVD_xmm(dst, R(src));
+    common_x64_movd_xmm_rm(&m_code.emit, dst, common_x64_r(src));
   }
   else
   {
     if (dst != src)
-      MOVAPS(dst, R(src));
-    MOVD_xmm(R(RSCRATCH), src);
+      common_x64_movaps_rm(&m_code.emit, dst, common_x64_r(src));
+    common_x64_movd_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), src);
   }
 
-  UCOMISS(dst, R(dst));
-  CVTSS2SD(dst, R(dst));
-  FixupBranch nanConversion = J_CC(CC_P, Jump::Near);
+  common_x64_ucomiss(&m_code.emit, dst, common_x64_r(dst));
+  common_x64_cvtss2sd(&m_code.emit, dst, common_x64_r(dst));
+  x64_fixup_branch_t nanConversion = common_x64_j_cc(&m_code.emit, CC_P, X64_JUMP_NEAR);
 
   SwitchToFarCode();
-  SetJumpTarget(nanConversion);
-  TEST(32, R(gprsrc), Imm32(0x00400000));
-  FixupBranch continue1 = J_CC(CC_NZ, Jump::Near);
-  ANDPD(dst, MConst(double_qnan_bit));
-  FixupBranch continue2 = J(Jump::Near);
+  common_x64_set_jump_target(&m_code.emit, nanConversion);
+  common_x64_test(&m_code.emit, 32, common_x64_r(gprsrc), common_x64_imm32(0x00400000));
+  x64_fixup_branch_t continue1 = common_x64_j_cc(&m_code.emit, CC_NZ, X64_JUMP_NEAR);
+  common_x64_andpd(&m_code.emit, dst, MConst(double_qnan_bit));
+  x64_fixup_branch_t continue2 = common_x64_j(&m_code.emit, X64_JUMP_NEAR);
   SwitchToNearCode();
 
-  SetJumpTarget(continue1);
-  SetJumpTarget(continue2);
-  MOVDDUP(dst, R(dst));
+  common_x64_set_jump_target(&m_code.emit, continue1);
+  common_x64_set_jump_target(&m_code.emit, continue2);
+  common_x64_movddup(&m_code.emit, dst, common_x64_r(dst));
 }
 
 alignas(16) static const u64 psDoubleExp[2] = {COMMON_DOUBLE_EXP, 0};
@@ -912,130 +961,138 @@ alignas(16) static const u32 psFloatNoSign[4] = {~COMMON_FLOAT_SIGN, 0, 0, 0};
 // than for integers though, because there's 32 possible FPRF bit combinations but only 9 categories
 // of floating point values. Fortunately, PPCAnalyzer can optimize out a large portion of FPRF
 // calculations, so maybe this isn't quite that necessary.
-void EmuCodeBlock::SetFPRF(Gen::X64Reg xmm, bool single)
+void EmuCodeBlock::SetFPRF(X64Reg xmm, bool single)
 {
   const int input_size = single ? 32 : 64;
 
-  AND(32, PPCSTATE(fpscr), Imm32(~FPRF_MASK));
+  common_x64_and(&m_code.emit, 32, PPCSTATE(fpscr), common_x64_imm32(~FPRF_MASK));
 
-  FixupBranch continue1, continue2, continue3, continue4;
+  x64_fixup_branch_t continue1, continue2, continue3, continue4;
   if (cpu_info.bSSE4_1)
   {
-    MOVQ_xmm(R(RSCRATCH), xmm);
+    common_x64_movq_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), xmm);
     // Get the sign bit; almost all the branches need it.
-    SHR(input_size, R(RSCRATCH), Imm8(input_size - 1));
+    common_x64_shr(&m_code.emit, input_size, common_x64_r(RSCRATCH),
+                   common_x64_imm8(input_size - 1));
     if (single)
-      PTEST(xmm, MConst(psFloatExp));
+      common_x64_ptest(&m_code.emit, xmm, MConst(psFloatExp));
     else
-      PTEST(xmm, MConst(psDoubleExp));
-    FixupBranch maxExponent = J_CC(CC_C);
-    FixupBranch zeroExponent = J_CC(CC_Z);
+      common_x64_ptest(&m_code.emit, xmm, MConst(psDoubleExp));
+    x64_fixup_branch_t maxExponent = common_x64_j_cc(&m_code.emit, CC_C, X64_JUMP_SHORT);
+    x64_fixup_branch_t zeroExponent = common_x64_j_cc(&m_code.emit, CC_Z, X64_JUMP_SHORT);
 
     // Nice normalized number: sign ? PPC_FPCLASS_NN : PPC_FPCLASS_PN;
-    LEA(32, RSCRATCH,
-        MScaled(RSCRATCH, PPC_FPCLASS_NN - PPC_FPCLASS_PN, PPC_FPCLASS_PN));
-    continue1 = J();
+    common_x64_lea(&m_code.emit, 32, RSCRATCH,
+                   common_x64_mscaled(RSCRATCH, PPC_FPCLASS_NN - PPC_FPCLASS_PN, PPC_FPCLASS_PN));
+    continue1 = common_x64_j(&m_code.emit, X64_JUMP_SHORT);
 
-    SetJumpTarget(maxExponent);
+    common_x64_set_jump_target(&m_code.emit, maxExponent);
     if (single)
-      PTEST(xmm, MConst(psFloatFrac));
+      common_x64_ptest(&m_code.emit, xmm, MConst(psFloatFrac));
     else
-      PTEST(xmm, MConst(psDoubleFrac));
-    FixupBranch notNAN = J_CC(CC_Z);
+      common_x64_ptest(&m_code.emit, xmm, MConst(psDoubleFrac));
+    x64_fixup_branch_t notNAN = common_x64_j_cc(&m_code.emit, CC_Z, X64_JUMP_SHORT);
 
     // Max exponent + mantissa: PPC_FPCLASS_QNAN
-    MOV(32, R(RSCRATCH), Imm32(PPC_FPCLASS_QNAN));
-    continue2 = J();
+    common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm32(PPC_FPCLASS_QNAN));
+    continue2 = common_x64_j(&m_code.emit, X64_JUMP_SHORT);
 
     // Max exponent + no mantissa: sign ? PPC_FPCLASS_NINF : PPC_FPCLASS_PINF;
-    SetJumpTarget(notNAN);
-    LEA(32, RSCRATCH,
-        MScaled(RSCRATCH, PPC_FPCLASS_NINF - PPC_FPCLASS_PINF,
-                PPC_FPCLASS_PINF));
-    continue3 = J();
+    common_x64_set_jump_target(&m_code.emit, notNAN);
+    common_x64_lea(
+        &m_code.emit, 32, RSCRATCH,
+        common_x64_mscaled(RSCRATCH, PPC_FPCLASS_NINF - PPC_FPCLASS_PINF, PPC_FPCLASS_PINF));
+    continue3 = common_x64_j(&m_code.emit, X64_JUMP_SHORT);
 
-    SetJumpTarget(zeroExponent);
+    common_x64_set_jump_target(&m_code.emit, zeroExponent);
     if (single)
-      PTEST(xmm, MConst(psFloatNoSign));
+      common_x64_ptest(&m_code.emit, xmm, MConst(psFloatNoSign));
     else
-      PTEST(xmm, MConst(psDoubleNoSign));
-    FixupBranch zero = J_CC(CC_Z);
+      common_x64_ptest(&m_code.emit, xmm, MConst(psDoubleNoSign));
+    x64_fixup_branch_t zero = common_x64_j_cc(&m_code.emit, CC_Z, X64_JUMP_SHORT);
 
     // No exponent + mantissa: sign ? PPC_FPCLASS_ND : PPC_FPCLASS_PD;
-    LEA(32, RSCRATCH,
-        MScaled(RSCRATCH, PPC_FPCLASS_ND - PPC_FPCLASS_PD, PPC_FPCLASS_PD));
-    continue4 = J();
+    common_x64_lea(&m_code.emit, 32, RSCRATCH,
+                   common_x64_mscaled(RSCRATCH, PPC_FPCLASS_ND - PPC_FPCLASS_PD, PPC_FPCLASS_PD));
+    continue4 = common_x64_j(&m_code.emit, X64_JUMP_SHORT);
 
     // Zero: sign ? PPC_FPCLASS_NZ : PPC_FPCLASS_PZ;
-    SetJumpTarget(zero);
-    SHL(32, R(RSCRATCH), Imm8(4));
-    ADD(32, R(RSCRATCH), Imm8(PPC_FPCLASS_PZ));
+    common_x64_set_jump_target(&m_code.emit, zero);
+    common_x64_shl(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm8(4));
+    common_x64_add(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm8(PPC_FPCLASS_PZ));
   }
   else
   {
-    MOVQ_xmm(R(RSCRATCH), xmm);
+    common_x64_movq_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), xmm);
     if (single)
-      TEST(32, R(RSCRATCH), Imm32(COMMON_FLOAT_EXP));
+      common_x64_test(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm32(COMMON_FLOAT_EXP));
     else
-      TEST(64, R(RSCRATCH), MConst(psDoubleExp));
-    FixupBranch zeroExponent = J_CC(CC_Z);
+      common_x64_test(&m_code.emit, 64, common_x64_r(RSCRATCH), MConst(psDoubleExp));
+    x64_fixup_branch_t zeroExponent = common_x64_j_cc(&m_code.emit, CC_Z, X64_JUMP_SHORT);
 
     if (single)
     {
-      AND(32, R(RSCRATCH), Imm32(~COMMON_FLOAT_SIGN));
-      CMP(32, R(RSCRATCH), Imm32(COMMON_FLOAT_EXP));
+      common_x64_and(&m_code.emit, 32, common_x64_r(RSCRATCH),
+                     common_x64_imm32(~COMMON_FLOAT_SIGN));
+      common_x64_cmp(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm32(COMMON_FLOAT_EXP));
     }
     else
     {
-      AND(64, R(RSCRATCH), MConst(psDoubleNoSign));
-      CMP(64, R(RSCRATCH), MConst(psDoubleExp));
+      common_x64_and(&m_code.emit, 64, common_x64_r(RSCRATCH), MConst(psDoubleNoSign));
+      common_x64_cmp(&m_code.emit, 64, common_x64_r(RSCRATCH), MConst(psDoubleExp));
     }
-    FixupBranch nan =
-        J_CC(CC_G);  // This works because if the sign bit is set, RSCRATCH is negative
-    FixupBranch infinity = J_CC(CC_E);
+    x64_fixup_branch_t nan = common_x64_j_cc(
+        &m_code.emit, CC_G,
+        X64_JUMP_SHORT);  // This works because if the sign bit is set, RSCRATCH is negative
+    x64_fixup_branch_t infinity = common_x64_j_cc(&m_code.emit, CC_E, X64_JUMP_SHORT);
 
-    MOVQ_xmm(R(RSCRATCH), xmm);
-    SHR(input_size, R(RSCRATCH), Imm8(input_size - 1));
-    LEA(32, RSCRATCH,
-        MScaled(RSCRATCH, PPC_FPCLASS_NN - PPC_FPCLASS_PN, PPC_FPCLASS_PN));
-    continue1 = J();
+    common_x64_movq_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), xmm);
+    common_x64_shr(&m_code.emit, input_size, common_x64_r(RSCRATCH),
+                   common_x64_imm8(input_size - 1));
+    common_x64_lea(&m_code.emit, 32, RSCRATCH,
+                   common_x64_mscaled(RSCRATCH, PPC_FPCLASS_NN - PPC_FPCLASS_PN, PPC_FPCLASS_PN));
+    continue1 = common_x64_j(&m_code.emit, X64_JUMP_SHORT);
 
-    SetJumpTarget(nan);
-    MOV(32, R(RSCRATCH), Imm32(PPC_FPCLASS_QNAN));
-    continue2 = J();
+    common_x64_set_jump_target(&m_code.emit, nan);
+    common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm32(PPC_FPCLASS_QNAN));
+    continue2 = common_x64_j(&m_code.emit, X64_JUMP_SHORT);
 
-    SetJumpTarget(infinity);
-    MOVQ_xmm(R(RSCRATCH), xmm);
-    SHR(input_size, R(RSCRATCH), Imm8(input_size - 1));
-    LEA(32, RSCRATCH,
-        MScaled(RSCRATCH, PPC_FPCLASS_NINF - PPC_FPCLASS_PINF,
-                PPC_FPCLASS_PINF));
-    continue3 = J();
+    common_x64_set_jump_target(&m_code.emit, infinity);
+    common_x64_movq_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), xmm);
+    common_x64_shr(&m_code.emit, input_size, common_x64_r(RSCRATCH),
+                   common_x64_imm8(input_size - 1));
+    common_x64_lea(
+        &m_code.emit, 32, RSCRATCH,
+        common_x64_mscaled(RSCRATCH, PPC_FPCLASS_NINF - PPC_FPCLASS_PINF, PPC_FPCLASS_PINF));
+    continue3 = common_x64_j(&m_code.emit, X64_JUMP_SHORT);
 
-    SetJumpTarget(zeroExponent);
+    common_x64_set_jump_target(&m_code.emit, zeroExponent);
     if (single)
-      TEST(input_size, R(RSCRATCH), Imm32(~COMMON_FLOAT_SIGN));
+      common_x64_test(&m_code.emit, input_size, common_x64_r(RSCRATCH),
+                      common_x64_imm32(~COMMON_FLOAT_SIGN));
     else
-      TEST(input_size, R(RSCRATCH), MConst(psDoubleNoSign));
-    FixupBranch zero = J_CC(CC_Z);
+      common_x64_test(&m_code.emit, input_size, common_x64_r(RSCRATCH), MConst(psDoubleNoSign));
+    x64_fixup_branch_t zero = common_x64_j_cc(&m_code.emit, CC_Z, X64_JUMP_SHORT);
 
-    SHR(input_size, R(RSCRATCH), Imm8(input_size - 1));
-    LEA(32, RSCRATCH,
-        MScaled(RSCRATCH, PPC_FPCLASS_ND - PPC_FPCLASS_PD, PPC_FPCLASS_PD));
-    continue4 = J();
+    common_x64_shr(&m_code.emit, input_size, common_x64_r(RSCRATCH),
+                   common_x64_imm8(input_size - 1));
+    common_x64_lea(&m_code.emit, 32, RSCRATCH,
+                   common_x64_mscaled(RSCRATCH, PPC_FPCLASS_ND - PPC_FPCLASS_PD, PPC_FPCLASS_PD));
+    continue4 = common_x64_j(&m_code.emit, X64_JUMP_SHORT);
 
-    SetJumpTarget(zero);
-    SHR(input_size, R(RSCRATCH), Imm8(input_size - 1));
-    SHL(32, R(RSCRATCH), Imm8(4));
-    ADD(32, R(RSCRATCH), Imm8(PPC_FPCLASS_PZ));
+    common_x64_set_jump_target(&m_code.emit, zero);
+    common_x64_shr(&m_code.emit, input_size, common_x64_r(RSCRATCH),
+                   common_x64_imm8(input_size - 1));
+    common_x64_shl(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm8(4));
+    common_x64_add(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm8(PPC_FPCLASS_PZ));
   }
 
-  SetJumpTarget(continue1);
-  SetJumpTarget(continue2);
-  SetJumpTarget(continue3);
-  SetJumpTarget(continue4);
-  SHL(32, R(RSCRATCH), Imm8(FPRF_SHIFT));
-  OR(32, PPCSTATE(fpscr), R(RSCRATCH));
+  common_x64_set_jump_target(&m_code.emit, continue1);
+  common_x64_set_jump_target(&m_code.emit, continue2);
+  common_x64_set_jump_target(&m_code.emit, continue3);
+  common_x64_set_jump_target(&m_code.emit, continue4);
+  common_x64_shl(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm8(FPRF_SHIFT));
+  common_x64_or(&m_code.emit, 32, PPCSTATE(fpscr), common_x64_r(RSCRATCH));
 }
 
 void EmuCodeBlock::Clear()

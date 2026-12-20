@@ -50,7 +50,7 @@ public:
 
      //this does not modify the final state of gpr
      <code using gpr>
-     FixupBranch b = JCC();
+     x64_fixup_branch_t b = JCC();
        DSPJitRegCache c = gpr;
        <code using c>
        gpr.FlushRegs(c);
@@ -60,10 +60,10 @@ public:
      //this does not modify the final state of gpr
      <code using gpr>
      DSPJitRegCache c = gpr;
-     FixupBranch b1 = JCC();
+     x64_fixup_branch_t b1 = JCC();
        <code using gpr>
        gpr.FlushRegs(c);
-       FixupBranch b2 = JMP();
+       x64_fixup_branch_t b2 = JMP();
      SetBranchTarget(b1);
        <code using gpr>
        gpr.FlushRegs(c);
@@ -74,9 +74,9 @@ public:
      //and fixes gpr according to the results form in the first branch
      <code using gpr>
      DSPJitRegCache c = gpr;
-     FixupBranch b1 = JCC();
+     x64_fixup_branch_t b1 = JCC();
        <code using c>
-       FixupBranch b2 = JMP();
+       x64_fixup_branch_t b2 = JMP();
      SetBranchTarget(b1);
        <code using gpr>
        gpr.FlushRegs(c);
@@ -110,23 +110,23 @@ public:
 
   // Returns a register with the same contents as reg that is safe
   // to use through saveStaticRegs and for ABI-calls
-  Gen::X64Reg MakeABICallSafe(Gen::X64Reg reg);
+  X64Reg MakeABICallSafe(X64Reg reg);
 
   // Gives no SCALE_RIP with abs(offset) >= 0x80000000
   // 32/64 bit writes allowed when the register has a _64 or _32 suffix
   // only 16 bit writes allowed without any suffix.
-  Gen::OpArg GetReg(int reg, bool load = true);
-  // Done with all usages of OpArg above
+  x64_oparg_t GetReg(int reg, bool load = true);
+  // Done with all usages of x64_oparg_t above
   void PutReg(int reg, bool dirty = true);
 
-  void ReadReg(int sreg, Gen::X64Reg host_dreg, RegisterExtension extend);
-  void WriteReg(int dreg, Gen::OpArg arg);
+  void ReadReg(int sreg, X64Reg host_dreg, RegisterExtension extend);
+  void WriteReg(int dreg, x64_oparg_t arg);
 
   // Find a free host reg, spill if used, reserve
-  Gen::X64Reg GetFreeXReg();
+  X64Reg GetFreeXReg();
   // Spill a specific host reg if used, reserve
   // Unreserve the given host reg
-  void PutXReg(Gen::X64Reg reg);
+  void PutXReg(X64Reg reg);
 
 private:
   struct X64CachedReg
@@ -137,8 +137,8 @@ private:
 
   struct DynamicReg
   {
-    Gen::OpArg loc;
-    Gen::OpArg mem;
+    x64_oparg_t loc{};
+    x64_oparg_t mem{};
     size_t size;
     bool dirty;
     bool used;
@@ -146,7 +146,7 @@ private:
     int parentReg;
     int shift;  // Current shift if parentReg == DSP_REG_NONE
                 // otherwise the shift this part can be found at
-    Gen::X64Reg host_reg;
+    X64Reg host_reg;
 
     // TODO:
     // + drop sameReg
@@ -158,12 +158,12 @@ private:
   };
 
   // Find a free host reg
-  Gen::X64Reg FindFreeXReg() const;
-  Gen::X64Reg SpillXReg();
-  Gen::X64Reg FindSpillFreeXReg();
-  void SpillXReg(Gen::X64Reg reg);
+  X64Reg FindFreeXReg() const;
+  X64Reg SpillXReg();
+  X64Reg FindSpillFreeXReg();
+  void SpillXReg(X64Reg reg);
 
-  void MovToHostReg(size_t reg, Gen::X64Reg host_reg, bool load);
+  void MovToHostReg(size_t reg, X64Reg host_reg, bool load);
   void MovToHostReg(size_t reg, bool load);
   void RotateHostReg(size_t reg, int shift, bool emit);
   void MovToMemory(size_t reg);

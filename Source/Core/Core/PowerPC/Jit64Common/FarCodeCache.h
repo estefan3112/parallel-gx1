@@ -13,9 +13,16 @@ constexpr size_t FARCODE_SIZE_MMU = 1024 * 1024 * 128;
 
 // A place to throw blocks of code we don't want polluting the cache, e.g. rarely taken
 // exception branches.
-class FarCodeCache : public Gen::X64CodeBlock
+class FarCodeCache
 {
 public:
+  x64_code_block_t m_code{};
+
+  ~FarCodeCache()
+  {
+    if (m_code.region)
+      common_x64_block_free_code_space(&m_code);
+  }
   void Init();
   void Shutdown();
 

@@ -43,10 +43,10 @@ struct TrampolineInfo final
   BitSet32 registersInUse{};
 
   // The MOV operation
-  Gen::X64Reg nonAtomicSwapStoreSrc{};
+  X64Reg nonAtomicSwapStoreSrc{};
 
   // src/dest for load/store
   s32 offset = 0;
-  Gen::X64Reg op_reg{};
-  Gen::OpArg op_arg{};
+  X64Reg op_reg{};
+  x64_oparg_t op_arg{};
 };

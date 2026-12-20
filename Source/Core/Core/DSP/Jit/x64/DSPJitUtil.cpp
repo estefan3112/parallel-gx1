@@ -7,7 +7,6 @@
 #include "Common/Logging/Log.h"
 #include "Core/DSP/DSPCore.h"
 
-using namespace Gen;
 
 namespace DSP::JIT::x64
 {
@@ -30,18 +29,19 @@ void DSPEmitter::dsp_reg_stack_push(StackRegister stack_reg)
 
   // g_dsp.reg_stack_ptrs[reg_index]++;
   // g_dsp.reg_stack_ptrs[reg_index] &= DSP_STACK_MASK;
-  MOV(8, R(AL), M_SDSP_reg_stack_ptrs(reg_index));
-  ADD(8, R(AL), Imm8(1));
-  AND(8, R(AL), Imm8(DSP_STACK_MASK));
-  MOV(8, M_SDSP_reg_stack_ptrs(reg_index), R(AL));
+  common_x64_mov(&m_code.emit, 8, common_x64_r(AL), M_SDSP_reg_stack_ptrs(reg_index));
+  common_x64_add(&m_code.emit, 8, common_x64_r(AL), common_x64_imm8(1));
+  common_x64_and(&m_code.emit, 8, common_x64_r(AL), common_x64_imm8(DSP_STACK_MASK));
+  common_x64_mov(&m_code.emit, 8, M_SDSP_reg_stack_ptrs(reg_index), common_x64_r(AL));
 
   X64Reg tmp1 = m_gpr.GetFreeXReg();
   X64Reg tmp2 = m_gpr.GetFreeXReg();
   // g_dsp.reg_stack[reg_index][g_dsp.reg_stack_ptrs[reg_index]] = g_dsp.r[DSP_REG_ST0 + reg_index];
-  MOV(16, R(tmp1), M_SDSP_r_st(reg_index));
-  MOVZX(64, 8, RAX, R(AL));
-  MOV(64, R(tmp2), ImmPtr(m_dsp_core.DSPState().reg_stacks[reg_index]));
-  MOV(16, MComplex(tmp2, EAX, SCALE_2, 0), R(tmp1));
+  common_x64_mov(&m_code.emit, 16, common_x64_r(tmp1), M_SDSP_r_st(reg_index));
+  common_x64_movzx(&m_code.emit, 64, 8, RAX, common_x64_r(AL));
+  common_x64_mov(&m_code.emit, 64, common_x64_r(tmp2),
+                 common_x64_imm_ptr(m_dsp_core.DSPState().reg_stacks[reg_index]));
+  common_x64_mov(&m_code.emit, 16, common_x64_mcomplex(tmp2, EAX, SCALE_2, 0), common_x64_r(tmp1));
   m_gpr.PutXReg(tmp1);
   m_gpr.PutXReg(tmp2);
 }
@@ -54,46 +54,47 @@ void DSPEmitter::dsp_reg_stack_pop(StackRegister stack_reg)
   const auto reg_index = static_cast<size_t>(stack_reg);
 
   // g_dsp.r[DSP_REG_ST0 + reg_index] = g_dsp.reg_stack[reg_index][g_dsp.reg_stack_ptrs[reg_index]];
-  MOV(8, R(AL), M_SDSP_reg_stack_ptrs(reg_index));
+  common_x64_mov(&m_code.emit, 8, common_x64_r(AL), M_SDSP_reg_stack_ptrs(reg_index));
   X64Reg tmp1 = m_gpr.GetFreeXReg();
   X64Reg tmp2 = m_gpr.GetFreeXReg();
-  MOVZX(64, 8, RAX, R(AL));
-  MOV(64, R(tmp2), ImmPtr(m_dsp_core.DSPState().reg_stacks[reg_index]));
-  MOV(16, R(tmp1), MComplex(tmp2, EAX, SCALE_2, 0));
-  MOV(16, M_SDSP_r_st(reg_index), R(tmp1));
+  common_x64_movzx(&m_code.emit, 64, 8, RAX, common_x64_r(AL));
+  common_x64_mov(&m_code.emit, 64, common_x64_r(tmp2),
+                 common_x64_imm_ptr(m_dsp_core.DSPState().reg_stacks[reg_index]));
+  common_x64_mov(&m_code.emit, 16, common_x64_r(tmp1), common_x64_mcomplex(tmp2, EAX, SCALE_2, 0));
+  common_x64_mov(&m_code.emit, 16, M_SDSP_r_st(reg_index), common_x64_r(tmp1));
   m_gpr.PutXReg(tmp1);
   m_gpr.PutXReg(tmp2);
 
   // g_dsp.reg_stack_ptrs[reg_index]--;
   // g_dsp.reg_stack_ptrs[reg_index] &= DSP_STACK_MASK;
-  SUB(8, R(AL), Imm8(1));
-  AND(8, R(AL), Imm8(DSP_STACK_MASK));
-  MOV(8, M_SDSP_reg_stack_ptrs(reg_index), R(AL));
+  common_x64_sub(&m_code.emit, 8, common_x64_r(AL), common_x64_imm8(1));
+  common_x64_and(&m_code.emit, 8, common_x64_r(AL), common_x64_imm8(DSP_STACK_MASK));
+  common_x64_mov(&m_code.emit, 8, M_SDSP_reg_stack_ptrs(reg_index), common_x64_r(AL));
 }
 
-void DSPEmitter::dsp_reg_store_stack(StackRegister stack_reg, Gen::X64Reg host_sreg)
+void DSPEmitter::dsp_reg_store_stack(StackRegister stack_reg, X64Reg host_sreg)
 {
   if (host_sreg != EDX)
   {
-    MOV(16, R(EDX), R(host_sreg));
+    common_x64_mov(&m_code.emit, 16, common_x64_r(EDX), common_x64_r(host_sreg));
   }
 
   dsp_reg_stack_push(stack_reg);
 
   // g_dsp.r[DSP_REG_ST0 + stack_reg] = val;
-  MOV(16, M_SDSP_r_st(static_cast<size_t>(stack_reg)), R(EDX));
+  common_x64_mov(&m_code.emit, 16, M_SDSP_r_st(static_cast<size_t>(stack_reg)), common_x64_r(EDX));
 }
 
-void DSPEmitter::dsp_reg_load_stack(StackRegister stack_reg, Gen::X64Reg host_dreg)
+void DSPEmitter::dsp_reg_load_stack(StackRegister stack_reg, X64Reg host_dreg)
 {
   // u16 val = g_dsp.r[DSP_REG_ST0 + stack_reg];
-  MOV(16, R(EDX), M_SDSP_r_st(static_cast<size_t>(stack_reg)));
+  common_x64_mov(&m_code.emit, 16, common_x64_r(EDX), M_SDSP_r_st(static_cast<size_t>(stack_reg)));
 
   dsp_reg_stack_pop(stack_reg);
 
   if (host_dreg != EDX)
   {
-    MOV(16, R(host_dreg), R(EDX));
+    common_x64_mov(&m_code.emit, 16, common_x64_r(host_dreg), common_x64_r(EDX));
   }
 }
 
@@ -102,10 +103,11 @@ void DSPEmitter::dsp_reg_store_stack_imm(StackRegister stack_reg, u16 val)
   dsp_reg_stack_push(stack_reg);
 
   // g_dsp.r[DSP_REG_ST0 + stack_reg] = val;
-  MOV(16, M_SDSP_r_st(static_cast<size_t>(stack_reg)), Imm16(val));
+  common_x64_mov(&m_code.emit, 16, M_SDSP_r_st(static_cast<size_t>(stack_reg)),
+                 common_x64_imm16(val));
 }
 
-void DSPEmitter::dsp_op_write_reg(int reg, Gen::X64Reg host_sreg)
+void DSPEmitter::dsp_op_write_reg(int reg, X64Reg host_sreg)
 {
   switch (reg & 0x1f)
   {
@@ -118,7 +120,7 @@ void DSPEmitter::dsp_op_write_reg(int reg, Gen::X64Reg host_sreg)
     break;
 
   default:
-    m_gpr.WriteReg(reg, R(host_sreg));
+    m_gpr.WriteReg(reg, common_x64_r(host_sreg));
     break;
   }
 }
@@ -136,7 +138,7 @@ void DSPEmitter::dsp_op_write_reg_imm(int reg, u16 val)
     break;
 
   default:
-    m_gpr.WriteReg(reg, Imm16(val));
+    m_gpr.WriteReg(reg, common_x64_imm16(val));
     break;
   }
 }
@@ -148,23 +150,23 @@ void DSPEmitter::dsp_conditional_extend_accum(int reg)
   case DSP_REG_ACM0:
   case DSP_REG_ACM1:
   {
-    const OpArg sr_reg = m_gpr.GetReg(DSP_REG_SR);
+    const x64_oparg_t sr_reg = m_gpr.GetReg(DSP_REG_SR);
     DSPJitRegCache c(m_gpr);
-    TEST(16, sr_reg, Imm16(SR_40_MODE_BIT));
-    FixupBranch not_40bit = J_CC(CC_Z, Jump::Near);
+    common_x64_test(&m_code.emit, 16, sr_reg, common_x64_imm16(SR_40_MODE_BIT));
+    x64_fixup_branch_t not_40bit = common_x64_j_cc(&m_code.emit, CC_Z, X64_JUMP_NEAR);
     // if (g_dsp.r[DSP_REG_SR] & SR_40_MODE_BIT)
     //{
     // Sign extend into whole accum.
     // u16 val = g_dsp.r[reg];
     get_acc_m(reg - DSP_REG_ACM0, EAX);
-    SHR(32, R(EAX), Imm8(16));
+    common_x64_shr(&m_code.emit, 32, common_x64_r(EAX), common_x64_imm8(16));
     // g_dsp.r[reg - DSP_REG_ACM0 + DSP_REG_ACH0] = (val & 0x8000) ? 0xFFFF : 0x0000;
     // g_dsp.r[reg - DSP_REG_ACM0 + DSP_REG_ACL0] = 0;
-    set_acc_h(reg - DSP_REG_ACM0, R(RAX));
-    set_acc_l(reg - DSP_REG_ACM0, Imm16(0));
+    set_acc_h(reg - DSP_REG_ACM0, common_x64_r(RAX));
+    set_acc_l(reg - DSP_REG_ACM0, common_x64_imm16(0));
     //}
     m_gpr.FlushRegs(c);
-    SetJumpTarget(not_40bit);
+    common_x64_set_jump_target(&m_code.emit, not_40bit);
     m_gpr.PutReg(DSP_REG_SR, false);
   }
   }
@@ -177,26 +179,26 @@ void DSPEmitter::dsp_conditional_extend_accum_imm(int reg, u16 val)
   case DSP_REG_ACM0:
   case DSP_REG_ACM1:
   {
-    const OpArg sr_reg = m_gpr.GetReg(DSP_REG_SR);
+    const x64_oparg_t sr_reg = m_gpr.GetReg(DSP_REG_SR);
     DSPJitRegCache c(m_gpr);
-    TEST(16, sr_reg, Imm16(SR_40_MODE_BIT));
-    FixupBranch not_40bit = J_CC(CC_Z, Jump::Near);
+    common_x64_test(&m_code.emit, 16, sr_reg, common_x64_imm16(SR_40_MODE_BIT));
+    x64_fixup_branch_t not_40bit = common_x64_j_cc(&m_code.emit, CC_Z, X64_JUMP_NEAR);
     // if (g_dsp.r[DSP_REG_SR] & SR_40_MODE_BIT)
     //{
     // Sign extend into whole accum.
     // g_dsp.r[reg - DSP_REG_ACM0 + DSP_REG_ACH0] = (val & 0x8000) ? 0xFFFF : 0x0000;
     // g_dsp.r[reg - DSP_REG_ACM0 + DSP_REG_ACL0] = 0;
-    set_acc_h(reg - DSP_REG_ACM0, Imm16((val & 0x8000) ? 0xffff : 0x0000));
-    set_acc_l(reg - DSP_REG_ACM0, Imm16(0));
+    set_acc_h(reg - DSP_REG_ACM0, common_x64_imm16((val & 0x8000) ? 0xffff : 0x0000));
+    set_acc_l(reg - DSP_REG_ACM0, common_x64_imm16(0));
     //}
     m_gpr.FlushRegs(c);
-    SetJumpTarget(not_40bit);
+    common_x64_set_jump_target(&m_code.emit, not_40bit);
     m_gpr.PutReg(DSP_REG_SR, false);
   }
   }
 }
 
-void DSPEmitter::dsp_op_read_reg(int reg, Gen::X64Reg host_dreg, RegisterExtension extend)
+void DSPEmitter::dsp_op_read_reg(int reg, X64Reg host_dreg, RegisterExtension extend)
 {
   switch (reg & 0x1f)
   {
@@ -208,10 +210,10 @@ void DSPEmitter::dsp_op_read_reg(int reg, Gen::X64Reg host_dreg, RegisterExtensi
     switch (extend)
     {
     case RegisterExtension::Sign:
-      MOVSX(64, 16, host_dreg, R(host_dreg));
+      common_x64_movsx(&m_code.emit, 64, 16, host_dreg, common_x64_r(host_dreg));
       break;
     case RegisterExtension::Zero:
-      MOVZX(64, 16, host_dreg, R(host_dreg));
+      common_x64_movzx(&m_code.emit, 64, 16, host_dreg, common_x64_r(host_dreg));
       break;
     case RegisterExtension::None:
     default:
@@ -222,40 +224,41 @@ void DSPEmitter::dsp_op_read_reg(int reg, Gen::X64Reg host_dreg, RegisterExtensi
   case DSP_REG_ACM1:
   {
     // we already know this is ACCM0 or ACCM1
-    const OpArg acc_reg = m_gpr.GetReg(reg - DSP_REG_ACM0 + DSP_REG_ACC0_64);
-    const OpArg sr_reg = m_gpr.GetReg(DSP_REG_SR);
+    const x64_oparg_t acc_reg = m_gpr.GetReg(reg - DSP_REG_ACM0 + DSP_REG_ACC0_64);
+    const x64_oparg_t sr_reg = m_gpr.GetReg(DSP_REG_SR);
 
     DSPJitRegCache c(m_gpr);
-    TEST(16, sr_reg, Imm16(SR_40_MODE_BIT));
-    FixupBranch not_40bit = J_CC(CC_Z, Jump::Near);
+    common_x64_test(&m_code.emit, 16, sr_reg, common_x64_imm16(SR_40_MODE_BIT));
+    x64_fixup_branch_t not_40bit = common_x64_j_cc(&m_code.emit, CC_Z, X64_JUMP_NEAR);
 
-    MOVSX(64, 32, host_dreg, acc_reg);
-    CMP(64, R(host_dreg), acc_reg);
-    FixupBranch no_saturate = J_CC(CC_Z);
+    common_x64_movsx(&m_code.emit, 64, 32, host_dreg, acc_reg);
+    common_x64_cmp(&m_code.emit, 64, common_x64_r(host_dreg), acc_reg);
+    x64_fixup_branch_t no_saturate = common_x64_j_cc(&m_code.emit, CC_Z, X64_JUMP_SHORT);
 
-    TEST(64, acc_reg, acc_reg);
-    FixupBranch negative = J_CC(CC_LE);
+    common_x64_test(&m_code.emit, 64, acc_reg, acc_reg);
+    x64_fixup_branch_t negative = common_x64_j_cc(&m_code.emit, CC_LE, X64_JUMP_SHORT);
 
-    MOV(64, R(host_dreg), Imm32(0x7fff));  // this works for all extend modes
-    FixupBranch done_positive = J();
+    common_x64_mov(&m_code.emit, 64, common_x64_r(host_dreg),
+                   common_x64_imm32(0x7fff));  // this works for all extend modes
+    x64_fixup_branch_t done_positive = common_x64_j(&m_code.emit, X64_JUMP_SHORT);
 
-    SetJumpTarget(negative);
+    common_x64_set_jump_target(&m_code.emit, negative);
     if (extend == RegisterExtension::None || extend == RegisterExtension::Zero)
-      MOV(64, R(host_dreg), Imm32(0x00008000));
+      common_x64_mov(&m_code.emit, 64, common_x64_r(host_dreg), common_x64_imm32(0x00008000));
     else
-      MOV(64, R(host_dreg), Imm32(0xffff8000));
-    FixupBranch done_negative = J();
+      common_x64_mov(&m_code.emit, 64, common_x64_r(host_dreg), common_x64_imm32(0xffff8000));
+    x64_fixup_branch_t done_negative = common_x64_j(&m_code.emit, X64_JUMP_SHORT);
 
-    SetJumpTarget(no_saturate);
-    SetJumpTarget(not_40bit);
+    common_x64_set_jump_target(&m_code.emit, no_saturate);
+    common_x64_set_jump_target(&m_code.emit, not_40bit);
 
-    MOV(64, R(host_dreg), acc_reg);
+    common_x64_mov(&m_code.emit, 64, common_x64_r(host_dreg), acc_reg);
     if (extend == RegisterExtension::None || extend == RegisterExtension::Zero)
-      SHR(64, R(host_dreg), Imm8(16));
+      common_x64_shr(&m_code.emit, 64, common_x64_r(host_dreg), common_x64_imm8(16));
     else
-      SAR(64, R(host_dreg), Imm8(16));
-    SetJumpTarget(done_positive);
-    SetJumpTarget(done_negative);
+      common_x64_sar(&m_code.emit, 64, common_x64_r(host_dreg), common_x64_imm8(16));
+    common_x64_set_jump_target(&m_code.emit, done_positive);
+    common_x64_set_jump_target(&m_code.emit, done_negative);
     m_gpr.FlushRegs(c);
     m_gpr.PutReg(reg - DSP_REG_ACM0 + DSP_REG_ACC0_64, false);
 
@@ -281,31 +284,31 @@ void DSPEmitter::dsp_op_read_reg(int reg, Gen::X64Reg host_dreg, RegisterExtensi
 // EDX = g_dsp.r.wr[reg]
 void DSPEmitter::increment_addr_reg(int reg)
 {
-  const OpArg wr_reg = m_gpr.GetReg(DSP_REG_WR0 + reg);
-  MOVZX(32, 16, EDX, wr_reg);
+  const x64_oparg_t wr_reg = m_gpr.GetReg(DSP_REG_WR0 + reg);
+  common_x64_movzx(&m_code.emit, 32, 16, EDX, wr_reg);
   m_gpr.PutReg(DSP_REG_WR0 + reg, false);
 
-  const OpArg ar_reg = m_gpr.GetReg(DSP_REG_AR0 + reg);
+  const x64_oparg_t ar_reg = m_gpr.GetReg(DSP_REG_AR0 + reg);
   X64Reg tmp1 = m_gpr.GetFreeXReg();
-  MOVZX(32, 16, tmp1, ar_reg);
+  common_x64_movzx(&m_code.emit, 32, 16, tmp1, ar_reg);
 
   // u32 nar = ar + 1;
-  LEA(32, EAX, MDisp(tmp1, 1));
+  common_x64_lea(&m_code.emit, 32, EAX, common_x64_mdisp(tmp1, 1));
 
   // if ((nar ^ ar) > ((wr | 1) << 1))
   //		nar -= wr + 1;
-  XOR(32, R(tmp1), R(EAX));
-  LEA(32, ECX, MRegSum(EDX, EDX));
-  OR(32, R(ECX), Imm8(2));
-  CMP(32, R(tmp1), R(ECX));
-  FixupBranch nowrap = J_CC(CC_BE);
-  SUB(16, R(AX), R(DX));
-  SUB(16, R(AX), Imm8(1));
-  SetJumpTarget(nowrap);
+  common_x64_xor(&m_code.emit, 32, common_x64_r(tmp1), common_x64_r(EAX));
+  common_x64_lea(&m_code.emit, 32, ECX, common_x64_mreg_sum(EDX, EDX));
+  common_x64_or(&m_code.emit, 32, common_x64_r(ECX), common_x64_imm8(2));
+  common_x64_cmp(&m_code.emit, 32, common_x64_r(tmp1), common_x64_r(ECX));
+  x64_fixup_branch_t nowrap = common_x64_j_cc(&m_code.emit, CC_BE, X64_JUMP_SHORT);
+  common_x64_sub(&m_code.emit, 16, common_x64_r(AX), common_x64_r(DX));
+  common_x64_sub(&m_code.emit, 16, common_x64_r(AX), common_x64_imm8(1));
+  common_x64_set_jump_target(&m_code.emit, nowrap);
   m_gpr.PutXReg(tmp1);
   // g_dsp.r.ar[reg] = nar;
 
-  MOV(16, ar_reg, R(AX));
+  common_x64_mov(&m_code.emit, 16, ar_reg, common_x64_r(AX));
   m_gpr.PutReg(DSP_REG_AR0 + reg);
 }
 
@@ -313,32 +316,32 @@ void DSPEmitter::increment_addr_reg(int reg)
 // EDX = g_dsp.r.wr[reg]
 void DSPEmitter::decrement_addr_reg(int reg)
 {
-  const OpArg wr_reg = m_gpr.GetReg(DSP_REG_WR0 + reg);
-  MOVZX(32, 16, EDX, wr_reg);
+  const x64_oparg_t wr_reg = m_gpr.GetReg(DSP_REG_WR0 + reg);
+  common_x64_movzx(&m_code.emit, 32, 16, EDX, wr_reg);
   m_gpr.PutReg(DSP_REG_WR0 + reg, false);
 
-  const OpArg ar_reg = m_gpr.GetReg(DSP_REG_AR0 + reg);
-  MOVZX(32, 16, EAX, ar_reg);
+  const x64_oparg_t ar_reg = m_gpr.GetReg(DSP_REG_AR0 + reg);
+  common_x64_movzx(&m_code.emit, 32, 16, EAX, ar_reg);
 
   X64Reg tmp1 = m_gpr.GetFreeXReg();
   // u32 nar = ar + wr;
   // edi = nar
-  LEA(32, tmp1, MRegSum(EAX, EDX));
+  common_x64_lea(&m_code.emit, 32, tmp1, common_x64_mreg_sum(EAX, EDX));
 
   // if (((nar ^ ar) & ((wr | 1) << 1)) > wr)
   //		nar -= wr + 1;
-  XOR(32, R(EAX), R(tmp1));
-  LEA(32, ECX, MRegSum(EDX, EDX));
-  OR(32, R(ECX), Imm8(2));
-  AND(32, R(EAX), R(ECX));
-  CMP(32, R(EAX), R(EDX));
-  FixupBranch nowrap = J_CC(CC_BE);
-  SUB(16, R(tmp1), R(DX));
-  SUB(16, R(tmp1), Imm8(1));
-  SetJumpTarget(nowrap);
+  common_x64_xor(&m_code.emit, 32, common_x64_r(EAX), common_x64_r(tmp1));
+  common_x64_lea(&m_code.emit, 32, ECX, common_x64_mreg_sum(EDX, EDX));
+  common_x64_or(&m_code.emit, 32, common_x64_r(ECX), common_x64_imm8(2));
+  common_x64_and(&m_code.emit, 32, common_x64_r(EAX), common_x64_r(ECX));
+  common_x64_cmp(&m_code.emit, 32, common_x64_r(EAX), common_x64_r(EDX));
+  x64_fixup_branch_t nowrap = common_x64_j_cc(&m_code.emit, CC_BE, X64_JUMP_SHORT);
+  common_x64_sub(&m_code.emit, 16, common_x64_r(tmp1), common_x64_r(DX));
+  common_x64_sub(&m_code.emit, 16, common_x64_r(tmp1), common_x64_imm8(1));
+  common_x64_set_jump_target(&m_code.emit, nowrap);
   // g_dsp.r.ar[reg] = nar;
 
-  MOV(16, ar_reg, R(tmp1));
+  common_x64_mov(&m_code.emit, 16, ar_reg, common_x64_r(tmp1));
   m_gpr.PutReg(DSP_REG_AR0 + reg);
   m_gpr.PutXReg(tmp1);
 }
@@ -349,63 +352,63 @@ void DSPEmitter::decrement_addr_reg(int reg)
 // ECX = g_dsp.r.ix[reg]
 void DSPEmitter::increase_addr_reg(int reg, int _ix_reg)
 {
-  const OpArg wr_reg = m_gpr.GetReg(DSP_REG_WR0 + reg);
-  MOVZX(32, 16, EDX, wr_reg);
+  const x64_oparg_t wr_reg = m_gpr.GetReg(DSP_REG_WR0 + reg);
+  common_x64_movzx(&m_code.emit, 32, 16, EDX, wr_reg);
   m_gpr.PutReg(DSP_REG_WR0 + reg, false);
 
-  const OpArg ix_reg = m_gpr.GetReg(DSP_REG_IX0 + _ix_reg);
-  MOVSX(32, 16, ECX, ix_reg);
+  const x64_oparg_t ix_reg = m_gpr.GetReg(DSP_REG_IX0 + _ix_reg);
+  common_x64_movsx(&m_code.emit, 32, 16, ECX, ix_reg);
   m_gpr.PutReg(DSP_REG_IX0 + _ix_reg, false);
 
-  const OpArg ar_reg = m_gpr.GetReg(DSP_REG_AR0 + reg);
-  MOVZX(32, 16, EAX, ar_reg);
+  const x64_oparg_t ar_reg = m_gpr.GetReg(DSP_REG_AR0 + reg);
+  common_x64_movzx(&m_code.emit, 32, 16, EAX, ar_reg);
 
   X64Reg tmp1 = m_gpr.GetFreeXReg();
   // u32 nar = ar + ix;
   // edi = nar
-  LEA(32, tmp1, MRegSum(EAX, ECX));
+  common_x64_lea(&m_code.emit, 32, tmp1, common_x64_mreg_sum(EAX, ECX));
 
   // u32 dar = (nar ^ ar ^ ix) & ((wr | 1) << 1);
   // eax = dar
-  XOR(32, R(EAX), R(ECX));
-  XOR(32, R(EAX), R(tmp1));
+  common_x64_xor(&m_code.emit, 32, common_x64_r(EAX), common_x64_r(ECX));
+  common_x64_xor(&m_code.emit, 32, common_x64_r(EAX), common_x64_r(tmp1));
 
   // if (ix >= 0)
-  TEST(32, R(ECX), R(ECX));
-  FixupBranch negative = J_CC(CC_S);
-  LEA(32, ECX, MRegSum(EDX, EDX));
-  OR(32, R(ECX), Imm8(2));
-  AND(32, R(EAX), R(ECX));
+  common_x64_test(&m_code.emit, 32, common_x64_r(ECX), common_x64_r(ECX));
+  x64_fixup_branch_t negative = common_x64_j_cc(&m_code.emit, CC_S, X64_JUMP_SHORT);
+  common_x64_lea(&m_code.emit, 32, ECX, common_x64_mreg_sum(EDX, EDX));
+  common_x64_or(&m_code.emit, 32, common_x64_r(ECX), common_x64_imm8(2));
+  common_x64_and(&m_code.emit, 32, common_x64_r(EAX), common_x64_r(ECX));
 
   // if (dar > wr)
-  CMP(32, R(EAX), R(EDX));
-  FixupBranch done = J_CC(CC_BE);
+  common_x64_cmp(&m_code.emit, 32, common_x64_r(EAX), common_x64_r(EDX));
+  x64_fixup_branch_t done = common_x64_j_cc(&m_code.emit, CC_BE, X64_JUMP_SHORT);
   // nar -= wr + 1;
-  SUB(16, R(tmp1), R(DX));
-  SUB(16, R(tmp1), Imm8(1));
-  FixupBranch done2 = J();
+  common_x64_sub(&m_code.emit, 16, common_x64_r(tmp1), common_x64_r(DX));
+  common_x64_sub(&m_code.emit, 16, common_x64_r(tmp1), common_x64_imm8(1));
+  x64_fixup_branch_t done2 = common_x64_j(&m_code.emit, X64_JUMP_SHORT);
 
   // else
-  SetJumpTarget(negative);
-  LEA(32, ECX, MRegSum(EDX, EDX));
-  OR(32, R(ECX), Imm8(2));
-  AND(32, R(EAX), R(ECX));
+  common_x64_set_jump_target(&m_code.emit, negative);
+  common_x64_lea(&m_code.emit, 32, ECX, common_x64_mreg_sum(EDX, EDX));
+  common_x64_or(&m_code.emit, 32, common_x64_r(ECX), common_x64_imm8(2));
+  common_x64_and(&m_code.emit, 32, common_x64_r(EAX), common_x64_r(ECX));
 
   // if ((((nar + wr + 1) ^ nar) & dar) <= wr)
-  LEA(32, ECX, MComplex(tmp1, EDX, SCALE_1, 1));
-  XOR(32, R(ECX), R(tmp1));
-  AND(32, R(ECX), R(EAX));
-  CMP(32, R(ECX), R(EDX));
-  FixupBranch done3 = J_CC(CC_A);
+  common_x64_lea(&m_code.emit, 32, ECX, common_x64_mcomplex(tmp1, EDX, SCALE_1, 1));
+  common_x64_xor(&m_code.emit, 32, common_x64_r(ECX), common_x64_r(tmp1));
+  common_x64_and(&m_code.emit, 32, common_x64_r(ECX), common_x64_r(EAX));
+  common_x64_cmp(&m_code.emit, 32, common_x64_r(ECX), common_x64_r(EDX));
+  x64_fixup_branch_t done3 = common_x64_j_cc(&m_code.emit, CC_A, X64_JUMP_SHORT);
   // nar += wr + 1;
-  LEA(32, tmp1, MComplex(tmp1, EDX, SCALE_1, 1));
+  common_x64_lea(&m_code.emit, 32, tmp1, common_x64_mcomplex(tmp1, EDX, SCALE_1, 1));
 
-  SetJumpTarget(done);
-  SetJumpTarget(done2);
-  SetJumpTarget(done3);
+  common_x64_set_jump_target(&m_code.emit, done);
+  common_x64_set_jump_target(&m_code.emit, done2);
+  common_x64_set_jump_target(&m_code.emit, done3);
   // g_dsp.r.ar[reg] = nar;
 
-  MOV(16, ar_reg, R(tmp1));
+  common_x64_mov(&m_code.emit, 16, ar_reg, common_x64_r(tmp1));
   m_gpr.PutReg(DSP_REG_AR0 + reg);
   m_gpr.PutXReg(tmp1);
 }
@@ -416,64 +419,64 @@ void DSPEmitter::increase_addr_reg(int reg, int _ix_reg)
 // ECX = g_dsp.r.ix[reg]
 void DSPEmitter::decrease_addr_reg(int reg)
 {
-  const OpArg wr_reg = m_gpr.GetReg(DSP_REG_WR0 + reg);
-  MOVZX(32, 16, EDX, wr_reg);
+  const x64_oparg_t wr_reg = m_gpr.GetReg(DSP_REG_WR0 + reg);
+  common_x64_movzx(&m_code.emit, 32, 16, EDX, wr_reg);
   m_gpr.PutReg(DSP_REG_WR0 + reg, false);
 
-  const OpArg ix_reg = m_gpr.GetReg(DSP_REG_IX0 + reg);
-  MOVSX(32, 16, ECX, ix_reg);
+  const x64_oparg_t ix_reg = m_gpr.GetReg(DSP_REG_IX0 + reg);
+  common_x64_movsx(&m_code.emit, 32, 16, ECX, ix_reg);
   m_gpr.PutReg(DSP_REG_IX0 + reg, false);
 
-  const OpArg ar_reg = m_gpr.GetReg(DSP_REG_AR0 + reg);
-  MOVZX(32, 16, EAX, ar_reg);
+  const x64_oparg_t ar_reg = m_gpr.GetReg(DSP_REG_AR0 + reg);
+  common_x64_movzx(&m_code.emit, 32, 16, EAX, ar_reg);
 
-  NOT(32, R(ECX));  // esi = ~ix
+  common_x64_not(&m_code.emit, 32, common_x64_r(ECX));  // esi = ~ix
 
   X64Reg tmp1 = m_gpr.GetFreeXReg();
   // u32 nar = ar - ix; (ar + ~ix + 1)
-  LEA(32, tmp1, MComplex(EAX, ECX, SCALE_1, 1));
+  common_x64_lea(&m_code.emit, 32, tmp1, common_x64_mcomplex(EAX, ECX, SCALE_1, 1));
 
   // u32 dar = (nar ^ ar ^ ~ix) & ((wr | 1) << 1);
   // eax = dar
-  XOR(32, R(EAX), R(ECX));
-  XOR(32, R(EAX), R(tmp1));
+  common_x64_xor(&m_code.emit, 32, common_x64_r(EAX), common_x64_r(ECX));
+  common_x64_xor(&m_code.emit, 32, common_x64_r(EAX), common_x64_r(tmp1));
 
   // if ((u32)ix > 0xFFFF8000)  ==> (~ix < 0x00007FFF)
-  CMP(32, R(ECX), Imm32(0x00007FFF));
-  FixupBranch positive = J_CC(CC_AE);
-  LEA(32, ECX, MRegSum(EDX, EDX));
-  OR(32, R(ECX), Imm8(2));
-  AND(32, R(EAX), R(ECX));
+  common_x64_cmp(&m_code.emit, 32, common_x64_r(ECX), common_x64_imm32(0x00007FFF));
+  x64_fixup_branch_t positive = common_x64_j_cc(&m_code.emit, CC_AE, X64_JUMP_SHORT);
+  common_x64_lea(&m_code.emit, 32, ECX, common_x64_mreg_sum(EDX, EDX));
+  common_x64_or(&m_code.emit, 32, common_x64_r(ECX), common_x64_imm8(2));
+  common_x64_and(&m_code.emit, 32, common_x64_r(EAX), common_x64_r(ECX));
 
   // if (dar > wr)
-  CMP(32, R(EAX), R(EDX));
-  FixupBranch done = J_CC(CC_BE);
+  common_x64_cmp(&m_code.emit, 32, common_x64_r(EAX), common_x64_r(EDX));
+  x64_fixup_branch_t done = common_x64_j_cc(&m_code.emit, CC_BE, X64_JUMP_SHORT);
   // nar -= wr + 1;
-  SUB(16, R(tmp1), R(DX));
-  SUB(16, R(tmp1), Imm8(1));
-  FixupBranch done2 = J();
+  common_x64_sub(&m_code.emit, 16, common_x64_r(tmp1), common_x64_r(DX));
+  common_x64_sub(&m_code.emit, 16, common_x64_r(tmp1), common_x64_imm8(1));
+  x64_fixup_branch_t done2 = common_x64_j(&m_code.emit, X64_JUMP_SHORT);
 
   // else
-  SetJumpTarget(positive);
-  LEA(32, ECX, MRegSum(EDX, EDX));
-  OR(32, R(ECX), Imm8(2));
-  AND(32, R(EAX), R(ECX));
+  common_x64_set_jump_target(&m_code.emit, positive);
+  common_x64_lea(&m_code.emit, 32, ECX, common_x64_mreg_sum(EDX, EDX));
+  common_x64_or(&m_code.emit, 32, common_x64_r(ECX), common_x64_imm8(2));
+  common_x64_and(&m_code.emit, 32, common_x64_r(EAX), common_x64_r(ECX));
 
   // if ((((nar + wr + 1) ^ nar) & dar) <= wr)
-  LEA(32, ECX, MComplex(tmp1, EDX, SCALE_1, 1));
-  XOR(32, R(ECX), R(tmp1));
-  AND(32, R(ECX), R(EAX));
-  CMP(32, R(ECX), R(EDX));
-  FixupBranch done3 = J_CC(CC_A);
+  common_x64_lea(&m_code.emit, 32, ECX, common_x64_mcomplex(tmp1, EDX, SCALE_1, 1));
+  common_x64_xor(&m_code.emit, 32, common_x64_r(ECX), common_x64_r(tmp1));
+  common_x64_and(&m_code.emit, 32, common_x64_r(ECX), common_x64_r(EAX));
+  common_x64_cmp(&m_code.emit, 32, common_x64_r(ECX), common_x64_r(EDX));
+  x64_fixup_branch_t done3 = common_x64_j_cc(&m_code.emit, CC_A, X64_JUMP_SHORT);
   // nar += wr + 1;
-  LEA(32, tmp1, MComplex(tmp1, EDX, SCALE_1, 1));
+  common_x64_lea(&m_code.emit, 32, tmp1, common_x64_mcomplex(tmp1, EDX, SCALE_1, 1));
 
-  SetJumpTarget(done);
-  SetJumpTarget(done2);
-  SetJumpTarget(done3);
+  common_x64_set_jump_target(&m_code.emit, done);
+  common_x64_set_jump_target(&m_code.emit, done2);
+  common_x64_set_jump_target(&m_code.emit, done3);
   // return nar
 
-  MOV(16, ar_reg, R(tmp1));
+  common_x64_mov(&m_code.emit, 16, ar_reg, common_x64_r(tmp1));
   m_gpr.PutReg(DSP_REG_AR0 + reg);
   m_gpr.PutXReg(tmp1);
 }
@@ -483,25 +486,27 @@ void DSPEmitter::decrease_addr_reg(int reg)
 void DSPEmitter::dmem_write(X64Reg value)
 {
   //	if (saddr == 0)
-  CMP(16, R(EAX), Imm16(0x0fff));
-  FixupBranch ifx = J_CC(CC_A);
+  common_x64_cmp(&m_code.emit, 16, common_x64_r(EAX), common_x64_imm16(0x0fff));
+  x64_fixup_branch_t ifx = common_x64_j_cc(&m_code.emit, CC_A, X64_JUMP_SHORT);
 
   //  g_dsp.dram[addr & DSP_DRAM_MASK] = val;
-  AND(16, R(EAX), Imm16(DSP_DRAM_MASK));
-  MOV(64, R(ECX), ImmPtr(m_dsp_core.DSPState().dram));
-  MOV(16, MComplex(ECX, EAX, SCALE_2, 0), R(value));
+  common_x64_and(&m_code.emit, 16, common_x64_r(EAX), common_x64_imm16(DSP_DRAM_MASK));
+  common_x64_mov(&m_code.emit, 64, common_x64_r(ECX),
+                 common_x64_imm_ptr(m_dsp_core.DSPState().dram));
+  common_x64_mov(&m_code.emit, 16, common_x64_mcomplex(ECX, EAX, SCALE_2, 0), common_x64_r(value));
 
-  FixupBranch end = J(Jump::Near);
+  x64_fixup_branch_t end = common_x64_j(&m_code.emit, X64_JUMP_NEAR);
   //	else if (saddr == 0xf)
-  SetJumpTarget(ifx);
+  common_x64_set_jump_target(&m_code.emit, ifx);
   DSPJitRegCache c(m_gpr);
   X64Reg abisafereg = m_gpr.MakeABICallSafe(value);
-  MOVZX(32, 16, abisafereg, R(abisafereg));
+  common_x64_movzx(&m_code.emit, 32, 16, abisafereg, common_x64_r(abisafereg));
   m_gpr.PushRegs();
-  ABI_CallFunctionPRR(WriteIFXRegisterHelper, this, EAX, abisafereg);
+  common_x64_abi_call_function_prr(&m_code.emit, (const void*)WriteIFXRegisterHelper, this, EAX,
+                                   abisafereg);
   m_gpr.PopRegs();
   m_gpr.FlushRegs(c);
-  SetJumpTarget(end);
+  common_x64_set_jump_target(&m_code.emit, end);
 }
 
 void DSPEmitter::dmem_write_imm(u16 address, X64Reg value)
@@ -509,16 +514,19 @@ void DSPEmitter::dmem_write_imm(u16 address, X64Reg value)
   switch (address >> 12)
   {
   case 0x0:  // 0xxx DRAM
-    MOV(64, R(RDX), ImmPtr(m_dsp_core.DSPState().dram));
-    MOV(16, MDisp(RDX, (address & DSP_DRAM_MASK) * 2), R(value));
+    common_x64_mov(&m_code.emit, 64, common_x64_r(RDX),
+                   common_x64_imm_ptr(m_dsp_core.DSPState().dram));
+    common_x64_mov(&m_code.emit, 16, common_x64_mdisp(RDX, (address & DSP_DRAM_MASK) * 2),
+                   common_x64_r(value));
     break;
 
   case 0xf:  // Fxxx HW regs
   {
-    MOV(16, R(EAX), Imm16(address));
+    common_x64_mov(&m_code.emit, 16, common_x64_r(EAX), common_x64_imm16(address));
     X64Reg abisafereg = m_gpr.MakeABICallSafe(value);
     m_gpr.PushRegs();
-    ABI_CallFunctionPRR(WriteIFXRegisterHelper, this, EAX, abisafereg);
+    common_x64_abi_call_function_prr(&m_code.emit, (const void*)WriteIFXRegisterHelper, this, EAX,
+                                     abisafereg);
     m_gpr.PopRegs();
     break;
   }
@@ -535,22 +543,26 @@ void DSPEmitter::dmem_write_imm(u16 address, X64Reg value)
 void DSPEmitter::imem_read(X64Reg address)
 {
   //	if (addr == 0)
-  CMP(16, R(address), Imm16(0x0fff));
-  FixupBranch irom = J_CC(CC_A);
+  common_x64_cmp(&m_code.emit, 16, common_x64_r(address), common_x64_imm16(0x0fff));
+  x64_fixup_branch_t irom = common_x64_j_cc(&m_code.emit, CC_A, X64_JUMP_SHORT);
   //	return g_dsp.iram[addr & DSP_IRAM_MASK];
-  AND(16, R(address), Imm16(DSP_IRAM_MASK));
-  MOV(64, R(ECX), ImmPtr(m_dsp_core.DSPState().iram));
-  MOV(16, R(EAX), MComplex(ECX, address, SCALE_2, 0));
+  common_x64_and(&m_code.emit, 16, common_x64_r(address), common_x64_imm16(DSP_IRAM_MASK));
+  common_x64_mov(&m_code.emit, 64, common_x64_r(ECX),
+                 common_x64_imm_ptr(m_dsp_core.DSPState().iram));
+  common_x64_mov(&m_code.emit, 16, common_x64_r(EAX),
+                 common_x64_mcomplex(ECX, address, SCALE_2, 0));
 
-  FixupBranch end = J();
-  SetJumpTarget(irom);
+  x64_fixup_branch_t end = common_x64_j(&m_code.emit, X64_JUMP_SHORT);
+  common_x64_set_jump_target(&m_code.emit, irom);
   //	else if (addr == 0x8)
   //		return g_dsp.irom[addr & DSP_IROM_MASK];
-  AND(16, R(address), Imm16(DSP_IROM_MASK));
-  MOV(64, R(ECX), ImmPtr(m_dsp_core.DSPState().irom));
-  MOV(16, R(EAX), MComplex(ECX, address, SCALE_2, 0));
+  common_x64_and(&m_code.emit, 16, common_x64_r(address), common_x64_imm16(DSP_IROM_MASK));
+  common_x64_mov(&m_code.emit, 64, common_x64_r(ECX),
+                 common_x64_imm_ptr(m_dsp_core.DSPState().irom));
+  common_x64_mov(&m_code.emit, 16, common_x64_r(EAX),
+                 common_x64_mcomplex(ECX, address, SCALE_2, 0));
 
-  SetJumpTarget(end);
+  common_x64_set_jump_target(&m_code.emit, end);
 }
 
 // In:  (address) - the address to read
@@ -559,35 +571,40 @@ void DSPEmitter::imem_read(X64Reg address)
 void DSPEmitter::dmem_read(X64Reg address)
 {
   //	if (saddr == 0)
-  CMP(16, R(address), Imm16(0x0fff));
-  FixupBranch dram = J_CC(CC_A);
+  common_x64_cmp(&m_code.emit, 16, common_x64_r(address), common_x64_imm16(0x0fff));
+  x64_fixup_branch_t dram = common_x64_j_cc(&m_code.emit, CC_A, X64_JUMP_SHORT);
   //	return g_dsp.dram[addr & DSP_DRAM_MASK];
-  AND(32, R(address), Imm32(DSP_DRAM_MASK));
-  MOV(64, R(ECX), ImmPtr(m_dsp_core.DSPState().dram));
-  MOV(16, R(EAX), MComplex(ECX, address, SCALE_2, 0));
+  common_x64_and(&m_code.emit, 32, common_x64_r(address), common_x64_imm32(DSP_DRAM_MASK));
+  common_x64_mov(&m_code.emit, 64, common_x64_r(ECX),
+                 common_x64_imm_ptr(m_dsp_core.DSPState().dram));
+  common_x64_mov(&m_code.emit, 16, common_x64_r(EAX),
+                 common_x64_mcomplex(ECX, address, SCALE_2, 0));
 
-  FixupBranch end = J(Jump::Near);
-  SetJumpTarget(dram);
+  x64_fixup_branch_t end = common_x64_j(&m_code.emit, X64_JUMP_NEAR);
+  common_x64_set_jump_target(&m_code.emit, dram);
   //	else if (saddr == 0x1)
-  CMP(16, R(address), Imm16(0x1fff));
-  FixupBranch ifx = J_CC(CC_A);
+  common_x64_cmp(&m_code.emit, 16, common_x64_r(address), common_x64_imm16(0x1fff));
+  x64_fixup_branch_t ifx = common_x64_j_cc(&m_code.emit, CC_A, X64_JUMP_SHORT);
   //		return g_dsp.coef[addr & DSP_COEF_MASK];
-  AND(32, R(address), Imm32(DSP_COEF_MASK));
-  MOV(64, R(ECX), ImmPtr(m_dsp_core.DSPState().coef));
-  MOV(16, R(EAX), MComplex(ECX, address, SCALE_2, 0));
+  common_x64_and(&m_code.emit, 32, common_x64_r(address), common_x64_imm32(DSP_COEF_MASK));
+  common_x64_mov(&m_code.emit, 64, common_x64_r(ECX),
+                 common_x64_imm_ptr(m_dsp_core.DSPState().coef));
+  common_x64_mov(&m_code.emit, 16, common_x64_r(EAX),
+                 common_x64_mcomplex(ECX, address, SCALE_2, 0));
 
-  FixupBranch end2 = J(Jump::Near);
-  SetJumpTarget(ifx);
+  x64_fixup_branch_t end2 = common_x64_j(&m_code.emit, X64_JUMP_NEAR);
+  common_x64_set_jump_target(&m_code.emit, ifx);
   //	else if (saddr == 0xf)
   //		return gdsp_ifx_read(addr);
   DSPJitRegCache c(m_gpr);
   X64Reg abisafereg = m_gpr.MakeABICallSafe(address);
   m_gpr.PushRegs();
-  ABI_CallFunctionPR(ReadIFXRegisterHelper, this, abisafereg);
+  common_x64_abi_call_function_pr(&m_code.emit, (const void*)ReadIFXRegisterHelper, this,
+                                  abisafereg);
   m_gpr.PopRegs();
   m_gpr.FlushRegs(c);
-  SetJumpTarget(end);
-  SetJumpTarget(end2);
+  common_x64_set_jump_target(&m_code.emit, end);
+  common_x64_set_jump_target(&m_code.emit, end2);
 }
 
 void DSPEmitter::dmem_read_imm(u16 address)
@@ -595,19 +612,24 @@ void DSPEmitter::dmem_read_imm(u16 address)
   switch (address >> 12)
   {
   case 0x0:  // 0xxx DRAM
-    MOV(64, R(RDX), ImmPtr(m_dsp_core.DSPState().dram));
-    MOV(16, R(EAX), MDisp(RDX, (address & DSP_DRAM_MASK) * 2));
+    common_x64_mov(&m_code.emit, 64, common_x64_r(RDX),
+                   common_x64_imm_ptr(m_dsp_core.DSPState().dram));
+    common_x64_mov(&m_code.emit, 16, common_x64_r(EAX),
+                   common_x64_mdisp(RDX, (address & DSP_DRAM_MASK) * 2));
     break;
 
   case 0x1:  // 1xxx COEF
-    MOV(64, R(RDX), ImmPtr(m_dsp_core.DSPState().coef));
-    MOV(16, R(EAX), MDisp(RDX, (address & DSP_COEF_MASK) * 2));
+    common_x64_mov(&m_code.emit, 64, common_x64_r(RDX),
+                   common_x64_imm_ptr(m_dsp_core.DSPState().coef));
+    common_x64_mov(&m_code.emit, 16, common_x64_r(EAX),
+                   common_x64_mdisp(RDX, (address & DSP_COEF_MASK) * 2));
     break;
 
   case 0xf:  // Fxxx HW regs
   {
     m_gpr.PushRegs();
-    ABI_CallFunctionPC(ReadIFXRegisterHelper, this, address);
+    common_x64_abi_call_function_pc(&m_code.emit, (const void*)ReadIFXRegisterHelper, this,
+                                    address);
     m_gpr.PopRegs();
     break;
   }
@@ -621,17 +643,18 @@ void DSPEmitter::dmem_read_imm(u16 address)
 void DSPEmitter::get_long_prod(X64Reg long_prod)
 {
   // s64 val   = (s8)(u8)g_dsp.r[DSP_REG_PRODH];
-  const OpArg prod_reg = m_gpr.GetReg(DSP_REG_PROD_64);
-  MOV(64, R(long_prod), prod_reg);
+  const x64_oparg_t prod_reg = m_gpr.GetReg(DSP_REG_PROD_64);
+  common_x64_mov(&m_code.emit, 64, common_x64_r(long_prod), prod_reg);
   m_gpr.PutReg(DSP_REG_PROD_64, false);
   // no use in keeping prod_reg any longer.
   X64Reg tmp = m_gpr.GetFreeXReg();
-  MOV(64, R(tmp), R(long_prod));
-  SHL(64, R(long_prod), Imm8(64 - 40));  // sign extend
-  SAR(64, R(long_prod), Imm8(64 - 40));
-  SHR(64, R(tmp), Imm8(48));
-  SHL(64, R(tmp), Imm8(16));
-  ADD(64, R(long_prod), R(tmp));
+  common_x64_mov(&m_code.emit, 64, common_x64_r(tmp), common_x64_r(long_prod));
+  common_x64_shl(&m_code.emit, 64, common_x64_r(long_prod),
+                 common_x64_imm8(64 - 40));  // sign extend
+  common_x64_sar(&m_code.emit, 64, common_x64_r(long_prod), common_x64_imm8(64 - 40));
+  common_x64_shr(&m_code.emit, 64, common_x64_r(tmp), common_x64_imm8(48));
+  common_x64_shl(&m_code.emit, 64, common_x64_r(tmp), common_x64_imm8(16));
+  common_x64_add(&m_code.emit, 64, common_x64_r(long_prod), common_x64_r(tmp));
   m_gpr.PutXReg(tmp);
 }
 
@@ -651,22 +674,23 @@ void DSPEmitter::set_long_prod()
 {
   X64Reg tmp = m_gpr.GetFreeXReg();
 
-  MOV(64, R(tmp), Imm64(0x000000ffffffffffULL));
-  AND(64, R(RAX), R(tmp));
+  common_x64_mov(&m_code.emit, 64, common_x64_r(tmp), common_x64_imm64(0x000000ffffffffffULL));
+  common_x64_and(&m_code.emit, 64, common_x64_r(RAX), common_x64_r(tmp));
   m_gpr.PutXReg(tmp);
-  const OpArg prod_reg = m_gpr.GetReg(DSP_REG_PROD_64, false);
+  const x64_oparg_t prod_reg = m_gpr.GetReg(DSP_REG_PROD_64, false);
   //	g_dsp.r[DSP_REG_PRODL] = (u16)val;
-  MOV(64, prod_reg, R(RAX));
+  common_x64_mov(&m_code.emit, 64, prod_reg, common_x64_r(RAX));
 
   m_gpr.PutReg(DSP_REG_PROD_64, true);
 }
 
 // s64 -> s40 in long_acc
-void DSPEmitter::dsp_convert_long_acc(Gen::X64Reg long_acc)
+void DSPEmitter::dsp_convert_long_acc(X64Reg long_acc)
 {
   // return ((long_acc << (64 - 40)) >> (64 - 40))
-  SHL(64, R(long_acc), Imm8(64 - 40));  // sign extend
-  SAR(64, R(long_acc), Imm8(64 - 40));
+  common_x64_shl(&m_code.emit, 64, common_x64_r(long_acc),
+                 common_x64_imm8(64 - 40));  // sign extend
+  common_x64_sar(&m_code.emit, 64, common_x64_r(long_acc), common_x64_imm8(64 - 40));
 }
 
 // Returns s64 in long_acc
@@ -674,30 +698,30 @@ void DSPEmitter::round_long_acc(X64Reg long_acc)
 {
   // if (prod & 0x10000) prod = (prod + 0x8000) & ~0xffff;
   // else prod = (prod + 0x7fff) & ~0xffff;
-  BT(32, R(long_acc), Imm8(16));
-  ADC(64, R(long_acc), Imm32(0x7FFF));
-  XOR(16, R(long_acc), R(long_acc));
+  common_x64_bt(&m_code.emit, 32, common_x64_r(long_acc), common_x64_imm8(16));
+  common_x64_adc(&m_code.emit, 64, common_x64_r(long_acc), common_x64_imm32(0x7FFF));
+  common_x64_xor(&m_code.emit, 16, common_x64_r(long_acc), common_x64_r(long_acc));
   // return prod;
 }
 
 // Returns s64 in acc
 void DSPEmitter::get_long_acc(int _reg, X64Reg acc)
 {
-  const OpArg reg = m_gpr.GetReg(DSP_REG_ACC0_64 + _reg);
-  MOV(64, R(acc), reg);
+  const x64_oparg_t reg = m_gpr.GetReg(DSP_REG_ACC0_64 + _reg);
+  common_x64_mov(&m_code.emit, 64, common_x64_r(acc), reg);
   m_gpr.PutReg(DSP_REG_ACC0_64 + _reg, false);
 }
 
 // In: acc = s64 val
 void DSPEmitter::set_long_acc(int _reg, X64Reg acc)
 {
-  const OpArg reg = m_gpr.GetReg(DSP_REG_ACC0_64 + _reg, false);
-  MOV(64, reg, R(acc));
+  const x64_oparg_t reg = m_gpr.GetReg(DSP_REG_ACC0_64 + _reg, false);
+  common_x64_mov(&m_code.emit, 64, reg, common_x64_r(acc));
   m_gpr.PutReg(DSP_REG_ACC0_64 + _reg);
 }
 
 // Returns s16 in AX
-void DSPEmitter::set_acc_l(int _reg, const OpArg& arg)
+void DSPEmitter::set_acc_l(int _reg, const x64_oparg_t& arg)
 {
   //	return g_dsp.r[DSP_REG_ACM0 + _reg];
   m_gpr.WriteReg(_reg + DSP_REG_ACL0, arg);
@@ -711,7 +735,7 @@ void DSPEmitter::get_acc_m(int _reg, X64Reg acm, bool sign)
 }
 
 // In: s16 in AX
-void DSPEmitter::set_acc_m(int _reg, const OpArg& arg)
+void DSPEmitter::set_acc_m(int _reg, const x64_oparg_t& arg)
 {
   //	return g_dsp.r.ac[_reg].m;
   m_gpr.WriteReg(_reg + DSP_REG_ACM0, arg);
@@ -719,7 +743,7 @@ void DSPEmitter::set_acc_m(int _reg, const OpArg& arg)
 
 // Returns s16 in AX
 // In: s16 in AX
-void DSPEmitter::set_acc_h(int _reg, const OpArg& arg)
+void DSPEmitter::set_acc_h(int _reg, const x64_oparg_t& arg)
 {
   //	return g_dsp.r[DSP_REG_ACM0 + _reg];
   m_gpr.WriteReg(_reg + DSP_REG_ACH0, arg);

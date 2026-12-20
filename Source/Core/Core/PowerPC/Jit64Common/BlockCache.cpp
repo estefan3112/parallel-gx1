@@ -27,8 +27,8 @@ void JitBlockCache::WriteLinkBlock(const JitBlock::LinkData& source, const JitBl
   const u8* address = dest ? dest->normalEntry : m_jit.GetAsmRoutines()->dispatcher_no_timing_check;
   if (source.call)
   {
-    Gen::XEmitter emit(location, location + 5);
-    emit.CALL(address);
+    x64_emitter_t emit = {location, location + 5};
+    common_x64_call(&emit, address);
   }
   else
   {
@@ -36,10 +36,10 @@ void JitBlockCache::WriteLinkBlock(const JitBlock::LinkData& source, const JitBl
     // to emit JMP. So just NOP out the gap to the next block.
     // Support up to 3 additional bytes because of alignment.
     s64 offset = address - location;
-    if (offset > 0 && offset <= Gen::XEmitter::NEAR_JMP_LEN + 3)
+    if (offset > 0 && offset <= X64_NEAR_JMP_LEN + 3)
     {
-      Gen::XEmitter emit(location, location + offset);
-      emit.NOP(offset);
+      x64_emitter_t emit = {location, location + offset};
+      common_x64_nop(&emit, offset);
     }
     else
     {
@@ -47,8 +47,8 @@ void JitBlockCache::WriteLinkBlock(const JitBlock::LinkData& source, const JitBl
       // Technically this isn't necessary, as this is executed after Jit64::JustWriteExit (which
       // also pads), and a Short JMP written on top of a Near JMP isn't incorrect since the garbage
       // bytes are skipped. But they confuse the disassembler, and probably the CPU speculation too.
-      Gen::XEmitter emit(location, location + Gen::XEmitter::NEAR_JMP_LEN);
-      emit.JMP(address, true);
+      x64_emitter_t emit = {location, location + X64_NEAR_JMP_LEN};
+      common_x64_jmp(&emit, address, true);
     }
   }
 }
@@ -56,8 +56,8 @@ void JitBlockCache::WriteLinkBlock(const JitBlock::LinkData& source, const JitBl
 void JitBlockCache::WriteDestroyBlock(const JitBlock& block)
 {
   // Only clear the entry point as we might still be within this block.
-  Gen::XEmitter emit(block.normalEntry, block.normalEntry + 1);
-  emit.INT3();
+  x64_emitter_t emit = {block.normalEntry, block.normalEntry + 1};
+  common_x64_int3(&emit);
 }
 
 // A block's code is longer than a near JMP, and nothing jumps into the first instruction it
@@ -65,14 +65,14 @@ void JitBlockCache::WriteDestroyBlock(const JitBlock& block)
 // Its exits set the PC before they jump, so whatever comes in goes to the dispatcher closed.
 void JitBlockCache::WriteCloseEntry(JitBlock& block)
 {
-  std::memcpy(block.entry_code, block.normalEntry, Gen::XEmitter::NEAR_JMP_LEN);
-  Gen::XEmitter emit(block.normalEntry, block.normalEntry + Gen::XEmitter::NEAR_JMP_LEN);
-  emit.JMP(m_jit.GetAsmRoutines()->dispatcher_no_timing_check, true);
+  std::memcpy(block.entry_code, block.normalEntry, X64_NEAR_JMP_LEN);
+  x64_emitter_t emit = {block.normalEntry, block.normalEntry + X64_NEAR_JMP_LEN};
+  common_x64_jmp(&emit, m_jit.GetAsmRoutines()->dispatcher_no_timing_check, true);
 }
 
 void JitBlockCache::WriteOpenEntry(JitBlock& block)
 {
-  std::memcpy(block.normalEntry, block.entry_code, Gen::XEmitter::NEAR_JMP_LEN);
+  std::memcpy(block.normalEntry, block.entry_code, X64_NEAR_JMP_LEN);
 }
 
 void JitBlockCache::Init()

@@ -20,7 +20,6 @@
 #include "Core/DSP/Interpreter/DSPInterpreter.h"
 #include "Core/DSP/Jit/x64/DSPJitTables.h"
 
-using namespace Gen;
 
 namespace DSP::JIT::x64
 {
@@ -33,7 +32,7 @@ DSPEmitter::DSPEmitter(DSPCore& dsp)
 {
   ResetUnresolvedJumps();
   x64::InitInstructionTables();
-  AllocCodeSpace(COMPILED_CODE_SIZE);
+  common_x64_block_alloc_code_space(&m_code, COMPILED_CODE_SIZE);
 
   CompileDispatcher();
   m_stub_entry_point = CompileStub();
@@ -110,7 +109,7 @@ u32 DSPEmitter::RemoveUnresolvedJumps(u16 block, u16 dest)
 
 DSPEmitter::~DSPEmitter()
 {
-  FreeCodeSpace();
+  common_x64_block_free_code_space(&m_code);
 }
 
 u16 DSPEmitter::RunCycles(u16 cycles)
@@ -150,7 +149,7 @@ void DSPEmitter::ClearIRAM()
 
 void DSPEmitter::ClearIRAMandDSPJITCodespaceReset()
 {
-  ClearCodeSpace();
+  common_x64_block_clear_code_space(&m_code);
   CompileDispatcher();
   m_stub_entry_point = CompileStub();
 
@@ -173,23 +172,23 @@ static u32 CheckExceptionsThunk(DSPCore& dsp)
 void DSPEmitter::checkExceptions(u32 retval)
 {
   // Check for interrupts and exceptions
-  TEST(8, M_SDSP_exceptions(), Imm8(0xff));
-  FixupBranch skipCheck = J_CC(CC_Z, Jump::Near);
+  common_x64_test(&m_code.emit, 8, M_SDSP_exceptions(), common_x64_imm8(0xff));
+  x64_fixup_branch_t skipCheck = common_x64_j_cc(&m_code.emit, CC_Z, X64_JUMP_NEAR);
 
-  MOV(16, M_SDSP_pc(), Imm16(m_compile_pc));
+  common_x64_mov(&m_code.emit, 16, M_SDSP_pc(), common_x64_imm16(m_compile_pc));
 
   DSPJitRegCache c(m_gpr);
   m_gpr.SaveRegs();
-  ABI_CallFunctionP(CheckExceptionsThunk, &m_dsp_core);
-  TEST(32, R(ABI_RETURN), R(ABI_RETURN));
-  FixupBranch skip_return = J_CC(CC_Z, Jump::Short);
-  MOV(32, R(EAX), Imm32(retval));
-  JMP(m_return_dispatcher);
-  SetJumpTarget(skip_return);
+  common_x64_abi_call_function_p(&m_code.emit, (const void*)CheckExceptionsThunk, &m_dsp_core);
+  common_x64_test(&m_code.emit, 32, common_x64_r(ABI_RETURN), common_x64_r(ABI_RETURN));
+  x64_fixup_branch_t skip_return = common_x64_j_cc(&m_code.emit, CC_Z, X64_JUMP_SHORT);
+  common_x64_mov(&m_code.emit, 32, common_x64_r(EAX), common_x64_imm32(retval));
+  common_x64_jmp(&m_code.emit, m_return_dispatcher, false);
+  common_x64_set_jump_target(&m_code.emit, skip_return);
   m_gpr.LoadRegs(false);
   m_gpr.FlushRegs(c, false);
 
-  SetJumpTarget(skipCheck);
+  common_x64_set_jump_target(&m_code.emit, skipCheck);
 }
 
 bool DSPEmitter::FlagsNeeded() const
@@ -210,7 +209,7 @@ void DSPEmitter::FallBackToInterpreter(UDSPInstruction inst)
     // of block.
     // Fallbacks to interpreter need this for fetching immediate values
 
-    MOV(16, M_SDSP_pc(), Imm16(m_compile_pc + 1));
+    common_x64_mov(&m_code.emit, 16, M_SDSP_pc(), common_x64_imm16(m_compile_pc + 1));
   }
 
   // Fall back to interpreter
@@ -218,7 +217,8 @@ void DSPEmitter::FallBackToInterpreter(UDSPInstruction inst)
 
   m_gpr.PushRegs();
   ASSERT_MSG(DSPLLE, interpreter_function != nullptr, "No function for %04x", (unsigned)inst);
-  ABI_CallFunctionPC(interpreter_function, m_dsp_core.GetInterpreter(), inst);
+  common_x64_abi_call_function_pc(&m_code.emit, (const void*)interpreter_function,
+                                  m_dsp_core.GetInterpreter(), inst);
   m_gpr.PopRegs();
 }
 
@@ -241,7 +241,8 @@ void DSPEmitter::EmitInstruction(UDSPInstruction inst)
     {
       // Fall back to interpreter
       m_gpr.PushRegs();
-      ABI_CallFunctionPC(dspint_get_ext_op(inst), m_dsp_core.GetInterpreter(), inst);
+      common_x64_abi_call_function_pc(&m_code.emit, (const void*)(dspint_get_ext_op(inst)),
+                                      m_dsp_core.GetInterpreter(), inst);
       m_gpr.PopRegs();
       INFO_LOG(DSPLLE, "Instruction not JITed(ext part): %04x", (unsigned)inst);
       ext_is_jit = false;
@@ -268,7 +269,8 @@ void DSPEmitter::EmitInstruction(UDSPInstruction inst)
       // need to call the online cleanup function because
       // the writeBackLog gets populated at runtime
       m_gpr.PushRegs();
-      ABI_CallFunctionP(dspint_apply_write_back_log, m_dsp_core.GetInterpreter());
+      common_x64_abi_call_function_p(&m_code.emit, (const void*)dspint_apply_write_back_log,
+                                     m_dsp_core.GetInterpreter());
       m_gpr.PopRegs();
     }
     else
@@ -284,11 +286,11 @@ void DSPEmitter::Compile(u16 start_addr)
   m_start_address = start_addr;
   ClearUnresolvedJumps(start_addr);
 
-  const u8* entryPoint = AlignCode16();
+  const u8* entryPoint = common_x64_align_code16(&m_code.emit);
 
   m_gpr.LoadRegs();
 
-  m_block_link_entry = GetCodePtr();
+  m_block_link_entry = common_x64_get_code_ptr(&m_code.emit);
 
   m_compile_pc = start_addr;
   bool fixup_pc = false;
@@ -317,18 +319,18 @@ void DSPEmitter::Compile(u16 start_addr)
     // by the analyzer.
     if (dsp_analyzer_is_loop_end(analyzer, static_cast<u16>(m_compile_pc - 1u)))
     {
-      MOVZX(32, 16, EAX, M_SDSP_r_st(2));
-      TEST(32, R(EAX), R(EAX));
-      FixupBranch rLoopAddressExit = J_CC(CC_LE, Jump::Near);
+      common_x64_movzx(&m_code.emit, 32, 16, EAX, M_SDSP_r_st(2));
+      common_x64_test(&m_code.emit, 32, common_x64_r(EAX), common_x64_r(EAX));
+      x64_fixup_branch_t rLoopAddressExit = common_x64_j_cc(&m_code.emit, CC_LE, X64_JUMP_NEAR);
 
-      MOVZX(32, 16, EAX, M_SDSP_r_st(3));
-      TEST(32, R(EAX), R(EAX));
-      FixupBranch rLoopCounterExit = J_CC(CC_LE, Jump::Near);
+      common_x64_movzx(&m_code.emit, 32, 16, EAX, M_SDSP_r_st(3));
+      common_x64_test(&m_code.emit, 32, common_x64_r(EAX), common_x64_r(EAX));
+      x64_fixup_branch_t rLoopCounterExit = common_x64_j_cc(&m_code.emit, CC_LE, X64_JUMP_NEAR);
 
       if (!opcode->branch)
       {
         // branch insns update the g_dsp.pc
-        MOV(16, M_SDSP_pc(), Imm16(m_compile_pc));
+        common_x64_mov(&m_code.emit, 16, M_SDSP_pc(), common_x64_imm16(m_compile_pc));
       }
 
       // These functions branch and therefore only need to be called in the
@@ -338,18 +340,19 @@ void DSPEmitter::Compile(u16 start_addr)
       m_gpr.SaveRegs();
       if (!Host::OnThread() && dsp_analyzer_is_idle_skip(analyzer, start_addr))
       {
-        MOV(16, R(EAX), Imm16(DSP_IDLE_SKIP_CYCLES));
+        common_x64_mov(&m_code.emit, 16, common_x64_r(EAX), common_x64_imm16(DSP_IDLE_SKIP_CYCLES));
       }
       else
       {
-        MOV(16, R(EAX), Imm16(m_block_size[start_addr]));
+        common_x64_mov(&m_code.emit, 16, common_x64_r(EAX),
+                       common_x64_imm16(m_block_size[start_addr]));
       }
-      JMP(m_return_dispatcher);
+      common_x64_jmp(&m_code.emit, m_return_dispatcher, false);
       m_gpr.LoadRegs(false);
       m_gpr.FlushRegs(c, false);
 
-      SetJumpTarget(rLoopAddressExit);
-      SetJumpTarget(rLoopCounterExit);
+      common_x64_set_jump_target(&m_code.emit, rLoopAddressExit);
+      common_x64_set_jump_target(&m_code.emit, rLoopCounterExit);
     }
 
     if (opcode->branch)
@@ -365,26 +368,28 @@ void DSPEmitter::Compile(u16 start_addr)
       if (!jit_function)
       {
         // look at g_dsp.pc if we actually branched
-        MOV(16, R(AX), M_SDSP_pc());
-        CMP(16, R(AX), Imm16(m_compile_pc));
-        FixupBranch rNoBranch = J_CC(CC_Z, Jump::Near);
+        common_x64_mov(&m_code.emit, 16, common_x64_r(AX), M_SDSP_pc());
+        common_x64_cmp(&m_code.emit, 16, common_x64_r(AX), common_x64_imm16(m_compile_pc));
+        x64_fixup_branch_t rNoBranch = common_x64_j_cc(&m_code.emit, CC_Z, X64_JUMP_NEAR);
 
         DSPJitRegCache c(m_gpr);
         // don't update g_dsp.pc -- the branch insn already did
         m_gpr.SaveRegs();
         if (!Host::OnThread() && dsp_analyzer_is_idle_skip(analyzer, start_addr))
         {
-          MOV(16, R(EAX), Imm16(DSP_IDLE_SKIP_CYCLES));
+          common_x64_mov(&m_code.emit, 16, common_x64_r(EAX),
+                         common_x64_imm16(DSP_IDLE_SKIP_CYCLES));
         }
         else
         {
-          MOV(16, R(EAX), Imm16(m_block_size[start_addr]));
+          common_x64_mov(&m_code.emit, 16, common_x64_r(EAX),
+                         common_x64_imm16(m_block_size[start_addr]));
         }
-        JMP(m_return_dispatcher);
+        common_x64_jmp(&m_code.emit, m_return_dispatcher, false);
         m_gpr.LoadRegs(false);
         m_gpr.FlushRegs(c, false);
 
-        SetJumpTarget(rNoBranch);
+        common_x64_set_jump_target(&m_code.emit, rNoBranch);
       }
     }
 
@@ -397,7 +402,7 @@ void DSPEmitter::Compile(u16 start_addr)
 
   if (fixup_pc)
   {
-    MOV(16, M_SDSP_pc(), Imm16(m_compile_pc));
+    common_x64_mov(&m_code.emit, 16, M_SDSP_pc(), common_x64_imm16(m_compile_pc));
   }
 
   m_blocks[start_addr] = (DSPCompiledCode)entryPoint;
@@ -435,13 +440,13 @@ void DSPEmitter::Compile(u16 start_addr)
   m_gpr.SaveRegs();
   if (!Host::OnThread() && dsp_analyzer_is_idle_skip(analyzer, start_addr))
   {
-    MOV(16, R(EAX), Imm16(DSP_IDLE_SKIP_CYCLES));
+    common_x64_mov(&m_code.emit, 16, common_x64_r(EAX), common_x64_imm16(DSP_IDLE_SKIP_CYCLES));
   }
   else
   {
-    MOV(16, R(EAX), Imm16(m_block_size[start_addr]));
+    common_x64_mov(&m_code.emit, 16, common_x64_r(EAX), common_x64_imm16(m_block_size[start_addr]));
   }
-  JMP(m_return_dispatcher);
+  common_x64_jmp(&m_code.emit, m_return_dispatcher, false);
 }
 
 void DSPEmitter::CompileCurrent(DSPEmitter& emitter)
@@ -468,97 +473,100 @@ void DSPEmitter::CompileCurrent(DSPEmitter& emitter)
 
 const u8* DSPEmitter::CompileStub()
 {
-  const u8* entryPoint = AlignCode16();
-  MOV(64, R(ABI_PARAM1), Imm64(reinterpret_cast<u64>(this)));
-  ABI_CallFunction(CompileCurrent);
-  XOR(32, R(EAX), R(EAX));  // Return 0 cycles executed
-  JMP(m_return_dispatcher);
+  const u8* entryPoint = common_x64_align_code16(&m_code.emit);
+  common_x64_mov(&m_code.emit, 64, common_x64_r(ABI_PARAM1),
+                 common_x64_imm64(reinterpret_cast<u64>(this)));
+  common_x64_abi_call_function(&m_code.emit, (const void*)CompileCurrent);
+  common_x64_xor(&m_code.emit, 32, common_x64_r(EAX),
+                 common_x64_r(EAX));  // Return 0 cycles executed
+  common_x64_jmp(&m_code.emit, m_return_dispatcher, false);
   return entryPoint;
 }
 
 void DSPEmitter::CompileDispatcher()
 {
-  m_enter_dispatcher = AlignCode16();
+  m_enter_dispatcher = common_x64_align_code16(&m_code.emit);
   // We don't use floating point (high 16 bits).
-  BitSet32 registers_used = ABI_ALL_CALLEE_SAVED & BitSet32(0xffff);
-  ABI_PushRegistersAndAdjustStack(registers_used, 8);
+  BitSet32 registers_used = BitSet32(ABI_ALL_CALLEE_SAVED & 0xffff);
+  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registers_used.m_val, 8, 0);
 
-  MOV(64, R(R15), ImmPtr(&m_dsp_core.DSPState()));
+  common_x64_mov(&m_code.emit, 64, common_x64_r(R15), common_x64_imm_ptr(&m_dsp_core.DSPState()));
 
-  const u8* dispatcherLoop = GetCodePtr();
+  const u8* dispatcherLoop = common_x64_get_code_ptr(&m_code.emit);
 
-  FixupBranch exceptionExit;
+  x64_fixup_branch_t exceptionExit;
   if (Host::OnThread())
   {
-    CMP(32, M_SDSP_external_interrupt_waiting(), Imm32(0));
-    exceptionExit = J_CC(CC_NE);
+    common_x64_cmp(&m_code.emit, 32, M_SDSP_external_interrupt_waiting(), common_x64_imm32(0));
+    exceptionExit = common_x64_j_cc(&m_code.emit, CC_NE, X64_JUMP_SHORT);
   }
 
   // Check for DSP halt
-  TEST(8, M_SDSP_control_reg(), Imm8(CR_HALT));
-  FixupBranch _halt = J_CC(CC_NE);
+  common_x64_test(&m_code.emit, 8, M_SDSP_control_reg(), common_x64_imm8(CR_HALT));
+  x64_fixup_branch_t _halt = common_x64_j_cc(&m_code.emit, CC_NE, X64_JUMP_SHORT);
 
   // Execute block. Cycles executed returned in EAX.
-  MOVZX(64, 16, ECX, M_SDSP_pc());
-  MOV(64, R(RBX), ImmPtr(m_blocks));
-  JMPptr(MComplex(RBX, RCX, SCALE_8, 0));
+  common_x64_movzx(&m_code.emit, 64, 16, ECX, M_SDSP_pc());
+  common_x64_mov(&m_code.emit, 64, common_x64_r(RBX), common_x64_imm_ptr(m_blocks));
+  common_x64_jmpptr(&m_code.emit, common_x64_mcomplex(RBX, RCX, SCALE_8, 0));
 
-  m_return_dispatcher = GetCodePtr();
+  m_return_dispatcher = common_x64_get_code_ptr(&m_code.emit);
 
   // Decrement cyclesLeft
-  MOV(64, R(RCX), ImmPtr(&m_cycles_left));
-  SUB(16, MatR(RCX), R(EAX));
+  common_x64_mov(&m_code.emit, 64, common_x64_r(RCX), common_x64_imm_ptr(&m_cycles_left));
+  common_x64_sub(&m_code.emit, 16, common_x64_mat_r(RCX), common_x64_r(EAX));
 
-  J_CC(CC_A, dispatcherLoop);
+  common_x64_j_cc_to(&m_code.emit, CC_A, dispatcherLoop);
 
   // DSP gave up the remaining cycles.
-  SetJumpTarget(_halt);
+  common_x64_set_jump_target(&m_code.emit, _halt);
   if (Host::OnThread())
   {
-    SetJumpTarget(exceptionExit);
+    common_x64_set_jump_target(&m_code.emit, exceptionExit);
   }
   // MOV(32, M(&cyclesLeft), Imm32(0));
-  ABI_PopRegistersAndAdjustStack(registers_used, 8);
-  RET();
+  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registers_used.m_val, 8, 0);
+  common_x64_ret(&m_code.emit);
 }
 
 #ifdef __GNUC__
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Winvalid-offsetof"
 #endif
-Gen::OpArg DSPEmitter::M_SDSP_pc()
+x64_oparg_t DSPEmitter::M_SDSP_pc()
 {
-  return MDisp(R15, static_cast<int>(offsetof(SDSP, pc)));
+  return common_x64_mdisp(R15, static_cast<int>(offsetof(SDSP, pc)));
 }
 
-Gen::OpArg DSPEmitter::M_SDSP_exceptions()
+x64_oparg_t DSPEmitter::M_SDSP_exceptions()
 {
-  return MDisp(R15, static_cast<int>(offsetof(SDSP, exceptions)));
+  return common_x64_mdisp(R15, static_cast<int>(offsetof(SDSP, exceptions)));
 }
 
-Gen::OpArg DSPEmitter::M_SDSP_control_reg()
+x64_oparg_t DSPEmitter::M_SDSP_control_reg()
 {
-  return MDisp(R15, static_cast<int>(offsetof(SDSP, control_reg)));
+  return common_x64_mdisp(R15, static_cast<int>(offsetof(SDSP, control_reg)));
 }
 
-Gen::OpArg DSPEmitter::M_SDSP_external_interrupt_waiting()
+x64_oparg_t DSPEmitter::M_SDSP_external_interrupt_waiting()
 {
   static_assert(sizeof(SDSP::external_interrupt_waiting) == sizeof(u32));
 
-  return MDisp(R15, static_cast<int>(offsetof(SDSP, external_interrupt_waiting)));
+  return common_x64_mdisp(R15, static_cast<int>(offsetof(SDSP, external_interrupt_waiting)));
 }
 
 #define OFFSETOF(TYPE, ELEMENT) ((size_t)&(((TYPE *)0)->ELEMENT))
 
-Gen::OpArg DSPEmitter::M_SDSP_r_st(size_t index)
+x64_oparg_t DSPEmitter::M_SDSP_r_st(size_t index)
 {
-  return MDisp(R15, static_cast<int>(offsetof(SDSP, r.st) + sizeof(SDSP::r.st[0]) * index));
+  return common_x64_mdisp(R15,
+                          static_cast<int>(offsetof(SDSP, r.st) + sizeof(SDSP::r.st[0]) * index));
 }
 
-Gen::OpArg DSPEmitter::M_SDSP_reg_stack_ptrs(size_t index)
+x64_oparg_t DSPEmitter::M_SDSP_reg_stack_ptrs(size_t index)
 {
-  return MDisp(R15, static_cast<int>(offsetof(SDSP, reg_stack_ptrs) +
-                                     sizeof(SDSP::reg_stack_ptrs[0]) * index));
+  return common_x64_mdisp(R15, static_cast<int>(offsetof(SDSP, reg_stack_ptrs) +
+                                                sizeof(SDSP::reg_stack_ptrs[0]) * index));
 }
 #ifdef __GNUC__
 #pragma GCC diagnostic pop

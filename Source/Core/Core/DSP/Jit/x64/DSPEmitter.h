@@ -21,9 +21,11 @@ enum class StackRegister;
 
 namespace JIT::x64
 {
-class DSPEmitter final : public Gen::X64CodeBlock
+class DSPEmitter final
 {
 public:
+  x64_code_block_t m_code{};
+
   explicit DSPEmitter(DSPCore& dsp);
   ~DSPEmitter();
 
@@ -220,40 +222,39 @@ private:
   void r_ret(UDSPInstruction opc);
   void r_rti(UDSPInstruction opc);
 
-  void Update_SR_Register(Gen::X64Reg val = Gen::EAX, Gen::X64Reg scratch = Gen::EDX);
+  void Update_SR_Register(X64Reg val = EAX, X64Reg scratch = EDX);
 
-  void get_long_prod(Gen::X64Reg long_prod = Gen::RAX);
-  void get_long_prod_round_prodl(Gen::X64Reg long_prod = Gen::RAX);
+  void get_long_prod(X64Reg long_prod = RAX);
+  void get_long_prod_round_prodl(X64Reg long_prod = RAX);
   void set_long_prod();
-  void dsp_convert_long_acc(Gen::X64Reg long_acc);  // s64 -> s40
-  void round_long_acc(Gen::X64Reg long_acc = Gen::EAX);
-  void set_long_acc(int _reg, Gen::X64Reg acc = Gen::EAX);
-  void set_acc_h(int _reg, const Gen::OpArg& arg = R(Gen::EAX));
-  void get_acc_m(int _reg, Gen::X64Reg acc = Gen::EAX, bool sign = true);
-  void set_acc_m(int _reg, const Gen::OpArg& arg = R(Gen::EAX));
-  void set_acc_l(int _reg, const Gen::OpArg& arg = R(Gen::EAX));
-  void get_long_acx(int _reg, Gen::X64Reg acx = Gen::EAX);
-  void get_ax_l(int _reg, Gen::X64Reg acx = Gen::EAX);
-  void get_ax_h(int _reg, Gen::X64Reg acc = Gen::EAX);
-  void get_long_acc(int _reg, Gen::X64Reg acc = Gen::EAX);
+  void dsp_convert_long_acc(X64Reg long_acc);  // s64 -> s40
+  void round_long_acc(X64Reg long_acc = EAX);
+  void set_long_acc(int _reg, X64Reg acc = EAX);
+  void set_acc_h(int _reg, const x64_oparg_t& arg = common_x64_r(EAX));
+  void get_acc_m(int _reg, X64Reg acc = EAX, bool sign = true);
+  void set_acc_m(int _reg, const x64_oparg_t& arg = common_x64_r(EAX));
+  void set_acc_l(int _reg, const x64_oparg_t& arg = common_x64_r(EAX));
+  void get_long_acx(int _reg, X64Reg acx = EAX);
+  void get_ax_l(int _reg, X64Reg acx = EAX);
+  void get_ax_h(int _reg, X64Reg acc = EAX);
+  void get_long_acc(int _reg, X64Reg acc = EAX);
 
   // Branch helpers
   void HandleLoop();
 
   // CC helpers
-  void Update_SR_Register64(Gen::X64Reg val = Gen::EAX, Gen::X64Reg scratch = Gen::EDX);
-  void UpdateSR64AddSub(Gen::X64Reg val1, Gen::X64Reg val2, Gen::X64Reg result, Gen::X64Reg scratch,
-                        bool subtract);
-  void UpdateSR64Add(Gen::X64Reg val1, Gen::X64Reg val2, Gen::X64Reg result, Gen::X64Reg scratch)
+  void Update_SR_Register64(X64Reg val = EAX, X64Reg scratch = EDX);
+  void UpdateSR64AddSub(X64Reg val1, X64Reg val2, X64Reg result, X64Reg scratch, bool subtract);
+  void UpdateSR64Add(X64Reg val1, X64Reg val2, X64Reg result, X64Reg scratch)
   {
     UpdateSR64AddSub(val1, val2, result, scratch, false);
   }
-  void UpdateSR64Sub(Gen::X64Reg val1, Gen::X64Reg val2, Gen::X64Reg result, Gen::X64Reg scratch)
+  void UpdateSR64Sub(X64Reg val1, X64Reg val2, X64Reg result, X64Reg scratch)
   {
     UpdateSR64AddSub(val1, val2, result, scratch, true);
   }
-  void Update_SR_Register16(Gen::X64Reg val);
-  void Update_SR_Register16_OverS32(Gen::X64Reg val, Gen::X64Reg full_val, Gen::X64Reg scratch);
+  void Update_SR_Register16(X64Reg val);
+  void Update_SR_Register16_OverS32(X64Reg val, X64Reg full_val, X64Reg scratch);
 
   // Register helpers
   void setCompileSR(u16 bit);
@@ -265,32 +266,32 @@ private:
   void decrement_addr_reg(int reg);
   void increase_addr_reg(int reg, int ix_reg);
   void decrease_addr_reg(int reg);
-  void imem_read(Gen::X64Reg address);
-  void dmem_read(Gen::X64Reg address);
+  void imem_read(X64Reg address);
+  void dmem_read(X64Reg address);
   void dmem_read_imm(u16 addr);
-  void dmem_write(Gen::X64Reg value);
-  void dmem_write_imm(u16 addr, Gen::X64Reg value);
+  void dmem_write(X64Reg value);
+  void dmem_write_imm(u16 addr, X64Reg value);
 
   // Command helpers
   void dsp_reg_stack_push(StackRegister stack_reg);
   void dsp_reg_stack_pop(StackRegister stack_reg);
-  void dsp_reg_store_stack(StackRegister stack_reg, Gen::X64Reg host_sreg = Gen::EDX);
-  void dsp_reg_load_stack(StackRegister stack_reg, Gen::X64Reg host_dreg = Gen::EDX);
+  void dsp_reg_store_stack(StackRegister stack_reg, X64Reg host_sreg = EDX);
+  void dsp_reg_load_stack(StackRegister stack_reg, X64Reg host_dreg = EDX);
   void dsp_reg_store_stack_imm(StackRegister stack_reg, u16 val);
-  void dsp_op_write_reg(int reg, Gen::X64Reg host_sreg);
+  void dsp_op_write_reg(int reg, X64Reg host_sreg);
   void dsp_op_write_reg_imm(int reg, u16 val);
   void dsp_conditional_extend_accum(int reg);
   void dsp_conditional_extend_accum_imm(int reg, u16 val);
-  void dsp_op_read_reg(int reg, Gen::X64Reg host_dreg,
+  void dsp_op_read_reg(int reg, X64Reg host_dreg,
                        RegisterExtension extend = RegisterExtension::None);
 
   // SDSP memory offset helpers
-  Gen::OpArg M_SDSP_pc();
-  Gen::OpArg M_SDSP_exceptions();
-  Gen::OpArg M_SDSP_control_reg();
-  Gen::OpArg M_SDSP_external_interrupt_waiting();
-  Gen::OpArg M_SDSP_r_st(size_t index);
-  Gen::OpArg M_SDSP_reg_stack_ptrs(size_t index);
+  x64_oparg_t M_SDSP_pc();
+  x64_oparg_t M_SDSP_exceptions();
+  x64_oparg_t M_SDSP_control_reg();
+  x64_oparg_t M_SDSP_external_interrupt_waiting();
+  x64_oparg_t M_SDSP_r_st(size_t index);
+  x64_oparg_t M_SDSP_reg_stack_ptrs(size_t index);
 
   // Ext command helpers
   void popExtValueToReg();

@@ -17,11 +17,11 @@ class PPCCachedReg
 public:
   PPCCachedReg() = default;
 
-  explicit PPCCachedReg(Gen::OpArg default_location) : m_default_location(default_location) {}
+  explicit PPCCachedReg(x64_oparg_t default_location) : m_default_location(default_location) {}
 
-  Gen::OpArg GetDefaultLocation() const { return m_default_location; }
+  x64_oparg_t GetDefaultLocation() const { return m_default_location; }
 
-  Gen::X64Reg GetHostRegister() const
+  X64Reg GetHostRegister() const
   {
     ASSERT(m_in_host_register);
     return m_host_register;
@@ -38,7 +38,7 @@ public:
     m_in_default_location = true;
   }
 
-  void SetInHostRegister(Gen::X64Reg xreg, bool dirty)
+  void SetInHostRegister(X64Reg xreg, bool dirty)
   {
     if (dirty)
       m_in_default_location = false;
@@ -82,8 +82,8 @@ public:
   }
 
 private:
-  Gen::OpArg m_default_location{};
-  Gen::X64Reg m_host_register{};
+  x64_oparg_t m_default_location{};
+  X64Reg m_host_register{};
   bool m_in_default_location = true;
   bool m_in_host_register = false;
   bool m_revertable = false;
@@ -103,7 +103,7 @@ public:
 
   void Unbind()
   {
-    ppcReg = static_cast<preg_t>(Gen::INVALID_REG);
+    ppcReg = static_cast<preg_t>(INVALID_REG);
     free = true;
   }
 
@@ -118,7 +118,7 @@ public:
   }
 
 private:
-  preg_t ppcReg = static_cast<preg_t>(Gen::INVALID_REG);
+  preg_t ppcReg = static_cast<preg_t>(INVALID_REG);
   bool free = true;
   size_t locked = 0;
 };

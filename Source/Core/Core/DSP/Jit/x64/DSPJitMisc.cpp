@@ -7,7 +7,6 @@
 
 #include "Core/DSP/DSPCore.h"
 
-using namespace Gen;
 
 namespace DSP::JIT::x64
 {
@@ -113,8 +112,8 @@ void DSPEmitter::addarn(const UDSPInstruction opc)
 void DSPEmitter::setCompileSR(u16 bit)
 {
   //	g_dsp.r[DSP_REG_SR] |= bit
-  const OpArg sr_reg = m_gpr.GetReg(DSP_REG_SR);
-  OR(16, sr_reg, Imm16(bit));
+  const x64_oparg_t sr_reg = m_gpr.GetReg(DSP_REG_SR);
+  common_x64_or(&m_code.emit, 16, sr_reg, common_x64_imm16(bit));
   m_gpr.PutReg(DSP_REG_SR);
 
   m_compile_status_register |= bit;
@@ -123,8 +122,8 @@ void DSPEmitter::setCompileSR(u16 bit)
 void DSPEmitter::clrCompileSR(u16 bit)
 {
   //	g_dsp.r[DSP_REG_SR] &= bit
-  const OpArg sr_reg = m_gpr.GetReg(DSP_REG_SR);
-  AND(16, sr_reg, Imm16(~bit));
+  const x64_oparg_t sr_reg = m_gpr.GetReg(DSP_REG_SR);
+  common_x64_and(&m_code.emit, 16, sr_reg, common_x64_imm16(~bit));
   m_gpr.PutReg(DSP_REG_SR);
 
   m_compile_status_register &= ~bit;

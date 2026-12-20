@@ -14,7 +14,9 @@
 #include "Common/BitSet.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/ConfigInfo.h"
+#if defined(_M_X86_64)
 #include "Common/x64Emitter.h"
+#endif
 #include "Core/CPUThreadConfigCallback.h"
 #include "Core/ConfigManager.h"
 #include "Core/MachineContext.h"
@@ -97,7 +99,9 @@ protected:
     // If this is set, a load or store already prepared a jump to the exception handler for us,
     // so just fixup that branch instead of testing for a DSI again.
     bool fixupExceptionHandler;
-    Gen::FixupBranch exceptionHandler;
+#if defined(_M_X86_64)
+    x64_fixup_branch_t exceptionHandler;
+#endif
 
     bool assumeNoPairedQuantize;
     BitSet8 constantGqrValid;

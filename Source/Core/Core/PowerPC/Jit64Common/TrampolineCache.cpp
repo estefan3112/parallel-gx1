@@ -13,11 +13,10 @@
 #include <windows.h>
 #endif
 
-using namespace Gen;
 
 void TrampolineCache::ClearCodeSpace()
 {
-  X64CodeBlock::ClearCodeSpace();
+  common_x64_block_clear_code_space(&m_code);
 }
 
 const u8* TrampolineCache::GenerateTrampoline(const TrampolineInfo& info)
@@ -32,26 +31,27 @@ const u8* TrampolineCache::GenerateTrampoline(const TrampolineInfo& info)
 
 const u8* TrampolineCache::GenerateReadTrampoline(const TrampolineInfo& info)
 {
-  if (GetSpaceLeft() < 1024)
+  if (common_x64_block_get_space_left(&m_code) < 1024)
     PanicAlert("Trampoline cache full");
 
-  const u8* trampoline = GetCodePtr();
+  const u8* trampoline = common_x64_get_code_ptr(&m_code.emit);
 
   SafeLoadToReg(info.op_reg, info.op_arg, info.accessSize << 3, info.offset, info.registersInUse,
                 info.signExtend, info.flags | SAFE_LOADSTORE_FORCE_SLOW_ACCESS);
 
-  JMP(info.start + info.len);
+  common_x64_jmp(&m_code.emit, info.start + info.len, false);
 
-  common_jit_register(trampoline, GetCodePtr(), "JIT_ReadTrampoline_%x", info.pc);
+  common_jit_register(trampoline, common_x64_get_code_ptr(&m_code.emit), "JIT_ReadTrampoline_%x",
+                      info.pc);
   return trampoline;
 }
 
 const u8* TrampolineCache::GenerateWriteTrampoline(const TrampolineInfo& info)
 {
-  if (GetSpaceLeft() < 1024)
+  if (common_x64_block_get_space_left(&m_code) < 1024)
     PanicAlert("Trampoline cache full");
 
-  const u8* trampoline = GetCodePtr();
+  const u8* trampoline = common_x64_get_code_ptr(&m_code.emit);
 
   // Don't treat FIFO writes specially for now because they require a burst
   // check anyway.
@@ -59,8 +59,9 @@ const u8* TrampolineCache::GenerateWriteTrampoline(const TrampolineInfo& info)
   SafeWriteRegToReg(info.op_arg, info.op_reg, info.accessSize << 3, info.offset,
                     info.registersInUse, info.flags | SAFE_LOADSTORE_FORCE_SLOW_ACCESS);
 
-  JMP(info.start + info.len);
+  common_x64_jmp(&m_code.emit, info.start + info.len, false);
 
-  common_jit_register(trampoline, GetCodePtr(), "JIT_WriteTrampoline_%x", info.pc);
+  common_jit_register(trampoline, common_x64_get_code_ptr(&m_code.emit), "JIT_WriteTrampoline_%x",
+                      info.pc);
   return trampoline;
 }

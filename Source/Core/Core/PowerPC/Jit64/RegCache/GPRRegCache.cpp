@@ -9,7 +9,6 @@
 #include "Core/PowerPC/Jit64/Jit.h"
 #include "Core/PowerPC/Jit64Common/Jit64PowerPCState.h"
 
-using namespace Gen;
 
 GPRRegCache::GPRRegCache(Jit64& jit) : RegCache{jit, false}
 {
@@ -32,15 +31,15 @@ s32 GPRRegCache::SImm32(preg_t preg) const
   return m_jit.GetConstantPropagation().GetGPR(preg);
 }
 
-OpArg GPRRegCache::R(preg_t preg) const
+x64_oparg_t GPRRegCache::R(preg_t preg) const
 {
   if (m_regs[preg].IsInHostRegister())
   {
-    return ::Gen::R(m_regs[preg].GetHostRegister());
+    return common_x64_r(m_regs[preg].GetHostRegister());
   }
   else if (m_jit.GetConstantPropagation().HasGPR(preg))
   {
-    return ::Gen::Imm32(m_jit.GetConstantPropagation().GetGPR(preg));
+    return common_x64_imm32(m_jit.GetConstantPropagation().GetGPR(preg));
   }
   else
   {
@@ -49,16 +48,17 @@ OpArg GPRRegCache::R(preg_t preg) const
   }
 }
 
-void GPRRegCache::StoreRegister(preg_t preg, const OpArg& new_loc,
+void GPRRegCache::StoreRegister(preg_t preg, const x64_oparg_t& new_loc,
                                 IgnoreDiscardedRegisters ignore_discarded_registers)
 {
   if (m_regs[preg].IsInHostRegister())
   {
-    m_emitter->MOV(32, new_loc, ::Gen::R(m_regs[preg].GetHostRegister()));
+    common_x64_mov(m_emitter, 32, new_loc, common_x64_r(m_regs[preg].GetHostRegister()));
   }
   else if (m_jit.GetConstantPropagation().HasGPR(preg))
   {
-    m_emitter->MOV(32, new_loc, ::Gen::Imm32(m_jit.GetConstantPropagation().GetGPR(preg)));
+    common_x64_mov(m_emitter, 32, new_loc,
+                   common_x64_imm32(m_jit.GetConstantPropagation().GetGPR(preg)));
   }
   else
   {
@@ -72,13 +72,14 @@ void GPRRegCache::LoadRegister(preg_t preg, X64Reg new_loc)
   const JitCommon::ConstantPropagation& constant_propagation = m_jit.GetConstantPropagation();
   if (constant_propagation.HasGPR(preg))
   {
-    m_emitter->MOV(32, ::Gen::R(new_loc), ::Gen::Imm32(constant_propagation.GetGPR(preg)));
+    common_x64_mov(m_emitter, 32, common_x64_r(new_loc),
+                   common_x64_imm32(constant_propagation.GetGPR(preg)));
   }
   else
   {
     ASSERT_MSG(DYNA_REC, m_regs[preg].IsInDefaultLocation(),
                "GPR %" PRIu64 " not in default location", (u64)preg);
-    m_emitter->MOV(32, ::Gen::R(new_loc), m_regs[preg].GetDefaultLocation());
+    common_x64_mov(m_emitter, 32, common_x64_r(new_loc), m_regs[preg].GetDefaultLocation());
   }
 }
 
@@ -87,7 +88,7 @@ void GPRRegCache::DiscardImm(preg_t preg)
   m_jit.GetConstantPropagation().ClearGPR(preg);
 }
 
-OpArg GPRRegCache::GetDefaultLocation(preg_t preg) const
+x64_oparg_t GPRRegCache::GetDefaultLocation(preg_t preg) const
 {
   return PPCSTATE_GPR(preg);
 }

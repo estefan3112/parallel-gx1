@@ -21,9 +21,12 @@ class Jit64;
 CODE_PTR_MAP_DEFINE(back_patch_infos, TrampolineInfo);
 CODE_PTR_MAP_DEFINE(exception_handlers, u8*);
 
-class EmuCodeBlock : public Gen::X64CodeBlock
+class EmuCodeBlock
 {
 public:
+  // the code it generates, and where the next instruction goes
+  x64_code_block_t m_code{};
+
   explicit EmuCodeBlock(Jit64& jit) : m_jit{jit}
   {
     /* a game's code cache holds up to some hundred thousand fastmem accesses, and as many
@@ -36,6 +39,8 @@ public:
   {
     exception_handlers_free(&m_exception_handler_at_loc);
     back_patch_infos_free(&m_back_patch_info);
+    if (m_code.region)
+      common_x64_block_free_code_space(&m_code);
   }
   EmuCodeBlock(const EmuCodeBlock&) = delete;
   EmuCodeBlock& operator=(const EmuCodeBlock&) = delete;
@@ -51,39 +56,37 @@ public:
     return m_const_pool.GetConstant(&value, sizeof(T), 1, 0);
   }
 
-  template <typename T>
-  Gen::OpArg MConst(const T& value)
+  template <typename T> x64_oparg_t MConst(const T& value)
   {
-    return Gen::M(GetConstantFromPool(value));
+    return common_x64_m(GetConstantFromPool(value));
   }
 
-  template <typename T, size_t N>
-  Gen::OpArg MConst(const T (&value)[N], size_t index = 0)
+  template <typename T, size_t N> x64_oparg_t MConst(const T (&value)[N], size_t index = 0)
   {
-    return Gen::M(m_const_pool.GetConstant(&value, sizeof(T), N, index));
+    return common_x64_m(m_const_pool.GetConstant(&value, sizeof(T), N, index));
   }
 
   void FlushPCBeforeSlowAccess();
 
   // Writes upper 15 bits of physical address to addr and clobbers the lower 17 bits of addr.
-  // Jumps to the returned FixupBranch if lookup fails.
-  Gen::FixupBranch BATAddressLookup(Gen::X64Reg addr, Gen::X64Reg tmp, const void* bat_table);
+  // Jumps to the returned x64_fixup_branch_t if lookup fails.
+  x64_fixup_branch_t BATAddressLookup(X64Reg addr, X64Reg tmp, const void* bat_table);
 
-  Gen::FixupBranch CheckIfSafeAddress(const Gen::OpArg& reg_value, Gen::X64Reg reg_addr,
-                                      BitSet32 registers_in_use);
+  x64_fixup_branch_t CheckIfSafeAddress(const x64_oparg_t& reg_value, X64Reg reg_addr,
+                                        BitSet32 registers_in_use);
   // these return the address of the MOV, for backpatching
-  void UnsafeWriteRegToReg(Gen::OpArg reg_value, Gen::X64Reg reg_addr, int accessSize,
-                           s32 offset = 0, bool swap = true, Gen::MovInfo* info = nullptr);
-  void UnsafeWriteRegToReg(Gen::X64Reg reg_value, Gen::X64Reg reg_addr, int accessSize,
-                           s32 offset = 0, bool swap = true, Gen::MovInfo* info = nullptr);
+  void UnsafeWriteRegToReg(x64_oparg_t reg_value, X64Reg reg_addr, int accessSize, s32 offset = 0,
+                           bool swap = true, x64_mov_info_t* info = nullptr);
+  void UnsafeWriteRegToReg(X64Reg reg_value, X64Reg reg_addr, int accessSize, s32 offset = 0,
+                           bool swap = true, x64_mov_info_t* info = nullptr);
 
-  bool UnsafeLoadToReg(Gen::X64Reg reg_value, Gen::OpArg opAddress, int accessSize, s32 offset,
-                       bool signExtend, Gen::MovInfo* info = nullptr);
+  bool UnsafeLoadToReg(X64Reg reg_value, x64_oparg_t opAddress, int accessSize, s32 offset,
+                       bool signExtend, x64_mov_info_t* info = nullptr);
 
   // Generate a load/write from the MMIO handler for a given address. Only
   // call for known addresses in MMIO range (mmio_is_address).
-  void MMIOLoadToReg(mmio_mapping_t* mmio, Gen::X64Reg reg_value, BitSet32 registers_in_use,
-                     u32 address, int access_size, bool sign_extend);
+  void MMIOLoadToReg(mmio_mapping_t* mmio, X64Reg reg_value, BitSet32 registers_in_use, u32 address,
+                     int access_size, bool sign_extend);
 
   enum SafeLoadStoreFlags
   {
@@ -99,17 +102,17 @@ public:
     SAFE_LOADSTORE_NO_UPDATE_PC = 64,
   };
 
-  void SafeLoadToReg(Gen::X64Reg reg_value, const Gen::OpArg& opAddress, int accessSize, s32 offset,
+  void SafeLoadToReg(X64Reg reg_value, const x64_oparg_t& opAddress, int accessSize, s32 offset,
                      BitSet32 registersInUse, bool signExtend, int flags = 0);
-  void SafeLoadToRegImmediate(Gen::X64Reg reg_value, u32 address, int accessSize,
+  void SafeLoadToRegImmediate(X64Reg reg_value, u32 address, int accessSize,
                               BitSet32 registersInUse, bool signExtend);
 
   // Clobbers RSCRATCH or reg_addr depending on the relevant flag.  Preserves
   // reg_value if the load fails and js.memcheck is enabled.
   // Works with immediate inputs and simple registers only.
-  void SafeWriteRegToReg(Gen::OpArg reg_value, Gen::X64Reg reg_addr, int accessSize, s32 offset,
+  void SafeWriteRegToReg(x64_oparg_t reg_value, X64Reg reg_addr, int accessSize, s32 offset,
                          BitSet32 registersInUse, int flags = 0);
-  void SafeWriteRegToReg(Gen::X64Reg reg_value, Gen::X64Reg reg_addr, int accessSize, s32 offset,
+  void SafeWriteRegToReg(X64Reg reg_value, X64Reg reg_addr, int accessSize, s32 offset,
                          BitSet32 registersInUse, int flags = 0);
 
   // applies to safe and unsafe WriteRegToReg
@@ -118,33 +121,31 @@ public:
   // returns true if an exception could have been caused
   // update: the instruction binds a register after the store, which a fault handled in a
   // trampoline would jump over, so its store is no fastmem one
-  bool WriteToConstAddress(int accessSize, Gen::OpArg arg, u32 address, BitSet32 registersInUse,
+  bool WriteToConstAddress(int accessSize, x64_oparg_t arg, u32 address, BitSet32 registersInUse,
                            bool update);
-  void WriteToConstRamAddress(int accessSize, Gen::OpArg arg, u32 address, bool swap = true);
+  void WriteToConstRamAddress(int accessSize, x64_oparg_t arg, u32 address, bool swap = true);
 
   void JitGetAndClearCAOV(bool oe);
   void JitSetCA();
-  void JitSetCAIf(Gen::CCFlags conditionCode);
+  void JitSetCAIf(CCFlags conditionCode);
   void JitClearCA();
 
-  void avx_op(void (Gen::XEmitter::*avxOp)(Gen::X64Reg, Gen::X64Reg, const Gen::OpArg&),
-              void (Gen::XEmitter::*sseOp)(Gen::X64Reg, const Gen::OpArg&), Gen::X64Reg regOp,
-              const Gen::OpArg& arg1, const Gen::OpArg& arg2, bool packed = true,
-              bool reversible = false, Gen::X64Reg scratch = Gen::XMM0);
-  void avx_op(void (Gen::XEmitter::*avxOp)(Gen::X64Reg, Gen::X64Reg, const Gen::OpArg&, u8),
-              void (Gen::XEmitter::*sseOp)(Gen::X64Reg, const Gen::OpArg&, u8), Gen::X64Reg regOp,
-              const Gen::OpArg& arg1, const Gen::OpArg& arg2, u8 imm,
-              Gen::X64Reg scratch = Gen::XMM0);
-  void avx_op(void (Gen::XEmitter::*avxOp)(Gen::X64Reg, Gen::X64Reg, u8),
-              void (Gen::XEmitter::*sseOp)(Gen::X64Reg, u8), Gen::X64Reg regOp1, Gen::X64Reg regOp2,
-              u8 imm);
+  // Abstract between AVX and SSE: an operation and its three-operand form share a prefix and
+  // an opcode
+  void avx_op(u8 op_prefix, u16 op, X64Reg regOp, const x64_oparg_t& arg1, const x64_oparg_t& arg2,
+              bool packed = true, bool reversible = false, X64Reg scratch = XMM0);
+  void avx_op(void (*avxOp)(x64_emitter_t*, X64Reg, X64Reg, x64_oparg_t, u8),
+              void (*sseOp)(x64_emitter_t*, X64Reg, x64_oparg_t, u8), X64Reg regOp,
+              const x64_oparg_t& arg1, const x64_oparg_t& arg2, u8 imm, X64Reg scratch = XMM0);
+  void avx_op(void (*avxOp)(x64_emitter_t*, X64Reg, X64Reg, u8),
+              void (*sseOp)(x64_emitter_t*, X64Reg, u8), X64Reg regOp1, X64Reg regOp2, u8 imm);
 
-  void Force25BitPrecision(Gen::X64Reg output, const Gen::OpArg& input, Gen::X64Reg tmp);
+  void Force25BitPrecision(X64Reg output, const x64_oparg_t& input, X64Reg tmp);
 
   // RSCRATCH might get trashed
-  void ConvertSingleToDouble(Gen::X64Reg dst, Gen::X64Reg src, bool src_is_gpr = false);
-  void ConvertDoubleToSingle(Gen::X64Reg dst, Gen::X64Reg src);
-  void SetFPRF(Gen::X64Reg xmm, bool single);
+  void ConvertSingleToDouble(X64Reg dst, X64Reg src, bool src_is_gpr = false);
+  void ConvertDoubleToSingle(X64Reg dst, X64Reg src);
+  void SetFPRF(X64Reg xmm, bool single);
   void Clear();
 
 protected:

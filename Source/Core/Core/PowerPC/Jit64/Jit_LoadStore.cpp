@@ -25,7 +25,6 @@
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
 
-using namespace Gen;
 
 void Jit64::lXXx(UGeckoInstruction inst)
 {
@@ -189,9 +188,9 @@ void Jit64::lXXx(UGeckoInstruction inst)
         RegCache::Realize(opAddress, Rb);
 
         if (!use_constant_offset)
-          ADD(32, opAddress, Rb);
+          common_x64_add(&m_code.emit, 32, opAddress, Rb);
         else if (update)
-          ADD(32, opAddress, Imm32((u32)offset));
+          common_x64_add(&m_code.emit, 32, opAddress, common_x64_imm32((u32)offset));
         else
           loadOffset = offset;
       }
@@ -204,9 +203,9 @@ void Jit64::lXXx(UGeckoInstruction inst)
         RegCache::Realize(opAddress, Ra, Rb);
 
         if (use_constant_offset)
-          MOV_sum(32, RSCRATCH2, Ra, Imm32((u32)offset));
+          common_x64_mov_sum(&m_code.emit, 32, RSCRATCH2, Ra, common_x64_imm32((u32)offset));
         else
-          MOV_sum(32, RSCRATCH2, Ra, Rb);
+          common_x64_mov_sum(&m_code.emit, 32, RSCRATCH2, Ra, Rb);
       }
     }
   }
@@ -222,11 +221,11 @@ void Jit64::lXXx(UGeckoInstruction inst)
   SafeLoadToReg(Rd, opAddress, accessSize, loadOffset, registersInUse, signExtend);
 
   if (update && storeAddress)
-    MOV(32, Ra, opAddress);
+    common_x64_mov(&m_code.emit, 32, Ra, opAddress);
 
   // TODO: support no-swap in SafeLoadToReg instead
   if (byte_reversed)
-    BSWAP(accessSize, Rd);
+    common_x64_bswap(&m_code.emit, accessSize, Rd);
 }
 
 void Jit64::dcbx(UGeckoInstruction inst)
@@ -264,7 +263,7 @@ void Jit64::dcbx(UGeckoInstruction inst)
     RegCache::Realize(reg_cycle_count, reg_downcount, loop_counter);
 
     // This must be true in order for us to pick up the DIV results and not trash any data.
-    static_assert(RSCRATCH == Gen::EAX && RSCRATCH2 == Gen::EDX);
+    static_assert(RSCRATCH == EAX && RSCRATCH2 == EDX);
 
     // Alright, now figure out how many loops we want to do.
     const u8 cycle_count_per_loop =
@@ -272,84 +271,96 @@ void Jit64::dcbx(UGeckoInstruction inst)
 
     // This is both setting the adjusted loop count to 0 for the downcount <= 0 case and clearing
     // the upper bits for the DIV instruction in the downcount > 0 case.
-    XOR(32, R(RSCRATCH2), R(RSCRATCH2));
+    common_x64_xor(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_r(RSCRATCH2));
 
-    MOV(32, R(RSCRATCH), PPCSTATE(downcount));
-    TEST(32, R(RSCRATCH), R(RSCRATCH));                       // if (downcount <= 0)
-    FixupBranch downcount_is_zero_or_negative = J_CC(CC_LE);  // only do 1 invalidation; else:
-    MOV(32, R(loop_counter), PPCSTATE_CTR);
-    MOV(32, R(reg_downcount), R(RSCRATCH));
-    MOV(32, R(reg_cycle_count), Imm32(cycle_count_per_loop));
-    DIV(32, R(reg_cycle_count));                  // RSCRATCH = downcount / cycle_count
-    LEA(32, RSCRATCH2, MDisp(loop_counter, -1));  // RSCRATCH2 = CTR - 1
+    common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH), PPCSTATE(downcount));
+    common_x64_test(&m_code.emit, 32, common_x64_r(RSCRATCH),
+                    common_x64_r(RSCRATCH));  // if (downcount <= 0)
+    x64_fixup_branch_t downcount_is_zero_or_negative =
+        common_x64_j_cc(&m_code.emit, CC_LE, X64_JUMP_SHORT);  // only do 1 invalidation; else:
+    common_x64_mov(&m_code.emit, 32, common_x64_r(loop_counter), PPCSTATE_CTR);
+    common_x64_mov(&m_code.emit, 32, common_x64_r(reg_downcount), common_x64_r(RSCRATCH));
+    common_x64_mov(&m_code.emit, 32, common_x64_r(reg_cycle_count),
+                   common_x64_imm32(cycle_count_per_loop));
+    common_x64_div(&m_code.emit, 32,
+                   common_x64_r(reg_cycle_count));  // RSCRATCH = downcount / cycle_count
+    common_x64_lea(&m_code.emit, 32, RSCRATCH2,
+                   common_x64_mdisp(loop_counter, -1));  // RSCRATCH2 = CTR - 1
     // ^ Note that this CTR-1 implicitly handles the CTR == 0 case correctly.
-    CMP(32, R(RSCRATCH), R(RSCRATCH2));
-    CMOVcc(32, RSCRATCH2, R(RSCRATCH), CC_B);  // RSCRATCH2 = min(RSCRATCH, RSCRATCH2)
+    common_x64_cmp(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_r(RSCRATCH2));
+    common_x64_cmovcc(&m_code.emit, 32, RSCRATCH2, common_x64_r(RSCRATCH),
+                      CC_B);  // RSCRATCH2 = min(RSCRATCH, RSCRATCH2)
 
     // RSCRATCH2 now holds the amount of loops to execute minus 1, which is the amount we need to
     // adjust downcount, CTR, and Rb by to exit the loop construct with the right values in those
     // registers.
-    SUB(32, R(loop_counter), R(RSCRATCH2));
-    MOV(32, PPCSTATE_CTR, R(loop_counter));  // CTR -= RSCRATCH2
-    IMUL(32, reg_cycle_count, R(RSCRATCH2));
+    common_x64_sub(&m_code.emit, 32, common_x64_r(loop_counter), common_x64_r(RSCRATCH2));
+    common_x64_mov(&m_code.emit, 32, PPCSTATE_CTR, common_x64_r(loop_counter));  // CTR -= RSCRATCH2
+    common_x64_imul_r(&m_code.emit, 32, reg_cycle_count, common_x64_r(RSCRATCH2));
     // ^ Note that this cannot overflow because it's limited by (downcount/cycle_count).
-    SUB(32, R(reg_downcount), R(reg_cycle_count));
-    MOV(32, PPCSTATE(downcount), R(reg_downcount));  // downcount -= (RSCRATCH2 * reg_cycle_count)
+    common_x64_sub(&m_code.emit, 32, common_x64_r(reg_downcount), common_x64_r(reg_cycle_count));
+    common_x64_mov(&m_code.emit, 32, PPCSTATE(downcount),
+                   common_x64_r(reg_downcount));  // downcount -= (RSCRATCH2 * reg_cycle_count)
 
-    SetJumpTarget(downcount_is_zero_or_negative);
+    common_x64_set_jump_target(&m_code.emit, downcount_is_zero_or_negative);
 
     // Load the loop_counter register with the amount of invalidations to execute.
-    LEA(32, loop_counter, MDisp(RSCRATCH2, 1));
+    common_x64_lea(&m_code.emit, 32, loop_counter, common_x64_mdisp(RSCRATCH2, 1));
   }
 
   X64Reg effective_address = RSCRATCH;
-  MOV_sum(32, effective_address, Ra, Rb);
+  common_x64_mov_sum(&m_code.emit, 32, effective_address, Ra, Rb);
 
   if (make_loop)
   {
     // This is the best place to adjust Rb to what it should be since RSCRATCH2 still has the
     // adjusted loop count and we're done reading from Rb.
-    SHL(32, R(RSCRATCH2), Imm8(5));
-    ADD(32, R(Rb), R(RSCRATCH2));  // Rb += (RSCRATCH2 * 32)
+    common_x64_shl(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_imm8(5));
+    common_x64_add(&m_code.emit, 32, common_x64_r(Rb),
+                   common_x64_r(RSCRATCH2));  // Rb += (RSCRATCH2 * 32)
   }
 
   X64Reg tmp = RSCRATCH2;
   RCX64Reg addr = gpr.Scratch();
   RegCache::Realize(addr);
 
-  FixupBranch bat_lookup_failed;
-  const u8* loop_start = GetCodePtr();
-  MOV(32, R(addr), R(effective_address));
+  x64_fixup_branch_t bat_lookup_failed;
+  const u8* loop_start = common_x64_get_code_ptr(&m_code.emit);
+  common_x64_mov(&m_code.emit, 32, common_x64_r(addr), common_x64_r(effective_address));
   if (m_ppc_state.feature_flags & FEATURE_FLAG_MSR_IR)
   {
     // Translate effective address to physical address.
     bat_lookup_failed = BATAddressLookup(addr, tmp, m_jit.m_mmu.ibat_table);
-    MOV(32, R(tmp), R(effective_address));
-    AND(32, R(tmp), Imm32(PowerPC::BAT_PAGE_SIZE - 1));
-    AND(32, R(addr), Imm32(~(PowerPC::BAT_PAGE_SIZE - 1)));
-    OR(32, R(addr), R(tmp));
+    common_x64_mov(&m_code.emit, 32, common_x64_r(tmp), common_x64_r(effective_address));
+    common_x64_and(&m_code.emit, 32, common_x64_r(tmp),
+                   common_x64_imm32(PowerPC::BAT_PAGE_SIZE - 1));
+    common_x64_and(&m_code.emit, 32, common_x64_r(addr),
+                   common_x64_imm32(~(PowerPC::BAT_PAGE_SIZE - 1)));
+    common_x64_or(&m_code.emit, 32, common_x64_r(addr), common_x64_r(tmp));
   }
 
   // Check whether a JIT cache line needs to be invalidated.
-  SHR(32, R(addr), Imm8(5 + 5));  // >> 5 for cache line size, >> 5 for width of bitset
-  MOV(64, R(tmp), ImmPtr(GetBlockCache()->GetBlockBitSet()));
-  MOV(32, R(addr), MComplex(tmp, addr, SCALE_4, 0));
-  MOV(32, R(tmp), R(effective_address));
-  SHR(32, R(tmp), Imm8(5));
-  BT(32, R(addr), R(tmp));
-  FixupBranch invalidate_needed = J_CC(CC_C, Jump::Near);
+  common_x64_shr(&m_code.emit, 32, common_x64_r(addr),
+                 common_x64_imm8(5 + 5));  // >> 5 for cache line size, >> 5 for width of bitset
+  common_x64_mov(&m_code.emit, 64, common_x64_r(tmp),
+                 common_x64_imm_ptr(GetBlockCache()->GetBlockBitSet()));
+  common_x64_mov(&m_code.emit, 32, common_x64_r(addr), common_x64_mcomplex(tmp, addr, SCALE_4, 0));
+  common_x64_mov(&m_code.emit, 32, common_x64_r(tmp), common_x64_r(effective_address));
+  common_x64_shr(&m_code.emit, 32, common_x64_r(tmp), common_x64_imm8(5));
+  common_x64_bt(&m_code.emit, 32, common_x64_r(addr), common_x64_r(tmp));
+  x64_fixup_branch_t invalidate_needed = common_x64_j_cc(&m_code.emit, CC_C, X64_JUMP_NEAR);
 
   if (make_loop)
   {
-    ADD(32, R(effective_address), Imm8(32));
-    SUB(32, R(loop_counter), Imm8(1));
-    J_CC(CC_NZ, loop_start);
+    common_x64_add(&m_code.emit, 32, common_x64_r(effective_address), common_x64_imm8(32));
+    common_x64_sub(&m_code.emit, 32, common_x64_r(loop_counter), common_x64_imm8(1));
+    common_x64_j_cc_to(&m_code.emit, CC_NZ, loop_start);
   }
 
   SwitchToFarCode();
-  SetJumpTarget(invalidate_needed);
+  common_x64_set_jump_target(&m_code.emit, invalidate_needed);
   if (m_ppc_state.feature_flags & FEATURE_FLAG_MSR_IR)
-    SetJumpTarget(bat_lookup_failed);
+    common_x64_set_jump_target(&m_code.emit, bat_lookup_failed);
 
   BitSet32 registersInUse = CallerSavedRegistersInUse();
   registersInUse[X64Reg(tmp)] = false;
@@ -357,22 +368,23 @@ void Jit64::dcbx(UGeckoInstruction inst)
   registersInUse[X64Reg(addr)] = false;
   if (make_loop)
     registersInUse[X64Reg(loop_counter)] = false;
-  ABI_PushRegistersAndAdjustStack(registersInUse, 0);
+  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, 0, 0);
   if (make_loop)
   {
-    ABI_CallFunctionPRR(jiti_invalidate_icache_lines, m_system.GetJitInterface(), effective_address,
-                        loop_counter);
+    common_x64_abi_call_function_prr(&m_code.emit, (const void*)jiti_invalidate_icache_lines,
+                                     m_system.GetJitInterface(), effective_address, loop_counter);
   }
   else
   {
-    ABI_CallFunctionPR(jiti_invalidate_icache_line, m_system.GetJitInterface(), effective_address);
+    common_x64_abi_call_function_pr(&m_code.emit, (const void*)jiti_invalidate_icache_line,
+                                    m_system.GetJitInterface(), effective_address);
   }
-  ABI_PopRegistersAndAdjustStack(registersInUse, 0);
-  asm_routines.ResetStack(*this);
+  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, 0, 0);
+  asm_routines.ResetStack(&m_code.emit);
 
-  FixupBranch done = J(Jump::Near);
+  x64_fixup_branch_t done = common_x64_j(&m_code.emit, X64_JUMP_NEAR);
   SwitchToNearCode();
-  SetJumpTarget(done);
+  common_x64_set_jump_target(&m_code.emit, done);
 }
 
 void Jit64::dcbt(UGeckoInstruction inst)
@@ -408,16 +420,16 @@ void Jit64::dcbz(UGeckoInstruction inst)
     RCOpArg Rb = gpr.Use(b, RCMode::Read);
     RegCache::Realize(Ra, Rb);
 
-    MOV_sum(32, RSCRATCH, Ra, Rb);
-    AND(32, R(RSCRATCH), Imm32(~31));
+    common_x64_mov_sum(&m_code.emit, 32, RSCRATCH, Ra, Rb);
+    common_x64_and(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm32(~31));
   }
 
-  FixupBranch end_dcbz_hack;
+  x64_fixup_branch_t end_dcbz_hack;
   if (m_low_dcbz_hack)
   {
     // HACK: Don't clear any memory in the [0x8000'0000, 0x8000'8000) region.
-    CMP(32, R(RSCRATCH), Imm32(0x8000'8000));
-    end_dcbz_hack = J_CC(CC_L);
+    common_x64_cmp(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm32(0x8000'8000));
+    end_dcbz_hack = common_x64_j_cc(&m_code.emit, CC_L, X64_JUMP_SHORT);
   }
 
   bool emit_fast_path = (m_ppc_state.feature_flags & FEATURE_FLAG_MSR_DR) &&
@@ -426,46 +438,49 @@ void Jit64::dcbz(UGeckoInstruction inst)
   if (emit_fast_path)
   {
     // Perform lookup to see if we can use fast path.
-    MOV(64, R(RSCRATCH2), ImmPtr(m_mmu.dbat_table));
-    PUSH(RSCRATCH);
-    SHR(32, R(RSCRATCH), Imm8(PowerPC::BAT_INDEX_SHIFT));
-    TEST(32, MComplex(RSCRATCH2, RSCRATCH, SCALE_4, 0), Imm32(PowerPC::BAT_PHYSICAL_BIT));
-    POP(RSCRATCH);
-    FixupBranch slow = J_CC(CC_Z, Jump::Near);
+    common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm_ptr(m_mmu.dbat_table));
+    common_x64_push_r(&m_code.emit, RSCRATCH);
+    common_x64_shr(&m_code.emit, 32, common_x64_r(RSCRATCH),
+                   common_x64_imm8(PowerPC::BAT_INDEX_SHIFT));
+    common_x64_test(&m_code.emit, 32, common_x64_mcomplex(RSCRATCH2, RSCRATCH, SCALE_4, 0),
+                    common_x64_imm32(PowerPC::BAT_PHYSICAL_BIT));
+    common_x64_pop_r(&m_code.emit, RSCRATCH);
+    x64_fixup_branch_t slow = common_x64_j_cc(&m_code.emit, CC_Z, X64_JUMP_NEAR);
 
     // Fast path: compute full address, then zero out 32 bytes of memory.
     if (cpu_info.bAVX)
     {
-      VXORPS(XMM0, XMM0, R(XMM0));
-      VMOVAPS(MComplex(RMEM, RSCRATCH, SCALE_1, 0), YMM0);
-      VZEROUPPER();
+      common_x64_vxorps(&m_code.emit, XMM0, XMM0, common_x64_r(XMM0));
+      common_x64_vmovaps(&m_code.emit, common_x64_mcomplex(RMEM, RSCRATCH, SCALE_1, 0), YMM0);
+      common_x64_vzeroupper(&m_code.emit);
     }
     else
     {
-      XORPS(XMM0, R(XMM0));
-      MOVAPS(MComplex(RMEM, RSCRATCH, SCALE_1, 0), XMM0);
-      MOVAPS(MComplex(RMEM, RSCRATCH, SCALE_1, 16), XMM0);
+      common_x64_xorps(&m_code.emit, XMM0, common_x64_r(XMM0));
+      common_x64_movaps_mr(&m_code.emit, common_x64_mcomplex(RMEM, RSCRATCH, SCALE_1, 0), XMM0);
+      common_x64_movaps_mr(&m_code.emit, common_x64_mcomplex(RMEM, RSCRATCH, SCALE_1, 16), XMM0);
     }
 
     // Slow path: call the general-case code.
     SwitchToFarCode();
-    SetJumpTarget(slow);
+    common_x64_set_jump_target(&m_code.emit, slow);
   }
   FlushPCBeforeSlowAccess();
   BitSet32 registersInUse = CallerSavedRegistersInUse();
-  ABI_PushRegistersAndAdjustStack(registersInUse, 0);
-  ABI_CallFunctionPR(mmu_clear_dcache_line_from_jit, &m_mmu, RSCRATCH);
-  ABI_PopRegistersAndAdjustStack(registersInUse, 0);
+  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, 0, 0);
+  common_x64_abi_call_function_pr(&m_code.emit, (const void*)mmu_clear_dcache_line_from_jit, &m_mmu,
+                                  RSCRATCH);
+  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, 0, 0);
 
   if (emit_fast_path)
   {
-    FixupBranch end_far_code = J(Jump::Near);
+    x64_fixup_branch_t end_far_code = common_x64_j(&m_code.emit, X64_JUMP_NEAR);
     SwitchToNearCode();
-    SetJumpTarget(end_far_code);
+    common_x64_set_jump_target(&m_code.emit, end_far_code);
   }
 
   if (m_low_dcbz_hack)
-    SetJumpTarget(end_dcbz_hack);
+    common_x64_set_jump_target(&m_code.emit, end_dcbz_hack);
 }
 
 void Jit64::stX(UGeckoInstruction inst)
@@ -518,7 +533,7 @@ void Jit64::stX(UGeckoInstruction inst)
         RCOpArg Ra = gpr.RevertableBind(a, RCMode::Write);
         RegCache::Realize(Ra);
         MemoryExceptionCheck();
-        MOV(32, Ra, Imm32(addr));
+        common_x64_mov(&m_code.emit, 32, Ra, common_x64_imm32(addr));
       }
     }
   }
@@ -537,7 +552,7 @@ void Jit64::stX(UGeckoInstruction inst)
         RCOpArg Rs = gpr.Use(s, RCMode::Read);
         RegCache::Realize(Rs);
         reg_value = RCOpArg::R(RSCRATCH2);
-        MOV(32, reg_value, Rs);
+        common_x64_mov(&m_code.emit, 32, reg_value, Rs);
       }
     }
     else
@@ -549,7 +564,7 @@ void Jit64::stX(UGeckoInstruction inst)
                       SAFE_LOADSTORE_CLOBBER_RSCRATCH_INSTEAD_OF_ADDR);
 
     if (update)
-      ADD(32, Ra, Imm32((u32)offset));
+      common_x64_add(&m_code.emit, 32, Ra, common_x64_imm32((u32)offset));
   }
 }
 
@@ -592,11 +607,11 @@ void Jit64::stXx(UGeckoInstruction inst)
                    gpr.BindOrImm(s, RCMode::Read);
   RegCache::Realize(Ra, Rb, Rs);
 
-  MOV_sum(32, RSCRATCH2, Ra, Rb);
+  common_x64_mov_sum(&m_code.emit, 32, RSCRATCH2, Ra, Rb);
 
   if (!Rs.IsImm() && does_clobber)
   {
-    MOV(32, R(RSCRATCH), Rs);
+    common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH), Rs);
     Rs = RCOpArg::R(RSCRATCH);
   }
   BitSet32 registersInUse = CallerSavedRegistersInUse();
@@ -606,7 +621,7 @@ void Jit64::stXx(UGeckoInstruction inst)
                     byte_reverse ? SAFE_LOADSTORE_NO_SWAP : 0);
 
   if (update)
-    MOV(32, Ra, R(RSCRATCH2));
+    common_x64_mov(&m_code.emit, 32, Ra, common_x64_r(RSCRATCH2));
 }
 
 // A few games use these heavily in video codecs.
@@ -621,15 +636,15 @@ void Jit64::lmw(UGeckoInstruction inst)
   {
     RCOpArg Ra = a ? gpr.Use(a, RCMode::Read) : RCOpArg::Imm32(0);
     RegCache::Realize(Ra);
-    MOV_sum(32, RSCRATCH2, Ra, Imm32((u32)(s32)inst.SIMM_16));
+    common_x64_mov_sum(&m_code.emit, 32, RSCRATCH2, Ra, common_x64_imm32((u32)(s32)inst.SIMM_16));
   }
   for (int i = d; i < 32; i++)
   {
-    SafeLoadToReg(RSCRATCH, R(RSCRATCH2), 32, (i - d) * 4,
+    SafeLoadToReg(RSCRATCH, common_x64_r(RSCRATCH2), 32, (i - d) * 4,
                   CallerSavedRegistersInUse() | BitSet32{RSCRATCH2}, false);
     RCOpArg Ri = gpr.Bind(i, RCMode::Write);
     RegCache::Realize(Ri);
-    MOV(32, Ri, R(RSCRATCH));
+    common_x64_mov(&m_code.emit, 32, Ri, common_x64_r(RSCRATCH));
   }
 }
 
@@ -648,12 +663,12 @@ void Jit64::stmw(UGeckoInstruction inst)
     RegCache::Realize(Ra, Ri);
 
     if (Ra.IsZero())
-      XOR(32, R(RSCRATCH), R(RSCRATCH));
+      common_x64_xor(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_r(RSCRATCH));
     else
-      MOV(32, R(RSCRATCH), Ra);
+      common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH), Ra);
     if (!Ri.IsImm())
     {
-      MOV(32, R(RSCRATCH2), Ri);
+      common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH2), Ri);
       Ri = RCOpArg::R(RSCRATCH2);
     }
     SafeWriteRegToReg(Ri, RSCRATCH, 32, (i - d) * 4 + (u32)(s32)inst.SIMM_16,

@@ -20,7 +20,6 @@
 #include "Core/PowerPC/Jit64/RegCache/GPRRegCache.h"
 #include "Core/PowerPC/Jit64/RegCache/RCMode.h"
 
-using namespace Gen;
 using namespace PowerPC;
 
 RCOpArg RCOpArg::Imm32(u32 imm)
@@ -39,7 +38,7 @@ RCOpArg::RCOpArg(u32 imm) : rc(nullptr), kind(RCKind::Imm), value(imm)
 {
 }
 
-RCOpArg::RCOpArg(X64Reg xr) : rc(nullptr), kind(RCKind::X64Reg), value(xr)
+RCOpArg::RCOpArg(X64Reg xr) : rc(nullptr), kind(RCKind::XReg), value(xr)
 {
 }
 
@@ -93,17 +92,17 @@ void RCOpArg::Realize()
     rc->Realize(value);
 }
 
-OpArg RCOpArg::Location() const
+x64_oparg_t RCOpArg::Location() const
 {
   switch (kind)
   {
   case RCKind::PReg:
     ASSERT(rc->IsRealized(value));
     return rc->R(value);
-  case RCKind::X64Reg:
-    return Gen::R(static_cast<X64Reg>(value));
+  case RCKind::XReg:
+    return common_x64_r(static_cast<X64Reg>(value));
   case RCKind::Imm:
-    return Gen::Imm32(static_cast<u32>(value));
+    return common_x64_imm32(static_cast<u32>(value));
   default:
     ASSERT(false);
     return {};
@@ -118,7 +117,7 @@ void RCOpArg::Unlock()
     ASSERT(rc);
     rc->Unlock(value);
     break;
-  case RCKind::X64Reg:
+  case RCKind::XReg:
     // If rc, we got this from an RCX64Reg.
     // If !rc, we got this from RCOpArg::R.
     if (rc)
@@ -140,7 +139,7 @@ RCX64Reg::RCX64Reg(RegCache* rc_, preg_t preg) : rc(rc_), kind(RCKind::PReg), va
   rc->Lock(preg);
 }
 
-RCX64Reg::RCX64Reg(RegCache* rc_, X64Reg xr) : rc(rc_), kind(RCKind::X64Reg), value(xr)
+RCX64Reg::RCX64Reg(RegCache* rc_, X64Reg xr) : rc(rc_), kind(RCKind::XReg), value(xr)
 {
   rc->LockX(xr);
 }
@@ -180,7 +179,7 @@ RCX64Reg::operator X64Reg() const&
   case RCKind::PReg:
     ASSERT(rc->IsRealized(value));
     return rc->RX(value);
-  case RCKind::X64Reg:
+  case RCKind::XReg:
     return static_cast<X64Reg>(value);
   default:
     ASSERT(false);
@@ -188,9 +187,9 @@ RCX64Reg::operator X64Reg() const&
   }
 }
 
-RCX64Reg::operator OpArg() const&
+RCX64Reg::operator x64_oparg_t() const&
 {
-  return Gen::R(RCX64Reg::operator X64Reg());
+  return common_x64_r(RCX64Reg::operator X64Reg());
 }
 
 void RCX64Reg::Unlock()
@@ -201,7 +200,7 @@ void RCX64Reg::Unlock()
     ASSERT(rc);
     rc->Unlock(value);
     break;
-  case RCKind::X64Reg:
+  case RCKind::XReg:
     ASSERT(rc);
     rc->UnlockX(static_cast<X64Reg>(value));
     break;
@@ -267,23 +266,23 @@ s32 RegCache::SImm32(preg_t preg) const
   return RC_CALL_CONST(SImm32(preg));
 }
 
-Gen::OpArg RegCache::R(preg_t preg) const
+x64_oparg_t RegCache::R(preg_t preg) const
 {
   return RC_CALL_CONST(R(preg));
 }
 
-Gen::OpArg RegCache::GetDefaultLocation(preg_t preg) const
+x64_oparg_t RegCache::GetDefaultLocation(preg_t preg) const
 {
   return RC_CALL_CONST(GetDefaultLocation(preg));
 }
 
-void RegCache::StoreRegister(preg_t preg, const Gen::OpArg& new_loc,
+void RegCache::StoreRegister(preg_t preg, const x64_oparg_t& new_loc,
                              IgnoreDiscardedRegisters ignore_discarded_registers)
 {
   RC_CALL(StoreRegister(preg, new_loc, ignore_discarded_registers));
 }
 
-void RegCache::LoadRegister(preg_t preg, Gen::X64Reg new_loc)
+void RegCache::LoadRegister(preg_t preg, X64Reg new_loc)
 {
   RC_CALL(LoadRegister(preg, new_loc));
 }
@@ -293,7 +292,7 @@ void RegCache::DiscardImm(preg_t preg)
   RC_CALL(DiscardImm(preg));
 }
 
-const Gen::X64Reg* RegCache::GetAllocationOrder(size_t* count) const
+const X64Reg* RegCache::GetAllocationOrder(size_t* count) const
 {
   return RC_CALL_CONST(GetAllocationOrder(count));
 }
@@ -318,7 +317,7 @@ void RegCache::Start()
   }
 }
 
-void RegCache::SetEmitter(XEmitter* emitter)
+void RegCache::SetEmitter(x64_emitter_t* emitter)
 {
   m_emitter = emitter;
 }
@@ -332,7 +331,7 @@ bool RegCache::SanityCheck() const
       if (m_regs[i].IsLocked() || m_regs[i].IsRevertable())
         return false;
 
-      Gen::X64Reg xr = m_regs[i].GetHostRegister();
+      X64Reg xr = m_regs[i].GetHostRegister();
       if (m_xregs[xr].IsLocked())
         return false;
       if (m_xregs[xr].Contents() != i)

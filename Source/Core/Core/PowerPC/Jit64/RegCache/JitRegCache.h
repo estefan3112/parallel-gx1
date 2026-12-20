@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <type_traits>
 
+#include "Common/BitSet.h"
 #include "Common/x64Emitter.h"
 #include "Core/PowerPC/Jit64/RegCache/CachedReg.h"
 
@@ -23,7 +24,7 @@ static constexpr size_t NUM_XREGS = 16;
 enum class RCKind : u8
 {
   None,
-  X64Reg,
+  XReg,
   Imm,
   PReg,
 };
@@ -32,7 +33,7 @@ class RCOpArg
 {
 public:
   static RCOpArg Imm32(u32 imm);
-  static RCOpArg R(Gen::X64Reg xr);
+  static RCOpArg R(X64Reg xr);
   RCOpArg();
   ~RCOpArg();
   RCOpArg(RCOpArg&&) noexcept;
@@ -45,25 +46,25 @@ public:
   RCOpArg& operator=(const RCOpArg&) = delete;
 
   void Realize();
-  Gen::OpArg Location() const;
-  operator Gen::OpArg() const& { return Location(); }
-  operator Gen::OpArg() const&& = delete;
-  bool IsSimpleReg() const { return Location().IsSimpleReg(); }
-  bool IsSimpleReg(Gen::X64Reg reg) const { return Location().IsSimpleReg(reg); }
-  Gen::X64Reg GetSimpleReg() const { return Location().GetSimpleReg(); }
+  x64_oparg_t Location() const;
+  operator x64_oparg_t() const& { return Location(); }
+  operator x64_oparg_t() const&& = delete;
+  bool IsSimpleReg() const { return common_x64_oparg_is_simple_reg(Location()); }
+  bool IsSimpleReg(X64Reg reg) const { return common_x64_oparg_is_simple_reg_eq(Location(), reg); }
+  X64Reg GetSimpleReg() const { return common_x64_oparg_get_simple_reg(Location()); }
 
   void Unlock();
 
-  bool IsImm() const { return Location().IsImm(); }
-  s32 SImm32() const { return Location().SImm32(); }
-  u32 Imm32() const { return Location().Imm32(); }
+  bool IsImm() const { return common_x64_oparg_is_imm(Location()); }
+  s32 SImm32() const { return common_x64_oparg_simm32(Location()); }
+  u32 Imm32() const { return common_x64_oparg_imm32(Location()); }
   bool IsZero() const { return IsImm() && Imm32() == 0; }
 
 private:
   friend class RegCache;
 
   explicit RCOpArg(u32 imm);
-  explicit RCOpArg(Gen::X64Reg xr);
+  explicit RCOpArg(X64Reg xr);
   RCOpArg(RegCache* rc_, preg_t preg);
 
   RegCache* rc = nullptr;
@@ -85,10 +86,10 @@ public:
   RCX64Reg& operator=(const RCX64Reg&) = delete;
 
   void Realize();
-  operator Gen::OpArg() const&;
-  operator Gen::X64Reg() const&;
-  operator Gen::OpArg() const&& = delete;
-  operator Gen::X64Reg() const&& = delete;
+  operator x64_oparg_t() const&;
+  operator X64Reg() const&;
+  operator x64_oparg_t() const&& = delete;
+  operator X64Reg() const&& = delete;
 
   void Unlock();
 
@@ -97,7 +98,7 @@ private:
   friend class RCOpArg;
 
   RCX64Reg(RegCache* rc_, preg_t preg);
-  RCX64Reg(RegCache* rc_, Gen::X64Reg xr);
+  RCX64Reg(RegCache* rc_, X64Reg xr);
 
   RegCache* rc = nullptr;
   RCKind kind = RCKind::None;  // never Imm
@@ -153,7 +154,7 @@ public:
   RegCache& operator=(const RegCache&) = delete;
 
   void Start();
-  void SetEmitter(Gen::XEmitter* emitter);
+  void SetEmitter(x64_emitter_t* emitter);
   bool SanityCheck() const;
 
   template <typename... Ts>
@@ -189,7 +190,7 @@ public:
   RCX64Reg Bind(preg_t preg, RCMode mode);
   RCX64Reg RevertableBind(preg_t preg, RCMode mode);
   RCX64Reg Scratch();
-  RCX64Reg Scratch(Gen::X64Reg xr);
+  RCX64Reg Scratch(X64Reg xr);
 
   RCForkGuard Fork();
   void Discard(BitSet32 pregs);
@@ -211,37 +212,37 @@ protected:
 
   ~RegCache() = default;
 
-  Gen::OpArg GetDefaultLocation(preg_t preg) const;
-  void StoreRegister(preg_t preg, const Gen::OpArg& new_loc,
+  x64_oparg_t GetDefaultLocation(preg_t preg) const;
+  void StoreRegister(preg_t preg, const x64_oparg_t& new_loc,
                      IgnoreDiscardedRegisters ignore_discarded_registers);
-  void LoadRegister(preg_t preg, Gen::X64Reg new_loc);
+  void LoadRegister(preg_t preg, X64Reg new_loc);
   void DiscardImm(preg_t preg);
 
   // the registers in the order they are handed out, *count of them
-  const Gen::X64Reg* GetAllocationOrder(size_t* count) const;
+  const X64Reg* GetAllocationOrder(size_t* count) const;
 
   BitSet32 GetRegUtilization() const;
   BitSet32 CountRegsIn(preg_t preg, u32 lookahead) const;
 
-  void FlushX(Gen::X64Reg reg);
+  void FlushX(X64Reg reg);
   void DiscardRegister(preg_t preg);
   void BindToRegister(preg_t preg, bool doLoad = true, bool makeDirty = true);
   void StoreFromRegister(
       preg_t preg, FlushMode mode = FlushMode::Full,
       IgnoreDiscardedRegisters ignore_discarded_registers = IgnoreDiscardedRegisters::No);
 
-  Gen::X64Reg GetFreeXReg();
+  X64Reg GetFreeXReg();
 
   int NumFreeRegisters() const;
-  float ScoreRegister(Gen::X64Reg xreg) const;
+  float ScoreRegister(X64Reg xreg) const;
 
-  Gen::OpArg R(preg_t preg) const;
-  Gen::X64Reg RX(preg_t preg) const;
+  x64_oparg_t R(preg_t preg) const;
+  X64Reg RX(preg_t preg) const;
 
   void Lock(preg_t preg);
   void Unlock(preg_t preg);
-  void LockX(Gen::X64Reg xr);
-  void UnlockX(Gen::X64Reg xr);
+  void LockX(X64Reg xr);
+  void UnlockX(X64Reg xr);
   bool IsRealized(preg_t preg) const;
   void Realize(preg_t preg);
 
@@ -253,5 +254,5 @@ protected:
   PPCCachedReg m_regs[32];
   X64CachedReg m_xregs[NUM_XREGS];
   RCConstraint m_constraints[32];
-  Gen::XEmitter* m_emitter = nullptr;
+  x64_emitter_t* m_emitter = nullptr;
 };

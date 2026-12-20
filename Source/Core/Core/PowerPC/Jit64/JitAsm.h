@@ -6,10 +6,6 @@
 #include "Common/CommonTypes.h"
 #include "Core/PowerPC/Jit64Common/Jit64AsmCommon.h"
 
-namespace Gen
-{
-class X64CodeBlock;
-}
 
 // In Dolphin, we don't use inline assembly. Instead, we generate all machine-near
 // code at runtime. In the case of fixed code like this, after writing it, we write
@@ -37,7 +33,7 @@ public:
   void Init();
   void Regenerate();
 
-  void ResetStack(Gen::X64CodeBlock& emitter);
+  void ResetStack(x64_emitter_t* emit);
 
 private:
   void Generate();

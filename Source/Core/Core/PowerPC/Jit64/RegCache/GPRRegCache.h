@@ -22,13 +22,13 @@ protected:
   // RegCache calls these as the GPR or FPU cache it is
   friend class RegCache;
 
-  Gen::OpArg R(preg_t preg) const;
-  Gen::OpArg GetDefaultLocation(preg_t preg) const;
-  void StoreRegister(preg_t preg, const Gen::OpArg& new_loc,
+  x64_oparg_t R(preg_t preg) const;
+  x64_oparg_t GetDefaultLocation(preg_t preg) const;
+  void StoreRegister(preg_t preg, const x64_oparg_t& new_loc,
                      IgnoreDiscardedRegisters ignore_discarded_registers);
-  void LoadRegister(preg_t preg, Gen::X64Reg new_loc);
+  void LoadRegister(preg_t preg, X64Reg new_loc);
   void DiscardImm(preg_t preg);
-  const Gen::X64Reg* GetAllocationOrder(size_t* count) const;
+  const X64Reg* GetAllocationOrder(size_t* count) const;
   BitSet32 GetRegUtilization() const;
   BitSet32 CountRegsIn(preg_t preg, u32 lookahead) const;
 };

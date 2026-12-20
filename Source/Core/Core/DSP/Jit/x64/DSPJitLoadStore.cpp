@@ -9,7 +9,6 @@
 
 #include "Core/DSP/DSPCore.h"
 
-using namespace Gen;
 
 namespace DSP::JIT::x64
 {
@@ -27,8 +26,8 @@ void DSPEmitter::srsh(const UDSPInstruction opc)
 
   dsp_op_read_reg(reg, tmp1, RegisterExtension::Zero);
   dsp_op_read_reg(DSP_REG_CR, RAX, RegisterExtension::Zero);
-  SHL(16, R(EAX), Imm8(8));
-  OR(16, R(EAX), Imm16(opc & 0xFF));
+  common_x64_shl(&m_code.emit, 16, common_x64_r(EAX), common_x64_imm8(8));
+  common_x64_or(&m_code.emit, 16, common_x64_r(EAX), common_x64_imm16(opc & 0xFF));
   dmem_write(tmp1);
 
   m_gpr.PutXReg(tmp1);
@@ -48,8 +47,8 @@ void DSPEmitter::srs(const UDSPInstruction opc)
 
   dsp_op_read_reg(reg, tmp1, RegisterExtension::Zero);
   dsp_op_read_reg(DSP_REG_CR, RAX, RegisterExtension::Zero);
-  SHL(16, R(EAX), Imm8(8));
-  OR(16, R(EAX), Imm16(opc & 0xFF));
+  common_x64_shl(&m_code.emit, 16, common_x64_r(EAX), common_x64_imm8(8));
+  common_x64_or(&m_code.emit, 16, common_x64_r(EAX), common_x64_imm16(opc & 0xFF));
   dmem_write(tmp1);
 
   m_gpr.PutXReg(tmp1);
@@ -68,8 +67,8 @@ void DSPEmitter::lrs(const UDSPInstruction opc)
 
   // u16 addr = (g_dsp.r[DSP_REG_CR] << 8) | (opc & 0xFF);
   dsp_op_read_reg(DSP_REG_CR, tmp1, RegisterExtension::Zero);
-  SHL(16, R(tmp1), Imm8(8));
-  OR(16, R(tmp1), Imm16(opc & 0xFF));
+  common_x64_shl(&m_code.emit, 16, common_x64_r(tmp1), common_x64_imm8(8));
+  common_x64_or(&m_code.emit, 16, common_x64_r(tmp1), common_x64_imm16(opc & 0xFF));
   dmem_read(tmp1);
 
   m_gpr.PutXReg(tmp1);
@@ -120,7 +119,7 @@ void DSPEmitter::si(const UDSPInstruction opc)
 
   const X64Reg tmp1 = m_gpr.GetFreeXReg();
 
-  MOV(32, R(tmp1), Imm32((u32)imm));
+  common_x64_mov(&m_code.emit, 32, common_x64_r(tmp1), common_x64_imm32((u32)imm));
   dmem_write_imm(address, tmp1);
 
   m_gpr.PutXReg(tmp1);
@@ -302,7 +301,7 @@ void DSPEmitter::ilrr(const UDSPInstruction opc)
 
   m_gpr.PutXReg(tmp1);
 
-  set_acc_m(dreg, R(RAX));
+  set_acc_m(dreg, common_x64_r(RAX));
   dsp_conditional_extend_accum(dreg + DSP_REG_ACM0);
 }
 
@@ -322,7 +321,7 @@ void DSPEmitter::ilrrd(const UDSPInstruction opc)
 
   m_gpr.PutXReg(tmp1);
 
-  set_acc_m(dreg, R(RAX));
+  set_acc_m(dreg, common_x64_r(RAX));
   dsp_conditional_extend_accum(dreg + DSP_REG_ACM0);
   decrement_addr_reg(reg);
 }
@@ -343,7 +342,7 @@ void DSPEmitter::ilrri(const UDSPInstruction opc)
 
   m_gpr.PutXReg(tmp1);
 
-  set_acc_m(dreg, R(RAX));
+  set_acc_m(dreg, common_x64_r(RAX));
   dsp_conditional_extend_accum(dreg + DSP_REG_ACM0);
   increment_addr_reg(reg);
 }
@@ -365,7 +364,7 @@ void DSPEmitter::ilrrn(const UDSPInstruction opc)
 
   m_gpr.PutXReg(tmp1);
 
-  set_acc_m(dreg, R(RAX));
+  set_acc_m(dreg, common_x64_r(RAX));
   dsp_conditional_extend_accum(dreg + DSP_REG_ACM0);
   increase_addr_reg(reg, reg);
 }

@@ -9,7 +9,6 @@
 #include "Core/PowerPC/Jit64/Jit.h"
 #include "Core/PowerPC/Jit64Common/Jit64PowerPCState.h"
 
-using namespace Gen;
 
 FPURegCache::FPURegCache(Jit64& jit) : RegCache{jit, true}
 {
@@ -32,11 +31,11 @@ s32 FPURegCache::SImm32(preg_t preg) const
   return 0;
 }
 
-OpArg FPURegCache::R(preg_t preg) const
+x64_oparg_t FPURegCache::R(preg_t preg) const
 {
   if (m_regs[preg].IsInHostRegister())
   {
-    return ::Gen::R(m_regs[preg].GetHostRegister());
+    return common_x64_r(m_regs[preg].GetHostRegister());
   }
   else
   {
@@ -45,12 +44,12 @@ OpArg FPURegCache::R(preg_t preg) const
   }
 }
 
-void FPURegCache::StoreRegister(preg_t preg, const OpArg& new_loc,
+void FPURegCache::StoreRegister(preg_t preg, const x64_oparg_t& new_loc,
                                 IgnoreDiscardedRegisters ignore_discarded_registers)
 {
   if (m_regs[preg].IsInHostRegister())
   {
-    m_emitter->MOVAPD(new_loc, m_regs[preg].GetHostRegister());
+    common_x64_movapd_mr(m_emitter, new_loc, m_regs[preg].GetHostRegister());
   }
   else
   {
@@ -63,7 +62,7 @@ void FPURegCache::LoadRegister(preg_t preg, X64Reg new_loc)
 {
   ASSERT_MSG(DYNA_REC, m_regs[preg].IsInDefaultLocation(), "FPR %u not in default location",
              static_cast<unsigned>(preg));
-  m_emitter->MOVAPD(new_loc, m_regs[preg].GetDefaultLocation());
+  common_x64_movapd_rm(m_emitter, new_loc, m_regs[preg].GetDefaultLocation());
 }
 
 void FPURegCache::DiscardImm(preg_t preg)
@@ -79,7 +78,7 @@ const X64Reg* FPURegCache::GetAllocationOrder(size_t* count) const
   return allocation_order;
 }
 
-OpArg FPURegCache::GetDefaultLocation(preg_t preg) const
+x64_oparg_t FPURegCache::GetDefaultLocation(preg_t preg) const
 {
   return PPCSTATE_PS0(preg);
 }

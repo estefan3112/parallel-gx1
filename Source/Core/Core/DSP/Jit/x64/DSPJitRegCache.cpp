@@ -13,7 +13,6 @@
 #include "Core/DSP/DSPCore.h"
 #include "Core/DSP/Jit/x64/DSPEmitter.h"
 
-using namespace Gen;
 
 namespace DSP::JIT::x64
 {
@@ -26,7 +25,7 @@ static const X64Reg s_allocation_order[15] = {R8,  R9,  R10, R11, R12, R13, R14,
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Winvalid-offsetof"
 #endif
-static Gen::OpArg GetRegisterPointer(size_t reg)
+static x64_oparg_t GetRegisterPointer(size_t reg)
 {
   switch (reg)
   {
@@ -34,71 +33,71 @@ static Gen::OpArg GetRegisterPointer(size_t reg)
   case DSP_REG_AR1:
   case DSP_REG_AR2:
   case DSP_REG_AR3:
-    return MDisp(
+    return common_x64_mdisp(
         R15, static_cast<int>(offsetof(SDSP, r.ar) + sizeof(SDSP::r.ar[0]) * (reg - DSP_REG_AR0)));
   case DSP_REG_IX0:
   case DSP_REG_IX1:
   case DSP_REG_IX2:
   case DSP_REG_IX3:
-    return MDisp(
+    return common_x64_mdisp(
         R15, static_cast<int>(offsetof(SDSP, r.ix) + sizeof(SDSP::r.ix[0]) * (reg - DSP_REG_IX0)));
   case DSP_REG_WR0:
   case DSP_REG_WR1:
   case DSP_REG_WR2:
   case DSP_REG_WR3:
-    return MDisp(
+    return common_x64_mdisp(
         R15, static_cast<int>(offsetof(SDSP, r.wr) + sizeof(SDSP::r.wr[0]) * (reg - DSP_REG_WR0)));
   case DSP_REG_ST0:
   case DSP_REG_ST1:
   case DSP_REG_ST2:
   case DSP_REG_ST3:
-    return MDisp(
+    return common_x64_mdisp(
         R15, static_cast<int>(offsetof(SDSP, r.st) + sizeof(SDSP::r.st[0]) * (reg - DSP_REG_ST0)));
   case DSP_REG_ACH0:
   case DSP_REG_ACH1:
-    return MDisp(R15, static_cast<int>(offsetof(SDSP, r.ac[0].h) +
-                                       sizeof(SDSP::r.ac[0]) * (reg - DSP_REG_ACH0)));
+    return common_x64_mdisp(R15, static_cast<int>(offsetof(SDSP, r.ac[0].h) +
+                                                  sizeof(SDSP::r.ac[0]) * (reg - DSP_REG_ACH0)));
   case DSP_REG_CR:
-    return MDisp(R15, static_cast<int>(offsetof(SDSP, r.cr)));
+    return common_x64_mdisp(R15, static_cast<int>(offsetof(SDSP, r.cr)));
   case DSP_REG_SR:
-    return MDisp(R15, static_cast<int>(offsetof(SDSP, r.sr)));
+    return common_x64_mdisp(R15, static_cast<int>(offsetof(SDSP, r.sr)));
   case DSP_REG_PRODL:
-    return MDisp(R15, static_cast<int>(offsetof(SDSP, r.prod.l)));
+    return common_x64_mdisp(R15, static_cast<int>(offsetof(SDSP, r.prod.l)));
   case DSP_REG_PRODM:
-    return MDisp(R15, static_cast<int>(offsetof(SDSP, r.prod.m)));
+    return common_x64_mdisp(R15, static_cast<int>(offsetof(SDSP, r.prod.m)));
   case DSP_REG_PRODH:
-    return MDisp(R15, static_cast<int>(offsetof(SDSP, r.prod.h)));
+    return common_x64_mdisp(R15, static_cast<int>(offsetof(SDSP, r.prod.h)));
   case DSP_REG_PRODM2:
-    return MDisp(R15, static_cast<int>(offsetof(SDSP, r.prod.m2)));
+    return common_x64_mdisp(R15, static_cast<int>(offsetof(SDSP, r.prod.m2)));
   case DSP_REG_AXL0:
   case DSP_REG_AXL1:
-    return MDisp(R15, static_cast<int>(offsetof(SDSP, r.ax[0].l) +
-                                       sizeof(SDSP::r.ax[0]) * (reg - DSP_REG_AXL0)));
+    return common_x64_mdisp(R15, static_cast<int>(offsetof(SDSP, r.ax[0].l) +
+                                                  sizeof(SDSP::r.ax[0]) * (reg - DSP_REG_AXL0)));
   case DSP_REG_AXH0:
   case DSP_REG_AXH1:
-    return MDisp(R15, static_cast<int>(offsetof(SDSP, r.ax[0].h) +
-                                       sizeof(SDSP::r.ax[0]) * (reg - DSP_REG_AXH0)));
+    return common_x64_mdisp(R15, static_cast<int>(offsetof(SDSP, r.ax[0].h) +
+                                                  sizeof(SDSP::r.ax[0]) * (reg - DSP_REG_AXH0)));
   case DSP_REG_ACL0:
   case DSP_REG_ACL1:
-    return MDisp(R15, static_cast<int>(offsetof(SDSP, r.ac[0].l) +
-                                       sizeof(SDSP::r.ac[0]) * (reg - DSP_REG_ACL0)));
+    return common_x64_mdisp(R15, static_cast<int>(offsetof(SDSP, r.ac[0].l) +
+                                                  sizeof(SDSP::r.ac[0]) * (reg - DSP_REG_ACL0)));
   case DSP_REG_ACM0:
   case DSP_REG_ACM1:
-    return MDisp(R15, static_cast<int>(offsetof(SDSP, r.ac[0].m) +
-                                       sizeof(SDSP::r.ac[0]) * (reg - DSP_REG_ACM0)));
+    return common_x64_mdisp(R15, static_cast<int>(offsetof(SDSP, r.ac[0].m) +
+                                                  sizeof(SDSP::r.ac[0]) * (reg - DSP_REG_ACM0)));
   case DSP_REG_AX0_32:
   case DSP_REG_AX1_32:
-    return MDisp(R15, static_cast<int>(offsetof(SDSP, r.ax[0].val) +
-                                       sizeof(SDSP::r.ax[0]) * (reg - DSP_REG_AX0_32)));
+    return common_x64_mdisp(R15, static_cast<int>(offsetof(SDSP, r.ax[0].val) +
+                                                  sizeof(SDSP::r.ax[0]) * (reg - DSP_REG_AX0_32)));
   case DSP_REG_ACC0_64:
   case DSP_REG_ACC1_64:
-    return MDisp(R15, static_cast<int>(offsetof(SDSP, r.ac[0].val) +
-                                       sizeof(SDSP::r.ac[0]) * (reg - DSP_REG_ACC0_64)));
+    return common_x64_mdisp(R15, static_cast<int>(offsetof(SDSP, r.ac[0].val) +
+                                                  sizeof(SDSP::r.ac[0]) * (reg - DSP_REG_ACC0_64)));
   case DSP_REG_PROD_64:
-    return MDisp(R15, static_cast<int>(offsetof(SDSP, r.prod.val)));
+    return common_x64_mdisp(R15, static_cast<int>(offsetof(SDSP, r.prod.val)));
   default:
     ASSERT_MSG(DSPLLE, 0, "cannot happen");
-    return M(static_cast<void*>(nullptr));
+    return common_x64_m(static_cast<void*>(nullptr));
   }
 }
 #ifdef __GNUC__
@@ -238,7 +237,8 @@ void DSPJitRegCache::FlushRegs(DSPJitRegCache& cache, bool emit)
   for (size_t i = 0; i < NUM_REGS; i++)
   {
     m_regs[i].used = false;  // used is restored later
-    if (m_regs[i].loc.IsSimpleReg() && !cache.m_regs[i].loc.IsSimpleReg())
+    if (common_x64_oparg_is_simple_reg(m_regs[i].loc) &&
+        !common_x64_oparg_is_simple_reg(cache.m_regs[i].loc))
     {
       MovToMemory(i);
     }
@@ -251,8 +251,8 @@ void DSPJitRegCache::FlushRegs(DSPJitRegCache& cache, bool emit)
     movcnt = 0;
     for (size_t i = 0; i < NUM_REGS; i++)
     {
-      X64Reg simple = m_regs[i].loc.GetSimpleReg();
-      X64Reg simple_cache = cache.m_regs[i].loc.GetSimpleReg();
+      X64Reg simple = common_x64_oparg_get_simple_reg(m_regs[i].loc);
+      X64Reg simple_cache = common_x64_oparg_get_simple_reg(cache.m_regs[i].loc);
 
       if (simple_cache != simple && m_xregs[simple_cache].guest_reg == DSP_REG_NONE)
       {
@@ -268,7 +268,9 @@ void DSPJitRegCache::FlushRegs(DSPJitRegCache& cache, bool emit)
     const auto& reg = m_regs[i];
     const auto& cached_reg = cache.m_regs[i];
 
-    if (cached_reg.loc.GetSimpleReg() != reg.loc.GetSimpleReg() && reg.loc.IsSimpleReg())
+    if (common_x64_oparg_get_simple_reg(cached_reg.loc) !=
+            common_x64_oparg_get_simple_reg(reg.loc) &&
+        common_x64_oparg_is_simple_reg(reg.loc))
     {
       MovToMemory(i);
     }
@@ -277,12 +279,12 @@ void DSPJitRegCache::FlushRegs(DSPJitRegCache& cache, bool emit)
   // load all guest regs that are in memory and should be in host reg
   for (size_t i = 0; i < NUM_REGS; i++)
   {
-    if (cache.m_regs[i].loc.IsSimpleReg())
+    if (common_x64_oparg_is_simple_reg(cache.m_regs[i].loc))
     {
-      MovToHostReg(i, cache.m_regs[i].loc.GetSimpleReg(), true);
+      MovToHostReg(i, common_x64_oparg_get_simple_reg(cache.m_regs[i].loc), true);
       RotateHostReg(i, cache.m_regs[i].shift, true);
     }
-    else if (cache.m_regs[i].loc.IsImm())
+    else if (common_x64_oparg_is_imm(cache.m_regs[i].loc))
     {
       // TODO: Immediates?
     }
@@ -317,9 +319,13 @@ void DSPJitRegCache::FlushRegs(DSPJitRegCache& cache, bool emit)
 
   for (size_t i = 0; i < NUM_REGS; i++)
   {
-    ASSERT_MSG(DSPLLE, m_regs[i].loc.IsImm() == cache.m_regs[i].loc.IsImm(),
+    ASSERT_MSG(DSPLLE,
+               common_x64_oparg_is_imm(m_regs[i].loc) ==
+                   common_x64_oparg_is_imm(cache.m_regs[i].loc),
                "cache and current reg loc mismatch for %" PRIu64, (u64)i);
-    ASSERT_MSG(DSPLLE, m_regs[i].loc.GetSimpleReg() == cache.m_regs[i].loc.GetSimpleReg(),
+    ASSERT_MSG(DSPLLE,
+               common_x64_oparg_get_simple_reg(m_regs[i].loc) ==
+                   common_x64_oparg_get_simple_reg(cache.m_regs[i].loc),
                "cache and current reg loc mismatch for %" PRIu64, (u64)i);
     ASSERT_MSG(DSPLLE, m_regs[i].dirty || !cache.m_regs[i].dirty,
                "cache and current reg dirty mismatch for %" PRIu64, (u64)i);
@@ -344,7 +350,7 @@ void DSPJitRegCache::FlushMemBackedRegs()
 
     if (m_regs[i].used)
     {
-      m_emitter.INT3();
+      common_x64_int3(&m_emitter.m_code.emit);
     }
 
     if (m_regs[i].host_reg != INVALID_REG)
@@ -370,8 +376,8 @@ void DSPJitRegCache::FlushRegs()
       MovToMemory(i);
     }
 
-    ASSERT_MSG(DSPLLE, !m_regs[i].loc.IsSimpleReg(), "register %" PRIu64 " is still a simple reg",
-               (u64)i);
+    ASSERT_MSG(DSPLLE, !common_x64_oparg_is_simple_reg(m_regs[i].loc),
+               "register %" PRIu64 " is still a simple reg", (u64)i);
   }
 
   ASSERT_MSG(DSPLLE, m_xregs[RSP].guest_reg == DSP_REG_STATIC, "wrong xreg state for %u",
@@ -433,8 +439,8 @@ void DSPJitRegCache::SaveRegs()
       MovToMemory(i);
     }
 
-    ASSERT_MSG(DSPLLE, !m_regs[i].loc.IsSimpleReg(), "register %" PRIu64 " is still a simple reg",
-               (u64)i);
+    ASSERT_MSG(DSPLLE, !common_x64_oparg_is_simple_reg(m_regs[i].loc),
+               "register %" PRIu64 " is still a simple reg", (u64)i);
   }
 }
 
@@ -449,8 +455,8 @@ void DSPJitRegCache::PushRegs()
       MovToMemory(i);
     }
 
-    ASSERT_MSG(DSPLLE, !m_regs[i].loc.IsSimpleReg(), "register %" PRIu64 " is still a simple reg",
-               (u64)i);
+    ASSERT_MSG(DSPLLE, !common_x64_oparg_is_simple_reg(m_regs[i].loc),
+               "register %" PRIu64 " is still a simple reg", (u64)i);
   }
 
   int push_count = 0;
@@ -463,14 +469,14 @@ void DSPJitRegCache::PushRegs()
   // hardcoding alignment to 16 bytes
   if (push_count & 1)
   {
-    m_emitter.SUB(64, R(RSP), Imm32(8));
+    common_x64_sub(&m_emitter.m_code.emit, 64, common_x64_r(RSP), common_x64_imm32(8));
   }
 
   for (size_t i = 0; i < NUM_XREGS; i++)
   {
     if (m_xregs[i].guest_reg == DSP_REG_USED)
     {
-      m_emitter.PUSH(static_cast<X64Reg>(i));
+      common_x64_push_r(&m_emitter.m_code.emit, static_cast<X64Reg>(i));
       m_xregs[i].pushed = true;
       m_xregs[i].guest_reg = DSP_REG_NONE;
     }
@@ -490,7 +496,7 @@ void DSPJitRegCache::PopRegs()
     {
       push_count++;
 
-      m_emitter.POP(static_cast<X64Reg>(i));
+      common_x64_pop_r(&m_emitter.m_code.emit, static_cast<X64Reg>(i));
       m_xregs[i].pushed = false;
       m_xregs[i].guest_reg = DSP_REG_USED;
     }
@@ -499,7 +505,7 @@ void DSPJitRegCache::PopRegs()
   // hardcoding alignment to 16 bytes
   if (push_count & 1)
   {
-    m_emitter.ADD(64, R(RSP), Imm32(8));
+    common_x64_add(&m_emitter.m_code.emit, 64, common_x64_r(RSP), common_x64_imm32(8));
   }
 
   for (size_t i = 0; i < NUM_REGS; i++)
@@ -522,7 +528,7 @@ void DSPJitRegCache::MovToHostReg(size_t reg, X64Reg host_reg, bool load)
   ASSERT_MSG(DSPLLE, m_regs[reg].parentReg == DSP_REG_NONE, "register %" PRIu64 " is proxy for %d",
              (u64)reg, m_regs[reg].parentReg);
   ASSERT_MSG(DSPLLE, !m_regs[reg].used, "moving to host reg in use guest reg %" PRIu64, (u64)reg);
-  X64Reg old_reg = m_regs[reg].loc.GetSimpleReg();
+  X64Reg old_reg = common_x64_oparg_get_simple_reg(m_regs[reg].loc);
   if (old_reg == host_reg)
   {
     return;
@@ -538,13 +544,13 @@ void DSPJitRegCache::MovToHostReg(size_t reg, X64Reg host_reg, bool load)
     switch (m_regs[reg].size)
     {
     case 2:
-      m_emitter.MOV(16, R(host_reg), m_regs[reg].loc);
+      common_x64_mov(&m_emitter.m_code.emit, 16, common_x64_r(host_reg), m_regs[reg].loc);
       break;
     case 4:
-      m_emitter.MOV(32, R(host_reg), m_regs[reg].loc);
+      common_x64_mov(&m_emitter.m_code.emit, 32, common_x64_r(host_reg), m_regs[reg].loc);
       break;
     case 8:
-      m_emitter.MOV(64, R(host_reg), m_regs[reg].loc);
+      common_x64_mov(&m_emitter.m_code.emit, 64, common_x64_r(host_reg), m_regs[reg].loc);
       break;
     default:
       ASSERT_MSG(DSPLLE, 0, "unsupported memory size");
@@ -552,7 +558,7 @@ void DSPJitRegCache::MovToHostReg(size_t reg, X64Reg host_reg, bool load)
     }
   }
 
-  m_regs[reg].loc = R(host_reg);
+  m_regs[reg].loc = common_x64_r(host_reg);
   if (old_reg != INVALID_REG && m_xregs[old_reg].guest_reg != DSP_REG_STATIC)
   {
     m_xregs[old_reg].guest_reg = DSP_REG_NONE;
@@ -566,7 +572,7 @@ void DSPJitRegCache::MovToHostReg(size_t reg, bool load)
              (u64)reg, m_regs[reg].parentReg);
   ASSERT_MSG(DSPLLE, !m_regs[reg].used, "moving to host reg in use guest reg %" PRIu64, (u64)reg);
 
-  if (m_regs[reg].loc.IsSimpleReg())
+  if (common_x64_oparg_is_simple_reg(m_regs[reg].loc))
   {
     return;
   }
@@ -594,8 +600,8 @@ void DSPJitRegCache::RotateHostReg(size_t reg, int shift, bool emit)
   ASSERT_MSG(DSPLLE, reg < NUM_REGS, "bad register name %" PRIu64, (u64)reg);
   ASSERT_MSG(DSPLLE, m_regs[reg].parentReg == DSP_REG_NONE, "register %" PRIu64 " is proxy for %d",
              (u64)reg, m_regs[reg].parentReg);
-  ASSERT_MSG(DSPLLE, m_regs[reg].loc.IsSimpleReg(), "register %" PRIu64 " is not a simple reg",
-             (u64)reg);
+  ASSERT_MSG(DSPLLE, common_x64_oparg_is_simple_reg(m_regs[reg].loc),
+             "register %" PRIu64 " is not a simple reg", (u64)reg);
   ASSERT_MSG(DSPLLE, !m_regs[reg].used, "rotating in use guest reg %" PRIu64, (u64)reg);
 
   if (shift > m_regs[reg].shift && emit)
@@ -603,13 +609,16 @@ void DSPJitRegCache::RotateHostReg(size_t reg, int shift, bool emit)
     switch (m_regs[reg].size)
     {
     case 2:
-      m_emitter.ROR(16, m_regs[reg].loc, Imm8(shift - m_regs[reg].shift));
+      common_x64_ror(&m_emitter.m_code.emit, 16, m_regs[reg].loc,
+                     common_x64_imm8(shift - m_regs[reg].shift));
       break;
     case 4:
-      m_emitter.ROR(32, m_regs[reg].loc, Imm8(shift - m_regs[reg].shift));
+      common_x64_ror(&m_emitter.m_code.emit, 32, m_regs[reg].loc,
+                     common_x64_imm8(shift - m_regs[reg].shift));
       break;
     case 8:
-      m_emitter.ROR(64, m_regs[reg].loc, Imm8(shift - m_regs[reg].shift));
+      common_x64_ror(&m_emitter.m_code.emit, 64, m_regs[reg].loc,
+                     common_x64_imm8(shift - m_regs[reg].shift));
       break;
     }
   }
@@ -618,13 +627,16 @@ void DSPJitRegCache::RotateHostReg(size_t reg, int shift, bool emit)
     switch (m_regs[reg].size)
     {
     case 2:
-      m_emitter.ROL(16, m_regs[reg].loc, Imm8(m_regs[reg].shift - shift));
+      common_x64_rol(&m_emitter.m_code.emit, 16, m_regs[reg].loc,
+                     common_x64_imm8(m_regs[reg].shift - shift));
       break;
     case 4:
-      m_emitter.ROL(32, m_regs[reg].loc, Imm8(m_regs[reg].shift - shift));
+      common_x64_rol(&m_emitter.m_code.emit, 32, m_regs[reg].loc,
+                     common_x64_imm8(m_regs[reg].shift - shift));
       break;
     case 8:
-      m_emitter.ROL(64, m_regs[reg].loc, Imm8(m_regs[reg].shift - shift));
+      common_x64_rol(&m_emitter.m_code.emit, 64, m_regs[reg].loc,
+                     common_x64_imm8(m_regs[reg].shift - shift));
       break;
     }
   }
@@ -640,16 +652,16 @@ void DSPJitRegCache::MovToMemory(size_t reg)
 
   if (m_regs[reg].used)
   {
-    m_emitter.INT3();
+    common_x64_int3(&m_emitter.m_code.emit);
   }
 
-  if (!m_regs[reg].loc.IsSimpleReg() && !m_regs[reg].loc.IsImm())
+  if (!common_x64_oparg_is_simple_reg(m_regs[reg].loc) && !common_x64_oparg_is_imm(m_regs[reg].loc))
   {
     return;
   }
 
   // but first, check for any needed rotations
-  if (m_regs[reg].loc.IsSimpleReg())
+  if (common_x64_oparg_is_simple_reg(m_regs[reg].loc))
   {
     RotateHostReg(reg, 0, true);
   }
@@ -661,20 +673,20 @@ void DSPJitRegCache::MovToMemory(size_t reg)
   ASSERT_MSG(DSPLLE, m_regs[reg].shift == 0, "still shifted??");
 
   // move to mem
-  OpArg tmp = m_regs[reg].mem;
+  x64_oparg_t tmp = m_regs[reg].mem;
 
   if (m_regs[reg].dirty)
   {
     switch (m_regs[reg].size)
     {
     case 2:
-      m_emitter.MOV(16, tmp, m_regs[reg].loc);
+      common_x64_mov(&m_emitter.m_code.emit, 16, tmp, m_regs[reg].loc);
       break;
     case 4:
-      m_emitter.MOV(32, tmp, m_regs[reg].loc);
+      common_x64_mov(&m_emitter.m_code.emit, 32, tmp, m_regs[reg].loc);
       break;
     case 8:
-      m_emitter.MOV(64, tmp, m_regs[reg].loc);
+      common_x64_mov(&m_emitter.m_code.emit, 64, tmp, m_regs[reg].loc);
       break;
     default:
       ASSERT_MSG(DSPLLE, 0, "unsupported memory size");
@@ -683,9 +695,9 @@ void DSPJitRegCache::MovToMemory(size_t reg)
     m_regs[reg].dirty = false;
   }
 
-  if (m_regs[reg].loc.IsSimpleReg())
+  if (common_x64_oparg_is_simple_reg(m_regs[reg].loc))
   {
-    X64Reg hostreg = m_regs[reg].loc.GetSimpleReg();
+    X64Reg hostreg = common_x64_oparg_get_simple_reg(m_regs[reg].loc);
     if (m_xregs[hostreg].guest_reg != DSP_REG_STATIC)
     {
       m_xregs[hostreg].guest_reg = DSP_REG_NONE;
@@ -696,7 +708,7 @@ void DSPJitRegCache::MovToMemory(size_t reg)
   m_regs[reg].loc = tmp;
 }
 
-OpArg DSPJitRegCache::GetReg(int reg, bool load)
+x64_oparg_t DSPJitRegCache::GetReg(int reg, bool load)
 {
   int real_reg;
   int shift;
@@ -720,17 +732,18 @@ OpArg DSPJitRegCache::GetReg(int reg, bool load)
 
   if (m_regs[real_reg].used)
   {
-    m_emitter.INT3();
+    common_x64_int3(&m_emitter.m_code.emit);
   }
   // no need to actually emit code for load or rotate if caller doesn't
   // use the contents, but see above for a reason to force the load
   MovToHostReg(real_reg, load);
 
   // TODO: actually handle INVALID_REG
-  ASSERT_MSG(DSPLLE, m_regs[real_reg].loc.IsSimpleReg(), "did not get host reg for %d", reg);
+  ASSERT_MSG(DSPLLE, common_x64_oparg_is_simple_reg(m_regs[real_reg].loc),
+             "did not get host reg for %d", reg);
 
   RotateHostReg(real_reg, shift, load);
-  const OpArg oparg = m_regs[real_reg].loc;
+  const x64_oparg_t oparg = m_regs[real_reg].loc;
   m_regs[real_reg].used = true;
 
   // do some register specific fixup
@@ -742,8 +755,8 @@ OpArg DSPJitRegCache::GetReg(int reg, bool load)
     {
       // need to do this because interpreter only does 48 bits
       // (and PutReg does the same)
-      m_emitter.SHL(64, oparg, Imm8(64 - 40));  // sign extend
-      m_emitter.SAR(64, oparg, Imm8(64 - 40));
+      common_x64_shl(&m_emitter.m_code.emit, 64, oparg, common_x64_imm8(64 - 40));  // sign extend
+      common_x64_sar(&m_emitter.m_code.emit, 64, oparg, common_x64_imm8(64 - 40));
     }
     break;
   default:
@@ -759,7 +772,7 @@ void DSPJitRegCache::PutReg(int reg, bool dirty)
   if (m_regs[reg].parentReg != DSP_REG_NONE)
     real_reg = m_regs[reg].parentReg;
 
-  OpArg oparg = m_regs[real_reg].loc;
+  x64_oparg_t oparg = m_regs[real_reg].loc;
 
   switch (reg)
   {
@@ -769,15 +782,16 @@ void DSPJitRegCache::PutReg(int reg, bool dirty)
     {
       // no need to extend to full 64bit here until interpreter
       // uses that
-      if (oparg.IsSimpleReg())
+      if (common_x64_oparg_is_simple_reg(oparg))
       {
         // register is already shifted correctly
         // (if at all)
 
         // sign extend from the bottom 8 bits.
-        m_emitter.MOVSX(16, 8, oparg.GetSimpleReg(), oparg);
+        common_x64_movsx(&m_emitter.m_code.emit, 16, 8, common_x64_oparg_get_simple_reg(oparg),
+                         oparg);
       }
-      else if (oparg.IsImm())
+      else if (common_x64_oparg_is_imm(oparg))
       {
         // TODO: Immediates?
         ASSERT(false);
@@ -788,8 +802,8 @@ void DSPJitRegCache::PutReg(int reg, bool dirty)
         // of real_reg, since it has the right loc
         X64Reg tmp = GetFreeXReg();
         // Sign extend from the bottom 8 bits.
-        m_emitter.MOVSX(16, 8, tmp, m_regs[reg].loc);
-        m_emitter.MOV(16, m_regs[reg].loc, R(tmp));
+        common_x64_movsx(&m_emitter.m_code.emit, 16, 8, tmp, m_regs[reg].loc);
+        common_x64_mov(&m_emitter.m_code.emit, 16, m_regs[reg].loc, common_x64_r(tmp));
         PutXReg(tmp);
       }
     }
@@ -798,23 +812,24 @@ void DSPJitRegCache::PutReg(int reg, bool dirty)
   case DSP_REG_ACC1_64:
     if (dirty)
     {
-      m_emitter.SHL(64, oparg, Imm8(64 - 40));  // sign extend
-      m_emitter.SAR(64, oparg, Imm8(64 - 40));
+      common_x64_shl(&m_emitter.m_code.emit, 64, oparg, common_x64_imm8(64 - 40));  // sign extend
+      common_x64_sar(&m_emitter.m_code.emit, 64, oparg, common_x64_imm8(64 - 40));
     }
     break;
   case DSP_REG_CR:
   case DSP_REG_PRODH:
     if (dirty)
     {
-      if (oparg.IsSimpleReg())
+      if (common_x64_oparg_is_simple_reg(oparg))
       {
         // register is already shifted correctly
         // (if at all)
 
         // Zero extend from the bottom 8 bits.
-        m_emitter.MOVZX(16, 8, oparg.GetSimpleReg(), oparg);
+        common_x64_movzx(&m_emitter.m_code.emit, 16, 8, common_x64_oparg_get_simple_reg(oparg),
+                         oparg);
       }
-      else if (oparg.IsImm())
+      else if (common_x64_oparg_is_imm(oparg))
       {
         // TODO: Immediates?
         ASSERT(false);
@@ -825,8 +840,8 @@ void DSPJitRegCache::PutReg(int reg, bool dirty)
         // of real_reg, since it has the right loc
         X64Reg tmp = GetFreeXReg();
         // Zero extend from the bottom 8 bits.
-        m_emitter.MOVZX(16, 8, tmp, m_regs[reg].loc);
-        m_emitter.MOV(16, m_regs[reg].loc, R(tmp));
+        common_x64_movzx(&m_emitter.m_code.emit, 16, 8, tmp, m_regs[reg].loc);
+        common_x64_mov(&m_emitter.m_code.emit, 16, m_regs[reg].loc, common_x64_r(tmp));
         PutXReg(tmp);
       }
     }
@@ -834,15 +849,17 @@ void DSPJitRegCache::PutReg(int reg, bool dirty)
   case DSP_REG_SR:
     if (dirty)
     {
-      if (oparg.IsSimpleReg())
+      if (common_x64_oparg_is_simple_reg(oparg))
       {
         // register is already shifted correctly
         // (if at all)
 
         // Clear SR_100, which always reads back as 0
-        m_emitter.AND(16, R(oparg.GetSimpleReg()), Gen::Imm16(~SR_100));
+        common_x64_and(&m_emitter.m_code.emit, 16,
+                       common_x64_r(common_x64_oparg_get_simple_reg(oparg)),
+                       common_x64_imm16(~SR_100));
       }
-      else if (oparg.IsImm())
+      else if (common_x64_oparg_is_imm(oparg))
       {
         // TODO: Immediates?
         ASSERT(false);
@@ -850,7 +867,7 @@ void DSPJitRegCache::PutReg(int reg, bool dirty)
       else
       {
         // Clear SR_100, which always reads back as 0
-        m_emitter.AND(16, m_regs[reg].loc, Gen::Imm16(~SR_100));
+        common_x64_and(&m_emitter.m_code.emit, 16, m_regs[reg].loc, common_x64_imm16(~SR_100));
       }
     }
     break;
@@ -860,7 +877,7 @@ void DSPJitRegCache::PutReg(int reg, bool dirty)
 
   m_regs[real_reg].used = false;
 
-  if (m_regs[real_reg].loc.IsSimpleReg())
+  if (common_x64_oparg_is_simple_reg(m_regs[real_reg].loc))
   {
     m_regs[real_reg].dirty |= dirty;
     m_regs[real_reg].last_use_ctr = m_use_ctr;
@@ -870,7 +887,7 @@ void DSPJitRegCache::PutReg(int reg, bool dirty)
 
 void DSPJitRegCache::ReadReg(int sreg, X64Reg host_dreg, RegisterExtension extend)
 {
-  const OpArg reg = GetReg(sreg);
+  const x64_oparg_t reg = GetReg(sreg);
 
   switch (m_regs[sreg].size)
   {
@@ -878,13 +895,13 @@ void DSPJitRegCache::ReadReg(int sreg, X64Reg host_dreg, RegisterExtension exten
     switch (extend)
     {
     case RegisterExtension::Sign:
-      m_emitter.MOVSX(64, 16, host_dreg, reg);
+      common_x64_movsx(&m_emitter.m_code.emit, 64, 16, host_dreg, reg);
       break;
     case RegisterExtension::Zero:
-      m_emitter.MOVZX(64, 16, host_dreg, reg);
+      common_x64_movzx(&m_emitter.m_code.emit, 64, 16, host_dreg, reg);
       break;
     case RegisterExtension::None:
-      m_emitter.MOV(16, R(host_dreg), reg);
+      common_x64_mov(&m_emitter.m_code.emit, 16, common_x64_r(host_dreg), reg);
       break;
     }
     break;
@@ -892,18 +909,18 @@ void DSPJitRegCache::ReadReg(int sreg, X64Reg host_dreg, RegisterExtension exten
     switch (extend)
     {
     case RegisterExtension::Sign:
-      m_emitter.MOVSX(64, 32, host_dreg, reg);
+      common_x64_movsx(&m_emitter.m_code.emit, 64, 32, host_dreg, reg);
       break;
     case RegisterExtension::Zero:
-      m_emitter.MOVZX(64, 32, host_dreg, reg);
+      common_x64_movzx(&m_emitter.m_code.emit, 64, 32, host_dreg, reg);
       break;
     case RegisterExtension::None:
-      m_emitter.MOV(32, R(host_dreg), reg);
+      common_x64_mov(&m_emitter.m_code.emit, 32, common_x64_r(host_dreg), reg);
       break;
     }
     break;
   case 8:
-    m_emitter.MOV(64, R(host_dreg), reg);
+    common_x64_mov(&m_emitter.m_code.emit, 64, common_x64_r(host_dreg), reg);
     break;
   default:
     ASSERT_MSG(DSPLLE, 0, "unsupported memory size");
@@ -912,21 +929,24 @@ void DSPJitRegCache::ReadReg(int sreg, X64Reg host_dreg, RegisterExtension exten
   PutReg(sreg, false);
 }
 
-void DSPJitRegCache::WriteReg(int dreg, OpArg arg)
+void DSPJitRegCache::WriteReg(int dreg, x64_oparg_t arg)
 {
-  const OpArg reg = GetReg(dreg, false);
-  if (arg.IsImm())
+  const x64_oparg_t reg = GetReg(dreg, false);
+  if (common_x64_oparg_is_imm(arg))
   {
     switch (m_regs[dreg].size)
     {
     case 2:
-      m_emitter.MOV(16, reg, Imm16(arg.Imm16()));
+      common_x64_mov(&m_emitter.m_code.emit, 16, reg,
+                     common_x64_imm16(common_x64_oparg_imm16(arg)));
       break;
     case 4:
-      m_emitter.MOV(32, reg, Imm32(arg.Imm32()));
+      common_x64_mov(&m_emitter.m_code.emit, 32, reg,
+                     common_x64_imm32(common_x64_oparg_imm32(arg)));
       break;
     case 8:
-      m_emitter.MOV(64, reg, Imm64(arg.Imm64()));
+      common_x64_mov(&m_emitter.m_code.emit, 64, reg,
+                     common_x64_imm64(common_x64_oparg_imm64(arg)));
       break;
     default:
       ASSERT_MSG(DSPLLE, 0, "unsupported memory size");
@@ -938,13 +958,13 @@ void DSPJitRegCache::WriteReg(int dreg, OpArg arg)
     switch (m_regs[dreg].size)
     {
     case 2:
-      m_emitter.MOV(16, reg, arg);
+      common_x64_mov(&m_emitter.m_code.emit, 16, reg, arg);
       break;
     case 4:
-      m_emitter.MOV(32, reg, arg);
+      common_x64_mov(&m_emitter.m_code.emit, 32, reg, arg);
       break;
     case 8:
-      m_emitter.MOV(64, reg, arg);
+      common_x64_mov(&m_emitter.m_code.emit, 64, reg, arg);
       break;
     default:
       ASSERT_MSG(DSPLLE, 0, "unsupported memory size");
@@ -1037,7 +1057,7 @@ X64Reg DSPJitRegCache::GetFreeXReg()
   ASSERT_MSG(DSPLLE, reg != INVALID_REG, "could not find register");
   if (reg == INVALID_REG)
   {
-    m_emitter.INT3();
+    common_x64_int3(&m_emitter.m_code.emit);
   }
 
   m_xregs[reg].guest_reg = DSP_REG_USED;

@@ -17,11 +17,11 @@
 #include "Core/PowerPC/Jit64Common/Jit64PowerPCState.h"
 
 #define QUANTIZED_REGS_TO_SAVE                                                                     \
-  (ABI_ALL_CALLER_SAVED & ~BitSet32{RSCRATCH, RSCRATCH2, RSCRATCH_EXTRA, XMM0 + 16, XMM1 + 16})
+  (BitSet32(ABI_ALL_CALLER_SAVED) &                                                                \
+   ~BitSet32{RSCRATCH, RSCRATCH2, RSCRATCH_EXTRA, XMM0 + 16, XMM1 + 16})
 
 #define QUANTIZED_REGS_TO_SAVE_LOAD (QUANTIZED_REGS_TO_SAVE | BitSet32{RSCRATCH2})
 
-using namespace Gen;
 
 alignas(16) static const __m128i double_fraction = _mm_set_epi64x(0, 0x000fffffffffffff);
 alignas(16) static const __m128i double_explicit_top_bit = _mm_set_epi64x(0, 0x0010000000000000);
@@ -47,244 +47,259 @@ void CommonAsmRoutines::GenConvertDoubleToSingle()
   // Input in XMM0, output to RSCRATCH
   // Clobbers RSCRATCH/RSCRATCH2/XMM0/XMM1
 
-  const void* start = GetCodePtr();
+  const void* start = common_x64_get_code_ptr(&m_code.emit);
 
   // Grab Exponent
-  MOVQ_xmm(R(RSCRATCH), XMM0);
-  MOV(64, R(RSCRATCH2), R(RSCRATCH));
-  SHR(64, R(RSCRATCH), Imm8(52));
-  AND(16, R(RSCRATCH), Imm16(0x7ff));
+  common_x64_movq_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), XMM0);
+  common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_r(RSCRATCH));
+  common_x64_shr(&m_code.emit, 64, common_x64_r(RSCRATCH), common_x64_imm8(52));
+  common_x64_and(&m_code.emit, 16, common_x64_r(RSCRATCH), common_x64_imm16(0x7ff));
 
   // Check if the double is in the range of valid single subnormal
-  SUB(16, R(RSCRATCH), Imm16(874));
-  CMP(16, R(RSCRATCH), Imm16(896 - 874));
-  FixupBranch Denormalize = J_CC(CC_NA);
+  common_x64_sub(&m_code.emit, 16, common_x64_r(RSCRATCH), common_x64_imm16(874));
+  common_x64_cmp(&m_code.emit, 16, common_x64_r(RSCRATCH), common_x64_imm16(896 - 874));
+  x64_fixup_branch_t Denormalize = common_x64_j_cc(&m_code.emit, CC_NA, X64_JUMP_SHORT);
 
   // Don't Denormalize
 
   if (cpu_info.bBMI2FastParallelBitOps)
   {
     // Extract bits 0-1 and 5-34
-    MOV(64, R(RSCRATCH), Imm64(0xc7ffffffe0000000));
-    PEXT(64, RSCRATCH, RSCRATCH2, R(RSCRATCH));
+    common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH), common_x64_imm64(0xc7ffffffe0000000));
+    common_x64_pext(&m_code.emit, 64, RSCRATCH, RSCRATCH2, common_x64_r(RSCRATCH));
   }
   else
   {
     // We want bits 0, 1
-    avx_op(&XEmitter::VPAND, &XEmitter::PAND, XMM1, R(XMM0), MConst(double_top_two_bits));
-    PSRLQ(XMM1, 32);
+    avx_op(0x66, 0xDB /* PAND */, XMM1, common_x64_r(XMM0), MConst(double_top_two_bits));
+    common_x64_psrlq_i(&m_code.emit, XMM1, 32);
 
     // And 5 through to 34
-    PAND(XMM0, MConst(double_bottom_bits));
-    PSRLQ(XMM0, 29);
+    common_x64_pand(&m_code.emit, XMM0, MConst(double_bottom_bits));
+    common_x64_psrlq_i(&m_code.emit, XMM0, 29);
 
     // OR them together
-    POR(XMM0, R(XMM1));
-    MOVD_xmm(R(RSCRATCH), XMM0);
+    common_x64_por(&m_code.emit, XMM0, common_x64_r(XMM1));
+    common_x64_movd_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), XMM0);
   }
-  RET();
+  common_x64_ret(&m_code.emit);
 
   // Denormalise
-  SetJumpTarget(Denormalize);
+  common_x64_set_jump_target(&m_code.emit, Denormalize);
 
   // shift = (905 - Exponent) plus the 21 bit double to single shift
-  NEG(16, R(RSCRATCH));
-  ADD(16, R(RSCRATCH), Imm16((905 + 21) - 874));
-  MOVQ_xmm(XMM1, R(RSCRATCH));
+  common_x64_neg(&m_code.emit, 16, common_x64_r(RSCRATCH));
+  common_x64_add(&m_code.emit, 16, common_x64_r(RSCRATCH), common_x64_imm16((905 + 21) - 874));
+  common_x64_movq_xmm_rm(&m_code.emit, XMM1, common_x64_r(RSCRATCH));
 
   // XMM0 = fraction | 0x0010000000000000
-  PAND(XMM0, MConst(double_fraction));
-  POR(XMM0, MConst(double_explicit_top_bit));
+  common_x64_pand(&m_code.emit, XMM0, MConst(double_fraction));
+  common_x64_por(&m_code.emit, XMM0, MConst(double_explicit_top_bit));
 
   // fraction >> shift
-  PSRLQ(XMM0, R(XMM1));
-  MOVD_xmm(R(RSCRATCH), XMM0);
+  common_x64_psrlq(&m_code.emit, XMM0, common_x64_r(XMM1));
+  common_x64_movd_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), XMM0);
 
   // OR the sign bit in.
-  SHR(64, R(RSCRATCH2), Imm8(32));
-  AND(32, R(RSCRATCH2), Imm32(0x80000000));
+  common_x64_shr(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm8(32));
+  common_x64_and(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_imm32(0x80000000));
 
-  OR(32, R(RSCRATCH), R(RSCRATCH2));
-  RET();
+  common_x64_or(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_r(RSCRATCH2));
+  common_x64_ret(&m_code.emit);
 
-  common_jit_register(start, GetCodePtr(), "JIT_cdts");
+  common_jit_register(start, common_x64_get_code_ptr(&m_code.emit), "JIT_cdts");
 }
 
 void CommonAsmRoutines::GenFrsqrte()
 {
-  const void* start = GetCodePtr();
+  const void* start = common_x64_get_code_ptr(&m_code.emit);
 
   // Assume input in XMM0.
   // This function clobbers all three RSCRATCH.
-  MOVQ_xmm(R(RSCRATCH), XMM0);
+  common_x64_movq_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), XMM0);
 
   // Extract exponent
-  MOV(64, R(RSCRATCH_EXTRA), R(RSCRATCH));
-  SHR(64, R(RSCRATCH_EXTRA), Imm8(52));
+  common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH_EXTRA), common_x64_r(RSCRATCH));
+  common_x64_shr(&m_code.emit, 64, common_x64_r(RSCRATCH_EXTRA), common_x64_imm8(52));
 
   // Negatives, zeros, denormals, infinities and NaNs take the complex path.
-  LEA(32, RSCRATCH2, MDisp(RSCRATCH_EXTRA, -1));
-  CMP(32, R(RSCRATCH2), Imm32(0x7FE));
-  FixupBranch complex = J_CC(CC_AE, Jump::Near);
+  common_x64_lea(&m_code.emit, 32, RSCRATCH2, common_x64_mdisp(RSCRATCH_EXTRA, -1));
+  common_x64_cmp(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_imm32(0x7FE));
+  x64_fixup_branch_t complex = common_x64_j_cc(&m_code.emit, CC_AE, X64_JUMP_NEAR);
 
-  SUB(32, R(RSCRATCH_EXTRA), Imm32(0x3FD));
-  SAR(32, R(RSCRATCH_EXTRA), Imm8(1));
-  MOV(32, R(RSCRATCH2), Imm32(0x3FF));
-  SUB(32, R(RSCRATCH2), R(RSCRATCH_EXTRA));
-  SHL(64, R(RSCRATCH2), Imm8(52));  // exponent = ((0x3FFLL << 52) - ((exponent - (0x3FELL << 52)) /
-                                    // 2)) & (0x7FFLL << 52);
+  common_x64_sub(&m_code.emit, 32, common_x64_r(RSCRATCH_EXTRA), common_x64_imm32(0x3FD));
+  common_x64_sar(&m_code.emit, 32, common_x64_r(RSCRATCH_EXTRA), common_x64_imm8(1));
+  common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_imm32(0x3FF));
+  common_x64_sub(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_r(RSCRATCH_EXTRA));
+  common_x64_shl(&m_code.emit, 64, common_x64_r(RSCRATCH2),
+                 common_x64_imm8(52));  // exponent = ((0x3FFLL << 52) - ((exponent - (0x3FELL <<
+                                        // 52)) / 2)) & (0x7FFLL << 52);
 
-  MOV(64, R(RSCRATCH_EXTRA), R(RSCRATCH));
-  SHR(64, R(RSCRATCH_EXTRA), Imm8(48));
-  AND(32, R(RSCRATCH_EXTRA), Imm8(0x1F));
+  common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH_EXTRA), common_x64_r(RSCRATCH));
+  common_x64_shr(&m_code.emit, 64, common_x64_r(RSCRATCH_EXTRA), common_x64_imm8(48));
+  common_x64_and(&m_code.emit, 32, common_x64_r(RSCRATCH_EXTRA), common_x64_imm8(0x1F));
 
-  PUSH(RSCRATCH2);
-  MOV(64, R(RSCRATCH2), ImmPtr(GetConstantFromPool(common_frsqrte_expected)));
+  common_x64_push_r(&m_code.emit, RSCRATCH2);
+  common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2),
+                 common_x64_imm_ptr(GetConstantFromPool(common_frsqrte_expected)));
   static_assert(sizeof(common_base_and_dec_t) == 8, "Unable to use SCALE_8; incorrect size");
 
-  SHR(64, R(RSCRATCH), Imm8(37));
-  AND(32, R(RSCRATCH), Imm32(0x7FF));
-  IMUL(32, RSCRATCH,
-       MComplex(RSCRATCH2, RSCRATCH_EXTRA, SCALE_8, offsetof(common_base_and_dec_t, dec)));
-  ADD(32, R(RSCRATCH),
-      MComplex(RSCRATCH2, RSCRATCH_EXTRA, SCALE_8, offsetof(common_base_and_dec_t, base)));
-  SHL(64, R(RSCRATCH), Imm8(26));
+  common_x64_shr(&m_code.emit, 64, common_x64_r(RSCRATCH), common_x64_imm8(37));
+  common_x64_and(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm32(0x7FF));
+  common_x64_imul_r(&m_code.emit, 32, RSCRATCH,
+                    common_x64_mcomplex(RSCRATCH2, RSCRATCH_EXTRA, SCALE_8,
+                                        offsetof(common_base_and_dec_t, dec)));
+  common_x64_add(&m_code.emit, 32, common_x64_r(RSCRATCH),
+                 common_x64_mcomplex(RSCRATCH2, RSCRATCH_EXTRA, SCALE_8,
+                                     offsetof(common_base_and_dec_t, base)));
+  common_x64_shl(&m_code.emit, 64, common_x64_r(RSCRATCH), common_x64_imm8(26));
 
-  POP(RSCRATCH2);
-  OR(64, R(RSCRATCH2), R(RSCRATCH));  // vali |= (s64)(frsqrte_expected_base[index] +
-                                      // frsqrte_expected_dec[index] * (i % 2048)) << 26;
-  MOVQ_xmm(XMM0, R(RSCRATCH2));
-  RET();
+  common_x64_pop_r(&m_code.emit, RSCRATCH2);
+  common_x64_or(&m_code.emit, 64, common_x64_r(RSCRATCH2),
+                common_x64_r(RSCRATCH));  // vali |= (s64)(frsqrte_expected_base[index] +
+                                          // frsqrte_expected_dec[index] * (i % 2048)) << 26;
+  common_x64_movq_xmm_rm(&m_code.emit, XMM0, common_x64_r(RSCRATCH2));
+  common_x64_ret(&m_code.emit);
 
-  SetJumpTarget(complex);
-  AND(32, R(RSCRATCH_EXTRA), Imm32(0x7FF));
-  CMP(32, R(RSCRATCH_EXTRA), Imm32(0x7FF));
-  FixupBranch nan_or_inf = J_CC(CC_E);
+  common_x64_set_jump_target(&m_code.emit, complex);
+  common_x64_and(&m_code.emit, 32, common_x64_r(RSCRATCH_EXTRA), common_x64_imm32(0x7FF));
+  common_x64_cmp(&m_code.emit, 32, common_x64_r(RSCRATCH_EXTRA), common_x64_imm32(0x7FF));
+  x64_fixup_branch_t nan_or_inf = common_x64_j_cc(&m_code.emit, CC_E, X64_JUMP_SHORT);
 
-  MOV(64, R(RSCRATCH2), R(RSCRATCH));
-  SHL(64, R(RSCRATCH2), Imm8(1));
-  FixupBranch nonzero = J_CC(CC_NZ);
+  common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_r(RSCRATCH));
+  common_x64_shl(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm8(1));
+  x64_fixup_branch_t nonzero = common_x64_j_cc(&m_code.emit, CC_NZ, X64_JUMP_SHORT);
 
   // +0.0 or -0.0
-  TEST(32, PPCSTATE(fpscr), Imm32(FPSCR_ZX));
-  FixupBranch skip_set_fx1 = J_CC(CC_NZ);
-  OR(32, PPCSTATE(fpscr), Imm32(FPSCR_FX | FPSCR_ZX));
-  SetJumpTarget(skip_set_fx1);
-  MOV(64, R(RSCRATCH2), Imm64(0x7FF0'0000'0000'0000));
-  OR(64, R(RSCRATCH2), R(RSCRATCH));
-  MOVQ_xmm(XMM0, R(RSCRATCH2));
-  RET();
+  common_x64_test(&m_code.emit, 32, PPCSTATE(fpscr), common_x64_imm32(FPSCR_ZX));
+  x64_fixup_branch_t skip_set_fx1 = common_x64_j_cc(&m_code.emit, CC_NZ, X64_JUMP_SHORT);
+  common_x64_or(&m_code.emit, 32, PPCSTATE(fpscr), common_x64_imm32(FPSCR_FX | FPSCR_ZX));
+  common_x64_set_jump_target(&m_code.emit, skip_set_fx1);
+  common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2),
+                 common_x64_imm64(0x7FF0'0000'0000'0000));
+  common_x64_or(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_r(RSCRATCH));
+  common_x64_movq_xmm_rm(&m_code.emit, XMM0, common_x64_r(RSCRATCH2));
+  common_x64_ret(&m_code.emit);
 
   // SNaN or QNaN or +Inf or -Inf
-  SetJumpTarget(nan_or_inf);
-  MOV(64, R(RSCRATCH2), R(RSCRATCH));
-  SHL(64, R(RSCRATCH2), Imm8(12));
-  FixupBranch inf = J_CC(CC_Z);
-  BTS(64, R(RSCRATCH), Imm8(51));
-  MOVQ_xmm(XMM0, R(RSCRATCH));
-  RET();
-  SetJumpTarget(inf);
-  TEST(64, R(RSCRATCH), R(RSCRATCH));
-  FixupBranch negative = J_CC(CC_S);
-  XORPD(XMM0, R(XMM0));
-  RET();
+  common_x64_set_jump_target(&m_code.emit, nan_or_inf);
+  common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_r(RSCRATCH));
+  common_x64_shl(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm8(12));
+  x64_fixup_branch_t inf = common_x64_j_cc(&m_code.emit, CC_Z, X64_JUMP_SHORT);
+  common_x64_bts(&m_code.emit, 64, common_x64_r(RSCRATCH), common_x64_imm8(51));
+  common_x64_movq_xmm_rm(&m_code.emit, XMM0, common_x64_r(RSCRATCH));
+  common_x64_ret(&m_code.emit);
+  common_x64_set_jump_target(&m_code.emit, inf);
+  common_x64_test(&m_code.emit, 64, common_x64_r(RSCRATCH), common_x64_r(RSCRATCH));
+  x64_fixup_branch_t negative = common_x64_j_cc(&m_code.emit, CC_S, X64_JUMP_SHORT);
+  common_x64_xorpd(&m_code.emit, XMM0, common_x64_r(XMM0));
+  common_x64_ret(&m_code.emit);
 
-  SetJumpTarget(nonzero);
-  FixupBranch denormal = J_CC(CC_NC);
+  common_x64_set_jump_target(&m_code.emit, nonzero);
+  x64_fixup_branch_t denormal = common_x64_j_cc(&m_code.emit, CC_NC, X64_JUMP_SHORT);
 
   // Negative sign
-  SetJumpTarget(negative);
-  TEST(32, PPCSTATE(fpscr), Imm32(FPSCR_VXSQRT));
-  FixupBranch skip_set_fx2 = J_CC(CC_NZ);
-  OR(32, PPCSTATE(fpscr), Imm32(FPSCR_FX | FPSCR_VXSQRT));
-  SetJumpTarget(skip_set_fx2);
-  MOV(64, R(RSCRATCH2), Imm64(0x7FF8'0000'0000'0000));
-  MOVQ_xmm(XMM0, R(RSCRATCH2));
-  RET();
+  common_x64_set_jump_target(&m_code.emit, negative);
+  common_x64_test(&m_code.emit, 32, PPCSTATE(fpscr), common_x64_imm32(FPSCR_VXSQRT));
+  x64_fixup_branch_t skip_set_fx2 = common_x64_j_cc(&m_code.emit, CC_NZ, X64_JUMP_SHORT);
+  common_x64_or(&m_code.emit, 32, PPCSTATE(fpscr), common_x64_imm32(FPSCR_FX | FPSCR_VXSQRT));
+  common_x64_set_jump_target(&m_code.emit, skip_set_fx2);
+  common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2),
+                 common_x64_imm64(0x7FF8'0000'0000'0000));
+  common_x64_movq_xmm_rm(&m_code.emit, XMM0, common_x64_r(RSCRATCH2));
+  common_x64_ret(&m_code.emit);
 
-  SetJumpTarget(denormal);
-  ABI_PushRegistersAndAdjustStack(QUANTIZED_REGS_TO_SAVE, 8);
-  ABI_CallFunction(common_approximate_reciprocal_square_root);
-  ABI_PopRegistersAndAdjustStack(QUANTIZED_REGS_TO_SAVE, 8);
-  RET();
+  common_x64_set_jump_target(&m_code.emit, denormal);
+  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, QUANTIZED_REGS_TO_SAVE.m_val, 8, 0);
+  common_x64_abi_call_function(&m_code.emit,
+                               (const void*)common_approximate_reciprocal_square_root);
+  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, QUANTIZED_REGS_TO_SAVE.m_val, 8, 0);
+  common_x64_ret(&m_code.emit);
 
-  common_jit_register(start, GetCodePtr(), "JIT_Frsqrte");
+  common_jit_register(start, common_x64_get_code_ptr(&m_code.emit), "JIT_Frsqrte");
 }
 
 void CommonAsmRoutines::GenFres()
 {
-  const void* start = GetCodePtr();
+  const void* start = common_x64_get_code_ptr(&m_code.emit);
 
   // Assume input in XMM0.
   // This function clobbers all three RSCRATCH.
-  MOVQ_xmm(R(RSCRATCH), XMM0);
+  common_x64_movq_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), XMM0);
 
   // Zero inputs set an exception and take the complex path.
-  TEST(64, R(RSCRATCH), R(RSCRATCH));
-  FixupBranch zero = J_CC(CC_Z);
+  common_x64_test(&m_code.emit, 64, common_x64_r(RSCRATCH), common_x64_r(RSCRATCH));
+  x64_fixup_branch_t zero = common_x64_j_cc(&m_code.emit, CC_Z, X64_JUMP_SHORT);
 
-  MOV(64, R(RSCRATCH_EXTRA), R(RSCRATCH));
-  SHR(64, R(RSCRATCH_EXTRA), Imm8(52));
-  MOV(32, R(RSCRATCH2), R(RSCRATCH_EXTRA));
-  AND(32, R(RSCRATCH_EXTRA), Imm32(0x7FF));  // exp
-  AND(32, R(RSCRATCH2), Imm32(0x800));       // sign
-  SUB(32, R(RSCRATCH_EXTRA), Imm32(895));
-  CMP(32, R(RSCRATCH_EXTRA), Imm32(1149 - 895));
+  common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH_EXTRA), common_x64_r(RSCRATCH));
+  common_x64_shr(&m_code.emit, 64, common_x64_r(RSCRATCH_EXTRA), common_x64_imm8(52));
+  common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_r(RSCRATCH_EXTRA));
+  common_x64_and(&m_code.emit, 32, common_x64_r(RSCRATCH_EXTRA), common_x64_imm32(0x7FF));  // exp
+  common_x64_and(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_imm32(0x800));       // sign
+  common_x64_sub(&m_code.emit, 32, common_x64_r(RSCRATCH_EXTRA), common_x64_imm32(895));
+  common_x64_cmp(&m_code.emit, 32, common_x64_r(RSCRATCH_EXTRA), common_x64_imm32(1149 - 895));
   // Take the complex path for very large/small exponents.
-  FixupBranch complex = J_CC(CC_AE);  // if (exp < 895 || exp >= 1149)
+  x64_fixup_branch_t complex =
+      common_x64_j_cc(&m_code.emit, CC_AE, X64_JUMP_SHORT);  // if (exp < 895 || exp >= 1149)
 
-  SUB(32, R(RSCRATCH_EXTRA), Imm32(0x7FD - 895));
-  NEG(32, R(RSCRATCH_EXTRA));
-  OR(32, R(RSCRATCH_EXTRA), R(RSCRATCH2));
-  SHL(64, R(RSCRATCH_EXTRA), Imm8(52));  // vali = sign | exponent
+  common_x64_sub(&m_code.emit, 32, common_x64_r(RSCRATCH_EXTRA), common_x64_imm32(0x7FD - 895));
+  common_x64_neg(&m_code.emit, 32, common_x64_r(RSCRATCH_EXTRA));
+  common_x64_or(&m_code.emit, 32, common_x64_r(RSCRATCH_EXTRA), common_x64_r(RSCRATCH2));
+  common_x64_shl(&m_code.emit, 64, common_x64_r(RSCRATCH_EXTRA),
+                 common_x64_imm8(52));  // vali = sign | exponent
 
-  MOV(64, R(RSCRATCH2), R(RSCRATCH));
-  SHR(64, R(RSCRATCH), Imm8(37));
-  SHR(64, R(RSCRATCH2), Imm8(47));
-  AND(32, R(RSCRATCH), Imm32(0x3FF));  // i % 1024
-  AND(32, R(RSCRATCH2), Imm8(0x1F));   // i / 1024
+  common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_r(RSCRATCH));
+  common_x64_shr(&m_code.emit, 64, common_x64_r(RSCRATCH), common_x64_imm8(37));
+  common_x64_shr(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm8(47));
+  common_x64_and(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm32(0x3FF));  // i % 1024
+  common_x64_and(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_imm8(0x1F));   // i / 1024
 
-  PUSH(RSCRATCH_EXTRA);
-  MOV(64, R(RSCRATCH_EXTRA), ImmPtr(GetConstantFromPool(common_fres_expected)));
+  common_x64_push_r(&m_code.emit, RSCRATCH_EXTRA);
+  common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH_EXTRA),
+                 common_x64_imm_ptr(GetConstantFromPool(common_fres_expected)));
   static_assert(sizeof(common_base_and_dec_t) == 8, "Unable to use SCALE_8; incorrect size");
 
-  IMUL(32, RSCRATCH,
-       MComplex(RSCRATCH_EXTRA, RSCRATCH2, SCALE_8, offsetof(common_base_and_dec_t, dec)));
-  ADD(32, R(RSCRATCH), Imm8(1));
-  SHR(32, R(RSCRATCH), Imm8(1));
+  common_x64_imul_r(&m_code.emit, 32, RSCRATCH,
+                    common_x64_mcomplex(RSCRATCH_EXTRA, RSCRATCH2, SCALE_8,
+                                        offsetof(common_base_and_dec_t, dec)));
+  common_x64_add(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm8(1));
+  common_x64_shr(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm8(1));
 
-  MOV(32, R(RSCRATCH2),
-      MComplex(RSCRATCH_EXTRA, RSCRATCH2, SCALE_8, offsetof(common_base_and_dec_t, base)));
-  SUB(32, R(RSCRATCH2), R(RSCRATCH));
-  SHL(64, R(RSCRATCH2), Imm8(29));
+  common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH2),
+                 common_x64_mcomplex(RSCRATCH_EXTRA, RSCRATCH2, SCALE_8,
+                                     offsetof(common_base_and_dec_t, base)));
+  common_x64_sub(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_r(RSCRATCH));
+  common_x64_shl(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm8(29));
 
-  POP(RSCRATCH_EXTRA);
+  common_x64_pop_r(&m_code.emit, RSCRATCH_EXTRA);
 
-  OR(64, R(RSCRATCH2), R(RSCRATCH_EXTRA));  // vali |= (s64)(fres_expected_base[i / 1024] -
-                                            // (fres_expected_dec[i / 1024] * (i % 1024) + 1) / 2)
-                                            // << 29
-  MOVQ_xmm(XMM0, R(RSCRATCH2));
-  RET();
+  common_x64_or(
+      &m_code.emit, 64, common_x64_r(RSCRATCH2),
+      common_x64_r(RSCRATCH_EXTRA));  // vali |= (s64)(fres_expected_base[i / 1024] -
+                                      // (fres_expected_dec[i / 1024] * (i % 1024) + 1) / 2)
+                                      // << 29
+  common_x64_movq_xmm_rm(&m_code.emit, XMM0, common_x64_r(RSCRATCH2));
+  common_x64_ret(&m_code.emit);
 
   // Exception flags for zero input.
-  SetJumpTarget(zero);
-  TEST(32, PPCSTATE(fpscr), Imm32(FPSCR_ZX));
-  FixupBranch skip_set_fx1 = J_CC(CC_NZ);
-  OR(32, PPCSTATE(fpscr), Imm32(FPSCR_FX | FPSCR_ZX));
-  SetJumpTarget(skip_set_fx1);
+  common_x64_set_jump_target(&m_code.emit, zero);
+  common_x64_test(&m_code.emit, 32, PPCSTATE(fpscr), common_x64_imm32(FPSCR_ZX));
+  x64_fixup_branch_t skip_set_fx1 = common_x64_j_cc(&m_code.emit, CC_NZ, X64_JUMP_SHORT);
+  common_x64_or(&m_code.emit, 32, PPCSTATE(fpscr), common_x64_imm32(FPSCR_FX | FPSCR_ZX));
+  common_x64_set_jump_target(&m_code.emit, skip_set_fx1);
 
-  SetJumpTarget(complex);
-  ABI_PushRegistersAndAdjustStack(QUANTIZED_REGS_TO_SAVE, 8);
-  ABI_CallFunction(common_approximate_reciprocal);
-  ABI_PopRegistersAndAdjustStack(QUANTIZED_REGS_TO_SAVE, 8);
-  RET();
+  common_x64_set_jump_target(&m_code.emit, complex);
+  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, QUANTIZED_REGS_TO_SAVE.m_val, 8, 0);
+  common_x64_abi_call_function(&m_code.emit, (const void*)common_approximate_reciprocal);
+  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, QUANTIZED_REGS_TO_SAVE.m_val, 8, 0);
+  common_x64_ret(&m_code.emit);
 
-  common_jit_register(start, GetCodePtr(), "JIT_Fres");
+  common_jit_register(start, common_x64_get_code_ptr(&m_code.emit), "JIT_Fres");
 }
 
 void CommonAsmRoutines::GenMfcr()
 {
-  const void* start = GetCodePtr();
+  const void* start = common_x64_get_code_ptr(&m_code.emit);
 
   // Input: none
   // Output: RSCRATCH
@@ -292,35 +307,36 @@ void CommonAsmRoutines::GenMfcr()
   X64Reg dst = RSCRATCH;
   X64Reg tmp = RSCRATCH2;
   X64Reg cr_val = RSCRATCH_EXTRA;
-  XOR(32, R(dst), R(dst));
+  common_x64_xor(&m_code.emit, 32, common_x64_r(dst), common_x64_r(dst));
   // Upper bits of tmp need to be zeroed.
-  XOR(32, R(tmp), R(tmp));
+  common_x64_xor(&m_code.emit, 32, common_x64_r(tmp), common_x64_r(tmp));
   for (int i = 0; i < 8; i++)
   {
     if (i != 0)
-      SHL(32, R(dst), Imm8(4));
+      common_x64_shl(&m_code.emit, 32, common_x64_r(dst), common_x64_imm8(4));
 
-    MOV(64, R(cr_val), PPCSTATE_CR(i));
+    common_x64_mov(&m_code.emit, 64, common_x64_r(cr_val), PPCSTATE_CR(i));
 
     // EQ: Bits 31-0 == 0; set flag bit 1
-    TEST(32, R(cr_val), R(cr_val));
-    SETcc(CC_Z, R(tmp));
-    LEA(32, dst, MComplex(dst, tmp, SCALE_2, 0));
+    common_x64_test(&m_code.emit, 32, common_x64_r(cr_val), common_x64_r(cr_val));
+    common_x64_setcc(&m_code.emit, CC_Z, common_x64_r(tmp));
+    common_x64_lea(&m_code.emit, 32, dst, common_x64_mcomplex(dst, tmp, SCALE_2, 0));
 
     // GT: Value > 0; set flag bit 2
-    TEST(64, R(cr_val), R(cr_val));
-    SETcc(CC_G, R(tmp));
-    LEA(32, dst, MComplex(dst, tmp, SCALE_4, 0));
+    common_x64_test(&m_code.emit, 64, common_x64_r(cr_val), common_x64_r(cr_val));
+    common_x64_setcc(&m_code.emit, CC_G, common_x64_r(tmp));
+    common_x64_lea(&m_code.emit, 32, dst, common_x64_mcomplex(dst, tmp, SCALE_4, 0));
 
     // SO: Bit 59 set; set flag bit 0
     // LT: Bit 62 set; set flag bit 3
-    SHR(64, R(cr_val), Imm8(PowerPC::CR_EMU_SO_BIT));
-    AND(32, R(cr_val), Imm8(PowerPC::CR_LT | PowerPC::CR_SO));
-    OR(32, R(dst), R(cr_val));
+    common_x64_shr(&m_code.emit, 64, common_x64_r(cr_val), common_x64_imm8(PowerPC::CR_EMU_SO_BIT));
+    common_x64_and(&m_code.emit, 32, common_x64_r(cr_val),
+                   common_x64_imm8(PowerPC::CR_LT | PowerPC::CR_SO));
+    common_x64_or(&m_code.emit, 32, common_x64_r(dst), common_x64_r(cr_val));
   }
-  RET();
+  common_x64_ret(&m_code.emit);
 
-  common_jit_register(start, GetCodePtr(), "JIT_Mfcr");
+  common_jit_register(start, common_x64_get_code_ptr(&m_code.emit), "JIT_Mfcr");
 }
 
 // Inputs:
@@ -333,30 +349,30 @@ void CommonAsmRoutines::GenMfcr()
 void CommonAsmRoutines::GenerateFmaddsEft()
 {
   // Check if XMM1 is an even tie, i.e. check (input & 0x1fffffff) == 0x10000000
-  MOVQ_xmm(R(RSCRATCH), XMM1);
-  MOV(32, R(RSCRATCH2), Imm32(0x80000000));
-  LEA(32, RSCRATCH2, MComplex(RSCRATCH2, RSCRATCH, SCALE_8, 0));
-  TEST(32, R(RSCRATCH2), R(RSCRATCH2));
-  FixupBranch even_tie = J_CC(CCFlags::CC_Z);
+  common_x64_movq_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), XMM1);
+  common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_imm32(0x80000000));
+  common_x64_lea(&m_code.emit, 32, RSCRATCH2, common_x64_mcomplex(RSCRATCH2, RSCRATCH, SCALE_8, 0));
+  common_x64_test(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_r(RSCRATCH2));
+  x64_fixup_branch_t even_tie = common_x64_j_cc(&m_code.emit, CCFlags::CC_Z, X64_JUMP_SHORT);
 
-  const u8* ret = GetCodePtr();
-  RET();
+  const u8* ret = common_x64_get_code_ptr(&m_code.emit);
+  common_x64_ret(&m_code.emit);
 
   // Check if the error is 0
-  SetJumpTarget(even_tie);
-  SUBSD(XMM0, R(XMM2));
-  XORPD(XMM2, R(XMM2));
-  UCOMISD(XMM0, R(XMM2));
-  J_CC(CCFlags::CC_E, ret);
+  common_x64_set_jump_target(&m_code.emit, even_tie);
+  common_x64_subsd(&m_code.emit, XMM0, common_x64_r(XMM2));
+  common_x64_xorpd(&m_code.emit, XMM2, common_x64_r(XMM2));
+  common_x64_ucomisd(&m_code.emit, XMM0, common_x64_r(XMM2));
+  common_x64_j_cc_to(&m_code.emit, CCFlags::CC_E, ret);
 
   // Round XMM1 up or down
-  MOVQ_xmm(R(RSCRATCH2), XMM0);
-  XOR(64, R(RSCRATCH2), R(RSCRATCH));
-  SAR(64, R(RSCRATCH2), Imm8(63));
-  OR(64, R(RSCRATCH2), Imm8(1));
-  ADD(64, R(RSCRATCH), R(RSCRATCH2));
-  MOVQ_xmm(XMM1, R(RSCRATCH));
-  RET();
+  common_x64_movq_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH2), XMM0);
+  common_x64_xor(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_r(RSCRATCH));
+  common_x64_sar(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm8(63));
+  common_x64_or(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm8(1));
+  common_x64_add(&m_code.emit, 64, common_x64_r(RSCRATCH), common_x64_r(RSCRATCH2));
+  common_x64_movq_xmm_rm(&m_code.emit, XMM1, common_x64_r(RSCRATCH));
+  common_x64_ret(&m_code.emit);
 }
 
 alignas(16) static const __m128i double_msb = _mm_set_epi64x(0x8000000000000000,
@@ -372,47 +388,47 @@ alignas(16) static const __m128i double_lsb = _mm_set_epi64x(1, 1);
 void CommonAsmRoutines::GeneratePsMaddEft()
 {
   // Check if XMM1 has an even tie, i.e. check (input & 0x1fffffff) == 0x10000000
-  avx_op(&XEmitter::VPSLLQ, &XEmitter::PSLLQ, XMM3, XMM1, 35);
+  avx_op(common_x64_vpsllq, common_x64_psllq, XMM3, XMM1, 35);
   if (cpu_info.bSSE4_1)
   {
-    PCMPEQQ(XMM3, MConst(double_msb));
+    common_x64_pcmpeqq(&m_code.emit, XMM3, MConst(double_msb));
   }
   else
   {
-    PCMPEQW(XMM3, MConst(double_msb));
-    PSHUFD(XMM3, R(XMM3), 0xF5);
+    common_x64_pcmpeqw(&m_code.emit, XMM3, MConst(double_msb));
+    common_x64_pshufd(&m_code.emit, XMM3, common_x64_r(XMM3), 0xF5);
   }
 
   // Just for performance, exit early if there is no even tie
   if (cpu_info.bSSE4_1)
   {
-    PTEST(XMM3, R(XMM3));
+    common_x64_ptest(&m_code.emit, XMM3, common_x64_r(XMM3));
   }
   else
   {
-    PMOVMSKB(RSCRATCH, R(XMM3));
-    TEST(32, R(RSCRATCH), R(RSCRATCH));
+    common_x64_pmovmskb(&m_code.emit, RSCRATCH, common_x64_r(XMM3));
+    common_x64_test(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_r(RSCRATCH));
   }
-  FixupBranch even_tie = J_CC(CCFlags::CC_NZ);
-  RET();
-  SetJumpTarget(even_tie);
+  x64_fixup_branch_t even_tie = common_x64_j_cc(&m_code.emit, CCFlags::CC_NZ, X64_JUMP_SHORT);
+  common_x64_ret(&m_code.emit);
+  common_x64_set_jump_target(&m_code.emit, even_tie);
 
   // Check if the error is zero
-  SUBPD(XMM0, R(XMM2));
-  XORPD(XMM2, R(XMM2));
-  CMPPD(XMM2, R(XMM0), CMP_EQ);
+  common_x64_subpd(&m_code.emit, XMM0, common_x64_r(XMM2));
+  common_x64_xorpd(&m_code.emit, XMM2, common_x64_r(XMM2));
+  common_x64_cmppd(&m_code.emit, XMM2, common_x64_r(XMM0), CMP_EQ);
 
   // Store -1 or 1 in XMM0 depending on whether we're rounding down or up
-  PXOR(XMM0, R(XMM1));
-  PSRAD(XMM0, 31);
-  PSHUFD(XMM0, R(XMM0), 0xF5);
-  POR(XMM0, MConst(double_lsb));
+  common_x64_pxor(&m_code.emit, XMM0, common_x64_r(XMM1));
+  common_x64_psrad(&m_code.emit, XMM0, 31);
+  common_x64_pshufd(&m_code.emit, XMM0, common_x64_r(XMM0), 0xF5);
+  common_x64_por(&m_code.emit, XMM0, MConst(double_lsb));
 
   // Round the elements that have both a non-zero error and an even tie
-  PANDN(XMM2, R(XMM3));
-  PAND(XMM0, R(XMM2));
-  PADDQ(XMM1, R(XMM0));
-  RET();
+  common_x64_pandn(&m_code.emit, XMM2, common_x64_r(XMM3));
+  common_x64_pand(&m_code.emit, XMM0, common_x64_r(XMM2));
+  common_x64_paddq(&m_code.emit, XMM1, common_x64_r(XMM0));
+  common_x64_ret(&m_code.emit);
 }
 
 // Safe + Fast Quantizers, originally from JITIL by magumagu
@@ -429,8 +445,9 @@ constexpr u8 sizes[8] = {32, 0, 0, 0, 8, 16, 8, 16};
 void CommonAsmRoutines::GenQuantizedStores()
 {
   // Aligned to 256 bytes as least significant byte needs to be zero (See: Jit64::psq_stXX).
-  paired_store_quantized = reinterpret_cast<const u8**>(AlignCodeTo(256));
-  ReserveCodeSpace(8 * sizeof(u8*));
+  paired_store_quantized =
+      reinterpret_cast<const u8**>(common_x64_align_code_to(&m_code.emit, 256));
+  common_x64_reserve_code_space(&m_code.emit, 8 * sizeof(u8*));
 
   for (int type = 0; type < 8; type++)
   {
@@ -443,8 +460,9 @@ void CommonAsmRoutines::GenQuantizedStores()
 void CommonAsmRoutines::GenQuantizedSingleStores()
 {
   // Aligned to 256 bytes as least significant byte needs to be zero (See: Jit64::psq_stXX).
-  single_store_quantized = reinterpret_cast<const u8**>(AlignCodeTo(256));
-  ReserveCodeSpace(8 * sizeof(u8*));
+  single_store_quantized =
+      reinterpret_cast<const u8**>(common_x64_align_code_to(&m_code.emit, 256));
+  common_x64_reserve_code_space(&m_code.emit, 8 * sizeof(u8*));
 
   for (int type = 0; type < 8; type++)
     single_store_quantized[type] = GenQuantizedStoreRuntime(true, static_cast<EQuantizeType>(type));
@@ -452,11 +470,11 @@ void CommonAsmRoutines::GenQuantizedSingleStores()
 
 const u8* CommonAsmRoutines::GenQuantizedStoreRuntime(bool single, EQuantizeType type)
 {
-  const void* start = GetCodePtr();
-  const u8* load = AlignCode4();
+  const void* start = common_x64_get_code_ptr(&m_code.emit);
+  const u8* load = common_x64_align_code4(&m_code.emit);
   GenQuantizedStore(single, type, -1);
-  RET();
-  common_jit_register(start, GetCodePtr(), "JIT_QuantizedStore_%d_%d",
+  common_x64_ret(&m_code.emit);
+  common_jit_register(start, common_x64_get_code_ptr(&m_code.emit), "JIT_QuantizedStore_%d_%d",
                       static_cast<int>(std::to_underlying(type)), single ? 1 : 0);
 
   return load;
@@ -465,8 +483,8 @@ const u8* CommonAsmRoutines::GenQuantizedStoreRuntime(bool single, EQuantizeType
 void CommonAsmRoutines::GenQuantizedLoads()
 {
   // Aligned to 256 bytes as least significant byte needs to be zero (See: Jit64::psq_lXX).
-  paired_load_quantized = reinterpret_cast<const u8**>(AlignCodeTo(256));
-  ReserveCodeSpace(8 * sizeof(u8*));
+  paired_load_quantized = reinterpret_cast<const u8**>(common_x64_align_code_to(&m_code.emit, 256));
+  common_x64_reserve_code_space(&m_code.emit, 8 * sizeof(u8*));
 
   for (int type = 0; type < 8; type++)
     paired_load_quantized[type] = GenQuantizedLoadRuntime(false, static_cast<EQuantizeType>(type));
@@ -475,8 +493,8 @@ void CommonAsmRoutines::GenQuantizedLoads()
 void CommonAsmRoutines::GenQuantizedSingleLoads()
 {
   // Aligned to 256 bytes as least significant byte needs to be zero (See: Jit64::psq_lXX).
-  single_load_quantized = reinterpret_cast<const u8**>(AlignCodeTo(256));
-  ReserveCodeSpace(8 * sizeof(u8*));
+  single_load_quantized = reinterpret_cast<const u8**>(common_x64_align_code_to(&m_code.emit, 256));
+  common_x64_reserve_code_space(&m_code.emit, 8 * sizeof(u8*));
 
   for (int type = 0; type < 8; type++)
     single_load_quantized[type] = GenQuantizedLoadRuntime(true, static_cast<EQuantizeType>(type));
@@ -484,11 +502,11 @@ void CommonAsmRoutines::GenQuantizedSingleLoads()
 
 const u8* CommonAsmRoutines::GenQuantizedLoadRuntime(bool single, EQuantizeType type)
 {
-  const void* start = GetCodePtr();
-  const u8* load = AlignCode4();
+  const void* start = common_x64_get_code_ptr(&m_code.emit);
+  const u8* load = common_x64_align_code4(&m_code.emit);
   GenQuantizedLoad(single, type, -1);
-  RET();
-  common_jit_register(start, GetCodePtr(), "JIT_QuantizedLoad_%d_%d",
+  common_x64_ret(&m_code.emit);
+  common_jit_register(start, common_x64_get_code_ptr(&m_code.emit), "JIT_QuantizedLoad_%d_%d",
                       static_cast<int>(std::to_underlying(type)), single ? 1 : 0);
 
   return load;
@@ -504,7 +522,7 @@ void QuantizedMemoryRoutines::GenQuantizedStore(bool single, EQuantizeType type,
   // illegal
   if (type == QUANTIZE_INVALID1 || type == QUANTIZE_INVALID2 || type == QUANTIZE_INVALID3)
   {
-    UD2();
+    common_x64_ud2(&m_code.emit);
     return;
   }
 
@@ -516,54 +534,54 @@ void QuantizedMemoryRoutines::GenQuantizedStore(bool single, EQuantizeType type,
   {
     if (quantize == -1)
     {
-      SHR(32, R(RSCRATCH2), Imm8(5));
-      LEA(64, RSCRATCH, MConst(m_quantizeTableS));
-      MULSS(XMM0, MRegSum(RSCRATCH2, RSCRATCH));
+      common_x64_shr(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_imm8(5));
+      common_x64_lea(&m_code.emit, 64, RSCRATCH, MConst(m_quantizeTableS));
+      common_x64_mulss(&m_code.emit, XMM0, common_x64_mreg_sum(RSCRATCH2, RSCRATCH));
     }
     else if (quantize > 0)
     {
-      MULSS(XMM0, MConst(m_quantizeTableS, quantize * 2));
+      common_x64_mulss(&m_code.emit, XMM0, MConst(m_quantizeTableS, quantize * 2));
     }
 
     switch (type)
     {
     case QUANTIZE_U8:
-      XORPS(XMM1, R(XMM1));
-      MAXSS(XMM0, R(XMM1));
-      MINSS(XMM0, MConst(m_255));
+      common_x64_xorps(&m_code.emit, XMM1, common_x64_r(XMM1));
+      common_x64_maxss(&m_code.emit, XMM0, common_x64_r(XMM1));
+      common_x64_minss(&m_code.emit, XMM0, MConst(m_255));
       break;
     case QUANTIZE_S8:
-      MAXSS(XMM0, MConst(m_m128));
-      MINSS(XMM0, MConst(m_127));
+      common_x64_maxss(&m_code.emit, XMM0, MConst(m_m128));
+      common_x64_minss(&m_code.emit, XMM0, MConst(m_127));
       break;
     case QUANTIZE_U16:
-      XORPS(XMM1, R(XMM1));
-      MAXSS(XMM0, R(XMM1));
-      MINSS(XMM0, MConst(m_65535));
+      common_x64_xorps(&m_code.emit, XMM1, common_x64_r(XMM1));
+      common_x64_maxss(&m_code.emit, XMM0, common_x64_r(XMM1));
+      common_x64_minss(&m_code.emit, XMM0, MConst(m_65535));
       break;
     case QUANTIZE_S16:
-      MAXSS(XMM0, MConst(m_m32768));
-      MINSS(XMM0, MConst(m_32767));
+      common_x64_maxss(&m_code.emit, XMM0, MConst(m_m32768));
+      common_x64_minss(&m_code.emit, XMM0, MConst(m_32767));
       break;
     default:
       break;
     }
 
-    CVTTSS2SI(RSCRATCH, R(XMM0));
+    common_x64_cvttss2si(&m_code.emit, RSCRATCH, common_x64_r(XMM0));
   }
   else
   {
     if (quantize == -1)
     {
-      SHR(32, R(RSCRATCH2), Imm8(5));
-      LEA(64, RSCRATCH, MConst(m_quantizeTableS));
-      MOVQ_xmm(XMM1, MRegSum(RSCRATCH2, RSCRATCH));
-      MULPS(XMM0, R(XMM1));
+      common_x64_shr(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_imm8(5));
+      common_x64_lea(&m_code.emit, 64, RSCRATCH, MConst(m_quantizeTableS));
+      common_x64_movq_xmm_rm(&m_code.emit, XMM1, common_x64_mreg_sum(RSCRATCH2, RSCRATCH));
+      common_x64_mulps(&m_code.emit, XMM0, common_x64_r(XMM1));
     }
     else if (quantize > 0)
     {
-      MOVQ_xmm(XMM1, MConst(m_quantizeTableS, quantize * 2));
-      MULPS(XMM0, R(XMM1));
+      common_x64_movq_xmm_rm(&m_code.emit, XMM1, MConst(m_quantizeTableS, quantize * 2));
+      common_x64_mulps(&m_code.emit, XMM0, common_x64_r(XMM1));
     }
 
     bool hasPACKUSDW = cpu_info.bSSE4_1;
@@ -572,50 +590,55 @@ void QuantizedMemoryRoutines::GenQuantizedStore(bool single, EQuantizeType type,
     // below can work
     if (type == QUANTIZE_U16 && !hasPACKUSDW)
     {
-      XORPS(XMM1, R(XMM1));
-      MAXPS(XMM0, R(XMM1));
+      common_x64_xorps(&m_code.emit, XMM1, common_x64_r(XMM1));
+      common_x64_maxps(&m_code.emit, XMM0, common_x64_r(XMM1));
     }
 
     // According to Intel Docs CVTPS2DQ writes 0x80000000 if the source floating point value
     // is out of int32 range while it's OK for large negatives, it isn't for positives
     // I don't know whether the overflow actually happens in any games but it potentially can
     // cause problems, so we need some clamping
-    MINPS(XMM0, MConst(m_65535));
-    CVTTPS2DQ(XMM0, R(XMM0));
+    common_x64_minps(&m_code.emit, XMM0, MConst(m_65535));
+    common_x64_cvttps2dq(&m_code.emit, XMM0, common_x64_r(XMM0));
 
     switch (type)
     {
     case QUANTIZE_U8:
-      PACKSSDW(XMM0, R(XMM0));
-      PACKUSWB(XMM0, R(XMM0));
-      MOVD_xmm(R(RSCRATCH), XMM0);
+      common_x64_packssdw(&m_code.emit, XMM0, common_x64_r(XMM0));
+      common_x64_packuswb(&m_code.emit, XMM0, common_x64_r(XMM0));
+      common_x64_movd_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), XMM0);
       break;
     case QUANTIZE_S8:
-      PACKSSDW(XMM0, R(XMM0));
-      PACKSSWB(XMM0, R(XMM0));
-      MOVD_xmm(R(RSCRATCH), XMM0);
+      common_x64_packssdw(&m_code.emit, XMM0, common_x64_r(XMM0));
+      common_x64_packsswb(&m_code.emit, XMM0, common_x64_r(XMM0));
+      common_x64_movd_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), XMM0);
       break;
     case QUANTIZE_U16:
       if (hasPACKUSDW)
       {
-        PACKUSDW(XMM0, R(XMM0));         // AAAABBBB CCCCDDDD ... -> AABBCCDD ...
-        MOVD_xmm(R(RSCRATCH), XMM0);     // AABBCCDD ... -> AABBCCDD
-        BSWAP(32, RSCRATCH);             // AABBCCDD -> DDCCBBAA
-        ROL(32, R(RSCRATCH), Imm8(16));  // DDCCBBAA -> BBAADDCC
+        common_x64_packusdw(&m_code.emit, XMM0,
+                            common_x64_r(XMM0));  // AAAABBBB CCCCDDDD ... -> AABBCCDD ...
+        common_x64_movd_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH),
+                               XMM0);                  // AABBCCDD ... -> AABBCCDD
+        common_x64_bswap(&m_code.emit, 32, RSCRATCH);  // AABBCCDD -> DDCCBBAA
+        common_x64_rol(&m_code.emit, 32, common_x64_r(RSCRATCH),
+                       common_x64_imm8(16));  // DDCCBBAA -> BBAADDCC
       }
       else
       {
         // We don't have PACKUSDW so we'll shuffle instead (assumes 32-bit values >= 0 and < 65536)
-        PSHUFLW(XMM0, R(XMM0), 2);    // AABB0000 CCDD0000 ... -> CCDDAABB ...
-        MOVD_xmm(R(RSCRATCH), XMM0);  // CCDDAABB ... -> CCDDAABB
-        BSWAP(32, RSCRATCH);          // CCDDAABB -> BBAADDCC
+        common_x64_pshuflw(&m_code.emit, XMM0, common_x64_r(XMM0),
+                           2);  // AABB0000 CCDD0000 ... -> CCDDAABB ...
+        common_x64_movd_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH),
+                               XMM0);                  // CCDDAABB ... -> CCDDAABB
+        common_x64_bswap(&m_code.emit, 32, RSCRATCH);  // CCDDAABB -> BBAADDCC
       }
       break;
     case QUANTIZE_S16:
-      PACKSSDW(XMM0, R(XMM0));
-      MOVD_xmm(R(RSCRATCH), XMM0);
-      BSWAP(32, RSCRATCH);
-      ROL(32, R(RSCRATCH), Imm8(16));
+      common_x64_packssdw(&m_code.emit, XMM0, common_x64_r(XMM0));
+      common_x64_movd_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), XMM0);
+      common_x64_bswap(&m_code.emit, 32, RSCRATCH);
+      common_x64_rol(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm8(16));
       break;
     default:
       break;
@@ -636,20 +659,20 @@ void QuantizedMemoryRoutines::GenQuantizedStoreFloat(bool single, bool isInline)
   if (single)
   {
     // Easy!
-    MOVD_xmm(R(RSCRATCH), XMM0);
+    common_x64_movd_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), XMM0);
   }
   else
   {
     if (cpu_info.bSSSE3)
     {
-      PSHUFB(XMM0, MConst(pbswapShuffle2x4));
-      MOVQ_xmm(R(RSCRATCH), XMM0);
+      common_x64_pshufb(&m_code.emit, XMM0, MConst(pbswapShuffle2x4));
+      common_x64_movq_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), XMM0);
     }
     else
     {
-      MOVQ_xmm(R(RSCRATCH), XMM0);
-      ROL(64, R(RSCRATCH), Imm8(32));
-      BSWAP(64, RSCRATCH);
+      common_x64_movq_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), XMM0);
+      common_x64_rol(&m_code.emit, 64, common_x64_r(RSCRATCH), common_x64_imm8(32));
+      common_x64_bswap(&m_code.emit, 64, RSCRATCH);
     }
   }
 }
@@ -666,7 +689,7 @@ void QuantizedMemoryRoutines::GenQuantizedLoad(bool single, EQuantizeType type, 
   // illegal
   if (type == QUANTIZE_INVALID1 || type == QUANTIZE_INVALID2 || type == QUANTIZE_INVALID3)
   {
-    UD2();
+    common_x64_ud2(&m_code.emit);
     return;
   }
 
@@ -683,101 +706,101 @@ void QuantizedMemoryRoutines::GenQuantizedLoad(bool single, EQuantizeType type, 
   int flags = isInline ? 0 :
                          SAFE_LOADSTORE_NO_FASTMEM | SAFE_LOADSTORE_NO_PROLOG |
                              SAFE_LOADSTORE_DR_ON | SAFE_LOADSTORE_NO_UPDATE_PC;
-  SafeLoadToReg(RSCRATCH_EXTRA, R(RSCRATCH_EXTRA), size, 0, regsToSave, extend, flags);
+  SafeLoadToReg(RSCRATCH_EXTRA, common_x64_r(RSCRATCH_EXTRA), size, 0, regsToSave, extend, flags);
   if (!single && (type == QUANTIZE_U8 || type == QUANTIZE_S8))
   {
     // TODO: Support not swapping in safeLoadToReg to avoid bswapping twice
-    ROR(16, R(RSCRATCH_EXTRA), Imm8(8));
+    common_x64_ror(&m_code.emit, 16, common_x64_r(RSCRATCH_EXTRA), common_x64_imm8(8));
   }
 
   if (single)
   {
-    CVTSI2SS(XMM0, R(RSCRATCH_EXTRA));
+    common_x64_cvtsi2ss(&m_code.emit, XMM0, common_x64_r(RSCRATCH_EXTRA));
 
     if (quantize == -1)
     {
-      SHR(32, R(RSCRATCH2), Imm8(5));
-      LEA(64, RSCRATCH, MConst(m_dequantizeTableS));
-      MULSS(XMM0, MRegSum(RSCRATCH2, RSCRATCH));
+      common_x64_shr(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_imm8(5));
+      common_x64_lea(&m_code.emit, 64, RSCRATCH, MConst(m_dequantizeTableS));
+      common_x64_mulss(&m_code.emit, XMM0, common_x64_mreg_sum(RSCRATCH2, RSCRATCH));
     }
     else if (quantize > 0)
     {
-      MULSS(XMM0, MConst(m_dequantizeTableS, quantize * 2));
+      common_x64_mulss(&m_code.emit, XMM0, MConst(m_dequantizeTableS, quantize * 2));
     }
-    UNPCKLPS(XMM0, MConst(m_one));
+    common_x64_unpcklps(&m_code.emit, XMM0, MConst(m_one));
   }
   else
   {
     switch (type)
     {
     case QUANTIZE_U8:
-      MOVD_xmm(XMM0, R(RSCRATCH_EXTRA));
+      common_x64_movd_xmm_rm(&m_code.emit, XMM0, common_x64_r(RSCRATCH_EXTRA));
       if (cpu_info.bSSE4_1)
       {
-        PMOVZXBD(XMM0, R(XMM0));
+        common_x64_pmovzxbd(&m_code.emit, XMM0, common_x64_r(XMM0));
       }
       else
       {
-        PXOR(XMM1, R(XMM1));
-        PUNPCKLBW(XMM0, R(XMM1));
-        PUNPCKLWD(XMM0, R(XMM1));
+        common_x64_pxor(&m_code.emit, XMM1, common_x64_r(XMM1));
+        common_x64_punpcklbw(&m_code.emit, XMM0, common_x64_r(XMM1));
+        common_x64_punpcklwd(&m_code.emit, XMM0, common_x64_r(XMM1));
       }
       break;
     case QUANTIZE_S8:
-      MOVD_xmm(XMM0, R(RSCRATCH_EXTRA));
+      common_x64_movd_xmm_rm(&m_code.emit, XMM0, common_x64_r(RSCRATCH_EXTRA));
       if (cpu_info.bSSE4_1)
       {
-        PMOVSXBD(XMM0, R(XMM0));
+        common_x64_pmovsxbd(&m_code.emit, XMM0, common_x64_r(XMM0));
       }
       else
       {
-        PUNPCKLBW(XMM0, R(XMM0));
-        PUNPCKLWD(XMM0, R(XMM0));
-        PSRAD(XMM0, 24);
+        common_x64_punpcklbw(&m_code.emit, XMM0, common_x64_r(XMM0));
+        common_x64_punpcklwd(&m_code.emit, XMM0, common_x64_r(XMM0));
+        common_x64_psrad(&m_code.emit, XMM0, 24);
       }
       break;
     case QUANTIZE_U16:
-      ROL(32, R(RSCRATCH_EXTRA), Imm8(16));
-      MOVD_xmm(XMM0, R(RSCRATCH_EXTRA));
+      common_x64_rol(&m_code.emit, 32, common_x64_r(RSCRATCH_EXTRA), common_x64_imm8(16));
+      common_x64_movd_xmm_rm(&m_code.emit, XMM0, common_x64_r(RSCRATCH_EXTRA));
       if (cpu_info.bSSE4_1)
       {
-        PMOVZXWD(XMM0, R(XMM0));
+        common_x64_pmovzxwd(&m_code.emit, XMM0, common_x64_r(XMM0));
       }
       else
       {
-        PXOR(XMM1, R(XMM1));
-        PUNPCKLWD(XMM0, R(XMM1));
+        common_x64_pxor(&m_code.emit, XMM1, common_x64_r(XMM1));
+        common_x64_punpcklwd(&m_code.emit, XMM0, common_x64_r(XMM1));
       }
       break;
     case QUANTIZE_S16:
-      ROL(32, R(RSCRATCH_EXTRA), Imm8(16));
-      MOVD_xmm(XMM0, R(RSCRATCH_EXTRA));
+      common_x64_rol(&m_code.emit, 32, common_x64_r(RSCRATCH_EXTRA), common_x64_imm8(16));
+      common_x64_movd_xmm_rm(&m_code.emit, XMM0, common_x64_r(RSCRATCH_EXTRA));
       if (cpu_info.bSSE4_1)
       {
-        PMOVSXWD(XMM0, R(XMM0));
+        common_x64_pmovsxwd(&m_code.emit, XMM0, common_x64_r(XMM0));
       }
       else
       {
-        PUNPCKLWD(XMM0, R(XMM0));
-        PSRAD(XMM0, 16);
+        common_x64_punpcklwd(&m_code.emit, XMM0, common_x64_r(XMM0));
+        common_x64_psrad(&m_code.emit, XMM0, 16);
       }
       break;
     default:
       break;
     }
-    CVTDQ2PS(XMM0, R(XMM0));
+    common_x64_cvtdq2ps(&m_code.emit, XMM0, common_x64_r(XMM0));
 
     if (quantize == -1)
     {
-      SHR(32, R(RSCRATCH2), Imm8(5));
-      LEA(64, RSCRATCH, MConst(m_dequantizeTableS));
-      MOVQ_xmm(XMM1, MRegSum(RSCRATCH2, RSCRATCH));
-      MULPS(XMM0, R(XMM1));
+      common_x64_shr(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_imm8(5));
+      common_x64_lea(&m_code.emit, 64, RSCRATCH, MConst(m_dequantizeTableS));
+      common_x64_movq_xmm_rm(&m_code.emit, XMM1, common_x64_mreg_sum(RSCRATCH2, RSCRATCH));
+      common_x64_mulps(&m_code.emit, XMM0, common_x64_r(XMM1));
     }
     else if (quantize > 0)
     {
-      MOVQ_xmm(XMM1, MConst(m_dequantizeTableS, quantize * 2));
-      MULPS(XMM0, R(XMM1));
+      common_x64_movq_xmm_rm(&m_code.emit, XMM1, MConst(m_dequantizeTableS, quantize * 2));
+      common_x64_mulps(&m_code.emit, XMM0, common_x64_r(XMM1));
     }
   }
 }
@@ -791,16 +814,16 @@ void QuantizedMemoryRoutines::GenQuantizedLoadFloat(bool single, bool isInline)
   int flags = isInline ? 0 :
                          SAFE_LOADSTORE_NO_FASTMEM | SAFE_LOADSTORE_NO_PROLOG |
                              SAFE_LOADSTORE_DR_ON | SAFE_LOADSTORE_NO_UPDATE_PC;
-  SafeLoadToReg(RSCRATCH_EXTRA, R(RSCRATCH_EXTRA), size, 0, regsToSave, extend, flags);
+  SafeLoadToReg(RSCRATCH_EXTRA, common_x64_r(RSCRATCH_EXTRA), size, 0, regsToSave, extend, flags);
 
   if (single)
   {
-    MOVD_xmm(XMM0, R(RSCRATCH_EXTRA));
-    UNPCKLPS(XMM0, MConst(m_one));
+    common_x64_movd_xmm_rm(&m_code.emit, XMM0, common_x64_r(RSCRATCH_EXTRA));
+    common_x64_unpcklps(&m_code.emit, XMM0, MConst(m_one));
   }
   else
   {
-    ROL(64, R(RSCRATCH_EXTRA), Imm8(32));
-    MOVQ_xmm(XMM0, R(RSCRATCH_EXTRA));
+    common_x64_rol(&m_code.emit, 64, common_x64_r(RSCRATCH_EXTRA), common_x64_imm8(32));
+    common_x64_movq_xmm_rm(&m_code.emit, XMM0, common_x64_r(RSCRATCH_EXTRA));
   }
 }

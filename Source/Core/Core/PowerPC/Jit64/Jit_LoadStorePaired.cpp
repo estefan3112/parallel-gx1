@@ -12,7 +12,6 @@
 #include "Core/PowerPC/Jit64Common/Jit64PowerPCState.h"
 #include "Core/PowerPC/PowerPC.h"
 
-using namespace Gen;
 
 // The big problem is likely instructions that set the quantizers in the same block.
 // We will have to break block after quantizers are written to.
@@ -40,16 +39,16 @@ void Jit64::psq_stXX(UGeckoInstruction inst)
   RCOpArg Rs = fpr.Use(s, RCMode::Read);
   RegCache::Realize(scratch_guard, Ra, Rb, Rs);
 
-  MOV_sum(32, RSCRATCH_EXTRA, Ra, Rb);
+  common_x64_mov_sum(&m_code.emit, 32, RSCRATCH_EXTRA, Ra, Rb);
 
   // In memcheck mode, don't update the address until the exception check
   if (update && !jo.memcheck)
-    MOV(32, Ra, R(RSCRATCH_EXTRA));
+    common_x64_mov(&m_code.emit, 32, Ra, common_x64_r(RSCRATCH_EXTRA));
 
   if (w)
-    CVTSD2SS(XMM0, Rs);  // one
+    common_x64_cvtsd2ss(&m_code.emit, XMM0, Rs);  // one
   else
-    CVTPD2PS(XMM0, Rs);  // pair
+    common_x64_cvtpd2ps(&m_code.emit, XMM0, Rs);  // pair
 
   const bool gqrIsConstant = js.constantGqrValid[i];
   if (gqrIsConstant)
@@ -72,12 +71,13 @@ void Jit64::psq_stXX(UGeckoInstruction inst)
 
       // We know what GQR is here, so we can load RSCRATCH2 and call into the store method directly
       // with just the scale bits.
-      MOV(32, R(RSCRATCH2), Imm32(gqrValue & 0x3F00));
+      common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH2),
+                     common_x64_imm32(gqrValue & 0x3F00));
 
       if (w)
-        CALL(asm_routines.single_store_quantized[type]);
+        common_x64_call(&m_code.emit, asm_routines.single_store_quantized[type]);
       else
-        CALL(asm_routines.paired_store_quantized[type]);
+        common_x64_call(&m_code.emit, asm_routines.paired_store_quantized[type]);
     }
   }
   else
@@ -88,20 +88,21 @@ void Jit64::psq_stXX(UGeckoInstruction inst)
     // Hence, we need to mask out the unused bits. The layout of the GQR register is
     // UU[SCALE]UUUUU[TYPE] where SCALE is 6 bits and TYPE is 3 bits, so we have to AND with
     // 0b0011111100000111, or 0x3F07.
-    MOV(32, R(RSCRATCH2), Imm32(0x3F07));
-    AND(32, R(RSCRATCH2), PPCSTATE_SPR(SPR_GQR0 + i));
-    LEA(64, RSCRATCH,
-        M(w ? asm_routines.single_store_quantized : asm_routines.paired_store_quantized));
+    common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_imm32(0x3F07));
+    common_x64_and(&m_code.emit, 32, common_x64_r(RSCRATCH2), PPCSTATE_SPR(SPR_GQR0 + i));
+    common_x64_lea(&m_code.emit, 64, RSCRATCH,
+                   common_x64_m(w ? asm_routines.single_store_quantized :
+                                    asm_routines.paired_store_quantized));
     // 8-bit operations do not zero upper 32-bits of 64-bit registers.
     // Here we know that RSCRATCH's least significant byte is zero.
-    OR(8, R(RSCRATCH), R(RSCRATCH2));
-    SHL(8, R(RSCRATCH), Imm8(3));
-    CALLptr(MatR(RSCRATCH));
+    common_x64_or(&m_code.emit, 8, common_x64_r(RSCRATCH), common_x64_r(RSCRATCH2));
+    common_x64_shl(&m_code.emit, 8, common_x64_r(RSCRATCH), common_x64_imm8(3));
+    common_x64_callptr(&m_code.emit, common_x64_mat_r(RSCRATCH));
   }
 
   if (update && jo.memcheck)
   {
-    ADD(32, Ra, Rb);
+    common_x64_add(&m_code.emit, 32, Ra, Rb);
   }
 }
 
@@ -129,11 +130,11 @@ void Jit64::psq_lXX(UGeckoInstruction inst)
   RCX64Reg Rs = fpr.Bind(s, RCMode::Write);
   RegCache::Realize(scratch_guard, Ra, Rb, Rs);
 
-  MOV_sum(32, RSCRATCH_EXTRA, Ra, Rb);
+  common_x64_mov_sum(&m_code.emit, 32, RSCRATCH_EXTRA, Ra, Rb);
 
   // In memcheck mode, don't update the address until the exception check
   if (update && !jo.memcheck)
-    MOV(32, Ra, R(RSCRATCH_EXTRA));
+    common_x64_mov(&m_code.emit, 32, Ra, common_x64_r(RSCRATCH_EXTRA));
 
   const bool gqrIsConstant = js.constantGqrValid[i];
   if (gqrIsConstant)
@@ -146,22 +147,23 @@ void Jit64::psq_lXX(UGeckoInstruction inst)
     FlushPCBeforeSlowAccess();
 
     // Get the high part of the GQR register
-    OpArg gqr = PPCSTATE_SPR(SPR_GQR0 + i);
-    gqr.AddMemOffset(2);
-    MOV(32, R(RSCRATCH2), Imm32(0x3F07));
-    AND(32, R(RSCRATCH2), gqr);
-    LEA(64, RSCRATCH,
-        M(w ? asm_routines.single_load_quantized : asm_routines.paired_load_quantized));
+    x64_oparg_t gqr = PPCSTATE_SPR(SPR_GQR0 + i);
+    common_x64_oparg_add_mem_offset(&gqr, 2);
+    common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_imm32(0x3F07));
+    common_x64_and(&m_code.emit, 32, common_x64_r(RSCRATCH2), gqr);
+    common_x64_lea(
+        &m_code.emit, 64, RSCRATCH,
+        common_x64_m(w ? asm_routines.single_load_quantized : asm_routines.paired_load_quantized));
     // 8-bit operations do not zero upper 32-bits of 64-bit registers.
     // Here we know that RSCRATCH's least significant byte is zero.
-    OR(8, R(RSCRATCH), R(RSCRATCH2));
-    SHL(8, R(RSCRATCH), Imm8(3));
-    CALLptr(MatR(RSCRATCH));
+    common_x64_or(&m_code.emit, 8, common_x64_r(RSCRATCH), common_x64_r(RSCRATCH2));
+    common_x64_shl(&m_code.emit, 8, common_x64_r(RSCRATCH), common_x64_imm8(3));
+    common_x64_callptr(&m_code.emit, common_x64_mat_r(RSCRATCH));
   }
 
-  CVTPS2PD(Rs, R(XMM0));
+  common_x64_cvtps2pd(&m_code.emit, Rs, common_x64_r(XMM0));
   if (update && jo.memcheck)
   {
-    ADD(32, Ra, Rb);
+    common_x64_add(&m_code.emit, 32, Ra, Rb);
   }
 }

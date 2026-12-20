@@ -33,7 +33,6 @@
 #include <windows.h>
 #endif
 
-using namespace Gen;
 
 /* A page's offset bits */
 static const u32 PAGE_OFFSET_MASK = PowerPC::HW_PAGE_MASK;

@@ -90,7 +90,7 @@ public:
   // Utilities for use by opcodes
 
   void EmitUpdateMembase();
-  void MSRUpdated(const Gen::OpArg& msr, Gen::X64Reg scratch_reg);
+  void MSRUpdated(const x64_oparg_t& msr, X64Reg scratch_reg);
   void FakeBLCall(u32 after);
   void WriteExit(u32 destination, bool bl = false, u32 after = 0);
   void JustWriteExit(u32 destination, bool bl, u32 after);
@@ -105,16 +105,16 @@ public:
 
   void GenerateConstantOverflow(bool overflow);
   void GenerateConstantOverflow(s64 val);
-  void GenerateOverflow(Gen::CCFlags cond = Gen::CCFlags::CC_NO);
+  void GenerateOverflow(CCFlags cond = CCFlags::CC_NO);
   void FinalizeCarryOverflow(bool oe, bool inv = false);
-  void FinalizeCarry(Gen::CCFlags cond);
+  void FinalizeCarry(CCFlags cond);
   void FinalizeCarry(bool ca);
   void FlushCarry();
   void ComputeRC(preg_t preg, bool needs_test = true, bool needs_sext = true);
   void FinalizeImmediateRC(s32 value);
 
-  void AndWithMask(Gen::X64Reg reg, u32 mask);
-  void RotateLeft(int bits, Gen::X64Reg regOp, const Gen::OpArg& arg, u8 rotate);
+  void AndWithMask(X64Reg reg, u32 mask);
+  void RotateLeft(int bits, X64Reg regOp, const x64_oparg_t& arg, u8 rotate);
 
   bool CheckMergedBranch(u32 crf) const;
   void DoMergedBranch();
@@ -122,32 +122,31 @@ public:
   void DoMergedBranchImmediate(s64 val);
 
   // Reads a given bit of a given CR register part.
-  void GetCRFieldBit(int field, int bit, Gen::X64Reg out, bool negate = false);
+  void GetCRFieldBit(int field, int bit, X64Reg out, bool negate = false);
   // Clobbers RDX.
-  void SetCRFieldBit(int field, int bit, Gen::X64Reg in);
+  void SetCRFieldBit(int field, int bit, X64Reg in);
   void ClearCRFieldBit(int field, int bit);
   void SetCRFieldBit(int field, int bit);
-  void FixGTBeforeSettingCRFieldBit(Gen::X64Reg reg);
+  void FixGTBeforeSettingCRFieldBit(X64Reg reg);
   // Generates a branch that will check if a given bit of a CR register part
   // is set or not.
-  Gen::FixupBranch JumpIfCRFieldBit(int field, int bit, bool jump_if_set = true);
+  x64_fixup_branch_t JumpIfCRFieldBit(int field, int bit, bool jump_if_set = true);
 
-  void UpdateFPExceptionSummary(Gen::X64Reg fpscr, Gen::X64Reg tmp1, Gen::X64Reg tmp2);
+  void UpdateFPExceptionSummary(X64Reg fpscr, X64Reg tmp1, X64Reg tmp2);
 
-  void SetFPRFIfNeeded(const Gen::OpArg& xmm, bool single);
-  void FinalizeSingleResult(Gen::X64Reg output, const Gen::OpArg& input, bool packed = true,
+  void SetFPRFIfNeeded(const x64_oparg_t& xmm, bool single);
+  void FinalizeSingleResult(X64Reg output, const x64_oparg_t& input, bool packed = true,
                             bool duplicate = false);
-  void FinalizeDoubleResult(Gen::X64Reg output, const Gen::OpArg& input);
+  void FinalizeDoubleResult(X64Reg output, const x64_oparg_t& input);
   // Ra, Rb and Rc may each be null for an input the instruction does not have
-  [[nodiscard]] Gen::FixupBranch HandleNaNs(UGeckoInstruction inst, Gen::X64Reg xmm,
-                                            Gen::X64Reg clobber, const Gen::OpArg* Ra,
-                                            const Gen::OpArg* Rb, const Gen::OpArg* Rc);
+  [[nodiscard]] x64_fixup_branch_t HandleNaNs(UGeckoInstruction inst, X64Reg xmm, X64Reg clobber,
+                                              const x64_oparg_t* Ra, const x64_oparg_t* Rb,
+                                              const x64_oparg_t* Rc);
 
   void MultiplyImmediate(u32 imm, int a, int d, bool overflow);
 
   typedef u32 (*Operation)(u32 a, u32 b);
-  void regimmop(int d, int a, bool binary, u32 value, Operation doop,
-                void (Gen::XEmitter::*op)(int, const Gen::OpArg&, const Gen::OpArg&),
+  void regimmop(int d, int a, bool binary, u32 value, Operation doop, enum x64_normal_op op,
                 bool Rc = false, bool carry = false);
   void FloatCompare(UGeckoInstruction inst, bool upper = false);
   void UpdateMXCSR();
