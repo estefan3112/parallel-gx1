@@ -277,29 +277,44 @@ static ErrorCode ReadFile(const char* filename, u8* out, u32 size)
 
 namespace
 {
-class VffFatFsCallbacks : public Common::FatFsCallbacks
+// The VFF FatFs works on
+struct VffFatFsCallbacks
 {
-public:
-  int DiskRead(u8 pdrv, u8* buff, u32 sector, unsigned int count) override
-  {
-    return vff_read(m_vff, pdrv, buff, sector, count);
-  }
-
-  int DiskWrite(u8 pdrv, const u8* buff, u32 sector, unsigned int count) override
-  {
-    return vff_write(m_vff, pdrv, buff, sector, count);
-  }
-
-  int DiskIOCtl(u8 pdrv, u8 cmd, void* buff) override { return vff_ioctl(m_vff, pdrv, cmd, buff); }
-
-  IOS::HLE::FS::FileHandle* m_vff = nullptr;
+  IOS::HLE::FS::FileHandle* m_vff;
+  common_fatfs_callbacks_t fatfs;
 };
+
+int VffDiskRead(void* user, u8 pdrv, u8* buff, u32 sector, unsigned int count)
+{
+  return vff_read(static_cast<VffFatFsCallbacks*>(user)->m_vff, pdrv, buff, sector, count);
+}
+
+int VffDiskWrite(void* user, u8 pdrv, const u8* buff, u32 sector, unsigned int count)
+{
+  return vff_write(static_cast<VffFatFsCallbacks*>(user)->m_vff, pdrv, buff, sector, count);
+}
+
+int VffDiskIOCtl(void* user, u8 pdrv, u8 cmd, void* buff)
+{
+  return vff_ioctl(static_cast<VffFatFsCallbacks*>(user)->m_vff, pdrv, cmd, buff);
+}
+
+void VffFatFsCallbacksInit(VffFatFsCallbacks* callbacks)
+{
+  callbacks->m_vff = nullptr;
+  callbacks->fatfs.disk_read = VffDiskRead;
+  callbacks->fatfs.disk_write = VffDiskWrite;
+  callbacks->fatfs.disk_ioctl = VffDiskIOCtl;
+  callbacks->fatfs.get_fattime = nullptr;
+  callbacks->fatfs.user = callbacks;
+}
 }  // namespace
 
 ErrorCode WriteToVFF(const char* path, const char* filename, FS::FileSystem* fs, const u8* data,
                      size_t size)
 {
   VffFatFsCallbacks callbacks;
+  VffFatFsCallbacksInit(&callbacks);
   struct WriteState
   {
     const char* path;
@@ -312,8 +327,8 @@ ErrorCode WriteToVFF(const char* path, const char* filename, FS::FileSystem* fs,
   };
   // fails when FatFs is busy on another thread
   WriteState vff_state{path, filename, fs, data, size, &callbacks, WC24_ERR_FATAL};
-  Common::RunInFatFsContext(
-      callbacks,
+  common_fatfs_run(
+      &callbacks.fatfs,
       [](void* user) {
         WriteState& state = *static_cast<WriteState*>(user);
         auto temp = state.fs->OpenFile(PID_KD, PID_KD, state.path, FS::Mode::ReadWrite);
@@ -370,6 +385,7 @@ ErrorCode ReadFromVFF(const char* path, const char* filename, FS::FileSystem* fs
                       size_t size)
 {
   VffFatFsCallbacks callbacks;
+  VffFatFsCallbacksInit(&callbacks);
   struct ReadState
   {
     const char* path;
@@ -382,8 +398,8 @@ ErrorCode ReadFromVFF(const char* path, const char* filename, FS::FileSystem* fs
   };
   // fails when FatFs is busy on another thread
   ReadState vff_state{path, filename, fs, out, static_cast<u32>(size), &callbacks, WC24_ERR_FATAL};
-  Common::RunInFatFsContext(
-      callbacks,
+  common_fatfs_run(
+      &callbacks.fatfs,
       [](void* user) {
         ReadState& state = *static_cast<ReadState*>(user);
         auto temp = state.fs->OpenFile(PID_KD, PID_KD, state.path, FS::Mode::ReadWrite);
@@ -435,6 +451,7 @@ ErrorCode ReadFromVFF(const char* path, const char* filename, FS::FileSystem* fs
 ErrorCode DeleteFileFromVFF(const char* path, const char* filename, FS::FileSystem* fs)
 {
   VffFatFsCallbacks callbacks;
+  VffFatFsCallbacksInit(&callbacks);
   struct DeleteState
   {
     const char* path;
@@ -445,8 +462,8 @@ ErrorCode DeleteFileFromVFF(const char* path, const char* filename, FS::FileSyst
   };
   // fails when FatFs is busy on another thread
   DeleteState vff_state{path, filename, fs, &callbacks, WC24_ERR_FATAL};
-  Common::RunInFatFsContext(
-      callbacks,
+  common_fatfs_run(
+      &callbacks.fatfs,
       [](void* user) {
         DeleteState& state = *static_cast<DeleteState*>(user);
         auto temp = state.fs->OpenFile(PID_KD, PID_KD, state.path, FS::Mode::ReadWrite);

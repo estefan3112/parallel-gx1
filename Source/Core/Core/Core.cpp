@@ -371,13 +371,13 @@ static void EmuThreadTeardown(EmuThreadStages* stages)
   }
   if (stages->sd_sync && Config::Get(Config::MAIN_ALLOW_SD_WRITES))
   {
-    const bool sync_ok = Common::SyncSDImageToSDFolder();
+    const bool sync_ok = common_fatfs_sync_sd_image_to_folder();
     if (!sync_ok)
     {
       PanicAlert("Failed to sync SD card with folder. All changes made this session will be "
                  "discarded on next boot if you do not manually re-issue a resync in Config > "
                  "Wii > SD Card Settings > %s!",
-                 Common::SD_UNPACK_TEXT);
+                 COMMON_SD_UNPACK_TEXT);
     }
   }
   if (stages->state)
@@ -479,7 +479,8 @@ void EmuThread(Core::System& system, BootParameters* boot)
                         Config::Get(Config::MAIN_WII_SD_CARD_ENABLE_FOLDER_SYNC);
   if (sync_sd_folder)
   {
-    sync_sd_folder = Common::SyncSDFolderToSDImage();
+    sync_sd_folder =
+        common_fatfs_sync_sd_folder_to_image(Config::Get(Config::MAIN_WII_SD_CARD_FILESIZE));
   }
 
   emu.stages.sd_sync = sync_sd_folder;
