@@ -4,18 +4,19 @@
 #include "Core/PowerPC/JitArm64/Jit_Util.h"
 
 #include "Common/Arm64Emitter.h"
+#include "Common/Assert.h"
 #include "Common/Common.h"
+#include "Common/Logging/Log.h"
 
 #include "Core/HW/MMIO.h"
 #include "Core/PowerPC/JitArm64/Jit.h"
 #include "Core/System.h"
 
-using namespace Arm64Gen;
 
 // The store of src_reg to a MMIO register: nothing, a store to the register's backing memory,
 // or a call to its write function.
 template <typename T, typename M>
-static void MMIOWrite(Core::System* system, ARM64XEmitter* emit, BitSet32 gprs_in_use,
+static void MMIOWrite(Core::System* system, arm64_emitter_t* emit, BitSet32 gprs_in_use,
                       BitSet32 fprs_in_use, ARM64Reg src_reg, u32 address, const M& m)
 {
   const int sbits = 8 * sizeof(T);
@@ -26,40 +27,40 @@ static void MMIOWrite(Core::System* system, ARM64XEmitter* emit, BitSet32 gprs_i
     return;
   case MMIO_HANDLER_DIRECT:
   {
-    const s32 offset = emit->MOVPage2R(ARM64Reg::X0, m.ptr);
+    const s32 offset = common_arm64_movpage2r(emit, ARM64_REG_X0, m.ptr);
     const u32 all_ones = (1ULL << sbits) - 1;
     ARM64Reg reg = src_reg;
 
     if ((all_ones & m.mask) != all_ones)
     {
-      emit->ANDI2R(ARM64Reg::W1, src_reg, m.mask, ARM64Reg::W1);
-      reg = ARM64Reg::W1;
+      common_arm64_andi2r(emit, ARM64_REG_W1, src_reg, m.mask, ARM64_REG_W1);
+      reg = ARM64_REG_W1;
     }
     switch (sbits)
     {
     case 8:
-      emit->STRB(IndexType::Unsigned, reg, ARM64Reg::X0, offset);
+      common_arm64_strb(emit, ARM64_INDEX_UNSIGNED, reg, ARM64_REG_X0, offset);
       break;
     case 16:
-      emit->STRH(IndexType::Unsigned, reg, ARM64Reg::X0, offset);
+      common_arm64_strh(emit, ARM64_INDEX_UNSIGNED, reg, ARM64_REG_X0, offset);
       break;
     default:
-      emit->STR(IndexType::Unsigned, reg, ARM64Reg::X0, offset);
+      common_arm64_str(emit, ARM64_INDEX_UNSIGNED, reg, ARM64_REG_X0, offset);
       break;
     }
     return;
   }
   default:
   {
-    ARM64FloatEmitter float_emit(emit);
+    common_arm64_abi_push_registers(emit, gprs_in_use.m_val);
+    common_arm64_fp_abi_push_registers(emit, fprs_in_use.m_val, ARM64_REG_X1);
 
-    emit->ABI_PushRegisters(gprs_in_use);
-    float_emit.ABI_PushRegisters(fprs_in_use, ARM64Reg::X1);
+    common_arm64_abi_call_function4(emit, (const void*)m.fn, common_arm64_arg_ptr(system),
+                                    common_arm64_arg_imm64(m.ctx), common_arm64_arg_imm32(address),
+                                    common_arm64_arg_reg(src_reg));
 
-    emit->ABI_CallFunction(m.fn, system, m.ctx, address, src_reg);
-
-    float_emit.ABI_PopRegisters(fprs_in_use, ARM64Reg::X1);
-    emit->ABI_PopRegisters(gprs_in_use);
+    common_arm64_fp_abi_pop_registers(emit, fprs_in_use.m_val, ARM64_REG_X1);
+    common_arm64_abi_pop_registers(emit, gprs_in_use.m_val, 0);
     return;
   }
   }
@@ -68,7 +69,7 @@ static void MMIOWrite(Core::System* system, ARM64XEmitter* emit, BitSet32 gprs_i
 // The load from a MMIO register into dst_reg, extended to 32 bits: a constant, a load from the
 // register's backing memory, or a call to its read function.
 template <typename T, typename M>
-static void MMIORead(Core::System* system, ARM64XEmitter* emit, BitSet32 gprs_in_use,
+static void MMIORead(Core::System* system, arm64_emitter_t* emit, BitSet32 gprs_in_use,
                      BitSet32 fprs_in_use, ARM64Reg dst_reg, u32 address, bool sign_extend,
                      const M& m)
 {
@@ -77,13 +78,13 @@ static void MMIORead(Core::System* system, ARM64XEmitter* emit, BitSet32 gprs_in
   switch (m.kind)
   {
   case MMIO_HANDLER_CONSTANT:
-    emit->MOVI2R(dst_reg, m.value);
+    common_arm64_movi2r(emit, dst_reg, m.value);
     if (sign_extend)
-      emit->SBFM(dst_reg, dst_reg, 0, sbits - 1);
+      common_arm64_sbfm(emit, dst_reg, dst_reg, 0, sbits - 1);
     return;
   case MMIO_HANDLER_DIRECT:
   {
-    const s32 offset = emit->MOVPage2R(ARM64Reg::X0, m.ptr);
+    const s32 offset = common_arm64_movpage2r(emit, ARM64_REG_X0, m.ptr);
     // If we do not need to mask, we can do the sign extend while loading from memory. If masking
     // is required, we have to first zero extend, then mask, then sign extend if needed (1 instr
     // vs. ~4).
@@ -95,88 +96,87 @@ static void MMIORead(Core::System* system, ARM64XEmitter* emit, BitSet32 gprs_in
     {
     case 8:
       if (extend_in_load)
-        emit->LDRSB(IndexType::Unsigned, dst_reg, ARM64Reg::X0, offset);
+        common_arm64_ldrsb(emit, ARM64_INDEX_UNSIGNED, dst_reg, ARM64_REG_X0, offset);
       else
-        emit->LDRB(IndexType::Unsigned, dst_reg, ARM64Reg::X0, offset);
+        common_arm64_ldrb(emit, ARM64_INDEX_UNSIGNED, dst_reg, ARM64_REG_X0, offset);
       break;
     case 16:
       if (extend_in_load)
-        emit->LDRSH(IndexType::Unsigned, dst_reg, ARM64Reg::X0, offset);
+        common_arm64_ldrsh(emit, ARM64_INDEX_UNSIGNED, dst_reg, ARM64_REG_X0, offset);
       else
-        emit->LDRH(IndexType::Unsigned, dst_reg, ARM64Reg::X0, offset);
+        common_arm64_ldrh(emit, ARM64_INDEX_UNSIGNED, dst_reg, ARM64_REG_X0, offset);
       break;
     default:
-      emit->LDR(IndexType::Unsigned, dst_reg, ARM64Reg::X0, offset);
+      common_arm64_ldr(emit, ARM64_INDEX_UNSIGNED, dst_reg, ARM64_REG_X0, offset);
       break;
     }
     if (masked)
     {
-      emit->ANDI2R(dst_reg, dst_reg, m.mask, ARM64Reg::W0);
+      common_arm64_andi2r(emit, dst_reg, dst_reg, m.mask, ARM64_REG_W0);
       if (sign_extend)
-        emit->SBFM(dst_reg, dst_reg, 0, sbits - 1);
+        common_arm64_sbfm(emit, dst_reg, dst_reg, 0, sbits - 1);
     }
     return;
   }
   default:
   {
-    ARM64FloatEmitter float_emit(emit);
+    common_arm64_abi_push_registers(emit, gprs_in_use.m_val);
+    common_arm64_fp_abi_push_registers(emit, fprs_in_use.m_val, ARM64_REG_X1);
 
-    emit->ABI_PushRegisters(gprs_in_use);
-    float_emit.ABI_PushRegisters(fprs_in_use, ARM64Reg::X1);
-
-    emit->ABI_CallFunction(m.fn, system, m.ctx, address);
+    common_arm64_abi_call_function3(emit, (const void*)m.fn, common_arm64_arg_ptr(system),
+                                    common_arm64_arg_imm64(m.ctx), common_arm64_arg_imm32(address));
 
     if (sign_extend)
-      emit->SBFM(dst_reg, ARM64Reg::W0, 0, sbits - 1);
+      common_arm64_sbfm(emit, dst_reg, ARM64_REG_W0, 0, sbits - 1);
     else
-      emit->UBFM(dst_reg, ARM64Reg::W0, 0, sbits - 1);
+      common_arm64_ubfm(emit, dst_reg, ARM64_REG_W0, 0, sbits - 1);
 
-    float_emit.ABI_PopRegisters(fprs_in_use, ARM64Reg::X1);
-    emit->ABI_PopRegisters(gprs_in_use);
+    common_arm64_fp_abi_pop_registers(emit, fprs_in_use.m_val, ARM64_REG_X1);
+    common_arm64_abi_pop_registers(emit, gprs_in_use.m_val, 0);
     return;
   }
   }
 }
 
-void SwapPairs(ARM64XEmitter* emit, ARM64Reg dst_reg, ARM64Reg src_reg, u32 flags)
+void SwapPairs(arm64_emitter_t* emit, ARM64Reg dst_reg, ARM64Reg src_reg, u32 flags)
 {
   if (flags & BackPatchInfo::FLAG_SIZE_32)
-    emit->ROR(dst_reg, src_reg, 32);
+    common_arm64_ror(emit, dst_reg, src_reg, 32);
   else if (flags & BackPatchInfo::FLAG_SIZE_16)
-    emit->ROR(dst_reg, src_reg, 16);
+    common_arm64_ror(emit, dst_reg, src_reg, 16);
   else
-    emit->REV16(dst_reg, src_reg);
+    common_arm64_rev16(emit, dst_reg, src_reg);
 }
 
-void ByteswapAfterLoad(ARM64XEmitter* emit, ARM64FloatEmitter* float_emit, ARM64Reg dst_reg,
-                       ARM64Reg src_reg, u32 flags, bool is_reversed, bool is_extended)
+void ByteswapAfterLoad(arm64_emitter_t* emit, ARM64Reg dst_reg, ARM64Reg src_reg, u32 flags,
+                       bool is_reversed, bool is_extended)
 {
   if (is_reversed == !(flags & BackPatchInfo::FLAG_REVERSE))
   {
     if (flags & BackPatchInfo::FLAG_SIZE_64)
     {
       if (flags & BackPatchInfo::FLAG_FLOAT)
-        float_emit->REV64(8, dst_reg, src_reg);
+        common_arm64_fp_rev64(emit, 8, dst_reg, src_reg);
       else
-        emit->REV64(dst_reg, src_reg);
+        common_arm64_rev64(emit, dst_reg, src_reg);
 
       src_reg = dst_reg;
     }
     else if (flags & BackPatchInfo::FLAG_SIZE_32)
     {
       if (flags & BackPatchInfo::FLAG_FLOAT)
-        float_emit->REV32(8, dst_reg, src_reg);
+        common_arm64_fp_rev32(emit, 8, dst_reg, src_reg);
       else
-        emit->REV32(dst_reg, src_reg);
+        common_arm64_rev32(emit, dst_reg, src_reg);
 
       src_reg = dst_reg;
     }
     else if (flags & BackPatchInfo::FLAG_SIZE_16)
     {
       if (flags & BackPatchInfo::FLAG_FLOAT)
-        float_emit->REV16(8, dst_reg, src_reg);
+        common_arm64_fp_rev16(emit, 8, dst_reg, src_reg);
       else
-        emit->REV16(dst_reg, src_reg);
+        common_arm64_rev16(emit, dst_reg, src_reg);
 
       src_reg = dst_reg;
     }
@@ -184,27 +184,27 @@ void ByteswapAfterLoad(ARM64XEmitter* emit, ARM64FloatEmitter* float_emit, ARM64
 
   if (!is_extended && (flags & BackPatchInfo::FLAG_EXTEND))
   {
-    emit->SXTH(dst_reg, src_reg);
+    common_arm64_sxth(emit, dst_reg, src_reg);
     src_reg = dst_reg;
   }
 
   if (dst_reg != src_reg)
   {
     if (flags & BackPatchInfo::FLAG_FLOAT)
-      float_emit->ORR(dst_reg, src_reg, src_reg);
+      common_arm64_fp_orr(emit, dst_reg, src_reg, src_reg);
     else
-      emit->MOV(dst_reg, src_reg);
+      common_arm64_mov(emit, dst_reg, src_reg);
   }
 }
 
-ARM64Reg ByteswapBeforeStore(ARM64XEmitter* emit, ARM64FloatEmitter* float_emit, ARM64Reg tmp_reg,
-                             ARM64Reg src_reg, u32 flags, bool want_reversed)
+ARM64Reg ByteswapBeforeStore(arm64_emitter_t* emit, ARM64Reg tmp_reg, ARM64Reg src_reg, u32 flags,
+                             bool want_reversed)
 {
   // Byteswapping zero is still zero.
   // We'd typically expect a writable register to be passed in, but recognize
   // WZR for optimization purposes.
-  if ((flags & BackPatchInfo::FLAG_FLOAT) == 0 && src_reg == ARM64Reg::WZR)
-    return ARM64Reg::WZR;
+  if ((flags & BackPatchInfo::FLAG_FLOAT) == 0 && src_reg == ARM64_REG_WZR)
+    return ARM64_REG_WZR;
 
   ARM64Reg dst_reg = src_reg;
 
@@ -215,36 +215,36 @@ ARM64Reg ByteswapBeforeStore(ARM64XEmitter* emit, ARM64FloatEmitter* float_emit,
       dst_reg = tmp_reg;
 
       if (flags & BackPatchInfo::FLAG_FLOAT)
-        float_emit->REV64(8, dst_reg, src_reg);
+        common_arm64_fp_rev64(emit, 8, dst_reg, src_reg);
       else
-        emit->REV64(dst_reg, src_reg);
+        common_arm64_rev64(emit, dst_reg, src_reg);
     }
     else if (flags & BackPatchInfo::FLAG_SIZE_32)
     {
       dst_reg = tmp_reg;
 
       if (flags & BackPatchInfo::FLAG_FLOAT)
-        float_emit->REV32(8, dst_reg, src_reg);
+        common_arm64_fp_rev32(emit, 8, dst_reg, src_reg);
       else
-        emit->REV32(dst_reg, src_reg);
+        common_arm64_rev32(emit, dst_reg, src_reg);
     }
     else if (flags & BackPatchInfo::FLAG_SIZE_16)
     {
       dst_reg = tmp_reg;
 
       if (flags & BackPatchInfo::FLAG_FLOAT)
-        float_emit->REV16(8, dst_reg, src_reg);
+        common_arm64_fp_rev16(emit, 8, dst_reg, src_reg);
       else
-        emit->REV16(dst_reg, src_reg);
+        common_arm64_rev16(emit, dst_reg, src_reg);
     }
   }
 
   return dst_reg;
 }
 
-void MMIOLoadToReg(Core::System& system, mmio_mapping_t* mmio, ARM64XEmitter* emit,
-                   ARM64FloatEmitter* float_emit, BitSet32 gprs_in_use, BitSet32 fprs_in_use,
-                   ARM64Reg dst_reg, u32 address, u32 flags)
+void MMIOLoadToReg(Core::System& system, mmio_mapping_t* mmio, arm64_emitter_t* emit,
+                   BitSet32 gprs_in_use, BitSet32 fprs_in_use, ARM64Reg dst_reg, u32 address,
+                   u32 flags)
 {
   ASSERT(!(flags & BackPatchInfo::FLAG_FLOAT));
 
@@ -259,16 +259,16 @@ void MMIOLoadToReg(Core::System& system, mmio_mapping_t* mmio, ARM64XEmitter* em
     MMIORead<u32>(&system, emit, gprs_in_use, fprs_in_use, dst_reg, address, sign_extend,
                   *mmio_read32_method(mmio, address));
 
-  ByteswapAfterLoad(emit, float_emit, dst_reg, dst_reg, flags, false, true);
+  ByteswapAfterLoad(emit, dst_reg, dst_reg, flags, false, true);
 }
 
-void MMIOWriteRegToAddr(Core::System& system, mmio_mapping_t* mmio, ARM64XEmitter* emit,
-                        ARM64FloatEmitter* float_emit, BitSet32 gprs_in_use, BitSet32 fprs_in_use,
-                        ARM64Reg src_reg, u32 address, u32 flags)
+void MMIOWriteRegToAddr(Core::System& system, mmio_mapping_t* mmio, arm64_emitter_t* emit,
+                        BitSet32 gprs_in_use, BitSet32 fprs_in_use, ARM64Reg src_reg, u32 address,
+                        u32 flags)
 {
   ASSERT(!(flags & BackPatchInfo::FLAG_FLOAT));
 
-  src_reg = ByteswapBeforeStore(emit, float_emit, ARM64Reg::W1, src_reg, flags, false);
+  src_reg = ByteswapBeforeStore(emit, ARM64_REG_W1, src_reg, flags, false);
 
   if (flags & BackPatchInfo::FLAG_SIZE_8)
     MMIOWrite<u8>(&system, emit, gprs_in_use, fprs_in_use, src_reg, address,

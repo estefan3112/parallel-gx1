@@ -13,21 +13,21 @@
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
 
-using namespace Arm64Gen;
 
 void JitArm64::sc(UGeckoInstruction inst)
 {
   INSTRUCTION_START
   JITDISABLE(bJITBranchOff);
 
-  gpr.Flush(FlushMode::Full, ARM64Reg::INVALID_REG);
-  fpr.Flush(FlushMode::Full, ARM64Reg::INVALID_REG);
+  gpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);
+  fpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);
 
   {
     auto WA = gpr.GetScopedReg();
-    LDR(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF(Exceptions));
-    ORR(WA, WA, LogicalImm(EXCEPTION_SYSCALL, GPRSize::B32));
-    STR(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF(Exceptions));
+    common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF(Exceptions));
+    common_arm64_orr_imm(&m_code.emit, WA, WA,
+                         common_arm64_logical_imm(EXCEPTION_SYSCALL, ARM64_GPR_B32));
+    common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF(Exceptions));
   }
 
   WriteExceptionExit(js.compilerPC + 4, false, true);
@@ -38,8 +38,8 @@ void JitArm64::rfi(UGeckoInstruction inst)
   INSTRUCTION_START
   JITDISABLE(bJITBranchOff);
 
-  gpr.Flush(FlushMode::Full, ARM64Reg::INVALID_REG);
-  fpr.Flush(FlushMode::Full, ARM64Reg::INVALID_REG);
+  gpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);
+  fpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);
 
   // See Interpreter rfi for details
   const u32 mask = 0x87C0FFFF;
@@ -54,21 +54,24 @@ void JitArm64::rfi(UGeckoInstruction inst)
     auto WB = gpr.GetScopedReg();
     auto WC = gpr.GetScopedReg();
 
-    LDR(IndexType::Unsigned, WC, PPC_REG, PPCSTATE_OFF(msr));
+    common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, WC, PPC_REG, PPCSTATE_OFF(msr));
 
-    ANDI2R(WC, WC, (~mask) & clearMSR13, WA);  // rD = Masked MSR
+    common_arm64_andi2r(&m_code.emit, WC, WC, (~mask) & clearMSR13, WA);  // rD = Masked MSR
 
-    LDR(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF_SPR(SPR_SRR1));  // rB contains SRR1 here
+    common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG,
+                     PPCSTATE_OFF_SPR(SPR_SRR1));  // rB contains SRR1 here
 
-    ANDI2R(WA, WA, mask & clearMSR13, WB);  // rB contains masked SRR1 here
-    ORR(WA, WA, WC);                        // rB = Masked MSR OR masked SRR1
+    common_arm64_andi2r(&m_code.emit, WA, WA, mask & clearMSR13,
+                        WB);                     // rB contains masked SRR1 here
+    common_arm64_orr(&m_code.emit, WA, WA, WC);  // rB = Masked MSR OR masked SRR1
 
-    STR(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF(msr));  // STR rB in to rA
+    common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG,
+                     PPCSTATE_OFF(msr));  // STR rB in to rA
   }
 
   MSRUpdated(WA);
 
-  LDR(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF_SPR(SPR_SRR0));
+  common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF_SPR(SPR_SRR0));
 
   WriteExceptionExit(WA);
 }
@@ -78,12 +81,12 @@ void JitArm64::bx(UGeckoInstruction inst)
   INSTRUCTION_START
   JITDISABLE(bJITBranchOff);
 
-  Arm64GPRCache::ScopedARM64Reg WA = ARM64Reg::INVALID_REG;
+  Arm64GPRCache::ScopedARM64Reg WA = ARM64_REG_INVALID_REG;
   if (inst.LK)
   {
     WA = gpr.GetScopedReg();
-    MOVI2R(WA, js.compilerPC + 4);
-    STR(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF_SPR(SPR_LR));
+    common_arm64_movi2r(&m_code.emit, WA, js.compilerPC + 4);
+    common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF_SPR(SPR_LR));
   }
 
   if (!js.isLastInstruction)
@@ -99,20 +102,19 @@ void JitArm64::bx(UGeckoInstruction inst)
     return;
   }
 
-  gpr.Flush(FlushMode::Full, ARM64Reg::INVALID_REG);
-  fpr.Flush(FlushMode::Full, ARM64Reg::INVALID_REG);
+  gpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);
+  fpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);
 
   if (js.op->branchIsIdleLoop)
   {
-
-    if (WA == ARM64Reg::INVALID_REG)
+    if (WA == ARM64_REG_INVALID_REG)
       WA = gpr.GetScopedReg();
 
     // make idle loops go faster
-    ARM64Reg XA = EncodeRegTo64(WA);
+    ARM64Reg XA = common_arm64_encode_reg_to_64(WA);
 
-    MOVP2R(XA, ct_global_idle);
-    BLR(XA);
+    common_arm64_movp2r(&m_code.emit, XA, (const void*)ct_global_idle);
+    common_arm64_blr(&m_code.emit, XA);
     WA.Unlock();
 
     WriteExceptionExit(js.op->branchTo);
@@ -133,20 +135,20 @@ void JitArm64::bcx(UGeckoInstruction inst)
                                                     Arm64GPRCache::ScopedARM64Reg(WA.GetReg());
 
   {
-    FixupBranch pCTRDontBranch;
+    arm64_fixup_branch_t pCTRDontBranch;
     if ((inst.BO & BO_DONT_DECREMENT_FLAG) == 0)  // Decrement and test CTR
     {
-      LDR(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF_SPR(SPR_CTR));
-      SUBS(WA, WA, 1);
-      STR(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF_SPR(SPR_CTR));
+      common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF_SPR(SPR_CTR));
+      common_arm64_subs_imm(&m_code.emit, WA, WA, 1, false);
+      common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF_SPR(SPR_CTR));
 
       if (inst.BO & BO_BRANCH_IF_CTR_0)
-        pCTRDontBranch = B(CC_NEQ);
+        pCTRDontBranch = common_arm64_b_cc(&m_code.emit, CC_NEQ);
       else
-        pCTRDontBranch = B(CC_EQ);
+        pCTRDontBranch = common_arm64_b_cc(&m_code.emit, CC_EQ);
     }
 
-    FixupBranch pConditionDontBranch;
+    arm64_fixup_branch_t pConditionDontBranch;
 
     if ((inst.BO & BO_DONT_CHECK_CONDITION) == 0)  // Test a CR bit
     {
@@ -156,20 +158,20 @@ void JitArm64::bcx(UGeckoInstruction inst)
 
     if (inst.LK)
     {
-      MOVI2R(WA, js.compilerPC + 4);
-      STR(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF_SPR(SPR_LR));
+      common_arm64_movi2r(&m_code.emit, WA, js.compilerPC + 4);
+      common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF_SPR(SPR_LR));
     }
 
     gpr.Flush(FlushMode::MaintainState, WB);
-    fpr.Flush(FlushMode::MaintainState, ARM64Reg::INVALID_REG);
+    fpr.Flush(FlushMode::MaintainState, ARM64_REG_INVALID_REG);
 
     if (js.op->branchIsIdleLoop)
     {
       // make idle loops go faster
-      ARM64Reg XA = EncodeRegTo64(WA);
+      ARM64Reg XA = common_arm64_encode_reg_to_64(WA);
 
-      MOVP2R(XA, ct_global_idle);
-      BLR(XA);
+      common_arm64_movp2r(&m_code.emit, XA, (const void*)ct_global_idle);
+      common_arm64_blr(&m_code.emit, XA);
 
       WriteExceptionExit(js.op->branchTo);
     }
@@ -179,15 +181,15 @@ void JitArm64::bcx(UGeckoInstruction inst)
     }
 
     if ((inst.BO & BO_DONT_CHECK_CONDITION) == 0)
-      SetJumpTarget(pConditionDontBranch);
+      common_arm64_set_jump_target(&m_code.emit, pConditionDontBranch);
     if ((inst.BO & BO_DONT_DECREMENT_FLAG) == 0)
-      SetJumpTarget(pCTRDontBranch);
+      common_arm64_set_jump_target(&m_code.emit, pCTRDontBranch);
   }
 
   if (!analyzer.HasOption(PPCAnalyst::PPCAnalyzer::OPTION_CONDITIONAL_CONTINUE))
   {
     gpr.Flush(FlushMode::Full, WA);
-    fpr.Flush(FlushMode::Full, ARM64Reg::INVALID_REG);
+    fpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);
     WriteExit(js.compilerPC + 4);
   }
 }
@@ -209,21 +211,21 @@ void JitArm64::bcctrx(UGeckoInstruction inst)
   // BO_2 == 1z1zz -> b always
 
   // NPC = CTR & 0xfffffffc;
-  gpr.Flush(FlushMode::Full, ARM64Reg::INVALID_REG);
-  fpr.Flush(FlushMode::Full, ARM64Reg::INVALID_REG);
+  gpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);
+  fpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);
 
-  Arm64GPRCache::ScopedARM64Reg WB = ARM64Reg::INVALID_REG;
+  Arm64GPRCache::ScopedARM64Reg WB = ARM64_REG_INVALID_REG;
   if (inst.LK_3)
   {
     WB = gpr.GetScopedReg();
-    MOVI2R(WB, js.compilerPC + 4);
-    STR(IndexType::Unsigned, WB, PPC_REG, PPCSTATE_OFF_SPR(SPR_LR));
+    common_arm64_movi2r(&m_code.emit, WB, js.compilerPC + 4);
+    common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, WB, PPC_REG, PPCSTATE_OFF_SPR(SPR_LR));
   }
 
   auto WA = gpr.GetScopedReg();
 
-  LDR(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF_SPR(SPR_CTR));
-  AND(WA, WA, LogicalImm(~0x3, GPRSize::B32));
+  common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF_SPR(SPR_CTR));
+  common_arm64_and_imm(&m_code.emit, WA, WA, common_arm64_logical_imm(~0x3, ARM64_GPR_B32));
 
   WriteExit(WA, inst.LK_3, js.compilerPC + 4, WB);
 }
@@ -242,45 +244,45 @@ void JitArm64::bclrx(UGeckoInstruction inst)
     WB = gpr.GetScopedReg();
 
   {
-    FixupBranch pCTRDontBranch;
+    arm64_fixup_branch_t pCTRDontBranch;
     if ((inst.BO & BO_DONT_DECREMENT_FLAG) == 0)  // Decrement and test CTR
     {
-      LDR(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF_SPR(SPR_CTR));
-      SUBS(WA, WA, 1);
-      STR(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF_SPR(SPR_CTR));
+      common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF_SPR(SPR_CTR));
+      common_arm64_subs_imm(&m_code.emit, WA, WA, 1, false);
+      common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF_SPR(SPR_CTR));
 
       if (inst.BO & BO_BRANCH_IF_CTR_0)
-        pCTRDontBranch = B(CC_NEQ);
+        pCTRDontBranch = common_arm64_b_cc(&m_code.emit, CC_NEQ);
       else
-        pCTRDontBranch = B(CC_EQ);
+        pCTRDontBranch = common_arm64_b_cc(&m_code.emit, CC_EQ);
     }
 
-    FixupBranch pConditionDontBranch;
+    arm64_fixup_branch_t pConditionDontBranch;
     if ((inst.BO & BO_DONT_CHECK_CONDITION) == 0)  // Test a CR bit
     {
       pConditionDontBranch =
           JumpIfCRFieldBit(inst.BI >> 2, 3 - (inst.BI & 3), !(inst.BO_2 & BO_BRANCH_IF_TRUE));
     }
 
-    LDR(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF_SPR(SPR_LR));
-    AND(WA, WA, LogicalImm(~0x3, GPRSize::B32));
+    common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF_SPR(SPR_LR));
+    common_arm64_and_imm(&m_code.emit, WA, WA, common_arm64_logical_imm(~0x3, ARM64_GPR_B32));
 
     if (inst.LK)
     {
-      MOVI2R(WB, js.compilerPC + 4);
-      STR(IndexType::Unsigned, WB, PPC_REG, PPCSTATE_OFF_SPR(SPR_LR));
+      common_arm64_movi2r(&m_code.emit, WB, js.compilerPC + 4);
+      common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, WB, PPC_REG, PPCSTATE_OFF_SPR(SPR_LR));
     }
 
     gpr.Flush(conditional ? FlushMode::MaintainState : FlushMode::Full, WB);
-    fpr.Flush(conditional ? FlushMode::MaintainState : FlushMode::Full, ARM64Reg::INVALID_REG);
+    fpr.Flush(conditional ? FlushMode::MaintainState : FlushMode::Full, ARM64_REG_INVALID_REG);
 
     if (js.op->branchIsIdleLoop)
     {
       // make idle loops go faster
-      ARM64Reg XA = EncodeRegTo64(WA);
+      ARM64Reg XA = common_arm64_encode_reg_to_64(WA);
 
-      MOVP2R(XA, ct_global_idle);
-      BLR(XA);
+      common_arm64_movp2r(&m_code.emit, XA, (const void*)ct_global_idle);
+      common_arm64_blr(&m_code.emit, XA);
 
       WriteExceptionExit(js.op->branchTo);
     }
@@ -290,15 +292,15 @@ void JitArm64::bclrx(UGeckoInstruction inst)
     }
 
     if ((inst.BO & BO_DONT_CHECK_CONDITION) == 0)
-      SetJumpTarget(pConditionDontBranch);
+      common_arm64_set_jump_target(&m_code.emit, pConditionDontBranch);
     if ((inst.BO & BO_DONT_DECREMENT_FLAG) == 0)
-      SetJumpTarget(pCTRDontBranch);
+      common_arm64_set_jump_target(&m_code.emit, pCTRDontBranch);
   }
 
   if (!analyzer.HasOption(PPCAnalyst::PPCAnalyzer::OPTION_CONDITIONAL_CONTINUE))
   {
     gpr.Flush(FlushMode::Full, WA);
-    fpr.Flush(FlushMode::Full, ARM64Reg::INVALID_REG);
+    fpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);
     WriteExit(js.compilerPC + 4);
   }
 }

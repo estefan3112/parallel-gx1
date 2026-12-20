@@ -1016,10 +1016,10 @@ ifeq ($(HAVE_D3D),1)
 endif
 ifeq ($(ARCH_ARM64),1)
    DOLPHIN_SOURCES_C += \
+	$(CORE_DIR)/Source/Core/Common/Arm64Emitter.c \
 	$(CORE_DIR)/Source/Core/Common/ArmCPUDetect.c \
 	$(CORE_DIR)/Source/Core/Common/ArmFPURoundMode.c
    DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Common/Arm64Emitter.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoaderARM64.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/TextureDecoder_Generic.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/Jit.cpp \

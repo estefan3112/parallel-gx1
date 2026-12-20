@@ -15,26 +15,29 @@ enum class ComponentFormat;
 enum class ColorFormat;
 enum class CPArray : u8;
 
-class VertexLoaderARM64 : public VertexLoaderBase, public Arm64Gen::ARM64CodeBlock
+class VertexLoaderARM64 : public VertexLoaderBase
 {
 public:
   VertexLoaderARM64(const TVtxDesc& vtx_desc, const VAT& vtx_att);
+  ~VertexLoaderARM64()
+  {
+    if (m_code.region)
+      common_arm64_block_free_code_space(&m_code);
+  }
   /* from the class's pool (VertexLoaderPoolsCreate) */
   OBJECT_POOL_MEMBERS
 
   int RunVertices(const u8* src, u8* dst, int count);
 
 private:
+  arm64_code_block_t m_code{};
   u32 m_src_ofs = 0;
   u32 m_dst_ofs = 0;
-  Arm64Gen::FixupBranch m_skip_vertex;
-  Arm64Gen::ARM64FloatEmitter m_float_emit;
-  void GetVertexAddr(CPArray array, VertexComponentFormat attribute, Arm64Gen::ARM64Reg* reg,
-                     u32* offset);
+  arm64_fixup_branch_t m_skip_vertex;
+  void GetVertexAddr(CPArray array, VertexComponentFormat attribute, ARM64Reg* reg, u32* offset);
   void ReadVertex(VertexComponentFormat attribute, ComponentFormat format, int count_in,
                   int count_out, bool dequantize, u8 scaling_exponent,
-                  AttributeFormat* native_format, Arm64Gen::ARM64Reg reg, u32 offset);
-  void ReadColor(VertexComponentFormat attribute, ColorFormat format, Arm64Gen::ARM64Reg reg,
-                 u32 offset);
+                  AttributeFormat* native_format, ARM64Reg reg, u32 offset);
+  void ReadColor(VertexComponentFormat attribute, ColorFormat format, ARM64Reg reg, u32 offset);
   void GenerateVertexLoader();
 };

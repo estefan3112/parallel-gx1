@@ -19,28 +19,31 @@
 #include "Core/PowerPC/PPCTables.h"
 #include "Core/PowerPC/PowerPC.h"
 
-using namespace Arm64Gen;
 
 void JitArm64::SetFPRFIfNeeded(bool single, ARM64Reg reg)
 {
   if (!m_fprf || !js.op->wantsFPRF)
     return;
 
-  gpr.Lock(ARM64Reg::W0, ARM64Reg::W1, ARM64Reg::W2, ARM64Reg::W3, ARM64Reg::W4, ARM64Reg::W30);
+  gpr.Lock(ARM64_REG_W0, ARM64_REG_W1, ARM64_REG_W2, ARM64_REG_W3, ARM64_REG_W4, ARM64_REG_W30);
 
-  const ARM64Reg routine_input_reg = single ? ARM64Reg::W0 : ARM64Reg::X0;
-  if (IsVector(reg))
+  const ARM64Reg routine_input_reg = single ? ARM64_REG_W0 : ARM64_REG_X0;
+  if (common_arm64_is_vector(reg))
   {
-    m_float_emit.FMOV(routine_input_reg, single ? EncodeRegToSingle(reg) : EncodeRegToDouble(reg));
+    common_arm64_fp_fmov(&m_code.emit, routine_input_reg,
+                         single ? common_arm64_encode_reg_to_single(reg) :
+                                  common_arm64_encode_reg_to_double(reg),
+                         false);
   }
   else if (reg != routine_input_reg)
   {
-    MOV(routine_input_reg, reg);
+    common_arm64_mov(&m_code.emit, routine_input_reg, reg);
   }
 
-  BL(single ? GetAsmRoutines()->fprf_single : GetAsmRoutines()->fprf_double);
+  common_arm64_bl_to(&m_code.emit,
+                     single ? GetAsmRoutines()->fprf_single : GetAsmRoutines()->fprf_double);
 
-  gpr.Unlock(ARM64Reg::W0, ARM64Reg::W1, ARM64Reg::W2, ARM64Reg::W3, ARM64Reg::W4, ARM64Reg::W30);
+  gpr.Unlock(ARM64_REG_W0, ARM64_REG_W1, ARM64_REG_W2, ARM64_REG_W3, ARM64_REG_W4, ARM64_REG_W30);
 }
 
 // Emulate the odd truncation/rounding that the PowerPC does on the RHS operand before
@@ -48,15 +51,15 @@ void JitArm64::SetFPRFIfNeeded(bool single, ARM64Reg reg)
 // rounding to nearest as it does.
 void JitArm64::Force25BitPrecision(ARM64Reg output, ARM64Reg input)
 {
-  if (IsQuad(input))
+  if (common_arm64_is_quad(input))
   {
-    m_float_emit.URSHR(64, output, input, 28);
-    m_float_emit.SHL(64, output, output, 28);
+    common_arm64_fp_urshr_v(&m_code.emit, 64, output, input, 28);
+    common_arm64_fp_shl_v(&m_code.emit, 64, output, output, 28);
   }
   else
   {
-    m_float_emit.URSHR(output, input, 28);
-    m_float_emit.SHL(output, output, 28);
+    common_arm64_fp_urshr(&m_code.emit, output, input, 28);
+    common_arm64_fp_shl(&m_code.emit, output, output, 28);
   }
 }
 
@@ -95,7 +98,8 @@ void JitArm64::fp_arith(UGeckoInstruction inst)
   const RegType type_out = output_is_single ?
                                (single ? RegType::DuplicatedSingle : RegType::Duplicated) :
                                RegType::LowerPair;
-  const auto reg_encoder = single ? EncodeRegToSingle : EncodeRegToDouble;
+  const auto reg_encoder =
+      single ? common_arm64_encode_reg_to_single : common_arm64_encode_reg_to_double;
 
   const bool nonfused = nonfused_requested && !single;
   const bool error_free_transformation =
@@ -103,17 +107,17 @@ void JitArm64::fp_arith(UGeckoInstruction inst)
 
   if (error_free_transformation)
   {
-    gpr.Lock(ARM64Reg::W0, ARM64Reg::W1, ARM64Reg::W30);
-    fpr.Lock(ARM64Reg::Q0, ARM64Reg::Q1, ARM64Reg::Q2);
+    gpr.Lock(ARM64_REG_W0, ARM64_REG_W1, ARM64_REG_W30);
+    fpr.Lock(ARM64_REG_Q0, ARM64_REG_Q1, ARM64_REG_Q2);
   }
 
   const ARM64Reg VA = reg_encoder(fpr.R(a, type));
-  const ARM64Reg VB = use_b ? reg_encoder(fpr.R(b, type)) : ARM64Reg::INVALID_REG;
-  const ARM64Reg VC = use_c ? reg_encoder(fpr.R(c, type)) : ARM64Reg::INVALID_REG;
+  const ARM64Reg VB = use_b ? reg_encoder(fpr.R(b, type)) : ARM64_REG_INVALID_REG;
+  const ARM64Reg VC = use_c ? reg_encoder(fpr.R(c, type)) : ARM64_REG_INVALID_REG;
   const ARM64Reg VD = reg_encoder(fpr.RW(d, type_out));
 
   {
-    Arm64FPRCache::ScopedARM64Reg V0Q = ARM64Reg::INVALID_REG;
+    Arm64FPRCache::ScopedARM64Reg V0Q = ARM64_REG_INVALID_REG;
 
     ARM64Reg rounded_c_reg = VC;
     if (round_c)
@@ -126,10 +130,10 @@ void JitArm64::fp_arith(UGeckoInstruction inst)
     ARM64Reg nonfused_reg = VD;
     if (error_free_transformation)
     {
-      result_reg = reg_encoder(ARM64Reg::Q0);
-      nonfused_reg = reg_encoder(ARM64Reg::Q0);
+      result_reg = reg_encoder(ARM64_REG_Q0);
+      nonfused_reg = reg_encoder(ARM64_REG_Q0);
 
-      if (nonfused && V0Q == ARM64Reg::INVALID_REG)
+      if (nonfused && V0Q == ARM64_REG_INVALID_REG)
         V0Q = fpr.GetScopedReg();
     }
     else
@@ -138,14 +142,14 @@ void JitArm64::fp_arith(UGeckoInstruction inst)
           m_accurate_nans && (VD == VA || (use_b && VD == VB) || (use_c && VD == VC));
       if (preserve_d)
       {
-        if (V0Q == ARM64Reg::INVALID_REG)
+        if (V0Q == ARM64_REG_INVALID_REG)
           V0Q = fpr.GetScopedReg();
         result_reg = reg_encoder(V0Q);
         nonfused_reg = reg_encoder(V0Q);
       }
       else if (fma && nonfused && VD == VB)
       {
-        if (V0Q == ARM64Reg::INVALID_REG)
+        if (V0Q == ARM64_REG_INVALID_REG)
           V0Q = fpr.GetScopedReg();
         nonfused_reg = reg_encoder(V0Q);
       }
@@ -160,16 +164,16 @@ void JitArm64::fp_arith(UGeckoInstruction inst)
     switch (op5)
     {
     case 18:
-      m_float_emit.FDIV(result_reg, VA, VB);
+      common_arm64_fp_fdiv(&m_code.emit, result_reg, VA, VB);
       break;
     case 20:
-      m_float_emit.FSUB(result_reg, VA, VB);
+      common_arm64_fp_fsub(&m_code.emit, result_reg, VA, VB);
       break;
     case 21:
-      m_float_emit.FADD(result_reg, VA, VB);
+      common_arm64_fp_fadd(&m_code.emit, result_reg, VA, VB);
       break;
     case 25:
-      m_float_emit.FMUL(result_reg, VA, rounded_c_reg);
+      common_arm64_fp_fmul(&m_code.emit, result_reg, VA, rounded_c_reg);
       break;
     // While it may seem like PowerPC's nmadd/nmsub map to AArch64's nmadd/msub [sic],
     // the subtly different definitions affect how signed zeroes are handled.
@@ -179,24 +183,24 @@ void JitArm64::fp_arith(UGeckoInstruction inst)
     case 30:  // fnmsub: "D = -(A*C - B)" vs "Vd = -((-Va) + Vn*Vm)"
       if (nonfused)
       {
-        m_float_emit.FMUL(nonfused_reg, VA, rounded_c_reg);
-        m_float_emit.FSUB(result_reg, nonfused_reg, VB);
+        common_arm64_fp_fmul(&m_code.emit, nonfused_reg, VA, rounded_c_reg);
+        common_arm64_fp_fsub(&m_code.emit, result_reg, nonfused_reg, VB);
       }
       else
       {
-        m_float_emit.FNMSUB(result_reg, VA, rounded_c_reg, VB);
+        common_arm64_fp_fnmsub(&m_code.emit, result_reg, VA, rounded_c_reg, VB);
       }
       break;
     case 29:  // fmadd: "D = A*C + B" vs "Vd = Va + Vn*Vm"
     case 31:  // fnmadd: "D = -(A*C + B)" vs "Vd = -(Va + Vn*Vm)"
       if (nonfused)
       {
-        m_float_emit.FMUL(nonfused_reg, VA, rounded_c_reg);
-        m_float_emit.FADD(result_reg, nonfused_reg, VB);
+        common_arm64_fp_fmul(&m_code.emit, nonfused_reg, VA, rounded_c_reg);
+        common_arm64_fp_fadd(&m_code.emit, result_reg, nonfused_reg, VB);
       }
       else
       {
-        m_float_emit.FMADD(result_reg, VA, rounded_c_reg, VB);
+        common_arm64_fp_fmadd(&m_code.emit, result_reg, VA, rounded_c_reg, VB);
       }
       break;
     default:
@@ -204,19 +208,19 @@ void JitArm64::fp_arith(UGeckoInstruction inst)
       break;
     }
 
-    Common::SmallVector<FixupBranch, 4> nan_fixups;
-    FixupBranch nan_early_fixup;
+    Common::SmallVector<arm64_fixup_branch_t, 4> nan_fixups;
+    arm64_fixup_branch_t nan_early_fixup;
     bool has_nan_early_fixup = false;
     if (m_accurate_nans)
     {
       // Check if we need to handle NaNs
-      m_float_emit.FCMP(result_reg);
-      FixupBranch no_nan = B(CCFlags::CC_VC);
-      FixupBranch nan = B();
-      SetJumpTarget(no_nan);
+      common_arm64_fp_fcmp_zero(&m_code.emit, result_reg);
+      arm64_fixup_branch_t no_nan = common_arm64_b_cc(&m_code.emit, CCFlags::CC_VC);
+      arm64_fixup_branch_t nan = common_arm64_b(&m_code.emit);
+      common_arm64_set_jump_target(&m_code.emit, no_nan);
 
       SwitchToFarCode();
-      SetJumpTarget(nan);
+      common_arm64_set_jump_target(&m_code.emit, nan);
 
       Common::SmallVector<ARM64Reg, 3> inputs;
       inputs.push_back(VA);
@@ -232,27 +236,28 @@ void JitArm64::fp_arith(UGeckoInstruction inst)
       {
         const ARM64Reg input = inputs[i];
 
-        m_float_emit.FCMP(input);
-        FixupBranch skip = B(CCFlags::CC_VC);
+        common_arm64_fp_fcmp_zero(&m_code.emit, input);
+        arm64_fixup_branch_t skip = common_arm64_b_cc(&m_code.emit, CCFlags::CC_VC);
 
         // Make the NaN quiet
-        m_float_emit.FADD(VD, input, input);
+        common_arm64_fp_fadd(&m_code.emit, VD, input, input);
 
-        nan_fixups.push_back(B());
+        nan_fixups.push_back(common_arm64_b(&m_code.emit));
 
-        SetJumpTarget(skip);
+        common_arm64_set_jump_target(&m_code.emit, skip);
       }
 
       if (negate_result)
       {
         // If we have a NaN, we must not execute FNEG.
         if (result_reg != VD)
-          m_float_emit.MOV(EncodeRegToDouble(VD), EncodeRegToDouble(result_reg));
-        nan_fixups.push_back(B());
+          common_arm64_fp_mov(&m_code.emit, common_arm64_encode_reg_to_double(VD),
+                              common_arm64_encode_reg_to_double(result_reg));
+        nan_fixups.push_back(common_arm64_b(&m_code.emit));
       }
       else
       {
-        nan_early_fixup = B();
+        nan_early_fixup = common_arm64_b(&m_code.emit);
         has_nan_early_fixup = true;
       }
 
@@ -266,46 +271,49 @@ void JitArm64::fp_arith(UGeckoInstruction inst)
 
       // a' := s - b
       if (negate_b)
-        m_float_emit.FADD(ARM64Reg::D1, result_reg, VB);
+        common_arm64_fp_fadd(&m_code.emit, ARM64_REG_D1, result_reg, VB);
       else
-        m_float_emit.FSUB(ARM64Reg::D1, result_reg, VB);
+        common_arm64_fp_fsub(&m_code.emit, ARM64_REG_D1, result_reg, VB);
 
       // b' := s - a'
-      m_float_emit.FSUB(ARM64Reg::D2, result_reg, ARM64Reg::D1);
+      common_arm64_fp_fsub(&m_code.emit, ARM64_REG_D2, result_reg, ARM64_REG_D1);
 
       // da := a - a'
       if (nonfused)
       {
-        m_float_emit.FMUL(EncodeRegToDouble(V0Q), VA, rounded_c_reg);
-        m_float_emit.FSUB(ARM64Reg::D1, EncodeRegToDouble(V0Q), ARM64Reg::D1);
+        common_arm64_fp_fmul(&m_code.emit, common_arm64_encode_reg_to_double(V0Q), VA,
+                             rounded_c_reg);
+        common_arm64_fp_fsub(&m_code.emit, ARM64_REG_D1, common_arm64_encode_reg_to_double(V0Q),
+                             ARM64_REG_D1);
       }
       else
       {
-        m_float_emit.FNMSUB(ARM64Reg::D1, VA, rounded_c_reg, ARM64Reg::D1);
+        common_arm64_fp_fnmsub(&m_code.emit, ARM64_REG_D1, VA, rounded_c_reg, ARM64_REG_D1);
       }
 
       // db := b - b'
       // (Transformed into -db := b' - b)
       if (negate_b)
-        m_float_emit.FADD(ARM64Reg::D2, ARM64Reg::D2, VB);
+        common_arm64_fp_fadd(&m_code.emit, ARM64_REG_D2, ARM64_REG_D2, VB);
       else
-        m_float_emit.FSUB(ARM64Reg::D2, ARM64Reg::D2, VB);
+        common_arm64_fp_fsub(&m_code.emit, ARM64_REG_D2, ARM64_REG_D2, VB);
 
-      BL(GetAsmRoutines()->fmadds_eft);
+      common_arm64_bl_to(&m_code.emit, GetAsmRoutines()->fmadds_eft);
     }
 
     if (has_nan_early_fixup)
-      SetJumpTarget(nan_early_fixup);
+      common_arm64_set_jump_target(&m_code.emit, nan_early_fixup);
 
     // PowerPC's nmadd/nmsub perform rounding before the final negation, which is not the case
     // for any of AArch64's FMA instructions, so we negate using a separate instruction.
     if (negate_result)
-      m_float_emit.FNEG(VD, result_reg);
+      common_arm64_fp_fneg(&m_code.emit, VD, result_reg);
     else if (result_reg != VD)
-      m_float_emit.MOV(EncodeRegToDouble(VD), EncodeRegToDouble(result_reg));
+      common_arm64_fp_mov(&m_code.emit, common_arm64_encode_reg_to_double(VD),
+                          common_arm64_encode_reg_to_double(result_reg));
 
-    for (FixupBranch fixup : nan_fixups)
-      SetJumpTarget(fixup);
+    for (arm64_fixup_branch_t fixup : nan_fixups)
+      common_arm64_set_jump_target(&m_code.emit, fixup);
   }
 
   if (output_is_single)
@@ -317,12 +325,12 @@ void JitArm64::fp_arith(UGeckoInstruction inst)
   }
 
   if (error_free_transformation)
-    gpr.Unlock(ARM64Reg::W0, ARM64Reg::W1, ARM64Reg::W30);
+    gpr.Unlock(ARM64_REG_W0, ARM64_REG_W1, ARM64_REG_W30);
 
   SetFPRFIfNeeded(output_is_single, VD);
 
   if (error_free_transformation)
-    fpr.Unlock(ARM64Reg::Q0, ARM64Reg::Q1, ARM64Reg::Q2);
+    fpr.Unlock(ARM64_REG_Q0, ARM64_REG_Q1, ARM64_REG_Q2);
 }
 
 void JitArm64::fp_logic(UGeckoInstruction inst)
@@ -347,7 +355,8 @@ void JitArm64::fp_logic(UGeckoInstruction inst)
   if (packed)
   {
     const RegType type = single ? RegType::Single : RegType::Register;
-    const auto reg_encoder = single ? EncodeRegToDouble : EncodeRegToQuad;
+    const auto reg_encoder =
+        single ? common_arm64_encode_reg_to_double : common_arm64_encode_reg_to_quad;
 
     const ARM64Reg VB = reg_encoder(fpr.R(b, type));
     const ARM64Reg VD = reg_encoder(fpr.RW(d, type));
@@ -355,17 +364,17 @@ void JitArm64::fp_logic(UGeckoInstruction inst)
     switch (op10)
     {
     case 40:
-      m_float_emit.FNEG(size, VD, VB);
+      common_arm64_fp_fneg_v(&m_code.emit, size, VD, VB);
       break;
     case 72:
-      m_float_emit.ORR(VD, VB, VB);
+      common_arm64_fp_orr(&m_code.emit, VD, VB, VB);
       break;
     case 136:
-      m_float_emit.FABS(size, VD, VB);
-      m_float_emit.FNEG(size, VD, VD);
+      common_arm64_fp_fabs_v(&m_code.emit, size, VD, VB);
+      common_arm64_fp_fneg_v(&m_code.emit, size, VD, VD);
       break;
     case 264:
-      m_float_emit.FABS(size, VD, VB);
+      common_arm64_fp_fabs_v(&m_code.emit, size, VD, VB);
       break;
     default:
       ASSERT_MSG(DYNA_REC, 0, "fp_logic");
@@ -375,7 +384,8 @@ void JitArm64::fp_logic(UGeckoInstruction inst)
   else
   {
     const RegType type = single ? RegType::LowerPairSingle : RegType::LowerPair;
-    const auto reg_encoder = single ? EncodeRegToSingle : EncodeRegToDouble;
+    const auto reg_encoder =
+        single ? common_arm64_encode_reg_to_single : common_arm64_encode_reg_to_double;
 
     const ARM64Reg VB = fpr.R(b, type);
     const ARM64Reg VD = fpr.RW(d, type);
@@ -383,17 +393,17 @@ void JitArm64::fp_logic(UGeckoInstruction inst)
     switch (op10)
     {
     case 40:
-      m_float_emit.FNEG(reg_encoder(VD), reg_encoder(VB));
+      common_arm64_fp_fneg(&m_code.emit, reg_encoder(VD), reg_encoder(VB));
       break;
     case 72:
-      m_float_emit.INS(size, VD, 0, VB, 0);
+      common_arm64_fp_ins_elem(&m_code.emit, size, VD, 0, VB, 0);
       break;
     case 136:
-      m_float_emit.FABS(reg_encoder(VD), reg_encoder(VB));
-      m_float_emit.FNEG(reg_encoder(VD), reg_encoder(VD));
+      common_arm64_fp_fabs(&m_code.emit, reg_encoder(VD), reg_encoder(VB));
+      common_arm64_fp_fneg(&m_code.emit, reg_encoder(VD), reg_encoder(VD));
       break;
     case 264:
-      m_float_emit.FABS(reg_encoder(VD), reg_encoder(VB));
+      common_arm64_fp_fabs(&m_code.emit, reg_encoder(VD), reg_encoder(VB));
       break;
     default:
       ASSERT_MSG(DYNA_REC, 0, "fp_logic");
@@ -418,11 +428,13 @@ void JitArm64::fselx(UGeckoInstruction inst)
 
   const bool b_and_c_singles = fpr.IsSingle(b, true) && fpr.IsSingle(c, true);
   const RegType b_and_c_type = b_and_c_singles ? RegType::LowerPairSingle : RegType::LowerPair;
-  const auto b_and_c_reg_encoder = b_and_c_singles ? EncodeRegToSingle : EncodeRegToDouble;
+  const auto b_and_c_reg_encoder =
+      b_and_c_singles ? common_arm64_encode_reg_to_single : common_arm64_encode_reg_to_double;
 
   const bool a_single = fpr.IsSingle(a, true) && (b_and_c_singles || (a != b && a != c));
   const RegType a_type = a_single ? RegType::LowerPairSingle : RegType::LowerPair;
-  const auto a_reg_encoder = a_single ? EncodeRegToSingle : EncodeRegToDouble;
+  const auto a_reg_encoder =
+      a_single ? common_arm64_encode_reg_to_single : common_arm64_encode_reg_to_double;
 
   const ARM64Reg VA = fpr.R(a, a_type);
   const ARM64Reg VB = fpr.R(b, b_and_c_type);
@@ -435,9 +447,9 @@ void JitArm64::fselx(UGeckoInstruction inst)
 
   const ARM64Reg VD = fpr.RW(d, b_and_c_type);
 
-  m_float_emit.FCMPE(a_reg_encoder(VA));
-  m_float_emit.FCSEL(b_and_c_reg_encoder(VD), b_and_c_reg_encoder(VC), b_and_c_reg_encoder(VB),
-                     CC_GE);
+  common_arm64_fp_fcmpe_zero(&m_code.emit, a_reg_encoder(VA));
+  common_arm64_fp_fcsel(&m_code.emit, b_and_c_reg_encoder(VD), b_and_c_reg_encoder(VC),
+                        b_and_c_reg_encoder(VB), CC_GE);
 
   ASSERT_MSG(DYNA_REC, b_and_c_singles == (fpr.IsSingle(b, true) && fpr.IsSingle(c, true)),
              "Register allocation turned singles into doubles in the middle of fselx");
@@ -461,7 +473,8 @@ void JitArm64::frspx(UGeckoInstruction inst)
     const ARM64Reg VD = fpr.RW(d, RegType::DuplicatedSingle);
 
     if (b != d)
-      m_float_emit.FMOV(EncodeRegToSingle(VD), EncodeRegToSingle(VB));
+      common_arm64_fp_fmov(&m_code.emit, common_arm64_encode_reg_to_single(VD),
+                           common_arm64_encode_reg_to_single(VB), false);
 
     ASSERT_MSG(DYNA_REC, fpr.IsSingle(b, true),
                "Register allocation turned singles into doubles in the middle of frspx");
@@ -473,7 +486,8 @@ void JitArm64::frspx(UGeckoInstruction inst)
     const ARM64Reg VB = fpr.R(b, RegType::LowerPair);
     const ARM64Reg VD = fpr.RW(d, RegType::DuplicatedSingle);
 
-    m_float_emit.FCVT(32, 64, EncodeRegToDouble(VD), EncodeRegToDouble(VB));
+    common_arm64_fp_fcvt(&m_code.emit, 32, 64, common_arm64_encode_reg_to_double(VD),
+                         common_arm64_encode_reg_to_double(VB));
 
     SetFPRFIfNeeded(true, VD);
   }
@@ -502,8 +516,10 @@ void JitArm64::FloatCompare(UGeckoInstruction inst, bool upper)
   const bool singles = fpr.IsSingle(a, !upper) && fpr.IsSingle(b, !upper) && !input_ftz_workaround;
   const RegType lower_type = singles ? RegType::LowerPairSingle : RegType::LowerPair;
   const RegType upper_type = singles ? RegType::Single : RegType::Register;
-  const auto reg_encoder = singles ? EncodeRegToSingle : EncodeRegToDouble;
-  const auto paired_reg_encoder = singles ? EncodeRegToDouble : EncodeRegToQuad;
+  const auto reg_encoder =
+      singles ? common_arm64_encode_reg_to_single : common_arm64_encode_reg_to_double;
+  const auto paired_reg_encoder =
+      singles ? common_arm64_encode_reg_to_double : common_arm64_encode_reg_to_quad;
 
   const bool upper_a = upper && !js.op->fprIsDuplicated[a];
   const bool upper_b = upper && !js.op->fprIsDuplicated[b];
@@ -513,12 +529,13 @@ void JitArm64::FloatCompare(UGeckoInstruction inst, bool upper)
   gpr.BindCRToRegister(crf, false);
   const ARM64Reg XA = gpr.CR(crf);
 
-  Arm64GPRCache::ScopedARM64Reg fpscr_reg = ARM64Reg::INVALID_REG;
+  Arm64GPRCache::ScopedARM64Reg fpscr_reg = ARM64_REG_INVALID_REG;
   if (fprf)
   {
     fpscr_reg = gpr.GetScopedReg();
-    LDR(IndexType::Unsigned, fpscr_reg, PPC_REG, PPCSTATE_OFF(fpscr));
-    AND(fpscr_reg, fpscr_reg, LogicalImm(~FPCC_MASK, GPRSize::B32));
+    common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, fpscr_reg, PPC_REG, PPCSTATE_OFF(fpscr));
+    common_arm64_and_imm(&m_code.emit, fpscr_reg, fpscr_reg,
+                         common_arm64_logical_imm(~FPCC_MASK, ARM64_GPR_B32));
   }
 
   {
@@ -527,7 +544,8 @@ void JitArm64::FloatCompare(UGeckoInstruction inst, bool upper)
     if (upper_a)
     {
       V0Q = fpr.GetScopedReg();
-      m_float_emit.DUP(singles ? 32 : 64, paired_reg_encoder(V0Q), paired_reg_encoder(VA), 1);
+      common_arm64_fp_dup_elem(&m_code.emit, singles ? 32 : 64, paired_reg_encoder(V0Q),
+                               paired_reg_encoder(VA), 1);
       VA = reg_encoder(V0Q);
     }
     if (upper_b)
@@ -539,66 +557,71 @@ void JitArm64::FloatCompare(UGeckoInstruction inst, bool upper)
       else
       {
         V1Q = fpr.GetScopedReg();
-        m_float_emit.DUP(singles ? 32 : 64, paired_reg_encoder(V1Q), paired_reg_encoder(VB), 1);
+        common_arm64_fp_dup_elem(&m_code.emit, singles ? 32 : 64, paired_reg_encoder(V1Q),
+                                 paired_reg_encoder(VB), 1);
         VB = reg_encoder(V1Q);
       }
     }
 
-    m_float_emit.FCMP(VA, VB);
+    common_arm64_fp_fcmp(&m_code.emit, VA, VB);
   }
 
-  FixupBranch pNaN, pLesser, pGreater;
-  FixupBranch continue1, continue2, continue3;
+  arm64_fixup_branch_t pNaN, pLesser, pGreater;
+  arm64_fixup_branch_t continue1, continue2, continue3;
 
   if (a != b)
   {
     // if B > A goto Greater's jump target
-    pGreater = B(CC_GT);
+    pGreater = common_arm64_b_cc(&m_code.emit, CC_GT);
     // if B < A, goto Lesser's jump target
-    pLesser = B(CC_MI);
+    pLesser = common_arm64_b_cc(&m_code.emit, CC_MI);
   }
 
-  pNaN = B(CC_VS);
+  pNaN = common_arm64_b_cc(&m_code.emit, CC_VS);
 
   // A == B
-  MOVI2R(XA, 0);
+  common_arm64_movi2r(&m_code.emit, XA, 0);
   if (fprf)
-    ORR(fpscr_reg, fpscr_reg, LogicalImm(PowerPC::CR_EQ << FPRF_SHIFT, GPRSize::B32));
+    common_arm64_orr_imm(&m_code.emit, fpscr_reg, fpscr_reg,
+                         common_arm64_logical_imm(PowerPC::CR_EQ << FPRF_SHIFT, ARM64_GPR_B32));
 
-  continue1 = B();
+  continue1 = common_arm64_b(&m_code.emit);
 
-  SetJumpTarget(pNaN);
-  MOVI2R(XA, ~(1ULL << PowerPC::CR_EMU_LT_BIT));
+  common_arm64_set_jump_target(&m_code.emit, pNaN);
+  common_arm64_movi2r(&m_code.emit, XA, ~(1ULL << PowerPC::CR_EMU_LT_BIT));
   if (fprf)
-    ORR(fpscr_reg, fpscr_reg, LogicalImm(PowerPC::CR_SO << FPRF_SHIFT, GPRSize::B32));
+    common_arm64_orr_imm(&m_code.emit, fpscr_reg, fpscr_reg,
+                         common_arm64_logical_imm(PowerPC::CR_SO << FPRF_SHIFT, ARM64_GPR_B32));
 
   if (a != b)
   {
-    continue2 = B();
+    continue2 = common_arm64_b(&m_code.emit);
 
-    SetJumpTarget(pGreater);
-    MOVI2R(XA, 1);
+    common_arm64_set_jump_target(&m_code.emit, pGreater);
+    common_arm64_movi2r(&m_code.emit, XA, 1);
     if (fprf)
-      ORR(fpscr_reg, fpscr_reg, LogicalImm(PowerPC::CR_GT << FPRF_SHIFT, GPRSize::B32));
+      common_arm64_orr_imm(&m_code.emit, fpscr_reg, fpscr_reg,
+                           common_arm64_logical_imm(PowerPC::CR_GT << FPRF_SHIFT, ARM64_GPR_B32));
 
-    continue3 = B();
+    continue3 = common_arm64_b(&m_code.emit);
 
-    SetJumpTarget(pLesser);
-    MOVI2R(XA, ~(1ULL << PowerPC::CR_EMU_SO_BIT));
+    common_arm64_set_jump_target(&m_code.emit, pLesser);
+    common_arm64_movi2r(&m_code.emit, XA, ~(1ULL << PowerPC::CR_EMU_SO_BIT));
     if (fprf)
-      ORR(fpscr_reg, fpscr_reg, LogicalImm(PowerPC::CR_LT << FPRF_SHIFT, GPRSize::B32));
+      common_arm64_orr_imm(&m_code.emit, fpscr_reg, fpscr_reg,
+                           common_arm64_logical_imm(PowerPC::CR_LT << FPRF_SHIFT, ARM64_GPR_B32));
 
-    SetJumpTarget(continue2);
-    SetJumpTarget(continue3);
+    common_arm64_set_jump_target(&m_code.emit, continue2);
+    common_arm64_set_jump_target(&m_code.emit, continue3);
   }
-  SetJumpTarget(continue1);
+  common_arm64_set_jump_target(&m_code.emit, continue1);
 
   ASSERT_MSG(DYNA_REC, singles == (fpr.IsSingle(a, true) && fpr.IsSingle(b, true)),
              "Register allocation turned singles into doubles in the middle of fcmpX");
 
   if (fprf)
   {
-    STR(IndexType::Unsigned, fpscr_reg, PPC_REG, PPCSTATE_OFF(fpscr));
+    common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, fpscr_reg, PPC_REG, PPCSTATE_OFF(fpscr));
   }
 }
 
@@ -636,19 +659,25 @@ void JitArm64::fctiwx(UGeckoInstruction inst)
 
     if (is_fctiwzx)
     {
-      m_float_emit.FCVTS(EncodeRegToSingle(VD), EncodeRegToSingle(VB), RoundingMode::Z);
+      common_arm64_fp_fcvts(&m_code.emit, common_arm64_encode_reg_to_single(VD),
+                            common_arm64_encode_reg_to_single(VB), ARM64_ROUND_Z);
     }
     else
     {
-      m_float_emit.FRINTI(EncodeRegToSingle(VD), EncodeRegToSingle(VB));
-      m_float_emit.FCVTS(EncodeRegToSingle(VD), EncodeRegToSingle(VD), RoundingMode::Z);
+      common_arm64_fp_frinti(&m_code.emit, common_arm64_encode_reg_to_single(VD),
+                             common_arm64_encode_reg_to_single(VB));
+      common_arm64_fp_fcvts(&m_code.emit, common_arm64_encode_reg_to_single(VD),
+                            common_arm64_encode_reg_to_single(VD), ARM64_ROUND_Z);
     }
 
     // Generate 0xFFF8'0000'0000'0000ULL
-    m_float_emit.MOVI(64, EncodeRegToDouble(V0), 0xFFFF'0000'0000'0000ULL);
-    m_float_emit.BIC(16, EncodeRegToDouble(V0), 0x7);
+    common_arm64_fp_movi(&m_code.emit, 64, common_arm64_encode_reg_to_double(V0),
+                         0xFFFF'0000'0000'0000ULL, 0);
+    common_arm64_fp_bic_imm(&m_code.emit, 16, common_arm64_encode_reg_to_double(V0), 0x7, 0);
 
-    m_float_emit.ORR(EncodeRegToDouble(VD), EncodeRegToDouble(VD), EncodeRegToDouble(V0));
+    common_arm64_fp_orr(&m_code.emit, common_arm64_encode_reg_to_double(VD),
+                        common_arm64_encode_reg_to_double(VD),
+                        common_arm64_encode_reg_to_double(V0));
   }
   else
   {
@@ -656,16 +685,20 @@ void JitArm64::fctiwx(UGeckoInstruction inst)
 
     if (is_fctiwzx)
     {
-      m_float_emit.FCVTS(WA, EncodeRegToDouble(VB), RoundingMode::Z);
+      common_arm64_fp_fcvts(&m_code.emit, WA, common_arm64_encode_reg_to_double(VB), ARM64_ROUND_Z);
     }
     else
     {
-      m_float_emit.FRINTI(EncodeRegToDouble(VD), EncodeRegToDouble(VB));
-      m_float_emit.FCVTS(WA, EncodeRegToDouble(VD), RoundingMode::Z);
+      common_arm64_fp_frinti(&m_code.emit, common_arm64_encode_reg_to_double(VD),
+                             common_arm64_encode_reg_to_double(VB));
+      common_arm64_fp_fcvts(&m_code.emit, WA, common_arm64_encode_reg_to_double(VD), ARM64_ROUND_Z);
     }
 
-    ORR(EncodeRegTo64(WA), EncodeRegTo64(WA), LogicalImm(0xFFF8'0000'0000'0000ULL, GPRSize::B64));
-    m_float_emit.FMOV(EncodeRegToDouble(VD), EncodeRegTo64(WA));
+    common_arm64_orr_imm(&m_code.emit, common_arm64_encode_reg_to_64(WA),
+                         common_arm64_encode_reg_to_64(WA),
+                         common_arm64_logical_imm(0xFFF8'0000'0000'0000ULL, ARM64_GPR_B64));
+    common_arm64_fp_fmov(&m_code.emit, common_arm64_encode_reg_to_double(VD),
+                         common_arm64_encode_reg_to_64(WA), false);
   }
 
   ASSERT_MSG(DYNA_REC, b == d || single == fpr.IsSingle(b, true),
@@ -681,24 +714,24 @@ void JitArm64::fresx(UGeckoInstruction inst)
 
   const u32 b = inst.FB;
   const u32 d = inst.FD;
-  fpr.Lock(ARM64Reg::Q0);
+  fpr.Lock(ARM64_REG_Q0);
 
   const ARM64Reg VB = fpr.R(b, RegType::LowerPair);
   const ARM64Reg VD = fpr.RW(d, RegType::Duplicated);
 
-  gpr.Lock(ARM64Reg::W0, ARM64Reg::W1, ARM64Reg::W2, ARM64Reg::W3, ARM64Reg::W4, ARM64Reg::W30);
+  gpr.Lock(ARM64_REG_W0, ARM64_REG_W1, ARM64_REG_W2, ARM64_REG_W3, ARM64_REG_W4, ARM64_REG_W30);
 
-  m_float_emit.FMOV(ARM64Reg::X1, EncodeRegToDouble(VB));
-  m_float_emit.FRECPE(ARM64Reg::D0, EncodeRegToDouble(VB));
+  common_arm64_fp_fmov(&m_code.emit, ARM64_REG_X1, common_arm64_encode_reg_to_double(VB), false);
+  common_arm64_fp_frecpe(&m_code.emit, ARM64_REG_D0, common_arm64_encode_reg_to_double(VB));
 
-  BL(GetAsmRoutines()->fres);
+  common_arm64_bl_to(&m_code.emit, GetAsmRoutines()->fres);
 
-  m_float_emit.FMOV(EncodeRegToDouble(VD), ARM64Reg::X0);
+  common_arm64_fp_fmov(&m_code.emit, common_arm64_encode_reg_to_double(VD), ARM64_REG_X0, false);
 
-  SetFPRFIfNeeded(false, ARM64Reg::X0);
+  SetFPRFIfNeeded(false, ARM64_REG_X0);
 
-  gpr.Unlock(ARM64Reg::W0, ARM64Reg::W1, ARM64Reg::W2, ARM64Reg::W3, ARM64Reg::W4, ARM64Reg::W30);
-  fpr.Unlock(ARM64Reg::Q0);
+  gpr.Unlock(ARM64_REG_W0, ARM64_REG_W1, ARM64_REG_W2, ARM64_REG_W3, ARM64_REG_W4, ARM64_REG_W30);
+  fpr.Unlock(ARM64_REG_Q0);
 }
 
 void JitArm64::frsqrtex(UGeckoInstruction inst)
@@ -711,24 +744,24 @@ void JitArm64::frsqrtex(UGeckoInstruction inst)
   const u32 b = inst.FB;
   const u32 d = inst.FD;
 
-  fpr.Lock(ARM64Reg::Q0);
+  fpr.Lock(ARM64_REG_Q0);
 
   const ARM64Reg VB = fpr.R(b, RegType::LowerPair);
   const ARM64Reg VD = fpr.RW(d, RegType::LowerPair);
 
-  gpr.Lock(ARM64Reg::W0, ARM64Reg::W1, ARM64Reg::W2, ARM64Reg::W3, ARM64Reg::W30);
+  gpr.Lock(ARM64_REG_W0, ARM64_REG_W1, ARM64_REG_W2, ARM64_REG_W3, ARM64_REG_W30);
 
-  m_float_emit.FMOV(ARM64Reg::X1, EncodeRegToDouble(VB));
-  m_float_emit.FRSQRTE(ARM64Reg::D0, EncodeRegToDouble(VB));
+  common_arm64_fp_fmov(&m_code.emit, ARM64_REG_X1, common_arm64_encode_reg_to_double(VB), false);
+  common_arm64_fp_frsqrte(&m_code.emit, ARM64_REG_D0, common_arm64_encode_reg_to_double(VB));
 
-  BL(GetAsmRoutines()->frsqrte);
+  common_arm64_bl_to(&m_code.emit, GetAsmRoutines()->frsqrte);
 
-  m_float_emit.FMOV(EncodeRegToDouble(VD), ARM64Reg::X0);
+  common_arm64_fp_fmov(&m_code.emit, common_arm64_encode_reg_to_double(VD), ARM64_REG_X0, false);
 
-  SetFPRFIfNeeded(false, ARM64Reg::X0);
+  SetFPRFIfNeeded(false, ARM64_REG_X0);
 
-  gpr.Unlock(ARM64Reg::W0, ARM64Reg::W1, ARM64Reg::W2, ARM64Reg::W3, ARM64Reg::W30);
-  fpr.Unlock(ARM64Reg::Q0);
+  gpr.Unlock(ARM64_REG_W0, ARM64_REG_W1, ARM64_REG_W2, ARM64_REG_W3, ARM64_REG_W30);
+  fpr.Unlock(ARM64_REG_Q0);
 }
 
 // Since the following float conversion functions are used in non-arithmetic PPC float
@@ -739,43 +772,49 @@ void JitArm64::ConvertDoubleToSingleLower(size_t guest_reg, ARM64Reg dest_reg, A
 {
   if (js.fpr_is_store_safe[guest_reg] && js.op->fprIsSingle[guest_reg])
   {
-    m_float_emit.FCVT(32, 64, EncodeRegToDouble(dest_reg), EncodeRegToDouble(src_reg));
+    common_arm64_fp_fcvt(&m_code.emit, 32, 64, common_arm64_encode_reg_to_double(dest_reg),
+                         common_arm64_encode_reg_to_double(src_reg));
     return;
   }
 
   FlushCarry();
 
   const BitSet32 gpr_saved = gpr.GetCallerSavedUsed() & BitSet32{0, 1, 2, 3, 30};
-  ABI_PushRegisters(gpr_saved);
+  common_arm64_abi_push_registers(&m_code.emit, gpr_saved.m_val);
 
-  m_float_emit.FMOV(ARM64Reg::X0, EncodeRegToDouble(src_reg));
-  BL(cdts);
-  m_float_emit.FMOV(EncodeRegToSingle(dest_reg), ARM64Reg::W1);
+  common_arm64_fp_fmov(&m_code.emit, ARM64_REG_X0, common_arm64_encode_reg_to_double(src_reg),
+                       false);
+  common_arm64_bl_to(&m_code.emit, cdts);
+  common_arm64_fp_fmov(&m_code.emit, common_arm64_encode_reg_to_single(dest_reg), ARM64_REG_W1,
+                       false);
 
-  ABI_PopRegisters(gpr_saved);
+  common_arm64_abi_pop_registers(&m_code.emit, gpr_saved.m_val, 0);
 }
 
 void JitArm64::ConvertDoubleToSinglePair(size_t guest_reg, ARM64Reg dest_reg, ARM64Reg src_reg)
 {
   if (js.fpr_is_store_safe[guest_reg] && js.op->fprIsSingle[guest_reg])
   {
-    m_float_emit.FCVTN(32, EncodeRegToDouble(dest_reg), EncodeRegToDouble(src_reg));
+    common_arm64_fp_fcvtn(&m_code.emit, 32, common_arm64_encode_reg_to_double(dest_reg),
+                          common_arm64_encode_reg_to_double(src_reg));
     return;
   }
 
   FlushCarry();
 
   const BitSet32 gpr_saved = gpr.GetCallerSavedUsed() & BitSet32{0, 1, 2, 3, 30};
-  ABI_PushRegisters(gpr_saved);
+  common_arm64_abi_push_registers(&m_code.emit, gpr_saved.m_val);
 
-  m_float_emit.FMOV(ARM64Reg::X0, EncodeRegToDouble(src_reg));
-  BL(cdts);
-  m_float_emit.UMOV(64, ARM64Reg::X0, src_reg, 1);
-  m_float_emit.FMOV(EncodeRegToSingle(dest_reg), ARM64Reg::W1);
-  BL(cdts);
-  m_float_emit.INS(32, dest_reg, 1, ARM64Reg::W1);
+  common_arm64_fp_fmov(&m_code.emit, ARM64_REG_X0, common_arm64_encode_reg_to_double(src_reg),
+                       false);
+  common_arm64_bl_to(&m_code.emit, cdts);
+  common_arm64_fp_umov(&m_code.emit, 64, ARM64_REG_X0, src_reg, 1);
+  common_arm64_fp_fmov(&m_code.emit, common_arm64_encode_reg_to_single(dest_reg), ARM64_REG_W1,
+                       false);
+  common_arm64_bl_to(&m_code.emit, cdts);
+  common_arm64_fp_ins(&m_code.emit, 32, dest_reg, 1, ARM64_REG_W1);
 
-  ABI_PopRegisters(gpr_saved);
+  common_arm64_abi_pop_registers(&m_code.emit, gpr_saved.m_val, 0);
 }
 
 void JitArm64::ConvertSingleToDoubleLower(size_t guest_reg, ARM64Reg dest_reg, ARM64Reg src_reg,
@@ -785,7 +824,8 @@ void JitArm64::ConvertSingleToDoubleLower(size_t guest_reg, ARM64Reg dest_reg, A
 
   if (js.fpr_is_store_safe[guest_reg])
   {
-    m_float_emit.FCVT(64, 32, EncodeRegToDouble(dest_reg), EncodeRegToDouble(src_reg));
+    common_arm64_fp_fcvt(&m_code.emit, 64, 32, common_arm64_encode_reg_to_double(dest_reg),
+                         common_arm64_encode_reg_to_double(src_reg));
     return;
   }
 
@@ -796,47 +836,51 @@ void JitArm64::ConvertSingleToDoubleLower(size_t guest_reg, ARM64Reg dest_reg, A
   // Do we know that the input isn't NaN, and that the input isn't denormal or FPCR.FZ is not set?
   // (This check unfortunately also catches zeroes)
 
-  FixupBranch fast;
-  if (scratch_reg != ARM64Reg::INVALID_REG)
+  arm64_fixup_branch_t fast;
+  if (scratch_reg != ARM64_REG_INVALID_REG)
   {
-    m_float_emit.FABS(EncodeRegToSingle(scratch_reg), EncodeRegToSingle(src_reg));
-    m_float_emit.FCMP(EncodeRegToSingle(scratch_reg));
-    fast = B(CCFlags::CC_GT);
+    common_arm64_fp_fabs(&m_code.emit, common_arm64_encode_reg_to_single(scratch_reg),
+                         common_arm64_encode_reg_to_single(src_reg));
+    common_arm64_fp_fcmp_zero(&m_code.emit, common_arm64_encode_reg_to_single(scratch_reg));
+    fast = common_arm64_b_cc(&m_code.emit, CCFlags::CC_GT);
 
     if (switch_to_farcode)
     {
-      FixupBranch slow = B();
+      arm64_fixup_branch_t slow = common_arm64_b(&m_code.emit);
 
       SwitchToFarCode();
-      SetJumpTarget(slow);
+      common_arm64_set_jump_target(&m_code.emit, slow);
     }
   }
 
   // If no (or if we don't have a scratch register), call the bit-exact routine
 
   const BitSet32 gpr_saved = gpr.GetCallerSavedUsed() & BitSet32{0, 1, 2, 3, 4, 30};
-  ABI_PushRegisters(gpr_saved);
+  common_arm64_abi_push_registers(&m_code.emit, gpr_saved.m_val);
 
-  m_float_emit.FMOV(ARM64Reg::W0, EncodeRegToSingle(src_reg));
-  BL(cstd);
-  m_float_emit.FMOV(EncodeRegToDouble(dest_reg), ARM64Reg::X1);
+  common_arm64_fp_fmov(&m_code.emit, ARM64_REG_W0, common_arm64_encode_reg_to_single(src_reg),
+                       false);
+  common_arm64_bl_to(&m_code.emit, cstd);
+  common_arm64_fp_fmov(&m_code.emit, common_arm64_encode_reg_to_double(dest_reg), ARM64_REG_X1,
+                       false);
 
-  ABI_PopRegisters(gpr_saved);
+  common_arm64_abi_pop_registers(&m_code.emit, gpr_saved.m_val, 0);
 
   // If yes, do a fast conversion with FCVT
 
-  if (scratch_reg != ARM64Reg::INVALID_REG)
+  if (scratch_reg != ARM64_REG_INVALID_REG)
   {
-    FixupBranch continue1 = B();
+    arm64_fixup_branch_t continue1 = common_arm64_b(&m_code.emit);
 
     if (switch_to_farcode)
       SwitchToNearCode();
 
-    SetJumpTarget(fast);
+    common_arm64_set_jump_target(&m_code.emit, fast);
 
-    m_float_emit.FCVT(64, 32, EncodeRegToDouble(dest_reg), EncodeRegToDouble(src_reg));
+    common_arm64_fp_fcvt(&m_code.emit, 64, 32, common_arm64_encode_reg_to_double(dest_reg),
+                         common_arm64_encode_reg_to_double(src_reg));
 
-    SetJumpTarget(continue1);
+    common_arm64_set_jump_target(&m_code.emit, continue1);
   }
 }
 
@@ -847,7 +891,8 @@ void JitArm64::ConvertSingleToDoublePair(size_t guest_reg, ARM64Reg dest_reg, AR
 
   if (js.fpr_is_store_safe[guest_reg])
   {
-    m_float_emit.FCVTL(64, EncodeRegToDouble(dest_reg), EncodeRegToDouble(src_reg));
+    common_arm64_fp_fcvtl(&m_code.emit, 64, common_arm64_encode_reg_to_double(dest_reg),
+                          common_arm64_encode_reg_to_double(src_reg));
     return;
   }
 
@@ -858,61 +903,66 @@ void JitArm64::ConvertSingleToDoublePair(size_t guest_reg, ARM64Reg dest_reg, AR
   // Do we know that neither input is NaN, and that neither input is denormal or FPCR.FZ is not set?
   // (This check unfortunately also catches zeroes)
 
-  FixupBranch fast;
-  if (scratch_reg != ARM64Reg::INVALID_REG)
+  arm64_fixup_branch_t fast;
+  if (scratch_reg != ARM64_REG_INVALID_REG)
   {
     // Set each 32-bit element of scratch_reg to 0x0000'0000 or 0xFFFF'FFFF depending on whether
     // the absolute value of the corresponding element in src_reg compares greater than 0
-    m_float_emit.MOVI(64, EncodeRegToDouble(scratch_reg), 0);
-    m_float_emit.FACGT(32, EncodeRegToDouble(scratch_reg), EncodeRegToDouble(src_reg),
-                       EncodeRegToDouble(scratch_reg));
+    common_arm64_fp_movi(&m_code.emit, 64, common_arm64_encode_reg_to_double(scratch_reg), 0, 0);
+    common_arm64_fp_facgt(&m_code.emit, 32, common_arm64_encode_reg_to_double(scratch_reg),
+                          common_arm64_encode_reg_to_double(src_reg),
+                          common_arm64_encode_reg_to_double(scratch_reg));
 
     // 0x0000'0000'0000'0000 (zero)     -> 0x0000'0000'0000'0000 (zero)
     // 0x0000'0000'FFFF'FFFF (denormal) -> 0xFF00'0000'FFFF'FFFF (normal)
     // 0xFFFF'FFFF'0000'0000 (NaN)      -> 0x00FF'FFFF'0000'0000 (normal)
     // 0xFFFF'FFFF'FFFF'FFFF (NaN)      -> 0xFFFF'FFFF'FFFF'FFFF (NaN)
-    m_float_emit.INS(8, EncodeRegToDouble(scratch_reg), 7, EncodeRegToDouble(scratch_reg), 0);
+    common_arm64_fp_ins_elem(&m_code.emit, 8, common_arm64_encode_reg_to_double(scratch_reg), 7,
+                             common_arm64_encode_reg_to_double(scratch_reg), 0);
 
     // Is scratch_reg a NaN (0xFFFF'FFFF'FFFF'FFFF)?
-    m_float_emit.FCMP(EncodeRegToDouble(scratch_reg));
-    fast = B(CCFlags::CC_VS);
+    common_arm64_fp_fcmp_zero(&m_code.emit, common_arm64_encode_reg_to_double(scratch_reg));
+    fast = common_arm64_b_cc(&m_code.emit, CCFlags::CC_VS);
 
     if (switch_to_farcode)
     {
-      FixupBranch slow = B();
+      arm64_fixup_branch_t slow = common_arm64_b(&m_code.emit);
 
       SwitchToFarCode();
-      SetJumpTarget(slow);
+      common_arm64_set_jump_target(&m_code.emit, slow);
     }
   }
 
   // If no (or if we don't have a scratch register), call the bit-exact routine
 
   const BitSet32 gpr_saved = gpr.GetCallerSavedUsed() & BitSet32{0, 1, 2, 3, 4, 30};
-  ABI_PushRegisters(gpr_saved);
+  common_arm64_abi_push_registers(&m_code.emit, gpr_saved.m_val);
 
-  m_float_emit.FMOV(ARM64Reg::W0, EncodeRegToSingle(src_reg));
-  BL(cstd);
-  m_float_emit.UMOV(32, ARM64Reg::W0, src_reg, 1);
-  m_float_emit.FMOV(EncodeRegToDouble(dest_reg), ARM64Reg::X1);
-  BL(cstd);
-  m_float_emit.INS(64, dest_reg, 1, ARM64Reg::X1);
+  common_arm64_fp_fmov(&m_code.emit, ARM64_REG_W0, common_arm64_encode_reg_to_single(src_reg),
+                       false);
+  common_arm64_bl_to(&m_code.emit, cstd);
+  common_arm64_fp_umov(&m_code.emit, 32, ARM64_REG_W0, src_reg, 1);
+  common_arm64_fp_fmov(&m_code.emit, common_arm64_encode_reg_to_double(dest_reg), ARM64_REG_X1,
+                       false);
+  common_arm64_bl_to(&m_code.emit, cstd);
+  common_arm64_fp_ins(&m_code.emit, 64, dest_reg, 1, ARM64_REG_X1);
 
-  ABI_PopRegisters(gpr_saved);
+  common_arm64_abi_pop_registers(&m_code.emit, gpr_saved.m_val, 0);
 
   // If yes, do a fast conversion with FCVTL
 
-  if (scratch_reg != ARM64Reg::INVALID_REG)
+  if (scratch_reg != ARM64_REG_INVALID_REG)
   {
-    FixupBranch continue1 = B();
+    arm64_fixup_branch_t continue1 = common_arm64_b(&m_code.emit);
 
     if (switch_to_farcode)
       SwitchToNearCode();
 
-    SetJumpTarget(fast);
-    m_float_emit.FCVTL(64, EncodeRegToDouble(dest_reg), EncodeRegToDouble(src_reg));
+    common_arm64_set_jump_target(&m_code.emit, fast);
+    common_arm64_fp_fcvtl(&m_code.emit, 64, common_arm64_encode_reg_to_double(dest_reg),
+                          common_arm64_encode_reg_to_double(src_reg));
 
-    SetJumpTarget(continue1);
+    common_arm64_set_jump_target(&m_code.emit, continue1);
   }
 }
 

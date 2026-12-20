@@ -23,7 +23,6 @@
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
 
-using namespace Arm64Gen;
 
 void JitArm64::DoBacktrace(uintptr_t access_address, SContext* ctx)
 {
@@ -71,8 +70,8 @@ void JitArm64::EmitBackpatchRoutine(u32 flags, MemAccessMode mode, ARM64Reg RS, 
   const bool emit_slow_access = mode != MemAccessMode::AlwaysFastAccess;
 
   bool in_far_code = false;
-  const u8* fast_access_start = GetCodePtr();
-  FixupBranch slow_access_fixup;
+  const u8* fast_access_start = common_arm64_get_code_ptr(&m_code.emit);
+  arm64_fixup_branch_t slow_access_fixup;
   bool has_slow_access_fixup = false;
 
   if (emit_fast_access)
@@ -82,28 +81,30 @@ void JitArm64::EmitBackpatchRoutine(u32 flags, MemAccessMode mode, ARM64Reg RS, 
 
     if (!jo.fastmem)
     {
-      const ARM64Reg temp = emitting_routine ? ARM64Reg::W3 : ARM64Reg::W30;
+      const ARM64Reg temp = emitting_routine ? ARM64_REG_W3 : ARM64_REG_W30;
 
-      memory_base = EncodeRegTo64(temp);
-      memory_offset = ARM64Reg::W0;
+      memory_base = common_arm64_encode_reg_to_64(temp);
+      memory_offset = ARM64_REG_W0;
 
-      LSR(temp, addr, PowerPC::BAT_INDEX_SHIFT);
-      LDR(memory_base, MEM_REG, ArithOption(temp, true));
+      common_arm64_lsr(&m_code.emit, temp, addr, PowerPC::BAT_INDEX_SHIFT);
+      common_arm64_ldr_reg(&m_code.emit, memory_base, MEM_REG,
+                           common_arm64_arith_option(temp, true));
 
       if (emit_slow_access)
       {
-        FixupBranch pass = CBNZ(memory_base);
-        slow_access_fixup = B();
+        arm64_fixup_branch_t pass = common_arm64_cbnz(&m_code.emit, memory_base);
+        slow_access_fixup = common_arm64_b(&m_code.emit);
         has_slow_access_fixup = true;
-        SetJumpTarget(pass);
+        common_arm64_set_jump_target(&m_code.emit, pass);
       }
 
-      AND(memory_offset, addr, LogicalImm(PowerPC::BAT_PAGE_SIZE - 1, GPRSize::B64));
+      common_arm64_and_imm(&m_code.emit, memory_offset, addr,
+                           common_arm64_logical_imm(PowerPC::BAT_PAGE_SIZE - 1, ARM64_GPR_B64));
     }
     else if (emit_slow_access && emitting_routine)
     {
-      const ARM64Reg temp1 = flags & BackPatchInfo::FLAG_STORE ? ARM64Reg::W1 : ARM64Reg::W3;
-      const ARM64Reg temp2 = ARM64Reg::W0;
+      const ARM64Reg temp1 = flags & BackPatchInfo::FLAG_STORE ? ARM64_REG_W1 : ARM64_REG_W3;
+      const ARM64Reg temp2 = ARM64_REG_W0;
 
       slow_access_fixup = CheckIfSafeAddress(addr, temp1, temp2);
       has_slow_access_fixup = true;
@@ -111,51 +112,60 @@ void JitArm64::EmitBackpatchRoutine(u32 flags, MemAccessMode mode, ARM64Reg RS, 
 
     if ((flags & BackPatchInfo::FLAG_STORE) && (flags & BackPatchInfo::FLAG_FLOAT))
     {
-      ARM64Reg temp = ARM64Reg::D0;
-      temp = ByteswapBeforeStore(this, &m_float_emit, temp, EncodeRegToDouble(RS), flags, true);
+      ARM64Reg temp = ARM64_REG_D0;
+      temp = ByteswapBeforeStore(&m_code.emit, temp, common_arm64_encode_reg_to_double(RS), flags,
+                                 true);
 
-      m_float_emit.STR(access_size, temp, memory_base, memory_offset);
+      common_arm64_fp_str_reg(&m_code.emit, access_size, temp, memory_base,
+                              common_arm64_arith_option(memory_offset, false));
     }
     else if ((flags & BackPatchInfo::FLAG_LOAD) && (flags & BackPatchInfo::FLAG_FLOAT))
     {
-      m_float_emit.LDR(access_size, EncodeRegToDouble(RS), memory_base, memory_offset);
+      common_arm64_fp_ldr_reg(&m_code.emit, access_size, common_arm64_encode_reg_to_double(RS),
+                              memory_base, common_arm64_arith_option(memory_offset, false));
 
-      ByteswapAfterLoad(this, &m_float_emit, EncodeRegToDouble(RS), EncodeRegToDouble(RS), flags,
-                        true, false);
+      ByteswapAfterLoad(&m_code.emit, common_arm64_encode_reg_to_double(RS),
+                        common_arm64_encode_reg_to_double(RS), flags, true, false);
     }
     else if (flags & BackPatchInfo::FLAG_STORE)
     {
-      ARM64Reg temp = ARM64Reg::W1;
-      temp = ByteswapBeforeStore(this, &m_float_emit, temp, RS, flags, true);
+      ARM64Reg temp = ARM64_REG_W1;
+      temp = ByteswapBeforeStore(&m_code.emit, temp, RS, flags, true);
 
       if (flags & BackPatchInfo::FLAG_SIZE_32)
-        STR(temp, memory_base, memory_offset);
+        common_arm64_str_reg(&m_code.emit, temp, memory_base,
+                             common_arm64_arith_option(memory_offset, false));
       else if (flags & BackPatchInfo::FLAG_SIZE_16)
-        STRH(temp, memory_base, memory_offset);
+        common_arm64_strh_reg(&m_code.emit, temp, memory_base,
+                              common_arm64_arith_option(memory_offset, false));
       else
-        STRB(temp, memory_base, memory_offset);
+        common_arm64_strb_reg(&m_code.emit, temp, memory_base,
+                              common_arm64_arith_option(memory_offset, false));
     }
     else if (flags & BackPatchInfo::FLAG_ZERO_256)
     {
       // This literally only stores 32bytes of zeros to the target address
-      ARM64Reg temp = ARM64Reg::X30;
-      ADD(temp, memory_base, memory_offset);
-      STP(IndexType::Signed, ARM64Reg::ZR, ARM64Reg::ZR, temp, 0);
-      STP(IndexType::Signed, ARM64Reg::ZR, ARM64Reg::ZR, temp, 16);
+      ARM64Reg temp = ARM64_REG_X30;
+      common_arm64_add(&m_code.emit, temp, memory_base, memory_offset);
+      common_arm64_stp(&m_code.emit, ARM64_INDEX_SIGNED, ARM64_REG_ZR, ARM64_REG_ZR, temp, 0);
+      common_arm64_stp(&m_code.emit, ARM64_INDEX_SIGNED, ARM64_REG_ZR, ARM64_REG_ZR, temp, 16);
     }
     else
     {
       if (flags & BackPatchInfo::FLAG_SIZE_32)
-        LDR(RS, memory_base, memory_offset);
+        common_arm64_ldr_reg(&m_code.emit, RS, memory_base,
+                             common_arm64_arith_option(memory_offset, false));
       else if (flags & BackPatchInfo::FLAG_SIZE_16)
-        LDRH(RS, memory_base, memory_offset);
+        common_arm64_ldrh_reg(&m_code.emit, RS, memory_base,
+                              common_arm64_arith_option(memory_offset, false));
       else if (flags & BackPatchInfo::FLAG_SIZE_8)
-        LDRB(RS, memory_base, memory_offset);
+        common_arm64_ldrb_reg(&m_code.emit, RS, memory_base,
+                              common_arm64_arith_option(memory_offset, false));
 
-      ByteswapAfterLoad(this, &m_float_emit, RS, RS, flags, true, false);
+      ByteswapAfterLoad(&m_code.emit, RS, RS, flags, true, false);
     }
   }
-  const u8* fast_access_end = GetCodePtr();
+  const u8* fast_access_end = common_arm64_get_code_ptr(&m_code.emit);
 
   if (emit_slow_access)
   {
@@ -170,16 +180,16 @@ void JitArm64::EmitBackpatchRoutine(u32 flags, MemAccessMode mode, ARM64Reg RS, 
       {
         FastmemArea* fastmem_area = &m_fault_to_handler[fast_access_end];
         fastmem_area->fast_access_code = fast_access_start;
-        fastmem_area->slow_access_code = GetCodePtr();
+        fastmem_area->slow_access_code = common_arm64_get_code_ptr(&m_code.emit);
       }
     }
 
     if (has_slow_access_fixup)
-      SetJumpTarget(slow_access_fixup);
+      common_arm64_set_jump_target(&m_code.emit, slow_access_fixup);
 
-    const ARM64Reg temp_gpr = ARM64Reg::W1;
-    const int temp_gpr_index = DecodeReg(temp_gpr);
-    const ARM64Reg temp_fpr = fprs_to_push[0] ? ARM64Reg::INVALID_REG : ARM64Reg::Q0;
+    const ARM64Reg temp_gpr = ARM64_REG_W1;
+    const int temp_gpr_index = common_arm64_decode_reg(temp_gpr);
+    const ARM64Reg temp_fpr = fprs_to_push[0] ? ARM64_REG_INVALID_REG : ARM64_REG_Q0;
 
     BitSet32 gprs_to_push_early = {};
     if (memcheck)
@@ -194,26 +204,26 @@ void JitArm64::EmitBackpatchRoutine(u32 flags, MemAccessMode mode, ARM64Reg RS, 
     if ((gprs_to_push & gprs_to_push_early).Count() & 1)
       gprs_to_push_early[30] = true;
 
-    ABI_PushRegisters(gprs_to_push & gprs_to_push_early);
-    ABI_PushRegisters(gprs_to_push & ~gprs_to_push_early);
-    m_float_emit.ABI_PushRegisters(fprs_to_push, ARM64Reg::X30);
+    common_arm64_abi_push_registers(&m_code.emit, (gprs_to_push & gprs_to_push_early).m_val);
+    common_arm64_abi_push_registers(&m_code.emit, (gprs_to_push & ~gprs_to_push_early).m_val);
+    common_arm64_fp_abi_push_registers(&m_code.emit, fprs_to_push.m_val, ARM64_REG_X30);
 
     // In the case of JitAsm routines, the state we want to store here isn't known
     // when compiling the routine, so the caller has to store it themselves.
     if (!emitting_routine)
-      FlushPPCStateBeforeSlowAccess(ARM64Reg::W30);
+      FlushPPCStateBeforeSlowAccess(ARM64_REG_W30);
 
     if (flags & BackPatchInfo::FLAG_STORE)
     {
       ARM64Reg src_reg = RS;
-      const ARM64Reg dst_reg = access_size == 64 ? ARM64Reg::X1 : ARM64Reg::W1;
+      const ARM64Reg dst_reg = access_size == 64 ? ARM64_REG_X1 : ARM64_REG_W1;
 
       if (flags & BackPatchInfo::FLAG_FLOAT)
       {
         if (access_size == 64)
-          m_float_emit.FMOV(dst_reg, EncodeRegToDouble(RS));
+          common_arm64_fp_fmov(&m_code.emit, dst_reg, common_arm64_encode_reg_to_double(RS), false);
         else
-          m_float_emit.FMOV(dst_reg, EncodeRegToSingle(RS));
+          common_arm64_fp_fmov(&m_code.emit, dst_reg, common_arm64_encode_reg_to_single(RS), false);
 
         src_reg = dst_reg;
       }
@@ -221,7 +231,7 @@ void JitArm64::EmitBackpatchRoutine(u32 flags, MemAccessMode mode, ARM64Reg RS, 
       if (flags & BackPatchInfo::FLAG_PAIR)
       {
         // Compensate for the Write_ functions swapping the whole write instead of each pair
-        SwapPairs(this, dst_reg, src_reg, flags);
+        SwapPairs(&m_code.emit, dst_reg, src_reg, flags);
         src_reg = dst_reg;
       }
 
@@ -229,42 +239,63 @@ void JitArm64::EmitBackpatchRoutine(u32 flags, MemAccessMode mode, ARM64Reg RS, 
 
       if (access_size == 64)
       {
-        ABI_CallFunction(reverse ? &mmu_write_u64_swap_from_jit : &mmu_write_u64_from_jit, &m_mmu,
-                         src_reg, ARM64Reg::W2);
+        common_arm64_abi_call_function3(
+            &m_code.emit,
+            (const void*)(reverse ? &mmu_write_u64_swap_from_jit : &mmu_write_u64_from_jit),
+            common_arm64_arg_ptr(&m_mmu), common_arm64_arg_reg(src_reg),
+            common_arm64_arg_reg(ARM64_REG_W2));
       }
       else if (access_size == 32)
       {
-        ABI_CallFunction(reverse ? &mmu_write_u32_swap_from_jit : &mmu_write_u32_from_jit, &m_mmu,
-                         src_reg, ARM64Reg::W2);
+        common_arm64_abi_call_function3(
+            &m_code.emit,
+            (const void*)(reverse ? &mmu_write_u32_swap_from_jit : &mmu_write_u32_from_jit),
+            common_arm64_arg_ptr(&m_mmu), common_arm64_arg_reg(src_reg),
+            common_arm64_arg_reg(ARM64_REG_W2));
       }
       else if (access_size == 16)
       {
-        ABI_CallFunction(reverse ? &mmu_write_u16_swap_from_jit : &mmu_write_u16_from_jit, &m_mmu,
-                         src_reg, ARM64Reg::W2);
+        common_arm64_abi_call_function3(
+            &m_code.emit,
+            (const void*)(reverse ? &mmu_write_u16_swap_from_jit : &mmu_write_u16_from_jit),
+            common_arm64_arg_ptr(&m_mmu), common_arm64_arg_reg(src_reg),
+            common_arm64_arg_reg(ARM64_REG_W2));
       }
       else
       {
-        ABI_CallFunction(&mmu_write_u8_from_jit, &m_mmu, src_reg, ARM64Reg::W2);
+        common_arm64_abi_call_function3(&m_code.emit, (const void*)(&mmu_write_u8_from_jit),
+                                        common_arm64_arg_ptr(&m_mmu), common_arm64_arg_reg(src_reg),
+                                        common_arm64_arg_reg(ARM64_REG_W2));
       }
     }
     else if (flags & BackPatchInfo::FLAG_ZERO_256)
     {
-      ABI_CallFunction(&mmu_clear_dcache_line_from_jit, &m_mmu, ARM64Reg::W1);
+      common_arm64_abi_call_function2(&m_code.emit, (const void*)(&mmu_clear_dcache_line_from_jit),
+                                      common_arm64_arg_ptr(&m_mmu),
+                                      common_arm64_arg_reg(ARM64_REG_W1));
     }
     else
     {
       if (access_size == 64)
-        ABI_CallFunction(&mmu_read_u64_from_jit, &m_mmu, ARM64Reg::W1);
+        common_arm64_abi_call_function2(&m_code.emit, (const void*)(&mmu_read_u64_from_jit),
+                                        common_arm64_arg_ptr(&m_mmu),
+                                        common_arm64_arg_reg(ARM64_REG_W1));
       else if (access_size == 32)
-        ABI_CallFunction(&mmu_read_u32_from_jit, &m_mmu, ARM64Reg::W1);
+        common_arm64_abi_call_function2(&m_code.emit, (const void*)(&mmu_read_u32_from_jit),
+                                        common_arm64_arg_ptr(&m_mmu),
+                                        common_arm64_arg_reg(ARM64_REG_W1));
       else if (access_size == 16)
-        ABI_CallFunction(&mmu_read_u16_from_jit, &m_mmu, ARM64Reg::W1);
+        common_arm64_abi_call_function2(&m_code.emit, (const void*)(&mmu_read_u16_from_jit),
+                                        common_arm64_arg_ptr(&m_mmu),
+                                        common_arm64_arg_reg(ARM64_REG_W1));
       else
-        ABI_CallFunction(&mmu_read_u8_from_jit, &m_mmu, ARM64Reg::W1);
+        common_arm64_abi_call_function2(&m_code.emit, (const void*)(&mmu_read_u8_from_jit),
+                                        common_arm64_arg_ptr(&m_mmu),
+                                        common_arm64_arg_reg(ARM64_REG_W1));
     }
 
-    m_float_emit.ABI_PopRegisters(fprs_to_push, ARM64Reg::X30);
-    ABI_PopRegisters(gprs_to_push & ~gprs_to_push_early);
+    common_arm64_fp_abi_pop_registers(&m_code.emit, fprs_to_push.m_val, ARM64_REG_X30);
+    common_arm64_abi_pop_registers(&m_code.emit, (gprs_to_push & ~gprs_to_push_early).m_val, 0);
 
     if (memcheck)
     {
@@ -276,43 +307,43 @@ void JitArm64::EmitBackpatchRoutine(u32 flags, MemAccessMode mode, ARM64Reg RS, 
 
     if (flags & BackPatchInfo::FLAG_LOAD)
     {
-      ARM64Reg src_reg = access_size == 64 ? ARM64Reg::X0 : ARM64Reg::W0;
+      ARM64Reg src_reg = access_size == 64 ? ARM64_REG_X0 : ARM64_REG_W0;
 
       if (flags & BackPatchInfo::FLAG_PAIR)
       {
         // Compensate for the Read_ functions swapping the whole read instead of each pair
         const ARM64Reg dst_reg = flags & BackPatchInfo::FLAG_FLOAT ? src_reg : RS;
-        SwapPairs(this, dst_reg, src_reg, flags);
+        SwapPairs(&m_code.emit, dst_reg, src_reg, flags);
         src_reg = dst_reg;
       }
 
       if (flags & BackPatchInfo::FLAG_FLOAT)
       {
         if (access_size == 64)
-          m_float_emit.FMOV(EncodeRegToDouble(RS), src_reg);
+          common_arm64_fp_fmov(&m_code.emit, common_arm64_encode_reg_to_double(RS), src_reg, false);
         else
-          m_float_emit.FMOV(EncodeRegToSingle(RS), src_reg);
+          common_arm64_fp_fmov(&m_code.emit, common_arm64_encode_reg_to_single(RS), src_reg, false);
 
         src_reg = RS;
       }
 
-      ByteswapAfterLoad(this, &m_float_emit, RS, src_reg, flags, false, false);
+      ByteswapAfterLoad(&m_code.emit, RS, src_reg, flags, false, false);
     }
 
-    ABI_PopRegisters(gprs_to_push & gprs_to_push_early);
+    common_arm64_abi_pop_registers(&m_code.emit, (gprs_to_push & gprs_to_push_early).m_val, 0);
   }
 
   if (in_far_code)
   {
     if (has_slow_access_fixup)
     {
-      FixupBranch done = B();
+      arm64_fixup_branch_t done = common_arm64_b(&m_code.emit);
       SwitchToNearCode();
-      SetJumpTarget(done);
+      common_arm64_set_jump_target(&m_code.emit, done);
     }
     else
     {
-      RET(ARM64Reg::X30);
+      common_arm64_ret(&m_code.emit, ARM64_REG_X30);
       SwitchToNearCode();
     }
   }
@@ -322,8 +353,8 @@ void JitArm64::FlushPPCStateBeforeSlowAccess(ARM64Reg temp_gpr)
 {
   // PC is used for profiling where to insert gather pipe
   // interrupt checks, and printing accurate PC locations in debug logs.
-  MOVI2R(temp_gpr, js.compilerPC);
-  STR(IndexType::Unsigned, temp_gpr, PPC_REG, PPCSTATE_OFF(pc));
+  common_arm64_movi2r(&m_code.emit, temp_gpr, js.compilerPC);
+  common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, temp_gpr, PPC_REG, PPCSTATE_OFF(pc));
 }
 
 bool JitArm64::HandleFastmemFault(SContext* ctx)
@@ -342,19 +373,20 @@ bool JitArm64::HandleFastmemFault(SContext* ctx)
   if (pc < fastmem_area_start)
     return false;
 
-  const Common::ScopedJITPageWriteAndNoExecute enable_jit_page_writes(GetRegionPtr());
-  ARM64XEmitter emitter(const_cast<u8*>(fastmem_area_start), const_cast<u8*>(fastmem_area_end));
+  const Common::ScopedJITPageWriteAndNoExecute enable_jit_page_writes(m_code.region);
+  arm64_emitter_t emitter =
+      common_arm64_emitter(const_cast<u8*>(fastmem_area_start), const_cast<u8*>(fastmem_area_end));
 
-  emitter.SetWritableRegionDiff(GetWritableRegionDiff());
+  emitter.writable_region_diff = m_code.writable_region_diff;
 
-  emitter.BL(slow_handler_iter->second.slow_access_code);
+  common_arm64_bl_to(&emitter, slow_handler_iter->second.slow_access_code);
 
-  while (emitter.GetCodePtr() < fastmem_area_end)
-    emitter.NOP();
+  while (common_arm64_get_code_ptr(&emitter) < fastmem_area_end)
+    common_arm64_nop(&emitter);
 
   m_fault_to_handler.erase(slow_handler_iter);
 
-  emitter.FlushIcache();
+  common_arm64_flush_icache(&emitter);
 
   ctx->CTX_PC = reinterpret_cast<std::uintptr_t>(fastmem_area_start);
   return true;
