@@ -50,7 +50,8 @@ bool CEXIETHERNET::XLinkNetworkInterface::Activate()
   const auto size = u32(cmd.length());
   memmove(buffer, cmd.c_str(), size);
 
-  DEBUG_LOG(SP1, "SendCommandPayload %x\n%s", size, ArrayToString(buffer, size, 0x10).c_str());
+  DEBUG_LOG(SP1, "SendCommandPayload %x\n%s", size,
+            common_array_to_string(buffer, size, 0x10, true).str);
 
   if (net_udp_sendto(m_fd, buffer, size, m_recipient_ip, m_dest_port) < 0)
   {
@@ -77,7 +78,8 @@ void CEXIETHERNET::XLinkNetworkInterface::Deactivate()
   u8 buffer[255] = {};
   memmove(buffer, cmd.c_str(), size);
 
-  DEBUG_LOG(SP1, "SendCommandPayload %x\n%s", size, ArrayToString(buffer, size, 0x10).c_str());
+  DEBUG_LOG(SP1, "SendCommandPayload %x\n%s", size,
+            common_array_to_string(buffer, size, 0x10, true).str);
 
   if (net_udp_sendto(m_fd, buffer, size, m_recipient_ip, m_dest_port) < 0)
   {
@@ -215,7 +217,7 @@ void CEXIETHERNET::XLinkNetworkInterface::ReadThreadHandler(void* data)
           memmove(buffer, cmd.data(), size);
 
           DEBUG_LOG(SP1, "SendCommandPayload %x\n%s", size,
-                    ArrayToString(buffer, size, 0x10).c_str());
+                    common_array_to_string(buffer, size, 0x10, true).str);
 
           if (net_udp_sendto(self->m_fd, buffer, size, self->m_recipient_ip,
                              self->m_dest_port) < 0)

@@ -23,12 +23,15 @@ namespace InputProfile
 {
 std::vector<std::string> GetProfilesFromSetting(const std::string& setting, const std::string& root)
 {
-  const auto& setting_choices = SplitString(setting, ',');
-
   std::vector<std::string> result;
-  for (const std::string& setting_choice : setting_choices)
+  const char* setting_choice;
+  size_t setting_choice_length;
+  size_t split_pos = 0;
+  while (common_string_split_next(setting.data(), setting.size(), ',', &split_pos, &setting_choice,
+                                  &setting_choice_length))
   {
-    const std::string path = root + std::string(StripWhitespace(setting_choice));
+    setting_choice = common_string_strip_whitespace(setting_choice, &setting_choice_length);
+    const std::string path = root + std::string(setting_choice, setting_choice_length);
     if (common_file_is_directory(path.c_str()))
     {
       path_list_t files_under_directory;

@@ -556,7 +556,7 @@ void MagneticCardReader::ReadCardFile()
     }
 
     DEBUG_LOG(SERIALINTERFACE_CARD, "ReadCardFile: track:%u data:%s", track_num,
-              HexDump(track_data.data, sizeof(track_data.data)).c_str());
+              common_hex_dump(track_data.data, sizeof(track_data.data)).str);
   }
   rfile_close(file);
 }
@@ -586,7 +586,7 @@ void MagneticCardReader::WriteCardFile()
     }
 
     DEBUG_LOG(SERIALINTERFACE_CARD, "WriteCardFile: track:%" PRIu64 " data:%s", (u64)track_num,
-              HexDump(track_data.data, sizeof(track_data.data)).c_str());
+              common_hex_dump(track_data.data, sizeof(track_data.data)).str);
 
     // FYI: Our simple file format assumes contiguously filled tracks.
     // I don't think games ever just skip the 2nd track,
@@ -680,7 +680,7 @@ void MagneticCardReader::Update()
 
 bool MagneticCardReader::ReceivePacket(const u8* packet, std::size_t size)
 {
-  DEBUG_LOG(SERIALINTERFACE_CARD, "ReceivePacket: %s", HexDump(packet, size).c_str());
+  DEBUG_LOG(SERIALINTERFACE_CARD, "ReceivePacket: %s", common_hex_dump(packet, size).str);
 
   if (size < 6)
   {

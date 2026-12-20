@@ -124,9 +124,10 @@ static thread_local bool tls_is_gpu_thread = false;
 // Formatted stop message
 std::string StopMessage(bool main_thread, std::string_view message)
 {
-  return StringFromFormat("Stop [%s %d]\t%.*s", main_thread ? "Main Thread" : "Video Thread",
-                          common_current_thread_id(), static_cast<int>(message.size()),
-                          message.data());
+  char text[256];
+  snprintf(text, sizeof(text), "Stop [%s %d]\t%.*s", main_thread ? "Main Thread" : "Video Thread",
+           common_current_thread_id(), static_cast<int>(message.size()), message.data());
+  return text;
 }
 
 void DisplayMessage(const char* format, ...)

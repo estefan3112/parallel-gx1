@@ -154,6 +154,8 @@ void EndpointDescriptor::Swap()
 
 std::string Device::GetErrorName(const int error_code) const
 {
-  return StringFromFormat("unknown error %d", error_code);
+  char text[64];
+  snprintf(text, sizeof(text), "unknown error %d", error_code);
+  return text;
 }
 }  // namespace IOS::HLE::USB

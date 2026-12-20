@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "InputCommon/ControlReference/ExpressionParser.h"
+#include "Common/ValueText.h"
 
 #include <algorithm>
 #include <cassert>
@@ -549,7 +550,7 @@ private:
 static ParseResult MakeLiteralExpression(const Token& token)
 {
   ControlState val{};
-  if (TryParse(std::string(token.Data()), &val))
+  if (common_value_parse_double(std::string(token.Data()).c_str(), &val))
     return ParseResult::MakeSuccessfulResult(new LiteralReal(val));
   else
     return ParseResult::MakeErrorResult();

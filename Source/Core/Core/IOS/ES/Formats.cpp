@@ -363,13 +363,15 @@ std::string TMDReader::GetGameID() const
   size_t i;
   for (i = 0; i < sizeof(game_id); i++)
   {
-    if (!Common::IsAlnum(game_id[i]))
+    if (!common_char_is_alnum(game_id[i]))
       break;
   }
   if (i == sizeof(game_id))
     return std::string(game_id, sizeof(game_id));
 
-  return StringFromFormat("%016" PRIx64, (u64)GetTitleId());
+  char text[64];
+  snprintf(text, sizeof(text), "%016" PRIx64, (u64)GetTitleId());
+  return text;
 }
 
 std::string TMDReader::GetGameTDBID() const
@@ -378,13 +380,15 @@ std::string TMDReader::GetGameTDBID() const
   size_t i;
   for (i = 0; i < 4; i++)
   {
-    if (!Common::IsAlnum(static_cast<char>(begin[i])))
+    if (!common_char_is_alnum(static_cast<char>(begin[i])))
       break;
   }
   if (i == 4)
     return std::string(reinterpret_cast<const char*>(begin), 4);
 
-  return StringFromFormat("%016" PRIx64, (u64)GetTitleId());
+  char text[64];
+  snprintf(text, sizeof(text), "%016" PRIx64, (u64)GetTitleId());
+  return text;
 }
 
 u16 TMDReader::GetNumContents() const

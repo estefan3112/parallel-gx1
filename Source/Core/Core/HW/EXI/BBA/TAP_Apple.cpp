@@ -48,7 +48,7 @@ bool CEXIETHERNET::TAPNetworkInterface::IsActivated()
 
 bool CEXIETHERNET::TAPNetworkInterface::SendFrame(const u8* frame, u32 size)
 {
-  INFO_LOG(SP1, "SendFrame %u\n%s", size, ArrayToString(frame, size, 0x10).c_str());
+  INFO_LOG(SP1, "SendFrame %u\n%s", size, common_array_to_string(frame, size, 0x10, true).str);
 
   const int written_bytes = write(fd, frame, size);
   if (u32(written_bytes) != size)
@@ -87,7 +87,7 @@ void CEXIETHERNET::TAPNetworkInterface::ReadThreadHandler(void* data)
     else if (self->readEnabled.IsSet())
     {
       INFO_LOG(SP1, "Read data: %s",
-               ArrayToString(self->m_eth_ref->mRecvBuffer, read_bytes, 0x10).c_str());
+               common_array_to_string(self->m_eth_ref->mRecvBuffer, read_bytes, 0x10, true).str);
       self->m_eth_ref->mRecvBufferLength = read_bytes;
       self->m_eth_ref->RecvHandlePacket();
     }

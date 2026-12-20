@@ -170,10 +170,21 @@ ReturnCode ESCore::VerifySign(const u8* hash, size_t hash_size, const u8* ecc_si
     return ES_UNKNOWN_ISSUER;
   const ES::CertReader ap{certs_bytes + ap_offset, certs_size - ap_offset};
 
-  const auto ap_issuers = SplitString(ap.GetIssuer(), '-');
+  // The last of the issuers, which '-' separates, when there is more than one
+  const std::string ap_issuer = ap.GetIssuer();
+  const char* piece = nullptr;
+  size_t piece_length = 0;
+  size_t split_pos = 0;
+  size_t ap_issuer_count = 0;
+  while (common_string_split_next(ap_issuer.data(), ap_issuer.size(), '-', &split_pos, &piece,
+                                  &piece_length))
+  {
+    ap_issuer_count++;
+  }
+  const std::string ng_name(piece ? piece : "", piece_length);
   size_t ng_offset;
-  if (ap_issuers.size() <= 1 ||
-      !ES::FindCertInChain(certs_bytes, certs_size, ap_issuers.back().c_str(), &ng_offset))
+  if (ap_issuer_count <= 1 ||
+      !ES::FindCertInChain(certs_bytes, certs_size, ng_name.c_str(), &ng_offset))
   {
     return ES_UNKNOWN_ISSUER;
   }

@@ -215,8 +215,10 @@ IPCReply ESDevice::GetTitleDirectory(const IOCtlVRequest& request)
   auto& memory = system.GetMemory();
 
   const u64 title_id = mem_read_u64(&memory, request.in_vectors[0].address);
-  const auto path = StringFromFormat("/title/%08x/%08x/data", static_cast<u32>(title_id >> 32),
-                                     static_cast<u32>(title_id));
+  char text[64];
+  snprintf(text, sizeof(text), "/title/%08x/%08x/data", static_cast<u32>(title_id >> 32),
+           static_cast<u32>(title_id));
+  const std::string path = text;
 
   const auto path_dst = request.io_vectors[0].address;
   mem_copy_to_emu(&memory, path_dst, path.data(), path.size());
@@ -1161,16 +1163,16 @@ ReturnCode ESCore::VerifyContainer(VerifyContainerType type, VerifyMode mode,
 
   // A blob should have exactly 3 parent issuers.
   // Example for a ticket: "Root-CA00000001-XS00000003" => {"Root", "CA00000001", "XS00000003"}
-  const std::string issuer = signed_blob.GetIssuer();
-  const std::vector<std::string> parents = SplitString(issuer, '-');
-  if (parents.size() != 3)
+  std::string issuer = signed_blob.GetIssuer();
+  char* parents[3];
+  if (common_string_split_in_place(issuer.data(), issuer.size(), '-', parents, 3) != 3)
     return ES_EINVAL;
 
   // Find the direct issuer and the CA certificates for the blob.
   size_t issuer_cert_offset;
   size_t ca_cert_offset;
-  if (!ES::FindCertInChain(cert_chain, cert_chain_size, parents[2].c_str(), &issuer_cert_offset) ||
-      !ES::FindCertInChain(cert_chain, cert_chain_size, parents[1].c_str(), &ca_cert_offset))
+  if (!ES::FindCertInChain(cert_chain, cert_chain_size, parents[2], &issuer_cert_offset) ||
+      !ES::FindCertInChain(cert_chain, cert_chain_size, parents[1], &ca_cert_offset))
   {
     return ES_UNKNOWN_ISSUER;
   }

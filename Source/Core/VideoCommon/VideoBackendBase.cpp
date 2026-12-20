@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "VideoCommon/VideoBackendBase.h"
+#include <retro_miscellaneous.h>
 
 #include "VideoCommon/ShaderArena.h"
 
@@ -84,8 +85,10 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 
 std::string VideoBackendBase::BadShaderFilename(const char* shader_stage, int counter)
 {
-  return StringFromFormat("%sbad_%s_%s_%d.txt", common_file_user_path(D_DUMP_IDX), shader_stage,
-                          g_video_backend->GetConfigName().c_str(), counter);
+  char text[PATH_MAX_LENGTH];
+  snprintf(text, sizeof(text), "%sbad_%s_%s_%d.txt", common_file_user_path(D_DUMP_IDX),
+           shader_stage, g_video_backend->GetConfigName().c_str(), counter);
+  return text;
 }
 
 // Run from the CPU thread (from VideoInterface.cpp)

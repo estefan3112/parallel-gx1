@@ -555,9 +555,15 @@ bool ParseIPRedirection(std::string_view str, ParsedIPRedirection* parsed)
   // Everything after a space is the description.
   const auto ip_pair_str = str.substr(0, str.find(' '));
 
-  std::string_view parts[2];
-  if (!SplitStringIntoArray(ip_pair_str, '=', parts, 2))
+  // Exactly one '=' separates the two.
+  const size_t separator = ip_pair_str.find('=');
+  if (separator == std::string_view::npos ||
+      ip_pair_str.find('=', separator + 1) != std::string_view::npos)
+  {
     return false;
+  }
+  const std::string_view parts[2] = {ip_pair_str.substr(0, separator),
+                                     ip_pair_str.substr(separator + 1)};
 
   const bool have_description = ip_pair_str.size() != str.size();
 
@@ -999,10 +1005,11 @@ static u32 NetDIMMBind(GuestSocket guest_socket, const GuestSocketAddress& guest
 
   if (bind_result < 0)
   {
-    const std::string msg =
-        StringFromFormat("Failed to bind socket %s:%u",
-                         common_ip_address_to_string(adjusted_ipv4port.ip_address).str,
-                         static_cast<unsigned>(ntohs(adjusted_ipv4port.port)));
+    char text[64];
+    snprintf(text, sizeof(text), "Failed to bind socket %s:%u",
+             common_ip_address_to_string(adjusted_ipv4port.ip_address).str,
+             static_cast<unsigned>(ntohs(adjusted_ipv4port.port)));
+    const std::string msg = text;
     ERROR_LOG(AMMEDIABOARD, "NetDIMMBind: %s with error %d: %s", msg.c_str(), err,
               common_net_decode_error(err));
     Core::DisplayMessage("%s", msg.c_str());

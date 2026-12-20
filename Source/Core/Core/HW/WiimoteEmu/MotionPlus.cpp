@@ -237,7 +237,7 @@ int MotionPlus::BusWrite(u8 slave_addr, u8 addr, int count, const u8* data_in)
     }
 
     DEBUG_LOG(WIIMOTE, "Inactive M+ write %#x : %s", (unsigned)addr,
-              ArrayToString(data_in, count).c_str());
+              common_array_to_string(data_in, count, 20, true).str);
 
     auto const result = RawWrite(&m_reg_data, addr, count, data_in);
 
@@ -259,7 +259,7 @@ int MotionPlus::BusWrite(u8 slave_addr, u8 addr, int count, const u8* data_in)
     }
 
     DEBUG_LOG(WIIMOTE, "Active M+ write %#x : %s", (unsigned)addr,
-              ArrayToString(data_in, count).c_str());
+              common_array_to_string(data_in, count, 20, true).str);
 
     auto const result = RawWrite(&m_reg_data, addr, count, data_in);
 

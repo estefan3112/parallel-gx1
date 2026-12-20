@@ -12,6 +12,8 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <cstdlib>
+#include <encodings/utf.h>
 #else
 #include <fcntl.h>
 #include <unistd.h>
@@ -47,9 +49,11 @@ static void FileLogOpen(const char* filename)
 {
   common_file_create_full_path(filename);
 #ifdef _WIN32
-  s_log_file = CreateFileW(UTF8ToWString(filename).c_str(), FILE_APPEND_DATA,
+  wchar_t* const wide_filename = utf8_to_utf16_string_alloc(filename);
+  s_log_file = CreateFileW(wide_filename ? wide_filename : L"", FILE_APPEND_DATA,
                            FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
                            FILE_ATTRIBUTE_NORMAL, nullptr);
+  free(wide_filename);
 #else
   s_log_file = open(filename, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
 #endif
@@ -221,7 +225,7 @@ static size_t DeterminePathCutOffPoint()
   constexpr const char* pattern2 = "\\source\\core\\";
 #endif
   std::string path = __FILE__;
-  Common::ToLower(&path);
+  common_string_to_lower(path.data(), path.size());
   size_t pos = path.find(pattern);
 #ifdef _WIN32
   if (pos == std::string::npos)

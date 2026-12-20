@@ -315,7 +315,7 @@ void ICCardReader::Update()
       break;
 
     INFO_LOG(SERIALINTERFACE_CARD, "SetBaudrate: %s",
-             Common::BytesToHexString(input_payload, input_payload_size).c_str());
+             common_bytes_to_hex_string(input_payload, input_payload_size).str);
     break;
   }
   case ICCardCommand::FieldOn:
@@ -388,7 +388,7 @@ void ICCardReader::Update()
     const u16 unknown_param0 = Common::swap16(input_payload + 0);
 
     INFO_LOG(SERIALINTERFACE_CARD, "AntiCollision: unk0:%04x unk1:%s", (unsigned)unknown_param0,
-             Common::BytesToHexString(input_payload + 2, 8).c_str());
+             common_bytes_to_hex_string(input_payload + 2, 8).str);
 
     const ICCard* first_non_halted_card = nullptr;
     for (std::size_t i = 0; i != m_ic_card_count; ++i)
@@ -428,7 +428,7 @@ void ICCardReader::Update()
     // FYI: The request includes the UID that we produced in `AntiCollision`.
     const u8* const card_uid = input_payload;
 
-    INFO_LOG(SERIALINTERFACE_CARD, "SelectCard: %s", Common::BytesToHexString(card_uid, 8).c_str());
+    INFO_LOG(SERIALINTERFACE_CARD, "SelectCard: %s", common_bytes_to_hex_string(card_uid, 8).str);
 
     std::size_t found_card = 0;
     while (found_card < m_ic_card_count &&
@@ -653,7 +653,7 @@ const u8* ICCardReader::ICCard::ReadData(u16 page, u16 page_count, std::size_t* 
 
   const u8* const data = m_data + byte_offset;
 
-  DEBUG_LOG(SERIALINTERFACE_CARD, "\n%s", HexDump(data, byte_count).c_str());
+  DEBUG_LOG(SERIALINTERFACE_CARD, "\n%s", common_hex_dump(data, byte_count).str);
 
   *size = byte_count;
   return data;
@@ -682,7 +682,7 @@ bool ICCardReader::ICCard::WriteData(u16 page, const u8* data, std::size_t size)
 
   std::memcpy(m_data + byte_offset, data, size);
 
-  DEBUG_LOG(SERIALINTERFACE_CARD, "\n%s", HexDump(data, size).c_str());
+  DEBUG_LOG(SERIALINTERFACE_CARD, "\n%s", common_hex_dump(data, size).str);
 
   FlushData(byte_offset, u32(size));
 

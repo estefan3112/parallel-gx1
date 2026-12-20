@@ -507,7 +507,7 @@ ResultCode FileSystem::CreateFileOrDirectory(Uid uid, Gid gid, const char* path,
   for (const char* p = path; *p; p++)
   {
     const char c = *p;
-    if (!Common::IsPrintableCharacter(c))
+    if (!common_char_is_printable(c))
       return ResultCode::Invalid;
     if (c == '/')
       depth++;

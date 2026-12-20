@@ -156,7 +156,7 @@ static void si_run_buffer(serial_interface_t* si, s64 cycles_late)
           SERIALINTERFACE,
           "RunSIBuffer: expected_response_length(%d) != actual_response_length(%d): request: %s",
           (int)expected_response_length, (int)actual_response_length,
-          Common::BytesToHexString(request_copy, request_length).c_str());
+          common_bytes_to_hex_string(request_copy, request_length).str);
 #else
       WARN_LOG(SERIALINTERFACE,
                "RunSIBuffer: expected_response_length(%d) != actual_response_length(%d)",

@@ -493,9 +493,11 @@ NWC24::ErrorCode NetKDRequestDevice::KDCheckMail(u32* mail_flag, u32* interval)
   DEBUG_LOG(IOS_WC24, "NET_KD_REQ: IOCTL_NWC24_CHECK_MAIL_NOW: Server HMAC: %s", server_hmac);
 
   // On a real Wii, a response to a challenge is expected and would be verified by KD.
-  const std::string hmac_message =
-      StringFromFormat("%" PRIu64 "\nw%016" PRIu64 "\n%s\n%s", (u64)random_number,
-                       (u64)m_config.Id(), str_mail_flag, str_interval);
+  // two numbers of 20 digits at most, and the two values
+  char hmac_message_text[48 + 2 * CGI_VALUE_SIZE];
+  snprintf(hmac_message_text, sizeof(hmac_message_text), "%" PRIu64 "\nw%016" PRIu64 "\n%s\n%s",
+           (u64)random_number, (u64)m_config.Id(), str_mail_flag, str_interval);
+  const std::string_view hmac_message = hmac_message_text;
   u8 hashed[20]{};
   hmac_sha1(MAIL_CHECK_KEY, ARRAY_SIZE(MAIL_CHECK_KEY),
             reinterpret_cast<const u8*>(hmac_message.data()), hmac_message.size(), hashed);
@@ -517,7 +519,11 @@ NWC24::ErrorCode NetKDRequestDevice::KDCheckMail(u32* mail_flag, u32* interval)
   {
     const char* const mail_span =
         common_http_request_header_value(&m_http, "X-Wii-Mail-Check-Span");
-    bool did_parse = mail_span && TryParse(mail_span, interval);
+    uint64_t parsed_value;
+    bool did_parse =
+        mail_span && common_value_parse_unsigned(mail_span, 0, UINT32_MAX, &parsed_value);
+    if (did_parse)
+      *interval = static_cast<u32>(parsed_value);
     if (did_parse)
     {
       if (*interval == 0)
@@ -531,7 +537,10 @@ NWC24::ErrorCode NetKDRequestDevice::KDCheckMail(u32* mail_flag, u32* interval)
     u32 download_span = 0;
     const char* const download_span_value =
         common_http_request_header_value(&m_http, "X-Wii-Download-Span");
-    did_parse = download_span_value && TryParse(download_span_value, &download_span);
+    did_parse = download_span_value &&
+                common_value_parse_unsigned(download_span_value, 0, UINT32_MAX, &parsed_value);
+    if (did_parse)
+      download_span = static_cast<u32>(parsed_value);
     if (did_parse)
       retro_atomic_store_release_int(&m_download_span, static_cast<int>(std::max(download_span, 1u)));
   }
@@ -746,7 +755,10 @@ NWC24::ErrorCode NetKDRequestDevice::KDSendMail()
     GetValueFromCGIResponse(response, response_size, key, value, sizeof(value));
 
     s32 cgi_code{};
-    const bool did_parse = TryParse(value, &cgi_code);
+    int64_t parsed_code;
+    const bool did_parse = common_value_parse_signed(value, 0, INT32_MIN, INT32_MAX, &parsed_code);
+    if (did_parse)
+      cgi_code = static_cast<s32>(parsed_code);
     if (!did_parse)
     {
       ERROR_LOG(IOS_WC24, "Mail server returned invalid CGI response code.");
@@ -1101,7 +1113,10 @@ IPCReply NetKDRequestDevice::HandleRequestRegisterUserId(const IOS::HLE::IOCtlRe
   char code[CGI_VALUE_SIZE];
   GetValueFromCGIResponse(response, response_size, "cd", code, sizeof(code));
   s32 cgi_code{};
-  const bool did_parse = TryParse(code, &cgi_code);
+  int64_t parsed_code;
+  const bool did_parse = common_value_parse_signed(code, 0, INT32_MIN, INT32_MAX, &parsed_code);
+  if (did_parse)
+    cgi_code = static_cast<s32>(parsed_code);
   if (!did_parse)
   {
     ERROR_LOG(IOS_WC24, "NET_KD_REQ: IOCTL_NWC24_REQUEST_REGISTER_USER_ID: Mail server "

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "VideoCommon/TextureUtils.h"
+#include <cstring>
 
 #include <cinttypes>
 #include <cstdio>
@@ -68,9 +69,11 @@ void TextureDumper::DumpTexture(const ::AbstractTexture& texture, std::string ba
     common_file_search_one(dump_dir.c_str(), ".png", true, &filenames);
     for (unsigned i = 0; i < filenames.count; i++)
     {
-      std::string name;
-      SplitPath(path_list_get(&filenames, i), nullptr, &name, nullptr);
-      string_set_add(&m_dumped_textures, name.c_str(), name.size());
+      const char* const path = path_list_get(&filenames, i);
+      size_t dir_end = 0;
+      size_t name_end = 0;
+      common_path_split(path, strlen(path), &dir_end, &name_end);
+      string_set_add(&m_dumped_textures, path + dir_end, name_end - dir_end);
     }
     path_list_free(&filenames);
 

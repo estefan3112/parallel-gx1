@@ -1,239 +1,145 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef COMMON_STRING_UTIL_H
+#define COMMON_STRING_UTIL_H
 
-#include <charconv>
-#include <concepts>
-#include <cstdarg>
-#include <cstddef>
-#include <cstdlib>
-#include <limits>
-#include <locale>
-#include <string>
-#include <type_traits>
-#include <utility>
-#include <vector>
+#if defined(__MINGW32__)
+/* for __MINGW_PRINTF_FORMAT */
+#include <stdio.h>
+#endif
 
-#include "Common/CommonTypes.h"
-#include "Common/TypeUtils.h"
-#include "Common/ValueText.h"
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <wchar.h>
 
-std::string StringFromFormat(const char* format, ...) DOLPHIN_PRINTF_ATTR(1, 2);
+#include <boolean.h>
+#include <retro_inline.h>
 
-// Cheap!
-bool CharArrayFromFormatV(char* out, int outsize, const char* format, va_list args);
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-/* In the C locale, whatever the frontend set: for text that is stored. */
-template <size_t Count>
-inline void CharArrayFromFormat(char (&out)[Count], const char* format, ...)
-    DOLPHIN_PRINTF_ATTR(2, 3);
-template <size_t Count>
-inline void CharArrayFromFormat(char (&out)[Count], const char* format, ...)
+/* The longest text one log message shows */
+#define COMMON_LOG_TEXT_SIZE 1024
+
+/* Text for a log message, returned by value: C++ callers can pass .str on within the same
+ * full-expression; C callers keep the struct in a local first. What does not fit is cut, as
+ * the log would cut it. */
+typedef struct common_log_text
 {
-  va_list args;
-  va_start(args, format);
-  CharArrayFromFormatV(out, Count, format, args);
-  va_end(args);
+   char str[COMMON_LOG_TEXT_SIZE];
+} common_log_text_t;
+
+/* printf into out, which has room for size characters, in the C locale whatever the frontend
+ * set: for text that is stored. False, with out cut and terminated, when the text is empty or
+ * does not fit. */
+bool common_string_format_v(char *out, size_t size, const char *format, va_list args);
+bool common_string_format(char *out, size_t size, const char *format, ...)
+#if defined(__MINGW32__)
+   __attribute__((format(__MINGW_PRINTF_FORMAT, 3, 4)))
+#elif defined(__GNUC__)
+   __attribute__((format(printf, 3, 4)))
+#endif
+   ;
+
+/* printf into memory from malloc, for text of any length, in the C locale where the host can
+ * switch to it for one call. NULL when there is no memory. */
+char *common_string_format_alloc(const char *format, ...)
+#if defined(__MINGW32__)
+   __attribute__((format(__MINGW_PRINTF_FORMAT, 1, 2)))
+#elif defined(__GNUC__)
+   __attribute__((format(printf, 1, 2)))
+#endif
+   ;
+
+/* A hexdump-like representation of a binary data blob: 16 bytes a line, each with its offset
+ * and its printable characters */
+common_log_text_t common_hex_dump(const uint8_t *data, size_t size);
+/* The bytes in hex, line_len of them a line (never a new line for 0 or less), with a space
+ * between them when spaces is set */
+common_log_text_t common_array_to_string(const uint8_t *data, uint32_t size, int line_len,
+                                         bool spaces);
+/* The bytes in hex, with nothing between them */
+common_log_text_t common_bytes_to_hex_string(const uint8_t *bytes, size_t size);
+/* Shift-JIS text as UTF-8 */
+common_log_text_t common_sjis_to_utf8_text(const char *text, size_t length);
+
+/* A terminated string of the host's wide characters as UTF-8 */
+common_log_text_t common_wchar_to_utf8_text(const wchar_t *text);
+
+/* The characters of the C locale, whatever the frontend set */
+static INLINE bool common_char_is_printable(char c)
+{
+   return c >= 0x20 && c <= 0x7e;
 }
 
-// Good
-std::string ArrayToString(const u8* data, u32 size, int line_len = 20, bool spaces = true);
-
-std::string_view StripWhitespace(std::string_view s);
-std::string_view StripSpaces(std::string_view s);
-
-std::string ReplaceAll(std::string result, std::string_view src, std::string_view dest);
-
-void TruncateToCString(std::string* s);
-
-// The TryParse forms read a terminated string; those taking a std::string read its text.
-bool TryParse(const char* str, bool* output);
-
-template <typename T>
-requires(std::is_integral_v<T> || (std::is_enum_v<T> && !Common::BooleanEnum<T>))
-bool TryParse(const char* str, T* output, int base = 0)
+static INLINE bool common_char_is_upper(char c)
 {
-  using LimitsType = typename std::conditional_t<std::is_enum_v<T>, std::underlying_type<T>,
-                                                 std::common_type<T>>::type;
-  // Unsigned types read as a u64, anything else (enums included) as an s64
-  if constexpr (std::is_unsigned_v<T>)
-  {
-    uint64_t value;
-    if (!common_value_parse_unsigned(str, base, std::numeric_limits<LimitsType>::max(), &value))
-      return false;
-    *output = static_cast<T>(value);
-  }
-  else
-  {
-    constexpr int64_t min = static_cast<int64_t>(std::numeric_limits<LimitsType>::min());
-    constexpr int64_t max =
-        static_cast<uint64_t>(std::numeric_limits<LimitsType>::max()) > uint64_t(INT64_MAX) ?
-            INT64_MAX :
-            static_cast<int64_t>(std::numeric_limits<LimitsType>::max());
-    int64_t value;
-    if (!common_value_parse_signed(str, base, min, max, &value))
-      return false;
-    *output = static_cast<T>(value);
-  }
-  return true;
+   return c >= 'A' && c <= 'Z';
 }
 
-template <Common::BooleanEnum T>
-bool TryParse(const char* str, T* output)
+static INLINE bool common_char_is_alnum(char c)
 {
-  bool value;
-  if (!TryParse(str, &value))
-    return false;
-
-  *output = static_cast<T>(value);
-  return true;
+   return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 }
 
-/* A decimal number with '.' or ',' as the decimal separator, whatever the host locale is; the
- * whole string must be the number. */
-bool TryParse(const char* str, float* output);
-bool TryParse(const char* str, double* output);
-
-template <typename T>
-bool TryParse(const std::string& str, T* output)
+static INLINE bool common_char_is_xdigit(char c)
 {
-  return TryParse(str.c_str(), output);
+   return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f');
 }
 
-template <typename T>
-requires(std::is_integral_v<T> || (std::is_enum_v<T> && !Common::BooleanEnum<T>))
-bool TryParse(const std::string& str, T* output, int base)
+static INLINE char common_char_to_lower(char c)
 {
-  return TryParse(str.c_str(), output, base);
+   return (c >= 'A' && c <= 'Z') ? (char)(c + ('a' - 'A')) : c;
 }
 
-std::string ValueToString(u16 value);
-std::string ValueToString(u32 value);
-std::string ValueToString(u64 value);
-std::string ValueToString(float value);
-std::string ValueToString(double value);
-std::string ValueToString(int value);
-std::string ValueToString(s64 value);
-std::string ValueToString(bool value);
-std::string ValueToString(Common::Enum auto value)
+static INLINE char common_char_to_upper(char c)
 {
-  return ValueToString(std::to_underlying(value));
+   return (c >= 'a' && c <= 'z') ? (char)(c - ('a' - 'A')) : c;
 }
 
-// Generates an hexdump-like representation of a binary data blob.
-std::string HexDump(const u8* data, size_t size);
+void common_string_to_lower(char *str, size_t length);
+bool common_string_case_equals(const char *a, size_t a_length, const char *b, size_t b_length);
 
-namespace Common
-{
-std::from_chars_result FromChars(std::string_view sv, std::integral auto& value, int base = 10)
-{
-  const char* const first = sv.data();
-  const char* const last = first + sv.size();
-  return std::from_chars(first, last, value, base);
-}
-std::from_chars_result FromChars(std::string_view sv, std::floating_point auto& value,
-                                 std::chars_format fmt = std::chars_format::general)
-{
-  const char* const first = sv.data();
-  const char* const last = first + sv.size();
-  return std::from_chars(first, last, value, fmt);
-}
-}  // namespace Common
+/* The length characters at str without the spaces, tabs and line ends around them: where
+ * they start, with *length made their count */
+const char *common_string_strip_whitespace(const char *str, size_t *length);
 
-std::vector<std::string> SplitString(const std::string& str, char delim);
+/* The pieces of the length characters at str that delim separates, one a call: *pos is 0
+ * before the first call. A piece may be empty, but none follows a delim that ends the text.
+ * False when there are no more. */
+bool common_string_split_next(const char *str, size_t length, char delim, size_t *pos,
+                              const char **piece, size_t *piece_length);
+/* The same pieces, each terminated where its delim was: the first max_pieces of them are
+ * stored in pieces. Returns how many there are in all. */
+size_t common_string_split_in_place(char *str, size_t length, char delim, char **pieces,
+                                    size_t max_pieces);
 
-// Splits subject at delim into count parts; false, with parts unspecified, unless subject holds
-// exactly count - 1 delims.
-bool SplitStringIntoArray(std::string_view subject, char delim, std::string_view* parts,
-                          std::size_t count);
+/* "C:/Windows/winhelp.exe" is "C:/Windows/", "winhelp" and ".exe": the directory is the first
+ * *dir_end characters, the name goes on to *name_end, and the extension is the rest. Either
+ * may be NULL. This requires forward slashes to be used for the path separators, even on
+ * Windows. False for an empty path. */
+bool common_path_split(const char *path, size_t length, size_t *dir_end, size_t *name_end);
 
-// "C:/Windows/winhelp.exe" to "C:/Windows/", "winhelp", ".exe"
-// This requires forward slashes to be used for the path separators, even on Windows.
-bool SplitPath(std::string_view full_path, std::string* path, std::string* filename,
-               std::string* extension);
+/* Converts the path separators of a path into forward slashes on Windows, which is assumed to
+ * be true for paths at various places in the codebase. */
+void common_path_unify_separators(char *path, size_t length);
 
-// Converts the path separators of a path into forward slashes on Windows, which is assumed to be
-// true for paths at various places in the codebase.
-void UnifyPathSeparators(std::string& path);
-std::string WithUnifiedPathSeparators(std::string path);
-
-// Extracts just the filename (including extension) from a full path.
-// This requires forward slashes to be used for the path separators, even on Windows.
-std::string PathToFileName(std::string_view path);
-
-void StringPopBackIf(std::string* s, char c);
-
-std::string CP1252ToUTF8(std::string_view input);
-std::string SHIFTJISToUTF8(std::string_view input);
-std::string UTF8ToSHIFTJIS(std::string_view input);
-std::string WStringToUTF8(std::wstring_view input);
-std::string UTF16ToUTF8(std::u16string_view input);
-std::u16string UTF8ToUTF16(std::string_view input);
-
+/* UTF-16 as UTF-8, each invalid sequence as a replacement character: writes up to out_size
+ * with the terminator (3 * in_length + 1 always fits), and returns the length written. */
+size_t common_utf16_to_utf8(char *out, size_t out_size, const uint16_t *in, size_t in_length);
+/* The same for the host's wide characters (4 * in_length + 1 always fits) */
+size_t common_wchar_to_utf8(char *out, size_t out_size, const wchar_t *in, size_t in_length);
 #ifdef _WIN32
+/* UTF-8 as wide characters: writes up to out_size of them with the terminator (in_length + 1
+ * always fits), and returns the count written; 0 when the text is not UTF-8. */
+size_t common_utf8_to_wchar(wchar_t *out, size_t out_size, const char *in, size_t in_length);
+#endif
 
-std::wstring UTF8ToWString(std::string_view str);
-
-#ifdef _UNICODE
-inline std::wstring UTF8ToTStr(std::string_view str)
-{
-  return UTF8ToWString(str);
-}
-#else
-inline std::string UTF8ToTStr(std::string_view str)
-{
-  return str;
+#ifdef __cplusplus
 }
 #endif
 
 #endif
-
-namespace Common
-{
-/// Returns whether a character is printable, i.e. whether 0x20 <= c <= 0x7e is true.
-/// Use this instead of calling std::isprint directly to ensure
-/// the C locale is being used and to avoid possibly undefined behaviour.
-inline bool IsPrintableCharacter(char c)
-{
-  return std::isprint(c, std::locale::classic());
-}
-
-inline bool IsAlnum(char c)
-{
-  return std::isalnum(c, std::locale::classic());
-}
-
-inline bool IsUpper(char c)
-{
-  return std::isupper(c, std::locale::classic());
-}
-
-inline bool IsXDigit(char c)
-{
-  return std::isxdigit(c /* no locale needed */) != 0;
-}
-
-inline char ToLower(char ch)
-{
-  return std::tolower(ch, std::locale::classic());
-}
-
-inline char ToUpper(char ch)
-{
-  return std::toupper(ch, std::locale::classic());
-}
-
-void ToLower(std::string* str);
-void ToUpper(std::string* str);
-bool CaseInsensitiveEquals(std::string_view a, std::string_view b);
-
-// 'std::less'-like comparison function object type for case-insensitive strings.
-struct CaseInsensitiveLess
-{
-  using is_transparent = void;  // Allow heterogeneous lookup.
-  bool operator()(std::string_view a, std::string_view b) const;
-};
-
-std::string BytesToHexString(const u8* bytes, size_t size);
-}  // namespace Common

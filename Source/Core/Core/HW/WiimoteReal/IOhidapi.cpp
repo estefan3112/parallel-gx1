@@ -66,7 +66,8 @@ void WiimoteScannerHidapi::FindAttachedWiimotes(FoundFn found, void* user)
   hid_device_info* list = hid_enumerate(0x0, 0x0);  // FYI: 0 for all VID/PID.
   for (hid_device_info* device = list; device != nullptr; device = device->next)
   {
-    const std::string name = device->product_string ? WStringToUTF8(device->product_string) : "";
+    const std::string name =
+        device->product_string ? common_wchar_to_utf8_text(device->product_string).str : "";
     const bool is_wiimote =
         IsValidDeviceName(name) || IsKnownDeviceId({device->vendor_id, device->product_id});
     if (!is_wiimote || !IsNewWiimote(device->path) || !IsDeviceUsable(device->path))
@@ -77,8 +78,8 @@ void WiimoteScannerHidapi::FindAttachedWiimotes(FoundFn found, void* user)
 
     NOTICE_LOG(WIIMOTE, "Found %s at %s: %s %s (%04x:%04x)",
                is_balance_board ? "balance board" : "Wiimote", device->path,
-               WStringToUTF8(device->manufacturer_string).c_str(),
-               WStringToUTF8(device->product_string).c_str(), (unsigned)device->vendor_id,
+               common_wchar_to_utf8_text(device->manufacturer_string).str,
+               common_wchar_to_utf8_text(device->product_string).str, (unsigned)device->vendor_id,
                (unsigned)device->product_id);
     found(user, wiimote, is_balance_board);
   }

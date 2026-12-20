@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "InputCommon/ControllerEmu/Setting/NumericSetting.h"
+#include "Common/ValueText.h"
 
 #include "Common/StringUtil.h"
 
@@ -182,22 +183,22 @@ void NumericSetting::SimplifyIfPossible()
   {
   case Type::Int:
   {
-    int value;
-    if (TryParse(text, &value))
-      SetValue(value);
+    int64_t value;
+    if (common_value_parse_signed(text, 0, INT_MIN, INT_MAX, &value))
+      SetValue(static_cast<int>(value));
     break;
   }
   case Type::Bool:
   {
     bool value;
-    if (TryParse(text, &value))
+    if (common_value_parse_bool(text, &value))
       SetValue(value ? 1 : 0);
     break;
   }
   default:
   {
     double value;
-    if (TryParse(text, &value))
+    if (common_value_parse_double(text, &value))
       SetValue(value);
     break;
   }

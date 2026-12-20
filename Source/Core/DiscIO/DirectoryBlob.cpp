@@ -420,8 +420,8 @@ static bool ParsePartitionDirectoryName(const char* name, PartitionType* type)
       digits++;
     if (digits == length)
     {
-      u32 result;
-      if (TryParse(name + 1, &result))
+      uint64_t result;
+      if (common_value_parse_unsigned(name + 1, 0, UINT32_MAX, &result))
       {
         *type = static_cast<PartitionType>(result);
         return true;

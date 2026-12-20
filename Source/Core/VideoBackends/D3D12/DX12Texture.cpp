@@ -53,7 +53,11 @@ DXTexture::DXTexture(const TextureConfig& config, ID3D12Resource* resource,
     : AbstractTexture(config), m_resource(resource), m_state(state)
 {
   if (!name.empty())
-    resource->SetName(UTF8ToWString(name).c_str());
+  {
+    wchar_t wide_name[256];
+    common_utf8_to_wchar(wide_name, ARRAY_SIZE(wide_name), name.data(), name.size());
+    resource->SetName(wide_name);
+  }
 }
 
 DXTexture::~DXTexture()

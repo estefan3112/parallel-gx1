@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "VideoCommon/GraphicsModSystem/Config/GraphicsTarget.h"
+#include "Common/ValueText.h"
 
 #include <cstdlib>
 #include <cstring>
@@ -30,7 +31,7 @@ bool HasPrefix(const char* text, std::string_view prefix)
   return !std::strncmp(text, prefix.data(), prefix.size()) && std::strlen(text) >= prefix.size();
 }
 
-// The number in the size bytes at text, as TryParse reads a whole string
+// The number in the size bytes at text, as a setting's number is read from a whole string
 bool ParseU32(const char* text, size_t size, u32* out)
 {
   char* const copy = static_cast<char*>(std::malloc(size + 1));
@@ -38,7 +39,10 @@ bool ParseU32(const char* text, size_t size, u32* out)
     return false;
   std::memcpy(copy, text, size);
   copy[size] = '\0';
-  const bool parsed = TryParse(copy, out);
+  uint64_t value;
+  const bool parsed = common_value_parse_unsigned(copy, 0, UINT32_MAX, &value);
+  if (parsed)
+    *out = static_cast<u32>(value);
   std::free(copy);
   return parsed;
 }

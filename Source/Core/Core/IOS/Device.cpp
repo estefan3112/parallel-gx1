@@ -152,13 +152,14 @@ void IOCtlRequest::DumpPrefixed(Core::System& system, const char* prefix, const 
 
   GENERIC_LOG(type, level, "===== %s%s (fd %u) - IOCtl %#x (in_size=%#x, out_size=%#x)", prefix,
               description, fd, request, buffer_in_size, buffer_out_size);
-  GENERIC_LOG(type, level, "In buffer\n%s",
-              HexDump(mem_get_pointer_for_range(&memory, buffer_in, buffer_in_size), buffer_in_size)
-                  .c_str());
   GENERIC_LOG(
-      type, level, "Out buffer\n%s",
-      HexDump(mem_get_pointer_for_range(&memory, buffer_out, buffer_out_size), buffer_out_size)
-          .c_str());
+      type, level, "In buffer\n%s",
+      common_hex_dump(mem_get_pointer_for_range(&memory, buffer_in, buffer_in_size), buffer_in_size)
+          .str);
+  GENERIC_LOG(type, level, "Out buffer\n%s",
+              common_hex_dump(mem_get_pointer_for_range(&memory, buffer_out, buffer_out_size),
+                              buffer_out_size)
+                  .str);
 }
 
 void IOCtlRequest::DumpUnknown(Core::System& system, const char* description,
@@ -184,10 +185,10 @@ void IOCtlVRequest::DumpPrefixed(Core::System& system, const char* prefix, const
   size_t i = 0;
   for (const auto& vector : in_vectors)
   {
-    GENERIC_LOG(
-        type, level, "in[%" PRIu64 "] (size=%#x):\n%s", (u64)(i++), vector.size,
-        HexDump(mem_get_pointer_for_range(&memory, vector.address, vector.size), vector.size)
-            .c_str());
+    GENERIC_LOG(type, level, "in[%" PRIu64 "] (size=%#x):\n%s", (u64)(i++), vector.size,
+                common_hex_dump(mem_get_pointer_for_range(&memory, vector.address, vector.size),
+                                vector.size)
+                    .str);
   }
 
   i = 0;

@@ -182,7 +182,7 @@ std::string Volume::FilterGameID(const char* data, size_t size)
   // but GNHE5d contains a lowercase letter, so let's allow all ASCII letters and numbers.
   for (char& c : string)
   {
-    if (!Common::IsAlnum(c))
+    if (!common_char_is_alnum(c))
       c = '-';
   }
 

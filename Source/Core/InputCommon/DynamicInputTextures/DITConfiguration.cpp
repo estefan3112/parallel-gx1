@@ -16,7 +16,9 @@ namespace InputCommon::DynamicInputTextures
 {
 Configuration::Configuration(const std::string& json_path)
 {
-  SplitPath(json_path, &m_base_path, nullptr, nullptr);
+  size_t dir_end = 0;
+  common_path_split(json_path.c_str(), json_path.size(), &dir_end, nullptr);
+  m_base_path.assign(json_path, 0, dir_end);
   m_valid = LoadSpecification(json_path, m_dynamic_input_textures, m_base_path);
 }
 

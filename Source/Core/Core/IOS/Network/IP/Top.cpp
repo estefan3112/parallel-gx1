@@ -60,9 +60,11 @@
 
 static std::string DescribeHints(const addrinfo& hints)
 {
-  return StringFromFormat("flags=%d, family=%d, socktype=%d, protocol=%d, addrlen=%u",
-                          hints.ai_flags, hints.ai_family, hints.ai_socktype, hints.ai_protocol,
-                          static_cast<unsigned>(hints.ai_addrlen));
+  char text[128];
+  snprintf(text, sizeof(text), "flags=%d, family=%d, socktype=%d, protocol=%d, addrlen=%u",
+           hints.ai_flags, hints.ai_family, hints.ai_socktype, hints.ai_protocol,
+           static_cast<unsigned>(hints.ai_addrlen));
+  return text;
 }
 
 namespace IOS::HLE
@@ -996,8 +998,10 @@ IPCReply NetIPTopDevice::HandleGetHostByNameRequest(const IOCtlRequest& request)
   for (int i = 0; remoteHost->h_addr_list[i]; ++i)
   {
     const u32 ip = Common::swap32(*(u32*)(remoteHost->h_addr_list[i]));
-    const std::string ip_s =
-        StringFromFormat("%u.%u.%u.%u", ip >> 24, (ip >> 16) & 0xff, (ip >> 8) & 0xff, ip & 0xff);
+    char text[64];
+    snprintf(text, sizeof(text), "%u.%u.%u.%u", ip >> 24, (ip >> 16) & 0xff, (ip >> 8) & 0xff,
+             ip & 0xff);
+    const std::string ip_s = text;
     DEBUG_LOG(IOS_NET, "addr%d:%s", i, ip_s.c_str());
   }
 
@@ -1139,7 +1143,7 @@ IPCReply NetIPTopDevice::HandleGetInterfaceOptRequest(const IOCtlVRequest& reque
                 AdapterList->OperStatus == IfOperStatusUp)
             {
               INFO_LOG(IOS_NET, "Name of valid interface: %s",
-                       WStringToUTF8(AdapterList->FriendlyName).c_str());
+                       common_wchar_to_utf8_text(AdapterList->FriendlyName).str);
               INFO_LOG(
                   IOS_NET, "DNS: %u.%u.%u.%u",
                   (unsigned)u8(AdapterList->FirstDnsServerAddress->Address.lpSockaddr->sa_data[2]),

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Core/Config/MainSettings.h"
+#include <retro_miscellaneous.h>
 
 #include <cstdio>
 #include <cstring>
@@ -563,10 +564,9 @@ std::string GetMemcardPath(ExpansionInterface::Slot slot, DiscIO::Region region,
 std::string GetMemcardPath(std::string configured_filename, ExpansionInterface::Slot slot,
                            DiscIO::Region region, u16 size_mb)
 {
-  const std::string blocks_string =
-      size_mb < Memcard::MBIT_SIZE_MEMORY_CARD_2043 ?
-          StringFromFormat(".%u", Memcard::MbitToFreeBlocks(size_mb)) :
-          "";
+  char blocks_string[16] = "";
+  if (size_mb < Memcard::MBIT_SIZE_MEMORY_CARD_2043)
+    snprintf(blocks_string, sizeof(blocks_string), ".%u", Memcard::MbitToFreeBlocks(size_mb));
 
   if (configured_filename.empty())
   {
@@ -574,9 +574,10 @@ std::string GetMemcardPath(std::string configured_filename, ExpansionInterface::
     const bool is_slot_a = slot == ExpansionInterface::Slot::A;
     const std::string region_string =
         Config::GetDirectoryForRegion(Config::ToGameCubeRegion(region));
-    return StringFromFormat("%s%s.%s%s.raw", common_file_user_path(D_GCUSER_IDX),
-                            is_slot_a ? GC_MEMCARDA : GC_MEMCARDB, region_string.c_str(),
-                            blocks_string.c_str());
+    char text[PATH_MAX_LENGTH];
+    snprintf(text, sizeof(text), "%s%s.%s%s.raw", common_file_user_path(D_GCUSER_IDX),
+             is_slot_a ? GC_MEMCARDA : GC_MEMCARDB, region_string.c_str(), blocks_string);
+    return text;
   }
 
   // Custom path is expected to be stored in the form of
@@ -585,11 +586,11 @@ std::string GetMemcardPath(std::string configured_filename, ExpansionInterface::
   // Try to extract and replace that region code.
   // If there's no region code just insert one before the extension.
 
-  std::string dir;
-  std::string name;
-  std::string ext;
-  UnifyPathSeparators(configured_filename);
-  SplitPath(configured_filename, &dir, &name, &ext);
+  size_t dir_end = 0;
+  size_t name_end = 0;
+  common_path_unify_separators(configured_filename.data(), configured_filename.size());
+  common_path_split(configured_filename.data(), configured_filename.size(), &dir_end, &name_end);
+  std::string_view name(configured_filename.data() + dir_end, name_end - dir_end);
 
   constexpr std::string_view us_region = "." USA_DIR;
   constexpr std::string_view jp_region = "." JAP_DIR;
@@ -613,9 +614,12 @@ std::string GetMemcardPath(std::string configured_filename, ExpansionInterface::
   }
 
   const DiscIO::Region used_region = region;
-  return StringFromFormat("%s%s.%s%s%s", dir.c_str(), name.c_str(),
-                          Config::GetDirectoryForRegion(Config::ToGameCubeRegion(used_region)),
-                          blocks_string.c_str(), ext.c_str());
+  char text[PATH_MAX_LENGTH];
+  snprintf(text, sizeof(text), "%.*s%.*s.%s%s%s", static_cast<int>(dir_end),
+           configured_filename.c_str(), static_cast<int>(name.size()), name.data(),
+           Config::GetDirectoryForRegion(Config::ToGameCubeRegion(used_region)), blocks_string,
+           configured_filename.c_str() + name_end);
+  return text;
 }
 
 std::string GetGCIFolderPath(ExpansionInterface::Slot slot, DiscIO::Region region)
@@ -630,8 +634,10 @@ std::string GetGCIFolderPath(std::string configured_folder, ExpansionInterface::
   {
     const auto region_dir = Config::GetDirectoryForRegion(Config::ToGameCubeRegion(region));
     const bool is_slot_a = slot == ExpansionInterface::Slot::A;
-    return StringFromFormat("%s%s/Card %c", common_file_user_path(D_GCUSER_IDX), region_dir,
-                            is_slot_a ? 'A' : 'B');
+    char text[PATH_MAX_LENGTH];
+    snprintf(text, sizeof(text), "%s%s/Card %c", common_file_user_path(D_GCUSER_IDX), region_dir,
+             is_slot_a ? 'A' : 'B');
+    return text;
   }
 
   // Custom path is expected to be stored in the form of
@@ -640,7 +646,7 @@ std::string GetGCIFolderPath(std::string configured_folder, ExpansionInterface::
   // Try to extract and replace that region code.
   // If there's no region code just insert one at the end.
 
-  UnifyPathSeparators(configured_folder);
+  common_path_unify_separators(configured_folder.data(), configured_folder.size());
   while (configured_folder.ends_with('/'))
     configured_folder.pop_back();
 
@@ -667,9 +673,11 @@ std::string GetGCIFolderPath(std::string configured_folder, ExpansionInterface::
   }
 
   const DiscIO::Region used_region = region;
-  return StringFromFormat("%.*s/%s", static_cast<int>(base_path.size()), base_path.data(),
-                          Config::GetDirectoryForRegion(Config::ToGameCubeRegion(used_region),
-                                                        Config::RegionDirectoryStyle::Modern));
+  char text[PATH_MAX_LENGTH];
+  snprintf(text, sizeof(text), "%.*s/%s", static_cast<int>(base_path.size()), base_path.data(),
+           Config::GetDirectoryForRegion(Config::ToGameCubeRegion(used_region),
+                                         Config::RegionDirectoryStyle::Modern));
+  return text;
 }
 
 bool AreCheatsEnabled()

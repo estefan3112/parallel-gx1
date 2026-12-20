@@ -27,15 +27,23 @@
 
 namespace
 {
+// Room for a WFS path: longer ones are cut
+enum
+{
+  WFS_PATH_SIZE = 512
+};
+
 std::string TitleIdStr(u64 tid)
 {
-  return StringFromFormat("%c%c%c%c", static_cast<char>(tid >> 24), static_cast<char>(tid >> 16),
-                          static_cast<char>(tid >> 8), static_cast<char>(tid));
+  const char id[4] = {static_cast<char>(tid >> 24), static_cast<char>(tid >> 16),
+                      static_cast<char>(tid >> 8), static_cast<char>(tid)};
+  return std::string(id, sizeof(id));
 }
 
 std::string GroupIdStr(u16 gid)
 {
-  return StringFromFormat("%c%c", static_cast<char>(gid >> 8), static_cast<char>(gid & 0xFF));
+  const char id[2] = {static_cast<char>(gid >> 8), static_cast<char>(gid & 0xFF)};
+  return std::string(id, sizeof(id));
 }
 }  // namespace
 
@@ -180,9 +188,10 @@ void WFSIDevice::SetImportTitleIdAndGroupId(u64 tid, u16 gid)
 
 void WFSIDevice::FinalizePatchInstall()
 {
-  const std::string current_title_dir =
-      StringFromFormat("/vol/%s/title/%s/%s", m_device_name.c_str(), m_current_group_id_str.c_str(),
-                       m_current_title_id_str.c_str());
+  char wfs_path[WFS_PATH_SIZE];
+  snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/title/%s/%s", m_device_name.c_str(),
+           m_current_group_id_str.c_str(), m_current_title_id_str.c_str());
+  const std::string current_title_dir = wfs_path;
   const std::string patch_dir = current_title_dir + "/_patch";
   common_file_move_with_overwrite(WFS::NativePath(patch_dir).c_str(),
                                   WFS::NativePath(current_title_dir).c_str());
@@ -190,6 +199,7 @@ void WFSIDevice::FinalizePatchInstall()
 
 IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
 {
+  char wfs_path[WFS_PATH_SIZE];
   s32 return_error_code = IPC_SUCCESS;
 
   auto& system = GetSystem();
@@ -210,9 +220,9 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
 
     if (m_patch_type == PatchType::PATCH_TYPE_2)
     {
-      const std::string content_dir =
-          StringFromFormat("/vol/%s/title/%s/%s/content", m_device_name.c_str(),
-                           m_current_group_id_str.c_str(), m_current_title_id_str.c_str());
+      snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/title/%s/%s/content", m_device_name.c_str(),
+               m_current_group_id_str.c_str(), m_current_title_id_str.c_str());
+      const std::string content_dir = wfs_path;
 
       common_file_rename(WFS::NativePath(content_dir + "/default.dol").c_str(),
                          WFS::NativePath(content_dir + "/_default.dol").c_str());
@@ -252,7 +262,8 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
   }
 
   case IOCTL_WFSI_PREPARE_PROFILE:
-    m_base_extract_path = StringFromFormat("/vol/%s/tmp/", m_device_name.c_str());
+    snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/tmp/", m_device_name.c_str());
+    m_base_extract_path = wfs_path;
     [[fallthrough]];
 
   case IOCTL_WFSI_PREPARE_CONTENT:
@@ -338,15 +349,15 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
     case PATCH_TYPE_2:
     {
       // Delete content's default.dol
-      const std::string title_content_dir =
-          StringFromFormat("/vol/%s/title/%s/%s/content/", m_device_name.c_str(),
-                           m_current_group_id_str.c_str(), m_current_title_id_str.c_str());
+      snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/title/%s/%s/content/", m_device_name.c_str(),
+               m_current_group_id_str.c_str(), m_current_title_id_str.c_str());
+      const std::string title_content_dir = wfs_path;
       common_file_delete(WFS::NativePath(title_content_dir + "default.dol").c_str());
 
       // Copy content's _default.dol to patch's directory
-      const std::string patch_dir =
-          StringFromFormat("/vol/%s/title/%s/%s/_patch/", m_device_name.c_str(),
-                           m_current_group_id_str.c_str(), m_current_title_id_str.c_str());
+      snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/title/%s/%s/_patch/", m_device_name.c_str(),
+               m_current_group_id_str.c_str(), m_current_title_id_str.c_str());
+      const std::string patch_dir = wfs_path;
       const std::string patch_content_dir = patch_dir + "content/";
       common_file_create_dir(WFS::NativePath(patch_dir).c_str());
       common_file_create_dir(WFS::NativePath(patch_content_dir).c_str());
@@ -358,29 +369,32 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
     }
     case PATCH_TYPE_1:
     {
-      const std::string patch_dir =
-          StringFromFormat("/vol/%s/title/%s/%s/_patch", m_device_name.c_str(),
-                           m_current_group_id_str.c_str(), m_current_title_id_str.c_str());
+      snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/title/%s/%s/_patch", m_device_name.c_str(),
+               m_current_group_id_str.c_str(), m_current_title_id_str.c_str());
+      const std::string patch_dir = wfs_path;
       common_file_delete_dir_recursively(WFS::NativePath(patch_dir).c_str());
 
-      tmd_path = StringFromFormat("/vol/%s/title/%s/%s/meta/%016" PRIx64 ".tmd",
-                                  m_device_name.c_str(), m_current_group_id_str.c_str(),
-                                  m_current_title_id_str.c_str(), (u64)m_import_title_id);
+      snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/title/%s/%s/meta/%016" PRIx64 ".tmd",
+               m_device_name.c_str(), m_current_group_id_str.c_str(),
+               m_current_title_id_str.c_str(), (u64)m_import_title_id);
+      tmd_path = wfs_path;
       break;
     }
     case NOT_A_PATCH:
     {
-      const std::string title_install_dir = StringFromFormat(
-          "/vol/%s/_install/%s", m_device_name.c_str(), m_import_title_id_str.c_str());
-      const std::string title_final_dir =
-          StringFromFormat("/vol/%s/title/%s/%s", m_device_name.c_str(),
-                           m_import_group_id_str.c_str(), m_import_title_id_str.c_str());
+      snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/_install/%s", m_device_name.c_str(),
+               m_import_title_id_str.c_str());
+      const std::string title_install_dir = wfs_path;
+      snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/title/%s/%s", m_device_name.c_str(),
+               m_import_group_id_str.c_str(), m_import_title_id_str.c_str());
+      const std::string title_final_dir = wfs_path;
       common_file_rename(WFS::NativePath(title_install_dir).c_str(),
                          WFS::NativePath(title_final_dir).c_str());
 
-      tmd_path = StringFromFormat("/vol/%s/title/%s/%s/meta/%016" PRIx64 ".tmd",
-                                  m_device_name.c_str(), m_import_group_id_str.c_str(),
-                                  m_import_title_id_str.c_str(), (u64)m_import_title_id);
+      snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/title/%s/%s/meta/%016" PRIx64 ".tmd",
+               m_device_name.c_str(), m_import_group_id_str.c_str(), m_import_title_id_str.c_str(),
+               (u64)m_import_title_id);
+      tmd_path = wfs_path;
       break;
     }
     }
@@ -415,9 +429,9 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
     SetCurrentTitleIdAndGroupId(title_id, group_id);
 
     // Change home directory
-    const std::string homedir_path =
-        StringFromFormat("/vol/%s/title/%s/%s/", m_device_name.c_str(),
-                         m_current_group_id_str.c_str(), m_current_title_id_str.c_str());
+    snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/title/%s/%s/", m_device_name.c_str(),
+             m_current_group_id_str.c_str(), m_current_title_id_str.c_str());
+    const std::string homedir_path = wfs_path;
     const u16 homedir_path_len = static_cast<u16>(homedir_path.size());
     INFO_LOG(IOS_WFS, "IOCTL_WFSI_CHANGE_TITLE: %s (path_len: %#x)", homedir_path.c_str(),
              (unsigned)homedir_path_len);
@@ -481,36 +495,40 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
 
     if (m_patch_type == NOT_A_PATCH)
     {
-      const std::string install_directory =
-          StringFromFormat("/vol/%s/_install", m_device_name.c_str());
+      snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/_install", m_device_name.c_str());
+      const std::string install_directory = wfs_path;
       if (!m_continue_install &&
           common_file_is_directory(WFS::NativePath(install_directory).c_str()))
       {
         common_file_delete_dir_recursively(WFS::NativePath(install_directory).c_str());
       }
 
-      m_base_extract_path = StringFromFormat("%s/%s/content", install_directory.c_str(),
-                                             m_import_title_id_str.c_str());
+      snprintf(wfs_path, sizeof(wfs_path), "%s/%s/content", install_directory.c_str(),
+               m_import_title_id_str.c_str());
+      m_base_extract_path = wfs_path;
       common_file_create_full_path(WFS::NativePath(m_base_extract_path).c_str());
       common_file_create_dir(WFS::NativePath(m_base_extract_path).c_str());
 
       for (const auto dir : {"work", "meta", "save"})
       {
-        const std::string path = StringFromFormat("%s/%s/%s", install_directory.c_str(),
-                                                  m_import_title_id_str.c_str(), dir);
+        snprintf(wfs_path, sizeof(wfs_path), "%s/%s/%s", install_directory.c_str(),
+                 m_import_title_id_str.c_str(), dir);
+        const std::string path = wfs_path;
         common_file_create_dir(WFS::NativePath(path).c_str());
       }
 
-      const std::string group_path = StringFromFormat("/vol/%s/title/%s", m_device_name.c_str(),
-                                                      m_import_group_id_str.c_str());
+      snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/title/%s", m_device_name.c_str(),
+               m_import_group_id_str.c_str());
+      const std::string group_path = wfs_path;
       common_file_create_full_path(WFS::NativePath(group_path).c_str());
       common_file_create_dir(WFS::NativePath(group_path).c_str());
     }
     else
     {
-      m_base_extract_path =
-          StringFromFormat("/vol/%s/title/%s/%s/_patch/content", m_device_name.c_str(),
-                           m_current_group_id_str.c_str(), m_current_title_id_str.c_str());
+      snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/title/%s/%s/_patch/content",
+               m_device_name.c_str(), m_current_group_id_str.c_str(),
+               m_current_title_id_str.c_str());
+      m_base_extract_path = wfs_path;
       common_file_create_full_path(WFS::NativePath(m_base_extract_path).c_str());
       common_file_create_dir(WFS::NativePath(m_base_extract_path).c_str());
     }
@@ -558,9 +576,9 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
 
   case IOCTL_WFSI_LOAD_DOL:
   {
-    std::string path =
-        StringFromFormat("/vol/%s/title/%s/%s/content", m_device_name.c_str(),
-                         m_current_group_id_str.c_str(), m_current_title_id_str.c_str());
+    snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/title/%s/%s/content", m_device_name.c_str(),
+             m_current_group_id_str.c_str(), m_current_title_id_str.c_str());
+    std::string path = wfs_path;
 
     const u32 dol_addr = mem_read_u32(&memory, request.buffer_in + 0x18);
     const u32 max_dol_size = mem_read_u32(&memory, request.buffer_in + 0x14);
@@ -572,7 +590,8 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
     }
     else
     {
-      path += StringFromFormat("/extension%u.dol", (unsigned)dol_extension_id);
+      snprintf(wfs_path, sizeof(wfs_path), "/extension%u.dol", (unsigned)dol_extension_id);
+      path += wfs_path;
     }
 
     INFO_LOG(IOS_WFS, "IOCTL_WFSI_LOAD_DOL: loading %s at address %08x (size %u)", path.c_str(),
@@ -641,9 +660,11 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
 
 u32 WFSIDevice::GetTmd(u16 group_id, u32 title_id, u64 subtitle_id, u32 address, u32* size) const
 {
-  const std::string path = StringFromFormat("/vol/%s/title/%s/%s/meta/%016" PRIx64 ".tmd",
-                                            m_device_name.c_str(), GroupIdStr(group_id).c_str(),
-                                            TitleIdStr(title_id).c_str(), (u64)subtitle_id);
+  char wfs_path[WFS_PATH_SIZE];
+  snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/title/%s/%s/meta/%016" PRIx64 ".tmd",
+           m_device_name.c_str(), GroupIdStr(group_id).c_str(), TitleIdStr(title_id).c_str(),
+           (u64)subtitle_id);
+  const std::string path = wfs_path;
   RFILE* const fp = rfile_open(WFS::NativePath(path).c_str(), "rb");
   if (!fp)
   {
@@ -669,23 +690,25 @@ u32 WFSIDevice::GetTmd(u16 group_id, u32 title_id, u64 subtitle_id, u32 address,
 
 static s32 DeleteTemporaryFiles(const char* device_name, u64 title_id)
 {
-  common_file_delete((WFS::NativePath(StringFromFormat("/vol/%s/tmp/%016" PRIx64 ".ini",
-                                                       device_name, (u64)title_id)))
-                         .c_str());
-  common_file_delete((WFS::NativePath(StringFromFormat("/vol/%s/tmp/%016" PRIx64 ".ppcini",
-                                                       device_name, (u64)title_id)))
-                         .c_str());
+  char wfs_path[WFS_PATH_SIZE];
+  snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/tmp/%016" PRIx64 ".ini", device_name,
+           (u64)title_id);
+  common_file_delete(WFS::NativePath(wfs_path).c_str());
+  snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/tmp/%016" PRIx64 ".ppcini", device_name,
+           (u64)title_id);
+  common_file_delete(WFS::NativePath(wfs_path).c_str());
   return IPC_SUCCESS;
 }
 
 s32 WFSIDevice::CancelTitleImport(bool continue_install)
 {
+  char wfs_path[WFS_PATH_SIZE];
   m_arc_unpacker.Reset();
 
   if (!continue_install)
   {
-    common_file_delete_dir_recursively(
-        (WFS::NativePath(StringFromFormat("/vol/%s/_install", m_device_name.c_str()))).c_str());
+    snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/_install", m_device_name.c_str());
+    common_file_delete_dir_recursively(WFS::NativePath(wfs_path).c_str());
   }
 
   DeleteTemporaryFiles(m_device_name.c_str(), m_import_title_id);
@@ -695,22 +718,21 @@ s32 WFSIDevice::CancelTitleImport(bool continue_install)
 
 s32 WFSIDevice::CancelPatchImport(bool continue_install)
 {
+  char wfs_path[WFS_PATH_SIZE];
   m_arc_unpacker.Reset();
 
   if (!continue_install)
   {
-    common_file_delete_dir_recursively(
-        (WFS::NativePath(StringFromFormat("/vol/%s/title/%s/%s/_patch", m_device_name.c_str(),
-                                          m_current_group_id_str.c_str(),
-                                          m_current_title_id_str.c_str())))
-            .c_str());
+    snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/title/%s/%s/_patch", m_device_name.c_str(),
+             m_current_group_id_str.c_str(), m_current_title_id_str.c_str());
+    common_file_delete_dir_recursively(WFS::NativePath(wfs_path).c_str());
 
     if (m_patch_type == PatchType::PATCH_TYPE_2)
     {
       // Move back _default.dol to default.dol.
-      const std::string content_dir =
-          StringFromFormat("/vol/%s/title/%s/%s/content", m_device_name.c_str(),
-                           m_current_group_id_str.c_str(), m_current_title_id_str.c_str());
+      snprintf(wfs_path, sizeof(wfs_path), "/vol/%s/title/%s/%s/content", m_device_name.c_str(),
+               m_current_group_id_str.c_str(), m_current_title_id_str.c_str());
+      const std::string content_dir = wfs_path;
       common_file_rename(WFS::NativePath(content_dir + "/_default.dol").c_str(),
                          WFS::NativePath(content_dir + "/default.dol").c_str());
     }

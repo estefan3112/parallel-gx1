@@ -251,15 +251,19 @@ std::unique_ptr<AbstractShader> Metal::Gfx::CreateShaderFromMSL(ShaderStage stag
                                                     error:&err]);
     if (err)
     {
-      DumpBadShader(
-          StringFromFormat("Failed to compile %.*s", static_cast<int>(name.size()), name.data()));
+      char text[256];
+      snprintf(text, sizeof(text), "Failed to compile %.*s", static_cast<int>(name.size()),
+               name.data());
+      DumpBadShader(text);
       return nullptr;
     }
     auto fn = MRCTransfer([lib newFunctionWithName:@"main0"]);
     if (!fn)
     {
-      DumpBadShader(StringFromFormat("Shader %.*s is missing its main0 function",
-                                     static_cast<int>(name.size()), name.data()));
+      char text[256];
+      snprintf(text, sizeof(text), "Shader %.*s is missing its main0 function",
+               static_cast<int>(name.size()), name.data());
+      DumpBadShader(text);
       return nullptr;
     }
     if (!name.empty())
@@ -283,8 +287,10 @@ std::unique_ptr<AbstractShader> Metal::Gfx::CreateShaderFromMSL(ShaderStage stag
                                                                 error:&err]);
       if (err)
       {
-        DumpBadShader(StringFromFormat("Failed to compile compute pipeline %.*s",
-                                       static_cast<int>(name.size()), name.data()));
+        char text[256];
+        snprintf(text, sizeof(text), "Failed to compile compute pipeline %.*s",
+                 static_cast<int>(name.size()), name.data());
+        DumpBadShader(text);
         return nullptr;
       }
       return std::make_unique<ComputePipeline>(stage, reflection, std::move(msl), std::move(fn),

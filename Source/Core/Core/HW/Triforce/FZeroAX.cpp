@@ -216,7 +216,7 @@ void FZeroAXSteeringWheel::Update()
 void FZeroAXSteeringWheel::ProcessRequest(const u8* request)
 {
   DEBUG_LOG(SERIALINTERFACE_AMBB, "SteeringWheel: Request: %s",
-            Common::BytesToHexString(request, REQUEST_SIZE).c_str());
+            common_bytes_to_hex_string(request, REQUEST_SIZE).str);
 
   // The first byte is XOR'd with 0x80.
   const u8 cmd = request[0] ^ 0x80u;

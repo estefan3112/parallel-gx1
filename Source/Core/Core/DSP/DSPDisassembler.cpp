@@ -227,7 +227,7 @@ bool DSPDisassembler::DisassembleOpcode(const u16* binbuf, size_t binbuf_size, u
     opname += opc_ext->name;
   }
   if (settings_.lower_case_ops)
-    Common::ToLower(&opname);
+    common_string_to_lower(opname.data(), opname.size());
 
   if (settings_.print_tabs)
   {

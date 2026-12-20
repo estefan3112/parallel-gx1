@@ -27,11 +27,15 @@ static std::vector<std::string> GetPreferredLocales()
   return locales;
 }
 
-static bool LocaleHas(const std::vector<std::string>& split_locale, const char* part)
+// Whether one of the parts of a locale, which '-' separates, is part
+static bool LocaleHas(const std::string& locale, std::string_view part)
 {
-  for (const std::string& s : split_locale)
+  const char* piece;
+  size_t piece_length;
+  size_t pos = 0;
+  while (common_string_split_next(locale.data(), locale.size(), '-', &pos, &piece, &piece_length))
   {
-    if (s == part)
+    if (std::string_view(piece, piece_length) == part)
       return true;
   }
   return false;
@@ -39,12 +43,16 @@ static bool LocaleHas(const std::vector<std::string>& split_locale, const char* 
 
 static bool TryParseLanguage(const std::string& locale, DiscIO::Language* language)
 {
-  const std::vector<std::string> split_locale = SplitString(locale, '-');
-  if (split_locale.empty())
+  const char* piece;
+  size_t piece_length;
+  size_t pos = 0;
+  if (!common_string_split_next(locale.data(), locale.size(), '-', &pos, &piece, &piece_length))
     return false;
+  const std::string_view first_part(piece, piece_length);
+  const std::string& split_locale = locale;
 
   // Special handling of Chinese due to its two writing systems
-  if (split_locale[0] == "zh")
+  if (first_part == "zh")
   {
     if (LocaleHas(split_locale, "Hans"))
       *language = DiscIO::Language::SimplifiedChinese;
@@ -65,7 +73,7 @@ static bool TryParseLanguage(const std::string& locale, DiscIO::Language* langua
 
   for (size_t i = 0; i < ARRAY_SIZE(LANGUAGES); i++)
   {
-    if (LANGUAGES[i] == split_locale[0])
+    if (LANGUAGES[i] == first_part)
     {
       *language = static_cast<DiscIO::Language>(i);
       return true;
@@ -88,11 +96,14 @@ static DiscIO::Language ComputeDefaultLanguage()
 
 static bool TryParseCountryCode(const std::string& locale, std::string* country_code)
 {
-  for (const std::string& part : SplitString(locale, '-'))
+  const char* part;
+  size_t part_length;
+  size_t pos = 0;
+  while (common_string_split_next(locale.data(), locale.size(), '-', &pos, &part, &part_length))
   {
-    if (part.size() == 2 && Common::IsUpper(part[0]) && Common::IsUpper(part[1]))
+    if (part_length == 2 && common_char_is_upper(part[0]) && common_char_is_upper(part[1]))
     {
-      *country_code = part;
+      country_code->assign(part, part_length);
       return true;
     }
   }
@@ -108,11 +119,14 @@ static std::string ComputeDefaultCountryCode()
   const int buffer_size = GetUserDefaultGeoName(nullptr, 0);
   if (buffer_size == 3)
   {
-    std::wstring buffer(buffer_size, L'\0');
-    const int result = GetUserDefaultGeoName(buffer.data(), buffer_size);
-    buffer.resize(2);
+    wchar_t buffer[3] = {};
+    const int result = GetUserDefaultGeoName(buffer, buffer_size);
     if (result > 0)
-      return WStringToUTF8(buffer);
+    {
+      char utf8[2 * 4 + 1];
+      common_wchar_to_utf8(utf8, sizeof(utf8), buffer, 2);
+      return utf8;
+    }
   }
 #endif
 

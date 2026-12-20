@@ -392,7 +392,7 @@ static bool BatchDecrypt(u32* codes, size_t count, GameIDAndRegion* result)
 
 static u32 GetVal(char chr)
 {
-  const auto ret = static_cast<u32>(strchr(filter, Common::ToUpper(chr)) - filter);
+  const auto ret = static_cast<u32>(strchr(filter, common_char_to_upper(chr)) - filter);
   switch (ret)
   {
   case 32:  // 'I'

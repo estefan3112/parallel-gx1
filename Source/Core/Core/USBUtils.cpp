@@ -26,7 +26,9 @@ namespace USBUtils
 {
 std::string DeviceInfo::ToString() const
 {
-  return StringFromFormat("%04x:%04x", (unsigned)vid, (unsigned)pid);
+  char text[64];
+  snprintf(text, sizeof(text), "%04x:%04x", (unsigned)vid, (unsigned)pid);
+  return text;
 }
 
 }  // namespace USBUtils

@@ -173,8 +173,10 @@ LibUSBBluetoothAdapter::LibUSBBluetoothAdapter()
   if (ret != LIBUSB_SUCCESS)
   {
     const LibusbUtils::ErrorWrap error(ret);
-    m_last_open_error = StringFromFormat("GetDeviceList failed: %s (%d: %s)", error.GetStrError(),
-                                         error.m_error, error.GetName());
+    char text[512];
+    snprintf(text, sizeof(text), "GetDeviceList failed: %s (%d: %s)", error.GetStrError(),
+             error.m_error, error.GetName());
+    m_last_open_error = text;
   }
 
   if (m_handle == nullptr)
@@ -610,9 +612,11 @@ bool LibUSBBluetoothAdapter::OpenDevice(const libusb_device_descriptor& device_d
   if (ret != LIBUSB_SUCCESS)
   {
     const LibusbUtils::ErrorWrap error(ret);
-    m_last_open_error = StringFromFormat("Failed to open Bluetooth device %04x:%04x: %s (%d: %s)",
-                                         device_descriptor.idVendor, device_descriptor.idProduct,
-                                         error.GetStrError(), error.m_error, error.GetName());
+    char text[512];
+    snprintf(text, sizeof(text), "Failed to open Bluetooth device %04x:%04x: %s (%d: %s)",
+             device_descriptor.idVendor, device_descriptor.idProduct, error.GetStrError(),
+             error.m_error, error.GetName());
+    m_last_open_error = text;
     return false;
   }
 
@@ -627,9 +631,10 @@ bool LibUSBBluetoothAdapter::OpenDevice(const libusb_device_descriptor& device_d
         result != LIBUSB_ERROR_NOT_SUPPORTED)
     {
       const LibusbUtils::ErrorWrap error(result);
-      m_last_open_error =
-          StringFromFormat("Failed to detach kernel driver for BT passthrough: %s (%d: %s)",
-                           error.GetStrError(), error.m_error, error.GetName());
+      char text[512];
+      snprintf(text, sizeof(text), "Failed to detach kernel driver for BT passthrough: %s (%d: %s)",
+               error.GetStrError(), error.m_error, error.GetName());
+      m_last_open_error = text;
       return false;
     }
   }
@@ -637,9 +642,10 @@ bool LibUSBBluetoothAdapter::OpenDevice(const libusb_device_descriptor& device_d
   if (const int result2 = libusb_claim_interface(m_handle, INTERFACE); result2 != LIBUSB_SUCCESS)
   {
     const LibusbUtils::ErrorWrap error(result2);
-    m_last_open_error =
-        StringFromFormat("Failed to claim interface for BT passthrough: %s (%d: %s)",
-                         error.GetStrError(), error.m_error, error.GetName());
+    char text[512];
+    snprintf(text, sizeof(text), "Failed to claim interface for BT passthrough: %s (%d: %s)",
+             error.GetStrError(), error.m_error, error.GetName());
+    m_last_open_error = text;
     return false;
   }
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Core/ConfigManager.h"
+#include <retro_miscellaneous.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -137,8 +138,9 @@ const std::vector<std::string> SConfig::GetGameIDsForTextures() const
   if (metadata.game_id_elf_dol.empty())
     return {metadata.game_id};
 
-  return {StringFromFormat("%s-%s", metadata.game_id_elf_dol.c_str(), metadata.game_id.c_str()),
-          metadata.game_id};
+  char text[PATH_MAX_LENGTH];
+  snprintf(text, sizeof(text), "%s-%s", metadata.game_id_elf_dol.c_str(), metadata.game_id.c_str());
+  return {text, metadata.game_id};
 }
 
 u64 SConfig::GetTitleID() const
@@ -227,8 +229,10 @@ void SConfig::SetRunningGameMetadata(const std::string& game_id, const std::stri
   }
   else if (title_id != 0)
   {
-    m_debugger_game_id =
-        StringFromFormat("%08X_%08X", static_cast<u32>(title_id >> 32), static_cast<u32>(title_id));
+    char text[64];
+    snprintf(text, sizeof(text), "%08X_%08X", static_cast<u32>(title_id >> 32),
+             static_cast<u32>(title_id));
+    m_debugger_game_id = text;
   }
   else
   {
@@ -349,14 +353,23 @@ struct SetGameMetadata
     system.SetIsWii(executable.reader->IsWii());
 
     // Strip the .elf/.dol file extension and directories before the name
-    SplitPath(executable.path, nullptr, &config->m_debugger_game_id, nullptr);
+    {
+      size_t dir_end = 0;
+      size_t name_end = 0;
+      const char* const path = executable.path;
+      if (common_path_split(path, strlen(path), &dir_end, &name_end))
+        config->m_debugger_game_id.assign(path + dir_end, name_end - dir_end);
+    }
 
     // Set DOL/ELF game ID appropriately
     std::string executable_path = executable.path;
     constexpr char BACKSLASH = '\\';
     constexpr char FORWARDSLASH = '/';
     std::ranges::replace(executable_path, BACKSLASH, FORWARDSLASH);
-    const std::string made_game_id = SConfig::MakeGameID(PathToFileName(executable_path));
+    size_t file_name_start = 0;
+    common_path_split(executable_path.c_str(), executable_path.size(), &file_name_start, nullptr);
+    const std::string made_game_id =
+        SConfig::MakeGameID(std::string_view(executable_path).substr(file_name_start));
     config->SetRunningGameMetadata(made_game_id);
     config->SetElfDolID(made_game_id);
 

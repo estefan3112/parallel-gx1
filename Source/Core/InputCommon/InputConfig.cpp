@@ -89,8 +89,10 @@ bool InputConfig::LoadConfig()
       // Load settings from ini
       if (useProfile[n])
       {
-        std::string base;
-        SplitPath(profile[n], nullptr, &base, nullptr);
+        size_t dir_end = 0;
+        size_t name_end = 0;
+        common_path_split(profile[n].c_str(), profile[n].size(), &dir_end, &name_end);
+        const std::string base = profile[n].substr(dir_end, name_end - dir_end);
         Core::DisplayMessage("Loading game specific input profile '%s' for device '%s'",
                              base.c_str(), controller->GetName());
 

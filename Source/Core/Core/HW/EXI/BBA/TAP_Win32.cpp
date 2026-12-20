@@ -159,6 +159,21 @@ static bool GetGUIDs(std::vector<std::basic_string<TCHAR>>& guids)
   return !guids.empty();
 }
 
+// Logs that the TAP called name, shown as UTF-8, was opened or not. Kept out of line, so that
+// the text's room is not part of the callers' frames.
+#if defined(_MSC_VER)
+__declspec(noinline)
+#else
+__attribute__((noinline))
+#endif
+static void LogTAPName(bool opened, const TCHAR* name)
+{
+  if (opened)
+    INFO_LOG(SP1, "OPENED %s", common_wchar_to_utf8_text(name).str);
+  else
+    INFO_LOG(SP1, "Failed to open TAP at %s", common_wchar_to_utf8_text(name).str);
+}
+
 static bool OpenTAP(HANDLE& adapter, const std::basic_string<TCHAR>& device_guid)
 {
   auto const device_path = USERMODEDEVICEDIR + device_guid + TAPSUFFIX;
@@ -168,7 +183,7 @@ static bool OpenTAP(HANDLE& adapter, const std::basic_string<TCHAR>& device_guid
 
   if (adapter == INVALID_HANDLE_VALUE)
   {
-    INFO_LOG(SP1, "Failed to open TAP at %s", WStringToUTF8(device_path).c_str());
+    LogTAPName(false, device_path.c_str());
     return false;
   }
   return true;
@@ -196,7 +211,7 @@ bool CEXIETHERNET::TAPNetworkInterface::Activate()
   {
     if (Win32TAPHelper::OpenTAP(mHAdapter, device_guid))
     {
-      INFO_LOG(SP1, "OPENED %s", WStringToUTF8(device_guid).c_str());
+      Win32TAPHelper::LogTAPName(true, device_guid.c_str());
       break;
     }
   }
@@ -311,7 +326,7 @@ void CEXIETHERNET::TAPNetworkInterface::ReadThreadHandler(void* data)
 
     // Copy to BBA buffer, and fire interrupt if enabled.
     DEBUG_LOG(SP1, "Received %" PRIu64 " bytes:\n %s", (u64)transferred,
-              ArrayToString(self->m_eth_ref->mRecvBuffer, transferred, 0x10).c_str());
+              common_array_to_string(self->m_eth_ref->mRecvBuffer, transferred, 0x10, true).str);
     if (self->readEnabled.IsSet())
     {
       self->m_eth_ref->mRecvBufferLength = transferred;
@@ -322,7 +337,8 @@ void CEXIETHERNET::TAPNetworkInterface::ReadThreadHandler(void* data)
 
 bool CEXIETHERNET::TAPNetworkInterface::SendFrame(const u8* frame, u32 size)
 {
-  DEBUG_LOG(SP1, "SendFrame %u bytes:\n%s", size, ArrayToString(frame, size, 0x10).c_str());
+  DEBUG_LOG(SP1, "SendFrame %u bytes:\n%s", size,
+            common_array_to_string(frame, size, 0x10, true).str);
 
   // Check for a background write. We can't issue another one until this one has completed.
   DWORD transferred;

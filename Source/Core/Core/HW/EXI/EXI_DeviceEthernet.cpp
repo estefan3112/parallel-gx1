@@ -39,7 +39,7 @@ CEXIETHERNET::CEXIETHERNET(Core::System& system, BBADeviceType type)
   const bool mac_addr_valid =
       common_string_to_mac_address(mac_addr_setting.data(), mac_addr_setting.size(), &mac_addr);
 
-  Common::ToLower(&mac_addr_setting);
+  common_string_to_lower(mac_addr_setting.data(), mac_addr_setting.size());
 
   if (!mac_addr_valid)
   {
@@ -571,7 +571,7 @@ bool CEXIETHERNET::RecvHandlePacket()
 
 #ifdef BBA_TRACK_PAGE_PTRS
   INFO_LOG(SP1, "RecvHandlePacket %x\n%s", static_cast<unsigned>(mRecvBufferLength),
-           ArrayToString(mRecvBuffer, mRecvBufferLength, 16).c_str());
+           common_array_to_string(mRecvBuffer, mRecvBufferLength, 16, true).str);
 
   INFO_LOG(SP1, "%x %x %x %x", static_cast<unsigned>(page_ptr(BBA_BP)),
            static_cast<unsigned>(page_ptr(BBA_RRP)), static_cast<unsigned>(page_ptr(BBA_RWP)),

@@ -297,8 +297,9 @@ bool Core::Start(u64 gc_ticks)
   // Notify the host and handle a dimension change if that happened after reset()
   SetVideoBuffer();
 
-  m_event_thread.Reset(StringFromFormat("GBA%d", m_device_number + 1),
-                       std::bind_front(&Core::HandleEvent, this));
+  char thread_name[32];
+  snprintf(thread_name, sizeof(thread_name), "GBA%d", m_device_number + 1);
+  m_event_thread.Reset(thread_name, std::bind_front(&Core::HandleEvent, this));
   if (m_device_number < GBA_SCREENS)
     GBAScreenStart((unsigned)m_device_number, DetachScreen, this);
   return true;

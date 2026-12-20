@@ -1,6 +1,7 @@
 // Copyright 2008 Dolphin Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <encodings/shiftjis.h>
 #include "DiscIO/Filesystem.h"
 
 #include <cstddef>
@@ -95,7 +96,12 @@ std::string FileInfo::GetName() const
 {
   // TODO: Should we really always use SHIFT-JIS?
   // Some names in Pikmin (NTSC-U) don't make sense without it, but is it correct?
-  return SHIFTJISToUTF8(reinterpret_cast<const char*>(m_fst + GetNameOffset()));
+  const char* const name = reinterpret_cast<const char*>(m_fst + GetNameOffset());
+  const size_t length = strlen(name);
+  // three bytes of UTF-8 a byte at most
+  std::string result(length * 3, '\0');
+  result.resize(sjis_to_utf8(result.data(), result.size() + 1, name, length));
+  return result;
 }
 
 bool FileInfo::NameCaseInsensitiveEquals(std::string_view other) const
@@ -118,17 +124,26 @@ bool FileInfo::NameCaseInsensitiveEquals(std::string_view other) const
              static_cast<unsigned char>(*other_ptr) >= 0x80)
     {
       // other is in UTF-8 and this is in Shift-JIS, so we convert so that we can compare correctly
-      const std::string this_utf8 = SHIFTJISToUTF8(this_ptr);
-      if (this_utf8.size() != other.size() - i)
-        return false;
-      for (size_t j = 0; j < this_utf8.size(); j++)
+      // three bytes of UTF-8 a byte at most: on the stack, unless the name is very long
+      const size_t this_length = strlen(this_ptr);
+      const size_t other_length = other.size() - i;
+      char stack_utf8[256 * 3 + 1];
+      char* this_utf8 = stack_utf8;
+      if (this_length > 256)
       {
-        if (Common::ToLower(this_utf8[j]) != Common::ToLower(other[i + j]))
+        this_utf8 = static_cast<char*>(malloc(this_length * 3 + 1));
+        if (!this_utf8)
           return false;
       }
-      return true;
+      bool equal =
+          sjis_to_utf8(this_utf8, this_length * 3 + 1, this_ptr, this_length) == other_length;
+      for (size_t j = 0; equal && j < other_length; j++)
+        equal = common_char_to_lower(this_utf8[j]) == common_char_to_lower(other[i + j]);
+      if (this_utf8 != stack_utf8)
+        free(this_utf8);
+      return equal;
     }
-    else if (Common::ToLower(*this_ptr) != Common::ToLower(*other_ptr))
+    else if (common_char_to_lower(*this_ptr) != common_char_to_lower(*other_ptr))
     {
       return false;
     }

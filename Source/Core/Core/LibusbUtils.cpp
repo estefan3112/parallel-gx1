@@ -204,7 +204,11 @@ bool GetStringDescriptor(libusb_device_handle* dev_handle, uint8_t desc_index, s
   }
 
   const std::size_t str_length = MAX(0, buffer.length - 2) / 2;
-  *out = UTF16ToUTF8(std::u16string_view{buffer.data, str_length});
+  // three bytes a unit at most
+  char utf8[127 * 3 + 1];
+  out->assign(utf8, common_utf16_to_utf8(utf8, sizeof(utf8),
+                                         reinterpret_cast<const uint16_t*>(buffer.data),
+                                         str_length < 127 ? str_length : 127));
   return true;
 #else
   *out = "__LIBUSB__ not defined";

@@ -548,8 +548,13 @@ void BluetoothRealDevice::LoadLinkKeys()
   std::string entries = Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_LINK_KEYS);
   if (entries.empty())
     return;
-  for (std::string_view pair : SplitString(entries, ','))
+  const char* piece;
+  size_t piece_length;
+  size_t split_pos = 0;
+  while (common_string_split_next(entries.data(), entries.size(), ',', &split_pos, &piece,
+                                  &piece_length))
   {
+    const std::string_view pair(piece, piece_length);
     const auto index = pair.find('=');
     if (index == std::string::npos)
       continue;
@@ -571,7 +576,15 @@ void BluetoothRealDevice::LoadLinkKeys()
     linkkey_t key{};
     size_t pos = 0;
     for (size_t i = 0; i < key_string.length() && pos != sizeof(key); i += 2)
-      TryParse(std::string(key_string.substr(i, 2)), &key[pos++], 16);
+    {
+      // two hex digits a byte; the last may be alone
+      const char byte_text[3] = {key_string[i],
+                                 i + 1 < key_string.length() ? key_string[i + 1] : '\0', '\0'};
+      uint64_t value;
+      if (common_value_parse_unsigned(byte_text, 16, 0xff, &value))
+        key[pos] = static_cast<u8>(value);
+      pos++;
+    }
 
     SetLinkKey(mac, key);
   }
@@ -592,7 +605,11 @@ void BluetoothRealDevice::SaveLinkKeys()
     config_string += common_mac_address_to_string(&address).str;
     config_string += '=';
     for (u8 c : linkkey)
-      config_string += StringFromFormat("%02x", (unsigned)c);
+    {
+      static const char digits[] = "0123456789abcdef";
+      config_string += digits[c >> 4];
+      config_string += digits[c & 0xf];
+    }
 
     config_string += ',';
   }

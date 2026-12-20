@@ -191,8 +191,10 @@ void HiresTexture::Update()
     for (unsigned i = 0; i < texture_paths.count; i++)
     {
       const std::string path = path_list_get(&texture_paths, i);
-      std::string filename;
-      SplitPath(path, nullptr, &filename, nullptr);
+      size_t dir_end = 0;
+      size_t name_end = 0;
+      common_path_split(path.c_str(), path.size(), &dir_end, &name_end);
+      std::string filename = path.substr(dir_end, name_end - dir_end);
 
       if (filename.substr(0, s_format_prefix.length()) == s_format_prefix)
       {

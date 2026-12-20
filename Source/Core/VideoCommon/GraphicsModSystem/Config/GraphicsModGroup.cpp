@@ -52,11 +52,12 @@ void GraphicsModGroupConfig::Load()
     for (unsigned i = 0; i < files.count; i++)
     {
       std::string file = path_list_get(&files, i);
-      std::string basename;
-      SplitPath(file, nullptr, &basename, nullptr);
-      if (basename == "metadata")
+      size_t dir_end = 0;
+      size_t name_end = 0;
+      common_path_split(file.c_str(), file.size(), &dir_end, &name_end);
+      if (std::string_view(file).substr(dir_end, name_end - dir_end) == "metadata")
       {
-        UnifyPathSeparators(file);
+        common_path_unify_separators(file.data(), file.size());
         if (path_list_find(&known_paths, file.c_str()) >= 0)
           break;
 

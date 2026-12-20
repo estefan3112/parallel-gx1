@@ -434,10 +434,11 @@ bool FramebufferManager::CompileConversionPipelines()
   {
     EFBReinterpretType convtype = static_cast<EFBReinterpretType>(i);
     const FramebufferShaderGen::FormatConversionArgs args = {convtype, GetEFBSamples()};
+    char shader_name[64];
+    snprintf(shader_name, sizeof(shader_name), "Framebuffer conversion pixel shader %u",
+             static_cast<unsigned>(convtype));
     AbstractShader* const pixel_shader = g_gfx->CreateShaderFromBuild(
-        ShaderStage::Pixel, FramebufferShaderGen::BuildFormatConversionShader, &args,
-        StringFromFormat("Framebuffer conversion pixel shader %u",
-                         static_cast<unsigned>(convtype)));
+        ShaderStage::Pixel, FramebufferShaderGen::BuildFormatConversionShader, &args, shader_name);
     if (!pixel_shader)
       return false;
 

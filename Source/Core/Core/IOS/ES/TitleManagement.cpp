@@ -738,8 +738,9 @@ ReturnCode ESCore::DeleteTicket(const u8* ticket_view)
   }
 
   // Delete the ticket directory if it is now empty.
-  const std::string ticket_parent_dir =
-      StringFromFormat("/ticket/%08x", static_cast<u32>(title_id >> 32));
+  char text[64];
+  snprintf(text, sizeof(text), "/ticket/%08x", static_cast<u32>(title_id >> 32));
+  const std::string ticket_parent_dir = text;
   FS::DirectoryList ticket_parent_dir_entries;
   if (fs->ReadDirectory(PID_KERNEL, PID_KERNEL, ticket_parent_dir.c_str(),
                         &ticket_parent_dir_entries) == FS::ResultCode::Success &&

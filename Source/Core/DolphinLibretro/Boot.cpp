@@ -390,8 +390,7 @@ static const char* RebuildGBPlayerSaveDir(const char* gba_save_dir, const char* 
   if (base_len && library_name_len)
   {
     last = PathLast(base, base_len, &last_len);
-    core_sort = Common::CaseInsensitiveEquals(std::string_view(last, last_len),
-                                              std::string_view(library_name, library_name_len));
+    core_sort = common_string_case_equals(last, last_len, library_name, library_name_len);
   }
   if (core_sort)
     base_len = PathParent(base, base_len);
@@ -399,8 +398,7 @@ static const char* RebuildGBPlayerSaveDir(const char* gba_save_dir, const char* 
   if (gba_content_len && base_len)
   {
     last = PathLast(base, base_len, &last_len);
-    content_sort = Common::CaseInsensitiveEquals(std::string_view(last, last_len),
-                                                 std::string_view(gba_content, gba_content_len));
+    content_sort = common_string_case_equals(last, last_len, gba_content, gba_content_len);
   }
   if (content_sort)
   {
@@ -968,8 +966,8 @@ bool retro_load_game(const struct retro_game_info* game)
   }
 
   const std::string_view extension(game_path + name_end, game_path_len - name_end);
-  if (Common::CaseInsensitiveEquals(extension, ".m3u") ||
-      Common::CaseInsensitiveEquals(extension, ".m3u8"))
+  if (common_string_case_equals(extension.data(), extension.size(), ".m3u", 4) ||
+      common_string_case_equals(extension.data(), extension.size(), ".m3u8", 5))
   {
     const std::string folder_path(game_path, dir_end);
     ReadM3UFile(game->path, folder_path.c_str(), &normalized_game_paths);

@@ -102,7 +102,7 @@ void MarioKartGPSteeringWheel::Update()
 void MarioKartGPSteeringWheel::ProcessRequest(const u8* request)
 {
   DEBUG_LOG(SERIALINTERFACE_AMBB, "SteeringWheel: Request: %s",
-            Common::BytesToHexString(request, REQUEST_SIZE).c_str());
+            common_bytes_to_hex_string(request, REQUEST_SIZE).str);
 
   const u32 cmd = Common::swap32(request);
   if (cmd != 0xffffff01)

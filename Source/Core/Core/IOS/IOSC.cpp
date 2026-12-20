@@ -563,9 +563,12 @@ static CertECC MakeBlankEccCert(const std::string& issuer, const std::string& na
 
 CertECC IOSC::GetDeviceCertificate() const
 {
-  const std::string name = StringFromFormat("NG%08x", GetDeviceId());
-  auto cert = MakeBlankEccCert(StringFromFormat("Root-CA%08x-MS%08x", m_ca_id, m_ms_id), name,
-                               m_key_entries[HANDLE_CONSOLE_KEY].data, m_console_key_id);
+  char name[64];
+  char issuer[64];
+  snprintf(name, sizeof(name), "NG%08x", GetDeviceId());
+  snprintf(issuer, sizeof(issuer), "Root-CA%08x-MS%08x", m_ca_id, m_ms_id);
+  auto cert =
+      MakeBlankEccCert(issuer, name, m_key_entries[HANDLE_CONSOLE_KEY].data, m_console_key_id);
   std::memcpy(cert.signature.sig, m_console_signature, sizeof(cert.signature.sig));
   return cert;
 }
@@ -579,9 +582,10 @@ void IOSC::Sign(u8* sig_out, u8* ap_cert_out, u64 title_id, const u8* data, u32 
   // get_rand_bytes(ap_priv, 0x1e);
   // ap_priv[0] &= 1;
 
-  const std::string signer =
-      StringFromFormat("Root-CA%08x-MS%08x-NG%08x", m_ca_id, m_ms_id, GetDeviceId());
-  const std::string name = StringFromFormat("AP%016" PRIx64, (u64)title_id);
+  char signer[64];
+  char name[64];
+  snprintf(signer, sizeof(signer), "Root-CA%08x-MS%08x-NG%08x", m_ca_id, m_ms_id, GetDeviceId());
+  snprintf(name, sizeof(name), "AP%016" PRIx64, (u64)title_id);
   CertECC cert = MakeBlankEccCert(signer, name, ap_priv, 0);
   // Sign the AP cert.
   const size_t skip = offsetof(CertECC, signature.issuer);

@@ -309,7 +309,7 @@ void CEXIIPL::TransferByte(u8& data)
 
         if (data == '\r' || length + 2 == sizeof(m_buffer))
         {
-          NOTICE_LOG(OSREPORT, "%s", SHIFTJISToUTF8(m_buffer).c_str());
+          NOTICE_LOG(OSREPORT, "%s", common_sjis_to_utf8_text(m_buffer, strlen(m_buffer)).str);
           m_buffer[0] = '\0';
         }
       }

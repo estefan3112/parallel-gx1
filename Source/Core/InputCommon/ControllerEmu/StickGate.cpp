@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "InputCommon/ControllerEmu/StickGate.h"
+#include "Common/ValueText.h"
 
 #include <algorithm>
 #include <cmath>
@@ -320,34 +321,34 @@ void ReshapableInput::LoadConfig(ini_section* section, const char* base_name)
   ini_join_key(key, sizeof(key), group, CALIBRATION_CONFIG_NAME, "");
   found = ini_section_get(section, key, std::strlen(key));
   load_str = found ? found : "";
-  const auto load_data = SplitString(load_str, ' ');
-
   // Samples past the most a calibration holds are dropped
+  char* load_data[CalibrationData::MAX_SAMPLES];
+  const size_t load_count = common_string_split_in_place(load_str.data(), load_str.size(), ' ',
+                                                         load_data, CalibrationData::MAX_SAMPLES);
   CalibrationData calibration;
-  calibration.count = load_data.size() < CalibrationData::MAX_SAMPLES ?
-                          static_cast<u32>(load_data.size()) :
-                          CalibrationData::MAX_SAMPLES;
+  calibration.count = load_count < CalibrationData::MAX_SAMPLES ? static_cast<u32>(load_count) :
+                                                                  CalibrationData::MAX_SAMPLES;
   for (u32 i = 0; i < calibration.count; i++)
   {
     ControlState& sample = calibration.samples[i];
     sample = CALIBRATION_DEFAULT_VALUE;
-    if (TryParse(load_data[i], &sample))
+    if (common_value_parse_double(load_data[i], &sample))
       sample /= CALIBRATION_CONFIG_SCALE;
   }
 
   ini_join_key(key, sizeof(key), group, CENTER_CONFIG_NAME, "");
   found = ini_section_get(section, key, std::strlen(key));
   load_str = found ? found : "";
-  const auto center_data = SplitString(load_str, ' ');
+  char* center_data[2];
 
   ReshapeData center = common_dvec2_t();
 
-  if (center_data.size() == 2)
+  if (common_string_split_in_place(load_str.data(), load_str.size(), ' ', center_data, 2) == 2)
   {
-    if (TryParse(center_data[0], &center.x))
+    if (common_value_parse_double(center_data[0], &center.x))
       center.x /= CENTER_CONFIG_SCALE;
 
-    if (TryParse(center_data[1], &center.y))
+    if (common_value_parse_double(center_data[1], &center.y))
       center.y /= CENTER_CONFIG_SCALE;
   }
 
@@ -388,8 +389,8 @@ void ReshapableInput::SaveConfig(ini_section* section, const char* base_name)
   {
     const ControlState val = calibration.samples[i];
     char text[32];
-    CharArrayFromFormat(text, "%s%.2f", calibration_data.empty() ? "" : " ",
-                        static_cast<double>(val * CALIBRATION_CONFIG_SCALE));
+    common_string_format(text, sizeof(text), "%s%.2f", calibration_data.empty() ? "" : " ",
+                         static_cast<double>(val * CALIBRATION_CONFIG_SCALE));
     calibration_data += text;
   }
   if (ini_join_key(key, sizeof(key), group, CALIBRATION_CONFIG_NAME, ""))
@@ -402,8 +403,9 @@ void ReshapableInput::SaveConfig(ini_section* section, const char* base_name)
 
   // Save center value.
   char center_data[64];
-  CharArrayFromFormat(center_data, "%.2f %.2f", static_cast<double>(center.x * CENTER_CONFIG_SCALE),
-                      static_cast<double>(center.y * CENTER_CONFIG_SCALE));
+  common_string_format(center_data, sizeof(center_data), "%.2f %.2f",
+                       static_cast<double>(center.x * CENTER_CONFIG_SCALE),
+                       static_cast<double>(center.y * CENTER_CONFIG_SCALE));
   if (ini_join_key(key, sizeof(key), group, CENTER_CONFIG_NAME, ""))
   {
     if (std::strcmp(center_data, "0.00 0.00"))

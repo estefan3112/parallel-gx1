@@ -91,7 +91,7 @@ static bool IsValidPartOfTitleID(const char* string)
   size_t i;
   for (i = 0; i < 8; i++)
   {
-    if (!Common::IsXDigit(string[i]))
+    if (!common_char_is_xdigit(string[i]))
       return false;
   }
   return string[8] == '\0';
@@ -124,7 +124,9 @@ static void ForEachTitleInTitleOrImport(FS::FileSystem* fs, const std::string& t
     if (!IsValidPartOfTitleID(title_type))
       continue;
 
-    const std::string title_dir = StringFromFormat("%s/%s", titles_dir.c_str(), title_type);
+    char text[256];
+    snprintf(text, sizeof(text), "%s/%s", titles_dir.c_str(), title_type);
+    const std::string title_dir = text;
     FS::DirectoryList title_entries;
     if (fs->ReadDirectory(PID_KERNEL, PID_KERNEL, title_dir.c_str(), &title_entries) !=
         FS::ResultCode::Success)
@@ -137,7 +139,8 @@ static void ForEachTitleInTitleOrImport(FS::FileSystem* fs, const std::string& t
       const char* const title_identifier = title_entries.names[j];
       if (!IsValidPartOfTitleID(title_identifier))
         continue;
-      if (!IsDirectory(fs, StringFromFormat("%s/%s", title_dir.c_str(), title_identifier).c_str()))
+      snprintf(text, sizeof(text), "%s/%s", title_dir.c_str(), title_identifier);
+      if (!IsDirectory(fs, text))
         continue;
 
       const u32 type = std::strtoul(title_type, nullptr, 16);

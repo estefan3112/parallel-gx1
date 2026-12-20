@@ -20,13 +20,15 @@ bool LoadMips(const std::string& asset_path, CustomTextureData::ArraySlice* data
   if (!data) [[unlikely]]
     return false;
 
-  std::string path;
-  std::string filename;
-  std::string extension;
-  SplitPath(asset_path, &path, &filename, &extension);
+  size_t dir_end = 0;
+  size_t name_end = asset_path.size();
+  common_path_split(asset_path.c_str(), asset_path.size(), &dir_end, &name_end);
+  const std::string path = asset_path.substr(0, dir_end);
+  const std::string filename = asset_path.substr(dir_end, name_end - dir_end);
+  const std::string extension = asset_path.substr(name_end);
 
   std::string extension_lower = extension;
-  Common::ToLower(&extension_lower);
+  common_string_to_lower(extension_lower.data(), extension_lower.size());
 
   // Load additional mip levels
   for (u32 mip_level = data->m_level_count;; mip_level++)
@@ -80,9 +82,10 @@ bool LoadTextureDataFromFile(const CustomAssetLibrary::AssetID& asset_id,
                              const std::string& asset_path, AbstractTextureType type,
                              CustomTextureData* data)
 {
-  std::string ext;
-  SplitPath(asset_path, nullptr, nullptr, &ext);
-  Common::ToLower(&ext);
+  size_t name_end = asset_path.size();
+  common_path_split(asset_path.c_str(), asset_path.size(), nullptr, &name_end);
+  std::string ext = asset_path.substr(name_end);
+  common_string_to_lower(ext.data(), ext.size());
   if (ext == ".dds")
   {
     if (!LoadDDSTexture(data, asset_path))

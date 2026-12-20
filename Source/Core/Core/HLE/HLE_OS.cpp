@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Core/HLE/HLE_OS.h"
+#include <encodings/shiftjis.h>
 
 #include <bit>
 #include <cinttypes>
@@ -39,8 +40,10 @@ void HLE_OSPanic()
   std::string error = GetStringVA(system);
   std::string msg = GetStringVA(system, 5);
 
-  StringPopBackIf(&error, '\n');
-  StringPopBackIf(&msg, '\n');
+  if (!error.empty() && error.back() == '\n')
+    error.pop_back();
+  if (!msg.empty() && msg.back() == '\n')
+    msg.pop_back();
 
   PanicAlert("OSPanic: %s: %s", error.c_str(), msg.c_str());
   ERROR_LOG(OSREPORT_HLE, "%08x->%08x| OSPanic: %s: %s", LR(ppc_state), ppc_state.pc, error.c_str(),
@@ -87,10 +90,11 @@ static void HLE_GeneralDebugPrint(ParameterType parameter_type)
     }
   }
 
-  StringPopBackIf(&report_message, '\n');
+  if (!report_message.empty() && report_message.back() == '\n')
+    report_message.pop_back();
 
   NOTICE_LOG(OSREPORT_HLE, "%08x->%08x| %s", LR(ppc_state), ppc_state.pc,
-             SHIFTJISToUTF8(report_message).c_str());
+             common_sjis_to_utf8_text(report_message.data(), report_message.size()).str);
 }
 
 // Generalized function for printing formatted string using parameter list.
@@ -127,10 +131,11 @@ void HLE_write_console()
     ERROR_LOG(OSREPORT_HLE, "__write_console uses an unreachable size pointer");
   }
 
-  StringPopBackIf(&report_message, '\n');
+  if (!report_message.empty() && report_message.back() == '\n')
+    report_message.pop_back();
 
   NOTICE_LOG(OSREPORT_HLE, "%08x->%08x| %s", LR(ppc_state), ppc_state.pc,
-             SHIFTJISToUTF8(report_message).c_str());
+             common_sjis_to_utf8_text(report_message.data(), report_message.size()).str);
 }
 
 // Log (v)dprintf message if fd is 1 (stdout) or 2 (stderr)
@@ -143,9 +148,10 @@ static void HLE_LogDPrint(ParameterType parameter_type)
     return;
 
   std::string report_message = GetStringVA(system, 4, parameter_type);
-  StringPopBackIf(&report_message, '\n');
+  if (!report_message.empty() && report_message.back() == '\n')
+    report_message.pop_back();
   NOTICE_LOG(OSREPORT_HLE, "%08x->%08x| %s", LR(ppc_state), ppc_state.pc,
-             SHIFTJISToUTF8(report_message).c_str());
+             common_sjis_to_utf8_text(report_message.data(), report_message.size()).str);
 }
 
 // Log dprintf message
@@ -185,9 +191,10 @@ static void HLE_LogFPrint(ParameterType parameter_type)
     return;
 
   std::string report_message = GetStringVA(system, 4, parameter_type);
-  StringPopBackIf(&report_message, '\n');
+  if (!report_message.empty() && report_message.back() == '\n')
+    report_message.pop_back();
   NOTICE_LOG(OSREPORT_HLE, "%08x->%08x| %s", LR(ppc_state), ppc_state.pc,
-             SHIFTJISToUTF8(report_message).c_str());
+             common_sjis_to_utf8_text(report_message.data(), report_message.size()).str);
 }
 
 // Log fprintf message
@@ -234,6 +241,23 @@ std::u16string HLEPrintArgs::GetU16String(const u32* max_length)
 }
 
 // Appends @text, padded with spaces to @width (to its left, or its right when @left).
+// UTF-16 text as the Shift-JIS a game prints
+static std::string UTF16ToShiftJIS(std::u16string_view text)
+{
+  // UTF-8 takes three bytes a unit at most, and Shift-JIS no more than the UTF-8
+  const size_t size = text.size() * 3 + 1;
+  char* const utf8 = static_cast<char*>(malloc(size * 2));
+  if (!utf8)
+    return {};
+  char* const sjis = utf8 + size;
+  const size_t utf8_length =
+      common_utf16_to_utf8(utf8, size, reinterpret_cast<const uint16_t*>(text.data()), text.size());
+  const size_t sjis_length = utf8_to_sjis(sjis, size, utf8, utf8_length);
+  std::string result(sjis, sjis_length);
+  free(utf8);
+  return result;
+}
+
 static void AppendPadded(std::string& result, std::string_view text, u32 width, bool left)
 {
   const size_t pad = width > text.size() ? width - text.size() : 0;
@@ -360,11 +384,11 @@ std::string GetStringVA(HLEPrintArgs* args, std::string_view string)
           *out = 0;
           return true;
         }
-        u32 result_tmp = 0;
+        uint64_t result_tmp = 0;
         const std::string tmp(string, start, i - start);
-        if (TryParse(tmp, &result_tmp, 10))
+        if (common_value_parse_unsigned(tmp.c_str(), 10, UINT32_MAX, &result_tmp))
         {
-          *out = result_tmp;
+          *out = static_cast<u32>(result_tmp);
           return true;
         }
       }
@@ -455,10 +479,9 @@ std::string GetStringVA(HLEPrintArgs* args, std::string_view string)
         // that's really just a guess. Ideally we can figure out a way to autodetect this, but if
         // not we should probably just expose a setting for it in the debugger somewhere. For now
         // we just assume 16 bits.
-        AppendPadded(
-            result,
-            UTF8ToSHIFTJIS(UTF16ToUTF8(args->GetU16String(has_precision ? &precision : nullptr))),
-            field_width, left_justified_flag);
+        AppendPadded(result,
+                     UTF16ToShiftJIS(args->GetU16String(has_precision ? &precision : nullptr)),
+                     field_width, left_justified_flag);
       }
       else
       {
@@ -474,8 +497,8 @@ std::string GetStringVA(HLEPrintArgs* args, std::string_view string)
       {
         // Same problem as with wide strings here.
         const char16_t wide_char = static_cast<char16_t>(value);
-        AppendPadded(result, UTF8ToSHIFTJIS(UTF16ToUTF8(std::u16string_view(&wide_char, 1))),
-                     field_width, left_justified_flag);
+        AppendPadded(result, UTF16ToShiftJIS(std::u16string_view(&wide_char, 1)), field_width,
+                     left_justified_flag);
       }
       else
       {

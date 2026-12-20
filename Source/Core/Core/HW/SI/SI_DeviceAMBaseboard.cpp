@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Core/HW/SI/SI_DeviceAMBaseboard.h"
+#include "Common/StringUtil.h"
 
 #include <cinttypes>
 #include <cstring>
@@ -547,7 +548,7 @@ int CSIDevice_AMBaseboard::RunBuffer(u8* buffer, int request_length)
     data_out[sizeof(data_out) - 1] = checksum;
 
     DEBUG_LOG(SERIALINTERFACE_AMBB, "Command response: %s",
-              HexDump(data_out, sizeof(data_out)).c_str());
+              common_hex_dump(data_out, sizeof(data_out)).str);
 
     // Switch to next buffer and return it.
     if (++m_current_response_buffer_index == ARRAY_SIZE(m_response_buffers))

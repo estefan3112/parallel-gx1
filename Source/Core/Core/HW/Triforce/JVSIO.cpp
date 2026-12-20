@@ -598,7 +598,7 @@ bool JVSIOBoard::HandleCommand(JVSIOCommand cmd, FrameContext ctx, JVSIOReportCo
     const u8* const outputs = ctx.request.PeekBytes();
 
     DEBUG_LOG(SERIALINTERFACE_JVSIO, "GenericOutput: %s",
-              Common::BytesToHexString(outputs, byte_count).c_str());
+              common_bytes_to_hex_string(outputs, byte_count).str);
 
     m_io_ports->SetGenericOutputs(outputs, byte_count);
 
@@ -715,7 +715,7 @@ bool Namco_FCA_JVSIOBoard::HandleCommand(JVSIOCommand cmd, FrameContext ctx,
         return Report(report, JVSIOReportCode::ParameterSizeError);
 
       INFO_LOG(SERIALINTERFACE_JVSIO, "NAMCO_COMMAND(%02x): %s", (unsigned)namco_command,
-               Common::BytesToHexString(ctx.request.PeekBytes(), param_size).c_str());
+               common_bytes_to_hex_string(ctx.request.PeekBytes(), param_size).str);
 
       ctx.request.SkipBytes(param_size);
       ctx.response.AddData(0xff);

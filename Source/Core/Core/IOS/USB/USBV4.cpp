@@ -87,7 +87,11 @@ void V4GetUSStringMessage::OnTransferComplete(s32 return_value) const
   auto& memory = system.GetMemory();
 
   std::string message = mem_get_string(&memory, data_address, 0);
-  std::ranges::replace_if(message, std::not_fn(Common::IsPrintableCharacter), '?');
+  for (char& c : message)
+  {
+    if (!common_char_is_printable(c))
+      c = '?';
+  }
   mem_copy_to_emu(&memory, data_address, message.c_str(), message.size());
   TransferCommand::OnTransferComplete(return_value);
 }

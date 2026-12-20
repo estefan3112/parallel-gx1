@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Core/IOS/WFS/WFSSRV.h"
+#include "Common/StringUtil.h"
 
 #include <cstring>
 #include <cinttypes>
@@ -462,10 +463,14 @@ std::string WFSSRVDevice::NormalizePath(const std::string& path) const
     expanded = path;
   }
 
-  std::vector<std::string> components = SplitString(expanded, '/');
   std::vector<std::string> normalized_components;
-  for (const auto& component : components)
+  const char* piece;
+  size_t piece_length;
+  size_t split_pos = 0;
+  while (common_string_split_next(expanded.data(), expanded.size(), '/', &split_pos, &piece,
+                                  &piece_length))
   {
+    const std::string_view component(piece, piece_length);
     if (component.empty() || component == ".")
     {
       continue;
@@ -476,7 +481,7 @@ std::string WFSSRVDevice::NormalizePath(const std::string& path) const
     }
     else
     {
-      normalized_components.push_back(component);
+      normalized_components.emplace_back(component);
     }
   }
   std::string normalized;

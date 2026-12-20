@@ -837,7 +837,7 @@ void ProgramShaderCache::CreateHeader()
 )";
   }
 
-  s_glsl_header = StringFromFormat(
+  char* const glsl_header = common_string_format_alloc(
       "%s\n"
       "%s\n"  // ubo
       "%s\n"  // early-z
@@ -933,6 +933,8 @@ void ProgramShaderCache::CreateHeader()
                                                                  "",
       use_multisample_2d_array_precision ? "precision highp sampler2DMSArray;" : "",
       v >= GlslEs310 ? "precision highp image2DArray;" : "");
+  s_glsl_header = glsl_header ? glsl_header : "";
+  free(glsl_header);
 }
 
 u64 ProgramShaderCache::GenerateShaderID()

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Core/HW/EXI/EXI_DeviceBaseboard.h"
+#include <ctime>
+#include <retro_miscellaneous.h>
 
 #include <cinttypes>
 #include <numeric>
@@ -65,9 +67,10 @@ CEXIBaseboard::CEXIBaseboard(Core::System& system) : IEXIDevice(system, EXIDevic
 
     std::srand(static_cast<u32>(std::time(nullptr)));
 
-    backup_filename =
-        StringFromFormat("%stribackup_tmp_%d%s.bin", common_file_user_path(D_TRIUSER_IDX), rand(),
-                         SConfig::GetInstance().GetGameID().c_str());
+    char text[PATH_MAX_LENGTH];
+    snprintf(text, sizeof(text), "%stribackup_tmp_%d%s.bin", common_file_user_path(D_TRIUSER_IDX),
+             rand(), SConfig::GetInstance().GetGameID().c_str());
+    backup_filename = text;
 
     m_backup = rfile_open(backup_filename.c_str(), "wb+");
   }

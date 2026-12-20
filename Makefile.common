@@ -407,6 +407,7 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/FatFsUtil.c \
 	$(CORE_DIR)/Source/Core/Common/FileUtil.c \
 	$(CORE_DIR)/Source/Core/Common/Matrix.c \
+	$(CORE_DIR)/Source/Core/Common/StringUtil.c \
 	$(CORE_DIR)/Source/Core/Common/Network.c \
 	$(CORE_DIR)/Source/Core/Common/MemoryUtil.c \
 	$(CORE_DIR)/Source/Core/Common/DynamicLibrary.c \
@@ -450,7 +451,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Common/SDCardUtil.c \
 	$(CORE_DIR)/Source/Core/Common/SettingsHandler.c \
 	$(CORE_DIR)/Source/Core/Common/SocketContext.c \
-	$(CORE_DIR)/Source/Core/Common/StringUtil.cpp \
 	$(CORE_DIR)/Source/Core/Common/ValueText.c \
 	$(CORE_DIR)/Source/Core/Common/GL/GLContext.cpp \
 	$(CORE_DIR)/Source/Core/Common/GL/GLUtil.cpp \

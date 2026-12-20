@@ -571,14 +571,17 @@ std::string GraphicsModConfig::GetAbsolutePath() const
 {
   if (m_source == Source::System)
   {
-    return WithUnifiedPathSeparators(std::string(common_file_sys_directory()) +
-                                     DOLPHIN_SYSTEM_GRAPHICS_MOD_DIR +
-                                     (m_relative_path ? m_relative_path : ""));
+    std::string path = std::string(common_file_sys_directory()) + DOLPHIN_SYSTEM_GRAPHICS_MOD_DIR +
+                       (m_relative_path ? m_relative_path : "");
+    common_path_unify_separators(path.data(), path.size());
+    return path;
   }
   else
   {
-    return WithUnifiedPathSeparators(std::string(common_file_user_path(D_GRAPHICSMOD_IDX)) +
-                                     (m_relative_path ? m_relative_path : ""));
+    std::string path = std::string(common_file_user_path(D_GRAPHICSMOD_IDX)) +
+                       (m_relative_path ? m_relative_path : "");
+    common_path_unify_separators(path.data(), path.size());
+    return path;
   }
 }
 

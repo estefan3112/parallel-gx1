@@ -252,7 +252,7 @@ void EnumerateBluetoothWiimotes(u8 inquiry_length, auto&& enumeration_callback)
   EnumerateBluetoothDevices(inquiry_length,
                             [&](HANDLE radio_handle, const auto& radio_info, auto* btdi) {
                               // Does it have an RVL- name?
-                              const auto name = WStringToUTF8(btdi->szName);
+                              const std::string name = common_wchar_to_utf8_text(btdi->szName).str;
                               if (!IsValidDeviceName(name))
                                 return EnumerationControl::Continue;
 
@@ -407,7 +407,9 @@ static bool GetBluetoothName(DEVINST dev_inst, std::string* name)
       if (!common_win_devnode_string_property(child, &DEVPKEY_NAME, property,
                                               ARRAY_SIZE(property)))
         return false;
-      *name = WStringToUTF8(property);
+      char utf8[COMMON_WIN_DEVICE_STRING_LEN * 3 + 1];
+      common_wchar_to_utf8(utf8, sizeof(utf8), property, wcslen(property));
+      *name = utf8;
       return true;
     }
 
@@ -549,7 +551,7 @@ static u32 DiscoverAndPairWiimotes(u8 inquiry_length,
         if (btdi->fConnected)
           return EnumerationControl::Continue;
 
-        const auto name = WStringToUTF8(btdi->szName);
+        const std::string name = common_wchar_to_utf8_text(btdi->szName).str;
         INFO_LOG(WIIMOTE, "Found Bluetooth device with name: %s", name.c_str());
 
         if (!btdi->fAuthenticated && auth_method)
@@ -711,7 +713,7 @@ void WiimoteWindows::DisconnectInternal()
 
 std::string WiimoteWindows::GetId() const
 {
-  return WStringToUTF8(m_hid_iface);
+  return common_wchar_to_utf8_text(m_hid_iface.c_str()).str;
 }
 
 bool WiimoteWindows::IsConnected() const
@@ -896,7 +898,12 @@ static std::vector<WiimoteScannerWindows::EnumeratedWiimoteInterface> GetAllWiim
                                            device_description_wide,
                                            ARRAY_SIZE(device_description_wide));
     if (has_device_description)
-      device_description = WStringToUTF8(device_description_wide);
+    {
+      char utf8[COMMON_WIN_DEVICE_STRING_LEN * 3 + 1];
+      common_wchar_to_utf8(utf8, sizeof(utf8), device_description_wide,
+                           wcslen(device_description_wide));
+      device_description = utf8;
+    }
     DEBUG_LOG(WIIMOTE, " BusReportedDeviceDesc: %s",
               has_device_description ? device_description.c_str() : "<error>");
 
@@ -972,7 +979,7 @@ void WiimoteScannerWindows::FindWiimoteHIDDevices(FoundFn found, void* user)
   for (auto& [hid_iface, balance_board_known, is_balance_board] : m_wiimote_hid_interfaces)
   {
     // Are we already using this device?
-    if (!IsNewWiimote(WStringToUTF8(hid_iface)))
+    if (!IsNewWiimote(common_wchar_to_utf8_text(hid_iface.c_str()).str))
       continue;
 
     DEBUG_LOG(WIIMOTE, "Creating WiimoteWindows");

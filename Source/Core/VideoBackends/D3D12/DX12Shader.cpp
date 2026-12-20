@@ -69,7 +69,11 @@ bool DXShader::CreateComputePipeline(std::string_view name)
 
   /* only the compute pipeline is named: the name is widened for it alone */
   if (m_compute_pipeline && !name.empty())
-    m_compute_pipeline->SetName(UTF8ToWString(name).c_str());
+  {
+    wchar_t wide_name[256];
+    common_utf8_to_wchar(wide_name, ARRAY_SIZE(wide_name), name.data(), name.size());
+    m_compute_pipeline->SetName(wide_name);
+  }
 
   return SUCCEEDED(hr);
 }

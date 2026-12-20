@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Core/ConfigLoaders/GameConfigLoader.h"
+#include <retro_miscellaneous.h>
 
 #include <map>
 #include <string>
@@ -32,6 +33,7 @@ namespace ConfigLoaders
 std::vector<std::string> GetGameIniFilenames(std::string_view id, u16 revision)
 {
   std::vector<std::string> filenames;
+  char filename[PATH_MAX_LENGTH];
 
   if (id.empty())
     return filenames;
@@ -41,20 +43,22 @@ std::vector<std::string> GetGameIniFilenames(std::string_view id, u16 revision)
   if (id.length() == 6)
   {
     // INIs that match the system code (unique for each Virtual Console system)
-    filenames.push_back(StringFromFormat("%.*s.ini", static_cast<int>(id.substr(0, 1).size()),
-                                         id.substr(0, 1).data()));
+    snprintf(filename, sizeof(filename), "%.1s.ini", id.data());
+    filenames.push_back(filename);
 
     // INIs that match all regions
-    filenames.push_back(StringFromFormat("%.*s.ini", static_cast<int>(id.substr(0, 3).size()),
-                                         id.substr(0, 3).data()));
+    snprintf(filename, sizeof(filename), "%.3s.ini", id.data());
+    filenames.push_back(filename);
   }
 
   // Regular INIs
-  filenames.push_back(StringFromFormat("%.*s.ini", static_cast<int>(id.size()), id.data()));
+  snprintf(filename, sizeof(filename), "%.*s.ini", static_cast<int>(id.size()), id.data());
+  filenames.push_back(filename);
 
   // INIs with specific revisions
-  filenames.push_back(
-      StringFromFormat("%.*sr%u.ini", static_cast<int>(id.size()), id.data(), (unsigned)revision));
+  snprintf(filename, sizeof(filename), "%.*sr%u.ini", static_cast<int>(id.size()), id.data(),
+           (unsigned)revision);
+  filenames.push_back(filename);
 
   return filenames;
 }
@@ -352,20 +356,21 @@ void INIGameConfigLayerLoader::Save(Config::Layer* layer)
   }
 
   // Try to save to the revision specific INI first, if it exists.
-  const std::string gameini_with_rev = StringFromFormat(
-      "%s%sr%u.ini", common_file_user_path(D_GAMESETTINGS_IDX), m_id.c_str(), (unsigned)m_revision);
-  if (common_file_exists(gameini_with_rev.c_str()))
+  char gameini[PATH_MAX_LENGTH];
+  snprintf(gameini, sizeof(gameini), "%s%sr%u.ini", common_file_user_path(D_GAMESETTINGS_IDX),
+           m_id.c_str(), (unsigned)m_revision);
+  if (common_file_exists(gameini))
   {
-    ini_data_save(&ini, gameini_with_rev.c_str());
+    ini_data_save(&ini, gameini);
     ini_data_free(&ini);
     return;
   }
 
   // Otherwise, save to the game INI. We don't try any INI broader than that because it will
   // likely cause issues with cheat codes and game patches.
-  const std::string gameini =
-      StringFromFormat("%s%s.ini", common_file_user_path(D_GAMESETTINGS_IDX), m_id.c_str());
-  ini_data_save(&ini, gameini.c_str());
+  snprintf(gameini, sizeof(gameini), "%s%s.ini", common_file_user_path(D_GAMESETTINGS_IDX),
+           m_id.c_str());
+  ini_data_save(&ini, gameini);
   ini_data_free(&ini);
 }
 

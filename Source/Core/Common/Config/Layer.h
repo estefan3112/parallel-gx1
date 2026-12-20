@@ -3,12 +3,16 @@
 
 #pragma once
 
+#include <concepts>
+#include <limits>
 #include <string>
 #include <type_traits>
+#include <utility>
 
 #include "Common/Config/ConfigInfo.h"
 #include "Common/Config/Enums.h"
-#include "Common/StringUtil.h"
+#include "Common/TypeUtils.h"
+#include "Common/ValueText.h"
 
 namespace Config
 {
@@ -20,15 +24,47 @@ struct DefaultState
 
 namespace detail
 {
-// Each false, leaving out alone, when str_value does not parse as a T
-template <typename T>
-requires(!Common::Enum<T>)
-bool TryParse(const char* str_value, T* out)
+// A setting's value as its text holds it. Each TryParse is false, leaving out alone, when
+// str_value does not parse as a T.
+inline bool TryParse(const char* str_value, bool* out)
 {
-  T value;
-  if (!::TryParse(str_value, &value))
-    return false;
-  *out = value;
+  return common_value_parse_bool(str_value, out);
+}
+
+inline bool TryParse(const char* str_value, float* out)
+{
+  return common_value_parse_float(str_value, out);
+}
+
+inline bool TryParse(const char* str_value, double* out)
+{
+  return common_value_parse_double(str_value, out);
+}
+
+inline bool TryParse(const char* str_value, std::string* out)
+{
+  *out = str_value;
+  return true;
+}
+
+template <std::integral T> bool TryParse(const char* str_value, T* out)
+{
+  // Unsigned types read as a u64, anything else as an s64
+  if constexpr (std::is_unsigned_v<T>)
+  {
+    uint64_t value;
+    if (!common_value_parse_unsigned(str_value, 0, std::numeric_limits<T>::max(), &value))
+      return false;
+    *out = static_cast<T>(value);
+  }
+  else
+  {
+    int64_t value;
+    if (!common_value_parse_signed(str_value, 0, std::numeric_limits<T>::min(),
+                                   std::numeric_limits<T>::max(), &value))
+      return false;
+    *out = static_cast<T>(value);
+  }
   return true;
 }
 
@@ -36,17 +72,61 @@ template <Common::Enum T>
 bool TryParse(const char* str_value, T* out)
 {
   std::underlying_type_t<T> value;
-  if (!TryParse<std::underlying_type_t<T>>(str_value, &value))
+  if (!TryParse(str_value, &value))
     return false;
   *out = static_cast<T>(value);
   return true;
 }
 
-template <>
-inline bool TryParse(const char* str_value, std::string* out)
+// Room for any of the values' text
+struct ValueText
 {
-  *out = str_value;
-  return true;
+  char str[COMMON_VALUE_TEXT_SIZE];
+};
+
+inline void FormatValue(ValueText* text, u16 value)
+{
+  common_value_format_u16(text->str, sizeof(text->str), value);
+}
+
+inline void FormatValue(ValueText* text, u32 value)
+{
+  common_value_format_u32(text->str, sizeof(text->str), value);
+}
+
+inline void FormatValue(ValueText* text, u64 value)
+{
+  common_value_format_u64(text->str, sizeof(text->str), value);
+}
+
+inline void FormatValue(ValueText* text, float value)
+{
+  common_value_format_float(text->str, sizeof(text->str), value);
+}
+
+inline void FormatValue(ValueText* text, double value)
+{
+  common_value_format_double(text->str, sizeof(text->str), value);
+}
+
+inline void FormatValue(ValueText* text, int value)
+{
+  common_value_format_signed(text->str, sizeof(text->str), value);
+}
+
+inline void FormatValue(ValueText* text, s64 value)
+{
+  common_value_format_signed(text->str, sizeof(text->str), value);
+}
+
+inline void FormatValue(ValueText* text, bool value)
+{
+  common_value_format_bool(text->str, sizeof(text->str), value);
+}
+
+inline void FormatValue(ValueText* text, Common::Enum auto value)
+{
+  FormatValue(text, std::to_underlying(value));
 }
 }  // namespace detail
 
@@ -104,7 +184,7 @@ public:
     const LayerEntry* const entry = FindEntry(location);
     if (!entry || !entry->value)
       return false;
-    return detail::TryParse<T>(entry->value, out);
+    return detail::TryParse(entry->value, out);
   }
 
   template <typename T>
@@ -124,7 +204,10 @@ public:
   template <typename T>
   bool Set(const Location& location, const T& value)
   {
-    return Set(location, ValueToString(value).c_str());
+    detail::ValueText text;
+    detail::FormatValue(&text, value);
+    const char* const value_text = text.str;
+    return Set(location, value_text);
   }
 
   bool Set(const Location& location, const std::string& new_value)

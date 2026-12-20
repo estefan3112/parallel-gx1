@@ -239,7 +239,7 @@ bool TAPServerConnection::SendAndRemoveAllHDLCFrames(u8* send_buf, std::size_t* 
 
 bool TAPServerConnection::SendFrame(const u8* frame, u32 size)
 {
-  INFO_LOG(SP1, "SendFrame %u\n%s", size, ArrayToString(frame, size, 0x10).c_str());
+  INFO_LOG(SP1, "SendFrame %u\n%s", size, common_array_to_string(frame, size, 0x10, true).str);
 
   // On Windows, the data pointer is of type const char*; on other systems it is
   // of type const void*. This is the reason for the reinterpret_cast here and

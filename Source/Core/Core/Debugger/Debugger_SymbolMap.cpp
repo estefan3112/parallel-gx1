@@ -85,7 +85,9 @@ void PrintDataBuffer(const Core::System& system, Common::Log::LogType type, u32 
     std::string hex_line;
     for (int i = 0; i < 16; i++)
     {
-      hex_line += StringFromFormat("%02x ", (unsigned)data[j++]);
+      char text[64];
+      snprintf(text, sizeof(text), "%02x ", (unsigned)data[j++]);
+      hex_line += text;
 
       if (j >= size)
         break;
