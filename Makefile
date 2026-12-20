@@ -112,6 +112,7 @@ ifneq (,$(filter unix webos,$(platform)))
 else ifeq ($(platform), osx)
    OS_APPLE := 1
    OS_MACOS := 1
+   FLAGS    += -D_DARWIN_C_SOURCE
    TARGET   := $(TARGET_NAME)_libretro.dylib
    fpic     := -fPIC
    SHARED   := -dynamiclib

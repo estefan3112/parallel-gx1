@@ -275,7 +275,7 @@ bool CompressedBlobReader::ValidateBlockPointers() const
   size_t invalid_pointers = m_header.num_blocks - valid_pointers;
 
   if (invalid_pointers > 0)
-    ERROR_LOG(DISCIO, "GCZ file has %" PRIu64 " invalid block pointers", invalid_pointers);
+    ERROR_LOG(DISCIO, "GCZ file has %zu invalid block pointers", invalid_pointers);
 
   return invalid_pointers == 0;
 }

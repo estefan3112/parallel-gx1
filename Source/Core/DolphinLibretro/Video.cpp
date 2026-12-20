@@ -729,6 +729,33 @@ VkInstance CreateInstance(PFN_vkGetInstanceProcAddr get_instance_proc_addr,
 
   static const char* const extensions[] = {VK_EXT_LAYER_SETTINGS_EXTENSION_NAME};
 
+  /* VK_EXT_layer_settings only tunes MoltenVK; other Apple drivers such as
+   * KosmicKrisp don't offer it, and requesting it anyway makes instance
+   * creation fail with VK_ERROR_EXTENSION_NOT_PRESENT. */
+  bool has_layer_settings = false;
+  PFN_vkEnumerateInstanceExtensionProperties enum_exts =
+      (PFN_vkEnumerateInstanceExtensionProperties)get_instance_proc_addr(
+          VK_NULL_HANDLE, "vkEnumerateInstanceExtensionProperties");
+  uint32_t ext_count = 0;
+  if (enum_exts && enum_exts(nullptr, &ext_count, nullptr) == VK_SUCCESS && ext_count)
+  {
+    std::vector<VkExtensionProperties> props(ext_count);
+    if (enum_exts(nullptr, &ext_count, props.data()) == VK_SUCCESS)
+    {
+      for (uint32_t i = 0; i < ext_count; i++)
+      {
+        if (!strcmp(props[i].extensionName, VK_EXT_LAYER_SETTINGS_EXTENSION_NAME))
+        {
+          has_layer_settings = true;
+          break;
+        }
+      }
+    }
+  }
+
+  if (!has_layer_settings)
+    return create_instance_wrapper(opaque, &create_info);
+
   create_info.enabledExtensionCount = sizeof(extensions) / sizeof(extensions[0]);
   create_info.ppEnabledExtensionNames = extensions;
 
