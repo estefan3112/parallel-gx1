@@ -131,7 +131,7 @@ private:
 
   struct Info
   {
-    Common::MACAddress mac{};
+    common_mac_address_t mac{};
     Common::BigEndianValue<u16> enabled_channels{};
     Common::BigEndianValue<u16> nitro_allowed_channels{};
     char country_code[4]{};

@@ -7,5 +7,5 @@
 
 namespace IOS::Net
 {
-Common::MACAddress GetMACAddress();
+common_mac_address_t GetMACAddress();
 }  // namespace IOS::Net

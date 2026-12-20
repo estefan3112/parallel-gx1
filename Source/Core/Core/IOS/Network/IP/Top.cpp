@@ -79,7 +79,7 @@ const char* GaiStrError(s32 error)
 {
 #ifdef _WIN32
   // gai_strerror isn't thread safe on Windows
-  return Common::DecodeNetworkError(error);
+  return common_net_decode_error(error);
 #else
   // Unlike Windows it doesn't return regular error codes
   // e.g. EAI_AGAIN vs errno's EAGAIN
@@ -276,14 +276,14 @@ static void GetSystemInterfaceRouting(RoutingTable* routing_table)
   const int sock = socket(PF_NETLINK, SOCK_DGRAM, NETLINK_ROUTE);
   if (sock < 0)
   {
-    ERROR_LOG(IOS_NET, "Failed to open netlink socket, error %s", Common::StrNetworkError());
+    ERROR_LOG(IOS_NET, "Failed to open netlink socket, error %s", common_net_str_error());
     return;
   }
 
   if (setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, static_cast<const void*>(&socket_timeout),
                  sizeof(socket_timeout)) < 0)
   {
-    ERROR_LOG(IOS_NET, "Failed to set netlink socket recv timeout: %s", Common::StrNetworkError());
+    ERROR_LOG(IOS_NET, "Failed to set netlink socket recv timeout: %s", common_net_str_error());
     return;
   }
 
@@ -307,7 +307,7 @@ static void GetSystemInterfaceRouting(RoutingTable* routing_table)
   // ship it
   if (send(sock, nl_msg, nl_msg->nlmsg_len, 0) < 0)
   {
-    ERROR_LOG(IOS_NET, "Failed to send netlink request (%s)", Common::StrNetworkError());
+    ERROR_LOG(IOS_NET, "Failed to send netlink request (%s)", common_net_str_error());
     return;
   }
 
@@ -321,7 +321,7 @@ static void GetSystemInterfaceRouting(RoutingTable* routing_table)
     const int read_len = recv(sock, buf_ptr, BUFF_SIZE - msg_len, 0);
     if (read_len < 0)
     {
-      ERROR_LOG(IOS_NET, "Failed to receive netlink response (%s)", Common::StrNetworkError());
+      ERROR_LOG(IOS_NET, "Failed to receive netlink response (%s)", common_net_str_error());
       return;
     }
 
@@ -343,7 +343,7 @@ static void GetSystemInterfaceRouting(RoutingTable* routing_table)
       else
       {
         ERROR_LOG(IOS_NET, "Received netlink error %d: %s", err->error,
-                  Common::DecodeNetworkError(-err->error));
+                  common_net_decode_error(-err->error));
       }
       return;
     }
@@ -1197,7 +1197,7 @@ IPCReply NetIPTopDevice::HandleGetInterfaceOptRequest(const IOCtlVRequest& reque
 
   case 0x1004:  // mac address
   {
-    const Common::MACAddress address = IOS::Net::GetMACAddress();
+    const common_mac_address_t address = IOS::Net::GetMACAddress();
     mem_copy_to_emu(&memory, request.io_vectors[0].address, address.bytes, sizeof(address.bytes));
     break;
   }

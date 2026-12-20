@@ -356,7 +356,7 @@ private:
     HANDLE mHAdapter = INVALID_HANDLE_VALUE;
     OVERLAPPED mReadOverlapped = {};
     OVERLAPPED mWriteOverlapped = {};
-    u8 mWriteBuffer[Common::MAX_FRAME_SIZE];
+    u8 mWriteBuffer[COMMON_MAX_FRAME_SIZE];
     bool mWritePending = false;
 #elif defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__)
     int fd = -1;
@@ -445,7 +445,7 @@ private:
     u16 m_ip_frame_id = 0;
     u8 m_queue_read = 0;
     u8 m_queue_write = 0;
-    Common::NetworkFrame m_queue_data[16];
+    common_net_frame_t m_queue_data[16];
 
     // The read thread owns the whole network stack. The CPU thread hands it outgoing frames and
     // start/stop requests through this stack instead of sharing the stack's state.
@@ -459,7 +459,7 @@ private:
       };
       mpsc_stack_node_t link;  // first: the drained chain is cast back
       Kind kind;
-      Common::NetworkFrame frame;
+      common_net_frame_t frame;
     };
     mpsc_stack_t m_requests{};
     void Post(Request::Kind kind, const u8* frame = nullptr, u32 size = 0);
@@ -468,19 +468,19 @@ private:
     void ProcessFrame(const u8* frame, u32 size);
     std::string m_local_ip;
     u32 m_current_ip = 0;
-    Common::MACAddress m_current_mac{};
+    common_mac_address_t m_current_mac{};
     u32 m_router_ip = 0;
-    Common::MACAddress m_router_mac{};
+    common_mac_address_t m_router_mac{};
     // The addresses given MACs, sorted by IP
     struct ARPEntry
     {
       u32 ip;
-      Common::MACAddress mac;
+      common_mac_address_t mac;
     };
     ARPEntry* m_arp_table = nullptr;
     u32 m_arp_count = 0;
     u32 m_arp_capacity = 0;
-    void SetARPEntry(u32 inet_ip, const Common::MACAddress& mac);
+    void SetARPEntry(u32 inet_ip, const common_mac_address_t& mac);
     int m_upnp_httpd = -1;
 #if defined(WIN32) || defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__) ||          \
     defined(__OpenBSD__) || defined(__NetBSD__) || defined(__HAIKU__)
@@ -491,21 +491,21 @@ private:
     static void ReadThreadHandler(void* data);
 #endif
     // The slot the next queued frame is built in; EndQueueWrite queues it
-    Common::NetworkFrame* BeginQueueWrite() { return &m_queue_data[m_queue_write]; }
+    common_net_frame_t* BeginQueueWrite() { return &m_queue_data[m_queue_write]; }
     void EndQueueWrite();
     void WriteToQueue(const u8* data, u32 size);
     bool WillQueueOverrun() const;
     void PollData(std::size_t* datasize);
     // fills out with the frame to hand the adapter
-    bool TryGetDataFromSocket(StackRef* ref, Common::NetworkFrame* out);
+    bool TryGetDataFromSocket(StackRef* ref, common_net_frame_t* out);
 
-    void HandleARP(const Common::ARPPacket& packet);
-    void HandleDHCP(const Common::UDPPacket& packet);
-    void HandleTCPFrame(const Common::TCPPacket& packet);
+    void HandleARP(const common_arp_packet_t& packet);
+    void HandleDHCP(const common_udp_packet_t& packet);
+    void HandleTCPFrame(const common_tcp_packet_t& packet);
     void InitUDPPort(u16 port);
-    void HandleUDPFrame(const Common::UDPPacket& packet);
+    void HandleUDPFrame(const common_udp_packet_t& packet);
     void HandleUPnPClient();
-    Common::MACAddress ResolveAddress(u32 inet_ip);
+    common_mac_address_t ResolveAddress(u32 inet_ip);
   };
 
   class IPCBBAInterface : public NetworkInterface

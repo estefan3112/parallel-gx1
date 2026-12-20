@@ -33,7 +33,6 @@ using ws_ssize_t = int;
 using ws_ssize_t = ssize_t;
 #endif
 
-using Common::SEND_FLAGS;
 
 TAPServerConnection::TAPServerConnection(const char* destination, RecvCallback recv_cb,
                                          void* recv_user, std::size_t max_frame_size)
@@ -131,12 +130,12 @@ static int ConnectToDestination(const char* destination)
     return -1;
   }
 
-  Common::SetPlatformSocketOptions(fd);
+  common_net_set_platform_socket_options(fd);
 
   if (connect(fd, reinterpret_cast<sockaddr*>(&ss), ss_size) == -1)
   {
     INFO_LOG(SP1, "Couldn't connect socket (%s), unable to create tapserver connection\n",
-             Common::StrNetworkError());
+             common_net_str_error());
     closesocket(fd);
     return -1;
   }
@@ -211,14 +210,14 @@ bool TAPServerConnection::SendAndRemoveAllHDLCFrames(u8* send_buf, std::size_t* 
     const std::size_t size = end_offset - start_offset;
 
     const u8 size_bytes[2] = {static_cast<u8>(size), static_cast<u8>(size >> 8)};
-    if (send(m_fd, reinterpret_cast<const char*>(size_bytes), 2, SEND_FLAGS) != 2)
+    if (send(m_fd, reinterpret_cast<const char*>(size_bytes), 2, COMMON_SEND_FLAGS) != 2)
     {
       ERROR_LOG(SP1, "SendAndRemoveAllHDLCFrames(): could not write size field");
       ok = false;
       break;
     }
     const int written_bytes = send(m_fd, reinterpret_cast<const char*>(send_buf + start_offset),
-                                   static_cast<int>(size), SEND_FLAGS);
+                                   static_cast<int>(size), COMMON_SEND_FLAGS);
     if (u32(written_bytes) != size)
     {
       ERROR_LOG(SP1,
@@ -246,13 +245,13 @@ bool TAPServerConnection::SendFrame(const u8* frame, u32 size)
   // of type const void*. This is the reason for the reinterpret_cast here and
   // in the other send/recv calls in this file.
   const u8 size_bytes[2] = {static_cast<u8>(size), static_cast<u8>(size >> 8)};
-  if (send(m_fd, reinterpret_cast<const char*>(size_bytes), 2, SEND_FLAGS) != 2)
+  if (send(m_fd, reinterpret_cast<const char*>(size_bytes), 2, COMMON_SEND_FLAGS) != 2)
   {
     ERROR_LOG(SP1, "SendFrame(): could not write size field");
     return false;
   }
-  const int written_bytes =
-      send(m_fd, reinterpret_cast<const char*>(frame), static_cast<ws_ssize_t>(size), SEND_FLAGS);
+  const int written_bytes = send(m_fd, reinterpret_cast<const char*>(frame),
+                                 static_cast<ws_ssize_t>(size), COMMON_SEND_FLAGS);
   if (u32(written_bytes) != size)
   {
     ERROR_LOG(SP1, "SendFrame(): expected to write %u bytes, instead wrote %d", size,
@@ -288,7 +287,7 @@ void TAPServerConnection::ReadThreadHandler()
     int select_res = select(m_fd + 1, &rfds, nullptr, nullptr, &timeout);
     if (select_res < 0)
     {
-      ERROR_LOG(SP1, "Can\'t poll tapserver fd: %s", Common::StrNetworkError());
+      ERROR_LOG(SP1, "Can\'t poll tapserver fd: %s", common_net_str_error());
       continue;
     }
     if (select_res == 0)
@@ -326,7 +325,7 @@ void TAPServerConnection::ReadThreadHandler()
       }
       else
       {
-        ERROR_LOG(SP1, "Failed to read size field from destination: %s", Common::StrNetworkError());
+        ERROR_LOG(SP1, "Failed to read size field from destination: %s", common_net_str_error());
       }
       break;
     }
@@ -339,7 +338,7 @@ void TAPServerConnection::ReadThreadHandler()
       if (bytes_read != 1)
       {
         ERROR_LOG(SP1, "Failed to read split size field from destination: %s",
-                  Common::StrNetworkError());
+                  common_net_str_error());
         break;
       }
       frame_bytes_expected |= (size_high << 8);
@@ -372,7 +371,7 @@ void TAPServerConnection::ReadThreadHandler()
           recv(m_fd, reinterpret_cast<char*>(dest), static_cast<ws_ssize_t>(bytes_to_read), 0);
       if (bytes_read <= 0)
       {
-        ERROR_LOG(SP1, "Failed to read data from destination: %s", Common::StrNetworkError());
+        ERROR_LOG(SP1, "Failed to read data from destination: %s", common_net_str_error());
         break;
       }
       frame_bytes_received += bytes_read;

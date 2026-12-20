@@ -13,33 +13,33 @@
 
 namespace IOS::Net
 {
-static void SaveMACAddress(const Common::MACAddress& mac)
+static void SaveMACAddress(const common_mac_address_t& mac)
 {
-  Config::SetBaseOrCurrent(Config::MAIN_WIRELESS_MAC, Common::MacAddressToString(mac));
+  Config::SetBaseOrCurrent(Config::MAIN_WIRELESS_MAC, common_mac_address_to_string(&mac).str);
   Config::Save();
 }
 
-Common::MACAddress GetMACAddress()
+common_mac_address_t GetMACAddress()
 {
   // Parse MAC address from config, and generate a new one if it doesn't
   // exist or can't be parsed.
   std::string wireless_mac = Config::Get(Config::MAIN_WIRELESS_MAC);
 
-  Common::MACAddress mac;
-  if (!Common::StringToMacAddress(wireless_mac, &mac))
+  common_mac_address_t mac;
+  if (!common_string_to_mac_address(wireless_mac.data(), wireless_mac.size(), &mac))
   {
-    mac = Common::GenerateMacAddress(Common::MACConsumer::IOS);
+    mac = common_mac_address_generate(COMMON_MAC_CONSUMER_IOS);
     SaveMACAddress(mac);
     if (!wireless_mac.empty())
     {
       ERROR_LOG(IOS_NET,
                 "The MAC provided (%s) is invalid. We have "
                 "generated another one for you.",
-                Common::MacAddressToString(mac).c_str());
+                common_mac_address_to_string(&mac).str);
     }
   }
 
-  INFO_LOG(IOS_NET, "Using MAC address: %s", Common::MacAddressToString(mac).c_str());
+  INFO_LOG(IOS_NET, "Using MAC address: %s", common_mac_address_to_string(&mac).str);
   return mac;
 }
 }  // namespace IOS::Net

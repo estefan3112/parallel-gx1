@@ -153,7 +153,7 @@ s32 WiiSockMan::GetNetErrorCode(s32 ret, const char* caller, bool is_rw)
   const auto level =
       return_value == -SO_EAGAIN ? Common::Log::LogLevel::LINFO : Common::Log::LogLevel::LERROR;
   GENERIC_LOG(Common::Log::LogType::IOS_NET, level, "%s failed with error %d: %s, ret = %d", caller,
-              error_code, Common::DecodeNetworkError(error_code), ret);
+              error_code, common_net_decode_error(error_code), ret);
 
   SetLastNetError(return_value);
 
@@ -694,8 +694,8 @@ void WiiSocket::UpdateConnectingState(s32 connect_rv)
 
 WiiSocket::ConnectingState WiiSocket::GetConnectingState() const
 {
-  const auto state = Common::SaveNetworkErrorState();
-  Common::ScopeGuard guard([&state] { Common::RestoreNetworkErrorState(state); });
+  const common_net_error_state_t state = common_net_error_state_save();
+  Common::ScopeGuard guard([&state] { common_net_error_state_restore(&state); });
 
 #ifdef _WIN32
   constexpr int (*get_errno)() = &WSAGetLastError;
@@ -726,7 +726,7 @@ WiiSocket::ConnectingState WiiSocket::GetConnectingState() const
     {
       const s32 error = get_errno();
       ERROR_LOG(IOS_SSL, "Failed to get socket (fd=%d) connection state (err=%d): %s", wii_fd,
-                error, Common::DecodeNetworkError(error));
+                error, common_net_decode_error(error));
       return ConnectingState::Error;
     }
 
@@ -739,14 +739,14 @@ WiiSocket::ConnectingState WiiSocket::GetConnectingState() const
     {
       error = get_errno();
       ERROR_LOG(IOS_SSL, "Failed to get socket (fd=%d) error state (err=%d): %s", wii_fd, error,
-                Common::DecodeNetworkError(error));
+                common_net_decode_error(error));
       return ConnectingState::Error;
     }
 
     if (error != 0)
     {
       ERROR_LOG(IOS_SSL, "Non-blocking connect (fd=%d) failed (err=%d): %s", wii_fd, error,
-                Common::DecodeNetworkError(error));
+                common_net_decode_error(error));
       return ConnectingState::Error;
     }
 
@@ -757,7 +757,7 @@ WiiSocket::ConnectingState WiiSocket::GetConnectingState() const
     {
       error = get_errno();
       ERROR_LOG(IOS_SSL, "Non-blocking connect (fd=%d) failed to get peername (err=%d): %s", wii_fd,
-                error, Common::DecodeNetworkError(error));
+                error, common_net_decode_error(error));
       return ConnectingState::Error;
     }
 
@@ -771,8 +771,8 @@ WiiSocket::ConnectingState WiiSocket::GetConnectingState() const
 
 bool WiiSocket::IsTCP() const
 {
-  const auto state = Common::SaveNetworkErrorState();
-  Common::ScopeGuard guard([&state] { Common::RestoreNetworkErrorState(state); });
+  const common_net_error_state_t state = common_net_error_state_save();
+  Common::ScopeGuard guard([&state] { common_net_error_state_restore(&state); });
 
   int socket_type;
   socklen_t option_length = sizeof(socket_type);
@@ -867,13 +867,13 @@ s32 WiiSockMan::AddSocket(s32 fd, bool is_rw)
     sock.SetWiiFd(wii_fd);
     Core::NetworkLogger()->OnNewSocket(fd);
 
-    Common::SetPlatformSocketOptions(fd);
+    common_net_set_platform_socket_options(fd);
 
     // Wii UDP sockets can use broadcast address by default
     if (!is_rw)
     {
-      const auto state = Common::SaveNetworkErrorState();
-      Common::ScopeGuard guard([&state] { Common::RestoreNetworkErrorState(state); });
+      const common_net_error_state_t state = common_net_error_state_save();
+      Common::ScopeGuard guard([&state] { common_net_error_state_restore(&state); });
 
       int socket_type;
       socklen_t option_length = sizeof(socket_type);

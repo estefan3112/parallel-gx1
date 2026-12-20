@@ -299,10 +299,10 @@ IPCReply NetWDCommandDevice::Disassociate(const IOCtlVRequest& request)
   auto& system = GetSystem();
   auto& memory = system.GetMemory();
 
-  Common::MACAddress mac;
+  common_mac_address_t mac;
   mem_copy_from_emu(&memory, mac.bytes, vector->address, sizeof(mac.bytes));
 
-  INFO_LOG(IOS_NET, "WD_Disassociate: MAC %s", Common::MacAddressToString(mac).c_str());
+  INFO_LOG(IOS_NET, "WD_Disassociate: MAC %s", common_mac_address_to_string(&mac).str);
 
   if (m_mode != WD::Mode::DSCommunications && m_mode != WD::Mode::Unknown5 &&
       m_mode != WD::Mode::Unknown6)

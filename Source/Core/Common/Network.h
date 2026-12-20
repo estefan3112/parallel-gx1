@@ -1,348 +1,357 @@
-// Copyright 2014 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2014 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef COMMON_NETWORK_H
+#define COMMON_NETWORK_H
 
-#include <initializer_list>
-#include <string>
-#include <string_view>
-#include <type_traits>
-#include <vector>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <boolean.h>
 
 #if defined(__linux__) || defined(__HAIKU__)
 #include <sys/socket.h>
 #endif
 
-#include "Common/CommonTypes.h"
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 struct sockaddr_in;
 
-namespace Common
+enum common_mac_consumer
 {
-enum class MACConsumer
-{
-  BBA,
-  IOS
+   COMMON_MAC_CONSUMER_BBA,
+   COMMON_MAC_CONSUMER_IOS
 };
 
-enum
+#define COMMON_BBA_HARDWARE_TYPE 1
+#define COMMON_MAC_ADDRESS_SIZE  6
+#define COMMON_IPV4_HEADER_TYPE  8
+#define COMMON_IPV4_ADDR_LEN     ((size_t)4)
+
+#define COMMON_DHCP_MESSAGE_QUERY 1
+#define COMMON_DHCP_MESSAGE_REPLY 2
+
+#define COMMON_SSDP_PORT      1900
+#define COMMON_IPV4_ETHERTYPE 0x800
+#define COMMON_ARP_ETHERTYPE  0x806
+
+/* The sizes are size_t, so that arithmetic on them is unsigned */
+#define COMMON_ETH_HEADER_SIZE  ((size_t)14)
+#define COMMON_IPV4_HEADER_SIZE ((size_t)20)
+#define COMMON_TCP_HEADER_SIZE  ((size_t)20)
+#define COMMON_UDP_HEADER_SIZE  ((size_t)8)
+#define COMMON_ARP_HEADER_SIZE  ((size_t)28)
+#define COMMON_DHCP_BODY_SIZE   ((size_t)240)
+#define COMMON_ARP_PACKET_SIZE  (COMMON_ETH_HEADER_SIZE + COMMON_ARP_HEADER_SIZE)
+#define COMMON_TCP_PACKET_MIN_SIZE \
+   (COMMON_ETH_HEADER_SIZE + COMMON_IPV4_HEADER_SIZE + COMMON_TCP_HEADER_SIZE)
+#define COMMON_UDP_PACKET_MIN_SIZE \
+   (COMMON_ETH_HEADER_SIZE + COMMON_IPV4_HEADER_SIZE + COMMON_UDP_HEADER_SIZE)
+
+/* The largest frame built or queued: the BBA's receive buffer */
+#define COMMON_MAX_FRAME_SIZE        ((size_t)0x800)
+#define COMMON_MAX_IPV4_OPTIONS_SIZE ((size_t)40)
+#define COMMON_MAX_TCP_OPTIONS_SIZE  ((size_t)40)
+#define COMMON_MAX_DHCP_OPTIONS_SIZE ((size_t)312)
+
+/* Room for an address as text, with its terminator */
+#define COMMON_IP_ADDRESS_TEXT_SIZE      16
+#define COMMON_MAC_ADDRESS_TEXT_SIZE     18
+#define COMMON_IPV4_PORT_RANGE_TEXT_SIZE 48
+
+/* Text returned by value: C++ callers can pass .str on within the same full-expression; C
+ * callers keep the struct in a local first. */
+typedef struct common_ip_address_text
 {
-  BBA_HARDWARE_TYPE = 1,
-  MAC_ADDRESS_SIZE = 6,
-  IPV4_HEADER_TYPE = 8
-};
+   char str[COMMON_IP_ADDRESS_TEXT_SIZE];
+} common_ip_address_text_t;
 
-enum DHCPConst
+typedef struct common_mac_address_text
 {
-  MESSAGE_QUERY = 1,
-  MESSAGE_REPLY = 2
-};
+   char str[COMMON_MAC_ADDRESS_TEXT_SIZE];
+} common_mac_address_text_t;
 
-struct MACAddress
+typedef struct common_ipv4_port_range_text
 {
-  u8 bytes[MAC_ADDRESS_SIZE];
-};
+   char str[COMMON_IPV4_PORT_RANGE_TEXT_SIZE];
+} common_ipv4_port_range_text_t;
 
-constexpr std::size_t IPV4_ADDR_LEN = 4;
-struct IPAddress
-{
-  u8 bytes[IPV4_ADDR_LEN];
-};
-constexpr IPAddress IP_ADDR_ANY = {{0, 0, 0, 0}};
-constexpr IPAddress IP_ADDR_BROADCAST = {{255, 255, 255, 255}};
-constexpr IPAddress IP_ADDR_SSDP = {{239, 255, 255, 250}};
-constexpr u16 SSDP_PORT = 1900;
-constexpr u16 IPV4_ETHERTYPE = 0x800;
-constexpr u16 ARP_ETHERTYPE = 0x806;
-
-struct EthernetHeader
-{
-  EthernetHeader();
-  explicit EthernetHeader(u16 ether_type);
-  EthernetHeader(const MACAddress& dest, const MACAddress& src, u16 ether_type);
-  u16 Size() const;
-
-  static constexpr std::size_t SIZE = 14;
-
-  MACAddress destination = {};
-  MACAddress source = {};
-  u16 ethertype = 0;
-};
-static_assert(sizeof(EthernetHeader) == EthernetHeader::SIZE);
-static_assert(std::is_standard_layout_v<EthernetHeader>);
-
-struct IPv4Header
-{
-  IPv4Header();
-  IPv4Header(u16 data_size, u8 ip_proto, const sockaddr_in& from, const sockaddr_in& to);
-  u16 Size() const;
-  u8 DefinedSize() const;
-
-  static constexpr std::size_t SIZE = 20;
-
-  u8 version_ihl = 0;
-  u8 dscp_esn = 0;
-  u16 total_len = 0;
-  u16 identification = 0;
-  u16 flags_fragment_offset = 0;
-  u8 ttl = 0;
-  u8 protocol = 0;
-  u16 header_checksum = 0;
-  IPAddress source_addr{};
-  IPAddress destination_addr{};
-};
-static_assert(sizeof(IPv4Header) == IPv4Header::SIZE);
-static_assert(std::is_standard_layout_v<IPv4Header>);
-
-struct TCPHeader
-{
-  TCPHeader();
-  TCPHeader(const sockaddr_in& from, const sockaddr_in& to, u32 seq, const u8* data, u16 length);
-  TCPHeader(const sockaddr_in& from, const sockaddr_in& to, u32 seq, u32 ack, u16 flags);
-  u8 GetHeaderSize() const;
-  u16 Size() const;
-  u8 IPProto() const;
-
-  static constexpr std::size_t SIZE = 20;
-
-  u16 source_port = 0;
-  u16 destination_port = 0;
-  u32 sequence_number = 0;
-  u32 acknowledgement_number = 0;
-  u16 properties = 0;
-  u16 window_size = 0;
-  u16 checksum = 0;
-  u16 urgent_pointer = 0;
-};
-static_assert(sizeof(TCPHeader) == TCPHeader::SIZE);
-static_assert(std::is_standard_layout_v<TCPHeader>);
-
-struct UDPHeader
-{
-  UDPHeader();
-  UDPHeader(const sockaddr_in& from, const sockaddr_in& to, u16 data_length);
-  u16 Size() const;
-  u8 IPProto() const;
-
-  static constexpr std::size_t SIZE = 8;
-
-  u16 source_port = 0;
-  u16 destination_port = 0;
-  u16 length = 0;
-  u16 checksum = 0;
-};
-static_assert(sizeof(UDPHeader) == UDPHeader::SIZE);
-static_assert(std::is_standard_layout_v<UDPHeader>);
-
-#pragma pack(push, 1)
-struct ARPHeader
-{
-  ARPHeader();
-  ARPHeader(u32 from_ip, const MACAddress& from_mac, u32 to_ip, const MACAddress& to_mac);
-  u16 Size() const;
-
-  static constexpr std::size_t SIZE = 28;
-
-  u16 hardware_type = 0;
-  u16 protocol_type = 0;
-  u8 hardware_size = 0;
-  u8 protocol_size = 0;
-  u16 opcode = 0;
-  MACAddress sender_address{};
-  u32 sender_ip = 0;
-  MACAddress targer_address{};
-  u32 target_ip = 0;
-};
-static_assert(sizeof(ARPHeader) == ARPHeader::SIZE);
-#pragma pack(pop)
-
-struct DHCPBody
-{
-  DHCPBody();
-  DHCPBody(u32 transaction, const MACAddress& client_address, u32 new_ip, u32 serv_ip);
-  static constexpr std::size_t SIZE = 240;
-  u8 message_type = 0;
-  u8 hardware_type = 0;
-  u8 hardware_addr = 0;
-  u8 hops = 0;
-  u32 transaction_id = 0;
-  u16 seconds = 0;
-  u16 boot_flag = 0;
-  u32 client_ip = 0;
-  u32 your_ip = 0;
-  u32 server_ip = 0;
-  u32 relay_ip = 0;
-  MACAddress client_mac{};
-  unsigned char padding[10]{};
-  unsigned char hostname[0x40]{};
-  unsigned char boot_file[0x80]{};
-  u8 magic_cookie[4] = {0x63, 0x82, 0x53, 0x63};
-};
-static_assert(sizeof(DHCPBody) == DHCPBody::SIZE);
-
-// The largest frame built or queued: the BBA's receive buffer
-constexpr std::size_t MAX_FRAME_SIZE = 0x800;
-constexpr std::size_t MAX_IPV4_OPTIONS_SIZE = 40;
-constexpr std::size_t MAX_TCP_OPTIONS_SIZE = 40;
-constexpr std::size_t MAX_DHCP_OPTIONS_SIZE = 312;
-
-struct NetworkFrame
-{
-  u16 size;
-  u8 bytes[MAX_FRAME_SIZE];
-};
-
-struct DHCPPacket
-{
-  DHCPPacket();
-  DHCPPacket(const u8* data, size_t size);
-  void AddOption(u8 fnc, const u8* params, size_t size);
-  void AddOption(u8 fnc, std::initializer_list<u8> params)
-  {
-    AddOption(fnc, params.begin(), params.size());
-  }
-  // The packet's size, 0 when it does not fit in capacity
-  size_t Build(u8* out, size_t capacity) const;
-
-  DHCPBody body;
-  // Each option's code, length and bytes, one after the other
-  u8 options[MAX_DHCP_OPTIONS_SIZE];
-  u16 options_size = 0;
-};
-
-// The compiler might add 2 bytes after EthernetHeader to enforce 16-bytes alignment
-#pragma pack(push, 1)
-struct ARPPacket
-{
-  ARPPacket();
-  ARPPacket(const MACAddress& destination, const MACAddress& source);
-  bool Build(NetworkFrame* out) const;
-  u16 Size() const;
-
-  EthernetHeader eth_header;
-  ARPHeader arp_header;
-
-  static constexpr std::size_t SIZE = EthernetHeader::SIZE + ARPHeader::SIZE;
-};
-static_assert(sizeof(ARPPacket) == ARPPacket::SIZE);
-#pragma pack(pop)
-
-struct TCPPacket
-{
-  TCPPacket();
-  TCPPacket(const MACAddress& destination, const MACAddress& source, const sockaddr_in& from,
-            const sockaddr_in& to, u32 seq, u32 ack, u16 flags);
-  // False when the packet does not fit in a frame
-  bool Build(NetworkFrame* out) const;
-  u16 Size() const;
-  void SetTCPOptions(const u8* bytes, size_t size);
-
-  EthernetHeader eth_header;
-  IPv4Header ip_header;
-  TCPHeader tcp_header;
-  u8 ipv4_options[MAX_IPV4_OPTIONS_SIZE];
-  u8 ipv4_options_size = 0;
-  u8 tcp_options[MAX_TCP_OPTIONS_SIZE];
-  u8 tcp_options_size = 0;
-  // Lent: the payload stays where it is, in the frame parsed or the caller's buffer
-  const u8* data = nullptr;
-  u16 data_size = 0;
-
-  static constexpr std::size_t MIN_SIZE = EthernetHeader::SIZE + IPv4Header::SIZE + TCPHeader::SIZE;
-};
-
-struct UDPPacket
-{
-  UDPPacket();
-  UDPPacket(const MACAddress& destination, const MACAddress& source, const sockaddr_in& from,
-            const sockaddr_in& to, const u8* payload, u16 payload_size);
-  bool Build(NetworkFrame* out) const;
-  u16 Size() const;
-
-  EthernetHeader eth_header;
-  IPv4Header ip_header;
-  UDPHeader udp_header;
-
-  u8 ipv4_options[MAX_IPV4_OPTIONS_SIZE];
-  u8 ipv4_options_size = 0;
-  // Lent, as with TCPPacket::data
-  const u8* data = nullptr;
-  u16 data_size = 0;
-
-  static constexpr std::size_t MIN_SIZE = EthernetHeader::SIZE + IPv4Header::SIZE + UDPHeader::SIZE;
-};
-
-class PacketView
-{
-public:
-  PacketView(const u8* ptr, std::size_t size);
-
-  // Each false when the frame is too short for it
-  bool GetEtherType(u16* ether_type) const;
-  bool GetARPPacket(ARPPacket* packet) const;
-  bool GetIPProto(u8* ip_proto) const;
-  bool GetTCPPacket(TCPPacket* packet) const;
-  bool GetUDPPacket(UDPPacket* packet) const;
-
-private:
-  const u8* m_ptr;
-  std::size_t m_size;
-};
-
-struct NetworkErrorState
-{
-  int error;
-#ifdef _WIN32
-  int wsa_error;
-#endif
-};
-
-struct IPv4Port
-{
-  IPAddress ip_address;
-  u16 port;  // Network byte order.
-
-  // These convert to host byte order.
-  u32 GetIPAddressValue() const;
-  u16 GetPortValue() const;
-};
-
-struct IPv4PortRange
-{
-  IPv4Port first;
-  IPv4Port last;
-
-  bool IsMatch(IPv4Port subject) const;
-  std::string ToString() const;
-};
-
-std::string IPAddressToString(IPAddress ip_address);
-
-// Syntax is: first_ip[-last_ip|/network_prefix_length][:first_port[-last_port]]
-bool StringToIPv4PortRange(std::string_view subject, IPv4PortRange* range);
-
-MACAddress GenerateMacAddress(MACConsumer type);
-
-std::string MacAddressToString(const MACAddress& mac);
-// out is left alone when mac_string is not a MAC address
-bool StringToMacAddress(std::string_view mac_string, MACAddress* out);
-
-u16 ComputeNetworkChecksum(const void* data, u16 length, u32 initial_value = 0);
-u16 ComputeTCPNetworkChecksum(const IPAddress& from, const IPAddress& to, const void* data,
-                              u16 length, u8 protocol);
-NetworkErrorState SaveNetworkErrorState();
-void RestoreNetworkErrorState(const NetworkErrorState& state);
-const char* DecodeNetworkError(s32 error_code);
-const char* StrNetworkError();
-
-// Sets SO_NOSIGPIPE when available.
-bool SetPlatformSocketOptions(int fd);
-
-// Pass this to all `send` calls to avoid SIGPIPE.
+/* Pass this to all `send` calls to avoid SIGPIPE. */
 #if defined(__linux__) || defined(__HAIKU__)
-static constexpr int SEND_FLAGS = MSG_NOSIGNAL;
+#define COMMON_SEND_FLAGS MSG_NOSIGNAL
 #else
-static constexpr int SEND_FLAGS = 0;
+#define COMMON_SEND_FLAGS 0
 #endif
 
-}  // namespace Common
+typedef struct common_mac_address
+{
+   uint8_t bytes[COMMON_MAC_ADDRESS_SIZE];
+} common_mac_address_t;
+
+typedef struct common_ip_address
+{
+   uint8_t bytes[COMMON_IPV4_ADDR_LEN];
+} common_ip_address_t;
+
+/* The headers as they are on the wire: every multi-octet field in network byte order */
+typedef struct common_eth_header
+{
+   common_mac_address_t destination;
+   common_mac_address_t source;
+   uint16_t ethertype;
+} common_eth_header_t;
+
+typedef struct common_ipv4_header
+{
+   uint8_t version_ihl;
+   uint8_t dscp_esn;
+   uint16_t total_len;
+   uint16_t identification;
+   uint16_t flags_fragment_offset;
+   uint8_t ttl;
+   uint8_t protocol;
+   uint16_t header_checksum;
+   common_ip_address_t source_addr;
+   common_ip_address_t destination_addr;
+} common_ipv4_header_t;
+
+typedef struct common_tcp_header
+{
+   uint16_t source_port;
+   uint16_t destination_port;
+   uint32_t sequence_number;
+   uint32_t acknowledgement_number;
+   uint16_t properties;
+   uint16_t window_size;
+   uint16_t checksum;
+   uint16_t urgent_pointer;
+} common_tcp_header_t;
+
+typedef struct common_udp_header
+{
+   uint16_t source_port;
+   uint16_t destination_port;
+   uint16_t length;
+   uint16_t checksum;
+} common_udp_header_t;
+
+#pragma pack(push, 1)
+typedef struct common_arp_header
+{
+   uint16_t hardware_type;
+   uint16_t protocol_type;
+   uint8_t hardware_size;
+   uint8_t protocol_size;
+   uint16_t opcode;
+   common_mac_address_t sender_address;
+   uint32_t sender_ip;
+   common_mac_address_t targer_address;
+   uint32_t target_ip;
+} common_arp_header_t;
+#pragma pack(pop)
+
+typedef struct common_dhcp_body
+{
+   uint8_t message_type;
+   uint8_t hardware_type;
+   uint8_t hardware_addr;
+   uint8_t hops;
+   uint32_t transaction_id;
+   uint16_t seconds;
+   uint16_t boot_flag;
+   uint32_t client_ip;
+   uint32_t your_ip;
+   uint32_t server_ip;
+   uint32_t relay_ip;
+   common_mac_address_t client_mac;
+   unsigned char padding[10];
+   unsigned char hostname[0x40];
+   unsigned char boot_file[0x80];
+   uint8_t magic_cookie[4];
+} common_dhcp_body_t;
+
+typedef struct common_net_frame
+{
+   uint16_t size;
+   uint8_t bytes[COMMON_MAX_FRAME_SIZE];
+} common_net_frame_t;
+
+typedef struct common_dhcp_packet
+{
+   common_dhcp_body_t body;
+   /* Each option's code, length and bytes, one after the other */
+   uint8_t options[COMMON_MAX_DHCP_OPTIONS_SIZE];
+   uint16_t options_size;
+} common_dhcp_packet_t;
+
+/* The compiler might add 2 bytes after the Ethernet header to enforce 16-bytes alignment */
+#pragma pack(push, 1)
+typedef struct common_arp_packet
+{
+   common_eth_header_t eth_header;
+   common_arp_header_t arp_header;
+} common_arp_packet_t;
+#pragma pack(pop)
+
+typedef struct common_tcp_packet
+{
+   common_eth_header_t eth_header;
+   common_ipv4_header_t ip_header;
+   common_tcp_header_t tcp_header;
+   uint8_t ipv4_options[COMMON_MAX_IPV4_OPTIONS_SIZE];
+   uint8_t ipv4_options_size;
+   uint8_t tcp_options[COMMON_MAX_TCP_OPTIONS_SIZE];
+   uint8_t tcp_options_size;
+   /* Lent: the payload stays where it is, in the frame parsed or the caller's buffer */
+   const uint8_t *data;
+   uint16_t data_size;
+} common_tcp_packet_t;
+
+typedef struct common_udp_packet
+{
+   common_eth_header_t eth_header;
+   common_ipv4_header_t ip_header;
+   common_udp_header_t udp_header;
+   uint8_t ipv4_options[COMMON_MAX_IPV4_OPTIONS_SIZE];
+   uint8_t ipv4_options_size;
+   /* Lent, as with common_tcp_packet_t's data */
+   const uint8_t *data;
+   uint16_t data_size;
+} common_udp_packet_t;
+
+typedef struct common_net_error_state
+{
+   int error;
+#ifdef _WIN32
+   int wsa_error;
+#endif
+} common_net_error_state_t;
+
+typedef struct common_ipv4_port
+{
+   common_ip_address_t ip_address;
+   uint16_t port; /* Network byte order. */
+} common_ipv4_port_t;
+
+typedef struct common_ipv4_port_range
+{
+   common_ipv4_port_t first;
+   common_ipv4_port_t last;
+} common_ipv4_port_range_t;
+
+extern const common_ip_address_t common_ip_addr_any;
+extern const common_ip_address_t common_ip_addr_ssdp;
+
+/* The header's length as its own field gives it, options included */
+#define COMMON_IPV4_HEADER_DEFINED_SIZE(header) ((uint8_t)(((header)->version_ihl & 0xf) * 4))
+
+/* ether_type in host byte order; destination and source may be NULL, for zeroes */
+void common_eth_header_init(common_eth_header_t *header, const common_mac_address_t *destination,
+                            const common_mac_address_t *source, uint16_t ether_type);
+void common_ipv4_header_init(common_ipv4_header_t *header, uint16_t data_size, uint8_t ip_proto,
+                             const struct sockaddr_in *from, const struct sockaddr_in *to);
+/* A header for length octets of data, checksummed with them */
+void common_tcp_header_init_data(common_tcp_header_t *header, const struct sockaddr_in *from,
+                                 const struct sockaddr_in *to, uint32_t seq,
+                                 const uint8_t *data, uint16_t length);
+void common_tcp_header_init_flags(common_tcp_header_t *header, const struct sockaddr_in *from,
+                                  const struct sockaddr_in *to, uint32_t seq, uint32_t ack,
+                                  uint16_t flags);
+/* The header's length with its options, from its data offset */
+uint8_t common_tcp_header_size(const common_tcp_header_t *header);
+void common_udp_header_init(common_udp_header_t *header, const struct sockaddr_in *from,
+                            const struct sockaddr_in *to, uint16_t data_length);
+void common_arp_header_init(common_arp_header_t *header, uint32_t from_ip,
+                            const common_mac_address_t *from_mac, uint32_t to_ip,
+                            const common_mac_address_t *to_mac);
+/* A reply's body */
+void common_dhcp_body_init(common_dhcp_body_t *body, uint32_t transaction,
+                           const common_mac_address_t *client_address, uint32_t new_ip,
+                           uint32_t serv_ip);
+
+/* An empty packet: a zeroed body with its magic cookie, and no options */
+void common_dhcp_packet_init(common_dhcp_packet_t *packet);
+/* The packet in size octets of data; an empty one when they are too few */
+void common_dhcp_packet_parse(common_dhcp_packet_t *packet, const uint8_t *data, size_t size);
+void common_dhcp_packet_add_option(common_dhcp_packet_t *packet, uint8_t fnc,
+                                   const uint8_t *params, size_t size);
+/* The packet's size, 0 when it does not fit in capacity */
+size_t common_dhcp_packet_build(const common_dhcp_packet_t *packet, uint8_t *out,
+                                size_t capacity);
+
+void common_arp_packet_init(common_arp_packet_t *packet, const common_mac_address_t *destination,
+                            const common_mac_address_t *source);
+bool common_arp_packet_build(const common_arp_packet_t *packet, common_net_frame_t *out);
+
+void common_tcp_packet_init(common_tcp_packet_t *packet, const common_mac_address_t *destination,
+                            const common_mac_address_t *source, const struct sockaddr_in *from,
+                            const struct sockaddr_in *to, uint32_t seq, uint32_t ack,
+                            uint16_t flags);
+/* False when the packet does not fit in a frame */
+bool common_tcp_packet_build(const common_tcp_packet_t *packet, common_net_frame_t *out);
+uint16_t common_tcp_packet_size(const common_tcp_packet_t *packet);
+void common_tcp_packet_set_tcp_options(common_tcp_packet_t *packet, const uint8_t *bytes,
+                                       size_t size);
+
+/* payload is lent to the packet */
+void common_udp_packet_init(common_udp_packet_t *packet, const common_mac_address_t *destination,
+                            const common_mac_address_t *source, const struct sockaddr_in *from,
+                            const struct sockaddr_in *to, const uint8_t *payload,
+                            uint16_t payload_size);
+bool common_udp_packet_build(const common_udp_packet_t *packet, common_net_frame_t *out);
+uint16_t common_udp_packet_size(const common_udp_packet_t *packet);
+
+/* What a frame of size octets holds: each false when the frame is too short for it. The
+ * packets' data is lent from the frame. */
+bool common_net_frame_ether_type(const uint8_t *frame, size_t size, uint16_t *ether_type);
+bool common_net_frame_arp_packet(const uint8_t *frame, size_t size, common_arp_packet_t *packet);
+bool common_net_frame_ip_proto(const uint8_t *frame, size_t size, uint8_t *ip_proto);
+bool common_net_frame_tcp_packet(const uint8_t *frame, size_t size, common_tcp_packet_t *packet);
+bool common_net_frame_udp_packet(const uint8_t *frame, size_t size, common_udp_packet_t *packet);
+
+/* These convert to host byte order. */
+uint32_t common_ipv4_port_ip_value(const common_ipv4_port_t *port);
+uint16_t common_ipv4_port_value(const common_ipv4_port_t *port);
+
+bool common_ipv4_port_range_is_match(const common_ipv4_port_range_t *range,
+                                     common_ipv4_port_t subject);
+/* The range in common_string_to_ipv4_port_range's syntax */
+common_ipv4_port_range_text_t
+common_ipv4_port_range_to_string(const common_ipv4_port_range_t *range);
+
+/* Dotted decimal */
+common_ip_address_text_t common_ip_address_to_string(common_ip_address_t ip_address);
+
+/* Syntax is: first_ip[-last_ip|/network_prefix_length][:first_port[-last_port]], in length
+ * characters of subject */
+bool common_string_to_ipv4_port_range(const char *subject, size_t length,
+                                      common_ipv4_port_range_t *range);
+
+common_mac_address_t common_mac_address_generate(enum common_mac_consumer type);
+
+/* aa:bb:cc:dd:ee:ff */
+common_mac_address_text_t common_mac_address_to_string(const common_mac_address_t *mac);
+/* out is left alone when the length characters of mac_string are not a MAC address */
+bool common_string_to_mac_address(const char *mac_string, size_t length,
+                                  common_mac_address_t *out);
+
+uint16_t common_net_checksum(const void *data, uint16_t length, uint32_t initial_value);
+uint16_t common_net_tcp_checksum(const common_ip_address_t *from, const common_ip_address_t *to,
+                                 const void *data, uint16_t length, uint8_t protocol);
+
+common_net_error_state_t common_net_error_state_save(void);
+void common_net_error_state_restore(const common_net_error_state_t *state);
+/* Each lends text that lasts until the thread's next call of either */
+const char *common_net_decode_error(int32_t error_code);
+const char *common_net_str_error(void);
+
+/* Sets SO_NOSIGPIPE when available. */
+bool common_net_set_platform_socket_options(int fd);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

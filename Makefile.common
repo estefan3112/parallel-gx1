@@ -406,6 +406,7 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/MsgHandler.c \
 	$(CORE_DIR)/Source/Core/Common/FileUtil.c \
 	$(CORE_DIR)/Source/Core/Common/Matrix.c \
+	$(CORE_DIR)/Source/Core/Common/Network.c \
 	$(CORE_DIR)/Source/Core/Common/MemoryUtil.c \
 	$(CORE_DIR)/Source/Core/Common/DynamicLibrary.c \
 	$(CORE_DIR)/Source/Core/Common/FileSearch.c \
@@ -446,7 +447,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Common/FloatUtils.c \
 	$(CORE_DIR)/Source/Core/Common/Logging/LogManager.cpp \
 	$(CORE_DIR)/Source/Core/Common/NandPaths.c \
-	$(CORE_DIR)/Source/Core/Common/Network.cpp \
 	$(CORE_DIR)/Source/Core/Common/SDCardUtil.c \
 	$(CORE_DIR)/Source/Core/Common/SettingsHandler.c \
 	$(CORE_DIR)/Source/Core/Common/SocketContext.c \

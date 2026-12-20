@@ -32,41 +32,43 @@ u64 GetTickCountStd()
   return static_cast<u64>(DTToMs(Clock::now()));
 }
 
-bool BuildFINFrame(StackRef* ref, Common::NetworkFrame* out)
+bool BuildFINFrame(StackRef* ref, common_net_frame_t* out)
 {
-  const Common::TCPPacket result(ref->bba_mac, ref->my_mac, ref->from, ref->to, ref->seq_num,
-                                 ref->ack_num, BBA_TCP_FLAG_FIN | BBA_TCP_FLAG_ACK | BBA_TCP_FLAG_RST);
+  common_tcp_packet_t result;
+  common_tcp_packet_init(&result, &ref->bba_mac, &ref->my_mac, &ref->from, &ref->to, ref->seq_num,
+                         ref->ack_num, BBA_TCP_FLAG_FIN | BBA_TCP_FLAG_ACK | BBA_TCP_FLAG_RST);
 
   for (auto& tcp_buf : ref->tcp_buffers)
     tcp_buf.used = false;
-  return result.Build(out);
+  return common_tcp_packet_build(&result, out);
 }
 
-bool BuildAckFrame(StackRef* ref, Common::NetworkFrame* out)
+bool BuildAckFrame(StackRef* ref, common_net_frame_t* out)
 {
-  const Common::TCPPacket result(ref->bba_mac, ref->my_mac, ref->from, ref->to, ref->seq_num,
-                                 ref->ack_num, BBA_TCP_FLAG_ACK);
-  return result.Build(out);
+  common_tcp_packet_t result;
+  common_tcp_packet_init(&result, &ref->bba_mac, &ref->my_mac, &ref->from, &ref->to, ref->seq_num,
+                         ref->ack_num, BBA_TCP_FLAG_ACK);
+  return common_tcp_packet_build(&result, out);
 }
 
 // Change the IP identification and recompute the checksum
 void SetIPIdentification(u8* ptr, std::size_t size, u16 value)
 {
-  if (size < Common::EthernetHeader::SIZE + Common::IPv4Header::SIZE)
+  if (size < COMMON_ETH_HEADER_SIZE + COMMON_IPV4_HEADER_SIZE)
     return;
 
-  u8* const ip_ptr = ptr + Common::EthernetHeader::SIZE;
+  u8* const ip_ptr = ptr + COMMON_ETH_HEADER_SIZE;
   const u8 ip_header_size = (*ip_ptr & 0xf) * 4;
-  if (size < Common::EthernetHeader::SIZE + ip_header_size)
+  if (size < COMMON_ETH_HEADER_SIZE + ip_header_size)
     return;
 
-  u8* const ip_id_ptr = ip_ptr + offsetof(Common::IPv4Header, identification);
+  u8* const ip_id_ptr = ip_ptr + offsetof(common_ipv4_header_t, identification);
   Common::BitCastPtr<u16>(ip_id_ptr) = htons(value);
 
-  u8* const ip_checksum_ptr = ip_ptr + offsetof(Common::IPv4Header, header_checksum);
+  u8* const ip_checksum_ptr = ip_ptr + offsetof(common_ipv4_header_t, header_checksum);
   auto checksum_bitcast_ptr = Common::BitCastPtr<u16>(ip_checksum_ptr);
   checksum_bitcast_ptr = u16(0);
-  checksum_bitcast_ptr = htons(Common::ComputeNetworkChecksum(ip_ptr, ip_header_size));
+  checksum_bitcast_ptr = htons(common_net_checksum(ip_ptr, ip_header_size, 0));
 }
 }  // namespace
 
@@ -86,15 +88,15 @@ bool CEXIETHERNET::BuiltInBBAInterface::Activate()
   if (!net_resolve_ipv4(m_local_ip.c_str(), &ip) && !net_local_ipv4(&ip))
     ip = 0;
   m_current_ip = ip;
-  m_current_mac = Common::BitCastPtr<Common::MACAddress>(&m_eth_ref->mBbaMem[BBA_NAFR_PAR0]);
+  m_current_mac = Common::BitCastPtr<common_mac_address_t>(&m_eth_ref->mBbaMem[BBA_NAFR_PAR0]);
   SetARPEntry(m_current_ip, m_current_mac);
   m_router_ip = (m_current_ip & 0xFFFFFF) | 0x01000000;
-  m_router_mac = Common::GenerateMacAddress(Common::MACConsumer::BBA);
+  m_router_mac = common_mac_address_generate(COMMON_MAC_CONSUMER_BBA);
   SetARPEntry(m_router_ip, m_router_mac);
 
   m_network_ref.Clear();
 
-  m_upnp_httpd = net_tcp_listen_on(ip, Common::SSDP_PORT);
+  m_upnp_httpd = net_tcp_listen_on(ip, COMMON_SSDP_PORT);
 
   return RecvInit();
 }
@@ -127,7 +129,7 @@ bool CEXIETHERNET::BuiltInBBAInterface::IsActivated()
 
 void CEXIETHERNET::BuiltInBBAInterface::WriteToQueue(const u8* data, u32 size)
 {
-  Common::NetworkFrame* const frame = BeginQueueWrite();
+  common_net_frame_t* const frame = BeginQueueWrite();
   if (size > sizeof(frame->bytes))
   {
     ERROR_LOG(SP1, "BBA frame of %u bytes is too large to queue", size);
@@ -179,7 +181,7 @@ void CEXIETHERNET::BuiltInBBAInterface::PollData(std::size_t* datasize)
     if (*datasize == 0)
     {
       // Send it to the network buffer if empty
-      Common::NetworkFrame socket_data;
+      common_net_frame_t socket_data;
       if (TryGetDataFromSocket(&net_ref, &socket_data))
       {
         *datasize = socket_data.size;
@@ -200,7 +202,7 @@ void CEXIETHERNET::BuiltInBBAInterface::PollData(std::size_t* datasize)
   }
 }
 
-void CEXIETHERNET::BuiltInBBAInterface::HandleARP(const Common::ARPPacket& packet)
+void CEXIETHERNET::BuiltInBBAInterface::HandleARP(const common_arp_packet_t& packet)
 {
   const auto& [hwdata, arpdata] = packet;
   if (!std::memcmp(arpdata.sender_address.bytes, m_current_mac.bytes, sizeof(m_current_mac)) &&
@@ -209,18 +211,21 @@ void CEXIETHERNET::BuiltInBBAInterface::HandleARP(const Common::ARPPacket& packe
     // Ignore ARP probe to itself (RFC 5227) sometimes used to prevent IP collision
     return;
   }
-  Common::ARPPacket response(m_current_mac, m_router_mac);
-  response.arp_header = Common::ARPHeader(arpdata.target_ip, ResolveAddress(arpdata.target_ip),
-                                          m_current_ip, m_current_mac);
-  if (response.Build(BeginQueueWrite()))
+  common_arp_packet_t response;
+  common_arp_packet_init(&response, &m_current_mac, &m_router_mac);
+  const common_mac_address_t target_mac = ResolveAddress(arpdata.target_ip);
+  common_arp_header_init(&response.arp_header, arpdata.target_ip, &target_mac, m_current_ip,
+                         &m_current_mac);
+  if (common_arp_packet_build(&response, BeginQueueWrite()))
     EndQueueWrite();
 }
 
-void CEXIETHERNET::BuiltInBBAInterface::HandleDHCP(const Common::UDPPacket& packet)
+void CEXIETHERNET::BuiltInBBAInterface::HandleDHCP(const common_udp_packet_t& packet)
 {
-  const Common::UDPHeader& udp_header = packet.udp_header;
-  const Common::DHCPPacket dhcp(packet.data, packet.data_size);
-  const Common::DHCPBody& request = dhcp.body;
+  const common_udp_header_t& udp_header = packet.udp_header;
+  common_dhcp_packet_t dhcp;
+  common_dhcp_packet_parse(&dhcp, packet.data, packet.data_size);
+  const common_dhcp_body_t& request = dhcp.body;
   sockaddr_in from;
   sockaddr_in to;
   from.sin_addr.s_addr = m_router_ip;
@@ -235,38 +240,46 @@ void CEXIETHERNET::BuiltInBBAInterface::HandleDHCP(const Common::UDPPacket& pack
 
   static constexpr u8 timeout_24h[] = {0, 1, 0x51, 0x80};
 
-  Common::DHCPPacket reply;
-  reply.body = Common::DHCPBody(request.transaction_id, m_current_mac, m_current_ip, m_router_ip);
+  static constexpr u8 type_offer[] = {2};
+  static constexpr u8 type_ack[] = {5};
+  static constexpr u8 submask[] = {255, 255, 255, 0};
+  static constexpr u8 domain_name[] = {0x6c, 0x61, 0x6e};
+  const u8 broadcast_ip[] = {ip_part[0], ip_part[1], ip_part[2], 255};
+
+  common_dhcp_packet_t reply;
+  common_dhcp_packet_init(&reply);
+  common_dhcp_body_init(&reply.body, request.transaction_id, &m_current_mac, m_current_ip,
+                        m_router_ip);
 
   // options
   // send our emulated lan settings
 
   // The first option is the message type; a discover gets an offer
   (dhcp.options_size < 3 || dhcp.options[1] == 0 || dhcp.options[2] == 1) ?
-      reply.AddOption(53, {2}) :  // default, send a suggestion
-      reply.AddOption(53, {5});
-  reply.AddOption(54, ip_part, sizeof(ip_part));          // dhcp server ip
-  reply.AddOption(51, timeout_24h, sizeof(timeout_24h));  // lease time 24h
-  reply.AddOption(58, timeout_24h, sizeof(timeout_24h));  // renewal time
-  reply.AddOption(59, timeout_24h, sizeof(timeout_24h));  // rebind time
-  reply.AddOption(1, {255, 255, 255, 0});  // submask
-  reply.AddOption(28, {ip_part[0], ip_part[1], ip_part[2], 255});  // broadcast ip
-  reply.AddOption(6, ip_part, sizeof(ip_part));                    // dns server
-  reply.AddOption(15, {0x6c, 0x61, 0x6e});  // domain name "lan"
-  reply.AddOption(3, ip_part, sizeof(ip_part));  // router ip
-  reply.AddOption(255, {});  // end
+      common_dhcp_packet_add_option(&reply, 53, type_offer, sizeof(type_offer)) :  // default
+      common_dhcp_packet_add_option(&reply, 53, type_ack, sizeof(type_ack));
+  common_dhcp_packet_add_option(&reply, 54, ip_part, sizeof(ip_part));            // dhcp server ip
+  common_dhcp_packet_add_option(&reply, 51, timeout_24h, sizeof(timeout_24h));    // lease time 24h
+  common_dhcp_packet_add_option(&reply, 58, timeout_24h, sizeof(timeout_24h));    // renewal time
+  common_dhcp_packet_add_option(&reply, 59, timeout_24h, sizeof(timeout_24h));    // rebind time
+  common_dhcp_packet_add_option(&reply, 1, submask, sizeof(submask));             // submask
+  common_dhcp_packet_add_option(&reply, 28, broadcast_ip, sizeof(broadcast_ip));  // broadcast ip
+  common_dhcp_packet_add_option(&reply, 6, ip_part, sizeof(ip_part));             // dns server
+  common_dhcp_packet_add_option(&reply, 15, domain_name, sizeof(domain_name));  // domain name "lan"
+  common_dhcp_packet_add_option(&reply, 3, ip_part, sizeof(ip_part));           // router ip
+  common_dhcp_packet_add_option(&reply, 255, nullptr, 0);                       // end
 
-  u8 reply_bytes[Common::DHCPBody::SIZE + Common::MAX_DHCP_OPTIONS_SIZE + 4];
-  const size_t reply_size = reply.Build(reply_bytes, sizeof(reply_bytes));
-  const Common::UDPPacket response(m_current_mac, m_router_mac, from, to, reply_bytes,
-                                   static_cast<u16>(reply_size));
+  u8 reply_bytes[COMMON_DHCP_BODY_SIZE + COMMON_MAX_DHCP_OPTIONS_SIZE + 4];
+  const size_t reply_size = common_dhcp_packet_build(&reply, reply_bytes, sizeof(reply_bytes));
+  common_udp_packet_t response;
+  common_udp_packet_init(&response, &m_current_mac, &m_router_mac, &from, &to, reply_bytes,
+                         static_cast<u16>(reply_size));
 
-  if (response.Build(BeginQueueWrite()))
+  if (common_udp_packet_build(&response, BeginQueueWrite()))
     EndQueueWrite();
 }
 
-bool CEXIETHERNET::BuiltInBBAInterface::TryGetDataFromSocket(StackRef* ref,
-                                                             Common::NetworkFrame* out)
+bool CEXIETHERNET::BuiltInBBAInterface::TryGetDataFromSocket(StackRef* ref, common_net_frame_t* out)
 {
   std::size_t datasize = 0;
   u16 remote_port = 0;
@@ -283,9 +296,10 @@ bool CEXIETHERNET::BuiltInBBAInterface::TryGetDataFromSocket(StackRef* ref,
       ref->from.sin_port = htons(remote_port);
       ref->from.sin_addr.s_addr = remote_ip;
       ref->my_mac = ResolveAddress(remote_ip);
-      const Common::UDPPacket packet(ref->bba_mac, ref->my_mac, ref->from, ref->to, buffer,
-                                     static_cast<u16>(datasize));
-      return packet.Build(out);
+      common_udp_packet_t packet;
+      common_udp_packet_init(&packet, &ref->bba_mac, &ref->my_mac, &ref->from, &ref->to, buffer,
+                             static_cast<u16>(datasize));
+      return common_udp_packet_build(&packet, out);
     }
     break;
   }
@@ -296,9 +310,10 @@ bool CEXIETHERNET::BuiltInBBAInterface::TryGetDataFromSocket(StackRef* ref,
     case BbaTcpSocket::ConnectingState::Error:
     {
       // Create the resulting RST ACK packet
-      const Common::TCPPacket result(ref->bba_mac, ref->my_mac, ref->from, ref->to, ref->seq_num,
-                                     ref->ack_num, BBA_TCP_FLAG_RST | BBA_TCP_FLAG_ACK);
-      if (result.Build(BeginQueueWrite()))
+      common_tcp_packet_t result;
+      common_tcp_packet_init(&result, &ref->bba_mac, &ref->my_mac, &ref->from, &ref->to,
+                             ref->seq_num, ref->ack_num, BBA_TCP_FLAG_RST | BBA_TCP_FLAG_ACK);
+      if (common_tcp_packet_build(&result, BeginQueueWrite()))
         EndQueueWrite();
       ref->ip = 0;
       ref->tcp_socket.Disconnect();
@@ -330,15 +345,16 @@ bool CEXIETHERNET::BuiltInBBAInterface::TryGetDataFromSocket(StackRef* ref,
 
     if (datasize > 0)
     {
-      Common::TCPPacket packet(ref->bba_mac, ref->my_mac, ref->from, ref->to, ref->seq_num,
-                               ref->ack_num, BBA_TCP_FLAG_ACK | BBA_TCP_FLAG_PSH);
+      common_tcp_packet_t packet;
+      common_tcp_packet_init(&packet, &ref->bba_mac, &ref->my_mac, &ref->from, &ref->to,
+                             ref->seq_num, ref->ack_num, BBA_TCP_FLAG_ACK | BBA_TCP_FLAG_PSH);
       packet.data = buffer;
       packet.data_size = static_cast<u16>(datasize);
 
       // build buffer
       tcp_buffer->seq_id = ref->seq_num;
       tcp_buffer->tick = GetTickCountStd();
-      if (!packet.Build(&tcp_buffer->data))
+      if (!common_tcp_packet_build(&packet, &tcp_buffer->data))
         return false;
       tcp_buffer->seq_id = ref->seq_num;
       tcp_buffer->used = true;
@@ -363,7 +379,7 @@ bool CEXIETHERNET::BuiltInBBAInterface::TryGetDataFromSocket(StackRef* ref,
   return false;
 }
 
-void CEXIETHERNET::BuiltInBBAInterface::HandleTCPFrame(const Common::TCPPacket& packet)
+void CEXIETHERNET::BuiltInBBAInterface::HandleTCPFrame(const common_tcp_packet_t& packet)
 {
   const auto& ip_header = packet.ip_header;
   const auto& tcp_header = packet.tcp_header;
@@ -432,8 +448,8 @@ void CEXIETHERNET::BuiltInBBAInterface::HandleTCPFrame(const Common::TCPPacket& 
     if (ref == nullptr)
       return;  // not found
 
-    const int size =
-        ntohs(ip_header.total_len) - ip_header.DefinedSize() - tcp_header.GetHeaderSize();
+    const int size = ntohs(ip_header.total_len) - COMMON_IPV4_HEADER_DEFINED_SIZE(&ip_header) -
+                     common_tcp_header_size(&tcp_header);
     const u32 this_seq = ntohl(tcp_header.sequence_number);
 
     if (size > 0)
@@ -461,9 +477,8 @@ void CEXIETHERNET::BuiltInBBAInterface::HandleTCPFrame(const Common::TCPPacket& 
         if (!tcp_buf.used || tcp_buf.seq_id >= ack_num)
           continue;
 
-        Common::PacketView view(tcp_buf.data.bytes, tcp_buf.data.size);
-        Common::TCPPacket tcp_packet;
-        if (!view.GetTCPPacket(&tcp_packet))  // always a tcp packet; just in case
+        common_tcp_packet_t tcp_packet;
+        if (!common_net_frame_tcp_packet(tcp_buf.data.bytes, tcp_buf.data.size, &tcp_packet))
           continue;
 
         const u32 seq_end = static_cast<u32>(tcp_buf.seq_id + tcp_packet.data_size);
@@ -482,8 +497,8 @@ void CEXIETHERNET::BuiltInBBAInterface::HandleTCPFrame(const Common::TCPPacket& 
         tcp_buf.seq_id += ack_size;
         tcp_packet.tcp_header.sequence_number = htonl(tcp_buf.seq_id);
         // the payload lives in tcp_buf.data, so the frame is built aside first
-        Common::NetworkFrame trimmed;
-        if (tcp_packet.Build(&trimmed))
+        common_net_frame_t trimmed;
+        if (common_tcp_packet_build(&tcp_packet, &trimmed))
           tcp_buf.data = trimmed;
       }
     }
@@ -517,15 +532,15 @@ void CEXIETHERNET::BuiltInBBAInterface::InitUDPPort(u16 port)
   }
 }
 
-void CEXIETHERNET::BuiltInBBAInterface::HandleUDPFrame(const Common::UDPPacket& packet)
+void CEXIETHERNET::BuiltInBBAInterface::HandleUDPFrame(const common_udp_packet_t& packet)
 {
-  const Common::EthernetHeader& hwdata = packet.eth_header;
-  const Common::IPv4Header& ip_header = packet.ip_header;
-  const Common::UDPHeader& udp_header = packet.udp_header;
+  const common_eth_header_t& hwdata = packet.eth_header;
+  const common_ipv4_header_t& ip_header = packet.ip_header;
+  const common_udp_header_t& udp_header = packet.udp_header;
   u32 target = 0;
   const u32 destination_addr =
-      !std::memcmp(ip_header.destination_addr.bytes, Common::IP_ADDR_ANY.bytes,
-                   sizeof(Common::IP_ADDR_ANY)) ?
+      !std::memcmp(ip_header.destination_addr.bytes, common_ip_addr_any.bytes,
+                   sizeof(common_ip_addr_any)) ?
           m_router_ip :  // dns request
           std::bit_cast<u32>(ip_header.destination_addr);
 
@@ -554,15 +569,15 @@ void CEXIETHERNET::BuiltInBBAInterface::HandleUDPFrame(const Common::UDPPacket& 
         ERROR_LOG(SP1, "Couldn't open UDP socket");
         return;
       }
-      if (ntohs(udp_header.destination_port) == Common::SSDP_PORT && ntohs(udp_header.length) > 150)
+      if (ntohs(udp_header.destination_port) == COMMON_SSDP_PORT && ntohs(udp_header.length) > 150)
       {
         // Quick hack to unlock the connection, throw it back at him
-        Common::UDPPacket reply = packet;
+        common_udp_packet_t reply = packet;
         reply.eth_header.destination = hwdata.source;
         reply.eth_header.source = hwdata.destination;
         reply.ip_header.destination_addr = ip_header.source_addr;
-        reply.ip_header.source_addr = std::bit_cast<Common::IPAddress>(destination_addr);
-        if (reply.Build(BeginQueueWrite()))
+        reply.ip_header.source_addr = std::bit_cast<common_ip_address_t>(destination_addr);
+        if (common_udp_packet_build(&reply, BeginQueueWrite()))
           EndQueueWrite();
       }
     }
@@ -591,7 +606,7 @@ void CEXIETHERNET::BuiltInBBAInterface::HandleUPnPClient()
   if (ref->tcp_socket.GetPeerName(&ref->from) != BbaSocketStatus::Done ||
       ref->tcp_socket.GetSockName(&ref->to) != BbaSocketStatus::Done)
   {
-    ERROR_LOG(SP1, "Failed to accept new UPnP client: %s", Common::StrNetworkError());
+    ERROR_LOG(SP1, "Failed to accept new UPnP client: %s", common_net_str_error());
     return;
   }
 
@@ -618,8 +633,9 @@ void CEXIETHERNET::BuiltInBBAInterface::HandleUPnPClient()
   ref->tcp_socket.SetBlocking(false);
   ref->ready = false;
 
-  Common::TCPPacket result(ref->bba_mac, ref->my_mac, ref->from, ref->to, ref->seq_num,
-                           ref->ack_num, BBA_TCP_FLAG_SIN);
+  common_tcp_packet_t result;
+  common_tcp_packet_init(&result, &ref->bba_mac, &ref->my_mac, &ref->from, &ref->to, ref->seq_num,
+                         ref->ack_num, BBA_TCP_FLAG_SIN);
   // Based on Nintendont packet capture of Mario Kart: Double Dash!!
   static const u8 syn_options[] = {
       0x02, 0x04, 0x05, 0xb4,  // Maximum segment size: 1460 bytes
@@ -628,12 +644,12 @@ void CEXIETHERNET::BuiltInBBAInterface::HandleUPnPClient()
       0x01, 0x01,              // NOPs
       0x04, 0x02               // SACK permitted
   };
-  result.SetTCPOptions(syn_options, sizeof(syn_options));
-  if (result.Build(BeginQueueWrite()))
+  common_tcp_packet_set_tcp_options(&result, syn_options, sizeof(syn_options));
+  if (common_tcp_packet_build(&result, BeginQueueWrite()))
     EndQueueWrite();
 }
 
-void CEXIETHERNET::BuiltInBBAInterface::SetARPEntry(u32 inet_ip, const Common::MACAddress& mac)
+void CEXIETHERNET::BuiltInBBAInterface::SetARPEntry(u32 inet_ip, const common_mac_address_t& mac)
 {
   u32 low = 0;
   u32 high = m_arp_count;
@@ -666,7 +682,7 @@ void CEXIETHERNET::BuiltInBBAInterface::SetARPEntry(u32 inet_ip, const Common::M
   m_arp_count++;
 }
 
-Common::MACAddress CEXIETHERNET::BuiltInBBAInterface::ResolveAddress(u32 inet_ip)
+common_mac_address_t CEXIETHERNET::BuiltInBBAInterface::ResolveAddress(u32 inet_ip)
 {
   for (u32 low = 0, high = m_arp_count; low < high;)
   {
@@ -679,7 +695,7 @@ Common::MACAddress CEXIETHERNET::BuiltInBBAInterface::ResolveAddress(u32 inet_ip
       high = mid;
   }
   // an address seen the first time gets a MAC of its own
-  const Common::MACAddress mac = Common::GenerateMacAddress(Common::MACConsumer::BBA);
+  const common_mac_address_t mac = common_mac_address_generate(COMMON_MAC_CONSUMER_BBA);
   SetARPEntry(inet_ip, mac);
   return mac;
 }
@@ -725,17 +741,17 @@ bool CEXIETHERNET::BuiltInBBAInterface::SendFrame(const u8* frame, u32 size)
 {
   // CPU thread: check the frame and hand it to the read thread, which owns the network stack.
   u16 ethertype;
-  if (!Common::PacketView(frame, size).GetEtherType(&ethertype))
+  if (!common_net_frame_ether_type(frame, size, &ethertype))
   {
     ERROR_LOG(SP1, "Unable to send frame with invalid ethernet header");
     return false;
   }
-  if (ethertype != Common::IPV4_ETHERTYPE && ethertype != Common::ARP_ETHERTYPE)
+  if (ethertype != COMMON_IPV4_ETHERTYPE && ethertype != COMMON_ARP_ETHERTYPE)
   {
     ERROR_LOG(SP1, "Unsupported EtherType %#06x", (unsigned)ethertype);
     return false;
   }
-  if (size > Common::MAX_FRAME_SIZE)
+  if (size > COMMON_MAX_FRAME_SIZE)
   {
     ERROR_LOG(SP1, "Unable to send a frame of %u bytes", size);
     return false;
@@ -747,10 +763,8 @@ bool CEXIETHERNET::BuiltInBBAInterface::SendFrame(const u8* frame, u32 size)
 
 void CEXIETHERNET::BuiltInBBAInterface::ProcessFrame(const u8* frame, u32 size)
 {
-  const Common::PacketView view(frame, size);
-
   u16 ethertype;
-  if (!view.GetEtherType(&ethertype))
+  if (!common_net_frame_ether_type(frame, size, &ethertype))
   {
     ERROR_LOG(SP1, "Unable to send frame with invalid ethernet header");
     return;
@@ -758,10 +772,10 @@ void CEXIETHERNET::BuiltInBBAInterface::ProcessFrame(const u8* frame, u32 size)
 
   switch (ethertype)
   {
-  case Common::IPV4_ETHERTYPE:
+  case COMMON_IPV4_ETHERTYPE:
   {
     u8 ip_proto;
-    if (!view.GetIPProto(&ip_proto))
+    if (!common_net_frame_ip_proto(frame, size, &ip_proto))
     {
       ERROR_LOG(SP1, "Unable to send frame with invalid IP header");
       return;
@@ -771,8 +785,8 @@ void CEXIETHERNET::BuiltInBBAInterface::ProcessFrame(const u8* frame, u32 size)
     {
     case IPPROTO_UDP:
     {
-      Common::UDPPacket udp_packet;
-      if (!view.GetUDPPacket(&udp_packet))
+      common_udp_packet_t udp_packet;
+      if (!common_net_frame_udp_packet(frame, size, &udp_packet))
       {
         ERROR_LOG(SP1, "Unable to send frame with invalid UDP header");
         return;
@@ -791,8 +805,8 @@ void CEXIETHERNET::BuiltInBBAInterface::ProcessFrame(const u8* frame, u32 size)
 
     case IPPROTO_TCP:
     {
-      Common::TCPPacket tcp_packet;
-      if (!view.GetTCPPacket(&tcp_packet))
+      common_tcp_packet_t tcp_packet;
+      if (!common_net_frame_tcp_packet(frame, size, &tcp_packet))
       {
         ERROR_LOG(SP1, "Unable to send frame with invalid TCP header");
         return;
@@ -816,10 +830,10 @@ void CEXIETHERNET::BuiltInBBAInterface::ProcessFrame(const u8* frame, u32 size)
     break;
   }
 
-  case Common::ARP_ETHERTYPE:
+  case COMMON_ARP_ETHERTYPE:
   {
-    Common::ARPPacket arp_packet;
-    if (!view.GetARPPacket(&arp_packet))
+    common_arp_packet_t arp_packet;
+    if (!common_net_frame_arp_packet(frame, size, &arp_packet))
     {
       ERROR_LOG(SP1, "Unable to send frame with invalid ARP header");
       return;
@@ -896,9 +910,9 @@ void CEXIETHERNET::BuiltInBBAInterface::ReadThreadHandler(void* data)
     if (datasize > 0)
     {
       u8* buffer = reinterpret_cast<u8*>(self->m_eth_ref->mRecvBuffer);
-      Common::PacketView packet(buffer, datasize);
       u16 packet_type;
-      if (packet.GetEtherType(&packet_type) && packet_type == Common::IPV4_ETHERTYPE)
+      if (common_net_frame_ether_type(buffer, datasize, &packet_type) &&
+          packet_type == COMMON_IPV4_ETHERTYPE)
       {
         SetIPIdentification(buffer, datasize, ++self->m_ip_frame_id);
       }
@@ -1017,7 +1031,7 @@ BbaSocketStatus BbaTcpSocket::GetPeerName(sockaddr_in* addr) const
   socklen_t size = sizeof(*addr);
   if (getpeername(m_fd, reinterpret_cast<sockaddr*>(addr), &size) == -1)
   {
-    ERROR_LOG(SP1, "getpeername failed: %s", Common::StrNetworkError());
+    ERROR_LOG(SP1, "getpeername failed: %s", common_net_str_error());
     return BbaSocketStatus::Error;
   }
   return BbaSocketStatus::Done;
@@ -1028,7 +1042,7 @@ BbaSocketStatus BbaTcpSocket::GetSockName(sockaddr_in* addr) const
   socklen_t size = sizeof(*addr);
   if (getsockname(m_fd, reinterpret_cast<sockaddr*>(addr), &size) == -1)
   {
-    ERROR_LOG(SP1, "getsockname failed: %s", Common::StrNetworkError());
+    ERROR_LOG(SP1, "getsockname failed: %s", common_net_str_error());
     return BbaSocketStatus::Error;
   }
   return BbaSocketStatus::Done;
@@ -1055,7 +1069,7 @@ BbaTcpSocket::ConnectingState BbaTcpSocket::Connected(StackRef* ref)
 
     if (select(nfds, &read_fds, &write_fds, &except_fds, &t) < 0)
     {
-      ERROR_LOG(SP1, "Failed to get BBA socket connection state: %s", Common::StrNetworkError());
+      ERROR_LOG(SP1, "Failed to get BBA socket connection state: %s", common_net_str_error());
       break;
     }
 
@@ -1066,14 +1080,14 @@ BbaTcpSocket::ConnectingState BbaTcpSocket::Connected(StackRef* ref)
     socklen_t len = sizeof(error);
     if (getsockopt(fd, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&error), &len) != 0)
     {
-      ERROR_LOG(SP1, "Failed to get BBA socket error state: %s", Common::StrNetworkError());
+      ERROR_LOG(SP1, "Failed to get BBA socket error state: %s", common_net_str_error());
       m_connecting_state = ConnectingState::Error;
       break;
     }
 
     if (error != 0)
     {
-      ERROR_LOG(SP1, "BBA connect failed (err=%d): %s", error, Common::DecodeNetworkError(error));
+      ERROR_LOG(SP1, "BBA connect failed (err=%d): %s", error, common_net_decode_error(error));
       m_connecting_state = ConnectingState::Error;
       break;
     }
@@ -1083,7 +1097,7 @@ BbaTcpSocket::ConnectingState BbaTcpSocket::Connected(StackRef* ref)
     socklen_t peer_len = sizeof(peer);
     if (getpeername(fd, reinterpret_cast<sockaddr*>(&peer), &peer_len) != 0)
     {
-      ERROR_LOG(SP1, "BBA connect failed to get peername: %s", Common::StrNetworkError());
+      ERROR_LOG(SP1, "BBA connect failed to get peername: %s", common_net_str_error());
       m_connecting_state = ConnectingState::Error;
       break;
     }
@@ -1092,17 +1106,18 @@ BbaTcpSocket::ConnectingState BbaTcpSocket::Connected(StackRef* ref)
     m_connecting_state = ConnectingState::Connected;
     INFO_LOG(SP1, "BBA connect succeeded");
 
-    Common::TCPPacket result(ref->bba_mac, ref->my_mac, ref->from, ref->to, ref->seq_num,
-                             ref->ack_num, BBA_TCP_FLAG_SIN | BBA_TCP_FLAG_ACK);
+    common_tcp_packet_t result;
+    common_tcp_packet_init(&result, &ref->bba_mac, &ref->my_mac, &ref->from, &ref->to, ref->seq_num,
+                           ref->ack_num, BBA_TCP_FLAG_SIN | BBA_TCP_FLAG_ACK);
 
     static const u8 syn_ack_options[] = {
         0x02, 0x04, 0x05, 0xb4,  // Maximum segment size: 1460 bytes
         0x01, 0x01, 0x01, 0x01   // NOPs
     };
-    result.SetTCPOptions(syn_ack_options, sizeof(syn_ack_options));
+    common_tcp_packet_set_tcp_options(&result, syn_ack_options, sizeof(syn_ack_options));
 
     ref->seq_num++;
-    if (!result.Build(&ref->tcp_buffers[0].data))
+    if (!common_tcp_packet_build(&result, &ref->tcp_buffers[0].data))
       ref->tcp_buffers[0].data.size = 0;
     ref->tcp_buffers[0].seq_id = ref->seq_num - 1;
     ref->tcp_buffers[0].tick = GetTickCountStd() - 900;  // delay
@@ -1165,7 +1180,7 @@ BbaSocketStatus BbaUdpSocket::Bind(u16 port, u32 net_ip)
     return BbaSocketStatus::Error;
   net_set_blocking(m_fd, m_blocking);
 
-  if (port != Common::SSDP_PORT)
+  if (port != COMMON_SSDP_PORT)
   {
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
@@ -1185,33 +1200,33 @@ BbaSocketStatus BbaUdpSocket::Bind(u16 port, u32 net_ip)
   if (setsockopt(m_fd, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&on),
                  sizeof(on)) != 0)
   {
-    ERROR_LOG(SP1, "setsockopt failed to reuse SSDP address: %s", Common::StrNetworkError());
+    ERROR_LOG(SP1, "setsockopt failed to reuse SSDP address: %s", common_net_str_error());
   }
 #ifdef SO_REUSEPORT
   if (setsockopt(m_fd, SOL_SOCKET, SO_REUSEPORT, reinterpret_cast<const char*>(&on),
                  sizeof(on)) != 0)
   {
-    ERROR_LOG(SP1, "setsockopt failed to reuse SSDP port: %s", Common::StrNetworkError());
+    ERROR_LOG(SP1, "setsockopt failed to reuse SSDP port: %s", common_net_str_error());
   }
 #endif
   if (const char loop = 1;
       setsockopt(m_fd, IPPROTO_IP, IP_MULTICAST_LOOP, &loop, sizeof(loop)) != 0)
   {
-    ERROR_LOG(SP1, "setsockopt failed to set SSDP loopback: %s", Common::StrNetworkError());
+    ERROR_LOG(SP1, "setsockopt failed to set SSDP loopback: %s", common_net_str_error());
   }
 
   sockaddr_in addr;
   addr.sin_addr.s_addr = INADDR_ANY;
   addr.sin_family = AF_INET;
-  addr.sin_port = htons(Common::SSDP_PORT);
+  addr.sin_port = htons(COMMON_SSDP_PORT);
   Common::ScopeGuard error_guard([this] { Unbind(); });
   if (::bind(m_fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0)
   {
-    WARN_LOG(SP1, "bind with SSDP port and INADDR_ANY failed: %s", Common::StrNetworkError());
+    WARN_LOG(SP1, "bind with SSDP port and INADDR_ANY failed: %s", common_net_str_error());
     addr.sin_addr.s_addr = net_ip;
     if (::bind(m_fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0)
     {
-      ERROR_LOG(SP1, "bind with SSDP port failed: %s", Common::StrNetworkError());
+      ERROR_LOG(SP1, "bind with SSDP port failed: %s", common_net_str_error());
       return BbaSocketStatus::Error;
     }
   }
@@ -1226,20 +1241,20 @@ BbaSocketStatus BbaUdpSocket::Bind(u16 port, u32 net_ip)
                  reinterpret_cast<const char*>(&addr.sin_addr), sizeof(addr.sin_addr)) != 0)
   {
     ERROR_LOG(SP1, "setsockopt failed to bind to the network interface: %s",
-              Common::StrNetworkError());
+              common_net_str_error());
     return BbaSocketStatus::Error;
   }
 
   // Subscribe to the SSDP multicast group
   // NB: Other groups aren't supported because of HLE
   ip_mreq mreq;
-  mreq.imr_multiaddr.s_addr = std::bit_cast<u32>(Common::IP_ADDR_SSDP);
+  mreq.imr_multiaddr.s_addr = std::bit_cast<u32>(common_ip_addr_ssdp);
   mreq.imr_interface.s_addr = net_ip;
   if (setsockopt(m_fd, IPPROTO_IP, IP_ADD_MEMBERSHIP,
                  reinterpret_cast<const char*>(&mreq), sizeof(mreq)) != 0)
   {
     ERROR_LOG(SP1, "setsockopt failed to subscribe to SSDP multicast group: %s",
-              Common::StrNetworkError());
+              common_net_str_error());
     return BbaSocketStatus::Error;
   }
 

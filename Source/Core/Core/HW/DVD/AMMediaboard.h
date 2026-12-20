@@ -252,12 +252,12 @@ bool ParseIPRedirection(std::string_view str, ParsedIPRedirection* parsed);
 
 struct IPRedirection
 {
-  Common::IPv4PortRange original;
-  Common::IPv4PortRange replacement;
+  common_ipv4_port_range_t original;
+  common_ipv4_port_range_t replacement;
 
   // Caller should check if it matches first!
-  Common::IPv4Port Apply(Common::IPv4Port subject) const;
-  Common::IPv4Port Reverse(Common::IPv4Port subject) const;
+  common_ipv4_port_t Apply(common_ipv4_port_t subject) const;
+  common_ipv4_port_t Reverse(common_ipv4_port_t subject) const;
   std::string ToString() const;
 };
 

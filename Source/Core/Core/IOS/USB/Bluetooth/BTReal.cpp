@@ -555,8 +555,8 @@ void BluetoothRealDevice::LoadLinkKeys()
       continue;
 
     const auto address_string = pair.substr(0, index);
-    Common::MACAddress address;
-    if (!Common::StringToMacAddress(address_string, &address))
+    common_mac_address_t address;
+    if (!common_string_to_mac_address(address_string.data(), address_string.size(), &address))
     {
       ERROR_LOG(IOS_WIIMOTE, "Malformed MAC address (%.*s). Skipping loading of current link key.",
                 static_cast<int>(address_string.size()), address_string.data());
@@ -584,12 +584,12 @@ void BluetoothRealDevice::SaveLinkKeys()
   {
     const bdaddr_t& bdaddr = m_link_keys[index].bdaddr;
     const linkkey_t& linkkey = m_link_keys[index].linkkey;
-    Common::MACAddress address;
+    common_mac_address_t address;
     // Reverse the address so that it is stored in the correct order in the config file
     for (std::size_t i = 0; i < sizeof(bdaddr_t); i++)
       address.bytes[i] = bdaddr[sizeof(bdaddr_t) - 1 - i];
 
-    config_string += Common::MacAddressToString(address);
+    config_string += common_mac_address_to_string(&address).str;
     config_string += '=';
     for (u8 c : linkkey)
       config_string += StringFromFormat("%02x", (unsigned)c);

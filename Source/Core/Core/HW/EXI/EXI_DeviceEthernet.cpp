@@ -35,15 +35,16 @@ CEXIETHERNET::CEXIETHERNET(Core::System& system, BBADeviceType type)
   // Parse MAC address from config, and generate a new one if it doesn't
   // exist or can't be parsed.
   std::string mac_addr_setting = Config::Get(Config::MAIN_BBA_MAC);
-  Common::MACAddress mac_addr;
-  const bool mac_addr_valid = Common::StringToMacAddress(mac_addr_setting, &mac_addr);
+  common_mac_address_t mac_addr;
+  const bool mac_addr_valid =
+      common_string_to_mac_address(mac_addr_setting.data(), mac_addr_setting.size(), &mac_addr);
 
   Common::ToLower(&mac_addr_setting);
 
   if (!mac_addr_valid)
   {
-    mac_addr = Common::GenerateMacAddress(Common::MACConsumer::BBA);
-    mac_addr_setting = Common::MacAddressToString(mac_addr);
+    mac_addr = common_mac_address_generate(COMMON_MAC_CONSUMER_BBA);
+    mac_addr_setting = common_mac_address_to_string(&mac_addr).str;
     Config::SetBaseOrCurrent(Config::MAIN_BBA_MAC, mac_addr_setting);
     Config::Save();
   }
@@ -65,7 +66,7 @@ CEXIETHERNET::CEXIETHERNET(Core::System& system, BBADeviceType type)
     INFO_LOG(SP1, "Created Built in network interface.");
     break;
   case BBADeviceType::IPC:
-    mac_addr = Common::GenerateMacAddress(Common::MACConsumer::BBA);  // Always randomize
+    mac_addr = common_mac_address_generate(COMMON_MAC_CONSUMER_BBA);  // Always randomize
     m_network_interface = new IPCBBAInterface(this);
     INFO_LOG(SP1, "Created IPC-based network interface.");
     break;

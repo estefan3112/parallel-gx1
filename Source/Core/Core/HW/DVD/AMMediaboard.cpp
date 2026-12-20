@@ -91,7 +91,6 @@ MediaBoardRange::MediaBoardRange(u32 start_, u32 size_, u8* buffer_, std::size_t
            size_, (u64)buffer_size_);
 }
 
-using Common::SEND_FLAGS;
 
 enum class GuestSocket : s32
 {
@@ -136,7 +135,7 @@ struct GuestSocketAddress
 
   u8 ip_family;
   u16 port;  // Network byte order.
-  Common::IPAddress ip_address;
+  common_ip_address_t ip_address;
   u8 padding[8];
 };
 static_assert(sizeof(GuestSocketAddress) == 16);
@@ -173,7 +172,7 @@ static u8 s_network_buffer[0x80000];
 static u8 s_allnet_buffer[0x1000];
 static u8 s_allnet_settings[0x8500];
 
-static Common::IPAddress s_game_modified_ip_address;
+static common_ip_address_t s_game_modified_ip_address;
 
 // Fake loading the game to have a chance to enter test mode
 static u32 s_board_status = LoadingGameProgram;
@@ -382,11 +381,11 @@ static GuestSocket socket_(int af, int type, int protocol)
   const s32 host_fd = socket(af, type, protocol);
   if (host_fd < 0)
   {
-    ERROR_LOG(AMMEDIABOARD, "GC-AM: failed to create socket (%s)", Common::StrNetworkError());
+    ERROR_LOG(AMMEDIABOARD, "GC-AM: failed to create socket (%s)", common_net_str_error());
     return INVALID_GUEST_SOCKET;
   }
 
-  Common::SetPlatformSocketOptions(host_fd);
+  common_net_set_platform_socket_options(host_fd);
 
   s_sockets[u32(guest_socket)] = host_fd;
   return guest_socket;
@@ -402,7 +401,7 @@ static GuestSocket accept_(int fd, sockaddr* addr, socklen_t* len)
   if (host_fd < 0)
     return INVALID_GUEST_SOCKET;
 
-  Common::SetPlatformSocketOptions(host_fd);
+  common_net_set_platform_socket_options(host_fd);
 
   s_sockets[u32(guest_socket)] = host_fd;
   return guest_socket;
@@ -569,21 +568,24 @@ bool ParseIPRedirection(std::string_view str, ParsedIPRedirection* parsed)
 }
 
 // Caller should check if it matches first!
-Common::IPv4Port IPRedirection::Apply(Common::IPv4Port subject) const
+common_ipv4_port_t IPRedirection::Apply(common_ipv4_port_t subject) const
 {
   // This logic could probably be better.
   // Ranges of different sizes will be weird in general.
 
-  const auto replacement_first_ip_u32 = replacement.first.GetIPAddressValue();
-  const auto ip_count = 1u + u64(replacement.last.GetIPAddressValue()) - replacement_first_ip_u32;
+  const auto replacement_first_ip_u32 = common_ipv4_port_ip_value(&replacement.first);
+  const auto ip_count =
+      1u + u64(common_ipv4_port_ip_value(&replacement.last)) - replacement_first_ip_u32;
   const auto result_ip =
       u32(replacement_first_ip_u32 +
-          ((subject.GetIPAddressValue() - original.first.GetIPAddressValue()) % ip_count));
+          ((common_ipv4_port_ip_value(&subject) - common_ipv4_port_ip_value(&original.first)) %
+           ip_count));
 
-  subject.ip_address = std::bit_cast<Common::IPAddress>(Common::BigEndianValue{result_ip});
+  subject.ip_address = std::bit_cast<common_ip_address_t>(Common::BigEndianValue{result_ip});
 
-  const auto replacement_first_port_u16 = replacement.first.GetPortValue();
-  const auto port_count = 1u + u32(replacement.last.GetPortValue()) - replacement_first_port_u16;
+  const auto replacement_first_port_u16 = common_ipv4_port_value(&replacement.first);
+  const auto port_count =
+      1u + u32(common_ipv4_port_value(&replacement.last)) - replacement_first_port_u16;
 
   // If the replacement includes all ports then we don't alter the port.
   // This allows "10.0.0.1:80-88=10.0.0.2" to have the expected behavior.
@@ -591,14 +593,15 @@ Common::IPv4Port IPRedirection::Apply(Common::IPv4Port subject) const
   {
     const auto result_port_u16 =
         u16(replacement_first_port_u16 +
-            ((subject.GetPortValue() - original.first.GetPortValue()) % port_count));
+            ((common_ipv4_port_value(&subject) - common_ipv4_port_value(&original.first)) %
+             port_count));
     subject.port = std::bit_cast<u16>(Common::BigEndianValue{result_port_u16});
   }
 
   return subject;
 }
 
-Common::IPv4Port IPRedirection::Reverse(Common::IPv4Port subject) const
+common_ipv4_port_t IPRedirection::Reverse(common_ipv4_port_t subject) const
 {
   // Low effort implementation..
   return IPRedirection{.original = replacement, .replacement = original}.Apply(subject);
@@ -606,7 +609,8 @@ Common::IPv4Port IPRedirection::Reverse(Common::IPv4Port subject) const
 
 std::string IPRedirection::ToString() const
 {
-  return original.ToString() + "=" + replacement.ToString();
+  return std::string(common_ipv4_port_range_to_string(&original).str) + "=" +
+         common_ipv4_port_range_to_string(&replacement).str;
 }
 
 IPRedirections GetIPRedirections()
@@ -626,9 +630,11 @@ IPRedirections GetIPRedirections()
     ParsedIPRedirection parts;
     if (ParseIPRedirection(ip_pair_str, &parts))
     {
-      Common::IPv4PortRange original, replacement;
-      if (Common::StringToIPv4PortRange(parts.original, &original) &&
-          Common::StringToIPv4PortRange(parts.replacement, &replacement))
+      common_ipv4_port_range_t original, replacement;
+      if (common_string_to_ipv4_port_range(parts.original.data(), parts.original.size(),
+                                           &original) &&
+          common_string_to_ipv4_port_range(parts.replacement.data(), parts.replacement.size(),
+                                           &replacement))
       {
         result.emplace_back(original, replacement);
         continue;
@@ -643,12 +649,12 @@ IPRedirections GetIPRedirections()
 }
 
 // Each false when no redirection applies
-static bool AdjustIPv4PortFromConfig(Common::IPv4Port subject, Common::IPv4Port* adjusted)
+static bool AdjustIPv4PortFromConfig(common_ipv4_port_t subject, common_ipv4_port_t* adjusted)
 {
   // TODO: We should parse this elsewhere to avoid repeated string manipulations.
   for (auto&& redirection : GetIPRedirections())
   {
-    if (redirection.original.IsMatch(subject))
+    if (common_ipv4_port_range_is_match(&redirection.original, subject))
     {
       *adjusted = redirection.Apply(subject);
       return true;
@@ -658,12 +664,13 @@ static bool AdjustIPv4PortFromConfig(Common::IPv4Port subject, Common::IPv4Port*
   return false;
 }
 
-static bool ReverseAdjustIPv4PortFromConfig(Common::IPv4Port subject, Common::IPv4Port* adjusted)
+static bool ReverseAdjustIPv4PortFromConfig(common_ipv4_port_t subject,
+                                            common_ipv4_port_t* adjusted)
 {
   // TODO: We should parse this elsewhere to avoid repeated string manipulations.
   for (auto&& redirection : GetIPRedirections())
   {
-    if (redirection.replacement.IsMatch(subject))
+    if (common_ipv4_port_range_is_match(&redirection.replacement, subject))
     {
       *adjusted = redirection.Reverse(subject);
       return true;
@@ -674,7 +681,7 @@ static bool ReverseAdjustIPv4PortFromConfig(Common::IPv4Port subject, Common::IP
 }
 
 // Ports are in host byte order.
-static bool BindEphemeralPort(SOCKET host_socket, Common::IPAddress ip_address,
+static bool BindEphemeralPort(SOCKET host_socket, common_ip_address_t ip_address,
                               u16 first_port_value, u16 last_port_value, u32 attempt_count)
 {
   std::mt19937 rng{static_cast<u32>(Clock::now())};
@@ -695,8 +702,8 @@ static bool BindEphemeralPort(SOCKET host_socket, Common::IPAddress ip_address,
     const int bind_err = WSAGetLastError();
 
     INFO_LOG(AMMEDIABOARD, "BindEphemeralPort: bind (%s:%u) = %d (%s)",
-             Common::IPAddressToString(ip_address).c_str(), (unsigned)port_value, bind_result,
-             Common::DecodeNetworkError(bind_err));
+             common_ip_address_to_string(ip_address).str, (unsigned)port_value, bind_result,
+             common_net_decode_error(bind_err));
 
     if (bind_result == 0)
       return true;
@@ -708,7 +715,7 @@ static bool BindEphemeralPort(SOCKET host_socket, Common::IPAddress ip_address,
 static s32 NetDIMMConnect(GuestSocket guest_socket, const GuestSocketAddress& guest_addr)
 {
   INFO_LOG(AMMEDIABOARD, "NetDIMMConnect: %s:%u",
-           Common::IPAddressToString(guest_addr.ip_address).c_str(),
+           common_ip_address_to_string(guest_addr.ip_address).str,
            (unsigned)ntohs(guest_addr.port));
 
   sockaddr_in addr{
@@ -716,14 +723,14 @@ static s32 NetDIMMConnect(GuestSocket guest_socket, const GuestSocketAddress& gu
   };
 
   // Adjust destination IP and port.
-  Common::IPv4Port adjusted_ipv4port;
+  common_ipv4_port_t adjusted_ipv4port;
   if (AdjustIPv4PortFromConfig({guest_addr.ip_address, guest_addr.port}, &adjusted_ipv4port))
   {
     addr.sin_addr = std::bit_cast<in_addr>(adjusted_ipv4port.ip_address);
     addr.sin_port = adjusted_ipv4port.port;
 
     INFO_LOG(AMMEDIABOARD, "NetDIMMConnect: Redirecting to: %s:%u",
-             Common::IPAddressToString(adjusted_ipv4port.ip_address).c_str(),
+             common_ip_address_to_string(adjusted_ipv4port.ip_address).str,
              (unsigned)ntohs(adjusted_ipv4port.port));
   }
   else
@@ -736,13 +743,13 @@ static s32 NetDIMMConnect(GuestSocket guest_socket, const GuestSocketAddress& gu
 
   // See if we have a redirection for the game modified IP.
   // If so, adjust the source IP by binding the socket.
-  Common::IPv4Port adjusted_source_ipv4port;
+  common_ipv4_port_t adjusted_source_ipv4port;
   if (AdjustIPv4PortFromConfig({s_game_modified_ip_address, 0}, &adjusted_source_ipv4port))
   {
     // FYI: We don't handle the situation if games bind outgoing TCP themselves.
     // But I think that's unlikely.
 
-    const u16 first_port_value = adjusted_source_ipv4port.GetPortValue();
+    const u16 first_port_value = common_ipv4_port_value(&adjusted_source_ipv4port);
 
     // If port zero is included then we don't care about the port number.
     const bool use_any_port = first_port_value == 0;
@@ -791,8 +798,7 @@ static s32 NetDIMMConnect(GuestSocket guest_socket, const GuestSocketAddress& gu
   if (err != WSAEWOULDBLOCK)
   {
     // Immediate failure (e.g. WSAECONNREFUSED)
-    WARN_LOG(AMMEDIABOARD, "NetDIMMConnect: connect: %d (%s)", err,
-             Common::DecodeNetworkError(err));
+    WARN_LOG(AMMEDIABOARD, "NetDIMMConnect: connect: %d (%s)", err, common_net_decode_error(err));
 
     s_last_error = SOCKET_ERROR;
     return SOCKET_ERROR;
@@ -809,7 +815,7 @@ static s32 NetDIMMConnect(GuestSocket guest_socket, const GuestSocketAddress& gu
   if (poll_result < 0) [[unlikely]]
   {
     // Poll failure.
-    ERROR_LOG(AMMEDIABOARD, "NetDIMMConnect: PlatformPoll: %s", Common::StrNetworkError());
+    ERROR_LOG(AMMEDIABOARD, "NetDIMMConnect: PlatformPoll: %s", common_net_str_error());
 
     s_last_error = SOCKET_ERROR;
     return SOCKET_ERROR;
@@ -830,7 +836,7 @@ static s32 NetDIMMConnect(GuestSocket guest_socket, const GuestSocketAddress& gu
   if (getsockopt_result != 0) [[unlikely]]
   {
     // getsockopt failure.
-    ERROR_LOG(AMMEDIABOARD, "NetDIMMConnect: getsockopt: %s", Common::StrNetworkError());
+    ERROR_LOG(AMMEDIABOARD, "NetDIMMConnect: getsockopt: %s", common_net_str_error());
   }
   else if (so_error == 0)
   {
@@ -842,7 +848,7 @@ static s32 NetDIMMConnect(GuestSocket guest_socket, const GuestSocketAddress& gu
 
   ERROR_LOG(AMMEDIABOARD_NET, "NetDIMMConnect: connect( %lld(%u) ) failed with error %d: %s",
             static_cast<long long>(host_socket), u32(guest_socket), so_error,
-            Common::DecodeNetworkError(so_error));
+            common_net_decode_error(so_error));
   s_last_error = SOCKET_ERROR;
   return SOCKET_ERROR;
 }
@@ -874,7 +880,7 @@ static GuestSocket NetDIMMAccept(GuestSocket guest_socket, u8* guest_addr_ptr,
   if (poll_result < 0) [[unlikely]]
   {
     // Poll failure.
-    ERROR_LOG(AMMEDIABOARD, "NetDIMMAccept: PlatformPoll: %s", Common::StrNetworkError());
+    ERROR_LOG(AMMEDIABOARD, "NetDIMMAccept: PlatformPoll: %s", common_net_str_error());
 
     s_last_error = SOCKET_ERROR;
     return INVALID_GUEST_SOCKET;
@@ -896,7 +902,7 @@ static GuestSocket NetDIMMAccept(GuestSocket guest_socket, u8* guest_addr_ptr,
   if (client_sock == INVALID_GUEST_SOCKET)
   {
     ERROR_LOG(AMMEDIABOARD, "AMMBCommandAccept: accept( %lld(%d) ) failed: %s",
-              static_cast<long long>(host_socket), int(guest_socket), Common::StrNetworkError());
+              static_cast<long long>(host_socket), int(guest_socket), common_net_str_error());
     s_last_error = SOCKET_ERROR;
     return INVALID_GUEST_SOCKET;
   }
@@ -904,7 +910,7 @@ static GuestSocket NetDIMMAccept(GuestSocket guest_socket, u8* guest_addr_ptr,
   s_last_error = SSC_SUCCESS;
 
   NOTICE_LOG(AMMEDIABOARD, "AMMBCommandAccept: %s:%u",
-             Common::IPAddressToString(std::bit_cast<Common::IPAddress>(addr.sin_addr)).c_str(),
+             common_ip_address_to_string(std::bit_cast<common_ip_address_t>(addr.sin_addr)).str,
              (unsigned)ntohs(addr.sin_port));
 
   if (guest_addr_ptr == nullptr)
@@ -913,17 +919,17 @@ static GuestSocket NetDIMMAccept(GuestSocket guest_socket, u8* guest_addr_ptr,
   GuestSocketAddress guest_addr{
       .ip_family = u8(addr.sin_family),
       .port = addr.sin_port,
-      .ip_address = std::bit_cast<Common::IPAddress>(addr.sin_addr),
+      .ip_address = std::bit_cast<common_ip_address_t>(addr.sin_addr),
   };
 
-  Common::IPv4Port adjusted_ipv4port;
+  common_ipv4_port_t adjusted_ipv4port;
   if (ReverseAdjustIPv4PortFromConfig({guest_addr.ip_address, guest_addr.port}, &adjusted_ipv4port))
   {
     guest_addr.ip_address = adjusted_ipv4port.ip_address;
     guest_addr.port = adjusted_ipv4port.port;
 
     NOTICE_LOG(AMMEDIABOARD, "AMMBCommandAccept: Translating result to: %s:%u",
-               Common::IPAddressToString(guest_addr.ip_address).c_str(),
+               common_ip_address_to_string(guest_addr.ip_address).str,
                (unsigned)ntohs(guest_addr.port));
   }
 
@@ -940,7 +946,7 @@ static GuestSocket NetDIMMAccept(GuestSocket guest_socket, u8* guest_addr_ptr,
   return client_sock;
 }
 
-static Common::IPv4Port GetAdjustedBindIPv4Port(Common::IPv4Port socket_addr)
+static common_ipv4_port_t GetAdjustedBindIPv4Port(common_ipv4_port_t socket_addr)
 {
   auto considered_ipv4 = socket_addr;
 
@@ -951,15 +957,15 @@ static Common::IPv4Port GetAdjustedBindIPv4Port(Common::IPv4Port socket_addr)
     // If no redirection applies, then we still bind "0.0.0.0".
     considered_ipv4.ip_address = s_game_modified_ip_address;
     INFO_LOG(AMMEDIABOARD, "GetAdjustedBindIPv4Port: Considering game modified IP: %s",
-             Common::IPAddressToString(s_game_modified_ip_address).c_str());
+             common_ip_address_to_string(s_game_modified_ip_address).str);
   }
 
-  Common::IPv4Port adjusted_ipv4;
+  common_ipv4_port_t adjusted_ipv4;
   if (AdjustIPv4PortFromConfig(considered_ipv4, &adjusted_ipv4))
   {
     socket_addr = adjusted_ipv4;
     INFO_LOG(AMMEDIABOARD, "GetAdjustedBindIPv4Port: Redirecting to: %s:%u",
-             Common::IPAddressToString(socket_addr.ip_address).c_str(),
+             common_ip_address_to_string(socket_addr.ip_address).str,
              (unsigned)ntohs(socket_addr.port));
   }
 
@@ -973,7 +979,7 @@ static u32 NetDIMMBind(GuestSocket guest_socket, const GuestSocketAddress& guest
   NOTICE_LOG(
       AMMEDIABOARD, "NetDIMMBind: %lld(%d) %u, %u, %s:%u", static_cast<long long>(host_socket),
       int(guest_socket), (unsigned)guest_addr.unknown_value, (unsigned)guest_addr.ip_family,
-      Common::IPAddressToString(guest_addr.ip_address).c_str(), (unsigned)ntohs(guest_addr.port));
+      common_ip_address_to_string(guest_addr.ip_address).str, (unsigned)ntohs(guest_addr.port));
 
   const auto adjusted_ipv4port = GetAdjustedBindIPv4Port({guest_addr.ip_address, guest_addr.port});
 
@@ -988,17 +994,17 @@ static u32 NetDIMMBind(GuestSocket guest_socket, const GuestSocketAddress& guest
 
   INFO_LOG(AMMEDIABOARD_NET, "NetDIMMBind: bind( %lld(%u), (%u,%s:%u) ):%d",
            static_cast<long long>(host_socket), u32(guest_socket), (unsigned)addr.sin_family,
-           Common::IPAddressToString(adjusted_ipv4port.ip_address).c_str(),
+           common_ip_address_to_string(adjusted_ipv4port.ip_address).str,
            (unsigned)Common::swap16(adjusted_ipv4port.port), bind_result);
 
   if (bind_result < 0)
   {
     const std::string msg =
         StringFromFormat("Failed to bind socket %s:%u",
-                         Common::IPAddressToString(adjusted_ipv4port.ip_address).c_str(),
+                         common_ip_address_to_string(adjusted_ipv4port.ip_address).str,
                          static_cast<unsigned>(ntohs(adjusted_ipv4port.port)));
     ERROR_LOG(AMMEDIABOARD, "NetDIMMBind: %s with error %d: %s", msg.c_str(), err,
-              Common::DecodeNetworkError(err));
+              common_net_decode_error(err));
     Core::DisplayMessage("%s", msg.c_str());
   }
 
@@ -1027,7 +1033,7 @@ static void AMMBCommandRecv(u32 parameter_offset)
   if (ret < 0 && err != WSAEWOULDBLOCK)
   {
     ERROR_LOG(AMMEDIABOARD_NET, "GC-AM: recv( %lld, 0x%08x, %u ) failed with error %d: %s",
-              static_cast<long long>(fd), off, len, err, Common::DecodeNetworkError(err));
+              static_cast<long long>(fd), off, len, err, common_net_decode_error(err));
   }
   else if (ret == 0)
   {
@@ -1061,14 +1067,14 @@ static void AMMBCommandSend(u32 parameter_offset)
   }
 
   // TODO: Might be blocking depending on the timeout (see SetTimeouts command).
-  const int ret = send(fd, reinterpret_cast<char*>(data_ptr), len, SEND_FLAGS);
+  const int ret = send(fd, reinterpret_cast<char*>(data_ptr), len, COMMON_SEND_FLAGS);
   const int err = WSAGetLastError();
 
   if (ret < 0 && err != WSAEWOULDBLOCK)
   {
     ERROR_LOG(AMMEDIABOARD_NET, "GC-AM: send( %lld(%u), 0x%08x, %u ) failed with error %d: %s",
               static_cast<long long>(fd), u32(guest_socket), off, len, err,
-              Common::DecodeNetworkError(err));
+              common_net_decode_error(err));
   }
   else
   {
@@ -1348,7 +1354,7 @@ static void AMMBCommandSelect(u32 parameter_offset)
   }
   else
   {
-    ERROR_LOG(AMMEDIABOARD_NET, "GC-AM: select failed: %d (%s)", ret, Common::StrNetworkError());
+    ERROR_LOG(AMMEDIABOARD_NET, "GC-AM: select failed: %d (%s)", ret, common_net_str_error());
   }
 
   s_media_buffer[1] = 0;
@@ -1395,8 +1401,8 @@ static void AMMBCommandModifyMyIPaddr(u32 parameter_offset)
   NOTICE_LOG(AMMEDIABOARD_NET, "GC-AM: modifyMyIPaddr(%.*s)",
              static_cast<int>(ip_address_str.size()), ip_address_str.data());
 
-  Common::IPv4PortRange parse_result;
-  if (Common::StringToIPv4PortRange(ip_address_str, &parse_result))
+  common_ipv4_port_range_t parse_result;
+  if (common_string_to_ipv4_port_range(ip_address_str.data(), ip_address_str.size(), &parse_result))
     s_game_modified_ip_address = parse_result.first.ip_address;
 }
 
@@ -2257,8 +2263,8 @@ u32 ExecuteCommand(u32* dicmd_buf, u32* diimm_buf, u32 address, u32 length)
         break;
       case AMMBCommand::SetupLink:
       {
-        const auto addra = std::bit_cast<Common::IPAddress>(s_media_buffer_32[12]);
-        const auto addrb = std::bit_cast<Common::IPAddress>(s_media_buffer_32[13]);
+        const auto addra = std::bit_cast<common_ip_address_t>(s_media_buffer_32[12]);
+        const auto addrb = std::bit_cast<common_ip_address_t>(s_media_buffer_32[13]);
 
         const u16 size = s_media_buffer[0x24] | s_media_buffer[0x25] << 8;
         const u16 port = Common::swap16(s_media_buffer[0x27] | s_media_buffer[0x26] << 8);
@@ -2271,9 +2277,9 @@ u32 ExecuteCommand(u32* dicmd_buf, u32* diimm_buf, u32 address, u32 length)
         NOTICE_LOG(AMMEDIABOARD_NET, "GC-AM:        (%02x)", (unsigned)s_media_buffer[0x2A]);
         NOTICE_LOG(AMMEDIABOARD_NET, "GC-AM:        (%04x)", (unsigned)unknown);
         NOTICE_LOG(AMMEDIABOARD_NET, "GC-AM:   IP:  (%s)",
-                   Common::IPAddressToString(addra).c_str());  // IP ?
+                   common_ip_address_to_string(addra).str);  // IP ?
         NOTICE_LOG(AMMEDIABOARD_NET, "GC-AM:   IP:  (%s)",
-                   Common::IPAddressToString(addrb).c_str());  // Target IP
+                   common_ip_address_to_string(addrb).str);  // Target IP
         NOTICE_LOG(AMMEDIABOARD_NET, "GC-AM:        (%08x)",
                    Common::swap32(s_media_buffer_32[14]));  // some RAM address
         NOTICE_LOG(AMMEDIABOARD_NET, "GC-AM:        (%08x)",

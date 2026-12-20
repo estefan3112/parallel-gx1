@@ -28,7 +28,7 @@ struct TcpBuffer
   bool used;
   u64 tick;
   u32 seq_id;
-  Common::NetworkFrame data;
+  common_net_frame_t data;
 };
 
 struct StackRef;
@@ -116,8 +116,8 @@ struct StackRef
   bool ready;
   sockaddr_in from;
   sockaddr_in to;
-  Common::MACAddress bba_mac{};
-  Common::MACAddress my_mac{};
+  common_mac_address_t bba_mac{};
+  common_mac_address_t my_mac{};
   BbaUdpSocket udp_socket;
   BbaTcpSocket tcp_socket;
   u64 poke_time;

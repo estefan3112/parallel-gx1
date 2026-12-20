@@ -201,8 +201,8 @@ void NetworkCaptureLogger::Queue(Packet* packet)
 void NetworkCaptureLogger::Log(LogType log_type, const void* data, std::size_t length, s32 socket,
                                sockaddr* other)
 {
-  const auto state = Common::SaveNetworkErrorState();
-  Common::ScopeGuard guard([&state] { Common::RestoreNetworkErrorState(state); });
+  const common_net_error_state_t state = common_net_error_state_save();
+  Common::ScopeGuard guard([&state] { common_net_error_state_restore(&state); });
   sockaddr_in sock;
   sockaddr_in peer;
   sockaddr_in* from;
@@ -245,9 +245,11 @@ void NetworkCaptureLogger::LogIPv4(LogType log_type, const u8* data, u16 length,
     return;
   }
 
-  Common::EthernetHeader ethernet_header(0x800);
-  Common::MACAddress mac;
-  if (Common::StringToMacAddress(Config::Get(Config::MAIN_WIRELESS_MAC), &mac))
+  common_eth_header_t ethernet_header;
+  common_eth_header_init(&ethernet_header, nullptr, nullptr, COMMON_IPV4_ETHERTYPE);
+  common_mac_address_t mac;
+  const std::string wireless_mac = Config::Get(Config::MAIN_WIRELESS_MAC);
+  if (common_string_to_mac_address(wireless_mac.data(), wireless_mac.size(), &mac))
   {
     auto& mac_address =
         (log_type == LogType::Write) ? ethernet_header.source : ethernet_header.destination;
@@ -258,34 +260,40 @@ void NetworkCaptureLogger::LogIPv4(LogType log_type, const u8* data, u16 length,
   {
     SocketSequence* const entry = Sequence(socket);
     u32& sequence_number = (log_type == LogType::Read) ? entry->read : entry->write;
-    Common::TCPHeader tcp_header(from, to, sequence_number, data, length);
+    common_tcp_header_t tcp_header;
+    common_tcp_header_init_data(&tcp_header, &from, &to, sequence_number, data, length);
     sequence_number += static_cast<u32>(length);
-    Common::IPv4Header ip_header(tcp_header.Size() + length, tcp_header.IPProto(), from, to);
-    packet = NewPacket(ethernet_header.Size() + ip_header.Size() + tcp_header.Size() + length);
+    common_ipv4_header_t ip_header;
+    common_ipv4_header_init(&ip_header, COMMON_TCP_HEADER_SIZE + length, IPPROTO_TCP, &from, &to);
+    packet = NewPacket(COMMON_ETH_HEADER_SIZE + COMMON_IPV4_HEADER_SIZE + COMMON_TCP_HEADER_SIZE +
+                       length);
     if (!packet)
       return;
     out = packet->bytes;
-    std::memcpy(out, &ethernet_header, ethernet_header.Size());
-    out += ethernet_header.Size();
-    std::memcpy(out, &ip_header, ip_header.Size());
-    out += ip_header.Size();
-    std::memcpy(out, &tcp_header, tcp_header.Size());
-    out += tcp_header.Size();
+    std::memcpy(out, &ethernet_header, COMMON_ETH_HEADER_SIZE);
+    out += COMMON_ETH_HEADER_SIZE;
+    std::memcpy(out, &ip_header, COMMON_IPV4_HEADER_SIZE);
+    out += COMMON_IPV4_HEADER_SIZE;
+    std::memcpy(out, &tcp_header, COMMON_TCP_HEADER_SIZE);
+    out += COMMON_TCP_HEADER_SIZE;
   }
   else
   {
-    Common::UDPHeader udp_header(from, to, length);
-    Common::IPv4Header ip_header(udp_header.Size() + length, udp_header.IPProto(), from, to);
-    packet = NewPacket(ethernet_header.Size() + ip_header.Size() + udp_header.Size() + length);
+    common_udp_header_t udp_header;
+    common_udp_header_init(&udp_header, &from, &to, length);
+    common_ipv4_header_t ip_header;
+    common_ipv4_header_init(&ip_header, COMMON_UDP_HEADER_SIZE + length, IPPROTO_UDP, &from, &to);
+    packet = NewPacket(COMMON_ETH_HEADER_SIZE + COMMON_IPV4_HEADER_SIZE + COMMON_UDP_HEADER_SIZE +
+                       length);
     if (!packet)
       return;
     out = packet->bytes;
-    std::memcpy(out, &ethernet_header, ethernet_header.Size());
-    out += ethernet_header.Size();
-    std::memcpy(out, &ip_header, ip_header.Size());
-    out += ip_header.Size();
-    std::memcpy(out, &udp_header, udp_header.Size());
-    out += udp_header.Size();
+    std::memcpy(out, &ethernet_header, COMMON_ETH_HEADER_SIZE);
+    out += COMMON_ETH_HEADER_SIZE;
+    std::memcpy(out, &ip_header, COMMON_IPV4_HEADER_SIZE);
+    out += COMMON_IPV4_HEADER_SIZE;
+    std::memcpy(out, &udp_header, COMMON_UDP_HEADER_SIZE);
+    out += COMMON_UDP_HEADER_SIZE;
   }
 
   std::memcpy(out, data, length);
