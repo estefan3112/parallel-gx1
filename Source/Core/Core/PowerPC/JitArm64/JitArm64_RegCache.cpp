@@ -882,6 +882,10 @@ bool Arm64FPRCache::IsTopHalfUsed(ARM64Reg reg) const
 void Arm64FPRCache::FlushRegister(size_t preg, FlushMode mode, ARM64Reg tmp_reg)
 {
   OpArg& reg = m_guest_registers[preg];
+  // Nothing to write back or unlock: its value is in PPCState already, or it was discarded
+  if (!reg.IsInHostRegister())
+    return;
+
   const ARM64Reg host_reg = reg.GetReg();
   const bool dirty = !reg.IsInPPCState();
   RegType type = reg.GetFPRType();
