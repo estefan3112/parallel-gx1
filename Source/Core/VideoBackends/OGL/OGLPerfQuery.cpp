@@ -16,7 +16,7 @@ PerfQuery::PerfQuery(bool is_gles)
 {
   u32 i;
 
-  m_nv = is_gles && GLExtensions::Supports("GL_NV_occlusion_query_samples");
+  m_nv = is_gles && common_gl_extensions_supports("GL_NV_occlusion_query_samples");
   m_query_type = is_gles ? GL_ANY_SAMPLES_PASSED : GL_SAMPLES_PASSED;
   for (i = 0; i < PERF_QUERY_BUFFER_SIZE; i++)
   {

@@ -452,9 +452,8 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Common/SettingsHandler.c \
 	$(CORE_DIR)/Source/Core/Common/SocketContext.c \
 	$(CORE_DIR)/Source/Core/Common/ValueText.c \
-	$(CORE_DIR)/Source/Core/Common/GL/GLContext.cpp \
-	$(CORE_DIR)/Source/Core/Common/GL/GLUtil.cpp \
-	$(CORE_DIR)/Source/Core/Common/GL/GLExtensions/GLExtensions.cpp \
+	$(CORE_DIR)/Source/Core/Common/GL/GLUtil.c \
+	$(CORE_DIR)/Source/Core/Common/GL/GLExtensions/GLExtensions.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Common/Globals.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Common/Options.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Common/PatchManager.c \

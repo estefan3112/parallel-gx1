@@ -44,6 +44,10 @@ Make AA apply instantly during gameplay if possible
 #include "Common/GL/GLUtil.h"
 #include "Common/MsgHandler.h"
 
+#include "DolphinLibretro/Common/Options.h"
+#include "DolphinLibretro/Video.h"
+#include "DolphinLibretro/VideoContexts/ContextStatus.h"
+
 #include "Core/Config/GraphicsSettings.h"
 
 #include "VideoBackends/OGL/OGLBoundingBox.h"
@@ -73,19 +77,35 @@ std::string VideoBackend::GetDisplayName() const
     return _trans("OpenGL");
 }
 
+// Takes the frontend's context: false until it is ready.
+static bool TakeFrontendGLContext(gl_context_t* context)
+{
+  const int efb_scale =
+      Libretro::Options::GetCached<int>(Libretro::Options::gfx_settings::EFB_SCALE, 1);
+  const unsigned context_type = Libretro::Video::hw_render.context_type;
+
+  context->get_proc_address = Libretro::Video::hw_render.get_proc_address;
+  context->video_cb = Libretro::Video::video_cb;
+  context->backbuffer_width = Libretro::Video::GetAdjustedBaseWidth() * efb_scale;
+  context->backbuffer_height = Libretro::Video::GetAdjustedBaseHeight() * efb_scale;
+  context->is_gles = context_type == RETRO_HW_CONTEXT_OPENGLES_VERSION ||
+                     context_type == RETRO_HW_CONTEXT_OPENGLES3;
+  return g_context_status.IsReady();
+}
+
 void VideoBackend::InitBackendInfo()
 {
-  GLContext temp_gl_context;
-  if (!temp_gl_context.Initialize())
+  gl_context_t temp_gl_context;
+  if (!TakeFrontendGLContext(&temp_gl_context))
     return;
 
   FillBackendInfo(&temp_gl_context);
 }
 
-bool VideoBackend::InitializeGLExtensions(GLContext* context)
+bool VideoBackend::InitializeGLExtensions(const gl_context_t* context)
 {
   // Init extension support.
-  if (!GLExtensions::Init(context))
+  if (!common_gl_extensions_init(context))
   {
     // OpenGL 2.0 is required for all shader based drawings. There is no way to get this by
     // extensions
@@ -93,7 +113,7 @@ bool VideoBackend::InitializeGLExtensions(GLContext* context)
     return false;
   }
 
-  if (GLExtensions::Version() < 300)
+  if (common_gl_extensions_version() < 300)
   {
     // integer vertex attributes require a gl3 only function
     PanicAlert("GPU: OGL ERROR: Need OpenGL version 3.\n"
@@ -104,7 +124,7 @@ bool VideoBackend::InitializeGLExtensions(GLContext* context)
   return true;
 }
 
-bool VideoBackend::FillBackendInfo(GLContext* context)
+bool VideoBackend::FillBackendInfo(const gl_context_t* context)
 {
   if (!InitializeGLExtensions(context))
     return false;
@@ -190,8 +210,8 @@ bool VideoBackend::FillBackendInfo(GLContext* context)
 
 bool VideoBackend::Initialize(float backbuffer_scale)
 {
-  GLContext main_gl_context;
-  if (!main_gl_context.Initialize())
+  gl_context_t main_gl_context;
+  if (!TakeFrontendGLContext(&main_gl_context))
     return false;
 
   if (!FillBackendInfo(&main_gl_context))

@@ -1,11 +1,19 @@
-// Copyright 2013 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2013 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef COMMON_GL_EXTENSIONS_H
+#define COMMON_GL_EXTENSIONS_H
 
-#include <string>
+#include <stdint.h>
 
-#include "Common/CommonTypes.h"
+#include <boolean.h>
+#include <retro_common_api.h>
+
+#include "Common/GL/GLContext.h"
+#include "Common/GL/GLExtensions/gl_common.h"
+
+/* The function pointers these declare are C */
+RETRO_BEGIN_DECLS
 
 #include "Common/GL/GLExtensions/AMD_pinned_memory.h"
 #include "Common/GL/GLExtensions/ARB_ES2_compatibility.h"
@@ -56,17 +64,14 @@
 #include "Common/GL/GLExtensions/gl_4_4.h"
 #include "Common/GL/GLExtensions/gl_4_5.h"
 
-class GLContext;
+/* Finds the version and the extensions of the context's GL and loads its functions: false when
+ * one it cannot do without is missing */
+bool common_gl_extensions_init(const gl_context_t *context);
+/* Whether the GL has the extension, or the VERSION_ name */
+bool common_gl_extensions_supports(const char *name);
+/* The GL version, as major * 100 + minor * 10 */
+uint32_t common_gl_extensions_version(void);
 
-namespace GLExtensions
-{
-// Initializes the interface
-bool Init(GLContext* context);
+RETRO_END_DECLS
 
-// Function for checking if the hardware supports an extension
-// example: if (GLExtensions::Supports("GL_ARB_multi_map"))
-bool Supports(const char* name);
-
-// Returns OpenGL version in format 430
-u32 Version();
-}  // namespace GLExtensions
+#endif

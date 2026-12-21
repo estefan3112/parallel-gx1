@@ -70,21 +70,8 @@
 #define GL_MAX_DEPTH_TEXTURE_SAMPLES 0x910F
 #define GL_MAX_INTEGER_SAMPLES 0x9110
 
-typedef void(APIENTRYP PFNDOLDRAWELEMENTSBASEVERTEXPROC)(GLenum mode, GLsizei count, GLenum type,
-                                                         const void* indices, GLint basevertex);
-typedef GLsync(APIENTRYP PFNDOLFENCESYNCPROC)(GLenum condition, GLbitfield flags);
-typedef void(APIENTRYP PFNDOLDELETESYNCPROC)(GLsync sync);
-typedef GLenum(APIENTRYP PFNDOLCLIENTWAITSYNCPROC)(GLsync sync, GLbitfield flags, GLuint64 timeout);
 typedef void(APIENTRYP PFNDOLFRAMEBUFFERTEXTUREPROC)(GLenum target, GLenum attachment,
                                                      GLuint texture, GLint level);
-typedef void(APIENTRYP PFNDOLTEXIMAGE2DMULTISAMPLEPROC)(GLenum target, GLsizei samples,
-                                                        GLenum internalformat, GLsizei width,
-                                                        GLsizei height,
-                                                        GLboolean fixedsamplelocations);
-typedef void(APIENTRYP PFNDOLTEXIMAGE3DMULTISAMPLEPROC)(GLenum target, GLsizei samples,
-                                                        GLenum internalformat, GLsizei width,
-                                                        GLsizei height, GLsizei depth,
-                                                        GLboolean fixedsamplelocations);
 
 extern PFNDOLFRAMEBUFFERTEXTUREPROC dolFramebufferTexture;
 

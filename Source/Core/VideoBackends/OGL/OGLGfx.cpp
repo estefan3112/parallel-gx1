@@ -117,7 +117,7 @@ static void APIENTRY ClearDepthf(GLfloat depthval)
   glClearDepth(depthval);
 }
 
-OGLGfx::OGLGfx(const GLContext& main_gl_context, float backbuffer_scale)
+OGLGfx::OGLGfx(const gl_context_t& main_gl_context, float backbuffer_scale)
     : m_main_gl_context(main_gl_context),
       m_current_rasterization_state(RenderState::GetInvalidRasterizationState()),
       m_current_depth_state(RenderState::GetInvalidDepthState()),
@@ -128,16 +128,16 @@ OGLGfx::OGLGfx(const GLContext& main_gl_context, float backbuffer_scale)
   // The frontend's framebuffer, which frames are presented into.
   m_system_framebuffer = new OGLFramebuffer(
       nullptr, nullptr, AbstractTextureFormat::RGBA8, AbstractTextureFormat::Undefined,
-      std::max(m_main_gl_context.GetBackBufferWidth(), 1u),
-      std::max(m_main_gl_context.GetBackBufferHeight(), 1u), 1, 1, 0);
+      std::max(m_main_gl_context.backbuffer_width, 1u),
+      std::max(m_main_gl_context.backbuffer_height, 1u), 1, 1, 0);
   m_current_framebuffer = m_system_framebuffer;
 
-  if (!m_main_gl_context.IsGLES())
+  if (!m_main_gl_context.is_gles)
   {
     // OpenGL 3 doesn't provide GLES like float functions for depth.
     // They are in core in OpenGL 4.1, so almost every driver should support them.
     // But for the oldest ones, we provide fallbacks to the old double functions.
-    if (!GLExtensions::Supports("GL_ARB_ES2_compatibility"))
+    if (!common_gl_extensions_supports("GL_ARB_ES2_compatibility"))
     {
       glDepthRangef = DepthRangef;
       glClearDepthf = ClearDepthf;
@@ -149,7 +149,7 @@ OGLGfx::OGLGfx(const GLContext& main_gl_context, float backbuffer_scale)
   // Setup Debug logging
   if (g_ogl_config.bSupportsDebug)
   {
-    if (GLExtensions::Supports("GL_KHR_debug"))
+    if (common_gl_extensions_supports("GL_KHR_debug"))
     {
       glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DONT_CARE, 0, nullptr, true);
       glDebugMessageCallback(ErrorCallback, nullptr);
@@ -186,7 +186,7 @@ OGLGfx::OGLGfx(const GLContext& main_gl_context, float backbuffer_scale)
   glGenFramebuffers(1, &m_shared_draw_framebuffer);
 
   if (g_backend_info.bSupportsPrimitiveRestart)
-    GLUtil::EnablePrimitiveRestart(&m_main_gl_context);
+    common_gl_enable_primitive_restart(&m_main_gl_context);
 
   UpdateActiveConfig();
 }
@@ -431,7 +431,7 @@ void OGLGfx::PresentBackbuffer()
   }
 
   // Swap the back and front buffers, presenting the image.
-  m_main_gl_context.Swap();
+  common_gl_context_swap(&m_main_gl_context);
 }
 
 void OGLGfx::OnConfigChanged(u32 bits)
@@ -674,7 +674,7 @@ void OGLGfx::UnbindTexture(const AbstractTexture* texture)
 
 bool OGLGfx::IsGLES() const
 {
-  return m_main_gl_context.IsGLES();
+  return m_main_gl_context.is_gles;
 }
 
 void OGLGfx::BindSharedReadFramebuffer()
@@ -696,8 +696,8 @@ void OGLGfx::RestoreFramebufferBinding()
 
 SurfaceInfo OGLGfx::GetSurfaceInfo() const
 {
-  return {std::max(m_main_gl_context.GetBackBufferWidth(), 1u),
-          std::max(m_main_gl_context.GetBackBufferHeight(), 1u), m_backbuffer_scale,
+  return {std::max(m_main_gl_context.backbuffer_width, 1u),
+          std::max(m_main_gl_context.backbuffer_height, 1u), m_backbuffer_scale,
           AbstractTextureFormat::RGBA8};
 }
 

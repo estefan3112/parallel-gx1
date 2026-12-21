@@ -17,7 +17,7 @@ class OGLTexture;
 class OGLGfx final : public AbstractGfx
 {
 public:
-  OGLGfx(const GLContext& main_gl_context, float backbuffer_scale);
+  OGLGfx(const gl_context_t& main_gl_context, float backbuffer_scale);
   ~OGLGfx();
 
   bool IsHeadless() const;
@@ -103,7 +103,7 @@ private:
   void ApplyDepthState(const DepthState state);
   void ApplyBlendingState(const BlendingState state);
 
-  GLContext m_main_gl_context;
+  gl_context_t m_main_gl_context;
   OGLFramebuffer* m_system_framebuffer = nullptr;
   const OGLTexture* m_bound_textures[VideoCommon::MAX_PIXEL_SHADER_SAMPLERS]{};
   const AbstractTexture* m_bound_image_textures[VideoCommon::MAX_COMPUTE_SHADER_SAMPLERS]{};

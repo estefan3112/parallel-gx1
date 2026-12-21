@@ -4,9 +4,10 @@
 #pragma once
 
 #include <string>
+
+#include "Common/GL/GLContext.h"
 #include "VideoCommon/VideoBackendBase.h"
 
-class GLContext;
 
 namespace OGL
 {
@@ -26,7 +27,7 @@ public:
   static constexpr const char* CONFIG_NAME = "OGL";
 
 public:
-  bool InitializeGLExtensions(GLContext* context);
-  bool FillBackendInfo(GLContext* context);
+  bool InitializeGLExtensions(const gl_context_t* context);
+  bool FillBackendInfo(const gl_context_t* context);
 };
 }  // namespace OGL
