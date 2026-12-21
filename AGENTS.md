@@ -429,6 +429,13 @@ delivery summary, not in the commit message.
   and reads both colours back (`--probe`); it must print PASS. Run it with
   the gate for any change to XFB copies, the texture cache or the
   presenter.
+  `Tools/stutter/fpurc.sh <core>` builds `fpurc.c`'s program (floating
+  point and paired single instructions with the record bit set, each the
+  last use of its result in its block), runs it on the recompiler and on
+  the interpreter and compares the CR and FPRs each saved (`--ram`); it
+  must print PASS. Run it for any change to a recompiler's register cache
+  or its interpreter fallback, on each recompiler: an AArch64 core runs
+  under an emulator with `CC` and `RUN` set as the script says.
 
 ### Measuring honestly
 

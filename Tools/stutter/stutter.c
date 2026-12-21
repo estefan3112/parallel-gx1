@@ -21,6 +21,7 @@
  *    --state-in FILE             load this state after run --state-frame
  *    --state-frame N             where (the last boot run)
  *    --state-new N               or where the N-th new picture came
+ *    --ram FILE                  write main RAM to FILE at the end
  *
  * With the stats core (make STATS=1), the counters
  * (Source/Core/VideoCommon/StutterStats.h) are read after boot and at the
@@ -550,7 +551,7 @@ int main(int argc, char **argv)
    unsigned frames = 300, boot = 1, i, n_stats = 0, over = 0, max_frame = 0;
    double budget = 1000.0 / 60.0, t_load, t_boot = 0.0, t0, *run_ms;
    unsigned long long c_boot[MAX_STATS], y_boot[MAX_STATS], c_end[MAX_STATS], y_end[MAX_STATS];
-   const char *state_in = NULL, *state_out = NULL;
+   const char *state_in = NULL, *state_out = NULL, *ram_out = NULL;
    unsigned state_frame = 0, state_new = 0, until_new = 0;
    int state_done = 0, allocs = 0;
 
@@ -606,6 +607,8 @@ int main(int argc, char **argv)
          state_frame = (unsigned)atoi(v);
       else if (!strcmp(a, "--state-new"))
          state_new = (unsigned)atoi(v);
+      else if (!strcmp(a, "--ram"))
+         ram_out = v;
       else if (!strcmp(a, "--opt") && n_opts < MAX_OPTS && strchr(v, '='))
       {
          /* key=value, split in place */
@@ -774,6 +777,24 @@ int main(int argc, char **argv)
             (double)(y_end[i] - y_boot[i]) / 1e6);
    if (allocs)
       allocs_report(16);
+
+   if (ram_out)
+   {
+      void *(*p_memory_data)(unsigned) =
+            (void *(*)(unsigned))lib_sym(core, "retro_get_memory_data");
+      size_t (*p_memory_size)(unsigned) =
+            (size_t (*)(unsigned))lib_sym(core, "retro_get_memory_size");
+      void *ram = p_memory_data ? p_memory_data(RETRO_MEMORY_SYSTEM_RAM) : NULL;
+      size_t ram_size = p_memory_size ? p_memory_size(RETRO_MEMORY_SYSTEM_RAM) : 0;
+      FILE *f = fopen(ram_out, "wb");
+      if (!f || !ram || fwrite(ram, 1, ram_size, f) != ram_size)
+      {
+         fprintf(stderr, "could not write main RAM to %s\n", ram_out);
+         failed = 1;
+      }
+      if (f)
+         fclose(f);
+   }
 
    if (hw.context_destroy)
       hw.context_destroy();
