@@ -657,6 +657,8 @@ void JitArm64::fctiwx(UGeckoInstruction inst)
   {
     const auto V0 = fpr.GetScopedReg();
 
+    common_arm64_fp_fcmp_zero(&m_code.emit, common_arm64_encode_reg_to_single(VB));
+
     if (is_fctiwzx)
     {
       common_arm64_fp_fcvts(&m_code.emit, common_arm64_encode_reg_to_single(VD),
@@ -670,6 +672,12 @@ void JitArm64::fctiwx(UGeckoInstruction inst)
                             common_arm64_encode_reg_to_single(VD), ARM64_ROUND_Z);
     }
 
+    // For NaN, select 0x80000000
+    common_arm64_fp_movi(&m_code.emit, 32, common_arm64_encode_reg_to_single(V0), 0x80, 24);
+    common_arm64_fp_fcsel(&m_code.emit, common_arm64_encode_reg_to_single(VD),
+                          common_arm64_encode_reg_to_single(V0),
+                          common_arm64_encode_reg_to_single(VD), CC_VS);
+
     // Generate 0xFFF8'0000'0000'0000ULL
     common_arm64_fp_movi(&m_code.emit, 64, common_arm64_encode_reg_to_double(V0),
                          0xFFFF'0000'0000'0000ULL, 0);
@@ -682,6 +690,9 @@ void JitArm64::fctiwx(UGeckoInstruction inst)
   else
   {
     const auto WA = gpr.GetScopedReg();
+    const auto WB = gpr.GetScopedReg();
+
+    common_arm64_fp_fcmp_zero(&m_code.emit, common_arm64_encode_reg_to_double(VB));
 
     if (is_fctiwzx)
     {
@@ -693,6 +704,10 @@ void JitArm64::fctiwx(UGeckoInstruction inst)
                              common_arm64_encode_reg_to_double(VB));
       common_arm64_fp_fcvts(&m_code.emit, WA, common_arm64_encode_reg_to_double(VD), ARM64_ROUND_Z);
     }
+
+    // For NaN, select 0x80000000
+    common_arm64_movi2r(&m_code.emit, WB, 0x80000000);
+    common_arm64_csel(&m_code.emit, WA, WB, WA, CC_VS);
 
     common_arm64_orr_imm(&m_code.emit, common_arm64_encode_reg_to_64(WA),
                          common_arm64_encode_reg_to_64(WA),
