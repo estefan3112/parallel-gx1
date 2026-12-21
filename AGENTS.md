@@ -431,11 +431,14 @@ delivery summary, not in the commit message.
   presenter.
   `Tools/stutter/fpurc.sh <core>` builds `fpurc.c`'s program (floating
   point and paired single instructions with the record bit set, each the
-  last use of its result in its block), runs it on the recompiler and on
-  the interpreter and compares the CR and FPRs each saved (`--ram`); it
-  must print PASS. Run it for any change to a recompiler's register cache
-  or its interpreter fallback, on each recompiler: an AArch64 core runs
-  under an emulator with `CC` and `RUN` set as the script says.
+  last use of its result in its block, then fctiw and fctiwz of NaNs and
+  ordinary values from doubles and singles), runs it on the recompiler
+  and on the interpreter and compares the CR, FPRs and conversions each
+  saved (`--ram`); it must print PASS. Run it for any change to a
+  recompiler's register cache, its interpreter fallback, its float to
+  integer conversions or the AArch64 emitter's vector immediates, on each
+  recompiler: an AArch64 core runs under an emulator with `CC` and `RUN`
+  set as the script says.
 
 ### Measuring honestly
 

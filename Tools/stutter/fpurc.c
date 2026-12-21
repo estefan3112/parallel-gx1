@@ -2,8 +2,10 @@
  * paired single instructions with their record bit set, each the last
  * use of its result in its block, so the recompiler hands each to the
  * interpreter and then writes back a register it holds in no host
- * register. The program saves CR and every FPR to RAM after, with a
- * marker, and loops.
+ * register. Then it converts NaNs and ordinary values to integers with
+ * fctiw and fctiwz, with the record bit clear so the recompiler converts
+ * them itself, from a double and from a single, storing each result. The
+ * program saves CR and every FPR to RAM after, with a marker, and loops.
  *
  *    fpurc <out.dol>
  *
@@ -53,6 +55,9 @@ static u32 d_form(u32 op, u32 rt, u32 ra, u32 imm)
    (((u32)(op) << 26) | ((u32)(d) << 21) | ((u32)(a) << 16) | ((u32)(b) << 11) | \
     ((u32)(xo) << 1) | 1u)
 
+/* fctiw (xo 14) and fctiwz (xo 15) into f31, record bit clear */
+#define FCTIW(xo, b) ((63u << 26) | (31u << 21) | ((u32)(b) << 11) | ((u32)(xo) << 1))
+
 static u32 spr_field(u32 spr)
 {
    return ((spr & 0x1fu) << 5) | (spr >> 5);
@@ -79,8 +84,8 @@ static void put32(FILE *f, u32 v)
    fwrite(b, 1, 4, f);
 }
 
-/* the inputs: doubles, loaded into f0-f7 before each case */
-static const u32 inputs[8][2] = {
+/* the inputs: doubles, loaded into f0-f7 before each case, then two singles */
+static const u32 inputs[9][2] = {
    {0x3ff80000u, 0x00000000u}, /*  1.5 */
    {0xc0040000u, 0x00000000u}, /* -2.5 */
    {0x40200000u, 0x00000000u}, /*  8.0 */
@@ -89,6 +94,7 @@ static const u32 inputs[8][2] = {
    {0x7ff80000u, 0x00000000u}, /*  NaN */
    {0x40590000u, 0x00000000u}, /*  100.0 */
    {0xbff00000u, 0x00000000u}, /* -1.0 */
+   {0x7fc00000u, 0x3fc00000u}, /* single NaN, single 1.5 (lfs) */
 };
 
 int main(int argc, char **argv)
@@ -120,6 +126,18 @@ int main(int argc, char **argv)
       X_FORM(4, 0, 0, 5, 264),     /* ps_abs. */
    };
    const u32 ncases = sizeof(cases) / sizeof(cases[0]);
+   /* conversions: the source register, loaded as a double (f0-f5) or with
+    * lfs from the single inputs (f6: NaN, f7: 1.5) */
+   const u32 conversions[][2] = {
+      {14, 5},  /* fctiw NaN, double */
+      {15, 5},  /* fctiwz NaN, double */
+      {14, 6},  /* fctiw NaN, single */
+      {15, 6},  /* fctiwz NaN, single */
+      {14, 1},  /* fctiw -2.5, double */
+      {15, 0},  /* fctiwz 1.5, double */
+      {14, 7},  /* fctiw 1.5, single */
+   };
+   const u32 nconversions = sizeof(conversions) / sizeof(conversions[0]);
    FILE *f;
    u32 i, k, text_size, data_size;
 
@@ -152,6 +170,19 @@ int main(int argc, char **argv)
       emit((17u << 26) | 2u);                                           /* sc */
    }
 
+   /* each conversion into f31, stored at +0x200 on */
+   li32(30, SAVE_ADDRESS);
+   for (k = 0; k < nconversions; k++)
+   {
+      for (i = 0; i < 8; i++)
+         emit(d_form(50, i, 31, i * 8));                                /* lfd fi */
+      emit(d_form(48, 6, 31, 64));                                      /* lfs f6 */
+      emit(d_form(48, 7, 31, 68));                                      /* lfs f7 */
+      emit(FCTIW(conversions[k][0], conversions[k][1]));
+      emit(d_form(54, 31, 30, 0x200 + k * 8));                          /* stfd f31 */
+      emit((17u << 26) | 2u);                                           /* sc */
+   }
+
    /* save CR at +0x80, FPRs at +0x100, then the marker at +0x300 */
    li32(3, SAVE_ADDRESS);
    emit((31u << 26) | (4u << 21) | (19u << 1));                         /* mfcr r4 */
@@ -163,7 +194,8 @@ int main(int argc, char **argv)
    emit(18u << 26);                                                     /* b . */
 
    text_size = ncode * 4u;
-   data_size = sizeof(inputs) / 4u * 4u;
+   /* sections are whole 32-byte blocks */
+   data_size = (u32)(sizeof(inputs) + 31u) & ~31u;
    f = fopen(argv[1], "wb");
    if (!f)
    {
@@ -188,12 +220,15 @@ int main(int argc, char **argv)
    }
    for (i = 0; i < ncode; i++)
       put32(f, code[i]);
-   for (i = 0; i < 8; i++)
+   for (i = 0; i < 9; i++)
    {
       put32(f, inputs[i][0]);
       put32(f, inputs[i][1]);
    }
+   for (i = (u32)sizeof(inputs); i < data_size; i += 4)
+      put32(f, 0);
    fclose(f);
-   printf("%u instructions, %u cases\n", (unsigned)ncode, (unsigned)ncases);
+   printf("%u instructions, %u cases, %u conversions\n", (unsigned)ncode, (unsigned)ncases,
+          (unsigned)nconversions);
    return 0;
 }
