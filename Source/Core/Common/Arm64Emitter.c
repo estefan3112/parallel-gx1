@@ -3148,6 +3148,8 @@ void common_arm64_fp_orr_bic(arm64_emitter_t *e, uint8_t size, ARM64Reg Rd, uint
          arm64_assert_failed("shift == 0 || shift == 8", __LINE__, ARM64_FUNCTION,
                              "size16 only supports shift of 0 or 8! %u", (unsigned)shift);
 
+      /* 16-bit lanes: cmode 10x1 */
+      cmode |= 8;
       if (shift == 8)
          cmode |= 2;
    }
