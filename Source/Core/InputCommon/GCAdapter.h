@@ -1,24 +1,28 @@
-// Copyright 2014 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2014 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef INPUTCOMMON_GCADAPTER_H
+#define INPUTCOMMON_GCADAPTER_H
 
-#include "Common/CommonTypes.h"
+#include <stdint.h>
 
-struct GCPadStatus;
+#include <boolean.h>
+#include <retro_common_api.h>
 
-namespace GCAdapter
-{
-void Init();
-void ResetRumble();
-void Shutdown();
+RETRO_BEGIN_DECLS
 
-// Buttons have PAD_GET_ORIGIN set on new connection
-// Netplay and CSIDevice_GCAdapter make use of this.
-GCPadStatus Input(int chan);
+/* The GameCube controller adapter. The libretro core reaches no USB adapter: the libusb and
+ * Android Java paths belonged to the standalone builds. A libretro frontend owns the
+ * controllers, so an adapter configured on a port simply never reports one connected. */
+void gc_adapter_init(void);
+void gc_adapter_shutdown(void);
+void gc_adapter_reset_rumble(void);
+/* Rumble on, off or hard stop for the controller on chan */
+void gc_adapter_output(int chan, uint8_t rumble_command);
+bool gc_adapter_device_connected(int chan);
+/* The controller on chan reports its origin with its next status, as a new one does */
+void gc_adapter_reset_device_type(int chan);
 
-void Output(int chan, u8 rumble_command);
-bool DeviceConnected(int chan);
-void ResetDeviceType(int chan);
+RETRO_END_DECLS
 
-}  // namespace GCAdapter
+#endif

@@ -393,7 +393,7 @@ void Init()
   g_controller_interface.Initialize();
   g_controller_interface.AddDevice(new Device(RETRO_DEVICE_KEYBOARD, 0));
 
-  GCAdapter::Init();
+  gc_adapter_init();
   Pad::Initialize();
   Pad::InitializeGBA();
   Keyboard::Initialize();
@@ -596,7 +596,7 @@ void Shutdown()
   s_sensor_init_pending = false;
 
 #if defined(__LIBUSB__)
-  GCAdapter::ResetRumble();
+  gc_adapter_reset_rumble();
 #endif
   for (int i = 0; i < port_max; ++i)
   {

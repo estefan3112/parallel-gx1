@@ -196,7 +196,7 @@ bool Init(Core::System& system, BootParameters* boot)
 
 static void ResetRumble()
 {
-  GCAdapter::ResetRumble();
+  gc_adapter_reset_rumble();
   if (!Pad::IsInitialized())
     return;
   for (int i = 0; i < 4; ++i)

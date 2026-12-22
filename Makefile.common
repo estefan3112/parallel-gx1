@@ -596,7 +596,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/TextureSampler.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/TransformUnit.cpp \
 	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextureManager.c \
-	$(CORE_DIR)/Source/Core/InputCommon/GCAdapter.cpp \
+	$(CORE_DIR)/Source/Core/InputCommon/GCAdapter.c \
 	$(CORE_DIR)/Source/Core/InputCommon/ImageOperations.c \
 	$(CORE_DIR)/Source/Core/InputCommon/InputConfig.cpp \
 	$(CORE_DIR)/Source/Core/InputCommon/InputProfile.cpp \

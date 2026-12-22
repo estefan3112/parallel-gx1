@@ -19,7 +19,7 @@ CSIDevice_GCAdapter::CSIDevice_GCAdapter(Core::System& system, SIDevices device,
     : CSIDevice_GCController(system, SIDeviceClass::GCAdapter, device, device_number)
 {
   // Make sure PAD_GET_ORIGIN gets set due to a newly connected device.
-  GCAdapter::ResetDeviceType(m_device_number);
+  gc_adapter_reset_device_type(m_device_number);
 
   if (m_device_number < 4)
     m_simulate_konga = Config::Get(Config::GetInfoForSimulateKonga(m_device_number));
@@ -27,21 +27,15 @@ CSIDevice_GCAdapter::CSIDevice_GCAdapter(Core::System& system, SIDevices device,
 
 GCPadStatus CSIDevice_GCAdapter::GetPadStatus()
 {
-  GCPadStatus pad_status = GCAdapter::Input(m_device_number);
-
-  // Our GCAdapter code sets PAD_GET_ORIGIN when a new device has been connected.
-  // Watch for this to calibrate real controllers on connection.
-  if (pad_status.button & PAD_GET_ORIGIN)
-    SetOrigin(pad_status);
-
-  return pad_status;
+  // No adapter reports a status, nor an origin to calibrate to: a released controller
+  return GCPadStatus{};
 }
 
 int CSIDevice_GCAdapter::RunBuffer(u8* buffer, int request_length)
 {
   // This returns an error value if there is no controller plugged
   // into this port on the hardware gc adapter, exposing it to the game.
-  if (!GCAdapter::DeviceConnected(m_device_number))
+  if (!gc_adapter_device_connected(m_device_number))
   {
     const u32 device = Common::swap32(SI_NONE);
     memcpy(buffer, &device, sizeof(device));
@@ -65,7 +59,7 @@ DataResponse CSIDevice_GCAdapter::GetData(u32& hi, u32& low)
 void CSIDevice_GCController::Rumble(int pad_num, ControlState strength, SIDevices device)
 {
   if (device == SIDEVICE_WIIU_ADAPTER)
-    GCAdapter::Output(pad_num, static_cast<u8>(strength));
+    gc_adapter_output(pad_num, static_cast<u8>(strength));
   else if (SIDevice_IsGCController(device))
     Pad::Rumble(pad_num, strength);
 }

@@ -118,7 +118,7 @@ void Shutdown()
 {
   Config::RemoveConfigChangedCallback(s_config_changed_callback_id);
 
-  GCAdapter::Shutdown();
+  gc_adapter_shutdown();
   WiimoteReal::Shutdown();
   common_log_manager_shutdown();
   g_Config.Shutdown();
