@@ -874,8 +874,8 @@ bool retro_load_game(const struct retro_game_info* game)
   Config::SetBase(Config::GFX_PERF_QUERIES_ENABLE,
                  Libretro::GetOption<bool>(gfx_gamespecific::GFX_PERF_QUERIES_ENABLE, /*def=*/false));
 
-  if (Libretro::VR::IsEnabled())
-    Libretro::VR::ApplyConfig();
+  if (libretro_vr_enabled())
+    libretro_vr_apply_config();
 
   SConfig::GetInstance().bBootToPause = true;
 
@@ -1172,7 +1172,7 @@ void retro_unload_game(void)
   // Rest of shutdown
   libretro_context_mark_initialized(false);
   Libretro::Input::Shutdown();
-  Libretro::VR::Shutdown();
+  libretro_vr_shutdown();
   UICommon::ShutdownControllers();
   UICommon::Shutdown();
 

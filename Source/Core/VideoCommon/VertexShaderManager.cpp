@@ -25,7 +25,14 @@
 #include "Core/System.h"
 #include "VideoCommon/GeometryShaderManager.h"
 
-LibretroVRCamera g_libretro_vr_camera;
+// The identity view, unit scales and a 4:3 display; the rest zero
+libretro_vr_camera_t g_libretro_vr_camera = {
+    .view = {{1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f,
+              0.0f, 1.0f}},
+    .scale_x = 1.0f,
+    .scale_y = 1.0f,
+    .display_aspect = 4.0f / 3.0f,
+};
 
 // The headset only replaces what is drawn to the screen. Render-to-texture passes such as shadows
 // and reflections draw into smaller viewports and keep the game's projection.

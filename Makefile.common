@@ -635,7 +635,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Main.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Video.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Output.cpp \
-	$(CORE_DIR)/Source/Core/DolphinLibretro/VR.cpp \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/VR.c \
 	$(CORE_DIR)/Source/Core/Core/ActionReplay.cpp \
 	$(CORE_DIR)/Source/Core/Core/ARDecrypt.cpp \
 	$(CORE_DIR)/Source/Core/Core/CheatCodes.cpp \

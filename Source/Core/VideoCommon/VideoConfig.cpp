@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "VideoCommon/VideoConfig.h"
+#include "VideoCommon/VideoConfigC.h"
 
 #include <algorithm>
 
@@ -359,4 +360,13 @@ void CheckForConfigChanges()
   GetVideoEvents().config_changed_event.Trigger(changed_bits);
 
   // TODO: Move everything else to the ConfigChanged event
+}
+
+static_assert(static_cast<int>(AspectMode::Stretch) == VIDEO_ASPECT_STRETCH);
+static_assert(static_cast<int>(StereoMode::Off) == VIDEO_STEREO_OFF);
+static_assert(static_cast<int>(StereoMode::SideBySide) == VIDEO_STEREO_SIDE_BY_SIDE);
+
+bool video_config_active_side_by_side(void)
+{
+  return g_ActiveConfig.stereo_mode == StereoMode::SideBySide;
 }

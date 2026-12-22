@@ -112,7 +112,7 @@ static float FrameAspect()
 {
   const auto aspect_mode = static_cast<AspectMode>(Options::GetCached<int>(
       Options::gfx_settings::ASPECT_RATIO, static_cast<int>(AspectMode::Stretch)));
-  if (aspect_mode == AspectMode::Stretch || VR::IsEnabled() || !g_presenter || !g_widescreen)
+  if (aspect_mode == AspectMode::Stretch || libretro_vr_enabled() || !g_presenter || !g_widescreen)
     return widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
   const float aspect = g_presenter->CalculateDrawAspectRatio(aspect_mode, false);
   return aspect > 0.0f ? aspect : (widescreen ? 16.0f / 9.0f : 4.0f / 3.0f);
@@ -120,8 +120,8 @@ static float FrameAspect()
 
 static void ApplyAspectMode()
 {
-  if (VR::IsEnabled())
-    VR::ApplyConfig();
+  if (libretro_vr_enabled())
+    libretro_vr_apply_config();
   else
     Config::SetCurrent(Config::GFX_ASPECT_RATIO, AspectMode::Stretch);
 }
@@ -303,7 +303,7 @@ void retro_get_system_av_info(retro_system_av_info* info)
   info->geometry.aspect_ratio = Libretro::frame_aspect = Libretro::FrameAspect();
 
   // The packed frame holds both eyes side by side
-  Libretro::vr_frame = Libretro::VR::IsEnabled();
+  Libretro::vr_frame = libretro_vr_enabled();
   if (Libretro::vr_frame)
     info->geometry.aspect_ratio *= 2.0;
 
@@ -486,9 +486,9 @@ void retro_run(void)
   bool vr_resized = false;
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_settings::VR_MODE))
   {
-    const bool vr_enabled = Libretro::VR::IsEnabled();
+    const bool vr_enabled = libretro_vr_enabled();
     if (vr_enabled || Libretro::vr_frame)
-      Libretro::VR::ApplyConfig();
+      libretro_vr_apply_config();
     vr_resized = vr_enabled != Libretro::vr_frame;
   }
 
@@ -685,7 +685,7 @@ void retro_run(void)
   if (Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
     Libretro::Input::BluetoothPassthroughBind();
 
-  Libretro::VR::Update(Libretro::widescreen ? 16.0f / 9.0f : 4.0f / 3.0f);
+  libretro_vr_update(Libretro::widescreen ? 16.0f / 9.0f : 4.0f / 3.0f);
 
   RETRO_PERFORMANCE_INIT(dolphin_main_func);
   RETRO_PERFORMANCE_START(dolphin_main_func);

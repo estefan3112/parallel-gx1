@@ -103,7 +103,7 @@ static unsigned s_d3d11_depth;
 int GetAdjustedBaseWidth()
 {
   // VR packs both eyes side by side, each at the full width.
-  return VR::IsEnabled() ? EFB_WIDTH * 2 : EFB_WIDTH;
+  return libretro_vr_enabled() ? EFB_WIDTH * 2 : EFB_WIDTH;
 }
 
 int GetAdjustedBaseHeight()

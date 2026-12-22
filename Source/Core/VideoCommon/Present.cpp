@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "VideoCommon/Present.h"
+#include "VideoCommon/PresentC.h"
 
 #include <retro_miscellaneous.h>
 
@@ -970,3 +971,9 @@ void Presenter::DoState(PointerWrap& p)
 }
 
 }  // namespace VideoCommon
+
+void video_present_backbuffer_size(unsigned* width, unsigned* height)
+{
+  *width = g_presenter ? (unsigned)g_presenter->GetBackbufferWidth() : 0;
+  *height = g_presenter ? (unsigned)g_presenter->GetBackbufferHeight() : 0;
+}

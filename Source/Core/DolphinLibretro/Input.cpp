@@ -38,6 +38,7 @@
 #include "DolphinLibretro/Common/Options.h"
 #include "DolphinLibretro/GBPlayerHLE.h"
 #include "DolphinLibretro/Input.h"
+#include "DolphinLibretro/InputC.h"
 #include "DolphinLibretro/VR.h"
 #include "InputCommon/ControlReference/ControlReference.h"
 #include "InputCommon/ControlReference/ExpressionParser.h"
@@ -741,7 +742,7 @@ void InitSensors()
       Libretro::Options::GetCached<int>(Libretro::Options::sysconf::ALT_GC_PORTS_ON_WII)) ? 8 : 4;
 
     // In VR the right controller moves player 1's Wiimote.
-    s_vr_motion = Libretro::VR::IsEnabled();
+    s_vr_motion = libretro_vr_enabled();
 
     for (int i = 0; i < port_max; i++)
     {
@@ -2086,4 +2087,15 @@ void poll_microphone()
       gc_mic->PollLibretroMic();
     }
   }
+}
+
+bool libretro_input_uses_vr_motion(unsigned port)
+{
+  return Libretro::Input::UsesVRMotion(port);
+}
+
+void libretro_input_set_vr_motion(unsigned port, const float accel[3], const float gyro[3],
+                                  const float point[2])
+{
+  Libretro::Input::SetVRMotion(port, accel, gyro, point);
 }
