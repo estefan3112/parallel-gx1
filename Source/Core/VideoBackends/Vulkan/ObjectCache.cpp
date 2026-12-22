@@ -158,7 +158,7 @@ bool ObjectCache::CreateDescriptorSetLayouts()
 {
   // The geometry shader buffer must be last in this binding set, as we don't include it
   // if geometry shaders are not supported by the device. See the decrement below.
-  static const VkDescriptorSetLayoutBinding standard_ubo_bindings[4]{
+  static const VkDescriptorSetLayoutBinding standard_ubo_bindings[5]{
       {UBO_DESCRIPTOR_SET_BINDING_PS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1,
        VK_SHADER_STAGE_FRAGMENT_BIT},
       {UBO_DESCRIPTOR_SET_BINDING_VS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1,
@@ -167,6 +167,8 @@ bool ObjectCache::CreateDescriptorSetLayouts()
        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT},
       {UBO_DESCRIPTOR_SET_BINDING_GS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1,
        VK_SHADER_STAGE_GEOMETRY_BIT},
+      {UBO_DESCRIPTOR_SET_BINDING_MV, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1,
+       VK_SHADER_STAGE_VERTEX_BIT},
   };
 
   constexpr u32 MAX_PIXEL_SAMPLER_ARRAY_SIZE = 8;
@@ -259,7 +261,13 @@ bool ObjectCache::CreateDescriptorSetLayouts()
     else
       ubo_bindings[UBO_DESCRIPTOR_SET_BINDING_GS].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
   }
-  else if (!g_backend_info.bSupportsGeometryShaders)
+  // The motion vector block is last, and only there with motion vectors (which need geometry
+  // shaders): without it, the GS block is last, and only there with geometry shaders or the
+  // vertex shaders' expansion
+  if (!g_backend_info.bSupportsMotionVectors)
+    create_infos[DESCRIPTOR_SET_LAYOUT_STANDARD_UNIFORM_BUFFERS].bindingCount--;
+  if (!g_backend_info.bSupportsMotionVectors && !g_ActiveConfig.UseVSForLinePointExpand() &&
+      !g_backend_info.bSupportsGeometryShaders)
   {
     create_infos[DESCRIPTOR_SET_LAYOUT_STANDARD_UNIFORM_BUFFERS].bindingCount--;
   }

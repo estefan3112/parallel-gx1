@@ -20,6 +20,7 @@
 #include "VideoCommon/GeometryShaderManager.h"
 #include "VideoCommon/IndexGenerator.h"
 #include "VideoCommon/PixelShaderManager.h"
+#include "VideoCommon/ShaderGenCommon.h"
 #include "VideoCommon/VertexShaderManager.h"
 
 namespace Vulkan
@@ -302,6 +303,15 @@ void VertexManager::UploadAllConstants()
       UBO_DESCRIPTOR_SET_BINDING_GS, m_uniform_stream_buffer.GetBuffer(),
       m_uniform_stream_buffer.GetCurrentOffset() + geometry_constants_offset,
       sizeof(GeometryShaderConstants));
+  static_assert(sizeof(VertexShaderConstants) >= MV_BLOCK_ROWS * 16, "the stand-in is too small");
+  // the motion vector block's binding is never left empty: until a draw's own is uploaded, the
+  // vertex constants (as large) stand in, read only by pipelines drawing motion vectors
+  if (g_backend_info.bSupportsMotionVectors)
+  {
+    StateTracker::GetInstance()->SetGXUniformBuffer(
+        UBO_DESCRIPTOR_SET_BINDING_MV, m_uniform_stream_buffer.GetBuffer(),
+        m_uniform_stream_buffer.GetCurrentOffset() + vertex_constants_offset, MV_BLOCK_ROWS * 16);
+  }
 
   // Copy the actual data in
   std::memcpy(m_uniform_stream_buffer.GetCurrentHostPointer() + pixel_constants_offset,
