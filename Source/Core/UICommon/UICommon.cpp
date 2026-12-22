@@ -108,7 +108,7 @@ void Init()
   Config::AddLayer(ConfigLoaders::GenerateBaseConfigLoader());
   SConfig::Init();
   g_Config.Init();
-  Common::Log::LogManager::Init();
+  common_log_manager_init();
   VideoBackendBase::ActivateBackend(Config::Get(Config::MAIN_GFX_BACKEND));
 
   RefreshConfig();
@@ -120,7 +120,7 @@ void Shutdown()
 
   GCAdapter::Shutdown();
   WiimoteReal::Shutdown();
-  Common::Log::LogManager::Shutdown();
+  common_log_manager_shutdown();
   g_Config.Shutdown();
   SConfig::Shutdown();
   Config::Shutdown();

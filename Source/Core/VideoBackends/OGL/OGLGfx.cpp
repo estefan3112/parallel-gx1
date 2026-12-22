@@ -159,8 +159,7 @@ OGLGfx::OGLGfx(const gl_context_t& main_gl_context, float backbuffer_scale)
       glDebugMessageControlARB(GL_DONT_CARE, GL_DONT_CARE, GL_DONT_CARE, 0, nullptr, true);
       glDebugMessageCallbackARB(ErrorCallback, nullptr);
     }
-    if (Common::Log::LogManager::GetInstance()->IsEnabled(Common::Log::LogType::HOST_GPU,
-                                                          Common::Log::LogLevel::LERROR))
+    if (common_log_is_enabled(COMMON_LOG_HOST_GPU, COMMON_LOG_LERROR))
     {
       glEnable(GL_DEBUG_OUTPUT);
     }
@@ -419,8 +418,7 @@ void OGLGfx::PresentBackbuffer()
 {
   if (g_ogl_config.bSupportsDebug)
   {
-    if (Common::Log::LogManager::GetInstance()->IsEnabled(Common::Log::LogType::HOST_GPU,
-                                                          Common::Log::LogLevel::LERROR))
+    if (common_log_is_enabled(COMMON_LOG_HOST_GPU, COMMON_LOG_LERROR))
     {
       glEnable(GL_DEBUG_OUTPUT);
     }

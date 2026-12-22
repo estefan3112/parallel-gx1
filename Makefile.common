@@ -446,7 +446,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Common/Config/Layer.c \
 	$(CORE_DIR)/Source/Core/Common/FloatUtils.c \
 	$(CORE_DIR)/Source/Core/Common/Logging/FileListener.c \
-	$(CORE_DIR)/Source/Core/Common/Logging/LogManager.cpp \
+	$(CORE_DIR)/Source/Core/Common/Logging/LogManager.c \
 	$(CORE_DIR)/Source/Core/Common/NandPaths.c \
 	$(CORE_DIR)/Source/Core/Common/SDCardUtil.c \
 	$(CORE_DIR)/Source/Core/Common/SettingsHandler.c \

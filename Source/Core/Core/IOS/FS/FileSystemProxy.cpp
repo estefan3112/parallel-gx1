@@ -214,8 +214,7 @@ static void LogResult(ResultCode code, const char* format, ...)
 {
   const auto level =
       code == ResultCode::Success ? Common::Log::LogLevel::LINFO : Common::Log::LogLevel::LERROR;
-  const auto* const log = Common::Log::LogManager::GetInstance();
-  if (!log || !log->IsEnabled(Common::Log::LogType::IOS_FS, level))
+  if (!Common::Log::IsLogEnabled(Common::Log::LogType::IOS_FS, level))
     return;
 
   char command[192];

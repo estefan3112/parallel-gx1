@@ -456,8 +456,7 @@ static void LogInfo(const char* format, ...)
   if constexpr (Common::Log::MAX_EFFECTIVE_LOGLEVEL < Common::Log::LogLevel::LINFO)
     return;
 
-  const auto* const log = Common::Log::LogManager::GetInstance();
-  if (!log || !log->IsEnabled(Common::Log::LogType::ACTIONREPLAY, Common::Log::LogLevel::LINFO))
+  if (!common_log_is_enabled(COMMON_LOG_ACTIONREPLAY, COMMON_LOG_LINFO))
     return;
 
   char message[256];

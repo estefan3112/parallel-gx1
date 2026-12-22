@@ -28,64 +28,57 @@ static void ApplyLogOptions();
 void Init()
 {
   struct retro_log_callback log = {};
-  Common::Log::LogManager* const mgr = Common::Log::LogManager::GetInstance();
   if (!environ_cb(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &log) || !log.log)
     return;
 
   s_frontend_log = log.log;
   ApplyLogOptions();
-  mgr->RegisterListener(Common::Log::LogListener::CUSTOM_LISTENER,
-                        Common::Log::LogListener{LogToFrontend, nullptr});
-  mgr->EnableListener(Common::Log::LogListener::CUSTOM_LISTENER, true);
-  mgr->EnableListener(Common::Log::LogListener::LISTENER::CONSOLE_LISTENER, false);
+  common_log_register_listener(COMMON_LOG_CUSTOM_LISTENER, LogToFrontend, nullptr);
+  common_log_enable_listener(COMMON_LOG_CUSTOM_LISTENER, true);
+  common_log_enable_listener(COMMON_LOG_CONSOLE_LISTENER, false);
 }
 
 static void ApplyLogOptions()
 {
-  Common::Log::LogManager::GetInstance()->SetConfigLogLevel(
-    static_cast<Common::Log::LogLevel>(
-        Libretro::Options::GetCached<int>(
-            Libretro::Options::main_interface::LOG_LEVEL, static_cast<int>(Common::Log::LogLevel::LINFO))));
+  common_log_set_config_level(Libretro::Options::GetCached<int>(
+      Libretro::Options::main_interface::LOG_LEVEL, COMMON_LOG_LINFO));
 
-  Common::Log::LogManager::GetInstance()->SetEnable(
-    Common::Log::LogType::BOOT,
-    Libretro::Options::GetCached<bool>(Libretro::Options::main_interface::LOG_BOOT, true));
+  common_log_set_enable(COMMON_LOG_BOOT, Libretro::Options::GetCached<bool>(
+                                             Libretro::Options::main_interface::LOG_BOOT, true));
 
-  Common::Log::LogManager::GetInstance()->SetEnable(
-    Common::Log::LogType::CORE,
-    Libretro::Options::GetCached<bool>(Libretro::Options::main_interface::LOG_CORE, true));
+  common_log_set_enable(COMMON_LOG_CORE, Libretro::Options::GetCached<bool>(
+                                             Libretro::Options::main_interface::LOG_CORE, true));
 
-  Common::Log::LogManager::GetInstance()->SetEnable(
-    Common::Log::LogType::VIDEO,
-    Libretro::Options::GetCached<bool>(Libretro::Options::main_interface::LOG_VIDEO, true));
+  common_log_set_enable(COMMON_LOG_VIDEO, Libretro::Options::GetCached<bool>(
+                                              Libretro::Options::main_interface::LOG_VIDEO, true));
 
-  Common::Log::LogManager::GetInstance()->SetEnable(
-    Common::Log::LogType::COMMON,
-    Libretro::Options::GetCached<bool>(Libretro::Options::main_interface::LOG_COMMON, true));
+  common_log_set_enable(
+      COMMON_LOG_COMMON,
+      Libretro::Options::GetCached<bool>(Libretro::Options::main_interface::LOG_COMMON, true));
 
-  Common::Log::LogManager::GetInstance()->SetEnable(
-    Common::Log::LogType::HOST_GPU,
-    Libretro::Options::GetCached<bool>(Libretro::Options::main_interface::LOG_HOST_GPU, false));
+  common_log_set_enable(
+      COMMON_LOG_HOST_GPU,
+      Libretro::Options::GetCached<bool>(Libretro::Options::main_interface::LOG_HOST_GPU, false));
 
-  Common::Log::LogManager::GetInstance()->SetEnable(
-    Common::Log::LogType::MEMMAP,
-    Libretro::Options::GetCached<bool>(Libretro::Options::main_interface::LOG_MEMMAP, false));
+  common_log_set_enable(
+      COMMON_LOG_MEMMAP,
+      Libretro::Options::GetCached<bool>(Libretro::Options::main_interface::LOG_MEMMAP, false));
 
-  Common::Log::LogManager::GetInstance()->SetEnable(
-    Common::Log::LogType::DSPINTERFACE,
-    Libretro::Options::GetCached<bool>(Libretro::Options::main_interface::LOG_DSPINTERFACE, false));
+  common_log_set_enable(COMMON_LOG_DSPINTERFACE,
+                        Libretro::Options::GetCached<bool>(
+                            Libretro::Options::main_interface::LOG_DSPINTERFACE, false));
 
-  Common::Log::LogManager::GetInstance()->SetEnable(
-    Common::Log::LogType::DSPHLE,
-    Libretro::Options::GetCached<bool>(Libretro::Options::main_interface::LOG_DSPHLE, false));
+  common_log_set_enable(
+      COMMON_LOG_DSPHLE,
+      Libretro::Options::GetCached<bool>(Libretro::Options::main_interface::LOG_DSPHLE, false));
 
-  Common::Log::LogManager::GetInstance()->SetEnable(
-    Common::Log::LogType::DSPLLE,
-    Libretro::Options::GetCached<bool>(Libretro::Options::main_interface::LOG_DSPLLE, false));
+  common_log_set_enable(
+      COMMON_LOG_DSPLLE,
+      Libretro::Options::GetCached<bool>(Libretro::Options::main_interface::LOG_DSPLLE, false));
 
-  Common::Log::LogManager::GetInstance()->SetEnable(
-    Common::Log::LogType::DSP_MAIL,
-    Libretro::Options::GetCached<bool>(Libretro::Options::main_interface::LOG_DSP_MAIL, false));
+  common_log_set_enable(
+      COMMON_LOG_DSP_MAIL,
+      Libretro::Options::GetCached<bool>(Libretro::Options::main_interface::LOG_DSP_MAIL, false));
 }
 
 static void LogToFrontend(void*, int level, const char* text)

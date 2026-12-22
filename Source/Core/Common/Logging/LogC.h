@@ -9,8 +9,8 @@
 #include <stdio.h>
 #endif
 
-/* The log for C: Common/Logging/Log.h's types and levels, the same numbers (LogManager.cpp checks
- * them), and its messages. */
+/* The log for C: Common/Logging/Log.h's types and levels, the same numbers (Log.h checks them),
+ * and its messages. */
 
 #ifdef __cplusplus
 extern "C" {
@@ -96,7 +96,7 @@ enum common_log_level
 #endif
 
 /* A message in printf's terms, of a type at a level, from file and line (__FILE__, __LINE__);
- * formatted only when it goes somewhere, as GenericLog does. */
+ * formatted only when it goes somewhere. */
 void common_log(int level, int type, const char *file, int line, const char *format, ...)
 #if defined(__MINGW32__)
    __attribute__((format(__MINGW_PRINTF_FORMAT, 5, 6)))

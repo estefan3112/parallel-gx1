@@ -68,8 +68,7 @@ FileLogger::~FileLogger() = default;
 void FileLogger::Log(const DiscIO::Volume& volume, const DiscIO::Partition& partition, u64 offset)
 {
   // Do nothing if the log isn't selected
-  if (!Common::Log::LogManager::GetInstance()->IsEnabled(Common::Log::LogType::FILEMON,
-                                                         Common::Log::LogLevel::LWARNING))
+  if (!common_log_is_enabled(COMMON_LOG_FILEMON, COMMON_LOG_LWARNING))
   {
     return;
   }

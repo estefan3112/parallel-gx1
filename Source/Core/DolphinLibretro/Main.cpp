@@ -355,12 +355,10 @@ void retro_run(void)
   if (Libretro::Options::IsUpdated(Libretro::Options::main_interface::LOG_LEVEL))
   {
 #if defined(_DEBUG)
-    Common::Log::LogManager::GetInstance()->SetConfigLogLevel(Common::Log::LogLevel::LDEBUG);
+    common_log_set_config_level(COMMON_LOG_LDEBUG);
 #else
-    Common::Log::LogManager::GetInstance()->SetConfigLogLevel(
-      static_cast<Common::Log::LogLevel>(
-        Libretro::Options::GetCached<int>(
-          Libretro::Options::main_interface::LOG_LEVEL, static_cast<int>(Common::Log::LogLevel::LINFO))));
+    common_log_set_config_level(Libretro::Options::GetCached<int>(
+        Libretro::Options::main_interface::LOG_LEVEL, COMMON_LOG_LINFO));
 #endif
   }
 
