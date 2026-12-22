@@ -2,8 +2,9 @@
 
 #include <libretro.h>
 
-// only 4 support sensors, but the array may be upto 8 if connected GC controllers
-#define NUM_CONTROLLERS_FOR_SENSORS 8
+#include "DolphinLibretro/InputC.h"
+
+#define NUM_CONTROLLERS_FOR_SENSORS LIBRETRO_INPUT_PORTS
 
 struct WiimoteUpdateFlags
 {
@@ -30,32 +31,22 @@ struct WiimoteUpdateFlags
 
 void refresh_all_wiimote_flags(unsigned port, unsigned device);
 void poll_microphone();
-void UpdateInputDescriptors();
 
 namespace Libretro
 {
 namespace Input
 {
 static const char source[] = "Libretro";
-extern double g_accel_pos[NUM_CONTROLLERS_FOR_SENSORS][3];
-extern double g_accel_neg[NUM_CONTROLLERS_FOR_SENSORS][3];
-extern double g_gyro_pos[NUM_CONTROLLERS_FOR_SENSORS][3];
-extern double g_gyro_neg[NUM_CONTROLLERS_FOR_SENSORS][3];
-// Where the VR controller points, as one-sided -1..1 pairs: right, left, down, up.
-extern double g_point[NUM_CONTROLLERS_FOR_SENSORS][4];
-
-static retro_sensor_interface sensor_interface = {0};
+// The C half's sensor readings under the names the devices below use
+inline constexpr double (&g_accel_pos)[LIBRETRO_INPUT_PORTS][3] = libretro_input_accel_pos;
+inline constexpr double (&g_accel_neg)[LIBRETRO_INPUT_PORTS][3] = libretro_input_accel_neg;
+inline constexpr double (&g_gyro_pos)[LIBRETRO_INPUT_PORTS][3] = libretro_input_gyro_pos;
+inline constexpr double (&g_gyro_neg)[LIBRETRO_INPUT_PORTS][3] = libretro_input_gyro_neg;
+inline constexpr double (&g_point)[LIBRETRO_INPUT_PORTS][4] = libretro_input_point;
 
 void Init();
 void InitStage2();
 void InitSensors();
-// VR: player 1's Wiimote takes its motion and pointing from the right VR controller.
-bool UsesVRMotion(unsigned port);
-// Accelerometer in m/s^2 and gyroscope in rad/s about the remote's axes (+X left, +Y back,
-// +Z up), and where it points (-1..1, +X right, +Y up).
-void SetVRMotion(unsigned port, const float accel[3], const float gyro[3], const float point[2]);
-void UpdateAccelerometer(unsigned port);
-void UpdateGyro(unsigned port);
 void Update();
 // From retro_run after the frame: rumble the emulation asked for goes to the frontend.
 void FlushOutputs();
@@ -117,50 +108,3 @@ private:
   unsigned m_port;
 };
 
-class GyroDevice : public ciface::Core::Device
-{
-private:
-  class GyroAxis : public ciface::Core::Device::Input
-  {
-  public:
-    enum Axis { PITCH, ROLL, YAW };
-
-    GyroAxis(unsigned port, Axis axis, const char* name)
-        : m_port(port), m_axis(axis), m_name(name) {}
-
-    const char* GetName() const override { return m_name; }
-
-    ControlState GetState() const override
-    {
-      if (!Libretro::Input::sensor_interface.get_sensor_input)
-        return 0.0;
-
-      switch (m_axis)
-      {
-      case PITCH:
-        return Libretro::Input::sensor_interface.get_sensor_input(m_port, RETRO_SENSOR_GYROSCOPE_Y);
-      case ROLL:
-        return Libretro::Input::sensor_interface.get_sensor_input(m_port, RETRO_SENSOR_GYROSCOPE_X);
-      case YAW:
-        return Libretro::Input::sensor_interface.get_sensor_input(m_port, RETRO_SENSOR_GYROSCOPE_Z);
-      }
-      return 0.0;
-    }
-
-  private:
-    const unsigned m_port;
-    const Axis m_axis;
-    const char* m_name;
-  };
-
-public:
-  GyroDevice(unsigned port)
-  {
-    AddInput(new GyroAxis(port, GyroAxis::PITCH, "Pitch"));
-    AddInput(new GyroAxis(port, GyroAxis::ROLL, "Roll"));
-    AddInput(new GyroAxis(port, GyroAxis::YAW, "Yaw"));
-  }
-
-  const char* GetName() const override { return "Gyroscope"; }
-  const char* GetSource() const override { return Libretro::Input::source; }
-};

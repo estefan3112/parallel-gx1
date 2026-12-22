@@ -52,53 +52,6 @@
 #include "InputCommon/InputConfig.h"
 #include "InputCommon/InputProfile.h"
 
-#define RETRO_DEVICE_WIIMOTE RETRO_DEVICE_JOYPAD
-#define RETRO_DEVICE_WIIMOTE_SW ((2 << 8) | RETRO_DEVICE_JOYPAD)
-#define RETRO_DEVICE_WIIMOTE_NC ((3 << 8) | RETRO_DEVICE_JOYPAD)
-#define RETRO_DEVICE_WIIMOTE_CC ((4 << 8) | RETRO_DEVICE_JOYPAD)
-#define RETRO_DEVICE_WIIMOTE_CC_PRO ((5 << 8) | RETRO_DEVICE_JOYPAD)
-#define RETRO_DEVICE_GC_ON_WII ((6 << 8) | RETRO_DEVICE_JOYPAD)
-#define RETRO_DEVICE_REAL_WIIMOTE ((6 << 8) | RETRO_DEVICE_NONE)
-#define RETRO_DEVICE_WIIMOTE_MP ((7 << 8) | RETRO_DEVICE_JOYPAD)
-#define RETRO_DEVICE_WIIMOTE_MP_SW ((8 << 8) | RETRO_DEVICE_JOYPAD)
-#define RETRO_DEVICE_WIIMOTE_MP_NC ((9 << 8) | RETRO_DEVICE_JOYPAD)
-#define RETRO_DEVICE_WIIMOTE_MP_CC ((10 << 8) | RETRO_DEVICE_JOYPAD)
-#define RETRO_DEVICE_WIIMOTE_MP_CC_PRO ((11 << 8) | RETRO_DEVICE_JOYPAD)
-/* a Game Boy Advance on the link cable, on a GameCube port */
-#define RETRO_DEVICE_GBA ((12 << 8) | RETRO_DEVICE_JOYPAD)
-
-/// The same remote with the dongle taken off, so everything downstream stays
-/// written against the five original ids.
-static inline unsigned wiimote_base_device(unsigned device)
-{
-  switch (device)
-  {
-  case RETRO_DEVICE_WIIMOTE_MP:
-    return RETRO_DEVICE_WIIMOTE;
-  case RETRO_DEVICE_WIIMOTE_MP_SW:
-    return RETRO_DEVICE_WIIMOTE_SW;
-  case RETRO_DEVICE_WIIMOTE_MP_NC:
-    return RETRO_DEVICE_WIIMOTE_NC;
-  case RETRO_DEVICE_WIIMOTE_MP_CC:
-    return RETRO_DEVICE_WIIMOTE_CC;
-  case RETRO_DEVICE_WIIMOTE_MP_CC_PRO:
-    return RETRO_DEVICE_WIIMOTE_CC_PRO;
-  default:
-    return device;
-  }
-}
-
-/// True when this device id carries a MotionPlus dongle.
-static inline bool wiimote_has_motion_plus(unsigned device)
-{
-  return wiimote_base_device(device) != device;
-}
-
-typedef enum {
-    SENSOR_ACCELEROMETER = 0,
-    SENSOR_GYRO,
-    SENSOR_COUNT
-} sensor_type_t;
 
 void retro_set_controller_port_device_gc(unsigned port, unsigned device);
 static void retro_set_controller_port_device_gba(unsigned port);
@@ -108,193 +61,23 @@ namespace Libretro
 {
 namespace Input
 {
-static retro_input_poll_t poll_cb = nullptr;
-static retro_input_state_t input_cb = nullptr;
-static struct retro_rumble_interface rumble{};
-static unsigned input_types[8];
-// What the frontend set for each port, before the Wiimote device option replaces it.
-static unsigned frontend_types[8];
+// The C half's state under the names this file has always used
+static constexpr retro_input_poll_t& poll_cb = libretro_input_poll_cb;
+static constexpr retro_input_state_t& input_cb = libretro_input_state_cb;
+static constexpr retro_rumble_interface& rumble = libretro_input_rumble;
+static constexpr retro_sensor_interface& sensor_interface = libretro_input_sensor_interface;
+static constexpr unsigned (&input_types)[LIBRETRO_INPUT_PORTS] = libretro_input_types;
+static constexpr unsigned (&frontend_types)[LIBRETRO_INPUT_PORTS] = libretro_input_frontend_types;
 // The controllers exist from Init to Shutdown; a port set outside that is applied at InitStage2
 static bool s_ports_ready = false;
 static bool s_port_pending[8];
 static bool g_init_wiimotes = false;
 static bool s_sensor_init_pending = false;
-static bool sensor_enabled[NUM_CONTROLLERS_FOR_SENSORS][SENSOR_COUNT] = {};
+static constexpr bool (&sensor_enabled)[LIBRETRO_INPUT_PORTS][LIBRETRO_INPUT_SENSOR_COUNT] =
+    libretro_input_sensor_enabled;
 static bool s_sensor_registered[NUM_CONTROLLERS_FOR_SENSORS] = {};
-static int port_max;
-double g_accel_pos[NUM_CONTROLLERS_FOR_SENSORS][3] = {}; // x, y, z
-double g_accel_neg[NUM_CONTROLLERS_FOR_SENSORS][3] = {}; // x, y, z
-double g_gyro_pos[NUM_CONTROLLERS_FOR_SENSORS][3] = {};  // x, y, z
-double g_gyro_neg[NUM_CONTROLLERS_FOR_SENSORS][3] = {};  // x, y, z
-double g_point[NUM_CONTROLLERS_FOR_SENSORS][4] = {};     // right, left, down, up
-// Player 1's Wiimote is driven by the right VR controller (VR Mode on at boot).
-static bool s_vr_motion = false;
-
-static struct retro_input_descriptor descGC[] = {
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT, "Left"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP, "Up"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN, "Down"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "Right"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B, "B"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A, "A"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X, "X"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y, "Y"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2, "L"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, "R"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3, "L-Analog"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3, "R-Analog"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R, "Z"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L, "Triforce - Test"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT, "Triforce - Coin"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START, "Start"},
-    {0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X,
-    "Control Stick X"},
-    {0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y,
-    "Control Stick Y"},
-    {0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X,
-    "C Buttons X"},
-    {0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_Y,
-    "C Buttons Y"},
-    {0},
-};
-
-static struct retro_input_descriptor descGBA[] = {
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT, "Left"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP, "Up"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN, "Down"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "Right"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B, "B"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A, "A"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L, "L"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R, "R"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT, "Select"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START, "Start"},
-    {0},
-};
-
-static struct retro_input_descriptor descWiimoteCC[] = {
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT, "Left"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP, "Up"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN, "Down"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "Right"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B, "B"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A, "A"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X, "X"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y, "Y"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2, "L"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, "R"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L, "ZL"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R, "ZR"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3, "Home"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START, "+"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT, "-"},
-    {0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X,
-    "Left Stick X"},
-    {0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y,
-    "Left Stick Y"},
-    {0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X,
-    "Right Stick X"},
-    {0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_Y,
-    "Right Stick Y"},
-    {0},
-};
-
-static struct retro_input_descriptor descWiimoteCCPro[] = {
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT, "Left"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP, "Up"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN, "Down"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "Right"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B, "B"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A, "A"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X, "X"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y, "Y"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2, "ZL"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, "ZR"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L, "L"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R, "R"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3, "Home"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START, "+"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT, "-"},
-    {0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X,
-    "Left Stick X"},
-    {0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y,
-    "Left Stick Y"},
-    {0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X,
-    "Right Stick X"},
-    {0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_Y,
-    "Right Stick Y"},
-    {0},
-};
-
-static struct retro_input_descriptor descWiimote[] = {
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT, "Left"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP, "Up"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN, "Down"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "Right"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B, "B"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A, "A"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X, "1"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y, "2"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, "Shake Wiimote"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START, "+"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT, "-"},
-    //{0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3, "Sideways Toggle"}, // see: HOTKEY_SIDEWAYS_TOGGLE
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3, "Home"},
-    {0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X,
-    "Tilt Left/Right"},
-    {0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y,
-    "Tilt Forward/Backward"},
-    {0},
-};
-
-static struct retro_input_descriptor descWiimoteSideways[] = {
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT, "Left"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP, "Up"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN, "Down"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "Right"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B, "1"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A, "2"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X, "A"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y, "B"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, "Shake Wiimote"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START, "+"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT, "-"},
-    //{0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3, "Sideways Toggle"}, // see: HOTKEY_SIDEWAYS_TOGGLE
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3, "Home"},
-    {0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X,
-    "Tilt Left/Right"},
-    {0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y,
-    "Tilt Forward/Backward"},
-    {0},
-};
-
-static struct retro_input_descriptor descWiimoteNunchuk[] = {
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT, "Left"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP, "Up"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN, "Down"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "Right"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B, "B"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A, "A"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X, "C"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y, "Z"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L, "-"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R, "+"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, "Shake Wiimote"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2, "Shake Nunchuk"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START, "1"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT, "2"},
-    //{0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3, "Sideways Toggle"},
-    {0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3, "Home"},
-    {0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X,
-    "Nunchuk Stick X"},
-    {0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y,
-    "Nunchuk Stick Y"},
-    {0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X,
-    "Tilt Left/Right"},
-    {0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_Y,
-    "Tilt Forward/Backward"},
-    {0},
-};
+static constexpr int& port_max = libretro_input_port_max;
+static constexpr bool& s_vr_motion = libretro_input_vr_motion;
 
 static const char* GetDeviceName(unsigned device)
 {
@@ -748,23 +531,25 @@ void InitSensors()
     {
       if (s_vr_motion && i == 0)
       {
-        sensor_enabled[i][SENSOR_ACCELEROMETER] = true;
-        sensor_enabled[i][SENSOR_GYRO] = true;
+        sensor_enabled[i][LIBRETRO_INPUT_ACCELEROMETER] = true;
+        sensor_enabled[i][LIBRETRO_INPUT_GYRO] = true;
         // At rest until the controller is seen: gravity reads as up.
-        g_accel_pos[i][2] = 9.80665;
+        libretro_input_accel_pos[i][2] = 9.80665;
         INFO_LOG(BOOT, "Sensor interface: Port: %d driven by the right VR controller", i);
       }
       else if (sensor_interface.set_sensor_state)
       {
-        sensor_enabled[i][SENSOR_ACCELEROMETER] = sensor_interface.set_sensor_state(i, RETRO_SENSOR_ACCELEROMETER_ENABLE, 60);
-        sensor_enabled[i][SENSOR_GYRO] = sensor_interface.set_sensor_state(i, RETRO_SENSOR_GYROSCOPE_ENABLE, 60);
+        sensor_enabled[i][LIBRETRO_INPUT_ACCELEROMETER] =
+            sensor_interface.set_sensor_state(i, RETRO_SENSOR_ACCELEROMETER_ENABLE, 60);
+        sensor_enabled[i][LIBRETRO_INPUT_GYRO] =
+            sensor_interface.set_sensor_state(i, RETRO_SENSOR_GYROSCOPE_ENABLE, 60);
 
         INFO_LOG(BOOT, "Sensor interface: Port: %d ACCELEROMETER: %s GYROSCOPE: %s", i,
-                 sensor_enabled[i][SENSOR_ACCELEROMETER] ? "true" : "false",
-                 sensor_enabled[i][SENSOR_GYRO] ? "true" : "false");
+                 sensor_enabled[i][LIBRETRO_INPUT_ACCELEROMETER] ? "true" : "false",
+                 sensor_enabled[i][LIBRETRO_INPUT_GYRO] ? "true" : "false");
       }
 
-      if (sensor_enabled[i][SENSOR_ACCELEROMETER] || sensor_enabled[i][SENSOR_GYRO])
+      if (sensor_enabled[i][LIBRETRO_INPUT_ACCELEROMETER] || sensor_enabled[i][LIBRETRO_INPUT_GYRO])
       {
         SensorDevice* const sensor = new SensorDevice(i);
         sensor->RegisterAll();
@@ -784,9 +569,13 @@ static void RefreshSensors(unsigned port)
 {
   if (port >= NUM_CONTROLLERS_FOR_SENSORS || !sensor_interface.set_sensor_state)
     return;
-  sensor_enabled[port][SENSOR_ACCELEROMETER] = sensor_interface.set_sensor_state(port, RETRO_SENSOR_ACCELEROMETER_ENABLE, 60);
-  sensor_enabled[port][SENSOR_GYRO] = sensor_interface.set_sensor_state(port, RETRO_SENSOR_GYROSCOPE_ENABLE, 60);
-  if ((sensor_enabled[port][SENSOR_ACCELEROMETER] || sensor_enabled[port][SENSOR_GYRO]) && !s_sensor_registered[port])
+  sensor_enabled[port][LIBRETRO_INPUT_ACCELEROMETER] =
+      sensor_interface.set_sensor_state(port, RETRO_SENSOR_ACCELEROMETER_ENABLE, 60);
+  sensor_enabled[port][LIBRETRO_INPUT_GYRO] =
+      sensor_interface.set_sensor_state(port, RETRO_SENSOR_GYROSCOPE_ENABLE, 60);
+  if ((sensor_enabled[port][LIBRETRO_INPUT_ACCELEROMETER] ||
+       sensor_enabled[port][LIBRETRO_INPUT_GYRO]) &&
+      !s_sensor_registered[port])
   {
     SensorDevice* const sensor = new SensorDevice(port);
     sensor->RegisterAll();
@@ -815,17 +604,17 @@ void Shutdown()
 
     // Was crossed over and hardcoded to port 0, leaving sensors running.
     // A port driven by a VR controller never turned the frontend's sensors on.
-    if (!UsesVRMotion(i))
+    if (!libretro_input_uses_vr_motion(i))
     {
-      if (sensor_enabled[i][SENSOR_ACCELEROMETER])
+      if (sensor_enabled[i][LIBRETRO_INPUT_ACCELEROMETER])
         sensor_interface.set_sensor_state(i, RETRO_SENSOR_ACCELEROMETER_DISABLE, 0);
 
-      if (sensor_enabled[i][SENSOR_GYRO])
+      if (sensor_enabled[i][LIBRETRO_INPUT_GYRO])
         sensor_interface.set_sensor_state(i, RETRO_SENSOR_GYROSCOPE_DISABLE, 0);
     }
 
-    sensor_enabled[i][SENSOR_ACCELEROMETER] = false;
-    sensor_enabled[i][SENSOR_GYRO] = false;
+    sensor_enabled[i][LIBRETRO_INPUT_ACCELEROMETER] = false;
+    sensor_enabled[i][LIBRETRO_INPUT_GYRO] = false;
   }
   s_vr_motion = false;
 
@@ -837,95 +626,10 @@ void Shutdown()
   rumble.set_rumble_state = nullptr;
 }
 
-bool UsesVRMotion(unsigned port)
-{
-  return s_vr_motion && port == 0;
-}
 
-/* The part of a reading on one side of zero: 0 for the other side, and for NaN. */
-static float PositivePart(float x)
-{
-  return x > 0.0f ? x : 0.0f;
-}
 
-void SetVRMotion(unsigned port, const float accel[3], const float gyro[3], const float point[2])
-{
-  for (int i = 0; i < 3; i++)
-  {
-    g_accel_pos[port][i] = PositivePart(accel[i]);
-    g_accel_neg[port][i] = PositivePart(-accel[i]);
-    g_gyro_pos[port][i] = PositivePart(gyro[i]);
-    g_gyro_neg[port][i] = PositivePart(-gyro[i]);
-  }
-  g_point[port][0] = PositivePart(point[0]);
-  g_point[port][1] = PositivePart(-point[0]);
-  g_point[port][2] = PositivePart(-point[1]);
-  g_point[port][3] = PositivePart(point[1]);
-}
 
-void UpdateAccelerometer(unsigned port)
-{
-  if (!sensor_enabled[port][SENSOR_ACCELEROMETER] || !sensor_interface.get_sensor_input ||
-      UsesVRMotion(port))
-    return;
 
-  static const float G = 9.80665f;
-
-  // read raw sensor values
-  float ax = sensor_interface.get_sensor_input(port, RETRO_SENSOR_ACCELEROMETER_X) * G;
-  float ay = sensor_interface.get_sensor_input(port, RETRO_SENSOR_ACCELEROMETER_Y) * G;
-  float az = sensor_interface.get_sensor_input(port, RETRO_SENSOR_ACCELEROMETER_Z) * G;
-
-  // Collapsed, so a sideways remote with the dongle fitted still rotates.
-  if (wiimote_base_device(input_types[port]) == RETRO_DEVICE_WIIMOTE_SW)
-  {
-    float rx = -ay;   // rotate 90° clockwise
-    float ry =  ax;
-    ax = rx;
-    ay = ry;
-  }
-
-  // write rotated values
-  g_accel_pos[port][0] = PositivePart(ax);
-  g_accel_neg[port][0] = PositivePart(-ax);
-
-  g_accel_pos[port][1] = PositivePart(ay);
-  g_accel_neg[port][1] = PositivePart(-ay);
-
-  g_accel_pos[port][2] = PositivePart(az);
-  g_accel_neg[port][2] = PositivePart(-az);
-}
-
-void UpdateGyro(unsigned port)
-{
-  if (!sensor_enabled[port][SENSOR_GYRO] || !sensor_interface.get_sensor_input ||
-      UsesVRMotion(port))
-    return;
-
-  // rad/s about the remote's own axes: +X left, +Y back, +Z up.
-  float gx = sensor_interface.get_sensor_input(port, RETRO_SENSOR_GYROSCOPE_X);
-  float gy = sensor_interface.get_sensor_input(port, RETRO_SENSOR_GYROSCOPE_Y);
-  float gz = sensor_interface.get_sensor_input(port, RETRO_SENSOR_GYROSCOPE_Z);
-
-  if (wiimote_base_device(input_types[port]) == RETRO_DEVICE_WIIMOTE_SW)
-  {
-    float rx = -gy;   // rotate 90° clockwise
-    float ry =  gx;
-    gx = rx;
-    gy = ry;
-  }
-
-  // Split across a one-sided pair; the expression parser clamps negatives away
-  // (see SensorDevice::RegisterAll).
-  g_gyro_pos[port][0] = PositivePart(gx);
-  g_gyro_neg[port][0] = PositivePart(-gx);
-
-  g_gyro_pos[port][1] = PositivePart(gy);
-  g_gyro_neg[port][1] = PositivePart(-gy);
-
-  g_gyro_pos[port][2] = PositivePart(gz);
-  g_gyro_neg[port][2] = PositivePart(-gz);
-}
 
 void ResetControllers(const WiimoteUpdateFlags& f)
 {
@@ -948,7 +652,7 @@ void ResetControllers(const WiimoteUpdateFlags& f)
   for (int port = 0; port < port_max; port++)
     retro_set_controller_port_device(port, frontend_types[port]);
 
-  UpdateInputDescriptors();
+  libretro_input_update_descriptors();
 }
 
 void BluetoothPassthroughBind()
@@ -966,28 +670,6 @@ void BluetoothPassthroughBind()
   was_pressed = sync;
 }
 
-static int GetRetroButtonId(const char* name)
-{
-  static const struct
-  {
-    const char* name;
-    int id;
-  } buttons[] = {
-      {"A", RETRO_DEVICE_ID_JOYPAD_A},          {"B", RETRO_DEVICE_ID_JOYPAD_B},
-      {"X", RETRO_DEVICE_ID_JOYPAD_X},          {"Y", RETRO_DEVICE_ID_JOYPAD_Y},
-      {"L", RETRO_DEVICE_ID_JOYPAD_L2},         {"R", RETRO_DEVICE_ID_JOYPAD_R2},
-      {"L2", RETRO_DEVICE_ID_JOYPAD_L},         {"R2", RETRO_DEVICE_ID_JOYPAD_R},
-      {"L3", RETRO_DEVICE_ID_JOYPAD_L3},        {"R3", RETRO_DEVICE_ID_JOYPAD_R3},
-      {"Start", RETRO_DEVICE_ID_JOYPAD_START},  {"Select", RETRO_DEVICE_ID_JOYPAD_SELECT},
-  };
-  unsigned i;
-  for (i = 0; i < sizeof(buttons) / sizeof(buttons[0]); i++)
-  {
-    if (!strcmp(name, buttons[i].name))
-      return buttons[i].id;
-  }
-  return -1;
-}
 
 /* Frontend thread: each libretro device reads its inputs, or flushes its outputs. */
 static void PollDevice(ciface::Core::Device* device, void*)
@@ -1027,24 +709,11 @@ void Update()
 
   for (int i = 0; i < port_max; ++i)
   {
-    UpdateAccelerometer(i);
-    UpdateGyro(i);
+    libretro_input_update_accelerometer(i);
+    libretro_input_update_gyro(i);
   }
 
-  auto& system = Core::System::GetInstance();
-  bool gcMicEnable = Libretro::Options::GetCached<bool>(Libretro::Options::sysconf_gc::ENABLE_GAMECUBE_MIC);
-
-  if (!system.IsWii() && Libretro::Input::g_has_microphone_support && gcMicEnable)
-  {
-    const int micButtonId = GetRetroButtonId(Libretro::Options::GetCached<const char*>(
-        Libretro::Options::sysconf_gc::HOTKEY_ACTIVATE_MICROPHONE, ""));
-
-    for (int i = 0; i < 4; i++)
-    {
-      g_gc_mic_button[i] = (micButtonId >= 0) ?
-        (input_cb(i, RETRO_DEVICE_JOYPAD, 0, micButtonId) != 0) : false;
-    }
-  }
+  libretro_input_update_gc_mic_buttons();
 }
 
 /* "<mod> & <expr>", or expr alone with no modifier: active only while the modifier is held. */
@@ -1070,7 +739,7 @@ static void BindAim(ControllerEmu::ControlGroup* group, int index, const char* e
 void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned device)
 {
   // ResetControllers passes input_types[port] verbatim, dongle id and all.
-  device = wiimote_base_device(device);
+  device = libretro_input_wiimote_base_device(device);
 
   if (!f.any() || device == RETRO_DEVICE_REAL_WIIMOTE || device == RETRO_DEVICE_WIIMOTE_CC ||
     device == RETRO_DEVICE_WIIMOTE_CC_PRO)
@@ -1128,7 +797,7 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
       int i;
 
       // In VR the right controller aims the cursor too, alongside the thumbstick or mouse.
-      const bool vr_aim = Libretro::Input::UsesVRMotion(port) && irMode != 0;
+      const bool vr_aim = libretro_input_uses_vr_motion(port) && irMode != 0;
       QualifiedName(devAnalog, port, "Analog");
       QualifiedName(devPointer, port, "Pointer");
       QualifiedName(devSensor, port, "Sensor");
@@ -1318,54 +987,8 @@ void UpdateGCMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned devic
 }  // namespace Input
 }  // namespace Libretro
 
-void retro_set_input_poll(retro_input_poll_t cb)
-{
-  Libretro::Input::poll_cb = cb;
-  gbp_hle_set_input_poll(cb);
-}
 
-void retro_set_input_state(retro_input_state_t cb)
-{
-  Libretro::Input::input_cb = cb;
-  gbp_hle_set_input_state(cb);
-}
 
-/// The device the Wiimote device option puts on a Wii port, or the frontend's
-/// choice when the option leaves it to each port.
-static unsigned wii_port_device(unsigned device, bool altGCPorts)
-{
-  static const struct
-  {
-    const char* name;
-    unsigned id;
-  } devices[] = {
-      {"upright", RETRO_DEVICE_WIIMOTE},
-      {"sideways", RETRO_DEVICE_WIIMOTE_SW},
-      {"nunchuk", RETRO_DEVICE_WIIMOTE_NC},
-      {"classic", RETRO_DEVICE_WIIMOTE_CC},
-      {"classic_pro", RETRO_DEVICE_WIIMOTE_CC_PRO},
-      {"motionplus", RETRO_DEVICE_WIIMOTE_MP},
-      {"motionplus_sideways", RETRO_DEVICE_WIIMOTE_MP_SW},
-      {"motionplus_nunchuk", RETRO_DEVICE_WIIMOTE_MP_NC},
-      {"motionplus_classic", RETRO_DEVICE_WIIMOTE_MP_CC},
-      {"motionplus_classic_pro", RETRO_DEVICE_WIIMOTE_MP_CC_PRO},
-      {"real", RETRO_DEVICE_REAL_WIIMOTE},
-      {"gamecube", RETRO_DEVICE_GC_ON_WII},
-  };
-
-  const char* choice =
-      Libretro::Options::GetCached<const char*>(Libretro::Options::wiimote::DEFAULT_DEVICE, "");
-  unsigned i;
-
-  for (i = 0; i < sizeof(devices) / sizeof(devices[0]); i++)
-  {
-    // With the alternative GC ports, GameCube controllers have ports 5-8 to themselves.
-    if (!strcmp(choice, devices[i].name) && !(devices[i].id == RETRO_DEVICE_GC_ON_WII && altGCPorts))
-      return devices[i].id;
-  }
-
-  return device;
-}
 
 void retro_set_controller_port_device(unsigned port, unsigned device)
 {
@@ -1390,7 +1013,7 @@ void retro_set_controller_port_device(unsigned port, unsigned device)
   Libretro::Input::frontend_types[port] = device;
   if (system.IsWii() && port < 4 && device != RETRO_DEVICE_NONE &&
       !Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
-    device = wii_port_device(device, altGCPorts);
+    device = libretro_input_wii_port_device(device, altGCPorts);
 
   Libretro::Input::input_types[port] = device;
 
@@ -1425,83 +1048,6 @@ void retro_set_controller_port_device(unsigned port, unsigned device)
   }
 }
 
-/* Every port's descriptors and the terminator: eight ports, none with more than 32. */
-enum
-{
-  ALL_DESCS_MAX = 8 * 32 + 1
-};
-static retro_input_descriptor s_all_descs[ALL_DESCS_MAX];
-
-void UpdateInputDescriptors()
-{
-  auto& system = Core::System::GetInstance();
-  bool altGCPorts = Libretro::Options::GetCached<bool>(Libretro::Options::sysconf::ALT_GC_PORTS_ON_WII);
-  unsigned count = 0;
-
-  int port_max = (system.IsWii() && altGCPorts) ? 8 : 4;
-
-  for (int i = 0; i < port_max; i++)
-  {
-    retro_input_descriptor* desc;
-
-    // The dongle adds no buttons, so a MotionPlus id wants its twin's descriptors.
-    switch (wiimote_base_device(Libretro::Input::input_types[i]))
-    {
-    case RETRO_DEVICE_WIIMOTE_SW:
-      desc = Libretro::Input::descWiimoteSideways;
-      break;
-
-    case RETRO_DEVICE_WIIMOTE_NC:
-      desc = Libretro::Input::descWiimoteNunchuk;
-      break;
-
-    case RETRO_DEVICE_WIIMOTE_CC:
-      desc = Libretro::Input::descWiimoteCC;
-      break;
-
-    case RETRO_DEVICE_WIIMOTE_CC_PRO:
-      desc = Libretro::Input::descWiimoteCCPro;
-      break;
-
-    case RETRO_DEVICE_REAL_WIIMOTE:
-    case RETRO_DEVICE_NONE:
-      continue;
-
-    case RETRO_DEVICE_GC_ON_WII:
-      desc = Libretro::Input::descGC;
-      break;
-
-    case RETRO_DEVICE_GBA:
-      desc = Libretro::Input::descGBA;
-      break;
-
-    default:
-      if (!system.IsWii() || i > 3)
-      {
-        desc = Libretro::Input::descGC;
-      }
-      else
-      {
-        desc = Libretro::Input::descWiimote;
-      }
-      break;
-    }
-
-    for (int j = 0; desc[j].description != NULL && count < ALL_DESCS_MAX - 1; j++)
-    {
-      s_all_descs[count] = desc[j];
-      s_all_descs[count].port = i;
-      count++;
-    }
-  }
-
-  memset(&s_all_descs[count], 0, sizeof(s_all_descs[count]));
-
-  if(!Libretro::environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, s_all_descs))
-  {
-    WARN_LOG(COMMON, "RetroArch does not support RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS.");
-  }
-}
 
 void refresh_all_wiimote_flags(unsigned port, unsigned device)
 {
@@ -1750,8 +1296,8 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
 
   // Take the dongle off the id and remember it, so the branches below only see
   // the remotes they were written for.
-  const bool wantMotionPlus = wiimote_has_motion_plus(device);
-  device = wiimote_base_device(device);
+  const bool wantMotionPlus = libretro_input_wiimote_has_motion_plus(device);
+  device = libretro_input_wiimote_base_device(device);
 
   if (Wiimote::GetConfig()->ControllersNeedToBeCreated())
   {
@@ -1890,13 +1436,13 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
         wmButtons->SetControlExpression(3, "A");  // 2
       }
 
-      if (Libretro::Input::sensor_enabled[port][SENSOR_ACCELEROMETER] ||
-          Libretro::Input::sensor_enabled[port][SENSOR_GYRO])
+      if (Libretro::Input::sensor_enabled[port][LIBRETRO_INPUT_ACCELEROMETER] ||
+          Libretro::Input::sensor_enabled[port][LIBRETRO_INPUT_GYRO])
       {
         char devSensor[Libretro::Input::DEVICE_NAME_SIZE];
         Libretro::Input::QualifiedName(devSensor, port, "Sensor");
 
-        if (Libretro::Input::sensor_enabled[port][SENSOR_ACCELEROMETER])
+        if (Libretro::Input::sensor_enabled[port][LIBRETRO_INPUT_ACCELEROMETER])
         {
           // Accelerometer (6 inputs: Up, Down, Left, Right, Forward, Backward)
           // Indices must match WiimoteEmu::LoadDefaults ordering (0..5)
@@ -1920,7 +1466,7 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
         }
 
         // A sibling, not a child: nested, gyro-without-accelerometer bound neither.
-        if (Libretro::Input::sensor_enabled[port][SENSOR_GYRO])
+        if (Libretro::Input::sensor_enabled[port][LIBRETRO_INPUT_GYRO])
         {
           // Gyroscope (6 inputs: PitchUp/Down, RollLeft/Right, YawLeft/Right)
           auto* wmGyro = static_cast<ControllerEmu::IMUGyroscope*>(
@@ -2087,15 +1633,4 @@ void poll_microphone()
       gc_mic->PollLibretroMic();
     }
   }
-}
-
-bool libretro_input_uses_vr_motion(unsigned port)
-{
-  return Libretro::Input::UsesVRMotion(port);
-}
-
-void libretro_input_set_vr_motion(unsigned port, const float accel[3], const float gyro[3],
-                                  const float point[2])
-{
-  Libretro::Input::SetVRMotion(port, accel, gyro, point);
 }
