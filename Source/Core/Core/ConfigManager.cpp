@@ -268,8 +268,8 @@ void SConfig::SetElfDolID(const std::string& game_id)
 void SConfig::OnESTitleChanged()
 {
   auto& system = Core::System::GetInstance();
-  Pad::LoadConfig();
-  Keyboard::LoadConfig();
+  pad_load_config();
+  keyboard_load_config();
   if (system.IsWii() && !Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
   {
     Wiimote::LoadConfig();
@@ -301,8 +301,8 @@ void SConfig::OnTitleDirectlyBooted()
 
 void SConfig::ReloadTextures(Core::System& system)
 {
-  Pad::GenerateDynamicInputTextures();
-  Keyboard::GenerateDynamicInputTextures();
+  pad_generate_dynamic_input_textures();
+  keyboard_generate_dynamic_input_textures();
   if (system.IsWii() && !Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
   {
     Wiimote::GenerateDynamicInputTextures();
@@ -565,6 +565,11 @@ void SConfig::LoadGameIni(ini_data* ini) const
 void core_config_game_id(char* out, size_t size)
 {
   strlcpy(out, SConfig::GetInstance().GetGameID().c_str(), size);
+}
+
+void core_config_load_game_ini(ini_data* ini)
+{
+  SConfig::GetInstance().LoadGameIni(ini);
 }
 
 unsigned core_config_texture_game_ids(char* first, char* second, size_t size)

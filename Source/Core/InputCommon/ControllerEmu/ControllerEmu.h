@@ -30,7 +30,6 @@
 #include "InputCommon/ControllerEmu/ControllerEmuC.h"
 #include "InputCommon/ControllerInterface/CoreDevice.h"
 
-class InputConfig;
 
 constexpr const char* DIRECTION_UP = _trans("Up");
 constexpr const char* DIRECTION_DOWN = _trans("Down");
@@ -663,6 +662,8 @@ inline const cemu_container_ops_t ControlGroupContainer::s_ops = {
       return static_cast<const ControlGroupContainer*>(container)->GetName();
     },
     [](cemu_container_t* container) { delete static_cast<ControlGroupContainer*>(container); },
+    nullptr,
+    nullptr,
 };
 
 class AttachedController : public ControlGroupContainer
@@ -692,15 +693,17 @@ public:
 class EmulatedController : public ControlGroupContainer
 {
 public:
-  EmulatedController() { cemu_controller_init(&m_controller); }
+  EmulatedController()
+  {
+    cemu_controller_init(&m_controller);
+    ops = &s_emulated_ops;
+  }
   ~EmulatedController() override
   {
     // the groups go first: the expressions still bound hold the controller's variables
     cemu_container_deinit(this);
     cemu_controller_deinit(&m_controller);
   }
-
-  virtual InputConfig* GetConfig() const = 0;
 
   virtual void LoadDefaults() { cemu_controller_load_defaults(&m_controller, this); }
 
@@ -740,6 +743,21 @@ public:
   [[nodiscard]] static ciface::InputReadScope ReadScope() { return {}; }
 
 private:
+  static const cemu_container_ops_t s_emulated_ops;
+
   cemu_controller_t m_controller;
+};
+
+inline const cemu_container_ops_t EmulatedController::s_emulated_ops = {
+    [](const cemu_container_t* container) {
+      return static_cast<const EmulatedController*>(container)->GetName();
+    },
+    [](cemu_container_t* container) { delete static_cast<EmulatedController*>(container); },
+    [](cemu_container_t* container) {
+      return &static_cast<EmulatedController*>(container)->m_controller;
+    },
+    [](cemu_container_t* container) {
+      static_cast<EmulatedController*>(container)->LoadDefaults();
+    },
 };
 }  // namespace ControllerEmu

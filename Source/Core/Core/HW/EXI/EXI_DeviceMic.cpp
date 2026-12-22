@@ -172,7 +172,7 @@ void CEXIMic::TransferByte(u8& byte)
 
   case cmdGetStatus:
     if (pos == 0)
-      status.button = Pad::GetMicButton(slot);
+      status.button = pad_get_mic_button(slot);
 
     byte = status.U8[pos ^ 1];
 

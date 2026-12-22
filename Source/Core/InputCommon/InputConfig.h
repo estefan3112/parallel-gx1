@@ -1,71 +1,84 @@
-// Copyright 2010 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2010 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef INPUTCOMMON_INPUTCONFIG_H
+#define INPUTCOMMON_INPUTCONFIG_H
 
-#include <string>
-#include <utility>
+#include <boolean.h>
+#include <retro_common_api.h>
+#include <retro_inline.h>
 
+#include "InputCommon/ControllerEmu/ControllerEmuC.h"
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
 #include "InputCommon/DynamicInputTextureManager.h"
 
+RETRO_BEGIN_DECLS
+
 struct ini_data;
 
-namespace ControllerEmu
+/* A config holds a Wii Remote for each slot and the balance board at most */
+#define INPUT_CONFIG_MAX_CONTROLLERS 5
+
+/* The emulated controllers of one kind and the file their mappings live in */
+typedef struct input_config
 {
-class EmulatedController;
+   /* Null when not registered */
+   ciface_hook_t *hotplug_hook;
+   /* Owned, the first num_controllers of them; each one an emulated controller, its ops
+    * giving its controller state */
+   cemu_container_t *controllers[INPUT_CONFIG_MAX_CONTROLLERS];
+   int num_controllers;
+   /* Literals, kept rather than copied */
+   const char *ini_name;
+   const char *gui_name;
+   const char *profile_directory_name;
+   const char *profile_key;
+   dit_manager_t dynamic_input_textures;
+} input_config_t;
+
+/* A config of no controllers; static storage may use INPUT_CONFIG_INIT instead */
+#define INPUT_CONFIG_INIT(ini_name, gui_name, profile_directory_name, profile_key) \
+   { \
+      NULL, {NULL, NULL, NULL, NULL, NULL}, 0, ini_name, gui_name, profile_directory_name, \
+            profile_key, \
+      { \
+         NULL, 0 \
+      } \
+   }
+
+void input_config_init(input_config_t *config, const char *ini_name, const char *gui_name,
+                       const char *profile_directory_name, const char *profile_key);
+/* Unregisters, frees the controllers and the textures' configuration */
+void input_config_deinit(input_config_t *config);
+
+/* From the game's profiles, else the config file, else the defaults: true when the file had
+ * the mappings */
+bool input_config_load(input_config_t *config);
+void input_config_save(input_config_t *config);
+
+/* Takes the controller over, while there is room; frees it otherwise */
+void input_config_add(input_config_t *config, cemu_container_t *controller);
+/* Null past the controllers */
+cemu_container_t *input_config_controller(const input_config_t *config, int index);
+void input_config_clear(input_config_t *config);
+bool input_config_needs_controllers(const input_config_t *config);
+
+/* Where the user's profiles of this kind are, ending in a slash; the caller frees it */
+char *input_config_user_profile_directory_path(const input_config_t *config);
+
+/* These should be used after creating all controllers and before clearing them, respectively */
+void input_config_register_hotplug(input_config_t *config);
+void input_config_unregister_hotplug(input_config_t *config);
+
+void input_config_generate_textures_from(input_config_t *config, const struct ini_data *file);
+void input_config_generate_textures(input_config_t *config);
+
+/* An emulated controller's state, as its container's ops give it */
+static INLINE cemu_controller_t *input_config_controller_state(cemu_container_t *controller)
+{
+   return controller->ops->controller(controller);
 }
 
-class InputConfig
-{
-public:
-  // The names are kept, not copied: literals.
-  InputConfig(const char* ini_name, const char* gui_name, const char* profile_directory_name,
-              const char* profile_key);
+RETRO_END_DECLS
 
-  ~InputConfig();
-
-  bool LoadConfig();
-  void SaveConfig();
-
-  // A config holds a Wii Remote for each slot and the balance board at most
-  enum
-  {
-    MAX_CONTROLLERS = 5
-  };
-
-  template <typename T, typename... Args>
-  void CreateController(Args&&... args)
-  {
-    if (m_num_controllers < MAX_CONTROLLERS)
-      m_controllers[m_num_controllers++] = new T(std::forward<Args>(args)...);
-  }
-
-  ControllerEmu::EmulatedController* GetController(int index) const;
-  void ClearControllers();
-  bool ControllersNeedToBeCreated() const;
-
-  const char* GetGUIName() const { return m_gui_name; }
-  const char* GetProfileKey() const { return m_profile_key; }
-  const char* GetProfileDirectoryName() const { return m_profile_directory_name; }
-  std::string GetUserProfileDirectoryPath() const;
-
-  // These should be used after creating all controllers and before clearing them, respectively.
-  void RegisterHotplugCallback();
-  void UnregisterHotplugCallback();
-
-  void GenerateControllerTextures(const ini_data* file);
-  void GenerateControllerTextures();
-
-private:
-  // Null when not registered
-  ciface_hook_t* m_hotplug_event_hook = nullptr;
-  // Owned, the first m_num_controllers of them
-  ControllerEmu::EmulatedController* m_controllers[MAX_CONTROLLERS];
-  int m_num_controllers = 0;
-  const char* const m_ini_name;
-  const char* const m_gui_name;
-  const char* const m_profile_directory_name;
-  const char* const m_profile_key;
-  dit_manager_t m_dynamic_input_tex_config_manager = {nullptr, 0};
-};
+#endif

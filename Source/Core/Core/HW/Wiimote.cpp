@@ -111,7 +111,8 @@ HIDWiimote* GetHIDWiimoteSource(unsigned int index)
   switch (GetSource(index))
   {
   case WiimoteSource::Emulated:
-    hid_source = static_cast<WiimoteEmu::Wiimote*>(::Wiimote::GetConfig()->GetController(index));
+    hid_source = static_cast<WiimoteEmu::Wiimote*>(
+        input_config_controller(::Wiimote::GetConfig(), static_cast<int>(index)));
     break;
 
   case WiimoteSource::Real:
@@ -129,73 +130,74 @@ HIDWiimote* GetHIDWiimoteSource(unsigned int index)
 
 namespace Wiimote
 {
-static InputConfig s_config(WIIMOTE_INI_NAME, _trans("Wii Remote"), "Wiimote", "Wiimote");
+static input_config_t s_config =
+    INPUT_CONFIG_INIT(WIIMOTE_INI_NAME, _trans("Wii Remote"), "Wiimote", "Wiimote");
 
-InputConfig* GetConfig()
+input_config_t* GetConfig()
 {
   return &s_config;
 }
 
+// The emulated Wii Remote in the slot
+static WiimoteEmu::Wiimote* GetEmulated(int number)
+{
+  return static_cast<WiimoteEmu::Wiimote*>(input_config_controller(&s_config, number));
+}
+
 ControllerEmu::ControlGroup* GetWiimoteGroup(int number, WiimoteEmu::WiimoteGroup group)
 {
-  return static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(number))->GetWiimoteGroup(group);
+  return GetEmulated(number)->GetWiimoteGroup(group);
 }
 
 ControllerEmu::ControlGroup* GetNunchukGroup(int number, WiimoteEmu::NunchukGroup group)
 {
-  return static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(number))->GetNunchukGroup(group);
+  return GetEmulated(number)->GetNunchukGroup(group);
 }
 
 ControllerEmu::ControlGroup* GetClassicGroup(int number, WiimoteEmu::ClassicGroup group)
 {
-  return static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(number))->GetClassicGroup(group);
+  return GetEmulated(number)->GetClassicGroup(group);
 }
 
 ControllerEmu::ControlGroup* GetGuitarGroup(int number, WiimoteEmu::GuitarGroup group)
 {
-  return static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(number))->GetGuitarGroup(group);
+  return GetEmulated(number)->GetGuitarGroup(group);
 }
 
 ControllerEmu::ControlGroup* GetDrumsGroup(int number, WiimoteEmu::DrumsGroup group)
 {
-  return static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(number))->GetDrumsGroup(group);
+  return GetEmulated(number)->GetDrumsGroup(group);
 }
 
 ControllerEmu::ControlGroup* GetTurntableGroup(int number, WiimoteEmu::TurntableGroup group)
 {
-  return static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(number))
-      ->GetTurntableGroup(group);
+  return GetEmulated(number)->GetTurntableGroup(group);
 }
 
 ControllerEmu::ControlGroup* GetUDrawTabletGroup(int number, WiimoteEmu::UDrawTabletGroup group)
 {
-  return static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(number))
-      ->GetUDrawTabletGroup(group);
+  return GetEmulated(number)->GetUDrawTabletGroup(group);
 }
 
 ControllerEmu::ControlGroup* GetDrawsomeTabletGroup(int number,
                                                     WiimoteEmu::DrawsomeTabletGroup group)
 {
-  return static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(number))
-      ->GetDrawsomeTabletGroup(group);
+  return GetEmulated(number)->GetDrawsomeTabletGroup(group);
 }
 
 ControllerEmu::ControlGroup* GetTaTaConGroup(int number, WiimoteEmu::TaTaConGroup group)
 {
-  return static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(number))->GetTaTaConGroup(group);
+  return GetEmulated(number)->GetTaTaConGroup(group);
 }
 
 ControllerEmu::ControlGroup* GetShinkansenGroup(int number, WiimoteEmu::ShinkansenGroup group)
 {
-  return static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(number))
-      ->GetShinkansenGroup(group);
+  return GetEmulated(number)->GetShinkansenGroup(group);
 }
 
 void Shutdown()
 {
-  s_config.UnregisterHotplugCallback();
-
-  s_config.ClearControllers();
+  input_config_deinit(&s_config);
 
   WiimoteReal::Stop();
 
@@ -208,13 +210,13 @@ void Shutdown()
 
 void Initialize(InitializeMode init_mode)
 {
-  if (s_config.ControllersNeedToBeCreated())
+  if (input_config_needs_controllers(&s_config))
   {
     for (unsigned int i = WIIMOTE_CHAN_0; i < MAX_BBMOTES; ++i)
-      s_config.CreateController<WiimoteEmu::Wiimote>(i);
+      input_config_add(&s_config, new WiimoteEmu::Wiimote(i));
   }
 
-  s_config.RegisterHotplugCallback();
+  input_config_register_hotplug(&s_config);
 
   LoadConfig();
 
@@ -232,17 +234,17 @@ void Initialize(InitializeMode init_mode)
 void ResetAllWiimotes()
 {
   for (int i = WIIMOTE_CHAN_0; i < MAX_BBMOTES; ++i)
-    static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(i))->Reset();
+    GetEmulated(i)->Reset();
 }
 
 void LoadConfig()
 {
-  s_config.LoadConfig();
+  input_config_load(&s_config);
 }
 
 void GenerateDynamicInputTextures()
 {
-  s_config.GenerateControllerTextures();
+  input_config_generate_textures(&s_config);
 }
 
 void Resume()
@@ -266,7 +268,7 @@ void DoState(PointerWrap& p)
     if (WiimoteSource(state_wiimote_source) == WiimoteSource::Emulated)
     {
       // Sync complete state of emulated wiimotes.
-      static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(i))->DoState(p);
+      GetEmulated(i)->DoState(p);
     }
 
     if (p.IsReadMode())

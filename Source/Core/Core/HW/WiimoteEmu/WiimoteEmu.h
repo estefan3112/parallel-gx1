@@ -137,7 +137,6 @@ public:
 
   const char* GetName() const override;
 
-  InputConfig* GetConfig() const override;
 
   void LoadDefaults() override;
 

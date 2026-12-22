@@ -62,7 +62,7 @@ int CSIDevice_Keyboard::RunBuffer(u8* buffer, int request_length)
 
 KeyboardStatus CSIDevice_Keyboard::GetKeyboardStatus() const
 {
-  return Keyboard::GetStatus(m_device_number);
+  return keyboard_get_status(m_device_number);
 }
 
 DataResponse CSIDevice_Keyboard::GetData(u32& hi, u32& low)

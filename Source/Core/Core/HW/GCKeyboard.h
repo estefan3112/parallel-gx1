@@ -1,28 +1,26 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_GCKEYBOARD_H
+#define CORE_HW_GCKEYBOARD_H
 
-#include "Common/CommonTypes.h"
+#include <retro_common_api.h>
 
-class InputConfig;
-enum class KeyboardGroup;
-struct KeyboardStatus;
+#include "Core/HW/GCKeyboardEmu.h"
+#include "InputCommon/InputConfig.h"
+#include "InputCommon/KeyboardStatus.h"
 
-namespace ControllerEmu
-{
-class ControlGroup;
-}
+RETRO_BEGIN_DECLS
 
-namespace Keyboard
-{
-void Shutdown();
-void Initialize();
-void LoadConfig();
-void GenerateDynamicInputTextures();
+/* The four emulated GameCube keyboards */
+void keyboard_shutdown(void);
+void keyboard_initialize(void);
+void keyboard_load_config(void);
+void keyboard_generate_dynamic_input_textures(void);
+input_config_t *keyboard_get_config(void);
+cemu_group_t *keyboard_get_group(int port, enum gc_keyboard_group group);
+KeyboardStatus keyboard_get_status(int port);
 
-InputConfig* GetConfig();
-ControllerEmu::ControlGroup* GetGroup(int port, KeyboardGroup group);
+RETRO_END_DECLS
 
-KeyboardStatus GetStatus(int port);
-}  // namespace Keyboard
+#endif

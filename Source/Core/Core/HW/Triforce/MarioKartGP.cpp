@@ -33,7 +33,7 @@ void MarioKartGPCommon_IOAdapter::Update()
   constexpr u8 DISABLE_DEVICES = 0xff;
   io_ports->GetStatusSwitches()[0] &= DISABLE_DEVICES;
 
-  const GCPadStatus pad_status = Pad::GetStatus(0);
+  const GCPadStatus pad_status = pad_get_status(0);
 
   const auto switch_inputs = io_ports->GetSwitchInputs(0);
   // Start

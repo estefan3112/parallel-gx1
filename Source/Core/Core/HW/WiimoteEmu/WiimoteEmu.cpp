@@ -323,11 +323,6 @@ const char* Wiimote::GetName() const
   return m_name;
 }
 
-InputConfig* Wiimote::GetConfig() const
-{
-  return ::Wiimote::GetConfig();
-}
-
 ControllerEmu::ControlGroup* Wiimote::GetWiimoteGroup(WiimoteGroup group) const
 {
   switch (group)

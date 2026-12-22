@@ -50,7 +50,7 @@ void Touchscreen::Update()
   // We currently feed the touch screen from c-stick and right-trigger just to make it usable.
   // TODO: Expose it in a better way.
 
-  const auto pad_status = Pad::GetStatus(0);
+  const auto pad_status = pad_get_status(0);
 
   // For reference, the game does something like this to scale the values from 0-4095.
   // Note the offsets of 4.

@@ -10,8 +10,12 @@
 
 RETRO_BEGIN_DECLS
 
+struct ini_data;
+
 /* The running game's ID into out, cut to size */
 void core_config_game_id(char *out, size_t size);
+/* The running game's settings, its default ini then the user's, into ini */
+void core_config_load_game_ini(struct ini_data *ini);
 /* The IDs textures are looked up under, most preferred first, each cut to size: 1 or 2 */
 unsigned core_config_texture_game_ids(char *first, char *second, size_t size);
 

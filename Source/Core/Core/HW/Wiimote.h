@@ -6,7 +6,7 @@
 #include "Common/Common.h"
 #include "Common/CommonTypes.h"
 
-class InputConfig;
+typedef struct input_config input_config_t;
 class PointerWrap;
 
 namespace ControllerEmu
@@ -82,7 +82,7 @@ void Resume();
 void Pause();
 
 void DoState(PointerWrap& p);
-InputConfig* GetConfig();
+input_config_t* GetConfig();
 ControllerEmu::ControlGroup* GetWiimoteGroup(int number, WiimoteEmu::WiimoteGroup group);
 ControllerEmu::ControlGroup* GetNunchukGroup(int number, WiimoteEmu::NunchukGroup group);
 ControllerEmu::ControlGroup* GetClassicGroup(int number, WiimoteEmu::ClassicGroup group);

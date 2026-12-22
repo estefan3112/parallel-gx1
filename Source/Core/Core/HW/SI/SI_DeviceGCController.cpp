@@ -138,7 +138,7 @@ u32 CSIDevice_GCController::MapPadStatus(const GCPadStatus& pad_status)
 
 GCPadStatus CSIDevice_GCController::GetPadStatusDefault()
 {
-  GCPadStatus pad_status = Pad::GetStatus(m_device_number);
+  GCPadStatus pad_status = pad_get_status(m_device_number);
 
   // Our GCAdapter code sets PAD_GET_ORIGIN when a new device has been connected.
   // Watch for this to calibrate real controllers on connection.

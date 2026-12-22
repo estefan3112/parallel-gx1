@@ -1,56 +1,33 @@
-// Copyright 2021 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2021 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_GBAPADEMU_H
+#define CORE_HW_GBAPADEMU_H
 
-#include "Common/Common.h"
+#include <boolean.h>
+#include <retro_common_api.h>
 
-#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmuC.h"
+#include "InputCommon/GCPadStatus.h"
 
-struct GCPadStatus;
+RETRO_BEGIN_DECLS
 
-namespace ControllerEmu
+enum gba_pad_group
 {
-class Buttons;
-}  // namespace ControllerEmu
-
-enum class GBAPadGroup
-{
-  DPad,
-  Buttons
+   GBA_PAD_GROUP_DPAD,
+   GBA_PAD_GROUP_BUTTONS
 };
 
-class GBAPad : public ControllerEmu::EmulatedController
-{
-public:
-  explicit GBAPad(unsigned int index);
-  GCPadStatus GetInput();
-  void SetReset(bool reset);
+/* An emulated GBA's buttons, named "GBA<index + 1>" in config files; freed through its ops'
+ * destroy */
+cemu_container_t *gba_pad_new(unsigned index);
 
-  const char* GetName() const override;
+/* Its buttons as a GameCube controller's, X held for a reset asked for since the last call */
+GCPadStatus gba_pad_get_input(cemu_container_t *pad);
+void gba_pad_set_reset(cemu_container_t *pad, bool reset);
+/* Null for no such group */
+cemu_group_t *gba_pad_get_group(cemu_container_t *pad, enum gba_pad_group group);
 
-  InputConfig* GetConfig() const override;
+RETRO_END_DECLS
 
-  ControllerEmu::ControlGroup* GetGroup(GBAPadGroup group) const;
-
-  void LoadDefaults() override;
-
-  static constexpr const char* BUTTONS_GROUP = _trans("Buttons");
-  static constexpr const char* DPAD_GROUP = _trans("D-Pad");
-
-  static constexpr const char* B_BUTTON = "B";
-  static constexpr const char* A_BUTTON = "A";
-  static constexpr const char* L_BUTTON = "L";
-  static constexpr const char* R_BUTTON = "R";
-  static constexpr const char* SELECT_BUTTON = _trans("SELECT");
-  static constexpr const char* START_BUTTON = _trans("START");
-
-private:
-  ControllerEmu::Buttons* m_buttons;
-  ControllerEmu::Buttons* m_dpad;
-  bool m_reset_pending;
-
-  const unsigned int m_index;
-  // The name in config files
-  char m_name[16];
-};
+#endif

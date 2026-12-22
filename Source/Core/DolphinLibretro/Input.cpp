@@ -19,10 +19,8 @@
 #include "Core/HW/EXI/EXI_Device.h"
 #include "Core/HW/EXI/EXI_DeviceMic.h"
 #include "Core/HW/GBAPad.h"
-#include "Core/HW/GBAPadEmu.h"
 #include "Core/HW/GCKeyboard.h"
 #include "Core/HW/GCPad.h"
-#include "Core/HW/GCPadEmu.h"
 #include "Core/HW/SI/SI.h"
 #include "Core/HW/SI/SI_Device.h"
 #include "Core/HW/Wiimote.h"
@@ -92,16 +90,24 @@ static void QualifiedName(char* out, unsigned port, const char* device_name)
 }
 
 /* Sets control index of group to the expression fmt formats. */
-static void Bind(ControllerEmu::ControlGroup* group, int index, const char* fmt, ...)
+static void Bind(cemu_group_t* group, int index, const char* fmt, ...)
     DOLPHIN_PRINTF_ATTR(3, 4);
-static void Bind(ControllerEmu::ControlGroup* group, int index, const char* fmt, ...)
+static void Bind(cemu_group_t* group, int index, const char* fmt, ...)
 {
   char expression[EXPRESSION_SIZE];
   va_list args;
   va_start(args, fmt);
   vsnprintf(expression, sizeof(expression), fmt, args);
   va_end(args);
-  group->SetControlExpression(index, expression);
+  cemu_group_set_control_expression(group, index, expression);
+}
+
+/* The controller's default device, from "source/cid/name" */
+static void SetDefaultDevice(cemu_controller_t* controller, const char* device)
+{
+  ciface_device_qualifier_t devq;
+  ciface_qualifier_from_string(&devq, device, strlen(device));
+  cemu_controller_set_default_device(controller, &devq);
 }
 
 static void AddDevicesForPort(unsigned port)
@@ -144,9 +150,9 @@ void Init()
   libretro_input_add_keyboard_device();
 
   gc_adapter_init();
-  Pad::Initialize();
-  Pad::InitializeGBA();
-  Keyboard::Initialize();
+  pad_initialize();
+  pad_initialize_gba();
+  keyboard_initialize();
 
   port_max = (Core::System::GetInstance().IsWii() &&
     Libretro::Options::GetCached<int>(Libretro::Options::sysconf::ALT_GC_PORTS_ON_WII)) ? 8 : 4;
@@ -346,7 +352,7 @@ void Shutdown()
 #endif
   for (int i = 0; i < port_max; ++i)
   {
-    Pad::ResetRumble(i);
+    pad_reset_rumble(i);
 
     // Was crossed over and hardcoded to port 0, leaving sensors running.
     // A port driven by a VR controller never turned the frontend's sensors on.
@@ -365,8 +371,9 @@ void Shutdown()
   s_vr_motion = false;
 
   s_ports_ready = false;
-  Keyboard::Shutdown();
-  Pad::Shutdown();
+  keyboard_shutdown();
+  pad_shutdown_gba();
+  pad_shutdown();
   ciface_shutdown();
 
   rumble.set_rumble_state = nullptr;
@@ -482,7 +489,8 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
   if (((!system.IsWii() || !altGCPorts) && port > 3) || port > 7)
     return;
 
-  WiimoteEmu::Wiimote* wm = (WiimoteEmu::Wiimote*)Wiimote::GetConfig()->GetController(port);
+  WiimoteEmu::Wiimote* wm =
+      static_cast<WiimoteEmu::Wiimote*>(input_config_controller(Wiimote::GetConfig(), port));
 
   // IR‑related updates
   if (f.irModifier ||
@@ -689,7 +697,7 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
 
     bool saveOrLoad = Libretro::Options::GetCached<bool>(Libretro::Options::retroarch_core::SAVE_LOAD_SETTINGS);
     if (!saveOrLoad)
-      ::Wiimote::GetConfig()->SaveConfig();
+      input_config_save(::Wiimote::GetConfig());
   }
 }
 
@@ -705,13 +713,12 @@ void UpdateGCMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned devic
 
   if (f.gcMicBtn && Libretro::Input::g_has_microphone_support)
   {
-    GCPad* gcPad = (GCPad*)Pad::GetConfig()->GetController(port > 3 ? port - 4 : port);
-    ControllerEmu::ControlGroup* gcMic = gcPad->GetGroup(PadGroup::Mic);
+    cemu_group_t* gcMic = pad_get_group(port > 3 ? port - 4 : port, GC_PAD_GROUP_MIC);
     const char* gcMicButton = Libretro::Options::GetCached<const char*>(
         Libretro::Options::sysconf_gc::HOTKEY_ACTIVATE_MICROPHONE, "");
 
     if (*gcMicButton)
-      gcMic->SetControlExpression(0, gcMicButton);
+      cemu_group_set_control_expression(gcMic, 0, gcMicButton);
   }
 }
 
@@ -811,16 +818,15 @@ static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned
     return nullptr;
 
   WiimoteEmu::Wiimote* wm =
-      (WiimoteEmu::Wiimote*)Wiimote::GetConfig()->GetController(port);
+      static_cast<WiimoteEmu::Wiimote*>(input_config_controller(Wiimote::GetConfig(), port));
 
   // Rebuild devJoypad here so SetDefaultDevice is always called inside this
   // function, before UpdateReferences, regardless of which load path fires.
   char devJoypad[Libretro::Input::DEVICE_NAME_SIZE];
   Libretro::Input::QualifiedName(devJoypad, port, "Joypad");
 
-  const std::string profile_directory = ::Wiimote::GetConfig()->GetUserProfileDirectoryPath();
   char profile_key[64];
-  snprintf(profile_key, sizeof(profile_key), "%sProfile%u", ::Wiimote::GetConfig()->GetProfileKey(),
+  snprintf(profile_key, sizeof(profile_key), "%sProfile%u", ::Wiimote::GetConfig()->profile_key,
            static_cast<unsigned>(port + 1));
 
   // Step 1: game ini [Controls] WiimoteProfile{n} -> Profiles/Wiimote/<name>.ini [Profile]
@@ -836,7 +842,10 @@ static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned
   {
     path_list_t profiles;
     path_list_init(&profiles);
-    input_profile_list_from_setting(profile_setting, profile_directory.c_str(), &profiles);
+    char* const profile_directory =
+        input_config_user_profile_directory_path(::Wiimote::GetConfig());
+    input_profile_list_from_setting(profile_setting, profile_directory, &profiles);
+    free(profile_directory);
     ini_data_free(&game_ini);
     if (profiles.count)
     {
@@ -851,7 +860,7 @@ static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned
         wm->SetDefaultDevice(devJoypad);
         wm->UpdateReferences();
         refresh_all_wiimote_flags(port, device);
-        ::Wiimote::GetConfig()->SaveConfig();
+        input_config_save(::Wiimote::GetConfig());
         return wm;  // Per-game profile loaded
       }
       ini_data_free(&profile_ini);
@@ -879,7 +888,7 @@ static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned
       wm->SetDefaultDevice(devJoypad);
       wm->UpdateReferences();
       refresh_all_wiimote_flags(port, device);
-      ::Wiimote::GetConfig()->SaveConfig();
+      input_config_save(::Wiimote::GetConfig());
       return wm;  // WiimoteNew.ini loaded
     }
   }
@@ -918,24 +927,26 @@ void retro_set_controller_port_device_gc(unsigned port, unsigned device)
   Config::SetBaseOrCurrent(Config::GetInfoForSIDevice(port > 3 ? port - 4 : port),
     system.IsTriforce() ? SerialInterface::SIDEVICE_AM_BASEBOARD : SerialInterface::SIDEVICE_GC_CONTROLLER);
 
-  GCPad* gcPad = (GCPad*)Pad::GetConfig()->GetController(port > 3 ? port - 4 : port);
+  const int gcPort = port > 3 ? port - 4 : port;
+  cemu_container_t* const gcPad = input_config_controller(pad_get_config(), gcPort);
+  cemu_controller_t* const gcState = input_config_controller_state(gcPad);
   // load an empty inifile section, clears everything
   {
     ini_section sec;
     ini_section_init(&sec);
-    gcPad->LoadConfig(&sec);
+    cemu_controller_load(gcState, gcPad, &sec);
     ini_section_clear(&sec);
   }
-  gcPad->SetDefaultDevice(devJoypad);
+  Libretro::Input::SetDefaultDevice(gcState, devJoypad);
 
-  ControllerEmu::ControlGroup* gcButtons = gcPad->GetGroup(PadGroup::Buttons);
-  ControllerEmu::ControlGroup* gcMainStick = gcPad->GetGroup(PadGroup::MainStick);
-  ControllerEmu::ControlGroup* gcCStick = gcPad->GetGroup(PadGroup::CStick);
-  ControllerEmu::ControlGroup* gcDPad = gcPad->GetGroup(PadGroup::DPad);
-  ControllerEmu::ControlGroup* gcTriggers = gcPad->GetGroup(PadGroup::Triggers);
-  ControllerEmu::ControlGroup* gcRumble = gcPad->GetGroup(PadGroup::Rumble);
-  ControllerEmu::ControlGroup* gcOptions = gcPad->GetGroup(PadGroup::Options);
-  ControllerEmu::ControlGroup* gcTriforce = gcPad->GetGroup(PadGroup::Triforce);
+  cemu_group_t* gcButtons = pad_get_group(gcPort, GC_PAD_GROUP_BUTTONS);
+  cemu_group_t* gcMainStick = pad_get_group(gcPort, GC_PAD_GROUP_MAIN_STICK);
+  cemu_group_t* gcCStick = pad_get_group(gcPort, GC_PAD_GROUP_C_STICK);
+  cemu_group_t* gcDPad = pad_get_group(gcPort, GC_PAD_GROUP_DPAD);
+  cemu_group_t* gcTriggers = pad_get_group(gcPort, GC_PAD_GROUP_TRIGGERS);
+  cemu_group_t* gcRumble = pad_get_group(gcPort, GC_PAD_GROUP_RUMBLE);
+  cemu_group_t* gcOptions = pad_get_group(gcPort, GC_PAD_GROUP_OPTIONS);
+  cemu_group_t* gcTriforce = pad_get_group(gcPort, GC_PAD_GROUP_TRIFORCE);
 
   if (Libretro::Input::g_has_microphone_support)
   {
@@ -944,12 +955,12 @@ void retro_set_controller_port_device_gc(unsigned port, unsigned device)
     Libretro::Input::UpdateGCMappings(f, port, device);
   }
 
-  gcButtons->SetControlExpression(0, "A");                          // A
-  gcButtons->SetControlExpression(1, "B");                          // B
-  gcButtons->SetControlExpression(2, "X");                          // X
-  gcButtons->SetControlExpression(3, "Y");                          // Y
-  gcButtons->SetControlExpression(4, "R");                          // Z
-  gcButtons->SetControlExpression(5, "Start");                      // Start
+  cemu_group_set_control_expression(gcButtons, 0, "A");                          // A
+  cemu_group_set_control_expression(gcButtons, 1, "B");                          // B
+  cemu_group_set_control_expression(gcButtons, 2, "X");                          // X
+  cemu_group_set_control_expression(gcButtons, 3, "Y");                          // Y
+  cemu_group_set_control_expression(gcButtons, 4, "R");                          // Z
+  cemu_group_set_control_expression(gcButtons, 5, "Start");                      // Start
   Libretro::Input::Bind(gcMainStick, 0, "`%s:Y0-`", devAnalog);  // Up
   Libretro::Input::Bind(gcMainStick, 1, "`%s:Y0+`", devAnalog);  // Down
   Libretro::Input::Bind(gcMainStick, 2, "`%s:X0-`", devAnalog);  // Left
@@ -958,39 +969,40 @@ void retro_set_controller_port_device_gc(unsigned port, unsigned device)
   Libretro::Input::Bind(gcCStick, 1, "`%s:Y1+`", devAnalog);     // Down
   Libretro::Input::Bind(gcCStick, 2, "`%s:X1-`", devAnalog);     // Left
   Libretro::Input::Bind(gcCStick, 3, "`%s:X1+`", devAnalog);     // Right
-  gcDPad->SetControlExpression(0, "Up");                            // Up
-  gcDPad->SetControlExpression(1, "Down");                          // Down
-  gcDPad->SetControlExpression(2, "Left");                          // Left
-  gcDPad->SetControlExpression(3, "Right");                         // Right
+  cemu_group_set_control_expression(gcDPad, 0, "Up");                            // Up
+  cemu_group_set_control_expression(gcDPad, 1, "Down");                          // Down
+  cemu_group_set_control_expression(gcDPad, 2, "Left");                          // Left
+  cemu_group_set_control_expression(gcDPad, 3, "Right");                         // Right
   Libretro::Input::Bind(gcTriggers, 0, "`%s:Trigger0+`|(L2&!`%s:Trigger0+`)", devAnalog,
                         devAnalog);  // L-trigger Full Press
   Libretro::Input::Bind(gcTriggers, 1, "`%s:Trigger1+`|(R2&!`%s:Trigger1+`)", devAnalog,
                         devAnalog);                                        // R-trigger Full Press
   Libretro::Input::Bind(gcTriggers, 2, "`%s:Trigger0+`|L3", devAnalog);  // L-trigger Soft Press
   Libretro::Input::Bind(gcTriggers, 3, "`%s:Trigger1+`|R3", devAnalog);  // R-trigger Soft Press
-  gcTriforce->SetControlExpression(0, "L");  // Test
-  gcTriforce->SetControlExpression(1, "L3&R3"); // Service
-  gcTriforce->SetControlExpression(2, "Select"); // Coin
+  cemu_group_set_control_expression(gcTriforce, 0, "L");  // Test
+  cemu_group_set_control_expression(gcTriforce, 1, "L3&R3"); // Service
+  cemu_group_set_control_expression(gcTriforce, 2, "Select"); // Coin
 
   bool enableRumble = Libretro::Options::GetCached<bool>(Libretro::Options::sysconf::ENABLE_RUMBLE);
   if (enableRumble)
-    gcRumble->SetControlExpression(0, "Rumble");
+    cemu_group_set_control_expression(gcRumble, 0, "Rumble");
   cemu_numeric_setting_set_value(gcOptions->numeric_settings[0], true);  // Always Connected
 
-  gcPad->UpdateReferences();
+  cemu_controller_update_references(gcState, gcPad);
 
   bool saveOrLoad = Libretro::Options::GetCached<bool>(Libretro::Options::retroarch_core::SAVE_LOAD_SETTINGS);
   if (!saveOrLoad)
-    return Pad::GetConfig()->SaveConfig();
+    input_config_save(pad_get_config());
 }
 
 /* The emulated GBA on the link cable: its buttons on the port's RetroPad. */
 static void retro_set_controller_port_device_gba(unsigned port)
 {
   char devJoypad[Libretro::Input::DEVICE_NAME_SIZE];
-  GBAPad* gbaPad;
-  ControllerEmu::ControlGroup* gbaButtons;
-  ControllerEmu::ControlGroup* gbaDPad;
+  cemu_container_t* gbaPad;
+  cemu_controller_t* gbaState;
+  cemu_group_t* gbaButtons;
+  cemu_group_t* gbaDPad;
   ini_section sec;
 
   /* the SI puts the GBA on the port on the CPU thread, as it polls */
@@ -998,27 +1010,28 @@ static void retro_set_controller_port_device_gba(unsigned port)
                            SerialInterface::SIDEVICE_GC_GBA_EMULATED);
 
   Libretro::Input::QualifiedName(devJoypad, port, "Joypad");
-  gbaPad = (GBAPad*)Pad::GetGBAConfig()->GetController(port);
+  gbaPad = input_config_controller(pad_get_gba_config(), port);
+  gbaState = input_config_controller_state(gbaPad);
   // load an empty inifile section, clears everything
   ini_section_init(&sec);
-  gbaPad->LoadConfig(&sec);
+  cemu_controller_load(gbaState, gbaPad, &sec);
   ini_section_clear(&sec);
-  gbaPad->SetDefaultDevice(devJoypad);
+  Libretro::Input::SetDefaultDevice(gbaState, devJoypad);
 
-  gbaButtons = gbaPad->GetGroup(GBAPadGroup::Buttons);
-  gbaDPad = gbaPad->GetGroup(GBAPadGroup::DPad);
-  gbaButtons->SetControlExpression(0, "B");       // B
-  gbaButtons->SetControlExpression(1, "A");       // A
-  gbaButtons->SetControlExpression(2, "L2");      // L, the RetroPad's L
-  gbaButtons->SetControlExpression(3, "R2");      // R, the RetroPad's R
-  gbaButtons->SetControlExpression(4, "Select");  // Select
-  gbaButtons->SetControlExpression(5, "Start");   // Start
-  gbaDPad->SetControlExpression(0, "Up");
-  gbaDPad->SetControlExpression(1, "Down");
-  gbaDPad->SetControlExpression(2, "Left");
-  gbaDPad->SetControlExpression(3, "Right");
+  gbaButtons = pad_get_gba_group(port, GBA_PAD_GROUP_BUTTONS);
+  gbaDPad = pad_get_gba_group(port, GBA_PAD_GROUP_DPAD);
+  cemu_group_set_control_expression(gbaButtons, 0, "B");       // B
+  cemu_group_set_control_expression(gbaButtons, 1, "A");       // A
+  cemu_group_set_control_expression(gbaButtons, 2, "L2");      // L, the RetroPad's L
+  cemu_group_set_control_expression(gbaButtons, 3, "R2");      // R, the RetroPad's R
+  cemu_group_set_control_expression(gbaButtons, 4, "Select");  // Select
+  cemu_group_set_control_expression(gbaButtons, 5, "Start");   // Start
+  cemu_group_set_control_expression(gbaDPad, 0, "Up");
+  cemu_group_set_control_expression(gbaDPad, 1, "Down");
+  cemu_group_set_control_expression(gbaDPad, 2, "Left");
+  cemu_group_set_control_expression(gbaDPad, 3, "Right");
 
-  gbaPad->UpdateReferences();
+  cemu_controller_update_references(gbaState, gbaPad);
 }
 
 void retro_set_controller_port_device_wii(unsigned port, unsigned device)
@@ -1035,7 +1048,7 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
   const bool wantMotionPlus = libretro_input_wiimote_has_motion_plus(device);
   device = libretro_input_wiimote_base_device(device);
 
-  if (Wiimote::GetConfig()->ControllersNeedToBeCreated())
+  if (input_config_needs_controllers(Wiimote::GetConfig()))
   {
     WARN_LOG(COMMON, "No controllers have been created yet");
     return;
@@ -1057,7 +1070,7 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
     return;
 
   // nothing found — start fresh and apply hard-coded defaults
-  wm = (WiimoteEmu::Wiimote*)Wiimote::GetConfig()->GetController(port);
+  wm = static_cast<WiimoteEmu::Wiimote*>(input_config_controller(Wiimote::GetConfig(), port));
 
   // load an empty inifile section, clears everything
   {
@@ -1324,7 +1337,7 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
   wm->UpdateReferences();
   bool saveOrLoad = Libretro::Options::GetCached<bool>(Libretro::Options::retroarch_core::SAVE_LOAD_SETTINGS);
   if (!saveOrLoad)
-    ::Wiimote::GetConfig()->SaveConfig();
+    input_config_save(::Wiimote::GetConfig());
 }
 
 void poll_microphone()

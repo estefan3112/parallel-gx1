@@ -598,7 +598,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextureManager.c \
 	$(CORE_DIR)/Source/Core/InputCommon/GCAdapter.c \
 	$(CORE_DIR)/Source/Core/InputCommon/ImageOperations.c \
-	$(CORE_DIR)/Source/Core/InputCommon/InputConfig.cpp \
+	$(CORE_DIR)/Source/Core/InputCommon/InputConfig.c \
 	$(CORE_DIR)/Source/Core/InputCommon/InputProfile.c \
 	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/StickGate.c \
 	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/ControlGroup.c \
@@ -704,17 +704,17 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceMemoryCard.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceModem.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GBAPad.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GBAPadEmu.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GCKeyboard.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GCKeyboardEmu.cpp \
+	$(CORE_DIR)/Source/Core/Core/HW/GBAPad.c \
+	$(CORE_DIR)/Source/Core/Core/HW/GBAPadEmu.c \
+	$(CORE_DIR)/Source/Core/Core/HW/GCKeyboard.c \
+	$(CORE_DIR)/Source/Core/Core/HW/GCKeyboardEmu.c \
 	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCIFile.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCMemcard.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCMemcardDirectory.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCMemcardRaw.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCMemcardUtils.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GCPad.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GCPadEmu.cpp \
+	$(CORE_DIR)/Source/Core/Core/HW/GCPad.c \
+	$(CORE_DIR)/Source/Core/Core/HW/GCPadEmu.c \
 	$(CORE_DIR)/Source/Core/Core/HW/GPFifo.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/HSP/HSP_Device.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/HSP/HSP_DeviceGBPlayer.cpp \

@@ -166,7 +166,7 @@ void Common_IOAdapter::Update()
     if (si_device_type(&m_system.GetSerialInterface(), i) != SerialInterface::SIDEVICE_AM_BASEBOARD)
       continue;
 
-    const GCPadStatus pad_status = Pad::GetStatus(i);
+    const GCPadStatus pad_status = pad_get_status(i);
 
     // Test button
     if (pad_status.switches & SWITCH_TEST)
@@ -201,7 +201,7 @@ void VirtuaStriker3_IOAdapter::Update()
   for (int i = 0; i != IOPorts::PLAYER_COUNT; ++i)
   {
     const auto switch_inputs = io_ports->GetSwitchInputs(i);
-    const GCPadStatus pad_status = Pad::GetStatus(i);
+    const GCPadStatus pad_status = pad_get_status(i);
 
     // Start
     if (pad_status.button & PAD_BUTTON_START)
@@ -271,7 +271,7 @@ void VirtuaStriker4Common_IOAdapter::Update()
     // Bit 0x20 of each player's 2nd byte is some kind of "eject" sensor.
     Common::SetBit(switch_inputs[1], 5, m_card_readers[i]->IsEjecting());
 
-    const GCPadStatus pad_status = Pad::GetStatus(i);
+    const GCPadStatus pad_status = pad_get_status(i);
 
     // Start
     if (pad_status.button & PAD_BUTTON_START)
@@ -351,7 +351,7 @@ void GekitouProYakyuu_IOAdapter::Update()
     // Bit 0x40 of each player's 2nd byte is a card presence switch.
     Common::SetBit(switch_inputs[1], 6, m_card_readers[i]->IsCardPresent());
 
-    const GCPadStatus pad_status = Pad::GetStatus(i);
+    const GCPadStatus pad_status = pad_get_status(i);
 
     // Start
     if (pad_status.button & PAD_BUTTON_START)
@@ -408,7 +408,7 @@ void KeyOfAvalon_IOAdapter::Update()
     m_card_reader->InsertCard();
 
   const auto switch_inputs = GetIOPorts()->GetSwitchInputs(0);
-  const GCPadStatus pad_status = Pad::GetStatus(0);
+  const GCPadStatus pad_status = pad_get_status(0);
 
   // Debug On
   if (pad_status.button & PAD_BUTTON_START)

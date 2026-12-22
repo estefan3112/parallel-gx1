@@ -4,12 +4,14 @@
 #ifndef INPUTCOMMON_CONTROLLEREMU_CONTROLLEREMUC_H
 #define INPUTCOMMON_CONTROLLEREMU_CONTROLLEREMUC_H
 
+#include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 
 #include <boolean.h>
 #include <retro_atomic.h>
 #include <retro_common_api.h>
+#include <retro_inline.h>
 
 #include "Common/IniData.h"
 #include "Common/Matrix.h"
@@ -185,6 +187,7 @@ enum cemu_default_value
 
 typedef struct cemu_container cemu_container_t;
 typedef struct cemu_group cemu_group_t;
+typedef struct cemu_controller cemu_controller_t;
 
 typedef struct cemu_cursor_state
 {
@@ -327,6 +330,10 @@ void cemu_group_init(cemu_group_t *group, const char *name, const char *ui_name,
 void cemu_group_deinit(cemu_group_t *group);
 /* Frees the group through its destroy, or as cemu_group_new made it */
 void cemu_group_free(cemu_group_t *group);
+/* Storage for a group a typed init makes; then cemu_group_adopt */
+cemu_group_t *cemu_group_alloc(void);
+/* The group, made in cemu_group_alloc's storage, now freed by cemu_group_free */
+cemu_group_t *cemu_group_adopt(cemu_group_t *group);
 
 /* The names are literals the controls lend */
 void cemu_group_add_input(cemu_group_t *group, enum cemu_translatability translate,
@@ -468,6 +475,11 @@ typedef struct cemu_container_ops
    const char *(*name)(const cemu_container_t *container);
    /* Frees the container, made by whoever made it */
    void (*destroy)(cemu_container_t *container);
+   /* A controller's state beside its groups; null for an attachment */
+   cemu_controller_t *(*controller)(cemu_container_t *container);
+   /* Sets a controller's defaults: its groups cleared and its own default bindings; null for
+    * none beyond the clearing */
+   void (*load_defaults)(cemu_container_t *container);
 } cemu_container_ops_t;
 
 /* Groups under one name: a controller, or an attachment of one */
@@ -501,7 +513,7 @@ void cemu_attachments_set_selected(cemu_group_t *group, uint32_t value);
 
 /* What an emulated controller keeps beside its groups: its default device and its bindings'
  * variables. The controller's container of groups is passed beside it. */
-typedef struct cemu_controller
+struct cemu_controller
 {
    /* Only touched by the thread doing a rebind */
    expr_variables_t expression_vars;
@@ -509,7 +521,7 @@ typedef struct cemu_controller
    retro_atomic_int_t default_device_is_connected;
    retro_atomic_int_t rebind_requested;
    retro_atomic_int_t rebinding;
-} cemu_controller_t;
+};
 
 void cemu_controller_init(cemu_controller_t *controller);
 void cemu_controller_deinit(cemu_controller_t *controller);
@@ -526,8 +538,19 @@ void cemu_controller_load(cemu_controller_t *controller, cemu_container_t *group
                           struct ini_section *section);
 void cemu_controller_save(cemu_controller_t *controller, cemu_container_t *groups,
                           struct ini_section *section);
+/* A state in [-1, 1] onto a byte: -1 to neg_1, 0 to zero, 1 to pos_1, rounded half away from
+ * zero, a value past them wrapping as a cast would */
+static INLINE uint8_t cemu_map_float_u8(double input, uint8_t zero, uint8_t neg_1, uint8_t pos_1)
+{
+   if (input > 0)
+      return (uint8_t)llround((pos_1 - zero) * input + zero);
+   return (uint8_t)llround((zero - neg_1) * input + zero);
+}
+
 /* Every group cleared, and the first device as the default one */
 void cemu_controller_load_defaults(cemu_controller_t *controller, cemu_container_t *groups);
+/* A controller's own defaults: through its load_defaults, or cleared as above */
+void cemu_container_load_defaults(cemu_container_t *container);
 
 RETRO_END_DECLS
 

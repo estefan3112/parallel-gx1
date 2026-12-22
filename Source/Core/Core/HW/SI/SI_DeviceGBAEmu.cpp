@@ -119,7 +119,7 @@ int CSIDevice_GBAEmu::TransferInterval()
 
 DataResponse CSIDevice_GBAEmu::GetData(u32& hi, u32& low)
 {
-  GCPadStatus pad_status = Pad::GetGBAStatus(m_device_number);
+  GCPadStatus pad_status = pad_get_gba_status(m_device_number);
 
   static const PadButton buttons_map[10] = {
       PadButton::PAD_BUTTON_A,      // A

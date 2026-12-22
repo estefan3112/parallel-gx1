@@ -61,6 +61,6 @@ void CSIDevice_GCController::Rumble(int pad_num, ControlState strength, SIDevice
   if (device == SIDEVICE_WIIU_ADAPTER)
     gc_adapter_output(pad_num, static_cast<u8>(strength));
   else if (SIDevice_IsGCController(device))
-    Pad::Rumble(pad_num, strength);
+    pad_rumble(pad_num, strength);
 }
 }  // namespace SerialInterface

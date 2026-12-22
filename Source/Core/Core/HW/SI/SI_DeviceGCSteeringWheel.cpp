@@ -116,11 +116,11 @@ void CSIDevice_GCSteeringWheel::SendCommand(u32 command, u8 poll)
       {
         // Map 0..256 to -1.0..1.0
         const ControlState mapped_strength = strength / 128.0 - 1;
-        Pad::Rumble(pad_num, mapped_strength);
+        pad_rumble(pad_num, mapped_strength);
         break;
       }
       case ForceCommandType::MotorOff:
-        Pad::Rumble(pad_num, 0);
+        pad_rumble(pad_num, 0);
         break;
       default:
         WARN_LOG(SERIALINTERFACE, "Unknown CMD_FORCE type %d", int(type));

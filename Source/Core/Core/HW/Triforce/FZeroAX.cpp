@@ -26,7 +26,7 @@ void FZeroAXCommon_IOAdapter::Update()
   // Required for booting via Sega Boot.
   io_ports->GetStatusSwitches()[0] &= ~0x20u;
 
-  const GCPadStatus pad_status = Pad::GetStatus(0);
+  const GCPadStatus pad_status = pad_get_status(0);
 
   const auto switch_inputs_0 = io_ports->GetSwitchInputs(0);
   // Start

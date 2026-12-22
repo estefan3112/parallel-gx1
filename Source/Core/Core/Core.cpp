@@ -197,10 +197,10 @@ bool Init(Core::System& system, BootParameters* boot)
 static void ResetRumble()
 {
   gc_adapter_reset_rumble();
-  if (!Pad::IsInitialized())
+  if (!pad_is_initialized())
     return;
   for (int i = 0; i < 4; ++i)
-    Pad::ResetRumble(i);
+    pad_reset_rumble(i);
 }
 
 // Called from GUI thread
@@ -470,9 +470,9 @@ void EmuThread(Core::System& system, BootParameters* boot)
 
   ASSERT(ciface_is_init());
 
-  Pad::LoadConfig();
-  Pad::LoadGBAConfig();
-  Keyboard::LoadConfig();
+  pad_load_config();
+  pad_load_gba_config();
+  keyboard_load_config();
 
   BootSessionData boot_session_data = std::move(boot->boot_session_data);
 

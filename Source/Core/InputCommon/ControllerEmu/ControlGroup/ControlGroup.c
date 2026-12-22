@@ -75,6 +75,20 @@ cemu_group_t *cemu_group_new(const char *name, const char *ui_name, enum cemu_gr
    return group;
 }
 
+cemu_group_t *cemu_group_alloc(void)
+{
+   cemu_group_t *const group = (cemu_group_t *)malloc(sizeof(*group));
+   if (!group)
+      abort();
+   return group;
+}
+
+cemu_group_t *cemu_group_adopt(cemu_group_t *group)
+{
+   group->destroy = free_group;
+   return group;
+}
+
 void cemu_group_free(cemu_group_t *group)
 {
    if (group)
@@ -1077,4 +1091,12 @@ void cemu_controller_load_defaults(cemu_controller_t *controller, cemu_container
 
    if (ciface_get_default_device(&default_device))
       cemu_controller_set_default_device(controller, &default_device);
+}
+
+void cemu_container_load_defaults(cemu_container_t *container)
+{
+   if (container->ops->load_defaults)
+      container->ops->load_defaults(container);
+   else
+      cemu_controller_load_defaults(container->ops->controller(container), container);
 }
