@@ -3,6 +3,8 @@
 
 #include <stdlib.h>
 
+#include <file/file_path.h>
+
 #include "Common/RFile.h"
 
 /* fopen() modes in filestream's terms */
@@ -54,6 +56,9 @@ static RFILE *rfile_open_hinted(const char *path, const char *mode, bool bulk)
       : access == RETRO_VFS_FILE_ACCESS_READ ? RETRO_VFS_FILE_ACCESS_HINT_FREQUENT_ACCESS
                                              : RETRO_VFS_FILE_ACCESS_HINT_NONE;
    RFILE *file           = filestream_open(path, access, hints);
+   /* as fopen's "a", a file not there yet is made */
+   if (!file && append && !path_is_valid(path))
+      file = filestream_open(path, access & ~RETRO_VFS_FILE_ACCESS_UPDATE_EXISTING, hints);
    if (file && append && filestream_seek(file, 0, RETRO_VFS_SEEK_POSITION_END) < 0)
    {
       filestream_close(file);
