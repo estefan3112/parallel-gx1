@@ -23,8 +23,9 @@ namespace Config
 {
 static std::vector<std::string> GetPreferredLocales()
 {
-  static const std::vector<std::string> locales = Host_GetPreferredLocales();
-  return locales;
+  size_t count;
+  const char* const* const names = host_get_preferred_locales(&count);
+  return std::vector<std::string>(names, names + count);
 }
 
 // Whether one of the parts of a locale, which '-' separates, is part

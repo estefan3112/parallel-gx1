@@ -541,7 +541,7 @@ void Presenter::SetSuggestedWindowSize(int width, int height)
   m_last_window_request_width = out_width;
   m_last_window_request_height = out_height;
   // Pass in the suggested window size. This might not always be acknowledged.
-  Host_RequestRenderWindowSize(out_width, out_height);
+  host_request_render_window_size(out_width, out_height);
 }
 
 // Crop to exact forced aspect ratios if enabled and not AspectMode::Stretch.

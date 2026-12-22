@@ -629,7 +629,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextures/DITSpecification.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Audio.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Boot.cpp \
-	$(CORE_DIR)/Source/Core/DolphinLibretro/Host.cpp \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/Host.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Input.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Log.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Main.cpp \

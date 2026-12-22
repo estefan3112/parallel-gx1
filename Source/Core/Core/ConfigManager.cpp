@@ -251,7 +251,7 @@ void SConfig::SetRunningGameMetadata(const std::string& game_id, const std::stri
     return;
 
   NOTICE_LOG(CORE, "Active title: %s", game_id.c_str());
-  Host_TitleChanged();
+  host_title_changed();
 
   Config::AddLayer(ConfigLoaders::GenerateGlobalGameConfigLoader(game_id, revision));
   Config::AddLayer(ConfigLoaders::GenerateLocalGameConfigLoader(game_id, revision));
@@ -373,7 +373,7 @@ struct SetGameMetadata
     config->SetRunningGameMetadata(made_game_id);
     config->SetElfDolID(made_game_id);
 
-    Host_TitleChanged();
+    host_title_changed();
 
     return true;
   }
@@ -422,7 +422,7 @@ struct SetGameMetadata
   {
     *region = ipl.region;
     system.SetIsWii(false);
-    Host_TitleChanged();
+    host_title_changed();
 
     return true;
   }
@@ -448,7 +448,7 @@ struct SetGameMetadata
 
     if (DEFAULT_GAME_ID == dff_file->game_id)
     {
-      Host_TitleChanged();
+      host_title_changed();
     }
     else
     {

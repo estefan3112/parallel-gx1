@@ -32,7 +32,7 @@ void HBReload()
   // There isn't much we can do. Just stop cleanly.
   auto& system = Core::System::GetInstance();
   cpu_break(&system.GetCPU());
-  Host_Message(HostMessageID::WMUserStop);
+  host_message(HOST_MESSAGE_WM_USER_STOP);
 }
 
 void GeckoCodeHandlerICacheFlush()
