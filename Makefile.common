@@ -455,7 +455,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Common/GL/GLUtil.c \
 	$(CORE_DIR)/Source/Core/Common/GL/GLExtensions/GLExtensions.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Common/Globals.c \
-	$(CORE_DIR)/Source/Core/DolphinLibretro/Common/Options.cpp \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/Common/Options.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Common/PatchManager.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/VideoContexts/ContextStatus.cpp \
 	$(CORE_DIR)/Source/Core/DiscIO/Blob.cpp \

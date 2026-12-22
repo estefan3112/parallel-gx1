@@ -6,55 +6,93 @@
 
 #include <libretro.h>
 
+#include "DolphinLibretro/Common/OptionsC.h"
+
 #include "Common/Logging/Log.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "DiscIO/Enums.h"
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
 #include "VideoCommon/VideoConfig.h"
 
-#define MODIFIER_DISABLED_CONTROL "Disabled"
-#define MODIFIER_NO_MODIFIER "None"
 
-/* The longest an option's value is kept: every value the core lists is far shorter */
-enum
-{
-  CACHED_OPTION_RAW_SIZE = 64
-};
-
-struct patch_manager_game;
-
-struct CachedOption
-{
-  char raw[CACHED_OPTION_RAW_SIZE];
-  long int_value = 0;
-  double double_value = 0.0;
-  bool bool_value = false;
-
-  bool has_int = false;
-  bool has_double = false;
-  bool has_bool = false;
-};
 
 namespace Libretro
 {
 
-bool GetVariable(const char* key, const char*& out_value);
+inline bool GetVariable(const char* key, const char*& out_value)
+{
+  return libretro_options_get_variable(key, &out_value);
+}
 template <typename T>
 T GetOption(const char* key, T def);
+template <> inline bool GetOption<bool>(const char* key, bool def)
+{
+  return libretro_options_get_bool(key, def);
+}
+template <> inline int GetOption<int>(const char* key, int def)
+{
+  return libretro_options_get_int(key, def);
+}
+template <> inline double GetOption<double>(const char* key, double def)
+{
+  return libretro_options_get_double(key, def);
+}
+template <> inline const char* GetOption<const char*>(const char* key, const char* def)
+{
+  return libretro_options_get_string(key, def);
+}
 
 namespace Options
 {
-void Init();
-void SetVariables();
+inline void Init()
+{
+  libretro_options_init();
+}
+inline void SetVariables()
+{
+  libretro_options_set_variables();
+}
 // Offers the game's built-in patches as options of their own category, besides the others.
-void SetPatchOptions(const struct patch_manager_game* game);
-void FreePatchOptions();
-void RegisterCache();
-void CheckForUpdatedVariables();
+inline void SetPatchOptions(const struct patch_manager_game* game)
+{
+  libretro_options_set_patch_options(game);
+}
+inline void FreePatchOptions()
+{
+  libretro_options_free_patch_options();
+}
+inline void RegisterCache()
+{
+  libretro_options_register_cache();
+}
+inline void CheckForUpdatedVariables()
+{
+  libretro_options_check_for_updated_variables();
+}
 
 template <typename T>
 T GetCached(const char* key, T def = T{});
-bool IsUpdated(const char* key);
+template <> inline bool GetCached<bool>(const char* key, bool def)
+{
+  return libretro_options_get_cached_bool(key, def);
+}
+template <> inline int GetCached<int>(const char* key, int def)
+{
+  return libretro_options_get_cached_int(key, def);
+}
+template <> inline double GetCached<double>(const char* key, double def)
+{
+  return libretro_options_get_cached_double(key, def);
+}
+/* The value itself, without a copy: good until the frontend next changes the option. */
+template <> inline const char* GetCached<const char*>(const char* key, const char* def)
+{
+  return libretro_options_get_cached_string(key, def);
+}
+inline bool IsUpdated(const char* key)
+{
+  return libretro_options_is_updated(key);
+}
 
 inline const char* CPUCoreToString(PowerPC::CPUCore core)
 {
@@ -81,138 +119,159 @@ inline const char* CPUCoreToString(PowerPC::CPUCore core)
 // Core
 // ======================================================
 namespace core {
-  inline constexpr char CPU_CORE[] = "dolphin_cpu_core";
-  inline constexpr char CPU_CLOCK_RATE[] = "dolphin_cpu_clock_rate";
-  inline constexpr char MAIN_CPU_THREAD[] = "dolphin_main_cpu_thread";
-  inline constexpr char MAIN_SYNC_GPU[] = "dolphin_sync_gpu";
-  inline constexpr char MAIN_LOAD_GAME_INTO_MEMORY[] = "dolphin_main_load_game_into_memory";
-  inline constexpr char FASTMEM[] = "dolphin_fastmem";
-  inline constexpr char FASTMEM_ARENA[] = "dolphin_fastmem_arena";
-  inline constexpr char MAIN_ACCURATE_CPU_CACHE[] = "dolphin_main_accurate_cpu_cache";
-  inline constexpr char CHEATS_ENABLED[] = "dolphin_cheats_enabled";
-  inline constexpr char GECKO_CODE_HANDLER[] = "dolphin_gecko_code_handler";
-  inline constexpr char SKIP_GC_BIOS[] = "dolphin_skip_gc_bios";
-  inline constexpr char DISC_BASED_GAMES_BOOT_TO_WII_MENU[] = "dolphin_disc_based_games_boot_to_wii_menu";
-  inline constexpr char LANGUAGE[] = "dolphin_language";
-  inline constexpr char FAST_DISC_SPEED[] = "dolphin_fast_disc_speed";
-  inline constexpr char MAIN_MMU[] = "dolphin_main_mmu";
+inline constexpr const char* CPU_CORE = libretro_option_core_cpu_core;
+inline constexpr const char* CPU_CLOCK_RATE = libretro_option_core_cpu_clock_rate;
+inline constexpr const char* MAIN_CPU_THREAD = libretro_option_core_main_cpu_thread;
+inline constexpr const char* MAIN_SYNC_GPU = libretro_option_core_main_sync_gpu;
+inline constexpr const char* MAIN_LOAD_GAME_INTO_MEMORY =
+    libretro_option_core_main_load_game_into_memory;
+inline constexpr const char* FASTMEM = libretro_option_core_fastmem;
+inline constexpr const char* FASTMEM_ARENA = libretro_option_core_fastmem_arena;
+inline constexpr const char* MAIN_ACCURATE_CPU_CACHE = libretro_option_core_main_accurate_cpu_cache;
+inline constexpr const char* CHEATS_ENABLED = libretro_option_core_cheats_enabled;
+inline constexpr const char* GECKO_CODE_HANDLER = libretro_option_core_gecko_code_handler;
+inline constexpr const char* SKIP_GC_BIOS = libretro_option_core_skip_gc_bios;
+inline constexpr const char* DISC_BASED_GAMES_BOOT_TO_WII_MENU =
+    libretro_option_core_disc_based_games_boot_to_wii_menu;
+inline constexpr const char* LANGUAGE = libretro_option_core_language;
+inline constexpr const char* FAST_DISC_SPEED = libretro_option_core_fast_disc_speed;
+inline constexpr const char* MAIN_MMU = libretro_option_core_main_mmu;
 }  // namespace core
 
 // ======================================================
 // Audio / DSP
 // ======================================================
   namespace audio {
-  inline constexpr char DSP_HLE[] = "dolphin_dsp_hle";
-  inline constexpr char DSP_JIT[] = "dolphin_dsp_jit";
+  inline constexpr const char* DSP_HLE = libretro_option_audio_dsp_hle;
+  inline constexpr const char* DSP_JIT = libretro_option_audio_dsp_jit;
 }  // namespace audio
 
 // ======================================================
 // Interface
 // ======================================================
 namespace main_interface {
-  inline constexpr char LOG_LEVEL[] = "dolphin_log_level";
-  inline constexpr char LOG_BOOT[] = "dolphin_log_boot_enabled";
-  inline constexpr char LOG_CORE[] = "dolphin_log_core_enabled";
-  inline constexpr char LOG_VIDEO[] = "dolphin_log_video_enabled";
-  inline constexpr char LOG_COMMON[] = "dolphin_log_common_enabled";
-  inline constexpr char LOG_HOST_GPU[] = "dolphin_log_host_gpu_enabled";
-  inline constexpr char LOG_MEMMAP[] = "dolphin_log_memmap_enabled";
-  inline constexpr char LOG_DSPINTERFACE[] = "dolphin_log_dspinterface_enabled";
-  inline constexpr char LOG_DSPHLE[] = "dolphin_log_dsphle_enabled";
-  inline constexpr char LOG_DSPLLE[] = "dolphin_log_dsplle_enabled";
-  inline constexpr char LOG_DSP_MAIL[] = "dolphin_log_dsp_mail_enabled";
+inline constexpr const char* LOG_LEVEL = libretro_option_main_interface_log_level;
+inline constexpr const char* LOG_BOOT = libretro_option_main_interface_log_boot;
+inline constexpr const char* LOG_CORE = libretro_option_main_interface_log_core;
+inline constexpr const char* LOG_VIDEO = libretro_option_main_interface_log_video;
+inline constexpr const char* LOG_COMMON = libretro_option_main_interface_log_common;
+inline constexpr const char* LOG_HOST_GPU = libretro_option_main_interface_log_host_gpu;
+inline constexpr const char* LOG_MEMMAP = libretro_option_main_interface_log_memmap;
+inline constexpr const char* LOG_DSPINTERFACE = libretro_option_main_interface_log_dspinterface;
+inline constexpr const char* LOG_DSPHLE = libretro_option_main_interface_log_dsphle;
+inline constexpr const char* LOG_DSPLLE = libretro_option_main_interface_log_dsplle;
+inline constexpr const char* LOG_DSP_MAIL = libretro_option_main_interface_log_dsp_mail;
 }  // namespace main_interface
 
 // ======================================================
 // Bluetooth
 // ======================================================
 namespace main_bluetooth {
-  inline constexpr char BLUETOOTH_PASSTHROUGH[] = "dolphin_bluetooth_passthrough";
+inline constexpr const char* BLUETOOTH_PASSTHROUGH =
+    libretro_option_main_bluetooth_bluetooth_passthrough;
 }  // namespace bluetooth
 
 // ======================================================
 // System Configuration (SYSCONF) - GC
 // ======================================================
 namespace sysconf_gc {
-  inline constexpr char SP1_DEVICE[] = "dolphin_gc_sp1";
-  inline constexpr char ENABLE_GAMECUBE_MIC[] = "dolphin_enable_gamecube_mic";
-  inline constexpr char HOTKEY_ACTIVATE_MICROPHONE[] = "dolphin_hotkey_activate_microphone";
-  inline constexpr char GBA_SCREENS[] = "dolphin_gba_screens";
+inline constexpr const char* SP1_DEVICE = libretro_option_sysconf_gc_sp1_device;
+inline constexpr const char* ENABLE_GAMECUBE_MIC = libretro_option_sysconf_gc_enable_gamecube_mic;
+inline constexpr const char* HOTKEY_ACTIVATE_MICROPHONE =
+    libretro_option_sysconf_gc_hotkey_activate_microphone;
+inline constexpr const char* GBA_SCREENS = libretro_option_sysconf_gc_gba_screens;
 }
 
 // ======================================================
 // System Configuration (SYSCONF) - Wii
 // ======================================================
 namespace sysconf {
-  inline constexpr char WIDESCREEN[] = "dolphin_widescreen";
-  inline constexpr char PROGRESSIVE_SCAN[] = "dolphin_progressive_scan";
-  inline constexpr char PAL60[] = "dolphin_pal60";
-  inline constexpr char SENSOR_BAR_POSITION[] = "dolphin_sensor_bar_position";
-  inline constexpr char ENABLE_RUMBLE[] = "dolphin_enable_rumble";
-  inline constexpr char WIIMOTE_CONTINUOUS_SCANNING[] = "dolphin_wiimote_continuous_scanning";
-  inline constexpr char ALT_GC_PORTS_ON_WII[] = "dolphin_alt_gc_ports_on_wii";
-  inline constexpr char WII_SPEAK_ENABLE[] = "dolphin_wiispeak_enable";
-  inline constexpr char WII_SPEAK_MUTED[] = "dolphin_wiispeak_muted";
-  inline constexpr char WII_LOGI_MICROPHONE_ENABLE[] = "dolphin_wii_logi_microphone_enable";
+inline constexpr const char* WIDESCREEN = libretro_option_sysconf_widescreen;
+inline constexpr const char* PROGRESSIVE_SCAN = libretro_option_sysconf_progressive_scan;
+inline constexpr const char* PAL60 = libretro_option_sysconf_pal60;
+inline constexpr const char* SENSOR_BAR_POSITION = libretro_option_sysconf_sensor_bar_position;
+inline constexpr const char* ENABLE_RUMBLE = libretro_option_sysconf_enable_rumble;
+inline constexpr const char* WIIMOTE_CONTINUOUS_SCANNING =
+    libretro_option_sysconf_wiimote_continuous_scanning;
+inline constexpr const char* ALT_GC_PORTS_ON_WII = libretro_option_sysconf_alt_gc_ports_on_wii;
+inline constexpr const char* WII_SPEAK_ENABLE = libretro_option_sysconf_wii_speak_enable;
+inline constexpr const char* WII_SPEAK_MUTED = libretro_option_sysconf_wii_speak_muted;
+inline constexpr const char* WII_LOGI_MICROPHONE_ENABLE =
+    libretro_option_sysconf_wii_logi_microphone_enable;
 }  // namespace sysconf
 
 // ======================================================
 // Graphics > Settings
 // ======================================================
 namespace gfx_settings {
-  inline constexpr char RENDERER[] = "dolphin_renderer";
-  inline constexpr char WIDESCREEN_HACK[] = "dolphin_widescreen_hack";
-  inline constexpr char ASPECT_RATIO[] = "dolphin_aspect_ratio";
-  inline constexpr char CROP_OVERSCAN[] = "dolphin_crop_overscan";
-  inline constexpr char EFB_SCALE[] = "dolphin_efb_scale";
-  inline constexpr char SHADER_COMPILATION_MODE[] = "dolphin_shader_compilation_mode";
-  inline constexpr char WAIT_FOR_SHADERS[] = "dolphin_wait_for_shaders";
-  inline constexpr char SHADER_CACHE[] = "dolphin_shader_cache";
-  inline constexpr char ANTI_ALIASING[] = "dolphin_anti_aliasing";
-  inline constexpr char TEXTURE_CACHE_ACCURACY[] = "dolphin_texture_cache_accuracy";
-  inline constexpr char GPU_TEXTURE_DECODING[] = "dolphin_gpu_texture_decoding";
-  inline constexpr char ENABLE_PIXEL_LIGHTING[] = "dolphin_pixel_lighting";
-  inline constexpr char FAST_DEPTH_CALCULATION[] = "dolphin_fast_depth_calculation";
-  inline constexpr char MODS_ENABLE[] = "dolphin_mods_enabled";
-  inline constexpr char VR_MODE[] = "dolphin_vr_mode";
+inline constexpr const char* RENDERER = libretro_option_gfx_settings_renderer;
+inline constexpr const char* WIDESCREEN_HACK = libretro_option_gfx_settings_widescreen_hack;
+inline constexpr const char* ASPECT_RATIO = libretro_option_gfx_settings_aspect_ratio;
+inline constexpr const char* CROP_OVERSCAN = libretro_option_gfx_settings_crop_overscan;
+inline constexpr const char* EFB_SCALE = libretro_option_gfx_settings_efb_scale;
+inline constexpr const char* SHADER_COMPILATION_MODE =
+    libretro_option_gfx_settings_shader_compilation_mode;
+inline constexpr const char* WAIT_FOR_SHADERS = libretro_option_gfx_settings_wait_for_shaders;
+inline constexpr const char* SHADER_CACHE = libretro_option_gfx_settings_shader_cache;
+inline constexpr const char* ANTI_ALIASING = libretro_option_gfx_settings_anti_aliasing;
+inline constexpr const char* TEXTURE_CACHE_ACCURACY =
+    libretro_option_gfx_settings_texture_cache_accuracy;
+inline constexpr const char* GPU_TEXTURE_DECODING =
+    libretro_option_gfx_settings_gpu_texture_decoding;
+inline constexpr const char* ENABLE_PIXEL_LIGHTING =
+    libretro_option_gfx_settings_enable_pixel_lighting;
+inline constexpr const char* FAST_DEPTH_CALCULATION =
+    libretro_option_gfx_settings_fast_depth_calculation;
+inline constexpr const char* MODS_ENABLE = libretro_option_gfx_settings_mods_enable;
+inline constexpr const char* VR_MODE = libretro_option_gfx_settings_vr_mode;
 }  // namespace gfx_settings
 
 // ======================================================
 // Graphics > Enhancements
 // ======================================================
 namespace gfx_enhancements {
-  inline constexpr char MAX_ANISOTROPY[] = "dolphin_max_anisotropy";
-  inline constexpr char FORCE_TEXTURE_FILTERING_MODE[] = "dolphin_force_texture_filtering_mode";
-  inline constexpr char LOAD_CUSTOM_TEXTURES[] = "dolphin_load_custom_textures";
-  inline constexpr char CACHE_CUSTOM_TEXTURES[] = "dolphin_cache_custom_textures";
-  inline constexpr char FORCE_TRUE_COLOR[] = "dolphin_force_true_color";
-  inline constexpr char GFX_ENHANCE_DISABLE_COPY_FILTER[] = "dolphin_disable_copy_filter";
-  inline constexpr char GFX_ENHANCE_HDR_OUTPUT[] = "dolphin_enhance_hdr_output";
-  inline constexpr char GFX_ARBITRARY_MIPMAP_DETECTION[] = "dolphin_mipmap_detection";
+inline constexpr const char* MAX_ANISOTROPY = libretro_option_gfx_enhancements_max_anisotropy;
+inline constexpr const char* FORCE_TEXTURE_FILTERING_MODE =
+    libretro_option_gfx_enhancements_force_texture_filtering_mode;
+inline constexpr const char* LOAD_CUSTOM_TEXTURES =
+    libretro_option_gfx_enhancements_load_custom_textures;
+inline constexpr const char* CACHE_CUSTOM_TEXTURES =
+    libretro_option_gfx_enhancements_cache_custom_textures;
+inline constexpr const char* FORCE_TRUE_COLOR = libretro_option_gfx_enhancements_force_true_color;
+inline constexpr const char* GFX_ENHANCE_DISABLE_COPY_FILTER =
+    libretro_option_gfx_enhancements_gfx_enhance_disable_copy_filter;
+inline constexpr const char* GFX_ENHANCE_HDR_OUTPUT =
+    libretro_option_gfx_enhancements_gfx_enhance_hdr_output;
+inline constexpr const char* GFX_ARBITRARY_MIPMAP_DETECTION =
+    libretro_option_gfx_enhancements_gfx_arbitrary_mipmap_detection;
 }  // namespace gfx_enhancements
 
 // ======================================================
 // Graphics > Hacks
 // ======================================================
 namespace gfx_hacks {
-  inline constexpr char EFB_ACCESS_ENABLE[] = "dolphin_efb_access_enable";
-  inline constexpr char EFB_ACCESS_DEFER_INVALIDATION[] = "dolphin_efb_access_defer_invalidation";
-  inline constexpr char EFB_ACCESS_TILE_SIZE[] = "dolphin_efb_access_tile_size";
-  inline constexpr char BBOX_ENABLED[] = "dolphin_bbox_enabled";
-  inline constexpr char FORCE_PROGRESSIVE[] = "dolphin_force_progressive";
-  inline constexpr char EFB_TO_TEXTURE[] = "dolphin_efb_to_texture";
-  inline constexpr char XFB_TO_TEXTURE_ENABLE[] = "dolphin_xfb_to_texture_enable";
-  inline constexpr char EFB_TO_VRAM[] = "dolphin_efb_to_vram";
-  inline constexpr char DEFER_EFB_COPIES[] = "dolphin_defer_efb_copies";
-  inline constexpr char IMMEDIATE_XFB[] = "dolphin_immediate_xfb";
-  inline constexpr char SKIP_DUPE_FRAMES[] = "dolphin_skip_dupe_frames";
-  inline constexpr char EARLY_XFB_OUTPUT[] = "dolphin_early_xfb_output";
-  inline constexpr char EFB_SCALED_COPY[] = "dolphin_efb_scaled_copy";
-  inline constexpr char EFB_EMULATE_FORMAT_CHANGES[] = "dolphin_efb_emulate_format_changes";
-  inline constexpr char VERTEX_ROUNDING[] = "dolphin_vertex_rounding";
-  inline constexpr char FAST_TEXTURE_SAMPLING[] = "dolphin_fast_texture_sampling";
+inline constexpr const char* EFB_ACCESS_ENABLE = libretro_option_gfx_hacks_efb_access_enable;
+inline constexpr const char* EFB_ACCESS_DEFER_INVALIDATION =
+    libretro_option_gfx_hacks_efb_access_defer_invalidation;
+inline constexpr const char* EFB_ACCESS_TILE_SIZE = libretro_option_gfx_hacks_efb_access_tile_size;
+inline constexpr const char* BBOX_ENABLED = libretro_option_gfx_hacks_bbox_enabled;
+inline constexpr const char* FORCE_PROGRESSIVE = libretro_option_gfx_hacks_force_progressive;
+inline constexpr const char* EFB_TO_TEXTURE = libretro_option_gfx_hacks_efb_to_texture;
+inline constexpr const char* XFB_TO_TEXTURE_ENABLE =
+    libretro_option_gfx_hacks_xfb_to_texture_enable;
+inline constexpr const char* EFB_TO_VRAM = libretro_option_gfx_hacks_efb_to_vram;
+inline constexpr const char* DEFER_EFB_COPIES = libretro_option_gfx_hacks_defer_efb_copies;
+inline constexpr const char* IMMEDIATE_XFB = libretro_option_gfx_hacks_immediate_xfb;
+inline constexpr const char* SKIP_DUPE_FRAMES = libretro_option_gfx_hacks_skip_dupe_frames;
+inline constexpr const char* EARLY_XFB_OUTPUT = libretro_option_gfx_hacks_early_xfb_output;
+inline constexpr const char* EFB_SCALED_COPY = libretro_option_gfx_hacks_efb_scaled_copy;
+inline constexpr const char* EFB_EMULATE_FORMAT_CHANGES =
+    libretro_option_gfx_hacks_efb_emulate_format_changes;
+inline constexpr const char* VERTEX_ROUNDING = libretro_option_gfx_hacks_vertex_rounding;
+inline constexpr const char* FAST_TEXTURE_SAMPLING =
+    libretro_option_gfx_hacks_fast_texture_sampling;
 #ifdef __APPLE__
-  inline constexpr char NO_MIPMAPPING[] = "dolphin_no_mipmapping";
+inline constexpr const char* NO_MIPMAPPING = libretro_option_gfx_hacks_no_mipmapping;
 #endif
 }  // namespace gfx_hacks
 
@@ -220,7 +279,8 @@ namespace gfx_hacks {
 // Graphics > Game Specific
 // ======================================================
 namespace gfx_gamespecific {
-  inline constexpr char GFX_PERF_QUERIES_ENABLE[] = "dolphin_per_queries_enable";
+inline constexpr const char* GFX_PERF_QUERIES_ENABLE =
+    libretro_option_gfx_gamespecific_gfx_perf_queries_enable;
 }  // namespace gfx_gamespecific
 
 // ======================================================
@@ -228,40 +288,45 @@ namespace gfx_gamespecific {
 // ======================================================
 namespace wiimote {
   // Controllers
-  inline constexpr char DEFAULT_DEVICE[] = "dolphin_wiimote_default_device";
+inline constexpr const char* DEFAULT_DEVICE = libretro_option_wiimote_default_device;
 
-  // General and options
-  inline constexpr char HOTKEY_SIDEWAYS_TOGGLE[] = "dolphin_hotkey_sideways_toggle";
-  inline constexpr char HOTKEY_UPRIGHT_TOGGLE[] = "dolphin_hotkey_upright_toggle";
+// General and options
+inline constexpr const char* HOTKEY_SIDEWAYS_TOGGLE =
+    libretro_option_wiimote_hotkey_sideways_toggle;
+inline constexpr const char* HOTKEY_UPRIGHT_TOGGLE = libretro_option_wiimote_hotkey_upright_toggle;
 
-  // Motion simulation
-  inline constexpr char IR_MODE[] = "dolphin_ir_mode";
-  inline constexpr char IR_OFFSET[] = "dolphin_ir_offset";
-  inline constexpr char IR_YAW[] = "dolphin_ir_yaw";
-  inline constexpr char IR_PITCH[] = "dolphin_ir_pitch";
-  inline constexpr char IR_DEADZONE[] = "dolphin_ir_deadzone";
-  inline constexpr char IR_MODIFIER[] = "dolphin_ir_modifier";
-  inline constexpr char SWING_MODIFIER[] = "dolphin_swing_modifier";
-  inline constexpr char SWING_ANGLE[] = "dolphin_swing_angle";
-  inline constexpr char IR_PASSTHROUGH[] = "dolphin_ir_passthrough";
+// Motion simulation
+inline constexpr const char* IR_MODE = libretro_option_wiimote_ir_mode;
+inline constexpr const char* IR_OFFSET = libretro_option_wiimote_ir_offset;
+inline constexpr const char* IR_YAW = libretro_option_wiimote_ir_yaw;
+inline constexpr const char* IR_PITCH = libretro_option_wiimote_ir_pitch;
+inline constexpr const char* IR_DEADZONE = libretro_option_wiimote_ir_deadzone;
+inline constexpr const char* IR_MODIFIER = libretro_option_wiimote_ir_modifier;
+inline constexpr const char* SWING_MODIFIER = libretro_option_wiimote_swing_modifier;
+inline constexpr const char* SWING_ANGLE = libretro_option_wiimote_swing_angle;
+inline constexpr const char* IR_PASSTHROUGH = libretro_option_wiimote_ir_passthrough;
 }  // namespace wiimote
 
 // ======================================================
 // RetroArch unique settings
 // ======================================================
 namespace retroarch_core {
-  inline constexpr char CHEATS_IMPORT[] = "dolphin_cheats_import";
-  // preserve settings
-  inline constexpr char SAVE_LOAD_SETTINGS[] = "dolphin_save_load_settings";
+inline constexpr const char* CHEATS_IMPORT = libretro_option_retroarch_core_cheats_import;
+// preserve settings
+inline constexpr const char* SAVE_LOAD_SETTINGS = libretro_option_retroarch_core_save_load_settings;
 
 #if defined(HAS_OPENGL) && defined(__WEBOS__)
-  inline constexpr char SUPPORTS_BINDING_LAYOUT[] = "dolphin_supports_binding_layout";
-  inline constexpr char SUPPORTS_COPY_SUB_IMAGE[] = "dolphin_supports_copy_sub_image";
-  inline constexpr char SUPPORTS_GL_BASE_VERTEX[] = "dolphin_supports_gl_base_vertex";
+inline constexpr const char* SUPPORTS_BINDING_LAYOUT =
+    libretro_option_retroarch_core_supports_binding_layout;
+inline constexpr const char* SUPPORTS_COPY_SUB_IMAGE =
+    libretro_option_retroarch_core_supports_copy_sub_image;
+inline constexpr const char* SUPPORTS_GL_BASE_VERTEX =
+    libretro_option_retroarch_core_supports_gl_base_vertex;
 #endif
 
-  inline constexpr char ENABLE_DEFAULT_MOUSE_BINDINGS[] = "dolphin_default_mouse_bindings_enabled";
-  inline constexpr char ENABLE_LOG_POPUPS[] = "dolphin_log_popups_enabled";
+inline constexpr const char* ENABLE_DEFAULT_MOUSE_BINDINGS =
+    libretro_option_retroarch_core_enable_default_mouse_bindings;
+inline constexpr const char* ENABLE_LOG_POPUPS = libretro_option_retroarch_core_enable_log_popups;
 }  // namespace retroarch_core
 
 }  // namespace Options
