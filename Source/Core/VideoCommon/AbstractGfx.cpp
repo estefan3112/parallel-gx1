@@ -46,6 +46,8 @@ GFX_ENUM(AbstractTextureFormat::D32F, GFX_TEXFMT_D32F);
 GFX_ENUM(AbstractTextureFormat::D32F_S8, GFX_TEXFMT_D32F_S8);
 GFX_ENUM(AbstractTextureFormat::Undefined, GFX_TEXFMT_UNDEFINED);
 static_assert(sizeof(MathUtil::Rectangle<int>) == sizeof(gfx_rect));
+static_assert(sizeof(PerfQueryBase) == sizeof(gfx_perf_query));
+static_assert(PQG_NUM_MEMBERS == GFX_PERF_QUERY_GROUPS);
 GFX_SAME(MathUtil::Rectangle<int>, left, gfx_rect, left);
 GFX_SAME(MathUtil::Rectangle<int>, top, gfx_rect, top);
 GFX_SAME(MathUtil::Rectangle<int>, right, gfx_rect, right);

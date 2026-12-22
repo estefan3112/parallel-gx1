@@ -104,6 +104,7 @@ protected:
       retro_atomic_store_release_int(&m_results[i], 0);
   }
 
+  /* laid out as gfx_perf_query is */
   retro_atomic_int_t m_query_count{};
   retro_atomic_int_t m_results[PQG_NUM_MEMBERS]{};
 };

@@ -17,6 +17,7 @@
 
 #include <boolean.h>
 #include <retro_common_api.h>
+#include <retro_atomic.h>
 
 #include "VideoCommon/ShaderBuild.h"
 
@@ -215,7 +216,15 @@ struct gfx_data_reader
 struct gfx_device;
 struct gfx_vertex_manager;
 struct gfx_bounding_box;
-struct gfx_perf_query;
+
+/* PerfQueryBase: the queries pending and each group's result
+ * (PerfQueryGroup), counted on the GPU thread and read on the CPU one */
+#define GFX_PERF_QUERY_GROUPS 3
+struct gfx_perf_query
+{
+   retro_atomic_int_t query_count;
+   retro_atomic_int_t results[GFX_PERF_QUERY_GROUPS];
+};
 /* ShaderCode: generated text */
 struct shader_code;
 

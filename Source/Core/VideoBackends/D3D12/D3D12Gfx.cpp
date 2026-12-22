@@ -7,12 +7,11 @@
 #include "Common/Logging/Log.h"
 
 #include "VideoBackends/D3D12/Common.h"
-#include "VideoBackends/D3D12/D3D12BoundingBox.h"
-#include "VideoBackends/D3D12/D3D12PerfQuery.h"
 #include "VideoBackends/D3D12/D3D12VertexManager.h"
 #include "VideoBackends/D3D12/DX12Context.h"
 #include "VideoBackends/D3D12/DX12Heaps.h"
 #include "VideoBackends/D3D12/DX12Objects.h"
+#include "VideoBackends/D3D12/DX12Queries.h"
 #include "VideoBackends/D3D12/DX12Textures.h"
 #include "VideoBackends/D3DCommon/Shader.h"
 #include "VideoCommon/AbstractFramebuffer.h"
@@ -22,6 +21,7 @@
 #include "VideoCommon/AbstractTexture.h"
 #include "VideoCommon/BoundingBox.h"
 #include "VideoCommon/FrameOutput.h"
+#include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/GfxBackend.h"
 #include "VideoCommon/NativeVertexFormat.h"
 #include "VideoCommon/PerfQueryBase.h"
@@ -394,7 +394,7 @@ void Gfx::OnConfigChanged(u32 bits)
 
 void Gfx::ExecuteCommandList(bool wait_for_completion)
 {
-  PerfQuery::GetInstance()->ResolveQueries();
+  dx12_resolve_pending_queries();
   g_dx_context->ExecuteCommandList(wait_for_completion);
   m_dirty_bits = DirtyState_All;
 }
@@ -758,18 +758,6 @@ static void dx12_reset_buffer(struct gfx_vertex_manager* self, uint32_t vertex_s
       ->ResetBuffer(vertex_stride);
 }
 
-static void dx12_enable_query(struct gfx_perf_query* self, uint32_t group)
-{
-  static_cast<DX12::PerfQuery*>(reinterpret_cast<PerfQueryBase*>(self))
-      ->EnableQuery(static_cast<PerfQueryGroup>(group));
-}
-
-static void dx12_disable_query(struct gfx_perf_query* self, uint32_t group)
-{
-  static_cast<DX12::PerfQuery*>(reinterpret_cast<PerfQueryBase*>(self))
-      ->DisableQuery(static_cast<PerfQueryGroup>(group));
-}
-
 static void dx12_set_viewport(struct gfx_device* self, float x, float y, float width, float height,
                               float near_depth, float far_depth)
 {
@@ -960,61 +948,37 @@ static bool dx12_vertex_manager_initialize(struct gfx_vertex_manager* self)
       ->Initialize();
 }
 
+/* VideoCommon's own objects, the backend's part of them released first */
 static void dx12_bounding_box_delete(struct gfx_bounding_box* self)
 {
-  delete static_cast<DX12::D3D12BoundingBox*>(reinterpret_cast<BoundingBox*>(self));
-}
-
-static bool dx12_bounding_box_initialize(struct gfx_bounding_box* self)
-{
-  return static_cast<DX12::D3D12BoundingBox*>(reinterpret_cast<BoundingBox*>(self))->Initialize();
-}
-
-static void dx12_bounding_box_read(struct gfx_bounding_box* self, uint32_t index, uint32_t length,
-                                   int32_t* values)
-{
-  static_cast<DX12::D3D12BoundingBox*>(reinterpret_cast<BoundingBox*>(self))
-      ->Read(index, length, values);
-}
-
-static void dx12_bounding_box_write(struct gfx_bounding_box* self, uint32_t index,
-                                    const int32_t* values, uint32_t length)
-{
-  static_cast<DX12::D3D12BoundingBox*>(reinterpret_cast<BoundingBox*>(self))
-      ->Write(index, values, length);
+  dx12_bounding_box_release();
+  delete reinterpret_cast<BoundingBox*>(self);
 }
 
 static void dx12_perf_query_delete(struct gfx_perf_query* self)
 {
-  delete static_cast<DX12::PerfQuery*>(reinterpret_cast<PerfQueryBase*>(self));
+  dx12_perf_query_release();
+  delete reinterpret_cast<PerfQueryBase*>(self);
 }
 
-static bool dx12_perf_query_initialize(struct gfx_perf_query* self)
-{
-  return static_cast<DX12::PerfQuery*>(reinterpret_cast<PerfQueryBase*>(self))->Initialize();
 }
 
-static void dx12_reset_query(struct gfx_perf_query* self)
+/* What the queries and the bounding box take from Gfx (DX12Queries.h) */
+extern "C" bool dx12_apply_state(void)
 {
-  static_cast<DX12::PerfQuery*>(reinterpret_cast<PerfQueryBase*>(self))->ResetQuery();
+  return DX12::Gfx::GetInstance()->ApplyState();
 }
 
-static uint32_t dx12_get_query_result(struct gfx_perf_query* self, uint32_t type)
+extern "C" void dx12_set_pixel_shader_uav(D3D12_CPU_DESCRIPTOR_HANDLE handle)
 {
-  return static_cast<DX12::PerfQuery*>(reinterpret_cast<PerfQueryBase*>(self))
-      ->GetQueryResult(static_cast<PerfQueryType>(type));
+  DX12::Gfx::GetInstance()->SetPixelShaderUAV(handle);
 }
 
-static void dx12_flush_results(struct gfx_perf_query* self)
+extern "C" void dx12_efb_size(uint32_t* width, uint32_t* height, uint32_t* samples)
 {
-  static_cast<DX12::PerfQuery*>(reinterpret_cast<PerfQueryBase*>(self))->FlushResults();
-}
-
-static bool dx12_is_flushed(const struct gfx_perf_query* self)
-{
-  return static_cast<const DX12::PerfQuery*>(reinterpret_cast<const PerfQueryBase*>(self))
-      ->IsFlushed();
-}
+  *width = g_framebuffer_manager->GetEFBWidth();
+  *height = g_framebuffer_manager->GetEFBHeight();
+  *samples = g_ActiveConfig.iMultisamples;
 }
 
 /* What the C parts of the backend run the command list being recorded through
