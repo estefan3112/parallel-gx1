@@ -654,11 +654,16 @@ void dx12_context_destroy(void)
    int i;
    if (ctx)
    {
+      /* what the lists still hold goes once the GPU is past the last one
+       * run; the one being recorded never runs */
+      if (ctx->fence && ctx->fence_event && dx12_fence.current > 0)
+         dx12_wait_for_fence(dx12_fence.current - 1);
       if (ctx->fence_event)
          CloseHandle(ctx->fence_event);
       for (i = 0; i < DX12_COMMAND_LISTS; i++)
       {
          struct dx12_command_list_resources *res = &ctx->lists[i];
+         dx12_destroy_pending(res);
          free(res->pending_resources);
          free(res->pending_descriptors);
          dx12_descriptor_allocator_destroy(&res->descriptor_allocator);
