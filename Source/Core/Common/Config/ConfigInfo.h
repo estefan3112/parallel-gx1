@@ -153,12 +153,16 @@ public:
     else
     {
       auto* ref = new detail::CacheRef<T>{{}, std::move(new_value)};
+      // Inside, so a value another thread replaces stays alive while this one looks at it
+      quiesce_t* const q = detail::InfoQuiesce();
+      quiesce_enter(q);
       void* cur = retro_atomic_load_acquire_ptr(&m_cache);
       for (;;)
       {
         const auto* cur_ref = static_cast<const detail::CacheRef<T>*>(cur);
         if (cur_ref && cur_ref->cached.config_version >= ref->cached.config_version)
         {
+          quiesce_exit(q);
           delete ref;
           return;
         }
@@ -166,6 +170,7 @@ public:
           break;
         cur = retro_atomic_load_acquire_ptr(&m_cache);
       }
+      quiesce_exit(q);
       if (cur)
       {
         quiesce_retire(detail::InfoQuiesce(), &static_cast<detail::CacheRef<T>*>(cur)->node,
