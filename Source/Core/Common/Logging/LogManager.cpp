@@ -10,15 +10,6 @@
 #include <memory>
 #include <string>
 
-#ifdef _WIN32
-#include <windows.h>
-#include <cstdlib>
-#include <encodings/utf.h>
-#else
-#include <fcntl.h>
-#include <unistd.h>
-#endif
-
 #include "Common/Config/Config.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/ConsoleListener.h"
@@ -36,56 +27,6 @@ const Config::Info<bool> LOGGER_WRITE_TO_WINDOW{
     {Config::System::Logger, "Options", "WriteToWindow"}, true};
 const Config::Info<LogLevel> LOGGER_VERBOSITY{{Config::System::Logger, "Options", "Verbosity"},
                                               LogLevel::LNOTICE};
-
-// Any thread may log. The file is opened for appending, where the OS makes each write land
-// whole at the end, so a message is one write and nothing is shared in user space.
-#ifdef _WIN32
-static HANDLE s_log_file = INVALID_HANDLE_VALUE;
-#else
-static int s_log_file = -1;
-#endif
-
-static void FileLogOpen(const char* filename)
-{
-  common_file_create_full_path(filename);
-#ifdef _WIN32
-  wchar_t* const wide_filename = utf8_to_utf16_string_alloc(filename);
-  s_log_file = CreateFileW(wide_filename ? wide_filename : L"", FILE_APPEND_DATA,
-                           FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
-                           FILE_ATTRIBUTE_NORMAL, nullptr);
-  free(wide_filename);
-#else
-  s_log_file = open(filename, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
-#endif
-}
-
-static void FileLogClose()
-{
-#ifdef _WIN32
-  if (s_log_file != INVALID_HANDLE_VALUE)
-    CloseHandle(s_log_file);
-  s_log_file = INVALID_HANDLE_VALUE;
-#else
-  if (s_log_file >= 0)
-    close(s_log_file);
-  s_log_file = -1;
-#endif
-}
-
-static void FileLog(void*, LogLevel, const char* msg)
-{
-  const size_t length = strlen(msg);
-#ifdef _WIN32
-  DWORD written;
-  if (s_log_file != INVALID_HANDLE_VALUE)
-    WriteFile(s_log_file, msg, static_cast<DWORD>(length), &written, nullptr);
-#else
-  if (s_log_file >= 0)
-  {
-    [[maybe_unused]] const ssize_t written = write(s_log_file, msg, length);
-  }
-#endif
-}
 
 bool IsLogEnabled(LogType type, LogLevel level)
 {
@@ -297,10 +238,11 @@ LogManager::LogManager()
   m_log[LogType::WIIMOTE] = {"Wiimote", "Wii Remote"};
   m_log[LogType::WII_IPC] = {"WII_IPC", "WII IPC"};
 
-  FileLogOpen(common_file_user_path(F_MAINLOG_IDX));
-  RegisterListener(LogListener::FILE_LISTENER, LogListener{FileLog, nullptr});
-  ConsoleListenerInit();
-  RegisterListener(LogListener::CONSOLE_LISTENER, LogListener{ConsoleListenerLog, nullptr});
+  common_file_listener_open(common_file_user_path(F_MAINLOG_IDX));
+  RegisterListener(LogListener::FILE_LISTENER, LogListener{common_file_listener_log, nullptr});
+  common_console_listener_init();
+  RegisterListener(LogListener::CONSOLE_LISTENER,
+                   LogListener{common_console_listener_log, nullptr});
 
   // Set up log listeners
   SetEffectiveLogLevel();
@@ -323,8 +265,8 @@ LogManager::LogManager()
 LogManager::~LogManager()
 {
   Config::RemoveConfigChangedCallback(m_config_changed_callback_id);
-  FileLogClose();
-  ConsoleListenerShutdown();
+  common_file_listener_close();
+  common_console_listener_shutdown();
 }
 
 void LogManager::SaveSettings()
@@ -368,7 +310,7 @@ void LogManager::LogWithFullPath(LogLevel level, LogType type, const char* file,
   for (const auto listener_id : m_listener_ids)
   {
     if (m_listeners[listener_id].log)
-      m_listeners[listener_id].log(m_listeners[listener_id].context, level, msg);
+      m_listeners[listener_id].log(m_listeners[listener_id].context, static_cast<int>(level), msg);
   }
 }
 

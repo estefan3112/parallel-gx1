@@ -3,9 +3,10 @@
 #include <string.h>
 
 #include "Common/Logging/Log.h"
+#include "Common/Logging/LogC.h"
 #include "Common/Logging/LogManager.h"
-#include "DolphinLibretro/Log.h"
 #include "DolphinLibretro/Common/Options.h"
+#include "DolphinLibretro/Log.h"
 #if defined(ANDROID)
 #include <android/log.h>
 #endif
@@ -19,7 +20,7 @@ namespace Log
 /* The frontend's log, where the core's messages go when it has one */
 static retro_log_printf_t s_frontend_log;
 
-static void LogToFrontend(void*, Common::Log::LogLevel level, const char* text);
+static void LogToFrontend(void*, int level, const char* text);
 static void ApplyLogOptions();
 
 /* With a log from the frontend, messages go there instead of the console, as the core's options
@@ -87,21 +88,21 @@ static void ApplyLogOptions()
     Libretro::Options::GetCached<bool>(Libretro::Options::main_interface::LOG_DSP_MAIL, false));
 }
 
-static void LogToFrontend(void*, Common::Log::LogLevel level, const char* text)
+static void LogToFrontend(void*, int level, const char* text)
 {
   switch (level)
   {
-  case Common::Log::LogLevel::LDEBUG:
+  case COMMON_LOG_LDEBUG:
     s_frontend_log(RETRO_LOG_DEBUG, text);
     break;
-  case Common::Log::LogLevel::LWARNING:
+  case COMMON_LOG_LWARNING:
     s_frontend_log(RETRO_LOG_WARN, text);
     break;
-  case Common::Log::LogLevel::LERROR:
+  case COMMON_LOG_LERROR:
     s_frontend_log(RETRO_LOG_ERROR, text);
     break;
-  case Common::Log::LogLevel::LNOTICE:
-  case Common::Log::LogLevel::LINFO:
+  case COMMON_LOG_LNOTICE:
+  case COMMON_LOG_LINFO:
   default:
     s_frontend_log(RETRO_LOG_INFO, text);
     break;

@@ -24,10 +24,10 @@ namespace Common::Log
 extern const Config::Info<LogLevel> LOGGER_VERBOSITY;
 
 /* Where log messages go: a function, and what it is called with. Any thread may call it. Its
- * owner keeps the context alive while the listener is registered. */
+ * owner keeps the context alive while the listener is registered. level is a LogLevel. */
 struct LogListener
 {
-  void (*log)(void* context, LogLevel level, const char* msg);
+  void (*log)(void* context, int level, const char* msg);
   void* context;
 
   enum LISTENER

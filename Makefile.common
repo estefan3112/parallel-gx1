@@ -446,6 +446,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Common/Config/ConfigInfo.cpp \
 	$(CORE_DIR)/Source/Core/Common/Config/Layer.cpp \
 	$(CORE_DIR)/Source/Core/Common/FloatUtils.c \
+	$(CORE_DIR)/Source/Core/Common/Logging/FileListener.c \
 	$(CORE_DIR)/Source/Core/Common/Logging/LogManager.cpp \
 	$(CORE_DIR)/Source/Core/Common/NandPaths.c \
 	$(CORE_DIR)/Source/Core/Common/SDCardUtil.c \
@@ -887,8 +888,8 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_DeviceGBAEmu.cpp \
 	$(CORE_DIR)/Source/Core/UICommon/UICommon.cpp
 ifneq (,$(filter 1,$(OS_UNIX) $(OS_APPLE)))
-   DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerNix.cpp
+   DOLPHIN_SOURCES_C += \
+	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerNix.c
 endif
 ifeq ($(OS_UNIX),1)
    DOLPHIN_SOURCES_C += \
@@ -978,9 +979,9 @@ ifeq ($(OS_WIN),1)
 	$(CORE_DIR)/Source/Core/Common/HRWrap.c \
 	$(CORE_DIR)/Source/Core/Common/MemArenaWin.c \
 	$(CORE_DIR)/Source/Core/Common/WindowsDevice.c \
-	$(CORE_DIR)/Source/Core/Common/WindowsRegistry.c
+	$(CORE_DIR)/Source/Core/Common/WindowsRegistry.c \
+	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerWin.c
    DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerWin.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAP_Win32.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteReal/IOWin.cpp
 endif
@@ -1039,9 +1040,8 @@ ifeq ($(ARCH_ARM64),1)
 endif
 ifeq ($(OS_ANDROID),1)
    DOLPHIN_SOURCES_C += \
-	$(CORE_DIR)/Source/Core/Common/MemArenaUnix.c
-   DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerDroid.cpp
+	$(CORE_DIR)/Source/Core/Common/MemArenaUnix.c \
+	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerDroid.c
 endif
 ifeq ($(OS_APPLE),1)
    DOLPHIN_SOURCES_C += \
