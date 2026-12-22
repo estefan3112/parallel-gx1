@@ -159,19 +159,19 @@ public:
   u32 GetHeight() const { return m_height; }
 
 private:
-  void Hand(DX12::DXTexture* texture, u32 width, u32 height);
-  void Publish(int kind, u32 index, DX12::DXTexture* texture, u32 width, u32 height);
+  void Hand(dx12_texture* texture, u32 width, u32 height);
+  void Publish(int kind, u32 index, dx12_texture* texture, u32 width, u32 height);
   static void BeforeExecute(void* opaque);
 
   bool m_threaded;
   OutputQueue m_queue;
 
-  DX12::DXTexture* m_textures[OUTPUT_MAX_SLOTS] = {};
-  DX12::DXFramebuffer* m_framebuffers[OUTPUT_MAX_SLOTS] = {};
+  dx12_texture* m_textures[OUTPUT_MAX_SLOTS] = {};
+  dx12_framebuffer* m_framebuffers[OUTPUT_MAX_SLOTS] = {};
   /* A texture handed on where it is: version 2 reads it until another
    * picture is handed on, so it is kept in the state the frontend reads
    * it in meanwhile. */
-  DX12::DXTexture* m_direct;
+  dx12_texture* m_direct;
   retro_hw_render_interface_d3d12* m_iface;
   u32 m_width;
   u32 m_height;

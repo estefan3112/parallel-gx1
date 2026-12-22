@@ -18,6 +18,7 @@
 
 #include "VideoBackends/D3D12/Common.h"
 #include "VideoBackends/D3D12/DX12Objects.h"
+#include "VideoBackends/D3D12/DX12Textures.h"
 #include "VideoBackends/D3DCommon/D3DFormat.h"
 #include "VideoCommon/Constants.h"
 #include "VideoCommon/FramebufferManager.h"
@@ -50,6 +51,7 @@ DXContext::~DXContext()
     dx12_descriptor_allocator_destroy(&res.sampler_allocator.base);
   }
   dx12_stream_buffer_destroy(&m_texture_upload_buffer);
+  dx12_cmdlist = nullptr;
   dx12_sampler_heap_destroy(&m_sampler_heap_manager);
   dx12_descriptor_heap_destroy(&m_dsv_heap_manager);
   dx12_descriptor_heap_destroy(&m_rtv_heap_manager);
@@ -389,6 +391,7 @@ void DXContext::MoveToNextCommandList()
   m_gpu_descriptor_heaps[0] = res.descriptor_allocator.heap;
   m_gpu_descriptor_heaps[1] = res.sampler_allocator.base.heap;
   res.ready_fence_value = dx12_fence.current;
+  dx12_cmdlist = res.command_list.Get();
 }
 
 void DXContext::ExecuteCommandList(bool wait_for_completion)
@@ -590,6 +593,28 @@ ID3D12Device* dx12_device(void)
 void dx12_wait_for_fence(uint64_t fence)
 {
   DX12::g_dx_context->WaitForFence(fence);
+}
+
+dx12_descriptor_heap* dx12_heap(enum dx12_heap_kind kind)
+{
+  return kind == DX12_HEAP_SRV ? DX12::g_dx_context->GetDescriptorHeapManager() :
+         kind == DX12_HEAP_RTV ? DX12::g_dx_context->GetRTVHeapManager() :
+                                 DX12::g_dx_context->GetDSVHeapManager();
+}
+
+dx12_stream_buffer* dx12_upload_buffer(void)
+{
+  return DX12::g_dx_context->GetTextureUploadBuffer();
+}
+
+void dx12_defer_resource(ID3D12Resource* resource)
+{
+  DX12::g_dx_context->DeferResourceDestruction(resource);
+}
+
+void dx12_defer_descriptor(dx12_descriptor_heap* heap, uint32_t index)
+{
+  DX12::g_dx_context->DeferDescriptorDestruction(heap, index);
 }
 
 ID3D12RootSignature* dx12_root_signature(enum dx12_root which)

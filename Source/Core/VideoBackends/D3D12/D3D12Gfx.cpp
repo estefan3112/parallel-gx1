@@ -13,7 +13,7 @@
 #include "VideoBackends/D3D12/DX12Context.h"
 #include "VideoBackends/D3D12/DX12Heaps.h"
 #include "VideoBackends/D3D12/DX12Objects.h"
-#include "VideoBackends/D3D12/DX12Texture.h"
+#include "VideoBackends/D3D12/DX12Textures.h"
 #include "VideoBackends/D3DCommon/Shader.h"
 #include "VideoCommon/AbstractFramebuffer.h"
 #include "VideoCommon/AbstractPipeline.h"
@@ -66,25 +66,6 @@ bool Gfx::IsHeadless() const
   return !m_output;
 }
 
-AbstractTexture* Gfx::CreateTexture(const TextureConfig& config,
-                                                    std::string_view name)
-{
-  return DXTexture::Create(config, name);
-}
-
-AbstractStagingTexture* Gfx::CreateStagingTexture(StagingTextureType type,
-                                                                  const TextureConfig& config)
-{
-  return DXStagingTexture::Create(type, config);
-}
-
-AbstractFramebuffer*
-Gfx::CreateFramebuffer(AbstractTexture* color_attachment, AbstractTexture* depth_attachment)
-{
-  return DXFramebuffer::Create(static_cast<DXTexture*>(color_attachment),
-                               static_cast<DXTexture*>(depth_attachment));
-}
-
 void Gfx::Flush()
 {
   ExecuteCommandList(false);
@@ -103,29 +84,31 @@ void Gfx::ClearRegion(const MathUtil::Rectangle<int>& target_rc, bool color_enab
   if (fast_color_clear || z_enable)
   {
     const D3D12_RECT d3d_clear_rc{target_rc.left, target_rc.top, target_rc.right, target_rc.bottom};
-    auto* d3d_frame_buffer = static_cast<const DXFramebuffer*>(m_current_framebuffer);
+    const dx12_framebuffer* d3d_frame_buffer =
+        reinterpret_cast<const dx12_framebuffer*>(m_current_framebuffer);
 
     if (fast_color_clear)
     {
-      d3d_frame_buffer->TransitionRenderTargets();
+      dx12_framebuffer_transition(d3d_frame_buffer);
 
       const ClearColor clear_color = {static_cast<float>((color >> 16) & 0xFF) / 255.0f,
                                       static_cast<float>((color >> 8) & 0xFF) / 255.0f,
                                       static_cast<float>((color >> 0) & 0xFF) / 255.0f,
                                       static_cast<float>((color >> 24) & 0xFF) / 255.0f};
-      d3d_frame_buffer->ClearRenderTargets(clear_color, &d3d_clear_rc);
+      dx12_framebuffer_clear_color(d3d_frame_buffer, clear_color, &d3d_clear_rc);
       color_enable = false;
       alpha_enable = false;
     }
 
     if (z_enable)
     {
-      static_cast<DXTexture*>(m_current_framebuffer->GetDepthAttachment())
-          ->TransitionToState(D3D12_RESOURCE_STATE_DEPTH_WRITE);
+      dx12_texture_transition(
+          reinterpret_cast<dx12_texture*>(m_current_framebuffer->GetDepthAttachment()),
+          D3D12_RESOURCE_STATE_DEPTH_WRITE);
 
       // D3D does not support reversed depth ranges.
       const float clear_depth = 1.0f - static_cast<float>(z & 0xFFFFFF) / 16777216.0f;
-      d3d_frame_buffer->ClearDepth(clear_depth, &d3d_clear_rc);
+      dx12_framebuffer_clear_depth(d3d_frame_buffer, clear_depth, &d3d_clear_rc);
       z_enable = false;
     }
   }
@@ -169,20 +152,19 @@ void Gfx::SetPipeline(const AbstractPipeline* pipeline)
   }
 }
 
-void Gfx::BindFramebuffer(DXFramebuffer* fb)
+void Gfx::BindFramebuffer(dx12_framebuffer* fb)
 {
-  fb->TransitionRenderTargets();
-  if (fb->HasDepthBuffer())
+  dx12_framebuffer_transition(fb);
+  if (fb->base.depth_attachment)
   {
-    static_cast<DXTexture*>(fb->GetDepthAttachment())
-        ->TransitionToState(D3D12_RESOURCE_STATE_DEPTH_WRITE);
+    dx12_texture_transition(reinterpret_cast<dx12_texture*>(fb->base.depth_attachment),
+                            D3D12_RESOURCE_STATE_DEPTH_WRITE);
   }
 
-  g_dx_context->GetCommandList()->OMSetRenderTargets(
-      fb->GetRTVDescriptorCount(),
-      m_state.using_integer_rtv ? fb->GetIntRTVDescriptorArray() : fb->GetRTVDescriptorArray(),
-      FALSE, fb->GetDSVDescriptorArray());
-  m_current_framebuffer = fb;
+  dx12_cmdlist->OMSetRenderTargets(fb->base.color_attachment ? 1 : 0,
+                                   dx12_framebuffer_rtvs(fb, m_state.using_integer_rtv), FALSE,
+                                   fb->base.depth_attachment ? &fb->dsv.cpu_handle : nullptr);
+  m_current_framebuffer = reinterpret_cast<AbstractFramebuffer*>(fb);
   m_dirty_bits &= ~DirtyState_Framebuffer;
 }
 
@@ -199,24 +181,25 @@ void Gfx::SetAndDiscardFramebuffer(AbstractFramebuffer* framebuffer)
 {
   SetFramebuffer(framebuffer);
 
-  DXFramebuffer* d3d_frame_buffer = static_cast<DXFramebuffer*>(framebuffer);
-  d3d_frame_buffer->TransitionRenderTargets();
-  if (d3d_frame_buffer->HasDepthBuffer())
+  dx12_framebuffer* d3d_frame_buffer = reinterpret_cast<dx12_framebuffer*>(framebuffer);
+  dx12_framebuffer_transition(d3d_frame_buffer);
+  if (d3d_frame_buffer->base.depth_attachment)
   {
-    static_cast<DXTexture*>(d3d_frame_buffer->GetDepthAttachment())
-        ->TransitionToState(D3D12_RESOURCE_STATE_DEPTH_WRITE);
+    dx12_texture_transition(
+        reinterpret_cast<dx12_texture*>(d3d_frame_buffer->base.depth_attachment),
+        D3D12_RESOURCE_STATE_DEPTH_WRITE);
   }
-  d3d_frame_buffer->Unbind();
+  dx12_framebuffer_discard(d3d_frame_buffer);
 }
 
 void Gfx::SetAndClearFramebuffer(AbstractFramebuffer* framebuffer, const ClearColor& color_value,
                                  float depth_value)
 {
-  DXFramebuffer* dxfb = static_cast<DXFramebuffer*>(framebuffer);
+  dx12_framebuffer* dxfb = reinterpret_cast<dx12_framebuffer*>(framebuffer);
   BindFramebuffer(dxfb);
 
-  dxfb->ClearRenderTargets(color_value, nullptr);
-  dxfb->ClearDepth(depth_value, nullptr);
+  dx12_framebuffer_clear_color(dxfb, color_value, nullptr);
+  dx12_framebuffer_clear_depth(dxfb, depth_value, nullptr);
 }
 
 void Gfx::SetScissorRect(const MathUtil::Rectangle<int>& rc)
@@ -236,13 +219,12 @@ void Gfx::SetScissorRect(const MathUtil::Rectangle<int>& rc)
 
 void Gfx::SetTexture(u32 index, const AbstractTexture* texture)
 {
-  const DXTexture* dxtex = static_cast<const DXTexture*>(texture);
-  if (m_state.textures[index].ptr == dxtex->GetSRVDescriptor().cpu_handle.ptr)
+  dx12_texture* dxtex = reinterpret_cast<dx12_texture*>(const_cast<AbstractTexture*>(texture));
+  if (m_state.textures[index].ptr == dxtex->srv.cpu_handle.ptr)
     return;
 
-  m_state.textures[index].ptr = dxtex->GetSRVDescriptor().cpu_handle.ptr;
-  if (dxtex)
-    dxtex->TransitionToState(D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+  m_state.textures[index].ptr = dxtex->srv.cpu_handle.ptr;
+  dx12_texture_transition(dxtex, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 
   m_dirty_bits |= DirtyState_Textures;
 }
@@ -258,21 +240,20 @@ void Gfx::SetSamplerState(u32 index, const SamplerState& state)
 
 void Gfx::SetComputeImageTexture(u32 index, AbstractTexture* texture, bool read, bool write)
 {
-  const DXTexture* dxtex = static_cast<const DXTexture*>(texture);
+  dx12_texture* dxtex = reinterpret_cast<dx12_texture*>(texture);
   if (m_state.compute_image_texture == dxtex)
     return;
 
   m_state.compute_image_texture = dxtex;
   if (dxtex)
-    dxtex->TransitionToState(D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    dx12_texture_transition(dxtex, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 
   m_dirty_bits |= DirtyState_ComputeImageTexture;
 }
 
 void Gfx::UnbindTexture(const AbstractTexture* texture)
 {
-  const auto srv_shadow_descriptor =
-      static_cast<const DXTexture*>(texture)->GetSRVDescriptor().cpu_handle;
+  const auto srv_shadow_descriptor = reinterpret_cast<const dx12_texture*>(texture)->srv.cpu_handle;
   for (u32 i = 0; i < VideoCommon::MAX_PIXEL_SHADER_SAMPLERS; i++)
   {
     if (m_state.textures[i].ptr == srv_shadow_descriptor.ptr)
@@ -281,7 +262,7 @@ void Gfx::UnbindTexture(const AbstractTexture* texture)
       m_dirty_bits |= DirtyState_Textures;
     }
   }
-  if (m_state.compute_image_texture == texture)
+  if (m_state.compute_image_texture == reinterpret_cast<const dx12_texture*>(texture))
   {
     m_state.compute_image_texture = nullptr;
     m_dirty_bits |= DirtyState_ComputeImageTexture;
@@ -505,7 +486,7 @@ bool Gfx::ApplyState()
     cmdlist->SetPipelineState(pipeline->pipeline);
 
   if (dirty_bits & DirtyState_Framebuffer)
-    BindFramebuffer(static_cast<DXFramebuffer*>(m_current_framebuffer));
+    BindFramebuffer(reinterpret_cast<dx12_framebuffer*>(m_current_framebuffer));
 
   if (dirty_bits & DirtyState_Viewport)
     cmdlist->RSSetViewports(1, &m_state.viewport);
@@ -706,9 +687,9 @@ bool Gfx::UpdateComputeUAVDescriptorTable()
 
   if (m_state.compute_image_texture)
   {
-    g_dx_context->GetDevice()->CopyDescriptorsSimple(
-        1, handle.cpu_handle, m_state.compute_image_texture->GetUAVDescriptor().cpu_handle,
-        D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+    g_dx_context->GetDevice()->CopyDescriptorsSimple(1, handle.cpu_handle,
+                                                     m_state.compute_image_texture->uav.cpu_handle,
+                                                     D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
   }
   else
   {
@@ -932,36 +913,6 @@ static bool dx12_is_headless(const struct gfx_device* self)
   return static_cast<const DX12::Gfx*>(reinterpret_cast<const AbstractGfx*>(self))->IsHeadless();
 }
 
-static struct gfx_texture* dx12_create_texture(struct gfx_device* self,
-                                               const struct gfx_texture_config* config,
-                                               const char* name, size_t name_len)
-{
-  return reinterpret_cast<struct gfx_texture*>(
-      static_cast<DX12::Gfx*>(reinterpret_cast<AbstractGfx*>(self))
-          ->CreateTexture(*reinterpret_cast<const TextureConfig*>(config),
-                          std::string_view(name, name_len)));
-}
-
-static struct gfx_staging_texture*
-dx12_create_staging_texture(struct gfx_device* self, uint32_t type,
-                            const struct gfx_texture_config* config)
-{
-  return reinterpret_cast<struct gfx_staging_texture*>(
-      static_cast<DX12::Gfx*>(reinterpret_cast<AbstractGfx*>(self))
-          ->CreateStagingTexture(static_cast<StagingTextureType>(type),
-                                 *reinterpret_cast<const TextureConfig*>(config)));
-}
-
-static struct gfx_framebuffer* dx12_create_framebuffer(struct gfx_device* self,
-                                                       struct gfx_texture* color_attachment,
-                                                       struct gfx_texture* depth_attachment)
-{
-  return reinterpret_cast<struct gfx_framebuffer*>(
-      static_cast<DX12::Gfx*>(reinterpret_cast<AbstractGfx*>(self))
-          ->CreateFramebuffer(reinterpret_cast<AbstractTexture*>(color_attachment),
-                              reinterpret_cast<AbstractTexture*>(depth_attachment)));
-}
-
 /* A stage compiled here, its shader made in C; the bytecode handed over is laid out as
  * dx12_shader_binary is */
 static_assert(sizeof(ShaderBinary) == sizeof(dx12_shader_binary));
@@ -991,106 +942,6 @@ static struct gfx_shader* dx12_create_shader_from_build(struct gfx_device* self,
     return nullptr;
   return dx12_shader_from_bytecode(stage, reinterpret_cast<dx12_shader_binary*>(&bytecode), name,
                                    name_len);
-}
-
-static void dx12_texture_delete(struct gfx_texture* texture)
-{
-  delete static_cast<DX12::DXTexture*>(reinterpret_cast<AbstractTexture*>(texture));
-}
-
-static void dx12_texture_copy_rectangle(struct gfx_texture* texture, const struct gfx_texture* src,
-                                        const struct gfx_rect* src_rect, uint32_t src_layer,
-                                        uint32_t src_level, const struct gfx_rect* dst_rect,
-                                        uint32_t dst_layer, uint32_t dst_level)
-{
-  static_cast<DX12::DXTexture*>(reinterpret_cast<AbstractTexture*>(texture))
-      ->CopyRectangleFromTexture(
-          reinterpret_cast<const AbstractTexture*>(src),
-          *reinterpret_cast<const MathUtil::Rectangle<int>*>(src_rect), src_layer, src_level,
-          *reinterpret_cast<const MathUtil::Rectangle<int>*>(dst_rect), dst_layer, dst_level);
-}
-
-static void dx12_texture_resolve(struct gfx_texture* texture, const struct gfx_texture* src,
-                                 const struct gfx_rect* rect, uint32_t layer, uint32_t level)
-{
-  static_cast<DX12::DXTexture*>(reinterpret_cast<AbstractTexture*>(texture))
-      ->ResolveFromTexture(reinterpret_cast<const AbstractTexture*>(src),
-                           *reinterpret_cast<const MathUtil::Rectangle<int>*>(rect), layer, level);
-}
-
-static void dx12_texture_load(struct gfx_texture* texture, uint32_t level, uint32_t width,
-                              uint32_t height, uint32_t row_length, const uint8_t* buffer,
-                              size_t buffer_size, uint32_t layer)
-{
-  static_cast<DX12::DXTexture*>(reinterpret_cast<AbstractTexture*>(texture))
-      ->Load(level, width, height, row_length, buffer, buffer_size, layer);
-}
-
-static uint8_t* dx12_texture_lend_load(struct gfx_texture* texture, uint32_t level, uint32_t width,
-                                       uint32_t height, uint32_t row_length, size_t size,
-                                       uint32_t layer)
-{
-  return static_cast<DX12::DXTexture*>(reinterpret_cast<AbstractTexture*>(texture))
-      ->LendLoad(level, width, height, row_length, size, layer);
-}
-
-static void dx12_texture_commit_load(struct gfx_texture* texture)
-{
-  static_cast<DX12::DXTexture*>(reinterpret_cast<AbstractTexture*>(texture))->CommitLoad();
-}
-
-static void dx12_texture_finished_rendering(struct gfx_texture* texture)
-{
-  static_cast<DX12::DXTexture*>(reinterpret_cast<AbstractTexture*>(texture))->FinishedRendering();
-}
-
-static void dx12_staging_delete(struct gfx_staging_texture* staging)
-{
-  delete static_cast<DX12::DXStagingTexture*>(reinterpret_cast<AbstractStagingTexture*>(staging));
-}
-
-static void dx12_staging_copy_from_texture(struct gfx_staging_texture* staging,
-                                           const struct gfx_texture* src,
-                                           const struct gfx_rect* src_rect, uint32_t src_layer,
-                                           uint32_t src_level, const struct gfx_rect* dst_rect)
-{
-  static_cast<DX12::DXStagingTexture*>(reinterpret_cast<AbstractStagingTexture*>(staging))
-      ->CopyFromTexture(reinterpret_cast<const AbstractTexture*>(src),
-                        *reinterpret_cast<const MathUtil::Rectangle<int>*>(src_rect), src_layer,
-                        src_level, *reinterpret_cast<const MathUtil::Rectangle<int>*>(dst_rect));
-}
-
-static void dx12_staging_copy_to_texture(struct gfx_staging_texture* staging,
-                                         const struct gfx_rect* src_rect, struct gfx_texture* dst,
-                                         const struct gfx_rect* dst_rect, uint32_t dst_layer,
-                                         uint32_t dst_level)
-{
-  static_cast<DX12::DXStagingTexture*>(reinterpret_cast<AbstractStagingTexture*>(staging))
-      ->CopyToTexture(*reinterpret_cast<const MathUtil::Rectangle<int>*>(src_rect),
-                      reinterpret_cast<AbstractTexture*>(dst),
-                      *reinterpret_cast<const MathUtil::Rectangle<int>*>(dst_rect), dst_layer,
-                      dst_level);
-}
-
-static bool dx12_staging_map(struct gfx_staging_texture* staging)
-{
-  return static_cast<DX12::DXStagingTexture*>(reinterpret_cast<AbstractStagingTexture*>(staging))
-      ->Map();
-}
-
-static void dx12_staging_unmap(struct gfx_staging_texture* staging)
-{
-  static_cast<DX12::DXStagingTexture*>(reinterpret_cast<AbstractStagingTexture*>(staging))->Unmap();
-}
-
-static void dx12_staging_flush(struct gfx_staging_texture* staging)
-{
-  static_cast<DX12::DXStagingTexture*>(reinterpret_cast<AbstractStagingTexture*>(staging))->Flush();
-}
-
-static void dx12_framebuffer_delete(struct gfx_framebuffer* framebuffer)
-{
-  delete static_cast<DX12::DXFramebuffer*>(reinterpret_cast<AbstractFramebuffer*>(framebuffer));
 }
 
 static void dx12_device_delete(struct gfx_device* self)
@@ -1164,6 +1015,13 @@ static bool dx12_is_flushed(const struct gfx_perf_query* self)
   return static_cast<const DX12::PerfQuery*>(reinterpret_cast<const PerfQueryBase*>(self))
       ->IsFlushed();
 }
+}
+
+/* What the C parts of the backend run the command list being recorded through
+ * (DX12Textures.h) */
+extern "C" void dx12_execute(bool wait)
+{
+  DX12::Gfx::GetInstance()->ExecuteCommandList(wait);
 }
 
 /* Makes this backend the one VideoCommon calls */

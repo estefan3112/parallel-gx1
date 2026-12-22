@@ -15,7 +15,7 @@
 #include "VideoBackends/D3D/DXShader.h"
 #include "VideoBackends/D3D/DXTexture.h"
 #include "VideoBackends/D3D12/DX12Context.h"
-#include "VideoBackends/D3D12/DX12Texture.h"
+#include "VideoBackends/D3D12/DX12Textures.h"
 #endif
 #ifdef HAS_VULKAN
 #ifndef __APPLE__

@@ -11,6 +11,7 @@
 
 #include "VideoBackends/D3D12/Common.h"
 #include "VideoBackends/D3D12/DX12Heaps.h"
+#include "VideoBackends/D3D12/DX12Textures.h"
 
 struct IDXGIFactory;
 
@@ -59,10 +60,7 @@ public:
   ID3D12CommandQueue* GetCommandQueue() const { return m_command_queue.Get(); }
 
   // Returns the current command list, commands can be recorded directly.
-  ID3D12GraphicsCommandList* GetCommandList() const
-  {
-    return m_command_lists[m_current_command_list].command_list.Get();
-  }
+  ID3D12GraphicsCommandList* GetCommandList() const { return dx12_cmdlist; }
   dx12_descriptor_allocator* GetDescriptorAllocator()
   {
     return &m_command_lists[m_current_command_list].descriptor_allocator;

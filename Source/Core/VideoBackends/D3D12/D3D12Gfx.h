@@ -6,6 +6,7 @@
 #include <d3d12.h>
 
 #include "VideoBackends/D3D12/DX12Heaps.h"
+#include "VideoBackends/D3D12/DX12Textures.h"
 #include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/Constants.h"
 
@@ -20,8 +21,6 @@ struct SamplerStateSet final
 };
 static_assert(sizeof(SamplerStateSet) == sizeof(dx12_sampler_set));
 
-class DXFramebuffer;
-class DXTexture;
 
 class Gfx final : public ::AbstractGfx
 {
@@ -32,13 +31,6 @@ public:
   static Gfx* GetInstance() { return static_cast<Gfx*>(g_gfx); }
 
   bool IsHeadless() const;
-
-  AbstractTexture* CreateTexture(const TextureConfig& config,
-                                                 std::string_view name);
-  AbstractStagingTexture*
-  CreateStagingTexture(StagingTextureType type, const TextureConfig& config);
-  AbstractFramebuffer*
-  CreateFramebuffer(AbstractTexture* color_attachment, AbstractTexture* depth_attachment);
 
   void Flush();
   void WaitForGPUIdle();
@@ -130,8 +122,7 @@ private:
         DirtyState_DescriptorHeaps | DirtyState_VS_SRV | DirtyState_VS_SRV_Descriptor
   };
 
-
-  void BindFramebuffer(DXFramebuffer* fb);
+  void BindFramebuffer(dx12_framebuffer* fb);
   void SetRootSignatures();
   void SetDescriptorHeaps();
   void UpdateDescriptorTables();
@@ -155,7 +146,7 @@ private:
     D3D12_CPU_DESCRIPTOR_HANDLE vs_srv = {};
     D3D12_CPU_DESCRIPTOR_HANDLE ps_uav = {};
     SamplerStateSet samplers = {};
-    const DXTexture* compute_image_texture = nullptr;
+    dx12_texture* compute_image_texture = nullptr;
     D3D12_VIEWPORT viewport = {};
     D3D12_RECT scissor = {};
     D3D12_GPU_DESCRIPTOR_HANDLE vertex_srv_descriptor_base = {};

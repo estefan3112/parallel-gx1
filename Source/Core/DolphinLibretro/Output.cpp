@@ -519,8 +519,8 @@ DX12Output::~DX12Output()
     DX12::g_dx_context->SetBeforeExecute(nullptr, nullptr);
   for (u32 i = 0; i < OUTPUT_MAX_SLOTS; i++)
   {
-    delete m_framebuffers[i];
-    delete m_textures[i];
+    dx12_framebuffer_delete(reinterpret_cast<gfx_framebuffer*>(m_framebuffers[i]));
+    dx12_texture_delete(reinterpret_cast<gfx_texture*>(m_textures[i]));
   }
 }
 
@@ -537,13 +537,16 @@ bool DX12Output::Create()
   {
     if (!(mask & (1u << i)))
       continue;
-    m_textures[i] = DX12::DXTexture::Create(OutputConfig(m_width, m_height), "LibretroOutput");
+    const TextureConfig config = OutputConfig(m_width, m_height);
+    m_textures[i] = reinterpret_cast<dx12_texture*>(dx12_create_texture(
+        nullptr, reinterpret_cast<const gfx_texture_config*>(&config), "LibretroOutput", 14));
     if (!m_textures[i])
     {
       ERROR_LOG(VIDEO, "Failed to create output texture %u", i);
       return false;
     }
-    m_framebuffers[i] = DX12::DXFramebuffer::Create(m_textures[i], nullptr);
+    m_framebuffers[i] = reinterpret_cast<dx12_framebuffer*>(
+        dx12_create_framebuffer(nullptr, reinterpret_cast<gfx_texture*>(m_textures[i]), nullptr));
     if (!m_framebuffers[i])
     {
       ERROR_LOG(VIDEO, "Failed to create output framebuffer %u", i);
@@ -561,7 +564,7 @@ AbstractFramebuffer* DX12Output::Acquire()
   {
     /* a target the frontend does not read */
     m_current = QueueAcquireTarget(&m_queue);
-    return m_framebuffers[m_current];
+    return reinterpret_cast<AbstractFramebuffer*>(m_framebuffers[m_current]);
   }
   if (m_v2)
   {
@@ -570,7 +573,7 @@ AbstractFramebuffer* DX12Output::Acquire()
     m_current = m_iface->get_sync_index(m_iface->handle);
     m_iface->wait_sync_index(m_iface->handle);
   }
-  return m_framebuffers[m_current];
+  return reinterpret_cast<AbstractFramebuffer*>(m_framebuffers[m_current]);
 }
 
 void DX12Output::Present()
@@ -589,7 +592,7 @@ bool DX12Output::PresentTexture(const AbstractTexture* texture, u32 width, u32 h
   /* version 1 copies it inside video_refresh, version 2 reads it where it
    * is; neither waits on a sync index, as none of the output's textures
    * is drawn into */
-  m_direct = const_cast<DX12::DXTexture*>(static_cast<const DX12::DXTexture*>(texture));
+  m_direct = reinterpret_cast<dx12_texture*>(const_cast<AbstractTexture*>(texture));
   if (m_threaded)
   {
     Publish(PUB_DIRECT, QueueFreeDirect(&m_queue), m_direct, width, height);
@@ -599,11 +602,11 @@ bool DX12Output::PresentTexture(const AbstractTexture* texture, u32 width, u32 h
   return true;
 }
 
-void DX12Output::Publish(int kind, u32 index, DX12::DXTexture* texture, u32 width, u32 height)
+void DX12Output::Publish(int kind, u32 index, dx12_texture* texture, u32 width, u32 height)
 {
   u64 fence_value;
 
-  texture->TransitionToState(m_iface->required_state);
+  dx12_texture_transition(texture, m_iface->required_state);
   fence_value = DX12::g_dx_context->GetCurrentFenceValue();
   DX12::Gfx::GetInstance()->ExecuteCommandList(false);
   QueuePublish(&m_queue, kind, index, texture, width, height, fence_value);
@@ -623,16 +626,15 @@ void DX12Output::BeforeExecute(void* opaque)
   n = QueueHeldDirect(&self->m_queue, held);
   for (i = 0; i < n; i++)
   {
-    const DX12::DXTexture* texture = static_cast<const DX12::DXTexture*>(held[i]);
-    if (texture->GetState() != self->m_iface->required_state)
-      texture->TransitionToState(self->m_iface->required_state);
+    dx12_texture* texture = static_cast<dx12_texture*>(const_cast<void*>(held[i]));
+    dx12_texture_transition(texture, self->m_iface->required_state);
   }
 }
 
 bool DX12Output::IsTextureHeld(const AbstractTexture* texture)
 {
   if (!m_threaded)
-    return texture == m_direct;
+    return texture == reinterpret_cast<const AbstractTexture*>(m_direct);
   return QueueHolds(&m_queue, texture);
 }
 
@@ -643,7 +645,7 @@ bool DX12Output::HandOver()
 
   if (!m_threaded || !QueueTake(&m_queue, &picture))
     return false;
-  resource = static_cast<const DX12::DXTexture*>(picture.texture)->GetResource();
+  resource = static_cast<const dx12_texture*>(picture.texture)->resource;
   if (m_v2)
   {
     m_iface->set_texture_fenced(m_iface->handle, resource, DXGI_FORMAT_R8G8B8A8_UNORM,
@@ -666,29 +668,28 @@ void DX12Output::KeepReadable()
   /* version 2 reads the texture again: back to the state it reads it in
    * if the core used it in another one meanwhile, a copy's source say,
    * ahead of the frontend's next frame on the queue */
-  if (!m_v2 || !m_direct || m_direct->GetState() == m_iface->required_state)
+  if (!m_v2 || !m_direct || m_direct->state == m_iface->required_state)
     return;
-  m_direct->TransitionToState(m_iface->required_state);
+  dx12_texture_transition(m_direct, m_iface->required_state);
   DX12::Gfx::GetInstance()->ExecuteCommandList(false);
 }
 
-void DX12Output::Hand(DX12::DXTexture* texture, u32 width, u32 height)
+void DX12Output::Hand(dx12_texture* texture, u32 width, u32 height)
 {
   u64 fence_value;
 
-  texture->TransitionToState(m_iface->required_state);
+  dx12_texture_transition(texture, m_iface->required_state);
   fence_value = DX12::g_dx_context->GetCurrentFenceValue();
   DX12::Gfx::GetInstance()->ExecuteCommandList(false);
 
   if (m_v2)
   {
-    m_iface->set_texture_fenced(m_iface->handle, texture->GetResource(),
-                                DXGI_FORMAT_R8G8B8A8_UNORM, DX12::g_dx_context->GetFence(),
-                                fence_value);
+    m_iface->set_texture_fenced(m_iface->handle, texture->resource, DXGI_FORMAT_R8G8B8A8_UNORM,
+                                DX12::g_dx_context->GetFence(), fence_value);
   }
   else
   {
-    m_iface->set_texture(m_iface->handle, texture->GetResource(), DXGI_FORMAT_R8G8B8A8_UNORM);
+    m_iface->set_texture(m_iface->handle, texture->resource, DXGI_FORMAT_R8G8B8A8_UNORM);
   }
 
   video_cb(RETRO_HW_FRAME_BUFFER_VALID, width, height, 0);

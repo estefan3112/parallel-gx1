@@ -986,12 +986,12 @@ ifeq ($(HAVE_D3D),1)
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/D3D12Gfx.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/D3D12VertexManager.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Context.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Texture.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/VideoBackend.cpp
    DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3DCommon/D3DFormat.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Heaps.c \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Objects.c
+	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Objects.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Textures.c
 endif
 ifeq ($(ARCH_ARM64),1)
    DOLPHIN_SOURCES_C += \
