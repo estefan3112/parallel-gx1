@@ -5,8 +5,7 @@
 
 #include <d3d12.h>
 
-#include "VideoBackends/D3D12/DescriptorAllocator.h"
-#include "VideoBackends/D3D12/DescriptorHeapManager.h"
+#include "VideoBackends/D3D12/DX12Heaps.h"
 #include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/Constants.h"
 
@@ -14,6 +13,13 @@ class FrameOutput;
 
 namespace DX12
 {
+/* The pixel stage's samplers, laid out as dx12_sampler_set is */
+struct SamplerStateSet final
+{
+  SamplerState states[VideoCommon::MAX_PIXEL_SHADER_SAMPLERS];
+};
+static_assert(sizeof(SamplerStateSet) == sizeof(dx12_sampler_set));
+
 class DXFramebuffer;
 class DXTexture;
 class DXShader;

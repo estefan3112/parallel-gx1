@@ -9,7 +9,7 @@
 
 #include "Common/CommonTypes.h"
 #include "VideoBackends/D3D12/Common.h"
-#include "VideoBackends/D3D12/DescriptorHeapManager.h"
+#include "VideoBackends/D3D12/DX12Heaps.h"
 #include "VideoCommon/AbstractFramebuffer.h"
 #include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/AbstractStagingTexture.h"
@@ -37,8 +37,8 @@ public:
   void FinishedRendering();
 
   ID3D12Resource* GetResource() const { return m_resource.Get(); }
-  const DescriptorHandle& GetSRVDescriptor() const { return m_srv_descriptor; }
-  const DescriptorHandle& GetUAVDescriptor() const { return m_uav_descriptor; }
+  const dx12_descriptor_handle& GetSRVDescriptor() const { return m_srv_descriptor; }
+  const dx12_descriptor_handle& GetUAVDescriptor() const { return m_uav_descriptor; }
   D3D12_RESOURCE_STATES GetState() const { return m_state; }
   u32 CalcSubresource(u32 level, u32 layer) const { return level + layer * m_config.levels; }
 
@@ -58,8 +58,8 @@ private:
   bool CreateUAVDescriptor();
 
   ComPtr<ID3D12Resource> m_resource;
-  DescriptorHandle m_srv_descriptor = {};
-  DescriptorHandle m_uav_descriptor = {};
+  dx12_descriptor_handle m_srv_descriptor = {};
+  dx12_descriptor_handle m_uav_descriptor = {};
 
   mutable D3D12_RESOURCE_STATES m_state;
 };
@@ -69,8 +69,8 @@ class DXFramebuffer final : public AbstractFramebuffer
 public:
   ~DXFramebuffer();
 
-  const DescriptorHandle& GetIntRTVDescriptor() const { return m_int_rtv_descriptor; }
-  const DescriptorHandle& GetDSVDescriptor() const { return m_dsv_descriptor; }
+  const dx12_descriptor_handle& GetIntRTVDescriptor() const { return m_int_rtv_descriptor; }
+  const dx12_descriptor_handle& GetDSVDescriptor() const { return m_dsv_descriptor; }
 
   UINT GetRTVDescriptorCount() const { return m_color_attachment ? 1 : 0; }
   const D3D12_CPU_DESCRIPTOR_HANDLE* GetRTVDescriptorArray() const
@@ -100,9 +100,9 @@ private:
   bool CreateIRTVDescriptor();
   bool CreateDSVDescriptor();
 
-  DescriptorHandle m_rtv_descriptor = {};
-  DescriptorHandle m_int_rtv_descriptor = {};
-  DescriptorHandle m_dsv_descriptor = {};
+  dx12_descriptor_handle m_rtv_descriptor = {};
+  dx12_descriptor_handle m_int_rtv_descriptor = {};
+  dx12_descriptor_handle m_dsv_descriptor = {};
 };
 
 class DXStagingTexture final : public AbstractStagingTexture

@@ -17,8 +17,7 @@
 #include "Common/StringUtil.h"
 
 #include "VideoBackends/D3D12/Common.h"
-#include "VideoBackends/D3D12/D3D12StreamBuffer.h"
-#include "VideoBackends/D3D12/DescriptorHeapManager.h"
+#include "VideoCommon/Constants.h"
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/VideoConfig.h"
 
@@ -30,7 +29,12 @@ DXContext* g_dx_context = nullptr;
 static common_dynamic_library_t s_d3d12_library;
 static decltype(&D3D12SerializeRootSignature) s_d3d12_serialize_root_signature;
 
-DXContext::DXContext() = default;
+DXContext::DXContext()
+{
+  dx12_fence.current = 0;
+  dx12_fence.completed = 0;
+  dx12_stream_buffer_init(&m_texture_upload_buffer);
+}
 
 DXContext::~DXContext()
 {
@@ -40,7 +44,14 @@ DXContext::~DXContext()
   {
     std::free(res.pending_resources);
     std::free(res.pending_descriptors);
+    dx12_descriptor_allocator_destroy(&res.descriptor_allocator);
+    dx12_descriptor_allocator_destroy(&res.sampler_allocator.base);
   }
+  dx12_stream_buffer_destroy(&m_texture_upload_buffer);
+  dx12_sampler_heap_destroy(&m_sampler_heap_manager);
+  dx12_descriptor_heap_destroy(&m_dsv_heap_manager);
+  dx12_descriptor_heap_destroy(&m_rtv_heap_manager);
+  dx12_descriptor_heap_destroy(&m_descriptor_heap_manager);
 }
 
 u64 DXContext::GetAAModes()
@@ -96,7 +107,7 @@ void DXContext::Destroy()
 bool DXContext::CreateFence()
 {
   HRESULT hr =
-      m_device->CreateFence(m_completed_fence_value, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&m_fence));
+      m_device->CreateFence(dx12_fence.completed, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&m_fence));
   ASSERT_MSG(VIDEO, SUCCEEDED(hr), "Failed to create fence: %s", DX12::HRText(hr).text);
   if (FAILED(hr))
     return false;
@@ -116,23 +127,25 @@ bool DXContext::CreateDescriptorHeaps()
   static constexpr size_t MAX_DSVS = 128;
   static constexpr size_t MAX_SAMPLERS = 16384;
 
-  if (!m_descriptor_heap_manager.Create(m_device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
-                                        MAX_SRVS) ||
-      !m_rtv_heap_manager.Create(m_device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_RTV, MAX_RTVS) ||
-      !m_dsv_heap_manager.Create(m_device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_DSV, MAX_DSVS) ||
-      !m_sampler_heap_manager.Create(m_device.Get(), MAX_SAMPLERS))
+  if (!dx12_descriptor_heap_create(&m_descriptor_heap_manager, m_device.Get(),
+                                   D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, MAX_SRVS) ||
+      !dx12_descriptor_heap_create(&m_rtv_heap_manager, m_device.Get(),
+                                   D3D12_DESCRIPTOR_HEAP_TYPE_RTV, MAX_RTVS) ||
+      !dx12_descriptor_heap_create(&m_dsv_heap_manager, m_device.Get(),
+                                   D3D12_DESCRIPTOR_HEAP_TYPE_DSV, MAX_DSVS) ||
+      !dx12_sampler_heap_create(&m_sampler_heap_manager, m_device.Get(), MAX_SAMPLERS))
   {
     return false;
   }
 
-  m_gpu_descriptor_heaps[1] = m_sampler_heap_manager.GetDescriptorHeap();
+  m_gpu_descriptor_heaps[1] = m_sampler_heap_manager.heap;
 
   // Allocate null SRV descriptor for unbound textures.
   constexpr D3D12_SHADER_RESOURCE_VIEW_DESC null_srv_desc = {
       DXGI_FORMAT_R8G8B8A8_UNORM, D3D12_SRV_DIMENSION_TEXTURE2D,
       D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING};
 
-  if (!m_descriptor_heap_manager.Allocate(&m_null_srv_descriptor))
+  if (!dx12_descriptor_heap_allocate(&m_descriptor_heap_manager, &m_null_srv_descriptor))
   {
     PanicAlert("Failed to allocate null descriptor");
     return false;
@@ -305,7 +318,7 @@ bool DXContext::CreateComputeRootSignature()
 
 bool DXContext::CreateTextureUploadBuffer()
 {
-  if (!m_texture_upload_buffer.AllocateBuffer(TEXTURE_UPLOAD_BUFFER_SIZE, true))
+  if (!dx12_stream_buffer_allocate(&m_texture_upload_buffer, TEXTURE_UPLOAD_BUFFER_SIZE, true))
   {
     PanicAlert("Failed to create texture upload buffer");
     return false;
@@ -343,9 +356,10 @@ bool DXContext::CreateCommandLists()
     if (FAILED(hr))
       return false;
 
-    if (!res.descriptor_allocator.Create(m_device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
-                                         TEMPORARY_SLOTS) ||
-        !res.sampler_allocator.Create(m_device.Get()))
+    if (!dx12_descriptor_allocator_create(&res.descriptor_allocator, m_device.Get(),
+                                          D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
+                                          TEMPORARY_SLOTS) ||
+        !dx12_sampler_allocator_create(&res.sampler_allocator, m_device.Get()))
     {
       return false;
     }
@@ -358,7 +372,7 @@ bool DXContext::CreateCommandLists()
 void DXContext::MoveToNextCommandList()
 {
   m_current_command_list = (m_current_command_list + 1) % NUM_COMMAND_LISTS;
-  m_current_fence_value++;
+  dx12_fence.current++;
 
   // We may have to wait if this command list hasn't finished on the GPU.
   CommandListResources& res = m_command_lists[m_current_command_list];
@@ -367,12 +381,12 @@ void DXContext::MoveToNextCommandList()
   // Begin command list.
   res.command_allocator->Reset();
   res.command_list->Reset(res.command_allocator.Get(), nullptr);
-  res.descriptor_allocator.Reset();
-  if (res.sampler_allocator.ShouldReset())
-    res.sampler_allocator.Reset();
-  m_gpu_descriptor_heaps[0] = res.descriptor_allocator.GetDescriptorHeap();
-  m_gpu_descriptor_heaps[1] = res.sampler_allocator.GetDescriptorHeap();
-  res.ready_fence_value = m_current_fence_value;
+  res.descriptor_allocator.current_offset = 0;
+  if (dx12_sampler_allocator_should_reset(&res.sampler_allocator))
+    dx12_sampler_allocator_reset(&res.sampler_allocator);
+  m_gpu_descriptor_heaps[0] = res.descriptor_allocator.heap;
+  m_gpu_descriptor_heaps[1] = res.sampler_allocator.base.heap;
+  res.ready_fence_value = dx12_fence.current;
 }
 
 void DXContext::ExecuteCommandList(bool wait_for_completion)
@@ -389,7 +403,7 @@ void DXContext::ExecuteCommandList(bool wait_for_completion)
   m_command_queue->ExecuteCommandLists(static_cast<UINT>(ARRAY_SIZE(execute_lists)), execute_lists);
 
   // Update fence when GPU has completed.
-  hr = m_command_queue->Signal(m_fence.Get(), m_current_fence_value);
+  hr = m_command_queue->Signal(m_fence.Get(), dx12_fence.current);
 
   ASSERT_MSG(VIDEO, SUCCEEDED(hr), "Failed to signal fence: %s", DX12::HRText(hr).text);
 
@@ -417,7 +431,7 @@ void DXContext::DeferResourceDestruction(ID3D12Resource* resource)
   res.pending_resources[res.num_pending_resources++] = resource;
 }
 
-void DXContext::DeferDescriptorDestruction(DescriptorHeapManager& manager, u32 index)
+void DXContext::DeferDescriptorDestruction(dx12_descriptor_heap* manager, u32 index)
 {
   CommandListResources& res = m_command_lists[m_current_command_list];
   if (res.num_pending_descriptors == res.pending_descriptors_capacity)
@@ -434,7 +448,7 @@ void DXContext::DeferDescriptorDestruction(DescriptorHeapManager& manager, u32 i
     res.pending_descriptors = static_cast<CommandListResources::PendingDescriptor*>(grown);
     res.pending_descriptors_capacity = capacity;
   }
-  res.pending_descriptors[res.num_pending_descriptors].manager = &manager;
+  res.pending_descriptors[res.num_pending_descriptors].manager = manager;
   res.pending_descriptors[res.num_pending_descriptors].index = index;
   res.num_pending_descriptors++;
 }
@@ -442,7 +456,7 @@ void DXContext::DeferDescriptorDestruction(DescriptorHeapManager& manager, u32 i
 void DXContext::ResetSamplerAllocators()
 {
   for (CommandListResources& res : m_command_lists)
-    res.sampler_allocator.Reset();
+    dx12_sampler_allocator_reset(&res.sampler_allocator);
 }
 
 void DXContext::RecreateGXRootSignature()
@@ -455,7 +469,8 @@ void DXContext::RecreateGXRootSignature()
 void DXContext::DestroyPendingResources(CommandListResources& cmdlist)
 {
   for (u32 i = 0; i < cmdlist.num_pending_descriptors; i++)
-    cmdlist.pending_descriptors[i].manager->Free(cmdlist.pending_descriptors[i].index);
+    dx12_descriptor_heap_free(cmdlist.pending_descriptors[i].manager,
+                              cmdlist.pending_descriptors[i].index);
   cmdlist.num_pending_descriptors = 0;
 
   for (u32 i = 0; i < cmdlist.num_pending_resources; i++)
@@ -470,19 +485,19 @@ bool FenceValueDone(u64 fence_value)
 
 void DXContext::WaitForFence(u64 fence)
 {
-  if (m_completed_fence_value >= fence)
+  if (dx12_fence.completed >= fence)
     return;
 
   // Try non-blocking check.
-  m_completed_fence_value = m_fence->GetCompletedValue();
-  if (m_completed_fence_value < fence)
+  dx12_fence.completed = m_fence->GetCompletedValue();
+  if (dx12_fence.completed < fence)
   {
     // Fall back to event.
     HRESULT hr = m_fence->SetEventOnCompletion(fence, m_fence_event);
     ASSERT_MSG(VIDEO, SUCCEEDED(hr), "Failed to set fence event on completion: %s",
                DX12::HRText(hr).text);
     WaitForSingleObject(m_fence_event, INFINITE);
-    m_completed_fence_value = m_fence->GetCompletedValue();
+    dx12_fence.completed = m_fence->GetCompletedValue();
   }
 
   // Release resources for as many command lists which have completed.
@@ -490,7 +505,7 @@ void DXContext::WaitForFence(u64 fence)
   for (u32 i = 0; i < NUM_COMMAND_LISTS; i++)
   {
     CommandListResources& res = m_command_lists[index];
-    if (m_completed_fence_value < res.ready_fence_value)
+    if (dx12_fence.completed < res.ready_fence_value)
       break;
 
     DestroyPendingResources(res);
@@ -562,3 +577,16 @@ common_hresult_text_t HRText(HRESULT hr)
 }
 
 }  // namespace DX12
+
+/* What the C parts of the backend take from the context (DX12Heaps.h) */
+extern "C" {
+ID3D12Device* dx12_device(void)
+{
+  return DX12::g_dx_context->GetDevice();
+}
+
+void dx12_wait_for_fence(uint64_t fence)
+{
+  DX12::g_dx_context->WaitForFence(fence);
+}
+}

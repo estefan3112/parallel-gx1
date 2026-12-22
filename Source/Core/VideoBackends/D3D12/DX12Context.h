@@ -10,9 +10,7 @@
 #include "Common/HRWrap.h"
 
 #include "VideoBackends/D3D12/Common.h"
-#include "VideoBackends/D3D12/D3D12StreamBuffer.h"
-#include "VideoBackends/D3D12/DescriptorAllocator.h"
-#include "VideoBackends/D3D12/DescriptorHeapManager.h"
+#include "VideoBackends/D3D12/DX12Heaps.h"
 
 struct IDXGIFactory;
 
@@ -65,26 +63,26 @@ public:
   {
     return m_command_lists[m_current_command_list].command_list.Get();
   }
-  DescriptorAllocator* GetDescriptorAllocator()
+  dx12_descriptor_allocator* GetDescriptorAllocator()
   {
     return &m_command_lists[m_current_command_list].descriptor_allocator;
   }
-  SamplerAllocator* GetSamplerAllocator()
+  dx12_sampler_allocator* GetSamplerAllocator()
   {
     return &m_command_lists[m_current_command_list].sampler_allocator;
   }
 
   // Descriptor manager access.
-  DescriptorHeapManager& GetDescriptorHeapManager() { return m_descriptor_heap_manager; }
-  DescriptorHeapManager& GetRTVHeapManager() { return m_rtv_heap_manager; }
-  DescriptorHeapManager& GetDSVHeapManager() { return m_dsv_heap_manager; }
-  SamplerHeapManager& GetSamplerHeapManager() { return m_sampler_heap_manager; }
+  dx12_descriptor_heap* GetDescriptorHeapManager() { return &m_descriptor_heap_manager; }
+  dx12_descriptor_heap* GetRTVHeapManager() { return &m_rtv_heap_manager; }
+  dx12_descriptor_heap* GetDSVHeapManager() { return &m_dsv_heap_manager; }
+  dx12_sampler_heap* GetSamplerHeapManager() { return &m_sampler_heap_manager; }
   ID3D12DescriptorHeap* const* GetGPUDescriptorHeaps() const { return m_gpu_descriptor_heaps; }
   u32 GetGPUDescriptorHeapCount() const
   {
     return static_cast<u32>(ARRAY_SIZE(m_gpu_descriptor_heaps));
   }
-  const DescriptorHandle& GetNullSRVDescriptor() const { return m_null_srv_descriptor; }
+  const dx12_descriptor_handle& GetNullSRVDescriptor() const { return m_null_srv_descriptor; }
 
   // Root signature access.
   ID3D12RootSignature* GetGXRootSignature() const { return m_gx_root_signature.Get(); }
@@ -92,16 +90,16 @@ public:
   ID3D12RootSignature* GetComputeRootSignature() const { return m_compute_root_signature.Get(); }
 
   // Fence value for current command list.
-  u64 GetCurrentFenceValue() const { return m_current_fence_value; }
+  u64 GetCurrentFenceValue() const { return dx12_fence.current; }
 
   // The fence the queue signals each command list's value on.
   ID3D12Fence* GetFence() const { return m_fence.Get(); }
 
   // Last "completed" fence.
-  u64 GetCompletedFenceValue() const { return m_completed_fence_value; }
+  u64 GetCompletedFenceValue() const { return dx12_fence.completed; }
 
   // Texture streaming buffer for uploads.
-  StreamBuffer& GetTextureUploadBuffer() { return m_texture_upload_buffer; }
+  dx12_stream_buffer* GetTextureUploadBuffer() { return &m_texture_upload_buffer; }
 
   // Feature level to use when compiling shaders.
   D3D_FEATURE_LEVEL GetFeatureLevel() const { return m_feature_level; }
@@ -134,7 +132,7 @@ public:
   void DeferResourceDestruction(ID3D12Resource* resource);
 
   // Defers destruction of a descriptor handle (associates it with the current list).
-  void DeferDescriptorDestruction(DescriptorHeapManager& manager, u32 index);
+  void DeferDescriptorDestruction(dx12_descriptor_heap* manager, u32 index);
 
   // Clears all samplers from the per-frame allocators.
   void ResetSamplerAllocators();
@@ -155,15 +153,15 @@ private:
   {
     ComPtr<ID3D12CommandAllocator> command_allocator;
     ComPtr<ID3D12GraphicsCommandList> command_list;
-    DescriptorAllocator descriptor_allocator;
-    SamplerAllocator sampler_allocator;
+    dx12_descriptor_allocator descriptor_allocator = {};
+    dx12_sampler_allocator sampler_allocator = {};
     // Released once the GPU is past this list; the storage is kept for the next use
     ID3D12Resource** pending_resources = nullptr;
     u32 num_pending_resources = 0;
     u32 pending_resources_capacity = 0;
     struct PendingDescriptor
     {
-      DescriptorHeapManager* manager;
+      dx12_descriptor_heap* manager;
       u32 index;
     };
     PendingDescriptor* pending_descriptors = nullptr;
@@ -190,18 +188,16 @@ private:
 
   ComPtr<ID3D12Fence> m_fence = nullptr;
   HANDLE m_fence_event = {};
-  u32 m_current_fence_value = 0;
-  u64 m_completed_fence_value = 0;
 
   CommandListResources m_command_lists[NUM_COMMAND_LISTS];
   u32 m_current_command_list = NUM_COMMAND_LISTS - 1;
 
-  DescriptorHeapManager m_descriptor_heap_manager;
-  DescriptorHeapManager m_rtv_heap_manager;
-  DescriptorHeapManager m_dsv_heap_manager;
-  SamplerHeapManager m_sampler_heap_manager;
+  dx12_descriptor_heap m_descriptor_heap_manager = {};
+  dx12_descriptor_heap m_rtv_heap_manager = {};
+  dx12_descriptor_heap m_dsv_heap_manager = {};
+  dx12_sampler_heap m_sampler_heap_manager = {};
   ID3D12DescriptorHeap* m_gpu_descriptor_heaps[2] = {};
-  DescriptorHandle m_null_srv_descriptor;
+  dx12_descriptor_handle m_null_srv_descriptor = {};
   D3D_FEATURE_LEVEL m_feature_level = D3D_FEATURE_LEVEL_11_0;
   unsigned m_shader_model = 50;
 
@@ -209,7 +205,7 @@ private:
   ComPtr<ID3D12RootSignature> m_utility_root_signature;
   ComPtr<ID3D12RootSignature> m_compute_root_signature;
 
-  StreamBuffer m_texture_upload_buffer;
+  dx12_stream_buffer m_texture_upload_buffer;
   void (*m_before_execute)(void* opaque) = nullptr;
   void* m_before_execute_opaque = nullptr;
 };

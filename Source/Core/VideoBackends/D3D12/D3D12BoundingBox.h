@@ -5,8 +5,7 @@
 
 #include <memory>
 #include "VideoBackends/D3D12/Common.h"
-#include "VideoBackends/D3D12/D3D12StreamBuffer.h"
-#include "VideoBackends/D3D12/DescriptorHeapManager.h"
+#include "VideoBackends/D3D12/DX12Heaps.h"
 
 #include "VideoCommon/BoundingBox.h"
 
@@ -34,8 +33,8 @@ private:
   // Three buffers: GPU for read/write, CPU for reading back, and CPU for staging changes.
   ComPtr<ID3D12Resource> m_gpu_buffer;
   ComPtr<ID3D12Resource> m_readback_buffer;
-  StreamBuffer m_upload_buffer;
-  DescriptorHandle m_gpu_descriptor{};
+  dx12_stream_buffer m_upload_buffer = {};
+  dx12_descriptor_handle m_gpu_descriptor{};
 };
 
 }  // namespace DX12

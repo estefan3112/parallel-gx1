@@ -5,8 +5,7 @@
 
 #include <memory>
 
-#include "VideoBackends/D3D12/D3D12StreamBuffer.h"
-#include "VideoBackends/D3D12/DescriptorHeapManager.h"
+#include "VideoBackends/D3D12/DX12Heaps.h"
 #include "VideoCommon/VertexManagerBase.h"
 
 namespace DX12
@@ -43,12 +42,12 @@ public:
   bool ReserveConstantStorage();
   void UploadAllConstants();
 
-  StreamBuffer m_vertex_stream_buffer;
-  StreamBuffer m_index_stream_buffer;
-  StreamBuffer m_uniform_stream_buffer;
-  StreamBuffer m_texel_stream_buffer;
-  DescriptorHandle m_texel_buffer_views[NUM_TEXEL_BUFFER_FORMATS] = {};
-  DescriptorHandle m_vertex_srv = {};
+  dx12_stream_buffer m_vertex_stream_buffer = {};
+  dx12_stream_buffer m_index_stream_buffer = {};
+  dx12_stream_buffer m_uniform_stream_buffer = {};
+  dx12_stream_buffer m_texel_stream_buffer = {};
+  dx12_descriptor_handle m_texel_buffer_views[NUM_TEXEL_BUFFER_FORMATS] = {};
+  dx12_descriptor_handle m_vertex_srv = {};
 };
 
 }  // namespace DX12

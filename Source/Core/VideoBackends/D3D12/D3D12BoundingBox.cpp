@@ -15,8 +15,9 @@ namespace DX12
 {
 D3D12BoundingBox::~D3D12BoundingBox()
 {
-  if (m_gpu_descriptor)
-    g_dx_context->GetDescriptorHeapManager().Free(m_gpu_descriptor);
+  dx12_stream_buffer_destroy(&m_upload_buffer);
+  if (m_gpu_descriptor.cpu_handle.ptr)
+    dx12_descriptor_heap_free(g_dx_context->GetDescriptorHeapManager(), m_gpu_descriptor.index);
 }
 
 bool D3D12BoundingBox::Initialize()
@@ -59,27 +60,27 @@ void D3D12BoundingBox::Read(u32 index, u32 length, BBoxType* values)
 void D3D12BoundingBox::Write(u32 index, const BBoxType* values, u32 length)
 {
   const u32 copy_size = static_cast<u32>(length * sizeof(BBoxType));
-  if (!m_upload_buffer.ReserveMemory(copy_size, sizeof(BBoxType)))
+  if (!dx12_stream_buffer_reserve(&m_upload_buffer, copy_size, sizeof(BBoxType)))
   {
     WARN_LOG(VIDEO, "Executing command list while waiting for space in bbox stream buffer");
     Gfx::GetInstance()->ExecuteCommandList(false);
-    if (!m_upload_buffer.ReserveMemory(copy_size, sizeof(BBoxType)))
+    if (!dx12_stream_buffer_reserve(&m_upload_buffer, copy_size, sizeof(BBoxType)))
     {
       PanicAlert("Failed to allocate bbox stream buffer space");
       return;
     }
   }
 
-  const u32 upload_buffer_offset = m_upload_buffer.GetCurrentOffset();
-  std::memcpy(m_upload_buffer.GetCurrentHostPointer(), values, copy_size);
-  m_upload_buffer.CommitMemory(copy_size);
+  const u32 upload_buffer_offset = m_upload_buffer.current_offset;
+  std::memcpy((m_upload_buffer.host_pointer + m_upload_buffer.current_offset), values, copy_size);
+  dx12_stream_buffer_commit(&m_upload_buffer, copy_size);
 
   ResourceBarrier(g_dx_context->GetCommandList(), m_gpu_buffer.Get(),
                   D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_DEST);
 
   g_dx_context->GetCommandList()->CopyBufferRegion(m_gpu_buffer.Get(), index * sizeof(BBoxType),
-                                                   m_upload_buffer.GetBuffer(),
-                                                   upload_buffer_offset, copy_size);
+                                                   m_upload_buffer.buffer, upload_buffer_offset,
+                                                   copy_size);
 
   ResourceBarrier(g_dx_context->GetCommandList(), m_gpu_buffer.Get(),
                   D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
@@ -105,7 +106,8 @@ bool D3D12BoundingBox::CreateBuffers()
       nullptr, IID_PPV_ARGS(&m_gpu_buffer));
   ASSERT_MSG(VIDEO, SUCCEEDED(hr), "Creating bounding box GPU buffer failed: %s",
              DX12::HRText(hr).text);
-  if (FAILED(hr) || !g_dx_context->GetDescriptorHeapManager().Allocate(&m_gpu_descriptor))
+  if (FAILED(hr) ||
+      !dx12_descriptor_heap_allocate(g_dx_context->GetDescriptorHeapManager(), &m_gpu_descriptor))
     return false;
 
   D3D12_UNORDERED_ACCESS_VIEW_DESC uav_desc = {DXGI_FORMAT_R32_SINT, D3D12_UAV_DIMENSION_BUFFER};
@@ -122,7 +124,8 @@ bool D3D12BoundingBox::CreateBuffers()
   if (FAILED(hr))
     return false;
 
-  if (!m_upload_buffer.AllocateBuffer(STREAM_BUFFER_SIZE))
+  dx12_stream_buffer_init(&m_upload_buffer);
+  if (!dx12_stream_buffer_allocate(&m_upload_buffer, STREAM_BUFFER_SIZE, false))
     return false;
 
   return true;

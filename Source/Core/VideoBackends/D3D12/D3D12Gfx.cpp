@@ -11,11 +11,11 @@
 #include "VideoBackends/D3D12/D3D12PerfQuery.h"
 #include "VideoBackends/D3D12/D3D12VertexManager.h"
 #include "VideoBackends/D3D12/DX12Context.h"
+#include "VideoBackends/D3D12/DX12Heaps.h"
 #include "VideoBackends/D3D12/DX12Pipeline.h"
 #include "VideoBackends/D3D12/DX12Shader.h"
 #include "VideoBackends/D3D12/DX12Texture.h"
 #include "VideoBackends/D3D12/DX12VertexFormat.h"
-#include "VideoBackends/D3D12/DescriptorHeapManager.h"
 #include "VideoCommon/AbstractFramebuffer.h"
 #include "VideoCommon/AbstractPipeline.h"
 #include "VideoCommon/AbstractShader.h"
@@ -438,7 +438,7 @@ void Gfx::OnConfigChanged(u32 bits)
   if (bits & (CONFIG_CHANGE_BIT_ANISOTROPY | CONFIG_CHANGE_BIT_FORCE_TEXTURE_FILTERING))
   {
     ExecuteCommandList(true);
-    g_dx_context->GetSamplerHeapManager().Clear();
+    dx12_sampler_heap_clear(g_dx_context->GetSamplerHeapManager());
     g_dx_context->ResetSamplerAllocators();
   }
 
@@ -670,10 +670,10 @@ bool Gfx::UpdateSRVDescriptorTable()
 {
   static constexpr UINT src_sizes[VideoCommon::MAX_PIXEL_SHADER_SAMPLERS] = {
       1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
-  DescriptorHandle dst_base_handle;
+  dx12_descriptor_handle dst_base_handle;
   const UINT dst_handle_sizes = VideoCommon::MAX_PIXEL_SHADER_SAMPLERS;
-  if (!g_dx_context->GetDescriptorAllocator()->Allocate(VideoCommon::MAX_PIXEL_SHADER_SAMPLERS,
-                                                        &dst_base_handle))
+  if (!dx12_descriptor_allocator_allocate(g_dx_context->GetDescriptorAllocator(),
+                                          VideoCommon::MAX_PIXEL_SHADER_SAMPLERS, &dst_base_handle))
     return false;
 
   g_dx_context->GetDevice()->CopyDescriptors(
@@ -686,8 +686,10 @@ bool Gfx::UpdateSRVDescriptorTable()
 
 bool Gfx::UpdateSamplerDescriptorTable()
 {
-  if (!g_dx_context->GetSamplerAllocator()->GetGroupHandle(m_state.samplers,
-                                                           &m_state.sampler_descriptor_base))
+  if (!dx12_sampler_allocator_group(g_dx_context->GetSamplerAllocator(),
+                                    g_dx_context->GetSamplerHeapManager(),
+                                    reinterpret_cast<const dx12_sampler_set*>(&m_state.samplers),
+                                    &m_state.sampler_descriptor_base))
   {
     g_dx_context->ResetSamplerAllocators();
     return false;
@@ -703,8 +705,8 @@ bool Gfx::UpdateUAVDescriptorTable()
   if (!g_ActiveConfig.bBBoxEnable)
     return true;
 
-  DescriptorHandle handle;
-  if (!g_dx_context->GetDescriptorAllocator()->Allocate(1, &handle))
+  dx12_descriptor_handle handle;
+  if (!dx12_descriptor_allocator_allocate(g_dx_context->GetDescriptorAllocator(), 1, &handle))
     return false;
 
   g_dx_context->GetDevice()->CopyDescriptorsSimple(1, handle.cpu_handle, m_state.ps_uav,
@@ -721,8 +723,8 @@ bool Gfx::UpdateVSSRVDescriptorTable()
     return true;
   }
 
-  DescriptorHandle handle;
-  if (!g_dx_context->GetDescriptorAllocator()->Allocate(1, &handle))
+  dx12_descriptor_handle handle;
+  if (!dx12_descriptor_allocator_allocate(g_dx_context->GetDescriptorAllocator(), 1, &handle))
     return false;
 
   g_dx_context->GetDevice()->CopyDescriptorsSimple(1, handle.cpu_handle, m_state.vs_srv,
@@ -734,8 +736,8 @@ bool Gfx::UpdateVSSRVDescriptorTable()
 
 bool Gfx::UpdateComputeUAVDescriptorTable()
 {
-  DescriptorHandle handle;
-  if (!g_dx_context->GetDescriptorAllocator()->Allocate(1, &handle))
+  dx12_descriptor_handle handle;
+  if (!dx12_descriptor_allocator_allocate(g_dx_context->GetDescriptorAllocator(), 1, &handle))
     return false;
 
   if (m_state.compute_image_texture)

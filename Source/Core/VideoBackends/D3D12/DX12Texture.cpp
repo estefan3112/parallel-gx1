@@ -11,9 +11,8 @@
 
 #include "VideoBackends/D3D12/Common.h"
 #include "VideoBackends/D3D12/D3D12Gfx.h"
-#include "VideoBackends/D3D12/D3D12StreamBuffer.h"
 #include "VideoBackends/D3D12/DX12Context.h"
-#include "VideoBackends/D3D12/DescriptorHeapManager.h"
+#include "VideoBackends/D3D12/DX12Heaps.h"
 
 #include <cstring>
 
@@ -62,13 +61,13 @@ DXTexture::DXTexture(const TextureConfig& config, ID3D12Resource* resource,
 
 DXTexture::~DXTexture()
 {
-  if (m_uav_descriptor)
+  if (m_uav_descriptor.cpu_handle.ptr)
   {
     g_dx_context->DeferDescriptorDestruction(g_dx_context->GetDescriptorHeapManager(),
                                              m_uav_descriptor.index);
   }
 
-  if (m_srv_descriptor)
+  if (m_srv_descriptor.cpu_handle.ptr)
   {
     g_dx_context->DeferDescriptorDestruction(g_dx_context->GetDescriptorHeapManager(),
                                              m_srv_descriptor.index);
@@ -140,7 +139,7 @@ DXTexture* DXTexture::Create(const TextureConfig& config, std::string_view name)
 
 bool DXTexture::CreateSRVDescriptor()
 {
-  if (!g_dx_context->GetDescriptorHeapManager().Allocate(&m_srv_descriptor))
+  if (!dx12_descriptor_heap_allocate(g_dx_context->GetDescriptorHeapManager(), &m_srv_descriptor))
   {
     PanicAlert("Failed to allocate SRV descriptor");
     return false;
@@ -198,7 +197,7 @@ bool DXTexture::CreateSRVDescriptor()
 
 bool DXTexture::CreateUAVDescriptor()
 {
-  if (!g_dx_context->GetDescriptorHeapManager().Allocate(&m_uav_descriptor))
+  if (!dx12_descriptor_heap_allocate(g_dx_context->GetDescriptorHeapManager(), &m_uav_descriptor))
   {
     PanicAlert("Failed to allocate UAV descriptor");
     return false;
@@ -261,22 +260,23 @@ void DXTexture::Load(u32 level, u32 width, u32 height, u32 row_length, const u8*
   }
   else
   {
-    if (!g_dx_context->GetTextureUploadBuffer().ReserveMemory(
-            upload_size, D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT))
+    if (!dx12_stream_buffer_reserve(g_dx_context->GetTextureUploadBuffer(), upload_size,
+                                    D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT))
     {
       WARN_LOG(VIDEO, "Executing command list while waiting for space in texture upload buffer");
       Gfx::GetInstance()->ExecuteCommandList(false);
-      if (!g_dx_context->GetTextureUploadBuffer().ReserveMemory(
-              upload_size, D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT))
+      if (!dx12_stream_buffer_reserve(g_dx_context->GetTextureUploadBuffer(), upload_size,
+                                      D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT))
       {
         PanicAlert("Failed to allocate texture upload buffer");
         return;
       }
     }
 
-    upload_buffer_resource = g_dx_context->GetTextureUploadBuffer().GetBuffer();
-    upload_buffer_ptr = g_dx_context->GetTextureUploadBuffer().GetCurrentHostPointer();
-    upload_buffer_offset = g_dx_context->GetTextureUploadBuffer().GetCurrentOffset();
+    const dx12_stream_buffer* const upload = g_dx_context->GetTextureUploadBuffer();
+    upload_buffer_resource = upload->buffer;
+    upload_buffer_ptr = upload->host_pointer + upload->current_offset;
+    upload_buffer_offset = upload->current_offset;
   }
 
   // Copy in, slow path if the pitch differs.
@@ -304,7 +304,7 @@ void DXTexture::Load(u32 level, u32 width, u32 height, u32 row_length, const u8*
   }
   else
   {
-    g_dx_context->GetTextureUploadBuffer().CommitMemory(upload_size);
+    dx12_stream_buffer_commit(g_dx_context->GetTextureUploadBuffer(), upload_size);
   }
 
   CopyFromUpload(upload_buffer_resource, upload_buffer_offset, upload_stride, level, layer, width,
@@ -327,41 +327,42 @@ u8* DXTexture::LendLoad(u32 level, u32 width, u32 height, u32 row_length, size_t
 {
   constexpr u32 STAGING_BUFFER_UPLOAD_THRESHOLD = 1024 * 1024 * 4;
   const u32 stride = CalculateStrideForFormat(m_config.format, row_length);
-  StreamBuffer& stream_buffer = g_dx_context->GetTextureUploadBuffer();
+  dx12_stream_buffer* stream_buffer = g_dx_context->GetTextureUploadBuffer();
 
   /* the writer's rows are where the copy reads them only at the placement alignment */
   if ((stride % D3D12_TEXTURE_DATA_PITCH_ALIGNMENT) != 0 || size > STAGING_BUFFER_UPLOAD_THRESHOLD)
     return nullptr;
 
   TransitionToState(D3D12_RESOURCE_STATE_COPY_DEST);
-  if (!stream_buffer.ReserveMemory(static_cast<u32>(size), D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT))
+  if (!dx12_stream_buffer_reserve(stream_buffer, static_cast<u32>(size),
+                                  D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT))
   {
     WARN_LOG(VIDEO, "Executing command list while waiting for space in texture upload buffer");
     Gfx::GetInstance()->ExecuteCommandList(false);
-    if (!stream_buffer.ReserveMemory(static_cast<u32>(size),
-                                     D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT))
+    if (!dx12_stream_buffer_reserve(stream_buffer, static_cast<u32>(size),
+                                    D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT))
     {
       return nullptr;
     }
   }
 
-  s_lent_load.offset = stream_buffer.GetCurrentOffset();
+  s_lent_load.offset = stream_buffer->current_offset;
   s_lent_load.size = static_cast<u32>(size);
   s_lent_load.stride = stride;
   s_lent_load.level = level;
   s_lent_load.layer = layer;
   s_lent_load.width = width;
   s_lent_load.height = height;
-  return static_cast<u8*>(stream_buffer.GetCurrentHostPointer());
+  return static_cast<u8*>((stream_buffer->host_pointer + stream_buffer->current_offset));
 }
 
 void DXTexture::CommitLoad()
 {
-  StreamBuffer& stream_buffer = g_dx_context->GetTextureUploadBuffer();
+  dx12_stream_buffer* stream_buffer = g_dx_context->GetTextureUploadBuffer();
 
-  stream_buffer.CommitMemory(s_lent_load.size);
-  CopyFromUpload(stream_buffer.GetBuffer(), s_lent_load.offset, s_lent_load.stride,
-                 s_lent_load.level, s_lent_load.layer, s_lent_load.width, s_lent_load.height);
+  dx12_stream_buffer_commit(stream_buffer, s_lent_load.size);
+  CopyFromUpload(stream_buffer->buffer, s_lent_load.offset, s_lent_load.stride, s_lent_load.level,
+                 s_lent_load.layer, s_lent_load.width, s_lent_load.height);
 }
 
 /* The copy from upload memory; the texture is in COPY_DEST already. */
@@ -455,11 +456,11 @@ void DXTexture::TransitionToState(D3D12_RESOURCE_STATES state) const
 
 void DXTexture::DestroyResource()
 {
-  if (m_uav_descriptor)
-    g_dx_context->GetDescriptorHeapManager().Free(m_uav_descriptor);
+  if (m_uav_descriptor.cpu_handle.ptr)
+    dx12_descriptor_heap_free(g_dx_context->GetDescriptorHeapManager(), m_uav_descriptor.index);
 
-  if (m_srv_descriptor)
-    g_dx_context->GetDescriptorHeapManager().Free(m_srv_descriptor);
+  if (m_srv_descriptor.cpu_handle.ptr)
+    dx12_descriptor_heap_free(g_dx_context->GetDescriptorHeapManager(), m_srv_descriptor.index);
 
   m_resource.Reset();
 }
@@ -480,12 +481,12 @@ DXFramebuffer::~DXFramebuffer()
                                              m_dsv_descriptor.index);
   if (m_color_attachment)
   {
-    if (m_int_rtv_descriptor)
+    if (m_int_rtv_descriptor.cpu_handle.ptr)
     {
       g_dx_context->DeferDescriptorDestruction(g_dx_context->GetRTVHeapManager(),
                                                m_int_rtv_descriptor.index);
     }
-    if (m_rtv_descriptor)
+    if (m_rtv_descriptor.cpu_handle.ptr)
     {
       g_dx_context->DeferDescriptorDestruction(g_dx_context->GetRTVHeapManager(),
                                                m_rtv_descriptor.index);
@@ -528,7 +529,7 @@ void DXFramebuffer::Unbind()
 void DXFramebuffer::ClearRenderTargets(const ClearColor& color_value,
                                        const D3D12_RECT* rectangle) const
 {
-  if (m_rtv_descriptor)
+  if (m_rtv_descriptor.cpu_handle.ptr)
   {
     g_dx_context->GetCommandList()->ClearRenderTargetView(m_rtv_descriptor.cpu_handle, color_value,
                                                           rectangle ? 1 : 0, rectangle);
@@ -584,7 +585,7 @@ DXFramebuffer::Create(DXTexture* color_attachment, DXTexture* depth_attachment)
 
 bool DXFramebuffer::CreateRTVDescriptor()
 {
-  if (!g_dx_context->GetRTVHeapManager().Allocate(&m_rtv_descriptor))
+  if (!dx12_descriptor_heap_allocate(g_dx_context->GetRTVHeapManager(), &m_rtv_descriptor))
   {
     PanicAlert("Failed to allocate RTV descriptor");
     return false;
@@ -616,7 +617,7 @@ bool DXFramebuffer::CreateIRTVDescriptor()
   // the integer RTV too.
   if (int_format != non_int_format)
   {
-    if (!g_dx_context->GetRTVHeapManager().Allocate(&m_int_rtv_descriptor))
+    if (!dx12_descriptor_heap_allocate(g_dx_context->GetRTVHeapManager(), &m_int_rtv_descriptor))
       return false;
 
     D3D12_RENDER_TARGET_VIEW_DESC rtv_desc = {int_format, multisampled ?
@@ -635,7 +636,7 @@ bool DXFramebuffer::CreateIRTVDescriptor()
 
 bool DXFramebuffer::CreateDSVDescriptor()
 {
-  if (!g_dx_context->GetDSVHeapManager().Allocate(&m_dsv_descriptor))
+  if (!dx12_descriptor_heap_allocate(g_dx_context->GetDSVHeapManager(), &m_dsv_descriptor))
   {
     PanicAlert("Failed to allocate RTV descriptor");
     return false;
