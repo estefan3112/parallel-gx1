@@ -284,8 +284,10 @@ static uint64_t crc_hash(const uint8_t *src, uint32_t len, uint32_t samples)
 
 /* 1 for CRC32, -1 for MurmurHash3, 0 until the first hash asks CPUDetect */
 static int s_hash_crc;
+#if defined(_M_X86_64)
 /* 1 where whole buffers are folded with VPCLMULQDQ, -1 where not */
 static int s_hash_fold;
+#endif
 
 /* From this size a whole buffer folded 512 bits at a time hashes at two to
  * three times the rate of the four CRC32C chains; below it the chains are
