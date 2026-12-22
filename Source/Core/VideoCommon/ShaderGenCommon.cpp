@@ -96,7 +96,8 @@ std::string GetDiskShaderCacheFileName(APIType api_type, const char* type, bool 
     switch (api_type)
     {
     case APIType::D3D:
-      filename += "D3D";
+      /* DXIL and DXBC binaries are kept apart */
+      filename += g_backend_info.bUsesDXIL ? "D3D12" : "D3D";
       break;
     case APIType::Metal:
       filename += "Metal";

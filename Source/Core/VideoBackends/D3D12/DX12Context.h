@@ -105,6 +105,9 @@ public:
 
   // Feature level to use when compiling shaders.
   D3D_FEATURE_LEVEL GetFeatureLevel() const { return m_feature_level; }
+  /* The shader model stages are compiled to: 60, as DXIL, where the device
+   * runs it, else 50 */
+  unsigned GetShaderModel() const { return m_shader_model; }
 
   // Test for support for the specified texture format.
   bool SupportsTextureFormat(DXGI_FORMAT format);
@@ -200,6 +203,7 @@ private:
   ID3D12DescriptorHeap* m_gpu_descriptor_heaps[2] = {};
   DescriptorHandle m_null_srv_descriptor;
   D3D_FEATURE_LEVEL m_feature_level = D3D_FEATURE_LEVEL_11_0;
+  unsigned m_shader_model = 50;
 
   ComPtr<ID3D12RootSignature> m_gx_root_signature;
   ComPtr<ID3D12RootSignature> m_utility_root_signature;

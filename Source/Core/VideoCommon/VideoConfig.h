@@ -160,6 +160,8 @@ struct BackendInfo
   bool bSupportsVSLinePointExpand = false;
   bool bSupportsGLLayerInFS = true;
   bool bSupportsHDROutput = false;
+  /* stage binaries are DXIL, not DXBC (Direct3D 12 on shader model 6.0) */
+  bool bUsesDXIL = false;
   bool bSupportsUnrestrictedDepthRange = false;
   // The bits of an ubershader pipeline's RasterizationState, DepthState and BlendingState the
   // backend sets per draw (AbstractGfx::SetDrawState): pipelines that differ only in them are one.

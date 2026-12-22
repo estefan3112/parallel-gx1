@@ -90,6 +90,7 @@ void VideoBackend::FillBackendInfo()
   g_backend_info.bSupportsDynamicVertexLoader = true;
   g_backend_info.bSupportsVSLinePointExpand = true;
   g_backend_info.bSupportsHDROutput = true;
+  g_backend_info.bUsesDXIL = g_dx_context && g_dx_context->GetShaderModel() >= 60;
 
   // We can only check texture support once we have a device.
   if (g_dx_context)

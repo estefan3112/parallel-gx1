@@ -35,7 +35,7 @@ DXShader* DXShader::CreateFromSource(ShaderStage stage, ShaderCode* source,
                                                      std::string_view name)
 {
   ShaderBinary bytecode;
-  if (!CompileShader(g_dx_context->GetFeatureLevel(), stage, source, &bytecode))
+  if (!CompileShader(g_dx_context->GetShaderModel(), stage, source, &bytecode))
     return nullptr;
 
   return CreateFromBytecode(stage, bytecode, name);
@@ -45,7 +45,7 @@ DXShader* DXShader::CreateFromBuild(ShaderStage stage, shader_build_fn fn, const
                                     std::string_view name)
 {
   ShaderBinary bytecode;
-  if (!CompileBuild(g_dx_context->GetFeatureLevel(), stage, fn, arg, &bytecode))
+  if (!CompileBuild(g_dx_context->GetShaderModel(), stage, fn, arg, &bytecode))
     return nullptr;
 
   return CreateFromBytecode(stage, bytecode, name);

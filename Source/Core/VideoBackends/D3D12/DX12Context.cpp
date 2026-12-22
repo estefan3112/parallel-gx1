@@ -521,6 +521,16 @@ bool DXContext::CreateWithExternalDevice(ID3D12Device* device, ID3D12CommandQueu
   queue->AddRef();
   g_dx_context->m_command_queue.Attach(queue);
 
+  /* DXIL where the device runs shader model 6.0 */
+  {
+    D3D12_FEATURE_DATA_SHADER_MODEL model;
+    model.HighestShaderModel = D3D_SHADER_MODEL_6_0;
+    if (SUCCEEDED(device->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &model,
+                                              sizeof(model))) &&
+        model.HighestShaderModel >= D3D_SHADER_MODEL_6_0)
+      g_dx_context->m_shader_model = 60;
+  }
+
   if (!g_dx_context->CreateFence())
   {
     ERROR_LOG(VIDEO, "Failed to create fence");

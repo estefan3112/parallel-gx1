@@ -92,7 +92,8 @@ Gfx::CreateShaderFromSource(ShaderStage stage, ShaderCode* source,
                             std::string_view name)
 {
   ShaderBinary bytecode;
-  if (!DXShader::CompileShader(D3D::feature_level, stage, source, &bytecode))
+  if (!DXShader::CompileShader(D3DCommon::ShaderModel(D3D::feature_level), stage, source,
+                               &bytecode))
     return nullptr;
 
   return DXShader::CreateFromBytecode(stage, bytecode, name);
@@ -102,7 +103,8 @@ AbstractShader* Gfx::CreateShaderFromBuild(ShaderStage stage, shader_build_fn fn
                                            const void* arg, std::string_view name)
 {
   ShaderBinary bytecode;
-  if (!DXShader::CompileBuild(D3D::feature_level, stage, fn, arg, &bytecode))
+  if (!DXShader::CompileBuild(D3DCommon::ShaderModel(D3D::feature_level), stage, fn, arg,
+                              &bytecode))
     return nullptr;
 
   return DXShader::CreateFromBytecode(stage, bytecode, name);
