@@ -321,7 +321,7 @@ void retro_get_system_av_info(retro_system_av_info* info)
     Libretro::s_frontend_fps = fps;
   }
   info->timing.fps = fps;
-  info->timing.sample_rate = Libretro::Audio::GetSampleRate();
+  info->timing.sample_rate = libretro_audio_sample_rate();
 }
 
 void retro_reset(void)
@@ -704,7 +704,7 @@ void retro_run(void)
         fifo_arm_gpu_loop(&system.GetFifo());
       Core::RunField(system);
       Libretro::Video::GpuThreadWaitField(Libretro::Video::FIELD_WEDGE_US,
-                                          Libretro::Audio::PushFieldsEarly);
+                                          libretro_audio_push_fields_early);
     }
     else
     {
@@ -733,7 +733,7 @@ void retro_run(void)
 
   /* The field's audio before its picture: handing the picture over can take the frontend
    * a while, and the sound is already late by then. */
-  Libretro::Audio::PushFieldsEarly();
+  libretro_audio_push_fields_early();
 
   RETRO_PERFORMANCE_INIT(dolphin_end_frame);
   RETRO_PERFORMANCE_START(dolphin_end_frame);
@@ -746,7 +746,7 @@ void retro_run(void)
   // What the frame produced for the frontend, handed over from its own thread: the rumble
   // asked for and the field's audio.
   Libretro::Input::FlushOutputs();
-  Libretro::Audio::PushFields();
+  libretro_audio_push_fields();
 }
 
 /* CPU thread: the state's size, counted up from 0 in the size_t the context points at */

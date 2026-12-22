@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Core/System.h"
+#include "Core/SystemC.h"
 
 #include <memory>
 
@@ -487,4 +488,9 @@ VideoEvents& System::GetVideoEvents() const
 VideoEvents& GetVideoEvents()
 {
   return Core::System::GetInstance().GetVideoEvents();
+}
+
+bool core_system_is_wii(void)
+{
+  return Core::System::GetInstance().IsWii();
 }
