@@ -39,6 +39,7 @@
 #include "Core/State.h"
 #include "Core/System.h"
 #include "DolphinLibretro/Audio.h"
+#include "DolphinLibretro/Common/Globals.h"
 #include "DolphinLibretro/Common/Options.h"
 #include "DolphinLibretro/Common/PatchManager.h"
 #include "DolphinLibretro/GBPlayerHLE.h"
@@ -91,7 +92,6 @@ static struct retro_perf_callback perf_cb;
 
 namespace Libretro
 {
-extern retro_environment_t environ_cb;
 static bool widescreen;
 // The aspect ratio last reported to the frontend (FrameAspect)
 static float frame_aspect;

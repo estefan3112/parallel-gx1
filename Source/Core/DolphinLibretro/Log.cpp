@@ -5,6 +5,7 @@
 #include "Common/Logging/Log.h"
 #include "Common/Logging/LogC.h"
 #include "Common/Logging/LogManager.h"
+#include "DolphinLibretro/Common/Globals.h"
 #include "DolphinLibretro/Common/Options.h"
 #include "DolphinLibretro/Log.h"
 #if defined(ANDROID)
@@ -13,7 +14,6 @@
 
 namespace Libretro
 {
-extern retro_environment_t environ_cb;
 unsigned msg_interface_version = 0;
 namespace Log
 {

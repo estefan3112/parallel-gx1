@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include <retro_atomic.h>
+#include "DolphinLibretro/Common/Globals.h"
 #include "DolphinLibretro/Common/Options.h"
 #include "DolphinLibretro/Common/PatchManager.h"
 

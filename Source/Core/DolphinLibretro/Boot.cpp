@@ -59,7 +59,8 @@
 
 namespace Libretro
 {
-extern retro_environment_t environ_cb;
+Gecko::GeckoCodeList g_gecko_codes;
+ActionReplay::ARCodeList g_ar_codes;
 
 // Disk swapping
 static unsigned disk_index = 0;

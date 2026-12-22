@@ -37,7 +37,6 @@ struct CachedOption
 
 namespace Libretro
 {
-extern retro_environment_t environ_cb;
 
 bool GetVariable(const char* key, const char*& out_value);
 template <typename T>

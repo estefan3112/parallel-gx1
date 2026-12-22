@@ -105,7 +105,6 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device);
 
 namespace Libretro
 {
-extern retro_environment_t environ_cb;
 namespace Input
 {
 static retro_input_poll_t poll_cb = nullptr;
