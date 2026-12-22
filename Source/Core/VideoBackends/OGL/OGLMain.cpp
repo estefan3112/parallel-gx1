@@ -90,7 +90,7 @@ static bool TakeFrontendGLContext(gl_context_t* context)
   context->backbuffer_height = Libretro::Video::GetAdjustedBaseHeight() * efb_scale;
   context->is_gles = context_type == RETRO_HW_CONTEXT_OPENGLES_VERSION ||
                      context_type == RETRO_HW_CONTEXT_OPENGLES3;
-  return g_context_status.IsReady();
+  return libretro_context_is_ready();
 }
 
 void VideoBackend::InitBackendInfo()

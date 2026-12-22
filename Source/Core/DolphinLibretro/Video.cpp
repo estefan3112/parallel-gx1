@@ -414,7 +414,7 @@ static void ContextResetD3D11(retro_hw_render_interface_d3d11* d3d, int efbScale
   BoundingBox* const bounding_box = new DX11::D3DBoundingBox();
 
   if (d3d11->InitializeShared(gfx, vertex_manager, perf_query, bounding_box))
-    g_context_status.MarkInitialized();
+    libretro_context_mark_initialized(true);
 }
 #endif
 
@@ -422,7 +422,7 @@ void ContextReset(void)
 {
   DEBUG_LOG(VIDEO, "Video - ContextReset!");
 
-  g_context_status.MarkReset();
+  libretro_context_mark_reset();
 
 #ifdef HAS_VULKAN
   if (hw_render.context_type == RETRO_HW_CONTEXT_VULKAN)
@@ -545,13 +545,13 @@ void ContextReset(void)
       return;
     }
 
-    g_context_status.MarkInitialized();
+    libretro_context_mark_initialized(true);
 
     return;
   }
 #endif
   if(Video_InitializeBackend())
-    g_context_status.MarkInitialized();
+    libretro_context_mark_initialized(true);
 }
 
 bool Video_InitializeBackend()
@@ -631,7 +631,7 @@ void ContextDestroy(void)
   GpuThreadStop();
   s_gpu_wanted = false;
 
-  g_context_status.MarkDestroyed();
+  libretro_context_mark_destroyed();
 
   /* the backend's teardown uses the context */
   D3D11Lock();

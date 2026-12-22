@@ -379,7 +379,7 @@ bool VideoBackendBase::InitializeShared(AbstractGfx* gfx,
                                         PerfQueryBase* perf_query,
                                         BoundingBox* bounding_box)
 {
-  const bool is_initialized = g_context_status.IsInitialized();
+  const bool is_initialized = libretro_context_is_initialized();
   if(!is_initialized)
   {
     memset(reinterpret_cast<u8*>(&g_main_cp_state), 0, sizeof(g_main_cp_state));

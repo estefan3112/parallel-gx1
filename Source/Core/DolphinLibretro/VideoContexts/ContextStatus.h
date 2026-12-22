@@ -1,28 +1,63 @@
-#pragma once
+/* Copyright 2016 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-enum class ContextState
+#ifndef DOLPHIN_LIBRETRO_CONTEXT_STATUS_H
+#define DOLPHIN_LIBRETRO_CONTEXT_STATUS_H
+
+#include <boolean.h>
+#include <retro_common_api.h>
+#include <retro_inline.h>
+
+RETRO_BEGIN_DECLS
+
+/* What the frontend last did to its hardware context */
+enum libretro_context_state
 {
-  Unknown,
-  Reset,
-  Destroyed
+   LIBRETRO_CONTEXT_UNKNOWN = 0,
+   LIBRETRO_CONTEXT_RESET,
+   LIBRETRO_CONTEXT_DESTROYED
 };
 
-struct ContextStatus
+typedef struct libretro_context_status
 {
-  bool initialized = false;
-  ContextState state = ContextState::Unknown;
+   bool initialized;
+   int state; /* a LIBRETRO_CONTEXT_* */
+} libretro_context_status_t;
 
-  void MarkReset() { state = ContextState::Reset; }
-  void MarkDestroyed() { state = ContextState::Destroyed; }
-  void MarkUnknown() { state = ContextState::Unknown; }
+extern libretro_context_status_t libretro_context_status;
 
-  bool IsReady() const { return state == ContextState::Reset; }
-  bool IsDestroyed() const { return state == ContextState::Destroyed; }
+static INLINE void libretro_context_mark_reset(void)
+{
+   libretro_context_status.state = LIBRETRO_CONTEXT_RESET;
+}
 
-  void MarkInitialized() { initialized = true; }
-  void MarkUnitialized() { initialized = false; }
+static INLINE void libretro_context_mark_destroyed(void)
+{
+   libretro_context_status.state = LIBRETRO_CONTEXT_DESTROYED;
+}
 
-  bool IsInitialized() const { return initialized; }
-};
+/* The frontend's context is there to draw with */
+static INLINE bool libretro_context_is_ready(void)
+{
+   return libretro_context_status.state == LIBRETRO_CONTEXT_RESET;
+}
 
-extern ContextStatus g_context_status;
+static INLINE bool libretro_context_is_destroyed(void)
+{
+   return libretro_context_status.state == LIBRETRO_CONTEXT_DESTROYED;
+}
+
+static INLINE void libretro_context_mark_initialized(bool initialized)
+{
+   libretro_context_status.initialized = initialized;
+}
+
+/* The video backend was set up on it */
+static INLINE bool libretro_context_is_initialized(void)
+{
+   return libretro_context_status.initialized;
+}
+
+RETRO_END_DECLS
+
+#endif

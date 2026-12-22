@@ -1160,7 +1160,7 @@ void retro_unload_game(void)
     Core::Shutdown(system);
   }
 
-  if (!g_context_status.IsDestroyed() && g_video_backend)
+  if (!libretro_context_is_destroyed() && g_video_backend)
     g_video_backend->Shutdown();
   Libretro::Video::D3D11Unlock();
   /* the vertex loaders outlive a context, not the game */
@@ -1170,7 +1170,7 @@ void retro_unload_game(void)
   fifo_shutdown(&system.GetFifo());
 
   // Rest of shutdown
-  g_context_status.MarkUnitialized();
+  libretro_context_mark_initialized(false);
   Libretro::Input::Shutdown();
   Libretro::VR::Shutdown();
   UICommon::ShutdownControllers();

@@ -457,7 +457,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Common/Globals.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Common/Options.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Common/PatchManager.c \
-	$(CORE_DIR)/Source/Core/DolphinLibretro/VideoContexts/ContextStatus.cpp \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/VideoContexts/ContextStatus.c \
 	$(CORE_DIR)/Source/Core/DiscIO/Blob.cpp \
 	$(CORE_DIR)/Source/Core/DiscIO/CISOBlob.cpp \
 	$(CORE_DIR)/Source/Core/DiscIO/CachedBlob.cpp \
