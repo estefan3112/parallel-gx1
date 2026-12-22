@@ -10,8 +10,8 @@
 #include "Core/HW/WiimoteEmu/Extension/DesiredExtensionState.h"
 #include "Core/HW/WiimoteEmu/WiimoteEmu.h"
 
-#include "InputCommon/ControllerEmu/ControlGroup/Buttons.h"
-#include "InputCommon/ControllerEmu/ControlGroup/Triggers.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
 
 namespace WiimoteEmu
 {
@@ -108,7 +108,7 @@ void Shinkansen::Update(const DesiredExtensionState& target_state)
   Common::BitCastPtr<DataFormat>(&m_reg.controller_data) = ext_data;
 
   const auto input_scope = ControllerEmu::EmulatedController::ReadScope();
-  m_led->controls[0]->control_ref->State(m_reg.identifier[1]);
+  control_ref_state(&m_led->controls[0]->ref, m_reg.identifier[1]);
 }
 
 void Shinkansen::Reset()

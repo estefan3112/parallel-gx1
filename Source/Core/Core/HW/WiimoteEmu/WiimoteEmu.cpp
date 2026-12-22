@@ -41,17 +41,17 @@
 #include "Core/HW/WiimoteEmu/Extension/Turntable.h"
 #include "Core/HW/WiimoteEmu/Extension/UDrawTablet.h"
 
-#include "InputCommon/ControllerEmu/ControlGroup/Attachments.h"
-#include "InputCommon/ControllerEmu/ControlGroup/Buttons.h"
-#include "InputCommon/ControllerEmu/ControlGroup/ControlGroup.h"
-#include "InputCommon/ControllerEmu/ControlGroup/Cursor.h"
-#include "InputCommon/ControllerEmu/ControlGroup/Force.h"
-#include "InputCommon/ControllerEmu/ControlGroup/IMUAccelerometer.h"
-#include "InputCommon/ControllerEmu/ControlGroup/IMUCursor.h"
-#include "InputCommon/ControllerEmu/ControlGroup/IMUGyroscope.h"
-#include "InputCommon/ControllerEmu/ControlGroup/IRPassthrough.h"
-#include "InputCommon/ControllerEmu/ControlGroup/ModifySettingsButton.h"
-#include "InputCommon/ControllerEmu/ControlGroup/Tilt.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
 
 namespace WiimoteEmu
 {
@@ -490,7 +490,7 @@ void Wiimote::BuildDesiredWiimoteState(DesiredWiimoteState* target_state,
       ConvertAccelData(GetTotalAcceleration(), ACCEL_ZERO_G << 2, ACCEL_ONE_G << 2);
 
   // Calculate IR camera state.
-  if (m_ir_passthrough->enabled.GetValue() && m_ir_passthrough->AreInputsBound())
+  if (m_ir_passthrough->IsEnabled() && m_ir_passthrough->AreInputsBound())
   {
     GetPassthroughCameraPoints(m_ir_passthrough, target_state->camera_points);
   }
@@ -812,7 +812,7 @@ bool Wiimote::IsUpright() const
 void Wiimote::SetRumble(bool on)
 {
   const auto input_scope = ReadScope();
-  m_rumble->controls[0]->control_ref->State(on);
+  control_ref_state(&m_rumble->controls[0]->ref, on);
 }
 
 void Wiimote::RefreshConfig()

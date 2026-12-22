@@ -10,12 +10,12 @@
 #include "Common/MathUtil.h"
 #include "Core/Config/SYSCONFSettings.h"
 #include "Core/HW/WiimoteEmu/WiimoteEmu.h"
-#include "InputCommon/ControllerEmu/ControlGroup/Cursor.h"
-#include "InputCommon/ControllerEmu/ControlGroup/Force.h"
-#include "InputCommon/ControllerEmu/ControlGroup/IMUAccelerometer.h"
-#include "InputCommon/ControllerEmu/ControlGroup/IMUCursor.h"
-#include "InputCommon/ControllerEmu/ControlGroup/IMUGyroscope.h"
-#include "InputCommon/ControllerEmu/ControlGroup/Tilt.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
 
 namespace
 {
@@ -337,7 +337,7 @@ void EmulateIMUCursor(IMUCursorState* state, ControllerEmu::IMUCursor* imu_ir_gr
   const bool has_ang_vel = imu_gyroscope_group->GetState(&ang_vel);
 
   // Reset if pointing is disabled or we have no gyro data.
-  if (!imu_ir_group->enabled.GetValue() || !has_ang_vel)
+  if (!imu_ir_group->IsEnabled() || !has_ang_vel)
   {
     *state = {};
     return;
@@ -361,7 +361,7 @@ void EmulateIMUCursor(IMUCursorState* state, ControllerEmu::IMUCursor* imu_ir_gr
   auto target_yaw = std::clamp(yaw, -max_yaw, max_yaw);
 
   // Handle the "Recenter" button being pressed.
-  if (imu_ir_group->controls[0]->GetState<bool>())
+  if (cemu_control_pressed(imu_ir_group->controls[0]))
   {
     state->recentered_pitch = GetPitch(state->rotation);
     target_yaw = 0;

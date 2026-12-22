@@ -42,10 +42,10 @@
 #include "DolphinLibretro/VR.h"
 #include "InputCommon/ControlReference/ControlReference.h"
 #include "InputCommon/ControlReference/ExpressionParser.h"
-#include "InputCommon/ControllerEmu/Control/Control.h"
-#include "InputCommon/ControllerEmu/ControlGroup/Attachments.h"
-#include "InputCommon/ControllerEmu/ControlGroup/IRPassthrough.h"
-#include "InputCommon/ControllerEmu/Setting/NumericSetting.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
 #include "InputCommon/GCAdapter.h"
 #include "InputCommon/GCPadStatus.h"
@@ -499,19 +499,19 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
     if (f.irOffset)
     {
       const int irCenter = Libretro::Options::GetCached<int>(Libretro::Options::wiimote::IR_OFFSET);
-      wmIR->numeric_settings[1]->SetValue(irCenter);  // IR Vertical Offset
+      cemu_numeric_setting_set_value(wmIR->numeric_settings[1], irCenter);  // IR Vertical Offset
     }
 
     if (f.irYaw)
     {
       const int irWidth = Libretro::Options::GetCached<int>(Libretro::Options::wiimote::IR_YAW);
-      wmIR->numeric_settings[2]->SetValue(irWidth);  // IR Total Yaw
+      cemu_numeric_setting_set_value(wmIR->numeric_settings[2], irWidth);  // IR Total Yaw
     }
 
     if (f.irPitch)
     {
       const int irHeight = Libretro::Options::GetCached<int>(Libretro::Options::wiimote::IR_PITCH);
-      wmIR->numeric_settings[3]->SetValue(irHeight);  // IR Total Pitch
+      cemu_numeric_setting_set_value(wmIR->numeric_settings[3], irHeight);  // IR Total Pitch
     }
 
 
@@ -544,8 +544,8 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
           BindAim(wmIR, i, expr, vr_aim ? devSensor : NULL, kDirections[i]);  // Up, Down, Left, Right
         }
 
-        wmIR->numeric_settings[4]->SetValue(irMode == 0);  // Relative input
-        wmIR->numeric_settings[5]->SetValue(!vr_aim);      // Auto hide
+        cemu_numeric_setting_set_value(wmIR->numeric_settings[4], irMode == 0);  // Relative input
+        cemu_numeric_setting_set_value(wmIR->numeric_settings[5], !vr_aim);      // Auto hide
 
         // Swing‑related updates
         ControllerEmu::ControlGroup* wmSwing = wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::Swing);
@@ -586,8 +586,8 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
           snprintf(axis, sizeof(axis), "`%s:%s`", devPointer, kPointerAxes[i]);
           BindAim(wmIR, i, axis, vr_aim ? devSensor : NULL, kDirections[i]);  // Up, Down, Left, Right
         }
-        wmIR->numeric_settings[4]->SetValue(false);  // Relative input
-        wmIR->numeric_settings[5]->SetValue(false);  // Auto hide
+        cemu_numeric_setting_set_value(wmIR->numeric_settings[4], false);  // Relative input
+        cemu_numeric_setting_set_value(wmIR->numeric_settings[5], false);  // Auto hide
       }
 
       if (f.irMode && device == RETRO_DEVICE_WIIMOTE_NC)
@@ -605,7 +605,7 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
     if (f.irDeadzone)
     {
       const int irDeadzone = Libretro::Options::GetCached<int>(Libretro::Options::wiimote::IR_DEADZONE);
-      wmIR->numeric_settings[0]->SetValue(irDeadzone);  // IR DeadZone
+      cemu_numeric_setting_set_value(wmIR->numeric_settings[0], irDeadzone);  // IR DeadZone
     }
   }
 
@@ -624,7 +624,7 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
     {
       char devPointer[DEVICE_NAME_SIZE];
       QualifiedName(devPointer, port, "Pointer");
-      wmIRPass->enabled.SetValue(passthrough);
+      cemu_numeric_setting_set_value(wmIRPass->enabled_setting, passthrough);
       for (int i = 0; i < 4; ++i)
       {
         // Cleared when off; AreInputsBound() is half of what selects this path.
@@ -649,7 +649,7 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
     ControllerEmu::ControlGroup* wmSwing = wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::Swing);
 
     const int swingAngle = Libretro::Options::GetCached<int>(Libretro::Options::wiimote::SWING_ANGLE);
-    wmSwing->numeric_settings[0]->SetValue(swingAngle);  // Swing/Angle
+    cemu_numeric_setting_set_value(wmSwing->numeric_settings[0], swingAngle);  // Swing/Angle
   }
 
   ControllerEmu::ControlGroup* wmHotkeys = wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::Hotkeys);
@@ -975,7 +975,7 @@ void retro_set_controller_port_device_gc(unsigned port, unsigned device)
   bool enableRumble = Libretro::Options::GetCached<bool>(Libretro::Options::sysconf::ENABLE_RUMBLE);
   if (enableRumble)
     gcRumble->SetControlExpression(0, "Rumble");
-  gcOptions->numeric_settings[0]->SetValue(true);  // Always Connected
+  cemu_numeric_setting_set_value(gcOptions->numeric_settings[0], true);  // Always Connected
 
   gcPad->UpdateReferences();
 
@@ -1275,12 +1275,12 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
   // attachment selector is kept out of that list). Written on both paths since
   // Dolphin defaults it to true.
   if (wmExtension->num_numeric_settings)
-    wmExtension->numeric_settings[0]->SetValue(wantMotionPlus);
+    cemu_numeric_setting_set_value(wmExtension->numeric_settings[0], wantMotionPlus);
 
-  wmOptions->numeric_settings[0]->SetValue(0);      // Speaker Pan [-100, 100]
-  wmOptions->numeric_settings[1]->SetValue(95);     // Battery [0, 100]
-  wmOptions->numeric_settings[2]->SetValue(false);  // Upright Wiimote
-  wmOptions->numeric_settings[3]->SetValue(false);  // Sideways Wiimote
+  cemu_numeric_setting_set_value(wmOptions->numeric_settings[0], 0);      // Speaker Pan [-100, 100]
+  cemu_numeric_setting_set_value(wmOptions->numeric_settings[1], 95);     // Battery [0, 100]
+  cemu_numeric_setting_set_value(wmOptions->numeric_settings[2], false);  // Upright Wiimote
+  cemu_numeric_setting_set_value(wmOptions->numeric_settings[3], false);  // Sideways Wiimote
 
   ControllerEmu::ControlGroup* wmRumble = wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::Rumble);
   bool enableRumble = Libretro::Options::GetCached<bool>(Libretro::Options::sysconf::ENABLE_RUMBLE);
@@ -1297,7 +1297,7 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
 
   case RETRO_DEVICE_WIIMOTE_SW:
     wmExtension->SetSelectedAttachment(ExtensionNumber::NONE);
-    wmOptions->numeric_settings[3]->SetValue(true);  // Sideways Wiimote
+    cemu_numeric_setting_set_value(wmOptions->numeric_settings[3], true);  // Sideways Wiimote
     Config::SetBaseOrCurrent(Config::GetInfoForWiimoteSource(port), WiimoteSource::Emulated);
     WiimoteCommon::OnSourceChanged(port, WiimoteSource::Emulated);
     break;

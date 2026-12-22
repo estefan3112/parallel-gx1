@@ -5,7 +5,7 @@
 
 #include "Common/BitField.h"
 #include "Core/HW/WiimoteEmu/Extension/Extension.h"
-#include "InputCommon/ControllerEmu/Setting/NumericSetting.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
 
 namespace ControllerEmu
 {

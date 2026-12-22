@@ -10,11 +10,11 @@
 
 #include "Core/HW/GCPad.h"
 
-#include "InputCommon/ControllerEmu/ControlGroup/AnalogStick.h"
-#include "InputCommon/ControllerEmu/ControlGroup/Buttons.h"
-#include "InputCommon/ControllerEmu/ControlGroup/ControlGroup.h"
-#include "InputCommon/ControllerEmu/ControlGroup/MixedTriggers.h"
-#include "InputCommon/ControllerEmu/StickGate.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
 #include "InputCommon/GCPadStatus.h"
 
 #include "DolphinLibretro/Common/Globals.h"
@@ -186,7 +186,7 @@ GCPadStatus GCPad::GetInput() const
 void GCPad::SetOutput(const ControlState strength)
 {
   const auto input_scope = ReadScope();
-  m_rumble->controls[0]->control_ref->State(strength);
+  control_ref_state(&m_rumble->controls[0]->ref, strength);
 }
 
 void GCPad::LoadDefaults()

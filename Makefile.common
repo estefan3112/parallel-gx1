@@ -600,27 +600,9 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/InputCommon/ImageOperations.c \
 	$(CORE_DIR)/Source/Core/InputCommon/InputConfig.cpp \
 	$(CORE_DIR)/Source/Core/InputCommon/InputProfile.c \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControllerEmu.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/StickGate.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/Control/Control.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/Control/Input.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/Control/Output.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/AnalogStick.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/Attachments.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/Buttons.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/ControlGroup.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/Cursor.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/Force.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/IMUAccelerometer.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/IMUCursor.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/IMUGyroscope.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/IRPassthrough.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/MixedTriggers.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/ModifySettingsButton.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/Slider.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/Tilt.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/Triggers.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/Setting/NumericSetting.cpp \
+	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/StickGate.c \
+	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/ControlGroup.c \
+	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/Setting/NumericSetting.c \
 	$(CORE_DIR)/Source/Core/InputCommon/ControllerInterface/ControllerInterface.c \
 	$(CORE_DIR)/Source/Core/InputCommon/ControllerInterface/CoreDevice.c \
 	$(CORE_DIR)/Source/Core/InputCommon/ControlReference/ControlReference.c \
