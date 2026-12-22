@@ -9,6 +9,7 @@
 
 #include "Common/CommonTypes.h"
 #include "Common/MathUtil.h"
+#include "VideoCommon/GfxBackend.h"
 #include "VideoCommon/TextureConfig.h"
 
 class AbstractTexture;
@@ -92,6 +93,8 @@ public:
 protected:
   bool PrepareForAccess();
 
+public:
+  /* its data in one access, so it is laid out as gfx_staging_texture is */
   const StagingTextureType m_type;
   const TextureConfig m_config;
   const size_t m_texel_size;
@@ -104,3 +107,51 @@ protected:
 
 /* Deletes a staging texture as the backend's own class; NULL is let be. */
 void AbstractStagingTextureDelete(AbstractStagingTexture* staging_texture);
+
+/* What it asks of the backend in use (VideoCommon/GfxBackend.h) */
+
+inline void AbstractStagingTextureDelete(AbstractStagingTexture* object)
+{
+  if (!object)
+    return;
+  g_gfx_ops->staging_delete(reinterpret_cast<struct gfx_staging_texture*>(object));
+}
+
+inline void AbstractStagingTexture::CopyFromTexture(const AbstractTexture* src,
+                                                    const MathUtil::Rectangle<int>& src_rect,
+                                                    u32 src_layer, u32 src_level,
+                                                    const MathUtil::Rectangle<int>& dst_rect)
+{
+  g_gfx_ops->staging_copy_from_texture(reinterpret_cast<struct gfx_staging_texture*>(this),
+                                       reinterpret_cast<const struct gfx_texture*>(src),
+                                       reinterpret_cast<const struct gfx_rect*>(&src_rect),
+                                       src_layer, src_level,
+                                       reinterpret_cast<const struct gfx_rect*>(&dst_rect));
+}
+
+inline void AbstractStagingTexture::CopyToTexture(const MathUtil::Rectangle<int>& src_rect,
+                                                  AbstractTexture* dst,
+                                                  const MathUtil::Rectangle<int>& dst_rect,
+                                                  u32 dst_layer, u32 dst_level)
+{
+  g_gfx_ops->staging_copy_to_texture(reinterpret_cast<struct gfx_staging_texture*>(this),
+                                     reinterpret_cast<const struct gfx_rect*>(&src_rect),
+                                     reinterpret_cast<struct gfx_texture*>(dst),
+                                     reinterpret_cast<const struct gfx_rect*>(&dst_rect), dst_layer,
+                                     dst_level);
+}
+
+inline bool AbstractStagingTexture::Map()
+{
+  return g_gfx_ops->staging_map(reinterpret_cast<struct gfx_staging_texture*>(this));
+}
+
+inline void AbstractStagingTexture::Unmap()
+{
+  g_gfx_ops->staging_unmap(reinterpret_cast<struct gfx_staging_texture*>(this));
+}
+
+inline void AbstractStagingTexture::Flush()
+{
+  g_gfx_ops->staging_flush(reinterpret_cast<struct gfx_staging_texture*>(this));
+}

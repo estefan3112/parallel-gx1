@@ -121,4 +121,7 @@ inline OGLGfx* GetOGLGfx()
   return static_cast<OGLGfx*>(g_gfx);
 }
 
+/* Makes this backend the one VideoCommon calls (VideoCommon/GfxBackend.h) */
+void InstallGfxOps();
+
 }  // namespace OGL

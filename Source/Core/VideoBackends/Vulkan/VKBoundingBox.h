@@ -16,15 +16,13 @@ namespace Vulkan
 
 class VKBoundingBox final : public BoundingBox
 {
-  /* called by the base class as this backend */
-  friend class ::BoundingBox;
-
 public:
   ~VKBoundingBox();
 
   bool Initialize();
 
-protected:
+  /* what the backend interface calls (VideoCommon/GfxBackend.h) */
+public:
   void Read(u32 index, u32 length, BBoxType* values);
   void Write(u32 index, const BBoxType* values, u32 length);
 

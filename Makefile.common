@@ -417,6 +417,8 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/FileSearch.c \
 	$(CORE_DIR)/Source/Core/Common/HttpRequest.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/AsyncRequests.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/GfxBackend.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullGfx.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/GpuLoop.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/IndexGenerator.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/ShaderArena.c \
@@ -499,10 +501,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPFunctions.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPMemory.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPStructs.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/BackendGfx.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/BackendVertexManager.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/BackendObjects.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/BackendPixelEngine.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/CommandProcessor.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/CPMemory.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/CPUCull.cpp \
@@ -580,9 +578,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoBackends/OGL/ProgramShaderCache.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/OGL/SamplerCache.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullBackend.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullGfx.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullTexture.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullVertexManager.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/Clipper.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/EfbCopy.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/Rasterizer.cpp \

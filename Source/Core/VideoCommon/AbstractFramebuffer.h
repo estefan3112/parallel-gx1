@@ -3,9 +3,9 @@
 
 #pragma once
 
-
 #include "Common/CommonTypes.h"
 #include "Common/MathUtil.h"
+#include "VideoCommon/GfxBackend.h"
 #include "VideoCommon/TextureConfig.h"
 
 class AbstractTexture;
@@ -50,3 +50,12 @@ protected:
 
 /* Deletes a framebuffer as the backend's own class; NULL is let be. */
 void AbstractFramebufferDelete(AbstractFramebuffer* framebuffer);
+
+/* What it asks of the backend in use (VideoCommon/GfxBackend.h) */
+
+inline void AbstractFramebufferDelete(AbstractFramebuffer* object)
+{
+  if (!object)
+    return;
+  g_gfx_ops->framebuffer_delete(reinterpret_cast<struct gfx_framebuffer*>(object));
+}

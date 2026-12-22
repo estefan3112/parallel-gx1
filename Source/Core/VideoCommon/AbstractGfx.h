@@ -11,6 +11,7 @@
 
 #include <memory>
 #include <vector>
+#include "VideoCommon/GfxBackend.h"
 
 class AbstractFramebuffer;
 class AbstractPipeline;
@@ -198,8 +199,8 @@ public:
   // Returns info about the main surface (aka backbuffer)
   SurfaceInfo GetSurfaceInfo() const;
 
-protected:
-  // What a backend's Gfx does not do itself; it may also call these from its own.
+  // What a backend's Gfx does not do itself; it may also call these from its own, and the
+  // backend interface's defaults do.
   void BaseBeginUtilityDrawing();
   void BaseEndUtilityDrawing();
   void BaseSetFramebuffer(AbstractFramebuffer* framebuffer);
@@ -214,6 +215,7 @@ protected:
                         const MathUtil::Rectangle<int>& src_rect);
   void BaseOnConfigChanged(u32 changed_bits);
 
+protected:
   AbstractFramebuffer* m_current_framebuffer = nullptr;
   const AbstractPipeline* m_current_pipeline = nullptr;
 
@@ -226,3 +228,293 @@ private:
 void AbstractGfxDelete(AbstractGfx* gfx);
 
 extern AbstractGfx* g_gfx;
+
+/* What it asks of the backend in use (VideoCommon/GfxBackend.h) */
+
+/* SurfaceInfo as the backend interface passes it, and back */
+inline gfx_surface_info GfxSurfaceInfo(const SurfaceInfo& info)
+{
+  gfx_surface_info out;
+  out.width = info.width;
+  out.height = info.height;
+  out.scale = info.scale;
+  out.format = static_cast<uint32_t>(info.format);
+  return out;
+}
+
+inline SurfaceInfo SurfaceInfoFromGfx(const gfx_surface_info& info)
+{
+  SurfaceInfo out;
+  out.width = info.width;
+  out.height = info.height;
+  out.scale = info.scale;
+  out.format = static_cast<AbstractTextureFormat>(info.format);
+  return out;
+}
+
+inline void AbstractGfx::SetPipeline(const AbstractPipeline* pipeline)
+{
+  g_gfx_ops->set_pipeline(reinterpret_cast<struct gfx_device*>(this),
+                          reinterpret_cast<const struct gfx_pipeline*>(pipeline));
+}
+
+inline void AbstractGfx::SetDrawState(const RasterizationState& rasterization,
+                                      const DepthState& depth, const BlendingState& blending)
+{
+  g_gfx_ops->set_draw_state(reinterpret_cast<struct gfx_device*>(this), rasterization.hex,
+                            depth.hex, blending.hex);
+}
+
+inline void AbstractGfx::SetTexture(u32 index, const AbstractTexture* texture)
+{
+  g_gfx_ops->set_texture(reinterpret_cast<struct gfx_device*>(this), index,
+                         reinterpret_cast<const struct gfx_texture*>(texture));
+}
+
+inline void AbstractGfx::SetSamplerState(u32 index, const SamplerState& state)
+{
+  g_gfx_ops->set_sampler_state(reinterpret_cast<struct gfx_device*>(this), index,
+                               reinterpret_cast<const struct gfx_sampler_state*>(&state));
+}
+
+inline void AbstractGfx::DrawIndexed(u32 base_index, u32 num_indices, u32 base_vertex)
+{
+  g_gfx_ops->draw_indexed(reinterpret_cast<struct gfx_device*>(this), base_index, num_indices,
+                          base_vertex);
+}
+
+inline void AbstractGfx::Draw(u32 base_vertex, u32 num_vertices)
+{
+  g_gfx_ops->draw(reinterpret_cast<struct gfx_device*>(this), base_vertex, num_vertices);
+}
+
+inline void AbstractGfx::SetViewport(float x, float y, float width, float height, float near_depth,
+                                     float far_depth)
+{
+  g_gfx_ops->set_viewport(reinterpret_cast<struct gfx_device*>(this), x, y, width, height,
+                          near_depth, far_depth);
+}
+
+inline void AbstractGfx::SetScissorRect(const MathUtil::Rectangle<int>& rc)
+{
+  g_gfx_ops->set_scissor_rect(reinterpret_cast<struct gfx_device*>(this),
+                              reinterpret_cast<const struct gfx_rect*>(&rc));
+}
+
+inline void AbstractGfx::SetComputeImageTexture(u32 index, AbstractTexture* texture, bool read,
+                                                bool write)
+{
+  g_gfx_ops->set_compute_image_texture(reinterpret_cast<struct gfx_device*>(this), index,
+                                       reinterpret_cast<struct gfx_texture*>(texture), read, write);
+}
+
+inline void AbstractGfx::UnbindTexture(const AbstractTexture* texture)
+{
+  g_gfx_ops->unbind_texture(reinterpret_cast<struct gfx_device*>(this),
+                            reinterpret_cast<const struct gfx_texture*>(texture));
+}
+
+inline void AbstractGfx::SetFramebuffer(AbstractFramebuffer* framebuffer)
+{
+  g_gfx_ops->set_framebuffer(reinterpret_cast<struct gfx_device*>(this),
+                             reinterpret_cast<struct gfx_framebuffer*>(framebuffer));
+}
+
+inline void AbstractGfx::SetAndDiscardFramebuffer(AbstractFramebuffer* framebuffer)
+{
+  g_gfx_ops->set_and_discard_framebuffer(reinterpret_cast<struct gfx_device*>(this),
+                                         reinterpret_cast<struct gfx_framebuffer*>(framebuffer));
+}
+
+inline void AbstractGfx::SetAndClearFramebuffer(AbstractFramebuffer* framebuffer,
+                                                const ClearColor& color_value, float depth_value)
+{
+  g_gfx_ops->set_and_clear_framebuffer(reinterpret_cast<struct gfx_device*>(this),
+                                       reinterpret_cast<struct gfx_framebuffer*>(framebuffer),
+                                       reinterpret_cast<const float*>(&color_value), depth_value);
+}
+
+inline void AbstractGfx::ClearRegion(const MathUtil::Rectangle<int>& target_rc, bool colorEnable,
+                                     bool alphaEnable, bool zEnable, u32 color, u32 z)
+{
+  g_gfx_ops->clear_region(reinterpret_cast<struct gfx_device*>(this),
+                          reinterpret_cast<const struct gfx_rect*>(&target_rc), colorEnable,
+                          alphaEnable, zEnable, color, z);
+}
+
+inline void AbstractGfx::DispatchComputeShader(const AbstractShader* shader, u32 groupsize_x,
+                                               u32 groupsize_y, u32 groupsize_z, u32 groups_x,
+                                               u32 groups_y, u32 groups_z)
+{
+  g_gfx_ops->dispatch_compute_shader(reinterpret_cast<struct gfx_device*>(this),
+                                     reinterpret_cast<const struct gfx_shader*>(shader),
+                                     groupsize_x, groupsize_y, groupsize_z, groups_x, groups_y,
+                                     groups_z);
+}
+
+inline bool AbstractGfx::DecodeTextureAhead(const AbstractShader* shader, u32 groupsize_x,
+                                            u32 groupsize_y, u32 groups_x, u32 groups_y,
+                                            AbstractTexture* scratch, AbstractTexture* dst,
+                                            const MathUtil::Rectangle<int>& rect, u32 dst_level)
+{
+  return g_gfx_ops->decode_texture_ahead(
+      reinterpret_cast<struct gfx_device*>(this),
+      reinterpret_cast<const struct gfx_shader*>(shader), groupsize_x, groupsize_y, groups_x,
+      groups_y, reinterpret_cast<struct gfx_texture*>(scratch),
+      reinterpret_cast<struct gfx_texture*>(dst), reinterpret_cast<const struct gfx_rect*>(&rect),
+      dst_level);
+}
+
+inline void AbstractGfx::BeginUtilityDrawing()
+{
+  g_gfx_ops->begin_utility_drawing(reinterpret_cast<struct gfx_device*>(this));
+}
+
+inline void AbstractGfx::EndUtilityDrawing()
+{
+  g_gfx_ops->end_utility_drawing(reinterpret_cast<struct gfx_device*>(this));
+}
+
+inline void AbstractGfx::ScaleTexture(AbstractFramebuffer* dst_framebuffer,
+                                      const MathUtil::Rectangle<int>& dst_rect,
+                                      const AbstractTexture* src_texture,
+                                      const MathUtil::Rectangle<int>& src_rect)
+{
+  g_gfx_ops->scale_texture(reinterpret_cast<struct gfx_device*>(this),
+                           reinterpret_cast<struct gfx_framebuffer*>(dst_framebuffer),
+                           reinterpret_cast<const struct gfx_rect*>(&dst_rect),
+                           reinterpret_cast<const struct gfx_texture*>(src_texture),
+                           reinterpret_cast<const struct gfx_rect*>(&src_rect));
+}
+
+inline bool AbstractGfx::BindBackbuffer(const ClearColor& clear_color)
+{
+  return g_gfx_ops->bind_backbuffer(reinterpret_cast<struct gfx_device*>(this),
+                                    reinterpret_cast<const float*>(&clear_color));
+}
+
+inline void AbstractGfx::PresentBackbuffer()
+{
+  g_gfx_ops->present_backbuffer(reinterpret_cast<struct gfx_device*>(this));
+}
+
+inline bool AbstractGfx::PresentTexture(const AbstractTexture* texture, u32 width, u32 height)
+{
+  return g_gfx_ops->present_texture(reinterpret_cast<struct gfx_device*>(this),
+                                    reinterpret_cast<const struct gfx_texture*>(texture), width,
+                                    height);
+}
+
+inline bool AbstractGfx::IsTextureHeld(const AbstractTexture* texture)
+{
+  return g_gfx_ops->is_texture_held(reinterpret_cast<struct gfx_device*>(this),
+                                    reinterpret_cast<const struct gfx_texture*>(texture));
+}
+
+inline void AbstractGfx::Flush()
+{
+  g_gfx_ops->flush(reinterpret_cast<struct gfx_device*>(this));
+}
+
+inline void AbstractGfx::WaitForGPUIdle()
+{
+  g_gfx_ops->wait_for_gpu_idle(reinterpret_cast<struct gfx_device*>(this));
+}
+
+inline void AbstractGfx::SelectLeftBuffer()
+{
+  g_gfx_ops->select_left_buffer(reinterpret_cast<struct gfx_device*>(this));
+}
+
+inline void AbstractGfx::SelectRightBuffer()
+{
+  g_gfx_ops->select_right_buffer(reinterpret_cast<struct gfx_device*>(this));
+}
+
+inline void AbstractGfx::SelectMainBuffer()
+{
+  g_gfx_ops->select_main_buffer(reinterpret_cast<struct gfx_device*>(this));
+}
+
+inline void AbstractGfx::ShowImage(const AbstractTexture* source_texture,
+                                   const MathUtil::Rectangle<int>& source_rc)
+{
+  g_gfx_ops->show_image(reinterpret_cast<struct gfx_device*>(this),
+                        reinterpret_cast<const struct gfx_texture*>(source_texture),
+                        reinterpret_cast<const struct gfx_rect*>(&source_rc));
+}
+
+inline SurfaceInfo AbstractGfx::GetSurfaceInfo() const
+{
+  return SurfaceInfoFromGfx(
+      g_gfx_ops->get_surface_info(reinterpret_cast<const struct gfx_device*>(this)));
+}
+
+inline void AbstractGfx::OnConfigChanged(u32 changed_bits)
+{
+  g_gfx_ops->on_config_changed(reinterpret_cast<struct gfx_device*>(this), changed_bits);
+}
+
+inline bool AbstractGfx::IsHeadless() const
+{
+  return g_gfx_ops->is_headless(reinterpret_cast<const struct gfx_device*>(this));
+}
+
+inline bool AbstractGfx::SupportsUtilityDrawing() const
+{
+  return g_gfx_ops->supports_utility_drawing(reinterpret_cast<const struct gfx_device*>(this));
+}
+
+inline bool AbstractGfx::CompilesShadersOnItsOwnThreads() const
+{
+  return g_gfx_ops->compiles_shaders_on_its_own_threads(
+      reinterpret_cast<const struct gfx_device*>(this));
+}
+
+inline AbstractTexture* AbstractGfx::CreateTexture(const TextureConfig& config,
+                                                   std::string_view name)
+{
+  return reinterpret_cast<AbstractTexture*>(g_gfx_ops->create_texture(
+      reinterpret_cast<struct gfx_device*>(this),
+      reinterpret_cast<const struct gfx_texture_config*>(&config), name.data(), name.size()));
+}
+
+inline AbstractStagingTexture* AbstractGfx::CreateStagingTexture(StagingTextureType type,
+                                                                 const TextureConfig& config)
+{
+  return reinterpret_cast<AbstractStagingTexture*>(g_gfx_ops->create_staging_texture(
+      reinterpret_cast<struct gfx_device*>(this), static_cast<uint32_t>(type),
+      reinterpret_cast<const struct gfx_texture_config*>(&config)));
+}
+
+inline AbstractFramebuffer* AbstractGfx::CreateFramebuffer(AbstractTexture* color_attachment,
+                                                           AbstractTexture* depth_attachment)
+{
+  return reinterpret_cast<AbstractFramebuffer*>(
+      g_gfx_ops->create_framebuffer(reinterpret_cast<struct gfx_device*>(this),
+                                    reinterpret_cast<struct gfx_texture*>(color_attachment),
+                                    reinterpret_cast<struct gfx_texture*>(depth_attachment)));
+}
+
+inline AbstractShader* AbstractGfx::CreateShaderFromBinary(ShaderStage stage, const void* data,
+                                                           size_t length, std::string_view name)
+{
+  return reinterpret_cast<AbstractShader*>(g_gfx_ops->create_shader_from_binary(
+      reinterpret_cast<struct gfx_device*>(this), static_cast<uint32_t>(stage), data, length,
+      name.data(), name.size()));
+}
+
+inline NativeVertexFormat*
+AbstractGfx::CreateNativeVertexFormat(const PortableVertexDeclaration& vtx_decl)
+{
+  return reinterpret_cast<NativeVertexFormat*>(
+      g_gfx_ops->create_vertex_format(reinterpret_cast<struct gfx_device*>(this),
+                                      reinterpret_cast<const struct gfx_vertex_decl*>(&vtx_decl)));
+}
+
+inline void AbstractGfxDelete(AbstractGfx* object)
+{
+  if (!object)
+    return;
+  g_gfx_ops->device_delete(reinterpret_cast<struct gfx_device*>(object));
+}

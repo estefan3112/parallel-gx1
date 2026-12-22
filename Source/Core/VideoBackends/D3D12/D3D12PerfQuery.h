@@ -10,9 +10,6 @@ namespace DX12
 {
 class PerfQuery final : public PerfQueryBase
 {
-  /* called by the base class as this backend */
-  friend class ::PerfQueryBase;
-
 public:
   PerfQuery();
   ~PerfQuery();

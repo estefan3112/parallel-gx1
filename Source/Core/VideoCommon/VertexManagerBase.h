@@ -9,6 +9,8 @@
 #include "Common/CommonTypes.h"
 #include "Common/MathUtil.h"
 #include "VideoCommon/CPUCull.h"
+#include "VideoCommon/DataReader.h"
+#include "VideoCommon/GfxBackend.h"
 #include "VideoCommon/IndexGenerator.h"
 #include "VideoCommon/RenderState.h"
 #include "VideoCommon/ShaderCache.h"
@@ -171,14 +173,16 @@ protected:
   // Issues the draw call for the current batch in the backend.
   void DrawCurrentBatch(u32 base_index, u32 num_indices, u32 base_vertex);
 
-  /* What a backend does not do itself (BackendVertexManager.cpp), and what
-   * it calls on to. */
+public:
+  /* What a backend does not do itself (the backend interface's defaults),
+   * and what it calls on to. */
   bool BaseInitialize();
   DataReader BasePrepareForAdditionalData(OpcodeDecoder::Primitive primitive, u32 count,
                                           u32 stride, bool cullall);
   void BaseResetBuffer(u32 vertex_stride);
   void BaseDrawCurrentBatch(u32 base_index, u32 num_indices, u32 base_vertex);
 
+protected:
   u32 GetRemainingSize() const;
   u32 GetRemainingIndices(OpcodeDecoder::Primitive primitive) const;
 
@@ -253,3 +257,87 @@ private:
 void VertexManagerBaseDelete(VertexManagerBase* vertex_manager);
 
 extern VertexManagerBase* g_vertex_manager;
+
+/* What it asks of the backend in use (VideoCommon/GfxBackend.h) */
+
+/* DataReader as the backend interface passes it, and back */
+inline gfx_data_reader GfxDataReader(DataReader reader)
+{
+  gfx_data_reader out;
+  out.buffer = reader.GetPointer();
+  out.end = reader.GetPointer() + reader.size();
+  return out;
+}
+
+inline DataReader DataReaderFromGfx(const gfx_data_reader& reader)
+{
+  return DataReader(reader.buffer, reader.end);
+}
+
+inline void VertexManagerBase::UploadUniforms()
+{
+  g_gfx_ops->upload_uniforms(reinterpret_cast<struct gfx_vertex_manager*>(this));
+}
+
+inline void VertexManagerBase::CommitBuffer(u32 num_vertices, u32 vertex_stride, u32 num_indices,
+                                            u32* out_base_vertex, u32* out_base_index)
+{
+  g_gfx_ops->commit_buffer(reinterpret_cast<struct gfx_vertex_manager*>(this), num_vertices,
+                           vertex_stride, num_indices, out_base_vertex, out_base_index);
+}
+
+inline void VertexManagerBase::DrawCurrentBatch(u32 base_index, u32 num_indices, u32 base_vertex)
+{
+  g_gfx_ops->draw_current_batch(reinterpret_cast<struct gfx_vertex_manager*>(this), base_index,
+                                num_indices, base_vertex);
+}
+
+inline void VertexManagerBase::ResetBuffer(u32 vertex_stride)
+{
+  g_gfx_ops->reset_buffer(reinterpret_cast<struct gfx_vertex_manager*>(this), vertex_stride);
+}
+
+inline DataReader VertexManagerBase::PrepareForAdditionalData(OpcodeDecoder::Primitive primitive,
+                                                              u32 count, u32 stride, bool cullall)
+{
+  return DataReaderFromGfx(g_gfx_ops->prepare_for_additional_data(
+      reinterpret_cast<struct gfx_vertex_manager*>(this), static_cast<uint32_t>(primitive), count,
+      stride, cullall));
+}
+
+inline void VertexManagerBase::UploadUtilityUniforms(const void* uniforms, u32 uniforms_size)
+{
+  g_gfx_ops->upload_utility_uniforms(reinterpret_cast<struct gfx_vertex_manager*>(this), uniforms,
+                                     uniforms_size);
+}
+
+inline bool VertexManagerBase::UploadTexelBuffer(const void* data, u32 data_size,
+                                                 TexelBufferFormat format, u32* out_offset)
+{
+  return g_gfx_ops->upload_texel_buffer(reinterpret_cast<struct gfx_vertex_manager*>(this), data,
+                                        data_size, static_cast<uint32_t>(format), out_offset);
+}
+
+inline bool VertexManagerBase::UploadTexelBuffer(const void* data, u32 data_size,
+                                                 TexelBufferFormat format, u32* out_offset,
+                                                 const void* palette_data, u32 palette_size,
+                                                 TexelBufferFormat palette_format,
+                                                 u32* out_palette_offset)
+{
+  return g_gfx_ops->upload_texel_buffer_palette(
+      reinterpret_cast<struct gfx_vertex_manager*>(this), data, data_size,
+      static_cast<uint32_t>(format), out_offset, palette_data, palette_size,
+      static_cast<uint32_t>(palette_format), out_palette_offset);
+}
+
+inline void VertexManagerBaseDelete(VertexManagerBase* object)
+{
+  if (!object)
+    return;
+  g_gfx_ops->vertex_manager_delete(reinterpret_cast<struct gfx_vertex_manager*>(object));
+}
+
+inline bool VertexManagerBase::Initialize()
+{
+  return g_gfx_ops->vertex_manager_initialize(reinterpret_cast<struct gfx_vertex_manager*>(this));
+}

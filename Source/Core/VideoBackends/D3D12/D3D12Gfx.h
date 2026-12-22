@@ -181,4 +181,7 @@ private:
   } m_state;
   u32 m_dirty_bits = DirtyState_All;
 };
+/* Makes this backend the one VideoCommon calls (VideoCommon/GfxBackend.h) */
+void InstallGfxOps();
+
 }  // namespace DX12

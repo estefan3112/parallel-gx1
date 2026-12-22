@@ -1,42 +1,16 @@
-// Copyright 2015 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* The null video backend, which renders nothing (NullGfx.c) */
 
-#pragma once
+#ifndef VIDEOBACKENDS_NULL_NULLGFX_H
+#define VIDEOBACKENDS_NULL_NULLGFX_H
 
-#include "VideoCommon/AbstractGfx.h"
+#include <retro_common_api.h>
 
-namespace Null
-{
-class NullGfx final : public AbstractGfx
-{
-public:
-  NullGfx();
-  ~NullGfx();
+RETRO_BEGIN_DECLS
 
-  bool IsHeadless() const;
-  bool SupportsUtilityDrawing() const;
+/* Makes the backend interface the null backend's (g_gfx_ops) */
+void null_gfx_install(void);
 
-  AbstractTexture* CreateTexture(const TextureConfig& config,
-                                                 std::string_view name);
-  AbstractStagingTexture*
-  CreateStagingTexture(StagingTextureType type, const TextureConfig& config);
-  AbstractFramebuffer*
-  CreateFramebuffer(AbstractTexture* color_attachment, AbstractTexture* depth_attachment);
+RETRO_END_DECLS
 
-  AbstractShader*
-  CreateShaderFromSource(ShaderStage stage, ShaderCode* source,
-                         std::string_view name);
-  AbstractShader* CreateShaderFromBuild(ShaderStage stage, shader_build_fn fn, const void* arg,
-                                        std::string_view name);
-  AbstractShader* CreateShaderFromBinary(ShaderStage stage, const void* data,
-                                                         size_t length,
-                                                         std::string_view name);
-  NativeVertexFormat*
-  CreateNativeVertexFormat(const PortableVertexDeclaration& vtx_decl);
-  AbstractPipeline* CreatePipeline(const AbstractPipelineConfig& config,
-                                                   const void* cache_data = nullptr,
-                                                   size_t cache_data_length = 0);
-  SurfaceInfo GetSurfaceInfo() const { return {}; }
-};
-
-}  // namespace Null
+#endif

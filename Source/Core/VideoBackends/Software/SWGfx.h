@@ -61,4 +61,7 @@ private:
   size_t m_picture_capacity = 0;
 };
 
+/* Makes this backend the one VideoCommon calls (VideoCommon/GfxBackend.h) */
+void InstallGfxOps();
+
 }  // namespace SW

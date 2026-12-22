@@ -46,6 +46,14 @@ union RasterizationState
     return *this;
   }
 
+  /* the state of a word, as the backend interface passes it */
+  static RasterizationState FromHex(u32 word)
+  {
+    RasterizationState state;
+    state.hex = word;
+    return state;
+  }
+
   bool operator==(const RasterizationState& rhs) const { return hex == rhs.hex; }
   bool operator<(const RasterizationState& rhs) const { return hex < rhs.hex; }
 
@@ -99,6 +107,14 @@ union DepthState
     return *this;
   }
 
+  /* the state of a word, as the backend interface passes it */
+  static DepthState FromHex(u32 word)
+  {
+    DepthState state;
+    state.hex = word;
+    return state;
+  }
+
   bool operator==(const DepthState& rhs) const { return hex == rhs.hex; }
   bool operator<(const DepthState& rhs) const { return hex < rhs.hex; }
 
@@ -131,6 +147,14 @@ union BlendingState
   {
     hex = rhs.hex;
     return *this;
+  }
+
+  /* the state of a word, as the backend interface passes it */
+  static BlendingState FromHex(u32 word)
+  {
+    BlendingState state;
+    state.hex = word;
+    return state;
   }
 
   bool operator==(const BlendingState& rhs) const { return hex == rhs.hex; }

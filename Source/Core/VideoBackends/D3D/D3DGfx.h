@@ -84,4 +84,7 @@ private:
   float m_backbuffer_scale;
   FrameOutput* m_output;  // owned
 };
+/* Makes this backend the one VideoCommon calls (VideoCommon/GfxBackend.h) */
+void InstallGfxOps();
+
 }  // namespace DX11

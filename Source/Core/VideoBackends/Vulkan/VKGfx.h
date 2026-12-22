@@ -104,4 +104,7 @@ private:
   // Keep a copy of sampler states to avoid cache lookups every draw
   SamplerState m_sampler_states[VideoCommon::MAX_PIXEL_SHADER_SAMPLERS] = {};
 };
+/* Makes this backend the one VideoCommon calls (VideoCommon/GfxBackend.h) */
+void InstallGfxOps();
+
 }  // namespace Vulkan

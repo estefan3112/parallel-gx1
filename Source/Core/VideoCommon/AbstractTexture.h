@@ -9,8 +9,8 @@
 
 #include "Common/CommonTypes.h"
 #include "Common/MathUtil.h"
+#include "VideoCommon/GfxBackend.h"
 #include "VideoCommon/TextureConfig.h"
-
 
 class AbstractTexture
 {
@@ -63,3 +63,57 @@ protected:
 
 /* Deletes a texture as the backend's own class; NULL is let be. */
 void AbstractTextureDelete(AbstractTexture* texture);
+
+/* What it asks of the backend in use (VideoCommon/GfxBackend.h) */
+
+inline void AbstractTextureDelete(AbstractTexture* object)
+{
+  if (!object)
+    return;
+  g_gfx_ops->texture_delete(reinterpret_cast<struct gfx_texture*>(object));
+}
+
+inline void AbstractTexture::CopyRectangleFromTexture(const AbstractTexture* src,
+                                                      const MathUtil::Rectangle<int>& src_rect,
+                                                      u32 src_layer, u32 src_level,
+                                                      const MathUtil::Rectangle<int>& dst_rect,
+                                                      u32 dst_layer, u32 dst_level)
+{
+  g_gfx_ops->texture_copy_rectangle(
+      reinterpret_cast<struct gfx_texture*>(this), reinterpret_cast<const struct gfx_texture*>(src),
+      reinterpret_cast<const struct gfx_rect*>(&src_rect), src_layer, src_level,
+      reinterpret_cast<const struct gfx_rect*>(&dst_rect), dst_layer, dst_level);
+}
+
+inline void AbstractTexture::ResolveFromTexture(const AbstractTexture* src,
+                                                const MathUtil::Rectangle<int>& rect, u32 layer,
+                                                u32 level)
+{
+  g_gfx_ops->texture_resolve(reinterpret_cast<struct gfx_texture*>(this),
+                             reinterpret_cast<const struct gfx_texture*>(src),
+                             reinterpret_cast<const struct gfx_rect*>(&rect), layer, level);
+}
+
+inline void AbstractTexture::Load(u32 level, u32 width, u32 height, u32 row_length,
+                                  const u8* buffer, size_t buffer_size, u32 layer)
+{
+  g_gfx_ops->texture_load(reinterpret_cast<struct gfx_texture*>(this), level, width, height,
+                          row_length, buffer, buffer_size, layer);
+}
+
+inline u8* AbstractTexture::LendLoad(u32 level, u32 width, u32 height, u32 row_length, size_t size,
+                                     u32 layer)
+{
+  return g_gfx_ops->texture_lend_load(reinterpret_cast<struct gfx_texture*>(this), level, width,
+                                      height, row_length, size, layer);
+}
+
+inline void AbstractTexture::CommitLoad()
+{
+  g_gfx_ops->texture_commit_load(reinterpret_cast<struct gfx_texture*>(this));
+}
+
+inline void AbstractTexture::FinishedRendering()
+{
+  g_gfx_ops->texture_finished_rendering(reinterpret_cast<struct gfx_texture*>(this));
+}

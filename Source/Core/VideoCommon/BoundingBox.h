@@ -6,6 +6,7 @@
 #include <memory>
 
 #include "Common/CommonTypes.h"
+#include "VideoCommon/GfxBackend.h"
 typedef struct pixel_shader_manager pixel_shader_manager_t;
 class PointerWrap;
 
@@ -13,7 +14,7 @@ using BBoxType = s32;
 constexpr u32 NUM_BBOX_VALUES = 4;
 
 /* The backend's bounding box is called by the backend in use
- * (BackendPixelEngine.cpp); with none, nothing is kept on the GPU. */
+ * (VideoCommon/GfxBackend.h); with none, nothing is kept on the GPU. */
 class BoundingBox
 {
 public:
@@ -65,3 +66,29 @@ private:
 void BoundingBoxDelete(BoundingBox* bounding_box);
 
 extern BoundingBox* g_bounding_box;
+
+/* What it asks of the backend in use (VideoCommon/GfxBackend.h) */
+
+inline void BoundingBoxDelete(BoundingBox* object)
+{
+  if (!object)
+    return;
+  g_gfx_ops->bounding_box_delete(reinterpret_cast<struct gfx_bounding_box*>(object));
+}
+
+inline bool BoundingBox::Initialize()
+{
+  return g_gfx_ops->bounding_box_initialize(reinterpret_cast<struct gfx_bounding_box*>(this));
+}
+
+inline void BoundingBox::Read(u32 index, u32 length, BBoxType* values)
+{
+  g_gfx_ops->bounding_box_read(reinterpret_cast<struct gfx_bounding_box*>(this), index, length,
+                               values);
+}
+
+inline void BoundingBox::Write(u32 index, const BBoxType* values, u32 length)
+{
+  g_gfx_ops->bounding_box_write(reinterpret_cast<struct gfx_bounding_box*>(this), index, values,
+                                length);
+}
