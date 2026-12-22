@@ -36,14 +36,6 @@ namespace Libretro
 {
 namespace Input
 {
-static const char source[] = "Libretro";
-// The C half's sensor readings under the names the devices below use
-inline constexpr double (&g_accel_pos)[LIBRETRO_INPUT_PORTS][3] = libretro_input_accel_pos;
-inline constexpr double (&g_accel_neg)[LIBRETRO_INPUT_PORTS][3] = libretro_input_accel_neg;
-inline constexpr double (&g_gyro_pos)[LIBRETRO_INPUT_PORTS][3] = libretro_input_gyro_pos;
-inline constexpr double (&g_gyro_neg)[LIBRETRO_INPUT_PORTS][3] = libretro_input_gyro_neg;
-inline constexpr double (&g_point)[LIBRETRO_INPUT_PORTS][4] = libretro_input_point;
-
 void Init();
 void InitStage2();
 void InitSensors();
@@ -58,53 +50,4 @@ void UpdateGCMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned devic
 } // namespace Input
 } // namespace Libretro
 
-class SensorDevice : public ciface::Core::Device
-{
-public:
-  explicit SensorDevice(unsigned port) : m_port(port) {}
-
-  const char* GetName() const override { return "Sensor"; }
-  const char* GetSource() const override { return Libretro::Input::source; }
-  unsigned int GetPort() const { return m_port; }
-  ciface::Core::DeviceRemoval UpdateInput() override { return ciface::Core::DeviceRemoval::Keep; }
-
-private:
-  class ScalarInput : public ciface::Core::Device::Input
-  {
-  public:
-    ScalarInput(const char* name, const double* slot) : m_name(name), m_slot(slot) {}
-    const char* GetName() const override { return m_name; }
-    ControlState GetState() const override { return *m_slot; }
-  private:
-    const char* m_name;
-    const double* m_slot;
-  };
-
-public:
-  /// Each axis is a PAIR of one-sided inputs: ControlExpression clamps a control
-  /// to >= 0, so a lone signed input loses half its travel. The IMU groups
-  /// subtract one direction from the other, rebuilding the signed value.
-  void RegisterAll()
-  {
-    AddInput(new ScalarInput("GyroX+", &Libretro::Input::g_gyro_pos[m_port][0]));
-    AddInput(new ScalarInput("GyroX-", &Libretro::Input::g_gyro_neg[m_port][0]));
-    AddInput(new ScalarInput("GyroY+", &Libretro::Input::g_gyro_pos[m_port][1]));
-    AddInput(new ScalarInput("GyroY-", &Libretro::Input::g_gyro_neg[m_port][1]));
-    AddInput(new ScalarInput("GyroZ+", &Libretro::Input::g_gyro_pos[m_port][2]));
-    AddInput(new ScalarInput("GyroZ-", &Libretro::Input::g_gyro_neg[m_port][2]));
-    AddInput(new ScalarInput("AccelX+", &Libretro::Input::g_accel_pos[m_port][0]));
-    AddInput(new ScalarInput("AccelX-", &Libretro::Input::g_accel_neg[m_port][0]));
-    AddInput(new ScalarInput("AccelY+", &Libretro::Input::g_accel_pos[m_port][1]));
-    AddInput(new ScalarInput("AccelY-", &Libretro::Input::g_accel_neg[m_port][1]));
-    AddInput(new ScalarInput("AccelZ+", &Libretro::Input::g_accel_pos[m_port][2]));
-    AddInput(new ScalarInput("AccelZ-", &Libretro::Input::g_accel_neg[m_port][2]));
-    AddInput(new ScalarInput("PointRight", &Libretro::Input::g_point[m_port][0]));
-    AddInput(new ScalarInput("PointLeft", &Libretro::Input::g_point[m_port][1]));
-    AddInput(new ScalarInput("PointDown", &Libretro::Input::g_point[m_port][2]));
-    AddInput(new ScalarInput("PointUp", &Libretro::Input::g_point[m_port][3]));
-  }
-
-private:
-  unsigned m_port;
-};
 

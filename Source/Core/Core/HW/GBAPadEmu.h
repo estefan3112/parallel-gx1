@@ -33,7 +33,7 @@ public:
 
   ControllerEmu::ControlGroup* GetGroup(GBAPadGroup group) const;
 
-  void LoadDefaults(const ControllerInterface& ciface) override;
+  void LoadDefaults() override;
 
   static constexpr const char* BUTTONS_GROUP = _trans("Buttons");
   static constexpr const char* DPAD_GROUP = _trans("D-Pad");

@@ -33,7 +33,7 @@ public:
   const char* GetName() const override;
   InputConfig* GetConfig() const override;
   ControllerEmu::ControlGroup* GetGroup(KeyboardGroup group);
-  void LoadDefaults(const ControllerInterface& ciface) override;
+  void LoadDefaults() override;
 
 private:
   ControllerEmu::Buttons* m_keys0x;

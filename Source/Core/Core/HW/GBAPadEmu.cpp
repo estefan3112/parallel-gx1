@@ -88,9 +88,9 @@ void GBAPad::SetReset(bool reset)
   m_reset_pending = reset;
 }
 
-void GBAPad::LoadDefaults(const ControllerInterface& ciface)
+void GBAPad::LoadDefaults()
 {
-  EmulatedController::LoadDefaults(ciface);
+  EmulatedController::LoadDefaults();
 
 #ifndef ANDROID
   // Buttons

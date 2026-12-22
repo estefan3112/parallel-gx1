@@ -504,7 +504,7 @@ void si_update_devices(serial_interface_t* si)
 
   // Update inputs at the rate of SI
   // Typically 120hz but is variable
-  g_controller_interface.UpdateInput();
+  ciface_update_input();
 
   // Update channels and set the status bit if there's new data
   for (i = 0; i != SI_MAX_CHANNELS; ++i)

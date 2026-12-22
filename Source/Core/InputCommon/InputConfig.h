@@ -58,7 +58,8 @@ public:
   void GenerateControllerTextures();
 
 private:
-  Common::EventHook m_hotplug_event_hook;
+  // Null when not registered
+  ciface_hook_t* m_hotplug_event_hook = nullptr;
   // Owned, the first m_num_controllers of them
   ControllerEmu::EmulatedController* m_controllers[MAX_CONTROLLERS];
   int m_num_controllers = 0;

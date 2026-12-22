@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "InputCommon/ControlReference/ExpressionParser.h"
+#include "InputCommon/ControllerInterface/ControllerInterface.h"
 #include "Common/ValueText.h"
 
 #include <algorithm>
@@ -20,8 +21,6 @@
 
 namespace ciface::ExpressionParser
 {
-using namespace ciface::Core;
-
 class ControlExpression;
 
 // Check if operator is usable with assignment, e.g. += -= *=
@@ -68,8 +67,8 @@ static TokenType GetBinaryOperatorTokenTypeFromChar(char c)
 // final input and modifier, counted, as hotkeys can share them.
 struct HotkeySuppression
 {
-  Device::Input* final_input;
-  Device::Input* modifier;
+  ciface_control_t* final_input;
+  ciface_control_t* modifier;
   u32 level;
 };
 
@@ -84,7 +83,7 @@ static HotkeySuppression* s_suppressions = s_suppressions_inline;
 static std::size_t s_num_suppressions;
 static std::size_t s_cap_suppressions = HOTKEY_SUPPRESSIONS_INLINE;
 
-static bool IsSuppressed(const Device::Input* input)
+static bool IsSuppressed(const ciface_control_t* input)
 {
   // Input is suppressed if it is held back by any modifier.
   std::size_t i;
@@ -96,7 +95,7 @@ static bool IsSuppressed(const Device::Input* input)
   return false;
 }
 
-static void AddSuppression(Device::Input* final_input, Device::Input* modifier)
+static void AddSuppression(ciface_control_t* final_input, ciface_control_t* modifier)
 {
   std::size_t i;
   for (i = 0; i < s_num_suppressions; i++)
@@ -126,7 +125,7 @@ static void AddSuppression(Device::Input* final_input, Device::Input* modifier)
   s_num_suppressions++;
 }
 
-static void RemoveSuppression(Device::Input* modifier, Device::Input* final_input)
+static void RemoveSuppression(ciface_control_t* modifier, ciface_control_t* final_input)
 {
   std::size_t i;
   for (i = 0; i < s_num_suppressions; i++)
@@ -337,7 +336,7 @@ public:
   ~ControlExpression()
   {
     if (m_device)
-      m_device->Release();
+      ciface_device_release(m_device);
   }
   ControlExpression(const ControlExpression&) = delete;
   ControlExpression& operator=(const ControlExpression&) = delete;
@@ -360,32 +359,32 @@ public:
     // FYI: Clamping values greater than 1.0 is purposely not done to support unbounded values in
     // the future. (e.g. raw accelerometer/gyro data)
 
-    return std::max(0.0, m_input->GetState());
+    return std::max(0.0, m_input->get_state(m_input));
   }
   void SetValue(ControlState value)
   {
     if (m_output)
-      m_output->SetState(value);
+      m_output->set_state(m_output, value);
   }
   int CountNumControls() const { return (m_input || m_output) ? 1 : 0; }
   void UpdateReferences(ControlEnvironment& env)
   {
     // The controls are those of the device held, found once
     if (m_device)
-      m_device->Release();
+      ciface_device_release(m_device);
     m_device = env.FindDevice(m_qualifier);
-    m_input = m_device ? m_device->FindInput(m_qualifier.control_name) : nullptr;
-    m_output = m_device ? m_device->FindOutput(m_qualifier.control_name) : nullptr;
+    m_input = m_device ? ciface_device_find_input(m_device, m_qualifier.control_name) : nullptr;
+    m_output = m_device ? ciface_device_find_output(m_device, m_qualifier.control_name) : nullptr;
   }
 
-  Device::Input* GetInput() const { return m_input; }
+  ciface_control_t* GetInput() const { return m_input; }
 
 private:
   // Hold a reference to the device so the control pointer doesn't become invalid.
-  Device* m_device = nullptr;
+  ciface_device_t* m_device = nullptr;
   ControlQualifier m_qualifier;
-  Device::Input* m_input = nullptr;
-  Device::Output* m_output = nullptr;
+  ciface_control_t* m_input = nullptr;
+  ciface_control_t* m_output = nullptr;
 };
 
 class BinaryExpression : public Expression
@@ -603,7 +602,7 @@ public:
   HotkeyExpression(ControlExpression** inputs, u32 count)
       : Expression(ExpressionKind::Hotkey), m_modifiers(inputs), m_num_modifiers(count - 1),
         m_final_input(inputs[count - 1]),
-        m_suppressed(static_cast<Device::Input**>(std::calloc(count, sizeof(Device::Input*))))
+        m_suppressed(static_cast<ciface_control_t**>(std::calloc(count, sizeof(ciface_control_t*))))
   {
   }
 
@@ -687,7 +686,7 @@ public:
   }
 
 private:
-  bool IsSuppressedIgnoringModifiers(Device::Input* input) const
+  bool IsSuppressedIgnoringModifiers(ciface_control_t* input) const
   {
     // Input is suppressed if it is held back with a modifier that we aren't ignoring.
     for (std::size_t s = 0; s < s_num_suppressions; s++)
@@ -697,8 +696,8 @@ private:
       bool ignored = false;
       for (u32 i = 0; i < m_num_modifiers && !ignored; i++)
       {
-        Device::Input* const i1 = m_modifiers[i]->GetInput();
-        Device::Input* const i2 = s_suppressions[s].modifier;
+        ciface_control_t* const i1 = m_modifiers[i]->GetInput();
+        ciface_control_t* const i2 = s_suppressions[s].modifier;
         ignored = i1 && i2 && i1 == i2;
       }
       if (!ignored)
@@ -739,8 +738,8 @@ private:
   u32 m_num_modifiers;
   ControlExpression* m_final_input;
   // The modifiers and the final input as they were suppressed
-  Device::Input** m_suppressed;
-  Device::Input* m_suppressed_final = nullptr;
+  ciface_control_t** m_suppressed;
+  ciface_control_t* m_suppressed_final = nullptr;
   bool m_suppressing = false;
   bool m_is_blocked = false;
 };
@@ -883,12 +882,9 @@ void Expression::operator delete(Expression* expression, std::destroying_delete_
   }
 }
 
-Device* ControlEnvironment::FindDevice(const ControlQualifier& qualifier) const
+ciface_device_t* ControlEnvironment::FindDevice(const ControlQualifier& qualifier) const
 {
-  if (qualifier.has_device)
-    return container.FindDevice(qualifier.device_qualifier);
-  else
-    return container.FindDevice(default_device);
+  return ciface_find_device(qualifier.has_device ? &qualifier.device_qualifier : &default_device);
 }
 
 void ReleaseExpressionVariable(ExpressionVariable* variable)

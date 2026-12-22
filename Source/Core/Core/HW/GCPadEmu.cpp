@@ -189,9 +189,9 @@ void GCPad::SetOutput(const ControlState strength)
   m_rumble->controls[0]->control_ref->State(strength);
 }
 
-void GCPad::LoadDefaults(const ControllerInterface& ciface)
+void GCPad::LoadDefaults()
 {
-  EmulatedController::LoadDefaults(ciface);
+  EmulatedController::LoadDefaults();
 
 #ifdef ANDROID
   // Rumble

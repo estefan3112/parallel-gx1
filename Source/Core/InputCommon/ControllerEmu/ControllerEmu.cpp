@@ -34,7 +34,7 @@ void EmulatedController::FreeDefaultDevice(quiesce_node_t* node)
   delete reinterpret_cast<DefaultDevice*>(node);
 }
 
-void EmulatedController::UpdateReferences(const ControllerInterface& devi)
+void EmulatedController::UpdateReferences()
 {
   retro_atomic_store_release_int(&m_rebind_requested, 1);
   // Pairs with the fence below: either this thread finds the role free, or the thread that
@@ -46,7 +46,7 @@ void EmulatedController::UpdateReferences(const ControllerInterface& devi)
     if (!retro_atomic_cas_int(&m_rebinding, 0, 1))
       return;
     while (retro_atomic_exchange_int(&m_rebind_requested, 0))
-      RebindNow(devi);
+      RebindNow();
     retro_atomic_store_release_int(&m_rebinding, 0);
     // A request that came in after the last check, while this thread still held the role.
     retro_atomic_thread_fence_seq_cst();
@@ -55,13 +55,13 @@ void EmulatedController::UpdateReferences(const ControllerInterface& devi)
   }
 }
 
-void EmulatedController::RebindNow(const ControllerInterface& devi)
+void EmulatedController::RebindNow()
 {
-  const ciface::Core::DeviceQualifier default_device = GetDefaultDevice();
+  const ciface_device_qualifier_t default_device = GetDefaultDevice();
   retro_atomic_store_release_int(&m_default_device_is_connected,
-                                 devi.HasConnectedDevice(default_device));
+                                 ciface_has_connected_device(&default_device));
 
-  ciface::ExpressionParser::ControlEnvironment env(devi, default_device, m_expression_vars);
+  ciface::ExpressionParser::ControlEnvironment env(default_device, m_expression_vars);
 
   UpdateGroupsReferences(env);
 
@@ -82,23 +82,27 @@ bool EmulatedController::IsDefaultDeviceConnected() const
              const_cast<retro_atomic_int_t*>(&m_default_device_is_connected)) != 0;
 }
 
-ciface::Core::DeviceQualifier EmulatedController::GetDefaultDevice() const
+ciface_device_qualifier_t EmulatedController::GetDefaultDevice() const
 {
   ciface::InputReadScope scope;
   const auto* d = static_cast<const DefaultDevice*>(retro_atomic_load_acquire_ptr(&m_default_device));
-  return d ? d->qualifier : ciface::Core::DeviceQualifier{};
+  ciface_device_qualifier_t qualifier;
+  if (d)
+    return d->qualifier;
+  ciface_qualifier_init(&qualifier);
+  return qualifier;
 }
 
 void EmulatedController::SetDefaultDevice(const char* device)
 {
-  ciface::Core::DeviceQualifier devq;
-  devq.FromString(device, strlen(device));
-  SetDefaultDevice(std::move(devq));
+  ciface_device_qualifier_t devq;
+  ciface_qualifier_from_string(&devq, device, strlen(device));
+  SetDefaultDevice(devq);
 }
 
-void EmulatedController::SetDefaultDevice(ciface::Core::DeviceQualifier devq)
+void EmulatedController::SetDefaultDevice(const ciface_device_qualifier_t& devq)
 {
-  auto* d = new DefaultDevice{{}, std::move(devq)};
+  auto* d = new DefaultDevice{{}, devq};
   if (void* old = retro_atomic_exchange_ptr(&m_default_device, d))
     quiesce_retire(ciface::InputQuiesce(), &static_cast<DefaultDevice*>(old)->node,
                    FreeDefaultDevice);
@@ -148,9 +152,9 @@ void ControlGroupContainer::LoadGroupsConfig(ini_section* sec, const char* base)
 
 void EmulatedController::SaveConfig(ini_section* sec)
 {
-  const ciface::Core::DeviceQualifier device = GetDefaultDevice();
+  const ciface_device_qualifier_t device = GetDefaultDevice();
   char text[256];
-  const std::size_t len = device.ToString(text, sizeof(text));
+  const std::size_t len = ciface_qualifier_to_string(&device, text, sizeof(text));
 
   if (!len)
     ini_section_delete(sec, "Device", 6);
@@ -159,7 +163,7 @@ void EmulatedController::SaveConfig(ini_section* sec)
   else if (char* const long_text = static_cast<char*>(std::malloc(len + 1)))
   {
     // a name too long for the stack
-    device.ToString(long_text, len + 1);
+    ciface_qualifier_to_string(&device, long_text, len + 1);
     ini_section_set(sec, "Device", 6, long_text, len);
     std::free(long_text);
   }
@@ -174,7 +178,7 @@ void ControlGroupContainer::SaveGroupsConfig(ini_section* sec, const char* base)
     groups[i]->SaveConfig(sec, base);
 }
 
-void EmulatedController::LoadDefaults(const ControllerInterface& ciface)
+void EmulatedController::LoadDefaults()
 {
   // load an empty inifile section, clears everything
   ini_section sec;
@@ -182,9 +186,9 @@ void EmulatedController::LoadDefaults(const ControllerInterface& ciface)
   LoadConfig(&sec);
   ini_section_clear(&sec);
 
-  ciface::Core::DeviceQualifier default_device;
-  if (ciface.GetDefaultDevice(&default_device))
-    SetDefaultDevice(std::move(default_device));
+  ciface_device_qualifier_t default_device;
+  if (ciface_get_default_device(&default_device))
+    SetDefaultDevice(default_device);
 }
 
 }  // namespace ControllerEmu

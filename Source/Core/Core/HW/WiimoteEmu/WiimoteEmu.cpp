@@ -670,9 +670,9 @@ ButtonData Wiimote::GetCurrentlyPressedButtons()
   return buttons;
 }
 
-void Wiimote::LoadDefaults(const ControllerInterface& ciface)
+void Wiimote::LoadDefaults()
 {
-  EmulatedController::LoadDefaults(ciface);
+  EmulatedController::LoadDefaults();
 
 #ifdef ANDROID
   // Rumble

@@ -621,8 +621,8 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/Tilt.cpp \
 	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/Triggers.cpp \
 	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/Setting/NumericSetting.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerInterface/ControllerInterface.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerInterface/CoreDevice.cpp \
+	$(CORE_DIR)/Source/Core/InputCommon/ControllerInterface/ControllerInterface.c \
+	$(CORE_DIR)/Source/Core/InputCommon/ControllerInterface/CoreDevice.c \
 	$(CORE_DIR)/Source/Core/InputCommon/ControlReference/ControlReference.cpp \
 	$(CORE_DIR)/Source/Core/InputCommon/ControlReference/ExpressionParser.cpp \
 	$(CORE_DIR)/Source/Core/InputCommon/ControlReference/FunctionExpression.cpp \
@@ -632,6 +632,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Boot.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Host.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Input.c \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/InputDevices.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Input.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Log.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Main.cpp \

@@ -105,6 +105,20 @@ unsigned libretro_input_wii_port_device(unsigned device, bool alt_gc_ports);
 /* Tells the frontend every port's buttons */
 void libretro_input_update_descriptors(void);
 
+/* The backend the frontend's devices are listed under */
+#define LIBRETRO_INPUT_SOURCE "Libretro"
+/* The name a libretro device type is listed under */
+const char *libretro_input_device_name(unsigned device);
+/* Lists the port's joypad, analog sticks, mouse and pointer */
+void libretro_input_add_port_devices(unsigned port);
+void libretro_input_add_keyboard_device(void);
+/* Lists the port's gyroscope, accelerometer and VR pointer */
+void libretro_input_add_sensor_device(unsigned port);
+/* retro_run, after poll_cb: reads every input of the frontend's devices */
+void libretro_input_poll_devices(void);
+/* retro_run: hands the frontend the rumble the emulation asked for */
+void libretro_input_flush_devices(void);
+
 RETRO_END_DECLS
 
 #endif

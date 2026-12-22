@@ -21,7 +21,6 @@
 #include "InputCommon/ControllerEmu/ControlGroup/ControlGroup.h"
 #include "InputCommon/ControllerInterface/CoreDevice.h"
 
-class ControllerInterface;
 class InputConfig;
 
 constexpr const char* DIRECTION_UP = _trans("Up");
@@ -179,7 +178,7 @@ public:
 
   virtual InputConfig* GetConfig() const = 0;
 
-  virtual void LoadDefaults(const ControllerInterface& ciface);
+  virtual void LoadDefaults();
 
   void LoadConfig(ini_section* sec);
   void SaveConfig(ini_section* sec);
@@ -189,15 +188,15 @@ public:
   EmulatedController& operator=(const EmulatedController&) = delete;
 
   bool IsDefaultDeviceConnected() const;
-  ciface::Core::DeviceQualifier GetDefaultDevice() const;
+  ciface_device_qualifier_t GetDefaultDevice() const;
   // From "source/cid/name", terminated
   void SetDefaultDevice(const char* device);
-  void SetDefaultDevice(ciface::Core::DeviceQualifier devq);
+  void SetDefaultDevice(const ciface_device_qualifier_t& devq);
 
   // Rebinds every control to the current devices. Any thread may ask; one thread at a time
   // does the work, and one asking while it runs has its request done by that thread before
   // it stops, so nobody waits for anybody.
-  void UpdateReferences(const ControllerInterface& devi);
+  void UpdateReferences();
 
   // Reading input takes no lock: bindings are swapped whole and freed only once no reader
   // is inside. Kept so callers can mark a whole controller read as one input scope.
@@ -207,10 +206,10 @@ private:
   struct DefaultDevice
   {
     quiesce_node_t node;  // first: the free callback casts it back
-    ciface::Core::DeviceQualifier qualifier;
+    ciface_device_qualifier_t qualifier;
   };
   static void FreeDefaultDevice(quiesce_node_t* node);
-  void RebindNow(const ControllerInterface& devi);
+  void RebindNow();
 
   // Only touched by the thread doing a rebind.
   ciface::ExpressionParser::ControlEnvironment::VariableContainer m_expression_vars{};

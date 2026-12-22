@@ -128,7 +128,7 @@ void Shutdown()
 
 void ShutdownControllers()
 {
-  g_controller_interface.Shutdown();
+  ciface_shutdown();
 }
 
 void CreateDirectories()

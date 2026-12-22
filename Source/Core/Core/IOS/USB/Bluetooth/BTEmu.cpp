@@ -408,7 +408,7 @@ void BluetoothEmuDevice::Update()
 
   if (now - m_last_ticks > interval)
   {
-    g_controller_interface.UpdateInput();
+    ciface_update_input();
 
     WiimoteEmu::DesiredWiimoteState wiimote_states[MAX_BBMOTES];
     WiimoteDevice::NextUpdateInputCall next_call[MAX_BBMOTES];

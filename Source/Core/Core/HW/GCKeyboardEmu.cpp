@@ -131,9 +131,9 @@ KeyboardStatus GCKeyboard::GetInput() const
   return kb;
 }
 
-void GCKeyboard::LoadDefaults(const ControllerInterface& ciface)
+void GCKeyboard::LoadDefaults()
 {
-  EmulatedController::LoadDefaults(ciface);
+  EmulatedController::LoadDefaults();
 
   // Buttons
   m_keys0x->SetControlExpression(5, "A");

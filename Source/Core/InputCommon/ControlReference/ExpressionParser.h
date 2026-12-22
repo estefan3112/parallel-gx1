@@ -106,12 +106,15 @@ class ControlQualifier
 {
 public:
   bool has_device;
-  Core::DeviceQualifier device_qualifier;
+  ciface_device_qualifier_t device_qualifier;
   // Makes no distinction between input and output; a longer name is cut to fit
   static constexpr std::size_t CONTROL_NAME_SIZE = 256;
   char control_name[CONTROL_NAME_SIZE];
 
-  ControlQualifier() : has_device(false), control_name{} {}
+  ControlQualifier() : has_device(false), control_name{}
+  {
+    ciface_qualifier_init(&device_qualifier);
+  }
 
   // The name from len characters of str, cut to fit
   void SetControlName(const char* str, std::size_t len)
@@ -132,12 +135,12 @@ public:
     has_device = col_pos != 0;
     if (has_device)
     {
-      device_qualifier.FromString(str, col_pos - 1);
+      ciface_qualifier_from_string(&device_qualifier, str, col_pos - 1);
       SetControlName(str + col_pos, len - col_pos);
     }
     else
     {
-      device_qualifier.FromString(str, 0);
+      ciface_qualifier_from_string(&device_qualifier, str, 0);
       SetControlName(str, len);
     }
   }
@@ -172,14 +175,13 @@ class ControlEnvironment
 public:
   using VariableContainer = ExpressionVariables;
 
-  ControlEnvironment(const Core::DeviceContainer& container_, const Core::DeviceQualifier& default_,
-                     VariableContainer& vars)
-      : m_variables(vars), container(container_), default_device(default_)
+  ControlEnvironment(const ciface_device_qualifier_t& default_, VariableContainer& vars)
+      : m_variables(vars), default_device(default_)
   {
   }
 
   // with a reference the caller releases
-  Core::Device* FindDevice(const ControlQualifier& qualifier) const;
+  ciface_device_t* FindDevice(const ControlQualifier& qualifier) const;
   // The variable of that name, len characters terminated, which the caller now also holds; null
   // for an empty name or when out of memory.
   ExpressionVariable* AcquireVariable(const char* name, std::size_t len);
@@ -189,8 +191,7 @@ public:
 
 private:
   VariableContainer& m_variables;
-  const Core::DeviceContainer& container;
-  const Core::DeviceQualifier& default_device;
+  const ciface_device_qualifier_t& default_device;
 };
 
 // The node an Expression is, which its calls branch on

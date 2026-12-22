@@ -79,24 +79,6 @@ static bool s_sensor_registered[NUM_CONTROLLERS_FOR_SENSORS] = {};
 static constexpr int& port_max = libretro_input_port_max;
 static constexpr bool& s_vr_motion = libretro_input_vr_motion;
 
-static const char* GetDeviceName(unsigned device)
-{
-  switch (device)
-  {
-  case RETRO_DEVICE_JOYPAD:
-    return "Joypad";
-  case RETRO_DEVICE_ANALOG:
-    return "Analog";
-  case RETRO_DEVICE_MOUSE:
-    return "Mouse";
-  case RETRO_DEVICE_POINTER:
-    return "Pointer";
-  case RETRO_DEVICE_KEYBOARD:
-    return "Keyboard";
-  }
-  return "Unknown";
-}
-
 /* A device's name as a mapping expression refers to it: "Libretro/<port>/<device>". */
 enum
 {
@@ -106,7 +88,7 @@ enum
 
 static void QualifiedName(char* out, unsigned port, const char* device_name)
 {
-  snprintf(out, DEVICE_NAME_SIZE, "%s/%u/%s", source, port, device_name);
+  snprintf(out, DEVICE_NAME_SIZE, "%s/%u/%s", LIBRETRO_INPUT_SOURCE, port, device_name);
 }
 
 /* Sets control index of group to the expression fmt formats. */
@@ -122,241 +104,9 @@ static void Bind(ControllerEmu::ControlGroup* group, int index, const char* fmt,
   group->SetControlExpression(index, expression);
 }
 
-class Device : public ciface::Core::Device
-{
-private:
-  class Button : public ciface::Core::Device::Input
-  {
-  public:
-    Button(unsigned port, unsigned device, unsigned index, unsigned id, const char* name)
-        : m_port(port), m_device(device), m_index(index), m_id(id), m_name(name)
-    {
-    }
-    const char* GetName() const override { return m_name; }
-    /* The state retro_run read; emulation threads never call the frontend themselves. */
-    ControlState GetState() const override { return retro_atomic_load_acquire_int(&m_value); }
-    void Poll()
-    {
-      retro_atomic_store_release_int(&m_value, input_cb(m_port, m_device, m_index, m_id));
-    }
-
-  private:
-    const unsigned m_port;
-    const unsigned m_device;
-    const unsigned m_index;
-    const unsigned m_id;
-    const char* m_name;
-    mutable retro_atomic_int_t m_value{};
-  };
-
-  class Axis : public ciface::Core::Device::Input
-  {
-  public:
-    Axis(unsigned port, unsigned device, unsigned index, unsigned id, s16 range, const char* name)
-        : m_port(port), m_device(device), m_index(index), m_id(id), m_range(range), m_name(name)
-    {
-    }
-    const char* GetName() const override { return m_name; }
-    ControlState GetState() const override
-    {
-      const ControlState value = retro_atomic_load_acquire_int(&m_value) / m_range;
-      return value > 0.0 ? value : 0.0;
-    }
-    void Poll()
-    {
-      retro_atomic_store_release_int(&m_value, input_cb(m_port, m_device, m_index, m_id));
-    }
-
-  private:
-    const unsigned m_port;
-    const unsigned m_device;
-    const unsigned m_index;
-    const unsigned m_id;
-    const ControlState m_range;
-    const char* m_name;
-    mutable retro_atomic_int_t m_value{};
-  };
-
-  class Motor : public ciface::Core::Device::Output
-  {
-  public:
-    Motor(u8 port) : m_port(port) {}
-    const char* GetName() const override { return "Rumble"; }
-    /* Any thread: kept until retro_run hands it to the frontend. */
-    void SetState(ControlState state) override
-    {
-      /* 0 to 0xFFFF, rounded to the nearest step. */
-      int str = 0;
-      if (state >= 1.0)
-        str = 0xFFFF;
-      else if (state > 0.0)
-        str = (int)(state * 65535.0 + 0.5);
-      retro_atomic_store_release_int(&m_wanted, str);
-    }
-    void Flush()
-    {
-      const int wanted = retro_atomic_load_acquire_int(&m_wanted);
-      if (wanted == m_sent || !rumble.set_rumble_state)
-        return;
-      m_sent = wanted;
-      rumble.set_rumble_state(m_port, RETRO_RUMBLE_WEAK, (u16)wanted);
-      rumble.set_rumble_state(m_port, RETRO_RUMBLE_STRONG, (u16)wanted);
-    }
-
-  private:
-    const u8 m_port;
-    retro_atomic_int_t m_wanted{};
-    int m_sent = 0; /* retro_run only */
-  };
-  /* A device has a few dozen inputs at most: a joypad 16 buttons, a pointer 20. */
-  enum
-  {
-    MAX_BUTTONS = 32,
-    MAX_AXES = 32,
-    MAX_MOTORS = 2
-  };
-
-  void AddButton(unsigned id, const char* name, unsigned index = 0)
-  {
-    Button* button = new Button(m_port, m_device, index, id, name);
-    if (m_num_buttons < MAX_BUTTONS)
-      m_buttons[m_num_buttons++] = button;
-    AddInput(button);
-  }
-  void AddAxis(unsigned id, s16 range, const char* name, unsigned index = 0)
-  {
-    Axis* axis = new Axis(m_port, m_device, index, id, range, name);
-    if (m_num_axes < MAX_AXES)
-      m_axes[m_num_axes++] = axis;
-    AddInput(axis);
-  }
-  void AddMotor()
-  {
-    Motor* motor = new Motor(m_port);
-    if (m_num_motors < MAX_MOTORS)
-      m_motors[m_num_motors++] = motor;
-    AddOutput(motor);
-  }
-
-  /* Owned by the base class's input and output lists. */
-  Button* m_buttons[MAX_BUTTONS];
-  Axis* m_axes[MAX_AXES];
-  Motor* m_motors[MAX_MOTORS];
-  unsigned m_num_buttons = 0;
-  unsigned m_num_axes = 0;
-  unsigned m_num_motors = 0;
-
-public:
-  Device(unsigned device, unsigned port);
-  /* retro_run, after poll_cb: reads every input of this device from the frontend. */
-  void Poll()
-  {
-    unsigned i;
-    for (i = 0; i < m_num_buttons; i++)
-      m_buttons[i]->Poll();
-    for (i = 0; i < m_num_axes; i++)
-      m_axes[i]->Poll();
-  }
-  /* retro_run: hands the frontend the rumble the emulation asked for. */
-  void FlushOutputs()
-  {
-    unsigned i;
-    for (i = 0; i < m_num_motors; i++)
-      m_motors[i]->Flush();
-  }
-  ciface::Core::DeviceRemoval UpdateInput() override
-  {
-    return ciface::Core::DeviceRemoval::Keep;
-  }
-  const char* GetName() const override { return GetDeviceName(m_device); }
-  const char* GetSource() const override { return source; }
-  unsigned int GetPort() const { return m_port; }
-
-private:
-  unsigned m_device;
-  unsigned m_port;
-};
-
-Device::Device(unsigned device, unsigned p) : m_device(device), m_port(p)
-{
-  switch (device)
-  {
-  case RETRO_DEVICE_JOYPAD:
-    AddButton(RETRO_DEVICE_ID_JOYPAD_B, "B");
-    AddButton(RETRO_DEVICE_ID_JOYPAD_Y, "Y");
-    AddButton(RETRO_DEVICE_ID_JOYPAD_SELECT, "Select");
-    AddButton(RETRO_DEVICE_ID_JOYPAD_START, "Start");
-    AddButton(RETRO_DEVICE_ID_JOYPAD_UP, "Up");
-    AddButton(RETRO_DEVICE_ID_JOYPAD_DOWN, "Down");
-    AddButton(RETRO_DEVICE_ID_JOYPAD_LEFT, "Left");
-    AddButton(RETRO_DEVICE_ID_JOYPAD_RIGHT, "Right");
-    AddButton(RETRO_DEVICE_ID_JOYPAD_A, "A");
-    AddButton(RETRO_DEVICE_ID_JOYPAD_X, "X");
-    AddButton(RETRO_DEVICE_ID_JOYPAD_L, "L");
-    AddButton(RETRO_DEVICE_ID_JOYPAD_R, "R");
-    AddButton(RETRO_DEVICE_ID_JOYPAD_L2, "L2");
-    AddButton(RETRO_DEVICE_ID_JOYPAD_R2, "R2");
-    AddButton(RETRO_DEVICE_ID_JOYPAD_L3, "L3");
-    AddButton(RETRO_DEVICE_ID_JOYPAD_R3, "R3");
-    AddMotor();
-    return;
-  case RETRO_DEVICE_ANALOG:
-    AddAxis(RETRO_DEVICE_ID_ANALOG_X, -0x8000, "X0-", RETRO_DEVICE_INDEX_ANALOG_LEFT);
-    AddAxis(RETRO_DEVICE_ID_ANALOG_X, 0x7FFF, "X0+", RETRO_DEVICE_INDEX_ANALOG_LEFT);
-    AddAxis(RETRO_DEVICE_ID_ANALOG_Y, -0x8000, "Y0-", RETRO_DEVICE_INDEX_ANALOG_LEFT);
-    AddAxis(RETRO_DEVICE_ID_ANALOG_Y, 0x7FFF, "Y0+", RETRO_DEVICE_INDEX_ANALOG_LEFT);
-    AddAxis(RETRO_DEVICE_ID_ANALOG_X, -0x8000, "X1-", RETRO_DEVICE_INDEX_ANALOG_RIGHT);
-    AddAxis(RETRO_DEVICE_ID_ANALOG_X, 0x7FFF, "X1+", RETRO_DEVICE_INDEX_ANALOG_RIGHT);
-    AddAxis(RETRO_DEVICE_ID_ANALOG_Y, -0x8000, "Y1-", RETRO_DEVICE_INDEX_ANALOG_RIGHT);
-    AddAxis(RETRO_DEVICE_ID_ANALOG_Y, 0x7FFF, "Y1+", RETRO_DEVICE_INDEX_ANALOG_RIGHT);
-    AddAxis(RETRO_DEVICE_ID_JOYPAD_L2, 0x7FFF, "Trigger0+", RETRO_DEVICE_INDEX_ANALOG_BUTTON);
-    AddAxis(RETRO_DEVICE_ID_JOYPAD_R2, 0x7FFF, "Trigger1+", RETRO_DEVICE_INDEX_ANALOG_BUTTON);
-    return;
-  case RETRO_DEVICE_MOUSE:
-    // TODO: handle last poll_cb relative coordinates correctly.
-    AddAxis(RETRO_DEVICE_ID_MOUSE_X, -0x8000, "X-");
-    AddAxis(RETRO_DEVICE_ID_MOUSE_X, 0x7FFF, "X+");
-    AddAxis(RETRO_DEVICE_ID_MOUSE_Y, -0x8000, "Y-");
-    AddAxis(RETRO_DEVICE_ID_MOUSE_Y, 0x7FFF, "Y+");
-    AddButton(RETRO_DEVICE_ID_MOUSE_LEFT, "Left");
-    AddButton(RETRO_DEVICE_ID_MOUSE_RIGHT, "Right");
-    AddButton(RETRO_DEVICE_ID_MOUSE_WHEELUP, "WheelUp");
-    AddButton(RETRO_DEVICE_ID_MOUSE_WHEELDOWN, "WheelDown");
-    AddButton(RETRO_DEVICE_ID_MOUSE_MIDDLE, "Middle");
-    AddButton(RETRO_DEVICE_ID_MOUSE_HORIZ_WHEELUP, "HorizWheelUp");
-    AddButton(RETRO_DEVICE_ID_MOUSE_HORIZ_WHEELDOWN, "HorizWheelDown");
-    AddButton(RETRO_DEVICE_ID_MOUSE_BUTTON_4, "Button4");
-    AddButton(RETRO_DEVICE_ID_MOUSE_BUTTON_5, "Button5");
-    return;
-  case RETRO_DEVICE_POINTER:
-    // Four touch indices, one per IR object. Index 0 keeps its old names.
-    {
-      static const char* const kPressed[] = { "Pressed0", "Pressed1", "Pressed2", "Pressed3" };
-      static const char* const kXNeg[]    = { "X0-", "X1-", "X2-", "X3-" };
-      static const char* const kXPos[]    = { "X0+", "X1+", "X2+", "X3+" };
-      static const char* const kYNeg[]    = { "Y0-", "Y1-", "Y2-", "Y3-" };
-      static const char* const kYPos[]    = { "Y0+", "Y1+", "Y2+", "Y3+" };
-      for (unsigned i = 0; i < 4; ++i)
-      {
-        AddButton(RETRO_DEVICE_ID_POINTER_PRESSED, kPressed[i], i);
-        AddAxis(RETRO_DEVICE_ID_POINTER_X, -0x8000, kXNeg[i], i);
-        AddAxis(RETRO_DEVICE_ID_POINTER_X, 0x7FFF, kXPos[i], i);
-        AddAxis(RETRO_DEVICE_ID_POINTER_Y, -0x8000, kYNeg[i], i);
-        AddAxis(RETRO_DEVICE_ID_POINTER_Y, 0x7FFF, kYPos[i], i);
-      }
-    }
-    return;
-  case RETRO_DEVICE_KEYBOARD:
-    return;
-  }
-}
-
 static void AddDevicesForPort(unsigned port)
 {
-  g_controller_interface.AddDevice(new Device(RETRO_DEVICE_JOYPAD, port));
-  g_controller_interface.AddDevice(new Device(RETRO_DEVICE_ANALOG, port));
-  g_controller_interface.AddDevice(new Device(RETRO_DEVICE_MOUSE, port));
-  g_controller_interface.AddDevice(new Device(RETRO_DEVICE_POINTER, port));
+  libretro_input_add_port_devices(port);
 }
 
 void Init()
@@ -390,8 +140,8 @@ void Init()
     WARN_LOG(BOOT, "Microphone interface NOT available");
   }
 
-  g_controller_interface.Initialize();
-  g_controller_interface.AddDevice(new Device(RETRO_DEVICE_KEYBOARD, 0));
+  ciface_initialize();
+  libretro_input_add_keyboard_device();
 
   gc_adapter_init();
   Pad::Initialize();
@@ -551,9 +301,7 @@ void InitSensors()
 
       if (sensor_enabled[i][LIBRETRO_INPUT_ACCELEROMETER] || sensor_enabled[i][LIBRETRO_INPUT_GYRO])
       {
-        SensorDevice* const sensor = new SensorDevice(i);
-        sensor->RegisterAll();
-        g_controller_interface.AddDevice(sensor);
+        libretro_input_add_sensor_device(i);
         s_sensor_registered[i] = true;
       }
     }
@@ -577,9 +325,7 @@ static void RefreshSensors(unsigned port)
        sensor_enabled[port][LIBRETRO_INPUT_GYRO]) &&
       !s_sensor_registered[port])
   {
-    SensorDevice* const sensor = new SensorDevice(port);
-    sensor->RegisterAll();
-    g_controller_interface.AddDevice(sensor);
+    libretro_input_add_sensor_device(port);
     s_sensor_registered[port] = true;
   }
 }
@@ -621,7 +367,7 @@ void Shutdown()
   s_ports_ready = false;
   Keyboard::Shutdown();
   Pad::Shutdown();
-  g_controller_interface.Shutdown();
+  ciface_shutdown();
 
   rumble.set_rumble_state = nullptr;
 }
@@ -671,24 +417,9 @@ void BluetoothPassthroughBind()
 }
 
 
-/* Frontend thread: each libretro device reads its inputs, or flushes its outputs. */
-static void PollDevice(ciface::Core::Device* device, void*)
-{
-  Device* const libretro_device = dynamic_cast<Device*>(device);
-  if (libretro_device)
-    libretro_device->Poll();
-}
-
-static void FlushDevice(ciface::Core::Device* device, void*)
-{
-  Device* const libretro_device = dynamic_cast<Device*>(device);
-  if (libretro_device)
-    libretro_device->FlushOutputs();
-}
-
 void FlushOutputs()
 {
-  g_controller_interface.ForEachDevice(FlushDevice, nullptr);
+  libretro_input_flush_devices();
 }
 
 void Update()
@@ -698,7 +429,7 @@ void Update()
   /* Every input the emulation may read this frame, read now: the frontend is only ever called
    * from its own thread, inside retro_run. */
   if (input_cb)
-    g_controller_interface.ForEachDevice(PollDevice, nullptr);
+    libretro_input_poll_devices();
 #ifdef __ANDROID__
   /* Android doesn't support input polling on all threads by default
    * this will force the poll for this frame to happen in the main thread
@@ -954,7 +685,7 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
 
   if (f.any())
   {
-    wm->UpdateReferences(g_controller_interface);
+    wm->UpdateReferences();
 
     bool saveOrLoad = Libretro::Options::GetCached<bool>(Libretro::Options::retroarch_core::SAVE_LOAD_SETTINGS);
     if (!saveOrLoad)
@@ -1114,7 +845,7 @@ static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned
         wm->LoadConfig(ini_data_section_make_named(&profile_ini, "Profile"));
         ini_data_free(&profile_ini);
         wm->SetDefaultDevice(devJoypad);
-        wm->UpdateReferences(g_controller_interface);
+        wm->UpdateReferences();
         refresh_all_wiimote_flags(port, device);
         ::Wiimote::GetConfig()->SaveConfig();
         return wm;  // Per-game profile loaded
@@ -1141,7 +872,7 @@ static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned
       wm->LoadConfig(wm_sec);
       ini_data_free(&wiimote_new_ini);
       wm->SetDefaultDevice(devJoypad);
-      wm->UpdateReferences(g_controller_interface);
+      wm->UpdateReferences();
       refresh_all_wiimote_flags(port, device);
       ::Wiimote::GetConfig()->SaveConfig();
       return wm;  // WiimoteNew.ini loaded
@@ -1241,7 +972,7 @@ void retro_set_controller_port_device_gc(unsigned port, unsigned device)
     gcRumble->SetControlExpression(0, "Rumble");
   gcOptions->numeric_settings[0]->SetValue(true);  // Always Connected
 
-  gcPad->UpdateReferences(g_controller_interface);
+  gcPad->UpdateReferences();
 
   bool saveOrLoad = Libretro::Options::GetCached<bool>(Libretro::Options::retroarch_core::SAVE_LOAD_SETTINGS);
   if (!saveOrLoad)
@@ -1282,7 +1013,7 @@ static void retro_set_controller_port_device_gba(unsigned port)
   gbaDPad->SetControlExpression(2, "Left");
   gbaDPad->SetControlExpression(3, "Right");
 
-  gbaPad->UpdateReferences(g_controller_interface);
+  gbaPad->UpdateReferences();
 }
 
 void retro_set_controller_port_device_wii(unsigned port, unsigned device)
@@ -1585,7 +1316,7 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
     break;
   }
 
-  wm->UpdateReferences(g_controller_interface);
+  wm->UpdateReferences();
   bool saveOrLoad = Libretro::Options::GetCached<bool>(Libretro::Options::retroarch_core::SAVE_LOAD_SETTINGS);
   if (!saveOrLoad)
     ::Wiimote::GetConfig()->SaveConfig();

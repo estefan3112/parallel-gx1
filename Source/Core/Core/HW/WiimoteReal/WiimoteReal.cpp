@@ -31,6 +31,7 @@
 #include "Core/HW/WiimoteReal/IOhidapi.h"
 #include "Core/System.h"
 
+#include "Core/HW/WiimoteReal/WiimoteRealC.h"
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
 
 namespace WiimoteReal
@@ -254,6 +255,15 @@ void PopulateDevices()
   // There is a very small chance of deadlocks if we didn't do it in another thread
   s_wiimote_scanner.PopulateDevices();
 }
+}  // namespace WiimoteReal
+
+void wiimote_real_populate_devices(void)
+{
+  WiimoteReal::PopulateDevices();
+}
+
+namespace WiimoteReal
+{
 
 // Attempts to fill enabled real wiimote slots. Manager only.
 static void ProcessWiimotePool()
@@ -821,11 +831,11 @@ static void RunManagerCommand(ManagerCommand& command)
       AddWiimoteToPoolNow(removed_wiimote);
     else
       delete removed_wiimote;
-    g_controller_interface.PlatformPopulateDevices(ProcessWiimotePool);
+    ciface_platform_populate_devices(ProcessWiimotePool);
     break;
   }
   case ManagerCommand::Kind::ProcessPool:
-    g_controller_interface.PlatformPopulateDevices(ProcessWiimotePool);
+    ciface_platform_populate_devices(ProcessWiimotePool);
     break;
   case ManagerCommand::Kind::EmuStop:
   case ManagerCommand::Kind::EmuResume:

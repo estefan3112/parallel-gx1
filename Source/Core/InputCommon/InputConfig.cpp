@@ -26,6 +26,7 @@ InputConfig::InputConfig(const char* ini_name, const char* gui_name,
 
 InputConfig::~InputConfig()
 {
+  UnregisterHotplugCallback();
   ClearControllers();
   dit_manager_free(&m_dynamic_input_tex_config_manager);
 }
@@ -104,7 +105,7 @@ bool InputConfig::LoadConfig()
         config = ini_data_section_make_named(&inifile, controller->GetName());
       }
       controller->LoadConfig(config);
-      controller->UpdateReferences(g_controller_interface);
+      controller->UpdateReferences();
     }
     ini_data_free(&inifile);
     return true;
@@ -117,14 +118,14 @@ bool InputConfig::LoadConfig()
     int i;
     if (m_num_controllers > 0)
     {
-      m_controllers[0]->LoadDefaults(g_controller_interface);
-      m_controllers[0]->UpdateReferences(g_controller_interface);
+      m_controllers[0]->LoadDefaults();
+      m_controllers[0]->UpdateReferences();
     }
     for (i = 1; i < m_num_controllers; ++i)
     {
       // Calling the base version just clears all settings without overwriting them with a default
-      m_controllers[i]->EmulatedController::LoadDefaults(g_controller_interface);
-      m_controllers[i]->UpdateReferences(g_controller_interface);
+      m_controllers[i]->EmulatedController::LoadDefaults();
+      m_controllers[i]->UpdateReferences();
     }
     return false;
   }
@@ -177,19 +178,21 @@ void InputConfig::RegisterHotplugCallback()
 {
   // Update control references on all controllers
   // as configured devices may have been added or removed.
-  m_hotplug_event_hook = g_controller_interface.RegisterDevicesChangedCallback(
+  UnregisterHotplugCallback();
+  m_hotplug_event_hook = ciface_register_devices_changed(
       [](void* user) {
         InputConfig* const config = static_cast<InputConfig*>(user);
         int i;
         for (i = 0; i < config->m_num_controllers; i++)
-          config->m_controllers[i]->UpdateReferences(g_controller_interface);
+          config->m_controllers[i]->UpdateReferences();
       },
       this);
 }
 
 void InputConfig::UnregisterHotplugCallback()
 {
-  m_hotplug_event_hook.reset();
+  ciface_unregister_devices_changed(m_hotplug_event_hook);
+  m_hotplug_event_hook = nullptr;
 }
 
 void InputConfig::GenerateControllerTextures(const ini_data* file)

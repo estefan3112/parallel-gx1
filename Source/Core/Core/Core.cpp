@@ -468,7 +468,7 @@ void EmuThread(Core::System& system, BootParameters* boot)
   // If settings have changed since the previous run, notify callbacks.
   CPUThreadConfigCallback::CheckForConfigChanges();
 
-  ASSERT(g_controller_interface.IsInit());
+  ASSERT(ciface_is_init());
 
   Pad::LoadConfig();
   Pad::LoadGBAConfig();
