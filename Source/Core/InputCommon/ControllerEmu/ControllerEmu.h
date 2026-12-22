@@ -666,10 +666,6 @@ inline const cemu_container_ops_t ControlGroupContainer::s_ops = {
     nullptr,
 };
 
-class AttachedController : public ControlGroupContainer
-{
-};
-
 class Attachments : public ControlGroup
 {
 public:
@@ -680,13 +676,10 @@ public:
   }
 
   // Takes the attachment, behind those the group has
-  void AddAttachment(AttachedController* att) { cemu_attachments_add(this, att); }
+  void AddAttachment(cemu_container_t* att) { cemu_attachments_add(this, att); }
   u32 GetSelectedAttachment() { return cemu_attachments_selected(this); }
   void SetSelectedAttachment(u32 val) { cemu_attachments_set_selected(this, val); }
-  AttachedController* GetAttachment(u32 index) const
-  {
-    return static_cast<AttachedController*>(u.attachments.items[index]);
-  }
+  cemu_container_t* GetAttachment(u32 index) const { return u.attachments.items[index]; }
   u32 GetAttachmentCount() const { return u.attachments.count; }
 };
 

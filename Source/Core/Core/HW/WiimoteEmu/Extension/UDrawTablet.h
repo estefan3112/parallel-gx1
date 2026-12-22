@@ -1,68 +1,36 @@
-// Copyright 2019 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2019 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_WIIMOTEEMU_EXTENSION_UDRAWTABLET_H
+#define CORE_HW_WIIMOTEEMU_EXTENSION_UDRAWTABLET_H
+
+#include <stdint.h>
+
+#include <retro_common_api.h>
 
 #include "Core/HW/WiimoteEmu/Extension/Extension.h"
 
-namespace ControllerEmu
-{
-class Buttons;
-class AnalogStick;
-class Triggers;
-class ControlGroup;
-}  // namespace ControllerEmu
+RETRO_BEGIN_DECLS
 
-namespace WiimoteEmu
+enum wm_udraw_tablet_group
 {
-enum class UDrawTabletGroup
-{
-  Buttons,
-  Stylus,
-  Touch,
+   WM_UDRAW_TABLET_GROUP_BUTTONS,
+   WM_UDRAW_TABLET_GROUP_STYLUS,
+   WM_UDRAW_TABLET_GROUP_TOUCH
 };
 
-class UDrawTablet : public Extension3rdParty
+/* The 6 bytes of report data: stylus x and y (12 bits, 0xfff lifted), pressure, 0xff and the
+ * buttons (0 == pressed) */
+typedef struct wm_udraw_tablet_data
 {
-public:
-  UDrawTablet();
+   uint8_t bytes[6];
+} wm_udraw_tablet_data_t;
 
-  void BuildDesiredExtensionState(DesiredExtensionState* target_state) override;
-  void Update(const DesiredExtensionState& target_state) override;
-  void Reset() override;
+wm_extension_t *wm_udraw_tablet_new(void);
+/* Null for no such group */
+cemu_group_t *wm_udraw_tablet_get_group(wm_extension_t *extension,
+                                        enum wm_udraw_tablet_group group);
 
-  ControllerEmu::ControlGroup* GetGroup(UDrawTabletGroup group);
+RETRO_END_DECLS
 
-  static constexpr u8 BUTTON_ROCKER_UP = 0x1;
-  static constexpr u8 BUTTON_ROCKER_DOWN = 0x2;
-
-  struct DataFormat
-  {
-    // Bytes 0-2 are 0xff when stylus is lifted
-    // X increases from left to right
-    // Y increases from bottom to top
-    u8 stylus_x1;
-    u8 stylus_y1;
-    u8 stylus_x2 : 4;
-    u8 stylus_y2 : 4;
-
-    // Valid even when stylus is lifted
-    u8 pressure;
-
-    // Always 0xff
-    u8 unk;
-
-    // Buttons are 0 when pressed
-    // 0x04 is always unset (neutral state is 0xfb)
-    u8 buttons;
-  };
-  static_assert(6 == sizeof(DataFormat), "Wrong size.");
-
-  using DesiredState = DataFormat;
-
-private:
-  ControllerEmu::Buttons* m_buttons;
-  ControllerEmu::AnalogStick* m_stylus;
-  ControllerEmu::Triggers* m_touch;
-};
-}  // namespace WiimoteEmu
+#endif

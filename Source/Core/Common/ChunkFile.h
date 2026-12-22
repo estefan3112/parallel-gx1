@@ -22,6 +22,7 @@
 #include "Common/EnumMap.h"
 #include "Common/Flag.h"
 #include "Common/Inline.h"
+#include "Common/PointerWrapC.h"
 
 #include <retro_atomic.h>
 
@@ -31,29 +32,33 @@ class PointerWrap
 public:
   enum class Mode
   {
-    Read,
-    Write,
-    Measure,
-    Verify,
+    Read = POINTER_WRAP_READ,
+    Write = POINTER_WRAP_WRITE,
+    Measure = POINTER_WRAP_MEASURE,
+    Verify = POINTER_WRAP_VERIFY,
   };
 
 private:
-  u8** m_ptr_current;
-  u8* m_ptr_end;
-  Mode m_mode;
+  // The cursor C code is handed
+  pointer_wrap_t m_p;
+
+  Mode GetMode() const { return static_cast<Mode>(m_p.mode); }
 
 public:
   PointerWrap(u8** ptr, size_t size, Mode mode)
-      : m_ptr_current(ptr), m_ptr_end(*ptr + size), m_mode(mode)
+      : m_p{ptr, *ptr + size, static_cast<pointer_wrap_mode>(mode)}
   {
   }
 
-  void SetMeasureMode() { m_mode = Mode::Measure; }
-  void SetVerifyMode() { m_mode = Mode::Verify; }
-  bool IsReadMode() const { return m_mode == Mode::Read; }
-  bool IsWriteMode() const { return m_mode == Mode::Write; }
-  bool IsMeasureMode() const { return m_mode == Mode::Measure; }
-  bool IsVerifyMode() const { return m_mode == Mode::Verify; }
+  // For DoState in C
+  pointer_wrap_t* C() { return &m_p; }
+
+  void SetMeasureMode() { m_p.mode = POINTER_WRAP_MEASURE; }
+  void SetVerifyMode() { m_p.mode = POINTER_WRAP_VERIFY; }
+  bool IsReadMode() const { return m_p.mode == POINTER_WRAP_READ; }
+  bool IsWriteMode() const { return m_p.mode == POINTER_WRAP_WRITE; }
+  bool IsMeasureMode() const { return m_p.mode == POINTER_WRAP_MEASURE; }
+  bool IsVerifyMode() const { return m_p.mode == POINTER_WRAP_VERIFY; }
 
   // A terminated string, kept as its u32 length and its bytes as a std::string is. Read mode
   // keeps what fits in the buffer of size bytes, terminated, and passes over the rest.
@@ -69,7 +74,7 @@ public:
       return;
     }
 
-    switch (m_mode)
+    switch (GetMode())
     {
     case Mode::Read:
     {
@@ -122,9 +127,9 @@ public:
   [[nodiscard]] u8* DoExternal(u32& count)
   {
     Do(count);
-    u8* current = *m_ptr_current;
-    *m_ptr_current += count;
-    if (!IsMeasureMode() && *m_ptr_current > m_ptr_end)
+    u8* current = *m_p.ptr_current;
+    *m_p.ptr_current += count;
+    if (!IsMeasureMode() && *m_p.ptr_current > m_p.ptr_end)
     {
       // trying to read/write past the end of the buffer, prevent this
       SetMeasureMode();
@@ -136,13 +141,13 @@ public:
   // mode. nullptr past the end of the buffer.
   [[nodiscard]] u8* DoSkip(u32 size)
   {
-    u8* const current = *m_ptr_current;
-    if (!IsMeasureMode() && size > static_cast<size_t>(m_ptr_end - current))
+    u8* const current = *m_p.ptr_current;
+    if (!IsMeasureMode() && size > static_cast<size_t>(m_p.ptr_end - current))
     {
       SetMeasureMode();
       return nullptr;
     }
-    *m_ptr_current += size;
+    *m_p.ptr_current += size;
     return current;
   }
 
@@ -241,35 +246,5 @@ public:
   }
 
 private:
-  DOLPHIN_FORCE_INLINE void DoVoid(void* data, u32 size)
-  {
-    if (!IsMeasureMode() && (*m_ptr_current + size) > m_ptr_end)
-    {
-      // trying to read/write past the end of the buffer, prevent this
-      SetMeasureMode();
-    }
-
-    switch (m_mode)
-    {
-    case Mode::Read:
-      memcpy(data, *m_ptr_current, size);
-      break;
-
-    case Mode::Write:
-      memcpy(*m_ptr_current, data, size);
-      break;
-
-    case Mode::Measure:
-      break;
-
-    case Mode::Verify:
-      DEBUG_ASSERT_MSG(COMMON, !memcmp(data, *m_ptr_current, size),
-                       "Savestate verification failure: buf %p != %p (size %u).\n",
-                       static_cast<const void*>(data), static_cast<const void*>(*m_ptr_current),
-                       static_cast<unsigned>(size));
-      break;
-    }
-
-    *m_ptr_current += size;
-  }
+  DOLPHIN_FORCE_INLINE void DoVoid(void* data, u32 size) { pointer_wrap_do(&m_p, data, size); }
 };

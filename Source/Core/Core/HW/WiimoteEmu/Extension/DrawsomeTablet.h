@@ -1,61 +1,35 @@
-// Copyright 2019 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2019 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_WIIMOTEEMU_EXTENSION_DRAWSOMETABLET_H
+#define CORE_HW_WIIMOTEEMU_EXTENSION_DRAWSOMETABLET_H
 
-#include "Common/BitField.h"
-#include "Common/Swap.h"
+#include <stdint.h>
+
+#include <retro_common_api.h>
+
 #include "Core/HW/WiimoteEmu/Extension/Extension.h"
 
-namespace ControllerEmu
-{
-class AnalogStick;
-class Triggers;
-class ControlGroup;
-}  // namespace ControllerEmu
+RETRO_BEGIN_DECLS
 
-namespace WiimoteEmu
+enum wm_drawsome_tablet_group
 {
-enum class DrawsomeTabletGroup
-{
-  Stylus,
-  Touch,
+   WM_DRAWSOME_TABLET_GROUP_STYLUS,
+   WM_DRAWSOME_TABLET_GROUP_TOUCH
 };
 
-class DrawsomeTablet : public Extension3rdParty
+/* The 6 bytes of report data: stylus x and y, little endian, then pressure's 11 bits with the
+ * status above its 3 MSBs */
+typedef struct wm_drawsome_tablet_data
 {
-public:
-  DrawsomeTablet();
+   uint8_t bytes[6];
+} wm_drawsome_tablet_data_t;
 
-  void BuildDesiredExtensionState(DesiredExtensionState* target_state) override;
-  void Update(const DesiredExtensionState& target_state) override;
-  void Reset() override;
+wm_extension_t *wm_drawsome_tablet_new(void);
+/* Null for no such group */
+cemu_group_t *wm_drawsome_tablet_get_group(wm_extension_t *extension,
+                                           enum wm_drawsome_tablet_group group);
 
-  ControllerEmu::ControlGroup* GetGroup(DrawsomeTabletGroup group);
+RETRO_END_DECLS
 
-  struct DataFormat
-  {
-    // Pen X/Y is little endian.
-    u8 stylus_x1;
-    u8 stylus_x2;
-
-    u8 stylus_y1;
-    u8 stylus_y2;
-
-    u8 pressure1;
-
-    union
-    {
-      BitField<0, 3, u8> pressure2;
-      BitField<3, 5, u8> status;
-    };
-  };
-  static_assert(6 == sizeof(DataFormat), "Wrong size.");
-
-  using DesiredState = DataFormat;
-
-private:
-  ControllerEmu::AnalogStick* m_stylus;
-  ControllerEmu::Triggers* m_touch;
-};
-}  // namespace WiimoteEmu
+#endif

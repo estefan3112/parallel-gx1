@@ -405,6 +405,7 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/JitRegister.c \
 	$(CORE_DIR)/Source/Core/Common/Thread.c \
 	$(CORE_DIR)/Source/Core/Common/MsgHandler.c \
+	$(CORE_DIR)/Source/Core/Common/PointerWrap.c \
 	$(CORE_DIR)/Source/Core/Common/FatFsUtil.c \
 	$(CORE_DIR)/Source/Core/Common/FileUtil.c \
 	$(CORE_DIR)/Source/Core/Common/Matrix.c \
@@ -748,22 +749,22 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/Wiimote.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteCommon/DataReport.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Camera.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Dynamics.cpp \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Dynamics.c \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/EmuSubroutines.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Encryption.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Classic.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/DrawsomeTablet.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Drums.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Extension.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Guitar.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Nunchuk.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Shinkansen.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/TaTaCon.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Turntable.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/UDrawTablet.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/ExtensionPort.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/I2CBus.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/MotionPlus.cpp \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Encryption.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Classic.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/DrawsomeTablet.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Drums.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Extension.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Guitar.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Nunchuk.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Shinkansen.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/TaTaCon.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Turntable.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/UDrawTablet.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/ExtensionPort.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/I2CBus.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/MotionPlus.c \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Speaker.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/WiimoteEmu.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteReal/WiimoteReal.cpp \

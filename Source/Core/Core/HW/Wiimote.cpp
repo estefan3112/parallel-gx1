@@ -144,57 +144,6 @@ static WiimoteEmu::Wiimote* GetEmulated(int number)
   return static_cast<WiimoteEmu::Wiimote*>(input_config_controller(&s_config, number));
 }
 
-ControllerEmu::ControlGroup* GetWiimoteGroup(int number, WiimoteEmu::WiimoteGroup group)
-{
-  return GetEmulated(number)->GetWiimoteGroup(group);
-}
-
-ControllerEmu::ControlGroup* GetNunchukGroup(int number, WiimoteEmu::NunchukGroup group)
-{
-  return GetEmulated(number)->GetNunchukGroup(group);
-}
-
-ControllerEmu::ControlGroup* GetClassicGroup(int number, WiimoteEmu::ClassicGroup group)
-{
-  return GetEmulated(number)->GetClassicGroup(group);
-}
-
-ControllerEmu::ControlGroup* GetGuitarGroup(int number, WiimoteEmu::GuitarGroup group)
-{
-  return GetEmulated(number)->GetGuitarGroup(group);
-}
-
-ControllerEmu::ControlGroup* GetDrumsGroup(int number, WiimoteEmu::DrumsGroup group)
-{
-  return GetEmulated(number)->GetDrumsGroup(group);
-}
-
-ControllerEmu::ControlGroup* GetTurntableGroup(int number, WiimoteEmu::TurntableGroup group)
-{
-  return GetEmulated(number)->GetTurntableGroup(group);
-}
-
-ControllerEmu::ControlGroup* GetUDrawTabletGroup(int number, WiimoteEmu::UDrawTabletGroup group)
-{
-  return GetEmulated(number)->GetUDrawTabletGroup(group);
-}
-
-ControllerEmu::ControlGroup* GetDrawsomeTabletGroup(int number,
-                                                    WiimoteEmu::DrawsomeTabletGroup group)
-{
-  return GetEmulated(number)->GetDrawsomeTabletGroup(group);
-}
-
-ControllerEmu::ControlGroup* GetTaTaConGroup(int number, WiimoteEmu::TaTaConGroup group)
-{
-  return GetEmulated(number)->GetTaTaConGroup(group);
-}
-
-ControllerEmu::ControlGroup* GetShinkansenGroup(int number, WiimoteEmu::ShinkansenGroup group)
-{
-  return GetEmulated(number)->GetShinkansenGroup(group);
-}
-
 void Shutdown()
 {
   input_config_deinit(&s_config);

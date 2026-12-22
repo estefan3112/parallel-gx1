@@ -5,7 +5,7 @@
 
 #include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
-#include "Core/HW/WiimoteEmu/I2CBus.h"
+#include "Core/HW/WiimoteEmu/I2CSlave.h"
 #include "InputCommon/ControllerEmu/ControllerEmu.h"
 
 namespace WiimoteEmu

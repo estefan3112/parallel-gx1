@@ -9,25 +9,6 @@
 typedef struct input_config input_config_t;
 class PointerWrap;
 
-namespace ControllerEmu
-{
-class ControlGroup;
-}
-
-namespace WiimoteEmu
-{
-enum class WiimoteGroup;
-enum class NunchukGroup;
-enum class ClassicGroup;
-enum class GuitarGroup;
-enum class DrumsGroup;
-enum class TurntableGroup;
-enum class UDrawTabletGroup;
-enum class DrawsomeTabletGroup;
-enum class TaTaConGroup;
-enum class ShinkansenGroup;
-}  // namespace WiimoteEmu
-
 enum
 {
   WIIMOTE_CHAN_0 = 0,
@@ -83,17 +64,6 @@ void Pause();
 
 void DoState(PointerWrap& p);
 input_config_t* GetConfig();
-ControllerEmu::ControlGroup* GetWiimoteGroup(int number, WiimoteEmu::WiimoteGroup group);
-ControllerEmu::ControlGroup* GetNunchukGroup(int number, WiimoteEmu::NunchukGroup group);
-ControllerEmu::ControlGroup* GetClassicGroup(int number, WiimoteEmu::ClassicGroup group);
-ControllerEmu::ControlGroup* GetGuitarGroup(int number, WiimoteEmu::GuitarGroup group);
-ControllerEmu::ControlGroup* GetDrumsGroup(int number, WiimoteEmu::DrumsGroup group);
-ControllerEmu::ControlGroup* GetTurntableGroup(int number, WiimoteEmu::TurntableGroup group);
-ControllerEmu::ControlGroup* GetUDrawTabletGroup(int number, WiimoteEmu::UDrawTabletGroup group);
-ControllerEmu::ControlGroup* GetDrawsomeTabletGroup(int number,
-                                                    WiimoteEmu::DrawsomeTabletGroup group);
-ControllerEmu::ControlGroup* GetTaTaConGroup(int number, WiimoteEmu::TaTaConGroup group);
-ControllerEmu::ControlGroup* GetShinkansenGroup(int number, WiimoteEmu::ShinkansenGroup group);
 }  // namespace Wiimote
 
 namespace WiimoteReal

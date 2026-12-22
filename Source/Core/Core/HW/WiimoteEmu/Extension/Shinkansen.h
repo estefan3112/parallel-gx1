@@ -1,58 +1,35 @@
-// Copyright 2022 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2022 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_WIIMOTEEMU_EXTENSION_SHINKANSEN_H
+#define CORE_HW_WIIMOTEEMU_EXTENSION_SHINKANSEN_H
+
+#include <stdint.h>
+
+#include <retro_common_api.h>
 
 #include "Core/HW/WiimoteEmu/Extension/Extension.h"
 
-namespace ControllerEmu
-{
-class Buttons;
-class ControlGroup;
-class Triggers;
-}  // namespace ControllerEmu
+RETRO_BEGIN_DECLS
 
-namespace WiimoteEmu
+enum wm_shinkansen_group
 {
-enum class ShinkansenGroup
-{
-  Buttons,
-  Levers,
-  Light,
+   WM_SHINKANSEN_GROUP_BUTTONS,
+   WM_SHINKANSEN_GROUP_LEVERS,
+   WM_SHINKANSEN_GROUP_LIGHT
 };
 
-class Shinkansen : public Extension3rdParty
+typedef struct wm_shinkansen_desired_state
 {
-public:
-  struct DesiredState
-  {
-    u8 brake;
-    u8 power;
-    u16 buttons;
-  };
+   uint8_t brake;
+   uint8_t power;
+   uint16_t buttons;
+} wm_shinkansen_desired_state_t;
 
-  Shinkansen();
+wm_extension_t *wm_shinkansen_new(void);
+/* Null for no such group */
+cemu_group_t *wm_shinkansen_get_group(wm_extension_t *extension, enum wm_shinkansen_group group);
 
-  void BuildDesiredExtensionState(DesiredExtensionState* target_state) override;
-  void Update(const DesiredExtensionState& target_state) override;
-  void Reset() override;
-  ControllerEmu::ControlGroup* GetGroup(ShinkansenGroup group);
+RETRO_END_DECLS
 
-private:
-  ControllerEmu::Buttons* m_buttons;
-  ControllerEmu::Triggers* m_levers;
-  ControllerEmu::ControlGroup* m_led;
-
-  struct DataFormat
-  {
-    u8 unk0;
-    u8 unk1;
-    u8 brake;
-    u8 power;
-    u8 unk4;
-    u8 unk5;
-    u16 buttons;
-  };
-};
-
-}  // namespace WiimoteEmu
+#endif

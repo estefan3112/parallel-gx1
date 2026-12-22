@@ -464,7 +464,7 @@ static void Modified(char* out, const char* mod, const char* expr)
 }
 
 /* Sets a pointing control to expr, or, aiming in VR, to it or the VR controller's direction. */
-static void BindAim(ControllerEmu::ControlGroup* group, int index, const char* expr,
+static void BindAim(cemu_group_t* group, int index, const char* expr,
                     const char* sensor, const char* direction)
 {
   if (sensor)
@@ -900,7 +900,7 @@ static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned
 // returns retropad_expr on its own, with additional mouse bindings
 /* Sets control index of group to the RetroPad button, or that or the mouse's button when the
  * default mouse bindings are on. */
-static void BindMouse(ControllerEmu::ControlGroup* group, int index, const char* retropad,
+static void BindMouse(cemu_group_t* group, int index, const char* retropad,
                       const char* mouse, const char* mouse_button)
 {
   static const bool enable_default_mouse_bindings =
@@ -1087,23 +1087,23 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
   using namespace WiimoteEmu;
   if (device == RETRO_DEVICE_WIIMOTE_CC || device == RETRO_DEVICE_WIIMOTE_CC_PRO)
   {
-    ControllerEmu::ControlGroup* ccButtons = wm->GetClassicGroup(ClassicGroup::Buttons);
-    ControllerEmu::ControlGroup* ccTriggers = wm->GetClassicGroup(ClassicGroup::Triggers);
-    ControllerEmu::ControlGroup* ccDpad = wm->GetClassicGroup(ClassicGroup::DPad);
-    ControllerEmu::ControlGroup* ccLeftStick = wm->GetClassicGroup(ClassicGroup::LeftStick);
-    ControllerEmu::ControlGroup* ccRightStick = wm->GetClassicGroup(ClassicGroup::RightStick);
+    cemu_group_t* ccButtons = wm->GetClassicGroup(WM_CLASSIC_GROUP_BUTTONS);
+    cemu_group_t* ccTriggers = wm->GetClassicGroup(WM_CLASSIC_GROUP_TRIGGERS);
+    cemu_group_t* ccDpad = wm->GetClassicGroup(WM_CLASSIC_GROUP_DPAD);
+    cemu_group_t* ccLeftStick = wm->GetClassicGroup(WM_CLASSIC_GROUP_LEFT_STICK);
+    cemu_group_t* ccRightStick = wm->GetClassicGroup(WM_CLASSIC_GROUP_RIGHT_STICK);
 
-    ccButtons->SetControlExpression(0, "A");                               // A
-    ccButtons->SetControlExpression(1, "B");                               // B
-    ccButtons->SetControlExpression(2, "X");                               // X
-    ccButtons->SetControlExpression(3, "Y");                               // Y
-    ccButtons->SetControlExpression(6, "Select");                          // -
-    ccButtons->SetControlExpression(7, "Start");                           // +
-    ccButtons->SetControlExpression(8, "R3");                              // Home
+    cemu_group_set_control_expression(ccButtons, 0, "A");                               // A
+    cemu_group_set_control_expression(ccButtons, 1, "B");                               // B
+    cemu_group_set_control_expression(ccButtons, 2, "X");                               // X
+    cemu_group_set_control_expression(ccButtons, 3, "Y");                               // Y
+    cemu_group_set_control_expression(ccButtons, 6, "Select");                          // -
+    cemu_group_set_control_expression(ccButtons, 7, "Start");                           // +
+    cemu_group_set_control_expression(ccButtons, 8, "R3");                              // Home
     if (device == RETRO_DEVICE_WIIMOTE_CC)
     {
-      ccButtons->SetControlExpression(4, "L");                               // ZL
-      ccButtons->SetControlExpression(5, "R");                               // ZR
+      cemu_group_set_control_expression(ccButtons, 4, "L");                               // ZL
+      cemu_group_set_control_expression(ccButtons, 5, "R");                               // ZR
       Libretro::Input::Bind(ccTriggers, 0, "`%s:Trigger0+`", devAnalog);  // L-trigger
       Libretro::Input::Bind(ccTriggers, 1, "`%s:Trigger1+`", devAnalog);  // R-trigger
       Libretro::Input::Bind(ccTriggers, 2, "`%s:Trigger0+`", devAnalog);  // L-trigger Analog
@@ -1111,16 +1111,16 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
     }
     else // Classic Controller Pro doesn't have analog triggers and L/R should be swapped with ZL/ZR
     {
-      ccButtons->SetControlExpression(4, "L2"); // ZL
-      ccButtons->SetControlExpression(5, "R2"); // ZR
-      ccTriggers->SetControlExpression(0, "L"); // L
-      ccTriggers->SetControlExpression(1, "R"); // R
+      cemu_group_set_control_expression(ccButtons, 4, "L2"); // ZL
+      cemu_group_set_control_expression(ccButtons, 5, "R2"); // ZR
+      cemu_group_set_control_expression(ccTriggers, 0, "L"); // L
+      cemu_group_set_control_expression(ccTriggers, 1, "R"); // R
     }
 
-    ccDpad->SetControlExpression(0, "Up");    // Up
-    ccDpad->SetControlExpression(1, "Down");  // Down
-    ccDpad->SetControlExpression(2, "Left");  // Left
-    ccDpad->SetControlExpression(3, "Right"); // Right
+    cemu_group_set_control_expression(ccDpad, 0, "Up");    // Up
+    cemu_group_set_control_expression(ccDpad, 1, "Down");  // Down
+    cemu_group_set_control_expression(ccDpad, 2, "Left");  // Left
+    cemu_group_set_control_expression(ccDpad, 3, "Right"); // Right
 
     Libretro::Input::Bind(ccLeftStick, 0, "`%s:Y0-`", devAnalog);       // Up
     Libretro::Input::Bind(ccLeftStick, 1, "`%s:Y0+`", devAnalog);       // Down
@@ -1146,11 +1146,11 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
 
     if (device == RETRO_DEVICE_WIIMOTE_NC)
     {
-      ControllerEmu::ControlGroup* ncButtons = wm->GetNunchukGroup(NunchukGroup::Buttons);
-      ControllerEmu::ControlGroup* ncStick = wm->GetNunchukGroup(NunchukGroup::Stick);
-      ControllerEmu::ControlGroup* ncShake = wm->GetNunchukGroup(NunchukGroup::Shake);
-      ncButtons->SetControlExpression(0, "X");                             // C
-      ncButtons->SetControlExpression(1, "Y");                             // Z
+      cemu_group_t* ncButtons = wm->GetNunchukGroup(WM_NUNCHUK_GROUP_BUTTONS);
+      cemu_group_t* ncStick = wm->GetNunchukGroup(WM_NUNCHUK_GROUP_STICK);
+      cemu_group_t* ncShake = wm->GetNunchukGroup(WM_NUNCHUK_GROUP_SHAKE);
+      cemu_group_set_control_expression(ncButtons, 0, "X");                             // C
+      cemu_group_set_control_expression(ncButtons, 1, "Y");                             // Z
       Libretro::Input::Bind(ncStick, 0, "`%s:Y0-`", devAnalog);         // Up
       Libretro::Input::Bind(ncStick, 1, "`%s:Y0+`", devAnalog);         // Down
       Libretro::Input::Bind(ncStick, 2, "`%s:X0-`", devAnalog);         // Left
@@ -1303,27 +1303,27 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
   switch (device)
   {
   case RETRO_DEVICE_WIIMOTE:
-    wmExtension->SetSelectedAttachment(ExtensionNumber::NONE);
+    wmExtension->SetSelectedAttachment(WM_EXTENSION_NONE);
     Config::SetBaseOrCurrent(Config::GetInfoForWiimoteSource(port), WiimoteSource::Emulated);
     WiimoteCommon::OnSourceChanged(port, WiimoteSource::Emulated);
     break;
 
   case RETRO_DEVICE_WIIMOTE_SW:
-    wmExtension->SetSelectedAttachment(ExtensionNumber::NONE);
+    wmExtension->SetSelectedAttachment(WM_EXTENSION_NONE);
     cemu_numeric_setting_set_value(wmOptions->numeric_settings[3], true);  // Sideways Wiimote
     Config::SetBaseOrCurrent(Config::GetInfoForWiimoteSource(port), WiimoteSource::Emulated);
     WiimoteCommon::OnSourceChanged(port, WiimoteSource::Emulated);
     break;
 
   case RETRO_DEVICE_WIIMOTE_NC:
-    wmExtension->SetSelectedAttachment(ExtensionNumber::NUNCHUK);
+    wmExtension->SetSelectedAttachment(WM_EXTENSION_NUNCHUK);
     Config::SetBaseOrCurrent(Config::GetInfoForWiimoteSource(port), WiimoteSource::Emulated);
     WiimoteCommon::OnSourceChanged(port, WiimoteSource::Emulated);
     break;
 
   case RETRO_DEVICE_WIIMOTE_CC:
   case RETRO_DEVICE_WIIMOTE_CC_PRO:
-    wmExtension->SetSelectedAttachment(ExtensionNumber::CLASSIC);
+    wmExtension->SetSelectedAttachment(WM_EXTENSION_CLASSIC);
     Config::SetBaseOrCurrent(Config::GetInfoForWiimoteSource(port), WiimoteSource::Emulated);
     WiimoteCommon::OnSourceChanged(port, WiimoteSource::Emulated);
     break;

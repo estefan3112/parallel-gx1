@@ -1,87 +1,75 @@
-// Copyright 2019 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2019 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_WIIMOTEEMU_DYNAMICS_H
+#define CORE_HW_WIIMOTEEMU_DYNAMICS_H
 
-#include "Common/MathUtil.h"
+#include <stdint.h>
+
+#include <boolean.h>
+#include <retro_common_api.h>
+
 #include "Common/Matrix.h"
-#include "Core/HW/WiimoteCommon/WiimoteReport.h"
-#include "InputCommon/ControllerEmu/ControllerEmu.h"
-#include "InputCommon/ControllerEmu/ControllerEmu.h"
-#include "InputCommon/ControllerEmu/ControllerEmu.h"
-#include "InputCommon/ControllerEmu/ControllerEmu.h"
-#include "InputCommon/ControllerEmu/ControllerEmu.h"
-#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmuC.h"
 
-namespace WiimoteEmu
+RETRO_BEGIN_DECLS
+
+/* m/s^2 */
+#define WM_GRAVITY_ACCELERATION 9.80665
+
+typedef struct wm_positional_state
 {
-using MathUtil::GRAVITY_ACCELERATION;
+   /* meters */
+   common_vec3_t position;
+   /* meters/second */
+   common_vec3_t velocity;
+   /* meters/second^2 */
+   common_vec3_t acceleration;
+} wm_positional_state_t;
 
-struct PositionalState
+typedef struct wm_rotational_state
 {
-  // meters
-  common_vec3_t position{};
-  // meters/second
-  common_vec3_t velocity{};
-  // meters/second^2
-  common_vec3_t acceleration{};
-};
+   /* radians */
+   common_vec3_t angle;
+   /* radians/second */
+   common_vec3_t angular_velocity;
+} wm_rotational_state_t;
 
-struct RotationalState
+/* Both, in that order */
+typedef struct wm_motion_state
 {
-  // radians
-  common_vec3_t angle{};
-  // radians/second
-  common_vec3_t angular_velocity{};
-};
+   common_vec3_t position;
+   common_vec3_t velocity;
+   common_vec3_t acceleration;
+   common_vec3_t angle;
+   common_vec3_t angular_velocity;
+} wm_motion_state_t;
 
-struct IMUCursorState
+typedef struct wm_imu_cursor_state
 {
-  // Rotation of world around device.
-  // The identity: x, y, z and w
-  common_quat_t rotation = {{{0.0f, 0.0f, 0.0f, 1.0f}}};
+   /* Rotation of world around device. */
+   common_quat_t rotation;
+   float recentered_pitch;
+} wm_imu_cursor_state_t;
 
-  float recentered_pitch = {};
-};
+/* The identity rotation, recentered nowhere */
+void wm_imu_cursor_state_init(wm_imu_cursor_state_t *state);
 
-// Contains both positional and rotational state.
-struct MotionState : PositionalState, RotationalState
-{
-  MotionState() = default;
-};
+common_mat33_t wm_rotational_matrix(common_vec3_t angle);
 
-// Note that 'gyroscope' is rotation of world around device.
-// Alternative accelerometer_normal can be supplied to correct from non-accelerometer data.
-// e.g. Used for yaw/pitch correction with IR data.
-common_quat_t ComplementaryFilter(const common_quat_t& gyroscope,
-                                  const common_vec3_t& accelerometer, float accel_weight,
-                                  const common_vec3_t& accelerometer_normal = {{0, 0, 1}});
+void wm_emulate_shake(wm_positional_state_t *state, cemu_group_t *shake_group, float time_elapsed);
+void wm_emulate_tilt(wm_rotational_state_t *state, cemu_group_t *tilt_group, float time_elapsed);
+void wm_emulate_swing(wm_motion_state_t *state, cemu_group_t *swing_group, float time_elapsed);
+/* The sensor bar's place decides which way the cursor's vertical offset goes */
+void wm_emulate_point(wm_motion_state_t *state, cemu_group_t *ir_group, float time_elapsed,
+                      bool sensor_bar_on_top);
+void wm_emulate_imu_cursor(wm_imu_cursor_state_t *state, cemu_group_t *imu_ir_group,
+                           cemu_group_t *imu_accelerometer_group, cemu_group_t *imu_gyroscope_group,
+                           float time_elapsed);
 
-// Get a quaternion from current gyro data.
-common_quat_t GetRotationFromGyroscope(const common_vec3_t& gyro);
+/* Acceleration in m/s^2 as the 10-bit values of a sensor with those calibration points */
+common_vec3_u16_t wm_convert_accel_data(common_vec3_t accel, uint16_t zero_g, uint16_t one_g);
 
-// Build a rotational matrix from euler angles.
-common_mat33_t GetRotationalMatrix(const common_vec3_t& angle);
+RETRO_END_DECLS
 
-float GetPitch(const common_quat_t& world_rotation);
-float GetRoll(const common_quat_t& world_rotation);
-float GetYaw(const common_quat_t& world_rotation);
-
-void ApproachPositionWithJerk(PositionalState* state, const common_vec3_t& target,
-                              const common_vec3_t& max_jerk, float time_elapsed);
-
-void ApproachAngleWithAccel(RotationalState* state, const common_vec3_t& target, float max_accel,
-                            float time_elapsed);
-
-void EmulateShake(PositionalState* state, ControllerEmu::Shake* shake_group, float time_elapsed);
-void EmulateTilt(RotationalState* state, ControllerEmu::Tilt* tilt_group, float time_elapsed);
-void EmulateSwing(MotionState* state, ControllerEmu::Force* swing_group, float time_elapsed);
-void EmulatePoint(MotionState* state, ControllerEmu::Cursor* ir_group, float time_elapsed);
-void EmulateIMUCursor(IMUCursorState* state, ControllerEmu::IMUCursor* imu_ir_group,
-                      ControllerEmu::IMUAccelerometer* imu_accelerometer_group,
-                      ControllerEmu::IMUGyroscope* imu_gyroscope_group, float time_elapsed);
-
-// Convert m/s/s acceleration data to the format used by Wiimote/Nunchuk (10-bit unsigned integers).
-WiimoteCommon::AccelData ConvertAccelData(const common_vec3_t& accel, u16 zero_g, u16 one_g);
-
-}  // namespace WiimoteEmu
+#endif

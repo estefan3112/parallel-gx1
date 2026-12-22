@@ -13,6 +13,7 @@
 
 #include "Core/HW/WiimoteEmu/Camera.h"
 #include "Core/HW/WiimoteEmu/Dynamics.h"
+#include "Core/HW/WiimoteEmu/Extension/DesiredExtensionState.h"
 #include "Core/HW/WiimoteEmu/ExtensionPort.h"
 #include "Core/HW/WiimoteEmu/I2CBus.h"
 #include "Core/HW/WiimoteEmu/MotionPlus.h"
@@ -40,7 +41,6 @@ class Tilt;
 namespace WiimoteEmu
 {
 struct DesiredWiimoteState;
-struct DesiredExtensionState;
 
 enum class WiimoteGroup
 {
@@ -60,35 +60,6 @@ enum class WiimoteGroup
   IRPassthrough,
 };
 
-enum class NunchukGroup;
-enum class ClassicGroup;
-enum class GuitarGroup;
-enum class DrumsGroup;
-enum class TurntableGroup;
-enum class UDrawTabletGroup;
-enum class DrawsomeTabletGroup;
-enum class TaTaConGroup;
-enum class ShinkansenGroup;
-
-// Checksum is a sum of the previous bytes plus a magic value (0x55).
-// Extension calibration data has a 2nd checksum byte which is
-// the magic value (0x55) added to the previous checksum byte.
-inline void UpdateCalibrationDataChecksum(u8* data, size_t size, int cksum_bytes)
-{
-  const u8 CALIBRATION_MAGIC_NUMBER = 0x55;
-  const size_t cksum_start = size - cksum_bytes;
-  u8 checksum = CALIBRATION_MAGIC_NUMBER;
-  size_t i;
-
-  for (i = 0; i < cksum_start; i++)
-    checksum += data[i];
-
-  for (; i < size; i++)
-  {
-    data[i] = checksum;
-    checksum += CALIBRATION_MAGIC_NUMBER;
-  }
-}
 
 class Wiimote : public ControllerEmu::EmulatedController, public WiimoteCommon::HIDWiimote
 {
@@ -141,15 +112,8 @@ public:
   void LoadDefaults() override;
 
   ControllerEmu::ControlGroup* GetWiimoteGroup(WiimoteGroup group) const;
-  ControllerEmu::ControlGroup* GetNunchukGroup(NunchukGroup group) const;
-  ControllerEmu::ControlGroup* GetClassicGroup(ClassicGroup group) const;
-  ControllerEmu::ControlGroup* GetGuitarGroup(GuitarGroup group) const;
-  ControllerEmu::ControlGroup* GetDrumsGroup(DrumsGroup group) const;
-  ControllerEmu::ControlGroup* GetTurntableGroup(TurntableGroup group) const;
-  ControllerEmu::ControlGroup* GetUDrawTabletGroup(UDrawTabletGroup group) const;
-  ControllerEmu::ControlGroup* GetDrawsomeTabletGroup(DrawsomeTabletGroup group) const;
-  ControllerEmu::ControlGroup* GetTaTaConGroup(TaTaConGroup group) const;
-  ControllerEmu::ControlGroup* GetShinkansenGroup(ShinkansenGroup group) const;
+  cemu_group_t* GetNunchukGroup(wm_nunchuk_group group) const;
+  cemu_group_t* GetClassicGroup(wm_classic_group group) const;
 
   void SetWiimoteDeviceIndex(u8 index) override;
 
@@ -166,7 +130,7 @@ public:
   void DoState(PointerWrap& p);
 
   // Active extension number is exposed for TAS.
-  ExtensionNumber GetActiveExtensionNumber() const;
+  wm_extension_number_t GetActiveExtensionNumber() const;
 
 private:
   // Used only for error generation:
@@ -216,7 +180,8 @@ private:
   template <typename T, typename H>
   void InvokeHandler(H&& handler, const WiimoteCommon::OutputReportGeneric& rpt, u32 size);
 
-  void HandleExtensionSwap(ExtensionNumber desired_extension_number, bool desired_motion_plus);
+  void HandleExtensionSwap(wm_extension_number_t desired_extension_number,
+                           bool desired_motion_plus);
   bool ProcessExtensionPortEvent();
   void SendDataReport(const DesiredWiimoteState& target_state);
   bool ProcessReadDataRequest();
@@ -228,8 +193,8 @@ private:
   bool IsSideways() const;
   bool IsUpright() const;
 
-  Extension* GetActiveExtension() const;
-  Extension* GetNoneExtension() const;
+  wm_extension_t* GetActiveExtension() const;
+  wm_extension_t* GetNoneExtension() const;
 
   struct ReadRequest
   {
@@ -295,12 +260,12 @@ private:
   ControllerEmu::SettingValue<double> m_fov_y_setting;
 
   SpeakerLogic m_speaker_logic;
-  MotionPlus m_motion_plus;
+  wm_motion_plus_t m_motion_plus;
   CameraLogic m_camera_logic;
 
-  I2CBus m_i2c_bus;
+  wm_i2c_bus_t m_i2c_bus;
 
-  ExtensionPort m_extension_port{&m_i2c_bus};
+  wm_extension_port_t m_extension_port;
 
   // Wiimote index, 0-3.
   // Can also be 4 for Balance Board.
@@ -320,7 +285,7 @@ private:
 
   WiimoteCommon::InputReportStatus m_status;
 
-  ExtensionNumber m_active_extension;
+  wm_extension_number_t m_active_extension;
 
   bool m_is_motion_plus_attached;
 
@@ -329,12 +294,12 @@ private:
   UsableEEPROMData m_eeprom;
 
   // Dynamics:
-  MotionState m_swing_state;
-  RotationalState m_tilt_state;
-  MotionState m_point_state;
-  PositionalState m_shake_state;
+  wm_motion_state_t m_swing_state{};
+  wm_rotational_state_t m_tilt_state{};
+  wm_motion_state_t m_point_state{};
+  wm_positional_state_t m_shake_state{};
 
-  IMUCursorState m_imu_cursor_state;
+  wm_imu_cursor_state_t m_imu_cursor_state{};
 
   Config::ConfigChangedCallbackID m_config_changed_callback_id;
 };

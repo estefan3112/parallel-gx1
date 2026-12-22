@@ -23,8 +23,8 @@ struct DesiredWiimoteState
   CameraPoint camera_points[CameraLogic::NUM_POINTS];
   // Gyroscope data, valid when has_motion_plus is set.
   bool has_motion_plus = false;
-  MotionPlus::DataFormat::Data motion_plus{};
-  DesiredExtensionState extension;
+  wm_motion_plus_data_t motion_plus{};
+  wm_desired_extension_state_t extension{};
 };
 
 }  // namespace WiimoteEmu
