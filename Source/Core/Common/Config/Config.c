@@ -52,6 +52,11 @@ static const char *const s_system_names[CONFIG_SYSTEM_COUNT] = {
       "Graphics", "Logger",  "Session", "GameSettingsOnly", "Achievements",
 };
 
+quiesce_t *common_config_quiesce(void)
+{
+   return &s_quiesce;
+}
+
 quiesce_t *common_config_info_quiesce(void)
 {
    return &s_info_quiesce;
@@ -88,6 +93,7 @@ static void config_publish_layer(int type, config_layer_t *layer)
       if (!ref)
          abort();
       ref->layer = layer;
+      common_config_layer_share(layer);
    }
    old = retro_atomic_exchange_ptr(&s_layers[type], ref);
    if (old)

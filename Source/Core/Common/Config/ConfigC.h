@@ -73,7 +73,8 @@ void common_config_layer_free(config_layer_t *layer);
 int common_config_layer_type(const config_layer_t *layer);
 bool common_config_layer_exists(const config_layer_t *layer, int system, const char *section,
                                 const char *key);
-/* The value there, or null; it lives while the layer does and nothing sets that key */
+/* The value there, or null. In a layer of the store it lives until the caller leaves the
+ * store's quiesce, which every way of reaching such a layer enters. */
 const char *common_config_layer_get(const config_layer_t *layer, int system, const char *section,
                                     const char *key);
 /* Whether the value changed. A key already seen keeps the spelling it was first given. */
@@ -86,8 +87,12 @@ void common_config_layer_mark_dirty(config_layer_t *layer);
 void common_config_layer_load(config_layer_t *layer);
 /* Only when something changed since it was loaded or saved */
 void common_config_layer_save(config_layer_t *layer);
-const config_layer_entry_t *common_config_layer_entries(const config_layer_t *layer);
-uint32_t common_config_layer_entry_count(const config_layer_t *layer);
+/* The entries and their number, from one snapshot that lives as a value does */
+const config_layer_entry_t *common_config_layer_entries(const config_layer_t *layer,
+                                                        uint32_t *count);
+/* From now on other threads may read it: a change builds a new table and retires the old one
+ * through the store's quiesce, instead of changing it in place */
+void common_config_layer_share(config_layer_t *layer);
 
 /* The store: a layer of each type, read from any thread. */
 
@@ -127,6 +132,8 @@ int common_config_active_layer(int system, const char *section, const char *key)
 bool common_config_get(int system, const char *section, const char *key,
                        void (*found)(void *user, const char *value), void *user);
 
+/* Readers of the store's layers are inside it */
+quiesce_t *common_config_quiesce(void);
 /* Guards the cached values of settings too wide for one atomic word */
 quiesce_t *common_config_info_quiesce(void);
 

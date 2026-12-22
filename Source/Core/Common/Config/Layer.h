@@ -254,8 +254,11 @@ public:
   LayerType GetLayer() const { return static_cast<LayerType>(common_config_layer_type(m_layer)); }
 
   // The keys the layer has seen, sorted by system, then section and key ignoring case
-  const LayerEntry* GetEntries() const { return common_config_layer_entries(m_layer); }
-  u32 GetEntryCount() const { return common_config_layer_entry_count(m_layer); }
+  // The entries and their number, from one snapshot
+  const LayerEntry* GetEntries(u32* count) const
+  {
+    return common_config_layer_entries(m_layer, count);
+  }
 
 private:
   config_layer_t* const m_layer;

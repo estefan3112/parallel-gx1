@@ -328,8 +328,9 @@ void INIGameConfigLayerLoader::Save(Config::Layer* layer)
     ini_data_load(&ini, path.c_str(), true);
   }
 
-  const Config::LayerEntry* const entries = layer->GetEntries();
-  for (u32 entry_index = 0; entry_index < layer->GetEntryCount(); entry_index++)
+  u32 entry_count;
+  const Config::LayerEntry* const entries = layer->GetEntries(&entry_count);
+  for (u32 entry_index = 0; entry_index < entry_count; entry_index++)
   {
     const Config::LayerEntry& entry = entries[entry_index];
     const Config::Location location{static_cast<Config::System>(entry.system), entry.section,
