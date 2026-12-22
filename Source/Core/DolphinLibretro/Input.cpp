@@ -834,13 +834,17 @@ static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned
                         nullptr;
   if (profile_setting)
   {
-    const auto profiles = InputProfile::GetProfilesFromSetting(profile_setting, profile_directory);
+    path_list_t profiles;
+    path_list_init(&profiles);
+    input_profile_list_from_setting(profile_setting, profile_directory.c_str(), &profiles);
     ini_data_free(&game_ini);
-    if (!profiles.empty())
+    if (profiles.count)
     {
       ini_data profile_ini;
       ini_data_init(&profile_ini);
-      if (ini_data_load(&profile_ini, profiles[0].c_str(), false))
+      const bool loaded = ini_data_load(&profile_ini, path_list_get(&profiles, 0), false);
+      path_list_free(&profiles);
+      if (loaded)
       {
         wm->LoadConfig(ini_data_section_make_named(&profile_ini, "Profile"));
         ini_data_free(&profile_ini);
@@ -852,6 +856,7 @@ static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned
       }
       ini_data_free(&profile_ini);
     }
+    path_list_free(&profiles);
   }
   else
   {

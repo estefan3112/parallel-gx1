@@ -57,18 +57,22 @@ bool InputConfig::LoadConfig()
           ini_section_get(control_section, profile_name, std::strlen(profile_name));
       if (profile_setting)
       {
-        auto profiles = InputProfile::GetProfilesFromSetting(profile_setting, profile_directory);
+        path_list_t profiles;
+        path_list_init(&profiles);
+        input_profile_list_from_setting(profile_setting, profile_directory.c_str(), &profiles);
 
-        if (profiles.empty())
+        if (!profiles.count)
         {
           // TODO: PanicAlert shouldn't be used for this.
           PanicAlert("No profiles found for game setting '%s'", profile_setting);
+          path_list_free(&profiles);
           continue;
         }
 
         // Use the first profile by default
-        profile[i] = profiles[0];
+        profile[i] = path_list_get(&profiles, 0);
         useProfile[i] = true;
+        path_list_free(&profiles);
       }
     }
     ini_data_free(&game_ini);
