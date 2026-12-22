@@ -12,6 +12,7 @@
 #include "VideoBackends/D3D12/DX12Shader.h"
 #include "VideoBackends/D3D12/DX12Texture.h"
 #include "VideoBackends/D3D12/DX12VertexFormat.h"
+#include "VideoBackends/D3DCommon/D3DFormat.h"
 
 namespace DX12
 {
@@ -205,12 +206,13 @@ DXPipeline* DXPipeline::Create(const AbstractPipelineConfig& config,
   if (config.framebuffer_state.color_texture_format != AbstractTextureFormat::Undefined)
   {
     desc.NumRenderTargets = 1;
-    desc.RTVFormats[0] = D3DCommon::GetRTVFormatForAbstractFormat(
-        config.framebuffer_state.color_texture_format, config.blending_state.logic_op_enable);
+    desc.RTVFormats[0] =
+        d3d_rtv_format(static_cast<u32>(config.framebuffer_state.color_texture_format.Value()),
+                       config.blending_state.logic_op_enable);
   }
   if (config.framebuffer_state.depth_texture_format != AbstractTextureFormat::Undefined)
     desc.DSVFormat =
-        D3DCommon::GetDSVFormatForAbstractFormat(config.framebuffer_state.depth_texture_format);
+        d3d_dsv_format(static_cast<u32>(config.framebuffer_state.depth_texture_format.Value()));
   desc.SampleDesc.Count = config.framebuffer_state.samples;
   desc.NodeMask = 1;
   desc.CachedPSO.pCachedBlob = cache_data;

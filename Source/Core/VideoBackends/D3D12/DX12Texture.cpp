@@ -15,6 +15,7 @@
 #include "VideoBackends/D3D12/DX12Heaps.h"
 
 #include <cstring>
+#include "VideoBackends/D3DCommon/D3DFormat.h"
 
 namespace DX12
 {
@@ -104,7 +105,7 @@ DXTexture* DXTexture::Create(const TextureConfig& config, std::string_view name)
       config.height,
       static_cast<u16>(config.layers),
       static_cast<u16>(config.levels),
-      D3DCommon::GetDXGIFormatForAbstractFormat(config.format, config.IsRenderTarget()),
+      d3d_texture_format(static_cast<u32>(config.format), config.IsRenderTarget()),
       {config.samples, 0},
       D3D12_TEXTURE_LAYOUT_UNKNOWN,
       resource_flags};
@@ -112,10 +113,9 @@ DXTexture* DXTexture::Create(const TextureConfig& config, std::string_view name)
   D3D12_CLEAR_VALUE optimized_clear_value = {};
   if (config.IsRenderTarget())
   {
-    optimized_clear_value.Format =
-        IsDepthFormat(config.format) ?
-            D3DCommon::GetDSVFormatForAbstractFormat(config.format) :
-            D3DCommon::GetRTVFormatForAbstractFormat(config.format, false);
+    optimized_clear_value.Format = IsDepthFormat(config.format) ?
+                                       d3d_dsv_format(static_cast<u32>(config.format)) :
+                                       d3d_rtv_format(static_cast<u32>(config.format), false);
   }
 
   ComPtr<ID3D12Resource> resource;
@@ -169,7 +169,7 @@ bool DXTexture::CreateSRVDescriptor()
     PanicAlert("Failed to allocate SRV - unhandled type");
     return false;
   }
-  D3D12_SHADER_RESOURCE_VIEW_DESC desc = {D3DCommon::GetSRVFormatForAbstractFormat(m_config.format),
+  D3D12_SHADER_RESOURCE_VIEW_DESC desc = {d3d_srv_format(static_cast<u32>(m_config.format)),
                                           dimension, D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING};
 
   if (m_config.type == AbstractTextureType::Texture_CubeMap)
@@ -203,9 +203,8 @@ bool DXTexture::CreateUAVDescriptor()
     return false;
   }
 
-  D3D12_UNORDERED_ACCESS_VIEW_DESC desc = {
-      D3DCommon::GetSRVFormatForAbstractFormat(m_config.format),
-      D3D12_UAV_DIMENSION_TEXTURE2DARRAY};
+  D3D12_UNORDERED_ACCESS_VIEW_DESC desc = {d3d_srv_format(static_cast<u32>(m_config.format)),
+                                           D3D12_UAV_DIMENSION_TEXTURE2DARRAY};
   desc.Texture2DArray.ArraySize = m_config.layers;
   g_dx_context->GetDevice()->CreateUnorderedAccessView(m_resource.Get(), nullptr, &desc,
                                                        m_uav_descriptor.cpu_handle);
@@ -378,7 +377,7 @@ void DXTexture::CopyFromUpload(ID3D12Resource* buffer, u32 offset, u32 stride, u
   const D3D12_TEXTURE_COPY_LOCATION src_loc = {
       buffer,
       D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-      {{offset, D3DCommon::GetDXGIFormatForAbstractFormat(m_config.format, false), aligned_width,
+      {{offset, d3d_texture_format(static_cast<u32>(m_config.format), false), aligned_width,
         aligned_height, 1, stride}}};
   const D3D12_BOX src_box{0, 0, 0, aligned_width, aligned_height, 1};
   g_dx_context->GetCommandList()->CopyTextureRegion(&dst_loc, 0, 0, 0, &src_loc, &src_box);
@@ -433,7 +432,7 @@ void DXTexture::ResolveFromTexture(const AbstractTexture* src, const MathUtil::R
   g_dx_context->GetCommandList()->ResolveSubresource(
       m_resource.Get(), CalcSubresource(level, layer), src_dxtex->m_resource.Get(),
       src_dxtex->CalcSubresource(level, layer),
-      D3DCommon::GetDXGIFormatForAbstractFormat(m_config.format, false));
+      d3d_texture_format(static_cast<u32>(m_config.format), false));
 
   // Only restore the source layout. Destination is restored by FinishedRendering().
   src_dxtex->TransitionToState(old_src_state);
@@ -592,9 +591,9 @@ bool DXFramebuffer::CreateRTVDescriptor()
   }
 
   const bool multisampled = m_samples > 1;
-  D3D12_RENDER_TARGET_VIEW_DESC rtv_desc = {
-      D3DCommon::GetRTVFormatForAbstractFormat(m_color_format, false),
-      multisampled ? D3D12_RTV_DIMENSION_TEXTURE2DMSARRAY : D3D12_RTV_DIMENSION_TEXTURE2DARRAY};
+  D3D12_RENDER_TARGET_VIEW_DESC rtv_desc = {d3d_rtv_format(static_cast<u32>(m_color_format), false),
+                                            multisampled ? D3D12_RTV_DIMENSION_TEXTURE2DMSARRAY :
+                                                           D3D12_RTV_DIMENSION_TEXTURE2DARRAY};
   if (multisampled)
     rtv_desc.Texture2DMSArray.ArraySize = m_layers;
   else
@@ -609,8 +608,8 @@ bool DXFramebuffer::CreateRTVDescriptor()
 bool DXFramebuffer::CreateIRTVDescriptor()
 {
   const bool multisampled = m_samples > 1;
-  DXGI_FORMAT non_int_format = D3DCommon::GetRTVFormatForAbstractFormat(m_color_format, false);
-  DXGI_FORMAT int_format = D3DCommon::GetRTVFormatForAbstractFormat(m_color_format, true);
+  DXGI_FORMAT non_int_format = d3d_rtv_format(static_cast<u32>(m_color_format), false);
+  DXGI_FORMAT int_format = d3d_rtv_format(static_cast<u32>(m_color_format), true);
 
   // If the integer and non-integer RTV formats are the same for a given abstract format we can save
   // space in the descriptor heap by only allocating the non-integer descriptor and using it for
@@ -643,10 +642,10 @@ bool DXFramebuffer::CreateDSVDescriptor()
   }
 
   const bool multisampled = m_samples > 1;
-  D3D12_DEPTH_STENCIL_VIEW_DESC dsv_desc = {
-      D3DCommon::GetDSVFormatForAbstractFormat(m_depth_format),
-      multisampled ? D3D12_DSV_DIMENSION_TEXTURE2DMSARRAY : D3D12_DSV_DIMENSION_TEXTURE2DARRAY,
-      D3D12_DSV_FLAG_NONE};
+  D3D12_DEPTH_STENCIL_VIEW_DESC dsv_desc = {d3d_dsv_format(static_cast<u32>(m_depth_format)),
+                                            multisampled ? D3D12_DSV_DIMENSION_TEXTURE2DMSARRAY :
+                                                           D3D12_DSV_DIMENSION_TEXTURE2DARRAY,
+                                            D3D12_DSV_FLAG_NONE};
   if (multisampled)
     dsv_desc.Texture2DMSArray.ArraySize = m_layers;
   else
@@ -695,7 +694,7 @@ void DXStagingTexture::CopyFromTexture(const AbstractTexture* src,
       m_resource.Get(),
       D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
       {0,
-       {D3DCommon::GetDXGIFormatForAbstractFormat(m_config.format, false), m_config.width,
+       {d3d_texture_format(static_cast<u32>(m_config.format), false), m_config.width,
         m_config.height, 1u, static_cast<UINT>(m_map_stride)}}};
   const D3D12_TEXTURE_COPY_LOCATION src_loc = {
       src_tex->GetResource(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
@@ -739,7 +738,7 @@ void DXStagingTexture::CopyToTexture(const MathUtil::Rectangle<int>& src_rect, A
       m_resource.Get(),
       D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
       {0,
-       {D3DCommon::GetDXGIFormatForAbstractFormat(m_config.format, false), m_config.width,
+       {d3d_texture_format(static_cast<u32>(m_config.format), false), m_config.width,
         m_config.height, 1u, static_cast<UINT>(m_map_stride)}}};
   const D3D12_BOX src_box = RectangleToBox(src_rect);
   g_dx_context->GetCommandList()->CopyTextureRegion(&dst_loc, dst_rect.left, dst_rect.top, 0,

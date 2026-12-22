@@ -28,6 +28,23 @@ AbstractGfx* g_gfx = nullptr;
 
 /* The backend interface's structs are the classes' layout (VideoCommon/GfxBackend.h) */
 #define GFX_SAME(c, cm, g, gm) static_assert(offsetof(c, cm) == offsetof(g, gm), #c "." #cm)
+/* and the enums' values theirs */
+#define GFX_ENUM(e, v) static_assert(static_cast<u32>(e) == (v), #e)
+GFX_ENUM(AbstractTextureFormat::RGBA8, GFX_TEXFMT_RGBA8);
+GFX_ENUM(AbstractTextureFormat::BGRA8, GFX_TEXFMT_BGRA8);
+GFX_ENUM(AbstractTextureFormat::RGB10_A2, GFX_TEXFMT_RGB10_A2);
+GFX_ENUM(AbstractTextureFormat::RGBA16F, GFX_TEXFMT_RGBA16F);
+GFX_ENUM(AbstractTextureFormat::DXT1, GFX_TEXFMT_DXT1);
+GFX_ENUM(AbstractTextureFormat::DXT3, GFX_TEXFMT_DXT3);
+GFX_ENUM(AbstractTextureFormat::DXT5, GFX_TEXFMT_DXT5);
+GFX_ENUM(AbstractTextureFormat::BPTC, GFX_TEXFMT_BPTC);
+GFX_ENUM(AbstractTextureFormat::R16, GFX_TEXFMT_R16);
+GFX_ENUM(AbstractTextureFormat::D16, GFX_TEXFMT_D16);
+GFX_ENUM(AbstractTextureFormat::D24_S8, GFX_TEXFMT_D24_S8);
+GFX_ENUM(AbstractTextureFormat::R32F, GFX_TEXFMT_R32F);
+GFX_ENUM(AbstractTextureFormat::D32F, GFX_TEXFMT_D32F);
+GFX_ENUM(AbstractTextureFormat::D32F_S8, GFX_TEXFMT_D32F_S8);
+GFX_ENUM(AbstractTextureFormat::Undefined, GFX_TEXFMT_UNDEFINED);
 static_assert(sizeof(MathUtil::Rectangle<int>) == sizeof(gfx_rect));
 GFX_SAME(MathUtil::Rectangle<int>, left, gfx_rect, left);
 GFX_SAME(MathUtil::Rectangle<int>, top, gfx_rect, top);

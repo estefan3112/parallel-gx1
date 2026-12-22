@@ -16,6 +16,7 @@
 #include "VideoBackends/D3D/D3DState.h"
 #include "VideoBackends/D3D/DXTexture.h"
 #include "VideoBackends/D3DCommon/D3DCommon.h"
+#include "VideoBackends/D3DCommon/D3DFormat.h"
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/VideoConfig.h"
 
@@ -57,7 +58,7 @@ u64 GetAAModes()
     return 0;
 
   const DXGI_FORMAT target_format =
-      D3DCommon::GetDXGIFormatForAbstractFormat(FramebufferManager::GetEFBColorFormat(), false);
+      d3d_texture_format(static_cast<u32>(FramebufferManager::GetEFBColorFormat()), false);
   u64 aa_modes = 0;
   for (u32 samples = 1; samples <= D3D11_MAX_MULTISAMPLE_SAMPLE_COUNT; ++samples)
   {

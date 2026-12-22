@@ -17,6 +17,7 @@
 #include "Common/StringUtil.h"
 
 #include "VideoBackends/D3D12/Common.h"
+#include "VideoBackends/D3DCommon/D3DFormat.h"
 #include "VideoCommon/Constants.h"
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/VideoConfig.h"
@@ -58,7 +59,7 @@ u64 DXContext::GetAAModes()
 {
   ID3D12Device* const device = m_device.Get();
   const DXGI_FORMAT target_format =
-      D3DCommon::GetDXGIFormatForAbstractFormat(FramebufferManager::GetEFBColorFormat(), false);
+      d3d_texture_format(static_cast<u32>(FramebufferManager::GetEFBColorFormat()), false);
   u64 aa_modes = 0;
   for (u32 samples = 1; samples < D3D12_MAX_MULTISAMPLE_SAMPLE_COUNT; ++samples)
   {
