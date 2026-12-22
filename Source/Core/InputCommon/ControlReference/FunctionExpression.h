@@ -1,95 +1,106 @@
-// Copyright 2019 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2019 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef INPUTCOMMON_CONTROLREFERENCE_FUNCTIONEXPRESSION_H
+#define INPUTCOMMON_CONTROLREFERENCE_FUNCTIONEXPRESSION_H
 
-#include <string>
-#include <string_view>
+#include <stddef.h>
+#include <stdint.h>
 
-#include "Common/CommonTypes.h"
+#include <boolean.h>
+#include <retro_common_api.h>
+
 #include "InputCommon/ControlReference/ExpressionParser.h"
 
-namespace ciface::ExpressionParser
-{
-constexpr ControlState CONDITION_THRESHOLD = 0.5;
+RETRO_BEGIN_DECLS
 
-enum class FunctionKind : u8
+/* The expression nodes the parser and the functions share */
+
+#define EXPR_CONDITION_THRESHOLD 0.5
+
+/* The node an expression is, which its calls branch on */
+enum expr_kind
 {
-  Toggle,
-  Not,
-  Abs,
-  Sin,
-  Cos,
-  Tan,
-  ASin,
-  ACos,
-  ATan,
-  ATan2,
-  Sqrt,
-  Pow,
-  Min,
-  Max,
-  Clamp,
-  Timer,
-  If,
-  UnaryMinus,
-  UnaryPlus,
-  Deadzone,
-  Smooth,
-  Hold,
-  Tap,
-  Relative,
-  Pulse,
+   EXPR_CONTROL,
+   EXPR_BINARY,
+   EXPR_COMPOUND_ASSIGNMENT,
+   EXPR_LITERAL,
+   EXPR_VARIABLE,
+   EXPR_HOTKEY,
+   EXPR_COALESCE,
+   EXPR_FUNCTION
 };
 
-class FunctionExpression : public Expression
+struct expr
 {
-public:
-  int CountNumControls() const;
-  void UpdateReferences(ControlEnvironment& env);
-
-  // The function takes the argument, behind those it has; false when out of memory, the argument
-  // freed.
-  bool AddArgument(Expression* arg);
-
-  // These branch to the function this is.
-  // Whether the function was given the arguments it takes
-  bool ValidateArguments();
-  ControlState GetValue();
-  void SetValue(ControlState value);
-  Expression* GetLValue();
-
-  // Destroys and frees the function as the function it is
-  static void Destroy(FunctionExpression* function);
-
-  // Frees the arguments. Public, as a delete of a function names it even though the destroying
-  // delete of Expression is what runs it.
-  ~FunctionExpression();
-  FunctionExpression(const FunctionExpression&) = delete;
-  FunctionExpression& operator=(const FunctionExpression&) = delete;
-
-  const FunctionKind function_kind;
-
-protected:
-  explicit FunctionExpression(FunctionKind kind)
-      : Expression(ExpressionKind::Function), function_kind(kind)
-  {
-  }
-
-  // What a function that has no call of its own does: setting it does nothing
-  void SetValueDefault(ControlState) {}
-
-  Expression& GetArg(u32 number);
-  u32 GetArgCount() const;
-
-private:
-  // The arguments, which the function owns
-  Expression** m_args = nullptr;
-  u32 m_arg_count = 0;
-  u32 m_arg_cap = 0;
+   uint8_t kind;
 };
 
-// The function of that name, which the caller owns; null for none.
-FunctionExpression* MakeFunctionExpression(std::string_view name);
+/* The node to set: an expression's own for an assignment, a comma or a conditional, otherwise the
+ * expression itself; side effects on the way happen. */
+expr_t *expr_get_lvalue(expr_t *expr);
 
-}  // namespace ciface::ExpressionParser
+enum expr_function_kind
+{
+   EXPR_FUNCTION_TOGGLE,
+   EXPR_FUNCTION_NOT,
+   EXPR_FUNCTION_ABS,
+   EXPR_FUNCTION_SIN,
+   EXPR_FUNCTION_COS,
+   EXPR_FUNCTION_TAN,
+   EXPR_FUNCTION_ASIN,
+   EXPR_FUNCTION_ACOS,
+   EXPR_FUNCTION_ATAN,
+   EXPR_FUNCTION_ATAN2,
+   EXPR_FUNCTION_SQRT,
+   EXPR_FUNCTION_POW,
+   EXPR_FUNCTION_MIN,
+   EXPR_FUNCTION_MAX,
+   EXPR_FUNCTION_CLAMP,
+   EXPR_FUNCTION_TIMER,
+   EXPR_FUNCTION_IF,
+   EXPR_FUNCTION_UNARY_MINUS,
+   EXPR_FUNCTION_UNARY_PLUS,
+   EXPR_FUNCTION_DEADZONE,
+   EXPR_FUNCTION_SMOOTH,
+   EXPR_FUNCTION_HOLD,
+   EXPR_FUNCTION_TAP,
+   EXPR_FUNCTION_RELATIVE,
+   EXPR_FUNCTION_PULSE
+};
+
+/* A function of its arguments, with the state the stateful ones keep between reads */
+typedef struct expr_function
+{
+   expr_t base; /* first: an expr_t casts back to it */
+   uint8_t function_kind;
+   bool released;
+   bool state;
+   uint32_t taps;
+   uint32_t arg_count;
+   uint32_t arg_cap;
+   /* The arguments, which the function owns */
+   expr_t **args;
+   ControlState value;
+   /* A start, a last update or a release, on the core's clock in microseconds */
+   int64_t time;
+} expr_function_t;
+
+/* The function of that name, len characters, which the caller owns; null for none. */
+expr_function_t *expr_function_make(const char *name, size_t len);
+/* The function takes the argument, behind those it has; false when out of memory, the argument
+ * freed. */
+bool expr_function_add_argument(expr_function_t *function, expr_t *arg);
+/* Whether the function was given the arguments it takes */
+bool expr_function_validate_arguments(const expr_function_t *function);
+ControlState expr_function_get_value(expr_function_t *function);
+void expr_function_set_value(expr_function_t *function, ControlState value);
+expr_t *expr_function_get_lvalue(expr_function_t *function);
+int expr_function_count_num_controls(const expr_function_t *function);
+void expr_function_update_references(expr_function_t *function, expr_env_t *env);
+/* Frees the function and its arguments */
+void expr_function_free(expr_function_t *function);
+
+RETRO_END_DECLS
+
+#endif

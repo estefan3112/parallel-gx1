@@ -69,7 +69,7 @@ public:
   void LoadConfig(ini_section* sec, const char* base);
   void SaveConfig(ini_section* sec, const char* base);
 
-  void UpdateReferences(ciface::ExpressionParser::ControlEnvironment& env);
+  void UpdateReferences(expr_env_t& env);
 
   void SetControlExpression(int index, const char* expression);
 
@@ -110,7 +110,7 @@ protected:
 
   // Room for a key: the group's prefix, a control's name and "/Range"
   static constexpr size_t INI_KEY_SIZE = 256;
-  void UpdateReferencesDefault(ciface::ExpressionParser::ControlEnvironment& env);
+  void UpdateReferencesDefault(expr_env_t& env);
 
   // Each takes the item, behind those the group has
   void PushControl(Control* control);

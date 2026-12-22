@@ -44,7 +44,7 @@ public:
   void LoadConfig(ini_section* sec, const char* base);
   void SaveConfig(ini_section* sec, const char* base);
 
-  void UpdateReferences(ciface::ExpressionParser::ControlEnvironment& env);
+  void UpdateReferences(expr_env_t& env);
 
 private:
   SettingValue<int> m_selection_value;

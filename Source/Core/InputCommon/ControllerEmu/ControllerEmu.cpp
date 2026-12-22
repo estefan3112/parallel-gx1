@@ -24,7 +24,7 @@ EmulatedController::~EmulatedController()
 {
   delete static_cast<DefaultDevice*>(retro_atomic_exchange_ptr(&m_default_device, nullptr));
   // the expressions still bound hold their variables
-  ciface::ExpressionParser::FreeExpressionVariables(&m_expression_vars);
+  expr_variables_free(&m_expression_vars);
 }
 
 EmulatedController::EmulatedController() = default;
@@ -61,15 +61,17 @@ void EmulatedController::RebindNow()
   retro_atomic_store_release_int(&m_default_device_is_connected,
                                  ciface_has_connected_device(&default_device));
 
-  ciface::ExpressionParser::ControlEnvironment env(default_device, m_expression_vars);
+  expr_env_t env;
+  env.default_device = &default_device;
+  env.variables = &m_expression_vars;
 
   UpdateGroupsReferences(env);
 
-  env.CleanUnusedVariables();
+  expr_env_clean_unused_variables(&env);
 }
 
 void ControlGroupContainer::UpdateGroupsReferences(
-    ciface::ExpressionParser::ControlEnvironment& env)
+    expr_env_t& env)
 {
   int i;
   for (i = 0; i < num_groups; i++)

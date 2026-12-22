@@ -106,7 +106,7 @@ void Attachments::SaveConfig(ini_section* sec, const char* base)
   }
 }
 
-void Attachments::UpdateReferences(ciface::ExpressionParser::ControlEnvironment& env)
+void Attachments::UpdateReferences(expr_env_t& env)
 {
   UpdateReferencesDefault(env);
 

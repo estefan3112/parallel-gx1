@@ -162,7 +162,7 @@ void ControlGroup::SaveConfigDefault(ini_section* sec, const char* base)
   }
 }
 
-void ControlGroup::UpdateReferencesDefault(ciface::ExpressionParser::ControlEnvironment& env)
+void ControlGroup::UpdateReferencesDefault(expr_env_t& env)
 {
   if (HasEnabledSetting())
     enabled_setting->GetInputReference().UpdateReference(env);
@@ -227,7 +227,7 @@ void ControlGroup::SaveConfig(ini_section* sec, const char* base)
     SaveConfigDefault(sec, base);
 }
 
-void ControlGroup::UpdateReferences(ciface::ExpressionParser::ControlEnvironment& env)
+void ControlGroup::UpdateReferences(expr_env_t& env)
 {
   if (type == GroupType::Attachments)
     static_cast<Attachments*>(this)->UpdateReferences(env);

@@ -157,7 +157,7 @@ public:
   // The name in config files, kept by the container
   virtual const char* GetName() const = 0;
 
-  void UpdateGroupsReferences(ciface::ExpressionParser::ControlEnvironment& env);
+  void UpdateGroupsReferences(expr_env_t& env);
 
   // Owned, the first num_groups of them: made with the container
   ControlGroup** groups = nullptr;
@@ -212,7 +212,7 @@ private:
   void RebindNow();
 
   // Only touched by the thread doing a rebind.
-  ciface::ExpressionParser::ControlEnvironment::VariableContainer m_expression_vars{};
+  expr_variables_t m_expression_vars{};
 
   mutable retro_atomic_ptr_t m_default_device{};  // DefaultDevice*
   retro_atomic_int_t m_default_device_is_connected{};

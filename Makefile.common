@@ -623,9 +623,9 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/Setting/NumericSetting.cpp \
 	$(CORE_DIR)/Source/Core/InputCommon/ControllerInterface/ControllerInterface.c \
 	$(CORE_DIR)/Source/Core/InputCommon/ControllerInterface/CoreDevice.c \
-	$(CORE_DIR)/Source/Core/InputCommon/ControlReference/ControlReference.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControlReference/ExpressionParser.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControlReference/FunctionExpression.cpp \
+	$(CORE_DIR)/Source/Core/InputCommon/ControlReference/ControlReference.c \
+	$(CORE_DIR)/Source/Core/InputCommon/ControlReference/ExpressionParser.c \
+	$(CORE_DIR)/Source/Core/InputCommon/ControlReference/FunctionExpression.c \
 	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextures/DITConfiguration.c \
 	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextures/DITSpecification.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Audio.c \
