@@ -169,10 +169,20 @@ static void pr_u(struct rslc_pr *p, uint32_t v)
 
 static void pr_nl(struct rslc_pr *p)
 {
-   unsigned i;
-   pr_c(p, '\n');
-   for (i = 0; i < p->indent; i++)
-      pr_s(p, "   ");
+   size_t spaces = (size_t)p->indent * 3;
+   if (!p->ok)
+      return;
+   if (!rslc_pbuf_reserve(p->c, &p->out, 1 + spaces))
+   {
+      p->ok = false;
+      return;
+   }
+   p->out.data[p->out.len++] = '\n';
+   if (spaces)
+   {
+      memset(p->out.data + p->out.len, ' ', spaces);
+      p->out.len += spaces;
+   }
 }
 
 /* A float as a literal that reads back to the same float: nine
@@ -471,83 +481,133 @@ static const char *pr_block_instance(struct rslc_pr *p, unsigned block)
  * builtins, and a few words are keywords only outside Vulkan GLSL. */
 static bool pr_name_reserved(struct rslc_pr *p, const struct rslc_sym *name)
 {
-   static const char *const words[] = {
-      "input", "output", "filter", "sizeof", "cast", "namespace", "using",
-      "sample", "subroutine", "patch", "common", "partition", "active",
-      "asm", "class", "union", "enum", "typedef", "template", "this",
-      "resource", "goto", "inline", "noinline", "public", "static", "extern",
-      "external", "interface", "long", "short", "half", "fixed", "unsigned",
-      "superp", "hvec2", "hvec3", "hvec4", "fvec2", "fvec3", "fvec4",
-      "sampler3DRect", "texture", "precise", "coherent", "restrict",
-      "readonly", "writeonly", "buffer", "shared", "image1D", "image2D",
-      "atomic_uint", "double", "dvec2", "dvec3", "dvec4", "dmat2", "dmat3",
-      "dmat4", "packed", "row_major", "attribute", "varying", NULL
+   /* One space-separated list per identifier length. The symbol already
+    * carries its length, so only words of that width need comparing. */
+   static const char *const reserved[3][25] = {
+      { /* GLSL */
+         /*  0 */ NULL,
+         /*  1 */ NULL,
+         /*  2 */ NULL,
+         /*  3 */ "asm",
+         /*  4 */ "cast enum goto half long this",
+         /*  5 */ "class dmat2 dmat3 dmat4 dvec2 dvec3 dvec4 fixed fvec2 fvec3 "
+                  "fvec4 hvec2 hvec3 hvec4 input patch short union using",
+         /*  6 */ "active buffer common double extern filter inline output packed "
+                  "public sample shared sizeof static superp",
+         /*  7 */ "image1D image2D precise texture typedef varying",
+         /*  8 */ "coherent external noinline readonly resource restrict template "
+                  "unsigned",
+         /*  9 */ "attribute interface namespace partition row_major writeonly",
+         /* 10 */ "subroutine",
+         /* 11 */ "atomic_uint",
+         /* 12 */ NULL,
+         /* 13 */ "sampler3DRect",
+      },
+      { /* HLSL */
+         /*  0 */ NULL,
+         /*  1 */ NULL,
+         /*  2 */ NULL,
+         /*  3 */ "asm ddx ddy dst lit mad mul new rcp try",
+         /*  4 */ "auto char clip enum fmod frac goto half int1 int2 int3 int4 "
+                  "lerp line long pass this",
+         /*  5 */ "abort asint atan2 bool1 bool2 bool3 bool4 class dword false "
+                  "log10 msad4 noise point rsqrt short snorm tex1D tex2D tex3D "
+                  "throw uint1 uint2 uint3 uint4 union unorm using",
+         /*  6 */ "Buffer asuint delete double errorf export extern float1 float2 "
+                  "float3 float4 friend inline linear matrix printf public sample "
+                  "shared signed sincos sizeof static string vector",
+         /*  7 */ "asfloat cbuffer compile fxgroup lineadj mutable precise "
+                  "private sampler tbuffer texCUBE texture typedef uniform "
+                  "virtual",
+         /*  8 */ "asdouble centroid ddx_fine ddy_fine explicit f16tof32 f32tof16 "
+                  "isfinite min12int min16int operator register saturate template "
+                  "triangle typename unsigned volatile",
+         /*  9 */ "Texture1D Texture2D Texture3D countbits interface min16uint "
+                  "namespace protected row_major technique",
+         /* 10 */ "const_cast ddx_coarse ddy_coarse min10float min16float "
+                  "packoffset stateblock",
+         /* 11 */ "TextureCube firstbitlow groupshared reversebits static_cast "
+                  "triangleadj",
+         /* 12 */ "SamplerState column_major dynamic_cast firstbithigh",
+         /* 13 */ "noperspective pixelfragment",
+         /* 14 */ "vertexfragment",
+         /* 15 */ "nointerpolation",
+         /* 16 */ "reinterpret_cast",
+         /* 17 */ NULL,
+         /* 18 */ NULL,
+         /* 19 */ NULL,
+         /* 20 */ NULL,
+         /* 21 */ NULL,
+         /* 22 */ "SamplerComparisonState",
+      },
+      { /* Metal */
+         /*  0 */ NULL,
+         /*  1 */ NULL,
+         /*  2 */ "or",
+         /*  3 */ "abs all and any asm clz cos ctz dot exp fma log max min mix "
+                  "new not pow sin tan try vec xor",
+         /*  4 */ "auto bias ceil char dfdx dfdy enum fmod goto half long modf "
+                  "powr quad rint sign simd sqrt step this",
+         /*  5 */ "array atan2 bitor catch clamp class compl cross decay floor "
+                  "fract frexp half2 half3 half4 isinf isnan ldexp level main0 "
+                  "metal or_eq round rsqrt short throw trunc uchar union using",
+         /*  6 */ "and_eq bitand delete device export extern friend fwidth inline "
+                  "kernel length not_eq public select signed size_t sizeof static "
+                  "thread typeid ushort vertex xor_eq",
+         /*  7 */ "alignas alignof as_type concept mutable nullptr private "
+                  "reflect refract sampler texture typedef virtual wchar_t",
+         /*  8 */ "char16_t char32_t constant decltype distance explicit fragment "
+                  "noexcept operator popcount register requires saturate template "
+                  "typename unsigned volatile",
+         /*  9 */ "component constexpr namespace normalize protected ptrdiff_t "
+                  "transpose",
+         /* 10 */ "const_cast gradient2d smoothstep",
+         /* 11 */ "determinant faceforward insert_bits static_cast threadgroup",
+         /* 12 */ "dynamic_cast extract_bits reverse_bits thread_local",
+         /* 13 */ "packed_float3 static_assert",
+         /* 14 */ "simd_broadcast",
+         /* 15 */ NULL,
+         /* 16 */ "reinterpret_cast",
+         /* 17 */ NULL,
+         /* 18 */ NULL,
+         /* 19 */ NULL,
+         /* 20 */ NULL,
+         /* 21 */ NULL,
+         /* 22 */ "pack_float_to_unorm4x8 threadgroup_imageblock",
+         /* 23 */ NULL,
+         /* 24 */ "unpack_unorm4x8_to_float",
+      },
    };
-   /* HLSL keywords, type names and intrinsics that are not GLSL's */
-   static const char *const hlsl_words[] = {
-      "asm", "auto", "bool1", "bool2", "bool3", "bool4", "cbuffer", "centroid",
-      "char", "class", "column_major", "compile", "const_cast", "delete",
-      "double", "dword", "dynamic_cast", "enum", "explicit", "export", "extern",
-      "false", "float1", "float2", "float3", "float4", "friend", "fxgroup",
-      "goto", "groupshared", "half", "inline", "int1", "int2", "int3", "int4",
-      "interface", "line", "lineadj", "linear", "long", "matrix", "min16float",
-      "min10float", "min16int", "min12int", "min16uint", "mutable", "namespace",
-      "new", "nointerpolation", "noperspective", "operator", "packoffset",
-      "pass", "pixelfragment", "point", "precise", "private", "protected",
-      "public", "register", "reinterpret_cast", "row_major", "sample",
-      "sampler", "shared", "short", "signed", "sizeof", "snorm", "stateblock",
-      "static", "static_cast", "string", "tbuffer", "technique", "template",
-      "texture", "this", "throw", "triangle", "triangleadj", "try", "typedef",
-      "typename", "uint1", "uint2", "uint3", "uint4", "uniform", "union",
-      "unorm", "unsigned", "using", "vector", "vertexfragment", "virtual",
-      "volatile", "abort", "asdouble", "asfloat", "asint", "asuint", "atan2",
-      "clip", "countbits", "ddx", "ddx_coarse", "ddx_fine", "ddy", "ddy_coarse",
-      "ddy_fine", "dst", "errorf", "f16tof32", "f32tof16", "firstbithigh",
-      "firstbitlow", "fmod", "frac", "isfinite", "lerp", "lit", "log10", "mad",
-      "msad4", "mul", "noise", "printf", "rcp", "reversebits", "rsqrt",
-      "saturate", "sincos", "tex1D", "tex2D", "tex3D", "texCUBE", "Buffer",
-      "Texture1D", "Texture2D", "Texture3D", "TextureCube", "SamplerState",
-      "SamplerComparisonState", NULL
-   };
-   /* C++ and the Metal standard library */
-   static const char *const msl_words[] = {
-      "alignas", "alignof", "and", "and_eq", "asm", "auto", "bitand", "bitor",
-      "catch", "char", "char16_t", "char32_t", "class", "compl", "concept",
-      "const_cast", "constexpr", "decltype", "delete", "dynamic_cast", "enum",
-      "explicit", "export", "extern", "friend", "goto", "inline", "long",
-      "mutable", "namespace", "new", "noexcept", "not", "not_eq", "nullptr",
-      "operator", "or", "or_eq", "private", "protected", "public", "register",
-      "reinterpret_cast", "requires", "short", "signed", "sizeof", "static",
-      "static_assert", "static_cast", "template", "this", "thread_local",
-      "throw", "try", "typedef", "typeid", "typename", "union", "unsigned",
-      "using", "virtual", "volatile", "wchar_t", "xor", "xor_eq", "constant",
-      "device", "thread", "threadgroup", "threadgroup_imageblock", "kernel",
-      "vertex", "fragment", "sampler", "texture", "half", "half2", "half3",
-      "half4", "array", "select", "saturate", "rsqrt", "fmod", "rint",
-      "popcount", "ctz", "clz", "as_type", "size_t", "ptrdiff_t", "packed_float3",
-      "metal", "simd", "main0", "level", "bias", "gradient2d", "component",
-      "fract", "dfdx", "dfdy", "extract_bits", "insert_bits", "reverse_bits",
-      "mix", "atan2", "min", "max", "abs", "exp", "log", "pow", "sqrt", "sin",
-      "cos", "tan", "floor", "ceil", "round", "trunc", "sign", "step",
-      "smoothstep", "clamp", "length", "distance", "dot", "cross", "normalize",
-      "reflect", "refract", "faceforward", "any", "all", "isnan", "isinf",
-      "transpose", "determinant", "fma", "modf", "frexp", "ldexp", "fwidth",
-      "pack_float_to_unorm4x8", "unpack_unorm4x8_to_float", "decay", "quad",
-      "simd_broadcast", "vec", "ushort", "uchar", "powr", NULL
-   };
-   const char *const *list = p->hlsl ? hlsl_words : p->msl ? msl_words : words;
-   unsigned i;
+   const char *word;
+   size_t len = name->len;
    if (name->bfn)
       return true;   /* a builtin function's name */
-   for (i = 0; list[i]; i++)
-      if (!strcmp(list[i], name->str))
+   if (len >= sizeof(reserved[0]) / sizeof(reserved[0][0]))
+      return false;
+   word = reserved[p->hlsl ? 1 : p->msl ? 2 : 0][len];
+   if (!word)
+      return false;
+   for (;;)
+   {
+      if (!memcmp(word, name->str, len))
          return true;
+      if (!word[len])
+         break;
+      word += len + 1;
+   }
    return false;
+}
+
+/* Write the interned spelling without escaping reserved words. */
+static void pr_sym(struct rslc_pr *p, const struct rslc_sym *name)
+{
+   if (p->ok && !rslc_pbuf_put(p->c, &p->out, name->str, name->len))
+      p->ok = false;
 }
 
 static void pr_ident(struct rslc_pr *p, const struct rslc_sym *name)
 {
-   pr_s(p, name->str);
+   pr_sym(p, name);
    if (pr_name_reserved(p, name))
       pr_c(p, '_');
 }
@@ -560,9 +620,9 @@ static void pr_hlsl_member(struct rslc_pr *p, unsigned block, uint32_t member)
    if (b->instance)
    {
       /* the prefix keeps it clear of every reserved word */
-      pr_s(p, b->instance->str);
+      pr_sym(p, b->instance);
       pr_c(p, '_');
-      pr_s(p, b->type->fields[member].name->str);
+      pr_sym(p, b->type->fields[member].name);
       return;
    }
    pr_ident(p, b->type->fields[member].name);
@@ -744,7 +804,7 @@ static void pr_var_name(struct rslc_pr *p, const struct rslc_var *v)
                return;
             }
 #endif
-            pr_s(p, v->name->str);
+            pr_sym(p, v->name);
             if (p->renamed[v->id])
                pr_s(p, "_g");
             return;
@@ -775,7 +835,7 @@ static void pr_var_name(struct rslc_pr *p, const struct rslc_var *v)
             p->ok = false;
             return;
          case RSLC_ST_BUILTIN:
-            pr_s(p, v->name->str);
+            pr_sym(p, v->name);
             return;
          default:
             if (v->name)
@@ -860,7 +920,7 @@ static void pr_var_name(struct rslc_pr *p, const struct rslc_var *v)
             case RSLC_BI_INSTANCEINDEX: pr_s(p, "gl_InstanceID"); return;
             default: break;
          }
-         pr_s(p, v->name->str);
+         pr_sym(p, v->name);
          return;
       default:
          break;
@@ -6914,9 +6974,16 @@ struct rslc_rm_spec
    uint32_t clone;   /* the function written for it; fid for mask 0 */
 };
 
+struct rslc_rm_colour_call
+{
+   const struct rslc_type *args[8];
+   int32_t offset[2];
+   unsigned bfn, nargs;
+};
+
 struct rslc_rm;
 static uint32_t rslc_rm_helper(struct rslc_rm *r, unsigned bfn, unsigned nargs,
-      const struct rslc_type *sampler);
+      const struct rslc_type *sampler, const struct rslc_node *node);
 
 struct rslc_rm
 {
@@ -6929,6 +6996,8 @@ struct rslc_rm
    uint32_t                  nvars0;    /* vars before cloning */
    bool                      fail;
    bool                      touched;
+   struct rslc_rm_colour_call *colours;
+   unsigned                  ncolours;
 };
 
 /* Whether a read of the frame, of builtin n->a with @nargs arguments,
@@ -6940,12 +7009,29 @@ static bool rslc_rm_supported(const struct rslc_rm *r, const struct rslc_node *n
    const struct rslc_remap *rm   = r->rm;
    const struct rslc_type  *vec4 = rslc_type_basic(r->c, RSLC_TY_VEC,
          sampler->base, 4, 1);
-   bool lin_ok = !rm->linear
+   bool lin_ok = rm->colour || !rm->linear
       || rm->wrap == RSLC_REMAP_WRAP_EDGE || rm->wrap == RSLC_REMAP_WRAP_BORDER;
+   if (rm->planar)
+   {
+      struct rslc_cval level;
+      if (sampler->kind != RSLC_TY_SAMPLER2D || sampler->base != RSLC_BASE_FLOAT
+            || rm->wrap != RSLC_REMAP_WRAP_EDGE) return false;
+      if (n->a == RSLC_BFN_TEXTURE) return nargs == 2 && n->type == vec4;
+      if ((n->a != RSLC_BFN_TEXELFETCH && n->a != RSLC_BFN_TEXTURESIZE)
+            || nargs != (n->a == RSLC_BFN_TEXELFETCH ? 3u : 2u)) return false;
+      memset(&level, 0, sizeof(level));
+      return rslc_const_eval(r->c, rslc_list_item(r->c, n->b, nargs - 1), &level)
+         && level.v[0] == 0;
+   }
+
    if (     sampler->base != RSLC_BASE_FLOAT
          && n->a != RSLC_BFN_TEXELFETCH && n->a != RSLC_BFN_TEXELFETCHOFFSET
          && n->a != RSLC_BFN_TEXTURESIZE)
       return false;
+   if (rm->colour)
+      return nargs <= 8 && sampler->base == RSLC_BASE_FLOAT
+         && (n->type == vec4 || n->a == RSLC_BFN_TEXTURESIZE
+            || n->a == RSLC_BFN_TEXTUREQUERYLOD || n->a == RSLC_BFN_TEXTUREQUERYLEVELS);
    switch (n->a)
    {
       case RSLC_BFN_TEXTURE:
@@ -7054,12 +7140,71 @@ static void rslc_rm_walk(struct rslc_rm *r, uint32_t node, bool apply)
                r->fail = true;
                return;
             }
+            if (r->rm->colour && (n->a == RSLC_BFN_TEXTURESIZE
+                     || n->a == RSLC_BFN_TEXTUREQUERYLOD
+                     || n->a == RSLC_BFN_TEXTUREQUERYLEVELS))
+               return;
+            if (r->rm->colour && !apply
+                  && (n->a == RSLC_BFN_TEXTUREGATHER
+                     || n->a == RSLC_BFN_TEXTUREGATHEROFFSET))
+            {
+               unsigned at, k;
+               struct rslc_cval offset;
+               memset(&offset, 0, sizeof(offset));
+               if (n->a == RSLC_BFN_TEXTUREGATHEROFFSET
+                     && !rslc_const_eval(c, rslc_list_item(c, n->b, 2), &offset))
+               { r->fail = true; return; }
+               for (at = 0; at < r->ncolours; at++)
+               {
+                  struct rslc_rm_colour_call *call = &r->colours[at];
+                  if (call->bfn != n->a || call->nargs != cnt
+                        || call->offset[0] != (int32_t)offset.v[0]
+                        || call->offset[1] != (int32_t)offset.v[1]) continue;
+                  for (k = 0; k < cnt; k++)
+                     if (call->args[k] != rslc_node_at(c,
+                              rslc_list_item(c, n->b, k))->type) break;
+                  if (k == cnt) break;
+               }
+               if (at == r->ncolours)
+               {
+                  struct rslc_rm_colour_call *call;
+                  if (at == 64) { r->fail = true; return; }
+                  call = &r->colours[r->ncolours++];
+                  call->bfn = n->a;
+                  call->nargs = cnt;
+                  call->offset[0] = (int32_t)offset.v[0];
+                  call->offset[1] = (int32_t)offset.v[1];
+                  for (k = 0; k < cnt; k++)
+                     call->args[k] = rslc_node_at(c,
+                           rslc_list_item(c, n->b, k))->type;
+               }
+            }
             r->touched = true;
             for (i = 1; i < cnt; i++)
                rslc_rm_walk(r, rslc_list_item(c, n->b, i), apply);
             if (apply)
             {
-               uint32_t f = rslc_rm_helper(r, n->a, cnt, st);
+               uint32_t f;
+               if (r->rm->colour && n->a != RSLC_BFN_TEXTUREGATHER
+                     && n->a != RSLC_BFN_TEXTUREGATHEROFFSET)
+               {
+                  struct rslc_node original = *n;
+                  uint32_t arg, args;
+                  for (f = 1; f < c->prog.nfuncs; f++)
+                     if (!strcmp(c->prog.funcs[f]->name->str,
+                              "rarch_sample_colour")) break;
+                  if (f == c->prog.nfuncs) { r->fail = true; return; }
+                  arg = rslc_node_new(c, RSLC_OP_BUILTIN, original.type,
+                        original.a, original.b, original.c, original.aux,
+                        original.line);
+                  args = rslc_list_new(c, &arg, 1);
+                  n = rslc_node_at(c, node);
+                  n->op = RSLC_OP_CALL;
+                  n->a = f;
+                  n->b = args;
+                  return;
+               }
+               f = rslc_rm_helper(r, n->a, cnt, st, n);
                if (!f)
                {
                   r->fail = true;
@@ -7287,7 +7432,7 @@ static bool rslc_rm_clone(struct rslc_rm *r, struct rslc_rm_spec *s)
 /* The helper parsed for builtin @bfn with @nargs arguments, the first
  * a @sampler. */
 static uint32_t rslc_rm_helper(struct rslc_rm *r, unsigned bfn, unsigned nargs,
-      const struct rslc_type *sampler)
+      const struct rslc_type *sampler, const struct rslc_node *node)
 {
    struct rslc_ctx  *c = r->c;
    const char       *bn = rslc_bfn_name(bfn);
@@ -7295,14 +7440,38 @@ static uint32_t rslc_rm_helper(struct rslc_rm *r, unsigned bfn, unsigned nargs,
    size_t            len;
    struct rslc_sym  *s;
    uint32_t          i;
-   if (!bn)
-      return 0;
-   len = strlen(bn);
-   if (len > sizeof(name) - 12)
-      return 0;
-   memcpy(name, "rarch_rect_", 11);
-   memcpy(name + 11, bn, len);
-   len += 11;
+   if (r->rm->colour)
+   {
+      struct rslc_cval offset;
+      unsigned at, k;
+      memset(&offset, 0, sizeof(offset));
+      if (bfn == RSLC_BFN_TEXTUREGATHEROFFSET
+            && !rslc_const_eval(c, rslc_list_item(c, node->b, 2), &offset)) return 0;
+      for (at = 0; at < r->ncolours; at++)
+      {
+         const struct rslc_rm_colour_call *call = &r->colours[at];
+         if (call->bfn != bfn || call->nargs != nargs
+               || call->offset[0] != (int32_t)offset.v[0]
+               || call->offset[1] != (int32_t)offset.v[1]) continue;
+         for (k = 0; k < nargs; k++)
+            if (call->args[k] != rslc_node_at(c,
+                     rslc_list_item(c, node->b, k))->type) break;
+         if (k == nargs) break;
+      }
+      if (at == r->ncolours) return 0;
+      /* C89 has no snprintf: 20 characters and ten digits fit */
+      sprintf(name, "rarch_colour_gather_%u", at);
+      len = strlen(name);
+   }
+   else
+   {
+      if (!bn) return 0;
+      len = strlen(bn);
+      if (len > sizeof(name) - 12) return 0;
+      memcpy(name, "rarch_rect_", 11);
+      memcpy(name + 11, bn, len);
+      len += 11;
+   }
    if (!(s = rslc_sym(c, name, len)))
       return 0;
    for (i = 1; i < c->prog.nfuncs; i++)
@@ -7310,7 +7479,14 @@ static uint32_t rslc_rm_helper(struct rslc_rm *r, unsigned bfn, unsigned nargs,
       const struct rslc_func *f = c->prog.funcs[i];
       if (     f->name == s && f->nparams == nargs && f->body
             && f->params[0]->type == sampler)
-         return f->id;
+      {
+         unsigned k;
+         if (!r->rm->colour) return f->id;
+         for (k = 1; k < nargs; k++)
+            if (f->params[k]->type != rslc_node_at(c,
+                     rslc_list_item(c, node->b, k))->type) break;
+         if (k == nargs) return f->id;
+      }
    }
    return 0;
 }
@@ -7458,7 +7634,131 @@ static bool rslc_rm_text_gather(struct rslc_rm *r, struct rslc_pbuf *b,
            "rarch_rect_v2[0], rarch_rect_v3[0]);\n}\n");
 }
 
+/* Typed wrappers preserve the sampling operation itself. The IR walk
+ * only redirects the selected samplers, including function arguments. */
+static bool rslc_rm_colour_type(struct rslc_rm *r, struct rslc_pbuf *b,
+      const struct rslc_type *type)
+{
+   const char *base = type->base == RSLC_BASE_FLOAT ? "float"
+      : type->base == RSLC_BASE_INT ? "int" : "uint";
+   if (type->kind == RSLC_TY_SAMPLER2D)
+      return rslc_rm_text(r, b, "sampler2D");
+   if (type->kind == RSLC_TY_SCALAR) return rslc_rm_text(r, b, base);
+   if (type->kind != RSLC_TY_VEC) return false;
+   return rslc_rm_text(r, b, type->base == RSLC_BASE_FLOAT ? "vec"
+         : type->base == RSLC_BASE_INT ? "ivec" : "uvec")
+      && rslc_pbuf_putu(r->c, b, type->rows);
+}
+
+static bool rslc_rm_colour_args(struct rslc_rm *r, struct rslc_pbuf *b,
+      unsigned count)
+{
+   unsigned k;
+   for (k = 0; k < count; k++)
+      if (!(rslc_rm_text(r, b, k ? ", a" : "a")
+               && rslc_pbuf_putu(r->c, b, k))) return false;
+   return true;
+}
+
+static bool rslc_rm_colour_snippet(struct rslc_rm *r, struct rslc_pbuf *b)
+{
+   unsigned i, k;
+   bool ok = rslc_rm_text(r, b,
+         "#version 450\n"
+         "vec4 rarch_sample_colour(vec4 v) {\n"
+         "if ($R.w == 0.0) return v;\n"
+         "vec3 x = vec3(dot($R.xyz, v.rgb), dot($C.xyz, v.rgb), dot($T.xyz, v.rgb));\n"
+         "return vec4(sign(x) * pow(abs(x), vec3($C.w)), v.a);\n}\n");
+   for (i = 0; ok && i < r->ncolours; i++)
+   {
+      const struct rslc_rm_colour_call *call = &r->colours[i];
+      const char *bn = rslc_bfn_name(call->bfn);
+      unsigned gather_args = call->bfn == RSLC_BFN_TEXTUREGATHEROFFSET ? 3 : 2;
+      char offset[64];
+      /* C89 has no snprintf: two longs and the text fit in 64 */
+      sprintf(offset, ", ivec2(%ld, %ld)",
+            (long)call->offset[0], (long)call->offset[1]);
+      ok = rslc_rm_text(r, b, "vec4 ")
+         && rslc_rm_text(r, b, "rarch_colour_gather_") && rslc_pbuf_putu(r->c, b, i)
+         && rslc_rm_text(r, b, "(");
+      for (k = 0; ok && k < call->nargs; k++)
+         ok = rslc_rm_text(r, b, k ? ", " : "")
+            && rslc_rm_colour_type(r, b, call->args[k])
+            && rslc_rm_text(r, b, " a") && rslc_pbuf_putu(r->c, b, k);
+      ok = ok && rslc_rm_text(r, b, ") {\n");
+      ok = ok && rslc_rm_text(r, b, "if ($R.w == 0.0) {\n");
+      for (k = 0; ok && k < (call->nargs > gather_args ? 4u : 1u); k++)
+      {
+         if (call->nargs > gather_args)
+            ok = rslc_rm_text(r, b, "if (a")
+               && rslc_pbuf_putu(r->c, b, gather_args)
+               && rslc_rm_text(r, b, " == ") && rslc_pbuf_putu(r->c, b, k)
+               && rslc_rm_text(r, b, ") ");
+         ok = ok && rslc_rm_text(r, b, "return ") && rslc_rm_text(r, b, bn)
+            && rslc_rm_text(r, b, "(") && rslc_rm_colour_args(r, b, 2)
+            && (gather_args == 2 || rslc_rm_text(r, b, offset))
+            && rslc_rm_text(r, b, ", ") && rslc_pbuf_putu(r->c, b, k)
+            && rslc_rm_text(r, b, ");\n");
+      }
+      ok = ok && rslc_rm_text(r, b, "}\n");
+      for (k = 0; ok && k < 4; k++)
+         ok = rslc_rm_text(r, b, "vec4 c") && rslc_pbuf_putu(r->c, b, k)
+            && rslc_rm_text(r, b, " = ") && rslc_rm_text(r, b, bn)
+            && rslc_rm_text(r, b, "(") && rslc_rm_colour_args(r, b, 2)
+            && (gather_args == 2 || rslc_rm_text(r, b, offset))
+            && rslc_rm_text(r, b, ", ") && rslc_pbuf_putu(r->c, b, k)
+            && rslc_rm_text(r, b, ");\n");
+      ok = ok && rslc_rm_text(r, b, "vec4 result;\n");
+      for (k = 0; ok && k < 4; k++)
+         ok = rslc_rm_text(r, b, "result[") && rslc_pbuf_putu(r->c, b, k)
+            && rslc_rm_text(r, b, "] = rarch_sample_colour(vec4(c0[")
+            && rslc_pbuf_putu(r->c, b, k) && rslc_rm_text(r, b, "], c1[")
+            && rslc_pbuf_putu(r->c, b, k) && rslc_rm_text(r, b, "], c2[")
+            && rslc_pbuf_putu(r->c, b, k) && rslc_rm_text(r, b, "], c3[")
+            && rslc_pbuf_putu(r->c, b, k) && rslc_rm_text(r, b, "]))[")
+            && (call->nargs > gather_args
+               ? rslc_rm_text(r, b, "a") && rslc_pbuf_putu(r->c, b, gather_args)
+               : rslc_rm_text(r, b, "0")) && rslc_rm_text(r, b, "];\n");
+      ok = ok && rslc_rm_text(r, b, "return result;\n}\n");
+
+   }
+   return ok;
+}
+
 /* The helpers for the pass's sampling, as GLSL. */
+static bool rslc_rm_planar_snippet(struct rslc_rm *r, struct rslc_pbuf *b)
+{
+   return rslc_rm_colour_snippet(r, b) && rslc_rm_text(r, b,
+         "ivec2 rarch_planar_size(sampler2D s) {\n"
+         "ivec2 n=textureSize(s,0);int h=(n.y-1)/2;\n"
+         "if((n.y&3)==0)h=n.y/2-1;return ivec2(n.x,h); }\n"
+         "vec4 rarch_planar_pixel(sampler2D s,ivec2 p) {\n"
+         "ivec2 n=rarch_planar_size(s);p=clamp(p,ivec2(0),n-1);\n"
+         "int ch=(n.y+1)/2;int tag=int(floor(texelFetch(s,ivec2(0,n.y+2*ch),0).r*255.0+.5));\n"
+         "bool full=(tag&1)!=0;bool hd=(tag&2)!=0;\n")
+      && rslc_rm_text(r, b,
+         "float y=texelFetch(s,p,0).r;\n"
+         "float u=texelFetch(s,ivec2(p.x/2,n.y+p.y/2),0).r-128.0/255.0;\n"
+         "float v=texelFetch(s,ivec2(p.x/2,n.y+ch+p.y/2),0).r-128.0/255.0;\n"
+         "float yy=full?y:(19077.0/16384.0)*y+(-305232.0/16384.0)/255.0;\n")
+      && rslc_rm_text(r, b,
+         "vec4 k=hd?(full?vec4(25802,-3069,-7670,30402):vec4(29372,-3494,-8731,34610))\n"
+         ":(full?vec4(22970,-5638,-11700,29032):vec4(26149,-6419,-13320,33050));\n"
+         "k=k/16384.0;vec3 rgb=vec3(yy)+vec3(k.x*v,k.y*u+k.z*v,k.w*u);\n"
+         "return vec4(floor(clamp(rgb,0.0,1.0)*255.0+.5)/255.0,1.0); }\n")
+      && rslc_rm_text(r, b,
+         "vec4 rarch_rect_texelFetch(sampler2D s,ivec2 p,int lod) {return rarch_sample_colour(rarch_planar_pixel(s,p));}\n"
+         "ivec2 rarch_rect_textureSize(sampler2D s,int lod) {return rarch_planar_size(s);}\n"
+         "vec4 rarch_rect_texture(sampler2D s,vec2 uv) {\n"
+         "vec2 q=uv*vec2(rarch_planar_size(s));\n")
+      && rslc_rm_text(r, b, r->rm->linear
+         ? "ivec2 p=ivec2(floor(q-.5));vec2 f=fract(q-.5);\n"
+           "vec4 a=mix(rarch_planar_pixel(s,p),rarch_planar_pixel(s,p+ivec2(1,0)),f.x);\n"
+           "vec4 z=mix(rarch_planar_pixel(s,p+ivec2(0,1)),rarch_planar_pixel(s,p+ivec2(1,1)),f.x);\n"
+           "return rarch_sample_colour(mix(a,z,f.y));}\n"
+         : "return rarch_sample_colour(rarch_planar_pixel(s,ivec2(floor(q))));}\n");
+}
+
 static bool rslc_rm_snippet(struct rslc_rm *r, struct rslc_pbuf *b)
 {
    enum rslc_remap_wrap w = r->rm->wrap;
@@ -7697,9 +7997,12 @@ bool rslc_remap_run(struct rslc_ctx *c)
    struct rslc_pbuf         text;
    unsigned                 idx = rm->where == RSLC_REMAP_UBO ? 0 : 1;
    uint32_t                 i, k, end, base;
+   uint32_t                 original_vars = pr->nvars;
+   uint8_t                 *frame;
    bool                     any = false, ok;
 
    c->remap = RSLC_REMAP_UNSUPPORTED;
+   if (rm->planar && rm->colour) return true;
    memset(&r, 0, sizeof(r));
    r.c  = c;
    r.rm = rm;
@@ -7716,6 +8019,7 @@ bool rslc_remap_run(struct rslc_ctx *c)
          {
             r.frame[i] = 1;
             any        = true;
+            break;
          }
    }
    if (!any)
@@ -7730,6 +8034,8 @@ bool rslc_remap_run(struct rslc_ctx *c)
    if (idx == 1 && base + 48 > RSLC_REMAP_PUSH_LIMIT)
       return true;
 
+   if (rm->colour && !(r.colours = (struct rslc_rm_colour_call*)rslc_arena_zalloc(c,
+               64 * sizeof(*r.colours)))) return false;
    if (!(r.specs = (struct rslc_rm_spec*)rslc_arena_alloc(c,
                RSLC_RM_MAX_SPECS * sizeof(*r.specs))))
       return false;
@@ -7749,7 +8055,8 @@ bool rslc_remap_run(struct rslc_ctx *c)
       return false;
    if (!rslc_pbuf_init(c, &text, 0, 6144))
       return false;
-   ok = rslc_rm_snippet(&r, &text)
+   ok = (rm->planar ? rslc_rm_planar_snippet(&r, &text)
+         : rm->colour ? rslc_rm_colour_snippet(&r, &text) : rslc_rm_snippet(&r, &text))
       && rslc_front_parse(c, (const char*)text.data, text.len);
    rslc_pbuf_free(c, &text);
    if (!ok)
@@ -7763,18 +8070,13 @@ bool rslc_remap_run(struct rslc_ctx *c)
    for (k = 0; k < r.nspecs; k++)
       if (r.specs[k].mask && !rslc_rm_clone(&r, &r.specs[k]))
          return false;
-   if (!(r.frame = (uint8_t*)rslc_arena_zalloc(c, pr->nvars + 1)))
+   /* The scan clears temporary parameter flags. Keep the sampler
+    * matches and clear only the new helper and clone variables. */
+   if (!(frame = (uint8_t*)rslc_arena_alloc(c, pr->nvars + 1)))
       return false;
-   for (i = 1; i < r.nvars0; i++)
-   {
-      const struct rslc_var *v = pr->vars[i];
-      if (v->storage != RSLC_ST_SAMPLER || !v->name)
-         continue;
-      for (k = 0; k < rm->sampler_count; k++)
-         if (     strlen(rm->samplers[k]) == v->name->len
-               && !memcmp(rm->samplers[k], v->name->str, v->name->len))
-            r.frame[i] = 1;
-   }
+   memcpy(frame, r.frame, original_vars);
+   memset(frame + original_vars, 0, pr->nvars + 1 - original_vars);
+   r.frame = frame;
    rslc_rm_scan(&r, true);
    if (!c->failed && r.fail)
       rslc_err(c, "remap: a read the scan took would not rewrite", NULL, 0);

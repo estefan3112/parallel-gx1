@@ -486,7 +486,10 @@ size_t word_wrap_wideglyph(char *s, size_t len,
 
          if (max_lines != 0 && lines >= max_lines)
             continue;
-         else if (lastwideglyph 
+         /* Not before a glyph that starts its line: one wider than
+          * the line would be put on a line of its own for ever */
+         else if (lastwideglyph
+              && lastwideglyph != s_start && lastwideglyph[-1] != '\n'
               && (!lastspace || lastwideglyph > lastspace))
          {
             /* Insert newline character */
@@ -495,6 +498,8 @@ size_t word_wrap_wideglyph(char *s, size_t len,
             src           -= s - lastwideglyph;
             s              = lastwideglyph + 1;
             lastwideglyph  = NULL;
+            /* A space before it is on the line ended here */
+            lastspace      = NULL;
 
             /* Early return if remaining src string
              * length is less than line width */
@@ -543,6 +548,59 @@ size_t word_wrap_wideglyph(char *s, size_t len,
 
    *s = '\0';
    return (size_t)(s - s_start);
+}
+
+size_t word_wrap_offset(const char *src, size_t at,
+      const char *wrapped, size_t wrapped_len)
+{
+   const char *end = wrapped + wrapped_len;
+   const char *z   = NULL; /* the next '\0' of the wrap, or its end */
+   const char *nl  = NULL; /* the next '\n' */
+   size_t      i   = 0;
+   size_t      d   = 0;
+   while (i < at && d < wrapped_len)
+   {
+      size_t r;
+      char   c;
+      /* Up to its next line end the wrap is the source byte for byte,
+       * so that much is compared as one run */
+      if (!z || z < wrapped + d)
+         if (!(z = (const char*)memchr(wrapped + d, '\0', wrapped_len - d)))
+            z = end;
+      if (!nl || nl < wrapped + d)
+         if (!(nl = (const char*)memchr(wrapped + d, '\n', wrapped_len - d)))
+            nl = end;
+      r = (size_t)((nl < z ? nl : z) - (wrapped + d));
+      if (r > at - i)
+         r = at - i;
+      if (r)
+      {
+         if (memcmp(wrapped + d, src + i, r))
+         {
+            /* The wrap holds a byte the source does not: stop there */
+            while (wrapped[d] == src[i])
+            {
+               i++;
+               d++;
+            }
+            break;
+         }
+         i += r;
+         d += r;
+         continue;
+      }
+      /* A line end: one the wrap made of a space or kept, or one it put
+       * before a wide glyph, which takes no byte of src */
+      c = src[i];
+      if (c == wrapped[d] || c == ' ' || c == '\n')
+         i++;
+      d++;
+   }
+   /* At a glyph a line end was put before: the glyph, not the end */
+   if (i == at && src[i] != ' ' && src[i] != '\n')
+      while (d < wrapped_len && (wrapped[d] == '\0' || wrapped[d] == '\n'))
+         d++;
+   return d;
 }
 
 /**
@@ -927,20 +985,44 @@ bool string_ext_list_find(const char *delim_str, size_t delim_len,
    const char *p   = delim_str;
    const char *end = delim_str + delim_len;
 
+   /* Search for possible starts instead of visiting every delimiter.
+    * An empty token starts at a leading or repeated separator. */
+   if (ext_len > delim_len)
+      return false;
    while (p < end)
    {
-      const char *tok_end = (const char*)memchr(p, '|', end - p);
-      size_t tok_len;
+      p = (const char*)memchr(p, ext_len ? *ext : '|', end - p);
+      if (!p || (size_t)(end - p) < ext_len)
+         return false;
+      if ((p == delim_str || p[-1] == '|')
+            && (p + ext_len == end || p[ext_len] == '|')
+            && (!ext_len || !memcmp(p, ext, ext_len)))
+         return !ext_len || !memchr(ext, '|', ext_len);
+      p++;
+   }
+   return false;
+}
 
-      if (!tok_end)
-         tok_end = end;
+/**
+ * string_has_token:
+ *
+ * Every occurrence is tried, so a longer token earlier in the list
+ * that starts with @token does not hide @token itself.
+ **/
+bool string_has_token(const char *list, char delim, const char *token)
+{
+   size_t tok_len;
+   const char *pos;
 
-      tok_len = tok_end - p;
+   if (!list || !token || !*token)
+      return false;
 
-      if (tok_len == ext_len && memcmp(p, ext, ext_len) == 0)
+   tok_len = strlen(token);
+   for (pos = list; (pos = strstr(pos, token)); pos += tok_len)
+   {
+      if (     (pos == list || pos[-1] == delim)
+            && (pos[tok_len] == delim || pos[tok_len] == '\0'))
          return true;
-
-      p = tok_end + 1;
    }
 
    return false;
@@ -980,27 +1062,17 @@ void string_ext_list_merge_dedup(char *dst, size_t *dst_len,
       size_t dst_size, const char *src)
 {
    const char *p;
-   const char *end;
-
-   if (!src || !*src)
+   if (!src)
       return;
 
-   end = src + strlen(src);
-   p   = src;
-
-   while (p < end)
+   for (p = src; *p; )
    {
-      const char *tok_end = (const char*)memchr(p, '|', end - p);
-      size_t tok_len;
-
-      if (!tok_end)
-         tok_end = end;
-
-      tok_len = tok_end - p;
-
-      if (tok_len > 0)
-         string_ext_list_append_dedup(dst, dst_len, dst_size, p, tok_len);
-
-      p = tok_end + 1;
+      const char *start = p;
+      while (*p && *p != '|')
+         p++;
+      if (p != start)
+         string_ext_list_append_dedup(dst, dst_len, dst_size, start, p - start);
+      if (*p)
+         p++;
    }
 }

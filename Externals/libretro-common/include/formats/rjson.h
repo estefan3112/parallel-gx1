@@ -62,9 +62,48 @@ enum rjson_option
 typedef int (*rjson_io_t)(void* buf, int len, void *user_data);
 typedef struct rjson rjson_t;
 
+typedef struct rjson_span
+{
+   const char *data;
+   size_t length;
+   size_t count;
+   enum rjson_type type;
+} rjson_span_t;
+
+typedef bool (*rjson_span_member_t)(void *context,
+      const rjson_span_t *name, const rjson_span_t *value);
+
+/* Read one value without copying or modifying the input. Spans include quotes
+ * and container delimiters and stay valid while the caller retains the input.
+ * count is the number of immediate array elements or object members.
+ * An optional visitor receives only the root object's members; returning false
+ * aborts the scan. On failure discard all visited spans. Trailing input is left
+ * unread; length excludes leading whitespace and ends after the value. */
+bool rjson_read_span(const void *data, size_t length, rjson_span_t *value,
+      rjson_span_member_t member, void *context);
+
+/* Navigate values inside immutable input already accepted by rjson_read_span.
+ * No syntax or encoding validation is repeated. The input must start at a
+ * complete value (optionally preceded by whitespace) within that validated
+ * document; the entire supplied range must be inside a validated span.
+ * Span lifetimes and visitor behavior match rjson_read_span. */
+bool rjson_read_span_validated(const void *data, size_t length,
+      rjson_span_t *value, rjson_span_member_t member, void *context);
+
+/* Decode a quoted span directly into caller storage. Capacity must be at least
+ * length - 1 (the maximum decoded size plus NUL). written excludes the NUL. */
+bool rjson_decode_string(const char *data, size_t length,
+      char *output, size_t capacity, size_t *written);
+bool rjson_string_equal(const char *data, size_t length, const char *text);
+
 /* Create a new parser instance from various sources */
 rjson_t *rjson_open_buffer(const void *buffer, size_t len);
 rjson_t *rjson_open_string(const char *string, size_t len);
+
+/* Parses @buffer in place, copying none of it. It stays lent to the
+ * parser until rjson_free, which writes into it (string terminators),
+ * so it is the caller's to discard afterwards, not to parse again. */
+rjson_t *rjson_open_lent(void *buffer, size_t len);
 rjson_t *rjson_open_user(rjson_io_t io, void *user_data, int io_block_size);
 
 /* Free the parser instance created with rjson_open_* */
@@ -173,8 +212,10 @@ enum rjsonwriter_option
    RJSONWRITER_OPTION_SKIP_WHITESPACE = (1<<0)
 };
 
-/* Custom data output callback
- * Should return len on success and < len on a write error. */
+/* Custom data output callback. The span is borrowed only for this
+ * synchronous call and must be consumed before returning. Large spans
+ * may bypass staging. Return len on success and < len on a write error;
+ * the writer makes no further output calls after a write error. */
 typedef int (*rjsonwriter_io_t)(const void* buf, int len, void *user_data);
 typedef struct rjsonwriter rjsonwriter_t;
 
@@ -182,14 +223,32 @@ typedef struct rjsonwriter rjsonwriter_t;
 rjsonwriter_t *rjsonwriter_open_memory(void);
 rjsonwriter_t *rjsonwriter_open_user(rjsonwriter_io_t io, void *user_data);
 
-/* When opened with rjsonwriter_open_memory, will return the generated JSON.
+/* Writes straight into @buf, lent to the writer until it is freed or
+ * lent another: nothing is staged or allocated for the output. Output
+ * past @len - 1 bytes is an error and stops the writer. Read the
+ * result with rjsonwriter_get_memory_buffer or _count_memory_buffer;
+ * it is null-terminated. */
+rjsonwriter_t *rjsonwriter_open_lent(void *buf, int len);
+
+/* Points a writer from rjsonwriter_open_lent at a new buffer and
+ * clears its output and error, so one writer serves many documents. */
+bool rjsonwriter_lend(rjsonwriter_t *writer, void *buf, int len);
+
+/* When opened with rjsonwriter_open_memory or _open_lent, will return the generated JSON.
  * Result is always null-terminated. Passed len can be NULL if not needed,
  * otherwise returned len will be string length without null-terminator.
  * Returns NULL if writing ran out of memory or not opened from memory.
  * Returned buffer is only valid until writer is modified or freed. */
 char* rjsonwriter_get_memory_buffer(rjsonwriter_t *writer, int* len);
 
-/* When opened with rjsonwriter_open_memory, will return current length */
+/* When opened with rjsonwriter_open_memory, hands the generated JSON
+ * over rather than lending it: the caller owns the result and frees it
+ * with free(). It is null-terminated, so the byte past @len is the
+ * caller's to overwrite. The writer is left empty and still needs
+ * rjsonwriter_free. NULL where get_memory_buffer would give NULL. */
+char* rjsonwriter_take_memory_buffer(rjsonwriter_t *writer, int* len);
+
+/* When opened with rjsonwriter_open_memory or _open_lent, will return current length */
 int rjsonwriter_count_memory_buffer(rjsonwriter_t *writer);
 
 /* When opened with rjsonwriter_open_memory, will clear the buffer.
@@ -207,15 +266,16 @@ void rjsonwriter_set_options(rjsonwriter_t *writer, int rjsonwriter_option_flags
 
 /* Flush any buffered output data to the output stream.
  * Returns true if the data was successfully written. Once writing fails once,
- * no more data will be written and flush will always returns false */
+ * no more data will be written and flush will always return false */
 bool rjsonwriter_flush(rjsonwriter_t *writer);
 
 /* Returns a string describing an error or "" if there was none.
- * The only error possible is "output error" after the io function failed.
- * If rjsonwriter_rawf were used manually, "out of memory" is also possible. */
+ * Reports output callback failures, allocation failures or an output
+ * buffer exceeding the memory-writer limit. */
 const char *rjsonwriter_get_error(rjsonwriter_t *writer);
 
-/* Used by the inline functions below to append raw data */
+/* Used by the inline functions below to append raw data. Memory writers
+ * reject requests exceeding their output limit before reading the span. */
 void rjsonwriter_raw(rjsonwriter_t *writer, const char *buf, int len);
 void rjsonwriter_rawf(rjsonwriter_t *writer, const char *fmt, ...);
 
@@ -223,6 +283,8 @@ void rjsonwriter_rawf(rjsonwriter_t *writer, const char *fmt, ...);
  * Special and control characters are automatically escaped.
  * If NULL is passed an empty string will be written (not JSON null). */
 void rjsonwriter_add_string(rjsonwriter_t *writer, const char *value);
+/* Write escaped string contents without the enclosing quotes. */
+void rjsonwriter_raw_string_len(rjsonwriter_t *writer, const char *value, int len);
 void rjsonwriter_add_string_len(rjsonwriter_t *writer, const char *value, int len);
 
 void rjsonwriter_add_double(rjsonwriter_t *writer, double value);

@@ -33,6 +33,13 @@
  * table covers - and kept, encrypted, for the reads that follow; raw
  * data is read from the last group decoded. */
 
+/*
+ * What it implements: RVZ/WIA disc reads with caller-supplied ranges
+ * and reconstruction of Wii partition hashes and encrypted sectors.
+ *
+ * What it does not implement: image writing or opening source paths.
+ */
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -408,7 +415,7 @@ static int rvz_table(rvz_t *z, uint64_t off, uint32_t stored, size_t len)
 static size_t rvz_purge(uint8_t *dst, size_t data_len, unsigned n_lists,
       const uint8_t *src, size_t src_len)
 {
-   size_t   pos = 0, lists;
+   size_t   pos = 0, lists, done = 0; /* zeros or segments through here */
    unsigned l;
    if (src_len < 20)
       return 0;
@@ -429,7 +436,8 @@ static size_t rvz_purge(uint8_t *dst, size_t data_len, unsigned n_lists,
       return 0;
    lists = pos;
    memcpy(dst, src, lists);
-   memset(dst + lists, 0, data_len);
+   dst  += lists;
+   /* zeros only where no segment goes */
    while (pos < src_len)
    {
       uint32_t at, size;
@@ -440,9 +448,14 @@ static size_t rvz_purge(uint8_t *dst, size_t data_len, unsigned n_lists,
       pos += 8;
       if (size > src_len - pos || at > data_len || size > data_len - at)
          return 0;
-      memcpy(dst + lists + at, src + pos, size);
+      if (at > done)
+         memset(dst + done, 0, at - done);
+      memcpy(dst + at, src + pos, size);
+      if (at + size > done)
+         done = at + size;
       pos += size;
    }
+   memset(dst + done, 0, data_len - done);
    return lists + data_len;
 }
 
@@ -565,6 +578,9 @@ static int rvz_group_load(rvz_t *z, struct rvz_slot *s, uint32_t g,
    if (s->group == g && !into)
       return RVZ_OK;
    s->group = UINT32_MAX;
+   /* an unencrypted block held reads the slots' data where it lies */
+   if (s != &z->raw && !z->encrypted)
+      z->block_part = z->block_index = UINT32_MAX;
    if (g >= z->n_groups || data_len > z->data_max)
       return RVZ_ERROR_DATA;
    grp = &z->groups[g];
@@ -583,8 +599,17 @@ static int rvz_group_load(rvz_t *z, struct rvz_slot *s, uint32_t g,
       s->group   = g;
       return RVZ_OK;
    }
-   if (into && !n_lists && !grp->packed && z->compression != RVZ_COMP_PURGE)
+   if (into && !n_lists && !grp->packed)
    {
+      if (z->compression == RVZ_COMP_PURGE)
+      {
+         if (!rvz_grow(&z->zbuf, &z->zbuf_cap, grp->size))
+            return RVZ_ERROR_MEM;
+         if ((e = rvz_need(z, grp->off, z->zbuf, grp->size)) != RVZ_OK)
+            return e;
+         return rvz_purge(into, data_len, 0, z->zbuf, grp->size)
+               ? RVZ_OK : RVZ_ERROR_DATA;
+      }
       if (!grp->compressed)
       {
          if (grp->size < data_len)
@@ -754,8 +779,10 @@ static void rvz_exceptions(rvz_t *z, const struct rvz_slot *s,
    }
 }
 
-/* Reassembles hash block @b of partition @pi into z->block. */
-static int rvz_block_load(rvz_t *z, uint32_t pi, uint32_t b)
+/* Reassemble an encrypted block into @direct or the partial-read cache;
+ * unencrypted, it is read where it lies, in z->hashes and the sectors'
+ * groups (rvz_block_copy). */
+static int rvz_block_load(rvz_t *z, uint32_t pi, uint32_t b, uint8_t *direct)
 {
    const struct rvz_part *pt = &z->parts[pi];
    const uint8_t  **data       = z->sec_data;
@@ -768,9 +795,12 @@ static int rvz_block_load(rvz_t *z, uint32_t pi, uint32_t b)
    unsigned s, i, n_held = 0;
    int      e;
 
-   if (z->block_part == pi && z->block_index == b)
-      return RVZ_OK;
-   z->block_part = z->block_index = UINT32_MAX;
+   if (!direct)
+   {
+      if (z->encrypted && !z->block && !(z->block = (uint8_t*)malloc(RVZ_BLOCK)))
+         return RVZ_ERROR_MEM;
+      z->block_part = z->block_index = UINT32_MAX;
+   }
    if (n > RVZ_BLOCK_SECTORS)
       n = RVZ_BLOCK_SECTORS;
    memset(busy, 0, sizeof(busy));
@@ -858,6 +888,7 @@ static int rvz_block_load(rvz_t *z, uint32_t pi, uint32_t b)
     * octets 0x3d0-0x3df of its encrypted hash area */
    if (z->encrypted)
    {
+      uint8_t       *block = direct ? direct : z->block;
       uint8_t       *iv[8], *out[8], ivs[8][16];
       const uint8_t *in[8];
       for (s = 0; s < n; s += 8)
@@ -868,7 +899,7 @@ static int rvz_block_load(rvz_t *z, uint32_t pi, uint32_t b)
             memset(ivs[l], 0, 16);
             iv[l]  = ivs[l];
             in[l]  = z->hashes + (size_t)(s + l) * RVZ_SECTOR_HASHES;
-            out[l] = z->block  + (size_t)(s + l) * RVZ_SECTOR;
+            out[l] = block + (size_t)(s + l) * RVZ_SECTOR;
          }
          aes_cbc_encrypt_lanes(&pt->aes, m, iv, in, out, RVZ_SECTOR_HASHES);
          for (l = 0; l < m; l++)
@@ -880,17 +911,40 @@ static int rvz_block_load(rvz_t *z, uint32_t pi, uint32_t b)
          aes_cbc_encrypt_lanes(&pt->aes, m, iv, in, out, RVZ_SECTOR_DATA);
       }
    }
-   else
-      for (s = 0; s < n; s++)
-      {
-         memcpy(z->block + (size_t)s * RVZ_SECTOR,
-               z->hashes + (size_t)s * RVZ_SECTOR_HASHES, RVZ_SECTOR_HASHES);
-         memcpy(z->block + (size_t)s * RVZ_SECTOR + RVZ_SECTOR_HASHES,
-               data[s], RVZ_SECTOR_DATA);
-      }
-   z->block_part  = pi;
-   z->block_index = b;
+   /* A caller buffer never becomes cache storage. A previous encrypted
+    * block is self-contained and still usable after a direct read. */
+   if (!direct)
+   {
+      z->block_part  = pi;
+      z->block_index = b;
+   }
    return RVZ_OK;
+}
+
+/* @len octets of the unencrypted block held, from @at, into @dst */
+static void rvz_block_copy(const rvz_t *z, uint8_t *dst, size_t at, size_t len)
+{
+   while (len)
+   {
+      size_t         s  = at / RVZ_SECTOR, in = at % RVZ_SECTOR, take;
+      const uint8_t *src;
+      if (in < RVZ_SECTOR_HASHES)
+      {
+         src  = z->hashes + s * RVZ_SECTOR_HASHES + in;
+         take = RVZ_SECTOR_HASHES - in;
+      }
+      else
+      {
+         src  = z->sec_data[s] + (in - RVZ_SECTOR_HASHES);
+         take = RVZ_SECTOR - in;
+      }
+      if (take > len)
+         take = len;
+      memcpy(dst, src, take);
+      dst += take;
+      at  += take;
+      len -= take;
+   }
 }
 
 /* ---- the disc ---- */
@@ -1035,13 +1089,27 @@ static int rvz_read_run(rvz_t *z)
          uint32_t b     = (uint32_t)(rel / RVZ_BLOCK);
          uint64_t in_b  = rel % RVZ_BLOCK;
          uint64_t b_end = (uint64_t)pt->base * RVZ_SECTOR + (uint64_t)(b + 1) * RVZ_BLOCK;
+         uint8_t *direct = NULL;
          if (b_end > r->end)
             b_end = r->end;
-         if ((e = rvz_block_load(z, (uint32_t)r->part, b)) != RVZ_OK)
-            return e;
          if (take > b_end - pos)
             take = (size_t)(b_end - pos);
-         memcpy(at, z->block + in_b, take);
+         if (z->block_part != (uint32_t)r->part || z->block_index != b)
+         {
+            /* A segment may end inside the block. Only lend the output
+             * when every sector reconstructed below fits this read. */
+            uint32_t sectors = pt->sectors - b * RVZ_BLOCK_SECTORS;
+            if (sectors > RVZ_BLOCK_SECTORS)
+               sectors = RVZ_BLOCK_SECTORS;
+            if (z->encrypted && !in_b && take == (size_t)sectors * RVZ_SECTOR)
+               direct = at;
+            if ((e = rvz_block_load(z, (uint32_t)r->part, b, direct)) != RVZ_OK)
+               return e;
+         }
+         if (!z->encrypted)
+            rvz_block_copy(z, at, (size_t)in_b, take);
+         else if (!direct)
+            memcpy(at, z->block + in_b, take);
       }
       z->rd_done += take;
    }
@@ -1315,11 +1383,39 @@ static int rvz_open_groups(rvz_t *z)
    return RVZ_OK;
 }
 
+/* Each group a region reads belongs to that region alone, so that a
+ * group's decode always has the one length and offset. */
+static int rvz_regions_own_groups(const rvz_t *z)
+{
+   uint8_t *seen = (uint8_t*)calloc(1, ((size_t)z->n_groups >> 3) + 1);
+   uint32_t i, g;
+   if (!seen)
+      return RVZ_ERROR_MEM;
+   for (i = 0; i < z->n_regions; i++)
+   {
+      const struct rvz_region *r = &z->regions[i];
+      uint64_t used = (r->end - r->origin + z->chunk - 1) / z->chunk;
+      uint32_t end  = r->group + (used < r->n_groups ? (uint32_t)used : r->n_groups);
+      for (g = r->group; g < end; g++)
+      {
+         if (seen[g >> 3] & (1u << (g & 7)))
+         {
+            free(seen);
+            return RVZ_ERROR_DATA;
+         }
+         seen[g >> 3] |= (uint8_t)(1u << (g & 7));
+      }
+   }
+   free(seen);
+   return RVZ_OK;
+}
+
 /* The regions: each raw data entry, rounded down to its sector, and
  * each partition data segment; then what a read works in */
 static int rvz_open_regions(rvz_t *z)
 {
    uint32_t i, k;
+   int      e;
    if (!(z->regions = (struct rvz_region*)calloc(z->n_raw + 2 * z->n_parts + 1,
                sizeof(*z->regions))))
       return RVZ_ERROR_MEM;
@@ -1367,6 +1463,8 @@ static int rvz_open_regions(rvz_t *z)
             return RVZ_ERROR_DATA;
          z->regions[i].start = z->regions[i - 1].end;
       }
+   if ((e = rvz_regions_own_groups(z)) != RVZ_OK)
+      return e;
 
    /* a hash block's groups at once: one when a group holds a block or
     * more, else as many as it takes, and one more */
@@ -1376,7 +1474,6 @@ static int rvz_open_regions(rvz_t *z)
    if (z->n_parts)
    {
       if (     !(z->slots  = (struct rvz_slot*)calloc(z->n_slots, sizeof(*z->slots)))
-            || !(z->block  = (uint8_t*)malloc(RVZ_BLOCK))
             || !(z->hashes = (uint8_t*)malloc(RVZ_BLOCK_SECTORS * RVZ_SECTOR_HASHES))
             || !(z->h0     = (uint8_t*)malloc(RVZ_BLOCK_SECTORS * 31 * 20)))
          return RVZ_ERROR_MEM;

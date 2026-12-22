@@ -117,6 +117,7 @@ LIBRETRO_COMMON_SOURCES_C += \
 	$(CORE_DIR)/Externals/libretro-common/formats/7z/r7z_lzma2.c \
 	$(CORE_DIR)/Externals/libretro-common/formats/7z/r7z_lzma_stream.c \
 	$(CORE_DIR)/Externals/libretro-common/formats/json/rjson.c \
+	$(CORE_DIR)/Externals/libretro-common/formats/image/image_cms.c \
 	$(CORE_DIR)/Externals/libretro-common/formats/png/rpng.c \
 	$(CORE_DIR)/Externals/libretro-common/formats/png/rpng_encode.c \
 	$(CORE_DIR)/Externals/libretro-common/formats/rvz/rvz.c \
