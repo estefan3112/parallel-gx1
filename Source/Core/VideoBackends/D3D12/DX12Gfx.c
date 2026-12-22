@@ -201,7 +201,10 @@ static bool dx12_update_uav_table(void)
 
 static bool dx12_update_vs_srv_table(void)
 {
-   if (!dx12_uses_dynamic_vertex_loader(*s_gfx.pipeline))
+   /* a dispatch may come before any pipeline: the SRV waits for the draw
+    * that binds one */
+   const struct gfx_pipeline *pipeline = *s_gfx.pipeline;
+   if (!pipeline || !dx12_uses_dynamic_vertex_loader(pipeline))
       return true;
    if (!dx12_copy_one_descriptor(s_gfx.vs_srv, &s_gfx.vertex_srv_descriptor_base))
       return false;
