@@ -16,7 +16,6 @@
 
 #include <compat/strl.h>
 #include <file/archive_file.h>
-#include <lists/string_list.h>
 
 #include <lrc_hash.h>
 #include "AudioCommon/FieldAudio.h"
@@ -88,18 +87,18 @@ static VFile* OpenROM_Archive(const char* path)
 static VFile* OpenROM_Zip(const char* path)
 {
   VFile* vf = nullptr;
-  struct string_list* entries = file_archive_get_file_list(path, nullptr);
+  struct file_archive_paths* entries = file_archive_read_paths(path, nullptr);
+  const char* name = entries ? entries->names : nullptr;
   char member[4096];
   size_t i;
 
-  for (i = 0; entries && i < entries->size && !vf; i++)
+  for (i = 0; entries && i < entries->size && !vf; i++, name += strlen(name) + 1)
   {
     file_archive_entry_source_t* src;
     int64_t usize = 0, got = 0, n;
     u8* dst;
 
-    if (snprintf(member, sizeof(member), "%s#%s", path, entries->elems[i].data) >=
-        static_cast<int>(sizeof(member)))
+    if (snprintf(member, sizeof(member), "%s#%s", path, name) >= static_cast<int>(sizeof(member)))
       continue;
     if (!(src = file_archive_entry_source_open(member, &usize)))
       continue;
@@ -118,8 +117,7 @@ static VFile* OpenROM_Zip(const char* path)
   }
   if (vf)
     vf->seek(vf, 0, SEEK_SET);
-  if (entries)
-    string_list_free(entries);
+  free(entries);
   return vf;
 }
 
