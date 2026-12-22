@@ -1074,3 +1074,18 @@ void VertexManagerBase::RenderDrawCall(pixel_shader_manager_t& pixel_shader_mana
     g_perf_query->DisableQuery(bpmem.zcontrol.early_ztest ? PQG_ZCOMP_ZCOMPLOC : PQG_ZCOMP);
 }
 
+/* The backend interface's view of the vertex manager (VideoCommon/GfxBackend.h) */
+extern "C" void gfx_vertex_manager_set_buffer(struct gfx_vertex_manager* self, uint8_t* base,
+                                              uint8_t* cur, uint8_t* end, uint16_t* indices)
+{
+  VertexManagerBase* const vm = reinterpret_cast<VertexManagerBase*>(self);
+  vm->m_base_buffer_pointer = base;
+  vm->m_cur_buffer_pointer = cur;
+  vm->m_end_buffer_pointer = end;
+  index_generator_start(&vm->m_index_generator, indices);
+}
+
+extern "C" void gfx_vertex_manager_invalidate_constants(void)
+{
+  VertexManagerBase::InvalidateConstants();
+}

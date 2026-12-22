@@ -26,6 +26,19 @@
 
 AbstractGfx* g_gfx = nullptr;
 
+/* The backend interface's view of what is bound (VideoCommon/GfxBackend.h) */
+extern "C" struct gfx_framebuffer** gfx_device_framebuffer(struct gfx_device* self)
+{
+  return reinterpret_cast<struct gfx_framebuffer**>(
+      &reinterpret_cast<AbstractGfx*>(self)->m_current_framebuffer);
+}
+
+extern "C" const struct gfx_pipeline** gfx_device_pipeline(struct gfx_device* self)
+{
+  return reinterpret_cast<const struct gfx_pipeline**>(
+      &reinterpret_cast<AbstractGfx*>(self)->m_current_pipeline);
+}
+
 /* The backend interface's structs are the classes' layout (VideoCommon/GfxBackend.h) */
 #define GFX_SAME(c, cm, g, gm) static_assert(offsetof(c, cm) == offsetof(g, gm), #c "." #cm)
 /* and the enums' values theirs */

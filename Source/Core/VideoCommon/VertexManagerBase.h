@@ -156,6 +156,10 @@ public:
   void OnEndFrame();
 
 protected:
+  /* what a backend's own buffers set (VideoCommon/GfxBackend.h) */
+  friend void ::gfx_vertex_manager_set_buffer(struct gfx_vertex_manager* self, uint8_t* base,
+                                              uint8_t* cur, uint8_t* end, uint16_t* indices);
+  friend void ::gfx_vertex_manager_invalidate_constants(void);
   bool m_texel_upload_waits = true;
   // When utility uniforms are used, the GX uniforms need to be re-written afterwards.
   static void InvalidateConstants();

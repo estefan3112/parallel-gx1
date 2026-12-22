@@ -7,8 +7,15 @@
 
 #include "VideoCommon/VideoBackendBase.h"
 
+class AbstractGfx;
+class FrameOutput;
+
 namespace DX12
 {
+/* Makes gfx (VideoCommon's) this backend's, drawing into output, and this backend the one
+ * VideoCommon calls */
+void InstallGfx(AbstractGfx* gfx, FrameOutput* output, float backbuffer_scale);
+
 class VideoBackend final : public VideoBackendBase
 {
 public:

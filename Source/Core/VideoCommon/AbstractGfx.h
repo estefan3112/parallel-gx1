@@ -216,6 +216,9 @@ public:
   void BaseOnConfigChanged(u32 changed_bits);
 
 protected:
+  /* kept by a backend that binds them itself too (VideoCommon/GfxBackend.h) */
+  friend struct gfx_framebuffer** ::gfx_device_framebuffer(struct gfx_device* self);
+  friend const struct gfx_pipeline** ::gfx_device_pipeline(struct gfx_device* self);
   AbstractFramebuffer* m_current_framebuffer = nullptr;
   const AbstractPipeline* m_current_pipeline = nullptr;
 

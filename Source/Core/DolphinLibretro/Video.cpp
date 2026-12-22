@@ -22,8 +22,6 @@
 #include "VideoBackends/D3D/D3DBoundingBox.h"
 #include "VideoBackends/D3D12/Common.h"
 #include "VideoBackends/D3D12/VideoBackend.h"
-#include "VideoBackends/D3D12/D3D12Gfx.h"
-#include "VideoBackends/D3D12/D3D12VertexManager.h"
 #endif
 
 #ifdef HAS_OPENGL
@@ -531,8 +529,10 @@ void ContextReset(void)
       return;
     }
 
-    AbstractGfx* const gfx = new DX12::Gfx(output, static_cast<float>(efbScale));
-    VertexManagerBase* const vertex_manager = new DX12::VertexManager();
+    /* VideoCommon's objects; the backend's part of them is its own (DX12Gfx.c) */
+    AbstractGfx* const gfx = new AbstractGfx();
+    DX12::InstallGfx(gfx, output, static_cast<float>(efbScale));
+    VertexManagerBase* const vertex_manager = new VertexManagerBase();
     /* the backend's part of these is its own (DX12Queries.c) */
     PerfQueryBase* const perf_query = new PerfQueryBase();
     BoundingBox* const bounding_box = new BoundingBox();

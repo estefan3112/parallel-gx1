@@ -8,7 +8,6 @@
 #include "VideoCommon/VideoBackendKind.h"
 #ifdef _WIN32
 #include "VideoBackends/D3D/D3DGfx.h"
-#include "VideoBackends/D3D12/D3D12Gfx.h"
 #endif
 #ifdef HAS_VULKAN
 #include "VideoBackends/Vulkan/CommandBufferManager.h"
@@ -608,7 +607,7 @@ void DX12Output::Publish(int kind, u32 index, dx12_texture* texture, u32 width, 
 
   dx12_texture_transition(texture, m_iface->required_state);
   fence_value = DX12::g_dx_context->GetCurrentFenceValue();
-  DX12::Gfx::GetInstance()->ExecuteCommandList(false);
+  dx12_execute(false);
   QueuePublish(&m_queue, kind, index, texture, width, height, fence_value);
 }
 
@@ -671,7 +670,7 @@ void DX12Output::KeepReadable()
   if (!m_v2 || !m_direct || m_direct->state == m_iface->required_state)
     return;
   dx12_texture_transition(m_direct, m_iface->required_state);
-  DX12::Gfx::GetInstance()->ExecuteCommandList(false);
+  dx12_execute(false);
 }
 
 void DX12Output::Hand(dx12_texture* texture, u32 width, u32 height)
@@ -680,7 +679,7 @@ void DX12Output::Hand(dx12_texture* texture, u32 width, u32 height)
 
   dx12_texture_transition(texture, m_iface->required_state);
   fence_value = DX12::g_dx_context->GetCurrentFenceValue();
-  DX12::Gfx::GetInstance()->ExecuteCommandList(false);
+  dx12_execute(false);
 
   if (m_v2)
   {

@@ -10,10 +10,24 @@
 
 #include "Core/ConfigManager.h"
 
+#include "Core/System.h"
 #include "VideoBackends/D3D12/Common.h"
-#include "VideoBackends/D3D12/D3D12Gfx.h"
-#include "VideoBackends/D3D12/D3D12VertexManager.h"
 #include "VideoBackends/D3D12/DX12Context.h"
+#include "VideoBackends/D3D12/DX12Gfx.h"
+#include "VideoBackends/D3D12/DX12Objects.h"
+#include "VideoBackends/D3D12/DX12Queries.h"
+#include "VideoBackends/D3D12/DX12Textures.h"
+#include "VideoBackends/D3DCommon/Shader.h"
+#include "VideoCommon/AbstractGfx.h"
+#include "VideoCommon/BoundingBox.h"
+#include "VideoCommon/ConstantManager.h"
+#include "VideoCommon/FrameOutput.h"
+#include "VideoCommon/GeometryShaderManager.h"
+#include "VideoCommon/PerfQueryBase.h"
+#include "VideoCommon/PixelShaderManager.h"
+#include "VideoCommon/RenderState.h"
+#include "VideoCommon/VertexManagerBase.h"
+#include "VideoCommon/VertexShaderManager.h"
 
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/ShaderCache.h"
@@ -113,9 +127,160 @@ void VideoBackend::Shutdown()
 {
   // Keep the debug runtime happy...
   if (g_gfx)
-    Gfx::GetInstance()->ExecuteCommandList(true);
+    dx12_execute(true);
 
   ShutdownShared();
   DXContext::Destroy();
+}
+}  // namespace DX12
+
+/* The calls this backend takes from VideoCommon (VideoCommon/GfxBackend.h): the device and
+ * vertex manager's own are C (DX12Gfx.c); what stays here compiles stages through the shared
+ * Direct3D shader code and deletes VideoCommon's objects. */
+static struct gfx_backend_ops s_gfx_ops;
+
+static_assert(sizeof(ShaderBinary) == sizeof(dx12_shader_binary));
+static_assert(offsetof(ShaderBinary, release) == offsetof(dx12_shader_binary, release));
+
+extern "C" {
+static struct gfx_shader* dx12_create_shader_from_source(struct gfx_device* self, uint32_t stage,
+                                                         struct shader_code* source,
+                                                         const char* name, size_t name_len)
+{
+  ShaderBinary bytecode;
+  (void)self;
+  if (!D3DCommon::Shader::CompileShader(DX12::g_dx_context->GetShaderModel(),
+                                        static_cast<ShaderStage>(stage),
+                                        reinterpret_cast<ShaderCode*>(source), &bytecode))
+    return nullptr;
+  return dx12_shader_from_bytecode(stage, reinterpret_cast<dx12_shader_binary*>(&bytecode), name,
+                                   name_len);
+}
+
+static struct gfx_shader* dx12_create_shader_from_build(struct gfx_device* self, uint32_t stage,
+                                                        shader_build_fn fn, const void* arg,
+                                                        const char* name, size_t name_len)
+{
+  ShaderBinary bytecode;
+  (void)self;
+  if (!D3DCommon::Shader::CompileBuild(DX12::g_dx_context->GetShaderModel(),
+                                       static_cast<ShaderStage>(stage), fn, arg, &bytecode))
+    return nullptr;
+  return dx12_shader_from_bytecode(stage, reinterpret_cast<dx12_shader_binary*>(&bytecode), name,
+                                   name_len);
+}
+
+/* VideoCommon's own objects, the backend's part of them released first */
+static void dx12_device_delete(struct gfx_device* self)
+{
+  dx12_gfx_release();
+  delete reinterpret_cast<AbstractGfx*>(self);
+}
+
+static void dx12_vertex_manager_delete(struct gfx_vertex_manager* self)
+{
+  dx12_vertex_manager_release();
+  delete reinterpret_cast<VertexManagerBase*>(self);
+}
+
+static void dx12_bounding_box_delete(struct gfx_bounding_box* self)
+{
+  dx12_bounding_box_release();
+  delete reinterpret_cast<BoundingBox*>(self);
+}
+
+static void dx12_perf_query_delete(struct gfx_perf_query* self)
+{
+  dx12_perf_query_release();
+  delete reinterpret_cast<PerfQueryBase*>(self);
+}
+
+/* What the queries take from VideoCommon (DX12Queries.h) */
+void dx12_efb_size(uint32_t* width, uint32_t* height, uint32_t* samples)
+{
+  *width = g_framebuffer_manager->GetEFBWidth();
+  *height = g_framebuffer_manager->GetEFBHeight();
+  *samples = g_ActiveConfig.iMultisamples;
+}
+
+/* The frame output, for the device (DX12Gfx.h) */
+struct gfx_framebuffer* dx12_output_acquire(void* output)
+{
+  return reinterpret_cast<struct gfx_framebuffer*>(static_cast<FrameOutput*>(output)->Acquire());
+}
+
+void dx12_output_present(void* output)
+{
+  static_cast<FrameOutput*>(output)->Present();
+}
+
+bool dx12_output_present_texture(void* output, const struct gfx_texture* texture, uint32_t width,
+                                 uint32_t height)
+{
+  return static_cast<FrameOutput*>(output)->PresentTexture(
+      reinterpret_cast<const AbstractTexture*>(texture), width, height);
+}
+
+bool dx12_output_is_texture_held(void* output, const struct gfx_texture* texture)
+{
+  return static_cast<FrameOutput*>(output)->IsTextureHeld(
+      reinterpret_cast<const AbstractTexture*>(texture));
+}
+
+void dx12_output_size(void* output, uint32_t* width, uint32_t* height)
+{
+  *width = static_cast<FrameOutput*>(output)->GetWidth();
+  *height = static_cast<FrameOutput*>(output)->GetHeight();
+}
+
+void dx12_output_delete(void* output)
+{
+  FrameOutputDelete(static_cast<FrameOutput*>(output));
+}
+}
+
+namespace DX12
+{
+void InstallGfx(AbstractGfx* gfx, FrameOutput* output, float backbuffer_scale)
+{
+  auto& system = Core::System::GetInstance();
+  auto& pixel = system.GetPixelShaderManager();
+  auto& vertex = system.GetVertexShaderManager();
+  auto& geometry = system.GetGeometryShaderManager();
+  const SamplerState point = RenderState::GetPointSamplerState();
+  struct dx12_gfx_links links;
+  struct gfx_backend_ops ops = gfx_default_ops;
+
+  links.pixel_lighting = &g_ActiveConfig.bEnablePixelLighting;
+  links.bbox = &g_ActiveConfig.bBBoxEnable;
+  links.prefer_vs_line_point_expand = &g_ActiveConfig.bPreferVSForLinePointExpansion;
+  links.supports_vs_line_point_expand = &g_backend_info.bSupportsVSLinePointExpand;
+  links.supports_geometry_shaders = &g_backend_info.bSupportsGeometryShaders;
+  links.supports_dynamic_vertex_loader = &g_backend_info.bSupportsDynamicVertexLoader;
+  links.pixel.data = &pixel.constants;
+  links.pixel.dirty = &pixel.dirty;
+  links.pixel.size = sizeof(pixel.constants);
+  links.vertex.data = &vertex.constants;
+  links.vertex.dirty = &vertex.dirty;
+  links.vertex.size = sizeof(vertex.constants);
+  links.geometry.data = &geometry.constants;
+  links.geometry.dirty = &geometry.dirty;
+  links.geometry.size = sizeof(geometry.constants);
+  links.point_sampler.tm0 = point.tm0.hex;
+  links.point_sampler.tm1 = point.tm1.hex;
+  links.null_srv = g_dx_context->GetNullSRVDescriptor().cpu_handle;
+  links.max_vertex_bytes = VertexManagerBase::MAXVBUFFERSIZE;
+  links.max_indices = VertexManagerBase::MAXIBUFFERSIZE;
+  dx12_gfx_init(reinterpret_cast<struct gfx_device*>(gfx), output, backbuffer_scale, &links);
+
+  dx12_gfx_fill_ops(&ops);
+  ops.create_shader_from_source = dx12_create_shader_from_source;
+  ops.create_shader_from_build = dx12_create_shader_from_build;
+  ops.device_delete = dx12_device_delete;
+  ops.vertex_manager_delete = dx12_vertex_manager_delete;
+  ops.bounding_box_delete = dx12_bounding_box_delete;
+  ops.perf_query_delete = dx12_perf_query_delete;
+  s_gfx_ops = ops;
+  g_gfx_ops = &s_gfx_ops;
 }
 }  // namespace DX12

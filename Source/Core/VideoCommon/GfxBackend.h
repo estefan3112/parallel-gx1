@@ -383,6 +383,17 @@ struct gfx_backend_ops
 /* The backend in use's, set before its objects are made; with none, the
  * defaults (gfx_default_ops), which do nothing or VideoCommon's own. */
 extern const struct gfx_backend_ops *g_gfx_ops;
+
+/* What VideoCommon records of what is bound, which a backend that binds
+ * it itself keeps up to date: the slots it is kept in */
+struct gfx_framebuffer **gfx_device_framebuffer(struct gfx_device *self);
+const struct gfx_pipeline **gfx_device_pipeline(struct gfx_device *self);
+/* Where the vertex manager writes vertices (base, cur, end) and indices,
+ * set by a backend's reset_buffer to its own memory */
+void gfx_vertex_manager_set_buffer(struct gfx_vertex_manager *self, uint8_t *base,
+      uint8_t *cur, uint8_t *end, uint16_t *indices);
+/* Marks every stage's constants to be uploaded again */
+void gfx_vertex_manager_invalidate_constants(void);
 extern const struct gfx_backend_ops gfx_default_ops;
 
 RETRO_END_DECLS

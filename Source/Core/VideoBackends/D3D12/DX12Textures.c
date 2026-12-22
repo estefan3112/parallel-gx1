@@ -23,6 +23,10 @@ static const GUID s_iid_resource =
    {0x696442be, 0xa72e, 0x4059, {0xbc, 0x79, 0x5b, 0x5c, 0x98, 0x04, 0x0f, 0xad}};
 
 ID3D12GraphicsCommandList *dx12_cmdlist;
+struct dx12_descriptor_allocator *dx12_descriptors;
+struct dx12_sampler_allocator *dx12_sampler_groups;
+ID3D12DescriptorHeap *dx12_gpu_heaps[2];
+struct dx12_sampler_heap *dx12_sampler_cache;
 
 /* A load lent to its writer: one at a time, as they all go through the
  * upload stream buffer */

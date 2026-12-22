@@ -22,6 +22,12 @@ RETRO_BEGIN_DECLS
 
 /* The command list being recorded, kept by the context */
 extern ID3D12GraphicsCommandList *dx12_cmdlist;
+/* Its shader-visible descriptor and sampler heaps, as it binds them,
+ * and the samplers made, all kept by the context too */
+extern struct dx12_descriptor_allocator *dx12_descriptors;
+extern struct dx12_sampler_allocator *dx12_sampler_groups;
+extern ID3D12DescriptorHeap *dx12_gpu_heaps[2];
+extern struct dx12_sampler_heap *dx12_sampler_cache;
 
 /* What the context and the backend's Gfx give these */
 enum dx12_heap_kind

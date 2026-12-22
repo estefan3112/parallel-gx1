@@ -11,39 +11,13 @@
 
 #include "VideoBackends/D3D12/Common.h"
 #include "VideoBackends/D3D12/DX12Heaps.h"
+#include "VideoBackends/D3D12/DX12Objects.h"
 #include "VideoBackends/D3D12/DX12Textures.h"
 
 struct IDXGIFactory;
 
 namespace DX12
 {
-// Vertex/Pixel shader root parameters
-enum ROOT_PARAMETER
-{
-  ROOT_PARAMETER_PS_CBV,
-  ROOT_PARAMETER_PS_SRV,
-  ROOT_PARAMETER_PS_SAMPLERS,
-  ROOT_PARAMETER_VS_CBV,
-  ROOT_PARAMETER_VS_CBV2,
-  ROOT_PARAMETER_VS_CUS_CBV,
-  ROOT_PARAMETER_GS_CBV,
-  ROOT_PARAMETER_VS_SRV,
-  ROOT_PARAMETER_BASE_VERTEX_CONSTANT,
-  ROOT_PARAMETER_PS_CUS_CBV,
-  ROOT_PARAMETER_PS_UAV_OR_CBV2,
-  ROOT_PARAMETER_PS_CBV2,  // ROOT_PARAMETER_PS_UAV_OR_CBV2 if bbox is not enabled
-  NUM_ROOT_PARAMETERS
-};
-// Compute shader root parameters
-enum CS_ROOT_PARAMETERS
-{
-  CS_ROOT_PARAMETER_CBV,
-  CS_ROOT_PARAMETER_SRV,
-  CS_ROOT_PARAMETER_SAMPLERS,
-  CS_ROOT_PARAMETER_UAV,
-  NUM_CS_ROOT_PARAMETERS,
-};
-
 class DXContext
 {
 public:
@@ -61,25 +35,12 @@ public:
 
   // Returns the current command list, commands can be recorded directly.
   ID3D12GraphicsCommandList* GetCommandList() const { return dx12_cmdlist; }
-  dx12_descriptor_allocator* GetDescriptorAllocator()
-  {
-    return &m_command_lists[m_current_command_list].descriptor_allocator;
-  }
-  dx12_sampler_allocator* GetSamplerAllocator()
-  {
-    return &m_command_lists[m_current_command_list].sampler_allocator;
-  }
 
   // Descriptor manager access.
   dx12_descriptor_heap* GetDescriptorHeapManager() { return &m_descriptor_heap_manager; }
   dx12_descriptor_heap* GetRTVHeapManager() { return &m_rtv_heap_manager; }
   dx12_descriptor_heap* GetDSVHeapManager() { return &m_dsv_heap_manager; }
   dx12_sampler_heap* GetSamplerHeapManager() { return &m_sampler_heap_manager; }
-  ID3D12DescriptorHeap* const* GetGPUDescriptorHeaps() const { return m_gpu_descriptor_heaps; }
-  u32 GetGPUDescriptorHeapCount() const
-  {
-    return static_cast<u32>(ARRAY_SIZE(m_gpu_descriptor_heaps));
-  }
   const dx12_descriptor_handle& GetNullSRVDescriptor() const { return m_null_srv_descriptor; }
 
   // Root signature access.
@@ -194,7 +155,6 @@ private:
   dx12_descriptor_heap m_rtv_heap_manager = {};
   dx12_descriptor_heap m_dsv_heap_manager = {};
   dx12_sampler_heap m_sampler_heap_manager = {};
-  ID3D12DescriptorHeap* m_gpu_descriptor_heaps[2] = {};
   dx12_descriptor_handle m_null_srv_descriptor = {};
   D3D_FEATURE_LEVEL m_feature_level = D3D_FEATURE_LEVEL_11_0;
   unsigned m_shader_model = 50;

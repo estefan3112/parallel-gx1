@@ -17,6 +17,7 @@
 #include "Common/StringUtil.h"
 
 #include "VideoBackends/D3D12/Common.h"
+#include "VideoBackends/D3D12/DX12Gfx.h"
 #include "VideoBackends/D3D12/DX12Objects.h"
 #include "VideoBackends/D3D12/DX12Textures.h"
 #include "VideoBackends/D3DCommon/D3DFormat.h"
@@ -52,6 +53,11 @@ DXContext::~DXContext()
   }
   dx12_stream_buffer_destroy(&m_texture_upload_buffer);
   dx12_cmdlist = nullptr;
+  dx12_descriptors = nullptr;
+  dx12_sampler_groups = nullptr;
+  dx12_sampler_cache = nullptr;
+  dx12_gpu_heaps[0] = nullptr;
+  dx12_gpu_heaps[1] = nullptr;
   dx12_sampler_heap_destroy(&m_sampler_heap_manager);
   dx12_descriptor_heap_destroy(&m_dsv_heap_manager);
   dx12_descriptor_heap_destroy(&m_rtv_heap_manager);
@@ -142,7 +148,8 @@ bool DXContext::CreateDescriptorHeaps()
     return false;
   }
 
-  m_gpu_descriptor_heaps[1] = m_sampler_heap_manager.heap;
+  dx12_gpu_heaps[1] = m_sampler_heap_manager.heap;
+  dx12_sampler_cache = &m_sampler_heap_manager;
 
   // Allocate null SRV descriptor for unbound textures.
   constexpr D3D12_SHADER_RESOURCE_VIEW_DESC null_srv_desc = {
@@ -388,8 +395,10 @@ void DXContext::MoveToNextCommandList()
   res.descriptor_allocator.current_offset = 0;
   if (dx12_sampler_allocator_should_reset(&res.sampler_allocator))
     dx12_sampler_allocator_reset(&res.sampler_allocator);
-  m_gpu_descriptor_heaps[0] = res.descriptor_allocator.heap;
-  m_gpu_descriptor_heaps[1] = res.sampler_allocator.base.heap;
+  dx12_gpu_heaps[0] = res.descriptor_allocator.heap;
+  dx12_gpu_heaps[1] = res.sampler_allocator.base.heap;
+  dx12_descriptors = &res.descriptor_allocator;
+  dx12_sampler_groups = &res.sampler_allocator;
   res.ready_fence_value = dx12_fence.current;
   dx12_cmdlist = res.command_list.Get();
 }
@@ -615,6 +624,21 @@ void dx12_defer_resource(ID3D12Resource* resource)
 void dx12_defer_descriptor(dx12_descriptor_heap* heap, uint32_t index)
 {
   DX12::g_dx_context->DeferDescriptorDestruction(heap, index);
+}
+
+void dx12_context_execute(bool wait)
+{
+  DX12::g_dx_context->ExecuteCommandList(wait);
+}
+
+void dx12_reset_sampler_allocators(void)
+{
+  DX12::g_dx_context->ResetSamplerAllocators();
+}
+
+void dx12_recreate_gx_root_signature(void)
+{
+  DX12::g_dx_context->RecreateGXRootSignature();
 }
 
 ID3D12RootSignature* dx12_root_signature(enum dx12_root which)

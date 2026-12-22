@@ -30,6 +30,35 @@ enum dx12_root
 
 ID3D12RootSignature *dx12_root_signature(enum dx12_root which);
 
+/* The draw root signature's parameters */
+enum dx12_root_parameter
+{
+   ROOT_PARAMETER_PS_CBV = 0,
+   ROOT_PARAMETER_PS_SRV,
+   ROOT_PARAMETER_PS_SAMPLERS,
+   ROOT_PARAMETER_VS_CBV,
+   ROOT_PARAMETER_VS_CBV2,
+   ROOT_PARAMETER_VS_CUS_CBV,
+   ROOT_PARAMETER_GS_CBV,
+   ROOT_PARAMETER_VS_SRV,
+   ROOT_PARAMETER_BASE_VERTEX_CONSTANT,
+   ROOT_PARAMETER_PS_CUS_CBV,
+   ROOT_PARAMETER_PS_UAV_OR_CBV2,
+   /* where the bounding box is off, ROOT_PARAMETER_PS_UAV_OR_CBV2 */
+   ROOT_PARAMETER_PS_CBV2,
+   NUM_ROOT_PARAMETERS
+};
+
+/* The compute root signature's */
+enum dx12_cs_root_parameter
+{
+   CS_ROOT_PARAMETER_CBV = 0,
+   CS_ROOT_PARAMETER_SRV,
+   CS_ROOT_PARAMETER_SAMPLERS,
+   CS_ROOT_PARAMETER_UAV,
+   NUM_CS_ROOT_PARAMETERS
+};
+
 /* A stage's code, as ShaderBinary is laid out: the block it lives in,
  * given back with release (free() where NULL), and the code within it */
 struct dx12_shader_binary
