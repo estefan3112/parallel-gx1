@@ -631,7 +631,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Boot.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Host.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Input.cpp \
-	$(CORE_DIR)/Source/Core/DolphinLibretro/Log.cpp \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/Log.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Main.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Video.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Output.cpp \

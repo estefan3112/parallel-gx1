@@ -104,7 +104,6 @@ static bool s_refresh_rate_settled = false;
 // The rate the frontend paces by: what it was last given with the AV info
 static double s_frontend_fps = 0.0;
 extern void reload_cheats_from_ini();
-extern unsigned msg_interface_version;
 
 // Dolphin stretches its picture over the frame and the frontend gets the
 // Aspect Ratio mode's ratio, so the picture is not scaled twice; Stretch and
@@ -225,7 +224,7 @@ void retro_init(void)
   Libretro::environ_cb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &xrgb888);
 
   Libretro::environ_cb(RETRO_ENVIRONMENT_GET_MESSAGE_INTERFACE_VERSION,
-    &Libretro::msg_interface_version);
+                       &libretro_msg_interface_version);
 
   http_service_init();
   Libretro::InitDiskControlInterface();
@@ -397,8 +396,8 @@ void retro_run(void)
     if (!g_vertex_manager)
     {
       ERROR_LOG(BOOT, "The video backend failed to initialize; not booting.");
-      Libretro::Log::DoLogFrontEnd(RETRO_LOG_ERROR,
-                                   "The video driver failed to initialize; see the log.", 5000);
+      libretro_log_frontend(RETRO_LOG_ERROR, "The video driver failed to initialize; see the log.",
+                            5000);
       Libretro::environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
       return;
     }
@@ -430,7 +429,7 @@ void retro_run(void)
     if (Core::GetState(system) == Core::State::Uninitialized)
     {
       ERROR_LOG(BOOT, "The boot failed; not running.");
-      Libretro::Log::DoLogFrontEnd(RETRO_LOG_ERROR, "The boot failed; see the log.", 5000);
+      libretro_log_frontend(RETRO_LOG_ERROR, "The boot failed; see the log.", 5000);
       Libretro::environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
       return;
     }

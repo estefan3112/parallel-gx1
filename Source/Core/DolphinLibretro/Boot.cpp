@@ -479,7 +479,7 @@ bool retro_load_game(const struct retro_game_info* game)
       Libretro::environ_cb(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &save_dir);
       if (gbp_hle_load(game->path, system_dir, save_dir))
         return true;
-      Libretro::Log::DoLogFrontEnd(RETRO_LOG_ERROR, "Game Boy Player: the ROM cannot run", 5000);
+      libretro_log_frontend(RETRO_LOG_ERROR, "Game Boy Player: the ROM cannot run", 5000);
       return false;
     }
     Libretro::GBPlayer_rom_path = game->path;
@@ -573,7 +573,7 @@ bool retro_load_game(const struct retro_game_info* game)
     if (common_file_exists(gba_bios.c_str()))
       common_file_set_user_path(F_GBABIOS_IDX, gba_bios.c_str());
   }
-  Libretro::Log::Init();
+  libretro_log_init();
 
   if (Libretro::GBPlayer_active)
   {
@@ -605,7 +605,7 @@ bool retro_load_game(const struct retro_game_info* game)
 
     if (Libretro::GetOption<bool>(retroarch_core::ENABLE_LOG_POPUPS,
                             /*def=*/false))
-      Libretro::Log::LogFrontEnd(style, caption, text, 2000);
+      libretro_log_frontend_alert(style, caption, text, 2000);
     return true; // Always "continue"
   });
 
@@ -627,7 +627,7 @@ bool retro_load_game(const struct retro_game_info* game)
         "Restart core to take effect.";
 #endif
 
-    Libretro::Log::LogFrontEnd(Common::Log::LogLevel::LERROR, missing_core_files_msg, 10000);
+    libretro_log_frontend_level(COMMON_LOG_LERROR, missing_core_files_msg, 10000);
 
     ERROR_LOG(BOOT, "%s", missing_core_files_msg);
   }
