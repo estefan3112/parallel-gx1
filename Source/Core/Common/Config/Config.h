@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include <limits>
 #include <memory>
 #include <string>
 
@@ -15,11 +14,11 @@ namespace Config
 {
 struct ConfigChangedCallbackID
 {
-  size_t id = std::numeric_limits<size_t>::max();
+  size_t id = COMMON_CONFIG_NO_CALLBACK;
 
   bool operator==(const ConfigChangedCallbackID&) const = default;
   // whether it names a callback: a default one names none
-  bool IsSet() const { return id != std::numeric_limits<size_t>::max(); }
+  bool IsSet() const { return id != COMMON_CONFIG_NO_CALLBACK; }
 };
 
 // called as func(user)
@@ -27,46 +26,108 @@ using ConfigChangedCallback = void (*)(void* user);
 
 // Layer management
 // takes loader
-void AddLayer(ConfigLayerLoader* loader);
+inline void AddLayer(ConfigLayerLoader* loader)
+{
+  common_config_add_layer(loader->GetCLoader());
+}
 
 // The layer of a type, kept alive while this is in scope; nullptr when there is none
 class LayerAccess
 {
 public:
-  explicit LayerAccess(LayerType type);
-  ~LayerAccess();
+  explicit LayerAccess(LayerType type)
+      : m_c_layer(common_config_enter_layer(static_cast<int>(type))), m_view(m_c_layer),
+        layer(m_c_layer ? &m_view : nullptr)
+  {
+  }
+  ~LayerAccess() { common_config_exit_layer(); }
   LayerAccess(const LayerAccess&) = delete;
   LayerAccess& operator=(const LayerAccess&) = delete;
 
+private:
+  config_layer_t* const m_c_layer;
+  Layer m_view;
+
+public:
   Layer* const layer;
 };
-void RemoveLayer(LayerType layer);
+
+inline void RemoveLayer(LayerType layer)
+{
+  common_config_remove_layer(static_cast<int>(layer));
+}
 
 // Returns an ID that should be passed to RemoveConfigChangedCallback() when the callback is no
 // longer needed. The callback may be called from any thread.
-[[nodiscard]] ConfigChangedCallbackID AddConfigChangedCallback(ConfigChangedCallback func,
-                                                               void* user);
-void RemoveConfigChangedCallback(ConfigChangedCallbackID callback_id);
-void OnConfigChanged();
+[[nodiscard]] inline ConfigChangedCallbackID AddConfigChangedCallback(ConfigChangedCallback func,
+                                                                      void* user)
+{
+  return ConfigChangedCallbackID{common_config_add_callback(func, user)};
+}
+inline void RemoveConfigChangedCallback(ConfigChangedCallbackID callback_id)
+{
+  common_config_remove_callback(callback_id.id);
+}
+inline void OnConfigChanged()
+{
+  common_config_on_changed();
+}
 
 // Returns the number of times the config has changed in the current execution of the program
-u64 GetConfigVersion();
+inline u64 GetConfigVersion()
+{
+  return common_config_version();
+}
 
 // Explicit load and save of layers
-void Load();
-void Save();
+inline void Load()
+{
+  common_config_load();
+}
+inline void Save()
+{
+  common_config_save();
+}
 
-void Init();
-void Shutdown();
-void ClearCurrentRunLayer();
+inline void Init()
+{
+  common_config_init();
+}
+inline void Shutdown()
+{
+  common_config_shutdown();
+}
+inline void ClearCurrentRunLayer()
+{
+  common_config_clear_current_run_layer();
+}
 
-const char* GetSystemName(System system);
+inline const char* GetSystemName(System system)
+{
+  return common_config_system_name(static_cast<int>(system));
+}
 // The system with this name into *system; false when there is none
-bool GetSystemFromName(const char* name, System* system);
-LayerType GetActiveLayerForConfig(const Location&);
+inline bool GetSystemFromName(const char* name, System* system)
+{
+  int value;
+  if (!common_config_system_from_name(name, &value))
+    return false;
+  *system = static_cast<System>(value);
+  return true;
+}
+inline LayerType GetActiveLayerForConfig(const Location& location)
+{
+  return static_cast<LayerType>(common_config_active_layer(static_cast<int>(location.system),
+                                                           location.section, location.key));
+}
 
 // False when no layer has a value there
-bool GetAsString(const Location& location, std::string* out);
+inline bool GetAsString(const Location& location, std::string* out)
+{
+  return common_config_get(
+      static_cast<int>(location.system), location.section, location.key,
+      [](void* user, const char* value) { *static_cast<std::string*>(user) = value; }, out);
+}
 
 template <typename T>
 T Get(LayerType layer, const Info<T>& info)
@@ -170,8 +231,8 @@ void DeleteKey(LayerType layer, const Info<T>& info)
 class ConfigChangeCallbackGuard
 {
 public:
-  ConfigChangeCallbackGuard();
-  ~ConfigChangeCallbackGuard();
+  ConfigChangeCallbackGuard() { common_config_guard_begin(); }
+  ~ConfigChangeCallbackGuard() { common_config_guard_end(); }
 
   ConfigChangeCallbackGuard(const ConfigChangeCallbackGuard&) = delete;
   ConfigChangeCallbackGuard& operator=(const ConfigChangeCallbackGuard&) = delete;

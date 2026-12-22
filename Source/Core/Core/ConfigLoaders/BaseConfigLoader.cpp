@@ -60,9 +60,13 @@ void TransferSYSCONFControlFromGuest(WriteBackChangedValues write_back_changed_v
   // non-base layer, and restore only the overridden settings.
 
   // This layer contains the new SYSCONF settings (including any temporary settings).
-  Config::Layer temp_layer(Config::LayerType::Base);
-  // Use a separate loader so the temp layer doesn't automatically save
-  GenerateBaseConfigLoader()->Load(&temp_layer);
+  // A layer of its own, outside the store: it loads through a loader of its own and, with
+  // nothing set on it afterwards, saves nothing when it goes
+  config_layer_t* const temp_c_layer =
+      common_config_layer_new(CONFIG_LAYER_BASE, GenerateBaseConfigLoader()->GetCLoader());
+  if (!temp_c_layer)
+    return;
+  Config::Layer temp_layer(temp_c_layer);
 
   for (const auto& setting : Config::SYSCONF_SETTINGS)
   {
@@ -75,6 +79,7 @@ void TransferSYSCONFControlFromGuest(WriteBackChangedValues write_back_changed_v
         },
         setting.config_info);
   }
+  common_config_layer_free(temp_c_layer);
 
   SaveToSYSCONF(Config::LayerType::Base, SkipIfControlledByGuest::No);
 }
@@ -198,7 +203,8 @@ public:
     for (u32 entry_index = 0; entry_index < layer->GetEntryCount(); entry_index++)
     {
       const Config::LayerEntry& entry = entries[entry_index];
-      const Config::Location location{entry.system, entry.section, entry.key};
+      const Config::Location location{static_cast<Config::System>(entry.system), entry.section,
+                                      entry.key};
       const char* const value = entry.value;
 
       // Done by SaveToSYSCONF

@@ -136,39 +136,63 @@ class Info;
 class Layer;
 
 // A key a layer has seen, with its value, or none once deleted. The strings are owned.
-struct LayerEntry
-{
-  System system;
-  char* section;
-  char* key;
-  char* value;  // null once the key is deleted
-};
+using LayerEntry = config_layer_entry_t;
 
+// Fills a layer from where it lives and writes it back; a layer takes it
 class ConfigLayerLoader
 {
 public:
-  explicit ConfigLayerLoader(LayerType layer);
-  virtual ~ConfigLayerLoader();
+  explicit ConfigLayerLoader(LayerType layer)
+      : m_bridge{{LoadLayer, SaveLayer, FreeLoader, static_cast<int>(layer)}, this}
+  {
+  }
+  virtual ~ConfigLayerLoader() = default;
+  ConfigLayerLoader(const ConfigLayerLoader&) = delete;
+  ConfigLayerLoader& operator=(const ConfigLayerLoader&) = delete;
+
   virtual void Load(Layer* config_layer) = 0;
   virtual void Save(Layer* config_layer) = 0;
 
-  LayerType GetLayer() const;
+  LayerType GetLayer() const { return static_cast<LayerType>(m_bridge.loader.layer); }
+  // What the C store takes
+  config_layer_loader_t* GetCLoader() { return &m_bridge.loader; }
 
 private:
-  const LayerType m_layer;
+  // The C loader first, so a pointer to it is one to the whole
+  struct Bridge
+  {
+    config_layer_loader_t loader;
+    ConfigLayerLoader* self;
+  };
+
+  static ConfigLayerLoader* FromC(config_layer_loader_t* loader)
+  {
+    return reinterpret_cast<Bridge*>(loader)->self;
+  }
+  static void LoadLayer(config_layer_loader_t* loader, config_layer_t* layer);
+  static void SaveLayer(config_layer_loader_t* loader, config_layer_t* layer);
+  static void FreeLoader(config_layer_loader_t* loader) { delete FromC(loader); }
+
+  Bridge m_bridge;
 };
 
+// A layer of the store, not owned
 class Layer final
 {
 public:
-  explicit Layer(LayerType layer);
-  // takes loader
-  explicit Layer(ConfigLayerLoader* loader);
-  ~Layer();
+  explicit Layer(config_layer_t* layer) : m_layer(layer) {}
 
   // Convenience functions
-  bool Exists(const Location& location) const;
-  bool DeleteKey(const Location& location);
+  bool Exists(const Location& location) const
+  {
+    return common_config_layer_exists(m_layer, static_cast<int>(location.system), location.section,
+                                      location.key);
+  }
+  bool DeleteKey(const Location& location)
+  {
+    return common_config_layer_delete(m_layer, static_cast<int>(location.system), location.section,
+                                      location.key);
+  }
 
   template <typename T>
   T Get(const Info<T>& config_info) const
@@ -181,10 +205,9 @@ public:
   template <typename T>
   bool Get(const Location& location, T* out) const
   {
-    const LayerEntry* const entry = FindEntry(location);
-    if (!entry || !entry->value)
-      return false;
-    return detail::TryParse(entry->value, out);
+    const char* const value = common_config_layer_get(m_layer, static_cast<int>(location.system),
+                                                      location.section, location.key);
+    return value && detail::TryParse(value, out);
   }
 
   template <typename T>
@@ -216,29 +239,37 @@ public:
   }
 
   // Whether the value changed
-  bool Set(const Location& location, const char* new_value);
+  bool Set(const Location& location, const char* new_value)
+  {
+    return common_config_layer_set(m_layer, static_cast<int>(location.system), location.section,
+                                   location.key, new_value);
+  }
 
-  void MarkAsDirty() { m_is_dirty = true; }
+  void MarkAsDirty() { common_config_layer_mark_dirty(m_layer); }
 
   // Explicit load and save of layers
-  void Load();
-  void Save();
+  void Load() { common_config_layer_load(m_layer); }
+  void Save() { common_config_layer_save(m_layer); }
 
-  LayerType GetLayer() const;
+  LayerType GetLayer() const { return static_cast<LayerType>(common_config_layer_type(m_layer)); }
+
   // The keys the layer has seen, sorted by system, then section and key ignoring case
-  const LayerEntry* GetEntries() const { return m_entries; }
-  u32 GetEntryCount() const { return m_entry_count; }
+  const LayerEntry* GetEntries() const { return common_config_layer_entries(m_layer); }
+  u32 GetEntryCount() const { return common_config_layer_entry_count(m_layer); }
 
 private:
-  // Where the entry for location is, or would be put; *found tells which
-  u32 LowerBound(const Location& location, bool* found) const;
-  const LayerEntry* FindEntry(const Location& location) const;
-
-  bool m_is_dirty = false;
-  LayerEntry* m_entries = nullptr;
-  u32 m_entry_count = 0;
-  u32 m_entry_capacity = 0;
-  const LayerType m_layer;
-  ConfigLayerLoader* m_loader = nullptr;  // owned
+  config_layer_t* const m_layer;
 };
+
+inline void ConfigLayerLoader::LoadLayer(config_layer_loader_t* loader, config_layer_t* layer)
+{
+  Layer view(layer);
+  FromC(loader)->Load(&view);
+}
+
+inline void ConfigLayerLoader::SaveLayer(config_layer_loader_t* loader, config_layer_t* layer)
+{
+  Layer view(layer);
+  FromC(loader)->Save(&view);
+}
 }  // namespace Config

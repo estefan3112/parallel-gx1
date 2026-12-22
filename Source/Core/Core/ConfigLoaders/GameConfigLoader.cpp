@@ -332,7 +332,8 @@ void INIGameConfigLayerLoader::Save(Config::Layer* layer)
   for (u32 entry_index = 0; entry_index < layer->GetEntryCount(); entry_index++)
   {
     const Config::LayerEntry& entry = entries[entry_index];
-    const Config::Location location{entry.system, entry.section, entry.key};
+    const Config::Location location{static_cast<Config::System>(entry.system), entry.section,
+                                    entry.key};
     const char* const value = entry.value;
     if (!IsSettingSaveable(location) || location.system == Config::System::Session)
       continue;

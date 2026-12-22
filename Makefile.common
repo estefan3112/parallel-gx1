@@ -442,9 +442,8 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/GeckoCodeHandler.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/GBPlayerHLE.c
 DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Common/Config/Config.cpp \
-	$(CORE_DIR)/Source/Core/Common/Config/ConfigInfo.cpp \
-	$(CORE_DIR)/Source/Core/Common/Config/Layer.cpp \
+	$(CORE_DIR)/Source/Core/Common/Config/Config.c \
+	$(CORE_DIR)/Source/Core/Common/Config/Layer.c \
 	$(CORE_DIR)/Source/Core/Common/FloatUtils.c \
 	$(CORE_DIR)/Source/Core/Common/Logging/FileListener.c \
 	$(CORE_DIR)/Source/Core/Common/Logging/LogManager.cpp \

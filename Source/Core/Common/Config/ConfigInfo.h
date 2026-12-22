@@ -8,6 +8,7 @@
 #include <type_traits>
 #include <utility>
 
+#include "Common/CommonFuncs.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/Enums.h"
 #include "Common/Quiesce.h"
@@ -23,8 +24,12 @@ struct Location
   const char* section = "";
   const char* key = "";
 
-  bool operator==(const Location& other) const;
-  bool operator<(const Location& other) const;
+  // The same setting: sections and keys ignore case
+  bool operator==(const Location& other) const
+  {
+    return system == other.system && strcasecmp(section, other.section) == 0 &&
+           strcasecmp(key, other.key) == 0;
+  }
 };
 
 template <typename T>
@@ -37,7 +42,10 @@ struct CachedValue
 namespace detail
 {
 // Guards the cached values of Infos too wide for one atomic word.
-quiesce_t* InfoQuiesce();
+inline quiesce_t* InfoQuiesce()
+{
+  return common_config_info_quiesce();
+}
 
 // Small trivially copyable values share one 64-bit word with their config version, so a
 // read is one load and an update one CAS.
