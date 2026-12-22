@@ -463,7 +463,7 @@ static bool dx12_create_descriptor_heaps(void)
          || !dx12_sampler_heap_create(&s_ctx->sampler_heap, device, DX12_MAX_SAMPLERS))
       return false;
 
-   dx12_gpu_heaps[1]  = s_ctx->sampler_heap.heap;
+   /* where samplers are made, to be copied into the lists' own heaps */
    dx12_sampler_cache = &s_ctx->sampler_heap;
 
    /* what unbound textures read */
@@ -645,7 +645,7 @@ bool dx12_context_create_resources(void)
       dx12_context_alert("Failed to create texture upload buffer");
       return false;
    }
-   return dx12_create_command_lists();
+   return true;
 }
 
 void dx12_context_destroy(void)

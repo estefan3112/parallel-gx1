@@ -34,8 +34,7 @@ struct dx12_context_config
  * and command lists made, the rest left to dx12_context_create_resources */
 bool dx12_context_create(ID3D12Device *device, ID3D12CommandQueue *queue,
       const struct dx12_context_config *config);
-/* The descriptor heaps, root signatures, upload buffer and (again) the
- * command lists */
+/* The descriptor heaps, root signatures and upload buffer */
 bool dx12_context_create_resources(void);
 /* NULL is let be */
 void dx12_context_destroy(void);
