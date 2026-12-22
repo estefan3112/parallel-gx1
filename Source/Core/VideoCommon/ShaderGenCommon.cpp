@@ -81,6 +81,9 @@ ShaderHostConfig ShaderHostConfig::GetCurrent()
   bits.backend_vs_point_line_expand = g_ActiveConfig.UseVSForLinePointExpand();
   bits.backend_gl_layer_in_fs = g_backend_info.bSupportsGLLayerInFS;
   bits.above_native = g_ActiveConfig.iEFBScale != 1;
+  /* (the varyings go through the geometry shaders' block) */
+  bits.motion_vectors = g_ActiveConfig.bMotionVectors && g_backend_info.bSupportsMotionVectors &&
+                        g_backend_info.bSupportsGeometryShaders;
   return bits;
 }
 
@@ -171,6 +174,7 @@ void BuildVSOutputLayout(const struct shader_build* sb, u32 texgens,
     l->quals[n++] = quals;                                                                         \
   } while (0)
   l->clipDist0 = l->clipDist1 = l->clipPos = l->Normal = l->WorldPos = -1;
+  l->mvCur = l->mvPrev = -1;
   l->texgens = texgens;
   VS_OUT_MEMBER(pos, sb->f[4], "pos");
   VS_OUT_MEMBER(colors_0, sb->f[4], "colors_0");
@@ -194,8 +198,26 @@ void BuildVSOutputLayout(const struct shader_build* sb, u32 texgens,
     VS_OUT_MEMBER(Normal, sb->f[3], "Normal");
     VS_OUT_MEMBER(WorldPos, sb->f[3], "WorldPos");
   }
+  if (host_config.motion_vectors)
+  {
+    VS_OUT_MEMBER(mvCur, sb->f[4], "mvCur");
+    VS_OUT_MEMBER(mvPrev, sb->f[4], "mvPrev");
+  }
 #undef VS_OUT_MEMBER
   l->n = n;
+}
+
+void BuildMotionVectorBlock(const struct shader_build* sb, u32 rows, struct rslc_var** mv)
+{
+  static const char* const names[2] = {"mv_scale", "mv_prev"};
+  const struct rslc_type* types[2];
+  struct rslc_b_quals q;
+  types[0] = sb->f[4];
+  types[1] = rslc_b_array(sb->b, sb->f[4], rows);
+  rslc_b_quals_init(&q);
+  /* (Vulkan's binding 4, after the GS block's 3; Direct3D's b5, after the base vertex's b4) */
+  sb_ubo(sb, &q, sb->api == SHADER_BUILD_D3D ? 6 : 5);
+  rslc_b_block_q(sb->b, &q, "MVBlock", nullptr, types, names, 2, mv);
 }
 
 unsigned BuildInterpolationQuals(bool msaa, bool ssaa)
@@ -229,6 +251,11 @@ void BuildAssignVSOutputMembers(const struct shader_build* sb, const struct vs_o
   {
     VS_OUT_ASSIGN(l->clipDist0);
     VS_OUT_ASSIGN(l->clipDist1);
+  }
+  if (host_config.motion_vectors)
+  {
+    VS_OUT_ASSIGN(l->mvCur);
+    VS_OUT_ASSIGN(l->mvPrev);
   }
 #undef VS_OUT_ASSIGN
 }

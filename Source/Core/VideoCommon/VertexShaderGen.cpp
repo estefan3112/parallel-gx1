@@ -131,6 +131,7 @@ struct vs_build
   APIType api_type;
   bool expand;
   struct rslc_var* u[SU_COUNT];
+  struct rslc_var* mv[2];
   struct rslc_var* gs[4];
   struct rslc_var* base_vertex;
   struct rslc_var* input_buffer;
@@ -581,6 +582,9 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
   sb_ubo(sb, &q, 2);
   n = BuildShaderUniforms(sb, light, types, names, 0);
   rslc_b_block_q(sb->b, &q, "VSBlock", nullptr, types, names, n, v.u);
+  if (host_config.motion_vectors)
+    BuildMotionVectorBlock(
+        sb, (components & VB_HAS_POSMTXIDX) != 0 ? MV_BLOCK_ROWS : MV_BLOCK_SHORT_ROWS, v.mv);
 
   if (v.expand)
   {
@@ -1029,6 +1033,46 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
                      VOUT(VOUT_POSITION));
     sb_set(sb, O(plain.pos), sb_con(sb, sb->f[4], 4, d[0], d[1], d[2], d[3]));
   }
+  struct rslc_var* prev_clip = nullptr;
+  if (host_config.motion_vectors)
+  {
+    // Where the vertex was: its position through the matrices the matched draw of the frame
+    // before had (mv_prev: projection, position matrix rows, XF's rows), the same way
+    // dolphin_position_matrix and the projection take it now
+    struct rslc_var *prev_matrix, *prev_view;
+    uint32_t pd[4];
+#define MVP(row) sb_idx(sb, sb_ref(sb, v.mv[1]), (row))
+    prev_matrix = rslc_b_local(sb->b, "prev_matrix", rslc_b_mat(sb->b, 3, 4), 0, false);
+    if ((components & VB_HAS_POSMTXIDX) != 0)
+    {
+      struct rslc_var* posidx = vb_posidx(&v);
+      for (k = 0; k < 3; k++)
+        sb_set(sb, sb_idx(sb, sb_ref(sb, prev_matrix), sb_i(sb, static_cast<int32_t>(k))),
+               MVP(sb_bin(sb, RSLC_B_ADD, vb_plus(sb, posidx, static_cast<int>(k)),
+                          sb_i(sb, MV_BLOCK_SHORT_ROWS))));
+    }
+    else
+    {
+      for (k = 0; k < 3; k++)
+        sb_set(sb, sb_idx(sb, sb_ref(sb, prev_matrix), sb_i(sb, static_cast<int32_t>(k))),
+               MVP(sb_i(sb, 4 + static_cast<int32_t>(k))));
+    }
+    prev_view = rslc_b_local(
+        sb->b, "prev_view", sb->f[4],
+        sb_con(sb, sb->f[4], 2,
+               sb_bin(sb, RSLC_B_MUL, vb_mem(&v, vin, VIN_POSITION), sb_ref(sb, prev_matrix)),
+               sb_f(sb, 1.0)),
+        false);
+    for (k = 0; k < 4; k++)
+      pd[k] = sb_call(sb, "dot", 2, MVP(sb_i(sb, static_cast<int32_t>(k))), sb_ref(sb, prev_view));
+    prev_clip = rslc_b_local(sb->b, "prev_clip", sb->f[4],
+                             sb_con(sb, sb->f[4], 4, pd[0], pd[1], pd[2], pd[3]), false);
+#undef MVP
+  }
+  // the position before a line or point is widened: the widening moves the frame before's too
+  struct rslc_var* unexpanded = nullptr;
+  if (host_config.motion_vectors && v.expand)
+    unexpanded = rslc_b_local(sb->b, "unexpanded_pos", sb->f[4], O(plain.pos), false);
   for (i = 0; i < uid_data->numTexGens; ++i)
     sb_set(sb, O(plain.tex0 + static_cast<int>(i)),
            VOUT(VOUT_TEXTURE_COORD_0 + static_cast<int>(i)));
@@ -1116,6 +1160,9 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
       BuildVSPointExpansion(sb, &x);
     }
 #undef VID_BIT
+    if (unexpanded)
+      sb_op_set(sb, RSLC_B_ADD, sb_ref(sb, prev_clip),
+                sb_bin(sb, RSLC_B_SUB, O(plain.pos), sb_ref(sb, unexpanded)));
   }
 
   // clipPos/w needs to be done in pixel shader, not here
@@ -1186,6 +1233,27 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
                     sb_bin(sb, RSLC_B_MUL, CC("xy"),
                            sb_con(sb, sb->f[2], 2, sb_f(sb, 1.0), vb_negf(sb, 1.0)))));
 
+  if (host_config.motion_vectors)
+  {
+    // Both positions as the rasterizer takes this one, before the pixel center and the jitter
+    // move it (the motion is the jitter's own), x and y scaled to pixels of the viewport: the
+    // pixel shader's difference of the two after the divide is the motion in pixels
+    const uint32_t scale =
+        sb_bin(sb, RSLC_B_MUL,
+               sb_call(sb, "sign", 1,
+                       sb_bin(sb, RSLC_B_MUL, CC("xy"),
+                              sb_con(sb, sb->f[2], 2, sb_f(sb, 1.0), vb_negf(sb, 1.0)))),
+               sb_swz(sb, sb_ref(sb, v.mv[0]), "xy"));
+    sb_set(sb, O(plain.mvCur),
+           sb_con(sb, sb->f[4], 3,
+                  sb_bin(sb, RSLC_B_MUL, OP("xy"), sb_swz(sb, sb_ref(sb, v.mv[0]), "xy")), OP("z"),
+                  OP("w")));
+    sb_set(sb, O(plain.mvPrev),
+           sb_con(sb, sb->f[4], 3,
+                  sb_bin(sb, RSLC_B_MUL, sb_swz(sb, sb_ref(sb, prev_clip), "xy"), scale),
+                  sb_swz(sb, sb_ref(sb, prev_clip), "z"), sb_swz(sb, sb_ref(sb, prev_clip), "w")));
+  }
+
   // The console GPU places the pixel center at 7/12 in screen space unless
   // antialiasing is enabled, while D3D and OpenGL place it at 0.5. This results
   // in some primitives being placed one pixel too far to the bottom-right,
@@ -1193,6 +1261,13 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
   // Hence, we compensate for this pixel center difference so that primitives
   // get rasterized correctly.
   sb_set(sb, OP("xy"), sb_bin(sb, RSLC_B_SUB, OP("xy"), sb_bin(sb, RSLC_B_MUL, OP("w"), CC("xy"))));
+  // The temporal upscaler's jitter, a part of a pixel this frame, in clip space (mv_scale.zw,
+  // the pixels over mv_scale.xy, so that it moves the picture as many pixels as it says)
+  if (host_config.motion_vectors)
+  {
+    sb_op_set(sb, RSLC_B_ADD, OP("xy"),
+              sb_bin(sb, RSLC_B_MUL, OP("w"), sb_swz(sb, sb_ref(sb, v.mv[0]), "zw")));
+  }
 #undef CC
 
   if (host_config.vertex_rounding)

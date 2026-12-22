@@ -158,6 +158,7 @@ struct BackendInfo
   bool bSupportsPartialMultisampleResolve = false;
   bool bSupportsDynamicVertexLoader = false;
   bool bSupportsVSLinePointExpand = false;
+  bool bSupportsMotionVectors = false;
   bool bSupportsGLLayerInFS = true;
   bool bSupportsHDROutput = false;
   /* stage binaries are DXIL, not DXBC (Direct3D 12 on shader model 6.0) */
@@ -210,6 +211,9 @@ struct VideoConfig final
   bool bArbitraryMipmapDetection = false;
   float fArbitraryMipmapDetectionThreshold = 0;
   bool bHDR = false;
+  // Drawing for the frontend's temporal upscaler: jitter and motion vectors (Upscaler.h); set by
+  // the frontend glue, not from Config
+  bool bMotionVectors = false;
 
   // Color Correction
   struct

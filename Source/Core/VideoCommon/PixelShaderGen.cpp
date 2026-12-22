@@ -2268,6 +2268,18 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
 
   BuildPixelShaderInputs(sb, host_config, uid_data->genMode_numtexgens, &in, &plain, &layer_in);
 
+  // The motion vector, the second target's: not where the first blends with a second source,
+  // which only writes the first (the pipeline does not write motion for blended draws anyway)
+  struct rslc_var* omv = nullptr;
+  if (host_config.motion_vectors && uid_data->no_dual_src && sb->api != SHADER_BUILD_OPENGL)
+  {
+    rslc_b_quals_init(&q);
+    q.storage = RSLC_B_ST_OUT;
+    q.location = sb_output_location(sb, 1);
+    q.index = 0;
+    omv = rslc_b_declare(sb->b, &q, "omv", sb->f[2], 0);
+  }
+
   if (per_pixel_lighting)
     BuildLightingShaderHeader(sb, uid_data->lighting, p.c.vs[SU_MATERIALS], p.c.vs[SU_LIGHTS],
                               lighting);
@@ -2308,6 +2320,16 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
   fmain = rslc_b_func(sb->b, "main", sb->v, 0, nullptr, nullptr, nullptr);
   rslc_b_func_begin(sb->b, fmain);
   rawpos = rslc_b_local(sb->b, "rawpos", sb->f[4], sb_bi(sb, "gl_FragCoord"), false);
+
+  if (omv)
+  {
+    // where the surface was, less where it is, in pixels (the vertex shader scaled both)
+#define MVPOS(m, c) sb_swz(sb, pi_ref(&in, plain.m), c)
+    sb_set(sb, sb_ref(sb, omv),
+           sb_bin(sb, RSLC_B_SUB, sb_bin(sb, RSLC_B_DIV, MVPOS(mvPrev, "xy"), MVPOS(mvPrev, "w")),
+                  sb_bin(sb, RSLC_B_DIV, MVPOS(mvCur, "xy"), MVPOS(mvCur, "w"))));
+#undef MVPOS
+  }
 
   if (use_framebuffer_fetch)
   {

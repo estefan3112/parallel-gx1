@@ -55,6 +55,7 @@ struct uv_build
   bool vertex_loader;
   struct sb_bitfield bitfield;
   struct rslc_var* u[SU_COUNT];
+  struct rslc_var* mv[2];
   struct rslc_var* gs[4];
   struct rslc_var* base_vertex;
   struct rslc_var* vertex_buffer;
@@ -686,6 +687,9 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
   sb_ubo(sb, &q, 2);
   k = BuildShaderUniforms(sb, light, types, names, 0);
   rslc_b_block_q(sb->b, &q, "VSBlock", nullptr, types, names, k, v.u);
+  // the motion vector block, for the jitter: the ubershaders draw no motion
+  if (host_config.motion_vectors)
+    BuildMotionVectorBlock(sb, MV_BLOCK_SHORT_ROWS, v.mv);
 
   if (v.vertex_loader)
   {
@@ -1158,6 +1162,13 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
   // Hence, we compensate for this pixel center difference so that primitives
   // get rasterized correctly.
   sb_set(sb, OP("xy"), sb_bin(sb, RSLC_B_SUB, OP("xy"), sb_bin(sb, RSLC_B_MUL, OP("w"), CC("xy"))));
+  // The temporal upscaler's jitter, a part of a pixel this frame, in clip space (mv_scale.zw,
+  // the pixels over mv_scale.xy, so that it moves the picture as many pixels as it says)
+  if (host_config.motion_vectors)
+  {
+    sb_op_set(sb, RSLC_B_ADD, OP("xy"),
+              sb_bin(sb, RSLC_B_MUL, OP("w"), sb_swz(sb, sb_ref(sb, v.mv[0]), "zw")));
+  }
 #undef CC
 
   if (host_config.vertex_rounding)
@@ -1190,6 +1201,13 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
     rslc_b_stmt(sb->b,
                 rslc_b_if(sb->b, sb_bin(sb, RSLC_B_EQ, OP("w"), sb_f(sb, 1.0)), then_s, 0));
 #undef HALF_VP
+  }
+
+  if (host_config.motion_vectors)
+  {
+    // the ubershaders draw no motion: the two positions alike, the vector nought
+    sb_set(sb, O(plain.mvCur), O(plain.pos));
+    sb_set(sb, O(plain.mvPrev), O(plain.pos));
   }
 
   if (host_config.backend_geometry_shaders)

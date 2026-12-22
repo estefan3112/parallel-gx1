@@ -188,6 +188,8 @@ union ShaderHostConfig
   BitField<29, 1, bool, u32> backend_gl_layer_in_fs;
   // more pixels drawn than the console has
   BitField<30, 1, bool, u32> above_native;
+  // drawn for the frontend's temporal upscaler: motion vectors beside the colour (Upscaler.h)
+  BitField<31, 1, bool, u32> motion_vectors;
 
   static ShaderHostConfig GetCurrent();
 };
@@ -217,6 +219,9 @@ struct vs_output_layout
   u32 n;
   u32 texgens;
   int pos, colors_0, colors_1, clipDist0, clipDist1, tex0, clipPos, Normal, WorldPos;
+  /* with motion vectors: this frame's and the frame before's positions, in clip space with x
+   * and y in pixels of the viewport (y down) */
+  int mvCur, mvPrev;
 };
 void BuildVSOutputLayout(const struct shader_build* sb, u32 texgens,
                          const ShaderHostConfig& host_config, unsigned quals,
@@ -235,6 +240,14 @@ unsigned BuildInterpolationQuals(bool msaa, bool ssaa);
 void BuildAssignVSOutputMembers(const struct shader_build* sb, const struct vs_output_layout* layout,
                                 const struct sb_place* a, const struct sb_place* b,
                                 const ShaderHostConfig& host_config);
+/* The motion vector block (MVBlock), the vertex stage's with motion vectors: mv_scale (xy: half
+ * the viewport in pixels, y negated; zw: the jitter in clip space) and mv_prev, the frame before's
+ * projection (rows 0-3), position matrix rows (4-6) and, with matrix indices, XF's 64 position
+ * matrix rows (7-70): rows of them. Vulkan binding 4 of set 0, Direct3D register b5. mv[0] is
+ * mv_scale, mv[1] mv_prev. */
+#define MV_BLOCK_SHORT_ROWS 7
+#define MV_BLOCK_ROWS (MV_BLOCK_SHORT_ROWS + 64)
+void BuildMotionVectorBlock(const struct shader_build* sb, u32 rows, struct rslc_var** mv);
 /* struct Light, as s_lighting_struct declares it */
 const struct rslc_type* BuildLightStruct(const struct shader_build* sb);
 /* The GSBlock's members (cstereo, clinept, ctexoffset, vs_expand): their types and names at
