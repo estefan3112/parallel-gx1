@@ -1,63 +1,72 @@
-// Copyright 2019 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2019 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef INPUTCOMMON_IMAGE_OPERATIONS_H
+#define INPUTCOMMON_IMAGE_OPERATIONS_H
 
-#include <string>
-#include <vector>
+#include <stdint.h>
 
-#include "Common/CommonTypes.h"
-#include "Common/MathUtil.h"
-#include "Common/Matrix.h"
+#include <boolean.h>
+#include <retro_common_api.h>
+#include <retro_inline.h>
 
-namespace InputCommon
+RETRO_BEGIN_DECLS
+
+typedef struct input_pixel
 {
-struct Pixel
+   uint8_t r;
+   uint8_t g;
+   uint8_t b;
+   uint8_t a;
+} input_pixel_t;
+
+/* Edges: right and bottom are one past the last column and row */
+typedef struct input_rect
 {
-  u8 r = 0;
-  u8 g = 0;
-  u8 b = 0;
-  u8 a = 0;
+   uint32_t left;
+   uint32_t top;
+   uint32_t right;
+   uint32_t bottom;
+} input_rect_t;
 
-  bool operator==(const Pixel& o) const { return r == o.r && g == o.g && b == o.b && a == o.a; }
-};
-
-using Point = common_vec2_u32_t;
-using Rect = MathUtil::Rectangle<u32>;
-
-struct ImagePixelData
+/* All zeroes is an empty image */
+typedef struct input_image
 {
-  ImagePixelData() = default;
+   input_pixel_t *pixels; /* malloc'd, width * height of them */
+   uint32_t width;
+   uint32_t height;
+} input_image_t;
 
-  explicit ImagePixelData(std::vector<Pixel> image_pixels, u32 width_, u32 height_)
-      : pixels(std::move(image_pixels)), width(width_), height(height_)
-  {
-  }
-
-  explicit ImagePixelData(u32 width_, u32 height_, const Pixel& default_color = Pixel{0, 0, 0, 0})
-      : pixels(width_ * height_, default_color), width(width_), height(height_)
-  {
-  }
-  std::vector<Pixel> pixels;
-  u32 width = 0;
-  u32 height = 0;
-};
-
-void CopyImageRegion(const ImagePixelData& src, ImagePixelData& dst, const Rect& src_region,
-                     const Rect& dst_region);
-
-// Fills image with the PNG at path
-bool LoadImage(const std::string& path, ImagePixelData* image);
-
-bool WriteImage(const std::string& path, const ImagePixelData& image);
-
-enum class ResizeMode
+static INLINE uint32_t input_rect_width(const input_rect_t *r)
 {
-  Nearest,
-};
+   return r->right > r->left ? r->right - r->left : r->left - r->right;
+}
 
-ImagePixelData Resize(ResizeMode mode, const ImagePixelData& src, u32 new_width, u32 new_height);
+static INLINE uint32_t input_rect_height(const input_rect_t *r)
+{
+   return r->bottom > r->top ? r->bottom - r->top : r->top - r->bottom;
+}
 
-ImagePixelData ResizeKeepAspectRatio(ResizeMode mode, const ImagePixelData& src, u32 new_width,
-                                     u32 new_height, const Pixel& background_color);
-}  // namespace InputCommon
+/* image, freed first, width by height of fill; false when out of memory */
+bool input_image_make(input_image_t *image, uint32_t width, uint32_t height, input_pixel_t fill);
+/* dst, freed first, a copy of src */
+bool input_image_copy(input_image_t *dst, const input_image_t *src);
+void input_image_free(input_image_t *image);
+
+/* src_region of src over dst_region of dst; nothing where the regions differ in size */
+void input_image_copy_region(const input_image_t *src, input_image_t *dst,
+                             const input_rect_t *src_region, const input_rect_t *dst_region);
+/* image, freed first, the PNG at path */
+bool input_image_load(input_image_t *image, const char *path);
+bool input_image_write(const char *path, const input_image_t *image);
+/* dst, freed first, src scaled to width by height, sampling the nearest pixel */
+bool input_image_resize(input_image_t *dst, const input_image_t *src, uint32_t width,
+                        uint32_t height);
+/* As input_image_resize, at src's shape, centred on background */
+bool input_image_resize_keep_aspect_ratio(input_image_t *dst, const input_image_t *src,
+                                          uint32_t width, uint32_t height,
+                                          input_pixel_t background);
+
+RETRO_END_DECLS
+
+#endif

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "VideoCommon/HiresTextures.h"
+#include "VideoCommon/HiresTexturesC.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -382,4 +383,10 @@ void GetTextureDirectoriesForFirstMatchingGameId(const char* root_directory,
     if (result->count)
       return;
   }
+}
+
+void video_hires_texture_dirs_with_game_id(const char* root_directory, const char* game_id,
+                                           path_list_t* result)
+{
+  GetTextureDirectoriesWithGameId(root_directory, game_id, result);
 }

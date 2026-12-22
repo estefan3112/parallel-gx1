@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Core/ConfigManager.h"
+#include "Core/ConfigManagerC.h"
+
+#include <compat/strl.h>
 #include <retro_miscellaneous.h>
 
 #include <algorithm>
@@ -557,4 +560,19 @@ void SConfig::LoadGameIni(ini_data* ini) const
 {
   LoadDefaultGameIni(ini);
   LoadLocalGameIni(ini);
+}
+
+void core_config_game_id(char* out, size_t size)
+{
+  strlcpy(out, SConfig::GetInstance().GetGameID().c_str(), size);
+}
+
+unsigned core_config_texture_game_ids(char* first, char* second, size_t size)
+{
+  const std::vector<std::string> ids = SConfig::GetInstance().GetGameIDsForTextures();
+  strlcpy(first, ids[0].c_str(), size);
+  if (ids.size() < 2)
+    return 1;
+  strlcpy(second, ids[1].c_str(), size);
+  return 2;
 }

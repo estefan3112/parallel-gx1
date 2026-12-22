@@ -66,5 +66,5 @@ private:
   const char* const m_gui_name;
   const char* const m_profile_directory_name;
   const char* const m_profile_key;
-  InputCommon::DynamicInputTextureManager m_dynamic_input_tex_config_manager;
+  dit_manager_t m_dynamic_input_tex_config_manager = {nullptr, 0};
 };

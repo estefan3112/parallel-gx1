@@ -595,9 +595,9 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/TextureEncoder.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/TextureSampler.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/TransformUnit.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextureManager.cpp \
+	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextureManager.c \
 	$(CORE_DIR)/Source/Core/InputCommon/GCAdapter.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ImageOperations.cpp \
+	$(CORE_DIR)/Source/Core/InputCommon/ImageOperations.c \
 	$(CORE_DIR)/Source/Core/InputCommon/InputConfig.cpp \
 	$(CORE_DIR)/Source/Core/InputCommon/InputProfile.cpp \
 	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControllerEmu.cpp \
@@ -626,8 +626,8 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/InputCommon/ControlReference/ControlReference.cpp \
 	$(CORE_DIR)/Source/Core/InputCommon/ControlReference/ExpressionParser.cpp \
 	$(CORE_DIR)/Source/Core/InputCommon/ControlReference/FunctionExpression.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextures/DITConfiguration.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextures/DITSpecification.cpp \
+	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextures/DITConfiguration.c \
+	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextures/DITSpecification.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Audio.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Boot.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Host.c \

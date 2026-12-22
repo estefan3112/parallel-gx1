@@ -5,7 +5,6 @@
 
 #include <cstdio>
 #include <utility>
-#include <vector>
 
 #include "Common/FileUtil.h"
 #include "Common/IniData.h"
@@ -28,6 +27,7 @@ InputConfig::InputConfig(const char* ini_name, const char* gui_name,
 InputConfig::~InputConfig()
 {
   ClearControllers();
+  dit_manager_free(&m_dynamic_input_tex_config_manager);
 }
 
 bool InputConfig::LoadConfig()
@@ -194,14 +194,13 @@ void InputConfig::UnregisterHotplugCallback()
 
 void InputConfig::GenerateControllerTextures(const ini_data* file)
 {
-  m_dynamic_input_tex_config_manager.Load();
-
-  std::vector<std::string> controller_names;
+  const char* controller_names[MAX_CONTROLLERS];
   int i;
+  dit_manager_load(&m_dynamic_input_tex_config_manager);
   for (i = 0; i < m_num_controllers; i++)
-    controller_names.push_back(m_controllers[i]->GetName());
-
-  m_dynamic_input_tex_config_manager.GenerateTextures(file, controller_names);
+    controller_names[i] = m_controllers[i]->GetName();
+  dit_manager_generate(&m_dynamic_input_tex_config_manager, file, controller_names,
+                       (size_t)m_num_controllers);
 }
 
 void InputConfig::GenerateControllerTextures()
