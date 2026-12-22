@@ -12,10 +12,9 @@
 #include "VideoBackends/D3D12/D3D12VertexManager.h"
 #include "VideoBackends/D3D12/DX12Context.h"
 #include "VideoBackends/D3D12/DX12Heaps.h"
-#include "VideoBackends/D3D12/DX12Pipeline.h"
-#include "VideoBackends/D3D12/DX12Shader.h"
+#include "VideoBackends/D3D12/DX12Objects.h"
 #include "VideoBackends/D3D12/DX12Texture.h"
-#include "VideoBackends/D3D12/DX12VertexFormat.h"
+#include "VideoBackends/D3DCommon/Shader.h"
 #include "VideoCommon/AbstractFramebuffer.h"
 #include "VideoCommon/AbstractPipeline.h"
 #include "VideoCommon/AbstractShader.h"
@@ -38,7 +37,7 @@ namespace DX12
 {
 static bool UsesDynamicVertexLoader(const AbstractPipeline* pipeline)
 {
-  const AbstractPipelineUsage usage = static_cast<const DXPipeline*>(pipeline)->GetUsage();
+  const AbstractPipelineUsage usage = pipeline->m_config.usage;
   return (g_backend_info.bSupportsDynamicVertexLoader && usage == AbstractPipelineUsage::GXUber) ||
          (g_ActiveConfig.UseVSForLinePointExpand() && usage != AbstractPipelineUsage::Utility);
 }
@@ -84,41 +83,6 @@ Gfx::CreateFramebuffer(AbstractTexture* color_attachment, AbstractTexture* depth
 {
   return DXFramebuffer::Create(static_cast<DXTexture*>(color_attachment),
                                static_cast<DXTexture*>(depth_attachment));
-}
-
-AbstractShader*
-Gfx::CreateShaderFromSource(ShaderStage stage, ShaderCode* source,
-                            std::string_view name)
-{
-  return DXShader::CreateFromSource(stage, source, name);
-}
-
-AbstractShader* Gfx::CreateShaderFromBuild(ShaderStage stage, shader_build_fn fn,
-                                           const void* arg, std::string_view name)
-{
-  return DXShader::CreateFromBuild(stage, fn, arg, name);
-}
-
-AbstractShader* Gfx::CreateShaderFromBinary(ShaderStage stage, const void* data,
-                                                            size_t length, std::string_view name)
-{
-  ShaderBinary bytecode;
-  if (!ShaderBinaryCopy(&bytecode, data, length))
-    return nullptr;
-  return DXShader::CreateFromBytecode(stage, bytecode, name);
-}
-
-NativeVertexFormat*
-Gfx::CreateNativeVertexFormat(const PortableVertexDeclaration& vtx_decl)
-{
-  return new DXVertexFormat(vtx_decl);
-}
-
-AbstractPipeline* Gfx::CreatePipeline(const AbstractPipelineConfig& config,
-                                                      const void* cache_data,
-                                                      size_t cache_data_length)
-{
-  return DXPipeline::Create(config, cache_data, cache_data_length);
 }
 
 void Gfx::Flush()
@@ -173,18 +137,18 @@ void Gfx::ClearRegion(const MathUtil::Rectangle<int>& target_rc, bool color_enab
 
 void Gfx::SetPipeline(const AbstractPipeline* pipeline)
 {
-  const DXPipeline* dx_pipeline = static_cast<const DXPipeline*>(pipeline);
-  if (m_current_pipeline == dx_pipeline)
+  const dx12_pipeline* dx_pipeline = reinterpret_cast<const dx12_pipeline*>(pipeline);
+  if (m_current_pipeline == pipeline)
     return;
 
-  m_current_pipeline = dx_pipeline;
+  m_current_pipeline = pipeline;
   m_dirty_bits |= DirtyState_Pipeline;
 
   if (dx_pipeline)
   {
-    if (dx_pipeline->GetRootSignature() != m_state.root_signature)
+    if (dx_pipeline->root_signature != m_state.root_signature)
     {
-      m_state.root_signature = dx_pipeline->GetRootSignature();
+      m_state.root_signature = dx_pipeline->root_signature;
       m_dirty_bits |= DirtyState_RootSignature | DirtyState_PS_CBV | DirtyState_VS_CBV |
                       DirtyState_GS_CBV | DirtyState_SRV_Descriptor |
                       DirtyState_Sampler_Descriptor | DirtyState_UAV_Descriptor |
@@ -192,14 +156,14 @@ void Gfx::SetPipeline(const AbstractPipeline* pipeline)
       if (!common_is_uwp())
         m_dirty_bits |= DirtyState_CUS_CBV;
     }
-    if (dx_pipeline->UseIntegerRTV() != m_state.using_integer_rtv)
+    if (dx_pipeline->use_integer_rtv != m_state.using_integer_rtv)
     {
-      m_state.using_integer_rtv = dx_pipeline->UseIntegerRTV();
+      m_state.using_integer_rtv = dx_pipeline->use_integer_rtv;
       m_dirty_bits |= DirtyState_Framebuffer;
     }
-    if (dx_pipeline->GetPrimitiveTopology() != m_state.primitive_topology)
+    if (dx_pipeline->primitive_topology != m_state.primitive_topology)
     {
-      m_state.primitive_topology = dx_pipeline->GetPrimitiveTopology();
+      m_state.primitive_topology = dx_pipeline->primitive_topology;
       m_dirty_bits |= DirtyState_PrimitiveTopology;
     }
   }
@@ -381,7 +345,7 @@ void Gfx::DispatchComputeShader(const AbstractShader* shader, u32 groupsize_x, u
 
   // Share graphics and compute state. No need to track now since dispatches are infrequent.
   auto* const cmdlist = g_dx_context->GetCommandList();
-  cmdlist->SetPipelineState(static_cast<const DXShader*>(shader)->GetComputePipeline());
+  cmdlist->SetPipelineState(reinterpret_cast<const dx12_shader*>(shader)->compute_pipeline);
   cmdlist->SetComputeRootConstantBufferView(CS_ROOT_PARAMETER_CBV, m_state.constant_buffers[0]);
   cmdlist->SetComputeRootDescriptorTable(CS_ROOT_PARAMETER_SRV, m_state.srv_descriptor_base);
   cmdlist->SetComputeRootDescriptorTable(CS_ROOT_PARAMETER_SAMPLERS,
@@ -536,9 +500,9 @@ bool Gfx::ApplyState()
     m_dirty_bits &= ~DirtyState_CUS_CBV;
 
   auto* const cmdlist = g_dx_context->GetCommandList();
-  auto* const pipeline = static_cast<const DXPipeline*>(m_current_pipeline);
+  const dx12_pipeline* const pipeline = reinterpret_cast<const dx12_pipeline*>(m_current_pipeline);
   if (dirty_bits & DirtyState_Pipeline)
-    cmdlist->SetPipelineState(pipeline->GetPipeline());
+    cmdlist->SetPipelineState(pipeline->pipeline);
 
   if (dirty_bits & DirtyState_Framebuffer)
     BindFramebuffer(static_cast<DXFramebuffer*>(m_current_framebuffer));
@@ -567,7 +531,7 @@ bool Gfx::ApplyState()
                                             m_state.sampler_descriptor_base);
   }
 
-  if (pipeline->GetUsage() != AbstractPipelineUsage::Utility)
+  if (pipeline->base.config.usage != GFX_PIPELINE_UTILITY)
   {
     if (dirty_bits & DirtyState_VS_CBV)
     {
@@ -592,7 +556,7 @@ bool Gfx::ApplyState()
                                                  m_state.constant_buffers[2]);
     }
 
-    if (dirty_bits & DirtyState_VS_SRV_Descriptor && UsesDynamicVertexLoader(pipeline))
+    if (dirty_bits & DirtyState_VS_SRV_Descriptor && UsesDynamicVertexLoader(m_current_pipeline))
     {
       cmdlist->SetGraphicsRootDescriptorTable(ROOT_PARAMETER_VS_SRV,
                                               m_state.vertex_srv_descriptor_base);
@@ -998,53 +962,35 @@ static struct gfx_framebuffer* dx12_create_framebuffer(struct gfx_device* self,
                               reinterpret_cast<AbstractTexture*>(depth_attachment)));
 }
 
+/* A stage compiled here, its shader made in C; the bytecode handed over is laid out as
+ * dx12_shader_binary is */
+static_assert(sizeof(ShaderBinary) == sizeof(dx12_shader_binary));
+static_assert(offsetof(ShaderBinary, release) == offsetof(dx12_shader_binary, release));
 static struct gfx_shader* dx12_create_shader_from_source(struct gfx_device* self, uint32_t stage,
                                                          struct shader_code* source,
                                                          const char* name, size_t name_len)
 {
-  return reinterpret_cast<struct gfx_shader*>(
-      static_cast<DX12::Gfx*>(reinterpret_cast<AbstractGfx*>(self))
-          ->CreateShaderFromSource(static_cast<ShaderStage>(stage),
-                                   reinterpret_cast<ShaderCode*>(source),
-                                   std::string_view(name, name_len)));
+  ShaderBinary bytecode;
+  (void)self;
+  if (!D3DCommon::Shader::CompileShader(DX12::g_dx_context->GetShaderModel(),
+                                        static_cast<ShaderStage>(stage),
+                                        reinterpret_cast<ShaderCode*>(source), &bytecode))
+    return nullptr;
+  return dx12_shader_from_bytecode(stage, reinterpret_cast<dx12_shader_binary*>(&bytecode), name,
+                                   name_len);
 }
 
 static struct gfx_shader* dx12_create_shader_from_build(struct gfx_device* self, uint32_t stage,
                                                         shader_build_fn fn, const void* arg,
                                                         const char* name, size_t name_len)
 {
-  return reinterpret_cast<struct gfx_shader*>(
-      static_cast<DX12::Gfx*>(reinterpret_cast<AbstractGfx*>(self))
-          ->CreateShaderFromBuild(static_cast<ShaderStage>(stage), fn, arg,
-                                  std::string_view(name, name_len)));
-}
-
-static struct gfx_shader* dx12_create_shader_from_binary(struct gfx_device* self, uint32_t stage,
-                                                         const void* data, size_t length,
-                                                         const char* name, size_t name_len)
-{
-  return reinterpret_cast<struct gfx_shader*>(
-      static_cast<DX12::Gfx*>(reinterpret_cast<AbstractGfx*>(self))
-          ->CreateShaderFromBinary(static_cast<ShaderStage>(stage), data, length,
-                                   std::string_view(name, name_len)));
-}
-
-static struct gfx_vertex_format* dx12_create_vertex_format(struct gfx_device* self,
-                                                           const struct gfx_vertex_decl* decl)
-{
-  return reinterpret_cast<struct gfx_vertex_format*>(
-      static_cast<DX12::Gfx*>(reinterpret_cast<AbstractGfx*>(self))
-          ->CreateNativeVertexFormat(*reinterpret_cast<const PortableVertexDeclaration*>(decl)));
-}
-
-static struct gfx_pipeline* dx12_create_pipeline(struct gfx_device* self,
-                                                 const struct gfx_pipeline_config* config,
-                                                 const void* cache_data, size_t cache_data_length)
-{
-  return reinterpret_cast<struct gfx_pipeline*>(
-      static_cast<DX12::Gfx*>(reinterpret_cast<AbstractGfx*>(self))
-          ->CreatePipeline(*reinterpret_cast<const AbstractPipelineConfig*>(config), cache_data,
-                           cache_data_length));
+  ShaderBinary bytecode;
+  (void)self;
+  if (!D3DCommon::Shader::CompileBuild(DX12::g_dx_context->GetShaderModel(),
+                                       static_cast<ShaderStage>(stage), fn, arg, &bytecode))
+    return nullptr;
+  return dx12_shader_from_bytecode(stage, reinterpret_cast<dx12_shader_binary*>(&bytecode), name,
+                                   name_len);
 }
 
 static void dx12_texture_delete(struct gfx_texture* texture)
@@ -1145,34 +1091,6 @@ static void dx12_staging_flush(struct gfx_staging_texture* staging)
 static void dx12_framebuffer_delete(struct gfx_framebuffer* framebuffer)
 {
   delete static_cast<DX12::DXFramebuffer*>(reinterpret_cast<AbstractFramebuffer*>(framebuffer));
-}
-
-static void dx12_shader_delete(struct gfx_shader* shader)
-{
-  delete static_cast<DX12::DXShader*>(reinterpret_cast<AbstractShader*>(shader));
-}
-
-static const uint8_t* dx12_shader_get_binary(const struct gfx_shader* shader, size_t* size)
-{
-  return static_cast<const DX12::DXShader*>(reinterpret_cast<const AbstractShader*>(shader))
-      ->GetBinary(size);
-}
-
-static void dx12_pipeline_delete(struct gfx_pipeline* pipeline)
-{
-  delete static_cast<DX12::DXPipeline*>(reinterpret_cast<AbstractPipeline*>(pipeline));
-}
-
-static size_t dx12_pipeline_write_cache_data(const struct gfx_pipeline* pipeline,
-                                             gfx_cache_reserve_fn reserve, void* ctx)
-{
-  return static_cast<const DX12::DXPipeline*>(reinterpret_cast<const AbstractPipeline*>(pipeline))
-      ->WriteCacheData(reserve, ctx);
-}
-
-static void dx12_vertex_format_delete(struct gfx_vertex_format* format)
-{
-  delete static_cast<DX12::DXVertexFormat*>(reinterpret_cast<NativeVertexFormat*>(format));
 }
 
 static void dx12_device_delete(struct gfx_device* self)

@@ -22,8 +22,6 @@ static_assert(sizeof(SamplerStateSet) == sizeof(dx12_sampler_set));
 
 class DXFramebuffer;
 class DXTexture;
-class DXShader;
-class DXPipeline;
 
 class Gfx final : public ::AbstractGfx
 {
@@ -41,20 +39,6 @@ public:
   CreateStagingTexture(StagingTextureType type, const TextureConfig& config);
   AbstractFramebuffer*
   CreateFramebuffer(AbstractTexture* color_attachment, AbstractTexture* depth_attachment);
-
-  AbstractShader*
-  CreateShaderFromSource(ShaderStage stage, ShaderCode* source,
-                         std::string_view name);
-  AbstractShader* CreateShaderFromBuild(ShaderStage stage, shader_build_fn fn, const void* arg,
-                                        std::string_view name);
-  AbstractShader* CreateShaderFromBinary(ShaderStage stage, const void* data,
-                                                         size_t length,
-                                                         std::string_view name);
-  NativeVertexFormat*
-  CreateNativeVertexFormat(const PortableVertexDeclaration& vtx_decl);
-  AbstractPipeline* CreatePipeline(const AbstractPipelineConfig& config,
-                                                   const void* cache_data = nullptr,
-                                                   size_t cache_data_length = 0);
 
   void Flush();
   void WaitForGPUIdle();
@@ -166,7 +150,6 @@ private:
   struct
   {
     ID3D12RootSignature* root_signature = nullptr;
-    DXShader* compute_shader = nullptr;
     D3D12_GPU_VIRTUAL_ADDRESS constant_buffers[4] = {};
     D3D12_CPU_DESCRIPTOR_HANDLE textures[VideoCommon::MAX_PIXEL_SHADER_SAMPLERS] = {};
     D3D12_CPU_DESCRIPTOR_HANDLE vs_srv = {};

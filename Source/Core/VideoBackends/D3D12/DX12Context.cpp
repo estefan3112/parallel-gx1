@@ -17,6 +17,7 @@
 #include "Common/StringUtil.h"
 
 #include "VideoBackends/D3D12/Common.h"
+#include "VideoBackends/D3D12/DX12Objects.h"
 #include "VideoBackends/D3DCommon/D3DFormat.h"
 #include "VideoCommon/Constants.h"
 #include "VideoCommon/FramebufferManager.h"
@@ -589,5 +590,12 @@ ID3D12Device* dx12_device(void)
 void dx12_wait_for_fence(uint64_t fence)
 {
   DX12::g_dx_context->WaitForFence(fence);
+}
+
+ID3D12RootSignature* dx12_root_signature(enum dx12_root which)
+{
+  return which == DX12_ROOT_GX      ? DX12::g_dx_context->GetGXRootSignature() :
+         which == DX12_ROOT_UTILITY ? DX12::g_dx_context->GetUtilityRootSignature() :
+                                      DX12::g_dx_context->GetComputeRootSignature();
 }
 }
