@@ -17,6 +17,7 @@
 #include "VideoBackends/D3D12/DX12Objects.h"
 #include "VideoBackends/D3D12/DX12Queries.h"
 #include "VideoBackends/D3D12/DX12Textures.h"
+#include "VideoBackends/D3DCommon/D3DFormat.h"
 #include "VideoBackends/D3DCommon/Shader.h"
 #include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/BoundingBox.h"
@@ -88,8 +89,9 @@ void VideoBackend::FillBackendInfo()
   // The frontend picks the adapter and hands over its device: until then,
   // the counts every D3D12 device has, narrowed to the device's own after.
   g_backend_info.Adapters.clear();
-  if (g_dx_context)
-    g_backend_info.AAModes = g_dx_context->GetAAModes();
+  if (dx12_context_exists())
+    g_backend_info.AAModes = dx12_context_aa_modes(
+        d3d_texture_format(static_cast<u32>(FramebufferManager::GetEFBColorFormat()), false));
   else
     g_backend_info.AAModes = AAModeBit(1) | AAModeBit(2) | AAModeBit(4) | AAModeBit(8);
   g_backend_info.bSupportsShaderBinaries = true;
@@ -102,17 +104,15 @@ void VideoBackend::FillBackendInfo()
   g_backend_info.bSupportsDynamicVertexLoader = true;
   g_backend_info.bSupportsVSLinePointExpand = true;
   g_backend_info.bSupportsHDROutput = true;
-  g_backend_info.bUsesDXIL = g_dx_context && g_dx_context->GetShaderModel() >= 60;
+  g_backend_info.bUsesDXIL = dx12_context_exists() && dx12_shader_model() >= 60;
 
   // We can only check texture support once we have a device.
-  if (g_dx_context)
+  if (dx12_context_exists())
   {
-    g_backend_info.bSupportsST3CTextures =
-        g_dx_context->SupportsTextureFormat(DXGI_FORMAT_BC1_UNORM) &&
-        g_dx_context->SupportsTextureFormat(DXGI_FORMAT_BC2_UNORM) &&
-        g_dx_context->SupportsTextureFormat(DXGI_FORMAT_BC3_UNORM);
-    g_backend_info.bSupportsBPTCTextures =
-        g_dx_context->SupportsTextureFormat(DXGI_FORMAT_BC7_UNORM);
+    g_backend_info.bSupportsST3CTextures = dx12_supports_texture_format(DXGI_FORMAT_BC1_UNORM) &&
+                                           dx12_supports_texture_format(DXGI_FORMAT_BC2_UNORM) &&
+                                           dx12_supports_texture_format(DXGI_FORMAT_BC3_UNORM);
+    g_backend_info.bSupportsBPTCTextures = dx12_supports_texture_format(DXGI_FORMAT_BC7_UNORM);
   }
 }
 
@@ -130,7 +130,7 @@ void VideoBackend::Shutdown()
     dx12_execute(true);
 
   ShutdownShared();
-  DXContext::Destroy();
+  dx12_context_destroy();
 }
 }  // namespace DX12
 
@@ -149,8 +149,7 @@ static struct gfx_shader* dx12_create_shader_from_source(struct gfx_device* self
 {
   ShaderBinary bytecode;
   (void)self;
-  if (!D3DCommon::Shader::CompileShader(DX12::g_dx_context->GetShaderModel(),
-                                        static_cast<ShaderStage>(stage),
+  if (!D3DCommon::Shader::CompileShader(dx12_shader_model(), static_cast<ShaderStage>(stage),
                                         reinterpret_cast<ShaderCode*>(source), &bytecode))
     return nullptr;
   return dx12_shader_from_bytecode(stage, reinterpret_cast<dx12_shader_binary*>(&bytecode), name,
@@ -163,8 +162,8 @@ static struct gfx_shader* dx12_create_shader_from_build(struct gfx_device* self,
 {
   ShaderBinary bytecode;
   (void)self;
-  if (!D3DCommon::Shader::CompileBuild(DX12::g_dx_context->GetShaderModel(),
-                                       static_cast<ShaderStage>(stage), fn, arg, &bytecode))
+  if (!D3DCommon::Shader::CompileBuild(dx12_shader_model(), static_cast<ShaderStage>(stage), fn,
+                                       arg, &bytecode))
     return nullptr;
   return dx12_shader_from_bytecode(stage, reinterpret_cast<dx12_shader_binary*>(&bytecode), name,
                                    name_len);
@@ -241,6 +240,17 @@ void dx12_output_delete(void* output)
 
 namespace DX12
 {
+bool CreateContext(ID3D12Device* device, ID3D12CommandQueue* queue)
+{
+  struct dx12_context_config config;
+  config.bbox = &g_ActiveConfig.bBBoxEnable;
+  config.pixel_lighting = &g_ActiveConfig.bEnablePixelLighting;
+  config.prefer_vs_line_point_expand = &g_ActiveConfig.bPreferVSForLinePointExpansion;
+  config.supports_vs_line_point_expand = &g_backend_info.bSupportsVSLinePointExpand;
+  config.supports_geometry_shaders = &g_backend_info.bSupportsGeometryShaders;
+  return dx12_context_create(device, queue, &config);
+}
+
 void InstallGfx(AbstractGfx* gfx, FrameOutput* output, float backbuffer_scale)
 {
   auto& system = Core::System::GetInstance();
@@ -268,7 +278,7 @@ void InstallGfx(AbstractGfx* gfx, FrameOutput* output, float backbuffer_scale)
   links.geometry.size = sizeof(geometry.constants);
   links.point_sampler.tm0 = point.tm0.hex;
   links.point_sampler.tm1 = point.tm1.hex;
-  links.null_srv = g_dx_context->GetNullSRVDescriptor().cpu_handle;
+  links.null_srv = dx12_null_srv();
   links.max_vertex_bytes = VertexManagerBase::MAXVBUFFERSIZE;
   links.max_indices = VertexManagerBase::MAXIBUFFERSIZE;
   dx12_gfx_init(reinterpret_cast<struct gfx_device*>(gfx), output, backbuffer_scale, &links);

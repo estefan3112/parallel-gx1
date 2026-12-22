@@ -104,10 +104,7 @@ bool FenceCounterDone(u64 fence_counter);
 }
 #endif
 #ifdef _WIN32
-namespace DX12
-{
-bool FenceValueDone(u64 fence_value);
-}
+extern "C" bool dx12_fence_value_done(uint64_t value);
 #endif
 #ifdef HAS_OPENGL
 namespace OGL
@@ -127,7 +124,7 @@ bool StagingTransferDone(const AbstractStagingTexture* staging)
 #ifdef _WIN32
   case APIType::D3D:
     /* only Direct3D 12's upload memory stays mapped */
-    return DX12::FenceValueDone(staging->m_transfer_fence);
+    return dx12_fence_value_done(staging->m_transfer_fence);
 #endif
 #ifdef HAS_OPENGL
   case APIType::OpenGL:

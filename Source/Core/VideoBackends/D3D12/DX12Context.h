@@ -1,179 +1,69 @@
-// Copyright 2019 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* The Direct3D 12 backend's context, on the device and queue the
+ * frontend hands over: the command lists recorded in turn and the fence
+ * they are waited on by, the descriptor heaps, the root signatures and
+ * the texture upload buffer. One at a time. What the other units take
+ * from it (dx12_device, dx12_heap, dx12_root_signature, ...) is declared
+ * with them. */
 
-#pragma once
+#ifndef VIDEOBACKENDS_D3D12_DX12CONTEXT_H
+#define VIDEOBACKENDS_D3D12_DX12CONTEXT_H
 
-#include <memory>
-#include <retro_miscellaneous.h>
+#include <stdint.h>
 
-#include "Common/CommonTypes.h"
+#include <d3d12.h>
+
+#include <boolean.h>
+#include <retro_common_api.h>
+
 #include "Common/HRWrap.h"
 
-#include "VideoBackends/D3D12/Common.h"
-#include "VideoBackends/D3D12/DX12Heaps.h"
-#include "VideoBackends/D3D12/DX12Objects.h"
-#include "VideoBackends/D3D12/DX12Textures.h"
+RETRO_BEGIN_DECLS
 
-struct IDXGIFactory;
-
-namespace DX12
+/* What the draw root signature is shaped by, where VideoConfig keeps it */
+struct dx12_context_config
 {
-class DXContext
-{
-public:
-  ~DXContext();
-
-  // Returns a list of AA modes.
-  // The AA modes the frontend's device supports.
-  u64 GetAAModes();
-
-  // Destroys active context.
-  static void Destroy();
-
-  ID3D12Device* GetDevice() const { return m_device.Get(); }
-  ID3D12CommandQueue* GetCommandQueue() const { return m_command_queue.Get(); }
-
-  // Returns the current command list, commands can be recorded directly.
-  ID3D12GraphicsCommandList* GetCommandList() const { return dx12_cmdlist; }
-
-  // Descriptor manager access.
-  dx12_descriptor_heap* GetDescriptorHeapManager() { return &m_descriptor_heap_manager; }
-  dx12_descriptor_heap* GetRTVHeapManager() { return &m_rtv_heap_manager; }
-  dx12_descriptor_heap* GetDSVHeapManager() { return &m_dsv_heap_manager; }
-  dx12_sampler_heap* GetSamplerHeapManager() { return &m_sampler_heap_manager; }
-  const dx12_descriptor_handle& GetNullSRVDescriptor() const { return m_null_srv_descriptor; }
-
-  // Root signature access.
-  ID3D12RootSignature* GetGXRootSignature() const { return m_gx_root_signature.Get(); }
-  ID3D12RootSignature* GetUtilityRootSignature() const { return m_utility_root_signature.Get(); }
-  ID3D12RootSignature* GetComputeRootSignature() const { return m_compute_root_signature.Get(); }
-
-  // Fence value for current command list.
-  u64 GetCurrentFenceValue() const { return dx12_fence.current; }
-
-  // The fence the queue signals each command list's value on.
-  ID3D12Fence* GetFence() const { return m_fence.Get(); }
-
-  // Last "completed" fence.
-  u64 GetCompletedFenceValue() const { return dx12_fence.completed; }
-
-  // Texture streaming buffer for uploads.
-  dx12_stream_buffer* GetTextureUploadBuffer() { return &m_texture_upload_buffer; }
-
-  // Feature level to use when compiling shaders.
-  D3D_FEATURE_LEVEL GetFeatureLevel() const { return m_feature_level; }
-  /* The shader model stages are compiled to: 60, as DXIL, where the device
-   * runs it, else 50 */
-  unsigned GetShaderModel() const { return m_shader_model; }
-
-  // Test for support for the specified texture format.
-  bool SupportsTextureFormat(DXGI_FORMAT format);
-
-  // Creates command lists, global buffers and descriptor heaps.
-  bool CreateGlobalResources();
-
-  // Executes the current command list.
-  void ExecuteCommandList(bool wait_for_completion);
-
-  /* Called with the current command list open before it is executed:
-   * what the frontend reads at any time, from another thread, is put back
-   * in the state it reads it in, so every execution leaves it so. */
-  void SetBeforeExecute(void (*callback)(void* opaque), void* opaque)
-  {
-    m_before_execute = callback;
-    m_before_execute_opaque = opaque;
-  }
-
-  // Waits for a specific fence.
-  void WaitForFence(u64 fence);
-
-  // Defers destruction of a D3D resource (associates it with the current list).
-  void DeferResourceDestruction(ID3D12Resource* resource);
-
-  // Defers destruction of a descriptor handle (associates it with the current list).
-  void DeferDescriptorDestruction(dx12_descriptor_heap* manager, u32 index);
-
-  // Clears all samplers from the per-frame allocators.
-  void ResetSamplerAllocators();
-
-  // Re-creates the root signature. Call when the host config changes (e.g. bbox/per-pixel shading).
-  void RecreateGXRootSignature();
-
-  static bool CreateWithExternalDevice(ID3D12Device* device, ID3D12CommandQueue* queue);
-
-private:
-  // Number of command lists. One is being built while the other(s) are executed.
-  static const u32 NUM_COMMAND_LISTS = 3;
-
-  // Textures that don't fit into this buffer will be uploaded with a staging buffer.
-  static const u32 TEXTURE_UPLOAD_BUFFER_SIZE = 32 * 1024 * 1024;
-
-  struct CommandListResources
-  {
-    ComPtr<ID3D12CommandAllocator> command_allocator;
-    ComPtr<ID3D12GraphicsCommandList> command_list;
-    dx12_descriptor_allocator descriptor_allocator = {};
-    dx12_sampler_allocator sampler_allocator = {};
-    // Released once the GPU is past this list; the storage is kept for the next use
-    ID3D12Resource** pending_resources = nullptr;
-    u32 num_pending_resources = 0;
-    u32 pending_resources_capacity = 0;
-    struct PendingDescriptor
-    {
-      dx12_descriptor_heap* manager;
-      u32 index;
-    };
-    PendingDescriptor* pending_descriptors = nullptr;
-    u32 num_pending_descriptors = 0;
-    u32 pending_descriptors_capacity = 0;
-    u64 ready_fence_value = 0;
-  };
-
-  DXContext();
-
-  bool CreateFence();
-  bool CreateDescriptorHeaps();
-  bool CreateRootSignatures();
-  bool CreateGXRootSignature();
-  bool CreateUtilityRootSignature();
-  bool CreateComputeRootSignature();
-  bool CreateTextureUploadBuffer();
-  bool CreateCommandLists();
-  void MoveToNextCommandList();
-  void DestroyPendingResources(CommandListResources& cmdlist);
-
-  ComPtr<ID3D12Device> m_device;
-  ComPtr<ID3D12CommandQueue> m_command_queue;
-
-  ComPtr<ID3D12Fence> m_fence = nullptr;
-  HANDLE m_fence_event = {};
-
-  CommandListResources m_command_lists[NUM_COMMAND_LISTS];
-  u32 m_current_command_list = NUM_COMMAND_LISTS - 1;
-
-  dx12_descriptor_heap m_descriptor_heap_manager = {};
-  dx12_descriptor_heap m_rtv_heap_manager = {};
-  dx12_descriptor_heap m_dsv_heap_manager = {};
-  dx12_sampler_heap m_sampler_heap_manager = {};
-  dx12_descriptor_handle m_null_srv_descriptor = {};
-  D3D_FEATURE_LEVEL m_feature_level = D3D_FEATURE_LEVEL_11_0;
-  unsigned m_shader_model = 50;
-
-  ComPtr<ID3D12RootSignature> m_gx_root_signature;
-  ComPtr<ID3D12RootSignature> m_utility_root_signature;
-  ComPtr<ID3D12RootSignature> m_compute_root_signature;
-
-  dx12_stream_buffer m_texture_upload_buffer;
-  void (*m_before_execute)(void* opaque) = nullptr;
-  void* m_before_execute_opaque = nullptr;
+   const bool *bbox;
+   const bool *pixel_lighting;
+   const bool *prefer_vs_line_point_expand;
+   const bool *supports_vs_line_point_expand;
+   const bool *supports_geometry_shaders;
 };
 
-extern DXContext* g_dx_context;
+/* The context on device and queue, each kept a reference to; its fence
+ * and command lists made, the rest left to dx12_context_create_resources */
+bool dx12_context_create(ID3D12Device *device, ID3D12CommandQueue *queue,
+      const struct dx12_context_config *config);
+/* The descriptor heaps, root signatures, upload buffer and (again) the
+ * command lists */
+bool dx12_context_create_resources(void);
+/* NULL is let be */
+void dx12_context_destroy(void);
+bool dx12_context_exists(void);
 
-// Whether the queue passed fence_value; never waits.
-bool FenceValueDone(u64 fence_value);
+/* The multisample counts (AAModeBit) the device renders target in */
+uint64_t dx12_context_aa_modes(DXGI_FORMAT target);
+/* Whether format is sampled as a 2D or cube texture */
+bool dx12_supports_texture_format(DXGI_FORMAT format);
+/* 60, stages compiled to DXIL, where the device runs it; else 50 */
+unsigned dx12_shader_model(void);
+D3D12_CPU_DESCRIPTOR_HANDLE dx12_null_srv(void);
 
-// common_hr_text, with the device's removal reason after a device removed error.
-common_hresult_text_t HRText(HRESULT hr);
+/* The fence the queue signals each command list's value on
+ * (dx12_fence.current) */
+ID3D12Fence *dx12_fence_object(void);
+/* Whether the queue passed value; never waits */
+bool dx12_fence_value_done(uint64_t value);
 
-}  // namespace DX12
+/* Called with the current command list open before it runs: what the
+ * frontend reads at any time, from another thread, is put back in the
+ * state it reads it in, so every run leaves it so */
+void dx12_context_set_before_execute(void (*callback)(void *opaque), void *opaque);
+
+/* common_hr_text, with the device's removal reason after a device
+ * removed error */
+common_hresult_text_t dx12_hr_text(HRESULT hr);
+
+RETRO_END_DECLS
+
+#endif

@@ -514,8 +514,8 @@ DX12Output::~DX12Output()
 {
   if (s_active == this)
     s_active = nullptr;
-  if (m_threaded && DX12::g_dx_context)
-    DX12::g_dx_context->SetBeforeExecute(nullptr, nullptr);
+  if (m_threaded && dx12_context_exists())
+    dx12_context_set_before_execute(nullptr, nullptr);
   for (u32 i = 0; i < OUTPUT_MAX_SLOTS; i++)
   {
     dx12_framebuffer_delete(reinterpret_cast<gfx_framebuffer*>(m_framebuffers[i]));
@@ -553,7 +553,7 @@ bool DX12Output::Create()
     }
   }
   if (m_threaded)
-    DX12::g_dx_context->SetBeforeExecute(BeforeExecute, this);
+    dx12_context_set_before_execute(BeforeExecute, this);
   return true;
 }
 
@@ -606,7 +606,7 @@ void DX12Output::Publish(int kind, u32 index, dx12_texture* texture, u32 width, 
   u64 fence_value;
 
   dx12_texture_transition(texture, m_iface->required_state);
-  fence_value = DX12::g_dx_context->GetCurrentFenceValue();
+  fence_value = dx12_fence.current;
   dx12_execute(false);
   QueuePublish(&m_queue, kind, index, texture, width, height, fence_value);
 }
@@ -648,7 +648,7 @@ bool DX12Output::HandOver()
   if (m_v2)
   {
     m_iface->set_texture_fenced(m_iface->handle, resource, DXGI_FORMAT_R8G8B8A8_UNORM,
-                                DX12::g_dx_context->GetFence(), picture.fence_value);
+                                dx12_fence_object(), picture.fence_value);
   }
   else
   {
@@ -678,13 +678,13 @@ void DX12Output::Hand(dx12_texture* texture, u32 width, u32 height)
   u64 fence_value;
 
   dx12_texture_transition(texture, m_iface->required_state);
-  fence_value = DX12::g_dx_context->GetCurrentFenceValue();
+  fence_value = dx12_fence.current;
   dx12_execute(false);
 
   if (m_v2)
   {
     m_iface->set_texture_fenced(m_iface->handle, texture->resource, DXGI_FORMAT_R8G8B8A8_UNORM,
-                                DX12::g_dx_context->GetFence(), fence_value);
+                                dx12_fence_object(), fence_value);
   }
   else
   {

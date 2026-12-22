@@ -9,9 +9,15 @@
 
 class AbstractGfx;
 class FrameOutput;
+struct ID3D12CommandQueue;
+struct ID3D12Device;
 
 namespace DX12
 {
+/* The context on the frontend's device and queue, its draw root signature
+ * shaped by the active config (DX12Context.h) */
+bool CreateContext(ID3D12Device* device, ID3D12CommandQueue* queue);
+
 /* Makes gfx (VideoCommon's) this backend's, drawing into output, and this backend the one
  * VideoCommon calls */
 void InstallGfx(AbstractGfx* gfx, FrameOutput* output, float backbuffer_scale);

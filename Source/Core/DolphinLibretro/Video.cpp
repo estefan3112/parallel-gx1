@@ -493,7 +493,7 @@ void ContextReset(void)
     ID3D12Device* ra_device = static_cast<ID3D12Device*>(d3d12->device);
     ID3D12CommandQueue* ra_queue = static_cast<ID3D12CommandQueue*>(d3d12->queue);
 
-    if (!DX12::DXContext::CreateWithExternalDevice(ra_device, ra_queue))
+    if (!DX12::CreateContext(ra_device, ra_queue))
     {
       ERROR_LOG(VIDEO, "Failed to create D3D12 context with external device");
       return;
@@ -503,16 +503,16 @@ void ContextReset(void)
     g_Config.VerifyValidity();
 
     Microsoft::WRL::ComPtr<ID3D12Device1> device1;
-    if (FAILED(DX12::g_dx_context->GetDevice()->QueryInterface(IID_PPV_ARGS(&device1))))
+    if (FAILED(dx12_device()->QueryInterface(IID_PPV_ARGS(&device1))))
     {
       WARN_LOG(VIDEO, "Missing Direct3D 12.1+ support. Logical operations will not be supported.");
       g_backend_info.bSupportsLogicOp = false;
     }
 
-    if (!DX12::g_dx_context->CreateGlobalResources())
+    if (!dx12_context_create_resources())
     {
       ERROR_LOG(VIDEO, "Failed to create D3D12 global resources");
-      DX12::DXContext::Destroy();
+      dx12_context_destroy();
       return;
     }
 
@@ -525,7 +525,7 @@ void ContextReset(void)
     if (!output->Create())
     {
       delete output;
-      DX12::DXContext::Destroy();
+      dx12_context_destroy();
       return;
     }
 
@@ -540,7 +540,7 @@ void ContextReset(void)
     if (!g_video_backend->InitializeShared(gfx, vertex_manager, perf_query, bounding_box))
     {
       ERROR_LOG(VIDEO, "Failed to initialize shared components");
-      DX12::DXContext::Destroy();
+      dx12_context_destroy();
       return;
     }
 
@@ -652,7 +652,7 @@ void ContextDestroy(void)
   {
   case RETRO_HW_CONTEXT_D3D12:
 #ifdef _WIN32
-    DX12::DXContext::Destroy();
+    dx12_context_destroy();
 #endif
     break;
   case RETRO_HW_CONTEXT_D3D11:
