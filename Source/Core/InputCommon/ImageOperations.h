@@ -53,7 +53,8 @@ bool input_image_make(input_image_t *image, uint32_t width, uint32_t height, inp
 bool input_image_copy(input_image_t *dst, const input_image_t *src);
 void input_image_free(input_image_t *image);
 
-/* src_region of src over dst_region of dst; nothing where the regions differ in size */
+/* src_region of src over dst_region of dst; nothing where the regions differ in size or leave
+ * their images */
 void input_image_copy_region(const input_image_t *src, input_image_t *dst,
                              const input_rect_t *src_region, const input_rect_t *dst_region);
 /* image, freed first, the PNG at path */

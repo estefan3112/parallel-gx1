@@ -47,21 +47,26 @@ void input_image_free(input_image_t *image)
    image->height = 0;
 }
 
+/* Whether region lies inside image, its corners in order */
+static bool image_holds(const input_image_t *image, const input_rect_t *region)
+{
+   return region->left <= region->right && region->top <= region->bottom &&
+          region->right <= image->width && region->bottom <= image->height;
+}
+
 void input_image_copy_region(const input_image_t *src, input_image_t *dst,
                              const input_rect_t *src_region, const input_rect_t *dst_region)
 {
    const uint32_t width = input_rect_width(dst_region);
    const uint32_t height = input_rect_height(dst_region);
-   uint32_t x;
    uint32_t y;
-   if (input_rect_width(src_region) != width || input_rect_height(src_region) != height)
+   if (!image_holds(src, src_region) || !image_holds(dst, dst_region) ||
+       input_rect_width(src_region) != width || input_rect_height(src_region) != height || !width)
       return;
-   for (x = 0; x < width; x++)
-   {
-      for (y = 0; y < height; y++)
-         dst->pixels[(y + dst_region->top) * dst->width + x + dst_region->left] =
-               src->pixels[(y + src_region->top) * src->width + x + src_region->left];
-   }
+   for (y = 0; y < height; y++)
+      memcpy(&dst->pixels[(size_t)(y + dst_region->top) * dst->width + dst_region->left],
+             &src->pixels[(size_t)(y + src_region->top) * src->width + src_region->left],
+             width * sizeof(input_pixel_t));
 }
 
 /* rpng decodes straight into the buffer user points at */
