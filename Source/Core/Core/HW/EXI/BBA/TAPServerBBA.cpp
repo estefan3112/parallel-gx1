@@ -5,6 +5,7 @@
 
 #include <cinttypes>
 #include <cstring>
+#include <string>
 
 #include "Common/Logging/Log.h"
 

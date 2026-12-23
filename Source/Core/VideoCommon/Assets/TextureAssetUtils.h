@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <cstring>
+
 #include "VideoCommon/Assets/CustomAssetLibrary.h"
 #include "VideoCommon/Assets/TextureAsset.h"
 #include "VideoCommon/TextureConfig.h"

@@ -3,6 +3,9 @@
 
 #include "VideoBackends/D3DCommon/D3DCommon.h"
 
+#include <cstring>
+#include <string_view>
+
 #include <d3d11_4.h>
 #include <d3d12.h>
 #include <dxgi1_6.h>

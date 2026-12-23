@@ -3,6 +3,10 @@
 
 #pragma once
 
+#include <cstring>
+#include <string>
+#include <string_view>
+
 #include <Metal/Metal.h>
 #include <QuartzCore/QuartzCore.h>
 

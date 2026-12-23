@@ -3,6 +3,7 @@
 
 #include "Core/HW/EXI/EXI_DeviceDummy.h"
 
+#include <cstring>
 #include <string>
 #include <utility>
 

@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <cstring>
+#include <string_view>
 #include <vector>
 
 #include "VideoCommon/AbstractGfx.h"

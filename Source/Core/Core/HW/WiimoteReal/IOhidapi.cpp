@@ -4,6 +4,7 @@
 #include "Core/HW/WiimoteReal/IOhidapi.h"
 
 #include <cassert>
+#include <utility>
 
 #if defined(__linux__)
 #endif

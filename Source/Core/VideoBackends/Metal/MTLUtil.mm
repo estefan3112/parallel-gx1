@@ -4,6 +4,7 @@
 #include "VideoBackends/Metal/MTLUtil.h"
 
 #include <string>
+#include <string_view>
 
 #include <cstdio>
 #include <cstring>

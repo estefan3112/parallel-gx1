@@ -4,6 +4,9 @@
 #pragma once
 
 #include <cstdlib>
+#include <cstring>
+#include <string>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32

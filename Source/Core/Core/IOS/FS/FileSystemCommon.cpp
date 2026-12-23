@@ -3,6 +3,7 @@
 
 #include "Core/IOS/FS/FileSystem.h"
 
+#include <algorithm>
 #include <cinttypes>
 #include <cstdlib>
 #include <cstring>

@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <cstring>
+
 #include <Metal/Metal.h>
 
 #include <queues/mpsc_stack.h>

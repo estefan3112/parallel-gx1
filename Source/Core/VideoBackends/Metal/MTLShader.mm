@@ -1,6 +1,8 @@
 
 #include "VideoBackends/Metal/MTLShader.h"
 
+#include <cstring>
+
 #include "VideoBackends/Metal/MTLObjectCache.h"
 
 Metal::Shader::Shader(ShaderStage stage, std::string msl, MRCOwned<id<MTLFunction>> shader)

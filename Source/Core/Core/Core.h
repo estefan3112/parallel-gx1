@@ -9,10 +9,11 @@
 
 #pragma once
 
+#include <cstring>
 #include <memory>
+#include <rthreads/rthreads.h>
 #include <string>
 #include <string_view>
-#include <rthreads/rthreads.h>
 
 #include "Common/CommonTypes.h"
 

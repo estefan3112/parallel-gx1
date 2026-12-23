@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <cstddef>
+
 #include "Common/CommonTypes.h"
 #include "Core/HW/HSP/HSP_Device.h"
 

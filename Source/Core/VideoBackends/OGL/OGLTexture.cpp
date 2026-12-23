@@ -3,6 +3,8 @@
 
 #include "VideoBackends/OGL/OGLTexture.h"
 
+#include <cstring>
+
 #include <retro_miscellaneous.h>
 
 #include "Common/Assert.h"

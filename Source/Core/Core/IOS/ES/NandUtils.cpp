@@ -4,6 +4,7 @@
 #include "Core/IOS/ES/ES.h"
 
 #include <cinttypes>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 

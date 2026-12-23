@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <cstring>
+
 #include <Metal/Metal.h>
 
 #include "VideoBackends/Metal/MRCHelpers.h"

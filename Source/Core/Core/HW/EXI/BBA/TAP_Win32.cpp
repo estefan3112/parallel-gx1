@@ -5,6 +5,7 @@
 
 #include <cinttypes>
 #include <cstring>
+#include <string>
 
 #include "Common/Assert.h"
 #include "Common/Logging/Log.h"

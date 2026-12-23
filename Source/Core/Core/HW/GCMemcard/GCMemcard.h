@@ -6,6 +6,7 @@
 #include <bitset>
 #include <limits>
 #include <string>
+#include <type_traits>
 
 #include "Common/CommonTypes.h"
 #include "Common/NandPaths.h"

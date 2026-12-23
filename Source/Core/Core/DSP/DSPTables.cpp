@@ -10,6 +10,7 @@
 #include <cinttypes>
 #include <cstddef>
 #include <cstdio>
+#include <cstring>
 
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"

@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <cstring>
+
 #include "OGLTexture.h"
 #include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/Constants.h"

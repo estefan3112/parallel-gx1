@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <retro_miscellaneous.h>
+#include <type_traits>
 #include <utility>
 
 #include "Common/Assert.h"

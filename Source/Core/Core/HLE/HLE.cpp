@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <retro_miscellaneous.h>
 
 #include "Common/Assert.h"

@@ -9,7 +9,9 @@
 #include "Core/IOS/USB/Bluetooth/RealtekFirmwareLoader.h"
 
 #include <cinttypes>
+#include <cstdlib>
 #include <cstring>
+#include <string_view>
 
 #include "Common/FileUtil.h"
 #include "Common/HttpRequest.h"

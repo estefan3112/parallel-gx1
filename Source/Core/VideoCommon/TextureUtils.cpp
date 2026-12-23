@@ -3,6 +3,7 @@
 
 #include "VideoCommon/TextureUtils.h"
 #include <cstring>
+#include <utility>
 
 #include <cinttypes>
 #include <cstdio>

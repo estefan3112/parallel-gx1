@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <iterator>
 
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"

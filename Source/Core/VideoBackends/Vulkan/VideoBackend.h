@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <cstring>
+
 #include "Common/Common.h"
 #include "VideoCommon/VideoBackendBase.h"
 

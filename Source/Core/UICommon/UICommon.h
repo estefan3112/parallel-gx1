@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstring>
 #include <string>
 #ifdef __MINGW32__
 #include <windows.h>

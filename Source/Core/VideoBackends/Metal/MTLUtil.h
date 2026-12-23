@@ -6,6 +6,8 @@
 #include <AppKit/NSScreen.h>
 #include <Metal/Metal.h>
 
+#include <cstring>
+#include <string_view>
 #include <vector>
 
 #include "VideoCommon/AbstractShader.h"

@@ -3,8 +3,9 @@
 
 #pragma once
 
+#include <cstddef>
+#include <cstring>
 #include <string>
-
 
 #include "Core/IOS/USB/Bluetooth/hci.h"
 #include "Core/LibusbUtils.h"

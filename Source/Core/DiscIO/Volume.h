@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <compare>
 #include <limits>
 #include <map>
 #include <memory>

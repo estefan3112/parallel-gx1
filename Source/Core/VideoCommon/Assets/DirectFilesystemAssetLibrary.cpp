@@ -3,6 +3,7 @@
 
 #include "VideoCommon/Assets/DirectFilesystemAssetLibrary.h"
 
+#include <utility>
 #include <vector>
 
 #include <cstdio>

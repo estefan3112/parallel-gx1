@@ -8,6 +8,8 @@
 #include "VideoCommon/RenderState.h"
 #include "VideoCommon/ShaderBuild.h"
 
+#include <string_view>
+#include <cstring>
 #include <memory>
 #include <vector>
 #include "VideoCommon/GfxBackend.h"

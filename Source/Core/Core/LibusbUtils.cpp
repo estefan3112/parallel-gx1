@@ -3,6 +3,8 @@
 
 #include "Core/LibusbUtils.h"
 
+#include <cstring>
+
 #include <retro_miscellaneous.h>
 
 #if defined(__LIBUSB__)

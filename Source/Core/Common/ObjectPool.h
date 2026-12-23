@@ -7,6 +7,10 @@
 #include <stddef.h>
 
 #ifdef __cplusplus
+#include <new>
+#endif
+
+#ifdef __cplusplus
 extern "C" {
 #endif
 

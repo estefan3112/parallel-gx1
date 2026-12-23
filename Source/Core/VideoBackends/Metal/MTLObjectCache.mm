@@ -5,6 +5,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 
 #include <queues/mpsc_stack.h>
 #include <retro_atomic.h>

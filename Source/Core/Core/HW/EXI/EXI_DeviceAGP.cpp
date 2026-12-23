@@ -3,6 +3,7 @@
 
 #include "Core/HW/EXI/EXI_DeviceAGP.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <string>

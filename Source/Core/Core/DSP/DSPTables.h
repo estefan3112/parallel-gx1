@@ -6,6 +6,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstring>
 
 #include "Core/DSP/DSPCommon.h"
 #include "Core/DSP/DSPCore.h"

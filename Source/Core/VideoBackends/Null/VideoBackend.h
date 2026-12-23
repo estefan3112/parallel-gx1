@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <cstring>
+
 #include "VideoCommon/VideoBackendBase.h"
 
 namespace Null

@@ -3,9 +3,11 @@
 
 #pragma once
 
+#include <cstring>
 #include <d3dcommon.h>
 #include <dxgiformat.h>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <wrl/client.h>
 

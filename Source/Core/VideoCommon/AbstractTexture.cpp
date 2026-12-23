@@ -4,7 +4,7 @@
 #include "VideoCommon/AbstractTexture.h"
 
 #include <algorithm>
-
+#include <cstring>
 
 #include "Common/Assert.h"
 #include "Common/Image.h"
