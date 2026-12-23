@@ -15,6 +15,11 @@ namespace VideoCommon
 class CustomResourceManager
 {
 public:
+  CustomResourceManager() = default;
+  ~CustomResourceManager();
+  CustomResourceManager(const CustomResourceManager&) = delete;
+  CustomResourceManager& operator=(const CustomResourceManager&) = delete;
+
   void Initialize();
   void Shutdown();
   void Reset();
@@ -27,6 +32,6 @@ public:
 private:
   CustomAssetCache m_asset_cache;
 
-  Common::EventHook m_xfb_event;
+  event_hook_t m_xfb_event = {};
 };
 }  // namespace VideoCommon

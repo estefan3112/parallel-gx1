@@ -7,6 +7,7 @@
 #include <bit>
 
 #include "Common/CommonTypes.h"
+#include "Common/Logging/Log.h"
 
 #include "VideoCommon/BPMemory.h"
 

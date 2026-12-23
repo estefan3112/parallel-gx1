@@ -259,8 +259,8 @@ private:
 
   u64 m_ticks_elapsed = 0;
 
-  Common::EventHook m_frame_end_event;
-  Common::EventHook m_after_present_event;
+  event_hook_t m_frame_end_event = {};
+  event_hook_t m_after_present_event = {};
 };
 
 /* Deletes a vertex manager as the backend's own class; NULL is let be. */

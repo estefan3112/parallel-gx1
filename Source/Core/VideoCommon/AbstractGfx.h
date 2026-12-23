@@ -48,6 +48,9 @@ class AbstractGfx
 {
 public:
   AbstractGfx();
+  ~AbstractGfx();
+  AbstractGfx(const AbstractGfx&) = delete;
+  AbstractGfx& operator=(const AbstractGfx&) = delete;
 
   bool IsHeadless() const;
 
@@ -224,7 +227,7 @@ protected:
   const AbstractPipeline* m_current_pipeline = nullptr;
 
 private:
-  Common::EventHook m_config_changed;
+  event_hook_t m_config_changed = {};
   ViewportAndScissor m_viewport_and_scissor;
 };
 

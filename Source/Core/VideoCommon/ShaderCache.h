@@ -306,7 +306,7 @@ private:
   // Texture decoding shaders
   uid_table m_texture_decoding_shaders; /* by u32 format, palette format */
 
-  Common::EventHook m_frame_end_handler;
+  event_hook_t m_frame_end_handler = {};
 };
 
 }  // namespace VideoCommon

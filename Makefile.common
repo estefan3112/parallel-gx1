@@ -390,6 +390,7 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/DFile.c \
 	$(CORE_DIR)/Source/Core/Common/SymbolDB.c \
 	$(CORE_DIR)/Source/Core/Common/Hash.c \
+	$(CORE_DIR)/Source/Core/Common/HookableEvent.c \
 	$(CORE_DIR)/Source/Core/Common/IniData.c \
 	$(CORE_DIR)/Source/Core/Common/HttpService.c \
 	$(CORE_DIR)/Source/Core/Common/NetSocket.c \

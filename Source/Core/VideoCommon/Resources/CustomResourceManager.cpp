@@ -7,6 +7,11 @@
 
 namespace VideoCommon
 {
+CustomResourceManager::~CustomResourceManager()
+{
+  event_hook_remove(&m_xfb_event);
+}
+
 void CustomResourceManager::Initialize()
 {
 #if defined(SKIP_RESOURCE_WORKER_THREAD)
@@ -14,13 +19,14 @@ void CustomResourceManager::Initialize()
 #endif
   m_asset_cache.Initialize();
 
-  m_xfb_event = GetVideoEvents().after_frame_event.Register(
-      [](void* user, Core::System&) { static_cast<CustomResourceManager*>(user)->XFBTriggered(); },
-      this);
+  event_hook_register(
+      &m_xfb_event, &GetVideoEvents().after_frame_event,
+      [](void* user, void*) { static_cast<CustomResourceManager*>(user)->XFBTriggered(); }, this);
 }
 
 void CustomResourceManager::Shutdown()
 {
+  event_hook_remove(&m_xfb_event);
   m_asset_cache.Shutdown();
   Reset();
 }

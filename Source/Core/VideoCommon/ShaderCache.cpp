@@ -176,6 +176,7 @@ static const AbstractPipeline* KeepPipeline(uid_table* cache, const void* key,
 
 ShaderCache::~ShaderCache()
 {
+  event_hook_remove(&m_frame_end_handler);
   // The compiler hands back what it still holds before the items go.
   m_async_shader_compiler.StopWorkerThreads();
   m_async_shader_compiler.ClearAllWork();
@@ -218,9 +219,9 @@ bool ShaderCache::Initialize()
   /* where the driver compiles on threads of its own, programs are started a few a frame
    * and drawn with once linked */
   m_async_shader_compiler.SetDeferred(g_gfx->CompilesShadersOnItsOwnThreads());
-  m_frame_end_handler = GetVideoEvents().after_frame_event.Register(
-      [](void* user, Core::System&) { static_cast<ShaderCache*>(user)->RetrieveAsyncShaders(); },
-      this);
+  event_hook_register(
+      &m_frame_end_handler, &GetVideoEvents().after_frame_event,
+      [](void* user, void*) { static_cast<ShaderCache*>(user)->RetrieveAsyncShaders(); }, this);
   return true;
 }
 

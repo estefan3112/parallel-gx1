@@ -265,7 +265,7 @@ protected:
   size_t m_num_color_poke_vertices = 0;
   size_t m_num_depth_poke_vertices = 0;
 
-  Common::EventHook m_end_of_frame_event;
+  event_hook_t m_end_of_frame_event = {};
 };
 
 extern FramebufferManager* g_framebuffer_manager;

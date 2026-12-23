@@ -961,7 +961,7 @@ static void vi_end_field(video_interface_t* vi, FieldType field, u64 ticks)
   if (!vi->config_early_xfb_output)
     vi_output_field(vi, field, ticks);
 
-  vi->system->GetVideoEvents().vi_end_field_event.Trigger();
+  hookable_event_trigger(&vi->system->GetVideoEvents().vi_end_field_event, nullptr);
 }
 
 // Purpose: Send VI interrupt when triggered

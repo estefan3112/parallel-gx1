@@ -43,6 +43,7 @@ FramebufferManager::FramebufferManager() : m_prev_efb_format(PIXEL_FORMAT_NONE)
 
 FramebufferManager::~FramebufferManager()
 {
+  event_hook_remove(&m_end_of_frame_event);
   free(m_color_poke_vertices);
   free(m_depth_poke_vertices);
   DestroyClearPipelines();
@@ -94,9 +95,9 @@ bool FramebufferManager::Initialize(int efb_scale)
     return false;
   }
 
-  m_end_of_frame_event = GetVideoEvents().after_frame_event.Register(
-      [](void* user, Core::System&) { static_cast<FramebufferManager*>(user)->EndOfFrame(); },
-      this);
+  event_hook_register(
+      &m_end_of_frame_event, &GetVideoEvents().after_frame_event,
+      [](void* user, void*) { static_cast<FramebufferManager*>(user)->EndOfFrame(); }, this);
 
   return true;
 }

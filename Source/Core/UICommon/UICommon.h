@@ -10,7 +10,6 @@
 #endif
 
 #include "Common/CommonTypes.h"
-#include "Common/HookableEvent.h"
 
 namespace UICommon
 {

@@ -6,11 +6,6 @@
 #include "Common/CommonTypes.h"
 #include "Common/HookableEvent.h"
 
-namespace Core
-{
-class System;
-}
-
 struct PresentInfo
 {
   enum class PresentReason
@@ -39,25 +34,22 @@ struct PresentInfo
 
 struct VideoEvents
 {
-  // Called when certain video config setting are changed
-  Common::HookableEvent<u32> config_changed_event;
-
-  // An event called just before the first draw call of a frame
-  Common::HookableEvent<> before_frame_event;
+  // Called when certain video config setting are changed: the changed bits, a const u32*
+  hookable_event_t config_changed_event;
 
   // An event called after the frame XFB copy begins processing on the host GPU.
   // Useful for "once per frame" usecases.
   // Note: In a few rare cases, games do multiple XFB copies per frame and join them while
   // presenting.
-  //       If this matters to your usecase, you should use BeforePresent instead.
-  Common::HookableEvent<Core::System&> after_frame_event;
+  //       If this matters to your usecase, you should use after_present_event instead.
+  hookable_event_t after_frame_event;
 
-  // An event that is triggered after a frame is presented.
+  // An event that is triggered after a frame is presented: its const PresentInfo*
   // The exact timing of this event depends on backend/driver support.
-  Common::HookableEvent<PresentInfo&> after_present_event;
+  hookable_event_t after_present_event;
 
   // An end of frame event that runs on the CPU thread
-  Common::HookableEvent<> vi_end_field_event;
+  hookable_event_t vi_end_field_event;
 };
 
 VideoEvents& GetVideoEvents();

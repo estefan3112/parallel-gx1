@@ -121,8 +121,17 @@ GFX_SAME(AbstractStagingTexture, m_needs_flush, gfx_staging_texture, needs_flush
 
 AbstractGfx::AbstractGfx()
 {
-  m_config_changed = GetVideoEvents().config_changed_event.Register(
-      [](void* user, u32 bits) { static_cast<AbstractGfx*>(user)->OnConfigChanged(bits); }, this);
+  event_hook_register(
+      &m_config_changed, &GetVideoEvents().config_changed_event,
+      [](void* user, void* bits) {
+        static_cast<AbstractGfx*>(user)->OnConfigChanged(*static_cast<const u32*>(bits));
+      },
+      this);
+}
+
+AbstractGfx::~AbstractGfx()
+{
+  event_hook_remove(&m_config_changed);
 }
 
 void AbstractGfx::BaseBeginUtilityDrawing()

@@ -377,7 +377,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
         // render multiple sub-frames and arrange the XFB copies in next to each-other in main
         // memory so they form a single completed XFB. See
         // https://dolphin-emu.org/blog/2017/11/19/hybridxfb/ for examples and more detail.
-        system.GetVideoEvents().after_frame_event.Trigger(system);
+        hookable_event_trigger(&system.GetVideoEvents().after_frame_event, nullptr);
 
         // Note: Theoretically, in the future we could track the VI configuration and try to detect
         //       when an XFB is the last XFB copy of a frame. Not only would we get a clean "end of

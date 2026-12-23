@@ -16,6 +16,9 @@ class WidescreenManager
 {
 public:
   WidescreenManager();
+  ~WidescreenManager();
+  WidescreenManager(const WidescreenManager&) = delete;
+  WidescreenManager& operator=(const WidescreenManager&) = delete;
 
   // Just a helper to tell whether the game seems to be running in widescreen,
   // or if it's being forced to.
@@ -41,8 +44,8 @@ private:
   bool m_was_orthographically_anamorphic = false;
   HeuristicState m_heuristic_state = HeuristicState::Inactive;
 
-  Common::EventHook m_update_widescreen;
-  Common::EventHook m_config_changed;
+  event_hook_t m_update_widescreen = {};
+  event_hook_t m_config_changed = {};
 };
 
 extern WidescreenManager* g_widescreen;

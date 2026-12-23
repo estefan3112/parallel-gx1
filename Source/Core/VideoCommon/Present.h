@@ -192,8 +192,8 @@ private:
   // Native XFB height
   u32 m_last_xfb_height = MAX_XFB_HEIGHT;
 
-  Common::EventHook m_config_changed;
-  Common::EventHook m_end_field_hook;
+  event_hook_t m_config_changed = {};
+  event_hook_t m_end_field_hook = {};
 
   // Calculated from the previous swap time and current refresh rate.
   // Can be used for presentation of ImmediateXFB swaps which don't have timing information.

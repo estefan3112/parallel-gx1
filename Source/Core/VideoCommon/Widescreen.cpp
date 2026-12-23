@@ -31,10 +31,11 @@ WidescreenManager::WidescreenManager()
   auto& system = Core::System::GetInstance();
   auto& video_events = system.GetVideoEvents();
 
-  m_config_changed = video_events.config_changed_event.Register(
-      [](void* user, u32 bits) {
+  event_hook_register(
+      &m_config_changed, &video_events.config_changed_event,
+      [](void* user, void* bits) {
         WidescreenManager* const self = static_cast<WidescreenManager*>(user);
-        if (bits & (CONFIG_CHANGE_BIT_ASPECT_RATIO))
+        if (*static_cast<const u32*>(bits) & (CONFIG_CHANGE_BIT_ASPECT_RATIO))
         {
           // If the widescreen flag isn't being overridden by any settings,
           // reset it to default if heuristic aren't running or to the last
@@ -52,12 +53,19 @@ WidescreenManager::WidescreenManager()
   // VertexManager doesn't maintain statistics in Wii mode.
   if (!system.IsWii())
   {
-    m_update_widescreen = video_events.after_frame_event.Register(
-        [](void* user, Core::System&) {
+    event_hook_register(
+        &m_update_widescreen, &video_events.after_frame_event,
+        [](void* user, void*) {
           static_cast<WidescreenManager*>(user)->UpdateWidescreenHeuristic();
         },
         this);
   }
+}
+
+WidescreenManager::~WidescreenManager()
+{
+  event_hook_remove(&m_config_changed);
+  event_hook_remove(&m_update_widescreen);
 }
 
 bool WidescreenManager::GetWidescreenOverride(bool* is_game_widescreen) const

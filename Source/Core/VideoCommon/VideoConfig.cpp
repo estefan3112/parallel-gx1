@@ -35,7 +35,7 @@ VideoConfig g_Config;
 VideoConfig g_ActiveConfig;
 BackendInfo g_backend_info;
 static CPUThreadConfigCallback::ConfigChangedCallbackID s_config_changed_callback_id;
-static Common::EventHook s_check_config_event;
+static event_hook_t s_check_config_event;
 // The settings changed while the game runs: the video side takes them after its next frame.
 static retro_atomic_int_t s_config_refresh_wanted;
 
@@ -189,15 +189,20 @@ void VideoConfig::VerifyValidity()
   }
 }
 
+static void CheckConfigAfterFrame(void*, void*)
+{
+  CheckForConfigChanges();
+}
+
 void VideoConfig::Init()
 {
-  s_check_config_event = GetVideoEvents().after_frame_event.Register(
-      [](void*, Core::System&) { CheckForConfigChanges(); }, nullptr);
+  event_hook_register(&s_check_config_event, &GetVideoEvents().after_frame_event,
+                      CheckConfigAfterFrame, nullptr);
 }
 
 void VideoConfig::Shutdown()
 {
-  s_check_config_event.reset();
+  event_hook_remove(&s_check_config_event);
 
   if (!s_config_changed_callback_id.IsSet())
     return;
@@ -366,7 +371,7 @@ void CheckForConfigChanges()
   }
 
   // Notify all listeners
-  GetVideoEvents().config_changed_event.Trigger(changed_bits);
+  hookable_event_trigger(&GetVideoEvents().config_changed_event, &changed_bits);
 
   // TODO: Move everything else to the ConfigChanged event
 }

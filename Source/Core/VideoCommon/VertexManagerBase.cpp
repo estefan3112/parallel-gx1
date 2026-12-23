@@ -92,6 +92,8 @@ VertexManagerBase::VertexManagerBase()
 
 VertexManagerBase::~VertexManagerBase()
 {
+  event_hook_remove(&m_after_present_event);
+  event_hook_remove(&m_frame_end_event);
   if (m_cpu_vertex_buffer)
     common_free_memory_pages(m_cpu_vertex_buffer, MAXVBUFFERSIZE);
   if (m_cpu_index_buffer)
@@ -102,11 +104,14 @@ bool VertexManagerBase::BaseInitialize()
 {
   auto& video_events = GetVideoEvents();
 
-  m_frame_end_event = video_events.after_frame_event.Register(
-      [](void* user, Core::System&) { static_cast<VertexManagerBase*>(user)->OnEndFrame(); }, this);
-  m_after_present_event = video_events.after_present_event.Register(
-      [](void* user, PresentInfo& pi) {
-        static_cast<VertexManagerBase*>(user)->m_ticks_elapsed = pi.emulated_timestamp;
+  event_hook_register(
+      &m_frame_end_event, &video_events.after_frame_event,
+      [](void* user, void*) { static_cast<VertexManagerBase*>(user)->OnEndFrame(); }, this);
+  event_hook_register(
+      &m_after_present_event, &video_events.after_present_event,
+      [](void* user, void* info) {
+        static_cast<VertexManagerBase*>(user)->m_ticks_elapsed =
+            static_cast<const PresentInfo*>(info)->emulated_timestamp;
       },
       this);
   index_generator_init(&m_index_generator, g_backend_info.bSupportsPrimitiveRestart, g_Config.UseVSForLinePointExpand());
@@ -394,12 +399,6 @@ void VertexManagerBase::Flush()
     return;
 
   m_is_flushed = true;
-
-  if (m_draw_counter == 0)
-  {
-    // This is more or less the start of the Frame
-    GetVideoEvents().before_frame_event.Trigger();
-  }
 
   if (xfmem.numTexGen.numTexGens != bpmem.genMode.numtexgens ||
       xfmem.numChan.numColorChans != bpmem.genMode.numcolchans)

@@ -61,7 +61,26 @@ struct System::Impl
   }
 
   // Built first since other constructors may register hooks right away.
-  VideoEvents m_video_events;
+  struct OwnedVideoEvents
+  {
+    VideoEvents events;
+    OwnedVideoEvents()
+    {
+      hookable_event_init(&events.config_changed_event);
+      hookable_event_init(&events.after_frame_event);
+      hookable_event_init(&events.after_present_event);
+      hookable_event_init(&events.vi_end_field_event);
+    }
+    ~OwnedVideoEvents()
+    {
+      hookable_event_free(&events.config_changed_event);
+      hookable_event_free(&events.after_frame_event);
+      hookable_event_free(&events.after_present_event);
+      hookable_event_free(&events.vi_end_field_event);
+    }
+    OwnedVideoEvents(const OwnedVideoEvents&) = delete;
+    OwnedVideoEvents& operator=(const OwnedVideoEvents&) = delete;
+  } m_video_events;
 
   // SetIOS's kernel, deleted where the other members go, in their order
   struct OwnedIOS
@@ -481,7 +500,7 @@ VideoCommon::CustomResourceManager& System::GetCustomResourceManager() const
 
 VideoEvents& System::GetVideoEvents() const
 {
-  return m_impl->m_video_events;
+  return m_impl->m_video_events.events;
 }
 }  // namespace Core
 

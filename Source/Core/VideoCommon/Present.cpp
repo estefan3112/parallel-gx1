@@ -105,11 +105,16 @@ Presenter::Presenter()
 {
   auto& video_events = GetVideoEvents();
 
-  m_config_changed = video_events.config_changed_event.Register(
-      [](void* user, u32 bits) { static_cast<Presenter*>(user)->ConfigChanged(bits); }, this);
+  event_hook_register(
+      &m_config_changed, &video_events.config_changed_event,
+      [](void* user, void* bits) {
+        static_cast<Presenter*>(user)->ConfigChanged(*static_cast<const u32*>(bits));
+      },
+      this);
 
-  m_end_field_hook = video_events.vi_end_field_event.Register(
-      [](void* user) {
+  event_hook_register(
+      &m_end_field_hook, &video_events.vi_end_field_event,
+      [](void* user, void*) {
         retro_atomic_store_relaxed_int(
             &static_cast<Presenter*>(user)->m_immediate_swap_happened_this_field, 0);
       },
@@ -118,6 +123,8 @@ Presenter::Presenter()
 
 Presenter::~Presenter()
 {
+  event_hook_remove(&m_end_field_hook);
+  event_hook_remove(&m_config_changed);
   delete m_post_processor;
 }
 
@@ -211,7 +218,7 @@ void Presenter::ViSwap(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height,
   {
     Present();
 
-    video_events.after_present_event.Trigger(present_info);
+    hookable_event_trigger(&video_events.after_present_event, &present_info);
   }
 }
 
@@ -240,7 +247,7 @@ void Presenter::ImmediateSwap(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_
 
   Present();
 
-  video_events.after_present_event.Trigger(present_info);
+  hookable_event_trigger(&video_events.after_present_event, &present_info);
 }
 
 void Presenter::SetNextSwapEstimatedTicks(u64 ticks)
@@ -985,7 +992,7 @@ void Presenter::DoState(pointer_wrap_t* p)
   if (pointer_wrap_is_read(p) && m_last_xfb_stride != 0)
   {
     // This technically counts as the end of the frame
-    GetVideoEvents().after_frame_event.Trigger(Core::System::GetInstance());
+    hookable_event_trigger(&GetVideoEvents().after_frame_event, nullptr);
 
     m_next_swap_estimated_ticks = m_last_xfb_ticks;
 

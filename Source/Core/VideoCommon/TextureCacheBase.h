@@ -658,8 +658,7 @@ private:
 
   void OnFrameEnd();
 
-  Common::EventHook m_frame_event = GetVideoEvents().after_frame_event.Register(
-      [](void* user, Core::System&) { static_cast<TextureCacheBase*>(user)->OnFrameEnd(); }, this);
+  event_hook_t m_frame_event = {};
 
   VideoCommon::TextureUtils::TextureDumper m_texture_dumper;
 };

@@ -475,6 +475,10 @@ void TextureCacheBase::CheckTempSize(size_t required_size)
 
 TextureCacheBase::TextureCacheBase()
 {
+  event_hook_register(
+      &m_frame_event, &GetVideoEvents().after_frame_event,
+      [](void* user, void*) { static_cast<TextureCacheBase*>(user)->OnFrameEnd(); }, this);
+
   SetBackupConfig(g_ActiveConfig);
 
   m_temp_size = 2048 * 2048 * 4;
@@ -519,6 +523,7 @@ void TextureCacheBase::Shutdown()
 
 TextureCacheBase::~TextureCacheBase()
 {
+  event_hook_remove(&m_frame_event);
   TexIndexFree(&m_textures_by_hash);
   TexIndexFree(&m_textures_by_address);
   while (m_texture_pool_count)
