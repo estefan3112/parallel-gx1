@@ -833,12 +833,15 @@ bool retro_serialize(void* data, size_t size)
   if (!was_cpu)
     Core::DeclareAsCPUThread();
 
+  bool complete;
   Libretro::Video::D3D11Lock();
   {
     /* this thread is the CPU thread here: the state is written in place */
     pointer_wrap_t p;
     pointer_wrap_init(&p, (u8**)&data, size, POINTER_WRAP_WRITE);
     State::DoState(system, &p);
+    /* a state that did not fit, or that something in it refused, ends in another mode */
+    complete = p.mode == POINTER_WRAP_WRITE;
   }
   Libretro::Video::D3D11Unlock();
 
@@ -849,7 +852,7 @@ bool retro_serialize(void* data, size_t size)
     async_requests_set_passthrough(false);
   Libretro::ResumeAfterField();
 
-  return true;
+  return complete;
 }
 
 bool retro_unserialize(const void* data, size_t size)
@@ -869,12 +872,15 @@ bool retro_unserialize(const void* data, size_t size)
   if (!was_cpu)
     Core::DeclareAsCPUThread();
 
+  bool complete;
   Libretro::Video::D3D11Lock();
   {
     /* this thread is the CPU thread here: the state is read in place */
     pointer_wrap_t p;
     pointer_wrap_init(&p, (u8**)&data, size, POINTER_WRAP_READ);
     State::DoState(system, &p);
+    /* a state that did not fit, or that something in it refused, ends in another mode */
+    complete = p.mode == POINTER_WRAP_READ;
   }
   Libretro::Video::D3D11Unlock();
 
@@ -885,7 +891,7 @@ bool retro_unserialize(const void* data, size_t size)
     async_requests_set_passthrough(false);
   Libretro::ResumeAfterField();
 
-  return true;
+  return complete;
 }
 
 unsigned retro_get_region()
