@@ -93,6 +93,7 @@ public:
   static std::string GetSavePath(std::string_view rom_path, int device_number);
 
 private:
+  bool StartCore(u64 gc_ticks, struct VFile** rom_out);
   void RunUntil(u64 gc_ticks);
   void RunFor(u64 gc_ticks);
 

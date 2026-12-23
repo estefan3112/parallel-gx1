@@ -24,7 +24,6 @@
 #include "Common/StringUtil.h"
 
 #include "Common/Random.h"
-#include "Common/ScopeGuard.h"
 #include "Core/CommonTitles.h"
 #include "Core/HW/Memmap.h"
 #include "Core/IOS/FS/FileSystem.h"
@@ -442,19 +441,17 @@ void NetKDRequestDevice::LogError(ErrorType error_type, s32 error_code)
 
 NWC24::ErrorCode NetKDRequestDevice::KDCheckMail(u32* mail_flag, u32* interval)
 {
-  bool success = false;
-  Common::ScopeGuard state_guard([&] {
-    if (success)
-    {
-      // m_scheduler_buffer[11] contains the amount of times we have checked for mail this IOS
-      // session.
-      IncrementSchedulerWord(11);
-    }
-    StoreSchedulerWord(4, static_cast<u32>(CurrentFunction::None));
-  });
-
   StoreSchedulerWord(4, Common::swap32(static_cast<u32>(CurrentFunction::Check)));
+  const NWC24::ErrorCode result = KDCheckMailExchange(mail_flag, interval);
+  // m_scheduler_buffer[11] contains the amount of times we have checked for mail this IOS session.
+  if (result == NWC24::WC24_OK)
+    IncrementSchedulerWord(11);
+  StoreSchedulerWord(4, static_cast<u32>(CurrentFunction::None));
+  return result;
+}
 
+NWC24::ErrorCode NetKDRequestDevice::KDCheckMailExchange(u32* mail_flag, u32* interval)
+{
   u64 random_number{};
   common_random_generate(&random_number, sizeof(u64));
   char mlchkid[NWC24::NWC24Config::MLCHKID_SIZE];
@@ -545,7 +542,6 @@ NWC24::ErrorCode NetKDRequestDevice::KDCheckMail(u32* mail_flag, u32* interval)
       retro_atomic_store_release_int(&m_download_span, static_cast<int>(std::max(download_span, 1u)));
   }
 
-  success = true;
   return NWC24::WC24_OK;
 }
 
@@ -630,21 +626,18 @@ struct MailPart
 
 NWC24::ErrorCode NetKDRequestDevice::KDSendMail()
 {
-  bool success = false;
-  Common::ScopeGuard exit_guard([&] {
-    if (success)
-    {
-      // m_scheduler_buffer[11] contains the amount of times we have sent for mail this IOS
-      // session.
-      IncrementSchedulerWord(14);
-    }
-    StoreSchedulerWord(4, static_cast<u32>(CurrentFunction::None));
-
-    m_send_list.WriteSendList();
-  });
-
   StoreSchedulerWord(4, Common::swap32(static_cast<u32>(CurrentFunction::Send)));
+  const NWC24::ErrorCode result = KDSendMailExchange();
+  // m_scheduler_buffer[14] contains the amount of times we have sent mail this IOS session.
+  if (result == NWC24::WC24_OK)
+    IncrementSchedulerWord(14);
+  StoreSchedulerWord(4, static_cast<u32>(CurrentFunction::None));
+  m_send_list.WriteSendList();
+  return result;
+}
 
+NWC24::ErrorCode NetKDRequestDevice::KDSendMailExchange()
+{
   m_send_list.ReadSendList();
   char password[NWC24::NWC24Config::PASSWORD_SIZE];
   char auth[96];
@@ -659,10 +652,6 @@ NWC24::ErrorCode NetKDRequestDevice::KDSendMail()
   common_http_multiform_t multiform[1 + MAX_MAILS];
   MailPart parts[MAX_MAILS];
   multiform[0] = {"mlid", auth, static_cast<size_t>(auth_size)};
-  Common::ScopeGuard parts_guard([&] {
-    for (u32 part = 0; part < mail_count; part++)
-      std::free(parts[part].data);
-  });
 
   // Mails that cannot be sent are deleted and left out, keeping the others in order.
   for (u32 candidate = 0; candidate < mail_candidates; candidate++)
@@ -714,7 +703,12 @@ NWC24::ErrorCode NetKDRequestDevice::KDSendMail()
 
   char send_url[NWC24::NWC24Config::URL_SIZE];
   m_config.GetSendURL(send_url, sizeof(send_url));
-  if (!common_http_request_post_multiform(&m_http, send_url, multiform, 1 + mail_count))
+  const bool posted =
+      common_http_request_post_multiform(&m_http, send_url, multiform, 1 + mail_count);
+  // The mails are only needed until they are posted.
+  for (u32 part = 0; part < mail_count; part++)
+    std::free(parts[part].data);
+  if (!posted)
   {
     ERROR_LOG(IOS_WC24, "NET_KD_REQ: IOCTL_NWC24_SEND_MAIL_NOW: Failed to request data at %s.",
               send_url);
@@ -741,64 +735,53 @@ NWC24::ErrorCode NetKDRequestDevice::KDSendMail()
   {
     const u32 file_index = mails[mail];
     const u32 entry_id = m_send_list.GetEntryId(file_index);
-    Common::ScopeGuard delete_guard([&] {
-      NWC24::ErrorCode res = m_send_list.DeleteMessage(file_index);
-      if (res != NWC24::WC24_OK)
-      {
-        LogError(ErrorType::SendMail, res);
-      }
-    });
 
     char key[16];
     char value[CGI_VALUE_SIZE];
     std::snprintf(key, sizeof(key), "cd%u", entry_id);
     GetValueFromCGIResponse(response, response_size, key, value, sizeof(value));
 
-    s32 cgi_code{};
     int64_t parsed_code;
     const bool did_parse = common_value_parse_signed(value, 0, INT32_MIN, INT32_MAX, &parsed_code);
-    if (did_parse)
-      cgi_code = static_cast<s32>(parsed_code);
     if (!did_parse)
     {
       ERROR_LOG(IOS_WC24, "Mail server returned invalid CGI response code.");
       LogError(ErrorType::CGI, NWC24::WC24_ERR_SERVER);
-      break;
     }
-
-    if (cgi_code != 100)
+    else if (parsed_code != 100)
     {
       ERROR_LOG(IOS_WC24, "Mail server failed to save mail at index %u", entry_id);
-      LogError(ErrorType::CGI, cgi_code);
+      LogError(ErrorType::CGI, static_cast<s32>(parsed_code));
     }
+
+    // The mail leaves the send list whether or not the server kept it.
+    const NWC24::ErrorCode res = m_send_list.DeleteMessage(file_index);
+    if (res != NWC24::WC24_OK)
+    {
+      LogError(ErrorType::SendMail, res);
+    }
+
+    if (!did_parse)
+      break;
   }
 
-  success = true;
   return NWC24::WC24_OK;
 }
 
 NWC24::ErrorCode NetKDRequestDevice::KDDownload(const u16 entry_index, const s32 subtask_id)
 {
-  bool success = false;
-  Common::ScopeGuard state_guard([&] {
-    const u64 current_utc = m_time_device->GetAdjustedUTC();
-    if (success)
-    {
-      // Set the next download time to the dl_margin
-      m_dl_list.SetNextDownloadTime(
-          entry_index, current_utc + m_dl_list.GetDownloadMargin(entry_index), subtask_id);
-    }
-    else
-    {
-      // Else set it to the retry margin
-      m_dl_list.SetNextDownloadTime(entry_index, current_utc + m_dl_list.GetRetryTime(entry_index),
-                                    subtask_id);
-    }
+  const NWC24::ErrorCode result = KDDownloadContent(entry_index, subtask_id);
+  const u64 current_utc = m_time_device->GetAdjustedUTC();
+  // The next download comes after the download margin, or after the retry time on failure.
+  const u64 margin = result == NWC24::WC24_OK ? m_dl_list.GetDownloadMargin(entry_index) :
+                                                m_dl_list.GetRetryTime(entry_index);
+  m_dl_list.SetNextDownloadTime(entry_index, current_utc + margin, subtask_id);
+  m_dl_list.WriteDlList();
+  return result;
+}
 
-    // Finally flush
-    m_dl_list.WriteDlList();
-  });
-
+NWC24::ErrorCode NetKDRequestDevice::KDDownloadContent(const u16 entry_index, const s32 subtask_id)
+{
   // Content metadata
   char content_name[NWC24::NWC24Dl::VFF_CONTENT_NAME_SIZE];
   char download_url[NWC24::NWC24Dl::DOWNLOAD_URL_SIZE];
@@ -809,7 +792,6 @@ NWC24::ErrorCode NetKDRequestDevice::KDDownload(const u16 entry_index, const s32
   {
     // If a content has an empty name it is meant to be saved to the mailbox. We do not support
     // saving mail to the mailbox yet and as a result must skip these entries.
-    success = true;
     return NWC24::WC24_OK;
   }
 
@@ -921,10 +903,8 @@ NWC24::ErrorCode NetKDRequestDevice::KDDownload(const u16 entry_index, const s32
   if (reply != NWC24::WC24_OK)
   {
     LogError(ErrorType::KD_Download, reply);
-    return reply;
   }
 
-  success = true;
   return reply;
 }
 

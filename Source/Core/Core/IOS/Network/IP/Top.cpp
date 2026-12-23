@@ -21,7 +21,6 @@
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Common/Network.h"
-#include "Common/ScopeGuard.h"
 #include "Common/StringUtil.h"
 
 #include "Core/Core.h"
@@ -240,56 +239,12 @@ struct DefaultInterface
   RoutingTable routing_table;  // IPv4 routing table
 };
 
-static void GetSystemInterfaceRouting(RoutingTable* routing_table)
+#if !defined(_WIN32) && defined(__linux__)
+// Reads the kernel's IPv4 routes through an open netlink socket.
+static void ReadKernelRoutes(int sock, RoutingTable* routing_table)
 {
-  routing_table->count = 0;
-
-#ifdef _WIN32
-  DWORD forward_table_size = 0;
-  PMIB_IPFORWARDTABLE forward_table = nullptr;
-  if (GetIpForwardTable(nullptr, &forward_table_size, FALSE) == ERROR_INSUFFICIENT_BUFFER)
-    forward_table = static_cast<PMIB_IPFORWARDTABLE>(std::malloc(forward_table_size));
-
-  DWORD result = GetIpForwardTable(forward_table, &forward_table_size, FALSE);
-  // can return ERROR_MORE_DATA on XP even after the first call
-  while (result == NO_ERROR || result == ERROR_MORE_DATA)
-  {
-    for (DWORD i = 0; i < forward_table->dwNumEntries; i++)
-    {
-      const MIB_IPFORWARDROW& entry = forward_table->table[i];
-      const InterfaceRouting route = {entry.dwForwardIfIndex,
-                                      std::bit_cast<in_addr>(entry.dwForwardDest),
-                                      std::bit_cast<in_addr>(entry.dwForwardMask),
-                                      std::bit_cast<in_addr>(entry.dwForwardNextHop)};
-      AddRoute(routing_table, route);
-    }
-
-    if (result == NO_ERROR)
-      break;
-
-    result = GetIpForwardTable(forward_table, &forward_table_size, FALSE);
-  }
-  std::free(forward_table);
-
-#elif defined(__linux__)
   constexpr int BUFF_SIZE = 8192;
-  constexpr timeval socket_timeout{.tv_sec = 2, .tv_usec = 0};
   unsigned int msg_seq = 0;
-  const int sock = socket(PF_NETLINK, SOCK_DGRAM, NETLINK_ROUTE);
-  if (sock < 0)
-  {
-    ERROR_LOG(IOS_NET, "Failed to open netlink socket, error %s", common_net_str_error());
-    return;
-  }
-
-  if (setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, static_cast<const void*>(&socket_timeout),
-                 sizeof(socket_timeout)) < 0)
-  {
-    ERROR_LOG(IOS_NET, "Failed to set netlink socket recv timeout: %s", common_net_str_error());
-    return;
-  }
-
-  Common::ScopeGuard socket_guard{[sock] { close(sock); }};
   /* The request and the kernel's reply. IOS calls run on the CPU thread alone, so the buffer is
    * the function's own, not 8 KiB of its stack frame. */
   alignas(nlmsghdr) static char msg_buffer[BUFF_SIZE];
@@ -400,6 +355,59 @@ static void GetSystemInterfaceRouting(RoutingTable* routing_table)
     route.netmask.s_addr = mask;
     AddRoute(routing_table, route);
   }
+}
+#endif
+
+static void GetSystemInterfaceRouting(RoutingTable* routing_table)
+{
+  routing_table->count = 0;
+
+#ifdef _WIN32
+  DWORD forward_table_size = 0;
+  PMIB_IPFORWARDTABLE forward_table = nullptr;
+  if (GetIpForwardTable(nullptr, &forward_table_size, FALSE) == ERROR_INSUFFICIENT_BUFFER)
+    forward_table = static_cast<PMIB_IPFORWARDTABLE>(std::malloc(forward_table_size));
+
+  DWORD result = GetIpForwardTable(forward_table, &forward_table_size, FALSE);
+  // can return ERROR_MORE_DATA on XP even after the first call
+  while (result == NO_ERROR || result == ERROR_MORE_DATA)
+  {
+    for (DWORD i = 0; i < forward_table->dwNumEntries; i++)
+    {
+      const MIB_IPFORWARDROW& entry = forward_table->table[i];
+      const InterfaceRouting route = {entry.dwForwardIfIndex,
+                                      std::bit_cast<in_addr>(entry.dwForwardDest),
+                                      std::bit_cast<in_addr>(entry.dwForwardMask),
+                                      std::bit_cast<in_addr>(entry.dwForwardNextHop)};
+      AddRoute(routing_table, route);
+    }
+
+    if (result == NO_ERROR)
+      break;
+
+    result = GetIpForwardTable(forward_table, &forward_table_size, FALSE);
+  }
+  std::free(forward_table);
+
+#elif defined(__linux__)
+  constexpr timeval socket_timeout{.tv_sec = 2, .tv_usec = 0};
+  const int sock = socket(PF_NETLINK, SOCK_DGRAM, NETLINK_ROUTE);
+  if (sock < 0)
+  {
+    ERROR_LOG(IOS_NET, "Failed to open netlink socket, error %s", common_net_str_error());
+    return;
+  }
+
+  if (setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, static_cast<const void*>(&socket_timeout),
+                 sizeof(socket_timeout)) < 0)
+  {
+    ERROR_LOG(IOS_NET, "Failed to set netlink socket recv timeout: %s", common_net_str_error());
+    close(sock);
+    return;
+  }
+
+  ReadKernelRoutes(sock, routing_table);
+  close(sock);
 #endif
 }
 
@@ -450,7 +458,6 @@ static bool GetSystemDefaultInterface(DefaultInterface* out)
   // to the default interface.
   auto get_default_address = [](in_addr* default_address) -> bool {
     const int sock = socket(AF_INET, SOCK_DGRAM, 0);
-    Common::ScopeGuard sock_guard{[sock] { close(sock); }};
 
     sockaddr_in addr{};
     socklen_t length = sizeof(addr);
@@ -459,12 +466,13 @@ static bool GetSystemDefaultInterface(DefaultInterface* out)
     // to a valid IP and port.
     addr.sin_addr.s_addr = inet_addr("8.8.8.8");
     addr.sin_port = htons(53);
-    if (connect(sock, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) == -1)
-      return false;
-    if (getsockname(sock, reinterpret_cast<sockaddr*>(&addr), &length) == -1)
-      return false;
-    *default_address = addr.sin_addr;
-    return true;
+    const bool found =
+        connect(sock, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != -1 &&
+        getsockname(sock, reinterpret_cast<sockaddr*>(&addr), &length) != -1;
+    close(sock);
+    if (found)
+      *default_address = addr.sin_addr;
+    return found;
   };
 
   auto get_addr = [](const sockaddr* addr) {
@@ -478,9 +486,9 @@ static bool GetSystemDefaultInterface(DefaultInterface* out)
   ifaddrs* iflist;
   if (getifaddrs(&iflist) != 0)
     return false;
-  Common::ScopeGuard iflist_guard{[iflist] { freeifaddrs(iflist); }};
 
-  for (const ifaddrs* iface = iflist; iface; iface = iface->ifa_next)
+  bool found = false;
+  for (const ifaddrs* iface = iflist; iface && !found; iface = iface->ifa_next)
   {
     if (iface->ifa_addr && iface->ifa_addr->sa_family == AF_INET &&
         get_addr(iface->ifa_addr).s_addr == default_interface_address.s_addr)
@@ -496,9 +504,12 @@ static bool GetSystemDefaultInterface(DefaultInterface* out)
       out->inet = get_addr(iface->ifa_addr);
       out->netmask = get_addr(iface->ifa_netmask);
       out->broadcast = get_addr(iface->ifa_broadaddr);
-      return true;
+      found = true;
     }
   }
+  freeifaddrs(iflist);
+  if (found)
+    return true;
 #endif
   return false;
 }

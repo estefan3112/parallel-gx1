@@ -21,7 +21,6 @@
 #include "Common/MsgHandler.h"
 #include "Common/NetSocket.h"
 #include "Common/Network.h"
-#include "Common/ScopeGuard.h"
 #include "Common/Thread.h"
 #include "Core/HW/EXI/EXI_DeviceEthernet.h"
 
@@ -1219,7 +1218,6 @@ BbaSocketStatus BbaUdpSocket::Bind(u16 port, u32 net_ip)
   addr.sin_addr.s_addr = INADDR_ANY;
   addr.sin_family = AF_INET;
   addr.sin_port = htons(COMMON_SSDP_PORT);
-  Common::ScopeGuard error_guard([this] { Unbind(); });
   if (::bind(m_fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0)
   {
     WARN_LOG(SP1, "bind with SSDP port and INADDR_ANY failed: %s", common_net_str_error());
@@ -1227,6 +1225,7 @@ BbaSocketStatus BbaUdpSocket::Bind(u16 port, u32 net_ip)
     if (::bind(m_fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0)
     {
       ERROR_LOG(SP1, "bind with SSDP port failed: %s", common_net_str_error());
+      Unbind();
       return BbaSocketStatus::Error;
     }
   }
@@ -1242,6 +1241,7 @@ BbaSocketStatus BbaUdpSocket::Bind(u16 port, u32 net_ip)
   {
     ERROR_LOG(SP1, "setsockopt failed to bind to the network interface: %s",
               common_net_str_error());
+    Unbind();
     return BbaSocketStatus::Error;
   }
 
@@ -1255,10 +1255,10 @@ BbaSocketStatus BbaUdpSocket::Bind(u16 port, u32 net_ip)
   {
     ERROR_LOG(SP1, "setsockopt failed to subscribe to SSDP multicast group: %s",
               common_net_str_error());
+    Unbind();
     return BbaSocketStatus::Error;
   }
 
-  error_guard.Dismiss();
   INFO_LOG(SP1, "SSDP multicast membership successful");
   return BbaSocketStatus::Done;
 }

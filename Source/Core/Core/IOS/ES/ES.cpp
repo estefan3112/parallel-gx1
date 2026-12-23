@@ -14,7 +14,6 @@
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
 #include "Common/NandPaths.h"
-#include "Common/ScopeGuard.h"
 #include "Common/StringUtil.h"
 #include "Core/CommonTitles.h"
 #include "Core/ConfigManager.h"
@@ -1195,65 +1194,72 @@ ReturnCode ESCore::VerifyContainer(VerifyContainerType type, VerifyMode mode,
       iosc.CreateObject(&ca_handle, IOSC::TYPE_PUBLIC_KEY, IOSC::ObjectSubType::RSA2048, PID_ES);
   if (ret != IPC_SUCCESS)
     return ret;
-  Common::ScopeGuard ca_guard{[&] { iosc.DeleteObject(ca_handle, PID_ES); }};
-  ret = iosc.ImportCertificate(ca_cert, IOSC::HANDLE_ROOT_KEY, ca_handle, PID_ES);
-  if (ret != IPC_SUCCESS)
-  {
-    ERROR_LOG(IOS_ES, "VerifyContainer: IOSC_ImportCertificate(ca) failed with error %d",
-              std::to_underlying(ret));
-    return ret;
-  }
 
+  // Both handles are deleted on the way out, unless the issuer's is handed to the caller.
   IOSC::Handle issuer_handle;
-  const IOSC::ObjectSubType subtype = type == VerifyContainerType::Device ?
-                                          IOSC::ObjectSubType::ECC233 :
-                                          IOSC::ObjectSubType::RSA2048;
-  ret = iosc.CreateObject(&issuer_handle, IOSC::TYPE_PUBLIC_KEY, subtype, PID_ES);
-  if (ret != IPC_SUCCESS)
-    return ret;
-  Common::ScopeGuard issuer_guard{[&] { iosc.DeleteObject(issuer_handle, PID_ES); }};
-  ret = iosc.ImportCertificate(issuer_cert, ca_handle, issuer_handle, PID_ES);
-  if (ret != IPC_SUCCESS)
+  bool have_issuer = false;
+  do
   {
-    ERROR_LOG(IOS_ES, "VerifyContainer: IOSC_ImportCertificate(issuer) failed with error %d",
-              std::to_underlying(ret));
-    return ret;
-  }
-
-  // Verify the signature.
-  size_t signature_size;
-  const u8* const signature = signed_blob.GetSignatureData(&signature_size);
-  u8 blob_sha1[20];
-  signed_blob.GetSha1(blob_sha1);
-  ret = iosc.VerifyPublicKeySign(blob_sha1, issuer_handle, signature, signature_size, PID_ES);
-  if (ret != IPC_SUCCESS)
-  {
-    ERROR_LOG(IOS_ES, "VerifyContainer: IOSC_VerifyPublicKeySign failed with error %d",
-              std::to_underlying(ret));
-    return ret;
-  }
-
-  if (mode == VerifyMode::UpdateCertStore)
-  {
-    ret = WriteNewCertToStore(issuer_cert);
+    ret = iosc.ImportCertificate(ca_cert, IOSC::HANDLE_ROOT_KEY, ca_handle, PID_ES);
     if (ret != IPC_SUCCESS)
     {
-      ERROR_LOG(IOS_ES, "VerifyContainer: Writing the issuer cert failed with return code %d",
+      ERROR_LOG(IOS_ES, "VerifyContainer: IOSC_ImportCertificate(ca) failed with error %d",
                 std::to_underlying(ret));
+      break;
     }
 
-    ret = WriteNewCertToStore(ca_cert);
+    const IOSC::ObjectSubType subtype = type == VerifyContainerType::Device ?
+                                            IOSC::ObjectSubType::ECC233 :
+                                            IOSC::ObjectSubType::RSA2048;
+    ret = iosc.CreateObject(&issuer_handle, IOSC::TYPE_PUBLIC_KEY, subtype, PID_ES);
     if (ret != IPC_SUCCESS)
-      ERROR_LOG(IOS_ES, "VerifyContainer: Writing the CA cert failed with return code %d",
+      break;
+    have_issuer = true;
+    ret = iosc.ImportCertificate(issuer_cert, ca_handle, issuer_handle, PID_ES);
+    if (ret != IPC_SUCCESS)
+    {
+      ERROR_LOG(IOS_ES, "VerifyContainer: IOSC_ImportCertificate(issuer) failed with error %d",
                 std::to_underlying(ret));
-  }
+      break;
+    }
 
-  if (ret == IPC_SUCCESS && issuer_handle_out)
+    // Verify the signature.
+    size_t signature_size;
+    const u8* const signature = signed_blob.GetSignatureData(&signature_size);
+    u8 blob_sha1[20];
+    signed_blob.GetSha1(blob_sha1);
+    ret = iosc.VerifyPublicKeySign(blob_sha1, issuer_handle, signature, signature_size, PID_ES);
+    if (ret != IPC_SUCCESS)
+    {
+      ERROR_LOG(IOS_ES, "VerifyContainer: IOSC_VerifyPublicKeySign failed with error %d",
+                std::to_underlying(ret));
+      break;
+    }
+
+    if (mode == VerifyMode::UpdateCertStore)
+    {
+      ret = WriteNewCertToStore(issuer_cert);
+      if (ret != IPC_SUCCESS)
+      {
+        ERROR_LOG(IOS_ES, "VerifyContainer: Writing the issuer cert failed with return code %d",
+                  std::to_underlying(ret));
+      }
+
+      ret = WriteNewCertToStore(ca_cert);
+      if (ret != IPC_SUCCESS)
+        ERROR_LOG(IOS_ES, "VerifyContainer: Writing the CA cert failed with return code %d",
+                  std::to_underlying(ret));
+    }
+  } while (0);
+
+  if (have_issuer)
   {
-    *issuer_handle_out = issuer_handle;
-    issuer_guard.Dismiss();
+    if (ret == IPC_SUCCESS && issuer_handle_out)
+      *issuer_handle_out = issuer_handle;
+    else
+      iosc.DeleteObject(issuer_handle, PID_ES);
   }
-
+  iosc.DeleteObject(ca_handle, PID_ES);
   return ret;
 }
 

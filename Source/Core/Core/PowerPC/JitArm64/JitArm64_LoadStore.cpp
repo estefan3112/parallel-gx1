@@ -8,7 +8,6 @@
 #include "Common/Arm64Emitter.h"
 #include "Common/BitSet.h"
 #include "Common/CommonTypes.h"
-#include "Common/ScopeGuard.h"
 
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
@@ -914,18 +913,14 @@ void JitArm64::dcbz(UGeckoInstruction inst)
   if (!jo.fastmem)
     gpr.Lock(ARM64_REG_W0);
 
-  Common::ScopeGuard register_guard([&] {
-    gpr.Unlock(ARM64_REG_W1, ARM64_REG_W30);
-    if (!jo.fastmem)
-      gpr.Unlock(ARM64_REG_W0);
-  });
-
   constexpr ARM64Reg addr_reg = ARM64_REG_W1;
   constexpr ARM64Reg temp_reg = ARM64_REG_W30;
 
   // HACK: Don't clear any memory in the [0x8000'0000, 0x8000'8000) region.
   arm64_fixup_branch_t end_dcbz_hack;
   bool using_dcbz_hack = false;
+  // An address the hack leaves alone emits no clear at all.
+  bool skip = false;
   const auto emit_low_dcbz_hack = [&](ARM64Reg reg) {
     if (m_low_dcbz_hack)
     {
@@ -944,9 +939,9 @@ void JitArm64::dcbz(UGeckoInstruction inst)
     {
       // full imm_addr
       u32 imm_addr = gpr.GetImm(b) + gpr.GetImm(a);
-      if (m_low_dcbz_hack && imm_addr >= 0x8000'0000 && imm_addr < 0x8000'8000)
-        return;
-      common_arm64_movi2r(&m_code.emit, addr_reg, imm_addr & ~31);
+      skip = m_low_dcbz_hack && imm_addr >= 0x8000'0000 && imm_addr < 0x8000'8000;
+      if (!skip)
+        common_arm64_movi2r(&m_code.emit, addr_reg, imm_addr & ~31);
     }
     else if (is_imm_a || is_imm_b)
     {
@@ -973,9 +968,9 @@ void JitArm64::dcbz(UGeckoInstruction inst)
     if (gpr.IsImm(b))
     {
       u32 imm_addr = gpr.GetImm(b);
-      if (m_low_dcbz_hack && imm_addr >= 0x8000'0000 && imm_addr < 0x8000'8000)
-        return;
-      common_arm64_movi2r(&m_code.emit, addr_reg, imm_addr & ~31);
+      skip = m_low_dcbz_hack && imm_addr >= 0x8000'0000 && imm_addr < 0x8000'8000;
+      if (!skip)
+        common_arm64_movi2r(&m_code.emit, addr_reg, imm_addr & ~31);
     }
     else
     {
@@ -985,17 +980,24 @@ void JitArm64::dcbz(UGeckoInstruction inst)
     }
   }
 
-  BitSet32 gprs_to_push = gpr.GetCallerSavedUsed();
-  BitSet32 fprs_to_push = fpr.GetCallerSavedUsed();
-  gprs_to_push[common_arm64_decode_reg(ARM64_REG_W1)] = false;
+  if (!skip)
+  {
+    BitSet32 gprs_to_push = gpr.GetCallerSavedUsed();
+    BitSet32 fprs_to_push = fpr.GetCallerSavedUsed();
+    gprs_to_push[common_arm64_decode_reg(ARM64_REG_W1)] = false;
+    if (!jo.fastmem)
+      gprs_to_push[common_arm64_decode_reg(ARM64_REG_W0)] = false;
+
+    EmitBackpatchRoutine(BackPatchInfo::FLAG_ZERO_256, MemAccessMode::Auto, ARM64_REG_W1,
+                         common_arm64_encode_reg_to_64(addr_reg), gprs_to_push, fprs_to_push);
+
+    if (using_dcbz_hack)
+      common_arm64_set_jump_target(&m_code.emit, end_dcbz_hack);
+  }
+
+  gpr.Unlock(ARM64_REG_W1, ARM64_REG_W30);
   if (!jo.fastmem)
-    gprs_to_push[common_arm64_decode_reg(ARM64_REG_W0)] = false;
-
-  EmitBackpatchRoutine(BackPatchInfo::FLAG_ZERO_256, MemAccessMode::Auto, ARM64_REG_W1,
-                       common_arm64_encode_reg_to_64(addr_reg), gprs_to_push, fprs_to_push);
-
-  if (using_dcbz_hack)
-    common_arm64_set_jump_target(&m_code.emit, end_dcbz_hack);
+    gpr.Unlock(ARM64_REG_W0);
 }
 
 void JitArm64::eieio(UGeckoInstruction inst)

@@ -18,7 +18,6 @@
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
 #include "Common/RFile.h"
-#include "Common/ScopeGuard.h"
 #include "Common/StringUtil.h"
 
 #include "Core/Config/MainSettings.h"
@@ -722,74 +721,10 @@ static bool BindEphemeralPort(SOCKET host_socket, common_ip_address_t ip_address
   return false;
 }
 
-static s32 NetDIMMConnect(GuestSocket guest_socket, const GuestSocketAddress& guest_addr)
+// Connects a non-blocking socket, waiting for it up to the guest's timeout.
+static s32 NetDIMMConnectNonBlocking(SOCKET host_socket, GuestSocket guest_socket,
+                                     const sockaddr_in& addr)
 {
-  INFO_LOG(AMMEDIABOARD, "NetDIMMConnect: %s:%u",
-           common_ip_address_to_string(guest_addr.ip_address).str,
-           (unsigned)ntohs(guest_addr.port));
-
-  sockaddr_in addr{
-      .sin_family = guest_addr.ip_family,
-  };
-
-  // Adjust destination IP and port.
-  common_ipv4_port_t adjusted_ipv4port;
-  if (AdjustIPv4PortFromConfig({guest_addr.ip_address, guest_addr.port}, &adjusted_ipv4port))
-  {
-    addr.sin_addr = std::bit_cast<in_addr>(adjusted_ipv4port.ip_address);
-    addr.sin_port = adjusted_ipv4port.port;
-
-    INFO_LOG(AMMEDIABOARD, "NetDIMMConnect: Redirecting to: %s:%u",
-             common_ip_address_to_string(adjusted_ipv4port.ip_address).str,
-             (unsigned)ntohs(adjusted_ipv4port.port));
-  }
-  else
-  {
-    addr.sin_addr = std::bit_cast<in_addr>(guest_addr.ip_address);
-    addr.sin_port = guest_addr.port;
-  }
-
-  const auto host_socket = GetHostSocket(guest_socket);
-
-  // See if we have a redirection for the game modified IP.
-  // If so, adjust the source IP by binding the socket.
-  common_ipv4_port_t adjusted_source_ipv4port;
-  if (AdjustIPv4PortFromConfig({s_game_modified_ip_address, 0}, &adjusted_source_ipv4port))
-  {
-    // FYI: We don't handle the situation if games bind outgoing TCP themselves.
-    // But I think that's unlikely.
-
-    const u16 first_port_value = common_ipv4_port_value(&adjusted_source_ipv4port);
-
-    // If port zero is included then we don't care about the port number.
-    const bool use_any_port = first_port_value == 0;
-    const u32 attempt_count = use_any_port ? 1 : 10;
-
-    // TODO: Handle the range properly. AdjustIPv4PortFromConfig should return a port range.
-    // This magic 999 is here just to match our default config..
-    const u16 last_port_value = use_any_port ? 0 : first_port_value + 999;
-
-    const auto bind_result = BindEphemeralPort(host_socket, adjusted_source_ipv4port.ip_address,
-                                               first_port_value, last_port_value, attempt_count);
-
-    if (!bind_result)
-    {
-      s_last_error = SOCKET_ERROR;
-      return SOCKET_ERROR;
-    }
-  }
-
-  // Set socket to non-blocking
-  {
-    u_long val = 1;
-    ioctlsocket(host_socket, FIONBIO, &val);
-  }
-  // Restore blocking mode
-  Common::ScopeGuard guard{[&] {
-    u_long val = 0;
-    ioctlsocket(host_socket, FIONBIO, &val);
-  }};
-
   const int connect_result =
       connect(host_socket, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr));
   const int err = WSAGetLastError();
@@ -861,6 +796,72 @@ static s32 NetDIMMConnect(GuestSocket guest_socket, const GuestSocketAddress& gu
             common_net_decode_error(so_error));
   s_last_error = SOCKET_ERROR;
   return SOCKET_ERROR;
+}
+
+static s32 NetDIMMConnect(GuestSocket guest_socket, const GuestSocketAddress& guest_addr)
+{
+  INFO_LOG(AMMEDIABOARD, "NetDIMMConnect: %s:%u",
+           common_ip_address_to_string(guest_addr.ip_address).str,
+           (unsigned)ntohs(guest_addr.port));
+
+  sockaddr_in addr{
+      .sin_family = guest_addr.ip_family,
+  };
+
+  // Adjust destination IP and port.
+  common_ipv4_port_t adjusted_ipv4port;
+  if (AdjustIPv4PortFromConfig({guest_addr.ip_address, guest_addr.port}, &adjusted_ipv4port))
+  {
+    addr.sin_addr = std::bit_cast<in_addr>(adjusted_ipv4port.ip_address);
+    addr.sin_port = adjusted_ipv4port.port;
+
+    INFO_LOG(AMMEDIABOARD, "NetDIMMConnect: Redirecting to: %s:%u",
+             common_ip_address_to_string(adjusted_ipv4port.ip_address).str,
+             (unsigned)ntohs(adjusted_ipv4port.port));
+  }
+  else
+  {
+    addr.sin_addr = std::bit_cast<in_addr>(guest_addr.ip_address);
+    addr.sin_port = guest_addr.port;
+  }
+
+  const auto host_socket = GetHostSocket(guest_socket);
+
+  // See if we have a redirection for the game modified IP.
+  // If so, adjust the source IP by binding the socket.
+  common_ipv4_port_t adjusted_source_ipv4port;
+  if (AdjustIPv4PortFromConfig({s_game_modified_ip_address, 0}, &adjusted_source_ipv4port))
+  {
+    // FYI: We don't handle the situation if games bind outgoing TCP themselves.
+    // But I think that's unlikely.
+
+    const u16 first_port_value = common_ipv4_port_value(&adjusted_source_ipv4port);
+
+    // If port zero is included then we don't care about the port number.
+    const bool use_any_port = first_port_value == 0;
+    const u32 attempt_count = use_any_port ? 1 : 10;
+
+    // TODO: Handle the range properly. AdjustIPv4PortFromConfig should return a port range.
+    // This magic 999 is here just to match our default config..
+    const u16 last_port_value = use_any_port ? 0 : first_port_value + 999;
+
+    const auto bind_result = BindEphemeralPort(host_socket, adjusted_source_ipv4port.ip_address,
+                                               first_port_value, last_port_value, attempt_count);
+
+    if (!bind_result)
+    {
+      s_last_error = SOCKET_ERROR;
+      return SOCKET_ERROR;
+    }
+  }
+
+  // The connect waits in non-blocking mode, then the socket goes back to blocking.
+  u_long val = 1;
+  ioctlsocket(host_socket, FIONBIO, &val);
+  const s32 result = NetDIMMConnectNonBlocking(host_socket, guest_socket, addr);
+  val = 0;
+  ioctlsocket(host_socket, FIONBIO, &val);
+  return result;
 }
 
 static GuestSocket NetDIMMAccept(GuestSocket guest_socket, u8* guest_addr_ptr,

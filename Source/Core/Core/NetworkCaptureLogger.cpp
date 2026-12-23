@@ -14,7 +14,6 @@
 #include "Common/Network.h"
 #include "Common/PcapFile.h"
 #include "Common/RFile.h"
-#include "Common/ScopeGuard.h"
 #include "Common/TimeUtil.h"
 #include "Common/Timer.h"
 #include "Core/Config/MainSettings.h"
@@ -204,7 +203,6 @@ void NetworkCaptureLogger::Log(LogType log_type, const void* data, std::size_t l
                                sockaddr* other)
 {
   const common_net_error_state_t state = common_net_error_state_save();
-  Common::ScopeGuard guard([&state] { common_net_error_state_restore(&state); });
   sockaddr_in sock;
   sockaddr_in peer;
   sockaddr_in* from;
@@ -212,11 +210,12 @@ void NetworkCaptureLogger::Log(LogType log_type, const void* data, std::size_t l
   socklen_t sock_len = sizeof(sock);
   socklen_t peer_len = sizeof(sock);
 
-  if (getsockname(socket, reinterpret_cast<sockaddr*>(&sock), &sock_len) != 0)
+  if (getsockname(socket, reinterpret_cast<sockaddr*>(&sock), &sock_len) != 0 ||
+      (other == nullptr && getpeername(socket, reinterpret_cast<sockaddr*>(&peer), &peer_len) != 0))
+  {
+    common_net_error_state_restore(&state);
     return;
-
-  if (other == nullptr && getpeername(socket, reinterpret_cast<sockaddr*>(&peer), &peer_len) != 0)
-    return;
+  }
 
   if (log_type == LogType::Read)
   {
@@ -230,6 +229,7 @@ void NetworkCaptureLogger::Log(LogType log_type, const void* data, std::size_t l
   }
 
   LogIPv4(log_type, static_cast<const u8*>(data), static_cast<u16>(length), socket, *from, *to);
+  common_net_error_state_restore(&state);
 }
 
 void NetworkCaptureLogger::LogIPv4(LogType log_type, const u8* data, u16 length, s32 socket,

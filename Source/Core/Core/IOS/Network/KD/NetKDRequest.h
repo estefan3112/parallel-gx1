@@ -100,8 +100,11 @@ private:
 
   IPCReply HandleNWC24SendMailNow(const IOCtlRequest& request);
   NWC24::ErrorCode KDCheckMail(u32* mail_flag, u32* interval);
+  NWC24::ErrorCode KDCheckMailExchange(u32* mail_flag, u32* interval);
+  NWC24::ErrorCode KDDownloadContent(u16 entry_index, s32 subtask_id);
   IPCReply HandleRequestRegisterUserId(const IOCtlRequest& request);
   NWC24::ErrorCode KDSendMail();
+  NWC24::ErrorCode KDSendMailExchange();
 
   void LogError(ErrorType error_type, s32 error_code);
   void SchedulerTimer();

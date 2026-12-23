@@ -17,7 +17,6 @@
 #include "Common/Align.h"
 #include "Common/FatFsUtil.h"
 #include "Common/Logging/Log.h"
-#include "Common/ScopeGuard.h"
 #include "Common/Swap.h"
 
 #include "Core/IOS/Uids.h"
@@ -244,14 +243,13 @@ static ErrorCode ReadFile(const char* filename, u8* out, u32 size)
     return WC24_ERR_FILE_OPEN;
   }
 
-  Common::ScopeGuard vff_close_guard{[&] { f_close(&src); }};
-
   u32 read_size{};
   const auto read_error_code = f_read(&src, out, size, &read_size);
   if (read_error_code != FR_OK)
   {
     ERROR_LOG(IOS_WC24, "Failed to read file %s in VFF: %u", filename,
               static_cast<u32>(read_error_code));
+    f_close(&src);
     return WC24_ERR_FILE_READ;
   }
 
@@ -259,12 +257,11 @@ static ErrorCode ReadFile(const char* filename, u8* out, u32 size)
   {
     ERROR_LOG(IOS_WC24, "Failed to read bytes of file %s to VFF (%u != %u)", filename, read_size,
               size);
+    f_close(&src);
     return WC24_ERR_FILE_READ;
   }
 
-  // As prior operations did not fail, dismiss the guard and handle a potential error with f_close.
-  vff_close_guard.Dismiss();
-
+  // As prior operations did not fail, handle a potential error with f_close.
   const auto close_error_code = f_close(&src);
   if (close_error_code != FR_OK)
   {
@@ -310,6 +307,27 @@ void VffFatFsCallbacksInit(VffFatFsCallbacks* callbacks)
 }
 }  // namespace
 
+// Mounts the VFF; once this returns WC24_OK, the caller unmounts it.
+static ErrorCode MountVFF(FS::FileHandle* vff, FATFS* fatfs, const char* path, ErrorCode broken)
+{
+  if (f_mount(fatfs, "", 0) != FR_OK)
+  {
+    // The VFF is most likely broken.
+    ERROR_LOG(IOS_WC24, "Failed to mount VFF at: %s", path);
+    return broken;
+  }
+
+  if (vff_mount(vff, fatfs) != FR_OK)
+  {
+    // The VFF is most likely broken.
+    ERROR_LOG(IOS_WC24, "Failed to mount VFF at: %s", path);
+    f_unmount("");
+    return broken;
+  }
+
+  return WC24_OK;
+}
+
 ErrorCode WriteToVFF(const char* path, const char* filename, FS::FileSystem* fs, const u8* data,
                      size_t size)
 {
@@ -341,40 +359,18 @@ ErrorCode WriteToVFF(const char* path, const char* filename, FS::FileSystem* fs,
 
         state.callbacks->m_vff = &temp;
 
-        Common::ScopeGuard vff_delete_guard{[&] { state.fs->Delete(PID_KD, PID_KD, state.path); }};
-
         FATFS fatfs{};
-        const FRESULT fatfs_mount_error_code = f_mount(&fatfs, "", 0);
-        if (fatfs_mount_error_code != FR_OK)
+        ErrorCode result = MountVFF(state.callbacks->m_vff, &fatfs, state.path, WC24_ERR_FILE_READ);
+        if (result == WC24_OK)
         {
-          // The VFF is most likely broken.
-          ERROR_LOG(IOS_WC24, "Failed to mount VFF at: %s", state.path);
-          state.return_value = WC24_ERR_FILE_READ;
-          return;
+          result = WriteFile(state.filename, state.data, state.size);
+          f_unmount("");
         }
 
-        Common::ScopeGuard unmount_guard{[] { f_unmount(""); }};
-
-        const FRESULT vff_mount_error_code = vff_mount(state.callbacks->m_vff, &fatfs);
-        if (vff_mount_error_code != FR_OK)
-        {
-          // The VFF is most likely broken.
-          ERROR_LOG(IOS_WC24, "Failed to mount VFF at: %s", state.path);
-          state.return_value = WC24_ERR_FILE_READ;
-          return;
-        }
-
-        const auto write_error_code = WriteFile(state.filename, state.data, state.size);
-        if (write_error_code != WC24_OK)
-        {
-          state.return_value = write_error_code;
-          return;
-        }
-
-        vff_delete_guard.Dismiss();
-
-        state.return_value = WC24_OK;
-        return;
+        // A VFF that could not be written is deleted.
+        if (result != WC24_OK)
+          state.fs->Delete(PID_KD, PID_KD, state.path);
+        state.return_value = result;
       },
       &vff_state);
 
@@ -413,35 +409,13 @@ ErrorCode ReadFromVFF(const char* path, const char* filename, FS::FileSystem* fs
         state.callbacks->m_vff = &temp;
 
         FATFS fatfs{};
-        const FRESULT fatfs_mount_error_code = f_mount(&fatfs, "", 0);
-        if (fatfs_mount_error_code != FR_OK)
+        ErrorCode result = MountVFF(state.callbacks->m_vff, &fatfs, state.path, WC24_ERR_BROKEN);
+        if (result == WC24_OK)
         {
-          // The VFF is most likely broken.
-          ERROR_LOG(IOS_WC24, "Failed to mount VFF at: %s", state.path);
-          state.return_value = WC24_ERR_BROKEN;
-          return;
+          result = ReadFile(state.filename, state.out, state.size);
+          f_unmount("");
         }
-
-        Common::ScopeGuard unmount_guard{[] { f_unmount(""); }};
-
-        const FRESULT vff_mount_error_code = vff_mount(state.callbacks->m_vff, &fatfs);
-        if (vff_mount_error_code != FR_OK)
-        {
-          // The VFF is most likely broken.
-          ERROR_LOG(IOS_WC24, "Failed to mount VFF at: %s", state.path);
-          state.return_value = WC24_ERR_BROKEN;
-          return;
-        }
-
-        const ErrorCode read_error_code = ReadFile(state.filename, state.out, state.size);
-        if (read_error_code != WC24_OK)
-        {
-          state.return_value = read_error_code;
-          return;
-        }
-
-        state.return_value = WC24_OK;
-        return;
+        state.return_value = result;
       },
       &vff_state);
 
@@ -477,37 +451,19 @@ ErrorCode DeleteFileFromVFF(const char* path, const char* filename, FS::FileSyst
         state.callbacks->m_vff = &temp;
 
         FATFS fatfs{};
-        const FRESULT fatfs_mount_error_code = f_mount(&fatfs, "", 0);
-        if (fatfs_mount_error_code != FR_OK)
+        ErrorCode result = MountVFF(state.callbacks->m_vff, &fatfs, state.path, WC24_ERR_BROKEN);
+        if (result == WC24_OK)
         {
-          // The VFF is most likely broken.
-          ERROR_LOG(IOS_WC24, "Failed to mount VFF at: %s", state.path);
-          state.return_value = WC24_ERR_BROKEN;
-          return;
+          const FRESULT unlink_code = f_unlink(state.filename);
+          if (unlink_code != FR_OK)
+          {
+            ERROR_LOG(IOS_WC24, "Failed to delete file %s in VFF at: %s Code: %u", state.filename,
+                      state.path, static_cast<u32>(unlink_code));
+            result = WC24_ERR_BROKEN;
+          }
+          f_unmount("");
         }
-
-        Common::ScopeGuard unmount_guard{[] { f_unmount(""); }};
-
-        const FRESULT vff_mount_error_code = vff_mount(state.callbacks->m_vff, &fatfs);
-        if (vff_mount_error_code != FR_OK)
-        {
-          // The VFF is most likely broken.
-          ERROR_LOG(IOS_WC24, "Failed to mount VFF at: %s", state.path);
-          state.return_value = WC24_ERR_BROKEN;
-          return;
-        }
-
-        const FRESULT unlink_code = f_unlink(state.filename);
-        if (unlink_code != FR_OK)
-        {
-          ERROR_LOG(IOS_WC24, "Failed to delete file %s in VFF at: %s Code: %u", state.filename,
-                    state.path, static_cast<u32>(unlink_code));
-          state.return_value = WC24_ERR_BROKEN;
-          return;
-        }
-
-        state.return_value = WC24_OK;
-        return;
+        state.return_value = result;
       },
       &vff_state);
 

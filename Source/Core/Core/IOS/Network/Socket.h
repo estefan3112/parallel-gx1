@@ -213,6 +213,7 @@ private:
   void Update(bool read, bool write, bool except);
   void UpdateConnectingState(s32 connect_rv);
   ConnectingState GetConnectingState() const;
+  ConnectingState PollConnectingState() const;
   bool IsValid() const { return fd >= 0; }
   bool IsTCP() const;
 

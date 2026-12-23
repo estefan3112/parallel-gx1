@@ -31,7 +31,6 @@
 #include "Common/DynamicLibrary.h"
 #include "Common/Logging/Log.h"
 #include "Common/Network.h"
-#include "Common/ScopeGuard.h"
 #include "Common/StringUtil.h"
 #include "Common/Thread.h"
 
@@ -434,18 +433,18 @@ void EnumerateRadios(std::invocable<HANDLE> auto&& enumeration_callback)
     ERROR_LOG(WIIMOTE, "BluetoothFindFirstRadio: %s", common_last_error_string().str);
     return;
   }
-  Common::ScopeGuard find_guard([=] { pBluetoothFindRadioClose(find_radio); });
 
   while (true)
   {
-    Common::ScopeGuard radio_guard([=] { CloseHandle(radio_handle); });
-
-    if (std::invoke(enumeration_callback, radio_handle) == EnumerationControl::Stop)
-      break;
-
-    if (!pBluetoothFindNextRadio(find_radio, &radio_handle))
+    // Each radio's handle is closed once the next one is found, or the search ends.
+    const HANDLE radio = radio_handle;
+    const bool stop = std::invoke(enumeration_callback, radio) == EnumerationControl::Stop ||
+                      !pBluetoothFindNextRadio(find_radio, &radio_handle);
+    CloseHandle(radio);
+    if (stop)
       break;
   }
+  pBluetoothFindRadioClose(find_radio);
 }
 
 // Use inquiry_length of 0 to enumerate known devices.
@@ -486,7 +485,6 @@ void EnumerateBluetoothDevices(u8 inquiry_length, auto&& enumeration_callback)
       }
       return EnumerationControl::Continue;
     }
-    Common::ScopeGuard find_guard([=] { pBluetoothFindDeviceClose(find_device); });
 
     while (true)
     {
@@ -496,6 +494,7 @@ void EnumerateBluetoothDevices(u8 inquiry_length, auto&& enumeration_callback)
       if (!pBluetoothFindNextDevice(find_device, &btdi))
         break;
     }
+    pBluetoothFindDeviceClose(find_device);
     return EnumerationControl::Continue;
   });
 }

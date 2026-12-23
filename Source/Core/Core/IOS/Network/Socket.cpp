@@ -18,7 +18,6 @@
 
 #include "Common/FileUtil.h"
 #include "Common/Network.h"
-#include "Common/ScopeGuard.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/Core.h"
 #include "Core/IOS/Device.h"
@@ -694,91 +693,87 @@ void WiiSocket::UpdateConnectingState(s32 connect_rv)
 
 WiiSocket::ConnectingState WiiSocket::GetConnectingState() const
 {
-  const common_net_error_state_t state = common_net_error_state_save();
-  Common::ScopeGuard guard([&state] { common_net_error_state_restore(&state); });
+  if (connecting_state != ConnectingState::Connecting)
+    return connecting_state;
 
+  const common_net_error_state_t state = common_net_error_state_save();
+  const ConnectingState result = PollConnectingState();
+  common_net_error_state_restore(&state);
+  return result;
+}
+
+WiiSocket::ConnectingState WiiSocket::PollConnectingState() const
+{
 #ifdef _WIN32
   constexpr int (*get_errno)() = &WSAGetLastError;
 #else
   constexpr int (*get_errno)() = []() { return errno; };
 #endif
 
-  switch (connecting_state)
+  const s32 nfds = fd + 1;
+  fd_set read_fds;
+  fd_set write_fds;
+  fd_set except_fds;
+  timeval t = {0, 0};
+  FD_ZERO(&read_fds);
+  FD_ZERO(&write_fds);
+  FD_ZERO(&except_fds);
+  FD_SET(fd, &write_fds);
+  FD_SET(fd, &except_fds);
+
+  if (select(nfds, &read_fds, &write_fds, &except_fds, &t) < 0)
   {
-  case ConnectingState::Error:
-  case ConnectingState::Connected:
-  case ConnectingState::None:
-    break;
-  case ConnectingState::Connecting:
-  {
-    const s32 nfds = fd + 1;
-    fd_set read_fds;
-    fd_set write_fds;
-    fd_set except_fds;
-    timeval t = {0, 0};
-    FD_ZERO(&read_fds);
-    FD_ZERO(&write_fds);
-    FD_ZERO(&except_fds);
-    FD_SET(fd, &write_fds);
-    FD_SET(fd, &except_fds);
-
-    if (select(nfds, &read_fds, &write_fds, &except_fds, &t) < 0)
-    {
-      const s32 error = get_errno();
-      ERROR_LOG(IOS_SSL, "Failed to get socket (fd=%d) connection state (err=%d): %s", wii_fd,
-                error, common_net_decode_error(error));
-      return ConnectingState::Error;
-    }
-
-    if (FD_ISSET(fd, &write_fds) == 0 && FD_ISSET(fd, &except_fds) == 0)
-      break;
-
-    s32 error = 0;
-    socklen_t len = sizeof(error);
-    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&error), &len) != 0)
-    {
-      error = get_errno();
-      ERROR_LOG(IOS_SSL, "Failed to get socket (fd=%d) error state (err=%d): %s", wii_fd, error,
-                common_net_decode_error(error));
-      return ConnectingState::Error;
-    }
-
-    if (error != 0)
-    {
-      ERROR_LOG(IOS_SSL, "Non-blocking connect (fd=%d) failed (err=%d): %s", wii_fd, error,
-                common_net_decode_error(error));
-      return ConnectingState::Error;
-    }
-
-    // Get peername to ensure the socket is connected
-    sockaddr_in peer;
-    socklen_t peer_len = sizeof(peer);
-    if (getpeername(fd, reinterpret_cast<sockaddr*>(&peer), &peer_len) != 0)
-    {
-      error = get_errno();
-      ERROR_LOG(IOS_SSL, "Non-blocking connect (fd=%d) failed to get peername (err=%d): %s", wii_fd,
-                error, common_net_decode_error(error));
-      return ConnectingState::Error;
-    }
-
-    INFO_LOG(IOS_SSL, "Non-blocking connect (fd=%d) succeeded", wii_fd);
-    return ConnectingState::Connected;
-  }
+    const s32 error = get_errno();
+    ERROR_LOG(IOS_SSL, "Failed to get socket (fd=%d) connection state (err=%d): %s", wii_fd, error,
+              common_net_decode_error(error));
+    return ConnectingState::Error;
   }
 
-  return connecting_state;
+  if (FD_ISSET(fd, &write_fds) == 0 && FD_ISSET(fd, &except_fds) == 0)
+    return ConnectingState::Connecting;
+
+  s32 error = 0;
+  socklen_t len = sizeof(error);
+  if (getsockopt(fd, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&error), &len) != 0)
+  {
+    error = get_errno();
+    ERROR_LOG(IOS_SSL, "Failed to get socket (fd=%d) error state (err=%d): %s", wii_fd, error,
+              common_net_decode_error(error));
+    return ConnectingState::Error;
+  }
+
+  if (error != 0)
+  {
+    ERROR_LOG(IOS_SSL, "Non-blocking connect (fd=%d) failed (err=%d): %s", wii_fd, error,
+              common_net_decode_error(error));
+    return ConnectingState::Error;
+  }
+
+  // Get peername to ensure the socket is connected
+  sockaddr_in peer;
+  socklen_t peer_len = sizeof(peer);
+  if (getpeername(fd, reinterpret_cast<sockaddr*>(&peer), &peer_len) != 0)
+  {
+    error = get_errno();
+    ERROR_LOG(IOS_SSL, "Non-blocking connect (fd=%d) failed to get peername (err=%d): %s", wii_fd,
+              error, common_net_decode_error(error));
+    return ConnectingState::Error;
+  }
+
+  INFO_LOG(IOS_SSL, "Non-blocking connect (fd=%d) succeeded", wii_fd);
+  return ConnectingState::Connected;
 }
 
 bool WiiSocket::IsTCP() const
 {
   const common_net_error_state_t state = common_net_error_state_save();
-  Common::ScopeGuard guard([&state] { common_net_error_state_restore(&state); });
-
   int socket_type;
   socklen_t option_length = sizeof(socket_type);
-  return getsockopt(fd, SOL_SOCKET, SO_TYPE, reinterpret_cast<char*>(&socket_type),
-                    &option_length) == 0 &&
-         socket_type == SOCK_STREAM;
+  const bool is_tcp = getsockopt(fd, SOL_SOCKET, SO_TYPE, reinterpret_cast<char*>(&socket_type),
+                                 &option_length) == 0 &&
+                      socket_type == SOCK_STREAM;
+  common_net_error_state_restore(&state);
+  return is_tcp;
 }
 
 const WiiSocket::Timeout& WiiSocket::GetTimeout()
@@ -873,8 +868,6 @@ s32 WiiSockMan::AddSocket(s32 fd, bool is_rw)
     if (!is_rw)
     {
       const common_net_error_state_t state = common_net_error_state_save();
-      Common::ScopeGuard guard([&state] { common_net_error_state_restore(&state); });
-
       int socket_type;
       socklen_t option_length = sizeof(socket_type);
       const bool is_udp = getsockopt(fd, SOL_SOCKET, SO_TYPE, reinterpret_cast<char*>(&socket_type),
@@ -887,6 +880,7 @@ s32 WiiSockMan::AddSocket(s32 fd, bool is_rw)
       {
         ERROR_LOG(IOS_NET, "Failed to set SO_BROADCAST on socket");
       }
+      common_net_error_state_restore(&state);
     }
   }
 

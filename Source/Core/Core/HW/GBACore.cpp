@@ -25,7 +25,6 @@
 #include "Common/Config/Config.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
-#include "Common/ScopeGuard.h"
 #include "Common/StringUtil.h"
 #include "Core/HW/GBAVFile.h"
 
@@ -205,18 +204,35 @@ bool Core::Start(u64 gc_ticks)
   if (IsStarted())
     return false;
 
-  Common::ScopeGuard start_guard{[&] { Stop(); }};
-
-  VFile* rom{};
-  Common::ScopeGuard rom_guard{[&] {
+  // The ROM stays this function's until the core has loaded it.
+  VFile* rom = nullptr;
+  if (!StartCore(gc_ticks, &rom))
+  {
     if (rom)
       rom->close(rom);
-  }};
+    Stop();
+    return false;
+  }
 
+  // Notify the host and handle a dimension change if that happened after reset()
+  SetVideoBuffer();
+
+  char thread_name[32];
+  snprintf(thread_name, sizeof(thread_name), "GBA%d", m_device_number + 1);
+  m_event_thread.Reset(thread_name, std::bind_front(&Core::HandleEvent, this));
+  if (m_device_number < GBA_SCREENS)
+    GBAScreenStart((unsigned)m_device_number, DetachScreen, this);
+  return true;
+}
+
+bool Core::StartCore(u64 gc_ticks, VFile** rom_out)
+{
+  VFile* rom = nullptr;
   m_rom_path = Config::Get(Config::MAIN_GBA_ROM_PATHS[m_device_number]);
   if (!m_rom_path.empty())
   {
     rom = OpenROM(m_rom_path.c_str());
+    *rom_out = rom;
     if (!rom)
     {
       PanicAlert("Error: GBA%d failed to open the ROM in %s", m_device_number + 1,
@@ -261,7 +277,7 @@ bool Core::Start(u64 gc_ticks)
                  m_rom_path.c_str());
       return false;
     }
-    rom_guard.Dismiss();
+    *rom_out = nullptr;
 
     mGameInfo info;
     m_core->getGameInfo(m_core, &info);
@@ -291,15 +307,6 @@ bool Core::Start(u64 gc_ticks)
 
   m_core->reset(m_core);
   m_started = true;
-  start_guard.Dismiss();
-  // Notify the host and handle a dimension change if that happened after reset()
-  SetVideoBuffer();
-
-  char thread_name[32];
-  snprintf(thread_name, sizeof(thread_name), "GBA%d", m_device_number + 1);
-  m_event_thread.Reset(thread_name, std::bind_front(&Core::HandleEvent, this));
-  if (m_device_number < GBA_SCREENS)
-    GBAScreenStart((unsigned)m_device_number, DetachScreen, this);
   return true;
 }
 

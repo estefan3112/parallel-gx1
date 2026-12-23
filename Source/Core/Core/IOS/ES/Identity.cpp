@@ -9,7 +9,6 @@
 #include <lrc_hash.h>
 
 #include "Common/Logging/Log.h"
-#include "Common/ScopeGuard.h"
 #include "Common/StringUtil.h"
 #include "Core/ConfigManager.h"
 #include "Core/HW/Memmap.h"
@@ -196,56 +195,64 @@ ReturnCode ESCore::VerifySign(const u8* hash, size_t hash_size, const u8* ecc_si
       iosc.CreateObject(&ng_cert, IOSC::TYPE_PUBLIC_KEY, IOSC::ObjectSubType::ECC233, PID_ES);
   if (ret != IPC_SUCCESS)
     return ret;
-  Common::ScopeGuard handle_guard{[&] { iosc.DeleteObject(ng_cert, PID_ES); }};
 
-  ret = VerifyContainer(VerifyContainerType::Device, VerifyMode::DoNotUpdateCertStore, ng,
-                        certs_bytes, certs_size, ng_cert);
-  if (ret != IPC_SUCCESS)
-  {
-    ERROR_LOG(IOS_ES, "VerifySign: VerifyContainer(ng) failed with error %d",
-              std::to_underlying(ret));
-    return ret;
-  }
-
-  size_t ap_signature_size;
-  const u8* const ap_signature = ap.GetSignatureData(&ap_signature_size);
-  u8 ap_sha1[20];
-  ap.GetSha1(ap_sha1);
-  ret = iosc.VerifyPublicKeySign(ap_sha1, ng_cert, ap_signature, ap_signature_size, PID_ES);
-  if (ret != IPC_SUCCESS)
-  {
-    ERROR_LOG(IOS_ES, "VerifySign: IOSC_VerifyPublicKeySign(ap) failed with error %d",
-              std::to_underlying(ret));
-    return ret;
-  }
-
+  // Both handles are deleted on the way out.
   IOSC::Handle ap_cert;
-  ret = iosc.CreateObject(&ap_cert, IOSC::TYPE_PUBLIC_KEY, IOSC::ObjectSubType::ECC233, PID_ES);
-  if (ret != IPC_SUCCESS)
-    return ret;
-  Common::ScopeGuard handle2_guard{[&] { iosc.DeleteObject(ap_cert, PID_ES); }};
-
-  size_t ap_key_size;
-  ret = iosc.ImportPublicKey(ap_cert, ap.GetPublicKey(&ap_key_size), nullptr, PID_ES);
-  if (ret != IPC_SUCCESS)
+  bool have_ap_cert = false;
+  do
   {
-    ERROR_LOG(IOS_ES, "VerifySign: IOSC_ImportPublicKey(ap) failed with error %d",
-              std::to_underlying(ret));
-    return ret;
-  }
+    ret = VerifyContainer(VerifyContainerType::Device, VerifyMode::DoNotUpdateCertStore, ng,
+                          certs_bytes, certs_size, ng_cert);
+    if (ret != IPC_SUCCESS)
+    {
+      ERROR_LOG(IOS_ES, "VerifySign: VerifyContainer(ng) failed with error %d",
+                std::to_underlying(ret));
+      break;
+    }
 
-  u8 hash_digest[20];
-  SHA1Digest(hash, hash_size, hash_digest);
-  ret = iosc.VerifyPublicKeySign(hash_digest, ap_cert, ecc_signature, 60, PID_ES);
-  if (ret != IPC_SUCCESS)
-  {
-    ERROR_LOG(IOS_ES, "VerifySign: IOSC_VerifyPublicKeySign(data) failed with error %d",
-              std::to_underlying(ret));
-    return ret;
-  }
+    size_t ap_signature_size;
+    const u8* const ap_signature = ap.GetSignatureData(&ap_signature_size);
+    u8 ap_sha1[20];
+    ap.GetSha1(ap_sha1);
+    ret = iosc.VerifyPublicKeySign(ap_sha1, ng_cert, ap_signature, ap_signature_size, PID_ES);
+    if (ret != IPC_SUCCESS)
+    {
+      ERROR_LOG(IOS_ES, "VerifySign: IOSC_VerifyPublicKeySign(ap) failed with error %d",
+                std::to_underlying(ret));
+      break;
+    }
 
-  INFO_LOG(IOS_ES, "VerifySign: all checks passed");
-  return IPC_SUCCESS;
+    ret = iosc.CreateObject(&ap_cert, IOSC::TYPE_PUBLIC_KEY, IOSC::ObjectSubType::ECC233, PID_ES);
+    if (ret != IPC_SUCCESS)
+      break;
+    have_ap_cert = true;
+
+    size_t ap_key_size;
+    ret = iosc.ImportPublicKey(ap_cert, ap.GetPublicKey(&ap_key_size), nullptr, PID_ES);
+    if (ret != IPC_SUCCESS)
+    {
+      ERROR_LOG(IOS_ES, "VerifySign: IOSC_ImportPublicKey(ap) failed with error %d",
+                std::to_underlying(ret));
+      break;
+    }
+
+    u8 hash_digest[20];
+    SHA1Digest(hash, hash_size, hash_digest);
+    ret = iosc.VerifyPublicKeySign(hash_digest, ap_cert, ecc_signature, 60, PID_ES);
+    if (ret != IPC_SUCCESS)
+    {
+      ERROR_LOG(IOS_ES, "VerifySign: IOSC_VerifyPublicKeySign(data) failed with error %d",
+                std::to_underlying(ret));
+      break;
+    }
+
+    INFO_LOG(IOS_ES, "VerifySign: all checks passed");
+  } while (0);
+
+  if (have_ap_cert)
+    iosc.DeleteObject(ap_cert, PID_ES);
+  iosc.DeleteObject(ng_cert, PID_ES);
+  return ret;
 }
 
 IPCReply ESDevice::VerifySign(const IOCtlVRequest& request)
