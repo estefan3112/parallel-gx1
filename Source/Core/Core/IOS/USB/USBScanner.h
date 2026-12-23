@@ -15,7 +15,7 @@
 #include "Core/IOS/USB/Common.h"
 #include "Core/LibusbUtils.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace IOS::HLE
 {

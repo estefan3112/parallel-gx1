@@ -5,9 +5,9 @@
 
 #include <retro_atomic.h>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/Config/WiimoteSettings.h"
 #include "Core/ConfigManager.h"
@@ -206,13 +206,13 @@ void Pause()
   WiimoteReal::Pause();
 }
 
-void DoState(PointerWrap& p)
+void DoState(pointer_wrap_t* p)
 {
   for (int i = 0; i < MAX_BBMOTES; ++i)
   {
     const WiimoteSource source = WiimoteCommon::GetSource(i);
     auto state_wiimote_source = u8(source);
-    p.Do(state_wiimote_source);
+    POINTER_WRAP_DO(p, state_wiimote_source);
 
     if (WiimoteSource(state_wiimote_source) == WiimoteSource::Emulated)
     {
@@ -220,7 +220,7 @@ void DoState(PointerWrap& p)
       GetEmulated(i)->DoState(p);
     }
 
-    if (p.IsReadMode())
+    if (pointer_wrap_is_read(p))
     {
       // If using a real wiimote or the save-state source does not match the current source,
       // then force a reconnection on load.

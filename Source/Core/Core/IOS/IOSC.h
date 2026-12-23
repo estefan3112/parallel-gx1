@@ -10,7 +10,7 @@
 
 #include "Common/CommonTypes.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace IOS
 {
@@ -219,7 +219,7 @@ public:
   CertECC GetDeviceCertificate() const;
   void Sign(u8* sig_out, u8* ap_cert_out, u64 title_id, const u8* data, u32 data_size) const;
 
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
 private:
   struct KeyEntry
@@ -228,7 +228,7 @@ private:
     // data may be null for size zero bytes
     KeyEntry(ObjectType type_, ObjectSubType subtype_, const u8* data_, size_t size_,
              u32 misc_data_, u32 owner_mask_);
-    void DoState(PointerWrap& p);
+    void DoState(struct pointer_wrap* p);
     // Copies size bytes (an RSA-4096 key at most), or zeroes them when bytes is null
     void SetData(const u8* bytes, size_t size);
 

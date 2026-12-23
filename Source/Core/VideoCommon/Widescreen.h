@@ -8,7 +8,7 @@
 #include "VideoCommon/VideoConfig.h"
 #include "VideoCommon/VideoEvents.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 // This class is responsible for tracking the game's aspect ratio.
 // This exclusively supports 4:3 or 16:9 detection by default.
@@ -21,7 +21,7 @@ public:
   // or if it's being forced to.
   bool IsGameWidescreen() const { return m_is_game_widescreen; }
 
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
 private:
   enum class HeuristicState

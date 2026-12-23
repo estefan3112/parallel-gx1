@@ -9,9 +9,9 @@
 
 #include "Common/Assert.h"
 #include "Common/BitUtils.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/DSP/DSPAnalyzer.h"
 #include "Core/DSP/DSPCore.h"
@@ -130,9 +130,9 @@ u16 DSPEmitter::RunCycles(u16 cycles)
   return m_cycles_left;
 }
 
-void DSPEmitter::DoState(PointerWrap& p)
+void DSPEmitter::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_cycles_left);
+  POINTER_WRAP_DO(p, m_cycles_left);
 }
 
 void DSPEmitter::ClearIRAM()

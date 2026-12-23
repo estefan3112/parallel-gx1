@@ -6,8 +6,8 @@
 #include <cstdio>
 
 #include "Common/BitUtils.h"
-#include "Common/ChunkFile.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
 
@@ -152,9 +152,9 @@ void MarioKartGPSteeringWheel::Reset()
   m_init_state = 0;
 }
 
-void MarioKartGPSteeringWheel::DoState(PointerWrap& p)
+void MarioKartGPSteeringWheel::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_init_state);
+  POINTER_WRAP_DO(p, m_init_state);
 }
 
 }  // namespace Triforce

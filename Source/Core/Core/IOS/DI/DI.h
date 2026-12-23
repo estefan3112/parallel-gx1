@@ -12,7 +12,7 @@
 #include "DiscIO/Volume.h"
 
 class CBoot;
-class PointerWrap;
+struct pointer_wrap;
 
 namespace DVD
 {
@@ -40,7 +40,7 @@ public:
   static void InterruptFromDVDInterface(DVD::DIInterruptType interrupt_type);
   static DiscIO::Partition GetCurrentPartition();
 
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
   IPCReply Open(const OpenRequest& request) override;
   IPCReply IOCtl(const IOCtlRequest& request) override;

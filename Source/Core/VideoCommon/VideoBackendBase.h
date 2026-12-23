@@ -9,7 +9,7 @@
 #include "VideoCommon/PerfQueryBase.h"
 #include "VideoCommon/VideoBackendKind.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 class AbstractGfx;
 class BoundingBox;
@@ -47,7 +47,7 @@ public:
   static void PopulateBackendInfo();
 
   // Wrapper function which pushes the event to the GPU thread.
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   // Every backend, with its own gfx, vertex manager, perf query and bounding box
   bool InitializeShared(AbstractGfx* gfx,

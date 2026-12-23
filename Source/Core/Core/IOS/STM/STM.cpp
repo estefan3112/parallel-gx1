@@ -6,8 +6,8 @@
 #include <functional>
 #include <memory>
 
-#include "Common/ChunkFile.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Core/Core.h"
 #include "Core/HW/Memmap.h"
 #include "Core/System.h"
@@ -102,10 +102,10 @@ IPCReply STMEventHookDevice::IOCtl(const IOCtlRequest& request)
   return IPCReply::None();
 }
 
-void STMEventHookDevice::DoState(PointerWrap& p)
+void STMEventHookDevice::DoState(pointer_wrap_t* p)
 {
   Device::DoState(p);
-  p.Do(s_event_hook_address);
+  POINTER_WRAP_DO(p, s_event_hook_address);
 }
 
 bool STMEventHookDevice::HasHookInstalled() const

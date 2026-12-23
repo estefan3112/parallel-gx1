@@ -20,11 +20,12 @@
 #include <lrc_hash.h>
 #include "AudioCommon/FieldAudio.h"
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
+#include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 #include "Core/HW/GBAVFile.h"
 
@@ -684,12 +685,12 @@ void Core::RunFor(u64 gc_ticks)
   RunUntil(m_last_gc_ticks + gc_ticks);
 }
 
-void Core::DoState(PointerWrap& p)
+void Core::DoState(pointer_wrap_t* p)
 {
   Flush();
 
   bool is_started = IsStarted();
-  p.Do(is_started);
+  pointer_wrap_do_bool(p, &is_started);
 
   if (!is_started)
   {
@@ -698,64 +699,65 @@ void Core::DoState(PointerWrap& p)
   }
 
   bool has_rom = !m_rom_path.empty();
-  p.Do(has_rom);
+  pointer_wrap_do_bool(p, &has_rom);
   u8 old_hash[sizeof(m_rom_hash)];
   memcpy(old_hash, m_rom_hash, sizeof(old_hash));
-  p.Do(m_rom_hash);
+  POINTER_WRAP_DO(p, m_rom_hash);
   char old_title[sizeof(m_game_title)];
   std::memcpy(old_title, m_game_title, sizeof(old_title));
-  p.DoCString(m_game_title, sizeof(m_game_title));
+  pointer_wrap_do_cstring(p, m_game_title, sizeof(m_game_title));
 
-  if (p.IsReadMode() && (has_rom != !m_rom_path.empty() ||
-                         (has_rom && (memcmp(old_hash, m_rom_hash, sizeof(old_hash)) != 0 ||
-                                      std::strcmp(old_title, m_game_title) != 0))))
+  if (pointer_wrap_is_read(p) &&
+      (has_rom != !m_rom_path.empty() ||
+       (has_rom && (memcmp(old_hash, m_rom_hash, sizeof(old_hash)) != 0 ||
+                    std::strcmp(old_title, m_game_title) != 0))))
   {
     ::Core::DisplayMessage("Incompatible ROM state in GBA%d. Aborting load state.",
                            m_device_number + 1);
-    p.SetVerifyMode();
+    p->mode = POINTER_WRAP_VERIFY;
     return;
   }
 
   Start(0);
 
   // Same layout as the std::vector this replaced: the pixel count, then the pixels.
-  p.Do(m_video_pixels);
+  POINTER_WRAP_DO(p, m_video_pixels);
   if (m_video_pixels > MAX_VIDEO_PIXELS)
   {
     m_video_pixels = 0;
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
-  p.DoArray(m_video_buffer, m_video_pixels);
-  p.Do(m_last_gc_ticks);
-  p.Do(m_gc_ticks_remainder);
-  p.Do(m_keys);
-  p.Do(m_link_enabled);
-  p.Do(m_response_size);
-  p.Do(m_joybus_buffer);
+  pointer_wrap_do(p, m_video_buffer, m_video_pixels * sizeof(*m_video_buffer));
+  POINTER_WRAP_DO(p, m_last_gc_ticks);
+  POINTER_WRAP_DO(p, m_gc_ticks_remainder);
+  POINTER_WRAP_DO(p, m_keys);
+  pointer_wrap_do_bool(p, &m_link_enabled);
+  POINTER_WRAP_DO(p, m_response_size);
+  POINTER_WRAP_DO(p, m_joybus_buffer);
 
   // Same layout as the std::vector this replaced: the byte count, then the bytes.
   const size_t state_size = m_core->stateSize(m_core);
   if (!GrowStateBuffer(state_size))
   {
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
 
-  if (p.IsWriteMode() || p.IsVerifyMode())
+  if (p->mode == POINTER_WRAP_WRITE || p->mode == POINTER_WRAP_VERIFY)
     m_core->saveState(m_core, m_state_buffer);
 
   u32 stored_size = static_cast<u32>(state_size);
-  p.Do(stored_size);
+  POINTER_WRAP_DO(p, stored_size);
   if (stored_size && !GrowStateBuffer(stored_size))
   {
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
   if (stored_size)
-    p.DoArray(m_state_buffer, stored_size);
+    pointer_wrap_do(p, m_state_buffer, stored_size);
 
-  if (p.IsReadMode() && state_size == stored_size)
+  if (pointer_wrap_is_read(p) && state_size == stored_size)
     m_core->loadState(m_core, m_state_buffer);
 }
 

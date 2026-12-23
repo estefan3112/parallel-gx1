@@ -7,12 +7,12 @@
 #include <cstring>
 #include <string>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonPaths.h"
 #include "Common/CommonTypes.h"
 #include "Common/FileUtil.h"
 #include "Common/Hash.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/RFile.h"
 #include "Common/Swap.h"
 #include "Core/Config/MainSettings.h"
@@ -182,20 +182,20 @@ void dsp_lle_host_disable_dsp_thread(void)
   Config::SetBaseOrCurrent(Config::MAIN_DSP_THREAD, false);
 }
 
-void dsp_lle_do_state(dsp_lle_t* lle, PointerWrap& p)
+void dsp_lle_do_state(dsp_lle_t* lle, pointer_wrap_t* p)
 {
   bool is_hle = false;
   s32 cycle_count;
-  p.Do(is_hle);
-  if (is_hle && p.IsReadMode())
+  pointer_wrap_do_bool(p, &is_hle);
+  if (is_hle && pointer_wrap_is_read(p))
   {
     Core::DisplayMessage("State is incompatible with current DSP engine. Aborting load state.");
-    p.SetVerifyMode();
+    p->mode = POINTER_WRAP_VERIFY;
     return;
   }
   reinterpret_cast<DSP::DSPCore*>(dsp_lle_core(lle))->DoState(p);
   cycle_count = dsp_lle_cycle_count(lle);
-  p.Do(cycle_count);
-  if (p.IsReadMode())
+  POINTER_WRAP_DO(p, cycle_count);
+  if (pointer_wrap_is_read(p))
     dsp_lle_set_cycle_count(lle, cycle_count);
 }

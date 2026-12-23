@@ -9,7 +9,7 @@
 
 #include "Common/CommonTypes.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 typedef struct xf_state
 {
@@ -28,7 +28,7 @@ typedef struct xf_state
 } xf_state_t;
 
 void xf_state_init(xf_state_t* xf);
-void xf_state_do_state(xf_state_t* xf, PointerWrap& p);
+void xf_state_do_state(xf_state_t* xf, struct pointer_wrap* p);
 
 /* XF memory from start up to end written */
 void xf_state_invalidate_range(xf_state_t* xf, int start, int end);

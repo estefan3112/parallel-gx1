@@ -5,9 +5,9 @@
 
 #include <string>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Core/Core.h"
 #include "Core/IOS/USB/Common.h"
 #include "Core/IOS/USB/USBScanner.h"
@@ -54,10 +54,10 @@ IPCReply USBHost::Open(const OpenRequest& request)
   return IPCReply(IPC_SUCCESS);
 }
 
-void USBHost::DoState(PointerWrap& p)
+void USBHost::DoState(pointer_wrap_t* p)
 {
   Device::DoState(p);
-  if (IsOpened() && p.IsReadMode())
+  if (IsOpened() && pointer_wrap_is_read(p))
   {
     // After a state has loaded, there may be insertion hooks for devices that were
     // already plugged in, and which need to be triggered.

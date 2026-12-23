@@ -30,7 +30,7 @@ public:
 
   void SendCommand(u32 command, u8 poll);
 
-  void DoState(PointerWrap&);
+  void DoState(struct pointer_wrap*);
 
 private:
   static constexpr u32 RESPONSE_SIZE = SI_BUFFER_SIZE;

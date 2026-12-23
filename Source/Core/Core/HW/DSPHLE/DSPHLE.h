@@ -116,11 +116,11 @@ namespace Core
 {
 class System;
 }
-class PointerWrap;
+struct pointer_wrap;
 
 /* UCodes.cpp */
-void dsp_ucode_do_state(dsp_ucode_t* ucode, PointerWrap& p);
-void dsp_hle_do_state(dsp_hle_t* hle, PointerWrap& p);
+void dsp_ucode_do_state(dsp_ucode_t* ucode, struct pointer_wrap* p);
+void dsp_hle_do_state(dsp_hle_t* hle, struct pointer_wrap* p);
 
 static inline Core::System& dsp_hle_get_system(const dsp_hle_t* hle)
 {

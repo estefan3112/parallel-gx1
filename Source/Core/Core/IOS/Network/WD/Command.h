@@ -57,7 +57,7 @@ public:
   IPCReply IOCtlV(const IOCtlVRequest& request) override;
   void Update() override;
   bool IsOpened() const override { return true; }
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
 private:
   enum

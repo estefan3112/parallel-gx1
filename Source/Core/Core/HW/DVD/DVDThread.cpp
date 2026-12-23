@@ -7,10 +7,11 @@
 #include <cstdlib>
 #include <memory>
 
-#include "Common/ChunkFile.h"
+#include "Common/Assert.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Common/Timer.h"
 
 #include "Core/ConfigManager.h"
@@ -203,7 +204,7 @@ void dvdt_stop(dvd_thread_t* dvdt)
   dvdt->disc = NULL;
 }
 
-void dvdt_do_state(dvd_thread_t* dvdt, PointerWrap& p)
+void dvdt_do_state(dvd_thread_t* dvdt, pointer_wrap_t* p)
 {
   // Ensure all requests are completed with results Push'd to dvdt->result_queue.
   dvdt_wait_until_idle(dvdt);
@@ -215,7 +216,7 @@ void dvdt_do_state(dvd_thread_t* dvdt, PointerWrap& p)
     dvdt_keep_result(dvdt, node);
   // Lent reads are saved as the results the DVD thread would have made; a state loaded has
   // only those.
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
     dvdt->num_lent_reads = 0;
   else
     dvdt_materialize_lent_reads(dvdt);
@@ -225,8 +226,8 @@ void dvdt_do_state(dvd_thread_t* dvdt, PointerWrap& p)
     mpsc_stack_node_t* link;
     for (link = dvdt->kept_results; link; link = link->next)
       count++;
-    p.Do(count);
-    if (p.IsReadMode())
+    POINTER_WRAP_DO(p, count);
+    if (pointer_wrap_is_read(p))
     {
       /* the results this one replaces go back to be filled again, and the state's are read into
        * ones that were handed back: a load allocates none where enough are free */
@@ -238,9 +239,9 @@ void dvdt_do_state(dvd_thread_t* dvdt, PointerWrap& p)
         u64 id = 0;
         u32 size = 0;
         dvd_read_request_t request;
-        p.Do(id);
-        p.Do(request);
-        p.Do(size);
+        POINTER_WRAP_DO(p, id);
+        POINTER_WRAP_DO(p, request);
+        POINTER_WRAP_DO(p, size);
         node = dvdt_take_spare_result(dvdt, size);
         if (!node)
         {
@@ -249,7 +250,7 @@ void dvdt_do_state(dvd_thread_t* dvdt, PointerWrap& p)
           while (size)
           {
             const u32 part = size < sizeof(passed) ? size : (u32)sizeof(passed);
-            p.DoArray(passed, part);
+            pointer_wrap_do(p, passed, part);
             size -= part;
           }
           continue;
@@ -258,7 +259,7 @@ void dvdt_do_state(dvd_thread_t* dvdt, PointerWrap& p)
         node->request.id = id;
         node->size = size;
         if (size)
-          p.DoArray(node->data, size);
+          pointer_wrap_do(p, node->data, size);
         dvdt_keep_result(dvdt, node);
       }
     }
@@ -269,16 +270,16 @@ void dvdt_do_state(dvd_thread_t* dvdt, PointerWrap& p)
         dvd_read_result_t* const node = reinterpret_cast<dvd_read_result_t*>(link);
         u64 id = node->request.id;
         u32 size = node->size;
-        p.Do(id);
-        p.Do(node->request);
-        p.Do(size);
+        POINTER_WRAP_DO(p, id);
+        POINTER_WRAP_DO(p, node->request);
+        POINTER_WRAP_DO(p, size);
         if (size)
-          p.DoArray(node->data, size);
+          pointer_wrap_do(p, node->data, size);
       }
     }
   }
 
-  p.Do(dvdt->next_id);
+  POINTER_WRAP_DO(p, dvdt->next_id);
 
   // dvdt->disc isn't savestated (because it points to files on the
   // local system). Instead, we check that the status of the disc
@@ -286,7 +287,7 @@ void dvdt_do_state(dvd_thread_t* dvdt, PointerWrap& p)
   // cases of having the wrong disc inserted, though.
   // TODO: Check the game ID, disc number, revision?
   bool had_disc = dvdt_has_disc(dvdt);
-  p.Do(had_disc);
+  pointer_wrap_do_bool(p, &had_disc);
   if (had_disc != dvdt_has_disc(dvdt))
   {
     if (had_disc)

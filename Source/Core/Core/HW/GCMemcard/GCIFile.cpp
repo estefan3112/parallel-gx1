@@ -6,9 +6,9 @@
 #include <cinttypes>
 #include <cstring>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/RFile.h"
 
 namespace Memcard
@@ -121,33 +121,33 @@ int GCIFile::UsesBlock(u16 block_num) const
 /* As the std::string and std::vectors it had: each a u32 count, then the elements. The data
  * blocks come before the blocks they are kept at, so they are read where they lie in the state
  * and put in the pool once those are. */
-void GCIFile::DoState(PointerWrap& p, GCMBlock* pool)
+void GCIFile::DoState(pointer_wrap_t* p, GCMBlock* pool)
 {
   u32 count, i;
   u8* data;
 
-  p.Do(m_gci_header);
-  p.Do(m_dirty);
+  POINTER_WRAP_DO(p, m_gci_header);
+  pointer_wrap_do_bool(p, &m_dirty);
 
   count = static_cast<u32>(strlen(m_filename));
-  p.Do(count);
+  POINTER_WRAP_DO(p, count);
   if (count >= sizeof(m_filename))
   {
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
-  p.DoArray(m_filename, count);
+  pointer_wrap_do(p, m_filename, count);
   m_filename[count] = '\0';
 
   count = m_num_save_blocks;
-  p.Do(count);
+  POINTER_WRAP_DO(p, count);
   if (count > GCI_MAX_BLOCKS)
   {
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
-  data = p.DoSkip(count * BLOCK_SIZE);
-  if (data && p.IsWriteMode())
+  data = pointer_wrap_skip(p, count * BLOCK_SIZE);
+  if (data && p->mode == POINTER_WRAP_WRITE)
   {
     for (i = 0; i < count; i++)
     {
@@ -161,15 +161,15 @@ void GCIFile::DoState(PointerWrap& p, GCMBlock* pool)
   const u32 num_save_blocks = count;
 
   count = m_num_used_blocks;
-  p.Do(count);
+  POINTER_WRAP_DO(p, count);
   if (count > GCI_MAX_BLOCKS)
   {
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
-  p.DoArray(m_used_blocks, count);
+  pointer_wrap_do(p, m_used_blocks, count * sizeof(*m_used_blocks));
 
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     m_num_used_blocks = static_cast<u16>(count);
     m_num_save_blocks = static_cast<u16>(num_save_blocks);

@@ -4,8 +4,8 @@
 #include "VideoCommon/BoundingBox.h"
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
+#include "Common/PointerWrap.h"
 #include "VideoCommon/PixelShaderManager.h"
 #include "VideoCommon/VideoConfig.h"
 
@@ -105,27 +105,27 @@ void BoundingBox::Set(u32 index, u16 value)
 // FIXME: This may not work correctly if we're in the middle of a draw.
 // We should probably ensure that state saves only happen on frame boundaries.
 // Nonetheless, it has been designed to be as safe as possible.
-void BoundingBox::DoState(PointerWrap& p)
+void BoundingBox::DoState(pointer_wrap_t* p)
 {
-  p.DoArray(m_bounding_box_fallback);
-  p.Do(m_is_active);
-  p.DoArray(m_values);
-  p.DoArray(m_dirty);
-  p.Do(m_is_valid);
+  pointer_wrap_do(p, m_bounding_box_fallback, sizeof(m_bounding_box_fallback));
+  pointer_wrap_do_bool(p, &m_is_active);
+  pointer_wrap_do(p, m_values, sizeof(m_values));
+  pointer_wrap_do(p, m_dirty, sizeof(m_dirty));
+  pointer_wrap_do_bool(p, &m_is_valid);
 
   // We handle saving the backend values specially rather than using Readback() and Flush() so that
   // we don't mess up the current cache state. Stored as a counted array.
   BBoxType backend_values[NUM_BBOX_VALUES] = {};
   u32 count = NUM_BBOX_VALUES;
-  if (!p.IsReadMode() && g_backend_info.bSupportsBBox)
+  if (!pointer_wrap_is_read(p) && g_backend_info.bSupportsBBox)
     Read(0, NUM_BBOX_VALUES, backend_values);
-  p.Do(count);
+  POINTER_WRAP_DO(p, count);
   if (count != NUM_BBOX_VALUES)
   {
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
-  p.DoArray(backend_values, NUM_BBOX_VALUES);
-  if (p.IsReadMode() && g_backend_info.bSupportsBBox)
+  pointer_wrap_do(p, backend_values, NUM_BBOX_VALUES * sizeof(*backend_values));
+  if (pointer_wrap_is_read(p) && g_backend_info.bSupportsBBox)
     Write(0, backend_values, NUM_BBOX_VALUES);
 }

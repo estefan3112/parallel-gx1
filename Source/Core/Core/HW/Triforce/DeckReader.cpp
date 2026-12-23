@@ -14,9 +14,9 @@
 #include <retro_miscellaneous.h>
 #include <streams/file_stream.h>
 
-#include "Common/ChunkFile.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 
 #include "Core/ConfigManager.h"
@@ -525,15 +525,15 @@ void DeckReader::HandleFirmwareUpdate()
   }
 }
 
-void DeckReader::DoState(PointerWrap& p)
+void DeckReader::DoState(pointer_wrap_t* p)
 {
   SerialDevice::DoState(p);
 
   m_ic_card_reader.DoState(p);
 
-  p.Do(m_firmware_update_timeout);
+  POINTER_WRAP_DO(p, m_firmware_update_timeout);
 
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
     CloseFirmwareDump();
 }
 

@@ -63,7 +63,7 @@ public:
   void SendCommand(u32 command, u8 poll);
 
   // Savestate support
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   // These two branch to the adapter's and the dance mat's own
   GCPadStatus GetPadStatus();

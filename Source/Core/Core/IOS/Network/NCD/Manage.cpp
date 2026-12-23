@@ -21,10 +21,10 @@ NetNCDManageDevice::NetNCDManageDevice(EmulationKernel& ios, const char* device_
   config.ReadConfig(ios.GetFS());
 }
 
-void NetNCDManageDevice::DoState(PointerWrap& p)
+void NetNCDManageDevice::DoState(pointer_wrap_t* p)
 {
   Device::DoState(p);
-  p.Do(m_ipc_fd);
+  POINTER_WRAP_DO(p, m_ipc_fd);
 }
 
 IPCReply NetNCDManageDevice::IOCtlV(const IOCtlVRequest& request)

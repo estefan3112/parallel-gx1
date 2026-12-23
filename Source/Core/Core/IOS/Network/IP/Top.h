@@ -71,7 +71,7 @@ public:
   NetIPTopDevice(EmulationKernel& ios, const char* device_name);
   ~NetIPTopDevice() override;
 
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
   IPCReply IOCtl(const IOCtlRequest& request) override;
   IPCReply IOCtlV(const IOCtlVRequest& request) override;
 

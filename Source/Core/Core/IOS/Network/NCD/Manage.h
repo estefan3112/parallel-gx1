@@ -19,7 +19,7 @@ public:
 
   IPCReply IOCtlV(const IOCtlVRequest& request) override;
 
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
 private:
   enum

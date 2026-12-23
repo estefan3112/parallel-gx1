@@ -3,10 +3,10 @@
 
 #pragma once
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/MathUtil.h"
 #include "Common/Matrix.h"
+#include "Common/PointerWrap.h"
 #include "Core/HW/WiimoteEmu/I2CSlave.h"
 
 namespace WiimoteEmu
@@ -128,7 +128,7 @@ public:
   static constexpr int MAX_POINT_SIZE = 15;
 
   void Reset();
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
   // The NUM_POINTS points the camera sees, into points
   static void GetCameraPoints(const common_mat44_t& transform, common_vec2_t field_of_view,
                               CameraPoint* points);

@@ -3,9 +3,9 @@
 
 #include "Core/HW/WII_IPC.h"
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/DVD/DVDInterface.h"
@@ -113,18 +113,18 @@ void wii_ipc_construct(wii_ipc_t* ipc, Core::System* system)
   ipc->event_type_update_interrupts = NULL;
 }
 
-void wii_ipc_do_state(wii_ipc_t* ipc, PointerWrap& p)
+void wii_ipc_do_state(wii_ipc_t* ipc, pointer_wrap_t* p)
 {
-  p.Do(ipc->ppc_msg);
-  p.Do(ipc->arm_msg);
-  p.Do(ipc->ctrl);
-  p.Do(ipc->ppc_irq_flags);
-  p.Do(ipc->ppc_irq_masks);
-  p.Do(ipc->arm_irq_flags);
-  p.Do(ipc->arm_irq_masks);
-  p.Do(ipc->gpio_dir);
-  p.Do(ipc->gpio_out);
-  p.Do(ipc->resets);
+  POINTER_WRAP_DO(p, ipc->ppc_msg);
+  POINTER_WRAP_DO(p, ipc->arm_msg);
+  POINTER_WRAP_DO(p, ipc->ctrl);
+  POINTER_WRAP_DO(p, ipc->ppc_irq_flags);
+  POINTER_WRAP_DO(p, ipc->ppc_irq_masks);
+  POINTER_WRAP_DO(p, ipc->arm_irq_flags);
+  POINTER_WRAP_DO(p, ipc->arm_irq_masks);
+  POINTER_WRAP_DO(p, ipc->gpio_dir);
+  POINTER_WRAP_DO(p, ipc->gpio_out);
+  POINTER_WRAP_DO(p, ipc->resets);
 }
 
 static void wii_ipc_init_state(wii_ipc_t* ipc)

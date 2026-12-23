@@ -9,13 +9,13 @@
 #include <string>
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonPaths.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
 #include "Common/MemoryUtil.h"
+#include "Common/PointerWrap.h"
 #include "Common/RFile.h"
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
@@ -151,17 +151,17 @@ CEXIIPL::~CEXIIPL()
     common_free_memory_pages(m_rom, ROM_SIZE);
 }
 
-void CEXIIPL::DoState(PointerWrap& p)
+void CEXIIPL::DoState(pointer_wrap_t* p)
 {
   auto& sram = m_system.GetSRAM();
 
-  p.Do(sram);
-  p.Do(g_rtc_flags);
-  p.Do(m_command);
-  p.Do(m_command_bytes_received);
-  p.Do(m_cursor);
-  p.DoCString(m_buffer, sizeof(m_buffer));
-  p.Do(m_fonts_loaded);
+  POINTER_WRAP_DO(p, sram);
+  POINTER_WRAP_DO(p, g_rtc_flags);
+  POINTER_WRAP_DO(p, m_command);
+  POINTER_WRAP_DO(p, m_command_bytes_received);
+  POINTER_WRAP_DO(p, m_cursor);
+  pointer_wrap_do_cstring(p, m_buffer, sizeof(m_buffer));
+  pointer_wrap_do_bool(p, &m_fonts_loaded);
 }
 
 bool CEXIIPL::LoadFileToIPL(const std::string& filename, u32 offset)

@@ -13,7 +13,7 @@
 #include "Core/IOS/IOS.h"
 #include "Core/IOS/IOSC.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 typedef struct core_timing core_timing_t;
 namespace DiscIO
@@ -26,7 +26,7 @@ namespace IOS::HLE
 struct TitleContext
 {
   void Clear();
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
   void Update(const ES::TMDReader& tmd_, const ES::TicketReader& ticket_,
               DiscIO::Platform platform);
 
@@ -53,7 +53,7 @@ public:
 
   struct TitleImportExportContext
   {
-    void DoState(PointerWrap& p);
+    void DoState(struct pointer_wrap* p);
 
     bool valid = false;
     ES::TMDReader tmd;
@@ -85,7 +85,7 @@ public:
 
   struct Context
   {
-    void DoState(PointerWrap& p);
+    void DoState(struct pointer_wrap* p);
 
     u16 gid = 0;
     u32 uid = 0;
@@ -270,7 +270,7 @@ public:
   ReturnCode DIVerify(const ES::TMDReader& tmd, const ES::TicketReader& ticket);
   bool LaunchTitle(u64 title_id, HangPPC hang_ppc = HangPPC::No);
 
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
   IPCReply Open(const OpenRequest& request) override;
   IPCReply Close(u32 fd) override;

@@ -9,7 +9,7 @@
 #include "Core/HW/DSPHLE/DSPHLE.h"
 
 typedef struct memory_manager memory_manager_t;
-class PointerWrap;
+struct pointer_wrap;
 typedef struct dsp_mail_handler dsp_mail_handler_t;
 
 namespace DSP::HLE
@@ -31,7 +31,7 @@ public:
   virtual void HandleMail(u32 mail) = 0;
   virtual void Update() = 0;
 
-  virtual void DoState(PointerWrap& p) = 0;
+  virtual void DoState(struct pointer_wrap* p) = 0;
   static u32 GetCRC(UCodeInterface* ucode) { return ucode ? ucode->m_crc : UCODE_NULL; }
 
 protected:
@@ -42,7 +42,7 @@ protected:
   // The HLE can use this to
   bool NeedsResumeMail();
 
-  void DoStateShared(PointerWrap& p);
+  void DoStateShared(struct pointer_wrap* p);
 
   dsp_mail_handler_t* const m_mail_handler;
 

@@ -8,8 +8,8 @@
 #include <utility>
 
 #include "Common/Align.h"
-#include "Common/ChunkFile.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/Memmap.h"
@@ -129,45 +129,45 @@ s32 USB_HIDv4::SubmitTransfer(USB::Device& device, const IOCtlRequest& request)
   }
 }
 
-void USB_HIDv4::DoState(PointerWrap& p)
+void USB_HIDv4::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_has_pending_changes);
-  p.Do(m_devicechange_hook_address);
+  pointer_wrap_do_bool(p, &m_has_pending_changes);
+  POINTER_WRAP_DO(p, m_devicechange_hook_address);
 
   // As two maps were: the IOS IDs and their devices in IOS ID order, then the devices and their
   // IOS IDs in device order
   u32 count = m_id_count;
-  p.Do(count);
-  if (p.IsReadMode())
+  POINTER_WRAP_DO(p, count);
+  if (pointer_wrap_is_read(p))
   {
     if (count > MAX_DEVICES)
     {
-      p.SetMeasureMode();
+      p->mode = POINTER_WRAP_MEASURE;
       return;
     }
     for (u32 i = 0; i < count; i++)
     {
-      p.Do(m_ids[i].ios_id);
-      p.Do(m_ids[i].device_id);
+      POINTER_WRAP_DO(p, m_ids[i].ios_id);
+      POINTER_WRAP_DO(p, m_ids[i].device_id);
     }
     m_id_count = count;
     // the second map holds the same pairs
     u32 inverse_count = 0;
-    p.Do(inverse_count);
+    POINTER_WRAP_DO(p, inverse_count);
     for (u32 i = 0; i < inverse_count; i++)
     {
       u64 device_id = 0;
       s32 ios_id = 0;
-      p.Do(device_id);
-      p.Do(ios_id);
+      POINTER_WRAP_DO(p, device_id);
+      POINTER_WRAP_DO(p, ios_id);
     }
   }
   else
   {
     for (u32 i = 0; i < m_id_count; i++)
     {
-      p.Do(m_ids[i].ios_id);
-      p.Do(m_ids[i].device_id);
+      POINTER_WRAP_DO(p, m_ids[i].ios_id);
+      POINTER_WRAP_DO(p, m_ids[i].device_id);
     }
     // the pairs by device: a sort of their indices, a handful at most
     u8 order[MAX_DEVICES];
@@ -179,11 +179,11 @@ void USB_HIDv4::DoState(PointerWrap& p)
       order[j] = static_cast<u8>(i);
     }
     u32 inverse_count = m_id_count;
-    p.Do(inverse_count);
+    POINTER_WRAP_DO(p, inverse_count);
     for (u32 i = 0; i < m_id_count; i++)
     {
-      p.Do(m_ids[order[i]].device_id);
-      p.Do(m_ids[order[i]].ios_id);
+      POINTER_WRAP_DO(p, m_ids[order[i]].device_id);
+      POINTER_WRAP_DO(p, m_ids[order[i]].ios_id);
     }
   }
 

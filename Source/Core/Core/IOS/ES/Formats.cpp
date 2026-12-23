@@ -17,9 +17,9 @@
 #include <lrc_hash.h>
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
 #include "Core/CommonTitles.h"
@@ -242,15 +242,15 @@ std::string SignedBlobReader::GetIssuer() const
   }
 }
 
-void SignedBlobReader::DoState(PointerWrap& p)
+void SignedBlobReader::DoState(pointer_wrap_t* p)
 {
   // laid out as a std::vector<u8> was: the size, then the bytes
   u32 size = static_cast<u32>(m_size);
-  p.Do(size);
-  if (p.IsReadMode())
+  POINTER_WRAP_DO(p, size);
+  if (pointer_wrap_is_read(p))
     ResizeBytes(size);
   if (m_size && m_size == size)
-    p.DoArray(m_bytes, size);
+    pointer_wrap_do(p, m_bytes, size);
 }
 
 bool IsValidTMDSize(size_t size)

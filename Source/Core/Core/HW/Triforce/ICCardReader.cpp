@@ -10,10 +10,10 @@
 
 #include <compat/strl.h>
 
-#include "Common/ChunkFile.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
 #include "Common/MathUtil.h"
+#include "Common/PointerWrap.h"
 #include "Common/RFile.h"
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
@@ -726,18 +726,18 @@ void ICCardReader::ICCard::FlushData(u32 byte_offset, u32 byte_count)
   rfile_close(file);
 }
 
-void ICCardReader::DoState(PointerWrap& p)
+void ICCardReader::DoState(pointer_wrap_t* p)
 {
   SerialDevice::DoState(p);
 
   // TODO: Think about what to do with the card data on the filesystem.
 
   auto card_count = u8(m_ic_card_count);
-  p.Do(card_count);
+  POINTER_WRAP_DO(p, card_count);
 
   if (card_count > MAX_IC_CARDS)
   {
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
   if (card_count != m_ic_card_count)
@@ -746,17 +746,18 @@ void ICCardReader::DoState(PointerWrap& p)
   for (std::size_t i = 0; i != m_ic_card_count; ++i)
     m_ic_cards[i].DoState(p);
 
-  p.Do(m_is_field_on);
+  pointer_wrap_do_bool(p, &m_is_field_on);
 
-  p.Do(m_eject_timer);
-  p.Do(m_card_present_insert_check_count);
+  POINTER_WRAP_DO(p, m_eject_timer);
+  POINTER_WRAP_DO(p, m_card_present_insert_check_count);
 }
 
-void ICCardReader::ICCard::DoState(PointerWrap& p)
+void ICCardReader::ICCard::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_data);
-  p.Do(m_uid);  // UID is deterministically generated, but we'll sync it in case that changes.
-  p.Do(m_current_state);
+  POINTER_WRAP_DO(p, m_data);
+  // UID is deterministically generated, but we'll sync it in case that changes.
+  POINTER_WRAP_DO(p, m_uid);
+  POINTER_WRAP_DO(p, m_current_state);
 }
 
 void ICCardReader::ICCard::Reset(const char* filename, const u8* uid)

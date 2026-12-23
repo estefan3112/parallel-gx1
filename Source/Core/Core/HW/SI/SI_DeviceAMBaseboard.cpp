@@ -585,10 +585,10 @@ void CSIDevice_AMBaseboard::SendCommand(u32 command, u8 poll)
   WARN_LOG(SERIALINTERFACE_AMBB, "Unhandled SendCommand(0x%08x, 0x%02x)", command, (unsigned)poll);
 }
 
-void CSIDevice_AMBaseboard::DoState(PointerWrap& p)
+void CSIDevice_AMBaseboard::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_response_buffers);
-  p.Do(m_current_response_buffer_index);
+  POINTER_WRAP_DO(p, m_response_buffers);
+  POINTER_WRAP_DO(p, m_current_response_buffer_index);
 
   m_io_ports.DoState(p);
 

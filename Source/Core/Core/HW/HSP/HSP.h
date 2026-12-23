@@ -40,9 +40,9 @@ uint8_t *hsp_aram_expansion_memory(hsp_device_t *device, uint32_t *size);
 #ifdef __cplusplus
 }
 
-class PointerWrap;
+struct pointer_wrap;
 /* HSP_Device.cpp */
-void hsp_do_state(hsp_t* hsp, PointerWrap& p);
+void hsp_do_state(hsp_t* hsp, struct pointer_wrap* p);
 #endif
 
 #endif

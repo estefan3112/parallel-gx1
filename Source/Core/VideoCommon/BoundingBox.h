@@ -8,7 +8,7 @@
 #include "Common/CommonTypes.h"
 #include "VideoCommon/GfxBackend.h"
 typedef struct pixel_shader_manager pixel_shader_manager_t;
-class PointerWrap;
+struct pointer_wrap;
 
 using BBoxType = s32;
 constexpr u32 NUM_BBOX_VALUES = 4;
@@ -30,7 +30,7 @@ public:
   u16 Get(u32 index);
   void Set(u32 index, u16 value);
 
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   // Initialize, Read, and Write are only safe to call if the backend supports bounding box,
   // otherwise unexpected exceptions can occur

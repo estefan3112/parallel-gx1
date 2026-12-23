@@ -567,7 +567,7 @@ struct CPState final
 };
 static_assert(std::is_trivially_copyable_v<CPState>);
 
-class PointerWrap;
+struct pointer_wrap;
 
 extern CPState g_main_cp_state;
 extern CPState g_preprocess_cp_state;

@@ -20,7 +20,7 @@ class DataReader;
 typedef struct geometry_shader_manager geometry_shader_manager_t;
 class NativeVertexFormat;
 typedef struct pixel_shader_manager pixel_shader_manager_t;
-class PointerWrap;
+struct pointer_wrap;
 struct PortableVertexDeclaration;
 
 struct Slope
@@ -103,7 +103,7 @@ public:
   void Flush();
   bool HasSendableVertices() const { return !m_is_flushed && !m_cull_all; }
 
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   FlushStatistics ResetFlushAspectRatioCount();
 

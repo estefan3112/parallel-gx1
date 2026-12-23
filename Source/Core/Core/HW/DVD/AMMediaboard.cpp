@@ -18,6 +18,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
+#include "Common/MsgHandler.h"
 #include "Common/RFile.h"
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
@@ -2435,30 +2436,30 @@ void Shutdown()
   CloseAllSockets();
 }
 
-void DoState(PointerWrap& p)
+void DoState(pointer_wrap_t* p)
 {
-  p.Do(s_firmware_map);
-  p.Do(s_test_menu);
-  p.Do(s_timeouts);
-  p.Do(s_last_error);
-  p.Do(s_gcam_key_a);
-  p.Do(s_gcam_key_b);
-  p.Do(s_gcam_key_c);
-  p.Do(s_firmware);
-  p.Do(s_media_buffer_32);
-  p.Do(s_exec1_last_response);
-  p.Do(s_exec2_last_response);
-  p.Do(s_network_command_buffer);
-  p.Do(s_network_buffer);
-  p.Do(s_allnet_buffer);
-  p.Do(s_allnet_settings);
-  p.Do(s_next_valid_fd);
+  pointer_wrap_do_bool(p, &s_firmware_map);
+  pointer_wrap_do_bool(p, &s_test_menu);
+  POINTER_WRAP_DO(p, s_timeouts);
+  POINTER_WRAP_DO(p, s_last_error);
+  POINTER_WRAP_DO(p, s_gcam_key_a);
+  POINTER_WRAP_DO(p, s_gcam_key_b);
+  POINTER_WRAP_DO(p, s_gcam_key_c);
+  POINTER_WRAP_DO(p, s_firmware);
+  POINTER_WRAP_DO(p, s_media_buffer_32);
+  POINTER_WRAP_DO(p, s_exec1_last_response);
+  POINTER_WRAP_DO(p, s_exec2_last_response);
+  POINTER_WRAP_DO(p, s_network_command_buffer);
+  POINTER_WRAP_DO(p, s_network_buffer);
+  POINTER_WRAP_DO(p, s_allnet_buffer);
+  POINTER_WRAP_DO(p, s_allnet_settings);
+  POINTER_WRAP_DO(p, s_next_valid_fd);
 
-  p.Do(s_game_modified_ip_address);
-  p.Do(s_netconfig_read_pending);
+  POINTER_WRAP_DO(p, s_game_modified_ip_address);
+  pointer_wrap_do_bool(p, &s_netconfig_read_pending);
 
-  p.Do(s_board_status);
-  p.Do(s_load_progress);
+  POINTER_WRAP_DO(p, s_board_status);
+  POINTER_WRAP_DO(p, s_load_progress);
 
   // TODO: Handle the files better.
   // Data corruption is probably currently possible.
@@ -2474,7 +2475,7 @@ void DoState(PointerWrap& p)
   // We should probably re-bind sockets and handle UDP sockets.
 
   GuestFdSet created_sockets{};
-  if (p.IsWriteMode() || p.IsVerifyMode())
+  if (p->mode == POINTER_WRAP_WRITE || p->mode == POINTER_WRAP_VERIFY)
   {
     for (u32 i = FIRST_VALID_FD; i < SOCKET_FD_MAX; ++i)
     {
@@ -2483,9 +2484,9 @@ void DoState(PointerWrap& p)
     }
   }
 
-  p.Do(created_sockets);
+  POINTER_WRAP_DO(p, created_sockets);
 
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     CloseAllSockets();
 

@@ -9,10 +9,11 @@
 #include <memory>
 #include <string>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/MsgHandler.h"
 #include "Common/Network.h"
+#include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
 #include "Core/Config/MainSettings.h"
@@ -261,10 +262,10 @@ void CEXIETHERNET::DMARead(u32 addr, u32 size)
   transfer.address += size;
 }
 
-void CEXIETHERNET::DoState(PointerWrap& p)
+void CEXIETHERNET::DoState(pointer_wrap_t* p)
 {
-  p.DoArray(tx_fifo, BBA_TXFIFO_SIZE);
-  p.DoArray(mBbaMem, BBA_MEM_SIZE);
+  pointer_wrap_do(p, tx_fifo, BBA_TXFIFO_SIZE);
+  pointer_wrap_do(p, mBbaMem, BBA_MEM_SIZE);
 }
 
 bool CEXIETHERNET::IsMXCommand(u32 const data)

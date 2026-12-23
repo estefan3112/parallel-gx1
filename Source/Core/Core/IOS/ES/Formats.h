@@ -15,7 +15,7 @@
 #include "Core/IOS/IOSC.h"
 #include "DiscIO/Enums.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace IOS
 {
@@ -202,7 +202,7 @@ public:
   // Example: Root-CA00000001 if the blob was signed by CA00000001, which is signed by the Root.
   std::string GetIssuer() const;
 
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
 protected:
   u8* m_bytes = nullptr;

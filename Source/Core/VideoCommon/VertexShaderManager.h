@@ -10,7 +10,7 @@
 #include "VideoCommon/NativeVertexFormat.h"
 #include "VideoCommon/VRCamera.h"
 
-class PointerWrap;
+struct pointer_wrap;
 struct PortableVertexDeclaration;
 typedef struct xf_state xf_state_t;
 
@@ -30,7 +30,7 @@ typedef struct vertex_shader_manager
 } vertex_shader_manager_t;
 
 void vsm_init(vertex_shader_manager_t* vsm);
-void vsm_do_state(vertex_shader_manager_t* vsm, PointerWrap& p);
+void vsm_do_state(vertex_shader_manager_t* vsm, struct pointer_wrap* p);
 
 /* Before a draw: the projection alone, or all of them */
 void vsm_set_projection_matrix(vertex_shader_manager_t* vsm, xf_state_t* xf_state);

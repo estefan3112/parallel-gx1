@@ -10,7 +10,7 @@
 #include "Core/MachineContext.h"
 
 typedef struct cpu_core cpu_core_t;
-class PointerWrap;
+struct pointer_wrap;
 class JitBase;
 
 namespace Core
@@ -32,7 +32,7 @@ typedef struct jit_interface
 void jiti_construct(jit_interface_t* jiti, Core::System* system);
 void jiti_destroy(jit_interface_t* jiti);
 
-void jiti_do_state(jit_interface_t* jiti, PointerWrap& p);
+void jiti_do_state(jit_interface_t* jiti, struct pointer_wrap* p);
 
 cpu_core_t* jiti_init_core(jit_interface_t* jiti, PowerPC::CPUCore core);
 cpu_core_t* jiti_core(const jit_interface_t* jiti);

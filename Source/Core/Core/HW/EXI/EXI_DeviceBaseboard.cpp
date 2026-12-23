@@ -16,6 +16,7 @@
 #include "Common/FileUtil.h"
 #include "Common/FrameClock.h"
 #include "Common/Logging/Log.h"
+#include "Common/MsgHandler.h"
 #include "Common/RFile.h"
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
@@ -319,11 +320,11 @@ void CEXIBaseboard::TransferByte(u8& byte)
   m_position++;
 }
 
-void CEXIBaseboard::DoState(PointerWrap& p)
+void CEXIBaseboard::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_position);
-  p.Do(s_interrupt_set);
-  p.Do(m_command);
+  POINTER_WRAP_DO(p, m_position);
+  pointer_wrap_do_bool(p, &s_interrupt_set);
+  POINTER_WRAP_DO(p, m_command);
 }
 
 }  // namespace ExpansionInterface

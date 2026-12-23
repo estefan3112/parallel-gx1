@@ -179,16 +179,16 @@ void NetWDCommandDevice::HandleStateChange()
            static_cast<unsigned>(target_status));
 }
 
-void NetWDCommandDevice::DoState(PointerWrap& p)
+void NetWDCommandDevice::DoState(pointer_wrap_t* p)
 {
   Device::DoState(p);
-  p.Do(m_ipc_owner_fd);
-  p.Do(m_mode);
-  p.Do(m_buffer_flags);
-  p.Do(m_status);
-  p.Do(m_target_status);
-  p.Do(m_nitro_enabled_channels);
-  p.Do(m_info);
+  POINTER_WRAP_DO(p, m_ipc_owner_fd);
+  POINTER_WRAP_DO(p, m_mode);
+  POINTER_WRAP_DO(p, m_buffer_flags);
+  POINTER_WRAP_DO(p, m_status);
+  POINTER_WRAP_DO(p, m_target_status);
+  POINTER_WRAP_DO(p, m_nitro_enabled_channels);
+  POINTER_WRAP_DO(p, m_info);
   DO_RETRO_DEQUE(p, u32_deque, &m_recv_frame_requests);
   DO_RETRO_DEQUE(p, u32_deque, &m_recv_notification_requests);
 }

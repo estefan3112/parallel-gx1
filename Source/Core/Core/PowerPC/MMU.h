@@ -10,7 +10,7 @@
 #include "Common/AddressMap.h"
 #include "Common/CommonTypes.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace Core
 {
@@ -121,7 +121,7 @@ void mmu_construct(mmu_t* mmu, Core::System* system, memory_manager_t* memory,
 void mmu_destroy(mmu_t* mmu);
 
 void mmu_reset(mmu_t* mmu);
-void mmu_do_state(mmu_t* mmu, PointerWrap& p, bool sr_changed);
+void mmu_do_state(mmu_t* mmu, struct pointer_wrap* p, bool sr_changed);
 
 /* Routines for debugger UI, cheats, etc. to access emulated memory from the perspective of the
  * CPU. Not for use by core emulation routines. Use "host" prefix.

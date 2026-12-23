@@ -12,7 +12,7 @@
 #include "Core/IOS/USB/Common.h"
 #include "Core/IOS/USB/USBScanner.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace IOS::HLE
 {
@@ -25,7 +25,7 @@ public:
 
   IPCReply Open(const OpenRequest& request) override;
 
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
   void OnDevicesChanged(const USBDeviceList* new_devices);
 

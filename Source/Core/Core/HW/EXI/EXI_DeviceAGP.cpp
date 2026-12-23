@@ -12,9 +12,9 @@
 #include <retro_miscellaneous.h>
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/RFile.h"
 #include "Common/StringUtil.h"
 #include "Core/Config/MainSettings.h"
@@ -65,18 +65,18 @@ static void ResizeBuffer(u8** buffer, u32* buffer_size, u32 size)
 }
 
 // Saves a buffer as a vector of bytes was: a u32 count, then the bytes.
-static void DoBuffer(PointerWrap& p, u8** buffer, u32* buffer_size)
+static void DoBuffer(pointer_wrap_t* p, u8** buffer, u32* buffer_size)
 {
   u32 size = *buffer_size;
-  p.Do(size);
-  if (p.IsReadMode() && size != *buffer_size)
+  POINTER_WRAP_DO(p, size);
+  if (pointer_wrap_is_read(p) && size != *buffer_size)
     ResizeBuffer(buffer, buffer_size, size);
   if (size != *buffer_size)
   {
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
-  p.DoArray(*buffer, size);
+  pointer_wrap_do(p, *buffer, size);
 }
 
 void CEXIAgp::CRC8(const u8* data, u32 size)
@@ -404,28 +404,28 @@ void CEXIAgp::ImmWrite(u32 _uData, u32 _uSize)
   }
 }
 
-void CEXIAgp::DoState(PointerWrap& p)
+void CEXIAgp::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_slot);
-  p.Do(m_address);
-  p.Do(m_current_cmd);
+  POINTER_WRAP_DO(p, m_slot);
+  POINTER_WRAP_DO(p, m_address);
+  POINTER_WRAP_DO(p, m_current_cmd);
   DoBuffer(p, &m_eeprom, &m_eeprom_buffer_size);
-  p.Do(m_eeprom_cmd);
-  p.Do(m_eeprom_data);
-  p.Do(m_eeprom_mask);
-  p.Do(m_eeprom_pos);
-  p.Do(m_eeprom_size);
-  p.Do(m_eeprom_add_end);
-  p.Do(m_eeprom_add_mask);
-  p.Do(m_eeprom_read_mask);
-  p.Do(m_eeprom_status_mask);
-  p.Do(m_eeprom_write_status);
-  p.Do(m_hash);
-  p.Do(m_position);
-  p.Do(m_return_pos);
+  POINTER_WRAP_DO(p, m_eeprom_cmd);
+  POINTER_WRAP_DO(p, m_eeprom_data);
+  POINTER_WRAP_DO(p, m_eeprom_mask);
+  POINTER_WRAP_DO(p, m_eeprom_pos);
+  POINTER_WRAP_DO(p, m_eeprom_size);
+  POINTER_WRAP_DO(p, m_eeprom_add_end);
+  POINTER_WRAP_DO(p, m_eeprom_add_mask);
+  POINTER_WRAP_DO(p, m_eeprom_read_mask);
+  POINTER_WRAP_DO(p, m_eeprom_status_mask);
+  pointer_wrap_do_bool(p, &m_eeprom_write_status);
+  POINTER_WRAP_DO(p, m_hash);
+  POINTER_WRAP_DO(p, m_position);
+  POINTER_WRAP_DO(p, m_return_pos);
   DoBuffer(p, &m_rom, &m_rom_buffer_size);
-  p.Do(m_rom_mask);
-  p.Do(m_rom_size);
-  p.Do(m_rw_offset);
+  POINTER_WRAP_DO(p, m_rom_mask);
+  POINTER_WRAP_DO(p, m_rom_size);
+  POINTER_WRAP_DO(p, m_rw_offset);
 }
 }  // namespace ExpansionInterface

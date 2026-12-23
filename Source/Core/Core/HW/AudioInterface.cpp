@@ -39,8 +39,8 @@ This file mainly deals with the [Drive I/F], however [AIDFR] controls
 #include "Core/HW/AudioInterface.h"
 
 #include "AudioCommon/FieldAudio.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
+#include "Common/PointerWrap.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/MMIO.h"
 #include "Core/HW/ProcessorInterface.h"
@@ -81,18 +81,18 @@ void ai_construct(audio_interface_t* ai, Core::System* system)
   ai->event_type_ai = NULL;
 }
 
-void ai_do_state(audio_interface_t* ai, PointerWrap& p)
+void ai_do_state(audio_interface_t* ai, pointer_wrap_t* p)
 {
-  p.Do(ai->control);
-  p.Do(ai->volume);
-  p.Do(ai->sample_counter);
-  p.Do(ai->interrupt_timing);
-  p.Do(ai->last_cpu_time);
-  p.Do(ai->ais_sample_rate_divisor);
-  p.Do(ai->aid_sample_rate_divisor);
-  p.Do(ai->cpu_cycles_per_sample);
+  POINTER_WRAP_DO(p, ai->control);
+  POINTER_WRAP_DO(p, ai->volume);
+  POINTER_WRAP_DO(p, ai->sample_counter);
+  POINTER_WRAP_DO(p, ai->interrupt_timing);
+  POINTER_WRAP_DO(p, ai->last_cpu_time);
+  POINTER_WRAP_DO(p, ai->ais_sample_rate_divisor);
+  POINTER_WRAP_DO(p, ai->aid_sample_rate_divisor);
+  POINTER_WRAP_DO(p, ai->cpu_cycles_per_sample);
 
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     field_audio_set_dma_rate(ai->aid_sample_rate_divisor);
     field_audio_mix_set_rate(FIELD_AUDIO_STREAM, ai->ais_sample_rate_divisor);

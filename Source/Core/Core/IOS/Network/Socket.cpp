@@ -1154,18 +1154,18 @@ WiiSockAddrIn WiiSockMan::ToWiiAddrIn(const sockaddr_in& from, socklen_t addrlen
   return result;
 }
 
-void WiiSockMan::DoState(PointerWrap& p)
+void WiiSockMan::DoState(pointer_wrap_t* p)
 {
   // Saved as the container was: a size_t count, then each command's addresses and its pollfds
   // as a u32 count and the structures.
-  bool saving = p.IsWriteMode() || p.IsMeasureMode();
+  bool saving = p->mode == POINTER_WRAP_WRITE || p->mode == POINTER_WRAP_MEASURE;
   size_t size = pending_poll_count;
-  p.Do(size);
+  POINTER_WRAP_DO(p, size);
   if (!saving)
   {
     if (size > MAX_PENDING_POLLS)
     {
-      p.SetMeasureMode();
+      p->mode = POINTER_WRAP_MEASURE;
       return;
     }
     pending_poll_count = static_cast<u32>(size);
@@ -1173,22 +1173,22 @@ void WiiSockMan::DoState(PointerWrap& p)
   for (u32 i = 0; i < pending_poll_count; i++)
   {
     PollCommand& pcmd = pending_polls[i];
-    p.Do(pcmd.request_addr);
-    p.Do(pcmd.buffer_out);
+    POINTER_WRAP_DO(p, pcmd.request_addr);
+    POINTER_WRAP_DO(p, pcmd.buffer_out);
     u32 fd_count = pcmd.wii_fd_count;
-    p.Do(fd_count);
+    POINTER_WRAP_DO(p, fd_count);
     if (!saving)
     {
       if (fd_count == 0 || fd_count > WII_SOCKET_FD_MAX)
       {
         pending_poll_count = 0;
-        p.SetMeasureMode();
+        p->mode = POINTER_WRAP_MEASURE;
         return;
       }
       pcmd.wii_fd_count = fd_count;
       pcmd.timeout = 0;
     }
-    p.DoArray(pcmd.wii_fds, fd_count);
+    pointer_wrap_do(p, pcmd.wii_fds, fd_count * sizeof(*pcmd.wii_fds));
   }
 
   if (saving)

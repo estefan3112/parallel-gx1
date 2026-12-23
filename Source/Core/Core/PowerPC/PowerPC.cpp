@@ -8,11 +8,11 @@
 #include <cstring>
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/FPURoundMode.h"
 #include "Common/FloatUtils.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/CPUThreadConfigCallback.h"
 #include "Core/Config/MainSettings.h"
@@ -196,7 +196,7 @@ void ppc_destroy(power_pc_t* ppc)
   symbol_db_deinit(&ppc->symbol_db);
 }
 
-void ppc_do_state(power_pc_t* ppc, PointerWrap& p)
+void ppc_do_state(power_pc_t* ppc, pointer_wrap_t* p)
 {
   // some of this code has been disabled, because
   // it changes registers even in Mode::Measure (which is suspicious and seems like it could cause
@@ -216,34 +216,34 @@ void ppc_do_state(power_pc_t* ppc, PointerWrap& p)
   memcpy(old_bats + 16, &ppc->ppc_state.spr[SPR_IBAT4U], 16 * sizeof(u32));
   old_bats[32] = ppc->ppc_state.spr[SPR_HID4];
 
-  p.DoArray(ppc->ppc_state.gpr);
-  p.Do(ppc->ppc_state.pc);
-  p.Do(ppc->ppc_state.npc);
-  p.DoArray(ppc->ppc_state.cr.fields);
-  p.Do(ppc->ppc_state.msr);
-  p.Do(ppc->ppc_state.fpscr);
-  p.Do(ppc->ppc_state.Exceptions);
-  p.Do(ppc->ppc_state.downcount);
-  p.Do(ppc->ppc_state.xer_ca);
-  p.Do(ppc->ppc_state.xer_so_ov);
-  p.Do(ppc->ppc_state.xer_stringctrl);
-  p.DoArray(ppc->ppc_state.ps);
-  p.DoArray(ppc->ppc_state.sr);
-  p.DoArray(ppc->ppc_state.spr);
-  p.DoArray(ppc->ppc_state.tlb);
-  p.Do(ppc->ppc_state.pagetable_base);
-  p.Do(ppc->ppc_state.pagetable_mask);
-  p.Do(ppc->ppc_state.pagetable_update_pending);
+  pointer_wrap_do(p, ppc->ppc_state.gpr, sizeof(ppc->ppc_state.gpr));
+  POINTER_WRAP_DO(p, ppc->ppc_state.pc);
+  POINTER_WRAP_DO(p, ppc->ppc_state.npc);
+  pointer_wrap_do(p, ppc->ppc_state.cr.fields, sizeof(ppc->ppc_state.cr.fields));
+  POINTER_WRAP_DO(p, ppc->ppc_state.msr);
+  POINTER_WRAP_DO(p, ppc->ppc_state.fpscr);
+  POINTER_WRAP_DO(p, ppc->ppc_state.Exceptions);
+  POINTER_WRAP_DO(p, ppc->ppc_state.downcount);
+  POINTER_WRAP_DO(p, ppc->ppc_state.xer_ca);
+  POINTER_WRAP_DO(p, ppc->ppc_state.xer_so_ov);
+  POINTER_WRAP_DO(p, ppc->ppc_state.xer_stringctrl);
+  pointer_wrap_do(p, ppc->ppc_state.ps, sizeof(ppc->ppc_state.ps));
+  pointer_wrap_do(p, ppc->ppc_state.sr, sizeof(ppc->ppc_state.sr));
+  pointer_wrap_do(p, ppc->ppc_state.spr, sizeof(ppc->ppc_state.spr));
+  pointer_wrap_do(p, ppc->ppc_state.tlb, sizeof(ppc->ppc_state.tlb));
+  POINTER_WRAP_DO(p, ppc->ppc_state.pagetable_base);
+  POINTER_WRAP_DO(p, ppc->ppc_state.pagetable_mask);
+  pointer_wrap_do_bool(p, &ppc->ppc_state.pagetable_update_pending);
 
-  p.Do(ppc->ppc_state.reserve);
-  p.Do(ppc->ppc_state.reserve_address);
+  pointer_wrap_do_bool(p, &ppc->ppc_state.reserve);
+  POINTER_WRAP_DO(p, ppc->ppc_state.reserve_address);
 
   auto& memory = ppc->system->GetMemory();
   ppc_cache_do_state(&ppc->ppc_state.iCache.cache, memory, p);
   ppc_cache_do_state(&ppc->ppc_state.dCache, memory, p);
 
   auto& mmu = ppc->system->GetMMU();
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     mmu_do_state(&mmu, p, memcmp(old_sr, ppc->ppc_state.sr, sizeof(old_sr)) != 0);
 

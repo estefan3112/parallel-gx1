@@ -11,12 +11,14 @@
 
 #include <cstdio>
 
-#include "Common/ChunkFile.h"
+#include "Common/Assert.h"
 #include "Common/CommonPaths.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
+#include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Core/CommonTitles.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/ConfigManager.h"
@@ -496,24 +498,24 @@ void CEXIMemoryCard::TransferByte(u8& byte)
   DEBUG_LOG(EXPANSIONINTERFACE, "EXI MEMCARD: < %02x", (unsigned)byte);
 }
 
-void CEXIMemoryCard::DoState(PointerWrap& p)
+void CEXIMemoryCard::DoState(pointer_wrap_t* p)
 {
   // Card contents are kept out of states (only movie sync stored them); a loaded state that
   // has them still decides, to stay aligned with it.
   bool storeContents = false;
-  p.Do(storeContents);
+  pointer_wrap_do_bool(p, &storeContents);
 
   if (storeContents)
   {
-    p.Do(m_interrupt_switch);
-    p.Do(m_interrupt_set);
-    p.Do(m_command);
-    p.Do(m_status);
-    p.Do(m_position);
-    p.Do(m_programming_buffer);
-    p.Do(m_address);
+    POINTER_WRAP_DO(p, m_interrupt_switch);
+    pointer_wrap_do_bool(p, &m_interrupt_set);
+    POINTER_WRAP_DO(p, m_command);
+    POINTER_WRAP_DO(p, m_status);
+    POINTER_WRAP_DO(p, m_position);
+    POINTER_WRAP_DO(p, m_programming_buffer);
+    POINTER_WRAP_DO(p, m_address);
     m_memory_card->DoState(p);
-    p.Do(m_card_slot);
+    POINTER_WRAP_DO(p, m_card_slot);
   }
 }
 

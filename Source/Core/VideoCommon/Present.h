@@ -97,7 +97,7 @@ public:
 
   int FrameCount() const { return m_frame_count; }
 
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   const MathUtil::Rectangle<int>& GetTargetRectangle() const { return m_target_rectangle; }
 

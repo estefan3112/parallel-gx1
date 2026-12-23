@@ -14,7 +14,7 @@
 #include "Core/HW/GCMemcard/GCMemcard.h"
 #include "Core/HW/GCMemcard/GCMemcardBase.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 class MemoryCard : public MemoryCardBase
 {
@@ -29,7 +29,7 @@ public:
   s32 Write(u32 dest_address, s32 length, const u8* src_address) override;
   void ClearBlock(u32 address) override;
   void ClearAll() override;
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
 private:
   enum

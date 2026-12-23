@@ -991,26 +991,26 @@ void MagneticCardReader::AppendPayload(const void* data, std::size_t size)
   m_command_payload_size += u32(size);
 }
 
-static bool DoPacketData(PointerWrap& p, u8* data, u32* size, u32 capacity)
+static bool DoPacketData(pointer_wrap_t* p, u8* data, u32* size, u32 capacity)
 {
-  p.Do(*size);
+  POINTER_WRAP_DO(p, *size);
   if (*size > capacity)
   {
     *size = 0;
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return false;
   }
-  p.DoArray(data, *size);
+  pointer_wrap_do(p, data, *size);
   return true;
 }
 
-void MagneticCardReader::DoState(PointerWrap& p)
+void MagneticCardReader::DoState(pointer_wrap_t* p)
 {
   SerialDevice::DoState(p);
 
   // Outgoing packet.
-  p.Do(m_status);
-  p.Do(m_current_command);
+  POINTER_WRAP_DO(p, m_status);
+  POINTER_WRAP_DO(p, m_current_command);
   // The buffers are saved as vectors were, a u32 count and the bytes, and the tracks as optionals
   // were, whether each is there and then its bytes.
   if (!DoPacketData(p, m_command_payload, &m_command_payload_size, sizeof(m_command_payload)))
@@ -1019,18 +1019,18 @@ void MagneticCardReader::DoState(PointerWrap& p)
   // Command state.
   if (!DoPacketData(p, m_current_packet, &m_current_packet_size, sizeof(m_current_packet)))
     return;
-  p.Do(m_current_step);
+  POINTER_WRAP_DO(p, m_current_step);
 
   // The card data in memory.
   for (auto& track : m_card_data)
   {
-    p.Do(track.present);
+    pointer_wrap_do_bool(p, &track.present);
     if (track.present)
-      p.DoArray(track.data, TRACK_SIZE);
+      pointer_wrap_do(p, track.data, TRACK_SIZE);
   }
 
-  p.Do(m_time_since_machine_moved_card);
-  p.Do(m_time_since_person_moved_card);
+  POINTER_WRAP_DO(p, m_time_since_machine_moved_card);
+  POINTER_WRAP_DO(p, m_time_since_person_moved_card);
 }
 
 }  // namespace MagCard

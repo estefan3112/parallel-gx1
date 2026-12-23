@@ -5,8 +5,8 @@
 
 #include <cstring>
 
-#include "Common/ChunkFile.h"
 #include "Common/MemoryUtil.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/HW/Memmap.h"
@@ -351,19 +351,19 @@ void ppc_cache_write(ppc_cache_t* cache, memory_manager_t& memory, u32 addr, con
   }
 }
 
-void ppc_cache_do_state(ppc_cache_t* cache, memory_manager_t& memory, PointerWrap& p)
+void ppc_cache_do_state(ppc_cache_t* cache, memory_manager_t& memory, pointer_wrap_t* p)
 {
   // the entries of the cached blocks go, rather than sweeping the tables
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
     ppc_cache_clear_lookups(cache, memory);
 
-  p.DoArray(cache->data);
-  p.DoArray(cache->plru);
-  p.DoArray(cache->valid);
-  p.DoArray(cache->addrs);
-  p.DoArray(cache->modified);
+  pointer_wrap_do(p, cache->data, sizeof(cache->data));
+  pointer_wrap_do(p, cache->plru, sizeof(cache->plru));
+  pointer_wrap_do(p, cache->valid, sizeof(cache->valid));
+  pointer_wrap_do(p, cache->addrs, sizeof(cache->addrs));
+  pointer_wrap_do(p, cache->modified, sizeof(cache->modified));
 
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     // Recompute lookup tables
     for (u32 set = 0; set < CACHE_SETS; set++)

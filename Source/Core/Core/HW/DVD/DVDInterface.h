@@ -13,7 +13,7 @@
 
 #include "Core/HW/StreamADPCM.h"
 
-class PointerWrap;
+struct pointer_wrap;
 namespace Core
 {
 class System;
@@ -244,7 +244,7 @@ void dvdi_destroy(dvd_interface_t* dvdi);
 void dvdi_init(dvd_interface_t* dvdi);
 void dvdi_reset_drive(dvd_interface_t* dvdi, bool spinup);
 void dvdi_shutdown(dvd_interface_t* dvdi);
-void dvdi_do_state(dvd_interface_t* dvdi, PointerWrap& p);
+void dvdi_do_state(dvd_interface_t* dvdi, struct pointer_wrap* p);
 
 void dvdi_register_mmio(dvd_interface_t* dvdi, mmio_mapping_t* mmio, u32 base, bool is_wii);
 

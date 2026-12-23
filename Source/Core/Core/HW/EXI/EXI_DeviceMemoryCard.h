@@ -9,7 +9,7 @@
 #include "Core/HW/EXI/EXI_Device.h"
 
 class MemoryCardBase;
-class PointerWrap;
+struct pointer_wrap;
 
 namespace Core
 {
@@ -38,7 +38,7 @@ public:
   bool IsInterruptSet();
   bool UseDelayedTransferCompletion() const;
   bool IsPresent() const;
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
   void DMARead(u32 addr, u32 size);
   void DMAWrite(u32 addr, u32 size);
 

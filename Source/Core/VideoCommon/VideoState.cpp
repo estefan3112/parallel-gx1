@@ -3,7 +3,7 @@
 
 #include "VideoCommon/VideoState.h"
 
-#include "Common/ChunkFile.h"
+#include "Common/PointerWrap.h"
 #include "Core/System.h"
 #include "VideoCommon/BPMemory.h"
 #include "VideoCommon/BPStructs.h"
@@ -26,86 +26,86 @@
 #include "VideoCommon/XFMemory.h"
 #include "VideoCommon/XFStateManager.h"
 
-void VideoCommon_DoState(PointerWrap& p)
+void VideoCommon_DoState(pointer_wrap_t* p)
 {
   bool software = false;
-  p.Do(software);
+  pointer_wrap_do_bool(p, &software);
 
-  if (p.IsReadMode() && software == true)
+  if (pointer_wrap_is_read(p) && software == true)
   {
     // change mode to abort load of incompatible save state.
-    p.SetVerifyMode();
+    p->mode = POINTER_WRAP_VERIFY;
   }
 
   // BP Memory
-  p.Do(bpmem);
-  p.DoMarker("BP Memory");
+  POINTER_WRAP_DO(p, bpmem);
+  pointer_wrap_do_marker(p, "BP Memory");
 
   // CP Memory
   // We don't save g_preprocess_cp_state separately because the GPU should be
   // synced around state save/load.
-  p.Do(g_main_cp_state);
-  p.DoMarker("CP Memory");
-  if (p.IsReadMode())
+  POINTER_WRAP_DO(p, g_main_cp_state);
+  pointer_wrap_do_marker(p, "CP Memory");
+  if (pointer_wrap_is_read(p))
     CopyPreprocessCPStateFromMain();
 
   // XF Memory
-  p.Do(xfmem);
-  p.DoMarker("XF Memory");
+  POINTER_WRAP_DO(p, xfmem);
+  pointer_wrap_do_marker(p, "XF Memory");
 
   // Texture decoder
-  p.DoArray(s_tex_mem);
-  p.DoMarker("texMem");
+  pointer_wrap_do(p, s_tex_mem, sizeof(s_tex_mem));
+  pointer_wrap_do_marker(p, "texMem");
 
   // TMEM
   TMEM::DoState(p);
-  p.DoMarker("TMEM");
+  pointer_wrap_do_marker(p, "TMEM");
 
   // FIFO
   auto& system = Core::System::GetInstance();
   fifo_do_state(&system.GetFifo(), p);
-  p.DoMarker("Fifo");
+  pointer_wrap_do_marker(p, "Fifo");
 
   cp_do_state(&system.GetCommandProcessor(), p);
-  p.DoMarker("CommandProcessor");
+  pointer_wrap_do_marker(p, "CommandProcessor");
 
   pe_do_state(&system.GetPixelEngine(), p);
-  p.DoMarker("PixelEngine");
+  pointer_wrap_do_marker(p, "PixelEngine");
 
   // the old way of replaying current bpmem as writes to push side effects to pixel shader manager
   // doesn't really work.
   psm_do_state(&system.GetPixelShaderManager(), p);
-  p.DoMarker("PixelShaderManager");
+  pointer_wrap_do_marker(p, "PixelShaderManager");
 
   vsm_do_state(&system.GetVertexShaderManager(), p);
-  p.DoMarker("VertexShaderManager");
+  pointer_wrap_do_marker(p, "VertexShaderManager");
 
   gsm_do_state(&system.GetGeometryShaderManager(), p);
-  p.DoMarker("GeometryShaderManager");
+  pointer_wrap_do_marker(p, "GeometryShaderManager");
 
   g_vertex_manager->DoState(p);
-  p.DoMarker("VertexManager");
+  pointer_wrap_do_marker(p, "VertexManager");
 
   g_framebuffer_manager->DoState(p);
-  p.DoMarker("FramebufferManager");
+  pointer_wrap_do_marker(p, "FramebufferManager");
 
   g_texture_cache->DoState(p);
-  p.DoMarker("TextureCache");
+  pointer_wrap_do_marker(p, "TextureCache");
 
   g_presenter->DoState(p);
-  p.DoMarker("Presenter");
+  pointer_wrap_do_marker(p, "Presenter");
 
   g_bounding_box->DoState(p);
-  p.DoMarker("Bounding Box");
+  pointer_wrap_do_marker(p, "Bounding Box");
 
   g_widescreen->DoState(p);
-  p.DoMarker("Widescreen");
+  pointer_wrap_do_marker(p, "Widescreen");
 
   xf_state_do_state(&system.GetXFState(), p);
-  p.DoMarker("XFStateManager");
+  pointer_wrap_do_marker(p, "XFStateManager");
 
   // Refresh state.
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     // Inform backend of new state from registers.
     BPReload();

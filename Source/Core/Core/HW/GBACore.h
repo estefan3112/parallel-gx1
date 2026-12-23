@@ -24,7 +24,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/WorkQueueThread.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace Core
 {
@@ -88,7 +88,7 @@ public:
   u32 GetAudioSampleRate() const { return m_core->audioSampleRate(m_core); }
   int GetDeviceNumber() const { return m_device_number; }
 
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   static std::string GetSavePath(std::string_view rom_path, int device_number);
 

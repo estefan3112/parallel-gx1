@@ -12,7 +12,7 @@
 #include <retro_common_api.h>
 #include <retro_inline.h>
 
-#include "Common/PointerWrapC.h"
+#include "Common/PointerWrap.h"
 #include "Core/HW/WiimoteEmu/Encryption.h"
 #include "Core/HW/WiimoteEmu/ExtensionPort.h"
 #include "Core/HW/WiimoteEmu/I2CBus.h"

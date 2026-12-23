@@ -11,10 +11,10 @@
 #include <utility>
 #include <vector>
 
-#include "Common/ChunkFile.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
 #include "Common/NandPaths.h"
+#include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 #include "Core/CommonTitles.h"
 #include "Core/ConfigManager.h"
@@ -177,11 +177,11 @@ void TitleContext::Clear()
   active = false;
 }
 
-void TitleContext::DoState(PointerWrap& p)
+void TitleContext::DoState(pointer_wrap_t* p)
 {
   ticket.DoState(p);
   tmd.DoState(p);
-  p.Do(active);
+  pointer_wrap_do_bool(p, &active);
 }
 
 void TitleContext::Update(const ES::TMDReader& tmd_, const ES::TicketReader& ticket_,
@@ -528,27 +528,27 @@ bool ESDevice::BootstrapPPC()
   return result;
 }
 
-void ESCore::Context::DoState(PointerWrap& p)
+void ESCore::Context::DoState(pointer_wrap_t* p)
 {
-  p.Do(uid);
-  p.Do(gid);
+  POINTER_WRAP_DO(p, uid);
+  POINTER_WRAP_DO(p, gid);
   title_import_export.DoState(p);
 
-  p.Do(active);
-  p.Do(ipc_fd);
+  pointer_wrap_do_bool(p, &active);
+  POINTER_WRAP_DO(p, ipc_fd);
 }
 
-void ESDevice::DoState(PointerWrap& p)
+void ESDevice::DoState(pointer_wrap_t* p)
 {
   Device::DoState(p);
 
   for (auto& entry : m_core.m_content_table)
   {
-    p.Do(entry.m_opened);
-    p.Do(entry.m_title_id);
-    p.Do(entry.m_content);
-    p.Do(entry.m_fd);
-    p.Do(entry.m_uid);
+    pointer_wrap_do_bool(p, &entry.m_opened);
+    POINTER_WRAP_DO(p, entry.m_title_id);
+    POINTER_WRAP_DO(p, entry.m_content);
+    POINTER_WRAP_DO(p, entry.m_fd);
+    POINTER_WRAP_DO(p, entry.m_uid);
   }
 
   m_core.m_title_context.DoState(p);
@@ -558,13 +558,13 @@ void ESDevice::DoState(PointerWrap& p)
 
   // As a string was: its length, then its characters.
   u32 path_length = static_cast<u32>(std::strlen(m_pending_ppc_boot_content_path));
-  p.Do(path_length);
+  POINTER_WRAP_DO(p, path_length);
   if (path_length >= sizeof(m_pending_ppc_boot_content_path))
   {
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
-  p.DoArray(m_pending_ppc_boot_content_path, path_length);
+  pointer_wrap_do(p, m_pending_ppc_boot_content_path, path_length);
   m_pending_ppc_boot_content_path[path_length] = '\0';
 }
 

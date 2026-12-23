@@ -5,7 +5,7 @@
 
 #include "Core/HW/EXI/EXI_Device.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace ExpansionInterface
 {
@@ -18,7 +18,7 @@ public:
   explicit CEXIAD16(Core::System& system);
   void SetCS(int cs);
   bool IsPresent() const;
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
 private:
   enum

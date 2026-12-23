@@ -3,10 +3,10 @@
 
 #include "Core/HW/SI/SI_DeviceGCController.h"
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/GCPad.h"
@@ -313,12 +313,12 @@ void CSIDevice_GCController::SendCommand(u32 command, u8 poll)
 }
 
 // Savestate support
-void CSIDevice_GCController::DoState(PointerWrap& p)
+void CSIDevice_GCController::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_origin);
-  p.Do(m_mode);
-  p.Do(m_timer_button_combo_start);
-  p.Do(m_last_button_combo);
+  POINTER_WRAP_DO(p, m_origin);
+  POINTER_WRAP_DO(p, m_mode);
+  POINTER_WRAP_DO(p, m_timer_button_combo_start);
+  POINTER_WRAP_DO(p, m_last_button_combo);
 }
 
 CSIDevice_TaruKonga::CSIDevice_TaruKonga(Core::System& system, SIDevices device, int device_number)

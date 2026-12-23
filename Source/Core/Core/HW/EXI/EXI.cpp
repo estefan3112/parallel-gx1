@@ -5,8 +5,8 @@
 
 #include <stddef.h>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
+#include "Common/PointerWrap.h"
 #include "Common/RFile.h"
 
 #include "Core/Config/MainSettings.h"
@@ -193,7 +193,7 @@ void exi_shutdown(exi_t* exi)
   }
 }
 
-void exi_do_state(exi_t* exi, PointerWrap& p)
+void exi_do_state(exi_t* exi, pointer_wrap_t* p)
 {
   u32 i;
   for (i = 0; i < MAX_EXI_CHANNELS; i++)

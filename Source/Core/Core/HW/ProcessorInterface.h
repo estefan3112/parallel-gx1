@@ -9,7 +9,7 @@
 
 #include "Common/CommonTypes.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace Core
 {
@@ -85,7 +85,7 @@ typedef struct processor_interface
 void pi_construct(processor_interface_t* pi, Core::System* system);
 
 void pi_init(processor_interface_t* pi);
-void pi_do_state(processor_interface_t* pi, PointerWrap& p);
+void pi_do_state(processor_interface_t* pi, struct pointer_wrap* p);
 
 void pi_register_mmio(processor_interface_t* pi, mmio_mapping_t* mmio, u32 base);
 

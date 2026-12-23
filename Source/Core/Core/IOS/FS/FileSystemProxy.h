@@ -11,7 +11,7 @@
 #include "Core/IOS/FS/FileSystem.h"
 #include "Core/IOS/IOS.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace IOS::HLE
 {
@@ -133,7 +133,7 @@ private:
   // Returns the descriptor's handle, adding a default one when it is not open.
   Handle& GetHandle(u64 fd);
   void EraseHandle(u64 fd);
-  void DoFdState(PointerWrap& p);
+  void DoFdState(struct pointer_wrap* p);
 
   friend class FSDevice;
 };
@@ -144,7 +144,7 @@ public:
   FSDevice(EmulationKernel& ios, FSCore& core, const char* device_name);
   ~FSDevice() override;
 
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
   IPCReply Open(const OpenRequest& request) override;
   IPCReply Close(u32 fd) override;

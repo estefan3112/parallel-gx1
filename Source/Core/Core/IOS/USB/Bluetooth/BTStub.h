@@ -9,7 +9,7 @@
 #include "Core/IOS/IOS.h"
 #include "Core/IOS/USB/Bluetooth/BTBase.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace IOS::HLE
 {
@@ -18,6 +18,6 @@ class BluetoothStubDevice final : public BluetoothBaseDevice
 public:
   using BluetoothBaseDevice::BluetoothBaseDevice;
   IPCReply Open(const OpenRequest& request) override;
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 };
 }  // namespace IOS::HLE

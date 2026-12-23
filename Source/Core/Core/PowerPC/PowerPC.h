@@ -16,7 +16,7 @@
 #include "Core/PowerPC/PPCSymbolDB.h"
 
 typedef struct cpu_core cpu_core_t;
-class PointerWrap;
+struct pointer_wrap;
 namespace Core
 {
 class System;
@@ -303,7 +303,7 @@ void ppc_destroy(power_pc_t* ppc);
 void ppc_init(power_pc_t* ppc, PowerPC::CPUCore cpu_core);
 void ppc_reset(power_pc_t* ppc);
 void ppc_shutdown(power_pc_t* ppc);
-void ppc_do_state(power_pc_t* ppc, PointerWrap& p);
+void ppc_do_state(power_pc_t* ppc, struct pointer_wrap* p);
 void ppc_schedule_invalidate_cache_thread_safe(power_pc_t* ppc, u32 address);
 
 PowerPC::CoreMode ppc_mode(const power_pc_t* ppc);

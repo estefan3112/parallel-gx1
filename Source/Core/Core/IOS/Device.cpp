@@ -208,11 +208,11 @@ Device::Device(Kernel& ios, const char* device_name, const DeviceType type)
   strlcpy(m_name, device_name, sizeof(m_name));
 }
 
-void Device::DoState(PointerWrap& p)
+void Device::DoState(pointer_wrap_t* p)
 {
-  p.DoCString(m_name, sizeof(m_name));
-  p.Do(m_device_type);
-  p.Do(m_is_active);
+  pointer_wrap_do_cstring(p, m_name, sizeof(m_name));
+  POINTER_WRAP_DO(p, m_device_type);
+  pointer_wrap_do_bool(p, &m_is_active);
 }
 
 IPCReply Device::Open(const OpenRequest& request)

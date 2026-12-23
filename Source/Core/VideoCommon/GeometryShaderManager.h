@@ -9,7 +9,7 @@
 #include "Common/CommonTypes.h"
 #include "VideoCommon/ConstantManager.h"
 
-class PointerWrap;
+struct pointer_wrap;
 enum class PrimitiveType : u32;
 
 typedef struct geometry_shader_manager
@@ -23,7 +23,7 @@ typedef struct geometry_shader_manager
 } geometry_shader_manager_t;
 
 void gsm_init(geometry_shader_manager_t* gsm);
-void gsm_do_state(geometry_shader_manager_t* gsm, PointerWrap& p);
+void gsm_do_state(geometry_shader_manager_t* gsm, struct pointer_wrap* p);
 
 /* Before a draw of @prim */
 void gsm_set_constants(geometry_shader_manager_t* gsm, PrimitiveType prim);

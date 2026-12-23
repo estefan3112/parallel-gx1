@@ -266,7 +266,7 @@ public:
                                    socklen_t addrlen = sizeof(WiiSockAddrIn));
   static s32 ConvertEvents(s32 events, ConvertDirection dir);
 
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
   // Returns false when too many polls are pending.
   bool AddPollCommand(const PollCommand& cmd);
   // NON-BLOCKING FUNCTIONS

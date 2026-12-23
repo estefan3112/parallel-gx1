@@ -6,7 +6,7 @@
 #include "Common/CommonTypes.h"
 #include "Core/HW/DSPInterface.h"
 
-class PointerWrap;
+struct pointer_wrap;
 typedef struct dsp_emulator dsp_emulator_t;
 namespace Core
 {
@@ -143,7 +143,7 @@ void dspi_init(dsp_interface_t* dspi, bool hle);
 /* A new DSP emulator, and the interface as at init */
 void dspi_reinit(dsp_interface_t* dspi, bool hle);
 void dspi_shutdown(dsp_interface_t* dspi);
-void dspi_do_state(dsp_interface_t* dspi, PointerWrap& p);
+void dspi_do_state(dsp_interface_t* dspi, struct pointer_wrap* p);
 void dspi_register_mmio(dsp_interface_t* dspi, mmio_mapping_t* mmio, u32 base);
 
 /* dspi_generate_interrupt_from_emu, dspi_read_aram and dspi_write_aram: DSPInterface.h */

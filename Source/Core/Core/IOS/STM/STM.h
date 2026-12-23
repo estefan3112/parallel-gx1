@@ -7,7 +7,7 @@
 #include "Core/IOS/Device.h"
 #include "Core/IOS/IOS.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace IOS::HLE
 {
@@ -54,7 +54,7 @@ public:
   using EmulationDevice::EmulationDevice;
   ~STMEventHookDevice() override;
   IPCReply IOCtl(const IOCtlRequest& request) override;
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
   bool HasHookInstalled() const;
   void ResetButton() const;

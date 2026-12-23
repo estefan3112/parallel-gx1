@@ -8,7 +8,7 @@
 #include "Common/CommonTypes.h"
 #include "Core/HW/EXI/EXI_Device.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace ExpansionInterface
 {
@@ -25,7 +25,7 @@ public:
 
   void SetCS(int cs);
   bool IsPresent() const;
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   static constexpr u32 UNIX_EPOCH = 0;         // 1970-01-01 00:00:00
   static constexpr u32 GC_EPOCH = 0x386D4380;  // 2000-01-01 00:00:00

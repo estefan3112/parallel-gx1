@@ -18,7 +18,7 @@
 #include "Core/IOS/USB/Bluetooth/hci.h"
 #include "Core/IOS/USB/USBV0.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace IOS::HLE
 {
@@ -67,7 +67,7 @@ public:
 
   WiimoteDevice* AccessWiimoteByIndex(std::size_t index);
 
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
 private:
   WiimoteDevice* m_wiimotes[MAX_BBMOTES] = {};
@@ -104,7 +104,7 @@ private:
 
     bool IsEmpty() const { return acl_packets_empty(&m_queue); }
     // For SaveStates
-    void DoState(PointerWrap& p) { DO_RETRO_DEQUE(p, acl_packets, &m_queue); }
+    void DoState(struct pointer_wrap* p) { DO_RETRO_DEQUE(p, acl_packets, &m_queue); }
 
   private:
     // past it, a packet is dropped

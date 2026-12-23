@@ -8,8 +8,9 @@
 
 #include <cstring>
 
-#include "Common/ChunkFile.h"
 #include "Common/Logging/Log.h"
+#include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Core/DSP/DSPAccelerator.h"
 #include "Core/HW/DSP.h"
 #include "Core/HW/DSPHLE/DSPHLE.h"
@@ -416,13 +417,13 @@ void AESndUCode::DoMixing()
   dsp_mail_push(m_mail_handler, DSP_SYNC, true, 0);
 }
 
-void AESndUCode::DoState(PointerWrap& p)
+void AESndUCode::DoState(pointer_wrap_t* p)
 {
   DoStateShared(p);
-  p.Do(m_next_mail_is_parameter_block_addr);
-  p.Do(m_parameter_block_addr);
-  p.Do(m_parameter_block);
-  p.Do(m_output_buffer);
+  pointer_wrap_do_bool(p, &m_next_mail_is_parameter_block_addr);
+  POINTER_WRAP_DO(p, m_parameter_block_addr);
+  POINTER_WRAP_DO(p, m_parameter_block);
+  POINTER_WRAP_DO(p, m_output_buffer);
   dsp_accel_do_state(&m_accelerator, p);
 }
 }  // namespace DSP::HLE

@@ -10,7 +10,7 @@
 
 #include "Common/Assert.h"
 #include "Common/BitUtils.h"
-#include "Common/ChunkFile.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/HW/DVD/AMMediaboard.h"
 #include "Core/HW/GCPad.h"
@@ -51,13 +51,13 @@ const u8* IOPorts::GetSwitchInputs(u32 player_index) const
   return m_switch_inputs + SWITCH_INPUT_BYTES_PER_PLAYER * player_index;
 }
 
-void IOPorts::DoState(PointerWrap& p)
+void IOPorts::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_status_switches);
+  POINTER_WRAP_DO(p, m_status_switches);
 
   // Input states need not be state saved. They are updated before use.
 
-  p.Do(m_generic_outputs);
+  POINTER_WRAP_DO(p, m_generic_outputs);
 
   for (int i = 0; i != m_io_adapter_count; ++i)
     m_io_adapters[i]->DoState(p);
@@ -143,7 +143,7 @@ void IOAdapter::Update()
 {
 }
 
-void IOAdapter::DoState(PointerWrap& p)
+void IOAdapter::DoState(pointer_wrap_t* p)
 {
 }
 

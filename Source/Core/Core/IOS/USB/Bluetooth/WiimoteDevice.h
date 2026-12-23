@@ -9,7 +9,7 @@
 #include "Core/HW/WiimoteCommon/WiimoteHid.h"
 #include "Core/IOS/USB/Bluetooth/hci.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace WiimoteEmu
 {
@@ -47,7 +47,7 @@ public:
   void UpdateInput(NextUpdateInputCall next_call,
                    const WiimoteEmu::DesiredWiimoteState& wiimote_state);
 
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   bool IsInquiryScanEnabled() const;
   bool IsPageScanEnabled() const;

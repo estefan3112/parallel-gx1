@@ -11,9 +11,9 @@
 #include "Common/StringUtil.h"
 #endif
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/ConfigManager.h"
@@ -205,19 +205,19 @@ static void si_set_device(serial_interface_t* si, SIDevices device, int device_n
   si->channel[device_number].device = new_device;
 }
 
-void si_do_state(serial_interface_t* si, PointerWrap& p)
+void si_do_state(serial_interface_t* si, pointer_wrap_t* p)
 {
   int i;
   for (i = 0; i < SI_MAX_CHANNELS; i++)
   {
     SIDevices type;
-    p.Do(si->channel[i].in_hi);
-    p.Do(si->channel[i].in_lo);
-    p.Do(si->channel[i].out);
-    p.Do(si->channel[i].has_recent_device_unplug);
+    POINTER_WRAP_DO(p, si->channel[i].in_hi);
+    POINTER_WRAP_DO(p, si->channel[i].in_lo);
+    POINTER_WRAP_DO(p, si->channel[i].out);
+    pointer_wrap_do_bool(p, &si->channel[i].has_recent_device_unplug);
 
     type = si->channel[i].device->GetDeviceType();
-    p.Do(type);
+    POINTER_WRAP_DO(p, type);
 
     if (type != si->channel[i].device->GetDeviceType())
       si_set_device(si, type, i);
@@ -225,11 +225,11 @@ void si_do_state(serial_interface_t* si, PointerWrap& p)
     si->channel[i].device->DoState(p);
   }
 
-  p.Do(si->poll);
-  p.Do(si->com_csr);
-  p.Do(si->status_reg);
-  p.Do(si->exi_clock_count);
-  p.Do(si->si_buffer);
+  POINTER_WRAP_DO(p, si->poll);
+  POINTER_WRAP_DO(p, si->com_csr);
+  POINTER_WRAP_DO(p, si->status_reg);
+  POINTER_WRAP_DO(p, si->exi_clock_count);
+  POINTER_WRAP_DO(p, si->si_buffer);
 }
 
 /* each channel's device's own event */

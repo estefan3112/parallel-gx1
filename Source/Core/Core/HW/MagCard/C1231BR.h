@@ -31,7 +31,7 @@ protected:
   void Command_10_Initialize() override;
   void Command_D0_ControlShutter() override;
 
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 };
 
 }  // namespace MagCard

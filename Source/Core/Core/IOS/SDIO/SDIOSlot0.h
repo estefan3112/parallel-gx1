@@ -13,7 +13,7 @@
 #include "Core/IOS/Device.h"
 #include "Core/IOS/IOS.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace IOS::HLE
 {
@@ -24,7 +24,7 @@ public:
   SDIOSlot0Device(EmulationKernel& ios, const char* device_name);
   ~SDIOSlot0Device() override;
 
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
   IPCReply Open(const OpenRequest& request) override;
   IPCReply Close(u32 fd) override;
@@ -155,7 +155,7 @@ private:
 
   // Is SDHC supported by the IOS?
   // Other IOS requires manual SDHC initialization
-  const bool m_sdhc_supported;
+  bool m_sdhc_supported;
 
   u32 m_block_length = 0;
   u32 m_bus_width = 0;

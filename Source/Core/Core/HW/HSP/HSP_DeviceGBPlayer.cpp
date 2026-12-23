@@ -12,9 +12,9 @@
 #include <mgba/internal/gba/gba.h>
 #endif
 
-#include "Common/ChunkFile.h"
 #include "Common/Logging/Log.h"
 #include "Common/MathUtil.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 
 #include "Core/Config/MainSettings.h"
@@ -93,7 +93,7 @@ public:
   u32 ReadSIOData();
   void WriteSIOData(u32);
 
-  void DoState(PointerWrap& p);
+  void DoState(pointer_wrap_t* p);
 
 private:
   Core::System& m_system;
@@ -348,25 +348,25 @@ void GBPlayerBackend::SetKeys(u16 keys)
   m_keys = keys;
 }
 
-void GBPlayerBackend::DoState(PointerWrap& p)
+void GBPlayerBackend::DoState(pointer_wrap_t* p)
 {
   m_gba_core.DoState(p);
 
-  p.Do(m_audio_irq_phase);
+  POINTER_WRAP_DO(p, m_audio_irq_phase);
 
-  p.Do(m_current_scanline_index);
-  p.Do(m_frame_start_ticks);
+  POINTER_WRAP_DO(p, m_current_scanline_index);
+  POINTER_WRAP_DO(p, m_frame_start_ticks);
 
-  p.Do(m_keys);
+  POINTER_WRAP_DO(p, m_keys);
 
-  p.Do(m_audio_l_remainder);
-  p.Do(m_audio_r_remainder);
+  POINTER_WRAP_DO(p, m_audio_l_remainder);
+  POINTER_WRAP_DO(p, m_audio_r_remainder);
 
-  p.Do(m_audio_buffer);
-  p.Do(m_audio_buffer_read_pos);
-  p.Do(m_audio_buffer_write_pos);
+  POINTER_WRAP_DO(p, m_audio_buffer);
+  POINTER_WRAP_DO(p, m_audio_buffer_read_pos);
+  POINTER_WRAP_DO(p, m_audio_buffer_write_pos);
 
-  p.Do(m_bits_per_sample);
+  POINTER_WRAP_DO(p, m_bits_per_sample);
 }
 
 void GBPlayerBackend::HandleUpdateEvent(s64 cycles_late)
@@ -491,7 +491,7 @@ public:
   u32 ReadSIOData() { return 0; }
   void WriteSIOData(u32) {}
 
-  void DoState(PointerWrap&) {}
+  void DoState(pointer_wrap_t*) {}
 };
 
 #endif
@@ -653,21 +653,21 @@ void CHSPDevice_GBPlayer::Write(u32 address, const u8* data)
   }
 }
 
-void CHSPDevice_GBPlayer::DoState(PointerWrap& p)
+void CHSPDevice_GBPlayer::DoState(pointer_wrap_t* p)
 {
   // Fail when trying to load a state with a different HAS_LIBMGBA value.
 #if defined(HAS_LIBMGBA)
-  p.DoMarker("Have mGBA", 1);
+  pointer_wrap_do_cookie(p, "Have mGBA", 1);
 #else
-  p.DoMarker("Have mGBA", 0);
+  pointer_wrap_do_cookie(p, "Have mGBA", 0);
 #endif
 
-  p.Do(m_test);
-  p.Do(m_control);
-  p.Do(m_irq);
+  POINTER_WRAP_DO(p, m_test);
+  POINTER_WRAP_DO(p, m_control);
+  POINTER_WRAP_DO(p, m_irq);
 
-  p.Do(m_scanlines);
-  p.Do(m_audio);
+  POINTER_WRAP_DO(p, m_scanlines);
+  POINTER_WRAP_DO(p, m_audio);
 
   m_gbp->DoState(p);
 }
@@ -714,7 +714,7 @@ void hsp_gbplayer_write(hsp_device_t* device, uint32_t address, const uint8_t* d
   static_cast<HSP::CHSPDevice_GBPlayer*>(device)->Write(address, data);
 }
 
-void hsp_gbplayer_do_state(hsp_device_t* device, PointerWrap& p)
+void hsp_gbplayer_do_state(hsp_device_t* device, pointer_wrap_t* p)
 {
   static_cast<HSP::CHSPDevice_GBPlayer*>(device)->DoState(p);
 }

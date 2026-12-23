@@ -4,7 +4,7 @@
 
 #include "VideoCommon/TMEM.h"
 
-#include "Common/ChunkFile.h"
+#include "Common/PointerWrap.h"
 #include "VideoCommon/BPMemory.h"
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -282,9 +282,9 @@ void Init()
     unit = TextureUnitState();
 }
 
-void DoState(PointerWrap& p)
+void DoState(pointer_wrap_t* p)
 {
-  p.DoArray(s_unit);
+  pointer_wrap_do(p, s_unit, sizeof(s_unit));
 }
 
 }  // namespace TMEM

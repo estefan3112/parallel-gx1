@@ -6,8 +6,8 @@
 #include <string>
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/Core.h"
 #include "Core/PowerPC/CPUCoreBase.h"
@@ -39,7 +39,7 @@ void jiti_destroy(jit_interface_t* jiti)
   jiti_destroy_jit(jiti);
 }
 
-void jiti_do_state(jit_interface_t* jiti, PointerWrap& p)
+void jiti_do_state(jit_interface_t* jiti, pointer_wrap_t* p)
 {
   /* A loaded state may hold other code: the blocks are suspended, not thrown away, and each is
    * taken back where a fetch of its code gives what it was made from, the fetches made as a
@@ -47,7 +47,7 @@ void jiti_do_state(jit_interface_t* jiti, PointerWrap& p)
    * compiled from the state, and nothing of what was compiled before it shows. A frontend that
    * runs ahead or rolls back loads a state a frame old every frame, and nearly all of the
    * code is the same. */
-  if (jiti->jit && p.IsReadMode())
+  if (jiti->jit && pointer_wrap_is_read(p))
     jiti->jit->GetBlockCache()->SuspendAll(true);
 }
 

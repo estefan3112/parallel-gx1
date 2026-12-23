@@ -11,9 +11,9 @@
 #include <arpa/inet.h>
 #endif
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/EXI/EXI.h"
@@ -306,7 +306,7 @@ void CEXIModem::HandleWriteModemTransfer(const void* data, u32 size)
           SetModemTransferSize(m_transfer_descriptor, bytes_expected_after_write);
 }
 
-void CEXIModem::DoState(PointerWrap& p)
+void CEXIModem::DoState(pointer_wrap_t* p)
 {
   // There isn't really any state to save. The registers depend on the state of
   // the external connection, which Dolphin doesn't have control over. What

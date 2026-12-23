@@ -8,11 +8,10 @@
 #include <cstddef>
 #include <cstring>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
 #include "Common/Logging/Log.h"
-
+#include "Common/PointerWrap.h"
 
 #include "Core/Config/GraphicsSettings.h"
 #include "Core/Config/MainSettings.h"
@@ -57,44 +56,44 @@ static const u32 CLOCK_FREQUENCIES[2] = {
 
 static constexpr u32 NUM_HALF_LINES_FOR_SI_POLL = (7 * 2) + 1;  // this is how long an SI poll takes
 
-void vi_do_state(video_interface_t* vi, PointerWrap& p)
+void vi_do_state(video_interface_t* vi, pointer_wrap_t* p)
 {
-  p.Do(vi->vertical_timing_register);
-  p.Do(vi->display_control_register);
-  p.Do(vi->h_timing_0);
-  p.Do(vi->h_timing_1);
-  p.Do(vi->vblank_timing_odd);
-  p.Do(vi->vblank_timing_even);
-  p.Do(vi->burst_blanking_odd);
-  p.Do(vi->burst_blanking_even);
-  p.Do(vi->xfb_info_top);
-  p.Do(vi->xfb_info_bottom);
-  p.Do(vi->xfb_3d_info_top);
-  p.Do(vi->xfb_3d_info_bottom);
-  p.DoArray(vi->interrupt_register);
-  p.DoArray(vi->latch_register);
-  p.Do(vi->picture_configuration);
-  p.Do(vi->horizontal_scaling);
-  p.DoArray(vi->filter_coef_tables.Tables02);
-  p.DoArray(vi->filter_coef_tables.Tables36);
-  p.Do(vi->unknown_aa_register);
-  p.Do(vi->clock);
-  p.Do(vi->dtv_status);
-  p.Do(vi->fb_width);
-  p.Do(vi->border_hblank);
-  p.Do(vi->target_refresh_rate);
-  p.Do(vi->target_refresh_rate_numerator);
-  p.Do(vi->target_refresh_rate_denominator);
-  p.Do(vi->ticks_last_line_start);
-  p.Do(vi->half_line_count);
-  p.Do(vi->half_line_of_next_si_poll);
-  p.Do(vi->even_field_first_hl);
-  p.Do(vi->odd_field_first_hl);
-  p.Do(vi->even_field_last_hl);
-  p.Do(vi->odd_field_last_hl);
+  POINTER_WRAP_DO(p, vi->vertical_timing_register);
+  POINTER_WRAP_DO(p, vi->display_control_register);
+  POINTER_WRAP_DO(p, vi->h_timing_0);
+  POINTER_WRAP_DO(p, vi->h_timing_1);
+  POINTER_WRAP_DO(p, vi->vblank_timing_odd);
+  POINTER_WRAP_DO(p, vi->vblank_timing_even);
+  POINTER_WRAP_DO(p, vi->burst_blanking_odd);
+  POINTER_WRAP_DO(p, vi->burst_blanking_even);
+  POINTER_WRAP_DO(p, vi->xfb_info_top);
+  POINTER_WRAP_DO(p, vi->xfb_info_bottom);
+  POINTER_WRAP_DO(p, vi->xfb_3d_info_top);
+  POINTER_WRAP_DO(p, vi->xfb_3d_info_bottom);
+  pointer_wrap_do(p, vi->interrupt_register, sizeof(vi->interrupt_register));
+  pointer_wrap_do(p, vi->latch_register, sizeof(vi->latch_register));
+  POINTER_WRAP_DO(p, vi->picture_configuration);
+  POINTER_WRAP_DO(p, vi->horizontal_scaling);
+  pointer_wrap_do(p, vi->filter_coef_tables.Tables02, sizeof(vi->filter_coef_tables.Tables02));
+  pointer_wrap_do(p, vi->filter_coef_tables.Tables36, sizeof(vi->filter_coef_tables.Tables36));
+  POINTER_WRAP_DO(p, vi->unknown_aa_register);
+  POINTER_WRAP_DO(p, vi->clock);
+  POINTER_WRAP_DO(p, vi->dtv_status);
+  POINTER_WRAP_DO(p, vi->fb_width);
+  POINTER_WRAP_DO(p, vi->border_hblank);
+  POINTER_WRAP_DO(p, vi->target_refresh_rate);
+  POINTER_WRAP_DO(p, vi->target_refresh_rate_numerator);
+  POINTER_WRAP_DO(p, vi->target_refresh_rate_denominator);
+  POINTER_WRAP_DO(p, vi->ticks_last_line_start);
+  POINTER_WRAP_DO(p, vi->half_line_count);
+  POINTER_WRAP_DO(p, vi->half_line_of_next_si_poll);
+  POINTER_WRAP_DO(p, vi->even_field_first_hl);
+  POINTER_WRAP_DO(p, vi->odd_field_first_hl);
+  POINTER_WRAP_DO(p, vi->even_field_last_hl);
+  POINTER_WRAP_DO(p, vi->odd_field_last_hl);
   // A loaded state has the VI event on its very next half-line (PrepareForState), and the
   // refresh rate of this run's fields, not of the run it was made in.
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     vi->half_line_clock_known = false;
     vi_update_refresh_rate(vi);

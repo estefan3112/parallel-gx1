@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "Common/ChunkFile.h"
+#include "Common/PointerWrap.h"
 
 namespace Core
 {
@@ -14,5 +14,5 @@ class System;
 
 namespace State
 {
-void DoState(Core::System& system, PointerWrap& p);
+void DoState(Core::System& system, struct pointer_wrap* p);
 }  // namespace State

@@ -8,14 +8,16 @@
 #include "Core/DSP/DSPCaptureLogger.h"
 
 #include <algorithm>
+#include <cstring>
 #include <memory>
 #include <type_traits>
 
-#include "Common/ChunkFile.h"
+#include "Common/Assert.h"
 #include "Common/CommonTypes.h"
 #include "Common/Hash.h"
 #include "Common/MemoryUtil.h"
 #include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/DSP/DSPAccelerator.h"
 #include "Core/DSP/DSPAnalyzer.h"
@@ -368,34 +370,34 @@ void SDSP::WriteRegister(size_t reg, u16 val)
   }
 }
 
-void SDSP::DoState(PointerWrap& p)
+void SDSP::DoState(pointer_wrap_t* p)
 {
-  p.Do(r);
-  p.Do(pc);
-  p.Do(control_reg);
-  p.Do(control_reg_init_code_clear_time);
-  p.Do(reg_stack_ptrs);
-  p.Do(exceptions);
-  p.Do(external_interrupt_waiting);
+  POINTER_WRAP_DO(p, r);
+  POINTER_WRAP_DO(p, pc);
+  POINTER_WRAP_DO(p, control_reg);
+  POINTER_WRAP_DO(p, control_reg_init_code_clear_time);
+  POINTER_WRAP_DO(p, reg_stack_ptrs);
+  POINTER_WRAP_DO(p, exceptions);
+  pointer_wrap_do_atomic_int(p, &external_interrupt_waiting);
 
   for (auto& stack : reg_stacks)
   {
-    p.Do(stack);
+    POINTER_WRAP_DO(p, stack);
   }
 
-  p.Do(m_step_counter);
-  p.DoArray(m_ifx_regs);
+  POINTER_WRAP_DO(p, m_step_counter);
+  pointer_wrap_do(p, m_ifx_regs, sizeof(m_ifx_regs));
   dsp_accel_do_state(&m_accelerator, p);
-  p.Do(m_mailbox[0]);
-  p.Do(m_mailbox[1]);
+  pointer_wrap_do_atomic_int(p, &m_mailbox[0]);
+  pointer_wrap_do_atomic_int(p, &m_mailbox[1]);
   common_unwrite_protect_memory(iram, DSP_IRAM_BYTE_SIZE, false);
-  p.DoArray(iram, DSP_IRAM_SIZE);
+  pointer_wrap_do(p, iram, DSP_IRAM_SIZE * sizeof(*iram));
   common_write_protect_memory(iram, DSP_IRAM_BYTE_SIZE, false);
   // TODO: This uses the wrong endianness (producing bad disassembly)
   // and a bogus byte count (producing bad hashes)
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
     Host::CodeLoaded(m_dsp_core, reinterpret_cast<const u8*>(iram), DSP_IRAM_BYTE_SIZE);
-  p.DoArray(dram, DSP_DRAM_SIZE);
+  pointer_wrap_do(p, dram, DSP_DRAM_SIZE * sizeof(*dram));
 }
 
 DSPCore::DSPCore() : m_dsp{*this}
@@ -549,7 +551,7 @@ bool DSPCore::IsJITCreated() const
   return m_dsp_jit != nullptr;
 }
 
-void DSPCore::DoState(PointerWrap& p)
+void DSPCore::DoState(pointer_wrap_t* p)
 {
   m_dsp.DoState(p);
 
@@ -662,14 +664,14 @@ void dsp_sdsp_set_exception(void* dsp, int type)
 }
 
 /* The accelerator's (DSPAccelerator.h) */
-void dsp_accel_do_state(dsp_accelerator_t* acc, PointerWrap& p)
+void dsp_accel_do_state(dsp_accelerator_t* acc, pointer_wrap_t* p)
 {
-  p.Do(acc->start_address);
-  p.Do(acc->end_address);
-  p.Do(acc->current_address);
-  p.Do(acc->sample_format);
-  p.Do(acc->yn1);
-  p.Do(acc->yn2);
-  p.Do(acc->pred_scale);
-  p.Do(acc->reads_stopped);
+  POINTER_WRAP_DO(p, acc->start_address);
+  POINTER_WRAP_DO(p, acc->end_address);
+  POINTER_WRAP_DO(p, acc->current_address);
+  POINTER_WRAP_DO(p, acc->sample_format);
+  POINTER_WRAP_DO(p, acc->yn1);
+  POINTER_WRAP_DO(p, acc->yn2);
+  POINTER_WRAP_DO(p, acc->pred_scale);
+  pointer_wrap_do_bool(p, &acc->reads_stopped);
 }

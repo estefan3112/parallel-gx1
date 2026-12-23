@@ -17,7 +17,7 @@ public:
 
   void Reset();
 
-  void DoState(PointerWrap&) override;
+  void DoState(struct pointer_wrap*) override;
 
 private:
   static constexpr std::size_t REQUEST_SIZE = 10;

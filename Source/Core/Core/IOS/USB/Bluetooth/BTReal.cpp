@@ -12,8 +12,8 @@
 
 #include <cstdio>
 
-#include "Common/ChunkFile.h"
 #include "Common/Network.h"
+#include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
 
@@ -44,10 +44,10 @@ BluetoothRealDevice::~BluetoothRealDevice()
 
 // The message waiting on a request, kept as the request's address, 0 for none
 template <typename T>
-static void DoStateForMessage(EmulationKernel& ios, PointerWrap& p, T*& message)
+static void DoStateForMessage(EmulationKernel& ios, pointer_wrap_t* p, T*& message)
 {
   u32 request_address = (message != nullptr) ? message->ios_request.address : 0;
-  p.Do(request_address);
+  POINTER_WRAP_DO(p, request_address);
   if (request_address != 0)
   {
     IOCtlVRequest request{ios.GetSystem(), request_address};
@@ -359,14 +359,14 @@ void BluetoothRealDevice::TryToFillACLEndpoint()
   m_acl_endpoint = nullptr;
 }
 
-void BluetoothRealDevice::DoState(PointerWrap& p)
+void BluetoothRealDevice::DoState(pointer_wrap_t* p)
 {
   bool passthrough_bluetooth = true;
-  p.Do(passthrough_bluetooth);
-  if (!passthrough_bluetooth && p.IsReadMode())
+  pointer_wrap_do_bool(p, &passthrough_bluetooth);
+  if (!passthrough_bluetooth && pointer_wrap_is_read(p))
   {
     Core::DisplayMessage("State needs Bluetooth passthrough to be disabled. Aborting load.");
-    p.SetVerifyMode();
+    p->mode = POINTER_WRAP_VERIFY;
     return;
   }
 
@@ -375,7 +375,7 @@ void BluetoothRealDevice::DoState(PointerWrap& p)
   DoStateForMessage(GetEmulationKernel(), p, m_hci_endpoint);
   DoStateForMessage(GetEmulationKernel(), p, m_acl_endpoint);
 
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     Core::DisplayMessage("If the savestate does not load correctly, disconnect all Wii Remotes "
                     "and reload it.");
@@ -383,7 +383,7 @@ void BluetoothRealDevice::DoState(PointerWrap& p)
 
   static bool s_has_shown_savestate_warning = false;
 
-  if (!s_has_shown_savestate_warning && p.IsWriteMode())
+  if (!s_has_shown_savestate_warning && p->mode == POINTER_WRAP_WRITE)
   {
     Core::DisplayMessage("Savestates may not work with Bluetooth passthrough in all cases.\n"
                     "They will only work if no remote is connected when restoring the state,\n"

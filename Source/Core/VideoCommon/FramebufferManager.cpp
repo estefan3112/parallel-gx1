@@ -10,9 +10,9 @@
 #include <cstring>
 #include <memory>
 
-#include "Common/ChunkFile.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 #include "Core/Config/GraphicsSettings.h"
 #include "Core/System.h"
@@ -1332,35 +1332,35 @@ void FramebufferManager::DestroyPokePipelines()
   m_poke_vertex_format = nullptr;
 }
 
-void FramebufferManager::DoState(PointerWrap& p)
+void FramebufferManager::DoState(pointer_wrap_t* p)
 {
   FlushEFBPokes();
-  p.Do(m_prev_efb_format);
+  POINTER_WRAP_DO(p, m_prev_efb_format);
 
   bool save_efb_state = Config::Get(Config::GFX_SAVE_TEXTURE_CACHE_TO_STATE);
-  p.Do(save_efb_state);
+  pointer_wrap_do_bool(p, &save_efb_state);
   if (!save_efb_state)
     return;
 
-  if (p.IsWriteMode() || p.IsMeasureMode())
+  if (p->mode == POINTER_WRAP_WRITE || p->mode == POINTER_WRAP_MEASURE)
     DoSaveState(p);
   else
     DoLoadState(p);
 }
 
-void FramebufferManager::DoSaveState(PointerWrap& p)
+void FramebufferManager::DoSaveState(pointer_wrap_t* p)
 {
   // For multisampling, we need to resolve first before we can save.
   // This won't be bit-exact when loading, which could cause interesting rendering side-effects for
   // a frame. But whatever, MSAA doesn't exactly behave that well anyway.
   // Measuring takes the sizes alone, which the resolved textures share with the EFB's: nothing is
   // drawn for it.
-  AbstractTexture* color_texture = p.IsMeasureMode() ?
+  AbstractTexture* color_texture = p->mode == POINTER_WRAP_MEASURE ?
                                        m_efb_color_texture :
                                        ResolveEFBColorTexture(m_efb_color_texture->GetRect());
-  AbstractTexture* depth_texture =
-      p.IsMeasureMode() ? m_efb_depth_texture :
-                          ResolveEFBDepthTexture(m_efb_depth_texture->GetRect(), true);
+  AbstractTexture* depth_texture = p->mode == POINTER_WRAP_MEASURE ?
+                                       m_efb_depth_texture :
+                                       ResolveEFBDepthTexture(m_efb_depth_texture->GetRect(), true);
 
   // We don't want to save these as rendertarget textures, just the data itself when deserializing.
   const TextureConfig color_texture_config(
@@ -1382,7 +1382,7 @@ static void FreeDeserialized(const TextureCacheBase::TexPoolEntry& tex)
   AbstractTextureDelete(tex.texture);
 }
 
-void FramebufferManager::DoLoadState(PointerWrap& p)
+void FramebufferManager::DoLoadState(pointer_wrap_t* p)
 {
   // Invalidate any peek cache tiles.
   InvalidatePeekCache(true);

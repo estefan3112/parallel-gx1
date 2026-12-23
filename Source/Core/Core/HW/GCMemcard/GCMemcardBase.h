@@ -7,7 +7,7 @@
 
 #include "Core/HW/GCMemcard/GCMemcard.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 class MemoryCardBase
 {
@@ -22,7 +22,7 @@ public:
   virtual s32 Write(u32 dest_address, s32 length, const u8* src_address) = 0;
   virtual void ClearBlock(u32 address) = 0;
   virtual void ClearAll() = 0;
-  virtual void DoState(PointerWrap& p) = 0;
+  virtual void DoState(struct pointer_wrap* p) = 0;
   u32 GetCardId() const { return m_nintendo_card_id; }
 
 protected:

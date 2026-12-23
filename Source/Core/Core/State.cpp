@@ -5,8 +5,8 @@
 
 #include <cstdio>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
+#include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 
 #include "Core/Core.h"
@@ -23,16 +23,16 @@
 
 namespace State
 {
-void DoState(Core::System& system, PointerWrap& p)
+void DoState(Core::System& system, pointer_wrap_t* p)
 {
   bool is_wii = system.IsWii() || system.IsMIOS();
   const bool is_wii_currently = is_wii;
-  p.Do(is_wii);
+  pointer_wrap_do_bool(p, &is_wii);
   if (is_wii != is_wii_currently)
   {
     Core::DisplayMessage("Cannot load a savestate created under %s mode in %s mode",
                          is_wii ? "Wii" : "GC", is_wii_currently ? "Wii" : "GC");
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
 
@@ -40,8 +40,8 @@ void DoState(Core::System& system, PointerWrap& p)
   auto& memory = system.GetMemory();
   u32 state_mem1_size = memory.ram_size_real;
   u32 state_mem2_size = memory.exram_size_real;
-  p.Do(state_mem1_size);
-  p.Do(state_mem2_size);
+  POINTER_WRAP_DO(p, state_mem1_size);
+  POINTER_WRAP_DO(p, state_mem2_size);
   if (state_mem1_size != memory.ram_size_real || state_mem2_size != memory.exram_size_real)
   {
     Core::DisplayMessage("Memory size mismatch!\n"
@@ -51,7 +51,7 @@ void DoState(Core::System& system, PointerWrap& p)
                          memory.exram_size_real, memory.exram_size_real / 0x100000U,
                          state_mem1_size, state_mem1_size / 0x100000U, state_mem2_size,
                          state_mem2_size / 0x100000U);
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
 
@@ -61,38 +61,38 @@ void DoState(Core::System& system, PointerWrap& p)
     bool movie_polled = false;
     u64 movie_tick_count_at_last_input = 0;
     for (u64& counter : movie_counters)
-      p.Do(counter);
-    p.Do(movie_polled);
-    p.Do(movie_tick_count_at_last_input);
+      POINTER_WRAP_DO(p, counter);
+    pointer_wrap_do_bool(p, &movie_polled);
+    POINTER_WRAP_DO(p, movie_tick_count_at_last_input);
   }
-  p.DoMarker("Movie");
+  pointer_wrap_do_marker(p, "Movie");
 
   // Begin with video backend, so that it gets a chance to clear its caches and writeback modified
   // things to RAM
   g_video_backend->DoState(p);
-  p.DoMarker("video_backend");
+  pointer_wrap_do_marker(p, "video_backend");
 
   // The VI event goes back on the very next half-line before the event queue is saved, as one
   // event per half-line had it: a state is the same whichever build saved it.
-  if (!p.IsReadMode())
+  if (!pointer_wrap_is_read(p))
     vi_prepare_for_state(&system.GetVideoInterface());
 
   // CoreTiming needs to be restored before restoring Hardware because
   // the controller code might need to schedule an event if the controller has changed.
   ct_do_state(&system.GetCoreTiming(), p);
-  p.DoMarker("CoreTiming");
+  pointer_wrap_do_marker(p, "CoreTiming");
 
   // HW needs to be restored before PowerPC because the data cache might need to be flushed.
   HW::DoState(system, p);
-  p.DoMarker("HW");
+  pointer_wrap_do_marker(p, "HW");
 
   ppc_do_state(system.GetPowerPC(), p);
-  p.DoMarker("PowerPC");
+  pointer_wrap_do_marker(p, "PowerPC");
 
   if (system.IsWii())
     Wiimote::DoState(p);
-  p.DoMarker("Wiimote");
+  pointer_wrap_do_marker(p, "Wiimote");
   Gecko::DoState(p);
-  p.DoMarker("Gecko");
+  pointer_wrap_do_marker(p, "Gecko");
 }
 }  // namespace State

@@ -6,8 +6,8 @@
 #include <algorithm>
 #include <utility>
 
-#include "Common/ChunkFile.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/Memmap.h"
@@ -67,53 +67,53 @@ IPCReply OH0::IOCtlV(const IOCtlVRequest& request)
   }
 }
 
-void OH0::DoState(PointerWrap& p)
+void OH0::DoState(pointer_wrap_t* p)
 {
   {
-    if (p.IsReadMode() && m_devices.count != 0)
+    if (pointer_wrap_is_read(p) && m_devices.count != 0)
     {
       Core::DisplayMessage("It is suggested that you unplug and replug all connected USB devices.");
       Core::DisplayMessage("If USB doesn't work properly, an emulation reset may be needed.");
     }
     // as a map, a map and a set: each a count and then its entries in order
     u32 count = m_insertion_hook_count;
-    p.Do(count);
+    POINTER_WRAP_DO(p, count);
     if (count > MAX_ENTRIES)
     {
-      p.SetMeasureMode();
+      p->mode = POINTER_WRAP_MEASURE;
       return;
     }
     m_insertion_hook_count = count;
     for (u32 i = 0; i < count; i++)
     {
-      p.Do(m_insertion_hooks[i].info);
-      p.Do(m_insertion_hooks[i].address);
+      POINTER_WRAP_DO(p, m_insertion_hooks[i].info);
+      POINTER_WRAP_DO(p, m_insertion_hooks[i].address);
     }
 
     count = m_removal_hook_count;
-    p.Do(count);
+    POINTER_WRAP_DO(p, count);
     if (count > MAX_ENTRIES)
     {
-      p.SetMeasureMode();
+      p->mode = POINTER_WRAP_MEASURE;
       return;
     }
     m_removal_hook_count = count;
     for (u32 i = 0; i < count; i++)
     {
-      p.Do(m_removal_hooks[i].device_id);
-      p.Do(m_removal_hooks[i].address);
+      POINTER_WRAP_DO(p, m_removal_hooks[i].device_id);
+      POINTER_WRAP_DO(p, m_removal_hooks[i].address);
     }
 
     count = m_opened_device_count;
-    p.Do(count);
+    POINTER_WRAP_DO(p, count);
     if (count > MAX_ENTRIES)
     {
-      p.SetMeasureMode();
+      p->mode = POINTER_WRAP_MEASURE;
       return;
     }
     m_opened_device_count = count;
     for (u32 i = 0; i < count; i++)
-      p.Do(m_opened_devices[i]);
+      POINTER_WRAP_DO(p, m_opened_devices[i]);
   }
   USBHost::DoState(p);
 }

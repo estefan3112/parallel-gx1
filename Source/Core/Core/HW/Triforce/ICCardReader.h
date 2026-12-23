@@ -30,7 +30,7 @@ public:
 
   u8 GetCardPresentInsertCheckCount() const { return m_card_present_insert_check_count; }
 
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
 private:
   void CreateCards(u8 card_count);
@@ -67,7 +67,7 @@ private:
     void SetHalted() { m_current_state = State::Halted; }
     void SetIdle() { m_current_state = State::Idle; }
 
-    void DoState(PointerWrap& p);
+    void DoState(struct pointer_wrap* p);
 
   private:
     void FlushData(u32 byte_offset, u32 byte_count);

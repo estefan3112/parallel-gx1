@@ -15,6 +15,7 @@
 #include <lrc_hash.h>
 
 #include "Common/Align.h"
+#include "Common/Assert.h"
 #include "Common/Logging/Log.h"
 #include "Common/NandPaths.h"
 #include "Common/StringUtil.h"
@@ -86,28 +87,28 @@ void ESCore::TitleImportExportContext::Reset()
   content.Reset();
 }
 
-void ESCore::TitleImportExportContext::DoState(PointerWrap& p)
+void ESCore::TitleImportExportContext::DoState(pointer_wrap_t* p)
 {
-  p.Do(valid);
-  p.Do(key_handle);
+  pointer_wrap_do_bool(p, &valid);
+  POINTER_WRAP_DO(p, key_handle);
   tmd.DoState(p);
-  p.Do(content.valid);
-  p.Do(content.id);
-  p.Do(content.iv);
+  pointer_wrap_do_bool(p, &content.valid);
+  POINTER_WRAP_DO(p, content.id);
+  POINTER_WRAP_DO(p, content.iv);
   // Same layout as the std::vector this replaced: the byte count, then the bytes.
   u32 size = static_cast<u32>(content.buffer_size);
-  p.Do(size);
-  if (p.IsReadMode())
+  POINTER_WRAP_DO(p, size);
+  if (pointer_wrap_is_read(p))
   {
     content.buffer_size = 0;
     if (size && !content.Append(size))
     {
-      p.SetMeasureMode();
+      p->mode = POINTER_WRAP_MEASURE;
       return;
     }
   }
   if (size)
-    p.DoArray(content.buffer, size);
+    pointer_wrap_do(p, content.buffer, size);
 }
 
 // An IPC input vector's bytes, lent where they lie in guest memory; an empty

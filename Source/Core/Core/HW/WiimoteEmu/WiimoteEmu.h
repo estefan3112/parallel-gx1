@@ -19,7 +19,7 @@
 #include "Core/HW/WiimoteEmu/MotionPlus.h"
 #include "Core/HW/WiimoteEmu/Speaker.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace ControllerEmu
 {
@@ -127,7 +127,7 @@ public:
 
   void Reset();
 
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   // Active extension number is exposed for TAS.
   wm_extension_number_t GetActiveExtensionNumber() const;

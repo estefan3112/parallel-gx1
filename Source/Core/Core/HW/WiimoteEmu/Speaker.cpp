@@ -130,10 +130,10 @@ void SpeakerLogic::Reset()
   adpcm_state.step = 127;
 }
 
-void SpeakerLogic::DoState(PointerWrap& p)
+void SpeakerLogic::DoState(pointer_wrap_t* p)
 {
-  p.Do(adpcm_state);
-  p.Do(reg_data);
+  POINTER_WRAP_DO(p, adpcm_state);
+  POINTER_WRAP_DO(p, reg_data);
 }
 
 void SpeakerLogic::SetSpeakerEnabled(bool enabled)

@@ -5,9 +5,9 @@
 
 #include "Core/HW/DSPHLE/UCodes/AXWii.h"
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 #include "Core/HW/DSPHLE/DSPHLE.h"
 #include "Core/HW/DSPHLE/MailHandler.h"
@@ -667,26 +667,26 @@ void AXWiiUCode::OutputWMSamples(u32* addresses)
   }
 }
 
-void AXWiiUCode::DoState(PointerWrap& p)
+void AXWiiUCode::DoState(pointer_wrap_t* p)
 {
   DoStateShared(p);
   DoAXState(p);
 
-  p.Do(m_samples_auxC_left);
-  p.Do(m_samples_auxC_right);
-  p.Do(m_samples_auxC_surround);
+  POINTER_WRAP_DO(p, m_samples_auxC_left);
+  POINTER_WRAP_DO(p, m_samples_auxC_right);
+  POINTER_WRAP_DO(p, m_samples_auxC_surround);
 
-  p.Do(m_samples_wm0);
-  p.Do(m_samples_wm1);
-  p.Do(m_samples_wm2);
-  p.Do(m_samples_wm3);
+  POINTER_WRAP_DO(p, m_samples_wm0);
+  POINTER_WRAP_DO(p, m_samples_wm1);
+  POINTER_WRAP_DO(p, m_samples_wm2);
+  POINTER_WRAP_DO(p, m_samples_wm3);
 
-  p.Do(m_samples_aux0);
-  p.Do(m_samples_aux1);
-  p.Do(m_samples_aux2);
-  p.Do(m_samples_aux3);
+  POINTER_WRAP_DO(p, m_samples_aux0);
+  POINTER_WRAP_DO(p, m_samples_aux1);
+  POINTER_WRAP_DO(p, m_samples_aux2);
+  POINTER_WRAP_DO(p, m_samples_aux3);
 
-  p.Do(m_last_main_volume);
-  p.Do(m_last_aux_volumes);
+  POINTER_WRAP_DO(p, m_last_main_volume);
+  POINTER_WRAP_DO(p, m_last_aux_volumes);
 }
 }  // namespace DSP::HLE

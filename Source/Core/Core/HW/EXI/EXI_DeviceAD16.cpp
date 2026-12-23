@@ -4,8 +4,8 @@
 #include "Core/HW/EXI/EXI_DeviceAD16.h"
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 
 namespace ExpansionInterface
@@ -105,10 +105,10 @@ void CEXIAD16::TransferByte(u8& byte)
   m_position++;
 }
 
-void CEXIAD16::DoState(PointerWrap& p)
+void CEXIAD16::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_position);
-  p.Do(m_command);
-  p.Do(m_ad16_register);
+  POINTER_WRAP_DO(p, m_position);
+  POINTER_WRAP_DO(p, m_command);
+  POINTER_WRAP_DO(p, m_ad16_register);
 }
 }  // namespace ExpansionInterface

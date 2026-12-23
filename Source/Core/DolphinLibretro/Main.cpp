@@ -7,7 +7,6 @@
 #include <string.h>
 
 #include "Common/CPUDetect.h"
-#include "Common/ChunkFile.h"
 #include "Common/Event.h"
 #include "Common/FPURoundMode.h"
 #include "Common/FileUtil.h"
@@ -17,6 +16,7 @@
 #include "Common/Logging/LogManager.h"
 #include "Common/MemoryUtil.h"
 #include "Common/ParallelFor.h"
+#include "Common/PointerWrap.h"
 #include "Common/Thread.h"
 #include "Common/scmrev.h"
 #include "Core/ActionReplay.h"
@@ -784,8 +784,9 @@ void retro_run(void)
 /* CPU thread: the state's size, counted up from 0 in the size_t the context points at */
 static void MeasureState(void* context)
 {
-  PointerWrap p(static_cast<u8**>(context), sizeof(size_t), PointerWrap::Mode::Measure);
-  State::DoState(Core::System::GetInstance(), p);
+  pointer_wrap_t p;
+  pointer_wrap_init(&p, (u8**)context, sizeof(size_t), POINTER_WRAP_MEASURE);
+  State::DoState(Core::System::GetInstance(), &p);
 }
 
 size_t retro_serialize_size(void)
@@ -835,8 +836,9 @@ bool retro_serialize(void* data, size_t size)
   Libretro::Video::D3D11Lock();
   {
     /* this thread is the CPU thread here: the state is written in place */
-    PointerWrap p((u8**)&data, size, PointerWrap::Mode::Write);
-    State::DoState(system, p);
+    pointer_wrap_t p;
+    pointer_wrap_init(&p, (u8**)&data, size, POINTER_WRAP_WRITE);
+    State::DoState(system, &p);
   }
   Libretro::Video::D3D11Unlock();
 
@@ -870,8 +872,9 @@ bool retro_unserialize(const void* data, size_t size)
   Libretro::Video::D3D11Lock();
   {
     /* this thread is the CPU thread here: the state is read in place */
-    PointerWrap p((u8**)&data, size, PointerWrap::Mode::Read);
-    State::DoState(system, p);
+    pointer_wrap_t p;
+    pointer_wrap_init(&p, (u8**)&data, size, POINTER_WRAP_READ);
+    State::DoState(system, &p);
   }
   Libretro::Video::D3D11Unlock();
 

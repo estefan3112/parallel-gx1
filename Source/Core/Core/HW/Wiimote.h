@@ -7,7 +7,7 @@
 #include "Common/CommonTypes.h"
 
 typedef struct input_config input_config_t;
-class PointerWrap;
+struct pointer_wrap;
 
 enum
 {
@@ -62,7 +62,7 @@ void GenerateDynamicInputTextures();
 void Resume();
 void Pause();
 
-void DoState(PointerWrap& p);
+void DoState(struct pointer_wrap* p);
 input_config_t* GetConfig();
 }  // namespace Wiimote
 

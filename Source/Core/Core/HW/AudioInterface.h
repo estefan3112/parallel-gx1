@@ -10,7 +10,7 @@
 
 #include "Common/CommonTypes.h"
 
-class PointerWrap;
+struct pointer_wrap;
 namespace Core
 {
 class System;
@@ -52,7 +52,7 @@ typedef struct audio_interface
 void ai_construct(audio_interface_t* ai, Core::System* system);
 
 void ai_init(audio_interface_t* ai);
-void ai_do_state(audio_interface_t* ai, PointerWrap& p);
+void ai_do_state(audio_interface_t* ai, struct pointer_wrap* p);
 void ai_register_mmio(audio_interface_t* ai, mmio_mapping_t* mmio, u32 base);
 
 static inline bool ai_is_playing(const audio_interface_t* ai)

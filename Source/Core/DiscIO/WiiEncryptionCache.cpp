@@ -8,6 +8,7 @@
 #include <limits>
 
 #include "Common/Align.h"
+#include "Common/Assert.h"
 #include "Common/CommonTypes.h"
 #include "DiscIO/Blob.h"
 #include "DiscIO/VolumeWii.h"

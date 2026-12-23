@@ -10,8 +10,8 @@
 #include <retro_miscellaneous.h>
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/Memmap.h"
@@ -95,12 +95,12 @@ struct DeviceEntry
 #pragma pack(pop)
 }  // namespace
 
-void USBV5ResourceManager::DoState(PointerWrap& p)
+void USBV5ResourceManager::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_has_pending_changes);
-  p.Do(m_devicechange_hook_address);
+  pointer_wrap_do_bool(p, &m_has_pending_changes);
+  POINTER_WRAP_DO(p, m_devicechange_hook_address);
 
-  p.Do(m_usbv5_devices);
+  POINTER_WRAP_DO(p, m_usbv5_devices);
   USBHost::DoState(p);
 }
 

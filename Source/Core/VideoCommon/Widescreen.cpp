@@ -3,8 +3,8 @@
 
 #include "VideoCommon/Widescreen.h"
 
-#include "Common/ChunkFile.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Core/Config/SYSCONFSettings.h"
 #include "Core/System.h"
 
@@ -167,11 +167,11 @@ void WidescreenManager::UpdateWidescreenHeuristic()
     m_is_game_widescreen = is_game_widescreen;
 }
 
-void WidescreenManager::DoState(PointerWrap& p)
+void WidescreenManager::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_is_game_widescreen);
+  pointer_wrap_do_bool(p, &m_is_game_widescreen);
 
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     bool overridden_widescreen;
 

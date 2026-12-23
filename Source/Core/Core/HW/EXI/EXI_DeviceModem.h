@@ -9,8 +9,7 @@
 
 #include <retro_spsc.h>
 
-
-class PointerWrap;
+struct pointer_wrap;
 
 namespace ExpansionInterface
 {
@@ -46,7 +45,7 @@ public:
   u32 ImmRead(u32 size);
   void DMAWrite(u32 addr, u32 size);
   void DMARead(u32 addr, u32 size);
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
 private:
   // Note: The names in these enums are based on reverse-engineering of PSO and

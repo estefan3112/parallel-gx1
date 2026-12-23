@@ -7,14 +7,16 @@
 #include <math.h>
 #include <string.h>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Common/Matrix.h"
+#include "Common/PointerWrap.h"
+#include "Core/System.h"
 #include "VideoCommon/BPFunctions.h"
 #include "VideoCommon/BPMemory.h"
 #include "VideoCommon/CPMemory.h"
 #include "VideoCommon/FramebufferManager.h"
+#include "VideoCommon/GeometryShaderManager.h"
 #include "VideoCommon/GraphicsModSystem/Runtime/GraphicsModActionData.h"
 #include "VideoCommon/GraphicsModSystem/Runtime/GraphicsModManager.h"
 #include "VideoCommon/VertexManagerBase.h"
@@ -22,8 +24,6 @@
 #include "VideoCommon/VideoConfig.h"
 #include "VideoCommon/XFMemory.h"
 #include "VideoCommon/XFStateManager.h"
-#include "Core/System.h"
-#include "VideoCommon/GeometryShaderManager.h"
 
 // The identity view, unit scales and a 4:3 display; the rest zero
 libretro_vr_camera_t g_libretro_vr_camera = {
@@ -561,7 +561,7 @@ void vsm_transform_to_clip_space(const vertex_shader_manager_t* vsm, const float
 
 /* Savestates carry a free look camera after the projection: written as one
  * at rest, its six-axis kind, and read past whichever kind was saved. */
-static void DoCameraState(PointerWrap& p)
+static void DoCameraState(pointer_wrap_t* p)
 {
   bool present = true;
   int kind = 0;
@@ -569,44 +569,44 @@ static void DoCameraState(PointerWrap& p)
   float fov_x = 1.0f;
   float fov_y = 1.0f;
 
-  p.Do(present);
+  pointer_wrap_do_bool(p, &present);
   if (!present)
     return;
-  p.Do(kind);
-  p.Do(speed);
-  p.Do(fov_x);
-  p.Do(fov_y);
+  POINTER_WRAP_DO(p, kind);
+  POINTER_WRAP_DO(p, speed);
+  POINTER_WRAP_DO(p, fov_x);
+  POINTER_WRAP_DO(p, fov_y);
   if (kind == 1 || kind == 2)
   {
     common_vec3_t rotation{};
     common_quat_t rotate_quat = common_quat_identity();
-    p.Do(rotation);
-    p.Do(rotate_quat);
+    POINTER_WRAP_DO(p, rotation);
+    POINTER_WRAP_DO(p, rotate_quat);
     if (kind == 1)
     {
       common_vec3_t position{};
-      p.Do(position);
+      POINTER_WRAP_DO(p, position);
     }
     else
     {
       float distance = 0.0f;
-      p.Do(distance);
+      POINTER_WRAP_DO(p, distance);
     }
   }
   else
   {
     common_mat44_t view = common_mat44_identity();
-    p.Do(view);
+    POINTER_WRAP_DO(p, view);
   }
 }
 
-void vsm_do_state(vertex_shader_manager_t* vsm, PointerWrap& p)
+void vsm_do_state(vertex_shader_manager_t* vsm, pointer_wrap_t* p)
 {
-  p.DoArray(vsm->projection_matrix);
+  pointer_wrap_do(p, vsm->projection_matrix, sizeof(vsm->projection_matrix));
   DoCameraState(p);
 
-  p.Do(vsm->constants);
+  POINTER_WRAP_DO(p, vsm->constants);
 
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
     vsm->dirty = true;
 }

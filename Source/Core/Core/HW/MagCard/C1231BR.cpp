@@ -8,6 +8,8 @@
 
 #include "Core/HW/MagCard/C1231BR.h"
 
+#include "Common/Logging/Log.h"
+
 namespace MagCard
 {
 
@@ -67,11 +69,11 @@ u8 C1231BR::GetPositionValue()
          POSITION_VALUES[u8(m_status.r)];
 }
 
-void C1231BR::DoState(PointerWrap& p)
+void C1231BR::DoState(pointer_wrap_t* p)
 {
   MagneticCardReader::DoState(p);
 
-  p.Do(m_is_shutter_open);
+  pointer_wrap_do_bool(p, &m_is_shutter_open);
 }
 
 bool C1231BR::IsReadyForCard()

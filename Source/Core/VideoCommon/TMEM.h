@@ -5,8 +5,8 @@
 #pragma once
 
 #include "Common/BitUtils.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
+#include "Common/PointerWrap.h"
 
 #include "VideoCommon/BPMemory.h"
 
@@ -21,6 +21,6 @@ bool IsCached(u32 unit);
 bool IsValid(u32 unit);
 
 void Init();
-void DoState(PointerWrap& p);
+void DoState(struct pointer_wrap* p);
 
 }  // namespace TMEM

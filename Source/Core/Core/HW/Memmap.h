@@ -12,7 +12,7 @@
 #include "Core/PowerPC/MMU.h"
 
 // Global declarations
-class PointerWrap;
+struct pointer_wrap;
 namespace Core
 {
 class System;
@@ -201,7 +201,7 @@ void mem_init(memory_manager_t* mem);
 void mem_shutdown(memory_manager_t* mem);
 bool mem_init_fastmem_arena(memory_manager_t* mem);
 void mem_shutdown_fastmem_arena(memory_manager_t* mem);
-void mem_do_state(memory_manager_t* mem, PointerWrap& p);
+void mem_do_state(memory_manager_t* mem, struct pointer_wrap* p);
 
 void mem_update_dbat_mappings(memory_manager_t* mem, const PowerPC::BatTable& dbat_table);
 void mem_add_page_table_mapping(memory_manager_t* mem, u32 logical_address, u32 translated_address,

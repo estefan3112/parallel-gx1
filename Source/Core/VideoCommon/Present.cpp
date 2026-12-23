@@ -6,7 +6,7 @@
 
 #include <retro_miscellaneous.h>
 
-#include "Common/ChunkFile.h"
+#include "Common/PointerWrap.h"
 #include "Core/Config/GraphicsSettings.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/CoreTiming.h"
@@ -970,17 +970,17 @@ void Presenter::ReleaseHandedEntry()
   m_handed_entry.reset();
 }
 
-void Presenter::DoState(PointerWrap& p)
+void Presenter::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_frame_count);
-  p.Do(m_last_xfb_ticks);
-  p.Do(m_last_xfb_addr);
-  p.Do(m_last_xfb_width);
-  p.Do(m_last_xfb_stride);
-  p.Do(m_last_xfb_height);
+  POINTER_WRAP_DO(p, m_frame_count);
+  POINTER_WRAP_DO(p, m_last_xfb_ticks);
+  POINTER_WRAP_DO(p, m_last_xfb_addr);
+  POINTER_WRAP_DO(p, m_last_xfb_width);
+  POINTER_WRAP_DO(p, m_last_xfb_stride);
+  POINTER_WRAP_DO(p, m_last_xfb_height);
 
   // If we're loading and there is a last XFB, re-display it.
-  if (p.IsReadMode() && m_last_xfb_stride != 0)
+  if (pointer_wrap_is_read(p) && m_last_xfb_stride != 0)
   {
     // This technically counts as the end of the frame
     GetVideoEvents().after_frame_event.Trigger(Core::System::GetInstance());

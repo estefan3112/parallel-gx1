@@ -3,9 +3,9 @@
 
 #include "Core/HW/DSPHLE/UCodes/CARD.h"
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Core/HW/DSP.h"
 #include "Core/HW/DSPHLE/DSPHLE.h"
 #include "Core/HW/DSPHLE/UCodes/UCodes.h"
@@ -47,9 +47,9 @@ void CARDUCode::HandleMail(u32 mail)
   dsp_hle_set_ucode(m_dsphle, UCODE_ROM);
 }
 
-void CARDUCode::DoState(PointerWrap& p)
+void CARDUCode::DoState(pointer_wrap_t* p)
 {
   DoStateShared(p);
-  p.Do(m_state);
+  POINTER_WRAP_DO(p, m_state);
 }
 }  // namespace DSP::HLE

@@ -121,7 +121,7 @@ NetIPTopDevice::~NetIPTopDevice()
   common_socket_context_free(&m_socket_context);
 }
 
-void NetIPTopDevice::DoState(PointerWrap& p)
+void NetIPTopDevice::DoState(pointer_wrap_t* p)
 {
   Device::DoState(p);
 }

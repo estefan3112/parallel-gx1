@@ -11,7 +11,7 @@
 #include "Core/IOS/USB/Common.h"
 #include "Core/IOS/USB/Host.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 // Used by late USB interfaces for /dev/usb/ven and /dev/usb/hid (since IOS57 which
 // reorganised the USB modules in IOS).
@@ -67,7 +67,7 @@ public:
   IPCReply IOCtl(const IOCtlRequest& request) override = 0;
   IPCReply IOCtlV(const IOCtlVRequest& request) override = 0;
 
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
 protected:
   struct USBV5Device;

@@ -171,13 +171,13 @@ ResultCode FileSystem::CreateFullPath(Uid uid, Gid gid, const char* path, FileAt
 }
 
 // Names are saved as strings were: their length, then their characters.
-static bool DoStateName(PointerWrap& p, char (&name)[MaxFilenameLength + 1])
+static bool DoStateName(pointer_wrap_t* p, char (&name)[MaxFilenameLength + 1])
 {
   u32 length = static_cast<u32>(std::strlen(name));
-  p.Do(length);
+  POINTER_WRAP_DO(p, length);
   if (length > MaxFilenameLength)
     return false;
-  p.DoArray(name, length);
+  pointer_wrap_do(p, name, length);
   name[length] = '\0';
   return true;
 }
@@ -194,25 +194,25 @@ static bool BuildChildPath(const char* directory_path, const char* name,
   return true;
 }
 
-void FileSystem::DoStateRead(PointerWrap& p, const char* directory_path, u8* buffer)
+void FileSystem::DoStateRead(pointer_wrap_t* p, const char* directory_path, u8* buffer)
 {
   const ResultCode delete_result = Delete(0, 0, directory_path);
   if (delete_result != ResultCode::Success && delete_result != ResultCode::NotFound)
   {
     ERROR_LOG(IOS_FS, "DoStateRead failed to call Delete for %s: %u", directory_path,
               static_cast<unsigned>(delete_result));
-    p.SetVerifyMode();
+    p->mode = POINTER_WRAP_VERIFY;
     return;
   }
 
   Metadata metadata{};
-  p.Do(metadata.uid);
-  p.Do(metadata.gid);
-  p.Do(metadata.attribute);
-  p.Do(metadata.modes);
-  p.Do(metadata.is_file);
-  p.Do(metadata.size);
-  p.Do(metadata.fst_index);
+  POINTER_WRAP_DO(p, metadata.uid);
+  POINTER_WRAP_DO(p, metadata.gid);
+  POINTER_WRAP_DO(p, metadata.attribute);
+  POINTER_WRAP_DO(p, metadata.modes);
+  pointer_wrap_do_bool(p, &metadata.is_file);
+  POINTER_WRAP_DO(p, metadata.size);
+  POINTER_WRAP_DO(p, metadata.fst_index);
 
   // UID 0 is used to avoid AccessDenied.
   const ResultCode create_directory_result =
@@ -221,7 +221,7 @@ void FileSystem::DoStateRead(PointerWrap& p, const char* directory_path, u8* buf
   {
     ERROR_LOG(IOS_FS, "DoStateRead failed to call CreateDirectory for %s: %u", directory_path,
               static_cast<unsigned>(create_directory_result));
-    p.SetVerifyMode();
+    p->mode = POINTER_WRAP_VERIFY;
     return;
   }
 
@@ -232,22 +232,22 @@ void FileSystem::DoStateRead(PointerWrap& p, const char* directory_path, u8* buf
   {
     ERROR_LOG(IOS_FS, "DoStateRead failed to call SetMetadata for %s: %u", directory_path,
               static_cast<unsigned>(set_metadata_result));
-    p.SetVerifyMode();
+    p->mode = POINTER_WRAP_VERIFY;
     return;
   }
 
   // Now restore from the stream
   u32 child_count = 0;
-  p.Do(child_count);
-  for (u32 child = 0; child < child_count && p.IsReadMode(); child++)
+  POINTER_WRAP_DO(p, child_count);
+  for (u32 child = 0; child < child_count && pointer_wrap_is_read(p); child++)
   {
     Metadata child_metadata;
     char child_name[MaxFilenameLength + 1] = "";
     char child_path[MaxPathLength + 1];
-    p.Do(child_metadata);
+    POINTER_WRAP_DO(p, child_metadata);
     if (!DoStateName(p, child_name) || !BuildChildPath(directory_path, child_name, child_path))
     {
-      p.SetVerifyMode();
+      p->mode = POINTER_WRAP_VERIFY;
       break;
     }
 
@@ -260,7 +260,7 @@ void FileSystem::DoStateRead(PointerWrap& p, const char* directory_path, u8* buf
       {
         ERROR_LOG(IOS_FS, "DoStateRead failed to call CreateFile for %s: %u", child_path,
                   static_cast<unsigned>(create_file_result));
-        p.SetVerifyMode();
+        p->mode = POINTER_WRAP_VERIFY;
         continue;
       }
 
@@ -272,7 +272,7 @@ void FileSystem::DoStateRead(PointerWrap& p, const char* directory_path, u8* buf
       {
         ERROR_LOG(IOS_FS, "DoStateRead failed to call SetMetadata for %s: %u", child_path,
                   static_cast<unsigned>(child_metadata_result));
-        p.SetVerifyMode();
+        p->mode = POINTER_WRAP_VERIFY;
         continue;
       }
 
@@ -281,7 +281,7 @@ void FileSystem::DoStateRead(PointerWrap& p, const char* directory_path, u8* buf
       {
         ERROR_LOG(IOS_FS, "DoStateRead failed to call OpenFile for %s: %u", child_path,
                   static_cast<unsigned>(handle.GetError()));
-        p.SetVerifyMode();
+        p->mode = POINTER_WRAP_VERIFY;
         continue;
       }
 
@@ -289,7 +289,7 @@ void FileSystem::DoStateRead(PointerWrap& p, const char* directory_path, u8* buf
       while (i < child_metadata.size)
       {
         const u32 bytes_to_write = std::min(child_metadata.size - i, STATE_CHUNK_SIZE);
-        p.DoArray(buffer, bytes_to_write);
+        pointer_wrap_do(p, buffer, bytes_to_write);
 
         u32 written = 0;
         const ResultCode write_result =
@@ -298,14 +298,14 @@ void FileSystem::DoStateRead(PointerWrap& p, const char* directory_path, u8* buf
         {
           ERROR_LOG(IOS_FS, "DoStateRead failed to call Write for %s: %u", child_path,
                     static_cast<unsigned>(write_result));
-          p.SetVerifyMode();
+          p->mode = POINTER_WRAP_VERIFY;
           break;
         }
         if (written != bytes_to_write)
         {
           ERROR_LOG(IOS_FS, "DoStateRead tried to write %s bytes to %u but wrote %" PRIu64 " bytes",
                     child_path, bytes_to_write, (u64)written);
-          p.SetVerifyMode();
+          p->mode = POINTER_WRAP_VERIFY;
           break;
         }
 
@@ -319,7 +319,7 @@ void FileSystem::DoStateRead(PointerWrap& p, const char* directory_path, u8* buf
   }
 }
 
-void FileSystem::DoStateWriteOrMeasure(PointerWrap& p, const char* directory_path, u8* buffer)
+void FileSystem::DoStateWriteOrMeasure(pointer_wrap_t* p, const char* directory_path, u8* buffer)
 {
   Metadata metadata;
   const ResultCode metadata_result = GetMetadata(0, 0, directory_path, &metadata);
@@ -327,16 +327,16 @@ void FileSystem::DoStateWriteOrMeasure(PointerWrap& p, const char* directory_pat
   {
     ERROR_LOG(IOS_FS, "DoStateWriteOrMeasure failed to call GetMetadata for %s: %u", directory_path,
               static_cast<unsigned>(metadata_result));
-    p.SetVerifyMode();
+    p->mode = POINTER_WRAP_VERIFY;
     return;
   }
-  p.Do(metadata.uid);
-  p.Do(metadata.gid);
-  p.Do(metadata.attribute);
-  p.Do(metadata.modes);
-  p.Do(metadata.is_file);
-  p.Do(metadata.size);
-  p.Do(metadata.fst_index);
+  POINTER_WRAP_DO(p, metadata.uid);
+  POINTER_WRAP_DO(p, metadata.gid);
+  POINTER_WRAP_DO(p, metadata.attribute);
+  POINTER_WRAP_DO(p, metadata.modes);
+  pointer_wrap_do_bool(p, &metadata.is_file);
+  POINTER_WRAP_DO(p, metadata.size);
+  POINTER_WRAP_DO(p, metadata.fst_index);
 
   DirectoryList children;
   const ResultCode list_result = ReadDirectory(0, 0, directory_path, &children);
@@ -344,19 +344,19 @@ void FileSystem::DoStateWriteOrMeasure(PointerWrap& p, const char* directory_pat
   {
     ERROR_LOG(IOS_FS, "DoStateWriteOrMeasure failed to call ReadDirectory for %s: %u",
               directory_path, static_cast<unsigned>(list_result));
-    p.SetVerifyMode();
+    p->mode = POINTER_WRAP_VERIFY;
     return;
   }
 
   u32 child_count = children.count;
-  p.Do(child_count);
+  POINTER_WRAP_DO(p, child_count);
   for (u32 child = 0; child < child_count; child++)
   {
     char child_path[MaxPathLength + 1];
     char* const child_name = children.names[child];
     if (!BuildChildPath(directory_path, child_name, child_path))
     {
-      p.SetVerifyMode();
+      p->mode = POINTER_WRAP_VERIFY;
       continue;
     }
 
@@ -366,11 +366,11 @@ void FileSystem::DoStateWriteOrMeasure(PointerWrap& p, const char* directory_pat
     {
       ERROR_LOG(IOS_FS, "DoStateWriteOrMeasure failed to call GetMetadata for %s: %u", child_name,
                 static_cast<unsigned>(child_result));
-      p.SetVerifyMode();
+      p->mode = POINTER_WRAP_VERIFY;
       continue;
     }
 
-    p.Do(child_metadata);
+    POINTER_WRAP_DO(p, child_metadata);
     DoStateName(p, children.names[child]);
 
     if (child_metadata.is_file)
@@ -380,7 +380,7 @@ void FileSystem::DoStateWriteOrMeasure(PointerWrap& p, const char* directory_pat
       {
         ERROR_LOG(IOS_FS, "DoStateWriteOrMeasure failed to call OpenFile for %s: %u", child_name,
                   static_cast<unsigned>(handle.GetError()));
-        p.SetVerifyMode();
+        p->mode = POINTER_WRAP_VERIFY;
         continue;
       }
 
@@ -395,7 +395,7 @@ void FileSystem::DoStateWriteOrMeasure(PointerWrap& p, const char* directory_pat
         {
           ERROR_LOG(IOS_FS, "DoStateWriteOrMeasure failed to call Read for %s: %u", child_name,
                     static_cast<unsigned>(read_result));
-          p.SetVerifyMode();
+          p->mode = POINTER_WRAP_VERIFY;
           break;
         }
         if (read != bytes_to_read)
@@ -404,11 +404,11 @@ void FileSystem::DoStateWriteOrMeasure(PointerWrap& p, const char* directory_pat
                     "DoStateWriteOrMeasure tried to read %s bytes from %u but got %" PRIu64
                     " bytes",
                     child_name, bytes_to_read, (u64)read);
-          p.SetVerifyMode();
+          p->mode = POINTER_WRAP_VERIFY;
           break;
         }
 
-        p.DoArray(buffer, bytes_to_read);
+        pointer_wrap_do(p, buffer, bytes_to_read);
         i += bytes_to_read;
       }
     }

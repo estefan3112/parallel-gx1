@@ -4,9 +4,9 @@
 #include "Core/HW/DSPHLE/UCodes/GBA.h"
 
 #include "Common/Align.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Core/HW/DSP.h"
 #include "Core/HW/DSPHLE/DSPHLE.h"
 #include "Core/HW/DSPHLE/MailHandler.h"
@@ -146,9 +146,9 @@ void GBAUCode::HandleMail(u32 mail)
   }
 }
 
-void GBAUCode::DoState(PointerWrap& p)
+void GBAUCode::DoState(pointer_wrap_t* p)
 {
   DoStateShared(p);
-  p.Do(m_mail_state);
+  POINTER_WRAP_DO(p, m_mail_state);
 }
 }  // namespace DSP::HLE

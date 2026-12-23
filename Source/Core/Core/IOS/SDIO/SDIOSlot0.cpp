@@ -7,10 +7,10 @@
 #include <retro_miscellaneous.h>
 #include <vector>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/SDCardUtil.h"
 
 #include "Core/CPUThreadConfigCallback.h"
@@ -51,19 +51,19 @@ void SDIOSlot0Device::RefreshConfig()
   }
 }
 
-void SDIOSlot0Device::DoState(PointerWrap& p)
+void SDIOSlot0Device::DoState(pointer_wrap_t* p)
 {
   Device::DoState(p);
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     OpenInternal();
   }
-  p.Do(m_status);
-  p.Do(m_block_length);
-  p.Do(m_bus_width);
-  p.Do(m_registers);
-  p.Do(m_protocol);
-  p.Do(m_sdhc_supported);
+  POINTER_WRAP_DO(p, m_status);
+  POINTER_WRAP_DO(p, m_block_length);
+  POINTER_WRAP_DO(p, m_bus_width);
+  POINTER_WRAP_DO(p, m_registers);
+  POINTER_WRAP_DO(p, m_protocol);
+  pointer_wrap_do_bool(p, &m_sdhc_supported);
 }
 
 void SDIOSlot0Device::EventNotify()

@@ -9,7 +9,7 @@
 #include "Common/CommonTypes.h"
 #include "Core/IOS/Device.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace IOS::HLE
 {
@@ -23,7 +23,7 @@ public:
   IPCReply Close(u32 fd) override;
   IPCReply IOCtl(const IOCtlRequest& request) override;
   IPCReply IOCtlV(const IOCtlVRequest& request) override;
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
 private:
   OH0* m_oh0 = nullptr;  // a static device, which outlives the descriptors' devices

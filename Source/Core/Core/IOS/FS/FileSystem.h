@@ -12,7 +12,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/RFile.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace IOS::HLE
 {
@@ -223,7 +223,7 @@ public:
   explicit FileSystem(const char* root_path);
   ~FileSystem();
 
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   /// Format the file system.
   ResultCode Format(Uid uid);
@@ -283,8 +283,8 @@ public:
 protected:
   /// Savestated files go through a buffer of this size, given to the directory walks below.
   static constexpr u32 STATE_CHUNK_SIZE = 65536;
-  void DoStateWriteOrMeasure(PointerWrap& p, const char* directory_path, u8* buffer);
-  void DoStateRead(PointerWrap& p, const char* directory_path, u8* buffer);
+  void DoStateWriteOrMeasure(struct pointer_wrap* p, const char* directory_path, u8* buffer);
+  void DoStateRead(struct pointer_wrap* p, const char* directory_path, u8* buffer);
 
 private:
   struct FstEntry

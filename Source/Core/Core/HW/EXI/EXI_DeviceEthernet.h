@@ -20,7 +20,7 @@
 #include "Core/HW/EXI/BBA/TAPServerConnection.h"
 #include "Core/HW/EXI/EXI_Device.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace ExpansionInterface
 {
@@ -225,7 +225,7 @@ public:
   u32 ImmRead(u32 size);
   void DMAWrite(u32 addr, u32 size);
   void DMARead(u32 addr, u32 size);
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
 private:
   struct

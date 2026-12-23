@@ -26,7 +26,7 @@ public:
   int TransferInterval();
   DataResponse GetData(u32& hi, u32& low);
   void SendCommand(u32 command, u8 poll);
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
   void OnEvent(u64 userdata, s64 cycles_late);
 
 private:

@@ -7,9 +7,9 @@
 #include <cmath>
 #include <cstring>
 
-#include "Common/ChunkFile.h"
 #include "Common/MathUtil.h"
 #include "Common/Matrix.h"
+#include "Common/PointerWrap.h"
 
 namespace WiimoteEmu
 {
@@ -20,9 +20,9 @@ void CameraLogic::Reset()
   m_is_enabled = false;
 }
 
-void CameraLogic::DoState(PointerWrap& p)
+void CameraLogic::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_reg_data);
+  POINTER_WRAP_DO(p, m_reg_data);
 
   // FYI: m_is_enabled is handled elsewhere.
 }

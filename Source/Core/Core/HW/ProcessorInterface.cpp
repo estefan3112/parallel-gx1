@@ -4,9 +4,9 @@
 #include "Core/HW/ProcessorInterface.h"
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/DVD/DVDInterface.h"
@@ -48,18 +48,18 @@ void pi_construct(processor_interface_t* pi, Core::System* system)
   pi->event_type_ios_notify_power_button = NULL;
 }
 
-void pi_do_state(processor_interface_t* pi, PointerWrap& p)
+void pi_do_state(processor_interface_t* pi, pointer_wrap_t* p)
 {
-  p.Do(pi->interrupt_mask);
-  p.Do(pi->interrupt_cause);
-  p.Do(pi->fifo_cpu_base);
-  p.Do(pi->fifo_cpu_end);
-  p.Do(pi->fifo_cpu_write_pointer);
-  p.Do(pi->error_cause);
-  p.Do(pi->error_address);
-  p.Do(pi->reset_code);
-  p.Do(pi->unknown);
-  p.Do(pi->flipper_bus_strength);
+  POINTER_WRAP_DO(p, pi->interrupt_mask);
+  POINTER_WRAP_DO(p, pi->interrupt_cause);
+  POINTER_WRAP_DO(p, pi->fifo_cpu_base);
+  POINTER_WRAP_DO(p, pi->fifo_cpu_end);
+  POINTER_WRAP_DO(p, pi->fifo_cpu_write_pointer);
+  POINTER_WRAP_DO(p, pi->error_cause);
+  POINTER_WRAP_DO(p, pi->error_address);
+  POINTER_WRAP_DO(p, pi->reset_code);
+  POINTER_WRAP_DO(p, pi->unknown);
+  POINTER_WRAP_DO(p, pi->flipper_bus_strength);
 }
 
 void pi_init(processor_interface_t* pi)

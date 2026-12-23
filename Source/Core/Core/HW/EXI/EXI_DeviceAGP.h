@@ -8,7 +8,7 @@
 
 #include "Core/HW/EXI/EXI_Device.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace ExpansionInterface
 {
@@ -25,7 +25,7 @@ public:
   bool IsPresent() const { return true; }
   void ImmWrite(u32 _uData, u32 _uSize);
   u32 ImmRead(u32 _uSize);
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
 private:
   enum

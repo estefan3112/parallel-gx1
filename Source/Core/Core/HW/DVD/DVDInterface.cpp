@@ -13,10 +13,10 @@
 #include "AudioCommon/FieldAudio.h"
 
 #include "Common/Align.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/Config/MainSettings.h"
 #include "Core/Config/SessionSettings.h"
@@ -150,43 +150,43 @@ void dvdi_destroy(dvd_interface_t* dvdi)
 
 static u64 PackFinishExecutingCommandUserdata(ReplyType reply_type, DIInterruptType interrupt_type);
 
-void dvdi_do_state(dvd_interface_t* dvdi, PointerWrap& p)
+void dvdi_do_state(dvd_interface_t* dvdi, pointer_wrap_t* p)
 {
-  p.Do(dvdi->DISR);
-  p.Do(dvdi->DICVR);
-  p.DoArray(dvdi->DICMDBUF);
-  p.Do(dvdi->DIMAR);
-  p.Do(dvdi->DILENGTH);
-  p.Do(dvdi->DICR);
-  p.Do(dvdi->DIIMMBUF);
-  p.Do(dvdi->DICFG);
+  POINTER_WRAP_DO(p, dvdi->DISR);
+  POINTER_WRAP_DO(p, dvdi->DICVR);
+  pointer_wrap_do(p, dvdi->DICMDBUF, sizeof(dvdi->DICMDBUF));
+  POINTER_WRAP_DO(p, dvdi->DIMAR);
+  POINTER_WRAP_DO(p, dvdi->DILENGTH);
+  POINTER_WRAP_DO(p, dvdi->DICR);
+  POINTER_WRAP_DO(p, dvdi->DIIMMBUF);
+  POINTER_WRAP_DO(p, dvdi->DICFG);
 
-  p.Do(dvdi->stream);
-  p.Do(dvdi->stop_at_track_end);
-  p.Do(dvdi->audio_position);
-  p.Do(dvdi->current_start);
-  p.Do(dvdi->current_length);
-  p.Do(dvdi->next_start);
-  p.Do(dvdi->next_length);
-  p.Do(dvdi->pending_blocks);
-  p.Do(dvdi->enable_dtk);
-  p.Do(dvdi->dtk_buffer_length);
+  pointer_wrap_do_bool(p, &dvdi->stream);
+  pointer_wrap_do_bool(p, &dvdi->stop_at_track_end);
+  POINTER_WRAP_DO(p, dvdi->audio_position);
+  POINTER_WRAP_DO(p, dvdi->current_start);
+  POINTER_WRAP_DO(p, dvdi->current_length);
+  POINTER_WRAP_DO(p, dvdi->next_start);
+  POINTER_WRAP_DO(p, dvdi->next_length);
+  POINTER_WRAP_DO(p, dvdi->pending_blocks);
+  pointer_wrap_do_bool(p, &dvdi->enable_dtk);
+  POINTER_WRAP_DO(p, dvdi->dtk_buffer_length);
 
-  p.Do(dvdi->drive_state);
-  p.Do(dvdi->error_code);
+  POINTER_WRAP_DO(p, dvdi->drive_state);
+  POINTER_WRAP_DO(p, dvdi->error_code);
 
-  p.Do(dvdi->read_buffer_start_time);
-  p.Do(dvdi->read_buffer_end_time);
-  p.Do(dvdi->read_buffer_start_offset);
-  p.Do(dvdi->read_buffer_end_offset);
+  POINTER_WRAP_DO(p, dvdi->read_buffer_start_time);
+  POINTER_WRAP_DO(p, dvdi->read_buffer_end_time);
+  POINTER_WRAP_DO(p, dvdi->read_buffer_start_offset);
+  POINTER_WRAP_DO(p, dvdi->read_buffer_end_offset);
 
   // As a string was: its length, then its characters.
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     u32 path_length = 0;
-    const u8* const path = p.DoExternal(path_length);
+    const u8* const path = pointer_wrap_do_external(p, &path_length);
     path_list_clear(&dvdi->disc_path_to_insert);
-    if (p.IsReadMode() && path_length)
+    if (pointer_wrap_is_read(p) && path_length)
     {
       path_list_add_len(&dvdi->disc_path_to_insert, reinterpret_cast<const char*>(path),
                         path_length);
@@ -197,22 +197,22 @@ void dvdi_do_state(dvd_interface_t* dvdi, PointerWrap& p)
     const char* const path =
         dvdi->disc_path_to_insert.count ? path_list_get(&dvdi->disc_path_to_insert, 0) : "";
     u32 path_length = static_cast<u32>(std::strlen(path));
-    p.Do(path_length);
+    POINTER_WRAP_DO(p, path_length);
     // Only read from when writing or measuring
-    p.DoArray(const_cast<char*>(path), path_length);
+    pointer_wrap_do(p, const_cast<char*>(path), path_length);
   }
 
   dvdt_do_state(&dvdi->system->GetDVDThread(), p);
 
-  p.Do(dvdi->adpcm_decoder.histl1);
-  p.Do(dvdi->adpcm_decoder.histl2);
-  p.Do(dvdi->adpcm_decoder.histr1);
-  p.Do(dvdi->adpcm_decoder.histr2);
+  POINTER_WRAP_DO(p, dvdi->adpcm_decoder.histl1);
+  POINTER_WRAP_DO(p, dvdi->adpcm_decoder.histl2);
+  POINTER_WRAP_DO(p, dvdi->adpcm_decoder.histr1);
+  POINTER_WRAP_DO(p, dvdi->adpcm_decoder.histr2);
 
   if (dvdi->system->IsTriforce())
   {
     AMMediaboard::DoState(p);
-    p.DoMarker("AMMediaboard");
+    pointer_wrap_do_marker(p, "AMMediaboard");
   }
 }
 

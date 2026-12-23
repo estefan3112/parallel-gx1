@@ -7,7 +7,7 @@
 #include "Core/IOS/Device.h"
 #include "Core/IOS/IOS.h"
 
-class PointerWrap;
+struct pointer_wrap;
 class SysConf;
 
 namespace IOS::HLE

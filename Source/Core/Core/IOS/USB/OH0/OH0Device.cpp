@@ -5,7 +5,7 @@
 
 #include <cstdlib>
 
-#include "Common/ChunkFile.h"
+#include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 #include "Core/IOS/IOS.h"
 #include "Core/IOS/USB/OH0/OH0.h"
@@ -46,13 +46,13 @@ OH0Device::OH0Device(EmulationKernel& ios, const char* name)
     GetVidPidFromDevicePath(name, m_vid, m_pid);
 }
 
-void OH0Device::DoState(PointerWrap& p)
+void OH0Device::DoState(pointer_wrap_t* p)
 {
   m_oh0 = static_cast<OH0*>(GetEmulationKernel().GetDeviceByName("/dev/usb/oh0"));
   Device::DoState(p);
-  p.Do(m_vid);
-  p.Do(m_pid);
-  p.Do(m_device_id);
+  POINTER_WRAP_DO(p, m_vid);
+  POINTER_WRAP_DO(p, m_pid);
+  POINTER_WRAP_DO(p, m_device_id);
 }
 
 IPCReply OH0Device::Open(const OpenRequest& request)

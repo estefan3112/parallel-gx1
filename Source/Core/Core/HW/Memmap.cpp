@@ -15,11 +15,11 @@
 #include <memory>
 #include <tuple>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Common/MemArena.h"
 #include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/ConfigManager.h"
@@ -690,7 +690,7 @@ void mem_remove_all_page_table_mappings(memory_manager_t* mem)
   }
 }
 
-void mem_do_state(memory_manager_t* mem, PointerWrap& p)
+void mem_do_state(memory_manager_t* mem, pointer_wrap_t* p)
 {
   const u32 current_ram_size = mem->ram_size;
   const u32 current_l1_cache_size = mem->l1_cache_size;
@@ -706,12 +706,12 @@ void mem_do_state(memory_manager_t* mem, PointerWrap& p)
   bool state_have_exram = current_have_exram;
   u32 state_exram_size = current_exram_size;
 
-  p.Do(state_ram_size);
-  p.Do(state_l1_cache_size);
-  p.Do(state_have_fake_vmem);
-  p.Do(state_fake_vmem_size);
-  p.Do(state_have_exram);
-  p.Do(state_exram_size);
+  POINTER_WRAP_DO(p, state_ram_size);
+  POINTER_WRAP_DO(p, state_l1_cache_size);
+  pointer_wrap_do_bool(p, &state_have_fake_vmem);
+  POINTER_WRAP_DO(p, state_fake_vmem_size);
+  pointer_wrap_do_bool(p, &state_have_exram);
+  POINTER_WRAP_DO(p, state_exram_size);
 
   // If we're loading a savestate and any of the above differs between the savestate and the current
   // state, cancel the load. This is technically possible to support but would require a bunch of
@@ -723,19 +723,19 @@ void mem_do_state(memory_manager_t* mem, PointerWrap& p)
   {
     Core::DisplayMessage("State is incompatible with current memory settings (MMU and/or memory "
                          "overrides). Aborting load state.");
-    p.SetVerifyMode();
+    p->mode = POINTER_WRAP_VERIFY;
     return;
   }
 
-  p.DoArray(mem->ram, current_ram_size);
-  p.DoArray(mem->l1_cache, current_l1_cache_size);
-  p.DoMarker("Memory RAM");
+  pointer_wrap_do(p, mem->ram, current_ram_size);
+  pointer_wrap_do(p, mem->l1_cache, current_l1_cache_size);
+  pointer_wrap_do_marker(p, "Memory RAM");
   if (current_have_fake_vmem)
-    p.DoArray(mem->fake_vmem, current_fake_vmem_size);
-  p.DoMarker("Memory FakeVMEM");
+    pointer_wrap_do(p, mem->fake_vmem, current_fake_vmem_size);
+  pointer_wrap_do_marker(p, "Memory FakeVMEM");
   if (current_have_exram)
-    p.DoArray(mem->exram, current_exram_size);
-  p.DoMarker("Memory EXRAM");
+    pointer_wrap_do(p, mem->exram, current_exram_size);
+  pointer_wrap_do_marker(p, "Memory EXRAM");
 }
 
 void mem_shutdown(memory_manager_t* mem)

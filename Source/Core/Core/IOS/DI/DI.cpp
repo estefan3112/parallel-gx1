@@ -7,10 +7,10 @@
 #include <memory>
 #include <vector>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Core/Config/SessionSettings.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/DVD/DVDInterface.h"
@@ -58,17 +58,17 @@ DIDevice::~DIDevice()
   u32_deque_free(&m_commands_to_execute);
 }
 
-void DIDevice::DoState(PointerWrap& p)
+void DIDevice::DoState(pointer_wrap_t* p)
 {
   Device::DoState(p);
   DO_RETRO_DEQUE(p, u32_deque, &m_commands_to_execute);
   // Same layout as the std::optional this replaced: a presence flag, then the command if present.
-  p.Do(m_has_executing_command);
+  pointer_wrap_do_bool(p, &m_has_executing_command);
   if (m_has_executing_command)
-    p.Do(m_executing_command);
-  p.Do(m_current_partition);
-  p.Do(m_has_initialized);
-  p.Do(m_last_length);
+    POINTER_WRAP_DO(p, m_executing_command);
+  POINTER_WRAP_DO(p, m_current_partition);
+  pointer_wrap_do_bool(p, &m_has_initialized);
+  POINTER_WRAP_DO(p, m_last_length);
 }
 
 IPCReply DIDevice::Open(const OpenRequest& request)

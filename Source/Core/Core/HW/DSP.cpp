@@ -27,9 +27,9 @@
 
 #include "AudioCommon/FieldAudio.h"
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/MemoryUtil.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 
 #include "Core/CoreTiming.h"
@@ -101,17 +101,17 @@ void dspi_destroy(dsp_interface_t* dspi)
   dsp_emu_destroy(dspi->dsp_emulator);
 }
 
-void dspi_do_state(dsp_interface_t* dspi, PointerWrap& p)
+void dspi_do_state(dsp_interface_t* dspi, pointer_wrap_t* p)
 {
   if (!dspi->aram.wii_mode)
-    p.DoArray(dspi->aram.ptr, dspi->aram.size);
-  p.Do(dspi->dsp_control);
-  p.Do(dspi->audio_dma);
-  p.Do(dspi->aram_dma);
-  p.Do(dspi->aram_info);
-  p.Do(dspi->aram_mode);
-  p.Do(dspi->aram_refresh);
-  p.Do(dspi->dsp_slice);
+    pointer_wrap_do(p, dspi->aram.ptr, dspi->aram.size);
+  POINTER_WRAP_DO(p, dspi->dsp_control);
+  POINTER_WRAP_DO(p, dspi->audio_dma);
+  POINTER_WRAP_DO(p, dspi->aram_dma);
+  POINTER_WRAP_DO(p, dspi->aram_info);
+  POINTER_WRAP_DO(p, dspi->aram_mode);
+  POINTER_WRAP_DO(p, dspi->aram_refresh);
+  POINTER_WRAP_DO(p, dspi->dsp_slice);
 
   dsp_emu_do_state(dspi->dsp_emulator, p);
 }

@@ -115,34 +115,34 @@ void BluetoothEmuDevice::ReleaseAclEndpoint()
   m_acl_endpoint = nullptr;
 }
 
-void BluetoothEmuDevice::DoState(PointerWrap& p)
+void BluetoothEmuDevice::DoState(pointer_wrap_t* p)
 {
   bool passthrough_bluetooth = false;
-  p.Do(passthrough_bluetooth);
-  if (passthrough_bluetooth && p.IsReadMode())
+  pointer_wrap_do_bool(p, &passthrough_bluetooth);
+  if (passthrough_bluetooth && pointer_wrap_is_read(p))
   {
     Core::DisplayMessage("State needs Bluetooth passthrough to be enabled. Aborting load.");
-    p.SetVerifyMode();
+    p->mode = POINTER_WRAP_VERIFY;
     return;
   }
 
   Device::DoState(p);
-  p.Do(m_controller_bd);
+  POINTER_WRAP_DO(p, m_controller_bd);
   // each buffer waiting as its request's address, 0 for none, as DoStateForMessage wrote it
   {
     u32 hci_address = m_hci_endpoint ? m_hci_endpoint->ios_request.address : 0;
     u32 acl_address;
-    p.Do(hci_address);
+    POINTER_WRAP_DO(p, hci_address);
     if (hci_address != 0)
       HoldHciEndpoint(IOCtlVRequest{GetSystem(), hci_address});
     acl_address = m_acl_endpoint ? m_acl_endpoint->ios_request.address : 0;
-    p.Do(acl_address);
+    POINTER_WRAP_DO(p, acl_address);
     if (acl_address != 0)
       HoldAclEndpoint(IOCtlVRequest{GetSystem(), acl_address});
   }
-  p.Do(m_last_ticks);
-  p.DoArray(m_packet_count);
-  p.Do(m_scan_enable);
+  POINTER_WRAP_DO(p, m_last_ticks);
+  pointer_wrap_do(p, m_packet_count, sizeof(m_packet_count));
+  POINTER_WRAP_DO(p, m_scan_enable);
   DO_RETRO_DEQUE(p, queued_events, &m_event_queue);
   m_acl_pool.DoState(p);
 

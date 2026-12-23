@@ -7,7 +7,7 @@
 
 #include "Core/HW/GCMemcard/GCMemcard.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 typedef struct mmio_mapping mmio_mapping_t;
 
@@ -42,7 +42,7 @@ public:
   void RemoveDevices();
 
   bool IsCausingInterrupt();
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   // This should only be used to transition interrupts from SP1 to Channel 2
   void SetEXIINT(bool exiint);

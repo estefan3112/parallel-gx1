@@ -3,7 +3,7 @@
 
 #include "Core/HW/HW.h"
 
-#include "Common/ChunkFile.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/Config/MainSettings.h"
 #include "Core/Core.h"
@@ -77,39 +77,39 @@ void Shutdown(Core::System& system)
   ct_shutdown(&system.GetCoreTiming());
 }
 
-void DoState(Core::System& system, PointerWrap& p)
+void DoState(Core::System& system, pointer_wrap_t* p)
 {
   mem_do_state(&system.GetMemory(), p);
-  p.DoMarker("Memory");
-  p.Do(system.GetMemoryInterface());
-  p.DoMarker("MemoryInterface");
+  pointer_wrap_do_marker(p, "Memory");
+  POINTER_WRAP_DO(p, system.GetMemoryInterface());
+  pointer_wrap_do_marker(p, "MemoryInterface");
   vi_do_state(&system.GetVideoInterface(), p);
-  p.DoMarker("VideoInterface");
+  pointer_wrap_do_marker(p, "VideoInterface");
   si_do_state(&system.GetSerialInterface(), p);
-  p.DoMarker("SerialInterface");
+  pointer_wrap_do_marker(p, "SerialInterface");
   pi_do_state(&system.GetProcessorInterface(), p);
-  p.DoMarker("ProcessorInterface");
+  pointer_wrap_do_marker(p, "ProcessorInterface");
   dspi_do_state(&system.GetDSP(), p);
-  p.DoMarker("DSP");
+  pointer_wrap_do_marker(p, "DSP");
   dvdi_do_state(&system.GetDVDInterface(), p);
-  p.DoMarker("DVDInterface");
+  pointer_wrap_do_marker(p, "DVDInterface");
   gp_fifo_do_state(&system.GetGPFifo(), p);
-  p.DoMarker("GPFifo");
+  pointer_wrap_do_marker(p, "GPFifo");
   exi_do_state(&system.GetExpansionInterface(), p);
-  p.DoMarker("ExpansionInterface");
+  pointer_wrap_do_marker(p, "ExpansionInterface");
   ai_do_state(&system.GetAudioInterface(), p);
-  p.DoMarker("AudioInterface");
+  pointer_wrap_do_marker(p, "AudioInterface");
   hsp_do_state(&system.GetHSP(), p);
-  p.DoMarker("HSP");
+  pointer_wrap_do_marker(p, "HSP");
 
   if (system.IsWii())
   {
     wii_ipc_do_state(&system.GetWiiIPC(), p);
-    p.DoMarker("IOS");
+    pointer_wrap_do_marker(p, "IOS");
     system.GetIOS()->DoState(p);
-    p.DoMarker("IOS::HLE");
+    pointer_wrap_do_marker(p, "IOS::HLE");
   }
 
-  p.DoMarker("WIIHW");
+  pointer_wrap_do_marker(p, "WIIHW");
 }
 }  // namespace HW

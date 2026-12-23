@@ -9,10 +9,10 @@
 #include <iterator>
 #include <utility>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 
 #include "Core/Core.h"
@@ -535,32 +535,32 @@ bool Wiimote::ProcessReadDataRequest()
   return true;
 }
 
-void Wiimote::DoState(PointerWrap& p)
+void Wiimote::DoState(pointer_wrap_t* p)
 {
   // No need to sync. Index will not change.
-  // p.Do(m_index);
+  // POINTER_WRAP_DO(p, m_index);
 
   // No need to sync. This is not wiimote state.
-  // p.Do(m_sensor_bar_on_top);
+  // pointer_wrap_do_bool(p, &m_sensor_bar_on_top);
 
-  p.Do(m_reporting_mode);
-  p.Do(m_reporting_continuous);
+  POINTER_WRAP_DO(p, m_reporting_mode);
+  pointer_wrap_do_bool(p, &m_reporting_continuous);
 
-  p.Do(m_speaker_mute);
+  pointer_wrap_do_bool(p, &m_speaker_mute);
 
-  p.Do(m_status);
-  p.Do(m_eeprom);
-  p.Do(m_read_request);
+  POINTER_WRAP_DO(p, m_status);
+  POINTER_WRAP_DO(p, m_eeprom);
+  POINTER_WRAP_DO(p, m_read_request);
 
   // Sub-devices:
   m_speaker_logic.DoState(p);
   m_camera_logic.DoState(p);
 
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
     m_camera_logic.SetEnabled(m_status.ir);
 
-  p.Do(m_is_motion_plus_attached);
-  p.Do(m_active_extension);
+  pointer_wrap_do_bool(p, &m_is_motion_plus_attached);
+  POINTER_WRAP_DO(p, m_active_extension);
 
   // Attach M+/Extensions.
   wm_extension_port_attach(&m_extension_port,
@@ -570,21 +570,21 @@ void Wiimote::DoState(PointerWrap& p)
                            GetActiveExtension());
 
   if (m_is_motion_plus_attached)
-    wm_extension_do_state(&m_motion_plus.base, p.C());
+    wm_extension_do_state(&m_motion_plus.base, p);
 
   if (m_active_extension != WM_EXTENSION_NONE)
-    wm_extension_do_state(GetActiveExtension(), p.C());
+    wm_extension_do_state(GetActiveExtension(), p);
 
   // Dynamics
-  p.Do(m_swing_state);
-  p.Do(m_tilt_state);
-  p.Do(m_point_state);
-  p.Do(m_shake_state);
+  POINTER_WRAP_DO(p, m_swing_state);
+  POINTER_WRAP_DO(p, m_tilt_state);
+  POINTER_WRAP_DO(p, m_point_state);
+  POINTER_WRAP_DO(p, m_shake_state);
 
   // We'll consider the IMU state part of the user's physical controller state and not sync it.
   // (m_imu_cursor_state)
 
-  p.DoMarker("Wiimote");
+  pointer_wrap_do_marker(p, "Wiimote");
 }
 
 wm_extension_number_t Wiimote::GetActiveExtensionNumber() const

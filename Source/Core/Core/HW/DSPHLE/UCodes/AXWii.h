@@ -16,7 +16,7 @@ public:
   AXWiiUCode(dsp_hle_t* dsphle, u32 crc);
 
   void Initialize() override;
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
 protected:
   // Additional AUX buffers

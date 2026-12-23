@@ -3,14 +3,14 @@
 
 #include "VideoCommon/GeometryShaderManager.h"
 
-#include "Common/ChunkFile.h"
+#include <math.h>
+#include <string.h>
 #include "Common/CommonTypes.h"
+#include "Common/PointerWrap.h"
 #include "VideoCommon/BPMemory.h"
 #include "VideoCommon/RenderState.h"
 #include "VideoCommon/VideoConfig.h"
 #include "VideoCommon/XFMemory.h"
-#include <math.h>
-#include <string.h>
 
 #include "VideoCommon/VertexShaderManager.h"
 
@@ -132,14 +132,14 @@ void gsm_set_tex_coord_changed(geometry_shader_manager_t* gsm, u8 texmapid)
   gsm->dirty = true;
 }
 
-void gsm_do_state(geometry_shader_manager_t* gsm, PointerWrap& p)
+void gsm_do_state(geometry_shader_manager_t* gsm, pointer_wrap_t* p)
 {
-  p.Do(gsm->projection_changed);
-  p.Do(gsm->viewport_changed);
+  pointer_wrap_do_bool(p, &gsm->projection_changed);
+  pointer_wrap_do_bool(p, &gsm->viewport_changed);
 
-  p.Do(gsm->constants);
+  POINTER_WRAP_DO(p, gsm->constants);
 
   /* from the GPU state, which is all loaded by now */
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
     gsm_redo(gsm);
 }

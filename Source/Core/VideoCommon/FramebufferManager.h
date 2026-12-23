@@ -16,7 +16,7 @@
 #include "VideoCommon/VideoEvents.h"
 
 class NativeVertexFormat;
-class PointerWrap;
+struct pointer_wrap;
 
 enum class EFBReinterpretType
 {
@@ -133,7 +133,7 @@ public:
   void FlushEFBPokes();
 
   // Save state load/save.
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
 protected:
   struct EFBPokeVertex
@@ -198,8 +198,8 @@ protected:
 
   void CalculateTargetSize(int efb_scale, u32* width, u32* height);
 
-  void DoLoadState(PointerWrap& p);
-  void DoSaveState(PointerWrap& p);
+  void DoLoadState(struct pointer_wrap* p);
+  void DoSaveState(struct pointer_wrap* p);
 
   float m_efb_scale = 1.0f;
   PixelFormat m_prev_efb_format;

@@ -23,7 +23,7 @@
 
 #include <rthreads/rthreads.h>
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace WiimoteReal
 {

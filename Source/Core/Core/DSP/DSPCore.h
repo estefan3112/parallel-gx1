@@ -15,7 +15,7 @@
 #include "Core/DSP/DSPCoreAPI.h"
 #include "Core/DSP/Interpreter/DSPInterpreter.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace DSP
 {
@@ -404,7 +404,7 @@ struct SDSP
   void SetIRAMCRC(u32 crc) { m_iram_crc = crc; }
 
   // Saves and loads any necessary state.
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   // DSP static analyzer.
   dsp_analyzer_t* GetAnalyzer() { return &m_analyzer; }
@@ -551,7 +551,7 @@ public:
   bool IsJITCreated() const;
 
   // Writes or loads state for savestates.
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   SDSP& DSPState() { return m_dsp; }
   const SDSP& DSPState() const { return m_dsp; }

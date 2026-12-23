@@ -11,7 +11,7 @@
 #include "Core/IOS/Device.h"
 #include "Core/IOS/USB/Host.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace IOS::HLE
 {
@@ -42,7 +42,7 @@ public:
   IPCReply DeviceIOCtl(u64 device_id, const IOCtlRequest& request);
   IPCReply DeviceIOCtlV(u64 device_id, const IOCtlVRequest& request);
 
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
 private:
   IPCReply CancelInsertionHook(const IOCtlRequest& request);

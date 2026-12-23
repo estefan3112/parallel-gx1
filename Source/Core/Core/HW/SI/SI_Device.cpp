@@ -7,6 +7,7 @@
 #include <type_traits>
 
 #include <cstdio>
+#include <cstring>
 
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
@@ -151,7 +152,7 @@ void ISIDevice::SendCommand(u32 command, u8 poll)
   SI_DISPATCH(call)
 }
 
-void ISIDevice::DoState(PointerWrap& p)
+void ISIDevice::DoState(pointer_wrap_t* p)
 {
   const auto call = [&](auto* device) {
     using D = std::remove_pointer_t<decltype(device)>;

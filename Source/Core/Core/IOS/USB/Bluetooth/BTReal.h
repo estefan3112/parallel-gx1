@@ -16,7 +16,7 @@
 #include "Core/IOS/USB/Bluetooth/hci.h"
 #include "Core/IOS/USB/USBV0.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace IOS::HLE
 {
@@ -43,7 +43,7 @@ public:
   IPCReply IOCtlV(const IOCtlVRequest& request) override;
   void Update() override;
 
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
   void TriggerSyncButtonPressedEvent() override;
 
 private:

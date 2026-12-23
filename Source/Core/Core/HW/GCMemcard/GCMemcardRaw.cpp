@@ -11,12 +11,12 @@
 
 #include <cstdio>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/FileUtil.h"
 #include "Common/FrameClock.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Common/RFile.h"
 #include "Common/StringUtil.h"
 #include "Common/Thread.h"
@@ -356,21 +356,21 @@ void MemoryCard::ClearAll()
   MakeDirty();
 }
 
-void MemoryCard::DoState(PointerWrap& p)
+void MemoryCard::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_card_slot);
+  POINTER_WRAP_DO(p, m_card_slot);
   // the card's size is the one it was made with: a state of another size is not loaded
   u32 size = m_memory_card_size;
-  p.Do(size);
+  POINTER_WRAP_DO(p, size);
   if (size != m_memory_card_size)
   {
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
-  p.DoArray(&m_memcard_data[0], m_memory_card_size);
+  pointer_wrap_do(p, &m_memcard_data[0], m_memory_card_size);
   // A loaded state replaces the whole card: copied to the flush buffer, every block marked, and
   // the changes posted before it dropped.
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     u32 block;
     LockFlush();

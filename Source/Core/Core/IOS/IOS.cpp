@@ -13,9 +13,9 @@
 #include <utility>
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/Boot/AncastTypes.h"
 #include "Core/Boot/DolReader.h"
@@ -952,15 +952,15 @@ void EmulationKernel::UpdateDevices()
   }
 }
 
-void EmulationKernel::DoState(PointerWrap& p)
+void EmulationKernel::DoState(pointer_wrap_t* p)
 {
   DO_RETRO_DEQUE(p, u32_deque, &m_request_queue);
   DO_RETRO_DEQUE(p, u32_deque, &m_reply_queue);
-  p.Do(m_last_reply_time);
-  p.Do(m_ipc_paused);
-  p.Do(m_title_id);
-  p.Do(m_ppc_uid);
-  p.Do(m_ppc_gid);
+  POINTER_WRAP_DO(p, m_last_reply_time);
+  pointer_wrap_do_bool(p, &m_ipc_paused);
+  POINTER_WRAP_DO(p, m_title_id);
+  POINTER_WRAP_DO(p, m_ppc_uid);
+  POINTER_WRAP_DO(p, m_ppc_gid);
 
   m_iosc.DoState(p);
   m_fs->DoState(p);
@@ -974,22 +974,22 @@ void EmulationKernel::DoState(PointerWrap& p)
   for (u32 i = 0; i < m_device_count; i++)
     m_devices[i].device->DoState(p);
 
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     for (u32 i = 0; i < IPC_MAX_FDS; i++)
     {
       u32 exists = 0;
-      p.Do(exists);
+      POINTER_WRAP_DO(p, exists);
       if (exists)
       {
         auto device_type = Device::DeviceType::Static;
-        p.Do(device_type);
+        POINTER_WRAP_DO(p, device_type);
         switch (device_type)
         {
         case Device::DeviceType::Static:
         {
           char device_name[64];
-          p.DoCString(device_name, sizeof(device_name));
+          pointer_wrap_do_cstring(p, device_name, sizeof(device_name));
           SetDescriptor(i, GetDeviceByName(device_name));
           break;
         }
@@ -1009,15 +1009,15 @@ void EmulationKernel::DoState(PointerWrap& p)
     for (Device* descriptor : m_fdmap)
     {
       u32 exists = descriptor ? 1 : 0;
-      p.Do(exists);
+      POINTER_WRAP_DO(p, exists);
       if (exists)
       {
         auto device_type = descriptor->GetDeviceType();
-        p.Do(device_type);
+        POINTER_WRAP_DO(p, device_type);
         if (device_type == Device::Device::DeviceType::Static)
         {
           // written, which leaves it as it is
-          p.DoCString(const_cast<char*>(descriptor->GetDeviceName()), 0);
+          pointer_wrap_do_cstring(p, const_cast<char*>(descriptor->GetDeviceName()), 0);
         }
         else
         {

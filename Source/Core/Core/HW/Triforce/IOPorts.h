@@ -5,7 +5,7 @@
 
 #include "Common/CommonTypes.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace Core
 {
@@ -66,7 +66,7 @@ public:
   // Takes ownership.
   void AddIOAdapter(IOAdapter* adapter);
 
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   static constexpr u16 NEUTRAL_ANALOG_VALUE = 0x8000;
 
@@ -105,7 +105,7 @@ public:
 
   virtual void Update();
 
-  virtual void DoState(PointerWrap& p);
+  virtual void DoState(struct pointer_wrap* p);
 
 protected:
   IOPorts* GetIOPorts() { return m_io_ports; }

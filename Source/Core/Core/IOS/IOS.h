@@ -14,7 +14,7 @@
 #include "Core/HW/SystemTimers.h"
 #include "Core/IOS/IOSC.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace Core
 {
@@ -172,7 +172,7 @@ public:
 
   ESDevice* GetESDevice();
 
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
   void UpdateDevices();
 
   WiiSockMan* GetSocketManager();

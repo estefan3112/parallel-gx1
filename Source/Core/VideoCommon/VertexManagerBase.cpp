@@ -8,11 +8,11 @@
 #include <cmath>
 #include <memory>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Common/MathUtil.h"
 #include "Common/MemoryUtil.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/HW/SystemTimers.h"
 #include "Core/System.h"
@@ -610,18 +610,20 @@ void VertexManagerBase::Flush()
   }
 }
 
-void VertexManagerBase::DoState(PointerWrap& p)
+void VertexManagerBase::DoState(pointer_wrap_t* p)
 {
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     // Flush old vertex data before loading state.
     Flush();
   }
 
-  p.Do(m_zslope);
-  p.DoArray(VertexLoaderManager::normal_cache);
-  p.DoArray(VertexLoaderManager::tangent_cache);
-  p.DoArray(VertexLoaderManager::binormal_cache);
+  POINTER_WRAP_DO(p, m_zslope);
+  pointer_wrap_do(p, VertexLoaderManager::normal_cache, sizeof(VertexLoaderManager::normal_cache));
+  pointer_wrap_do(p, VertexLoaderManager::tangent_cache,
+                  sizeof(VertexLoaderManager::tangent_cache));
+  pointer_wrap_do(p, VertexLoaderManager::binormal_cache,
+                  sizeof(VertexLoaderManager::binormal_cache));
 }
 
 void VertexManagerBase::CalculateZSlope(NativeVertexFormat* format)

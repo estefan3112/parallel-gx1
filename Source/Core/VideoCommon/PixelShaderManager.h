@@ -9,7 +9,7 @@
 #include "Common/CommonTypes.h"
 #include "VideoCommon/ConstantManager.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 typedef struct pixel_shader_manager
 {
@@ -26,7 +26,7 @@ typedef struct pixel_shader_manager
 void psm_init(pixel_shader_manager_t* psm);
 /* What depends on settings, made again: after a state is loaded or the EFB scale changes */
 void psm_redo(pixel_shader_manager_t* psm);
-void psm_do_state(pixel_shader_manager_t* psm, PointerWrap& p);
+void psm_do_state(pixel_shader_manager_t* psm, struct pointer_wrap* p);
 
 /* Before a draw */
 void psm_set_constants(pixel_shader_manager_t* psm);

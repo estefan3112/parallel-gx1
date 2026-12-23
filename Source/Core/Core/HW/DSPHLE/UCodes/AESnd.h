@@ -18,7 +18,7 @@ public:
   void Initialize() override;
   void HandleMail(u32 mail) override;
   void Update() override;
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
   // June 5, 2010 version (padded to 0x03e0 bytes) - initial release
   // First included with libogc 1.8.4 on October 3, 2010: https://devkitpro.org/viewtopic.php?t=2249

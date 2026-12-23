@@ -9,7 +9,7 @@
 
 #include "Common/CommonTypes.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace Core
 {
@@ -93,7 +93,7 @@ void si_destroy(serial_interface_t* si);
 
 void si_init(serial_interface_t* si);
 void si_shutdown(serial_interface_t* si);
-void si_do_state(serial_interface_t* si, PointerWrap& p);
+void si_do_state(serial_interface_t* si, struct pointer_wrap* p);
 void si_register_mmio(serial_interface_t* si, mmio_mapping_t* mmio, u32 base);
 
 /* A device's own event */

@@ -10,8 +10,8 @@
 #include <string_view>
 #include <utility>
 
-#include "Common/ChunkFile.h"
 #include "Common/Logging/LogManager.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 #include "Core/HW/Memmap.h"
 #include "Core/HW/SystemTimers.h"
@@ -102,17 +102,17 @@ FSDevice::FSDevice(EmulationKernel& ios, FSCore& core, const char* device_name)
 
 FSDevice::~FSDevice() = default;
 
-void FSDevice::DoState(PointerWrap& p)
+void FSDevice::DoState(pointer_wrap_t* p)
 {
   Device::DoState(p);
-  p.Do(m_core.m_dirty_cache);
-  p.Do(m_core.m_cache_chain_index);
+  pointer_wrap_do_bool(p, &m_core.m_dirty_cache);
+  POINTER_WRAP_DO(p, m_core.m_cache_chain_index);
   // Same layout as the std::optional this replaced: a presence flag, then the descriptor if
   // present.
-  p.Do(m_core.m_has_cache_fd);
+  pointer_wrap_do_bool(p, &m_core.m_has_cache_fd);
   if (m_core.m_has_cache_fd)
-    p.Do(m_core.m_cache_fd);
-  p.Do(m_core.m_next_fd);
+    POINTER_WRAP_DO(p, m_core.m_cache_fd);
+  POINTER_WRAP_DO(p, m_core.m_next_fd);
   m_core.DoFdState(p);
 }
 
@@ -165,12 +165,12 @@ void FSCore::EraseHandle(u64 fd)
 
 // Same layout as the std::map this replaced: a count, then each descriptor and handle in
 // descriptor order.
-void FSCore::DoFdState(PointerWrap& p)
+void FSCore::DoFdState(pointer_wrap_t* p)
 {
   u32 count = u32(m_fd_count);
-  p.Do(count);
+  POINTER_WRAP_DO(p, count);
 
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     for (int i = 0; i < MAX_FD_ENTRIES; i++)
       m_fd_entries[i].used = false;
@@ -178,9 +178,9 @@ void FSCore::DoFdState(PointerWrap& p)
     for (u32 i = 0; i < count; i++)
     {
       u64 fd = 0;
-      p.Do(fd);
+      POINTER_WRAP_DO(p, fd);
       Handle handle;
-      p.Do(handle);
+      POINTER_WRAP_DO(p, handle);
       GetHandle(fd) = handle;
     }
     return;
@@ -202,8 +202,8 @@ void FSCore::DoFdState(PointerWrap& p)
   }
   for (int i = 0; i < n; i++)
   {
-    p.Do(m_fd_entries[order[i]].fd);
-    p.Do(m_fd_entries[order[i]].handle);
+    POINTER_WRAP_DO(p, m_fd_entries[order[i]].fd);
+    POINTER_WRAP_DO(p, m_fd_entries[order[i]].handle);
   }
 }
 

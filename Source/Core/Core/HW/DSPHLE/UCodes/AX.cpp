@@ -5,11 +5,12 @@
 
 #include <cstring>
 
-#include "Common/ChunkFile.h"
+#include "Common/Assert.h"
 #include "Common/CommonTypes.h"
 #include "Common/FileUtil.h"
 #include "Common/Hash.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/RFile.h"
 #include "Common/Swap.h"
 #include "Core/Core.h"
@@ -819,46 +820,47 @@ void AXUCode::Update()
   }
 }
 
-void AXUCode::DoAXState(PointerWrap& p)
+void AXUCode::DoAXState(pointer_wrap_t* p)
 {
-  p.Do(m_cmdlist);
-  p.Do(m_cmdlist_size);
-  p.Do(m_mail_state);
+  POINTER_WRAP_DO(p, m_cmdlist);
+  POINTER_WRAP_DO(p, m_cmdlist_size);
+  POINTER_WRAP_DO(p, m_mail_state);
 
-  p.Do(m_samples_main_left);
-  p.Do(m_samples_main_right);
-  p.Do(m_samples_main_surround);
-  p.Do(m_samples_auxA_left);
-  p.Do(m_samples_auxA_right);
-  p.Do(m_samples_auxA_surround);
-  p.Do(m_samples_auxB_left);
-  p.Do(m_samples_auxB_right);
-  p.Do(m_samples_auxB_surround);
+  POINTER_WRAP_DO(p, m_samples_main_left);
+  POINTER_WRAP_DO(p, m_samples_main_right);
+  POINTER_WRAP_DO(p, m_samples_main_surround);
+  POINTER_WRAP_DO(p, m_samples_auxA_left);
+  POINTER_WRAP_DO(p, m_samples_auxA_right);
+  POINTER_WRAP_DO(p, m_samples_auxA_surround);
+  POINTER_WRAP_DO(p, m_samples_auxB_left);
+  POINTER_WRAP_DO(p, m_samples_auxB_right);
+  POINTER_WRAP_DO(p, m_samples_auxB_surround);
 
   // the checksum is stored as a flag, then the checksum only when set
   const bool old_loaded = m_coeffs_loaded;
   const u32 old_checksum = m_coeffs_checksum;
-  p.Do(m_coeffs_loaded);
+  pointer_wrap_do_bool(p, &m_coeffs_loaded);
   if (m_coeffs_loaded)
-    p.Do(m_coeffs_checksum);
+    POINTER_WRAP_DO(p, m_coeffs_checksum);
 
-  if (p.IsReadMode() && m_coeffs_loaded && (!old_loaded || old_checksum != m_coeffs_checksum))
+  if (pointer_wrap_is_read(p) && m_coeffs_loaded &&
+      (!old_loaded || old_checksum != m_coeffs_checksum))
   {
     if (!LoadResamplingCoefficients(true, m_coeffs_checksum))
     {
       Core::DisplayMessage("Could not find the DSP polyphase resampling coefficients used by the "
                            "savestate. Aborting load state.");
-      p.SetVerifyMode();
+      p->mode = POINTER_WRAP_VERIFY;
       return;
     }
   }
 
-  p.Do(m_compressor_pos);
+  POINTER_WRAP_DO(p, m_compressor_pos);
 
   dsp_accel_do_state(&m_accelerator, p);
 }
 
-void AXUCode::DoState(PointerWrap& p)
+void AXUCode::DoState(pointer_wrap_t* p)
 {
   DoStateShared(p);
   DoAXState(p);

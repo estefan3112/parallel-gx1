@@ -11,7 +11,7 @@
 
 #include "Common/CommonTypes.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace Core
 {
@@ -91,7 +91,7 @@ typedef struct pixel_engine
 void pe_construct(pixel_engine_t* pe, Core::System* system);
 
 void pe_init(pixel_engine_t* pe);
-void pe_do_state(pixel_engine_t* pe, PointerWrap& p);
+void pe_do_state(pixel_engine_t* pe, struct pointer_wrap* p);
 
 void pe_register_mmio(pixel_engine_t* pe, mmio_mapping_t* mmio, u32 base);
 

@@ -10,7 +10,7 @@
 #include "Core/IOS/IOS.h"
 #include "Core/IOS/USB/Host.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace IOS::HLE
 {
@@ -22,7 +22,7 @@ public:
 
   IPCReply IOCtl(const IOCtlRequest& request) override;
 
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
 private:
   USB::Device* GetDeviceByIOSID(s32 ios_id) const;

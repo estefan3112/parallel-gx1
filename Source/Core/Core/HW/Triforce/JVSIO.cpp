@@ -8,9 +8,11 @@
 #include <vector>
 
 #include <cstdio>
+#include <utility>
 
-#include "Common/ChunkFile.h"
+#include "Common/Assert.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
 
@@ -793,26 +795,26 @@ bool Sega_837_13844_JVSIOBoard::HandleCommand(JVSIOCommand cmd, FrameContext ctx
   }
 }
 
-void JVSIOBoard::DoState(PointerWrap& p)
+void JVSIOBoard::DoState(pointer_wrap_t* p)
 {
   SerialDevice::DoState(p);
 
-  p.Do(m_client_address);
+  POINTER_WRAP_DO(p, m_client_address);
 
   // Same layout as the std::vector this replaced: the byte count, then the bytes.
   u32 response_size = u32(m_last_response_size);
-  p.Do(response_size);
+  POINTER_WRAP_DO(p, response_size);
   if (response_size > MAX_RESPONSE_SIZE)
   {
     m_last_response_size = 0;
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
   m_last_response_size = response_size;
-  p.DoArray(m_last_response, response_size);
+  pointer_wrap_do(p, m_last_response, response_size);
 
-  p.Do(m_coin_counts);
-  p.Do(m_coin_prev_states);
+  POINTER_WRAP_DO(p, m_coin_counts);
+  POINTER_WRAP_DO(p, m_coin_prev_states);
 }
 
 }  // namespace Triforce

@@ -11,7 +11,7 @@
 
 #include <retro_atomic.h>
 
-class PointerWrap;
+struct pointer_wrap;
 typedef struct mmio_mapping mmio_mapping_t;
 namespace Core
 {
@@ -176,7 +176,7 @@ typedef struct command_processor
 void cp_construct(command_processor_t* cp, Core::System* system);
 
 void cp_init(command_processor_t* cp);
-void cp_do_state(command_processor_t* cp, PointerWrap& p);
+void cp_do_state(command_processor_t* cp, struct pointer_wrap* p);
 
 void cp_register_mmio(command_processor_t* cp, mmio_mapping_t* mmio, u32 base);
 

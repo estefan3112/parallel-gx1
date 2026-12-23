@@ -8,7 +8,7 @@
 #include "Core/HW/Triforce/ICCardReader.h"
 #include "Core/HW/Triforce/SerialDevice.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace Triforce
 {
@@ -24,7 +24,7 @@ public:
 
   void Update() override;
 
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
   auto* GetICCardReader() { return &m_ic_card_reader; }
 

@@ -17,13 +17,13 @@
 #include <cstdio>
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonPaths.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
 #include "Common/FileSearch.h"
 #include "Common/FileUtil.h"
 #include "Common/FrameClock.h"
+#include "Common/PointerWrap.h"
 #include "Common/RFile.h"
 
 #include <compat/strl.h>
@@ -69,16 +69,16 @@ static bool GenerateDefaultGCIFilename(const Memcard::DEntry& entry,
 }
 
 /* A string as a std::string was: a u32 length, then the characters */
-static void DoString(PointerWrap& p, char* str, size_t size)
+static void DoString(pointer_wrap_t* p, char* str, size_t size)
 {
   u32 length = static_cast<u32>(strlen(str));
-  p.Do(length);
+  POINTER_WRAP_DO(p, length);
   if (length >= size)
   {
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
-  p.DoArray(str, length);
+  pointer_wrap_do(p, str, length);
   str[length] = '\0';
 }
 
@@ -803,27 +803,27 @@ void GCMemcardDirectory::WriteQueuedJobs()
   }
 }
 
-void GCMemcardDirectory::DoState(PointerWrap& p)
+void GCMemcardDirectory::DoState(pointer_wrap_t* p)
 {
   m_last_block = -1;
   m_last_block_address = nullptr;
   DoString(p, m_save_directory, sizeof(m_save_directory));
-  p.Do(m_hdr);
-  p.Do(m_dir1);
-  p.Do(m_dir2);
-  p.Do(m_bat1);
-  p.Do(m_bat2);
+  POINTER_WRAP_DO(p, m_hdr);
+  POINTER_WRAP_DO(p, m_dir1);
+  POINTER_WRAP_DO(p, m_dir2);
+  POINTER_WRAP_DO(p, m_bat1);
+  POINTER_WRAP_DO(p, m_bat2);
   // as the std::vector of them was: a u32 count, then each
   u32 count = m_num_saves;
-  p.Do(count);
+  POINTER_WRAP_DO(p, count);
   if (count > Memcard::DIRLEN || !m_blocks)
   {
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
   for (u32 i = 0; i < count; i++)
     m_saves[i].DoState(p, m_blocks);
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
     m_num_saves = count;
 }
 

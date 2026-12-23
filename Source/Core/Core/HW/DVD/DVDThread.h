@@ -16,7 +16,7 @@
 #include <queues/mpsc_stack.h>
 #include <rthreads/retro_eventcount.h>
 
-class PointerWrap;
+struct pointer_wrap;
 namespace Core
 {
 class System;
@@ -126,7 +126,7 @@ void dvdt_destroy(dvd_thread_t* dvdt);
 
 void dvdt_start(dvd_thread_t* dvdt);
 void dvdt_stop(dvd_thread_t* dvdt);
-void dvdt_do_state(dvd_thread_t* dvdt, PointerWrap& p);
+void dvdt_do_state(dvd_thread_t* dvdt, struct pointer_wrap* p);
 
 /* takes disc, freeing the one it had */
 void dvdt_set_disc(dvd_thread_t* dvdt, DiscIO::Volume* disc);

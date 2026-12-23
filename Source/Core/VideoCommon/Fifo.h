@@ -17,7 +17,7 @@
 #include "Common/Config/Config.h"
 #include "VideoCommon/GpuLoop.h"
 
-class PointerWrap;
+struct pointer_wrap;
 typedef struct command_processor command_processor_t;
 typedef struct cp_fifo cp_fifo_t;
 
@@ -115,7 +115,7 @@ void fifo_init(fifo_manager_t* fifo);
 void fifo_shutdown(fifo_manager_t* fifo);
 /* The CPU thread */
 void fifo_prepare(fifo_manager_t* fifo);
-void fifo_do_state(fifo_manager_t* fifo, PointerWrap& p);
+void fifo_do_state(fifo_manager_t* fifo, struct pointer_wrap* p);
 /* Sets up the deterministic GPU thread as the GPU determinism mode asks; called while paused */
 void fifo_update_deterministic_gpu_thread(fifo_manager_t* fifo);
 

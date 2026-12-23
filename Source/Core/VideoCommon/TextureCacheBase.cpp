@@ -21,13 +21,13 @@
 
 #include "Common/Align.h"
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/FileUtil.h"
 #include "Common/Hash.h"
 #include "Common/Logging/Log.h"
 #include "Common/MathUtil.h"
 #include "Common/MemoryUtil.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/Config/GraphicsSettings.h"
 #include "Core/ConfigManager.h"
@@ -874,11 +874,12 @@ void TextureCacheBase::FreeReadbackTextures()
 }
 
 void TextureCacheBase::SerializeTexture(AbstractTexture* tex, const TextureConfig& config,
-                                        PointerWrap& p)
+                                        pointer_wrap_t* p)
 {
   // If we're in measure mode, skip the actual readback to save some time.
-  const bool skip_readback = p.IsMeasureMode();
-  p.Do(config);
+  const bool skip_readback = p->mode == POINTER_WRAP_MEASURE;
+  TextureConfig saved_config = config;
+  POINTER_WRAP_DO(p, saved_config);
 
   if (skip_readback || CheckReadbackTexture(config.width, config.height, config.format))
   {
@@ -902,9 +903,9 @@ void TextureCacheBase::SerializeTexture(AbstractTexture* tex, const TextureConfi
     // When measuring, this will be set aside and not written to,
     // but when writing we'll use this pointer directly to avoid
     // needing to allocate/free an extra buffer.
-    u8* texture_data = p.DoExternal(total_size);
+    u8* texture_data = pointer_wrap_do_external(p, &total_size);
 
-    if (!skip_readback && p.IsMeasureMode())
+    if (!skip_readback && p->mode == POINTER_WRAP_MEASURE)
     {
       ERROR_LOG(VIDEO, "Couldn't acquire %u bytes for serializing texture.", total_size);
       return;
@@ -937,18 +938,18 @@ void TextureCacheBase::SerializeTexture(AbstractTexture* tex, const TextureConfi
   }
 }
 
-TextureCacheBase::TexPoolEntry TextureCacheBase::DeserializeTexture(PointerWrap& p)
+TextureCacheBase::TexPoolEntry TextureCacheBase::DeserializeTexture(pointer_wrap_t* p)
 {
   const TexPoolEntry none = {nullptr, nullptr, FRAMECOUNT_INVALID};
   TextureConfig config;
-  p.Do(config);
+  POINTER_WRAP_DO(p, config);
 
   // Read in the size from the save state, then texture data will point to
   // a region of size total_size where textures are stored.
   u32 total_size = 0;
-  u8* texture_data = p.DoExternal(total_size);
+  u8* texture_data = pointer_wrap_do_external(p, &total_size);
 
-  if (!p.IsReadMode() || total_size == 0)
+  if (!pointer_wrap_is_read(p) || total_size == 0)
     return none;
 
   TexPoolEntry tex = AllocateTexture(config);
@@ -981,20 +982,20 @@ TextureCacheBase::TexPoolEntry TextureCacheBase::DeserializeTexture(PointerWrap&
   return tex;
 }
 
-void TextureCacheBase::DoState(PointerWrap& p)
+void TextureCacheBase::DoState(pointer_wrap_t* p)
 {
   // Flush all pending XFB copies before either loading or saving.
   FlushEFBCopies();
 
-  p.Do(m_last_entry_id);
+  POINTER_WRAP_DO(p, m_last_entry_id);
 
-  if (p.IsWriteMode() || p.IsMeasureMode())
+  if (p->mode == POINTER_WRAP_WRITE || p->mode == POINTER_WRAP_MEASURE)
     DoSaveState(p);
   else
     DoLoadState(p);
 }
 
-void TextureCacheBase::DoSaveState(PointerWrap& p)
+void TextureCacheBase::DoSaveState(pointer_wrap_t* p)
 {
   // Flush all stale binds
   FlushStaleBinds();
@@ -1062,13 +1063,13 @@ void TextureCacheBase::DoSaveState(PointerWrap& p)
   }
 
   // Save the texture cache entries out in the order the were referenced.
-  p.Do(num_saved);
+  POINTER_WRAP_DO(p, num_saved);
   for (entry = first_saved; entry; entry = entry->save_next)
   {
     SerializeTexture(entry->texture, entry->texture->GetConfig(), p);
     entry->DoState(p);
   }
-  p.DoMarker("TextureCacheEntries");
+  pointer_wrap_do_marker(p, "TextureCacheEntries");
 
   // Save references for each cache entry.
   // As references are circular, we need to have everything created before linking entries.
@@ -1077,7 +1078,7 @@ void TextureCacheBase::DoSaveState(PointerWrap& p)
   for (pass = 0; pass < 2; pass++)
   {
     if (pass == 1)
-      p.Do(num_pairs);
+      POINTER_WRAP_DO(p, num_pairs);
     for (entry = first_saved; entry; entry = entry->save_next)
     {
       u32 r;
@@ -1095,14 +1096,14 @@ void TextureCacheBase::DoSaveState(PointerWrap& p)
           num_pairs++;
           continue;
         }
-        p.Do(id1);
-        p.Do(id2);
+        POINTER_WRAP_DO(p, id1);
+        POINTER_WRAP_DO(p, id2);
       }
     }
   }
 
   // The address and hash indexes and the bound textures, as key and entry ID
-  p.Do(num_by_address);
+  POINTER_WRAP_DO(p, num_by_address);
   if (save_cache)
   {
     for (TexIndexNode* it = TexIndexFirst(&m_textures_by_address); it; it = TexIndexNext(it))
@@ -1111,12 +1112,12 @@ void TextureCacheBase::DoSaveState(PointerWrap& p)
       {
         u32 addr = static_cast<u32>(it->key);
         u32 id = it->value->save_id;
-        p.Do(addr);
-        p.Do(id);
+        POINTER_WRAP_DO(p, addr);
+        POINTER_WRAP_DO(p, id);
       }
     }
   }
-  p.Do(num_by_hash);
+  POINTER_WRAP_DO(p, num_by_hash);
   if (save_cache)
   {
     for (TexIndexNode* it = TexIndexFirst(&m_textures_by_hash); it; it = TexIndexNext(it))
@@ -1125,12 +1126,12 @@ void TextureCacheBase::DoSaveState(PointerWrap& p)
       {
         u64 hash = it->key;
         u32 id = it->value->save_id;
-        p.Do(hash);
-        p.Do(id);
+        POINTER_WRAP_DO(p, hash);
+        POINTER_WRAP_DO(p, id);
       }
     }
   }
-  p.Do(num_bound);
+  POINTER_WRAP_DO(p, num_bound);
   if (save_cache)
   {
     for (i = 0; i < sizeof(m_bound_textures) / sizeof(m_bound_textures[0]); i++)
@@ -1139,8 +1140,8 @@ void TextureCacheBase::DoSaveState(PointerWrap& p)
       {
         u32 index = i;
         u32 id = m_bound_textures[i]->save_id;
-        p.Do(index);
-        p.Do(id);
+        POINTER_WRAP_DO(p, index);
+        POINTER_WRAP_DO(p, id);
       }
     }
   }
@@ -1149,7 +1150,7 @@ void TextureCacheBase::DoSaveState(PointerWrap& p)
   // every frame. OnFrameEnd frees them once no save has used them for a while.
 }
 
-void TextureCacheBase::DoLoadState(PointerWrap& p)
+void TextureCacheBase::DoLoadState(pointer_wrap_t* p)
 {
   // The cache entries by ID, which is their place in the state: held here while they are few,
   // else in one allocation, a null handle being all zero; null for an ID out of range
@@ -1164,13 +1165,13 @@ void TextureCacheBase::DoLoadState(PointerWrap& p)
   // Only clear out state when actually restoring/loading.
   // Since we throw away entries when not in loading mode now, we don't need to check
   // before inserting entries into the cache, as GetEntry will always return null.
-  const bool commit_state = p.IsReadMode();
+  const bool commit_state = pointer_wrap_is_read(p);
   if (commit_state)
     Invalidate();
 
   // Preload all cache entries.
   u32 size = 0;
-  p.Do(size);
+  POINTER_WRAP_DO(p, size);
   if (commit_state && size)
   {
     if (size <= sizeof(few_entries) / sizeof(few_entries[0]))
@@ -1197,15 +1198,15 @@ void TextureCacheBase::DoLoadState(PointerWrap& p)
     if (entry->texture && i < num_entries)
       entries[i] = entry;
   }
-  p.DoMarker("TextureCacheEntries");
+  pointer_wrap_do_marker(p, "TextureCacheEntries");
 
   // Link all cache entry references.
-  p.Do(size);
+  POINTER_WRAP_DO(p, size);
   for (u32 i = 0; i < size; i++)
   {
     u32 id1 = 0, id2 = 0;
-    p.Do(id1);
-    p.Do(id2);
+    POINTER_WRAP_DO(p, id1);
+    POINTER_WRAP_DO(p, id2);
     auto e1 = GetEntry(id1);
     auto e2 = GetEntry(id2);
     if (e1 && e2)
@@ -1213,13 +1214,13 @@ void TextureCacheBase::DoLoadState(PointerWrap& p)
   }
 
   // Fill in address map.
-  p.Do(size);
+  POINTER_WRAP_DO(p, size);
   for (u32 i = 0; i < size; i++)
   {
     u32 addr = 0;
     u32 id = 0;
-    p.Do(addr);
-    p.Do(id);
+    POINTER_WRAP_DO(p, addr);
+    POINTER_WRAP_DO(p, id);
 
     auto& entry = GetEntry(id);
     if (entry)
@@ -1227,13 +1228,13 @@ void TextureCacheBase::DoLoadState(PointerWrap& p)
   }
 
   // Fill in hash map.
-  p.Do(size);
+  POINTER_WRAP_DO(p, size);
   for (u32 i = 0; i < size; i++)
   {
     u64 hash = 0;
     u32 id = 0;
-    p.Do(hash);
-    p.Do(id);
+    POINTER_WRAP_DO(p, hash);
+    POINTER_WRAP_DO(p, id);
 
     auto& entry = GetEntry(id);
     if (entry)
@@ -1245,13 +1246,13 @@ void TextureCacheBase::DoLoadState(PointerWrap& p)
     m_bound_textures[i].reset();
 
   // Fill in bound textures
-  p.Do(size);
+  POINTER_WRAP_DO(p, size);
   for (u32 i = 0; i < size; i++)
   {
     u32 index = 0;
     u32 id = 0;
-    p.Do(index);
-    p.Do(id);
+    POINTER_WRAP_DO(p, index);
+    POINTER_WRAP_DO(p, id);
 
     auto& entry = GetEntry(id);
     if (entry)
@@ -1279,28 +1280,28 @@ void TextureCacheBase::OnFrameEnd()
     FreeReadbackTextures();
 }
 
-void TCacheEntry::DoState(PointerWrap& p)
+void TCacheEntry::DoState(pointer_wrap_t* p)
 {
-  p.Do(addr);
-  p.Do(size_in_bytes);
-  p.Do(base_hash);
-  p.Do(hash);
-  p.Do(format);
-  p.Do(memory_stride);
-  p.Do(is_efb_copy);
-  p.Do(is_custom_tex);
-  p.Do(may_have_overlapping_textures);
-  p.Do(invalidated);
-  p.Do(has_arbitrary_mips);
-  p.Do(should_force_safe_hashing);
-  p.Do(is_xfb_copy);
-  p.Do(is_xfb_container);
-  p.Do(id);
-  p.Do(reference_changed);
-  p.Do(native_width);
-  p.Do(native_height);
-  p.Do(native_levels);
-  p.Do(frameCount);
+  POINTER_WRAP_DO(p, addr);
+  POINTER_WRAP_DO(p, size_in_bytes);
+  POINTER_WRAP_DO(p, base_hash);
+  POINTER_WRAP_DO(p, hash);
+  POINTER_WRAP_DO(p, format);
+  POINTER_WRAP_DO(p, memory_stride);
+  pointer_wrap_do_bool(p, &is_efb_copy);
+  pointer_wrap_do_bool(p, &is_custom_tex);
+  pointer_wrap_do_bool(p, &may_have_overlapping_textures);
+  pointer_wrap_do_bool(p, &invalidated);
+  pointer_wrap_do_bool(p, &has_arbitrary_mips);
+  pointer_wrap_do_bool(p, &should_force_safe_hashing);
+  pointer_wrap_do_bool(p, &is_xfb_copy);
+  pointer_wrap_do_bool(p, &is_xfb_container);
+  POINTER_WRAP_DO(p, id);
+  pointer_wrap_do_bool(p, &reference_changed);
+  POINTER_WRAP_DO(p, native_width);
+  POINTER_WRAP_DO(p, native_height);
+  POINTER_WRAP_DO(p, native_levels);
+  POINTER_WRAP_DO(p, frameCount);
 }
 
 RcTcacheEntry TextureCacheBase::DoPartialTextureUpdates(RcTcacheEntry& entry_to_update,

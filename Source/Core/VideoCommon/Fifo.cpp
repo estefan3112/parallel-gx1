@@ -9,10 +9,10 @@
 #include <string.h>
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/FPURoundMode.h"
 #include "Common/MemoryUtil.h"
 #include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/Config/MainSettings.h"
 #include "Core/ConfigManager.h"
@@ -135,22 +135,22 @@ static void fifo_refresh_config(void* user)
   fifo->config_sync_gpu_overclock = Config::Get(Config::MAIN_SYNC_GPU_OVERCLOCK);
 }
 
-void fifo_do_state(fifo_manager_t* fifo, PointerWrap& p)
+void fifo_do_state(fifo_manager_t* fifo, pointer_wrap_t* p)
 {
   u8* write_ptr = fifo_write_ptr(fifo);
-  p.DoArray(fifo->video_buffer, FIFO_VIDEO_BUFFER_SIZE);
-  p.DoPointer(write_ptr, fifo->video_buffer);
+  pointer_wrap_do(p, fifo->video_buffer, FIFO_VIDEO_BUFFER_SIZE);
+  pointer_wrap_do_offset(p, &write_ptr, fifo->video_buffer);
   fifo_set_write_ptr(fifo, write_ptr);
-  p.DoPointer(fifo->video_buffer_read_ptr, fifo->video_buffer);
-  if (p.IsReadMode() && fifo->use_deterministic_gpu_thread)
+  pointer_wrap_do_offset(p, &fifo->video_buffer_read_ptr, fifo->video_buffer);
+  if (pointer_wrap_is_read(p) && fifo->use_deterministic_gpu_thread)
   {
     /* paused */
     fifo->video_buffer_pp_read_ptr = fifo->video_buffer_read_ptr;
     fifo_set_seen_ptr(fifo, fifo->video_buffer_read_ptr);
   }
 
-  p.Do(fifo->sync_ticks);
-  p.Do(fifo->syncing_suspended);
+  pointer_wrap_do_atomic_int(p, &fifo->sync_ticks);
+  pointer_wrap_do_bool(p, &fifo->syncing_suspended);
 }
 
 void fifo_init(fifo_manager_t* fifo)

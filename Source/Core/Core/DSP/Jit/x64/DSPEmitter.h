@@ -12,7 +12,7 @@
 #include "Core/DSP/DSPCommon.h"
 #include "Core/DSP/Jit/x64/DSPJitRegCache.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace DSP
 {
@@ -30,7 +30,7 @@ public:
   ~DSPEmitter();
 
   u16 RunCycles(u16 cycles);
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
   void ClearIRAM();
 
   // Ext commands

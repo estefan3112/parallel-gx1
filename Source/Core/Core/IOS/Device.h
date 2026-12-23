@@ -7,9 +7,9 @@
 #include <string>
 #include <vector>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Core/IOS/IOS.h"
 
 namespace Core
@@ -222,7 +222,7 @@ public:
   Device(Kernel& ios, const char* device_name, DeviceType type = DeviceType::Static);
 
   virtual ~Device() = default;
-  virtual void DoState(PointerWrap& p);
+  virtual void DoState(struct pointer_wrap* p);
 
   const char* GetDeviceName() const { return m_name; }
   // Replies to Open and Close requests are sent by the IPC request handler (HandleCommand),

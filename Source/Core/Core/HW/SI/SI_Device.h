@@ -6,7 +6,7 @@
 #include <memory>
 #include "Common/CommonTypes.h"
 
-class PointerWrap;
+struct pointer_wrap;
 namespace Core
 {
 class System;
@@ -150,7 +150,7 @@ public:
   void SendCommand(u32 command, u8 poll);
 
   // Savestate support
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   // Schedulable event
   void OnEvent(u64 userdata, s64 cycles_late);
@@ -165,7 +165,7 @@ protected:
   // What a device that has no call of its own does
   int RunBufferDefault(u8* buffer, int request_length);
   int TransferIntervalDefault() { return 0; }
-  void DoStateDefault(PointerWrap&) {}
+  void DoStateDefault(struct pointer_wrap*) {}
   void OnEventDefault(u64, s64) {}
 
   // Only the three high bytes of `si_device_id` are used.

@@ -9,7 +9,7 @@
 #include "Common/Config/Config.h"
 
 enum class FieldType;
-class PointerWrap;
+struct pointer_wrap;
 namespace Core
 {
 class System;
@@ -408,7 +408,7 @@ void vi_destroy(video_interface_t* vi);
 void vi_preset(video_interface_t* vi, bool _bNTSC);
 
 void vi_init(video_interface_t* vi);
-void vi_do_state(video_interface_t* vi, PointerWrap& p);
+void vi_do_state(video_interface_t* vi, struct pointer_wrap* p);
 
 void vi_register_mmio(video_interface_t* vi, mmio_mapping_t* mmio, u32 base);
 

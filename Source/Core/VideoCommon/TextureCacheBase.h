@@ -27,7 +27,7 @@
 
 class AbstractFramebuffer;
 class AbstractStagingTexture;
-class PointerWrap;
+struct pointer_wrap;
 struct SamplerState;
 struct VideoConfig;
 
@@ -258,7 +258,7 @@ struct TCacheEntry
   u32 GetNumLevels() const { return texture->GetConfig().levels; }
   u32 GetNumLayers() const { return texture->GetConfig().layers; }
   AbstractTextureFormat GetFormat() const { return texture->GetConfig().format; }
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 };
 
 /* Cache entries come from a pool kept for the core's life and are handed
@@ -432,11 +432,11 @@ public:
   void FlushStaleBinds();
 
   // Texture Serialization
-  void SerializeTexture(AbstractTexture* tex, const TextureConfig& config, PointerWrap& p);
-  TexPoolEntry DeserializeTexture(PointerWrap& p);
+  void SerializeTexture(AbstractTexture* tex, const TextureConfig& config, struct pointer_wrap* p);
+  TexPoolEntry DeserializeTexture(struct pointer_wrap* p);
 
   // Save States
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   static bool AllCopyFilterCoefsNeeded(const CopyFilterSums& coefficients);
   static bool CopyFilterCanOverflow(const CopyFilterSums& coefficients);
@@ -580,8 +580,8 @@ private:
   void ReleaseEFBCopyStagingTexture(AbstractStagingTexture* tex);
 
   bool CheckReadbackTexture(u32 width, u32 height, AbstractTextureFormat format);
-  void DoSaveState(PointerWrap& p);
-  void DoLoadState(PointerWrap& p);
+  void DoSaveState(struct pointer_wrap* p);
+  void DoLoadState(struct pointer_wrap* p);
 
   // m_textures_by_address is the authoritive version of what's actually "in" the texture cache
   // but it's possible for invalidated TCache entries to live on elsewhere

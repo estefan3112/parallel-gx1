@@ -13,10 +13,10 @@
 
 #include <cstdio>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 
 #include "Core/Config/MainSettings.h"
@@ -134,7 +134,7 @@ static void ReadBoundingBoxOnGPU(void* data)
 
 static void DoStateOnGPU(void* data)
 {
-  VideoCommon_DoState(*static_cast<PointerWrap*>(data));
+  VideoCommon_DoState((pointer_wrap_t*)data);
 }
 
 void VideoBackendBase::Video_OutputXFB(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height,
@@ -362,7 +362,7 @@ void VideoBackendBase::PopulateBackendInfo()
   g_Config.VerifyValidity();
 }
 
-void VideoBackendBase::DoState(PointerWrap& p)
+void VideoBackendBase::DoState(pointer_wrap_t* p)
 {
   auto& system = Core::System::GetInstance();
   if (!system.IsDualCoreMode())

@@ -9,10 +9,10 @@
 #include <cstdio>
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
 #include "Core/Core.h"
@@ -107,48 +107,48 @@ bool WiimoteDevice::SChannel::IsComplete() const
   return IsAccepted() && IsRemoteConfigured() && state == State::Complete;
 }
 
-void WiimoteDevice::DoState(PointerWrap& p)
+void WiimoteDevice::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_baseband_state);
-  p.Do(m_hid_state);
-  p.Do(m_bd);
-  p.Do(m_class);
-  p.Do(m_features);
-  p.Do(m_lmp_version);
-  p.Do(m_lmp_subversion);
-  p.Do(m_link_key);
+  POINTER_WRAP_DO(p, m_baseband_state);
+  POINTER_WRAP_DO(p, m_hid_state);
+  POINTER_WRAP_DO(p, m_bd);
+  POINTER_WRAP_DO(p, m_class);
+  POINTER_WRAP_DO(p, m_features);
+  POINTER_WRAP_DO(p, m_lmp_version);
+  POINTER_WRAP_DO(p, m_lmp_subversion);
+  POINTER_WRAP_DO(p, m_link_key);
   // Saved as a std::string was: its length, then its characters.
   u32 name_length = u32(strlen(m_name));
-  p.Do(name_length);
+  POINTER_WRAP_DO(p, name_length);
   if (name_length >= sizeof(m_name))
   {
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
-  p.DoArray(m_name, name_length);
+  pointer_wrap_do(p, m_name, name_length);
   m_name[name_length] = '\0';
   // Same layout as the std::map this replaced: a count, then each ID and channel in ID order.
   u32 channel_count = u32(m_channel_count);
-  p.Do(channel_count);
-  if (p.IsReadMode())
+  POINTER_WRAP_DO(p, channel_count);
+  if (pointer_wrap_is_read(p))
     m_channel_count = 0;
   for (u32 i = 0; i < channel_count; i++)
   {
-    if (p.IsReadMode())
+    if (pointer_wrap_is_read(p))
     {
       u16 cid = 0;
-      p.Do(cid);
+      POINTER_WRAP_DO(p, cid);
       SChannel channel;
-      p.Do(channel);
+      POINTER_WRAP_DO(p, channel);
       GetChannel(cid) = channel;
     }
     else
     {
-      p.Do(m_channels[i].cid);
-      p.Do(m_channels[i].channel);
+      POINTER_WRAP_DO(p, m_channels[i].cid);
+      POINTER_WRAP_DO(p, m_channels[i].channel);
     }
   }
-  p.Do(m_connection_request_counter);
+  POINTER_WRAP_DO(p, m_connection_request_counter);
 }
 
 u32 WiimoteDevice::GetNumber() const

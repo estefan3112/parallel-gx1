@@ -28,7 +28,7 @@ public:
   void SetCS(int cs);
   bool IsInterruptSet();
   bool IsPresent() const;
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
   void DMAWrite(u32 addr, u32 size);
   void DMARead(u32 addr, u32 size);
 

@@ -5,7 +5,7 @@
 
 #include "Core/HW/SI/SI_Device.h"
 
-class PointerWrap;
+struct pointer_wrap;
 struct KeyboardStatus;
 
 namespace SerialInterface
@@ -27,7 +27,7 @@ public:
   void SendCommand(u32 command, u8 poll);
 
   // Savestate support
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
 private:
   // Writes the three held key codes, zero for none.

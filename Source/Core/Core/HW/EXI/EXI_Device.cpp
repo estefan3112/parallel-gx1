@@ -6,6 +6,7 @@
 #include <type_traits>
 
 #include "Common/CommonTypes.h"
+#include "Common/PointerWrap.h"
 #include "Core/HW/EXI/EXI_DeviceAD16.h"
 #include "Core/HW/EXI/EXI_DeviceAGP.h"
 #include "Core/HW/EXI/EXI_DeviceBaseboard.h"
@@ -146,7 +147,7 @@ void IEXIDevice::SetCS(int cs)
   EXI_CALL(SetCS, , cs)
 }
 
-void IEXIDevice::DoState(PointerWrap& p)
+void IEXIDevice::DoState(pointer_wrap_t* p)
 {
   EXI_CALL(DoState, , p)
 }

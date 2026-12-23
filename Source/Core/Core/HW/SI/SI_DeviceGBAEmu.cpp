@@ -7,9 +7,9 @@
 
 #include <vector>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/GBACore.h"
@@ -149,12 +149,12 @@ void CSIDevice_GBAEmu::SendCommand(u32 command, u8 poll)
 {
 }
 
-void CSIDevice_GBAEmu::DoState(PointerWrap& p)
+void CSIDevice_GBAEmu::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_next_action);
-  p.Do(m_last_cmd);
-  p.Do(m_timestamp_sent);
-  p.Do(m_keys);
+  POINTER_WRAP_DO(p, m_next_action);
+  POINTER_WRAP_DO(p, m_last_cmd);
+  POINTER_WRAP_DO(p, m_timestamp_sent);
+  POINTER_WRAP_DO(p, m_keys);
   m_core->DoState(p);
 }
 

@@ -8,7 +8,7 @@
 #include "Common/CommonTypes.h"
 #include "Core/HW/GCMemcard/GCMemcard.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace Memcard
 {
@@ -26,7 +26,7 @@ public:
   // Its data, as a new save's: every block it uses erased.
   void EraseSaveBlocks(GCMBlock* pool);
   bool HasCopyProtection() const;
-  void DoState(PointerWrap& p, GCMBlock* pool);
+  void DoState(struct pointer_wrap* p, GCMBlock* pool);
   int UsesBlock(u16 blocknum) const;
   // The data block of the save at the index, in the pool; nullptr when it uses no block there.
   GCMBlock* SaveBlock(GCMBlock* pool, u32 index) const;

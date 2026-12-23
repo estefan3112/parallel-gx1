@@ -17,8 +17,8 @@
 #include <lrc_hash.h>
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/FileUtil.h"
+#include "Common/PointerWrap.h"
 #include "Common/RFile.h"
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
@@ -768,33 +768,33 @@ bool IOSC::IsDefaultHandle(Handle handle) const
   return handle <= last_default_handle || handle == HANDLE_ROOT_KEY;
 }
 
-void IOSC::DoState(PointerWrap& p)
+void IOSC::DoState(pointer_wrap_t* p)
 {
   for (auto& entry : m_key_entries)
     entry.DoState(p);
-  p.Do(m_console_signature);
-  p.Do(m_ms_id);
-  p.Do(m_ca_id);
-  p.Do(m_console_key_id);
+  POINTER_WRAP_DO(p, m_console_signature);
+  POINTER_WRAP_DO(p, m_ms_id);
+  POINTER_WRAP_DO(p, m_ca_id);
+  POINTER_WRAP_DO(p, m_console_key_id);
 }
 
-void IOSC::KeyEntry::DoState(PointerWrap& p)
+void IOSC::KeyEntry::DoState(pointer_wrap_t* p)
 {
-  p.Do(in_use);
-  p.Do(type);
-  p.Do(subtype);
+  pointer_wrap_do_bool(p, &in_use);
+  POINTER_WRAP_DO(p, type);
+  POINTER_WRAP_DO(p, subtype);
   // Same layout as the std::vector this replaced: the byte count, then the bytes.
   u32 size = data_size;
-  p.Do(size);
+  POINTER_WRAP_DO(p, size);
   if (size > sizeof(data))
   {
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
   data_size = size;
   if (size)
-    p.DoArray(data, size);
-  p.Do(misc_data);
-  p.Do(owner_mask);
+    pointer_wrap_do(p, data, size);
+  POINTER_WRAP_DO(p, misc_data);
+  POINTER_WRAP_DO(p, owner_mask);
 }
 }  // namespace IOS::HLE

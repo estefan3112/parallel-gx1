@@ -5,9 +5,10 @@
 
 #include <string.h>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 #include "Core/HW/DSP.h"
 #include "Core/HW/DSPHLE/DSPHLE.h"
@@ -175,26 +176,26 @@ void ZeldaUCode::Update()
   }
 }
 
-void ZeldaUCode::DoState(PointerWrap& p)
+void ZeldaUCode::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_flags);
-  p.Do(m_mail_current_state);
-  p.Do(m_mail_expected_cmd_mails);
+  POINTER_WRAP_DO(p, m_flags);
+  POINTER_WRAP_DO(p, m_mail_current_state);
+  POINTER_WRAP_DO(p, m_mail_expected_cmd_mails);
 
-  p.Do(m_sync_max_voice_id);
-  p.DoArray(m_sync_voice_skip_flags);
-  p.Do(m_sync_flags_second_half);
+  POINTER_WRAP_DO(p, m_sync_max_voice_id);
+  pointer_wrap_do(p, m_sync_voice_skip_flags, sizeof(m_sync_voice_skip_flags));
+  pointer_wrap_do_bool(p, &m_sync_flags_second_half);
 
-  p.DoArray(m_cmd_buffer);
-  p.Do(m_read_offset);
-  p.Do(m_write_offset);
-  p.Do(m_pending_commands_count);
-  p.Do(m_cmd_can_execute);
+  pointer_wrap_do(p, m_cmd_buffer, sizeof(m_cmd_buffer));
+  POINTER_WRAP_DO(p, m_read_offset);
+  POINTER_WRAP_DO(p, m_write_offset);
+  POINTER_WRAP_DO(p, m_pending_commands_count);
+  pointer_wrap_do_bool(p, &m_cmd_can_execute);
 
-  p.Do(m_rendering_requested_frames);
-  p.Do(m_rendering_voices_per_frame);
-  p.Do(m_rendering_curr_frame);
-  p.Do(m_rendering_curr_voice);
+  POINTER_WRAP_DO(p, m_rendering_requested_frames);
+  POINTER_WRAP_DO(p, m_rendering_voices_per_frame);
+  POINTER_WRAP_DO(p, m_rendering_curr_frame);
+  POINTER_WRAP_DO(p, m_rendering_curr_voice);
 
   m_renderer.DoState(p);
 
@@ -2037,42 +2038,42 @@ void ZeldaAudioRenderer::DownloadRawSamplesFromMRAM(s16* dst, VPB* vpb, u16 requ
   }
 }
 
-void ZeldaAudioRenderer::DoState(PointerWrap& p)
+void ZeldaAudioRenderer::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_flags);
-  p.Do(m_prepared);
+  POINTER_WRAP_DO(p, m_flags);
+  pointer_wrap_do_bool(p, &m_prepared);
 
-  p.Do(m_output_lbuf_addr);
-  p.Do(m_output_rbuf_addr);
-  p.Do(m_output_volume);
+  POINTER_WRAP_DO(p, m_output_lbuf_addr);
+  POINTER_WRAP_DO(p, m_output_rbuf_addr);
+  POINTER_WRAP_DO(p, m_output_volume);
 
-  p.DoArray(m_buf_front_left);
-  p.DoArray(m_buf_front_right);
-  p.DoArray(m_buf_back_left);
-  p.DoArray(m_buf_back_right);
-  p.DoArray(m_buf_front_left_reverb);
-  p.DoArray(m_buf_front_right_reverb);
-  p.DoArray(m_buf_back_left_reverb);
-  p.DoArray(m_buf_back_right_reverb);
-  p.DoArray(m_buf_unk0_reverb);
-  p.DoArray(m_buf_unk1_reverb);
-  p.DoArray(m_buf_unk0);
-  p.DoArray(m_buf_unk1);
-  p.DoArray(m_buf_unk2);
+  pointer_wrap_do(p, m_buf_front_left, sizeof(m_buf_front_left));
+  pointer_wrap_do(p, m_buf_front_right, sizeof(m_buf_front_right));
+  pointer_wrap_do(p, m_buf_back_left, sizeof(m_buf_back_left));
+  pointer_wrap_do(p, m_buf_back_right, sizeof(m_buf_back_right));
+  pointer_wrap_do(p, m_buf_front_left_reverb, sizeof(m_buf_front_left_reverb));
+  pointer_wrap_do(p, m_buf_front_right_reverb, sizeof(m_buf_front_right_reverb));
+  pointer_wrap_do(p, m_buf_back_left_reverb, sizeof(m_buf_back_left_reverb));
+  pointer_wrap_do(p, m_buf_back_right_reverb, sizeof(m_buf_back_right_reverb));
+  pointer_wrap_do(p, m_buf_unk0_reverb, sizeof(m_buf_unk0_reverb));
+  pointer_wrap_do(p, m_buf_unk1_reverb, sizeof(m_buf_unk1_reverb));
+  pointer_wrap_do(p, m_buf_unk0, sizeof(m_buf_unk0));
+  pointer_wrap_do(p, m_buf_unk1, sizeof(m_buf_unk1));
+  pointer_wrap_do(p, m_buf_unk2, sizeof(m_buf_unk2));
 
-  p.DoArray(m_resampling_coeffs);
-  p.DoArray(m_const_patterns);
-  p.DoArray(m_sine_table);
-  p.DoArray(m_afc_coeffs);
+  pointer_wrap_do(p, m_resampling_coeffs, sizeof(m_resampling_coeffs));
+  pointer_wrap_do(p, m_const_patterns, sizeof(m_const_patterns));
+  pointer_wrap_do(p, m_sine_table, sizeof(m_sine_table));
+  pointer_wrap_do(p, m_afc_coeffs, sizeof(m_afc_coeffs));
 
-  p.Do(m_aram_base_addr);
-  p.Do(m_vpb_base_addr);
-  p.Do(m_reverb_pb_base_addr);
+  POINTER_WRAP_DO(p, m_aram_base_addr);
+  POINTER_WRAP_DO(p, m_vpb_base_addr);
+  POINTER_WRAP_DO(p, m_reverb_pb_base_addr);
 
-  p.DoArray(m_reverb_pb_frames_count);
-  p.DoArray(m_buf_unk0_reverb_last8);
-  p.DoArray(m_buf_unk1_reverb_last8);
-  p.DoArray(m_buf_front_left_reverb_last8);
-  p.DoArray(m_buf_front_right_reverb_last8);
+  pointer_wrap_do(p, m_reverb_pb_frames_count, sizeof(m_reverb_pb_frames_count));
+  pointer_wrap_do(p, m_buf_unk0_reverb_last8, sizeof(m_buf_unk0_reverb_last8));
+  pointer_wrap_do(p, m_buf_unk1_reverb_last8, sizeof(m_buf_unk1_reverb_last8));
+  pointer_wrap_do(p, m_buf_front_left_reverb_last8, sizeof(m_buf_front_left_reverb_last8));
+  pointer_wrap_do(p, m_buf_front_right_reverb_last8, sizeof(m_buf_front_right_reverb_last8));
 }
 }  // namespace DSP::HLE

@@ -16,11 +16,11 @@
 
 #include "Common/Align.h"
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonPaths.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
 #include "Common/NandPaths.h"
+#include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
 #include "Core/IOS/ES/ES.h"
@@ -404,7 +404,7 @@ FileSystem::FstEntry* FileSystem::GetFstEntryForPath(const char* path)
   return entry;
 }
 
-void FileSystem::DoState(PointerWrap& p)
+void FileSystem::DoState(pointer_wrap_t* p)
 {
   // This piece of code is handling four separate problems:
   // 1. Close host handles by calling reset on them, in case DoStateRead needs to modify a file that
@@ -420,7 +420,7 @@ void FileSystem::DoState(PointerWrap& p)
       static_cast<Handle*>(std::malloc(sizeof(Handle) * NUM_HANDLES + STATE_CHUNK_SIZE));
   if (!handles_copy)
   {
-    p.SetVerifyMode();
+    p->mode = POINTER_WRAP_VERIFY;
     return;
   }
   u8* const buffer = reinterpret_cast<u8*>(handles_copy + NUM_HANDLES);
@@ -437,12 +437,12 @@ void FileSystem::DoState(PointerWrap& p)
   // 2. Contents of the "/tmp" directory recursively.
   // 3. u32 size_of_nand, then that many bytes of the "/" directory, which are skipped.
   bool is_full_nand_in_state = false;
-  p.Do(is_full_nand_in_state);
+  pointer_wrap_do_bool(p, &is_full_nand_in_state);
   u32 size_of_nand = 0;
-  if (!p.IsReadMode())
+  if (!pointer_wrap_is_read(p))
   {
     DoStateWriteOrMeasure(p, "/tmp", buffer);
-    p.Do(size_of_nand);
+    POINTER_WRAP_DO(p, size_of_nand);
 
     for (i = 0; i < NUM_HANDLES; i++)
       m_handles[i] = handles_copy[i];
@@ -450,26 +450,26 @@ void FileSystem::DoState(PointerWrap& p)
   else
   {
     DoStateRead(p, "/tmp", buffer);
-    (void)p.DoExternal(size_of_nand);
+    (void)pointer_wrap_do_external(p, &size_of_nand);
   }
   std::free(handles_copy);
 
   for (i = 0; i < NUM_HANDLES; i++)
   {
     Handle& handle = m_handles[i];
-    p.Do(handle.opened);
-    p.Do(handle.mode);
+    pointer_wrap_do_bool(p, &handle.opened);
+    POINTER_WRAP_DO(p, handle.mode);
     // As a string was: its length, then its characters.
     u32 path_length = static_cast<u32>(std::strlen(handle.wii_path));
-    p.Do(path_length);
+    POINTER_WRAP_DO(p, path_length);
     if (path_length >= sizeof(handle.wii_path))
     {
-      p.SetMeasureMode();
+      p->mode = POINTER_WRAP_MEASURE;
       return;
     }
-    p.DoArray(handle.wii_path, path_length);
+    pointer_wrap_do(p, handle.wii_path, path_length);
     handle.wii_path[path_length] = '\0';
-    p.Do(handle.file_offset);
+    POINTER_WRAP_DO(p, handle.file_offset);
     if (handle.opened)
     {
       char host_path[HOST_PATH_SIZE];

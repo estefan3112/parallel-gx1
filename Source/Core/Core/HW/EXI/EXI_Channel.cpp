@@ -6,9 +6,9 @@
 #include <memory>
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/CoreTiming.h"
 #include "Core/HW/EXI/EXI.h"
@@ -271,22 +271,22 @@ IEXIDevice* CEXIChannel::GetDevice(const u8 chip_select)
   return nullptr;
 }
 
-void CEXIChannel::DoState(PointerWrap& p)
+void CEXIChannel::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_status);
-  p.Do(m_dma_memory_address);
-  p.Do(m_dma_length);
-  p.Do(m_control);
-  p.Do(m_imm_data);
+  POINTER_WRAP_DO(p, m_status);
+  POINTER_WRAP_DO(p, m_dma_memory_address);
+  POINTER_WRAP_DO(p, m_dma_length);
+  POINTER_WRAP_DO(p, m_control);
+  POINTER_WRAP_DO(p, m_imm_data);
 
   Memcard::HeaderData old_header_data = m_memcard_header_data;
-  p.Do(m_memcard_header_data);
+  POINTER_WRAP_DO(p, m_memcard_header_data);
 
   for (int device_index = 0; device_index < NUM_DEVICES; ++device_index)
   {
     IEXIDevice* const device = m_devices[device_index];
     EXIDeviceType type = device->m_device_type;
-    p.Do(type);
+    POINTER_WRAP_DO(p, type);
 
     if (type == device->m_device_type)
     {

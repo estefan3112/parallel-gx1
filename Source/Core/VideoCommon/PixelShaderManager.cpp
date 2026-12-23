@@ -5,8 +5,8 @@
 
 #include <string.h>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
+#include "Common/PointerWrap.h"
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
@@ -509,16 +509,16 @@ void psm_set_bounding_box_active(pixel_shader_manager_t* psm, bool active)
   psm->dirty = true;
 }
 
-void psm_do_state(pixel_shader_manager_t* psm, PointerWrap& p)
+void psm_do_state(pixel_shader_manager_t* psm, pointer_wrap_t* p)
 {
-  p.Do(psm->fog_range_adjusted_changed);
-  p.Do(psm->viewport_changed);
-  p.Do(psm->indirect_dirty);
-  p.Do(psm->dest_alpha_dirty);
+  pointer_wrap_do_bool(p, &psm->fog_range_adjusted_changed);
+  pointer_wrap_do_bool(p, &psm->viewport_changed);
+  pointer_wrap_do_bool(p, &psm->indirect_dirty);
+  pointer_wrap_do_bool(p, &psm->dest_alpha_dirty);
 
-  p.Do(psm->constants);
+  POINTER_WRAP_DO(p, psm->constants);
 
   /* from the GPU state, which is all loaded by now */
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
     psm_redo(psm);
 }

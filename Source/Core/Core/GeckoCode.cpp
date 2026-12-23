@@ -6,8 +6,9 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
+#include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/Config/MainSettings.h"
 #include "Core/ConfigManager.h"
@@ -235,9 +236,9 @@ static Installation InstallCodeHandlerLocked()
 // into another core build may be different resulting in the PC pointing at a different instruction
 // and then the game malfunctions or crashes. [Also, self-modifying codes will break since the
 // modifications will be reset]
-void DoState(PointerWrap& p)
+void DoState(pointer_wrap_t* p)
 {
-  p.Do(s_code_handler_installed);
+  POINTER_WRAP_DO(p, s_code_handler_installed);
   // FIXME: The active codes list will disagree with the embedded GCT
 }
 

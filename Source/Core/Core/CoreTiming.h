@@ -19,7 +19,7 @@
 
 #include <queues/mpsc_stack.h>
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace Core
 {
@@ -149,7 +149,7 @@ static inline u64 ct_processed_ticks(const core_timing_t* ct)
   return ct->is_global_timer_sane ? ct->dispatch_time : (u64)ct->globals.global_timer;
 }
 
-void ct_do_state(core_timing_t* ct, PointerWrap& p);
+void ct_do_state(core_timing_t* ct, struct pointer_wrap* p);
 
 /* The type's name is unique (asserted), and it is registered only during init */
 ct_event_type_t* ct_register_event(core_timing_t* ct, const char* name, ct_callback_t callback);

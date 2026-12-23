@@ -41,10 +41,10 @@
 #include "Common/Align.h"
 #include "Common/Assert.h"
 #include "Common/BitUtils.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Common/MemoryUtil.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/Core.h"
 #include "Core/HW/CPU.h"
@@ -130,7 +130,7 @@ union PageMapping
 }  // namespace
 
 static void mmu_resize_page_table(mmu_page_table_t* table, u32 size);
-static void mmu_do_page_table(PointerWrap& p, mmu_page_table_t* table);
+static void mmu_do_page_table(pointer_wrap_t* p, mmu_page_table_t* table);
 template <XCheckTLBFlag flag, std::unsigned_integral T, bool never_translate = false>
 static T mmu_read_from_hardware(mmu_t* mmu, u32 em_address);
 template <XCheckTLBFlag flag, bool never_translate = false>
@@ -201,14 +201,14 @@ static void mmu_resize_page_table(mmu_page_table_t* table, u32 size)
   table->size = size;
 }
 
-static void mmu_do_page_table(PointerWrap& p, mmu_page_table_t* table)
+static void mmu_do_page_table(pointer_wrap_t* p, mmu_page_table_t* table)
 {
   u32 size = table->size;
-  p.Do(size);
-  if (p.IsReadMode())
+  POINTER_WRAP_DO(p, size);
+  if (pointer_wrap_is_read(p))
     mmu_resize_page_table(table, size);
   if (table->size)
-    p.DoArray(table->data, table->size);
+    pointer_wrap_do(p, table->data, table->size);
 }
 
 void mmu_reset(mmu_t* mmu)
@@ -216,12 +216,12 @@ void mmu_reset(mmu_t* mmu)
   mmu_clear_page_table(mmu);
 }
 
-void mmu_do_state(mmu_t* mmu, PointerWrap& p, bool sr_changed)
+void mmu_do_state(mmu_t* mmu, pointer_wrap_t* p, bool sr_changed)
 {
   // Instead of storing mmu->page_table in savestates, we *could* refetch it from memory
   // here in DoState, but this could lead to us getting a more up-to-date set of page mappings
   // than we had when the savestate was created, which could be a problem for TAS determinism.
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     if (!jiti_wants_page_table_mappings(mmu->system->GetJitInterface()))
     {

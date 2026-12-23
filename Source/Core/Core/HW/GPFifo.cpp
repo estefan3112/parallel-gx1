@@ -6,8 +6,8 @@
 #include <stddef.h>
 #include <string.h>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 #include "Core/HW/Memmap.h"
 #include "Core/HW/ProcessorInterface.h"
@@ -36,12 +36,12 @@ void gp_fifo_construct(gp_fifo_t* gp, Core::System* system)
   gp->system = system;
 }
 
-void gp_fifo_do_state(gp_fifo_t* gp, PointerWrap& p)
+void gp_fifo_do_state(gp_fifo_t* gp, pointer_wrap_t* p)
 {
   u32 pipe_count;
-  p.Do(gp->gather_pipe);
+  POINTER_WRAP_DO(p, gp->gather_pipe);
   pipe_count = (u32)gp_fifo_count(gp);
-  p.Do(pipe_count);
+  POINTER_WRAP_DO(p, pipe_count);
   gp_fifo_set_count(gp, pipe_count);
 }
 

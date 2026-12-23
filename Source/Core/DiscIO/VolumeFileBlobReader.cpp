@@ -6,6 +6,8 @@
 #include <memory>
 #include <string_view>
 
+#include "Common/Assert.h"
+
 #include "DiscIO/Filesystem.h"
 #include "DiscIO/Volume.h"
 

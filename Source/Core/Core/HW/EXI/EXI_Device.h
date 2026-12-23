@@ -8,7 +8,7 @@
 #include "Common/Common.h"
 #include "Common/CommonTypes.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace Core
 {
@@ -81,7 +81,7 @@ public:
   bool UseDelayedTransferCompletion() const;
   bool IsPresent() const;
   void SetCS(int cs);
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   // Is generating interrupt ?
   bool IsInterruptSet();
@@ -103,7 +103,7 @@ protected:
   bool UseDelayedTransferCompletionDefault() const { return false; }
   bool IsPresentDefault() const { return false; }
   void SetCSDefault(int) {}
-  void DoStateDefault(PointerWrap&) {}
+  void DoStateDefault(struct pointer_wrap*) {}
   bool IsInterruptSetDefault() { return false; }
   void TransferByteDefault(u8&) {}
 

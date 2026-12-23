@@ -5,9 +5,9 @@
 
 #include <retro_miscellaneous.h>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
@@ -43,31 +43,31 @@ void pe_construct(pixel_engine_t* pe, Core::System* system)
   pe->event_type_set_token_finish = NULL;
 }
 
-void pe_do_state(pixel_engine_t* pe, PointerWrap& p)
+void pe_do_state(pixel_engine_t* pe, pointer_wrap_t* p)
 {
   int pending;
   u16 token_pending;
   bool token_interrupt_pending, finish_interrupt_pending, event_raised;
 
-  p.Do(pe->z_conf);
-  p.Do(pe->alpha_conf);
-  p.Do(pe->dst_alpha_conf);
-  p.Do(pe->alpha_mode_conf);
-  p.Do(pe->alpha_read);
-  p.Do(pe->control);
+  POINTER_WRAP_DO(p, pe->z_conf);
+  POINTER_WRAP_DO(p, pe->alpha_conf);
+  POINTER_WRAP_DO(p, pe->dst_alpha_conf);
+  POINTER_WRAP_DO(p, pe->alpha_mode_conf);
+  POINTER_WRAP_DO(p, pe->alpha_read);
+  POINTER_WRAP_DO(p, pe->control);
 
-  p.Do(pe->token);
+  POINTER_WRAP_DO(p, pe->token);
   /* saved as the separate fields it once was, so states stay compatible */
   pending = retro_atomic_load_acquire_int(&pe->pending);
   token_pending = (u16)pending;
   token_interrupt_pending = (pending & PE_PENDING_TOKEN_INT) != 0;
   finish_interrupt_pending = (pending & PE_PENDING_FINISH_INT) != 0;
   event_raised = (pending & PE_PENDING_EVENT_RAISED) != 0;
-  p.Do(token_pending);
-  p.Do(token_interrupt_pending);
-  p.Do(finish_interrupt_pending);
-  p.Do(event_raised);
-  if (p.IsReadMode())
+  POINTER_WRAP_DO(p, token_pending);
+  pointer_wrap_do_bool(p, &token_interrupt_pending);
+  pointer_wrap_do_bool(p, &finish_interrupt_pending);
+  pointer_wrap_do_bool(p, &event_raised);
+  if (pointer_wrap_is_read(p))
   {
     retro_atomic_store_release_int(
         &pe->pending, token_pending | (token_interrupt_pending ? PE_PENDING_TOKEN_INT : 0) |
@@ -75,8 +75,8 @@ void pe_do_state(pixel_engine_t* pe, PointerWrap& p)
                           (event_raised ? PE_PENDING_EVENT_RAISED : 0));
   }
 
-  p.Do(pe->signal_token_interrupt);
-  p.Do(pe->signal_finish_interrupt);
+  pointer_wrap_do_bool(p, &pe->signal_token_interrupt);
+  pointer_wrap_do_bool(p, &pe->signal_finish_interrupt);
 }
 
 void pe_init(pixel_engine_t* pe)

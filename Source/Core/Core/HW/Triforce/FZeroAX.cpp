@@ -6,8 +6,8 @@
 #include <cstdio>
 
 #include "Common/BitUtils.h"
-#include "Common/ChunkFile.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
 
@@ -178,10 +178,10 @@ void FZeroAXMonster_IOAdapter::Update()
     switch_inputs_p1[0] |= 0x02;
 }
 
-void FZeroAXDeluxe_IOAdapter::DoState(PointerWrap& p)
+void FZeroAXDeluxe_IOAdapter::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_delay);
-  p.Do(m_rx_reply);
+  POINTER_WRAP_DO(p, m_delay);
+  POINTER_WRAP_DO(p, m_rx_reply);
 }
 
 void FZeroAXSteeringWheel::Update()
@@ -267,10 +267,10 @@ bool FZeroAXSteeringWheel::IsInitializing() const
   return m_init_state == 1;
 }
 
-void FZeroAXSteeringWheel::DoState(PointerWrap& p)
+void FZeroAXSteeringWheel::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_init_state);
-  p.Do(m_servo_position);
+  POINTER_WRAP_DO(p, m_init_state);
+  POINTER_WRAP_DO(p, m_servo_position);
 }
 
 }  // namespace Triforce

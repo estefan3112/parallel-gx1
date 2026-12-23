@@ -5,9 +5,9 @@
 
 #include <cstring>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Core/HW/GCKeyboard.h"
 #include "InputCommon/KeyboardStatus.h"
 
@@ -93,9 +93,9 @@ void CSIDevice_Keyboard::SendCommand(u32 command, u8 poll)
   }
 }
 
-void CSIDevice_Keyboard::DoState(PointerWrap& p)
+void CSIDevice_Keyboard::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_counter);
+  POINTER_WRAP_DO(p, m_counter);
 }
 
 // Records the keys whose mask bit is set in "field", up to MAX_KEYS_HELD keys in total.
