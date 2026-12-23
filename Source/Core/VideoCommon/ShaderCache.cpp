@@ -430,7 +430,9 @@ static void SerializePipelineUid(const UidType& uid, SerializedUidType& serializ
 {
   // Convert to disk format. Ensure all padding bytes are zero.
   std::memset(reinterpret_cast<u8*>(&serialized_uid), 0, sizeof(serialized_uid));
-  serialized_uid.vertex_decl = uid.vertex_format->GetVertexDeclaration();
+  // an ubershader pipeline may have none: its shader reads the vertices itself
+  if (uid.vertex_format)
+    serialized_uid.vertex_decl = uid.vertex_format->GetVertexDeclaration();
   serialized_uid.vs_uid = uid.vs_uid;
   serialized_uid.gs_uid = uid.gs_uid;
   serialized_uid.ps_uid = uid.ps_uid;
@@ -442,7 +444,9 @@ static void SerializePipelineUid(const UidType& uid, SerializedUidType& serializ
 template <typename UidType, typename SerializedUidType>
 static void UnserializePipelineUid(const SerializedUidType& uid, UidType& real_uid)
 {
-  real_uid.vertex_format = VertexLoaderManager::GetOrCreateMatchingFormat(uid.vertex_decl);
+  real_uid.vertex_format = uid.vertex_decl.stride ?
+                               VertexLoaderManager::GetOrCreateMatchingFormat(uid.vertex_decl) :
+                               nullptr;
   real_uid.vs_uid = uid.vs_uid;
   real_uid.gs_uid = uid.gs_uid;
   real_uid.ps_uid = uid.ps_uid;
@@ -1001,9 +1005,10 @@ static bool DrawStateSet()
           g_backend_info.uDrawStateBlendingBits) != 0;
 }
 
-/* The key an ubershader pipeline for uid is kept under, padding and all, and, where the backend
- * sets some of its state per draw, the state the draws are in. The pixel shader uid is then the
- * one the shader is built from, without the bits it does not read. */
+/* The key an ubershader pipeline for uid is kept under and built from, padding and all: the uid as
+ * the driver bugs leave it, without the pixel shader bits the shader does not read, so those built
+ * alike are one. Where the backend sets some of its state per draw, the key is without that state
+ * too, and draw_state gets the state the draws are in. */
 static void UberPipelineKey(APIType api_type, const ShaderHostConfig& host_config,
                             const GXUberPipelineUid& uid, GXUberPipelineUid* key,
                             GXDrawState* draw_state)
@@ -1011,8 +1016,6 @@ static void UberPipelineKey(APIType api_type, const ShaderHostConfig& host_confi
   // GXUberPipelineUid is not trivially copyable, as RasterizationState and BlendingState aren't:
   // copied byte for byte, padding and all, as the key compares.
   memcpy(static_cast<void*>(key), static_cast<const void*>(&uid), sizeof(*key));
-  if (!DrawStateSet())
-    return;
   ApplyUberDriverBugs(key);
   UberShader::ClearUnusedPixelShaderUidBits(api_type, host_config, &key->ps_uid);
   /* Where ubershaders draw only until the specialized pipeline is built, one sized for every
@@ -1032,15 +1035,6 @@ static void UberPipelineKey(APIType api_type, const ShaderHostConfig& host_confi
   key->rasterization_state.hex &= ~g_backend_info.uDrawStateRasterizationBits;
   key->depth_state.hex &= ~g_backend_info.uDrawStateDepthBits;
   key->blending_state.hex &= ~g_backend_info.uDrawStateBlendingBits;
-}
-
-/* The uid an ubershader pipeline kept under key is built from: the key itself where the driver
- * bugs are applied to it already. */
-static void UberPipelineBuildUid(const GXUberPipelineUid& key, GXUberPipelineUid* uid)
-{
-  memcpy(static_cast<void*>(uid), static_cast<const void*>(&key), sizeof(*uid));
-  if (!DrawStateSet())
-    ApplyUberDriverBugs(uid);
 }
 
 /* The key a specialized pipeline for uid is kept under, as UberPipelineKey: where the backend
@@ -1076,11 +1070,8 @@ static void GXPipelineBuildUid(const GXPipelineUid& key, GXPipelineUid* uid)
     *uid = VideoCommon::ApplyDriverBugs(key);
 }
 
-bool ShaderCache::GetGXPipelineConfig(const GXUberPipelineUid& config_in,
-                                      AbstractPipelineConfig* out)
+bool ShaderCache::GetGXPipelineConfig(const GXUberPipelineUid& config, AbstractPipelineConfig* out)
 {
-  GXUberPipelineUid config;
-  UberPipelineBuildUid(config_in, &config);
   const AbstractShader* vs;
   const uid_table_value* const vs_iter = uid_table_find(&m_uber_vs_cache.shader_map, &config.vs_uid);
   if (vs_iter && !vs_iter->pending)
@@ -1088,15 +1079,13 @@ bool ShaderCache::GetGXPipelineConfig(const GXUberPipelineUid& config_in,
   else
     vs = InsertVertexUberShader(config.vs_uid, CompileVertexUberShader(config.vs_uid));
 
-  UberShader::PixelShaderUid ps_uid = config.ps_uid;
-  UberShader::ClearUnusedPixelShaderUidBits(m_api_type, m_host_config, &ps_uid);
-
   const AbstractShader* ps;
-  const uid_table_value* const ps_iter = uid_table_find(&m_uber_ps_cache.shader_map, &ps_uid);
+  const uid_table_value* const ps_iter =
+      uid_table_find(&m_uber_ps_cache.shader_map, &config.ps_uid);
   if (ps_iter && !ps_iter->pending)
     ps = ShaderOf(ps_iter);
   else
-    ps = InsertPixelUberShader(ps_uid, CompilePixelUberShader(ps_uid));
+    ps = InsertPixelUberShader(config.ps_uid, CompilePixelUberShader(config.ps_uid));
 
   if (!vs || !ps)
     return false;
@@ -1193,12 +1182,8 @@ ShaderCache::InsertGXUberPipeline(const GXUberPipelineUid& config,
 
     if (g_ActiveConfig.bShaderCache)
     {
-      /* a key without its vertex format has no uid to write */
-      const size_t size =
-          config.vertex_format ?
-              PipelineOf(entry)->WriteCacheData(ReserveCacheData<SerializedGXUberPipelineUid>,
-                                                &m_gx_uber_pipeline_disk_cache) :
-              0;
+      const size_t size = PipelineOf(entry)->WriteCacheData(
+          ReserveCacheData<SerializedGXUberPipelineUid>, &m_gx_uber_pipeline_disk_cache);
       if (size)
       {
         SerializedGXUberPipelineUid disk_uid;
@@ -1509,21 +1494,17 @@ void ShaderCache::QueueWork(WorkItem* item)
   else if (item->kind == WORK_UBER_PIPELINE)
   {
     const GXUberPipelineUid& uid = item->Uid<GXUberPipelineUid>();
-    GXUberPipelineUid actual_uid;
-    UberPipelineBuildUid(uid, &actual_uid);
     bool ready = true;
 
-    const uid_table_value* const vs_it = uid_table_find(&m_uber_vs_cache.shader_map, &actual_uid.vs_uid);
+    const uid_table_value* const vs_it = uid_table_find(&m_uber_vs_cache.shader_map, &uid.vs_uid);
     ready &= vs_it && !vs_it->pending;
     if (!vs_it)
-      QueueVertexUberShaderCompile(actual_uid.vs_uid, priority);
+      QueueVertexUberShaderCompile(uid.vs_uid, priority);
 
-    UberShader::PixelShaderUid ps_uid = actual_uid.ps_uid;
-    UberShader::ClearUnusedPixelShaderUidBits(m_api_type, m_host_config, &ps_uid);
-    const uid_table_value* const ps_it = uid_table_find(&m_uber_ps_cache.shader_map, &ps_uid);
+    const uid_table_value* const ps_it = uid_table_find(&m_uber_ps_cache.shader_map, &uid.ps_uid);
     ready &= ps_it && !ps_it->pending;
     if (!ps_it)
-      QueuePixelUberShaderCompile(ps_uid, priority);
+      QueuePixelUberShaderCompile(uid.ps_uid, priority);
 
     item->stages_ready = ready;
     item->has_config = false;
@@ -1830,12 +1811,16 @@ void ShaderCache::QueueUberShaderPipelines()
           // Windows D3D12:
           //  - AMD: Keyed on dual source blend and vertex layout
           //  - Nvidia Kepler: No recompiles for changes to vertex layout or blend
-          blend.alpha_update = false;
-          QueueDummyPipeline(vuid, guid, cleared_puid, blend);
-          blend.alpha_update = true;
-          blend.color_update = false;
-          QueueDummyPipeline(vuid, guid, cleared_puid, blend);
-          blend.color_update = true;
+          // So the write masks are not worth a pipeline each there.
+          if (m_api_type != APIType::D3D)
+          {
+            blend.alpha_update = false;
+            QueueDummyPipeline(vuid, guid, cleared_puid, blend);
+            blend.alpha_update = true;
+            blend.color_update = false;
+            QueueDummyPipeline(vuid, guid, cleared_puid, blend);
+            blend.color_update = true;
+          }
           if (!cleared_puid.GetUidData()->no_dual_src && !cleared_puid.GetUidData()->uint_output)
           {
             blend.blend_enable = true;
