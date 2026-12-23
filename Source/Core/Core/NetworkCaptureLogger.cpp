@@ -16,6 +16,7 @@
 #include "Common/RFile.h"
 #include "Common/ScopeGuard.h"
 #include "Common/TimeUtil.h"
+#include "Common/Timer.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/ConfigManager.h"
 
@@ -55,7 +56,8 @@ void NetworkCaptureLogger::OpenPCAP()
     return;
   }
   std::tm local_time;
-  if (common_local_time(std::time(nullptr), &local_time))
+  // the boot's date
+  if (common_local_time(static_cast<std::time_t>(common_date_utc()), &local_time))
     std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %Hh%Mm%Ss", &local_time);
   const std::string filepath = std::string(common_file_user_path(D_DUMPSSL_IDX)) +
                                SConfig::GetInstance().GetGameID() + " " + stamp + ".pcap";

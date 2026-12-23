@@ -19,7 +19,6 @@
 #include "Common/RFile.h"
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
-#include "Common/Timer.h"
 
 #include "Core/Config/MainSettings.h"
 #include "Core/Config/SessionSettings.h"
@@ -406,9 +405,6 @@ void CEXIIPL::TransferByte(u8& data)
 
 u32 CEXIIPL::GetEmulatedTime(Core::System& system, u32 epoch)
 {
-  const u64 ltime =
-      common_local_time_since_1970() - st_local_time_rtc_offset(&system.GetSystemTimers());
-
-  return static_cast<u32>(ltime) - epoch;
+  return static_cast<u32>(st_rtc_time(&system.GetSystemTimers())) - epoch;
 }
 }  // namespace ExpansionInterface

@@ -4,6 +4,7 @@
 #include "Common/PcapFile.h"
 
 #include "Common/Timer.h"
+#include "Common/FrameClock.h"
 
 #define PCAP_MAGIC 0xa1b2c3d4u
 #define PCAP_VERSION_MAJOR 2
@@ -61,7 +62,8 @@ void common_pcap_close(common_pcap_t *pcap)
 void common_pcap_add_packet(common_pcap_t *pcap, const void *head, size_t head_size,
       const void *tail, size_t tail_size)
 {
-   const uint64_t now_us = common_wall_clock_us();
+   /* the boot's date, on the frontend's time (FrameClock.h) */
+   const uint64_t now_us = (uint64_t)common_date_utc() * 1000000 + frame_clock_time_us();
    pcap_record_header_t rec_hdr;
    rec_hdr.ts_sec = (uint32_t)(now_us / 1000000);
    rec_hdr.ts_usec = (uint32_t)(now_us % 1000000);

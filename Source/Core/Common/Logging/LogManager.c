@@ -14,8 +14,8 @@
 #include "Common/FileUtil.h"
 #include "Common/Logging/ConsoleListener.h"
 #include "Common/StringUtil.h"
-#include "Common/Timer.h"
 #include "Common/ValueText.h"
+#include "Common/FrameClock.h"
 
 typedef struct log_container
 {
@@ -307,8 +307,8 @@ bool common_log_is_listener_enabled(int id)
 /* Hands a message to every listener, with its time and where it comes from */
 static void log_with_full_path(int level, int type, const char *file, int line, const char *message)
 {
-   /* minutes, seconds and milliseconds of the hour, UTC */
-   const uint64_t ms = common_wall_clock_us() / 1000;
+   /* minutes, seconds and milliseconds of the hour, of the frontend's time (FrameClock.h) */
+   const uint64_t ms = frame_clock_time_us() / 1000;
    char msg[1280];
    int id;
    snprintf(msg, sizeof(msg), "%02d:%02d:%03d %s:%d %c[%s]: %s\n", (int)((ms / 60000) % 60),

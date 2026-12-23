@@ -15,6 +15,7 @@
 #include "Common/Buffer.h"
 #include "Common/CommonTypes.h"
 #include "Common/FileUtil.h"
+#include "Common/FrameClock.h"
 #include "Common/Logging/Log.h"
 #include "Common/RFile.h"
 #include "Common/StringUtil.h"
@@ -65,7 +66,7 @@ CEXIBaseboard::CEXIBaseboard(Core::System& system) : IEXIDevice(system, EXIDevic
   {
     PanicAlert("Failed to open %s\nFile might be in use.", backup_filename.c_str());
 
-    std::srand(static_cast<u32>(std::time(nullptr)));
+    std::srand(static_cast<u32>(frame_clock_time_us()));
 
     char text[PATH_MAX_LENGTH];
     snprintf(text, sizeof(text), "%stribackup_tmp_%d%s.bin", common_file_user_path(D_TRIUSER_IDX),

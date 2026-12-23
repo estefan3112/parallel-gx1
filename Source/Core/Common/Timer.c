@@ -5,12 +5,6 @@
 
 #include <time.h>
 
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <sys/time.h>
-#endif
-
 #include "Common/FrameClock.h"
 
 /* Elapsed time is the frontend's: the frame clock, not the host's. */
@@ -40,7 +34,11 @@ uint64_t common_timer_elapsed_ms(const common_timer_t *timer)
    return end - timer->start_ms;
 }
 
-uint64_t common_local_time_since_1970(void)
+static int64_t s_date_local;
+static int64_t s_date_utc;
+static bool s_date_read;
+
+void common_date_read(void)
 {
    time_t sys_time, tz_diff, tz_dst;
    struct tm *gm_time;
@@ -57,21 +55,21 @@ uint64_t common_local_time_since_1970(void)
    gm_time = gmtime(&sys_time);
    tz_diff = sys_time - mktime(gm_time);
 
-   return (uint64_t)(sys_time + tz_diff + tz_dst);
+   s_date_utc   = (int64_t)sys_time;
+   s_date_local = (int64_t)(sys_time + tz_diff + tz_dst);
+   s_date_read  = true;
 }
 
-uint64_t common_wall_clock_us(void)
+int64_t common_date_local(void)
 {
-#ifdef _WIN32
-   FILETIME ft;
-   uint64_t ticks;
-   GetSystemTimeAsFileTime(&ft);
-   ticks = ((uint64_t)ft.dwHighDateTime << 32) | ft.dwLowDateTime;
-   /* 100 ns ticks since 1601-01-01 */
-   return (ticks - 116444736000000000ULL) / 10;
-#else
-   struct timeval tv;
-   gettimeofday(&tv, NULL);
-   return (uint64_t)tv.tv_sec * 1000000 + (uint64_t)tv.tv_usec;
-#endif
+   if (!s_date_read)
+      common_date_read();
+   return s_date_local;
+}
+
+int64_t common_date_utc(void)
+{
+   if (!s_date_read)
+      common_date_read();
+   return s_date_utc;
 }

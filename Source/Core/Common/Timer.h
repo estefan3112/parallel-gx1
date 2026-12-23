@@ -27,10 +27,13 @@ void common_timer_stop(common_timer_t *timer);
 /* Up to now while running; 0 if never started */
 uint64_t common_timer_elapsed_ms(const common_timer_t *timer);
 
-/* The host's local time, in seconds since the Unix epoch */
-uint64_t common_local_time_since_1970(void);
-/* The host's wall clock: microseconds since the Unix epoch, UTC */
-uint64_t common_wall_clock_us(void);
+/* The host's calendar, read once a boot (common_date_read) and kept: the date the emulated
+ * RTC starts from, and the core's only reading of the host's time. Read when first asked for
+ * where no boot has read it yet. */
+void common_date_read(void);
+/* At the reading: local time and UTC, in seconds since the Unix epoch */
+int64_t common_date_local(void);
+int64_t common_date_utc(void);
 
 #ifdef __cplusplus
 }

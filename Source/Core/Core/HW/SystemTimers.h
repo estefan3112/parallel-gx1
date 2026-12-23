@@ -62,8 +62,13 @@ typedef struct system_timers
   /* completely arbitrary: raise it for lower latency */
   int ipc_hle_period;
 
-  /* custom RTC */
-  s64 localtime_rtc_offset;
+  /* The RTC: the local time, in seconds since 1970, at rtc_ticks, from which it runs on
+   * emulated time. The date at boot, or the custom RTC's, is the one reading of the host's
+   * calendar. */
+  s64 rtc_time;
+  u64 rtc_ticks;
+  /* local time less UTC, at boot */
+  s64 rtc_utc_offset;
 
   ct_event_type_t* event_type_decrementer;
   /* the VI event, which VideoInterface moves to the next half-line with work */
@@ -96,7 +101,7 @@ u32 st_fake_decrementer(const system_timers_t* st);
 void st_time_base_set(system_timers_t* st);
 u64 st_fake_time_base(const system_timers_t* st);
 
-static inline s64 st_local_time_rtc_offset(const system_timers_t* st)
-{
-  return st->localtime_rtc_offset;
-}
+/* The RTC now: the local time in seconds since 1970, as emulated time has run it */
+s64 st_rtc_time(const system_timers_t* st);
+/* The same in UTC, in milliseconds */
+s64 st_rtc_utc_ms(const system_timers_t* st);

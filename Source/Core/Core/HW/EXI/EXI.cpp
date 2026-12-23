@@ -139,7 +139,8 @@ void exi_init(exi_t* exi, const sram_t* override_sram)
     const CardFlashId& flash_id = sram.settings_ex.flash_id[Memcard::SLOT_A];
     const u32 rtc_bias = sram.settings.rtc_bias;
     const u32 sram_language = (u32)sram.settings.language;
-    const u64 format_time = common_local_time_since_1970() - ExpansionInterface::CEXIIPL::GC_EPOCH;
+    const u64 format_time = ExpansionInterface::CEXIIPL::GetEmulatedTime(
+        *exi->system, ExpansionInterface::CEXIIPL::GC_EPOCH);
     u32 i;
 
     if (size_override >= 0 && size_override <= 4)

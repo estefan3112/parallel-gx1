@@ -4,6 +4,7 @@
 /* Thanks to Treeki for writing the original class - 29/01/2012 */
 
 #include "Common/SettingsHandler.h"
+#include "Common/Timer.h"
 
 #include <string.h>
 #include <time.h>
@@ -148,7 +149,8 @@ bool settings_reader_get(const settings_reader_t *reader, const char *key, char 
 
 void settings_generate_serial_number(char *out, size_t out_size)
 {
-  const time_t t = time(NULL);
+  /* the boot's date */
+  const time_t t = (time_t)common_date_utc();
   unsigned long value = (unsigned long)(t % 1000000000);
   char digits[10];
   size_t i;

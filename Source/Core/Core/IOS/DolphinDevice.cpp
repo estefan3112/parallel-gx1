@@ -15,6 +15,7 @@
 #include "Core/Config/MainSettings.h"
 #include "Core/Core.h"
 #include "Core/HW/Memmap.h"
+#include "Core/HW/SystemTimers.h"
 #include "Core/System.h"
 
 namespace IOS::HLE
@@ -183,8 +184,8 @@ IPCReply DolphinDevice::GetSystemTime(const IOCtlVRequest& request) const
   auto& system = GetSystem();
   auto& memory = system.GetMemory();
 
-  // Write Unix timestamp in milliseconds to memory address
-  const u64 milliseconds = common_wall_clock_us() / 1000;
+  // Write Unix timestamp in milliseconds to memory address: the RTC's
+  const u64 milliseconds = static_cast<u64>(st_rtc_utc_ms(&system.GetSystemTimers()));
   mem_write_u64(&memory, milliseconds, request.io_vectors[0].address);
   return IPCReply(IPC_SUCCESS);
 }

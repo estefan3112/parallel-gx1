@@ -20,7 +20,6 @@
 #include "Common/RFile.h"
 #include "Common/StringUtil.h"
 #include "Common/Thread.h"
-#include "Common/Timer.h"
 
 #include "Core/Config/SessionSettings.h"
 #include "Core/ConfigManager.h"
@@ -68,7 +67,8 @@ MemoryCard::MemoryCard(std::string filename, ExpansionInterface::Slot card_slot,
     const bool shift_jis = m_filename.contains(".JAP.raw");
     const u32 rtc_bias = sram.settings.rtc_bias;
     const u32 sram_language = static_cast<u32>(sram.settings.language);
-    const u64 format_time = common_local_time_since_1970() - ExpansionInterface::CEXIIPL::GC_EPOCH;
+    const u64 format_time = ExpansionInterface::CEXIIPL::GetEmulatedTime(
+        Core::System::GetInstance(), ExpansionInterface::CEXIIPL::GC_EPOCH);
     Memcard::GCMemcard::Format(&m_memcard_data[0], flash_id, size_mbits, shift_jis, rtc_bias,
                                sram_language, format_time);
 
