@@ -56,9 +56,10 @@
 #include "VideoCommon/TextureConversionShader.h"
 #include "VideoCommon/TextureConverterShaderGen.h"
 #include "VideoCommon/TextureDecoder.h"
+#include "VideoCommon/Upscaler.h"
 #include "VideoCommon/VertexManagerBase.h"
-#include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoBackendKind.h"
+#include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
 
 static const u64 TEXHASH_INVALID = 0;
@@ -1561,6 +1562,13 @@ SamplerState TextureCacheBase::GetSamplerState(u32 index, float custom_tex_scale
 
     // Anisotropic also pushes mips farther away so it cannot be used either
     state.tm0.anisotropic_filtering = 0;
+  }
+  else if (tm0.mipmap_filter != MipMode::None)
+  {
+    // Drawn at the temporal upscaler's render size, sampled as sharp as at the size it shows:
+    // its mip bias (0 when not)
+    const s32 lod_offset = static_cast<s32>(upscaler_mip_bias() * 256.0f);
+    state.tm0.lod_bias = std::clamp<s32>(state.tm0.lod_bias + lod_offset, -32768, 32767);
   }
 
   return state;
