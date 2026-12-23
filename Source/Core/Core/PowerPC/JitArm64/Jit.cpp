@@ -46,7 +46,13 @@ JitArm64::JitArm64(Core::System& system) : JitBase(system, CPU_CORE_JITARM64)
 {
 }
 
-JitArm64::~JitArm64() = default;
+JitArm64::~JitArm64()
+{
+  free_range_set_free(&m_free_ranges_near_0);
+  free_range_set_free(&m_free_ranges_near_1);
+  free_range_set_free(&m_free_ranges_far_0);
+  free_range_set_free(&m_free_ranges_far_1);
+}
 
 void JitArm64::Init()
 {
@@ -214,16 +220,16 @@ void JitArm64::FreeRanges()
     m_fault_to_handler.erase(first_fastmem_area, last_fastmem_area);
 
     if (from < m_near_code_0.emit.code_end)
-      m_free_ranges_near_0.insert(from, to);
+      free_range_set_insert(&m_free_ranges_near_0, from, to);
     else
-      m_free_ranges_near_1.insert(from, to);
+      free_range_set_insert(&m_free_ranges_near_1, from, to);
   }
   for (const auto& [from, to] : blocks.GetRangesToFreeFar())
   {
     if (from < m_far_code_0.emit.code_end)
-      m_free_ranges_far_0.insert(from, to);
+      free_range_set_insert(&m_free_ranges_far_0, from, to);
     else
-      m_free_ranges_far_1.insert(from, to);
+      free_range_set_insert(&m_free_ranges_far_1, from, to);
   }
   blocks.ClearRangesToFree();
 }
@@ -231,17 +237,18 @@ void JitArm64::FreeRanges()
 void JitArm64::ResetFreeMemoryRanges(size_t routines_near_size, size_t routines_far_size)
 {
   // Set the near and far code regions as unused.
-  m_free_ranges_far_0.clear();
-  m_free_ranges_far_0.insert(m_far_code_0.emit.code + routines_near_size,
-                             m_far_code_0.emit.code_end);
-  m_free_ranges_near_0.clear();
-  m_free_ranges_near_0.insert(m_near_code_0.emit.code, m_near_code_0.emit.code_end);
-  m_free_ranges_near_1.clear();
-  m_free_ranges_near_1.insert(m_near_code_1.emit.code + routines_near_size,
-                              m_near_code_1.emit.code_end);
-  m_free_ranges_far_1.clear();
-  m_free_ranges_far_1.insert(m_far_code_1.emit.code + routines_far_size,
-                             m_far_code_1.emit.code_end);
+  free_range_set_clear(&m_free_ranges_far_0);
+  free_range_set_insert(&m_free_ranges_far_0, m_far_code_0.emit.code + routines_near_size,
+                        m_far_code_0.emit.code_end);
+  free_range_set_clear(&m_free_ranges_near_0);
+  free_range_set_insert(&m_free_ranges_near_0, m_near_code_0.emit.code,
+                        m_near_code_0.emit.code_end);
+  free_range_set_clear(&m_free_ranges_near_1);
+  free_range_set_insert(&m_free_ranges_near_1, m_near_code_1.emit.code + routines_near_size,
+                        m_near_code_1.emit.code_end);
+  free_range_set_clear(&m_free_ranges_far_1);
+  free_range_set_insert(&m_free_ranges_far_1, m_far_code_1.emit.code + routines_far_size,
+                        m_far_code_1.emit.code_end);
 }
 
 void JitArm64::Shutdown()
@@ -1072,14 +1079,14 @@ void JitArm64::Jit(u32 em_address, bool clear_cache_and_retry_on_failure)
       u8* near_end = m_code.emit.code;
       if (near_start != near_end)
       {
-        (code_region_index == 0 ? m_free_ranges_near_0 : m_free_ranges_near_1)
-            .erase(near_start, near_end);
+        free_range_set_erase(code_region_index == 0 ? &m_free_ranges_near_0 : &m_free_ranges_near_1,
+                             near_start, near_end);
       }
       u8* far_end = m_far_code.emit.code;
       if (far_start != far_end)
       {
-        (code_region_index == 0 ? m_free_ranges_far_0 : m_free_ranges_far_1)
-            .erase(far_start, far_end);
+        free_range_set_erase(code_region_index == 0 ? &m_free_ranges_far_0 : &m_free_ranges_far_1,
+                             far_start, far_end);
       }
 
       // Store the used memory regions in the block so we know what to mark as unused when the
@@ -1114,25 +1121,25 @@ int JitArm64::SetEmitterStateToFreeCodeRegion()
 {
   // Find some large free memory blocks and set code emitters to point at them. If we can't find
   // free blocks, return -1 instead, which will trigger a JIT cache clear.
-  const auto free_near_0 = m_free_ranges_near_0.by_size_begin();
-  const auto free_near_1 = m_free_ranges_near_1.by_size_begin();
-  const auto free_far_0 = m_free_ranges_far_0.by_size_begin();
-  const auto free_far_1 = m_free_ranges_far_1.by_size_begin();
+  const free_range_t free_near_0 = free_range_set_largest(&m_free_ranges_near_0);
+  const free_range_t free_near_1 = free_range_set_largest(&m_free_ranges_near_1);
+  const free_range_t free_far_0 = free_range_set_largest(&m_free_ranges_far_0);
+  const free_range_t free_far_1 = free_range_set_largest(&m_free_ranges_far_1);
 
-  const size_t free_near_1_size = free_near_1.to() - free_near_1.from();
-  const size_t free_far_1_size = free_far_1.to() - free_far_1.from();
+  const size_t free_near_1_size = free_near_1.to - free_near_1.from;
+  const size_t free_far_1_size = free_far_1.to - free_far_1.from;
   const size_t free_1_smallest_size = MIN(free_near_1_size, free_far_1_size);
 
   if (free_1_smallest_size >= 1024 * 1024)
   {
     // Don't use region 0 unless region 1 is getting full. This improves cache friendliness.
-    common_arm64_block_set_code_ptr(&m_code, free_near_1.from(), free_near_1.to(), false);
-    common_arm64_block_set_code_ptr(&m_far_code, free_far_1.from(), free_far_1.to(), false);
+    common_arm64_block_set_code_ptr(&m_code, free_near_1.from, free_near_1.to, false);
+    common_arm64_block_set_code_ptr(&m_far_code, free_far_1.from, free_far_1.to, false);
     return 1;
   }
 
-  const size_t free_near_0_size = free_near_0.to() - free_near_0.from();
-  const size_t free_far_0_size = free_far_0.to() - free_far_0.from();
+  const size_t free_near_0_size = free_near_0.to - free_near_0.from;
+  const size_t free_far_0_size = free_far_0.to - free_far_0.from;
   const size_t free_0_smallest_size = MIN(free_near_0_size, free_far_0_size);
 
   if (free_0_smallest_size == 0 && free_1_smallest_size == 0)
@@ -1146,14 +1153,14 @@ int JitArm64::SetEmitterStateToFreeCodeRegion()
 
   if (free_0_smallest_size > free_1_smallest_size)
   {
-    common_arm64_block_set_code_ptr(&m_code, free_near_0.from(), free_near_0.to(), false);
-    common_arm64_block_set_code_ptr(&m_far_code, free_far_0.from(), free_far_0.to(), false);
+    common_arm64_block_set_code_ptr(&m_code, free_near_0.from, free_near_0.to, false);
+    common_arm64_block_set_code_ptr(&m_far_code, free_far_0.from, free_far_0.to, false);
     return 0;
   }
   else
   {
-    common_arm64_block_set_code_ptr(&m_code, free_near_1.from(), free_near_1.to(), false);
-    common_arm64_block_set_code_ptr(&m_far_code, free_far_1.from(), free_far_1.to(), false);
+    common_arm64_block_set_code_ptr(&m_code, free_near_1.from, free_near_1.to, false);
+    common_arm64_block_set_code_ptr(&m_far_code, free_far_1.from, free_far_1.to, false);
     return 1;
   }
 }

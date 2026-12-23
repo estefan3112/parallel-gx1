@@ -178,6 +178,7 @@ CachedInterpreter::CachedInterpreter(Core::System& system)
 CachedInterpreter::~CachedInterpreter()
 {
   cached_block_free(&m_code);
+  free_range_set_free(&m_free_ranges);
 }
 
 void CachedInterpreter::Init()
@@ -295,27 +296,27 @@ void CachedInterpreter::WriteEndBlock()
 
 bool CachedInterpreter::SetEmitterStateToFreeCodeRegion()
 {
-  const auto free = m_free_ranges.by_size_begin();
-  if (free == m_free_ranges.by_size_end())
+  const free_range_t free = free_range_set_largest(&m_free_ranges);
+  if (!free.from)
   {
     WARN_LOG(DYNA_REC, "Failed to find free memory region in code region.");
     return false;
   }
-  cached_block_set_code_ptr(&m_code, free.from(), free.to());
+  cached_block_set_code_ptr(&m_code, free.from, free.to);
   return true;
 }
 
 void CachedInterpreter::FreeRanges()
 {
   for (const auto& [from, to] : m_block_cache.GetRangesToFree())
-    m_free_ranges.insert(from, to);
+    free_range_set_insert(&m_free_ranges, from, to);
   m_block_cache.ClearRangesToFree();
 }
 
 void CachedInterpreter::ResetFreeMemoryRanges()
 {
-  m_free_ranges.clear();
-  m_free_ranges.insert(m_code.region, m_code.region + m_code.region_size);
+  free_range_set_clear(&m_free_ranges);
+  free_range_set_insert(&m_free_ranges, m_code.region, m_code.region + m_code.region_size);
 }
 
 void CachedInterpreter::Jit(u32 em_address)
@@ -355,7 +356,7 @@ void CachedInterpreter::Jit(u32 em_address, bool clear_cache_and_retry_on_failur
 
       // Mark the memory region that this code block uses in the free ranges.
       if (b->near_begin != b->near_end)
-        m_free_ranges.erase(b->near_begin, b->near_end);
+        free_range_set_erase(&m_free_ranges, b->near_begin, b->near_end);
 
       m_block_cache.FinalizeBlock(*b, jo.enableBlocklink, code_block, m_code_buffer);
       return;

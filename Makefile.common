@@ -384,6 +384,7 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/AtomicMap.c \
 	$(CORE_DIR)/Source/Core/Common/CallGate.c \
 	$(CORE_DIR)/Source/Core/Common/FrameClock.c \
+	$(CORE_DIR)/Source/Core/Common/FreeRangeSet.c \
 	$(CORE_DIR)/Source/Core/Common/ParallelFor.c \
 	$(CORE_DIR)/Source/Core/Common/PathList.c \
 	$(CORE_DIR)/Source/Core/Common/RFile.c \

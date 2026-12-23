@@ -53,6 +53,6 @@ private:
   void ResetFreeMemoryRanges();
 
   cached_code_block_t m_code = {};
-  FreeRangeSet m_free_ranges;
+  free_range_set_t m_free_ranges = {};
   CachedInterpreterBlockCache m_block_cache;
 };

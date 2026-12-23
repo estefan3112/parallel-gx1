@@ -118,7 +118,11 @@ Jit64::Jit64(Core::System& system) : JitBase(system, CPU_CORE_JIT64), QuantizedM
 {
 }
 
-Jit64::~Jit64() = default;
+Jit64::~Jit64()
+{
+  free_range_set_free(&m_free_ranges_near);
+  free_range_set_free(&m_free_ranges_far);
+}
 
 bool Jit64::HandleFault(uintptr_t access_address, SContext* ctx)
 {
@@ -270,8 +274,8 @@ void Jit64::Init()
 
   /* blocks destroyed and compiled again leave the free code in pieces: room for them from the
    * start, not found by growing in play */
-  m_free_ranges_near.reserve(FREE_RANGES_RESERVED);
-  m_free_ranges_far.reserve(FREE_RANGES_RESERVED);
+  free_range_set_reserve(&m_free_ranges_near, FREE_RANGES_RESERVED);
+  free_range_set_reserve(&m_free_ranges_far, FREE_RANGES_RESERVED);
 
   RefreshConfig();
 
@@ -365,7 +369,7 @@ void Jit64::RestoreFastmemAccesses()
         uintptr_t key;                                                                             \
         /* an entry erased leaves another, or none, in its slot */                                 \
         if (name##_slot_key(&(map), slot, &key) &&                                                 \
-            m_free_ranges_near.contains(reinterpret_cast<u8*>(key)))                               \
+            free_range_set_contains(&m_free_ranges_near, reinterpret_cast<u8*>(key)))              \
           name##_erase(&(map), reinterpret_cast<const void*>(key));                                \
         else                                                                                       \
           slot++;                                                                                  \
@@ -390,22 +394,23 @@ void Jit64::FreeRanges()
       else
         i++;
     }
-    m_free_ranges_near.insert(from, to);
+    free_range_set_insert(&m_free_ranges_near, from, to);
   }
   FORGET_FREED_CODE(back_patch_infos, m_back_patch_info);
   FORGET_FREED_CODE(exception_handlers, m_exception_handler_at_loc);
   for (const auto& [from, to] : blocks.GetRangesToFreeFar())
-    m_free_ranges_far.insert(from, to);
+    free_range_set_insert(&m_free_ranges_far, from, to);
   blocks.ClearRangesToFree();
 }
 
 void Jit64::ResetFreeMemoryRanges()
 {
   // Set the entire near and far code regions as unused.
-  m_free_ranges_near.clear();
-  m_free_ranges_near.insert(m_code.region, m_code.region + m_code.region_size);
-  m_free_ranges_far.clear();
-  m_free_ranges_far.insert(m_far_code.m_code.emit.code, m_far_code.m_code.emit.code_end);
+  free_range_set_clear(&m_free_ranges_near);
+  free_range_set_insert(&m_free_ranges_near, m_code.region, m_code.region + m_code.region_size);
+  free_range_set_clear(&m_free_ranges_far);
+  free_range_set_insert(&m_free_ranges_far, m_far_code.m_code.emit.code,
+                        m_far_code.m_code.emit.code_end);
 }
 
 void Jit64::Shutdown()
@@ -889,10 +894,10 @@ void Jit64::Jit(u32 em_address, bool clear_cache_and_retry_on_failure)
       // Mark the memory regions that this code block uses as used in the local rangesets.
       u8* near_end = m_code.emit.code;
       if (near_start != near_end)
-        m_free_ranges_near.erase(near_start, near_end);
+        free_range_set_erase(&m_free_ranges_near, near_start, near_end);
       u8* far_end = m_far_code.m_code.emit.code;
       if (far_start != far_end)
-        m_free_ranges_far.erase(far_start, far_end);
+        free_range_set_erase(&m_free_ranges_far, far_start, far_end);
 
       // Store the used memory regions in the block so we know what to mark as unused when the
       // block gets invalidated.
@@ -926,21 +931,21 @@ bool Jit64::SetEmitterStateToFreeCodeRegion()
 {
   // Find the largest free memory blocks and set code emitters to point at them.
   // If we can't find a free block return false instead, which will trigger a JIT cache clear.
-  const auto free_near = m_free_ranges_near.by_size_begin();
-  if (free_near == m_free_ranges_near.by_size_end())
+  const free_range_t free_near = free_range_set_largest(&m_free_ranges_near);
+  if (!free_near.from)
   {
     WARN_LOG(DYNA_REC, "Failed to find free memory region in near code region.");
     return false;
   }
-  common_x64_block_set_code_ptr(&m_code, free_near.from(), free_near.to(), false);
+  common_x64_block_set_code_ptr(&m_code, free_near.from, free_near.to, false);
 
-  const auto free_far = m_free_ranges_far.by_size_begin();
-  if (free_far == m_free_ranges_far.by_size_end())
+  const free_range_t free_far = free_range_set_largest(&m_free_ranges_far);
+  if (!free_far.from)
   {
     WARN_LOG(DYNA_REC, "Failed to find free memory region in far code region.");
     return false;
   }
-  common_x64_block_set_code_ptr(&m_far_code.m_code, free_far.from(), free_far.to(), false);
+  common_x64_block_set_code_ptr(&m_far_code.m_code, free_far.from, free_far.to, false);
 
   return true;
 }

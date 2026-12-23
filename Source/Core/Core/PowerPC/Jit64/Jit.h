@@ -281,8 +281,8 @@ private:
   Jit64AsmRoutineManager asm_routines{*this};
 
   static constexpr size_t FREE_RANGES_RESERVED = 4096;
-  FreeRangeSet m_free_ranges_near;
-  FreeRangeSet m_free_ranges_far;
+  free_range_set_t m_free_ranges_near = {};
+  free_range_set_t m_free_ranges_far = {};
 
   // Fastmem accesses backpatched for a page the game had yet to map, with the code they had: a
   // game that swaps its pages in and out faults once on each, and would run the rest of its

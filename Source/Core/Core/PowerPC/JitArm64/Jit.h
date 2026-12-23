@@ -407,9 +407,8 @@ protected:
   u8* m_near_code_end = nullptr;
   bool m_near_code_write_failed = false;
 
-  FreeRangeSet m_free_ranges_near_0;
-  FreeRangeSet m_free_ranges_near_1;
-  FreeRangeSet m_free_ranges_far_0;
-  FreeRangeSet m_free_ranges_far_1;
-
+  free_range_set_t m_free_ranges_near_0 = {};
+  free_range_set_t m_free_ranges_near_1 = {};
+  free_range_set_t m_free_ranges_far_0 = {};
+  free_range_set_t m_free_ranges_far_1 = {};
 };
