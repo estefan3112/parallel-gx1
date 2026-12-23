@@ -1756,7 +1756,11 @@ void JitArm64::divwx(UGeckoInstruction inst)
       ARM64Reg XB = common_arm64_encode_reg_to_64(WB);
 
       common_arm64_sxtw(&m_code.emit, XA, gpr.R(a));
-      common_arm64_movi2r(&m_code.emit, XB, s64(m.multiplier));
+      // The magic number of a negative divisor is below zero: where 32 bits do not hold it, 64 do
+      if (divisor < 0 && m.multiplier > 0)
+        common_arm64_movi2r(&m_code.emit, XB, u64(s64(m.multiplier) - 0x100000000LL));
+      else
+        common_arm64_movi2r(&m_code.emit, XB, s64(m.multiplier));
 
       if (divisor > 0 && m.multiplier < 0)
       {
@@ -1767,16 +1771,7 @@ void JitArm64::divwx(UGeckoInstruction inst)
         common_arm64_add_opt(&m_code.emit, RD, WA, RD,
                              common_arm64_arith_option_shift(RD, ARM64_SHIFT_ASR, m.shift));
       }
-      else if (divisor < 0 && m.multiplier > 0)
-      {
-        common_arm64_mneg(&m_code.emit, XD, XA, XB);
-        common_arm64_add_opt(&m_code.emit, XA, XD, XA,
-                             common_arm64_arith_option_shift(XA, ARM64_SHIFT_LSR, 32));
-        common_arm64_lsr(&m_code.emit, RD, WA, 31);
-        common_arm64_add_opt(&m_code.emit, RD, RD, WA,
-                             common_arm64_arith_option_shift(WA, ARM64_SHIFT_ASR, m.shift));
-      }
-      else if (m.multiplier > 0)
+      else if (divisor > 0)
       {
         common_arm64_mul(&m_code.emit, XD, XA, XB);
         common_arm64_asr(&m_code.emit, XD, XD, 32 + m.shift);

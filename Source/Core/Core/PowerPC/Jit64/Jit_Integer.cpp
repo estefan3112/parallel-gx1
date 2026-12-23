@@ -1662,11 +1662,11 @@ void Jit64::divwx(UGeckoInstruction inst)
       {
         common_x64_imul_ri(&m_code.emit, 64, Rd, common_x64_r(RSCRATCH),
                            common_x64_imm32(m.multiplier));
-        common_x64_shr(&m_code.emit, 64, common_x64_r(RSCRATCH), common_x64_imm8(32));
-        common_x64_sub(&m_code.emit, 32, common_x64_r(RSCRATCH), Rd);
-        common_x64_mov(&m_code.emit, 32, Rd, common_x64_r(RSCRATCH));
-        common_x64_shr(&m_code.emit, 32, Rd, common_x64_imm8(31));
-        common_x64_sar(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm8(m.shift));
+        common_x64_shr(&m_code.emit, 64, Rd, common_x64_imm8(32));
+        common_x64_sub(&m_code.emit, 32, Rd, common_x64_r(RSCRATCH));
+        common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH), Rd);
+        common_x64_shr(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm8(31));
+        common_x64_sar(&m_code.emit, 32, Rd, common_x64_imm8(m.shift));
       }
       else if (m.multiplier > 0)
       {
