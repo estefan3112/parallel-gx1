@@ -3,10 +3,9 @@
 
 #include "Core/PowerPC/CachedInterpreter/CachedInterpreter.h"
 
-#include <utility>
-
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/MsgHandler.h"
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
@@ -20,18 +19,172 @@
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
 
+// The callbacks and their operands, which lie in the code after them: whole multiples of a pointer.
+// Each returns the distance to the next callback, or 0 to leave the block.
+namespace
+{
+struct EndBlockOperands
+{
+  u32 downcount;
+  u32 num_load_stores;
+  u32 num_fp_inst;
+  u32 pad;
+};
+
+struct InterpretOperands
+{
+  interpreter_t* interpreter;
+  interp_instruction_t func;
+  u32 current_pc;
+  UGeckoInstruction inst;
+};
+
+struct InterpretAndCheckExceptionsOperands
+{
+  InterpretOperands interpret;
+  power_pc_t* power_pc;
+  u32 downcount;
+  u32 pad;
+};
+
+struct HLEFunctionOperands
+{
+  u32 current_pc;
+  u32 hook_index;
+};
+
+struct WriteBrokenBlockNPCOperands
+{
+  u32 current_pc;
+  u32 pad;
+};
+
+struct CheckFPUOperands
+{
+  power_pc_t* power_pc;
+  u32 current_pc;
+  u32 downcount;
+};
+
+struct CheckIdleOperands
+{
+  core_timing_t* core_timing;
+  u32 idle_pc;
+  u32 pad;
+};
+}  // namespace
+
+#define NEXT_CALLBACK(operands) static_cast<s32>(sizeof(cached_callback_t) + sizeof(*(operands)))
+
+static s32 EndBlock(void* state, const void* data)
+{
+  auto* const ppc_state = static_cast<PowerPC::PowerPCState*>(state);
+  const auto* const operands = static_cast<const EndBlockOperands*>(data);
+  ppc_state->pc = ppc_state->npc;
+  ppc_state->downcount -= operands->downcount;
+  PowerPC::UpdatePerformanceMonitor(operands->downcount, operands->num_load_stores,
+                                    operands->num_fp_inst, *ppc_state);
+  return 0;
+}
+
+static s32 Interpret(void*, const void* data)
+{
+  const auto* const operands = static_cast<const InterpretOperands*>(data);
+  operands->func(operands->interpreter, operands->inst);
+  return NEXT_CALLBACK(operands);
+}
+
+static s32 InterpretWritePC(void* state, const void* data)
+{
+  auto* const ppc_state = static_cast<PowerPC::PowerPCState*>(state);
+  const auto* const operands = static_cast<const InterpretOperands*>(data);
+  ppc_state->pc = operands->current_pc;
+  ppc_state->npc = operands->current_pc + 4;
+  operands->func(operands->interpreter, operands->inst);
+  return NEXT_CALLBACK(operands);
+}
+
+static s32 InterpretAndCheckExceptions(void* state, const void* data)
+{
+  auto* const ppc_state = static_cast<PowerPC::PowerPCState*>(state);
+  const auto* const operands = static_cast<const InterpretAndCheckExceptionsOperands*>(data);
+  operands->interpret.func(operands->interpret.interpreter, operands->interpret.inst);
+
+  if ((ppc_state->Exceptions & (EXCEPTION_DSI | EXCEPTION_PROGRAM)) != 0)
+  {
+    ppc_state->pc = operands->interpret.current_pc;
+    ppc_state->downcount -= operands->downcount;
+    ppc_check_exceptions(operands->power_pc);
+    return 0;
+  }
+  return NEXT_CALLBACK(operands);
+}
+
+static s32 InterpretAndCheckExceptionsWritePC(void* state, const void* data)
+{
+  auto* const ppc_state = static_cast<PowerPC::PowerPCState*>(state);
+  const auto* const operands = static_cast<const InterpretAndCheckExceptionsOperands*>(data);
+  ppc_state->pc = operands->interpret.current_pc;
+  ppc_state->npc = operands->interpret.current_pc + 4;
+  return InterpretAndCheckExceptions(state, data);
+}
+
+static s32 HLEFunction(void* state, const void* data)
+{
+  auto* const ppc_state = static_cast<PowerPC::PowerPCState*>(state);
+  const auto* const operands = static_cast<const HLEFunctionOperands*>(data);
+  ppc_state->pc = operands->current_pc;
+  HLE::Execute(operands->current_pc, operands->hook_index);
+  return NEXT_CALLBACK(operands);
+}
+
+static s32 WriteBrokenBlockNPC(void* state, const void* data)
+{
+  auto* const ppc_state = static_cast<PowerPC::PowerPCState*>(state);
+  const auto* const operands = static_cast<const WriteBrokenBlockNPCOperands*>(data);
+  ppc_state->npc = operands->current_pc;
+  return NEXT_CALLBACK(operands);
+}
+
+static s32 CheckFPU(void* state, const void* data)
+{
+  auto* const ppc_state = static_cast<PowerPC::PowerPCState*>(state);
+  const auto* const operands = static_cast<const CheckFPUOperands*>(data);
+  if (!ppc_state->msr.FP)
+  {
+    ppc_state->pc = operands->current_pc;
+    ppc_state->downcount -= operands->downcount;
+    ppc_state->Exceptions |= EXCEPTION_FPU_UNAVAILABLE;
+    ppc_check_exceptions(operands->power_pc);
+    return 0;
+  }
+  return NEXT_CALLBACK(operands);
+}
+
+static s32 CheckIdle(void* state, const void* data)
+{
+  const auto* const ppc_state = static_cast<const PowerPC::PowerPCState*>(state);
+  const auto* const operands = static_cast<const CheckIdleOperands*>(data);
+  if (ppc_state->npc == operands->idle_pc)
+    ct_idle(operands->core_timing);
+  return NEXT_CALLBACK(operands);
+}
+
 CachedInterpreter::CachedInterpreter(Core::System& system)
     : JitBase(system, CPU_CORE_CACHED_INTERPRETER), m_block_cache(*this)
 {
 }
 
-CachedInterpreter::~CachedInterpreter() = default;
+CachedInterpreter::~CachedInterpreter()
+{
+  cached_block_free(&m_code);
+}
 
 void CachedInterpreter::Init()
 {
   RefreshConfig();
 
-  AllocCodeSpace(CODE_SIZE);
+  cached_block_alloc(&m_code, CODE_SIZE);
   ResetFreeMemoryRanges();
 
   jo.enableBlocklink = false;
@@ -57,28 +210,33 @@ void CachedInterpreter::ExecuteOneBlock()
     return;
   }
 
-  auto& ppc_state = m_ppc_state;
+  PowerPC::PowerPCState* const ppc_state = &m_ppc_state;
   while (true)
   {
-    const auto callback = *reinterpret_cast<const AnyCallback*>(normal_entry);
+    const cached_callback_t callback = *reinterpret_cast<const cached_callback_t*>(normal_entry);
     const u8* payload = normal_entry + sizeof(callback);
     // Direct dispatch to the most commonly used callbacks for better performance
-    if (callback == AnyCallbackCast(Interpret<false>)) [[likely]]
+    if (callback == Interpret) [[likely]]
     {
-      Interpret<false>(ppc_state, *reinterpret_cast<const InterpretOperands*>(payload));
+      Interpret(ppc_state, payload);
       normal_entry = payload + sizeof(InterpretOperands);
     }
-    else if (callback == AnyCallbackCast(Interpret<true>))
+    else if (callback == InterpretWritePC)
     {
-      Interpret<true>(ppc_state, *reinterpret_cast<const InterpretOperands*>(payload));
+      InterpretWritePC(ppc_state, payload);
       normal_entry = payload + sizeof(InterpretOperands);
+    }
+    else if (callback == EndBlock)
+    {
+      EndBlock(ppc_state, payload);
+      break;
     }
     else
     {
-      if (const auto distance = callback(ppc_state, payload))
-        normal_entry += distance;
-      else
+      const s32 distance = callback(ppc_state, payload);
+      if (!distance)
         break;
+      normal_entry += distance;
     }
   }
 }
@@ -108,89 +266,6 @@ void CachedInterpreter::SingleStep()
   ExecuteOneBlock();
 }
 
-s32 CachedInterpreter::EndBlock(PowerPC::PowerPCState& ppc_state, const EndBlockOperands& operands)
-{
-  ppc_state.pc = ppc_state.npc;
-  ppc_state.downcount -= operands.downcount;
-  PowerPC::UpdatePerformanceMonitor(operands.downcount, operands.num_load_stores,
-                                    operands.num_fp_inst, ppc_state);
-  return 0;
-}
-
-template <bool write_pc>
-s32 CachedInterpreter::Interpret(PowerPC::PowerPCState& ppc_state,
-                                 const InterpretOperands& operands)
-{
-  if constexpr (write_pc)
-  {
-    ppc_state.pc = operands.current_pc;
-    ppc_state.npc = operands.current_pc + 4;
-  }
-  operands.func(operands.interpreter, operands.inst);
-  return sizeof(AnyCallback) + sizeof(operands);
-}
-
-template <bool write_pc>
-s32 CachedInterpreter::InterpretAndCheckExceptions(
-    PowerPC::PowerPCState& ppc_state, const InterpretAndCheckExceptionsOperands& operands)
-{
-  if constexpr (write_pc)
-  {
-    ppc_state.pc = operands.current_pc;
-    ppc_state.npc = operands.current_pc + 4;
-  }
-  operands.func(operands.interpreter, operands.inst);
-
-  if ((ppc_state.Exceptions & (EXCEPTION_DSI | EXCEPTION_PROGRAM)) != 0)
-  {
-    ppc_state.pc = operands.current_pc;
-    ppc_state.downcount -= operands.downcount;
-    ppc_check_exceptions(operands.power_pc);
-    return 0;
-  }
-  return sizeof(AnyCallback) + sizeof(operands);
-}
-
-s32 CachedInterpreter::HLEFunction(PowerPC::PowerPCState& ppc_state,
-                                   const HLEFunctionOperands& operands)
-{
-  const auto& [system, current_pc, hook_index] = operands;
-  ppc_state.pc = current_pc;
-  HLE::Execute(current_pc, hook_index);
-  return sizeof(AnyCallback) + sizeof(operands);
-}
-
-s32 CachedInterpreter::WriteBrokenBlockNPC(PowerPC::PowerPCState& ppc_state,
-                                           const WriteBrokenBlockNPCOperands& operands)
-{
-  const auto& [current_pc] = operands;
-  ppc_state.npc = current_pc;
-  return sizeof(AnyCallback) + sizeof(operands);
-}
-
-s32 CachedInterpreter::CheckFPU(PowerPC::PowerPCState& ppc_state, const CheckHaltOperands& operands)
-{
-  const auto& [power_pc, current_pc, downcount] = operands;
-  if (!ppc_state.msr.FP)
-  {
-    ppc_state.pc = current_pc;
-    ppc_state.downcount -= downcount;
-    ppc_state.Exceptions |= EXCEPTION_FPU_UNAVAILABLE;
-    ppc_check_exceptions(power_pc);
-    return 0;
-  }
-  return sizeof(AnyCallback) + sizeof(operands);
-}
-
-s32 CachedInterpreter::CheckIdle(PowerPC::PowerPCState& ppc_state,
-                                 const CheckIdleOperands& operands)
-{
-  const auto& [core_timing, idle_pc] = operands;
-  if (ppc_state.npc == idle_pc)
-    ct_idle(&core_timing);
-  return sizeof(AnyCallback) + sizeof(operands);
-}
-
 bool CachedInterpreter::HandleFunctionHooking(u32 address)
 {
   // CachedInterpreter inherits from JitBase and is considered a JIT by relevant code.
@@ -199,7 +274,9 @@ bool CachedInterpreter::HandleFunctionHooking(u32 address)
   if (!result)
     return false;
 
-  Write(HLEFunction, {m_system, address, result.hook_index});
+  if (auto* const operands = static_cast<HLEFunctionOperands*>(
+          cached_emitter_write(&m_code.emit, HLEFunction, sizeof(HLEFunctionOperands))))
+    *operands = {address, result.hook_index};
 
   if (result.type != HLE::HookType::Replace)
     return false;
@@ -211,7 +288,9 @@ bool CachedInterpreter::HandleFunctionHooking(u32 address)
 
 void CachedInterpreter::WriteEndBlock()
 {
-  Write(EndBlock, {js.downcountAmount, js.numLoadStoreInst, js.numFloatingPointInst});
+  if (auto* const operands = static_cast<EndBlockOperands*>(
+          cached_emitter_write(&m_code.emit, EndBlock, sizeof(EndBlockOperands))))
+    *operands = {js.downcountAmount, js.numLoadStoreInst, js.numFloatingPointInst, 0};
 }
 
 bool CachedInterpreter::SetEmitterStateToFreeCodeRegion()
@@ -222,7 +301,7 @@ bool CachedInterpreter::SetEmitterStateToFreeCodeRegion()
     WARN_LOG(DYNA_REC, "Failed to find free memory region in code region.");
     return false;
   }
-  SetCodePtr(free.from(), free.to());
+  cached_block_set_code_ptr(&m_code, free.from(), free.to());
   return true;
 }
 
@@ -236,7 +315,7 @@ void CachedInterpreter::FreeRanges()
 void CachedInterpreter::ResetFreeMemoryRanges()
 {
   m_free_ranges.clear();
-  m_free_ranges.insert(region, region + region_size);
+  m_free_ranges.insert(m_code.region, m_code.region + m_code.region_size);
 }
 
 void CachedInterpreter::Jit(u32 em_address)
@@ -246,7 +325,7 @@ void CachedInterpreter::Jit(u32 em_address)
 
 void CachedInterpreter::Jit(u32 em_address, bool clear_cache_and_retry_on_failure)
 {
-  if (IsAlmostFull() || SConfig::GetInstance().bJITNoBlockCache)
+  if (cached_block_is_almost_full(&m_code) || SConfig::GetInstance().bJITNoBlockCache)
   {
     ClearCache();
   }
@@ -266,12 +345,12 @@ void CachedInterpreter::Jit(u32 em_address, bool clear_cache_and_retry_on_failur
   if (SetEmitterStateToFreeCodeRegion())
   {
     JitBlock* b = m_block_cache.AllocateBlock(em_address);
-    b->normalEntry = b->near_begin = GetWritableCodePtr();
+    b->normalEntry = b->near_begin = m_code.emit.code;
 
     if (DoJit(em_address, b, nextPC))
     {
       // Record what memory region was used so we know what to free if this block gets invalidated.
-      b->near_end = GetWritableCodePtr();
+      b->near_end = m_code.emit.code;
       b->far_begin = b->far_end = nullptr;
 
       // Mark the memory region that this code block uses in the free ranges.
@@ -279,8 +358,6 @@ void CachedInterpreter::Jit(u32 em_address, bool clear_cache_and_retry_on_failur
         m_free_ranges.erase(b->near_begin, b->near_end);
 
       m_block_cache.FinalizeBlock(*b, jo.enableBlocklink, code_block, m_code_buffer);
-
-
       return;
     }
   }
@@ -331,7 +408,9 @@ bool CachedInterpreter::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
     {
       if (!js.firstFPInstructionFound && (op.opinfo->flags & FL_USE_FPU) != 0)
       {
-        Write(CheckFPU, {power_pc, js.compilerPC, js.downcountAmount});
+        if (auto* const operands = static_cast<CheckFPUOperands*>(
+                cached_emitter_write(&m_code.emit, CheckFPU, sizeof(CheckFPUOperands))))
+          *operands = {power_pc, js.compilerPC, js.downcountAmount};
         js.firstFPInstructionFound = true;
       }
 
@@ -339,35 +418,45 @@ bool CachedInterpreter::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
       if ((jo.memcheck && (op.opinfo->flags & FL_LOADSTORE) != 0) ||
           (!op.canEndBlock && ShouldHandleFPExceptionForInstruction(&op)))
       {
-        const InterpretAndCheckExceptionsOperands operands = {
-            {interpreter, interp_get_op(op.inst), js.compilerPC, op.inst},
-            power_pc,
-            js.downcountAmount};
-        Write(op.canEndBlock ? CallbackCast(InterpretAndCheckExceptions<true>) :
-                               CallbackCast(InterpretAndCheckExceptions<false>),
-              operands);
+        const cached_callback_t callback =
+            op.canEndBlock ? InterpretAndCheckExceptionsWritePC : InterpretAndCheckExceptions;
+        if (auto* const operands =
+                static_cast<InterpretAndCheckExceptionsOperands*>(cached_emitter_write(
+                    &m_code.emit, callback, sizeof(InterpretAndCheckExceptionsOperands))))
+        {
+          operands->interpret = {interpreter, interp_get_op(op.inst), js.compilerPC, op.inst};
+          operands->power_pc = power_pc;
+          operands->downcount = js.downcountAmount;
+          operands->pad = 0;
+        }
       }
       else
       {
-        const InterpretOperands operands = {interpreter, interp_get_op(op.inst), js.compilerPC,
-                                            op.inst};
-        Write(op.canEndBlock ? CallbackCast(Interpret<true>) : CallbackCast(Interpret<false>),
-              operands);
+        const cached_callback_t callback = op.canEndBlock ? InterpretWritePC : Interpret;
+        if (auto* const operands = static_cast<InterpretOperands*>(
+                cached_emitter_write(&m_code.emit, callback, sizeof(InterpretOperands))))
+          *operands = {interpreter, interp_get_op(op.inst), js.compilerPC, op.inst};
       }
 
       if (op.branchIsIdleLoop)
-        Write(CheckIdle, {m_system.GetCoreTiming(), js.blockStart});
+      {
+        if (auto* const operands = static_cast<CheckIdleOperands*>(
+                cached_emitter_write(&m_code.emit, CheckIdle, sizeof(CheckIdleOperands))))
+          *operands = {&m_system.GetCoreTiming(), js.blockStart, 0};
+      }
       if (op.canEndBlock)
         WriteEndBlock();
     }
   }
   if (code_block.m_broken)
   {
-    Write(WriteBrokenBlockNPC, {nextPC});
+    if (auto* const operands = static_cast<WriteBrokenBlockNPCOperands*>(cached_emitter_write(
+            &m_code.emit, WriteBrokenBlockNPC, sizeof(WriteBrokenBlockNPCOperands))))
+      *operands = {nextPC, 0};
     WriteEndBlock();
   }
 
-  if (HasWriteFailed())
+  if (m_code.emit.write_failed)
   {
     WARN_LOG(DYNA_REC, "JIT ran out of space in code region during code generation.");
     return false;
@@ -379,7 +468,7 @@ void CachedInterpreter::ClearCache()
 {
   m_block_cache.Clear();
   m_block_cache.ClearRangesToFree();
-  ClearCodeSpace();
+  cached_block_clear(&m_code);
   ResetFreeMemoryRanges();
   RefreshConfig();
 }

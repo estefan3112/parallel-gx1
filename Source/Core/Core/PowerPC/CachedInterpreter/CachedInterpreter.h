@@ -12,14 +12,7 @@
 #include "Core/PowerPC/JitCommon/JitBase.h"
 #include "Core/PowerPC/PPCAnalyst.h"
 
-typedef struct core_timing core_timing_t;
-namespace CPU
-{
-enum class State;
-}
-#include "Core/PowerPC/Interpreter/Interpreter.h"
-
-class CachedInterpreter final : public JitBase, public CachedInterpreterCodeBlock
+class CachedInterpreter final : public JitBase
 {
 public:
   explicit CachedInterpreter(Core::System& system);
@@ -59,75 +52,7 @@ private:
   void FreeRanges();
   void ResetFreeMemoryRanges();
 
-
-  struct EndBlockOperands;
-  struct InterpretOperands;
-  struct InterpretAndCheckExceptionsOperands;
-  struct HLEFunctionOperands;
-  struct WriteBrokenBlockNPCOperands;
-  struct CheckHaltOperands;
-  struct CheckIdleOperands;
-
-  static s32 EndBlock(PowerPC::PowerPCState& ppc_state, const EndBlockOperands& operands);
-  template <bool write_pc>
-  static s32 Interpret(PowerPC::PowerPCState& ppc_state, const InterpretOperands& operands);
-  template <bool write_pc>
-  static s32 InterpretAndCheckExceptions(PowerPC::PowerPCState& ppc_state,
-                                         const InterpretAndCheckExceptionsOperands& operands);
-  static s32 HLEFunction(PowerPC::PowerPCState& ppc_state, const HLEFunctionOperands& operands);
-  static s32 WriteBrokenBlockNPC(PowerPC::PowerPCState& ppc_state,
-                                 const WriteBrokenBlockNPCOperands& operands);
-  static s32 CheckFPU(PowerPC::PowerPCState& ppc_state, const CheckHaltOperands& operands);
-  static s32 CheckIdle(PowerPC::PowerPCState& ppc_state, const CheckIdleOperands& operands);
-
+  cached_code_block_t m_code = {};
   FreeRangeSet m_free_ranges;
   CachedInterpreterBlockCache m_block_cache;
-};
-
-struct CachedInterpreter::EndBlockOperands
-{
-  u32 downcount;
-  u32 num_load_stores;
-  u32 num_fp_inst;
-  u32 : 32;
-};
-
-struct CachedInterpreter::InterpretOperands
-{
-  interpreter_t* interpreter;
-  interp_instruction_t func;
-  u32 current_pc;
-  UGeckoInstruction inst;
-};
-
-struct CachedInterpreter::InterpretAndCheckExceptionsOperands : InterpretOperands
-{
-  power_pc_t* power_pc;
-  u32 downcount;
-};
-
-struct CachedInterpreter::HLEFunctionOperands
-{
-  Core::System& system;
-  u32 current_pc;
-  u32 hook_index;
-};
-
-struct CachedInterpreter::WriteBrokenBlockNPCOperands
-{
-  u32 current_pc;
-  u32 : 32;
-};
-
-struct CachedInterpreter::CheckHaltOperands
-{
-  power_pc_t* power_pc;
-  u32 current_pc;
-  u32 downcount;
-};
-
-struct CachedInterpreter::CheckIdleOperands
-{
-  core_timing_t& core_timing;
-  u32 idle_pc;
 };
