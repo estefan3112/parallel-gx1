@@ -5,7 +5,6 @@
 
 #include <string>
 
-#include "Common/Buffer.h"
 
 #include "Core/IOS/USB/Bluetooth/hci.h"
 #include "Core/LibusbUtils.h"
@@ -39,8 +38,6 @@ struct HCICommandPayload
 class LibUSBBluetoothAdapter
 {
 public:
-  using BufferType = Common::UniqueBuffer<u8>;
-
   static bool IsConfiguredBluetoothDevice(u16 vid, u16 pid);
   static bool IsBluetoothDevice(const libusb_device_descriptor& descriptor);
   static bool HasConfiguredBluetoothDevice();
@@ -50,9 +47,11 @@ public:
   LibUSBBluetoothAdapter();
   ~LibUSBBluetoothAdapter();
 
-  // Return a packet at the front of the queue, or an empty buffer when nothing is queued.
-  // ReceiveHCIEvent is expected to be called regularly to do some internal processing.
-  [[nodiscard]] BufferType ReceiveHCIEvent();
+  // The HCI event at the front of the queue, read in place and changeable there; nullptr when
+  // nothing is queued. ReleaseHCIEvent lets it go. ReceiveHCIEvent is expected to be called
+  // regularly to do some internal processing.
+  [[nodiscard]] u8* ReceiveHCIEvent(std::size_t* size);
+  void ReleaseHCIEvent();
 
   // The ACL packet at the front of the queue, read in place; nullptr when nothing is queued.
   // PopACLData releases it.
@@ -119,6 +118,9 @@ private:
   // A packet split at the ring's end: its length and up to a whole transfer of payload
   static constexpr std::size_t ACL_BOUNCE_SIZE = sizeof(u16) + 1024;
   u8 m_acl_bounce[ACL_BOUNCE_SIZE];
+  // The HCI event lent by ReceiveHCIEvent, the same way
+  std::size_t m_hci_peeked = 0;
+  u8 m_hci_bounce[ACL_BOUNCE_SIZE];
 
   // All transfers are alloc'd and linked here until complete.
   FreeNode* m_live_transfers = nullptr;

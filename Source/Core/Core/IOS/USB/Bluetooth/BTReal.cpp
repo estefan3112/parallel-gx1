@@ -224,24 +224,27 @@ void BluetoothRealDevice::TryToFillHCIEndpoint()
   }
   else
   {
-    const auto buffer = ProcessHCIEvent(m_lib_usb_bt_adapter->ReceiveHCIEvent());
-    if (buffer.empty())
+    std::size_t size;
+    u8* const buffer = m_lib_usb_bt_adapter->ReceiveHCIEvent(&size);
+    if (!buffer)
       return;
+    ProcessHCIEvent(buffer, size);
 
-    assert(buffer.size() <= m_hci_endpoint->length);
+    assert(size <= m_hci_endpoint->length);
 
-    m_hci_endpoint->FillBuffer(buffer.data(), buffer.size());
-    GetEmulationKernel().EnqueueIPCReply(m_hci_endpoint->ios_request, s32(buffer.size()));
+    m_hci_endpoint->FillBuffer(buffer, size);
+    GetEmulationKernel().EnqueueIPCReply(m_hci_endpoint->ios_request, s32(size));
+    m_lib_usb_bt_adapter->ReleaseHCIEvent();
   }
 
   delete m_hci_endpoint;
   m_hci_endpoint = nullptr;
 }
 
-auto BluetoothRealDevice::ProcessHCIEvent(BufferType buffer) -> BufferType
+void BluetoothRealDevice::ProcessHCIEvent(u8* buffer, std::size_t size)
 {
-  if (buffer.empty())
-    return buffer;
+  if (size == 0)
+    return;
 
   const auto event = buffer[0];
   if (event == HCI_EVENT_LINK_KEY_NOTIFICATION)
@@ -249,26 +252,26 @@ auto BluetoothRealDevice::ProcessHCIEvent(BufferType buffer) -> BufferType
     INFO_LOG(IOS_WIIMOTE, "HCI_EVENT_LINK_KEY_NOTIFICATION");
 
     hci_link_key_notification_ep notification;
-    std::memcpy(&notification, buffer.data() + sizeof(hci_event_hdr_t), sizeof(notification));
+    std::memcpy(&notification, buffer + sizeof(hci_event_hdr_t), sizeof(notification));
     linkkey_t key;
     std::memcpy(key, notification.key, sizeof(key));
     SetLinkKey(notification.bdaddr, key);
   }
 
   if (m_lib_usb_bt_adapter->IsWiiBTModule())
-    return buffer;
+    return;
 
   // Handle some quirks for non-Wii BT adapters below.
 
   if (event == HCI_EVENT_COMMAND_COMPL)
   {
     hci_command_compl_ep ev;
-    std::memcpy(&ev, buffer.data() + sizeof(hci_event_hdr_t), sizeof(ev));
+    std::memcpy(&ev, buffer + sizeof(hci_event_hdr_t), sizeof(ev));
 
     if (ev.opcode == HCI_CMD_READ_BUFFER_SIZE)
     {
       hci_read_buffer_size_rp reply;
-      std::memcpy(&reply, buffer.data() + sizeof(hci_event_hdr_t) + sizeof(ev), sizeof(reply));
+      std::memcpy(&reply, buffer + sizeof(hci_event_hdr_t) + sizeof(ev), sizeof(reply));
 
       if (reply.status != 0x00)
       {
@@ -298,7 +301,7 @@ auto BluetoothRealDevice::ProcessHCIEvent(BufferType buffer) -> BufferType
       reply.max_sco_size = SCO_PKT_SIZE;
       reply.num_sco_pkts = SCO_PKT_NUM;
 
-      std::memcpy(buffer.data() + sizeof(hci_event_hdr_t) + sizeof(ev), &reply, sizeof(reply));
+      std::memcpy(buffer + sizeof(hci_event_hdr_t) + sizeof(ev), &reply, sizeof(reply));
     }
   }
   else if (event == HCI_EVENT_CON_COMPL)
@@ -314,7 +317,7 @@ auto BluetoothRealDevice::ProcessHCIEvent(BufferType buffer) -> BufferType
     HCICommandPayload<HCI_CMD_QOS_SETUP, hci_qos_setup_cp> payload;
 
     // Copy the connection handle.
-    std::memcpy(&payload.command.con_handle, buffer.data() + 3, sizeof(payload.command.con_handle));
+    std::memcpy(&payload.command.con_handle, buffer + 3, sizeof(payload.command.con_handle));
 
     payload.command.service_type = HCI_SERVICE_TYPE_GUARANTEED;
     payload.command.token_rate = 0xffffffff;
@@ -334,7 +337,7 @@ auto BluetoothRealDevice::ProcessHCIEvent(BufferType buffer) -> BufferType
       INFO_LOG(IOS_WIIMOTE, "Got HCI_EVENT_QOS_SETUP_COMPL HCI_SERVICE_TYPE_GUARANTEED");
   }
 
-  return buffer;
+  return;
 }
 
 void BluetoothRealDevice::TryToFillACLEndpoint()

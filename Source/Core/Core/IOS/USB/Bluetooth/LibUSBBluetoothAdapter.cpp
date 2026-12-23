@@ -301,34 +301,47 @@ static u16 PeekPacketLength(const retro_spsc_t* queue)
   return avail >= sizeof(length) + length ? length : 0;
 }
 
-auto LibUSBBluetoothAdapter::ReceiveHCIEvent() -> BufferType
+u8* LibUSBBluetoothAdapter::ReceiveHCIEvent(std::size_t* size)
 {
   const u16 length = PeekPacketLength(&m_hci_event_queue);
+  u8* event;
+  *size = length;
   if (length == 0)
   {
     Update();
-    return {};
+    return nullptr;
   }
 
-  BufferType buffer(length);
-  retro_spsc_skip(&m_hci_event_queue, sizeof(length));
-  retro_spsc_read(&m_hci_event_queue, buffer.data(), length);
+  // In place, or through the bounce buffer where a ring without a mirror splits it
+  m_hci_peeked = sizeof(length) + length;
+  {
+    const void* ring;
+    if (retro_spsc_read_begin(&m_hci_event_queue, &ring) >= m_hci_peeked)
+    {
+      event = const_cast<u8*>(static_cast<const u8*>(ring)) + sizeof(length);
+    }
+    else
+    {
+      retro_spsc_peek(&m_hci_event_queue, m_hci_bounce, m_hci_peeked);
+      event = m_hci_bounce + sizeof(length);
+    }
+  }
 
   // We only care about "COMMAND_COMPL" and "COMMAND_STATUS" events here.
   // The controller will reply with one of those for every command.
   // We track which commands are still "in flight" to properly obey Num_HCI_Command_Packets.
-  const auto event = buffer[0];
-  if (event == HCI_EVENT_COMMAND_COMPL)
-  {
-    AcknowledgeCommand<hci_command_compl_ep>(buffer.data(), buffer.size());
-  }
-  else if (event == HCI_EVENT_COMMAND_STATUS)
-  {
-    AcknowledgeCommand<hci_command_status_ep>(buffer.data(), buffer.size());
-  }
+  if (event[0] == HCI_EVENT_COMMAND_COMPL)
+    AcknowledgeCommand<hci_command_compl_ep>(event, length);
+  else if (event[0] == HCI_EVENT_COMMAND_STATUS)
+    AcknowledgeCommand<hci_command_status_ep>(event, length);
 
   Update();
-  return buffer;
+  return event;
+}
+
+void LibUSBBluetoothAdapter::ReleaseHCIEvent()
+{
+  retro_spsc_skip(&m_hci_event_queue, std::exchange(m_hci_peeked, 0));
 }
 
 const u8* LibUSBBluetoothAdapter::PeekACLData(std::size_t* size)
@@ -544,9 +557,10 @@ bool LibUSBBluetoothAdapter::SendBlockingCommand(const void* data, std::size_t s
     }
     retro_eventcount_cancel_wait(&m_adapter_event.ec);
 
-    const auto event = ReceiveHCIEvent();
+    std::size_t event_size;
+    const u8* const event = ReceiveHCIEvent(&event_size);
 
-    if (event.empty())
+    if (!event)
     {
       if (retro_atomic_load_acquire_int(&m_input_failed))
       {
@@ -557,27 +571,36 @@ bool LibUSBBluetoothAdapter::SendBlockingCommand(const void* data, std::size_t s
     }
 
     if (event[0] != HCI_EVENT_COMMAND_COMPL)
+    {
+      ReleaseHCIEvent();
       continue;
+    }
 
-    if (event.size() < sizeof(hci_event_hdr_t) + sizeof(hci_command_compl_ep))
+    if (event_size < sizeof(hci_event_hdr_t) + sizeof(hci_command_compl_ep))
     {
       ERROR_LOG(IOS_WIIMOTE, "Undersized hci_command_compl_ep");
+      ReleaseHCIEvent();
       continue;
     }
 
     const hci_command_compl_ep compl_event =
-        Common::BitCastPtr<hci_command_compl_ep>(event.data() + sizeof(hci_event_hdr_t));
+        Common::BitCastPtr<hci_command_compl_ep>(event + sizeof(hci_event_hdr_t));
     if (compl_event.opcode != cmd.opcode)
+    {
+      ReleaseHCIEvent();
       continue;
+    }
 
-    if (event.size() < sizeof(hci_event_hdr_t) + sizeof(hci_command_compl_ep) + response_size)
+    if (event_size < sizeof(hci_event_hdr_t) + sizeof(hci_command_compl_ep) + response_size)
     {
       ERROR_LOG(IOS_WIIMOTE, "Undersized command result");
+      ReleaseHCIEvent();
       break;
     }
 
-    std::memcpy(response, event.data() + sizeof(hci_event_hdr_t) + sizeof(hci_command_compl_ep),
+    std::memcpy(response, event + sizeof(hci_event_hdr_t) + sizeof(hci_command_compl_ep),
                 response_size);
+    ReleaseHCIEvent();
     return true;
   }
 

@@ -47,7 +47,6 @@ public:
   void TriggerSyncButtonPressedEvent() override;
 
 private:
-  using BufferType = LibUSBBluetoothAdapter::BufferType;
 
   LibUSBBluetoothAdapter* m_lib_usb_bt_adapter = nullptr;  // owned
 
@@ -93,7 +92,8 @@ private:
   void TryToFillHCIEndpoint();
   void TryToFillACLEndpoint();
 
-  [[nodiscard]] BufferType ProcessHCIEvent(BufferType buffer);
+  // Reads an HCI event and, for adapters other than the Wii's, changes it in place
+  void ProcessHCIEvent(u8* buffer, std::size_t size);
 
   void SendHCIResetCommand();
   void SendHCIDeleteLinkKeyCommand();
