@@ -33,7 +33,9 @@
 #include "VideoCommon/PerfQueryBase.h"
 #include "VideoCommon/PixelShaderGen.h"
 #include "VideoCommon/PixelShaderManager.h"
+#include "VideoCommon/ShaderGenCommon.h"
 #include "VideoCommon/TextureCacheBase.h"
+#include "VideoCommon/Upscaler.h"
 #include "VideoCommon/VertexLoaderManager.h"
 #include "VideoCommon/VertexShaderManager.h"
 #include "VideoCommon/VideoBackendBase.h"
@@ -1030,6 +1032,49 @@ void VertexManagerBase::OnEndFrame()
   InvalidatePipelineObject();
 }
 
+void VertexManagerBase::UploadMotionVectors(PrimitiveType primitive_type, bool gx)
+{
+  static_assert(UPSCALER_PREV_ROWS == MV_BLOCK_ROWS &&
+                    UPSCALER_PREV_SHORT_ROWS == MV_BLOCK_SHORT_ROWS,
+                "the shaders' block of the frame before's matrices is the upscaler's");
+  const VertexShaderConstants& c = Core::System::GetInstance().GetVertexShaderManager().constants;
+  const bool indices = gx && (c.components & VB_HAS_POSMTXIDX) != 0;
+  const u32 size = 16 * (1 + (indices ? MV_BLOCK_ROWS : MV_BLOCK_SHORT_ROWS));
+  float(*const block)[4] =
+      g_gfx_ops->map_motion_vectors(reinterpret_cast<struct gfx_vertex_manager*>(this), size);
+  if (!block)
+    return;
+
+  // mv_scale: half the viewport in pixels, y down
+  block[0][0] = 0.5f * std::fabs(g_framebuffer_manager->EFBToScaledXf(2.f * xfmem.viewport.wd));
+  block[0][1] = -0.5f * std::fabs(g_framebuffer_manager->EFBToScaledXf(2.f * xfmem.viewport.ht));
+  // the jitter, in clip space: a pixel is 1 / mv_scale
+  {
+    float jitter_x, jitter_y;
+    upscaler_jitter(&jitter_x, &jitter_y);
+    block[0][2] = block[0][0] != 0.0f ? jitter_x / block[0][0] : 0.0f;
+    block[0][3] = block[0][1] != 0.0f ? jitter_y / block[0][1] : 0.0f;
+  }
+
+  // mv_prev: the matrices of the frame before's draw sent alike, written in place (the
+  // ubershaders read none)
+  if (gx)
+  {
+    const u32 words[7] = {c.components,
+                          static_cast<u32>(primitive_type),
+                          index_generator_num_verts(&m_index_generator),
+                          index_generator_index_len(&m_index_generator),
+                          g_main_cp_state.matrix_index_a.PosNormalMtxIdx,
+                          bpmem.genMode.numtexgens != 0 ?
+                              static_cast<u32>(bpmem.tex.GetUnit(0).texImage3.image_base) :
+                              0u,
+                          bpmem.genMode.numtevstages};
+    upscaler_match(upscaler_signature(words, 7), &c.projection[0][0], &c.posnormalmatrix[0][0],
+                   indices ? &c.transformmatrices[0][0] : nullptr, block + 1);
+  }
+  g_gfx_ops->commit_motion_vectors(reinterpret_cast<struct gfx_vertex_manager*>(this), size);
+}
+
 void VertexManagerBase::RenderDrawCall(pixel_shader_manager_t& pixel_shader_manager,
                                        geometry_shader_manager_t& geometry_shader_manager,
                                        PrimitiveType primitive_type,
@@ -1039,6 +1084,13 @@ void VertexManagerBase::RenderDrawCall(pixel_shader_manager_t& pixel_shader_mana
   gsm_set_constants(&geometry_shader_manager, primitive_type);
   psm_set_constants(&pixel_shader_manager);
   UploadUniforms();
+  // the draw's motion vectors (a GX pipeline's specialized shaders) and jitter (the ubershaders')
+  if (current_pipeline->m_config.framebuffer_state.motion_vectors &&
+      current_pipeline->m_config.usage != AbstractPipelineUsage::Utility)
+  {
+    UploadMotionVectors(primitive_type,
+                        current_pipeline->m_config.usage == AbstractPipelineUsage::GX);
+  }
 
   g_gfx->SetPipeline(current_pipeline);
   if (m_current_draw_state_set &&

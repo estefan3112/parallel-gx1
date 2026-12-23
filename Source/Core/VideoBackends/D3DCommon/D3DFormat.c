@@ -33,6 +33,8 @@ DXGI_FORMAT d3d_texture_format(uint32_t format, bool typeless)
          return typeless ? DXGI_FORMAT_R10G10B10A2_TYPELESS : DXGI_FORMAT_R10G10B10A2_UNORM;
       case GFX_TEXFMT_RGBA16F:
          return typeless ? DXGI_FORMAT_R16G16B16A16_TYPELESS : DXGI_FORMAT_R16G16B16A16_FLOAT;
+      case GFX_TEXFMT_RG16F:
+         return typeless ? DXGI_FORMAT_R16G16_TYPELESS : DXGI_FORMAT_R16G16_FLOAT;
       case GFX_TEXFMT_R16:
          return typeless ? DXGI_FORMAT_R16_TYPELESS : DXGI_FORMAT_R16_UNORM;
       case GFX_TEXFMT_R32F:
@@ -72,6 +74,8 @@ DXGI_FORMAT d3d_srv_format(uint32_t format)
          return DXGI_FORMAT_R10G10B10A2_UNORM;
       case GFX_TEXFMT_RGBA16F:
          return DXGI_FORMAT_R16G16B16A16_FLOAT;
+      case GFX_TEXFMT_RG16F:
+         return DXGI_FORMAT_R16G16_FLOAT;
       case GFX_TEXFMT_R16:
       case GFX_TEXFMT_D16:
          return DXGI_FORMAT_R16_UNORM;
@@ -101,6 +105,8 @@ DXGI_FORMAT d3d_rtv_format(uint32_t format, bool integer)
          return DXGI_FORMAT_R10G10B10A2_UNORM;
       case GFX_TEXFMT_RGBA16F:
          return DXGI_FORMAT_R16G16B16A16_FLOAT;
+      case GFX_TEXFMT_RG16F:
+         return DXGI_FORMAT_R16G16_FLOAT;
       case GFX_TEXFMT_R16:
          return integer ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R16_UNORM;
       case GFX_TEXFMT_R32F:
@@ -148,6 +154,9 @@ uint32_t d3d_format_from_dxgi(DXGI_FORMAT format)
       case DXGI_FORMAT_R16G16B16A16_FLOAT:
       case DXGI_FORMAT_R16G16B16A16_TYPELESS:
          return GFX_TEXFMT_RGBA16F;
+      case DXGI_FORMAT_R16G16_FLOAT:
+      case DXGI_FORMAT_R16G16_TYPELESS:
+         return GFX_TEXFMT_RG16F;
       case DXGI_FORMAT_R16_UINT:
       case DXGI_FORMAT_R16_UNORM:
       case DXGI_FORMAT_R16_TYPELESS:

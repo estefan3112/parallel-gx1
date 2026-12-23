@@ -277,6 +277,7 @@ void CheckForConfigChanges()
   const AspectMode old_suggested_aspect_mode = g_ActiveConfig.suggested_aspect_mode;
   const bool old_widescreen_hack = g_ActiveConfig.bWidescreenHack;
   const auto old_hdr = g_ActiveConfig.bHDR;
+  const bool old_motion_vectors = g_ActiveConfig.bMotionVectors;
 
   UpdateActiveConfig();
   g_vertex_manager->OnConfigChange();
@@ -309,6 +310,9 @@ void CheckForConfigChanges()
     changed_bits |= CONFIG_CHANGE_BIT_BBOX;
   if (old_efb_scale != g_ActiveConfig.iEFBScale)
     changed_bits |= CONFIG_CHANGE_BIT_TARGET_SIZE;
+  // the EFB gains or loses its motion vector target: made again before its pipelines are
+  if (old_motion_vectors != g_ActiveConfig.bMotionVectors)
+    changed_bits |= CONFIG_CHANGE_BIT_TARGET_SIZE;
   if (old_aspect_mode != g_ActiveConfig.aspect_mode)
     changed_bits |= CONFIG_CHANGE_BIT_ASPECT_RATIO;
   if (old_suggested_aspect_mode != g_ActiveConfig.suggested_aspect_mode)
@@ -323,6 +327,11 @@ void CheckForConfigChanges()
     return;
 
   float old_scale = g_framebuffer_manager->GetEFBScale();
+
+  // What the compiler workers have in hand is made with the shaders and framebuffers it was
+  // queued for: done before either changes under it
+  if (changed_bits & (CONFIG_CHANGE_BIT_HOST_CONFIG | CONFIG_CHANGE_BIT_MULTISAMPLES))
+    g_shader_cache->WaitForAsyncCompiler();
 
   // Framebuffer changed?
   if (changed_bits & (CONFIG_CHANGE_BIT_MULTISAMPLES | CONFIG_CHANGE_BIT_STEREO_MODE |

@@ -38,6 +38,8 @@ GLenum OGLTexture::GetGLInternalFormatForTextureFormat(AbstractTextureFormat for
     return GL_RGB10_A2;
   case AbstractTextureFormat::RGBA16F:
     return GL_RGBA16F;
+  case AbstractTextureFormat::RG16F:
+    return GL_RG16F;
   case AbstractTextureFormat::R16:
     return GL_R16;
   case AbstractTextureFormat::R32F:
@@ -70,6 +72,8 @@ GLenum GetGLFormatForTextureFormat(AbstractTextureFormat format)
     return GL_RGB10_A2;
   case AbstractTextureFormat::RGBA16F:
     return GL_RGBA16F;
+  case AbstractTextureFormat::RG16F:
+    return GL_RG;
   case AbstractTextureFormat::R16:
   case AbstractTextureFormat::R32F:
     return GL_RED;
@@ -95,6 +99,7 @@ GLenum GetGLTypeForTextureFormat(AbstractTextureFormat format)
   case AbstractTextureFormat::RGB10_A2:
     return GL_UNSIGNED_INT_2_10_10_10_REV;
   case AbstractTextureFormat::RGBA16F:
+  case AbstractTextureFormat::RG16F:
     return GL_HALF_FLOAT;
   case AbstractTextureFormat::R16:
     return GL_UNSIGNED_SHORT;

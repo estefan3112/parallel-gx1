@@ -80,6 +80,11 @@ public:
                                                                const TextureConfig& config);
   AbstractFramebuffer*
   CreateFramebuffer(AbstractTexture* color_attachment, AbstractTexture* depth_attachment);
+  // With the temporal upscaler's motion vector target beside the colour: nullptr where the backend
+  // draws none
+  AbstractFramebuffer* CreateFramebufferMV(AbstractTexture* color_attachment,
+                                           AbstractTexture* depth_attachment,
+                                           AbstractTexture* mv_attachment);
 
   // Framebuffer operations.
   void SetFramebuffer(AbstractFramebuffer* framebuffer);
@@ -497,6 +502,19 @@ inline AbstractFramebuffer* AbstractGfx::CreateFramebuffer(AbstractTexture* colo
       g_gfx_ops->create_framebuffer(reinterpret_cast<struct gfx_device*>(this),
                                     reinterpret_cast<struct gfx_texture*>(color_attachment),
                                     reinterpret_cast<struct gfx_texture*>(depth_attachment)));
+}
+
+inline AbstractFramebuffer* AbstractGfx::CreateFramebufferMV(AbstractTexture* color_attachment,
+                                                             AbstractTexture* depth_attachment,
+                                                             AbstractTexture* mv_attachment)
+{
+  if (!g_gfx_ops->create_framebuffer_mv)
+    return nullptr;
+  return reinterpret_cast<AbstractFramebuffer*>(
+      g_gfx_ops->create_framebuffer_mv(reinterpret_cast<struct gfx_device*>(this),
+                                       reinterpret_cast<struct gfx_texture*>(color_attachment),
+                                       reinterpret_cast<struct gfx_texture*>(depth_attachment),
+                                       reinterpret_cast<struct gfx_texture*>(mv_attachment)));
 }
 
 inline AbstractShader* AbstractGfx::CreateShaderFromBinary(ShaderStage stage, const void* data,

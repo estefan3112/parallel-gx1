@@ -428,6 +428,21 @@ void StateTracker::BindDynamicBlend(VkCommandBuffer command_buffer, u32 blend)
   vkCmdSetColorBlendEnableEXT(command_buffer, 0, 1, &enable);
   vkCmdSetColorBlendEquationEXT(command_buffer, 0, 1, &equation);
   vkCmdSetColorWriteMaskEXT(command_buffer, 0, 1, &write_mask);
+  if (blend & VK_DYNAMIC_BLEND_MV_TARGET)
+  {
+    /* the motion vector target: blended never, written as the draw's blending allows */
+    static const VkColorBlendEquationEXT mv_equation = {VK_BLEND_FACTOR_ONE,  VK_BLEND_FACTOR_ZERO,
+                                                        VK_BLEND_OP_ADD,      VK_BLEND_FACTOR_ONE,
+                                                        VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD};
+    const VkBool32 mv_enable = VK_FALSE;
+    BlendingState state;
+    VkColorComponentFlags mv_mask;
+    state.hex = blend & VK_DYNAMIC_BLEND_MASK;
+    mv_mask = VKPipeline::GetMotionVectorWriteMask(state, blend);
+    vkCmdSetColorBlendEnableEXT(command_buffer, 1, 1, &mv_enable);
+    vkCmdSetColorBlendEquationEXT(command_buffer, 1, 1, &mv_equation);
+    vkCmdSetColorWriteMaskEXT(command_buffer, 1, 1, &mv_mask);
+  }
   if (blend & VK_DYNAMIC_BLEND_LOGIC_USED)
   {
     BlendingState state;
@@ -487,7 +502,8 @@ bool StateTracker::Bind()
   if (m_pipeline->GetDynamicBlend())
   {
     BindDynamicBlend(command_buffer,
-                     m_draw_state_set ? m_draw_blend : m_pipeline->GetDynamicBlend());
+                     (m_draw_state_set ? m_draw_blend : m_pipeline->GetDynamicBlend()) |
+                         m_pipeline->GetMotionVectorBits());
   }
 
   if (m_dirty_flags & DIRTY_FLAG_VIEWPORT)

@@ -227,6 +227,9 @@ private:
   // Minimum number of draws per command buffer when attempting to preempt a readback operation.
   static constexpr u32 MINIMUM_DRAW_CALLS_PER_COMMAND_BUFFER_FOR_READBACK = 10;
 
+  // The draw's motion vector block: the viewport's scale and this frame's jitter, and for a GX
+  // pipeline's specialized shaders (gx) the frame before's matrices of the draw it matches
+  void UploadMotionVectors(PrimitiveType primitive_type, bool gx);
   void RenderDrawCall(pixel_shader_manager_t& pixel_shader_manager,
                       geometry_shader_manager_t& geometry_shader_manager,
                       PrimitiveType primitive_type, const AbstractPipeline* current_pipeline);

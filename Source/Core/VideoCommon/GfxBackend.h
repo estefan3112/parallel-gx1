@@ -40,6 +40,7 @@ enum gfx_texture_format
    GFX_TEXFMT_R32F,
    GFX_TEXFMT_D32F,
    GFX_TEXFMT_D32F_S8,
+   GFX_TEXFMT_RG16F,
    GFX_TEXFMT_UNDEFINED
 };
 
@@ -166,6 +167,9 @@ struct gfx_framebuffer
    uint32_t            height;
    uint32_t            layers;
    uint32_t            samples;
+   /* the motion vectors' target beside the colour, the temporal upscaler's
+    * (create_framebuffer_mv); NULL without */
+   struct gfx_texture *mv_attachment;
 };
 
 struct gfx_pipeline
@@ -378,6 +382,19 @@ struct gfx_backend_ops
    uint32_t (*get_query_result)(struct gfx_perf_query *self, uint32_t type);
    void (*flush_results)(struct gfx_perf_query *self);
    bool (*is_flushed)(const struct gfx_perf_query *self);
+
+   /* A framebuffer with a second colour target, the temporal upscaler's
+    * motion vectors (FramebufferState::motion_vectors); NULL where the
+    * backend draws none (g_backend_info.bSupportsMotionVectors) */
+   struct gfx_framebuffer *(*create_framebuffer_mv)(struct gfx_device *self,
+         struct gfx_texture *color_attachment, struct gfx_texture *depth_attachment,
+         struct gfx_texture *mv_attachment);
+   /* The draw's motion vector block (VideoCommon/ShaderGenCommon.h), lent:
+    * size bytes of the memory the GPU reads it from, written in place, then
+    * committed, which binds it for the draw. NULL where the backend draws no
+    * motion vectors. */
+   float (*(*map_motion_vectors)(struct gfx_vertex_manager *self, uint32_t size))[4];
+   void (*commit_motion_vectors)(struct gfx_vertex_manager *self, uint32_t size);
 };
 
 /* The backend in use's, set before its objects are made; with none, the

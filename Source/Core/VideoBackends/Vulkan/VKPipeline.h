@@ -35,6 +35,12 @@ namespace Vulkan
  * and mode bits, and a bit saying they are set this way */
 #define VK_DYNAMIC_BLEND_LOGIC_MASK 0x00f00002u
 #define VK_DYNAMIC_BLEND_LOGIC_USED (1u << 30)
+/* and the temporal upscaler's motion vector target, the second colour
+ * attachment, where the pipeline has one (FramebufferState::motion_vectors),
+ * and whether it may write it: a GX pipeline's specialized shaders do, for
+ * draws not blended that update the colour */
+#define VK_DYNAMIC_BLEND_MV_TARGET (1u << 28)
+#define VK_DYNAMIC_BLEND_MV_GX (1u << 27)
 
 struct VKSharedPipeline;
 
@@ -57,6 +63,10 @@ public:
   /* 0, or the VK_DYNAMIC_BLEND_* state to set before drawing with it, for each of its colour
    * attachments */
   u32 GetDynamicBlend() const { return m_dynamic_blend; }
+  /* VK_DYNAMIC_BLEND_MV_*: its motion vector target, set beside its dynamic blending */
+  u32 GetMotionVectorBits() const { return m_mv_bits; }
+  /* the motion vector target's write mask for a draw blended as state, with the pipeline's bits */
+  static VkColorComponentFlags GetMotionVectorWriteMask(const BlendingState& state, u32 mv_bits);
   static void GetDynamicBlendState(u32 dynamic_blend, VkBool32* enable,
                                    VkColorBlendEquationEXT* equation,
                                    VkColorComponentFlags* write_mask);
@@ -83,6 +93,7 @@ private:
   AbstractPipelineUsage m_usage;
   u32 m_dynamic_state;
   u32 m_dynamic_blend;
+  u32 m_mv_bits;
 };
 
 }  // namespace Vulkan

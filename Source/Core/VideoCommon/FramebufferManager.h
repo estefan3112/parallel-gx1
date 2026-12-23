@@ -45,6 +45,8 @@ public:
   // Accessors.
   AbstractTexture* GetEFBColorTexture() const { return m_efb_color_texture; }
   AbstractTexture* GetEFBDepthTexture() const { return m_efb_depth_texture; }
+  // The temporal upscaler's motion vectors, beside the colour; nullptr when not drawn
+  AbstractTexture* GetEFBMotionVectorTexture() const { return m_efb_mv_texture; }
   AbstractFramebuffer* GetEFBFramebuffer() const { return m_efb_framebuffer; }
   u32 GetEFBWidth() const { return m_efb_color_texture->GetWidth(); }
   u32 GetEFBHeight() const { return m_efb_color_texture->GetHeight(); }
@@ -186,6 +188,7 @@ protected:
   AbstractTexture* m_efb_color_texture = nullptr;
   AbstractTexture* m_efb_convert_color_texture = nullptr;
   AbstractTexture* m_efb_depth_texture = nullptr;
+  AbstractTexture* m_efb_mv_texture = nullptr;
   AbstractTexture* m_efb_resolve_color_texture = nullptr;
   AbstractTexture* m_efb_depth_resolve_texture = nullptr;
 

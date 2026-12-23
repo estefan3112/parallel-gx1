@@ -27,6 +27,7 @@ public:
 
   AbstractTexture* GetColorAttachment() const { return m_color_attachment; }
   AbstractTexture* GetDepthAttachment() const { return m_depth_attachment; }
+  AbstractTexture* GetMotionVectorAttachment() const { return m_mv_attachment; }
   AbstractTextureFormat GetColorFormat() const { return m_color_format; }
   AbstractTextureFormat GetDepthFormat() const { return m_depth_format; }
   bool HasColorBuffer() const { return m_color_format != AbstractTextureFormat::Undefined; }
@@ -46,6 +47,8 @@ protected:
   u32 m_height;
   u32 m_layers;
   u32 m_samples;
+  // laid out as gfx_framebuffer is: its mv_attachment, set by the backend that made it
+  AbstractTexture* m_mv_attachment = nullptr;
 };
 
 /* Deletes a framebuffer as the backend's own class; NULL is let be. */

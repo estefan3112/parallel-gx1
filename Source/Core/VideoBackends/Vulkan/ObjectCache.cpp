@@ -530,14 +530,16 @@ VkSampler ObjectCache::GetSampler(const SamplerState& info)
 }
 
 VkRenderPass ObjectCache::GetRenderPass(VkFormat color_format, VkFormat depth_format,
-                                        u32 multisamples, VkAttachmentLoadOp load_op)
+                                        u32 multisamples, VkAttachmentLoadOp load_op,
+                                        VkFormat mv_format)
 {
   u32 i;
   for (i = 0; i < m_num_render_passes; i++)
   {
     const RenderPassSlot* const slot = &m_render_passes[i];
     if (slot->color_format == color_format && slot->depth_format == depth_format &&
-        slot->multisamples == multisamples && slot->load_op == load_op)
+        slot->mv_format == mv_format && slot->multisamples == multisamples &&
+        slot->load_op == load_op)
     {
       return slot->pass;
     }
@@ -548,17 +550,18 @@ VkRenderPass ObjectCache::GetRenderPass(VkFormat color_format, VkFormat depth_fo
     return VK_NULL_HANDLE;
   }
 
-  /* the colour attachment, then depth: as the framebuffer lists their views */
-  VkAttachmentDescription attachments[2];
-  VkAttachmentReference color_reference;
+  /* the colour attachment, then depth, then the motion vectors: as the
+   * framebuffer lists their views; the subpass writes colour then motion */
+  VkAttachmentDescription attachments[3];
+  VkAttachmentReference color_reference[2];
   VkAttachmentReference depth_reference;
   u32 num_attachments = 0;
   const bool has_color = color_format != VK_FORMAT_UNDEFINED;
   const bool has_depth = depth_format != VK_FORMAT_UNDEFINED;
   if (has_color)
   {
-    color_reference.attachment = num_attachments;
-    color_reference.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    color_reference[0].attachment = num_attachments;
+    color_reference[0].layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     attachments[num_attachments++] = {
         0, color_format, static_cast<VkSampleCountFlagBits>(multisamples), load_op,
         VK_ATTACHMENT_STORE_OP_STORE, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
@@ -575,17 +578,27 @@ VkRenderPass ObjectCache::GetRenderPass(VkFormat color_format, VkFormat depth_fo
         VK_ATTACHMENT_STORE_OP_DONT_CARE, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
         VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
   }
+  const bool has_mv = has_color && mv_format != VK_FORMAT_UNDEFINED;
+  if (has_mv)
+  {
+    color_reference[1].attachment = num_attachments;
+    color_reference[1].layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    attachments[num_attachments++] = {0,
+                                      mv_format,
+                                      static_cast<VkSampleCountFlagBits>(multisamples),
+                                      load_op,
+                                      VK_ATTACHMENT_STORE_OP_STORE,
+                                      VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+                                      VK_ATTACHMENT_STORE_OP_DONT_CARE,
+                                      VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                      VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+  }
 
-  VkSubpassDescription subpass = {0,
-                                  VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                  0,
-                                  nullptr,
-                                  has_color ? 1u : 0u,
-                                  has_color ? &color_reference : nullptr,
-                                  nullptr,
-                                  has_depth ? &depth_reference : nullptr,
-                                  0,
-                                  nullptr};
+  VkSubpassDescription subpass = {
+      0,       VK_PIPELINE_BIND_POINT_GRAPHICS,        0,
+      nullptr, has_color ? (has_mv ? 2u : 1u) : 0u,    has_color ? color_reference : nullptr,
+      nullptr, has_depth ? &depth_reference : nullptr, 0,
+      nullptr};
   VkRenderPassCreateInfo pass_info = {VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
                                       nullptr,
                                       0,
@@ -607,6 +620,7 @@ VkRenderPass ObjectCache::GetRenderPass(VkFormat color_format, VkFormat depth_fo
   RenderPassSlot* const slot = &m_render_passes[m_num_render_passes++];
   slot->color_format = color_format;
   slot->depth_format = depth_format;
+  slot->mv_format = mv_format;
   slot->multisamples = multisamples;
   slot->load_op = load_op;
   slot->pass = pass;

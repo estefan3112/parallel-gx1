@@ -25,6 +25,8 @@ enum class AbstractTextureFormat : u32
   R32F,
   D32F,
   D32F_S8,
+  // two half floats: the temporal upscaler's motion vectors
+  RG16F,
   Undefined
 };
 

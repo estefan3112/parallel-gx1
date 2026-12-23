@@ -33,6 +33,9 @@ public:
   void ResetBuffer(u32 vertex_stride);
   void CommitBuffer(u32 num_vertices, u32 vertex_stride, u32 num_indices, u32* out_base_vertex,
                     u32* out_base_index);
+  /* the draw's motion vector block, lent in the uniform stream buffer, then bound */
+  float (*MapMotionVectors(u32 size))[4];
+  void CommitMotionVectors(u32 size);
   void UploadUniforms();
 
   void DestroyTexelBufferViews();

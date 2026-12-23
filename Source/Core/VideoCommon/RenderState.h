@@ -85,6 +85,8 @@ union FramebufferState
   BitField<8, 8, AbstractTextureFormat> depth_texture_format;
   BitField<16, 8, u32> samples;
   BitField<24, 1, u32> per_sample_shading;
+  // a second colour target, RG16F, the temporal upscaler's motion vectors (Upscaler.h)
+  BitField<25, 1, u32> motion_vectors;
 
   u32 hex = 0;
 };

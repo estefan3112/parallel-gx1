@@ -263,6 +263,29 @@ bool VertexManager::ReserveConstantStorage()
   return false;
 }
 
+float (*VertexManager::MapMotionVectors(u32 size))[4]
+{
+  const u32 alignment = static_cast<u32>(g_vulkan_context->GetUniformBufferAlignment());
+  if (!m_uniform_stream_buffer.ReserveMemory(size, alignment))
+  {
+    // as the constants do: run what was recorded, and upload all of them again, ahead of the draw
+    WARN_LOG(VIDEO, "Executing command buffer while waiting for space in uniform buffer");
+    VKGfx::GetInstance()->ExecuteCommandBuffer(false);
+    UploadAllConstants();
+    if (!m_uniform_stream_buffer.ReserveMemory(size, alignment))
+      return nullptr;
+  }
+  return reinterpret_cast<float(*)[4]>(m_uniform_stream_buffer.GetCurrentHostPointer());
+}
+
+void VertexManager::CommitMotionVectors(u32 size)
+{
+  StateTracker::GetInstance()->SetGXUniformBuffer(UBO_DESCRIPTOR_SET_BINDING_MV,
+                                                  m_uniform_stream_buffer.GetBuffer(),
+                                                  m_uniform_stream_buffer.GetCurrentOffset(), size);
+  m_uniform_stream_buffer.CommitMemory(size);
+}
+
 void VertexManager::UploadAllConstants()
 {
   auto& system = Core::System::GetInstance();

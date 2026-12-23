@@ -221,9 +221,12 @@ void VKGfx::ClearRegion(const MathUtil::Rectangle<int>& target_rc, bool color_en
   // We can't use this when preserving alpha but clearing color.
   if (use_clear_attachments)
   {
-    /* colour, then depth */
-    VkClearAttachment clear_attachments[2];
+    /* colour, then depth, then the motion vectors with either: no motion where nothing is
+     * drawn over what was cleared */
+    VkClearAttachment clear_attachments[3];
     u32 num_clear_attachments = 0;
+    const bool clear_motion = vk_frame_buffer->GetMotionVectorAttachment() &&
+                              ((color_enable && alpha_enable) || z_enable);
     if (color_enable && alpha_enable)
     {
       VkClearAttachment clear_attachment;
@@ -242,6 +245,14 @@ void VKGfx::ClearRegion(const MathUtil::Rectangle<int>& target_rc, bool color_en
       clear_attachment.clearValue = clear_depth_value;
       clear_attachments[num_clear_attachments++] = clear_attachment;
       z_enable = false;
+    }
+    if (clear_motion)
+    {
+      VkClearAttachment clear_attachment;
+      clear_attachment.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+      clear_attachment.colorAttachment = 1;
+      clear_attachment.clearValue = VkClearValue{};
+      clear_attachments[num_clear_attachments++] = clear_attachment;
     }
     if (num_clear_attachments)
     {
@@ -569,6 +580,18 @@ static void vk_upload_uniforms(struct gfx_vertex_manager* self)
   static_cast<Vulkan::VertexManager*>(reinterpret_cast<VertexManagerBase*>(self))->UploadUniforms();
 }
 
+static float (*vk_map_motion_vectors(struct gfx_vertex_manager* self, uint32_t size))[4]
+{
+  return static_cast<Vulkan::VertexManager*>(reinterpret_cast<VertexManagerBase*>(self))
+      ->MapMotionVectors(size);
+}
+
+static void vk_commit_motion_vectors(struct gfx_vertex_manager* self, uint32_t size)
+{
+  static_cast<Vulkan::VertexManager*>(reinterpret_cast<VertexManagerBase*>(self))
+      ->CommitMotionVectors(size);
+}
+
 static void vk_commit_buffer(struct gfx_vertex_manager* self, uint32_t num_vertices,
                              uint32_t vertex_stride, uint32_t num_indices,
                              uint32_t* out_base_vertex, uint32_t* out_base_index)
@@ -794,6 +817,18 @@ static struct gfx_framebuffer* vk_create_framebuffer(struct gfx_device* self,
       static_cast<Vulkan::VKGfx*>(reinterpret_cast<AbstractGfx*>(self))
           ->CreateFramebuffer(reinterpret_cast<AbstractTexture*>(color_attachment),
                               reinterpret_cast<AbstractTexture*>(depth_attachment)));
+}
+
+static struct gfx_framebuffer* vk_create_framebuffer_mv(struct gfx_device* self,
+                                                        struct gfx_texture* color_attachment,
+                                                        struct gfx_texture* depth_attachment,
+                                                        struct gfx_texture* mv_attachment)
+{
+  (void)self;
+  return reinterpret_cast<struct gfx_framebuffer*>(
+      Vulkan::VKFramebuffer::Create(reinterpret_cast<Vulkan::VKTexture*>(color_attachment),
+                                    reinterpret_cast<Vulkan::VKTexture*>(depth_attachment),
+                                    reinterpret_cast<Vulkan::VKTexture*>(mv_attachment)));
 }
 
 static struct gfx_shader* vk_create_shader_from_source(struct gfx_device* self, uint32_t stage,
@@ -1081,6 +1116,12 @@ void Vulkan::InstallGfxOps()
   ops.create_texture = vk_create_texture;
   ops.create_staging_texture = vk_create_staging_texture;
   ops.create_framebuffer = vk_create_framebuffer;
+  if (g_backend_info.bSupportsMotionVectors)
+  {
+    ops.create_framebuffer_mv = vk_create_framebuffer_mv;
+    ops.map_motion_vectors = vk_map_motion_vectors;
+    ops.commit_motion_vectors = vk_commit_motion_vectors;
+  }
   ops.create_shader_from_source = vk_create_shader_from_source;
   ops.create_shader_from_build = vk_create_shader_from_build;
   ops.create_shader_from_binary = vk_create_shader_from_binary;

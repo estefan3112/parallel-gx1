@@ -320,8 +320,21 @@ VKPipeline::VKPipeline(const AbstractPipelineConfig& config, VkPipeline pipeline
                        u32 dynamic_state, u32 dynamic_blend, VKSharedPipeline* shared)
     : AbstractPipeline(config), m_pipeline(pipeline), m_pipeline_layout(pipeline_layout),
       m_shared(shared), m_usage(usage), m_dynamic_state(dynamic_state),
-      m_dynamic_blend(dynamic_blend)
+      m_dynamic_blend(dynamic_blend),
+      m_mv_bits(!config.framebuffer_state.motion_vectors ?
+                    0u :
+                    VK_DYNAMIC_BLEND_MV_TARGET |
+                        (usage == AbstractPipelineUsage::GX ? VK_DYNAMIC_BLEND_MV_GX : 0u))
 {
+}
+
+VkColorComponentFlags VKPipeline::GetMotionVectorWriteMask(const BlendingState& state, u32 mv_bits)
+{
+  /* the surface seen where nothing blends over it: a translucent draw, or one writing no
+   * colour, leaves the motion beneath */
+  return (mv_bits & VK_DYNAMIC_BLEND_MV_GX) && !state.blend_enable && state.color_update ?
+             (VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT) :
+             0;
 }
 
 /* what a game makes in its first minutes, in one chunk */
@@ -618,7 +631,8 @@ VKPipeline* VKPipeline::Create(const AbstractPipelineConfig& config)
   VkRenderPass render_pass = g_object_cache->GetRenderPass(
       VKTexture::GetVkFormatForHostTextureFormat(config.framebuffer_state.color_texture_format),
       VKTexture::GetVkFormatForHostTextureFormat(config.framebuffer_state.depth_texture_format),
-      config.framebuffer_state.samples, VK_ATTACHMENT_LOAD_OP_LOAD);
+      config.framebuffer_state.samples, VK_ATTACHMENT_LOAD_OP_LOAD,
+      config.framebuffer_state.motion_vectors ? VK_FORMAT_R16G16_SFLOAT : VK_FORMAT_UNDEFINED);
 
   if (render_pass == VK_NULL_HANDLE)
   {
@@ -758,11 +772,23 @@ VKPipeline* VKPipeline::Create(const AbstractPipelineConfig& config)
       GetVulkanMultisampleState(config.framebuffer_state);
   VkPipelineDepthStencilStateCreateInfo depth_stencil_state =
       GetVulkanDepthStencilState(build.depth_state);
-  VkPipelineColorBlendAttachmentState blend_attachment_state =
-      GetVulkanAttachmentBlendState(build.blending_state, config.usage);
+  VkPipelineColorBlendAttachmentState blend_attachment_states[2];
+  blend_attachment_states[0] = GetVulkanAttachmentBlendState(build.blending_state, config.usage);
+  // the motion vector target, blended never; where the blending is set per draw, so is its mask
+  blend_attachment_states[1] = {};
+  if (config.framebuffer_state.motion_vectors)
+  {
+    blend_attachment_states[1].srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+    blend_attachment_states[1].srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    blend_attachment_states[1].colorWriteMask = GetMotionVectorWriteMask(
+        build.blending_state,
+        VK_DYNAMIC_BLEND_MV_TARGET |
+            (config.usage == AbstractPipelineUsage::GX ? VK_DYNAMIC_BLEND_MV_GX : 0u));
+  }
 
   VkPipelineColorBlendStateCreateInfo blend_state =
-      GetVulkanColorBlendState(build.blending_state, &blend_attachment_state, 1);
+      GetVulkanColorBlendState(build.blending_state, blend_attachment_states,
+                               config.framebuffer_state.motion_vectors ? 2 : 1);
 
   static const VkDepthClampRangeEXT clamp_range = {0.0f, MAX_EFB_DEPTH};
   static const VkPipelineViewportDepthClampControlCreateInfoEXT depth_clamp_state = {

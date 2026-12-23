@@ -12,6 +12,7 @@
 #include "VideoCommon/GeometryShaderGen.h"
 #include "VideoCommon/PixelShaderGen.h"
 #include "VideoCommon/RenderState.h"
+#include "VideoCommon/ShaderGenCommon.h"
 #include "VideoCommon/VertexShaderGen.h"
 #include "VideoCommon/VideoConfig.h"
 
@@ -56,6 +57,14 @@ GXPipelineUid ApplyDriverBugs(const GXPipelineUid& in)
   if (benefits_from_ps_dual_source_off && !blend.RequiresDualSrc())
   {
     // Only use dual-source blending when required on drivers that don't support it very well.
+    ps->no_dual_src = true;
+    blend.use_dual_src = false;
+  }
+
+  // The motion vectors are the second target, where a second blend source would go: none where
+  // the draw does not blend with one
+  if (ShaderHostConfig::GetCurrent().motion_vectors && !blend.RequiresDualSrc())
+  {
     ps->no_dual_src = true;
     blend.use_dual_src = false;
   }

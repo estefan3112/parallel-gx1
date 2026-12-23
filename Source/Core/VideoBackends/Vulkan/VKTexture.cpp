@@ -202,6 +202,9 @@ VkFormat VKTexture::GetVkFormatForHostTextureFormat(AbstractTextureFormat format
   case AbstractTextureFormat::D32F_S8:
     return VK_FORMAT_D32_SFLOAT_S8_UINT;
 
+  case AbstractTextureFormat::RG16F:
+    return VK_FORMAT_R16G16_SFLOAT;
+
   case AbstractTextureFormat::Undefined:
     return VK_FORMAT_UNDEFINED;
 
@@ -1087,36 +1090,46 @@ VKFramebuffer::~VKFramebuffer()
   g_command_buffer_mgr->DeferFramebufferDestruction(m_fb);
 }
 
-VKFramebuffer*
-VKFramebuffer::Create(VKTexture* color_attachment, VKTexture* depth_attachment)
+VKFramebuffer* VKFramebuffer::Create(VKTexture* color_attachment, VKTexture* depth_attachment,
+                                     VKTexture* mv_attachment)
 {
   if (!ValidateConfig(color_attachment, depth_attachment))
     return nullptr;
+  if (mv_attachment &&
+      (!color_attachment || mv_attachment->GetWidth() != color_attachment->GetWidth() ||
+       mv_attachment->GetHeight() != color_attachment->GetHeight() ||
+       mv_attachment->GetSamples() != color_attachment->GetSamples()))
+  {
+    return nullptr;
+  }
 
   const VkFormat vk_color_format =
       color_attachment ? color_attachment->GetVkFormat() : VK_FORMAT_UNDEFINED;
   const VkFormat vk_depth_format =
       depth_attachment ? depth_attachment->GetVkFormat() : VK_FORMAT_UNDEFINED;
+  const VkFormat vk_mv_format = mv_attachment ? mv_attachment->GetVkFormat() : VK_FORMAT_UNDEFINED;
   const VKTexture* either_attachment = color_attachment ? color_attachment : depth_attachment;
   const u32 width = either_attachment->GetWidth();
   const u32 height = either_attachment->GetHeight();
   const u32 layers = either_attachment->GetLayers();
   const u32 samples = either_attachment->GetSamples();
 
-  /* colour, then depth: as the render pass lists them */
-  VkImageView attachment_views[2];
+  /* colour, then depth, then the motion vectors: as the render pass lists them */
+  VkImageView attachment_views[3];
   u32 num_attachment_views = 0;
   if (color_attachment)
     attachment_views[num_attachment_views++] = color_attachment->GetView();
   if (depth_attachment)
     attachment_views[num_attachment_views++] = depth_attachment->GetView();
+  if (mv_attachment)
+    attachment_views[num_attachment_views++] = mv_attachment->GetView();
 
   VkRenderPass load_render_pass = g_object_cache->GetRenderPass(
-      vk_color_format, vk_depth_format, samples, VK_ATTACHMENT_LOAD_OP_LOAD);
+      vk_color_format, vk_depth_format, samples, VK_ATTACHMENT_LOAD_OP_LOAD, vk_mv_format);
   VkRenderPass discard_render_pass = g_object_cache->GetRenderPass(
-      vk_color_format, vk_depth_format, samples, VK_ATTACHMENT_LOAD_OP_DONT_CARE);
+      vk_color_format, vk_depth_format, samples, VK_ATTACHMENT_LOAD_OP_DONT_CARE, vk_mv_format);
   VkRenderPass clear_render_pass = g_object_cache->GetRenderPass(
-      vk_color_format, vk_depth_format, samples, VK_ATTACHMENT_LOAD_OP_CLEAR);
+      vk_color_format, vk_depth_format, samples, VK_ATTACHMENT_LOAD_OP_CLEAR, vk_mv_format);
   if (load_render_pass == VK_NULL_HANDLE || discard_render_pass == VK_NULL_HANDLE ||
       clear_render_pass == VK_NULL_HANDLE)
   {
@@ -1142,9 +1155,11 @@ VKFramebuffer::Create(VKTexture* color_attachment, VKTexture* depth_attachment)
     return nullptr;
   }
 
-  return new VKFramebuffer(
-      color_attachment, depth_attachment, width, height,
-      layers, samples, fb, load_render_pass, discard_render_pass, clear_render_pass);
+  VKFramebuffer* const framebuffer =
+      new VKFramebuffer(color_attachment, depth_attachment, width, height, layers, samples, fb,
+                        load_render_pass, discard_render_pass, clear_render_pass);
+  framebuffer->m_mv_attachment = mv_attachment;
+  return framebuffer;
 }
 
 void VKFramebuffer::Unbind()
@@ -1158,6 +1173,10 @@ void VKFramebuffer::Unbind()
   {
     StateTracker::GetInstance()->UnbindTexture(
         static_cast<VKTexture*>(m_depth_attachment)->GetView());
+  }
+  if (m_mv_attachment)
+  {
+    StateTracker::GetInstance()->UnbindTexture(static_cast<VKTexture*>(m_mv_attachment)->GetView());
   }
 }
 
@@ -1174,6 +1193,11 @@ void VKFramebuffer::TransitionForRender()
     static_cast<VKTexture*>(m_depth_attachment)
         ->TransitionToLayout(cb, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
   }
+  if (m_mv_attachment)
+  {
+    static_cast<VKTexture*>(m_mv_attachment)
+        ->TransitionToLayout(cb, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+  }
 }
 
 void VKFramebuffer::PrepareForRenderPass()
@@ -1183,18 +1207,25 @@ void VKFramebuffer::PrepareForRenderPass()
     static_cast<VKTexture*>(m_color_attachment)->PrepareForRenderPass(cb);
   if (m_depth_attachment)
     static_cast<VKTexture*>(m_depth_attachment)->PrepareForRenderPass(cb);
+  if (m_mv_attachment)
+    static_cast<VKTexture*>(m_mv_attachment)->PrepareForRenderPass(cb);
 }
 
 void VKFramebuffer::SetAndClear(const VkRect2D& rect, const VkClearValue& color_value,
                                 const VkClearValue& depth_value)
 {
-  /* colour, then depth */
-  VkClearValue clear_values[2];
+  /* colour, then depth, then the motion vectors: none */
+  VkClearValue clear_values[3];
   u32 num_clear_values = 0;
   if (GetColorFormat() != AbstractTextureFormat::Undefined)
     clear_values[num_clear_values++] = color_value;
   if (GetDepthFormat() != AbstractTextureFormat::Undefined)
     clear_values[num_clear_values++] = depth_value;
+  if (m_mv_attachment)
+  {
+    clear_values[num_clear_values] = {};
+    num_clear_values++;
+  }
   StateTracker::GetInstance()->BeginClearRenderPass(rect, clear_values, num_clear_values);
 }
 }  // namespace Vulkan

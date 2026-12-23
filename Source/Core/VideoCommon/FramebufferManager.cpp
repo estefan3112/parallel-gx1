@@ -27,6 +27,7 @@
 #include "VideoCommon/FramebufferShaderGen.h"
 #include "VideoCommon/PixelShaderManager.h"
 #include "VideoCommon/Present.h"
+#include "VideoCommon/ShaderGenCommon.h"
 #include "VideoCommon/VertexManagerBase.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
@@ -181,6 +182,7 @@ FramebufferState FramebufferManager::GetEFBFramebufferState() const
   ret.depth_texture_format = m_efb_depth_texture->GetFormat();
   ret.per_sample_shading = IsEFBMultisampled() && g_ActiveConfig.bSSAA;
   ret.samples = m_efb_color_texture->GetSamples();
+  ret.motion_vectors = m_efb_mv_texture != nullptr;
   return ret;
 }
 
@@ -251,10 +253,38 @@ bool FramebufferManager::CreateEFBFramebuffer(int efb_scale)
   if (!m_efb_color_texture || !m_efb_depth_texture || !m_efb_convert_color_texture)
     return false;
 
-  m_efb_framebuffer =
-      g_gfx->CreateFramebuffer(m_efb_color_texture, m_efb_depth_texture);
-  m_efb_convert_framebuffer =
-      g_gfx->CreateFramebuffer(m_efb_convert_color_texture, m_efb_depth_texture);
+  // Drawn for the temporal upscaler: its motion vectors beside the colour, in both framebuffers
+  // as the depth is (Upscaler.h)
+  if (ShaderHostConfig::GetCurrent().motion_vectors)
+  {
+    m_efb_mv_texture = g_gfx->CreateTexture(
+        TextureConfig(width, height, 1, efb_color_texture_config.layers,
+                      efb_color_texture_config.samples, AbstractTextureFormat::RG16F,
+                      AbstractTextureFlag_RenderTarget, AbstractTextureType::Texture_2DArray),
+        "EFB motion vector texture");
+    if (m_efb_mv_texture)
+    {
+      m_efb_framebuffer =
+          g_gfx->CreateFramebufferMV(m_efb_color_texture, m_efb_depth_texture, m_efb_mv_texture);
+      m_efb_convert_framebuffer = g_gfx->CreateFramebufferMV(m_efb_convert_color_texture,
+                                                             m_efb_depth_texture, m_efb_mv_texture);
+    }
+    if (!m_efb_framebuffer || !m_efb_convert_framebuffer)
+    {
+      /* none: the frames are drawn as they always are */
+      AbstractFramebufferDelete(m_efb_framebuffer);
+      AbstractFramebufferDelete(m_efb_convert_framebuffer);
+      m_efb_framebuffer = m_efb_convert_framebuffer = nullptr;
+      AbstractTextureDelete(m_efb_mv_texture);
+      m_efb_mv_texture = nullptr;
+    }
+  }
+  if (!m_efb_framebuffer)
+  {
+    m_efb_framebuffer = g_gfx->CreateFramebuffer(m_efb_color_texture, m_efb_depth_texture);
+    m_efb_convert_framebuffer =
+        g_gfx->CreateFramebuffer(m_efb_convert_color_texture, m_efb_depth_texture);
+  }
   if (!m_efb_framebuffer || !m_efb_convert_framebuffer)
     return false;
 
@@ -324,6 +354,8 @@ void FramebufferManager::DestroyEFBFramebuffer()
   m_efb_convert_color_texture = nullptr;
   AbstractTextureDelete(m_efb_depth_texture);
   m_efb_depth_texture = nullptr;
+  AbstractTextureDelete(m_efb_mv_texture);
+  m_efb_mv_texture = nullptr;
   AbstractTextureDelete(m_efb_resolve_color_texture);
   m_efb_resolve_color_texture = nullptr;
   AbstractTextureDelete(m_efb_depth_resolve_texture);

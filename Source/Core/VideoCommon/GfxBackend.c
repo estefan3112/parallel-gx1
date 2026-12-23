@@ -67,6 +67,7 @@ uint32_t gfx_format_texel_size(uint32_t format)
       case GFX_TEXFMT_D24_S8:
       case GFX_TEXFMT_R32F:
       case GFX_TEXFMT_D32F:
+      case GFX_TEXFMT_RG16F:
          return 4;
       case GFX_TEXFMT_D32F_S8:
       case GFX_TEXFMT_RGBA16F:

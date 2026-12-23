@@ -69,6 +69,8 @@ public:
 
   // Reloads/recreates all shaders and pipelines.
   void Reload();
+  // Until the compiler workers have finished what they have in hand
+  void WaitForAsyncCompiler();
 
   // Retrieves all pending shaders/pipelines from the async compiler.
   void RetrieveAsyncShaders();
@@ -136,7 +138,6 @@ public:
 private:
   static constexpr size_t NUM_PALETTE_CONVERSION_SHADERS = 3;
 
-  void WaitForAsyncCompiler();
   void LoadCaches();
   void ClearCaches();
   void LoadPipelineUIDCache();

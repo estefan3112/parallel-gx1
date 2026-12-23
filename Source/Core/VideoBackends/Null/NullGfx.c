@@ -128,6 +128,7 @@ static struct gfx_framebuffer *null_create_framebuffer(struct gfx_device *self,
       return NULL;
    fb->color_attachment = color;
    fb->depth_attachment = depth;
+   fb->mv_attachment    = NULL;
    fb->color_format     = color ? color->config.format : GFX_TEXFMT_UNDEFINED;
    fb->depth_format     = depth ? depth->config.format : GFX_TEXFMT_UNDEFINED;
    fb->width            = either->config.width;

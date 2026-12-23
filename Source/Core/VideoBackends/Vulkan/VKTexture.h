@@ -155,8 +155,9 @@ public:
 
   void SetAndClear(const VkRect2D& rect, const VkClearValue& color_value,
                    const VkClearValue& depth_value);
-  static VKFramebuffer*
-  Create(VKTexture* color_attachments, VKTexture* depth_attachment);
+  // mv_attachment: the temporal upscaler's motion vectors, a second colour target (RG16F)
+  static VKFramebuffer* Create(VKTexture* color_attachments, VKTexture* depth_attachment,
+                               VKTexture* mv_attachment = nullptr);
 
 protected:
   VkFramebuffer m_fb;
