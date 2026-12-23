@@ -10,7 +10,6 @@
 #include "Common/CPUDetect.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
-#include "Common/SmallVector.h"
 #include "Common/x64Emitter.h"
 #include "Core/Config/SessionSettings.h"
 #include "Core/PowerPC/Jit64/RegCache/JitRegCache.h"
@@ -116,11 +115,12 @@ x64_fixup_branch_t Jit64::HandleNaNs(UGeckoInstruction inst, X64Reg xmm, X64Reg 
     common_x64_set_jump_target(&m_code.emit, handle_nan);
 
     // If any inputs are NaNs, pick the first NaN of them
-    Common::SmallVector<x64_fixup_branch_t, 3> fixups;
+    x64_fixup_branch_t fixups[3];
+    u32 num_fixups = 0;
     const auto check_input = [&](const x64_oparg_t& Rx) {
       common_x64_movddup(&m_code.emit, xmm, Rx);
       common_x64_ucomisd(&m_code.emit, xmm, common_x64_r(xmm));
-      fixups.push_back(common_x64_j_cc(&m_code.emit, CC_P, X64_JUMP_SHORT));
+      fixups[num_fixups++] = common_x64_j_cc(&m_code.emit, CC_P, X64_JUMP_SHORT);
     };
     if (Ra)
       check_input(*Ra);
@@ -133,8 +133,8 @@ x64_fixup_branch_t Jit64::HandleNaNs(UGeckoInstruction inst, X64Reg xmm, X64Reg 
     common_x64_xorpd(&m_code.emit, xmm, common_x64_r(xmm));
 
     // Turn SNaNs into QNaNs (or finish writing the PPC default NaN)
-    for (x64_fixup_branch_t fixup : fixups)
-      common_x64_set_jump_target(&m_code.emit, fixup);
+    for (u32 i = 0; i < num_fixups; i++)
+      common_x64_set_jump_target(&m_code.emit, fixups[i]);
     common_x64_orpd(&m_code.emit, xmm, MConst(psGeneratedQNaN));
 
     x64_fixup_branch_t done = common_x64_j(&m_code.emit, X64_JUMP_NEAR);

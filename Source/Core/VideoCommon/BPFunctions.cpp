@@ -10,7 +10,6 @@
 #include "Common/Assert.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
-#include "Common/SmallVector.h"
 #include "Core/System.h"
 
 #include "VideoCommon/AbstractGfx.h"
@@ -76,11 +75,12 @@ bool ScissorResult::IsWorse(const ScissorRect& lhs, const ScissorRect& rhs) cons
 
 namespace
 {
-using RangeList = Common::SmallVector<ScissorRange, 9>;
+// One for each multiple of 1024 from -4096 to 4096
+constexpr u32 MAX_SCISSOR_RANGES = 9;
 
-static RangeList ComputeScissorRanges(int start, int end, int offset, int efb_dim)
+u32 ComputeScissorRanges(ScissorRange* ranges, int start, int end, int offset, int efb_dim)
 {
-  RangeList ranges;
+  u32 count = 0;
 
   for (int extra_off = -4096; extra_off <= 4096; extra_off += 1024)
   {
@@ -89,11 +89,11 @@ static RangeList ComputeScissorRanges(int start, int end, int offset, int efb_di
     int new_end = std::clamp(end - new_off + 1, 0, efb_dim);
     if (new_start < new_end)
     {
-      ranges.emplace_back(new_off, new_start, new_end);
+      ranges[count++] = ScissorRange(new_off, new_start, new_end);
     }
   }
 
-  return ranges;
+  return count;
 }
 }  // namespace
 
@@ -132,19 +132,23 @@ ScissorResult::ScissorResult(ScissorPos scissor_top_left, ScissorPos scissor_bot
   const int x_off = scissor_off.x << 1;
   const int y_off = scissor_off.y << 1;
 
-  RangeList x_ranges = ComputeScissorRanges(left, right, x_off, EFB_WIDTH);
-  RangeList y_ranges = ComputeScissorRanges(top, bottom, y_off, EFB_HEIGHT);
+  ScissorRange x_ranges[MAX_SCISSOR_RANGES];
+  ScissorRange y_ranges[MAX_SCISSOR_RANGES];
+  const u32 num_x_ranges = ComputeScissorRanges(x_ranges, left, right, x_off, EFB_WIDTH);
+  const u32 num_y_ranges = ComputeScissorRanges(y_ranges, top, bottom, y_off, EFB_HEIGHT);
 
   // Now we need to form actual rectangles from the x and y ranges,
   // which is a simple Cartesian product of x_ranges_clamped and y_ranges_clamped.
   // Each rectangle is also a Cartesian product of x_range and y_range, with
   // the rectangles being half-open (of the form [x0, x1) X [y0, y1)).
-  for (const auto& x_range : x_ranges)
+  for (u32 x = 0; x < num_x_ranges; x++)
   {
+    const ScissorRange& x_range = x_ranges[x];
     DEBUG_ASSERT(x_range.start < x_range.end);
     DEBUG_ASSERT(static_cast<u32>(x_range.end) <= EFB_WIDTH);
-    for (const auto& y_range : y_ranges)
+    for (u32 y = 0; y < num_y_ranges; y++)
     {
+      const ScissorRange& y_range = y_ranges[y];
       DEBUG_ASSERT(y_range.start < y_range.end);
       DEBUG_ASSERT(static_cast<u32>(y_range.end) <= EFB_HEIGHT);
       rectangles[num_rectangles++] = ScissorRect(x_range, y_range);

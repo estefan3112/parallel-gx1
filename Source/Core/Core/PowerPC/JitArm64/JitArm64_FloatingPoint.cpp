@@ -7,7 +7,6 @@
 #include "Common/CPUDetect.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
-#include "Common/SmallVector.h"
 #include "Common/StringUtil.h"
 
 #include "Core/Config/SessionSettings.h"
@@ -208,7 +207,8 @@ void JitArm64::fp_arith(UGeckoInstruction inst)
       break;
     }
 
-    Common::SmallVector<arm64_fixup_branch_t, 4> nan_fixups;
+    arm64_fixup_branch_t nan_fixups[4];
+    u32 num_nan_fixups = 0;
     arm64_fixup_branch_t nan_early_fixup;
     bool has_nan_early_fixup = false;
     if (m_accurate_nans)
@@ -222,17 +222,18 @@ void JitArm64::fp_arith(UGeckoInstruction inst)
       SwitchToFarCode();
       common_arm64_set_jump_target(&m_code.emit, nan);
 
-      Common::SmallVector<ARM64Reg, 3> inputs;
-      inputs.push_back(VA);
+      ARM64Reg inputs[3];
+      u32 num_inputs = 0;
+      inputs[num_inputs++] = VA;
       if (use_b && VA != VB)
-        inputs.push_back(VB);
+        inputs[num_inputs++] = VB;
       if (use_c && VA != VC && (!use_b || VB != VC))
-        inputs.push_back(VC);
+        inputs[num_inputs++] = VC;
 
       // If any inputs are NaNs, pick the first NaN of them and set its quiet bit.
       // However, we can skip checking the last input, because if exactly one input is NaN, AArch64
       // arithmetic instructions automatically pick that NaN and make it quiet, just like we want.
-      for (size_t i = 0; i < inputs.size() - 1; ++i)
+      for (u32 i = 0; i < num_inputs - 1; ++i)
       {
         const ARM64Reg input = inputs[i];
 
@@ -242,7 +243,7 @@ void JitArm64::fp_arith(UGeckoInstruction inst)
         // Make the NaN quiet
         common_arm64_fp_fadd(&m_code.emit, VD, input, input);
 
-        nan_fixups.push_back(common_arm64_b(&m_code.emit));
+        nan_fixups[num_nan_fixups++] = common_arm64_b(&m_code.emit);
 
         common_arm64_set_jump_target(&m_code.emit, skip);
       }
@@ -253,7 +254,7 @@ void JitArm64::fp_arith(UGeckoInstruction inst)
         if (result_reg != VD)
           common_arm64_fp_mov(&m_code.emit, common_arm64_encode_reg_to_double(VD),
                               common_arm64_encode_reg_to_double(result_reg));
-        nan_fixups.push_back(common_arm64_b(&m_code.emit));
+        nan_fixups[num_nan_fixups++] = common_arm64_b(&m_code.emit);
       }
       else
       {
@@ -312,8 +313,8 @@ void JitArm64::fp_arith(UGeckoInstruction inst)
       common_arm64_fp_mov(&m_code.emit, common_arm64_encode_reg_to_double(VD),
                           common_arm64_encode_reg_to_double(result_reg));
 
-    for (arm64_fixup_branch_t fixup : nan_fixups)
-      common_arm64_set_jump_target(&m_code.emit, fixup);
+    for (u32 i = 0; i < num_nan_fixups; ++i)
+      common_arm64_set_jump_target(&m_code.emit, nan_fixups[i]);
   }
 
   if (output_is_single)

@@ -7,6 +7,7 @@
 
 #include "Core/HW/MagCard/MagneticCardReader.h"
 
+#include <bit>
 #include <cinttypes>
 #include <cstdio>
 #include <cstring>
@@ -16,7 +17,6 @@
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
 #include "Common/RFile.h"
-#include "Common/SmallVector.h"
 #include "Common/StringUtil.h"
 #include "Core/Core.h"
 
@@ -48,36 +48,28 @@ enum class Track : u8
   Track_1_2_And_3 = 0x36,
 };
 
-static auto GetTrackIndicesForTrackType(Track track)
+// A bit for each track the type stands for, the first track's lowest; 0 for no known type
+static u32 GetTrackMask(Track track)
 {
-  Common::SmallVector<std::size_t, MagneticCardReader::NUM_TRACKS> result;
-
   switch (track)
   {
   case Track::Track_1:
+    return 1 << 0;
   case Track::Track_2:
+    return 1 << 1;
   case Track::Track_3:
-    result.emplace_back(std::size_t(track) - 0x30);
-    break;
-
+    return 1 << 2;
   case Track::Track_1_And_2:
+    return (1 << 0) | (1 << 1);
   case Track::Track_1_And_3:
+    return (1 << 0) | (1 << 2);
   case Track::Track_2_And_3:
-    result.emplace_back((track == Track::Track_2_And_3) ? 1 : 0);
-    result.emplace_back((track == Track::Track_1_And_2) ? 1 : 2);
-    break;
-
+    return (1 << 1) | (1 << 2);
   case Track::Track_1_2_And_3:
-    result.emplace_back(0);
-    result.emplace_back(1);
-    result.emplace_back(2);
-    break;
-
+    return (1 << 0) | (1 << 1) | (1 << 2);
   default:
-    break;
+    return 0;
   }
-
-  return result;
 }
 
 MagneticCardReader::MagneticCardReader(MagneticCardReader::Settings* settings)
@@ -162,16 +154,19 @@ void MagneticCardReader::Command_33_ReadData()
     DEBUG_LOG(SERIALINTERFACE_CARD, "Command_33_ReadData: mode %02x track %02x", (unsigned)u8(mode),
               (unsigned)u8(track));
 
-    const auto track_indices = GetTrackIndicesForTrackType(track);
+    const u32 track_mask = GetTrackMask(track);
 
-    if (!IsCardLoaded() || track_indices.size() == 0)
+    if (!IsCardLoaded() || !track_mask)
     {
       SetPError(P::ILLEGAL_ERR);
       return;
     }
 
-    for (auto track_index : track_indices)
+    for (std::size_t track_index = 0; track_index < NUM_TRACKS; track_index++)
     {
+      if (!(track_mask & (1u << track_index)))
+        continue;
+
       auto& track_data = m_card_data[track_index];
       if (!track_data.present)
       {
@@ -252,12 +247,13 @@ void MagneticCardReader::Command_53_WriteData()
   // const auto bit_mode = BitMode(m_current_packet[1]);
   auto track = Track(m_current_packet[2]);
 
-  const auto track_indices = GetTrackIndicesForTrackType(track);
-  const auto proper_payload_size = track_indices.size() * TRACK_SIZE;
+  const u32 track_mask = GetTrackMask(track);
+  const std::size_t track_count = std::popcount(track_mask);
+  const std::size_t proper_payload_size = track_count * TRACK_SIZE;
   const u8* const payload = m_current_packet + 3;
   const std::size_t payload_size = m_current_packet_size - 3;
 
-  if (mode != Mode::Standard || !IsCardLoaded() || track_indices.size() == 0 ||
+  if (mode != Mode::Standard || !IsCardLoaded() || !track_mask ||
       payload_size != proper_payload_size)
   {
     WARN_LOG(SERIALINTERFACE_CARD, "Command_53_WriteData: Failed.");
@@ -266,10 +262,13 @@ void MagneticCardReader::Command_53_WriteData()
   }
 
   INFO_LOG(SERIALINTERFACE_CARD, "Command_53_WriteData: Writing %" PRIu64 " track(s) to memory.",
-           (u64)track_indices.size());
+           (u64)track_count);
 
-  for (auto track_index : track_indices)
+  for (std::size_t track_index = 0; track_index < NUM_TRACKS; track_index++)
   {
+    if (!(track_mask & (1u << track_index)))
+      continue;
+
     auto& track_data = m_card_data[track_index];
     track_data.present = true;
     std::memcpy(track_data.data, payload + track_index * TRACK_SIZE, TRACK_SIZE);

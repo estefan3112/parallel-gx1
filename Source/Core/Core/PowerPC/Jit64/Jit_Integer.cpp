@@ -10,7 +10,6 @@
 #include "Common/CPUDetect.h"
 #include "Common/CommonTypes.h"
 #include "Common/MathUtil.h"
-#include "Common/SmallVector.h"
 #include "Common/x64Emitter.h"
 
 #include "Core/PowerPC/ConditionRegister.h"
@@ -2540,28 +2539,24 @@ void Jit64::twX(UGeckoInstruction inst)
   }
 
   constexpr CCFlags conditions[5] = {CC_A, CC_B, CC_E, CC_G, CC_L};
-  Common::SmallVector<x64_fixup_branch_t, 5> fixups;
+  x64_fixup_branch_t fixups[5];
+  u32 num_fixups = 0;
 
   for (size_t i = 0; i < 5; i++)
   {
     if (inst.TO & (1 << i))
-    {
-      x64_fixup_branch_t f = common_x64_j_cc(&m_code.emit, conditions[i], X64_JUMP_NEAR);
-      fixups.push_back(f);
-    }
+      fixups[num_fixups++] = common_x64_j_cc(&m_code.emit, conditions[i], X64_JUMP_NEAR);
   }
 
-  if (!fixups.empty())
+  if (num_fixups)
   {
     SwitchToFarCode();
 
     RCForkGuard gpr_guard = gpr.Fork();
     RCForkGuard fpr_guard = fpr.Fork();
 
-    for (const x64_fixup_branch_t& fixup : fixups)
-    {
-      common_x64_set_jump_target(&m_code.emit, fixup);
-    }
+    for (u32 i = 0; i < num_fixups; i++)
+      common_x64_set_jump_target(&m_code.emit, fixups[i]);
     common_x64_lock(&m_code.emit);
     common_x64_or(&m_code.emit, 32, PPCSTATE(Exceptions), common_x64_imm32(EXCEPTION_PROGRAM));
     common_x64_mov(&m_code.emit, 32, PPCSTATE_SRR1,

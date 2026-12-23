@@ -7,7 +7,6 @@
 #include "Common/Assert.h"
 #include "Common/CommonTypes.h"
 #include "Common/MathUtil.h"
-#include "Common/SmallVector.h"
 
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
@@ -349,22 +348,18 @@ void JitArm64::twx(UGeckoInstruction inst)
   }
 
   constexpr CCFlags conditions[5] = {CC_HI, CC_LO, CC_EQ, CC_GT, CC_LT};
-  Common::SmallVector<arm64_fixup_branch_t, 5> fixups;
+  arm64_fixup_branch_t fixups[5];
+  u32 num_fixups = 0;
 
   for (size_t i = 0; i < 5; i++)
   {
     if (inst.TO & (1U << i))
-    {
-      arm64_fixup_branch_t f = common_arm64_b_cc(&m_code.emit, conditions[i]);
-      fixups.push_back(f);
-    }
+      fixups[num_fixups++] = common_arm64_b_cc(&m_code.emit, conditions[i]);
   }
   arm64_fixup_branch_t dont_trap = common_arm64_b(&m_code.emit);
 
-  for (const arm64_fixup_branch_t& fixup : fixups)
-  {
-    common_arm64_set_jump_target(&m_code.emit, fixup);
-  }
+  for (u32 i = 0; i < num_fixups; i++)
+    common_arm64_set_jump_target(&m_code.emit, fixups[i]);
 
   arm64_fixup_branch_t far_addr = common_arm64_b(&m_code.emit);
   SwitchToFarCode();

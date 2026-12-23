@@ -257,7 +257,8 @@ void VertexLoader::CompileVertexTranslator()
 
 void VertexLoader::WriteCall(TPipelineFunction func)
 {
-  m_PipelineStages.push_back(func);
+  ASSERT(m_num_pipeline_stages < MAX_PIPELINE_STAGES);
+  m_PipelineStages[m_num_pipeline_stages++] = func;
 }
 
 int VertexLoader::RunVertices(const u8* src, u8* dst, int count)
@@ -268,13 +269,14 @@ int VertexLoader::RunVertices(const u8* src, u8* dst, int count)
   m_numLoadedVertices += count;
   m_skippedVertices = 0;
 
+  const TPipelineFunction* const stages_end = m_PipelineStages + m_num_pipeline_stages;
   for (m_remaining = count - 1; m_remaining >= 0; m_remaining--)
   {
     m_tcIndex = 0;
     m_colIndex = 0;
     m_texmtxwrite = m_texmtxread = 0;
-    for (TPipelineFunction& func : m_PipelineStages)
-      func(this);
+    for (const TPipelineFunction* func = m_PipelineStages; func != stages_end; func++)
+      (*func)(this);
     PRIM_LOG("\n");
   }
 

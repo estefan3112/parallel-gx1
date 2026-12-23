@@ -14,7 +14,6 @@
 #include "Common/Logging/Log.h"
 #include "Common/MathUtil.h"
 #include "Common/MemoryUtil.h"
-#include "Common/SmallVector.h"
 
 #include "Core/HW/SystemTimers.h"
 #include "Core/System.h"
@@ -514,7 +513,6 @@ void VertexManagerBase::Flush()
   // the names the bound cache entries hold, lent: they stay bound until BindTextures
   const char* texture_names[8];
   u32 num_texture_names = 0;
-  Common::SmallVector<u32, 8> texture_units;
   SamplerState samplers[8];
   if (!m_cull_all)
   {
@@ -545,10 +543,7 @@ void VertexManagerBase::Flush()
           for (u32 n = 0; n < num_texture_names; n++)
             named = named || !strcmp(texture_names[n], cache_entry->texture_info_name);
           if (!named)
-          {
             texture_names[num_texture_names++] = cache_entry->texture_info_name;
-            texture_units.push_back(i);
-          }
 
           const float custom_tex_scale = cache_entry->GetWidth() / float(cache_entry->native_width);
           samplers[i] = TextureCacheBase::GetSamplerState(
@@ -576,7 +571,7 @@ void VertexManagerBase::Flush()
     bool skip = false;
     for (u32 i = 0; i < num_texture_names; i++)
     {
-      GraphicsModActionData::DrawStarted draw_started{texture_units, &skip};
+      GraphicsModActionData::DrawStarted draw_started{&skip};
       const GraphicsModActionList actions =
           g_graphics_mod_manager->GetDrawStartedActions(texture_names[i]);
       for (u32 a = 0; a < actions.count; a++)
