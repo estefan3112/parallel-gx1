@@ -1989,7 +1989,7 @@ void Jit64::rlwinmx(UGeckoInstruction inst)
           common_x64_and(&m_code.emit, 32, Ra, common_x64_imm32(mask));
         else
           AndWithMask(Ra, mask);
-        needs_sext = inst.MB == 0;
+        needs_sext = (mask & 0x80000000) != 0;
         needs_test = false;
       }
     }
