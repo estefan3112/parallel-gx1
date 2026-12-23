@@ -41,7 +41,7 @@ void SetGenerationMode()
 
 int ScissorRect::GetArea() const
 {
-  return rect.GetWidth() * rect.GetHeight();
+  return gfx_rect_width(&rect) * gfx_rect_height(&rect);
 }
 
 int ScissorResult::GetViewportArea(const ScissorRect& rect) const
@@ -316,7 +316,7 @@ void SetBlendMode()
     - convert the RGBA8 color to RGBA6/RGB8/RGB565 and convert it to RGBA8 again
     - convert the Z24 depth value to Z16 and back to Z24
 */
-bool ClearScreen(FramebufferManager* frame_buffer_manager, const MathUtil::Rectangle<int>& rc,
+bool ClearScreen(FramebufferManager* frame_buffer_manager, const struct gfx_rect& rc,
                  bool color_enable, bool alpha_enable, bool z_enable, PixelFormat pixel_format,
                  u32 clear_color_ar, u32 clear_color_gb, u32 clear_z_value)
 {

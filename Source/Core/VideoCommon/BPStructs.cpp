@@ -247,7 +247,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     u32 destAddr = bpmem.copyTexDest << 5;
     u32 destStride = bpmem.copyDestStride << 5;
 
-    MathUtil::Rectangle<s32> srcRect;
+    struct gfx_rect srcRect;
     srcRect.left = bpmem.copyTexSrcXY.x;
     srcRect.top = bpmem.copyTexSrcXY.y;
 
@@ -273,8 +273,9 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
 
     if (u32(srcRect.right) > EFB_WIDTH || u32(srcRect.bottom) > EFB_HEIGHT)
     {
-      WARN_LOG(VIDEO, "Oversized EFB copy: %dx%d (offset %d,%d stride %u)", srcRect.GetWidth(),
-               srcRect.GetHeight(), srcRect.left, srcRect.top, destStride);
+      WARN_LOG(VIDEO, "Oversized EFB copy: %dx%d (offset %d,%d stride %u)",
+               gfx_rect_width(&srcRect), gfx_rect_height(&srcRect), srcRect.left, srcRect.top,
+               destStride);
 
       if (u32(srcRect.left) >= EFB_WIDTH || u32(srcRect.top) >= EFB_HEIGHT)
       {
@@ -296,8 +297,8 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
       srcRect.bottom = std::clamp<int>(srcRect.bottom, 0, EFB_HEIGHT);
     }
 
-    const u32 copy_width = srcRect.GetWidth();
-    const u32 copy_height = srcRect.GetHeight();
+    const u32 copy_width = gfx_rect_width(&srcRect);
+    const u32 copy_height = gfx_rect_height(&srcRect);
 
     if (destStride != 0)
     {
@@ -394,7 +395,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
           if (fifop_is_running_with_fake_vi_updates(system.GetFifoPlayer()))
           {
             video_interface_t* const vi = &system.GetVideoInterface();
-            vi_fake_update(vi, destAddr, srcRect.GetWidth(), destStride, height);
+            vi_fake_update(vi, destAddr, gfx_rect_width(&srcRect), destStride, height);
           }
         }
       }

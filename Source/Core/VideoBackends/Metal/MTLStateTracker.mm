@@ -376,7 +376,7 @@ void Metal::StateTracker::BeginRenderPass(MTLRenderPassDescriptor* descriptor)
   memset(&m_current, 0, sizeof(m_current));
   m_current.width = attachment->GetWidth();
   m_current.height = attachment->GetHeight();
-  m_current.scissor_rect = MathUtil::Rectangle<int>(0, 0, m_current.width, m_current.height);
+  m_current.scissor_rect = gfx_rect_make(0, 0, m_current.width, m_current.height);
   m_current.viewport = {
       0.f, 0.f, static_cast<float>(m_current.width), static_cast<float>(m_current.height),
       0.f, 1.f};
@@ -518,7 +518,7 @@ void Metal::StateTracker::SetPipeline(const ComputePipeline* pipe)
   }
 }
 
-void Metal::StateTracker::SetScissor(const MathUtil::Rectangle<int>& rect)
+void Metal::StateTracker::SetScissor(const struct gfx_rect& rect)
 {
   m_state.scissor_rect = rect;
   CheckScissor();
@@ -527,8 +527,8 @@ void Metal::StateTracker::SetScissor(const MathUtil::Rectangle<int>& rect)
 void Metal::StateTracker::CheckScissor()
 {
   auto clipped = m_state.scissor_rect;
-  clipped.ClampUL(0, 0, m_current.width, m_current.height);
-  m_flags.has_scissor = clipped == m_current.scissor_rect;
+  gfx_rect_clamp(&clipped, 0, 0, m_current.width, m_current.height);
+  m_flags.has_scissor = gfx_rect_equal(&clipped, &m_current.scissor_rect);
 }
 
 void Metal::StateTracker::SetViewport(float x, float y, float width, float height, float near_depth,
@@ -827,7 +827,7 @@ void Metal::StateTracker::PrepareRender()
   {
     m_flags.has_scissor = true;
     m_current.scissor_rect = m_state.scissor_rect;
-    m_current.scissor_rect.ClampUL(0, 0, m_current.width, m_current.height);
+    gfx_rect_clamp(&m_current.scissor_rect, 0, 0, m_current.width, m_current.height);
     MTLScissorRect metal;
     metal.x = m_current.scissor_rect.left;
     metal.y = m_current.scissor_rect.top;

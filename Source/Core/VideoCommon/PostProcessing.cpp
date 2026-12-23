@@ -385,8 +385,7 @@ bool PostProcessing::IsColorCorrectionActive() const
          m_framebuffer_format == AbstractTextureFormat::RGBA16F;
 }
 
-void PostProcessing::BlitFromTexture(const MathUtil::Rectangle<int>& dst,
-                                     const MathUtil::Rectangle<int>& src,
+void PostProcessing::BlitFromTexture(const struct gfx_rect& dst, const struct gfx_rect& src,
                                      const AbstractTexture* src_tex, int src_layer)
 {
   if (g_gfx->GetCurrentFramebuffer()->GetColorFormat() != m_framebuffer_format)
@@ -424,8 +423,7 @@ void PostProcessing::BlitFromTexture(const MathUtil::Rectangle<int>& dst,
   g_gfx->Draw(0, 3);
 }
 
-void PostProcessing::BlitScreen(const MathUtil::Rectangle<int>& dst,
-                                const MathUtil::Rectangle<int>& src,
+void PostProcessing::BlitScreen(const struct gfx_rect& dst, const struct gfx_rect& src,
                                 const AbstractTexture* src_tex)
 {
   if (g_gfx->GetCurrentFramebuffer()->GetColorFormat() != m_framebuffer_format)
@@ -501,10 +499,9 @@ bool PostProcessing::CompilePipelines()
   return m_copy_pipeline != nullptr;
 }
 
-void PostProcessing::FillUniformBuffer(const MathUtil::Rectangle<int>& src,
-                                       const AbstractTexture* src_tex, int src_layer,
-                                       const MathUtil::Rectangle<int>& dst,
-                                       const MathUtil::Rectangle<int>& wnd)
+void PostProcessing::FillUniformBuffer(const struct gfx_rect& src, const AbstractTexture* src_tex,
+                                       int src_layer, const struct gfx_rect& dst,
+                                       const struct gfx_rect& wnd)
 {
   const float rcp_src_width = 1.0f / src_tex->GetWidth();
   const float rcp_src_height = 1.0f / src_tex->GetHeight();
@@ -514,16 +511,18 @@ void PostProcessing::FillUniformBuffer(const MathUtil::Rectangle<int>& src,
   Uniforms u = {};
   SetFloat4(u.source_resolution, static_cast<float>(src_tex->GetWidth()),
             static_cast<float>(src_tex->GetHeight()), rcp_src_width, rcp_src_height);
-  SetFloat4(u.target_resolution, static_cast<float>(dst.GetWidth()),
-            static_cast<float>(dst.GetHeight()), 1.0f / static_cast<float>(dst.GetWidth()),
-            1.0f / static_cast<float>(dst.GetHeight()));
-  SetFloat4(u.window_resolution, static_cast<float>(wnd.GetWidth()),
-            static_cast<float>(wnd.GetHeight()), 1.0f / static_cast<float>(wnd.GetWidth()),
-            1.0f / static_cast<float>(wnd.GetHeight()));
+  SetFloat4(u.target_resolution, static_cast<float>(gfx_rect_width(&dst)),
+            static_cast<float>(gfx_rect_height(&dst)),
+            1.0f / static_cast<float>(gfx_rect_width(&dst)),
+            1.0f / static_cast<float>(gfx_rect_height(&dst)));
+  SetFloat4(u.window_resolution, static_cast<float>(gfx_rect_width(&wnd)),
+            static_cast<float>(gfx_rect_height(&wnd)),
+            1.0f / static_cast<float>(gfx_rect_width(&wnd)),
+            1.0f / static_cast<float>(gfx_rect_height(&wnd)));
   SetFloat4(u.src_rect, static_cast<float>(src.left) * rcp_src_width,
             static_cast<float>(src.top) * rcp_src_height,
-            static_cast<float>(src.GetWidth()) * rcp_src_width,
-            static_cast<float>(src.GetHeight()) * rcp_src_height);
+            static_cast<float>(gfx_rect_width(&src)) * rcp_src_width,
+            static_cast<float>(gfx_rect_height(&src)) * rcp_src_height);
   u.src_layer = src_layer;
   u.graphics_api = static_cast<s32>(g_backend_info.api_type);
   u.correct_color_space = cc.bCorrectColorSpace;

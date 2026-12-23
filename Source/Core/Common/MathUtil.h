@@ -74,63 +74,6 @@ constexpr u32 NextPowerOf2(u32 value)
   return value;
 }
 
-template <class T>
-struct Rectangle
-{
-  T left{};
-  T top{};
-  T right{};
-  T bottom{};
-
-  constexpr Rectangle() = default;
-
-  constexpr Rectangle(T theLeft, T theTop, T theRight, T theBottom)
-      : left(theLeft), top(theTop), right(theRight), bottom(theBottom)
-  {
-  }
-
-  constexpr bool operator==(const Rectangle& r) const
-  {
-    return left == r.left && top == r.top && right == r.right && bottom == r.bottom;
-  }
-
-  constexpr T GetWidth() const { return GetDistance(left, right); }
-  constexpr T GetHeight() const { return GetDistance(top, bottom); }
-  // If the rectangle is in a coordinate system with a lower-left origin, use
-  // this Clamp.
-  void ClampLL(T x1, T y1, T x2, T y2)
-  {
-    left = ClampValue(left, x1, x2);
-    right = ClampValue(right, x1, x2);
-    top = ClampValue(top, y2, y1);
-    bottom = ClampValue(bottom, y2, y1);
-  }
-
-  // If the rectangle is in a coordinate system with an upper-left origin,
-  // use this Clamp.
-  void ClampUL(T x1, T y1, T x2, T y2)
-  {
-    left = ClampValue(left, x1, x2);
-    right = ClampValue(right, x1, x2);
-    top = ClampValue(top, y1, y2);
-    bottom = ClampValue(bottom, y1, y2);
-  }
-
-private:
-  static constexpr T ClampValue(T value, T low, T high)
-  {
-    return value < low ? low : (high < value ? high : value);
-  }
-
-  constexpr T GetDistance(T a, T b) const
-  {
-    if constexpr (std::is_unsigned<T>())
-      return b > a ? b - a : a - b;
-    else
-      return std::abs(b - a);
-  }
-};
-
 template <typename T>
 class RunningMean
 {

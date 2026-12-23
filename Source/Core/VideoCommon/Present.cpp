@@ -4,6 +4,7 @@
 #include "VideoCommon/Present.h"
 #include "VideoCommon/PresentC.h"
 
+#include <limits>
 #include <retro_miscellaneous.h>
 
 #include "Common/PointerWrap.h"
@@ -152,7 +153,7 @@ bool Presenter::FetchXFB(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_heigh
       m_handed_entry->AcquireContentLock();
       m_handed_locked = true;
     }
-    m_xfb_rect = MathUtil::Rectangle<int>();
+    m_xfb_rect = gfx_rect_make(0, 0, 0, 0);
     m_last_xfb_id = std::numeric_limits<u64>::max();
   }
   else
@@ -298,9 +299,8 @@ void Presenter::ConfigChanged(u32 changed_bits)
   }
 }
 
-void Presenter::ConvertStereoRectangle(const MathUtil::Rectangle<int>& rc,
-                                       MathUtil::Rectangle<int>* out_left,
-                                       MathUtil::Rectangle<int>* out_right) const
+void Presenter::ConvertStereoRectangle(const struct gfx_rect& rc, struct gfx_rect* out_left,
+                                       struct gfx_rect* out_right) const
 {
   // Resize target to half its original size
   auto draw_rc = rc;
@@ -340,13 +340,13 @@ void Presenter::ConvertStereoRectangle(const MathUtil::Rectangle<int>& rc,
   *out_right = right_rc;
 }
 
-MathUtil::Rectangle<int> Presenter::GetCustomCrop(const MathUtil::Rectangle<int>& rect) const
+struct gfx_rect Presenter::GetCustomCrop(const struct gfx_rect& rect) const
 {
   if (!g_ActiveConfig.bCropCustom)
-    return MathUtil::Rectangle<int>(0, 0, 0, 0);
+    return gfx_rect_make(0, 0, 0, 0);
 
-  const int uncropped_source_width = rect.GetWidth();
-  const int uncropped_source_height = rect.GetHeight();
+  const int uncropped_source_width = gfx_rect_width(&rect);
+  const int uncropped_source_height = gfx_rect_height(&rect);
   const int efb_scale = g_framebuffer_manager->GetEFBScale();
 
   // Determine amount of pixels to crop from the source rect.
@@ -359,15 +359,14 @@ MathUtil::Rectangle<int> Presenter::GetCustomCrop(const MathUtil::Rectangle<int>
   const int source_crop_bottom =
       MIN(g_ActiveConfig.iCropCustomBottom * efb_scale, uncropped_source_height - source_crop_top);
 
-  return MathUtil::Rectangle<int>(source_crop_left, source_crop_top, source_crop_right,
-                                  source_crop_bottom);
+  return gfx_rect_make(source_crop_left, source_crop_top, source_crop_right, source_crop_bottom);
 }
 
-MathUtil::Rectangle<int> Presenter::AdjustForCustomCrop(const MathUtil::Rectangle<int>& rect) const
+struct gfx_rect Presenter::AdjustForCustomCrop(const struct gfx_rect& rect) const
 {
-  const MathUtil::Rectangle<int> crop = GetCustomCrop(rect);
-  const MathUtil::Rectangle<int> cropped(rect.left + crop.left, rect.top + crop.top,
-                                         rect.right - crop.right, rect.bottom - crop.bottom);
+  const struct gfx_rect crop = GetCustomCrop(rect);
+  const struct gfx_rect cropped = gfx_rect_make(rect.left + crop.left, rect.top + crop.top,
+                                                rect.right - crop.right, rect.bottom - crop.bottom);
   return cropped;
 }
 
@@ -376,15 +375,15 @@ float Presenter::AdjustAspectRatioForCustomCrop(float input_aspect_ratio) const
   if (!g_ActiveConfig.bCropCustom)
     return input_aspect_ratio;
 
-  const MathUtil::Rectangle<int> rect = m_xfb_rect;
-  if (rect.GetWidth() <= 0 || rect.GetHeight() <= 0)
+  const struct gfx_rect rect = m_xfb_rect;
+  if (gfx_rect_width(&rect) <= 0 || gfx_rect_height(&rect) <= 0)
     return input_aspect_ratio;
 
-  const MathUtil::Rectangle<int> cropped = AdjustForCustomCrop(rect);
+  const struct gfx_rect cropped = AdjustForCustomCrop(rect);
   const float relative_width_difference =
-      static_cast<float>(cropped.GetWidth()) / static_cast<float>(rect.GetWidth());
+      static_cast<float>(gfx_rect_width(&cropped)) / static_cast<float>(gfx_rect_width(&rect));
   const float relative_height_difference =
-      static_cast<float>(cropped.GetHeight()) / static_cast<float>(rect.GetHeight());
+      static_cast<float>(gfx_rect_height(&cropped)) / static_cast<float>(gfx_rect_height(&rect));
   return input_aspect_ratio * (relative_width_difference / relative_height_difference);
 }
 
@@ -460,14 +459,14 @@ float Presenter::CalculateDrawAspectRatio(AspectMode aspect_mode, bool allow_str
   return resulting_aspect_ratio;
 }
 
-void Presenter::AdjustRectanglesToFitBounds(MathUtil::Rectangle<int>* target_rect,
-                                            MathUtil::Rectangle<int>* source_rect, int fb_width,
+void Presenter::AdjustRectanglesToFitBounds(struct gfx_rect* target_rect,
+                                            struct gfx_rect* source_rect, int fb_width,
                                             int fb_height)
 {
-  const int orig_target_width = target_rect->GetWidth();
-  const int orig_target_height = target_rect->GetHeight();
-  const int orig_source_width = source_rect->GetWidth();
-  const int orig_source_height = source_rect->GetHeight();
+  const int orig_target_width = gfx_rect_width(target_rect);
+  const int orig_target_height = gfx_rect_height(target_rect);
+  const int orig_source_width = gfx_rect_width(source_rect);
+  const int orig_source_height = gfx_rect_height(source_rect);
   if (target_rect->left < 0)
   {
     const int offset = -target_rect->left;
@@ -509,8 +508,8 @@ u32 Presenter::AutoIntegralScale() const
   // as they mutually influence each other.
   u32 source_width = m_last_xfb_width;
   u32 source_height = m_last_xfb_height;
-  const u32 target_width = m_target_rectangle.GetWidth();
-  const u32 target_height = m_target_rectangle.GetHeight();
+  const u32 target_width = gfx_rect_width(&m_target_rectangle);
+  const u32 target_height = gfx_rect_height(&m_target_rectangle);
   const float source_aspect_ratio = (float)source_width / source_height;
   const float target_aspect_ratio = (float)target_width / target_height;
   if (source_aspect_ratio >= target_aspect_ratio)
@@ -680,8 +679,9 @@ void Presenter::UpdateDrawRectangle()
     {
       if (g_ActiveConfig.aspect_mode != AspectMode::Stretch)
       {
-        const MathUtil::Rectangle<int> rect = AdjustForCustomCrop(m_xfb_rect);
-        TryToSnapToXFBSize(int_draw_width, int_draw_height, rect.GetWidth(), rect.GetHeight());
+        const struct gfx_rect rect = AdjustForCustomCrop(m_xfb_rect);
+        TryToSnapToXFBSize(int_draw_width, int_draw_height, gfx_rect_width(&rect),
+                           gfx_rect_height(&rect));
       }
       // We can't draw something bigger than the window, it will crop
       int_draw_width = MIN(int_draw_width, static_cast<int>(win_width));
@@ -690,9 +690,9 @@ void Presenter::UpdateDrawRectangle()
   }
   else
   {
-    const MathUtil::Rectangle<int> rect = AdjustForCustomCrop(m_xfb_rect);
-    int_draw_width = rect.GetWidth();
-    int_draw_height = rect.GetHeight();
+    const struct gfx_rect rect = AdjustForCustomCrop(m_xfb_rect);
+    int_draw_width = gfx_rect_width(&rect);
+    int_draw_height = gfx_rect_height(&rect);
   }
 
   m_target_rectangle.left = static_cast<int>(std::round(win_width / 2.0 - int_draw_width / 2.0));
@@ -747,7 +747,8 @@ void Presenter::CalculateOutputDimensions(int width, int height, int* out_width,
                                  &int_height);
     if (aspect_mode != AspectMode::Raw)
     {
-      TryToSnapToXFBSize(int_width, int_height, m_xfb_rect.GetWidth(), m_xfb_rect.GetHeight());
+      TryToSnapToXFBSize(int_width, int_height, gfx_rect_width(&m_xfb_rect),
+                         gfx_rect_height(&m_xfb_rect));
     }
     width = int_width;
     height = int_height;
@@ -762,9 +763,9 @@ void Presenter::CalculateOutputDimensions(int width, int height, int* out_width,
   *out_height = height;
 }
 
-void Presenter::RenderXFBToScreen(const MathUtil::Rectangle<int>& target_rc,
+void Presenter::RenderXFBToScreen(const struct gfx_rect& target_rc,
                                   const AbstractTexture* source_texture,
-                                  const MathUtil::Rectangle<int>& source_rc)
+                                  const struct gfx_rect& source_rc)
 {
   if (g_ActiveConfig.stereo_mode == StereoMode::QuadBuffer &&
       g_backend_info.bUsesExplictQuadBuffering)
@@ -781,8 +782,8 @@ void Presenter::RenderXFBToScreen(const MathUtil::Rectangle<int>& target_rc,
   else if (g_ActiveConfig.stereo_mode == StereoMode::SideBySide ||
            g_ActiveConfig.stereo_mode == StereoMode::TopAndBottom)
   {
-    MathUtil::Rectangle<int> left_rc;
-    MathUtil::Rectangle<int> right_rc;
+    struct gfx_rect left_rc;
+    struct gfx_rect right_rc;
     ConvertStereoRectangle(target_rc, &left_rc, &right_rc);
 
     m_post_processor->BlitFromTexture(left_rc, source_rc, source_texture, 0);
@@ -809,12 +810,12 @@ void Presenter::Present()
     // So just show the XFB
     if (m_xfb_entry)
     {
-      const MathUtil::Rectangle<int> rect = AdjustForCustomCrop(m_xfb_rect);
+      const struct gfx_rect rect = AdjustForCustomCrop(m_xfb_rect);
       g_gfx->ShowImage(m_xfb_entry->texture, rect);
 
       // Update the window size based on the frame that was just rendered.
       // Due to depending on guest state, we need to call this every frame.
-      SetSuggestedWindowSize(rect.GetWidth(), rect.GetHeight());
+      SetSuggestedWindowSize(gfx_rect_width(&rect), gfx_rect_height(&rect));
     }
     return;
   }
@@ -830,8 +831,8 @@ void Presenter::Present()
   const bool gba_screens = GBAScreensUpdate();
   if (!gba_screens && PresentXFBInPlace())
   {
-    const MathUtil::Rectangle<int> rect = AdjustForCustomCrop(m_xfb_rect);
-    SetSuggestedWindowSize(rect.GetWidth(), rect.GetHeight());
+    const struct gfx_rect rect = AdjustForCustomCrop(m_xfb_rect);
+    SetSuggestedWindowSize(gfx_rect_width(&rect), gfx_rect_height(&rect));
     return;
   }
 
@@ -842,8 +843,8 @@ void Presenter::Present()
   if (backbuffer_bound && m_xfb_entry)
   {
     // Adjust the source rectangle instead of using an oversized viewport to render the XFB.
-    MathUtil::Rectangle<int> render_target_rc = GetTargetRectangle();
-    MathUtil::Rectangle<int> render_source_rc = AdjustForCustomCrop(m_xfb_rect);
+    struct gfx_rect render_target_rc = GetTargetRectangle();
+    struct gfx_rect render_source_rc = AdjustForCustomCrop(m_xfb_rect);
     AdjustRectanglesToFitBounds(&render_target_rc, &render_source_rc, m_backbuffer_width,
                                 m_backbuffer_height);
     RenderXFBToScreen(render_target_rc, m_xfb_entry->texture, render_source_rc);
@@ -862,8 +863,8 @@ void Presenter::Present()
   {
     // Update the window size based on the frame that was just rendered.
     // Due to depending on guest state, we need to call this every frame.
-    const MathUtil::Rectangle<int> rect = AdjustForCustomCrop(m_xfb_rect);
-    SetSuggestedWindowSize(rect.GetWidth(), rect.GetHeight());
+    const struct gfx_rect rect = AdjustForCustomCrop(m_xfb_rect);
+    SetSuggestedWindowSize(gfx_rect_width(&rect), gfx_rect_height(&rect));
   }
 
   g_gfx->EndUtilityDrawing();
@@ -873,14 +874,14 @@ bool Presenter::PresentXFBInPlace()
 {
   const AbstractTexture* texture = m_xfb_entry->texture;
   const TextureConfig& config = texture->GetConfig();
-  MathUtil::Rectangle<int> target_rc = GetTargetRectangle();
-  MathUtil::Rectangle<int> source_rc = AdjustForCustomCrop(m_xfb_rect);
+  struct gfx_rect target_rc = GetTargetRectangle();
+  struct gfx_rect source_rc = AdjustForCustomCrop(m_xfb_rect);
   int width;
   int height;
 
   AdjustRectanglesToFitBounds(&target_rc, &source_rc, m_backbuffer_width, m_backbuffer_height);
-  width = source_rc.GetWidth();
-  height = source_rc.GetHeight();
+  width = gfx_rect_width(&source_rc);
+  height = gfx_rect_height(&source_rc);
 
   /* what the draw would do is a copy: one layer, no correction or
    * resampling, the whole backbuffer from the texture's top-left corner
@@ -894,7 +895,7 @@ bool Presenter::PresentXFBInPlace()
     return false;
   }
   if (source_rc.left != 0 || source_rc.top != 0 || target_rc.left != 0 || target_rc.top != 0 ||
-      target_rc.GetWidth() != width || target_rc.GetHeight() != height ||
+      gfx_rect_width(&target_rc) != width || gfx_rect_height(&target_rc) != height ||
       width != m_backbuffer_width || height != m_backbuffer_height)
   {
     return false;

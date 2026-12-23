@@ -3,9 +3,10 @@
 
 #pragma once
 
+#include "OGLTexture.h"
 #include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/Constants.h"
-#include "OGLTexture.h"
+#include "VideoCommon/GfxRect.h"
 
 #include "Common/GL/GLContext.h"
 
@@ -47,9 +48,9 @@ public:
   void SetAndDiscardFramebuffer(AbstractFramebuffer* framebuffer);
   void SetAndClearFramebuffer(AbstractFramebuffer* framebuffer, const ClearColor& color_value = {},
                               float depth_value = 0.0f);
-  void ClearRegion(const MathUtil::Rectangle<int>& target_rc, bool colorEnable, bool alphaEnable,
+  void ClearRegion(const struct gfx_rect& target_rc, bool colorEnable, bool alphaEnable,
                    bool zEnable, u32 color, u32 z);
-  void SetScissorRect(const MathUtil::Rectangle<int>& rc);
+  void SetScissorRect(const struct gfx_rect& rc);
   void SetTexture(u32 index, const AbstractTexture* texture);
   void SetSamplerState(u32 index, const SamplerState& state);
   void SetComputeImageTexture(u32 index, AbstractTexture* texture, bool read, bool write);

@@ -8,6 +8,7 @@
 #include "VideoCommon/AbstractFramebuffer.h"
 #include "VideoCommon/AbstractStagingTexture.h"
 #include "VideoCommon/AbstractTexture.h"
+#include "VideoCommon/GfxRect.h"
 
 #include "VideoBackends/Metal/MRCHelpers.h"
 
@@ -19,12 +20,11 @@ public:
   explicit Texture(MRCOwned<id<MTLTexture>> tex, const TextureConfig& config);
   ~Texture();
 
-  void CopyRectangleFromTexture(const AbstractTexture* src,
-                                const MathUtil::Rectangle<int>& src_rect, u32 src_layer,
-                                u32 src_level, const MathUtil::Rectangle<int>& dst_rect,
+  void CopyRectangleFromTexture(const AbstractTexture* src, const struct gfx_rect& src_rect,
+                                u32 src_layer, u32 src_level, const struct gfx_rect& dst_rect,
                                 u32 dst_layer, u32 dst_level) override;
-  void ResolveFromTexture(const AbstractTexture* src, const MathUtil::Rectangle<int>& rect,
-                          u32 layer, u32 level) override;
+  void ResolveFromTexture(const AbstractTexture* src, const struct gfx_rect& rect, u32 layer,
+                          u32 level) override;
   void Load(u32 level, u32 width, u32 height, u32 row_length, const u8* buffer, size_t buffer_size,
             u32 layer) override;
 
@@ -41,12 +41,10 @@ public:
                  const TextureConfig& config);
   ~StagingTexture();
 
-  void CopyFromTexture(const AbstractTexture* src, const MathUtil::Rectangle<int>& src_rect,
-                       u32 src_layer, u32 src_level,
-                       const MathUtil::Rectangle<int>& dst_rect) override;
-  void CopyToTexture(const MathUtil::Rectangle<int>& src_rect, AbstractTexture* dst,
-                     const MathUtil::Rectangle<int>& dst_rect, u32 dst_layer,
-                     u32 dst_level) override;
+  void CopyFromTexture(const AbstractTexture* src, const struct gfx_rect& src_rect, u32 src_layer,
+                       u32 src_level, const struct gfx_rect& dst_rect) override;
+  void CopyToTexture(const struct gfx_rect& src_rect, AbstractTexture* dst,
+                     const struct gfx_rect& dst_rect, u32 dst_layer, u32 dst_level) override;
 
   bool Map() override;
   void Unmap() override;

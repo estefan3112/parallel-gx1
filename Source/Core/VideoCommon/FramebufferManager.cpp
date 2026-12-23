@@ -186,10 +186,9 @@ FramebufferState FramebufferManager::GetEFBFramebufferState() const
   return ret;
 }
 
-MathUtil::Rectangle<int>
-FramebufferManager::ConvertEFBRectangle(const MathUtil::Rectangle<int>& rc) const
+struct gfx_rect FramebufferManager::ConvertEFBRectangle(const struct gfx_rect& rc) const
 {
-  MathUtil::Rectangle<int> result;
+  struct gfx_rect result;
   result.left = EFBToScaledX(rc.left);
   result.top = EFBToScaledY(rc.top);
   result.right = EFBToScaledX(rc.right);
@@ -414,8 +413,8 @@ void FramebufferManager::DestroyEFBFramebuffer()
   m_efb_depth_resolve_texture = nullptr;
 }
 
-bool FramebufferManager::LendEFB(const MathUtil::Rectangle<int>& srcRect, bool depth_cleared,
-                                 u32 busy, s8* slot, u32* generation)
+bool FramebufferManager::LendEFB(const struct gfx_rect& srcRect, bool depth_cleared, u32 busy,
+                                 s8* slot, u32* generation)
 {
   u32 next = m_lend_current;
   u32 i;
@@ -438,10 +437,10 @@ bool FramebufferManager::LendEFB(const MathUtil::Rectangle<int>& srcRect, bool d
   {
     const LendSlot* const from = &m_lend[m_lend_current];
     LendSlot* const to = &m_lend[next];
-    const MathUtil::Rectangle<int> copied = ConvertEFBRectangle(srcRect);
+    const struct gfx_rect copied = ConvertEFBRectangle(srcRect);
     const int width = static_cast<int>(GetEFBWidth());
     const int height = static_cast<int>(GetEFBHeight());
-    MathUtil::Rectangle<int> kept[2];
+    struct gfx_rect kept[2];
     u32 num_kept = 0;
     u32 k, layer;
 
@@ -449,14 +448,14 @@ bool FramebufferManager::LendEFB(const MathUtil::Rectangle<int>& srcRect, bool d
      * right of it, then below; Direct3D copies a depth texture only whole */
     if (!depth_cleared || g_backend_info.api_type == APIType::D3D)
     {
-      kept[num_kept++] = MathUtil::Rectangle<int>(0, 0, width, height);
+      kept[num_kept++] = gfx_rect_make(0, 0, width, height);
     }
     else
     {
       if (copied.right < width)
-        kept[num_kept++] = MathUtil::Rectangle<int>(copied.right, 0, width, copied.bottom);
+        kept[num_kept++] = gfx_rect_make(copied.right, 0, width, copied.bottom);
       if (copied.bottom < height)
-        kept[num_kept++] = MathUtil::Rectangle<int>(0, copied.bottom, width, height);
+        kept[num_kept++] = gfx_rect_make(0, copied.bottom, width, height);
     }
     if (num_kept)
     {
@@ -500,15 +499,15 @@ void FramebufferManager::BindEFBFramebuffer()
   g_gfx->SetFramebuffer(m_efb_framebuffer);
 }
 
-AbstractTexture* FramebufferManager::ResolveEFBColorTexture(const MathUtil::Rectangle<int>& region)
+AbstractTexture* FramebufferManager::ResolveEFBColorTexture(const struct gfx_rect& region)
 {
   // Return the normal EFB texture if multisampling is off.
   if (!IsEFBMultisampled())
     return m_efb_color_texture;
 
   // It's not valid to resolve an out-of-range rectangle.
-  MathUtil::Rectangle<int> clamped_region = region;
-  clamped_region.ClampUL(0, 0, GetEFBWidth(), GetEFBHeight());
+  struct gfx_rect clamped_region = region;
+  gfx_rect_clamp(&clamped_region, 0, 0, GetEFBWidth(), GetEFBHeight());
 
   // Resolve to our already-created texture.
   if (g_backend_info.bSupportsPartialMultisampleResolve)
@@ -536,7 +535,7 @@ AbstractTexture* FramebufferManager::ResolveEFBColorTexture(const MathUtil::Rect
   return m_efb_resolve_color_texture;
 }
 
-AbstractTexture* FramebufferManager::ResolveEFBDepthTexture(const MathUtil::Rectangle<int>& region,
+AbstractTexture* FramebufferManager::ResolveEFBDepthTexture(const struct gfx_rect& region,
                                                             bool force_r32f)
 {
   if (!IsEFBMultisampled() &&
@@ -546,8 +545,8 @@ AbstractTexture* FramebufferManager::ResolveEFBDepthTexture(const MathUtil::Rect
   }
 
   // It's not valid to resolve an out-of-range rectangle.
-  MathUtil::Rectangle<int> clamped_region = region;
-  clamped_region.ClampUL(0, 0, GetEFBWidth(), GetEFBHeight());
+  struct gfx_rect clamped_region = region;
+  gfx_rect_clamp(&clamped_region, 0, 0, GetEFBWidth(), GetEFBHeight());
 
   g_gfx->BeginUtilityDrawing();
   m_efb_depth_texture->FinishedRendering();
@@ -656,18 +655,18 @@ bool FramebufferManager::IsEFBCacheTilePresent(bool depth, u32 x, u32 y, u32* ti
   return data.tiles[*tile_index].present;
 }
 
-MathUtil::Rectangle<int> FramebufferManager::GetEFBCacheTileRect(u32 tile_index) const
+struct gfx_rect FramebufferManager::GetEFBCacheTileRect(u32 tile_index) const
 {
   if (!IsUsingTiledEFBCache())
-    return MathUtil::Rectangle<int>(0, 0, EFB_WIDTH, EFB_HEIGHT);
+    return gfx_rect_make(0, 0, EFB_WIDTH, EFB_HEIGHT);
 
   const u32 tile_y = tile_index / m_efb_cache_tile_row_stride;
   const u32 tile_x = tile_index % m_efb_cache_tile_row_stride;
   const u32 start_y = tile_y * m_efb_cache_tile_size;
   const u32 start_x = tile_x * m_efb_cache_tile_size;
-  return MathUtil::Rectangle<int>(
-      start_x, start_y, MIN(start_x + m_efb_cache_tile_size, static_cast<u32>(EFB_WIDTH)),
-      MIN(start_y + m_efb_cache_tile_size, static_cast<u32>(EFB_HEIGHT)));
+  return gfx_rect_make(start_x, start_y,
+                       MIN(start_x + m_efb_cache_tile_size, static_cast<u32>(EFB_WIDTH)),
+                       MIN(start_y + m_efb_cache_tile_size, static_cast<u32>(EFB_HEIGHT)));
 }
 
 u32 FramebufferManager::PeekEFBColor(u32 x, u32 y)
@@ -1017,8 +1016,8 @@ void FramebufferManager::PopulateEFBCache(bool depth, u32 tile_index, bool async
 
   // Issue a copy from framebuffer -> copy texture if we have >1xIR or MSAA on.
   EFBCacheData& data = depth ? m_efb_depth_cache : m_efb_color_cache;
-  const MathUtil::Rectangle<int> rect = GetEFBCacheTileRect(tile_index);
-  const MathUtil::Rectangle<int> native_rect = ConvertEFBRectangle(rect);
+  const struct gfx_rect rect = GetEFBCacheTileRect(tile_index);
+  const struct gfx_rect native_rect = ConvertEFBRectangle(rect);
   AbstractTexture* src_texture =
       depth ? ResolveEFBDepthTexture(native_rect) : ResolveEFBColorTexture(native_rect);
   if (GetEFBScale() != 1 || force_intermediate_copy)
@@ -1032,14 +1031,15 @@ void FramebufferManager::PopulateEFBCache(bool depth, u32 tile_index, bool async
     const float rcp_src_width = 1.0f / m_efb_framebuffer->GetWidth();
     const float rcp_src_height = 1.0f / m_efb_framebuffer->GetHeight();
     const float uniforms[4] = {native_rect.left * rcp_src_width, native_rect.top * rcp_src_height,
-                               native_rect.GetWidth() * rcp_src_width,
-                               native_rect.GetHeight() * rcp_src_height};
+                               gfx_rect_width(&native_rect) * rcp_src_width,
+                               gfx_rect_height(&native_rect) * rcp_src_height};
     g_vertex_manager->UploadUtilityUniforms(uniforms, sizeof(uniforms));
 
     // Viewport will not be TILE_SIZExTILE_SIZE for the last row of tiles, assuming a tile size of
     // 64, because 528 is not evenly divisible by 64.
     g_gfx->SetAndDiscardFramebuffer(data.framebuffer);
-    g_gfx->SetViewportAndScissor(MathUtil::Rectangle<int>(0, 0, rect.GetWidth(), rect.GetHeight()));
+    g_gfx->SetViewportAndScissor(
+        gfx_rect_make(0, 0, gfx_rect_width(&rect), gfx_rect_height(&rect)));
     g_gfx->SetPipeline(data.copy_pipeline);
     g_gfx->SetTexture(0, src_texture);
     g_gfx->SetSamplerState(0, depth ? RenderState::GetPointSamplerState() :
@@ -1049,7 +1049,7 @@ void FramebufferManager::PopulateEFBCache(bool depth, u32 tile_index, bool async
     // Copy from EFB or copy texture to staging texture.
     // No need to call FinishedRendering() here because CopyFromTexture() transitions.
     data.readback_texture->CopyFromTexture(
-        data.texture, MathUtil::Rectangle<int>(0, 0, rect.GetWidth(), rect.GetHeight()), 0, 0,
+        data.texture, gfx_rect_make(0, 0, gfx_rect_width(&rect), gfx_rect_height(&rect)), 0, 0,
         rect);
 
     g_gfx->EndUtilityDrawing();
@@ -1074,17 +1074,16 @@ void FramebufferManager::PopulateEFBCache(bool depth, u32 tile_index, bool async
   data.tiles[tile_index].present = true;
 }
 
-void FramebufferManager::ClearEFB(const MathUtil::Rectangle<int>& rc, bool color_enable,
-                                  bool alpha_enable, bool z_enable, u32 color, u32 z,
-                                  PixelFormat pixel_format)
+void FramebufferManager::ClearEFB(const struct gfx_rect& rc, bool color_enable, bool alpha_enable,
+                                  bool z_enable, u32 color, u32 z, PixelFormat pixel_format)
 {
   FlushEFBPokes();
   FlagPeekCacheAsOutOfDate();
 
   // Native -> EFB coordinates
-  MathUtil::Rectangle<int> target_rc = ConvertEFBRectangle(rc);
+  struct gfx_rect target_rc = ConvertEFBRectangle(rc);
   target_rc = g_gfx->ConvertFramebufferRectangle(target_rc, m_efb_framebuffer);
-  target_rc.ClampUL(0, 0, m_efb_framebuffer->GetWidth(), m_efb_framebuffer->GetWidth());
+  gfx_rect_clamp(&target_rc, 0, 0, m_efb_framebuffer->GetWidth(), m_efb_framebuffer->GetWidth());
 
   // Determine whether the EFB has an alpha channel. If it doesn't, we can clear the alpha
   // channel to 0xFF.

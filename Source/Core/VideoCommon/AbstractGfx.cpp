@@ -59,13 +59,8 @@ GFX_ENUM(AbstractTextureFormat::D32F, GFX_TEXFMT_D32F);
 GFX_ENUM(AbstractTextureFormat::D32F_S8, GFX_TEXFMT_D32F_S8);
 GFX_ENUM(AbstractTextureFormat::RG16F, GFX_TEXFMT_RG16F);
 GFX_ENUM(AbstractTextureFormat::Undefined, GFX_TEXFMT_UNDEFINED);
-static_assert(sizeof(MathUtil::Rectangle<int>) == sizeof(gfx_rect));
 static_assert(sizeof(PerfQueryBase) == sizeof(gfx_perf_query));
 static_assert(PQG_NUM_MEMBERS == GFX_PERF_QUERY_GROUPS);
-GFX_SAME(MathUtil::Rectangle<int>, left, gfx_rect, left);
-GFX_SAME(MathUtil::Rectangle<int>, top, gfx_rect, top);
-GFX_SAME(MathUtil::Rectangle<int>, right, gfx_rect, right);
-GFX_SAME(MathUtil::Rectangle<int>, bottom, gfx_rect, bottom);
 static_assert(sizeof(TextureConfig) == sizeof(gfx_texture_config));
 GFX_SAME(TextureConfig, width, gfx_texture_config, width);
 GFX_SAME(TextureConfig, height, gfx_texture_config, height);
@@ -164,8 +159,8 @@ void AbstractGfx::BaseSetAndClearFramebuffer(AbstractFramebuffer* framebuffer,
   m_current_framebuffer = framebuffer;
 }
 
-void AbstractGfx::BaseClearRegion(const MathUtil::Rectangle<int>& target_rc, bool colorEnable,
-                              bool alphaEnable, bool zEnable, u32 color, u32 z)
+void AbstractGfx::BaseClearRegion(const struct gfx_rect& target_rc, bool colorEnable,
+                                  bool alphaEnable, bool zEnable, u32 color, u32 z)
 {
   // This is a generic fallback for any ClearRegion operations that backends don't support.
   // It simply draws a Quad.
@@ -200,19 +195,19 @@ void AbstractGfx::StoreViewportAndScissor(const ViewportAndScissor& viewport_and
   m_viewport_and_scissor = viewport_and_scissor;
 }
 
-void AbstractGfx::SetViewportAndScissor(const MathUtil::Rectangle<int>& rect, float min_depth,
+void AbstractGfx::SetViewportAndScissor(const struct gfx_rect& rect, float min_depth,
                                         float max_depth)
 {
   SetViewport(static_cast<float>(rect.left), static_cast<float>(rect.top),
-              static_cast<float>(rect.GetWidth()), static_cast<float>(rect.GetHeight()), min_depth,
-              max_depth);
+              static_cast<float>(gfx_rect_width(&rect)), static_cast<float>(gfx_rect_height(&rect)),
+              min_depth, max_depth);
   SetScissorRect(rect);
 }
 
 void AbstractGfx::BaseScaleTexture(AbstractFramebuffer* dst_framebuffer,
-                               const MathUtil::Rectangle<int>& dst_rect,
-                               const AbstractTexture* src_texture,
-                               const MathUtil::Rectangle<int>& src_rect)
+                                   const struct gfx_rect& dst_rect,
+                                   const AbstractTexture* src_texture,
+                                   const struct gfx_rect& src_rect)
 {
   ASSERT(dst_framebuffer->GetColorFormat() == AbstractTextureFormat::RGBA8);
 
@@ -225,13 +220,13 @@ void AbstractGfx::BaseScaleTexture(AbstractFramebuffer* dst_framebuffer,
   const float rcp_src_height = 1.0f / src_texture->GetHeight();
   const float uniforms[4] = {converted_src_rect.left * rcp_src_width,
                              converted_src_rect.top * rcp_src_height,
-                             converted_src_rect.GetWidth() * rcp_src_width,
-                             converted_src_rect.GetHeight() * rcp_src_height};
+                             gfx_rect_width(&converted_src_rect) * rcp_src_width,
+                             gfx_rect_height(&converted_src_rect) * rcp_src_height};
   g_vertex_manager->UploadUtilityUniforms(uniforms, sizeof(uniforms));
 
   // Discard if we're overwriting the whole thing.
-  if (static_cast<u32>(dst_rect.GetWidth()) == dst_framebuffer->GetWidth() &&
-      static_cast<u32>(dst_rect.GetHeight()) == dst_framebuffer->GetHeight())
+  if (static_cast<u32>(gfx_rect_width(&dst_rect)) == dst_framebuffer->GetWidth() &&
+      static_cast<u32>(gfx_rect_height(&dst_rect)) == dst_framebuffer->GetHeight())
   {
     SetAndDiscardFramebuffer(dst_framebuffer);
   }
@@ -251,18 +246,17 @@ void AbstractGfx::BaseScaleTexture(AbstractFramebuffer* dst_framebuffer,
     dst_framebuffer->GetColorAttachment()->FinishedRendering();
 }
 
-MathUtil::Rectangle<int>
-AbstractGfx::ConvertFramebufferRectangle(const MathUtil::Rectangle<int>& rect,
+struct gfx_rect
+AbstractGfx::ConvertFramebufferRectangle(const struct gfx_rect& rect,
                                          const AbstractFramebuffer* framebuffer) const
 {
   return ConvertFramebufferRectangle(rect, framebuffer->GetWidth(), framebuffer->GetHeight());
 }
 
-MathUtil::Rectangle<int>
-AbstractGfx::ConvertFramebufferRectangle(const MathUtil::Rectangle<int>& rect, u32 fb_width,
-                                         u32 fb_height) const
+struct gfx_rect AbstractGfx::ConvertFramebufferRectangle(const struct gfx_rect& rect, u32 fb_width,
+                                                         u32 fb_height) const
 {
-  MathUtil::Rectangle<int> ret = rect;
+  struct gfx_rect ret = rect;
   if (g_backend_info.bUsesLowerLeftOrigin)
   {
     ret.top = fb_height - rect.bottom;
@@ -477,9 +471,8 @@ static void gfx_default_clear_region(struct gfx_device* self, const struct gfx_r
                                      bool color_enable, bool alpha_enable, bool z_enable,
                                      uint32_t color, uint32_t z)
 {
-  reinterpret_cast<AbstractGfx*>(self)->BaseClearRegion(
-      *reinterpret_cast<const MathUtil::Rectangle<int>*>(rect), color_enable, alpha_enable,
-      z_enable, color, z);
+  reinterpret_cast<AbstractGfx*>(self)->BaseClearRegion(*rect, color_enable, alpha_enable, z_enable,
+                                                        color, z);
 }
 
 static void gfx_default_dispatch_compute_shader(struct gfx_device* self,
@@ -574,10 +567,8 @@ static void gfx_default_scale_texture(struct gfx_device* self,
                                       const struct gfx_rect* src_rect)
 {
   reinterpret_cast<AbstractGfx*>(self)->BaseScaleTexture(
-      reinterpret_cast<AbstractFramebuffer*>(dst_framebuffer),
-      *reinterpret_cast<const MathUtil::Rectangle<int>*>(dst_rect),
-      reinterpret_cast<const AbstractTexture*>(src_texture),
-      *reinterpret_cast<const MathUtil::Rectangle<int>*>(src_rect));
+      reinterpret_cast<AbstractFramebuffer*>(dst_framebuffer), *dst_rect,
+      reinterpret_cast<const AbstractTexture*>(src_texture), *src_rect);
 }
 
 static bool gfx_default_bind_backbuffer(struct gfx_device* self, const float* clear_color)

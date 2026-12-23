@@ -21,9 +21,9 @@ Metal::Texture::~Texture()
 }
 
 void Metal::Texture::CopyRectangleFromTexture(const AbstractTexture* src,
-                                              const MathUtil::Rectangle<int>& src_rect,
+                                              const struct gfx_rect& src_rect,
                                               u32 src_layer, u32 src_level,
-                                              const MathUtil::Rectangle<int>& dst_rect,
+                                              const struct gfx_rect& dst_rect,
                                               u32 dst_layer, u32 dst_level)
 {
   g_state_tracker->EndRenderPass();
@@ -44,9 +44,10 @@ void Metal::Texture::CopyRectangleFromTexture(const AbstractTexture* src,
 }
 
 void Metal::Texture::ResolveFromTexture(const AbstractTexture* src,
-                                        const MathUtil::Rectangle<int>& rect, u32 layer, u32 level)
+                                        const struct gfx_rect& rect, u32 layer, u32 level)
 {
-  ASSERT(rect == MathUtil::Rectangle<int>(0, 0, src->GetWidth(), src->GetHeight()));
+  ASSERT(rect.left == 0 && rect.top == 0 && rect.right == static_cast<int>(src->GetWidth()) &&
+         rect.bottom == static_cast<int>(src->GetHeight()));
   id<MTLTexture> src_tex = static_cast<const Texture*>(src)->GetMTLTexture();
   g_state_tracker->ResolveTexture(src_tex, m_tex, layer, level);
 }
@@ -106,9 +107,9 @@ Metal::StagingTexture::StagingTexture(MRCOwned<id<MTLBuffer>> buffer, StagingTex
 Metal::StagingTexture::~StagingTexture() = default;
 
 void Metal::StagingTexture::CopyFromTexture(const AbstractTexture* src,
-                                            const MathUtil::Rectangle<int>& src_rect,  //
+                                            const struct gfx_rect& src_rect,  //
                                             u32 src_layer, u32 src_level,
-                                            const MathUtil::Rectangle<int>& dst_rect)
+                                            const struct gfx_rect& dst_rect)
 {
   @autoreleasepool
   {
@@ -134,9 +135,9 @@ void Metal::StagingTexture::CopyFromTexture(const AbstractTexture* src,
   }
 }
 
-void Metal::StagingTexture::CopyToTexture(const MathUtil::Rectangle<int>& src_rect,  //
+void Metal::StagingTexture::CopyToTexture(const struct gfx_rect& src_rect,  //
                                           AbstractTexture* dst,
-                                          const MathUtil::Rectangle<int>& dst_rect,  //
+                                          const struct gfx_rect& dst_rect,  //
                                           u32 dst_layer, u32 dst_level)
 {
   @autoreleasepool

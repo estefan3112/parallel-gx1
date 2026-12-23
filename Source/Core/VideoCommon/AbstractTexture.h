@@ -8,8 +8,8 @@
 #include <string>
 
 #include "Common/CommonTypes.h"
-#include "Common/MathUtil.h"
 #include "VideoCommon/GfxBackend.h"
+#include "VideoCommon/GfxRect.h"
 #include "VideoCommon/TextureConfig.h"
 
 class AbstractTexture
@@ -17,12 +17,11 @@ class AbstractTexture
 public:
   explicit AbstractTexture(const TextureConfig& c);
 
-  void CopyRectangleFromTexture(const AbstractTexture* src,
-                                const MathUtil::Rectangle<int>& src_rect, u32 src_layer,
-                                u32 src_level, const MathUtil::Rectangle<int>& dst_rect,
+  void CopyRectangleFromTexture(const AbstractTexture* src, const struct gfx_rect& src_rect,
+                                u32 src_layer, u32 src_level, const struct gfx_rect& dst_rect,
                                 u32 dst_layer, u32 dst_level);
-  void ResolveFromTexture(const AbstractTexture* src, const MathUtil::Rectangle<int>& rect,
-                          u32 layer, u32 level);
+  void ResolveFromTexture(const AbstractTexture* src, const struct gfx_rect& rect, u32 layer,
+                          u32 level);
   void Load(u32 level, u32 width, u32 height, u32 row_length, const u8* buffer,
             size_t buffer_size, u32 layer = 0);
   // The backend's upload memory for a Load its caller writes in place: size bytes, rows
@@ -41,8 +40,8 @@ public:
   u32 GetLayers() const { return m_config.layers; }
   u32 GetSamples() const { return m_config.samples; }
   AbstractTextureFormat GetFormat() const { return m_config.format; }
-  MathUtil::Rectangle<int> GetRect() const { return m_config.GetRect(); }
-  MathUtil::Rectangle<int> GetMipRect(u32 level) const { return m_config.GetMipRect(level); }
+  struct gfx_rect GetRect() const { return m_config.GetRect(); }
+  struct gfx_rect GetMipRect(u32 level) const { return m_config.GetMipRect(level); }
   bool IsMultisampled() const { return m_config.IsMultisampled(); }
   bool Save(const std::string& filename, unsigned int level) const;
 
@@ -74,24 +73,21 @@ inline void AbstractTextureDelete(AbstractTexture* object)
 }
 
 inline void AbstractTexture::CopyRectangleFromTexture(const AbstractTexture* src,
-                                                      const MathUtil::Rectangle<int>& src_rect,
+                                                      const struct gfx_rect& src_rect,
                                                       u32 src_layer, u32 src_level,
-                                                      const MathUtil::Rectangle<int>& dst_rect,
+                                                      const struct gfx_rect& dst_rect,
                                                       u32 dst_layer, u32 dst_level)
 {
-  g_gfx_ops->texture_copy_rectangle(
-      reinterpret_cast<struct gfx_texture*>(this), reinterpret_cast<const struct gfx_texture*>(src),
-      reinterpret_cast<const struct gfx_rect*>(&src_rect), src_layer, src_level,
-      reinterpret_cast<const struct gfx_rect*>(&dst_rect), dst_layer, dst_level);
+  g_gfx_ops->texture_copy_rectangle(reinterpret_cast<struct gfx_texture*>(this),
+                                    reinterpret_cast<const struct gfx_texture*>(src), &src_rect,
+                                    src_layer, src_level, &dst_rect, dst_layer, dst_level);
 }
 
 inline void AbstractTexture::ResolveFromTexture(const AbstractTexture* src,
-                                                const MathUtil::Rectangle<int>& rect, u32 layer,
-                                                u32 level)
+                                                const struct gfx_rect& rect, u32 layer, u32 level)
 {
   g_gfx_ops->texture_resolve(reinterpret_cast<struct gfx_texture*>(this),
-                             reinterpret_cast<const struct gfx_texture*>(src),
-                             reinterpret_cast<const struct gfx_rect*>(&rect), layer, level);
+                             reinterpret_cast<const struct gfx_texture*>(src), &rect, layer, level);
 }
 
 inline void AbstractTexture::Load(u32 level, u32 width, u32 height, u32 row_length,

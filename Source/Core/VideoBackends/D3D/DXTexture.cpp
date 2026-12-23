@@ -131,13 +131,13 @@ bool DXTexture::CreateUAV()
 }
 
 void DXTexture::CopyRectangleFromTexture(const AbstractTexture* src,
-                                         const MathUtil::Rectangle<int>& src_rect, u32 src_layer,
-                                         u32 src_level, const MathUtil::Rectangle<int>& dst_rect,
+                                         const struct gfx_rect& src_rect, u32 src_layer,
+                                         u32 src_level, const struct gfx_rect& dst_rect,
                                          u32 dst_layer, u32 dst_level)
 {
   const DXTexture* srcentry = static_cast<const DXTexture*>(src);
-  ASSERT(src_rect.GetWidth() == dst_rect.GetWidth() &&
-         src_rect.GetHeight() == dst_rect.GetHeight());
+  ASSERT(gfx_rect_width(&src_rect) == gfx_rect_width(&dst_rect) &&
+         gfx_rect_height(&src_rect) == gfx_rect_height(&dst_rect));
 
   D3D11_BOX src_box;
   src_box.left = src_rect.left;
@@ -153,14 +153,14 @@ void DXTexture::CopyRectangleFromTexture(const AbstractTexture* src,
       D3D11CalcSubresource(src_level, src_layer, srcentry->m_config.levels), &src_box);
 }
 
-void DXTexture::ResolveFromTexture(const AbstractTexture* src, const MathUtil::Rectangle<int>& rect,
+void DXTexture::ResolveFromTexture(const AbstractTexture* src, const struct gfx_rect& rect,
                                    u32 layer, u32 level)
 {
   const DXTexture* srcentry = static_cast<const DXTexture*>(src);
   DEBUG_ASSERT(m_config.samples == 1 && m_config.width == srcentry->m_config.width &&
                m_config.height == srcentry->m_config.height && srcentry->m_config.samples > 1);
-  DEBUG_ASSERT(rect.left + rect.GetWidth() <= static_cast<int>(srcentry->m_config.width) &&
-               rect.top + rect.GetHeight() <= static_cast<int>(srcentry->m_config.height));
+  DEBUG_ASSERT(rect.left + gfx_rect_width(&rect) <= static_cast<int>(srcentry->m_config.width) &&
+               rect.top + gfx_rect_height(&rect) <= static_cast<int>(srcentry->m_config.height));
 
   D3D::context->ResolveSubresource(
       m_texture.Get(), D3D11CalcSubresource(level, layer, m_config.levels),
@@ -223,13 +223,13 @@ DXStagingTexture* DXStagingTexture::Create(StagingTextureType type, const Textur
   return new DXStagingTexture(type, config, std::move(texture));
 }
 
-void DXStagingTexture::CopyFromTexture(const AbstractTexture* src,
-                                       const MathUtil::Rectangle<int>& src_rect, u32 src_layer,
-                                       u32 src_level, const MathUtil::Rectangle<int>& dst_rect)
+void DXStagingTexture::CopyFromTexture(const AbstractTexture* src, const struct gfx_rect& src_rect,
+                                       u32 src_layer, u32 src_level,
+                                       const struct gfx_rect& dst_rect)
 {
   ASSERT(m_type == StagingTextureType::Readback || m_type == StagingTextureType::Mutable);
-  ASSERT(src_rect.GetWidth() == dst_rect.GetWidth() &&
-         src_rect.GetHeight() == dst_rect.GetHeight());
+  ASSERT(gfx_rect_width(&src_rect) == gfx_rect_width(&dst_rect) &&
+         gfx_rect_height(&src_rect) == gfx_rect_height(&dst_rect));
   ASSERT(src_rect.left >= 0 && static_cast<u32>(src_rect.right) <= src->GetWidth() &&
          src_rect.top >= 0 && static_cast<u32>(src_rect.bottom) <= src->GetHeight());
   ASSERT(dst_rect.left >= 0 && static_cast<u32>(dst_rect.right) <= m_config.width &&
@@ -238,8 +238,8 @@ void DXStagingTexture::CopyFromTexture(const AbstractTexture* src,
   if (IsMapped())
     DXStagingTexture::Unmap();
 
-  if (static_cast<u32>(src_rect.GetWidth()) == GetWidth() &&
-      static_cast<u32>(src_rect.GetHeight()) == GetHeight())
+  if (static_cast<u32>(gfx_rect_width(&src_rect)) == GetWidth() &&
+      static_cast<u32>(gfx_rect_height(&src_rect)) == GetHeight())
   {
     // Copy whole resource, needed for depth textures.
     D3D::context->CopySubresourceRegion(
@@ -258,13 +258,12 @@ void DXStagingTexture::CopyFromTexture(const AbstractTexture* src,
   m_needs_flush = true;
 }
 
-void DXStagingTexture::CopyToTexture(const MathUtil::Rectangle<int>& src_rect, AbstractTexture* dst,
-                                     const MathUtil::Rectangle<int>& dst_rect, u32 dst_layer,
-                                     u32 dst_level)
+void DXStagingTexture::CopyToTexture(const struct gfx_rect& src_rect, AbstractTexture* dst,
+                                     const struct gfx_rect& dst_rect, u32 dst_layer, u32 dst_level)
 {
   ASSERT(m_type == StagingTextureType::Upload);
-  ASSERT(src_rect.GetWidth() == dst_rect.GetWidth() &&
-         src_rect.GetHeight() == dst_rect.GetHeight());
+  ASSERT(gfx_rect_width(&src_rect) == gfx_rect_width(&dst_rect) &&
+         gfx_rect_height(&src_rect) == gfx_rect_height(&dst_rect));
   ASSERT(src_rect.left >= 0 && static_cast<u32>(src_rect.right) <= GetWidth() &&
          src_rect.top >= 0 && static_cast<u32>(src_rect.bottom) <= GetHeight());
   ASSERT(dst_rect.left >= 0 && static_cast<u32>(dst_rect.right) <= dst->GetWidth() &&
@@ -273,8 +272,8 @@ void DXStagingTexture::CopyToTexture(const MathUtil::Rectangle<int>& src_rect, A
   if (IsMapped())
     DXStagingTexture::Unmap();
 
-  if (static_cast<u32>(src_rect.GetWidth()) == dst->GetWidth() &&
-      static_cast<u32>(src_rect.GetHeight()) == dst->GetHeight())
+  if (static_cast<u32>(gfx_rect_width(&src_rect)) == dst->GetWidth() &&
+      static_cast<u32>(gfx_rect_height(&src_rect)) == dst->GetHeight())
   {
     D3D::context->CopySubresourceRegion(
         static_cast<const DXTexture*>(dst)->GetD3DTexture(),

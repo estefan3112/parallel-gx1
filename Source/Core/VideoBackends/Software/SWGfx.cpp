@@ -111,8 +111,7 @@ AbstractPipeline* SWGfx::CreatePipeline(const AbstractPipelineConfig& config,
 // Called on the GPU thread. The frontend takes the picture in memory, in
 // its XRGB8888 order: one pass from the texture's RGBA8, into a buffer
 // that grows only when the picture does.
-void SWGfx::ShowImage(const AbstractTexture* source_texture,
-                      const MathUtil::Rectangle<int>& source_rc)
+void SWGfx::ShowImage(const AbstractTexture* source_texture, const struct gfx_rect& source_rc)
 {
   const SWTexture* texture = static_cast<const SWTexture*>(source_texture);
   const u32 tex_width = texture->GetWidth();
@@ -150,8 +149,8 @@ void SWGfx::ShowImage(const AbstractTexture* source_texture,
   Libretro::Video::video_cb(m_picture, width, height, width * 4);
 }
 
-void SWGfx::ClearRegion(const MathUtil::Rectangle<int>& target_rc, bool colorEnable,
-                        bool alphaEnable, bool zEnable, u32 color, u32 z)
+void SWGfx::ClearRegion(const struct gfx_rect& target_rc, bool colorEnable, bool alphaEnable,
+                        bool zEnable, u32 color, u32 z)
 {
   EfbCopy::ClearEfb();
 }
@@ -162,7 +161,7 @@ SWGfx::CreateNativeVertexFormat(const PortableVertexDeclaration& vtx_decl)
   return new NativeVertexFormat(vtx_decl);
 }
 
-void SWGfx::SetScissorRect(const MathUtil::Rectangle<int>& rc)
+void SWGfx::SetScissorRect(const struct gfx_rect& rc)
 {
   // BPFunctions calls SetScissorRect with the "best" scissor rect whenever the viewport or scissor
   // changes.  However, the software renderer is actually able to use multiple scissor rects (which
@@ -199,16 +198,14 @@ static struct gfx_data_reader sw_prepare_for_additional_data(struct gfx_vertex_m
 
 static void sw_set_scissor_rect(struct gfx_device* self, const struct gfx_rect* rect)
 {
-  static_cast<SW::SWGfx*>(reinterpret_cast<AbstractGfx*>(self))
-      ->SetScissorRect(*reinterpret_cast<const MathUtil::Rectangle<int>*>(rect));
+  static_cast<SW::SWGfx*>(reinterpret_cast<AbstractGfx*>(self))->SetScissorRect(*rect);
 }
 
 static void sw_clear_region(struct gfx_device* self, const struct gfx_rect* rect, bool color_enable,
                             bool alpha_enable, bool z_enable, uint32_t color, uint32_t z)
 {
   static_cast<SW::SWGfx*>(reinterpret_cast<AbstractGfx*>(self))
-      ->ClearRegion(*reinterpret_cast<const MathUtil::Rectangle<int>*>(rect), color_enable,
-                    alpha_enable, z_enable, color, z);
+      ->ClearRegion(*rect, color_enable, alpha_enable, z_enable, color, z);
 }
 
 static void sw_scale_texture(struct gfx_device* self, struct gfx_framebuffer* dst_framebuffer,
@@ -216,10 +213,8 @@ static void sw_scale_texture(struct gfx_device* self, struct gfx_framebuffer* ds
                              const struct gfx_rect* src_rect)
 {
   static_cast<SW::SWGfx*>(reinterpret_cast<AbstractGfx*>(self))
-      ->ScaleTexture(reinterpret_cast<AbstractFramebuffer*>(dst_framebuffer),
-                     *reinterpret_cast<const MathUtil::Rectangle<int>*>(dst_rect),
-                     reinterpret_cast<const AbstractTexture*>(src_texture),
-                     *reinterpret_cast<const MathUtil::Rectangle<int>*>(src_rect));
+      ->ScaleTexture(reinterpret_cast<AbstractFramebuffer*>(dst_framebuffer), *dst_rect,
+                     reinterpret_cast<const AbstractTexture*>(src_texture), *src_rect);
 }
 
 static bool sw_bind_backbuffer(struct gfx_device* self, const float* clear_color)
@@ -232,8 +227,7 @@ static void sw_show_image(struct gfx_device* self, const struct gfx_texture* sou
                           const struct gfx_rect* source_rect)
 {
   static_cast<SW::SWGfx*>(reinterpret_cast<AbstractGfx*>(self))
-      ->ShowImage(reinterpret_cast<const AbstractTexture*>(source_texture),
-                  *reinterpret_cast<const MathUtil::Rectangle<int>*>(source_rect));
+      ->ShowImage(reinterpret_cast<const AbstractTexture*>(source_texture), *source_rect);
 }
 
 static struct gfx_surface_info sw_get_surface_info(const struct gfx_device* self)
@@ -343,18 +337,15 @@ static void sw_texture_copy_rectangle(struct gfx_texture* texture, const struct 
                                       uint32_t dst_layer, uint32_t dst_level)
 {
   static_cast<SW::SWTexture*>(reinterpret_cast<AbstractTexture*>(texture))
-      ->CopyRectangleFromTexture(
-          reinterpret_cast<const AbstractTexture*>(src),
-          *reinterpret_cast<const MathUtil::Rectangle<int>*>(src_rect), src_layer, src_level,
-          *reinterpret_cast<const MathUtil::Rectangle<int>*>(dst_rect), dst_layer, dst_level);
+      ->CopyRectangleFromTexture(reinterpret_cast<const AbstractTexture*>(src), *src_rect,
+                                 src_layer, src_level, *dst_rect, dst_layer, dst_level);
 }
 
 static void sw_texture_resolve(struct gfx_texture* texture, const struct gfx_texture* src,
                                const struct gfx_rect* rect, uint32_t layer, uint32_t level)
 {
   static_cast<SW::SWTexture*>(reinterpret_cast<AbstractTexture*>(texture))
-      ->ResolveFromTexture(reinterpret_cast<const AbstractTexture*>(src),
-                           *reinterpret_cast<const MathUtil::Rectangle<int>*>(rect), layer, level);
+      ->ResolveFromTexture(reinterpret_cast<const AbstractTexture*>(src), *rect, layer, level);
 }
 
 static void sw_texture_load(struct gfx_texture* texture, uint32_t level, uint32_t width,
@@ -376,9 +367,8 @@ static void sw_staging_copy_from_texture(struct gfx_staging_texture* staging,
                                          uint32_t src_level, const struct gfx_rect* dst_rect)
 {
   static_cast<SW::SWStagingTexture*>(reinterpret_cast<AbstractStagingTexture*>(staging))
-      ->CopyFromTexture(reinterpret_cast<const AbstractTexture*>(src),
-                        *reinterpret_cast<const MathUtil::Rectangle<int>*>(src_rect), src_layer,
-                        src_level, *reinterpret_cast<const MathUtil::Rectangle<int>*>(dst_rect));
+      ->CopyFromTexture(reinterpret_cast<const AbstractTexture*>(src), *src_rect, src_layer,
+                        src_level, *dst_rect);
 }
 
 static void sw_staging_copy_to_texture(struct gfx_staging_texture* staging,
@@ -387,9 +377,7 @@ static void sw_staging_copy_to_texture(struct gfx_staging_texture* staging,
                                        uint32_t dst_level)
 {
   static_cast<SW::SWStagingTexture*>(reinterpret_cast<AbstractStagingTexture*>(staging))
-      ->CopyToTexture(*reinterpret_cast<const MathUtil::Rectangle<int>*>(src_rect),
-                      reinterpret_cast<AbstractTexture*>(dst),
-                      *reinterpret_cast<const MathUtil::Rectangle<int>*>(dst_rect), dst_layer,
+      ->CopyToTexture(*src_rect, reinterpret_cast<AbstractTexture*>(dst), *dst_rect, dst_layer,
                       dst_level);
 }
 

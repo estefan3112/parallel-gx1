@@ -268,9 +268,9 @@ AbstractPipeline* OGLGfx::CreatePipeline(const AbstractPipelineConfig& config,
   return OGLPipeline::Create(config, cache_data, cache_data_length);
 }
 
-void OGLGfx::SetScissorRect(const MathUtil::Rectangle<int>& rc)
+void OGLGfx::SetScissorRect(const struct gfx_rect& rc)
 {
-  glScissor(rc.left, rc.top, rc.GetWidth(), rc.GetHeight());
+  glScissor(rc.left, rc.top, gfx_rect_width(&rc), gfx_rect_height(&rc));
 }
 
 void OGLGfx::SetViewport(float x, float y, float width, float height, float near_depth,
@@ -391,8 +391,8 @@ void OGLGfx::SetAndClearFramebuffer(AbstractFramebuffer* framebuffer, const Clea
     glDepthMask(m_current_depth_state.update_enable);
 }
 
-void OGLGfx::ClearRegion(const MathUtil::Rectangle<int>& target_rc, bool colorEnable,
-                         bool alphaEnable, bool zEnable, u32 color, u32 z)
+void OGLGfx::ClearRegion(const struct gfx_rect& target_rc, bool colorEnable, bool alphaEnable,
+                         bool zEnable, u32 color, u32 z)
 {
   u32 clear_mask = 0;
   if (colorEnable || alphaEnable)
@@ -791,8 +791,7 @@ static void ogl_set_viewport(struct gfx_device* self, float x, float y, float wi
 
 static void ogl_set_scissor_rect(struct gfx_device* self, const struct gfx_rect* rect)
 {
-  static_cast<OGL::OGLGfx*>(reinterpret_cast<AbstractGfx*>(self))
-      ->SetScissorRect(*reinterpret_cast<const MathUtil::Rectangle<int>*>(rect));
+  static_cast<OGL::OGLGfx*>(reinterpret_cast<AbstractGfx*>(self))->SetScissorRect(*rect);
 }
 
 static void ogl_set_compute_image_texture(struct gfx_device* self, uint32_t index,
@@ -835,8 +834,7 @@ static void ogl_clear_region(struct gfx_device* self, const struct gfx_rect* rec
                              uint32_t z)
 {
   static_cast<OGL::OGLGfx*>(reinterpret_cast<AbstractGfx*>(self))
-      ->ClearRegion(*reinterpret_cast<const MathUtil::Rectangle<int>*>(rect), color_enable,
-                    alpha_enable, z_enable, color, z);
+      ->ClearRegion(*rect, color_enable, alpha_enable, z_enable, color, z);
 }
 
 static void ogl_dispatch_compute_shader(struct gfx_device* self, const struct gfx_shader* shader,
@@ -1032,18 +1030,15 @@ static void ogl_texture_copy_rectangle(struct gfx_texture* texture, const struct
                                        uint32_t dst_layer, uint32_t dst_level)
 {
   static_cast<OGL::OGLTexture*>(reinterpret_cast<AbstractTexture*>(texture))
-      ->CopyRectangleFromTexture(
-          reinterpret_cast<const AbstractTexture*>(src),
-          *reinterpret_cast<const MathUtil::Rectangle<int>*>(src_rect), src_layer, src_level,
-          *reinterpret_cast<const MathUtil::Rectangle<int>*>(dst_rect), dst_layer, dst_level);
+      ->CopyRectangleFromTexture(reinterpret_cast<const AbstractTexture*>(src), *src_rect,
+                                 src_layer, src_level, *dst_rect, dst_layer, dst_level);
 }
 
 static void ogl_texture_resolve(struct gfx_texture* texture, const struct gfx_texture* src,
                                 const struct gfx_rect* rect, uint32_t layer, uint32_t level)
 {
   static_cast<OGL::OGLTexture*>(reinterpret_cast<AbstractTexture*>(texture))
-      ->ResolveFromTexture(reinterpret_cast<const AbstractTexture*>(src),
-                           *reinterpret_cast<const MathUtil::Rectangle<int>*>(rect), layer, level);
+      ->ResolveFromTexture(reinterpret_cast<const AbstractTexture*>(src), *rect, layer, level);
 }
 
 static void ogl_texture_load(struct gfx_texture* texture, uint32_t level, uint32_t width,
@@ -1078,9 +1073,8 @@ static void ogl_staging_copy_from_texture(struct gfx_staging_texture* staging,
                                           uint32_t src_level, const struct gfx_rect* dst_rect)
 {
   static_cast<OGL::OGLStagingTexture*>(reinterpret_cast<AbstractStagingTexture*>(staging))
-      ->CopyFromTexture(reinterpret_cast<const AbstractTexture*>(src),
-                        *reinterpret_cast<const MathUtil::Rectangle<int>*>(src_rect), src_layer,
-                        src_level, *reinterpret_cast<const MathUtil::Rectangle<int>*>(dst_rect));
+      ->CopyFromTexture(reinterpret_cast<const AbstractTexture*>(src), *src_rect, src_layer,
+                        src_level, *dst_rect);
 }
 
 static void ogl_staging_copy_to_texture(struct gfx_staging_texture* staging,
@@ -1089,9 +1083,7 @@ static void ogl_staging_copy_to_texture(struct gfx_staging_texture* staging,
                                         uint32_t dst_level)
 {
   static_cast<OGL::OGLStagingTexture*>(reinterpret_cast<AbstractStagingTexture*>(staging))
-      ->CopyToTexture(*reinterpret_cast<const MathUtil::Rectangle<int>*>(src_rect),
-                      reinterpret_cast<AbstractTexture*>(dst),
-                      *reinterpret_cast<const MathUtil::Rectangle<int>*>(dst_rect), dst_layer,
+      ->CopyToTexture(*src_rect, reinterpret_cast<AbstractTexture*>(dst), *dst_rect, dst_layer,
                       dst_level);
 }
 

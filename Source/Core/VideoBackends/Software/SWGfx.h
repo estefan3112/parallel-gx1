@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "VideoCommon/AbstractGfx.h"
+#include "VideoCommon/GfxRect.h"
 
 namespace SW
 {
@@ -41,16 +42,14 @@ public:
                                                    const void* cache_data = nullptr,
                                                    size_t cache_data_length = 0);
 
-  void ShowImage(const AbstractTexture* source_texture,
-                 const MathUtil::Rectangle<int>& source_rc);
+  void ShowImage(const AbstractTexture* source_texture, const struct gfx_rect& source_rc);
 
-  void ScaleTexture(AbstractFramebuffer* dst_framebuffer, const MathUtil::Rectangle<int>& dst_rect,
-                    const AbstractTexture* src_texture,
-                    const MathUtil::Rectangle<int>& src_rect);
+  void ScaleTexture(AbstractFramebuffer* dst_framebuffer, const struct gfx_rect& dst_rect,
+                    const AbstractTexture* src_texture, const struct gfx_rect& src_rect);
 
-  void SetScissorRect(const MathUtil::Rectangle<int>& rc);
+  void SetScissorRect(const struct gfx_rect& rc);
 
-  void ClearRegion(const MathUtil::Rectangle<int>& target_rc, bool colorEnable, bool alphaEnable,
+  void ClearRegion(const struct gfx_rect& target_rc, bool colorEnable, bool alphaEnable,
                    bool zEnable, u32 color, u32 z);
 
   SurfaceInfo GetSurfaceInfo() const;

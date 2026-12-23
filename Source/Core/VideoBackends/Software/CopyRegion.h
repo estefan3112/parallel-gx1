@@ -1,16 +1,17 @@
 #pragma once
 
 #include "Common/Assert.h"
-#include "Common/MathUtil.h"
 
 #include <cmath>
+
+#include "VideoCommon/GfxRect.h"
 
 namespace SW
 {
 // Copies a region of source to a region of destination, performing nearest-neighbor rescaling
 template <typename T>
-void CopyRegion(const T* const source, const MathUtil::Rectangle<int>& srcrect, const int src_width,
-                const int src_height, T* destination, const MathUtil::Rectangle<int>& dstrect,
+void CopyRegion(const T* const source, const struct gfx_rect& srcrect, const int src_width,
+                const int src_height, T* destination, const struct gfx_rect& dstrect,
                 const int dst_width, const int dst_height)
 {
   ASSERT(srcrect.top >= 0 && srcrect.bottom <= src_height);
@@ -18,11 +19,11 @@ void CopyRegion(const T* const source, const MathUtil::Rectangle<int>& srcrect, 
   ASSERT(dstrect.top >= 0 && dstrect.bottom <= dst_height);
   ASSERT(dstrect.left >= 0 && dstrect.right <= dst_width);
 
-  int copy_width = dstrect.GetWidth();
-  int copy_height = dstrect.GetHeight();
+  int copy_width = gfx_rect_width(&dstrect);
+  int copy_height = gfx_rect_height(&dstrect);
 
-  double x_ratio = srcrect.GetWidth() / static_cast<double>(dstrect.GetWidth());
-  double y_ratio = srcrect.GetHeight() / static_cast<double>(dstrect.GetHeight());
+  double x_ratio = gfx_rect_width(&srcrect) / static_cast<double>(gfx_rect_width(&dstrect));
+  double y_ratio = gfx_rect_height(&srcrect) / static_cast<double>(gfx_rect_height(&dstrect));
 
   for (int y_off = 0; y_off < copy_height; y_off++)
   {
@@ -46,8 +47,14 @@ template <typename T>
 void CopyRegion(const T* const source, const int src_width, const int src_height, T* destination,
                 const int dst_width, const int dst_height)
 {
-  MathUtil::Rectangle<int> srcrect{0, 0, src_width, src_height};
-  MathUtil::Rectangle<int> dstrect{0, 0, dst_width, dst_height};
+  struct gfx_rect srcrect
+  {
+    0, 0, src_width, src_height
+  };
+  struct gfx_rect dstrect
+  {
+    0, 0, dst_width, dst_height
+  };
   CopyRegion(source, srcrect, src_width, src_height, destination, dstrect, dst_width, dst_height);
 }
 }  // namespace SW

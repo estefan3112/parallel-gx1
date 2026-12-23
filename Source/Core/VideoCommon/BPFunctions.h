@@ -9,8 +9,8 @@
 
 #include <utility>
 
-#include "Common/MathUtil.h"
 #include "VideoCommon/BPMemory.h"
+#include "VideoCommon/GfxRect.h"
 
 class FramebufferManager;
 struct Viewport;
@@ -31,15 +31,14 @@ struct ScissorRange
 
 struct ScissorRect
 {
-  constexpr ScissorRect() : x_off(0), y_off(0) {}
+  constexpr ScissorRect() : rect{0, 0, 0, 0}, x_off(0), y_off(0) {}
   constexpr ScissorRect(ScissorRange x_range, ScissorRange y_range)
-      :  // Rectangle ctor takes x0, y0, x1, y1.
-        rect(x_range.start, y_range.start, x_range.end, y_range.end), x_off(x_range.offset),
+      : rect{x_range.start, y_range.start, x_range.end, y_range.end}, x_off(x_range.offset),
         y_off(y_range.offset)
   {
   }
 
-  MathUtil::Rectangle<int> rect;
+  struct gfx_rect rect;
   int x_off;
   int y_off;
 
@@ -172,7 +171,7 @@ void SetDepthMode();
 void SetBlendMode();
 
 // Returns true if the EFB was triggered to clear
-bool ClearScreen(FramebufferManager* frame_buffer_manager, const MathUtil::Rectangle<int>& rc,
+bool ClearScreen(FramebufferManager* frame_buffer_manager, const struct gfx_rect& rc,
                  bool color_enable, bool alpha_enable, bool z_enable, PixelFormat pixel_format,
                  u32 clear_color_ar, u32 clear_color_gb, u32 clear_z_value);
 

@@ -4,7 +4,7 @@
 #pragma once
 
 #include "Common/CommonTypes.h"
-#include "Common/MathUtil.h"
+#include "VideoCommon/GfxRect.h"
 #include "VideoCommon/PerfQueryBase.h"
 
 namespace EfbInterface
@@ -50,8 +50,8 @@ void SetDepth(u16 x, u16 y, u32 depth);
 
 u8* GetPixelPointer(u16 x, u16 y, bool depth);
 
-void EncodeXFB(u8* xfb_in_ram, u32 memory_stride, const MathUtil::Rectangle<int>& source_rect,
-               float y_scale, float gamma);
+void EncodeXFB(u8* xfb_in_ram, u32 memory_stride, const struct gfx_rect& source_rect, float y_scale,
+               float gamma);
 
 // the EFB as the CPU peeks it: color as ARGB, and depth
 u32 PeekColor(u16 x, u16 y);

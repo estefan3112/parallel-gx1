@@ -131,19 +131,18 @@ void VKGfx::SetPipeline(const AbstractPipeline* pipeline)
  * whose textures this command buffer's draws do not use, so the layouts each tracks hold. */
 bool VKGfx::DecodeTextureAhead(const AbstractShader* shader, u32 groupsize_x, u32 groupsize_y,
                                u32 groups_x, u32 groups_y, AbstractTexture* scratch,
-                               AbstractTexture* dst, const MathUtil::Rectangle<int>& rect,
-                               u32 dst_level)
+                               AbstractTexture* dst, const struct gfx_rect& rect, u32 dst_level)
 {
   const VkCommandBuffer cb = g_command_buffer_mgr->GetCurrentInitCommandBuffer();
   StateTracker* const state = StateTracker::GetInstance();
   VKTexture* const src_texture = static_cast<VKTexture*>(scratch);
   VKTexture* const dst_texture = static_cast<VKTexture*>(dst);
-  const VkImageCopy image_copy = {
-      {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
-      {rect.left, rect.top, 0},
-      {VK_IMAGE_ASPECT_COLOR_BIT, dst_level, 0, 1},
-      {rect.left, rect.top, 0},
-      {static_cast<uint32_t>(rect.GetWidth()), static_cast<uint32_t>(rect.GetHeight()), 1}};
+  const VkImageCopy image_copy = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                                  {rect.left, rect.top, 0},
+                                  {VK_IMAGE_ASPECT_COLOR_BIT, dst_level, 0, 1},
+                                  {rect.left, rect.top, 0},
+                                  {static_cast<uint32_t>(gfx_rect_width(&rect)),
+                                   static_cast<uint32_t>(gfx_rect_height(&rect)), 1}};
 
   (void)groupsize_x;
   (void)groupsize_y;
@@ -170,12 +169,12 @@ void VKGfx::SetDrawState(const RasterizationState& rasterization, const DepthSta
   StateTracker::GetInstance()->SetDrawState(state, blend);
 }
 
-void VKGfx::ClearRegion(const MathUtil::Rectangle<int>& target_rc, bool color_enable,
-                        bool alpha_enable, bool z_enable, u32 color, u32 z)
+void VKGfx::ClearRegion(const struct gfx_rect& target_rc, bool color_enable, bool alpha_enable,
+                        bool z_enable, u32 color, u32 z)
 {
-  VkRect2D target_vk_rc = {
-      {target_rc.left, target_rc.top},
-      {static_cast<uint32_t>(target_rc.GetWidth()), static_cast<uint32_t>(target_rc.GetHeight())}};
+  VkRect2D target_vk_rc = {{target_rc.left, target_rc.top},
+                           {static_cast<uint32_t>(gfx_rect_width(&target_rc)),
+                            static_cast<uint32_t>(gfx_rect_height(&target_rc))}};
 
   // Convert RGBA8 -> floating-point values.
   VkClearValue clear_color_value = {};
@@ -484,10 +483,11 @@ void VKGfx::ResetSamplerStates()
   g_object_cache->ClearSamplerCache();
 }
 
-void VKGfx::SetScissorRect(const MathUtil::Rectangle<int>& rc)
+void VKGfx::SetScissorRect(const struct gfx_rect& rc)
 {
-  VkRect2D scissor = {{rc.left, rc.top},
-                      {static_cast<u32>(rc.GetWidth()), static_cast<u32>(rc.GetHeight())}};
+  VkRect2D scissor = {
+      {rc.left, rc.top},
+      {static_cast<u32>(gfx_rect_width(&rc)), static_cast<u32>(gfx_rect_height(&rc))}};
 
   // See Vulkan spec for vkCmdSetScissor:
   // The x and y members of offset must be greater than or equal to 0.
@@ -640,8 +640,7 @@ static void vk_set_viewport(struct gfx_device* self, float x, float y, float wid
 
 static void vk_set_scissor_rect(struct gfx_device* self, const struct gfx_rect* rect)
 {
-  static_cast<Vulkan::VKGfx*>(reinterpret_cast<AbstractGfx*>(self))
-      ->SetScissorRect(*reinterpret_cast<const MathUtil::Rectangle<int>*>(rect));
+  static_cast<Vulkan::VKGfx*>(reinterpret_cast<AbstractGfx*>(self))->SetScissorRect(*rect);
 }
 
 static void vk_set_compute_image_texture(struct gfx_device* self, uint32_t index,
@@ -683,8 +682,7 @@ static void vk_clear_region(struct gfx_device* self, const struct gfx_rect* rect
                             bool alpha_enable, bool z_enable, uint32_t color, uint32_t z)
 {
   static_cast<Vulkan::VKGfx*>(reinterpret_cast<AbstractGfx*>(self))
-      ->ClearRegion(*reinterpret_cast<const MathUtil::Rectangle<int>*>(rect), color_enable,
-                    alpha_enable, z_enable, color, z);
+      ->ClearRegion(*rect, color_enable, alpha_enable, z_enable, color, z);
 }
 
 static void vk_dispatch_compute_shader(struct gfx_device* self, const struct gfx_shader* shader,
@@ -707,8 +705,7 @@ static bool vk_decode_texture_ahead(struct gfx_device* self, const struct gfx_sh
       ->DecodeTextureAhead(reinterpret_cast<const AbstractShader*>(shader), groupsize_x,
                            groupsize_y, groups_x, groups_y,
                            reinterpret_cast<AbstractTexture*>(scratch),
-                           reinterpret_cast<AbstractTexture*>(dst),
-                           *reinterpret_cast<const MathUtil::Rectangle<int>*>(rect), dst_level);
+                           reinterpret_cast<AbstractTexture*>(dst), *rect, dst_level);
 }
 
 static void vk_upload_utility_uniforms(struct gfx_vertex_manager* self, const void* uniforms,
@@ -891,18 +888,15 @@ static void vk_texture_copy_rectangle(struct gfx_texture* texture, const struct 
                                       uint32_t dst_layer, uint32_t dst_level)
 {
   static_cast<Vulkan::VKTexture*>(reinterpret_cast<AbstractTexture*>(texture))
-      ->CopyRectangleFromTexture(
-          reinterpret_cast<const AbstractTexture*>(src),
-          *reinterpret_cast<const MathUtil::Rectangle<int>*>(src_rect), src_layer, src_level,
-          *reinterpret_cast<const MathUtil::Rectangle<int>*>(dst_rect), dst_layer, dst_level);
+      ->CopyRectangleFromTexture(reinterpret_cast<const AbstractTexture*>(src), *src_rect,
+                                 src_layer, src_level, *dst_rect, dst_layer, dst_level);
 }
 
 static void vk_texture_resolve(struct gfx_texture* texture, const struct gfx_texture* src,
                                const struct gfx_rect* rect, uint32_t layer, uint32_t level)
 {
   static_cast<Vulkan::VKTexture*>(reinterpret_cast<AbstractTexture*>(texture))
-      ->ResolveFromTexture(reinterpret_cast<const AbstractTexture*>(src),
-                           *reinterpret_cast<const MathUtil::Rectangle<int>*>(rect), layer, level);
+      ->ResolveFromTexture(reinterpret_cast<const AbstractTexture*>(src), *rect, layer, level);
 }
 
 static void vk_texture_load(struct gfx_texture* texture, uint32_t level, uint32_t width,
@@ -942,9 +936,8 @@ static void vk_staging_copy_from_texture(struct gfx_staging_texture* staging,
                                          uint32_t src_level, const struct gfx_rect* dst_rect)
 {
   static_cast<Vulkan::VKStagingTexture*>(reinterpret_cast<AbstractStagingTexture*>(staging))
-      ->CopyFromTexture(reinterpret_cast<const AbstractTexture*>(src),
-                        *reinterpret_cast<const MathUtil::Rectangle<int>*>(src_rect), src_layer,
-                        src_level, *reinterpret_cast<const MathUtil::Rectangle<int>*>(dst_rect));
+      ->CopyFromTexture(reinterpret_cast<const AbstractTexture*>(src), *src_rect, src_layer,
+                        src_level, *dst_rect);
 }
 
 static void vk_staging_copy_to_texture(struct gfx_staging_texture* staging,
@@ -953,9 +946,7 @@ static void vk_staging_copy_to_texture(struct gfx_staging_texture* staging,
                                        uint32_t dst_level)
 {
   static_cast<Vulkan::VKStagingTexture*>(reinterpret_cast<AbstractStagingTexture*>(staging))
-      ->CopyToTexture(*reinterpret_cast<const MathUtil::Rectangle<int>*>(src_rect),
-                      reinterpret_cast<AbstractTexture*>(dst),
-                      *reinterpret_cast<const MathUtil::Rectangle<int>*>(dst_rect), dst_layer,
+      ->CopyToTexture(*src_rect, reinterpret_cast<AbstractTexture*>(dst), *dst_rect, dst_layer,
                       dst_level);
 }
 

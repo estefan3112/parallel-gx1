@@ -30,7 +30,7 @@ bool AbstractFramebuffer::ValidateConfig(const AbstractTexture* color_attachment
                                   reinterpret_cast<const struct gfx_texture*>(depth_attachment));
 }
 
-MathUtil::Rectangle<int> AbstractFramebuffer::GetRect() const
+struct gfx_rect AbstractFramebuffer::GetRect() const
 {
-  return MathUtil::Rectangle<int>(0, 0, static_cast<int>(m_width), static_cast<int>(m_height));
+  return gfx_rect_make(0, 0, static_cast<int>(m_width), static_cast<int>(m_height));
 }

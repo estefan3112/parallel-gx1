@@ -14,7 +14,6 @@
 #include "Common/Assert.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
-#include "Common/MathUtil.h"
 
 #include "Core/Core.h"
 
@@ -154,7 +153,7 @@ void Gfx::SetPipeline(const AbstractPipeline* pipeline)
   }
 }
 
-void Gfx::SetScissorRect(const MathUtil::Rectangle<int>& rc)
+void Gfx::SetScissorRect(const struct gfx_rect& rc)
 {
   // TODO: Move to stateman
   m_scissor = CD3D11_RECT(rc.left, rc.top, std::max(rc.right, rc.left + 1),
@@ -367,8 +366,7 @@ static void dx11_set_viewport(struct gfx_device* self, float x, float y, float w
 
 static void dx11_set_scissor_rect(struct gfx_device* self, const struct gfx_rect* rect)
 {
-  static_cast<DX11::Gfx*>(reinterpret_cast<AbstractGfx*>(self))
-      ->SetScissorRect(*reinterpret_cast<const MathUtil::Rectangle<int>*>(rect));
+  static_cast<DX11::Gfx*>(reinterpret_cast<AbstractGfx*>(self))->SetScissorRect(*rect);
 }
 
 static void dx11_set_compute_image_texture(struct gfx_device* self, uint32_t index,
@@ -577,18 +575,15 @@ static void dx11_texture_copy_rectangle(struct gfx_texture* texture, const struc
                                         uint32_t dst_layer, uint32_t dst_level)
 {
   static_cast<DX11::DXTexture*>(reinterpret_cast<AbstractTexture*>(texture))
-      ->CopyRectangleFromTexture(
-          reinterpret_cast<const AbstractTexture*>(src),
-          *reinterpret_cast<const MathUtil::Rectangle<int>*>(src_rect), src_layer, src_level,
-          *reinterpret_cast<const MathUtil::Rectangle<int>*>(dst_rect), dst_layer, dst_level);
+      ->CopyRectangleFromTexture(reinterpret_cast<const AbstractTexture*>(src), *src_rect,
+                                 src_layer, src_level, *dst_rect, dst_layer, dst_level);
 }
 
 static void dx11_texture_resolve(struct gfx_texture* texture, const struct gfx_texture* src,
                                  const struct gfx_rect* rect, uint32_t layer, uint32_t level)
 {
   static_cast<DX11::DXTexture*>(reinterpret_cast<AbstractTexture*>(texture))
-      ->ResolveFromTexture(reinterpret_cast<const AbstractTexture*>(src),
-                           *reinterpret_cast<const MathUtil::Rectangle<int>*>(rect), layer, level);
+      ->ResolveFromTexture(reinterpret_cast<const AbstractTexture*>(src), *rect, layer, level);
 }
 
 static void dx11_texture_load(struct gfx_texture* texture, uint32_t level, uint32_t width,
@@ -610,9 +605,8 @@ static void dx11_staging_copy_from_texture(struct gfx_staging_texture* staging,
                                            uint32_t src_level, const struct gfx_rect* dst_rect)
 {
   static_cast<DX11::DXStagingTexture*>(reinterpret_cast<AbstractStagingTexture*>(staging))
-      ->CopyFromTexture(reinterpret_cast<const AbstractTexture*>(src),
-                        *reinterpret_cast<const MathUtil::Rectangle<int>*>(src_rect), src_layer,
-                        src_level, *reinterpret_cast<const MathUtil::Rectangle<int>*>(dst_rect));
+      ->CopyFromTexture(reinterpret_cast<const AbstractTexture*>(src), *src_rect, src_layer,
+                        src_level, *dst_rect);
 }
 
 static void dx11_staging_copy_to_texture(struct gfx_staging_texture* staging,
@@ -621,9 +615,7 @@ static void dx11_staging_copy_to_texture(struct gfx_staging_texture* staging,
                                          uint32_t dst_level)
 {
   static_cast<DX11::DXStagingTexture*>(reinterpret_cast<AbstractStagingTexture*>(staging))
-      ->CopyToTexture(*reinterpret_cast<const MathUtil::Rectangle<int>*>(src_rect),
-                      reinterpret_cast<AbstractTexture*>(dst),
-                      *reinterpret_cast<const MathUtil::Rectangle<int>*>(dst_rect), dst_layer,
+      ->CopyToTexture(*src_rect, reinterpret_cast<AbstractTexture*>(dst), *dst_rect, dst_layer,
                       dst_level);
 }
 

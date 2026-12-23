@@ -18,6 +18,7 @@
 #include <new>
 
 #include <cstdio>
+#include <limits>
 
 #include "Common/Align.h"
 #include "Common/Assert.h"
@@ -25,7 +26,6 @@
 #include "Common/FileUtil.h"
 #include "Common/Hash.h"
 #include "Common/Logging/Log.h"
-#include "Common/MathUtil.h"
 #include "Common/MemoryUtil.h"
 #include "Common/PointerWrap.h"
 
@@ -1445,7 +1445,7 @@ RcTcacheEntry TextureCacheBase::DoPartialTextureUpdates(RcTcacheEntry& entry_to_
           continue;
         }
 
-        MathUtil::Rectangle<int> srcrect, dstrect;
+        struct gfx_rect srcrect, dstrect;
         srcrect.left = src_x;
         srcrect.top = src_y;
         srcrect.right = (src_x + copy_width);
@@ -2358,7 +2358,7 @@ static void NameAndDumpCopy(TCacheEntry* entry, std::string_view prefix, const c
 }
 
 static void GetDisplayRectForXFBEntry(TCacheEntry* entry, u32 width, u32 height,
-                                      MathUtil::Rectangle<int>* display_rect)
+                                      struct gfx_rect* display_rect)
 {
   // Scale the sub-rectangle to the full resolution of the texture.
   display_rect->left = 0;
@@ -2390,7 +2390,7 @@ static bool XFBMemoryUninitialized(const u8* src, u32 width, u32 height, u32 str
 }
 
 RcTcacheEntry TextureCacheBase::GetXFBTexture(u32 address, u32 width, u32 height, u32 stride,
-                                              MathUtil::Rectangle<int>* display_rect)
+                                              struct gfx_rect* display_rect)
 {
   // Compute total texture size. XFB textures aren't tiled, so this is simple.
   const u32 total_size = height * stride;
@@ -2662,7 +2662,7 @@ void TextureCacheBase::StitchXFBCopy(RcTcacheEntry& stitched_entry)
       continue;
     }
 
-    MathUtil::Rectangle<int> srcrect, dstrect;
+    struct gfx_rect srcrect, dstrect;
     srcrect.left = src_x;
     srcrect.top = src_y;
     srcrect.right = (src_x + src_width);
@@ -2673,7 +2673,8 @@ void TextureCacheBase::StitchXFBCopy(RcTcacheEntry& stitched_entry)
     dstrect.bottom = (dst_y + dst_height);
 
     // We may have to scale if one of the copies is not internal resolution.
-    if (srcrect.GetWidth() != dstrect.GetWidth() || srcrect.GetHeight() != dstrect.GetHeight())
+    if (gfx_rect_width(&srcrect) != gfx_rect_width(&dstrect) ||
+        gfx_rect_height(&srcrect) != gfx_rect_height(&dstrect))
     {
       g_gfx->ScaleTexture(stitched_entry->framebuffer, dstrect, entry->texture,
                           srcrect);
@@ -2744,9 +2745,8 @@ bool TextureCacheBase::CopyFilterCanOverflow(const CopyFilterSums& coefficients)
 
 void TextureCacheBase::CopyRenderTargetToTexture(
     u32 dstAddr, EFBCopyFormat dstFormat, u32 width, u32 height, u32 dstStride, bool is_depth_copy,
-    const MathUtil::Rectangle<int>& srcRect, bool isIntensity, bool scaleByHalf, float y_scale,
-    float gamma, bool clamp_top, bool clamp_bottom,
-    const CopyFilterCoefficients::Values& filter_coefficients)
+    const struct gfx_rect& srcRect, bool isIntensity, bool scaleByHalf, float y_scale, float gamma,
+    bool clamp_top, bool clamp_bottom, const CopyFilterCoefficients::Values& filter_coefficients)
 {
   // Emulation methods:
   //
@@ -3128,7 +3128,8 @@ void TextureCacheBase::FlushStaleBinds()
 void TextureCacheBase::WriteEFBCopyToRAM(u8* dst_ptr, u32 width, u32 height, u32 stride,
                                          AbstractStagingTexture* staging_texture)
 {
-  MathUtil::Rectangle<int> copy_rect(0, 0, static_cast<int>(width), static_cast<int>(height));
+  struct gfx_rect copy_rect =
+      gfx_rect_make(0, 0, static_cast<int>(width), static_cast<int>(height));
   staging_texture->ReadTexels(copy_rect, dst_ptr, stride);
   ReleaseEFBCopyStagingTexture(staging_texture);
 }
@@ -3555,10 +3556,10 @@ bool TextureCacheBase::CreateUtilityTextures()
 }
 
 void TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_copy,
-                                           const MathUtil::Rectangle<int>& src_rect,
-                                           bool scale_by_half, bool linear_filter,
-                                           EFBCopyFormat dst_format, bool is_intensity, float gamma,
-                                           bool clamp_top, bool clamp_bottom,
+                                           const struct gfx_rect& src_rect, bool scale_by_half,
+                                           bool linear_filter, EFBCopyFormat dst_format,
+                                           bool is_intensity, float gamma, bool clamp_top,
+                                           bool clamp_bottom,
                                            const CopyFilterSums& filter_coefficients)
 {
   // the null and software renderers keep no copies in VRAM
@@ -3598,8 +3599,8 @@ void TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_c
   const float rcp_efb_height = 1.0f / static_cast<float>(efb_height);
   uniforms.src_left = framebuffer_rect.left * rcp_efb_width;
   uniforms.src_top = framebuffer_rect.top * rcp_efb_height;
-  uniforms.src_width = framebuffer_rect.GetWidth() * rcp_efb_width;
-  uniforms.src_height = framebuffer_rect.GetHeight() * rcp_efb_height;
+  uniforms.src_width = gfx_rect_width(&framebuffer_rect) * rcp_efb_width;
+  uniforms.src_height = gfx_rect_height(&framebuffer_rect) * rcp_efb_height;
   memcpy(uniforms.filter_coefficients, filter_coefficients.w, sizeof(filter_coefficients.w));
   uniforms.gamma_rcp = 1.0f / gamma;
   //   NOTE: when the clamp bits aren't set, the hardware will happily read beyond the EFB,
@@ -3630,7 +3631,7 @@ void TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_c
 
 void TextureCacheBase::CopyEFB(AbstractStagingTexture* dst, const EFBCopyParams& params,
                                u32 native_width, u32 bytes_per_row, u32 num_blocks_y,
-                               u32 memory_stride, const MathUtil::Rectangle<int>& src_rect,
+                               u32 memory_stride, const struct gfx_rect& src_rect,
                                bool scale_by_half, bool linear_filter, float y_scale, float gamma,
                                bool clamp_top, bool clamp_bottom,
                                const CopyFilterSums& filter_coefficients)
@@ -3702,7 +3703,7 @@ void TextureCacheBase::CopyEFB(AbstractStagingTexture* dst, const EFBCopyParams&
   // Because the shader uses gl_FragCoord and we read it back, we must render to the lower-left.
   const u32 render_width = bytes_per_row / sizeof(u32);
   const u32 render_height = num_blocks_y;
-  const auto encode_rect = MathUtil::Rectangle<int>(0, 0, render_width, render_height);
+  const auto encode_rect = gfx_rect_make(0, 0, render_width, render_height);
 
   // Render to GPU texture, and then copy to CPU-accessible texture.
   g_gfx->SetAndDiscardFramebuffer(m_efb_encoding_framebuffer);

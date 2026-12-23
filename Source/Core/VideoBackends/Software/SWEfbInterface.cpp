@@ -577,8 +577,8 @@ u8* GetPixelPointer(u16 x, u16 y, bool depth)
   return &efb[GetColorOffset(x, y)];
 }
 
-void EncodeXFB(u8* xfb_in_ram, u32 memory_stride, const MathUtil::Rectangle<int>& source_rect,
-               float y_scale, float gamma)
+void EncodeXFB(u8* xfb_in_ram, u32 memory_stride, const struct gfx_rect& source_rect, float y_scale,
+               float gamma)
 {
   if (!xfb_in_ram)
   {
@@ -657,8 +657,8 @@ void EncodeXFB(u8* xfb_in_ram, u32 memory_stride, const MathUtil::Rectangle<int>
     src_ptr += memory_stride;
   }
 
-  const int src_width = source_rect.GetWidth();
-  const int src_height = source_rect.GetHeight();
+  const int src_width = gfx_rect_width(&source_rect);
+  const int src_height = gfx_rect_height(&source_rect);
   const int dst_width = src_width;
   const int dst_height = src_height * y_scale;
 

@@ -10,7 +10,6 @@
 
 #include "Common/Assert.h"
 #include "Common/CommonTypes.h"
-#include "Common/MathUtil.h"
 
 #include "VideoBackends/Metal/MRCHelpers.h"
 #include "VideoBackends/Metal/MTLObjectCache.h"
@@ -20,6 +19,7 @@
 
 #include "VideoCommon/Constants.h"
 #include "VideoCommon/FramebufferManager.h"
+#include "VideoCommon/GfxRect.h"
 #include "VideoCommon/PerfQueryBase.h"
 
 namespace Metal
@@ -86,7 +86,7 @@ public:
 
   void SetPipeline(const Pipeline* pipe);
   void SetPipeline(const ComputePipeline* pipe);
-  void SetScissor(const MathUtil::Rectangle<int>& rect);
+  void SetScissor(const struct gfx_rect& rect);
   void SetViewport(float x, float y, float width, float height, float near_depth, float far_depth);
   void SetTexture(u32 idx, id<MTLTexture> texture);
   void SetSampler(u32 idx, const SamplerState& sampler);
@@ -249,7 +249,7 @@ private:
     id<MTLBuffer> fragment_buffers[3];
     u32 width;
     u32 height;
-    MathUtil::Rectangle<int> scissor_rect;
+    struct gfx_rect scissor_rect = {0, 0, 0, 0};
     Util::Viewport viewport;
     MTLDepthClipMode depth_clip_mode;
     MTLCullMode cull_mode;
@@ -261,7 +261,7 @@ private:
   /// Things that represent what we'd *like* to have on the encoder for the next draw
   struct State
   {
-    MathUtil::Rectangle<int> scissor_rect;
+    struct gfx_rect scissor_rect = {0, 0, 0, 0};
     Util::Viewport viewport;
     const Pipeline* render_pipeline = nullptr;
     const ComputePipeline* compute_pipeline = nullptr;

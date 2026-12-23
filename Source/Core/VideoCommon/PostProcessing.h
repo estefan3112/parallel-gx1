@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "Common/CommonTypes.h"
-#include "Common/MathUtil.h"
+#include "VideoCommon/GfxRect.h"
 #include "VideoCommon/TextureConfig.h"
 
 class AbstractPipeline;
@@ -29,10 +29,10 @@ public:
   bool Initialize(AbstractTextureFormat format);
   void RecompilePipeline();
 
-  void BlitFromTexture(const MathUtil::Rectangle<int>& dst, const MathUtil::Rectangle<int>& src,
+  void BlitFromTexture(const struct gfx_rect& dst, const struct gfx_rect& src,
                        const AbstractTexture* src_tex, int src_layer = -1);
   /* src_tex's src, point sampled, into dst's colour; its alpha is left */
-  void BlitScreen(const MathUtil::Rectangle<int>& dst, const MathUtil::Rectangle<int>& src,
+  void BlitScreen(const struct gfx_rect& dst, const struct gfx_rect& src,
                   const AbstractTexture* src_tex);
 
 private:
@@ -41,9 +41,8 @@ private:
   void CompileCorrectionShader();
   bool CompilePipelines();
   void DestroyPipelines();
-  void FillUniformBuffer(const MathUtil::Rectangle<int>& src, const AbstractTexture* src_tex,
-                         int src_layer, const MathUtil::Rectangle<int>& dst,
-                         const MathUtil::Rectangle<int>& wnd);
+  void FillUniformBuffer(const struct gfx_rect& src, const AbstractTexture* src_tex, int src_layer,
+                         const struct gfx_rect& dst, const struct gfx_rect& wnd);
 
   AbstractShader* m_vertex_shader = nullptr;
   AbstractShader* m_copy_pixel_shader = nullptr;

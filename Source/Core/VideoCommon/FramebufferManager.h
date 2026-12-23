@@ -11,6 +11,7 @@
 #include "VideoCommon/AbstractPipeline.h"
 #include "VideoCommon/AbstractStagingTexture.h"
 #include "VideoCommon/AbstractTexture.h"
+#include "VideoCommon/GfxRect.h"
 #include "VideoCommon/RenderState.h"
 #include "VideoCommon/TextureConfig.h"
 #include "VideoCommon/VideoEvents.h"
@@ -69,7 +70,7 @@ public:
   // still shown or handed on was lent). Its depth is kept where the copy (srcRect, native)
   // leaves it out, or everywhere when the clear does not clear it (depth_cleared). False:
   // nothing lent.
-  bool LendEFB(const MathUtil::Rectangle<int>& srcRect, bool depth_cleared, u32 busy, s8* slot,
+  bool LendEFB(const struct gfx_rect& srcRect, bool depth_cleared, u32 busy, s8* slot,
                u32* generation);
   // What was lent in the slot of that generation; false when it is drawn over again since
   bool GetLent(s8 slot, u32 generation, AbstractTexture** depth,
@@ -77,7 +78,7 @@ public:
 
   // EFB coordinate conversion functions
   // Use this to convert a whole native EFB rect to backbuffer coordinates
-  MathUtil::Rectangle<int> ConvertEFBRectangle(const MathUtil::Rectangle<int>& rc) const;
+  struct gfx_rect ConvertEFBRectangle(const struct gfx_rect& rc) const;
 
   unsigned int GetEFBScale() const;
 
@@ -101,9 +102,8 @@ public:
   void BindEFBFramebuffer();
 
   // Resolve color/depth textures to a non-msaa texture, and return it.
-  AbstractTexture* ResolveEFBColorTexture(const MathUtil::Rectangle<int>& region);
-  AbstractTexture* ResolveEFBDepthTexture(const MathUtil::Rectangle<int>& region,
-                                          bool force_r32f = false);
+  AbstractTexture* ResolveEFBColorTexture(const struct gfx_rect& region);
+  AbstractTexture* ResolveEFBDepthTexture(const struct gfx_rect& region, bool force_r32f = false);
 
   // Reinterpret pixel format of EFB color texture.
   // Assumes no render pass is currently in progress.
@@ -113,8 +113,8 @@ public:
   void StorePixelFormat(PixelFormat new_format) { m_prev_efb_format = new_format; }
 
   // Clears the EFB using shaders.
-  void ClearEFB(const MathUtil::Rectangle<int>& rc, bool clear_color, bool clear_alpha,
-                bool clear_z, u32 color, u32 z, PixelFormat pixel_format);
+  void ClearEFB(const struct gfx_rect& rc, bool clear_color, bool clear_alpha, bool clear_z,
+                u32 color, u32 z, PixelFormat pixel_format);
 
   AbstractPipeline* GetClearPipeline(bool clear_color, bool clear_alpha, bool clear_z) const;
 
@@ -187,7 +187,7 @@ protected:
 
   bool IsUsingTiledEFBCache() const;
   bool IsEFBCacheTilePresent(bool depth, u32 x, u32 y, u32* tile_index) const;
-  MathUtil::Rectangle<int> GetEFBCacheTileRect(u32 tile_index) const;
+  struct gfx_rect GetEFBCacheTileRect(u32 tile_index) const;
   void PopulateEFBCache(bool depth, u32 tile_index, bool async = false);
 
   void CreatePokeVertices(EFBPokeVertex** list, size_t* count, u32 x, u32 y, float z,

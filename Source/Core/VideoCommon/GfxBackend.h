@@ -19,6 +19,7 @@
 #include <retro_common_api.h>
 #include <retro_atomic.h>
 
+#include "VideoCommon/GfxRect.h"
 #include "VideoCommon/ShaderBuild.h"
 
 RETRO_BEGIN_DECLS
@@ -79,12 +80,6 @@ enum gfx_pipeline_usage
    GFX_PIPELINE_GX = 0,
    GFX_PIPELINE_GX_UBER,
    GFX_PIPELINE_UTILITY
-};
-
-/* MathUtil::Rectangle<int> */
-struct gfx_rect
-{
-   int left, top, right, bottom;
 };
 
 /* TextureConfig */

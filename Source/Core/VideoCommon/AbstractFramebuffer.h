@@ -4,8 +4,8 @@
 #pragma once
 
 #include "Common/CommonTypes.h"
-#include "Common/MathUtil.h"
 #include "VideoCommon/GfxBackend.h"
+#include "VideoCommon/GfxRect.h"
 #include "VideoCommon/TextureConfig.h"
 
 class AbstractTexture;
@@ -36,7 +36,7 @@ public:
   u32 GetHeight() const { return m_height; }
   u32 GetLayers() const { return m_layers; }
   u32 GetSamples() const { return m_samples; }
-  MathUtil::Rectangle<int> GetRect() const;
+  struct gfx_rect GetRect() const;
 
 protected:
   AbstractTexture* m_color_attachment;

@@ -4,7 +4,6 @@
 #pragma once
 
 #include "Common/HookableEvent.h"
-#include "Common/MathUtil.h"
 
 #include "VideoCommon/RenderState.h"
 #include "VideoCommon/ShaderBuild.h"
@@ -12,6 +11,7 @@
 #include <memory>
 #include <vector>
 #include "VideoCommon/GfxBackend.h"
+#include "VideoCommon/GfxRect.h"
 
 class AbstractFramebuffer;
 class AbstractPipeline;
@@ -64,9 +64,8 @@ public:
    * cannot, and the caller records it in order. The bindings it reads are set already. */
   bool DecodeTextureAhead(const AbstractShader* shader, u32 groupsize_x, u32 groupsize_y,
                           u32 groups_x, u32 groups_y, AbstractTexture* scratch,
-                          AbstractTexture* dst, const MathUtil::Rectangle<int>& rect,
-                          u32 dst_level);
-  void SetScissorRect(const MathUtil::Rectangle<int>& rc);
+                          AbstractTexture* dst, const struct gfx_rect& rect, u32 dst_level);
+  void SetScissorRect(const struct gfx_rect& rc);
   void SetTexture(u32 index, const AbstractTexture* texture);
   void SetSamplerState(u32 index, const SamplerState& state);
   void SetComputeImageTexture(u32 index, AbstractTexture* texture, bool read, bool write);
@@ -92,7 +91,7 @@ public:
   void SetAndClearFramebuffer(AbstractFramebuffer* framebuffer, const ClearColor& color_value = {},
                               float depth_value = 0.0f);
 
-  void ClearRegion(const MathUtil::Rectangle<int>& target_rc, bool colorEnable, bool alphaEnable,
+  void ClearRegion(const struct gfx_rect& target_rc, bool colorEnable, bool alphaEnable,
                    bool zEnable, u32 color, u32 z);
 
   // Drawing with currently-bound pipeline state.
@@ -152,7 +151,7 @@ public:
 
   struct ViewportAndScissor
   {
-    MathUtil::Rectangle<int> scissor_rect;
+    struct gfx_rect scissor_rect = {0, 0, 0, 0};
     float viewport_x = 0;
     float viewport_y = 0;
     float viewport_width = 0;
@@ -166,20 +165,19 @@ public:
 
   // Sets viewport and scissor to the specified rectangle. rect is assumed to be in framebuffer
   // coordinates, i.e. lower-left origin in OpenGL.
-  void SetViewportAndScissor(const MathUtil::Rectangle<int>& rect, float min_depth = 0.0f,
+  void SetViewportAndScissor(const struct gfx_rect& rect, float min_depth = 0.0f,
                              float max_depth = 1.0f);
 
   // Scales a GPU texture using a copy shader.
-  void ScaleTexture(AbstractFramebuffer* dst_framebuffer, const MathUtil::Rectangle<int>& dst_rect,
-                    const AbstractTexture* src_texture, const MathUtil::Rectangle<int>& src_rect);
+  void ScaleTexture(AbstractFramebuffer* dst_framebuffer, const struct gfx_rect& dst_rect,
+                    const AbstractTexture* src_texture, const struct gfx_rect& src_rect);
 
   // Converts an upper-left to lower-left if required by the backend, optionally
   // clamping to the framebuffer size.
-  MathUtil::Rectangle<int> ConvertFramebufferRectangle(const MathUtil::Rectangle<int>& rect,
-                                                       u32 fb_width, u32 fb_height) const;
-  MathUtil::Rectangle<int>
-  ConvertFramebufferRectangle(const MathUtil::Rectangle<int>& rect,
-                              const AbstractFramebuffer* framebuffer) const;
+  struct gfx_rect ConvertFramebufferRectangle(const struct gfx_rect& rect, u32 fb_width,
+                                              u32 fb_height) const;
+  struct gfx_rect ConvertFramebufferRectangle(const struct gfx_rect& rect,
+                                              const AbstractFramebuffer* framebuffer) const;
 
   void Flush();
   void WaitForGPUIdle();
@@ -190,7 +188,7 @@ public:
   void SelectMainBuffer();
 
   // A simple presentation fallback, only used by video software
-  void ShowImage(const AbstractTexture* source_texture, const MathUtil::Rectangle<int>& source_rc);
+  void ShowImage(const AbstractTexture* source_texture, const struct gfx_rect& source_rc);
 
   // Whether the driver compiles on threads of its own (AsyncShaderCompiler::SetDeferred).
   bool CompilesShadersOnItsOwnThreads() const;
@@ -212,12 +210,10 @@ public:
   void BaseSetAndDiscardFramebuffer(AbstractFramebuffer* framebuffer);
   void BaseSetAndClearFramebuffer(AbstractFramebuffer* framebuffer, const ClearColor& color_value,
                                   float depth_value);
-  void BaseClearRegion(const MathUtil::Rectangle<int>& target_rc, bool colorEnable,
-                       bool alphaEnable, bool zEnable, u32 color, u32 z);
-  void BaseScaleTexture(AbstractFramebuffer* dst_framebuffer,
-                        const MathUtil::Rectangle<int>& dst_rect,
-                        const AbstractTexture* src_texture,
-                        const MathUtil::Rectangle<int>& src_rect);
+  void BaseClearRegion(const struct gfx_rect& target_rc, bool colorEnable, bool alphaEnable,
+                       bool zEnable, u32 color, u32 z);
+  void BaseScaleTexture(AbstractFramebuffer* dst_framebuffer, const struct gfx_rect& dst_rect,
+                        const AbstractTexture* src_texture, const struct gfx_rect& src_rect);
   void BaseOnConfigChanged(u32 changed_bits);
 
 protected:
@@ -303,10 +299,9 @@ inline void AbstractGfx::SetViewport(float x, float y, float width, float height
                           near_depth, far_depth);
 }
 
-inline void AbstractGfx::SetScissorRect(const MathUtil::Rectangle<int>& rc)
+inline void AbstractGfx::SetScissorRect(const struct gfx_rect& rc)
 {
-  g_gfx_ops->set_scissor_rect(reinterpret_cast<struct gfx_device*>(this),
-                              reinterpret_cast<const struct gfx_rect*>(&rc));
+  g_gfx_ops->set_scissor_rect(reinterpret_cast<struct gfx_device*>(this), &rc);
 }
 
 inline void AbstractGfx::SetComputeImageTexture(u32 index, AbstractTexture* texture, bool read,
@@ -342,11 +337,10 @@ inline void AbstractGfx::SetAndClearFramebuffer(AbstractFramebuffer* framebuffer
                                        reinterpret_cast<const float*>(&color_value), depth_value);
 }
 
-inline void AbstractGfx::ClearRegion(const MathUtil::Rectangle<int>& target_rc, bool colorEnable,
+inline void AbstractGfx::ClearRegion(const struct gfx_rect& target_rc, bool colorEnable,
                                      bool alphaEnable, bool zEnable, u32 color, u32 z)
 {
-  g_gfx_ops->clear_region(reinterpret_cast<struct gfx_device*>(this),
-                          reinterpret_cast<const struct gfx_rect*>(&target_rc), colorEnable,
+  g_gfx_ops->clear_region(reinterpret_cast<struct gfx_device*>(this), &target_rc, colorEnable,
                           alphaEnable, zEnable, color, z);
 }
 
@@ -363,14 +357,13 @@ inline void AbstractGfx::DispatchComputeShader(const AbstractShader* shader, u32
 inline bool AbstractGfx::DecodeTextureAhead(const AbstractShader* shader, u32 groupsize_x,
                                             u32 groupsize_y, u32 groups_x, u32 groups_y,
                                             AbstractTexture* scratch, AbstractTexture* dst,
-                                            const MathUtil::Rectangle<int>& rect, u32 dst_level)
+                                            const struct gfx_rect& rect, u32 dst_level)
 {
   return g_gfx_ops->decode_texture_ahead(
       reinterpret_cast<struct gfx_device*>(this),
       reinterpret_cast<const struct gfx_shader*>(shader), groupsize_x, groupsize_y, groups_x,
       groups_y, reinterpret_cast<struct gfx_texture*>(scratch),
-      reinterpret_cast<struct gfx_texture*>(dst), reinterpret_cast<const struct gfx_rect*>(&rect),
-      dst_level);
+      reinterpret_cast<struct gfx_texture*>(dst), &rect, dst_level);
 }
 
 inline void AbstractGfx::BeginUtilityDrawing()
@@ -384,15 +377,13 @@ inline void AbstractGfx::EndUtilityDrawing()
 }
 
 inline void AbstractGfx::ScaleTexture(AbstractFramebuffer* dst_framebuffer,
-                                      const MathUtil::Rectangle<int>& dst_rect,
+                                      const struct gfx_rect& dst_rect,
                                       const AbstractTexture* src_texture,
-                                      const MathUtil::Rectangle<int>& src_rect)
+                                      const struct gfx_rect& src_rect)
 {
   g_gfx_ops->scale_texture(reinterpret_cast<struct gfx_device*>(this),
-                           reinterpret_cast<struct gfx_framebuffer*>(dst_framebuffer),
-                           reinterpret_cast<const struct gfx_rect*>(&dst_rect),
-                           reinterpret_cast<const struct gfx_texture*>(src_texture),
-                           reinterpret_cast<const struct gfx_rect*>(&src_rect));
+                           reinterpret_cast<struct gfx_framebuffer*>(dst_framebuffer), &dst_rect,
+                           reinterpret_cast<const struct gfx_texture*>(src_texture), &src_rect);
 }
 
 inline bool AbstractGfx::BindBackbuffer(const ClearColor& clear_color)
@@ -445,11 +436,10 @@ inline void AbstractGfx::SelectMainBuffer()
 }
 
 inline void AbstractGfx::ShowImage(const AbstractTexture* source_texture,
-                                   const MathUtil::Rectangle<int>& source_rc)
+                                   const struct gfx_rect& source_rc)
 {
   g_gfx_ops->show_image(reinterpret_cast<struct gfx_device*>(this),
-                        reinterpret_cast<const struct gfx_texture*>(source_texture),
-                        reinterpret_cast<const struct gfx_rect*>(&source_rc));
+                        reinterpret_cast<const struct gfx_texture*>(source_texture), &source_rc);
 }
 
 inline SurfaceInfo AbstractGfx::GetSurfaceInfo() const

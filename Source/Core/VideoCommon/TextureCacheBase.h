@@ -14,10 +14,10 @@
 #include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/Flag.h"
-#include "Common/MathUtil.h"
 
 #include "VideoCommon/AbstractTexture.h"
 #include "VideoCommon/BPMemory.h"
+#include "VideoCommon/GfxRect.h"
 #include "VideoCommon/HiresTextures.h"
 #include "VideoCommon/TextureConfig.h"
 #include "VideoCommon/TextureDecoder.h"
@@ -403,15 +403,14 @@ public:
   RcTcacheEntry GetTexture(const int textureCacheSafetyColorSampleSize,
                            const TextureInfo& texture_info);
   RcTcacheEntry GetXFBTexture(u32 address, u32 width, u32 height, u32 stride,
-                              MathUtil::Rectangle<int>* display_rect);
+                              struct gfx_rect* display_rect);
 
   // samplers holds one state per texture unit.
   void BindTextures(u32 used_textures, const SamplerState* samplers);
   void CopyRenderTargetToTexture(u32 dstAddr, EFBCopyFormat dstFormat, u32 width, u32 height,
-                                 u32 dstStride, bool is_depth_copy,
-                                 const MathUtil::Rectangle<int>& srcRect, bool isIntensity,
-                                 bool scaleByHalf, float y_scale, float gamma, bool clamp_top,
-                                 bool clamp_bottom,
+                                 u32 dstStride, bool is_depth_copy, const struct gfx_rect& srcRect,
+                                 bool isIntensity, bool scaleByHalf, float y_scale, float gamma,
+                                 bool clamp_top, bool clamp_bottom,
                                  const CopyFilterCoefficients::Values& filter_coefficients);
 
   // The XFB copy in VRAM CopyRenderTargetToTexture just made, kept in the cache; once, then
@@ -463,14 +462,13 @@ protected:
 
   void CopyEFB(AbstractStagingTexture* dst, const EFBCopyParams& params, u32 native_width,
                u32 bytes_per_row, u32 num_blocks_y, u32 memory_stride,
-               const MathUtil::Rectangle<int>& src_rect, bool scale_by_half, bool linear_filter,
+               const struct gfx_rect& src_rect, bool scale_by_half, bool linear_filter,
                float y_scale, float gamma, bool clamp_top, bool clamp_bottom,
                const CopyFilterSums& filter_coefficients);
   void CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_copy,
-                           const MathUtil::Rectangle<int>& src_rect, bool scale_by_half,
-                           bool linear_filter, EFBCopyFormat dst_format, bool is_intensity,
-                           float gamma, bool clamp_top, bool clamp_bottom,
-                           const CopyFilterSums& filter_coefficients);
+                           const struct gfx_rect& src_rect, bool scale_by_half, bool linear_filter,
+                           EFBCopyFormat dst_format, bool is_intensity, float gamma, bool clamp_top,
+                           bool clamp_bottom, const CopyFilterSums& filter_coefficients);
 
   alignas(16) u8* m_temp = nullptr;
   size_t m_temp_size = 0;

@@ -7,7 +7,8 @@
 #include <functional>
 
 #include "Common/CommonTypes.h"
-#include "Common/MathUtil.h"
+
+#include "VideoCommon/GfxRect.h"
 
 enum class AbstractTextureFormat : u32
 {
@@ -61,8 +62,8 @@ struct TextureConfig
   }
 
   bool operator==(const TextureConfig& o) const;
-  MathUtil::Rectangle<int> GetRect() const;
-  MathUtil::Rectangle<int> GetMipRect(u32 level) const;
+  struct gfx_rect GetRect() const;
+  struct gfx_rect GetMipRect(u32 level) const;
   size_t GetStride() const;
   size_t GetMipStride(u32 level) const;
 
