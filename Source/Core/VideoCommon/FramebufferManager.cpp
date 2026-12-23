@@ -1083,7 +1083,7 @@ void FramebufferManager::ClearEFB(const struct gfx_rect& rc, bool color_enable, 
   // Native -> EFB coordinates
   struct gfx_rect target_rc = ConvertEFBRectangle(rc);
   target_rc = g_gfx->ConvertFramebufferRectangle(target_rc, m_efb_framebuffer);
-  gfx_rect_clamp(&target_rc, 0, 0, m_efb_framebuffer->GetWidth(), m_efb_framebuffer->GetWidth());
+  gfx_rect_clamp(&target_rc, 0, 0, m_efb_framebuffer->GetWidth(), m_efb_framebuffer->GetHeight());
 
   // Determine whether the EFB has an alpha channel. If it doesn't, we can clear the alpha
   // channel to 0xFF.
