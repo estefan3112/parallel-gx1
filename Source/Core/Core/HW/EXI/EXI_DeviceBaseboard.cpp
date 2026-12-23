@@ -12,7 +12,6 @@
 #include <cstdio>
 
 #include "Common/BitUtils.h"
-#include "Common/Buffer.h"
 #include "Common/CommonTypes.h"
 #include "Common/FileUtil.h"
 #include "Common/FrameClock.h"
@@ -81,22 +80,24 @@ CEXIBaseboard::CEXIBaseboard(Core::System& system) : IEXIDevice(system, EXIDevic
   if (AMMediaboard::GetGameType() == AMMediaboard::VirtuaStriker4 ||
       AMMediaboard::GetGameType() == AMMediaboard::GekitouProYakyuu)
   {
+    /* the two copies of the settings, at the start: patched where they are */
+    u8 data[0x20C + 0x1F4];
     const u64 backup_size = rfile_size(m_backup);
-    if (backup_size >= 0x20C + 0x1F4)
+    if (backup_size >= sizeof(data))
     {
-      Common::UniqueBuffer<u8> data(backup_size);
-      rfile_read(m_backup, data.data(), data.size());
+      rfile_seek(m_backup, 0, RETRO_VFS_SEEK_POSITION_START);
+      rfile_read(m_backup, data, sizeof(data));
 
       // Set FIRM version
-      Common::BitCastPtr<u16>(data.data() + 0x12) = 0x1703;
-      Common::BitCastPtr<u16>(data.data() + 0x212) = 0x1703;
+      Common::BitCastPtr<u16>(data + 0x12) = 0x1703;
+      Common::BitCastPtr<u16>(data + 0x212) = 0x1703;
 
       // Update checksum
-      Common::BitCastPtr<u16>(data.data() + 0x0A) = Common::swap16(CheckSum(&data[0xC], 0x1F4));
-      Common::BitCastPtr<u16>(data.data() + 0x20A) = Common::swap16(CheckSum(&data[0x20C], 0x1F4));
+      Common::BitCastPtr<u16>(data + 0x0A) = Common::swap16(CheckSum(&data[0xC], 0x1F4));
+      Common::BitCastPtr<u16>(data + 0x20A) = Common::swap16(CheckSum(&data[0x20C], 0x1F4));
 
       rfile_seek(m_backup, 0, RETRO_VFS_SEEK_POSITION_START);
-      rfile_write(m_backup, data.data(), data.size());
+      rfile_write(m_backup, data, sizeof(data));
       rfile_flush(m_backup);
     }
   }

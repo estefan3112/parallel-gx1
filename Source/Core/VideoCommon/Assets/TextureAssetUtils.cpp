@@ -52,7 +52,7 @@ bool LoadMips(const std::string& asset_path, CustomTextureData::ArraySlice* data
     {
       if (!LoadDDSTexture(&level, full_path, mip_level))
       {
-        level.data.reset();
+        common_buffer_free(&level.data);
         ERROR_LOG(VIDEO, "Custom mipmap '%s' failed to load", mip_level_filename.c_str());
         return false;
       }
@@ -61,7 +61,7 @@ bool LoadMips(const std::string& asset_path, CustomTextureData::ArraySlice* data
     {
       if (!LoadPNGTexture(&level, full_path))
       {
-        level.data.reset();
+        common_buffer_free(&level.data);
         ERROR_LOG(VIDEO, "Custom mipmap '%s' failed to load", mip_level_filename.c_str());
         return false;
       }
@@ -240,7 +240,7 @@ bool PurgeInvalidMipsFromTextureData(const CustomAssetLibrary::AssetID& asset_id
 
       // Drop this mip level and any others after it.
       while (slice.m_level_count > mip_level)
-        slice.m_levels[--slice.m_level_count].data.reset();
+        common_buffer_free(&slice.m_levels[--slice.m_level_count].data);
     }
 
     // All levels have to have the same format.

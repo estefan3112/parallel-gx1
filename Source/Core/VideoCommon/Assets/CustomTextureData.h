@@ -34,7 +34,8 @@ public:
   {
     struct Level
     {
-      Common::UniqueBuffer<u8> data;
+      // Owned
+      common_buffer_t data;
       AbstractTextureFormat format = AbstractTextureFormat::RGBA8;
       u32 width = 0;
       u32 height = 0;
@@ -45,7 +46,8 @@ public:
     Level m_levels[MAX_LEVELS];
     u32 m_level_count = 0;
   };
-  // Grown by doubling and kept
+  // Grown by doubling where they are (plain bytes: realloc moves them), kept, and zeroed past
+  // m_slice_count until used
   ArraySlice* m_slices = nullptr;
   u32 m_slice_count = 0;
   u32 m_slice_capacity = 0;
@@ -54,7 +56,7 @@ public:
   ArraySlice* AddSlice();
 
 private:
-  ~CustomTextureData() { delete[] m_slices; }
+  ~CustomTextureData();
 
   retro_atomic_int_t m_refs{1};
 };

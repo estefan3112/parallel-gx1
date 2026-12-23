@@ -2142,7 +2142,7 @@ RcTcacheEntry TextureCacheBase::CreateTextureEntry(
     {
       const auto& level = slice.m_levels[level_index];
       entry->texture->Load(level_index, level.width, level.height, level.row_length,
-                           level.data.data(), level.data.size());
+                           level.data.data, level.data.size);
     }
 
     entry->has_arbitrary_mips = custom_arbitrary_mipmaps;
