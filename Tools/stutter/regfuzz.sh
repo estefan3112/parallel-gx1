@@ -29,7 +29,7 @@ fi
 case "$CORE" in /*) ;; *) CORE=$PWD/$CORE ;; esac
 
 DIR="$OUT/regfuzz"
-mkdir -p "$DIR/system/dolphin-emu" "$DIR/save"
+mkdir -p "$DIR/system/parallel-gx1" "$DIR/save"
 case "$(uname -s)" in
    MINGW*|MSYS*) EXE=.exe; LIBS= ;;
    *) EXE=; LIBS="-ldl -lpthread" ;;
@@ -38,7 +38,7 @@ INC="-isystem $ROOT/Externals/libretro-common/include -isystem $ROOT/Externals/V
 $CC -std=c89 -pedantic -Wall -Wextra -Wno-long-long -O2 $INC -o "$OUT/stutter$EXE" \
    "$HERE/stutter.c" "$HERE/allocs.c" $LIBS
 $HOSTCC -std=c89 -pedantic -Wall -Wextra -O2 -o "$DIR/regfuzz$EXE" "$HERE/regfuzz.c"
-[ -d "$DIR/system/dolphin-emu/Sys" ] || cp -r "$ROOT/Data/Sys" "$DIR/system/dolphin-emu/Sys"
+[ -d "$DIR/system/parallel-gx1/Sys" ] || cp -r "$ROOT/Data/Sys" "$DIR/system/parallel-gx1/Sys"
 
 status=0
 seed=$FIRST

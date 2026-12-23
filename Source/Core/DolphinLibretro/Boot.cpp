@@ -58,6 +58,10 @@
 #include "VideoCommon/VideoBackendBase.h"
 #include "VideoCommon/VideoConfig.h"
 
+// The core's folder in the system directory: Sys, the shader cache, the Game Boy Player's disc,
+// and User when the frontend has no save directory
+#define SYSTEM_SUBDIR "parallel-gx1"
+
 namespace Libretro
 {
 Gecko::GeckoCodeList g_gecko_codes;
@@ -443,7 +447,7 @@ static bool IsGameBoyRom(const char* path)
 }
 
 /* The Game Boy Player's startup disc: GBPlayer.<a disc image's extension>
- * in the dolphin-emu folder of the system directory */
+ * in the core's folder of the system directory */
 static bool FindGBPlayerDisc(char* out, size_t size)
 {
   static const char* const exts[] = {"rvz", "iso", "gcm", "ciso", "gcz", "wia", "tgc"};
@@ -455,7 +459,7 @@ static bool FindGBPlayerDisc(char* out, size_t size)
   if (!Libretro::environ_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &system_dir) || !system_dir ||
       !*system_dir)
     return false;
-  fill_pathname_join_special(dir, system_dir, "dolphin-emu", sizeof(dir));
+  fill_pathname_join_special(dir, system_dir, SYSTEM_SUBDIR, sizeof(dir));
   for (i = 0; i < sizeof(exts) / sizeof(exts[0]); i++)
   {
     snprintf(name, sizeof(name), "GBPlayer.%s", exts[i]);
@@ -530,16 +534,16 @@ bool retro_load_game(const struct retro_game_info* game)
   if (save_dir && *save_dir)
     user_dir = std::string(save_dir) + DIR_SEP "User";
   else if (system_dir && *system_dir)
-    user_dir = std::string(system_dir) + DIR_SEP "dolphin-emu" DIR_SEP "User";
+    user_dir = std::string(system_dir) + DIR_SEP SYSTEM_SUBDIR DIR_SEP "User";
 
   if (system_dir && *system_dir)
-    sys_dir = std::string(system_dir) + DIR_SEP "dolphin-emu" DIR_SEP "Sys";
+    sys_dir = std::string(system_dir) + DIR_SEP SYSTEM_SUBDIR DIR_SEP "Sys";
   else if (core_assets_dir && *core_assets_dir)
-    sys_dir = std::string(core_assets_dir) + DIR_SEP "dolphin-emu" DIR_SEP "Sys";
+    sys_dir = std::string(core_assets_dir) + DIR_SEP SYSTEM_SUBDIR DIR_SEP "Sys";
   else if (save_dir && *save_dir)
     sys_dir = std::string(save_dir) + DIR_SEP "Sys";
   else
-    sys_dir = "dolphin-emu" DIR_SEP "Sys";
+    sys_dir = SYSTEM_SUBDIR DIR_SEP "Sys";
 
   using namespace Libretro::Options;
   Libretro::Options::Init();
@@ -562,7 +566,7 @@ bool retro_load_game(const struct retro_game_info* game)
    * the core and the host's GPU, not to a game's saves. */
   if (system_dir && *system_dir)
   {
-    const std::string shader_dir = std::string(system_dir) + DIR_SEP "dolphin-emu" DIR_SEP
+    const std::string shader_dir = std::string(system_dir) + DIR_SEP SYSTEM_SUBDIR DIR_SEP
                                    "User" DIR_SEP "Cache" DIR_SEP "Shaders" DIR_SEP;
     common_file_create_full_path(shader_dir.c_str());
     common_file_set_user_path(D_SHADERCACHE_IDX, shader_dir.c_str());

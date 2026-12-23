@@ -248,7 +248,7 @@ reason a reader can see.
 
 - **A handheld ROM loaded on its own** (`.gba`, `.gbc`, `.gb`) boots the
   Game Boy Player from its startup disc,
-  `system/dolphin-emu/GBPlayer.<disc image>`, the ROM in it. Without the
+  `system/parallel-gx1/GBPlayer.<disc image>`, the ROM in it. Without the
   disc it runs on mGBA alone (`DolphinLibretro/GBPlayerHLE.c`): no
   GameCube, no hardware context, each `retro_run` one handheld frame in
   XRGB8888 at mGBA's own rate, the game told a Game Boy Player is there

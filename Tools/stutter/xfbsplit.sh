@@ -56,8 +56,8 @@ status=0
 for backend in $BACKENDS; do
    dir="$OUT/xfbsplit-$backend"
    rm -rf "$dir"
-   mkdir -p "$dir/system/dolphin-emu" "$dir/save"
-   cp -r "$ROOT/Data/Sys" "$dir/system/dolphin-emu/Sys"
+   mkdir -p "$dir/system/parallel-gx1" "$dir/save"
+   cp -r "$ROOT/Data/Sys" "$dir/system/parallel-gx1/Sys"
    "$OUT/stutter$EXE" "$CORE" "$OUT/xfbsplit.dol" --backend "$backend" --frames "$FRAMES" \
       --check --probe --system "$dir/system" --save "$dir/save" \
       --opt dolphin_main_cpu_thread=disabled > "$dir/run.txt" 2> "$dir/log.txt" || true

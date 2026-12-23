@@ -46,8 +46,8 @@ status=0
 for run in interpreter frontend-thread own-thread; do
    dir="$OUT/blrdeep-$run"
    rm -rf "$dir"
-   mkdir -p "$dir/system/dolphin-emu" "$dir/save"
-   cp -r "$ROOT/Data/Sys" "$dir/system/dolphin-emu/Sys"
+   mkdir -p "$dir/system/parallel-gx1" "$dir/save"
+   cp -r "$ROOT/Data/Sys" "$dir/system/parallel-gx1/Sys"
    opt="--opt dolphin_main_cpu_thread=disabled"
    [ $run = interpreter ] && opt="$opt --opt dolphin_cpu_core=0"
    [ $run = own-thread ] && opt="--opt dolphin_main_cpu_thread=enabled"

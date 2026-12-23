@@ -170,7 +170,7 @@ bool BootCore(Core::System& system, BootParameters* boot)
     bool skip_ipl = ipl_path.empty();
     if (!skip_ipl)
     {
-      // Check for "<system_dir>/dolphin-emu/Sys/GC/<region>/IPL.bin"
+      // Check for "<system_dir>/parallel-gx1/Sys/GC/<region>/IPL.bin"
       // and "<save_dir>/User/GC/<region>/IPL.bin" respectively
       skip_ipl = !(
           common_file_exists(

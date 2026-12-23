@@ -50,8 +50,8 @@ status=0
 for cpu in jit interpreter; do
    dir="$OUT/fpurc-$cpu"
    rm -rf "$dir"
-   mkdir -p "$dir/system/dolphin-emu" "$dir/save"
-   cp -r "$ROOT/Data/Sys" "$dir/system/dolphin-emu/Sys"
+   mkdir -p "$dir/system/parallel-gx1" "$dir/save"
+   cp -r "$ROOT/Data/Sys" "$dir/system/parallel-gx1/Sys"
    opt=
    [ $cpu = interpreter ] && opt="--opt dolphin_cpu_core=0"
    if ! $RUN "$OUT/stutter$EXE" "$CORE" "$OUT/fpurc.dol" --backend software --frames "$FRAMES" \
