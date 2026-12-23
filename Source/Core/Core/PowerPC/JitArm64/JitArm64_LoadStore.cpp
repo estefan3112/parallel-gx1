@@ -320,7 +320,6 @@ void JitArm64::SafeStoreFromReg(s32 dest, u32 value, s32 regOffset, u32 flags, s
     regs_in_use[common_arm64_decode_reg(ARM64_REG_W1)] = false;
     regs_in_use[common_arm64_decode_reg(ARM64_REG_W2)] = false;
     regs_in_use[common_arm64_decode_reg(ARM64_REG_W30)] = false;
-    regs_in_use[common_arm64_decode_reg(RS)] = false;
     MMIOWriteRegToAddr(m_system, m_system.GetMemory().mmio_mapping, &m_code.emit, regs_in_use,
                        fprs_in_use, RS, mmio_address, flags);
     addr_reg_set = false;

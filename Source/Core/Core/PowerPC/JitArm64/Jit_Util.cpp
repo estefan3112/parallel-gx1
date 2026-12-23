@@ -12,9 +12,8 @@
 #include "Core/PowerPC/JitArm64/Jit.h"
 #include "Core/System.h"
 
-
 // The store of src_reg to a MMIO register: nothing, a store to the register's backing memory,
-// or a call to its write function.
+// or a call to its write function. W1 and W30 are the caller's to give.
 template <typename T, typename M>
 static void MMIOWrite(Core::System* system, arm64_emitter_t* emit, BitSet32 gprs_in_use,
                       BitSet32 fprs_in_use, ARM64Reg src_reg, u32 address, const M& m)
@@ -27,7 +26,7 @@ static void MMIOWrite(Core::System* system, arm64_emitter_t* emit, BitSet32 gprs
     return;
   case MMIO_HANDLER_DIRECT:
   {
-    const s32 offset = common_arm64_movpage2r(emit, ARM64_REG_X0, m.ptr);
+    const s32 offset = common_arm64_movpage2r(emit, ARM64_REG_X30, m.ptr);
     const u32 all_ones = (1ULL << sbits) - 1;
     ARM64Reg reg = src_reg;
 
@@ -39,13 +38,13 @@ static void MMIOWrite(Core::System* system, arm64_emitter_t* emit, BitSet32 gprs
     switch (sbits)
     {
     case 8:
-      common_arm64_strb(emit, ARM64_INDEX_UNSIGNED, reg, ARM64_REG_X0, offset);
+      common_arm64_strb(emit, ARM64_INDEX_UNSIGNED, reg, ARM64_REG_X30, offset);
       break;
     case 16:
-      common_arm64_strh(emit, ARM64_INDEX_UNSIGNED, reg, ARM64_REG_X0, offset);
+      common_arm64_strh(emit, ARM64_INDEX_UNSIGNED, reg, ARM64_REG_X30, offset);
       break;
     default:
-      common_arm64_str(emit, ARM64_INDEX_UNSIGNED, reg, ARM64_REG_X0, offset);
+      common_arm64_str(emit, ARM64_INDEX_UNSIGNED, reg, ARM64_REG_X30, offset);
       break;
     }
     return;
@@ -53,13 +52,13 @@ static void MMIOWrite(Core::System* system, arm64_emitter_t* emit, BitSet32 gprs
   default:
   {
     common_arm64_abi_push_registers(emit, gprs_in_use.m_val);
-    common_arm64_fp_abi_push_registers(emit, fprs_in_use.m_val, ARM64_REG_X1);
+    common_arm64_fp_abi_push_registers(emit, fprs_in_use.m_val, ARM64_REG_X30);
 
     common_arm64_abi_call_function4(emit, (const void*)m.fn, common_arm64_arg_ptr(system),
                                     common_arm64_arg_imm64(m.ctx), common_arm64_arg_imm32(address),
                                     common_arm64_arg_reg(src_reg));
 
-    common_arm64_fp_abi_pop_registers(emit, fprs_in_use.m_val, ARM64_REG_X1);
+    common_arm64_fp_abi_pop_registers(emit, fprs_in_use.m_val, ARM64_REG_X30);
     common_arm64_abi_pop_registers(emit, gprs_in_use.m_val, 0);
     return;
   }
@@ -67,7 +66,7 @@ static void MMIOWrite(Core::System* system, arm64_emitter_t* emit, BitSet32 gprs
 }
 
 // The load from a MMIO register into dst_reg, extended to 32 bits: a constant, a load from the
-// register's backing memory, or a call to its read function.
+// register's backing memory, or a call to its read function. W30 is the caller's to give.
 template <typename T, typename M>
 static void MMIORead(Core::System* system, arm64_emitter_t* emit, BitSet32 gprs_in_use,
                      BitSet32 fprs_in_use, ARM64Reg dst_reg, u32 address, bool sign_extend,
@@ -84,7 +83,7 @@ static void MMIORead(Core::System* system, arm64_emitter_t* emit, BitSet32 gprs_
     return;
   case MMIO_HANDLER_DIRECT:
   {
-    const s32 offset = common_arm64_movpage2r(emit, ARM64_REG_X0, m.ptr);
+    const s32 offset = common_arm64_movpage2r(emit, ARM64_REG_X30, m.ptr);
     // If we do not need to mask, we can do the sign extend while loading from memory. If masking
     // is required, we have to first zero extend, then mask, then sign extend if needed (1 instr
     // vs. ~4).
@@ -96,23 +95,23 @@ static void MMIORead(Core::System* system, arm64_emitter_t* emit, BitSet32 gprs_
     {
     case 8:
       if (extend_in_load)
-        common_arm64_ldrsb(emit, ARM64_INDEX_UNSIGNED, dst_reg, ARM64_REG_X0, offset);
+        common_arm64_ldrsb(emit, ARM64_INDEX_UNSIGNED, dst_reg, ARM64_REG_X30, offset);
       else
-        common_arm64_ldrb(emit, ARM64_INDEX_UNSIGNED, dst_reg, ARM64_REG_X0, offset);
+        common_arm64_ldrb(emit, ARM64_INDEX_UNSIGNED, dst_reg, ARM64_REG_X30, offset);
       break;
     case 16:
       if (extend_in_load)
-        common_arm64_ldrsh(emit, ARM64_INDEX_UNSIGNED, dst_reg, ARM64_REG_X0, offset);
+        common_arm64_ldrsh(emit, ARM64_INDEX_UNSIGNED, dst_reg, ARM64_REG_X30, offset);
       else
-        common_arm64_ldrh(emit, ARM64_INDEX_UNSIGNED, dst_reg, ARM64_REG_X0, offset);
+        common_arm64_ldrh(emit, ARM64_INDEX_UNSIGNED, dst_reg, ARM64_REG_X30, offset);
       break;
     default:
-      common_arm64_ldr(emit, ARM64_INDEX_UNSIGNED, dst_reg, ARM64_REG_X0, offset);
+      common_arm64_ldr(emit, ARM64_INDEX_UNSIGNED, dst_reg, ARM64_REG_X30, offset);
       break;
     }
     if (masked)
     {
-      common_arm64_andi2r(emit, dst_reg, dst_reg, m.mask, ARM64_REG_W0);
+      common_arm64_andi2r(emit, dst_reg, dst_reg, m.mask, ARM64_REG_W30);
       if (sign_extend)
         common_arm64_sbfm(emit, dst_reg, dst_reg, 0, sbits - 1);
     }
@@ -121,7 +120,7 @@ static void MMIORead(Core::System* system, arm64_emitter_t* emit, BitSet32 gprs_
   default:
   {
     common_arm64_abi_push_registers(emit, gprs_in_use.m_val);
-    common_arm64_fp_abi_push_registers(emit, fprs_in_use.m_val, ARM64_REG_X1);
+    common_arm64_fp_abi_push_registers(emit, fprs_in_use.m_val, ARM64_REG_X30);
 
     common_arm64_abi_call_function3(emit, (const void*)m.fn, common_arm64_arg_ptr(system),
                                     common_arm64_arg_imm64(m.ctx), common_arm64_arg_imm32(address));
@@ -131,7 +130,7 @@ static void MMIORead(Core::System* system, arm64_emitter_t* emit, BitSet32 gprs_
     else
       common_arm64_ubfm(emit, dst_reg, ARM64_REG_W0, 0, sbits - 1);
 
-    common_arm64_fp_abi_pop_registers(emit, fprs_in_use.m_val, ARM64_REG_X1);
+    common_arm64_fp_abi_pop_registers(emit, fprs_in_use.m_val, ARM64_REG_X30);
     common_arm64_abi_pop_registers(emit, gprs_in_use.m_val, 0);
     return;
   }
