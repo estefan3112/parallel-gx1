@@ -250,7 +250,8 @@ void MagneticCardReader::Command_53_WriteData()
   const u32 track_mask = GetTrackMask(track);
   const std::size_t track_count = std::popcount(track_mask);
   const std::size_t proper_payload_size = track_count * TRACK_SIZE;
-  const u8* const payload = m_current_packet + 3;
+  // The tracks written, one after the other
+  const u8* payload = m_current_packet + 3;
   const std::size_t payload_size = m_current_packet_size - 3;
 
   if (mode != Mode::Standard || !IsCardLoaded() || !track_mask ||
@@ -271,7 +272,8 @@ void MagneticCardReader::Command_53_WriteData()
 
     auto& track_data = m_card_data[track_index];
     track_data.present = true;
-    std::memcpy(track_data.data, payload + track_index * TRACK_SIZE, TRACK_SIZE);
+    std::memcpy(track_data.data, payload, TRACK_SIZE);
+    payload += TRACK_SIZE;
   }
 
   Core::DisplayMessage("Writing Magnetic Card");
