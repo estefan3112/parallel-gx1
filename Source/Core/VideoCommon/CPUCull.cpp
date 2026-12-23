@@ -108,14 +108,12 @@ static CPUCull::CullFunction GetCullFunction0()
 }
 
 template <OpcodeDecoder::Primitive Primitive>
-static Common::EnumMap<CPUCull::CullFunction, CullMode::All> GetCullFunction1()
+static void SetCullFunctions(CPUCull::CullFunction* by_cull_mode)
 {
-  return {
-      GetCullFunction0<Primitive, CullMode::None>(),
-      GetCullFunction0<Primitive, CullMode::Back>(),
-      GetCullFunction0<Primitive, CullMode::Front>(),
-      GetCullFunction0<Primitive, CullMode::All>(),
-  };
+  by_cull_mode[u32(CullMode::None)] = GetCullFunction0<Primitive, CullMode::None>();
+  by_cull_mode[u32(CullMode::Back)] = GetCullFunction0<Primitive, CullMode::Back>();
+  by_cull_mode[u32(CullMode::Front)] = GetCullFunction0<Primitive, CullMode::Front>();
+  by_cull_mode[u32(CullMode::All)] = GetCullFunction0<Primitive, CullMode::All>();
 }
 
 CPUCull::~CPUCull()
@@ -135,11 +133,11 @@ void CPUCull::Init()
   m_transform_table[true][false] = GetTransformFunction<true, false>();
   m_transform_table[true][true] = GetTransformFunction<true, true>();
   using Prim = OpcodeDecoder::Primitive;
-  m_cull_table[Prim::GX_DRAW_QUADS] = GetCullFunction1<Prim::GX_DRAW_QUADS>();
-  m_cull_table[Prim::GX_DRAW_QUADS_2] = GetCullFunction1<Prim::GX_DRAW_QUADS>();
-  m_cull_table[Prim::GX_DRAW_TRIANGLES] = GetCullFunction1<Prim::GX_DRAW_TRIANGLES>();
-  m_cull_table[Prim::GX_DRAW_TRIANGLE_STRIP] = GetCullFunction1<Prim::GX_DRAW_TRIANGLE_STRIP>();
-  m_cull_table[Prim::GX_DRAW_TRIANGLE_FAN] = GetCullFunction1<Prim::GX_DRAW_TRIANGLE_FAN>();
+  SetCullFunctions<Prim::GX_DRAW_QUADS>(m_cull_table[u8(Prim::GX_DRAW_QUADS)]);
+  SetCullFunctions<Prim::GX_DRAW_QUADS>(m_cull_table[u8(Prim::GX_DRAW_QUADS_2)]);
+  SetCullFunctions<Prim::GX_DRAW_TRIANGLES>(m_cull_table[u8(Prim::GX_DRAW_TRIANGLES)]);
+  SetCullFunctions<Prim::GX_DRAW_TRIANGLE_STRIP>(m_cull_table[u8(Prim::GX_DRAW_TRIANGLE_STRIP)]);
+  SetCullFunctions<Prim::GX_DRAW_TRIANGLE_FAN>(m_cull_table[u8(Prim::GX_DRAW_TRIANGLE_FAN)]);
 }
 
 bool CPUCull::AreAllVerticesCulled(VertexLoaderBase* loader, OpcodeDecoder::Primitive primitive,
@@ -157,14 +155,14 @@ bool CPUCull::AreAllVerticesCulled(VertexLoaderBase* loader, OpcodeDecoder::Prim
   auto& system = Core::System::GetInstance();
   vsm_set_projection_matrix(&system.GetVertexShaderManager(), &system.GetXFState());
 
-  static constexpr Common::EnumMap<CullMode, CullMode::All> cullmode_invert = {
-      CullMode::None, CullMode::Front, CullMode::Back, CullMode::All};
+  static constexpr CullMode cullmode_invert[4] = {CullMode::None, CullMode::Front, CullMode::Back,
+                                                  CullMode::All};
 
   CullMode cull_mode = bpmem.genMode.cull_mode;
   if (xfmem.viewport.ht > 0)  // See videosoftware Clipper.cpp:IsBackface
-    cull_mode = cullmode_invert[cull_mode];
+    cull_mode = cullmode_invert[u32(cull_mode)];
   const TransformFunction transform = m_transform_table[posHas3Elems][perVertexPosMtx];
   transform(m_transform_buffer, src, stride, count);
-  const CullFunction cull = m_cull_table[primitive][cull_mode];
+  const CullFunction cull = m_cull_table[u8(primitive)][u32(cull_mode)];
   return cull(m_transform_buffer, count);
 }

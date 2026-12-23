@@ -105,22 +105,24 @@ PixelShaderUid GetPixelShaderUid()
         ac.a == TevAlphaArg::RasAlpha || ac.b == TevAlphaArg::RasAlpha ||
         ac.c == TevAlphaArg::RasAlpha || ac.d == TevAlphaArg::RasAlpha)
     {
-      const auto ras_swap_table = bpmem.tevksel.GetSwapTable(bpmem.combiners[n].alphaC.rswap);
-      uid_data->stagehash[n].ras_swap_r = ras_swap_table[ColorChannel::Red];
-      uid_data->stagehash[n].ras_swap_g = ras_swap_table[ColorChannel::Green];
-      uid_data->stagehash[n].ras_swap_b = ras_swap_table[ColorChannel::Blue];
-      uid_data->stagehash[n].ras_swap_a = ras_swap_table[ColorChannel::Alpha];
+      ColorChannel ras_swap_table[4];
+      bpmem.tevksel.GetSwapTable(bpmem.combiners[n].alphaC.rswap, ras_swap_table);
+      uid_data->stagehash[n].ras_swap_r = ras_swap_table[0];
+      uid_data->stagehash[n].ras_swap_g = ras_swap_table[1];
+      uid_data->stagehash[n].ras_swap_b = ras_swap_table[2];
+      uid_data->stagehash[n].ras_swap_a = ras_swap_table[3];
       uid_data->stagehash[n].tevorders_colorchan = bpmem.tevorders[n / 2].getColorChan(n & 1);
     }
 
     uid_data->stagehash[n].tevorders_enable = bpmem.tevorders[n / 2].getEnable(n & 1);
     if (uid_data->stagehash[n].tevorders_enable)
     {
-      const auto tex_swap_table = bpmem.tevksel.GetSwapTable(bpmem.combiners[n].alphaC.tswap);
-      uid_data->stagehash[n].tex_swap_r = tex_swap_table[ColorChannel::Red];
-      uid_data->stagehash[n].tex_swap_g = tex_swap_table[ColorChannel::Green];
-      uid_data->stagehash[n].tex_swap_b = tex_swap_table[ColorChannel::Blue];
-      uid_data->stagehash[n].tex_swap_a = tex_swap_table[ColorChannel::Alpha];
+      ColorChannel tex_swap_table[4];
+      bpmem.tevksel.GetSwapTable(bpmem.combiners[n].alphaC.tswap, tex_swap_table);
+      uid_data->stagehash[n].tex_swap_r = tex_swap_table[0];
+      uid_data->stagehash[n].tex_swap_g = tex_swap_table[1];
+      uid_data->stagehash[n].tex_swap_b = tex_swap_table[2];
+      uid_data->stagehash[n].tex_swap_a = tex_swap_table[3];
       uid_data->stagehash[n].tevorders_texmap = bpmem.tevorders[n / 2].getTexMap(n & 1);
     }
 

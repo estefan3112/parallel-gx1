@@ -261,7 +261,8 @@ void LoadIndexedXF(CPArray array, u32 index, u16 address, u8 size)
   {
     auto& memory = system.GetMemory();
     newData = reinterpret_cast<u32*>(mem_get_pointer_for_range(
-        &memory, g_main_cp_state.array_bases[array] + g_main_cp_state.array_strides[array] * index,
+        &memory,
+        g_main_cp_state.array_bases[u8(array)] + g_main_cp_state.array_strides[u8(array)] * index,
         buf_size));
   }
 
@@ -289,10 +290,11 @@ void PreprocessIndexedXF(CPArray array, u32 index, u16 address, u8 size)
 
   auto& system = Core::System::GetInstance();
   auto& memory = system.GetMemory();
-  const u8* new_data = mem_get_pointer_for_range(
-      &memory,
-      g_preprocess_cp_state.array_bases[array] + g_preprocess_cp_state.array_strides[array] * index,
-      buf_size);
+  const u8* new_data =
+      mem_get_pointer_for_range(&memory,
+                                g_preprocess_cp_state.array_bases[u8(array)] +
+                                    g_preprocess_cp_state.array_strides[u8(array)] * index,
+                                buf_size);
 
   fifo_push_aux_buffer(&system.GetFifo(), new_data, buf_size);
 }

@@ -10,7 +10,6 @@
 #include "Common/BitField.h"
 #include "Common/BitSet.h"
 #include "Common/CommonTypes.h"
-#include "Common/EnumMap.h"
 #include "Common/MsgHandler.h"
 
 enum
@@ -517,8 +516,9 @@ struct CPState final
   void LoadCPReg(u8 sub_cmd, u32 value);
   // Fills memory with data from CP regs.  There should be space for 0x100 values in memory.
 
-  Common::EnumMap<u32, CPArray::XF_D> array_bases;
-  Common::EnumMap<u32, CPArray::XF_D> array_strides;
+  // By CPArray
+  u32 array_bases[16]{};
+  u32 array_strides[16]{};
   TMatrixIndexA matrix_index_a{};
   TMatrixIndexB matrix_index_b{};
   TVtxDesc vtx_desc;

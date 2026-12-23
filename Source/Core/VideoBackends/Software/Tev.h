@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include "Common/EnumMap.h"
 #include "VideoCommon/BPMemory.h"
 
 class Tev
@@ -103,7 +102,7 @@ class Tev
   };
 
   // color order: ABGR
-  Common::EnumMap<TevColor, TevOutput::Color2> Reg;
+  TevColor Reg[4];  // by TevOutput
   TevColor KonstantColors[4];
   TevColor RawTexColor;
   TevColor TexColor;
@@ -125,35 +124,36 @@ class Tev
   u8 IndirectTex[4][4]{};
   TextureCoordinateType TexCoord{};
 
-  const Common::EnumMap<TevColorRef, TevColorArg::Zero> m_ColorInputLUT{
-      TevColorRef::Color(Reg[TevOutput::Prev]),    // prev.rgb
-      TevColorRef::Alpha(Reg[TevOutput::Prev]),    // prev.aaa
-      TevColorRef::Color(Reg[TevOutput::Color0]),  // c0.rgb
-      TevColorRef::Alpha(Reg[TevOutput::Color0]),  // c0.aaa
-      TevColorRef::Color(Reg[TevOutput::Color1]),  // c1.rgb
-      TevColorRef::Alpha(Reg[TevOutput::Color1]),  // c1.aaa
-      TevColorRef::Color(Reg[TevOutput::Color2]),  // c2.rgb
-      TevColorRef::Alpha(Reg[TevOutput::Color2]),  // c2.aaa
-      TevColorRef::Color(TexColor),                // tex.rgb
-      TevColorRef::Alpha(TexColor),                // tex.aaa
-      TevColorRef::Color(RasColor),                // ras.rgb
-      TevColorRef::Alpha(RasColor),                // ras.aaa
-      TevColorRef::All(V1),                        // one
-      TevColorRef::All(V1_2),                      // half
-      TevColorRef::Color(StageKonst),              // konst
-      TevColorRef::All(V0),                        // zero
+  // By TevColorArg, TevAlphaArg and KonstSel
+  const TevColorRef m_ColorInputLUT[16] = {
+      TevColorRef::Color(Reg[0]),      // prev.rgb
+      TevColorRef::Alpha(Reg[0]),      // prev.aaa
+      TevColorRef::Color(Reg[1]),      // c0.rgb
+      TevColorRef::Alpha(Reg[1]),      // c0.aaa
+      TevColorRef::Color(Reg[2]),      // c1.rgb
+      TevColorRef::Alpha(Reg[2]),      // c1.aaa
+      TevColorRef::Color(Reg[3]),      // c2.rgb
+      TevColorRef::Alpha(Reg[3]),      // c2.aaa
+      TevColorRef::Color(TexColor),    // tex.rgb
+      TevColorRef::Alpha(TexColor),    // tex.aaa
+      TevColorRef::Color(RasColor),    // ras.rgb
+      TevColorRef::Alpha(RasColor),    // ras.aaa
+      TevColorRef::All(V1),            // one
+      TevColorRef::All(V1_2),          // half
+      TevColorRef::Color(StageKonst),  // konst
+      TevColorRef::All(V0),            // zero
   };
-  const Common::EnumMap<TevAlphaRef, TevAlphaArg::Zero> m_AlphaInputLUT{
-      TevAlphaRef(Reg[TevOutput::Prev]),    // prev
-      TevAlphaRef(Reg[TevOutput::Color0]),  // c0
-      TevAlphaRef(Reg[TevOutput::Color1]),  // c1
-      TevAlphaRef(Reg[TevOutput::Color2]),  // c2
-      TevAlphaRef(TexColor),                // tex
-      TevAlphaRef(RasColor),                // ras
-      TevAlphaRef(StageKonst),              // konst
-      TevAlphaRef(V0),                      // zero
+  const TevAlphaRef m_AlphaInputLUT[8] = {
+      TevAlphaRef(Reg[0]),      // prev
+      TevAlphaRef(Reg[1]),      // c0
+      TevAlphaRef(Reg[2]),      // c1
+      TevAlphaRef(Reg[3]),      // c2
+      TevAlphaRef(TexColor),    // tex
+      TevAlphaRef(RasColor),    // ras
+      TevAlphaRef(StageKonst),  // konst
+      TevAlphaRef(V0),          // zero
   };
-  const Common::EnumMap<TevKonstRef, KonstSel::K3_A> m_KonstLUT{
+  const TevKonstRef m_KonstLUT[32] = {
       TevKonstRef::Value(V1),    // 1
       TevKonstRef::Value(V7_8),  // 7/8
       TevKonstRef::Value(V3_4),  // 3/4
@@ -191,9 +191,10 @@ class Tev
       TevKonstRef::Value(KonstantColors[2].a),  // Konst 2 Alpha
       TevKonstRef::Value(KonstantColors[3].a),  // Konst 3 Alpha
   };
-  static constexpr Common::EnumMap<s16, TevBias::Compare> s_BiasLUT{0, 128, -128, 0};
-  static constexpr Common::EnumMap<u8, TevScale::Divide2> s_ScaleLShiftLUT{0, 1, 2, 0};
-  static constexpr Common::EnumMap<u8, TevScale::Divide2> s_ScaleRShiftLUT{0, 0, 0, 1};
+  // By TevBias and TevScale
+  static constexpr s16 s_BiasLUT[4] = {0, 128, -128, 0};
+  static constexpr u8 s_ScaleLShiftLUT[4] = {0, 1, 2, 0};
+  static constexpr u8 s_ScaleRShiftLUT[4] = {0, 0, 0, 1};
 
   enum BufferBase
   {

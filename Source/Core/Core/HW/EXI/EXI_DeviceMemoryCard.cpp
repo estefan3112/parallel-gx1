@@ -15,7 +15,6 @@
 #include "Common/CommonPaths.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
-#include "Common/EnumMap.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
 #include "Core/CommonTitles.h"
@@ -47,9 +46,11 @@ namespace ExpansionInterface
 static const u32 MC_TRANSFER_RATE_READ = 512 * 1024;
 static const auto MC_TRANSFER_RATE_WRITE = static_cast<u32>(96.125f * 1024.0f);
 
-static Common::EnumMap<ct_event_type_t*, MAX_MEMCARD_SLOT> s_et_cmd_done;
-static Common::EnumMap<ct_event_type_t*, MAX_MEMCARD_SLOT> s_et_transfer_complete;
-static Common::EnumMap<char, MAX_MEMCARD_SLOT> s_card_short_names{'A', 'B'};
+// By slot
+static constexpr int NUM_MEMCARD_SLOTS = static_cast<int>(MAX_MEMCARD_SLOT) + 1;
+static ct_event_type_t* s_et_cmd_done[NUM_MEMCARD_SLOTS];
+static ct_event_type_t* s_et_transfer_complete[NUM_MEMCARD_SLOTS];
+static const char s_card_short_names[NUM_MEMCARD_SLOTS] = {'A', 'B'};
 
 // Takes care of the nasty recovery of the 'this' pointer from card_slot,
 // stored in the userdata parameter of the CoreTiming event.
@@ -84,26 +85,28 @@ void CEXIMemoryCard::TransferCompleteCallback(Core::System& system, u64 userdata
 
 void CEXIMemoryCard::Init(core_timing_t& core_timing)
 {
-  static_assert(s_et_cmd_done.size() == s_et_transfer_complete.size(), "Event array size differs");
-  static_assert(s_et_cmd_done.size() == MEMCARD_SLOTS.size(), "Event array size differs");
+  static_assert(NUM_MEMCARD_SLOTS == MEMCARD_SLOTS.size(), "Event array size differs");
 
   for (Slot slot : MEMCARD_SLOTS)
   {
     char done_name[16];
     char transfer_name[32];
-    snprintf(done_name, sizeof(done_name), "memcardDone%c", s_card_short_names[slot]);
+    snprintf(done_name, sizeof(done_name), "memcardDone%c", s_card_short_names[int(slot)]);
     snprintf(transfer_name, sizeof(transfer_name), "memcardTransferComplete%c",
-             s_card_short_names[slot]);
-    s_et_cmd_done[slot] = ct_register_event(&core_timing, done_name, CmdDoneCallback);
-    s_et_transfer_complete[slot] =
+             s_card_short_names[int(slot)]);
+    s_et_cmd_done[int(slot)] = ct_register_event(&core_timing, done_name, CmdDoneCallback);
+    s_et_transfer_complete[int(slot)] =
         ct_register_event(&core_timing, transfer_name, TransferCompleteCallback);
   }
 }
 
 void CEXIMemoryCard::Shutdown()
 {
-  s_et_cmd_done.fill(nullptr);
-  s_et_transfer_complete.fill(nullptr);
+  for (int slot = 0; slot < NUM_MEMCARD_SLOTS; slot++)
+  {
+    s_et_cmd_done[slot] = nullptr;
+    s_et_transfer_complete[slot] = nullptr;
+  }
 }
 
 CEXIMemoryCard::CEXIMemoryCard(Core::System& system, const Slot slot, bool gci_folder,
@@ -229,8 +232,8 @@ void CEXIMemoryCard::SetupRawMemcard(u16 size_mb)
 CEXIMemoryCard::~CEXIMemoryCard()
 {
   auto& core_timing = m_system.GetCoreTiming();
-  ct_remove_event(&core_timing, s_et_cmd_done[m_card_slot]);
-  ct_remove_event(&core_timing, s_et_transfer_complete[m_card_slot]);
+  ct_remove_event(&core_timing, s_et_cmd_done[int(m_card_slot)]);
+  ct_remove_event(&core_timing, s_et_transfer_complete[int(m_card_slot)]);
   delete m_memory_card;
 }
 
@@ -264,9 +267,9 @@ void CEXIMemoryCard::TransferComplete()
 void CEXIMemoryCard::CmdDoneLater(u64 cycles)
 {
   auto& core_timing = m_system.GetCoreTiming();
-  ct_remove_event(&core_timing, s_et_cmd_done[m_card_slot]);
-  ct_schedule_event(&core_timing, cycles, s_et_cmd_done[m_card_slot], static_cast<u64>(m_card_slot),
-                    CT_FROM_CPU);
+  ct_remove_event(&core_timing, s_et_cmd_done[int(m_card_slot)]);
+  ct_schedule_event(&core_timing, cycles, s_et_cmd_done[int(m_card_slot)],
+                    static_cast<u64>(m_card_slot), CT_FROM_CPU);
 }
 
 void CEXIMemoryCard::SetCS(int cs)
@@ -535,7 +538,7 @@ void CEXIMemoryCard::DMARead(u32 addr, u32 size)
   ct_schedule_event(
       &m_system.GetCoreTiming(),
       size * (st_ticks_per_second(&m_system.GetSystemTimers()) / MC_TRANSFER_RATE_READ),
-      s_et_transfer_complete[m_card_slot], static_cast<u64>(m_card_slot), CT_FROM_CPU);
+      s_et_transfer_complete[int(m_card_slot)], static_cast<u64>(m_card_slot), CT_FROM_CPU);
 }
 
 // DMA write are preceded by all of the necessary setup via IMMWrite
@@ -560,6 +563,6 @@ void CEXIMemoryCard::DMAWrite(u32 addr, u32 size)
   ct_schedule_event(
       &m_system.GetCoreTiming(),
       size * (st_ticks_per_second(&m_system.GetSystemTimers()) / MC_TRANSFER_RATE_WRITE),
-      s_et_transfer_complete[m_card_slot], static_cast<u64>(m_card_slot), CT_FROM_CPU);
+      s_et_transfer_complete[int(m_card_slot)], static_cast<u64>(m_card_slot), CT_FROM_CPU);
 }
 }  // namespace ExpansionInterface

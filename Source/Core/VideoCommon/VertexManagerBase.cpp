@@ -10,7 +10,6 @@
 
 #include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
-#include "Common/EnumMap.h"
 #include "Common/Logging/Log.h"
 #include "Common/MathUtil.h"
 #include "Common/MemoryUtil.h"
@@ -48,7 +47,7 @@ VertexManagerBase* g_vertex_manager = nullptr;
 using OpcodeDecoder::Primitive;
 
 // GX primitive -> RenderState primitive, no primitive restart
-constexpr Common::EnumMap<PrimitiveType, Primitive::GX_DRAW_POINTS> primitive_from_gx{
+constexpr PrimitiveType primitive_from_gx[8] = {
     PrimitiveType::Triangles,  // GX_DRAW_QUADS
     PrimitiveType::Triangles,  // GX_DRAW_QUADS_2
     PrimitiveType::Triangles,  // GX_DRAW_TRIANGLES
@@ -60,7 +59,7 @@ constexpr Common::EnumMap<PrimitiveType, Primitive::GX_DRAW_POINTS> primitive_fr
 };
 
 // GX primitive -> RenderState primitive, using primitive restart
-constexpr Common::EnumMap<PrimitiveType, Primitive::GX_DRAW_POINTS> primitive_from_gx_pr{
+constexpr PrimitiveType primitive_from_gx_pr[8] = {
     PrimitiveType::TriangleStrip,  // GX_DRAW_QUADS
     PrimitiveType::TriangleStrip,  // GX_DRAW_QUADS_2
     PrimitiveType::TriangleStrip,  // GX_DRAW_TRIANGLES
@@ -144,8 +143,8 @@ DataReader VertexManagerBase::BasePrepareForAdditionalData(OpcodeDecoder::Primit
 
   // We can't merge different kinds of primitives, so we have to flush here
   PrimitiveType new_primitive_type = g_backend_info.bSupportsPrimitiveRestart ?
-                                         primitive_from_gx_pr[primitive] :
-                                         primitive_from_gx[primitive];
+                                         primitive_from_gx_pr[u8(primitive)] :
+                                         primitive_from_gx[u8(primitive)];
   if (m_current_primitive_type != new_primitive_type) [[unlikely]]
   {
     Flush();

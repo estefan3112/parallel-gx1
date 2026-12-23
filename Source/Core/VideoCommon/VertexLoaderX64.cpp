@@ -69,9 +69,9 @@ x64_oparg_t VertexLoaderX64::GetVertexAddr(CPArray array, VertexComponentFormat 
       common_x64_cmp(&m_code.emit, bits, common_x64_r(scratch1), common_x64_imm8(-1));
       m_skip_vertex = common_x64_j_cc(&m_code.emit, CC_E, X64_JUMP_NEAR);
     }
-    common_x64_imul_r(&m_code.emit, 32, scratch1, MPIC(&g_main_cp_state.array_strides[array]));
+    common_x64_imul_r(&m_code.emit, 32, scratch1, MPIC(&g_main_cp_state.array_strides[u8(array)]));
     common_x64_mov(&m_code.emit, 64, common_x64_r(scratch2),
-                   MPIC(&VertexLoaderManager::cached_arraybases[array]));
+                   MPIC(&VertexLoaderManager::cached_arraybases[u8(array)]));
     return common_x64_mreg_sum(scratch1, scratch2);
   }
   else
@@ -501,9 +501,8 @@ void VertexLoaderX64::GenerateVertexLoader()
 
   if (m_VtxDesc.low.Normal != VertexComponentFormat::NotPresent)
   {
-    static constexpr Common::EnumMap<u8, ComponentFormat::InvalidFloat7> SCALE_MAP = {7, 6, 15, 14,
-                                                                                      0, 0, 0,  0};
-    const u8 scaling_exponent = SCALE_MAP[m_VtxAttr.g0.NormalFormat];
+    static constexpr u8 SCALE_MAP[8] = {7, 6, 15, 14, 0, 0, 0, 0};  // by ComponentFormat
+    const u8 scaling_exponent = SCALE_MAP[u32(m_VtxAttr.g0.NormalFormat.Value())];
 
     // Normal
     data = GetVertexAddr(CPArray::Normal, m_VtxDesc.low.Normal);

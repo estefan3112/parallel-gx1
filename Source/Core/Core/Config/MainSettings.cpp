@@ -11,7 +11,6 @@
 #include "Common/CommonPaths.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
-#include "Common/EnumMap.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
 #include "Common/StringUtil.h"
@@ -63,36 +62,33 @@ const Info<std::string> MAIN_MEMCARD_B_PATH{{System::Main, "Core", "MemcardBPath
 const Info<std::string>& GetInfoForMemcardPath(ExpansionInterface::Slot slot)
 {
   ASSERT(ExpansionInterface::IsMemcardSlot(slot));
-  static constexpr Common::EnumMap<const Info<std::string>*, ExpansionInterface::MAX_MEMCARD_SLOT>
-      infos{
-          &MAIN_MEMCARD_A_PATH,
-          &MAIN_MEMCARD_B_PATH,
-      };
-  return *infos[slot];
+  static constexpr const Info<std::string>* infos[] = {
+      &MAIN_MEMCARD_A_PATH,
+      &MAIN_MEMCARD_B_PATH,
+  };
+  return *infos[int(slot)];
 }
 const Info<std::string> MAIN_AGP_CART_A_PATH{{System::Main, "Core", "AgpCartAPath"}, ""};
 const Info<std::string> MAIN_AGP_CART_B_PATH{{System::Main, "Core", "AgpCartBPath"}, ""};
 const Info<std::string>& GetInfoForAGPCartPath(ExpansionInterface::Slot slot)
 {
   ASSERT(ExpansionInterface::IsMemcardSlot(slot));
-  static constexpr Common::EnumMap<const Info<std::string>*, ExpansionInterface::MAX_MEMCARD_SLOT>
-      infos{
-          &MAIN_AGP_CART_A_PATH,
-          &MAIN_AGP_CART_B_PATH,
-      };
-  return *infos[slot];
+  static constexpr const Info<std::string>* infos[] = {
+      &MAIN_AGP_CART_A_PATH,
+      &MAIN_AGP_CART_B_PATH,
+  };
+  return *infos[int(slot)];
 }
 const Info<std::string> MAIN_GCI_FOLDER_A_PATH{{System::Main, "Core", "GCIFolderAPath"}, ""};
 const Info<std::string> MAIN_GCI_FOLDER_B_PATH{{System::Main, "Core", "GCIFolderBPath"}, ""};
 const Info<std::string>& GetInfoForGCIPath(ExpansionInterface::Slot slot)
 {
   ASSERT(ExpansionInterface::IsMemcardSlot(slot));
-  static constexpr Common::EnumMap<const Info<std::string>*, ExpansionInterface::MAX_MEMCARD_SLOT>
-      infos{
-          &MAIN_GCI_FOLDER_A_PATH,
-          &MAIN_GCI_FOLDER_B_PATH,
-      };
-  return *infos[slot];
+  static constexpr const Info<std::string>* infos[] = {
+      &MAIN_GCI_FOLDER_A_PATH,
+      &MAIN_GCI_FOLDER_B_PATH,
+  };
+  return *infos[int(slot)];
 }
 const Info<std::string> MAIN_GCI_FOLDER_A_PATH_OVERRIDE{
     {System::Main, "Core", "GCIFolderAPathOverride"}, ""};
@@ -101,12 +97,11 @@ const Info<std::string> MAIN_GCI_FOLDER_B_PATH_OVERRIDE{
 const Info<std::string>& GetInfoForGCIPathOverride(ExpansionInterface::Slot slot)
 {
   ASSERT(ExpansionInterface::IsMemcardSlot(slot));
-  static constexpr Common::EnumMap<const Info<std::string>*, ExpansionInterface::MAX_MEMCARD_SLOT>
-      infos{
-          &MAIN_GCI_FOLDER_A_PATH_OVERRIDE,
-          &MAIN_GCI_FOLDER_B_PATH_OVERRIDE,
-      };
-  return *infos[slot];
+  static constexpr const Info<std::string>* infos[] = {
+      &MAIN_GCI_FOLDER_A_PATH_OVERRIDE,
+      &MAIN_GCI_FOLDER_B_PATH_OVERRIDE,
+  };
+  return *infos[int(slot)];
 }
 
 const Info<int> MAIN_MEMORY_CARD_SIZE{{System::Main, "Core", "MemoryCardSize"}, -1};
@@ -122,15 +117,13 @@ const Info<ExpansionInterface::EXIDeviceType> MAIN_SERIAL_PORT_2{
 
 const Info<ExpansionInterface::EXIDeviceType>& GetInfoForEXIDevice(ExpansionInterface::Slot slot)
 {
-  static constexpr Common::EnumMap<const Info<ExpansionInterface::EXIDeviceType>*,
-                                   ExpansionInterface::MAX_SLOT>
-      infos{
-          &MAIN_SLOT_A,
-          &MAIN_SLOT_B,
-          &MAIN_SERIAL_PORT_1,
-          &MAIN_SERIAL_PORT_2,
-      };
-  return *infos[slot];
+  static constexpr const Info<ExpansionInterface::EXIDeviceType>* infos[] = {
+      &MAIN_SLOT_A,
+      &MAIN_SLOT_B,
+      &MAIN_SERIAL_PORT_1,
+      &MAIN_SERIAL_PORT_2,
+  };
+  return *infos[int(slot)];
 }
 
 const Info<std::string> MAIN_BBA_MAC{{System::Main, "Core", "BBA_MAC"}, ""};

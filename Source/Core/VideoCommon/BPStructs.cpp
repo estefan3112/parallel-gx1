@@ -10,7 +10,6 @@
 #include <cstdio>
 
 #include "Common/CommonTypes.h"
-#include "Common/EnumMap.h"
 #include "Common/Logging/Log.h"
 
 #include "Core/FifoPlayer/FifoPlayer.h"
@@ -42,8 +41,7 @@
 
 using namespace BPFunctions;
 
-static constexpr Common::EnumMap<float, GammaCorrection::Invalid2_2> s_gammaLUT = {1.0f, 1.7f, 2.2f,
-                                                                                   2.2f};
+static constexpr float s_gammaLUT[4] = {1.0f, 1.7f, 2.2f, 2.2f};  // by GammaCorrection
 
 void BPInit()
 {
@@ -313,7 +311,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
         g_texture_cache->CopyRenderTargetToTexture(
             destAddr, PE_copy.tp_realFormat(), copy_width, copy_height, destStride, is_depth_copy,
             srcRect, PE_copy.intensity_fmt && PE_copy.auto_conv, PE_copy.half_scale, 1.0f,
-            s_gammaLUT[PE_copy.gamma], bpmem.triggerEFBCopy.clamp_top,
+            s_gammaLUT[u32(PE_copy.gamma.Value())], bpmem.triggerEFBCopy.clamp_top,
             bpmem.triggerEFBCopy.clamp_bottom, bpmem.copyfilter.GetCoefficients());
       }
       else
@@ -342,8 +340,9 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
         bool is_depth_copy = bpmem.zcontrol.pixel_format == PixelFormat::Z24;
         g_texture_cache->CopyRenderTargetToTexture(
             destAddr, EFBCopyFormat::XFB, copy_width, height, destStride, is_depth_copy, srcRect,
-            false, false, yScale, s_gammaLUT[PE_copy.gamma], bpmem.triggerEFBCopy.clamp_top,
-            bpmem.triggerEFBCopy.clamp_bottom, bpmem.copyfilter.GetCoefficients());
+            false, false, yScale, s_gammaLUT[u32(PE_copy.gamma.Value())],
+            bpmem.triggerEFBCopy.clamp_top, bpmem.triggerEFBCopy.clamp_bottom,
+            bpmem.copyfilter.GetCoefficients());
 
         // The frame's draws end. A picture from the top-left corner, as tall as drawn, whose
         // motion the clear after clears (with the colour, alpha forced where the format has

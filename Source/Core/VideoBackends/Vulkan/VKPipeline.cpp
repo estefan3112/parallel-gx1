@@ -9,7 +9,6 @@
 
 #include "Common/ObjectPool.h"
 #include "Common/Assert.h"
-#include "Common/EnumMap.h"
 #include "Common/MsgHandler.h"
 
 #include "VideoBackends/Vulkan/ObjectCache.h"
@@ -461,44 +460,44 @@ GetVulkanAttachmentBlendState(const BlendingState& state, AbstractPipelineUsage 
 
   if (use_dual_source)
   {
-    static constexpr Common::EnumMap<VkBlendFactor, SrcBlendFactor::InvDstAlpha> src_factors{
+    static constexpr VkBlendFactor src_factors[8] = {
         VK_BLEND_FACTOR_ZERO,       VK_BLEND_FACTOR_ONE,
         VK_BLEND_FACTOR_DST_COLOR,  VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR,
         VK_BLEND_FACTOR_SRC1_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC1_ALPHA,
         VK_BLEND_FACTOR_DST_ALPHA,  VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA,
     };
-    static constexpr Common::EnumMap<VkBlendFactor, DstBlendFactor::InvDstAlpha> dst_factors{
+    static constexpr VkBlendFactor dst_factors[8] = {
         VK_BLEND_FACTOR_ZERO,       VK_BLEND_FACTOR_ONE,
         VK_BLEND_FACTOR_SRC_COLOR,  VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR,
         VK_BLEND_FACTOR_SRC1_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC1_ALPHA,
         VK_BLEND_FACTOR_DST_ALPHA,  VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA,
     };
 
-    vk_state.srcColorBlendFactor = src_factors[state.src_factor];
-    vk_state.srcAlphaBlendFactor = src_factors[state.src_factor_alpha];
-    vk_state.dstColorBlendFactor = dst_factors[state.dst_factor];
-    vk_state.dstAlphaBlendFactor = dst_factors[state.dst_factor_alpha];
+    vk_state.srcColorBlendFactor = src_factors[u32(state.src_factor.Value())];
+    vk_state.srcAlphaBlendFactor = src_factors[u32(state.src_factor_alpha.Value())];
+    vk_state.dstColorBlendFactor = dst_factors[u32(state.dst_factor.Value())];
+    vk_state.dstAlphaBlendFactor = dst_factors[u32(state.dst_factor_alpha.Value())];
   }
   else
   {
-    static constexpr Common::EnumMap<VkBlendFactor, SrcBlendFactor::InvDstAlpha> src_factors{
+    static constexpr VkBlendFactor src_factors[8] = {
         VK_BLEND_FACTOR_ZERO,      VK_BLEND_FACTOR_ONE,
         VK_BLEND_FACTOR_DST_COLOR, VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR,
         VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
         VK_BLEND_FACTOR_DST_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA,
     };
 
-    static constexpr Common::EnumMap<VkBlendFactor, DstBlendFactor::InvDstAlpha> dst_factors{
+    static constexpr VkBlendFactor dst_factors[8] = {
         VK_BLEND_FACTOR_ZERO,      VK_BLEND_FACTOR_ONE,
         VK_BLEND_FACTOR_SRC_COLOR, VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR,
         VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
         VK_BLEND_FACTOR_DST_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA,
     };
 
-    vk_state.srcColorBlendFactor = src_factors[state.src_factor];
-    vk_state.srcAlphaBlendFactor = src_factors[state.src_factor_alpha];
-    vk_state.dstColorBlendFactor = dst_factors[state.dst_factor];
-    vk_state.dstAlphaBlendFactor = dst_factors[state.dst_factor_alpha];
+    vk_state.srcColorBlendFactor = src_factors[u32(state.src_factor.Value())];
+    vk_state.srcAlphaBlendFactor = src_factors[u32(state.src_factor_alpha.Value())];
+    vk_state.dstColorBlendFactor = dst_factors[u32(state.dst_factor.Value())];
+    vk_state.dstAlphaBlendFactor = dst_factors[u32(state.dst_factor_alpha.Value())];
   }
 
   if (state.color_update)

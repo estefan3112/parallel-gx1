@@ -15,7 +15,6 @@
 #include <retro_atomic.h>
 
 #include "Common/CommonTypes.h"
-#include "Common/EnumMap.h"
 #include "Common/Logging/Log.h"
 
 #include "Core/HW/Memmap.h"
@@ -92,7 +91,7 @@ static VertexLoaderBase* GetOrAddLoader(const VertexLoaderUID& uid, const TVtxDe
   return loader;
 }
 
-Common::EnumMap<u8*, CPArray::TexCoord7> cached_arraybases;
+u8* cached_arraybases[12];
 
 BitSet8 g_main_vat_dirty;
 BitSet8 g_preprocess_vat_dirty;
@@ -167,17 +166,17 @@ void UpdateVertexArrayPointers()
   if (IsIndexed(g_main_cp_state.vtx_desc.low.Position))
   {
     u8* const base_pointer = mem_get_pointer_for_range(
-        &memory, g_main_cp_state.array_bases[CPArray::Position], sizeof(u32));
+        &memory, g_main_cp_state.array_bases[u8(CPArray::Position)], sizeof(u32));
     if (base_pointer != nullptr)
-      cached_arraybases[CPArray::Position] = base_pointer;
+      cached_arraybases[u8(CPArray::Position)] = base_pointer;
   }
 
   if (IsIndexed(g_main_cp_state.vtx_desc.low.Normal))
   {
     u8* const base_pointer = mem_get_pointer_for_range(
-        &memory, g_main_cp_state.array_bases[CPArray::Normal], sizeof(u32));
+        &memory, g_main_cp_state.array_bases[u8(CPArray::Normal)], sizeof(u32));
     if (base_pointer != nullptr)
-      cached_arraybases[CPArray::Normal] = base_pointer;
+      cached_arraybases[u8(CPArray::Normal)] = base_pointer;
   }
 
   for (u8 i = 0; i < g_main_cp_state.vtx_desc.low.Color.Size(); i++)
@@ -185,9 +184,9 @@ void UpdateVertexArrayPointers()
     if (IsIndexed(g_main_cp_state.vtx_desc.low.Color[i]))
     {
       u8* const base_pointer = mem_get_pointer_for_range(
-          &memory, g_main_cp_state.array_bases[CPArray::Color0 + i], sizeof(u32));
+          &memory, g_main_cp_state.array_bases[u8(CPArray::Color0 + i)], sizeof(u32));
       if (base_pointer != nullptr)
-        cached_arraybases[CPArray::Color0 + i] = base_pointer;
+        cached_arraybases[u8(CPArray::Color0 + i)] = base_pointer;
     }
   }
 
@@ -196,9 +195,9 @@ void UpdateVertexArrayPointers()
     if (IsIndexed(g_main_cp_state.vtx_desc.high.TexCoord[i]))
     {
       u8* const base_pointer = mem_get_pointer_for_range(
-          &memory, g_main_cp_state.array_bases[CPArray::TexCoord0 + i], sizeof(u32));
+          &memory, g_main_cp_state.array_bases[u8(CPArray::TexCoord0 + i)], sizeof(u32));
       if (base_pointer != nullptr)
-        cached_arraybases[CPArray::TexCoord0 + i] = base_pointer;
+        cached_arraybases[u8(CPArray::TexCoord0 + i)] = base_pointer;
     }
   }
 

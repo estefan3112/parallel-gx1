@@ -4,23 +4,10 @@
 #pragma once
 
 #include "Common/CommonTypes.h"
-#include "Common/EnumMap.h"
 #include "Common/Inline.h"
 
 #include "VideoCommon/CPMemory.h"
 #include "VideoCommon/VertexLoader.h"
-
-// Normal sizes, indexed by whether the normal, tangent and binormal each have their own index.
-struct VertexLoaderNormalSizes
-{
-  using Elements = Common::EnumMap<Common::EnumMap<u32, ComponentFormat::InvalidFloat7>,
-                                   NormalComponentCount::NTB>;
-
-  Elements by_index3[2];
-
-  constexpr Elements& operator[](bool index3) { return by_index3[index3]; }
-  constexpr const Elements& operator[](bool index3) const { return by_index3[index3]; }
-};
 
 class VertexLoader_Normal
 {
@@ -28,130 +15,25 @@ public:
   static DOLPHIN_FORCE_INLINE u32 GetSize(VertexComponentFormat type, ComponentFormat format,
                                           NormalComponentCount elements, bool index3)
   {
-    return s_table_size[type][index3][elements][format];
+    return s_table_size[u32(type)][index3][u32(elements)][u32(format)];
   }
 
   static TPipelineFunction GetFunction(VertexComponentFormat type, ComponentFormat format,
                                        NormalComponentCount elements, bool index3);
 
 private:
-  template <typename T, auto last_member>
-  using EnumMap = typename Common::EnumMap<T, last_member>;
-
-  using SizeTable = EnumMap<VertexLoaderNormalSizes, VertexComponentFormat::Index16>;
-
-  static constexpr SizeTable s_table_size = []() consteval {
-    SizeTable table{};
-
-    using VCF = VertexComponentFormat;
-    using NCC = NormalComponentCount;
-    using FMT = ComponentFormat;
-
-    table[VCF::Direct][false][NCC::N][FMT::UByte] = 3;
-    table[VCF::Direct][false][NCC::N][FMT::Byte] = 3;
-    table[VCF::Direct][false][NCC::N][FMT::UShort] = 6;
-    table[VCF::Direct][false][NCC::N][FMT::Short] = 6;
-    table[VCF::Direct][false][NCC::N][FMT::Float] = 12;
-    table[VCF::Direct][false][NCC::N][FMT::InvalidFloat5] = 12;
-    table[VCF::Direct][false][NCC::N][FMT::InvalidFloat6] = 12;
-    table[VCF::Direct][false][NCC::N][FMT::InvalidFloat7] = 12;
-    table[VCF::Direct][false][NCC::NTB][FMT::UByte] = 9;
-    table[VCF::Direct][false][NCC::NTB][FMT::Byte] = 9;
-    table[VCF::Direct][false][NCC::NTB][FMT::UShort] = 18;
-    table[VCF::Direct][false][NCC::NTB][FMT::Short] = 18;
-    table[VCF::Direct][false][NCC::NTB][FMT::Float] = 36;
-    table[VCF::Direct][false][NCC::NTB][FMT::InvalidFloat5] = 36;
-    table[VCF::Direct][false][NCC::NTB][FMT::InvalidFloat6] = 36;
-    table[VCF::Direct][false][NCC::NTB][FMT::InvalidFloat7] = 36;
-
-    // Same as above, since there are no indices
-    table[VCF::Direct][true][NCC::N][FMT::UByte] = 3;
-    table[VCF::Direct][true][NCC::N][FMT::Byte] = 3;
-    table[VCF::Direct][true][NCC::N][FMT::UShort] = 6;
-    table[VCF::Direct][true][NCC::N][FMT::Short] = 6;
-    table[VCF::Direct][true][NCC::N][FMT::Float] = 12;
-    table[VCF::Direct][true][NCC::N][FMT::InvalidFloat5] = 12;
-    table[VCF::Direct][true][NCC::N][FMT::InvalidFloat6] = 12;
-    table[VCF::Direct][true][NCC::N][FMT::InvalidFloat7] = 12;
-    table[VCF::Direct][true][NCC::NTB][FMT::UByte] = 9;
-    table[VCF::Direct][true][NCC::NTB][FMT::Byte] = 9;
-    table[VCF::Direct][true][NCC::NTB][FMT::UShort] = 18;
-    table[VCF::Direct][true][NCC::NTB][FMT::Short] = 18;
-    table[VCF::Direct][true][NCC::NTB][FMT::Float] = 36;
-    table[VCF::Direct][true][NCC::NTB][FMT::InvalidFloat5] = 36;
-    table[VCF::Direct][true][NCC::NTB][FMT::InvalidFloat6] = 36;
-    table[VCF::Direct][true][NCC::NTB][FMT::InvalidFloat7] = 36;
-
-    table[VCF::Index8][false][NCC::N][FMT::UByte] = 1;
-    table[VCF::Index8][false][NCC::N][FMT::Byte] = 1;
-    table[VCF::Index8][false][NCC::N][FMT::UShort] = 1;
-    table[VCF::Index8][false][NCC::N][FMT::Short] = 1;
-    table[VCF::Index8][false][NCC::N][FMT::Float] = 1;
-    table[VCF::Index8][false][NCC::N][FMT::InvalidFloat5] = 1;
-    table[VCF::Index8][false][NCC::N][FMT::InvalidFloat6] = 1;
-    table[VCF::Index8][false][NCC::N][FMT::InvalidFloat7] = 1;
-    table[VCF::Index8][false][NCC::NTB][FMT::UByte] = 1;
-    table[VCF::Index8][false][NCC::NTB][FMT::Byte] = 1;
-    table[VCF::Index8][false][NCC::NTB][FMT::UShort] = 1;
-    table[VCF::Index8][false][NCC::NTB][FMT::Short] = 1;
-    table[VCF::Index8][false][NCC::NTB][FMT::Float] = 1;
-    table[VCF::Index8][false][NCC::NTB][FMT::InvalidFloat5] = 1;
-    table[VCF::Index8][false][NCC::NTB][FMT::InvalidFloat6] = 1;
-    table[VCF::Index8][false][NCC::NTB][FMT::InvalidFloat7] = 1;
-
-    // Same for NormalComponentCount::N; differs for NTB
-    table[VCF::Index8][true][NCC::N][FMT::UByte] = 1;
-    table[VCF::Index8][true][NCC::N][FMT::Byte] = 1;
-    table[VCF::Index8][true][NCC::N][FMT::UShort] = 1;
-    table[VCF::Index8][true][NCC::N][FMT::Short] = 1;
-    table[VCF::Index8][true][NCC::N][FMT::Float] = 1;
-    table[VCF::Index8][true][NCC::N][FMT::InvalidFloat5] = 1;
-    table[VCF::Index8][true][NCC::N][FMT::InvalidFloat6] = 1;
-    table[VCF::Index8][true][NCC::N][FMT::InvalidFloat7] = 1;
-    table[VCF::Index8][true][NCC::NTB][FMT::UByte] = 3;
-    table[VCF::Index8][true][NCC::NTB][FMT::Byte] = 3;
-    table[VCF::Index8][true][NCC::NTB][FMT::UShort] = 3;
-    table[VCF::Index8][true][NCC::NTB][FMT::Short] = 3;
-    table[VCF::Index8][true][NCC::NTB][FMT::Float] = 3;
-    table[VCF::Index8][true][NCC::NTB][FMT::InvalidFloat5] = 3;
-    table[VCF::Index8][true][NCC::NTB][FMT::InvalidFloat6] = 3;
-    table[VCF::Index8][true][NCC::NTB][FMT::InvalidFloat7] = 3;
-
-    table[VCF::Index16][false][NCC::N][FMT::UByte] = 2;
-    table[VCF::Index16][false][NCC::N][FMT::Byte] = 2;
-    table[VCF::Index16][false][NCC::N][FMT::UShort] = 2;
-    table[VCF::Index16][false][NCC::N][FMT::Short] = 2;
-    table[VCF::Index16][false][NCC::N][FMT::Float] = 2;
-    table[VCF::Index16][false][NCC::N][FMT::InvalidFloat5] = 2;
-    table[VCF::Index16][false][NCC::N][FMT::InvalidFloat6] = 2;
-    table[VCF::Index16][false][NCC::N][FMT::InvalidFloat7] = 2;
-    table[VCF::Index16][false][NCC::NTB][FMT::UByte] = 2;
-    table[VCF::Index16][false][NCC::NTB][FMT::Byte] = 2;
-    table[VCF::Index16][false][NCC::NTB][FMT::UShort] = 2;
-    table[VCF::Index16][false][NCC::NTB][FMT::Short] = 2;
-    table[VCF::Index16][false][NCC::NTB][FMT::Float] = 2;
-    table[VCF::Index16][false][NCC::NTB][FMT::InvalidFloat5] = 2;
-    table[VCF::Index16][false][NCC::NTB][FMT::InvalidFloat6] = 2;
-    table[VCF::Index16][false][NCC::NTB][FMT::InvalidFloat7] = 2;
-
-    // Same for NormalComponentCount::N; differs for NTB
-    table[VCF::Index16][true][NCC::N][FMT::UByte] = 2;
-    table[VCF::Index16][true][NCC::N][FMT::Byte] = 2;
-    table[VCF::Index16][true][NCC::N][FMT::UShort] = 2;
-    table[VCF::Index16][true][NCC::N][FMT::Short] = 2;
-    table[VCF::Index16][true][NCC::N][FMT::Float] = 2;
-    table[VCF::Index16][true][NCC::N][FMT::InvalidFloat5] = 2;
-    table[VCF::Index16][true][NCC::N][FMT::InvalidFloat6] = 2;
-    table[VCF::Index16][true][NCC::N][FMT::InvalidFloat7] = 2;
-    table[VCF::Index16][true][NCC::NTB][FMT::UByte] = 6;
-    table[VCF::Index16][true][NCC::NTB][FMT::Byte] = 6;
-    table[VCF::Index16][true][NCC::NTB][FMT::UShort] = 6;
-    table[VCF::Index16][true][NCC::NTB][FMT::Short] = 6;
-    table[VCF::Index16][true][NCC::NTB][FMT::Float] = 6;
-    table[VCF::Index16][true][NCC::NTB][FMT::InvalidFloat5] = 6;
-    table[VCF::Index16][true][NCC::NTB][FMT::InvalidFloat6] = 6;
-    table[VCF::Index16][true][NCC::NTB][FMT::InvalidFloat7] = 6;
-
-    return table;
-  }();
+  // In bytes, by type, then by whether the normal, tangent and binormal each have their own index,
+  // then by element count, then by format
+  static constexpr u8 s_table_size[4][2][2][8] = {
+      {},
+      // Direct: the same either way, since there are no indices
+      {{{3, 3, 6, 6, 12, 12, 12, 12}, {9, 9, 18, 18, 36, 36, 36, 36}},
+       {{3, 3, 6, 6, 12, 12, 12, 12}, {9, 9, 18, 18, 36, 36, 36, 36}}},
+      // Index8
+      {{{1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1}},
+       {{1, 1, 1, 1, 1, 1, 1, 1}, {3, 3, 3, 3, 3, 3, 3, 3}}},
+      // Index16
+      {{{2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2}},
+       {{2, 2, 2, 2, 2, 2, 2, 2}, {6, 6, 6, 6, 6, 6, 6, 6}}},
+  };
 };

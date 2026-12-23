@@ -4,7 +4,6 @@
 #pragma once
 
 #include "Common/CommonTypes.h"
-#include "Common/EnumMap.h"
 #include "Common/Inline.h"
 
 #include "VideoCommon/CPMemory.h"
@@ -20,7 +19,7 @@ public:
       PanicAlert("Invalid color format %u", static_cast<unsigned>(format));
       return 0;
     }
-    return s_table_size[type][format];
+    return s_table_size[u32(type)][u32(format)];
   }
 
   static TPipelineFunction GetFunction(VertexComponentFormat type, ColorFormat format);
@@ -29,20 +28,11 @@ public:
   static TPipelineFunction GetDummyFunction();
 
 private:
-  template <typename T, auto last_member>
-  using EnumMap = typename Common::EnumMap<T, last_member>;
-
-  using SizeTable = EnumMap<EnumMap<u32, ColorFormat::RGBA8888>, VertexComponentFormat::Index16>;
-
-  static constexpr SizeTable s_table_size = []() consteval {
-    SizeTable table{};
-
-    using VCF = VertexComponentFormat;
-
-    table[VCF::Direct] = {2u, 3u, 4u, 2u, 3u, 4u};
-    table[VCF::Index8] = {1u, 1u, 1u, 1u, 1u, 1u};
-    table[VCF::Index16] = {2u, 2u, 2u, 2u, 2u, 2u};
-
-    return table;
-  }();
+  // In bytes, by type, then by format
+  static constexpr u8 s_table_size[4][6] = {
+      {0, 0, 0, 0, 0, 0},
+      {2, 3, 4, 2, 3, 4},  // Direct
+      {1, 1, 1, 1, 1, 1},  // Index8
+      {2, 2, 2, 2, 2, 2},  // Index16
+  };
 };

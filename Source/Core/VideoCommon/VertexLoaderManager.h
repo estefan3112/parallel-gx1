@@ -4,7 +4,6 @@
 #pragma once
 
 #include "Common/CommonTypes.h"
-#include "Common/EnumMap.h"
 #include "VideoCommon/CPMemory.h"
 
 class NativeVertexFormat;
@@ -52,7 +51,7 @@ VertexLoaderBase* GetOrCreateLoader(int vtx_attr_group);
 NativeVertexFormat* GetCurrentVertexFormat();
 
 // Resolved pointers to array bases. Used by vertex loaders.
-extern Common::EnumMap<u8*, CPArray::TexCoord7> cached_arraybases;
+extern u8* cached_arraybases[12];  // by CPArray
 void UpdateVertexArrayPointers();
 
 // Position cache for zfreeze (3 vertices, 4 floats each to allow SIMD overwrite).

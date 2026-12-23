@@ -37,21 +37,23 @@ void Tev::SetRasColor(RasColorChan colorChan, u32 swaptable)
   case RasColorChan::Color0:
   {
     const u8* color = Color[0];
-    const auto& swap = bpmem.tevksel.GetSwapTable(swaptable);
-    RasColor.r = color[u32(swap[ColorChannel::Red])];
-    RasColor.g = color[u32(swap[ColorChannel::Green])];
-    RasColor.b = color[u32(swap[ColorChannel::Blue])];
-    RasColor.a = color[u32(swap[ColorChannel::Alpha])];
+    ColorChannel swap[4];
+    bpmem.tevksel.GetSwapTable(swaptable, swap);
+    RasColor.r = color[u32(swap[0])];
+    RasColor.g = color[u32(swap[1])];
+    RasColor.b = color[u32(swap[2])];
+    RasColor.a = color[u32(swap[3])];
   }
   break;
   case RasColorChan::Color1:
   {
     const u8* color = Color[1];
-    const auto& swap = bpmem.tevksel.GetSwapTable(swaptable);
-    RasColor.r = color[u32(swap[ColorChannel::Red])];
-    RasColor.g = color[u32(swap[ColorChannel::Green])];
-    RasColor.b = color[u32(swap[ColorChannel::Blue])];
-    RasColor.a = color[u32(swap[ColorChannel::Alpha])];
+    ColorChannel swap[4];
+    bpmem.tevksel.GetSwapTable(swaptable, swap);
+    RasColor.r = color[u32(swap[0])];
+    RasColor.g = color[u32(swap[1])];
+    RasColor.b = color[u32(swap[2])];
+    RasColor.a = color[u32(swap[3])];
   }
   break;
   case RasColorChan::AlphaBump:
@@ -85,15 +87,17 @@ void Tev::DrawColorRegular(const TevStageCombiner::ColorCombiner& cc, const Inpu
     const u16 c = InputReg.c + (InputReg.c >> 7);
 
     s32 temp = InputReg.a * (256 - c) + (InputReg.b * c);
-    temp <<= s_ScaleLShiftLUT[cc.scale];
+    temp <<= s_ScaleLShiftLUT[u32(cc.scale.Value())];
     temp += (cc.scale == TevScale::Divide2) ? 0 : (cc.op == TevOp::Sub) ? 127 : 128;
     temp >>= 8;
     temp = cc.op == TevOp::Sub ? -temp : temp;
 
-    s32 result = ((InputReg.d + s_BiasLUT[cc.bias]) << s_ScaleLShiftLUT[cc.scale]) + temp;
-    result = result >> s_ScaleRShiftLUT[cc.scale];
+    s32 result = ((InputReg.d + s_BiasLUT[u32(cc.bias.Value())])
+                  << s_ScaleLShiftLUT[u32(cc.scale.Value())]) +
+                 temp;
+    result = result >> s_ScaleRShiftLUT[u32(cc.scale.Value())];
 
-    Reg[cc.dest][i] = result;
+    Reg[u32(cc.dest.Value())][i] = result;
   }
 }
 
@@ -130,9 +134,9 @@ void Tev::DrawColorCompare(const TevStageCombiner::ColorCombiner& cc, const Inpu
     }
 
     if (cc.comparison == TevComparison::GT)
-      Reg[cc.dest][i] = inputs[i].d + ((a > b) ? inputs[i].c : 0);
+      Reg[u32(cc.dest.Value())][i] = inputs[i].d + ((a > b) ? inputs[i].c : 0);
     else
-      Reg[cc.dest][i] = inputs[i].d + ((a == b) ? inputs[i].c : 0);
+      Reg[u32(cc.dest.Value())][i] = inputs[i].d + ((a == b) ? inputs[i].c : 0);
   }
 }
 
@@ -143,14 +147,16 @@ void Tev::DrawAlphaRegular(const TevStageCombiner::AlphaCombiner& ac, const Inpu
   const u16 c = InputReg.c + (InputReg.c >> 7);
 
   s32 temp = InputReg.a * (256 - c) + (InputReg.b * c);
-  temp <<= s_ScaleLShiftLUT[ac.scale];
+  temp <<= s_ScaleLShiftLUT[u32(ac.scale.Value())];
   temp += (ac.scale == TevScale::Divide2) ? 0 : (ac.op == TevOp::Sub) ? 127 : 128;
   temp = ac.op == TevOp::Sub ? (-temp >> 8) : (temp >> 8);
 
-  s32 result = ((InputReg.d + s_BiasLUT[ac.bias]) << s_ScaleLShiftLUT[ac.scale]) + temp;
-  result = result >> s_ScaleRShiftLUT[ac.scale];
+  s32 result =
+      ((InputReg.d + s_BiasLUT[u32(ac.bias.Value())]) << s_ScaleLShiftLUT[u32(ac.scale.Value())]) +
+      temp;
+  result = result >> s_ScaleRShiftLUT[u32(ac.scale.Value())];
 
-  Reg[ac.dest].a = result;
+  Reg[u32(ac.dest.Value())].a = result;
 }
 
 void Tev::DrawAlphaCompare(const TevStageCombiner::AlphaCombiner& ac, const InputRegType inputs[4])
@@ -184,9 +190,9 @@ void Tev::DrawAlphaCompare(const TevStageCombiner::AlphaCombiner& ac, const Inpu
   }
 
   if (ac.comparison == TevComparison::GT)
-    Reg[ac.dest].a = inputs[ALP_C].d + ((a > b) ? inputs[ALP_C].c : 0);
+    Reg[u32(ac.dest.Value())].a = inputs[ALP_C].d + ((a > b) ? inputs[ALP_C].c : 0);
   else
-    Reg[ac.dest].a = inputs[ALP_C].d + ((a == b) ? inputs[ALP_C].c : 0);
+    Reg[u32(ac.dest.Value())].a = inputs[ALP_C].d + ((a == b) ? inputs[ALP_C].c : 0);
 }
 
 static bool AlphaCompare(int alpha, int ref, CompareMode comp)
@@ -396,10 +402,10 @@ void Tev::Draw()
   // initial color values
   for (int i = 0; i < 4; i++)
   {
-    Reg[static_cast<TevOutput>(i)].r = pixel_shader_manager.constants.colors[i][0];
-    Reg[static_cast<TevOutput>(i)].g = pixel_shader_manager.constants.colors[i][1];
-    Reg[static_cast<TevOutput>(i)].b = pixel_shader_manager.constants.colors[i][2];
-    Reg[static_cast<TevOutput>(i)].a = pixel_shader_manager.constants.colors[i][3];
+    Reg[i].r = pixel_shader_manager.constants.colors[i][0];
+    Reg[i].g = pixel_shader_manager.constants.colors[i][1];
+    Reg[i].b = pixel_shader_manager.constants.colors[i][2];
+    Reg[i].a = pixel_shader_manager.constants.colors[i][3];
   }
 
   for (unsigned int stageNum = 0; stageNum < bpmem.genMode.numindstages; stageNum++)
@@ -469,42 +475,46 @@ void Tev::Draw()
       RawTexColor.b = texel[u32(ColorChannel::Blue)];
       RawTexColor.a = texel[u32(ColorChannel::Alpha)];
 
-      const auto& swap = bpmem.tevksel.GetSwapTable(ac.tswap);
-      TexColor.r = texel[u32(swap[ColorChannel::Red])];
-      TexColor.g = texel[u32(swap[ColorChannel::Green])];
-      TexColor.b = texel[u32(swap[ColorChannel::Blue])];
-      TexColor.a = texel[u32(swap[ColorChannel::Alpha])];
+      ColorChannel swap[4];
+      bpmem.tevksel.GetSwapTable(ac.tswap, swap);
+      TexColor.r = texel[u32(swap[0])];
+      TexColor.g = texel[u32(swap[1])];
+      TexColor.b = texel[u32(swap[2])];
+      TexColor.a = texel[u32(swap[3])];
     }
 
     // set konst for this stage
     const auto kc = bpmem.tevksel.GetKonstColor(stageNum);
     const auto ka = bpmem.tevksel.GetKonstAlpha(stageNum);
-    StageKonst.r = m_KonstLUT[kc].r;
-    StageKonst.g = m_KonstLUT[kc].g;
-    StageKonst.b = m_KonstLUT[kc].b;
-    StageKonst.a = m_KonstLUT[ka].a;
+    StageKonst.r = m_KonstLUT[u32(kc)].r;
+    StageKonst.g = m_KonstLUT[u32(kc)].g;
+    StageKonst.b = m_KonstLUT[u32(kc)].b;
+    StageKonst.a = m_KonstLUT[u32(ka)].a;
 
     // set color
     SetRasColor(order.getColorChan(stageOdd), ac.rswap);
 
     // combine inputs
     InputRegType inputs[4];
-    inputs[BLU_C].a = m_ColorInputLUT[cc.a].b;
-    inputs[BLU_C].b = m_ColorInputLUT[cc.b].b;
-    inputs[BLU_C].c = m_ColorInputLUT[cc.c].b;
-    inputs[BLU_C].d = m_ColorInputLUT[cc.d].b;
-    inputs[GRN_C].a = m_ColorInputLUT[cc.a].g;
-    inputs[GRN_C].b = m_ColorInputLUT[cc.b].g;
-    inputs[GRN_C].c = m_ColorInputLUT[cc.c].g;
-    inputs[GRN_C].d = m_ColorInputLUT[cc.d].g;
-    inputs[RED_C].a = m_ColorInputLUT[cc.a].r;
-    inputs[RED_C].b = m_ColorInputLUT[cc.b].r;
-    inputs[RED_C].c = m_ColorInputLUT[cc.c].r;
-    inputs[RED_C].d = m_ColorInputLUT[cc.d].r;
-    inputs[ALP_C].a = m_AlphaInputLUT[ac.a].a;
-    inputs[ALP_C].b = m_AlphaInputLUT[ac.b].a;
-    inputs[ALP_C].c = m_AlphaInputLUT[ac.c].a;
-    inputs[ALP_C].d = m_AlphaInputLUT[ac.d].a;
+    inputs[BLU_C].a = m_ColorInputLUT[u32(cc.a.Value())].b;
+    inputs[BLU_C].b = m_ColorInputLUT[u32(cc.b.Value())].b;
+    inputs[BLU_C].c = m_ColorInputLUT[u32(cc.c.Value())].b;
+    inputs[BLU_C].d = m_ColorInputLUT[u32(cc.d.Value())].b;
+    inputs[GRN_C].a = m_ColorInputLUT[u32(cc.a.Value())].g;
+    inputs[GRN_C].b = m_ColorInputLUT[u32(cc.b.Value())].g;
+    inputs[GRN_C].c = m_ColorInputLUT[u32(cc.c.Value())].g;
+    inputs[GRN_C].d = m_ColorInputLUT[u32(cc.d.Value())].g;
+    inputs[RED_C].a = m_ColorInputLUT[u32(cc.a.Value())].r;
+    inputs[RED_C].b = m_ColorInputLUT[u32(cc.b.Value())].r;
+    inputs[RED_C].c = m_ColorInputLUT[u32(cc.c.Value())].r;
+    inputs[RED_C].d = m_ColorInputLUT[u32(cc.d.Value())].r;
+    inputs[ALP_C].a = m_AlphaInputLUT[u32(ac.a.Value())].a;
+    inputs[ALP_C].b = m_AlphaInputLUT[u32(ac.b.Value())].a;
+    inputs[ALP_C].c = m_AlphaInputLUT[u32(ac.c.Value())].a;
+    inputs[ALP_C].d = m_AlphaInputLUT[u32(ac.d.Value())].a;
+
+    TevColor& color_dest = Reg[u32(cc.dest.Value())];
+    TevColor& alpha_dest = Reg[u32(ac.dest.Value())];
 
     if (cc.bias != TevBias::Compare)
       DrawColorRegular(cc, inputs);
@@ -513,15 +523,15 @@ void Tev::Draw()
 
     if (cc.clamp)
     {
-      Reg[cc.dest].r = Clamp255(Reg[cc.dest].r);
-      Reg[cc.dest].g = Clamp255(Reg[cc.dest].g);
-      Reg[cc.dest].b = Clamp255(Reg[cc.dest].b);
+      color_dest.r = Clamp255(color_dest.r);
+      color_dest.g = Clamp255(color_dest.g);
+      color_dest.b = Clamp255(color_dest.b);
     }
     else
     {
-      Reg[cc.dest].r = Clamp1024(Reg[cc.dest].r);
-      Reg[cc.dest].g = Clamp1024(Reg[cc.dest].g);
-      Reg[cc.dest].b = Clamp1024(Reg[cc.dest].b);
+      color_dest.r = Clamp1024(color_dest.r);
+      color_dest.g = Clamp1024(color_dest.g);
+      color_dest.b = Clamp1024(color_dest.b);
     }
 
     if (ac.bias != TevBias::Compare)
@@ -530,9 +540,9 @@ void Tev::Draw()
       DrawAlphaCompare(ac, inputs);
 
     if (ac.clamp)
-      Reg[ac.dest].a = Clamp255(Reg[ac.dest].a);
+      alpha_dest.a = Clamp255(alpha_dest.a);
     else
-      Reg[ac.dest].a = Clamp1024(Reg[ac.dest].a);
+      alpha_dest.a = Clamp1024(alpha_dest.a);
   }
 
   // convert to 8 bits per component
@@ -540,8 +550,8 @@ void Tev::Draw()
   // regardless of the used destination register - TODO: Verify!
   const auto& color_index = bpmem.combiners[bpmem.genMode.numtevstages].colorC.dest;
   const auto& alpha_index = bpmem.combiners[bpmem.genMode.numtevstages].alphaC.dest;
-  u8 output[4] = {(u8)Reg[alpha_index].a, (u8)Reg[color_index].b, (u8)Reg[color_index].g,
-                  (u8)Reg[color_index].r};
+  u8 output[4] = {(u8)Reg[u32(alpha_index.Value())].a, (u8)Reg[u32(color_index.Value())].b,
+                  (u8)Reg[u32(color_index.Value())].g, (u8)Reg[u32(color_index.Value())].r};
 
   if (!TevAlphaTest(output[ALP_C]))
     return;

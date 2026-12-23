@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Common/CommonTypes.h"
-#include "Common/EnumMap.h"
 #include "Common/MsgHandler.h"
 
 #include "VideoBackends/OGL/OGLGfx.h"
@@ -25,11 +24,11 @@ OGLGfx::CreateNativeVertexFormat(const PortableVertexDeclaration& vtx_decl)
 
 static inline GLuint VarToGL(ComponentFormat t)
 {
-  static constexpr Common::EnumMap<GLuint, ComponentFormat::InvalidFloat7> lookup = {
+  static constexpr GLuint lookup[8] = {
       GL_UNSIGNED_BYTE, GL_BYTE,  GL_UNSIGNED_SHORT, GL_SHORT,
       GL_FLOAT,         GL_FLOAT, GL_FLOAT,          GL_FLOAT,
   };
-  return lookup[t];
+  return lookup[u32(t)];
 }
 
 static void SetPointer(ShaderAttrib attrib, u32 stride, const AttributeFormat& format)

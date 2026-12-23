@@ -4,7 +4,6 @@
 #include "VideoBackends/Vulkan/VKVertexFormat.h"
 
 #include "Common/Assert.h"
-#include "Common/EnumMap.h"
 
 #include "VideoBackends/Vulkan/ObjectCache.h"
 

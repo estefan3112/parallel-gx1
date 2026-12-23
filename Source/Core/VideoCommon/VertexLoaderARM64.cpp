@@ -406,8 +406,8 @@ void VertexLoaderARM64::GenerateVertexLoader()
     common_arm64_mov(&m_code.emit, skipped_reg, ARM64_REG_WZR);
   common_arm64_add_imm(&m_code.emit, saved_count, remaining_reg, 1, false);
 
-  common_arm64_movp2r(&m_code.emit, stride_reg, g_main_cp_state.array_strides.data());
-  common_arm64_movp2r(&m_code.emit, arraybase_reg, VertexLoaderManager::cached_arraybases.data());
+  common_arm64_movp2r(&m_code.emit, stride_reg, g_main_cp_state.array_strides);
+  common_arm64_movp2r(&m_code.emit, arraybase_reg, VertexLoaderManager::cached_arraybases);
 
   if (need_scale)
     common_arm64_movp2r(&m_code.emit, scale_reg, scale_factors);
@@ -460,9 +460,8 @@ void VertexLoaderARM64::GenerateVertexLoader()
 
   if (m_VtxDesc.low.Normal != VertexComponentFormat::NotPresent)
   {
-    static constexpr Common::EnumMap<u8, ComponentFormat::InvalidFloat7> SCALE_MAP = {7, 6, 15, 14,
-                                                                                      0, 0, 0,  0};
-    const u8 scaling_exponent = SCALE_MAP[m_VtxAttr.g0.NormalFormat];
+    static constexpr u8 SCALE_MAP[8] = {7, 6, 15, 14, 0, 0, 0, 0};  // by ComponentFormat
+    const u8 scaling_exponent = SCALE_MAP[u32(m_VtxAttr.g0.NormalFormat.Value())];
 
     // Normal
     ARM64Reg reg;

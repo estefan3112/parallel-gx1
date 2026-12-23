@@ -8,7 +8,6 @@
 
 #include "Common/BitField.h"
 #include "Common/CommonTypes.h"
-#include "Common/EnumMap.h"
 #include "Common/Inline.h"
 
 // X.h defines None to be 0 and Always to be 2, which causes problems with some of the enums
@@ -990,13 +989,17 @@ struct AllTevKSels
     const auto& cur_ksel = ksel[ksel_num];
     return odd ? cur_ksel.kasel_odd.Value() : cur_ksel.kasel_even.Value();
   }
-  Common::EnumMap<ColorChannel, ColorChannel::Alpha> GetSwapTable(u32 swap_table_id) const
+  // The channel each of red, green, blue and alpha is taken from
+  void GetSwapTable(u32 swap_table_id, ColorChannel (&table)[4]) const
   {
     const u32 rg_ksel_num = swap_table_id << 1;
     const u32 ba_ksel_num = rg_ksel_num + 1;
     const auto& rg_ksel = ksel[rg_ksel_num];
     const auto& ba_ksel = ksel[ba_ksel_num];
-    return {rg_ksel.swap_rb, rg_ksel.swap_ga, ba_ksel.swap_rb, ba_ksel.swap_ga};
+    table[0] = rg_ksel.swap_rb;
+    table[1] = rg_ksel.swap_ga;
+    table[2] = ba_ksel.swap_rb;
+    table[3] = ba_ksel.swap_ga;
   }
 };
 
