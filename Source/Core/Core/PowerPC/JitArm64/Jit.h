@@ -295,6 +295,8 @@ protected:
   void DoDownCount();
   void Cleanup();
   void ResetStack();
+  arm64_fixup_branch_t CheckBLRStack(ARM64Reg scratch);
+  void WriteDeepCallExit(const u32* destination);
 
   void FreeRanges();
   void GenerateAsmAndResetFreeMemoryRanges();

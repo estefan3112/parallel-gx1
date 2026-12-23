@@ -122,14 +122,6 @@ Jit64::~Jit64() = default;
 
 bool Jit64::HandleFault(uintptr_t access_address, SContext* ctx)
 {
-  const uintptr_t stack_guard = reinterpret_cast<uintptr_t>(m_stack_guard);
-  // In the trap region?
-  if (m_enable_blr_optimization && access_address >= stack_guard &&
-      access_address < stack_guard + GUARD_SIZE)
-  {
-    return HandleStackFault();
-  }
-
   // This generates some fairly heavy trampolines, but it doesn't really hurt.
   // Only instructions that access I/O will get these, and there won't be that
   // many of them in a typical program/game.
@@ -307,8 +299,6 @@ void Jit64::Init()
   common_x64_block_reset_code_ptr(&m_code);
 
   InitBLROptimization();
-
-  m_stack_guard = nullptr;
 
   blocks.Init();
   asm_routines.Init();
@@ -550,6 +540,11 @@ void Jit64::FakeBLCall(u32 after)
   if (!m_enable_blr_optimization)
     return;
 
+  // Past the budget no frame is made: the return goes through the dispatcher.
+  x64_fixup_branch_t too_deep;
+  if (m_check_blr_stack)
+    too_deep = CheckBLRStack();
+
   // We may need to fake the BLR stack on inlined CALL instructions.
   // Else we can't return to this location any more.
   common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2),
@@ -559,6 +554,30 @@ void Jit64::FakeBLCall(u32 after)
   common_x64_pop_r(&m_code.emit, RSCRATCH2);
   JustWriteExit(after, false, 0);
   common_x64_set_jump_target(&m_code.emit, skip_exit);
+  if (m_check_blr_stack)
+    common_x64_set_jump_target(&m_code.emit, too_deep);
+}
+
+// Branches when the guest's unreturned calls are past the budget
+x64_fixup_branch_t Jit64::CheckBLRStack()
+{
+  common_x64_cmp(&m_code.emit, 64, common_x64_r(RSP), PPCSTATE(blr_stack_limit));
+  return common_x64_j_cc(&m_code.emit, CC_B, X64_JUMP_NEAR);
+}
+
+// Past the budget, drops the frames and goes to the destination (pc already, when nullptr)
+// through the dispatcher
+void Jit64::WriteDeepCallExit(const u32* destination)
+{
+  x64_fixup_branch_t too_deep = CheckBLRStack();
+  SwitchToFarCode();
+  common_x64_set_jump_target(&m_code.emit, too_deep);
+  asm_routines.ResetStack(&m_code.emit);
+  if (destination)
+    common_x64_mov(&m_code.emit, 32, PPCSTATE(pc), common_x64_imm32(*destination));
+  common_x64_sub(&m_code.emit, 32, PPCSTATE(downcount), common_x64_imm32(js.downcountAmount));
+  common_x64_jmp(&m_code.emit, asm_routines.dispatcher, false);
+  SwitchToNearCode();
 }
 
 void Jit64::EmitUpdateMembase()
@@ -644,6 +663,8 @@ void Jit64::WriteExit(u32 destination, bool bl, u32 after)
 
   if (bl)
   {
+    if (m_check_blr_stack)
+      WriteDeepCallExit(&destination);
     common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2),
                    common_x64_imm64(u64(m_ppc_state.feature_flags) << 32 | after));
     common_x64_push_r(&m_code.emit, RSCRATCH2);
@@ -705,6 +726,8 @@ void Jit64::WriteExitDestInRSCRATCH(bool bl, u32 after)
 
   if (bl)
   {
+    if (m_check_blr_stack)
+      WriteDeepCallExit(nullptr);
     common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2),
                    common_x64_imm64(u64(m_ppc_state.feature_flags) << 32 | after));
     common_x64_push_r(&m_code.emit, RSCRATCH2);
@@ -801,24 +824,18 @@ void Jit64::WriteExternalExceptionExit()
 
 void Jit64::Run()
 {
-  ProtectStack();
   jiti_update_membase(m_system.GetJitInterface());
 
   CompiledCode pExecAddr = (CompiledCode)asm_routines.enter_code;
   pExecAddr();
-
-  UnprotectStack();
 }
 
 void Jit64::SingleStep()
 {
-  ProtectStack();
   jiti_update_membase(m_system.GetJitInterface());
 
   CompiledCode pExecAddr = (CompiledCode)asm_routines.enter_code;
   pExecAddr();
-
-  UnprotectStack();
 }
 
 void Jit64::Jit(u32 em_address)
@@ -828,8 +845,6 @@ void Jit64::Jit(u32 em_address)
 
 void Jit64::Jit(u32 em_address, bool clear_cache_and_retry_on_failure)
 {
-  CleanUpAfterStackFault();
-
   if (common_x64_block_is_almost_full(&trampolines.m_code) ||
       SConfig::GetInstance().bJITNoBlockCache)
   {

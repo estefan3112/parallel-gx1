@@ -92,6 +92,8 @@ public:
   void EmitUpdateMembase();
   void MSRUpdated(const x64_oparg_t& msr, X64Reg scratch_reg);
   void FakeBLCall(u32 after);
+  x64_fixup_branch_t CheckBLRStack();
+  void WriteDeepCallExit(const u32* destination);
   void WriteExit(u32 destination, bool bl = false, u32 after = 0);
   void JustWriteExit(u32 destination, bool bl, u32 after);
   void WriteExitDestInRSCRATCH(bool bl = false, u32 after = 0);

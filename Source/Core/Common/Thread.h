@@ -26,11 +26,6 @@ bool common_start_detached_thread(void (*entry)(void *), void *data);
 /* Joins *thread, if there is one, and forgets it */
 void common_join_thread(sthread_t **thread);
 
-#ifndef _WIN32
-/* The calling thread's stack, lowest address and size */
-void common_get_current_thread_stack(void **stack_addr, size_t *stack_size);
-#endif
-
 #ifdef __cplusplus
 }
 

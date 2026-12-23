@@ -69,11 +69,6 @@ protected:
 #endif
   };
 
-  static constexpr size_t SAFE_STACK_SIZE = 256 * 1024;
-  static constexpr size_t MIN_UNSAFE_STACK_SIZE = 192 * 1024;
-  static constexpr size_t MIN_STACK_SIZE = SAFE_STACK_SIZE + MIN_UNSAFE_STACK_SIZE;
-  static constexpr size_t GUARD_SIZE = 64 * 1024;
-  static constexpr size_t GUARD_OFFSET = SAFE_STACK_SIZE - GUARD_SIZE;
 
   struct JitOptions
   {
@@ -161,11 +156,8 @@ protected:
   bool m_accurate_cpu_cache_enabled = false;
 
   bool m_enable_blr_optimization = false;
-  bool m_cleanup_after_stackfault = false;
-  u8* m_stack_guard = nullptr;
-  // where the guard goes on the stack starting at m_stack_guard_base, once worked out
-  uintptr_t m_stack_guard_base = 0;
-  uintptr_t m_stack_guard_at = 0;
+  // Each call checks the budget: the stack is the frontend's
+  bool m_check_blr_stack = false;
 
   // A JIT option and the config setting it is read from
   struct JitSetting
@@ -181,9 +173,6 @@ protected:
   void InitFastmemArena();
 
   void InitBLROptimization();
-  void ProtectStack();
-  void UnprotectStack();
-  void CleanUpAfterStackFault();
 
   bool CanMergeNextInstructions(int count) const;
   bool HasConstantCarry() const
@@ -215,7 +204,9 @@ public:
   void RestoreFastmemAccesses();
 
   bool WantsPageTableMappings() const;
-  bool HandleStackFault();
+
+  // The host stack the guest's unreturned calls may keep
+  static constexpr u32 BLR_STACK_BUDGET = 64 * 1024;
 
   static constexpr std::size_t code_buffer_size = 32000;
 

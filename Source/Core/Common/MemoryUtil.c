@@ -246,27 +246,6 @@ void common_free_aligned_memory(void *ptr)
    }
 }
 
-bool common_read_protect_memory(void *ptr, size_t size)
-{
-#ifdef _WIN32
-   DWORD old_value;
-   if (!VirtualProtect(ptr, size, PAGE_NOACCESS, &old_value))
-   {
-      common_error_string_t error = common_last_error_string();
-      MEMORY_PANIC("ReadProtectMemory failed!\nVirtualProtect: %s", error.str);
-      return false;
-   }
-#else
-   if (mprotect(ptr, size, PROT_NONE) != 0)
-   {
-      common_error_string_t error = common_last_strerror();
-      MEMORY_PANIC("ReadProtectMemory failed!\nmprotect: %s", error.str);
-      return false;
-   }
-#endif
-   return true;
-}
-
 bool common_write_protect_memory(void *ptr, size_t size, bool allow_execute)
 {
 #ifdef _WIN32

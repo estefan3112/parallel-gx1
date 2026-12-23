@@ -182,6 +182,9 @@ struct PowerPCState
 
   u8* mem_ptr = nullptr;
 
+  // The lowest the stack pointer may go for the BLR optimization's frames.
+  u8* blr_stack_limit = nullptr;
+
   u32 pagetable_base = 0;
   u32 pagetable_mask = 0;
 

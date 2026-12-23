@@ -49,6 +49,10 @@ void JitArm64::GenerateAsm()
   common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, ARM64_REG_X8, PPC_REG,
                    PPCSTATE_OFF(stored_stack_pointer));
 
+  common_arm64_subi2r(&m_code.emit, ARM64_REG_X8, ARM64_REG_X8, BLR_STACK_BUDGET, ARM64_REG_X9);
+  common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, ARM64_REG_X8, PPC_REG,
+                   PPCSTATE_OFF(blr_stack_limit));
+
   // Push {nullptr; -1} as invalid destination on the stack.
   common_arm64_movi2r(&m_code.emit, ARM64_REG_X8, 0xFFFF'FFFF'FFFF'FFFF);
   common_arm64_stp(&m_code.emit, ARM64_INDEX_PRE, ARM64_REG_ZR, ARM64_REG_X8, ARM64_REG_SP, -16);
@@ -202,6 +206,14 @@ void JitArm64::GenerateAsm()
                    common_arm64_movpage2r(&m_code.emit, ARM64_REG_X8, cpu_state_ptr(cpu)));
   static_assert(CPU_STATE_RUNNING == 0);
   arm64_fixup_branch_t exit = common_arm64_cbnz(&m_code.emit, ARM64_REG_W8);
+
+  // A slice ends here: drop the BLR optimization's frames where the guest left too many, down to
+  // the invalid destination pushed first
+  arm64_fixup_branch_t in_budget = CheckBLRStack(ARM64_REG_X8);
+  common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, ARM64_REG_X8, PPC_REG,
+                   PPCSTATE_OFF(stored_stack_pointer));
+  common_arm64_sub_imm(&m_code.emit, ARM64_REG_SP, ARM64_REG_X8, 16, false);
+  common_arm64_set_jump_target(&m_code.emit, in_budget);
 
   common_arm64_set_jump_target(&m_code.emit, to_start_of_timing_slice);
   common_arm64_abi_call_function0(&m_code.emit, (const void*)(ct_global_advance));

@@ -262,7 +262,7 @@ static void CpuThread(Core::System& system)
 
   // Clear performance data collected from previous threads.
 
-  // The JIT need to be able to intercept faults, both for fastmem and for the BLR optimization.
+  // The JIT need to be able to intercept faults, for fastmem.
   const bool exception_handler = EMM::IsExceptionHandlerSupported();
   if (exception_handler)
     EMM::InstallExceptionHandler();
@@ -392,6 +392,9 @@ static void EmuThreadTeardown(EmuThreadStages* stages)
 
 namespace
 {
+// Holds what the guest's unreturned calls can leave in a timing slice (JitBase.cpp)
+constexpr size_t CPU_THREAD_STACK_SIZE = 8 * 1024 * 1024;
+
 struct EmuThreadArgs
 {
   Core::System* system;
@@ -436,7 +439,7 @@ bool StartEmuThread(Core::System& system, BootParameters* boot)
   s_frame_gate_owed = false;
 
   EmuThreadArgs* const args = new EmuThreadArgs{&system, boot};
-  s_emu_thread = sthread_create(EmuThreadEntry, args);
+  s_emu_thread = sthread_create_with_stack_size(EmuThreadEntry, args, CPU_THREAD_STACK_SIZE);
   if (s_emu_thread)
     return true;
   delete args;

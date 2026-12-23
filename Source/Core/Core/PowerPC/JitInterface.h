@@ -50,7 +50,6 @@ void jiti_update_membase(jit_interface_t* jiti);
 
 /* Memory utilities */
 bool jiti_handle_fault(jit_interface_t* jiti, uintptr_t access_address, SContext* ctx);
-bool jiti_handle_stack_fault(jit_interface_t* jiti);
 void jiti_restore_fastmem_accesses(jit_interface_t* jiti);
 
 /* Clearing the code cache */

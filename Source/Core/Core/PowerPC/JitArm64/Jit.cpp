@@ -120,14 +120,8 @@ bool JitArm64::HandleFault(uintptr_t access_address, SContext* ctx)
   bool success = false;
   bool missing;
 
-  // Handle BLR stack faults, may happen in C++ code.
-  const uintptr_t stack_guard = reinterpret_cast<uintptr_t>(m_stack_guard);
-  if (access_address >= stack_guard && access_address < stack_guard + GUARD_SIZE)
-    success = HandleStackFault();
-
   // If the fault is in JIT code space, look for fastmem areas.
-  if (!success &&
-      common_arm64_block_is_in_space_or_child_space(&m_code, reinterpret_cast<u8*>(ctx->CTX_PC)))
+  if (common_arm64_block_is_in_space_or_child_space(&m_code, reinterpret_cast<u8*>(ctx->CTX_PC)))
   {
     auto& memory = m_system.GetMemory();
     if (mem_is_address_in_fastmem_area(&memory, reinterpret_cast<u8*>(access_address)))
@@ -391,6 +385,38 @@ void JitArm64::ResetStack()
   common_arm64_add_imm(&m_code.emit, ARM64_REG_SP, ARM64_REG_X0, 0, false);
 }
 
+// Branches while the guest's unreturned calls are within the budget. Overwrites the flags.
+arm64_fixup_branch_t JitArm64::CheckBLRStack(ARM64Reg scratch)
+{
+  common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, scratch, PPC_REG,
+                   PPCSTATE_OFF(blr_stack_limit));
+  common_arm64_cmp_opt(&m_code.emit, ARM64_REG_SP, scratch,
+                       common_arm64_arith_option_extend(scratch, ARM64_EXTEND_UXTX, 0));
+  return common_arm64_b_cc(&m_code.emit, CC_CS);
+}
+
+// Past the budget, drops the frames and goes to the destination (DISPATCHER_PC already, when
+// nullptr) through the dispatcher
+void JitArm64::WriteDeepCallExit(const u32* destination)
+{
+  arm64_fixup_branch_t in_budget = CheckBLRStack(ARM64_REG_X0);
+  const bool switch_to_far_code = !IsInFarCode();
+  if (switch_to_far_code)
+  {
+    arm64_fixup_branch_t too_deep = common_arm64_b(&m_code.emit);
+    SwitchToFarCode();
+    common_arm64_set_jump_target(&m_code.emit, too_deep);
+  }
+  ResetStack();
+  if (destination)
+    common_arm64_movi2r(&m_code.emit, DISPATCHER_PC, *destination);
+  DoDownCount();
+  common_arm64_b_to(&m_code.emit, dispatcher);
+  if (switch_to_far_code)
+    SwitchToNearCode();
+  common_arm64_set_jump_target(&m_code.emit, in_budget);
+}
+
 void JitArm64::IntializeSpeculativeConstants()
 {
   // If the block depends on an input register which looks like a gather pipe or MMIO related
@@ -537,9 +563,13 @@ void JitArm64::WriteExit(u32 destination, bool LK, u32 exit_address_after_return
                          ARM64Reg exit_address_after_return_reg)
 {
   Cleanup();
-  DoDownCount();
 
   LK &= m_enable_blr_optimization;
+
+  if (LK && m_check_blr_stack)
+    WriteDeepCallExit(&destination);
+
+  DoDownCount();
 
   const u8* host_address_after_return = nullptr;
   if (LK)
@@ -643,9 +673,13 @@ void JitArm64::WriteExit(ARM64Reg dest, bool LK, u32 exit_address_after_return,
     common_arm64_mov(&m_code.emit, DISPATCHER_PC, dest);
 
   Cleanup();
-  DoDownCount();
 
   LK &= m_enable_blr_optimization;
+
+  if (LK && m_check_blr_stack)
+    WriteDeepCallExit(nullptr);
+
+  DoDownCount();
 
   if (!LK)
   {
@@ -730,6 +764,7 @@ void JitArm64::FakeLKExit(u32 exit_address_after_return, ARM64Reg exit_address_a
   }
 
   const u8* host_address_after_return;
+  arm64_fixup_branch_t too_deep;
   {
     // Push {ARM_PC (64-bit); PPC_PC (32-bit); feature_flags (32-bit)} on the stack
     Arm64RegCache::ScopedARM64Reg after_reg;
@@ -756,6 +791,13 @@ void JitArm64::FakeLKExit(u32 exit_address_after_return, ARM64Reg exit_address_a
     }
 
     auto code_reg = gpr.GetScopedReg();
+    // Past the budget no frame is made: the return goes through the dispatcher.
+    if (m_check_blr_stack)
+    {
+      arm64_fixup_branch_t in_budget = CheckBLRStack(common_arm64_encode_reg_to_64(code_reg));
+      too_deep = common_arm64_b(&m_code.emit);
+      common_arm64_set_jump_target(&m_code.emit, in_budget);
+    }
     constexpr s32 adr_offset = sizeof(u32) * 3;
     host_address_after_return = common_arm64_get_code_ptr(&m_code.emit) + adr_offset;
     common_arm64_adr(&m_code.emit, common_arm64_encode_reg_to_64(code_reg), adr_offset);
@@ -802,6 +844,8 @@ void JitArm64::FakeLKExit(u32 exit_address_after_return, ARM64Reg exit_address_a
     SwitchToNearCode();
 
   common_arm64_set_jump_target(&m_code.emit, skip_exit);
+  if (m_check_blr_stack)
+    common_arm64_set_jump_target(&m_code.emit, too_deep);
 }
 
 void JitArm64::WriteBLRExit(ARM64Reg dest)
@@ -961,24 +1005,18 @@ void JitArm64::DumpCode(const u8* start, const u8* end)
 
 void JitArm64::Run()
 {
-  ProtectStack();
   jiti_update_membase(m_system.GetJitInterface());
 
   CompiledCode pExecAddr = (CompiledCode)enter_code;
   pExecAddr();
-
-  UnprotectStack();
 }
 
 void JitArm64::SingleStep()
 {
-  ProtectStack();
   jiti_update_membase(m_system.GetJitInterface());
 
   CompiledCode pExecAddr = (CompiledCode)enter_code;
   pExecAddr();
-
-  UnprotectStack();
 }
 
 void JitArm64::Jit(u32 em_address)
@@ -988,8 +1026,6 @@ void JitArm64::Jit(u32 em_address)
 
 void JitArm64::Jit(u32 em_address, bool clear_cache_and_retry_on_failure)
 {
-  CleanUpAfterStackFault();
-
   if (SConfig::GetInstance().bJITNoBlockCache)
     ClearCache();
   FreeRanges();

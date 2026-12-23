@@ -159,16 +159,6 @@ void jiti_restore_fastmem_accesses(jit_interface_t* jiti)
     jiti->jit->RestoreFastmemAccesses();
 }
 
-bool jiti_handle_stack_fault(jit_interface_t* jiti)
-{
-  if (!jiti->jit)
-  {
-    return false;
-  }
-
-  return jiti->jit->HandleStackFault();
-}
-
 void jiti_clear_cache(jit_interface_t* jiti)
 {
   if (jiti->jit)

@@ -57,7 +57,6 @@ void *common_allocate_memory_pages(size_t size);
 bool common_free_memory_pages(void *ptr, size_t size);
 void *common_allocate_aligned_memory(size_t size, size_t alignment);
 void common_free_aligned_memory(void *ptr);
-bool common_read_protect_memory(void *ptr, size_t size);
 bool common_write_protect_memory(void *ptr, size_t size, bool allow_execute);
 bool common_unwrite_protect_memory(void *ptr, size_t size, bool allow_execute);
 size_t common_mem_physical(void);
