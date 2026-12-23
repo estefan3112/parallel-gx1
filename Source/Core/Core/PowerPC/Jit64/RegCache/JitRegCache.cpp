@@ -11,7 +11,7 @@
 #include <utility>
 
 #include "Common/Assert.h"
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/x64Emitter.h"
 #include "Core/PowerPC/Jit64/Jit.h"
@@ -297,12 +297,12 @@ const X64Reg* RegCache::GetAllocationOrder(size_t* count) const
   return RC_CALL_CONST(GetAllocationOrder(count));
 }
 
-BitSet32 RegCache::GetRegUtilization() const
+u32 RegCache::GetRegUtilization() const
 {
   return RC_CALL_CONST(GetRegUtilization());
 }
 
-BitSet32 RegCache::CountRegsIn(preg_t preg, u32 lookahead) const
+u32 RegCache::CountRegsIn(preg_t preg, u32 lookahead) const
 {
   return RC_CALL_CONST(CountRegsIn(preg, lookahead));
 }
@@ -387,12 +387,13 @@ RCForkGuard RegCache::Fork()
   return RCForkGuard{*this};
 }
 
-void RegCache::Discard(BitSet32 pregs)
+void RegCache::Discard(u32 pregs)
 {
   DEBUG_ASSERT_MSG(DYNA_REC, !IsAnyXRegLocked(), "Someone forgot to unlock a X64 reg");
 
-  for (preg_t i : pregs)
+  for (u32 left = pregs; left != 0; left &= left - 1)
   {
+    const preg_t i = compat_ctz(left);
     ASSERT_MSG(DYNA_REC, !m_regs[i].IsLocked(),
                "Someone forgot to unlock PPC reg %" PRIu64 " (X64 reg %u).", (u64)i,
                std::to_underlying(RX(i)));
@@ -403,13 +404,13 @@ void RegCache::Discard(BitSet32 pregs)
   }
 }
 
-void RegCache::Flush(BitSet32 pregs, FlushMode mode,
-                     IgnoreDiscardedRegisters ignore_discarded_registers)
+void RegCache::Flush(u32 pregs, FlushMode mode, IgnoreDiscardedRegisters ignore_discarded_registers)
 {
   DEBUG_ASSERT_MSG(DYNA_REC, !IsAnyXRegLocked(), "Someone forgot to unlock a X64 reg");
 
-  for (preg_t i : pregs)
+  for (u32 left = pregs; left != 0; left &= left - 1)
   {
+    const preg_t i = compat_ctz(left);
     ASSERT_MSG(DYNA_REC, mode != FlushMode::Full || !m_regs[i].IsLocked(),
                "Someone forgot to unlock PPC reg %" PRIu64 " (X64 reg %u).", (u64)i,
                std::to_underlying(RX(i)));
@@ -420,10 +421,11 @@ void RegCache::Flush(BitSet32 pregs, FlushMode mode,
   }
 }
 
-void RegCache::Reset(BitSet32 pregs)
+void RegCache::Reset(u32 pregs)
 {
-  for (preg_t i : pregs)
+  for (u32 left = pregs; left != 0; left &= left - 1)
   {
+    const preg_t i = compat_ctz(left);
     ASSERT_MSG(DYNA_REC, !m_regs[i].IsInHostRegister(),
                "Attempted to reset a loaded register (did you mean to flush it?)");
     m_regs[i].SetFlushed(false);
@@ -460,10 +462,11 @@ bool RegCache::IsAllUnlocked() const
   return !IsAnyXRegLocked() && !IsAnyConstraintActive();
 }
 
-void RegCache::PreloadRegisters(BitSet32 to_preload)
+void RegCache::PreloadRegisters(u32 to_preload)
 {
-  for (preg_t preg : to_preload)
+  for (u32 left = to_preload; left != 0; left &= left - 1)
   {
+    const preg_t preg = compat_ctz(left);
     if (NumFreeRegisters() < 2)
       return;
     if (!IsImm(preg))
@@ -471,13 +474,13 @@ void RegCache::PreloadRegisters(BitSet32 to_preload)
   }
 }
 
-BitSet32 RegCache::RegistersInUse() const
+u32 RegCache::RegistersInUse() const
 {
-  BitSet32 result;
+  u32 result = 0;
   for (size_t i = 0; i < NUM_XREGS; i++)
   {
     if (!m_xregs[i].IsFree())
-      result[i] = true;
+      result |= COMMON_BIT(i);
   }
   return result;
 }
@@ -628,14 +631,14 @@ float RegCache::ScoreRegister(X64Reg xreg) const
 
   // If the register isn't actually needed in a physical register for a later instruction,
   // writing it back to the register file isn't quite as bad.
-  if (GetRegUtilization()[preg])
+  if (GetRegUtilization() & COMMON_BIT(preg))
   {
     // Don't look too far ahead; we don't want to have quadratic compilation times for
     // enormous block sizes!
     // This actually improves register allocation a tiny bit; I'm not sure why.
     u32 lookahead = std::min(m_jit.js.instructionsLeft, 64);
     // Count how many other registers are going to be used before we need this one again.
-    u32 regs_in_count = CountRegsIn(preg, lookahead).Count();
+    u32 regs_in_count = common_popcount32(CountRegsIn(preg, lookahead));
     // Totally ad-hoc heuristic to bias based on how many other registers we'll need
     // before this one gets used again.
     score += 1 + 2 * (5 - log2f(1 + (float)regs_in_count));

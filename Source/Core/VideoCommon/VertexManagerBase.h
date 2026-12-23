@@ -5,7 +5,7 @@
 
 #include <memory>
 
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/MathUtil.h"
 #include "VideoCommon/CPUCull.h"
@@ -193,7 +193,7 @@ protected:
   void CalculateZSlope(NativeVertexFormat* format);
   void CalculateNormals(NativeVertexFormat* format);
 
-  BitSet32 UsedTextures() const;
+  u32 UsedTextures() const;
 
   u8* m_cur_buffer_pointer = nullptr;
   u8* m_base_buffer_pointer = nullptr;

@@ -15,8 +15,8 @@
 // The store of src_reg to a MMIO register: nothing, a store to the register's backing memory,
 // or a call to its write function. W1 and W30 are the caller's to give.
 template <typename T, typename M>
-static void MMIOWrite(Core::System* system, arm64_emitter_t* emit, BitSet32 gprs_in_use,
-                      BitSet32 fprs_in_use, ARM64Reg src_reg, u32 address, const M& m)
+static void MMIOWrite(Core::System* system, arm64_emitter_t* emit, u32 gprs_in_use, u32 fprs_in_use,
+                      ARM64Reg src_reg, u32 address, const M& m)
 {
   const int sbits = 8 * sizeof(T);
 
@@ -51,15 +51,15 @@ static void MMIOWrite(Core::System* system, arm64_emitter_t* emit, BitSet32 gprs
   }
   default:
   {
-    common_arm64_abi_push_registers(emit, gprs_in_use.m_val);
-    common_arm64_fp_abi_push_registers(emit, fprs_in_use.m_val, ARM64_REG_X30);
+    common_arm64_abi_push_registers(emit, gprs_in_use);
+    common_arm64_fp_abi_push_registers(emit, fprs_in_use, ARM64_REG_X30);
 
     common_arm64_abi_call_function4(emit, (const void*)m.fn, common_arm64_arg_ptr(system),
                                     common_arm64_arg_imm64(m.ctx), common_arm64_arg_imm32(address),
                                     common_arm64_arg_reg(src_reg));
 
-    common_arm64_fp_abi_pop_registers(emit, fprs_in_use.m_val, ARM64_REG_X30);
-    common_arm64_abi_pop_registers(emit, gprs_in_use.m_val, 0);
+    common_arm64_fp_abi_pop_registers(emit, fprs_in_use, ARM64_REG_X30);
+    common_arm64_abi_pop_registers(emit, gprs_in_use, 0);
     return;
   }
   }
@@ -68,9 +68,8 @@ static void MMIOWrite(Core::System* system, arm64_emitter_t* emit, BitSet32 gprs
 // The load from a MMIO register into dst_reg, extended to 32 bits: a constant, a load from the
 // register's backing memory, or a call to its read function. W30 is the caller's to give.
 template <typename T, typename M>
-static void MMIORead(Core::System* system, arm64_emitter_t* emit, BitSet32 gprs_in_use,
-                     BitSet32 fprs_in_use, ARM64Reg dst_reg, u32 address, bool sign_extend,
-                     const M& m)
+static void MMIORead(Core::System* system, arm64_emitter_t* emit, u32 gprs_in_use, u32 fprs_in_use,
+                     ARM64Reg dst_reg, u32 address, bool sign_extend, const M& m)
 {
   const int sbits = 8 * sizeof(T);
 
@@ -119,8 +118,8 @@ static void MMIORead(Core::System* system, arm64_emitter_t* emit, BitSet32 gprs_
   }
   default:
   {
-    common_arm64_abi_push_registers(emit, gprs_in_use.m_val);
-    common_arm64_fp_abi_push_registers(emit, fprs_in_use.m_val, ARM64_REG_X30);
+    common_arm64_abi_push_registers(emit, gprs_in_use);
+    common_arm64_fp_abi_push_registers(emit, fprs_in_use, ARM64_REG_X30);
 
     common_arm64_abi_call_function3(emit, (const void*)m.fn, common_arm64_arg_ptr(system),
                                     common_arm64_arg_imm64(m.ctx), common_arm64_arg_imm32(address));
@@ -130,8 +129,8 @@ static void MMIORead(Core::System* system, arm64_emitter_t* emit, BitSet32 gprs_
     else
       common_arm64_ubfm(emit, dst_reg, ARM64_REG_W0, 0, sbits - 1);
 
-    common_arm64_fp_abi_pop_registers(emit, fprs_in_use.m_val, ARM64_REG_X30);
-    common_arm64_abi_pop_registers(emit, gprs_in_use.m_val, 0);
+    common_arm64_fp_abi_pop_registers(emit, fprs_in_use, ARM64_REG_X30);
+    common_arm64_abi_pop_registers(emit, gprs_in_use, 0);
     return;
   }
   }
@@ -242,8 +241,7 @@ ARM64Reg ByteswapBeforeStore(arm64_emitter_t* emit, ARM64Reg tmp_reg, ARM64Reg s
 }
 
 void MMIOLoadToReg(Core::System& system, mmio_mapping_t* mmio, arm64_emitter_t* emit,
-                   BitSet32 gprs_in_use, BitSet32 fprs_in_use, ARM64Reg dst_reg, u32 address,
-                   u32 flags)
+                   u32 gprs_in_use, u32 fprs_in_use, ARM64Reg dst_reg, u32 address, u32 flags)
 {
   ASSERT(!(flags & BackPatchInfo::FLAG_FLOAT));
 
@@ -262,8 +260,7 @@ void MMIOLoadToReg(Core::System& system, mmio_mapping_t* mmio, arm64_emitter_t* 
 }
 
 void MMIOWriteRegToAddr(Core::System& system, mmio_mapping_t* mmio, arm64_emitter_t* emit,
-                        BitSet32 gprs_in_use, BitSet32 fprs_in_use, ARM64Reg src_reg, u32 address,
-                        u32 flags)
+                        u32 gprs_in_use, u32 fprs_in_use, ARM64Reg src_reg, u32 address, u32 flags)
 {
   ASSERT(!(flags & BackPatchInfo::FLAG_FLOAT));
 

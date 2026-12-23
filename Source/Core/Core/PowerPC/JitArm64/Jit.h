@@ -270,8 +270,8 @@ protected:
   // - If !emitting_routine && mode != AlwaysFastAccess && jo.memcheck, X30 must not
   //   contain a guest register.
   void EmitBackpatchRoutine(u32 flags, MemAccessMode mode, ARM64Reg RS, ARM64Reg addr,
-                            BitSet32 gprs_to_push = BitSet32(0),
-                            BitSet32 fprs_to_push = BitSet32(0), bool emitting_routine = false);
+                            u32 gprs_to_push = 0, u32 fprs_to_push = 0,
+                            bool emitting_routine = false);
 
   // temp_gpr must be a valid register, but temp_fpr can be INVALID_REG.
   void FlushPPCStateBeforeSlowAccess(ARM64Reg temp_gpr);

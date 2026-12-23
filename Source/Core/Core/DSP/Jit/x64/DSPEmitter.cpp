@@ -8,7 +8,7 @@
 #include <cstring>
 
 #include "Common/Assert.h"
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
@@ -487,8 +487,8 @@ void DSPEmitter::CompileDispatcher()
 {
   m_enter_dispatcher = common_x64_align_code16(&m_code.emit);
   // We don't use floating point (high 16 bits).
-  BitSet32 registers_used = BitSet32(ABI_ALL_CALLEE_SAVED & 0xffff);
-  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registers_used.m_val, 8, 0);
+  u32 registers_used = ABI_ALL_CALLEE_SAVED & 0xffff;
+  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registers_used, 8, 0);
 
   common_x64_mov(&m_code.emit, 64, common_x64_r(R15), common_x64_imm_ptr(&m_dsp_core.DSPState()));
 
@@ -525,7 +525,7 @@ void DSPEmitter::CompileDispatcher()
     common_x64_set_jump_target(&m_code.emit, exceptionExit);
   }
   // MOV(32, M(&cyclesLeft), Imm32(0));
-  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registers_used.m_val, 8, 0);
+  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registers_used, 8, 0);
   common_x64_ret(&m_code.emit);
 }
 

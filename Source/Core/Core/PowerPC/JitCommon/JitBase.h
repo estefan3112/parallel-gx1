@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "Common/AddressSet.h"
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/ConfigInfo.h"
 #if defined(_M_X86_64)
@@ -99,7 +99,7 @@ protected:
 #endif
 
     bool assumeNoPairedQuantize;
-    BitSet8 constantGqrValid;
+    u8 constantGqrValid = 0;
     u32 constantGqr[8];
     bool firstFPInstructionFound;
     bool isLastInstruction;
@@ -116,7 +116,7 @@ protected:
     PPCAnalyst::BlockRegStats gpa;
     PPCAnalyst::BlockRegStats fpa;
     PPCAnalyst::CodeOp* op;
-    BitSet32 fpr_is_store_safe;
+    u32 fpr_is_store_safe = 0;
 
     JitBlock* curBlock;
 

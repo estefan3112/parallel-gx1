@@ -84,7 +84,7 @@ void JitArm64::fp_arith(UGeckoInstruction inst)
   const bool output_is_single = inst.OPCD == 59;
   const bool nonfused_requested = fma && !Config::Get(Config::SESSION_USE_FMA);
   const bool error_free_transformation_requested = fma && m_accurate_fmadds;
-  const bool round_c = use_c && output_is_single && !js.op->fprIsSingle[c];
+  const bool round_c = use_c && output_is_single && !(js.op->fprIsSingle & COMMON_BIT(c));
 
   const auto inputs_are_singles_func = [&] {
     return fpr.IsSingle(a, true) && (!use_b || fpr.IsSingle(b, true)) &&
@@ -467,7 +467,7 @@ void JitArm64::frspx(UGeckoInstruction inst)
   const u32 d = inst.FD;
 
   const bool single = fpr.IsSingle(b, true);
-  if (single && js.fpr_is_store_safe[b])
+  if (single && (js.fpr_is_store_safe & COMMON_BIT(b)))
   {
     // Source is already in single precision, so no need to do anything but to copy to PSR1.
     const ARM64Reg VB = fpr.R(b, RegType::LowerPairSingle);
@@ -511,8 +511,8 @@ void JitArm64::FloatCompare(UGeckoInstruction inst, bool upper)
   // which does not progress past the title screen if a denormal single compares equal to zero.
   // Workaround: Perform the comparison using a double operation instead. This ensures that denormal
   // singles behave correctly in comparisons, but we still have a problem with denormal doubles.
-  const bool input_ftz_workaround =
-      !cpu_info.bAFP && (!js.fpr_is_store_safe[a] || !js.fpr_is_store_safe[b]);
+  const bool input_ftz_workaround = !cpu_info.bAFP && (!(js.fpr_is_store_safe & COMMON_BIT(a)) ||
+                                                       !(js.fpr_is_store_safe & COMMON_BIT(b)));
 
   const bool singles = fpr.IsSingle(a, !upper) && fpr.IsSingle(b, !upper) && !input_ftz_workaround;
   const RegType lower_type = singles ? RegType::LowerPairSingle : RegType::LowerPair;
@@ -522,8 +522,8 @@ void JitArm64::FloatCompare(UGeckoInstruction inst, bool upper)
   const auto paired_reg_encoder =
       singles ? common_arm64_encode_reg_to_double : common_arm64_encode_reg_to_quad;
 
-  const bool upper_a = upper && !js.op->fprIsDuplicated[a];
-  const bool upper_b = upper && !js.op->fprIsDuplicated[b];
+  const bool upper_a = upper && !(js.op->fprIsDuplicated & COMMON_BIT(a));
+  const bool upper_b = upper && !(js.op->fprIsDuplicated & COMMON_BIT(b));
   ARM64Reg VA = reg_encoder(fpr.R(a, upper_a ? upper_type : lower_type));
   ARM64Reg VB = reg_encoder(fpr.R(b, upper_b ? upper_type : lower_type));
 
@@ -786,7 +786,8 @@ void JitArm64::frsqrtex(UGeckoInstruction inst)
 
 void JitArm64::ConvertDoubleToSingleLower(size_t guest_reg, ARM64Reg dest_reg, ARM64Reg src_reg)
 {
-  if (js.fpr_is_store_safe[guest_reg] && js.op->fprIsSingle[guest_reg])
+  if ((js.fpr_is_store_safe & COMMON_BIT(guest_reg)) &&
+      (js.op->fprIsSingle & COMMON_BIT(guest_reg)))
   {
     common_arm64_fp_fcvt(&m_code.emit, 32, 64, common_arm64_encode_reg_to_double(dest_reg),
                          common_arm64_encode_reg_to_double(src_reg));
@@ -795,8 +796,9 @@ void JitArm64::ConvertDoubleToSingleLower(size_t guest_reg, ARM64Reg dest_reg, A
 
   FlushCarry();
 
-  const BitSet32 gpr_saved = gpr.GetCallerSavedUsed() & BitSet32{0, 1, 2, 3, 30};
-  common_arm64_abi_push_registers(&m_code.emit, gpr_saved.m_val);
+  const u32 gpr_saved = gpr.GetCallerSavedUsed() & (COMMON_BIT(0) | COMMON_BIT(1) | COMMON_BIT(2) |
+                                                    COMMON_BIT(3) | COMMON_BIT(30));
+  common_arm64_abi_push_registers(&m_code.emit, gpr_saved);
 
   common_arm64_fp_fmov(&m_code.emit, ARM64_REG_X0, common_arm64_encode_reg_to_double(src_reg),
                        false);
@@ -804,12 +806,13 @@ void JitArm64::ConvertDoubleToSingleLower(size_t guest_reg, ARM64Reg dest_reg, A
   common_arm64_fp_fmov(&m_code.emit, common_arm64_encode_reg_to_single(dest_reg), ARM64_REG_W1,
                        false);
 
-  common_arm64_abi_pop_registers(&m_code.emit, gpr_saved.m_val, 0);
+  common_arm64_abi_pop_registers(&m_code.emit, gpr_saved, 0);
 }
 
 void JitArm64::ConvertDoubleToSinglePair(size_t guest_reg, ARM64Reg dest_reg, ARM64Reg src_reg)
 {
-  if (js.fpr_is_store_safe[guest_reg] && js.op->fprIsSingle[guest_reg])
+  if ((js.fpr_is_store_safe & COMMON_BIT(guest_reg)) &&
+      (js.op->fprIsSingle & COMMON_BIT(guest_reg)))
   {
     common_arm64_fp_fcvtn(&m_code.emit, 32, common_arm64_encode_reg_to_double(dest_reg),
                           common_arm64_encode_reg_to_double(src_reg));
@@ -818,8 +821,9 @@ void JitArm64::ConvertDoubleToSinglePair(size_t guest_reg, ARM64Reg dest_reg, AR
 
   FlushCarry();
 
-  const BitSet32 gpr_saved = gpr.GetCallerSavedUsed() & BitSet32{0, 1, 2, 3, 30};
-  common_arm64_abi_push_registers(&m_code.emit, gpr_saved.m_val);
+  const u32 gpr_saved = gpr.GetCallerSavedUsed() & (COMMON_BIT(0) | COMMON_BIT(1) | COMMON_BIT(2) |
+                                                    COMMON_BIT(3) | COMMON_BIT(30));
+  common_arm64_abi_push_registers(&m_code.emit, gpr_saved);
 
   common_arm64_fp_fmov(&m_code.emit, ARM64_REG_X0, common_arm64_encode_reg_to_double(src_reg),
                        false);
@@ -830,7 +834,7 @@ void JitArm64::ConvertDoubleToSinglePair(size_t guest_reg, ARM64Reg dest_reg, AR
   common_arm64_bl_to(&m_code.emit, cdts);
   common_arm64_fp_ins(&m_code.emit, 32, dest_reg, 1, ARM64_REG_W1);
 
-  common_arm64_abi_pop_registers(&m_code.emit, gpr_saved.m_val, 0);
+  common_arm64_abi_pop_registers(&m_code.emit, gpr_saved, 0);
 }
 
 void JitArm64::ConvertSingleToDoubleLower(size_t guest_reg, ARM64Reg dest_reg, ARM64Reg src_reg,
@@ -838,7 +842,7 @@ void JitArm64::ConvertSingleToDoubleLower(size_t guest_reg, ARM64Reg dest_reg, A
 {
   ASSERT(scratch_reg != src_reg);
 
-  if (js.fpr_is_store_safe[guest_reg])
+  if (js.fpr_is_store_safe & COMMON_BIT(guest_reg))
   {
     common_arm64_fp_fcvt(&m_code.emit, 64, 32, common_arm64_encode_reg_to_double(dest_reg),
                          common_arm64_encode_reg_to_double(src_reg));
@@ -871,8 +875,9 @@ void JitArm64::ConvertSingleToDoubleLower(size_t guest_reg, ARM64Reg dest_reg, A
 
   // If no (or if we don't have a scratch register), call the bit-exact routine
 
-  const BitSet32 gpr_saved = gpr.GetCallerSavedUsed() & BitSet32{0, 1, 2, 3, 4, 30};
-  common_arm64_abi_push_registers(&m_code.emit, gpr_saved.m_val);
+  const u32 gpr_saved = gpr.GetCallerSavedUsed() & (COMMON_BIT(0) | COMMON_BIT(1) | COMMON_BIT(2) |
+                                                    COMMON_BIT(3) | COMMON_BIT(4) | COMMON_BIT(30));
+  common_arm64_abi_push_registers(&m_code.emit, gpr_saved);
 
   common_arm64_fp_fmov(&m_code.emit, ARM64_REG_W0, common_arm64_encode_reg_to_single(src_reg),
                        false);
@@ -880,7 +885,7 @@ void JitArm64::ConvertSingleToDoubleLower(size_t guest_reg, ARM64Reg dest_reg, A
   common_arm64_fp_fmov(&m_code.emit, common_arm64_encode_reg_to_double(dest_reg), ARM64_REG_X1,
                        false);
 
-  common_arm64_abi_pop_registers(&m_code.emit, gpr_saved.m_val, 0);
+  common_arm64_abi_pop_registers(&m_code.emit, gpr_saved, 0);
 
   // If yes, do a fast conversion with FCVT
 
@@ -905,7 +910,7 @@ void JitArm64::ConvertSingleToDoublePair(size_t guest_reg, ARM64Reg dest_reg, AR
 {
   ASSERT(scratch_reg != src_reg);
 
-  if (js.fpr_is_store_safe[guest_reg])
+  if (js.fpr_is_store_safe & COMMON_BIT(guest_reg))
   {
     common_arm64_fp_fcvtl(&m_code.emit, 64, common_arm64_encode_reg_to_double(dest_reg),
                           common_arm64_encode_reg_to_double(src_reg));
@@ -951,8 +956,9 @@ void JitArm64::ConvertSingleToDoublePair(size_t guest_reg, ARM64Reg dest_reg, AR
 
   // If no (or if we don't have a scratch register), call the bit-exact routine
 
-  const BitSet32 gpr_saved = gpr.GetCallerSavedUsed() & BitSet32{0, 1, 2, 3, 4, 30};
-  common_arm64_abi_push_registers(&m_code.emit, gpr_saved.m_val);
+  const u32 gpr_saved = gpr.GetCallerSavedUsed() & (COMMON_BIT(0) | COMMON_BIT(1) | COMMON_BIT(2) |
+                                                    COMMON_BIT(3) | COMMON_BIT(4) | COMMON_BIT(30));
+  common_arm64_abi_push_registers(&m_code.emit, gpr_saved);
 
   common_arm64_fp_fmov(&m_code.emit, ARM64_REG_W0, common_arm64_encode_reg_to_single(src_reg),
                        false);
@@ -963,7 +969,7 @@ void JitArm64::ConvertSingleToDoublePair(size_t guest_reg, ARM64Reg dest_reg, AR
   common_arm64_bl_to(&m_code.emit, cstd);
   common_arm64_fp_ins(&m_code.emit, 64, dest_reg, 1, ARM64_REG_X1);
 
-  common_arm64_abi_pop_registers(&m_code.emit, gpr_saved.m_val, 0);
+  common_arm64_abi_pop_registers(&m_code.emit, gpr_saved, 0);
 
   // If yes, do a fast conversion with FCVTL
 
@@ -984,5 +990,5 @@ void JitArm64::ConvertSingleToDoublePair(size_t guest_reg, ARM64Reg dest_reg, AR
 
 bool JitArm64::IsFPRStoreSafe(size_t guest_reg) const
 {
-  return js.fpr_is_store_safe[guest_reg];
+  return (js.fpr_is_store_safe & COMMON_BIT(guest_reg));
 }

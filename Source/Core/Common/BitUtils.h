@@ -8,6 +8,12 @@
 
 #include <boolean.h>
 #include <retro_inline.h>
+#include <compat/intrinsics.h>
+
+/* Bit n of a set of up to 32. The set bits, lowest first:
+ *    for (left = set; left != 0; left &= left - 1)
+ *       n = compat_ctz(left); */
+#define COMMON_BIT(n) (1u << (n))
 
 /* Whether mask is of the form 0b00...0011...11, all zeros and all ones
  * included */
@@ -22,6 +28,20 @@ static INLINE void common_set_bit(uint8_t *bits, unsigned bit, bool set)
       *bits = (uint8_t)(*bits | (1u << bit));
    else
       *bits = (uint8_t)(*bits & ~(1u << bit));
+}
+
+/* bits with bit n set or clear */
+static INLINE uint32_t common_with_bit(uint32_t bits, unsigned n, bool set)
+{
+   return (bits & ~COMMON_BIT(n)) | ((uint32_t)(set ? 1 : 0) << n);
+}
+
+static INLINE unsigned common_popcount32(uint32_t bits)
+{
+   bits = bits - ((bits >> 1) & 0x55555555u);
+   bits = (bits & 0x33333333u) + ((bits >> 2) & 0x33333333u);
+   bits = (bits + (bits >> 4)) & 0x0f0f0f0fu;
+   return (bits * 0x01010101u) >> 24;
 }
 
 /* An N-bit value made one of N + bits, the new low bits all its lowest:

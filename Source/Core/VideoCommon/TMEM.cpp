@@ -244,10 +244,11 @@ bool TextureUnitState::Overlaps(const TextureUnitState& other) const
 }
 
 // Scans though active texture units checks for overlaps.
-void FinalizeBinds(BitSet32 used_textures)
+void FinalizeBinds(u32 used_textures)
 {
-  for (u32 i : used_textures)
+  for (u32 left = used_textures; left != 0; left &= left - 1)
   {
+    const u32 i = compat_ctz(left);
     if (s_unit[i].even.Overlaps(s_unit[i].odd))
     {  // Self-overlap
       s_unit[i].state = TextureUnitState::State::VALID;

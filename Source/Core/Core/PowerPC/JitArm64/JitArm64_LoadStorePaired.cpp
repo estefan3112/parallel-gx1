@@ -4,7 +4,7 @@
 #include "Core/PowerPC/JitArm64/Jit.h"
 
 #include "Common/Arm64Emitter.h"
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/StringUtil.h"
 
@@ -78,17 +78,17 @@ void JitArm64::psq_lXX(UGeckoInstruction inst)
 
   if (js.assumeNoPairedQuantize)
   {
-    BitSet32 gprs_in_use = gpr.GetCallerSavedUsed();
-    BitSet32 fprs_in_use = fpr.GetCallerSavedUsed();
+    u32 gprs_in_use = gpr.GetCallerSavedUsed();
+    u32 fprs_in_use = fpr.GetCallerSavedUsed();
 
     // Wipe the registers we are using as temporaries
     if (!update || early_update)
-      gprs_in_use[common_arm64_decode_reg(ARM64_REG_W1)] = false;
+      gprs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W1));
     if (jo.memcheck || !jo.fastmem)
-      gprs_in_use[common_arm64_decode_reg(ARM64_REG_W0)] = false;
-    fprs_in_use[common_arm64_decode_reg(ARM64_REG_Q0)] = false;
+      gprs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W0));
+    fprs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_Q0));
     if (!jo.memcheck)
-      fprs_in_use[common_arm64_decode_reg(VS)] = false;
+      fprs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(VS));
 
     u32 flags = BackPatchInfo::FLAG_LOAD | BackPatchInfo::FLAG_FLOAT | BackPatchInfo::FLAG_SIZE_32;
     if (!w)
@@ -242,15 +242,15 @@ void JitArm64::psq_stXX(UGeckoInstruction inst)
 
   if (js.assumeNoPairedQuantize)
   {
-    BitSet32 gprs_in_use = gpr.GetCallerSavedUsed();
-    BitSet32 fprs_in_use = fpr.GetCallerSavedUsed();
+    u32 gprs_in_use = gpr.GetCallerSavedUsed();
+    u32 fprs_in_use = fpr.GetCallerSavedUsed();
 
     // Wipe the registers we are using as temporaries
-    gprs_in_use[common_arm64_decode_reg(ARM64_REG_W1)] = false;
+    gprs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W1));
     if (!update || early_update)
-      gprs_in_use[common_arm64_decode_reg(ARM64_REG_W2)] = false;
+      gprs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W2));
     if (!jo.fastmem)
-      gprs_in_use[common_arm64_decode_reg(ARM64_REG_W0)] = false;
+      gprs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W0));
 
     u32 flags = BackPatchInfo::FLAG_STORE | BackPatchInfo::FLAG_FLOAT | BackPatchInfo::FLAG_SIZE_32;
     if (!w)

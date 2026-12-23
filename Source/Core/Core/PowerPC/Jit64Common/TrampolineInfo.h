@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/x64Emitter.h"
 
@@ -40,7 +40,7 @@ struct TrampolineInfo final
   u32 pc = 0;
 
   // Saved because we need these to make the ABI call in the trampoline
-  BitSet32 registersInUse{};
+  u32 registersInUse = 0;
 
   // The MOV operation
   X64Reg nonAtomicSwapStoreSrc{};

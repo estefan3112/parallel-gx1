@@ -1574,14 +1574,14 @@ SamplerState TextureCacheBase::GetSamplerState(u32 index, float custom_tex_scale
   return state;
 }
 
-void TextureCacheBase::BindTextures(BitSet32 used_textures, const SamplerState* samplers)
+void TextureCacheBase::BindTextures(u32 used_textures, const SamplerState* samplers)
 {
   auto& system = Core::System::GetInstance();
   auto& pixel_shader_manager = system.GetPixelShaderManager();
   for (u32 i = 0; i < sizeof(m_bound_textures) / sizeof(m_bound_textures[0]); i++)
   {
     const RcTcacheEntry& tentry = m_bound_textures[i];
-    if (used_textures[i] && tentry)
+    if ((used_textures & COMMON_BIT(i)) && tentry)
     {
       g_gfx->SetTexture(i, tentry->texture);
       psm_set_tex_dims(&pixel_shader_manager, i, tentry->native_width, tentry->native_height);

@@ -6,7 +6,7 @@
 #include <algorithm>
 
 #include "Common/Arm64Emitter.h"
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 
 #include "Core/Core.h"
@@ -163,15 +163,15 @@ void JitArm64::lfXX(UGeckoInstruction inst)
     common_arm64_mov(&m_code.emit, gpr.R(a), addr_reg);
   }
 
-  BitSet32 regs_in_use = gpr.GetCallerSavedUsed();
-  BitSet32 fprs_in_use = fpr.GetCallerSavedUsed();
+  u32 regs_in_use = gpr.GetCallerSavedUsed();
+  u32 fprs_in_use = fpr.GetCallerSavedUsed();
   if (!update || early_update)
-    regs_in_use[common_arm64_decode_reg(ARM64_REG_W1)] = false;
+    regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W1));
   if (jo.memcheck || !jo.fastmem)
-    regs_in_use[common_arm64_decode_reg(ARM64_REG_W0)] = false;
-  fprs_in_use[common_arm64_decode_reg(ARM64_REG_Q0)] = false;
+    regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W0));
+  fprs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_Q0));
   if (!jo.memcheck)
-    fprs_in_use[common_arm64_decode_reg(VD)] = false;
+    fprs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(VD));
 
   if (is_immediate &&
       mmu_is_optimizable_ram_address(&m_mmu, imm_addr, BackPatchInfo::GetFlagSize(flags)))
@@ -367,14 +367,14 @@ void JitArm64::stfXX(UGeckoInstruction inst)
     common_arm64_mov(&m_code.emit, gpr.R(a), addr_reg);
   }
 
-  BitSet32 regs_in_use = gpr.GetCallerSavedUsed();
-  BitSet32 fprs_in_use = fpr.GetCallerSavedUsed();
-  regs_in_use[common_arm64_decode_reg(ARM64_REG_W1)] = false;
+  u32 regs_in_use = gpr.GetCallerSavedUsed();
+  u32 fprs_in_use = fpr.GetCallerSavedUsed();
+  regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W1));
   if (!update || early_update)
-    regs_in_use[common_arm64_decode_reg(ARM64_REG_W2)] = false;
+    regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W2));
   if (!jo.fastmem)
-    regs_in_use[common_arm64_decode_reg(ARM64_REG_W0)] = false;
-  fprs_in_use[common_arm64_decode_reg(ARM64_REG_Q0)] = false;
+    regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W0));
+  fprs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_Q0));
 
   if (is_immediate)
   {

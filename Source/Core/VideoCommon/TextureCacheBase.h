@@ -11,7 +11,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/Flag.h"
 #include "Common/MathUtil.h"
@@ -406,7 +406,7 @@ public:
                               MathUtil::Rectangle<int>* display_rect);
 
   // samplers holds one state per texture unit.
-  void BindTextures(BitSet32 used_textures, const SamplerState* samplers);
+  void BindTextures(u32 used_textures, const SamplerState* samplers);
   void CopyRenderTargetToTexture(u32 dstAddr, EFBCopyFormat dstFormat, u32 width, u32 height,
                                  u32 dstStride, bool is_depth_copy,
                                  const MathUtil::Rectangle<int>& srcRect, bool isIntensity,

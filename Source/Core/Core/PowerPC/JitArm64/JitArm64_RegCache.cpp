@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "Common/Assert.h"
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Core/PowerPC/JitArm64/Jit.h"
@@ -21,16 +21,20 @@ void Arm64RegCache::Init(JitArm64* jit)
   GetAllocationOrder();
 }
 
-void Arm64RegCache::DiscardRegisters(BitSet32 regs)
+void Arm64RegCache::DiscardRegisters(u32 regs)
 {
-  for (int i : regs)
+  for (u32 left = regs; left != 0; left &= left - 1)
+  {
+    const int i = compat_ctz(left);
     DiscardRegister(i);
+  }
 }
 
-void Arm64RegCache::ResetRegisters(BitSet32 regs)
+void Arm64RegCache::ResetRegisters(u32 regs)
 {
-  for (int i : regs)
+  for (u32 left = regs; left != 0; left &= left - 1)
   {
+    const int i = compat_ctz(left);
     OpArg& reg = m_guest_registers[i];
     ARM64Reg host_reg = reg.GetReg();
 
@@ -62,12 +66,12 @@ ARM64Reg Arm64RegCache::GetReg()
   return ARM64_REG_INVALID_REG;
 }
 
-void Arm64RegCache::UpdateLastUsed(BitSet32 regs_used)
+void Arm64RegCache::UpdateLastUsed(u32 regs_used)
 {
   for (size_t i = 0; i < m_num_guest_registers; ++i)
   {
     OpArg& reg = m_guest_registers[i];
-    if (i < 32 && regs_used[i])
+    if (i < 32 && (regs_used & COMMON_BIT(i)))
       reg.ResetLastUsed();
     else
       reg.IncrementLastUsed();
@@ -160,7 +164,7 @@ void Arm64RegCache::Flush(FlushMode mode, ARM64Reg tmp_reg,
   ARM64_RC_CALL(Flush(mode, tmp_reg, ignore_discarded_registers));
 }
 
-BitSet32 Arm64RegCache::GetCallerSavedUsed() const
+u32 Arm64RegCache::GetCallerSavedUsed() const
 {
   return m_is_fpr ? static_cast<const Arm64FPRCache*>(this)->GetCallerSavedUsed() :
                     static_cast<const Arm64GPRCache*>(this)->GetCallerSavedUsed();
@@ -302,19 +306,19 @@ void Arm64GPRCache::FlushRegister(size_t index, FlushMode mode, ARM64Reg tmp_reg
   }
 }
 
-void Arm64GPRCache::FlushRegisters(BitSet32 regs, FlushMode mode, ARM64Reg tmp_reg,
+void Arm64GPRCache::FlushRegisters(u32 regs, FlushMode mode, ARM64Reg tmp_reg,
                                    IgnoreDiscardedRegisters ignore_discarded_registers)
 {
-  for (auto iter = regs.begin(); iter != regs.end(); ++iter)
+  for (u32 left = regs; left != 0; left &= left - 1)
   {
-    const int i = *iter;
+    const int i = compat_ctz(left);
     OpArg& reg = m_guest_registers[GUEST_GPR_OFFSET + i];
     ASSERT_MSG(DYNA_REC,
                ignore_discarded_registers != IgnoreDiscardedRegisters::No || reg.IsInPPCState() ||
                    reg.IsInHostRegister() || IsImm(i),
                "Attempted to flush discarded register");
 
-    if (i + 1 < int(GUEST_GPR_COUNT) && regs[i + 1])
+    if (i + 1 < int(GUEST_GPR_COUNT) && (regs & COMMON_BIT(i + 1)))
     {
       // We've got two guest registers in a row to store
       OpArg& reg1 = m_guest_registers[GUEST_GPR_OFFSET + i];
@@ -348,7 +352,7 @@ void Arm64GPRCache::FlushRegisters(BitSet32 regs, FlushMode mode, ARM64Reg tmp_r
             reg1.SetDirty(false);
             reg2.SetDirty(false);
           }
-          ++iter;
+          left &= ~COMMON_BIT(i + 1);
           continue;
         }
       }
@@ -358,11 +362,12 @@ void Arm64GPRCache::FlushRegisters(BitSet32 regs, FlushMode mode, ARM64Reg tmp_r
   }
 }
 
-void Arm64GPRCache::FlushCRRegisters(BitSet8 regs, FlushMode mode, ARM64Reg tmp_reg,
+void Arm64GPRCache::FlushCRRegisters(u8 regs, FlushMode mode, ARM64Reg tmp_reg,
                                      IgnoreDiscardedRegisters ignore_discarded_registers)
 {
-  for (int i : regs)
+  for (u32 left = regs; left != 0; left &= left - 1)
   {
+    const int i = compat_ctz(left);
     OpArg& reg = m_guest_registers[GUEST_CR_OFFSET + i];
     ASSERT_MSG(DYNA_REC,
                ignore_discarded_registers != IgnoreDiscardedRegisters::No || reg.IsInPPCState() ||
@@ -373,16 +378,20 @@ void Arm64GPRCache::FlushCRRegisters(BitSet8 regs, FlushMode mode, ARM64Reg tmp_
   }
 }
 
-void Arm64GPRCache::DiscardCRRegisters(BitSet8 regs)
+void Arm64GPRCache::DiscardCRRegisters(u8 regs)
 {
-  for (int i : regs)
+  for (u32 left = regs; left != 0; left &= left - 1)
+  {
+    const int i = compat_ctz(left);
     DiscardRegister(GUEST_CR_OFFSET + i);
+  }
 }
 
-void Arm64GPRCache::ResetCRRegisters(BitSet8 regs)
+void Arm64GPRCache::ResetCRRegisters(u8 regs)
 {
-  for (int i : regs)
+  for (u32 left = regs; left != 0; left &= left - 1)
   {
+    const int i = compat_ctz(left);
     OpArg& reg = m_guest_registers[GUEST_CR_OFFSET + i];
     ARM64Reg host_reg = reg.GetReg();
 
@@ -395,8 +404,8 @@ void Arm64GPRCache::ResetCRRegisters(BitSet8 regs)
 void Arm64GPRCache::Flush(FlushMode mode, ARM64Reg tmp_reg,
                           IgnoreDiscardedRegisters ignore_discarded_registers)
 {
-  FlushRegisters(BitSet32(0xFFFFFFFF), mode, tmp_reg, ignore_discarded_registers);
-  FlushCRRegisters(BitSet8(0xFF), mode, tmp_reg, ignore_discarded_registers);
+  FlushRegisters(0xFFFFFFFF, mode, tmp_reg, ignore_discarded_registers);
+  FlushCRRegisters(0xFF, mode, tmp_reg, ignore_discarded_registers);
 }
 
 ARM64Reg Arm64GPRCache::BindForRead(size_t index)
@@ -530,25 +539,25 @@ void Arm64GPRCache::GetAllocationOrder()
     m_host_registers[m_num_host_registers++] = HostReg(reg);
 }
 
-BitSet32 Arm64GPRCache::GetCallerSavedUsed() const
+u32 Arm64GPRCache::GetCallerSavedUsed() const
 {
-  BitSet32 registers(0);
+  u32 registers = 0;
   for (u32 host_index = 0; host_index < m_num_host_registers; host_index++)
   {
     const HostReg& it = m_host_registers[host_index];
     if (it.IsLocked() && IsCallerSaved(it.GetReg()))
-      registers[common_arm64_decode_reg(it.GetReg())] = true;
+      registers |= COMMON_BIT(common_arm64_decode_reg(it.GetReg()));
   }
   return registers;
 }
 
-BitSet32 Arm64GPRCache::GetDirtyGPRs() const
+u32 Arm64GPRCache::GetDirtyGPRs() const
 {
-  BitSet32 registers(0);
+  u32 registers = 0;
   for (size_t i = 0; i < GUEST_GPR_COUNT; ++i)
   {
     const OpArg& arg = m_guest_registers[GUEST_GPR_OFFSET + i];
-    registers[i] = !arg.IsInPPCState();
+    registers = common_with_bit(registers, i, !arg.IsInPPCState());
   }
   return registers;
 }
@@ -1000,20 +1009,23 @@ void Arm64FPRCache::FlushRegister(size_t preg, FlushMode mode, ARM64Reg tmp_reg)
     UnlockRegister(tmp_reg);
 }
 
-void Arm64FPRCache::FlushRegisters(BitSet32 regs, FlushMode mode, ARM64Reg tmp_reg)
+void Arm64FPRCache::FlushRegisters(u32 regs, FlushMode mode, ARM64Reg tmp_reg)
 {
-  for (int j : regs)
+  for (u32 left = regs; left != 0; left &= left - 1)
+  {
+    const int j = compat_ctz(left);
     FlushRegister(j, mode, tmp_reg);
+  }
 }
 
-BitSet32 Arm64FPRCache::GetCallerSavedUsed() const
+u32 Arm64FPRCache::GetCallerSavedUsed() const
 {
-  BitSet32 registers(0);
+  u32 registers = 0;
   for (u32 host_index = 0; host_index < m_num_host_registers; host_index++)
   {
     const HostReg& it = m_host_registers[host_index];
     if (it.IsLocked() && (IsCallerSaved(it.GetReg()) || IsTopHalfUsed(it.GetReg())))
-      registers[common_arm64_decode_reg(it.GetReg())] = true;
+      registers |= COMMON_BIT(common_arm64_decode_reg(it.GetReg()));
   }
   return registers;
 }

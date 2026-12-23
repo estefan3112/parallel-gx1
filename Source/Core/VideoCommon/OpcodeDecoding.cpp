@@ -53,14 +53,14 @@ static DOLPHIN_FORCE_INLINE void opcode_cp(u8 command, u32 value, bool preproces
     }
     else if (sub_command == VCD_LO || sub_command == VCD_HI)
     {
-      VertexLoaderManager::g_main_vat_dirty = BitSet8::AllTrue(CP_NUM_VAT_REG);
+      VertexLoaderManager::g_main_vat_dirty = 0xFF;
       VertexLoaderManager::g_bases_dirty = true;
       VertexLoaderManager::g_needs_cp_xf_consistency_check = true;
     }
     else if (sub_command == CP_VAT_REG_A || sub_command == CP_VAT_REG_B ||
              sub_command == CP_VAT_REG_C)
     {
-      VertexLoaderManager::g_main_vat_dirty[command & CP_VAT_MASK] = true;
+      VertexLoaderManager::g_main_vat_dirty |= COMMON_BIT(command & CP_VAT_MASK);
       VertexLoaderManager::g_needs_cp_xf_consistency_check = true;
     }
     else if (sub_command == ARRAY_BASE)
@@ -73,12 +73,12 @@ static DOLPHIN_FORCE_INLINE void opcode_cp(u8 command, u32 value, bool preproces
   {
     if (sub_command == VCD_LO || sub_command == VCD_HI)
     {
-      VertexLoaderManager::g_preprocess_vat_dirty = BitSet8::AllTrue(CP_NUM_VAT_REG);
+      VertexLoaderManager::g_preprocess_vat_dirty = 0xFF;
     }
     else if (sub_command == CP_VAT_REG_A || sub_command == CP_VAT_REG_B ||
              sub_command == CP_VAT_REG_C)
     {
-      VertexLoaderManager::g_preprocess_vat_dirty[command & CP_VAT_MASK] = true;
+      VertexLoaderManager::g_preprocess_vat_dirty |= COMMON_BIT(command & CP_VAT_MASK);
     }
     g_preprocess_cp_state.LoadCPReg(command, value);
   }

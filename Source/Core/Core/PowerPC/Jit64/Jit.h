@@ -69,8 +69,8 @@ public:
   // Returns false if no free memory region can be found for either of the two.
   bool SetEmitterStateToFreeCodeRegion();
 
-  BitSet32 CallerSavedRegistersInUse(BitSet32 additional_registers = {}) const;
-  BitSet8 ComputeStaticGQRs(const PPCAnalyst::CodeBlock&) const;
+  u32 CallerSavedRegistersInUse(u32 additional_registers = 0) const;
+  u8 ComputeStaticGQRs(const PPCAnalyst::CodeBlock&) const;
 
   void IntializeSpeculativeConstants();
 

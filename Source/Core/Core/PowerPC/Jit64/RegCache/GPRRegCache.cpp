@@ -117,20 +117,20 @@ void GPRRegCache::SetImmediate32(preg_t preg, u32 imm_value, bool dirty)
   m_jit.GetConstantPropagation().SetGPR(preg, imm_value);
 }
 
-BitSet32 GPRRegCache::GetRegUtilization() const
+u32 GPRRegCache::GetRegUtilization() const
 {
   return m_jit.js.op->gprWillBeRead | m_jit.js.op->gprWillBeWritten;
 }
 
-BitSet32 GPRRegCache::CountRegsIn(preg_t preg, u32 lookahead) const
+u32 GPRRegCache::CountRegsIn(preg_t preg, u32 lookahead) const
 {
-  BitSet32 regs_used;
+  u32 regs_used = 0;
 
   for (u32 i = 1; i < lookahead; i++)
   {
-    BitSet32 regs_in = m_jit.js.op[i].regsIn;
+    u32 regs_in = m_jit.js.op[i].regsIn;
     regs_used |= regs_in;
-    if (regs_in[preg])
+    if (regs_in & COMMON_BIT(preg))
       return regs_used;
   }
 

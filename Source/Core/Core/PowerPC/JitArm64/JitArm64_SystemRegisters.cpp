@@ -218,15 +218,15 @@ void JitArm64::UpdateFPExceptionSummary(ARM64Reg fpscr)
 
 void JitArm64::UpdateRoundingMode()
 {
-  const BitSet32 gprs_to_save = gpr.GetCallerSavedUsed();
-  const BitSet32 fprs_to_save = fpr.GetCallerSavedUsed();
+  const u32 gprs_to_save = gpr.GetCallerSavedUsed();
+  const u32 fprs_to_save = fpr.GetCallerSavedUsed();
 
-  common_arm64_abi_push_registers(&m_code.emit, gprs_to_save.m_val);
-  common_arm64_fp_abi_push_registers(&m_code.emit, fprs_to_save.m_val, ARM64_REG_X8);
+  common_arm64_abi_push_registers(&m_code.emit, gprs_to_save);
+  common_arm64_fp_abi_push_registers(&m_code.emit, fprs_to_save, ARM64_REG_X8);
   common_arm64_abi_call_function1(&m_code.emit, (const void*)(&PowerPC::RoundingModeUpdated),
                                   common_arm64_arg_ptr(&m_ppc_state));
-  common_arm64_fp_abi_pop_registers(&m_code.emit, fprs_to_save.m_val, ARM64_REG_X8);
-  common_arm64_abi_pop_registers(&m_code.emit, gprs_to_save.m_val, 0);
+  common_arm64_fp_abi_pop_registers(&m_code.emit, fprs_to_save, ARM64_REG_X8);
+  common_arm64_abi_pop_registers(&m_code.emit, gprs_to_save, 0);
 }
 
 void JitArm64::mtmsr(UGeckoInstruction inst)
@@ -749,10 +749,10 @@ void JitArm64::mfcr(UGeckoInstruction inst)
 
     // To reduce register pressure, flush registers that would be flushed after this instruction
     // anyway.
-    if (js.op->crDiscardable[i])
-      gpr.DiscardCRRegisters(BitSet8{i});
-    else if (!(js.op->crWillBeRead | js.op->crWillBeWritten)[i])
-      gpr.FlushCRRegisters(BitSet8{i}, FlushMode::Full, WC);
+    if (js.op->crDiscardable & COMMON_BIT(i))
+      gpr.DiscardCRRegisters(COMMON_BIT(i));
+    else if (!((js.op->crWillBeRead | js.op->crWillBeWritten) & COMMON_BIT(i)))
+      gpr.FlushCRRegisters(COMMON_BIT(i), FlushMode::Full, WC);
   }
 }
 

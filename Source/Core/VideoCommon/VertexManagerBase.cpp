@@ -374,17 +374,17 @@ u32 VertexManagerBase::GetTexelBufferElementSize(TexelBufferFormat buffer_format
   return 1u << static_cast<u32>(buffer_format);
 }
 
-BitSet32 VertexManagerBase::UsedTextures() const
+u32 VertexManagerBase::UsedTextures() const
 {
-  BitSet32 usedtextures;
+  u32 usedtextures = 0;
   for (u32 i = 0; i < bpmem.genMode.numtevstages + 1u; ++i)
     if (bpmem.tevorders[i / 2].getEnable(i & 1))
-      usedtextures[bpmem.tevorders[i / 2].getTexMap(i & 1)] = true;
+      usedtextures |= COMMON_BIT(bpmem.tevorders[i / 2].getTexMap(i & 1));
 
   if (bpmem.genMode.numindstages > 0)
     for (unsigned int i = 0; i < bpmem.genMode.numtevstages + 1u; ++i)
       if (bpmem.tevind[i].IsActive() && bpmem.tevind[i].bt < bpmem.genMode.numindstages)
-        usedtextures[bpmem.tevindref.getTexMap(bpmem.tevind[i].bt)] = true;
+        usedtextures |= COMMON_BIT(bpmem.tevindref.getTexMap(bpmem.tevind[i].bt));
 
   return usedtextures;
 }
@@ -517,8 +517,9 @@ void VertexManagerBase::Flush()
   {
     if (!g_ActiveConfig.bGraphicMods)
     {
-      for (const u32 i : used_textures)
+      for (u32 left = used_textures; left != 0; left &= left - 1)
       {
+        const u32 i = compat_ctz(left);
         const auto cache_entry = g_texture_cache->Load(i);
         if (!cache_entry)
           continue;
@@ -531,8 +532,9 @@ void VertexManagerBase::Flush()
     }
     else
     {
-      for (const u32 i : used_textures)
+      for (u32 left = used_textures; left != 0; left &= left - 1)
       {
+        const u32 i = compat_ctz(left);
         const auto cache_entry = g_texture_cache->Load(i);
         if (cache_entry)
         {

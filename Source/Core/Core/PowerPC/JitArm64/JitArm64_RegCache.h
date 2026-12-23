@@ -170,14 +170,14 @@ public:
 
   // the GPR cache's; the FPR cache has nothing to do
   void Start(PPCAnalyst::BlockRegStats& stats);
-  void DiscardRegisters(BitSet32 regs);
-  void ResetRegisters(BitSet32 regs);
+  void DiscardRegisters(u32 regs);
+  void ResetRegisters(u32 regs);
   // Flushes the register cache in different ways depending on the mode.
   // A temporary register must be supplied when flushing GPRs with FlushMode::MaintainState,
   // but in other cases it can be set to ARM64_REG_INVALID_REG when convenient for the caller.
   void Flush(FlushMode mode, ARM64Reg tmp_reg, IgnoreDiscardedRegisters ignore_discarded_registers);
 
-  BitSet32 GetCallerSavedUsed() const;
+  u32 GetCallerSavedUsed() const;
 
   // Returns a temporary register for use
   // Requires unlocking after done
@@ -236,7 +236,7 @@ public:
   // Unlocking is implicitly handled through RAII
   inline ScopedARM64Reg GetScopedReg() { return ScopedARM64Reg(*this); }
 
-  void UpdateLastUsed(BitSet32 regs_used);
+  void UpdateLastUsed(u32 regs_used);
 
   // Get available host registers
   u32 GetUnlockedRegisterCount() const;
@@ -388,22 +388,20 @@ public:
     BindForWrite(GUEST_CR_OFFSET + preg, will_read, will_write);
   }
 
-  BitSet32 GetCallerSavedUsed() const;
+  u32 GetCallerSavedUsed() const;
 
-  BitSet32 GetDirtyGPRs() const;
+  u32 GetDirtyGPRs() const;
 
   void FlushRegisters(
-      BitSet32 regs, FlushMode flush_mode = FlushMode::Full,
-      ARM64Reg tmp_reg = ARM64_REG_INVALID_REG,
+      u32 regs, FlushMode flush_mode = FlushMode::Full, ARM64Reg tmp_reg = ARM64_REG_INVALID_REG,
       IgnoreDiscardedRegisters ignore_discarded_registers = IgnoreDiscardedRegisters::No);
 
   void FlushCRRegisters(
-      BitSet8 regs, FlushMode flush_mode = FlushMode::Full,
-      ARM64Reg tmp_reg = ARM64_REG_INVALID_REG,
+      u8 regs, FlushMode flush_mode = FlushMode::Full, ARM64Reg tmp_reg = ARM64_REG_INVALID_REG,
       IgnoreDiscardedRegisters ignore_discarded_registers = IgnoreDiscardedRegisters::No);
 
-  void DiscardCRRegisters(BitSet8 regs);
-  void ResetCRRegisters(BitSet8 regs);
+  void DiscardCRRegisters(u8 regs);
+  void ResetCRRegisters(u8 regs);
 
 protected:
   // Arm64RegCache calls these as the GPR or FPR cache it is
@@ -471,13 +469,13 @@ public:
 
   ARM64Reg RW(size_t preg, RegType format, bool set_dirty = true);
 
-  BitSet32 GetCallerSavedUsed() const;
+  u32 GetCallerSavedUsed() const;
 
   bool IsSingle(size_t preg, bool lower_only = false) const;
 
   void FixSinglePrecision(size_t preg);
 
-  void FlushRegisters(BitSet32 regs, FlushMode flush_mode = FlushMode::Full,
+  void FlushRegisters(u32 regs, FlushMode flush_mode = FlushMode::Full,
                       ARM64Reg tmp_reg = ARM64_REG_INVALID_REG);
 
 protected:

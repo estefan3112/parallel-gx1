@@ -50,7 +50,7 @@ void Jit64::psq_stXX(UGeckoInstruction inst)
   else
     common_x64_cvtpd2ps(&m_code.emit, XMM0, Rs);  // pair
 
-  const bool gqrIsConstant = js.constantGqrValid[i];
+  const bool gqrIsConstant = (js.constantGqrValid & COMMON_BIT(i)) != 0;
   if (gqrIsConstant)
   {
     const u32 gqrValue = js.constantGqr[i] & 0xffff;
@@ -136,7 +136,7 @@ void Jit64::psq_lXX(UGeckoInstruction inst)
   if (update && !jo.memcheck)
     common_x64_mov(&m_code.emit, 32, Ra, common_x64_r(RSCRATCH_EXTRA));
 
-  const bool gqrIsConstant = js.constantGqrValid[i];
+  const bool gqrIsConstant = (js.constantGqrValid & COMMON_BIT(i)) != 0;
   if (gqrIsConstant)
   {
     const u32 gqrValue = js.constantGqr[i] >> 16;

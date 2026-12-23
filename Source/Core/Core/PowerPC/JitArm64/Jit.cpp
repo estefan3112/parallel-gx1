@@ -426,8 +426,9 @@ void JitArm64::IntializeSpeculativeConstants()
   // Insert a check at the start of the block to verify that the value is actually constant.
   // This can save a lot of backpatching and optimize gather pipe writes in more places.
   const u8* fail = nullptr;
-  for (auto i : code_block.m_gpr_inputs)
+  for (u32 left = code_block.m_gpr_inputs; left != 0; left &= left - 1)
   {
+    const u32 i = compat_ctz(left);
     u32 compile_time_value = m_ppc_state.gpr[i];
     if (mmu_is_optimizable_gather_pipe_write(&m_mmu, compile_time_value) ||
         mmu_is_optimizable_gather_pipe_write(&m_mmu, compile_time_value - 0x8000) ||
@@ -1174,11 +1175,12 @@ bool JitArm64::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
 
   b->normalEntry = m_code.emit.code;
 
-  if (code_block.m_gqr_used.Count() == 1 &&
+  // one GQR and no more
+  if (code_block.m_gqr_used != 0 && !(code_block.m_gqr_used & (code_block.m_gqr_used - 1)) &&
       !address_set_contains(&js.pairedQuantizeAddresses, js.blockStart))
   {
-    int gqr = *code_block.m_gqr_used.begin();
-    if (!code_block.m_gqr_modified[gqr] && !GQR(m_ppc_state, gqr))
+    int gqr = compat_ctz(code_block.m_gqr_used);
+    if (!(code_block.m_gqr_modified & COMMON_BIT(gqr)) && !GQR(m_ppc_state, gqr))
     {
       common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, ARM64_REG_W0, PPC_REG,
                        PPCSTATE_OFF_SPR(SPR_GQR0 + gqr));
@@ -1227,9 +1229,9 @@ bool JitArm64::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
     if (op.inst.OPCD != 46 && op.inst.OPCD != 47)
       gpr.UpdateLastUsed(op.regsIn | op.regsOut);
 
-    BitSet32 fpr_used = op.fregsIn;
+    u32 fpr_used = op.fregsIn;
     if (op.fregOut >= 0)
-      fpr_used[op.fregOut] = true;
+      fpr_used |= COMMON_BIT(op.fregOut);
     fpr.UpdateLastUsed(fpr_used);
 
     if (i != 0)
@@ -1247,17 +1249,17 @@ bool JitArm64::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
         js.mustCheckFifo = false;
 
         gpr.Lock(ARM64_REG_W30);
-        BitSet32 regs_in_use = gpr.GetCallerSavedUsed();
-        BitSet32 fprs_in_use = fpr.GetCallerSavedUsed();
-        regs_in_use[common_arm64_decode_reg(ARM64_REG_W30)] = false;
+        u32 regs_in_use = gpr.GetCallerSavedUsed();
+        u32 fprs_in_use = fpr.GetCallerSavedUsed();
+        regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W30));
 
-        common_arm64_abi_push_registers(&m_code.emit, regs_in_use.m_val);
-        common_arm64_fp_abi_push_registers(&m_code.emit, fprs_in_use.m_val, ARM64_REG_X30);
+        common_arm64_abi_push_registers(&m_code.emit, regs_in_use);
+        common_arm64_fp_abi_push_registers(&m_code.emit, fprs_in_use, ARM64_REG_X30);
         common_arm64_abi_call_function1(&m_code.emit,
                                         (const void*)(&gp_fifo_fast_check_gather_pipe),
                                         common_arm64_arg_ptr(&m_system.GetGPFifo()));
-        common_arm64_fp_abi_pop_registers(&m_code.emit, fprs_in_use.m_val, ARM64_REG_X30);
-        common_arm64_abi_pop_registers(&m_code.emit, regs_in_use.m_val, 0);
+        common_arm64_fp_abi_pop_registers(&m_code.emit, fprs_in_use, ARM64_REG_X30);
+        common_arm64_abi_pop_registers(&m_code.emit, regs_in_use, 0);
 
         gpr.Unlock(ARM64_REG_W30);
         gatherPipeIntCheck = true;

@@ -35,12 +35,12 @@ void JitArm64::GenerateAsm()
   // According to the AACPS64 we need to save R19 ~ R30 and Q8 ~ Q15.
   const u32 ALL_CALLEE_SAVED = 0x7FF80000;
   const u32 ALL_CALLEE_SAVED_FPR = 0x0000FF00;
-  BitSet32 regs_to_save(ALL_CALLEE_SAVED);
-  BitSet32 regs_to_save_fpr(ALL_CALLEE_SAVED_FPR);
+  u32 regs_to_save = ALL_CALLEE_SAVED;
+  u32 regs_to_save_fpr = ALL_CALLEE_SAVED_FPR;
   enter_code = common_arm64_get_code_ptr(&m_code.emit);
 
-  common_arm64_abi_push_registers(&m_code.emit, regs_to_save.m_val);
-  common_arm64_fp_abi_push_registers(&m_code.emit, regs_to_save_fpr.m_val, ARM64_REG_X8);
+  common_arm64_abi_push_registers(&m_code.emit, regs_to_save);
+  common_arm64_fp_abi_push_registers(&m_code.emit, regs_to_save_fpr, ARM64_REG_X8);
 
   common_arm64_movp2r(&m_code.emit, PPC_REG, &m_ppc_state);
 
@@ -238,8 +238,8 @@ void JitArm64::GenerateAsm()
                    PPCSTATE_OFF(stored_stack_pointer));
   common_arm64_add_imm(&m_code.emit, ARM64_REG_SP, ARM64_REG_X8, 0, false);
 
-  common_arm64_fp_abi_pop_registers(&m_code.emit, regs_to_save_fpr.m_val, ARM64_REG_X8);
-  common_arm64_abi_pop_registers(&m_code.emit, regs_to_save.m_val, 0);
+  common_arm64_fp_abi_pop_registers(&m_code.emit, regs_to_save_fpr, ARM64_REG_X8);
+  common_arm64_abi_pop_registers(&m_code.emit, regs_to_save, 0);
   common_arm64_ret(&m_code.emit, ARM64_REG_X30);
 
   common_jit_register(enter_code, common_arm64_get_code_ptr(&m_code.emit), "JIT_Dispatcher");
@@ -665,10 +665,10 @@ void JitArm64::GenerateQuantizedLoads()
   ARM64Reg temp_reg = ARM64_REG_X0;
   ARM64Reg addr_reg = ARM64_REG_X1;
   ARM64Reg scale_reg = ARM64_REG_X2;
-  BitSet32 gprs_to_push = BitSet32(ARM64_CALLER_SAVED_GPRS) & ~BitSet32{0, 3};
+  u32 gprs_to_push = ARM64_CALLER_SAVED_GPRS & ~(COMMON_BIT(0) | COMMON_BIT(3));
   if (!jo.memcheck)
-    gprs_to_push &= ~BitSet32{1};
-  BitSet32 fprs_to_push = BitSet32(0xFFFFFFFF) & ~BitSet32{0, 1};
+    gprs_to_push &= ~COMMON_BIT(1);
+  u32 fprs_to_push = ~(COMMON_BIT(0) | COMMON_BIT(1));
 
   const u8* start = common_arm64_get_code_ptr(&m_code.emit);
   const u8* loadPairedIllegal = common_arm64_get_code_ptr(&m_code.emit);
@@ -679,8 +679,8 @@ void JitArm64::GenerateQuantizedLoads()
                           BackPatchInfo::FLAG_PAIR | BackPatchInfo::FLAG_SIZE_32;
 
     EmitBackpatchRoutine(flags, MemAccessMode::Auto, ARM64_REG_D0, addr_reg,
-                         gprs_to_push & ~BitSet32{common_arm64_decode_reg(scale_reg)}, fprs_to_push,
-                         true);
+                         gprs_to_push & ~COMMON_BIT(common_arm64_decode_reg(scale_reg)),
+                         fprs_to_push, true);
 
     common_arm64_ret(&m_code.emit, ARM64_REG_X30);
   }
@@ -769,8 +769,8 @@ void JitArm64::GenerateQuantizedLoads()
         BackPatchInfo::FLAG_LOAD | BackPatchInfo::FLAG_FLOAT | BackPatchInfo::FLAG_SIZE_32;
 
     EmitBackpatchRoutine(flags, MemAccessMode::Auto, ARM64_REG_D0, addr_reg,
-                         gprs_to_push & ~BitSet32{common_arm64_decode_reg(scale_reg)}, fprs_to_push,
-                         true);
+                         gprs_to_push & ~COMMON_BIT(common_arm64_decode_reg(scale_reg)),
+                         fprs_to_push, true);
 
     common_arm64_ret(&m_code.emit, ARM64_REG_X30);
   }
@@ -894,12 +894,12 @@ void JitArm64::GenerateQuantizedStores()
   ARM64Reg temp_reg = ARM64_REG_X0;
   ARM64Reg scale_reg = ARM64_REG_X1;
   ARM64Reg addr_reg = ARM64_REG_X2;
-  BitSet32 gprs_to_push = BitSet32(ARM64_CALLER_SAVED_GPRS) & ~BitSet32{0, 1};
+  u32 gprs_to_push = ARM64_CALLER_SAVED_GPRS & ~(COMMON_BIT(0) | COMMON_BIT(1));
   if (!jo.memcheck)
-    gprs_to_push &= ~BitSet32{2};
+    gprs_to_push &= ~COMMON_BIT(2);
   if (!jo.fastmem)
-    gprs_to_push &= ~BitSet32{3};
-  BitSet32 fprs_to_push = BitSet32(0xFFFFFFFF) & ~BitSet32{0, 1};
+    gprs_to_push &= ~COMMON_BIT(3);
+  u32 fprs_to_push = ~(COMMON_BIT(0) | COMMON_BIT(1));
 
   const u8* start = common_arm64_get_code_ptr(&m_code.emit);
   const u8* storePairedIllegal = common_arm64_get_code_ptr(&m_code.emit);

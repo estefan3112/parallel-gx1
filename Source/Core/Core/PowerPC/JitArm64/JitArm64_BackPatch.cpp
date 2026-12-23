@@ -8,7 +8,7 @@
 #include <string>
 
 #include "Common/Align.h"
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CommonFuncs.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
@@ -58,8 +58,7 @@ void JitArm64::DoBacktrace(uintptr_t access_address, SContext* ctx)
 }
 
 void JitArm64::EmitBackpatchRoutine(u32 flags, MemAccessMode mode, ARM64Reg RS, ARM64Reg addr,
-                                    BitSet32 gprs_to_push, BitSet32 fprs_to_push,
-                                    bool emitting_routine)
+                                    u32 gprs_to_push, u32 fprs_to_push, bool emitting_routine)
 {
   const u32 access_size = BackPatchInfo::GetFlagSize(flags);
 
@@ -189,24 +188,24 @@ void JitArm64::EmitBackpatchRoutine(u32 flags, MemAccessMode mode, ARM64Reg RS, 
 
     const ARM64Reg temp_gpr = ARM64_REG_W1;
     const int temp_gpr_index = common_arm64_decode_reg(temp_gpr);
-    const ARM64Reg temp_fpr = fprs_to_push[0] ? ARM64_REG_INVALID_REG : ARM64_REG_Q0;
+    const ARM64Reg temp_fpr = (fprs_to_push & COMMON_BIT(0)) ? ARM64_REG_INVALID_REG : ARM64_REG_Q0;
 
-    BitSet32 gprs_to_push_early = {};
+    u32 gprs_to_push_early = 0;
     if (memcheck)
-      gprs_to_push_early[temp_gpr_index] = true;
+      gprs_to_push_early |= COMMON_BIT(temp_gpr_index);
     if (flags & BackPatchInfo::FLAG_LOAD)
-      gprs_to_push_early[0] = true;
+      gprs_to_push_early |= COMMON_BIT(0);
 
     // If we're already pushing one register in the first PushRegisters call, we can push a
     // second one for free. Let's do so, since it might save one instruction in the second
     // PushRegisters call. (Do not do this for caller-saved registers which may be in the register
     // cache, or WriteConditionalExceptionExit won't be able to flush the register cache correctly!)
-    if ((gprs_to_push & gprs_to_push_early).Count() & 1)
-      gprs_to_push_early[30] = true;
+    if (common_popcount32(gprs_to_push & gprs_to_push_early) & 1)
+      gprs_to_push_early |= COMMON_BIT(30);
 
-    common_arm64_abi_push_registers(&m_code.emit, (gprs_to_push & gprs_to_push_early).m_val);
-    common_arm64_abi_push_registers(&m_code.emit, (gprs_to_push & ~gprs_to_push_early).m_val);
-    common_arm64_fp_abi_push_registers(&m_code.emit, fprs_to_push.m_val, ARM64_REG_X30);
+    common_arm64_abi_push_registers(&m_code.emit, gprs_to_push & gprs_to_push_early);
+    common_arm64_abi_push_registers(&m_code.emit, gprs_to_push & ~gprs_to_push_early);
+    common_arm64_fp_abi_push_registers(&m_code.emit, fprs_to_push, ARM64_REG_X30);
 
     // In the case of JitAsm routines, the state we want to store here isn't known
     // when compiling the routine, so the caller has to store it themselves.
@@ -294,12 +293,12 @@ void JitArm64::EmitBackpatchRoutine(u32 flags, MemAccessMode mode, ARM64Reg RS, 
                                         common_arm64_arg_reg(ARM64_REG_W1));
     }
 
-    common_arm64_fp_abi_pop_registers(&m_code.emit, fprs_to_push.m_val, ARM64_REG_X30);
-    common_arm64_abi_pop_registers(&m_code.emit, (gprs_to_push & ~gprs_to_push_early).m_val, 0);
+    common_arm64_fp_abi_pop_registers(&m_code.emit, fprs_to_push, ARM64_REG_X30);
+    common_arm64_abi_pop_registers(&m_code.emit, gprs_to_push & ~gprs_to_push_early, 0);
 
     if (memcheck)
     {
-      const u64 early_push_count = (gprs_to_push & gprs_to_push_early).Count();
+      const u64 early_push_count = common_popcount32(gprs_to_push & gprs_to_push_early);
       const u64 early_push_size = Common::AlignUp(early_push_count, 2) * 8;
 
       WriteConditionalExceptionExit(EXCEPTION_DSI, temp_gpr, temp_fpr, early_push_size);
@@ -330,7 +329,7 @@ void JitArm64::EmitBackpatchRoutine(u32 flags, MemAccessMode mode, ARM64Reg RS, 
       ByteswapAfterLoad(&m_code.emit, RS, src_reg, flags, false, false);
     }
 
-    common_arm64_abi_pop_registers(&m_code.emit, (gprs_to_push & gprs_to_push_early).m_val, 0);
+    common_arm64_abi_pop_registers(&m_code.emit, gprs_to_push & gprs_to_push_early, 0);
   }
 
   if (in_far_code)

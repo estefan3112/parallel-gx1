@@ -96,7 +96,7 @@ void JitArm64::ps_arith(UGeckoInstruction inst)
 
   const bool nonfused_requested = fma && !Config::Get(Config::SESSION_USE_FMA);
   const bool error_free_transformation_requested = fma && m_accurate_fmadds;
-  const bool round_c = use_c && !js.op->fprIsSingle[c];
+  const bool round_c = use_c && !(js.op->fprIsSingle & COMMON_BIT(c));
 
   const auto inputs_are_singles_func = [&] {
     return fpr.IsSingle(a) && (!use_b || fpr.IsSingle(b)) && (!use_c || fpr.IsSingle(c));

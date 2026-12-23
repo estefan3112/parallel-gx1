@@ -93,8 +93,8 @@ static VertexLoaderBase* GetOrAddLoader(const VertexLoaderUID& uid, const TVtxDe
 
 u8* cached_arraybases[12];
 
-BitSet8 g_main_vat_dirty;
-BitSet8 g_preprocess_vat_dirty;
+u8 g_main_vat_dirty;
+u8 g_preprocess_vat_dirty;
 bool g_bases_dirty;  // Main only
 VertexLoaderBase* g_main_vertex_loaders[CP_NUM_VAT_REG];
 VertexLoaderBase* g_preprocess_vertex_loaders[CP_NUM_VAT_REG];
@@ -207,8 +207,8 @@ void UpdateVertexArrayPointers()
 void MarkAllDirty()
 {
   g_bases_dirty = true;
-  g_main_vat_dirty = BitSet8::AllTrue(8);
-  g_preprocess_vat_dirty = BitSet8::AllTrue(8);
+  g_main_vat_dirty = 0xFF;
+  g_preprocess_vat_dirty = 0xFF;
   g_needs_cp_xf_consistency_check = true;
 }
 
@@ -293,7 +293,7 @@ template <bool IsPreprocess>
 VertexLoaderBase* GetOrCreateLoader(int vtx_attr_group)
 {
   constexpr CPState* state = IsPreprocess ? &g_preprocess_cp_state : &g_main_cp_state;
-  constexpr BitSet8& attr_dirty = IsPreprocess ? g_preprocess_vat_dirty : g_main_vat_dirty;
+  constexpr u8& attr_dirty = IsPreprocess ? g_preprocess_vat_dirty : g_main_vat_dirty;
   constexpr auto& vertex_loaders =
       IsPreprocess ? g_preprocess_vertex_loaders : g_main_vertex_loaders;
 
@@ -313,7 +313,7 @@ VertexLoaderBase* GetOrCreateLoader(int vtx_attr_group)
     loader->m_native_vertex_format = GetOrCreateMatchingFormat(loader->m_native_vtx_decl);
   }
   vertex_loaders[vtx_attr_group] = loader;
-  attr_dirty[vtx_attr_group] = false;
+  attr_dirty &= ~COMMON_BIT(vtx_attr_group);
   return loader;
 }
 

@@ -423,10 +423,8 @@ void Jit64::Shutdown()
 void Jit64::FallBackToInterpreter(UGeckoInstruction inst)
 {
   FlushCarry();
-  gpr.Flush(BitSet32(0xFFFFFFFF), RegCache::FlushMode::Full,
-            RegCache::IgnoreDiscardedRegisters::Yes);
-  fpr.Flush(BitSet32(0xFFFFFFFF), RegCache::FlushMode::Full,
-            RegCache::IgnoreDiscardedRegisters::Yes);
+  gpr.Flush(0xFFFFFFFF, RegCache::FlushMode::Full, RegCache::IgnoreDiscardedRegisters::Yes);
+  fpr.Flush(0xFFFFFFFF, RegCache::FlushMode::Full, RegCache::IgnoreDiscardedRegisters::Yes);
 
   if (js.op->canEndBlock)
   {
@@ -976,7 +974,7 @@ bool Jit64::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
   js.downcountAmount = 0;
   js.skipInstructions = 0;
   js.carryFlag = CarryFlag::InPPCState;
-  js.constantGqrValid = BitSet8();
+  js.constantGqrValid = 0;
 
   // Assume that GQR values don't change often at runtime. Many paired-heavy games use largely float
   // loads and stores, which are significantly faster when inlined (especially in MMU mode, where
@@ -984,7 +982,7 @@ bool Jit64::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
   if (!address_set_contains(&js.pairedQuantizeAddresses, js.blockStart))
   {
     // If there are GQRs used but not set, we'll treat those as constant and optimize them
-    BitSet8 gqr_static = ComputeStaticGQRs(code_block);
+    u8 gqr_static = ComputeStaticGQRs(code_block);
     if (gqr_static)
     {
       SwitchToFarCode();
@@ -1000,8 +998,9 @@ bool Jit64::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
 
       // Insert a check that the GQRs are still the value we expect at
       // the start of the block in case our guess turns out wrong.
-      for (int gqr : gqr_static)
+      for (u32 left = gqr_static; left != 0; left &= left - 1)
       {
+        const int gqr = compat_ctz(left);
         u32 value = GQR(m_ppc_state, gqr);
         js.constantGqr[gqr] = value;
         common_x64_cmp_or_test(&m_code.emit, 32, PPCSTATE_SPR(SPR_GQR0 + gqr),
@@ -1050,11 +1049,11 @@ bool Jit64::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
       {
         js.fifoBytesSinceCheck = 0;
         js.mustCheckFifo = false;
-        BitSet32 registersInUse = CallerSavedRegistersInUse();
-        common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, 0, 0);
+        u32 registersInUse = CallerSavedRegistersInUse();
+        common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse, 0, 0);
         common_x64_abi_call_function_p(&m_code.emit, (const void*)gp_fifo_fast_check_gather_pipe,
                                        &m_system.GetGPFifo());
-        common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, 0, 0);
+        common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse, 0, 0);
         gatherPipeIntCheck = true;
       }
 
@@ -1285,15 +1284,15 @@ bool Jit64::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
   return true;
 }
 
-BitSet8 Jit64::ComputeStaticGQRs(const PPCAnalyst::CodeBlock& cb) const
+u8 Jit64::ComputeStaticGQRs(const PPCAnalyst::CodeBlock& cb) const
 {
   return cb.m_gqr_used & ~cb.m_gqr_modified;
 }
 
-BitSet32 Jit64::CallerSavedRegistersInUse(BitSet32 additional_registers) const
+u32 Jit64::CallerSavedRegistersInUse(u32 additional_registers) const
 {
-  BitSet32 in_use = gpr.RegistersInUse() | (fpr.RegistersInUse() << 16) | additional_registers;
-  return in_use & BitSet32(ABI_ALL_CALLER_SAVED);
+  u32 in_use = gpr.RegistersInUse() | (fpr.RegistersInUse() << 16) | additional_registers;
+  return in_use & ABI_ALL_CALLER_SAVED;
 }
 
 void Jit64::EnableBlockLink()
@@ -1321,8 +1320,9 @@ void Jit64::IntializeSpeculativeConstants()
   // Insert a check at the start of the block to verify that the value is actually constant.
   // This can save a lot of backpatching and optimize gather pipe writes in more places.
   const u8* target = nullptr;
-  for (auto i : code_block.m_gpr_inputs)
+  for (u32 left = code_block.m_gpr_inputs; left != 0; left &= left - 1)
   {
+    const u32 i = compat_ctz(left);
     u32 compileTimeValue = m_ppc_state.gpr[i];
     if (mmu_is_optimizable_gather_pipe_write(&m_mmu, compileTimeValue) ||
         mmu_is_optimizable_gather_pipe_write(&m_mmu, compileTimeValue - 0x8000) ||

@@ -6,7 +6,7 @@
 #include <cstring>
 
 #include "Common/Assert.h"
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CPUDetect.h"
 #include "Common/CommonTypes.h"
 #include "Common/Intrinsics.h"
@@ -440,11 +440,12 @@ void VertexLoaderX64::ReadColor(x64_oparg_t data, VertexComponentFormat attribut
 
 void VertexLoaderX64::GenerateVertexLoader()
 {
-  BitSet32 regs = {src_reg,  dst_reg,       scratch1,    scratch2,
-                   scratch3, remaining_reg, skipped_reg, base_reg};
-  regs &= BitSet32(ABI_ALL_CALLEE_SAVED);
-  regs[RBP] = true;  // Give us a stack frame
-  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, regs.m_val, 0, 0);
+  u32 regs = COMMON_BIT(src_reg) | COMMON_BIT(dst_reg) | COMMON_BIT(scratch1) |
+             COMMON_BIT(scratch2) | COMMON_BIT(scratch3) | COMMON_BIT(remaining_reg) |
+             COMMON_BIT(skipped_reg) | COMMON_BIT(base_reg);
+  regs &= ABI_ALL_CALLEE_SAVED;
+  regs |= COMMON_BIT(RBP);  // Give us a stack frame
+  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, regs, 0, 0);
 
   // Backup count since we're going to count it down.
   common_x64_push(&m_code.emit, 32, common_x64_r(ABI_PARAM3));
@@ -604,7 +605,7 @@ void VertexLoaderX64::GenerateVertexLoader()
   // Get the original count.
   common_x64_pop(&m_code.emit, 32, common_x64_r(ABI_RETURN));
 
-  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, regs.m_val, 0, 0);
+  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, regs, 0, 0);
 
   if (IsIndexed(m_VtxDesc.low.Position))
   {
