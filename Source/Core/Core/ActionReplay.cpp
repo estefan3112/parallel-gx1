@@ -149,7 +149,7 @@ void ApplyCodes(const ARCode* codes, size_t count)
   size_t num_ops = 0;
   size_t i;
 
-  if (!Config::AreCheatsEnabled())
+  if (!config_get_bool(&MAIN_ENABLE_CHEATS))
     return;
   s_disable_logging = false;
   FreeActiveCodes();
@@ -192,7 +192,7 @@ void ApplyCodes(const ARCode* codes, size_t count)
 
 size_t CountEnabledCodes()
 {
-  if (!Config::AreCheatsEnabled())
+  if (!config_get_bool(&MAIN_ENABLE_CHEATS))
     return 0;
   return s_num_active_codes;
 }
@@ -1090,7 +1090,7 @@ static bool RunCodeLocked(const ActiveCode& arcode)
 
 void RunAllActive()
 {
-  if (!Config::AreCheatsEnabled())
+  if (!config_get_bool(&MAIN_ENABLE_CHEATS))
     return;
 
   // A code that fails is dropped; those after it keep their order.

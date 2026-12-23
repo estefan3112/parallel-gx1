@@ -27,6 +27,7 @@
 #include "Core/PowerPC/MMU.h"
 #include "Core/PowerPC/PPCSymbolDB.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 
 namespace PowerPC
 {
@@ -133,7 +134,7 @@ void PowerPCState::UpdateFPRFSingle(float fvalue)
 void RoundingModeUpdated(PowerPCState& ppc_state)
 {
   // The rounding mode is separate for each thread, so this must run on the CPU thread
-  ASSERT(Core::IsCPUThread());
+  ASSERT(core_is_cpu_thread());
 
   common_fpu_set_simd_mode(ppc_state.fpscr.RN, ppc_state.fpscr.NI);
 }
@@ -361,7 +362,7 @@ static void ppc_refresh_config(power_pc_t* ppc)
 {
   const bool old_enable_dcache = ppc->ppc_state.m_enable_dcache;
 
-  ppc->ppc_state.m_enable_dcache = config_get_bool(&Config::MAIN_ACCURATE_CPU_CACHE);
+  ppc->ppc_state.m_enable_dcache = config_get_bool(&MAIN_ACCURATE_CPU_CACHE);
 
   if (old_enable_dcache && !ppc->ppc_state.m_enable_dcache)
   {
@@ -372,7 +373,7 @@ static void ppc_refresh_config(power_pc_t* ppc)
 
 void ppc_init(power_pc_t* ppc, enum cpu_core_kind cpu_core)
 {
-  ppc->registered_config_callback_id = CPUThreadConfigCallback::AddConfigChangedCallback(
+  ppc->registered_config_callback_id = cpu_config_add_callback(
       [](void* user) { ppc_refresh_config(static_cast<power_pc_t*>(user)); }, ppc);
   ppc_refresh_config(ppc);
 
@@ -408,7 +409,7 @@ void ppc_schedule_invalidate_cache_thread_safe(power_pc_t* ppc, u32 address)
 {
   cpu_manager_t* const cpu = &ppc->system->GetCPU();
 
-  if (cpu_state(cpu) == CPU_STATE_RUNNING && !Core::IsCPUThread())
+  if (cpu_state(cpu) == CPU_STATE_RUNNING && !core_is_cpu_thread())
   {
     ct_schedule_event(&ppc->system->GetCoreTiming(), 0, ppc->invalidate_cache_thread_safe, address,
                       CT_FROM_NON_CPU);
@@ -422,7 +423,7 @@ void ppc_schedule_invalidate_cache_thread_safe(power_pc_t* ppc, u32 address)
 
 void ppc_shutdown(power_pc_t* ppc)
 {
-  CPUThreadConfigCallback::RemoveConfigChangedCallback(ppc->registered_config_callback_id);
+  cpu_config_remove_callback(ppc->registered_config_callback_id);
   ppc_inject_external_cpu_core(ppc, nullptr);
   jiti_shutdown(ppc->system->GetJitInterface());
   interp_shutdown(ppc->system->GetInterpreter());

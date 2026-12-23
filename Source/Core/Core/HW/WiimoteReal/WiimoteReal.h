@@ -263,7 +263,7 @@ bool IsBalanceBoardName(std::string_view name);
 
 bool IsNewWiimote(const std::string& identifier);
 
-bool IsKnownDeviceId(const USBUtils::DeviceInfo&);
+bool IsKnownDeviceId(const usb_device_id_t&);
 
 void HandleWiimoteSourceChange(unsigned int wiimote_number);
 

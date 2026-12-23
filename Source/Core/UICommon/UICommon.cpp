@@ -19,6 +19,7 @@
 #include "Common/MathUtil.h"
 #include "Common/MsgHandler.h"
 
+#include "Core/Config/HostDefaults.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/ConfigLoaders/BaseConfigLoader.h"
 #include "Core/ConfigManager.h"
@@ -65,40 +66,41 @@ static void SetUserPathIfGiven(const config_string_t* setting, unsigned int path
 
 static void InitCustomPaths()
 {
-  SetUserPath(&Config::MAIN_FS_PATH, D_WIIROOT_IDX);
+  SetUserPath(&MAIN_FS_PATH, D_WIIROOT_IDX);
 
-  SetUserPathIfGiven(&Config::MAIN_LOAD_PATH, D_LOAD_IDX);
+  SetUserPathIfGiven(&MAIN_LOAD_PATH, D_LOAD_IDX);
   common_file_create_full_path(common_file_user_path(D_HIRESTEXTURES_IDX));
   common_file_create_full_path(common_file_user_path(D_GRAPHICSMOD_IDX));
   common_file_create_full_path(common_file_user_path(D_DYNAMICINPUT_IDX));
 
-  SetUserPathIfGiven(&Config::MAIN_DUMP_PATH, D_DUMP_IDX);
+  SetUserPathIfGiven(&MAIN_DUMP_PATH, D_DUMP_IDX);
   common_file_create_full_path(common_file_user_path(D_DUMPAUDIO_IDX));
   common_file_create_full_path(common_file_user_path(D_DUMPDSP_IDX));
   common_file_create_full_path(common_file_user_path(D_DUMPSSL_IDX));
   common_file_create_full_path(common_file_user_path(D_DUMPOBJECTS_IDX));
   common_file_create_full_path(common_file_user_path(D_DUMPTEXTURES_IDX));
 
-  SetUserPathIfGiven(&Config::MAIN_WFS_PATH, D_WFSROOT_IDX);
+  SetUserPathIfGiven(&MAIN_WFS_PATH, D_WFSROOT_IDX);
 
-  SetUserPath(&Config::MAIN_WII_SD_CARD_IMAGE_PATH, F_WIISDCARDIMAGE_IDX);
-  SetUserPath(&Config::MAIN_WII_SD_CARD_SYNC_FOLDER_PATH, D_WIISDCARDSYNCFOLDER_IDX);
+  SetUserPath(&MAIN_WII_SD_CARD_IMAGE_PATH, F_WIISDCARDIMAGE_IDX);
+  SetUserPath(&MAIN_WII_SD_CARD_SYNC_FOLDER_PATH, D_WIISDCARDSYNCFOLDER_IDX);
   common_file_create_full_path(common_file_user_path(D_WIISDCARDSYNCFOLDER_IDX));
 #ifdef HAS_LIBMGBA
-  SetUserPath(&Config::MAIN_GBA_BIOS_PATH, F_GBABIOS_IDX);
-  SetUserPath(&Config::MAIN_GBA_SAVES_PATH, D_GBASAVES_IDX);
+  SetUserPath(&MAIN_GBA_BIOS_PATH, F_GBABIOS_IDX);
+  SetUserPath(&MAIN_GBA_SAVES_PATH, D_GBASAVES_IDX);
   common_file_create_full_path(common_file_user_path(D_GBASAVES_IDX));
 #endif
 }
 
 static void RefreshConfig()
 {
-  common_set_enable_alert(config_get_bool(&Config::MAIN_USE_PANIC_HANDLERS));
-  common_set_abort_on_panic_alert(config_get_bool(&Config::MAIN_ABORT_ON_PANIC_ALERT));
+  common_set_enable_alert(config_get_bool(&MAIN_USE_PANIC_HANDLERS));
+  common_set_abort_on_panic_alert(config_get_bool(&MAIN_ABORT_ON_PANIC_ALERT));
 }
 
 void Init()
 {
+  config_set_host_defaults();
   Core::RestoreWiiSettings(Core::RestoreReason::CrashRecovery);
 
   common_config_init();

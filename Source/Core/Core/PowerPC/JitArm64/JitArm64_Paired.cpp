@@ -94,7 +94,7 @@ void JitArm64::ps_arith(UGeckoInstruction inst)
   const bool negate_result = (op5 & ~0x1) == 30;
   const bool negate_b = op5 == 28 || op5 == 30;
 
-  const bool nonfused_requested = fma && !config_get_bool(&Config::SESSION_USE_FMA);
+  const bool nonfused_requested = fma && !config_get_bool(&SESSION_USE_FMA);
   const bool error_free_transformation_requested = fma && m_accurate_fmadds;
   const bool round_c = use_c && !(js.op->fprIsSingle & COMMON_BIT(c));
 

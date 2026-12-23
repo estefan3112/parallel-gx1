@@ -36,7 +36,7 @@ CEXIModem::CEXIModem(Core::System& system, ModemDeviceType type)
   {
   case ModemDeviceType::TAPSERVER:
   {
-    char* const destination = config_get_string(&Config::MAIN_MODEM_TAPSERVER_DESTINATION);
+    char* const destination = config_get_string(&MAIN_MODEM_TAPSERVER_DESTINATION);
     m_network_interface = new TAPServerNetworkInterface(this, destination);
     std::free(destination);
     INFO_LOG(SP1, "Created tapserver physical network interface.");

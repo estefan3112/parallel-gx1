@@ -27,13 +27,12 @@ static NetworkCaptureLogger s_pcap_logger(NetworkCaptureType::PCAP);
 
 NetworkCaptureLogger* NetworkLogger()
 {
-  if (config_get_bool(&Config::MAIN_NETWORK_DUMP_AS_PCAP))
+  if (config_get_bool(&MAIN_NETWORK_DUMP_AS_PCAP))
   {
     s_pcap_logger.OpenPCAP();
     return &s_pcap_logger;
   }
-  if (config_get_bool(&Config::MAIN_NETWORK_SSL_DUMP_READ) ||
-      config_get_bool(&Config::MAIN_NETWORK_SSL_DUMP_WRITE))
+  if (config_get_bool(&MAIN_NETWORK_SSL_DUMP_READ) || config_get_bool(&MAIN_NETWORK_SSL_DUMP_WRITE))
   {
     return &s_raw_logger;
   }
@@ -113,7 +112,7 @@ static void AppendRawSSL(const char* suffix, const void* data, std::size_t lengt
 
 void NetworkCaptureLogger::LogSSLRead(const void* data, std::size_t length, s32 socket)
 {
-  if (m_type == NetworkCaptureType::None || !config_get_bool(&Config::MAIN_NETWORK_SSL_DUMP_READ))
+  if (m_type == NetworkCaptureType::None || !config_get_bool(&MAIN_NETWORK_SSL_DUMP_READ))
     return;
   if (m_type == NetworkCaptureType::Raw)
     AppendRawSSL("_read.bin", data, length);
@@ -123,7 +122,7 @@ void NetworkCaptureLogger::LogSSLRead(const void* data, std::size_t length, s32 
 
 void NetworkCaptureLogger::LogSSLWrite(const void* data, std::size_t length, s32 socket)
 {
-  if (m_type == NetworkCaptureType::None || !config_get_bool(&Config::MAIN_NETWORK_SSL_DUMP_WRITE))
+  if (m_type == NetworkCaptureType::None || !config_get_bool(&MAIN_NETWORK_SSL_DUMP_WRITE))
     return;
   if (m_type == NetworkCaptureType::Raw)
     AppendRawSSL("_write.bin", data, length);
@@ -146,7 +145,7 @@ void NetworkCaptureLogger::LogWrite(const void* data, std::size_t length, s32 so
 void NetworkCaptureLogger::LogBBA(const void* data, std::size_t length)
 {
   Packet* packet;
-  if (m_type != NetworkCaptureType::PCAP || !config_get_bool(&Config::MAIN_NETWORK_DUMP_BBA))
+  if (m_type != NetworkCaptureType::PCAP || !config_get_bool(&MAIN_NETWORK_DUMP_BBA))
     return;
 
   // CEXIETHERNET's RecvHandlePacket and SendFromDirectFIFO run on different threads.
@@ -250,7 +249,7 @@ void NetworkCaptureLogger::LogIPv4(LogType log_type, const u8* data, u16 length,
   common_eth_header_t ethernet_header;
   common_eth_header_init(&ethernet_header, nullptr, nullptr, COMMON_IPV4_ETHERTYPE);
   common_mac_address_t mac;
-  char* const wireless_mac = config_get_string(&Config::MAIN_WIRELESS_MAC);
+  char* const wireless_mac = config_get_string(&MAIN_WIRELESS_MAC);
   const bool mac_valid =
       common_string_to_mac_address(wireless_mac, std::strlen(wireless_mac), &mac);
   std::free(wireless_mac);

@@ -209,8 +209,8 @@ void st_pre_init(system_timers_t* st)
   // SRAM is made, which takes it
   common_date_read();
   st->rtc_utc_offset = common_date_local() - common_date_utc();
-  st->rtc_time = config_get_bool(&Config::MAIN_CUSTOM_RTC_ENABLE) ?
-                     static_cast<s64>(config_get_uint(&Config::MAIN_CUSTOM_RTC_VALUE)) :
+  st->rtc_time = config_get_bool(&MAIN_CUSTOM_RTC_ENABLE) ?
+                     static_cast<s64>(config_get_uint(&MAIN_CUSTOM_RTC_VALUE)) :
                      common_date_local();
   st->rtc_ticks = ct_ticks(&st->system->GetCoreTiming());
 }

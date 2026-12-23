@@ -1,21 +1,22 @@
-// Copyright 2017 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2017 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_CONFIG_GRAPHICS_SETTINGS_H
+#define CORE_CONFIG_GRAPHICS_SETTINGS_H
 
-#include <string>
+#include <retro_common_api.h>
 
 #include "Common/Config/Config.h"
 
-namespace Config
-{
-// Configuration Information
+RETRO_BEGIN_DECLS
 
-// Graphics.Hardware
+/* The settings of GFX.ini */
+
+/* Graphics.Hardware */
 
 extern config_int_t GFX_ADAPTER;
 
-// Graphics.Settings
+/* Graphics.Settings */
 
 extern config_bool_t GFX_WIDESCREEN_HACK;
 extern config_int_t GFX_ASPECT_RATIO;
@@ -68,10 +69,10 @@ extern config_int_t GFX_MTL_USE_PRESENT_DRAWABLE;
 
 extern config_bool_t GFX_MODS_ENABLE;
 
-// Graphics.Enhancements
+/* Graphics.Enhancements */
 
 extern config_int_t GFX_ENHANCE_FORCE_TEXTURE_FILTERING;
-// NOTE - this is x in (1 << x)
+/* NOTE - this is x in (1 << x) */
 extern config_int_t GFX_ENHANCE_MAX_ANISOTROPY;
 extern config_bool_t GFX_ENHANCE_FORCE_TRUE_COLOR;
 extern config_bool_t GFX_ENHANCE_DISABLE_COPY_FILTER;
@@ -79,16 +80,7 @@ extern config_bool_t GFX_ENHANCE_ARBITRARY_MIPMAP_DETECTION;
 extern config_float_t GFX_ENHANCE_ARBITRARY_MIPMAP_DETECTION_THRESHOLD;
 extern config_bool_t GFX_ENHANCE_HDR_OUTPUT;
 
-// Color.Correction
-
-static constexpr float GFX_CC_GAME_GAMMA_MIN = 2.2f;
-static constexpr float GFX_CC_GAME_GAMMA_MAX = 2.8f;
-
-static constexpr float GFX_CC_DISPLAY_GAMMA_MIN = 2.2f;
-static constexpr float GFX_CC_DISPLAY_GAMMA_MAX = 2.4f;
-
-static constexpr float GFX_CC_HDR_PAPER_WHITE_NITS_MIN = 80.f;
-static constexpr float GFX_CC_HDR_PAPER_WHITE_NITS_MAX = 500.f;
+/* Color.Correction */
 
 extern config_bool_t GFX_CC_CORRECT_COLOR_SPACE;
 extern config_int_t GFX_CC_GAME_COLOR_SPACE;
@@ -98,7 +90,7 @@ extern config_bool_t GFX_CC_SDR_DISPLAY_GAMMA_SRGB;
 extern config_float_t GFX_CC_SDR_DISPLAY_CUSTOM_GAMMA;
 extern config_float_t GFX_CC_HDR_PAPER_WHITE_NITS;
 
-// Graphics.Stereoscopy
+/* Graphics.Stereoscopy */
 
 extern config_int_t GFX_STEREO_MODE;
 extern config_bool_t GFX_STEREO_PER_EYE_RESOLUTION_FULL;
@@ -109,11 +101,7 @@ extern config_float_t GFX_STEREO_CONVERGENCE;
 extern config_bool_t GFX_STEREO_EFB_MONO_DEPTH;
 extern config_float_t GFX_STEREO_DEPTH_PERCENTAGE;
 
-// Stereoscopy pseudo-limits for consistent behavior between enhancements tab and hotkeys.
-static constexpr float GFX_STEREO_DEPTH_MAXIMUM = 100;
-static constexpr float GFX_STEREO_CONVERGENCE_MAXIMUM = 200;
-
-// Graphics.Hacks
+/* Graphics.Hacks */
 
 extern config_bool_t GFX_HACK_EFB_ACCESS_ENABLE;
 extern config_bool_t GFX_HACK_EFB_DEFER_INVALIDATION;
@@ -137,12 +125,14 @@ extern config_bool_t GFX_HACK_FAST_TEXTURE_SAMPLING;
 extern config_bool_t GFX_HACK_NO_MIPMAPPING;
 #endif
 
-// Graphics.GameSpecific
+/* Graphics.GameSpecific */
 
 extern config_bool_t GFX_PERF_QUERIES_ENABLE;
 
-// Vertex loader
+/* Vertex loader */
 
 extern config_int_t GFX_VERTEX_LOADER_TYPE;
 
-}  // namespace Config
+RETRO_END_DECLS
+
+#endif

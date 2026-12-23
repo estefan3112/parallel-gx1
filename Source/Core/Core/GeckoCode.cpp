@@ -62,7 +62,7 @@ static void FreeActiveCodes()
 
 size_t CountEnabledCodes()
 {
-  if (!Config::AreCheatsEnabled())
+  if (!config_get_bool(&MAIN_ENABLE_CHEATS))
     return 0;
   return s_num_active_codes;
 }
@@ -70,7 +70,7 @@ size_t CountEnabledCodes()
 void SetActiveCodes(const GeckoCode* gcodes, size_t count)
 {
   FreeActiveCodes();
-  if (Config::AreCheatsEnabled())
+  if (config_get_bool(&MAIN_ENABLE_CHEATS))
   {
     size_t num_codes = 0;
     size_t num_words = 0;
@@ -255,7 +255,7 @@ void SetCodeHandlerEnabled(bool enabled)
 
 void RunCodeHandler()
 {
-  if (!s_code_handler_enabled || !Config::AreCheatsEnabled())
+  if (!s_code_handler_enabled || !config_get_bool(&MAIN_ENABLE_CHEATS))
     return;
 
   // Emulation thread only; the codes are never touched elsewhere.

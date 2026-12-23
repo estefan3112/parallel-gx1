@@ -163,7 +163,7 @@ GBPlayerBackend::~GBPlayerBackend()
 }
 
 GBPlayerBackend::GBPlayerBackend(Core::System& system, CHSPDevice_GBPlayer* gbplayer)
-    : m_system{system}, m_player{gbplayer}, m_gba_core{m_system, Config::GBPLAYER_GBA_INDEX}
+    : m_system{system}, m_player{gbplayer}, m_gba_core{m_system, GBPLAYER_GBA_INDEX}
 {
   auto& core_timing = m_system.GetCoreTiming();
 

@@ -19,6 +19,7 @@
 #include "Core/IOS/USB/Bluetooth/BTEmu.h"
 #include "Core/IOS/USB/Bluetooth/WiimoteDevice.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 #include "Core/WiiUtils.h"
 
 #include "InputCommon/ControllerEmu/ControllerEmu.h"
@@ -70,7 +71,7 @@ void OnSourceChanged(unsigned int index, wiimote_source_t source)
   WiimoteReal::HandleWiimoteSourceChange(index);
 
   Core::System& system = Core::System::GetInstance();
-  if (Core::IsCPUThread() || !Core::IsRunning(system))
+  if (core_is_cpu_thread() || !Core::IsRunning(system))
   {
     UpdateSource(index);
     return;
@@ -88,8 +89,7 @@ void OnSourceChanged(unsigned int index, wiimote_source_t source)
 void RefreshConfig()
 {
   for (int i = 0; i < MAX_BBMOTES; ++i)
-    OnSourceChanged(
-        i, static_cast<wiimote_source_t>(config_get_int(Config::GetInfoForWiimoteSource(i))));
+    OnSourceChanged(i, static_cast<wiimote_source_t>(config_get_int(&WIIMOTE_SOURCES[i])));
 }
 
 }  // namespace

@@ -411,7 +411,7 @@ bool CBoot::SetupWiiMemory(Core::System& system, IOS::HLE::IOSC::ConsoleType con
       settings_reader_get(&settings_reader, "MODEL", model, sizeof(model));
 
       bool region_matches = false;
-      if (config_get_bool(&Config::MAIN_OVERRIDE_REGION_SETTINGS))
+      if (config_get_bool(&MAIN_OVERRIDE_REGION_SETTINGS))
       {
         region_matches = true;
       }
@@ -602,7 +602,7 @@ bool CBoot::EmulatedBS2_Wii(Core::System& system, const DiscIO::VolumeDisc& volu
   mem_write_u32(&memory, 0, 0x3194);
   mem_write_u32(&memory, static_cast<u32>(data_partition.offset >> 2), 0x3198);
 
-  const s32 ios_override = config_get_int(&Config::MAIN_OVERRIDE_BOOT_IOS);
+  const s32 ios_override = config_get_int(&MAIN_OVERRIDE_BOOT_IOS);
   const u64 ios = ios_override >= 0 ? Titles::IOS(static_cast<u32>(ios_override)) : tmd.GetIOSId();
 
   const auto console_type = volume.GetTicket(data_partition).GetConsoleType();

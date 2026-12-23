@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <functional>
 #include <utility>
 #include <vector>
 
@@ -316,7 +317,7 @@ static bool AuthenticateWiimote(HANDLE radio_handle, const BLUETOOTH_RADIO_INFO&
 #pragma warning(pop)
 #endif
 
-static bool GetDeviceInfo(const WCHAR* hid_iface, USBUtils::DeviceInfo* info)
+static bool GetDeviceInfo(const WCHAR* hid_iface, usb_device_id_t* info)
 {
   if (!s_loaded_ok)
     return false;
@@ -341,7 +342,7 @@ static bool GetDeviceInfo(const WCHAR* hid_iface, USBUtils::DeviceInfo* info)
     return false;
   }
 
-  *info = USBUtils::DeviceInfo{attributes.VendorID, attributes.ProductID};
+  *info = usb_device_id_t{attributes.VendorID, attributes.ProductID};
   return true;
 }
 
@@ -439,7 +440,7 @@ void EnumerateRadios(std::invocable<HANDLE> auto&& enumeration_callback)
   {
     // Each radio's handle is closed once the next one is found, or the search ends.
     const HANDLE radio = radio_handle;
-    const bool stop = std::invoke(enumeration_callback, radio) == EnumerationControl::Stop ||
+    const bool stop = enumeration_callback(radio) == EnumerationControl::Stop ||
                       !pBluetoothFindNextRadio(find_radio, &radio_handle);
     CloseHandle(radio);
     if (stop)
@@ -950,11 +951,11 @@ static std::vector<WiimoteScannerWindows::EnumeratedWiimoteInterface> GetAllWiim
     // IIRC: They all do spoof the description because the Wii only checks that.
     if (!is_relevant_description)
     {
-      USBUtils::DeviceInfo dev_info;
+      usb_device_id_t dev_info;
       if (!GetDeviceInfo(hid_iface, &dev_info))
         continue;
 
-      DEBUG_LOG(WIIMOTE, "HID VID/PID: %s", dev_info.ToString().c_str());
+      DEBUG_LOG(WIIMOTE, "HID VID/PID: %04x:%04x", (unsigned)dev_info.vid, (unsigned)dev_info.pid);
 
       if (!IsKnownDeviceId(dev_info))
         continue;

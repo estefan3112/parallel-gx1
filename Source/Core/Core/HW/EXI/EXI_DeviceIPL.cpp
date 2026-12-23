@@ -105,7 +105,7 @@ CEXIIPL::CEXIIPL(Core::System& system) : IEXIDevice(system, EXIDeviceClass::IPL)
 
   // Load whole ROM dump
   // Note: The Wii doesn't have a copy of the IPL, only fonts.
-  if (!system.IsWii() && config_get_bool(&Config::SESSION_LOAD_IPL_DUMP) &&
+  if (!system.IsWii() && config_get_bool(&SESSION_LOAD_IPL_DUMP) &&
       LoadFileToIPL(SConfig::GetInstance().m_strBootROM, 0))
   {
     // Descramble the encrypted section (contains BS1 and BS2)
@@ -140,7 +140,7 @@ CEXIIPL::CEXIIPL(Core::System& system) : IEXIDevice(system, EXIDeviceClass::IPL)
 
   // We Overwrite language selection here since it's possible on the GC to change the language as
   // you please
-  sram.settings.language = config_get_int(&Config::MAIN_GC_LANGUAGE);
+  sram.settings.language = config_get_int(&MAIN_GC_LANGUAGE);
   sram.settings.rtc_bias = 0;
   sram_fix_checksums(&sram);
 }
@@ -204,7 +204,7 @@ void CEXIIPL::LoadFontFile(const std::string& filename, u32 offset)
   // in some titles. This function check if the user has IPL dumps available and load the fonts
   // from those dumps instead of loading the bundled fonts
 
-  if (!config_get_bool(&Config::SESSION_LOAD_IPL_DUMP))
+  if (!config_get_bool(&SESSION_LOAD_IPL_DUMP))
   {
     // IPL loading disabled, load bundled font instead
     LoadFileToIPL(filename, offset);

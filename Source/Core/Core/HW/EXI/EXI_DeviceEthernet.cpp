@@ -44,7 +44,7 @@ CEXIETHERNET::CEXIETHERNET(Core::System& system, BBADeviceType type)
 {
   // Parse MAC address from config, and generate a new one if it doesn't
   // exist or can't be parsed.
-  std::string mac_addr_setting = GetText(&Config::MAIN_BBA_MAC);
+  std::string mac_addr_setting = GetText(&MAIN_BBA_MAC);
   common_mac_address_t mac_addr;
   const bool mac_addr_valid =
       common_string_to_mac_address(mac_addr_setting.data(), mac_addr_setting.size(), &mac_addr);
@@ -55,7 +55,7 @@ CEXIETHERNET::CEXIETHERNET(Core::System& system, BBADeviceType type)
   {
     mac_addr = common_mac_address_generate(COMMON_MAC_CONSUMER_BBA);
     mac_addr_setting = common_mac_address_to_string(&mac_addr).str;
-    config_set_string(config_base_or_current(&Config::MAIN_BBA_MAC.at), &Config::MAIN_BBA_MAC,
+    config_set_string(config_base_or_current(&MAIN_BBA_MAC.at), &MAIN_BBA_MAC,
                       mac_addr_setting.c_str());
     common_config_save();
   }
@@ -68,12 +68,12 @@ CEXIETHERNET::CEXIETHERNET(Core::System& system, BBADeviceType type)
     break;
   case BBADeviceType::TAPSERVER:
     m_network_interface =
-        new TAPServerNetworkInterface(this, GetText(&Config::MAIN_BBA_TAPSERVER_DESTINATION));
+        new TAPServerNetworkInterface(this, GetText(&MAIN_BBA_TAPSERVER_DESTINATION));
     INFO_LOG(SP1, "Created tapserver physical network interface.");
     break;
   case BBADeviceType::BuiltIn:
-    m_network_interface = new BuiltInBBAInterface(this, GetText(&Config::MAIN_BBA_BUILTIN_DNS),
-                                                  GetText(&Config::MAIN_BBA_BUILTIN_IP));
+    m_network_interface = new BuiltInBBAInterface(this, GetText(&MAIN_BBA_BUILTIN_DNS),
+                                                  GetText(&MAIN_BBA_BUILTIN_IP));
     INFO_LOG(SP1, "Created Built in network interface.");
     break;
   case BBADeviceType::IPC:
@@ -96,12 +96,11 @@ CEXIETHERNET::CEXIETHERNET(Core::System& system, BBADeviceType type)
 
     // m_client_mdentifier should be unique per connected emulator from the XLink kai client's
     // perspective so lets use "dolphin<bba mac>"
-    m_network_interface =
-        new XLinkNetworkInterface(this, GetText(&Config::MAIN_BBA_XLINK_IP), 34523,
-                                  "dolphin" + GetText(&Config::MAIN_BBA_MAC),
-                                  config_get_bool(&Config::MAIN_BBA_XLINK_CHAT_OSD));
+    m_network_interface = new XLinkNetworkInterface(this, GetText(&MAIN_BBA_XLINK_IP), 34523,
+                                                    "dolphin" + GetText(&MAIN_BBA_MAC),
+                                                    config_get_bool(&MAIN_BBA_XLINK_CHAT_OSD));
     INFO_LOG(SP1, "Created XLink Kai BBA network interface connection to %s:34523",
-             GetText(&Config::MAIN_BBA_XLINK_IP).c_str());
+             GetText(&MAIN_BBA_XLINK_IP).c_str());
     break;
   }
 

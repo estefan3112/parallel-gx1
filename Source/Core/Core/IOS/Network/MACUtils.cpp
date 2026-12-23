@@ -16,8 +16,8 @@ namespace IOS::Net
 {
 static void SaveMACAddress(const common_mac_address_t& mac)
 {
-  config_set_string(config_base_or_current(&Config::MAIN_WIRELESS_MAC.at),
-                    &Config::MAIN_WIRELESS_MAC, common_mac_address_to_string(&mac).str);
+  config_set_string(config_base_or_current(&MAIN_WIRELESS_MAC.at), &MAIN_WIRELESS_MAC,
+                    common_mac_address_to_string(&mac).str);
   common_config_save();
 }
 
@@ -25,7 +25,7 @@ common_mac_address_t GetMACAddress()
 {
   // Parse MAC address from config, and generate a new one if it doesn't
   // exist or can't be parsed.
-  char* const wireless_mac = config_get_string(&Config::MAIN_WIRELESS_MAC);
+  char* const wireless_mac = config_get_string(&MAIN_WIRELESS_MAC);
 
   common_mac_address_t mac;
   if (!common_string_to_mac_address(wireless_mac, std::strlen(wireless_mac), &mac))

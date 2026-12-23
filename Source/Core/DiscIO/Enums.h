@@ -72,6 +72,9 @@ const char *disc_region_name(disc_region_t region);
 
 bool disc_platform_is_disc(disc_platform_t platform);
 bool disc_region_is_ntsc(disc_region_t region);
+/* The region a GameCube would have: NTSC-K is only a Wii's, and is NTSC-J there, as Korean
+ * GameCubes are */
+disc_region_t disc_region_to_gamecube(disc_region_t region);
 
 /* The language's number on a PAL GameCube, 0 for one it does not have, and back */
 int disc_language_to_gamecube(disc_language_t language);

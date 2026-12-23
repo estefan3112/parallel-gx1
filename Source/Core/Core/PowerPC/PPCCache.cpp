@@ -453,5 +453,5 @@ void ppc_icache_invalidate(ppc_icache_t* icache, memory_manager_t& memory,
 
 static void ppc_icache_refresh_config(ppc_icache_t* icache)
 {
-  icache->disable_icache = config_get_bool(&Config::MAIN_DISABLE_ICACHE);
+  icache->disable_icache = config_get_bool(&MAIN_DISABLE_ICACHE);
 }

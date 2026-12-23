@@ -108,8 +108,6 @@ bool IsRunningOrStarting(Core::System& system);
 // Returns true when GetState returns Uninitialized.
 bool IsUninitialized(Core::System& system);
 
-bool IsCPUThread();  // this tells us whether we are the CPU thread.
-
 // SetState can be called from any thread.
 void SetState(Core::System& system, State state, bool report_state_change = true,
               bool override_achievement_restrictions = false);

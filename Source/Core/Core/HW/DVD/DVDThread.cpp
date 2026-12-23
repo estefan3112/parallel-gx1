@@ -24,6 +24,7 @@
 #include "Core/HW/SystemTimers.h"
 #include "Core/IOS/ES/Formats.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 
 #include "DiscIO/Enums.h"
 #include "DiscIO/Volume.h"
@@ -386,7 +387,7 @@ bool dvdt_update_running_game_metadata(dvd_thread_t* dvdt, const DiscIO::Partiti
 
 static void dvdt_wait_until_idle(dvd_thread_t* dvdt)
 {
-  ASSERT(Core::IsCPUThread());
+  ASSERT(core_is_cpu_thread());
 
   work_queue_wait(&dvdt->work_queue);
 }
@@ -411,7 +412,7 @@ static void dvdt_start_read_internal(dvd_thread_t* dvdt, bool copy_to_ram, u32 o
                                      u64 dvd_offset, u32 length, const DiscIO::Partition& partition,
                                      DVD::ReplyType reply_type, s64 ticks_until_completion)
 {
-  ASSERT(Core::IsCPUThread());
+  ASSERT(core_is_cpu_thread());
 
   auto& core_timing = dvdt->system->GetCoreTiming();
 

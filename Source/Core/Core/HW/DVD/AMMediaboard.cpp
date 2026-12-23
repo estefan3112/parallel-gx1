@@ -631,7 +631,7 @@ IPRedirections GetIPRedirections()
 {
   IPRedirections result;
 
-  char* const ip_redirections_str = config_get_string(&Config::MAIN_TRIFORCE_IP_REDIRECTIONS);
+  char* const ip_redirections_str = config_get_string(&MAIN_TRIFORCE_IP_REDIRECTIONS);
   const std::string_view redirections{ip_redirections_str};
   size_t start = 0;
   while (start <= redirections.size())

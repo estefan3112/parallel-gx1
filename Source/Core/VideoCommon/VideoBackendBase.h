@@ -40,7 +40,6 @@ public:
   u32 Video_GetQueryResult(PerfQueryType type);
   u16 Video_GetBoundingBox(int index);
 
-  static const char* GetDefaultBackendConfigName();
   // The backend that the setting names
   static void ActivateBackend();
 

@@ -9,11 +9,10 @@
 
 #include <libretro.h>
 
-#include "Common/Config/Config.h"
 #include "Common/FrameClock.h"
 #include "Common/Logging/LogC.h"
 #include "Common/Matrix.h"
-#include "Common/ValueText.h"
+#include "Core/Config/GraphicsSettings.h"
 #include "DolphinLibretro/Common/GlobalsC.h"
 #include "DolphinLibretro/Common/OptionsC.h"
 #include "DolphinLibretro/InputC.h"
@@ -38,33 +37,9 @@ static int64_t s_controller_time; /* frame clock microseconds */
 static bool s_have_point_forward;
 static common_quat_t s_point_forward = {{{0.0f, 0.0f, 0.0f, 1.0f}}};
 
-/* A graphics setting, for the current run */
-static void vr_set_current(const char *section, const char *key, const char *text)
-{
-   config_key_t at;
-   at.system  = CONFIG_SYSTEM_GFX;
-   at.section = section;
-   at.key     = key;
-   config_set_text(CONFIG_LAYER_CURRENT_RUN, &at, text);
-}
-
-static void vr_set_current_int(const char *section, const char *key, int value)
-{
-   char text[COMMON_VALUE_TEXT_SIZE];
-   common_value_format_signed(text, sizeof(text), value);
-   vr_set_current(section, key, text);
-}
-
-static void vr_set_current_bool(const char *section, const char *key, bool value)
-{
-   char text[COMMON_VALUE_TEXT_SIZE];
-   common_value_format_bool(text, sizeof(text), value);
-   vr_set_current(section, key, text);
-}
-
 static void vr_set_stereo_mode(int mode)
 {
-   vr_set_current_int("Stereoscopy", "StereoMode", mode);
+   config_set_int(CONFIG_LAYER_CURRENT_RUN, &GFX_STEREO_MODE, mode);
 }
 
 static common_quat_t vr_to_quaternion(const float *xyzw)
@@ -115,10 +90,10 @@ void libretro_vr_apply_config(void)
                             ? ASPECT_MODE_STRETCH
                             : libretro_options_get_int(libretro_option_gfx_settings_aspect_ratio,
                                                        ASPECT_MODE_STRETCH);
-   vr_set_current_int("Settings", "AspectRatio", aspect);
+   config_set_int(CONFIG_LAYER_CURRENT_RUN, &GFX_ASPECT_RATIO, aspect);
    vr_set_stereo_mode(enabled && !s_frontend_flat ? STEREO_MODE_SIDE_BY_SIDE : STEREO_MODE_OFF);
-   vr_set_current_bool("Stereoscopy", "StereoPerEyeResolutionFull",
-                       enabled && aspect != ASPECT_MODE_STRETCH);
+   config_set_bool(CONFIG_LAYER_CURRENT_RUN, &GFX_STEREO_PER_EYE_RESOLUTION_FULL,
+                   enabled && aspect != ASPECT_MODE_STRETCH);
 }
 
 static void vr_disable_camera(void)

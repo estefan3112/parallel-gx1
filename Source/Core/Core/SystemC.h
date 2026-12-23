@@ -11,6 +11,8 @@ RETRO_BEGIN_DECLS
 
 /* Whether the emulated console is a Wii */
 bool core_system_is_wii(void);
+/* Whether the caller is the CPU thread */
+bool core_is_cpu_thread(void);
 
 RETRO_END_DECLS
 

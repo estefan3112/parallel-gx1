@@ -547,7 +547,7 @@ void interp_dcbz(interpreter_t* interpreter, UGeckoInstruction inst)
     // Hack to stop dcbz/dcbi over low MEM1 trashing memory. This is not needed if data cache
     // emulation is enabled.
     if ((dcbz_addr < 0x80008000) && (dcbz_addr >= 0x80000000) &&
-        config_get_bool(&Config::MAIN_LOW_DCBZ_HACK))
+        config_get_bool(&MAIN_LOW_DCBZ_HACK))
     {
       return;
     }

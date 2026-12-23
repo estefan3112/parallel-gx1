@@ -22,6 +22,7 @@
 #include "Core/PowerPC/PPCTables.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 
 namespace
 {
@@ -207,7 +208,7 @@ void interp_run(interpreter_t* interpreter)
 
 void interp_unknown_instruction(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  ASSERT(Core::IsCPUThread());
+  ASSERT(core_is_cpu_thread());
   auto& system = (*interpreter->system);
 
   const u32 last_pc = interpreter->last_pc;

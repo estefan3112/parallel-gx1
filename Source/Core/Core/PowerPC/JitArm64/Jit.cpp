@@ -32,7 +32,7 @@
 #include "Core/PowerPC/JitInterface.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
-
+#include "Core/SystemC.h"
 
 constexpr size_t NEAR_CODE_SIZE = 1024 * 1024 * 64;
 // We use a bigger farcode size for JitArm64 than Jit64, because JitArm64 always emits farcode
@@ -115,7 +115,7 @@ bool JitArm64::HandleFault(uintptr_t access_address, SContext* ctx)
   // Ifdef this since the exception handler runs on a separate thread on macOS (ARM)
 #if !(defined(__APPLE__) && defined(_M_ARM_64))
   // We can't handle any fault from other threads.
-  if (!Core::IsCPUThread())
+  if (!core_is_cpu_thread())
   {
     ERROR_LOG(DYNA_REC, "Exception handler - Not on CPU thread");
     DoBacktrace(access_address, ctx);

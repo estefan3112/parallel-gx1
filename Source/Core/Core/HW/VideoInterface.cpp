@@ -25,6 +25,7 @@
 #include "Core/HW/SI/SI.h"
 #include "Core/HW/SystemTimers.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 
 #include "DiscIO/Enums.h"
 
@@ -170,7 +171,7 @@ void vi_preset(video_interface_t* vi, bool _bNTSC)
   vi->clock = disc_region_is_ntsc(region);
 
   // Say component cable is plugged
-  vi->dtv_status.component_plugged = config_get_bool(&Config::SYSCONF_PROGRESSIVE_SCAN);
+  vi->dtv_status.component_plugged = config_get_bool(&SYSCONF_PROGRESSIVE_SCAN);
 
   // Triforce IPL requires the DTV NTSC-J flag to be set.
   vi->dtv_status.ntsc_j = vi->system->IsTriforce() || region == DISC_REGION_NTSC_J;
@@ -203,13 +204,12 @@ void vi_init(video_interface_t* vi)
 
 static void vi_refresh_config(video_interface_t* vi)
 {
-  vi->config_early_xfb_output = config_get_bool(&Config::GFX_HACK_EARLY_XFB_OUTPUT);
-  vi->config_force_progressive = config_get_bool(&Config::GFX_HACK_FORCE_PROGRESSIVE);
-  vi->config_background_input = config_get_bool(&Config::MAIN_INPUT_BACKGROUND_INPUT);
-  vi->config_lock_cursor = config_get_bool(&Config::MAIN_LOCK_CURSOR);
-  vi->config_vi_oc_factor = config_get_bool(&Config::MAIN_VI_OVERCLOCK_ENABLE) ?
-                                config_get_float(&Config::MAIN_VI_OVERCLOCK) :
-                                1.0f;
+  vi->config_early_xfb_output = config_get_bool(&GFX_HACK_EARLY_XFB_OUTPUT);
+  vi->config_force_progressive = config_get_bool(&GFX_HACK_FORCE_PROGRESSIVE);
+  vi->config_background_input = config_get_bool(&MAIN_INPUT_BACKGROUND_INPUT);
+  vi->config_lock_cursor = config_get_bool(&MAIN_LOCK_CURSOR);
+  vi->config_vi_oc_factor =
+      config_get_bool(&MAIN_VI_OVERCLOCK_ENABLE) ? config_get_float(&MAIN_VI_OVERCLOCK) : 1.0f;
   vi_update_refresh_rate(vi);
 }
 
@@ -1256,7 +1256,7 @@ void vi_fake_update(video_interface_t* vi, u32 xfb_address, u32 fb_width, u32 fb
 {
   /* Called where the GPU runs: the CPU thread in single core, which owns the
    * count, and the GPU thread in dual core, which only reads it. */
-  const bool cpu_thread = Core::IsCPUThread();
+  const bool cpu_thread = core_is_cpu_thread();
   if (cpu_thread)
     vi_sync(vi);
   bool interlaced = fb_height > 480 / 2;

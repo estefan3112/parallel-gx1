@@ -61,36 +61,36 @@ bool BootCore(Core::System& system, BootParameters* boot)
   }
 
   // Override out-of-region languages/countries to prevent games from crashing or behaving oddly
-  if (!config_get_bool(&Config::MAIN_OVERRIDE_REGION_SETTINGS))
+  if (!config_get_bool(&MAIN_OVERRIDE_REGION_SETTINGS))
   {
     config_set_int(
-        CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_GC_LANGUAGE,
+        CONFIG_LAYER_CURRENT_RUN, &MAIN_GC_LANGUAGE,
         disc_language_to_gamecube(StartUp.GetLanguageAdjustedForRegion(false, StartUp.m_region)));
 
     if (system.IsWii())
     {
       const u32 wii_language =
           static_cast<u32>(StartUp.GetLanguageAdjustedForRegion(true, StartUp.m_region));
-      if (wii_language != config_get_uint(&Config::SYSCONF_LANGUAGE))
-        config_set_uint(CONFIG_LAYER_CURRENT_RUN, &Config::SYSCONF_LANGUAGE, wii_language);
+      if (wii_language != config_get_uint(&SYSCONF_LANGUAGE))
+        config_set_uint(CONFIG_LAYER_CURRENT_RUN, &SYSCONF_LANGUAGE, wii_language);
 
-      const u8 country_code = static_cast<u8>(config_get_uint(&Config::SYSCONF_COUNTRY));
+      const u8 country_code = static_cast<u8>(config_get_uint(&SYSCONF_COUNTRY));
       if (StartUp.m_region != disc_region_of_sysconf_country(country_code))
       {
         switch (StartUp.m_region)
         {
         case DISC_REGION_NTSC_J:
-          config_set_uint(CONFIG_LAYER_CURRENT_RUN, &Config::SYSCONF_COUNTRY, 0x01);  // Japan
+          config_set_uint(CONFIG_LAYER_CURRENT_RUN, &SYSCONF_COUNTRY, 0x01);  // Japan
           break;
         case DISC_REGION_NTSC_U:
-          config_set_uint(CONFIG_LAYER_CURRENT_RUN, &Config::SYSCONF_COUNTRY,
+          config_set_uint(CONFIG_LAYER_CURRENT_RUN, &SYSCONF_COUNTRY,
                           0x31);  // United States
           break;
         case DISC_REGION_PAL:
-          config_set_uint(CONFIG_LAYER_CURRENT_RUN, &Config::SYSCONF_COUNTRY, 0x6c);  // Switzerland
+          config_set_uint(CONFIG_LAYER_CURRENT_RUN, &SYSCONF_COUNTRY, 0x6c);  // Switzerland
           break;
         case DISC_REGION_NTSC_K:
-          config_set_uint(CONFIG_LAYER_CURRENT_RUN, &Config::SYSCONF_COUNTRY, 0x88);  // South Korea
+          config_set_uint(CONFIG_LAYER_CURRENT_RUN, &SYSCONF_COUNTRY, 0x88);  // South Korea
           break;
         default:
           break;
@@ -101,29 +101,28 @@ bool BootCore(Core::System& system, BootParameters* boot)
 
   // Some NTSC Wii games such as Doc Louis's Punch-Out!! and
   // 1942 (Virtual Console) crash if the PAL60 option is enabled
-  if (system.IsWii() && disc_region_is_ntsc(StartUp.m_region) &&
-      config_get_bool(&Config::SYSCONF_PAL60))
-    config_set_bool(CONFIG_LAYER_CURRENT_RUN, &Config::SYSCONF_PAL60, false);
+  if (system.IsWii() && disc_region_is_ntsc(StartUp.m_region) && config_get_bool(&SYSCONF_PAL60))
+    config_set_bool(CONFIG_LAYER_CURRENT_RUN, &SYSCONF_PAL60, false);
 
   if (system.IsTriforce())
   {
     // Attach Triforce Baseboard hardware if not overridden in any layer.
     // Users may set these in their GameConfig if they want them not automatically attached.
-    if (config_key_layer(&Config::MAIN_SERIAL_PORT_1.at) == CONFIG_LAYER_BASE)
+    if (config_key_layer(&MAIN_EXI_DEVICE[EXI_SLOT_SP1].at) == CONFIG_LAYER_BASE)
     {
-      config_set_int(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_SERIAL_PORT_1, EXI_DEVICE_BASEBOARD);
+      config_set_int(CONFIG_LAYER_CURRENT_RUN, &MAIN_EXI_DEVICE[EXI_SLOT_SP1],
+                     EXI_DEVICE_BASEBOARD);
     }
-    if (config_key_layer(&Config::GetInfoForSIDevice(0)->at) == CONFIG_LAYER_BASE)
+    if (config_key_layer(&MAIN_SI_DEVICE[0].at) == CONFIG_LAYER_BASE)
     {
-      config_set_int(CONFIG_LAYER_CURRENT_RUN, Config::GetInfoForSIDevice(0),
-                     SIDEVICE_AM_BASEBOARD);
+      config_set_int(CONFIG_LAYER_CURRENT_RUN, &MAIN_SI_DEVICE[0], SIDEVICE_AM_BASEBOARD);
     }
 
     // Mario Kart Arcade GP has widescreen heuristic issues.
     // All Triforce games are 4:3 so we'll just disable the heuristic for now.
-    if (config_key_layer(&Config::GFX_SUGGESTED_ASPECT_RATIO.at) == CONFIG_LAYER_BASE)
+    if (config_key_layer(&GFX_SUGGESTED_ASPECT_RATIO.at) == CONFIG_LAYER_BASE)
     {
-      config_set_int(CONFIG_LAYER_CURRENT_RUN, &Config::GFX_SUGGESTED_ASPECT_RATIO,
+      config_set_int(CONFIG_LAYER_CURRENT_RUN, &GFX_SUGGESTED_ASPECT_RATIO,
                      ASPECT_MODE_FORCE_STANDARD);
     }
   }
@@ -146,7 +145,7 @@ bool BootCore(Core::System& system, BootParameters* boot)
 
   // For Libretro we check for the IPL file here, the disc region is known by now
   // so we can easily get the correct path to check.
-  if (!system.IsWii() && !config_get_bool(&Config::MAIN_SKIP_IPL))
+  if (!system.IsWii() && !config_get_bool(&MAIN_SKIP_IPL))
   {
     std::string ipl_path;
     switch (StartUp.m_region)
@@ -179,18 +178,18 @@ bool BootCore(Core::System& system, BootParameters* boot)
               (std::string(common_file_user_path(D_GCUSER_IDX)) + ipl_path).c_str()));
     }
 
-    // If the file is missing or if the returned region is unknown we set Config::MAIN_SKIP_IPL
+    // If the file is missing or if the returned region is unknown we set MAIN_SKIP_IPL
     // to true before the Core::Init() call below or it will just hang forever.
     // It also allows the user to just leave the "Skip BIOS" core options disabled, no matter
     // if they have the IPL for the current game region.
     if (skip_ipl)
     {
       WARN_LOG(BOOT, "Skipping IPL: %s.", ipl_path.empty() ? "region unknown" : "file not found");
-      config_set_bool(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_SKIP_IPL, true);
+      config_set_bool(CONFIG_LAYER_CURRENT_RUN, &MAIN_SKIP_IPL, true);
     }
   }
 
-  const bool load_ipl = !system.IsWii() && !config_get_bool(&Config::MAIN_SKIP_IPL) &&
+  const bool load_ipl = !system.IsWii() && !config_get_bool(&MAIN_SKIP_IPL) &&
                         std::holds_alternative<BootParameters::Disc>(boot->parameters);
   if (load_ipl)
   {

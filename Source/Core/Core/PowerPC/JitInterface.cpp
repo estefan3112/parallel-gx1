@@ -17,6 +17,7 @@
 #include "Core/PowerPC/PPCSymbolDB.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 
 #ifdef _M_X86_64
 #include "Core/PowerPC/Jit64/Jit.h"
@@ -235,7 +236,7 @@ void jiti_compile_exception_check(jit_interface_t* jiti, enum jiti_exception_typ
   {
     if (type == JITI_EXCEPTION_FIFO_WRITE)
     {
-      ASSERT(Core::IsCPUThread());
+      ASSERT(core_is_cpu_thread());
 
       // Check in case the code has been replaced since: do we need to do this?
       const OpType optype =

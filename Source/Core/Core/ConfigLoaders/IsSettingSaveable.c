@@ -3,27 +3,20 @@
 
 #include "Core/ConfigLoaders/IsSettingSaveable.h"
 
-#include <stddef.h>
+#include "Core/Config/WiimoteSettings.h"
 
 bool config_is_saveable(const config_key_t *at)
 {
-   /* where each Wii Remote comes from */
-   static const config_key_t saveable[] = {
-      {CONFIG_SYSTEM_WIIPAD, "Wiimote1", "Source"},
-      {CONFIG_SYSTEM_WIIPAD, "Wiimote2", "Source"},
-      {CONFIG_SYSTEM_WIIPAD, "Wiimote3", "Source"},
-      {CONFIG_SYSTEM_WIIPAD, "Wiimote4", "Source"},
-      {CONFIG_SYSTEM_WIIPAD, "BalanceBoard", "Source"}
-   };
-   size_t i;
+   int i;
 
    if (at->system != CONFIG_SYSTEM_GCPAD && at->system != CONFIG_SYSTEM_WIIPAD
          && at->system != CONFIG_SYSTEM_GCKEYBOARD)
       return true;
 
-   for (i = 0; i < sizeof(saveable) / sizeof(saveable[0]); i++)
+   /* Of those, where each Wii Remote comes from */
+   for (i = 0; i < WIIMOTE_SOURCE_COUNT; i++)
    {
-      if (config_key_equal(&saveable[i], at))
+      if (config_key_equal(&WIIMOTE_SOURCES[i].at, at))
          return true;
    }
    return false;

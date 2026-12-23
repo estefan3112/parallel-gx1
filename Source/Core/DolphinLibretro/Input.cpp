@@ -140,7 +140,7 @@ void Init()
       Libretro::Options::sysconf_gc::ENABLE_GAMECUBE_MIC);
 
     if (!Core::System::GetInstance().IsWii() && gcMicEnable)
-      config_set_int(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_SLOT_B, EXI_DEVICE_MICROPHONE);
+      config_set_int(CONFIG_LAYER_CURRENT_RUN, &MAIN_EXI_DEVICE[EXI_SLOT_B], EXI_DEVICE_MICROPHONE);
   }
   else
   {
@@ -172,8 +172,7 @@ void InitStage2()
       {"GameCube Controller", RETRO_DEVICE_JOYPAD},
   };
 
-  if (Core::System::GetInstance().IsWii() &&
-      !config_get_bool(&Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
+  if (Core::System::GetInstance().IsWii() && !config_get_bool(&MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
   {
     // Wii devices listed in ports 1-4, GC controllers in ports 5-8
     if (Libretro::Options::GetCached<int>(Libretro::Options::sysconf::ALT_GC_PORTS_ON_WII))
@@ -274,7 +273,7 @@ void InitSensors()
   s_sensor_init_pending = false;
 
   // sensors do not apply bluetooth passthrough
-  if (config_get_bool(&Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
+  if (config_get_bool(&MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
     return;
 
   if (Core::System::GetInstance().IsWii())
@@ -752,7 +751,7 @@ void retro_set_controller_port_device(unsigned port, unsigned device)
 
   Libretro::Input::frontend_types[port] = device;
   if (system.IsWii() && port < 4 && device != RETRO_DEVICE_NONE &&
-      !config_get_bool(&Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
+      !config_get_bool(&MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
     device = libretro_input_wii_port_device(device, altGCPorts);
 
   Libretro::Input::input_types[port] = device;
@@ -761,20 +760,20 @@ void retro_set_controller_port_device(unsigned port, unsigned device)
   {
     if (system.IsWii() && port < 4)
     {
-      config_set_int(config_base_or_current(&Config::GetInfoForWiimoteSource(port)->at),
-                     Config::GetInfoForWiimoteSource(port), WIIMOTE_SOURCE_NONE);
+      config_set_int(config_base_or_current(&WIIMOTE_SOURCES[port].at), &WIIMOTE_SOURCES[port],
+                     WIIMOTE_SOURCE_NONE);
       WiimoteCommon::OnSourceChanged(port, WIIMOTE_SOURCE_NONE);
     }
 
     if (!system.IsWii() || !altGCPorts)
     {
-      config_set_int(config_base_or_current(&Config::GetInfoForSIDevice(port)->at),
-                     Config::GetInfoForSIDevice(port), SIDEVICE_NONE);
+      config_set_int(config_base_or_current(&MAIN_SI_DEVICE[port].at), &MAIN_SI_DEVICE[port],
+                     SIDEVICE_NONE);
     }
     else if (port > 3)
     {
-      config_set_int(config_base_or_current(&Config::GetInfoForSIDevice(port - 4)->at),
-                     Config::GetInfoForSIDevice(port - 4), SIDEVICE_NONE);
+      config_set_int(config_base_or_current(&MAIN_SI_DEVICE[port - 4].at),
+                     &MAIN_SI_DEVICE[port - 4], SIDEVICE_NONE);
     }
   }
   else if (!system.IsWii() && device == RETRO_DEVICE_GBA)
@@ -785,7 +784,7 @@ void retro_set_controller_port_device(unsigned port, unsigned device)
   {
     retro_set_controller_port_device_gc(port, device);
   }
-  else if (!config_get_bool(&Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
+  else if (!config_get_bool(&MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
   {
     retro_set_controller_port_device_wii(port, device);
   }
@@ -930,8 +929,8 @@ void retro_set_controller_port_device_gc(unsigned port, unsigned device)
   Core::System& system = Core::System::GetInstance();
 
   config_set_int(
-      config_base_or_current(&Config::GetInfoForSIDevice(port > 3 ? port - 4 : port)->at),
-      Config::GetInfoForSIDevice(port > 3 ? port - 4 : port),
+      config_base_or_current(&MAIN_SI_DEVICE[port > 3 ? port - 4 : port].at),
+      &MAIN_SI_DEVICE[port > 3 ? port - 4 : port],
       static_cast<int>(system.IsTriforce() ? SIDEVICE_AM_BASEBOARD : SIDEVICE_GC_CONTROLLER));
 
   const int gcPort = port > 3 ? port - 4 : port;
@@ -1013,8 +1012,8 @@ static void retro_set_controller_port_device_gba(unsigned port)
   ini_section sec;
 
   /* the SI puts the GBA on the port on the CPU thread, as it polls */
-  config_set_int(config_base_or_current(&Config::GetInfoForSIDevice(port)->at),
-                 Config::GetInfoForSIDevice(port), SIDEVICE_GC_GBA_EMULATED);
+  config_set_int(config_base_or_current(&MAIN_SI_DEVICE[port].at), &MAIN_SI_DEVICE[port],
+                 SIDEVICE_GC_GBA_EMULATED);
 
   Libretro::Input::QualifiedName(devJoypad, port, "Joypad");
   gbaPad = input_config_controller(pad_get_gba_config(), port);
@@ -1062,14 +1061,14 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
   }
 
   if (!Libretro::Input::s_sensor_init_pending &&
-      !config_get_bool(&Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
+      !config_get_bool(&MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
     Libretro::Input::RefreshSensors(port);
 
   bool altGCPorts = Libretro::Options::GetCached<bool>(Libretro::Options::sysconf::ALT_GC_PORTS_ON_WII);
   if (!altGCPorts) // Disconnect GC controller to avoid conflict with Wii device
   {
-    config_set_int(config_base_or_current(&Config::GetInfoForSIDevice(port)->at),
-                   Config::GetInfoForSIDevice(port), SIDEVICE_NONE);
+    config_set_int(config_base_or_current(&MAIN_SI_DEVICE[port].at), &MAIN_SI_DEVICE[port],
+                   SIDEVICE_NONE);
   }
 
   WiimoteEmu::Wiimote* wm = load_saved_controller_config(port, device);
@@ -1313,37 +1312,37 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
   {
   case RETRO_DEVICE_WIIMOTE:
     wmExtension->SetSelectedAttachment(WM_EXTENSION_NONE);
-    config_set_int(config_base_or_current(&Config::GetInfoForWiimoteSource(port)->at),
-                   Config::GetInfoForWiimoteSource(port), WIIMOTE_SOURCE_EMULATED);
+    config_set_int(config_base_or_current(&WIIMOTE_SOURCES[port].at), &WIIMOTE_SOURCES[port],
+                   WIIMOTE_SOURCE_EMULATED);
     WiimoteCommon::OnSourceChanged(port, WIIMOTE_SOURCE_EMULATED);
     break;
 
   case RETRO_DEVICE_WIIMOTE_SW:
     wmExtension->SetSelectedAttachment(WM_EXTENSION_NONE);
     cemu_numeric_setting_set_value(wmOptions->numeric_settings[3], true);  // Sideways Wiimote
-    config_set_int(config_base_or_current(&Config::GetInfoForWiimoteSource(port)->at),
-                   Config::GetInfoForWiimoteSource(port), WIIMOTE_SOURCE_EMULATED);
+    config_set_int(config_base_or_current(&WIIMOTE_SOURCES[port].at), &WIIMOTE_SOURCES[port],
+                   WIIMOTE_SOURCE_EMULATED);
     WiimoteCommon::OnSourceChanged(port, WIIMOTE_SOURCE_EMULATED);
     break;
 
   case RETRO_DEVICE_WIIMOTE_NC:
     wmExtension->SetSelectedAttachment(WM_EXTENSION_NUNCHUK);
-    config_set_int(config_base_or_current(&Config::GetInfoForWiimoteSource(port)->at),
-                   Config::GetInfoForWiimoteSource(port), WIIMOTE_SOURCE_EMULATED);
+    config_set_int(config_base_or_current(&WIIMOTE_SOURCES[port].at), &WIIMOTE_SOURCES[port],
+                   WIIMOTE_SOURCE_EMULATED);
     WiimoteCommon::OnSourceChanged(port, WIIMOTE_SOURCE_EMULATED);
     break;
 
   case RETRO_DEVICE_WIIMOTE_CC:
   case RETRO_DEVICE_WIIMOTE_CC_PRO:
     wmExtension->SetSelectedAttachment(WM_EXTENSION_CLASSIC);
-    config_set_int(config_base_or_current(&Config::GetInfoForWiimoteSource(port)->at),
-                   Config::GetInfoForWiimoteSource(port), WIIMOTE_SOURCE_EMULATED);
+    config_set_int(config_base_or_current(&WIIMOTE_SOURCES[port].at), &WIIMOTE_SOURCES[port],
+                   WIIMOTE_SOURCE_EMULATED);
     WiimoteCommon::OnSourceChanged(port, WIIMOTE_SOURCE_EMULATED);
     break;
 
   case RETRO_DEVICE_REAL_WIIMOTE:
-    config_set_int(config_base_or_current(&Config::GetInfoForWiimoteSource(port)->at),
-                   Config::GetInfoForWiimoteSource(port), WIIMOTE_SOURCE_REAL);
+    config_set_int(config_base_or_current(&WIIMOTE_SOURCES[port].at), &WIIMOTE_SOURCES[port],
+                   WIIMOTE_SOURCE_REAL);
     WiimoteCommon::OnSourceChanged(port, WIIMOTE_SOURCE_REAL);
     break;
   }
@@ -1389,7 +1388,7 @@ void poll_microphone()
     // Poll GC mic
     ExpansionInterface::IEXIDevice* const mic =
         exi_device(&system.GetExpansionInterface(), EXI_SLOT_B);
-    if (mic && config_get_int(Config::GetInfoForEXIDevice(EXI_SLOT_B)) == EXI_DEVICE_MICROPHONE)
+    if (mic && config_get_int(&MAIN_EXI_DEVICE[EXI_SLOT_B]) == EXI_DEVICE_MICROPHONE)
     {
       auto* gc_mic = static_cast<ExpansionInterface::CEXIMic*>(mic);
       gc_mic->PollLibretroMic();

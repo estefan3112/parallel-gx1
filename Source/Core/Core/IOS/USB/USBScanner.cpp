@@ -326,8 +326,8 @@ bool USBScanner::AddNewDevices(USBDeviceList* new_devices) const
 #ifdef __LIBUSB__
   {
     const std::unique_ptr<char, decltype(&std::free)> whitelist(
-        config_get_string(&Config::MAIN_USB_PASSTHROUGH_DEVICES), std::free);
-    if (!Config::USBDeviceListHas(whitelist.get(), nullptr))
+        config_get_string(&MAIN_USB_PASSTHROUGH_DEVICES), std::free);
+    if (!main_usb_device_list_has(whitelist.get(), nullptr))
       return true;
 
     if (m_context.IsValid())
@@ -347,8 +347,8 @@ bool USBScanner::AddNewDevices(USBDeviceList* new_devices) const
             {
               WakeupSantrollerDevice(device);
             }
-            const USBUtils::DeviceInfo device_info{descriptor.idVendor, descriptor.idProduct};
-            if (!Config::USBDeviceListHas(scan_state->whitelist, &device_info))
+            const usb_device_id_t device_info{descriptor.idVendor, descriptor.idProduct};
+            if (!main_usb_device_list_has(scan_state->whitelist, &device_info))
               return true;
 
             usb_device_list_add(scan_state->new_devices, new USB::LibusbDevice(device, descriptor));
@@ -367,21 +367,21 @@ bool USBScanner::AddNewDevices(USBDeviceList* new_devices) const
 
 void USBScanner::AddEmulatedDevices(USBDeviceList* new_devices)
 {
-  if (config_get_bool(&Config::MAIN_EMULATE_SKYLANDER_PORTAL))
+  if (config_get_bool(&MAIN_EMULATE_SKYLANDER_PORTAL))
   {
     usb_device_list_add(new_devices, new USB::SkylanderUSB());
   }
-  if (config_get_bool(&Config::MAIN_EMULATE_INFINITY_BASE))
+  if (config_get_bool(&MAIN_EMULATE_INFINITY_BASE))
   {
     usb_device_list_add(new_devices, new USB::InfinityUSB());
   }
-  if (config_get_bool(&Config::MAIN_EMULATE_WII_SPEAK))
+  if (config_get_bool(&MAIN_EMULATE_WII_SPEAK))
   {
     usb_device_list_add(new_devices, new USB::WiiSpeak());
   }
-  for (u8 index = 0; index != Config::EMULATED_LOGITECH_MIC_COUNT; ++index)
+  for (u8 index = 0; index != EMULATED_LOGITECH_MIC_COUNT; ++index)
   {
-    if (config_get_bool(&Config::MAIN_EMULATE_LOGITECH_MIC[index]))
+    if (config_get_bool(&MAIN_EMULATE_LOGITECH_MIC[index]))
     {
       usb_device_list_add(new_devices, new USB::LogitechMic(index));
     }

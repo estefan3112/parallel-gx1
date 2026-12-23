@@ -91,7 +91,7 @@ void exi_destroy(exi_t* exi)
 static void exi_add_memory_card(exi_t* exi, exi_slot_t slot)
 {
   const exi_device_type_t memorycard_device =
-      static_cast<exi_device_type_t>(config_get_int(Config::GetInfoForEXIDevice(slot)));
+      static_cast<exi_device_type_t>(config_get_int(&MAIN_EXI_DEVICE[slot]));
 
   exi->channels[SlotToEXIChannel(slot)]->AddDevice(memorycard_device, SlotToEXIDevice(slot));
 }
@@ -132,9 +132,9 @@ void exi_init(exi_t* exi, const sram_t* override_sram)
 
   {
     u16 size_mbits = Memcard::MBIT_SIZE_MEMORY_CARD_2043;
-    const int size_override = config_get_int(&Config::MAIN_MEMORY_CARD_SIZE);
+    const int size_override = config_get_int(&MAIN_MEMORY_CARD_SIZE);
     const bool shift_jis =
-        Config::ToGameCubeRegion(SConfig::GetInstance().m_region) == DISC_REGION_NTSC_J;
+        disc_region_to_gamecube(SConfig::GetInstance().m_region) == DISC_REGION_NTSC_J;
     const CardFlashId& flash_id = sram.settings_ex.flash_id[Memcard::SLOT_A];
     const u32 rtc_bias = sram.settings.rtc_bias;
     const u32 sram_language = (u32)sram.settings.language;
@@ -160,14 +160,14 @@ void exi_init(exi_t* exi, const sram_t* override_sram)
   exi->channels[0]->AddDevice(EXI_DEVICE_MASK_ROM, 1);
 
   // Automatically connect the Triforce Baseboard in Triforce mode
-  sp1_device = static_cast<exi_device_type_t>(config_get_int(&Config::MAIN_SERIAL_PORT_1));
+  sp1_device = static_cast<exi_device_type_t>(config_get_int(&MAIN_EXI_DEVICE[EXI_SLOT_SP1]));
   if (system.IsTriforce())
     sp1_device = EXI_DEVICE_BASEBOARD;
 
   exi->channels[SlotToEXIChannel(EXI_SLOT_SP1)]->AddDevice(sp1_device,
                                                            SlotToEXIDevice(EXI_SLOT_SP1));
   exi->channels[SlotToEXIChannel(EXI_SLOT_SP2)]->AddDevice(
-      static_cast<exi_device_type_t>(config_get_int(&Config::MAIN_SERIAL_PORT_2)),
+      static_cast<exi_device_type_t>(config_get_int(&MAIN_EXI_DEVICE[EXI_SLOT_SP2])),
       SlotToEXIDevice(EXI_SLOT_SP2));
 
   exi->event_type_change_device =

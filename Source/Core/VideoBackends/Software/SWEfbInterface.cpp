@@ -503,7 +503,7 @@ static u32 VerticalFilter(const u32* colors, const CopyFilterCoefficients::Value
     //
     // We normally don't implement enhancements in the software renderer.
     // However, disabling the copy filter is useful for debugging.
-    const bool disable_copy_filter = config_get_bool(&Config::GFX_ENHANCE_DISABLE_COPY_FILTER);
+    const bool disable_copy_filter = config_get_bool(&GFX_ENHANCE_DISABLE_COPY_FILTER);
     int sum;
     if (disable_copy_filter)
     {

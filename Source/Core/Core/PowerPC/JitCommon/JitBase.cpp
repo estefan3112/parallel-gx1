@@ -42,29 +42,29 @@
 // A return whose frame was dropped finds no match, and goes through the dispatcher too.
 
 const JitBase::JitSetting JitBase::JIT_SETTINGS[23] = {
-    {&JitBase::bJITOff, &Config::MAIN_DEBUG_JIT_OFF},
-    {&JitBase::bJITLoadStoreOff, &Config::MAIN_DEBUG_JIT_LOAD_STORE_OFF},
-    {&JitBase::bJITLoadStorelXzOff, &Config::MAIN_DEBUG_JIT_LOAD_STORE_LXZ_OFF},
-    {&JitBase::bJITLoadStorelwzOff, &Config::MAIN_DEBUG_JIT_LOAD_STORE_LWZ_OFF},
-    {&JitBase::bJITLoadStorelbzxOff, &Config::MAIN_DEBUG_JIT_LOAD_STORE_LBZX_OFF},
-    {&JitBase::bJITLoadStoreFloatingOff, &Config::MAIN_DEBUG_JIT_LOAD_STORE_FLOATING_OFF},
-    {&JitBase::bJITLoadStorePairedOff, &Config::MAIN_DEBUG_JIT_LOAD_STORE_PAIRED_OFF},
-    {&JitBase::bJITFloatingPointOff, &Config::MAIN_DEBUG_JIT_FLOATING_POINT_OFF},
-    {&JitBase::bJITIntegerOff, &Config::MAIN_DEBUG_JIT_INTEGER_OFF},
-    {&JitBase::bJITPairedOff, &Config::MAIN_DEBUG_JIT_PAIRED_OFF},
-    {&JitBase::bJITSystemRegistersOff, &Config::MAIN_DEBUG_JIT_SYSTEM_REGISTERS_OFF},
-    {&JitBase::bJITBranchOff, &Config::MAIN_DEBUG_JIT_BRANCH_OFF},
-    {&JitBase::bJITRegisterCacheOff, &Config::MAIN_DEBUG_JIT_REGISTER_CACHE_OFF},
-    {&JitBase::m_enable_branch_following, &Config::MAIN_JIT_FOLLOW_BRANCH},
-    {&JitBase::m_enable_float_exceptions, &Config::MAIN_FLOAT_EXCEPTIONS},
-    {&JitBase::m_enable_div_by_zero_exceptions, &Config::MAIN_DIVIDE_BY_ZERO_EXCEPTIONS},
-    {&JitBase::m_low_dcbz_hack, &Config::MAIN_LOW_DCBZ_HACK},
-    {&JitBase::m_fprf, &Config::MAIN_FPRF},
-    {&JitBase::m_accurate_nans, &Config::MAIN_ACCURATE_NANS},
-    {&JitBase::m_accurate_fmadds, &Config::MAIN_ACCURATE_FMADDS},
-    {&JitBase::m_fastmem_enabled, &Config::MAIN_FASTMEM},
-    {&JitBase::m_page_table_fastmem_enabled, &Config::MAIN_PAGE_TABLE_FASTMEM},
-    {&JitBase::m_accurate_cpu_cache_enabled, &Config::MAIN_ACCURATE_CPU_CACHE},
+    {&JitBase::bJITOff, &MAIN_DEBUG_JIT_OFF},
+    {&JitBase::bJITLoadStoreOff, &MAIN_DEBUG_JIT_LOAD_STORE_OFF},
+    {&JitBase::bJITLoadStorelXzOff, &MAIN_DEBUG_JIT_LOAD_STORE_LXZ_OFF},
+    {&JitBase::bJITLoadStorelwzOff, &MAIN_DEBUG_JIT_LOAD_STORE_LWZ_OFF},
+    {&JitBase::bJITLoadStorelbzxOff, &MAIN_DEBUG_JIT_LOAD_STORE_LBZX_OFF},
+    {&JitBase::bJITLoadStoreFloatingOff, &MAIN_DEBUG_JIT_LOAD_STORE_FLOATING_OFF},
+    {&JitBase::bJITLoadStorePairedOff, &MAIN_DEBUG_JIT_LOAD_STORE_PAIRED_OFF},
+    {&JitBase::bJITFloatingPointOff, &MAIN_DEBUG_JIT_FLOATING_POINT_OFF},
+    {&JitBase::bJITIntegerOff, &MAIN_DEBUG_JIT_INTEGER_OFF},
+    {&JitBase::bJITPairedOff, &MAIN_DEBUG_JIT_PAIRED_OFF},
+    {&JitBase::bJITSystemRegistersOff, &MAIN_DEBUG_JIT_SYSTEM_REGISTERS_OFF},
+    {&JitBase::bJITBranchOff, &MAIN_DEBUG_JIT_BRANCH_OFF},
+    {&JitBase::bJITRegisterCacheOff, &MAIN_DEBUG_JIT_REGISTER_CACHE_OFF},
+    {&JitBase::m_enable_branch_following, &MAIN_JIT_FOLLOW_BRANCH},
+    {&JitBase::m_enable_float_exceptions, &MAIN_FLOAT_EXCEPTIONS},
+    {&JitBase::m_enable_div_by_zero_exceptions, &MAIN_DIVIDE_BY_ZERO_EXCEPTIONS},
+    {&JitBase::m_low_dcbz_hack, &MAIN_LOW_DCBZ_HACK},
+    {&JitBase::m_fprf, &MAIN_FPRF},
+    {&JitBase::m_accurate_nans, &MAIN_ACCURATE_NANS},
+    {&JitBase::m_accurate_fmadds, &MAIN_ACCURATE_FMADDS},
+    {&JitBase::m_fastmem_enabled, &MAIN_FASTMEM},
+    {&JitBase::m_page_table_fastmem_enabled, &MAIN_PAGE_TABLE_FASTMEM},
+    {&JitBase::m_accurate_cpu_cache_enabled, &MAIN_ACCURATE_CPU_CACHE},
 };
 
 const u8* JitBase::Dispatch(JitBase& jit)
@@ -85,7 +85,7 @@ JitBase::JitBase(Core::System& system, enum cpu_core_kind core_kind)
   address_set_init(&js.fifoWriteAddresses, 1024);
   address_set_init(&js.pairedQuantizeAddresses, 1024);
   address_set_init(&js.noSpeculativeConstantsAddresses, 1024);
-  m_registered_config_callback_id = CPUThreadConfigCallback::AddConfigChangedCallback(
+  m_registered_config_callback_id = cpu_config_add_callback(
       [](void* user) {
         JitBase* const jit = static_cast<JitBase*>(user);
         if (jit->DoesConfigNeedRefresh())
@@ -98,7 +98,7 @@ JitBase::JitBase(Core::System& system, enum cpu_core_kind core_kind)
 JitBase::~JitBase()
 {
   delete[] m_code_buffer;
-  CPUThreadConfigCallback::RemoveConfigChangedCallback(m_registered_config_callback_id);
+  cpu_config_remove_callback(m_registered_config_callback_id);
   address_set_free(&js.fifoWriteAddresses);
   address_set_free(&js.pairedQuantizeAddresses);
   address_set_free(&js.noSpeculativeConstantsAddresses);
@@ -153,8 +153,7 @@ bool JitBase::WantsPageTableMappings() const
 void JitBase::InitFastmemArena()
 {
   auto& memory = m_system.GetMemory();
-  jo.fastmem_arena =
-      config_get_bool(&Config::MAIN_FASTMEM_ARENA) && mem_init_fastmem_arena(&memory);
+  jo.fastmem_arena = config_get_bool(&MAIN_FASTMEM_ARENA) && mem_init_fastmem_arena(&memory);
 }
 
 void JitBase::InitBLROptimization()

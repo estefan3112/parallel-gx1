@@ -547,7 +547,7 @@ void BluetoothRealDevice::FakeSyncButtonHeldEvent(USB::V0IntrMessage& ctrl)
 
 void BluetoothRealDevice::LoadLinkKeys()
 {
-  char* const entries = config_get_string(&Config::MAIN_BLUETOOTH_PASSTHROUGH_LINK_KEYS);
+  char* const entries = config_get_string(&MAIN_BLUETOOTH_PASSTHROUGH_LINK_KEYS);
   const size_t entries_length = std::strlen(entries);
   const char* piece;
   size_t piece_length;
@@ -618,7 +618,7 @@ void BluetoothRealDevice::SaveLinkKeys()
   if (!config_string.empty())
     config_string.pop_back();
 
-  config_set_string(CONFIG_LAYER_BASE, &Config::MAIN_BLUETOOTH_PASSTHROUGH_LINK_KEYS,
+  config_set_string(CONFIG_LAYER_BASE, &MAIN_BLUETOOTH_PASSTHROUGH_LINK_KEYS,
                     config_string.c_str());
 }
 

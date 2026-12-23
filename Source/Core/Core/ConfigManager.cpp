@@ -15,6 +15,7 @@
 #include <variant>
 
 #include <Core/Core.h>
+#include <cstdlib>
 #include <cstring>
 
 #include "Common/CommonPaths.h"
@@ -27,7 +28,6 @@
 #include "Common/StringUtil.h"
 
 #include "Core/Boot/Boot.h"
-#include "Core/Config/DefaultLocale.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/Config/SYSCONFSettings.h"
 #include "Core/ConfigLoaders/GameConfigLoader.h"
@@ -270,7 +270,7 @@ void SConfig::OnESTitleChanged()
   auto& system = Core::System::GetInstance();
   pad_load_config();
   keyboard_load_config();
-  if (system.IsWii() && !config_get_bool(&Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
+  if (system.IsWii() && !config_get_bool(&MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
   {
     Wiimote::LoadConfig();
   }
@@ -303,7 +303,7 @@ void SConfig::ReloadTextures(Core::System& system)
 {
   pad_generate_dynamic_input_textures();
   keyboard_generate_dynamic_input_textures();
-  if (system.IsWii() && !config_get_bool(&Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
+  if (system.IsWii() && !config_get_bool(&MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
   {
     Wiimote::GenerateDynamicInputTextures();
   }
@@ -442,9 +442,9 @@ struct SetGameMetadata
 
     // Force settings to match those used when the DFF was created. This only works because it is
     // read here, before HW::Init(), and again in full to play.
-    config_set_bool(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_RAM_OVERRIDE_ENABLE, true);
-    config_set_uint(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_MEM1_SIZE, dff_file->mem1_size);
-    config_set_uint(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_MEM2_SIZE, dff_file->mem2_size);
+    config_set_bool(CONFIG_LAYER_CURRENT_RUN, &MAIN_RAM_OVERRIDE_ENABLE, true);
+    config_set_uint(CONFIG_LAYER_CURRENT_RUN, &MAIN_MEM1_SIZE, dff_file->mem1_size);
+    config_set_uint(CONFIG_LAYER_CURRENT_RUN, &MAIN_MEM2_SIZE, dff_file->mem2_size);
 
     *region = DISC_REGION_NTSC_U;
     system.SetIsWii(fdf_is_wii(dff_file));
@@ -476,15 +476,17 @@ bool SConfig::SetPathsAndGameMetadata(Core::System& system, const BootParameters
     return false;
 
   if (m_region == DISC_REGION_UNKNOWN)
-    m_region = static_cast<disc_region_t>(config_get_int(&Config::MAIN_FALLBACK_REGION));
+    m_region = static_cast<disc_region_t>(config_get_int(&MAIN_FALLBACK_REGION));
 
   if (system.IsTriforce())
     m_region = DISC_REGION_DEV;
 
   // Set up paths
-  const std::string region_dir = Config::GetDirectoryForRegion(Config::ToGameCubeRegion(m_region));
   m_strSRAM = common_file_user_path(F_GCSRAM_IDX);
-  m_strBootROM = Config::GetBootROMPath(region_dir);
+  char* const boot_rom =
+      main_boot_rom_path(main_region_directory(disc_region_to_gamecube(m_region), false));
+  m_strBootROM = boot_rom;
+  std::free(boot_rom);
 
   return true;
 }
@@ -493,9 +495,9 @@ disc_language_t SConfig::GetCurrentLanguage(bool wii) const
 {
   disc_language_t language;
   if (wii)
-    language = static_cast<disc_language_t>(config_get_uint(&Config::SYSCONF_LANGUAGE));
+    language = static_cast<disc_language_t>(config_get_uint(&SYSCONF_LANGUAGE));
   else
-    language = disc_language_from_gamecube(config_get_int(&Config::MAIN_GC_LANGUAGE));
+    language = disc_language_from_gamecube(config_get_int(&MAIN_GC_LANGUAGE));
 
   // Get rid of invalid values (probably doesn't matter, but might as well do it)
   if (language > DISC_LANGUAGE_UNKNOWN || language < DISC_LANGUAGE_JAPANESE)
@@ -513,7 +515,7 @@ disc_language_t SConfig::GetLanguageAdjustedForRegion(bool wii, disc_region_t re
   if (!wii && region == DISC_REGION_NTSC_J && language == DISC_LANGUAGE_ENGLISH)
     return DISC_LANGUAGE_JAPANESE;  // English and Japanese both use the value 0 in GC SRAM
 
-  if (!config_get_bool(&Config::MAIN_OVERRIDE_REGION_SETTINGS))
+  if (!config_get_bool(&MAIN_OVERRIDE_REGION_SETTINGS))
   {
     if (region == DISC_REGION_NTSC_J)
       return DISC_LANGUAGE_JAPANESE;

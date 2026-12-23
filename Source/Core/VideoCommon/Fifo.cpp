@@ -129,10 +129,10 @@ void fifo_destroy(fifo_manager_t* fifo)
 static void fifo_refresh_config(void* user)
 {
   fifo_manager_t* const fifo = (fifo_manager_t*)user;
-  fifo->config_sync_gpu = config_get_bool(&Config::MAIN_SYNC_GPU);
-  fifo->config_sync_gpu_max_distance = config_get_int(&Config::MAIN_SYNC_GPU_MAX_DISTANCE);
-  fifo->config_sync_gpu_min_distance = config_get_int(&Config::MAIN_SYNC_GPU_MIN_DISTANCE);
-  fifo->config_sync_gpu_overclock = config_get_float(&Config::MAIN_SYNC_GPU_OVERCLOCK);
+  fifo->config_sync_gpu = config_get_bool(&MAIN_SYNC_GPU);
+  fifo->config_sync_gpu_max_distance = config_get_int(&MAIN_SYNC_GPU_MAX_DISTANCE);
+  fifo->config_sync_gpu_min_distance = config_get_int(&MAIN_SYNC_GPU_MIN_DISTANCE);
+  fifo->config_sync_gpu_overclock = config_get_float(&MAIN_SYNC_GPU_OVERCLOCK);
 }
 
 void fifo_do_state(fifo_manager_t* fifo, pointer_wrap_t* p)
@@ -694,9 +694,7 @@ void fifo_update_deterministic_gpu_thread(fifo_manager_t* fifo)
 {
   /* Paused, or not running yet, so it can change. Auto followed determinism, which only a
    * movie wanted. */
-  const bool gpu_thread =
-      Config::GetGPUDeterminismMode() == Config::GPUDeterminismMode::FakeCompletion &&
-      fifo->system->IsDualCoreMode();
+  const bool gpu_thread = main_gpu_is_deterministic() && fifo->system->IsDualCoreMode();
 
   if (fifo->use_deterministic_gpu_thread != gpu_thread)
   {

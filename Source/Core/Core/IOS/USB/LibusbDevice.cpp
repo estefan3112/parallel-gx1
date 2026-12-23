@@ -52,7 +52,7 @@ LibusbDevice::LibusbDevice(libusb_device* device, const libusb_device_descriptor
     m_config_descriptors[i] = ret == LIBUSB_SUCCESS ? config_descriptor : nullptr;
   }
 
-  if (config_get_bool(&Config::MAIN_USB_PASSTHROUGH_DISGUISE_PLAYSTATION_AS_WII))
+  if (config_get_bool(&MAIN_USB_PASSTHROUGH_DISGUISE_PLAYSTATION_AS_WII))
     DisguisePlayStationDevice();
 }
 

@@ -204,11 +204,8 @@ typedef struct config_u64
    uint64_t value;
 } config_u64_t;
 
-/* What one is defined with; system is what follows CONFIG_SYSTEM_ */
+/* What each of them is defined with, its cache left 0; system is what follows CONFIG_SYSTEM_ */
 #define CONFIG_SETTING(system, section, key, value) \
-   { { CONFIG_SYSTEM_##system, section, key }, value, { 0 } }
-/* and a config_string_t or config_u64_t with */
-#define CONFIG_STRING(system, section, key, value) \
    { { CONFIG_SYSTEM_##system, section, key }, value }
 
 /* The value read anew, and kept */

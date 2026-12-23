@@ -288,23 +288,21 @@ static void SelectGamePatches(const BootParameters& boot_params)
       continue;
     enabled |= 1u << i;
     if (patch->flags & PATCH_MANAGER_WIDESCREEN)
-      config_set_int(CONFIG_LAYER_CURRENT_RUN, &Config::GFX_SUGGESTED_ASPECT_RATIO,
-                     ASPECT_MODE_FORCE_WIDE);
+      config_set_int(CONFIG_LAYER_CURRENT_RUN, &GFX_SUGGESTED_ASPECT_RATIO, ASPECT_MODE_FORCE_WIDE);
   }
   patch_manager_select(game, enabled);
   {
     const double clock = patch_manager_cpu_clock(
         Libretro::GetOption<double>(Libretro::Options::core::CPU_CLOCK_RATE, 0.0));
-    config_set_float(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_OVERCLOCK, static_cast<float>(clock));
-    config_set_bool(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_OVERCLOCK_ENABLE, clock != 1.0);
+    config_set_float(CONFIG_LAYER_CURRENT_RUN, &MAIN_OVERCLOCK, static_cast<float>(clock));
+    config_set_bool(CONFIG_LAYER_CURRENT_RUN, &MAIN_OVERCLOCK_ENABLE, clock != 1.0);
   }
   {
     const double rate = patch_manager_field_rate();
-    config_set_float(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_VI_OVERCLOCK,
-                     static_cast<float>(rate));
-    config_set_bool(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_VI_OVERCLOCK_ENABLE, rate != 1.0);
+    config_set_float(CONFIG_LAYER_CURRENT_RUN, &MAIN_VI_OVERCLOCK, static_cast<float>(rate));
+    config_set_bool(CONFIG_LAYER_CURRENT_RUN, &MAIN_VI_OVERCLOCK_ENABLE, rate != 1.0);
   }
-  config_set_float(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_SYNC_GPU_OVERCLOCK,
+  config_set_float(CONFIG_LAYER_CURRENT_RUN, &MAIN_SYNC_GPU_OVERCLOCK,
                    static_cast<float>(patch_manager_gpu_clock()));
 }
 
@@ -328,13 +326,13 @@ static void SetRegionFreeFallback(const BootParameters& boot_params)
 
   const disc_region_t region = disc_region_of_country_code(
       game_id[3], volume->GetVolumeType(),
-      static_cast<disc_region_t>(config_get_int(&Config::MAIN_FALLBACK_REGION)), nullptr);
+      static_cast<disc_region_t>(config_get_int(&MAIN_FALLBACK_REGION)), nullptr);
   if (region == DISC_REGION_UNKNOWN)
     return;
 
   NOTICE_LOG(BOOT, "Region-free title %s: running it as %s", game_id.c_str(),
              disc_region_name(region));
-  config_set_int(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_FALLBACK_REGION, static_cast<int>(region));
+  config_set_int(CONFIG_LAYER_CURRENT_RUN, &MAIN_FALLBACK_REGION, static_cast<int>(region));
 }
 
 } // namespace Libretro
@@ -588,25 +586,24 @@ bool retro_load_game(const struct retro_game_info* game)
 
   if (Libretro::GBPlayer_active)
   {
-    config_set_string(CONFIG_LAYER_BASE, &Config::MAIN_GBA_ROM_PATHS[Config::GBPLAYER_GBA_INDEX],
+    config_set_string(CONFIG_LAYER_BASE, &MAIN_GBA_ROM_PATHS[GBPLAYER_GBA_INDEX],
                       Libretro::GBPlayer_rom_path.c_str());
     INFO_LOG(BOOT, "GBPlayer: GBA ROM path applied from subsystem: '%s'",
              Libretro::GBPlayer_rom_path.c_str());
-    config_set_string(CONFIG_LAYER_BASE, &Config::MAIN_GBA_SAVES_PATH, gba_save_dir);
+    config_set_string(CONFIG_LAYER_BASE, &MAIN_GBA_SAVES_PATH, gba_save_dir);
     INFO_LOG(BOOT, "GBPlayer: ROM save set to: '%s'", gba_save_dir);
     // In order to prevent confusion for the settings of the save location between RA and the
     // emulator we just turn this off
-    config_set_bool(CONFIG_LAYER_BASE, &Config::MAIN_GBA_SAVES_IN_ROM_PATH, false);
+    config_set_bool(CONFIG_LAYER_BASE, &MAIN_GBA_SAVES_IN_ROM_PATH, false);
     // the Game Boy Player sits on the expansion port under the console
-    config_set_int(CONFIG_LAYER_BASE, &Config::MAIN_HSP_DEVICE, HSP_DEVICE_GBPLAYER);
+    config_set_int(CONFIG_LAYER_BASE, &MAIN_HSP_DEVICE, HSP_DEVICE_GBPLAYER);
   }
   else
   {
-    config_set_string(CONFIG_LAYER_BASE, &Config::MAIN_GBA_ROM_PATHS[Config::GBPLAYER_GBA_INDEX],
-                      "");
+    config_set_string(CONFIG_LAYER_BASE, &MAIN_GBA_ROM_PATHS[GBPLAYER_GBA_INDEX], "");
     // nor does it stay there for the next game
-    if (config_get_int(&Config::MAIN_HSP_DEVICE) == HSP_DEVICE_GBPLAYER)
-      config_set_int(CONFIG_LAYER_BASE, &Config::MAIN_HSP_DEVICE, HSP_DEVICE_NONE);
+    if (config_get_int(&MAIN_HSP_DEVICE) == HSP_DEVICE_GBPLAYER)
+      config_set_int(CONFIG_LAYER_BASE, &MAIN_HSP_DEVICE, HSP_DEVICE_NONE);
   }
 
   common_set_enable_alert(false);
@@ -646,74 +643,74 @@ bool retro_load_game(const struct retro_game_info* game)
   }
 
   // Main.Core
-  config_set_int(CONFIG_LAYER_BASE, &Config::MAIN_CPU_CORE,
+  config_set_int(CONFIG_LAYER_BASE, &MAIN_CPU_CORE,
                  Libretro::GetOption<int>(core::CPU_CORE, CPU_CORE_PLATFORM_DEFAULT));
 
 #if defined(_DEBUG)
-  config_set_bool(CONFIG_LAYER_BASE, &Config::MAIN_FASTMEM, false);
-  config_set_bool(CONFIG_LAYER_BASE, &Config::MAIN_FASTMEM_ARENA, false);
+  config_set_bool(CONFIG_LAYER_BASE, &MAIN_FASTMEM, false);
+  config_set_bool(CONFIG_LAYER_BASE, &MAIN_FASTMEM_ARENA, false);
 #else
-  config_set_bool(CONFIG_LAYER_BASE, &Config::MAIN_FASTMEM,
+  config_set_bool(CONFIG_LAYER_BASE, &MAIN_FASTMEM,
                   Libretro::GetOption<bool>(core::FASTMEM, /*def=*/true));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::MAIN_FASTMEM_ARENA,
+  config_set_bool(CONFIG_LAYER_BASE, &MAIN_FASTMEM_ARENA,
                   Libretro::GetOption<bool>(core::FASTMEM_ARENA, /*def=*/true));
 #endif
-  config_set_bool(CONFIG_LAYER_BASE, &Config::MAIN_ACCURATE_CPU_CACHE,
+  config_set_bool(CONFIG_LAYER_BASE, &MAIN_ACCURATE_CPU_CACHE,
                   Libretro::GetOption<bool>(core::MAIN_ACCURATE_CPU_CACHE, /*def=*/false));
 
-  config_set_bool(CONFIG_LAYER_BASE, &Config::MAIN_DSP_HLE,
+  config_set_bool(CONFIG_LAYER_BASE, &MAIN_DSP_HLE,
                   Libretro::GetOption<bool>(audio::DSP_HLE, /*def=*/true));
 
   // dual core (true) or single core (false)
-  config_set_bool(CONFIG_LAYER_BASE, &Config::MAIN_CPU_THREAD,
+  config_set_bool(CONFIG_LAYER_BASE, &MAIN_CPU_THREAD,
                   Libretro::GetOption<bool>(core::MAIN_CPU_THREAD, /*def=*/true));
 
   // Dual core's GPU thread kept in step with the CPU thread (Dolphin's "Synchronize GPU Thread").
-  config_set_bool(CONFIG_LAYER_BASE, &Config::MAIN_SYNC_GPU,
+  config_set_bool(CONFIG_LAYER_BASE, &MAIN_SYNC_GPU,
                   Libretro::GetOption<bool>(core::MAIN_SYNC_GPU, /*def=*/false));
 
-  config_set_bool(CONFIG_LAYER_BASE, &Config::MAIN_LOAD_GAME_INTO_MEMORY,
+  config_set_bool(CONFIG_LAYER_BASE, &MAIN_LOAD_GAME_INTO_MEMORY,
                   Libretro::GetOption<bool>(core::MAIN_LOAD_GAME_INTO_MEMORY, /*def=*/false));
 
-  config_set_bool(CONFIG_LAYER_BASE, &Config::MAIN_ENABLE_CHEATS,
+  config_set_bool(CONFIG_LAYER_BASE, &MAIN_ENABLE_CHEATS,
                   Libretro::GetOption<bool>(core::CHEATS_ENABLED, /*def=*/false));
   Gecko::SetCodeHandlerEnabled(Libretro::GetOption<bool>(core::GECKO_CODE_HANDLER, /*def=*/true));
 
-  config_set_bool(CONFIG_LAYER_BASE, &Config::MAIN_SKIP_IPL,
+  config_set_bool(CONFIG_LAYER_BASE, &MAIN_SKIP_IPL,
                   Libretro::GetOption<bool>(core::SKIP_GC_BIOS, /*def=*/true));
 
   const int language =
       Libretro::GetOption<int>(core::LANGUAGE, static_cast<int>(DISC_LANGUAGE_ENGLISH));
-  config_set_uint(CONFIG_LAYER_BASE, &Config::SYSCONF_LANGUAGE, language);
-  config_set_int(CONFIG_LAYER_BASE, &Config::MAIN_GC_LANGUAGE,
+  config_set_uint(CONFIG_LAYER_BASE, &SYSCONF_LANGUAGE, language);
+  config_set_int(CONFIG_LAYER_BASE, &MAIN_GC_LANGUAGE,
                  disc_language_to_gamecube(static_cast<disc_language_t>(language)));
 
   {
     // Overclock (cpu clock rate) — option values in option_defs used strings like "100%" etc.
     double multiplier = patch_manager_cpu_clock(Libretro::GetOption<double>(core::CPU_CLOCK_RATE, 0.0));
-    config_set_float(CONFIG_LAYER_BASE, &Config::MAIN_OVERCLOCK, multiplier);
-    config_set_bool(CONFIG_LAYER_BASE, &Config::MAIN_OVERCLOCK_ENABLE, multiplier != 1.0);
+    config_set_float(CONFIG_LAYER_BASE, &MAIN_OVERCLOCK, multiplier);
+    config_set_bool(CONFIG_LAYER_BASE, &MAIN_OVERCLOCK_ENABLE, multiplier != 1.0);
   }
 
   config_set_bool(
-      CONFIG_LAYER_BASE, &Config::MAIN_WIIMOTE_CONTINUOUS_SCANNING,
+      CONFIG_LAYER_BASE, &MAIN_WIIMOTE_CONTINUOUS_SCANNING,
       Libretro::GetOption<bool>(sysconf::WIIMOTE_CONTINUOUS_SCANNING,
                                 /*def=*/false) ||
           !strcmp(Libretro::GetOption<const char*>(wiimote::DEFAULT_DEVICE, "frontend"), "real"));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::MAIN_MMU,
+  config_set_bool(CONFIG_LAYER_BASE, &MAIN_MMU,
                   Libretro::GetOption<bool>(core::MAIN_MMU, /*def=*/false));
 
-  config_set_bool(CONFIG_LAYER_BASE, &Config::MAIN_FAST_DISC_SPEED,
+  config_set_bool(CONFIG_LAYER_BASE, &MAIN_FAST_DISC_SPEED,
                   Libretro::GetOption<bool>(core::FAST_DISC_SPEED, /*def=*/false));
 
   // Main.General
 
   // Main.DSP
-  config_set_bool(CONFIG_LAYER_BASE, &Config::MAIN_DSP_JIT,
+  config_set_bool(CONFIG_LAYER_BASE, &MAIN_DSP_JIT,
                   Libretro::GetOption<bool>(audio::DSP_JIT, /*def=*/true));
 
   // Main.BluetoothPassthrough
-  config_set_bool(CONFIG_LAYER_BASE, &Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED,
+  config_set_bool(CONFIG_LAYER_BASE, &MAIN_BLUETOOTH_PASSTHROUGH_ENABLED,
                   Libretro::GetOption<bool>(
                       Libretro::Options::main_bluetooth::BLUETOOTH_PASSTHROUGH, /*def=*/false));
 
@@ -728,162 +725,162 @@ bool retro_load_game(const struct retro_game_info* game)
       device_int = 255;
     const auto device = static_cast<exi_device_type_t>(device_int);
 
-    config_set_int(CONFIG_LAYER_BASE, &Config::MAIN_SERIAL_PORT_1, static_cast<int>(device));
+    config_set_int(CONFIG_LAYER_BASE, &MAIN_EXI_DEVICE[EXI_SLOT_SP1], static_cast<int>(device));
   }
   GBAScreensSetShown(Libretro::GetOption<bool>(sysconf_gc::GBA_SCREENS, /*def=*/true));
 
   // SYSCONF.IPL
-  config_set_bool(CONFIG_LAYER_BASE, &Config::SYSCONF_WIDESCREEN,
+  config_set_bool(CONFIG_LAYER_BASE, &SYSCONF_WIDESCREEN,
                   Libretro::GetOption<bool>(sysconf::WIDESCREEN, /*def=*/true));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::SYSCONF_PROGRESSIVE_SCAN,
+  config_set_bool(CONFIG_LAYER_BASE, &SYSCONF_PROGRESSIVE_SCAN,
                   Libretro::GetOption<bool>(sysconf::PROGRESSIVE_SCAN, /*def=*/true));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::SYSCONF_PAL60,
+  config_set_bool(CONFIG_LAYER_BASE, &SYSCONF_PAL60,
                   Libretro::GetOption<bool>(sysconf::PAL60, /*def=*/true));
 
   // SYSCONF.BT
-  config_set_uint(CONFIG_LAYER_BASE, &Config::SYSCONF_SENSOR_BAR_POSITION,
+  config_set_uint(CONFIG_LAYER_BASE, &SYSCONF_SENSOR_BAR_POSITION,
                   Libretro::GetOption<int>(sysconf::SENSOR_BAR_POSITION, 0));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::SYSCONF_WIIMOTE_MOTOR,
+  config_set_bool(CONFIG_LAYER_BASE, &SYSCONF_WIIMOTE_MOTOR,
                   Libretro::GetOption<bool>(sysconf::ENABLE_RUMBLE, /*def=*/true));
 
   // Graphics.Settings
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_WIDESCREEN_HACK,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_WIDESCREEN_HACK,
                   Libretro::GetOption<bool>(gfx_settings::WIDESCREEN_HACK, /*def=*/false));
   // Dolphin stretches its picture over the frame; the Aspect Ratio option
   // sets the aspect ratio the frontend shows it at (Main.cpp, FrameAspect)
-  config_set_int(CONFIG_LAYER_BASE, &Config::GFX_ASPECT_RATIO, ASPECT_MODE_STRETCH);
-  config_set_int(CONFIG_LAYER_BASE, &Config::GFX_SAFE_TEXTURE_CACHE_COLOR_SAMPLES,
+  config_set_int(CONFIG_LAYER_BASE, &GFX_ASPECT_RATIO, ASPECT_MODE_STRETCH);
+  config_set_int(CONFIG_LAYER_BASE, &GFX_SAFE_TEXTURE_CACHE_COLOR_SAMPLES,
                  Libretro::GetOption<int>(gfx_settings::TEXTURE_CACHE_ACCURACY, 128));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HIRES_TEXTURES,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_HIRES_TEXTURES,
                   Libretro::GetOption<bool>(gfx_enhancements::LOAD_CUSTOM_TEXTURES, /*def=*/false));
   config_set_bool(
-      CONFIG_LAYER_BASE, &Config::GFX_CACHE_HIRES_TEXTURES,
+      CONFIG_LAYER_BASE, &GFX_CACHE_HIRES_TEXTURES,
       Libretro::GetOption<bool>(gfx_enhancements::CACHE_CUSTOM_TEXTURES, /*def=*/false));
   // auto: decided by the renderer, once the frontend has granted one (Video::Init)
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_ENABLE_GPU_TEXTURE_DECODING,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_ENABLE_GPU_TEXTURE_DECODING,
                   Libretro::GetOption<bool>(gfx_settings::GPU_TEXTURE_DECODING, /*def=*/false));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_ENABLE_PIXEL_LIGHTING,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_ENABLE_PIXEL_LIGHTING,
                   Libretro::GetOption<bool>(gfx_settings::ENABLE_PIXEL_LIGHTING, /*def=*/false));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_FAST_DEPTH_CALC,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_FAST_DEPTH_CALC,
                   Libretro::GetOption<bool>(gfx_settings::FAST_DEPTH_CALCULATION, /*def=*/true));
-  config_set_int(CONFIG_LAYER_BASE, &Config::GFX_EFB_SCALE,
+  config_set_int(CONFIG_LAYER_BASE, &GFX_EFB_SCALE,
                  Libretro::GetOption<int>(gfx_settings::EFB_SCALE, /*def=*/1));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_BACKEND_MULTITHREADING, false);
-  config_set_int(CONFIG_LAYER_BASE, &Config::GFX_SHADER_COMPILATION_MODE,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_BACKEND_MULTITHREADING, false);
+  config_set_int(CONFIG_LAYER_BASE, &GFX_SHADER_COMPILATION_MODE,
                  Libretro::GetOption<int>(gfx_settings::SHADER_COMPILATION_MODE,
                                           SHADER_COMPILATION_ASYNCHRONOUS_UBERSHADERS));
   /* as many compiler threads as the machine has to spare, for building
    * pipelines both before the game starts and while it runs */
-  config_set_int(CONFIG_LAYER_BASE, &Config::GFX_SHADER_COMPILER_THREADS, -1);
-  config_set_int(CONFIG_LAYER_BASE, &Config::GFX_SHADER_PRECOMPILER_THREADS, -1);
+  config_set_int(CONFIG_LAYER_BASE, &GFX_SHADER_COMPILER_THREADS, -1);
+  config_set_int(CONFIG_LAYER_BASE, &GFX_SHADER_PRECOMPILER_THREADS, -1);
 
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_WAIT_FOR_SHADERS_BEFORE_STARTING,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_WAIT_FOR_SHADERS_BEFORE_STARTING,
                   Libretro::GetOption<bool>(gfx_settings::WAIT_FOR_SHADERS, /*def=*/false));
 
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_SHADER_CACHE,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_SHADER_CACHE,
                   Libretro::GetOption<bool>(gfx_settings::SHADER_CACHE, /*def=*/false) &&
                       !common_is_uwp());
 
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_MODS_ENABLE,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_MODS_ENABLE,
                   Libretro::GetOption<bool>(gfx_settings::MODS_ENABLE, /*def=*/false));
 
   // Graphics.Enhancements
-  config_set_int(CONFIG_LAYER_BASE, &Config::GFX_ENHANCE_FORCE_TEXTURE_FILTERING,
+  config_set_int(CONFIG_LAYER_BASE, &GFX_ENHANCE_FORCE_TEXTURE_FILTERING,
                  Libretro::GetOption<int>(gfx_enhancements::FORCE_TEXTURE_FILTERING_MODE,
                                           TEXTURE_FILTERING_DEFAULT));
 
   config_set_int(
-      CONFIG_LAYER_BASE, &Config::GFX_ENHANCE_MAX_ANISOTROPY,
+      CONFIG_LAYER_BASE, &GFX_ENHANCE_MAX_ANISOTROPY,
       Libretro::GetOption<int>(gfx_enhancements::MAX_ANISOTROPY, ANISOTROPIC_FILTERING_1X));
 
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_ENHANCE_FORCE_TRUE_COLOR,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_ENHANCE_FORCE_TRUE_COLOR,
                   Libretro::GetOption<bool>(gfx_enhancements::FORCE_TRUE_COLOR,
                                             /*def=*/true));
 
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_ENHANCE_DISABLE_COPY_FILTER,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_ENHANCE_DISABLE_COPY_FILTER,
                   Libretro::GetOption<bool>(gfx_enhancements::GFX_ENHANCE_DISABLE_COPY_FILTER,
                                             /*def=*/true));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_ENHANCE_HDR_OUTPUT,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_ENHANCE_HDR_OUTPUT,
                   Libretro::GetOption<bool>(gfx_enhancements::GFX_ENHANCE_HDR_OUTPUT,
                                             /*def=*/false));
   config_set_bool(
-      CONFIG_LAYER_BASE, &Config::GFX_ENHANCE_ARBITRARY_MIPMAP_DETECTION,
+      CONFIG_LAYER_BASE, &GFX_ENHANCE_ARBITRARY_MIPMAP_DETECTION,
       Libretro::GetOption<bool>(gfx_enhancements::GFX_ARBITRARY_MIPMAP_DETECTION, /*def=*/false));
 
   // Graphics.Hacks
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HACK_EFB_ACCESS_ENABLE,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_HACK_EFB_ACCESS_ENABLE,
                   Libretro::GetOption<bool>(gfx_hacks::EFB_ACCESS_ENABLE, /*def=*/false));
   config_set_bool(
-      CONFIG_LAYER_BASE, &Config::GFX_HACK_EFB_DEFER_INVALIDATION,
+      CONFIG_LAYER_BASE, &GFX_HACK_EFB_DEFER_INVALIDATION,
       Libretro::GetOption<bool>(gfx_hacks::EFB_ACCESS_DEFER_INVALIDATION, /*def=*/false));
-  config_set_int(CONFIG_LAYER_BASE, &Config::GFX_HACK_EFB_ACCESS_TILE_SIZE,
+  config_set_int(CONFIG_LAYER_BASE, &GFX_HACK_EFB_ACCESS_TILE_SIZE,
                  Libretro::GetOption<int>(gfx_hacks::EFB_ACCESS_TILE_SIZE, /*def=*/64));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HACK_BBOX_ENABLE,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_HACK_BBOX_ENABLE,
                   Libretro::GetOption<bool>(gfx_hacks::BBOX_ENABLED, /*def=*/false));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HACK_FORCE_PROGRESSIVE,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_HACK_FORCE_PROGRESSIVE,
                   Libretro::GetOption<bool>(gfx_hacks::FORCE_PROGRESSIVE, /*def=*/true));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HACK_SKIP_EFB_COPY_TO_RAM,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_HACK_SKIP_EFB_COPY_TO_RAM,
                   Libretro::GetOption<bool>(gfx_hacks::EFB_TO_TEXTURE, /*def=*/true));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HACK_SKIP_XFB_COPY_TO_RAM,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_HACK_SKIP_XFB_COPY_TO_RAM,
                   Libretro::GetOption<bool>(gfx_hacks::XFB_TO_TEXTURE_ENABLE, /*def=*/true));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HACK_DISABLE_COPY_TO_VRAM,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_HACK_DISABLE_COPY_TO_VRAM,
                   Libretro::GetOption<bool>(gfx_hacks::EFB_TO_VRAM, /*def=*/false));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HACK_DEFER_EFB_COPIES,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_HACK_DEFER_EFB_COPIES,
                   Libretro::GetOption<bool>(gfx_hacks::DEFER_EFB_COPIES, /*def=*/true));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HACK_IMMEDIATE_XFB,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_HACK_IMMEDIATE_XFB,
                   Libretro::GetOption<bool>(gfx_hacks::IMMEDIATE_XFB, /*def=*/false));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HACK_SKIP_DUPLICATE_XFBS,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_HACK_SKIP_DUPLICATE_XFBS,
                   Libretro::GetOption<bool>(gfx_hacks::SKIP_DUPE_FRAMES, /*def=*/true));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HACK_EARLY_XFB_OUTPUT,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_HACK_EARLY_XFB_OUTPUT,
                   Libretro::GetOption<bool>(gfx_hacks::EARLY_XFB_OUTPUT, /*def=*/true));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HACK_COPY_EFB_SCALED,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_HACK_COPY_EFB_SCALED,
                   Libretro::GetOption<bool>(gfx_hacks::EFB_SCALED_COPY, /*def=*/true));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HACK_EFB_EMULATE_FORMAT_CHANGES,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_HACK_EFB_EMULATE_FORMAT_CHANGES,
                   Libretro::GetOption<bool>(gfx_hacks::EFB_EMULATE_FORMAT_CHANGES, /*def=*/false));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HACK_VERTEX_ROUNDING,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_HACK_VERTEX_ROUNDING,
                   Libretro::GetOption<bool>(gfx_hacks::VERTEX_ROUNDING, /*def=*/false));
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HACK_FAST_TEXTURE_SAMPLING,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_HACK_FAST_TEXTURE_SAMPLING,
                   Libretro::GetOption<bool>(gfx_hacks::FAST_TEXTURE_SAMPLING, /*def=*/true));
 #ifdef __APPLE__
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HACK_NO_MIPMAPPING,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_HACK_NO_MIPMAPPING,
                   Libretro::GetOption<bool>(gfx_hacks::NO_MIPMAPPING, /*def=*/false));
 #endif
 
   switch (Libretro::GetOption<int>(gfx_settings::ANTI_ALIASING, 0))
   {
     case 1:  // 2x MSAA
-      config_set_uint(CONFIG_LAYER_BASE, &Config::GFX_MSAA, 2);
-      config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_SSAA, false);
+      config_set_uint(CONFIG_LAYER_BASE, &GFX_MSAA, 2);
+      config_set_bool(CONFIG_LAYER_BASE, &GFX_SSAA, false);
       break;
     case 2:  // 4x MSAA
-      config_set_uint(CONFIG_LAYER_BASE, &Config::GFX_MSAA, 4);
-      config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_SSAA, false);
+      config_set_uint(CONFIG_LAYER_BASE, &GFX_MSAA, 4);
+      config_set_bool(CONFIG_LAYER_BASE, &GFX_SSAA, false);
       break;
     case 3:  // 8x MSAA
-      config_set_uint(CONFIG_LAYER_BASE, &Config::GFX_MSAA, 8);
-      config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_SSAA, false);
+      config_set_uint(CONFIG_LAYER_BASE, &GFX_MSAA, 8);
+      config_set_bool(CONFIG_LAYER_BASE, &GFX_SSAA, false);
       break;
     case 4:  // 2x SSAA
-      config_set_uint(CONFIG_LAYER_BASE, &Config::GFX_MSAA, 2);
-      config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_SSAA, true);
+      config_set_uint(CONFIG_LAYER_BASE, &GFX_MSAA, 2);
+      config_set_bool(CONFIG_LAYER_BASE, &GFX_SSAA, true);
       break;
     case 5:  // 4x SSAA
-      config_set_uint(CONFIG_LAYER_BASE, &Config::GFX_MSAA, 4);
-      config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_SSAA, true);
+      config_set_uint(CONFIG_LAYER_BASE, &GFX_MSAA, 4);
+      config_set_bool(CONFIG_LAYER_BASE, &GFX_SSAA, true);
       break;
     case 6:  // 8x SSAA
-      config_set_uint(CONFIG_LAYER_BASE, &Config::GFX_MSAA, 8);
-      config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_SSAA, true);
+      config_set_uint(CONFIG_LAYER_BASE, &GFX_MSAA, 8);
+      config_set_bool(CONFIG_LAYER_BASE, &GFX_SSAA, true);
       break;
     default: // disabled
-      config_set_uint(CONFIG_LAYER_BASE, &Config::GFX_MSAA, 1);
-      config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_SSAA, false);
+      config_set_uint(CONFIG_LAYER_BASE, &GFX_MSAA, 1);
+      config_set_bool(CONFIG_LAYER_BASE, &GFX_SSAA, false);
       break;
   }
 
   // Graphics.GameSpecific
   config_set_bool(
-      CONFIG_LAYER_BASE, &Config::GFX_PERF_QUERIES_ENABLE,
+      CONFIG_LAYER_BASE, &GFX_PERF_QUERIES_ENABLE,
       Libretro::GetOption<bool>(gfx_gamespecific::GFX_PERF_QUERIES_ENABLE, /*def=*/false));
 
   if (libretro_vr_enabled())
@@ -907,21 +904,21 @@ bool retro_load_game(const struct retro_game_info* game)
   }
   if (!can_jit)
   {
-    auto current = static_cast<enum cpu_core_kind>(config_get_int(&Config::MAIN_CPU_CORE));
+    auto current = static_cast<enum cpu_core_kind>(config_get_int(&MAIN_CPU_CORE));
     if (current == CPU_CORE_JIT64 || current == CPU_CORE_JITARM64)
     {
-      config_set_int(CONFIG_LAYER_BASE, &Config::MAIN_CPU_CORE, CPU_CORE_CACHED_INTERPRETER);
+      config_set_int(CONFIG_LAYER_BASE, &MAIN_CPU_CORE, CPU_CORE_CACHED_INTERPRETER);
     }
 
-    config_set_int(CONFIG_LAYER_BASE, &Config::GFX_VERTEX_LOADER_TYPE, VERTEX_LOADER_SOFTWARE);
+    config_set_int(CONFIG_LAYER_BASE, &GFX_VERTEX_LOADER_TYPE, VERTEX_LOADER_SOFTWARE);
 
     Core::DisplayMessage("CPU: Just in time compiler disabled as unavailable on your system");
   }
 #endif
   NOTICE_LOG(BOOT, "CPU Core: %s",
              Libretro::Options::CPUCoreToString(
-                 static_cast<enum cpu_core_kind>(config_get_int(&Config::MAIN_CPU_CORE))));
-  NOTICE_LOG(BOOT, "Fastmem enabled = %s", (config_get_bool(&Config::MAIN_FASTMEM)) ? "Yes" : "No");
+                 static_cast<enum cpu_core_kind>(config_get_int(&MAIN_CPU_CORE))));
+  NOTICE_LOG(BOOT, "Fastmem enabled = %s", (config_get_bool(&MAIN_FASTMEM)) ? "Yes" : "No");
 
   Libretro::Video::Init();
   // The hardware renderer was asked for and no hardware context was granted (e.g. no GLES 3): fail the load so the
@@ -938,16 +935,16 @@ bool retro_load_game(const struct retro_game_info* game)
                   Libretro::Options::gfx_settings::GPU_TEXTURE_DECODING, "auto"),
               "auto"))
   {
-    config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_ENABLE_GPU_TEXTURE_DECODING,
+    config_set_bool(CONFIG_LAYER_BASE, &GFX_ENABLE_GPU_TEXTURE_DECODING,
                     Libretro::Video::hw_render.context_type == RETRO_HW_CONTEXT_VULKAN);
   }
   /* Lines and points expanded to triangles in the vertex shader with Vulkan: their pipelines have
    * no geometry shader stage, and the ubershader ones are the triangles' (a third as many). */
-  config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_PREFER_VS_FOR_LINE_POINT_EXPANSION,
+  config_set_bool(CONFIG_LAYER_BASE, &GFX_PREFER_VS_FOR_LINE_POINT_EXPANSION,
                   Libretro::Video::hw_render.context_type == RETRO_HW_CONTEXT_VULKAN);
   VideoBackendBase::PopulateBackendInfo();
   config_read_string(
-      &Config::MAIN_GFX_BACKEND,
+      &MAIN_GFX_BACKEND,
       [](void*, const char* name) { NOTICE_LOG(VIDEO, "Using GFX backend: %s", name); }, nullptr);
 
   path_list_t normalized_game_paths;
@@ -1021,13 +1018,13 @@ bool retro_load_game(const struct retro_game_info* game)
   // for Wii
   if (Libretro::Input::g_has_microphone_support)
   {
-    config_set_bool(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_EMULATE_WII_SPEAK,
+    config_set_bool(CONFIG_LAYER_CURRENT_RUN, &MAIN_EMULATE_WII_SPEAK,
                     Libretro::GetOption<bool>(sysconf::WII_SPEAK_ENABLE, /*def=*/false));
-    config_set_bool(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_WII_SPEAK_MUTED,
+    config_set_bool(CONFIG_LAYER_CURRENT_RUN, &MAIN_WII_SPEAK_MUTED,
                     Libretro::GetOption<bool>(sysconf::WII_SPEAK_MUTED, /*def=*/true));
 
     // logitech
-    config_set_bool(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_EMULATE_LOGITECH_MIC[0],
+    config_set_bool(CONFIG_LAYER_CURRENT_RUN, &MAIN_EMULATE_LOGITECH_MIC[0],
                     Libretro::GetOption<bool>(sysconf::WII_LOGI_MICROPHONE_ENABLE, /*def=*/false));
   }
 
@@ -1068,7 +1065,7 @@ bool retro_load_game(const struct retro_game_info* game)
 
     if (is_disc_title && wii_menu_installed)
     {
-      config_set_string(CONFIG_LAYER_BASE, &Config::MAIN_DEFAULT_ISO,
+      config_set_string(CONFIG_LAYER_BASE, &MAIN_DEFAULT_ISO,
                         path_list_get(&normalized_game_paths, 0));
       delete boot_params;
       boot_params = new BootParameters(BootParameters::NANDTitle{Titles::SYSTEM_MENU});

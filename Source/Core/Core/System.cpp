@@ -296,9 +296,9 @@ System::~System()
 
 void System::Initialize()
 {
-  m_separate_cpu_and_gpu_threads = config_get_bool(&Config::MAIN_CPU_THREAD);
-  m_mmu_enabled = config_get_bool(&Config::MAIN_MMU);
-  m_pause_on_panic_enabled = config_get_bool(&Config::MAIN_PAUSE_ON_PANIC);
+  m_separate_cpu_and_gpu_threads = config_get_bool(&MAIN_CPU_THREAD);
+  m_mmu_enabled = config_get_bool(&MAIN_MMU);
+  m_pause_on_panic_enabled = config_get_bool(&MAIN_PAUSE_ON_PANIC);
   m_simulated_memory_size = SConfig::GetInstance().GetSimulatedMemorySize();
 }
 

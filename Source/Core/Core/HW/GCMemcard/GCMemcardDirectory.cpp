@@ -187,7 +187,7 @@ GCMemcardDirectory::GCMemcardDirectory(std::string directory, exi_slot_t slot,
     rfile_read_first((directory + MC_HDR).c_str(), &m_hdr, Memcard::BLOCK_SIZE);
   }
 
-  const bool current_game_only = config_get_bool(&Config::SESSION_GCI_FOLDER_CURRENT_GAME_ONLY);
+  const bool current_game_only = config_get_bool(&SESSION_GCI_FOLDER_CURRENT_GAME_ONLY);
   path_list_t filenames;
   path_list_init(&filenames);
   common_file_search_one(directory.c_str(), ".gci", false, &filenames);
@@ -263,7 +263,7 @@ GCMemcardDirectory::GCMemcardDirectory(std::string directory, exi_slot_t slot,
 
 void GCMemcardDirectory::FlushThread()
 {
-  if (!config_get_bool(&Config::SESSION_SAVE_DATA_WRITABLE))
+  if (!config_get_bool(&SESSION_SAVE_DATA_WRITABLE))
   {
     return;
   }
@@ -834,8 +834,8 @@ void MigrateFromMemcardFile(const std::string& directory_name, exi_slot_t card_s
                             disc_region_t region)
 {
   common_file_create_full_path(directory_name.c_str());
-  const std::string ini_memcard = Config::GetMemcardPath(card_slot, region);
-  if (common_file_exists(ini_memcard.c_str()))
+  char* const ini_memcard = main_memcard_path(card_slot, region, 0);
+  if (common_file_exists(ini_memcard))
   {
     // The card's system blocks alone are 40 KiB, too large for the stack
     Memcard::GCMemcard* const memcard = new Memcard::GCMemcard;
@@ -855,4 +855,5 @@ void MigrateFromMemcardFile(const std::string& directory_name, exi_slot_t card_s
     }
     delete memcard;
   }
+  std::free(ini_memcard);
 }

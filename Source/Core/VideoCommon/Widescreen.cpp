@@ -75,7 +75,7 @@ bool WidescreenManager::GetWidescreenOverride(bool* is_game_widescreen) const
   auto& system = Core::System::GetInstance();
   if (system.IsWii())
   {
-    *is_game_widescreen = config_get_bool(&Config::SYSCONF_WIDESCREEN);
+    *is_game_widescreen = config_get_bool(&SYSCONF_WIDESCREEN);
     overridden = true;
   }
 

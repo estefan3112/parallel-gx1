@@ -489,7 +489,7 @@ void dvdi_set_disc(dvd_interface_t* dvdi, DiscIO::VolumeDisc* disc,
     // In those cases we manually make the check succeed to avoid problems.
     const bool should_fake_error_001 =
         dvdi->system->IsWii() && blob.GetBlobType() == DiscIO::BlobType::DIRECTORY;
-    config_set_bool(CONFIG_LAYER_CURRENT_RUN, &Config::SESSION_SHOULD_FAKE_ERROR_001,
+    config_set_bool(CONFIG_LAYER_CURRENT_RUN, &SESSION_SHOULD_FAKE_ERROR_001,
                     should_fake_error_001);
 
     if (!blob.HasFastRandomAccessInBlock() && blob.GetBlockSize() > 0x200000)
@@ -1218,7 +1218,7 @@ void dvdi_execute_command(dvd_interface_t* dvdi, ReplyType reply_type)
 
     const bool force_eject = eject && !kill;
 
-    if (config_get_bool(&Config::MAIN_AUTO_DISC_CHANGE) &&
+    if (config_get_bool(&MAIN_AUTO_DISC_CHANGE) &&
         dvdt_is_inserted_disc_running(&dvdi->system->GetDVDThread()) &&
         dvdi->auto_disc_change_paths.count)
     {
@@ -1490,7 +1490,7 @@ static void dvdi_schedule_reads(dvd_interface_t* dvdi, u64 offset, u32 length,
   dvd_offset = common_align_down_u64(dvd_offset, DVD_ECC_BLOCK_SIZE);
   const u64 first_block = dvd_offset;
 
-  if (config_get_bool(&Config::MAIN_FAST_DISC_SPEED))
+  if (config_get_bool(&MAIN_FAST_DISC_SPEED))
   {
     // The SUDTR setting makes us act as if all reads are buffered
     buffer_start = std::numeric_limits<u64>::min();

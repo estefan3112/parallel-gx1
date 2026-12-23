@@ -24,6 +24,7 @@
 #include "Core/PowerPC/PPCSymbolDB.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 #include "DolphinLibretro/Common/PatchManager.h"
 
 namespace HLE
@@ -152,7 +153,7 @@ void PatchFixedFunctions(Core::System& system)
 
   // HLE jump to loader (homebrew).  Disabled when Gecko is active as it interferes with the code
   // handler
-  if (!Config::AreCheatsEnabled())
+  if (!config_get_bool(&MAIN_ENABLE_CHEATS))
   {
     Patch(system, 0x80001800, "HBReload");
     auto& memory = system.GetMemory();
@@ -244,7 +245,7 @@ void Execute(u32 current_pc, u32 hook_index)
 
 void ExecuteFromJIT(u32 current_pc, u32 hook_index, Core::System& system)
 {
-  ASSERT(Core::IsCPUThread());
+  ASSERT(core_is_cpu_thread());
   Execute(current_pc, hook_index);
 }
 

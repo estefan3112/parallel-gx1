@@ -359,7 +359,7 @@ DIDevice::DIResult DIDevice::StartIOCtl(const IOCtlRequest& request)
         mmio_write32(mmio, &system, ADDRESS_DICMDBUF0, 0xA8000000);
         mmio_write32(mmio, &system, ADDRESS_DICMDBUF1, position);
         mmio_write32(mmio, &system, ADDRESS_DICMDBUF2, length);
-        if (range.is_error_001_range && config_get_bool(&Config::SESSION_SHOULD_FAKE_ERROR_001))
+        if (range.is_error_001_range && config_get_bool(&SESSION_SHOULD_FAKE_ERROR_001))
         {
           mmio_write32(mmio, &system, ADDRESS_DIMAR, request.buffer_out);
           m_last_length = length;

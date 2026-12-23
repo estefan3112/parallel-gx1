@@ -166,13 +166,14 @@ CEXIMemoryCard::CEXIMemoryCard(Core::System& system, const exi_slot_t slot, bool
 bool CEXIMemoryCard::GetGCIFolderPath(exi_slot_t card_slot, std::string* path)
 {
   config_read_string(
-      Config::GetInfoForGCIPathOverride(card_slot),
+      &MAIN_GCI_FOLDER_PATH_OVERRIDE[card_slot],
       [](void* user, const char* value) { *static_cast<std::string*>(user) = value; }, path);
   if (!path->empty())
     return false;
 
-  const disc_region_t region = Config::ToGameCubeRegion(SConfig::GetInstance().m_region);
-  *path = Config::GetGCIFolderPath(card_slot, region);
+  char* const folder = main_gci_folder_path(card_slot, SConfig::GetInstance().m_region);
+  *path = folder;
+  std::free(folder);
   return true;
 }
 
@@ -224,10 +225,13 @@ void CEXIMemoryCard::SetupGciFolder(const Memcard::HeaderData& header_data)
 
 void CEXIMemoryCard::SetupRawMemcard(u16 size_mb)
 {
-  const std::string filename =
-      Config::GetMemcardPath(m_card_slot, SConfig::GetInstance().m_region, size_mb);
+  const unsigned free_blocks =
+      size_mb < Memcard::MBIT_SIZE_MEMORY_CARD_2043 ? Memcard::MbitToFreeBlocks(size_mb) : 0;
+  char* const filename =
+      main_memcard_path(m_card_slot, SConfig::GetInstance().m_region, free_blocks);
 
   m_memory_card = new MemoryCard(filename, m_card_slot, size_mb);
+  std::free(filename);
 }
 
 CEXIMemoryCard::~CEXIMemoryCard()

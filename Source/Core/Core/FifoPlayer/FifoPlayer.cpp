@@ -409,8 +409,8 @@ cpu_core_t* fifop_cpu_core(fifo_player_t* fp)
 
 static void fifop_refresh_config(fifo_player_t* fp)
 {
-  fp->loop = config_get_bool(&Config::MAIN_FIFOPLAYER_LOOP_REPLAY);
-  fp->early_memory_updates = config_get_bool(&Config::MAIN_FIFOPLAYER_EARLY_MEMORY_UPDATES);
+  fp->loop = config_get_bool(&MAIN_FIFOPLAYER_LOOP_REPLAY);
+  fp->early_memory_updates = config_get_bool(&MAIN_FIFOPLAYER_EARLY_MEMORY_UPDATES);
 }
 
 static void fifop_write_frame(fifo_player_t* fp, const fdf_frame_t& frame,

@@ -1337,7 +1337,7 @@ void FramebufferManager::DoState(pointer_wrap_t* p)
   FlushEFBPokes();
   POINTER_WRAP_DO(p, m_prev_efb_format);
 
-  bool save_efb_state = config_get_bool(&Config::GFX_SAVE_TEXTURE_CACHE_TO_STATE);
+  bool save_efb_state = config_get_bool(&GFX_SAVE_TEXTURE_CACHE_TO_STATE);
   pointer_wrap_do_bool(p, &save_efb_state);
   if (!save_efb_state)
     return;

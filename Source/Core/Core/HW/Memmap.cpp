@@ -187,8 +187,8 @@ void mem_init_mmio(memory_manager_t* mem, Core::System& system)
 static u32 mem_mem1_size(const memory_manager_t* mem)
 {
   u32 size;
-  if (config_get_bool(&Config::MAIN_RAM_OVERRIDE_ENABLE))
-    return config_get_uint(&Config::MAIN_MEM1_SIZE);
+  if (config_get_bool(&MAIN_RAM_OVERRIDE_ENABLE))
+    return config_get_uint(&MAIN_MEM1_SIZE);
   // The simulated memory size in the game's header was originally used to ask the Apploader to
   // simulate a smaller memory size than that in development systems. That is, it could make the
   // 48 MiB devkit act like a 24 MiB retail console during testing, or any other config.
@@ -205,8 +205,8 @@ static u32 mem_mem1_size(const memory_manager_t* mem)
 
 static u32 mem_mem2_size(void)
 {
-  if (config_get_bool(&Config::MAIN_RAM_OVERRIDE_ENABLE))
-    return config_get_uint(&Config::MAIN_MEM2_SIZE);
+  if (config_get_bool(&MAIN_RAM_OVERRIDE_ENABLE))
+    return config_get_uint(&MAIN_MEM2_SIZE);
   return Memory::MEM2_SIZE_RETAIL;
 }
 

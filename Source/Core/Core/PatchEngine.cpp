@@ -30,6 +30,7 @@
 #include "Core/PowerPC/MMU.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 #include "DolphinLibretro/Common/PatchManager.h"
 
 void ApplyMemoryPatch(u8* value, size_t size, const u32 address, bool store_existing_value)
@@ -563,7 +564,7 @@ static bool IsStackValid()
 
 static void ApplyStartupPatches(Core::System& system)
 {
-  ASSERT(Core::IsCPUThread());
+  ASSERT(core_is_cpu_thread());
 
   const auto& ppc_state = system.GetPPCState();
   if (!ppc_state.msr.DR || !ppc_state.msr.IR)
@@ -600,7 +601,7 @@ bool ApplyFramePatches(Core::System& system)
 
   const auto& ppc_state = system.GetPPCState();
 
-  ASSERT(Core::IsCPUThread());
+  ASSERT(core_is_cpu_thread());
 
   // Because we're using the VI Interrupt to time this instead of patching the game with a
   // callback hook we can end up catching the game in an exception vector.

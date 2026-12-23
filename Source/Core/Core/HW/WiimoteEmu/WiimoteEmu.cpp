@@ -762,13 +762,13 @@ void Wiimote::SetRumble(bool on)
 
 void Wiimote::RefreshConfig()
 {
-  m_speaker_logic.SetSpeakerEnabled(config_get_bool(&Config::MAIN_WIIMOTE_ENABLE_SPEAKER));
+  m_speaker_logic.SetSpeakerEnabled(config_get_bool(&MAIN_WIIMOTE_ENABLE_SPEAKER));
 }
 
 void Wiimote::StepDynamics()
 {
   // When the sensor bar position is on bottom, the cursor's vertical offset goes the other way.
-  const bool sensor_bar_on_top = config_get_uint(&Config::SYSCONF_SENSOR_BAR_POSITION) != 0;
+  const bool sensor_bar_on_top = config_get_uint(&SYSCONF_SENSOR_BAR_POSITION) != 0;
 
   wm_emulate_swing(&m_swing_state, m_swing, 1.f / ::Wiimote::UPDATE_FREQ);
   wm_emulate_tilt(&m_tilt_state, m_tilt, 1.f / ::Wiimote::UPDATE_FREQ);

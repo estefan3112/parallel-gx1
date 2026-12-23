@@ -360,7 +360,7 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
 
   // We would like to emulate FMA instructions accurately without rounding error if possible, but
   // unfortunately, emulating FMA in software is just too slow on CPUs that are too old to have FMA
-  // instructions, so we have the Config::SESSION_USE_FMA setting to determine whether we should
+  // instructions, so we have the SESSION_USE_FMA setting to determine whether we should
   // emulate FMA instructions accurately or by a performing a multiply followed by a separate add.
   //
   // Why have a setting instead of just checking cpu_info.bFMA, you might wonder? Because for
@@ -371,7 +371,7 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
   // There is one circumstance where the software FMA path does get used: when an input recording
   // is created on a CPU that has FMA instructions and then gets played back on a CPU that doesn't.
   // (Or if the user just really wants to override the setting and knows how to do so.)
-  const bool use_fma = config_get_bool(&Config::SESSION_USE_FMA);
+  const bool use_fma = config_get_bool(&SESSION_USE_FMA);
   const bool software_fma = use_fma && !cpu_info.bFMA;
 
   const int a = inst.FA;

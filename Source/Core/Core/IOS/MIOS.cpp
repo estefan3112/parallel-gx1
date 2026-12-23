@@ -26,6 +26,7 @@
 #include "Core/PowerPC/PPCSymbolDB.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 
 namespace IOS::HLE::MIOS
 {
@@ -45,8 +46,8 @@ static void ReinitHardware(Core::System& system)
   Wiimote::ResetAllWiimotes();
   // Note: this is specific to Dolphin and is required because we initialised it in Wii mode.
   dsp_interface_t* const dsp = &system.GetDSP();
-  dspi_reinit(dsp, config_get_bool(&Config::MAIN_DSP_HLE));
-  dsp_emu_initialize(dsp->dsp_emulator, system.IsWii(), config_get_bool(&Config::MAIN_DSP_THREAD));
+  dspi_reinit(dsp, config_get_bool(&MAIN_DSP_HLE));
+  dsp_emu_initialize(dsp->dsp_emulator, system.IsWii(), config_get_bool(&MAIN_DSP_THREAD));
 
   st_change_ppc_clock(&system.GetSystemTimers(), ST_MODE_GC);
 }
@@ -57,7 +58,7 @@ bool Load(Core::System& system)
 {
   auto& memory = system.GetMemory();
 
-  ASSERT(Core::IsCPUThread());
+  ASSERT(core_is_cpu_thread());
 
   mem_write_u32(&memory, 0x00000000, ADDRESS_INIT_SEMAPHORE);
   mem_write_u32(&memory, 0x09142001, 0x3180);

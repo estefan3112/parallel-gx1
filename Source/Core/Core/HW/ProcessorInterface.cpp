@@ -17,6 +17,7 @@
 #include "Core/IOS/STM/STM.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 #include "VideoCommon/AsyncRequests.h"
 #include "VideoCommon/CommandProcessor.h"
 #include "VideoCommon/Fifo.h"
@@ -259,7 +260,7 @@ static const char* pi_interrupt_name(u32 cause_mask)
 
 void pi_set_interrupt(processor_interface_t* pi, u32 cause_mask, bool set)
 {
-  DEBUG_ASSERT_MSG(POWERPC, Core::IsCPUThread(), "SetInterrupt from wrong thread");
+  DEBUG_ASSERT_MSG(POWERPC, core_is_cpu_thread(), "SetInterrupt from wrong thread");
 
   if (set && !(pi->interrupt_cause & cause_mask))
     DEBUG_LOG(PROCESSORINTERFACE, "Setting Interrupt %s (set)", pi_interrupt_name(cause_mask));

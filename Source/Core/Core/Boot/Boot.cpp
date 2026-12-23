@@ -356,8 +356,7 @@ BootParameters::Executable::~Executable()
 BootParameters::IPL::IPL(disc_region_t region_, Disc&& disc_)
     : region(region_), disc(std::move(disc_))
 {
-  const std::string directory = Config::GetDirectoryForRegion(region);
-  path = CopyPath(Config::GetBootROMPath(directory).c_str());
+  path = main_boot_rom_path(main_region_directory(region, false));
 }
 
 BootParameters::IPL::IPL(IPL&& other) noexcept
@@ -523,7 +522,7 @@ bool CBoot::Load_BS2(Core::System& system, const char* boot_rom_filename)
   if (known_ipl && pal_ipl != (boot_region == DISC_REGION_PAL))
   {
     PanicAlert("%s IPL found in %s directory. The disc might not be recognized",
-               pal_ipl ? "PAL" : "NTSC", Config::GetDirectoryForRegion(boot_region));
+               pal_ipl ? "PAL" : "NTSC", main_region_directory(boot_region, false));
   }
 
   // Run the descrambler over the encrypted section containing BS1/BS2
@@ -578,7 +577,7 @@ bool CBoot::Load_BS2(Core::System& system, const char* boot_rom_filename)
 
 static void SetDefaultDisc(dvd_interface_t& dvd_interface)
 {
-  char* const default_iso = config_get_string(&Config::MAIN_DEFAULT_ISO);
+  char* const default_iso = config_get_string(&MAIN_DEFAULT_ISO);
   if (*default_iso)
     SetDisc(dvd_interface, DiscIO::CreateDiscForCore(default_iso));
   std::free(default_iso);
@@ -609,9 +608,8 @@ bool CBoot::BootUp(Core::System& system, BootParameters* boot)
   }
 
   // PAL Wii uses NTSC framerate and linecount in 60Hz modes
-  vi_preset(&system.GetVideoInterface(),
-            disc_region_is_ntsc(config.m_region) ||
-                (system.IsWii() && config_get_bool(&Config::SYSCONF_PAL60)));
+  vi_preset(&system.GetVideoInterface(), disc_region_is_ntsc(config.m_region) ||
+                                             (system.IsWii() && config_get_bool(&SYSCONF_PAL60)));
 
   struct BootTitle
   {

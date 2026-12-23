@@ -240,7 +240,7 @@ bool Core::StartCore(u64 gc_ticks, VFile** rom_out)
 {
   VFile* rom = nullptr;
   config_read_string(
-      &Config::MAIN_GBA_ROM_PATHS[m_device_number],
+      &MAIN_GBA_ROM_PATHS[m_device_number],
       [](void* user, const char* value) { *static_cast<std::string*>(user) = value; }, &m_rom_path);
   if (!m_rom_path.empty())
   {
@@ -305,7 +305,7 @@ bool Core::StartCore(u64 gc_ticks, VFile** rom_out)
   m_gc_ticks_remainder = 0;
   m_keys = 0;
 
-  if (m_device_number != Config::GBPLAYER_GBA_INDEX)
+  if (m_device_number != GBPLAYER_GBA_INDEX)
   {
     SetSIODriver();
     SetAVStream();
@@ -422,7 +422,7 @@ void Core::SetSIODriver()
 
 void Core::SetVideoBuffer()
 {
-  if (m_device_number == Config::GBPLAYER_GBA_INDEX)
+  if (m_device_number == GBPLAYER_GBA_INDEX)
   {
     // GBPlayer expects a GBA-sized video buffer even in GB mode.
     // Clear it first to avoid stuck colors from the previous game on switch from GBA->GB.
@@ -789,7 +789,7 @@ std::string Core::GetSavePath(std::string_view rom_path, int device_number)
   std::string save_path(rom_path.substr(0, rom_path.find_last_of('.')));
   save_path += ".srm";
 
-  if (!config_get_bool(&Config::MAIN_GBA_SAVES_IN_ROM_PATH))
+  if (!config_get_bool(&MAIN_GBA_SAVES_IN_ROM_PATH))
   {
     save_path = std::string(common_file_user_path(D_GBASAVES_IDX)) +
                 save_path.substr(save_path.find_last_of("\\/") + 1);

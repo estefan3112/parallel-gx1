@@ -16,6 +16,7 @@
 #include "Core/HW/SystemTimers.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 
 #include "VideoCommon/Fifo.h"
 #include "VideoCommon/VideoBackendBase.h"
@@ -202,13 +203,10 @@ ct_event_type_t* ct_register_event(core_timing_t* ct, const char* name, ct_callb
 static void ct_refresh_config(core_timing_t* ct)
 {
   ct->config_oc_factor =
-      (config_get_bool(&Config::MAIN_OVERCLOCK_ENABLE) ? config_get_float(&Config::MAIN_OVERCLOCK) :
-                                                         1.0f) *
-      (config_get_bool(&Config::MAIN_VI_OVERCLOCK_ENABLE) ?
-           config_get_float(&Config::MAIN_VI_OVERCLOCK) :
-           1.0f);
+      (config_get_bool(&MAIN_OVERCLOCK_ENABLE) ? config_get_float(&MAIN_OVERCLOCK) : 1.0f) *
+      (config_get_bool(&MAIN_VI_OVERCLOCK_ENABLE) ? config_get_float(&MAIN_VI_OVERCLOCK) : 1.0f);
   ct->config_oc_inv_factor = 1.0f / ct->config_oc_factor;
-  ct->config_sync_on_skip_idle = config_get_bool(&Config::MAIN_SYNC_ON_SKIP_IDLE);
+  ct->config_sync_on_skip_idle = config_get_bool(&MAIN_SYNC_ON_SKIP_IDLE);
 }
 
 static void ct_config_changed(void* user)
@@ -232,8 +230,7 @@ void ct_init(core_timing_t* ct)
     ct->ts_pool = object_pool_create(sizeof(ct_thread_safe_event_t), 64);
   ct->ev_lost = ct_register_event(ct, "_lost_event", ct_empty_callback);
 
-  ct->registered_config_callback_id =
-      CPUThreadConfigCallback::AddConfigChangedCallback(ct_config_changed, ct);
+  ct->registered_config_callback_id = cpu_config_add_callback(ct_config_changed, ct);
   ct_refresh_config(ct);
 
   ct->last_oc_factor = ct->config_oc_factor;
@@ -246,7 +243,7 @@ void ct_shutdown(core_timing_t* ct)
   /* the pending events cleared, then the types */
   ct->num_events = 0;
   ct->num_event_types = 0;
-  CPUThreadConfigCallback::RemoveConfigChangedCallback(ct->registered_config_callback_id);
+  cpu_config_remove_callback(ct->registered_config_callback_id);
 }
 
 void ct_do_state(core_timing_t* ct, pointer_wrap_t* p)
@@ -323,12 +320,12 @@ void ct_schedule_event(core_timing_t* ct, s64 cycles_into_future, ct_event_type_
 
   if (from == CT_FROM_ANY)
   {
-    from_cpu_thread = Core::IsCPUThread();
+    from_cpu_thread = core_is_cpu_thread();
   }
   else
   {
     from_cpu_thread = from == CT_FROM_CPU;
-    ASSERT_MSG(POWERPC, from_cpu_thread == Core::IsCPUThread(),
+    ASSERT_MSG(POWERPC, from_cpu_thread == core_is_cpu_thread(),
                "A \"%s\" event was scheduled from the wrong thread (%s)", event_type->name,
                from_cpu_thread ? "CPU" : "non-CPU");
   }
@@ -424,7 +421,7 @@ void ct_advance(core_timing_t* ct)
   power_pc_t* const power_pc = system.GetPowerPC();
   int cycles_executed;
 
-  CPUThreadConfigCallback::CheckForConfigChanges();
+  cpu_config_check_for_changes();
 
   /* what went into the FIFO a block at a time without the GPU being told */
   fifo_signal_burst(&system.GetFifo());

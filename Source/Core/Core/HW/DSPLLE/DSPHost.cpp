@@ -50,7 +50,7 @@ void DMAFromDSP(const u16* src, u32 addr, u32 size)
 
 bool OnThread()
 {
-  return config_get_bool(&Config::MAIN_DSP_THREAD);
+  return config_get_bool(&MAIN_DSP_THREAD);
 }
 
 void InterruptRequest()
@@ -79,7 +79,7 @@ void CodeLoaded(DSPCore& dsp, const u8* ptr, size_t size)
   const u32 iram_crc = common_hash_ector(ptr, size);
   state.SetIRAMCRC(iram_crc);
 
-  if (config_get_bool(&Config::MAIN_DUMP_UCODE))
+  if (config_get_bool(&MAIN_DUMP_UCODE))
   {
     DSP::DumpDSPCode(ptr, size, iram_crc);
   }
@@ -144,11 +144,11 @@ static bool FillDSPInitOptions(DSPInitOptions* opts, u16* irom, u16* coef)
 
   opts->core_type = DSPInitOptions::CoreType::Interpreter;
 #ifdef _M_X86_64
-  if (config_get_bool(&Config::MAIN_DSP_JIT))
+  if (config_get_bool(&MAIN_DSP_JIT))
     opts->core_type = DSPInitOptions::CoreType::JIT64;
 #endif
 
-  if (config_get_bool(&Config::MAIN_DSP_CAPTURE_LOG))
+  if (config_get_bool(&MAIN_DSP_CAPTURE_LOG))
     opts->capture_path = std::string(common_file_user_path(D_DUMPDSP_IDX)) + "dsp.pcap";
 
   return true;
@@ -179,8 +179,7 @@ void dsp_lle_host_init_instruction_table(void)
 
 void dsp_lle_host_disable_dsp_thread(void)
 {
-  config_set_bool(config_base_or_current(&Config::MAIN_DSP_THREAD.at), &Config::MAIN_DSP_THREAD,
-                  false);
+  config_set_bool(config_base_or_current(&MAIN_DSP_THREAD.at), &MAIN_DSP_THREAD, false);
 }
 
 void dsp_lle_do_state(dsp_lle_t* lle, pointer_wrap_t* p)

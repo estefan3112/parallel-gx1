@@ -79,13 +79,13 @@ public:
 private:
   s16 GetVolumeModifier() const override
   {
-    return config_get_s16(&Config::MAIN_LOGITECH_MIC_VOLUME_MODIFIER[m_index]);
+    return config_get_s16(&MAIN_LOGITECH_MIC_VOLUME_MODIFIER[m_index]);
   }
   bool AreSamplesByteSwapped() const override { return false; }
 
   bool IsMicrophoneMuted() const override
   {
-    return config_get_bool(&Config::MAIN_LOGITECH_MIC_MUTED[m_index]);
+    return config_get_bool(&MAIN_LOGITECH_MIC_MUTED[m_index]);
   }
   u32 GetStreamSize() const override
   {

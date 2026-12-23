@@ -34,18 +34,18 @@ static retro_atomic_int_t s_sysconf_controlled_by_guest;
 
 namespace ConfigLoaders
 {
-static const config_key_t* SysconfKey(const Config::SYSCONFSetting& setting)
+static const config_key_t* SysconfKey(const sysconf_setting_t& setting)
 {
   return setting.as_bool ? &setting.as_bool->at : &setting.as_uint->at;
 }
 
-static u32 SysconfDefault(const Config::SYSCONFSetting& setting)
+static u32 SysconfDefault(const sysconf_setting_t& setting)
 {
   return setting.as_bool ? setting.as_bool->value : setting.as_uint->value;
 }
 
 // The value a layer has, or the one that wins for CONFIG_LAYER_META
-static u32 SysconfValue(int layer, const Config::SYSCONFSetting& setting)
+static u32 SysconfValue(int layer, const sysconf_setting_t& setting)
 {
   if (layer == CONFIG_LAYER_META)
     return setting.as_bool ? config_get_bool(setting.as_bool) : config_get_uint(setting.as_uint);
@@ -90,7 +90,7 @@ void TransferSYSCONFControlFromGuest(WriteBackChangedValues write_back_changed_v
   if (!temp_layer)
     return;
 
-  for (const Config::SYSCONFSetting& setting : Config::SYSCONF_SETTINGS)
+  for (const sysconf_setting_t& setting : sysconf_settings)
   {
     // If this setting was overridden, then we copy the base layer value back to the
     // SYSCONF. Otherwise we leave the new value in the SYSCONF.
@@ -120,7 +120,7 @@ void SaveToSYSCONF(int layer, SkipIfControlledByGuest skip)
     sysconf_t conf;
     WiiUtils::LoadSysConf(ios->GetFS(), &conf);
 
-    for (const Config::SYSCONFSetting& setting : Config::SYSCONF_SETTINGS)
+    for (const sysconf_setting_t& setting : sysconf_settings)
     {
       const config_key_t* const at = SysconfKey(setting);
       const u32 value = SysconfValue(layer, setting);
@@ -164,7 +164,7 @@ static void LoadFromSYSCONF(config_layer_t* layer)
     // The guest is to find one
     if (!WiiUtils::LoadSysConf(ios->GetFS(), &conf))
       WiiUtils::SaveSysConf(ios->GetFS(), &conf);
-    for (const Config::SYSCONFSetting& setting : Config::SYSCONF_SETTINGS)
+    for (const sysconf_setting_t& setting : sysconf_settings)
     {
       const config_key_t* const at = SysconfKey(setting);
       u32 value = SysconfDefault(setting);
@@ -230,7 +230,7 @@ static void LoadBase(config_layer_loader_t*, config_layer_t* layer)
       {
         const config_key_t at = {system.system, section.name, section.keys[k].name};
         // Under no circumstances should this one be loaded from the global config INI
-        if (!config_key_equal(&at, &Config::MAIN_MEMORY_CARD_SIZE.at))
+        if (!config_key_equal(&at, &MAIN_MEMORY_CARD_SIZE.at))
           common_config_layer_set(layer, at.system, at.section, at.key, section.keys[k].value);
       }
     }

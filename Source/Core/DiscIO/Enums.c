@@ -27,6 +27,11 @@ bool disc_region_is_ntsc(disc_region_t region)
          || region == DISC_REGION_NTSC_K;
 }
 
+disc_region_t disc_region_to_gamecube(disc_region_t region)
+{
+   return region == DISC_REGION_NTSC_K ? DISC_REGION_NTSC_J : region;
+}
+
 int disc_language_to_gamecube(disc_language_t language)
 {
    if (language < DISC_LANGUAGE_ENGLISH || language > DISC_LANGUAGE_DUTCH)

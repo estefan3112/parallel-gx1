@@ -262,11 +262,6 @@ static VideoBackendBase* GetDefaultVideoBackend()
   return s_backends[0];
 }
 
-const char* VideoBackendBase::GetDefaultBackendConfigName()
-{
-  return GetDefaultVideoBackend()->GetConfigName();
-}
-
 static void ActivateNamedBackend(void*, const char* name)
 {
   size_t i;
@@ -286,7 +281,7 @@ static void ActivateNamedBackend(void*, const char* name)
 
 void VideoBackendBase::ActivateBackend()
 {
-  config_read_string(&Config::MAIN_GFX_BACKEND, ActivateNamedBackend, nullptr);
+  config_read_string(&MAIN_GFX_BACKEND, ActivateNamedBackend, nullptr);
 }
 
 #ifdef _WIN32

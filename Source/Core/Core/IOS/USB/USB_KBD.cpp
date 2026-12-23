@@ -222,7 +222,7 @@ IPCReply USB_KBD::Write(const ReadWriteRequest& request)
 
 IPCReply USB_KBD::IOCtl(const IOCtlRequest& request)
 {
-  if (config_get_bool(&Config::MAIN_WII_KEYBOARD) && ControlReference::GetInputGate() &&
+  if (config_get_bool(&MAIN_WII_KEYBOARD) && ControlReference::GetInputGate() &&
       !usb_kbd_messages_empty(&m_message_queue))
   {
     auto& system = GetSystem();
@@ -246,7 +246,7 @@ bool USB_KBD::IsKeyPressed(int key) const
 
 void USB_KBD::Update()
 {
-  if (!config_get_bool(&Config::MAIN_WII_KEYBOARD) || !m_is_active)
+  if (!config_get_bool(&MAIN_WII_KEYBOARD) || !m_is_active)
     return;
 
   u8 modifiers = 0x00;

@@ -28,23 +28,23 @@ SDIOSlot0Device::SDIOSlot0Device(EmulationKernel& ios, const char* device_name)
     : EmulationDevice(ios, device_name),
       m_sdhc_supported(HasFeature(ios.GetVersion(), Feature::SDv2))
 {
-  if (!config_get_bool(&Config::MAIN_ALLOW_SD_WRITES))
+  if (!config_get_bool(&MAIN_ALLOW_SD_WRITES))
     INFO_LOG(IOS_SD, "Writes to SD card disabled by user");
 
-  m_config_callback_id = CPUThreadConfigCallback::AddConfigChangedCallback(
+  m_config_callback_id = cpu_config_add_callback(
       [](void* user) { static_cast<SDIOSlot0Device*>(user)->RefreshConfig(); }, this);
-  m_sd_card_inserted = config_get_bool(&Config::MAIN_WII_SD_CARD);
+  m_sd_card_inserted = config_get_bool(&MAIN_WII_SD_CARD);
 }
 
 SDIOSlot0Device::~SDIOSlot0Device()
 {
-  CPUThreadConfigCallback::RemoveConfigChangedCallback(m_config_callback_id);
+  cpu_config_remove_callback(m_config_callback_id);
   rfile_close(m_card);
 }
 
 void SDIOSlot0Device::RefreshConfig()
 {
-  const bool sd_card_inserted = config_get_bool(&Config::MAIN_WII_SD_CARD);
+  const bool sd_card_inserted = config_get_bool(&MAIN_WII_SD_CARD);
   if (m_sd_card_inserted != sd_card_inserted)
   {
     m_sd_card_inserted = sd_card_inserted;
@@ -318,7 +318,7 @@ s32 SDIOSlot0Device::ExecuteCommand(const Request& request, u32 buffer_in, u32 b
     INFO_LOG(IOS_SD, "%sWrite %u Block(s) from %#010x bsize %u to offset %#010x!",
              req.isDMA ? "DMA " : "", req.blocks, req.addr, req.bsize, req.arg);
 
-    if (!config_get_bool(&Config::MAIN_ALLOW_SD_WRITES))
+    if (!config_get_bool(&MAIN_ALLOW_SD_WRITES))
     {
       ERROR_LOG(IOS_SD, "Write attempted while locked.");
       ret = RET_LOCKED;
@@ -501,8 +501,8 @@ IPCReply SDIOSlot0Device::GetStatus(const IOCtlRequest& request)
 
   // Evaluate whether a card is currently inserted (config value).
   // Make sure we don't modify m_status so we don't lose track of whether the card is SDHC.
-  const bool sd_card_inserted = config_get_bool(&Config::MAIN_WII_SD_CARD);
-  const bool sd_card_locked = !config_get_bool(&Config::MAIN_ALLOW_SD_WRITES);
+  const bool sd_card_inserted = config_get_bool(&MAIN_WII_SD_CARD);
+  const bool sd_card_locked = !config_get_bool(&MAIN_ALLOW_SD_WRITES);
   const u32 status = sd_card_inserted ?
                          (m_status | CARD_INSERTED | (sd_card_locked ? CARD_LOCKED : 0)) :
                          CARD_NOT_EXIST;

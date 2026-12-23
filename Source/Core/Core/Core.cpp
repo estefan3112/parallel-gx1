@@ -62,6 +62,7 @@
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/State.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 #include "Core/WiiRoot.h"
 
 
@@ -155,11 +156,6 @@ bool IsRunningOrStarting(Core::System& system)
 bool IsUninitialized(Core::System& system)
 {
   return LoadState() == State::Uninitialized;
-}
-
-bool IsCPUThread()
-{
-  return tls_is_cpu_thread;
 }
 
 // This is called from the GUI thread. See the booting call schedule in
@@ -370,7 +366,7 @@ static void EmuThreadTeardown(EmuThreadStages* stages)
     HLE::Clear();
     ResetNetworkLogger();
   }
-  if (stages->sd_sync && config_get_bool(&Config::MAIN_ALLOW_SD_WRITES))
+  if (stages->sd_sync && config_get_bool(&MAIN_ALLOW_SD_WRITES))
   {
     const bool sync_ok = common_fatfs_sync_sd_image_to_folder();
     if (!sync_ok)
@@ -469,7 +465,7 @@ void EmuThread(Core::System& system, BootParameters* boot)
   s_frame_step = false;
 
   // If settings have changed since the previous run, notify callbacks.
-  CPUThreadConfigCallback::CheckForConfigChanges();
+  cpu_config_check_for_changes();
 
   ASSERT(ciface_is_init());
 
@@ -479,12 +475,12 @@ void EmuThread(Core::System& system, BootParameters* boot)
 
   BootSessionData boot_session_data = std::move(boot->boot_session_data);
 
-  bool sync_sd_folder = system.IsWii() && config_get_bool(&Config::MAIN_WII_SD_CARD) &&
-                        config_get_bool(&Config::MAIN_WII_SD_CARD_ENABLE_FOLDER_SYNC);
+  bool sync_sd_folder = system.IsWii() && config_get_bool(&MAIN_WII_SD_CARD) &&
+                        config_get_bool(&MAIN_WII_SD_CARD_ENABLE_FOLDER_SYNC);
   if (sync_sd_folder)
   {
     sync_sd_folder =
-        common_fatfs_sync_sd_folder_to_image(config_get_u64(&Config::MAIN_WII_SD_CARD_FILESIZE));
+        common_fatfs_sync_sd_folder_to_image(config_get_u64(&MAIN_WII_SD_CARD_FILESIZE));
   }
 
   emu.stages.sd_sync = sync_sd_folder;
@@ -498,14 +494,14 @@ void EmuThread(Core::System& system, BootParameters* boot)
   emu.stages.gpu_loop = InitializeVideoThreads(system);
 
   if (cpu_info.HTT)
-    config_set_bool(config_base_or_current(&Config::MAIN_DSP_THREAD.at), &Config::MAIN_DSP_THREAD,
+    config_set_bool(config_base_or_current(&MAIN_DSP_THREAD.at), &MAIN_DSP_THREAD,
                     cpu_info.num_cores > 4);
   else
-    config_set_bool(config_base_or_current(&Config::MAIN_DSP_THREAD.at), &Config::MAIN_DSP_THREAD,
+    config_set_bool(config_base_or_current(&MAIN_DSP_THREAD.at), &MAIN_DSP_THREAD,
                     cpu_info.num_cores > 2);
 
   if (!dsp_emu_initialize(system.GetDSP().dsp_emulator, system.IsWii(),
-                          config_get_bool(&Config::MAIN_DSP_THREAD)))
+                          config_get_bool(&MAIN_DSP_THREAD)))
   {
     PanicAlert("Failed to initialize DSP emulation!");
     delete boot;
@@ -523,7 +519,7 @@ void EmuThread(Core::System& system, BootParameters* boot)
       std::holds_alternative<BootParameters::DFF>(boot->parameters) ? FifoPlayerThread : CpuThread;
 
   {
-    ASSERT(IsCPUThread());
+    ASSERT(core_is_cpu_thread());
     if (!CBoot::BootUp(system, boot))
       return;
   }
@@ -538,7 +534,7 @@ void EmuThread(Core::System& system, BootParameters* boot)
   fifo_prepare(&system.GetFifo());
 
   // Setup our core
-  if (config_get_int(&Config::MAIN_CPU_CORE) != CPU_CORE_INTERPRETER)
+  if (config_get_int(&MAIN_CPU_CORE) != CPU_CORE_INTERPRETER)
   {
     ppc_set_mode(system.GetPowerPC(), PowerPC::CoreMode::JIT);
   }
@@ -608,7 +604,7 @@ void RunOnCPUThread(Core::System& system, void (*run)(void* context), void* cont
   cpu_job_t job;
 
   // With no CPU thread, nothing runs it but the caller.
-  if (IsCPUThread() || !IsRunning(system))
+  if (core_is_cpu_thread() || !IsRunning(system))
   {
     run(context);
     return;
@@ -781,3 +777,8 @@ void SingleCorePostRunShutdown()
 }
 
 }  // namespace Core
+
+bool core_is_cpu_thread(void)
+{
+  return Core::tls_is_cpu_thread;
+}
