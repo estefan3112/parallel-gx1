@@ -265,7 +265,7 @@ int NetSSLDevice::GetSSLFreeID() const
 
 IPCReply NetSSLDevice::IOCtl(const IOCtlRequest& request)
 {
-  request.Log(GetDeviceName(), Common::Log::LogType::IOS_SSL, Common::Log::LogLevel::LINFO);
+  request.Log(GetDeviceName(), COMMON_LOG_IOS_SSL, COMMON_LOG_LINFO);
   return IPCReply(IPC_SUCCESS);
 }
 
@@ -694,7 +694,7 @@ IPCReply NetSSLDevice::IOCtlV(const IOCtlVRequest& request)
     break;
   }
   default:
-    request.DumpUnknown(system, GetDeviceName(), Common::Log::LogType::IOS_SSL);
+    request.DumpUnknown(system, GetDeviceName(), COMMON_LOG_IOS_SSL);
   }
 
   // SSL return codes are written to BufferIn

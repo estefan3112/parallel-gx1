@@ -212,9 +212,8 @@ void FSCore::DoFdState(pointer_wrap_t* p)
 static void LogResult(ResultCode code, const char* format, ...) DOLPHIN_PRINTF_ATTR(2, 3);
 static void LogResult(ResultCode code, const char* format, ...)
 {
-  const auto level =
-      code == ResultCode::Success ? Common::Log::LogLevel::LINFO : Common::Log::LogLevel::LERROR;
-  if (!Common::Log::IsLogEnabled(Common::Log::LogType::IOS_FS, level))
+  const auto level = code == ResultCode::Success ? COMMON_LOG_LINFO : COMMON_LOG_LERROR;
+  if (!common_log_is_enabled(COMMON_LOG_IOS_FS, level))
     return;
 
   char command[192];
@@ -222,7 +221,7 @@ static void LogResult(ResultCode code, const char* format, ...)
   va_start(args, format);
   vsnprintf(command, sizeof(command), format, args);
   va_end(args);
-  GENERIC_LOG(Common::Log::LogType::IOS_FS, level, "Command: %s: Result %d", command,
+  GENERIC_LOG(COMMON_LOG_IOS_FS, level, "Command: %s: Result %d", command,
               std::to_underlying(ConvertResult(code)));
 }
 

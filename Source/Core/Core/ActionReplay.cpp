@@ -453,7 +453,7 @@ static void LogInfo(const char* format, ...)
   if (s_disable_logging)
     return;
 
-  if constexpr (Common::Log::MAX_EFFECTIVE_LOGLEVEL < Common::Log::LogLevel::LINFO)
+  if constexpr (COMMON_LOG_MAX_EFFECTIVE_LEVEL < COMMON_LOG_LINFO)
     return;
 
   if (!common_log_is_enabled(COMMON_LOG_ACTIONREPLAY, COMMON_LOG_LINFO))

@@ -33,7 +33,7 @@ IPCReply OH0::Open(const OpenRequest& request)
 
 IPCReply OH0::IOCtl(const IOCtlRequest& request)
 {
-  request.Log(GetDeviceName(), Common::Log::LogType::IOS_USB);
+  request.Log(GetDeviceName(), COMMON_LOG_IOS_USB);
   switch (request.request)
   {
   case USB::IOCTL_USBV0_GETRHDESCA:
@@ -175,8 +175,7 @@ IPCReply OH0::GetRhDesca(const IOCtlRequest& request) const
 
   // Based on a hardware test, this ioctl seems to return a constant value
   mem_write_u32(&memory, 0x02000302, request.buffer_out);
-  request.Dump(system, GetDeviceName(), Common::Log::LogType::IOS_USB,
-               Common::Log::LogLevel::LWARNING);
+  request.Dump(system, GetDeviceName(), COMMON_LOG_IOS_USB, COMMON_LOG_LWARNING);
   return IPCReply(IPC_SUCCESS);
 }
 
@@ -186,8 +185,7 @@ IPCReply OH0::GetRhPortStatus(const IOCtlVRequest& request) const
     return IPCReply(IPC_EINVAL);
 
   ERROR_LOG(IOS_USB, "Unimplemented IOCtlV: IOCTLV_USBV0_GETRHPORTSTATUS");
-  request.Dump(GetSystem(), GetDeviceName(), Common::Log::LogType::IOS_USB,
-               Common::Log::LogLevel::LERROR);
+  request.Dump(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_USB, COMMON_LOG_LERROR);
   return IPCReply(IPC_SUCCESS);
 }
 
@@ -197,8 +195,7 @@ IPCReply OH0::SetRhPortStatus(const IOCtlVRequest& request)
     return IPCReply(IPC_EINVAL);
 
   ERROR_LOG(IOS_USB, "Unimplemented IOCtlV: IOCTLV_USBV0_SETRHPORTSTATUS");
-  request.Dump(GetSystem(), GetDeviceName(), Common::Log::LogType::IOS_USB,
-               Common::Log::LogLevel::LERROR);
+  request.Dump(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_USB, COMMON_LOG_LERROR);
   return IPCReply(IPC_SUCCESS);
 }
 
@@ -265,8 +262,7 @@ IPCReply OH0::RegisterClassChangeHook(const IOCtlVRequest& request)
   if (!request.HasNumberOfValidVectors(1, 0))
     return IPCReply(IPC_EINVAL);
   WARN_LOG(IOS_USB, "Unimplemented IOCtlV: USB::IOCTLV_USBV0_DEVICECLASSCHANGE (no reply)");
-  request.Dump(GetSystem(), GetDeviceName(), Common::Log::LogType::IOS_USB,
-               Common::Log::LogLevel::LWARNING);
+  request.Dump(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_USB, COMMON_LOG_LWARNING);
   return IPCReply::None();
 }
 
@@ -464,7 +460,7 @@ IPCReply OH0::DeviceIOCtlV(const u64 device_id, const IOCtlVRequest& request)
       return IPCReply(IPC_ENOENT);
     return TransferReply(*device, request.request, SubmitTransfer(*device, request));
   case USB::IOCTLV_USBV0_UNKNOWN_32:
-    request.DumpUnknown(GetSystem(), GetDeviceName(), Common::Log::LogType::IOS_USB);
+    request.DumpUnknown(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_USB);
     return IPCReply(IPC_SUCCESS);
   default:
     return IPCReply(IPC_EINVAL);

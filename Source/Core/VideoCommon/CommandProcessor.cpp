@@ -646,8 +646,7 @@ void cp_handle_unknown_opcode(command_processor_t* cp, u8 cmd_byte, const u8* bu
   // to keep around for unexpected cases.
   const bool suppress_panic_alert = (cmd_byte <= 0x7) || (cmd_byte == 0x3f);
 
-  const Common::Log::LogLevel log_level =
-      suppress_panic_alert ? Common::Log::LogLevel::LWARNING : Common::Log::LogLevel::LERROR;
+  const int log_level = suppress_panic_alert ? COMMON_LOG_LWARNING : COMMON_LOG_LERROR;
 
   // We always generate this log message, though we only generate the panic alerts once.
   //
@@ -659,29 +658,28 @@ void cp_handle_unknown_opcode(command_processor_t* cp, u8 cmd_byte, const u8* bu
   // unknown opcode is inside of a display list.  Also note that the changes in GPFifo.h are not
   // accurate and may introduce timing issues.
   const PowerPC::PowerPCState& ppc_state = cp->system->GetPPCState();
-  GENERIC_LOG(
-      Common::Log::LogType::VIDEO, log_level,
-      "FIFO: Unknown Opcode %#04x @ %p, preprocessing = %s, CPBase: %#010x, CPEnd: "
-      "%#010x, CPHiWatermark: %#010x, CPLoWatermark: %#010x, CPReadWriteDistance: "
-      "%#010x, CPWritePointer: %#010x, CPReadPointer: %#010x, CPBreakpoint: "
-      "%#010x, bFF_GPReadEnable: %s, bFF_BPEnable: %s, bFF_BPInt: %s, bFF_Breakpoint: "
-      "%s, bFF_GPLinkEnable: %s, bFF_HiWatermarkInt: %s, bFF_LoWatermarkInt: %s, "
-      "approximate PC: %08x, approximate LR: %08x",
-      (unsigned)cmd_byte, (const void*)buffer, preprocess ? "yes" : "no",
-      (unsigned)cp_load_reg(&fifo->CPBase), (unsigned)cp_load_reg(&fifo->CPEnd),
-      (unsigned)(fifo->CPHiWatermark), (unsigned)(fifo->CPLoWatermark),
-      (unsigned)(cp_load_reg(&fifo->CPReadWriteDistance)),
-      (unsigned)(cp_load_reg(&fifo->CPWritePointer)),
-      (unsigned)(cp_load_reg(&fifo->CPReadPointer)),
-      (unsigned)(cp_load_reg(&fifo->CPBreakpoint)),
-      cp_load_reg(&fifo->bFF_GPReadEnable) ? "true" : "false",
-      cp_load_reg(&fifo->bFF_BPEnable) ? "true" : "false",
-      cp_load_reg(&fifo->bFF_BPInt) ? "true" : "false",
-      cp_load_reg(&fifo->bFF_Breakpoint) ? "true" : "false",
-      cp_load_reg(&fifo->bFF_GPLinkEnable) ? "true" : "false",
-      cp_load_reg(&fifo->bFF_HiWatermarkInt) ? "true" : "false",
-      cp_load_reg(&fifo->bFF_LoWatermarkInt) ? "true" : "false", (unsigned)ppc_state.pc,
-      (unsigned)LR(ppc_state));
+  GENERIC_LOG(COMMON_LOG_VIDEO, log_level,
+              "FIFO: Unknown Opcode %#04x @ %p, preprocessing = %s, CPBase: %#010x, CPEnd: "
+              "%#010x, CPHiWatermark: %#010x, CPLoWatermark: %#010x, CPReadWriteDistance: "
+              "%#010x, CPWritePointer: %#010x, CPReadPointer: %#010x, CPBreakpoint: "
+              "%#010x, bFF_GPReadEnable: %s, bFF_BPEnable: %s, bFF_BPInt: %s, bFF_Breakpoint: "
+              "%s, bFF_GPLinkEnable: %s, bFF_HiWatermarkInt: %s, bFF_LoWatermarkInt: %s, "
+              "approximate PC: %08x, approximate LR: %08x",
+              (unsigned)cmd_byte, (const void*)buffer, preprocess ? "yes" : "no",
+              (unsigned)cp_load_reg(&fifo->CPBase), (unsigned)cp_load_reg(&fifo->CPEnd),
+              (unsigned)(fifo->CPHiWatermark), (unsigned)(fifo->CPLoWatermark),
+              (unsigned)(cp_load_reg(&fifo->CPReadWriteDistance)),
+              (unsigned)(cp_load_reg(&fifo->CPWritePointer)),
+              (unsigned)(cp_load_reg(&fifo->CPReadPointer)),
+              (unsigned)(cp_load_reg(&fifo->CPBreakpoint)),
+              cp_load_reg(&fifo->bFF_GPReadEnable) ? "true" : "false",
+              cp_load_reg(&fifo->bFF_BPEnable) ? "true" : "false",
+              cp_load_reg(&fifo->bFF_BPInt) ? "true" : "false",
+              cp_load_reg(&fifo->bFF_Breakpoint) ? "true" : "false",
+              cp_load_reg(&fifo->bFF_GPLinkEnable) ? "true" : "false",
+              cp_load_reg(&fifo->bFF_HiWatermarkInt) ? "true" : "false",
+              cp_load_reg(&fifo->bFF_LoWatermarkInt) ? "true" : "false", (unsigned)ppc_state.pc,
+              (unsigned)LR(ppc_state));
 
   if (!cp->is_fifo_error_seen && !suppress_panic_alert)
   {

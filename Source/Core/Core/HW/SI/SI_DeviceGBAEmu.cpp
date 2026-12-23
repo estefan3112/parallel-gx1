@@ -93,11 +93,11 @@ int CSIDevice_GBAEmu::RunBuffer(u8* buffer, int request_length)
       return -1;
 
 #ifdef _DEBUG
-    const Common::Log::LogLevel log_level =
+    const int log_level =
         (m_last_cmd == EBufferCommands::CMD_STATUS || m_last_cmd == EBufferCommands::CMD_RESET) ?
-            Common::Log::LogLevel::LERROR :
-            Common::Log::LogLevel::LWARNING;
-    GENERIC_LOG(Common::Log::LogType::SERIALINTERFACE, log_level,
+            COMMON_LOG_LERROR :
+            COMMON_LOG_LWARNING;
+    GENERIC_LOG(COMMON_LOG_SERIALINTERFACE, log_level,
                 "%d                              [< %02x%02x%02x%02x%02x] (%d)", m_device_number,
                 buffer[0], buffer[1], buffer[2], buffer[3], buffer[4],
                 static_cast<int>(response_length));

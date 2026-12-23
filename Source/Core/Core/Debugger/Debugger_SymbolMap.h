@@ -23,7 +23,7 @@ struct CallstackEntry
   u32 vAddress = 0;
 };
 
-void PrintCallstack(Common::Log::LogType type, Common::Log::LogLevel level);
-void PrintDataBuffer(const Core::System& system, Common::Log::LogType type, u32 address, u32 size,
+void PrintCallstack(int type, int level);
+void PrintDataBuffer(const Core::System& system, int type, u32 address, u32 size,
                      std::string_view title);
 }  // namespace Dolphin_Debugger

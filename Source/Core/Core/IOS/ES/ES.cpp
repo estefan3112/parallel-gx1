@@ -769,8 +769,7 @@ IPCReply ESDevice::IOCtlV(const IOCtlVRequest& request)
   case IOCTL_ES_UNKNOWN_42:
     PanicAlert("IOS-ES: Unimplemented ioctlv %#x (%" PRIu64 " in vectors, %" PRIu64 " io vectors)",
                request.request, (u64)request.in_vectors.size(), (u64)request.io_vectors.size());
-    request.DumpUnknown(GetSystem(), GetDeviceName(), Common::Log::LogType::IOS_ES,
-                        Common::Log::LogLevel::LERROR);
+    request.DumpUnknown(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_ES, COMMON_LOG_LERROR);
     return IPCReply(IPC_EINVAL);
 
   case IOCTL_ES_INVALID_3F:

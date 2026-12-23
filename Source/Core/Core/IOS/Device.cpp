@@ -132,21 +132,19 @@ bool IOCtlVRequest::HasNumberOfValidVectors(const size_t in_count, const size_t 
          std::ranges::all_of(io_vectors, IsValidVector);
 }
 
-void IOCtlRequest::Log(const char* device_name, Common::Log::LogType type,
-                       Common::Log::LogLevel verbosity) const
+void IOCtlRequest::Log(const char* device_name, int type, int verbosity) const
 {
   GENERIC_LOG(type, verbosity, "%s (fd %u) - IOCtl %#x (in_size=%#x, out_size=%#x)", device_name,
               fd, request, buffer_in_size, buffer_out_size);
 }
 
-void IOCtlRequest::Dump(Core::System& system, const char* description, Common::Log::LogType type,
-                        Common::Log::LogLevel level) const
+void IOCtlRequest::Dump(Core::System& system, const char* description, int type, int level) const
 {
   DumpPrefixed(system, "", description, type, level);
 }
 
 void IOCtlRequest::DumpPrefixed(Core::System& system, const char* prefix, const char* description,
-                                Common::Log::LogType type, Common::Log::LogLevel level) const
+                                int type, int level) const
 {
   auto& memory = system.GetMemory();
 
@@ -162,20 +160,19 @@ void IOCtlRequest::DumpPrefixed(Core::System& system, const char* prefix, const 
                   .str);
 }
 
-void IOCtlRequest::DumpUnknown(Core::System& system, const char* description,
-                               Common::Log::LogType type, Common::Log::LogLevel level) const
+void IOCtlRequest::DumpUnknown(Core::System& system, const char* description, int type,
+                               int level) const
 {
   DumpPrefixed(system, "Unknown IOCtl - ", description, type, level);
 }
 
-void IOCtlVRequest::Dump(Core::System& system, const char* description, Common::Log::LogType type,
-                         Common::Log::LogLevel level) const
+void IOCtlVRequest::Dump(Core::System& system, const char* description, int type, int level) const
 {
   DumpPrefixed(system, "", description, type, level);
 }
 
 void IOCtlVRequest::DumpPrefixed(Core::System& system, const char* prefix, const char* description,
-                                 Common::Log::LogType type, Common::Log::LogLevel level) const
+                                 int type, int level) const
 {
   auto& memory = system.GetMemory();
 
@@ -196,8 +193,8 @@ void IOCtlVRequest::DumpPrefixed(Core::System& system, const char* prefix, const
     GENERIC_LOG(type, level, "io[%" PRIu64 "] (size=%#x)", (u64)(i++), vector.size);
 }
 
-void IOCtlVRequest::DumpUnknown(Core::System& system, const char* description,
-                                Common::Log::LogType type, Common::Log::LogLevel level) const
+void IOCtlVRequest::DumpUnknown(Core::System& system, const char* description, int type,
+                                int level) const
 {
   DumpPrefixed(system, "Unknown IOCtlV - ", description, type, level);
 }

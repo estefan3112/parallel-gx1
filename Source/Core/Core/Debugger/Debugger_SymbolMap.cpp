@@ -33,7 +33,7 @@ static const char* GetDescription(const symbol_db_t& ppc_symbol_db, u32 addr)
   return symbol && symbol->name ? symbol->name : " --- ";
 }
 
-void PrintCallstack(Common::Log::LogType type, Common::Log::LogLevel level)
+void PrintCallstack(int type, int level)
 {
   power_pc_t* const power_pc = Core::System::GetInstance().GetPowerPC();
   const auto& ppc_state = power_pc->ppc_state;
@@ -73,13 +73,12 @@ void PrintCallstack(Common::Log::LogType type, Common::Log::LogLevel level)
   }
 }
 
-void PrintDataBuffer(const Core::System& system, Common::Log::LogType type, u32 address, u32 size,
+void PrintDataBuffer(const Core::System& system, int type, u32 address, u32 size,
                      std::string_view title)
 {
   const u8* data = mem_get_pointer_for_range(&system.GetMemory(), address, size);
 
-  GENERIC_LOG(type, Common::Log::LogLevel::LDEBUG, "%.*s", static_cast<int>(title.size()),
-              title.data());
+  GENERIC_LOG(type, COMMON_LOG_LDEBUG, "%.*s", static_cast<int>(title.size()), title.data());
   for (u32 j = 0; j < size;)
   {
     std::string hex_line;
@@ -92,7 +91,7 @@ void PrintDataBuffer(const Core::System& system, Common::Log::LogType type, u32 
       if (j >= size)
         break;
     }
-    GENERIC_LOG(type, Common::Log::LogLevel::LDEBUG, "   Data: %s", hex_line.c_str());
+    GENERIC_LOG(type, COMMON_LOG_LDEBUG, "   Data: %s", hex_line.c_str());
   }
 }
 

@@ -19,7 +19,7 @@ USB_VEN::~USB_VEN() = default;
 
 IPCReply USB_VEN::IOCtl(const IOCtlRequest& request)
 {
-  request.Log(GetDeviceName(), Common::Log::LogType::IOS_USB);
+  request.Log(GetDeviceName(), COMMON_LOG_IOS_USB);
   switch (request.request)
   {
   case USB::IOCTL_USBV5_GETVERSION:
@@ -51,8 +51,7 @@ IPCReply USB_VEN::IOCtl(const IOCtlRequest& request)
     return device ? CancelEndpoint(*device, request) : IPCReply(IPC_EINVAL);
   }
   default:
-    request.DumpUnknown(GetSystem(), GetDeviceName(), Common::Log::LogType::IOS_USB,
-                        Common::Log::LogLevel::LERROR);
+    request.DumpUnknown(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_USB, COMMON_LOG_LERROR);
     return IPCReply(IPC_SUCCESS);
   }
 }

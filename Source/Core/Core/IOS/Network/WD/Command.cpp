@@ -406,8 +406,7 @@ IPCReply NetWDCommandDevice::IOCtlV(const IOCtlVRequest& request)
   case IOCTLV_WD_CHANGE_GAMEINFO:
   case IOCTLV_WD_CHANGE_VTSF:
   default:
-    request.Dump(GetSystem(), GetDeviceName(), Common::Log::LogType::IOS_NET,
-                 Common::Log::LogLevel::LWARNING);
+    request.Dump(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_NET, COMMON_LOG_LWARNING);
   }
 
   return IPCReply(IPC_SUCCESS);

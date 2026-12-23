@@ -746,15 +746,15 @@ IPCReply DIDevice::IOCtlV(const IOCtlVRequest& request)
   }
   case DIIoctl::DVDLowGetNoDiscOpenPartitionParams:
     ERROR_LOG(IOS_DI, "DVDLowGetNoDiscOpenPartitionParams - dummied out");
-    request.DumpUnknown(system, GetDeviceName(), Common::Log::LogType::IOS_DI);
+    request.DumpUnknown(system, GetDeviceName(), COMMON_LOG_IOS_DI);
     break;
   case DIIoctl::DVDLowNoDiscOpenPartition:
     ERROR_LOG(IOS_DI, "DVDLowNoDiscOpenPartition - dummied out");
-    request.DumpUnknown(system, GetDeviceName(), Common::Log::LogType::IOS_DI);
+    request.DumpUnknown(system, GetDeviceName(), COMMON_LOG_IOS_DI);
     break;
   case DIIoctl::DVDLowGetNoDiscBufferSizes:
     ERROR_LOG(IOS_DI, "DVDLowGetNoDiscBufferSizes - dummied out");
-    request.DumpUnknown(system, GetDeviceName(), Common::Log::LogType::IOS_DI);
+    request.DumpUnknown(system, GetDeviceName(), COMMON_LOG_IOS_DI);
     break;
   case DIIoctl::DVDLowOpenPartitionWithTmdAndTicket:
     ERROR_LOG(IOS_DI, "DVDLowOpenPartitionWithTmdAndTicket - not implemented");
@@ -764,7 +764,7 @@ IPCReply DIDevice::IOCtlV(const IOCtlVRequest& request)
     break;
   default:
     ERROR_LOG(IOS_DI, "Unknown ioctlv %#04x", request.request);
-    request.DumpUnknown(system, GetDeviceName(), Common::Log::LogType::IOS_DI);
+    request.DumpUnknown(system, GetDeviceName(), COMMON_LOG_IOS_DI);
   }
   return IPCReply{static_cast<s32>(return_value)};
 }

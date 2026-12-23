@@ -589,7 +589,7 @@ IPCReply NetIPTopDevice::IOCtl(const IOCtlRequest& request)
   case IOCTL_SO_ICMPCANCEL:
     return HandleICMPCancelRequest(request);
   default:
-    request.DumpUnknown(GetSystem(), GetDeviceName(), Common::Log::LogType::IOS_NET);
+    request.DumpUnknown(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_NET);
     break;
   }
 
@@ -611,7 +611,7 @@ IPCReply NetIPTopDevice::IOCtlV(const IOCtlVRequest& request)
   case IOCTLV_SO_ICMPPING:
     return HandleICMPPingRequest(request);
   default:
-    request.DumpUnknown(GetSystem(), GetDeviceName(), Common::Log::LogType::IOS_NET);
+    request.DumpUnknown(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_NET);
     break;
   }
 
@@ -633,7 +633,7 @@ void NetIPTopDevice::Update()
 
 IPCReply NetIPTopDevice::HandleInitInterfaceRequest(const IOCtlRequest& request)
 {
-  request.Log(GetDeviceName(), Common::Log::LogType::IOS_WC24);
+  request.Log(GetDeviceName(), COMMON_LOG_IOS_WC24);
   return IPCReply(IPC_SUCCESS);
 }
 
@@ -725,7 +725,7 @@ IPCReply NetIPTopDevice::HandleListenRequest(const IOCtlRequest& request)
   auto socket_manager = GetEmulationKernel().GetSocketManager();
   u32 ret = listen(socket_manager->GetHostSocket(fd), BACKLOG);
 
-  request.Log(GetDeviceName(), Common::Log::LogType::IOS_WC24);
+  request.Log(GetDeviceName(), COMMON_LOG_IOS_WC24);
   return IPCReply(socket_manager->GetNetErrorCode(ret, "SO_LISTEN", false));
 }
 
@@ -738,7 +738,7 @@ IPCReply NetIPTopDevice::HandleGetSockOptRequest(const IOCtlRequest& request)
   u32 level = mem_read_u32(&memory, request.buffer_out + 4);
   u32 optname = mem_read_u32(&memory, request.buffer_out + 8);
 
-  request.Log(GetDeviceName(), Common::Log::LogType::IOS_WC24);
+  request.Log(GetDeviceName(), COMMON_LOG_IOS_WC24);
 
   // Do the level/optname translation
   int nat_level = MapWiiSockOptLevelToNative(level);
@@ -814,7 +814,7 @@ IPCReply NetIPTopDevice::HandleGetSockNameRequest(const IOCtlRequest& request)
 
   u32 fd = mem_read_u32(&memory, request.buffer_in);
 
-  request.Log(GetDeviceName(), Common::Log::LogType::IOS_WC24);
+  request.Log(GetDeviceName(), COMMON_LOG_IOS_WC24);
 
   sockaddr sa{};
   socklen_t sa_len = sizeof(sa);
@@ -1444,8 +1444,7 @@ IPCReply NetIPTopDevice::HandleGetAddressInfoRequest(const IOCtlVRequest& reques
     ret = SO_ERROR_HOST_NOT_FOUND;
   }
 
-  request.Dump(system, GetDeviceName(), Common::Log::LogType::IOS_NET,
-               Common::Log::LogLevel::LINFO);
+  request.Dump(system, GetDeviceName(), COMMON_LOG_IOS_NET, COMMON_LOG_LINFO);
   return IPCReply(ret);
 }
 

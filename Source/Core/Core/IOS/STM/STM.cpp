@@ -76,7 +76,7 @@ IPCReply STMImmediateDevice::IOCtl(const IOCtlRequest& request)
     break;
 
   default:
-    request.DumpUnknown(GetSystem(), GetDeviceName(), Common::Log::LogType::IOS_STM);
+    request.DumpUnknown(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_STM);
     return_value = IPC_UNKNOWN;
     break;
   }

@@ -150,9 +150,8 @@ s32 WiiSockMan::GetNetErrorCode(s32 ret, const char* caller, bool is_rw)
   }
 
   const s32 return_value = TranslateErrorCode(error_code, is_rw);
-  const auto level =
-      return_value == -SO_EAGAIN ? Common::Log::LogLevel::LINFO : Common::Log::LogLevel::LERROR;
-  GENERIC_LOG(Common::Log::LogType::IOS_NET, level, "%s failed with error %d: %s, ret = %d", caller,
+  const auto level = return_value == -SO_EAGAIN ? COMMON_LOG_LINFO : COMMON_LOG_LERROR;
+  GENERIC_LOG(COMMON_LOG_IOS_NET, level, "%s failed with error %d: %s, ret = %d", caller,
               error_code, common_net_decode_error(error_code), ret);
 
   SetLastNetError(return_value);
@@ -370,7 +369,7 @@ void WiiSocket::Update(bool read, bool write, bool except)
 
         ReturnValue = m_socket_manager.AddSocket(ret, true);
 
-        ioctl.Log("IOCTL_SO_ACCEPT", Common::Log::LogType::IOS_NET);
+        ioctl.Log("IOCTL_SO_ACCEPT", COMMON_LOG_IOS_NET);
         break;
       }
       default:

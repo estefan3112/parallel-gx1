@@ -85,7 +85,7 @@ IPCReply NetKDTimeDevice::IOCtl(const IOCtlRequest& request)
     break;
 
   default:
-    request.DumpUnknown(system, GetDeviceName(), Common::Log::LogType::IOS_WC24);
+    request.DumpUnknown(system, GetDeviceName(), COMMON_LOG_IOS_WC24);
     break;
   }
 

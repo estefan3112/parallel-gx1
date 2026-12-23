@@ -213,7 +213,7 @@ void interp_unknown_instruction(interpreter_t* interpreter, UGeckoInstruction in
   const u32 last_pc = interpreter->last_pc;
   const u32 opcode = mmu_host_read_u32(last_pc);
   NOTICE_LOG(POWERPC, "Last PC = %08x : %08x", last_pc, opcode);
-  Dolphin_Debugger::PrintCallstack(Common::Log::LogType::POWERPC, Common::Log::LogLevel::LNOTICE);
+  Dolphin_Debugger::PrintCallstack(COMMON_LOG_POWERPC, COMMON_LOG_LNOTICE);
 
   const PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
   NOTICE_LOG(POWERPC,

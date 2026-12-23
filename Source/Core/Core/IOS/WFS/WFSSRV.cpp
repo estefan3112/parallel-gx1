@@ -409,8 +409,7 @@ IPCReply WFSSRVDevice::IOCtl(const IOCtlRequest& request)
   default:
     // TODO(wfs): Should be returning -3. However until we have everything
     // properly stubbed it's easier to simulate the methods succeeding.
-    request.DumpUnknown(system, GetDeviceName(), Common::Log::LogType::IOS_WFS,
-                        Common::Log::LogLevel::LWARNING);
+    request.DumpUnknown(system, GetDeviceName(), COMMON_LOG_IOS_WFS, COMMON_LOG_LWARNING);
     mem_memset(&memory, request.buffer_out, 0, request.buffer_out_size);
     break;
   }

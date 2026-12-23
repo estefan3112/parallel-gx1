@@ -32,7 +32,7 @@ IPCReply USB_HIDv4::IOCtl(const IOCtlRequest& request)
   auto& system = GetSystem();
   auto& memory = system.GetMemory();
 
-  request.Log(GetDeviceName(), Common::Log::LogType::IOS_USB, Common::Log::LogLevel::LDEBUG);
+  request.Log(GetDeviceName(), COMMON_LOG_IOS_USB, COMMON_LOG_LDEBUG);
   switch (request.request)
   {
   case USB::IOCTL_USBV4_GETVERSION:
@@ -61,7 +61,7 @@ IPCReply USB_HIDv4::IOCtl(const IOCtlRequest& request)
     return TransferReply(*device, request.request, SubmitTransfer(*device, request));
   }
   default:
-    request.DumpUnknown(GetSystem(), GetDeviceName(), Common::Log::LogType::IOS_USB);
+    request.DumpUnknown(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_USB);
     return IPCReply(IPC_SUCCESS);
   }
 }

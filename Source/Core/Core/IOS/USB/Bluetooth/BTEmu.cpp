@@ -254,7 +254,7 @@ IPCReply BluetoothEmuDevice::IOCtlV(const IOCtlVRequest& request)
   }
 
   default:
-    request.DumpUnknown(GetSystem(), GetDeviceName(), Common::Log::LogType::IOS_WIIMOTE);
+    request.DumpUnknown(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_WIIMOTE);
   }
 
   if (!send_reply)
@@ -1887,8 +1887,8 @@ void BluetoothEmuDevice::CommandVendorSpecific_FC4F(u32 input_address, u32 size)
   INFO_LOG(IOS_WIIMOTE, "Command: CommandVendorSpecific_FC4F: (callstack WUDiRemovePatch)");
   DEBUG_LOG(IOS_WIIMOTE, "Input (size %#x):", size);
 
-  Dolphin_Debugger::PrintDataBuffer(GetSystem(), Common::Log::LogType::IOS_WIIMOTE, input_address,
-                                    size, "Data: ");
+  Dolphin_Debugger::PrintDataBuffer(GetSystem(), COMMON_LOG_IOS_WIIMOTE, input_address, size,
+                                    "Data: ");
 
   SendEventCommandComplete(0xFC4F, &reply, sizeof(hci_status_rp));
 }
@@ -1900,8 +1900,8 @@ void BluetoothEmuDevice::CommandVendorSpecific_FC4C(u32 input_address, u32 size)
 
   DEBUG_LOG(IOS_WIIMOTE, "Command: CommandVendorSpecific_FC4C:");
   DEBUG_LOG(IOS_WIIMOTE, "Input (size %#x):", size);
-  Dolphin_Debugger::PrintDataBuffer(GetSystem(), Common::Log::LogType::IOS_WIIMOTE, input_address,
-                                    size, "Data: ");
+  Dolphin_Debugger::PrintDataBuffer(GetSystem(), COMMON_LOG_IOS_WIIMOTE, input_address, size,
+                                    "Data: ");
 
   SendEventCommandComplete(0xFC4C, &reply, sizeof(hci_status_rp));
 }

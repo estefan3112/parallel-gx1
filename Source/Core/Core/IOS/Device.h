@@ -139,18 +139,15 @@ struct IOCtlRequest final : Request
   u32 buffer_out = 0;
   u32 buffer_out_size = 0;
   IOCtlRequest(Core::System& system, u32 address);
-  void Log(const char* description, Common::Log::LogType type = Common::Log::LogType::IOS,
-           Common::Log::LogLevel level = Common::Log::LogLevel::LINFO) const;
-  void Dump(Core::System& system, const char* description,
-            Common::Log::LogType type = Common::Log::LogType::IOS,
-            Common::Log::LogLevel level = Common::Log::LogLevel::LINFO) const;
-  void DumpUnknown(Core::System& system, const char* description,
-                   Common::Log::LogType type = Common::Log::LogType::IOS,
-                   Common::Log::LogLevel level = Common::Log::LogLevel::LERROR) const;
+  void Log(const char* description, int type = COMMON_LOG_IOS, int level = COMMON_LOG_LINFO) const;
+  void Dump(Core::System& system, const char* description, int type = COMMON_LOG_IOS,
+            int level = COMMON_LOG_LINFO) const;
+  void DumpUnknown(Core::System& system, const char* description, int type = COMMON_LOG_IOS,
+                   int level = COMMON_LOG_LERROR) const;
 
 private:
-  void DumpPrefixed(Core::System& system, const char* prefix, const char* description,
-                    Common::Log::LogType type, Common::Log::LogLevel level) const;
+  void DumpPrefixed(Core::System& system, const char* prefix, const char* description, int type,
+                    int level) const;
 };
 
 struct IOCtlVRequest final : Request
@@ -196,16 +193,14 @@ struct IOCtlVRequest final : Request
 
   IOCtlVRequest(Core::System& system, u32 address);
   bool HasNumberOfValidVectors(size_t in_count, size_t io_count) const;
-  void Dump(Core::System& system, const char* description,
-            Common::Log::LogType type = Common::Log::LogType::IOS,
-            Common::Log::LogLevel level = Common::Log::LogLevel::LINFO) const;
-  void DumpUnknown(Core::System& system, const char* description,
-                   Common::Log::LogType type = Common::Log::LogType::IOS,
-                   Common::Log::LogLevel level = Common::Log::LogLevel::LERROR) const;
+  void Dump(Core::System& system, const char* description, int type = COMMON_LOG_IOS,
+            int level = COMMON_LOG_LINFO) const;
+  void DumpUnknown(Core::System& system, const char* description, int type = COMMON_LOG_IOS,
+                   int level = COMMON_LOG_LERROR) const;
 
 private:
-  void DumpPrefixed(Core::System& system, const char* prefix, const char* description,
-                    Common::Log::LogType type, Common::Log::LogLevel level) const;
+  void DumpPrefixed(Core::System& system, const char* prefix, const char* description, int type,
+                    int level) const;
 };
 
 class Device

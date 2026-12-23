@@ -1382,7 +1382,7 @@ IPCReply NetKDRequestDevice::IOCtl(const IOCtlRequest& request)
   }
 
   default:
-    request.Log(GetDeviceName(), Common::Log::LogType::IOS_WC24);
+    request.Log(GetDeviceName(), COMMON_LOG_IOS_WC24);
   }
 
   return IPCReply(return_value);
