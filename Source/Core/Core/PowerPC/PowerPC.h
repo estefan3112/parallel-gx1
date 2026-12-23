@@ -289,7 +289,7 @@ typedef struct power_pc
 
   symbol_db_t symbol_db;
 
-  CPUThreadConfigCallback::ConfigChangedCallbackID registered_config_callback_id;
+  size_t registered_config_callback_id = COMMON_CONFIG_NO_CALLBACK;
 
   ct_event_type_t* invalidate_cache_thread_safe;
 

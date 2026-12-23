@@ -52,7 +52,9 @@ CEXIAgp::~CEXIAgp()
 
 void CEXIAgp::GetCartBasePath(char* out, size_t out_size) const
 {
-  strlcpy(out, Config::Get(Config::GetInfoForAGPCartPath(m_slot)).c_str(), out_size);
+  char* const cart_path = config_get_string(Config::GetInfoForAGPCartPath(m_slot));
+  strlcpy(out, cart_path, out_size);
+  std::free(cart_path);
   path_remove_extension(out);
 }
 
@@ -111,7 +113,9 @@ void CEXIAgp::LoadRom()
   // Room is left for the ".sav" put after the base path.
   char path[PATH_MAX_LENGTH];
   GetCartBasePath(path, sizeof(path) - 4);
-  LoadFileToROM(Config::Get(Config::GetInfoForAGPCartPath(m_slot)).c_str());
+  char* const cart_path = config_get_string(Config::GetInfoForAGPCartPath(m_slot));
+  LoadFileToROM(cart_path);
+  std::free(cart_path);
   INFO_LOG(EXPANSIONINTERFACE, "Loaded GBA rom: %s card: %u", path, static_cast<unsigned>(m_slot));
   const size_t base_length = std::strlen(path);
   strlcat(path, ".sav", sizeof(path));

@@ -3,21 +3,19 @@
 
 #include "Core/ConfigLoaders/BaseConfigLoader.h"
 
-#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
-#include <memory>
-#include <string>
-#include <variant>
 
 #include <retro_atomic.h>
 
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
-#include "Common/Config/Layer.h"
 #include "Common/FileUtil.h"
 #include "Common/IniData.h"
 #include "Common/Logging/Log.h"
+#include "Common/ValueText.h"
 
 #include "Core/Config/MainSettings.h"
 #include "Core/Config/SYSCONFSettings.h"
@@ -34,6 +32,29 @@ static retro_atomic_int_t s_sysconf_controlled_by_guest;
 
 namespace ConfigLoaders
 {
+static const config_key_t* SysconfKey(const Config::SYSCONFSetting& setting)
+{
+  return setting.as_bool ? &setting.as_bool->at : &setting.as_uint->at;
+}
+
+static u32 SysconfDefault(const Config::SYSCONFSetting& setting)
+{
+  return setting.as_bool ? setting.as_bool->value : setting.as_uint->value;
+}
+
+// The value a layer has, or the one that wins for CONFIG_LAYER_META
+static u32 SysconfValue(int layer, const Config::SYSCONFSetting& setting)
+{
+  if (layer == CONFIG_LAYER_META)
+    return setting.as_bool ? config_get_bool(setting.as_bool) : config_get_uint(setting.as_uint);
+
+  const config_layer_t* const from = common_config_enter_layer(layer);
+  const u32 value = setting.as_bool ? config_layer_bool(from, setting.as_bool) :
+                                      config_layer_uint(from, setting.as_uint);
+  common_config_exit_layer();
+  return value;
+}
+
 void TransferSYSCONFControlToGuest()
 {
 
@@ -62,29 +83,30 @@ void TransferSYSCONFControlFromGuest(WriteBackChangedValues write_back_changed_v
   // This layer contains the new SYSCONF settings (including any temporary settings).
   // A layer of its own, outside the store: it loads through a loader of its own and, with
   // nothing set on it afterwards, saves nothing when it goes
-  config_layer_t* const temp_c_layer =
-      common_config_layer_new(CONFIG_LAYER_BASE, GenerateBaseConfigLoader()->GetCLoader());
-  if (!temp_c_layer)
+  config_layer_t* const temp_layer =
+      common_config_layer_new(CONFIG_LAYER_BASE, GenerateBaseConfigLoader());
+  if (!temp_layer)
     return;
-  Config::Layer temp_layer(temp_c_layer);
 
-  for (const auto& setting : Config::SYSCONF_SETTINGS)
+  for (const Config::SYSCONFSetting& setting : Config::SYSCONF_SETTINGS)
   {
-    std::visit(
-        [&](auto* info) {
-          // If this setting was overridden, then we copy the base layer value back to the
-          // SYSCONF. Otherwise we leave the new value in the SYSCONF.
-          if (Config::GetActiveLayerForConfig(*info) == Config::LayerType::Base)
-            Config::SetBase(*info, temp_layer.Get(*info));
-        },
-        setting.config_info);
+    // If this setting was overridden, then we copy the base layer value back to the
+    // SYSCONF. Otherwise we leave the new value in the SYSCONF.
+    if (config_key_layer(SysconfKey(setting)) != CONFIG_LAYER_BASE)
+      continue;
+    if (setting.as_bool)
+      config_set_bool(CONFIG_LAYER_BASE, setting.as_bool,
+                      config_layer_bool(temp_layer, setting.as_bool));
+    else
+      config_set_uint(CONFIG_LAYER_BASE, setting.as_uint,
+                      config_layer_uint(temp_layer, setting.as_uint));
   }
-  common_config_layer_free(temp_c_layer);
+  common_config_layer_free(temp_layer);
 
-  SaveToSYSCONF(Config::LayerType::Base, SkipIfControlledByGuest::No);
+  SaveToSYSCONF(CONFIG_LAYER_BASE, SkipIfControlledByGuest::No);
 }
 
-void SaveToSYSCONF(Config::LayerType layer, SkipIfControlledByGuest skip)
+void SaveToSYSCONF(int layer, SkipIfControlledByGuest skip)
 {
   if (skip == SkipIfControlledByGuest::Yes &&
       retro_atomic_load_acquire_int(&s_sysconf_controlled_by_guest))
@@ -97,33 +119,27 @@ void SaveToSYSCONF(Config::LayerType layer, SkipIfControlledByGuest skip)
 
     for (const Config::SYSCONFSetting& setting : Config::SYSCONF_SETTINGS)
     {
-      std::visit(
-          [&](auto* info) {
-            char key[SysConf::MAX_NAME_LENGTH + 1];
-            std::snprintf(key, sizeof(key), "%s.%s", info->GetLocation().section,
-                          info->GetLocation().key);
+      const config_key_t* const at = SysconfKey(setting);
+      const u32 value = SysconfValue(layer, setting);
+      char key[SysConf::MAX_NAME_LENGTH + 1];
+      std::snprintf(key, sizeof(key), "%s.%s", at->section, at->key);
 
-            if (setting.type == SysConf::Entry::Type::Long)
-            {
-              sysconf.SetData<u32>(key, setting.type, Config::Get(layer, *info));
-            }
-            else if (setting.type == SysConf::Entry::Type::Byte)
-            {
-              sysconf.SetData<u8>(key, setting.type, static_cast<u8>(Config::Get(layer, *info)));
-            }
-            else if (setting.type == SysConf::Entry::Type::BigArray)
-            {
-              // Somewhat hacky support for IPL.SADR. The setting only stores the
-              // first 4 bytes even thought the SYSCONF entry is much bigger.
-              SysConf::Entry* entry = sysconf.GetOrAddEntry(key, setting.type);
-              if (entry && (entry->size >= 0x1007 + 1 || SysConf::ResizeEntry(entry, 0x1007 + 1)))
-              {
-                const u32 value = Config::Get(layer, *info);
-                std::memcpy(entry->bytes, &value, sizeof(value));
-              }
-            }
-          },
-          setting.config_info);
+      if (setting.type == SysConf::Entry::Type::Long)
+      {
+        sysconf.SetData<u32>(key, setting.type, value);
+      }
+      else if (setting.type == SysConf::Entry::Type::Byte)
+      {
+        sysconf.SetData<u8>(key, setting.type, static_cast<u8>(value));
+      }
+      else if (setting.type == SysConf::Entry::Type::BigArray)
+      {
+        // Somewhat hacky support for IPL.SADR. The setting only stores the
+        // first 4 bytes even thought the SYSCONF entry is much bigger.
+        SysConf::Entry* entry = sysconf.GetOrAddEntry(key, setting.type);
+        if (entry && (entry->size >= 0x1007 + 1 || SysConf::ResizeEntry(entry, 0x1007 + 1)))
+          std::memcpy(entry->bytes, &value, sizeof(value));
+      }
     }
 
     sysconf.SetData<u32>("IPL.CB", SysConf::Entry::Type::Long, 0);
@@ -133,176 +149,163 @@ void SaveToSYSCONF(Config::LayerType layer, SkipIfControlledByGuest skip)
   delete ios;
 }
 
-// The systems kept in INI files, in the order of the enum, and the user path of each
-static const struct
+static void LoadFromSYSCONF(config_layer_t* layer)
 {
-  Config::System system;
-  int file;
-} system_to_ini[] = {
-    {Config::System::Main, F_DOLPHINCONFIG_IDX},
-    {Config::System::GCPad, F_GCPADCONFIG_IDX},
-    {Config::System::WiiPad, F_WIIPADCONFIG_IDX},
-    {Config::System::GCKeyboard, F_GCKEYBOARDCONFIG_IDX},
-    {Config::System::GFX, F_GFXCONFIG_IDX},
-    {Config::System::Logger, F_LOGGERCONFIG_IDX},
-    {Config::System::Achievements, F_RETROACHIEVEMENTSCONFIG_IDX},
-    // Config::System::Session should not be added to this list
-};
+  if (retro_atomic_load_acquire_int(&s_sysconf_controlled_by_guest))
+    return;
 
-// INI layer configuration loader
-class BaseConfigLayerLoader final : public Config::ConfigLayerLoader
-{
-public:
-  BaseConfigLayerLoader() : ConfigLayerLoader(Config::LayerType::Base) {}
-  void Load(Config::Layer* layer) override
+  // The kernel is too large for the stack
+  IOS::HLE::Kernel* const ios = new IOS::HLE::Kernel;
   {
-    // List of settings that under no circumstances should be loaded from the global config INI.
-    static const auto s_setting_disallowed = {
-        &Config::MAIN_MEMORY_CARD_SIZE.GetLocation(),
-    };
-
-    LoadFromSYSCONF(layer);
-    for (const auto& system : system_to_ini)
+    SysConf sysconf{ios->GetFS()};
+    for (const Config::SYSCONFSetting& setting : Config::SYSCONF_SETTINGS)
     {
-      ini_data ini;
-      ini_data_init(&ini);
-      ini_data_load(&ini, common_file_user_path(system.file), false);
-      for (size_t s = 0; s < ini.num_sections; s++)
+      const config_key_t* const at = SysconfKey(setting);
+      u32 value = SysconfDefault(setting);
+      char key[SysConf::MAX_NAME_LENGTH + 1];
+      char text[COMMON_VALUE_TEXT_SIZE];
+      std::snprintf(key, sizeof(key), "%s.%s", at->section, at->key);
+
+      if (setting.type == SysConf::Entry::Type::Byte)
       {
-        const ini_section& section = *ini.sections[s];
-
-        for (size_t k = 0; k < section.num_keys; k++)
-        {
-          const Config::Location location{system.system, section.name, section.keys[k].name};
-          const bool load_disallowed = std::ranges::any_of(
-              s_setting_disallowed, [&location](const auto* l) { return *l == location; });
-          if (load_disallowed)
-            continue;
-
-          layer->Set(location, std::string(section.keys[k].value));
-        }
-      }
-      ini_data_free(&ini);
-    }
-  }
-
-  void Save(Config::Layer* layer) override
-  {
-    SaveToSYSCONF(layer->GetLayer(), SkipIfControlledByGuest::Yes);
-
-    ini_data inis[std::size(system_to_ini)];
-    size_t i;
-
-    for (i = 0; i < std::size(system_to_ini); i++)
-    {
-      ini_data_init(&inis[i]);
-      ini_data_load(&inis[i], common_file_user_path(system_to_ini[i].file), false);
-    }
-
-    u32 entry_count;
-    const Config::LayerEntry* const entries = layer->GetEntries(&entry_count);
-    for (u32 entry_index = 0; entry_index < entry_count; entry_index++)
-    {
-      const Config::LayerEntry& entry = entries[entry_index];
-      const Config::Location location{static_cast<Config::System>(entry.system), entry.section,
-                                      entry.key};
-      const char* const value = entry.value;
-
-      // Done by SaveToSYSCONF
-      if (location.system == Config::System::SYSCONF)
-        continue;
-
-      if (location.system == Config::System::Session)
-        continue;
-
-      if (location.system == Config::System::GameSettingsOnly)
-        continue;
-
-      for (i = 0; i < std::size(system_to_ini); i++)
-      {
-        if (system_to_ini[i].system == location.system)
-          break;
-      }
-      if (i == std::size(system_to_ini))
-      {
-        ERROR_LOG(COMMON, "Config can't map system '%s' to an INI file!",
-                  Config::GetSystemName(location.system));
-        continue;
-      }
-
-      if (!IsSettingSaveable(location))
-        continue;
-
-      if (value)
-      {
-        ini_section* const section = ini_data_section_make_named(&inis[i], location.section);
-        if (section)
-          ini_section_set_text(section, location.key, value);
+        common_value_format_signed(text, sizeof(text),
+                                   sysconf.GetData<u8>(key, static_cast<u8>(value)));
       }
       else
       {
-        ini_section* const section = ini_data_section_named(&inis[i], location.section);
-        if (section)
-          ini_section_delete(section, location.key, std::strlen(location.key));
+        if (setting.type == SysConf::Entry::Type::Long)
+        {
+          value = sysconf.GetData<u32>(key, value);
+        }
+        else if (const SysConf::Entry* const entry = sysconf.GetEntry(key))
+        {
+          // Somewhat hacky support for IPL.SADR. The setting only stores the
+          // first 4 bytes even thought the SYSCONF entry is much bigger.
+          std::memcpy(&value, entry->bytes,
+                      entry->size < sizeof(value) ? entry->size : sizeof(value));
+        }
+        common_value_format_u32(text, sizeof(text), value);
+      }
+      common_config_layer_set(layer, at->system, at->section, at->key, text);
+    }
+  }
+  delete ios;
+}
+
+// The systems kept in INI files, and the user path of each. The session's are not to be added.
+static const struct
+{
+  int system;
+  unsigned int file;
+} system_to_ini[] = {
+    {CONFIG_SYSTEM_MAIN, F_DOLPHINCONFIG_IDX},
+    {CONFIG_SYSTEM_GCPAD, F_GCPADCONFIG_IDX},
+    {CONFIG_SYSTEM_WIIPAD, F_WIIPADCONFIG_IDX},
+    {CONFIG_SYSTEM_GCKEYBOARD, F_GCKEYBOARDCONFIG_IDX},
+    {CONFIG_SYSTEM_GFX, F_GFXCONFIG_IDX},
+    {CONFIG_SYSTEM_LOGGER, F_LOGGERCONFIG_IDX},
+    {CONFIG_SYSTEM_ACHIEVEMENTS, F_RETROACHIEVEMENTSCONFIG_IDX},
+};
+
+static void LoadBase(config_layer_loader_t*, config_layer_t* layer)
+{
+  LoadFromSYSCONF(layer);
+  for (const auto& system : system_to_ini)
+  {
+    ini_data ini;
+    ini_data_init(&ini);
+    ini_data_load(&ini, common_file_user_path(system.file), false);
+    for (size_t s = 0; s < ini.num_sections; s++)
+    {
+      const ini_section& section = *ini.sections[s];
+      for (size_t k = 0; k < section.num_keys; k++)
+      {
+        const config_key_t at = {system.system, section.name, section.keys[k].name};
+        // Under no circumstances should this one be loaded from the global config INI
+        if (!config_key_equal(&at, &Config::MAIN_MEMORY_CARD_SIZE.at))
+          common_config_layer_set(layer, at.system, at.section, at.key, section.keys[k].value);
       }
     }
+    ini_data_free(&ini);
+  }
+}
+
+static void SaveBase(config_layer_loader_t*, config_layer_t* layer)
+{
+  ini_data inis[std::size(system_to_ini)];
+  size_t i;
+
+  SaveToSYSCONF(common_config_layer_type(layer), SkipIfControlledByGuest::Yes);
+
+  for (i = 0; i < std::size(system_to_ini); i++)
+  {
+    ini_data_init(&inis[i]);
+    ini_data_load(&inis[i], common_file_user_path(system_to_ini[i].file), false);
+  }
+
+  u32 entry_count;
+  const config_layer_entry_t* const entries = common_config_layer_entries(layer, &entry_count);
+  for (u32 entry_index = 0; entry_index < entry_count; entry_index++)
+  {
+    const config_layer_entry_t& entry = entries[entry_index];
+    const config_key_t at = {entry.system, entry.section, entry.key};
+
+    // SYSCONF was done by SaveToSYSCONF; the others are never kept
+    if (at.system == CONFIG_SYSTEM_SYSCONF || at.system == CONFIG_SYSTEM_SESSION ||
+        at.system == CONFIG_SYSTEM_GAME_SETTINGS_ONLY)
+      continue;
 
     for (i = 0; i < std::size(system_to_ini); i++)
     {
-      ini_data_save(&inis[i], common_file_user_path(system_to_ini[i].file));
-      ini_data_free(&inis[i]);
+      if (system_to_ini[i].system == at.system)
+        break;
     }
-  }
-
-private:
-  void LoadFromSYSCONF(Config::Layer* layer)
-  {
-    if (retro_atomic_load_acquire_int(&s_sysconf_controlled_by_guest))
-      return;
-
-    // The kernel is too large for the stack
-    IOS::HLE::Kernel* const ios = new IOS::HLE::Kernel;
+    if (i == std::size(system_to_ini))
     {
-      SysConf sysconf{ios->GetFS()};
-      for (const Config::SYSCONFSetting& setting : Config::SYSCONF_SETTINGS)
-      {
-        std::visit(
-            [&](auto* info) {
-              const Config::Location location = info->GetLocation();
-              char key[SysConf::MAX_NAME_LENGTH + 1];
-              std::snprintf(key, sizeof(key), "%s.%s", location.section, location.key);
-              if (setting.type == SysConf::Entry::Type::Long)
-              {
-                layer->Set(location, sysconf.GetData<u32>(key, info->GetDefaultValue()));
-              }
-              else if (setting.type == SysConf::Entry::Type::Byte)
-              {
-                layer->Set(location, sysconf.GetData<u8>(key, info->GetDefaultValue()));
-              }
-              else if (setting.type == SysConf::Entry::Type::BigArray)
-              {
-                // Somewhat hacky support for IPL.SADR. The setting only stores the
-                // first 4 bytes even thought the SYSCONF entry is much bigger.
-                u32 value = info->GetDefaultValue();
-                SysConf::Entry* entry = sysconf.GetEntry(key);
-                if (entry)
-                {
-                  std::memcpy(&value, entry->bytes,
-                              entry->size < sizeof(u32) ? entry->size : sizeof(u32));
-                }
-                layer->Set(location, value);
-              }
-            },
-            setting.config_info);
-      }
+      ERROR_LOG(COMMON, "Config can't map system '%s' to an INI file!",
+                common_config_system_name(at.system));
+      continue;
     }
-    delete ios;
-  }
-};
 
-// Loader generation
-Config::ConfigLayerLoader* GenerateBaseConfigLoader()
+    if (!config_is_saveable(&at))
+      continue;
+
+    if (entry.value)
+    {
+      ini_section* const section = ini_data_section_make_named(&inis[i], at.section);
+      if (section)
+        ini_section_set_text(section, at.key, entry.value);
+    }
+    else
+    {
+      ini_section* const section = ini_data_section_named(&inis[i], at.section);
+      if (section)
+        ini_section_delete(section, at.key, std::strlen(at.key));
+    }
+  }
+
+  for (i = 0; i < std::size(system_to_ini); i++)
+  {
+    ini_data_save(&inis[i], common_file_user_path(system_to_ini[i].file));
+    ini_data_free(&inis[i]);
+  }
+}
+
+static void FreeBase(config_layer_loader_t* loader)
 {
-  return new BaseConfigLayerLoader();
+  std::free(loader);
+}
+
+config_layer_loader_t* GenerateBaseConfigLoader()
+{
+  config_layer_loader_t* const loader =
+      static_cast<config_layer_loader_t*>(std::malloc(sizeof(*loader)));
+  if (!loader)
+    std::abort();
+  loader->load = LoadBase;
+  loader->save = SaveBase;
+  loader->free = FreeBase;
+  loader->layer = CONFIG_LAYER_BASE;
+  return loader;
 }
 }  // namespace ConfigLoaders

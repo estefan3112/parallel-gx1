@@ -27,7 +27,7 @@
 
 namespace DX11
 {
-std::string VideoBackend::GetConfigName() const
+const char* VideoBackend::GetConfigName() const
 {
   return CONFIG_NAME;
 }

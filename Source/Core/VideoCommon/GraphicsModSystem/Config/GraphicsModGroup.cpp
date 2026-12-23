@@ -3,6 +3,7 @@
 
 #include "VideoCommon/GraphicsModSystem/Config/GraphicsModGroup.h"
 
+#include <cstring>
 #include <string>
 #include <utility>
 

@@ -3,8 +3,6 @@
 
 #pragma once
 
-#include <variant>
-
 #include "Common/Config/Config.h"
 #include "Core/SysConf.h"
 
@@ -14,24 +12,26 @@ namespace Config
 
 // SYSCONF.IPL
 
-extern const Info<bool> SYSCONF_SCREENSAVER;
-extern const Info<u32> SYSCONF_LANGUAGE;
-extern const Info<u32> SYSCONF_COUNTRY;
-extern const Info<bool> SYSCONF_WIDESCREEN;
-extern const Info<bool> SYSCONF_PROGRESSIVE_SCAN;
-extern const Info<bool> SYSCONF_PAL60;
-extern const Info<u32> SYSCONF_SOUND_MODE;
+extern config_bool_t SYSCONF_SCREENSAVER;
+extern config_uint_t SYSCONF_LANGUAGE;
+extern config_uint_t SYSCONF_COUNTRY;
+extern config_bool_t SYSCONF_WIDESCREEN;
+extern config_bool_t SYSCONF_PROGRESSIVE_SCAN;
+extern config_bool_t SYSCONF_PAL60;
+extern config_uint_t SYSCONF_SOUND_MODE;
 
 // SYSCONF.BT
 
-extern const Info<u32> SYSCONF_SENSOR_BAR_POSITION;
-extern const Info<u32> SYSCONF_SENSOR_BAR_SENSITIVITY;
-extern const Info<u32> SYSCONF_SPEAKER_VOLUME;
-extern const Info<bool> SYSCONF_WIIMOTE_MOTOR;
+extern config_uint_t SYSCONF_SENSOR_BAR_POSITION;
+extern config_uint_t SYSCONF_SENSOR_BAR_SENSITIVITY;
+extern config_uint_t SYSCONF_SPEAKER_VOLUME;
+extern config_bool_t SYSCONF_WIIMOTE_MOTOR;
 
 struct SYSCONFSetting
 {
-  std::variant<const Info<u32>*, const Info<bool>*> config_info;
+  // one of these
+  config_uint_t* as_uint;
+  config_bool_t* as_bool;
   SysConf::Entry::Type type;
 };
 

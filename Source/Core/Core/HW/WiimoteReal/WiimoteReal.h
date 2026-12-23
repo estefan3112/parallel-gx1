@@ -191,7 +191,7 @@ private:
   bool m_speaker_enabled_in_dolphin_config = false;
   int m_balance_board_dump_port = 0;
 
-  Config::ConfigChangedCallbackID m_config_changed_callback_id;
+  size_t m_config_changed_callback_id = COMMON_CONFIG_NO_CALLBACK;
 };
 
 class WiimoteScannerBackend

@@ -397,7 +397,7 @@ typedef struct video_interface
   bool config_background_input;
   bool config_lock_cursor;
 
-  Config::ConfigChangedCallbackID config_changed_callback_id;
+  size_t config_changed_callback_id = COMMON_CONFIG_NO_CALLBACK;
 } video_interface_t;
 
 /* Made with the system; gone with it */

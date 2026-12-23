@@ -108,7 +108,7 @@ bool JitBase::DoesConfigNeedRefresh() const
 {
   for (const JitSetting& setting : JIT_SETTINGS)
   {
-    if (this->*setting.member != Config::Get(*setting.info))
+    if (this->*setting.member != config_get_bool(setting.info))
       return true;
   }
   return false;
@@ -119,7 +119,7 @@ void JitBase::RefreshConfig()
   const bool wanted_page_table_mappings = WantsPageTableMappings();
 
   for (const JitSetting& setting : JIT_SETTINGS)
-    this->*setting.member = Config::Get(*setting.info);
+    this->*setting.member = config_get_bool(setting.info);
 
   if (m_accurate_cpu_cache_enabled)
   {
@@ -153,7 +153,8 @@ bool JitBase::WantsPageTableMappings() const
 void JitBase::InitFastmemArena()
 {
   auto& memory = m_system.GetMemory();
-  jo.fastmem_arena = Config::Get(Config::MAIN_FASTMEM_ARENA) && mem_init_fastmem_arena(&memory);
+  jo.fastmem_arena =
+      config_get_bool(&Config::MAIN_FASTMEM_ARENA) && mem_init_fastmem_arena(&memory);
 }
 
 void JitBase::InitBLROptimization()

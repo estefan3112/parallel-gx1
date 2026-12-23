@@ -6,6 +6,7 @@
 #include <retro_miscellaneous.h>
 
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <string_view>
 

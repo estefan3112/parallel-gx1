@@ -82,7 +82,7 @@ void JitArm64::fp_arith(UGeckoInstruction inst)
   const bool negate_b = op5 == 28 || op5 == 30;
 
   const bool output_is_single = inst.OPCD == 59;
-  const bool nonfused_requested = fma && !Config::Get(Config::SESSION_USE_FMA);
+  const bool nonfused_requested = fma && !config_get_bool(&Config::SESSION_USE_FMA);
   const bool error_free_transformation_requested = fma && m_accurate_fmadds;
   const bool round_c = use_c && output_is_single && !(js.op->fprIsSingle & COMMON_BIT(c));
 

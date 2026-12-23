@@ -192,9 +192,9 @@ void Init()
   }
   hw_render.context_type = RETRO_HW_CONTEXT_NONE;
   if (!strcmp(renderer, "Software"))
-    Config::SetBase(Config::MAIN_GFX_BACKEND, "Software Renderer");
+    config_set_string(CONFIG_LAYER_BASE, &Config::MAIN_GFX_BACKEND, "Software Renderer");
   else
-    Config::SetBase(Config::MAIN_GFX_BACKEND, "Null");
+    config_set_string(CONFIG_LAYER_BASE, &Config::MAIN_GFX_BACKEND, "Null");
 }
 
 void D3D11Lock(void)
@@ -256,7 +256,7 @@ bool SetHWRender(retro_hw_context_type type, const int version_major, const int 
     hw_render.version_minor = (version_minor != -1) ? version_minor : 3;
     if (environ_cb(RETRO_ENVIRONMENT_SET_HW_RENDER, &hw_render))
     {
-      Config::SetBase(Config::MAIN_GFX_BACKEND, "OGL");
+      config_set_string(CONFIG_LAYER_BASE, &Config::MAIN_GFX_BACKEND, "OGL");
       success = true;
     } else {
       WARN_LOG(VIDEO, "Video - SetHWRender - failed to set hw renderer for OpenGL Core");
@@ -286,7 +286,7 @@ bool SetHWRender(retro_hw_context_type type, const int version_major, const int 
                  api_name);
       }
       INFO_LOG(VIDEO, "Video - SetHWRender - using %s", api_name);
-      Config::SetBase(Config::MAIN_GFX_BACKEND, "OGL");
+      config_set_string(CONFIG_LAYER_BASE, &Config::MAIN_GFX_BACKEND, "OGL");
       success = true;
     }
     else
@@ -318,7 +318,7 @@ bool SetHWRender(retro_hw_context_type type, const int version_major, const int 
         environ_cb(RETRO_ENVIRONMENT_SET_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE,
                    (void*)&negotiation);
       }
-      Config::SetBase(Config::MAIN_GFX_BACKEND, "D3D");
+      config_set_string(CONFIG_LAYER_BASE, &Config::MAIN_GFX_BACKEND, "D3D");
       success = true;
     }
     break;
@@ -349,7 +349,7 @@ bool SetHWRender(retro_hw_context_type type, const int version_major, const int 
         const struct retro_hw_render_upscaler_interface* upscaler = nullptr;
         environ_cb(RETRO_ENVIRONMENT_GET_HW_RENDER_UPSCALER_INTERFACE, &upscaler);
       }
-      Config::SetBase(Config::MAIN_GFX_BACKEND, "D3D12");
+      config_set_string(CONFIG_LAYER_BASE, &Config::MAIN_GFX_BACKEND, "D3D12");
       success = true;
     }
     break;
@@ -382,7 +382,7 @@ bool SetHWRender(retro_hw_context_type type, const int version_major, const int 
         environ_cb(RETRO_ENVIRONMENT_GET_HW_RENDER_UPSCALER_INTERFACE, &upscaler);
       }
 
-      Config::SetBase(Config::MAIN_GFX_BACKEND, "Vulkan");
+      config_set_string(CONFIG_LAYER_BASE, &Config::MAIN_GFX_BACKEND, "Vulkan");
       success = true;
     }
     break;
@@ -564,7 +564,7 @@ void ContextReset(void)
 
     UpdateActiveConfig();
 
-    s_gpu_wanted = Config::Get(Config::MAIN_CPU_THREAD);
+    s_gpu_wanted = config_get_bool(&Config::MAIN_CPU_THREAD);
     DX12Output* const output = new DX12Output(
         d3d12, GetAdjustedBaseWidth() * efbScale, GetAdjustedBaseHeight() * efbScale,
         s_gpu_wanted);
@@ -639,7 +639,7 @@ bool Video_InitializeBackend()
 
     /* where the picture goes: the frontend's sync images, sized as the
      * frame the frontend was told of */
-    s_gpu_wanted = Config::Get(Config::MAIN_CPU_THREAD);
+    s_gpu_wanted = config_get_bool(&Config::MAIN_CPU_THREAD);
     VKOutput* const output = new VKOutput(
         Vk::GetHWRenderInterface(), GetAdjustedBaseWidth() * efbScale,
         GetAdjustedBaseHeight() * efbScale, s_gpu_wanted);
@@ -682,8 +682,7 @@ void ContextDestroy(void)
   D3D11Lock();
 
 #ifdef HAS_OPENGL
-  if (g_gfx &&
-      Config::Get(Config::MAIN_GFX_BACKEND) == "OGL")
+  if (g_gfx && config_string_is(&Config::MAIN_GFX_BACKEND, "OGL"))
   {
     static_cast<OGL::OGLGfx*>(g_gfx)->SetSystemFrameBuffer(0);
   }

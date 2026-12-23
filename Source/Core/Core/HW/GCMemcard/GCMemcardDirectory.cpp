@@ -185,7 +185,7 @@ GCMemcardDirectory::GCMemcardDirectory(std::string directory, ExpansionInterface
     rfile_read_first((directory + MC_HDR).c_str(), &m_hdr, Memcard::BLOCK_SIZE);
   }
 
-  const bool current_game_only = Config::Get(Config::SESSION_GCI_FOLDER_CURRENT_GAME_ONLY);
+  const bool current_game_only = config_get_bool(&Config::SESSION_GCI_FOLDER_CURRENT_GAME_ONLY);
   path_list_t filenames;
   path_list_init(&filenames);
   common_file_search_one(directory.c_str(), ".gci", false, &filenames);
@@ -260,7 +260,7 @@ GCMemcardDirectory::GCMemcardDirectory(std::string directory, ExpansionInterface
 
 void GCMemcardDirectory::FlushThread()
 {
-  if (!Config::Get(Config::SESSION_SAVE_DATA_WRITABLE))
+  if (!config_get_bool(&Config::SESSION_SAVE_DATA_WRITABLE))
   {
     return;
   }

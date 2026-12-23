@@ -94,7 +94,7 @@ typedef struct fifo_player
   u32 elapsed_cycles;
   u32 frame_fifo_size;
 
-  Config::ConfigChangedCallbackID config_changed_callback_id;
+  size_t config_changed_callback_id = COMMON_CONFIG_NO_CALLBACK;
 
   fifo_data_file_t* file;  // owned
 

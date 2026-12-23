@@ -164,7 +164,7 @@ private:
 
   RFILE* m_card = nullptr;
 
-  CPUThreadConfigCallback::ConfigChangedCallbackID m_config_callback_id;
+  size_t m_config_callback_id = COMMON_CONFIG_NO_CALLBACK;
   bool m_sd_card_inserted = false;
 };
 }  // namespace IOS::HLE

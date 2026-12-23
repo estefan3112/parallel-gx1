@@ -228,7 +228,7 @@ static void LoadPatches()
   ini_data ini;
   ini_data_init(&ini);
   // If WiiLink is enabled then we load the Default Ini as that has the WiiLink URLs.
-  if (Config::Get(Config::MAIN_WII_WIILINK_ENABLE))
+  if (config_get_bool(&Config::MAIN_WII_WIILINK_ENABLE))
     sconfig.LoadDefaultGameIni(&ini);
   else
     sconfig.LoadLocalGameIni(&ini);

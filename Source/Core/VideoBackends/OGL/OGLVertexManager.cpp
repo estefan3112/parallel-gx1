@@ -3,6 +3,7 @@
 
 #include "VideoBackends/OGL/OGLVertexManager.h"
 
+#include <cstring>
 #include <retro_miscellaneous.h>
 
 #include <memory>

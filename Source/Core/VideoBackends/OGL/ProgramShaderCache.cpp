@@ -4,6 +4,7 @@
 #include "VideoBackends/OGL/ProgramShaderCache.h"
 
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <string>
 

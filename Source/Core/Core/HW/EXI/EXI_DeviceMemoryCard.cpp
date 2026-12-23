@@ -168,7 +168,9 @@ CEXIMemoryCard::CEXIMemoryCard(Core::System& system, const Slot slot, bool gci_f
 
 bool CEXIMemoryCard::GetGCIFolderPath(Slot card_slot, std::string* path)
 {
-  *path = Config::Get(Config::GetInfoForGCIPathOverride(card_slot));
+  config_read_string(
+      Config::GetInfoForGCIPathOverride(card_slot),
+      [](void* user, const char* value) { *static_cast<std::string*>(user) = value; }, path);
   if (!path->empty())
     return false;
 

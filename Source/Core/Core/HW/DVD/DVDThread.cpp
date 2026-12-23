@@ -5,6 +5,7 @@
 
 #include <cinttypes>
 #include <cstdlib>
+#include <cstring>
 #include <memory>
 
 #include "Common/Assert.h"

@@ -3,6 +3,7 @@
 
 #include "VideoBackends/D3D/D3DVertexManager.h"
 
+#include <cstring>
 #include <d3d11_4.h>
 
 #include "Common/Align.h"

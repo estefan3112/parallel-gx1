@@ -15,7 +15,7 @@
 #include <variant>
 
 #include <Core/Core.h>
-
+#include <cstring>
 
 #include "Common/CommonPaths.h"
 #include "Common/CommonTypes.h"
@@ -86,13 +86,13 @@ SConfig::~SConfig()
 void SConfig::SaveSettings()
 {
   NOTICE_LOG(BOOT, "Saving settings to %s", common_file_user_path(F_DOLPHINCONFIG_IDX));
-  Config::Save();
+  common_config_save();
 }
 
 void SConfig::LoadSettings()
 {
   INFO_LOG(BOOT, "Loading Settings from %s", common_file_user_path(F_DOLPHINCONFIG_IDX));
-  Config::Load();
+  common_config_load();
 }
 
 void SConfig::FreeMetadata(quiesce_node_t* node)
@@ -256,8 +256,8 @@ void SConfig::SetRunningGameMetadata(const std::string& game_id, const std::stri
   NOTICE_LOG(CORE, "Active title: %s", game_id.c_str());
   host_title_changed();
 
-  Config::AddLayer(ConfigLoaders::GenerateGlobalGameConfigLoader(game_id, revision));
-  Config::AddLayer(ConfigLoaders::GenerateLocalGameConfigLoader(game_id, revision));
+  common_config_add_layer(game_config_loader_new(game_id.c_str(), revision, true));
+  common_config_add_layer(game_config_loader_new(game_id.c_str(), revision, false));
 }
 
 void SConfig::SetElfDolID(const std::string& game_id)
@@ -270,7 +270,7 @@ void SConfig::OnESTitleChanged()
   auto& system = Core::System::GetInstance();
   pad_load_config();
   keyboard_load_config();
-  if (system.IsWii() && !Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
+  if (system.IsWii() && !config_get_bool(&Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
   {
     Wiimote::LoadConfig();
   }
@@ -303,7 +303,7 @@ void SConfig::ReloadTextures(Core::System& system)
 {
   pad_generate_dynamic_input_textures();
   keyboard_generate_dynamic_input_textures();
-  if (system.IsWii() && !Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
+  if (system.IsWii() && !config_get_bool(&Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
   {
     Wiimote::GenerateDynamicInputTextures();
   }
@@ -442,9 +442,9 @@ struct SetGameMetadata
 
     // Force settings to match those used when the DFF was created. This only works because it is
     // read here, before HW::Init(), and again in full to play.
-    Config::SetCurrent(Config::MAIN_RAM_OVERRIDE_ENABLE, true);
-    Config::SetCurrent(Config::MAIN_MEM1_SIZE, dff_file->mem1_size);
-    Config::SetCurrent(Config::MAIN_MEM2_SIZE, dff_file->mem2_size);
+    config_set_bool(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_RAM_OVERRIDE_ENABLE, true);
+    config_set_uint(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_MEM1_SIZE, dff_file->mem1_size);
+    config_set_uint(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_MEM2_SIZE, dff_file->mem2_size);
 
     *region = DiscIO::Region::NTSC_U;
     system.SetIsWii(fdf_is_wii(dff_file));
@@ -476,7 +476,7 @@ bool SConfig::SetPathsAndGameMetadata(Core::System& system, const BootParameters
     return false;
 
   if (m_region == DiscIO::Region::Unknown)
-    m_region = Config::Get(Config::MAIN_FALLBACK_REGION);
+    m_region = static_cast<DiscIO::Region>(config_get_int(&Config::MAIN_FALLBACK_REGION));
 
   if (system.IsTriforce())
     m_region = DiscIO::Region::DEV;
@@ -493,9 +493,9 @@ DiscIO::Language SConfig::GetCurrentLanguage(bool wii) const
 {
   DiscIO::Language language;
   if (wii)
-    language = static_cast<DiscIO::Language>(Config::Get(Config::SYSCONF_LANGUAGE));
+    language = static_cast<DiscIO::Language>(config_get_uint(&Config::SYSCONF_LANGUAGE));
   else
-    language = DiscIO::FromGameCubeLanguage(Config::Get(Config::MAIN_GC_LANGUAGE));
+    language = DiscIO::FromGameCubeLanguage(config_get_int(&Config::MAIN_GC_LANGUAGE));
 
   // Get rid of invalid values (probably doesn't matter, but might as well do it)
   if (language > DiscIO::Language::Unknown || language < DiscIO::Language::Japanese)
@@ -513,7 +513,7 @@ DiscIO::Language SConfig::GetLanguageAdjustedForRegion(bool wii, DiscIO::Region 
   if (!wii && region == DiscIO::Region::NTSC_J && language == DiscIO::Language::English)
     return DiscIO::Language::Japanese;  // English and Japanese both use the value 0 in GC SRAM
 
-  if (!Config::Get(Config::MAIN_OVERRIDE_REGION_SETTINGS))
+  if (!config_get_bool(&Config::MAIN_OVERRIDE_REGION_SETTINGS))
   {
     if (region == DiscIO::Region::NTSC_J)
       return DiscIO::Language::Japanese;
@@ -539,21 +539,12 @@ DiscIO::Language SConfig::GetLanguageAdjustedForRegion(bool wii, DiscIO::Region 
 
 void SConfig::LoadDefaultGameIni(ini_data* ini) const
 {
-  for (const std::string& filename : ConfigLoaders::GetGameIniFilenames(GetGameID(), GetRevision()))
-  {
-    const std::string path =
-        std::string(common_file_sys_directory()) + GAMESETTINGS_DIR DIR_SEP + filename;
-    ini_data_load(ini, path.c_str(), true);
-  }
+  game_ini_load(ini, GetGameID().c_str(), GetRevision(), true);
 }
 
 void SConfig::LoadLocalGameIni(ini_data* ini) const
 {
-  for (const std::string& filename : ConfigLoaders::GetGameIniFilenames(GetGameID(), GetRevision()))
-  {
-    const std::string path = std::string(common_file_user_path(D_GAMESETTINGS_IDX)) + filename;
-    ini_data_load(ini, path.c_str(), true);
-  }
+  game_ini_load(ini, GetGameID().c_str(), GetRevision(), false);
 }
 
 void SConfig::LoadGameIni(ini_data* ini) const

@@ -31,7 +31,7 @@
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
 
-std::string Metal::VideoBackend::GetConfigName() const
+const char* Metal::VideoBackend::GetConfigName() const
 {
   return CONFIG_NAME;
 }

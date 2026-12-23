@@ -45,8 +45,8 @@ static void ReinitHardware(Core::System& system)
   Wiimote::ResetAllWiimotes();
   // Note: this is specific to Dolphin and is required because we initialised it in Wii mode.
   dsp_interface_t* const dsp = &system.GetDSP();
-  dspi_reinit(dsp, Config::Get(Config::MAIN_DSP_HLE));
-  dsp_emu_initialize(dsp->dsp_emulator, system.IsWii(), Config::Get(Config::MAIN_DSP_THREAD));
+  dspi_reinit(dsp, config_get_bool(&Config::MAIN_DSP_HLE));
+  dsp_emu_initialize(dsp->dsp_emulator, system.IsWii(), config_get_bool(&Config::MAIN_DSP_THREAD));
 
   st_change_ppc_clock(&system.GetSystemTimers(), ST_MODE_GC);
 }

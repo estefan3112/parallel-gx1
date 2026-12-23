@@ -56,7 +56,7 @@ typedef struct ppc_cache
 typedef struct ppc_icache
 {
   ppc_cache_t cache;
-  Config::ConfigChangedCallbackID config_callback_id;
+  size_t config_callback_id = COMMON_CONFIG_NO_CALLBACK;
   bool has_config_callback;
   bool disable_icache;
 } ppc_icache_t;

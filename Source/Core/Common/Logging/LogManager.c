@@ -10,7 +10,7 @@
 #include <compat/strl.h>
 #include <retro_atomic.h>
 
-#include "Common/Config/ConfigC.h"
+#include "Common/Config/Config.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/ConsoleListener.h"
 #include "Common/StringUtil.h"

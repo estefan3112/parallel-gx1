@@ -453,6 +453,8 @@ DOLPHIN_SOURCES_C += \
 DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Common/Config/Config.c \
 	$(CORE_DIR)/Source/Core/Common/Config/Layer.c \
+	$(CORE_DIR)/Source/Core/Core/ConfigLoaders/GameConfigLoader.c \
+	$(CORE_DIR)/Source/Core/Core/ConfigLoaders/IsSettingSaveable.c \
 	$(CORE_DIR)/Source/Core/Common/FloatUtils.c \
 	$(CORE_DIR)/Source/Core/Common/Logging/FileListener.c \
 	$(CORE_DIR)/Source/Core/Common/Logging/LogManager.c \
@@ -638,8 +640,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/Config/SYSCONFSettings.cpp \
 	$(CORE_DIR)/Source/Core/Core/Config/WiimoteSettings.cpp \
 	$(CORE_DIR)/Source/Core/Core/ConfigLoaders/BaseConfigLoader.cpp \
-	$(CORE_DIR)/Source/Core/Core/ConfigLoaders/GameConfigLoader.cpp \
-	$(CORE_DIR)/Source/Core/Core/ConfigLoaders/IsSettingSaveable.cpp \
 	$(CORE_DIR)/Source/Core/Core/ConfigManager.cpp \
 	$(CORE_DIR)/Source/Core/Core/Core.cpp \
 	$(CORE_DIR)/Source/Core/Core/CoreTiming.cpp \

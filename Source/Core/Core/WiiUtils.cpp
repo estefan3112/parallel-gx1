@@ -214,14 +214,14 @@ static IOS::HLE::Device* GetBluetoothDevice()
 
 IOS::HLE::BluetoothEmuDevice* GetBluetoothEmuDevice()
 {
-  if (Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
+  if (config_get_bool(&Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
     return nullptr;
   return static_cast<IOS::HLE::BluetoothEmuDevice*>(GetBluetoothDevice());
 }
 
 IOS::HLE::BluetoothRealDevice* GetBluetoothRealDevice()
 {
-  if (!Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
+  if (!config_get_bool(&Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
     return nullptr;
   return static_cast<IOS::HLE::BluetoothRealDevice*>(GetBluetoothDevice());
 }

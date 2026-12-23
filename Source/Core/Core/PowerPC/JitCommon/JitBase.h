@@ -13,7 +13,7 @@
 #include "Common/AddressSet.h"
 #include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
-#include "Common/Config/ConfigInfo.h"
+#include "Common/Config/Config.h"
 #if defined(_M_X86_64)
 #include "Common/x64Emitter.h"
 #endif
@@ -130,7 +130,7 @@ protected:
   PPCAnalyst::CodeOp* m_code_buffer;  // code_buffer_size entries, owned
   PPCAnalyst::PPCAnalyzer analyzer;
 
-  CPUThreadConfigCallback::ConfigChangedCallbackID m_registered_config_callback_id;
+  size_t m_registered_config_callback_id = COMMON_CONFIG_NO_CALLBACK;
   bool bJITOff = false;
   bool bJITLoadStoreOff = false;
   bool bJITLoadStorelXzOff = false;
@@ -163,7 +163,7 @@ protected:
   struct JitSetting
   {
     bool JitBase::*member;
-    const Config::Info<bool>* info;
+    config_bool_t* info;
   };
   static const JitSetting JIT_SETTINGS[23];
 

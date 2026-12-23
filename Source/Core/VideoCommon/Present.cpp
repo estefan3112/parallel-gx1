@@ -225,7 +225,7 @@ void Presenter::ViSwap(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height,
 void Presenter::ImmediateSwap(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height)
 {
   if (retro_atomic_exchange_int(&m_immediate_swap_happened_this_field, 1) &&
-      Config::Get(Config::GFX_HACK_CAP_IMMEDIATE_XFB))
+      config_get_bool(&Config::GFX_HACK_CAP_IMMEDIATE_XFB))
   {
     return;
   }
@@ -529,7 +529,7 @@ u32 Presenter::AutoIntegralScale() const
   const u32 height_scale =
       source_height > 0 ? ((target_height + (source_height - 1)) / source_height) : 1;
   // Limit to the max to avoid creating textures larger than their max supported resolution.
-  const u32 max_scale = static_cast<u32>(Config::Get(Config::GFX_MAX_EFB_SCALE));
+  const u32 max_scale = static_cast<u32>(config_get_int(&Config::GFX_MAX_EFB_SCALE));
   return MIN(MAX(width_scale, height_scale), max_scale);
 }
 

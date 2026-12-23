@@ -4,6 +4,7 @@
 #include "VideoBackends/Vulkan/VKVertexManager.h"
 
 #include <algorithm>
+#include <cstring>
 
 #include "Common/Align.h"
 #include "Common/CommonTypes.h"

@@ -380,7 +380,7 @@ IPCReply NetSSLDevice::IOCtlV(const IOCtlVRequest& request)
       int sslID = freeSSL - 1;
       WII_SSL* ssl = &_SSL[sslID];
       ResetSSL(ssl);
-      ssl->verify = Config::Get(Config::MAIN_NETWORK_SSL_VERIFY_CERTIFICATES) && verifyOption;
+      ssl->verify = config_get_bool(&Config::MAIN_NETWORK_SSL_VERIFY_CERTIFICATES) && verifyOption;
       std::memcpy(ssl->hostname, hostname.c_str(), hostname.size() + 1);
       ssl->active = true;
       WriteReturnValue(memory, freeSSL, BufferIn);
@@ -441,7 +441,7 @@ IPCReply NetSSLDevice::IOCtlV(const IOCtlVRequest& request)
                       std::memcmp(der, "-----BEGIN", BufferOutSize2 < 10 ? BufferOutSize2 : 10) &&
                       AddRootCA(ssl, der, BufferOutSize2);
 
-      if (der && Config::Get(Config::MAIN_NETWORK_SSL_DUMP_ROOT_CA))
+      if (der && config_get_bool(&Config::MAIN_NETWORK_SSL_DUMP_ROOT_CA))
       {
         std::string filename =
             std::string(common_file_user_path(D_DUMPSSL_IDX)) + ssl->hostname + "_rootca.der";

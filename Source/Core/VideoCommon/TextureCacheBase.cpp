@@ -1019,7 +1019,7 @@ void TextureCacheBase::DoSaveState(pointer_wrap_t* p)
   u32 num_pairs = 0;
   u32 pass;
   u32 i;
-  const bool save_cache = Config::Get(Config::GFX_SAVE_TEXTURE_CACHE_TO_STATE);
+  const bool save_cache = config_get_bool(&Config::GFX_SAVE_TEXTURE_CACHE_TO_STATE);
   const u32 stamp = ++m_save_stamp;
   auto ShouldSaveEntry = [](const RcTcacheEntry& e) {
     // We skip non-copies as they can be decoded from RAM when the state is loaded.

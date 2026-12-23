@@ -3,6 +3,7 @@
 
 #include "Core/IOS/USB/USBScanner.h"
 
+#include <cstdlib>
 #include <cstring>
 
 #ifdef __LIBUSB__
@@ -323,8 +324,9 @@ bool USBScanner::AddNewDevices(USBDeviceList* new_devices) const
   AddEmulatedDevices(new_devices);
 #ifdef __LIBUSB__
   {
-    const std::string whitelist = Config::Get(Config::MAIN_USB_PASSTHROUGH_DEVICES);
-    if (!Config::USBDeviceListHas(whitelist.c_str(), nullptr))
+    const std::unique_ptr<char, decltype(&std::free)> whitelist(
+        config_get_string(&Config::MAIN_USB_PASSTHROUGH_DEVICES), std::free);
+    if (!Config::USBDeviceListHas(whitelist.get(), nullptr))
       return true;
 
     if (m_context.IsValid())
@@ -334,7 +336,7 @@ bool USBScanner::AddNewDevices(USBDeviceList* new_devices) const
         const char* whitelist;
         USBDeviceList* new_devices;
       };
-      Scan scan{whitelist.c_str(), new_devices};
+      Scan scan{whitelist.get(), new_devices};
       const int ret = m_context.GetDeviceList(
           [](void* user, libusb_device* device) -> bool {
             const Scan* const scan_state = static_cast<const Scan*>(user);
@@ -364,21 +366,21 @@ bool USBScanner::AddNewDevices(USBDeviceList* new_devices) const
 
 void USBScanner::AddEmulatedDevices(USBDeviceList* new_devices)
 {
-  if (Config::Get(Config::MAIN_EMULATE_SKYLANDER_PORTAL))
+  if (config_get_bool(&Config::MAIN_EMULATE_SKYLANDER_PORTAL))
   {
     usb_device_list_add(new_devices, new USB::SkylanderUSB());
   }
-  if (Config::Get(Config::MAIN_EMULATE_INFINITY_BASE))
+  if (config_get_bool(&Config::MAIN_EMULATE_INFINITY_BASE))
   {
     usb_device_list_add(new_devices, new USB::InfinityUSB());
   }
-  if (Config::Get(Config::MAIN_EMULATE_WII_SPEAK))
+  if (config_get_bool(&Config::MAIN_EMULATE_WII_SPEAK))
   {
     usb_device_list_add(new_devices, new USB::WiiSpeak());
   }
   for (u8 index = 0; index != Config::EMULATED_LOGITECH_MIC_COUNT; ++index)
   {
-    if (Config::Get(Config::MAIN_EMULATE_LOGITECH_MIC[index]))
+    if (config_get_bool(&Config::MAIN_EMULATE_LOGITECH_MIC[index]))
     {
       usb_device_list_add(new_devices, new USB::LogitechMic(index));
     }

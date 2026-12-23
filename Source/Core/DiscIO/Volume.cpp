@@ -235,7 +235,7 @@ VolumeDisc* CreateDiscForCore(const char* path)
 {
   BlobReader* reader = CreateBlobReader(path);
 
-  VolumeDisc* disc = Config::Get(Config::MAIN_LOAD_GAME_INTO_MEMORY) ?
+  VolumeDisc* disc = config_get_bool(&Config::MAIN_LOAD_GAME_INTO_MEMORY) ?
                          TryCreateDisc(reader, CreateScrubbingCachedBlobReader) :
                          TryCreateDisc(reader);
   DestroyBlobReader(reader);

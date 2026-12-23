@@ -3,14 +3,7 @@
 
 #pragma once
 
-#include <memory>
-
-namespace Config
-{
-class ConfigLayerLoader;
-enum class LayerType;
-struct Location;
-}  // namespace Config
+#include "Common/Config/Config.h"
 
 namespace ConfigLoaders
 {
@@ -28,7 +21,8 @@ enum class SkipIfControlledByGuest
 
 void TransferSYSCONFControlToGuest();
 void TransferSYSCONFControlFromGuest(WriteBackChangedValues write_back_changed_values);
-void SaveToSYSCONF(Config::LayerType layer, SkipIfControlledByGuest skip);
-// The caller's, handed on to Config::AddLayer
-Config::ConfigLayerLoader* GenerateBaseConfigLoader();
+// layer is a CONFIG_LAYER_*
+void SaveToSYSCONF(int layer, SkipIfControlledByGuest skip);
+// The caller's, handed on to common_config_add_layer
+config_layer_loader_t* GenerateBaseConfigLoader();
 }  // namespace ConfigLoaders

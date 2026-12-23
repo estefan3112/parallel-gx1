@@ -124,7 +124,8 @@ static void ApplyAspectMode()
   if (libretro_vr_enabled())
     libretro_vr_apply_config();
   else
-    Config::SetCurrent(Config::GFX_ASPECT_RATIO, AspectMode::Stretch);
+    config_set_int(CONFIG_LAYER_CURRENT_RUN, &Config::GFX_ASPECT_RATIO,
+                   static_cast<int>(AspectMode::Stretch));
 }
 
 void FinishFieldInFlight()
@@ -302,7 +303,7 @@ void retro_get_system_av_info(retro_system_av_info* info)
   if (g_widescreen)
     Libretro::widescreen = g_widescreen->IsGameWidescreen() || g_Config.bWidescreenHack;
   else if (Core::System::GetInstance().IsWii())
-    Libretro::widescreen = Config::Get(Config::SYSCONF_WIDESCREEN);
+    Libretro::widescreen = config_get_bool(&Config::SYSCONF_WIDESCREEN);
 
   info->geometry.aspect_ratio = Libretro::frame_aspect = Libretro::FrameAspect();
 
@@ -370,8 +371,8 @@ void retro_run(void)
   {
     double cpuClock = patch_manager_cpu_clock(
         Libretro::Options::GetCached<double>(Libretro::Options::core::CPU_CLOCK_RATE, 0.0));
-    Config::SetCurrent(Config::MAIN_OVERCLOCK, cpuClock);
-    Config::SetCurrent(Config::MAIN_OVERCLOCK_ENABLE, cpuClock != 1.0);
+    config_set_float(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_OVERCLOCK, cpuClock);
+    config_set_bool(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_OVERCLOCK_ENABLE, cpuClock != 1.0);
   }
 
   if (Libretro::Options::IsUpdated(Libretro::Options::sysconf_gc::GBA_SCREENS))
@@ -517,7 +518,7 @@ void retro_run(void)
     else if (g_Config.bMotionVectors)
     {
       g_Config.bMotionVectors = false;
-      g_Config.iMultisamples = Config::Get(Config::GFX_MSAA);
+      g_Config.iMultisamples = config_get_uint(&Config::GFX_MSAA);
       g_Config.VerifyValidity();
     }
     Libretro::Video::SetUpscalerScale(scale);
@@ -619,102 +620,139 @@ void retro_run(void)
 
   if (Libretro::Options::IsUpdated(
           Libretro::Options::gfx_enhancements::FORCE_TEXTURE_FILTERING_MODE))
-    Config::SetBase(Config::GFX_ENHANCE_FORCE_TEXTURE_FILTERING,
-                    static_cast<TextureFilteringMode>(Libretro::Options::GetCached<int>(
-                        Libretro::Options::gfx_enhancements::FORCE_TEXTURE_FILTERING_MODE,
-                        static_cast<int>(TextureFilteringMode::Default))));
+    config_set_int(
+        CONFIG_LAYER_BASE, &Config::GFX_ENHANCE_FORCE_TEXTURE_FILTERING,
+        static_cast<int>(static_cast<TextureFilteringMode>(Libretro::Options::GetCached<int>(
+            Libretro::Options::gfx_enhancements::FORCE_TEXTURE_FILTERING_MODE,
+            static_cast<int>(TextureFilteringMode::Default)))));
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_enhancements::MAX_ANISOTROPY))
-    Config::SetBase(Config::GFX_ENHANCE_MAX_ANISOTROPY,
-                    static_cast<AnisotropicFilteringMode>(Libretro::Options::GetCached<int>(
-                        Libretro::Options::gfx_enhancements::MAX_ANISOTROPY,
-                        static_cast<int>(AnisotropicFilteringMode::Force1x))));
+    config_set_int(
+        CONFIG_LAYER_BASE, &Config::GFX_ENHANCE_MAX_ANISOTROPY,
+        static_cast<int>(static_cast<AnisotropicFilteringMode>(Libretro::Options::GetCached<int>(
+            Libretro::Options::gfx_enhancements::MAX_ANISOTROPY,
+            static_cast<int>(AnisotropicFilteringMode::Force1x)))));
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_enhancements::FORCE_TRUE_COLOR))
-    Config::SetBase(Config::GFX_ENHANCE_FORCE_TRUE_COLOR,
+    config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_ENHANCE_FORCE_TRUE_COLOR,
                     Libretro::Options::GetCached<bool>(
                         Libretro::Options::gfx_enhancements::FORCE_TRUE_COLOR, true));
   if (Libretro::Options::IsUpdated(
           Libretro::Options::gfx_enhancements::GFX_ENHANCE_DISABLE_COPY_FILTER))
-    Config::SetBase(Config::GFX_ENHANCE_DISABLE_COPY_FILTER,
-                    Libretro::Options::GetCached<bool>(
-                        Libretro::Options::gfx_enhancements::GFX_ENHANCE_DISABLE_COPY_FILTER,
-                        true));
+    config_set_bool(
+        CONFIG_LAYER_BASE, &Config::GFX_ENHANCE_DISABLE_COPY_FILTER,
+        Libretro::Options::GetCached<bool>(
+            Libretro::Options::gfx_enhancements::GFX_ENHANCE_DISABLE_COPY_FILTER, true));
   if (Libretro::Options::IsUpdated(
           Libretro::Options::gfx_enhancements::GFX_ARBITRARY_MIPMAP_DETECTION))
-    Config::SetBase(Config::GFX_ENHANCE_ARBITRARY_MIPMAP_DETECTION,
-                    Libretro::Options::GetCached<bool>(
-                        Libretro::Options::gfx_enhancements::GFX_ARBITRARY_MIPMAP_DETECTION,
-                        false));
+    config_set_bool(
+        CONFIG_LAYER_BASE, &Config::GFX_ENHANCE_ARBITRARY_MIPMAP_DETECTION,
+        Libretro::Options::GetCached<bool>(
+            Libretro::Options::gfx_enhancements::GFX_ARBITRARY_MIPMAP_DETECTION, false));
 
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_hacks::EFB_TO_TEXTURE))
-    Config::SetBase(Config::GFX_HACK_SKIP_EFB_COPY_TO_RAM, Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::EFB_TO_TEXTURE, true));
+    config_set_bool(
+        CONFIG_LAYER_BASE, &Config::GFX_HACK_SKIP_EFB_COPY_TO_RAM,
+        Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::EFB_TO_TEXTURE, true));
 
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_hacks::EFB_ACCESS_ENABLE))
-    Config::SetBase(Config::GFX_HACK_EFB_ACCESS_ENABLE, Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::EFB_ACCESS_ENABLE, false));
+    config_set_bool(
+        CONFIG_LAYER_BASE, &Config::GFX_HACK_EFB_ACCESS_ENABLE,
+        Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::EFB_ACCESS_ENABLE, false));
 
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_hacks::EFB_ACCESS_DEFER_INVALIDATION))
-    Config::SetBase(Config::GFX_HACK_EFB_DEFER_INVALIDATION, Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::EFB_ACCESS_DEFER_INVALIDATION, false));
+    config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HACK_EFB_DEFER_INVALIDATION,
+                    Libretro::Options::GetCached<bool>(
+                        Libretro::Options::gfx_hacks::EFB_ACCESS_DEFER_INVALIDATION, false));
 
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_hacks::EFB_ACCESS_TILE_SIZE))
-    Config::SetBase(Config::GFX_HACK_EFB_ACCESS_TILE_SIZE, Libretro::Options::GetCached<int>(Libretro::Options::gfx_hacks::EFB_ACCESS_TILE_SIZE, 64));
+    config_set_int(
+        CONFIG_LAYER_BASE, &Config::GFX_HACK_EFB_ACCESS_TILE_SIZE,
+        Libretro::Options::GetCached<int>(Libretro::Options::gfx_hacks::EFB_ACCESS_TILE_SIZE, 64));
 
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_hacks::BBOX_ENABLED))
-    Config::SetBase(Config::GFX_HACK_BBOX_ENABLE, Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::BBOX_ENABLED, false));
+    config_set_bool(
+        CONFIG_LAYER_BASE, &Config::GFX_HACK_BBOX_ENABLE,
+        Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::BBOX_ENABLED, false));
 
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_hacks::XFB_TO_TEXTURE_ENABLE))
-    Config::SetBase(Config::GFX_HACK_SKIP_XFB_COPY_TO_RAM, Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::XFB_TO_TEXTURE_ENABLE, true));
+    config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HACK_SKIP_XFB_COPY_TO_RAM,
+                    Libretro::Options::GetCached<bool>(
+                        Libretro::Options::gfx_hacks::XFB_TO_TEXTURE_ENABLE, true));
 
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_hacks::EFB_TO_VRAM))
-    Config::SetBase(Config::GFX_HACK_DISABLE_COPY_TO_VRAM, Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::EFB_TO_VRAM, false));
+    config_set_bool(
+        CONFIG_LAYER_BASE, &Config::GFX_HACK_DISABLE_COPY_TO_VRAM,
+        Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::EFB_TO_VRAM, false));
 
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_hacks::DEFER_EFB_COPIES))
-    Config::SetBase(Config::GFX_HACK_DEFER_EFB_COPIES, Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::DEFER_EFB_COPIES, true));
+    config_set_bool(
+        CONFIG_LAYER_BASE, &Config::GFX_HACK_DEFER_EFB_COPIES,
+        Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::DEFER_EFB_COPIES, true));
 
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_hacks::IMMEDIATE_XFB))
-    Config::SetBase(Config::GFX_HACK_IMMEDIATE_XFB, Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::IMMEDIATE_XFB, false));
+    config_set_bool(
+        CONFIG_LAYER_BASE, &Config::GFX_HACK_IMMEDIATE_XFB,
+        Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::IMMEDIATE_XFB, false));
 
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_hacks::SKIP_DUPE_FRAMES))
-    Config::SetBase(Config::GFX_HACK_SKIP_DUPLICATE_XFBS, Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::SKIP_DUPE_FRAMES, true));
+    config_set_bool(
+        CONFIG_LAYER_BASE, &Config::GFX_HACK_SKIP_DUPLICATE_XFBS,
+        Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::SKIP_DUPE_FRAMES, true));
 
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_hacks::EFB_SCALED_COPY))
-    Config::SetBase(Config::GFX_HACK_COPY_EFB_SCALED, Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::EFB_SCALED_COPY, true));
+    config_set_bool(
+        CONFIG_LAYER_BASE, &Config::GFX_HACK_COPY_EFB_SCALED,
+        Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::EFB_SCALED_COPY, true));
 
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_hacks::EFB_EMULATE_FORMAT_CHANGES))
-    Config::SetBase(Config::GFX_HACK_EFB_EMULATE_FORMAT_CHANGES, Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::EFB_EMULATE_FORMAT_CHANGES, false));
+    config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HACK_EFB_EMULATE_FORMAT_CHANGES,
+                    Libretro::Options::GetCached<bool>(
+                        Libretro::Options::gfx_hacks::EFB_EMULATE_FORMAT_CHANGES, false));
 
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_hacks::VERTEX_ROUNDING))
-    Config::SetBase(Config::GFX_HACK_VERTEX_ROUNDING, Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::VERTEX_ROUNDING, false));
-
+    config_set_bool(
+        CONFIG_LAYER_BASE, &Config::GFX_HACK_VERTEX_ROUNDING,
+        Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::VERTEX_ROUNDING, false));
 
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_hacks::FAST_TEXTURE_SAMPLING))
-    Config::SetBase(Config::GFX_HACK_FAST_TEXTURE_SAMPLING, Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::FAST_TEXTURE_SAMPLING, true));
+    config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HACK_FAST_TEXTURE_SAMPLING,
+                    Libretro::Options::GetCached<bool>(
+                        Libretro::Options::gfx_hacks::FAST_TEXTURE_SAMPLING, true));
 
 #ifdef __APPLE__
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_hacks::NO_MIPMAPPING))
-    Config::SetBase(Config::GFX_HACK_NO_MIPMAPPING, Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::NO_MIPMAPPING, false));
+    config_set_bool(
+        CONFIG_LAYER_BASE, &Config::GFX_HACK_NO_MIPMAPPING,
+        Libretro::Options::GetCached<bool>(Libretro::Options::gfx_hacks::NO_MIPMAPPING, false));
 #endif
 
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_settings::TEXTURE_CACHE_ACCURACY))
-    Config::SetBase(Config::GFX_SAFE_TEXTURE_CACHE_COLOR_SAMPLES, Libretro::Options::GetCached<int>(Libretro::Options::gfx_settings::TEXTURE_CACHE_ACCURACY, 128));
+    config_set_int(CONFIG_LAYER_BASE, &Config::GFX_SAFE_TEXTURE_CACHE_COLOR_SAMPLES,
+                   Libretro::Options::GetCached<int>(
+                       Libretro::Options::gfx_settings::TEXTURE_CACHE_ACCURACY, 128));
 
   if (Libretro::Options::IsUpdated(Libretro::Options::sysconf::WII_SPEAK_MUTED))
-    Config::SetCurrent(Config::MAIN_WII_SPEAK_MUTED,
-      Libretro::Options::GetCached<bool>(Libretro::Options::sysconf::WII_SPEAK_MUTED));
+    config_set_bool(
+        CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_WII_SPEAK_MUTED,
+        Libretro::Options::GetCached<bool>(Libretro::Options::sysconf::WII_SPEAK_MUTED));
 
   const bool wiimoteDeviceUpdated =
     Libretro::Options::IsUpdated(Libretro::Options::wiimote::DEFAULT_DEVICE);
   if (Libretro::Options::IsUpdated(Libretro::Options::sysconf::WIIMOTE_CONTINUOUS_SCANNING) ||
       wiimoteDeviceUpdated)
   {
-    Config::SetCurrent(Config::MAIN_WIIMOTE_CONTINUOUS_SCANNING,
-      Libretro::Options::GetCached<bool>(Libretro::Options::sysconf::WIIMOTE_CONTINUOUS_SCANNING) ||
-      !strcmp(Libretro::Options::GetCached<const char*>(Libretro::Options::wiimote::DEFAULT_DEVICE, ""), "real"));
+    config_set_bool(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_WIIMOTE_CONTINUOUS_SCANNING,
+                    Libretro::Options::GetCached<bool>(
+                        Libretro::Options::sysconf::WIIMOTE_CONTINUOUS_SCANNING) ||
+                        !strcmp(Libretro::Options::GetCached<const char*>(
+                                    Libretro::Options::wiimote::DEFAULT_DEVICE, ""),
+                                "real"));
     WiimoteReal::Initialize(Wiimote::InitializeMode::DO_NOT_WAIT_FOR_WIIMOTES);
   }
 
   if (wiimoteDeviceUpdated)
     Libretro::Input::ResetControllers(WiimoteUpdateFlags{});
 
-  if (Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
+  if (config_get_bool(&Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
     Libretro::Input::BluetoothPassthroughBind();
 
   libretro_vr_update(Libretro::widescreen ? 16.0f / 9.0f : 4.0f / 3.0f);
@@ -901,8 +939,8 @@ unsigned retro_get_region()
   Core::System& system = Core::System::GetInstance();
 
   if (DiscIO::IsNTSC(SConfig::GetInstance().m_region) ||
-      (Core::System::GetInstance().IsWii() && Config::Get(Config::SYSCONF_PAL60)) ||
-       system.IsTriforce())
+      (Core::System::GetInstance().IsWii() && config_get_bool(&Config::SYSCONF_PAL60)) ||
+      system.IsTriforce())
     return RETRO_REGION_NTSC;
 
   return RETRO_REGION_PAL;

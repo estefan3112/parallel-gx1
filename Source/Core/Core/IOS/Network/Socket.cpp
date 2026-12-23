@@ -779,7 +779,7 @@ const WiiSocket::Timeout& WiiSocket::GetTimeout()
 {
   if (!has_timeout)
   {
-    timeout = Clock::now() + DTFromSeconds(Config::Get(Config::MAIN_NETWORK_TIMEOUT));
+    timeout = Clock::now() + DTFromSeconds(config_get_int(&Config::MAIN_NETWORK_TIMEOUT));
     has_timeout = true;
   }
   return timeout;

@@ -295,14 +295,14 @@ Wiimote::Wiimote(const unsigned int index) : m_index(index), m_bt_device_index(i
 
   Reset();
 
-  m_config_changed_callback_id = Config::AddConfigChangedCallback(
+  m_config_changed_callback_id = common_config_add_callback(
       [](void* user) { static_cast<Wiimote*>(user)->RefreshConfig(); }, this);
   RefreshConfig();
 }
 
 Wiimote::~Wiimote()
 {
-  Config::RemoveConfigChangedCallback(m_config_changed_callback_id);
+  common_config_remove_callback(m_config_changed_callback_id);
   wm_motion_plus_deinit(&m_motion_plus);
 }
 
@@ -762,13 +762,13 @@ void Wiimote::SetRumble(bool on)
 
 void Wiimote::RefreshConfig()
 {
-  m_speaker_logic.SetSpeakerEnabled(Config::Get(Config::MAIN_WIIMOTE_ENABLE_SPEAKER));
+  m_speaker_logic.SetSpeakerEnabled(config_get_bool(&Config::MAIN_WIIMOTE_ENABLE_SPEAKER));
 }
 
 void Wiimote::StepDynamics()
 {
   // When the sensor bar position is on bottom, the cursor's vertical offset goes the other way.
-  const bool sensor_bar_on_top = Config::Get(Config::SYSCONF_SENSOR_BAR_POSITION) != 0;
+  const bool sensor_bar_on_top = config_get_uint(&Config::SYSCONF_SENSOR_BAR_POSITION) != 0;
 
   wm_emulate_swing(&m_swing_state, m_swing, 1.f / ::Wiimote::UPDATE_FREQ);
   wm_emulate_tilt(&m_tilt_state, m_tilt, 1.f / ::Wiimote::UPDATE_FREQ);

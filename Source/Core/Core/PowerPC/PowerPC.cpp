@@ -371,7 +371,7 @@ static void ppc_refresh_config(power_pc_t* ppc)
 {
   const bool old_enable_dcache = ppc->ppc_state.m_enable_dcache;
 
-  ppc->ppc_state.m_enable_dcache = Config::Get(Config::MAIN_ACCURATE_CPU_CACHE);
+  ppc->ppc_state.m_enable_dcache = config_get_bool(&Config::MAIN_ACCURATE_CPU_CACHE);
 
   if (old_enable_dcache && !ppc->ppc_state.m_enable_dcache)
   {

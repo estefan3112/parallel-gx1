@@ -84,15 +84,15 @@ bool LibUSBBluetoothAdapter::AreCommandsPendingResponse() const
 
 bool LibUSBBluetoothAdapter::HasConfiguredBluetoothDevice()
 {
-  const int configured_vid = Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_VID);
-  const int configured_pid = Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_PID);
+  const int configured_vid = config_get_int(&Config::MAIN_BLUETOOTH_PASSTHROUGH_VID);
+  const int configured_pid = config_get_int(&Config::MAIN_BLUETOOTH_PASSTHROUGH_PID);
   return configured_vid != -1 && configured_pid != -1;
 }
 
 bool LibUSBBluetoothAdapter::IsConfiguredBluetoothDevice(u16 vid, u16 pid)
 {
-  const int configured_vid = Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_VID);
-  const int configured_pid = Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_PID);
+  const int configured_vid = config_get_int(&Config::MAIN_BLUETOOTH_PASSTHROUGH_VID);
+  const int configured_pid = config_get_int(&Config::MAIN_BLUETOOTH_PASSTHROUGH_PID);
   return configured_vid == vid && configured_pid == pid;
 }
 

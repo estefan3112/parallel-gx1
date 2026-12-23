@@ -112,7 +112,7 @@ void fifo_construct(fifo_manager_t* fifo, Core::System* system, command_processo
   fifo->burst_slices = 0;
   retro_atomic_int_init(&fifo->sync_wakeup, 0);
   retro_eventcount_init(&fifo->sync_wakeup_wake);
-  fifo->config_callback_id = Config::ConfigChangedCallbackID{};
+  fifo->config_callback_id = COMMON_CONFIG_NO_CALLBACK;
   fifo->config_sync_gpu = false;
   fifo->config_sync_gpu_max_distance = 0;
   fifo->config_sync_gpu_min_distance = 0;
@@ -129,10 +129,10 @@ void fifo_destroy(fifo_manager_t* fifo)
 static void fifo_refresh_config(void* user)
 {
   fifo_manager_t* const fifo = (fifo_manager_t*)user;
-  fifo->config_sync_gpu = Config::Get(Config::MAIN_SYNC_GPU);
-  fifo->config_sync_gpu_max_distance = Config::Get(Config::MAIN_SYNC_GPU_MAX_DISTANCE);
-  fifo->config_sync_gpu_min_distance = Config::Get(Config::MAIN_SYNC_GPU_MIN_DISTANCE);
-  fifo->config_sync_gpu_overclock = Config::Get(Config::MAIN_SYNC_GPU_OVERCLOCK);
+  fifo->config_sync_gpu = config_get_bool(&Config::MAIN_SYNC_GPU);
+  fifo->config_sync_gpu_max_distance = config_get_int(&Config::MAIN_SYNC_GPU_MAX_DISTANCE);
+  fifo->config_sync_gpu_min_distance = config_get_int(&Config::MAIN_SYNC_GPU_MIN_DISTANCE);
+  fifo->config_sync_gpu_overclock = config_get_float(&Config::MAIN_SYNC_GPU_OVERCLOCK);
 }
 
 void fifo_do_state(fifo_manager_t* fifo, pointer_wrap_t* p)
@@ -155,8 +155,8 @@ void fifo_do_state(fifo_manager_t* fifo, pointer_wrap_t* p)
 
 void fifo_init(fifo_manager_t* fifo)
 {
-  if (!fifo->config_callback_id.IsSet())
-    fifo->config_callback_id = Config::AddConfigChangedCallback(fifo_refresh_config, fifo);
+  if (fifo->config_callback_id == COMMON_CONFIG_NO_CALLBACK)
+    fifo->config_callback_id = common_config_add_callback(fifo_refresh_config, fifo);
   fifo_refresh_config(fifo);
 
   /* padded so that SIMD overreads in the vertex loader are safe */
@@ -181,10 +181,10 @@ void fifo_shutdown(fifo_manager_t* fifo)
   fifo->fifo_aux_write_ptr = NULL;
   fifo->fifo_aux_read_ptr = NULL;
 
-  if (fifo->config_callback_id.IsSet())
+  if (fifo->config_callback_id != COMMON_CONFIG_NO_CALLBACK)
   {
-    Config::RemoveConfigChangedCallback(fifo->config_callback_id);
-    fifo->config_callback_id = Config::ConfigChangedCallbackID{};
+    common_config_remove_callback(fifo->config_callback_id);
+    fifo->config_callback_id = COMMON_CONFIG_NO_CALLBACK;
   }
 }
 

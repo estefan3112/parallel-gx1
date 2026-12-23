@@ -92,7 +92,8 @@ void exi_destroy(exi_t* exi)
 
 static void exi_add_memory_card(exi_t* exi, Slot slot)
 {
-  const EXIDeviceType memorycard_device = Config::Get(Config::GetInfoForEXIDevice(slot));
+  const EXIDeviceType memorycard_device = static_cast<ExpansionInterface::EXIDeviceType>(
+      config_get_int(Config::GetInfoForEXIDevice(slot)));
 
   exi->channels[SlotToEXIChannel(slot)]->AddDevice(memorycard_device, SlotToEXIDevice(slot));
 }
@@ -133,7 +134,7 @@ void exi_init(exi_t* exi, const sram_t* override_sram)
 
   {
     u16 size_mbits = Memcard::MBIT_SIZE_MEMORY_CARD_2043;
-    const int size_override = Config::Get(Config::MAIN_MEMORY_CARD_SIZE);
+    const int size_override = config_get_int(&Config::MAIN_MEMORY_CARD_SIZE);
     const bool shift_jis =
         Config::ToGameCubeRegion(SConfig::GetInstance().m_region) == DiscIO::Region::NTSC_J;
     const CardFlashId& flash_id = sram.settings_ex.flash_id[Memcard::SLOT_A];
@@ -161,13 +162,15 @@ void exi_init(exi_t* exi, const sram_t* override_sram)
   exi->channels[0]->AddDevice(EXIDeviceType::MaskROM, 1);
 
   // Automatically connect the Triforce Baseboard in Triforce mode
-  sp1_device = Config::Get(Config::MAIN_SERIAL_PORT_1);
+  sp1_device =
+      static_cast<ExpansionInterface::EXIDeviceType>(config_get_int(&Config::MAIN_SERIAL_PORT_1));
   if (system.IsTriforce())
     sp1_device = EXIDeviceType::Baseboard;
 
   exi->channels[SlotToEXIChannel(Slot::SP1)]->AddDevice(sp1_device, SlotToEXIDevice(Slot::SP1));
-  exi->channels[SlotToEXIChannel(Slot::SP2)]->AddDevice(Config::Get(Config::MAIN_SERIAL_PORT_2),
-                                                        SlotToEXIDevice(Slot::SP2));
+  exi->channels[SlotToEXIChannel(Slot::SP2)]->AddDevice(
+      static_cast<ExpansionInterface::EXIDeviceType>(config_get_int(&Config::MAIN_SERIAL_PORT_2)),
+      SlotToEXIDevice(Slot::SP2));
 
   exi->event_type_change_device =
       ct_register_event(&core_timing, "ChangeEXIDevice", exi_change_device_callback);

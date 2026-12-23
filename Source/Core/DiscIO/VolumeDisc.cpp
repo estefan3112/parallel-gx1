@@ -3,6 +3,7 @@
 
 #include "DiscIO/VolumeDisc.h"
 
+#include <cstring>
 #include <memory>
 #include <string>
 

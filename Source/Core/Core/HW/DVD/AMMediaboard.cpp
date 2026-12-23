@@ -7,6 +7,7 @@
 #include <cinttypes>
 
 #include <bit>
+#include <cstdlib>
 #include <cstring>
 #include <random>
 #include <string>
@@ -630,7 +631,7 @@ IPRedirections GetIPRedirections()
 {
   IPRedirections result;
 
-  const auto ip_redirections_str = Config::Get(Config::MAIN_TRIFORCE_IP_REDIRECTIONS);
+  char* const ip_redirections_str = config_get_string(&Config::MAIN_TRIFORCE_IP_REDIRECTIONS);
   const std::string_view redirections{ip_redirections_str};
   size_t start = 0;
   while (start <= redirections.size())
@@ -657,6 +658,7 @@ IPRedirections GetIPRedirections()
                 static_cast<int>(ip_pair_str.size()), ip_pair_str.data());
     }
   }
+  std::free(ip_redirections_str);
 
   return result;
 }

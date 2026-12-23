@@ -16,6 +16,7 @@
 #include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
+#include "Common/ValueText.h"
 
 #include "Core/Config/MainSettings.h"
 #include "Core/Core.h"
@@ -23,7 +24,6 @@
 #include "Core/IOS/Device.h"
 #include "Core/IOS/USB/Host.h"
 #include "Core/System.h"
-
 
 namespace IOS::HLE
 {
@@ -547,14 +547,12 @@ void BluetoothRealDevice::FakeSyncButtonHeldEvent(USB::V0IntrMessage& ctrl)
 
 void BluetoothRealDevice::LoadLinkKeys()
 {
-  std::string entries = Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_LINK_KEYS);
-  if (entries.empty())
-    return;
+  char* const entries = config_get_string(&Config::MAIN_BLUETOOTH_PASSTHROUGH_LINK_KEYS);
+  const size_t entries_length = std::strlen(entries);
   const char* piece;
   size_t piece_length;
   size_t split_pos = 0;
-  while (common_string_split_next(entries.data(), entries.size(), ',', &split_pos, &piece,
-                                  &piece_length))
+  while (common_string_split_next(entries, entries_length, ',', &split_pos, &piece, &piece_length))
   {
     const std::string_view pair(piece, piece_length);
     const auto index = pair.find('=');
@@ -590,6 +588,7 @@ void BluetoothRealDevice::LoadLinkKeys()
 
     SetLinkKey(mac, key);
   }
+  std::free(entries);
 }
 
 void BluetoothRealDevice::SaveLinkKeys()
@@ -619,7 +618,8 @@ void BluetoothRealDevice::SaveLinkKeys()
   if (!config_string.empty())
     config_string.pop_back();
 
-  Config::SetBase(Config::MAIN_BLUETOOTH_PASSTHROUGH_LINK_KEYS, config_string);
+  config_set_string(CONFIG_LAYER_BASE, &Config::MAIN_BLUETOOTH_PASSTHROUGH_LINK_KEYS,
+                    config_string.c_str());
 }
 
 }  // namespace IOS::HLE

@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include <limits>
+#include <cstddef>
 
 #include "Common/Config/Config.h"
 
@@ -13,21 +13,11 @@
 
 namespace CPUThreadConfigCallback
 {
-struct ConfigChangedCallbackID
-{
-  size_t id = std::numeric_limits<size_t>::max();
-
-  bool operator==(const ConfigChangedCallbackID&) const = default;
-  // whether it names a callback: a default one names none
-  bool IsSet() const { return id != std::numeric_limits<size_t>::max(); }
-};
-
 // Returns an ID that should be passed to RemoveConfigChangedCallback() when the callback is no
-// longer needed.
-[[nodiscard]] ConfigChangedCallbackID AddConfigChangedCallback(Config::ConfigChangedCallback func,
-                                                               void* user);
+// longer needed. It is never COMMON_CONFIG_NO_CALLBACK.
+[[nodiscard]] size_t AddConfigChangedCallback(void (*func)(void* user), void* user);
 
-void RemoveConfigChangedCallback(ConfigChangedCallbackID callback_id);
+void RemoveConfigChangedCallback(size_t callback_id);
 
 // Should be called regularly from the CPU thread
 void CheckForConfigChanges();

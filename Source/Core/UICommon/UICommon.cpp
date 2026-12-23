@@ -7,6 +7,7 @@
 #include <clocale>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <locale>
 #include <memory>
 
@@ -38,88 +39,94 @@
 
 namespace UICommon
 {
-static Config::ConfigChangedCallbackID s_config_changed_callback_id;
+static size_t s_config_changed_callback_id = COMMON_CONFIG_NO_CALLBACK;
 
-static void CreateDumpPath(std::string path)
+static void SetUserPath(const config_string_t* setting, unsigned int path)
 {
-  if (!path.empty())
-    common_file_set_user_path(D_DUMP_IDX, path.c_str());
+  config_read_string(
+      setting,
+      [](void* user, const char* value) {
+        common_file_set_user_path(*static_cast<const unsigned int*>(user), value);
+      },
+      &path);
+}
+
+// The same, but an empty setting leaves the path as it is
+static void SetUserPathIfGiven(const config_string_t* setting, unsigned int path)
+{
+  config_read_string(
+      setting,
+      [](void* user, const char* value) {
+        if (*value)
+          common_file_set_user_path(*static_cast<const unsigned int*>(user), value);
+      },
+      &path);
+}
+
+static void InitCustomPaths()
+{
+  SetUserPath(&Config::MAIN_FS_PATH, D_WIIROOT_IDX);
+
+  SetUserPathIfGiven(&Config::MAIN_LOAD_PATH, D_LOAD_IDX);
+  common_file_create_full_path(common_file_user_path(D_HIRESTEXTURES_IDX));
+  common_file_create_full_path(common_file_user_path(D_GRAPHICSMOD_IDX));
+  common_file_create_full_path(common_file_user_path(D_DYNAMICINPUT_IDX));
+
+  SetUserPathIfGiven(&Config::MAIN_DUMP_PATH, D_DUMP_IDX);
   common_file_create_full_path(common_file_user_path(D_DUMPAUDIO_IDX));
   common_file_create_full_path(common_file_user_path(D_DUMPDSP_IDX));
   common_file_create_full_path(common_file_user_path(D_DUMPSSL_IDX));
   common_file_create_full_path(common_file_user_path(D_DUMPOBJECTS_IDX));
   common_file_create_full_path(common_file_user_path(D_DUMPTEXTURES_IDX));
-}
 
-static void CreateLoadPath(std::string path)
-{
-  if (!path.empty())
-    common_file_set_user_path(D_LOAD_IDX, path.c_str());
-  common_file_create_full_path(common_file_user_path(D_HIRESTEXTURES_IDX));
-  common_file_create_full_path(common_file_user_path(D_GRAPHICSMOD_IDX));
-  common_file_create_full_path(common_file_user_path(D_DYNAMICINPUT_IDX));
-}
+  SetUserPathIfGiven(&Config::MAIN_WFS_PATH, D_WFSROOT_IDX);
 
-static void CreateWFSPath(const std::string& path)
-{
-  if (!path.empty())
-    common_file_set_user_path(D_WFSROOT_IDX, (path + '/').c_str());
-}
-
-static void InitCustomPaths()
-{
-  common_file_set_user_path(D_WIIROOT_IDX, Config::Get(Config::MAIN_FS_PATH).c_str());
-  CreateLoadPath(Config::Get(Config::MAIN_LOAD_PATH));
-  CreateDumpPath(Config::Get(Config::MAIN_DUMP_PATH));
-  CreateWFSPath(Config::Get(Config::MAIN_WFS_PATH));
-  common_file_set_user_path(F_WIISDCARDIMAGE_IDX,
-                            Config::Get(Config::MAIN_WII_SD_CARD_IMAGE_PATH).c_str());
-  common_file_set_user_path(D_WIISDCARDSYNCFOLDER_IDX,
-                            Config::Get(Config::MAIN_WII_SD_CARD_SYNC_FOLDER_PATH).c_str());
+  SetUserPath(&Config::MAIN_WII_SD_CARD_IMAGE_PATH, F_WIISDCARDIMAGE_IDX);
+  SetUserPath(&Config::MAIN_WII_SD_CARD_SYNC_FOLDER_PATH, D_WIISDCARDSYNCFOLDER_IDX);
   common_file_create_full_path(common_file_user_path(D_WIISDCARDSYNCFOLDER_IDX));
 #ifdef HAS_LIBMGBA
-  common_file_set_user_path(F_GBABIOS_IDX, Config::Get(Config::MAIN_GBA_BIOS_PATH).c_str());
-  common_file_set_user_path(D_GBASAVES_IDX, Config::Get(Config::MAIN_GBA_SAVES_PATH).c_str());
+  SetUserPath(&Config::MAIN_GBA_BIOS_PATH, F_GBABIOS_IDX);
+  SetUserPath(&Config::MAIN_GBA_SAVES_PATH, D_GBASAVES_IDX);
   common_file_create_full_path(common_file_user_path(D_GBASAVES_IDX));
 #endif
 }
 
 static void RefreshConfig()
 {
-  common_set_enable_alert(Config::Get(Config::MAIN_USE_PANIC_HANDLERS));
-  common_set_abort_on_panic_alert(Config::Get(Config::MAIN_ABORT_ON_PANIC_ALERT));
+  common_set_enable_alert(config_get_bool(&Config::MAIN_USE_PANIC_HANDLERS));
+  common_set_abort_on_panic_alert(config_get_bool(&Config::MAIN_ABORT_ON_PANIC_ALERT));
 }
 
 void Init()
 {
   Core::RestoreWiiSettings(Core::RestoreReason::CrashRecovery);
 
-  Config::Init();
-  s_config_changed_callback_id = Config::AddConfigChangedCallback(
+  common_config_init();
+  s_config_changed_callback_id = common_config_add_callback(
       [](void*) {
         InitCustomPaths();
         RefreshConfig();
       },
       nullptr);
-  Config::AddLayer(ConfigLoaders::GenerateBaseConfigLoader());
+  common_config_add_layer(ConfigLoaders::GenerateBaseConfigLoader());
   SConfig::Init();
   g_Config.Init();
   common_log_manager_init();
-  VideoBackendBase::ActivateBackend(Config::Get(Config::MAIN_GFX_BACKEND));
+  VideoBackendBase::ActivateBackend();
 
   RefreshConfig();
 }
 
 void Shutdown()
 {
-  Config::RemoveConfigChangedCallback(s_config_changed_callback_id);
+  common_config_remove_callback(s_config_changed_callback_id);
 
   gc_adapter_shutdown();
   WiimoteReal::Shutdown();
   common_log_manager_shutdown();
   g_Config.Shutdown();
   SConfig::Shutdown();
-  Config::Shutdown();
+  common_config_shutdown();
 }
 
 void ShutdownControllers()

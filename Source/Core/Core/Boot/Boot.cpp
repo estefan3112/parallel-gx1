@@ -578,9 +578,10 @@ bool CBoot::Load_BS2(Core::System& system, const char* boot_rom_filename)
 
 static void SetDefaultDisc(dvd_interface_t& dvd_interface)
 {
-  const std::string default_iso = Config::Get(Config::MAIN_DEFAULT_ISO);
-  if (!default_iso.empty())
-    SetDisc(dvd_interface, DiscIO::CreateDiscForCore(default_iso.c_str()));
+  char* const default_iso = config_get_string(&Config::MAIN_DEFAULT_ISO);
+  if (*default_iso)
+    SetDisc(dvd_interface, DiscIO::CreateDiscForCore(default_iso));
+  std::free(default_iso);
 }
 
 static void CopyDefaultExceptionHandlers(Core::System& system)
@@ -610,7 +611,7 @@ bool CBoot::BootUp(Core::System& system, BootParameters* boot)
   // PAL Wii uses NTSC framerate and linecount in 60Hz modes
   vi_preset(&system.GetVideoInterface(),
             DiscIO::IsNTSC(config.m_region) ||
-                (system.IsWii() && Config::Get(Config::SYSCONF_PAL60)));
+                (system.IsWii() && config_get_bool(&Config::SYSCONF_PAL60)));
 
   struct BootTitle
   {

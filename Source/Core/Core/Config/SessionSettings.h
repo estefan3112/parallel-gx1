@@ -8,9 +8,9 @@
 
 namespace Config
 {
-extern const Info<bool> SESSION_USE_FMA;
-extern const Info<bool> SESSION_LOAD_IPL_DUMP;
-extern const Info<bool> SESSION_GCI_FOLDER_CURRENT_GAME_ONLY;
-extern const Info<bool> SESSION_SAVE_DATA_WRITABLE;
-extern const Info<bool> SESSION_SHOULD_FAKE_ERROR_001;
+extern config_bool_t SESSION_USE_FMA;
+extern config_bool_t SESSION_LOAD_IPL_DUMP;
+extern config_bool_t SESSION_GCI_FOLDER_CURRENT_GAME_ONLY;
+extern config_bool_t SESSION_SAVE_DATA_WRITABLE;
+extern config_bool_t SESSION_SHOULD_FAKE_ERROR_001;
 }  // namespace Config

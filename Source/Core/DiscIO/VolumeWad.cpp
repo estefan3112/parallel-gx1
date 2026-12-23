@@ -11,6 +11,7 @@
 #include <utility>
 
 #include <crypto/crypto.h>
+#include <cstring>
 
 #include <lrc_hash.h>
 

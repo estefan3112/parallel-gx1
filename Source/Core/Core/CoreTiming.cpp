@@ -202,11 +202,13 @@ ct_event_type_t* ct_register_event(core_timing_t* ct, const char* name, ct_callb
 static void ct_refresh_config(core_timing_t* ct)
 {
   ct->config_oc_factor =
-      (Config::Get(Config::MAIN_OVERCLOCK_ENABLE) ? Config::Get(Config::MAIN_OVERCLOCK) : 1.0f) *
-      (Config::Get(Config::MAIN_VI_OVERCLOCK_ENABLE) ? Config::Get(Config::MAIN_VI_OVERCLOCK) :
-                                                       1.0f);
+      (config_get_bool(&Config::MAIN_OVERCLOCK_ENABLE) ? config_get_float(&Config::MAIN_OVERCLOCK) :
+                                                         1.0f) *
+      (config_get_bool(&Config::MAIN_VI_OVERCLOCK_ENABLE) ?
+           config_get_float(&Config::MAIN_VI_OVERCLOCK) :
+           1.0f);
   ct->config_oc_inv_factor = 1.0f / ct->config_oc_factor;
-  ct->config_sync_on_skip_idle = Config::Get(Config::MAIN_SYNC_ON_SKIP_IDLE);
+  ct->config_sync_on_skip_idle = config_get_bool(&Config::MAIN_SYNC_ON_SKIP_IDLE);
 }
 
 static void ct_config_changed(void* user)

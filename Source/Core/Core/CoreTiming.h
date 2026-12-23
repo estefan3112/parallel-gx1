@@ -113,7 +113,7 @@ typedef struct core_timing
 
   ct_event_type_t* ev_lost;
 
-  CPUThreadConfigCallback::ConfigChangedCallbackID registered_config_callback_id;
+  size_t registered_config_callback_id = COMMON_CONFIG_NO_CALLBACK;
   float config_oc_factor;
   float config_oc_inv_factor;
   bool config_sync_on_skip_idle;

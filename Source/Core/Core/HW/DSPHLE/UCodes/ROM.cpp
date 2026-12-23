@@ -104,7 +104,7 @@ void ROMUCode::BootUCode()
   }
   const u32 ector_crc = common_hash_ector(pointer, m_current_ucode.m_length);
 
-  if (Config::Get(Config::MAIN_DUMP_UCODE))
+  if (config_get_bool(&Config::MAIN_DUMP_UCODE))
     DumpDSPCode(pointer, m_current_ucode.m_length, ector_crc);
 
   INFO_LOG(DSPHLE, "CurrentUCode SOURCE Addr: %#010x", m_current_ucode.m_ram_address);

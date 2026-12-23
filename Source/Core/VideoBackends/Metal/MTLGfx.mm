@@ -21,6 +21,7 @@
 #include "VideoCommon/Present.h"
 #include "VideoCommon/VideoBackendBase.h"
 
+#include <cstring>
 #include <fstream>
 #include <type_traits>
 

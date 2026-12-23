@@ -9,7 +9,7 @@
 
 #include <libretro.h>
 
-#include "Common/Config/ConfigC.h"
+#include "Common/Config/Config.h"
 #include "Common/FrameClock.h"
 #include "Common/Logging/LogC.h"
 #include "Common/Matrix.h"
@@ -38,14 +38,14 @@ static int64_t s_controller_time; /* frame clock microseconds */
 static bool s_have_point_forward;
 static common_quat_t s_point_forward = {{{0.0f, 0.0f, 0.0f, 1.0f}}};
 
-/* A setting of the current run, as Config::SetCurrent sets it */
+/* A graphics setting, for the current run */
 static void vr_set_current(const char *section, const char *key, const char *text)
 {
-   config_layer_t *const layer = common_config_enter_layer(CONFIG_LAYER_CURRENT_RUN);
-   const bool changed = common_config_layer_set(layer, CONFIG_SYSTEM_GFX, section, key, text);
-   common_config_exit_layer();
-   if (changed)
-      common_config_on_changed();
+   config_key_t at;
+   at.system  = CONFIG_SYSTEM_GFX;
+   at.section = section;
+   at.key     = key;
+   config_set_text(CONFIG_LAYER_CURRENT_RUN, &at, text);
 }
 
 static void vr_set_current_int(const char *section, const char *key, int value)

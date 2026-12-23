@@ -298,7 +298,9 @@ void si_init(serial_interface_t* si)
     si->channel[i].in_lo = 0;
     si->channel[i].has_recent_device_unplug = false;
 
-    si_set_device(si, Config::Get(Config::GetInfoForSIDevice(i)), i);
+    si_set_device(
+        si, static_cast<SerialInterface::SIDevices>(config_get_int(Config::GetInfoForSIDevice(i))),
+        i);
   }
 
   si->poll = 492u << SI_POLL_X_SHIFT;
@@ -496,7 +498,8 @@ void si_update_devices(serial_interface_t* si)
   for (i = 0; i != SI_MAX_CHANNELS; ++i)
   {
     const SIDevices current_type = si_device_type(si, i);
-    const SIDevices desired_type = Config::Get(Config::GetInfoForSIDevice(i));
+    const SIDevices desired_type =
+        static_cast<SerialInterface::SIDevices>(config_get_int(Config::GetInfoForSIDevice(i)));
 
     if (current_type != desired_type)
       si_change_device_deterministic(si, desired_type, i);

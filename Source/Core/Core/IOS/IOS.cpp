@@ -231,7 +231,7 @@ static void ReleasePPCAncast(Core::System& system)
 void RAMOverrideForIOSMemoryValues(memory_manager_t& memory, MemorySetupType setup_type)
 {
   // Don't touch anything if the feature isn't enabled.
-  if (!Config::Get(Config::MAIN_RAM_OVERRIDE_ENABLE) &&
+  if (!config_get_bool(&Config::MAIN_RAM_OVERRIDE_ENABLE) &&
       SConfig::GetInstance().GetSimulatedMemorySize() <= Memory::MEM1_SIZE_RETAIL)
   {
     return;
@@ -636,7 +636,7 @@ void EmulationKernel::AddStaticDevices()
 
   // OH1 (Bluetooth)
   AddDevice(new DeviceStub(*this, "/dev/usb/oh1"));
-  if (!Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
+  if (!config_get_bool(&Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
     AddDevice(new BluetoothEmuDevice(*this, "/dev/usb/oh1/57e/305"));
   else
     AddDevice(new BluetoothRealDevice(*this, "/dev/usb/oh1/57e/305"));

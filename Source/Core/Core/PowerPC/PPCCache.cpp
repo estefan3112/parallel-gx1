@@ -67,7 +67,7 @@ void ppc_cache_destroy(ppc_cache_t* cache)
 void ppc_icache_construct(ppc_icache_t* icache)
 {
   ppc_cache_construct(&icache->cache);
-  icache->config_callback_id = {};
+  icache->config_callback_id = COMMON_CONFIG_NO_CALLBACK;
   icache->has_config_callback = false;
   icache->disable_icache = false;
 }
@@ -75,7 +75,7 @@ void ppc_icache_construct(ppc_icache_t* icache)
 void ppc_icache_destroy(ppc_icache_t* icache)
 {
   if (icache->has_config_callback)
-    Config::RemoveConfigChangedCallback(icache->config_callback_id);
+    common_config_remove_callback(icache->config_callback_id);
   icache->has_config_callback = false;
   ppc_cache_destroy(&icache->cache);
 }
@@ -145,7 +145,7 @@ void ppc_icache_init(ppc_icache_t* icache, memory_manager_t& memory)
 {
   if (!icache->has_config_callback)
   {
-    icache->config_callback_id = Config::AddConfigChangedCallback(
+    icache->config_callback_id = common_config_add_callback(
         [](void* user) { ppc_icache_refresh_config(static_cast<ppc_icache_t*>(user)); }, icache);
     icache->has_config_callback = true;
   }
@@ -453,5 +453,5 @@ void ppc_icache_invalidate(ppc_icache_t* icache, memory_manager_t& memory,
 
 static void ppc_icache_refresh_config(ppc_icache_t* icache)
 {
-  icache->disable_icache = Config::Get(Config::MAIN_DISABLE_ICACHE);
+  icache->disable_icache = config_get_bool(&Config::MAIN_DISABLE_ICACHE);
 }

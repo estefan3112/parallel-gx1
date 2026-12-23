@@ -237,8 +237,8 @@ static void PutInSlotOnCPU(void* context)
 // Attempt to fill a real wiimote slot from the pool. Manager only.
 static void TryToFillWiimoteSlot(u32 index)
 {
-  if (GetWiimote(index) ||
-      Config::Get(Config::GetInfoForWiimoteSource(index)) != WiimoteSource::Real)
+  if (GetWiimote(index) || static_cast<WiimoteSource>(config_get_int(
+                               Config::GetInfoForWiimoteSource(index))) != WiimoteSource::Real)
   {
     return;
   }
@@ -309,14 +309,14 @@ Wiimote::Wiimote()
   retro_spsc_init(&m_write_reports, REPORT_RING_RECORDS * sizeof(WriteRecord));
   retro_eventcount_init(&m_write_event);
   common_event_init(&m_thread_ready_event);
-  m_config_changed_callback_id = Config::AddConfigChangedCallback(
+  m_config_changed_callback_id = common_config_add_callback(
       [](void* user) { static_cast<Wiimote*>(user)->RefreshConfig(); }, this);
   RefreshConfig();
 }
 
 Wiimote::~Wiimote()
 {
-  Config::RemoveConfigChangedCallback(m_config_changed_callback_id);
+  common_config_remove_callback(m_config_changed_callback_id);
   retro_eventcount_free(&m_write_event);
   common_event_free(&m_thread_ready_event);
   retro_spsc_free(&m_write_reports);
@@ -677,7 +677,7 @@ void Wiimote::Update(const WiimoteEmu::DesiredWiimoteState& target_state)
   // Unfortunately this breaks detection of motion gestures in some games.
   // e.g. Sonic and the Secret Rings, Jett Rocket
   const bool repeat_reports_to_maintain_200hz =
-      Config::Get(Config::MAIN_REAL_WII_REMOTE_REPEAT_REPORTS);
+      config_get_bool(&Config::MAIN_REAL_WII_REMOTE_REPEAT_REPORTS);
 
   const Report& rpt = ProcessReadQueue(repeat_reports_to_maintain_200hz);
 
@@ -746,7 +746,9 @@ static unsigned int CalculateWantedWiimotes()
   unsigned int wanted_wiimotes = 0;
   for (int i = 0; i < MAX_WIIMOTES; ++i)
   {
-    if (Config::Get(Config::GetInfoForWiimoteSource(i)) == WiimoteSource::Real && !GetWiimote(i))
+    if (static_cast<WiimoteSource>(config_get_int(Config::GetInfoForWiimoteSource(i))) ==
+            WiimoteSource::Real &&
+        !GetWiimote(i))
       ++wanted_wiimotes;
   }
   return wanted_wiimotes;
@@ -755,7 +757,8 @@ static unsigned int CalculateWantedWiimotes()
 static unsigned int CalculateWantedBB()
 {
   unsigned int wanted_bb = 0;
-  if (Config::Get(Config::WIIMOTE_BB_SOURCE) == WiimoteSource::Real &&
+  if (static_cast<WiimoteSource>(config_get_int(&Config::WIIMOTE_BB_SOURCE)) ==
+          WiimoteSource::Real &&
       !GetWiimote(WIIMOTE_BALANCE_BOARD))
   {
     ++wanted_bb;
@@ -1019,7 +1022,7 @@ void WiimoteScanner::ThreadFunc()
     auto& system = Core::System::GetInstance();
     // We don't want any remotes in passthrough mode or running in GC mode.
     const bool core_running = Core::GetState(system) != Core::State::Uninitialized;
-    if (Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED) ||
+    if (config_get_bool(&Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED) ||
         (core_running && !system.IsWii()))
     {
       continue;
@@ -1193,8 +1196,8 @@ void Wiimote::WriteThreadFunc()
 
 void Wiimote::RefreshConfig()
 {
-  m_speaker_enabled_in_dolphin_config = Config::Get(Config::MAIN_WIIMOTE_ENABLE_SPEAKER);
-  m_balance_board_dump_port = Config::Get(Config::MAIN_BB_DUMP_PORT);
+  m_speaker_enabled_in_dolphin_config = config_get_bool(&Config::MAIN_WIIMOTE_ENABLE_SPEAKER);
+  m_balance_board_dump_port = config_get_int(&Config::MAIN_BB_DUMP_PORT);
 }
 
 // config dialog calls this when some settings change
@@ -1205,7 +1208,7 @@ void Initialize(::Wiimote::InitializeMode init_mode)
     s_wiimote_scanner.StartThread();
   }
 
-  if (Config::Get(Config::MAIN_WIIMOTE_CONTINUOUS_SCANNING))
+  if (config_get_bool(&Config::MAIN_WIIMOTE_CONTINUOUS_SCANNING))
     s_wiimote_scanner.SetScanMode(WiimoteScanMode::CONTINUOUSLY_SCAN);
   else
     s_wiimote_scanner.SetScanMode(WiimoteScanMode::DO_NOT_SCAN);
@@ -1265,7 +1268,9 @@ void Pause()
 static bool TryToConnectWiimoteToSlot(Wiimote** wm_slot, unsigned int i)
 {
   Wiimote* const wm = *wm_slot;
-  if (Config::Get(Config::GetInfoForWiimoteSource(i)) != WiimoteSource::Real || GetWiimote(i))
+  if (static_cast<WiimoteSource>(config_get_int(Config::GetInfoForWiimoteSource(i))) !=
+          WiimoteSource::Real ||
+      GetWiimote(i))
     return false;
 
   if (!wm->Connect(i))
@@ -1312,7 +1317,7 @@ static void HandleWiimoteDisconnect(int index)
 // This is called from the GUI thread
 void Refresh()
 {
-  if (!Config::Get(Config::MAIN_WIIMOTE_CONTINUOUS_SCANNING))
+  if (!config_get_bool(&Config::MAIN_WIIMOTE_CONTINUOUS_SCANNING))
     s_wiimote_scanner.SetScanMode(WiimoteScanMode::SCAN_ONCE);
 }
 

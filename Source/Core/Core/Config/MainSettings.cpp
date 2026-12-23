@@ -33,331 +33,340 @@ namespace Config
 {
 // Main.Core
 
-const Info<bool> MAIN_SKIP_IPL{{System::Main, "Core", "SkipIPL"}, true};
-const Info<PowerPC::CPUCore> MAIN_CPU_CORE{{System::Main, "Core", "CPUCore"},
-                                           PowerPC::DefaultCPUCore()};
-const Info<bool> MAIN_JIT_FOLLOW_BRANCH{{System::Main, "Core", "JITFollowBranch"}, true};
-const Info<bool> MAIN_FASTMEM{{System::Main, "Core", "Fastmem"}, true};
-const Info<bool> MAIN_PAGE_TABLE_FASTMEM{{System::Main, "Core", "PageTableFastmem"}, true};
-const Info<bool> MAIN_FASTMEM_ARENA{{System::Main, "Core", "FastmemArena"}, true};
-const Info<bool> MAIN_LARGE_ENTRY_POINTS_MAP{{System::Main, "Core", "LargeEntryPointsMap"}, true};
-const Info<bool> MAIN_ACCURATE_CPU_CACHE{{System::Main, "Core", "AccurateCPUCache"}, false};
-const Info<bool> MAIN_DSP_HLE{{System::Main, "Core", "DSPHLE"}, true};
+config_bool_t MAIN_SKIP_IPL = CONFIG_SETTING(MAIN, "Core", "SkipIPL", true);
+config_int_t MAIN_CPU_CORE =
+    CONFIG_SETTING(MAIN, "Core", "CPUCore", static_cast<int>(PowerPC::DefaultCPUCore()));
+config_bool_t MAIN_JIT_FOLLOW_BRANCH = CONFIG_SETTING(MAIN, "Core", "JITFollowBranch", true);
+config_bool_t MAIN_FASTMEM = CONFIG_SETTING(MAIN, "Core", "Fastmem", true);
+config_bool_t MAIN_PAGE_TABLE_FASTMEM = CONFIG_SETTING(MAIN, "Core", "PageTableFastmem", true);
+config_bool_t MAIN_FASTMEM_ARENA = CONFIG_SETTING(MAIN, "Core", "FastmemArena", true);
+config_bool_t MAIN_LARGE_ENTRY_POINTS_MAP =
+    CONFIG_SETTING(MAIN, "Core", "LargeEntryPointsMap", true);
+config_bool_t MAIN_ACCURATE_CPU_CACHE = CONFIG_SETTING(MAIN, "Core", "AccurateCPUCache", false);
+config_bool_t MAIN_DSP_HLE = CONFIG_SETTING(MAIN, "Core", "DSPHLE", true);
 #if defined(ANDROID)
 // Currently enabled by default on Android because the performance boost is really needed.
 constexpr bool DEFAULT_CPU_THREAD = true;
 #else
 constexpr bool DEFAULT_CPU_THREAD = false;
 #endif
-const Info<bool> MAIN_CPU_THREAD{{System::Main, "Core", "CPUThread"}, DEFAULT_CPU_THREAD};
-const Info<bool> MAIN_LOAD_GAME_INTO_MEMORY{{System::Main, "Core", "LoadGameIntoMemory"}, false};
-const Info<bool> MAIN_SYNC_ON_SKIP_IDLE{{System::Main, "Core", "SyncOnSkipIdle"}, true};
-const Info<std::string> MAIN_DEFAULT_ISO{{System::Main, "Core", "DefaultISO"}, ""};
-const Info<bool> MAIN_ENABLE_CHEATS{{System::Main, "Core", "EnableCheats"}, false};
-const Info<int> MAIN_GC_LANGUAGE{{System::Main, "Core", "SelectedLanguage"}, 0};
-const Info<bool> MAIN_OVERRIDE_REGION_SETTINGS{{System::Main, "Core", "OverrideRegionSettings"},
-                                               false};
-const Info<std::string> MAIN_MEMCARD_A_PATH{{System::Main, "Core", "MemcardAPath"}, ""};
-const Info<std::string> MAIN_MEMCARD_B_PATH{{System::Main, "Core", "MemcardBPath"}, ""};
-const Info<std::string>& GetInfoForMemcardPath(ExpansionInterface::Slot slot)
+config_bool_t MAIN_CPU_THREAD = CONFIG_SETTING(MAIN, "Core", "CPUThread", DEFAULT_CPU_THREAD);
+config_bool_t MAIN_LOAD_GAME_INTO_MEMORY =
+    CONFIG_SETTING(MAIN, "Core", "LoadGameIntoMemory", false);
+config_bool_t MAIN_SYNC_ON_SKIP_IDLE = CONFIG_SETTING(MAIN, "Core", "SyncOnSkipIdle", true);
+config_string_t MAIN_DEFAULT_ISO = CONFIG_STRING(MAIN, "Core", "DefaultISO", "");
+config_bool_t MAIN_ENABLE_CHEATS = CONFIG_SETTING(MAIN, "Core", "EnableCheats", false);
+config_int_t MAIN_GC_LANGUAGE = CONFIG_SETTING(MAIN, "Core", "SelectedLanguage", 0);
+config_bool_t MAIN_OVERRIDE_REGION_SETTINGS =
+    CONFIG_SETTING(MAIN, "Core", "OverrideRegionSettings", false);
+config_string_t MAIN_MEMCARD_A_PATH = CONFIG_STRING(MAIN, "Core", "MemcardAPath", "");
+config_string_t MAIN_MEMCARD_B_PATH = CONFIG_STRING(MAIN, "Core", "MemcardBPath", "");
+config_string_t* GetInfoForMemcardPath(ExpansionInterface::Slot slot)
 {
   ASSERT(ExpansionInterface::IsMemcardSlot(slot));
-  static constexpr const Info<std::string>* infos[] = {
+  static config_string_t* const infos[] = {
       &MAIN_MEMCARD_A_PATH,
       &MAIN_MEMCARD_B_PATH,
   };
-  return *infos[int(slot)];
+  return infos[int(slot)];
 }
-const Info<std::string> MAIN_AGP_CART_A_PATH{{System::Main, "Core", "AgpCartAPath"}, ""};
-const Info<std::string> MAIN_AGP_CART_B_PATH{{System::Main, "Core", "AgpCartBPath"}, ""};
-const Info<std::string>& GetInfoForAGPCartPath(ExpansionInterface::Slot slot)
+config_string_t MAIN_AGP_CART_A_PATH = CONFIG_STRING(MAIN, "Core", "AgpCartAPath", "");
+config_string_t MAIN_AGP_CART_B_PATH = CONFIG_STRING(MAIN, "Core", "AgpCartBPath", "");
+config_string_t* GetInfoForAGPCartPath(ExpansionInterface::Slot slot)
 {
   ASSERT(ExpansionInterface::IsMemcardSlot(slot));
-  static constexpr const Info<std::string>* infos[] = {
+  static config_string_t* const infos[] = {
       &MAIN_AGP_CART_A_PATH,
       &MAIN_AGP_CART_B_PATH,
   };
-  return *infos[int(slot)];
+  return infos[int(slot)];
 }
-const Info<std::string> MAIN_GCI_FOLDER_A_PATH{{System::Main, "Core", "GCIFolderAPath"}, ""};
-const Info<std::string> MAIN_GCI_FOLDER_B_PATH{{System::Main, "Core", "GCIFolderBPath"}, ""};
-const Info<std::string>& GetInfoForGCIPath(ExpansionInterface::Slot slot)
+config_string_t MAIN_GCI_FOLDER_A_PATH = CONFIG_STRING(MAIN, "Core", "GCIFolderAPath", "");
+config_string_t MAIN_GCI_FOLDER_B_PATH = CONFIG_STRING(MAIN, "Core", "GCIFolderBPath", "");
+config_string_t* GetInfoForGCIPath(ExpansionInterface::Slot slot)
 {
   ASSERT(ExpansionInterface::IsMemcardSlot(slot));
-  static constexpr const Info<std::string>* infos[] = {
+  static config_string_t* const infos[] = {
       &MAIN_GCI_FOLDER_A_PATH,
       &MAIN_GCI_FOLDER_B_PATH,
   };
-  return *infos[int(slot)];
+  return infos[int(slot)];
 }
-const Info<std::string> MAIN_GCI_FOLDER_A_PATH_OVERRIDE{
-    {System::Main, "Core", "GCIFolderAPathOverride"}, ""};
-const Info<std::string> MAIN_GCI_FOLDER_B_PATH_OVERRIDE{
-    {System::Main, "Core", "GCIFolderBPathOverride"}, ""};
-const Info<std::string>& GetInfoForGCIPathOverride(ExpansionInterface::Slot slot)
+config_string_t MAIN_GCI_FOLDER_A_PATH_OVERRIDE =
+    CONFIG_STRING(MAIN, "Core", "GCIFolderAPathOverride", "");
+config_string_t MAIN_GCI_FOLDER_B_PATH_OVERRIDE =
+    CONFIG_STRING(MAIN, "Core", "GCIFolderBPathOverride", "");
+config_string_t* GetInfoForGCIPathOverride(ExpansionInterface::Slot slot)
 {
   ASSERT(ExpansionInterface::IsMemcardSlot(slot));
-  static constexpr const Info<std::string>* infos[] = {
+  static config_string_t* const infos[] = {
       &MAIN_GCI_FOLDER_A_PATH_OVERRIDE,
       &MAIN_GCI_FOLDER_B_PATH_OVERRIDE,
   };
-  return *infos[int(slot)];
+  return infos[int(slot)];
 }
 
-const Info<int> MAIN_MEMORY_CARD_SIZE{{System::Main, "Core", "MemoryCardSize"}, -1};
+config_int_t MAIN_MEMORY_CARD_SIZE = CONFIG_SETTING(MAIN, "Core", "MemoryCardSize", -1);
 
-const Info<ExpansionInterface::EXIDeviceType> MAIN_SLOT_A{
-    {System::Main, "Core", "SlotA"}, ExpansionInterface::EXIDeviceType::MemoryCardFolder};
-const Info<ExpansionInterface::EXIDeviceType> MAIN_SLOT_B{{System::Main, "Core", "SlotB"},
-                                                          ExpansionInterface::EXIDeviceType::None};
-const Info<ExpansionInterface::EXIDeviceType> MAIN_SERIAL_PORT_1{
-    {System::Main, "Core", "SerialPort1"}, ExpansionInterface::EXIDeviceType::None};
-const Info<ExpansionInterface::EXIDeviceType> MAIN_SERIAL_PORT_2{
-    {System::Main, "Core", "SerialPort2"}, ExpansionInterface::EXIDeviceType::None};
+config_int_t MAIN_SLOT_A = CONFIG_SETTING(
+    MAIN, "Core", "SlotA", static_cast<int>(ExpansionInterface::EXIDeviceType::MemoryCardFolder));
+config_int_t MAIN_SLOT_B = CONFIG_SETTING(
+    MAIN, "Core", "SlotB", static_cast<int>(ExpansionInterface::EXIDeviceType::None));
+config_int_t MAIN_SERIAL_PORT_1 = CONFIG_SETTING(
+    MAIN, "Core", "SerialPort1", static_cast<int>(ExpansionInterface::EXIDeviceType::None));
+config_int_t MAIN_SERIAL_PORT_2 = CONFIG_SETTING(
+    MAIN, "Core", "SerialPort2", static_cast<int>(ExpansionInterface::EXIDeviceType::None));
 
-const Info<ExpansionInterface::EXIDeviceType>& GetInfoForEXIDevice(ExpansionInterface::Slot slot)
+config_int_t* GetInfoForEXIDevice(ExpansionInterface::Slot slot)
 {
-  static constexpr const Info<ExpansionInterface::EXIDeviceType>* infos[] = {
+  static config_int_t* const infos[] = {
       &MAIN_SLOT_A,
       &MAIN_SLOT_B,
       &MAIN_SERIAL_PORT_1,
       &MAIN_SERIAL_PORT_2,
   };
-  return *infos[int(slot)];
+  return infos[int(slot)];
 }
 
-const Info<std::string> MAIN_BBA_MAC{{System::Main, "Core", "BBA_MAC"}, ""};
-const Info<std::string> MAIN_BBA_XLINK_IP{{System::Main, "Core", "BBA_XLINK_IP"}, "127.0.0.1"};
-const Info<bool> MAIN_BBA_XLINK_CHAT_OSD{{System::Main, "Core", "BBA_XLINK_CHAT_OSD"}, true};
+config_string_t MAIN_BBA_MAC = CONFIG_STRING(MAIN, "Core", "BBA_MAC", "");
+config_string_t MAIN_BBA_XLINK_IP = CONFIG_STRING(MAIN, "Core", "BBA_XLINK_IP", "127.0.0.1");
+config_bool_t MAIN_BBA_XLINK_CHAT_OSD = CONFIG_SETTING(MAIN, "Core", "BBA_XLINK_CHAT_OSD", true);
 
 // Schthack PSO Server - https://schtserv.com/
-const Info<std::string> MAIN_BBA_BUILTIN_DNS{{System::Main, "Core", "BBA_BUILTIN_DNS"},
-                                             "3.18.217.27"};
-const Info<std::string> MAIN_BBA_TAPSERVER_DESTINATION{
-    {System::Main, "Core", "BBA_TAPSERVER_DESTINATION"}, "/tmp/dolphin-tap"};
-const Info<std::string> MAIN_MODEM_TAPSERVER_DESTINATION{
-    {System::Main, "Core", "MODEM_TAPSERVER_DESTINATION"}, "/tmp/dolphin-modem-tap"};
-const Info<std::string> MAIN_BBA_BUILTIN_IP{{System::Main, "Core", "BBA_BUILTIN_IP"}, ""};
+config_string_t MAIN_BBA_BUILTIN_DNS =
+    CONFIG_STRING(MAIN, "Core", "BBA_BUILTIN_DNS", "3.18.217.27");
+config_string_t MAIN_BBA_TAPSERVER_DESTINATION =
+    CONFIG_STRING(MAIN, "Core", "BBA_TAPSERVER_DESTINATION", "/tmp/dolphin-tap");
+config_string_t MAIN_MODEM_TAPSERVER_DESTINATION =
+    CONFIG_STRING(MAIN, "Core", "MODEM_TAPSERVER_DESTINATION", "/tmp/dolphin-modem-tap");
+config_string_t MAIN_BBA_BUILTIN_IP = CONFIG_STRING(MAIN, "Core", "BBA_BUILTIN_IP", "");
 
-const Info<SerialInterface::SIDevices>& GetInfoForSIDevice(int channel)
+config_int_t* GetInfoForSIDevice(int channel)
 {
-  static const Info<SerialInterface::SIDevices> infos[4]{
-      Info<SerialInterface::SIDevices>{{System::Main, "Core", "SIDevice0"},
-                                       SerialInterface::SIDEVICE_GC_CONTROLLER},
-      Info<SerialInterface::SIDevices>{{System::Main, "Core", "SIDevice1"},
-                                       SerialInterface::SIDEVICE_NONE},
-      Info<SerialInterface::SIDevices>{{System::Main, "Core", "SIDevice2"},
-                                       SerialInterface::SIDEVICE_NONE},
-      Info<SerialInterface::SIDevices>{{System::Main, "Core", "SIDevice3"},
-                                       SerialInterface::SIDEVICE_NONE},
+  static config_int_t infos[4] = {
+      CONFIG_SETTING(MAIN, "Core", "SIDevice0",
+                     static_cast<int>(SerialInterface::SIDEVICE_GC_CONTROLLER)),
+      CONFIG_SETTING(MAIN, "Core", "SIDevice1", static_cast<int>(SerialInterface::SIDEVICE_NONE)),
+      CONFIG_SETTING(MAIN, "Core", "SIDevice2", static_cast<int>(SerialInterface::SIDEVICE_NONE)),
+      CONFIG_SETTING(MAIN, "Core", "SIDevice3", static_cast<int>(SerialInterface::SIDEVICE_NONE)),
   };
-  return infos[channel];
+  return &infos[channel];
 }
 
-const Info<bool>& GetInfoForSimulateKonga(int channel)
+config_bool_t* GetInfoForSimulateKonga(int channel)
 {
-  static const Info<bool> infos[4]{
-      Info<bool>{{System::Main, "Core", "SimulateKonga0"}, false},
-      Info<bool>{{System::Main, "Core", "SimulateKonga1"}, false},
-      Info<bool>{{System::Main, "Core", "SimulateKonga2"}, false},
-      Info<bool>{{System::Main, "Core", "SimulateKonga3"}, false},
+  static config_bool_t infos[4] = {
+      CONFIG_SETTING(MAIN, "Core", "SimulateKonga0", false),
+      CONFIG_SETTING(MAIN, "Core", "SimulateKonga1", false),
+      CONFIG_SETTING(MAIN, "Core", "SimulateKonga2", false),
+      CONFIG_SETTING(MAIN, "Core", "SimulateKonga3", false),
   };
-  return infos[channel];
+  return &infos[channel];
 }
 
-const Info<bool> MAIN_WII_SD_CARD{{System::Main, "Core", "WiiSDCard"}, true};
-const Info<bool> MAIN_WII_SD_CARD_ENABLE_FOLDER_SYNC{
-    {System::Main, "Core", "WiiSDCardEnableFolderSync"}, false};
-const Info<u64> MAIN_WII_SD_CARD_FILESIZE{{System::Main, "Core", "WiiSDCardFilesize"}, 0};
-const Info<bool> MAIN_WII_KEYBOARD{{System::Main, "Core", "WiiKeyboard"}, false};
-const Info<bool> MAIN_WIIMOTE_CONTINUOUS_SCANNING{
-    {System::Main, "Core", "WiimoteContinuousScanning"}, false};
-const Info<std::string> MAIN_WIIMOTE_AUTO_CONNECT_ADDRESSES{
-    {System::Main, "Core", "WiimoteAutoConnectAddresses"}, ""};
-const Info<bool> MAIN_WIIMOTE_ENABLE_SPEAKER{{System::Main, "Core", "WiimoteEnableSpeaker"}, false};
-const Info<bool> MAIN_MMU{{System::Main, "Core", "MMU"}, false};
-const Info<bool> MAIN_PAUSE_ON_PANIC{{System::Main, "Core", "PauseOnPanic"}, false};
-const Info<int> MAIN_BB_DUMP_PORT{{System::Main, "Core", "BBDumpPort"}, -1};
-const Info<bool> MAIN_SYNC_GPU{{System::Main, "Core", "SyncGPU"}, false};
-const Info<int> MAIN_SYNC_GPU_MAX_DISTANCE{{System::Main, "Core", "SyncGpuMaxDistance"}, 200000};
-const Info<int> MAIN_SYNC_GPU_MIN_DISTANCE{{System::Main, "Core", "SyncGpuMinDistance"}, -200000};
-const Info<float> MAIN_SYNC_GPU_OVERCLOCK{{System::Main, "Core", "SyncGpuOverclock"}, 1.0f};
-const Info<bool> MAIN_FAST_DISC_SPEED{{System::Main, "Core", "FastDiscSpeed"}, false};
-const Info<bool> MAIN_LOW_DCBZ_HACK{{System::Main, "Core", "LowDCBZHack"}, false};
-const Info<bool> MAIN_FLOAT_EXCEPTIONS{{System::Main, "Core", "FloatExceptions"}, false};
-const Info<bool> MAIN_DIVIDE_BY_ZERO_EXCEPTIONS{{System::Main, "Core", "DivByZeroExceptions"},
-                                                false};
-const Info<bool> MAIN_FPRF{{System::Main, "Core", "FPRF"}, false};
-const Info<bool> MAIN_ACCURATE_NANS{{System::Main, "Core", "AccurateNaNs"}, false};
-const Info<bool> MAIN_ACCURATE_FMADDS{{System::Main, "Core", "AccurateFmadds"}, true};
-const Info<bool> MAIN_DISABLE_ICACHE{{System::Main, "Core", "DisableICache"}, false};
-const Info<float> MAIN_OVERCLOCK{{System::Main, "Core", "Overclock"}, 1.0f};
-const Info<bool> MAIN_OVERCLOCK_ENABLE{{System::Main, "Core", "OverclockEnable"}, false};
-const Info<float> MAIN_VI_OVERCLOCK{{System::Main, "Core", "VIOverclock"}, 1.0f};
-const Info<bool> MAIN_VI_OVERCLOCK_ENABLE{{System::Main, "Core", "VIOverclockEnable"}, false};
-const Info<bool> MAIN_RAM_OVERRIDE_ENABLE{{System::Main, "Core", "RAMOverrideEnable"}, false};
-const Info<u32> MAIN_MEM1_SIZE{{System::Main, "Core", "MEM1Size"}, Memory::MEM1_SIZE_RETAIL};
-const Info<u32> MAIN_MEM2_SIZE{{System::Main, "Core", "MEM2Size"}, Memory::MEM2_SIZE_RETAIL};
-const Info<std::string> MAIN_GFX_BACKEND{{System::Main, "Core", "GFXBackend"},
-                                         VideoBackendBase::GetDefaultBackendConfigName()};
-const Info<HSP::HSPDeviceType> MAIN_HSP_DEVICE{{System::Main, "Core", "HSPDevice"},
-                                               HSP::HSPDeviceType::None};
-const Info<u32> MAIN_ARAM_EXPANSION_SIZE{{System::Main, "Core", "ARAMExpansionSize"}, 0x400000};
+config_bool_t MAIN_WII_SD_CARD = CONFIG_SETTING(MAIN, "Core", "WiiSDCard", true);
+config_bool_t MAIN_WII_SD_CARD_ENABLE_FOLDER_SYNC =
+    CONFIG_SETTING(MAIN, "Core", "WiiSDCardEnableFolderSync", false);
+config_u64_t MAIN_WII_SD_CARD_FILESIZE = CONFIG_STRING(MAIN, "Core", "WiiSDCardFilesize", 0);
+config_bool_t MAIN_WII_KEYBOARD = CONFIG_SETTING(MAIN, "Core", "WiiKeyboard", false);
+config_bool_t MAIN_WIIMOTE_CONTINUOUS_SCANNING =
+    CONFIG_SETTING(MAIN, "Core", "WiimoteContinuousScanning", false);
+config_string_t MAIN_WIIMOTE_AUTO_CONNECT_ADDRESSES =
+    CONFIG_STRING(MAIN, "Core", "WiimoteAutoConnectAddresses", "");
+config_bool_t MAIN_WIIMOTE_ENABLE_SPEAKER =
+    CONFIG_SETTING(MAIN, "Core", "WiimoteEnableSpeaker", false);
+config_bool_t MAIN_MMU = CONFIG_SETTING(MAIN, "Core", "MMU", false);
+config_bool_t MAIN_PAUSE_ON_PANIC = CONFIG_SETTING(MAIN, "Core", "PauseOnPanic", false);
+config_int_t MAIN_BB_DUMP_PORT = CONFIG_SETTING(MAIN, "Core", "BBDumpPort", -1);
+config_bool_t MAIN_SYNC_GPU = CONFIG_SETTING(MAIN, "Core", "SyncGPU", false);
+config_int_t MAIN_SYNC_GPU_MAX_DISTANCE =
+    CONFIG_SETTING(MAIN, "Core", "SyncGpuMaxDistance", 200000);
+config_int_t MAIN_SYNC_GPU_MIN_DISTANCE =
+    CONFIG_SETTING(MAIN, "Core", "SyncGpuMinDistance", -200000);
+config_float_t MAIN_SYNC_GPU_OVERCLOCK = CONFIG_SETTING(MAIN, "Core", "SyncGpuOverclock", 1.0f);
+config_bool_t MAIN_FAST_DISC_SPEED = CONFIG_SETTING(MAIN, "Core", "FastDiscSpeed", false);
+config_bool_t MAIN_LOW_DCBZ_HACK = CONFIG_SETTING(MAIN, "Core", "LowDCBZHack", false);
+config_bool_t MAIN_FLOAT_EXCEPTIONS = CONFIG_SETTING(MAIN, "Core", "FloatExceptions", false);
+config_bool_t MAIN_DIVIDE_BY_ZERO_EXCEPTIONS =
+    CONFIG_SETTING(MAIN, "Core", "DivByZeroExceptions", false);
+config_bool_t MAIN_FPRF = CONFIG_SETTING(MAIN, "Core", "FPRF", false);
+config_bool_t MAIN_ACCURATE_NANS = CONFIG_SETTING(MAIN, "Core", "AccurateNaNs", false);
+config_bool_t MAIN_ACCURATE_FMADDS = CONFIG_SETTING(MAIN, "Core", "AccurateFmadds", true);
+config_bool_t MAIN_DISABLE_ICACHE = CONFIG_SETTING(MAIN, "Core", "DisableICache", false);
+config_float_t MAIN_OVERCLOCK = CONFIG_SETTING(MAIN, "Core", "Overclock", 1.0f);
+config_bool_t MAIN_OVERCLOCK_ENABLE = CONFIG_SETTING(MAIN, "Core", "OverclockEnable", false);
+config_float_t MAIN_VI_OVERCLOCK = CONFIG_SETTING(MAIN, "Core", "VIOverclock", 1.0f);
+config_bool_t MAIN_VI_OVERCLOCK_ENABLE = CONFIG_SETTING(MAIN, "Core", "VIOverclockEnable", false);
+config_bool_t MAIN_RAM_OVERRIDE_ENABLE = CONFIG_SETTING(MAIN, "Core", "RAMOverrideEnable", false);
+config_uint_t MAIN_MEM1_SIZE = CONFIG_SETTING(MAIN, "Core", "MEM1Size", Memory::MEM1_SIZE_RETAIL);
+config_uint_t MAIN_MEM2_SIZE = CONFIG_SETTING(MAIN, "Core", "MEM2Size", Memory::MEM2_SIZE_RETAIL);
+config_string_t MAIN_GFX_BACKEND =
+    CONFIG_STRING(MAIN, "Core", "GFXBackend", VideoBackendBase::GetDefaultBackendConfigName());
+config_int_t MAIN_HSP_DEVICE =
+    CONFIG_SETTING(MAIN, "Core", "HSPDevice", static_cast<int>(HSP::HSPDeviceType::None));
+config_uint_t MAIN_ARAM_EXPANSION_SIZE =
+    CONFIG_SETTING(MAIN, "Core", "ARAMExpansionSize", 0x400000);
 
-const Info<std::string> MAIN_GPU_DETERMINISM_MODE{{System::Main, "Core", "GPUDeterminismMode"},
-                                                  "auto"};
-const Info<s32> MAIN_OVERRIDE_BOOT_IOS{{System::Main, "Core", "OverrideBootIOS"}, -1};
+config_string_t MAIN_GPU_DETERMINISM_MODE =
+    CONFIG_STRING(MAIN, "Core", "GPUDeterminismMode", "auto");
+config_int_t MAIN_OVERRIDE_BOOT_IOS = CONFIG_SETTING(MAIN, "Core", "OverrideBootIOS", -1);
 
 GPUDeterminismMode GetGPUDeterminismMode()
 {
-  auto mode = Config::Get(Config::MAIN_GPU_DETERMINISM_MODE);
-  if (mode == "auto")
-    return GPUDeterminismMode::Auto;
-  if (mode == "none")
-    return GPUDeterminismMode::Disabled;
-  if (mode == "fake-completion")
-    return GPUDeterminismMode::FakeCompletion;
-
-  NOTICE_LOG(CORE, "Unknown GPU determinism mode %s", mode.c_str());
-  return GPUDeterminismMode::Auto;
+  GPUDeterminismMode mode = GPUDeterminismMode::Auto;
+  config_read_string(
+      &MAIN_GPU_DETERMINISM_MODE,
+      [](void* user, const char* value) {
+        if (!std::strcmp(value, "none"))
+          *static_cast<GPUDeterminismMode*>(user) = GPUDeterminismMode::Disabled;
+        else if (!std::strcmp(value, "fake-completion"))
+          *static_cast<GPUDeterminismMode*>(user) = GPUDeterminismMode::FakeCompletion;
+        else if (std::strcmp(value, "auto"))
+          NOTICE_LOG(CORE, "Unknown GPU determinism mode %s", value);
+      },
+      &mode);
+  return mode;
 }
 
-const Info<std::string> MAIN_PERF_MAP_DIR{{System::Main, "Core", "PerfMapDir"}, ""};
-const Info<bool> MAIN_CUSTOM_RTC_ENABLE{{System::Main, "Core", "EnableCustomRTC"}, false};
+config_string_t MAIN_PERF_MAP_DIR = CONFIG_STRING(MAIN, "Core", "PerfMapDir", "");
+config_bool_t MAIN_CUSTOM_RTC_ENABLE = CONFIG_SETTING(MAIN, "Core", "EnableCustomRTC", false);
 // Measured in seconds since the unix epoch (1.1.1970).  Default is 1.1.2000; there are 7 leap years
 // between those dates.
-const Info<u32> MAIN_CUSTOM_RTC_VALUE{{System::Main, "Core", "CustomRTCValue"},
-                                      (30 * 365 + 7) * 24 * 60 * 60};
-const Info<DiscIO::Region> MAIN_FALLBACK_REGION{{System::Main, "Core", "FallbackRegion"},
-                                                GetDefaultRegion()};
-const Info<bool> MAIN_AUTO_DISC_CHANGE{{System::Main, "Core", "AutoDiscChange"}, false};
-const Info<bool> MAIN_ALLOW_SD_WRITES{{System::Main, "Core", "WiiSDCardAllowWrites"}, true};
-const Info<bool> MAIN_ENABLE_SAVESTATES{{System::Main, "Core", "EnableSaveStates"}, false};
-const Info<bool> MAIN_REAL_WII_REMOTE_REPEAT_REPORTS{
-    {System::Main, "Core", "RealWiiRemoteRepeatReports"}, true};
-const Info<bool> MAIN_WII_WIILINK_ENABLE{{System::Main, "Core", "EnableWiiLink"}, false};
+config_uint_t MAIN_CUSTOM_RTC_VALUE =
+    CONFIG_SETTING(MAIN, "Core", "CustomRTCValue", (30 * 365 + 7) * 24 * 60 * 60);
+config_int_t MAIN_FALLBACK_REGION =
+    CONFIG_SETTING(MAIN, "Core", "FallbackRegion", static_cast<int>(GetDefaultRegion()));
+config_bool_t MAIN_AUTO_DISC_CHANGE = CONFIG_SETTING(MAIN, "Core", "AutoDiscChange", false);
+config_bool_t MAIN_ALLOW_SD_WRITES = CONFIG_SETTING(MAIN, "Core", "WiiSDCardAllowWrites", true);
+config_bool_t MAIN_ENABLE_SAVESTATES = CONFIG_SETTING(MAIN, "Core", "EnableSaveStates", false);
+config_bool_t MAIN_REAL_WII_REMOTE_REPEAT_REPORTS =
+    CONFIG_SETTING(MAIN, "Core", "RealWiiRemoteRepeatReports", true);
+config_bool_t MAIN_WII_WIILINK_ENABLE = CONFIG_SETTING(MAIN, "Core", "EnableWiiLink", false);
 
 // Empty means use the Dolphin default URL
-const Info<std::string> MAIN_WII_NUS_SHOP_URL{{System::Main, "Core", "WiiNusShopUrl"}, ""};
+config_string_t MAIN_WII_NUS_SHOP_URL = CONFIG_STRING(MAIN, "Core", "WiiNusShopUrl", "");
 
 // Main.Display
 
-const Info<bool> MAIN_RENDER_WINDOW_AUTOSIZE{{System::Main, "Display", "RenderWindowAutoSize"},
-                                             false};
+config_bool_t MAIN_RENDER_WINDOW_AUTOSIZE =
+    CONFIG_SETTING(MAIN, "Display", "RenderWindowAutoSize", false);
 
 // Main.DSP
 
-const Info<bool> MAIN_DSP_THREAD{{System::Main, "DSP", "DSPThread"}, false};
-const Info<bool> MAIN_DSP_CAPTURE_LOG{{System::Main, "DSP", "CaptureLog"}, false};
-const Info<bool> MAIN_DSP_JIT{{System::Main, "DSP", "EnableJIT"}, true};
-const Info<bool> MAIN_DUMP_UCODE{{System::Main, "DSP", "DumpUCode"}, false};
+config_bool_t MAIN_DSP_THREAD = CONFIG_SETTING(MAIN, "DSP", "DSPThread", false);
+config_bool_t MAIN_DSP_CAPTURE_LOG = CONFIG_SETTING(MAIN, "DSP", "CaptureLog", false);
+config_bool_t MAIN_DSP_JIT = CONFIG_SETTING(MAIN, "DSP", "EnableJIT", true);
+config_bool_t MAIN_DUMP_UCODE = CONFIG_SETTING(MAIN, "DSP", "DumpUCode", false);
 
 // Main.General
 
-const Info<std::string> MAIN_DUMP_PATH{{System::Main, "General", "DumpPath"}, ""};
-const Info<std::string> MAIN_LOAD_PATH{{System::Main, "General", "LoadPath"}, ""};
-const Info<std::string> MAIN_FS_PATH{{System::Main, "General", "NANDRootPath"}, ""};
-const Info<std::string> MAIN_WII_SD_CARD_IMAGE_PATH{{System::Main, "General", "WiiSDCardPath"}, ""};
-const Info<std::string> MAIN_WII_SD_CARD_SYNC_FOLDER_PATH{
-    {System::Main, "General", "WiiSDCardSyncFolder"}, ""};
-const Info<std::string> MAIN_WFS_PATH{{System::Main, "General", "WFSPath"}, ""};
-const Info<std::string> MAIN_WIRELESS_MAC{{System::Main, "General", "WirelessMac"}, ""};
-const Info<std::string> MAIN_SKYLANDERS_PATH{{System::Main, "General", "SkylandersCollectionPath"},
-                                             ""};
+config_string_t MAIN_DUMP_PATH = CONFIG_STRING(MAIN, "General", "DumpPath", "");
+config_string_t MAIN_LOAD_PATH = CONFIG_STRING(MAIN, "General", "LoadPath", "");
+config_string_t MAIN_FS_PATH = CONFIG_STRING(MAIN, "General", "NANDRootPath", "");
+config_string_t MAIN_WII_SD_CARD_IMAGE_PATH = CONFIG_STRING(MAIN, "General", "WiiSDCardPath", "");
+config_string_t MAIN_WII_SD_CARD_SYNC_FOLDER_PATH =
+    CONFIG_STRING(MAIN, "General", "WiiSDCardSyncFolder", "");
+config_string_t MAIN_WFS_PATH = CONFIG_STRING(MAIN, "General", "WFSPath", "");
+config_string_t MAIN_WIRELESS_MAC = CONFIG_STRING(MAIN, "General", "WirelessMac", "");
+config_string_t MAIN_SKYLANDERS_PATH =
+    CONFIG_STRING(MAIN, "General", "SkylandersCollectionPath", "");
 
 // Main.GBA
 
 #ifdef HAS_LIBMGBA
-const Info<std::string> MAIN_GBA_BIOS_PATH{{System::Main, "GBA", "BIOS"}, ""};
-const Info<std::string> MAIN_GBA_ROM_PATHS[5]{
-    Info<std::string>{{System::Main, "GBA", "Rom1"}, ""},
-    Info<std::string>{{System::Main, "GBA", "Rom2"}, ""},
-    Info<std::string>{{System::Main, "GBA", "Rom3"}, ""},
-    Info<std::string>{{System::Main, "GBA", "Rom4"}, ""},
-    Info<std::string>{{System::Main, "GBA", "GBPlayerRom"}, ""},
+config_string_t MAIN_GBA_BIOS_PATH = CONFIG_STRING(MAIN, "GBA", "BIOS", "");
+config_string_t MAIN_GBA_ROM_PATHS[5] = {
+    CONFIG_STRING(MAIN, "GBA", "Rom1", ""),        CONFIG_STRING(MAIN, "GBA", "Rom2", ""),
+    CONFIG_STRING(MAIN, "GBA", "Rom3", ""),        CONFIG_STRING(MAIN, "GBA", "Rom4", ""),
+    CONFIG_STRING(MAIN, "GBA", "GBPlayerRom", ""),
 };
-const Info<std::string> MAIN_GBA_SAVES_PATH{{System::Main, "GBA", "SavesPath"}, ""};
-const Info<bool> MAIN_GBA_SAVES_IN_ROM_PATH{{System::Main, "GBA", "SavesInRomPath"}, false};
+config_string_t MAIN_GBA_SAVES_PATH = CONFIG_STRING(MAIN, "GBA", "SavesPath", "");
+config_bool_t MAIN_GBA_SAVES_IN_ROM_PATH = CONFIG_SETTING(MAIN, "GBA", "SavesInRomPath", false);
 #endif
 
 // Main.Network
 
-const Info<bool> MAIN_NETWORK_SSL_DUMP_READ{{System::Main, "Network", "SSLDumpRead"}, false};
-const Info<bool> MAIN_NETWORK_SSL_DUMP_WRITE{{System::Main, "Network", "SSLDumpWrite"}, false};
-const Info<bool> MAIN_NETWORK_SSL_VERIFY_CERTIFICATES{
-    {System::Main, "Network", "SSLVerifyCertificates"}, true};
-const Info<bool> MAIN_NETWORK_SSL_DUMP_ROOT_CA{{System::Main, "Network", "SSLDumpRootCA"}, false};
-const Info<bool> MAIN_NETWORK_DUMP_BBA{{System::Main, "Network", "DumpBBA"}, false};
-const Info<bool> MAIN_NETWORK_DUMP_AS_PCAP{{System::Main, "Network", "DumpAsPCAP"}, false};
+config_bool_t MAIN_NETWORK_SSL_DUMP_READ = CONFIG_SETTING(MAIN, "Network", "SSLDumpRead", false);
+config_bool_t MAIN_NETWORK_SSL_DUMP_WRITE = CONFIG_SETTING(MAIN, "Network", "SSLDumpWrite", false);
+config_bool_t MAIN_NETWORK_SSL_VERIFY_CERTIFICATES =
+    CONFIG_SETTING(MAIN, "Network", "SSLVerifyCertificates", true);
+config_bool_t MAIN_NETWORK_SSL_DUMP_ROOT_CA =
+    CONFIG_SETTING(MAIN, "Network", "SSLDumpRootCA", false);
+config_bool_t MAIN_NETWORK_DUMP_BBA = CONFIG_SETTING(MAIN, "Network", "DumpBBA", false);
+config_bool_t MAIN_NETWORK_DUMP_AS_PCAP = CONFIG_SETTING(MAIN, "Network", "DumpAsPCAP", false);
 // Default value based on:
 //  - [RFC 1122] 4.2.3.5 TCP Connection Failures (at least 3 minutes)
 //  - https://dolp.in/pr8759 hwtest (3 minutes and 10 seconds)
-const Info<int> MAIN_NETWORK_TIMEOUT{{System::Main, "Network", "NetworkTimeout"}, 190};
+config_int_t MAIN_NETWORK_TIMEOUT = CONFIG_SETTING(MAIN, "Network", "NetworkTimeout", 190);
 
 // Main.Interface
 
-const Info<bool> MAIN_USE_PANIC_HANDLERS{{System::Main, "Interface", "UsePanicHandlers"}, true};
-const Info<bool> MAIN_ABORT_ON_PANIC_ALERT{{System::Main, "Interface", "AbortOnPanicAlert"}, false};
-const Info<bool> MAIN_LOCK_CURSOR{{System::Main, "Interface", "LockCursor"}, false};
+config_bool_t MAIN_USE_PANIC_HANDLERS = CONFIG_SETTING(MAIN, "Interface", "UsePanicHandlers", true);
+config_bool_t MAIN_ABORT_ON_PANIC_ALERT =
+    CONFIG_SETTING(MAIN, "Interface", "AbortOnPanicAlert", false);
+config_bool_t MAIN_LOCK_CURSOR = CONFIG_SETTING(MAIN, "Interface", "LockCursor", false);
 
 // Main.FifoPlayer
 
-const Info<bool> MAIN_FIFOPLAYER_LOOP_REPLAY{{System::Main, "FifoPlayer", "LoopReplay"}, true};
-const Info<bool> MAIN_FIFOPLAYER_EARLY_MEMORY_UPDATES{
-    {System::Main, "FifoPlayer", "EarlyMemoryUpdates"}, false};
+config_bool_t MAIN_FIFOPLAYER_LOOP_REPLAY = CONFIG_SETTING(MAIN, "FifoPlayer", "LoopReplay", true);
+config_bool_t MAIN_FIFOPLAYER_EARLY_MEMORY_UPDATES =
+    CONFIG_SETTING(MAIN, "FifoPlayer", "EarlyMemoryUpdates", false);
 
 // Main.Movie
 
-const Info<bool> MAIN_MOVIE_PAUSE_MOVIE{{System::Main, "Movie", "PauseMovie"}, false};
-const Info<std::string> MAIN_MOVIE_MOVIE_AUTHOR{{System::Main, "Movie", "Author"}, ""};
-const Info<bool> MAIN_MOVIE_SHOW_INPUT_DISPLAY{{System::Main, "Movie", "ShowInputDisplay"}, false};
-const Info<bool> MAIN_MOVIE_SHOW_RTC{{System::Main, "Movie", "ShowRTC"}, false};
-const Info<bool> MAIN_MOVIE_SHOW_RERECORD{{System::Main, "Movie", "ShowRerecord"}, false};
-const Info<bool> MAIN_MOVIE_SHOW_OSD{{System::Main, "Movie", "ShowMovieWindow"}, false};
+config_bool_t MAIN_MOVIE_PAUSE_MOVIE = CONFIG_SETTING(MAIN, "Movie", "PauseMovie", false);
+config_string_t MAIN_MOVIE_MOVIE_AUTHOR = CONFIG_STRING(MAIN, "Movie", "Author", "");
+config_bool_t MAIN_MOVIE_SHOW_INPUT_DISPLAY =
+    CONFIG_SETTING(MAIN, "Movie", "ShowInputDisplay", false);
+config_bool_t MAIN_MOVIE_SHOW_RTC = CONFIG_SETTING(MAIN, "Movie", "ShowRTC", false);
+config_bool_t MAIN_MOVIE_SHOW_RERECORD = CONFIG_SETTING(MAIN, "Movie", "ShowRerecord", false);
+config_bool_t MAIN_MOVIE_SHOW_OSD = CONFIG_SETTING(MAIN, "Movie", "ShowMovieWindow", false);
 
 // Main.Input
 
-const Info<bool> MAIN_INPUT_BACKGROUND_INPUT{{System::Main, "Input", "BackgroundInput"}, false};
+config_bool_t MAIN_INPUT_BACKGROUND_INPUT = CONFIG_SETTING(MAIN, "Input", "BackgroundInput", false);
 
 // Main.Debug
 
-const Info<bool> MAIN_DEBUG_JIT_OFF{{System::Main, "Debug", "JitOff"}, false};
-const Info<bool> MAIN_DEBUG_JIT_LOAD_STORE_OFF{{System::Main, "Debug", "JitLoadStoreOff"}, false};
-const Info<bool> MAIN_DEBUG_JIT_LOAD_STORE_LXZ_OFF{{System::Main, "Debug", "JitLoadStorelXzOff"},
-                                                   false};
-const Info<bool> MAIN_DEBUG_JIT_LOAD_STORE_LWZ_OFF{{System::Main, "Debug", "JitLoadStorelwzOff"},
-                                                   false};
-const Info<bool> MAIN_DEBUG_JIT_LOAD_STORE_LBZX_OFF{{System::Main, "Debug", "JitLoadStorelbzxOff"},
-                                                    false};
-const Info<bool> MAIN_DEBUG_JIT_LOAD_STORE_FLOATING_OFF{
-    {System::Main, "Debug", "JitLoadStoreFloatingOff"}, false};
-const Info<bool> MAIN_DEBUG_JIT_LOAD_STORE_PAIRED_OFF{
-    {System::Main, "Debug", "JitLoadStorePairedOff"}, false};
-const Info<bool> MAIN_DEBUG_JIT_FLOATING_POINT_OFF{{System::Main, "Debug", "JitFloatingPointOff"},
-                                                   false};
-const Info<bool> MAIN_DEBUG_JIT_INTEGER_OFF{{System::Main, "Debug", "JitIntegerOff"}, false};
-const Info<bool> MAIN_DEBUG_JIT_PAIRED_OFF{{System::Main, "Debug", "JitPairedOff"}, false};
-const Info<bool> MAIN_DEBUG_JIT_SYSTEM_REGISTERS_OFF{
-    {System::Main, "Debug", "JitSystemRegistersOff"}, false};
-const Info<bool> MAIN_DEBUG_JIT_BRANCH_OFF{{System::Main, "Debug", "JitBranchOff"}, false};
-const Info<bool> MAIN_DEBUG_JIT_REGISTER_CACHE_OFF{{System::Main, "Debug", "JitRegisterCacheOff"},
-                                                   false};
+config_bool_t MAIN_DEBUG_JIT_OFF = CONFIG_SETTING(MAIN, "Debug", "JitOff", false);
+config_bool_t MAIN_DEBUG_JIT_LOAD_STORE_OFF =
+    CONFIG_SETTING(MAIN, "Debug", "JitLoadStoreOff", false);
+config_bool_t MAIN_DEBUG_JIT_LOAD_STORE_LXZ_OFF =
+    CONFIG_SETTING(MAIN, "Debug", "JitLoadStorelXzOff", false);
+config_bool_t MAIN_DEBUG_JIT_LOAD_STORE_LWZ_OFF =
+    CONFIG_SETTING(MAIN, "Debug", "JitLoadStorelwzOff", false);
+config_bool_t MAIN_DEBUG_JIT_LOAD_STORE_LBZX_OFF =
+    CONFIG_SETTING(MAIN, "Debug", "JitLoadStorelbzxOff", false);
+config_bool_t MAIN_DEBUG_JIT_LOAD_STORE_FLOATING_OFF =
+    CONFIG_SETTING(MAIN, "Debug", "JitLoadStoreFloatingOff", false);
+config_bool_t MAIN_DEBUG_JIT_LOAD_STORE_PAIRED_OFF =
+    CONFIG_SETTING(MAIN, "Debug", "JitLoadStorePairedOff", false);
+config_bool_t MAIN_DEBUG_JIT_FLOATING_POINT_OFF =
+    CONFIG_SETTING(MAIN, "Debug", "JitFloatingPointOff", false);
+config_bool_t MAIN_DEBUG_JIT_INTEGER_OFF = CONFIG_SETTING(MAIN, "Debug", "JitIntegerOff", false);
+config_bool_t MAIN_DEBUG_JIT_PAIRED_OFF = CONFIG_SETTING(MAIN, "Debug", "JitPairedOff", false);
+config_bool_t MAIN_DEBUG_JIT_SYSTEM_REGISTERS_OFF =
+    CONFIG_SETTING(MAIN, "Debug", "JitSystemRegistersOff", false);
+config_bool_t MAIN_DEBUG_JIT_BRANCH_OFF = CONFIG_SETTING(MAIN, "Debug", "JitBranchOff", false);
+config_bool_t MAIN_DEBUG_JIT_REGISTER_CACHE_OFF =
+    CONFIG_SETTING(MAIN, "Debug", "JitRegisterCacheOff", false);
 
 // Main.BluetoothPassthrough
 
-const Info<bool> MAIN_BLUETOOTH_PASSTHROUGH_ENABLED{
-    {System::Main, "BluetoothPassthrough", "Enabled"}, false};
-const Info<int> MAIN_BLUETOOTH_PASSTHROUGH_VID{{System::Main, "BluetoothPassthrough", "VID"}, -1};
-const Info<int> MAIN_BLUETOOTH_PASSTHROUGH_PID{{System::Main, "BluetoothPassthrough", "PID"}, -1};
-const Info<std::string> MAIN_BLUETOOTH_PASSTHROUGH_LINK_KEYS{
-    {System::Main, "BluetoothPassthrough", "LinkKeys"}, ""};
+config_bool_t MAIN_BLUETOOTH_PASSTHROUGH_ENABLED =
+    CONFIG_SETTING(MAIN, "BluetoothPassthrough", "Enabled", false);
+config_int_t MAIN_BLUETOOTH_PASSTHROUGH_VID =
+    CONFIG_SETTING(MAIN, "BluetoothPassthrough", "VID", -1);
+config_int_t MAIN_BLUETOOTH_PASSTHROUGH_PID =
+    CONFIG_SETTING(MAIN, "BluetoothPassthrough", "PID", -1);
+config_string_t MAIN_BLUETOOTH_PASSTHROUGH_LINK_KEYS =
+    CONFIG_STRING(MAIN, "BluetoothPassthrough", "LinkKeys", "");
 
 // Main.USBPassthrough
 
-const Info<bool> MAIN_USB_PASSTHROUGH_DISGUISE_PLAYSTATION_AS_WII{
-    {System::Main, "USBPassthrough", "DisguisePlayStationAsWii"}, true};
-const Info<std::string> MAIN_USB_PASSTHROUGH_DEVICES{{System::Main, "USBPassthrough", "Devices"},
-                                                     ""};
+config_bool_t MAIN_USB_PASSTHROUGH_DISGUISE_PLAYSTATION_AS_WII =
+    CONFIG_SETTING(MAIN, "USBPassthrough", "DisguisePlayStationAsWii", true);
+config_string_t MAIN_USB_PASSTHROUGH_DEVICES = CONFIG_STRING(MAIN, "USBPassthrough", "Devices", "");
 
 // A hex number from begin, read as far as hex digits go, into *out; false when there is no digit
 // or it does not fit 16 bits
@@ -412,88 +421,79 @@ bool USBDeviceListHas(const char* list, const USBUtils::DeviceInfo* device)
 
 // Main.EmulatedUSBDevices
 
-const Info<bool> MAIN_EMULATE_SKYLANDER_PORTAL{
-    {System::Main, "EmulatedUSBDevices", "EmulateSkylanderPortal"}, false};
+config_bool_t MAIN_EMULATE_SKYLANDER_PORTAL =
+    CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "EmulateSkylanderPortal", false);
 
-const Info<bool> MAIN_EMULATE_INFINITY_BASE{
-    {System::Main, "EmulatedUSBDevices", "EmulateInfinityBase"}, false};
+config_bool_t MAIN_EMULATE_INFINITY_BASE =
+    CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "EmulateInfinityBase", false);
 
-const Info<bool> MAIN_EMULATE_WII_SPEAK{{System::Main, "EmulatedUSBDevices", "EmulateWiiSpeak"},
-                                        false};
+config_bool_t MAIN_EMULATE_WII_SPEAK =
+    CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "EmulateWiiSpeak", false);
 
-const Info<std::string> MAIN_WII_SPEAK_MICROPHONE{
-    {System::Main, "EmulatedUSBDevices", "WiiSpeakMicrophone"}, ""};
+config_string_t MAIN_WII_SPEAK_MICROPHONE =
+    CONFIG_STRING(MAIN, "EmulatedUSBDevices", "WiiSpeakMicrophone", "");
 
-const Info<bool> MAIN_WII_SPEAK_MUTED{{System::Main, "EmulatedUSBDevices", "WiiSpeakMuted"}, true};
-const Info<s16> MAIN_WII_SPEAK_VOLUME_MODIFIER{
-    {System::Main, "EmulatedUSBDevices", "WiiSpeakVolumeModifier"}, 0};
+config_bool_t MAIN_WII_SPEAK_MUTED =
+    CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "WiiSpeakMuted", true);
+config_int_t MAIN_WII_SPEAK_VOLUME_MODIFIER =
+    CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "WiiSpeakVolumeModifier", 0);
 
-const Info<bool> MAIN_EMULATE_LOGITECH_MIC[EMULATED_LOGITECH_MIC_COUNT]{
-    Info<bool>{{System::Main, "EmulatedUSBDevices", "EmulateLogitechMic1"}, false},
-    Info<bool>{{System::Main, "EmulatedUSBDevices", "EmulateLogitechMic2"}, false},
-    Info<bool>{{System::Main, "EmulatedUSBDevices", "EmulateLogitechMic3"}, false},
-    Info<bool>{{System::Main, "EmulatedUSBDevices", "EmulateLogitechMic4"}, false}};
-const Info<std::string> MAIN_LOGITECH_MIC_MICROPHONE[EMULATED_LOGITECH_MIC_COUNT]{
-    Info<std::string>{{System::Main, "EmulatedUSBDevices", "LogitechMic1Microphone"}, ""},
-    Info<std::string>{{System::Main, "EmulatedUSBDevices", "LogitechMic2Microphone"}, ""},
-    Info<std::string>{{System::Main, "EmulatedUSBDevices", "LogitechMic3Microphone"}, ""},
-    Info<std::string>{{System::Main, "EmulatedUSBDevices", "LogitechMic4Microphone"}, ""}};
-const Info<bool> MAIN_LOGITECH_MIC_MUTED[EMULATED_LOGITECH_MIC_COUNT]{
-    Info<bool>{{System::Main, "EmulatedUSBDevices", "LogitechMic1Muted"}, false},
-    Info<bool>{{System::Main, "EmulatedUSBDevices", "LogitechMic2Muted"}, false},
-    Info<bool>{{System::Main, "EmulatedUSBDevices", "LogitechMic3Muted"}, false},
-    Info<bool>{{System::Main, "EmulatedUSBDevices", "LogitechMic4Muted"}, false}};
-const Info<s16> MAIN_LOGITECH_MIC_VOLUME_MODIFIER[EMULATED_LOGITECH_MIC_COUNT]{
-    Info<s16>{{System::Main, "EmulatedUSBDevices", "LogitechMic1VolumeModifier"}, 0},
-    Info<s16>{{System::Main, "EmulatedUSBDevices", "LogitechMic2VolumeModifier"}, 0},
-    Info<s16>{{System::Main, "EmulatedUSBDevices", "LogitechMic3VolumeModifier"}, 0},
-    Info<s16>{{System::Main, "EmulatedUSBDevices", "LogitechMic4VolumeModifier"}, 0}};
+config_bool_t MAIN_EMULATE_LOGITECH_MIC[EMULATED_LOGITECH_MIC_COUNT] = {
+    CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "EmulateLogitechMic1", false),
+    CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "EmulateLogitechMic2", false),
+    CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "EmulateLogitechMic3", false),
+    CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "EmulateLogitechMic4", false),
+};
+config_string_t MAIN_LOGITECH_MIC_MICROPHONE[EMULATED_LOGITECH_MIC_COUNT] = {
+    CONFIG_STRING(MAIN, "EmulatedUSBDevices", "LogitechMic1Microphone", ""),
+    CONFIG_STRING(MAIN, "EmulatedUSBDevices", "LogitechMic2Microphone", ""),
+    CONFIG_STRING(MAIN, "EmulatedUSBDevices", "LogitechMic3Microphone", ""),
+    CONFIG_STRING(MAIN, "EmulatedUSBDevices", "LogitechMic4Microphone", ""),
+};
+config_bool_t MAIN_LOGITECH_MIC_MUTED[EMULATED_LOGITECH_MIC_COUNT] = {
+    CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "LogitechMic1Muted", false),
+    CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "LogitechMic2Muted", false),
+    CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "LogitechMic3Muted", false),
+    CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "LogitechMic4Muted", false),
+};
+config_int_t MAIN_LOGITECH_MIC_VOLUME_MODIFIER[EMULATED_LOGITECH_MIC_COUNT] = {
+    CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "LogitechMic1VolumeModifier", 0),
+    CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "LogitechMic2VolumeModifier", 0),
+    CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "LogitechMic3VolumeModifier", 0),
+    CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "LogitechMic4VolumeModifier", 0),
+};
 
-static std::string GetDefaultTriforceIPRedirections()
-{
+static constexpr const char* DEFAULT_TRIFORCE_IP_REDIRECTIONS =
 #if defined(ANDROID)
-  return "0.0.0.0/0=127.0.0.1";
+    "0.0.0.0/0=127.0.0.1";
 #else
-  constexpr std::string_view entries[] = {
+    // Mario Kart Arcade GP 1 + 2
+    // This config allows for 4x Multicabinet on the same PC.
+    "192.168.29.150:5000-5008=127.0.0.1:5000-5008 MarioKart Seat #1 Static,"
+    "192.168.29.151:5000-5008=127.0.0.1:5010-5018 MarioKart Seat #2 Static,"
+    "192.168.29.152:5000-5008=127.0.0.1:5020-5028 MarioKart Seat #3 Static,"
+    "192.168.29.153:5000-5008=127.0.0.1:5030-5038 MarioKart Seat #4 Static,"
+    // Ephemeral ports are constrained to differentiate incoming connections.
+    "192.168.29.150=127.0.0.1:50000-50999 MarioKart Seat #1 Ephemeral,"
+    "192.168.29.151=127.0.0.1:51000-51999 MarioKart Seat #2 Ephemeral,"
+    "192.168.29.152=127.0.0.1:52000-52999 MarioKart Seat #3 Ephemeral,"
+    "192.168.29.153=127.0.0.1:53000-53999 MarioKart Seat #4 Ephemeral,"
+    // The cameras.
+    "192.168.29.104-107=127.0.0.1 MarioKart namcam2,"
 
-      // Mario Kart Arcade GP 1 + 2
-      // This config allows for 4x Multicabinet on the same PC.
-      "192.168.29.150:5000-5008=127.0.0.1:5000-5008 MarioKart Seat #1 Static",
-      "192.168.29.151:5000-5008=127.0.0.1:5010-5018 MarioKart Seat #2 Static",
-      "192.168.29.152:5000-5008=127.0.0.1:5020-5028 MarioKart Seat #3 Static",
-      "192.168.29.153:5000-5008=127.0.0.1:5030-5038 MarioKart Seat #4 Static",
-      // Ephemeral ports are constrained to differentiate incoming connections.
-      "192.168.29.150=127.0.0.1:50000-50999 MarioKart Seat #1 Ephemeral",
-      "192.168.29.151=127.0.0.1:51000-51999 MarioKart Seat #2 Ephemeral",
-      "192.168.29.152=127.0.0.1:52000-52999 MarioKart Seat #3 Ephemeral",
-      "192.168.29.153=127.0.0.1:53000-53999 MarioKart Seat #4 Ephemeral",
-      // The cameras.
-      "192.168.29.104-107=127.0.0.1 MarioKart namcam2",
+    // CyCraft Connect IP
+    "192.168.11.0/24=127.0.0.1 CyCraft,"
 
-      // CyCraft Connect IP
-      "192.168.11.0/24=127.0.0.1 CyCraft",
+    // The Key of Avalon
+    // This config isn't usable as-is. It's just here for reference.
+    "192.168.13.0/24=127.0.0.1 The Key of Avalon,"
 
-      // The Key of Avalon
-      // This config isn't usable as-is. It's just here for reference.
-      "192.168.13.0/24=127.0.0.1 The Key of Avalon",
-
-      // Sega ALL.Net
-      "192.168.150.0/24=127.0.0.1 ALL.Net",
-  };
-
-  std::string joined;
-  for (const std::string_view entry : entries)
-  {
-    if (!joined.empty())
-      joined += ',';
-    joined += entry;
-  }
-  return joined;
+    // Sega ALL.Net
+    "192.168.150.0/24=127.0.0.1 ALL.Net";
 #endif
-}
 
-const Info<std::string> MAIN_TRIFORCE_IP_REDIRECTIONS{
-    {System::Main, "Core", "TriforceIPRedirections"}, GetDefaultTriforceIPRedirections()};
+config_string_t MAIN_TRIFORCE_IP_REDIRECTIONS =
+    CONFIG_STRING(MAIN, "Core", "TriforceIPRedirections", DEFAULT_TRIFORCE_IP_REDIRECTIONS);
 
 // Main.WiimoteAudioRouting
 
@@ -512,7 +512,8 @@ DiscIO::Region ToGameCubeRegion(DiscIO::Region region)
 const char* GetDirectoryForRegion(DiscIO::Region region, RegionDirectoryStyle style)
 {
   if (region == DiscIO::Region::Unknown)
-    region = ToGameCubeRegion(Config::Get(Config::MAIN_FALLBACK_REGION));
+    region = ToGameCubeRegion(
+        static_cast<DiscIO::Region>(config_get_int(&Config::MAIN_FALLBACK_REGION)));
 
   switch (region)
   {
@@ -549,9 +550,18 @@ std::string GetBootROMPath(const std::string& region_directory)
   return path;
 }
 
+static std::string GetText(const config_string_t* setting)
+{
+  std::string text;
+  config_read_string(
+      setting, [](void* user, const char* value) { *static_cast<std::string*>(user) = value; },
+      &text);
+  return text;
+}
+
 std::string GetMemcardPath(ExpansionInterface::Slot slot, DiscIO::Region region, u16 size_mb)
 {
-  return GetMemcardPath(Config::Get(GetInfoForMemcardPath(slot)), slot, region, size_mb);
+  return GetMemcardPath(GetText(GetInfoForMemcardPath(slot)), slot, region, size_mb);
 }
 
 std::string GetMemcardPath(std::string configured_filename, ExpansionInterface::Slot slot,
@@ -617,7 +627,7 @@ std::string GetMemcardPath(std::string configured_filename, ExpansionInterface::
 
 std::string GetGCIFolderPath(ExpansionInterface::Slot slot, DiscIO::Region region)
 {
-  return GetGCIFolderPath(Config::Get(GetInfoForGCIPath(slot)), slot, region);
+  return GetGCIFolderPath(GetText(GetInfoForGCIPath(slot)), slot, region);
 }
 
 std::string GetGCIFolderPath(std::string configured_folder, ExpansionInterface::Slot slot,
@@ -675,7 +685,7 @@ std::string GetGCIFolderPath(std::string configured_folder, ExpansionInterface::
 
 bool AreCheatsEnabled()
 {
-  return Config::Get(::Config::MAIN_ENABLE_CHEATS);
+  return config_get_bool(&::Config::MAIN_ENABLE_CHEATS);
 }
 
 }  // namespace Config

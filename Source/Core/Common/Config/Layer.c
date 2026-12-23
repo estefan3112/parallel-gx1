@@ -1,7 +1,7 @@
 /* Copyright 2016 Dolphin Emulator Project
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#include "Common/Config/ConfigC.h"
+#include "Common/Config/Config.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -318,11 +318,6 @@ bool common_config_layer_set(config_layer_t *layer, int system, const char *sect
    free(section_copy);
    free(key_copy);
    return result;
-}
-
-void common_config_layer_mark_dirty(config_layer_t *layer)
-{
-   retro_atomic_store_release_int(&layer->is_dirty, 1);
 }
 
 void common_config_layer_load(config_layer_t *layer)

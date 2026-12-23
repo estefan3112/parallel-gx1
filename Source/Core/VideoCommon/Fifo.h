@@ -100,7 +100,7 @@ typedef struct fifo_manager
   retro_atomic_int_t sync_wakeup;
   retro_eventcount_t sync_wakeup_wake;
 
-  Config::ConfigChangedCallbackID config_callback_id;
+  size_t config_callback_id = COMMON_CONFIG_NO_CALLBACK;
   bool config_sync_gpu;
   int config_sync_gpu_max_distance;
   int config_sync_gpu_min_distance;

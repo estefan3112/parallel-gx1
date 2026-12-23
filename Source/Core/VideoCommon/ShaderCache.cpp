@@ -4,6 +4,7 @@
 #include "VideoCommon/ShaderCache.h"
 
 #include <cinttypes>
+#include <cstring>
 #include <stdlib.h>
 #include <string.h>
 #include <type_traits>

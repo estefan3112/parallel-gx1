@@ -17,8 +17,8 @@ retro_atomic_int_t s_should_run_callbacks;
 
 struct Callback
 {
-  CPUThreadConfigCallback::ConfigChangedCallbackID id;
-  Config::ConfigChangedCallback func;
+  size_t id;
+  void (*func)(void* user);
   void* user;
 };
 // the CPU thread's callbacks, in the order they were added
@@ -54,13 +54,12 @@ void OnConfigChanged(void*)
 
 namespace CPUThreadConfigCallback
 {
-ConfigChangedCallbackID AddConfigChangedCallback(Config::ConfigChangedCallback func, void* user)
+size_t AddConfigChangedCallback(void (*func)(void* user), void* user)
 {
-  [[maybe_unused]] static auto s_config_changed_callback_id =
-      Config::AddConfigChangedCallback(&OnConfigChanged, nullptr);
+  [[maybe_unused]] static const size_t s_config_changed_callback_id =
+      common_config_add_callback(&OnConfigChanged, nullptr);
 
-  const ConfigChangedCallbackID callback_id{s_next_callback_id};
-  ++s_next_callback_id;
+  const size_t callback_id = s_next_callback_id++;
   // More live callbacks than MAX_CALLBACKS: a leak in the caller, not a load to grow for.
   if (s_num_callbacks == MAX_CALLBACKS)
     std::abort();
@@ -68,7 +67,7 @@ ConfigChangedCallbackID AddConfigChangedCallback(Config::ConfigChangedCallback f
   return callback_id;
 }
 
-void RemoveConfigChangedCallback(ConfigChangedCallbackID callback_id)
+void RemoveConfigChangedCallback(size_t callback_id)
 {
   for (size_t i = 0; i < s_num_callbacks; i++)
   {

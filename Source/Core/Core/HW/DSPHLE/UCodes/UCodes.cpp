@@ -111,7 +111,7 @@ void UCodeInterface::PrepareBootUCode(u32 mail)
     }
     const u32 ector_crc = common_hash_ector(pointer, m_next_ucode.iram_size);
 
-    if (Config::Get(Config::MAIN_DUMP_UCODE))
+    if (config_get_bool(&Config::MAIN_DUMP_UCODE))
       DumpDSPCode(pointer, m_next_ucode.iram_size, ector_crc);
 
     DEBUG_LOG(DSPHLE, "PrepareBootUCode %#010x", ector_crc);

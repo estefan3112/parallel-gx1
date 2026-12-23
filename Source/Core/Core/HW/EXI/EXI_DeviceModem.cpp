@@ -3,6 +3,7 @@
 
 #include "Core/HW/EXI/EXI_DeviceModem.h"
 
+#include <cstdlib>
 #include <cstring>
 
 #ifdef _WIN32
@@ -34,10 +35,13 @@ CEXIModem::CEXIModem(Core::System& system, ModemDeviceType type)
   switch (type)
   {
   case ModemDeviceType::TAPSERVER:
-    m_network_interface = new TAPServerNetworkInterface(
-        this, Config::Get(Config::MAIN_MODEM_TAPSERVER_DESTINATION).c_str());
+  {
+    char* const destination = config_get_string(&Config::MAIN_MODEM_TAPSERVER_DESTINATION);
+    m_network_interface = new TAPServerNetworkInterface(this, destination);
+    std::free(destination);
     INFO_LOG(SP1, "Created tapserver physical network interface.");
     break;
+  }
   }
 
   m_regs[Register::DEVICE_TYPE] = 0x02;

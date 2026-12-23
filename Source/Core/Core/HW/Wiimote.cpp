@@ -29,7 +29,7 @@
 namespace WiimoteCommon
 {
 static retro_atomic_int_t s_wiimote_sources[MAX_BBMOTES]; /* WiimoteSource values */
-static Config::ConfigChangedCallbackID s_config_callback_id;
+static size_t s_config_callback_id = COMMON_CONFIG_NO_CALLBACK;
 
 // The sources the emulated Bluetooth device is still to be told of, one bit each, and the one job
 // the CPU thread tells it from: queued at most once at a time, the frontend not waiting on it.
@@ -88,7 +88,8 @@ void OnSourceChanged(unsigned int index, WiimoteSource source)
 void RefreshConfig()
 {
   for (int i = 0; i < MAX_BBMOTES; ++i)
-    OnSourceChanged(i, Config::Get(Config::GetInfoForWiimoteSource(i)));
+    OnSourceChanged(i,
+                    static_cast<WiimoteSource>(config_get_int(Config::GetInfoForWiimoteSource(i))));
 }
 
 }  // namespace
@@ -150,10 +151,10 @@ void Shutdown()
 
   WiimoteReal::Stop();
 
-  if (WiimoteCommon::s_config_callback_id.IsSet())
+  if (WiimoteCommon::s_config_callback_id != COMMON_CONFIG_NO_CALLBACK)
   {
-    Config::RemoveConfigChangedCallback(WiimoteCommon::s_config_callback_id);
-    WiimoteCommon::s_config_callback_id = {};
+    common_config_remove_callback(WiimoteCommon::s_config_callback_id);
+    WiimoteCommon::s_config_callback_id = COMMON_CONFIG_NO_CALLBACK;
   }
 }
 
@@ -169,9 +170,9 @@ void Initialize(InitializeMode init_mode)
 
   LoadConfig();
 
-  if (!WiimoteCommon::s_config_callback_id.IsSet())
+  if (WiimoteCommon::s_config_callback_id == COMMON_CONFIG_NO_CALLBACK)
     WiimoteCommon::s_config_callback_id =
-        Config::AddConfigChangedCallback([](void*) { WiimoteCommon::RefreshConfig(); }, nullptr);
+        common_config_add_callback([](void*) { WiimoteCommon::RefreshConfig(); }, nullptr);
   // a job the last game's CPU thread dropped at shutdown is not queued
   retro_atomic_store_release_int(&WiimoteCommon::s_update_job_queued, 0);
   retro_atomic_store_release_int(&WiimoteCommon::s_sources_to_update, 0);

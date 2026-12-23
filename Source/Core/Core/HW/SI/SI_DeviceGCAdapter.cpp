@@ -22,7 +22,7 @@ CSIDevice_GCAdapter::CSIDevice_GCAdapter(Core::System& system, SIDevices device,
   gc_adapter_reset_device_type(m_device_number);
 
   if (m_device_number < 4)
-    m_simulate_konga = Config::Get(Config::GetInfoForSimulateKonga(m_device_number));
+    m_simulate_konga = config_get_bool(Config::GetInfoForSimulateKonga(m_device_number));
 }
 
 GCPadStatus CSIDevice_GCAdapter::GetPadStatus()

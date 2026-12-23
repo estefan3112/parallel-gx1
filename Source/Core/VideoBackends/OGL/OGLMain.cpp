@@ -64,7 +64,7 @@ Make AA apply instantly during gameplay if possible
 
 namespace OGL
 {
-std::string VideoBackend::GetConfigName() const
+const char* VideoBackend::GetConfigName() const
 {
   return CONFIG_NAME;
 }

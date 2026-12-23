@@ -9,12 +9,12 @@ enum class WiimoteSource;
 
 namespace Config
 {
-extern const Info<WiimoteSource> WIIMOTE_1_SOURCE;
-extern const Info<WiimoteSource> WIIMOTE_2_SOURCE;
-extern const Info<WiimoteSource> WIIMOTE_3_SOURCE;
-extern const Info<WiimoteSource> WIIMOTE_4_SOURCE;
-extern const Info<WiimoteSource> WIIMOTE_BB_SOURCE;
+extern config_int_t WIIMOTE_1_SOURCE;
+extern config_int_t WIIMOTE_2_SOURCE;
+extern config_int_t WIIMOTE_3_SOURCE;
+extern config_int_t WIIMOTE_4_SOURCE;
+extern config_int_t WIIMOTE_BB_SOURCE;
 
-const Info<WiimoteSource>& GetInfoForWiimoteSource(int index);
+config_int_t* GetInfoForWiimoteSource(int index);
 
 }  // namespace Config

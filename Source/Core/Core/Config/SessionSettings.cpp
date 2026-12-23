@@ -8,12 +8,13 @@
 namespace Config
 {
 // Runs before the core's init, so it asks for the detection itself
-const Info<bool> SESSION_USE_FMA{{System::Session, "Core", "UseFMA"},
-                                 (common_cpu_detect(), cpu_info.bFMA)};
-const Info<bool> SESSION_LOAD_IPL_DUMP{{System::Session, "Core", "LoadIPLDump"}, true};
-const Info<bool> SESSION_GCI_FOLDER_CURRENT_GAME_ONLY{
-    {System::Session, "Core", "GCIFolderCurrentGameOnly"}, false};
-const Info<bool> SESSION_SAVE_DATA_WRITABLE{{System::Session, "Core", "SaveDataWritable"}, true};
-const Info<bool> SESSION_SHOULD_FAKE_ERROR_001{{System::Session, "Core", "ShouldFakeError001"},
-                                               false};
+config_bool_t SESSION_USE_FMA =
+    CONFIG_SETTING(SESSION, "Core", "UseFMA", (common_cpu_detect(), cpu_info.bFMA));
+config_bool_t SESSION_LOAD_IPL_DUMP = CONFIG_SETTING(SESSION, "Core", "LoadIPLDump", true);
+config_bool_t SESSION_GCI_FOLDER_CURRENT_GAME_ONLY =
+    CONFIG_SETTING(SESSION, "Core", "GCIFolderCurrentGameOnly", false);
+config_bool_t SESSION_SAVE_DATA_WRITABLE =
+    CONFIG_SETTING(SESSION, "Core", "SaveDataWritable", true);
+config_bool_t SESSION_SHOULD_FAKE_ERROR_001 =
+    CONFIG_SETTING(SESSION, "Core", "ShouldFakeError001", false);
 }  // namespace Config

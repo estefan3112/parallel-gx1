@@ -229,7 +229,7 @@ bool MemoryCard::WriteChanges(RFILE* file, bool whole)
 
 void MemoryCard::FlushThread()
 {
-  if (!Config::Get(Config::SESSION_SAVE_DATA_WRITABLE))
+  if (!config_get_bool(&Config::SESSION_SAVE_DATA_WRITABLE))
   {
     return;
   }

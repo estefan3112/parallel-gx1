@@ -46,7 +46,7 @@ void vi_construct(video_interface_t* vi, Core::System* system)
 
 void vi_destroy(video_interface_t* vi)
 {
-  Config::RemoveConfigChangedCallback(vi->config_changed_callback_id);
+  common_config_remove_callback(vi->config_changed_callback_id);
 }
 
 static const u32 CLOCK_FREQUENCIES[2] = {
@@ -170,7 +170,7 @@ void vi_preset(video_interface_t* vi, bool _bNTSC)
   vi->clock = DiscIO::IsNTSC(region);
 
   // Say component cable is plugged
-  vi->dtv_status.component_plugged = Config::Get(Config::SYSCONF_PROGRESSIVE_SCAN);
+  vi->dtv_status.component_plugged = config_get_bool(&Config::SYSCONF_PROGRESSIVE_SCAN);
 
   // Triforce IPL requires the DTV NTSC-J flag to be set.
   vi->dtv_status.ntsc_j = vi->system->IsTriforce() || region == DiscIO::Region::NTSC_J;
@@ -197,18 +197,19 @@ void vi_init(video_interface_t* vi)
 {
   vi_preset(vi, true);
 
-  vi->config_changed_callback_id = Config::AddConfigChangedCallback(vi_config_changed, vi);
+  vi->config_changed_callback_id = common_config_add_callback(vi_config_changed, vi);
   vi_refresh_config(vi);
 }
 
 static void vi_refresh_config(video_interface_t* vi)
 {
-  vi->config_early_xfb_output = Config::Get(Config::GFX_HACK_EARLY_XFB_OUTPUT);
-  vi->config_force_progressive = Config::Get(Config::GFX_HACK_FORCE_PROGRESSIVE);
-  vi->config_background_input = Config::Get(Config::MAIN_INPUT_BACKGROUND_INPUT);
-  vi->config_lock_cursor = Config::Get(Config::MAIN_LOCK_CURSOR);
-  vi->config_vi_oc_factor =
-      Config::Get(Config::MAIN_VI_OVERCLOCK_ENABLE) ? Config::Get(Config::MAIN_VI_OVERCLOCK) : 1.0f;
+  vi->config_early_xfb_output = config_get_bool(&Config::GFX_HACK_EARLY_XFB_OUTPUT);
+  vi->config_force_progressive = config_get_bool(&Config::GFX_HACK_FORCE_PROGRESSIVE);
+  vi->config_background_input = config_get_bool(&Config::MAIN_INPUT_BACKGROUND_INPUT);
+  vi->config_lock_cursor = config_get_bool(&Config::MAIN_LOCK_CURSOR);
+  vi->config_vi_oc_factor = config_get_bool(&Config::MAIN_VI_OVERCLOCK_ENABLE) ?
+                                config_get_float(&Config::MAIN_VI_OVERCLOCK) :
+                                1.0f;
   vi_update_refresh_rate(vi);
 }
 

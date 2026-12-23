@@ -7,24 +7,24 @@
 
 namespace Config
 {
-const Info<WiimoteSource> WIIMOTE_1_SOURCE{{System::WiiPad, "Wiimote1", "Source"},
-                                           WiimoteSource::Emulated};
-const Info<WiimoteSource> WIIMOTE_2_SOURCE{{System::WiiPad, "Wiimote2", "Source"},
-                                           WiimoteSource::None};
-const Info<WiimoteSource> WIIMOTE_3_SOURCE{{System::WiiPad, "Wiimote3", "Source"},
-                                           WiimoteSource::None};
-const Info<WiimoteSource> WIIMOTE_4_SOURCE{{System::WiiPad, "Wiimote4", "Source"},
-                                           WiimoteSource::None};
-const Info<WiimoteSource> WIIMOTE_BB_SOURCE{{System::WiiPad, "BalanceBoard", "Source"},
-                                            WiimoteSource::None};
+config_int_t WIIMOTE_1_SOURCE =
+    CONFIG_SETTING(WIIPAD, "Wiimote1", "Source", static_cast<int>(WiimoteSource::Emulated));
+config_int_t WIIMOTE_2_SOURCE =
+    CONFIG_SETTING(WIIPAD, "Wiimote2", "Source", static_cast<int>(WiimoteSource::None));
+config_int_t WIIMOTE_3_SOURCE =
+    CONFIG_SETTING(WIIPAD, "Wiimote3", "Source", static_cast<int>(WiimoteSource::None));
+config_int_t WIIMOTE_4_SOURCE =
+    CONFIG_SETTING(WIIPAD, "Wiimote4", "Source", static_cast<int>(WiimoteSource::None));
+config_int_t WIIMOTE_BB_SOURCE =
+    CONFIG_SETTING(WIIPAD, "BalanceBoard", "Source", static_cast<int>(WiimoteSource::None));
 
-const Info<WiimoteSource>& GetInfoForWiimoteSource(int index)
+config_int_t* GetInfoForWiimoteSource(int index)
 {
-  static const Info<WiimoteSource>* const infos[5]{
+  static config_int_t* const infos[5]{
       &WIIMOTE_1_SOURCE, &WIIMOTE_2_SOURCE,  &WIIMOTE_3_SOURCE,
       &WIIMOTE_4_SOURCE, &WIIMOTE_BB_SOURCE,
   };
-  return *infos[index];
+  return infos[index];
 }
 
 }  // namespace Config

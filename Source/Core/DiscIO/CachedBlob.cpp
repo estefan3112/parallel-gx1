@@ -4,6 +4,7 @@
 #include "DiscIO/CachedBlob.h"
 
 #include <cinttypes>
+#include <cstring>
 
 #include <retro_atomic.h>
 #include <rthreads/rthreads.h>

@@ -239,7 +239,9 @@ bool Core::Start(u64 gc_ticks)
 bool Core::StartCore(u64 gc_ticks, VFile** rom_out)
 {
   VFile* rom = nullptr;
-  m_rom_path = Config::Get(Config::MAIN_GBA_ROM_PATHS[m_device_number]);
+  config_read_string(
+      &Config::MAIN_GBA_ROM_PATHS[m_device_number],
+      [](void* user, const char* value) { *static_cast<std::string*>(user) = value; }, &m_rom_path);
   if (!m_rom_path.empty())
   {
     rom = OpenROM(m_rom_path.c_str());
@@ -787,7 +789,7 @@ std::string Core::GetSavePath(std::string_view rom_path, int device_number)
   std::string save_path(rom_path.substr(0, rom_path.find_last_of('.')));
   save_path += ".srm";
 
-  if (!Config::Get(Config::MAIN_GBA_SAVES_IN_ROM_PATH))
+  if (!config_get_bool(&Config::MAIN_GBA_SAVES_IN_ROM_PATH))
   {
     save_path = std::string(common_file_user_path(D_GBASAVES_IDX)) +
                 save_path.substr(save_path.find_last_of("\\/") + 1);

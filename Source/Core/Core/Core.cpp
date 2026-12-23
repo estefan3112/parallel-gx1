@@ -370,7 +370,7 @@ static void EmuThreadTeardown(EmuThreadStages* stages)
     HLE::Clear();
     ResetNetworkLogger();
   }
-  if (stages->sd_sync && Config::Get(Config::MAIN_ALLOW_SD_WRITES))
+  if (stages->sd_sync && config_get_bool(&Config::MAIN_ALLOW_SD_WRITES))
   {
     const bool sync_ok = common_fatfs_sync_sd_image_to_folder();
     if (!sync_ok)
@@ -479,12 +479,12 @@ void EmuThread(Core::System& system, BootParameters* boot)
 
   BootSessionData boot_session_data = std::move(boot->boot_session_data);
 
-  bool sync_sd_folder = system.IsWii() && Config::Get(Config::MAIN_WII_SD_CARD) &&
-                        Config::Get(Config::MAIN_WII_SD_CARD_ENABLE_FOLDER_SYNC);
+  bool sync_sd_folder = system.IsWii() && config_get_bool(&Config::MAIN_WII_SD_CARD) &&
+                        config_get_bool(&Config::MAIN_WII_SD_CARD_ENABLE_FOLDER_SYNC);
   if (sync_sd_folder)
   {
     sync_sd_folder =
-        common_fatfs_sync_sd_folder_to_image(Config::Get(Config::MAIN_WII_SD_CARD_FILESIZE));
+        common_fatfs_sync_sd_folder_to_image(config_get_u64(&Config::MAIN_WII_SD_CARD_FILESIZE));
   }
 
   emu.stages.sd_sync = sync_sd_folder;
@@ -498,12 +498,14 @@ void EmuThread(Core::System& system, BootParameters* boot)
   emu.stages.gpu_loop = InitializeVideoThreads(system);
 
   if (cpu_info.HTT)
-    Config::SetBaseOrCurrent(Config::MAIN_DSP_THREAD, cpu_info.num_cores > 4);
+    config_set_bool(config_base_or_current(&Config::MAIN_DSP_THREAD.at), &Config::MAIN_DSP_THREAD,
+                    cpu_info.num_cores > 4);
   else
-    Config::SetBaseOrCurrent(Config::MAIN_DSP_THREAD, cpu_info.num_cores > 2);
+    config_set_bool(config_base_or_current(&Config::MAIN_DSP_THREAD.at), &Config::MAIN_DSP_THREAD,
+                    cpu_info.num_cores > 2);
 
   if (!dsp_emu_initialize(system.GetDSP().dsp_emulator, system.IsWii(),
-                          Config::Get(Config::MAIN_DSP_THREAD)))
+                          config_get_bool(&Config::MAIN_DSP_THREAD)))
   {
     PanicAlert("Failed to initialize DSP emulation!");
     delete boot;
@@ -536,7 +538,8 @@ void EmuThread(Core::System& system, BootParameters* boot)
   fifo_prepare(&system.GetFifo());
 
   // Setup our core
-  if (Config::Get(Config::MAIN_CPU_CORE) != PowerPC::CPUCore::Interpreter)
+  if (static_cast<PowerPC::CPUCore>(config_get_int(&Config::MAIN_CPU_CORE)) !=
+      PowerPC::CPUCore::Interpreter)
   {
     ppc_set_mode(system.GetPowerPC(), PowerPC::CoreMode::JIT);
   }

@@ -6,6 +6,7 @@
 #include <retro_miscellaneous.h>
 
 #include <cmath>
+#include <cstring>
 #include <memory>
 
 #include "Common/CommonTypes.h"

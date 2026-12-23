@@ -40,11 +40,11 @@ public:
 private:
   s16 GetVolumeModifier() const override
   {
-    return Config::Get(Config::MAIN_WII_SPEAK_VOLUME_MODIFIER);
+    return config_get_s16(&Config::MAIN_WII_SPEAK_VOLUME_MODIFIER);
   }
   bool AreSamplesByteSwapped() const override { return true; }
 
-  bool IsMicrophoneMuted() const override { return Config::Get(Config::MAIN_WII_SPEAK_MUTED); }
+  bool IsMicrophoneMuted() const override { return config_get_bool(&Config::MAIN_WII_SPEAK_MUTED); }
   u32 GetStreamSize() const override { return BUFF_SIZE_SAMPLES * 500; }
 };
 }  // namespace

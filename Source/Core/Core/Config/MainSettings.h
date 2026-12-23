@@ -41,83 +41,83 @@ namespace Config
 {
 // Main.Core
 
-extern const Info<bool> MAIN_SKIP_IPL;
-extern const Info<PowerPC::CPUCore> MAIN_CPU_CORE;
-extern const Info<bool> MAIN_JIT_FOLLOW_BRANCH;
-extern const Info<bool> MAIN_FASTMEM;
-extern const Info<bool> MAIN_PAGE_TABLE_FASTMEM;
-extern const Info<bool> MAIN_FASTMEM_ARENA;
-extern const Info<bool> MAIN_LARGE_ENTRY_POINTS_MAP;
-extern const Info<bool> MAIN_ACCURATE_CPU_CACHE;
+extern config_bool_t MAIN_SKIP_IPL;
+extern config_int_t MAIN_CPU_CORE;
+extern config_bool_t MAIN_JIT_FOLLOW_BRANCH;
+extern config_bool_t MAIN_FASTMEM;
+extern config_bool_t MAIN_PAGE_TABLE_FASTMEM;
+extern config_bool_t MAIN_FASTMEM_ARENA;
+extern config_bool_t MAIN_LARGE_ENTRY_POINTS_MAP;
+extern config_bool_t MAIN_ACCURATE_CPU_CACHE;
 // Should really be in the DSP section, but we're kind of stuck with bad decisions made in the past.
-extern const Info<bool> MAIN_DSP_HLE;
-extern const Info<bool> MAIN_CPU_THREAD;
-extern const Info<bool> MAIN_LOAD_GAME_INTO_MEMORY;
-extern const Info<bool> MAIN_SYNC_ON_SKIP_IDLE;
-extern const Info<std::string> MAIN_DEFAULT_ISO;
-extern const Info<bool> MAIN_ENABLE_CHEATS;
-extern const Info<int> MAIN_GC_LANGUAGE;
-extern const Info<bool> MAIN_OVERRIDE_REGION_SETTINGS;
-extern const Info<std::string> MAIN_MEMCARD_A_PATH;
-extern const Info<std::string> MAIN_MEMCARD_B_PATH;
-const Info<std::string>& GetInfoForMemcardPath(ExpansionInterface::Slot slot);
-extern const Info<std::string> MAIN_AGP_CART_A_PATH;
-extern const Info<std::string> MAIN_AGP_CART_B_PATH;
-const Info<std::string>& GetInfoForAGPCartPath(ExpansionInterface::Slot slot);
-extern const Info<std::string> MAIN_GCI_FOLDER_A_PATH;
-extern const Info<std::string> MAIN_GCI_FOLDER_B_PATH;
-const Info<std::string>& GetInfoForGCIPath(ExpansionInterface::Slot slot);
-extern const Info<std::string> MAIN_GCI_FOLDER_A_PATH_OVERRIDE;
-extern const Info<std::string> MAIN_GCI_FOLDER_B_PATH_OVERRIDE;
-const Info<std::string>& GetInfoForGCIPathOverride(ExpansionInterface::Slot slot);
-extern const Info<int> MAIN_MEMORY_CARD_SIZE;
-extern const Info<ExpansionInterface::EXIDeviceType> MAIN_SLOT_A;
-extern const Info<ExpansionInterface::EXIDeviceType> MAIN_SLOT_B;
-extern const Info<ExpansionInterface::EXIDeviceType> MAIN_SERIAL_PORT_1;
-extern const Info<ExpansionInterface::EXIDeviceType> MAIN_SERIAL_PORT_2;
-const Info<ExpansionInterface::EXIDeviceType>& GetInfoForEXIDevice(ExpansionInterface::Slot slot);
-extern const Info<std::string> MAIN_BBA_MAC;
-extern const Info<std::string> MAIN_BBA_XLINK_IP;
-extern const Info<bool> MAIN_BBA_XLINK_CHAT_OSD;
-extern const Info<std::string> MAIN_BBA_BUILTIN_DNS;
-extern const Info<std::string> MAIN_BBA_BUILTIN_IP;
-extern const Info<std::string> MAIN_BBA_TAPSERVER_DESTINATION;
-extern const Info<std::string> MAIN_MODEM_TAPSERVER_DESTINATION;
-const Info<SerialInterface::SIDevices>& GetInfoForSIDevice(int channel);
-const Info<bool>& GetInfoForSimulateKonga(int channel);
-extern const Info<bool> MAIN_WII_SD_CARD;
-extern const Info<bool> MAIN_WII_SD_CARD_ENABLE_FOLDER_SYNC;
-extern const Info<u64> MAIN_WII_SD_CARD_FILESIZE;
-extern const Info<bool> MAIN_WII_KEYBOARD;
-extern const Info<bool> MAIN_WIIMOTE_CONTINUOUS_SCANNING;
-extern const Info<std::string> MAIN_WIIMOTE_AUTO_CONNECT_ADDRESSES;
-extern const Info<bool> MAIN_WIIMOTE_ENABLE_SPEAKER;
-extern const Info<bool> MAIN_MMU;
-extern const Info<bool> MAIN_PAUSE_ON_PANIC;
-extern const Info<int> MAIN_BB_DUMP_PORT;
-extern const Info<bool> MAIN_SYNC_GPU;
-extern const Info<int> MAIN_SYNC_GPU_MAX_DISTANCE;
-extern const Info<int> MAIN_SYNC_GPU_MIN_DISTANCE;
-extern const Info<float> MAIN_SYNC_GPU_OVERCLOCK;
-extern const Info<bool> MAIN_FAST_DISC_SPEED;
-extern const Info<bool> MAIN_LOW_DCBZ_HACK;
-extern const Info<bool> MAIN_FLOAT_EXCEPTIONS;
-extern const Info<bool> MAIN_DIVIDE_BY_ZERO_EXCEPTIONS;
-extern const Info<bool> MAIN_FPRF;
-extern const Info<bool> MAIN_ACCURATE_NANS;
-extern const Info<bool> MAIN_ACCURATE_FMADDS;
-extern const Info<bool> MAIN_DISABLE_ICACHE;
-extern const Info<float> MAIN_OVERCLOCK;
-extern const Info<bool> MAIN_OVERCLOCK_ENABLE;
-extern const Info<float> MAIN_VI_OVERCLOCK;
-extern const Info<bool> MAIN_VI_OVERCLOCK_ENABLE;
-extern const Info<bool> MAIN_RAM_OVERRIDE_ENABLE;
-extern const Info<u32> MAIN_MEM1_SIZE;
-extern const Info<u32> MAIN_MEM2_SIZE;
+extern config_bool_t MAIN_DSP_HLE;
+extern config_bool_t MAIN_CPU_THREAD;
+extern config_bool_t MAIN_LOAD_GAME_INTO_MEMORY;
+extern config_bool_t MAIN_SYNC_ON_SKIP_IDLE;
+extern config_string_t MAIN_DEFAULT_ISO;
+extern config_bool_t MAIN_ENABLE_CHEATS;
+extern config_int_t MAIN_GC_LANGUAGE;
+extern config_bool_t MAIN_OVERRIDE_REGION_SETTINGS;
+extern config_string_t MAIN_MEMCARD_A_PATH;
+extern config_string_t MAIN_MEMCARD_B_PATH;
+config_string_t* GetInfoForMemcardPath(ExpansionInterface::Slot slot);
+extern config_string_t MAIN_AGP_CART_A_PATH;
+extern config_string_t MAIN_AGP_CART_B_PATH;
+config_string_t* GetInfoForAGPCartPath(ExpansionInterface::Slot slot);
+extern config_string_t MAIN_GCI_FOLDER_A_PATH;
+extern config_string_t MAIN_GCI_FOLDER_B_PATH;
+config_string_t* GetInfoForGCIPath(ExpansionInterface::Slot slot);
+extern config_string_t MAIN_GCI_FOLDER_A_PATH_OVERRIDE;
+extern config_string_t MAIN_GCI_FOLDER_B_PATH_OVERRIDE;
+config_string_t* GetInfoForGCIPathOverride(ExpansionInterface::Slot slot);
+extern config_int_t MAIN_MEMORY_CARD_SIZE;
+extern config_int_t MAIN_SLOT_A;
+extern config_int_t MAIN_SLOT_B;
+extern config_int_t MAIN_SERIAL_PORT_1;
+extern config_int_t MAIN_SERIAL_PORT_2;
+config_int_t* GetInfoForEXIDevice(ExpansionInterface::Slot slot);
+extern config_string_t MAIN_BBA_MAC;
+extern config_string_t MAIN_BBA_XLINK_IP;
+extern config_bool_t MAIN_BBA_XLINK_CHAT_OSD;
+extern config_string_t MAIN_BBA_BUILTIN_DNS;
+extern config_string_t MAIN_BBA_BUILTIN_IP;
+extern config_string_t MAIN_BBA_TAPSERVER_DESTINATION;
+extern config_string_t MAIN_MODEM_TAPSERVER_DESTINATION;
+config_int_t* GetInfoForSIDevice(int channel);
+config_bool_t* GetInfoForSimulateKonga(int channel);
+extern config_bool_t MAIN_WII_SD_CARD;
+extern config_bool_t MAIN_WII_SD_CARD_ENABLE_FOLDER_SYNC;
+extern config_u64_t MAIN_WII_SD_CARD_FILESIZE;
+extern config_bool_t MAIN_WII_KEYBOARD;
+extern config_bool_t MAIN_WIIMOTE_CONTINUOUS_SCANNING;
+extern config_string_t MAIN_WIIMOTE_AUTO_CONNECT_ADDRESSES;
+extern config_bool_t MAIN_WIIMOTE_ENABLE_SPEAKER;
+extern config_bool_t MAIN_MMU;
+extern config_bool_t MAIN_PAUSE_ON_PANIC;
+extern config_int_t MAIN_BB_DUMP_PORT;
+extern config_bool_t MAIN_SYNC_GPU;
+extern config_int_t MAIN_SYNC_GPU_MAX_DISTANCE;
+extern config_int_t MAIN_SYNC_GPU_MIN_DISTANCE;
+extern config_float_t MAIN_SYNC_GPU_OVERCLOCK;
+extern config_bool_t MAIN_FAST_DISC_SPEED;
+extern config_bool_t MAIN_LOW_DCBZ_HACK;
+extern config_bool_t MAIN_FLOAT_EXCEPTIONS;
+extern config_bool_t MAIN_DIVIDE_BY_ZERO_EXCEPTIONS;
+extern config_bool_t MAIN_FPRF;
+extern config_bool_t MAIN_ACCURATE_NANS;
+extern config_bool_t MAIN_ACCURATE_FMADDS;
+extern config_bool_t MAIN_DISABLE_ICACHE;
+extern config_float_t MAIN_OVERCLOCK;
+extern config_bool_t MAIN_OVERCLOCK_ENABLE;
+extern config_float_t MAIN_VI_OVERCLOCK;
+extern config_bool_t MAIN_VI_OVERCLOCK_ENABLE;
+extern config_bool_t MAIN_RAM_OVERRIDE_ENABLE;
+extern config_uint_t MAIN_MEM1_SIZE;
+extern config_uint_t MAIN_MEM2_SIZE;
 // Should really be part of System::GFX, but again, we're stuck with past mistakes.
-extern const Info<std::string> MAIN_GFX_BACKEND;
-extern const Info<HSP::HSPDeviceType> MAIN_HSP_DEVICE;
-extern const Info<u32> MAIN_ARAM_EXPANSION_SIZE;
+extern config_string_t MAIN_GFX_BACKEND;
+extern config_int_t MAIN_HSP_DEVICE;
+extern config_uint_t MAIN_ARAM_EXPANSION_SIZE;
 
 enum class GPUDeterminismMode
 {
@@ -127,137 +127,137 @@ enum class GPUDeterminismMode
   // one more at some point.
   FakeCompletion,
 };
-extern const Info<std::string> MAIN_GPU_DETERMINISM_MODE;
+extern config_string_t MAIN_GPU_DETERMINISM_MODE;
 GPUDeterminismMode GetGPUDeterminismMode();
 
-extern const Info<std::string> MAIN_PERF_MAP_DIR;
-extern const Info<bool> MAIN_CUSTOM_RTC_ENABLE;
-extern const Info<u32> MAIN_CUSTOM_RTC_VALUE;
-extern const Info<bool> MAIN_AUTO_DISC_CHANGE;
-extern const Info<bool> MAIN_ALLOW_SD_WRITES;
-extern const Info<bool> MAIN_ENABLE_SAVESTATES;
-extern const Info<DiscIO::Region> MAIN_FALLBACK_REGION;
-extern const Info<bool> MAIN_REAL_WII_REMOTE_REPEAT_REPORTS;
-extern const Info<s32> MAIN_OVERRIDE_BOOT_IOS;
-extern const Info<std::string> MAIN_WII_NUS_SHOP_URL;
-extern const Info<bool> MAIN_WII_WIILINK_ENABLE;
+extern config_string_t MAIN_PERF_MAP_DIR;
+extern config_bool_t MAIN_CUSTOM_RTC_ENABLE;
+extern config_uint_t MAIN_CUSTOM_RTC_VALUE;
+extern config_bool_t MAIN_AUTO_DISC_CHANGE;
+extern config_bool_t MAIN_ALLOW_SD_WRITES;
+extern config_bool_t MAIN_ENABLE_SAVESTATES;
+extern config_int_t MAIN_FALLBACK_REGION;
+extern config_bool_t MAIN_REAL_WII_REMOTE_REPEAT_REPORTS;
+extern config_int_t MAIN_OVERRIDE_BOOT_IOS;
+extern config_string_t MAIN_WII_NUS_SHOP_URL;
+extern config_bool_t MAIN_WII_WIILINK_ENABLE;
 
 // Main.DSP
 
-extern const Info<bool> MAIN_DSP_THREAD;
-extern const Info<bool> MAIN_DSP_CAPTURE_LOG;
-extern const Info<bool> MAIN_DSP_JIT;
-extern const Info<bool> MAIN_DUMP_UCODE;
+extern config_bool_t MAIN_DSP_THREAD;
+extern config_bool_t MAIN_DSP_CAPTURE_LOG;
+extern config_bool_t MAIN_DSP_JIT;
+extern config_bool_t MAIN_DUMP_UCODE;
 
 // Main.Display
 
-extern const Info<bool> MAIN_RENDER_WINDOW_AUTOSIZE;
+extern config_bool_t MAIN_RENDER_WINDOW_AUTOSIZE;
 
 // Main.General
 
-extern const Info<std::string> MAIN_DUMP_PATH;
-extern const Info<std::string> MAIN_LOAD_PATH;
-extern const Info<std::string> MAIN_FS_PATH;
-extern const Info<std::string> MAIN_WII_SD_CARD_IMAGE_PATH;
-extern const Info<std::string> MAIN_WII_SD_CARD_SYNC_FOLDER_PATH;
-extern const Info<std::string> MAIN_WFS_PATH;
-extern const Info<std::string> MAIN_WIRELESS_MAC;
-extern const Info<std::string> MAIN_SKYLANDERS_PATH;
+extern config_string_t MAIN_DUMP_PATH;
+extern config_string_t MAIN_LOAD_PATH;
+extern config_string_t MAIN_FS_PATH;
+extern config_string_t MAIN_WII_SD_CARD_IMAGE_PATH;
+extern config_string_t MAIN_WII_SD_CARD_SYNC_FOLDER_PATH;
+extern config_string_t MAIN_WFS_PATH;
+extern config_string_t MAIN_WIRELESS_MAC;
+extern config_string_t MAIN_SKYLANDERS_PATH;
 
 // Main.GBA
 
 #ifdef HAS_LIBMGBA
-extern const Info<std::string> MAIN_GBA_BIOS_PATH;
-extern const Info<std::string> MAIN_GBA_ROM_PATHS[5];
-extern const Info<std::string> MAIN_GBA_SAVES_PATH;
-extern const Info<bool> MAIN_GBA_SAVES_IN_ROM_PATH;
+extern config_string_t MAIN_GBA_BIOS_PATH;
+extern config_string_t MAIN_GBA_ROM_PATHS[5];
+extern config_string_t MAIN_GBA_SAVES_PATH;
+extern config_bool_t MAIN_GBA_SAVES_IN_ROM_PATH;
 
 static constexpr std::size_t GBPLAYER_GBA_INDEX = 4;
 #endif
 
 // Main.Network
 
-extern const Info<bool> MAIN_NETWORK_SSL_DUMP_READ;
-extern const Info<bool> MAIN_NETWORK_SSL_DUMP_WRITE;
-extern const Info<bool> MAIN_NETWORK_SSL_VERIFY_CERTIFICATES;
-extern const Info<bool> MAIN_NETWORK_SSL_DUMP_ROOT_CA;
-extern const Info<bool> MAIN_NETWORK_DUMP_BBA;
-extern const Info<bool> MAIN_NETWORK_DUMP_AS_PCAP;
-extern const Info<int> MAIN_NETWORK_TIMEOUT;
+extern config_bool_t MAIN_NETWORK_SSL_DUMP_READ;
+extern config_bool_t MAIN_NETWORK_SSL_DUMP_WRITE;
+extern config_bool_t MAIN_NETWORK_SSL_VERIFY_CERTIFICATES;
+extern config_bool_t MAIN_NETWORK_SSL_DUMP_ROOT_CA;
+extern config_bool_t MAIN_NETWORK_DUMP_BBA;
+extern config_bool_t MAIN_NETWORK_DUMP_AS_PCAP;
+extern config_int_t MAIN_NETWORK_TIMEOUT;
 
 // Main.Interface
 
-extern const Info<bool> MAIN_USE_PANIC_HANDLERS;
-extern const Info<bool> MAIN_ABORT_ON_PANIC_ALERT;
+extern config_bool_t MAIN_USE_PANIC_HANDLERS;
+extern config_bool_t MAIN_ABORT_ON_PANIC_ALERT;
 
-extern const Info<bool> MAIN_LOCK_CURSOR;
+extern config_bool_t MAIN_LOCK_CURSOR;
 
 // Main.FifoPlayer
 
-extern const Info<bool> MAIN_FIFOPLAYER_LOOP_REPLAY;
-extern const Info<bool> MAIN_FIFOPLAYER_EARLY_MEMORY_UPDATES;
+extern config_bool_t MAIN_FIFOPLAYER_LOOP_REPLAY;
+extern config_bool_t MAIN_FIFOPLAYER_EARLY_MEMORY_UPDATES;
 
 // Main.Movie
 
-extern const Info<bool> MAIN_MOVIE_PAUSE_MOVIE;
-extern const Info<std::string> MAIN_MOVIE_MOVIE_AUTHOR;
-extern const Info<bool> MAIN_MOVIE_SHOW_INPUT_DISPLAY;
-extern const Info<bool> MAIN_MOVIE_SHOW_RTC;
-extern const Info<bool> MAIN_MOVIE_SHOW_RERECORD;
-extern const Info<bool> MAIN_MOVIE_SHOW_OSD;
+extern config_bool_t MAIN_MOVIE_PAUSE_MOVIE;
+extern config_string_t MAIN_MOVIE_MOVIE_AUTHOR;
+extern config_bool_t MAIN_MOVIE_SHOW_INPUT_DISPLAY;
+extern config_bool_t MAIN_MOVIE_SHOW_RTC;
+extern config_bool_t MAIN_MOVIE_SHOW_RERECORD;
+extern config_bool_t MAIN_MOVIE_SHOW_OSD;
 
 // Main.Input
 
-extern const Info<bool> MAIN_INPUT_BACKGROUND_INPUT;
+extern config_bool_t MAIN_INPUT_BACKGROUND_INPUT;
 
 // Main.Debug
 
-extern const Info<bool> MAIN_DEBUG_JIT_OFF;
-extern const Info<bool> MAIN_DEBUG_JIT_LOAD_STORE_OFF;
-extern const Info<bool> MAIN_DEBUG_JIT_LOAD_STORE_LXZ_OFF;
-extern const Info<bool> MAIN_DEBUG_JIT_LOAD_STORE_LWZ_OFF;
-extern const Info<bool> MAIN_DEBUG_JIT_LOAD_STORE_LBZX_OFF;
-extern const Info<bool> MAIN_DEBUG_JIT_LOAD_STORE_FLOATING_OFF;
-extern const Info<bool> MAIN_DEBUG_JIT_LOAD_STORE_PAIRED_OFF;
-extern const Info<bool> MAIN_DEBUG_JIT_FLOATING_POINT_OFF;
-extern const Info<bool> MAIN_DEBUG_JIT_INTEGER_OFF;
-extern const Info<bool> MAIN_DEBUG_JIT_PAIRED_OFF;
-extern const Info<bool> MAIN_DEBUG_JIT_SYSTEM_REGISTERS_OFF;
-extern const Info<bool> MAIN_DEBUG_JIT_BRANCH_OFF;
-extern const Info<bool> MAIN_DEBUG_JIT_REGISTER_CACHE_OFF;
+extern config_bool_t MAIN_DEBUG_JIT_OFF;
+extern config_bool_t MAIN_DEBUG_JIT_LOAD_STORE_OFF;
+extern config_bool_t MAIN_DEBUG_JIT_LOAD_STORE_LXZ_OFF;
+extern config_bool_t MAIN_DEBUG_JIT_LOAD_STORE_LWZ_OFF;
+extern config_bool_t MAIN_DEBUG_JIT_LOAD_STORE_LBZX_OFF;
+extern config_bool_t MAIN_DEBUG_JIT_LOAD_STORE_FLOATING_OFF;
+extern config_bool_t MAIN_DEBUG_JIT_LOAD_STORE_PAIRED_OFF;
+extern config_bool_t MAIN_DEBUG_JIT_FLOATING_POINT_OFF;
+extern config_bool_t MAIN_DEBUG_JIT_INTEGER_OFF;
+extern config_bool_t MAIN_DEBUG_JIT_PAIRED_OFF;
+extern config_bool_t MAIN_DEBUG_JIT_SYSTEM_REGISTERS_OFF;
+extern config_bool_t MAIN_DEBUG_JIT_BRANCH_OFF;
+extern config_bool_t MAIN_DEBUG_JIT_REGISTER_CACHE_OFF;
 
 // Main.BluetoothPassthrough
 
-extern const Info<bool> MAIN_BLUETOOTH_PASSTHROUGH_ENABLED;
-extern const Info<int> MAIN_BLUETOOTH_PASSTHROUGH_VID;
-extern const Info<int> MAIN_BLUETOOTH_PASSTHROUGH_PID;
-extern const Info<std::string> MAIN_BLUETOOTH_PASSTHROUGH_LINK_KEYS;
+extern config_bool_t MAIN_BLUETOOTH_PASSTHROUGH_ENABLED;
+extern config_int_t MAIN_BLUETOOTH_PASSTHROUGH_VID;
+extern config_int_t MAIN_BLUETOOTH_PASSTHROUGH_PID;
+extern config_string_t MAIN_BLUETOOTH_PASSTHROUGH_LINK_KEYS;
 
 // Main.USBPassthrough
 
-extern const Info<bool> MAIN_USB_PASSTHROUGH_DISGUISE_PLAYSTATION_AS_WII;
-extern const Info<std::string> MAIN_USB_PASSTHROUGH_DEVICES;
+extern config_bool_t MAIN_USB_PASSTHROUGH_DISGUISE_PLAYSTATION_AS_WII;
+extern config_string_t MAIN_USB_PASSTHROUGH_DEVICES;
 // Whether a device list, "VID:PID" pairs split by commas, has the device; with device nullptr,
 // whether it has any
 bool USBDeviceListHas(const char* list, const USBUtils::DeviceInfo* device);
 
 // Main.EmulatedUSBDevices
 
-extern const Info<bool> MAIN_EMULATE_SKYLANDER_PORTAL;
-extern const Info<bool> MAIN_EMULATE_INFINITY_BASE;
-extern const Info<bool> MAIN_EMULATE_WII_SPEAK;
-extern const Info<std::string> MAIN_WII_SPEAK_MICROPHONE;
-extern const Info<bool> MAIN_WII_SPEAK_MUTED;
-extern const Info<s16> MAIN_WII_SPEAK_VOLUME_MODIFIER;
+extern config_bool_t MAIN_EMULATE_SKYLANDER_PORTAL;
+extern config_bool_t MAIN_EMULATE_INFINITY_BASE;
+extern config_bool_t MAIN_EMULATE_WII_SPEAK;
+extern config_string_t MAIN_WII_SPEAK_MICROPHONE;
+extern config_bool_t MAIN_WII_SPEAK_MUTED;
+extern config_int_t MAIN_WII_SPEAK_VOLUME_MODIFIER;
 
 static constexpr std::size_t EMULATED_LOGITECH_MIC_COUNT = 4;
 
-extern const Info<bool> MAIN_EMULATE_LOGITECH_MIC[EMULATED_LOGITECH_MIC_COUNT];
-extern const Info<std::string> MAIN_LOGITECH_MIC_MICROPHONE[EMULATED_LOGITECH_MIC_COUNT];
-extern const Info<bool> MAIN_LOGITECH_MIC_MUTED[EMULATED_LOGITECH_MIC_COUNT];
-extern const Info<s16> MAIN_LOGITECH_MIC_VOLUME_MODIFIER[EMULATED_LOGITECH_MIC_COUNT];
+extern config_bool_t MAIN_EMULATE_LOGITECH_MIC[EMULATED_LOGITECH_MIC_COUNT];
+extern config_string_t MAIN_LOGITECH_MIC_MICROPHONE[EMULATED_LOGITECH_MIC_COUNT];
+extern config_bool_t MAIN_LOGITECH_MIC_MUTED[EMULATED_LOGITECH_MIC_COUNT];
+extern config_int_t MAIN_LOGITECH_MIC_VOLUME_MODIFIER[EMULATED_LOGITECH_MIC_COUNT];
 
-extern const Info<std::string> MAIN_TRIFORCE_IP_REDIRECTIONS;
+extern config_string_t MAIN_TRIFORCE_IP_REDIRECTIONS;
 
 // Main.WiimoteAudioRouting
 

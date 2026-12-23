@@ -25,6 +25,7 @@
 #include "Common/StringUtil.h"
 
 #include "Common/Random.h"
+#include "Common/ValueText.h"
 #include "Core/CommonTitles.h"
 #include "Core/HW/Memmap.h"
 #include "Core/IOS/FS/FileSystem.h"

@@ -16,7 +16,7 @@ public:
   bool Initialize(float backbuffer_scale);
   void Shutdown();
 
-  std::string GetConfigName() const { return CONFIG_NAME; }
+  const char* GetConfigName() const { return CONFIG_NAME; }
   std::string GetDisplayName() const { return _trans("Vulkan"); }
   void InitBackendInfo();
 
