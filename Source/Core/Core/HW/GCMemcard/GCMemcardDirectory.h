@@ -19,7 +19,7 @@
 // Uncomment this to write the system data of the memorycard from directory to disc
 // #define _WRITE_MC_HEADER 1
 void MigrateFromMemcardFile(const std::string& directory_name, ExpansionInterface::Slot card_slot,
-                            DiscIO::Region region);
+                            disc_region_t region);
 
 class GCMemcardDirectory : public MemoryCardBase
 {

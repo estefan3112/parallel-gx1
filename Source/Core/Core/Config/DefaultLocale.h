@@ -5,15 +5,11 @@
 
 #include "Common/CommonTypes.h"
 
-namespace DiscIO
-{
-enum class Language;
-enum class Region;
-}  // namespace DiscIO
+#include "DiscIO/Enums.h"
 
 namespace Config
 {
-DiscIO::Language GetDefaultLanguage();
+disc_language_t GetDefaultLanguage();
 u8 GetDefaultCountry();
-DiscIO::Region GetDefaultRegion();
+disc_region_t GetDefaultRegion();
 }  // namespace Config

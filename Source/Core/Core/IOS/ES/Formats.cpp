@@ -30,6 +30,8 @@
 #include "Core/IOS/IOSC.h"
 #include "Core/IOS/Uids.h"
 
+#include "DiscIO/Enums.h"
+
 namespace IOS::ES
 {
 constexpr size_t CONTENT_VIEW_SIZE = 0x10;
@@ -339,18 +341,18 @@ u16 TMDReader::GetGroupId() const
   return common_read_be16(m_bytes + offsetof(TMDHeader, group_id));
 }
 
-DiscIO::Region TMDReader::GetRegion() const
+disc_region_t TMDReader::GetRegion() const
 {
   if (!IsChannel(GetTitleId()))
-    return DiscIO::Region::Unknown;
+    return DISC_REGION_UNKNOWN;
 
   if (GetTitleId() == Titles::SYSTEM_MENU)
-    return DiscIO::GetSysMenuRegion(GetTitleVersion());
+    return disc_region_of_sys_menu(GetTitleVersion());
 
-  const DiscIO::Region region =
-      static_cast<DiscIO::Region>(common_read_be16(m_bytes + offsetof(TMDHeader, region)));
+  const disc_region_t region =
+      static_cast<disc_region_t>(common_read_be16(m_bytes + offsetof(TMDHeader, region)));
 
-  return region <= DiscIO::Region::NTSC_K ? region : DiscIO::Region::Unknown;
+  return region <= DISC_REGION_NTSC_K ? region : DISC_REGION_UNKNOWN;
 }
 
 std::string TMDReader::GetGameID() const

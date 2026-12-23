@@ -107,30 +107,30 @@ const FileSystem* VolumeWAD::GetFileSystem(const Partition& partition) const
   return nullptr;
 }
 
-Region VolumeWAD::GetRegion() const
+disc_region_t VolumeWAD::GetRegion() const
 {
   if (!m_tmd.IsValid())
-    return Region::Unknown;
+    return DISC_REGION_UNKNOWN;
   return m_tmd.GetRegion();
 }
 
-Country VolumeWAD::GetCountry(const Partition& partition) const
+disc_country_t VolumeWAD::GetCountry(const Partition& partition) const
 {
   if (!m_tmd.IsValid())
-    return Country::Unknown;
+    return DISC_COUNTRY_UNKNOWN;
 
   const u8 country_byte = static_cast<u8>(m_tmd.GetTitleId() & 0xff);
   if (country_byte == 2)  // SYSMENU
-    return TypicalCountryForRegion(GetSysMenuRegion(m_tmd.GetTitleVersion()));
+    return disc_region_typical_country(disc_region_of_sys_menu(m_tmd.GetTitleVersion()));
 
-  const Region region = GetRegion();
+  const disc_region_t region = GetRegion();
   u16 revision_value;
   const u16* const revision =
       GetRevision(PARTITION_NONE, &revision_value) ? &revision_value : nullptr;
-  if (CountryCodeToRegion(country_byte, Platform::WiiWAD, region, revision) != region)
-    return TypicalCountryForRegion(region);
+  if (disc_region_of_country_code(country_byte, DISC_PLATFORM_WII_WAD, region, revision) != region)
+    return disc_region_typical_country(region);
 
-  return CountryCodeToCountry(country_byte, Platform::WiiWAD, region, revision);
+  return disc_country_of_code(country_byte, DISC_PLATFORM_WII_WAD, region, revision);
 }
 
 const IOS::ES::TicketReader& VolumeWAD::GetTicket(const Partition& partition) const
@@ -328,9 +328,9 @@ bool VolumeWAD::GetRevision(const Partition& partition, u16* revision) const
   return true;
 }
 
-Platform VolumeWAD::GetVolumeType() const
+disc_platform_t VolumeWAD::GetVolumeType() const
 {
-  return Platform::WiiWAD;
+  return DISC_PLATFORM_WII_WAD;
 }
 
 bool VolumeWAD::IsDatelDisc() const

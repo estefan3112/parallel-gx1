@@ -13,13 +13,11 @@
 #include "Core/IOS/IOS.h"
 #include "Core/IOS/IOSC.h"
 
+#include "DiscIO/Enums.h"
+
 struct pointer_wrap;
 
 typedef struct core_timing core_timing_t;
-namespace DiscIO
-{
-enum class Platform;
-}
 
 namespace IOS::HLE
 {
@@ -27,8 +25,7 @@ struct TitleContext
 {
   void Clear();
   void DoState(struct pointer_wrap* p);
-  void Update(const ES::TMDReader& tmd_, const ES::TicketReader& ticket_,
-              DiscIO::Platform platform);
+  void Update(const ES::TMDReader& tmd_, const ES::TicketReader& ticket_, disc_platform_t platform);
 
   ES::TicketReader ticket;
   ES::TMDReader tmd;

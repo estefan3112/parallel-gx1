@@ -185,7 +185,7 @@ void TitleContext::DoState(pointer_wrap_t* p)
 }
 
 void TitleContext::Update(const ES::TMDReader& tmd_, const ES::TicketReader& ticket_,
-                          DiscIO::Platform platform)
+                          disc_platform_t platform)
 {
   if (!tmd_.IsValid() || !ticket_.IsValid())
   {
@@ -491,7 +491,7 @@ bool ESDevice::LaunchPPCTitle(u64 title_id)
     std::free(space);
   }
 
-  m_core.m_title_context.Update(tmd, ticket, DiscIO::Platform::WiiWAD);
+  m_core.m_title_context.Update(tmd, ticket, DISC_PLATFORM_WII_WAD);
   INFO_LOG(IOS_ES, "LaunchPPCTitle: Title context changed: %016" PRIx64, (u64)tmd.GetTitleId());
 
   // Note: the UID/GID is also updated for IOS titles, but since we have no guarantee IOS titles
@@ -888,7 +888,7 @@ ReturnCode ESDevice::DIVerify(const ES::TMDReader& tmd, const ES::TicketReader& 
   if (tmd.GetTitleId() != ticket.GetTitleId())
     return ES_EINVAL;
 
-  m_core.m_title_context.Update(tmd, ticket, DiscIO::Platform::WiiDisc);
+  m_core.m_title_context.Update(tmd, ticket, DISC_PLATFORM_WII_DISC);
   INFO_LOG(IOS_ES, "ES_DIVerify: Title context changed: %016" PRIx64, (u64)tmd.GetTitleId());
 
   // XXX: We are supposed to verify the TMD and ticket here, but cannot because

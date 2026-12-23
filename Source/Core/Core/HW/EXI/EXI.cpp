@@ -136,7 +136,7 @@ void exi_init(exi_t* exi, const sram_t* override_sram)
     u16 size_mbits = Memcard::MBIT_SIZE_MEMORY_CARD_2043;
     const int size_override = config_get_int(&Config::MAIN_MEMORY_CARD_SIZE);
     const bool shift_jis =
-        Config::ToGameCubeRegion(SConfig::GetInstance().m_region) == DiscIO::Region::NTSC_J;
+        Config::ToGameCubeRegion(SConfig::GetInstance().m_region) == DISC_REGION_NTSC_J;
     const CardFlashId& flash_id = sram.settings_ex.flash_id[Memcard::SLOT_A];
     const u32 rtc_bias = sram.settings.rtc_bias;
     const u32 sram_language = (u32)sram.settings.language;

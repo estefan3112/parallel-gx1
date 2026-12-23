@@ -12,6 +12,8 @@
 #include "Common/Quiesce.h"
 #include "Common/CommonTypes.h"
 
+#include "DiscIO/Enums.h"
+
 struct ini_data;
 
 namespace Core
@@ -21,9 +23,6 @@ class System;
 
 namespace DiscIO
 {
-enum class Language;
-enum class Platform;
-enum class Region;
 struct Partition;
 class Volume;
 }  // namespace DiscIO
@@ -45,8 +44,7 @@ struct SConfig
   bool bJITNoBlockCache = false;
   bool bJITNoBlockLinking = false;
 
-
-  DiscIO::Region m_region;
+  disc_region_t m_region;
 
   // files
   std::string m_strBootROM;
@@ -72,7 +70,7 @@ struct SConfig
   u32 GetSimulatedMemorySize() const;
   void ResetRunningGameMetadata();
   void SetRunningGameMetadata(const DiscIO::Volume& volume, const DiscIO::Partition& partition);
-  void SetRunningGameMetadata(const IOS::ES::TMDReader& tmd, DiscIO::Platform platform);
+  void SetRunningGameMetadata(const IOS::ES::TMDReader& tmd, disc_platform_t platform);
   void SetRunningGameMetadata(const std::string& game_id);
 
   void SetElfDolID(const std::string& game_id);
@@ -89,8 +87,8 @@ struct SConfig
   void LoadDefaults();
   static std::string MakeGameID(std::string_view file_name);
   bool SetPathsAndGameMetadata(Core::System& system, const BootParameters& boot);
-  DiscIO::Language GetCurrentLanguage(bool wii) const;
-  DiscIO::Language GetLanguageAdjustedForRegion(bool wii, DiscIO::Region region) const;
+  disc_language_t GetCurrentLanguage(bool wii) const;
+  disc_language_t GetLanguageAdjustedForRegion(bool wii, disc_region_t region) const;
 
   // The game's INI files read into ini, which the caller has made with ini_data_init and
   // frees: the defaults, the user's, or the defaults and then the user's over them
@@ -121,7 +119,7 @@ private:
   static void ReloadTextures(Core::System& system);
 
   void SetRunningGameMetadata(const std::string& game_id, const std::string& gametdb_id,
-                              u64 title_id, u16 revision, DiscIO::Region region,
+                              u64 title_id, u16 revision, disc_region_t region,
                               u32 simulated_memory_size);
 
   static SConfig* m_Instance;

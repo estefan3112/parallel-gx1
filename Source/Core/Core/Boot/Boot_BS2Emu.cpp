@@ -248,7 +248,7 @@ void CBoot::SetupGCMemory(Core::System& system)
   mmu_host_write_u32(console_type, 0x8000002C);
 
   // Fake the VI Init of the IPL (YAGCD 4.2.1.4)
-  mmu_host_write_u32(DiscIO::IsNTSC(SConfig::GetInstance().m_region) ? 0 : 1, 0x800000CC);
+  mmu_host_write_u32(disc_region_is_ntsc(SConfig::GetInstance().m_region) ? 0 : 1, 0x800000CC);
 
   // ARAM Size. 16MB main + 4/16/32MB external. (retail consoles have no external ARAM)
   mmu_host_write_u32(0x01000000, 0x800000d0);
@@ -313,7 +313,7 @@ bool CBoot::EmulatedBS2_GC(Core::System& system, const DiscIO::VolumeDisc& volum
     dvdi_audio_buffer_config(&system.GetDVDInterface(), false, 0);
   }
 
-  const bool ntsc = DiscIO::IsNTSC(SConfig::GetInstance().m_region);
+  const bool ntsc = disc_region_is_ntsc(SConfig::GetInstance().m_region);
 
   // Setup pointers like real BS2 does
 
@@ -327,27 +327,27 @@ bool CBoot::EmulatedBS2_GC(Core::System& system, const DiscIO::VolumeDisc& volum
   return RunApploader(system, /*is_wii*/ false, volume);
 }
 
-static DiscIO::Region CodeRegion(char c)
+static disc_region_t CodeRegion(char c)
 {
   switch (c)
   {
   case 'J':  // Japan
   case 'T':  // Taiwan
-    return DiscIO::Region::NTSC_J;
+    return DISC_REGION_NTSC_J;
   case 'B':  // Brazil
   case 'M':  // Middle East
   case 'R':  // Argentina
   case 'S':  // ???
   case 'U':  // USA
   case 'W':  // ???
-    return DiscIO::Region::NTSC_U;
+    return DISC_REGION_NTSC_U;
   case 'A':  // Australia
   case 'E':  // Europe
-    return DiscIO::Region::PAL;
+    return DISC_REGION_PAL;
   case 'K':  // Korea
-    return DiscIO::Region::NTSC_K;
+    return DISC_REGION_NTSC_K;
   default:
-    return DiscIO::Region::Unknown;
+    return DISC_REGION_UNKNOWN;
   }
 }
 
@@ -355,15 +355,15 @@ bool CBoot::SetupWiiMemory(Core::System& system, IOS::HLE::IOSC::ConsoleType con
 {
   static const struct
   {
-    DiscIO::Region region;
+    disc_region_t region;
     const char* area;
     const char* video;
     const char* game;
     const char* code;
-  } region_settings[] = {{DiscIO::Region::NTSC_J, "JPN", "NTSC", "JP", "LJH"},
-                         {DiscIO::Region::NTSC_U, "USA", "NTSC", "US", "LU"},
-                         {DiscIO::Region::PAL, "EUR", "PAL", "EU", "LEH"},
-                         {DiscIO::Region::NTSC_K, "KOR", "NTSC", "KR", "LKH"}};
+  } region_settings[] = {{DISC_REGION_NTSC_J, "JPN", "NTSC", "JP", "LJH"},
+                         {DISC_REGION_NTSC_U, "USA", "NTSC", "US", "LU"},
+                         {DISC_REGION_PAL, "EUR", "PAL", "EU", "LEH"},
+                         {DISC_REGION_NTSC_K, "KOR", "NTSC", "KR", "LKH"}};
   // The settings, the region's defaults unless setting.txt has them for this region
   struct
   {
@@ -534,7 +534,7 @@ bool CBoot::SetupWiiMemory(Core::System& system, IOS::HLE::IOSC::ConsoleType con
   mem_write_u32(&memory, 0x80000000, 0x00003184);  // GameID Address
 
   // Fake the VI Init of the IPL
-  mem_write_u32(&memory, DiscIO::IsNTSC(SConfig::GetInstance().m_region) ? 0 : 1, 0x000000CC);
+  mem_write_u32(&memory, disc_region_is_ntsc(SConfig::GetInstance().m_region) ? 0 : 1, 0x000000CC);
 
   // Clear exception handler. Why? Don't we begin with only zeros?
   for (int i = 0x3000; i <= 0x3038; i += 4)
@@ -568,7 +568,7 @@ static void WriteEmptyPlayRecord()
 bool CBoot::EmulatedBS2_Wii(Core::System& system, const DiscIO::VolumeDisc& volume)
 {
   INFO_LOG(BOOT, "Faking Wii BS2...");
-  if (volume.GetVolumeType() != DiscIO::Platform::WiiDisc)
+  if (volume.GetVolumeType() != DISC_PLATFORM_WII_DISC)
     return false;
 
   const DiscIO::Partition partition = volume.GetGamePartition();

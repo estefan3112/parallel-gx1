@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "Common/CommonTypes.h"
+#include "DiscIO/Enums.h"
 #include "DiscIO/Filesystem.h"
 #include "DiscIO/Volume.h"
 #include "DiscIO/VolumeDisc.h"
@@ -17,11 +18,7 @@ namespace DiscIO
 {
 class BlobReader;
 enum class BlobType;
-enum class Country;
 class FileSystem;
-enum class Language;
-enum class Region;
-enum class Platform;
 
 class VolumeGC final : public VolumeDisc
 {
@@ -37,9 +34,9 @@ public:
   const FileSystem* GetFileSystem(const Partition& partition = PARTITION_NONE) const;
   std::string GetGameTDBID(const Partition& partition = PARTITION_NONE) const;
 
-  Platform GetVolumeType() const;
+  disc_platform_t GetVolumeType() const;
   bool IsDatelDisc() const;
-  Region GetRegion() const;
+  disc_region_t GetRegion() const;
   BlobType GetBlobType() const;
   u64 GetDataSize() const;
   DataSizeType GetDataSizeType() const;

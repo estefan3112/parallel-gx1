@@ -10,6 +10,7 @@
 
 #include <crypto/crypto.h>
 #include "Core/IOS/ES/Formats.h"
+#include "DiscIO/Enums.h"
 #include "DiscIO/Filesystem.h"
 #include "DiscIO/Volume.h"
 #include "DiscIO/VolumeDisc.h"
@@ -18,11 +19,7 @@ namespace DiscIO
 {
 class BlobReader;
 enum class BlobType;
-enum class Country;
 class FileSystem;
-enum class Language;
-enum class Region;
-enum class Platform;
 
 class VolumeWii final : public VolumeDisc
 {
@@ -70,10 +67,10 @@ public:
   u64 PartitionOffsetToRawOffset(u64 offset, const Partition& partition) const;
   std::string GetGameTDBID(const Partition& partition = PARTITION_NONE) const;
 
-  Platform GetVolumeType() const;
+  disc_platform_t GetVolumeType() const;
   bool IsDatelDisc() const;
 
-  Region GetRegion() const;
+  disc_region_t GetRegion() const;
   BlobType GetBlobType() const;
   u64 GetDataSize() const;
   DataSizeType GetDataSizeType() const;

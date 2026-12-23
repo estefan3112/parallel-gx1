@@ -1,92 +1,95 @@
-// Copyright 2016 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2016 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef DISCIO_ENUMS_H
+#define DISCIO_ENUMS_H
 
-#include <string>
+#include <stdint.h>
 
-#include "Common/CommonTypes.h"
+#include <boolean.h>
+#include <retro_common_api.h>
 
-namespace DiscIO
+RETRO_BEGIN_DECLS
+
+typedef enum disc_platform
 {
+   DISC_PLATFORM_GAMECUBE_DISC = 0,
+   DISC_PLATFORM_TRIFORCE,
+   DISC_PLATFORM_WII_DISC,
+   DISC_PLATFORM_WII_WAD,
+   DISC_PLATFORM_ELF_OR_DOL
+} disc_platform_t;
 
-enum class Platform
+typedef enum disc_country
 {
-  GameCubeDisc = 0,
-  Triforce,
-  WiiDisc,
-  WiiWAD,
-  ELFOrDOL,
-  NumberOfPlatforms,
-};
+   DISC_COUNTRY_EUROPE = 0,
+   DISC_COUNTRY_JAPAN,
+   DISC_COUNTRY_USA,
+   DISC_COUNTRY_AUSTRALIA,
+   DISC_COUNTRY_FRANCE,
+   DISC_COUNTRY_GERMANY,
+   DISC_COUNTRY_ITALY,
+   DISC_COUNTRY_KOREA,
+   DISC_COUNTRY_NETHERLANDS,
+   DISC_COUNTRY_RUSSIA,
+   DISC_COUNTRY_SPAIN,
+   DISC_COUNTRY_TAIWAN,
+   DISC_COUNTRY_WORLD,
+   DISC_COUNTRY_UNKNOWN
+} disc_country_t;
 
-enum class Country
+/* This numbering matches Nintendo's GameCube/Wii region numbering. */
+typedef enum disc_region
 {
-  Europe = 0,
-  Japan,
-  USA,
-  Australia,
-  France,
-  Germany,
-  Italy,
-  Korea,
-  Netherlands,
-  Russia,
-  Spain,
-  Taiwan,
-  World,
-  Unknown,
-  NumberOfCountries,
-};
+   DISC_REGION_NTSC_J = 0,  /* Japan and Taiwan (and South Korea for GameCube only) */
+   DISC_REGION_NTSC_U = 1,  /* Mainly North America */
+   DISC_REGION_PAL = 2,     /* Mainly Europe and Oceania */
+   DISC_REGION_UNKNOWN = 3, /* Nintendo uses this to mean region free, but we also use it for
+                             * unknown regions */
+   DISC_REGION_NTSC_K = 4,  /* South Korea (Wii only) */
+   DISC_REGION_DEV = 5      /* Triforce has no regions */
+} disc_region_t;
 
-// This numbering matches Nintendo's GameCube/Wii region numbering.
-enum class Region
+/* Languages 0 - 9 match Nintendo's Wii language numbering.
+ * Languages 1 - 6 match Nintendo's PAL GameCube languages 0 - 5.
+ * NTSC GameCubes only support one language and thus don't number languages. */
+typedef enum disc_language
 {
-  NTSC_J = 0,   // Japan and Taiwan (and South Korea for GameCube only)
-  NTSC_U = 1,   // Mainly North America
-  PAL = 2,      // Mainly Europe and Oceania
-  Unknown = 3,  // Nintendo uses this to mean region free, but we also use it for unknown regions
-  NTSC_K = 4,   // South Korea (Wii only)
-  DEV = 5,      // Triforce has no regions
-};
+   DISC_LANGUAGE_JAPANESE = 0,
+   DISC_LANGUAGE_ENGLISH = 1,
+   DISC_LANGUAGE_GERMAN = 2,
+   DISC_LANGUAGE_FRENCH = 3,
+   DISC_LANGUAGE_SPANISH = 4,
+   DISC_LANGUAGE_ITALIAN = 5,
+   DISC_LANGUAGE_DUTCH = 6,
+   DISC_LANGUAGE_SIMPLIFIED_CHINESE = 7,  /* Not selectable on any unmodded retail Wii */
+   DISC_LANGUAGE_TRADITIONAL_CHINESE = 8, /* Not selectable on any unmodded retail Wii */
+   DISC_LANGUAGE_KOREAN = 9,
+   DISC_LANGUAGE_UNKNOWN
+} disc_language_t;
 
-// Languages 0 - 9 match Nintendo's Wii language numbering.
-// Languages 1 - 6 match Nintendo's PAL GameCube languages 0 - 5.
-// NTSC GameCubes only support one language and thus don't number languages.
-enum class Language
-{
-  Japanese = 0,
-  English = 1,
-  German = 2,
-  French = 3,
-  Spanish = 4,
-  Italian = 5,
-  Dutch = 6,
-  SimplifiedChinese = 7,   // Not selectable on any unmodded retail Wii
-  TraditionalChinese = 8,  // Not selectable on any unmodded retail Wii
-  Korean = 9,
-  Unknown,
-};
+const char *disc_region_name(disc_region_t region);
 
-std::string GetName(Country country, bool translate);
-std::string GetName(Language language, bool translate);
-std::string GetName(Region region, bool translate);
+bool disc_platform_is_disc(disc_platform_t platform);
+bool disc_region_is_ntsc(disc_region_t region);
 
-bool IsDisc(Platform volume_type);
-bool IsWii(Platform volume_type);
-bool IsNTSC(Region region);
+/* The language's number on a PAL GameCube, 0 for one it does not have, and back */
+int disc_language_to_gamecube(disc_language_t language);
+disc_language_t disc_language_from_gamecube(int language);
 
-int ToGameCubeLanguage(Language language);
-Language FromGameCubeLanguage(int language);
+disc_country_t disc_region_typical_country(disc_region_t region);
+/* The region of a Wii's SYSCONF country */
+disc_region_t disc_region_of_sysconf_country(uint8_t country_code);
+/* The region and the country of the country code in a game ID. expected is the region the disc
+ * itself says, UNKNOWN when it says none; revision may be NULL.
+ * Avoid the region if you can: country codes aren't always reliable region indicators. */
+disc_region_t disc_region_of_country_code(uint8_t country_code, disc_platform_t platform,
+      disc_region_t expected, const uint16_t *revision);
+disc_country_t disc_country_of_code(uint8_t country_code, disc_platform_t platform,
+      disc_region_t region, const uint16_t *revision);
+/* The region of the Wii Menu with that title version */
+disc_region_t disc_region_of_sys_menu(uint16_t title_version);
 
-Country TypicalCountryForRegion(Region region);
-Region SysConfCountryToRegion(u8 country_code);
-// Avoid using this function if you can. Country codes aren't always reliable region indicators.
-Region CountryCodeToRegion(u8 country_code, Platform platform,
-                           Region expected_region = Region::Unknown, const u16* revision = nullptr);
-Country CountryCodeToCountry(u8 country_code, Platform platform, Region region = Region::Unknown,
-                             const u16* revision = nullptr);
+RETRO_END_DECLS
 
-Region GetSysMenuRegion(u16 title_version);
-
-}  // namespace DiscIO
+#endif

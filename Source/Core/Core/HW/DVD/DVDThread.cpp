@@ -330,7 +330,7 @@ bool dvdt_has_wii_hashes(const dvd_thread_t* dvdt)
   return dvdt->disc->HasWiiHashes();
 }
 
-DiscIO::Platform dvdt_disc_type(const dvd_thread_t* dvdt)
+disc_platform_t dvdt_disc_type(const dvd_thread_t* dvdt)
 {
   // GetVolumeType is thread-safe, so calling WaitUntilIdle isn't necessary.
   return dvdt->disc->GetVolumeType();

@@ -320,16 +320,16 @@ static struct retro_core_option_v2_definition option_defs[] = {
        "Set system language.",
        NULL,
        CATEGORY_CORE,
-       {{"1", "English"},             /* DiscIO::Language::English */
-        {"0", "Japanese"},            /* DiscIO::Language::Japanese */
-        {"2", "German"},              /* DiscIO::Language::German */
-        {"3", "French"},              /* DiscIO::Language::French */
-        {"4", "Spanish"},             /* DiscIO::Language::Spanish */
-        {"5", "Italian"},             /* DiscIO::Language::Italian */
-        {"6", "Dutch"},               /* DiscIO::Language::Dutch */
-        {"7", "Simplified Chinese"},  /* DiscIO::Language::SimplifiedChinese */
-        {"8", "Traditional Chinese"}, /* DiscIO::Language::TraditionalChinese */
-        {"9", "Korean"},              /* DiscIO::Language::Korean */
+       {{"1", "English"},             /* DISC_LANGUAGE_ENGLISH */
+        {"0", "Japanese"},            /* DISC_LANGUAGE_JAPANESE */
+        {"2", "German"},              /* DISC_LANGUAGE_GERMAN */
+        {"3", "French"},              /* DISC_LANGUAGE_FRENCH */
+        {"4", "Spanish"},             /* DISC_LANGUAGE_SPANISH */
+        {"5", "Italian"},             /* DISC_LANGUAGE_ITALIAN */
+        {"6", "Dutch"},               /* DISC_LANGUAGE_DUTCH */
+        {"7", "Simplified Chinese"},  /* DISC_LANGUAGE_SIMPLIFIED_CHINESE */
+        {"8", "Traditional Chinese"}, /* DISC_LANGUAGE_TRADITIONAL_CHINESE */
+        {"9", "Korean"},              /* DISC_LANGUAGE_KOREAN */
         {NULL, NULL}},
        "1"},
       {libretro_option_core_fast_disc_speed,

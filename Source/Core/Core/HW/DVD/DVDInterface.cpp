@@ -458,7 +458,7 @@ static u64 GetDiscEndOffset(const DiscIO::VolumeDisc& disc)
   }
 
   const bool should_be_mini_dvd =
-      disc.GetVolumeType() == DiscIO::Platform::GameCubeDisc || disc.IsDatelDisc();
+      disc.GetVolumeType() == DISC_PLATFORM_GAMECUBE_DISC || disc.IsDatelDisc();
 
   // We always return standard DVD sizes here, not DVD-R sizes.
   // RVT-R (devkit) consoles can't read the extra megabytes there are on RVT-R (DVD-R) discs.
@@ -1469,7 +1469,7 @@ static void dvdi_schedule_reads(dvd_interface_t* dvdi, u64 offset, u32 length,
   const u64 current_time = ct_ticks(&core_timing);
   const u32 ticks_per_second = st_ticks_per_second(&dvdi->system->GetSystemTimers());
   auto& dvd_thread = dvdi->system->GetDVDThread();
-  const bool wii_disc = dvdt_disc_type(&dvd_thread) == DiscIO::Platform::WiiDisc;
+  const bool wii_disc = dvdt_disc_type(&dvd_thread) == DISC_PLATFORM_WII_DISC;
 
   // Whether we have performed a seek.
   bool seek = false;

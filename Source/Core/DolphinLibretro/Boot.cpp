@@ -58,6 +58,8 @@
 #include "VideoCommon/VideoBackendBase.h"
 #include "VideoCommon/VideoConfig.h"
 
+#include "DiscIO/Enums.h"
+
 // The core's folder in the system directory: Sys, the shader cache, the Game Boy Player's disc,
 // and User when the frontend has no save directory
 #define SYSTEM_SUBDIR "parallel-gx1"
@@ -316,21 +318,21 @@ static void SetRegionFreeFallback(const BootParameters& boot_params)
   else if (const auto* wad = std::get_if<DiscIO::VolumeWAD>(&boot_params.parameters))
     volume = wad;
 
-  if (!volume || volume->GetRegion() != DiscIO::Region::Unknown)
+  if (!volume || volume->GetRegion() != DISC_REGION_UNKNOWN)
     return;
 
   const std::string game_id = volume->GetGameID();
   if (game_id.size() < 4)
     return;
 
-  const DiscIO::Region region = DiscIO::CountryCodeToRegion(
+  const disc_region_t region = disc_region_of_country_code(
       game_id[3], volume->GetVolumeType(),
-      static_cast<DiscIO::Region>(config_get_int(&Config::MAIN_FALLBACK_REGION)));
-  if (region == DiscIO::Region::Unknown)
+      static_cast<disc_region_t>(config_get_int(&Config::MAIN_FALLBACK_REGION)), nullptr);
+  if (region == DISC_REGION_UNKNOWN)
     return;
 
   NOTICE_LOG(BOOT, "Region-free title %s: running it as %s", game_id.c_str(),
-             DiscIO::GetName(region, false).c_str());
+             disc_region_name(region));
   config_set_int(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_FALLBACK_REGION, static_cast<int>(region));
 }
 
@@ -683,10 +685,11 @@ bool retro_load_game(const struct retro_game_info* game)
   config_set_bool(CONFIG_LAYER_BASE, &Config::MAIN_SKIP_IPL,
                   Libretro::GetOption<bool>(core::SKIP_GC_BIOS, /*def=*/true));
 
-  const int language = Libretro::GetOption<int>(core::LANGUAGE, static_cast<int>(DiscIO::Language::English));
+  const int language =
+      Libretro::GetOption<int>(core::LANGUAGE, static_cast<int>(DISC_LANGUAGE_ENGLISH));
   config_set_uint(CONFIG_LAYER_BASE, &Config::SYSCONF_LANGUAGE, language);
   config_set_int(CONFIG_LAYER_BASE, &Config::MAIN_GC_LANGUAGE,
-                 DiscIO::ToGameCubeLanguage(static_cast<DiscIO::Language>(language)));
+                 disc_language_to_gamecube(static_cast<disc_language_t>(language)));
 
   {
     // Overclock (cpu clock rate) — option values in option_defs used strings like "100%" etc.
@@ -1050,7 +1053,8 @@ bool retro_load_game(const struct retro_game_info* game)
     if (normalized_game_paths.count)
     {
       DiscIO::VolumeDisc* volume = DiscIO::CreateDisc(path_list_get(&normalized_game_paths, 0));
-      if (volume && (volume->GetVolumeType() == DiscIO::Platform::WiiDisc || volume->GetVolumeType() == DiscIO::Platform::GameCubeDisc))
+      if (volume && (volume->GetVolumeType() == DISC_PLATFORM_WII_DISC ||
+                     volume->GetVolumeType() == DISC_PLATFORM_GAMECUBE_DISC))
         is_disc_title = true;
       else
         WARN_LOG(BOOT, "'Disc Based Games Boot to Wii System Menu' enabled but content is not a "

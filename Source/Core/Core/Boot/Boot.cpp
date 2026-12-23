@@ -353,7 +353,7 @@ BootParameters::Executable::~Executable()
   std::free(path);
 }
 
-BootParameters::IPL::IPL(DiscIO::Region region_, Disc&& disc_)
+BootParameters::IPL::IPL(disc_region_t region_, Disc&& disc_)
     : region(region_), disc(std::move(disc_))
 {
   const std::string directory = Config::GetDirectoryForRegion(region);
@@ -519,8 +519,8 @@ bool CBoot::Load_BS2(Core::System& system, const char* boot_rom_filename)
     break;
   }
 
-  const DiscIO::Region boot_region = SConfig::GetInstance().m_region;
-  if (known_ipl && pal_ipl != (boot_region == DiscIO::Region::PAL))
+  const disc_region_t boot_region = SConfig::GetInstance().m_region;
+  if (known_ipl && pal_ipl != (boot_region == DISC_REGION_PAL))
   {
     PanicAlert("%s IPL found in %s directory. The disc might not be recognized",
                pal_ipl ? "PAL" : "NTSC", Config::GetDirectoryForRegion(boot_region));
@@ -605,12 +605,12 @@ bool CBoot::BootUp(Core::System& system, BootParameters* boot)
   // Triforce systems are region free and always must use the NTSC video mode
   if (system.IsTriforce())
   {
-    config.m_region = DiscIO::Region::NTSC_J;
+    config.m_region = DISC_REGION_NTSC_J;
   }
 
   // PAL Wii uses NTSC framerate and linecount in 60Hz modes
   vi_preset(&system.GetVideoInterface(),
-            DiscIO::IsNTSC(config.m_region) ||
+            disc_region_is_ntsc(config.m_region) ||
                 (system.IsWii() && config_get_bool(&Config::SYSCONF_PAL60)));
 
   struct BootTitle

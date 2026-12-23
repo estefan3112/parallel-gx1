@@ -43,6 +43,8 @@
 #include "Core/HW/GCMemcard/GCMemcardUtils.h"
 #include "Core/HW/Sram.h"
 
+#include "DiscIO/Enums.h"
+
 static const char* MC_HDR = "MC_SYSTEM_AREA";
 
 // Writes the escaped "maker-game-file.gci" name of a save to out, each part decoded from the
@@ -829,7 +831,7 @@ void GCMemcardDirectory::DoState(pointer_wrap_t* p)
 }
 
 void MigrateFromMemcardFile(const std::string& directory_name, ExpansionInterface::Slot card_slot,
-                            DiscIO::Region region)
+                            disc_region_t region)
 {
   common_file_create_full_path(directory_name.c_str());
   const std::string ini_memcard = Config::GetMemcardPath(card_slot, region);

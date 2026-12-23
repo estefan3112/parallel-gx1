@@ -499,39 +499,39 @@ config_string_t MAIN_TRIFORCE_IP_REDIRECTIONS =
 
 // The reason we need this function is because some memory card code
 // expects to get a non-NTSC-K region even if we're emulating an NTSC-K Wii.
-DiscIO::Region ToGameCubeRegion(DiscIO::Region region)
+disc_region_t ToGameCubeRegion(disc_region_t region)
 {
-  if (region != DiscIO::Region::NTSC_K)
+  if (region != DISC_REGION_NTSC_K)
     return region;
 
   // GameCube has no NTSC-K region. No choice of replacement value is completely
   // non-arbitrary, but let's go with NTSC-J since Korean GameCubes are NTSC-J.
-  return DiscIO::Region::NTSC_J;
+  return DISC_REGION_NTSC_J;
 }
 
-const char* GetDirectoryForRegion(DiscIO::Region region, RegionDirectoryStyle style)
+const char* GetDirectoryForRegion(disc_region_t region, RegionDirectoryStyle style)
 {
-  if (region == DiscIO::Region::Unknown)
-    region = ToGameCubeRegion(
-        static_cast<DiscIO::Region>(config_get_int(&Config::MAIN_FALLBACK_REGION)));
+  if (region == DISC_REGION_UNKNOWN)
+    region =
+        ToGameCubeRegion(static_cast<disc_region_t>(config_get_int(&Config::MAIN_FALLBACK_REGION)));
 
   switch (region)
   {
-  case DiscIO::Region::NTSC_J:
+  case DISC_REGION_NTSC_J:
     return style == RegionDirectoryStyle::Legacy ? JAP_DIR : JPN_DIR;
 
-  case DiscIO::Region::NTSC_U:
+  case DISC_REGION_NTSC_U:
     return USA_DIR;
 
-  case DiscIO::Region::PAL:
+  case DISC_REGION_PAL:
     return EUR_DIR;
 
-  case DiscIO::Region::NTSC_K:
+  case DISC_REGION_NTSC_K:
     // See ToGameCubeRegion
     ASSERT_MSG(BOOT, false, "NTSC-K is not a valid GameCube region");
     return style == RegionDirectoryStyle::Legacy ? JAP_DIR : JPN_DIR;
 
-  case DiscIO::Region::DEV:
+  case DISC_REGION_DEV:
     return DEV_DIR;
 
   default:
@@ -559,13 +559,13 @@ static std::string GetText(const config_string_t* setting)
   return text;
 }
 
-std::string GetMemcardPath(ExpansionInterface::Slot slot, DiscIO::Region region, u16 size_mb)
+std::string GetMemcardPath(ExpansionInterface::Slot slot, disc_region_t region, u16 size_mb)
 {
   return GetMemcardPath(GetText(GetInfoForMemcardPath(slot)), slot, region, size_mb);
 }
 
 std::string GetMemcardPath(std::string configured_filename, ExpansionInterface::Slot slot,
-                           DiscIO::Region region, u16 size_mb)
+                           disc_region_t region, u16 size_mb)
 {
   char blocks_string[16] = "";
   if (size_mb < Memcard::MBIT_SIZE_MEMORY_CARD_2043)
@@ -616,7 +616,7 @@ std::string GetMemcardPath(std::string configured_filename, ExpansionInterface::
     name = name.substr(0, name.size() - dv_region.size());
   }
 
-  const DiscIO::Region used_region = region;
+  const disc_region_t used_region = region;
   char text[PATH_MAX_LENGTH];
   snprintf(text, sizeof(text), "%.*s%.*s.%s%s%s", static_cast<int>(dir_end),
            configured_filename.c_str(), static_cast<int>(name.size()), name.data(),
@@ -625,13 +625,13 @@ std::string GetMemcardPath(std::string configured_filename, ExpansionInterface::
   return text;
 }
 
-std::string GetGCIFolderPath(ExpansionInterface::Slot slot, DiscIO::Region region)
+std::string GetGCIFolderPath(ExpansionInterface::Slot slot, disc_region_t region)
 {
   return GetGCIFolderPath(GetText(GetInfoForGCIPath(slot)), slot, region);
 }
 
 std::string GetGCIFolderPath(std::string configured_folder, ExpansionInterface::Slot slot,
-                             DiscIO::Region region)
+                             disc_region_t region)
 {
   if (configured_folder.empty())
   {
@@ -675,7 +675,7 @@ std::string GetGCIFolderPath(std::string configured_folder, ExpansionInterface::
     base_path = base_path.substr(0, base_path.size() - dv_region.size());
   }
 
-  const DiscIO::Region used_region = region;
+  const disc_region_t used_region = region;
   char text[PATH_MAX_LENGTH];
   snprintf(text, sizeof(text), "%.*s/%s", static_cast<int>(base_path.size()), base_path.data(),
            Config::GetDirectoryForRegion(Config::ToGameCubeRegion(used_region),

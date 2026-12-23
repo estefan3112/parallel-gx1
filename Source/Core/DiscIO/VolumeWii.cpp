@@ -379,17 +379,17 @@ std::string VolumeWii::GetGameTDBID(const Partition& partition) const
   return GetGameID(partition);
 }
 
-Region VolumeWii::GetRegion() const
+disc_region_t VolumeWii::GetRegion() const
 {
   u32 region_code;
   if (!m_reader->ReadSwapped<u32>(0x4E000, &region_code))
-    return Region::Unknown;
+    return DISC_REGION_UNKNOWN;
   return RegionCodeToRegion(region_code);
 }
 
-Platform VolumeWii::GetVolumeType() const
+disc_platform_t VolumeWii::GetVolumeType() const
 {
-  return Platform::WiiDisc;
+  return DISC_PLATFORM_WII_DISC;
 }
 
 bool VolumeWii::IsDatelDisc() const

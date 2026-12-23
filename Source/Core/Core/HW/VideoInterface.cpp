@@ -164,16 +164,16 @@ void vi_preset(video_interface_t* vi, bool _bNTSC)
   vi->filter_coef_tables = {};
   vi->unknown_aa_register = 0;
 
-  DiscIO::Region region = SConfig::GetInstance().m_region;
+  disc_region_t region = SConfig::GetInstance().m_region;
 
   // 54MHz, capable of progressive scan
-  vi->clock = DiscIO::IsNTSC(region);
+  vi->clock = disc_region_is_ntsc(region);
 
   // Say component cable is plugged
   vi->dtv_status.component_plugged = config_get_bool(&Config::SYSCONF_PROGRESSIVE_SCAN);
 
   // Triforce IPL requires the DTV NTSC-J flag to be set.
-  vi->dtv_status.ntsc_j = vi->system->IsTriforce() || region == DiscIO::Region::NTSC_J;
+  vi->dtv_status.ntsc_j = vi->system->IsTriforce() || region == DISC_REGION_NTSC_J;
 
   vi->fb_width.Hex = 0;
   vi->border_hblank.Hex = 0;

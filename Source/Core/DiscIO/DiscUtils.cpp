@@ -8,6 +8,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/StringUtil.h"
 #include "DiscIO/Blob.h"
+#include "DiscIO/Enums.h"
 #include "DiscIO/Filesystem.h"
 #include "DiscIO/Volume.h"
 
@@ -15,8 +16,8 @@ namespace DiscIO
 {
 bool GetBootDOLOffset(const Volume& volume, const Partition& partition, u64* dol_offset)
 {
-  const Platform volume_type = volume.GetVolumeType();
-  if (!IsDisc(volume_type))
+  const disc_platform_t volume_type = volume.GetVolumeType();
+  if (!disc_platform_is_disc(volume_type))
     return false;
 
   // Datel AR disc has 0x00000000 as the offset (invalid) and doesn't use it in the AppLoader.
@@ -26,7 +27,7 @@ bool GetBootDOLOffset(const Volume& volume, const Partition& partition, u64* dol
 bool GetBootDOLSize(const Volume& volume, const Partition& partition, u64 dol_offset,
                     u32* dol_size_out)
 {
-  if (!IsDisc(volume.GetVolumeType()))
+  if (!disc_platform_is_disc(volume.GetVolumeType()))
     return false;
 
   u32 dol_size = 0;
@@ -59,8 +60,8 @@ bool GetBootDOLSize(const Volume& volume, const Partition& partition, u64 dol_of
 
 bool GetFSTOffset(const Volume& volume, const Partition& partition, u64* fst_offset)
 {
-  const Platform volume_type = volume.GetVolumeType();
-  if (!IsDisc(volume_type))
+  const disc_platform_t volume_type = volume.GetVolumeType();
+  if (!disc_platform_is_disc(volume_type))
     return false;
 
   return volume.ReadSwappedAndShifted(0x424, partition, fst_offset);
@@ -68,8 +69,8 @@ bool GetFSTOffset(const Volume& volume, const Partition& partition, u64* fst_off
 
 bool GetFSTSize(const Volume& volume, const Partition& partition, u64* fst_size)
 {
-  const Platform volume_type = volume.GetVolumeType();
-  if (!IsDisc(volume_type))
+  const disc_platform_t volume_type = volume.GetVolumeType();
+  if (!disc_platform_is_disc(volume_type))
     return false;
 
   return volume.ReadSwappedAndShifted(0x428, partition, fst_size);
@@ -80,7 +81,8 @@ static u64 GetBiggestReferencedOffset(const Volume& volume, const Partition& par
 
 u64 GetBiggestReferencedOffset(const Volume& volume)
 {
-  const u64 disc_header_size = volume.GetVolumeType() == Platform::GameCubeDisc ? 0x460 : 0x50000;
+  const u64 disc_header_size =
+      volume.GetVolumeType() == DISC_PLATFORM_GAMECUBE_DISC ? 0x460 : 0x50000;
   u64 biggest_offset = disc_header_size;
 
   // If a partition doesn't seem to contain any valid data, skip it.

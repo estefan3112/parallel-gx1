@@ -105,11 +105,11 @@ public:
   std::string GetMakerID(const Partition& partition = PARTITION_NONE) const;
   // False when the volume has no revision
   bool GetRevision(const Partition& partition, u16* revision) const;
-  Platform GetVolumeType() const;
+  disc_platform_t GetVolumeType() const;
   bool IsDatelDisc() const;
   bool IsNKit() const;
-  Region GetRegion() const;
-  Country GetCountry(const Partition& partition = PARTITION_NONE) const;
+  disc_region_t GetRegion() const;
+  disc_country_t GetCountry(const Partition& partition = PARTITION_NONE) const;
   u32 GetSimulatedMemorySize() const;
   BlobType GetBlobType() const;
   // Size of virtual disc (may be inaccurate depending on the blob type)

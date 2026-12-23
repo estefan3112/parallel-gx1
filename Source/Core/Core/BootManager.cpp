@@ -65,7 +65,7 @@ bool BootCore(Core::System& system, BootParameters* boot)
   {
     config_set_int(
         CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_GC_LANGUAGE,
-        DiscIO::ToGameCubeLanguage(StartUp.GetLanguageAdjustedForRegion(false, StartUp.m_region)));
+        disc_language_to_gamecube(StartUp.GetLanguageAdjustedForRegion(false, StartUp.m_region)));
 
     if (system.IsWii())
     {
@@ -75,21 +75,21 @@ bool BootCore(Core::System& system, BootParameters* boot)
         config_set_uint(CONFIG_LAYER_CURRENT_RUN, &Config::SYSCONF_LANGUAGE, wii_language);
 
       const u8 country_code = static_cast<u8>(config_get_uint(&Config::SYSCONF_COUNTRY));
-      if (StartUp.m_region != DiscIO::SysConfCountryToRegion(country_code))
+      if (StartUp.m_region != disc_region_of_sysconf_country(country_code))
       {
         switch (StartUp.m_region)
         {
-        case DiscIO::Region::NTSC_J:
+        case DISC_REGION_NTSC_J:
           config_set_uint(CONFIG_LAYER_CURRENT_RUN, &Config::SYSCONF_COUNTRY, 0x01);  // Japan
           break;
-        case DiscIO::Region::NTSC_U:
+        case DISC_REGION_NTSC_U:
           config_set_uint(CONFIG_LAYER_CURRENT_RUN, &Config::SYSCONF_COUNTRY,
                           0x31);  // United States
           break;
-        case DiscIO::Region::PAL:
+        case DISC_REGION_PAL:
           config_set_uint(CONFIG_LAYER_CURRENT_RUN, &Config::SYSCONF_COUNTRY, 0x6c);  // Switzerland
           break;
-        case DiscIO::Region::NTSC_K:
+        case DISC_REGION_NTSC_K:
           config_set_uint(CONFIG_LAYER_CURRENT_RUN, &Config::SYSCONF_COUNTRY, 0x88);  // South Korea
           break;
         default:
@@ -101,7 +101,8 @@ bool BootCore(Core::System& system, BootParameters* boot)
 
   // Some NTSC Wii games such as Doc Louis's Punch-Out!! and
   // 1942 (Virtual Console) crash if the PAL60 option is enabled
-  if (system.IsWii() && DiscIO::IsNTSC(StartUp.m_region) && config_get_bool(&Config::SYSCONF_PAL60))
+  if (system.IsWii() && disc_region_is_ntsc(StartUp.m_region) &&
+      config_get_bool(&Config::SYSCONF_PAL60))
     config_set_bool(CONFIG_LAYER_CURRENT_RUN, &Config::SYSCONF_PAL60, false);
 
   if (system.IsTriforce())
@@ -151,20 +152,20 @@ bool BootCore(Core::System& system, BootParameters* boot)
     std::string ipl_path;
     switch (StartUp.m_region)
     {
-      case DiscIO::Region::NTSC_J:
-        ipl_path = JAP_DIR DIR_SEP GC_IPL;
-        break;
-      case DiscIO::Region::NTSC_U:
-        ipl_path = USA_DIR DIR_SEP GC_IPL;
-        break;
-      case DiscIO::Region::PAL:
-        ipl_path = EUR_DIR DIR_SEP GC_IPL;
-        break;
-      case DiscIO::Region::DEV:
-        ipl_path = DEV_DIR DIR_SEP GC_IPL;
-        break;
-      default:
-        break;
+    case DISC_REGION_NTSC_J:
+      ipl_path = JAP_DIR DIR_SEP GC_IPL;
+      break;
+    case DISC_REGION_NTSC_U:
+      ipl_path = USA_DIR DIR_SEP GC_IPL;
+      break;
+    case DISC_REGION_PAL:
+      ipl_path = EUR_DIR DIR_SEP GC_IPL;
+      break;
+    case DISC_REGION_DEV:
+      ipl_path = DEV_DIR DIR_SEP GC_IPL;
+      break;
+    default:
+      break;
     }
 
     bool skip_ipl = ipl_path.empty();

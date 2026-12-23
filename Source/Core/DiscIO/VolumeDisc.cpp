@@ -19,7 +19,7 @@ std::string VolumeDisc::GetGameID(const Partition& partition) const
 {
   char id[6]{};
 
-  if (GetVolumeType() == Platform::Triforce)
+  if (GetVolumeType() == DISC_PLATFORM_TRIFORCE)
   {
     // Triforce games have their Game ID stored in the boot.id file
     const BootID* boot_id = static_cast<const VolumeGC*>(this)->GetTriforceBootID();
@@ -32,16 +32,16 @@ std::string VolumeDisc::GetGameID(const Partition& partition) const
     switch (GetCountry())
     {
     default:
-    case Country::Japan:
+    case DISC_COUNTRY_JAPAN:
       id[3] = 'J';
       break;
-    case Country::Taiwan:
+    case DISC_COUNTRY_TAIWAN:
       id[3] = 'W';
       break;
-    case Country::USA:
+    case DISC_COUNTRY_USA:
       id[3] = 'E';
       break;
-    case Country::Europe:
+    case DISC_COUNTRY_EUROPE:
       id[3] = 'P';
       break;
     }
@@ -58,11 +58,11 @@ std::string VolumeDisc::GetGameID(const Partition& partition) const
   return FilterGameID(id, sizeof(id));
 }
 
-Country VolumeDisc::GetCountry(const Partition& partition) const
+disc_country_t VolumeDisc::GetCountry(const Partition& partition) const
 {
   u8 country_byte = 0;
 
-  if (GetVolumeType() == Platform::Triforce)
+  if (GetVolumeType() == DISC_PLATFORM_TRIFORCE)
   {
     const BootID* boot_id = static_cast<const VolumeGC*>(this)->GetTriforceBootID();
 
@@ -85,26 +85,27 @@ Country VolumeDisc::GetCountry(const Partition& partition) const
   }
   else
   {
-    // The 0 that we use as a default value is mapped to Country::Unknown and Region::Unknown
+    // The 0 that we use as a default value is mapped to DISC_COUNTRY_UNKNOWN and
+    // DISC_REGION_UNKNOWN
     if (!ReadSwapped<u8>(3, partition, &country_byte))
       country_byte = 0;
   }
 
-  const Region region = GetRegion();
+  const disc_region_t region = GetRegion();
   u16 revision_value;
   const u16* const revision =
       GetRevision(PARTITION_NONE, &revision_value) ? &revision_value : nullptr;
 
-  if (CountryCodeToRegion(country_byte, GetVolumeType(), region, revision) != region)
-    return TypicalCountryForRegion(region);
+  if (disc_region_of_country_code(country_byte, GetVolumeType(), region, revision) != region)
+    return disc_region_typical_country(region);
 
-  return CountryCodeToCountry(country_byte, GetVolumeType(), region, revision);
+  return disc_country_of_code(country_byte, GetVolumeType(), region, revision);
 }
 
-Region VolumeDisc::RegionCodeToRegion(u32 region_code) const
+disc_region_t VolumeDisc::RegionCodeToRegion(u32 region_code) const
 {
-  const Region region = static_cast<Region>(region_code);
-  return region <= Region::NTSC_K ? region : Region::Unknown;
+  const disc_region_t region = static_cast<disc_region_t>(region_code);
+  return region <= DISC_REGION_NTSC_K ? region : DISC_REGION_UNKNOWN;
 }
 
 std::string VolumeDisc::GetMakerID(const Partition& partition) const
@@ -112,7 +113,7 @@ std::string VolumeDisc::GetMakerID(const Partition& partition) const
   char maker_id[2];
 
   // Triforce games have their maker stored in the boot.id file as an actual string
-  if (GetVolumeType() == Platform::Triforce)
+  if (GetVolumeType() == DISC_PLATFORM_TRIFORCE)
   {
     const BootID* boot_id = static_cast<const VolumeGC*>(this)->GetTriforceBootID();
 

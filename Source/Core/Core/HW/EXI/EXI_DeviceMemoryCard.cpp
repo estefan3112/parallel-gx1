@@ -174,7 +174,7 @@ bool CEXIMemoryCard::GetGCIFolderPath(Slot card_slot, std::string* path)
   if (!path->empty())
     return false;
 
-  const DiscIO::Region region = Config::ToGameCubeRegion(SConfig::GetInstance().m_region);
+  const disc_region_t region = Config::ToGameCubeRegion(SConfig::GetInstance().m_region);
   *path = Config::GetGCIFolderPath(card_slot, region);
   return true;
 }

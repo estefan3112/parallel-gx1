@@ -266,7 +266,7 @@ static constexpr std::size_t WIIMOTE_SPEAKER_COUNT = 4;
 // GameCube path utility functions
 
 // Replaces NTSC-K with some other region, and doesn't replace non-NTSC-K regions
-DiscIO::Region ToGameCubeRegion(DiscIO::Region region);
+disc_region_t ToGameCubeRegion(disc_region_t region);
 
 // The region argument must be valid for GameCube (i.e. must not be NTSC-K)
 enum class RegionDirectoryStyle
@@ -274,17 +274,16 @@ enum class RegionDirectoryStyle
   Legacy,
   Modern,
 };
-const char* GetDirectoryForRegion(DiscIO::Region region,
+const char* GetDirectoryForRegion(disc_region_t region,
                                   RegionDirectoryStyle style = RegionDirectoryStyle::Legacy);
 
 std::string GetBootROMPath(const std::string& region_directory);
 // Builds the memory card according to the configuration with the given region and size.
-std::string GetMemcardPath(ExpansionInterface::Slot slot, DiscIO::Region region,
-                           u16 size_mb = 0x80);
+std::string GetMemcardPath(ExpansionInterface::Slot slot, disc_region_t region, u16 size_mb = 0x80);
 std::string GetMemcardPath(std::string configured_filename, ExpansionInterface::Slot slot,
-                           DiscIO::Region region, u16 size_mb = 0x80);
-std::string GetGCIFolderPath(ExpansionInterface::Slot slot, DiscIO::Region region);
+                           disc_region_t region, u16 size_mb = 0x80);
+std::string GetGCIFolderPath(ExpansionInterface::Slot slot, disc_region_t region);
 std::string GetGCIFolderPath(std::string configured_folder, ExpansionInterface::Slot slot,
-                             DiscIO::Region region);
+                             disc_region_t region);
 bool AreCheatsEnabled();
 }  // namespace Config

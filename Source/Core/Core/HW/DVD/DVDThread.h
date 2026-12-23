@@ -11,6 +11,7 @@
 #include "Core/HW/DVD/DVDInterface.h"
 #include "Core/HW/DVD/FileMonitor.h"
 
+#include "DiscIO/Enums.h"
 #include "DiscIO/Volume.h"
 
 #include <queues/mpsc_stack.h>
@@ -29,7 +30,6 @@ struct Partition;
 
 namespace DiscIO
 {
-enum class Platform;
 class Volume;
 }  // namespace DiscIO
 
@@ -133,7 +133,7 @@ void dvdt_set_disc(dvd_thread_t* dvdt, DiscIO::Volume* disc);
 bool dvdt_has_disc(const dvd_thread_t* dvdt);
 
 bool dvdt_has_wii_hashes(const dvd_thread_t* dvdt);
-DiscIO::Platform dvdt_disc_type(const dvd_thread_t* dvdt);
+disc_platform_t dvdt_disc_type(const dvd_thread_t* dvdt);
 u64 dvdt_partition_offset_to_raw_offset(dvd_thread_t* dvdt, u64 offset,
                                         const DiscIO::Partition& partition);
 IOS::ES::TMDReader dvdt_get_tmd(dvd_thread_t* dvdt, const DiscIO::Partition& partition);

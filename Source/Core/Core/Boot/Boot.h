@@ -92,7 +92,7 @@ struct BootParameters
   struct IPL
   {
     // the IPL boots with the disc inserted ("skip IPL" disabled)
-    IPL(DiscIO::Region region_, Disc&& disc_);
+    IPL(disc_region_t region_, Disc&& disc_);
     IPL(IPL&& other) noexcept;
     IPL& operator=(IPL&& other) noexcept;
     IPL(const IPL&) = delete;
@@ -100,7 +100,7 @@ struct BootParameters
     ~IPL();
 
     char* path = nullptr;  // owned
-    DiscIO::Region region;
+    disc_region_t region;
     Disc disc;
   };
 

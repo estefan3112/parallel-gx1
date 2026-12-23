@@ -6,6 +6,7 @@
 #include <string>
 
 #include "Common/CommonTypes.h"
+#include "DiscIO/Enums.h"
 #include "DiscIO/Volume.h"
 
 namespace DiscIO
@@ -38,7 +39,7 @@ public:
   };
 
   std::string GetGameID(const Partition& partition = PARTITION_NONE) const;
-  Country GetCountry(const Partition& partition = PARTITION_NONE) const;
+  disc_country_t GetCountry(const Partition& partition = PARTITION_NONE) const;
   std::string GetMakerID(const Partition& partition = PARTITION_NONE) const;
   bool GetRevision(const Partition& partition, u16* revision) const;
   u32 GetSimulatedMemorySize() const;
@@ -48,7 +49,7 @@ protected:
   explicit VolumeDisc(VolumeKind kind) : Volume(kind) {}
   ~VolumeDisc() = default;
 
-  Region RegionCodeToRegion(u32 region_code) const;
+  disc_region_t RegionCodeToRegion(u32 region_code) const;
 };
 
 static_assert(sizeof(VolumeDisc::BootID) == 480);

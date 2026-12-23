@@ -120,7 +120,7 @@ CEXIIPL::CEXIIPL(Core::System& system) : IEXIDevice(system, EXIDeviceClass::IPL)
     // If we are in Wii mode or if loading the GC IPL fails, we should still try to load fonts.
 
     // Copy header
-    if (DiscIO::IsNTSC(SConfig::GetInstance().m_region))
+    if (disc_region_is_ntsc(SConfig::GetInstance().m_region))
       memcpy(&m_rom[0], iplverNTSC, sizeof(iplverNTSC));
     else
       memcpy(&m_rom[0], iplverPAL, sizeof(iplverPAL));

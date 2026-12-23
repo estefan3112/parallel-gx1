@@ -163,7 +163,7 @@ u32 SConfig::GetSimulatedMemorySize() const
 
 void SConfig::ResetRunningGameMetadata()
 {
-  SetRunningGameMetadata("00000000", "", 0, 0, DiscIO::Region::Unknown, 0);
+  SetRunningGameMetadata("00000000", "", 0, 0, DISC_REGION_UNKNOWN, 0);
   SetElfDolID("");
 }
 
@@ -194,7 +194,7 @@ void SConfig::SetRunningGameMetadata(const DiscIO::Volume& volume,
   }
 }
 
-void SConfig::SetRunningGameMetadata(const IOS::ES::TMDReader& tmd, DiscIO::Platform platform)
+void SConfig::SetRunningGameMetadata(const IOS::ES::TMDReader& tmd, disc_platform_t platform)
 {
   const u64 tmd_title_id = tmd.GetTitleId();
 
@@ -202,7 +202,7 @@ void SConfig::SetRunningGameMetadata(const IOS::ES::TMDReader& tmd, DiscIO::Plat
   // the disc header instead of the TMD. They can differ.
   // (IOS HLE ES calls us with a TMDReader rather than a volume when launching
   // a disc game, because ES has no reason to be accessing the disc directly.)
-  if (platform == DiscIO::Platform::WiiWAD ||
+  if (platform == DISC_PLATFORM_WII_WAD ||
       !dvdi_update_running_game_metadata(&Core::System::GetInstance().GetDVDInterface(),
                                          &tmd_title_id))
   {
@@ -214,11 +214,11 @@ void SConfig::SetRunningGameMetadata(const IOS::ES::TMDReader& tmd, DiscIO::Plat
 
 void SConfig::SetRunningGameMetadata(const std::string& game_id)
 {
-  SetRunningGameMetadata(game_id, "", 0, 0, DiscIO::Region::Unknown, 0);
+  SetRunningGameMetadata(game_id, "", 0, 0, DISC_REGION_UNKNOWN, 0);
 }
 
 void SConfig::SetRunningGameMetadata(const std::string& game_id, const std::string& gametdb_id,
-                                     u64 title_id, u16 revision, DiscIO::Region region,
+                                     u64 title_id, u16 revision, disc_region_t region,
                                      u32 simulated_memory_size)
 {
   const Metadata current = ReadMetadata();
@@ -333,15 +333,15 @@ std::string SConfig::MakeGameID(std::string_view file_name)
 
 struct SetGameMetadata
 {
-  SetGameMetadata(SConfig* config_, Core::System& system_, DiscIO::Region* region_)
+  SetGameMetadata(SConfig* config_, Core::System& system_, disc_region_t* region_)
       : config(config_), system(system_), region(region_)
   {
   }
   bool operator()(const BootParameters::Disc& disc) const
   {
     *region = disc.volume->GetRegion();
-    system.SetIsWii(disc.volume->GetVolumeType() == DiscIO::Platform::WiiDisc);
-    system.SetIsTriforce(disc.volume->GetVolumeType() == DiscIO::Platform::Triforce);
+    system.SetIsWii(disc.volume->GetVolumeType() == DISC_PLATFORM_WII_DISC);
+    system.SetIsTriforce(disc.volume->GetVolumeType() == DISC_PLATFORM_TRIFORCE);
     config->m_disc_booted_from_game_list = true;
     config->SetRunningGameMetadata(*disc.volume, disc.volume->GetGamePartition());
     return true;
@@ -352,7 +352,7 @@ struct SetGameMetadata
     if (!executable.reader->IsValid())
       return false;
 
-    *region = DiscIO::Region::Unknown;
+    *region = DISC_REGION_UNKNOWN;
     system.SetIsWii(executable.reader->IsWii());
 
     // Strip the .elf/.dol file extension and directories before the name
@@ -397,7 +397,7 @@ struct SetGameMetadata
     const IOS::ES::TMDReader& tmd = wad.GetTMD();
     *region = tmd.GetRegion();
     system.SetIsWii(true);
-    config->SetRunningGameMetadata(tmd, DiscIO::Platform::WiiWAD);
+    config->SetRunningGameMetadata(tmd, DISC_PLATFORM_WII_WAD);
 
     return true;
   }
@@ -416,7 +416,7 @@ struct SetGameMetadata
 
     *region = tmd.GetRegion();
     system.SetIsWii(true);
-    config->SetRunningGameMetadata(tmd, DiscIO::Platform::WiiWAD);
+    config->SetRunningGameMetadata(tmd, DISC_PLATFORM_WII_WAD);
 
     return true;
   }
@@ -446,7 +446,7 @@ struct SetGameMetadata
     config_set_uint(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_MEM1_SIZE, dff_file->mem1_size);
     config_set_uint(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_MEM2_SIZE, dff_file->mem2_size);
 
-    *region = DiscIO::Region::NTSC_U;
+    *region = DISC_REGION_NTSC_U;
     system.SetIsWii(fdf_is_wii(dff_file));
 
     if (DEFAULT_GAME_ID == dff_file->game_id)
@@ -465,7 +465,7 @@ struct SetGameMetadata
 private:
   SConfig* config;
   Core::System& system;
-  DiscIO::Region* region;
+  disc_region_t* region;
 };
 
 bool SConfig::SetPathsAndGameMetadata(Core::System& system, const BootParameters& boot)
@@ -475,11 +475,11 @@ bool SConfig::SetPathsAndGameMetadata(Core::System& system, const BootParameters
   if (!std::visit(SetGameMetadata(this, system, &m_region), boot.parameters))
     return false;
 
-  if (m_region == DiscIO::Region::Unknown)
-    m_region = static_cast<DiscIO::Region>(config_get_int(&Config::MAIN_FALLBACK_REGION));
+  if (m_region == DISC_REGION_UNKNOWN)
+    m_region = static_cast<disc_region_t>(config_get_int(&Config::MAIN_FALLBACK_REGION));
 
   if (system.IsTriforce())
-    m_region = DiscIO::Region::DEV;
+    m_region = DISC_REGION_DEV;
 
   // Set up paths
   const std::string region_dir = Config::GetDirectoryForRegion(Config::ToGameCubeRegion(m_region));
@@ -489,49 +489,49 @@ bool SConfig::SetPathsAndGameMetadata(Core::System& system, const BootParameters
   return true;
 }
 
-DiscIO::Language SConfig::GetCurrentLanguage(bool wii) const
+disc_language_t SConfig::GetCurrentLanguage(bool wii) const
 {
-  DiscIO::Language language;
+  disc_language_t language;
   if (wii)
-    language = static_cast<DiscIO::Language>(config_get_uint(&Config::SYSCONF_LANGUAGE));
+    language = static_cast<disc_language_t>(config_get_uint(&Config::SYSCONF_LANGUAGE));
   else
-    language = DiscIO::FromGameCubeLanguage(config_get_int(&Config::MAIN_GC_LANGUAGE));
+    language = disc_language_from_gamecube(config_get_int(&Config::MAIN_GC_LANGUAGE));
 
   // Get rid of invalid values (probably doesn't matter, but might as well do it)
-  if (language > DiscIO::Language::Unknown || language < DiscIO::Language::Japanese)
-    language = DiscIO::Language::Unknown;
+  if (language > DISC_LANGUAGE_UNKNOWN || language < DISC_LANGUAGE_JAPANESE)
+    language = DISC_LANGUAGE_UNKNOWN;
   return language;
 }
 
-DiscIO::Language SConfig::GetLanguageAdjustedForRegion(bool wii, DiscIO::Region region) const
+disc_language_t SConfig::GetLanguageAdjustedForRegion(bool wii, disc_region_t region) const
 {
-  const DiscIO::Language language = GetCurrentLanguage(wii);
+  const disc_language_t language = GetCurrentLanguage(wii);
 
-  if (!wii && region == DiscIO::Region::NTSC_K)
-    region = DiscIO::Region::NTSC_J;  // NTSC-K only exists on Wii, so use a fallback
+  if (!wii && region == DISC_REGION_NTSC_K)
+    region = DISC_REGION_NTSC_J;  // NTSC-K only exists on Wii, so use a fallback
 
-  if (!wii && region == DiscIO::Region::NTSC_J && language == DiscIO::Language::English)
-    return DiscIO::Language::Japanese;  // English and Japanese both use the value 0 in GC SRAM
+  if (!wii && region == DISC_REGION_NTSC_J && language == DISC_LANGUAGE_ENGLISH)
+    return DISC_LANGUAGE_JAPANESE;  // English and Japanese both use the value 0 in GC SRAM
 
   if (!config_get_bool(&Config::MAIN_OVERRIDE_REGION_SETTINGS))
   {
-    if (region == DiscIO::Region::NTSC_J)
-      return DiscIO::Language::Japanese;
+    if (region == DISC_REGION_NTSC_J)
+      return DISC_LANGUAGE_JAPANESE;
 
-    if (region == DiscIO::Region::NTSC_U && language != DiscIO::Language::English &&
-        (!wii || (language != DiscIO::Language::French && language != DiscIO::Language::Spanish)))
+    if (region == DISC_REGION_NTSC_U && language != DISC_LANGUAGE_ENGLISH &&
+        (!wii || (language != DISC_LANGUAGE_FRENCH && language != DISC_LANGUAGE_SPANISH)))
     {
-      return DiscIO::Language::English;
+      return DISC_LANGUAGE_ENGLISH;
     }
 
-    if (region == DiscIO::Region::PAL &&
-        (language < DiscIO::Language::English || language > DiscIO::Language::Dutch))
+    if (region == DISC_REGION_PAL &&
+        (language < DISC_LANGUAGE_ENGLISH || language > DISC_LANGUAGE_DUTCH))
     {
-      return DiscIO::Language::English;
+      return DISC_LANGUAGE_ENGLISH;
     }
 
-    if (region == DiscIO::Region::NTSC_K)
-      return DiscIO::Language::Korean;
+    if (region == DISC_REGION_NTSC_K)
+      return DISC_LANGUAGE_KOREAN;
   }
 
   return language;

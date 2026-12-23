@@ -9,17 +9,14 @@
 
 #include "Common/CommonTypes.h"
 #include "Core/IOS/ES/Formats.h"
+#include "DiscIO/Enums.h"
 #include "DiscIO/Volume.h"
 
 namespace DiscIO
 {
 class BlobReader;
 enum class BlobType;
-enum class Country;
 class FileSystem;
-enum class Language;
-enum class Region;
-enum class Platform;
 
 class VolumeWAD final : public Volume
 {
@@ -46,11 +43,11 @@ public:
   std::string GetGameTDBID(const Partition& partition = PARTITION_NONE) const;
   std::string GetMakerID(const Partition& partition = PARTITION_NONE) const;
   bool GetRevision(const Partition& partition, u16* revision) const;
-  Platform GetVolumeType() const;
+  disc_platform_t GetVolumeType() const;
   bool IsDatelDisc() const;
   bool IsNKit() const;
-  Region GetRegion() const;
-  Country GetCountry(const Partition& partition = PARTITION_NONE) const;
+  disc_region_t GetRegion() const;
+  disc_country_t GetCountry(const Partition& partition = PARTITION_NONE) const;
   u32 GetSimulatedMemorySize() const { return 0; }
 
   BlobType GetBlobType() const;

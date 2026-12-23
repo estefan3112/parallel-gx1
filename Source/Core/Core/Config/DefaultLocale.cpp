@@ -42,7 +42,7 @@ static bool LocaleHas(const std::string& locale, std::string_view part)
   return false;
 }
 
-static bool TryParseLanguage(const std::string& locale, DiscIO::Language* language)
+static bool TryParseLanguage(const std::string& locale, disc_language_t* language)
 {
   const char* piece;
   size_t piece_length;
@@ -56,14 +56,14 @@ static bool TryParseLanguage(const std::string& locale, DiscIO::Language* langua
   if (first_part == "zh")
   {
     if (LocaleHas(split_locale, "Hans"))
-      *language = DiscIO::Language::SimplifiedChinese;
+      *language = DISC_LANGUAGE_SIMPLIFIED_CHINESE;
     else if (LocaleHas(split_locale, "Hant"))
-      *language = DiscIO::Language::TraditionalChinese;
+      *language = DISC_LANGUAGE_TRADITIONAL_CHINESE;
     // Mainland China and Singapore use simplified characters
     else if (LocaleHas(split_locale, "CN") || LocaleHas(split_locale, "SG"))
-      *language = DiscIO::Language::SimplifiedChinese;
+      *language = DISC_LANGUAGE_SIMPLIFIED_CHINESE;
     else
-      *language = DiscIO::Language::TraditionalChinese;
+      *language = DISC_LANGUAGE_TRADITIONAL_CHINESE;
     return true;
   }
 
@@ -76,23 +76,23 @@ static bool TryParseLanguage(const std::string& locale, DiscIO::Language* langua
   {
     if (LANGUAGES[i] == first_part)
     {
-      *language = static_cast<DiscIO::Language>(i);
+      *language = static_cast<disc_language_t>(i);
       return true;
     }
   }
   return false;
 }
 
-static DiscIO::Language ComputeDefaultLanguage()
+static disc_language_t ComputeDefaultLanguage()
 {
   for (const std::string& locale : GetPreferredLocales())
   {
-    DiscIO::Language language;
+    disc_language_t language;
     if (TryParseLanguage(locale, &language))
       return language;
   }
 
-  return DiscIO::Language::English;
+  return DISC_LANGUAGE_ENGLISH;
 }
 
 static bool TryParseCountryCode(const std::string& locale, std::string* country_code)
@@ -183,16 +183,16 @@ static bool ComputeDefaultCountry(u8* country_out)
 }
 
 // From the default country, which always has a value (the fallback when the host gives none)
-static DiscIO::Region ComputeDefaultRegion()
+static disc_region_t ComputeDefaultRegion()
 {
-  const DiscIO::Region region = DiscIO::SysConfCountryToRegion(GetDefaultCountry());
-  ASSERT(region != DiscIO::Region::Unknown);
+  const disc_region_t region = disc_region_of_sysconf_country(GetDefaultCountry());
+  ASSERT(region != DISC_REGION_UNKNOWN);
   return region;
 }
 
-DiscIO::Language GetDefaultLanguage()
+disc_language_t GetDefaultLanguage()
 {
-  static const DiscIO::Language language = ComputeDefaultLanguage();
+  static const disc_language_t language = ComputeDefaultLanguage();
   return language;
 }
 
@@ -209,9 +209,9 @@ u8 GetDefaultCountry()
   return country;
 }
 
-DiscIO::Region GetDefaultRegion()
+disc_region_t GetDefaultRegion()
 {
-  static const DiscIO::Region region = ComputeDefaultRegion();
+  static const disc_region_t region = ComputeDefaultRegion();
   return region;
 }
 
