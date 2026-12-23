@@ -10,6 +10,7 @@
 #include "VideoCommon/VideoConfig.h"
 #ifdef _WIN32
 #include "VideoBackends/D3D/D3DGfx.h"
+#include "VideoBackends/D3DCommon/D3DFormat.h"
 #endif
 #ifdef HAS_VULKAN
 #include "VideoBackends/Vulkan/CommandBufferManager.h"
@@ -615,8 +616,40 @@ void DX12Output::Present()
   Hand(m_textures[m_current], m_width, m_height);
 }
 
+/* A lent texture as the temporal upscaler takes it: left in the state
+ * shaders read it in, its format a depth one where it is depth */
+static void DX12UpscalerImage(const AbstractTexture* texture, retro_hw_upscaler_image* out)
+{
+  dx12_texture* tex = reinterpret_cast<dx12_texture*>(const_cast<AbstractTexture*>(texture));
+  const u32 format = tex->base.config.format;
+  const bool depth = format == GFX_TEXFMT_D16 || format == GFX_TEXFMT_D24_S8 ||
+                     format == GFX_TEXFMT_D32F || format == GFX_TEXFMT_D32F_S8;
+
+  dx12_texture_transition(tex, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+  out->image = reinterpret_cast<uint64_t>(tex->resource);
+  out->view = 0;
+  out->format = unsigned(depth ? d3d_dsv_format(format) : d3d_srv_format(format));
+  out->state = unsigned(D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+  out->width = tex->base.config.width;
+  out->height = tex->base.config.height;
+}
+
 bool DX12Output::PresentTexture(const AbstractTexture* texture, u32 width, u32 height)
 {
+  const AbstractTexture* lent_depth;
+  const AbstractTexture* lent_motion_vectors;
+  const int lend = TakeLend(&lent_depth, &lent_motion_vectors);
+
+  /* the depth and motion vectors drawn with it, where they were drawn,
+   * ahead of the execution that hands it on */
+  if (lend >= 0 && upscaler_active())
+  {
+    retro_hw_upscaler_image depth_image, motion_image;
+    DX12UpscalerImage(lent_depth, &depth_image);
+    DX12UpscalerImage(lent_motion_vectors, &motion_image);
+    upscaler_stage(&motion_image, &depth_image, unsigned(RETRO_HW_UPSCALER_DEPTH_INVERTED), lend);
+  }
+
   /* version 1 copies it inside video_refresh, version 2 reads it where it
    * is; neither waits on a sync index, as none of the output's textures
    * is drawn into */

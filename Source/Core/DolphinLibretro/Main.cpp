@@ -503,7 +503,9 @@ void retro_run(void)
   bool upscaler_resized = false;
   {
     int scale = 0;
-    upscaler_poll(g_video_backend_kind == VIDEO_BACKEND_VULKAN && !libretro_vr_enabled());
+    upscaler_poll((g_video_backend_kind == VIDEO_BACKEND_VULKAN ||
+                   g_video_backend_kind == VIDEO_BACKEND_D3D12) &&
+                  !libretro_vr_enabled());
     if (upscaler_requested())
       scale = upscaler_efb_scale(EFB_WIDTH, Libretro::Video::GetAdjustedBaseHeight());
     if (scale > 0)

@@ -343,6 +343,12 @@ bool SetHWRender(retro_hw_context_type type, const int version_major, const int 
         environ_cb(RETRO_ENVIRONMENT_SET_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE,
                    (void*)&negotiation);
       }
+      /* tells the frontend to ready its temporal upscaler for the context;
+       * the interface comes after context_reset */
+      {
+        const struct retro_hw_render_upscaler_interface* upscaler = nullptr;
+        environ_cb(RETRO_ENVIRONMENT_GET_HW_RENDER_UPSCALER_INTERFACE, &upscaler);
+      }
       Config::SetBase(Config::MAIN_GFX_BACKEND, "D3D12");
       success = true;
     }
@@ -436,6 +442,22 @@ static void ContextResetD3D11(retro_hw_render_interface_d3d11* d3d, int efbScale
 }
 #endif
 
+/* The frontend's temporal upscaler for the context just made, if it has
+ * one: the frames are made at its size from the start (GetEFBScale) */
+static void UpscalerAttach(void)
+{
+  const struct retro_hw_render_upscaler_interface* upscaler = nullptr;
+  if (!Libretro::environ_cb(RETRO_ENVIRONMENT_GET_HW_RENDER_UPSCALER_INTERFACE, &upscaler) ||
+      !upscaler || upscaler->interface_version != RETRO_HW_RENDER_UPSCALER_INTERFACE_VERSION)
+  {
+    upscaler = nullptr;
+  }
+  upscaler_set_interface(upscaler);
+  upscaler_poll(!libretro_vr_enabled());
+  SetUpscalerScale(upscaler_requested() ? upscaler_efb_scale(EFB_WIDTH, GetAdjustedBaseHeight()) :
+                                          0);
+}
+
 void ContextReset(void)
 {
   DEBUG_LOG(VIDEO, "Video - ContextReset!");
@@ -460,20 +482,7 @@ void ContextReset(void)
     }
     Vk::SetHWRenderInterface(vulkan);
 
-    /* the frontend's temporal upscaler for this context, if it has one */
-    {
-      const struct retro_hw_render_upscaler_interface* upscaler = nullptr;
-      if (!Libretro::environ_cb(RETRO_ENVIRONMENT_GET_HW_RENDER_UPSCALER_INTERFACE, &upscaler) ||
-          !upscaler || upscaler->interface_version != RETRO_HW_RENDER_UPSCALER_INTERFACE_VERSION)
-      {
-        upscaler = nullptr;
-      }
-      upscaler_set_interface(upscaler);
-      /* the frames are made at its size from the start (GetEFBScale) */
-      upscaler_poll(!libretro_vr_enabled());
-      SetUpscalerScale(
-          upscaler_requested() ? upscaler_efb_scale(EFB_WIDTH, GetAdjustedBaseHeight()) : 0);
-    }
+    UpscalerAttach();
   }
 #endif
 
@@ -507,8 +516,8 @@ void ContextReset(void)
 
   if (hw_render.context_type == RETRO_HW_CONTEXT_D3D12)
   {
-    int efbScale = Libretro::Options::GetCached<int>(
-      Libretro::Options::gfx_settings::EFB_SCALE, 1);
+    UpscalerAttach();
+    int efbScale = GetEFBScale();
 
     retro_hw_render_interface_d3d12* d3d12;
     if (!Libretro::environ_cb(RETRO_ENVIRONMENT_GET_HW_RENDER_INTERFACE, (void**)&d3d12) || !d3d12)
