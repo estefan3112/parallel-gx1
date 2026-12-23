@@ -23,6 +23,7 @@
 #include "Core/IOS/IOS.h"
 #include "Core/SysConf.h"
 #include "Core/System.h"
+#include "Core/WiiUtils.h"
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
 
 namespace IOS::HLE
@@ -37,8 +38,9 @@ BluetoothEmuDevice::BluetoothEmuDevice(EmulationKernel& ios, const char* device_
     : BluetoothBaseDevice(ios, device_name)
 {
   queued_events_init(&m_event_queue, 16);
-  SysConf sysconf{ios.GetFS()};
-  BackUpBTInfoSection(&sysconf);
+  sysconf_t conf;
+  WiiUtils::LoadSysConf(ios.GetFS(), &conf);
+  BackUpBTInfoSection(&conf);
 
   ConfPads bt_dinf{};
 
@@ -71,13 +73,14 @@ BluetoothEmuDevice::BluetoothEmuDevice(EmulationKernel& ios, const char* device_
 
   // save now so that when games load sysconf file it includes the new Wii Remotes
   // and the correct order for connected Wii Remotes
-  SysConf::Entry* const section = sysconf.GetOrAddEntry("BT.DINF", SysConf::Entry::Type::BigArray);
-  if (!section || !SysConf::ResizeEntry(section, sizeof(ConfPads)))
+  sysconf_entry_t* const section = sysconf_find_or_add(&conf, "BT.DINF", SYSCONF_ENTRY_BIG_ARRAY);
+  if (!section || !sysconf_entry_resize(section, sizeof(ConfPads)))
     PanicAlert("Failed to write BT.DINF to SYSCONF");
   else
     std::memcpy(section->bytes, &bt_dinf, sizeof(ConfPads));
-  if (!sysconf.Save())
+  if (!WiiUtils::SaveSysConf(ios.GetFS(), &conf))
     PanicAlert("Failed to write BT.DINF to SYSCONF");
+  sysconf_free(&conf);
 }
 
 BluetoothEmuDevice::~BluetoothEmuDevice()

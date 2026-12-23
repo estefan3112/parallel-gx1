@@ -1,109 +1,77 @@
-// Copyright 2009 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2009 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-// Utilities to parse and modify a Wii SYSCONF file and its sections.
+#ifndef CORE_SYSCONF_H
+#define CORE_SYSCONF_H
 
-#pragma once
+#include <stddef.h>
+#include <stdint.h>
 
-#include <cstring>
+#include <boolean.h>
+#include <retro_common_api.h>
 
-#include "Common/Assert.h"
-#include "Common/CommonTypes.h"
-#include "Common/Swap.h"
+RETRO_BEGIN_DECLS
 
-namespace IOS::HLE::FS
+/* The SYSCONF file, a Wii's settings, read and written as an image of it (WiiUtils has the file
+ * itself) */
+
+#define SYSCONF_SIZE 0x4000
+/* A name is stored as its length - 1 in five bits */
+#define SYSCONF_MAX_NAME_LENGTH 32
+
+/* As the file has them */
+typedef enum sysconf_entry_type
 {
-class FileHandle;
-class FileSystem;
-}  // namespace IOS::HLE::FS
+   SYSCONF_ENTRY_BIG_ARRAY = 1,
+   SYSCONF_ENTRY_SMALL_ARRAY,
+   SYSCONF_ENTRY_BYTE,
+   SYSCONF_ENTRY_SHORT,
+   SYSCONF_ENTRY_LONG,
+   SYSCONF_ENTRY_LONG_LONG,
+   SYSCONF_ENTRY_BYTE_BOOL
+} sysconf_entry_type_t;
 
-class SysConf final
+typedef struct sysconf_entry
 {
-public:
-  explicit SysConf(IOS::HLE::FS::FileSystem* fs);
-  ~SysConf();
-  SysConf(const SysConf&) = delete;
-  SysConf& operator=(const SysConf&) = delete;
+   sysconf_entry_type_t type;
+   char name[SYSCONF_MAX_NAME_LENGTH + 1];
+   bool owned;     /* bytes is an allocation of its own, not a part of the image */
+   uint8_t *bytes; /* big endian when it is a number */
+   uint32_t size;
+} sysconf_entry_t;
 
-  void Clear();
-  void Load();
-  bool Save() const;
+typedef struct sysconf_file
+{
+   sysconf_entry_t *entries; /* one added can move the others */
+   uint32_t count;
+   uint32_t capacity;
+   uint8_t *image; /* what was parsed: the entries' bytes are in it until they grow */
+} sysconf_t;
 
-  // An entry name is stored as its length - 1 in five bits.
-  static constexpr size_t MAX_NAME_LENGTH = 32;
+void sysconf_init(sysconf_t *conf);
+void sysconf_free(sysconf_t *conf);
 
-  struct Entry
-  {
-    enum Type : u8
-    {
-      BigArray = 1,
-      SmallArray = 2,
-      Byte = 3,
-      Short = 4,
-      Long = 5,
-      LongLong = 6,
-      // Should really be named Bool, but this conflicts with some random macro. :/
-      ByteBool = 7,
-    };
+/* The entries of the SYSCONF_SIZE bytes at image, which conf, a new one, takes with free().
+ * False when some of it does not make sense: the entries before that are there. */
+bool sysconf_parse(sysconf_t *conf, uint8_t *image);
+/* Adds what a new SYSCONF has and this one does not */
+void sysconf_add_defaults(sysconf_t *conf);
+/* Fills the SYSCONF_SIZE bytes at image. What does not fit is cut off. */
+void sysconf_write(const sysconf_t *conf, uint8_t *image);
 
-    // Intended for use with the non array types.
-    template <typename T>
-    T GetData(T default_value) const
-    {
-      if (size != sizeof(T))
-        return default_value;
+/* The entry of that name, such as "IPL.LNG", or NULL */
+sysconf_entry_t *sysconf_find(const sysconf_t *conf, const char *name);
+/* The same, added when there is none: a number is 0 then and an array empty. NULL when out of
+ * memory. */
+sysconf_entry_t *sysconf_find_or_add(sysconf_t *conf, const char *name, sysconf_entry_type_t type);
 
-      T value;
-      std::memcpy(&value, bytes, size);
-      common_swap_bytes(&value, sizeof(T));
-      return value;
-    }
-    template <typename T>
-    void SetData(T value)
-    {
-      ASSERT(sizeof(value) == size);
+/* Any new bytes are zeroes; false when out of memory */
+bool sysconf_entry_resize(sysconf_entry_t *entry, uint32_t size);
+/* The number in an entry of size bytes, or value when the entry is another size or NULL */
+uint64_t sysconf_entry_number(const sysconf_entry_t *entry, uint32_t size, uint64_t value);
+/* Into as many bytes as the entry has, up to 8 */
+void sysconf_entry_set_number(sysconf_entry_t *entry, uint64_t value);
 
-      common_swap_bytes(&value, sizeof(T));
-      std::memcpy(bytes, &value, size);
-    }
+RETRO_END_DECLS
 
-    Type type;
-    char name[MAX_NAME_LENGTH + 1];
-    // Owned by the SysConf
-    u8* bytes;
-    u32 size;
-  };
-
-  // Adds an entry holding a copy of the size bytes at data, or zeroes when data is null; a non
-  // array entry added without bytes gets zeroes of its type's size. Nullptr when out of memory.
-  Entry* AddEntry(Entry::Type type, const char* name, const u8* data, u32 size);
-  // Resizes the entry's bytes, zeroing any new ones; false when out of memory.
-  static bool ResizeEntry(Entry* entry, u32 size);
-  Entry* GetEntry(const char* key);
-  const Entry* GetEntry(const char* key) const;
-  Entry* GetOrAddEntry(const char* key, Entry::Type type);
-
-  // Intended for use with the non array types.
-  template <typename T>
-  T GetData(const char* key, T default_value) const
-  {
-    const Entry* entry = GetEntry(key);
-    return entry ? entry->GetData(default_value) : default_value;
-  }
-  template <typename T>
-  void SetData(const char* key, Entry::Type type, T value)
-  {
-    if (Entry* entry = GetOrAddEntry(key, type))
-      entry->SetData(value);
-  }
-
-private:
-  void InsertDefaultEntries();
-  bool LoadFromFile(const IOS::HLE::FS::FileHandle& file);
-
-  // Grown by doubling and kept; adding an entry can move the others.
-  Entry* m_entries = nullptr;
-  u32 m_entry_count = 0;
-  u32 m_entry_capacity = 0;
-  IOS::HLE::FS::FileSystem* m_fs;  // not owning
-};
+#endif

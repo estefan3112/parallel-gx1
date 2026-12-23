@@ -10,6 +10,7 @@
 
 #include <retro_atomic.h>
 
+#include "Common/Assert.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
 #include "Common/FileUtil.h"
@@ -25,6 +26,7 @@
 #include "Core/IOS/USB/Bluetooth/BTBase.h"
 #include "Core/SysConf.h"
 #include "Core/System.h"
+#include "Core/WiiUtils.h"
 
 // Once the guest has SYSCONF, the host neither loads nor saves it, so the host's own accesses
 // (config load and save) and the guest's never overlap; the hand-over itself is this flag.
@@ -115,36 +117,37 @@ void SaveToSYSCONF(int layer, SkipIfControlledByGuest skip)
   // The kernel is too large for the stack
   IOS::HLE::Kernel* const ios = new IOS::HLE::Kernel;
   {
-    SysConf sysconf{ios->GetFS()};
+    sysconf_t conf;
+    WiiUtils::LoadSysConf(ios->GetFS(), &conf);
 
     for (const Config::SYSCONFSetting& setting : Config::SYSCONF_SETTINGS)
     {
       const config_key_t* const at = SysconfKey(setting);
       const u32 value = SysconfValue(layer, setting);
-      char key[SysConf::MAX_NAME_LENGTH + 1];
+      char key[SYSCONF_MAX_NAME_LENGTH + 1];
       std::snprintf(key, sizeof(key), "%s.%s", at->section, at->key);
 
-      if (setting.type == SysConf::Entry::Type::Long)
+      sysconf_entry_t* const entry = sysconf_find_or_add(&conf, key, setting.type);
+      if (!entry)
+        continue;
+      if (setting.type != SYSCONF_ENTRY_BIG_ARRAY)
       {
-        sysconf.SetData<u32>(key, setting.type, value);
+        sysconf_entry_set_number(entry, value);
       }
-      else if (setting.type == SysConf::Entry::Type::Byte)
-      {
-        sysconf.SetData<u8>(key, setting.type, static_cast<u8>(value));
-      }
-      else if (setting.type == SysConf::Entry::Type::BigArray)
+      else if (entry->size >= 0x1007 + 1 || sysconf_entry_resize(entry, 0x1007 + 1))
       {
         // Somewhat hacky support for IPL.SADR. The setting only stores the
         // first 4 bytes even thought the SYSCONF entry is much bigger.
-        SysConf::Entry* entry = sysconf.GetOrAddEntry(key, setting.type);
-        if (entry && (entry->size >= 0x1007 + 1 || SysConf::ResizeEntry(entry, 0x1007 + 1)))
-          std::memcpy(entry->bytes, &value, sizeof(value));
+        std::memcpy(entry->bytes, &value, sizeof(value));
       }
     }
 
-    sysconf.SetData<u32>("IPL.CB", SysConf::Entry::Type::Long, 0);
-    IOS::HLE::RestoreBTInfoSection(&sysconf);
-    sysconf.Save();
+    sysconf_entry_t* const counter_bias = sysconf_find_or_add(&conf, "IPL.CB", SYSCONF_ENTRY_LONG);
+    if (counter_bias)
+      sysconf_entry_set_number(counter_bias, 0);
+    IOS::HLE::RestoreBTInfoSection(&conf);
+    WiiUtils::SaveSysConf(ios->GetFS(), &conf);
+    sysconf_free(&conf);
   }
   delete ios;
 }
@@ -157,27 +160,31 @@ static void LoadFromSYSCONF(config_layer_t* layer)
   // The kernel is too large for the stack
   IOS::HLE::Kernel* const ios = new IOS::HLE::Kernel;
   {
-    SysConf sysconf{ios->GetFS()};
+    sysconf_t conf;
+    // The guest is to find one
+    if (!WiiUtils::LoadSysConf(ios->GetFS(), &conf))
+      WiiUtils::SaveSysConf(ios->GetFS(), &conf);
     for (const Config::SYSCONFSetting& setting : Config::SYSCONF_SETTINGS)
     {
       const config_key_t* const at = SysconfKey(setting);
       u32 value = SysconfDefault(setting);
-      char key[SysConf::MAX_NAME_LENGTH + 1];
+      char key[SYSCONF_MAX_NAME_LENGTH + 1];
       char text[COMMON_VALUE_TEXT_SIZE];
       std::snprintf(key, sizeof(key), "%s.%s", at->section, at->key);
+      const sysconf_entry_t* const entry = sysconf_find(&conf, key);
 
-      if (setting.type == SysConf::Entry::Type::Byte)
+      if (setting.type == SYSCONF_ENTRY_BYTE)
       {
         common_value_format_signed(text, sizeof(text),
-                                   sysconf.GetData<u8>(key, static_cast<u8>(value)));
+                                   static_cast<u8>(sysconf_entry_number(entry, 1, value)));
       }
       else
       {
-        if (setting.type == SysConf::Entry::Type::Long)
+        if (setting.type == SYSCONF_ENTRY_LONG)
         {
-          value = sysconf.GetData<u32>(key, value);
+          value = static_cast<u32>(sysconf_entry_number(entry, 4, value));
         }
-        else if (const SysConf::Entry* const entry = sysconf.GetEntry(key))
+        else if (entry)
         {
           // Somewhat hacky support for IPL.SADR. The setting only stores the
           // first 4 bytes even thought the SYSCONF entry is much bigger.
@@ -188,6 +195,7 @@ static void LoadFromSYSCONF(config_layer_t* layer)
       }
       common_config_layer_set(layer, at->system, at->section, at->key, text);
     }
+    sysconf_free(&conf);
   }
   delete ios;
 }

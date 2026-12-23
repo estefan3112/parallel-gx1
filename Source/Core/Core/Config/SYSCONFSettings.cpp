@@ -26,15 +26,15 @@ config_uint_t SYSCONF_SPEAKER_VOLUME = CONFIG_SETTING(SYSCONF, "BT", "SPKV", 0x5
 config_bool_t SYSCONF_WIIMOTE_MOTOR = CONFIG_SETTING(SYSCONF, "BT", "MOT", true);
 
 const SYSCONFSetting SYSCONF_SETTINGS[11]{
-    {nullptr, &SYSCONF_SCREENSAVER, SysConf::Entry::Type::Byte},
-    {&SYSCONF_LANGUAGE, nullptr, SysConf::Entry::Type::Byte},
-    {&SYSCONF_COUNTRY, nullptr, SysConf::Entry::Type::BigArray},
-    {nullptr, &SYSCONF_WIDESCREEN, SysConf::Entry::Type::Byte},
-    {nullptr, &SYSCONF_PROGRESSIVE_SCAN, SysConf::Entry::Type::Byte},
-    {nullptr, &SYSCONF_PAL60, SysConf::Entry::Type::Byte},
-    {&SYSCONF_SOUND_MODE, nullptr, SysConf::Entry::Type::Byte},
-    {&SYSCONF_SENSOR_BAR_POSITION, nullptr, SysConf::Entry::Type::Byte},
-    {&SYSCONF_SENSOR_BAR_SENSITIVITY, nullptr, SysConf::Entry::Type::Long},
-    {&SYSCONF_SPEAKER_VOLUME, nullptr, SysConf::Entry::Type::Byte},
-    {nullptr, &SYSCONF_WIIMOTE_MOTOR, SysConf::Entry::Type::Byte}};
+    {nullptr, &SYSCONF_SCREENSAVER, SYSCONF_ENTRY_BYTE},
+    {&SYSCONF_LANGUAGE, nullptr, SYSCONF_ENTRY_BYTE},
+    {&SYSCONF_COUNTRY, nullptr, SYSCONF_ENTRY_BIG_ARRAY},
+    {nullptr, &SYSCONF_WIDESCREEN, SYSCONF_ENTRY_BYTE},
+    {nullptr, &SYSCONF_PROGRESSIVE_SCAN, SYSCONF_ENTRY_BYTE},
+    {nullptr, &SYSCONF_PAL60, SYSCONF_ENTRY_BYTE},
+    {&SYSCONF_SOUND_MODE, nullptr, SYSCONF_ENTRY_BYTE},
+    {&SYSCONF_SENSOR_BAR_POSITION, nullptr, SYSCONF_ENTRY_BYTE},
+    {&SYSCONF_SENSOR_BAR_SENSITIVITY, nullptr, SYSCONF_ENTRY_LONG},
+    {&SYSCONF_SPEAKER_VOLUME, nullptr, SYSCONF_ENTRY_BYTE},
+    {nullptr, &SYSCONF_WIIMOTE_MOTOR, SYSCONF_ENTRY_BYTE}};
 }  // namespace Config

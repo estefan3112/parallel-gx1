@@ -14,8 +14,10 @@
 #include <streams/file_stream.h>
 #include <string/stdstring.h>
 #include <vfs/vfs_hybrid.h>
+#include "Common/CommonFuncs.h"
 #include "Common/CommonPaths.h"
 #include "Common/FileUtil.h"
+#include "Common/IniData.h"
 #include "Common/NandPaths.h"
 #include "Common/StringUtil.h"
 #include "Common/Thread.h"
@@ -26,7 +28,6 @@
 #include "Core/Config/GraphicsSettings.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/Config/SYSCONFSettings.h"
-#include "Common/IniData.h"
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/GeckoCode.h"

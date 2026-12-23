@@ -456,6 +456,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Common/Config/Layer.c \
 	$(CORE_DIR)/Source/Core/Core/ConfigLoaders/GameConfigLoader.c \
 	$(CORE_DIR)/Source/Core/Core/ConfigLoaders/IsSettingSaveable.c \
+	$(CORE_DIR)/Source/Core/Core/SysConf.c \
 	$(CORE_DIR)/Source/Core/DiscIO/Enums.c \
 	$(CORE_DIR)/Source/Core/Common/FloatUtils.c \
 	$(CORE_DIR)/Source/Core/Common/Logging/FileListener.c \
@@ -863,7 +864,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/PPCSymbolDB.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/PPCTables.cpp \
 	$(CORE_DIR)/Source/Core/Core/State.cpp \
-	$(CORE_DIR)/Source/Core/Core/SysConf.cpp \
 	$(CORE_DIR)/Source/Core/Core/System.cpp \
 	$(CORE_DIR)/Source/Core/Core/USBUtils.cpp \
 	$(CORE_DIR)/Source/Core/Core/WC24PatchEngine.cpp \

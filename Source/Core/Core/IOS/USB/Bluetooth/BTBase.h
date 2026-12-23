@@ -8,12 +8,12 @@
 #include "Core/IOS/IOS.h"
 
 struct pointer_wrap;
-class SysConf;
+typedef struct sysconf_file sysconf_t;
 
 namespace IOS::HLE
 {
-void BackUpBTInfoSection(const SysConf* sysconf);
-void RestoreBTInfoSection(SysConf* sysconf);
+void BackUpBTInfoSection(const sysconf_t* conf);
+void RestoreBTInfoSection(sysconf_t* conf);
 
 class BluetoothBaseDevice : public EmulationDevice
 {

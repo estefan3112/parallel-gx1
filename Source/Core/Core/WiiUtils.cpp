@@ -150,16 +150,11 @@ static bool ImportWAD(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& wad,
   return true;
 }
 
-bool InstallWAD(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& wad, InstallType install_type)
+// tid_entry has the ID of the temporary title there is, 0 for none, in the host's byte order
+static bool InstallWADWith(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& wad,
+                           InstallType install_type, sysconf_entry_t* tid_entry)
 {
-  if (!wad.GetTMD().IsValid())
-    return false;
-
-  SysConf sysconf{ios.GetFS()};
-  SysConf::Entry* tid_entry = sysconf.GetOrAddEntry("IPL.TID", SysConf::Entry::Type::LongLong);
-  if (!tid_entry)
-    return false;
-  const u64 previous_temporary_title_id = common_swap64(tid_entry->GetData<u64>(0));
+  const u64 previous_temporary_title_id = common_swap64(sysconf_entry_number(tid_entry, 8, 0));
   const u64 title_id = wad.GetTMD().GetTitleId();
 
   // Skip the install if the WAD is already installed.
@@ -169,7 +164,7 @@ bool InstallWAD(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& wad, InstallType
     // Clear the "temporary title ID" flag in case the user tries to permanently install a title
     // that has already been imported as a temporary title.
     if (previous_temporary_title_id == title_id && install_type == InstallType::Permanent)
-      tid_entry->SetData<u64>(0);
+      sysconf_entry_set_number(tid_entry, 0);
     return true;
   }
 
@@ -199,11 +194,73 @@ bool InstallWAD(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& wad, InstallType
   // Keep track of the title ID so this title can be removed to make room for any future install.
   // We use the same mechanism as the System Menu for temporary SD card title data.
   if (!has_another_version && install_type == InstallType::Temporary)
-    tid_entry->SetData<u64>(common_swap64(title_id));
+    sysconf_entry_set_number(tid_entry, common_swap64(title_id));
   else
-    tid_entry->SetData<u64>(0);
+    sysconf_entry_set_number(tid_entry, 0);
 
   return true;
+}
+
+bool InstallWAD(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& wad, InstallType install_type)
+{
+  if (!wad.GetTMD().IsValid())
+    return false;
+
+  sysconf_t conf;
+  LoadSysConf(ios.GetFS(), &conf);
+  sysconf_entry_t* const tid_entry = sysconf_find_or_add(&conf, "IPL.TID", SYSCONF_ENTRY_LONG_LONG);
+  const bool installed = tid_entry && InstallWADWith(ios, wad, install_type, tid_entry);
+  SaveSysConf(ios.GetFS(), &conf);
+  sysconf_free(&conf);
+  return installed;
+}
+
+static constexpr char SYSCONF_PATH[] = "/shared2/sys/SYSCONF";
+
+bool LoadSysConf(IOS::HLE::FS::FileSystem* fs, sysconf_t* conf)
+{
+  sysconf_init(conf);
+  const auto file = fs->OpenFile(IOS::HLE::FS::Uid{0}, IOS::HLE::FS::Gid{0}, SYSCONF_PATH,
+                                 IOS::HLE::FS::Mode::Read);
+  if (file && file.GetSize() == SYSCONF_SIZE)
+  {
+    u8* const image = static_cast<u8*>(std::malloc(SYSCONF_SIZE));
+    if (image && file.Read(image, SYSCONF_SIZE))
+    {
+      if (sysconf_parse(conf, image))
+        return true;
+    }
+    else
+    {
+      std::free(image);
+    }
+  }
+  WARN_LOG(CORE, "No valid SYSCONF detected. Creating a new one.");
+  sysconf_add_defaults(conf);
+  return false;
+}
+
+bool SaveSysConf(IOS::HLE::FS::FileSystem* fs, const sysconf_t* conf)
+{
+  static constexpr char temp_file[] = "/tmp/SYSCONF";
+  constexpr auto rw_mode = IOS::HLE::FS::Mode::ReadWrite;
+  u8* const image = static_cast<u8*>(std::malloc(SYSCONF_SIZE));
+  bool written;
+  if (!image)
+    return false;
+  sysconf_write(conf, image);
+  {
+    auto file = fs->CreateAndOpenFile(IOS::SYSMENU_UID, IOS::SYSMENU_GID, temp_file,
+                                      {rw_mode, rw_mode, rw_mode});
+    written = file && file.Write(image, SYSCONF_SIZE);
+  }
+  std::free(image);
+  if (!written)
+    return false;
+  fs->CreateDirectory(IOS::SYSMENU_UID, IOS::SYSMENU_GID, "/shared2/sys", 0,
+                      {rw_mode, rw_mode, rw_mode});
+  return fs->Rename(IOS::SYSMENU_UID, IOS::SYSMENU_GID, temp_file, SYSCONF_PATH) ==
+         IOS::HLE::FS::ResultCode::Success;
 }
 
 static IOS::HLE::Device* GetBluetoothDevice()

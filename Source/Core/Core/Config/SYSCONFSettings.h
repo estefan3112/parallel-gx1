@@ -32,7 +32,7 @@ struct SYSCONFSetting
   // one of these
   config_uint_t* as_uint;
   config_bool_t* as_bool;
-  SysConf::Entry::Type type;
+  sysconf_entry_type_t type;
 };
 
 extern const SYSCONFSetting SYSCONF_SETTINGS[11];
