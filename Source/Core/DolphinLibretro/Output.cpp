@@ -5,7 +5,9 @@
 #include "Common/Logging/Log.h"
 #include "DolphinLibretro/Common/Globals.h"
 #include "VideoCommon/TextureConfig.h"
+#include "VideoCommon/Upscaler.h"
 #include "VideoCommon/VideoBackendKind.h"
+#include "VideoCommon/VideoConfig.h"
 #ifdef _WIN32
 #include "VideoBackends/D3D/D3DGfx.h"
 #endif
@@ -33,6 +35,30 @@
 #else
 #define OUTPUT_VULKAN_CASE(call)
 #endif
+
+/* The temporal upscaler's: what the texture handed on next was drawn
+ * with, given by the GPU thread just before (FrameOutputLendNext) */
+static const AbstractTexture* s_lend_depth;
+static const AbstractTexture* s_lend_motion_vectors;
+static int s_lend = -1;
+
+void FrameOutputLendNext(const AbstractTexture* depth, const AbstractTexture* motion_vectors,
+                         int lend)
+{
+  s_lend_depth = depth;
+  s_lend_motion_vectors = motion_vectors;
+  s_lend = lend;
+}
+
+/* what was lent for this picture, once: -1 when nothing */
+static int TakeLend(const AbstractTexture** depth, const AbstractTexture** motion_vectors)
+{
+  const int lend = s_lend;
+  *depth = s_lend_depth;
+  *motion_vectors = s_lend_motion_vectors;
+  s_lend = -1;
+  return lend;
+}
 
 void FrameOutputDelete(FrameOutput* object)
 {
@@ -285,6 +311,8 @@ void QueuePublish(OutputQueue* queue, int kind, u32 index, const void* texture, 
   retro_atomic_store_relaxed_64(&slot->fence_value, s64(fence_value));
   if (kind == PUB_DIRECT && index < QUEUE_DIRECT)
     queue->direct_textures[index] = texture;
+  /* the inputs the temporal upscaler gets with it travel in its slot */
+  upscaler_publish(u32(generation) & 3);
 
   /* the slot's fields before the generation that names it */
   retro_atomic_exchange_int(&queue->pending, generation);
@@ -309,6 +337,7 @@ bool QueueTake(OutputQueue* queue, Published* out)
       out->width = size >> 16;
       out->height = size & 0xffff;
     }
+    out->slot = u32(pending) & 3;
     out->texture = retro_atomic_load_relaxed_ptr(&slot->texture);
     out->fence_value = u64(retro_atomic_load_relaxed_64(&slot->fence_value));
 
@@ -645,6 +674,7 @@ bool DX12Output::HandOver()
   if (!m_threaded || !QueueTake(&m_queue, &picture))
     return false;
   resource = static_cast<const dx12_texture*>(picture.texture)->resource;
+  upscaler_hand_over(picture.slot);
   if (m_v2)
   {
     m_iface->set_texture_fenced(m_iface->handle, resource, DXGI_FORMAT_R8G8B8A8_UNORM,
@@ -681,6 +711,8 @@ void DX12Output::Hand(dx12_texture* texture, u32 width, u32 height)
   fence_value = dx12_fence.current;
   dx12_execute(false);
 
+  upscaler_publish(0);
+  upscaler_hand_over(0);
   if (m_v2)
   {
     m_iface->set_texture_fenced(m_iface->handle, texture->resource, DXGI_FORMAT_R8G8B8A8_UNORM,
@@ -810,6 +842,7 @@ bool VKOutput::HandOver()
     return false;
   image = picture.kind == PUB_TARGET ? &m_images[picture.index] :
                                        &m_direct_images[picture.index];
+  upscaler_hand_over(picture.slot);
   m_iface->set_image(m_iface->handle, image, 0, nullptr, m_iface->queue_index);
   video_cb(RETRO_HW_FRAME_BUFFER_VALID, picture.width, picture.height, 0);
   /* the frontend's frame that reads it is submitted: the one shown before
@@ -867,8 +900,35 @@ void VKOutput::Present()
     QueuePublish(&m_queue, PUB_TARGET, m_current, texture, m_width, m_height, 0);
     return;
   }
+  upscaler_publish(0);
+  upscaler_hand_over(0);
   m_iface->set_image(m_iface->handle, &m_images[m_current], 0, nullptr, m_iface->queue_index);
   video_cb(RETRO_HW_FRAME_BUFFER_VALID, m_width, m_height, 0);
+}
+
+/* A lent texture as the temporal upscaler takes it, left in shader-read
+ * layout ahead of the submission that hands its picture on: false when it
+ * has no 2D view */
+static bool UpscalerImage(const AbstractTexture* texture, retro_hw_upscaler_image* out)
+{
+  Vulkan::VKTexture* vk_texture =
+      const_cast<Vulkan::VKTexture*>(static_cast<const Vulkan::VKTexture*>(texture));
+  VkImage image = vk_texture->GetImage();
+  VkImageView view = vk_texture->GetView2D();
+
+  if (view == VK_NULL_HANDLE)
+    return false;
+  vk_texture->TransitionToLayout(Vulkan::g_command_buffer_mgr->GetCurrentCommandBuffer(),
+                                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  out->image = 0;
+  out->view = 0;
+  memcpy(&out->image, &image, sizeof(image));
+  memcpy(&out->view, &view, sizeof(view));
+  out->format = unsigned(vk_texture->GetVkFormat());
+  out->state = unsigned(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  out->width = vk_texture->GetWidth();
+  out->height = vk_texture->GetHeight();
+  return true;
 }
 
 bool VKOutput::PresentTexture(const AbstractTexture* texture, u32 width, u32 height)
@@ -876,6 +936,9 @@ bool VKOutput::PresentTexture(const AbstractTexture* texture, u32 width, u32 hei
   Vulkan::VKTexture* vk_texture =
       const_cast<Vulkan::VKTexture*>(static_cast<const Vulkan::VKTexture*>(texture));
   retro_vulkan_image image;
+  const AbstractTexture* lent_depth;
+  const AbstractTexture* lent_motion_vectors;
+  const int lend = TakeLend(&lent_depth, &lent_motion_vectors);
 
   /* the texture's own 2D view of its one layer: the frontend's shaders
    * read a 2D image */
@@ -900,6 +963,20 @@ bool VKOutput::PresentTexture(const AbstractTexture* texture, u32 width, u32 hei
   image.create_info.subresourceRange.layerCount = 1;
   vk_texture->TransitionToLayout(Vulkan::g_command_buffer_mgr->GetCurrentCommandBuffer(),
                                  VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  /* the depth and motion vectors drawn with it, where they were drawn */
+  if (lend >= 0 && upscaler_active())
+  {
+    retro_hw_upscaler_image depth_image, motion_image;
+    if (UpscalerImage(lent_depth, &depth_image) &&
+        UpscalerImage(lent_motion_vectors, &motion_image))
+    {
+      upscaler_stage(&motion_image, &depth_image,
+                     g_backend_info.bSupportsReversedDepthRange ?
+                         0u :
+                         unsigned(RETRO_HW_UPSCALER_DEPTH_INVERTED),
+                     lend);
+    }
+  }
   Vulkan::g_command_buffer_mgr->SubmitCommandBuffer(false, false, true);
 
   DropDirect();
@@ -913,6 +990,8 @@ bool VKOutput::PresentTexture(const AbstractTexture* texture, u32 width, u32 hei
   }
   m_direct_image = image;
   m_direct = vk_texture;
+  upscaler_publish(0);
+  upscaler_hand_over(0);
   m_iface->set_image(m_iface->handle, &m_direct_image, 0, nullptr, m_iface->queue_index);
   video_cb(RETRO_HW_FRAME_BUFFER_VALID, width, height, 0);
   return true;

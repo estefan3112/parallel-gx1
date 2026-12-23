@@ -33,6 +33,13 @@ namespace Video
 {
 int GetAdjustedBaseWidth();
 int GetAdjustedBaseHeight();
+/* The EFB scale the pictures are drawn and handed over at: the temporal
+ * upscaler's while it asks for frames (SetUpscalerScale), else the
+ * option's */
+int GetEFBScale();
+/* The scale chosen for the temporal upscaler's request, 0 when none; kept
+ * across contexts */
+void SetUpscalerScale(int scale);
 void Init(void);
 bool Video_InitializeBackend();
 bool SetHWRender(retro_hw_context_type type, const int version_major = -1, const int version_minor = -1);

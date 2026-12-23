@@ -44,6 +44,8 @@ struct Published
 {
   int kind;
   u32 index;
+  /* the queue's slot it was published in (0-3) */
+  u32 slot;
   const void* texture;
   u32 width;
   u32 height;

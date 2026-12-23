@@ -54,6 +54,7 @@
 #include "VideoCommon/GBAScreens.h"
 #include "VideoCommon/Present.h"
 #include "VideoCommon/TextureConfig.h"
+#include "VideoCommon/Upscaler.h"
 #include "VideoCommon/VertexManagerBase.h"
 #include "VideoCommon/VideoBackendKind.h"
 #include "VideoCommon/VideoCommon.h"
@@ -273,6 +274,9 @@ void retro_get_system_info(retro_system_info* info)
   info->block_extract = true;
 }
 
+/* the EFB scale the frontend was last told the frame size for */
+static int s_announced_scale;
+
 void retro_get_system_av_info(retro_system_av_info* info)
 {
   if (gbp_hle_active())
@@ -281,8 +285,8 @@ void retro_get_system_av_info(retro_system_av_info* info)
     return;
   }
 
-  int efbScale = Libretro::Options::GetCached<int>(
-    Libretro::Options::gfx_settings::EFB_SCALE);
+  int efbScale = Libretro::Video::GetEFBScale();
+  s_announced_scale = efbScale;
 
   int base_height = Libretro::Video::GetAdjustedBaseHeight();
 
@@ -345,6 +349,7 @@ void retro_run(void)
   // One retro_run is one frame of the core's timebase, as long as the frontend was told.
   const double frame_hz = Libretro::g_core_refresh_rate > 1.0 ? Libretro::g_core_refresh_rate : 60.0;
   frame_clock_advance(static_cast<unsigned>(lround(1e6 / frame_hz)));
+  upscaler_frame_shown(frame_hz);
 
   if (Libretro::TakeShutdownRequest())
     Libretro::environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
@@ -492,10 +497,35 @@ void retro_run(void)
     vr_resized = vr_enabled != Libretro::vr_frame;
   }
 
-  if (Libretro::Options::IsUpdated(Libretro::Options::gfx_settings::EFB_SCALE) || vr_resized)
+  // The frontend's temporal upscaler: while it asks, frames are drawn at the size it wants,
+  // jittered, with motion vectors and without MSAA of their own
+  // The frame size follows (Video::GetEFBScale), so the pictures go to the frontend as drawn.
+  bool upscaler_resized = false;
   {
-    g_Config.iEFBScale = Libretro::Options::GetCached<int>(
-      Libretro::Options::gfx_settings::EFB_SCALE);
+    int scale = 0;
+    upscaler_poll(g_video_backend_kind == VIDEO_BACKEND_VULKAN && !libretro_vr_enabled());
+    if (upscaler_requested())
+      scale = upscaler_efb_scale(EFB_WIDTH, Libretro::Video::GetAdjustedBaseHeight());
+    if (scale > 0)
+    {
+      g_Config.bMotionVectors = true;
+      g_Config.iMultisamples = 1;
+      g_Config.iEFBScale = scale;
+    }
+    else if (g_Config.bMotionVectors)
+    {
+      g_Config.bMotionVectors = false;
+      g_Config.iMultisamples = Config::Get(Config::GFX_MSAA);
+      g_Config.VerifyValidity();
+    }
+    Libretro::Video::SetUpscalerScale(scale);
+    upscaler_resized = Libretro::Video::GetEFBScale() != s_announced_scale;
+  }
+
+  if (Libretro::Options::IsUpdated(Libretro::Options::gfx_settings::EFB_SCALE) || vr_resized ||
+      upscaler_resized)
+  {
+    g_Config.iEFBScale = Libretro::Video::GetEFBScale();
 
     unsigned cmd = RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO;
     if (Libretro::Video::hw_render.context_type == RETRO_HW_CONTEXT_D3D11 ||

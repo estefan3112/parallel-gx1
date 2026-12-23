@@ -16,6 +16,7 @@
 
 #include "Present.h"
 #include "VideoCommon/AbstractGfx.h"
+#include "VideoCommon/FrameOutput.h"
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/GBAScreens.h"
 #include "VideoCommon/PostProcessing.h"
@@ -907,6 +908,14 @@ bool Presenter::PresentXFBInPlace()
      * keeps: drawn this time */
     if (free_place < 0)
       return false;
+    /* the depth and motion vectors drawn with it, lent with it, or none */
+    {
+      AbstractTexture* depth = nullptr;
+      AbstractTexture* motion_vectors = nullptr;
+      const bool lent = g_framebuffer_manager->GetLent(
+          m_xfb_entry->lend_slot, m_xfb_entry->lend_generation, &depth, &motion_vectors);
+      FrameOutputLendNext(depth, motion_vectors, lent ? m_xfb_entry->lend_slot : -1);
+    }
     if (!g_gfx->PresentTexture(texture, static_cast<u32>(width), static_cast<u32>(height)))
       return false;
     for (i = 0; i < HELD_ENTRIES && m_held_entries[i] != m_xfb_entry; i++)
