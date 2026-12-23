@@ -171,7 +171,9 @@ private:
   retro_eventcount_t m_command_done;
 
   // The entire threaded GBA runs within events pushed to this queue.
-  work_queue_t m_event_queue;  // of SyncEvent
+  work_queue_t m_event_queue;  // of SyncEvent, from the CPU thread
+  // The GPU's thread asks for its screen's buffer back with this one
+  SyncEvent* m_detach_event = nullptr;
 
   ::Core::System& m_system;
 };

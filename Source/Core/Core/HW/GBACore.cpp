@@ -162,6 +162,9 @@ Core::Core(::Core::System& system, int device_number)
 {
   mLogSetDefaultLogger(&s_stub_logger);
   work_queue_init(&m_event_queue, sizeof(SyncEvent));
+  m_detach_event = static_cast<SyncEvent*>(work_queue_keep_item(&m_event_queue));
+  if (m_detach_event)
+    *m_detach_event = SyncEvent{.event_type = SyncEventType::DetachScreen};
 
   MutexInit(&m_core_sync.videoFrameMutex);
   ConditionInit(&m_core_sync.videoFrameAvailableCond);
@@ -176,6 +179,7 @@ Core::~Core()
 {
   Stop();
   work_queue_free(&m_event_queue);
+  work_queue_drop_item(m_detach_event);
 
   MutexDeinit(&m_core_sync.videoFrameMutex);
   ConditionDeinit(&m_core_sync.videoFrameAvailableCond);
@@ -227,7 +231,7 @@ bool Core::Start(u64 gc_ticks)
     Stop();
     return false;
   }
-  if (m_device_number < GBA_SCREENS)
+  if (m_device_number < GBA_SCREENS && m_detach_event)
     GBAScreenStart((unsigned)m_device_number, DetachScreen, this);
   return true;
 }
@@ -323,6 +327,8 @@ void Core::Stop()
   /* the GBA's thread is gone: nothing renders into a lent buffer now */
   if (m_device_number < GBA_SCREENS)
     GBAScreenStop((unsigned)m_device_number);
+  /* a detach the thread was gone for */
+  work_queue_cancel(&m_event_queue);
   m_screen = false;
 
   if (m_core)
@@ -479,9 +485,7 @@ void Core::ScreenFrameEnded(void* context)
 void Core::DetachScreen(void* context)
 {
   Core* const core = static_cast<Core*>(context);
-  SyncEvent event{};
-  event.event_type = SyncEventType::DetachScreen;
-  core->PushEvent(event);
+  work_queue_push(&core->m_event_queue, core->m_detach_event);
 }
 
 void Core::SetAudioBufferSize()

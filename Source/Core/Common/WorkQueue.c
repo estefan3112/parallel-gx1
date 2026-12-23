@@ -13,6 +13,7 @@
 typedef struct work_queue_node
 {
    mpsc_stack_node_t link; /* first: chains are cast back */
+   bool kept;              /* by work_queue_keep_item's caller */
    union
    {
       void *pointer;
@@ -22,6 +23,7 @@ typedef struct work_queue_node
 } work_queue_node_t;
 
 #define NODE_ITEM_OFFSET offsetof(work_queue_node_t, item)
+#define ITEM_NODE(item)  ((work_queue_node_t*)((char*)(item) - NODE_ITEM_OFFSET))
 #define NODE_NEXT(node)  ((work_queue_node_t*)(node)->link.next)
 
 static void free_chain(work_queue_node_t *node)
@@ -41,9 +43,12 @@ static work_queue_node_t *drain(mpsc_stack_t *stack)
 
 static work_queue_node_t *new_node(const work_queue_t *queue)
 {
-   const size_t least = sizeof(work_queue_node_t);
-   const size_t size  = NODE_ITEM_OFFSET + queue->item_size;
-   return (work_queue_node_t*)malloc(size > least ? size : least);
+   const size_t least      = sizeof(work_queue_node_t);
+   const size_t size       = NODE_ITEM_OFFSET + queue->item_size;
+   work_queue_node_t *node = (work_queue_node_t*)malloc(size > least ? size : least);
+   if (node)
+      node->kept = false;
+   return node;
 }
 
 /* Whether item number at, or a later one, is done: they are numbered from 1 as
@@ -84,11 +89,14 @@ static void work_queue_thread(void *data)
       if (chain)
       {
          work_queue_node_t *const node = chain;
+         const bool kept               = node->kept;
          chain                         = NODE_NEXT(node);
          at++;
          if ((ptrdiff_t)(at - retro_atomic_load_acquire_size(&queue->cancel_to)) > 0)
             queue->run(queue->user, &node->item);
-         mpsc_stack_push(&queue->done_nodes, &node->link);
+         /* one that is kept may be queued again by now */
+         if (!kept)
+            mpsc_stack_push(&queue->done_nodes, &node->link);
          retro_atomic_store_release_size(&queue->done, at);
          retro_eventcount_notify(&queue->progress);
          continue;
@@ -123,7 +131,7 @@ void work_queue_init(work_queue_t *queue, size_t item_size)
 void work_queue_free(work_queue_t *queue)
 {
    work_queue_shutdown(queue);
-   free_chain(drain(&queue->items));
+   work_queue_cancel(queue);
    free_chain(drain(&queue->done_nodes));
    free_chain(queue->producer_nodes);
    queue->producer_nodes = NULL;
@@ -190,9 +198,24 @@ void *work_queue_item(work_queue_t *queue)
    return &node->item;
 }
 
+void *work_queue_keep_item(work_queue_t *queue)
+{
+   work_queue_node_t *const node = new_node(queue);
+   if (!node)
+      return NULL;
+   node->kept = true;
+   return &node->item;
+}
+
+void work_queue_drop_item(void *item)
+{
+   if (item)
+      free(ITEM_NODE(item));
+}
+
 void work_queue_push(work_queue_t *queue, void *item)
 {
-   work_queue_node_t *const node = (work_queue_node_t*)((char*)item - NODE_ITEM_OFFSET);
+   work_queue_node_t *const node = ITEM_NODE(item);
    mpsc_stack_push(&queue->items, &node->link);
    retro_atomic_fetch_add_size(&queue->pushed, 1);
    retro_eventcount_notify(&queue->wake);
@@ -217,11 +240,12 @@ void work_queue_cancel(work_queue_t *queue)
 
    /* no worker: the items are ours */
    {
-      mpsc_stack_node_t *node = mpsc_stack_drain(&queue->items);
+      work_queue_node_t *node = drain(&queue->items);
       while (node)
       {
-         mpsc_stack_node_t *const next = node->next;
-         mpsc_stack_push(&queue->done_nodes, node);
+         work_queue_node_t *const next = NODE_NEXT(node);
+         if (!node->kept)
+            mpsc_stack_push(&queue->done_nodes, &node->link);
          retro_atomic_fetch_add_size(&queue->done, 1);
          node = next;
       }

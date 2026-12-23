@@ -19,7 +19,8 @@ RETRO_BEGIN_DECLS
  * order they were pushed. An item is written where the queue keeps it, and
  * handed to the worker there: nothing copies it on the way.
  *
- * One thread produces, and pushing never blocks. The control calls (start,
+ * One thread produces, but for items kept apart (work_queue_keep_item), and
+ * pushing never blocks. The control calls (start,
  * cancel, shutdown, wait) are made from one thread. */
 
 /* item is the queue's: gone once this returns */
@@ -64,6 +65,12 @@ bool work_queue_reserve(work_queue_t *queue, size_t count);
  * one to be done with. */
 void *work_queue_item(work_queue_t *queue);
 void work_queue_push(work_queue_t *queue, void *item);
+
+/* An item its maker keeps, freed with work_queue_drop_item once the queue is
+ * shut down: any thread may write and push it, again once the worker has
+ * begun on it. NULL without memory. */
+void *work_queue_keep_item(work_queue_t *queue);
+void work_queue_drop_item(void *item);
 
 /* Returns once every item pushed is done; at once without a worker */
 void work_queue_wait(work_queue_t *queue);

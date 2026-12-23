@@ -415,10 +415,11 @@ void GBAScreensRevoke()
     if (retro_atomic_load_relaxed_int(&screen->lent))
     {
       retro_atomic_store_release_int(&screen->lent, 0);
-      /* a running GBA lets go on its own thread first */
+      /* a running GBA lets go on its own thread first; one that stops meanwhile says it did
+       * once it sees the state, so this is reset before */
+      retro_atomic_store_release_int(&screen->detached, 0);
       if (retro_atomic_cas_int(&screen->state, SCREEN_RUNNING, SCREEN_REVOKING))
       {
-        retro_atomic_store_release_int(&screen->detached, 0);
         screen->detach(screen->detach_context);
         ScreenWait(screen, ScreenDetached);
         retro_atomic_store_release_int(&screen->state, SCREEN_RUNNING);
