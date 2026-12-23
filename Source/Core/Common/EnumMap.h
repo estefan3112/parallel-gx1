@@ -4,8 +4,7 @@
 #pragma once
 
 #include <cstddef>
-
-#include "Common/TypeUtils.h"
+#include <type_traits>
 
 template <std::size_t position, std::size_t bits, typename T, typename StorageType>
 struct BitField;
@@ -14,10 +13,10 @@ namespace Common
 {
 // A type that allows lookup of values associated with an enum as the key.
 // Designed for enums whose numeric values start at 0 and increment continuously with few gaps.
-template <typename V, Common::Enum auto last_member>
-class EnumMap final
+template <typename V, auto last_member> class EnumMap final
 {
   using T = decltype(last_member);
+  static_assert(std::is_enum_v<T>);
   static constexpr size_t s_size = static_cast<size_t>(last_member) + 1;
 
   using iterator = V*;
@@ -32,7 +31,8 @@ public:
 
   // Constructor that accepts exactly size Vs (enforcing that all must be specified).
   template <typename... T>
-  constexpr EnumMap(T... values) requires(Common::IsNOf<V, s_size, T...>::value)
+  constexpr EnumMap(T... values)
+      requires(sizeof...(T) == s_size && (std::is_convertible_v<T, V> && ...))
       : m_array{static_cast<V>(values)...}
   {
   }

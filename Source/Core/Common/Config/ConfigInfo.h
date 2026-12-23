@@ -12,7 +12,6 @@
 #include "Common/CommonTypes.h"
 #include "Common/Config/Enums.h"
 #include "Common/Quiesce.h"
-#include "Common/TypeUtils.h"
 
 namespace Config
 {
@@ -78,8 +77,8 @@ public:
 
   // Make it easy to convert Info<Enum> into Info<UnderlyingType<Enum>>
   // so that enum settings can still easily work with code that doesn't care about the enum values.
-  template <Common::TypedEnum<T> Enum>
-  Info(const Info<Enum>& other)
+  template <typename Enum>
+  Info(const Info<Enum>& other) requires(std::is_same_v<std::underlying_type_t<Enum>, T>)
       : m_location{other.GetLocation()}, m_default_value{static_cast<T>(other.GetDefaultValue())}
   {
     TryToSetCachedValue(other.template GetCachedValueCasted<T>());

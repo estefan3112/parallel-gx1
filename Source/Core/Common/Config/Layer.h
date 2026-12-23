@@ -11,7 +11,6 @@
 
 #include "Common/Config/ConfigInfo.h"
 #include "Common/Config/Enums.h"
-#include "Common/TypeUtils.h"
 #include "Common/ValueText.h"
 
 namespace Config
@@ -68,8 +67,7 @@ template <std::integral T> bool TryParse(const char* str_value, T* out)
   return true;
 }
 
-template <Common::Enum T>
-bool TryParse(const char* str_value, T* out)
+template <typename T> bool TryParse(const char* str_value, T* out) requires(std::is_enum_v<T>)
 {
   std::underlying_type_t<T> value;
   if (!TryParse(str_value, &value))
@@ -124,7 +122,7 @@ inline void FormatValue(ValueText* text, bool value)
   common_value_format_bool(text->str, sizeof(text->str), value);
 }
 
-inline void FormatValue(ValueText* text, Common::Enum auto value)
+template <typename T> void FormatValue(ValueText* text, T value) requires(std::is_enum_v<T>)
 {
   FormatValue(text, std::to_underlying(value));
 }

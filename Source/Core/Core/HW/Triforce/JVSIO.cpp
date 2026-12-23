@@ -518,12 +518,11 @@ bool JVSIOBoard::HandleCommand(JVSIOCommand cmd, FrameContext ctx, JVSIOReportCo
     if (!null_byte)
       return Report(report, JVSIOReportCode::ParameterDataError);
 
-    std::string_view main_id_str{reinterpret_cast<const char*>(remaining_bytes),
-                                 std::size_t(static_cast<const u8*>(null_byte) - remaining_bytes)};
-    ctx.request.SkipBytes(main_id_str.size() + 1);
+    const char* const main_id_str = reinterpret_cast<const char*>(remaining_bytes);
+    const std::size_t main_id_size = static_cast<const u8*>(null_byte) - remaining_bytes;
+    ctx.request.SkipBytes(main_id_size + 1);
 
-    INFO_LOG(SERIALINTERFACE_JVSIO, "MainID: %.*s", static_cast<int>(main_id_str.size()),
-             main_id_str.data());
+    INFO_LOG(SERIALINTERFACE_JVSIO, "MainID: %.*s", static_cast<int>(main_id_size), main_id_str);
     return Report(report, JVSIOReportCode::Okay);
   }
   case JVSIOCommand::SwitchInput:

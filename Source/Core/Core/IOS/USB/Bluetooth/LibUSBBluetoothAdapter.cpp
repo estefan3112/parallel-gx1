@@ -43,12 +43,14 @@ constexpr u8 REQUEST_TYPE =
 constexpr u8 HCI_EVENT = 0x81;
 constexpr u8 ACL_DATA_IN = 0x82;
 
-template <auto MemFun>
-constexpr libusb_transfer_cb_fn LibUSBMemFunCallback()
+void LIBUSB_CALL OnOutputTransfer(libusb_transfer* tr)
 {
-  return [](libusb_transfer* tr) {
-    std::invoke(MemFun, static_cast<Common::ObjectType<MemFun>*>(tr->user_data), tr);
-  };
+  static_cast<LibUSBBluetoothAdapter*>(tr->user_data)->HandleOutputTransfer(tr);
+}
+
+void LIBUSB_CALL OnInputTransfer(libusb_transfer* tr)
+{
+  static_cast<LibUSBBluetoothAdapter*>(tr->user_data)->HandleInputTransfer(tr);
 }
 
 }  // namespace
@@ -494,13 +496,11 @@ void LibUSBBluetoothAdapter::SubmitTransfer(libusb_transfer* transfer)
 
 void LibUSBBluetoothAdapter::SendBulkTransfer(u8 endpoint, const u8* data, std::size_t size)
 {
-  constexpr auto callback = LibUSBMemFunCallback<&LibUSBBluetoothAdapter::HandleOutputTransfer>();
-
   auto* const transfer = AllocateTransfer(size);
   if (!transfer)
     return;
-  libusb_fill_bulk_transfer(transfer, m_handle, endpoint, transfer->buffer, int(size), callback,
-                            this, 0);
+  libusb_fill_bulk_transfer(transfer, m_handle, endpoint, transfer->buffer, int(size),
+                            OnOutputTransfer, this, 0);
 
   std::memcpy(transfer->buffer, data, size);
 
@@ -510,14 +510,12 @@ void LibUSBBluetoothAdapter::SendBulkTransfer(u8 endpoint, const u8* data, std::
 void LibUSBBluetoothAdapter::SendControlTransfer(u8 type, u8 request, u8 value, u8 index,
                                                  const u8* data, std::size_t size)
 {
-  constexpr auto callback = LibUSBMemFunCallback<&LibUSBBluetoothAdapter::HandleOutputTransfer>();
-
   auto* const transfer = AllocateTransfer(size + LIBUSB_CONTROL_SETUP_SIZE);
   if (!transfer)
     return;
 
   libusb_fill_control_setup(transfer->buffer, type, request, value, index, u16(size));
-  libusb_fill_control_transfer(transfer, m_handle, transfer->buffer, callback, this, 0);
+  libusb_fill_control_transfer(transfer, m_handle, transfer->buffer, OnOutputTransfer, this, 0);
 
   std::memcpy(transfer->buffer + LIBUSB_CONTROL_SETUP_SIZE, data, size);
 
@@ -609,13 +607,11 @@ bool LibUSBBluetoothAdapter::SendBlockingCommand(const void* data, std::size_t s
 
 void LibUSBBluetoothAdapter::StartInputTransfers()
 {
-  constexpr auto callback = LibUSBMemFunCallback<&LibUSBBluetoothAdapter::HandleInputTransfer>();
-
   // Incoming HCI events.
   {
     auto* const transfer = AllocateTransfer(BUFFER_SIZE);
     libusb_fill_interrupt_transfer(transfer, m_handle, HCI_EVENT, transfer->buffer, BUFFER_SIZE,
-                                   callback, this, 0);
+                                   OnInputTransfer, this, 0);
     SubmitTransfer(transfer);
   }
 
@@ -623,7 +619,7 @@ void LibUSBBluetoothAdapter::StartInputTransfers()
   {
     auto* const transfer = AllocateTransfer(BUFFER_SIZE);
     libusb_fill_bulk_transfer(transfer, m_handle, ACL_DATA_IN, transfer->buffer, BUFFER_SIZE,
-                              callback, this, 0);
+                              OnInputTransfer, this, 0);
     SubmitTransfer(transfer);
   }
 }

@@ -10,7 +10,6 @@
 #include "Common/AddressMap.h"
 #include "Common/BitField.h"
 #include "Common/CommonTypes.h"
-#include "Common/TypeUtils.h"
 
 class PointerWrap;
 

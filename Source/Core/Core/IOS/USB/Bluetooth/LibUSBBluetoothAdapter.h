@@ -72,6 +72,10 @@ public:
 
   bool IsWiiBTModule() const;
 
+  // For the LibUSB callbacks. Invoked from the LibUSB context thread.
+  void HandleOutputTransfer(libusb_transfer*);
+  void HandleInputTransfer(libusb_transfer*);
+
 private:
   // Bytes each input ring holds; inputs are dropped when it is full.
   static constexpr std::size_t INPUT_RING_SIZE = 64 * 1024;
@@ -168,10 +172,6 @@ private:
 
   // Start repetitive transfers to fill the hci-event and acl-data queues.
   void StartInputTransfers();
-
-  // LibUSB callbacks. Invoked from the LibUSB context thread.
-  void HandleOutputTransfer(libusb_transfer*);
-  void HandleInputTransfer(libusb_transfer*);
 
   // Error logging.
   void HandleTransferError(libusb_transfer*);

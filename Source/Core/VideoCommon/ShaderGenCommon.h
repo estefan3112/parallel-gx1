@@ -12,7 +12,6 @@
 #include "Common/BitField.h"
 #include "Common/CommonTypes.h"
 #include "Common/StringUtil.h"
-#include "Common/TypeUtils.h"
 
 #include "VideoCommon/AbstractShader.h"
 #include "VideoCommon/ShaderBuild.h"
@@ -330,12 +329,14 @@ void BuildBitfieldExtractHeader(const struct shader_build* sb, const ShaderHostC
 /* bitfieldExtract(int(src) or uint(src), start, bits) */
 uint32_t sb_bitfield_extract(const struct shader_build* sb, const struct sb_bitfield* bf,
                              bool is_signed, uint32_t src, u32 start, u32 bits);
+/* The type of the member a pointer is to; only declared */
+template <typename Member, typename Object> Member BitFieldTypeOf(Member Object::*);
 /* bitfieldExtract of a BitField member */
 template <auto ptr_to_bitfield_member>
 uint32_t BuildBitfieldExtract(const struct shader_build* sb, const struct sb_bitfield* bf,
                               uint32_t src)
 {
-  using BitFieldT = Common::MemberType<ptr_to_bitfield_member>;
+  using BitFieldT = decltype(BitFieldTypeOf(ptr_to_bitfield_member));
   return sb_bitfield_extract(sb, bf, BitFieldT::IsSigned(), src,
                              static_cast<u32>(BitFieldT::StartBit()),
                              static_cast<u32>(BitFieldT::NumBits()));
