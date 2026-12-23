@@ -9,7 +9,6 @@
 #include <utility>
 
 #include "Common/Assert.h"
-#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/MsgHandler.h"
 #include "Common/RFile.h"
@@ -730,8 +729,8 @@ void Header::CalculateSerial(u32* serial1_out, u32* serial2_out) const
   u32 serial2 = 0;
   for (size_t i = 0; i < 32; i += 8)
   {
-    serial1 ^= Common::BitCastPtr<u32>(&raw[i + 0]);
-    serial2 ^= Common::BitCastPtr<u32>(&raw[i + 4]);
+    serial1 ^= retro_unaligned32(&raw[i + 0]);
+    serial2 ^= retro_unaligned32(&raw[i + 4]);
   }
 
   *serial1_out = serial1;

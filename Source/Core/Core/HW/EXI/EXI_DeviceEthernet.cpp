@@ -9,12 +9,12 @@
 #include <memory>
 #include <string>
 
-#include "Common/BitUtils.h"
 #include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Common/Network.h"
 #include "Common/StringUtil.h"
+#include "Common/Swap.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/EXI/EXI.h"
@@ -459,7 +459,7 @@ void CEXIETHERNET::DirectFIFOWrite(const u8* data, u32 size)
 void CEXIETHERNET::SendFromDirectFIFO()
 {
   const u8* frame = tx_fifo;
-  const u16 fifo_count = Common::BitCastPtr<u16>(&mBbaMem[BBA_TXFIFOCNT]);
+  const u16 fifo_count = retro_unaligned16(&mBbaMem[BBA_TXFIFOCNT]);
   const u16 size =
       static_cast<u16>(MIN(static_cast<u32>(BBA_TXFIFO_SIZE), static_cast<u32>(fifo_count)));
   if (m_network_interface->SendFrame(frame, size))

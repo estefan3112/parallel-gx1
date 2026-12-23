@@ -3,6 +3,8 @@
 
 #include "Core/IOS/USB/USB_KBD.h"
 
+#include <cstring>
+
 #include <retro_miscellaneous.h>
 #include <string.h>
 

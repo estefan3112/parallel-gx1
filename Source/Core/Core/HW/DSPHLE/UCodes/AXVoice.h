@@ -12,6 +12,7 @@
 #endif
 
 #include <bit>
+#include <cstring>
 #include <memory>
 
 #include "Common/CommonTypes.h"
@@ -71,7 +72,8 @@ void ApplyUpdatesForMs(int curr_ms, PB_TYPE& pb, u16* num_updates, const PBUpdat
         const u16 update_val = updates[i].new_value;
 
         if (update_off < (sizeof(pb) / sizeof(u16)))
-          Common::BitCastPtr<u16>(&pb)[update_off] = update_val;
+          std::memcpy(reinterpret_cast<u8*>(&pb) + update_off * sizeof(u16), &update_val,
+                      sizeof(u16));
       }
     }
   }

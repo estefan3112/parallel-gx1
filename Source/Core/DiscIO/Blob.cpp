@@ -11,7 +11,6 @@
 #include <type_traits>
 #include <utility>
 
-#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/DFile.h"
 #include "Common/MsgHandler.h"

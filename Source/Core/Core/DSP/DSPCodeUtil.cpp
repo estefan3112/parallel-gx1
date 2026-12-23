@@ -4,6 +4,7 @@
 #include "Core/DSP/DSPCodeUtil.h"
 
 #include <cstdlib>
+#include <cstring>
 #include <string>
 
 #include <cstdio>

@@ -11,7 +11,6 @@
 
 #include <libusb.h>
 
-#include "Common/BitUtils.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
 #include "Common/StringUtil.h"
@@ -581,8 +580,8 @@ bool LibUSBBluetoothAdapter::SendBlockingCommand(const void* data, std::size_t s
       continue;
     }
 
-    const hci_command_compl_ep compl_event =
-        Common::BitCastPtr<hci_command_compl_ep>(event + sizeof(hci_event_hdr_t));
+    hci_command_compl_ep compl_event;
+    std::memcpy(&compl_event, event + sizeof(hci_event_hdr_t), sizeof(compl_event));
     if (compl_event.opcode != cmd.opcode)
     {
       ReleaseHCIEvent();

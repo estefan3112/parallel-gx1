@@ -3,6 +3,8 @@
 
 #include "Core/HW/WiimoteCommon/DataReport.h"
 
+#include <cstring>
+
 #include "Common/Assert.h"
 #include "Common/BitUtils.h"
 
@@ -60,7 +62,7 @@ void DataReportManipulator::GetCoreData(CoreData* result) const
 {
   if (!layout->has_core)
     return;
-  *result = Common::BitCastPtr<CoreData>(data_ptr);
+  std::memcpy(result, data_ptr, sizeof(*result));
 
   // Remove accel LSBs.
   result->hex &= CoreData::BUTTON_MASK;
@@ -72,13 +74,13 @@ void DataReportManipulator::SetCoreData(const CoreData& new_core)
 
   if (!layout->has_core)
     return;
-  core = Common::BitCastPtr<CoreData>(data_ptr);
+  std::memcpy(&core, data_ptr, sizeof(core));
 
   // Don't overwrite accel LSBs.
   core.hex &= ~CoreData::BUTTON_MASK;
   core.hex |= new_core.hex & CoreData::BUTTON_MASK;
 
-  Common::BitCastPtr<CoreData>(data_ptr) = core;
+  std::memcpy(data_ptr, &core, sizeof(core));
 }
 
 void DataReportManipulator::GetAccelData(AccelData* result) const
@@ -90,24 +92,24 @@ void DataReportManipulator::GetAccelData(AccelData* result) const
   {
   case DataReportLayout::ACCEL_NORMAL:
   {
-    const AccelMSB accel = Common::BitCastPtr<AccelMSB>(data_ptr + 2);
-    const CoreData core = Common::BitCastPtr<CoreData>(data_ptr);
+    AccelMSB accel;
+    std::memcpy(&accel, data_ptr + 2, sizeof(accel));
+    CoreData core;
+    std::memcpy(&core, data_ptr, sizeof(core));
 
     // X has 10 bits of precision.
     result->value.x = accel.x << 2;
     result->value.x |= core.acc_bits & 0b11;
 
     // Y and Z only have 9 bits of precision. (convert them to 10)
-    result->value.y =
-        Common::ExpandValue<u16>(accel.y << 1 | Common::ExtractBit<0>(core.acc_bits2), 1);
-    result->value.z =
-        Common::ExpandValue<u16>(accel.z << 1 | Common::ExtractBit<1>(core.acc_bits2), 1);
+    result->value.y = common_expand_u16(accel.y << 1 | (core.acc_bits2 & 1), 1);
+    result->value.z = common_expand_u16(accel.z << 1 | (core.acc_bits2 >> 1 & 1), 1);
     break;
   }
   case DataReportLayout::ACCEL_INTERLEAVE1:
   {
     // X axis only has 8 bits of precision. (converted to 10)
-    result->value.x = Common::ExpandValue<u16>(data_ptr[2], 2);
+    result->value.x = common_expand_u16(data_ptr[2], 2);
 
     // Y axis is not contained in this report. (provided by "Interleave2")
 
@@ -115,7 +117,8 @@ void DataReportManipulator::GetAccelData(AccelData* result) const
     result->value.z &= 0b111111;
 
     // Report only contains 4 MSB of Z axis.
-    const CoreData core = Common::BitCastPtr<CoreData>(data_ptr);
+    CoreData core;
+    std::memcpy(&core, data_ptr, sizeof(core));
     result->value.z |= (core.acc_bits << 6) | (core.acc_bits2 << 8);
     break;
   }
@@ -124,14 +127,15 @@ void DataReportManipulator::GetAccelData(AccelData* result) const
     // X axis is not contained in this report. (provided by "Interleave1")
 
     // Y axis only has 8 bits of precision. (converted to 10)
-    result->value.y = Common::ExpandValue<u16>(data_ptr[2], 2);
+    result->value.y = common_expand_u16(data_ptr[2], 2);
 
     // Clear lower bits, retain upper bits. (provided by "Interleave1")
     result->value.z &= ~0b111111;
 
     // Report only contains 4 LSBs of Z axis. (converted to 6)
-    const CoreData core = Common::BitCastPtr<CoreData>(data_ptr);
-    result->value.z |= Common::ExpandValue<u16>(core.acc_bits | core.acc_bits2 << 2, 2);
+    CoreData core;
+    std::memcpy(&core, data_ptr, sizeof(core));
+    result->value.z |= common_expand_u16(core.acc_bits | core.acc_bits2 << 2, 2);
     break;
   }
   case DataReportLayout::ACCEL_NONE:
@@ -149,34 +153,37 @@ void DataReportManipulator::SetAccelData(const AccelData& new_accel)
   {
     const AccelMSB msb = {
         {u8(new_accel.value.x / 4), u8(new_accel.value.y / 4), u8(new_accel.value.z / 4)}};
-    Common::BitCastPtr<AccelMSB>(data_ptr + 2) = msb;
+    std::memcpy(data_ptr + 2, &msb, sizeof(msb));
 
     // LSBs
-    CoreData core = Common::BitCastPtr<CoreData>(data_ptr);
+    CoreData core;
+    std::memcpy(&core, data_ptr, sizeof(core));
     core.acc_bits = (new_accel.value.x >> 0) & 0b11;
     core.acc_bits2 = (new_accel.value.y >> 1) & 0x1;
     core.acc_bits2 |= (new_accel.value.z & 0b10);
-    Common::BitCastPtr<CoreData>(data_ptr) = core;
+    std::memcpy(data_ptr, &core, sizeof(core));
     break;
   }
   case DataReportLayout::ACCEL_INTERLEAVE1:
   {
     data_ptr[2] = new_accel.value.x >> 2;
 
-    CoreData core = Common::BitCastPtr<CoreData>(data_ptr);
+    CoreData core;
+    std::memcpy(&core, data_ptr, sizeof(core));
     core.acc_bits = (new_accel.value.z >> 6) & 0b11;
     core.acc_bits2 = (new_accel.value.z >> 8) & 0b11;
-    Common::BitCastPtr<CoreData>(data_ptr) = core;
+    std::memcpy(data_ptr, &core, sizeof(core));
     break;
   }
   case DataReportLayout::ACCEL_INTERLEAVE2:
   {
     data_ptr[2] = new_accel.value.y >> 2;
 
-    CoreData core = Common::BitCastPtr<CoreData>(data_ptr);
+    CoreData core;
+    std::memcpy(&core, data_ptr, sizeof(core));
     core.acc_bits = (new_accel.value.z >> 2) & 0b11;
     core.acc_bits2 = (new_accel.value.z >> 4) & 0b11;
-    Common::BitCastPtr<CoreData>(data_ptr) = core;
+    std::memcpy(data_ptr, &core, sizeof(core));
     break;
   }
   case DataReportLayout::ACCEL_NONE:

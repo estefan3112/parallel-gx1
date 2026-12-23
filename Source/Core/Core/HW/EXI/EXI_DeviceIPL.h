@@ -5,7 +5,7 @@
 
 #include <string>
 
-#include "Common/BitUtils.h"
+#include "Common/CommonTypes.h"
 #include "Core/HW/EXI/EXI_Device.h"
 
 class PointerWrap;
@@ -91,5 +91,5 @@ enum class RTCFlag : u32
   DiscChanged = 0x02020202,
 };
 
-extern Common::Flags<RTCFlag> g_rtc_flags;
+extern u32 g_rtc_flags;  // of RTCFlag
 }  // namespace ExpansionInterface

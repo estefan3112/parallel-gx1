@@ -13,7 +13,6 @@
 #include <utility>
 
 #include "Common/Align.h"
-#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Common/RFile.h"

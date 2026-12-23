@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Core/HW/EXI/EXI_DeviceBaseboard.h"
+#include <cstring>
 #include <ctime>
 #include <retro_miscellaneous.h>
 
@@ -11,13 +12,13 @@
 
 #include <cstdio>
 
-#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/FileUtil.h"
 #include "Common/FrameClock.h"
 #include "Common/Logging/Log.h"
 #include "Common/RFile.h"
 #include "Common/StringUtil.h"
+#include "Common/Swap.h"
 
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
@@ -89,12 +90,12 @@ CEXIBaseboard::CEXIBaseboard(Core::System& system) : IEXIDevice(system, EXIDevic
       rfile_read(m_backup, data, sizeof(data));
 
       // Set FIRM version
-      Common::BitCastPtr<u16>(data + 0x12) = 0x1703;
-      Common::BitCastPtr<u16>(data + 0x212) = 0x1703;
+      common_write_be16(data + 0x12, 0x0317);
+      common_write_be16(data + 0x212, 0x0317);
 
       // Update checksum
-      Common::BitCastPtr<u16>(data + 0x0A) = common_swap16(CheckSum(&data[0xC], 0x1F4));
-      Common::BitCastPtr<u16>(data + 0x20A) = common_swap16(CheckSum(&data[0x20C], 0x1F4));
+      common_write_be16(data + 0x0A, CheckSum(&data[0xC], 0x1F4));
+      common_write_be16(data + 0x20A, CheckSum(&data[0x20C], 0x1F4));
 
       rfile_seek(m_backup, 0, RETRO_VFS_SEEK_POSITION_START);
       rfile_write(m_backup, data, sizeof(data));

@@ -9,7 +9,6 @@
 #include <type_traits>
 #include <utility>
 
-#include "Common/BitUtils.h"
 #include "Common/Swap.h"
 
 namespace

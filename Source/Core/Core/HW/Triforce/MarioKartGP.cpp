@@ -49,11 +49,11 @@ void MarioKartGPCommon_IOAdapter::Update()
 
   const auto analog_inputs = io_ports->GetAnalogInputs();
   // Steering
-  analog_inputs[0] = Common::ExpandValue<u16>(pad_status.stickX, 8);
+  analog_inputs[0] = common_expand_u16(pad_status.stickX, 8);
   // Gas
-  analog_inputs[1] = Common::ExpandValue<u16>(pad_status.triggerRight, 8);
+  analog_inputs[1] = common_expand_u16(pad_status.triggerRight, 8);
   // Brake
-  analog_inputs[2] = Common::ExpandValue<u16>(pad_status.triggerLeft, 8);
+  analog_inputs[2] = common_expand_u16(pad_status.triggerLeft, 8);
 }
 
 void MarioKartGPCommon_IOAdapter::HandleGenericOutputsChanged(const u8* bits_set, const u8* bits_cleared)

@@ -9,7 +9,6 @@
 
 #include <cstdio>
 
-#include "Common/BitUtils.h"
 #include "Common/ChunkFile.h"
 #include "Common/Logging/Log.h"
 #include "Common/StringUtil.h"

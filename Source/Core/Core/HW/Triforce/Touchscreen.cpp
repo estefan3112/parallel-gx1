@@ -60,8 +60,8 @@ void Touchscreen::Update()
   // y = s32(480.f - (0.1171875f * y)) + 4;
 
   SmartSetDataPacket packet{
-      .x = Common::ExpandValue(u16(pad_status.substickX), 4),
-      .y = Common::ExpandValue(u16(pad_status.substickY), 4),
+      .x = common_expand_u16(pad_status.substickX, 4),
+      .y = common_expand_u16(pad_status.substickY, 4),
       .pressure = pad_status.triggerRight,
   };
 

@@ -20,7 +20,6 @@
 
 #include <retro_miscellaneous.h>
 
-#include "Common/BitUtils.h"
 #include "Common/Common.h"
 #include "Common/CommonTypes.h"
 #include "Common/IniData.h"

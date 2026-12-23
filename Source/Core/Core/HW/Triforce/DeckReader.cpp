@@ -14,7 +14,6 @@
 #include <retro_miscellaneous.h>
 #include <streams/file_stream.h>
 
-#include "Common/BitUtils.h"
 #include "Common/ChunkFile.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"

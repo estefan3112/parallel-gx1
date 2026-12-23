@@ -11,7 +11,6 @@
 #include <lrc_hash.h>
 
 #include "Common/Align.h"
-#include "Common/BitUtils.h"
 #include "Common/Swap.h"
 #include "Core/Boot/AncastTypes.h"
 #include "Core/HW/Memmap.h"
@@ -77,7 +76,7 @@ bool DolReader::Initialize()
     const u8* const end = begin + section_size;
     for (const u8* ptr = begin; ptr < end; ptr += 4)
     {
-      if ((Common::BitCastPtr<u32>(ptr) & HID4_mask) != HID4_pattern)
+      if ((retro_unaligned32(ptr) & HID4_mask) != HID4_pattern)
         continue;
 
       m_is_wii = true;
@@ -150,8 +149,8 @@ bool DolReader::LoadAncastIntoMemory(Core::System& system) const
 {
   const LoadableSection& section = m_sections[m_ancast_index];
   const u32 section_address = m_dolheader.m_data_address[0];
-  const EspressoAncastHeader header =
-      Common::BitCastPtr<EspressoAncastHeader>(section.m_data);
+  EspressoAncastHeader header;
+  std::memcpy(&header, section.m_data, sizeof(header));
 
   // Verify header block size
   if (common_swap32(header.header_block.header_block_size) != sizeof(AncastHeaderBlock))

@@ -67,15 +67,15 @@ void FZeroAXCommon_IOAdapter::Update()
   }
   else
   {
-    analog_inputs[0] = Common::ExpandValue<u16>(pad_status.stickX, 8);
+    analog_inputs[0] = common_expand_u16(pad_status.stickX, 8);
   }
 
-  analog_inputs[1] = Common::ExpandValue<u16>(pad_status.stickY, 8);
+  analog_inputs[1] = common_expand_u16(pad_status.stickY, 8);
 
   // Gas
-  analog_inputs[4] = Common::ExpandValue<u16>(pad_status.triggerRight, 8);
+  analog_inputs[4] = common_expand_u16(pad_status.triggerRight, 8);
   // Brake
-  analog_inputs[5] = Common::ExpandValue<u16>(pad_status.triggerLeft, 8);
+  analog_inputs[5] = common_expand_u16(pad_status.triggerLeft, 8);
   // Seat Motion
   analog_inputs[6] = IOPorts::NEUTRAL_ANALOG_VALUE;
 }

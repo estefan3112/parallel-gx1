@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 
 class PointerWrap;

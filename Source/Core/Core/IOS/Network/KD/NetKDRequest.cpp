@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cinttypes>
 #include <retro_miscellaneous.h>
+#include <cstring>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -14,7 +15,6 @@
 #include <crypto/crypto.h>
 #include <crypto/kdf.h>
 
-#include "Common/BitUtils.h"
 #include "Common/CommonPaths.h"
 #include "Common/CommonTypes.h"
 #include "Common/FrameClock.h"
@@ -985,11 +985,11 @@ IPCReply NetKDRequestDevice::HandleNWC24DownloadNowEx(const IOCtlRequest& reques
   NWC24::ErrorCode reply = NWC24::WC24_ERR_BROKEN;
 
   // Determine if we have subtasks to handle
-  if (Common::ExtractBit(flags, 2))
+  if (flags & (1u << 2))
   {
     for (u8 subtask_id = 0; subtask_id < 32; subtask_id++)
     {
-      if (Common::ExtractBit(subtask_bitmask, subtask_id))
+      if (subtask_bitmask & (1u << subtask_id))
       {
         reply = KDDownload(entry_index, subtask_id);
         if (reply != NWC24::WC24_OK)

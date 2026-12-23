@@ -43,7 +43,7 @@ static const char iplverPAL[0x100] = "(C) 1999-2001 Nintendo.  All rights reserv
 static const char iplverNTSC[0x100] = "(C) 1999-2001 Nintendo.  All rights reserved."
                                       "(C) 1999 ArtX Inc.  All rights reserved.";
 
-Common::Flags<RTCFlag> g_rtc_flags;
+u32 g_rtc_flags;
 
 // bootrom descrambler reversed by segher
 // Copyright 2008 Segher Boessenkool <segher@kernel.crashing.org>
@@ -379,9 +379,9 @@ void CEXIIPL::TransferByte(u8& data)
              address - WII_RTC_BASE == 0x20)
     {
       if (m_command.is_write())
-        g_rtc_flags.m_hex = data;
+        g_rtc_flags = data;
       else
-        data = g_rtc_flags.m_hex;
+        data = g_rtc_flags;
     }
     else if (address >= EUART_BASE && address < EUART_BASE + EUART_SIZE)
     {

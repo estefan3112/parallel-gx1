@@ -6,7 +6,6 @@
 #include <cstring>
 #include <retro_miscellaneous.h>
 
-#include "Common/BitUtils.h"
 #include "Common/Logging/Log.h"
 #include "Core/Core.h"
 #include "Core/HW/Memmap.h"

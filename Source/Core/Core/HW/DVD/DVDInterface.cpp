@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cinttypes>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
@@ -509,7 +510,7 @@ void dvdi_set_disc(dvd_interface_t* dvdi, DiscIO::VolumeDisc* disc,
 
   // Assume that inserting a disc requires having an empty disc before
   if (had_disc != has_disc)
-    ExpansionInterface::g_rtc_flags[ExpansionInterface::RTCFlag::DiscChanged] = true;
+    ExpansionInterface::g_rtc_flags |= static_cast<u32>(ExpansionInterface::RTCFlag::DiscChanged);
 
   dvdt_set_disc(&dvdi->system->GetDVDThread(), disc);
   dvdi_set_lid_open(dvdi);
@@ -557,7 +558,7 @@ void dvdi_eject_disc(dvd_interface_t* dvdi, EjectCause cause)
 {
   ct_schedule_event(&dvdi->system->GetCoreTiming(), 0, dvdi->event_eject_disc, 0, CT_FROM_CPU);
   if (cause == EjectCause::User)
-    ExpansionInterface::g_rtc_flags[ExpansionInterface::RTCFlag::EjectButton] = true;
+    ExpansionInterface::g_rtc_flags |= static_cast<u32>(ExpansionInterface::RTCFlag::EjectButton);
 }
 
 // Must only be called on the CPU thread

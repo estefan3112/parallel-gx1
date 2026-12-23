@@ -1226,7 +1226,7 @@ void mmu_sdr_updated(mmu_t* mmu)
   const auto sdr = UReg_SDR1{mmu->ppc_state->spr[SPR_SDR]};
   const u32 htabmask = sdr.htabmask;
 
-  if (!Common::IsValidLowMask(htabmask))
+  if (!common_is_low_mask(htabmask))
     WARN_LOG(POWERPC, "Invalid HTABMASK: %#010x", htabmask);
 
   // While 6xx_pem.pdf §7.6.1.1 mentions that the number of trailing zeros in HTABORG
@@ -1982,7 +1982,7 @@ static void mmu_update_bats(mmu_t* mmu, BatTable& bat_table, u32 base_spr)
       // implemented this way for invalid BATs as well.
       WARN_LOG(POWERPC, "Bad BAT setup: BPRN overlaps BL");
     }
-    if (!Common::IsValidLowMask((u32)batu.BL))
+    if (!common_is_low_mask(batu.BL))
     {
       // With a valid BAT, the simplest way of masking is
       // (input & ~BL_mask) for matching and (input & BL_mask) for

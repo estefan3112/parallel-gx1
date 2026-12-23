@@ -266,10 +266,10 @@ void VirtuaStriker4Common_IOAdapter::Update()
     const auto switch_inputs = io_ports->GetSwitchInputs(i);
 
     // Bit 0x10 of each player's 1st byte is a card presence switch.
-    Common::SetBit(switch_inputs[0], 4, m_card_readers[i]->IsCardPresent());
+    common_set_bit(&switch_inputs[0], 4, m_card_readers[i]->IsCardPresent());
 
     // Bit 0x20 of each player's 2nd byte is some kind of "eject" sensor.
-    Common::SetBit(switch_inputs[1], 5, m_card_readers[i]->IsEjecting());
+    common_set_bit(&switch_inputs[1], 5, m_card_readers[i]->IsEjecting());
 
     const GCPadStatus pad_status = pad_get_status(i);
 
@@ -300,8 +300,8 @@ void VirtuaStriker4Common_IOAdapter::Update()
       switch_inputs[1] |= 0x40;
 
     // Movement
-    analog_inputs[(2 * i) + 0] = Common::ExpandValue<u16>(0xff - pad_status.stickY, 8);
-    analog_inputs[(2 * i) + 1] = Common::ExpandValue<u16>(pad_status.stickX, 8);
+    analog_inputs[(2 * i) + 0] = common_expand_u16(0xff - pad_status.stickY, 8);
+    analog_inputs[(2 * i) + 1] = common_expand_u16(pad_status.stickX, 8);
   }
 }
 
@@ -349,7 +349,7 @@ void GekitouProYakyuu_IOAdapter::Update()
     const auto switch_inputs = io_ports->GetSwitchInputs(i);
 
     // Bit 0x40 of each player's 2nd byte is a card presence switch.
-    Common::SetBit(switch_inputs[1], 6, m_card_readers[i]->IsCardPresent());
+    common_set_bit(&switch_inputs[1], 6, m_card_readers[i]->IsCardPresent());
 
     const GCPadStatus pad_status = pad_get_status(i);
 

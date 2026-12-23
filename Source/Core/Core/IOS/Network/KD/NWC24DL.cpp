@@ -4,7 +4,6 @@
 #include "Core/IOS/Network/KD/NWC24DL.h"
 
 #include "Common/Assert.h"
-#include "Common/BitUtils.h"
 #include "Common/CommonPaths.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
@@ -110,7 +109,7 @@ void NWC24Dl::GetDownloadURL(u16 entry_index, s32 subtask_id, char* out, size_t 
   // Determine if we need to append the subtask to the URL.
   FormatWithSubtask(entry.dl_url, sizeof(entry.dl_url),
                     subtask_id != NO_SUBTASK &&
-                        Common::ExtractBit(common_swap32(entry.subtask_bitmask), 1),
+                        (common_swap32(entry.subtask_bitmask) & (1u << 1)) != 0,
                     subtask_id, out, out_size);
 }
 
@@ -121,7 +120,7 @@ void NWC24Dl::GetVFFContentName(u16 entry_index, s32 subtask_id, char* out, size
   // Determine if we need to append the subtask to the name.
   FormatWithSubtask(entry.filename, sizeof(entry.filename),
                     subtask_id != NO_SUBTASK &&
-                        Common::ExtractBit(common_swap32(entry.subtask_bitmask), 0),
+                        (common_swap32(entry.subtask_bitmask) & (1u << 0)) != 0,
                     subtask_id, out, out_size);
 }
 
@@ -155,20 +154,20 @@ bool NWC24Dl::GetWC24PubkMod(u16 entry_index, WC24PubkMod* pubk_mod) const
 bool NWC24Dl::IsEncrypted(u16 entry_index) const
 {
   ASSERT(!IsDisabled());
-  return !!Common::ExtractBit(common_swap32(m_data.entries[entry_index].flags), 3);
+  return (common_swap32(m_data.entries[entry_index].flags) & (1u << 3)) != 0;
 }
 
 bool NWC24Dl::IsRSASigned(u16 entry_index) const
 {
   ASSERT(!IsDisabled());
-  return !Common::ExtractBit(common_swap32(m_data.entries[entry_index].flags), 2);
+  return (common_swap32(m_data.entries[entry_index].flags) & (1u << 2)) == 0;
 }
 
 bool NWC24Dl::SkipSchedulerDownload(u16 entry_index) const
 {
   ASSERT(!IsDisabled());
   // Some entries can be set to not be downloaded by the scheduler.
-  return !!Common::ExtractBit(common_swap32(m_data.entries[entry_index].flags), 5);
+  return (common_swap32(m_data.entries[entry_index].flags) & (1u << 5)) != 0;
 }
 
 bool NWC24Dl::HasSubtask(u16 entry_index) const
@@ -189,13 +188,13 @@ bool NWC24Dl::HasSubtask(u16 entry_index) const
 bool NWC24Dl::IsSubtaskDownloadDisabled(u16 entry_index) const
 {
   ASSERT(!IsDisabled());
-  return !!Common::ExtractBit(common_swap16(m_data.entries[entry_index].subtask_flags), 9);
+  return (common_swap16(m_data.entries[entry_index].subtask_flags) & (1u << 9)) != 0;
 }
 
 bool NWC24Dl::IsValidSubtask(u16 entry_index, u8 subtask_id) const
 {
   ASSERT(!IsDisabled());
-  return !!Common::ExtractBit(m_data.entries[entry_index].subtask_bitmask, subtask_id);
+  return (m_data.entries[entry_index].subtask_bitmask & (1u << subtask_id)) != 0;
 }
 
 u64 NWC24Dl::GetNextDownloadTime(u16 record_index) const

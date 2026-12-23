@@ -7,6 +7,7 @@
 #include <cinttypes>
 
 #include <bit>
+#include <cstring>
 #include <random>
 #include <string>
 
@@ -19,6 +20,7 @@
 #include "Common/Logging/Log.h"
 #include "Common/RFile.h"
 #include "Common/StringUtil.h"
+#include "Common/Swap.h"
 
 #include "Core/Config/MainSettings.h"
 #include "Core/ConfigManager.h"
@@ -112,14 +114,14 @@ struct GuestFdSet
   {
     const auto index = std::size_t(s);
     assert(index < BIT_COUNT);
-    return Common::ExtractBit(bits[index / CHAR_BIT], index % CHAR_BIT) != 0;
+    return (bits[index / CHAR_BIT] & (1u << (index % CHAR_BIT))) != 0;
   }
 
-  constexpr void SetFd(GuestSocket s, bool value = true)
+  void SetFd(GuestSocket s, bool value = true)
   {
     const auto index = std::size_t(s);
     assert(index < BIT_COUNT);
-    Common::SetBit(bits[index / CHAR_BIT], index % CHAR_BIT, value);
+    common_set_bit(&bits[index / CHAR_BIT], index % CHAR_BIT, value);
   }
 };
 static_assert(sizeof(GuestFdSet) == 32);
@@ -944,7 +946,7 @@ static GuestSocket NetDIMMAccept(GuestSocket guest_socket, u8* guest_addr_ptr,
                (unsigned)ntohs(guest_addr.port));
   }
 
-  const u32 guest_addrlen = Common::BitCastPtr<u32>(guest_addrlen_ptr);
+  const u32 guest_addrlen = retro_unaligned32(guest_addrlen_ptr);
   const u32 write_size =
       guest_addrlen < sizeof(guest_addr) ? guest_addrlen : u32(sizeof(guest_addr));
 
@@ -1174,7 +1176,7 @@ static void AMMBCommandAccept(u32 parameter_offset)
   if (addrlen_size >= sizeof(u32))
   {
     addrlen_ptr = addrlen_view;
-    const u32 addrlen = Common::BitCastPtr<u32>(addrlen_ptr);
+    const u32 addrlen = retro_unaligned32(addrlen_ptr);
 
     std::size_t addr_size;
     u8* const addr_view = GetMediaboardPointer(addr_off, &addr_size);
@@ -1672,7 +1674,7 @@ u32 ExecuteCommand(u32* dicmd_buf, u32* diimm_buf, u32 address, u32 length)
 
     if (offset == DIMMCommandExecute2)
     {
-      const AMMBCommand ammb_command = Common::BitCastPtr<AMMBCommand>(s_media_buffer + 0x202);
+      const AMMBCommand ammb_command = AMMBCommand(retro_unaligned16(s_media_buffer + 0x202));
 
       DEBUG_LOG(AMMEDIABOARD, "GC-AM: Execute command: (2)%04X",
                 (unsigned)(static_cast<u16>(ammb_command)));
@@ -2032,7 +2034,7 @@ u32 ExecuteCommand(u32* dicmd_buf, u32* diimm_buf, u32 address, u32 length)
     {
       if (mem_read_u8(&memory, address) == 1)
       {
-        const AMMBCommand ammb_command = Common::BitCastPtr<AMMBCommand>(s_media_buffer + 0x22);
+        const AMMBCommand ammb_command = AMMBCommand(retro_unaligned16(s_media_buffer + 0x22));
 
         DEBUG_LOG(AMMEDIABOARD, "GC-AM: Execute command: (1):%04X",
                   (unsigned)(static_cast<u16>(ammb_command)));

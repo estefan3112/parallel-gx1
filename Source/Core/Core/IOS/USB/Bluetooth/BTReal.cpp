@@ -12,7 +12,6 @@
 
 #include <cstdio>
 
-#include "Common/BitUtils.h"
 #include "Common/ChunkFile.h"
 #include "Common/Network.h"
 #include "Common/StringUtil.h"

@@ -7,7 +7,6 @@
 #include <cmath>
 #include <cstring>
 
-#include "Common/BitUtils.h"
 #include "Common/ChunkFile.h"
 #include "Common/MathUtil.h"
 #include "Common/Matrix.h"
@@ -119,7 +118,7 @@ void CameraLogic::Update(const CameraPoint* camera_points)
       irdata.SetObject1(camera_points[i * 2].position);
       irdata.SetObject2(camera_points[i * 2 + 1].position);
 
-      Common::BitCastPtr<IRBasic>(&data[i * sizeof(IRBasic)]) = irdata;
+      memcpy(&data[i * sizeof(irdata)], &irdata, sizeof(irdata));
     }
     break;
   case IR_MODE_EXTENDED:
@@ -133,7 +132,7 @@ void CameraLogic::Update(const CameraPoint* camera_points)
         irdata.SetPosition(p.position);
         irdata.size = p.size;
 
-        Common::BitCastPtr<IRExtended>(&data[i * sizeof(IRExtended)]) = irdata;
+        memcpy(&data[i * sizeof(irdata)], &irdata, sizeof(irdata));
       }
     }
     break;
@@ -167,7 +166,7 @@ void CameraLogic::Update(const CameraPoint* camera_points)
 
         irdata.intensity = u8(std::min(MAX_INTENSITY, intensity));
 
-        Common::BitCastPtr<IRFull>(&data[i * sizeof(IRFull)]) = irdata;
+        memcpy(&data[i * sizeof(irdata)], &irdata, sizeof(irdata));
       }
     }
     break;

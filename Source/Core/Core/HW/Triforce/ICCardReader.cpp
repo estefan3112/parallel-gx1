@@ -10,7 +10,6 @@
 
 #include <compat/strl.h>
 
-#include "Common/BitUtils.h"
 #include "Common/ChunkFile.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"

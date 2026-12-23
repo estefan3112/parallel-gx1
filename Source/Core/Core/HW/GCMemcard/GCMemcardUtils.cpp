@@ -4,6 +4,7 @@
 #include "Core/HW/GCMemcard/GCMemcardUtils.h"
 
 #include <retro_miscellaneous.h>
+#include <cstring>
 #include <string>
 
 #include "Common/CommonTypes.h"

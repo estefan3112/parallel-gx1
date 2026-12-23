@@ -9,12 +9,13 @@
 #include "Core/IOS/USB/Bluetooth/RealtekFirmwareLoader.h"
 
 #include <cinttypes>
+#include <cstring>
 
-#include "Common/BitUtils.h"
 #include "Common/FileUtil.h"
 #include "Common/HttpRequest.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
+#include "Common/Swap.h"
 
 #include "Core/IOS/USB/Bluetooth/LibUSBBluetoothAdapter.h"
 
@@ -226,7 +227,8 @@ static char* ParseFirmware(const char* fw_data, std::size_t fw_size, const char*
     return nullptr;
   }
 
-  const rtl_epatch_header epatch_info = Common::BitCastPtr<rtl_epatch_header>(fw_data);
+  rtl_epatch_header epatch_info;
+  std::memcpy(&epatch_info, fw_data, sizeof(epatch_info));
   if (std::memcmp(epatch_info.signature, RTL_EPATCH_SIGNATURE.data(),
                   sizeof(epatch_info.signature)) != 0)
   {
@@ -327,11 +329,11 @@ static char* ParseFirmware(const char* fw_data, std::size_t fw_size, const char*
   const auto* const patch_offset_base = patch_length_base + (sizeof(u16) * num_patches);
   for (int i = 0; i != num_patches; ++i)
   {
-    const u16 chip_id = Common::BitCastPtr<u16>(chip_id_base + (i * sizeof(u16)));
+    const u16 chip_id = retro_unaligned16(chip_id_base + (i * sizeof(u16)));
     if (chip_id == rom_version + 1)
     {
-      const u16 patch_length = Common::BitCastPtr<u16>(patch_length_base + (i * sizeof(u16)));
-      const u32 patch_offset = Common::BitCastPtr<u32>(patch_offset_base + (i * sizeof(u32)));
+      const u16 patch_length = retro_unaligned16(patch_length_base + (i * sizeof(u16)));
+      const u32 patch_offset = retro_unaligned32(patch_offset_base + (i * sizeof(u32)));
 
       INFO_LOG(IOS_WIIMOTE, "Patch length:%u offset:%u", (unsigned)patch_length, patch_offset);
 

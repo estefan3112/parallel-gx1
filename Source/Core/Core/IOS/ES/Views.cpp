@@ -6,6 +6,7 @@
 #include <cinttypes>
 #include <cstddef>
 #include <cstdio>
+#include <cstring>
 
 #include "Common/Logging/Log.h"
 #include "Core/CommonTitles.h"

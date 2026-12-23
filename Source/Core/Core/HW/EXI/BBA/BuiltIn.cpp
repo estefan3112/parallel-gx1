@@ -16,11 +16,11 @@
 #endif
 
 #include "Common/FrameClock.h"
-#include "Common/BitUtils.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
 #include "Common/NetSocket.h"
 #include "Common/Network.h"
+#include "Common/Swap.h"
 #include "Common/Thread.h"
 #include "Core/HW/EXI/EXI_DeviceEthernet.h"
 
@@ -62,12 +62,11 @@ void SetIPIdentification(u8* ptr, std::size_t size, u16 value)
     return;
 
   u8* const ip_id_ptr = ip_ptr + offsetof(common_ipv4_header_t, identification);
-  Common::BitCastPtr<u16>(ip_id_ptr) = htons(value);
+  common_write_be16(ip_id_ptr, value);
 
   u8* const ip_checksum_ptr = ip_ptr + offsetof(common_ipv4_header_t, header_checksum);
-  auto checksum_bitcast_ptr = Common::BitCastPtr<u16>(ip_checksum_ptr);
-  checksum_bitcast_ptr = u16(0);
-  checksum_bitcast_ptr = htons(common_net_checksum(ip_ptr, ip_header_size, 0));
+  common_write_be16(ip_checksum_ptr, 0);
+  common_write_be16(ip_checksum_ptr, common_net_checksum(ip_ptr, ip_header_size, 0));
 }
 }  // namespace
 
@@ -87,7 +86,7 @@ bool CEXIETHERNET::BuiltInBBAInterface::Activate()
   if (!net_resolve_ipv4(m_local_ip.c_str(), &ip) && !net_local_ipv4(&ip))
     ip = 0;
   m_current_ip = ip;
-  m_current_mac = Common::BitCastPtr<common_mac_address_t>(&m_eth_ref->mBbaMem[BBA_NAFR_PAR0]);
+  std::memcpy(&m_current_mac, &m_eth_ref->mBbaMem[BBA_NAFR_PAR0], sizeof(m_current_mac));
   SetARPEntry(m_current_ip, m_current_mac);
   m_router_ip = (m_current_ip & 0xFFFFFF) | 0x01000000;
   m_router_mac = common_mac_address_generate(COMMON_MAC_CONSUMER_BBA);

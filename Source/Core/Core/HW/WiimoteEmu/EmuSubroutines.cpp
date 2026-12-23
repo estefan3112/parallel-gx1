@@ -9,7 +9,6 @@
 #include <iterator>
 #include <utility>
 
-#include "Common/BitUtils.h"
 #include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
@@ -57,7 +56,9 @@ void Wiimote::InvokeHandler(H&& handler, const WiimoteCommon::OutputReportGeneri
     return;
   }
 
-  (this->*handler)(Common::BitCastPtr<T>(&rpt.data[0]));
+  T report;
+  std::memcpy(&report, &rpt.data[0], sizeof(report));
+  (this->*handler)(report);
 }
 
 void Wiimote::EventLinked()
