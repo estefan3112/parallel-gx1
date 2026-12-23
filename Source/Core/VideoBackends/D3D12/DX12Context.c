@@ -555,9 +555,9 @@ static bool dx12_build_root_signature(ID3D12RootSignature **out,
 
 /* GX: the pixel stage's constants, textures and samplers; the vertex
  * stage's constants (three, a fourth where it expands lines and points,
- * else the geometry stage's), its vertices and base vertex; the custom
- * pixel constants; then the bounding box's UAV and the per-pixel lighting
- * constants where each is on, contiguous */
+ * else the geometry stage's), its vertices, base vertex and motion vector
+ * block; the custom pixel constants; then the bounding box's UAV and the
+ * per-pixel lighting constants where each is on, contiguous */
 static bool dx12_create_gx_root_signature(void)
 {
    const struct dx12_context_config *c = &s_ctx->config;
@@ -584,6 +584,7 @@ static bool dx12_create_gx_root_signature(void)
          D3D12_SHADER_VISIBILITY_VERTEX);
    n++;
    dx12_root_constant(&params[n++], 4, 1, D3D12_SHADER_VISIBILITY_VERTEX);
+   dx12_root_cbv(&params[n++], 5, D3D12_SHADER_VISIBILITY_VERTEX);
    dx12_root_cbv(&params[n++], 2, D3D12_SHADER_VISIBILITY_PIXEL);
    if (*c->bbox)
    {

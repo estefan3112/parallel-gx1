@@ -446,8 +446,8 @@ bool FramebufferManager::LendEFB(const MathUtil::Rectangle<int>& srcRect, bool d
     u32 k, layer;
 
     /* what is not cleared keeps its depth: everything, or what the copy leaves out, to the
-     * right of it, then below */
-    if (!depth_cleared)
+     * right of it, then below; Direct3D copies a depth texture only whole */
+    if (!depth_cleared || g_backend_info.api_type == APIType::D3D)
     {
       kept[num_kept++] = MathUtil::Rectangle<int>(0, 0, width, height);
     }

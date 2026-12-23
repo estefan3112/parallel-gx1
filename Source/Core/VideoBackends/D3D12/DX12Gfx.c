@@ -54,7 +54,8 @@ enum
    DIRTY_DESCRIPTOR_HEAPS       = 1 << 20,
    DIRTY_VS_SRV                 = 1 << 21,
    DIRTY_VS_SRV_DESCRIPTOR      = 1 << 22,
-   DIRTY_ALL                    = (1 << 23) - 1
+   DIRTY_MV_CBV                 = 1 << 23,
+   DIRTY_ALL                    = (1 << 24) - 1
 };
 
 static struct
@@ -66,6 +67,8 @@ static struct
    ID3D12RootSignature        *root_signature;
    struct dx12_texture        *compute_image_texture;
    D3D12_GPU_VIRTUAL_ADDRESS   constant_buffers[4];
+   /* the draw's motion vector block */
+   D3D12_GPU_VIRTUAL_ADDRESS   mv_constant_buffer;
    D3D12_CPU_DESCRIPTOR_HANDLE textures[DX12_SAMPLER_COUNT];
    D3D12_CPU_DESCRIPTOR_HANDLE vs_srv;
    D3D12_CPU_DESCRIPTOR_HANDLE ps_uav;
@@ -83,6 +86,7 @@ static struct
    float                       backbuffer_scale;
    uint32_t                    dirty;
    bool                        using_integer_rtv;
+   bool                        using_mv_target;
 } s_gfx;
 
 static struct
@@ -256,13 +260,21 @@ static void dx12_update_descriptor_tables(void)
 
 static void dx12_bind_framebuffer(struct dx12_framebuffer *fb)
 {
+   D3D12_CPU_DESCRIPTOR_HANDLE rtvs[2];
+   UINT num_rtvs = 0;
    dx12_framebuffer_transition(fb);
    if (fb->base.depth_attachment)
       dx12_texture_transition((struct dx12_texture*)fb->base.depth_attachment,
             D3D12_RESOURCE_STATE_DEPTH_WRITE);
-   dx12_cmdlist->lpVtbl->OMSetRenderTargets(dx12_cmdlist, fb->base.color_attachment ? 1 : 0,
-         dx12_framebuffer_rtvs(fb, s_gfx.using_integer_rtv), FALSE,
-         fb->base.depth_attachment ? &fb->dsv.cpu_handle : NULL);
+   /* the motion vectors second, where the pipeline writes them */
+   if (fb->base.color_attachment)
+   {
+      rtvs[num_rtvs++] = *dx12_framebuffer_rtvs(fb, s_gfx.using_integer_rtv);
+      if (s_gfx.using_mv_target && fb->mv_rtv.cpu_handle.ptr)
+         rtvs[num_rtvs++] = fb->mv_rtv.cpu_handle;
+   }
+   dx12_cmdlist->lpVtbl->OMSetRenderTargets(dx12_cmdlist, num_rtvs, num_rtvs ? rtvs : NULL,
+         FALSE, fb->base.depth_attachment ? &fb->dsv.cpu_handle : NULL);
    *s_gfx.framebuffer = &fb->base;
    s_gfx.dirty       &= ~DIRTY_FRAMEBUFFER;
 }
@@ -287,6 +299,9 @@ bool dx12_apply_state(void)
          | DIRTY_PS_UAV | DIRTY_PS_CBV | DIRTY_VS_CBV | DIRTY_GS_CBV | DIRTY_SRV_DESCRIPTOR
          | DIRTY_SAMPLER_DESCRIPTOR | DIRTY_UAV_DESCRIPTOR | DIRTY_VERTEX_BUFFER
          | DIRTY_INDEX_BUFFER | DIRTY_PRIMITIVE_TOPOLOGY | DIRTY_VS_SRV_DESCRIPTOR);
+   /* kept for a pipeline that reads it, where none has been */
+   if (pipeline->base.config.usage != GFX_PIPELINE_UTILITY && s_gfx.mv_constant_buffer)
+      s_gfx.dirty &= ~DIRTY_MV_CBV;
    if (!common_is_uwp())
       s_gfx.dirty &= ~DIRTY_CUS_CBV;
 
@@ -341,6 +356,9 @@ bool dx12_apply_state(void)
       if ((dirty & DIRTY_UAV_DESCRIPTOR) && *s_gfx.links.bbox)
          cl->lpVtbl->SetGraphicsRootDescriptorTable(cl, ROOT_PARAMETER_PS_UAV_OR_CBV2,
                s_gfx.uav_descriptor_base);
+      if ((dirty & DIRTY_MV_CBV) && s_gfx.mv_constant_buffer)
+         cl->lpVtbl->SetGraphicsRootConstantBufferView(cl, ROOT_PARAMETER_VS_MV_CBV,
+               s_gfx.mv_constant_buffer);
    }
 
    if (dirty & DIRTY_PS_CBV)
@@ -390,7 +408,7 @@ static void dx12_set_pipeline(struct gfx_device *self, const struct gfx_pipeline
       s_gfx.root_signature = p->root_signature;
       s_gfx.dirty         |= DIRTY_ROOT_SIGNATURE | DIRTY_PS_CBV | DIRTY_VS_CBV | DIRTY_GS_CBV
          | DIRTY_SRV_DESCRIPTOR | DIRTY_SAMPLER_DESCRIPTOR | DIRTY_UAV_DESCRIPTOR
-         | DIRTY_VS_SRV_DESCRIPTOR;
+         | DIRTY_VS_SRV_DESCRIPTOR | DIRTY_MV_CBV;
       if (!common_is_uwp())
          s_gfx.dirty |= DIRTY_CUS_CBV;
    }
@@ -398,6 +416,11 @@ static void dx12_set_pipeline(struct gfx_device *self, const struct gfx_pipeline
    {
       s_gfx.using_integer_rtv = p->use_integer_rtv;
       s_gfx.dirty            |= DIRTY_FRAMEBUFFER;
+   }
+   if (p->use_mv_target != s_gfx.using_mv_target)
+   {
+      s_gfx.using_mv_target = p->use_mv_target;
+      s_gfx.dirty          |= DIRTY_FRAMEBUFFER;
    }
    if (p->primitive_topology != s_gfx.primitive_topology)
    {
@@ -525,6 +548,7 @@ static void dx12_set_and_clear_framebuffer(struct gfx_device *self,
    dx12_bind_framebuffer(fb);
    dx12_framebuffer_clear_color(fb, color, NULL);
    dx12_framebuffer_clear_depth(fb, depth, NULL);
+   dx12_framebuffer_clear_motion(fb, NULL);
 }
 
 static void dx12_clear_region(struct gfx_device *self, const struct gfx_rect *rc,
@@ -540,6 +564,13 @@ static void dx12_clear_region(struct gfx_device *self, const struct gfx_rect *rc
       rect.top    = rc->top;
       rect.right  = rc->right;
       rect.bottom = rc->bottom;
+      /* no motion where nothing is drawn over what is cleared */
+      if (fb->base.mv_attachment)
+      {
+         dx12_texture_transition((struct dx12_texture*)fb->base.mv_attachment,
+               D3D12_RESOURCE_STATE_RENDER_TARGET);
+         dx12_framebuffer_clear_motion(fb, &rect);
+      }
       if (fast_color)
       {
          float clear_color[4];
@@ -872,6 +903,37 @@ static void dx12_commit_buffer(struct gfx_vertex_manager *self, uint32_t num_ver
    }
 }
 
+/* The draw's motion vector block, in the uniform buffer: running the
+ * command list once if there is no room, all constants then going up
+ * again */
+static float (*dx12_map_motion_vectors(struct gfx_vertex_manager *self, uint32_t size))[4]
+{
+   struct dx12_stream_buffer *u = &s_vm.uniforms;
+   (void)self;
+   if (!dx12_stream_buffer_reserve(u, size, D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT))
+   {
+      dx12_gfx_warn("Executing command list while waiting for space in uniform buffer");
+      dx12_execute(false);
+      dx12_upload_all_constants();
+      if (!dx12_stream_buffer_reserve(u, size, D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT))
+         return NULL;
+   }
+   return (float (*)[4])(void*)(u->host_pointer + u->current_offset);
+}
+
+static void dx12_commit_motion_vectors(struct gfx_vertex_manager *self, uint32_t size)
+{
+   struct dx12_stream_buffer *u              = &s_vm.uniforms;
+   const D3D12_GPU_VIRTUAL_ADDRESS address = u->gpu_pointer + u->current_offset;
+   (void)self;
+   if (s_gfx.mv_constant_buffer != address)
+   {
+      s_gfx.mv_constant_buffer = address;
+      s_gfx.dirty             |= DIRTY_MV_CBV;
+   }
+   dx12_stream_buffer_commit(u, size);
+}
+
 static void dx12_upload_utility_uniforms(struct gfx_vertex_manager *self, const void *data,
       uint32_t size)
 {
@@ -1045,6 +1107,9 @@ void dx12_gfx_fill_ops(struct gfx_backend_ops *ops)
    ops->create_texture              = dx12_create_texture;
    ops->create_staging_texture      = dx12_create_staging_texture;
    ops->create_framebuffer          = dx12_create_framebuffer;
+   ops->create_framebuffer_mv       = dx12_create_framebuffer_mv;
+   ops->map_motion_vectors          = dx12_map_motion_vectors;
+   ops->commit_motion_vectors       = dx12_commit_motion_vectors;
    ops->create_shader_from_binary   = dx12_create_shader_from_binary;
    ops->create_vertex_format        = dx12_create_vertex_format;
    ops->create_pipeline             = dx12_create_pipeline;

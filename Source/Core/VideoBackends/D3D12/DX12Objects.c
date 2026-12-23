@@ -134,6 +134,7 @@ static D3D12_SHADER_BYTECODE dx12_stage_code(const struct gfx_shader *shader)
 #define FB_COLOR_FORMAT(w)  ((w) & 0xff)
 #define FB_DEPTH_FORMAT(w)  (((w) >> 8) & 0xff)
 #define FB_SAMPLES(w)       (((w) >> 16) & 0xff)
+#define FB_MOTION(w)        (((w) >> 25) & 1)
 #define DS_TEST(w)          ((w) & 1)
 #define DS_UPDATE(w)        (((w) >> 1) & 1)
 #define DS_FUNC(w)          (((w) >> 2) & 7)
@@ -207,7 +208,10 @@ static void dx12_depth_desc(D3D12_DEPTH_STENCIL_DESC *desc, uint32_t ds)
    dx12_stencil_op_off(&desc->BackFace);
 }
 
-static void dx12_blend_desc(D3D12_BLEND_DESC *desc, uint32_t bs)
+/* The motion vectors, the second target, where the pipeline writes them
+ * (mv_target): written by the specialized GX shaders (gx) where the colour
+ * is, unblended; else kept */
+static void dx12_blend_desc(D3D12_BLEND_DESC *desc, uint32_t bs, bool mv_target, bool gx)
 {
    static const D3D12_BLEND src_dual_src_factors[8] = {
       D3D12_BLEND_ZERO,           D3D12_BLEND_ONE,           D3D12_BLEND_DEST_COLOR,
@@ -266,6 +270,14 @@ static void dx12_blend_desc(D3D12_BLEND_DESC *desc, uint32_t bs)
    if (BS_ALPHA_UPDATE(bs))
       desc->RenderTarget[0].RenderTargetWriteMask |= D3D12_COLOR_WRITE_ENABLE_ALPHA;
 
+   if (mv_target)
+   {
+      desc->IndependentBlendEnable = TRUE;
+      if (gx && !BS_BLEND(bs) && BS_COLOR_UPDATE(bs))
+         desc->RenderTarget[1].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_RED
+            | D3D12_COLOR_WRITE_ENABLE_GREEN;
+   }
+
    /* blending before the logic op */
    desc->RenderTarget[0].BlendEnable = BS_BLEND(bs);
    if (!BS_BLEND(bs))
@@ -298,6 +310,9 @@ struct gfx_pipeline *dx12_create_pipeline(struct gfx_device *self,
    const uint32_t fb  = config->framebuffer;
    const uint32_t rs  = config->rasterization;
    const uint32_t bs  = config->blending;
+   /* a second target where the framebuffer has one, but for a second blend source or a logic
+    * op, which take the one target alone */
+   const bool mv_target = FB_MOTION(fb) && !(BS_BLEND(bs) && BS_DUAL_SRC(bs)) && !BS_LOGIC_OP(bs);
    HRESULT hr;
    unsigned i;
    (void)self;
@@ -327,7 +342,7 @@ struct gfx_pipeline *dx12_create_pipeline(struct gfx_device *self,
    desc.StreamOutput.pBufferStrides   = NULL;
    desc.StreamOutput.NumStrides       = 0;
    desc.StreamOutput.RasterizedStream = 0;
-   dx12_blend_desc(&desc.BlendState, bs);
+   dx12_blend_desc(&desc.BlendState, bs, mv_target, config->usage == GFX_PIPELINE_GX);
    desc.SampleMask                    = 0xFFFFFFFF;
    dx12_rasterizer_desc(&desc.RasterizerState, rs, fb);
    dx12_depth_desc(&desc.DepthStencilState, config->depth);
@@ -353,6 +368,11 @@ struct gfx_pipeline *dx12_create_pipeline(struct gfx_device *self,
    {
       desc.NumRenderTargets = 1;
       desc.RTVFormats[0]    = d3d_rtv_format(FB_COLOR_FORMAT(fb), BS_LOGIC_OP(bs));
+      if (mv_target)
+      {
+         desc.NumRenderTargets = 2;
+         desc.RTVFormats[1]    = DXGI_FORMAT_R16G16_FLOAT;
+      }
    }
    if (FB_DEPTH_FORMAT(fb) != GFX_TEXFMT_UNDEFINED)
       desc.DSVFormat = d3d_dsv_format(FB_DEPTH_FORMAT(fb));
@@ -384,6 +404,7 @@ struct gfx_pipeline *dx12_create_pipeline(struct gfx_device *self,
    pipeline->root_signature      = desc.pRootSignature;
    pipeline->primitive_topology  = s_topologies[RS_PRIMITIVE(rs)];
    pipeline->use_integer_rtv     = !BS_BLEND(bs) && BS_LOGIC_OP(bs);
+   pipeline->use_mv_target       = mv_target && FB_COLOR_FORMAT(fb) != GFX_TEXFMT_UNDEFINED;
    return &pipeline->base;
 }
 

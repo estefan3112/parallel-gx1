@@ -42,6 +42,8 @@ enum dx12_root_parameter
    ROOT_PARAMETER_GS_CBV,
    ROOT_PARAMETER_VS_SRV,
    ROOT_PARAMETER_BASE_VERTEX_CONSTANT,
+   /* the motion vector block (b5) */
+   ROOT_PARAMETER_VS_MV_CBV,
    ROOT_PARAMETER_PS_CUS_CBV,
    ROOT_PARAMETER_PS_UAV_OR_CBV2,
    /* where the bounding box is off, ROOT_PARAMETER_PS_UAV_OR_CBV2 */
@@ -85,6 +87,8 @@ struct dx12_pipeline
    D3D12_PRIMITIVE_TOPOLOGY primitive_topology;
    /* logic ops write through an integer view of the target */
    bool                     use_integer_rtv;
+   /* the framebuffer's motion vector target is the second one it writes */
+   bool                     use_mv_target;
 };
 
 struct dx12_vertex_format

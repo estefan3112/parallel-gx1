@@ -489,8 +489,12 @@ void dx12_texture_copy_rectangle(struct gfx_texture *texture, const struct gfx_t
          dx12_subresource(from, src_level, src_layer));
    dx12_texture_transition(from, D3D12_RESOURCE_STATE_COPY_SOURCE);
    dx12_texture_transition(tex, D3D12_RESOURCE_STATE_COPY_DEST);
+   /* the whole subresource without a box: a depth texture is copied only whole */
    dx12_cmdlist->lpVtbl->CopyTextureRegion(dx12_cmdlist, &dst_loc, (UINT)dst_rect->left,
-         (UINT)dst_rect->top, 0, &src_loc, &box);
+         (UINT)dst_rect->top, 0, &src_loc,
+         src_rect->left == 0 && src_rect->top == 0 && src_level == 0
+               && (uint32_t)src_rect->right == from->base.config.width
+               && (uint32_t)src_rect->bottom == from->base.config.height ? NULL : &box);
    /* the destination's comes back with dx12_texture_finished_rendering */
    dx12_texture_transition(from, old_state);
 }
@@ -516,9 +520,10 @@ void dx12_texture_finished_rendering(struct gfx_texture *texture)
          D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 }
 
-/* A render target view of the colour attachment, of format */
+/* A render target view of attachment, of format */
 static bool dx12_framebuffer_make_rtv(struct dx12_framebuffer *fb,
-      struct dx12_descriptor_handle *handle, DXGI_FORMAT format)
+      const struct gfx_texture *attachment, struct dx12_descriptor_handle *handle,
+      DXGI_FORMAT format)
 {
    D3D12_RENDER_TARGET_VIEW_DESC desc;
    ID3D12Device *device;
@@ -541,7 +546,7 @@ static bool dx12_framebuffer_make_rtv(struct dx12_framebuffer *fb,
    }
    device = dx12_device();
    device->lpVtbl->CreateRenderTargetView(device,
-         ((struct dx12_texture*)fb->base.color_attachment)->resource, &desc, handle->cpu_handle);
+         ((const struct dx12_texture*)attachment)->resource, &desc, handle->cpu_handle);
    return true;
 }
 
@@ -600,14 +605,15 @@ struct gfx_framebuffer *dx12_create_framebuffer(struct gfx_device *self,
    {
       const DXGI_FORMAT format     = d3d_rtv_format(fb->base.color_format, false);
       const DXGI_FORMAT int_format = d3d_rtv_format(fb->base.color_format, true);
-      if (!dx12_framebuffer_make_rtv(fb, &fb->rtv, format))
+      if (!dx12_framebuffer_make_rtv(fb, color_attachment, &fb->rtv, format))
       {
          dx12_textures_alert("Failed to allocate RTV descriptor");
          dx12_framebuffer_delete(&fb->base);
          return NULL;
       }
       /* the integer view only where its format is another */
-      if (int_format != format && !dx12_framebuffer_make_rtv(fb, &fb->int_rtv, int_format))
+      if (int_format != format
+            && !dx12_framebuffer_make_rtv(fb, color_attachment, &fb->int_rtv, int_format))
       {
          dx12_framebuffer_delete(&fb->base);
          return NULL;
@@ -621,11 +627,40 @@ struct gfx_framebuffer *dx12_create_framebuffer(struct gfx_device *self,
    return &fb->base;
 }
 
+struct gfx_framebuffer *dx12_create_framebuffer_mv(struct gfx_device *self,
+      struct gfx_texture *color_attachment, struct gfx_texture *depth_attachment,
+      struct gfx_texture *mv_attachment)
+{
+   struct dx12_framebuffer *fb;
+   /* beside the colour, as large and as sampled */
+   if (!color_attachment || !mv_attachment
+         || mv_attachment->config.width != color_attachment->config.width
+         || mv_attachment->config.height != color_attachment->config.height
+         || mv_attachment->config.layers != color_attachment->config.layers
+         || mv_attachment->config.samples != color_attachment->config.samples)
+      return NULL;
+   fb = (struct dx12_framebuffer*)dx12_create_framebuffer(self, color_attachment,
+         depth_attachment);
+   if (!fb)
+      return NULL;
+   if (!dx12_framebuffer_make_rtv(fb, mv_attachment, &fb->mv_rtv,
+            d3d_rtv_format(mv_attachment->config.format, false)))
+   {
+      dx12_textures_alert("Failed to allocate RTV descriptor");
+      dx12_framebuffer_delete(&fb->base);
+      return NULL;
+   }
+   fb->base.mv_attachment = mv_attachment;
+   return &fb->base;
+}
+
 void dx12_framebuffer_delete(struct gfx_framebuffer *framebuffer)
 {
    struct dx12_framebuffer *fb = (struct dx12_framebuffer*)framebuffer;
    if (!fb)
       return;
+   if (fb->mv_rtv.cpu_handle.ptr)
+      dx12_defer_descriptor(dx12_heap(DX12_HEAP_RTV), fb->mv_rtv.index);
    if (fb->dsv.cpu_handle.ptr)
       dx12_defer_descriptor(dx12_heap(DX12_HEAP_DSV), fb->dsv.index);
    if (fb->int_rtv.cpu_handle.ptr)
@@ -639,6 +674,9 @@ void dx12_framebuffer_transition(const struct dx12_framebuffer *fb)
 {
    if (fb->base.color_attachment)
       dx12_texture_transition((struct dx12_texture*)fb->base.color_attachment,
+            D3D12_RESOURCE_STATE_RENDER_TARGET);
+   if (fb->base.mv_attachment)
+      dx12_texture_transition((struct dx12_texture*)fb->base.mv_attachment,
             D3D12_RESOURCE_STATE_RENDER_TARGET);
 }
 
@@ -655,6 +693,9 @@ void dx12_framebuffer_discard(const struct dx12_framebuffer *fb)
    if (fb->base.depth_attachment)
       dx12_cmdlist->lpVtbl->DiscardResource(dx12_cmdlist,
             ((struct dx12_texture*)fb->base.depth_attachment)->resource, &region);
+   if (fb->base.mv_attachment)
+      dx12_cmdlist->lpVtbl->DiscardResource(dx12_cmdlist,
+            ((struct dx12_texture*)fb->base.mv_attachment)->resource, &region);
 }
 
 void dx12_framebuffer_clear_color(const struct dx12_framebuffer *fb, const float color[4],
@@ -662,6 +703,14 @@ void dx12_framebuffer_clear_color(const struct dx12_framebuffer *fb, const float
 {
    if (fb->rtv.cpu_handle.ptr)
       dx12_cmdlist->lpVtbl->ClearRenderTargetView(dx12_cmdlist, fb->rtv.cpu_handle, color,
+            rect ? 1 : 0, rect);
+}
+
+void dx12_framebuffer_clear_motion(const struct dx12_framebuffer *fb, const D3D12_RECT *rect)
+{
+   static const float none[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+   if (fb->mv_rtv.cpu_handle.ptr)
+      dx12_cmdlist->lpVtbl->ClearRenderTargetView(dx12_cmdlist, fb->mv_rtv.cpu_handle, none,
             rect ? 1 : 0, rect);
 }
 

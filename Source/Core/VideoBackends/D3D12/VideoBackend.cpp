@@ -61,6 +61,8 @@ void VideoBackend::FillBackendInfo()
   g_backend_info.bSupportsDualSourceBlend = true;
   g_backend_info.bSupportsPrimitiveRestart = true;
   g_backend_info.bSupportsGeometryShaders = true;
+  // a second target blended apart from the first, written by the vertex and pixel stages
+  g_backend_info.bSupportsMotionVectors = true;
   g_backend_info.bSupports3DVision = false;
   g_backend_info.bSupportsEarlyZ = true;
   g_backend_info.bSupportsBindingLayout = false;

@@ -62,6 +62,8 @@ struct dx12_framebuffer
    /* an integer view for logic ops, where its format is not rtv's */
    struct dx12_descriptor_handle int_rtv;
    struct dx12_descriptor_handle dsv;
+   /* the motion vector target's, where it has one (base.mv_attachment) */
+   struct dx12_descriptor_handle mv_rtv;
 };
 
 struct dx12_staging_texture
@@ -101,7 +103,7 @@ static INLINE const D3D12_CPU_DESCRIPTOR_HANDLE *dx12_framebuffer_rtvs(
    return integer && fb->int_rtv.cpu_handle.ptr ? &fb->int_rtv.cpu_handle : &fb->rtv.cpu_handle;
 }
 
-/* The render target in the render target state */
+/* The render targets in the render target state */
 void dx12_framebuffer_transition(const struct dx12_framebuffer *fb);
 /* Discards what the attachments held */
 void dx12_framebuffer_discard(const struct dx12_framebuffer *fb);
@@ -110,6 +112,8 @@ void dx12_framebuffer_clear_color(const struct dx12_framebuffer *fb, const float
       const D3D12_RECT *rect);
 void dx12_framebuffer_clear_depth(const struct dx12_framebuffer *fb, float depth,
       const D3D12_RECT *rect);
+/* Clears the motion vector target to none, where there is one */
+void dx12_framebuffer_clear_motion(const struct dx12_framebuffer *fb, const D3D12_RECT *rect);
 
 /* The backend interface's own (struct gfx_backend_ops) */
 struct gfx_texture *dx12_create_texture(struct gfx_device *self,
@@ -129,6 +133,9 @@ void dx12_texture_commit_load(struct gfx_texture *texture);
 void dx12_texture_finished_rendering(struct gfx_texture *texture);
 struct gfx_framebuffer *dx12_create_framebuffer(struct gfx_device *self,
       struct gfx_texture *color_attachment, struct gfx_texture *depth_attachment);
+struct gfx_framebuffer *dx12_create_framebuffer_mv(struct gfx_device *self,
+      struct gfx_texture *color_attachment, struct gfx_texture *depth_attachment,
+      struct gfx_texture *mv_attachment);
 void dx12_framebuffer_delete(struct gfx_framebuffer *framebuffer);
 struct gfx_staging_texture *dx12_create_staging_texture(struct gfx_device *self,
       uint32_t type, const struct gfx_texture_config *config);
