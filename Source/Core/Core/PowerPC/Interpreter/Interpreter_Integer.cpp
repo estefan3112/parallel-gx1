@@ -484,7 +484,8 @@ void interp_addmex(interpreter_t* interpreter, UGeckoInstruction inst)
   const u32 result = a + b + carry;
 
   ppc_state.gpr[inst.RD] = result;
-  ppc_state.SetCarry(interp_helper_carry(a, carry - 1));
+  // a + 0xFFFFFFFF + 1 carries for every a, and a + 0xFFFFFFFF for every a but 0
+  ppc_state.SetCarry(carry != 0 || a != 0);
 
   if (inst.OE)
     ppc_state.SetXER_OV(HasAddOverflowed(a, b, result));
@@ -676,7 +677,8 @@ void interp_subfmex(interpreter_t* interpreter, UGeckoInstruction inst)
   const u32 result = a + b + carry;
 
   ppc_state.gpr[inst.RD] = result;
-  ppc_state.SetCarry(interp_helper_carry(a, carry - 1));
+  // a + 0xFFFFFFFF + 1 carries for every a, and a + 0xFFFFFFFF for every a but 0
+  ppc_state.SetCarry(carry != 0 || a != 0);
 
   if (inst.OE)
     ppc_state.SetXER_OV(HasAddOverflowed(a, b, result));
