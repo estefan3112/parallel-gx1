@@ -5,6 +5,7 @@
 
 #include "Common/CommonTypes.h"
 
+#include "Core/HW/EXI/EXI_Types.h"
 #include "Core/HW/GCMemcard/GCMemcard.h"
 
 struct pointer_wrap;
@@ -14,7 +15,6 @@ typedef struct mmio_mapping mmio_mapping_t;
 namespace ExpansionInterface
 {
 class IEXIDevice;
-enum class EXIDeviceType : int;
 
 class CEXIChannel
 {
@@ -34,7 +34,7 @@ public:
 
   void SendTransferComplete();
 
-  void AddDevice(EXIDeviceType device_type, int device_num);
+  void AddDevice(exi_device_type_t device_type, int device_num);
   // takes device
   void AddDevice(IEXIDevice* device, int device_num, bool notify_presence_changed = true);
 

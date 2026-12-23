@@ -9,33 +9,9 @@
 #include "Common/Common.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
+#include "Core/HW/EXI/EXI_Types.h"
 #include "Core/USBUtils.h"
 #include "DiscIO/Enums.h"
-
-namespace PowerPC
-{
-enum class CPUCore;
-}
-
-namespace AudioCommon
-{
-}
-
-namespace ExpansionInterface
-{
-enum class EXIDeviceType : int;
-enum class Slot : int;
-}  // namespace ExpansionInterface
-
-namespace SerialInterface
-{
-enum SIDevices : int;
-}
-
-namespace HSP
-{
-enum class HSPDeviceType : int;
-}
 
 namespace Config
 {
@@ -60,22 +36,22 @@ extern config_int_t MAIN_GC_LANGUAGE;
 extern config_bool_t MAIN_OVERRIDE_REGION_SETTINGS;
 extern config_string_t MAIN_MEMCARD_A_PATH;
 extern config_string_t MAIN_MEMCARD_B_PATH;
-config_string_t* GetInfoForMemcardPath(ExpansionInterface::Slot slot);
+config_string_t* GetInfoForMemcardPath(exi_slot_t slot);
 extern config_string_t MAIN_AGP_CART_A_PATH;
 extern config_string_t MAIN_AGP_CART_B_PATH;
-config_string_t* GetInfoForAGPCartPath(ExpansionInterface::Slot slot);
+config_string_t* GetInfoForAGPCartPath(exi_slot_t slot);
 extern config_string_t MAIN_GCI_FOLDER_A_PATH;
 extern config_string_t MAIN_GCI_FOLDER_B_PATH;
-config_string_t* GetInfoForGCIPath(ExpansionInterface::Slot slot);
+config_string_t* GetInfoForGCIPath(exi_slot_t slot);
 extern config_string_t MAIN_GCI_FOLDER_A_PATH_OVERRIDE;
 extern config_string_t MAIN_GCI_FOLDER_B_PATH_OVERRIDE;
-config_string_t* GetInfoForGCIPathOverride(ExpansionInterface::Slot slot);
+config_string_t* GetInfoForGCIPathOverride(exi_slot_t slot);
 extern config_int_t MAIN_MEMORY_CARD_SIZE;
 extern config_int_t MAIN_SLOT_A;
 extern config_int_t MAIN_SLOT_B;
 extern config_int_t MAIN_SERIAL_PORT_1;
 extern config_int_t MAIN_SERIAL_PORT_2;
-config_int_t* GetInfoForEXIDevice(ExpansionInterface::Slot slot);
+config_int_t* GetInfoForEXIDevice(exi_slot_t slot);
 extern config_string_t MAIN_BBA_MAC;
 extern config_string_t MAIN_BBA_XLINK_IP;
 extern config_bool_t MAIN_BBA_XLINK_CHAT_OSD;
@@ -279,11 +255,10 @@ const char* GetDirectoryForRegion(disc_region_t region,
 
 std::string GetBootROMPath(const std::string& region_directory);
 // Builds the memory card according to the configuration with the given region and size.
-std::string GetMemcardPath(ExpansionInterface::Slot slot, disc_region_t region, u16 size_mb = 0x80);
-std::string GetMemcardPath(std::string configured_filename, ExpansionInterface::Slot slot,
-                           disc_region_t region, u16 size_mb = 0x80);
-std::string GetGCIFolderPath(ExpansionInterface::Slot slot, disc_region_t region);
-std::string GetGCIFolderPath(std::string configured_folder, ExpansionInterface::Slot slot,
-                             disc_region_t region);
+std::string GetMemcardPath(exi_slot_t slot, disc_region_t region, u16 size_mb = 0x80);
+std::string GetMemcardPath(std::string configured_filename, exi_slot_t slot, disc_region_t region,
+                           u16 size_mb = 0x80);
+std::string GetGCIFolderPath(exi_slot_t slot, disc_region_t region);
+std::string GetGCIFolderPath(std::string configured_folder, exi_slot_t slot, disc_region_t region);
 bool AreCheatsEnabled();
 }  // namespace Config

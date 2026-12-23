@@ -48,7 +48,7 @@ static void gsm_set_vs_expand(geometry_shader_manager_t* gsm, VSExpand expand)
 void gsm_set_constants(geometry_shader_manager_t* gsm, PrimitiveType prim)
 {
   GeometryShaderConstants* const constants = &gsm->constants;
-  if (gsm->projection_changed && g_ActiveConfig.stereo_mode != StereoMode::Off)
+  if (gsm->projection_changed && g_ActiveConfig.stereo_mode != STEREO_MODE_OFF)
   {
     gsm->projection_changed = false;
 

@@ -21,7 +21,7 @@ namespace SerialInterface
 class CSIDevice_AMBaseboard final : public ISIDevice
 {
 public:
-  CSIDevice_AMBaseboard(Core::System& system, SIDevices device, int device_number);
+  CSIDevice_AMBaseboard(Core::System& system, si_device_kind_t device, int device_number);
   ~CSIDevice_AMBaseboard();
 
   int RunBuffer(u8* buffer, int request_length);

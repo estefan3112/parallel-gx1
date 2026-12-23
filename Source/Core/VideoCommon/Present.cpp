@@ -312,7 +312,7 @@ void Presenter::ConvertStereoRectangle(const struct gfx_rect& rc, struct gfx_rec
 {
   // Resize target to half its original size
   auto draw_rc = rc;
-  if (g_ActiveConfig.stereo_mode == StereoMode::TopAndBottom)
+  if (g_ActiveConfig.stereo_mode == STEREO_MODE_TOP_AND_BOTTOM)
   {
     // The height may be negative due to flipped rectangles
     int height = rc.bottom - rc.top;
@@ -329,7 +329,7 @@ void Presenter::ConvertStereoRectangle(const struct gfx_rect& rc, struct gfx_rec
   // Create two target rectangle offset to the sides of the backbuffer
   auto left_rc = draw_rc;
   auto right_rc = draw_rc;
-  if (g_ActiveConfig.stereo_mode == StereoMode::TopAndBottom)
+  if (g_ActiveConfig.stereo_mode == STEREO_MODE_TOP_AND_BOTTOM)
   {
     left_rc.top -= m_backbuffer_height / 4;
     left_rc.bottom -= m_backbuffer_height / 4;
@@ -400,15 +400,15 @@ float Presenter::CalculateDrawAspectRatio(bool allow_stretch) const
   return CalculateDrawAspectRatio(g_ActiveConfig.aspect_mode, allow_stretch);
 }
 
-float Presenter::CalculateDrawAspectRatio(AspectMode aspect_mode, bool allow_stretch) const
+float Presenter::CalculateDrawAspectRatio(aspect_mode_t aspect_mode, bool allow_stretch) const
 {
   float resulting_aspect_ratio;
 
-  if (!allow_stretch && aspect_mode == AspectMode::Stretch)
-    aspect_mode = AspectMode::Auto;
+  if (!allow_stretch && aspect_mode == ASPECT_MODE_STRETCH)
+    aspect_mode = ASPECT_MODE_AUTO;
 
   // If stretch is enabled, we prefer the aspect ratio of the window.
-  if (aspect_mode == AspectMode::Stretch)
+  if (aspect_mode == ASPECT_MODE_STRETCH)
   {
     resulting_aspect_ratio =
         (static_cast<float>(m_backbuffer_width) / static_cast<float>(m_backbuffer_height));
@@ -421,23 +421,23 @@ float Presenter::CalculateDrawAspectRatio(AspectMode aspect_mode, bool allow_str
     const float source_aspect_ratio = AdjustAspectRatioForCustomCrop(vi_ratio);
 
     // This will scale up the source ~4:3 resolution to its equivalent ~16:9 resolution
-    if (aspect_mode == AspectMode::ForceWide ||
-        (aspect_mode == AspectMode::Auto && g_widescreen->IsGameWidescreen()))
+    if (aspect_mode == ASPECT_MODE_FORCE_WIDE ||
+        (aspect_mode == ASPECT_MODE_AUTO && g_widescreen->IsGameWidescreen()))
     {
       resulting_aspect_ratio = SourceAspectRatioToWidescreen(source_aspect_ratio);
     }
-    else if (aspect_mode == AspectMode::Custom)
+    else if (aspect_mode == ASPECT_MODE_CUSTOM)
     {
       resulting_aspect_ratio =
           source_aspect_ratio * (g_ActiveConfig.GetCustomAspectRatio() / (4.0f / 3.0f));
     }
     // For the "custom stretch" mode, we force the exact target aspect ratio, without
     // acknowledging the difference between the source aspect ratio and 4:3.
-    else if (aspect_mode == AspectMode::CustomStretch)
+    else if (aspect_mode == ASPECT_MODE_CUSTOM_STRETCH)
     {
       resulting_aspect_ratio = g_ActiveConfig.GetCustomAspectRatio();
     }
-    else if (aspect_mode == AspectMode::Raw)
+    else if (aspect_mode == ASPECT_MODE_RAW)
     {
       resulting_aspect_ratio =
           m_xfb_entry ? (static_cast<float>(m_last_xfb_width) / m_last_xfb_height) : 1.f;
@@ -450,13 +450,13 @@ float Presenter::CalculateDrawAspectRatio(AspectMode aspect_mode, bool allow_str
 
   if (g_ActiveConfig.stereo_per_eye_resolution_full)
   {
-    if (g_ActiveConfig.stereo_mode == StereoMode::SideBySide)
+    if (g_ActiveConfig.stereo_mode == STEREO_MODE_SIDE_BY_SIDE)
     {
       // Render twice as wide if using side-by-side 3D, since the 3D will halve the horizontal
       // resolution
       resulting_aspect_ratio *= 2.0;
     }
-    else if (g_ActiveConfig.stereo_mode == StereoMode::TopAndBottom)
+    else if (g_ActiveConfig.stereo_mode == STEREO_MODE_TOP_AND_BOTTOM)
     {
       // Render twice as tall if using top-and-bottom 3D, since the 3D will halve the vertical
       // resolution
@@ -536,7 +536,7 @@ u32 Presenter::AutoIntegralScale() const
 void Presenter::SetSuggestedWindowSize(int width, int height)
 {
   // While trying to guess the best window resolution, we can't allow it to use the
-  // "AspectMode::Stretch" setting because that would self influence the output result,
+  // "ASPECT_MODE_STRETCH" setting because that would self influence the output result,
   // given it would be based on the previous frame resolution
   const bool allow_stretch = false;
   int out_width;
@@ -553,16 +553,16 @@ void Presenter::SetSuggestedWindowSize(int width, int height)
   host_request_render_window_size(out_width, out_height);
 }
 
-// Crop to exact forced aspect ratios if enabled and not AspectMode::Stretch.
+// Crop to exact forced aspect ratios if enabled and not ASPECT_MODE_STRETCH.
 void Presenter::ApplyStandardAspectCrop(float* width, float* height, bool allow_stretch) const
 {
   auto aspect_mode = g_ActiveConfig.aspect_mode;
 
-  if (!allow_stretch && aspect_mode == AspectMode::Stretch)
-    aspect_mode = AspectMode::Auto;
+  if (!allow_stretch && aspect_mode == ASPECT_MODE_STRETCH)
+    aspect_mode = ASPECT_MODE_AUTO;
 
-  if (!g_ActiveConfig.bCropToAspectRatio || aspect_mode == AspectMode::Stretch ||
-      aspect_mode == AspectMode::Raw)
+  if (!g_ActiveConfig.bCropToAspectRatio || aspect_mode == ASPECT_MODE_STRETCH ||
+      aspect_mode == ASPECT_MODE_RAW)
   {
     return;
   }
@@ -573,21 +573,21 @@ void Presenter::ApplyStandardAspectCrop(float* width, float* height, bool allow_
   switch (aspect_mode)
   {
   default:
-  case AspectMode::Auto:
+  case ASPECT_MODE_AUTO:
     expected_aspect = g_widescreen->IsGameWidescreen() ? (16.0f / 9.0f) : (4.0f / 3.0f);
     break;
-  case AspectMode::ForceWide:
+  case ASPECT_MODE_FORCE_WIDE:
     expected_aspect = 16.0f / 9.0f;
     break;
-  case AspectMode::ForceStandard:
+  case ASPECT_MODE_FORCE_STANDARD:
     expected_aspect = 4.0f / 3.0f;
     break;
   // For the custom (relative) case, we want to crop from the native aspect ratio
   // to the specific target one, as they likely have a small difference
-  case AspectMode::Custom:
+  case ASPECT_MODE_CUSTOM:
   // There should be no cropping needed in the custom stretch case,
   // as output should always exactly match the target aspect ratio
-  case AspectMode::CustomStretch:
+  case ASPECT_MODE_CUSTOM_STRETCH:
     expected_aspect = g_ActiveConfig.GetCustomAspectRatio();
     break;
   }
@@ -676,16 +676,16 @@ void Presenter::UpdateDrawRectangle()
   int int_draw_width;
   int int_draw_height;
 
-  if (g_ActiveConfig.aspect_mode != AspectMode::Raw || !m_xfb_entry)
+  if (g_ActiveConfig.aspect_mode != ASPECT_MODE_RAW || !m_xfb_entry)
   {
     // Find the best integer resolution: the closest aspect ratio with the least black bars.
-    // This should have no influence if "AspectMode::Stretch" is active.
+    // This should have no influence if "ASPECT_MODE_STRETCH" is active.
     const float updated_draw_aspect_ratio = draw_width / draw_height;
     FindClosestIntegerResolution(draw_width, draw_height, updated_draw_aspect_ratio,
                                  &int_draw_width, &int_draw_height);
     if (!g_ActiveConfig.bCropToAspectRatio)
     {
-      if (g_ActiveConfig.aspect_mode != AspectMode::Stretch)
+      if (g_ActiveConfig.aspect_mode != ASPECT_MODE_STRETCH)
       {
         const struct gfx_rect rect = AdjustForCustomCrop(m_xfb_rect);
         TryToSnapToXFBSize(int_draw_width, int_draw_height, gfx_rect_width(&rect),
@@ -741,10 +741,10 @@ void Presenter::CalculateOutputDimensions(int width, int height, int* out_width,
 
   auto aspect_mode = g_ActiveConfig.aspect_mode;
 
-  if (!allow_stretch && aspect_mode == AspectMode::Stretch)
-    aspect_mode = AspectMode::Auto;
+  if (!allow_stretch && aspect_mode == ASPECT_MODE_STRETCH)
+    aspect_mode = ASPECT_MODE_AUTO;
 
-  if (!g_ActiveConfig.bCropToAspectRatio && aspect_mode != AspectMode::Stretch)
+  if (!g_ActiveConfig.bCropToAspectRatio && aspect_mode != ASPECT_MODE_STRETCH)
   {
     // Find the closest integer resolution for the aspect ratio,
     // this avoids a small black line from being drawn on one of the four edges
@@ -753,7 +753,7 @@ void Presenter::CalculateOutputDimensions(int width, int height, int* out_width,
     int int_height;
     FindClosestIntegerResolution(scaled_width, scaled_height, draw_aspect_ratio, &int_width,
                                  &int_height);
-    if (aspect_mode != AspectMode::Raw)
+    if (aspect_mode != ASPECT_MODE_RAW)
     {
       TryToSnapToXFBSize(int_width, int_height, gfx_rect_width(&m_xfb_rect),
                          gfx_rect_height(&m_xfb_rect));
@@ -775,7 +775,7 @@ void Presenter::RenderXFBToScreen(const struct gfx_rect& target_rc,
                                   const AbstractTexture* source_texture,
                                   const struct gfx_rect& source_rc)
 {
-  if (g_ActiveConfig.stereo_mode == StereoMode::QuadBuffer &&
+  if (g_ActiveConfig.stereo_mode == STEREO_MODE_QUAD_BUFFER &&
       g_backend_info.bUsesExplictQuadBuffering)
   {
     // Quad-buffered stereo is annoying on GL.
@@ -787,8 +787,8 @@ void Presenter::RenderXFBToScreen(const struct gfx_rect& target_rc,
 
     g_gfx->SelectMainBuffer();
   }
-  else if (g_ActiveConfig.stereo_mode == StereoMode::SideBySide ||
-           g_ActiveConfig.stereo_mode == StereoMode::TopAndBottom)
+  else if (g_ActiveConfig.stereo_mode == STEREO_MODE_SIDE_BY_SIDE ||
+           g_ActiveConfig.stereo_mode == STEREO_MODE_TOP_AND_BOTTOM)
   {
     struct gfx_rect left_rc;
     struct gfx_rect right_rc;
@@ -894,7 +894,7 @@ bool Presenter::PresentXFBInPlace()
   /* what the draw would do is a copy: one layer, no correction or
    * resampling, the whole backbuffer from the texture's top-left corner
    * at the same size */
-  if (g_ActiveConfig.stereo_mode != StereoMode::Off ||
+  if (g_ActiveConfig.stereo_mode != STEREO_MODE_OFF ||
       g_ActiveConfig.color_correction.bCorrectColorSpace ||
       g_ActiveConfig.color_correction.bCorrectGamma ||
       m_backbuffer_format != AbstractTextureFormat::RGBA8 ||

@@ -5,7 +5,7 @@
 
 namespace SerialInterface
 {
-CSIDevice_Null::CSIDevice_Null(Core::System& system, SIDevices device, int device_number)
+CSIDevice_Null::CSIDevice_Null(Core::System& system, si_device_kind_t device, int device_number)
     : ISIDevice{system, SIDeviceClass::Null, device, device_number}
 {
 }

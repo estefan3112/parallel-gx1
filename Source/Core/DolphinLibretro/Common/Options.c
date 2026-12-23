@@ -48,17 +48,17 @@ static const struct retro_core_option_v2_category option_cats[] = {
       {NULL, NULL, NULL}};
 
 #if defined(_M_X86_64)
-#define CPU_CORE_DEFAULT "1" /* PowerPC::CPUCore::JIT64 */
+#define CPU_CORE_DEFAULT "1" /* CPU_CORE_JIT64 */
 #define CPU_CORE_JIT_ENTRY {"1", "JIT64 (Recommended)"},
 #elif defined(_M_ARM_32)
-#define CPU_CORE_DEFAULT "5" /* PowerPC::CPUCore::CachedInterpreter */
+#define CPU_CORE_DEFAULT "5" /* CPU_CORE_CACHED_INTERPRETER */
 #define CPU_CORE_JIT_ENTRY
 /* JITARM would be { "3", "JITARM (Recommended)" } */
 #elif defined(_M_ARM_64)
-#define CPU_CORE_DEFAULT "4" /* PowerPC::CPUCore::JITARM64 */
+#define CPU_CORE_DEFAULT "4" /* CPU_CORE_JITARM64 */
 #define CPU_CORE_JIT_ENTRY {"4", "JITARM64 (Recommended)"},
 #else
-#define CPU_CORE_DEFAULT "5" /* PowerPC::CPUCore::CachedInterpreter */
+#define CPU_CORE_DEFAULT "5" /* CPU_CORE_CACHED_INTERPRETER */
 #define CPU_CORE_JIT_ENTRY
 #endif
 
@@ -474,15 +474,15 @@ static struct retro_core_option_v2_definition option_defs[] = {
             "Select the device connected to the GameCube SP1 slot.",
             NULL,
             CATEGORY_GC,
-            {{"255", "None"},              /* EXIDeviceType::None */
-             {"0", "Dummy"},               /* EXIDeviceType::Dummy */
-             {"5", "Ethernet"},            /* EXIDeviceType::Ethernet */
-             {"10", "Ethernet XLink"},     /* EXIDeviceType::EthernetXLink */
-             {"11", "Ethernet TapServer"}, /* EXIDeviceType::EthernetTapServer */
-             {"12", "Ethernet Built-In"},  /* EXIDeviceType::EthernetBuiltIn */
-             {"14", "Ethernet IPC"},       /* EXIDeviceType::EthernetIPC */
-             {"13", "Modem TapServer"},    /* EXIDeviceType::ModemTapServer */
-             {"6", "Baseboard"},           /* EXIDeviceType::Baseboard */
+            {{"255", "None"},              /* EXI_DEVICE_NONE */
+             {"0", "Dummy"},               /* EXI_DEVICE_DUMMY */
+             {"5", "Ethernet"},            /* EXI_DEVICE_ETHERNET */
+             {"10", "Ethernet XLink"},     /* EXI_DEVICE_ETHERNET_XLINK */
+             {"11", "Ethernet TapServer"}, /* EXI_DEVICE_ETHERNET_TAP_SERVER */
+             {"12", "Ethernet Built-In"},  /* EXI_DEVICE_ETHERNET_BUILT_IN */
+             {"14", "Ethernet IPC"},       /* EXI_DEVICE_ETHERNET_IPC */
+             {"13", "Modem TapServer"},    /* EXI_DEVICE_MODEM_TAP_SERVER */
+             {"6", "Baseboard"},           /* EXI_DEVICE_BASEBOARD */
              {NULL, NULL}},
             "255" /* default: None */
       },
@@ -700,10 +700,10 @@ static struct retro_core_option_v2_definition option_defs[] = {
        "builds each new pipeline when it is first drawn, stuttering.",
        NULL,
        CATEGORY_GFX_SETTINGS,
-       {{"2", "Async (UberShaders)"},    /* ShaderCompilationMode::AsynchronousUberShaders */
-        {"0", "Synchronous"},            /* ShaderCompilationMode::Synchronous */
-        {"3", "Async (Skip Rendering)"}, /* ShaderCompilationMode::AsynchronousSkipRendering */
-        {"1", "Sync (UberShaders)"},     /* ShaderCompilationMode::SynchronousUberShaders */
+       {{"2", "Async (UberShaders)"},    /* SHADER_COMPILATION_ASYNCHRONOUS_UBERSHADERS */
+        {"0", "Synchronous"},            /* SHADER_COMPILATION_SYNCHRONOUS */
+        {"3", "Async (Skip Rendering)"}, /* SHADER_COMPILATION_ASYNCHRONOUS_SKIP_RENDERING */
+        {"1", "Sync (UberShaders)"},     /* SHADER_COMPILATION_SYNCHRONOUS_UBERSHADERS */
         {NULL, NULL}},
        "2"},
       {libretro_option_gfx_settings_wait_for_shaders,
@@ -803,9 +803,9 @@ static struct retro_core_option_v2_definition option_defs[] = {
        "Override texture filtering.",
        NULL,
        CATEGORY_GFX_ENHANCEMENTS,
-       {{"0", "Default"},         /* TextureFilteringMode::Default */
-        {"1", "Nearest (Sharp)"}, /* TextureFilteringMode::Nearest */
-        {"2", "Linear (Smooth)"}, /* TextureFilteringMode::Linear */
+       {{"0", "Default"},         /* TEXTURE_FILTERING_DEFAULT */
+        {"1", "Nearest (Sharp)"}, /* TEXTURE_FILTERING_NEAREST */
+        {"2", "Linear (Smooth)"}, /* TEXTURE_FILTERING_LINEAR */
         {NULL, NULL}},
        "0"},
       {libretro_option_gfx_enhancements_max_anisotropy,
@@ -814,11 +814,11 @@ static struct retro_core_option_v2_definition option_defs[] = {
        "Improve texture quality at angles.",
        NULL,
        CATEGORY_GFX_ENHANCEMENTS,
-       {{"0", "1x (Off)"}, /* AnisotropicFilteringMode::Force1x */
-        {"1", "2x"},       /* AnisotropicFilteringMode::Force2x */
-        {"2", "4x"},       /* AnisotropicFilteringMode::Force4x */
-        {"3", "8x"},       /* AnisotropicFilteringMode::Force8x */
-        {"4", "16x"},      /* AnisotropicFilteringMode::Force16x */
+       {{"0", "1x (Off)"}, /* ANISOTROPIC_FILTERING_1X */
+        {"1", "2x"},       /* ANISOTROPIC_FILTERING_2X */
+        {"2", "4x"},       /* ANISOTROPIC_FILTERING_4X */
+        {"3", "8x"},       /* ANISOTROPIC_FILTERING_8X */
+        {"4", "16x"},      /* ANISOTROPIC_FILTERING_16X */
         {NULL, NULL}},
        "0"},
       {libretro_option_gfx_enhancements_load_custom_textures,

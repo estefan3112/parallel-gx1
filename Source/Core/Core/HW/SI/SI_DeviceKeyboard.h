@@ -14,7 +14,7 @@ class CSIDevice_Keyboard final : public ISIDevice
 {
 public:
   // Constructor
-  CSIDevice_Keyboard(Core::System& system, SIDevices device, int device_number);
+  CSIDevice_Keyboard(Core::System& system, si_device_kind_t device, int device_number);
 
   // Run the SI Buffer
   int RunBuffer(u8* buffer, int request_length);

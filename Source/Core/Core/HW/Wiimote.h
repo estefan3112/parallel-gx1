@@ -5,6 +5,7 @@
 
 #include "Common/Common.h"
 #include "Common/CommonTypes.h"
+#include "Core/Config/WiimoteSettings.h"
 
 typedef struct input_config input_config_t;
 struct pointer_wrap;
@@ -22,12 +23,6 @@ enum
 
 #define WIIMOTE_INI_NAME "WiimoteNew"
 
-enum class WiimoteSource
-{
-  None = 0,
-  Emulated = 1,
-  Real = 2,
-};
 
 namespace WiimoteCommon
 {
@@ -39,8 +34,8 @@ void UpdateSource(unsigned int index);
 
 HIDWiimote* GetHIDWiimoteSource(unsigned int index);
 
-WiimoteSource GetSource(unsigned int index);
-void OnSourceChanged(unsigned int index, WiimoteSource source);
+wiimote_source_t GetSource(unsigned int index);
+void OnSourceChanged(unsigned int index, wiimote_source_t source);
 void RefreshConfig();
 }  // namespace WiimoteCommon
 

@@ -56,17 +56,6 @@ static void InvalidateCacheThreadSafe(Core::System& system, u64 userdata, s64 cy
                         static_cast<u32>(userdata));
 }
 
-CPUCore DefaultCPUCore()
-{
-#ifdef _M_X86_64
-  return CPUCore::JIT64;
-#elif defined(_M_ARM_64)
-  return CPUCore::JITARM64;
-#else
-  return CPUCore::CachedInterpreter;
-#endif
-}
-
 void UpdatePerformanceMonitor(u32 cycles, u32 num_load_stores, u32 num_fp_inst,
                               PowerPCState& ppc_state)
 {
@@ -173,7 +162,7 @@ void RecalculateAllFeatureFlags(PowerPCState& ppc_state)
 using namespace PowerPC;
 
 static void ppc_reset_registers(power_pc_t* ppc);
-static void ppc_initialize_cpu_core(power_pc_t* ppc, CPUCore cpu_core);
+static void ppc_initialize_cpu_core(power_pc_t* ppc, enum cpu_core_kind cpu_core);
 static void ppc_refresh_config(power_pc_t* ppc);
 static void ppc_apply_mode(power_pc_t* ppc);
 
@@ -340,7 +329,7 @@ static void ppc_reset_registers(power_pc_t* ppc)
   RecalculateAllFeatureFlags(ppc->ppc_state);
 }
 
-static void ppc_initialize_cpu_core(power_pc_t* ppc, CPUCore cpu_core)
+static void ppc_initialize_cpu_core(power_pc_t* ppc, enum cpu_core_kind cpu_core)
 {
   // We initialize the interpreter because
   // it is used on boot and code window independently.
@@ -349,7 +338,7 @@ static void ppc_initialize_cpu_core(power_pc_t* ppc, CPUCore cpu_core)
 
   switch (cpu_core)
   {
-  case CPUCore::Interpreter:
+  case CPU_CORE_INTERPRETER:
     ppc->cpu_core_base = &interpreter->base;
     break;
 
@@ -359,7 +348,8 @@ static void ppc_initialize_cpu_core(power_pc_t* ppc, CPUCore cpu_core)
     {
       WARN_LOG(POWERPC, "CPU core %d not available. Falling back to default.",
                static_cast<int>(cpu_core));
-      ppc->cpu_core_base = jiti_init_core(ppc->system->GetJitInterface(), DefaultCPUCore());
+      ppc->cpu_core_base =
+          jiti_init_core(ppc->system->GetJitInterface(), CPU_CORE_PLATFORM_DEFAULT);
     }
     break;
   }
@@ -380,7 +370,7 @@ static void ppc_refresh_config(power_pc_t* ppc)
   }
 }
 
-void ppc_init(power_pc_t* ppc, CPUCore cpu_core)
+void ppc_init(power_pc_t* ppc, enum cpu_core_kind cpu_core)
 {
   ppc->registered_config_callback_id = CPUThreadConfigCallback::AddConfigChangedCallback(
       [](void* user) { ppc_refresh_config(static_cast<power_pc_t*>(user)); }, ppc);

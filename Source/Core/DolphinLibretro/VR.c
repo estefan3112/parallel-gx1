@@ -112,13 +112,13 @@ void libretro_vr_apply_config(void)
     * Dolphin stretches over the frame and the frontend is given the option's aspect ratio
     * (Main.cpp, FrameAspect). */
    const int aspect = mode == LIBRETRO_VR_IMMERSIVE || !enabled
-                            ? VIDEO_ASPECT_STRETCH
+                            ? ASPECT_MODE_STRETCH
                             : libretro_options_get_int(libretro_option_gfx_settings_aspect_ratio,
-                                                       VIDEO_ASPECT_STRETCH);
+                                                       ASPECT_MODE_STRETCH);
    vr_set_current_int("Settings", "AspectRatio", aspect);
-   vr_set_stereo_mode(enabled && !s_frontend_flat ? VIDEO_STEREO_SIDE_BY_SIDE : VIDEO_STEREO_OFF);
+   vr_set_stereo_mode(enabled && !s_frontend_flat ? STEREO_MODE_SIDE_BY_SIDE : STEREO_MODE_OFF);
    vr_set_current_bool("Stereoscopy", "StereoPerEyeResolutionFull",
-                       enabled && aspect != VIDEO_ASPECT_STRETCH);
+                       enabled && aspect != ASPECT_MODE_STRETCH);
 }
 
 static void vr_disable_camera(void)
@@ -343,7 +343,7 @@ void libretro_vr_update(float eye_aspect_ratio)
       common_log(COMMON_LOG_LINFO, COMMON_LOG_VIDEO, __FILE__, __LINE__,
                  "VR: frontend %s both eyes, stereoscopy %s",
                  frontend_flat ? "stopped showing" : "shows", frontend_flat ? "off" : "on");
-      vr_set_stereo_mode(frontend_flat ? VIDEO_STEREO_OFF : VIDEO_STEREO_SIDE_BY_SIDE);
+      vr_set_stereo_mode(frontend_flat ? STEREO_MODE_OFF : STEREO_MODE_SIDE_BY_SIDE);
    }
 
    video_present_backbuffer_size(&width, &height);

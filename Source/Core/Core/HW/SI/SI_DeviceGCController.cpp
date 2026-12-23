@@ -22,14 +22,14 @@
 namespace SerialInterface
 {
 // --- standard GameCube controller ---
-CSIDevice_GCController::CSIDevice_GCController(Core::System& system, SIDevices device,
+CSIDevice_GCController::CSIDevice_GCController(Core::System& system, si_device_kind_t device,
                                                int device_number)
     : CSIDevice_GCController(system, SIDeviceClass::GCController, device, device_number)
 {
 }
 
 CSIDevice_GCController::CSIDevice_GCController(Core::System& system, SIDeviceClass device_class_,
-                                               SIDevices device, int device_number)
+                                               si_device_kind_t device, int device_number)
     : ISIDevice(system, device_class_, device, device_number)
 {
   // Here we set origin to perfectly centered values.
@@ -291,7 +291,7 @@ void CSIDevice_GCController::SendCommand(u32 command, u8 poll)
 
     if (pad_num < 4)
     {
-      const SIDevices device = si_device_type(&m_system.GetSerialInterface(), pad_num);
+      const si_device_kind_t device = si_device_type(&m_system.GetSerialInterface(), pad_num);
       if (type == 1)
         CSIDevice_GCController::Rumble(pad_num, 1.0, device);
       else
@@ -321,7 +321,8 @@ void CSIDevice_GCController::DoState(pointer_wrap_t* p)
   POINTER_WRAP_DO(p, m_last_button_combo);
 }
 
-CSIDevice_TaruKonga::CSIDevice_TaruKonga(Core::System& system, SIDevices device, int device_number)
+CSIDevice_TaruKonga::CSIDevice_TaruKonga(Core::System& system, si_device_kind_t device,
+                                         int device_number)
     : CSIDevice_GCController(system, SIDeviceClass::TaruKonga, device, device_number)
 {
 }

@@ -5,6 +5,7 @@
 
 #include <memory>
 #include "Common/CommonTypes.h"
+#include "Core/HW/SI/SI_Types.h"
 
 struct pointer_wrap;
 namespace Core
@@ -82,25 +83,6 @@ union UCommand
 };
 
 // For configuration use, since some devices can have the same SI Device ID
-enum SIDevices : int
-{
-  SIDEVICE_NONE,
-  SIDEVICE_N64_MIC,
-  SIDEVICE_N64_KEYBOARD,
-  SIDEVICE_N64_MOUSE,
-  SIDEVICE_N64_CONTROLLER,
-  SIDEVICE_GC_GBA,
-  SIDEVICE_GC_CONTROLLER,
-  SIDEVICE_GC_KEYBOARD,
-  SIDEVICE_GC_STEERING,
-  SIDEVICE_DANCEMAT,
-  SIDEVICE_GC_TARUKONGA,
-  SIDEVICE_AM_BASEBOARD,
-  SIDEVICE_WIIU_ADAPTER,
-  SIDEVICE_GC_GBA_EMULATED,
-  // Not a valid device. Used for checking whether enum values are valid.
-  SIDEVICE_COUNT,
-};
 
 enum class DataResponse
 {
@@ -131,7 +113,7 @@ public:
   ISIDevice& operator=(const ISIDevice&) = delete;
 
   int GetDeviceNumber() const;
-  SIDevices GetDeviceType() const;
+  si_device_kind_t GetDeviceType() const;
 
   // These branch to the device this is.
 
@@ -158,7 +140,7 @@ public:
   const SIDeviceClass device_class;
 
 protected:
-  ISIDevice(Core::System& system, SIDeviceClass device_class, SIDevices device_type,
+  ISIDevice(Core::System& system, SIDeviceClass device_class, si_device_kind_t device_type,
             int device_number);
   ~ISIDevice();
 
@@ -174,14 +156,14 @@ protected:
   Core::System& m_system;
 
   int m_device_number;
-  SIDevices m_device_type;
+  si_device_kind_t m_device_type;
 };
 
 int SIDevice_GetGBATransferTime(const system_timers_t* timers,
                                 EBufferCommands cmd);
-bool SIDevice_IsGCController(SIDevices type);
+bool SIDevice_IsGCController(si_device_kind_t type);
 
 // Made with new; freed with SIDevice_Destroy as the device it is
-ISIDevice* SIDevice_Create(Core::System& system, SIDevices device, int port_number);
+ISIDevice* SIDevice_Create(Core::System& system, si_device_kind_t device, int port_number);
 void SIDevice_Destroy(ISIDevice* device);
 }  // namespace SerialInterface

@@ -34,8 +34,7 @@ namespace Config
 // Main.Core
 
 config_bool_t MAIN_SKIP_IPL = CONFIG_SETTING(MAIN, "Core", "SkipIPL", true);
-config_int_t MAIN_CPU_CORE =
-    CONFIG_SETTING(MAIN, "Core", "CPUCore", static_cast<int>(PowerPC::DefaultCPUCore()));
+config_int_t MAIN_CPU_CORE = CONFIG_SETTING(MAIN, "Core", "CPUCore", CPU_CORE_PLATFORM_DEFAULT);
 config_bool_t MAIN_JIT_FOLLOW_BRANCH = CONFIG_SETTING(MAIN, "Core", "JITFollowBranch", true);
 config_bool_t MAIN_FASTMEM = CONFIG_SETTING(MAIN, "Core", "Fastmem", true);
 config_bool_t MAIN_PAGE_TABLE_FASTMEM = CONFIG_SETTING(MAIN, "Core", "PageTableFastmem", true);
@@ -61,9 +60,9 @@ config_bool_t MAIN_OVERRIDE_REGION_SETTINGS =
     CONFIG_SETTING(MAIN, "Core", "OverrideRegionSettings", false);
 config_string_t MAIN_MEMCARD_A_PATH = CONFIG_STRING(MAIN, "Core", "MemcardAPath", "");
 config_string_t MAIN_MEMCARD_B_PATH = CONFIG_STRING(MAIN, "Core", "MemcardBPath", "");
-config_string_t* GetInfoForMemcardPath(ExpansionInterface::Slot slot)
+config_string_t* GetInfoForMemcardPath(exi_slot_t slot)
 {
-  ASSERT(ExpansionInterface::IsMemcardSlot(slot));
+  ASSERT(exi_slot_is_memcard(slot));
   static config_string_t* const infos[] = {
       &MAIN_MEMCARD_A_PATH,
       &MAIN_MEMCARD_B_PATH,
@@ -72,9 +71,9 @@ config_string_t* GetInfoForMemcardPath(ExpansionInterface::Slot slot)
 }
 config_string_t MAIN_AGP_CART_A_PATH = CONFIG_STRING(MAIN, "Core", "AgpCartAPath", "");
 config_string_t MAIN_AGP_CART_B_PATH = CONFIG_STRING(MAIN, "Core", "AgpCartBPath", "");
-config_string_t* GetInfoForAGPCartPath(ExpansionInterface::Slot slot)
+config_string_t* GetInfoForAGPCartPath(exi_slot_t slot)
 {
-  ASSERT(ExpansionInterface::IsMemcardSlot(slot));
+  ASSERT(exi_slot_is_memcard(slot));
   static config_string_t* const infos[] = {
       &MAIN_AGP_CART_A_PATH,
       &MAIN_AGP_CART_B_PATH,
@@ -83,9 +82,9 @@ config_string_t* GetInfoForAGPCartPath(ExpansionInterface::Slot slot)
 }
 config_string_t MAIN_GCI_FOLDER_A_PATH = CONFIG_STRING(MAIN, "Core", "GCIFolderAPath", "");
 config_string_t MAIN_GCI_FOLDER_B_PATH = CONFIG_STRING(MAIN, "Core", "GCIFolderBPath", "");
-config_string_t* GetInfoForGCIPath(ExpansionInterface::Slot slot)
+config_string_t* GetInfoForGCIPath(exi_slot_t slot)
 {
-  ASSERT(ExpansionInterface::IsMemcardSlot(slot));
+  ASSERT(exi_slot_is_memcard(slot));
   static config_string_t* const infos[] = {
       &MAIN_GCI_FOLDER_A_PATH,
       &MAIN_GCI_FOLDER_B_PATH,
@@ -96,9 +95,9 @@ config_string_t MAIN_GCI_FOLDER_A_PATH_OVERRIDE =
     CONFIG_STRING(MAIN, "Core", "GCIFolderAPathOverride", "");
 config_string_t MAIN_GCI_FOLDER_B_PATH_OVERRIDE =
     CONFIG_STRING(MAIN, "Core", "GCIFolderBPathOverride", "");
-config_string_t* GetInfoForGCIPathOverride(ExpansionInterface::Slot slot)
+config_string_t* GetInfoForGCIPathOverride(exi_slot_t slot)
 {
-  ASSERT(ExpansionInterface::IsMemcardSlot(slot));
+  ASSERT(exi_slot_is_memcard(slot));
   static config_string_t* const infos[] = {
       &MAIN_GCI_FOLDER_A_PATH_OVERRIDE,
       &MAIN_GCI_FOLDER_B_PATH_OVERRIDE,
@@ -108,16 +107,12 @@ config_string_t* GetInfoForGCIPathOverride(ExpansionInterface::Slot slot)
 
 config_int_t MAIN_MEMORY_CARD_SIZE = CONFIG_SETTING(MAIN, "Core", "MemoryCardSize", -1);
 
-config_int_t MAIN_SLOT_A = CONFIG_SETTING(
-    MAIN, "Core", "SlotA", static_cast<int>(ExpansionInterface::EXIDeviceType::MemoryCardFolder));
-config_int_t MAIN_SLOT_B = CONFIG_SETTING(
-    MAIN, "Core", "SlotB", static_cast<int>(ExpansionInterface::EXIDeviceType::None));
-config_int_t MAIN_SERIAL_PORT_1 = CONFIG_SETTING(
-    MAIN, "Core", "SerialPort1", static_cast<int>(ExpansionInterface::EXIDeviceType::None));
-config_int_t MAIN_SERIAL_PORT_2 = CONFIG_SETTING(
-    MAIN, "Core", "SerialPort2", static_cast<int>(ExpansionInterface::EXIDeviceType::None));
+config_int_t MAIN_SLOT_A = CONFIG_SETTING(MAIN, "Core", "SlotA", EXI_DEVICE_MEMORY_CARD_FOLDER);
+config_int_t MAIN_SLOT_B = CONFIG_SETTING(MAIN, "Core", "SlotB", EXI_DEVICE_NONE);
+config_int_t MAIN_SERIAL_PORT_1 = CONFIG_SETTING(MAIN, "Core", "SerialPort1", EXI_DEVICE_NONE);
+config_int_t MAIN_SERIAL_PORT_2 = CONFIG_SETTING(MAIN, "Core", "SerialPort2", EXI_DEVICE_NONE);
 
-config_int_t* GetInfoForEXIDevice(ExpansionInterface::Slot slot)
+config_int_t* GetInfoForEXIDevice(exi_slot_t slot)
 {
   static config_int_t* const infos[] = {
       &MAIN_SLOT_A,
@@ -144,11 +139,10 @@ config_string_t MAIN_BBA_BUILTIN_IP = CONFIG_STRING(MAIN, "Core", "BBA_BUILTIN_I
 config_int_t* GetInfoForSIDevice(int channel)
 {
   static config_int_t infos[4] = {
-      CONFIG_SETTING(MAIN, "Core", "SIDevice0",
-                     static_cast<int>(SerialInterface::SIDEVICE_GC_CONTROLLER)),
-      CONFIG_SETTING(MAIN, "Core", "SIDevice1", static_cast<int>(SerialInterface::SIDEVICE_NONE)),
-      CONFIG_SETTING(MAIN, "Core", "SIDevice2", static_cast<int>(SerialInterface::SIDEVICE_NONE)),
-      CONFIG_SETTING(MAIN, "Core", "SIDevice3", static_cast<int>(SerialInterface::SIDEVICE_NONE)),
+      CONFIG_SETTING(MAIN, "Core", "SIDevice0", SIDEVICE_GC_CONTROLLER),
+      CONFIG_SETTING(MAIN, "Core", "SIDevice1", SIDEVICE_NONE),
+      CONFIG_SETTING(MAIN, "Core", "SIDevice2", SIDEVICE_NONE),
+      CONFIG_SETTING(MAIN, "Core", "SIDevice3", SIDEVICE_NONE),
   };
   return &infos[channel];
 }
@@ -202,8 +196,7 @@ config_uint_t MAIN_MEM1_SIZE = CONFIG_SETTING(MAIN, "Core", "MEM1Size", Memory::
 config_uint_t MAIN_MEM2_SIZE = CONFIG_SETTING(MAIN, "Core", "MEM2Size", Memory::MEM2_SIZE_RETAIL);
 config_string_t MAIN_GFX_BACKEND =
     CONFIG_STRING(MAIN, "Core", "GFXBackend", VideoBackendBase::GetDefaultBackendConfigName());
-config_int_t MAIN_HSP_DEVICE =
-    CONFIG_SETTING(MAIN, "Core", "HSPDevice", static_cast<int>(HSP::HSPDeviceType::None));
+config_int_t MAIN_HSP_DEVICE = CONFIG_SETTING(MAIN, "Core", "HSPDevice", HSP_DEVICE_NONE);
 config_uint_t MAIN_ARAM_EXPANSION_SIZE =
     CONFIG_SETTING(MAIN, "Core", "ARAMExpansionSize", 0x400000);
 
@@ -559,13 +552,13 @@ static std::string GetText(const config_string_t* setting)
   return text;
 }
 
-std::string GetMemcardPath(ExpansionInterface::Slot slot, disc_region_t region, u16 size_mb)
+std::string GetMemcardPath(exi_slot_t slot, disc_region_t region, u16 size_mb)
 {
   return GetMemcardPath(GetText(GetInfoForMemcardPath(slot)), slot, region, size_mb);
 }
 
-std::string GetMemcardPath(std::string configured_filename, ExpansionInterface::Slot slot,
-                           disc_region_t region, u16 size_mb)
+std::string GetMemcardPath(std::string configured_filename, exi_slot_t slot, disc_region_t region,
+                           u16 size_mb)
 {
   char blocks_string[16] = "";
   if (size_mb < Memcard::MBIT_SIZE_MEMORY_CARD_2043)
@@ -574,7 +567,7 @@ std::string GetMemcardPath(std::string configured_filename, ExpansionInterface::
   if (configured_filename.empty())
   {
     // Use default memcard path if there is no user defined one.
-    const bool is_slot_a = slot == ExpansionInterface::Slot::A;
+    const bool is_slot_a = slot == EXI_SLOT_A;
     const std::string region_string =
         Config::GetDirectoryForRegion(Config::ToGameCubeRegion(region));
     char text[PATH_MAX_LENGTH];
@@ -625,18 +618,17 @@ std::string GetMemcardPath(std::string configured_filename, ExpansionInterface::
   return text;
 }
 
-std::string GetGCIFolderPath(ExpansionInterface::Slot slot, disc_region_t region)
+std::string GetGCIFolderPath(exi_slot_t slot, disc_region_t region)
 {
   return GetGCIFolderPath(GetText(GetInfoForGCIPath(slot)), slot, region);
 }
 
-std::string GetGCIFolderPath(std::string configured_folder, ExpansionInterface::Slot slot,
-                             disc_region_t region)
+std::string GetGCIFolderPath(std::string configured_folder, exi_slot_t slot, disc_region_t region)
 {
   if (configured_folder.empty())
   {
     const auto region_dir = Config::GetDirectoryForRegion(Config::ToGameCubeRegion(region));
-    const bool is_slot_a = slot == ExpansionInterface::Slot::A;
+    const bool is_slot_a = slot == EXI_SLOT_A;
     char text[PATH_MAX_LENGTH];
     snprintf(text, sizeof(text), "%s%s/Card %c", common_file_user_path(D_GCUSER_IDX), region_dir,
              is_slot_a ? 'A' : 'B');

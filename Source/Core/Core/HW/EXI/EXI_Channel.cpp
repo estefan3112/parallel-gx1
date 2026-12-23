@@ -35,7 +35,7 @@ CEXIChannel::CEXIChannel(Core::System& system, u32 channel_id,
     m_status.CHIP_SELECT = 1;
 
   for (auto& device : m_devices)
-    device = EXIDevice_Create(system, EXIDeviceType::None, m_channel_id, m_memcard_header_data);
+    device = EXIDevice_Create(system, EXI_DEVICE_NONE, m_channel_id, m_memcard_header_data);
 }
 
 CEXIChannel::~CEXIChannel()
@@ -202,7 +202,7 @@ void CEXIChannel::RemoveDevices()
   }
 }
 
-void CEXIChannel::AddDevice(const EXIDeviceType device_type, const int device_num)
+void CEXIChannel::AddDevice(const exi_device_type_t device_type, const int device_num)
 {
   IEXIDevice* device = m_ready_devices[device_num];
 
@@ -285,7 +285,7 @@ void CEXIChannel::DoState(pointer_wrap_t* p)
   for (int device_index = 0; device_index < NUM_DEVICES; ++device_index)
   {
     IEXIDevice* const device = m_devices[device_index];
-    EXIDeviceType type = device->m_device_type;
+    exi_device_type_t type = device->m_device_type;
     POINTER_WRAP_DO(p, type);
 
     if (type == device->m_device_type)
@@ -300,7 +300,7 @@ void CEXIChannel::DoState(pointer_wrap_t* p)
       AddDevice(save_device, device_index, false);
     }
 
-    if (type == EXIDeviceType::MemoryCardFolder && old_header_data != m_memcard_header_data)
+    if (type == EXI_DEVICE_MEMORY_CARD_FOLDER && old_header_data != m_memcard_header_data)
     {
       // We have loaded a savestate that has a GCI folder memcard that is different to the virtual
       // card that is currently active. In order to prevent the game from recognizing this card as a
@@ -316,15 +316,15 @@ void CEXIChannel::DoState(pointer_wrap_t* p)
       // notify_presence_changed flag set to true? Not sure how software behaves if the previous and
       // the new device type are identical in this case. I assume there is a reason we have this
       // grace period when switching in the GUI.
-      AddDevice(EXIDeviceType::None, device_index);
+      AddDevice(EXI_DEVICE_NONE, device_index);
       // The card is made now, with the state: making it reads its folder from the disk and
       // builds the whole card, which a second later would be the CPU thread stopping in the
       // middle of a field for it. The change then only puts it in.
       EXIDevice_Destroy(m_ready_devices[device_index]);
-      m_ready_devices[device_index] = EXIDevice_Create(
-          m_system, EXIDeviceType::MemoryCardFolder, m_channel_id, m_memcard_header_data);
+      m_ready_devices[device_index] = EXIDevice_Create(m_system, EXI_DEVICE_MEMORY_CARD_FOLDER,
+                                                       m_channel_id, m_memcard_header_data);
       exi_change_device(&m_system.GetExpansionInterface(), m_channel_id, device_index,
-                        EXIDeviceType::MemoryCardFolder, CT_FROM_CPU);
+                        EXI_DEVICE_MEMORY_CARD_FOLDER, CT_FROM_CPU);
     }
   }
 }

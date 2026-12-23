@@ -18,14 +18,14 @@
 
 // Uncomment this to write the system data of the memorycard from directory to disc
 // #define _WRITE_MC_HEADER 1
-void MigrateFromMemcardFile(const std::string& directory_name, ExpansionInterface::Slot card_slot,
+void MigrateFromMemcardFile(const std::string& directory_name, exi_slot_t card_slot,
                             disc_region_t region);
 
 class GCMemcardDirectory : public MemoryCardBase
 {
 public:
-  GCMemcardDirectory(std::string directory, ExpansionInterface::Slot slot,
-                     const Memcard::HeaderData& header_data, u32 game_id);
+  GCMemcardDirectory(std::string directory, exi_slot_t slot, const Memcard::HeaderData& header_data,
+                     u32 game_id);
   ~GCMemcardDirectory() override;
 
   GCMemcardDirectory(const GCMemcardDirectory&) = delete;

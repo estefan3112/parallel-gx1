@@ -5,7 +5,13 @@
 
 #include "Common/Config/Config.h"
 
-enum class WiimoteSource;
+// What moves a Wii Remote, or the Balance Board. The settings and the states keep the numbers.
+typedef enum wiimote_source
+{
+  WIIMOTE_SOURCE_NONE = 0,
+  WIIMOTE_SOURCE_EMULATED,
+  WIIMOTE_SOURCE_REAL
+} wiimote_source_t;
 
 namespace Config
 {

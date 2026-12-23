@@ -10,6 +10,7 @@
 #include "Common/CommonTypes.h"
 
 #include "Core/CPUThreadConfigCallback.h"
+#include "Core/PowerPC/CPUCoreBase.h"
 #include "Core/PowerPC/ConditionRegister.h"
 #include "Core/PowerPC/Gekko.h"
 #include "Core/PowerPC/PPCCache.h"
@@ -25,15 +26,6 @@ typedef struct ct_event_type ct_event_type_t;
 
 namespace PowerPC
 {
-// The gaps in the CPUCore numbering are from cores that only existed in the past.
-// We avoid re-numbering cores so that settings will be compatible across versions.
-enum class CPUCore
-{
-  Interpreter = 0,
-  JIT64 = 1,
-  JITARM64 = 4,
-  CachedInterpreter = 5,
-};
 
 enum class CoreMode
 {
@@ -246,7 +238,6 @@ static_assert(offsetof(PowerPC::PowerPCState, above_fits_in_first_0x100) <= 0x10
 #endif
 #endif
 
-CPUCore DefaultCPUCore();
 
 void UpdatePerformanceMonitor(u32 cycles, u32 num_load_stores, u32 num_fp_inst,
                               PowerPCState& ppc_state);
@@ -300,7 +291,7 @@ void ppc_construct(power_pc_t* ppc, Core::System* system);
 /* the caches' tables and the symbols freed */
 void ppc_destroy(power_pc_t* ppc);
 
-void ppc_init(power_pc_t* ppc, PowerPC::CPUCore cpu_core);
+void ppc_init(power_pc_t* ppc, enum cpu_core_kind cpu_core);
 void ppc_reset(power_pc_t* ppc);
 void ppc_shutdown(power_pc_t* ppc);
 void ppc_do_state(power_pc_t* ppc, struct pointer_wrap* p);

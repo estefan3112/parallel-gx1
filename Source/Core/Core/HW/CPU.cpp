@@ -62,7 +62,7 @@ void cpu_destroy(cpu_manager_t* cpu)
   retro_eventcount_free(&cpu->stepping_released);
 }
 
-void cpu_init(cpu_manager_t* cpu, PowerPC::CPUCore cpu_core)
+void cpu_init(cpu_manager_t* cpu, enum cpu_core_kind cpu_core)
 {
   ppc_init(cpu->system->GetPowerPC(), cpu_core);
   retro_atomic_store_release_int(&cpu->state, CPU_STATE_STEPPING);

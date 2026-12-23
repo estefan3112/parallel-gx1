@@ -13,7 +13,7 @@ namespace SerialInterface
 class CSIDevice_DanceMat final : public CSIDevice_GCController
 {
 public:
-  CSIDevice_DanceMat(Core::System& system, SIDevices device, int device_number);
+  CSIDevice_DanceMat(Core::System& system, si_device_kind_t device, int device_number);
 
   int RunBuffer(u8* buffer, int request_length);
   u32 MapPadStatus(const GCPadStatus& pad_status);

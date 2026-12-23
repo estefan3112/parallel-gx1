@@ -14,7 +14,8 @@
 namespace SerialInterface
 {
 // --- GameCube keyboard ---
-CSIDevice_Keyboard::CSIDevice_Keyboard(Core::System& system, SIDevices device, int device_number)
+CSIDevice_Keyboard::CSIDevice_Keyboard(Core::System& system, si_device_kind_t device,
+                                       int device_number)
     : ISIDevice(system, SIDeviceClass::Keyboard, device, device_number)
 {
 }

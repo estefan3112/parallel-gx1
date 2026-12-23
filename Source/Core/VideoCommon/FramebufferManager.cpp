@@ -159,7 +159,7 @@ AbstractTextureFormat FramebufferManager::GetEFBDepthCopyFormat()
 
 static u32 CalculateEFBLayers()
 {
-  return (g_ActiveConfig.stereo_mode != StereoMode::Off) ? 2 : 1;
+  return (g_ActiveConfig.stereo_mode != STEREO_MODE_OFF) ? 2 : 1;
 }
 
 TextureConfig FramebufferManager::GetEFBColorTextureConfig(u32 width, u32 height)

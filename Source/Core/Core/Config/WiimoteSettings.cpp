@@ -8,15 +8,12 @@
 namespace Config
 {
 config_int_t WIIMOTE_1_SOURCE =
-    CONFIG_SETTING(WIIPAD, "Wiimote1", "Source", static_cast<int>(WiimoteSource::Emulated));
-config_int_t WIIMOTE_2_SOURCE =
-    CONFIG_SETTING(WIIPAD, "Wiimote2", "Source", static_cast<int>(WiimoteSource::None));
-config_int_t WIIMOTE_3_SOURCE =
-    CONFIG_SETTING(WIIPAD, "Wiimote3", "Source", static_cast<int>(WiimoteSource::None));
-config_int_t WIIMOTE_4_SOURCE =
-    CONFIG_SETTING(WIIPAD, "Wiimote4", "Source", static_cast<int>(WiimoteSource::None));
+    CONFIG_SETTING(WIIPAD, "Wiimote1", "Source", WIIMOTE_SOURCE_EMULATED);
+config_int_t WIIMOTE_2_SOURCE = CONFIG_SETTING(WIIPAD, "Wiimote2", "Source", WIIMOTE_SOURCE_NONE);
+config_int_t WIIMOTE_3_SOURCE = CONFIG_SETTING(WIIPAD, "Wiimote3", "Source", WIIMOTE_SOURCE_NONE);
+config_int_t WIIMOTE_4_SOURCE = CONFIG_SETTING(WIIPAD, "Wiimote4", "Source", WIIMOTE_SOURCE_NONE);
 config_int_t WIIMOTE_BB_SOURCE =
-    CONFIG_SETTING(WIIPAD, "BalanceBoard", "Source", static_cast<int>(WiimoteSource::None));
+    CONFIG_SETTING(WIIPAD, "BalanceBoard", "Source", WIIMOTE_SOURCE_NONE);
 
 config_int_t* GetInfoForWiimoteSource(int index)
 {

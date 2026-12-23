@@ -77,7 +77,7 @@ const constexpr u8 s_region_flags[] = "\x00\x00\x30\x00"
                                       //"\x03\xfc\x00\x00"  // export
                                       "\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff";
 // AM-Baseboard device on SI
-CSIDevice_AMBaseboard::CSIDevice_AMBaseboard(Core::System& system, SIDevices device,
+CSIDevice_AMBaseboard::CSIDevice_AMBaseboard(Core::System& system, si_device_kind_t device,
                                              int device_number)
     : ISIDevice(system, SIDeviceClass::AMBaseboard, device, device_number)
 {

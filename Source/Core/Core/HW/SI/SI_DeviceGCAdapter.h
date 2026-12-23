@@ -12,7 +12,7 @@ namespace SerialInterface
 class CSIDevice_GCAdapter final : public CSIDevice_GCController
 {
 public:
-  CSIDevice_GCAdapter(Core::System& system, SIDevices device, int device_number);
+  CSIDevice_GCAdapter(Core::System& system, si_device_kind_t device, int device_number);
 
   GCPadStatus GetPadStatus();
   int RunBuffer(u8* buffer, int request_length);

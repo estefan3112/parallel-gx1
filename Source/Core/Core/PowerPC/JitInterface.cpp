@@ -51,22 +51,22 @@ void jiti_do_state(jit_interface_t* jiti, pointer_wrap_t* p)
     jiti->jit->GetBlockCache()->SuspendAll(true);
 }
 
-cpu_core_t* jiti_init_core(jit_interface_t* jiti, PowerPC::CPUCore core)
+cpu_core_t* jiti_init_core(jit_interface_t* jiti, enum cpu_core_kind core)
 {
   jiti_destroy_jit(jiti);
   switch (core)
   {
 #ifdef _M_X86_64
-  case PowerPC::CPUCore::JIT64:
+  case CPU_CORE_JIT64:
     jiti->jit = new Jit64(*jiti->system);
     break;
 #endif
 #ifdef _M_ARM_64
-  case PowerPC::CPUCore::JITARM64:
+  case CPU_CORE_JITARM64:
     jiti->jit = new JitArm64(*jiti->system);
     break;
 #endif
-  case PowerPC::CPUCore::CachedInterpreter:
+  case CPU_CORE_CACHED_INTERPRETER:
     jiti->jit = new CachedInterpreter(*jiti->system);
     break;
 

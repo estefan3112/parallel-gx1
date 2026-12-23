@@ -538,8 +538,7 @@ void EmuThread(Core::System& system, BootParameters* boot)
   fifo_prepare(&system.GetFifo());
 
   // Setup our core
-  if (static_cast<PowerPC::CPUCore>(config_get_int(&Config::MAIN_CPU_CORE)) !=
-      PowerPC::CPUCore::Interpreter)
+  if (config_get_int(&Config::MAIN_CPU_CORE) != CPU_CORE_INTERPRETER)
   {
     ppc_set_mode(system.GetPowerPC(), PowerPC::CoreMode::JIT);
   }

@@ -8,6 +8,7 @@
  * functions on it, as everything here is to be. */
 
 #include "Common/CommonTypes.h"
+#include "Core/HW/SI/SI_Types.h"
 
 struct pointer_wrap;
 
@@ -24,7 +25,6 @@ typedef struct mmio_mapping mmio_mapping_t;
 namespace SerialInterface
 {
 class ISIDevice;
-enum SIDevices : int;
 
 enum
 {
@@ -110,4 +110,4 @@ static inline u32 si_poll_x_lines(const serial_interface_t* si)
   return (si->poll >> SI_POLL_X_SHIFT) & 0x3FF;
 }
 
-SerialInterface::SIDevices si_device_type(const serial_interface_t* si, int channel);
+si_device_kind_t si_device_type(const serial_interface_t* si, int channel);

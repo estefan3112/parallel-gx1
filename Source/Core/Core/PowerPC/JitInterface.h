@@ -8,6 +8,7 @@
 
 #include "Common/CommonTypes.h"
 #include "Core/MachineContext.h"
+#include "Core/PowerPC/CPUCoreBase.h"
 
 typedef struct cpu_core cpu_core_t;
 struct pointer_wrap;
@@ -17,10 +18,6 @@ namespace Core
 {
 class System;
 }  // namespace Core
-namespace PowerPC
-{
-enum class CPUCore;
-}
 
 /* Which JIT the CPU runs with, if any, and what the rest of the core asks of it */
 typedef struct jit_interface
@@ -34,7 +31,7 @@ void jiti_destroy(jit_interface_t* jiti);
 
 void jiti_do_state(jit_interface_t* jiti, struct pointer_wrap* p);
 
-cpu_core_t* jiti_init_core(jit_interface_t* jiti, PowerPC::CPUCore core);
+cpu_core_t* jiti_init_core(jit_interface_t* jiti, enum cpu_core_kind core);
 cpu_core_t* jiti_core(const jit_interface_t* jiti);
 
 #ifdef _ARCH_32

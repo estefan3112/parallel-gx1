@@ -7,6 +7,7 @@
 
 #include "Common/Common.h"
 #include "Common/CommonTypes.h"
+#include "Core/HW/EXI/EXI_Types.h"
 
 struct pointer_wrap;
 
@@ -21,27 +22,6 @@ struct HeaderData;
 
 namespace ExpansionInterface
 {
-enum class EXIDeviceType : int
-{
-  Dummy,
-  MemoryCard,
-  MaskROM,
-  AD16,
-  Microphone,
-  Ethernet,
-  Baseboard,
-  Gecko,
-  // Only used when creating a device by EXIDevice_Create.
-  // Converted to MemoryCard internally.
-  MemoryCardFolder,
-  AGP,
-  EthernetXLink,
-  EthernetTapServer,
-  EthernetBuiltIn,
-  ModemTapServer,
-  EthernetIPC,
-  None = 0xFF
-};
 
 // The class a device is, which its calls branch on; Empty is the base itself, an empty slot
 enum class EXIDeviceClass : u8
@@ -91,7 +71,7 @@ public:
   // For savestates. storing it here seemed cleaner than requiring each implementation to report its
   // type. I know this class is set up like an interface, but no code requires it to be strictly
   // such.
-  EXIDeviceType m_device_type = EXIDeviceType::None;
+  exi_device_type_t m_device_type = EXI_DEVICE_NONE;
 
 protected:
   // What a device that has no call of its own does; the copies go a byte at a time
@@ -115,7 +95,7 @@ private:
 };
 
 // Made with new; freed with EXIDevice_Destroy as the device it is
-IEXIDevice* EXIDevice_Create(Core::System& system, EXIDeviceType device_type, int channel_num,
+IEXIDevice* EXIDevice_Create(Core::System& system, exi_device_type_t device_type, int channel_num,
                              const Memcard::HeaderData& memcard_header_data);
 void EXIDevice_Destroy(IEXIDevice* device);
 }  // namespace ExpansionInterface

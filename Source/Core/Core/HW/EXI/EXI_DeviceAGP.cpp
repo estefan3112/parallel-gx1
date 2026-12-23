@@ -22,9 +22,9 @@
 
 namespace ExpansionInterface
 {
-CEXIAgp::CEXIAgp(Core::System& system, Slot slot) : IEXIDevice(system, EXIDeviceClass::AGP)
+CEXIAgp::CEXIAgp(Core::System& system, exi_slot_t slot) : IEXIDevice(system, EXIDeviceClass::AGP)
 {
-  ASSERT(IsMemcardSlot(slot));
+  ASSERT(exi_slot_is_memcard(slot));
   m_slot = slot;
 
   // Create the ROM

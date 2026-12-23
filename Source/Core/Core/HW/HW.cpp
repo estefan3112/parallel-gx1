@@ -47,7 +47,8 @@ void Init(Core::System& system, const sram_t* override_sram)
   dspi_init(&system.GetDSP(), config_get_bool(&Config::MAIN_DSP_HLE));
   dvdi_init(&system.GetDVDInterface());
   gp_fifo_init(&system.GetGPFifo());
-  cpu_init(&system.GetCPU(), static_cast<PowerPC::CPUCore>(config_get_int(&Config::MAIN_CPU_CORE)));
+  cpu_init(&system.GetCPU(),
+           static_cast<enum cpu_core_kind>(config_get_int(&Config::MAIN_CPU_CORE)));
   st_init(&system.GetSystemTimers());
 
   if (system.IsWii())

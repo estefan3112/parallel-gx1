@@ -33,7 +33,7 @@
 #define SIZE_TO_Mb (1024 * 8 * 16)
 #define MC_HDR_SIZE 0xA000
 
-MemoryCard::MemoryCard(std::string filename, ExpansionInterface::Slot card_slot, u16 size_mbits)
+MemoryCard::MemoryCard(std::string filename, exi_slot_t card_slot, u16 size_mbits)
     : MemoryCardBase(card_slot, size_mbits), m_filename(std::move(filename))
 {
   common_flag_init(&m_flush_running, true);
@@ -237,7 +237,7 @@ void MemoryCard::FlushThread()
 
   char thread_name[32];
   snprintf(thread_name, sizeof(thread_name), "Memcard %s flushing thread",
-           ExpansionInterface::SlotName(m_card_slot));
+           exi_slot_name(m_card_slot));
   common_set_current_thread_name(thread_name);
 
   // About fifteen seconds of frontend frames.
@@ -301,9 +301,8 @@ void MemoryCard::FlushThread()
     if (do_exit)
       return;
 
-    Core::DisplayMessage("%s", m_card_slot == ExpansionInterface::Slot::A ?
-                                   "Wrote to Memory Card A" :
-                                   "Wrote to Memory Card B");
+    Core::DisplayMessage("%s", m_card_slot == EXI_SLOT_A ? "Wrote to Memory Card A" :
+                                                           "Wrote to Memory Card B");
   }
 }
 

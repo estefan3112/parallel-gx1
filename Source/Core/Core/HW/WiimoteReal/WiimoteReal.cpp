@@ -237,8 +237,8 @@ static void PutInSlotOnCPU(void* context)
 // Attempt to fill a real wiimote slot from the pool. Manager only.
 static void TryToFillWiimoteSlot(u32 index)
 {
-  if (GetWiimote(index) || static_cast<WiimoteSource>(config_get_int(
-                               Config::GetInfoForWiimoteSource(index))) != WiimoteSource::Real)
+  if (GetWiimote(index) ||
+      config_get_int(Config::GetInfoForWiimoteSource(index)) != WIIMOTE_SOURCE_REAL)
   {
     return;
   }
@@ -746,9 +746,7 @@ static unsigned int CalculateWantedWiimotes()
   unsigned int wanted_wiimotes = 0;
   for (int i = 0; i < MAX_WIIMOTES; ++i)
   {
-    if (static_cast<WiimoteSource>(config_get_int(Config::GetInfoForWiimoteSource(i))) ==
-            WiimoteSource::Real &&
-        !GetWiimote(i))
+    if (config_get_int(Config::GetInfoForWiimoteSource(i)) == WIIMOTE_SOURCE_REAL && !GetWiimote(i))
       ++wanted_wiimotes;
   }
   return wanted_wiimotes;
@@ -757,8 +755,7 @@ static unsigned int CalculateWantedWiimotes()
 static unsigned int CalculateWantedBB()
 {
   unsigned int wanted_bb = 0;
-  if (static_cast<WiimoteSource>(config_get_int(&Config::WIIMOTE_BB_SOURCE)) ==
-          WiimoteSource::Real &&
+  if (config_get_int(&Config::WIIMOTE_BB_SOURCE) == WIIMOTE_SOURCE_REAL &&
       !GetWiimote(WIIMOTE_BALANCE_BOARD))
   {
     ++wanted_bb;
@@ -1271,9 +1268,7 @@ void Pause()
 static bool TryToConnectWiimoteToSlot(Wiimote** wm_slot, unsigned int i)
 {
   Wiimote* const wm = *wm_slot;
-  if (static_cast<WiimoteSource>(config_get_int(Config::GetInfoForWiimoteSource(i))) !=
-          WiimoteSource::Real ||
-      GetWiimote(i))
+  if (config_get_int(Config::GetInfoForWiimoteSource(i)) != WIIMOTE_SOURCE_REAL || GetWiimote(i))
     return false;
 
   if (!wm->Connect(i))

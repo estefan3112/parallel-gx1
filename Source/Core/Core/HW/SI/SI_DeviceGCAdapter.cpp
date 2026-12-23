@@ -15,7 +15,8 @@
 
 namespace SerialInterface
 {
-CSIDevice_GCAdapter::CSIDevice_GCAdapter(Core::System& system, SIDevices device, int device_number)
+CSIDevice_GCAdapter::CSIDevice_GCAdapter(Core::System& system, si_device_kind_t device,
+                                         int device_number)
     : CSIDevice_GCController(system, SIDeviceClass::GCAdapter, device, device_number)
 {
   // Make sure PAD_GET_ORIGIN gets set due to a newly connected device.
@@ -56,7 +57,7 @@ DataResponse CSIDevice_GCAdapter::GetData(u32& hi, u32& low)
   return DataResponse::Success;
 }
 
-void CSIDevice_GCController::Rumble(int pad_num, ControlState strength, SIDevices device)
+void CSIDevice_GCController::Rumble(int pad_num, ControlState strength, si_device_kind_t device)
 {
   if (device == SIDEVICE_WIIU_ADAPTER)
     gc_adapter_output(pad_num, static_cast<u8>(strength));

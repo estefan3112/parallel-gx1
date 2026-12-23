@@ -672,7 +672,7 @@ void TextureCacheBase::SetBackupConfig(const VideoConfig& config)
   m_backup_config.texfmt_overlay_center = config.bTexFmtOverlayCenter;
   m_backup_config.hires_textures = config.bHiresTextures;
   m_backup_config.cache_hires_textures = config.bCacheHiresTextures;
-  m_backup_config.stereo_3d = config.stereo_mode != StereoMode::Off;
+  m_backup_config.stereo_3d = config.stereo_mode != STEREO_MODE_OFF;
   m_backup_config.efb_mono_depth = config.bStereoEFBMonoDepth;
   m_backup_config.gpu_texture_decoding = config.bEnableGPUTextureDecoding;
   m_backup_config.disable_vram_copies = config.bDisableCopyToVRAM;
@@ -1518,13 +1518,13 @@ SamplerState TextureCacheBase::GetSamplerState(u32 index, float custom_tex_scale
   state.Generate(bpmem, index);
 
   // Force texture filtering config option.
-  if (g_ActiveConfig.texture_filtering_mode == TextureFilteringMode::Nearest)
+  if (g_ActiveConfig.texture_filtering_mode == TEXTURE_FILTERING_NEAREST)
   {
     state.tm0.min_filter = FilterMode::Near;
     state.tm0.mag_filter = FilterMode::Near;
     state.tm0.mipmap_filter = FilterMode::Near;
   }
-  else if (g_ActiveConfig.texture_filtering_mode == TextureFilteringMode::Linear)
+  else if (g_ActiveConfig.texture_filtering_mode == TEXTURE_FILTERING_LINEAR)
   {
     state.tm0.min_filter = FilterMode::Linear;
     state.tm0.mag_filter = FilterMode::Linear;
@@ -1537,7 +1537,7 @@ SamplerState TextureCacheBase::GetSamplerState(u32 index, float custom_tex_scale
     state.tm1.max_lod = 255;
 
   // Anisotropic filtering option.
-  if (g_ActiveConfig.iMaxAnisotropy != AnisotropicFilteringMode::Default &&
+  if (g_ActiveConfig.iMaxAnisotropy != ANISOTROPIC_FILTERING_DEFAULT &&
       IsAnisotropicEnhancementSafe(tm0))
   {
     state.tm0.anisotropic_filtering = std::to_underlying(g_ActiveConfig.iMaxAnisotropy);

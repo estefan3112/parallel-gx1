@@ -49,21 +49,20 @@ static const u32 MC_TRANSFER_RATE_READ = 512 * 1024;
 static const auto MC_TRANSFER_RATE_WRITE = static_cast<u32>(96.125f * 1024.0f);
 
 // By slot
-static constexpr int NUM_MEMCARD_SLOTS = static_cast<int>(MAX_MEMCARD_SLOT) + 1;
-static ct_event_type_t* s_et_cmd_done[NUM_MEMCARD_SLOTS];
-static ct_event_type_t* s_et_transfer_complete[NUM_MEMCARD_SLOTS];
-static const char s_card_short_names[NUM_MEMCARD_SLOTS] = {'A', 'B'};
+static ct_event_type_t* s_et_cmd_done[EXI_SLOT_MEMCARD_COUNT];
+static ct_event_type_t* s_et_transfer_complete[EXI_SLOT_MEMCARD_COUNT];
+static const char s_card_short_names[EXI_SLOT_MEMCARD_COUNT] = {'A', 'B'};
 
 // Takes care of the nasty recovery of the 'this' pointer from card_slot,
 // stored in the userdata parameter of the CoreTiming event.
 CEXIMemoryCard* CEXIMemoryCard::EventCompleteFindInstance(Core::System& system, u64 userdata)
 {
-  Slot card_slot = static_cast<Slot>(userdata);
+  exi_slot_t card_slot = static_cast<exi_slot_t>(userdata);
   IEXIDevice* self = exi_device(&system.GetExpansionInterface(), card_slot);
   if (self != nullptr)
   {
-    if (self->m_device_type == EXIDeviceType::MemoryCard ||
-        self->m_device_type == EXIDeviceType::MemoryCardFolder)
+    if (self->m_device_type == EXI_DEVICE_MEMORY_CARD ||
+        self->m_device_type == EXI_DEVICE_MEMORY_CARD_FOLDER)
     {
       return static_cast<CEXIMemoryCard*>(self);
     }
@@ -87,36 +86,34 @@ void CEXIMemoryCard::TransferCompleteCallback(Core::System& system, u64 userdata
 
 void CEXIMemoryCard::Init(core_timing_t& core_timing)
 {
-  static_assert(NUM_MEMCARD_SLOTS == MEMCARD_SLOTS.size(), "Event array size differs");
-
-  for (Slot slot : MEMCARD_SLOTS)
+  for (int slot = 0; slot < EXI_SLOT_MEMCARD_COUNT; slot++)
   {
     char done_name[16];
     char transfer_name[32];
-    snprintf(done_name, sizeof(done_name), "memcardDone%c", s_card_short_names[int(slot)]);
+    snprintf(done_name, sizeof(done_name), "memcardDone%c", s_card_short_names[slot]);
     snprintf(transfer_name, sizeof(transfer_name), "memcardTransferComplete%c",
-             s_card_short_names[int(slot)]);
-    s_et_cmd_done[int(slot)] = ct_register_event(&core_timing, done_name, CmdDoneCallback);
-    s_et_transfer_complete[int(slot)] =
+             s_card_short_names[slot]);
+    s_et_cmd_done[slot] = ct_register_event(&core_timing, done_name, CmdDoneCallback);
+    s_et_transfer_complete[slot] =
         ct_register_event(&core_timing, transfer_name, TransferCompleteCallback);
   }
 }
 
 void CEXIMemoryCard::Shutdown()
 {
-  for (int slot = 0; slot < NUM_MEMCARD_SLOTS; slot++)
+  for (int slot = 0; slot < EXI_SLOT_MEMCARD_COUNT; slot++)
   {
     s_et_cmd_done[slot] = nullptr;
     s_et_transfer_complete[slot] = nullptr;
   }
 }
 
-CEXIMemoryCard::CEXIMemoryCard(Core::System& system, const Slot slot, bool gci_folder,
+CEXIMemoryCard::CEXIMemoryCard(Core::System& system, const exi_slot_t slot, bool gci_folder,
                                const Memcard::HeaderData& header_data)
     : IEXIDevice(system, EXIDeviceClass::MemoryCard), m_card_slot(slot)
 {
-  ASSERT_MSG(EXPANSIONINTERFACE, IsMemcardSlot(slot), "Trying to create invalid memory card in %u.",
-             static_cast<unsigned>(slot));
+  ASSERT_MSG(EXPANSIONINTERFACE, exi_slot_is_memcard(slot),
+             "Trying to create invalid memory card in %u.", static_cast<unsigned>(slot));
 
   // NOTE: When loading a save state, DMA completion callbacks (s_et_transfer_complete) and such
   //   may have been restored, we need to anticipate those arriving.
@@ -154,10 +151,10 @@ CEXIMemoryCard::CEXIMemoryCard(Core::System& system, const Slot slot, bool gci_f
   auto& sram = system.GetSRAM();
   switch (m_card_slot)
   {
-  case ExpansionInterface::Slot::A:
+  case EXI_SLOT_A:
     sram_set_card_flash_id(&sram, header, 0);
     break;
-  case ExpansionInterface::Slot::B:
+  case EXI_SLOT_B:
     sram_set_card_flash_id(&sram, header, 1);
     break;
   default:
@@ -166,7 +163,7 @@ CEXIMemoryCard::CEXIMemoryCard(Core::System& system, const Slot slot, bool gci_f
   }
 }
 
-bool CEXIMemoryCard::GetGCIFolderPath(Slot card_slot, std::string* path)
+bool CEXIMemoryCard::GetGCIFolderPath(exi_slot_t card_slot, std::string* path)
 {
   config_read_string(
       Config::GetInfoForGCIPathOverride(card_slot),

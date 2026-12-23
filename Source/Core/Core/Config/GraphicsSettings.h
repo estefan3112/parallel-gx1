@@ -7,16 +7,6 @@
 
 #include "Common/Config/Config.h"
 
-enum class AspectMode : int;
-enum class ShaderCompilationMode : int;
-enum class StereoMode : int;
-enum class StereoPerEyeResolution : int;
-enum class TextureFilteringMode : int;
-enum class AnisotropicFilteringMode : int;
-enum class ColorCorrectionRegion : int;
-enum class TriState : int;
-enum class VertexLoaderType : int;
-
 namespace Config
 {
 // Configuration Information

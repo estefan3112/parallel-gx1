@@ -17,7 +17,6 @@
 
 namespace ExpansionInterface
 {
-enum class Slot : int;
 }
 
 namespace Memcard

@@ -166,7 +166,7 @@ bool GCMemcardDirectory::LoadGCI()
   return true;
 }
 
-GCMemcardDirectory::GCMemcardDirectory(std::string directory, ExpansionInterface::Slot slot,
+GCMemcardDirectory::GCMemcardDirectory(std::string directory, exi_slot_t slot,
                                        const Memcard::HeaderData& header_data, u32 game_id)
     : MemoryCardBase(slot, common_be16_get(header_data.m_size_mb)), m_game_id(game_id),
       m_last_block(-1), m_hdr(header_data), m_bat1(common_be16_get(header_data.m_size_mb))
@@ -270,7 +270,7 @@ void GCMemcardDirectory::FlushThread()
 
   char thread_name[32];
   snprintf(thread_name, sizeof(thread_name), "Memcard %s flushing thread",
-           ExpansionInterface::SlotName(m_card_slot));
+           exi_slot_name(m_card_slot));
   common_set_current_thread_name(thread_name);
 
   // About a second of frontend frames.
@@ -830,7 +830,7 @@ void GCMemcardDirectory::DoState(pointer_wrap_t* p)
     m_num_saves = count;
 }
 
-void MigrateFromMemcardFile(const std::string& directory_name, ExpansionInterface::Slot card_slot,
+void MigrateFromMemcardFile(const std::string& directory_name, exi_slot_t card_slot,
                             disc_region_t region)
 {
   common_file_create_full_path(directory_name.c_str());

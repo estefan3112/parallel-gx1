@@ -824,7 +824,7 @@ void VertexManagerBase::UpdatePipelineObject()
 
   switch (g_ActiveConfig.iShaderCompilationMode)
   {
-  case ShaderCompilationMode::Synchronous:
+  case SHADER_COMPILATION_SYNCHRONOUS:
   {
     // Ubershaders disabled? Block and compile the specialized shader.
     m_current_pipeline_object =
@@ -833,7 +833,7 @@ void VertexManagerBase::UpdatePipelineObject()
   }
   break;
 
-  case ShaderCompilationMode::SynchronousUberShaders:
+  case SHADER_COMPILATION_SYNCHRONOUS_UBERSHADERS:
   {
     // Exclusive ubershader mode, always use ubershaders.
     m_current_pipeline_object =
@@ -842,8 +842,8 @@ void VertexManagerBase::UpdatePipelineObject()
   }
   break;
 
-  case ShaderCompilationMode::AsynchronousUberShaders:
-  case ShaderCompilationMode::AsynchronousSkipRendering:
+  case SHADER_COMPILATION_ASYNCHRONOUS_UBERSHADERS:
+  case SHADER_COMPILATION_ASYNCHRONOUS_SKIP_RENDERING:
   {
     /* no threads to build on: asking for the pipeline in the background
      * would build it on the spot, then an ubershader one besides */
@@ -870,7 +870,7 @@ void VertexManagerBase::UpdatePipelineObject()
     if (built)
       m_pipeline_config_changed = true;
 
-    if (g_ActiveConfig.iShaderCompilationMode == ShaderCompilationMode::AsynchronousUberShaders)
+    if (g_ActiveConfig.iShaderCompilationMode == SHADER_COMPILATION_ASYNCHRONOUS_UBERSHADERS)
     {
       // Specialized shaders not ready, use the ubershaders.
       m_current_pipeline_object = g_shader_cache->GetUberPipelineForUid(

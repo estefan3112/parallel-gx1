@@ -84,10 +84,10 @@ VertexLoaderBase* VertexLoaderBase::CreateVertexLoader(const TVtxDesc& vtx_desc,
                                                        const VAT& vtx_attr)
 {
 #if defined(_M_X86_64)
-  if (g_ActiveConfig.vertex_loader_type != VertexLoaderType::Software)
+  if (g_ActiveConfig.vertex_loader_type != VERTEX_LOADER_SOFTWARE)
     return new VertexLoaderX64(vtx_desc, vtx_attr);
 #elif defined(_M_ARM_64)
-  if (g_ActiveConfig.vertex_loader_type != VertexLoaderType::Software)
+  if (g_ActiveConfig.vertex_loader_type != VERTEX_LOADER_SOFTWARE)
     return new VertexLoaderARM64(vtx_desc, vtx_attr);
 #endif
   return new VertexLoader(vtx_desc, vtx_attr);
@@ -112,7 +112,7 @@ void VertexLoaderPoolsCreate()
 #elif defined(_M_ARM_64)
   VertexLoaderARM64::CreatePool();
 #endif
-  if (g_ActiveConfig.vertex_loader_type == VertexLoaderType::Software)
+  if (g_ActiveConfig.vertex_loader_type == VERTEX_LOADER_SOFTWARE)
     VertexLoader::CreatePool();
 }
 

@@ -9,12 +9,11 @@
 #include "DolphinLibretro/Common/OptionsC.h"
 
 #include "Common/Logging/Log.h"
+#include "Core/PowerPC/CPUCoreBase.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "DiscIO/Enums.h"
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
 #include "VideoCommon/VideoConfig.h"
-
-
 
 namespace Libretro
 {
@@ -94,22 +93,20 @@ inline bool IsUpdated(const char* key)
   return libretro_options_is_updated(key);
 }
 
-inline const char* CPUCoreToString(PowerPC::CPUCore core)
+inline const char* CPUCoreToString(enum cpu_core_kind core)
 {
   switch (core)
   {
-    case PowerPC::CPUCore::Interpreter:
-      return "Interpreter";
-    case PowerPC::CPUCore::CachedInterpreter:
-       return "Cached Interpreter";
-    case PowerPC::CPUCore::JIT64:
-      return "JIT64";
-    case PowerPC::CPUCore::JITARM64:
-      return "JIT ARM64";
-#ifdef _M_ARM_32
-    //case PowerPC::CPUCore::JITARM:
-    //  return "JIT ARM32";
-#endif
+  case CPU_CORE_INTERPRETER:
+    return "Interpreter";
+  case CPU_CORE_CACHED_INTERPRETER:
+    return "Cached Interpreter";
+  case CPU_CORE_JIT64:
+    return "JIT64";
+  case CPU_CORE_JITARM64:
+    return "JIT ARM64";
+  default:
+    break;
   }
 
   return "";

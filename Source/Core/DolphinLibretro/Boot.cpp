@@ -288,7 +288,7 @@ static void SelectGamePatches(const BootParameters& boot_params)
     enabled |= 1u << i;
     if (patch->flags & PATCH_MANAGER_WIDESCREEN)
       config_set_int(CONFIG_LAYER_CURRENT_RUN, &Config::GFX_SUGGESTED_ASPECT_RATIO,
-                     static_cast<int>(AspectMode::ForceWide));
+                     ASPECT_MODE_FORCE_WIDE);
   }
   patch_manager_select(game, enabled);
   {
@@ -597,18 +597,15 @@ bool retro_load_game(const struct retro_game_info* game)
     // emulator we just turn this off
     config_set_bool(CONFIG_LAYER_BASE, &Config::MAIN_GBA_SAVES_IN_ROM_PATH, false);
     // the Game Boy Player sits on the expansion port under the console
-    config_set_int(CONFIG_LAYER_BASE, &Config::MAIN_HSP_DEVICE,
-                   static_cast<int>(HSP::HSPDeviceType::GBPlayer));
+    config_set_int(CONFIG_LAYER_BASE, &Config::MAIN_HSP_DEVICE, HSP_DEVICE_GBPLAYER);
   }
   else
   {
     config_set_string(CONFIG_LAYER_BASE, &Config::MAIN_GBA_ROM_PATHS[Config::GBPLAYER_GBA_INDEX],
                       "");
     // nor does it stay there for the next game
-    if (static_cast<HSP::HSPDeviceType>(config_get_int(&Config::MAIN_HSP_DEVICE)) ==
-        HSP::HSPDeviceType::GBPlayer)
-      config_set_int(CONFIG_LAYER_BASE, &Config::MAIN_HSP_DEVICE,
-                     static_cast<int>(HSP::HSPDeviceType::None));
+    if (config_get_int(&Config::MAIN_HSP_DEVICE) == HSP_DEVICE_GBPLAYER)
+      config_set_int(CONFIG_LAYER_BASE, &Config::MAIN_HSP_DEVICE, HSP_DEVICE_NONE);
   }
 
   common_set_enable_alert(false);
@@ -648,9 +645,8 @@ bool retro_load_game(const struct retro_game_info* game)
   }
 
   // Main.Core
-  config_set_int(
-      CONFIG_LAYER_BASE, &Config::MAIN_CPU_CORE,
-      Libretro::GetOption<int>(core::CPU_CORE, static_cast<int>(PowerPC::DefaultCPUCore())));
+  config_set_int(CONFIG_LAYER_BASE, &Config::MAIN_CPU_CORE,
+                 Libretro::GetOption<int>(core::CPU_CORE, CPU_CORE_PLATFORM_DEFAULT));
 
 #if defined(_DEBUG)
   config_set_bool(CONFIG_LAYER_BASE, &Config::MAIN_FASTMEM, false);
@@ -723,13 +719,13 @@ bool retro_load_game(const struct retro_game_info* game)
   // SYSCONF (GC)
   {
     /* a value that is not a number is no device, as the option's default is */
-    const char* const value = Libretro::GetOption<const char*>(
-        sysconf_gc::SP1_DEVICE, "255" /* ExpansionInterface::EXIDeviceType::None */);
+    const char* const value =
+        Libretro::GetOption<const char*>(sysconf_gc::SP1_DEVICE, "255" /* EXI_DEVICE_NONE */);
     char* end = nullptr;
     long device_int = strtol(value, &end, 10);
     if (end == value || *end)
       device_int = 255;
-    const auto device = static_cast<ExpansionInterface::EXIDeviceType>(device_int);
+    const auto device = static_cast<exi_device_type_t>(device_int);
 
     config_set_int(CONFIG_LAYER_BASE, &Config::MAIN_SERIAL_PORT_1, static_cast<int>(device));
   }
@@ -754,8 +750,7 @@ bool retro_load_game(const struct retro_game_info* game)
                   Libretro::GetOption<bool>(gfx_settings::WIDESCREEN_HACK, /*def=*/false));
   // Dolphin stretches its picture over the frame; the Aspect Ratio option
   // sets the aspect ratio the frontend shows it at (Main.cpp, FrameAspect)
-  config_set_int(CONFIG_LAYER_BASE, &Config::GFX_ASPECT_RATIO,
-                 static_cast<int>(AspectMode::Stretch));
+  config_set_int(CONFIG_LAYER_BASE, &Config::GFX_ASPECT_RATIO, ASPECT_MODE_STRETCH);
   config_set_int(CONFIG_LAYER_BASE, &Config::GFX_SAFE_TEXTURE_CACHE_COLOR_SAMPLES,
                  Libretro::GetOption<int>(gfx_settings::TEXTURE_CACHE_ACCURACY, 128));
   config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_HIRES_TEXTURES,
@@ -773,10 +768,9 @@ bool retro_load_game(const struct retro_game_info* game)
   config_set_int(CONFIG_LAYER_BASE, &Config::GFX_EFB_SCALE,
                  Libretro::GetOption<int>(gfx_settings::EFB_SCALE, /*def=*/1));
   config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_BACKEND_MULTITHREADING, false);
-  config_set_int(
-      CONFIG_LAYER_BASE, &Config::GFX_SHADER_COMPILATION_MODE,
-      Libretro::GetOption<int>(gfx_settings::SHADER_COMPILATION_MODE,
-                               static_cast<int>(ShaderCompilationMode::AsynchronousUberShaders)));
+  config_set_int(CONFIG_LAYER_BASE, &Config::GFX_SHADER_COMPILATION_MODE,
+                 Libretro::GetOption<int>(gfx_settings::SHADER_COMPILATION_MODE,
+                                          SHADER_COMPILATION_ASYNCHRONOUS_UBERSHADERS));
   /* as many compiler threads as the machine has to spare, for building
    * pipelines both before the game starts and while it runs */
   config_set_int(CONFIG_LAYER_BASE, &Config::GFX_SHADER_COMPILER_THREADS, -1);
@@ -795,11 +789,11 @@ bool retro_load_game(const struct retro_game_info* game)
   // Graphics.Enhancements
   config_set_int(CONFIG_LAYER_BASE, &Config::GFX_ENHANCE_FORCE_TEXTURE_FILTERING,
                  Libretro::GetOption<int>(gfx_enhancements::FORCE_TEXTURE_FILTERING_MODE,
-                                          static_cast<int>(TextureFilteringMode::Default)));
+                                          TEXTURE_FILTERING_DEFAULT));
 
-  config_set_int(CONFIG_LAYER_BASE, &Config::GFX_ENHANCE_MAX_ANISOTROPY,
-                 Libretro::GetOption<int>(gfx_enhancements::MAX_ANISOTROPY,
-                                          static_cast<int>(AnisotropicFilteringMode::Force1x)));
+  config_set_int(
+      CONFIG_LAYER_BASE, &Config::GFX_ENHANCE_MAX_ANISOTROPY,
+      Libretro::GetOption<int>(gfx_enhancements::MAX_ANISOTROPY, ANISOTROPIC_FILTERING_1X));
 
   config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_ENHANCE_FORCE_TRUE_COLOR,
                   Libretro::GetOption<bool>(gfx_enhancements::FORCE_TRUE_COLOR,
@@ -912,23 +906,20 @@ bool retro_load_game(const struct retro_game_info* game)
   }
   if (!can_jit)
   {
-    auto current = static_cast<PowerPC::CPUCore>(config_get_int(&Config::MAIN_CPU_CORE));
-    if (current == PowerPC::CPUCore::JIT64 ||
-        current == PowerPC::CPUCore::JITARM64)
+    auto current = static_cast<enum cpu_core_kind>(config_get_int(&Config::MAIN_CPU_CORE));
+    if (current == CPU_CORE_JIT64 || current == CPU_CORE_JITARM64)
     {
-      config_set_int(CONFIG_LAYER_BASE, &Config::MAIN_CPU_CORE,
-                     static_cast<int>(PowerPC::CPUCore::CachedInterpreter));
+      config_set_int(CONFIG_LAYER_BASE, &Config::MAIN_CPU_CORE, CPU_CORE_CACHED_INTERPRETER);
     }
 
-    config_set_int(CONFIG_LAYER_BASE, &Config::GFX_VERTEX_LOADER_TYPE,
-                   static_cast<int>(VertexLoaderType::Software));
+    config_set_int(CONFIG_LAYER_BASE, &Config::GFX_VERTEX_LOADER_TYPE, VERTEX_LOADER_SOFTWARE);
 
     Core::DisplayMessage("CPU: Just in time compiler disabled as unavailable on your system");
   }
 #endif
   NOTICE_LOG(BOOT, "CPU Core: %s",
              Libretro::Options::CPUCoreToString(
-                 static_cast<PowerPC::CPUCore>(config_get_int(&Config::MAIN_CPU_CORE))));
+                 static_cast<enum cpu_core_kind>(config_get_int(&Config::MAIN_CPU_CORE))));
   NOTICE_LOG(BOOT, "Fastmem enabled = %s", (config_get_bool(&Config::MAIN_FASTMEM)) ? "Yes" : "No");
 
   Libretro::Video::Init();

@@ -18,14 +18,13 @@ config_int_t GFX_ADAPTER = CONFIG_SETTING(GFX, "Hardware", "Adapter", 0);
 // Graphics.Settings
 
 config_bool_t GFX_WIDESCREEN_HACK = CONFIG_SETTING(GFX, "Settings", "wideScreenHack", false);
-config_int_t GFX_ASPECT_RATIO =
-    CONFIG_SETTING(GFX, "Settings", "AspectRatio", static_cast<int>(AspectMode::Auto));
+config_int_t GFX_ASPECT_RATIO = CONFIG_SETTING(GFX, "Settings", "AspectRatio", ASPECT_MODE_AUTO);
 config_int_t GFX_CUSTOM_ASPECT_RATIO_WIDTH =
     CONFIG_SETTING(GFX, "Settings", "CustomAspectRatioWidth", 1);
 config_int_t GFX_CUSTOM_ASPECT_RATIO_HEIGHT =
     CONFIG_SETTING(GFX, "Settings", "CustomAspectRatioHeight", 1);
 config_int_t GFX_SUGGESTED_ASPECT_RATIO =
-    CONFIG_SETTING(GFX, "Settings", "SuggestedAspectRatio", static_cast<int>(AspectMode::Auto));
+    CONFIG_SETTING(GFX, "Settings", "SuggestedAspectRatio", ASPECT_MODE_AUTO);
 config_uint_t GFX_WIDESCREEN_HEURISTIC_TRANSITION_THRESHOLD =
     CONFIG_SETTING(GFX, "Settings", "WidescreenHeuristicTransitionThreshold", 3);
 config_float_t GFX_WIDESCREEN_HEURISTIC_ASPECT_RATIO_SLOP =
@@ -77,8 +76,8 @@ config_int_t GFX_COMMAND_BUFFER_EXECUTE_INTERVAL =
 config_bool_t GFX_SHADER_CACHE = CONFIG_SETTING(GFX, "Settings", "ShaderCache", true);
 config_bool_t GFX_WAIT_FOR_SHADERS_BEFORE_STARTING =
     CONFIG_SETTING(GFX, "Settings", "WaitForShadersBeforeStarting", false);
-config_int_t GFX_SHADER_COMPILATION_MODE = CONFIG_SETTING(
-    GFX, "Settings", "ShaderCompilationMode", static_cast<int>(ShaderCompilationMode::Synchronous));
+config_int_t GFX_SHADER_COMPILATION_MODE =
+    CONFIG_SETTING(GFX, "Settings", "ShaderCompilationMode", SHADER_COMPILATION_SYNCHRONOUS);
 config_int_t GFX_SHADER_COMPILER_THREADS =
     CONFIG_SETTING(GFX, "Settings", "ShaderCompilerThreads", 1);
 config_int_t GFX_SHADER_PRECOMPILER_THREADS =
@@ -90,21 +89,21 @@ config_bool_t GFX_PREFER_VS_FOR_LINE_POINT_EXPANSION =
 config_bool_t GFX_CPU_CULL = CONFIG_SETTING(GFX, "Settings", "CPUCull", false);
 
 config_int_t GFX_MTL_MANUALLY_UPLOAD_BUFFERS =
-    CONFIG_SETTING(GFX, "Settings", "ManuallyUploadBuffers", static_cast<int>(TriState::Auto));
+    CONFIG_SETTING(GFX, "Settings", "ManuallyUploadBuffers", TRI_STATE_AUTO);
 config_int_t GFX_MTL_USE_PRESENT_DRAWABLE =
-    CONFIG_SETTING(GFX, "Settings", "MTLUsePresentDrawable", static_cast<int>(TriState::Auto));
+    CONFIG_SETTING(GFX, "Settings", "MTLUsePresentDrawable", TRI_STATE_AUTO);
 
 config_bool_t GFX_MODS_ENABLE = CONFIG_SETTING(GFX, "Settings", "EnableMods", false);
 
 config_int_t GFX_VERTEX_LOADER_TYPE =
-    CONFIG_SETTING(GFX, "Settings", "VertexLoaderType", static_cast<int>(VertexLoaderType::Native));
+    CONFIG_SETTING(GFX, "Settings", "VertexLoaderType", VERTEX_LOADER_NATIVE);
 
 // Graphics.Enhancements
 
-config_int_t GFX_ENHANCE_FORCE_TEXTURE_FILTERING = CONFIG_SETTING(
-    GFX, "Enhancements", "ForceTextureFiltering", static_cast<int>(TextureFilteringMode::Default));
-config_int_t GFX_ENHANCE_MAX_ANISOTROPY = CONFIG_SETTING(
-    GFX, "Enhancements", "MaxAnisotropy", static_cast<int>(AnisotropicFilteringMode::Default));
+config_int_t GFX_ENHANCE_FORCE_TEXTURE_FILTERING =
+    CONFIG_SETTING(GFX, "Enhancements", "ForceTextureFiltering", TEXTURE_FILTERING_DEFAULT);
+config_int_t GFX_ENHANCE_MAX_ANISOTROPY =
+    CONFIG_SETTING(GFX, "Enhancements", "MaxAnisotropy", ANISOTROPIC_FILTERING_DEFAULT);
 config_bool_t GFX_ENHANCE_FORCE_TRUE_COLOR =
     CONFIG_SETTING(GFX, "Enhancements", "ForceTrueColor", true);
 config_bool_t GFX_ENHANCE_DISABLE_COPY_FILTER =
@@ -119,8 +118,8 @@ config_bool_t GFX_ENHANCE_HDR_OUTPUT = CONFIG_SETTING(GFX, "Enhancements", "HDRO
 
 config_bool_t GFX_CC_CORRECT_COLOR_SPACE =
     CONFIG_SETTING(GFX, "ColorCorrection", "CorrectColorSpace", false);
-config_int_t GFX_CC_GAME_COLOR_SPACE = CONFIG_SETTING(
-    GFX, "ColorCorrection", "GameColorSpace", static_cast<int>(ColorCorrectionRegion::SMPTE_NTSCM));
+config_int_t GFX_CC_GAME_COLOR_SPACE =
+    CONFIG_SETTING(GFX, "ColorCorrection", "GameColorSpace", COLOR_CORRECTION_SMPTE_NTSCM);
 config_bool_t GFX_CC_CORRECT_GAMMA = CONFIG_SETTING(GFX, "ColorCorrection", "CorrectGamma", false);
 config_float_t GFX_CC_GAME_GAMMA = CONFIG_SETTING(GFX, "ColorCorrection", "GameGamma", 2.35f);
 config_bool_t GFX_CC_SDR_DISPLAY_GAMMA_SRGB =
@@ -132,8 +131,7 @@ config_float_t GFX_CC_HDR_PAPER_WHITE_NITS =
 
 // Graphics.Stereoscopy
 
-config_int_t GFX_STEREO_MODE =
-    CONFIG_SETTING(GFX, "Stereoscopy", "StereoMode", static_cast<int>(StereoMode::Off));
+config_int_t GFX_STEREO_MODE = CONFIG_SETTING(GFX, "Stereoscopy", "StereoMode", STEREO_MODE_OFF);
 config_bool_t GFX_STEREO_PER_EYE_RESOLUTION_FULL =
     CONFIG_SETTING(GFX, "Stereoscopy", "StereoPerEyeResolutionFull", false);
 config_float_t GFX_STEREO_DEPTH = CONFIG_SETTING(GFX, "Stereoscopy", "StereoDepth", 20);

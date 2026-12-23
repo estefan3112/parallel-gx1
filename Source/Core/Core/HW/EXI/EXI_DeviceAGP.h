@@ -12,7 +12,6 @@ struct pointer_wrap;
 
 namespace ExpansionInterface
 {
-enum class Slot : int;
 
 class CEXIAgp final : public IEXIDevice
 {
@@ -20,7 +19,7 @@ class CEXIAgp final : public IEXIDevice
   friend class IEXIDevice;
 
 public:
-  CEXIAgp(Core::System& system, const Slot slot);
+  CEXIAgp(Core::System& system, const exi_slot_t slot);
   ~CEXIAgp();
   bool IsPresent() const { return true; }
   void ImmWrite(u32 _uData, u32 _uSize);
@@ -36,7 +35,7 @@ private:
     EE_READ_TRUE = 0xB,
   };
 
-  Slot m_slot;
+  exi_slot_t m_slot;
 
   //! ROM
   u32 m_rom_size = 0;

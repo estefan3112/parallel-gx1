@@ -23,7 +23,6 @@ struct HeaderData;
 
 namespace ExpansionInterface
 {
-enum class Slot : int;
 
 class CEXIMemoryCard final : public IEXIDevice
 {
@@ -31,7 +30,7 @@ class CEXIMemoryCard final : public IEXIDevice
   friend class IEXIDevice;
 
 public:
-  CEXIMemoryCard(Core::System& system, Slot slot, bool gci_folder,
+  CEXIMemoryCard(Core::System& system, exi_slot_t slot, bool gci_folder,
                  const Memcard::HeaderData& header_data);
   ~CEXIMemoryCard();
   void SetCS(int cs);
@@ -49,7 +48,7 @@ public:
   static void Shutdown();
 
   // The folder in path; true when a raw card is to be migrated into it on first use
-  static bool GetGCIFolderPath(Slot card_slot, std::string* path);
+  static bool GetGCIFolderPath(exi_slot_t card_slot, std::string* path);
 
 private:
   void SetupGciFolder(const Memcard::HeaderData& header_data);
@@ -91,7 +90,7 @@ private:
     ChipErase = 0xF4,
   };
 
-  Slot m_card_slot;
+  exi_slot_t m_card_slot;
   //! memory card state
 
   // STATE_TO_SAVE

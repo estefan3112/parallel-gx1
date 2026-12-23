@@ -67,16 +67,16 @@ void VideoConfig::Refresh()
 
   iAdapter = config_get_int(&Config::GFX_ADAPTER);
   iManuallyUploadBuffers =
-      static_cast<TriState>(config_get_int(&Config::GFX_MTL_MANUALLY_UPLOAD_BUFFERS));
+      static_cast<tri_state_t>(config_get_int(&Config::GFX_MTL_MANUALLY_UPLOAD_BUFFERS));
   iUsePresentDrawable =
-      static_cast<TriState>(config_get_int(&Config::GFX_MTL_USE_PRESENT_DRAWABLE));
+      static_cast<tri_state_t>(config_get_int(&Config::GFX_MTL_USE_PRESENT_DRAWABLE));
 
   bWidescreenHack = config_get_bool(&Config::GFX_WIDESCREEN_HACK);
-  aspect_mode = static_cast<AspectMode>(config_get_int(&Config::GFX_ASPECT_RATIO));
+  aspect_mode = static_cast<aspect_mode_t>(config_get_int(&Config::GFX_ASPECT_RATIO));
   custom_aspect_width = config_get_int(&Config::GFX_CUSTOM_ASPECT_RATIO_WIDTH);
   custom_aspect_height = config_get_int(&Config::GFX_CUSTOM_ASPECT_RATIO_HEIGHT);
   suggested_aspect_mode =
-      static_cast<AspectMode>(config_get_int(&Config::GFX_SUGGESTED_ASPECT_RATIO));
+      static_cast<aspect_mode_t>(config_get_int(&Config::GFX_SUGGESTED_ASPECT_RATIO));
   widescreen_heuristic_transition_threshold =
       config_get_uint(&Config::GFX_WIDESCREEN_HEURISTIC_TRANSITION_THRESHOLD);
   widescreen_heuristic_aspect_ratio_slop =
@@ -116,15 +116,15 @@ void VideoConfig::Refresh()
   bShaderCache = config_get_bool(&Config::GFX_SHADER_CACHE);
   bWaitForShadersBeforeStarting = config_get_bool(&Config::GFX_WAIT_FOR_SHADERS_BEFORE_STARTING);
   iShaderCompilationMode =
-      static_cast<ShaderCompilationMode>(config_get_int(&Config::GFX_SHADER_COMPILATION_MODE));
+      static_cast<shader_compilation_mode_t>(config_get_int(&Config::GFX_SHADER_COMPILATION_MODE));
   iShaderCompilerThreads = config_get_int(&Config::GFX_SHADER_COMPILER_THREADS);
   iShaderPrecompilerThreads = config_get_int(&Config::GFX_SHADER_PRECOMPILER_THREADS);
   bCPUCull = config_get_bool(&Config::GFX_CPU_CULL);
 
-  texture_filtering_mode = static_cast<TextureFilteringMode>(
+  texture_filtering_mode = static_cast<texture_filtering_mode_t>(
       config_get_int(&Config::GFX_ENHANCE_FORCE_TEXTURE_FILTERING));
-  iMaxAnisotropy =
-      static_cast<AnisotropicFilteringMode>(config_get_int(&Config::GFX_ENHANCE_MAX_ANISOTROPY));
+  iMaxAnisotropy = static_cast<anisotropic_filtering_mode_t>(
+      config_get_int(&Config::GFX_ENHANCE_MAX_ANISOTROPY));
   bForceTrueColor = config_get_bool(&Config::GFX_ENHANCE_FORCE_TRUE_COLOR);
   bDisableCopyFilter = config_get_bool(&Config::GFX_ENHANCE_DISABLE_COPY_FILTER);
   bArbitraryMipmapDetection = config_get_bool(&Config::GFX_ENHANCE_ARBITRARY_MIPMAP_DETECTION);
@@ -134,7 +134,7 @@ void VideoConfig::Refresh()
 
   color_correction.bCorrectColorSpace = config_get_bool(&Config::GFX_CC_CORRECT_COLOR_SPACE);
   color_correction.game_color_space =
-      static_cast<ColorCorrectionRegion>(config_get_int(&Config::GFX_CC_GAME_COLOR_SPACE));
+      static_cast<color_correction_region_t>(config_get_int(&Config::GFX_CC_GAME_COLOR_SPACE));
   color_correction.bCorrectGamma = config_get_bool(&Config::GFX_CC_CORRECT_GAMMA);
   color_correction.fGameGamma = config_get_float(&Config::GFX_CC_GAME_GAMMA);
   color_correction.bSDRDisplayGammaSRGB = config_get_bool(&Config::GFX_CC_SDR_DISPLAY_GAMMA_SRGB);
@@ -142,7 +142,7 @@ void VideoConfig::Refresh()
       config_get_float(&Config::GFX_CC_SDR_DISPLAY_CUSTOM_GAMMA);
   color_correction.fHDRPaperWhiteNits = config_get_float(&Config::GFX_CC_HDR_PAPER_WHITE_NITS);
 
-  stereo_mode = static_cast<StereoMode>(config_get_int(&Config::GFX_STEREO_MODE));
+  stereo_mode = static_cast<stereo_mode_t>(config_get_int(&Config::GFX_STEREO_MODE));
   stereo_per_eye_resolution_full = config_get_bool(&Config::GFX_STEREO_PER_EYE_RESOLUTION_FULL);
   stereo_depth = config_get_float(&Config::GFX_STEREO_DEPTH) *
                  config_get_float(&Config::GFX_STEREO_DEPTH_PERCENTAGE) * 0.00001f;
@@ -175,7 +175,7 @@ void VideoConfig::Refresh()
   bGraphicMods = config_get_bool(&Config::GFX_MODS_ENABLE);
 
   vertex_loader_type =
-      static_cast<VertexLoaderType>(config_get_int(&Config::GFX_VERTEX_LOADER_TYPE));
+      static_cast<vertex_loader_type_t>(config_get_int(&Config::GFX_VERTEX_LOADER_TYPE));
 }
 
 void VideoConfig::VerifyValidity()
@@ -187,13 +187,13 @@ void VideoConfig::VerifyValidity()
   if (iMultisamples < 1 || !(g_backend_info.AAModes & AAModeBit(iMultisamples)))
     iMultisamples = 1;
 
-  if (stereo_mode != StereoMode::Off)
+  if (stereo_mode != STEREO_MODE_OFF)
   {
     if (!g_backend_info.bSupportsGeometryShaders)
     {
       Core::DisplayMessage(
           "Stereoscopic 3D isn't supported by your GPU, support for OpenGL 3.2 is required.");
-      stereo_mode = StereoMode::Off;
+      stereo_mode = STEREO_MODE_OFF;
     }
   }
 }
@@ -222,8 +222,8 @@ void VideoConfig::Shutdown()
 
 bool VideoConfig::UsingUberShaders() const
 {
-  return iShaderCompilationMode == ShaderCompilationMode::SynchronousUberShaders ||
-         iShaderCompilationMode == ShaderCompilationMode::AsynchronousUberShaders;
+  return iShaderCompilationMode == SHADER_COMPILATION_SYNCHRONOUS_UBERSHADERS ||
+         iShaderCompilationMode == SHADER_COMPILATION_ASYNCHRONOUS_UBERSHADERS;
 }
 
 static u32 GetNumAutoShaderCompilerThreads()
@@ -279,7 +279,7 @@ void CheckForConfigChanges()
   }
 
   const ShaderHostConfig old_shader_host_config = ShaderHostConfig::GetCurrent();
-  const StereoMode old_stereo = g_ActiveConfig.stereo_mode;
+  const stereo_mode_t old_stereo = g_ActiveConfig.stereo_mode;
   const u32 old_multisamples = g_ActiveConfig.iMultisamples;
   const auto old_anisotropy = g_ActiveConfig.iMaxAnisotropy;
   const int old_efb_access_tile_size = g_ActiveConfig.iEFBAccessTileSize;
@@ -287,8 +287,8 @@ void CheckForConfigChanges()
   const bool old_bbox = g_ActiveConfig.bBBoxEnable;
   const int old_efb_scale = g_ActiveConfig.iEFBScale;
   const bool old_graphics_mods_enabled = g_ActiveConfig.bGraphicMods;
-  const AspectMode old_aspect_mode = g_ActiveConfig.aspect_mode;
-  const AspectMode old_suggested_aspect_mode = g_ActiveConfig.suggested_aspect_mode;
+  const aspect_mode_t old_aspect_mode = g_ActiveConfig.aspect_mode;
+  const aspect_mode_t old_suggested_aspect_mode = g_ActiveConfig.suggested_aspect_mode;
   const bool old_widescreen_hack = g_ActiveConfig.bWidescreenHack;
   const auto old_hdr = g_ActiveConfig.bHDR;
   const bool old_motion_vectors = g_ActiveConfig.bMotionVectors;
@@ -385,11 +385,8 @@ void CheckForConfigChanges()
   // TODO: Move everything else to the ConfigChanged event
 }
 
-static_assert(static_cast<int>(AspectMode::Stretch) == VIDEO_ASPECT_STRETCH);
-static_assert(static_cast<int>(StereoMode::Off) == VIDEO_STEREO_OFF);
-static_assert(static_cast<int>(StereoMode::SideBySide) == VIDEO_STEREO_SIDE_BY_SIDE);
 
 bool video_config_active_side_by_side(void)
 {
-  return g_ActiveConfig.stereo_mode == StereoMode::SideBySide;
+  return g_ActiveConfig.stereo_mode == STEREO_MODE_SIDE_BY_SIDE;
 }

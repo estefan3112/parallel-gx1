@@ -20,9 +20,9 @@ WidescreenManager::WidescreenManager()
 
   // Throw a warning as unsupported aspect ratio modes have no specific behavior to them
   const bool is_valid_suggested_aspect_mode =
-      g_ActiveConfig.suggested_aspect_mode == AspectMode::Auto ||
-      g_ActiveConfig.suggested_aspect_mode == AspectMode::ForceStandard ||
-      g_ActiveConfig.suggested_aspect_mode == AspectMode::ForceWide;
+      g_ActiveConfig.suggested_aspect_mode == ASPECT_MODE_AUTO ||
+      g_ActiveConfig.suggested_aspect_mode == ASPECT_MODE_FORCE_STANDARD ||
+      g_ActiveConfig.suggested_aspect_mode == ASPECT_MODE_FORCE_WIDE;
   if (!is_valid_suggested_aspect_mode)
   {
     WARN_LOG(VIDEO, "Invalid suggested aspect ratio mode: only Auto, 4:3 and 16:9 are supported");
@@ -80,10 +80,10 @@ bool WidescreenManager::GetWidescreenOverride(bool* is_game_widescreen) const
   }
 
   // suggested_aspect_mode overrides SYSCONF_WIDESCREEN
-  if (g_ActiveConfig.suggested_aspect_mode == AspectMode::ForceStandard ||
-      g_ActiveConfig.suggested_aspect_mode == AspectMode::ForceWide)
+  if (g_ActiveConfig.suggested_aspect_mode == ASPECT_MODE_FORCE_STANDARD ||
+      g_ActiveConfig.suggested_aspect_mode == ASPECT_MODE_FORCE_WIDE)
   {
-    *is_game_widescreen = g_ActiveConfig.suggested_aspect_mode == AspectMode::ForceWide;
+    *is_game_widescreen = g_ActiveConfig.suggested_aspect_mode == ASPECT_MODE_FORCE_WIDE;
     overridden = true;
   }
 
@@ -91,9 +91,9 @@ bool WidescreenManager::GetWidescreenOverride(bool* is_game_widescreen) const
   if (!g_ActiveConfig.bWidescreenHack)
   {
     const auto aspect_mode = g_ActiveConfig.aspect_mode;
-    if (aspect_mode == AspectMode::ForceStandard || aspect_mode == AspectMode::ForceWide)
+    if (aspect_mode == ASPECT_MODE_FORCE_STANDARD || aspect_mode == ASPECT_MODE_FORCE_WIDE)
     {
-      *is_game_widescreen = aspect_mode == AspectMode::ForceWide;
+      *is_game_widescreen = aspect_mode == ASPECT_MODE_FORCE_WIDE;
       overridden = true;
     }
   }
@@ -114,15 +114,15 @@ void WidescreenManager::UpdateWidescreenHeuristic()
   // If suggested_aspect_mode (GameINI) is configured don't use heuristic.
   // We also don't need to check "GetWidescreenOverride()" in this case as
   // nothing would have changed there.
-  if (g_ActiveConfig.suggested_aspect_mode != AspectMode::Auto)
+  if (g_ActiveConfig.suggested_aspect_mode != ASPECT_MODE_AUTO)
     return;
 
   bool is_game_widescreen = false;
   bool has_widescreen = GetWidescreenOverride(&is_game_widescreen);
 
   // If widescreen hack isn't active and aspect_mode (UI) is 4:3 or 16:9 don't use heuristic.
-  if (g_ActiveConfig.bWidescreenHack || (g_ActiveConfig.aspect_mode != AspectMode::ForceStandard &&
-                                         g_ActiveConfig.aspect_mode != AspectMode::ForceWide))
+  if (g_ActiveConfig.bWidescreenHack || (g_ActiveConfig.aspect_mode != ASPECT_MODE_FORCE_STANDARD &&
+                                         g_ActiveConfig.aspect_mode != ASPECT_MODE_FORCE_WIDE))
   {
     // Modify the threshold based on which aspect ratio we're already using:
     // If the game's in 4:3, it probably won't switch to anamorphic, and vice-versa.

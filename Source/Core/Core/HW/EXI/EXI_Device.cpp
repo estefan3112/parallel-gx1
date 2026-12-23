@@ -160,76 +160,76 @@ bool IEXIDevice::IsInterruptSet()
 void IEXIDevice::TransferByte(u8& byte){EXI_CALL(TransferByte, , byte)}
 
 // F A C T O R Y
-IEXIDevice* EXIDevice_Create(Core::System& system, const EXIDeviceType device_type,
+IEXIDevice* EXIDevice_Create(Core::System& system, const exi_device_type_t device_type,
                              const int channel_num, const Memcard::HeaderData& memcard_header_data)
 {
   IEXIDevice* result;
   // XXX This computation isn't necessarily right (it holds for A/B, but not SP1)
   // However, the devices that care about slots currently only go in A/B.
-  const Slot slot = static_cast<Slot>(channel_num);
+  const exi_slot_t slot = static_cast<exi_slot_t>(channel_num);
 
   switch (device_type)
   {
-  case EXIDeviceType::Dummy:
+  case EXI_DEVICE_DUMMY:
     result = new CEXIDummy(system, "Dummy");
     break;
 
-  case EXIDeviceType::MemoryCard:
-  case EXIDeviceType::MemoryCardFolder:
+  case EXI_DEVICE_MEMORY_CARD:
+  case EXI_DEVICE_MEMORY_CARD_FOLDER:
   {
-    bool gci_folder = (device_type == EXIDeviceType::MemoryCardFolder);
+    bool gci_folder = (device_type == EXI_DEVICE_MEMORY_CARD_FOLDER);
     result = new CEXIMemoryCard(system, slot, gci_folder, memcard_header_data);
     break;
   }
-  case EXIDeviceType::MaskROM:
+  case EXI_DEVICE_MASK_ROM:
     result = new CEXIIPL(system);
     break;
 
-  case EXIDeviceType::AD16:
+  case EXI_DEVICE_AD16:
     result = new CEXIAD16(system);
     break;
 
-  case EXIDeviceType::Microphone:
+  case EXI_DEVICE_MICROPHONE:
     result = new CEXIMic(system, channel_num);
     break;
 
-  case EXIDeviceType::Ethernet:
+  case EXI_DEVICE_ETHERNET:
     result = new CEXIETHERNET(system, BBADeviceType::TAP);
     break;
 
-  case EXIDeviceType::EthernetTapServer:
+  case EXI_DEVICE_ETHERNET_TAP_SERVER:
     result = new CEXIETHERNET(system, BBADeviceType::TAPSERVER);
     break;
 
-  case EXIDeviceType::EthernetXLink:
+  case EXI_DEVICE_ETHERNET_XLINK:
     result = new CEXIETHERNET(system, BBADeviceType::XLINK);
     break;
 
-  case EXIDeviceType::EthernetBuiltIn:
+  case EXI_DEVICE_ETHERNET_BUILT_IN:
     result = new CEXIETHERNET(system, BBADeviceType::BuiltIn);
     break;
 
-  case EXIDeviceType::EthernetIPC:
+  case EXI_DEVICE_ETHERNET_IPC:
     result = new CEXIETHERNET(system, BBADeviceType::IPC);
     break;
 
-  case EXIDeviceType::ModemTapServer:
+  case EXI_DEVICE_MODEM_TAP_SERVER:
     result = new CEXIModem(system, ModemDeviceType::TAPSERVER);
     break;
 
-  case EXIDeviceType::Gecko:
+  case EXI_DEVICE_GECKO:
     result = new CEXIGecko(system);
     break;
 
-  case EXIDeviceType::AGP:
+  case EXI_DEVICE_AGP:
     result = new CEXIAgp(system, slot);
     break;
 
-  case EXIDeviceType::Baseboard:
+  case EXI_DEVICE_BASEBOARD:
     result = new CEXIBaseboard(system);
     break;
 
-  case EXIDeviceType::None:
+  case EXI_DEVICE_NONE:
   default:
     result = new IEXIDevice(system);
     break;

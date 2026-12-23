@@ -25,17 +25,17 @@
 
 namespace ExpansionInterface
 {
-u8 SlotToEXIChannel(Slot slot)
+u8 SlotToEXIChannel(exi_slot_t slot)
 {
   switch (slot)
   {
-  case Slot::A:
+  case EXI_SLOT_A:
     return 0;
-  case Slot::B:
+  case EXI_SLOT_B:
     return 1;
-  case Slot::SP1:
+  case EXI_SLOT_SP1:
     return 0;
-  case Slot::SP2:
+  case EXI_SLOT_SP2:
     return 2;
   default:
     PanicAlert("Unhandled slot %u", static_cast<unsigned>(slot));
@@ -43,17 +43,17 @@ u8 SlotToEXIChannel(Slot slot)
   }
 }
 
-u8 SlotToEXIDevice(Slot slot)
+u8 SlotToEXIDevice(exi_slot_t slot)
 {
   switch (slot)
   {
-  case Slot::A:
+  case EXI_SLOT_A:
     return 0;
-  case Slot::B:
+  case EXI_SLOT_B:
     return 0;
-  case Slot::SP1:
+  case EXI_SLOT_SP1:
     return 2;
-  case Slot::SP2:
+  case EXI_SLOT_SP2:
     return 0;
   default:
     PanicAlert("Unhandled slot %u", static_cast<unsigned>(slot));
@@ -65,10 +65,8 @@ u8 SlotToEXIDevice(Slot slot)
 
 using ExpansionInterface::CEXIChannel;
 using ExpansionInterface::CEXIMemoryCard;
-using ExpansionInterface::EXIDeviceType;
 using ExpansionInterface::IEXIDevice;
 using ExpansionInterface::MAX_EXI_CHANNELS;
-using ExpansionInterface::Slot;
 using ExpansionInterface::SlotToEXIChannel;
 using ExpansionInterface::SlotToEXIDevice;
 
@@ -90,10 +88,10 @@ void exi_destroy(exi_t* exi)
     delete exi->channels[i];
 }
 
-static void exi_add_memory_card(exi_t* exi, Slot slot)
+static void exi_add_memory_card(exi_t* exi, exi_slot_t slot)
 {
-  const EXIDeviceType memorycard_device = static_cast<ExpansionInterface::EXIDeviceType>(
-      config_get_int(Config::GetInfoForEXIDevice(slot)));
+  const exi_device_type_t memorycard_device =
+      static_cast<exi_device_type_t>(config_get_int(Config::GetInfoForEXIDevice(slot)));
 
   exi->channels[SlotToEXIChannel(slot)]->AddDevice(memorycard_device, SlotToEXIDevice(slot));
 }
@@ -104,7 +102,7 @@ static void exi_change_device_callback(Core::System& system, u64 userdata, s64 c
   const u8 type = (u8)(userdata >> 16);
   const u8 num = (u8)userdata;
 
-  system.GetExpansionInterface().channels[channel]->AddDevice((EXIDeviceType)type, num);
+  system.GetExpansionInterface().channels[channel]->AddDevice((exi_device_type_t)type, num);
 }
 
 static void exi_update_interrupts_callback(Core::System& system, u64 userdata, s64 cycles_late)
@@ -117,7 +115,7 @@ void exi_init(exi_t* exi, const sram_t* override_sram)
   Core::System& system = *exi->system;
   sram_t& sram = system.GetSRAM();
   core_timing_t& core_timing = system.GetCoreTiming();
-  EXIDeviceType sp1_device;
+  exi_device_type_t sp1_device;
 
   if (override_sram)
   {
@@ -156,21 +154,21 @@ void exi_init(exi_t* exi, const sram_t* override_sram)
     }
   }
 
-  exi_add_memory_card(exi, Slot::A);
-  exi_add_memory_card(exi, Slot::B);
+  exi_add_memory_card(exi, EXI_SLOT_A);
+  exi_add_memory_card(exi, EXI_SLOT_B);
 
-  exi->channels[0]->AddDevice(EXIDeviceType::MaskROM, 1);
+  exi->channels[0]->AddDevice(EXI_DEVICE_MASK_ROM, 1);
 
   // Automatically connect the Triforce Baseboard in Triforce mode
-  sp1_device =
-      static_cast<ExpansionInterface::EXIDeviceType>(config_get_int(&Config::MAIN_SERIAL_PORT_1));
+  sp1_device = static_cast<exi_device_type_t>(config_get_int(&Config::MAIN_SERIAL_PORT_1));
   if (system.IsTriforce())
-    sp1_device = EXIDeviceType::Baseboard;
+    sp1_device = EXI_DEVICE_BASEBOARD;
 
-  exi->channels[SlotToEXIChannel(Slot::SP1)]->AddDevice(sp1_device, SlotToEXIDevice(Slot::SP1));
-  exi->channels[SlotToEXIChannel(Slot::SP2)]->AddDevice(
-      static_cast<ExpansionInterface::EXIDeviceType>(config_get_int(&Config::MAIN_SERIAL_PORT_2)),
-      SlotToEXIDevice(Slot::SP2));
+  exi->channels[SlotToEXIChannel(EXI_SLOT_SP1)]->AddDevice(sp1_device,
+                                                           SlotToEXIDevice(EXI_SLOT_SP1));
+  exi->channels[SlotToEXIChannel(EXI_SLOT_SP2)]->AddDevice(
+      static_cast<exi_device_type_t>(config_get_int(&Config::MAIN_SERIAL_PORT_2)),
+      SlotToEXIDevice(EXI_SLOT_SP2));
 
   exi->event_type_change_device =
       ct_register_event(&core_timing, "ChangeEXIDevice", exi_change_device_callback);
@@ -218,20 +216,19 @@ void exi_register_mmio(exi_t* exi, mmio_mapping_t* mmio, u32 base)
   }
 }
 
-void exi_change_device(exi_t* exi, u8 channel, u8 device_num, EXIDeviceType device_type,
+void exi_change_device(exi_t* exi, u8 channel, u8 device_num, exi_device_type_t device_type,
                        ct_from_t from_thread)
 {
   // Let the hardware see no device for 1 second
   core_timing_t& core_timing = exi->system->GetCoreTiming();
   ct_schedule_event(&core_timing, 0, exi->event_type_change_device,
-                    ((u64)channel << 32) | ((u64)EXIDeviceType::None << 16) | device_num,
-                    from_thread);
+                    ((u64)channel << 32) | ((u64)EXI_DEVICE_NONE << 16) | device_num, from_thread);
   ct_schedule_event(&core_timing, st_ticks_per_second(&exi->system->GetSystemTimers()),
                     exi->event_type_change_device,
                     ((u64)channel << 32) | ((u64)device_type << 16) | device_num, from_thread);
 }
 
-IEXIDevice* exi_device(const exi_t* exi, Slot slot)
+IEXIDevice* exi_device(const exi_t* exi, exi_slot_t slot)
 {
   return exi->channels[SlotToEXIChannel(slot)]->GetDevice(1 << SlotToEXIDevice(slot));
 }

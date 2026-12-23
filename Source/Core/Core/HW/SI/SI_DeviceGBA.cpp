@@ -271,7 +271,7 @@ void GBASockServer::Flush()
   }
 }
 
-CSIDevice_GBA::CSIDevice_GBA(Core::System& system, SIDevices device, int device_number)
+CSIDevice_GBA::CSIDevice_GBA(Core::System& system, si_device_kind_t device, int device_number)
     : ISIDevice(system, SIDeviceClass::GBA, device, device_number)
 {
 }

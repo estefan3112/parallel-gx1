@@ -27,7 +27,7 @@ static s64 GetSyncInterval(const system_timers_t* timers)
   return st_ticks_per_second(timers) / 1000;
 }
 
-CSIDevice_GBAEmu::CSIDevice_GBAEmu(Core::System& system, SIDevices device, int device_number)
+CSIDevice_GBAEmu::CSIDevice_GBAEmu(Core::System& system, si_device_kind_t device, int device_number)
     : ISIDevice(system, SIDeviceClass::GBAEmu, device, device_number)
 {
   m_core = new HW::GBA::Core(system, m_device_number);

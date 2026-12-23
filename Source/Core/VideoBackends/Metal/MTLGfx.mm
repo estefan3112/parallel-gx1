@@ -521,7 +521,7 @@ void Metal::Gfx::PresentBackbuffer()
       // when windowed (or fullscreen with vsync enabled, but that's more understandable).
       // On the other hand, it helps Xcode's GPU captures start and stop on frame boundaries
       // which is convenient.  Put it here as a default-off config, which we can override in Xcode.
-      if (g_ActiveConfig.iUsePresentDrawable == TriState::On)
+      if (g_ActiveConfig.iUsePresentDrawable == TRI_STATE_ON)
         [g_state_tracker->GetRenderCmdBuf() presentDrawable:m_drawable];
       else
         [g_state_tracker->GetRenderCmdBuf()

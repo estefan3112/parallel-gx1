@@ -111,13 +111,12 @@ bool BootCore(Core::System& system, BootParameters* boot)
     // Users may set these in their GameConfig if they want them not automatically attached.
     if (config_key_layer(&Config::MAIN_SERIAL_PORT_1.at) == CONFIG_LAYER_BASE)
     {
-      config_set_int(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_SERIAL_PORT_1,
-                     static_cast<int>(ExpansionInterface::EXIDeviceType::Baseboard));
+      config_set_int(CONFIG_LAYER_CURRENT_RUN, &Config::MAIN_SERIAL_PORT_1, EXI_DEVICE_BASEBOARD);
     }
     if (config_key_layer(&Config::GetInfoForSIDevice(0)->at) == CONFIG_LAYER_BASE)
     {
       config_set_int(CONFIG_LAYER_CURRENT_RUN, Config::GetInfoForSIDevice(0),
-                     static_cast<int>(SerialInterface::SIDevices::SIDEVICE_AM_BASEBOARD));
+                     SIDEVICE_AM_BASEBOARD);
     }
 
     // Mario Kart Arcade GP has widescreen heuristic issues.
@@ -125,7 +124,7 @@ bool BootCore(Core::System& system, BootParameters* boot)
     if (config_key_layer(&Config::GFX_SUGGESTED_ASPECT_RATIO.at) == CONFIG_LAYER_BASE)
     {
       config_set_int(CONFIG_LAYER_CURRENT_RUN, &Config::GFX_SUGGESTED_ASPECT_RATIO,
-                     static_cast<int>(AspectMode::ForceStandard));
+                     ASPECT_MODE_FORCE_STANDARD);
     }
   }
 

@@ -12,7 +12,7 @@ struct pointer_wrap;
 class MemoryCardBase
 {
 public:
-  explicit MemoryCardBase(ExpansionInterface::Slot card_slot,
+  explicit MemoryCardBase(exi_slot_t card_slot,
                           int size_mbits = Memcard::MBIT_SIZE_MEMORY_CARD_2043)
       : m_card_slot(card_slot), m_nintendo_card_id(size_mbits)
   {
@@ -26,6 +26,6 @@ public:
   u32 GetCardId() const { return m_nintendo_card_id; }
 
 protected:
-  ExpansionInterface::Slot m_card_slot;
+  exi_slot_t m_card_slot;
   u16 m_nintendo_card_id;
 };

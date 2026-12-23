@@ -111,9 +111,9 @@ extern void reload_cheats_from_ini();
 // VR give 4:3 or 16:9 by whether the game runs widescreen.
 static float FrameAspect()
 {
-  const auto aspect_mode = static_cast<AspectMode>(Options::GetCached<int>(
-      Options::gfx_settings::ASPECT_RATIO, static_cast<int>(AspectMode::Stretch)));
-  if (aspect_mode == AspectMode::Stretch || libretro_vr_enabled() || !g_presenter || !g_widescreen)
+  const auto aspect_mode = static_cast<aspect_mode_t>(
+      Options::GetCached<int>(Options::gfx_settings::ASPECT_RATIO, ASPECT_MODE_STRETCH));
+  if (aspect_mode == ASPECT_MODE_STRETCH || libretro_vr_enabled() || !g_presenter || !g_widescreen)
     return widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
   const float aspect = g_presenter->CalculateDrawAspectRatio(aspect_mode, false);
   return aspect > 0.0f ? aspect : (widescreen ? 16.0f / 9.0f : 4.0f / 3.0f);
@@ -124,8 +124,7 @@ static void ApplyAspectMode()
   if (libretro_vr_enabled())
     libretro_vr_apply_config();
   else
-    config_set_int(CONFIG_LAYER_CURRENT_RUN, &Config::GFX_ASPECT_RATIO,
-                   static_cast<int>(AspectMode::Stretch));
+    config_set_int(CONFIG_LAYER_CURRENT_RUN, &Config::GFX_ASPECT_RATIO, ASPECT_MODE_STRETCH);
 }
 
 void FinishFieldInFlight()
@@ -620,17 +619,15 @@ void retro_run(void)
 
   if (Libretro::Options::IsUpdated(
           Libretro::Options::gfx_enhancements::FORCE_TEXTURE_FILTERING_MODE))
-    config_set_int(
-        CONFIG_LAYER_BASE, &Config::GFX_ENHANCE_FORCE_TEXTURE_FILTERING,
-        static_cast<int>(static_cast<TextureFilteringMode>(Libretro::Options::GetCached<int>(
-            Libretro::Options::gfx_enhancements::FORCE_TEXTURE_FILTERING_MODE,
-            static_cast<int>(TextureFilteringMode::Default)))));
+    config_set_int(CONFIG_LAYER_BASE, &Config::GFX_ENHANCE_FORCE_TEXTURE_FILTERING,
+                   Libretro::Options::GetCached<int>(
+                       Libretro::Options::gfx_enhancements::FORCE_TEXTURE_FILTERING_MODE,
+                       TEXTURE_FILTERING_DEFAULT));
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_enhancements::MAX_ANISOTROPY))
     config_set_int(
         CONFIG_LAYER_BASE, &Config::GFX_ENHANCE_MAX_ANISOTROPY,
-        static_cast<int>(static_cast<AnisotropicFilteringMode>(Libretro::Options::GetCached<int>(
-            Libretro::Options::gfx_enhancements::MAX_ANISOTROPY,
-            static_cast<int>(AnisotropicFilteringMode::Force1x)))));
+        Libretro::Options::GetCached<int>(Libretro::Options::gfx_enhancements::MAX_ANISOTROPY,
+                                          ANISOTROPIC_FILTERING_1X));
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_enhancements::FORCE_TRUE_COLOR))
     config_set_bool(CONFIG_LAYER_BASE, &Config::GFX_ENHANCE_FORCE_TRUE_COLOR,
                     Libretro::Options::GetCached<bool>(

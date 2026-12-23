@@ -28,7 +28,7 @@
 
 namespace WiimoteCommon
 {
-static retro_atomic_int_t s_wiimote_sources[MAX_BBMOTES]; /* WiimoteSource values */
+static retro_atomic_int_t s_wiimote_sources[MAX_BBMOTES]; /* wiimote_source_t values */
 static size_t s_config_callback_id = COMMON_CONFIG_NO_CALLBACK;
 
 // The sources the emulated Bluetooth device is still to be told of, one bit each, and the one job
@@ -51,14 +51,14 @@ static void UpdateChangedSources(void*)
   }
 }
 
-WiimoteSource GetSource(unsigned int index)
+wiimote_source_t GetSource(unsigned int index)
 {
-  return static_cast<WiimoteSource>(retro_atomic_load_acquire_int(&s_wiimote_sources[index]));
+  return static_cast<wiimote_source_t>(retro_atomic_load_acquire_int(&s_wiimote_sources[index]));
 }
 
-void OnSourceChanged(unsigned int index, WiimoteSource source)
+void OnSourceChanged(unsigned int index, wiimote_source_t source)
 {
-  const WiimoteSource previous_source = static_cast<WiimoteSource>(
+  const wiimote_source_t previous_source = static_cast<wiimote_source_t>(
       retro_atomic_exchange_int(&s_wiimote_sources[index], static_cast<int>(source)));
 
   if (previous_source == source)
@@ -88,8 +88,8 @@ void OnSourceChanged(unsigned int index, WiimoteSource source)
 void RefreshConfig()
 {
   for (int i = 0; i < MAX_BBMOTES; ++i)
-    OnSourceChanged(i,
-                    static_cast<WiimoteSource>(config_get_int(Config::GetInfoForWiimoteSource(i))));
+    OnSourceChanged(
+        i, static_cast<wiimote_source_t>(config_get_int(Config::GetInfoForWiimoteSource(i))));
 }
 
 }  // namespace
@@ -111,12 +111,12 @@ HIDWiimote* GetHIDWiimoteSource(unsigned int index)
 
   switch (GetSource(index))
   {
-  case WiimoteSource::Emulated:
+  case WIIMOTE_SOURCE_EMULATED:
     hid_source = static_cast<WiimoteEmu::Wiimote*>(
         input_config_controller(::Wiimote::GetConfig(), static_cast<int>(index)));
     break;
 
-  case WiimoteSource::Real:
+  case WIIMOTE_SOURCE_REAL:
     hid_source = WiimoteReal::GetWiimote(index);
     break;
 
@@ -211,11 +211,11 @@ void DoState(pointer_wrap_t* p)
 {
   for (int i = 0; i < MAX_BBMOTES; ++i)
   {
-    const WiimoteSource source = WiimoteCommon::GetSource(i);
+    const wiimote_source_t source = WiimoteCommon::GetSource(i);
     auto state_wiimote_source = u8(source);
     POINTER_WRAP_DO(p, state_wiimote_source);
 
-    if (WiimoteSource(state_wiimote_source) == WiimoteSource::Emulated)
+    if (wiimote_source_t(state_wiimote_source) == WIIMOTE_SOURCE_EMULATED)
     {
       // Sync complete state of emulated wiimotes.
       GetEmulated(i)->DoState(p);
@@ -225,7 +225,7 @@ void DoState(pointer_wrap_t* p)
     {
       // If using a real wiimote or the save-state source does not match the current source,
       // then force a reconnection on load.
-      if (source == WiimoteSource::Real || source != WiimoteSource(state_wiimote_source))
+      if (source == WIIMOTE_SOURCE_REAL || source != wiimote_source_t(state_wiimote_source))
         WiimoteCommon::UpdateSource(i);
     }
   }

@@ -11,7 +11,7 @@
 
 namespace SerialInterface
 {
-CSIDevice_GCSteeringWheel::CSIDevice_GCSteeringWheel(Core::System& system, SIDevices device,
+CSIDevice_GCSteeringWheel::CSIDevice_GCSteeringWheel(Core::System& system, si_device_kind_t device,
                                                      int device_number)
     : CSIDevice_GCController(system, SIDeviceClass::GCSteeringWheel, device, device_number)
 {

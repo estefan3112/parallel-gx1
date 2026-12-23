@@ -8,7 +8,8 @@
 
 namespace SerialInterface
 {
-CSIDevice_DanceMat::CSIDevice_DanceMat(Core::System& system, SIDevices device, int device_number)
+CSIDevice_DanceMat::CSIDevice_DanceMat(Core::System& system, si_device_kind_t device,
+                                       int device_number)
     : CSIDevice_GCController(system, SIDeviceClass::DanceMat, device, device_number)
 {
 }
