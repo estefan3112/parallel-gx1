@@ -145,7 +145,7 @@ CEXIMemoryCard::CEXIMemoryCard(Core::System& system, const Slot slot, bool gci_f
   }
   else
   {
-    SetupRawMemcard(header_data.m_size_mb);
+    SetupRawMemcard(common_be16_get(header_data.m_size_mb));
   }
 
   m_memory_card_size = m_memory_card->GetCardId() * SIZE_TO_Mb;

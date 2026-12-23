@@ -55,14 +55,15 @@ public:
 
       T value;
       std::memcpy(&value, bytes, size);
-      return Common::FromBigEndian(value);
+      common_swap_bytes(&value, sizeof(T));
+      return value;
     }
     template <typename T>
     void SetData(T value)
     {
       ASSERT(sizeof(value) == size);
 
-      value = Common::FromBigEndian(value);
+      common_swap_bytes(&value, sizeof(T));
       std::memcpy(bytes, &value, size);
     }
 

@@ -620,13 +620,13 @@ void ICCardReader::SendReply(u8 command, u16 status_code, const u8* payload,
   {
     u8 fixed = 0x10;  // Games seem to expect 0x10.
     u8 command;
-    Common::BigEndianValue<u16> length;  // Includes status and payload bytes.
-    Common::BigEndianValue<u16> status;
+    common_be16_t length;  // Includes status and payload bytes.
+    common_be16_t status;
   };
 
   ICCardReplyHeader header{.command = command};
-  header.length = u16(sizeof(header.status) + payload_size);
-  header.status = status_code;
+  header.length = common_be16_make(u16(sizeof(header.status) + payload_size));
+  header.status = common_be16_make(status_code);
 
   const u8* const header_bytes = reinterpret_cast<const u8*>(&header);
 

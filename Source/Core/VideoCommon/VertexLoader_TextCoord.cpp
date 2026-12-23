@@ -48,13 +48,13 @@ void TexCoord_ReadIndex(VertexLoader* loader)
   static_assert(std::is_unsigned<I>::value, "Only unsigned I is sane!");
 
   const auto index = DataRead<I>();
-  const auto data = reinterpret_cast<const T*>(
+  const u8* const data =
       VertexLoaderManager::cached_arraybases[u8(CPArray::TexCoord0 + loader->m_tcIndex)] +
-      (index * g_main_cp_state.array_strides[u8(CPArray::TexCoord0 + loader->m_tcIndex)]));
+      (index * g_main_cp_state.array_strides[u8(CPArray::TexCoord0 + loader->m_tcIndex)]);
   const auto scale = loader->m_tcScale[loader->m_tcIndex];
 
   for (int i = 0; i != N; ++i)
-    DataWrite(TCScale(Common::FromBigEndian(data[i]), scale));
+    DataWrite(TCScale(DataPeek<T>(i * sizeof(T), data), scale));
 
   ++loader->m_tcIndex;
 }

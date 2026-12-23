@@ -7,6 +7,7 @@
 #ifndef COMMON_SWAP_H
 #define COMMON_SWAP_H
 
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -76,53 +77,78 @@ static INLINE void common_write_be16(void *data, uint16_t value)
    memcpy(data, &value, sizeof(value));
 }
 
-#ifdef __cplusplus
-#include <type_traits>
-
-namespace Common
+/* The value of size bytes at data the other way round, for code written for
+ * more than one type of value: with a constant size it is the one swap */
+static INLINE void common_swap_bytes(void *data, size_t size)
 {
-/* For code written for more than one type of value */
-template <typename T>
-inline T FromBigEndian(T data)
-{
-  static_assert(std::is_arithmetic<T>::value, "function only makes sense with arithmetic types");
-
-  if constexpr (sizeof(T) == 2)
-  {
-    const uint16_t value = common_read_be16(&data);
-    memcpy(&data, &value, sizeof(data));
-  }
-  else if constexpr (sizeof(T) == 4)
-  {
-    const uint32_t value = common_read_be32(&data);
-    memcpy(&data, &value, sizeof(data));
-  }
-  else if constexpr (sizeof(T) == 8)
-  {
-    const uint64_t value = common_read_be64(&data);
-    memcpy(&data, &value, sizeof(data));
-  }
-  return data;
+   if (size == 2)
+   {
+      const uint16_t value = common_read_be16(data);
+      memcpy(data, &value, sizeof(value));
+   }
+   else if (size == 4)
+   {
+      const uint32_t value = common_read_be32(data);
+      memcpy(data, &value, sizeof(value));
+   }
+   else if (size == 8)
+   {
+      const uint64_t value = common_read_be64(data);
+      memcpy(data, &value, sizeof(value));
+   }
 }
 
-/* A big endian value of a struct as the console lays it out */
-template <typename value_type>
-struct BigEndianValue
+/* The big endian values of a struct as the console lays it out. Types of
+ * their own, so that none is read or set without the swap. */
+typedef struct
 {
-  static_assert(std::is_arithmetic<value_type>(), "value_type must be an arithmetic type");
-  BigEndianValue() = default;
-  explicit BigEndianValue(value_type val) { *this = val; }
-  operator value_type() const { return FromBigEndian(raw); }
-  BigEndianValue& operator=(value_type v)
-  {
-    raw = FromBigEndian(v);
-    return *this;
-  }
+   uint16_t raw;
+} common_be16_t;
 
-private:
-  value_type raw;
-};
-}  // namespace Common
-#endif
+typedef struct
+{
+   uint32_t raw;
+} common_be32_t;
+
+typedef struct
+{
+   uint64_t raw;
+} common_be64_t;
+
+static INLINE uint16_t common_be16_get(common_be16_t value)
+{
+   return common_swap16(value.raw);
+}
+
+static INLINE uint32_t common_be32_get(common_be32_t value)
+{
+   return common_swap32(value.raw);
+}
+
+static INLINE uint64_t common_be64_get(common_be64_t value)
+{
+   return common_swap64(value.raw);
+}
+
+static INLINE common_be16_t common_be16_make(uint16_t value)
+{
+   common_be16_t be;
+   be.raw = common_swap16(value);
+   return be;
+}
+
+static INLINE common_be32_t common_be32_make(uint32_t value)
+{
+   common_be32_t be;
+   be.raw = common_swap32(value);
+   return be;
+}
+
+static INLINE common_be64_t common_be64_make(uint64_t value)
+{
+   common_be64_t be;
+   be.raw = common_swap64(value);
+   return be;
+}
 
 #endif

@@ -987,7 +987,7 @@ void mem_copy_from_emu_swapped16(const memory_manager_t* mem, void* data, u32 ad
   if (!src)
     return;
   for (i = 0; i < size / sizeof(u16); i++)
-    dst[i] = Common::FromBigEndian(src[i]);
+    dst[i] = common_swap16(src[i]);
 }
 
 void mem_copy_from_emu_swapped32(const memory_manager_t* mem, void* data, u32 address, size_t size)
@@ -998,7 +998,7 @@ void mem_copy_from_emu_swapped32(const memory_manager_t* mem, void* data, u32 ad
   if (!src)
     return;
   for (i = 0; i < size / sizeof(u32); i++)
-    dst[i] = Common::FromBigEndian(src[i]);
+    dst[i] = common_swap32(src[i]);
 }
 
 void mem_copy_to_emu_swapped16(memory_manager_t* mem, u32 address, const void* data, size_t size)
@@ -1009,7 +1009,7 @@ void mem_copy_to_emu_swapped16(memory_manager_t* mem, u32 address, const void* d
   if (!dst)
     return;
   for (i = 0; i < size / sizeof(u16); i++)
-    dst[i] = Common::FromBigEndian(src[i]);
+    dst[i] = common_swap16(src[i]);
 }
 
 void mem_copy_to_emu_swapped32(memory_manager_t* mem, u32 address, const void* data, size_t size)
@@ -1020,5 +1020,5 @@ void mem_copy_to_emu_swapped32(memory_manager_t* mem, u32 address, const void* d
   if (!dst)
     return;
   for (i = 0; i < size / sizeof(u32); i++)
-    dst[i] = Common::FromBigEndian(src[i]);
+    dst[i] = common_swap32(src[i]);
 }

@@ -113,7 +113,7 @@ bool GCMemcardDirectory::LoadGCI()
   // check if this file has a valid block size
   // 2043 is the largest number of free blocks on a memory card
   // in reality, there are not likely any valid gci files > 251 blocks
-  const u16 num_blocks = gci.m_gci_header.m_block_count;
+  const u16 num_blocks = common_be16_get(gci.m_gci_header.m_block_count);
   if (num_blocks > 2043)
   {
     ERROR_LOG(EXPANSIONINTERFACE,
@@ -123,8 +123,8 @@ bool GCMemcardDirectory::LoadGCI()
   }
 
   // reserve storage for the save file in the BAT, where its data is read to
-  const u16 last_allocated_block = m_bat1.m_last_allocated_block;
-  const u16 free_blocks = m_bat1.m_free_blocks;
+  const u16 last_allocated_block = common_be16_get(m_bat1.m_last_allocated_block);
+  const u16 free_blocks = common_be16_get(m_bat1.m_free_blocks);
   const u16 first_block = m_bat1.AssignBlocksContiguous(num_blocks);
   if (first_block == 0xFFFF)
   {
@@ -134,7 +134,7 @@ bool GCMemcardDirectory::LoadGCI()
         gci.m_filename);
     return false;
   }
-  gci.m_gci_header.m_first_block = first_block;
+  gci.m_gci_header.m_first_block = common_be16_make(first_block);
   SetUsedBlocks(m_num_saves);
 
   if (!gci.LoadSaveBlocks(m_blocks))
@@ -142,9 +142,9 @@ bool GCMemcardDirectory::LoadGCI()
     ERROR_LOG(EXPANSIONINTERFACE, "Failed to load data of %s", gci.m_filename);
     // the blocks are free again
     for (i = 0; i < num_blocks; i++)
-      m_bat1.m_map[first_block + i - Memcard::MC_FST_BLOCKS] = 0;
-    m_bat1.m_last_allocated_block = last_allocated_block;
-    m_bat1.m_free_blocks = free_blocks;
+      m_bat1.m_map[first_block + i - Memcard::MC_FST_BLOCKS] = common_be16_make(0);
+    m_bat1.m_last_allocated_block = common_be16_make(last_allocated_block);
+    m_bat1.m_free_blocks = common_be16_make(free_blocks);
     m_bat1.FixChecksums();
     return false;
   }
@@ -166,8 +166,8 @@ bool GCMemcardDirectory::LoadGCI()
 
 GCMemcardDirectory::GCMemcardDirectory(std::string directory, ExpansionInterface::Slot slot,
                                        const Memcard::HeaderData& header_data, u32 game_id)
-    : MemoryCardBase(slot, header_data.m_size_mb), m_game_id(game_id), m_last_block(-1),
-      m_hdr(header_data), m_bat1(header_data.m_size_mb)
+    : MemoryCardBase(slot, common_be16_get(header_data.m_size_mb)), m_game_id(game_id),
+      m_last_block(-1), m_hdr(header_data), m_bat1(common_be16_get(header_data.m_size_mb))
 {
   common_event_init(&m_flush_trigger);
   common_flag_init(&m_flush_running, true);
@@ -191,7 +191,7 @@ GCMemcardDirectory::GCMemcardDirectory(std::string directory, ExpansionInterface
   common_file_search_one(directory.c_str(), ".gci", false, &filenames);
 
   // leave about 10% of free space on the card if possible
-  const int total_blocks = Memcard::MbitToFreeBlocks(m_hdr.m_data.m_size_mb);
+  const int total_blocks = Memcard::MbitToFreeBlocks(common_be16_get(m_hdr.m_data.m_size_mb));
   const int reserved_blocks = total_blocks / 10;
 
   // the files for the current game, which we should definitely load, then the files for other
@@ -232,8 +232,8 @@ GCMemcardDirectory::GCMemcardDirectory(std::string directory, ExpansionInterface
       }
 
       // leave some free blocks for new saves that might be created
-      const int free_blocks = m_bat1.m_free_blocks;
-      const int gci_blocks = gci.m_gci_header.m_block_count;
+      const int free_blocks = common_be16_get(m_bat1.m_free_blocks);
+      const int gci_blocks = common_be16_get(gci.m_gci_header.m_block_count);
       if (free_blocks - gci_blocks < reserved_blocks)
         continue;
 
@@ -478,7 +478,7 @@ inline void GCMemcardDirectory::SyncSaves()
 {
   Memcard::Directory* current = &m_dir2;
 
-  if (m_dir1.m_update_counter > m_dir2.m_update_counter)
+  if ((s16)common_be16_get(m_dir1.m_update_counter) > (s16)common_be16_get(m_dir2.m_update_counter))
   {
     current = &m_dir1;
   }
@@ -503,8 +503,8 @@ inline void GCMemcardDirectory::SyncSaves()
         m_saves[i].m_dirty = true;
         const u32 gamecode = common_read_be32(m_saves[i].m_gci_header.m_gamecode);
         const u32 new_gamecode = common_read_be32(current->m_dir_entries[i].m_gamecode);
-        const u32 old_start = m_saves[i].m_gci_header.m_first_block;
-        const u32 new_start = current->m_dir_entries[i].m_first_block;
+        const u32 old_start = common_be16_get(m_saves[i].m_gci_header.m_first_block);
+        const u32 new_start = common_be16_get(current->m_dir_entries[i].m_first_block);
 
         if ((gamecode != 0xFFFFFFFF) && (gamecode != new_gamecode))
         {
@@ -604,13 +604,13 @@ s32 GCMemcardDirectory::DirectoryWrite(u32 dest_address, u32 length, const u8* s
 bool GCMemcardDirectory::SetUsedBlocks(int save_index)
 {
   Memcard::BlockAlloc* current_bat;
-  if (m_bat2.m_update_counter > m_bat1.m_update_counter)
+  if ((s16)common_be16_get(m_bat2.m_update_counter) > (s16)common_be16_get(m_bat1.m_update_counter))
     current_bat = &m_bat2;
   else
     current_bat = &m_bat1;
 
   Memcard::GCIFile& save = m_saves[save_index];
-  u16 block = save.m_gci_header.m_first_block;
+  u16 block = common_be16_get(save.m_gci_header.m_first_block);
   save.m_num_used_blocks = 0;
   while (block != 0xFFFF)
   {
@@ -628,7 +628,7 @@ bool GCMemcardDirectory::SetUsedBlocks(int save_index)
     }
   }
 
-  const u16 num_blocks = save.m_gci_header.m_block_count;
+  const u16 num_blocks = common_be16_get(save.m_gci_header.m_block_count);
   const u16 blocks_from_bat = save.m_num_used_blocks;
   if (blocks_from_bat != num_blocks)
   {

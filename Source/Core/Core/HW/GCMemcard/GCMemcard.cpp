@@ -217,28 +217,32 @@ GCMemcardErrorCode GCMemcard::Open(const std::string& filename)
     if (!dir_block_0_valid)
     {
       m_directory_blocks[0] = m_directory_blocks[1];
-      m_directory_blocks[0].m_update_counter = m_directory_blocks[0].m_update_counter + 1;
+      m_directory_blocks[0].m_update_counter =
+          common_be16_make(common_be16_get(m_directory_blocks[0].m_update_counter) + 1);
       m_directory_blocks[0].FixChecksums();
       dir_block_0_error_code = m_directory_blocks[0].CheckForErrors();
     }
     else if (!dir_block_1_valid)
     {
       m_directory_blocks[1] = m_directory_blocks[0];
-      m_directory_blocks[1].m_update_counter = m_directory_blocks[1].m_update_counter + 1;
+      m_directory_blocks[1].m_update_counter =
+          common_be16_make(common_be16_get(m_directory_blocks[1].m_update_counter) + 1);
       m_directory_blocks[1].FixChecksums();
       dir_block_1_error_code = m_directory_blocks[1].CheckForErrors();
     }
     else if (!bat_block_0_valid)
     {
       m_bat_blocks[0] = m_bat_blocks[1];
-      m_bat_blocks[0].m_update_counter = m_bat_blocks[0].m_update_counter + 1;
+      m_bat_blocks[0].m_update_counter =
+          common_be16_make(common_be16_get(m_bat_blocks[0].m_update_counter) + 1);
       m_bat_blocks[0].FixChecksums();
       bat_block_0_error_code = m_bat_blocks[0].CheckForErrors(card_size_mbits);
     }
     else if (!bat_block_1_valid)
     {
       m_bat_blocks[1] = m_bat_blocks[0];
-      m_bat_blocks[1].m_update_counter = m_bat_blocks[1].m_update_counter + 1;
+      m_bat_blocks[1].m_update_counter =
+          common_be16_make(common_be16_get(m_bat_blocks[1].m_update_counter) + 1);
       m_bat_blocks[1].FixChecksums();
       bat_block_1_error_code = m_bat_blocks[1].CheckForErrors(card_size_mbits);
     }
@@ -261,12 +265,14 @@ GCMemcardErrorCode GCMemcard::Open(const std::string& filename)
   // one, even if that results in a corrupted memory
   // TODO: We could try to be smarter about this to rescue seemingly-corrupted cards.
 
-  if (m_directory_blocks[0].m_update_counter >= m_directory_blocks[1].m_update_counter)
+  if ((s16)common_be16_get(m_directory_blocks[0].m_update_counter) >=
+      (s16)common_be16_get(m_directory_blocks[1].m_update_counter))
     m_active_directory = 0;
   else
     m_active_directory = 1;
 
-  if (m_bat_blocks[0].m_update_counter >= m_bat_blocks[1].m_update_counter)
+  if ((s16)common_be16_get(m_bat_blocks[0].m_update_counter) >=
+      (s16)common_be16_get(m_bat_blocks[1].m_update_counter))
     m_active_bat = 0;
   else
     m_active_bat = 1;
@@ -323,7 +329,7 @@ u16 GCMemcard::DEntry_FirstBlock(u8 index) const
   if (!m_valid || index >= DIRLEN)
     return 0xFFFF;
 
-  const u16 block = GetActiveDirectory().m_dir_entries[index].m_first_block;
+  const u16 block = common_be16_get(GetActiveDirectory().m_dir_entries[index].m_first_block);
   if (block > (u16)m_size_blocks)
     return 0xFFFF;
   return block;
@@ -334,7 +340,7 @@ u16 GCMemcard::DEntry_BlockCount(u8 index) const
   if (!m_valid || index >= DIRLEN)
     return 0xFFFF;
 
-  const u16 blocks = GetActiveDirectory().m_dir_entries[index].m_block_count;
+  const u16 blocks = common_be16_get(GetActiveDirectory().m_dir_entries[index].m_block_count);
   if (blocks > (u16)m_size_blocks)
     return 0xFFFF;
   return blocks;
@@ -343,8 +349,8 @@ u16 GCMemcard::DEntry_BlockCount(u8 index) const
 BlockAlloc::BlockAlloc(u16 size_mbits)
 {
   memset(this, 0, BLOCK_SIZE);
-  m_free_blocks = MbitToFreeBlocks(size_mbits);
-  m_last_allocated_block = 4;
+  m_free_blocks = common_be16_make(MbitToFreeBlocks(size_mbits));
+  m_last_allocated_block = common_be16_make(4);
   FixChecksums();
 }
 
@@ -354,7 +360,7 @@ u16 BlockAlloc::GetNextBlock(u16 block) const
   if ((block < MC_FST_BLOCKS) || (block > 4091))
     return 0;
 
-  return m_map[block - MC_FST_BLOCKS];
+  return common_be16_get(m_map[block - MC_FST_BLOCKS]);
 }
 
 // Parameters and return value are expected as memory card block index,
@@ -369,18 +375,18 @@ void BlockAlloc::FixChecksums()
 
 u16 BlockAlloc::AssignBlocksContiguous(u16 length)
 {
-  const u16 starting = m_last_allocated_block + 1;
-  if (length > m_free_blocks)
+  const u16 starting = common_be16_get(m_last_allocated_block) + 1;
+  if (length > common_be16_get(m_free_blocks))
     return 0xFFFF;
   u16 current = starting;
   while ((current - starting + 1) < length)
   {
-    m_map[current - 5] = current + 1;
+    m_map[current - 5] = common_be16_make(current + 1);
     current++;
   }
-  m_map[current - 5] = 0xFFFF;
-  m_last_allocated_block = current;
-  m_free_blocks = m_free_blocks - length;
+  m_map[current - 5] = common_be16_make(0xFFFF);
+  m_last_allocated_block = common_be16_make(current);
+  m_free_blocks = common_be16_make(common_be16_get(m_free_blocks) - length);
   FixChecksums();
   return starting;
 }
@@ -415,18 +421,18 @@ GCMemcardErrorCode BlockAlloc::CheckForErrors(u16 size_mbits) const
     u16 blocks_in_use = 0;
     for (size_t i = 0; i < total_available_blocks; ++i)
     {
-      if (m_map[i] != 0)
+      if (common_be16_get(m_map[i]) != 0)
         ++blocks_in_use;
     }
     const u16 free_blocks = total_available_blocks - blocks_in_use;
 
-    if (free_blocks != m_free_blocks)
+    if (free_blocks != common_be16_get(m_free_blocks))
       error_code.Set(GCMemcardValidityIssues::FREE_BLOCK_MISMATCH);
 
     // remaining blocks map to nothing on hardware and must be empty
     for (size_t i = total_available_blocks; i < ARRAY_SIZE(m_map); ++i)
     {
-      if (m_map[i] != 0)
+      if (common_be16_get(m_map[i]) != 0)
       {
         error_code.Set(GCMemcardValidityIssues::DATA_IN_UNUSED_AREA);
         break;
@@ -671,11 +677,11 @@ void InitializeHeaderData(HeaderData* data, const CardFlashId& flash_id, u16 siz
   // Nintendo format algorithm.
   // Constants are fixed by the GC SDK
   // Changing the constants will break memory card support
-  data->m_size_mb = size_mbits;
-  data->m_encoding = shift_jis ? 1 : 0;
+  data->m_size_mb = common_be16_make(size_mbits);
+  data->m_encoding = common_be16_make(shift_jis ? 1 : 0);
   {
     /* The header is packed: the time is unaligned, so it is copied in, not assigned */
-    const Common::BigEndianValue<u64> format_time_be(format_time);
+    const common_be64_t format_time_be = common_be64_make(format_time);
     std::memcpy(&data->m_format_time, &format_time_be, sizeof(format_time_be));
   }
   u64 rand = format_time;
@@ -687,11 +693,11 @@ void InitializeHeaderData(HeaderData* data, const CardFlashId& flash_id, u16 siz
     rand &= (u64)0x0000000000007fffULL;
   }
   data->m_sram_bias = rtc_bias;
-  data->m_sram_language = sram_language;
+  data->m_sram_language = common_be32_make(sram_language);
   // TODO: determine the purpose of m_dtv_status
   // 1 works for slot A, 0 works for both slot A and slot B
   data->m_dtv_status = 0;
-  data->m_device_id = 0;
+  data->m_device_id = common_be16_make(0);
 }
 
 bool operator==(const HeaderData& lhs, const HeaderData& rhs)
@@ -767,7 +773,7 @@ GCMemcardErrorCode Header::CheckForErrors(u16 card_size_mbits) const
   GCMemcardErrorCode error_code;
 
   // total card size should match card size in header
-  if (m_data.m_size_mb != card_size_mbits)
+  if (common_be16_get(m_data.m_size_mb) != card_size_mbits)
     error_code.Set(GCMemcardValidityIssues::MISMATCHED_CARD_SIZE);
 
   // unused areas, should always be filled with 0xFF
@@ -788,13 +794,13 @@ GCMemcardErrorCode Header::CheckForErrors(u16 card_size_mbits) const
 
 bool Header::IsShiftJIS() const
 {
-  return m_data.m_encoding != 0;
+  return common_be16_get(m_data.m_encoding) != 0;
 }
 
 Directory::Directory()
 {
   memset(reinterpret_cast<u8*>(this), 0xFF, BLOCK_SIZE);
-  m_update_counter = 0;
+  m_update_counter = common_be16_make(0);
   m_checksum = common_swap16(0xF003);
   m_checksum_inv = 0;
 }
@@ -859,8 +865,8 @@ GCMemcardErrorCode Directory::CheckForErrorsWithBat(const BlockAlloc& bat) const
 
     // check if we end up with the same number of blocks when traversing through the BAT using the
     // given first block
-    const u16 dir_number_of_blocks = entry.m_block_count;
-    const u16 dir_first_block = entry.m_first_block;
+    const u16 dir_number_of_blocks = common_be16_get(entry.m_block_count);
+    const u16 dir_first_block = common_be16_get(entry.m_first_block);
     bool bat_block_count_matches = false;
     {
       u16 remaining_blocks = dir_number_of_blocks;

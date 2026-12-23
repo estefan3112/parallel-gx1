@@ -59,9 +59,9 @@ struct SerializedFstEntry
   /// File name
   char name[12]{};
   /// File owner user ID
-  Common::BigEndianValue<Uid> uid{};
+  common_be32_t uid{};
   /// File owner group ID
-  Common::BigEndianValue<Gid> gid{};
+  common_be16_t gid{};
   /// Is this a file or a directory?
   bool is_file = false;
   /// File access modes
@@ -69,18 +69,26 @@ struct SerializedFstEntry
   /// File attribute
   FileAttribute attribute{};
   /// Unknown property
-  Common::BigEndianValue<u32> x3{};
+  common_be32_t x3{};
   /// Number of children
-  Common::BigEndianValue<u32> num_children{};
+  common_be32_t num_children{};
 };
 static_assert(std::is_standard_layout<SerializedFstEntry>());
 static_assert(sizeof(SerializedFstEntry) == 0x20);
 
-template <typename D, typename S>
-static void CopyMetadataFields(D* dst, const S& src)
+static void ReadMetadataFields(Metadata* dst, const SerializedFstEntry& src)
 {
-  dst->uid = src.uid;
-  dst->gid = src.gid;
+  dst->uid = common_be32_get(src.uid);
+  dst->gid = common_be16_get(src.gid);
+  dst->is_file = src.is_file;
+  dst->modes = src.modes;
+  dst->attribute = src.attribute;
+}
+
+static void WriteMetadataFields(SerializedFstEntry* dst, const Metadata& src)
+{
+  dst->uid = common_be32_make(src.uid);
+  dst->gid = common_be16_make(src.gid);
   dst->is_file = src.is_file;
   dst->modes = src.modes;
   dst->attribute = src.attribute;
@@ -269,8 +277,9 @@ void FileSystem::LoadFst()
       return false;
 
     SetFstName(result->name, entry.name, strnlen(entry.name, ARRAY_SIZE(entry.name)));
-    CopyMetadataFields(&result->data, entry);
-    for (size_t i = 0; i < entry.num_children; ++i)
+    ReadMetadataFields(&result->data, entry);
+    const u32 num_children = common_be32_get(entry.num_children);
+    for (size_t i = 0; i < num_children; ++i)
     {
       // The child is parsed into place; the parent's array may move while it is
       FstEntry* const child = AddFstChild(result);
@@ -315,8 +324,8 @@ void FileSystem::SaveFst()
                                                     const FstEntry& entry) -> void {
     SerializedFstEntry& serialized = to_write[written++];
     serialized.SetName(entry.name);
-    CopyMetadataFields(&serialized, entry.data);
-    serialized.num_children = entry.child_count;
+    WriteMetadataFields(&serialized, entry.data);
+    serialized.num_children = common_be32_make(entry.child_count);
     for (u32 i = 0; i < entry.child_count; i++)
       collect(collect, entry.children[i]);
   };

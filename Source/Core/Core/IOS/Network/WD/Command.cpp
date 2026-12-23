@@ -71,12 +71,12 @@ NetWDCommandDevice::NetWDCommandDevice(EmulationKernel& ios, const char* device_
 
   // TODO: Set the version string here. This is exposed to the PPC.
   m_info.mac = Net::GetMACAddress();
-  m_info.enabled_channels = 0xfffe;
-  m_info.channel = SelectWifiChannel(m_info.enabled_channels, 0);
+  m_info.enabled_channels = common_be16_make(0xfffe);
+  m_info.channel = SelectWifiChannel(common_be16_get(m_info.enabled_channels), 0);
   // The country code is supposed to be null terminated as it is logged with printf in WD.
   std::strncpy(m_info.country_code, "US", sizeof(m_info.country_code));
-  m_info.nitro_allowed_channels =
-      MakeNitroAllowedChannelMask(m_info.enabled_channels, m_nitro_enabled_channels);
+  m_info.nitro_allowed_channels = common_be16_make(MakeNitroAllowedChannelMask(
+      common_be16_get(m_info.enabled_channels), m_nitro_enabled_channels));
   m_info.initialised = true;
 }
 
@@ -268,7 +268,7 @@ IPCReply NetWDCommandDevice::SetLinkState(const IOCtlVRequest& request)
       return IPCReply(u32(ResultCode::UnavailableCommand));
 
     const auto target_status = GetTargetStatusForMode(m_mode);
-    if (m_status != target_status && m_info.enabled_channels == 0)
+    if (m_status != target_status && common_be16_get(m_info.enabled_channels) == 0)
       return IPCReply(u32(ResultCode::UnavailableCommand));
 
     INFO_LOG(IOS_NET, "WD_SetLinkState: setting target status to %u",

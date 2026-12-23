@@ -69,7 +69,7 @@ struct CardIdentifier
   // There are even some duplicates between the two tables.
   u8 table_index;
 
-  Common::BigEndianValue<u16> card_index;
+  common_be16_t card_index;
 };
 #pragma pack(pop)
 
@@ -194,7 +194,7 @@ bool LoadCardDeckFromFile(CardIdentifier* deck, std::size_t* count)
         ERROR_LOG(SERIALINTERFACE_CARD, "LoadCardDeckFromFile: Invalid \"index\" field.");
         continue;
       }
-      card_id.card_index = card_index;
+      card_id.card_index = common_be16_make(card_index);
       for (u8 i = 0; i < quantity; i++)
       {
         if (*count == MAX_DECK_CARDS)

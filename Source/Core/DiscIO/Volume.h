@@ -67,7 +67,8 @@ public:
     T temp;
     if (!Read(offset, sizeof(T), reinterpret_cast<u8*>(&temp), partition))
       return false;
-    *out = Common::FromBigEndian(temp);
+    common_swap_bytes(&temp, sizeof(T));
+    *out = temp;
     return true;
   }
   bool ReadSwappedAndShifted(u64 offset, const Partition& partition, u64* out) const

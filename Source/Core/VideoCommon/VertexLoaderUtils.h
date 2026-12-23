@@ -29,7 +29,8 @@ DOLPHIN_FORCE_INLINE T DataPeek(int _uOffset, const u8* bufp = g_video_buffer_re
 {
   T result;
   std::memcpy(&result, &bufp[_uOffset], sizeof(T));
-  return Common::FromBigEndian(result);
+  common_swap_bytes(&result, sizeof(T));
+  return result;
 }
 
 template <typename T>

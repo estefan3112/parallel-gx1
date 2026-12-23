@@ -51,14 +51,13 @@ void Pos_ReadIndex(VertexLoader* loader)
 
   const auto index = DataRead<I>();
   loader->m_vertexSkip = index == std::numeric_limits<I>::max();
-  const auto data =
-      reinterpret_cast<const T*>(VertexLoaderManager::cached_arraybases[u8(CPArray::Position)] +
-                                 (index * g_main_cp_state.array_strides[u8(CPArray::Position)]));
+  const u8* const data = VertexLoaderManager::cached_arraybases[u8(CPArray::Position)] +
+                         (index * g_main_cp_state.array_strides[u8(CPArray::Position)]);
   const auto scale = loader->m_posScale;
 
   for (int i = 0; i < N; ++i)
   {
-    const float value = PosScale(Common::FromBigEndian(data[i]), scale);
+    const float value = PosScale(DataPeek<T>(i * sizeof(T), data), scale);
     if (loader->m_remaining < 3 && !loader->m_vertexSkip)
       VertexLoaderManager::position_cache[loader->m_remaining][i] = value;
     DataWrite(value);

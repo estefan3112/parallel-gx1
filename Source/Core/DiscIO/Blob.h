@@ -102,7 +102,8 @@ public:
     T temp;
     if (!Read(offset, sizeof(T), reinterpret_cast<u8*>(&temp)))
       return false;
-    *out = Common::FromBigEndian(temp);
+    common_swap_bytes(&temp, sizeof(T));
+    *out = temp;
     return true;
   }
 

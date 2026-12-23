@@ -180,7 +180,7 @@ int ISIDevice::CreateStatusResponse(u32 si_device_id, u8* buffer)
 {
   constexpr int RESPONSE_LENGTH = 3;
 
-  Common::BigEndianValue<u32> id(si_device_id);
+  const u32 id = common_swap32(si_device_id);
   std::memcpy(buffer, &id, RESPONSE_LENGTH);
   return RESPONSE_LENGTH;
 }

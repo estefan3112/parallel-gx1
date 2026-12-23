@@ -21,8 +21,8 @@ void ApplyMemoryPatch(u8* value, size_t size, const u32 address, bool store_exis
 template <typename T>
 void ApplyMemoryPatch(T value, const u32 address)
 {
-  Common::BigEndianValue<T> big_endian{value};
-  ApplyMemoryPatch(reinterpret_cast<u8*>(&big_endian), sizeof(T), address);
+  common_swap_bytes(&value, sizeof(T));
+  ApplyMemoryPatch(reinterpret_cast<u8*>(&value), sizeof(T), address);
 }
 
 namespace PatchEngine

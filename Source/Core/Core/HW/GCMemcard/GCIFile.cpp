@@ -53,7 +53,7 @@ bool GCIFile::LoadSaveBlocks(GCMBlock* pool)
     return false;
 
   INFO_LOG(EXPANSIONINTERFACE, "Reading savedata from disk for %s", m_filename);
-  const u16 num_blocks = m_gci_header.m_block_count;
+  const u16 num_blocks = common_be16_get(m_gci_header.m_block_count);
 
   const u32 size = num_blocks * BLOCK_SIZE;
   const u64 file_size = rfile_size(save_file);
@@ -89,7 +89,7 @@ bool GCIFile::LoadSaveBlocks(GCMBlock* pool)
 
 void GCIFile::EraseSaveBlocks(GCMBlock* pool)
 {
-  const u16 num_blocks = m_gci_header.m_block_count;
+  const u16 num_blocks = common_be16_get(m_gci_header.m_block_count);
   for (u32 i = 0; i < num_blocks; i++)
   {
     GCMBlock* const block = SaveBlock(pool, i);

@@ -1793,7 +1793,11 @@ void ZeldaAudioRenderer::DownloadPCMSamplesFromARAM(s16* dst, VPB* vpb, u16 requ
     else
     {
       for (u16 i = 0; i < samples_to_download; ++i)
-        *dst++ = Common::FromBigEndian<T>(*src_ptr++) << (16 - 8 * sizeof(T));
+      {
+        T sample = *src_ptr++;
+        common_swap_bytes(&sample, sizeof(T));
+        *dst++ = sample << (16 - 8 * sizeof(T));
+      }
     }
 
     vpb->SetRemainingLength(vpb->GetRemainingLength() - samples_to_download);

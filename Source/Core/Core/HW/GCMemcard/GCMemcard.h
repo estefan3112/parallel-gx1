@@ -157,25 +157,25 @@ struct HeaderData
   u8 m_serial[12];
 
   // 8 bytes at 0x000c: Time of format (OSTime value)
-  Common::BigEndianValue<u64> m_format_time;
+  common_be64_t m_format_time;
 
   // 4 bytes at 0x0014; SRAM bias at time of format
   u32 m_sram_bias;
 
   // 4 bytes at 0x0018: SRAM language
-  Common::BigEndianValue<u32> m_sram_language;
+  common_be32_t m_sram_language;
 
   // 4 bytes at 0x001c: VI DTV status register value (u16 from 0xCC00206E)
   u32 m_dtv_status;
 
   // 2 bytes at 0x0020: 0 if formatted in slot A, 1 if formatted in slot B
-  Common::BigEndianValue<u16> m_device_id;
+  common_be16_t m_device_id;
 
   // 2 bytes at 0x0022: Size of memcard in Mbits
-  Common::BigEndianValue<u16> m_size_mb;
+  common_be16_t m_size_mb;
 
   // 2 bytes at 0x0024: Encoding (Windows-1252 or Shift JIS)
-  Common::BigEndianValue<u16> m_encoding;
+  common_be16_t m_encoding;
 };
 static_assert(std::is_trivially_copyable_v<HeaderData>);
 
@@ -256,10 +256,10 @@ struct DEntry
   u8 m_filename[DENTRY_STRLEN];
 
   // 4 bytes at 0x28: Time of file's last modification in seconds since 12am, January 1st, 2000
-  Common::BigEndianValue<u32> m_modification_time;
+  common_be32_t m_modification_time;
 
   // 4 bytes at 0x2c: image data offset
-  Common::BigEndianValue<u32> m_image_offset;
+  common_be32_t m_image_offset;
 
   // 2 bytes at 0x30: icon gfx format (2bits per icon)
   //      Bits    Description
@@ -267,7 +267,7 @@ struct DEntry
   //      01      CI8 with a shared color palette after the last frame
   //      10      RGB5A3
   //      11      CI8 with a unique color palette after itself
-  Common::BigEndianValue<u16> m_icon_format;
+  common_be16_t m_icon_format;
 
   // 2 bytes at 0x32: Animation speed (2bits per icon)
   //      Bits    Description
@@ -275,7 +275,7 @@ struct DEntry
   //      01      Icon lasts for 4 frames
   //      10      Icon lasts for 8 frames
   //      11      Icon lasts for 12 frames
-  Common::BigEndianValue<u16> m_animation_speed;
+  common_be16_t m_animation_speed;
 
   // 1 byte at 0x34: File-permissions
   //      Bit Permission  Description
@@ -288,16 +288,16 @@ struct DEntry
   u8 m_copy_counter;
 
   // 2 bytes at 0x36: Block number of first block of file (0 == offset 0)
-  Common::BigEndianValue<u16> m_first_block;
+  common_be16_t m_first_block;
 
   // 2 bytes at 0x38: File-length (number of blocks in file)
-  Common::BigEndianValue<u16> m_block_count;
+  common_be16_t m_block_count;
 
   // 2 bytes at 0x3a: Reserved/unused (always 0xffff, has no effect)
   u8 m_unused_2[2];
 
   // 4 bytes at 0x3c: Address of the two comments within the file data
-  Common::BigEndianValue<u32> m_comments_address;
+  common_be32_t m_comments_address;
 };
 static_assert(sizeof(DEntry) == DENTRY_SIZE);
 static_assert(std::is_trivially_copyable_v<DEntry>);
@@ -313,7 +313,7 @@ struct Directory
   u8 m_padding[0x3a];
 
   // 2 bytes at 0x1ffa: Update Counter
-  Common::BigEndianValue<s16> m_update_counter;
+  common_be16_t m_update_counter;
 
   // 2 bytes at 0x1ffc: Additive Checksum
   u16 m_checksum;
@@ -347,16 +347,16 @@ struct BlockAlloc
   u16 m_checksum_inv;
 
   // 2 bytes at 0x0004: Update Counter
-  Common::BigEndianValue<s16> m_update_counter;
+  common_be16_t m_update_counter;
 
   // 2 bytes at 0x0006: Free Blocks
-  Common::BigEndianValue<u16> m_free_blocks;
+  common_be16_t m_free_blocks;
 
   // 2 bytes at 0x0008: Last allocated Block
-  Common::BigEndianValue<u16> m_last_allocated_block;
+  common_be16_t m_last_allocated_block;
 
   // 0x1ff8 bytes at 0x000a: Map of allocated Blocks
-  Common::BigEndianValue<u16> m_map[BAT_SIZE];
+  common_be16_t m_map[BAT_SIZE];
 
   explicit BlockAlloc(u16 size_mbits = MBIT_SIZE_MEMORY_CARD_2043);
 

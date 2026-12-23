@@ -593,7 +593,8 @@ common_ipv4_port_t IPRedirection::Apply(common_ipv4_port_t subject) const
           ((common_ipv4_port_ip_value(&subject) - common_ipv4_port_ip_value(&original.first)) %
            ip_count));
 
-  subject.ip_address = std::bit_cast<common_ip_address_t>(Common::BigEndianValue{result_ip});
+  const u32 result_ip_be = common_swap32(result_ip);
+  std::memcpy(&subject.ip_address, &result_ip_be, sizeof(subject.ip_address));
 
   const auto replacement_first_port_u16 = common_ipv4_port_value(&replacement.first);
   const auto port_count =
@@ -607,7 +608,7 @@ common_ipv4_port_t IPRedirection::Apply(common_ipv4_port_t subject) const
         u16(replacement_first_port_u16 +
             ((common_ipv4_port_value(&subject) - common_ipv4_port_value(&original.first)) %
              port_count));
-    subject.port = std::bit_cast<u16>(Common::BigEndianValue{result_port_u16});
+    subject.port = common_swap16(result_port_u16);
   }
 
   return subject;

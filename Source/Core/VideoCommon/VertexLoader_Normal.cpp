@@ -6,6 +6,7 @@
 #include <type_traits>
 
 #include "Common/CommonTypes.h"
+#include "Common/Inline.h"
 
 #include "VideoCommon/VertexLoader.h"
 #include "VideoCommon/VertexLoaderManager.h"
@@ -32,14 +33,14 @@ constexpr float FracAdjust(float val)
 }
 
 template <typename T, u32 N, u32 Offset>
-void ReadIndirect(VertexLoader* loader, const T* data)
+DOLPHIN_FORCE_INLINE void ReadIndirect(VertexLoader* loader, const u8* data)
 {
   static_assert(3 == N || 9 == N, "N is only sane as 3 or 9!");
   static_assert(!(Offset != 0 && 9 == N), "N == 9 only makes sense if offset == 0");
 
   for (u32 i = Offset; i < N + Offset; ++i)
   {
-    const float value = FracAdjust(Common::FromBigEndian(data[i]));
+    const float value = FracAdjust(DataPeek<T>(i * sizeof(T), data));
     if (loader->m_remaining == 0)
     {
       if (i < 3)
@@ -56,8 +57,7 @@ void ReadIndirect(VertexLoader* loader, const T* data)
 template <typename T, u32 N>
 void Normal_ReadDirect(VertexLoader* loader)
 {
-  const auto source = reinterpret_cast<const T*>(DataGetPosition());
-  ReadIndirect<T, N * 3, 0>(loader, source);
+  ReadIndirect<T, N * 3, 0>(loader, DataGetPosition());
   DataSkip<N * 3 * sizeof(T)>();
 }
 
@@ -67,9 +67,8 @@ void Normal_ReadIndex_Offset(VertexLoader* loader)
   static_assert(std::is_unsigned_v<I>, "Only unsigned I is sane!");
 
   const auto index = DataRead<I>();
-  const auto data =
-      reinterpret_cast<const T*>(VertexLoaderManager::cached_arraybases[u8(CPArray::Normal)] +
-                                 (index * g_main_cp_state.array_strides[u8(CPArray::Normal)]));
+  const u8* const data = VertexLoaderManager::cached_arraybases[u8(CPArray::Normal)] +
+                         (index * g_main_cp_state.array_strides[u8(CPArray::Normal)]);
   ReadIndirect<T, N * 3, Offset * 3>(loader, data);
 }
 

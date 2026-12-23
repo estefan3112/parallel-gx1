@@ -558,8 +558,8 @@ s32 FSCore::Seek(u64 fd, u32 offset, FS::SeekMode mode, Ticks ticks)
 #pragma pack(push, 1)
 struct ISFSParams
 {
-  Common::BigEndianValue<Uid> uid;
-  Common::BigEndianValue<Gid> gid;
+  common_be32_t uid;
+  common_be16_t gid;
   char path[64];
   Modes modes;
   FileAttribute attribute;
@@ -567,19 +567,19 @@ struct ISFSParams
 
 struct ISFSNandStats
 {
-  Common::BigEndianValue<u32> cluster_size;
-  Common::BigEndianValue<u32> free_clusters;
-  Common::BigEndianValue<u32> used_clusters;
-  Common::BigEndianValue<u32> bad_clusters;
-  Common::BigEndianValue<u32> reserved_clusters;
-  Common::BigEndianValue<u32> free_inodes;
-  Common::BigEndianValue<u32> used_inodes;
+  common_be32_t cluster_size;
+  common_be32_t free_clusters;
+  common_be32_t used_clusters;
+  common_be32_t bad_clusters;
+  common_be32_t reserved_clusters;
+  common_be32_t free_inodes;
+  common_be32_t used_inodes;
 };
 
 struct ISFSFileStats
 {
-  Common::BigEndianValue<u32> size;
-  Common::BigEndianValue<u32> seek_position;
+  common_be32_t size;
+  common_be32_t seek_position;
 };
 #pragma pack(pop)
 
@@ -669,13 +669,13 @@ IPCReply FSDevice::GetStats(const Handle& handle, const IOCtlRequest& request)
   auto& memory = system.GetMemory();
 
   ISFSNandStats out;
-  out.cluster_size = stats.cluster_size;
-  out.free_clusters = stats.free_clusters;
-  out.used_clusters = stats.used_clusters;
-  out.bad_clusters = stats.bad_clusters;
-  out.reserved_clusters = stats.reserved_clusters;
-  out.free_inodes = stats.free_inodes;
-  out.used_inodes = stats.used_inodes;
+  out.cluster_size = common_be32_make(stats.cluster_size);
+  out.free_clusters = common_be32_make(stats.free_clusters);
+  out.used_clusters = common_be32_make(stats.used_clusters);
+  out.bad_clusters = common_be32_make(stats.bad_clusters);
+  out.reserved_clusters = common_be32_make(stats.reserved_clusters);
+  out.free_inodes = common_be32_make(stats.free_inodes);
+  out.used_inodes = common_be32_make(stats.used_inodes);
   mem_copy_to_emu(&memory, request.buffer_out, &out, sizeof(out));
   return IPCReply(IPC_SUCCESS);
 }
@@ -759,8 +759,9 @@ IPCReply FSDevice::SetAttribute(const Handle& handle, const IOCtlRequest& reques
   if (!GetParams(GetSystem().GetMemory(), request, &params))
     return GetFSReply(ConvertResult(ResultCode::Invalid));
 
-  const ResultCode result = m_ios.GetFS()->SetMetadata(
-      handle.uid, params.path, params.uid, params.gid, params.attribute, params.modes);
+  const ResultCode result =
+      m_ios.GetFS()->SetMetadata(handle.uid, params.path, common_be32_get(params.uid),
+                                 common_be16_get(params.gid), params.attribute, params.modes);
   LogResult(result, "SetMetadata(%s)", params.path);
   return GetReplyForSuperblockOperation(m_ios.GetVersion(), result);
 }
@@ -786,8 +787,8 @@ IPCReply FSDevice::GetAttribute(const Handle& handle, const IOCtlRequest& reques
   // the struct at all, which means uninitialised bytes from the stack are returned.
   // For the sake of determinism, let's just zero initialise the struct.
   ISFSParams out{};
-  out.uid = metadata.uid;
-  out.gid = metadata.gid;
+  out.uid = common_be32_make(metadata.uid);
+  out.gid = common_be16_make(metadata.gid);
   out.attribute = metadata.attribute;
   out.modes = metadata.modes;
   mem_copy_to_emu(&memory, request.buffer_out, &out, sizeof(out));
@@ -896,8 +897,8 @@ IPCReply FSDevice::GetFileStats(const Handle& handle, const IOCtlRequest& reques
     auto& memory = system.GetMemory();
 
     ISFSFileStats out;
-    out.size = status.size;
-    out.seek_position = status.offset;
+    out.size = common_be32_make(status.size);
+    out.seek_position = common_be32_make(status.offset);
     mem_copy_to_emu(&memory, request.buffer_out, &out, sizeof(out));
     return IPC_SUCCESS;
   });
