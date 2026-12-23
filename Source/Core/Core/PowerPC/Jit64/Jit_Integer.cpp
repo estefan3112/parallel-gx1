@@ -2186,7 +2186,7 @@ void Jit64::negx(UGeckoInstruction inst)
       GenerateOverflow();
   }
   if (inst.Rc)
-    ComputeRC(d, false);
+    ComputeRC(d);  // the flags of NEG are no good for 0x80000000, whose negation overflows
 }
 
 void Jit64::srwx(UGeckoInstruction inst)
