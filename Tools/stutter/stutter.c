@@ -22,6 +22,10 @@
  *    --state-frame N             where (the last boot run)
  *    --state-new N               or where the N-th new picture came
  *    --ram FILE                  write main RAM to FILE at the end
+ *    --upscaler WxH              stand in for a temporal upscaler asking for
+ *                                pictures of WxH (output twice that): with
+ *                                --check, each picture's inputs are checked
+ *                                and summed up ("upscaler ..." lines)
  *
  * With the stats core (make STATS=1), the counters
  * (Source/Core/VideoCommon/StutterStats.h) are read after boot and at the
@@ -205,7 +209,9 @@ static void print_probe(const unsigned char *px, unsigned w, unsigned h, size_t 
          top[b], bottom[r], bottom[1], bottom[b]);
 }
 
-static void check_image(const struct retro_vulkan_image *img, unsigned w, unsigned h)
+/* w x h of an image (4 bytes a texel) in layout, read back: free() it */
+static unsigned char *read_image(VkImage image, VkImageLayout layout, VkImageAspectFlags aspect,
+      unsigned w, unsigned h)
 {
    PFN_vkGetDeviceProcAddr vgdpa = (PFN_vkGetDeviceProcAddr)gipa(inst, "vkGetDeviceProcAddr");
    PFN_vkGetPhysicalDeviceMemoryProperties p_props =
@@ -230,6 +236,7 @@ static void check_image(const struct retro_vulkan_image *img, unsigned w, unsign
    VkCommandPool pool;
    VkCommandBuffer cb;
    void *px;
+   unsigned char *out;
    uint32_t i;
    const VkMemoryPropertyFlags want =
       VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
@@ -269,26 +276,28 @@ static void check_image(const struct retro_vulkan_image *img, unsigned w, unsign
    b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
    b.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
    b.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-   b.oldLayout = img->image_layout;
+   b.oldLayout = layout;
    b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
    b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
    b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-   b.image = img->create_info.image;
-   b.subresourceRange = img->create_info.subresourceRange;
+   b.image = image;
+   b.subresourceRange.aspectMask = aspect;
+   b.subresourceRange.levelCount = 1;
+   b.subresourceRange.layerCount = 1;
    p_vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
          0, 0, NULL, 0, NULL, 1, &b);
    memset(&copy, 0, sizeof(copy));
-   copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+   copy.imageSubresource.aspectMask = aspect;
    copy.imageSubresource.layerCount = 1;
    copy.imageExtent.width = w;
    copy.imageExtent.height = h;
    copy.imageExtent.depth = 1;
-   p_vkCmdCopyImageToBuffer(cb, img->create_info.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+   p_vkCmdCopyImageToBuffer(cb, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
          buf, 1, &copy);
    b.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
    b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
    b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-   b.newLayout = img->image_layout;
+   b.newLayout = layout;
    p_vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
          0, 0, NULL, 0, NULL, 1, &b);
    p_vkEndCommandBuffer(cb);
@@ -301,18 +310,171 @@ static void check_image(const struct retro_vulkan_image *img, unsigned w, unsign
    p_vkQueueWaitIdle(queue);
    lock_give();
 
+   out = (unsigned char *)malloc((size_t)bi.size);
    p_vkMapMemory(dev, mem, 0, bi.size, 0, &px);
-   printf("picture frame=%u corpus=%u size=%ux%u hash=%016llx\n", frame_no,
-         picture_corpus_frame((const unsigned char *)px, w, h, (size_t)w * 4), w, h,
-         hash_bytes((const unsigned char *)px, (size_t)w * h * 4));
-   if (probe)
-      print_probe((const unsigned char *)px, w, h, (size_t)w * 4,
-            img->create_info.format == VK_FORMAT_B8G8R8A8_UNORM ||
-                  img->create_info.format == VK_FORMAT_B8G8R8A8_SRGB);
+   if (out)
+      memcpy(out, px, (size_t)bi.size);
    p_vkUnmapMemory(dev, mem);
    p_vkDestroyCommandPool(dev, pool, NULL);
    p_vkDestroyBuffer(dev, buf, NULL);
    p_vkFreeMemory(dev, mem, NULL);
+   return out;
+}
+
+static void check_image(const struct retro_vulkan_image *img, unsigned w, unsigned h)
+{
+   unsigned char *px = read_image(img->create_info.image, img->image_layout,
+         VK_IMAGE_ASPECT_COLOR_BIT, w, h);
+   if (!px)
+      return;
+   printf("picture frame=%u corpus=%u size=%ux%u hash=%016llx\n", frame_no,
+         picture_corpus_frame(px, w, h, (size_t)w * 4), w, h, hash_bytes(px, (size_t)w * h * 4));
+   if (probe)
+      print_probe(px, w, h, (size_t)w * 4,
+            img->create_info.format == VK_FORMAT_B8G8R8A8_UNORM ||
+                  img->create_info.format == VK_FORMAT_B8G8R8A8_SRGB);
+   free(px);
+}
+
+/* The stand-in temporal upscaler (--upscaler) */
+
+static unsigned up_width, up_height;
+static struct retro_hw_upscaler_inputs up_inputs;
+static int up_has, up_calls;
+static unsigned up_pictures, up_with_inputs, up_resets;
+
+static bool up_get_request(void *h, struct retro_hw_upscaler_request *request)
+{
+   (void)h;
+   if (!up_width)
+      return false;
+   memset(request, 0, sizeof(*request));
+   request->output_width = up_width * 2;
+   request->output_height = up_height * 2;
+   request->render_width = up_width;
+   request->render_height = up_height;
+   request->min_render_width = up_width / 2;
+   request->min_render_height = up_height / 2;
+   request->max_render_width = up_width * 2;
+   request->max_render_height = up_height * 2;
+   request->mip_bias = -1.0f;
+   return true;
+}
+
+static void up_set_inputs(void *h, const struct retro_hw_upscaler_inputs *inputs)
+{
+   (void)h;
+   up_calls++;
+   up_has = inputs != NULL;
+   if (inputs)
+      up_inputs = *inputs;
+}
+
+static struct retro_hw_render_upscaler_interface up_iface = {
+   RETRO_HW_RENDER_UPSCALER_INTERFACE_VERSION, NULL, up_get_request, up_set_inputs
+};
+
+static float half_to_float(unsigned short h)
+{
+   const unsigned e = (h >> 10) & 31, m = h & 1023;
+   float f = e == 0 ? (float)m / 1024.0f / 16384.0f :
+         (1.0f + (float)m / 1024.0f) * (float)(1u << e) / 32768.0f;
+   if (e == 31)
+      f = 65504.0f;
+   return (h & 0x8000) ? -f : f;
+}
+
+/* The inputs handed over with a picture of w x h: the images' shapes, then
+ * the motion vectors' and depth's contents summed up */
+static void check_upscaler(unsigned w, unsigned h)
+{
+   const struct retro_hw_upscaler_image *mv = &up_inputs.motion_vectors;
+   const struct retro_hw_upscaler_image *d = &up_inputs.depth;
+   unsigned char *mpx, *dpx;
+   unsigned i, moving = 0;
+   float max_mv = 0.0f, dmin = 1e9f, dmax = -1e9f;
+   double sum_x = 0.0, sum_y = 0.0;
+   unsigned long long mh, dh;
+   VkImage image;
+
+   up_pictures++;
+   if (!up_calls)
+   {
+      printf("upscaler frame=%u FAIL no set_inputs before the picture\n", frame_no);
+      failed = 1;
+      return;
+   }
+   up_calls = 0;
+   if (!up_has)
+   {
+      printf("upscaler frame=%u none\n", frame_no);
+      return;
+   }
+   up_with_inputs++;
+   if (up_inputs.flags & RETRO_HW_UPSCALER_RESET)
+      up_resets++;
+   if (!mv->image || !d->image || !mv->view || !d->view || mv->width < w || mv->height < h ||
+         d->width < w || d->height < h || mv->format != VK_FORMAT_R16G16_SFLOAT ||
+         mv->state != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ||
+         d->state != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ||
+         up_inputs.jitter_x < -0.5f || up_inputs.jitter_x > 0.5f ||
+         up_inputs.jitter_y < -0.5f || up_inputs.jitter_y > 0.5f ||
+         up_inputs.mv_scale_x != 1.0f || up_inputs.mv_scale_y != 1.0f)
+   {
+      printf("upscaler frame=%u FAIL mv %ux%u fmt %u state %u depth %ux%u fmt %u state %u "
+            "jitter %f,%f\n", frame_no, mv->width, mv->height, mv->format, mv->state,
+            d->width, d->height, d->format, d->state, up_inputs.jitter_x, up_inputs.jitter_y);
+      failed = 1;
+      return;
+   }
+
+   memcpy(&image, &mv->image, sizeof(image));
+   mpx = read_image(image, (VkImageLayout)mv->state, VK_IMAGE_ASPECT_COLOR_BIT, w, h);
+   memcpy(&image, &d->image, sizeof(image));
+   dpx = read_image(image, (VkImageLayout)d->state, VK_IMAGE_ASPECT_DEPTH_BIT, w, h);
+   if (!mpx || !dpx)
+   {
+      free(mpx);
+      free(dpx);
+      return;
+   }
+   for (i = 0; i < w * h; i++)
+   {
+      unsigned short hx, hy;
+      float x, y, dv;
+      memcpy(&hx, mpx + i * 4, 2);
+      memcpy(&hy, mpx + i * 4 + 2, 2);
+      x = half_to_float(hx);
+      y = half_to_float(hy);
+      if (x != 0.0f || y != 0.0f)
+      {
+         moving++;
+         sum_x += x;
+         sum_y += y;
+      }
+      if (x < 0.0f)
+         x = -x;
+      if (y < 0.0f)
+         y = -y;
+      if (x > max_mv)
+         max_mv = x;
+      if (y > max_mv)
+         max_mv = y;
+      memcpy(&dv, dpx + i * 4, 4);
+      if (dv < dmin)
+         dmin = dv;
+      if (dv > dmax)
+         dmax = dv;
+   }
+   mh = hash_bytes(mpx, (size_t)w * h * 4);
+   dh = hash_bytes(dpx, (size_t)w * h * 4);
+   printf("upscaler frame=%u mv=%ux%u depth=%ux%u fmt=%u flags=%x jitter=%.4f,%.4f "
+         "moving=%u mean=%.3f,%.3f max=%.3f depth=%.4f..%.4f mvhash=%016llx dhash=%016llx\n",
+         frame_no, mv->width, mv->height, d->width, d->height, d->format, up_inputs.flags,
+         up_inputs.jitter_x, up_inputs.jitter_y, moving, moving ? sum_x / moving : 0.0,
+         moving ? sum_y / moving : 0.0, max_mv, dmin, dmax, mh, dh);
+   free(mpx);
+   free(dpx);
 }
 
 static void video_cb(const void *data, unsigned w, unsigned h, size_t pitch)
@@ -363,6 +525,8 @@ static void video_cb(const void *data, unsigned w, unsigned h, size_t pitch)
    }
    if (check)
       check_image(last_image, w, h);
+   if (check && up_width)
+      check_upscaler(w, h);
    sync_index = (sync_index + 1) % SYNC_COUNT;
 }
 
@@ -389,6 +553,11 @@ static bool env_cb(unsigned cmd, void *data)
          return hw.context_type == RETRO_HW_CONTEXT_VULKAN;
       case RETRO_ENVIRONMENT_SET_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE:
          neg = (const struct retro_hw_render_context_negotiation_interface_vulkan *)data;
+         return true;
+      case RETRO_ENVIRONMENT_GET_HW_RENDER_UPSCALER_INTERFACE:
+         if (!up_width)
+            return false;
+         *(const struct retro_hw_render_upscaler_interface **)data = &up_iface;
          return true;
       case RETRO_ENVIRONMENT_GET_HW_RENDER_INTERFACE:
          *(const struct retro_hw_render_interface **)data =
@@ -609,6 +778,11 @@ int main(int argc, char **argv)
          state_new = (unsigned)atoi(v);
       else if (!strcmp(a, "--ram"))
          ram_out = v;
+      else if (!strcmp(a, "--upscaler"))
+      {
+         if (sscanf(v, "%ux%u", &up_width, &up_height) != 2)
+            up_width = up_height = 0;
+      }
       else if (!strcmp(a, "--opt") && n_opts < MAX_OPTS && strchr(v, '='))
       {
          /* key=value, split in place */
@@ -771,6 +945,9 @@ int main(int argc, char **argv)
    }
    printf("frames backend=%s new=%u repeat=%u bad_runs=%u\n", backend, frames_new,
          frames_repeat, bad_runs);
+   if (up_width && check)
+      printf("upscaler pictures=%u with_inputs=%u resets=%u\n", up_pictures, up_with_inputs,
+            up_resets);
    for (i = 0; i < n_stats && i < NUM_STAT_NAMES; i++)
       printf("stat %s boot=%llu boot_mcyc=%.3f play=%llu play_mcyc=%.3f\n", stat_names[i],
             c_boot[i], (double)y_boot[i] / 1e6, c_end[i] - c_boot[i],
