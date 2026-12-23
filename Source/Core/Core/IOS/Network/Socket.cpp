@@ -384,7 +384,7 @@ void WiiSocket::Update(bool read, bool write, bool except)
         case -SO_EAGAIN:
         case -SO_EALREADY:
         case -SO_EINPROGRESS:
-          if (Clock::now() > GetTimeout())
+          if (core_clock_now() > GetTimeout())
           {
             ReturnValue = -SO_ENETUNREACH;
             ResetTimeout();
@@ -778,7 +778,7 @@ const WiiSocket::Timeout& WiiSocket::GetTimeout()
 {
   if (!has_timeout)
   {
-    timeout = Clock::now() + DTFromSeconds(config_get_int(&Config::MAIN_NETWORK_TIMEOUT));
+    timeout = core_clock_now() + DT_FROM_SECONDS(config_get_int(&Config::MAIN_NETWORK_TIMEOUT));
     has_timeout = true;
   }
   return timeout;
@@ -1008,8 +1008,8 @@ void WiiSockMan::UpdatePollCommands()
   if (pending_poll_count == 0)
     return;
 
-  const auto now = Clock::now();
-  const s64 elapsed = DTToMs(now - last_time);
+  const auto now = core_clock_now();
+  const s64 elapsed = DT_TO_MS(now - last_time);
   last_time = now;
 
   for (u32 i = 0; i < pending_poll_count; i++)

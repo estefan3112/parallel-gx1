@@ -27,7 +27,8 @@ public:
       : m_thread_reader{reader}, m_attempt_to_scrub{attempt_to_scrub}
   {
     lazy_region_construct(&m_memory_region);
-    m_thread = sthread_create(Common::ThreadEntry<&CacheFiller::ThreadFunc>, this);
+    m_thread =
+        sthread_create([](void* self) { static_cast<CacheFiller*>(self)->ThreadFunc(); }, this);
   }
 
   ~CacheFiller()
@@ -118,9 +119,9 @@ private:
   void Fill(BlobReader* reader)
   {
     const bool attempt_to_scrub = m_attempt_to_scrub;
-    static constexpr DT PERIODIC_LOG_TIME = DTFromSeconds(1);
+    static constexpr DT PERIODIC_LOG_TIME = DT_FROM_SECONDS(1);
 
-    const auto start_time = Clock::now();
+    const auto start_time = core_clock_now();
     const u64 total_size = reader->GetDataSize();
 
     m_memory_region_data = static_cast<u8*>(lazy_region_create(&m_memory_region, total_size));
@@ -173,7 +174,7 @@ private:
       const auto read_size = get_read_size(read_offset);
       if (read_size == 0)
       {
-        const double total_time = DTToSeconds(Clock::now() - start_time);
+        const double total_time = DT_TO_SECONDS(core_clock_now() - start_time);
 
         static constexpr auto mib_scale = double(1 << 20);
 
@@ -199,7 +200,7 @@ private:
       read_offset += read_size;
       retro_atomic_store_release_64(&m_cache_filled_pos, static_cast<s64>(read_offset));
 
-      if (const auto now = Clock::now(); now >= next_log_time)
+      if (const auto now = core_clock_now(); now >= next_log_time)
       {
         INFO_LOG(DISCIO, "CachedBlobReader: Progress: %" PRIu64 "%%",
                  committed_count * 100 / total_bytes_to_commit);

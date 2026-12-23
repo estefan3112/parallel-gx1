@@ -29,7 +29,7 @@
 
 void JitArm64::GenerateAsm()
 {
-  const Common::ScopedJITPageWriteAndNoExecute enable_jit_page_writes(m_code.region);
+  common_jit_page_write_enable_execute_disable(m_code.region);
 
   // This value is all of the callee saved registers that we are required to save.
   // According to the AACPS64 we need to save R19 ~ R30 and Q8 ~ Q15.
@@ -247,6 +247,7 @@ void JitArm64::GenerateAsm()
   GenerateCommonAsm();
 
   common_arm64_flush_icache(&m_code.emit);
+  common_jit_page_write_disable_execute_enable(m_code.region);
 }
 
 void JitArm64::GenerateCommonAsm()

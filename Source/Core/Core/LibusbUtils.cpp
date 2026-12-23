@@ -38,7 +38,8 @@ public:
                ErrorWrap(usbdk_ret).GetStrError(), usbdk_ret, ErrorWrap(usbdk_ret).GetName());
 #endif
     common_flag_set(&m_event_thread_running, true);
-    m_event_thread = sthread_create(Common::ThreadEntry<&Impl::EventThread>, this);
+    m_event_thread =
+        sthread_create([](void* self) { static_cast<Impl*>(self)->EventThread(); }, this);
   }
 
   ~Impl()

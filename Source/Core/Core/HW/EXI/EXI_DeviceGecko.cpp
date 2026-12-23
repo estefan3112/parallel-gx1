@@ -123,7 +123,8 @@ bool GeckoSockServer::GetAvailableSock()
     }
     client = next;
     retro_atomic_store_release_int(&client_gone, 0);
-    clientThread = sthread_create(Common::ThreadEntry<&GeckoSockServer::ClientThread>, this);
+    clientThread = sthread_create(
+        [](void* self) { static_cast<GeckoSockServer*>(self)->ClientThread(); }, this);
     client_count++;
     taken_socks = taken_socks->next;
     if (!taken_socks)

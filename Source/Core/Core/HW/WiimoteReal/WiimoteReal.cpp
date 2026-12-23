@@ -771,7 +771,8 @@ void WiimoteScanner::StartThread()
   if (common_flag_is_set(&m_scan_thread_running))
     return;
   common_flag_set(&m_scan_thread_running, true);
-  m_scan_thread = sthread_create(Common::ThreadEntry<&WiimoteScanner::ThreadFunc>, this);
+  m_scan_thread =
+      sthread_create([](void* self) { static_cast<WiimoteScanner*>(self)->ThreadFunc(); }, this);
 }
 
 void WiimoteScanner::StopThread()
@@ -975,8 +976,8 @@ void WiimoteScanner::ThreadFunc()
   return;
 #endif
   retro_atomic_store_release_int(&s_manager_running, 1);
-  sthread_t* pool_thread =
-      sthread_create(Common::ThreadEntry<&WiimoteScanner::PoolThreadFunc>, this);
+  sthread_t* pool_thread = sthread_create(
+      [](void* self) { static_cast<WiimoteScanner*>(self)->PoolThreadFunc(); }, this);
 
   common_set_current_thread_name("Wiimote Scanning Thread");
 
@@ -1082,7 +1083,8 @@ void Wiimote::StartThread()
 
   common_flag_set(&m_run_thread, true);
   // Note that the write thread starts the read thread.
-  m_write_thread = sthread_create(Common::ThreadEntry<&Wiimote::WriteThreadFunc>, this);
+  m_write_thread =
+      sthread_create([](void* self) { static_cast<Wiimote*>(self)->WriteThreadFunc(); }, this);
 
   common_event_wait(&m_thread_ready_event);
 }
@@ -1135,7 +1137,8 @@ void Wiimote::WriteThreadFunc()
     return;
   }
 
-  sthread_t* read_thread = sthread_create(Common::ThreadEntry<&Wiimote::ReadThreadFunc>, this);
+  sthread_t* read_thread =
+      sthread_create([](void* self) { static_cast<Wiimote*>(self)->ReadThreadFunc(); }, this);
 
   // Windows and also the DolphinBar require performing a write
   //  to detect disconnections in a timely manner

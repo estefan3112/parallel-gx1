@@ -193,8 +193,8 @@ NetKDRequestDevice::NetKDRequestDevice(EmulationKernel& ios, const char* device_
   work_queue_start(&m_scheduler_work_queue, "WiiConnect24 Scheduler Worker", RunSchedulerWork,
                    this);
 
-  m_scheduler_timer_thread =
-      sthread_create(Common::ThreadEntry<&NetKDRequestDevice::SchedulerTimer>, this);
+  m_scheduler_timer_thread = sthread_create(
+      [](void* self) { static_cast<NetKDRequestDevice*>(self)->SchedulerTimer(); }, this);
 }
 
 void NetKDRequestDevice::RunAsyncTask(void* user, void* item)

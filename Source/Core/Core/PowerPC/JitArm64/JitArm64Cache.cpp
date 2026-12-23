@@ -92,7 +92,7 @@ void JitArm64BlockCache::WriteLinkBlock(arm64_emitter_t& emit, const JitBlock::L
 
 void JitArm64BlockCache::WriteLinkBlock(const JitBlock::LinkData& source, const JitBlock* dest)
 {
-  const Common::ScopedJITPageWriteAndNoExecute enable_jit_page_writes(source.exitPtrs);
+  common_jit_page_write_enable_execute_disable(source.exitPtrs);
   u8* location = source.exitPtrs;
   arm64_emitter_t emit = common_arm64_emitter(location, location + BLOCK_LINK_SIZE);
 
@@ -102,6 +102,7 @@ void JitArm64BlockCache::WriteLinkBlock(const JitBlock::LinkData& source, const 
 
   WriteLinkBlock(emit, source, dest);
   common_arm64_flush_icache(&emit);
+  common_jit_page_write_disable_execute_enable(source.exitPtrs);
 }
 
 void JitArm64BlockCache::WriteDestroyBlock(const JitBlock& block)
@@ -113,9 +114,10 @@ void JitArm64BlockCache::WriteDestroyBlock(const JitBlock& block)
   auto& jit_emitter = jit.m_code.emit;
   emit.writable_region_diff = jit_emitter.writable_region_diff;
 
-  const Common::ScopedJITPageWriteAndNoExecute enable_jit_page_writes(block.normalEntry);
+  common_jit_page_write_enable_execute_disable(block.normalEntry);
   common_arm64_brk(&emit, 0x123);
   common_arm64_flush_icache(&emit);
+  common_jit_page_write_disable_execute_enable(block.normalEntry);
 }
 
 void JitArm64BlockCache::DestroyBlock(JitBlock& block)

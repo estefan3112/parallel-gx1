@@ -699,7 +699,7 @@ static bool ReverseAdjustIPv4PortFromConfig(common_ipv4_port_t subject,
 static bool BindEphemeralPort(SOCKET host_socket, common_ip_address_t ip_address,
                               u16 first_port_value, u16 last_port_value, u32 attempt_count)
 {
-  std::mt19937 rng{static_cast<u32>(Clock::now())};
+  std::mt19937 rng{static_cast<u32>(core_clock_now())};
   std::uniform_int_distribution<u16> port_distribution{first_port_value, last_port_value};
 
   sockaddr_in addr = {

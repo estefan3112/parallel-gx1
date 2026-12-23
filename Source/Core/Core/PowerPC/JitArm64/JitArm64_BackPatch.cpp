@@ -371,7 +371,7 @@ bool JitArm64::HandleFastmemFault(SContext* ctx)
   if (pc < fastmem_area_start)
     return false;
 
-  const Common::ScopedJITPageWriteAndNoExecute enable_jit_page_writes(m_code.region);
+  common_jit_page_write_enable_execute_disable(m_code.region);
   arm64_emitter_t emitter =
       common_arm64_emitter(const_cast<u8*>(fastmem_area_start), const_cast<u8*>(fastmem_area_end));
 
@@ -385,6 +385,7 @@ bool JitArm64::HandleFastmemFault(SContext* ctx)
   m_fault_to_handler.erase(slow_handler_iter);
 
   common_arm64_flush_icache(&emitter);
+  common_jit_page_write_disable_execute_enable(m_code.region);
 
   ctx->CTX_PC = reinterpret_cast<std::uintptr_t>(fastmem_area_start);
   return true;

@@ -635,7 +635,7 @@ void MagneticCardReader::Update()
       DEBUG_LOG(SERIALINTERFACE_CARD, "Process: ENQ");
 
       // TODO: Get time from Core rather than assuming.
-      const DT elapsed_time = DTFromMs(50);
+      const DT elapsed_time = DT_FROM_MS(50);
 
       StepStateMachine(elapsed_time);
       StepStatePerson(elapsed_time);
@@ -768,7 +768,7 @@ void MagneticCardReader::StepStatePerson(DT elapsed_time)
   if (!IsCardPresent())
   {
     if (m_card_settings->insert_card_when_possible && IsReadyForCard() &&
-        m_time_since_person_moved_card > DTFromMs(500) && CardFileExists())
+        m_time_since_person_moved_card > DT_FROM_MS(500) && CardFileExists())
     {
       // Place the card in the entry slot after a delay.
       NOTICE_LOG(SERIALINTERFACE_CARD, "Inserting card.");
@@ -781,7 +781,7 @@ void MagneticCardReader::StepStatePerson(DT elapsed_time)
 
   const bool machine_moved_card_last =
       m_time_since_machine_moved_card < m_time_since_person_moved_card;
-  if ((machine_moved_card_last && m_time_since_machine_moved_card > DTFromMs(100)) ||
+  if ((machine_moved_card_last && m_time_since_machine_moved_card > DT_FROM_MS(100)) ||
       !CardFileExists())
   {
     // Take the card from the machine when ejected or if the file is deleted.

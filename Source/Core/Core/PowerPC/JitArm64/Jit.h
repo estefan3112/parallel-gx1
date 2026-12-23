@@ -304,8 +304,10 @@ protected:
 
   void IntializeSpeculativeConstants();
 
-
   // AsmRoutines
+  // The rest of Jit, once the JIT pages can be written
+  void JitWritingPages(u32 em_address, bool clear_cache_and_retry_on_failure);
+
   void GenerateAsm();
   void GenerateCommonAsm();
   void GenerateFres();

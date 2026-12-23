@@ -254,7 +254,8 @@ GCMemcardDirectory::GCMemcardDirectory(std::string directory, ExpansionInterface
   m_bat2 = m_bat1;
 
 #if !defined(SKIP_GCMEMCARD_THREAD)
-  m_flush_thread = sthread_create(Common::ThreadEntry<&GCMemcardDirectory::FlushThread>, this);
+  m_flush_thread = sthread_create(
+      [](void* self) { static_cast<GCMemcardDirectory*>(self)->FlushThread(); }, this);
 #endif
 }
 

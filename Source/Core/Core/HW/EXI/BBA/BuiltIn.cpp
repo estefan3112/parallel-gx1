@@ -28,7 +28,7 @@ namespace
 {
 u64 GetTickCountStd()
 {
-  return static_cast<u64>(DTToMs(Clock::now()));
+  return static_cast<u64>(DT_TO_MS(core_clock_now()));
 }
 
 bool BuildFINFrame(StackRef* ref, common_net_frame_t* out)

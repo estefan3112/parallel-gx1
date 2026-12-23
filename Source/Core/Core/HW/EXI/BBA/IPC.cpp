@@ -121,7 +121,8 @@ bool CEXIETHERNET::IPCBBAInterface::SendFrame(const u8* const frame, const u32 s
 bool CEXIETHERNET::IPCBBAInterface::RecvInit()
 {
   m_read_thread = sthread_create(
-      Common::ThreadEntry<&CEXIETHERNET::IPCBBAInterface::ReadThreadHandler>, this);
+      [](void* self) { static_cast<CEXIETHERNET::IPCBBAInterface*>(self)->ReadThreadHandler(); },
+      this);
   return m_read_thread != nullptr;
 }
 

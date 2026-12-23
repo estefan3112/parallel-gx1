@@ -312,6 +312,6 @@ private:
   static constexpr u32 MAX_PENDING_POLLS = 16;
   PollCommand pending_polls[MAX_PENDING_POLLS];
   u32 pending_poll_count = 0;
-  TimePoint last_time = Clock::now();
+  TimePoint last_time = core_clock_now();
 };
 }  // namespace IOS::HLE

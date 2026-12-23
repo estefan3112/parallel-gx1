@@ -176,7 +176,7 @@ void JitArm64::ClearCache()
 
   blocks.Clear();
   blocks.ClearRangesToFree();
-  const Common::ScopedJITPageWriteAndNoExecute enable_jit_page_writes(m_code.region);
+  common_jit_page_write_enable_execute_disable(m_code.region);
   common_arm64_block_clear_code_space(&m_far_code_0);
   common_arm64_block_clear_code_space(&m_near_code_0);
   common_arm64_block_clear_code_space(&m_near_code_1);
@@ -184,6 +184,7 @@ void JitArm64::ClearCache()
   RefreshConfig();
 
   GenerateAsmAndResetFreeMemoryRanges();
+  common_jit_page_write_disable_execute_enable(m_code.region);
 }
 
 void JitArm64::GenerateAsmAndResetFreeMemoryRanges()
@@ -1038,8 +1039,13 @@ void JitArm64::Jit(u32 em_address, bool clear_cache_and_retry_on_failure)
     ClearCache();
   FreeRanges();
 
-  const Common::ScopedJITPageWriteAndNoExecute enable_jit_page_writes(m_code.region);
+  common_jit_page_write_enable_execute_disable(m_code.region);
+  JitWritingPages(em_address, clear_cache_and_retry_on_failure);
+  common_jit_page_write_disable_execute_enable(m_code.region);
+}
 
+void JitArm64::JitWritingPages(u32 em_address, bool clear_cache_and_retry_on_failure)
+{
   if (!SConfig::GetInstance().bJITNoBlockCache &&
       blocks.ResumeBlock(em_address, m_ppc_state.feature_flags))
   {

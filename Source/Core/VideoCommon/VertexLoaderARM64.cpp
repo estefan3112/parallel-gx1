@@ -53,10 +53,11 @@ VertexLoaderARM64::VertexLoaderARM64(const TVtxDesc& vtx_desc, const VAT& vtx_at
     : VertexLoaderBase(vtx_desc, vtx_att, true)
 {
   common_arm64_block_alloc_code_space(&m_code, 4096);
-  const Common::ScopedJITPageWriteAndNoExecute enable_jit_page_writes(m_code.region);
+  common_jit_page_write_enable_execute_disable(m_code.region);
   common_arm64_block_clear_code_space(&m_code);
   GenerateVertexLoader();
   common_arm64_block_write_protect(&m_code, true);
+  common_jit_page_write_disable_execute_enable(m_code.region);
 }
 
 // Gives the register to use as the base and an offset from that register.

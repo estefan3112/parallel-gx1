@@ -92,7 +92,8 @@ MemoryCard::MemoryCard(std::string filename, ExpansionInterface::Slot card_slot,
     for (i = 0; i < NUM_CHANGES; i++)
       mpsc_stack_push(&m_free_changes, &m_change_pool[i].link);
   }
-  m_flush_thread = sthread_create(Common::ThreadEntry<&MemoryCard::FlushThread>, this);
+  m_flush_thread =
+      sthread_create([](void* self) { static_cast<MemoryCard*>(self)->FlushThread(); }, this);
 }
 
 MemoryCard::~MemoryCard()

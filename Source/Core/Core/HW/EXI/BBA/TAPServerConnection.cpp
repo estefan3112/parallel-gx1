@@ -174,7 +174,8 @@ bool TAPServerConnection::IsActivated()
 
 bool TAPServerConnection::RecvInit()
 {
-  m_read_thread = sthread_create(Common::ThreadEntry<&TAPServerConnection::ReadThreadHandler>, this);
+  m_read_thread = sthread_create(
+      [](void* self) { static_cast<TAPServerConnection*>(self)->ReadThreadHandler(); }, this);
   return true;
 }
 

@@ -28,23 +28,6 @@ void common_join_thread(sthread_t **thread);
 
 #ifdef __cplusplus
 }
-
-namespace Common
-{
-/* A thread entry that runs a member function on the object it is given */
-template <auto F>
-struct ThreadEntryOf;
-template <typename C, void (C::*F)()>
-struct ThreadEntryOf<F>
-{
-  static void Run(void* data) { (static_cast<C*>(data)->*F)(); }
-};
-template <auto F>
-inline void ThreadEntry(void* data)
-{
-  ThreadEntryOf<F>::Run(data);
-}
-}  // namespace Common
 #endif
 
 #endif

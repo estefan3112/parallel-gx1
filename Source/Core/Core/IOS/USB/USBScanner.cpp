@@ -225,7 +225,8 @@ void USBScanner::StartScanning()
 {
   if (common_flag_test_and_set(&m_thread_running, true))
   {
-    m_thread = sthread_create(Common::ThreadEntry<&USBScanner::ScanThread>, this);
+    m_thread =
+        sthread_create([](void* self) { static_cast<USBScanner*>(self)->ScanThread(); }, this);
   }
 }
 
