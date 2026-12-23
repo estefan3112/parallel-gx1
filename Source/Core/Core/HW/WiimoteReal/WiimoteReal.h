@@ -104,7 +104,7 @@ public:
 
 protected:
   // For waits on the write thread that end when the remote is being disconnected.
-  const retro_atomic_int_t* RunFlag() const { return m_run_thread.Raw(); }
+  const retro_atomic_int_t* RunFlag() const { return &m_run_thread.val; }
 
   // This needs to be called in derived destructors!
   void Shutdown();
@@ -180,9 +180,9 @@ private:
 
   sthread_t* m_write_thread = nullptr;
   // Whether to keep running the thread.
-  Common::Flag m_run_thread;
+  common_flag_t m_run_thread;
   // Triggered when the thread has finished ConnectInternal.
-  Common::Event m_thread_ready_event;
+  common_event_t m_thread_ready_event;
 
   retro_spsc_t m_read_reports;
   retro_spsc_t m_write_reports;
@@ -248,8 +248,8 @@ private:
   retro_atomic_ptr_t m_backends_published{};
 
   sthread_t* m_scan_thread = nullptr;
-  Common::Flag m_scan_thread_running;
-  Common::Flag m_populate_devices;
+  common_flag_t m_scan_thread_running;
+  common_flag_t m_populate_devices;
   retro_atomic_int_t m_scan_requested{};
   retro_atomic_int_t m_scan_mode{}; /* a WiimoteScanMode; 0 is DO_NOT_SCAN */
 };

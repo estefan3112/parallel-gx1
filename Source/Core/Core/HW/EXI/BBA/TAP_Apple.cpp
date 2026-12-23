@@ -36,8 +36,8 @@ void CEXIETHERNET::TAPNetworkInterface::Deactivate()
   close(fd);
   fd = -1;
 
-  readEnabled.Clear();
-  readThreadShutdown.Set();
+  common_flag_set(&readEnabled, false);
+  common_flag_set(&readThreadShutdown, true);
   common_join_thread(&readThread);
 }
 
@@ -67,7 +67,7 @@ bool CEXIETHERNET::TAPNetworkInterface::SendFrame(const u8* frame, u32 size)
 void CEXIETHERNET::TAPNetworkInterface::ReadThreadHandler(void* data)
 {
   TAPNetworkInterface* const self = static_cast<TAPNetworkInterface*>(data);
-  while (!self->readThreadShutdown.IsSet())
+  while (!common_flag_is_set(&self->readThreadShutdown))
   {
     fd_set rfds;
     FD_ZERO(&rfds);
@@ -84,7 +84,7 @@ void CEXIETHERNET::TAPNetworkInterface::ReadThreadHandler(void* data)
     {
       ERROR_LOG(SP1, "Failed to read from BBA, err=%d", read_bytes);
     }
-    else if (self->readEnabled.IsSet())
+    else if (common_flag_is_set(&self->readEnabled))
     {
       INFO_LOG(SP1, "Read data: %s",
                common_array_to_string(self->m_eth_ref->mRecvBuffer, read_bytes, 0x10, true).str);
@@ -102,11 +102,11 @@ bool CEXIETHERNET::TAPNetworkInterface::RecvInit()
 
 void CEXIETHERNET::TAPNetworkInterface::RecvStart()
 {
-  readEnabled.Set();
+  common_flag_set(&readEnabled, true);
 }
 
 void CEXIETHERNET::TAPNetworkInterface::RecvStop()
 {
-  readEnabled.Clear();
+  common_flag_set(&readEnabled, false);
 }
 }  // namespace ExpansionInterface

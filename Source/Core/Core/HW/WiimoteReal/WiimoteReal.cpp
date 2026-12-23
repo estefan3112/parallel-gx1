@@ -308,6 +308,7 @@ Wiimote::Wiimote()
   retro_spsc_init(&m_read_reports, REPORT_RING_RECORDS * sizeof(ReadRecord));
   retro_spsc_init(&m_write_reports, REPORT_RING_RECORDS * sizeof(WriteRecord));
   retro_eventcount_init(&m_write_event);
+  common_event_init(&m_thread_ready_event);
   m_config_changed_callback_id = Config::AddConfigChangedCallback(
       [](void* user) { static_cast<Wiimote*>(user)->RefreshConfig(); }, this);
   RefreshConfig();
@@ -317,6 +318,7 @@ Wiimote::~Wiimote()
 {
   Config::RemoveConfigChangedCallback(m_config_changed_callback_id);
   retro_eventcount_free(&m_write_event);
+  common_event_free(&m_thread_ready_event);
   retro_spsc_free(&m_write_reports);
   retro_spsc_free(&m_read_reports);
 }
@@ -763,15 +765,15 @@ static unsigned int CalculateWantedBB()
 
 void WiimoteScanner::StartThread()
 {
-  if (m_scan_thread_running.IsSet())
+  if (common_flag_is_set(&m_scan_thread_running))
     return;
-  m_scan_thread_running.Set();
+  common_flag_set(&m_scan_thread_running, true);
   m_scan_thread = sthread_create(Common::ThreadEntry<&WiimoteScanner::ThreadFunc>, this);
 }
 
 void WiimoteScanner::StopThread()
 {
-  if (m_scan_thread_running.IsSet())
+  if (common_flag_is_set(&m_scan_thread_running))
   {
     SetScanMode(WiimoteScanMode::DO_NOT_SCAN);
 
@@ -784,7 +786,7 @@ void WiimoteScanner::StopThread()
         backends->backends[i]->RequestStopSearching();
     }
 
-    m_scan_thread_running.Clear();
+    common_flag_set(&m_scan_thread_running, false);
     frame_clock_wake_all();
     common_join_thread(&m_scan_thread);
   }
@@ -882,7 +884,7 @@ void WiimoteScanner::PoolThreadFunc()
   constexpr u64 TICK_FRAMES = 15;
   u64 next_tick = frame_clock_now();
 
-  while (m_scan_thread_running.IsSet())
+  while (common_flag_is_set(&m_scan_thread_running))
   {
     RunManagerCommands();
 
@@ -890,7 +892,7 @@ void WiimoteScanner::PoolThreadFunc()
     {
       // Wait for the next tick or a command, whichever comes first.
       const int key = frame_clock_prepare_wait();
-      if (!mpsc_stack_empty(&s_manager_commands) || !m_scan_thread_running.IsSet() ||
+      if (!mpsc_stack_empty(&s_manager_commands) || !common_flag_is_set(&m_scan_thread_running) ||
           frame_clock_now() >= next_tick)
       {
         frame_clock_cancel_wait();
@@ -993,13 +995,13 @@ void WiimoteScanner::ThreadFunc()
 
   // About half a second of frontend frames between looks for remotes.
   constexpr u64 SCAN_FRAMES = 30;
-  while (m_scan_thread_running.IsSet())
+  while (common_flag_is_set(&m_scan_thread_running))
   {
     const u64 next_scan = frame_clock_now() + SCAN_FRAMES;
     for (;;)
     {
       const int key = frame_clock_prepare_wait();
-      if (!m_scan_thread_running.IsSet() || frame_clock_now() >= next_scan ||
+      if (!common_flag_is_set(&m_scan_thread_running) || frame_clock_now() >= next_scan ||
           retro_atomic_exchange_int(&m_scan_requested, 0))
       {
         frame_clock_cancel_wait();
@@ -1007,7 +1009,7 @@ void WiimoteScanner::ThreadFunc()
       }
       frame_clock_commit_wait(key);
     }
-    if (!m_scan_thread_running.IsSet())
+    if (!common_flag_is_set(&m_scan_thread_running))
       break;
 
     // Currently does nothing. To be removed.
@@ -1075,11 +1077,11 @@ void Wiimote::StartThread()
   if (m_write_thread)
     return;
 
-  m_run_thread.Set();
+  common_flag_set(&m_run_thread, true);
   // Note that the write thread starts the read thread.
   m_write_thread = sthread_create(Common::ThreadEntry<&Wiimote::WriteThreadFunc>, this);
 
-  m_thread_ready_event.Wait();
+  common_event_wait(&m_thread_ready_event);
 }
 
 void Wiimote::StopThread()
@@ -1087,7 +1089,7 @@ void Wiimote::StopThread()
   if (!m_write_thread)
     return;
 
-  m_run_thread.Clear();
+  common_flag_set(&m_run_thread, false);
   retro_eventcount_notify(&m_write_event);
 
   // Note that the write thread stops the read thread.
@@ -1098,12 +1100,12 @@ void Wiimote::ReadThreadFunc()
 {
   common_set_current_thread_name("Wiimote Read Thread");
 
-  while (m_run_thread.IsSet())
+  while (common_flag_is_set(&m_run_thread))
   {
     if (!Read())
     {
       WARN_LOG(WIIMOTE, "Wiimote::Read failed on Wiimote %d.", m_index + 1);
-      m_run_thread.Clear();
+      common_flag_set(&m_run_thread, false);
       retro_eventcount_notify(&m_write_event);
       break;
     }
@@ -1119,11 +1121,11 @@ void Wiimote::WriteThreadFunc()
   if (!ok)
   {
     // try again a few frames later, it might take a moment to settle
-    if (frame_clock_wait_until(frame_clock_now() + 6, m_run_thread.Raw()))
+    if (frame_clock_wait_until(frame_clock_now() + 6, &m_run_thread.val))
       ok = ConnectInternal();
   }
 
-  m_thread_ready_event.Set();
+  common_event_set(&m_thread_ready_event);
 
   if (!ok)
   {
@@ -1142,7 +1144,7 @@ void Wiimote::WriteThreadFunc()
 
   u64 last_write_frame = frame_clock_now();
 
-  while (m_run_thread.IsSet())
+  while (common_flag_is_set(&m_run_thread))
   {
     bool write_success = false;
 
@@ -1165,7 +1167,7 @@ void Wiimote::WriteThreadFunc()
     {
       // Nothing to do. Wait for a report or a poke.
       const int key = retro_eventcount_prepare_wait(&m_write_event);
-      if (IsWriteDue() || !m_run_thread.IsSet())
+      if (IsWriteDue() || !common_flag_is_set(&m_run_thread))
         retro_eventcount_cancel_wait(&m_write_event);
       else
         retro_eventcount_commit_wait(&m_write_event, key);
@@ -1177,7 +1179,7 @@ void Wiimote::WriteThreadFunc()
     if (!write_success)
     {
       WARN_LOG(WIIMOTE, "Wiimote::Write failed on Wiimote %d.", m_index + 1);
-      m_run_thread.Clear();
+      common_flag_set(&m_run_thread, false);
       break;
     }
   }

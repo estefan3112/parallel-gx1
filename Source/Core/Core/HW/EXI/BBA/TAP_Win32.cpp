@@ -265,8 +265,8 @@ void CEXIETHERNET::TAPNetworkInterface::Deactivate()
     return;
 
   // Signal read thread to exit.
-  readEnabled.Clear();
-  readThreadShutdown.Set();
+  common_flag_set(&readEnabled, false);
+  common_flag_set(&readThreadShutdown, true);
 
   // Cancel any outstanding requests from both this thread (writes), and the read thread.
   CancelIoEx(mHAdapter, nullptr);
@@ -291,7 +291,7 @@ bool CEXIETHERNET::TAPNetworkInterface::IsActivated()
 void CEXIETHERNET::TAPNetworkInterface::ReadThreadHandler(void* data)
 {
   TAPNetworkInterface* const self = static_cast<TAPNetworkInterface*>(data);
-  while (!self->readThreadShutdown.IsSet())
+  while (!common_flag_is_set(&self->readThreadShutdown))
   {
     DWORD transferred;
 
@@ -327,7 +327,7 @@ void CEXIETHERNET::TAPNetworkInterface::ReadThreadHandler(void* data)
     // Copy to BBA buffer, and fire interrupt if enabled.
     DEBUG_LOG(SP1, "Received %" PRIu64 " bytes:\n %s", (u64)transferred,
               common_array_to_string(self->m_eth_ref->mRecvBuffer, transferred, 0x10, true).str);
-    if (self->readEnabled.IsSet())
+    if (common_flag_is_set(&self->readEnabled))
     {
       self->m_eth_ref->mRecvBufferLength = transferred;
       self->m_eth_ref->RecvHandlePacket();
@@ -389,11 +389,11 @@ bool CEXIETHERNET::TAPNetworkInterface::RecvInit()
 
 void CEXIETHERNET::TAPNetworkInterface::RecvStart()
 {
-  readEnabled.Set();
+  common_flag_set(&readEnabled, true);
 }
 
 void CEXIETHERNET::TAPNetworkInterface::RecvStop()
 {
-  readEnabled.Clear();
+  common_flag_set(&readEnabled, false);
 }
 }  // namespace ExpansionInterface

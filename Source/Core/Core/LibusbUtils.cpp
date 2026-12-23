@@ -37,13 +37,13 @@ public:
       WARN_LOG(IOS_USB, "Failed to set LIBUSB_OPTION_USE_USBDK: %s (%d: %s)",
                ErrorWrap(usbdk_ret).GetStrError(), usbdk_ret, ErrorWrap(usbdk_ret).GetName());
 #endif
-    m_event_thread_running.Set();
+    common_flag_set(&m_event_thread_running, true);
     m_event_thread = sthread_create(Common::ThreadEntry<&Impl::EventThread>, this);
   }
 
   ~Impl()
   {
-    if (!m_context || !m_event_thread_running.TestAndClear())
+    if (!m_context || !common_flag_test_and_set(&m_event_thread_running, false))
       return;
 #if defined(LIBUSB_API_VERSION) && LIBUSB_API_VERSION >= 0x01000105
     libusb_interrupt_event_handler(m_context);
@@ -54,7 +54,7 @@ public:
 
   void Shutdown()
   {
-    if (!m_context || !m_event_thread_running.TestAndClear())
+    if (!m_context || !common_flag_test_and_set(&m_event_thread_running, false))
       return;
 #if defined(LIBUSB_API_VERSION) && LIBUSB_API_VERSION >= 0x01000105
     libusb_interrupt_event_handler(m_context);
@@ -88,7 +88,7 @@ private:
   {
     common_set_current_thread_name("libusb thread");
     timeval tv{5, 0};
-    while (m_event_thread_running.IsSet())
+    while (common_flag_is_set(&m_event_thread_running))
     {
       const int ret = libusb_handle_events_timeout_completed(m_context, &tv, nullptr);
       if (ret != LIBUSB_SUCCESS)
@@ -99,7 +99,7 @@ private:
   }
 
   libusb_context* m_context = nullptr;
-  Common::Flag m_event_thread_running;
+  common_flag_t m_event_thread_running;
   sthread_t* m_event_thread = nullptr;
 };
 #else

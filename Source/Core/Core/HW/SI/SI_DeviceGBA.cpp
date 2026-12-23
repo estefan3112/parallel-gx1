@@ -76,7 +76,7 @@ int TakeSock(mpsc_stack_t* stack, TakenSocks* taken)
   return socket;
 }
 int s_num_connected;
-Common::Flag s_server_running;
+common_flag_t s_server_running;
 }  // namespace
 
 constexpr auto SEND_MAX_SIZE = 5, RECV_MAX_SIZE = 5;
@@ -85,7 +85,7 @@ constexpr auto SEND_MAX_SIZE = 5, RECV_MAX_SIZE = 5;
 
 static void GBAConnectionWaiter(void*)
 {
-  s_server_running.Set();
+  common_flag_set(&s_server_running, true);
 
   common_set_current_thread_name("GBA Connection Waiter");
 
@@ -102,7 +102,7 @@ static void GBAConnectionWaiter(void*)
     return;
   }
 
-  while (s_server_running.IsSet())
+  while (common_flag_is_set(&s_server_running))
   {
     const int new_client = net_tcp_accept(server);
     if (new_client >= 0)
@@ -112,7 +112,7 @@ static void GBAConnectionWaiter(void*)
       PushSock(&s_waiting_clocks, new_clock);
 
     // Look for a connection once a frame.
-    frame_clock_wait_until(frame_clock_now() + 1, s_server_running.Raw());
+    frame_clock_wait_until(frame_clock_now() + 1, &s_server_running.val);
   }
   net_close(server);
   net_close(clock_server);
@@ -120,7 +120,7 @@ static void GBAConnectionWaiter(void*)
 
 void GBAConnectionWaiter_Shutdown()
 {
-  s_server_running.Clear();
+  common_flag_set(&s_server_running, false);
   frame_clock_wake_all();
   common_join_thread(&s_connection_thread);
 }

@@ -107,8 +107,8 @@ void CEXIETHERNET::BuiltInBBAInterface::Deactivate()
   if (!IsActivated())
     return;
   // Signal read thread to exit.
-  m_read_enabled.Clear();
-  m_read_thread_shutdown.Set();
+  common_flag_set(&m_read_enabled, false);
+  common_flag_set(&m_read_thread_shutdown, true);
   frame_clock_wake_all();
   m_active = false;
 
@@ -854,7 +854,7 @@ void CEXIETHERNET::BuiltInBBAInterface::ReadThreadHandler(void* data)
 {
   BuiltInBBAInterface* const self = static_cast<BuiltInBBAInterface*>(data);
   std::size_t datasize = 0;
-  while (!self->m_read_thread_shutdown.IsSet())
+  while (!common_flag_is_set(&self->m_read_thread_shutdown))
   {
     self->RunRequests();
 
@@ -863,14 +863,14 @@ void CEXIETHERNET::BuiltInBBAInterface::ReadThreadHandler(void* data)
       // Nothing came in: look again next frame, or sooner when the guest sends (see Post).
       const u64 next = frame_clock_now() + 1;
       const int key = frame_clock_prepare_wait();
-      if (self->m_read_thread_shutdown.IsSet() || !mpsc_stack_empty(&self->m_requests) ||
-          frame_clock_now() >= next)
+      if (common_flag_is_set(&self->m_read_thread_shutdown) ||
+          !mpsc_stack_empty(&self->m_requests) || frame_clock_now() >= next)
         frame_clock_cancel_wait();
       else
         frame_clock_commit_wait(key);
     }
 
-    if (!self->m_read_enabled.IsSet())
+    if (!common_flag_is_set(&self->m_read_enabled))
       continue;
 
     u8 wp = self->m_eth_ref->page_ptr(BBA_RWP);
@@ -935,15 +935,15 @@ bool CEXIETHERNET::BuiltInBBAInterface::RecvInit()
 
 void CEXIETHERNET::BuiltInBBAInterface::RecvStart()
 {
-  if (m_read_enabled.IsSet())
+  if (common_flag_is_set(&m_read_enabled))
     return;
   Post(Request::Kind::Start);
-  m_read_enabled.Set();
+  common_flag_set(&m_read_enabled, true);
 }
 
 void CEXIETHERNET::BuiltInBBAInterface::RecvStop()
 {
-  m_read_enabled.Clear();
+  common_flag_set(&m_read_enabled, false);
   Post(Request::Kind::Stop);
 }
 }  // namespace ExpansionInterface

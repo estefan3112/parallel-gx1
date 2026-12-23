@@ -137,7 +137,7 @@ private:
   retro_atomic_int_t m_download_span{2};
   retro_atomic_int_t m_mail_span{1};
   bool m_handle_mail;  // set before the threads start
-  Common::Flag m_scheduler_running{true};
+  common_flag_t m_scheduler_running;
   // A minute at 60 frames a second; 50 Hz games schedule a fifth slower, as WC24 allows.
   static constexpr u64 FRAMES_PER_MINUTE = 60 * 60;
   sthread_t* m_scheduler_timer_thread = nullptr;

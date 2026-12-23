@@ -157,10 +157,10 @@ bool TAPServerConnection::Activate()
 
 void TAPServerConnection::Deactivate()
 {
-  m_read_enabled.Clear();
-  m_read_shutdown.Set();
+  common_flag_set(&m_read_enabled, false);
+  common_flag_set(&m_read_shutdown, true);
   common_join_thread(&m_read_thread);
-  m_read_shutdown.Clear();
+  common_flag_set(&m_read_shutdown, false);
 
   if (m_fd >= 0)
     closesocket(m_fd);
@@ -180,12 +180,12 @@ bool TAPServerConnection::RecvInit()
 
 void TAPServerConnection::RecvStart()
 {
-  m_read_enabled.Set();
+  common_flag_set(&m_read_enabled, true);
 }
 
 void TAPServerConnection::RecvStop()
 {
-  m_read_enabled.Clear();
+  common_flag_set(&m_read_enabled, false);
 }
 
 bool TAPServerConnection::SendAndRemoveAllHDLCFrames(u8* send_buf, std::size_t* send_size)
@@ -275,7 +275,7 @@ void TAPServerConnection::ReadThreadHandler()
   std::size_t frame_bytes_received = 0;
   std::size_t frame_bytes_expected = 0;
 
-  while (!m_read_shutdown.IsSet())
+  while (!common_flag_is_set(&m_read_shutdown))
   {
     fd_set rfds;
     FD_ZERO(&rfds);
@@ -320,7 +320,7 @@ void TAPServerConnection::ReadThreadHandler()
           // If read is disabled, we still need to actually read the frame in
           // order to avoid applying backpressure on the remote end, but we
           // should drop the frame instead of forwarding it to the client.
-          read_state = m_read_enabled.IsSet() ? ReadState::DATA : ReadState::SKIP;
+          read_state = common_flag_is_set(&m_read_enabled) ? ReadState::DATA : ReadState::SKIP;
         }
       }
       else
@@ -350,7 +350,7 @@ void TAPServerConnection::ReadThreadHandler()
       }
       else
       {
-        read_state = m_read_enabled.IsSet() ? ReadState::DATA : ReadState::SKIP;
+        read_state = common_flag_is_set(&m_read_enabled) ? ReadState::DATA : ReadState::SKIP;
       }
       break;
     }

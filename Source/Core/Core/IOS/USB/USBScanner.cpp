@@ -100,6 +100,11 @@ USB::Device* usb_device_list_take(USBDeviceList* list, u32 index)
   return device;
 }
 
+USBScanner::USBScanner()
+{
+  common_waitable_flag_init(&m_first_scan_complete_flag);
+}
+
 USBScanner::~USBScanner()
 {
   StopScanning();
@@ -108,6 +113,7 @@ USBScanner::~USBScanner()
     FreeDevices(&devices->node);
   delete static_cast<Clients*>(retro_atomic_exchange_ptr(&m_clients, nullptr));
   quiesce_deinit(&m_quiesce);
+  common_waitable_flag_free(&m_first_scan_complete_flag);
 }
 
 void USBScanner::FreeDevices(quiesce_node_t* node)
@@ -144,9 +150,9 @@ void USBScanner::Shutdown()
 
 void USBScanner::WaitForFirstScan()
 {
-  if (m_thread_running.IsSet())
+  if (common_flag_is_set(&m_thread_running))
   {
-    m_first_scan_complete_flag.Wait(true);
+    common_waitable_flag_wait(&m_first_scan_complete_flag, true);
   }
 }
 
@@ -216,7 +222,7 @@ bool USBScanner::RemoveClient(USBHost* client)
 
 void USBScanner::StartScanning()
 {
-  if (m_thread_running.TestAndSet())
+  if (common_flag_test_and_set(&m_thread_running, true))
   {
     m_thread = sthread_create(Common::ThreadEntry<&USBScanner::ScanThread>, this);
   }
@@ -225,24 +231,24 @@ void USBScanner::StartScanning()
 void USBScanner::ScanThread()
 {
   common_set_current_thread_name("USB Scan Thread");
-  while (m_thread_running.IsSet())
+  while (common_flag_is_set(&m_thread_running))
   {
     if (UpdateDevices())
-      m_first_scan_complete_flag.Set(true);
+      common_waitable_flag_set(&m_first_scan_complete_flag, true);
     if (m_notify_pending)
       NotifyClients();
     // Rescan every few frames, about 50 ms.
-    frame_clock_wait_until(frame_clock_now() + 3, m_thread_running.Raw());
+    frame_clock_wait_until(frame_clock_now() + 3, &m_thread_running.val);
   }
   USBDeviceList none;
   none.count = 0;
   PublishDevices(&none);
-  m_first_scan_complete_flag.Set(false);
+  common_waitable_flag_set(&m_first_scan_complete_flag, false);
 }
 
 void USBScanner::StopScanning()
 {
-  if (m_thread_running.TestAndClear())
+  if (common_flag_test_and_set(&m_thread_running, false))
   {
     frame_clock_wake_all();
     common_join_thread(&m_thread);

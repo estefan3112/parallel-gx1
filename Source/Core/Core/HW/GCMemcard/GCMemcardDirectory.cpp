@@ -169,6 +169,8 @@ GCMemcardDirectory::GCMemcardDirectory(std::string directory, ExpansionInterface
     : MemoryCardBase(slot, header_data.m_size_mb), m_game_id(game_id), m_last_block(-1),
       m_hdr(header_data), m_bat1(header_data.m_size_mb)
 {
+  common_event_init(&m_flush_trigger);
+  common_flag_init(&m_flush_running, true);
   strlcpy(m_save_directory, directory.c_str(), sizeof(m_save_directory));
   m_blocks =
       static_cast<Memcard::GCMBlock*>(std::calloc(Memcard::GCI_MAX_BLOCKS, Memcard::BLOCK_SIZE));
@@ -273,15 +275,15 @@ void GCMemcardDirectory::FlushThread()
   while (true)
   {
     // no-op until signalled
-    m_flush_trigger.Wait();
-    if (!m_flush_running.IsSet())
+    common_event_wait(&m_flush_trigger);
+    if (!common_flag_is_set(&m_flush_running))
       return;
 
     // no-op as long as written to again within the quiet time
     for (;;)
     {
       const u64 quiet_from = static_cast<u64>(retro_atomic_load_acquire_64(&m_last_write_frame));
-      if (!frame_clock_wait_until(quiet_from + FLUSH_QUIET_FRAMES, m_flush_running.Raw()))
+      if (!frame_clock_wait_until(quiet_from + FLUSH_QUIET_FRAMES, &m_flush_running.val))
         return;
       if (static_cast<u64>(retro_atomic_load_acquire_64(&m_last_write_frame)) == quiet_from)
         break;
@@ -293,8 +295,8 @@ void GCMemcardDirectory::FlushThread()
 
 GCMemcardDirectory::~GCMemcardDirectory()
 {
-  m_flush_running.Clear();
-  m_flush_trigger.Set();
+  common_flag_set(&m_flush_running, false);
+  common_event_set(&m_flush_trigger);
   frame_clock_wake_all();
 
   if (m_flush_thread)
@@ -302,6 +304,7 @@ GCMemcardDirectory::~GCMemcardDirectory()
 
   FlushToFile();
   std::free(m_blocks);
+  common_event_free(&m_flush_trigger);
 }
 
 s32 GCMemcardDirectory::Read(u32 src_address, s32 length, u8* dest_address)
@@ -426,7 +429,7 @@ s32 GCMemcardDirectory::Write(u32 dest_address, s32 length, const u8* src_addres
   {
     QueueDirtySaves();
     retro_atomic_store_release_64(&m_last_write_frame, static_cast<int64_t>(frame_clock_now()));
-    m_flush_trigger.Set();
+    common_event_set(&m_flush_trigger);
   }
   return length + extra;
 }

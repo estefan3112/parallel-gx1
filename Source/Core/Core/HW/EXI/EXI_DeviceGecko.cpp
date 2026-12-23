@@ -20,7 +20,7 @@ namespace ExpansionInterface
 u16 GeckoSockServer::server_port;
 int GeckoSockServer::client_count;
 sthread_t* GeckoSockServer::connectionThread = nullptr;
-Common::Flag GeckoSockServer::server_running;
+common_flag_t GeckoSockServer::server_running;
 mpsc_stack_t GeckoSockServer::waiting_socks;
 mpsc_stack_node_t* GeckoSockServer::taken_socks;
 mpsc_stack_node_t* GeckoSockServer::taken_socks_last;
@@ -28,7 +28,7 @@ mpsc_stack_node_t* GeckoSockServer::taken_socks_last;
 // Bytes held each way; the Gecko moves one at a time, so this is ample.
 constexpr size_t GECKO_FIFO_SIZE = 64 * 1024;
 
-GeckoSockServer::GeckoSockServer() : client_running(false)
+GeckoSockServer::GeckoSockServer()
 {
   retro_spsc_init(&send_fifo, GECKO_FIFO_SIZE);
   retro_spsc_init(&recv_fifo, GECKO_FIFO_SIZE);
@@ -42,14 +42,14 @@ GeckoSockServer::~GeckoSockServer()
   {
     --client_count;
 
-    client_running.Clear();
+    common_flag_set(&client_running, false);
     frame_clock_wake_all();
     common_join_thread(&clientThread);
   }
 
   if (client_count <= 0 && connectionThread)
   {
-    server_running.Clear();
+    common_flag_set(&server_running, false);
     frame_clock_wake_all();
     common_join_thread(&connectionThread);
   }
@@ -64,20 +64,20 @@ void GeckoSockServer::GeckoConnectionWaiter(void*)
 
   int server = -1;
   server_port = 0xd6ec;  // "dolphin gecko"
-  for (int bind_tries = 0; bind_tries <= 10 && !server_running.IsSet(); bind_tries++)
+  for (int bind_tries = 0; bind_tries <= 10 && !common_flag_is_set(&server_running); bind_tries++)
   {
     server = net_tcp_listen(server_port);
-    server_running.Set(server >= 0);
-    if (!server_running.IsSet())
+    common_flag_set(&server_running, server >= 0);
+    if (!common_flag_is_set(&server_running))
       server_port++;
   }
 
-  if (!server_running.IsSet())
+  if (!common_flag_is_set(&server_running))
     return;
 
   Core::DisplayMessage("USBGecko: Listening on TCP port %u", static_cast<unsigned>(server_port));
 
-  while (server_running.IsSet())
+  while (common_flag_is_set(&server_running))
   {
     const int new_client = net_tcp_accept(server);
     if (new_client >= 0)
@@ -87,7 +87,7 @@ void GeckoSockServer::GeckoConnectionWaiter(void*)
     }
 
     // Look for a connection once a frame.
-    frame_clock_wait_until(frame_clock_now() + 1, server_running.Raw());
+    frame_clock_wait_until(frame_clock_now() + 1, &server_running.val);
   }
   net_close(server);
 }
@@ -114,7 +114,7 @@ bool GeckoSockServer::GetAvailableSock()
     const int next = taken->socket;
     if (clientThread)
     {
-      client_running.Clear();
+      common_flag_set(&client_running, false);
       common_join_thread(&clientThread);
 
       // Both ends are quiet now.
@@ -137,13 +137,13 @@ bool GeckoSockServer::GetAvailableSock()
 
 void GeckoSockServer::ClientThread()
 {
-  client_running.Set();
+  common_flag_set(&client_running, true);
 
   common_set_current_thread_name("Gecko Client");
 
   net_set_blocking(client, false);
 
-  while (client_running.IsSet())
+  while (common_flag_is_set(&client_running))
   {
     bool did_nothing = true;
 
@@ -152,7 +152,7 @@ void GeckoSockServer::ClientThread()
       char buffer[128];
       const int got = net_tcp_recv(client, buffer, ARRAY_SIZE(buffer));
       if (got < 0)
-        client_running.Clear();
+        common_flag_set(&client_running, false);
 
       if (got > 0)
       {
@@ -172,13 +172,13 @@ void GeckoSockServer::ClientThread()
         retro_spsc_read(&send_fifo, packet, chunk);
 
         if (net_tcp_send(client, packet, chunk) < 0)
-          client_running.Clear();
+          common_flag_set(&client_running, false);
       }
     }
 
     // Idle: look again next frame.
     if (did_nothing)
-      frame_clock_wait_until(frame_clock_now() + 1, client_running.Raw());
+      frame_clock_wait_until(frame_clock_now() + 1, &client_running.val);
   }
 
   net_close(client);

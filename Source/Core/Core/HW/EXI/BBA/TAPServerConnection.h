@@ -46,8 +46,8 @@ private:
 
   int m_fd = -1;
   sthread_t* m_read_thread = nullptr;
-  Common::Flag m_read_enabled;
-  Common::Flag m_read_shutdown;
+  common_flag_t m_read_enabled;
+  common_flag_t m_read_shutdown;
 
   bool StartReadThread();
   void ReadThreadHandler();

@@ -37,7 +37,7 @@ static void cp_set_flag(retro_atomic_int_t* flag, bool value)
   retro_atomic_exchange_int(flag, value ? 1 : 0);
 }
 
-/* A flag goes into the state as a bool, as Common::Flag did */
+/* A flag goes into the state as a bool, as common_flag_t does */
 static void cp_do_flag(PointerWrap& p, retro_atomic_int_t* flag)
 {
   bool value = cp_flag(flag);

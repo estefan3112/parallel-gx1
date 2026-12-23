@@ -35,13 +35,13 @@ public:
 
 private:
   static int client_count;
-  Common::Flag client_running;
+  common_flag_t client_running;
 
   // Only ever one server thread
   static void GeckoConnectionWaiter(void*);
 
   static u16 server_port;
-  static Common::Flag server_running;
+  static common_flag_t server_running;
   static sthread_t* connectionThread;
   // Accepted sockets, pushed by the connection thread and taken by the CPU thread.
   struct WaitingSock

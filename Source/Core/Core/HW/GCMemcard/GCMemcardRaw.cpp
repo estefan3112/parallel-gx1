@@ -36,6 +36,7 @@
 MemoryCard::MemoryCard(std::string filename, ExpansionInterface::Slot card_slot, u16 size_mbits)
     : MemoryCardBase(card_slot, size_mbits), m_filename(std::move(filename))
 {
+  common_flag_init(&m_flush_running, true);
   RFILE* const file = rfile_open(m_filename.c_str(), "rb");
   if (file)
   {
@@ -98,7 +99,7 @@ MemoryCard::~MemoryCard()
 {
   if (m_flush_thread)
   {
-    m_flush_running.Clear();
+    common_flag_set(&m_flush_running, false);
     frame_clock_wake_all();
 
     common_join_thread(&m_flush_thread);
@@ -244,11 +245,11 @@ void MemoryCard::FlushThread()
   while (true)
   {
     // Stopped: flush once more and exit. Otherwise check whether there is anything to flush.
-    const bool do_exit = !frame_clock_wait_until(frame_clock_now() + FLUSH_INTERVAL_FRAMES,
-                                                 m_flush_running.Raw());
+    const bool do_exit =
+        !frame_clock_wait_until(frame_clock_now() + FLUSH_INTERVAL_FRAMES, &m_flush_running.val);
     if (!do_exit)
     {
-      const bool is_dirty = m_dirty.TestAndClear();
+      const bool is_dirty = common_flag_test_and_set(&m_dirty, false);
       if (!is_dirty)
       {
         continue;
@@ -292,7 +293,7 @@ void MemoryCard::FlushThread()
     LockFlush();
     ApplyChanges();
     if (!WriteChanges(file, whole))
-      m_dirty.Set();
+      common_flag_set(&m_dirty, true);
     UnlockFlush();
     rfile_close(file);
 
@@ -307,7 +308,7 @@ void MemoryCard::FlushThread()
 
 void MemoryCard::MakeDirty()
 {
-  m_dirty.Set();
+  common_flag_set(&m_dirty, true);
 }
 
 s32 MemoryCard::Read(u32 src_address, s32 length, u8* dest_address)

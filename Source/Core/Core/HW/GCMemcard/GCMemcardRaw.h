@@ -90,7 +90,7 @@ private:
   u32 m_flush_dirty[MAX_BLOCKS / 32] = {};
   u32 m_num_blocks = 0;
   sthread_t* m_flush_thread = nullptr;
-  Common::Flag m_flush_running{true};
-  Common::Flag m_dirty;
+  common_flag_t m_flush_running;
+  common_flag_t m_dirty;
   u32 m_memory_card_size;
 };

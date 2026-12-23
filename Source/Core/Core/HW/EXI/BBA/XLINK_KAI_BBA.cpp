@@ -60,7 +60,7 @@ bool CEXIETHERNET::XLinkNetworkInterface::Activate()
 
   INFO_LOG(SP1, "BBA initialized.");
 
-  m_read_thread_shutdown.Clear();
+  common_flag_set(&m_read_thread_shutdown, false);
   return RecvInit();
 }
 
@@ -91,8 +91,8 @@ void CEXIETHERNET::XLinkNetworkInterface::Deactivate()
   m_bba_link_up = false;
 
   // Set flags for clean shutdown of the read thread
-  m_read_enabled.Clear();
-  m_read_thread_shutdown.Set();
+  common_flag_set(&m_read_enabled, false);
+  common_flag_set(&m_read_thread_shutdown, true);
 
   // An empty datagram to ourselves ends the reader's receive.
   if (m_read_thread)
@@ -147,7 +147,7 @@ bool CEXIETHERNET::XLinkNetworkInterface::SendFrame(const u8* frame, u32 size)
 void CEXIETHERNET::XLinkNetworkInterface::ReadThreadHandler(void* data)
 {
   XLinkNetworkInterface* const self = static_cast<XLinkNetworkInterface*>(data);
-  while (!self->m_read_thread_shutdown.IsSet())
+  while (!common_flag_is_set(&self->m_read_thread_shutdown))
   {
     if (!self->IsActivated())
       break;
@@ -156,7 +156,7 @@ void CEXIETHERNET::XLinkNetworkInterface::ReadThreadHandler(void* data)
     // *here* because XLink *could* send one
     const int received =
         net_udp_recvfrom(self->m_fd, self->m_in_frame, std::size(self->m_in_frame), nullptr, nullptr);
-    if (self->m_read_thread_shutdown.IsSet())
+    if (common_flag_is_set(&self->m_read_thread_shutdown))
       break;
     if (received < 0 && self->m_bba_link_up)
       ERROR_LOG(SP1, "Failed to read from BBA, err=%d", received);
@@ -185,7 +185,7 @@ void CEXIETHERNET::XLinkNetworkInterface::ReadThreadHandler(void* data)
         {
           ERROR_LOG(SP1, "Failed to read from BBA, err=%" PRIu64, (u64)(bytes_read - 4));
         }
-        else if (self->m_read_enabled.IsSet())
+        else if (common_flag_is_set(&self->m_read_enabled))
         {
           self->m_eth_ref->mRecvBufferLength = u32(bytes_read - 4);
           self->m_eth_ref->RecvHandlePacket();
@@ -238,8 +238,8 @@ void CEXIETHERNET::XLinkNetworkInterface::ReadThreadHandler(void* data)
         self->m_bba_link_up = false;
 
         // Shut down the read thread
-        self->m_read_enabled.Clear();
-        self->m_read_thread_shutdown.Set();
+        common_flag_set(&self->m_read_enabled, false);
+        common_flag_set(&self->m_read_thread_shutdown, true);
 
         // Close the socket; the next Activate joins this thread
         net_close(self->m_fd);
@@ -296,11 +296,11 @@ bool CEXIETHERNET::XLinkNetworkInterface::RecvInit()
 
 void CEXIETHERNET::XLinkNetworkInterface::RecvStart()
 {
-  m_read_enabled.Set();
+  common_flag_set(&m_read_enabled, true);
 }
 
 void CEXIETHERNET::XLinkNetworkInterface::RecvStop()
 {
-  m_read_enabled.Clear();
+  common_flag_set(&m_read_enabled, false);
 }
 }  // namespace ExpansionInterface

@@ -1,91 +1,61 @@
-// Copyright 2014 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2014 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-// Multithreaded event class. This allows waiting in a thread for an event to
-// be triggered in another thread. While waiting, the CPU will be available for
-// other tasks.
-// * Set(): triggers the event and wakes up the waiting thread.
-// * Wait(): waits for the event to be triggered.
-// * Reset(): tries to reset the event before the waiting thread sees it was
-//   triggered. Usually a bad idea.
+#ifndef COMMON_EVENT_H
+#define COMMON_EVENT_H
 
-#pragma once
-
-
-#include <cstdint>
-
+#include <boolean.h>
 #include <retro_atomic.h>
+#include <retro_inline.h>
 #include <rthreads/retro_eventcount.h>
 
-namespace Common
+/* A lock-free auto-reset event: the signal is one atomic flag, and a
+ * thread that has to sleep parks on an eventcount, so setting it takes
+ * no lock and makes no syscall while nobody waits. Waiting on it is for
+ * the core's own threads, never retro_run's. */
+typedef struct common_event
 {
-// A lock-free auto-reset event: the signal is one atomic flag, and a thread that has to sleep
-// parks on an eventcount, so Set() takes no lock and makes no syscall while nobody waits.
-class Event final
+   retro_atomic_int_t flag;
+   retro_eventcount_t wake;
+} common_event_t;
+
+static INLINE void common_event_init(common_event_t *event)
 {
-public:
-  Event()
-  {
-    retro_atomic_int_init(&m_flag, 0);
-    retro_eventcount_init(&m_wake);
-  }
-  ~Event() { retro_eventcount_free(&m_wake); }
+   retro_atomic_int_init(&event->flag, 0);
+   retro_eventcount_init(&event->wake);
+}
 
-  Event(const Event&) = delete;
-  Event& operator=(const Event&) = delete;
+static INLINE void common_event_free(common_event_t *event)
+{
+   retro_eventcount_free(&event->wake);
+}
 
-  void Set()
-  {
-    if (!retro_atomic_exchange_int(&m_flag, 1))
-      retro_eventcount_notify(&m_wake);
-  }
+static INLINE void common_event_set(common_event_t *event)
+{
+   if (!retro_atomic_exchange_int(&event->flag, 1))
+      retro_eventcount_notify(&event->wake);
+}
 
-  void Wait()
-  {
-    while (!TakeSignal())
-    {
-      const int key = retro_eventcount_prepare_wait(&m_wake);
-      if (TakeSignal())
+/* The signal, taken: true where there was one */
+static INLINE bool common_event_take(common_event_t *event)
+{
+   return retro_atomic_load_acquire_int(&event->flag)
+      && retro_atomic_exchange_int(&event->flag, 0);
+}
+
+/* Until it is set, then clear again */
+static INLINE void common_event_wait(common_event_t *event)
+{
+   while (!common_event_take(event))
+   {
+      const int key = retro_eventcount_prepare_wait(&event->wake);
+      if (common_event_take(event))
       {
-        retro_eventcount_cancel_wait(&m_wake);
-        return;
+         retro_eventcount_cancel_wait(&event->wake);
+         return;
       }
-      retro_eventcount_commit_wait(&m_wake, key);
-    }
-  }
+      retro_eventcount_commit_wait(&event->wake, key);
+   }
+}
 
-  /* As Wait(), for at most timeout_us microseconds; true if the event
-   * was set (and is taken), false if the time ran out first. */
-  bool WaitFor(int64_t timeout_us)
-  {
-    while (!TakeSignal())
-    {
-      const int key = retro_eventcount_prepare_wait(&m_wake);
-      if (TakeSignal())
-      {
-        retro_eventcount_cancel_wait(&m_wake);
-        return true;
-      }
-      if (!retro_eventcount_commit_wait_timeout(&m_wake, key, timeout_us))
-        return TakeSignal();
-    }
-    return true;
-  }
-
-  void Reset()
-  {
-    // Any lingering signal is dropped; a waiter re-checks the flag on every pass.
-    retro_atomic_store_release_int(&m_flag, 0);
-  }
-
-private:
-  bool TakeSignal()
-  {
-    return retro_atomic_load_acquire_int(&m_flag) && retro_atomic_exchange_int(&m_flag, 0);
-  }
-
-  retro_atomic_int_t m_flag;
-  retro_eventcount_t m_wake;
-};
-
-}  // namespace Common
+#endif

@@ -41,6 +41,7 @@ USB::Device* usb_device_list_take(USBDeviceList* list, u32 index);
 class USBScanner final
 {
 public:
+  USBScanner();
   ~USBScanner();
 
   bool AddClient(USBHost* client);
@@ -97,9 +98,9 @@ private:
   // A notification skipped while a removal had the gate shut; the next scan sends it.
   bool m_notify_pending = false;
 
-  Common::Flag m_thread_running;
+  common_flag_t m_thread_running;
   sthread_t* m_thread = nullptr;
-  Common::WaitableFlag m_first_scan_complete_flag;
+  common_waitable_flag_t m_first_scan_complete_flag;
 
   LibusbUtils::Context m_context;
 };

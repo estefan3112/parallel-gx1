@@ -176,6 +176,7 @@ NetKDRequestDevice::NetKDRequestDevice(EmulationKernel& ios, const char* device_
     : EmulationDevice(ios, device_name), m_config{ios.GetFS()}, m_dl_list{ios.GetFS()},
       m_send_list{ios.GetFS()}, m_friend_list{ios.GetFS()}, m_time_device{time_device}
 {
+  common_flag_init(&m_scheduler_running, true);
   common_http_request_init(&m_http, 60 * 1000);
 #if defined(SKIP_WICONNECT24_WORKER_THREAD)
   return;
@@ -208,7 +209,7 @@ NetKDRequestDevice::~NetKDRequestDevice()
     return;
   }
 
-  m_scheduler_running.Clear();
+  common_flag_set(&m_scheduler_running, false);
   frame_clock_wake_all();
 
   common_join_thread(&m_scheduler_timer_thread);
@@ -288,8 +289,7 @@ void NetKDRequestDevice::SchedulerTimer()
     }
 
     // A minute of frontend frames; the scheduler's spans are in minutes.
-    if (!frame_clock_wait_until(frame_clock_now() + FRAMES_PER_MINUTE,
-                                m_scheduler_running.Raw()))
+    if (!frame_clock_wait_until(frame_clock_now() + FRAMES_PER_MINUTE, &m_scheduler_running.val))
       return;
 
     mail_time_state++;

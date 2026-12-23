@@ -168,7 +168,7 @@ private:
   u16 m_nitro_enabled_channels{};
   Info m_info;
 
-  Common::Flag m_clear_all_requests;
+  common_flag_t m_clear_all_requests;
   u32_deque_t m_recv_frame_requests;
   u32_deque_t m_recv_notification_requests;
 };

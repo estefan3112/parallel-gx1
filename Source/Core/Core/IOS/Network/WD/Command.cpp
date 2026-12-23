@@ -102,7 +102,7 @@ void NetWDCommandDevice::ProcessRecvRequests()
   // Therefore, requests are left pending to simulate the situation where there is nothing to send.
 
   // All pending requests must still be processed when the handle to the resource manager is closed.
-  const bool force_process = m_clear_all_requests.TestAndClear();
+  const bool force_process = common_flag_test_and_set(&m_clear_all_requests, false);
 
   u32_deque_t* const queues[] = {&m_recv_notification_requests, &m_recv_frame_requests};
   unsigned i;
@@ -234,7 +234,7 @@ IPCReply NetWDCommandDevice::Close(u32 fd)
   m_target_status = m_status = Status::Idle;
 
   m_ipc_owner_fd = -1;
-  m_clear_all_requests.Set();
+  common_flag_set(&m_clear_all_requests, true);
   return Device::Close(fd);
 }
 

@@ -87,9 +87,9 @@ private:
   Memcard::GCMBlock* m_blocks = nullptr;
 
   char m_save_directory[PATH_MAX_LENGTH] = {};
-  Common::Event m_flush_trigger;
+  common_event_t m_flush_trigger;
   mpsc_stack_t m_flush_jobs{};
-  Common::Flag m_flush_running{true};
+  common_flag_t m_flush_running;
   // The frontend frame of the last block written; the flush waits for a quiet second after it.
   retro_atomic_64_t m_last_write_frame{};
   sthread_t* m_flush_thread = nullptr;

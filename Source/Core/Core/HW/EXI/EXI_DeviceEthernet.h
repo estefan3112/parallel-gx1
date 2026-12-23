@@ -348,8 +348,8 @@ private:
 #if defined(WIN32) || defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__) ||          \
     defined(__OpenBSD__)
     sthread_t* readThread = nullptr;
-    Common::Flag readEnabled;
-    Common::Flag readThreadShutdown;
+    common_flag_t readEnabled;
+    common_flag_t readThreadShutdown;
     static void ReadThreadHandler(void* data);
 #endif
 #if defined(_WIN32)
@@ -416,8 +416,8 @@ private:
     char m_in_frame[9004]{};
     char m_out_frame[9004]{};
     sthread_t* m_read_thread = nullptr;
-    Common::Flag m_read_enabled;
-    Common::Flag m_read_thread_shutdown;
+    common_flag_t m_read_enabled;
+    common_flag_t m_read_thread_shutdown;
     static void ReadThreadHandler(void* data);
 #endif
   };
@@ -486,8 +486,8 @@ private:
     defined(__OpenBSD__) || defined(__NetBSD__) || defined(__HAIKU__)
     NetworkRef m_network_ref;
     sthread_t* m_read_thread = nullptr;
-    Common::Flag m_read_enabled;
-    Common::Flag m_read_thread_shutdown;
+    common_flag_t m_read_enabled;
+    common_flag_t m_read_thread_shutdown;
     static void ReadThreadHandler(void* data);
 #endif
     // The slot the next queued frame is built in; EndQueueWrite queues it

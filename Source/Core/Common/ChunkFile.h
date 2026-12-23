@@ -151,12 +151,12 @@ public:
     return current;
   }
 
-  void Do(Common::Flag& flag)
+  void Do(common_flag_t& flag)
   {
-    bool s = flag.IsSet();
+    bool s = common_flag_is_set(&flag);
     Do(s);
     if (IsReadMode())
-      flag.Set(s);
+      common_flag_set(&flag, s);
   }
 
   /* An atomic word goes into the state as its plain value. */
