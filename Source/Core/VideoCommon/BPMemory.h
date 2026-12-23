@@ -457,10 +457,11 @@ union TwoTevStageOrders
     RasColorChan colorchan_odd : 3;
   };
 
-  u32 getTexMap(int i) const { return i ? texmap_odd : texmap_even; }
-  u32 getTexCoord(int i) const { return i ? texcoord_odd : texcoord_even; }
-  u32 getEnable(int i) const { return i ? enable_tex_odd : enable_tex_even; }
-  RasColorChan getColorChan(int i) const { return i ? colorchan_odd : colorchan_even; }
+  // of the even stage (0) or the odd one (1), which is 12 bits up
+  u32 getTexMap(int i) const { return (hex >> (12 * i)) & 7; }
+  u32 getTexCoord(int i) const { return (hex >> (12 * i + 3)) & 7; }
+  u32 getEnable(int i) const { return (hex >> (12 * i + 6)) & 1; }
+  RasColorChan getColorChan(int i) const { return (RasColorChan)((hex >> (12 * i + 7)) & 7); }
 };
 
 union TEXSCALE
@@ -1113,31 +1114,24 @@ struct AllTevKSels
 {
   TevKSel ksel[8];
 
+  // The odd stage's are 10 bits up from the even one's
   KonstSel GetKonstColor(u32 tev_stage) const
   {
-    const u32 ksel_num = tev_stage >> 1;
-    const bool odd = tev_stage & 1;
-    const auto& cur_ksel = ksel[ksel_num];
-    return odd ? cur_ksel.kcsel_odd : cur_ksel.kcsel_even;
+    return (KonstSel)((ksel[tev_stage >> 1].hex >> (10 * (tev_stage & 1) + 4)) & 31);
   }
   KonstSel GetKonstAlpha(u32 tev_stage) const
   {
-    const u32 ksel_num = tev_stage >> 1;
-    const bool odd = tev_stage & 1;
-    const auto& cur_ksel = ksel[ksel_num];
-    return odd ? cur_ksel.kasel_odd : cur_ksel.kasel_even;
+    return (KonstSel)((ksel[tev_stage >> 1].hex >> (10 * (tev_stage & 1) + 9)) & 31);
   }
   // The channel each of red, green, blue and alpha is taken from
   void GetSwapTable(u32 swap_table_id, ColorChannel (&table)[4]) const
   {
-    const u32 rg_ksel_num = swap_table_id << 1;
-    const u32 ba_ksel_num = rg_ksel_num + 1;
-    const auto& rg_ksel = ksel[rg_ksel_num];
-    const auto& ba_ksel = ksel[ba_ksel_num];
-    table[0] = rg_ksel.swap_rb;
-    table[1] = rg_ksel.swap_ga;
-    table[2] = ba_ksel.swap_rb;
-    table[3] = ba_ksel.swap_ga;
+    const u32 rg = ksel[swap_table_id << 1].hex;
+    const u32 ba = ksel[(swap_table_id << 1) + 1].hex;
+    table[0] = (ColorChannel)(rg & 3);
+    table[1] = (ColorChannel)((rg >> 2) & 3);
+    table[2] = (ColorChannel)(ba & 3);
+    table[3] = (ColorChannel)((ba >> 2) & 3);
   }
 };
 

@@ -19,7 +19,7 @@
 
 TextureInfo TextureInfo::FromStage(u32 stage)
 {
-  const auto tex = bpmem.tex.GetUnit(stage);
+  const auto& tex = bpmem.tex.GetUnit(stage);
 
   const auto texture_format = tex.texImage0.format;
   const auto tlut_format = tex.texTlut.tlut_format;

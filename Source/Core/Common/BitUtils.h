@@ -30,6 +30,13 @@ static INLINE void common_set_bit(uint8_t *bits, unsigned bit, bool set)
       *bits = (uint8_t)(*bits & ~(1u << bit));
 }
 
+/* The width bits of word from bit start up: for a loop that keeps a register's
+ * word at hand, where its bit-fields would each be read from memory */
+static INLINE uint32_t common_bits(uint32_t word, unsigned start, unsigned width)
+{
+   return (word >> start) & ((1u << width) - 1);
+}
+
 /* bits with bit n set or clear */
 static INLINE uint32_t common_with_bit(uint32_t bits, unsigned n, bool set)
 {
