@@ -94,31 +94,48 @@ NetIPTopDevice::NetIPTopDevice(EmulationKernel& ios, const char* device_name)
     : EmulationDevice(ios, device_name)
 {
   common_socket_context_init(&m_socket_context);
+  work_queue_init(&m_work_queue, sizeof(AsyncTask));
 #if defined(SKIP_NETWORK_WORKER_THREAD)
   return;
 #endif
 
-  m_work_queue.Reset("Network Worker", [this](const AsyncTask& task) {
-    s32 return_value;
-    if (task.ioctl_handler)
-    {
-      const IOCtlRequest request(GetSystem(), task.request.address);
-      return_value = (this->*task.ioctl_handler)(request).return_value;
-    }
-    else
-    {
-      const IOCtlVRequest request(GetSystem(), task.request.address);
-      return_value = (this->*task.ioctlv_handler)(request).return_value;
-    }
-    auto* async_reply = new AsyncReply{{}, task.request, return_value};
-    mpsc_stack_push(&m_async_replies, &async_reply->link);
-  });
+  work_queue_start(&m_work_queue, "Network Worker", RunAsyncTask, this);
+}
+
+void NetIPTopDevice::RunAsyncTask(void* user, void* item)
+{
+  auto* const device = static_cast<NetIPTopDevice*>(user);
+  const auto* const task = static_cast<const AsyncTask*>(item);
+  s32 return_value;
+  if (task->ioctl_handler)
+  {
+    const IOCtlRequest request(device->GetSystem(), task->request.address);
+    return_value = (device->*task->ioctl_handler)(request).return_value;
+  }
+  else
+  {
+    const IOCtlVRequest request(device->GetSystem(), task->request.address);
+    return_value = (device->*task->ioctlv_handler)(request).return_value;
+  }
+  auto* async_reply = new AsyncReply{{}, task->request, return_value};
+  mpsc_stack_push(&device->m_async_replies, &async_reply->link);
+}
+
+IPCReply NetIPTopDevice::QueueAsyncTask(const AsyncTask& task)
+{
+  void* const item = work_queue_item(&m_work_queue);
+  if (item)
+  {
+    new (item) AsyncTask(task);
+    work_queue_push(&m_work_queue, item);
+  }
+  return IPCReply::None();
 }
 
 NetIPTopDevice::~NetIPTopDevice()
 {
   // The worker may be in a socket call: Winsock stays up until it has stopped.
-  m_work_queue.Shutdown();
+  work_queue_free(&m_work_queue);
   common_socket_context_free(&m_socket_context);
 }
 

@@ -402,6 +402,7 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/TimeUtil.c \
 	$(CORE_DIR)/Source/Core/Common/PcapFile.c \
 	$(CORE_DIR)/Source/Core/Common/Version.c \
+	$(CORE_DIR)/Source/Core/Common/WorkQueue.c \
 	$(CORE_DIR)/Source/Core/Common/Image.c \
 	$(CORE_DIR)/Source/Core/Common/CommonFuncs.c \
 	$(CORE_DIR)/Source/Core/Common/JitRegister.c \

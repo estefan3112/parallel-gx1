@@ -10,7 +10,7 @@
 
 #include "Common/CommonTypes.h"
 #include "Common/SocketContext.h"
-#include "Common/WorkQueueThread.h"
+#include "Common/WorkQueue.h"
 #include "Core/IOS/Device.h"
 
 #ifdef _WIN32
@@ -94,17 +94,17 @@ private:
     s32 return_value;
   };
 
+  static void RunAsyncTask(void* user, void* item);
+  IPCReply QueueAsyncTask(const AsyncTask& task);
   IPCReply LaunchAsyncTask(IPCReply (NetIPTopDevice::*handler)(const IOCtlRequest& request),
                            const IOCtlRequest& request)
   {
-    m_work_queue.EmplaceItem(AsyncTask{request, handler, nullptr});
-    return IPCReply::None();
+    return QueueAsyncTask(AsyncTask{request, handler, nullptr});
   }
   IPCReply LaunchAsyncTask(IPCReply (NetIPTopDevice::*handler)(const IOCtlVRequest& request),
                            const IOCtlVRequest& request)
   {
-    m_work_queue.EmplaceItem(AsyncTask{request, nullptr, handler});
-    return IPCReply::None();
+    return QueueAsyncTask(AsyncTask{request, nullptr, handler});
   }
 
   IPCReply HandleInitInterfaceRequest(const IOCtlRequest& request);
@@ -133,7 +133,7 @@ private:
   IPCReply HandleICMPPingRequest(const IOCtlVRequest& request);
 
   common_socket_context_t m_socket_context;
-  Common::WorkQueueThreadSP<AsyncTask> m_work_queue;
+  work_queue_t m_work_queue;  // of AsyncTask
   // Replies from the network worker, handed to the emulation thread by Update.
   mpsc_stack_t m_async_replies{};
 };

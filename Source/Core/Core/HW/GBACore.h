@@ -22,7 +22,7 @@
 #include <mgba/gba/interface.h>
 
 #include "Common/CommonTypes.h"
-#include "Common/WorkQueueThread.h"
+#include "Common/WorkQueue.h"
 
 struct pointer_wrap;
 
@@ -110,8 +110,9 @@ private:
     u16 keys{};
     u64 run_until_ticks{};
   };
-  void PushEvent(SyncEvent event);
-  void HandleEvent(SyncEvent event);
+  void PushEvent(const SyncEvent& event);
+  static void RunEvent(void* user, void* item);
+  void HandleEvent(const SyncEvent& event);
 
   bool LoadBIOS(const char* bios_path);
   bool LoadSave(const char* save_path);
@@ -170,7 +171,7 @@ private:
   retro_eventcount_t m_command_done;
 
   // The entire threaded GBA runs within events pushed to this queue.
-  Common::WorkQueueThreadSP<SyncEvent> m_event_thread;
+  work_queue_t m_event_queue;  // of SyncEvent
 
   ::Core::System& m_system;
 };

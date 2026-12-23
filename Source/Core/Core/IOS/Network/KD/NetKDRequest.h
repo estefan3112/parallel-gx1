@@ -9,19 +9,19 @@
 
 #include <rthreads/rthreads.h>
 
+#include <queues/mpsc_stack.h>
+#include <retro_atomic.h>
 #include "Common/CommonTypes.h"
 #include "Common/Event.h"
 #include "Common/Flag.h"
 #include "Common/HttpRequest.h"
-#include "Common/WorkQueueThread.h"
+#include "Common/WorkQueue.h"
 #include "Core/IOS/Device.h"
 #include "Core/IOS/Network/KD/Mail/WC24FriendList.h"
 #include "Core/IOS/Network/KD/Mail/WC24Send.h"
 #include "Core/IOS/Network/KD/NWC24Config.h"
 #include "Core/IOS/Network/KD/NWC24DL.h"
 #include "Core/IOS/Network/KD/NetKDTime.h"
-#include <queues/mpsc_stack.h>
-#include <retro_atomic.h>
 
 namespace IOS::HLE
 {
@@ -65,7 +65,12 @@ private:
   IPCReply LaunchAsyncTask(IPCReply (NetKDRequestDevice::*handler)(const IOCtlRequest& request),
                            const IOCtlRequest& request)
   {
-    m_work_queue.EmplaceItem(AsyncTask{request, handler});
+    void* const task = work_queue_item(&m_work_queue);
+    if (task)
+    {
+      new (task) AsyncTask{request, handler};
+      work_queue_push(&m_work_queue, task);
+    }
     return IPCReply::None();
   }
 
@@ -109,6 +114,9 @@ private:
   void LogError(ErrorType error_type, s32 error_code);
   void SchedulerTimer();
   void SchedulerWorker(SchedulerEvent event);
+  void QueueSchedulerWork(SchedulerEvent event);
+  static void RunAsyncTask(void* user, void* item);
+  static void RunSchedulerWork(void* user, void* item);
   NWC24::ErrorCode DetermineDownloadTask(u16* entry_index, s32* subtask_id) const;
   NWC24::ErrorCode DetermineSubtask(u16 entry_index, s32* subtask_id) const;
 
@@ -127,8 +135,8 @@ private:
   NWC24::NWC24Dl m_dl_list;
   NWC24::Mail::WC24SendList m_send_list;
   NWC24::Mail::WC24FriendList m_friend_list;
-  Common::WorkQueueThreadSP<AsyncTask> m_work_queue;
-  Common::AsyncWorkThreadSP m_scheduler_work_queue;
+  work_queue_t m_work_queue;            // of AsyncTask
+  work_queue_t m_scheduler_work_queue;  // of SchedulerEvent
   // Replies from the worker threads, handed to the emulation thread by Update.
   mpsc_stack_t m_async_replies{};
   retro_atomic_int_t m_error_count{};

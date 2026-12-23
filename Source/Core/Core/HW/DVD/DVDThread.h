@@ -7,7 +7,7 @@
 
 #include "Common/CommonTypes.h"
 
-#include "Common/WorkQueueThread.h"
+#include "Common/WorkQueue.h"
 #include "Core/HW/DVD/DVDInterface.h"
 #include "Core/HW/DVD/FileMonitor.h"
 
@@ -96,7 +96,7 @@ typedef struct dvd_thread
 
   u64 next_id;
 
-  Common::WorkQueueThreadSP<dvd_read_request_t> work_queue;
+  work_queue_t work_queue; /* of dvd_read_request_t */
 
   /* the CPU thread takes the results all at once into result_chain, oldest first, and wakes on
    * result_ready */

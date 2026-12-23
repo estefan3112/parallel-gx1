@@ -161,6 +161,7 @@ Core::Core(::Core::System& system, int device_number)
     : m_device_number(device_number), m_system(system)
 {
   mLogSetDefaultLogger(&s_stub_logger);
+  work_queue_init(&m_event_queue, sizeof(SyncEvent));
 
   MutexInit(&m_core_sync.videoFrameMutex);
   ConditionInit(&m_core_sync.videoFrameAvailableCond);
@@ -174,6 +175,7 @@ Core::Core(::Core::System& system, int device_number)
 Core::~Core()
 {
   Stop();
+  work_queue_free(&m_event_queue);
 
   MutexDeinit(&m_core_sync.videoFrameMutex);
   ConditionDeinit(&m_core_sync.videoFrameAvailableCond);
@@ -220,7 +222,11 @@ bool Core::Start(u64 gc_ticks)
 
   char thread_name[32];
   snprintf(thread_name, sizeof(thread_name), "GBA%d", m_device_number + 1);
-  m_event_thread.Reset(thread_name, std::bind_front(&Core::HandleEvent, this));
+  if (!work_queue_start(&m_event_queue, thread_name, RunEvent, this))
+  {
+    Stop();
+    return false;
+  }
   if (m_device_number < GBA_SCREENS)
     GBAScreenStart((unsigned)m_device_number, DetachScreen, this);
   return true;
@@ -313,7 +319,7 @@ bool Core::StartCore(u64 gc_ticks, VFile** rom_out)
 
 void Core::Stop()
 {
-  m_event_thread.Shutdown();
+  work_queue_shutdown(&m_event_queue);
   /* the GBA's thread is gone: nothing renders into a lent buffer now */
   if (m_device_number < GBA_SCREENS)
     GBAScreenStop((unsigned)m_device_number);
@@ -612,15 +618,24 @@ int Core::GetJoybusResponse(u8* data_out)
 
 void Core::Flush()
 {
-  m_event_thread.WaitForCompletion();
+  work_queue_wait(&m_event_queue);
 }
 
-void Core::PushEvent(SyncEvent event)
+void Core::PushEvent(const SyncEvent& event)
 {
-  m_event_thread.Push(event);
+  auto* const item = static_cast<SyncEvent*>(work_queue_item(&m_event_queue));
+  if (!item)
+    return;
+  *item = event;
+  work_queue_push(&m_event_queue, item);
 }
 
-void Core::HandleEvent(SyncEvent event)
+void Core::RunEvent(void* user, void* item)
+{
+  static_cast<Core*>(user)->HandleEvent(*static_cast<const SyncEvent*>(item));
+}
+
+void Core::HandleEvent(const SyncEvent& event)
 {
   if (event.event_type == SyncEventType::DetachScreen)
   {

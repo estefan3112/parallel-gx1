@@ -178,23 +178,46 @@ NetKDRequestDevice::NetKDRequestDevice(EmulationKernel& ios, const char* device_
 {
   common_flag_init(&m_scheduler_running, true);
   common_http_request_init(&m_http, 60 * 1000);
+  work_queue_init(&m_work_queue, sizeof(AsyncTask));
+  work_queue_init(&m_scheduler_work_queue, sizeof(SchedulerEvent));
 #if defined(SKIP_WICONNECT24_WORKER_THREAD)
   return;
 #endif
   // Enable all NWC24 permissions
   StoreSchedulerWord(1, common_swap32(-1));
 
-  m_work_queue.Reset("WiiConnect24 Worker", [this](const AsyncTask& task) {
-    const IPCReply reply = (this->*task.handler)(task.request);
-    auto* async_reply = new AsyncReply{{}, task.request, reply.return_value};
-    mpsc_stack_push(&m_async_replies, &async_reply->link);
-  });
+  work_queue_start(&m_work_queue, "WiiConnect24 Worker", RunAsyncTask, this);
 
   m_handle_mail = !ios.GetIOSC().IsUsingDefaultId() && !m_send_list.IsDisabled();
-  m_scheduler_work_queue.Reset("WiiConnect24 Scheduler Worker");
+  work_queue_start(&m_scheduler_work_queue, "WiiConnect24 Scheduler Worker", RunSchedulerWork,
+                   this);
 
   m_scheduler_timer_thread =
       sthread_create(Common::ThreadEntry<&NetKDRequestDevice::SchedulerTimer>, this);
+}
+
+void NetKDRequestDevice::RunAsyncTask(void* user, void* item)
+{
+  auto* const device = static_cast<NetKDRequestDevice*>(user);
+  const auto* const task = static_cast<const AsyncTask*>(item);
+  const IPCReply reply = (device->*task->handler)(task->request);
+  auto* async_reply = new AsyncReply{{}, task->request, reply.return_value};
+  mpsc_stack_push(&device->m_async_replies, &async_reply->link);
+}
+
+void NetKDRequestDevice::RunSchedulerWork(void* user, void* item)
+{
+  static_cast<NetKDRequestDevice*>(user)->SchedulerWorker(*static_cast<SchedulerEvent*>(item));
+}
+
+// Scheduler timer thread
+void NetKDRequestDevice::QueueSchedulerWork(SchedulerEvent event)
+{
+  auto* const item = static_cast<SchedulerEvent*>(work_queue_item(&m_scheduler_work_queue));
+  if (!item)
+    return;
+  *item = event;
+  work_queue_push(&m_scheduler_work_queue, item);
 }
 
 NetKDRequestDevice::~NetKDRequestDevice()
@@ -205,6 +228,8 @@ NetKDRequestDevice::~NetKDRequestDevice()
 
   if (!m_scheduler_timer_thread)
   {
+    work_queue_free(&m_scheduler_work_queue);
+    work_queue_free(&m_work_queue);
     common_http_request_free(&m_http);
     return;
   }
@@ -213,8 +238,8 @@ NetKDRequestDevice::~NetKDRequestDevice()
   frame_clock_wake_all();
 
   common_join_thread(&m_scheduler_timer_thread);
-  m_scheduler_work_queue.Shutdown();
-  m_work_queue.Shutdown();
+  work_queue_free(&m_scheduler_work_queue);
+  work_queue_free(&m_work_queue);
 
   for (mpsc_stack_node_t* node = mpsc_stack_drain(&m_async_replies); node;)
   {
@@ -273,7 +298,7 @@ void NetKDRequestDevice::SchedulerTimer()
       if (static_cast<u32>(retro_atomic_load_acquire_int(&m_mail_span)) <= mail_time_state &&
           m_handle_mail)
       {
-        m_scheduler_work_queue.Push([this] { SchedulerWorker(SchedulerEvent::Mail); });
+        QueueSchedulerWork(SchedulerEvent::Mail);
         INFO_LOG(IOS_WC24, "NET_KD_REQ: Dispatching Mail Task from Scheduler");
         mail_time_state = 0;
       }
@@ -283,7 +308,7 @@ void NetKDRequestDevice::SchedulerTimer()
           download_time_state)
       {
         INFO_LOG(IOS_WC24, "NET_KD_REQ: Dispatching Download Task from Scheduler");
-        m_scheduler_work_queue.Push([this] { SchedulerWorker(SchedulerEvent::Download); });
+        QueueSchedulerWork(SchedulerEvent::Download);
         download_time_state = 0;
       }
     }
