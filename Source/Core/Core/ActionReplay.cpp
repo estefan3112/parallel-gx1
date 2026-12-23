@@ -1093,9 +1093,6 @@ void RunAllActive()
   if (!Config::AreCheatsEnabled())
     return;
 
-  // If the mutex is idle then acquiring it should be cheap, fast mutexes
-  // are only atomic ops unless contested. It should be rare for this to
-  // be contested.
   // A code that fails is dropped; those after it keep their order.
   {
     u32 kept = 0;

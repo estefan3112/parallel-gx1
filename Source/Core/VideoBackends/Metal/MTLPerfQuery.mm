@@ -19,29 +19,26 @@ void Metal::PerfQuery::DisableQuery(PerfQueryGroup type)
 
 void Metal::PerfQuery::ResetQuery()
 {
-  std::lock_guard<std::mutex> lock(m_results_mtx);
   m_current_query++;
-  ResetQueryResults();
+  mtl_progress_reset_queries(g_state_tracker->Progress(), m_current_query);
 }
 
 u32 Metal::PerfQuery::GetQueryResult(PerfQueryType type)
 {
+  mtl_progress_t* const progress = g_state_tracker->Progress();
   u32 result = 0;
   if (type == PQ_ZCOMP_INPUT_ZCOMPLOC || type == PQ_ZCOMP_OUTPUT_ZCOMPLOC)
   {
-    result = QueryResult(PQG_ZCOMP_ZCOMPLOC);
+    result = mtl_progress_query_sum(progress, PQG_ZCOMP_ZCOMPLOC);
   }
   else if (type == PQ_ZCOMP_INPUT || type == PQ_ZCOMP_OUTPUT)
   {
-    result = QueryResult(PQG_ZCOMP);
+    result = mtl_progress_query_sum(progress, PQG_ZCOMP);
   }
   else if (type == PQ_BLEND_INPUT)
   {
-    result = QueryResult(PQG_ZCOMP) + QueryResult(PQG_ZCOMP_ZCOMPLOC);
-  }
-  else if (type == PQ_EFB_COPY_CLOCKS)
-  {
-    result = QueryResult(PQG_EFB_COPY_CLOCKS);
+    result = mtl_progress_query_sum(progress, PQG_ZCOMP) +
+             mtl_progress_query_sum(progress, PQG_ZCOMP_ZCOMPLOC);
   }
 
   return result / 4;
@@ -56,35 +53,10 @@ void Metal::PerfQuery::FlushResults()
   g_state_tracker->FlushEncoders();
   g_state_tracker->NotifyOfCPUGPUSync();
 
-  std::unique_lock<std::mutex> lock(m_results_mtx);
-  while (!IsFlushed())
-    m_cv.wait(lock);
+  mtl_progress_wait_queries(g_state_tracker->Progress());
 }
 
 bool Metal::PerfQuery::IsFlushed() const
 {
-  return QueryCount() == 0;
-}
-
-void Metal::PerfQuery::ReturnResults(const u64* data, const PerfQueryGroup* groups, size_t count,
-                                     u32 query_id)
-{
-  {
-    std::lock_guard<std::mutex> lock(m_results_mtx);
-    if (m_current_query == query_id)
-    {
-      for (size_t i = 0; i < count; ++i)
-      {
-        u64 native_res_result =
-            data[i] * (EFB_WIDTH * EFB_HEIGHT) /
-            (g_framebuffer_manager->GetEFBWidth() * g_framebuffer_manager->GetEFBHeight());
-
-        native_res_result /= g_ActiveConfig.iMultisamples;
-
-        AddQueryResult(groups[i], static_cast<u32>(native_res_result));
-      }
-    }
-    SubQueryCount(1);
-  }
-  m_cv.notify_one();
+  return mtl_progress_queries_done(g_state_tracker->Progress());
 }

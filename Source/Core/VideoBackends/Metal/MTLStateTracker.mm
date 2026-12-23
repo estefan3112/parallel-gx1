@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <bit>
 #include <cstdlib>
-#include <mutex>
 
 #include "Common/Align.h"
 #include "Common/Assert.h"
@@ -14,7 +13,6 @@
 #include "Core/System.h"
 
 #include "VideoBackends/Metal/MTLObjectCache.h"
-#include "VideoBackends/Metal/MTLPerfQuery.h"
 #include "VideoBackends/Metal/MTLPipeline.h"
 #include "VideoBackends/Metal/MTLTexture.h"
 #include "VideoBackends/Metal/MTLUtil.h"
@@ -28,20 +26,22 @@ static constexpr u32 PERF_QUERY_BUFFER_SIZE = 512;
 
 std::unique_ptr<Metal::StateTracker> Metal::g_state_tracker;
 
-struct Metal::StateTracker::Backref
-{
-  std::mutex mtx;
-  StateTracker* state_tracker;
-  explicit Backref(StateTracker* tracker) : state_tracker(tracker) {}
-};
-
+// Owned by whoever has it: the state tracker, then the command buffer it is submitted with, whose
+// completion handler hands it back through the progress' list
 struct Metal::StateTracker::PerfQueryTracker
 {
+  mpsc_stack_node_t link;  // first: the lists' nodes are the trackers
   MRCOwned<id<MTLBuffer>> buffer;
-  const u64* contents;
-  std::vector<PerfQueryGroup> groups;
+  const u64* contents;  // the buffer's, read in place
   u32 query_id;
+  // What a count at the EFB's scale is multiplied and divided by for the console's
+  u32 efb_width;
+  u32 efb_height;
+  u32 samples;
+  u32 count;
+  u8 groups[PERF_QUERY_BUFFER_SIZE];
 };
+static_assert(PQG_ZCOMP_ZCOMPLOC < MTL_PROGRESS_GROUPS && PQG_ZCOMP < MTL_PROGRESS_GROUPS);
 
 static NSString* GetName(Metal::StateTracker::UploadBuffer buffer)
 {
@@ -136,9 +136,9 @@ void Metal::StateTracker::UsageTracker::Reset(size_t new_size)
 
 // MARK: - StateTracker
 
-Metal::StateTracker::StateTracker() : m_backref(std::make_shared<Backref>(this))
+Metal::StateTracker::StateTracker() : m_progress(mtl_progress_new(FreePerfQueryTracker))
 {
-  retro_atomic_64_init(&m_last_finished_draw, 0);
+  ASSERT(m_progress);
   m_flags.should_apply_label = true;
   m_fence = MRCTransfer([g_device newFence]);
   m_resolve_pass_desc = MRCTransfer([MTLRenderPassDescriptor new]);
@@ -165,8 +165,17 @@ Metal::StateTracker::StateTracker() : m_backref(std::make_shared<Backref>(this))
 Metal::StateTracker::~StateTracker()
 {
   FlushEncoders();
-  std::lock_guard<std::mutex> lock(m_backref->mtx);
-  m_backref->state_tracker = nullptr;
+  // One no render pass was submitted with
+  if (m_current_perf_query)
+    FreePerfQueryTracker(&m_current_perf_query->link);
+  while (m_free_perf_queries)
+  {
+    mpsc_stack_node_t* const next = m_free_perf_queries->next;
+    FreePerfQueryTracker(m_free_perf_queries);
+    m_free_perf_queries = next;
+  }
+  // Handlers still to run hold their own references
+  mtl_progress_unref(m_progress);
 }
 
 // MARK: BufferPair Ops
@@ -175,7 +184,7 @@ Metal::StateTracker::Map Metal::StateTracker::AllocateForTextureUpload(size_t am
 {
   amt = (amt + 15) & ~15ull;
   CPUBuffer& buffer = m_texture_upload_buffer;
-  u64 last_draw = u64(retro_atomic_load_acquire_64(&m_last_finished_draw));
+  u64 last_draw = u64(mtl_progress_last_draw(m_progress));
   bool needs_new = buffer.usage.PrepareForAllocation(last_draw, amt);
   if (needs_new) [[unlikely]]
   {
@@ -203,7 +212,7 @@ Metal::StateTracker::Map Metal::StateTracker::AllocateForTextureUpload(size_t am
 void* Metal::StateTracker::Preallocate(UploadBuffer buffer_idx, size_t amt, size_t* pos)
 {
   BufferPair& buffer = m_upload_buffers[static_cast<int>(buffer_idx)];
-  u64 last_draw = u64(retro_atomic_load_acquire_64(&m_last_finished_draw));
+  u64 last_draw = u64(mtl_progress_last_draw(m_progress));
   size_t base_pos = buffer.usage.Pos();
   bool needs_new = buffer.usage.PrepareForAllocation(last_draw, amt);
   bool needs_upload = needs_new || buffer.usage.Pos() == 0;
@@ -445,25 +454,14 @@ void Metal::StateTracker::FlushEncoders()
   if (!needs_submit)
     return;
 
+  if (m_current_perf_query)
+    SubmitPerfQuery();
+  mtl_progress_ref(m_progress);
   [m_current_render_cmdbuf
-      addCompletedHandler:[backref = m_backref, draw = m_current_draw,
-                           q = std::move(m_current_perf_query)](id<MTLCommandBuffer> buf) {
-        std::lock_guard<std::mutex> guard(backref->mtx);
-        if (StateTracker* tracker = backref->state_tracker)
-        {
-          // We can do the update non-atomically because we only ever update under the lock
-          u64 newval =
-              std::max(draw, u64(retro_atomic_load_relaxed_64(&tracker->m_last_finished_draw)));
-          retro_atomic_store_release_64(&tracker->m_last_finished_draw, int64_t(newval));
-          if (q)
-          {
-            if (PerfQuery* query = static_cast<PerfQuery*>(g_perf_query.get()))
-              query->ReturnResults(q->contents, q->groups.data(), q->groups.size(), q->query_id);
-            tracker->m_perf_query_tracker_cache.emplace_back(std::move(q));
-          }
-        }
+      addCompletedHandler:[progress = m_progress, draw = m_current_draw](id<MTLCommandBuffer>) {
+        mtl_progress_finish_draw(progress, int64_t(draw));
+        mtl_progress_unref(progress);
       }];
-  m_current_perf_query = nullptr;
   [m_current_render_cmdbuf commit];
   m_last_render_cmdbuf = std::move(m_current_render_cmdbuf);
   m_current_render_cmdbuf = nullptr;
@@ -661,17 +659,25 @@ void Metal::StateTracker::SetFragmentBufferNow(u32 idx, id<MTLBuffer> buffer, u3
   }
 }
 
-std::shared_ptr<Metal::StateTracker::PerfQueryTracker> Metal::StateTracker::NewPerfQueryTracker()
+Metal::StateTracker::PerfQueryTracker* Metal::StateTracker::NewPerfQueryTracker()
 {
-  static_cast<PerfQuery*>(g_perf_query.get())->IncCount();
-  // The cache is repopulated asynchronously
-  std::lock_guard<std::mutex> lock(m_backref->mtx);
-  if (m_perf_query_tracker_cache.empty())
+  mtl_progress_begin_query(m_progress);
+  if (!m_free_perf_queries)
+    m_free_perf_queries = mtl_progress_take_buffers(m_progress);
+
+  PerfQueryTracker* tracker;
+  if (m_free_perf_queries)
+  {
+    // Reuse an old one
+    tracker = reinterpret_cast<PerfQueryTracker*>(m_free_perf_queries);
+    m_free_perf_queries = m_free_perf_queries->next;
+  }
+  else
   {
     // Make a new one
     @autoreleasepool
     {
-      std::shared_ptr<PerfQueryTracker> tracker = std::make_shared<PerfQueryTracker>();
+      tracker = new PerfQueryTracker();
       const MTLResourceOptions options =
           MTLResourceStorageModeShared | MTLResourceHazardTrackingModeUntracked;
       id<MTLBuffer> buffer = [g_device newBufferWithLength:PERF_QUERY_BUFFER_SIZE * sizeof(u64)
@@ -680,19 +686,46 @@ std::shared_ptr<Metal::StateTracker::PerfQueryTracker> Metal::StateTracker::NewP
                                                   m_perf_query_tracker_counter++]];
       tracker->buffer = MRCTransfer(buffer);
       tracker->contents = static_cast<const u64*>([buffer contents]);
-      tracker->query_id = m_state.perf_query_id;
-      return tracker;
     }
   }
-  else
+  tracker->count = 0;
+  tracker->query_id = m_state.perf_query_id;
+  return tracker;
+}
+
+void Metal::StateTracker::FreePerfQueryTracker(mpsc_stack_node_t* tracker)
+{
+  delete reinterpret_cast<PerfQueryTracker*>(tracker);
+}
+
+// On one of Metal's threads
+void Metal::StateTracker::ReturnPerfQuery(mtl_progress_t* progress, PerfQueryTracker* query)
+{
+  for (u32 i = 0; i < query->count; ++i)
   {
-    // Reuse an old one
-    std::shared_ptr<PerfQueryTracker> tracker = std::move(m_perf_query_tracker_cache.back());
-    m_perf_query_tracker_cache.pop_back();
-    tracker->groups.clear();
-    tracker->query_id = m_state.perf_query_id;
-    return tracker;
+    u64 native_res_result =
+        query->contents[i] * (EFB_WIDTH * EFB_HEIGHT) / (query->efb_width * query->efb_height);
+    native_res_result /= query->samples;
+    mtl_progress_add_query(progress, query->groups[i], query->query_id,
+                           static_cast<u32>(native_res_result));
   }
+  mtl_progress_end_query(progress, &query->link);
+}
+
+// The query buffer goes with the current command buffer, whose completion returns its results
+void Metal::StateTracker::SubmitPerfQuery()
+{
+  PerfQueryTracker* const query = m_current_perf_query;
+  m_current_perf_query = nullptr;
+  query->efb_width = g_framebuffer_manager->GetEFBWidth();
+  query->efb_height = g_framebuffer_manager->GetEFBHeight();
+  query->samples = g_ActiveConfig.iMultisamples;
+  mtl_progress_ref(m_progress);
+  [m_current_render_cmdbuf
+      addCompletedHandler:[progress = m_progress, query](id<MTLCommandBuffer>) {
+        ReturnPerfQuery(progress, query);
+        mtl_progress_unref(progress);
+      }];
 }
 
 void Metal::StateTracker::EnablePerfQuery(PerfQueryGroup group, u32 query_id)
@@ -700,24 +733,12 @@ void Metal::StateTracker::EnablePerfQuery(PerfQueryGroup group, u32 query_id)
   m_state.perf_query_group = group;
   m_state.perf_query_id = query_id;
   if (!m_current_perf_query || m_current_perf_query->query_id != query_id ||
-      m_current_perf_query->groups.size() == PERF_QUERY_BUFFER_SIZE)
+      m_current_perf_query->count == PERF_QUERY_BUFFER_SIZE)
   {
     if (m_current_render_encoder)
       EndRenderPass();
     if (m_current_perf_query)
-    {
-      [m_current_render_cmdbuf
-          addCompletedHandler:[backref = m_backref, q = std::move(m_current_perf_query)](id) {
-            std::lock_guard<std::mutex> guard(backref->mtx);
-            if (StateTracker* tracker = backref->state_tracker)
-            {
-              if (PerfQuery* query = static_cast<PerfQuery*>(g_perf_query.get()))
-                query->ReturnResults(q->contents, q->groups.data(), q->groups.size(), q->query_id);
-              tracker->m_perf_query_tracker_cache.emplace_back(std::move(q));
-            }
-          }];
-      m_current_perf_query.reset();
-    }
+      SubmitPerfQuery();
   }
 }
 
@@ -845,8 +866,9 @@ void Metal::StateTracker::PrepareRender()
     else
     {
       [enc setVisibilityResultMode:MTLVisibilityResultModeCounting
-                            offset:m_current_perf_query->groups.size() * 8];
-      m_current_perf_query->groups.push_back(m_state.perf_query_group);
+                            offset:m_current_perf_query->count * 8];
+      m_current_perf_query->groups[m_current_perf_query->count++] =
+          static_cast<u8>(m_state.perf_query_group);
     }
   }
   if (is_gx)
