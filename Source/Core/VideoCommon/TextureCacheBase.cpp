@@ -2798,6 +2798,7 @@ void TextureCacheBase::CopyRenderTargetToTexture(
   // Disadvantage of all methods: Calling this function requires the GPU to perform a pipeline flush
   // which stalls any further CPU processing.
   const bool is_xfb_copy = !is_depth_copy && !isIntensity && dstFormat == EFBCopyFormat::XFB;
+  m_xfb_copy = nullptr;
   bool copy_to_vram = g_backend_info.bSupportsCopyToVram && !g_ActiveConfig.bDisableCopyToVRAM;
   bool copy_to_ram =
       !(is_xfb_copy ? g_ActiveConfig.bSkipXFBCopyToRam : g_ActiveConfig.bSkipEFBCopyToRam) ||
@@ -3058,6 +3059,8 @@ void TextureCacheBase::CopyRenderTargetToTexture(
     const u64 hash = filled ? FilledPatternHash(*entry, is_xfb_copy) : entry->CalculateHash();
     entry->SetHashes(hash, hash);
     TexIndexInsert(&m_textures_by_address, dstAddr, entry);
+    if (is_xfb_copy)
+      m_xfb_copy = entry.get();
   }
 }
 

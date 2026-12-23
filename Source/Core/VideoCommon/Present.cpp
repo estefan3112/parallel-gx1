@@ -921,6 +921,23 @@ bool Presenter::PresentXFBInPlace()
   return true;
 }
 
+u32 Presenter::GetLentBusy() const
+{
+  u32 busy = 0;
+  int i;
+
+  if (m_xfb_entry && m_xfb_entry->lend_slot >= 0)
+    busy |= 1u << m_xfb_entry->lend_slot;
+  if (m_handed_entry && m_handed_entry->lend_slot >= 0)
+    busy |= 1u << m_handed_entry->lend_slot;
+  for (i = 0; i < HELD_ENTRIES; i++)
+  {
+    if (m_held_entries[i] && m_held_entries[i]->lend_slot >= 0)
+      busy |= 1u << m_held_entries[i]->lend_slot;
+  }
+  return busy;
+}
+
 int Presenter::PruneHeldEntries()
 {
   int free_place = -1;

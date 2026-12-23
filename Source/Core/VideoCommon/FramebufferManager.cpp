@@ -278,6 +278,40 @@ bool FramebufferManager::CreateEFBFramebuffer(int efb_scale)
       AbstractTextureDelete(m_efb_mv_texture);
       m_efb_mv_texture = nullptr;
     }
+    else
+    {
+      /* the ring they are lent from, this pair its first; as many more as there are */
+      m_lend[0].depth = m_efb_depth_texture;
+      m_lend[0].motion_vectors = m_efb_mv_texture;
+      m_lend[0].framebuffers[0] = m_efb_framebuffer;
+      m_lend[0].framebuffers[1] = m_efb_convert_framebuffer;
+      for (m_lend_slots = 1; m_lend_slots < LEND_SLOTS; m_lend_slots++)
+      {
+        LendSlot* const slot = &m_lend[m_lend_slots];
+        slot->depth = g_gfx->CreateTexture(efb_depth_texture_config, "EFB depth texture");
+        slot->motion_vectors =
+            g_gfx->CreateTexture(m_efb_mv_texture->GetConfig(), "EFB motion vector texture");
+        if (slot->depth && slot->motion_vectors)
+        {
+          slot->framebuffers[0] =
+              g_gfx->CreateFramebufferMV(m_efb_color_texture, slot->depth, slot->motion_vectors);
+          slot->framebuffers[1] = g_gfx->CreateFramebufferMV(m_efb_convert_color_texture,
+                                                             slot->depth, slot->motion_vectors);
+        }
+        if (!slot->framebuffers[0] || !slot->framebuffers[1])
+        {
+          AbstractFramebufferDelete(slot->framebuffers[0]);
+          AbstractFramebufferDelete(slot->framebuffers[1]);
+          AbstractTextureDelete(slot->depth);
+          AbstractTextureDelete(slot->motion_vectors);
+          *slot = LendSlot{};
+          break;
+        }
+        /* drawn over first by the copy that lends to it, which clears the depth and motion */
+      }
+      m_lend_current = 0;
+      m_efb_color_swapped = false;
+    }
   }
   if (!m_efb_framebuffer)
   {
@@ -340,6 +374,24 @@ bool FramebufferManager::CreateEFBFramebuffer(int efb_scale)
 
 void FramebufferManager::DestroyEFBFramebuffer()
 {
+  /* the ring but the EFB's own, deleted below */
+  for (u32 i = 0; i < m_lend_slots; i++)
+  {
+    LendSlot* const slot = &m_lend[i];
+    if (slot->depth == m_efb_depth_texture)
+    {
+      *slot = LendSlot{};
+      continue;
+    }
+    AbstractFramebufferDelete(slot->framebuffers[0]);
+    AbstractFramebufferDelete(slot->framebuffers[1]);
+    AbstractTextureDelete(slot->depth);
+    AbstractTextureDelete(slot->motion_vectors);
+    *slot = LendSlot{};
+  }
+  m_lend_slots = 0;
+  m_lend_current = 0;
+  m_efb_color_swapped = false;
   AbstractFramebufferDelete(m_efb_framebuffer);
   m_efb_framebuffer = nullptr;
   AbstractFramebufferDelete(m_efb_convert_framebuffer);
@@ -360,6 +412,87 @@ void FramebufferManager::DestroyEFBFramebuffer()
   m_efb_resolve_color_texture = nullptr;
   AbstractTextureDelete(m_efb_depth_resolve_texture);
   m_efb_depth_resolve_texture = nullptr;
+}
+
+bool FramebufferManager::LendEFB(const MathUtil::Rectangle<int>& srcRect, bool depth_cleared,
+                                 u32 busy, s8* slot, u32* generation)
+{
+  u32 next = m_lend_current;
+  u32 i;
+
+  if (m_lend_slots < 2)
+    return false;
+  /* the free one lent longest ago: the copies not shown yet keep theirs longest */
+  for (i = 1; i < m_lend_slots; i++)
+  {
+    next = (m_lend_current + i) % m_lend_slots;
+    if (!(busy & (1u << next)))
+      break;
+  }
+  if (i == m_lend_slots)
+    return false;
+
+  *slot = static_cast<s8>(m_lend_current);
+  *generation = m_lend[m_lend_current].generation;
+
+  {
+    const LendSlot* const from = &m_lend[m_lend_current];
+    LendSlot* const to = &m_lend[next];
+    const MathUtil::Rectangle<int> copied = ConvertEFBRectangle(srcRect);
+    const int width = static_cast<int>(GetEFBWidth());
+    const int height = static_cast<int>(GetEFBHeight());
+    MathUtil::Rectangle<int> kept[2];
+    u32 num_kept = 0;
+    u32 k, layer;
+
+    /* what is not cleared keeps its depth: everything, or what the copy leaves out, to the
+     * right of it, then below */
+    if (!depth_cleared)
+    {
+      kept[num_kept++] = MathUtil::Rectangle<int>(0, 0, width, height);
+    }
+    else
+    {
+      if (copied.right < width)
+        kept[num_kept++] = MathUtil::Rectangle<int>(copied.right, 0, width, copied.bottom);
+      if (copied.bottom < height)
+        kept[num_kept++] = MathUtil::Rectangle<int>(0, copied.bottom, width, height);
+    }
+    if (num_kept)
+    {
+      FlushEFBPokes();
+      from->depth->FinishedRendering();
+      for (k = 0; k < num_kept; k++)
+      {
+        for (layer = 0; layer < GetEFBLayers(); layer++)
+          to->depth->CopyRectangleFromTexture(from->depth, kept[k], layer, 0, kept[k], layer, 0);
+      }
+    }
+
+    to->generation++;
+    m_lend_current = next;
+    m_efb_depth_texture = to->depth;
+    m_efb_mv_texture = to->motion_vectors;
+    m_efb_framebuffer = to->framebuffers[m_efb_color_swapped ? 1 : 0];
+    m_efb_convert_framebuffer = to->framebuffers[m_efb_color_swapped ? 0 : 1];
+  }
+  g_gfx->SetFramebuffer(m_efb_framebuffer);
+  FlagPeekCacheAsOutOfDate();
+  return true;
+}
+
+bool FramebufferManager::GetLent(s8 slot, u32 generation, AbstractTexture** depth,
+                                 AbstractTexture** motion_vectors) const
+{
+  const LendSlot* lent;
+  if (slot < 0 || static_cast<u32>(slot) >= m_lend_slots)
+    return false;
+  lent = &m_lend[slot];
+  if (lent->generation != generation || static_cast<u32>(slot) == m_lend_current)
+    return false;
+  *depth = lent->depth;
+  *motion_vectors = lent->motion_vectors;
+  return true;
 }
 
 void FramebufferManager::BindEFBFramebuffer()
@@ -455,6 +588,7 @@ bool FramebufferManager::ReinterpretPixelData(EFBReinterpretType convtype)
   AbstractFramebuffer* const framebuffer = m_efb_framebuffer;
   m_efb_framebuffer = m_efb_convert_framebuffer;
   m_efb_convert_framebuffer = framebuffer;
+  m_efb_color_swapped = !m_efb_color_swapped;
   g_gfx->EndUtilityDrawing();
   InvalidatePeekCache(true);
   return true;

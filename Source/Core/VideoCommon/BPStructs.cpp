@@ -32,6 +32,7 @@
 #include "VideoCommon/TMEM.h"
 #include "VideoCommon/TextureCacheBase.h"
 #include "VideoCommon/TextureDecoder.h"
+#include "VideoCommon/Upscaler.h"
 #include "VideoCommon/VideoBackendBase.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
@@ -343,6 +344,31 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
             destAddr, EFBCopyFormat::XFB, copy_width, height, destStride, is_depth_copy, srcRect,
             false, false, yScale, s_gammaLUT[PE_copy.gamma], bpmem.triggerEFBCopy.clamp_top,
             bpmem.triggerEFBCopy.clamp_bottom, bpmem.copyfilter.GetCoefficients());
+
+        // The frame's draws end. A picture from the top-left corner, as tall as drawn, whose
+        // motion the clear after clears (with the colour, alpha forced where the format has
+        // none, or with the depth): its depth and motion vectors are lent with it, and the EFB
+        // goes on drawing over others
+        {
+          TCacheEntry* const xfb_copy = g_texture_cache->TakeXFBCopy();
+          const PixelFormat format = bpmem.zcontrol.pixel_format;
+          const bool alpha = bpmem.blendmode.alpha_update != 0 ||
+                             format == PixelFormat::RGB565_Z16 || format == PixelFormat::RGB8_Z24 ||
+                             format == PixelFormat::Z24;
+          const bool depth_cleared = PE_copy.clear && bpmem.zmode.update_enable;
+          const bool motion_cleared =
+              depth_cleared || (PE_copy.clear && bpmem.blendmode.color_update && alpha);
+          int lend = -1;
+          if (xfb_copy && motion_cleared && !is_depth_copy && srcRect.left == 0 &&
+              srcRect.top == 0 && yScale == 1.0f &&
+              g_framebuffer_manager->GetEFBMotionVectorTexture() &&
+              g_framebuffer_manager->LendEFB(srcRect, depth_cleared, g_presenter->GetLentBusy(),
+                                             &xfb_copy->lend_slot, &xfb_copy->lend_generation))
+          {
+            lend = xfb_copy->lend_slot;
+          }
+          upscaler_end_frame(lend);
+        }
 
         auto& system = Core::System::GetInstance();
 

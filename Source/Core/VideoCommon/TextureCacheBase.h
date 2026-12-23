@@ -129,6 +129,10 @@ struct TCacheEntry
   bool should_force_safe_hashing = false;  // for XFB
   bool is_xfb_copy = false;
   bool is_xfb_container = false;
+  // An XFB copy's depth and motion vectors lent with it (FramebufferManager::LendEFB): the slot,
+  // -1 when none, and its generation
+  s8 lend_slot = -1;
+  u32 lend_generation = 0;
   u64 id = 0;
   u32 content_semaphore = 0;  // Counts up
   u32 refs = 0;               // the RcTcacheEntry handles naming it
@@ -410,6 +414,15 @@ public:
                                  bool clamp_bottom,
                                  const CopyFilterCoefficients::Values& filter_coefficients);
 
+  // The XFB copy in VRAM CopyRenderTargetToTexture just made, kept in the cache; once, then
+  // nullptr until the next one
+  TCacheEntry* TakeXFBCopy()
+  {
+    TCacheEntry* const entry = m_xfb_copy;
+    m_xfb_copy = nullptr;
+    return entry;
+  }
+
   void ScaleTextureCacheEntryTo(RcTcacheEntry& entry, u32 new_width, u32 new_height);
 
   // Flushes all pending EFB copies to emulated RAM.
@@ -592,6 +605,7 @@ private:
   size_t m_texture_pool_cap = 0;
   size_t m_texture_pool_bytes = 0;
   u64 m_last_entry_id = 0;
+  TCacheEntry* m_xfb_copy = nullptr;
   u32 m_save_stamp = 0;
 
   // Backup configuration values

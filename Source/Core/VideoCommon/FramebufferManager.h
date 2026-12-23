@@ -56,6 +56,25 @@ public:
   bool IsEFBStereo() const { return m_efb_color_texture->GetLayers() > 1; }
   FramebufferState GetEFBFramebufferState() const;
 
+  // The temporal upscaler's depth and motion vectors are lent with the picture drawn over them,
+  // not copied: the EFB draws the next one over another of a ring of them. None while the
+  // motion vectors are not drawn.
+  enum
+  {
+    LEND_SLOTS = 6
+  };
+  // At a copy from the EFB's top-left corner whose clear after clears the motion vectors (with
+  // the colour or the depth): lends the depth and motion vectors drawn so far (their slot and
+  // generation), and the EFB goes on over a slot not in busy (a bit for each slot a picture
+  // still shown or handed on was lent). Its depth is kept where the copy (srcRect, native)
+  // leaves it out, or everywhere when the clear does not clear it (depth_cleared). False:
+  // nothing lent.
+  bool LendEFB(const MathUtil::Rectangle<int>& srcRect, bool depth_cleared, u32 busy, s8* slot,
+               u32* generation);
+  // What was lent in the slot of that generation; false when it is drawn over again since
+  bool GetLent(s8 slot, u32 generation, AbstractTexture** depth,
+               AbstractTexture** motion_vectors) const;
+
   // EFB coordinate conversion functions
   // Use this to convert a whole native EFB rect to backbuffer coordinates
   MathUtil::Rectangle<int> ConvertEFBRectangle(const MathUtil::Rectangle<int>& rc) const;
@@ -194,6 +213,21 @@ protected:
 
   AbstractFramebuffer* m_efb_framebuffer = nullptr;
   AbstractFramebuffer* m_efb_convert_framebuffer = nullptr;
+
+  // The ring of lent depth and motion vectors; slot 0 is the EFB's first. framebuffers[0] draws
+  // to the colour texture the EFB was made with, [1] to the one it swaps with to convert.
+  struct LendSlot
+  {
+    AbstractTexture* depth;
+    AbstractTexture* motion_vectors;
+    AbstractFramebuffer* framebuffers[2];
+    u32 generation;
+  };
+  LendSlot m_lend[LEND_SLOTS] = {};
+  u32 m_lend_slots = 0;
+  u32 m_lend_current = 0;
+  // the EFB's colour is the one it swapped to (framebuffers[1])
+  bool m_efb_color_swapped = false;
   AbstractFramebuffer* m_efb_color_resolve_framebuffer = nullptr;
   AbstractFramebuffer* m_efb_depth_resolve_framebuffer = nullptr;
   AbstractPipeline* m_efb_color_resolve_pipeline = nullptr;

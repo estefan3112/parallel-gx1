@@ -164,6 +164,12 @@ private:
    * place, or -1. */
   int PruneHeldEntries();
 
+public:
+  /* The places of the EFB's ring whose depth and motion vectors were lent
+   * with a picture still shown, or that may yet be (a bit each) */
+  u32 GetLentBusy() const;
+
+private:
   // Tracking of XFB textures so we don't render duplicate frames.
   u64 m_last_xfb_id = std::numeric_limits<u64>::max();
 
