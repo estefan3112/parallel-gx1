@@ -261,11 +261,13 @@ void VKTexture::CopyRectangleFromTexture(const AbstractTexture* src,
              "Dest rect is too large for CopyRectangleFromTexture");
 
   const u32 copy_layer_count = 1;
+  // a depth texture's depth, with its stencil
+  const VkImageAspectFlags aspect = GetImageAspectForFormat(m_config.format);
 
   VkImageCopy image_copy = {
-      {VK_IMAGE_ASPECT_COLOR_BIT, src_level, src_layer, copy_layer_count},
+      {aspect, src_level, src_layer, copy_layer_count},
       {src_rect.left, src_rect.top, 0},
-      {VK_IMAGE_ASPECT_COLOR_BIT, dst_level, dst_layer, copy_layer_count},
+      {aspect, dst_level, dst_layer, copy_layer_count},
       {dst_rect.left, dst_rect.top, 0},
       {static_cast<uint32_t>(src_rect.GetWidth()), static_cast<uint32_t>(src_rect.GetHeight()), 1}};
 
