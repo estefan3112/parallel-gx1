@@ -967,7 +967,7 @@ void DirectoryBlobReader::SetPartitions(DirectoryBlobPartition* partitions, Part
 
     SetPartitionHeader(&partition, partition_address);
 
-    const u64 data_size = Common::AlignUp(partition.GetDataSize(), VolumeWii::BLOCK_DATA_SIZE);
+    const u64 data_size = common_align_up_u64(partition.GetDataSize(), VolumeWii::BLOCK_DATA_SIZE);
     partition.SetDataSize(data_size);
     const u64 encrypted_data_size =
         (data_size / VolumeWii::BLOCK_DATA_SIZE) * VolumeWii::BLOCK_TOTAL_SIZE;
@@ -979,7 +979,7 @@ void DirectoryBlobReader::SetPartitions(DirectoryBlobPartition* partitions, Part
                                 ContentPartition(0, partition_data_offset));
     const u64 unaligned_next_partition_address = VolumeWii::OffsetInHashedPartitionToRawOffset(
         data_size, Partition(partition_address), PARTITION_DATA_OFFSET);
-    partition_address = Common::AlignUp(unaligned_next_partition_address, 0x10000ull);
+    partition_address = common_align_up_u64(unaligned_next_partition_address, 0x10000ull);
   }
   m_data_size = partition_address;
   std::free(order);
@@ -1011,7 +1011,7 @@ void DirectoryBlobReader::SetPartitionHeader(DirectoryBlobPartition* partition,
       m_nonpartition_contents.CheckSizeAndAdd(partition_address + TMD_OFFSET, IOS::ES::MAX_TMD_SIZE,
                                               RootPath(path, root_length, "tmd.bin"));
 
-  const u64 cert_offset = Common::AlignUp(TMD_OFFSET + tmd_size, 0x20ull);
+  const u64 cert_offset = common_align_up_u64(TMD_OFFSET + tmd_size, 0x20ull);
   const u64 max_cert_size = H3_OFFSET - cert_offset;
 
   const u64 cert_size = m_nonpartition_contents.CheckSizeAndAdd(
@@ -1022,7 +1022,7 @@ void DirectoryBlobReader::SetPartitionHeader(DirectoryBlobPartition* partition,
   std::free(path);
 
   constexpr u32 PARTITION_HEADER_SIZE = 0x1c;
-  const u64 data_size = Common::AlignUp(partition->GetDataSize(), 0x7c00) / 0x7c00 * 0x8000;
+  const u64 data_size = common_align_up_u64(partition->GetDataSize(), 0x7c00) / 0x7c00 * 0x8000;
   u8 partition_header[PARTITION_HEADER_SIZE];
   Write32(static_cast<u32>(tmd_size), 0x0, partition_header);
   Write32(TMD_OFFSET >> 2, 0x4, partition_header);
@@ -1220,7 +1220,7 @@ u64 DirectoryBlobPartition::SetApploader(ContentBlob* apploader, const char* log
     }
     apploader = header;
     if (!apploader)
-      return Common::AlignUp(APPLOADER_ADDRESS + 0x20 + 0x20, 0x20ull);
+      return common_align_up_u32(APPLOADER_ADDRESS + 0x20 + 0x20, 0x20ull);
     Write32(static_cast<u32>(-1), 0x10, ContentBlobData(apploader));
   }
 
@@ -1228,7 +1228,7 @@ u64 DirectoryBlobPartition::SetApploader(ContentBlob* apploader, const char* log
   m_contents.Add(APPLOADER_ADDRESS, apploader_size, ContentMemory(apploader, 0));
 
   // Return DOL address, 32 byte aligned (plus 32 byte padding)
-  return Common::AlignUp(APPLOADER_ADDRESS + apploader_size + 0x20, 0x20ull);
+  return common_align_up_u64(APPLOADER_ADDRESS + apploader_size + 0x20, 0x20ull);
 }
 
 u64 DirectoryBlobPartition::SetDOLFromFile(const char* path, u64 dol_address, u8* disc_header)
@@ -1238,7 +1238,7 @@ u64 DirectoryBlobPartition::SetDOLFromFile(const char* path, u64 dol_address, u8
   Write32(static_cast<u32>(dol_address >> m_address_shift), 0x0420, disc_header);
 
   // Return FST address, 32 byte aligned (plus 32 byte padding)
-  return Common::AlignUp(dol_address + dol_size + 0x20, 0x20ull);
+  return common_align_up_u64(dol_address + dol_size + 0x20, 0x20ull);
 }
 
 static void FreeFSTNodes(FSTBuilderNode* nodes, u32 count)
@@ -1464,7 +1464,7 @@ void DirectoryBlobPartition::BuildFST(FSTBuilderNode* root_nodes, u32 root_count
   ConvertUTF8NamesToSHIFTJIS(root_nodes, root_count);
 
   u32 name_table_size =
-      Common::AlignUp(ComputeNameSize(root_nodes, root_count), 1ull << m_address_shift);
+      common_align_up_u32(ComputeNameSize(root_nodes, root_count), 1ull << m_address_shift);
 
   // 1 extra for the root entry
   u64 total_entries = RecalculateFolderSizes(root_nodes, root_count) + 1;
@@ -1481,7 +1481,7 @@ void DirectoryBlobPartition::BuildFST(FSTBuilderNode* root_nodes, u32 root_count
   u8* const fst_data = ContentBlobData(fst_blob);
 
   // 32 KiB aligned start of data on disc
-  u64 current_data_address = Common::AlignUp(fst_address + fst_size, 0x8000ull);
+  u64 current_data_address = common_align_up_u64(fst_address + fst_size, 0x8000ull);
 
   u32 fst_offset = 0;   // Offset within FST data
   u32 name_offset = 0;  // Offset within name table
@@ -1495,7 +1495,7 @@ void DirectoryBlobPartition::BuildFST(FSTBuilderNode* root_nodes, u32 root_count
   FreeFSTNodes(root_nodes, root_count);
 
   // overflow check, compare the aligned name offset with the aligned name table size
-  ASSERT(Common::AlignUp(name_offset, 1ull << m_address_shift) == name_table_size);
+  ASSERT(common_align_up_u32(name_offset, 1ull << m_address_shift) == name_table_size);
 
   // write FST size and location
   Write32((u32)(fst_address >> m_address_shift), 0x0424, disc_header);
@@ -1575,7 +1575,7 @@ void DirectoryBlobPartition::WriteDirectory(u8* fst_data, FSTBuilderNode* entrie
       // in particular all DTK audio files in GameCube games.
       // TODO: Do any Wii games need 0x8000 alignment?
       const u64 data_alignment = m_is_triforce ? 0x20ull : 0x8000ull;
-      *data_offset = Common::AlignUp(*data_offset + entry.m_size, data_alignment);
+      *data_offset = common_align_up_u64(*data_offset + entry.m_size, data_alignment);
     }
   }
 }

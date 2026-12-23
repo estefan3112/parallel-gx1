@@ -1485,7 +1485,7 @@ static void dvdi_schedule_reads(dvd_interface_t* dvdi, u64 offset, u32 length,
   // that the disc drive starts reading at, which differs in two ways:
   // It's rounded to a whole ECC block and never uses Wii partition addressing.
   u64 dvd_offset = dvdt_partition_offset_to_raw_offset(&dvd_thread, offset, partition);
-  dvd_offset = Common::AlignDown(dvd_offset, DVD_ECC_BLOCK_SIZE);
+  dvd_offset = common_align_down_u64(dvd_offset, DVD_ECC_BLOCK_SIZE);
   const u64 first_block = dvd_offset;
 
   if (Config::Get(Config::MAIN_FAST_DISC_SPEED))
@@ -1520,12 +1520,12 @@ static void dvdi_schedule_reads(dvd_interface_t* dvdi, u64 offset, u32 length,
       else
       {
         // The amount of data the buffer contains *right now*, rounded to a DVD ECC block.
-        buffer_end =
-            dvdi->read_buffer_start_offset +
-            Common::AlignDown((current_time - dvdi->read_buffer_start_time) *
-                                  (dvdi->read_buffer_end_offset - dvdi->read_buffer_start_offset) /
-                                  (dvdi->read_buffer_end_time - dvdi->read_buffer_start_time),
-                              DVD_ECC_BLOCK_SIZE);
+        buffer_end = dvdi->read_buffer_start_offset +
+                     common_align_down_u64(
+                         (current_time - dvdi->read_buffer_start_time) *
+                             (dvdi->read_buffer_end_offset - dvdi->read_buffer_start_offset) /
+                             (dvdi->read_buffer_end_time - dvdi->read_buffer_start_time),
+                         DVD_ECC_BLOCK_SIZE);
       }
       head_position = buffer_end;
 
@@ -1560,7 +1560,7 @@ static void dvdi_schedule_reads(dvd_interface_t* dvdi, u64 offset, u32 length,
   {
     // The length of this read - "+1" so that if this read is already
     // aligned to a block we'll read the entire block.
-    u32 chunk_length = static_cast<u32>(Common::AlignUp(offset + 1, bytes_per_chunk) - offset);
+    u32 chunk_length = static_cast<u32>(common_align_up_u64(offset + 1, bytes_per_chunk) - offset);
 
     // The last chunk may be short
     chunk_length = std::min(chunk_length, length);

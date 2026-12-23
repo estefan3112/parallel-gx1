@@ -280,7 +280,7 @@ void USB_HIDv4::TriggerDeviceChangeReply()
         break;
       }
       mem_copy_to_emu(&memory, dest + offset, device_section, section_size);
-      offset += Common::AlignUp(static_cast<u32>(section_size), 4);
+      offset += common_align_up_u32(static_cast<u32>(section_size), 4);
     }
     // IOS writes 0xffffffff to the buffer when there are no more devices
     mem_write_u32(&memory, 0xffffffff, dest + offset);
@@ -294,7 +294,7 @@ void USB_HIDv4::TriggerDeviceChangeReply()
 static bool AppendDescriptor(u8* out, size_t capacity, size_t* size, const void* descriptor,
                              size_t descriptor_size)
 {
-  const size_t padded = Common::AlignUp(descriptor_size, 4);
+  const size_t padded = common_align_up_u64(descriptor_size, 4);
   if (*size + padded > capacity)
     return false;
   std::memcpy(out + *size, descriptor, descriptor_size);

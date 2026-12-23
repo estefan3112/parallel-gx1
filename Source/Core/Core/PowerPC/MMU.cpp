@@ -600,8 +600,8 @@ static void mmu_write_to_hardware(mmu_t* mmu, u32 em_address, const u32 data, co
 
     const u32 rotated_data = std::rotr(data, ((em_address & 0x3) + size) * 8);
 
-    const u32 start_addr = Common::AlignDown(em_address, 8);
-    const u32 end_addr = Common::AlignUp(em_address + size, 8);
+    const u32 start_addr = common_align_down_u32(em_address, 8);
+    const u32 end_addr = common_align_up_u32(em_address + size, 8);
     for (u32 addr = start_addr; addr != end_addr; addr += 8)
     {
       mmu_write_to_hardware<flag, true>(mmu, addr, rotated_data, 4);
@@ -1396,7 +1396,7 @@ void mmu_page_table_updated(mmu_t* mmu)
 
   const u32 page_table_base = mmu->ppc_state->pagetable_base;
   const u32 page_table_end =
-      Common::AlignUp(page_table_base | mmu->ppc_state->pagetable_mask, PAGE_TABLE_MIN_SIZE);
+      common_align_up_u32(page_table_base | mmu->ppc_state->pagetable_mask, PAGE_TABLE_MIN_SIZE);
   const u32 page_table_size = page_table_end - page_table_base;
 
   u8* page_table_view =
@@ -1502,7 +1502,7 @@ static void mmu_page_table_updated_from(mmu_t* mmu, const u8* page_table, size_t
         while (true)
         {
           const u32 big_endian_pte1 = common_swap32(pte1.Hex);
-          const u32 pteg_start = Common::AlignDown(page_table_offset, 64);
+          const u32 pteg_start = common_align_down_u32(page_table_offset, 64);
           const u32 pteg_end = pteg_start + 64;
           for (u32 i = page_table_offset; i < pteg_end; i += 8)
           {

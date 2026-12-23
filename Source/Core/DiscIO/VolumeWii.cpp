@@ -435,7 +435,7 @@ void HashBlockJob(void* ctx, size_t i)
 {
   const HashJob* const job = static_cast<const HashJob*>(ctx);
   VolumeWii::HashBlock* const out = job->out;
-  const size_t h1_base = Common::AlignDown(i, 8);
+  const size_t h1_base = common_align_down_u64(i, 8);
 
   SHA1DigestMany(job->in[i], 0x400, 0x400, 31, &out[i].h0[0][0]);
   std::memset(out[i].padding_0, 0, sizeof(out[i].padding_0));

@@ -84,7 +84,7 @@ bool DiscScrubber::CanBlockBeScrubbed(u64 offset) const
 
 void DiscScrubber::MarkAsUsed(u64 offset, u64 size)
 {
-  u64 current_offset = Common::AlignDown(offset, CLUSTER_SIZE);
+  u64 current_offset = common_align_down_u64(offset, CLUSTER_SIZE);
   const u64 end_offset = offset + size;
 
   DEBUG_LOG(DISCIO, "Marking %#018" PRIx64 " - %#018" PRIx64 " as used", offset, end_offset);
@@ -127,7 +127,7 @@ u64 DiscScrubber::ToClusterOffset(u64 offset) const
   if (m_has_wii_hashes)
     return offset / 0x7c00 * CLUSTER_SIZE;
   else
-    return Common::AlignDown(offset, CLUSTER_SIZE);
+    return common_align_down_u64(offset, CLUSTER_SIZE);
 }
 
 // Helper functions for reading the BE volume

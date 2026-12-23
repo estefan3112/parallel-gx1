@@ -75,12 +75,14 @@ bool VertexManager::Initialize()
   // To work around this we reserve the maximum buffer size at all times, but only commit
   // as many bytes as we use.
   m_uniform_buffer_reserve_size = sizeof(PixelShaderConstants);
-  m_uniform_buffer_reserve_size = Common::AlignUp(m_uniform_buffer_reserve_size,
-                                                  g_vulkan_context->GetUniformBufferAlignment()) +
-                                  sizeof(VertexShaderConstants);
-  m_uniform_buffer_reserve_size = Common::AlignUp(m_uniform_buffer_reserve_size,
-                                                  g_vulkan_context->GetUniformBufferAlignment()) +
-                                  sizeof(GeometryShaderConstants);
+  m_uniform_buffer_reserve_size =
+      common_align_up_u32(m_uniform_buffer_reserve_size,
+                          g_vulkan_context->GetUniformBufferAlignment()) +
+      sizeof(VertexShaderConstants);
+  m_uniform_buffer_reserve_size =
+      common_align_up_u32(m_uniform_buffer_reserve_size,
+                          g_vulkan_context->GetUniformBufferAlignment()) +
+      sizeof(GeometryShaderConstants);
 
   // Prefer an 8MB buffer if possible, but use less if the device doesn't support this.
   // This buffer is potentially going to be addressed as R8s in the future, so we assume
@@ -295,9 +297,9 @@ void VertexManager::UploadAllConstants()
   const u32 ub_alignment = static_cast<u32>(g_vulkan_context->GetUniformBufferAlignment());
   const u32 pixel_constants_offset = 0;
   const u32 vertex_constants_offset =
-      Common::AlignUp(pixel_constants_offset + sizeof(PixelShaderConstants), ub_alignment);
+      common_align_up_u64(pixel_constants_offset + sizeof(PixelShaderConstants), ub_alignment);
   const u32 geometry_constants_offset =
-      Common::AlignUp(vertex_constants_offset + sizeof(VertexShaderConstants), ub_alignment);
+      common_align_up_u64(vertex_constants_offset + sizeof(VertexShaderConstants), ub_alignment);
   const u32 allocation_size =
       static_cast<u32>(geometry_constants_offset + sizeof(GeometryShaderConstants));
 
@@ -414,7 +416,7 @@ bool VertexManager::UploadTexelBuffer(const void* data, u32 data_size, TexelBuff
   if (!m_texel_stream_buffer.ReserveMemory(reserve_size, elem_size, false))
     return false;
 
-  const u32 palette_byte_offset = Common::AlignUp(data_size, palette_elem_size);
+  const u32 palette_byte_offset = common_align_up_u32(data_size, palette_elem_size);
   std::memcpy(m_texel_stream_buffer.GetCurrentHostPointer(), data, data_size);
   std::memcpy(m_texel_stream_buffer.GetCurrentHostPointer() + palette_byte_offset, palette_data,
               palette_size);

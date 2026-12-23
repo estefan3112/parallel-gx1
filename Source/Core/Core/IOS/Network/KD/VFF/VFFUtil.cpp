@@ -51,7 +51,7 @@ static DRESULT read_vff_header(IOS::HLE::FS::FileHandle* vff, FATFS* fs)
     fs->fs_type = FS_FAT12;
 
     u32 table_size = ((cluster_count + 1) / 2) * 3;
-    table_size = Common::AlignUp(table_size, cluster_size);
+    table_size = common_align_up_u32(table_size, cluster_size);
 
     // Fsize is the full table size divided by 512 (Cluster size).
     fs->fsize = table_size / 512;
@@ -61,7 +61,7 @@ static DRESULT read_vff_header(IOS::HLE::FS::FileHandle* vff, FATFS* fs)
     fs->fs_type = FS_FAT16;
 
     u32 table_size = cluster_count * 2;
-    table_size = Common::AlignUp(table_size, cluster_size);
+    table_size = common_align_up_u32(table_size, cluster_size);
     fs->fsize = table_size / 512;
   }
   else

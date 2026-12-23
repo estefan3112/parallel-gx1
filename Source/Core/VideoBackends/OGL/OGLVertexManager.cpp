@@ -128,7 +128,7 @@ bool VertexManager::UploadTexelBuffer(const void* data, u32 data_size, TexelBuff
 
   u32 offset;
   u8* const dst = m_texel_buffer->Map(reserve_size, elem_size, &offset);
-  const u32 palette_byte_offset = Common::AlignUp(data_size, palette_elem_size);
+  const u32 palette_byte_offset = common_align_up_u32(data_size, palette_elem_size);
   std::memcpy(dst, data, data_size);
   std::memcpy(dst + palette_byte_offset, palette_data, palette_size);
   *out_offset = offset / elem_size;

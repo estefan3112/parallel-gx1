@@ -133,7 +133,7 @@ static void CountDirectoryEntries(char* path, size_t path_size, size_t length, b
     {
       int64_t size = 0;
       if (retro_dirent_stat(dir, &size, nullptr) && size > 0)
-        *clusters += Common::AlignUp(u64(size), CLUSTER_SIZE) / CLUSTER_SIZE;
+        *clusters += common_align_up_u64(u64(size), CLUSTER_SIZE) / CLUSTER_SIZE;
     }
   }
   retro_closedir(dir);

@@ -227,10 +227,10 @@ void ProgramShaderCache::UploadConstants()
 
     memcpy(buffer, &pixel_shader_manager.constants, sizeof(PixelShaderConstants));
 
-    u64 size = Common::AlignUp(sizeof(PixelShaderConstants), s_ubo_align);
+    u64 size = common_align_up_u64(sizeof(PixelShaderConstants), s_ubo_align);
 
     memcpy(buffer + size, &vertex_shader_manager.constants, sizeof(VertexShaderConstants));
-    size += Common::AlignUp(sizeof(VertexShaderConstants), s_ubo_align);
+    size += common_align_up_u64(sizeof(VertexShaderConstants), s_ubo_align);
 
     memcpy(buffer + size, &geometry_shader_manager.constants, sizeof(GeometryShaderConstants));
 
@@ -238,10 +238,10 @@ void ProgramShaderCache::UploadConstants()
 
     glBindBufferRange(GL_UNIFORM_BUFFER, 1, s_buffer->m_buffer, offset,
                       sizeof(PixelShaderConstants));
-    size = Common::AlignUp(sizeof(PixelShaderConstants), s_ubo_align);
+    size = common_align_up_u64(sizeof(PixelShaderConstants), s_ubo_align);
     glBindBufferRange(GL_UNIFORM_BUFFER, 2, s_buffer->m_buffer, offset + size,
                       sizeof(VertexShaderConstants));
-    size += Common::AlignUp(sizeof(VertexShaderConstants), s_ubo_align);
+    size += common_align_up_u64(sizeof(VertexShaderConstants), s_ubo_align);
     glBindBufferRange(GL_UNIFORM_BUFFER, 4, s_buffer->m_buffer, offset + size,
                       sizeof(GeometryShaderConstants));
 
@@ -254,7 +254,7 @@ void ProgramShaderCache::UploadConstants()
 void ProgramShaderCache::UploadConstants(const void* data, u32 data_size)
 {
   // allocate and copy
-  const u32 alloc_size = Common::AlignUp(data_size, s_ubo_align);
+  const u32 alloc_size = common_align_up_u32(data_size, s_ubo_align);
   u32 offset;
   u8* const buffer = s_buffer->Map(alloc_size, s_ubo_align, &offset);
   std::memcpy(buffer, data, data_size);
@@ -470,9 +470,9 @@ void ProgramShaderCache::Init()
   glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &s_ubo_align);
 
   s_ubo_buffer_size =
-      static_cast<u32>(Common::AlignUp(sizeof(PixelShaderConstants), s_ubo_align) +
-                       Common::AlignUp(sizeof(VertexShaderConstants), s_ubo_align) +
-                       Common::AlignUp(sizeof(GeometryShaderConstants), s_ubo_align));
+      static_cast<u32>(common_align_up_u64(sizeof(PixelShaderConstants), s_ubo_align) +
+                       common_align_up_u64(sizeof(VertexShaderConstants), s_ubo_align) +
+                       common_align_up_u64(sizeof(GeometryShaderConstants), s_ubo_align));
 
   // We multiply by *4*4 because we need to get down to basic machine units.
   // So multiply by four to get how many floats we have from vec4s

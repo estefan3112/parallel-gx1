@@ -72,8 +72,8 @@ TextureInfo::TextureInfo(u32 stage, TexBytes data, TexBytes tlut_data, u32 addre
   m_block_width = TexDecoder_GetBlockWidthInTexels(m_texture_format);
   m_block_height = TexDecoder_GetBlockHeightInTexels(m_texture_format);
 
-  m_expanded_width = Common::AlignUp(m_raw_width, m_block_width);
-  m_expanded_height = Common::AlignUp(m_raw_height, m_block_height);
+  m_expanded_width = common_align_up_u32(m_raw_width, m_block_width);
+  m_expanded_height = common_align_up_u32(m_raw_height, m_block_height);
 
   m_texture_size =
       TexDecoder_GetTextureSizeInBytes(m_expanded_width, m_expanded_height, m_texture_format);
@@ -207,8 +207,8 @@ TextureInfo::MipLevel::MipLevel(u32 level, const TextureInfo& parent, TexBytes* 
 {
   m_raw_width = std::max(parent.GetRawWidth() >> level, 1u);
   m_raw_height = std::max(parent.GetRawHeight() >> level, 1u);
-  m_expanded_width = Common::AlignUp(m_raw_width, parent.GetBlockWidth());
-  m_expanded_height = Common::AlignUp(m_raw_height, parent.GetBlockHeight());
+  m_expanded_width = common_align_up_u32(m_raw_width, parent.GetBlockWidth());
+  m_expanded_height = common_align_up_u32(m_raw_height, parent.GetBlockHeight());
 
   m_texture_size = TexDecoder_GetTextureSizeInBytes(m_expanded_width, m_expanded_height,
                                                     parent.GetTextureFormat());

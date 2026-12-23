@@ -62,7 +62,7 @@ void Metal::Texture::Load(u32 level, u32 width, u32 height, u32 row_length,  //
   @autoreleasepool
   {
     const u32 block_size = GetBlockSizeForFormat(GetFormat());
-    const u32 num_rows = Common::AlignUp(height, block_size) / block_size;
+    const u32 num_rows = common_align_up_u32(height, block_size) / block_size;
     const u32 source_pitch = CalculateStrideForFormat(m_config.format, row_length);
     const u32 upload_size = source_pitch * num_rows;
     MRCOwned<id<MTLBuffer>> tmp_buffer;

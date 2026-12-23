@@ -93,7 +93,7 @@ bool StreamBuffer::ReserveMemory(u32 num_bytes, u32 alignment, bool wait_for_gpu
     if (required_bytes <= remaining_bytes)
     {
       // Place at the current position, after the GPU position.
-      m_current_offset = Common::AlignUp(m_current_offset, alignment);
+      m_current_offset = common_align_up_u32(m_current_offset, alignment);
       m_last_allocation_size = num_bytes;
       return true;
     }
@@ -119,7 +119,7 @@ bool StreamBuffer::ReserveMemory(u32 num_bytes, u32 alignment, bool wait_for_gpu
     if (required_bytes < remaining_bytes)
     {
       // Place at the current position, since this is still behind the GPU.
-      m_current_offset = Common::AlignUp(m_current_offset, alignment);
+      m_current_offset = common_align_up_u32(m_current_offset, alignment);
       m_last_allocation_size = num_bytes;
       return true;
     }
@@ -128,7 +128,7 @@ bool StreamBuffer::ReserveMemory(u32 num_bytes, u32 alignment, bool wait_for_gpu
   // Can we find a fence to wait on that will give us enough memory?
   if (wait_for_gpu && WaitForClearSpace(required_bytes))
   {
-    m_current_offset = Common::AlignUp(m_current_offset, alignment);
+    m_current_offset = common_align_up_u32(m_current_offset, alignment);
     m_last_allocation_size = num_bytes;
     return true;
   }

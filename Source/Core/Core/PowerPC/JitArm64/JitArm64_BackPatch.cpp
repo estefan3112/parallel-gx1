@@ -299,7 +299,7 @@ void JitArm64::EmitBackpatchRoutine(u32 flags, MemAccessMode mode, ARM64Reg RS, 
     if (memcheck)
     {
       const u64 early_push_count = common_popcount32(gprs_to_push & gprs_to_push_early);
-      const u64 early_push_size = Common::AlignUp(early_push_count, 2) * 8;
+      const u64 early_push_size = common_align_up_u64(early_push_count, 2) * 8;
 
       WriteConditionalExceptionExit(EXCEPTION_DSI, temp_gpr, temp_fpr, early_push_size);
     }

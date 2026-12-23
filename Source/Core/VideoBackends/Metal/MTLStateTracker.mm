@@ -595,7 +595,7 @@ void Metal::StateTracker::SetUtilityUniform(const void* buffer, size_t size)
 {
   // Shader often uses 16-byte aligned types
   // Metal validation will complain if our upload is smaller than the struct with padding
-  size_t aligned_size = Common::AlignUp(size, 16);
+  size_t aligned_size = common_align_up_u64(size, 16);
   if (m_state.utility_uniform_capacity < size)
   {
     m_state.utility_uniform = std::unique_ptr<u8[]>(new u8[aligned_size]);

@@ -955,7 +955,7 @@ ReturnCode ESCore::ExportContentData(Context& context, u32 content_fd, u8* data,
 
   // IOS aligns the buffer to 32 bytes. Since we also need to align it to 16 bytes,
   // let's just follow IOS here; what was not read, and the padding, are zeroes.
-  const u32 aligned_size = Common::AlignUp(data_size, 32u);
+  const u32 aligned_size = common_align_up_u32(data_size, 32u);
   std::memset(data + read_size, 0, aligned_size - static_cast<u32>(read_size));
 
   return m_ios.GetIOSC().Encrypt(context.title_import_export.key_handle,

@@ -2844,8 +2844,8 @@ void TextureCacheBase::CopyRenderTargetToTexture(
   const u32 blockW = TexDecoder_GetBlockWidthInTexels(baseFormat);
 
   // Round up source height to multiple of block size
-  u32 actualHeight = Common::AlignUp(tex_h, blockH);
-  const u32 actualWidth = Common::AlignUp(tex_w, blockW);
+  u32 actualHeight = common_align_up_u32(tex_h, blockH);
+  const u32 actualWidth = common_align_up_u32(tex_w, blockW);
 
   u32 num_blocks_y = actualHeight / blockH;
   const u32 num_blocks_x = actualWidth / blockW;
@@ -3808,7 +3808,7 @@ u32 TCacheEntry::NumBlocksX() const
   const u32 blockW = TexDecoder_GetBlockWidthInTexels(format.texfmt);
 
   // Round up source height to multiple of block size
-  const u32 actualWidth = Common::AlignUp(native_width, blockW);
+  const u32 actualWidth = common_align_up_u32(native_width, blockW);
 
   return actualWidth / blockW;
 }
@@ -3817,7 +3817,7 @@ u32 TCacheEntry::NumBlocksY() const
 {
   u32 blockH = TexDecoder_GetBlockHeightInTexels(format.texfmt);
   // Round up source height to multiple of block size
-  u32 actualHeight = Common::AlignUp(native_height, blockH);
+  u32 actualHeight = common_align_up_u32(native_height, blockH);
 
   return actualHeight / blockH;
 }

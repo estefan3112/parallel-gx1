@@ -81,7 +81,7 @@ bool NFSFileReader::OpenFiles(const char* path, size_t directory_length, dfile_t
                               u64 expected_raw_size)
 {
   const int directory_print_length = static_cast<int>(directory_length);
-  const u64 file_count = Common::AlignUp(expected_raw_size, MAX_FILE_SIZE) / MAX_FILE_SIZE;
+  const u64 file_count = common_align_up_u64(expected_raw_size, MAX_FILE_SIZE) / MAX_FILE_SIZE;
   if (file_count > MAX_FILES)
   {
     ERROR_LOG(DISCIO, "%.*s needs %" PRIu64 " NFS files, more than %zu", directory_print_length,

@@ -76,7 +76,7 @@ bool WiiEncryptionCache::EncryptGroups(u64 offset, u64 size, u8* out_ptr, u64 pa
 {
   while (size > 0)
   {
-    const u8* const group = EncryptGroup(Common::AlignDown(offset, VolumeWii::GROUP_TOTAL_SIZE),
+    const u8* const group = EncryptGroup(common_align_down_u64(offset, VolumeWii::GROUP_TOTAL_SIZE),
                                          partition_data_offset, partition_data_decrypted_size, key);
 
     if (!group)

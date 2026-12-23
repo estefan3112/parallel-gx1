@@ -63,11 +63,11 @@ VolumeWAD::VolumeWAD(BlobReader* reader) : Volume(VolumeKind::WAD), m_reader(rea
   if (!m_reader->ReadSwapped<u32>(0x1C, &m_opening_bnr_size))
     m_opening_bnr_size = 0;
 
-  m_cert_chain_offset = Common::AlignUp(m_hdr_size, 0x40);
-  m_ticket_offset = m_cert_chain_offset + Common::AlignUp(m_cert_chain_size, 0x40);
-  m_tmd_offset = m_ticket_offset + Common::AlignUp(m_ticket_size, 0x40);
-  m_data_offset = m_tmd_offset + Common::AlignUp(m_tmd_size, 0x40);
-  m_opening_bnr_offset = m_data_offset + Common::AlignUp(m_data_size, 0x40);
+  m_cert_chain_offset = common_align_up_u32(m_hdr_size, 0x40);
+  m_ticket_offset = m_cert_chain_offset + common_align_up_u32(m_cert_chain_size, 0x40);
+  m_tmd_offset = m_ticket_offset + common_align_up_u32(m_ticket_size, 0x40);
+  m_data_offset = m_tmd_offset + common_align_up_u32(m_tmd_size, 0x40);
+  m_opening_bnr_offset = m_data_offset + common_align_up_u32(m_data_size, 0x40);
 
   // read straight into the reader
   u8* const ticket_bytes = m_ticket.ResizeBytes(m_ticket_size);
@@ -156,7 +156,7 @@ bool VolumeWAD::GetContentLocation(u16 index, u64* out_offset, u64* out_size) co
     IOS::ES::Content content;
     if (!m_tmd.GetContent(i, &content))
       break;
-    const u64 aligned_size = Common::AlignUp(content.size, 0x40);
+    const u64 aligned_size = common_align_up_u64(content.size, 0x40);
     if (content.index == index)
     {
       *out_offset = offset;
@@ -172,7 +172,7 @@ bool VolumeWAD::CheckContentIntegrity(const IOS::ES::Content& content, const u8*
                                       size_t encrypted_size,
                                       const IOS::ES::TicketReader& ticket) const
 {
-  if (encrypted_size != Common::AlignUp(content.size, 0x40))
+  if (encrypted_size != common_align_up_u64(content.size, 0x40))
     return false;
 
   struct aes_ctx context;
@@ -242,10 +242,10 @@ IOS::ES::TicketReader VolumeWAD::GetTicketWithFixedCommonKey() const
       smallest_content = content;
       offset_of_smallest_content = offset;
     }
-    offset += Common::AlignUp(content.size, 0x40);
+    offset += common_align_up_u64(content.size, 0x40);
   }
 
-  const size_t content_size = size_t(Common::AlignUp(smallest_content.size, 0x40));
+  const size_t content_size = size_t(common_align_up_u64(smallest_content.size, 0x40));
   u8* const content_data = static_cast<u8*>(std::malloc(content_size ? content_size : 1));
   if (!content_data)
     return m_ticket;
