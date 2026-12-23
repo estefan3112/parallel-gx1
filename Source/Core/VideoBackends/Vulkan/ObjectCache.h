@@ -8,7 +8,7 @@
 #include <unordered_map>
 
 #include "Common/CommonTypes.h"
-#include "Common/LinearDiskCache.h"
+#include "Common/DiskCache.h"
 
 #include "VideoBackends/Vulkan/Constants.h"
 #include "VideoBackends/Vulkan/VKStreamBuffer.h"

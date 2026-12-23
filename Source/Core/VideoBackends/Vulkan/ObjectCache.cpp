@@ -13,8 +13,8 @@
 #include <retro_miscellaneous.h>
 #include <type_traits>
 
+#include "Common/DiskCache.h"
 #include "Common/FileUtil.h"
-#include "Common/LinearDiskCache.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
 
@@ -666,7 +666,11 @@ bool ObjectCache::LoadPipelineCache()
   struct Reader final
   {
     explicit Reader(ObjectCache* cache_) : cache(cache_) {}
-    void Read(const u32& key, const u8* value, u32 value_size)
+    static void Read(void* user, const void*, const u8* value, u32 value_size)
+    {
+      static_cast<Reader*>(user)->Load(value, value_size);
+    }
+    void Load(const u8* value, u32 value_size)
     {
       if (++count != 1 || !value_size)
         return;
@@ -697,8 +701,10 @@ bool ObjectCache::LoadPipelineCache()
 
   Reader reader(this);
   {
-    Common::LinearDiskCache<u32, u8> disk_cache;
-    disk_cache.OpenAndRead(m_pipeline_cache_filename, reader);
+    disk_cache_t disk_cache;
+    disk_cache_init(&disk_cache, sizeof(u32));
+    disk_cache_open(&disk_cache, m_pipeline_cache_filename.c_str(), Reader::Read, &reader);
+    disk_cache_free(&disk_cache);
   }
 
   if (reader.invalid)
@@ -802,19 +808,21 @@ void ObjectCache::SavePipelineCache()
 
   // A single key of 1 with the whole pipeline cache, which the driver writes where the store
   // keeps it: written only when it changed.
-  using Store = Common::LinearDiskCache<u32, u8>;
-  u8* const store = static_cast<u8*>(std::malloc(Store::SingleSize(static_cast<u32>(data_size))));
+  const u32 key = 1;
+  u8* const store = static_cast<u8*>(
+      std::malloc(disk_cache_single_size(sizeof(key), static_cast<u32>(data_size))));
   if (!store)
     return;
   res = vkGetPipelineCacheData(g_vulkan_context->GetDevice(), m_pipeline_cache, &data_size,
-                               Store::SingleValue(store));
+                               disk_cache_single_value(store, sizeof(key)));
   if (res != VK_SUCCESS)
   {
     LOG_VULKAN_ERROR(res, "vkGetPipelineCacheData failed: ");
     std::free(store);
     return;
   }
-  Store::WriteSingle(m_pipeline_cache_filename, 1, store, static_cast<u32>(data_size));
+  disk_cache_write_single(m_pipeline_cache_filename.c_str(), &key, sizeof(key), store,
+                          static_cast<u32>(data_size));
   std::free(store);
 }
 

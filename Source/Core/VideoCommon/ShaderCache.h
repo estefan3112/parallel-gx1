@@ -11,7 +11,7 @@
 #include <utility>
 
 #include "Common/CommonTypes.h"
-#include "Common/LinearDiskCache.h"
+#include "Common/DiskCache.h"
 #include "Common/RFile.h"
 
 #include "VideoCommon/AbstractPipeline.h"
@@ -224,10 +224,9 @@ private:
   template <typename T>
   void ClearShaderCache(T& cache);
   template <typename KeyType, typename DiskKeyType, typename T>
-  void LoadPipelineCache(T& cache, Common::LinearDiskCache<DiskKeyType, u8>& disk_cache,
-                         APIType api_type, const char* type, bool include_gameid);
-  template <typename T, typename Y>
-  void ClearPipelineCache(T& cache, Y& disk_cache);
+  void LoadPipelineCache(T& cache, disk_cache_t* disk_cache, APIType api_type, const char* type,
+                         bool include_gameid);
+  void ClearPipelineCache(uid_table* cache, disk_cache_t* disk_cache);
 
   // Priorities for compiling. The lower the value, the sooner the pipeline is compiled.
   // The shader cache is compiled last, as it is the least likely to be required. On demand
@@ -258,10 +257,20 @@ private:
   template <typename Uid>
   struct ShaderModuleCache
   {
-    ShaderModuleCache() { uid_table_init(&shader_map, sizeof(Uid)); }
-    ~ShaderModuleCache() { uid_table_free(&shader_map); }
+    ShaderModuleCache()
+    {
+      uid_table_init(&shader_map, sizeof(Uid));
+      disk_cache_init(&disk_cache, sizeof(Uid));
+    }
+    ~ShaderModuleCache()
+    {
+      disk_cache_free(&disk_cache);
+      uid_table_free(&shader_map);
+    }
+    ShaderModuleCache(const ShaderModuleCache&) = delete;
+    ShaderModuleCache& operator=(const ShaderModuleCache&) = delete;
     uid_table shader_map;
-    Common::LinearDiskCache<Uid, u8> disk_cache;
+    disk_cache_t disk_cache;  // by Uid
   };
   ShaderModuleCache<VertexShaderUid> m_vs_cache;
   ShaderModuleCache<GeometryShaderUid> m_gs_cache;
@@ -283,8 +292,8 @@ private:
   uid_table m_recorded_uber_pipeline_uids;
   // Pipelines whose cache data is written once their compile, on the driver's threads, is done.
   uid_array m_unwritten_gx_pipelines; /* GXPipelineUid */
-  Common::LinearDiskCache<SerializedGXPipelineUid, u8> m_gx_pipeline_disk_cache;
-  Common::LinearDiskCache<SerializedGXUberPipelineUid, u8> m_gx_uber_pipeline_disk_cache;
+  disk_cache_t m_gx_pipeline_disk_cache;      /* by SerializedGXPipelineUid */
+  disk_cache_t m_gx_uber_pipeline_disk_cache; /* by SerializedGXUberPipelineUid */
 
   // EFB copy to VRAM/RAM pipelines
   AbstractPipeline* m_efb_copy_to_vram_pipeline = nullptr; /* every format */

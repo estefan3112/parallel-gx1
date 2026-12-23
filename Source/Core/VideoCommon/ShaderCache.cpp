@@ -102,6 +102,8 @@ enum
 
 ShaderCache::ShaderCache() : m_api_type{APIType::Nothing}
 {
+  disk_cache_init(&m_gx_pipeline_disk_cache, sizeof(SerializedGXPipelineUid));
+  disk_cache_init(&m_gx_uber_pipeline_disk_cache, sizeof(SerializedGXUberPipelineUid));
   uid_table_init(&m_gx_pipeline_cache, sizeof(GXPipelineUid));
   uid_table_init(&m_gx_uber_pipeline_cache, sizeof(GXUberPipelineUid));
   uid_table_init(&m_recorded_uber_pipeline_uids, sizeof(GXUberPipelineUid));
@@ -181,6 +183,8 @@ ShaderCache::~ShaderCache()
   m_async_shader_compiler.StopWorkerThreads();
   m_async_shader_compiler.ClearAllWork();
   ClearCaches();
+  disk_cache_free(&m_gx_pipeline_disk_cache);
+  disk_cache_free(&m_gx_uber_pipeline_disk_cache);
   uid_table_free(&m_gx_pipeline_cache);
   uid_table_free(&m_gx_uber_pipeline_cache);
   uid_table_free(&m_recorded_uber_pipeline_uids);
@@ -463,8 +467,11 @@ void ShaderCache::LoadShaderCache(T& cache, APIType api_type, const char* type, 
   {
   public:
     CacheReader(T& cache_) : cache(cache_) {}
-    void Read(const K& key, const u8* value, u32 value_size)
+    static void Read(void* user, const void* key_bytes, const u8* value, u32 value_size)
     {
+      T& cache = static_cast<CacheReader*>(user)->cache;
+      K key;
+      memcpy(static_cast<void*>(&key), key_bytes, sizeof(key));
       AbstractShader* const shader = g_gfx->CreateShaderFromBinary(stage, value, value_size);
       if (shader)
       {
@@ -496,28 +503,34 @@ void ShaderCache::LoadShaderCache(T& cache, APIType api_type, const char* type, 
 
   std::string filename = GetDiskShaderCacheFileName(api_type, type, include_gameid, true);
   CacheReader reader(cache);
-  u32 count = cache.disk_cache.OpenAndRead(filename, reader);
+  const u32 count =
+      disk_cache_open(&cache.disk_cache, filename.c_str(), CacheReader::Read, &reader);
   INFO_LOG(VIDEO, "Loaded %u cached shaders from %s", count, filename.c_str());
 }
 
 template <typename T>
 void ShaderCache::ClearShaderCache(T& cache)
 {
-  cache.disk_cache.Sync();
-  cache.disk_cache.Close();
+  disk_cache_close(&cache.disk_cache);
   DropShaders(&cache.shader_map);
 }
 
 template <typename KeyType, typename DiskKeyType, typename T>
-void ShaderCache::LoadPipelineCache(T& cache, Common::LinearDiskCache<DiskKeyType, u8>& disk_cache,
-                                    APIType api_type, const char* type, bool include_gameid)
+void ShaderCache::LoadPipelineCache(T& cache, disk_cache_t* disk_cache, APIType api_type,
+                                    const char* type, bool include_gameid)
 {
   class CacheReader
   {
   public:
     CacheReader(ShaderCache* this_ptr_, T& cache_) : this_ptr(this_ptr_), cache(cache_) {}
     bool AnyFailed() const { return failed; }
-    void Read(const DiskKeyType& key, const u8* value, u32 value_size)
+    static void Read(void* user, const void* key, const u8* value, u32 value_size)
+    {
+      DiskKeyType disk_uid;
+      memcpy(static_cast<void*>(&disk_uid), key, sizeof(disk_uid));
+      static_cast<CacheReader*>(user)->Load(disk_uid, value, value_size);
+    }
+    void Load(const DiskKeyType& key, const u8* value, u32 value_size)
     {
       KeyType real_uid;
       UnserializePipelineUid(key, real_uid);
@@ -556,7 +569,7 @@ void ShaderCache::LoadPipelineCache(T& cache, Common::LinearDiskCache<DiskKeyTyp
 
   std::string filename = GetDiskShaderCacheFileName(api_type, type, include_gameid, true);
   CacheReader reader(this, cache);
-  const u32 count = disk_cache.OpenAndRead(filename, reader);
+  const u32 count = disk_cache_open(disk_cache, filename.c_str(), CacheReader::Read, &reader);
   INFO_LOG(VIDEO, "Loaded %u cached pipelines from %s", count, filename.c_str());
 
   // If any of the pipelines in the cache failed to create, it's likely because of a change of
@@ -567,20 +580,18 @@ void ShaderCache::LoadPipelineCache(T& cache, Common::LinearDiskCache<DiskKeyTyp
   {
     WARN_LOG(VIDEO, "Failed to load one or more pipelines from cache '%s'. Discarding.",
              filename.c_str());
-    disk_cache.Close();
+    disk_cache_close(disk_cache);
     common_file_delete(filename.c_str());
-    disk_cache.OpenAndRead(filename, reader);
+    disk_cache_open(disk_cache, filename.c_str(), CacheReader::Read, &reader);
   }
 }
 
-template <typename T, typename Y>
-void ShaderCache::ClearPipelineCache(T& cache, Y& disk_cache)
+void ShaderCache::ClearPipelineCache(uid_table* cache, disk_cache_t* disk_cache)
 {
-  disk_cache.Sync();
-  disk_cache.Close();
+  disk_cache_close(disk_cache);
 
   // Set the pending flag to false, and destroy the pipeline.
-  DropPipelines(&cache);
+  DropPipelines(cache);
 }
 
 void ShaderCache::LoadCaches()
@@ -608,9 +619,9 @@ void ShaderCache::LoadCaches()
   if (g_backend_info.bSupportsPipelineCacheData)
   {
     LoadPipelineCache<GXPipelineUid, SerializedGXPipelineUid>(
-        m_gx_pipeline_cache, m_gx_pipeline_disk_cache, m_api_type, "specialized-pipeline", true);
+        m_gx_pipeline_cache, &m_gx_pipeline_disk_cache, m_api_type, "specialized-pipeline", true);
     LoadPipelineCache<GXUberPipelineUid, SerializedGXUberPipelineUid>(
-        m_gx_uber_pipeline_cache, m_gx_uber_pipeline_disk_cache, m_api_type, "uber-pipeline",
+        m_gx_uber_pipeline_cache, &m_gx_uber_pipeline_disk_cache, m_api_type, "uber-pipeline",
         false);
   }
 }
@@ -618,12 +629,12 @@ void ShaderCache::LoadCaches()
 void ShaderCache::ClearCaches()
 {
   uid_array_clear(&m_unwritten_gx_pipelines);
-  ClearPipelineCache(m_gx_pipeline_cache, m_gx_pipeline_disk_cache);
+  ClearPipelineCache(&m_gx_pipeline_cache, &m_gx_pipeline_disk_cache);
   ClearShaderCache(m_vs_cache);
   ClearShaderCache(m_gs_cache);
   ClearShaderCache(m_ps_cache);
 
-  ClearPipelineCache(m_gx_uber_pipeline_cache, m_gx_uber_pipeline_disk_cache);
+  ClearPipelineCache(&m_gx_uber_pipeline_cache, &m_gx_uber_pipeline_disk_cache);
   ClearShaderCache(m_uber_vs_cache);
   ClearShaderCache(m_uber_ps_cache);
 
@@ -744,7 +755,8 @@ const AbstractShader* ShaderCache::InsertVertexShader(const VertexShaderUid& uid
       size_t binary_size;
       const u8* binary = shader->GetBinary(&binary_size);
       if (binary_size)
-        m_vs_cache.disk_cache.AppendBorrowed(uid, binary, static_cast<u32>(binary_size));
+        disk_cache_append_borrowed(&m_vs_cache.disk_cache, &uid, binary,
+                                   static_cast<u32>(binary_size));
     }
     entry->object = shader;
   }
@@ -775,7 +787,8 @@ const AbstractShader* ShaderCache::InsertVertexUberShader(const UberShader::Vert
       size_t binary_size;
       const u8* binary = shader->GetBinary(&binary_size);
       if (binary_size)
-        m_uber_vs_cache.disk_cache.AppendBorrowed(uid, binary, static_cast<u32>(binary_size));
+        disk_cache_append_borrowed(&m_uber_vs_cache.disk_cache, &uid, binary,
+                                   static_cast<u32>(binary_size));
     }
     entry->object = shader;
   }
@@ -806,7 +819,8 @@ const AbstractShader* ShaderCache::InsertPixelShader(const PixelShaderUid& uid,
       size_t binary_size;
       const u8* binary = shader->GetBinary(&binary_size);
       if (binary_size)
-        m_ps_cache.disk_cache.AppendBorrowed(uid, binary, static_cast<u32>(binary_size));
+        disk_cache_append_borrowed(&m_ps_cache.disk_cache, &uid, binary,
+                                   static_cast<u32>(binary_size));
     }
     entry->object = shader;
   }
@@ -837,7 +851,8 @@ const AbstractShader* ShaderCache::InsertPixelUberShader(const UberShader::Pixel
       size_t binary_size;
       const u8* binary = shader->GetBinary(&binary_size);
       if (binary_size)
-        m_uber_ps_cache.disk_cache.AppendBorrowed(uid, binary, static_cast<u32>(binary_size));
+        disk_cache_append_borrowed(&m_uber_ps_cache.disk_cache, &uid, binary,
+                                   static_cast<u32>(binary_size));
     }
     entry->object = shader;
   }
@@ -871,7 +886,8 @@ const AbstractShader* ShaderCache::CreateGeometryShader(const GeometryShaderUid&
       size_t binary_size;
       const u8* binary = shader->GetBinary(&binary_size);
       if (binary_size)
-        m_gs_cache.disk_cache.AppendBorrowed(uid, binary, static_cast<u32>(binary_size));
+        disk_cache_append_borrowed(&m_gs_cache.disk_cache, &uid, binary,
+                                   static_cast<u32>(binary_size));
     }
     entry->object = shader;
   }
@@ -1142,22 +1158,20 @@ const AbstractPipeline* ShaderCache::InsertGXPipeline(const GXPipelineUid& confi
 }
 
 /* Room in a pipeline disk cache for a backend to write its cache data into. */
-template <typename DiskKeyType>
 static u8* ReserveCacheData(void* ctx, size_t size)
 {
-  return static_cast<Common::LinearDiskCache<DiskKeyType, u8>*>(ctx)->AppendBegin(size);
+  return disk_cache_append_begin(static_cast<disk_cache_t*>(ctx), size);
 }
 
 void ShaderCache::WriteGXPipelineCacheData(const GXPipelineUid& config,
                                            const AbstractPipeline* pipeline)
 {
-  const size_t size = pipeline->WriteCacheData(ReserveCacheData<SerializedGXPipelineUid>,
-                                               &m_gx_pipeline_disk_cache);
+  const size_t size = pipeline->WriteCacheData(ReserveCacheData, &m_gx_pipeline_disk_cache);
   if (size)
   {
     SerializedGXPipelineUid disk_uid;
     SerializePipelineUid(config, disk_uid);
-    m_gx_pipeline_disk_cache.AppendEnd(disk_uid, static_cast<u32>(size));
+    disk_cache_append_end(&m_gx_pipeline_disk_cache, &disk_uid, static_cast<u32>(size));
   }
 }
 
@@ -1183,13 +1197,13 @@ ShaderCache::InsertGXUberPipeline(const GXUberPipelineUid& config,
 
     if (g_ActiveConfig.bShaderCache)
     {
-      const size_t size = PipelineOf(entry)->WriteCacheData(
-          ReserveCacheData<SerializedGXUberPipelineUid>, &m_gx_uber_pipeline_disk_cache);
+      const size_t size =
+          PipelineOf(entry)->WriteCacheData(ReserveCacheData, &m_gx_uber_pipeline_disk_cache);
       if (size)
       {
         SerializedGXUberPipelineUid disk_uid;
         SerializePipelineUid(config, disk_uid);
-        m_gx_uber_pipeline_disk_cache.AppendEnd(disk_uid, static_cast<u32>(size));
+        disk_cache_append_end(&m_gx_uber_pipeline_disk_cache, &disk_uid, static_cast<u32>(size));
       }
     }
   }
