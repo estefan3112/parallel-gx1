@@ -639,11 +639,12 @@ void Tev::Draw()
 
       // Based on that, choose the index such that points which are far away from the z-axis use the
       // 10th "k" value and such that central points use the first value.
+      // A viewport without width has no offset (0/0), which takes the first value too.
       float floatindex = 9.f - std::abs(offset) * 9.f;
-      floatindex = std::clamp(floatindex, 0.f, 9.f);  // TODO: This shouldn't be necessary!
+      floatindex = floatindex > 0.f ? std::min(floatindex, 9.f) : 0.f;
 
       // Get the two closest integer indices, look up the corresponding samples
-      const int indexlower = (int)floatindex;
+      const int indexlower = std::min((int)floatindex, 8);
       const int indexupper = indexlower + 1;
       // Look up coefficient... Seems like multiplying by 4 makes Fortune Street work properly (fog
       // is too strong without the factor)
@@ -660,8 +661,8 @@ void Tev::Draw()
 
     ze -= bpmem.fog.GetC();
 
-    // clamp 0 to 1
-    float fog = std::clamp(ze, 0.f, 1.f);
+    // clamp 0 to 1, and no fog where there is no depth to go by (0/0)
+    float fog = ze > 0.f ? std::min(ze, 1.f) : 0.f;
 
     switch (bpmem.fog.c_proj_fsel.fsel)
     {
