@@ -905,20 +905,20 @@ bool JitArm64::MultiplyImmediate(u32 imm, int a, int d, bool rc)
     if (rc)
       ComputeRC0(gpr.R(d));
   }
-  else if (MathUtil::IsPow2(imm))
+  else if (common_is_pow2(imm))
   {
     // Multiplication by a power of two (2^n).
-    const int shift = MathUtil::IntLog2(imm);
+    const int shift = common_int_log2(imm);
 
     gpr.BindToRegister(d, d == a);
     common_arm64_lsl(&m_code.emit, gpr.R(d), gpr.R(a), shift);
     if (rc)
       ComputeRC0(gpr.R(d));
   }
-  else if (MathUtil::IsPow2(imm - 1))
+  else if (common_is_pow2(imm - 1))
   {
     // Multiplication by a power of two plus one (2^n + 1).
-    const int shift = MathUtil::IntLog2(imm - 1);
+    const int shift = common_int_log2(imm - 1);
 
     gpr.BindToRegister(d, d == a);
     common_arm64_add_opt(&m_code.emit, gpr.R(d), gpr.R(a), gpr.R(a),
@@ -926,10 +926,10 @@ bool JitArm64::MultiplyImmediate(u32 imm, int a, int d, bool rc)
     if (rc)
       ComputeRC0(gpr.R(d));
   }
-  else if (MathUtil::IsPow2(~imm + 1))
+  else if (common_is_pow2(~imm + 1))
   {
     // Multiplication by a negative power of two (-(2^n)).
-    const int shift = MathUtil::IntLog2(~imm + 1);
+    const int shift = common_int_log2(~imm + 1);
 
     gpr.BindToRegister(d, d == a);
     common_arm64_neg_opt(&m_code.emit, gpr.R(d), gpr.R(a),
@@ -937,10 +937,10 @@ bool JitArm64::MultiplyImmediate(u32 imm, int a, int d, bool rc)
     if (rc)
       ComputeRC0(gpr.R(d));
   }
-  else if (MathUtil::IsPow2(~imm + 2))
+  else if (common_is_pow2(~imm + 2))
   {
     // Multiplication by a negative power of two plus one (-(2^n) + 1).
-    const int shift = MathUtil::IntLog2(~imm + 2);
+    const int shift = common_int_log2(~imm + 2);
 
     gpr.BindToRegister(d, d == a);
     common_arm64_sub_opt(&m_code.emit, gpr.R(d), gpr.R(a), gpr.R(a),
@@ -1595,9 +1595,9 @@ void JitArm64::divwux(UGeckoInstruction inst)
       ARM64Reg RD = gpr.R(d);
       ARM64Reg RA = gpr.R(a);
 
-      if (MathUtil::IsPow2(divisor))
+      if (common_is_pow2(divisor))
       {
-        int shift = MathUtil::IntLog2(divisor);
+        int shift = common_int_log2(divisor);
         if (shift)
           common_arm64_lsr(&m_code.emit, RD, RA, shift);
         else if (d != a)
@@ -1722,7 +1722,7 @@ void JitArm64::divwx(UGeckoInstruction inst)
       else
         common_arm64_asr(&m_code.emit, RD, RD, 1);
     }
-    else if (MathUtil::IsPow2(divisor) || MathUtil::IsPow2(-static_cast<s64>(divisor)))
+    else if (common_is_pow2(divisor) || common_is_pow2(-static_cast<s64>(divisor)))
     {
       const u32 abs_val = static_cast<u32>(std::abs(static_cast<s64>(divisor)));
 
@@ -1738,9 +1738,9 @@ void JitArm64::divwx(UGeckoInstruction inst)
       if (divisor < 0)
         common_arm64_neg_opt(
             &m_code.emit, RD, WA,
-            common_arm64_arith_option_shift(WA, ARM64_SHIFT_ASR, MathUtil::IntLog2(abs_val)));
+            common_arm64_arith_option_shift(WA, ARM64_SHIFT_ASR, common_int_log2(abs_val)));
       else
-        common_arm64_asr(&m_code.emit, RD, WA, MathUtil::IntLog2(abs_val));
+        common_arm64_asr(&m_code.emit, RD, WA, common_int_log2(abs_val));
     }
     else
     {

@@ -943,7 +943,7 @@ void JitArm64::WriteConditionalExceptionExit(int exception, ARM64Reg temp_gpr, A
 {
   common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, temp_gpr, PPC_REG, PPCSTATE_OFF(Exceptions));
   arm64_fixup_branch_t no_exception =
-      common_arm64_tbz(&m_code.emit, temp_gpr, MathUtil::IntLog2(exception));
+      common_arm64_tbz(&m_code.emit, temp_gpr, common_int_log2(exception));
 
   const bool switch_to_far_code = !IsInFarCode();
 
@@ -1274,7 +1274,7 @@ bool JitArm64::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
 
         common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF(Exceptions));
         arm64_fixup_branch_t no_ext_exception =
-            common_arm64_tbz(&m_code.emit, WA, MathUtil::IntLog2(EXCEPTION_EXTERNAL_INT));
+            common_arm64_tbz(&m_code.emit, WA, common_int_log2(EXCEPTION_EXTERNAL_INT));
         arm64_fixup_branch_t exception = common_arm64_b(&m_code.emit);
         SwitchToFarCode();
         const u8* done_here = common_arm64_get_code_ptr(&m_code.emit);

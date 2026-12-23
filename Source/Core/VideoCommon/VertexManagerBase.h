@@ -7,7 +7,6 @@
 
 #include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
-#include "Common/MathUtil.h"
 #include "VideoCommon/CPUCull.h"
 #include "VideoCommon/DataReader.h"
 #include "VideoCommon/GfxBackend.h"
@@ -70,11 +69,15 @@ private:
   };
 
 public:
-  static constexpr u32 MAXVBUFFERSIZE =
-      MathUtil::NextPowerOf2(MAX_PRIMITIVES_PER_COMMAND * LARGEST_POSSIBLE_VERTEX);
+  // Both sizes are the next power of two up from what they have to hold.
+  static constexpr u32 MAXVBUFFERSIZE = 1u << 24;
+  static_assert(MAX_PRIMITIVES_PER_COMMAND * LARGEST_POSSIBLE_VERTEX > MAXVBUFFERSIZE / 2 &&
+                MAX_PRIMITIVES_PER_COMMAND * LARGEST_POSSIBLE_VERTEX <= MAXVBUFFERSIZE);
 
   // We may convert triangle-fans to triangle-lists, almost 3x as many indices.
-  static constexpr u32 MAXIBUFFERSIZE = MathUtil::NextPowerOf2(MAX_PRIMITIVES_PER_COMMAND * 3);
+  static constexpr u32 MAXIBUFFERSIZE = 1u << 18;
+  static_assert(MAX_PRIMITIVES_PER_COMMAND * 3 > MAXIBUFFERSIZE / 2 &&
+                MAX_PRIMITIVES_PER_COMMAND * 3 <= MAXIBUFFERSIZE);
 
   // Streaming buffer sizes.
   // Texel buffer will fit the maximum size of an encoded GX texture. 1024x1024, RGBA8 = 4MB.

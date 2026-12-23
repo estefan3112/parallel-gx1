@@ -4,6 +4,7 @@
 #include "VideoCommon/Present.h"
 #include "VideoCommon/PresentC.h"
 
+#include <cmath>
 #include <limits>
 #include <retro_miscellaneous.h>
 

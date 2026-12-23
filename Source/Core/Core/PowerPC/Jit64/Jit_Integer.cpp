@@ -1187,9 +1187,9 @@ void Jit64::MultiplyImmediate(u32 imm, int a, int d, bool overflow)
   if (!overflow)
   {
     // power of 2; just a shift
-    if (MathUtil::IsPow2(imm))
+    if (common_is_pow2(imm))
     {
-      u32 shift = MathUtil::IntLog2(imm);
+      u32 shift = common_int_log2(imm);
       // use LEA if it saves an op
       if (d != a && shift <= 3 && shift >= 1 && Ra.IsSimpleReg())
       {
@@ -1333,9 +1333,9 @@ void Jit64::divwux(UGeckoInstruction inst)
     }
     else
     {
-      if (MathUtil::IsPow2(divisor))
+      if (common_is_pow2(divisor))
       {
-        u32 shift = MathUtil::IntLog2(divisor);
+        u32 shift = common_int_log2(divisor);
 
         RCOpArg Ra = gpr.Use(a, RCMode::Read);
         RCX64Reg Rd = gpr.Bind(d, RCMode::Write);
@@ -1597,7 +1597,7 @@ void Jit64::divwx(UGeckoInstruction inst)
       if (inst.OE)
         GenerateConstantOverflow(false);
     }
-    else if (MathUtil::IsPow2(divisor) || MathUtil::IsPow2(-static_cast<s64>(divisor)))
+    else if (common_is_pow2(divisor) || common_is_pow2(-static_cast<s64>(divisor)))
     {
       const u32 abs_val = static_cast<u32>(std::abs(static_cast<s64>(divisor)));
 
@@ -1634,7 +1634,7 @@ void Jit64::divwx(UGeckoInstruction inst)
       common_x64_test(&m_code.emit, 32, common_x64_r(dividend), common_x64_r(dividend));
       common_x64_lea(&m_code.emit, 32, sum, common_x64_mdisp(dividend, abs_val - 1));
       common_x64_cmovcc(&m_code.emit, 32, Rd, common_x64_r(src), cond);
-      common_x64_sar(&m_code.emit, 32, Rd, common_x64_imm8(MathUtil::IntLog2(abs_val)));
+      common_x64_sar(&m_code.emit, 32, Rd, common_x64_imm8(common_int_log2(abs_val)));
 
       if (divisor < 0)
         common_x64_neg(&m_code.emit, 32, Rd);

@@ -10,7 +10,6 @@
 
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
-#include "Common/MathUtil.h"
 #include "Common/MemoryUtil.h"
 #include "Common/PointerWrap.h"
 

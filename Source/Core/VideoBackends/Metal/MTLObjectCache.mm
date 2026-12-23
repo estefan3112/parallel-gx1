@@ -9,6 +9,7 @@
 #include <queues/mpsc_stack.h>
 #include <retro_atomic.h>
 #include <rthreads/retro_eventcount.h>
+#include <type_traits>
 
 #include "Common/Assert.h"
 #include "Common/AtomicMap.h"

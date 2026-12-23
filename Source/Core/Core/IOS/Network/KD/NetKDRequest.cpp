@@ -14,6 +14,7 @@
 
 #include <crypto/crypto.h>
 #include <crypto/kdf.h>
+#include <limits>
 
 #include "Common/CommonPaths.h"
 #include "Common/CommonTypes.h"

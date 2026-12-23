@@ -179,7 +179,7 @@ GBPlayerBackend::GBPlayerBackend(Core::System& system, CHSPDevice_GBPlayer* gbpl
 
     INFO_LOG(HSP, "GBPlayer: Audio rate changed: %u", rate);
 
-    player->m_bits_per_sample = 24 - MathUtil::IntLog2(rate);
+    player->m_bits_per_sample = 24 - common_int_log2(rate);
   };
   m_av_stream.postAudioBuffer = [](mAVStream* ptr, struct mAudioBuffer*) {
     auto* const stream = static_cast<AVStream*>(ptr);

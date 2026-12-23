@@ -205,7 +205,7 @@ void JitArm64::UpdateFPExceptionSummary(ARM64Reg fpscr)
   common_arm64_movi2r(&m_code.emit, WA, FPSCR_VX_ANY);
   common_arm64_tst(&m_code.emit, WA, fpscr);
   common_arm64_cset(&m_code.emit, WA, CCFlags::CC_NEQ);
-  common_arm64_bfi(&m_code.emit, fpscr, WA, MathUtil::IntLog2(FPSCR_VX), 1);
+  common_arm64_bfi(&m_code.emit, fpscr, WA, common_int_log2(FPSCR_VX), 1);
 
   // fpscr.FEX = ((fpscr >> 22) & (fpscr & FPSCR_ANY_E)) != 0
   common_arm64_and_imm(&m_code.emit, WA, fpscr,
@@ -213,7 +213,7 @@ void JitArm64::UpdateFPExceptionSummary(ARM64Reg fpscr)
   common_arm64_tst_opt(&m_code.emit, WA, fpscr,
                        common_arm64_arith_option_shift(fpscr, ARM64_SHIFT_LSR, 22));
   common_arm64_cset(&m_code.emit, WA, CCFlags::CC_NEQ);
-  common_arm64_bfi(&m_code.emit, fpscr, WA, MathUtil::IntLog2(FPSCR_FEX), 1);
+  common_arm64_bfi(&m_code.emit, fpscr, WA, common_int_log2(FPSCR_FEX), 1);
 }
 
 void JitArm64::UpdateRoundingMode()

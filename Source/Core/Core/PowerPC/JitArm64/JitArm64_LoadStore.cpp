@@ -8,6 +8,7 @@
 #include "Common/Arm64Emitter.h"
 #include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
+#include "Common/MathUtil.h"
 
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
@@ -351,7 +352,7 @@ arm64_fixup_branch_t JitArm64::BATAddressLookup(ARM64Reg addr_out, ARM64Reg addr
   common_arm64_lsr(&m_code.emit, addr_out, addr_in, PowerPC::BAT_INDEX_SHIFT);
   common_arm64_ldr_reg(&m_code.emit, addr_out, tmp, common_arm64_arith_option(addr_out, true));
   arm64_fixup_branch_t pass =
-      common_arm64_tbnz(&m_code.emit, addr_out, MathUtil::IntLog2(PowerPC::BAT_MAPPED_BIT));
+      common_arm64_tbnz(&m_code.emit, addr_out, common_int_log2(PowerPC::BAT_MAPPED_BIT));
   arm64_fixup_branch_t fail = common_arm64_b(&m_code.emit);
   common_arm64_set_jump_target(&m_code.emit, pass);
   return fail;
@@ -365,7 +366,7 @@ arm64_fixup_branch_t JitArm64::CheckIfSafeAddress(ARM64Reg addr, ARM64Reg tmp1, 
   common_arm64_lsr(&m_code.emit, tmp1, addr, PowerPC::BAT_INDEX_SHIFT);
   common_arm64_ldr_reg(&m_code.emit, tmp1, tmp2, common_arm64_arith_option(tmp1, true));
   arm64_fixup_branch_t pass =
-      common_arm64_tbnz(&m_code.emit, tmp1, MathUtil::IntLog2(PowerPC::BAT_PHYSICAL_BIT));
+      common_arm64_tbnz(&m_code.emit, tmp1, common_int_log2(PowerPC::BAT_PHYSICAL_BIT));
   arm64_fixup_branch_t fail = common_arm64_b(&m_code.emit);
   common_arm64_set_jump_target(&m_code.emit, pass);
   return fail;

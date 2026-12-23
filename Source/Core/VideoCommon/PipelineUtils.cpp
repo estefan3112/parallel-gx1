@@ -3,6 +3,8 @@
 
 #include "VideoCommon/PipelineUtils.h"
 
+#include <type_traits>
+
 #include "Common/Assert.h"
 #include "Common/Logging/Log.h"
 

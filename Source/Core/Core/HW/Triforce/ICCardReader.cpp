@@ -9,10 +9,10 @@
 #include <cstdio>
 
 #include <compat/strl.h>
+#include <limits>
 
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
-#include "Common/MathUtil.h"
 #include "Common/PointerWrap.h"
 #include "Common/RFile.h"
 #include "Common/StringUtil.h"
@@ -698,7 +698,7 @@ u16 ICCardReader::ICCard::DecreaseUseCount(u16 page, u16 amount)
 
   // We're not sure how the real hardware functions when decreasing below 0.
   // We'll clamp it to 0 for now.
-  const u16 new_use_count = MathUtil::SaturatingCast<u16>(s32(previous_use_count) - amount);
+  const u16 new_use_count = previous_use_count > amount ? previous_use_count - amount : 0;
 
   NOTICE_LOG(SERIALINTERFACE_CARD, "DecreaseUseCount: %u -> %u", (unsigned)previous_use_count,
              (unsigned)new_use_count);

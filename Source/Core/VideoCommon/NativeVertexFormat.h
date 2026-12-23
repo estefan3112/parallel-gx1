@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstring>
+#include <type_traits>
 
 #include "Common/CommonTypes.h"
 #include "VideoCommon/CPMemory.h"

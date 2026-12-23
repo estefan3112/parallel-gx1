@@ -131,7 +131,7 @@ void JitArm64::GenerateAsm()
       // iCache[(address >> 2) & iCache_Mask];
       common_arm64_movp2r(&m_code.emit, cache_base, GetBlockCache()->GetFastBlockMapFallback());
       common_arm64_ubfx(&m_code.emit, pc_masked, DISPATCHER_PC, 2,
-                        MathUtil::IntLog2(JitBaseBlockCache::FAST_BLOCK_MAP_FALLBACK_ELEMENTS) - 2);
+                        common_int_log2(JitBaseBlockCache::FAST_BLOCK_MAP_FALLBACK_ELEMENTS) - 2);
       common_arm64_ldr_reg(
           &m_code.emit, block, cache_base,
           common_arm64_arith_option(common_arm64_encode_reg_to_64(pc_masked), true));

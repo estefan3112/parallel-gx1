@@ -4,6 +4,7 @@
 #include "Core/HW/WiimoteEmu/WiimoteEmu.h"
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <string_view>
 
@@ -215,7 +216,7 @@ Wiimote::Wiimote(const unsigned int index) : m_index(index), m_bt_device_index(i
   AddGroup(m_imu_ir = new ControllerEmu::IMUCursor("IMUIR", _trans("Point")));
   const common_dvec2_t fov_default = common_dvec2_scale(
       common_dvec2_div(common_dvec2_make(CameraLogic::CAMERA_FOV_X, CameraLogic::CAMERA_FOV_Y),
-                       MathUtil::TAU),
+                       COMMON_TAU),
       360);
   m_imu_ir->AddSetting(&m_fov_x_setting,
                        // i18n: FOV stands for "Field of view".
@@ -441,7 +442,7 @@ void Wiimote::BuildDesiredWiimoteState(DesiredWiimoteState* target_state,
         common_vec2_scale(common_vec2_div(common_vec2_make(float(m_fov_x_setting.GetValue()),
                                                            float(m_fov_y_setting.GetValue())),
                                           360),
-                          float(MathUtil::TAU)),
+                          float(COMMON_TAU)),
         target_state->camera_points);
   }
   else
@@ -829,8 +830,8 @@ common_mat44_t Wiimote::GetTransformation(const common_mat33_t& extra_rotation) 
 
 common_quat_t Wiimote::GetOrientation() const
 {
-  const common_quat_t sideways = common_quat_rotate_z(float(MathUtil::TAU / -4 * IsSideways()));
-  const common_quat_t upright = common_quat_rotate_x(float(MathUtil::TAU / 4 * IsUpright()));
+  const common_quat_t sideways = common_quat_rotate_z(float(COMMON_TAU / -4 * IsSideways()));
+  const common_quat_t upright = common_quat_rotate_x(float(COMMON_TAU / 4 * IsUpright()));
   return common_quat_mul(&sideways, &upright);
 }
 

@@ -57,7 +57,7 @@ void CameraLogic::GetCameraPoints(const common_mat44_t& transform, common_vec2_t
       {{SENSOR_BAR_LED_SEPARATION / 2, 0, 0}},
   };
 
-  const common_mat33_t rotate_x = common_mat33_rotate_x(float(MathUtil::TAU / 4));
+  const common_mat33_t rotate_x = common_mat33_rotate_x(float(COMMON_TAU / 4));
   const common_mat44_t rotation = common_mat44_from_mat33(&rotate_x);
   common_mat44_t camera_view = common_mat44_perspective(
       field_of_view.y, field_of_view.x / field_of_view.y, 0.001f, 1000);
@@ -162,7 +162,7 @@ void CameraLogic::Update(const CameraPoint* camera_points)
         // We simulate a circle that shrinks at sensor edges.
         const auto intensity =
             std::lround((irdata.xmax - irdata.xmin) * (irdata.ymax - irdata.ymin) /
-                        SUBPIXEL_RESOLUTION / SUBPIXEL_RESOLUTION * MathUtil::TAU / 8);
+                        SUBPIXEL_RESOLUTION / SUBPIXEL_RESOLUTION * COMMON_TAU / 8);
 
         irdata.intensity = u8(std::min(MAX_INTENSITY, intensity));
 

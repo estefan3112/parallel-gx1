@@ -12,6 +12,7 @@
 
 #include <Metal/Metal.h>
 #include <QuartzCore/QuartzCore.h>
+#include <type_traits>
 
 #include "Common/Common.h"
 #include "Common/Logging/Log.h"

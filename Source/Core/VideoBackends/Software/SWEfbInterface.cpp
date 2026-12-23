@@ -3,6 +3,7 @@
 
 #include "VideoBackends/Software/SWEfbInterface.h"
 
+#include <cmath>
 #include <cstring>
 
 #include "Common/CommonTypes.h"

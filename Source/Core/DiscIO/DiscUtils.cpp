@@ -6,7 +6,6 @@
 #include <string>
 
 #include "Common/CommonTypes.h"
-#include "Common/MathUtil.h"
 #include "Common/StringUtil.h"
 #include "DiscIO/Blob.h"
 #include "DiscIO/Filesystem.h"

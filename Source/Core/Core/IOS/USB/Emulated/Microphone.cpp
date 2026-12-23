@@ -127,8 +127,8 @@ long Microphone::DataCallback(SampleType* samples, long nframes)
     // Rounded to the nearest sample: a cast truncates toward zero, which distorts quiet
     // signals around it.
     const FloatType scaled = samples[i] * gain;
-    const SampleType le_sample = MathUtil::SaturatingCast<SampleType>(
-        scaled < 0 ? scaled - FloatType(0.5) : scaled + FloatType(0.5));
+    const SampleType le_sample =
+        common_clamp_float_s16(scaled < 0 ? scaled - FloatType(0.5) : scaled + FloatType(0.5));
     UpdateLoudness(le_sample);
     samples[i] = are_samples_byte_swapped ? common_swap16(le_sample) : le_sample;
   }

@@ -16,6 +16,7 @@
 #include <memory>
 
 #include "Common/CommonTypes.h"
+#include "Common/MathUtil.h"
 #include "Core/DSP/DSPAccelerator.h"
 #include "Core/HW/DSP.h"
 #include "Core/HW/DSPHLE/UCodes/AX.h"
@@ -235,7 +236,7 @@ static inline u32 ResampleAudio(dsp_accelerator_t* accelerator, const s16* input
 
       s64 samp = (t0 * c[0] + t1 * c[1] + t2 * c[2] + t3 * c[3]) >> 15;
 
-      output[i] = MathUtil::SaturatingCast<s16>(samp);
+      output[i] = common_clamp_s16(samp);
     }
 
     last_samples[3] = temp[--idx & 3];

@@ -22,6 +22,7 @@
 #include "VideoCommon/VideoBackendBase.h"
 
 #include <fstream>
+#include <type_traits>
 
 Metal::Gfx::Gfx(MRCOwned<CAMetalLayer*> layer) : m_layer(std::move(layer))
 {

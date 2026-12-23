@@ -17,6 +17,7 @@
 
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/MathUtil.h"
 #include "Common/MemArena.h"
 #include "Common/MsgHandler.h"
 #include "Common/PointerWrap.h"
@@ -212,14 +213,14 @@ static u32 mem_mem2_size(void)
 void mem_init(memory_manager_t* mem)
 {
   mem->ram_size_real = mem_mem1_size(mem);
-  mem->ram_size = MathUtil::NextPowerOf2(mem->ram_size_real);
+  mem->ram_size = common_next_pow2(mem->ram_size_real);
   mem->ram_mask = mem->ram_size - 1;
   mem->fakevmem_size = 0x02000000;
   mem->fakevmem_mask = mem->fakevmem_size - 1;
   mem->l1_cache_size = 0x00040000;
   mem->l1_cache_mask = mem->l1_cache_size - 1;
   mem->exram_size_real = mem_mem2_size();
-  mem->exram_size = MathUtil::NextPowerOf2(mem->exram_size_real);
+  mem->exram_size = common_next_pow2(mem->exram_size_real);
   mem->exram_mask = mem->exram_size - 1;
 
   mem->physical_regions[0] =

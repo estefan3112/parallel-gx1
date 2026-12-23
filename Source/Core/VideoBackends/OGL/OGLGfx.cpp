@@ -20,6 +20,7 @@
 #include "VideoCommon/VideoConfig.h"
 
 #include <algorithm>
+#include <cmath>
 #include <retro_miscellaneous.h>
 #include <string_view>
 #include "VideoBackends/OGL/OGLBoundingBox.h"

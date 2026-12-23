@@ -9,6 +9,7 @@
 #include "Common/CPUDetect.h"
 #include "Common/FloatUtils.h"
 #include "Common/Intrinsics.h"
+#include "Common/MathUtil.h"
 #include "Common/Swap.h"
 #include "Core/HW/MMIO.h"
 #include "Core/HW/Memmap.h"
@@ -107,7 +108,7 @@ x64_fixup_branch_t EmuCodeBlock::BATAddressLookup(X64Reg addr, X64Reg tmp, const
   common_x64_shr(&m_code.emit, 32, common_x64_r(addr), common_x64_imm8(PowerPC::BAT_INDEX_SHIFT));
   common_x64_mov(&m_code.emit, 32, common_x64_r(addr), common_x64_mcomplex(tmp, addr, SCALE_4, 0));
   common_x64_bt(&m_code.emit, 32, common_x64_r(addr),
-                common_x64_imm8(MathUtil::IntLog2(PowerPC::BAT_MAPPED_BIT)));
+                common_x64_imm8(common_int_log2(PowerPC::BAT_MAPPED_BIT)));
 
   return common_x64_j_cc(&m_code.emit, CC_NC,
                          m_far_code.Enabled() ? X64_JUMP_NEAR : X64_JUMP_SHORT);
