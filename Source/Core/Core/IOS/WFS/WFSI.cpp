@@ -86,7 +86,7 @@ void ARCUnpacker::Extract(WriteCallback callback, void* user)
     ERROR_LOG(IOS_WFS, "ARCUnpacker: archive is too small (%zu bytes)", m_size);
     return;
   }
-  const u32 fourcc = Common::swap32(m_whole_file);
+  const u32 fourcc = common_read_be32(m_whole_file);
   if (fourcc != 0x55AA382D)
   {
     ERROR_LOG(IOS_WFS, "ARCUnpacker: invalid fourcc (%08x)", fourcc);
@@ -95,7 +95,7 @@ void ARCUnpacker::Extract(WriteCallback callback, void* user)
 
   // Read the root node to get the number of nodes.
   u8* nodes_directory = m_whole_file + 0x20;
-  u32 nodes_count = Common::swap32(nodes_directory + 8);
+  u32 nodes_count = common_read_be32(nodes_directory + 8);
   constexpr u32 NODE_SIZE = 0xC;
   char* string_table = reinterpret_cast<char*>(nodes_directory + nodes_count * NODE_SIZE);
 
@@ -118,9 +118,9 @@ void ARCUnpacker::Extract(WriteCallback callback, void* user)
       depth--;
     const size_t directory_length = directories[depth - 1].path_length;
     u8* node = nodes_directory + i * NODE_SIZE;
-    u32 name_offset = (node[1] << 16) | Common::swap16(node + 2);
-    u32 data_offset = Common::swap32(node + 4);
-    u32 size = Common::swap32(node + 8);
+    u32 name_offset = (node[1] << 16) | common_read_be16(node + 2);
+    u32 data_offset = common_read_be32(node + 4);
+    u32 size = common_read_be32(node + 8);
     const char* const basename = string_table + name_offset;
     if (directory_length == 0)
       std::snprintf(path, sizeof(path), "%s", basename);

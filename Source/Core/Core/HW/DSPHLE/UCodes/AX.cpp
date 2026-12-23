@@ -74,7 +74,7 @@ bool AXUCode::LoadResamplingCoefficients(bool require_same_checksum, u32 desired
       continue;
 
     for (size_t i = 0; i < 0x800; ++i)
-      m_coeffs[i] = Common::swap16(m_coeffs[i]);
+      m_coeffs[i] = common_swap16(m_coeffs[i]);
 
     INFO_LOG(DSPHLE, "Using polyphase resampling coeffs from %s", filename.c_str());
     m_coeffs_loaded = true;
@@ -390,7 +390,7 @@ void AXUCode::DownloadAndMixWithVolume(u32 addr, u16 vol_main, u16 vol_auxa, u16
       int* buffer = buffers[i][j];
       for (u32 k = 0; k < 5 * 32; ++k)
       {
-        s64 sample = (s64)(s32)Common::swap32(*ptr++);
+        s64 sample = (s64)(s32)common_swap32(*ptr++);
         sample *= volume;
         buffer[k] += (s32)(sample >> 15);
       }
@@ -527,11 +527,11 @@ void AXUCode::MixAUXSamples(int aux_id, u32 write_addr, u32 read_addr)
     return;
 
   for (auto& sample : m_samples_main_left)
-    sample += (int)Common::swap32(*ptr++);
+    sample += (int)common_swap32(*ptr++);
   for (auto& sample : m_samples_main_right)
-    sample += (int)Common::swap32(*ptr++);
+    sample += (int)common_swap32(*ptr++);
   for (auto& sample : m_samples_main_surround)
-    sample += (int)Common::swap32(*ptr++);
+    sample += (int)common_swap32(*ptr++);
 }
 
 void AXUCode::UploadLRS(u32 dst_addr)
@@ -555,7 +555,7 @@ void AXUCode::SetMainLR(u32 src_addr)
     return;
   for (u32 i = 0; i < 5 * 32; ++i)
   {
-    int samp = (int)Common::swap32(*ptr++);
+    int samp = (int)common_swap32(*ptr++);
     m_samples_main_left[i] = samp;
     m_samples_main_right[i] = samp;
     m_samples_main_surround[i] = 0;
@@ -609,7 +609,7 @@ void AXUCode::RunCompressor(u16 threshold, u16 release_frames, u32 table_addr, u
     return;
   for (u32 i = 0; i < 32 * millis; ++i)
   {
-    u16 coef = Common::swap16(*ramp++);
+    u16 coef = common_swap16(*ramp++);
     m_samples_main_left[i] = (s64(m_samples_main_left[i]) * coef) >> 15;
     m_samples_main_right[i] = (s64(m_samples_main_right[i]) * coef) >> 15;
   }
@@ -629,8 +629,8 @@ void AXUCode::OutputSamples(u32 lr_addr, u32 surround_addr)
     s16 left = ClampS16(m_samples_main_left[i]);
     s16 right = ClampS16(m_samples_main_right[i]);
 
-    buffer[2 * i + 0] = Common::swap16(right);
-    buffer[2 * i + 1] = Common::swap16(left);
+    buffer[2 * i + 0] = common_swap16(right);
+    buffer[2 * i + 1] = common_swap16(left);
   }
 
   mem_copy_to_emu(&memory, lr_addr, buffer, sizeof(buffer));
@@ -654,13 +654,13 @@ void AXUCode::MixAUXBLR(u32 ul_addr, u32 dl_addr)
     return;
   for (u32 i = 0; i < 5 * 32; ++i)
   {
-    int samp = Common::swap32(*ptr++);
+    int samp = common_swap32(*ptr++);
     m_samples_auxB_left[i] = samp;
     m_samples_main_left[i] += samp;
   }
   for (u32 i = 0; i < 5 * 32; ++i)
   {
-    int samp = Common::swap32(*ptr++);
+    int samp = common_swap32(*ptr++);
     m_samples_auxB_right[i] = samp;
     m_samples_main_right[i] -= samp;
   }
@@ -676,7 +676,7 @@ void AXUCode::SetOppositeLR(u32 src_addr)
     return;
   for (u32 i = 0; i < 5 * 32; ++i)
   {
-    int inp = Common::swap32(*ptr++);
+    int inp = common_swap32(*ptr++);
     m_samples_main_left[i] = -inp;
     m_samples_main_right[i] = inp;
     m_samples_main_surround[i] = 0;
@@ -721,7 +721,7 @@ void AXUCode::SendAUXAndMix(u32 auxa_lrs_up, u32 auxb_s_up, u32 main_l_dl, u32 m
     if (!dl_src)
       continue;
     for (size_t j = 0; j < 32 * 5; ++j)
-      dl_buffers[i][j] += (int)Common::swap32(*dl_src++);
+      dl_buffers[i][j] += (int)common_swap32(*dl_src++);
   }
 }
 

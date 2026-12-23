@@ -37,7 +37,7 @@ void CEXIAD16::TransferByte(u8& byte)
     {
     case init:
     {
-      m_ad16_register.U32 = Common::swap32(0x04120000);
+      m_ad16_register.U32 = common_swap32(0x04120000);
       switch (m_position)
       {
       case 1:

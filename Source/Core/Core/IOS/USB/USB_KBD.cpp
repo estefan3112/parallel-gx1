@@ -177,7 +177,7 @@ constexpr u8 s_key_codes_azerty[256]{};
 }  // Anonymous namespace
 
 USB_KBD::MessageData::MessageData(MessageType type, u8 modifiers_, const u8* pressed_keys_)
-    : msg_type{Common::swap32(static_cast<u32>(type))}, modifiers{modifiers_}
+    : msg_type{common_swap32(static_cast<u32>(type))}, modifiers{modifiers_}
 {
   std::memcpy(pressed_keys, pressed_keys_, sizeof(pressed_keys));
 }

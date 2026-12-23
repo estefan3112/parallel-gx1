@@ -731,7 +731,7 @@ static s32 NetDIMMConnectNonBlocking(SOCKET host_socket, GuestSocket guest_socke
 
   INFO_LOG(AMMEDIABOARD_NET, "NetDIMMConnect: connect( %lld(%u), (%u,%s:%u) ):%d (%d)",
            static_cast<long long>(host_socket), u32(guest_socket), (unsigned)addr.sin_family,
-           inet_ntoa(addr.sin_addr), (unsigned)Common::swap16(addr.sin_port), connect_result, err);
+           inet_ntoa(addr.sin_addr), (unsigned)common_swap16(addr.sin_port), connect_result, err);
 
   if (connect_result == 0) [[unlikely]]
   {
@@ -1006,7 +1006,7 @@ static u32 NetDIMMBind(GuestSocket guest_socket, const GuestSocketAddress& guest
   INFO_LOG(AMMEDIABOARD_NET, "NetDIMMBind: bind( %lld(%u), (%u,%s:%u) ):%d",
            static_cast<long long>(host_socket), u32(guest_socket), (unsigned)addr.sin_family,
            common_ip_address_to_string(adjusted_ipv4port.ip_address).str,
-           (unsigned)Common::swap16(adjusted_ipv4port.port), bind_result);
+           (unsigned)common_swap16(adjusted_ipv4port.port), bind_result);
 
   if (bind_result < 0)
   {
@@ -2279,7 +2279,7 @@ u32 ExecuteCommand(u32* dicmd_buf, u32* diimm_buf, u32 address, u32 length)
         const auto addrb = std::bit_cast<common_ip_address_t>(s_media_buffer_32[13]);
 
         const u16 size = s_media_buffer[0x24] | s_media_buffer[0x25] << 8;
-        const u16 port = Common::swap16(s_media_buffer[0x27] | s_media_buffer[0x26] << 8);
+        const u16 port = common_swap16(s_media_buffer[0x27] | s_media_buffer[0x26] << 8);
         const u16 unknown = s_media_buffer[0x2D] | s_media_buffer[0x2C] << 8;
 
         NOTICE_LOG(AMMEDIABOARD_NET, "GC-AM: SetupLink:");
@@ -2293,9 +2293,9 @@ u32 ExecuteCommand(u32* dicmd_buf, u32* diimm_buf, u32 address, u32 length)
         NOTICE_LOG(AMMEDIABOARD_NET, "GC-AM:   IP:  (%s)",
                    common_ip_address_to_string(addrb).str);  // Target IP
         NOTICE_LOG(AMMEDIABOARD_NET, "GC-AM:        (%08x)",
-                   Common::swap32(s_media_buffer_32[14]));  // some RAM address
+                   common_swap32(s_media_buffer_32[14]));  // some RAM address
         NOTICE_LOG(AMMEDIABOARD_NET, "GC-AM:        (%08x)",
-                   Common::swap32(s_media_buffer_32[15]));  // some RAM address
+                   common_swap32(s_media_buffer_32[15]));  // some RAM address
 
         s_media_buffer_32[1] = 0;
       }
@@ -2335,7 +2335,7 @@ u32 ExecuteCommand(u32* dicmd_buf, u32* diimm_buf, u32 address, u32 length)
       case AMMBCommand::Unknown_608:
       {
         const u32 ip = s_media_buffer_32[10];
-        const u16 port = Common::swap16(s_media_buffer[6] | s_media_buffer[7] << 8);
+        const u16 port = common_swap16(s_media_buffer[6] | s_media_buffer[7] << 8);
         const u16 flag = s_media_buffer[10] | s_media_buffer[11] << 8;
 
         NOTICE_LOG(AMMEDIABOARD_NET, "GC-AM: 0x608( %u %u %u )", ip, (unsigned)port,

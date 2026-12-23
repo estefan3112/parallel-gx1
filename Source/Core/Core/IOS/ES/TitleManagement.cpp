@@ -701,7 +701,7 @@ ReturnCode ESCore::DeleteTicket(const u8* ticket_view)
     return ES_EINVAL;
 
   const auto fs = m_ios.GetFS();
-  const u64 title_id = Common::swap64(ticket_view + offsetof(ES::TicketView, title_id));
+  const u64 title_id = common_read_be64(ticket_view + offsetof(ES::TicketView, title_id));
 
   if (!CanDeleteTitle(title_id))
     return ES_EINVAL;
@@ -717,7 +717,7 @@ ReturnCode ESCore::DeleteTicket(const u8* ticket_view)
   else
     common_nand_ticket_file_name(title_id, ticket_path, sizeof(ticket_path));
 
-  const u64 ticket_id = Common::swap64(ticket_view + offsetof(ES::TicketView, ticket_id));
+  const u64 ticket_id = common_read_be64(ticket_view + offsetof(ES::TicketView, ticket_id));
   ticket.DeleteTicket(ticket_id);
 
   size_t new_ticket_size;

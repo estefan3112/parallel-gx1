@@ -56,10 +56,10 @@ V4CtrlMessage::V4CtrlMessage(EmulationKernel& ios, const IOCtlRequest& ioctl)
   mem_copy_from_emu(&memory, &hid_request, ioctl.buffer_in, sizeof(hid_request));
   request_type = hid_request.control.bmRequestType;
   request = hid_request.control.bmRequest;
-  value = Common::swap16(hid_request.control.wValue);
-  index = Common::swap16(hid_request.control.wIndex);
-  length = Common::swap16(hid_request.control.wLength);
-  data_address = Common::swap32(hid_request.data_addr);
+  value = common_swap16(hid_request.control.wValue);
+  index = common_swap16(hid_request.control.wIndex);
+  length = common_swap16(hid_request.control.wLength);
+  data_address = common_swap32(hid_request.data_addr);
 }
 
 // Since this is just a standard control request, but with additional requirements
@@ -78,7 +78,7 @@ V4GetUSStringMessage::V4GetUSStringMessage(EmulationKernel& ios, const IOCtlRequ
   value = (0x03 << 8) | hid_request.string.bIndex;
   index = 0x0409;  // language US
   length = 255;
-  data_address = Common::swap32(hid_request.data_addr);
+  data_address = common_swap32(hid_request.data_addr);
 }
 
 void V4GetUSStringMessage::OnTransferComplete(s32 return_value) const
@@ -104,8 +104,8 @@ V4IntrMessage::V4IntrMessage(EmulationKernel& ios, const IOCtlRequest& ioctl)
 
   HIDRequest hid_request;
   mem_copy_from_emu(&memory, &hid_request, ioctl.buffer_in, sizeof(hid_request));
-  length = Common::swap32(hid_request.interrupt.length);
-  endpoint = static_cast<u8>(Common::swap32(hid_request.interrupt.endpoint));
-  data_address = Common::swap32(hid_request.data_addr);
+  length = common_swap32(hid_request.interrupt.length);
+  endpoint = static_cast<u8>(common_swap32(hid_request.interrupt.endpoint));
+  data_address = common_swap32(hid_request.data_addr);
 }
 }  // namespace IOS::HLE::USB

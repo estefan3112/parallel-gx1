@@ -90,7 +90,7 @@ void Color_ReadIndex_16b_565(VertexLoader* loader)
   u16 value;
   std::memcpy(&value, address, sizeof(u16));
 
-  SetCol565(loader, Common::swap16(value));
+  SetCol565(loader, common_swap16(value));
 }
 
 template <typename I>
@@ -131,7 +131,7 @@ void Color_ReadIndex_24b_6666(VertexLoader* loader)
   const auto index = DataRead<I>();
   const u8* data = VertexLoaderManager::cached_arraybases[CPArray::Color0 + loader->m_colIndex] +
                    (index * g_main_cp_state.array_strides[CPArray::Color0 + loader->m_colIndex]);
-  const u32 val = Common::swap24(data);
+  const u32 val = common_read_be24(data);
   SetCol6666(loader, val);
 }
 
@@ -172,7 +172,7 @@ void Color_ReadDirect_16b_4444(VertexLoader* loader)
 
 void Color_ReadDirect_24b_6666(VertexLoader* loader)
 {
-  SetCol6666(loader, Common::swap24(DataGetPosition()));
+  SetCol6666(loader, common_read_be24(DataGetPosition()));
   DataSkip(3);
 }
 

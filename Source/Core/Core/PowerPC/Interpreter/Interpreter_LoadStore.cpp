@@ -687,7 +687,7 @@ void interp_lhax(interpreter_t* interpreter, UGeckoInstruction inst)
 void interp_lhbrx(interpreter_t* interpreter, UGeckoInstruction inst)
 {
   PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
-  const u32 temp = Common::swap16(mmu_read_u16(interpreter->mmu, Helper_Get_EA_X(ppc_state, inst)));
+  const u32 temp = common_swap16(mmu_read_u16(interpreter->mmu, Helper_Get_EA_X(ppc_state, inst)));
 
   if (!(ppc_state.Exceptions & EXCEPTION_DSI))
   {
@@ -756,7 +756,7 @@ void interp_lswx(interpreter_t* interpreter, UGeckoInstruction inst)
 void interp_lwbrx(interpreter_t* interpreter, UGeckoInstruction inst)
 {
   PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
-  const u32 temp = Common::swap32(mmu_read_u32(interpreter->mmu, Helper_Get_EA_X(ppc_state, inst)));
+  const u32 temp = common_swap32(mmu_read_u32(interpreter->mmu, Helper_Get_EA_X(ppc_state, inst)));
 
   if (!(ppc_state.Exceptions & EXCEPTION_DSI))
   {

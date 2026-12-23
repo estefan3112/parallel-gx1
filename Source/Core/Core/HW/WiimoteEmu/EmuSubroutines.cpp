@@ -258,7 +258,7 @@ void Wiimote::HandleWriteData(const OutputReportWriteData& wd)
     WARN_LOG(WIIMOTE, "WriteData: write during active read request.");
   }
 
-  const u16 address = Common::swap16(wd.address);
+  const u16 address = common_read_be16(wd.address);
 
   DEBUG_LOG(WIIMOTE, "Wiimote::WriteData: %#04x @ %#04x @ %#04x (%u)", (unsigned)wd.space,
             (unsigned)wd.slave_address, (unsigned)address, (unsigned)wd.size);
@@ -414,9 +414,9 @@ void Wiimote::HandleReadData(const OutputReportReadData& rd)
   // Save the request and process it on the next "Update()" call(s)
   m_read_request.space = static_cast<AddressSpace>(rd.space);
   m_read_request.slave_address = rd.slave_address;
-  m_read_request.address = Common::swap16(rd.address);
+  m_read_request.address = common_read_be16(rd.address);
   // A zero size request is just ignored, like on the real wiimote.
-  m_read_request.size = Common::swap16(rd.size);
+  m_read_request.size = common_read_be16(rd.size);
 
   DEBUG_LOG(WIIMOTE, "Wiimote::ReadData: %u @ %#04x @ %#04x (%u)",
             (unsigned)(static_cast<u8>(m_read_request.space)),
@@ -447,7 +447,7 @@ bool Wiimote::ProcessReadDataRequest()
   auto& reply = rpt.payload;
 
   reply.buttons = m_status.buttons;
-  reply.address = Common::swap16(m_read_request.address);
+  reply.address = common_swap16(m_read_request.address);
 
   // Pre-fill with zeros in case of read-error or read < 16-bytes:
   memset(reply.data, 0, sizeof(reply.data));

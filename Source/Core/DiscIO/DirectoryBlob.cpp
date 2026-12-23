@@ -409,7 +409,7 @@ static bool ParsePartitionDirectoryName(const char* name, PartitionType* type)
     // e.g. "P-HA8E" (normally only used for Super Smash Bros. Brawl's VC partitions)
     if (name[1] == '-' && length == 6)
     {
-      const u32 result = Common::swap32(reinterpret_cast<const u8*>(name + 2));
+      const u32 result = common_read_be32(reinterpret_cast<const u8*>(name + 2));
       *type = static_cast<PartitionType>(result);
       return true;
     }
@@ -1147,8 +1147,8 @@ void DirectoryBlobPartition::SetDiscType(const bool* is_wii, const u8* disc_head
   }
   else
   {
-    m_is_wii = Common::swap32(&disc_header[0x18]) == WII_DISC_MAGIC;
-    const bool is_gc = Common::swap32(&disc_header[0x1c]) == GAMECUBE_DISC_MAGIC;
+    m_is_wii = common_read_be32(&disc_header[0x18]) == WII_DISC_MAGIC;
+    const bool is_gc = common_read_be32(&disc_header[0x1c]) == GAMECUBE_DISC_MAGIC;
     if (m_is_wii == is_gc)
     {
       ERROR_LOG(DISCIO, "Couldn't detect disc type based on disc header; assuming %s",
@@ -1200,7 +1200,7 @@ u64 DirectoryBlobPartition::SetApploader(ContentBlob* apploader, const char* log
   else
   {
     const u8* const data = ContentBlobData(apploader);
-    const u64 apploader_size = 0x20 + Common::swap32(data + 0x14) + Common::swap32(data + 0x18);
+    const u64 apploader_size = 0x20 + common_read_be32(data + 0x14) + common_read_be32(data + 0x18);
     if (apploader_size != size)
       ERROR_LOG(DISCIO, "%s is the wrong size... Is it really an apploader?", log_path);
     else

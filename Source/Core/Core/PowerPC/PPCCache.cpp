@@ -393,7 +393,7 @@ u32 ppc_icache_read_instruction(ppc_icache_t* icache, memory_manager_t& memory,
 
   u32 value;
   ppc_cache_read(&icache->cache, memory, addr, &value, sizeof(value), HID0(ppc_state).ILOCK);
-  return Common::swap32(value);
+  return common_swap32(value);
 }
 
 u32 ppc_icache_peek_instruction(const ppc_icache_t* icache, memory_manager_t& memory,
@@ -418,7 +418,7 @@ u32 ppc_icache_peek_instruction(const ppc_icache_t* icache, memory_manager_t& me
     return mem_read_u32(&memory, addr);
   memcpy(&value, reinterpret_cast<const u8*>(icache->cache.data[set][way - 1]) + (addr - line),
          sizeof(value));
-  return Common::swap32(value);
+  return common_swap32(value);
 }
 
 void ppc_icache_invalidate(ppc_icache_t* icache, memory_manager_t& memory,

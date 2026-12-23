@@ -591,10 +591,10 @@ bool Wiimote::IsBalanceBoard()
     case InputReportID::ReadDataReply:
     {
       const auto* reply = reinterpret_cast<InputReportReadDataReply*>(&buf[2]);
-      if (Common::swap16(reply->address) != 0x00fe)
+      if (common_swap16(reply->address) != 0x00fe)
       {
         ERROR_LOG(WIIMOTE, "IsBalanceBoard(): Received unexpected data reply for address %X",
-                  (unsigned)Common::swap16(reply->address));
+                  (unsigned)common_swap16(reply->address));
         return false;
       }
       // A Balance Board ext can be identified by checking for 0x0402.

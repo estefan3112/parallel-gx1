@@ -550,11 +550,11 @@ static CertECC MakeBlankEccCert(const std::string& issuer, const std::string& na
                                 const u8* private_key, u32 key_id)
 {
   CertECC cert{};
-  cert.signature.type = SignatureType(Common::swap32(u32(SignatureType::ECC)));
+  cert.signature.type = SignatureType(common_swap32(u32(SignatureType::ECC)));
   issuer.copy(cert.signature.issuer, sizeof(cert.signature.issuer) - 1);
-  cert.header.public_key_type = PublicKeyType(Common::swap32(u32(PublicKeyType::ECC)));
+  cert.header.public_key_type = PublicKeyType(common_swap32(u32(PublicKeyType::ECC)));
   name.copy(cert.header.name, sizeof(cert.header.name) - 1);
-  cert.header.id = Common::swap32(key_id);
+  cert.header.id = common_swap32(key_id);
   u8 point[B233_POINT_SIZE];
   if (b233_keygen(private_key, point) == 0)
     std::memcpy(cert.public_key, point + 1, sizeof(cert.public_key));
@@ -635,7 +635,7 @@ void IOSC::LoadDefaultEntries()
     m_key_entries[HANDLE_COMMON_KEY] =
         KeyEntry(TYPE_SECRET_KEY, ObjectSubType::AES128, common_key, sizeof(common_key), 0, 3);
     m_root_key_entry = KeyEntry(TYPE_PUBLIC_KEY, ObjectSubType::RSA4096, ROOT_PUBLIC_KEY,
-                                sizeof(ROOT_PUBLIC_KEY), Common::swap32(0x00010001), 0);
+                                sizeof(ROOT_PUBLIC_KEY), common_swap32(0x00010001), 0);
     // Retail keyblob are issued by CA00000001. Default to 1 even though IOSC actually defaults
     // to 2.
     m_ms_id = 2;
@@ -649,7 +649,7 @@ void IOSC::LoadDefaultEntries()
     m_key_entries[HANDLE_COMMON_KEY] =
         KeyEntry(TYPE_SECRET_KEY, ObjectSubType::AES128, common_key, sizeof(common_key), 0, 3);
     m_root_key_entry = KeyEntry(TYPE_PUBLIC_KEY, ObjectSubType::RSA4096, ROOT_PUBLIC_KEY_DEV,
-                                sizeof(ROOT_PUBLIC_KEY_DEV), Common::swap32(0x00010001), 0);
+                                sizeof(ROOT_PUBLIC_KEY_DEV), common_swap32(0x00010001), 0);
     m_ms_id = 3;
     m_ca_id = 2;
     break;
@@ -697,10 +697,10 @@ void IOSC::LoadEntries()
 
   m_key_entries[HANDLE_CONSOLE_KEY].SetData(dump.ng_priv, sizeof(dump.ng_priv));
   std::memcpy(m_console_signature, dump.ng_sig, sizeof(m_console_signature));
-  m_ms_id = Common::swap32(dump.ms_id);
-  m_ca_id = Common::swap32(dump.ca_id);
-  m_console_key_id = Common::swap32(dump.ng_key_id);
-  m_key_entries[HANDLE_CONSOLE_ID].misc_data = Common::swap32(dump.ng_id);
+  m_ms_id = common_swap32(dump.ms_id);
+  m_ca_id = common_swap32(dump.ca_id);
+  m_console_key_id = common_swap32(dump.ng_key_id);
+  m_key_entries[HANDLE_CONSOLE_ID].misc_data = common_swap32(dump.ng_id);
   m_key_entries[HANDLE_FS_KEY].SetData(dump.nand_key, sizeof(dump.nand_key));
   m_key_entries[HANDLE_FS_MAC].SetData(dump.nand_hmac, sizeof(dump.nand_hmac));
   m_key_entries[HANDLE_PRNG_KEY].SetData(dump.backup_key, sizeof(dump.backup_key));

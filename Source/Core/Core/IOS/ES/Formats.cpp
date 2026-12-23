@@ -183,7 +183,7 @@ bool SignedBlobReader::IsSignatureValid() const
 
 SignatureType SignedBlobReader::GetSignatureType() const
 {
-  return static_cast<SignatureType>(Common::swap32(m_bytes));
+  return static_cast<SignatureType>(common_read_be32(m_bytes));
 }
 
 const u8* SignedBlobReader::GetSignatureData(size_t* size) const
@@ -311,32 +311,32 @@ void TMDReader::GetRawView(u8* out) const
 
 u16 TMDReader::GetBootIndex() const
 {
-  return Common::swap16(m_bytes + offsetof(TMDHeader, boot_index));
+  return common_read_be16(m_bytes + offsetof(TMDHeader, boot_index));
 }
 
 u64 TMDReader::GetIOSId() const
 {
-  return Common::swap64(m_bytes + offsetof(TMDHeader, ios_id));
+  return common_read_be64(m_bytes + offsetof(TMDHeader, ios_id));
 }
 
 u64 TMDReader::GetTitleId() const
 {
-  return Common::swap64(m_bytes + offsetof(TMDHeader, title_id));
+  return common_read_be64(m_bytes + offsetof(TMDHeader, title_id));
 }
 
 u32 TMDReader::GetTitleFlags() const
 {
-  return Common::swap32(m_bytes + offsetof(TMDHeader, title_flags));
+  return common_read_be32(m_bytes + offsetof(TMDHeader, title_flags));
 }
 
 u16 TMDReader::GetTitleVersion() const
 {
-  return Common::swap16(m_bytes + offsetof(TMDHeader, title_version));
+  return common_read_be16(m_bytes + offsetof(TMDHeader, title_version));
 }
 
 u16 TMDReader::GetGroupId() const
 {
-  return Common::swap16(m_bytes + offsetof(TMDHeader, group_id));
+  return common_read_be16(m_bytes + offsetof(TMDHeader, group_id));
 }
 
 DiscIO::Region TMDReader::GetRegion() const
@@ -348,7 +348,7 @@ DiscIO::Region TMDReader::GetRegion() const
     return DiscIO::GetSysMenuRegion(GetTitleVersion());
 
   const DiscIO::Region region =
-      static_cast<DiscIO::Region>(Common::swap16(m_bytes + offsetof(TMDHeader, region)));
+      static_cast<DiscIO::Region>(common_read_be16(m_bytes + offsetof(TMDHeader, region)));
 
   return region <= DiscIO::Region::NTSC_K ? region : DiscIO::Region::Unknown;
 }
@@ -395,7 +395,7 @@ u16 TMDReader::GetNumContents() const
   // A TMD too small for its header (or none at all) has no contents
   if (m_size < sizeof(TMDHeader))
     return 0;
-  return Common::swap16(m_bytes + offsetof(TMDHeader, num_contents));
+  return common_read_be16(m_bytes + offsetof(TMDHeader, num_contents));
 }
 
 bool TMDReader::GetContent(u16 index, Content* content) const
@@ -406,10 +406,10 @@ bool TMDReader::GetContent(u16 index, Content* content) const
   }
 
   const u8* content_base = m_bytes + sizeof(TMDHeader) + index * sizeof(Content);
-  content->id = Common::swap32(content_base + offsetof(Content, id));
-  content->index = Common::swap16(content_base + offsetof(Content, index));
-  content->type = Common::swap16(content_base + offsetof(Content, type));
-  content->size = Common::swap64(content_base + offsetof(Content, size));
+  content->id = common_read_be32(content_base + offsetof(Content, id));
+  content->index = common_read_be16(content_base + offsetof(Content, index));
+  content->type = common_read_be16(content_base + offsetof(Content, type));
+  content->size = common_read_be64(content_base + offsetof(Content, size));
   std::memcpy(content->sha1, content_base + offsetof(Content, sha1), sizeof(content->sha1));
 
   return true;
@@ -464,8 +464,7 @@ u32 TicketReader::GetTicketSize() const
 {
   if (IsV1Ticket())
   {
-    return Common::swap32(m_bytes + sizeof(Ticket) +
-                          offsetof(V1TicketHeader, v1_ticket_size)) +
+    return common_read_be32(m_bytes + sizeof(Ticket) + offsetof(V1TicketHeader, v1_ticket_size)) +
            sizeof(Ticket);
   }
 
@@ -479,7 +478,7 @@ const u8* TicketReader::GetRawTicket(u64 ticket_id_to_find, size_t* size) const
   for (size_t i = 0; i < num_tickets; ++i)
   {
     const u8* const ticket_begin = m_bytes + ticket_size * i;
-    const u64 ticket_id = Common::swap64(ticket_begin + offsetof(ES::Ticket, ticket_id));
+    const u64 ticket_id = common_read_be64(ticket_begin + offsetof(ES::Ticket, ticket_id));
     if (ticket_id == ticket_id_to_find)
     {
       *size = ticket_size;
@@ -516,12 +515,12 @@ u8 TicketReader::GetVersion() const
 
 u32 TicketReader::GetDeviceId() const
 {
-  return Common::swap32(m_bytes + offsetof(Ticket, device_id));
+  return common_read_be32(m_bytes + offsetof(Ticket, device_id));
 }
 
 u64 TicketReader::GetTitleId() const
 {
-  return Common::swap64(m_bytes + offsetof(Ticket, title_id));
+  return common_read_be64(m_bytes + offsetof(Ticket, title_id));
 }
 
 u8 TicketReader::GetCommonKeyIndex() const
@@ -566,7 +565,7 @@ void TicketReader::DeleteTicket(u64 ticket_id_to_delete)
   for (size_t i = 0; i < num_tickets; ++i)
   {
     const u8* const ticket_start = m_bytes + ticket_size * i;
-    const u64 ticket_id = Common::swap64(ticket_start + offsetof(Ticket, ticket_id));
+    const u64 ticket_id = common_read_be64(ticket_start + offsetof(Ticket, ticket_id));
     if (ticket_id == ticket_id_to_delete)
       continue;
     if (kept != i)
@@ -781,8 +780,8 @@ static bool ReadUidSysEntry(HLE::FSCore& fs, u64 fd, u64* ticks, u32* uid, u64* 
   if (fs.Read(fd, &raw_uid, 1, ticks) != sizeof(raw_uid))
     return false;
 
-  *uid = Common::swap32(raw_uid);
-  *title_id = Common::swap64(raw_title_id);
+  *uid = common_swap32(raw_uid);
+  *title_id = common_swap64(raw_title_id);
   return *uid || *title_id;
 }
 
@@ -870,8 +869,8 @@ u32 UIDSys::GetOrInsertUIDForTitle(const u64 title_id)
   AddEntry(uid, title_id);
 
   // Byte swap before writing.
-  const u64 swapped_title_id = Common::swap64(title_id);
-  const u32 swapped_uid = Common::swap32(uid);
+  const u64 swapped_title_id = common_swap64(title_id);
+  const u32 swapped_uid = common_swap32(uid);
 
   constexpr HLE::FS::Modes modes{HLE::FS::Mode::ReadWrite, HLE::FS::Mode::ReadWrite,
                                  HLE::FS::Mode::None};
@@ -892,7 +891,7 @@ CertReader::CertReader(const u8* data, size_t size)
   // and only the certificate they make is copied
   if (size < sizeof(u32))
     return;
-  const SignatureType signature_type = static_cast<SignatureType>(Common::swap32(data));
+  const SignatureType signature_type = static_cast<SignatureType>(common_read_be32(data));
   size_t signature_size;
   switch (signature_type)
   {
@@ -911,7 +910,7 @@ CertReader::CertReader(const u8* data, size_t size)
   if (size < signature_size + offsetof(CertHeader, public_key_type) + sizeof(u32))
     return;
   const PublicKeyType public_key_type = static_cast<PublicKeyType>(
-      Common::swap32(data + signature_size + offsetof(CertHeader, public_key_type)));
+      common_read_be32(data + signature_size + offsetof(CertHeader, public_key_type)));
 
   size_t cert_size;
   if (signature_type == SignatureType::RSA4096 && public_key_type == PublicKeyType::RSA2048)
@@ -939,7 +938,7 @@ bool CertReader::IsValid() const
 u32 CertReader::GetId() const
 {
   const size_t offset = GetSignatureSize() + offsetof(CertHeader, id);
-  return Common::swap32(m_bytes + offset);
+  return common_read_be32(m_bytes + offset);
 }
 
 std::string CertReader::GetName() const
@@ -952,7 +951,7 @@ std::string CertReader::GetName() const
 PublicKeyType CertReader::GetPublicKeyType() const
 {
   const size_t offset = GetSignatureSize() + offsetof(CertHeader, public_key_type);
-  return static_cast<PublicKeyType>(Common::swap32(m_bytes + offset));
+  return static_cast<PublicKeyType>(common_read_be32(m_bytes + offset));
 }
 
 const u8* CertReader::GetPublicKey(size_t* size) const

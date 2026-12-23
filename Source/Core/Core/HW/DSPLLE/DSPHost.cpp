@@ -120,7 +120,7 @@ static bool LoadDSPRom(u16* rom, const std::string& filename, u32 size_in_bytes)
   if (!ok)
     return false;
   for (u32 i = 0; i < size_in_bytes / 2; ++i)
-    rom[i] = Common::swap16(rom[i]);
+    rom[i] = common_swap16(rom[i]);
 
   return true;
 }

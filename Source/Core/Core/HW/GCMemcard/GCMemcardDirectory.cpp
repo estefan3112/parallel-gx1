@@ -216,7 +216,7 @@ GCMemcardDirectory::GCMemcardDirectory(std::string directory, ExpansionInterface
         continue;
       }
 
-      const bool current_game = m_game_id == Common::swap32(gci.m_gci_header.m_gamecode);
+      const bool current_game = m_game_id == common_read_be32(gci.m_gci_header.m_gamecode);
       if (current_game != (pass == 0))
         continue;
 
@@ -489,7 +489,7 @@ inline void GCMemcardDirectory::SyncSaves()
                     sizeof(Memcard::DEntry::UNINITIALIZED_GAMECODE)) != 0)
     {
       INFO_LOG(EXPANSIONINTERFACE, "Syncing save %#x",
-               Common::swap32(current->m_dir_entries[i].m_gamecode));
+               common_read_be32(current->m_dir_entries[i].m_gamecode));
       bool added = false;
       while (i >= m_num_saves)
       {
@@ -501,16 +501,16 @@ inline void GCMemcardDirectory::SyncSaves()
                           Memcard::DENTRY_SIZE))
       {
         m_saves[i].m_dirty = true;
-        const u32 gamecode = Common::swap32(m_saves[i].m_gci_header.m_gamecode);
-        const u32 new_gamecode = Common::swap32(current->m_dir_entries[i].m_gamecode);
+        const u32 gamecode = common_read_be32(m_saves[i].m_gci_header.m_gamecode);
+        const u32 new_gamecode = common_read_be32(current->m_dir_entries[i].m_gamecode);
         const u32 old_start = m_saves[i].m_gci_header.m_first_block;
         const u32 new_start = current->m_dir_entries[i].m_first_block;
 
         if ((gamecode != 0xFFFFFFFF) && (gamecode != new_gamecode))
         {
           PanicAlert("Game overwrote with another games save. Data corruption ahead %#x, %#x",
-                     Common::swap32(m_saves[i].m_gci_header.m_gamecode),
-                     Common::swap32(current->m_dir_entries[i].m_gamecode));
+                     common_read_be32(m_saves[i].m_gci_header.m_gamecode),
+                     common_read_be32(current->m_dir_entries[i].m_gamecode));
         }
         memcpy((u8*)&(m_saves[i].m_gci_header), (u8*)&(current->m_dir_entries[i]),
                Memcard::DENTRY_SIZE);
@@ -529,7 +529,7 @@ inline void GCMemcardDirectory::SyncSaves()
     else if ((i < m_num_saves) && (*(u32*)&(m_saves[i].m_gci_header) != 0xFFFFFFFF))
     {
       INFO_LOG(EXPANSIONINTERFACE, "Clearing and/or deleting save %#x",
-               Common::swap32(m_saves[i].m_gci_header.m_gamecode));
+               common_read_be32(m_saves[i].m_gci_header.m_gamecode));
       std::memcpy(m_saves[i].m_gci_header.m_gamecode, Memcard::DEntry::UNINITIALIZED_GAMECODE,
                   sizeof(m_saves[i].m_gci_header.m_gamecode));
       m_saves[i].m_num_save_blocks = 0;
@@ -743,7 +743,7 @@ void GCMemcardDirectory::QueueDirtySaves()
     // simultaneously
     // this ensures that the save data for all of the current games gci files are stored in the
     // savestate
-    const u32 gamecode = Common::swap32(save.m_gci_header.m_gamecode);
+    const u32 gamecode = common_read_be32(save.m_gci_header.m_gamecode);
     if (gamecode != m_game_id && gamecode != 0xFFFFFFFF && save.m_num_save_blocks)
     {
       INFO_LOG(EXPANSIONINTERFACE, "Flushing savedata to disk for %s", save.m_filename);

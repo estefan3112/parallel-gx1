@@ -16,7 +16,7 @@ namespace
 {
 u32 SubtractBE32(u32 minuend_be, u32 subtrahend_le)
 {
-  return Common::swap32(Common::swap32(minuend_be) - subtrahend_le);
+  return common_swap32(common_swap32(minuend_be) - subtrahend_le);
 }
 
 void Replace(u64 offset, u64 size, u8* out_ptr, u64 replace_offset, u64 replace_size,
@@ -72,8 +72,8 @@ TGCFileReader::TGCFileReader(dfile_t* file)
 
   m_size = dfile_size(&m_file);
 
-  const u32 fst_offset = Common::swap32(m_header.fst_real_offset);
-  const u32 fst_size = Common::swap32(m_header.fst_size);
+  const u32 fst_offset = common_swap32(m_header.fst_real_offset);
+  const u32 fst_size = common_swap32(m_header.fst_size);
   m_fst = static_cast<u8*>(std::malloc(fst_size ? fst_size : 1));
   if (m_fst && dfile_read_at(&m_file, fst_offset, m_fst, fst_size))
     m_fst_size = fst_size;
@@ -84,11 +84,11 @@ TGCFileReader::TGCFileReader(dfile_t* file)
 
   // This calculation can overflow, but this is not a problem, because in that case
   // the old_offset + file_area_shift calculation later also overflows, cancelling it out
-  const u32 file_area_shift = Common::swap32(m_header.file_area_real_offset) -
-                              Common::swap32(m_header.file_area_virtual_offset) -
-                              Common::swap32(m_header.tgc_header_size);
+  const u32 file_area_shift = common_swap32(m_header.file_area_real_offset) -
+                              common_swap32(m_header.file_area_virtual_offset) -
+                              common_swap32(m_header.tgc_header_size);
 
-  const size_t claimed_fst_entries = Common::swap32(m_fst + 8);
+  const size_t claimed_fst_entries = common_read_be32(m_fst + 8);
   const size_t stored_fst_entries = m_fst_size / FST_ENTRY_SIZE;
   const size_t fst_entries =
       claimed_fst_entries < stored_fst_entries ? claimed_fst_entries : stored_fst_entries;
@@ -98,8 +98,8 @@ TGCFileReader::TGCFileReader(dfile_t* file)
     if (m_fst[i * FST_ENTRY_SIZE] == 0)
     {
       // ...change its offset
-      const u32 old_offset = Common::swap32(m_fst + i * FST_ENTRY_SIZE + 4);
-      const u32 new_offset = Common::swap32(old_offset + file_area_shift);
+      const u32 old_offset = common_read_be32(m_fst + i * FST_ENTRY_SIZE + 4);
+      const u32 new_offset = common_swap32(old_offset + file_area_shift);
       Replace<u32>(0, m_fst_size, m_fst, i * FST_ENTRY_SIZE + 4, new_offset);
     }
   }
@@ -114,12 +114,12 @@ BlobReader* TGCFileReader::CopyReader() const
 
 u64 TGCFileReader::GetDataSize() const
 {
-  return m_size - Common::swap32(m_header.tgc_header_size);
+  return m_size - common_swap32(m_header.tgc_header_size);
 }
 
 bool TGCFileReader::Read(u64 offset, u64 nbytes, u8* out_ptr)
 {
-  const u32 tgc_header_size = Common::swap32(m_header.tgc_header_size);
+  const u32 tgc_header_size = common_swap32(m_header.tgc_header_size);
 
   if (dfile_read_at(&m_file, offset + tgc_header_size, out_ptr, nbytes))
   {
@@ -128,7 +128,7 @@ bool TGCFileReader::Read(u64 offset, u64 nbytes, u8* out_ptr)
 
     Replace<u32>(offset, nbytes, out_ptr, 0x0420, replacement_dol_offset);
     Replace<u32>(offset, nbytes, out_ptr, 0x0424, replacement_fst_offset);
-    Replace(offset, nbytes, out_ptr, Common::swap32(replacement_fst_offset), m_fst_size, m_fst);
+    Replace(offset, nbytes, out_ptr, common_swap32(replacement_fst_offset), m_fst_size, m_fst);
 
     return true;
   }

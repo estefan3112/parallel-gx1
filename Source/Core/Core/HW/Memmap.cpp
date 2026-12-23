@@ -921,21 +921,21 @@ u16 mem_read_u16(const memory_manager_t* mem, u32 address)
 {
   u16 value = 0;
   mem_copy_from_emu(mem, &value, address, sizeof(value));
-  return Common::swap16(value);
+  return common_swap16(value);
 }
 
 u32 mem_read_u32(const memory_manager_t* mem, u32 address)
 {
   u32 value = 0;
   mem_copy_from_emu(mem, &value, address, sizeof(value));
-  return Common::swap32(value);
+  return common_swap32(value);
 }
 
 u64 mem_read_u64(const memory_manager_t* mem, u32 address)
 {
   u64 value = 0;
   mem_copy_from_emu(mem, &value, address, sizeof(value));
-  return Common::swap64(value);
+  return common_swap64(value);
 }
 
 u32 mem_read_u32_swap(const memory_manager_t* mem, u32 address)
@@ -952,19 +952,19 @@ void mem_write_u8(memory_manager_t* mem, u8 value, u32 address)
 
 void mem_write_u16(memory_manager_t* mem, u16 value, u32 address)
 {
-  u16 swapped_value = Common::swap16(value);
+  u16 swapped_value = common_swap16(value);
   mem_copy_to_emu(mem, address, &swapped_value, sizeof(swapped_value));
 }
 
 void mem_write_u32(memory_manager_t* mem, u32 value, u32 address)
 {
-  u32 swapped_value = Common::swap32(value);
+  u32 swapped_value = common_swap32(value);
   mem_copy_to_emu(mem, address, &swapped_value, sizeof(swapped_value));
 }
 
 void mem_write_u64(memory_manager_t* mem, u64 value, u32 address)
 {
-  u64 swapped_value = Common::swap64(value);
+  u64 swapped_value = common_swap64(value);
   mem_copy_to_emu(mem, address, &swapped_value, sizeof(swapped_value));
 }
 

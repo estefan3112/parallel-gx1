@@ -69,7 +69,7 @@ bool WC24SendList::ReadSendList()
     if (!GetNextFreeEntryIndex(&next_entry_index))
     {
       // If there are no free entries, we will have to overwrite an entry.
-      m_data.header.next_entry_offset = Common::swap32(128);
+      m_data.header.next_entry_offset = common_swap32(128);
     }
     else
     {
@@ -103,14 +103,14 @@ void WC24SendList::WriteSendList() const
 bool WC24SendList::CheckSendList() const
 {
   // 'WcTf' magic
-  if (Common::swap32(m_data.header.magic) != MAIL_LIST_MAGIC)
+  if (common_swap32(m_data.header.magic) != MAIL_LIST_MAGIC)
   {
-    ERROR_LOG(IOS_WC24, "Send List magic mismatch (%u != %u)", Common::swap32(m_data.header.magic),
+    ERROR_LOG(IOS_WC24, "Send List magic mismatch (%u != %u)", common_swap32(m_data.header.magic),
               MAIL_LIST_MAGIC);
     return false;
   }
 
-  if (Common::swap32(m_data.header.version) != 4)
+  if (common_swap32(m_data.header.version) != 4)
   {
     ERROR_LOG(IOS_WC24, "Send List version mismatch");
     return false;
@@ -122,19 +122,19 @@ bool WC24SendList::CheckSendList() const
 u32 WC24SendList::GetNumberOfMail() const
 {
   ASSERT(!IsDisabled());
-  return Common::swap32(m_data.header.number_of_mail);
+  return common_swap32(m_data.header.number_of_mail);
 }
 
 u32 WC24SendList::GetEntryId(u32 entry_index) const
 {
   ASSERT(!IsDisabled());
-  return Common::swap32(m_data.entries[entry_index].id);
+  return common_swap32(m_data.entries[entry_index].id);
 }
 
 u32 WC24SendList::GetMailSize(u32 index) const
 {
   ASSERT(!IsDisabled());
-  return Common::swap32(m_data.entries[index].msg_size);
+  return common_swap32(m_data.entries[index].msg_size);
 }
 
 ErrorCode WC24SendList::DeleteMessage(u32 index)
@@ -147,11 +147,11 @@ ErrorCode WC24SendList::DeleteMessage(u32 index)
     return error;
 
   // Fix up the header then clear the entry.
-  m_data.header.number_of_mail = Common::swap32(Common::swap32(m_data.header.number_of_mail) - 1);
-  m_data.header.next_entry_id = Common::swap32(GetEntryId(index));
+  m_data.header.number_of_mail = common_swap32(common_swap32(m_data.header.number_of_mail) - 1);
+  m_data.header.next_entry_id = common_swap32(GetEntryId(index));
   m_data.header.next_entry_offset = CalculateFileOffset(index);
   m_data.header.total_size_of_messages =
-      Common::swap32(m_data.header.total_size_of_messages) - GetMailSize(index);
+      common_swap32(m_data.header.total_size_of_messages) - GetMailSize(index);
 
   std::memset(&m_data.entries[index], 0, sizeof(MailListEntry));
   return WC24_OK;

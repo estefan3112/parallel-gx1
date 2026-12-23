@@ -511,9 +511,9 @@ struct ARMBinary final
   // The ELF where it lies in the binary, for a reader to rewrite in place.
   u8* GetElf() { return m_bytes + GetHeaderSize() + GetElfOffset(); }
 
-  u32 GetHeaderSize() const { return Common::swap32(m_bytes); }
-  u32 GetElfOffset() const { return Common::swap32(m_bytes + 0x4); }
-  u32 GetElfSize() const { return Common::swap32(m_bytes + 0x8); }
+  u32 GetHeaderSize() const { return common_read_be32(m_bytes); }
+  u32 GetElfOffset() const { return common_read_be32(m_bytes + 0x4); }
+  u32 GetElfSize() const { return common_read_be32(m_bytes + 0x8); }
 
 private:
   u8* m_bytes;

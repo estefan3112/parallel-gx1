@@ -995,7 +995,7 @@ void JitArm64::DumpCode(const u8* start, const u8* end)
     size_t len = 0;
     for (const u8* code = line; code < end && code < line + 16 * sizeof(u32); code += sizeof(u32))
     {
-      snprintf(text + len, sizeof(text) - len, "%08x", Common::swap32(code));
+      snprintf(text + len, sizeof(text) - len, "%08x", common_read_be32(code));
       len += 8;
     }
     text[len] = '\0';

@@ -302,13 +302,13 @@ static void CalculateMemcardChecksums(const u8* data, size_t size, u16* sum_out,
 
   for (size_t i = 0; i < size; i += 2)
   {
-    const u16 d = Common::swap16(&data[i]);
+    const u16 d = common_read_be16(&data[i]);
     csum += d;
     inv_csum += static_cast<u16>(d ^ 0xffff);
   }
 
-  csum = Common::swap16(csum);
-  inv_csum = Common::swap16(inv_csum);
+  csum = common_swap16(csum);
+  inv_csum = common_swap16(inv_csum);
 
   if (csum == 0xffff)
     csum = 0;
@@ -547,10 +547,10 @@ s32 GCMemcard::FZEROGX_MakeSaveGameValid(const Header& cardheader, const DEntry&
   cardheader.CalculateSerial(&serial1, &serial2);
 
   // set new serial numbers
-  *(u16*)&FileBuffer[1].m_block[0x0066] = Common::swap16(u16(Common::swap32(serial1) >> 16));
-  *(u16*)&FileBuffer[3].m_block[0x1580] = Common::swap16(u16(Common::swap32(serial2) >> 16));
-  *(u16*)&FileBuffer[1].m_block[0x0060] = Common::swap16(u16(Common::swap32(serial1) & 0xFFFF));
-  *(u16*)&FileBuffer[1].m_block[0x0200] = Common::swap16(u16(Common::swap32(serial2) & 0xFFFF));
+  *(u16*)&FileBuffer[1].m_block[0x0066] = common_swap16(u16(common_swap32(serial1) >> 16));
+  *(u16*)&FileBuffer[3].m_block[0x1580] = common_swap16(u16(common_swap32(serial2) >> 16));
+  *(u16*)&FileBuffer[1].m_block[0x0060] = common_swap16(u16(common_swap32(serial1) & 0xFFFF));
+  *(u16*)&FileBuffer[1].m_block[0x0200] = common_swap16(u16(common_swap32(serial2) & 0xFFFF));
 
   // calc 16-bit checksum
   for (i = 0x02; i < 0x8000; i++)
@@ -568,7 +568,7 @@ s32 GCMemcard::FZEROGX_MakeSaveGameValid(const Header& cardheader, const DEntry&
   }
 
   // set new checksum
-  *(u16*)&FileBuffer[0].m_block[0x00] = Common::swap16(u16(~chksum));
+  *(u16*)&FileBuffer[0].m_block[0x00] = common_swap16(u16(~chksum));
 
   return 1;
 }
@@ -645,7 +645,7 @@ s32 GCMemcard::PSO_MakeSaveGameValid(const Header& cardheader, const DEntry& dir
   }
 
   // set new checksum
-  *(u32*)&FileBuffer[1].m_block[0x0048] = Common::swap32(chksum ^ 0xFFFFFFFF);
+  *(u32*)&FileBuffer[1].m_block[0x0048] = common_swap32(chksum ^ 0xFFFFFFFF);
 
   return 1;
 }
@@ -796,7 +796,7 @@ Directory::Directory()
 {
   memset(reinterpret_cast<u8*>(this), 0xFF, BLOCK_SIZE);
   m_update_counter = 0;
-  m_checksum = Common::swap16(0xF003);
+  m_checksum = common_swap16(0xF003);
   m_checksum_inv = 0;
 }
 

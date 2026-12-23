@@ -159,7 +159,7 @@ bool InstallWAD(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& wad, InstallType
   SysConf::Entry* tid_entry = sysconf.GetOrAddEntry("IPL.TID", SysConf::Entry::Type::LongLong);
   if (!tid_entry)
     return false;
-  const u64 previous_temporary_title_id = Common::swap64(tid_entry->GetData<u64>(0));
+  const u64 previous_temporary_title_id = common_swap64(tid_entry->GetData<u64>(0));
   const u64 title_id = wad.GetTMD().GetTitleId();
 
   // Skip the install if the WAD is already installed.
@@ -199,7 +199,7 @@ bool InstallWAD(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& wad, InstallType
   // Keep track of the title ID so this title can be removed to make room for any future install.
   // We use the same mechanism as the System Menu for temporary SD card title data.
   if (!has_another_version && install_type == InstallType::Temporary)
-    tid_entry->SetData<u64>(Common::swap64(title_id));
+    tid_entry->SetData<u64>(common_swap64(title_id));
   else
     tid_entry->SetData<u64>(0);
 

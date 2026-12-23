@@ -346,9 +346,9 @@ size_t USB_HIDv4::GetDeviceEntry(const USB::Device& device, u8* out, size_t capa
     }
   }
 
-  const u32 entry_size = Common::swap32(static_cast<u32>(size));
+  const u32 entry_size = common_swap32(static_cast<u32>(size));
   const DeviceIds* const ids = FindByDeviceId(device.GetId());
-  const u32 ios_device_id = Common::swap32(static_cast<u32>(ids ? ids->ios_id : -1));
+  const u32 ios_device_id = common_swap32(static_cast<u32>(ids ? ids->ios_id : -1));
   std::memcpy(out, &entry_size, sizeof(entry_size));
   std::memcpy(out + 4, &ios_device_id, sizeof(ios_device_id));
   return size;

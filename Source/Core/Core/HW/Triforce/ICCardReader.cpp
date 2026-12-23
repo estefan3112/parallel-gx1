@@ -127,7 +127,7 @@ void InitializeCardData(u8* data)
   constexpr u16 use_count = 0;
 
   // The use count seems to be a big endian count down from 0xffff.
-  Common::WriteSwap16(data + use_count_offset, 0xffff - use_count);
+  common_write_be16(data + use_count_offset, 0xffff - use_count);
 }
 
 // TODO: I'm not so sure that this is really a device status.
@@ -223,7 +223,7 @@ void ICCardReader::Update()
   //   u8 checksum;  // XOR of all previous bytes.
   // };
 
-  const u16 input_payload_size = Common::swap16(rx + 2);
+  const u16 input_payload_size = common_read_be16(rx + 2);
   // 4 header bytes + 1 checksum byte
   const u32 entire_request_size = input_payload_size + 5u;
 
@@ -361,7 +361,7 @@ void ICCardReader::Update()
 
     // Avalon sends 0 or 1 here, not sure what the meaning is.
     // This is maybe the "Time Slot Number" (TSN)? 0=1-slot, 1=2-slots, etc.
-    const u16 unknown_parameter = Common::swap16(input_payload + 0);
+    const u16 unknown_parameter = common_read_be16(input_payload + 0);
 
     INFO_LOG(SERIALINTERFACE_CARD, "InsertCheck: %u", (unsigned)unknown_parameter);
 
@@ -386,7 +386,7 @@ void ICCardReader::Update()
       break;
 
     // Avalon's logic optionally sets param0=0x20 and 8 memcpy'd bytes but never seems to do it.
-    const u16 unknown_param0 = Common::swap16(input_payload + 0);
+    const u16 unknown_param0 = common_read_be16(input_payload + 0);
 
     INFO_LOG(SERIALINTERFACE_CARD, "AntiCollision: unk0:%04x unk1:%s", (unsigned)unknown_param0,
              common_bytes_to_hex_string(input_payload + 2, 8).str);
@@ -442,7 +442,7 @@ void ICCardReader::Update()
     {
       const u16 card_session = CARD_SESSION_BASE | u16(found_card);
 
-      Common::WriteSwap16(small_reply_payload, card_session);
+      common_write_be16(small_reply_payload, card_session);
       reply_payload = small_reply_payload;
       reply_payload_size = sizeof(small_reply_payload);
 
@@ -467,8 +467,8 @@ void ICCardReader::Update()
     if (!validate_input_payload_size(8))
       break;
 
-    const u16 card_session = Common::swap16(input_payload + 0);
-    const u16 page = Common::swap16(input_payload + 2) & IC_PAGE_INDEX_MASK;
+    const u16 card_session = common_read_be16(input_payload + 0);
+    const u16 page = common_read_be16(input_payload + 2) & IC_PAGE_INDEX_MASK;
 
     INFO_LOG(SERIALINTERFACE_CARD, "ReadPage: session:%04x page:%u", (unsigned)card_session,
              (unsigned)page);
@@ -488,10 +488,10 @@ void ICCardReader::Update()
     if (!validate_input_payload_size(16))
       break;
 
-    const u16 card_session = Common::swap16(input_payload + 0);
+    const u16 card_session = common_read_be16(input_payload + 0);
     // Avalon specifically puts a zero here.
-    const u16 unknown = Common::swap16(input_payload + 2);
-    const u16 page = Common::swap16(input_payload + 4) & IC_PAGE_INDEX_MASK;
+    const u16 unknown = common_read_be16(input_payload + 2);
+    const u16 page = common_read_be16(input_payload + 4) & IC_PAGE_INDEX_MASK;
 
     INFO_LOG(SERIALINTERFACE_CARD, "WritePage: session:%04x unk:%u page:%u", (unsigned)card_session,
              (unsigned)unknown, (unsigned)page);
@@ -512,10 +512,10 @@ void ICCardReader::Update()
     if (!validate_input_payload_size(8))
       break;
 
-    const u16 card_session = Common::swap16(input_payload + 0);
+    const u16 card_session = common_read_be16(input_payload + 0);
     // Avalon seems to always sends 5 and 1. Guessing on the meaning and behavior.
-    const u16 page = Common::swap16(input_payload + 2) & IC_PAGE_INDEX_MASK;
-    const u16 amount = Common::swap16(input_payload + 4);
+    const u16 page = common_read_be16(input_payload + 2) & IC_PAGE_INDEX_MASK;
+    const u16 amount = common_read_be16(input_payload + 4);
 
     INFO_LOG(SERIALINTERFACE_CARD, "DecreaseUseCount: session:%04x, page:%u amount:%u",
              (unsigned)card_session, (unsigned)page, (unsigned)amount);
@@ -526,7 +526,7 @@ void ICCardReader::Update()
 
     const u16 new_count = ic_card->DecreaseUseCount(page, amount);
 
-    Common::WriteSwap16(small_reply_payload, new_count);
+    common_write_be16(small_reply_payload, new_count);
     reply_payload = small_reply_payload;
     reply_payload_size = sizeof(small_reply_payload);
 
@@ -537,7 +537,7 @@ void ICCardReader::Update()
     if (!validate_input_payload_size(8))
       break;
 
-    const u16 card_session = Common::swap16(input_payload + 0);
+    const u16 card_session = common_read_be16(input_payload + 0);
 
     INFO_LOG(SERIALINTERFACE_CARD, "HaltCard: session:%04x", (unsigned)card_session);
 
@@ -554,9 +554,9 @@ void ICCardReader::Update()
     if (!validate_input_payload_size(8))
       break;
 
-    const u16 card_session = Common::swap16(input_payload + 0);
-    const u16 page = Common::swap16(input_payload + 2) & IC_PAGE_INDEX_MASK;
-    const u16 page_count = Common::swap16(input_payload + 4);
+    const u16 card_session = common_read_be16(input_payload + 0);
+    const u16 page = common_read_be16(input_payload + 2) & IC_PAGE_INDEX_MASK;
+    const u16 page_count = common_read_be16(input_payload + 4);
 
     INFO_LOG(SERIALINTERFACE_CARD, "ReadPages: session:%04x page:%u page_count:%u",
              (unsigned)card_session, (unsigned)page, (unsigned)page_count);
@@ -580,9 +580,9 @@ void ICCardReader::Update()
       break;
     }
 
-    const u16 card_session = Common::swap16(input_payload + 0);
-    const u32 page = Common::swap16(input_payload + 2) & IC_PAGE_INDEX_MASK;
-    const u32 page_count = Common::swap16(input_payload + 4);
+    const u16 card_session = common_read_be16(input_payload + 0);
+    const u32 page = common_read_be16(input_payload + 2) & IC_PAGE_INDEX_MASK;
+    const u32 page_count = common_read_be16(input_payload + 4);
 
     INFO_LOG(SERIALINTERFACE_CARD, "WritePages: session:%04x page:%u page_count:%u",
              (unsigned)card_session, page, page_count);
@@ -695,7 +695,7 @@ u16 ICCardReader::ICCard::DecreaseUseCount(u16 page, u16 amount)
   const u32 byte_offset = page * IC_PAGE_SIZE;
   auto* const addr = m_data + byte_offset;
 
-  const u16 previous_use_count = Common::swap16(addr);
+  const u16 previous_use_count = common_read_be16(addr);
 
   // We're not sure how the real hardware functions when decreasing below 0.
   // We'll clamp it to 0 for now.
@@ -704,7 +704,7 @@ u16 ICCardReader::ICCard::DecreaseUseCount(u16 page, u16 amount)
   NOTICE_LOG(SERIALINTERFACE_CARD, "DecreaseUseCount: %u -> %u", (unsigned)previous_use_count,
              (unsigned)new_use_count);
 
-  Common::WriteSwap16(addr, new_use_count);
+  common_write_be16(addr, new_use_count);
 
   FlushData(byte_offset, sizeof(u16));
 

@@ -26,10 +26,10 @@ namespace
 x64_oparg_t SwapImmediate(int access_size, const x64_oparg_t& reg_value)
 {
   if (access_size == 32)
-    return common_x64_imm32(Common::swap32(common_x64_oparg_imm32(reg_value)));
+    return common_x64_imm32(common_swap32(common_x64_oparg_imm32(reg_value)));
 
   if (access_size == 16)
-    return common_x64_imm16(Common::swap16(common_x64_oparg_imm16(reg_value)));
+    return common_x64_imm16(common_swap16(common_x64_oparg_imm16(reg_value)));
 
   return common_x64_imm8(common_x64_oparg_imm8(reg_value));
 }

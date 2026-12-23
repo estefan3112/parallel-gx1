@@ -570,10 +570,10 @@ static void dspi_do_aram_dma(dsp_interface_t* dspi)
         if ((dspi->aram_info & 0xf) == 4 && dma->ar_addr < 0x400000)
         {
           *(u64*)&aram->ptr[(dma->ar_addr + 0x400000) & aram->mask] =
-              Common::swap64(mem_read_u64(&memory, dma->mm_addr));
+              common_swap64(mem_read_u64(&memory, dma->mm_addr));
         }
         *(u64*)&aram->ptr[dma->ar_addr & aram->mask] =
-            Common::swap64(mem_read_u64(&memory, dma->mm_addr));
+            common_swap64(mem_read_u64(&memory, dma->mm_addr));
 
         dma->mm_addr += 8;
         dma->ar_addr += 8;

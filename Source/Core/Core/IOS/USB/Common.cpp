@@ -132,15 +132,15 @@ bool Device::HasClass(const u8 device_class) const
 
 void DeviceDescriptor::Swap()
 {
-  bcdUSB = Common::swap16(bcdUSB);
-  idVendor = Common::swap16(idVendor);
-  idProduct = Common::swap16(idProduct);
-  bcdDevice = Common::swap16(bcdDevice);
+  bcdUSB = common_swap16(bcdUSB);
+  idVendor = common_swap16(idVendor);
+  idProduct = common_swap16(idProduct);
+  bcdDevice = common_swap16(bcdDevice);
 }
 
 void ConfigDescriptor::Swap()
 {
-  wTotalLength = Common::swap16(wTotalLength);
+  wTotalLength = common_swap16(wTotalLength);
 }
 
 void InterfaceDescriptor::Swap()
@@ -149,7 +149,7 @@ void InterfaceDescriptor::Swap()
 
 void EndpointDescriptor::Swap()
 {
-  wMaxPacketSize = Common::swap16(wMaxPacketSize);
+  wMaxPacketSize = common_swap16(wMaxPacketSize);
 }
 
 std::string Device::GetErrorName(const int error_code) const

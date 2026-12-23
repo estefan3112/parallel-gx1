@@ -33,11 +33,11 @@ static DRESULT read_vff_header(IOS::HLE::FS::FileHandle* vff, FATFS* fs)
   u16 cluster_size = 0;
   u16 cluster_count = 0;
 
-  switch (Common::swap16(header.endianness))
+  switch (common_swap16(header.endianness))
   {
   case IOS::HLE::NWC24::VF_BIG_ENDIAN:
-    cluster_size = Common::swap16(header.cluster_size) * 16;
-    cluster_count = Common::swap32(header.volume_size) / cluster_size;
+    cluster_size = common_swap16(header.cluster_size) * 16;
+    cluster_count = common_swap32(header.volume_size) / cluster_size;
     break;
   case IOS::HLE::NWC24::VF_LITTLE_ENDIAN:
     // TODO: Actually implement.

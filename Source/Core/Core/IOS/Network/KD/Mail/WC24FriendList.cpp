@@ -36,10 +36,10 @@ void WC24FriendList::ReadFriendList()
 bool WC24FriendList::CheckFriendList() const
 {
   // 'WcFl' magic
-  if (Common::swap32(m_data.header.magic) != FRIEND_LIST_MAGIC)
+  if (common_swap32(m_data.header.magic) != FRIEND_LIST_MAGIC)
   {
     ERROR_LOG(IOS_WC24, "Receive List magic mismatch (%u != %u)",
-              Common::swap32(m_data.header.magic), FRIEND_LIST_MAGIC);
+              common_swap32(m_data.header.magic), FRIEND_LIST_MAGIC);
     return false;
   }
 

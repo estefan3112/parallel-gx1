@@ -104,16 +104,16 @@ void MarioKartGPSteeringWheel::ProcessRequest(const u8* request)
   DEBUG_LOG(SERIALINTERFACE_AMBB, "SteeringWheel: Request: %s",
             common_bytes_to_hex_string(request, REQUEST_SIZE).str);
 
-  const u32 cmd = Common::swap32(request);
+  const u32 cmd = common_read_be32(request);
   if (cmd != 0xffffff01)
   {
     WARN_LOG(SERIALINTERFACE_AMBB, "SteeringWheel: Unknown command: %08x", cmd);
     return;
   }
 
-  const u16 centering_force = Common::swap16(request + 4);
-  const u16 friction_force = Common::swap16(request + 6);
-  const u16 roll = Common::swap16(request + 8);
+  const u16 centering_force = common_read_be16(request + 4);
+  const u16 friction_force = common_read_be16(request + 6);
+  const u16 roll = common_read_be16(request + 8);
 
   DEBUG_LOG(SERIALINTERFACE_AMBB, "SteeringWheel: FFB: %04x %04x %04x", (unsigned)centering_force,
             (unsigned)friction_force, (unsigned)roll);

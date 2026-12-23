@@ -18,11 +18,11 @@
 
 static void bswap(u32& w)
 {
-  w = Common::swap32(w);
+  w = common_swap32(w);
 }
 static void bswap(u16& w)
 {
-  w = Common::swap16(w);
+  w = common_swap16(w);
 }
 
 static void byteswapHeader(Elf32_Ehdr& ELF_H)
@@ -272,15 +272,15 @@ bool ElfReader::LoadSymbols(symbol_db_t& ppc_symbol_db) const
     int numSymbols = sections[sec].sh_size / sizeof(Elf32_Sym);
     for (int sym = 0; sym < numSymbols; sym++)
     {
-      int size = Common::swap32(symtab[sym].st_size);
+      int size = common_swap32(symtab[sym].st_size);
       if (size == 0)
         continue;
 
       // int bind = symtab[sym].st_info >> 4;
       int type = symtab[sym].st_info & 0xF;
-      int sectionIndex = Common::swap16(symtab[sym].st_shndx);
-      int value = Common::swap32(symtab[sym].st_value);
-      const size_t name_offset = Common::swap32(symtab[sym].st_name);
+      int sectionIndex = common_swap16(symtab[sym].st_shndx);
+      int value = common_swap32(symtab[sym].st_value);
+      const size_t name_offset = common_swap32(symtab[sym].st_name);
       if (name_offset >= string_section.sh_size ||
           !std::memchr(stringBase + name_offset, '\0', string_section.sh_size - name_offset))
       {
@@ -322,8 +322,8 @@ bool ElfReader::IsWii() const
   // better heuristic are welcome.
 
   // Swap these once, instead of swapping every word in the file.
-  u32 HID4_pattern = Common::swap32(0x7c13fba6);
-  u32 HID4_mask = Common::swap32(0xfc1fffff);
+  u32 HID4_pattern = common_swap32(0x7c13fba6);
+  u32 HID4_mask = common_swap32(0xfc1fffff);
 
   for (int i = 0; i < GetNumSegments(); ++i)
   {

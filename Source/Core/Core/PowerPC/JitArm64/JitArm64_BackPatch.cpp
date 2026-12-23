@@ -46,8 +46,8 @@ void JitArm64::DoBacktrace(uintptr_t access_address, SContext* ctx)
   for (u64 pc = (ctx->CTX_PC - 32); pc < (ctx->CTX_PC + 32); pc += 16)
   {
     snprintf(pc_memory + pc_memory_len, sizeof(pc_memory) - pc_memory_len, "%08x%08x%08x%08x",
-             Common::swap32(*(u32*)pc), Common::swap32(*(u32*)(pc + 4)),
-             Common::swap32(*(u32*)(pc + 8)), Common::swap32(*(u32*)(pc + 12)));
+             common_swap32(*(u32*)pc), common_swap32(*(u32*)(pc + 4)),
+             common_swap32(*(u32*)(pc + 8)), common_swap32(*(u32*)(pc + 12)));
     pc_memory_len += 32;
 
     ERROR_LOG(DYNA_REC, "%#018" PRIx64 ": %08x %08x %08x %08x", (u64)pc, *(u32*)pc, *(u32*)(pc + 4),

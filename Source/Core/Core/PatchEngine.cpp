@@ -437,7 +437,7 @@ static PatchView GetPatchView()
   if (system.GetPPCState().m_enable_dcache || !memory.ram || memory.ram_size < 4)
     return view;
   std::memcpy(&word, memory.ram, sizeof(word));
-  if (Common::swap32(word) != mmu_host_read_u32(0x80000000u))
+  if (common_swap32(word) != mmu_host_read_u32(0x80000000u))
     return view;
   view.ram = memory.ram;
   view.size = memory.ram_size;
@@ -458,7 +458,7 @@ static u32 ReadPatchWord(const PatchView* view, u32 address)
   if (!InPatchView(view, address))
     return mmu_host_read_u32(address);
   std::memcpy(&word, view->ram + (address & 0x3FFFFFFFu), sizeof(word));
-  return Common::swap32(word);
+  return common_swap32(word);
 }
 
 /* Whether a built-in patch's code below the executable is not the code in memory: a savestate

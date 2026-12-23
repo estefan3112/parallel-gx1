@@ -249,19 +249,19 @@ void mmu_do_state(mmu_t* mmu, PointerWrap& p, bool sr_changed)
 }
 [[maybe_unused]] static u16 bswap(u16 val)
 {
-  return Common::swap16(val);
+  return common_swap16(val);
 }
 [[maybe_unused]] static s16 bswap(s16 val)
 {
-  return Common::swap16(val);
+  return common_swap16(val);
 }
 [[maybe_unused]] static u32 bswap(u32 val)
 {
-  return Common::swap32(val);
+  return common_swap32(val);
 }
 [[maybe_unused]] static u64 bswap(u64 val)
 {
-  return Common::swap64(val);
+  return common_swap64(val);
 }
 
 static constexpr bool IsOpcodeFlag(XCheckTLBFlag flag)
@@ -566,7 +566,7 @@ static void mmu_write_to_hardware(mmu_t* mmu, u32 em_address, const u32 data, co
     }
   }
 
-  const u32 swapped_data = Common::swap32(std::rotr(data, size * 8));
+  const u32 swapped_data = common_swap32(std::rotr(data, size * 8));
 
   // Locked L1 technically doesn't have a fixed address, but games all use 0xE0000000.
   if (mmu->memory->l1_cache && (em_address >> 28 == 0xE) &&
@@ -695,7 +695,7 @@ TryReadInstResult mmu_try_read_instruction(mmu_t* mmu, u32 address)
   // TODO: Refactor this. This icache implementation is totally wrong if used with the fake vmem.
   if (mmu->memory->fake_vmem && ((address & 0xFE000000) == 0x7E000000))
   {
-    hex = Common::swap32(&mmu->memory->fake_vmem[address & mmu->memory->fakevmem_mask]);
+    hex = common_read_be32(&mmu->memory->fake_vmem[address & mmu->memory->fakevmem_mask]);
   }
   else
   {
@@ -716,7 +716,7 @@ bool mmu_peek_instruction(mmu_t* mmu, u32 address, u32* hex, u32* in_memory)
   }
   if (mmu->memory->fake_vmem && ((address & 0xFE000000) == 0x7E000000))
   {
-    *hex = Common::swap32(&mmu->memory->fake_vmem[address & mmu->memory->fakevmem_mask]);
+    *hex = common_read_be32(&mmu->memory->fake_vmem[address & mmu->memory->fakevmem_mask]);
     if (in_memory)
       *in_memory = *hex;
   }
@@ -779,15 +779,15 @@ void mmu_write_u64(mmu_t* mmu, const u64 var, const u32 address)
 
 void mmu_write_u16_swap(mmu_t* mmu, const u32 var, const u32 address)
 {
-  mmu_write_u16(mmu, (var & 0xFFFF0000) | Common::swap16(static_cast<u16>(var)), address);
+  mmu_write_u16(mmu, (var & 0xFFFF0000) | common_swap16(static_cast<u16>(var)), address);
 }
 void mmu_write_u32_swap(mmu_t* mmu, const u32 var, const u32 address)
 {
-  mmu_write_u32(mmu, Common::swap32(var), address);
+  mmu_write_u32(mmu, common_swap32(var), address);
 }
 void mmu_write_u64_swap(mmu_t* mmu, const u64 var, const u32 address)
 {
-  mmu_write_u64(mmu, Common::swap64(var), address);
+  mmu_write_u64(mmu, common_swap64(var), address);
 }
 
 u8 mmu_host_read_u8(const u32 address)
@@ -957,7 +957,7 @@ void mmu_dma_lc_to_memory(mmu_t* mmu, const u32 mem_address, const u32 cache_add
   {
     for (u32 i = 0; i < 32 * num_blocks; i += 4)
     {
-      const u32 data = Common::swap32(mmu->memory->l1_cache + ((cache_address + i) & 0x3FFFF));
+      const u32 data = common_read_be32(mmu->memory->l1_cache + ((cache_address + i) & 0x3FFFF));
       EFB_Write(data, mem_address + i);
     }
     return;
@@ -969,7 +969,7 @@ void mmu_dma_lc_to_memory(mmu_t* mmu, const u32 mem_address, const u32 cache_add
   {
     for (u32 i = 0; i < 32 * num_blocks; i += 4)
     {
-      const u32 data = Common::swap32(mmu->memory->l1_cache + ((cache_address + i) & 0x3FFFF));
+      const u32 data = common_read_be32(mmu->memory->l1_cache + ((cache_address + i) & 0x3FFFF));
       mmio_write32(mmu->memory->mmio_mapping, mmu->system, mem_address + i, data);
     }
     return;
@@ -988,7 +988,7 @@ void mmu_dma_memory_to_lc(mmu_t* mmu, const u32 cache_address, const u32 mem_add
   {
     for (u32 i = 0; i < 32 * num_blocks; i += 4)
     {
-      const u32 data = Common::swap32(EFB_Read(mem_address + i));
+      const u32 data = common_swap32(EFB_Read(mem_address + i));
       std::memcpy(mmu->memory->l1_cache + ((cache_address + i) & 0x3FFFF), &data, sizeof(u32));
     }
     return;
@@ -1001,7 +1001,7 @@ void mmu_dma_memory_to_lc(mmu_t* mmu, const u32 cache_address, const u32 mem_add
     for (u32 i = 0; i < 32 * num_blocks; i += 4)
     {
       const u32 data =
-          Common::swap32(mmio_read32(mmu->memory->mmio_mapping, mmu->system, mem_address + i));
+          common_swap32(mmio_read32(mmu->memory->mmio_mapping, mmu->system, mem_address + i));
       std::memcpy(mmu->memory->l1_cache + ((cache_address + i) & 0x3FFFF), &data, sizeof(u32));
     }
     return;
@@ -1492,7 +1492,7 @@ static void mmu_page_table_updated_from(mmu_t* mmu, const u8* page_table, size_t
 
         while (true)
         {
-          const u32 big_endian_pte1 = Common::swap32(pte1.Hex);
+          const u32 big_endian_pte1 = common_swap32(pte1.Hex);
           const u32 pteg_start = Common::AlignDown(page_table_offset, 64);
           const u32 pteg_end = pteg_start + 64;
           for (u32 i = page_table_offset; i < pteg_end; i += 8)
@@ -1507,9 +1507,9 @@ static void mmu_page_table_updated_from(mmu_t* mmu, const u8* page_table, size_t
               // Therefore, if the PTE currently compares equal, change an unused bit in the PTE.
               if (std::memcmp(old_page_table + i, new_page_table + i, 8) == 0)
               {
-                UPTE_Hi pte2(Common::swap32(old_page_table + i + 4));
+                UPTE_Hi pte2(common_read_be32(old_page_table + i + 4));
                 pte2.reserved_1 = pte2.reserved_1 ^ 1;
-                const u32 big_endian_pte2 = Common::swap32(pte2.Hex);
+                const u32 big_endian_pte2 = common_swap32(pte2.Hex);
                 std::memcpy(old_page_table + i + 4, &big_endian_pte2, sizeof(big_endian_pte2));
 
                 if (switched_to_secondary)
@@ -1621,7 +1621,7 @@ static void mmu_page_table_updated_from(mmu_t* mmu, const u8* page_table, size_t
           continue;
 
         // Remove old mappings.
-        UPTE_Lo old_pte1(Common::swap32(old_page_table + i + j + k));
+        UPTE_Lo old_pte1(common_read_be32(old_page_table + i + j + k));
         if (old_pte1.V)
         {
           const u32 priority = (k / 8) | (old_pte1.H << 3);
@@ -1656,8 +1656,8 @@ static void mmu_page_table_updated_from(mmu_t* mmu, const u8* page_table, size_t
         }
 
         // Add new primary (H=0) mappings.
-        UPTE_Lo new_pte1(Common::swap32(new_page_table + i + j + k));
-        UPTE_Hi new_pte2(Common::swap32(new_page_table + i + j + k + 4));
+        UPTE_Lo new_pte1(common_read_be32(new_page_table + i + j + k));
+        UPTE_Hi new_pte2(common_read_be32(new_page_table + i + j + k + 4));
         if (new_pte1.V)
         {
           if (new_pte1.H)
@@ -1702,8 +1702,8 @@ static void mmu_page_table_updated_from(mmu_t* mmu, const u8* page_table, size_t
             continue;
           }
 
-          UPTE_Lo new_pte1(Common::swap32(new_page_table + i + j + k));
-          UPTE_Hi new_pte2(Common::swap32(new_page_table + i + j + k + 4));
+          UPTE_Lo new_pte1(common_read_be32(new_page_table + i + j + k));
+          UPTE_Hi new_pte2(common_read_be32(new_page_table + i + j + k + 4));
 
           // We don't need to check new_pte1.V and new_pte1.H. If the memcmp above returned nonzero,
           // pass 1 must have skipped running memcpy, which only happens if V and H are both set.
@@ -1918,11 +1918,11 @@ static TranslateAddressResult mmu_translate_page_address(mmu_t* mmu, const Effec
             const u32 priority = (pteg_addr % 64 / 8) | (pte1.H << 3);
             if (*mapping == PageMapping(pte2.RPN, true, priority).Hex)
             {
-              const u32 swapped_pte1 = Common::swap32(reinterpret_cast<u8*>(&pte1));
+              const u32 swapped_pte1 = common_read_be32(reinterpret_cast<u8*>(&pte1));
               std::memcpy(mmu->page_table.data + pteg_addr - mmu->ppc_state->pagetable_base,
                           &swapped_pte1, sizeof(swapped_pte1));
 
-              const u32 swapped_pte2 = Common::swap32(reinterpret_cast<u8*>(&pte2));
+              const u32 swapped_pte2 = common_read_be32(reinterpret_cast<u8*>(&pte2));
               std::memcpy(mmu->page_table.data + pteg_addr + 4 - mmu->ppc_state->pagetable_base,
                           &swapped_pte2, sizeof(swapped_pte2));
 

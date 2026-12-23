@@ -34,17 +34,17 @@ class CBigEndianBuffer
 public:
   explicit CBigEndianBuffer(u8* buffer) : m_buffer(buffer) {}
   u8 Read8(u32 offset) const { return m_buffer[offset]; }
-  u16 Read16(u32 offset) const { return Common::swap16(&m_buffer[offset]); }
-  u32 Read32(u32 offset) const { return Common::swap32(&m_buffer[offset]); }
+  u16 Read16(u32 offset) const { return common_read_be16(&m_buffer[offset]); }
+  u32 Read32(u32 offset) const { return common_read_be32(&m_buffer[offset]); }
   void Write8(u32 offset, u8 data) { m_buffer[offset] = data; }
   void Write16(u32 offset, u16 data)
   {
-    const u16 swapped = Common::swap16(data);
+    const u16 swapped = common_swap16(data);
     std::memcpy(&m_buffer[offset], &swapped, sizeof(u16));
   }
   void Write32(u32 offset, u32 data)
   {
-    const u32 swapped = Common::swap32(data);
+    const u32 swapped = common_swap32(data);
     std::memcpy(&m_buffer[offset], &swapped, sizeof(u32));
   }
   u8* GetPointer(u32 offset) { return &m_buffer[offset]; }

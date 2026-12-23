@@ -397,7 +397,7 @@ void TransformColor(const InputVertexData* src, OutputVertexData* dst)
     }
 
     // abgr -> rgba
-    const u32 rgba_color = Common::swap32(chancolor);
+    const u32 rgba_color = common_read_be32(chancolor);
     std::memcpy(dst->color[chan], &rgba_color, sizeof(u32));
   }
 }

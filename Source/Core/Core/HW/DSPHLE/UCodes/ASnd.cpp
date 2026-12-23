@@ -511,12 +511,12 @@ void ASndUCode::ReadSample(u32 sample_format, s16* ax0h, s16* ax1h) const
     break;
   case 5:  // mono_16bits_le
     // Actual implementation is u32 result_l = result | result << 16; result = result_l >> 8;
-    first = Common::swap16(m_input_sample_buffer[index]);
+    first = common_swap16(m_input_sample_buffer[index]);
     second = first;
     break;
   case 7:  // stereo_16bits_le, index + 1 as in stereo_16bits
-    first = Common::swap16(m_input_sample_buffer[index]);
-    second = Common::swap16(m_input_sample_buffer[index + 1]);
+    first = common_swap16(m_input_sample_buffer[index]);
+    second = common_swap16(m_input_sample_buffer[index + 1]);
     break;
   }
   *ax0h = first;

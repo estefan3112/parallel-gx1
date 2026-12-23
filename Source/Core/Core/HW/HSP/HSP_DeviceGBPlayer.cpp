@@ -539,7 +539,7 @@ void CHSPDevice_GBPlayer::Read(u32 address, u8* data)
     u32 value = m_irq;
     value |= (m_irq & 0xff00) * 0x00010100u;
     value &= 0xffff7fffu;
-    value = Common::swap32(value);
+    value = common_swap32(value);
     for (std::size_t i = 0; i != HSP_TRANSFER_SIZE; i += sizeof(value))
     {
       std::memcpy(data + i, &value, sizeof(value));
@@ -621,7 +621,7 @@ void CHSPDevice_GBPlayer::Write(u32 address, const u8* data)
   }
   case GBPRegister::IRQ:
   {
-    const u16 value = Common::swap16(data + 0x1e);
+    const u16 value = common_read_be16(data + 0x1e);
     m_irq &= u16(~value);
     UpdateInterrupts();
     break;
@@ -641,7 +641,7 @@ void CHSPDevice_GBPlayer::Write(u32 address, const u8* data)
   }
   case GBPRegister::SIOData:
   {
-    const u32 value = Common::swap32(data + 0x1c);
+    const u32 value = common_read_be32(data + 0x1c);
     m_gbp->WriteSIOData(value);
     break;
   }

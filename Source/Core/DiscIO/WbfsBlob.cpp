@@ -46,7 +46,7 @@ void WbfsFileReader::Init()
              RETRO_VFS_SEEK_POSITION_START);
   dfile_read(&m_files[0].file, m_wlba_table, m_blocks_per_disc * sizeof(u16));
   for (size_t i = 0; i < m_blocks_per_disc; i++)
-    m_wlba_table[i] = Common::swap16(m_wlba_table[i]);
+    m_wlba_table[i] = common_swap16(m_wlba_table[i]);
 }
 
 WbfsFileReader::~WbfsFileReader()
@@ -126,7 +126,7 @@ bool WbfsFileReader::ReadHeader()
   if (m_header.magic != WBFS_MAGIC)
     return false;
 
-  m_header.hd_sector_count = Common::swap32(m_header.hd_sector_count);
+  m_header.hd_sector_count = common_swap32(m_header.hd_sector_count);
   m_hd_sector_size = 1ull << m_header.hd_sector_shift;
 
   if (m_size != (m_header.hd_sector_count * m_hd_sector_size))

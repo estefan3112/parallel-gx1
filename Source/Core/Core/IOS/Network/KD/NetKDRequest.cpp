@@ -181,7 +181,7 @@ NetKDRequestDevice::NetKDRequestDevice(EmulationKernel& ios, const char* device_
   return;
 #endif
   // Enable all NWC24 permissions
-  StoreSchedulerWord(1, Common::swap32(-1));
+  StoreSchedulerWord(1, common_swap32(-1));
 
   m_work_queue.Reset("WiiConnect24 Worker", [this](const AsyncTask& task) {
     const IPCReply reply = (this->*task.handler)(task.request);
@@ -252,7 +252,7 @@ void NetKDRequestDevice::IncrementSchedulerWord(size_t index)
   int cur = retro_atomic_load_acquire_int(&m_scheduler_buffer[index]);
   while (!retro_atomic_cas_int(
       &m_scheduler_buffer[index], cur,
-      static_cast<int>(Common::swap32(Common::swap32(static_cast<u32>(cur)) + 1))))
+      static_cast<int>(common_swap32(common_swap32(static_cast<u32>(cur)) + 1))))
   {
     cur = retro_atomic_load_acquire_int(&m_scheduler_buffer[index]);
   }
@@ -434,14 +434,14 @@ void NetKDRequestDevice::LogError(ErrorType error_type, s32 error_code)
   }
 
   const u32 error_index = static_cast<u32>(retro_atomic_fetch_add_int(&m_error_count, 1));
-  StoreSchedulerWord(32 + (error_index % 32), Common::swap32(new_code));
-  StoreSchedulerWord(5, Common::swap32(error_index + 1));
-  StoreSchedulerWord(2, Common::swap32(new_code));
+  StoreSchedulerWord(32 + (error_index % 32), common_swap32(new_code));
+  StoreSchedulerWord(5, common_swap32(error_index + 1));
+  StoreSchedulerWord(2, common_swap32(new_code));
 }
 
 NWC24::ErrorCode NetKDRequestDevice::KDCheckMail(u32* mail_flag, u32* interval)
 {
-  StoreSchedulerWord(4, Common::swap32(static_cast<u32>(CurrentFunction::Check)));
+  StoreSchedulerWord(4, common_swap32(static_cast<u32>(CurrentFunction::Check)));
   const NWC24::ErrorCode result = KDCheckMailExchange(mail_flag, interval);
   // m_scheduler_buffer[11] contains the amount of times we have checked for mail this IOS session.
   if (result == NWC24::WC24_OK)
@@ -626,7 +626,7 @@ struct MailPart
 
 NWC24::ErrorCode NetKDRequestDevice::KDSendMail()
 {
-  StoreSchedulerWord(4, Common::swap32(static_cast<u32>(CurrentFunction::Send)));
+  StoreSchedulerWord(4, common_swap32(static_cast<u32>(CurrentFunction::Send)));
   const NWC24::ErrorCode result = KDSendMailExchange();
   // m_scheduler_buffer[14] contains the amount of times we have sent mail this IOS session.
   if (result == NWC24::WC24_OK)

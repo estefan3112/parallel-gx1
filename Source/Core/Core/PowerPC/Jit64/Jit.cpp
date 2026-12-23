@@ -237,13 +237,13 @@ bool Jit64::BackPatch(SContext* ctx, bool restorable)
       // No need to swap a byte
       break;
     case 16:
-      *ptr = Common::swap16(static_cast<u16>(*ptr));
+      *ptr = common_swap16(static_cast<u16>(*ptr));
       break;
     case 32:
-      *ptr = Common::swap32(static_cast<u32>(*ptr));
+      *ptr = common_swap32(static_cast<u32>(*ptr));
       break;
     case 64:
-      *ptr = Common::swap64(static_cast<u64>(*ptr));
+      *ptr = common_swap64(static_cast<u64>(*ptr));
       break;
     default:
       DEBUG_ASSERT(false);

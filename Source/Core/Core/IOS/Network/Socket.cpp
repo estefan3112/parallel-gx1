@@ -330,8 +330,7 @@ void WiiSocket::Update(bool read, bool write, bool except)
         ReturnValue = m_socket_manager.GetNetErrorCode(ret, "SO_BIND", false);
 
         INFO_LOG(IOS_NET, "IOCTL_SO_BIND (%08X, %s:%u) = %d", (unsigned)wii_fd,
-                 inet_ntoa(local_name.sin_addr), (unsigned)Common::swap16(local_name.sin_port),
-                 ret);
+                 inet_ntoa(local_name.sin_addr), (unsigned)common_swap16(local_name.sin_port), ret);
         break;
       }
       case IOCTL_SO_CONNECT:
@@ -345,8 +344,7 @@ void WiiSocket::Update(bool read, bool write, bool except)
         UpdateConnectingState(ReturnValue);
 
         INFO_LOG(IOS_NET, "IOCTL_SO_CONNECT (%08x, %s:%u) = %d", (unsigned)wii_fd,
-                 inet_ntoa(local_name.sin_addr), (unsigned)Common::swap16(local_name.sin_port),
-                 ret);
+                 inet_ntoa(local_name.sin_addr), (unsigned)common_swap16(local_name.sin_port), ret);
         break;
       }
       case IOCTL_SO_ACCEPT:

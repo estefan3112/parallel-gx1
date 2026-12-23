@@ -279,7 +279,7 @@ void DeckReader::HandleCommand()
     if (input_size < 4)
       return;  // Wait for more data.
 
-    const u16 input_payload_size = Common::swap16(input + 2);
+    const u16 input_payload_size = common_read_be16(input + 2);
     const u32 total_request_size = input_payload_size + 5u;
 
     if (input_size >= total_request_size)

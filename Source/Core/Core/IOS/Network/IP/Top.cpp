@@ -878,7 +878,7 @@ IPCReply NetIPTopDevice::HandleInetAToNRequest(const IOCtlRequest& request)
     return IPCReply(0);
   }
 
-  const auto ip = Common::swap32(reinterpret_cast<u8*>(remoteHost->h_addr_list[0]));
+  const auto ip = common_read_be32(reinterpret_cast<u8*>(remoteHost->h_addr_list[0]));
   mem_write_u32(&memory, ip, request.buffer_out);
 
   INFO_LOG(IOS_NET,
@@ -1008,7 +1008,7 @@ IPCReply NetIPTopDevice::HandleGetHostByNameRequest(const IOCtlRequest& request)
 
   for (int i = 0; remoteHost->h_addr_list[i]; ++i)
   {
-    const u32 ip = Common::swap32(*(u32*)(remoteHost->h_addr_list[i]));
+    const u32 ip = common_swap32(*(u32*)(remoteHost->h_addr_list[i]));
     char text[64];
     snprintf(text, sizeof(text), "%u.%u.%u.%u", ip >> 24, (ip >> 16) & 0xff, (ip >> 8) & 0xff,
              ip & 0xff);
@@ -1161,7 +1161,7 @@ IPCReply NetIPTopDevice::HandleGetInterfaceOptRequest(const IOCtlVRequest& reque
                   (unsigned)u8(AdapterList->FirstDnsServerAddress->Address.lpSockaddr->sa_data[3]),
                   (unsigned)u8(AdapterList->FirstDnsServerAddress->Address.lpSockaddr->sa_data[4]),
                   (unsigned)u8(AdapterList->FirstDnsServerAddress->Address.lpSockaddr->sa_data[5]));
-              address = Common::swap32(
+              address = common_swap32(
                   *(u32*)(&AdapterList->FirstDnsServerAddress->Address.lpSockaddr->sa_data[2]));
               break;
             }
@@ -1470,7 +1470,7 @@ IPCReply NetIPTopDevice::HandleICMPPingRequest(const IOCtlVRequest& request)
 
   sockaddr_in addr;
   addr.sin_family = AF_INET;
-  addr.sin_addr.s_addr = Common::swap32(ip_info.ip);
+  addr.sin_addr.s_addr = common_swap32(ip_info.ip);
   memset(addr.sin_zero, 0, 8);
 
   u8 data[0x20];
@@ -1486,7 +1486,7 @@ IPCReply NetIPTopDevice::HandleICMPPingRequest(const IOCtlVRequest& request)
     // TODO sequence number is incremented either statically, by
     // port, or by socket. Doesn't seem to matter, so we just leave
     // it 0
-    ((u16*)data)[0] = Common::swap16(ip_info.icmp_id);
+    ((u16*)data)[0] = common_swap16(ip_info.icmp_id);
     icmp_length = 22;
   }
 

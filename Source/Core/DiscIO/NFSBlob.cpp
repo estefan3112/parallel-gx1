@@ -66,15 +66,15 @@ bool NFSFileReader::ReadKey(const char* path, size_t directory_length, u8* key_o
 void NFSFileReader::GetLBARanges(const NFSHeader& header)
 {
   static_assert(ARRAY_SIZE(m_lba_ranges) == ARRAY_SIZE(header.lba_ranges));
-  const size_t stored_count = Common::swap32(header.lba_range_count);
+  const size_t stored_count = common_swap32(header.lba_range_count);
   m_lba_range_count =
       stored_count < ARRAY_SIZE(header.lba_ranges) ? stored_count : ARRAY_SIZE(header.lba_ranges);
 
   for (size_t i = 0; i < m_lba_range_count; ++i)
   {
     const NFSLBARange& unswapped_lba_range = header.lba_ranges[i];
-    m_lba_ranges[i].start_block = Common::swap32(unswapped_lba_range.start_block);
-    m_lba_ranges[i].num_blocks = Common::swap32(unswapped_lba_range.num_blocks);
+    m_lba_ranges[i].start_block = common_swap32(unswapped_lba_range.start_block);
+    m_lba_ranges[i].num_blocks = common_swap32(unswapped_lba_range.num_blocks);
   }
 }
 
@@ -280,7 +280,7 @@ bool NFSFileReader::ReadEncryptedBlock(u64 physical_block_index)
 void NFSFileReader::DecryptBlock(u64 logical_block_index)
 {
   u8 iv[16]{};
-  const u64 swapped_block_index = Common::swap64(logical_block_index);
+  const u64 swapped_block_index = common_swap64(logical_block_index);
   std::memcpy(iv + ARRAY_SIZE(iv) - sizeof(swapped_block_index), &swapped_block_index,
               sizeof(swapped_block_index));
 

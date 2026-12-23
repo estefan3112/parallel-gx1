@@ -365,22 +365,22 @@ IPCReply NetWDCommandDevice::IOCtlV(const IOCtlVRequest& request)
     if (!results)
       return IPCReply(IPC_EINVAL);
     // first u16 indicates number of BSSInfo following
-    results[0] = Common::swap16(1);
+    results[0] = common_swap16(1);
 
     BSSInfo* bss = (BSSInfo*)&results[1];
     memset(bss, 0, sizeof(BSSInfo));
 
-    bss->length = Common::swap16(sizeof(BSSInfo));
-    bss->rssi = Common::swap16(0xffff);
+    bss->length = common_swap16(sizeof(BSSInfo));
+    bss->rssi = common_swap16(0xffff);
 
     for (int i = 0; i < BSSID_SIZE; ++i)
       bss->bssid[i] = i;
 
     const char* ssid = "dolphin-emu";
     strcpy((char*)bss->ssid, ssid);
-    bss->ssid_length = Common::swap16((u16)strlen(ssid));
+    bss->ssid_length = common_swap16((u16)strlen(ssid));
 
-    bss->channel = Common::swap16(2);
+    bss->channel = common_swap16(2);
   }
   break;
 

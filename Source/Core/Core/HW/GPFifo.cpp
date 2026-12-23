@@ -112,7 +112,7 @@ static void gp_fifo_fast_write8(gp_fifo_t* gp, u8 value)
 static void gp_fifo_fast_write16(gp_fifo_t* gp, u16 value)
 {
   PowerPC::PowerPCState& ppc_state = gp->system->GetPPCState();
-  value = Common::swap16(value);
+  value = common_swap16(value);
   memcpy(ppc_state.gather_pipe_ptr, &value, sizeof(u16));
   ppc_state.gather_pipe_ptr += sizeof(u16);
 }
@@ -120,7 +120,7 @@ static void gp_fifo_fast_write16(gp_fifo_t* gp, u16 value)
 static void gp_fifo_fast_write32(gp_fifo_t* gp, u32 value)
 {
   PowerPC::PowerPCState& ppc_state = gp->system->GetPPCState();
-  value = Common::swap32(value);
+  value = common_swap32(value);
   memcpy(ppc_state.gather_pipe_ptr, &value, sizeof(u32));
   ppc_state.gather_pipe_ptr += sizeof(u32);
 }

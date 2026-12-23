@@ -110,7 +110,7 @@ void NWC24Dl::GetDownloadURL(u16 entry_index, s32 subtask_id, char* out, size_t 
   // Determine if we need to append the subtask to the URL.
   FormatWithSubtask(entry.dl_url, sizeof(entry.dl_url),
                     subtask_id != NO_SUBTASK &&
-                        Common::ExtractBit(Common::swap32(entry.subtask_bitmask), 1),
+                        Common::ExtractBit(common_swap32(entry.subtask_bitmask), 1),
                     subtask_id, out, out_size);
 }
 
@@ -121,15 +121,15 @@ void NWC24Dl::GetVFFContentName(u16 entry_index, s32 subtask_id, char* out, size
   // Determine if we need to append the subtask to the name.
   FormatWithSubtask(entry.filename, sizeof(entry.filename),
                     subtask_id != NO_SUBTASK &&
-                        Common::ExtractBit(Common::swap32(entry.subtask_bitmask), 0),
+                        Common::ExtractBit(common_swap32(entry.subtask_bitmask), 0),
                     subtask_id, out, out_size);
 }
 
 void NWC24Dl::GetVFFPath(u16 entry_index, char* out, size_t out_size) const
 {
   ASSERT(!IsDisabled());
-  const u32 lower_title_id = Common::swap32(m_data.entries[entry_index].low_title_id);
-  const u32 high_title_id = Common::swap32(m_data.entries[entry_index].high_title_id);
+  const u32 lower_title_id = common_swap32(m_data.entries[entry_index].low_title_id);
+  const u32 high_title_id = common_swap32(m_data.entries[entry_index].high_title_id);
 
   snprintf(out, out_size, "/title/%08x/%08x/data/wc24dl.vff", lower_title_id, high_title_id);
 }
@@ -137,8 +137,8 @@ void NWC24Dl::GetVFFPath(u16 entry_index, char* out, size_t out_size) const
 bool NWC24Dl::GetWC24PubkMod(u16 entry_index, WC24PubkMod* pubk_mod) const
 {
   ASSERT(!IsDisabled());
-  const u32 lower_title_id = Common::swap32(m_data.entries[entry_index].low_title_id);
-  const u32 high_title_id = Common::swap32(m_data.entries[entry_index].high_title_id);
+  const u32 lower_title_id = common_swap32(m_data.entries[entry_index].low_title_id);
+  const u32 high_title_id = common_swap32(m_data.entries[entry_index].high_title_id);
 
   char path[64];
   snprintf(path, sizeof(path), "/title/%08x/%08x/data/wc24pubk.mod", lower_title_id, high_title_id);
@@ -155,20 +155,20 @@ bool NWC24Dl::GetWC24PubkMod(u16 entry_index, WC24PubkMod* pubk_mod) const
 bool NWC24Dl::IsEncrypted(u16 entry_index) const
 {
   ASSERT(!IsDisabled());
-  return !!Common::ExtractBit(Common::swap32(m_data.entries[entry_index].flags), 3);
+  return !!Common::ExtractBit(common_swap32(m_data.entries[entry_index].flags), 3);
 }
 
 bool NWC24Dl::IsRSASigned(u16 entry_index) const
 {
   ASSERT(!IsDisabled());
-  return !Common::ExtractBit(Common::swap32(m_data.entries[entry_index].flags), 2);
+  return !Common::ExtractBit(common_swap32(m_data.entries[entry_index].flags), 2);
 }
 
 bool NWC24Dl::SkipSchedulerDownload(u16 entry_index) const
 {
   ASSERT(!IsDisabled());
   // Some entries can be set to not be downloaded by the scheduler.
-  return !!Common::ExtractBit(Common::swap32(m_data.entries[entry_index].flags), 5);
+  return !!Common::ExtractBit(common_swap32(m_data.entries[entry_index].flags), 5);
 }
 
 bool NWC24Dl::HasSubtask(u16 entry_index) const
@@ -189,7 +189,7 @@ bool NWC24Dl::HasSubtask(u16 entry_index) const
 bool NWC24Dl::IsSubtaskDownloadDisabled(u16 entry_index) const
 {
   ASSERT(!IsDisabled());
-  return !!Common::ExtractBit(Common::swap16(m_data.entries[entry_index].subtask_flags), 9);
+  return !!Common::ExtractBit(common_swap16(m_data.entries[entry_index].subtask_flags), 9);
 }
 
 bool NWC24Dl::IsValidSubtask(u16 entry_index, u8 subtask_id) const
@@ -202,13 +202,13 @@ u64 NWC24Dl::GetNextDownloadTime(u16 record_index) const
 {
   ASSERT(!IsDisabled());
   // Timestamps are stored as a UNIX timestamp but in minutes. We want seconds.
-  return Common::swap32(m_data.records[record_index].next_dl_timestamp) * SECONDS_PER_MINUTE;
+  return common_swap32(m_data.records[record_index].next_dl_timestamp) * SECONDS_PER_MINUTE;
 }
 
 u64 NWC24Dl::GetRetryTime(u16 entry_index) const
 {
   ASSERT(!IsDisabled());
-  const u64 retry_time = Common::swap16(m_data.entries[entry_index].retry_frequency);
+  const u64 retry_time = common_swap16(m_data.entries[entry_index].retry_frequency);
   if (retry_time == 0)
   {
     return MINUTES_PER_DAY * SECONDS_PER_MINUTE;
@@ -219,7 +219,7 @@ u64 NWC24Dl::GetRetryTime(u16 entry_index) const
 u64 NWC24Dl::GetDownloadMargin(u16 entry_index) const
 {
   ASSERT(!IsDisabled());
-  return Common::swap16(m_data.entries[entry_index].dl_margin) * SECONDS_PER_MINUTE;
+  return common_swap16(m_data.entries[entry_index].dl_margin) * SECONDS_PER_MINUTE;
 }
 
 void NWC24Dl::SetNextDownloadTime(u16 record_index, u64 value, s32 subtask_id)
@@ -228,42 +228,42 @@ void NWC24Dl::SetNextDownloadTime(u16 record_index, u64 value, s32 subtask_id)
   if (subtask_id != NO_SUBTASK)
   {
     m_data.entries[record_index].subtask_timestamps[subtask_id] =
-        Common::swap32(static_cast<u32>(value / SECONDS_PER_MINUTE));
+        common_swap32(static_cast<u32>(value / SECONDS_PER_MINUTE));
   }
 
   m_data.records[record_index].next_dl_timestamp =
-      Common::swap32(static_cast<u32>(value / SECONDS_PER_MINUTE));
+      common_swap32(static_cast<u32>(value / SECONDS_PER_MINUTE));
 }
 
 u64 NWC24Dl::GetLastSubtaskDownloadTime(u16 entry_index, u8 subtask_id) const
 {
   ASSERT(!IsDisabled());
-  return Common::swap32(m_data.entries[entry_index].subtask_timestamps[subtask_id]) *
+  return common_swap32(m_data.entries[entry_index].subtask_timestamps[subtask_id]) *
              SECONDS_PER_MINUTE +
-         Common::swap32(m_data.entries[entry_index].server_dl_interval) * SECONDS_PER_MINUTE;
+         common_swap32(m_data.entries[entry_index].server_dl_interval) * SECONDS_PER_MINUTE;
 }
 
 u32 NWC24Dl::Magic() const
 {
   ASSERT(!IsDisabled());
-  return Common::swap32(m_data.header.magic);
+  return common_swap32(m_data.header.magic);
 }
 
 void NWC24Dl::SetMagic(u32 magic)
 {
   ASSERT(!IsDisabled());
-  m_data.header.magic = Common::swap32(magic);
+  m_data.header.magic = common_swap32(magic);
 }
 
 u32 NWC24Dl::Version() const
 {
   ASSERT(!IsDisabled());
-  return Common::swap32(m_data.header.version);
+  return common_swap32(m_data.header.version);
 }
 
 void NWC24Dl::SetVersion(u32 version)
 {
   ASSERT(!IsDisabled());
-  m_data.header.version = Common::swap32(version);
+  m_data.header.version = common_swap32(version);
 }
 }  // namespace IOS::HLE::NWC24

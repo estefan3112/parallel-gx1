@@ -325,12 +325,12 @@ static u32 si_buffer_read32(Core::System* system, uintptr_t ctx, u32 addr)
 {
   u32 val;
   memcpy(&val, &system->GetSerialInterface().si_buffer[ctx], sizeof(val));
-  return Common::swap32(val);
+  return common_swap32(val);
 }
 
 static void si_buffer_write32(Core::System* system, uintptr_t ctx, u32 addr, u32 val)
 {
-  val = Common::swap32(val);
+  val = common_swap32(val);
   memcpy(&system->GetSerialInterface().si_buffer[ctx], &val, sizeof(val));
 }
 
@@ -338,12 +338,12 @@ static u16 si_buffer_read16(Core::System* system, uintptr_t ctx, u32 addr)
 {
   u16 val;
   memcpy(&val, &system->GetSerialInterface().si_buffer[ctx], sizeof(val));
-  return Common::swap16(val);
+  return common_swap16(val);
 }
 
 static void si_buffer_write16(Core::System* system, uintptr_t ctx, u32 addr, u16 val)
 {
-  val = Common::swap16(val);
+  val = common_swap16(val);
   memcpy(&system->GetSerialInterface().si_buffer[ctx], &val, sizeof(val));
 }
 

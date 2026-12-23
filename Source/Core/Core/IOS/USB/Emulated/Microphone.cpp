@@ -130,7 +130,7 @@ long Microphone::DataCallback(SampleType* samples, long nframes)
     const SampleType le_sample = MathUtil::SaturatingCast<SampleType>(
         scaled < 0 ? scaled - FloatType(0.5) : scaled + FloatType(0.5));
     UpdateLoudness(le_sample);
-    samples[i] = are_samples_byte_swapped ? Common::swap16(le_sample) : le_sample;
+    samples[i] = are_samples_byte_swapped ? common_swap16(le_sample) : le_sample;
   }
 
   // A full ring keeps the older samples; the guest is behind and will catch up on those.

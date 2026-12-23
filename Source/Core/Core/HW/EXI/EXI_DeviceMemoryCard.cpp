@@ -179,7 +179,7 @@ void CEXIMemoryCard::SetupGciFolder(const Memcard::HeaderData& header_data)
   if (game_id.length() >= 4 && game_id != "00000000" &&
       SConfig::GetInstance().GetTitleID() != Titles::SYSTEM_MENU)
   {
-    current_game_id = Common::swap32(reinterpret_cast<const u8*>(game_id.c_str()));
+    current_game_id = common_read_be32(reinterpret_cast<const u8*>(game_id.c_str()));
   }
 
   std::string dir_path;

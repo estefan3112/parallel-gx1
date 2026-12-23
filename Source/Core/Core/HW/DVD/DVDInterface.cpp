@@ -232,7 +232,7 @@ static size_t dvdi_process_dtk_samples(dvd_interface_t* dvdi, s16* target_sample
     {
       // TODO: Fix the mixer so it can accept non-byte-swapped samples.
       s16* sample = &target_samples[samples_processed * 2 + j];
-      *sample = Common::swap16(*sample);
+      *sample = common_swap16(*sample);
     }
     samples_processed += STREAM_ADPCM_SAMPLES_PER_BLOCK;
     bytes_processed += STREAM_ADPCM_ONE_BLOCK_SIZE;

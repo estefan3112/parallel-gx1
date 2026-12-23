@@ -67,8 +67,8 @@ FileInfo::const_iterator FileInfo::end() const
 
 u32 FileInfo::Get(EntryProperty entry_property) const
 {
-  return Common::swap32(m_fst + FST_ENTRY_SIZE * m_index +
-                        sizeof(u32) * static_cast<int>(entry_property));
+  return common_read_be32(m_fst + FST_ENTRY_SIZE * m_index +
+                          sizeof(u32) * static_cast<int>(entry_property));
 }
 
 u32 FileInfo::GetSize() const

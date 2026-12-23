@@ -40,10 +40,10 @@ bool DolReader::Initialize()
   // swap memory
   u32* p = (u32*)&m_dolheader;
   for (std::size_t i = 0; i < (sizeof(DolHeader) / sizeof(u32)); i++)
-    p[i] = Common::swap32(p[i]);
+    p[i] = common_swap32(p[i]);
 
-  const u32 HID4_pattern = Common::swap32(0x7c13fba6);
-  const u32 HID4_mask = Common::swap32(0xfc1fffff);
+  const u32 HID4_pattern = common_swap32(0x7c13fba6);
+  const u32 HID4_mask = common_swap32(0xfc1fffff);
 
   m_is_wii = false;
   for (int i = 0; i < DOL_NUM_TEXT; ++i)
@@ -113,7 +113,7 @@ bool DolReader::Initialize()
     // The ancast image will always be in the first data section
     if (i == 0 && section.m_header_section_size > sizeof(EspressoAncastHeader) &&
         section.m_address == ESPRESSO_ANCAST_LOCATION_VIRT &&
-        Common::swap32(section.m_data) == ANCAST_MAGIC)
+        common_read_be32(section.m_data) == ANCAST_MAGIC)
     {
       m_ancast_index = m_num_sections - 1;
     }
@@ -154,31 +154,31 @@ bool DolReader::LoadAncastIntoMemory(Core::System& system) const
       Common::BitCastPtr<EspressoAncastHeader>(section.m_data);
 
   // Verify header block size
-  if (Common::swap32(header.header_block.header_block_size) != sizeof(AncastHeaderBlock))
+  if (common_swap32(header.header_block.header_block_size) != sizeof(AncastHeaderBlock))
   {
     ERROR_LOG(BOOT, "Ancast: Invalid header block size: 0x%x",
-              Common::swap32(header.header_block.header_block_size));
+              common_swap32(header.header_block.header_block_size));
     return false;
   }
 
   // Make sure this is a PPC ancast image
-  if (Common::swap32(header.signature_block.signature_type) != 0x01)
+  if (common_swap32(header.signature_block.signature_type) != 0x01)
   {
     ERROR_LOG(BOOT, "Ancast: Invalid signature type: 0x%x",
-              Common::swap32(header.signature_block.signature_type));
+              common_swap32(header.signature_block.signature_type));
     return false;
   }
 
   // Make sure this is a Wii-Mode ancast image
-  if (Common::swap32(header.info_block.image_type) != ANCAST_IMAGE_TYPE_ESPRESSO_WII)
+  if (common_swap32(header.info_block.image_type) != ANCAST_IMAGE_TYPE_ESPRESSO_WII)
   {
     ERROR_LOG(BOOT, "Ancast: Invalid image type: 0x%x",
-              Common::swap32(header.info_block.image_type));
+              common_swap32(header.info_block.image_type));
     return false;
   }
 
   // Verify the body size
-  const u32 body_size = Common::swap32(header.info_block.body_size);
+  const u32 body_size = common_swap32(header.info_block.body_size);
   if (body_size + sizeof(EspressoAncastHeader) > section.m_header_section_size)
   {
     ERROR_LOG(BOOT, "Ancast: Invalid body size: 0x%x", body_size);
@@ -196,14 +196,14 @@ bool DolReader::LoadAncastIntoMemory(Core::System& system) const
 
   // Check if this is a retail or dev image
   bool is_dev = false;
-  if (Common::swap32(header.info_block.console_type) == ANCAST_CONSOLE_TYPE_DEV)
+  if (common_swap32(header.info_block.console_type) == ANCAST_CONSOLE_TYPE_DEV)
   {
     is_dev = true;
   }
-  else if (Common::swap32(header.info_block.console_type) != ANCAST_CONSOLE_TYPE_RETAIL)
+  else if (common_swap32(header.info_block.console_type) != ANCAST_CONSOLE_TYPE_RETAIL)
   {
     ERROR_LOG(BOOT, "Ancast: Invalid console type: 0x%x",
-              Common::swap32(header.info_block.console_type));
+              common_swap32(header.info_block.console_type));
     return false;
   }
 

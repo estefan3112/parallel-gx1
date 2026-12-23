@@ -71,7 +71,7 @@ bool SysConf::LoadFromFile(const IOS::HLE::FS::FileHandle& file)
   (void)file.Seek(4, IOS::HLE::FS::SeekMode::Set);
   u16 number_of_entries;
   (void)file.Read(&number_of_entries, 1);
-  number_of_entries = Common::swap16(number_of_entries);
+  number_of_entries = common_swap16(number_of_entries);
 
   u16* const offsets = static_cast<u16*>(std::malloc((number_of_entries + 1) * sizeof(u16)));
   if (!offsets)
@@ -79,7 +79,7 @@ bool SysConf::LoadFromFile(const IOS::HLE::FS::FileHandle& file)
   for (u32 i = 0; i < number_of_entries; i++)
   {
     (void)file.Read(&offsets[i], 1);
-    offsets[i] = Common::swap16(offsets[i]);
+    offsets[i] = common_swap16(offsets[i]);
   }
 
   bool ok = true;
@@ -105,7 +105,7 @@ bool SysConf::LoadFromFile(const IOS::HLE::FS::FileHandle& file)
       u16 data_length = 0;
       (void)file.Read(&data_length, 1);
       // The stored u16 is length - 1, not length.
-      data_size = u32(Common::swap16(data_length)) + 1;
+      data_size = u32(common_swap16(data_length)) + 1;
       break;
     }
     case Entry::Type::SmallArray:
@@ -151,7 +151,7 @@ static size_t PutBytes(u8* buffer, size_t offset, const void* data, size_t size)
 
 static size_t PutU16(u8* buffer, size_t offset, u16 value)
 {
-  const u16 swapped_value = Common::swap16(value);
+  const u16 swapped_value = common_swap16(value);
   return PutBytes(buffer, offset, &swapped_value, sizeof(swapped_value));
 }
 

@@ -157,8 +157,8 @@ IPCReply OH0::GetDeviceList(const IOCtlVRequest& request) const
 
     DeviceEntry entry;
     entry.unknown = 0;
-    entry.vid = Common::swap16(device->GetVid());
-    entry.pid = Common::swap16(device->GetPid());
+    entry.vid = common_swap16(device->GetVid());
+    entry.pid = common_swap16(device->GetPid());
     mem_copy_to_emu(&memory, request.io_vectors[1].address + 8 * entries_count++, &entry, 8);
   }
   mem_write_u8(&memory, entries_count, request.io_vectors[0].address);
@@ -480,7 +480,7 @@ s32 OH0::SubmitTransfer(USB::Device& device, const IOCtlVRequest& ioctlv)
   {
   case USB::IOCTLV_USBV0_CTRLMSG:
     if (!ioctlv.HasNumberOfValidVectors(6, 1) ||
-        Common::swap16(mem_read_u16(&memory, ioctlv.in_vectors[4].address)) !=
+        common_swap16(mem_read_u16(&memory, ioctlv.in_vectors[4].address)) !=
             ioctlv.io_vectors[0].size)
       return IPC_EINVAL;
     return device.SubmitTransfer(new USB::V0CtrlMessage(GetEmulationKernel(), ioctlv));

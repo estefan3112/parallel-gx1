@@ -95,7 +95,7 @@ IPCReply BluetoothRealDevice::IOCtlV(const IOCtlVRequest& request)
 
     const USB::V0CtrlMessage ctrl(GetEmulationKernel(), request);
     const USB::V0CtrlMessage* const cmd = &ctrl;
-    const u16 opcode = Common::swap16(mem_read_u16(&memory, cmd->data_address));
+    const u16 opcode = common_swap16(mem_read_u16(&memory, cmd->data_address));
     if (!m_lib_usb_bt_adapter->IsWiiBTModule() && (opcode == 0xFC4C || opcode == 0xFC4F))
     {
       if (m_fake_reply_count < MAX_FAKE_REPLIES)

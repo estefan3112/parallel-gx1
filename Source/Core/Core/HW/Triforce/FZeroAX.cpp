@@ -111,7 +111,7 @@ void FZeroAXDeluxe_IOAdapter::Update()
   const auto generic_outputs = io_ports->GetGenericOutputs();
 
   // Not fully understood trickery to satisfy the game's initialization sequence.
-  const u16 seat_state = Common::swap16(generic_outputs + 1) >> 2;
+  const u16 seat_state = common_read_be16(generic_outputs + 1) >> 2;
   switch (seat_state)
   {
   case 0x70:

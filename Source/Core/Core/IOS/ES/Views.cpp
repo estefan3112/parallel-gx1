@@ -126,8 +126,8 @@ ReturnCode ESCore::GetTicketFromView(const u8* ticket_view, u8* ticket, u32* tic
   if (!ticket_view)
     return ES_EINVAL;
 
-  const u64 title_id = Common::swap64(&ticket_view[offsetof(ES::TicketView, title_id)]);
-  const u64 ticket_id = Common::swap64(&ticket_view[offsetof(ES::TicketView, ticket_id)]);
+  const u64 title_id = common_read_be64(&ticket_view[offsetof(ES::TicketView, title_id)]);
+  const u64 ticket_id = common_read_be64(&ticket_view[offsetof(ES::TicketView, ticket_id)]);
   const u8 view_version = ticket_view[offsetof(ES::TicketView, version)];
   const u8 version =
       desired_version != ANY_TICKET_VERSION ? static_cast<u8>(desired_version) : view_version;
@@ -155,9 +155,9 @@ ReturnCode ESCore::GetTicketFromView(const u8* ticket_view, u8* ticket, u32* tic
   // Check for permission to export the ticket.
   const u32 title_identifier = static_cast<u32>(m_title_context.tmd.GetTitleId());
   const u32 permitted_title_mask =
-      Common::swap32(ticket_bytes + offsetof(ES::Ticket, permitted_title_mask));
+      common_read_be32(ticket_bytes + offsetof(ES::Ticket, permitted_title_mask));
   const u32 permitted_title_id =
-      Common::swap32(ticket_bytes + offsetof(ES::Ticket, permitted_title_id));
+      common_read_be32(ticket_bytes + offsetof(ES::Ticket, permitted_title_id));
   const u8 title_export_allowed = ticket_bytes[offsetof(ES::Ticket, title_export_allowed)];
 
   // This is the check present in IOS. The 5 does not correspond to any known constant, sadly.

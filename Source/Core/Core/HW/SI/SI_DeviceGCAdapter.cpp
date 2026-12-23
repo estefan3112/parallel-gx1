@@ -37,7 +37,7 @@ int CSIDevice_GCAdapter::RunBuffer(u8* buffer, int request_length)
   // into this port on the hardware gc adapter, exposing it to the game.
   if (!gc_adapter_device_connected(m_device_number))
   {
-    const u32 device = Common::swap32(SI_NONE);
+    const u32 device = common_swap32(SI_NONE);
     memcpy(buffer, &device, sizeof(device));
     return 4;
   }

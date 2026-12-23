@@ -289,10 +289,10 @@ void USBV5ResourceManager::TriggerDeviceChangeReply()
       entry.id.reserved = 0xe7;
     }
     entry.id.index = static_cast<u8>(index);
-    entry.id.number = Common::swap16(usbv5_device.number);
-    entry.vid = Common::swap16(device->GetVid());
-    entry.pid = Common::swap16(device->GetPid());
-    entry.number = Common::swap16(usbv5_device.number);
+    entry.id.number = common_swap16(usbv5_device.number);
+    entry.vid = common_swap16(device->GetVid());
+    entry.pid = common_swap16(device->GetPid());
+    entry.number = common_swap16(usbv5_device.number);
     entry.interface_number = usbv5_device.interface_number;
     entry.num_altsettings = device->GetNumberOfAltSettings(entry.interface_number);
 

@@ -18,9 +18,9 @@ V0CtrlMessage::V0CtrlMessage(EmulationKernel& ios, const IOCtlVRequest& ioctlv)
   auto& memory = system.GetMemory();
   request_type = mem_read_u8(&memory, ioctlv.in_vectors[0].address);
   request = mem_read_u8(&memory, ioctlv.in_vectors[1].address);
-  value = Common::swap16(mem_read_u16(&memory, ioctlv.in_vectors[2].address));
-  index = Common::swap16(mem_read_u16(&memory, ioctlv.in_vectors[3].address));
-  length = Common::swap16(mem_read_u16(&memory, ioctlv.in_vectors[4].address));
+  value = common_swap16(mem_read_u16(&memory, ioctlv.in_vectors[2].address));
+  index = common_swap16(mem_read_u16(&memory, ioctlv.in_vectors[3].address));
+  length = common_swap16(mem_read_u16(&memory, ioctlv.in_vectors[4].address));
 }
 
 V0BulkMessage::V0BulkMessage(EmulationKernel& ios, const IOCtlVRequest& ioctlv, bool long_length)
