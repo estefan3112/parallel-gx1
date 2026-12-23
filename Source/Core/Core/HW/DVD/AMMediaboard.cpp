@@ -38,7 +38,6 @@
 
 #include <unistd.h>
 
-#include "Common/UnixUtil.h"
 
 static constexpr auto* closesocket = close;
 static auto ioctlsocket(auto... args)
@@ -546,7 +545,12 @@ static int PlatformPoll(WSAPOLLFD* pfds, std::size_t count, s64 timeout_ms)
 #if defined(_WIN32)
   return WSAPoll(pfds, ULONG(count), INT(timeout));
 #else
-  return UnixUtil::RetryOnEINTR(poll, pfds, count, timeout);
+  /* again where a signal broke it off */
+  int result;
+  do
+    result = poll(pfds, count, timeout);
+  while (result < 0 && errno == EINTR);
+  return result;
 #endif
 }
 
