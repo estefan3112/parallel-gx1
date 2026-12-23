@@ -78,6 +78,8 @@ struct TextureConfig
   AbstractTextureFormat format = AbstractTextureFormat::RGBA8;
   u32 flags = 0;
   AbstractTextureType type = AbstractTextureType::Texture_2DArray;
+  // Savestates hold a config whole: these are zeros there, not what the stack held
+  u8 padding[3] = {};
 };
 
 template <>
