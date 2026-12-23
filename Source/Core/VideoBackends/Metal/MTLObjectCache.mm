@@ -318,22 +318,22 @@ public:
       }
       vertex_shader = static_cast<const Shader*>(cfg.vertex_shader);
       fragment_shader = static_cast<const Shader*>(cfg.pixel_shader);
-      framebuffer.color_texture_format = cfg.framebuffer_state.color_texture_format.Value();
-      framebuffer.depth_texture_format = cfg.framebuffer_state.depth_texture_format.Value();
-      framebuffer.samples = cfg.framebuffer_state.samples.Value();
-      blend.color_update = cfg.blending_state.color_update.Value();
-      blend.alpha_update = cfg.blending_state.alpha_update.Value();
+      framebuffer.color_texture_format = cfg.framebuffer_state.color_texture_format;
+      framebuffer.depth_texture_format = cfg.framebuffer_state.depth_texture_format;
+      framebuffer.samples = cfg.framebuffer_state.samples;
+      blend.color_update = cfg.blending_state.color_update;
+      blend.alpha_update = cfg.blending_state.alpha_update;
       if (cfg.blending_state.blend_enable)
       {
         // clang-format off
         blend.blend_enable = true;
-        blend.use_dual_src     = cfg.blending_state.use_dual_src.Value();
-        blend.src_factor      = cfg.blending_state.src_factor.Value();
-        blend.dst_factor      = cfg.blending_state.dst_factor.Value();
-        blend.src_factor_alpha = cfg.blending_state.src_factor_alpha.Value();
-        blend.dst_factor_alpha = cfg.blending_state.dst_factor_alpha.Value();
-        blend.subtract       = cfg.blending_state.subtract.Value();
-        blend.subtract_alpha  = cfg.blending_state.subtract_alpha.Value();
+        blend.use_dual_src     = cfg.blending_state.use_dual_src;
+        blend.src_factor      = cfg.blending_state.src_factor;
+        blend.dst_factor      = cfg.blending_state.dst_factor;
+        blend.src_factor_alpha = cfg.blending_state.src_factor_alpha;
+        blend.dst_factor_alpha = cfg.blending_state.dst_factor_alpha;
+        blend.subtract       = cfg.blending_state.subtract;
+        blend.subtract_alpha  = cfg.blending_state.subtract_alpha;
         // clang-format on
       }
 
@@ -360,8 +360,12 @@ public:
     {
       BlendingState blend;
       // Throw extras in bits we don't otherwise use
-      BitField<30, 1, bool, u32> is_points;
-      BitField<31, 1, bool, u32> is_lines;
+      struct
+      {
+        u32 : 30;
+        u32 is_points : 1;
+        u32 is_lines : 1;
+      };
     };
     FramebufferState framebuffer;
   };
@@ -468,8 +472,8 @@ public:
           fprintf(file, "============== Pipeline =============\n");
           fprintf(file, "VS: %s\n", [[[desc vertexFunction] label] UTF8String]);
           fprintf(file, "PS: %s\n", [[[desc fragmentFunction] label] UTF8String]);
-          fprintf(file, "Color Format: %u\n", static_cast<u32>(fs.color_texture_format.Value()));
-          fprintf(file, "Depth Format: %u\n", static_cast<u32>(fs.depth_texture_format.Value()));
+          fprintf(file, "Color Format: %u\n", static_cast<u32>(fs.color_texture_format));
+          fprintf(file, "Depth Format: %u\n", static_cast<u32>(fs.depth_texture_format));
           fprintf(file, "Sample Count: %u\n", static_cast<u32>(fs.samples));
           if (bs.color_update && bs.alpha_update)
             fprintf(file, "Write Color, Alpha\n");

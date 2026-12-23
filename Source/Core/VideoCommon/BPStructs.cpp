@@ -96,10 +96,10 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
   case BPMEM_GENMODE:  // Set the Generation Mode
     PRIM_LOG(
         "genmode: texgen=%u, col=%u, multisampling=%s, tev=%u, cull_mode=%u, ind=%u, zfeeze=%s",
-        bpmem.genMode.numtexgens.Value(), bpmem.genMode.numcolchans.Value(),
-        bpmem.genMode.multisampling.Value() ? "true" : "false", bpmem.genMode.numtevstages + 1,
-        static_cast<unsigned>(bpmem.genMode.cull_mode.Value()), bpmem.genMode.numindstages.Value(),
-        bpmem.genMode.zfreeze.Value() ? "true" : "false");
+        bpmem.genMode.numtexgens, bpmem.genMode.numcolchans,
+        bpmem.genMode.multisampling ? "true" : "false", bpmem.genMode.numtevstages + 1,
+        static_cast<unsigned>(bpmem.genMode.cull_mode), bpmem.genMode.numindstages,
+        bpmem.genMode.zfreeze ? "true" : "false");
 
     if (bp.changes)
       psm_set_gen_mode_changed(&pixel_shader_manager);
@@ -141,9 +141,8 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     gsm_set_line_pt_width_changed(&geometry_shader_manager);
     return;
   case BPMEM_ZMODE:  // Depth Control
-    PRIM_LOG("zmode: test=%s, func=%u, upd=%s", bpmem.zmode.test_enable.Value() ? "true" : "false",
-             static_cast<unsigned>(bpmem.zmode.func.Value()),
-             bpmem.zmode.update_enable.Value() ? "true" : "false");
+    PRIM_LOG("zmode: test=%s, func=%u, upd=%s", bpmem.zmode.test_enable ? "true" : "false",
+             static_cast<unsigned>(bpmem.zmode.func), bpmem.zmode.update_enable ? "true" : "false");
     SetDepthMode();
     psm_set_zmode_control(&pixel_shader_manager);
     return;
@@ -151,14 +150,14 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     if (bp.changes & 0xFFFF)
     {
       PRIM_LOG("blendmode: en=%s, open=%s, colupd=%s, alphaupd=%s, dst=%u, src=%u, sub=%s, mode=%u",
-               bpmem.blendmode.blend_enable.Value() ? "true" : "false",
-               bpmem.blendmode.logic_op_enable.Value() ? "true" : "false",
-               bpmem.blendmode.color_update.Value() ? "true" : "false",
-               bpmem.blendmode.alpha_update.Value() ? "true" : "false",
-               static_cast<unsigned>(bpmem.blendmode.dst_factor.Value()),
-               static_cast<unsigned>(bpmem.blendmode.src_factor.Value()),
-               bpmem.blendmode.subtract.Value() ? "true" : "false",
-               static_cast<unsigned>(bpmem.blendmode.logic_mode.Value()));
+               bpmem.blendmode.blend_enable ? "true" : "false",
+               bpmem.blendmode.logic_op_enable ? "true" : "false",
+               bpmem.blendmode.color_update ? "true" : "false",
+               bpmem.blendmode.alpha_update ? "true" : "false",
+               static_cast<unsigned>(bpmem.blendmode.dst_factor),
+               static_cast<unsigned>(bpmem.blendmode.src_factor),
+               bpmem.blendmode.subtract ? "true" : "false",
+               static_cast<unsigned>(bpmem.blendmode.logic_mode));
 
       SetBlendMode();
 
@@ -166,8 +165,8 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     }
     return;
   case BPMEM_CONSTANTALPHA:  // Set Destination Alpha
-    PRIM_LOG("constalpha: alp=%u, en=%s", bpmem.dstalpha.alpha.Value(),
-             bpmem.dstalpha.enable.Value() ? "true" : "false");
+    PRIM_LOG("constalpha: alp=%u, en=%s", bpmem.dstalpha.alpha,
+             bpmem.dstalpha.enable ? "true" : "false");
     if (bp.changes)
     {
       psm_set_alpha(&pixel_shader_manager);
@@ -311,7 +310,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
         g_texture_cache->CopyRenderTargetToTexture(
             destAddr, PE_copy.tp_realFormat(), copy_width, copy_height, destStride, is_depth_copy,
             srcRect, PE_copy.intensity_fmt && PE_copy.auto_conv, PE_copy.half_scale, 1.0f,
-            s_gammaLUT[u32(PE_copy.gamma.Value())], bpmem.triggerEFBCopy.clamp_top,
+            s_gammaLUT[u32(PE_copy.gamma)], bpmem.triggerEFBCopy.clamp_top,
             bpmem.triggerEFBCopy.clamp_bottom, bpmem.copyfilter.GetCoefficients());
       }
       else
@@ -340,9 +339,8 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
         bool is_depth_copy = bpmem.zcontrol.pixel_format == PixelFormat::Z24;
         g_texture_cache->CopyRenderTargetToTexture(
             destAddr, EFBCopyFormat::XFB, copy_width, height, destStride, is_depth_copy, srcRect,
-            false, false, yScale, s_gammaLUT[u32(PE_copy.gamma.Value())],
-            bpmem.triggerEFBCopy.clamp_top, bpmem.triggerEFBCopy.clamp_bottom,
-            bpmem.copyfilter.GetCoefficients());
+            false, false, yScale, s_gammaLUT[u32(PE_copy.gamma)], bpmem.triggerEFBCopy.clamp_top,
+            bpmem.triggerEFBCopy.clamp_bottom, bpmem.copyfilter.GetCoefficients());
 
         // The frame's draws end. A picture from the top-left corner, as tall as drawn, whose
         // motion the clear after clears (with the colour, alpha forced where the format has
@@ -437,10 +435,8 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
 
     // The copy below will always be in bounds as tmem is bigger than the maximum address a TLUT can
     // be loaded to.
-    static constexpr u32 MAX_LOADABLE_TMEM_ADDR =
-        (1 << bpmem.tmem_config.tlut_dest.tmem_addr.NumBits()) << 9;
-    static constexpr u32 MAX_TMEM_LINE_COUNT =
-        (1 << bpmem.tmem_config.tlut_dest.tmem_line_count.NumBits()) * TMEM_LINE_SIZE;
+    static constexpr u32 MAX_LOADABLE_TMEM_ADDR = (1 << BPU_TLUT_TMEM_ADDR_BITS) << 9;
+    static constexpr u32 MAX_TMEM_LINE_COUNT = (1 << BPU_TLUT_LINE_COUNT_BITS) * TMEM_LINE_SIZE;
     static_assert(MAX_LOADABLE_TMEM_ADDR + MAX_TMEM_LINE_COUNT < TMEM_SIZE);
 
     auto& memory = system.GetMemory();
@@ -471,11 +467,10 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
       psm_set_fog_color_changed(&pixel_shader_manager);
     return;
   case BPMEM_ALPHACOMPARE:  // Compare Alpha Values
-    PRIM_LOG("alphacmp: ref0=%u, ref1=%u, comp0=%u, comp1=%u, logic=%u",
-             bpmem.alpha_test.ref0.Value(), bpmem.alpha_test.ref1.Value(),
-             static_cast<unsigned>(bpmem.alpha_test.comp0.Value()),
-             static_cast<unsigned>(bpmem.alpha_test.comp1.Value()),
-             static_cast<unsigned>(bpmem.alpha_test.logic.Value()));
+    PRIM_LOG("alphacmp: ref0=%u, ref1=%u, comp0=%u, comp1=%u, logic=%u", bpmem.alpha_test.ref0,
+             bpmem.alpha_test.ref1, static_cast<unsigned>(bpmem.alpha_test.comp0),
+             static_cast<unsigned>(bpmem.alpha_test.comp1),
+             static_cast<unsigned>(bpmem.alpha_test.logic));
     if (bp.changes & 0xFFFF)
       psm_set_alpha(&pixel_shader_manager);
     if (bp.changes)
@@ -485,7 +480,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     }
     return;
   case BPMEM_BIAS:  // BIAS
-    PRIM_LOG("ztex bias=%#x", bpmem.ztex1.bias.Value());
+    PRIM_LOG("ztex bias=%#x", bpmem.ztex1.bias);
     if (bp.changes)
       psm_set_ztexture_bias(&pixel_shader_manager);
     return;
@@ -495,8 +490,8 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
       psm_set_ztexture_type_changed(&pixel_shader_manager);
     if (bp.changes & 12)
       psm_set_ztexture_op_changed(&pixel_shader_manager);
-    PRIM_LOG("ztex op=%u, type=%u", static_cast<unsigned>(bpmem.ztex2.op.Value()),
-             static_cast<unsigned>(bpmem.ztex2.type.Value()));
+    PRIM_LOG("ztex op=%u, type=%u", static_cast<unsigned>(bpmem.ztex2.op),
+             static_cast<unsigned>(bpmem.ztex2.type));
   }
     return;
   // ----------------------------------

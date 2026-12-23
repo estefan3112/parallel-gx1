@@ -112,7 +112,7 @@ static void TransformTexCoordRegular(const TexMtxInfo& texinfo, int coordNum,
                                      const InputVertexData* srcVertex, OutputVertexData* dstVertex)
 {
   Vec3 src;
-  switch (texinfo.sourcerow)
+  switch ((SourceRow)texinfo.sourcerow)
   {
   case SourceRow::Geom:
     src = srcVertex->position;
@@ -128,8 +128,8 @@ static void TransformTexCoordRegular(const TexMtxInfo& texinfo, int coordNum,
     break;
   default:
   {
-    ASSERT(texinfo.sourcerow >= SourceRow::Tex0 && texinfo.sourcerow <= SourceRow::Tex7);
-    u32 texnum = static_cast<u32>(texinfo.sourcerow.Value()) - static_cast<u32>(SourceRow::Tex0);
+    ASSERT(texinfo.sourcerow >= (u32)SourceRow::Tex0 && texinfo.sourcerow <= (u32)SourceRow::Tex7);
+    u32 texnum = texinfo.sourcerow - (u32)SourceRow::Tex0;
     src.x = srcVertex->texCoords[texnum].x;
     src.y = srcVertex->texCoords[texnum].y;
     src.z = 1.0f;
@@ -149,16 +149,16 @@ static void TransformTexCoordRegular(const TexMtxInfo& texinfo, int coordNum,
   const float* mat = &xfmem.posMatrices[srcVertex->texMtx[coordNum] * 4];
   Vec3* dst = &dstVertex->texCoords[coordNum];
 
-  if (texinfo.projection == TexSize::ST)
+  if ((TexSize)texinfo.projection == TexSize::ST)
   {
-    if (texinfo.inputform == TexInputForm::AB11)
+    if ((TexInputForm)texinfo.inputform == TexInputForm::AB11)
       MultiplyVec2Mat24(src, mat, *dst);
     else
       MultiplyVec3Mat24(src, mat, *dst);
   }
   else  // texinfo.projection == TexSize::STQ
   {
-    if (texinfo.inputform == TexInputForm::AB11)
+    if ((TexInputForm)texinfo.inputform == TexInputForm::AB11)
       MultiplyVec2Mat34(src, mat, *dst);
     else
       MultiplyVec3Mat34(src, mat, *dst);
@@ -257,7 +257,7 @@ static float CalculateLightAttn(const LightPointer* light, Vec3* _ldir, const Ve
     break;
   }
   default:
-    PanicAlert("Invalid attnfunc: %u", static_cast<unsigned>(chan.attnfunc.Value()));
+    PanicAlert("Invalid attnfunc: %u", static_cast<unsigned>(chan.attnfunc));
   }
 
   return attn;
@@ -285,7 +285,7 @@ static void LightColor(const Vec3& pos, const Vec3& normal, u8 lightNum, const L
     AddScaledIntegerColor(light->color, attn * difAttn, lightCol);
     break;
   default:
-    PanicAlert("Invalid diffusefunc: %u", static_cast<unsigned>(chan.attnfunc.Value()));
+    PanicAlert("Invalid diffusefunc: %u", static_cast<unsigned>(chan.attnfunc));
   }
 }
 
@@ -311,7 +311,7 @@ static void LightAlpha(const Vec3& pos, const Vec3& normal, u8 lightNum, const L
     lightCol += light->color[0] * attn * difAttn;
     break;
   default:
-    PanicAlert("Invalid diffusefunc: %u", static_cast<unsigned>(chan.attnfunc.Value()));
+    PanicAlert("Invalid diffusefunc: %u", static_cast<unsigned>(chan.attnfunc));
   }
 }
 
@@ -408,7 +408,7 @@ void TransformTexCoord(const InputVertexData* src, OutputVertexData* dst)
   {
     const TexMtxInfo& texinfo = xfmem.texMtxInfo[coordNum];
 
-    switch (texinfo.texgentype)
+    switch ((TexGenType)texinfo.texgentype)
     {
     case TexGenType::Regular:
       TransformTexCoordRegular(texinfo, coordNum, src, dst);
@@ -427,19 +427,19 @@ void TransformTexCoord(const InputVertexData* src, OutputVertexData* dst)
     }
     break;
     case TexGenType::Color0:
-      ASSERT(texinfo.inputform == TexInputForm::AB11);
+      ASSERT((TexInputForm)texinfo.inputform == TexInputForm::AB11);
       dst->texCoords[coordNum].x = (float)dst->color[0][0] / 255.0f;
       dst->texCoords[coordNum].y = (float)dst->color[0][1] / 255.0f;
       dst->texCoords[coordNum].z = 1.0f;
       break;
     case TexGenType::Color1:
-      ASSERT(texinfo.inputform == TexInputForm::AB11);
+      ASSERT((TexInputForm)texinfo.inputform == TexInputForm::AB11);
       dst->texCoords[coordNum].x = (float)dst->color[1][0] / 255.0f;
       dst->texCoords[coordNum].y = (float)dst->color[1][1] / 255.0f;
       dst->texCoords[coordNum].z = 1.0f;
       break;
     default:
-      ERROR_LOG(VIDEO, "Bad tex gen type %u", static_cast<unsigned>(texinfo.texgentype.Value()));
+      ERROR_LOG(VIDEO, "Bad tex gen type %u", static_cast<unsigned>(texinfo.texgentype));
       break;
     }
   }

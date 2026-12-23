@@ -68,8 +68,7 @@ PixelShaderUid GetPixelShaderUid()
     for (unsigned int i = 0; i < uid_data->genMode_numtexgens; ++i)
     {
       // optional perspective divides
-      uid_data->texMtxInfo_n_projection |= static_cast<u32>(xfmem.texMtxInfo[i].projection.Value())
-                                           << i;
+      uid_data->texMtxInfo_n_projection |= static_cast<u32>(xfmem.texMtxInfo[i].projection) << i;
     }
   }
 
@@ -506,8 +505,10 @@ void pc_sample_manual(const struct shader_build* sb, const ShaderHostConfig& hos
       *is_linear, *base_lod, *frac_lod;
   uint32_t then_s, else_s, inner;
 
-#define TM0(field) BuildBitfieldExtract<&SamplerState::TM0::field>(sb, bf, sb_ref(sb, texmode0))
-#define TM1(field) BuildBitfieldExtract<&SamplerState::TM1::field>(sb, bf, sb_ref(sb, texmode1))
+#define TM0(field)                                                                                 \
+  sb_bitfield_extract(sb, bf, false, sb_ref(sb, texmode0), SamplerTM0_##field##_BITS)
+#define TM1(field)                                                                                 \
+  sb_bitfield_extract(sb, bf, false, sb_ref(sb, texmode1), SamplerTM1_##field##_BITS)
 #define NZ(e) sb_bin(sb, RSLC_B_NE, e, sb_u(sb, 0u))
 #define PACK2(c_) sb_swz(sb, sb_idx(sb, sb_ref(sb, s->c->ps[PSU_PACK2]), sb_ref(sb, s->texmap)), c_)
   texmode0 = rslc_b_local(sb->b, "texmode0", sb->u[1], PACK2("z"), false);
@@ -518,7 +519,9 @@ void pc_sample_manual(const struct shader_build* sb, const ShaderHostConfig& hos
   mipmap_linear = rslc_b_local(sb->b, "mipmap_linear", sb->bl, NZ(TM0(mipmap_filter)), false);
   min_linear = rslc_b_local(sb->b, "min_linear", sb->bl, NZ(TM0(min_filter)), false);
   diag_lod = rslc_b_local(sb->b, "diag_lod", sb->bl, NZ(TM0(diag_lod)), false);
-  lod_bias = rslc_b_local(sb->b, "lod_bias", sb->i[1], TM0(lod_bias), false);
+  lod_bias = rslc_b_local(
+      sb->b, "lod_bias", sb->i[1],
+      sb_bitfield_extract(sb, bf, true, sb_ref(sb, texmode0), SamplerTM0_lod_bias_BITS), false);
   // uint max_aniso = TODO;
   rslc_b_local(sb->b, "lod_clamp", sb->bl, NZ(TM0(lod_clamp)), false);
   min_lod = rslc_b_local(sb->b, "min_lod", sb->i[1], sb_con(sb, sb->i[1], 1, TM1(min_lod)),
@@ -980,14 +983,14 @@ void BuildPixelShaderCommonHeader(const struct shader_build* sb,
           sb->b, "texmode0", sb->u[1],
           sb_swz(sb, sb_idx(sb, sb_ref(sb, c->ps[PSU_PACK2]), sb_ref(sb, s.texmap)), "z"),
           false);
-      lod_bias = rslc_b_local(
-          sb->b, "lod_bias", sb->f[1],
-          sb_bin(sb, RSLC_B_DIV,
-                 sb_con(sb, sb->f[1], 1,
-                        BuildBitfieldExtract<&SamplerState::TM0::lod_bias>(
-                            sb, bitfield, sb_ref(sb, texmode0))),
-                 sb_f(sb, 256.0)),
-          false);
+      lod_bias =
+          rslc_b_local(sb->b, "lod_bias", sb->f[1],
+                       sb_bin(sb, RSLC_B_DIV,
+                              sb_con(sb, sb->f[1], 1,
+                                     sb_bitfield_extract(sb, bitfield, true, sb_ref(sb, texmode0),
+                                                         SamplerTM0_lod_bias_BITS)),
+                              sb_f(sb, 256.0)),
+                       false);
       e = sb_call(sb, "texture", 3, sb_ref(sb, s.tex), sb_ref(sb, coords), sb_ref(sb, lod_bias));
     }
     else
@@ -1373,8 +1376,8 @@ bool pb_stage(struct ps_build* p, int n)
         return false;
       sb_set(sb, pb_r(p, p->alphabump),
              sb_bin(sb, RSLC_B_BAND,
-                    sb_bin(sb, RSLC_B_SHL, pb_swz(p, iindtex, sel[u32(tevind.bs.Value())]),
-                           sb_i(sb, shift[u32(tevind.fmt.Value())])),
+                    sb_bin(sb, RSLC_B_SHL, pb_swz(p, iindtex, sel[u32(tevind.bs)]),
+                           sb_i(sb, shift[u32(tevind.fmt)])),
                     sb_i(sb, 248)));
     }
 
@@ -1388,25 +1391,24 @@ bool pb_stage(struct ps_build* p, int n)
       struct rslc_var* crd;
       if (!iindtex)
         return false;
-      crd = rslc_b_local(sb->b, names_iindtevcrd[n], sb->i[3],
-                         sb_bin(sb, RSLC_B_SHR, pb_r(p, iindtex),
-                                sb_i(sb, fmt_shift[u32(tevind.fmt.Value())])),
-                         false);
+      crd = rslc_b_local(
+          sb->b, names_iindtevcrd[n], sb->i[3],
+          sb_bin(sb, RSLC_B_SHR, pb_r(p, iindtex), sb_i(sb, fmt_shift[u32(tevind.fmt)])), false);
       if (tevind.bias != IndTexBias::None)
       {
-        const unsigned bn = bias_n[u32(tevind.bias.Value())];
+        const unsigned bn = bias_n[u32(tevind.bias)];
         const int add = tevind.fmt == IndTexFormat::ITF_8 ? -128 : 1;
         uint32_t e;
         if (bn == 1)
           e = sb_con(sb, sb->i[1], 1, pb_int(sb, add));
         else
           e = pb_ivec(sb, bn, add);
-        sb_op_set(sb, RSLC_B_ADD, pb_swz(p, crd, bias_field[u32(tevind.bias.Value())]), e);
+        sb_op_set(sb, RSLC_B_ADD, pb_swz(p, crd, bias_field[u32(tevind.bias)]), e);
       }
 
       // Multiplied by 2 because each matrix has two rows.
       // Note also that the 4th column of the matrix contains the scale factor.
-      const u32 mtxidx = 2 * (static_cast<u32>(tevind.matrix_index.Value()) - 1);
+      const u32 mtxidx = 2 * (static_cast<u32>(tevind.matrix_index) - 1);
 
       // multiply by offset matrix and scale - calculations are likely to overflow badly,
       // yet it works out since we only care about the lower 23 bits (+1 sign bit) of the result

@@ -136,7 +136,7 @@ bool JitArm64::HandleFault(uintptr_t access_address, SContext* ctx)
                   "PC %#018" PRIx64 ", access address %#018" PRIx64 ", memory base %#018" PRIx64
                   ", MSR.DR %u, mem_ptr %p, pbase %p, lbase %p",
                   static_cast<u64>(ctx->CTX_PC), static_cast<u64>(access_address),
-                  static_cast<u64>(memory_base), static_cast<unsigned>(m_ppc_state.msr.DR.Value()),
+                  static_cast<u64>(memory_base), static_cast<unsigned>(m_ppc_state.msr.DR),
                   static_cast<const void*>(m_ppc_state.mem_ptr),
                   static_cast<const void*>(memory.physical_base),
                   static_cast<const void*>(memory.logical_base));
@@ -481,8 +481,8 @@ void JitArm64::MSRUpdated(u32 msr)
   common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, MEM_REG, PPC_REG, PPCSTATE_OFF(mem_ptr));
 
   // Update feature_flags
-  static_assert(UReg_MSR{}.DR.StartBit() == 4);
-  static_assert(UReg_MSR{}.IR.StartBit() == 5);
+  static_assert(MSR_DR_SHIFT == 4);
+  static_assert(MSR_IR_SHIFT == 5);
   static_assert(FEATURE_FLAG_MSR_DR == 1 << 0);
   static_assert(FEATURE_FLAG_MSR_IR == 1 << 1);
   const u32 other_feature_flags = m_ppc_state.feature_flags & ~0x3;
@@ -529,13 +529,13 @@ void JitArm64::MSRUpdated(ARM64Reg msr)
   common_arm64_movp2r(&m_code.emit, XA,
                       jo.fastmem ? memory.physical_base : memory.physical_page_mappings_base);
   common_arm64_tst_imm(&m_code.emit, msr,
-                       common_arm64_logical_imm(1ULL << UReg_MSR{}.DR.StartBit(), ARM64_GPR_B32));
+                       common_arm64_logical_imm(1ULL << MSR_DR_SHIFT, ARM64_GPR_B32));
   common_arm64_csel(&m_code.emit, MEM_REG, MEM_REG, XA, CCFlags::CC_NEQ);
   common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, MEM_REG, PPC_REG, PPCSTATE_OFF(mem_ptr));
 
   // Update feature_flags
-  static_assert(UReg_MSR{}.DR.StartBit() == 4);
-  static_assert(UReg_MSR{}.IR.StartBit() == 5);
+  static_assert(MSR_DR_SHIFT == 4);
+  static_assert(MSR_IR_SHIFT == 5);
   static_assert(FEATURE_FLAG_MSR_DR == 1 << 0);
   static_assert(FEATURE_FLAG_MSR_IR == 1 << 1);
   const u32 other_feature_flags = m_ppc_state.feature_flags & ~0x3;
@@ -549,7 +549,7 @@ void JitArm64::MSRUpdated(ARM64Reg msr)
   common_arm64_mov(&m_code.emit, WA, msr);
   gpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);
   fpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);
-  arm64_fixup_branch_t dr_unset = common_arm64_tbz(&m_code.emit, WA, u8(UReg_MSR{}.DR.StartBit()));
+  arm64_fixup_branch_t dr_unset = common_arm64_tbz(&m_code.emit, WA, u8(MSR_DR_SHIFT));
   static_assert(PPCSTATE_OFF(pagetable_update_pending) < 0x1000);
   common_arm64_ldrb(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG,
                     PPCSTATE_OFF(pagetable_update_pending));

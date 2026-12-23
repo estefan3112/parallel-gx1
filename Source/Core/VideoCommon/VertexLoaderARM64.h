@@ -10,9 +10,9 @@
 #include "Common/ObjectPool.h"
 #include "VideoCommon/VertexLoaderBase.h"
 
-enum class VertexComponentFormat;
-enum class ComponentFormat;
-enum class ColorFormat;
+enum class VertexComponentFormat : u32;
+enum class ComponentFormat : u32;
+enum class ColorFormat : u32;
 enum class CPArray : u8;
 
 class VertexLoaderARM64 : public VertexLoaderBase

@@ -46,7 +46,7 @@ GXPipelineUid ApplyDriverBugs(const GXPipelineUid& in)
     if (blend.LogicOpApproximationWantsShaderHelp())
     {
       ps->emulate_logic_op_with_blend = true;
-      ps->logic_op_mode = static_cast<u32>(blend.logic_mode.Value());
+      ps->logic_op_mode = static_cast<u32>(blend.logic_mode);
     }
     blend.ApproximateLogicOpWithBlending();
   }
@@ -88,7 +88,7 @@ GXPipelineUid ApplyDriverBugs(const GXPipelineUid& in)
       if (blend.logic_op_enable)
       {
         ps->logic_op_enable = true;
-        ps->logic_op_mode = static_cast<u32>(blend.logic_mode.Value());
+        ps->logic_op_mode = static_cast<u32>(blend.logic_mode);
         blend.logic_op_enable = false;
       }
       if (blend.blend_enable)

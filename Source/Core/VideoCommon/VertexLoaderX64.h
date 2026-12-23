@@ -8,9 +8,9 @@
 #include "Common/x64Emitter.h"
 #include "VideoCommon/VertexLoaderBase.h"
 
-enum class VertexComponentFormat;
-enum class ComponentFormat;
-enum class ColorFormat;
+enum class VertexComponentFormat : u32;
+enum class ComponentFormat : u32;
+enum class ColorFormat : u32;
 enum class CPArray : u8;
 
 class VertexLoaderX64 : public VertexLoaderBase

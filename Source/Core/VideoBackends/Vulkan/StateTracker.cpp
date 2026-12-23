@@ -448,7 +448,8 @@ void StateTracker::BindDynamicBlend(VkCommandBuffer command_buffer, u32 blend)
     BlendingState state;
     state.hex = blend & VK_DYNAMIC_BLEND_LOGIC_MASK;
     vkCmdSetLogicOpEnableEXT(command_buffer, state.logic_op_enable ? VK_TRUE : VK_FALSE);
-    vkCmdSetLogicOpEXT(command_buffer, VKPipeline::GetVulkanLogicOp(static_cast<u32>(state.logic_mode.Value())));
+    vkCmdSetLogicOpEXT(command_buffer,
+                       VKPipeline::GetVulkanLogicOp(static_cast<u32>(state.logic_mode)));
   }
   m_dynamic_blend = blend;
   m_dynamic_blend_fence = fence;

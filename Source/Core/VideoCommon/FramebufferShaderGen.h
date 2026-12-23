@@ -6,7 +6,7 @@
 #include "Common/CommonTypes.h"
 
 enum class EFBReinterpretType;
-enum class TextureFormat;
+enum class TextureFormat : u32;
 
 struct shader_build;
 

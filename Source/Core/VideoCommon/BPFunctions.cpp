@@ -377,7 +377,7 @@ void OnPixelFormatChange(FramebufferManager* frame_buffer_manager, PixelFormat p
             static_cast<unsigned>(z_format));
 
   // no need to reinterpret pixel data in these cases
-  if (new_format == old_format || old_format == PixelFormat::INVALID_FMT)
+  if (new_format == old_format || old_format == PIXEL_FORMAT_NONE)
     return;
 
   // Check for pixel format changes

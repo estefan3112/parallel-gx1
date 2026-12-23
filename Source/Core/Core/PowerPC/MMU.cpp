@@ -87,10 +87,17 @@ struct TranslateAddressResult
 
 union EffectiveAddress
 {
-  BitField<0, 12, u32> offset;
-  BitField<12, 16, u32> page_index;
-  BitField<22, 6, u32> API;
-  BitField<28, 4, u32> SR;
+  struct
+  {
+    u32 offset : 12;
+    u32 page_index : 16;
+    u32 SR : 4;
+  };
+  struct
+  {
+    u32 : 22;
+    u32 API : 6;
+  };
 
   u32 Hex = 0;
 
@@ -100,12 +107,15 @@ union EffectiveAddress
 
 union PageMapping
 {
-  // A small priority number wins over a larger priority number.
-  BitField<0, 11, u32> priority;
-  // Whether we're allowed to create a host mapping for this mapping.
-  BitField<11, 1, u32> host_mapping;
-  // The physical address of the page.
-  BitField<12, 20, u32> RPN;
+  struct
+  {
+    // A small priority number wins over a larger priority number.
+    u32 priority : 11;
+    // Whether we're allowed to create a host mapping for this mapping.
+    u32 host_mapping : 1;
+    // The physical address of the page.
+    u32 RPN : 20;
+  };
 
   u32 Hex = 0;
 
@@ -351,8 +361,7 @@ static T mmu_read_from_hardware(mmu_t* mmu, u32 em_address)
 
   bool wi = false;
 
-  if (!never_translate &&
-      (IsOpcodeFlag(flag) ? mmu->ppc_state->msr.IR.Value() : mmu->ppc_state->msr.DR.Value()))
+  if (!never_translate && (IsOpcodeFlag(flag) ? mmu->ppc_state->msr.IR : mmu->ppc_state->msr.DR))
   {
     auto translated_addr = mmu_translate_address<flag>(mmu, em_address);
     if (!translated_addr.Success())

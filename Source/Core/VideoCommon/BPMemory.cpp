@@ -3,6 +3,8 @@
 
 #include "VideoCommon/BPMemory.h"
 
+#include <limits>
+
 #include <bit>
 
 // BP state

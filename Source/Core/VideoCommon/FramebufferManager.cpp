@@ -37,7 +37,7 @@ constexpr size_t MAX_POKE_VERTICES = 32768;
 
 FramebufferManager* g_framebuffer_manager = nullptr;
 
-FramebufferManager::FramebufferManager() : m_prev_efb_format(PixelFormat::INVALID_FMT)
+FramebufferManager::FramebufferManager() : m_prev_efb_format(PIXEL_FORMAT_NONE)
 {
 }
 

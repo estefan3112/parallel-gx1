@@ -15,7 +15,7 @@ namespace VideoCommon
 class TextureDataResource;
 }
 
-enum class TextureFormat;
+enum class TextureFormat : u32;
 
 // Adds the directories under root_directory for game_id to result, which is then sorted and its
 // repeats dropped.

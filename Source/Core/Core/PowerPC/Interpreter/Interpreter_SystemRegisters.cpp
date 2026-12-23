@@ -348,16 +348,16 @@ void interp_mtspr(interpreter_t* interpreter, UGeckoInstruction inst)
     old_hid0.Hex = old_value;
     if (HID0(ppc_state).ICE != old_hid0.ICE)
     {
-      INFO_LOG(POWERPC, "Instruction Cache Enable (HID0.ICE) = %u", HID0(ppc_state).ICE.Value());
+      INFO_LOG(POWERPC, "Instruction Cache Enable (HID0.ICE) = %u", HID0(ppc_state).ICE);
     }
     if (HID0(ppc_state).ILOCK != old_hid0.ILOCK)
     {
-      INFO_LOG(POWERPC, "Instruction Cache Lock (HID0.ILOCK) = %u", HID0(ppc_state).ILOCK.Value());
+      INFO_LOG(POWERPC, "Instruction Cache Lock (HID0.ILOCK) = %u", HID0(ppc_state).ILOCK);
     }
     if (HID0(ppc_state).ICFI)
     {
       HID0(ppc_state).ICFI = 0;
-      INFO_LOG(POWERPC, "Flush Instruction Cache! ICE=%u", HID0(ppc_state).ICE.Value());
+      INFO_LOG(POWERPC, "Flush Instruction Cache! ICE=%u", HID0(ppc_state).ICE);
       // this is rather slow
       // most games do it only once during initialization
       jit_interface_t* const jit_interface = interpreter->system->GetJitInterface();

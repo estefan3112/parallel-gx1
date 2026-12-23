@@ -13,7 +13,6 @@
 #include "AudioCommon/FieldAudio.h"
 
 #include "Common/Align.h"
-#include "Common/BitField.h"
 #include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
@@ -624,10 +623,10 @@ static void dvdi_status_write(Core::System* system, uintptr_t, u32, u32 val)
   dvd_interface_t* const di = &system->GetDVDInterface();
   const UDISR tmp_status_reg(val);
 
-  di->DISR.DEINTMASK = tmp_status_reg.DEINTMASK.Value();
-  di->DISR.TCINTMASK = tmp_status_reg.TCINTMASK.Value();
-  di->DISR.BRKINTMASK = tmp_status_reg.BRKINTMASK.Value();
-  di->DISR.BREAK = tmp_status_reg.BREAK.Value();
+  di->DISR.DEINTMASK = tmp_status_reg.DEINTMASK;
+  di->DISR.TCINTMASK = tmp_status_reg.TCINTMASK;
+  di->DISR.BRKINTMASK = tmp_status_reg.BRKINTMASK;
+  di->DISR.BREAK = tmp_status_reg.BREAK;
 
   if (tmp_status_reg.DEINT)
     di->DISR.DEINT = 0;
@@ -651,7 +650,7 @@ static void dvdi_cover_write(Core::System* system, uintptr_t, u32, u32 val)
   dvd_interface_t* const di = &system->GetDVDInterface();
   const UDICVR tmp_cover_reg(val);
 
-  di->DICVR.CVRINTMASK = tmp_cover_reg.CVRINTMASK.Value();
+  di->DICVR.CVRINTMASK = tmp_cover_reg.CVRINTMASK;
 
   if (tmp_cover_reg.CVRINT)
     di->DICVR.CVRINT = 0;

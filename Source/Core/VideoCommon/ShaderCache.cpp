@@ -968,8 +968,8 @@ static void ApplyUberDriverBugs(GXUberPipelineUid* out)
   if (g_backend_info.bSupportsFramebufferFetch)
   {
     // Always blend in shader
-    const u32 color_update = out->blending_state.color_update.Value();
-    const u32 alpha_update = out->blending_state.alpha_update.Value();
+    const u32 color_update = out->blending_state.color_update;
+    const u32 alpha_update = out->blending_state.alpha_update;
     out->blending_state.hex = 0;
     out->blending_state.color_update = color_update;
     out->blending_state.alpha_update = alpha_update;

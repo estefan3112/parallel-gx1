@@ -435,8 +435,8 @@ ID3D11SamplerState* StateCache::Get(SamplerState state)
 
   static constexpr D3D11_TEXTURE_ADDRESS_MODE address_modes[3] = {
       D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_WRAP, D3D11_TEXTURE_ADDRESS_MIRROR};
-  sampdc.AddressU = address_modes[static_cast<u32>(state.tm0.wrap_u.Value())];
-  sampdc.AddressV = address_modes[static_cast<u32>(state.tm0.wrap_v.Value())];
+  sampdc.AddressU = address_modes[static_cast<u32>(state.tm0.wrap_u)];
+  sampdc.AddressV = address_modes[static_cast<u32>(state.tm0.wrap_v)];
   sampdc.MaxLOD = state.tm1.max_lod / 16.f;
   sampdc.MinLOD = state.tm1.min_lod / 16.f;
   sampdc.MipLODBias = state.tm0.lod_bias / 256.f;
@@ -481,7 +481,7 @@ ID3D11BlendState* StateCache::Get(BlendingState state)
         D3D11_LOGIC_OP_COPY_INVERTED, D3D11_LOGIC_OP_OR_INVERTED,
         D3D11_LOGIC_OP_NAND,          D3D11_LOGIC_OP_SET};
     tdesc.LogicOpEnable = TRUE;
-    tdesc.LogicOp = logic_ops[u32(state.logic_mode.Value())];
+    tdesc.LogicOp = logic_ops[u32(state.logic_mode)];
 
     ComPtr<ID3D11BlendState1> res;
     HRESULT hr = D3D::device1->CreateBlendState1(&desc, &res);
@@ -527,10 +527,10 @@ ID3D11BlendState* StateCache::Get(BlendingState state)
       D3D11_BLEND_DEST_ALPHA,
       D3D11_BLEND_INV_DEST_ALPHA};
 
-  tdesc.SrcBlend = src_factors[u32(state.src_factor.Value())];
-  tdesc.SrcBlendAlpha = src_factors[u32(state.src_factor_alpha.Value())];
-  tdesc.DestBlend = dst_factors[u32(state.dst_factor.Value())];
-  tdesc.DestBlendAlpha = dst_factors[u32(state.dst_factor_alpha.Value())];
+  tdesc.SrcBlend = src_factors[u32(state.src_factor)];
+  tdesc.SrcBlendAlpha = src_factors[u32(state.src_factor_alpha)];
+  tdesc.DestBlend = dst_factors[u32(state.dst_factor)];
+  tdesc.DestBlendAlpha = dst_factors[u32(state.dst_factor_alpha)];
   tdesc.BlendOp = state.subtract ? D3D11_BLEND_OP_REV_SUBTRACT : D3D11_BLEND_OP_ADD;
   tdesc.BlendOpAlpha = state.subtract_alpha ? D3D11_BLEND_OP_REV_SUBTRACT : D3D11_BLEND_OP_ADD;
 
@@ -551,7 +551,7 @@ ID3D11RasterizerState* StateCache::Get(RasterizationState state)
 
   D3D11_RASTERIZER_DESC desc = {};
   desc.FillMode = D3D11_FILL_SOLID;
-  desc.CullMode = cull_modes[u32(state.cull_mode.Value())];
+  desc.CullMode = cull_modes[u32(state.cull_mode)];
   desc.ScissorEnable = TRUE;
 
   ComPtr<ID3D11RasterizerState> res;
@@ -587,7 +587,7 @@ ID3D11DepthStencilState* StateCache::Get(DepthState state)
     depthdc.DepthEnable = TRUE;
     depthdc.DepthWriteMask =
         state.update_enable ? D3D11_DEPTH_WRITE_MASK_ALL : D3D11_DEPTH_WRITE_MASK_ZERO;
-    depthdc.DepthFunc = d3dCmpFuncs[u32(state.func.Value())];
+    depthdc.DepthFunc = d3dCmpFuncs[u32(state.func)];
   }
   else
   {

@@ -6,7 +6,6 @@
 // X.h defines None to be 0, which causes problems with some of the enums
 #undef None
 
-#include "Common/BitField.h"
 #include "Common/CommonTypes.h"
 #include "VideoCommon/CPMemory.h"
 
@@ -156,14 +155,17 @@ enum
 
 union LitChannel
 {
-  BitField<0, 1, MatSource> matsource;
-  BitField<1, 1, bool, u32> enablelighting;
-  BitField<2, 4, u32> lightMask0_3;
-  BitField<6, 1, AmbSource> ambsource;
-  BitField<7, 2, DiffuseFunc> diffusefunc;
-  BitField<9, 2, AttenuationFunc> attnfunc;
-  BitField<11, 4, u32> lightMask4_7;
   u32 hex;
+  struct
+  {
+    MatSource matsource : 1;
+    u32 enablelighting : 1;
+    u32 lightMask0_3 : 4;
+    AmbSource ambsource : 1;
+    DiffuseFunc diffusefunc : 2;
+    AttenuationFunc attnfunc : 2;
+    u32 lightMask4_7 : 4;
+  };
 
   unsigned int GetFullLightMask() const
   {
@@ -173,57 +175,78 @@ union LitChannel
 
 union ClipDisable
 {
-  BitField<0, 1, bool, u32> disable_clipping_detection;
-  BitField<1, 1, bool, u32> disable_trivial_rejection;
-  BitField<2, 1, bool, u32> disable_cpoly_clipping_acceleration;
   u32 hex;
+  struct
+  {
+    u32 disable_clipping_detection : 1;
+    u32 disable_trivial_rejection : 1;
+    u32 disable_cpoly_clipping_acceleration : 1;
+  };
 };
 
 union INVTXSPEC
 {
-  BitField<0, 2, u32> numcolors;
-  BitField<2, 2, NormalCount> numnormals;
-  BitField<4, 4, u32> numtextures;
   u32 hex;
+  struct
+  {
+    u32 numcolors : 2;
+    NormalCount numnormals : 2;
+    u32 numtextures : 4;
+  };
 };
 
 union TexMtxInfo
 {
-  BitField<0, 1, u32> unknown;
-  BitField<1, 1, TexSize, u32> projection;
-  BitField<2, 1, TexInputForm, u32> inputform;
-  BitField<3, 1, u32> unknown2;
-  BitField<4, 3, TexGenType, u32> texgentype;
-  BitField<7, 5, SourceRow, u32> sourcerow;
-  BitField<12, 3, u32> embosssourceshift;  // what generated texcoord to use
-  BitField<15, 3, u32> embosslightshift;   // light index that is used
   u32 hex;
+  struct
+  {
+    u32 unknown : 1;
+    u32 projection : 1;
+    u32 inputform : 1;
+    u32 unknown2 : 1;
+    u32 texgentype : 3;
+    u32 sourcerow : 5;
+    u32 embosssourceshift : 3;  // what generated texcoord to use
+    u32 embosslightshift : 3;   // light index that is used
+  };
 };
 
 union PostMtxInfo
 {
-  BitField<0, 6, u32> index;            // base row of dual transform matrix
-  BitField<6, 2, u32> unused;           //
-  BitField<8, 1, bool, u32> normalize;  // normalize before send operation
   u32 hex;
+  struct
+  {
+    u32 index : 6;      // base row of dual transform matrix
+    u32 unused : 2;     //
+    u32 normalize : 1;  // normalize before send operation
+  };
 };
 
 union NumColorChannel
 {
-  BitField<0, 2, u32> numColorChans;
   u32 hex;
+  struct
+  {
+    u32 numColorChans : 2;
+  };
 };
 
 union NumTexGen
 {
-  BitField<0, 4, u32> numTexGens;
   u32 hex;
+  struct
+  {
+    u32 numTexGens : 4;
+  };
 };
 
 union DualTexInfo
 {
-  BitField<0, 1, bool, u32> enabled;
   u32 hex;
+  struct
+  {
+    u32 enabled : 1;
+  };
 };
 
 struct Light
@@ -311,3 +334,20 @@ extern XFMemory xfmem;
 void LoadXFReg(u16 base_address, u8 transfer_size, const u8* data);
 void LoadIndexedXF(CPArray array, u32 index, u16 address, u8 size);
 void PreprocessIndexedXF(CPArray array, u32 index, u16 address, u8 size);
+
+// First bit and width of the fields the generated shaders read
+#define LitChannel_matsource_BITS 0, 1
+#define LitChannel_enablelighting_BITS 1, 1
+#define LitChannel_lightMask0_3_BITS 2, 4
+#define LitChannel_ambsource_BITS 6, 1
+#define LitChannel_diffusefunc_BITS 7, 2
+#define LitChannel_attnfunc_BITS 9, 2
+#define LitChannel_lightMask4_7_BITS 11, 4
+#define PostMtxInfo_index_BITS 0, 6
+#define PostMtxInfo_normalize_BITS 8, 1
+#define TexMtxInfo_projection_BITS 1, 1
+#define TexMtxInfo_inputform_BITS 2, 1
+#define TexMtxInfo_texgentype_BITS 4, 3
+#define TexMtxInfo_sourcerow_BITS 7, 5
+#define TexMtxInfo_embosssourceshift_BITS 12, 3
+#define TexMtxInfo_embosslightshift_BITS 15, 3

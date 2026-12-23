@@ -15,7 +15,7 @@ enum
 };
 alignas(16) extern u8 s_tex_mem[TMEM_SIZE];
 
-enum class TextureFormat
+enum class TextureFormat : u32
 {
   // These values represent texture format in GX registers.
   I4 = 0x0,
@@ -103,7 +103,7 @@ enum class EFBCopyFormat
   XFB = 0xF,
 };
 
-enum class TLUTFormat
+enum class TLUTFormat : u32
 {
   // These values represent TLUT format in GX registers.
   IA8 = 0x0,

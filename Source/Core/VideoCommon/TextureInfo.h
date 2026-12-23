@@ -9,8 +9,8 @@
 #include "Common/CommonTypes.h"
 #include "VideoCommon/TexBytes.h"
 
-enum class TextureFormat;
-enum class TLUTFormat;
+enum class TextureFormat : u32;
+enum class TLUTFormat : u32;
 
 class TextureInfo final
 {

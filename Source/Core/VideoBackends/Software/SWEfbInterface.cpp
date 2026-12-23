@@ -54,7 +54,7 @@ static void SetPixelAlphaOnly(u32 offset, u8 a)
   break;
   default:
     ERROR_LOG(VIDEO, "Unsupported pixel format: %u",
-              static_cast<unsigned>(bpmem.zcontrol.pixel_format.Value()));
+              static_cast<unsigned>(bpmem.zcontrol.pixel_format));
     break;
   }
 }
@@ -96,7 +96,7 @@ static void SetPixelColorOnly(u32 offset, u8* rgb)
   break;
   default:
     ERROR_LOG(VIDEO, "Unsupported pixel format: %u",
-              static_cast<unsigned>(bpmem.zcontrol.pixel_format.Value()));
+              static_cast<unsigned>(bpmem.zcontrol.pixel_format));
     break;
   }
 }
@@ -139,7 +139,7 @@ static void SetPixelAlphaColor(u32 offset, u8* color)
   break;
   default:
     ERROR_LOG(VIDEO, "Unsupported pixel format: %u",
-              static_cast<unsigned>(bpmem.zcontrol.pixel_format.Value()));
+              static_cast<unsigned>(bpmem.zcontrol.pixel_format));
     break;
   }
 }
@@ -167,7 +167,7 @@ static u32 GetPixelColor(u32 offset)
 
   default:
     ERROR_LOG(VIDEO, "Unsupported pixel format: %u",
-              static_cast<unsigned>(bpmem.zcontrol.pixel_format.Value()));
+              static_cast<unsigned>(bpmem.zcontrol.pixel_format));
     return 0;
   }
 }
@@ -197,7 +197,7 @@ static void SetPixelDepth(u32 offset, u32 depth)
   break;
   default:
     ERROR_LOG(VIDEO, "Unsupported pixel format: %u",
-              static_cast<unsigned>(bpmem.zcontrol.pixel_format.Value()));
+              static_cast<unsigned>(bpmem.zcontrol.pixel_format));
     break;
   }
 }
@@ -223,7 +223,7 @@ static u32 GetPixelDepth(u32 offset)
   break;
   default:
     ERROR_LOG(VIDEO, "Unsupported pixel format: %u",
-              static_cast<unsigned>(bpmem.zcontrol.pixel_format.Value()));
+              static_cast<unsigned>(bpmem.zcontrol.pixel_format));
     break;
   }
 
@@ -701,7 +701,7 @@ bool ZCompare(u16 x, u16 y, u32 z)
     break;
   default:
     pass = false;
-    ERROR_LOG(VIDEO, "Bad Z compare mode %u", static_cast<unsigned>(bpmem.zmode.func.Value()));
+    ERROR_LOG(VIDEO, "Bad Z compare mode %u", static_cast<unsigned>(bpmem.zmode.func));
     break;
   }
 

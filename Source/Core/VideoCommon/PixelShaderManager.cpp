@@ -148,7 +148,7 @@ void psm_set_constants(pixel_shader_manager_t* psm)
     for (i = 0; i < 4; i++)
       psm->constants.pack1[i][3] = 0;
 
-    for (i = 0; i < (bpmem.genMode.numtevstages + 1); ++i)
+    for (i = 0; i < (bpmem.genMode.numtevstages + 1u); ++i)
     {
       const u32 stage = bpmem.tevind[i].bt;
 
@@ -338,9 +338,9 @@ void psm_set_ind_matrix_changed(pixel_shader_manager_t* psm, int matrixidx)
   psm->dirty = true;
 
   PRIM_LOG("indmtx%d: scale=%u, mat=(%d %d %d; %d %d %d)", matrixidx, (unsigned)scale,
-           bpmem.indmtx[matrixidx].col0.ma.Value(), bpmem.indmtx[matrixidx].col1.mc.Value(),
-           bpmem.indmtx[matrixidx].col2.me.Value(), bpmem.indmtx[matrixidx].col0.mb.Value(),
-           bpmem.indmtx[matrixidx].col1.md.Value(), bpmem.indmtx[matrixidx].col2.mf.Value());
+           bpmem.indmtx[matrixidx].col0.ma, bpmem.indmtx[matrixidx].col1.mc,
+           bpmem.indmtx[matrixidx].col2.me, bpmem.indmtx[matrixidx].col0.mb,
+           bpmem.indmtx[matrixidx].col1.md, bpmem.indmtx[matrixidx].col2.mf);
 }
 
 void psm_set_ztexture_type_changed(pixel_shader_manager_t* psm)
@@ -366,7 +366,7 @@ void psm_set_ztexture_type_changed(pixel_shader_manager_t* psm)
     psm->constants.zbias[0][3] = 0;
     break;
   default:
-    PanicAlert("Invalid ztex format %u", (unsigned)(bpmem.ztex2.type.Value()));
+    PanicAlert("Invalid ztex format %u", (unsigned)(bpmem.ztex2.type));
     break;
   }
   psm->dirty = true;

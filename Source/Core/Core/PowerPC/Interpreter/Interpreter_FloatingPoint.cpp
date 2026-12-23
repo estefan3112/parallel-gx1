@@ -242,7 +242,7 @@ void interp_fcmpu(interpreter_t* interpreter, UGeckoInstruction inst)
 void interp_fctiwx(interpreter_t* interpreter, UGeckoInstruction inst)
 {
   PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
-  ConvertToInteger(ppc_state, inst, static_cast<RoundingMode>(ppc_state.fpscr.RN.Value()));
+  ConvertToInteger(ppc_state, inst, static_cast<RoundingMode>(ppc_state.fpscr.RN));
 }
 
 void interp_fctiwzx(interpreter_t* interpreter, UGeckoInstruction inst)

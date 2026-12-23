@@ -489,9 +489,9 @@ void VertexLoaderX64::GenerateVertexLoader()
   }
 
   u32 texmatidx_ofs[8];
-  for (size_t i = 0; i < m_VtxDesc.low.TexMatIdx.Size(); i++)
+  for (size_t i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
-    if (m_VtxDesc.low.TexMatIdx[i])
+    if (VtxDescTexMatIdx(m_VtxDesc, i))
       texmatidx_ofs[i] = m_src_ofs++;
   }
 
@@ -503,7 +503,7 @@ void VertexLoaderX64::GenerateVertexLoader()
   if (m_VtxDesc.low.Normal != VertexComponentFormat::NotPresent)
   {
     static constexpr u8 SCALE_MAP[8] = {7, 6, 15, 14, 0, 0, 0, 0};  // by ComponentFormat
-    const u8 scaling_exponent = SCALE_MAP[u32(m_VtxAttr.g0.NormalFormat.Value())];
+    const u8 scaling_exponent = SCALE_MAP[u32(m_VtxAttr.g0.NormalFormat)];
 
     // Normal
     data = GetVertexAddr(CPArray::Normal, m_VtxDesc.low.Normal);
@@ -543,12 +543,12 @@ void VertexLoaderX64::GenerateVertexLoader()
     }
   }
 
-  for (u8 i = 0; i < m_VtxDesc.low.Color.Size(); i++)
+  for (u8 i = 0; i < VTX_DESC_COLORS; i++)
   {
-    if (m_VtxDesc.low.Color[i] != VertexComponentFormat::NotPresent)
+    if (VtxDescColor(m_VtxDesc, i) != VertexComponentFormat::NotPresent)
     {
-      data = GetVertexAddr(CPArray::Color0 + i, m_VtxDesc.low.Color[i]);
-      ReadColor(data, m_VtxDesc.low.Color[i], m_VtxAttr.GetColorFormat(i));
+      data = GetVertexAddr(CPArray::Color0 + i, VtxDescColor(m_VtxDesc, i));
+      ReadColor(data, VtxDescColor(m_VtxDesc, i), m_VtxAttr.GetColorFormat(i));
       m_native_vtx_decl.colors[i].components = 4;
       m_native_vtx_decl.colors[i].enable = true;
       m_native_vtx_decl.colors[i].offset = m_dst_ofs;
@@ -558,25 +558,25 @@ void VertexLoaderX64::GenerateVertexLoader()
     }
   }
 
-  for (u8 i = 0; i < m_VtxDesc.high.TexCoord.Size(); i++)
+  for (u8 i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
     int elements = m_VtxAttr.GetTexElements(i) == TexComponentCount::ST ? 2 : 1;
-    if (m_VtxDesc.high.TexCoord[i] != VertexComponentFormat::NotPresent)
+    if (VtxDescTexCoord(m_VtxDesc, i) != VertexComponentFormat::NotPresent)
     {
-      data = GetVertexAddr(CPArray::TexCoord0 + i, m_VtxDesc.high.TexCoord[i]);
+      data = GetVertexAddr(CPArray::TexCoord0 + i, VtxDescTexCoord(m_VtxDesc, i));
       u8 scaling_exponent = m_VtxAttr.GetTexFrac(i);
-      ReadVertex(data, m_VtxDesc.high.TexCoord[i], m_VtxAttr.GetTexFormat(i), elements,
-                 m_VtxDesc.low.TexMatIdx[i] ? 2 : elements, m_VtxAttr.g0.ByteDequant,
+      ReadVertex(data, VtxDescTexCoord(m_VtxDesc, i), m_VtxAttr.GetTexFormat(i), elements,
+                 VtxDescTexMatIdx(m_VtxDesc, i) ? 2 : elements, m_VtxAttr.g0.ByteDequant,
                  scaling_exponent, &m_native_vtx_decl.texcoords[i]);
     }
-    if (m_VtxDesc.low.TexMatIdx[i])
+    if (VtxDescTexMatIdx(m_VtxDesc, i))
     {
       m_native_vtx_decl.texcoords[i].components = 3;
       m_native_vtx_decl.texcoords[i].enable = true;
       m_native_vtx_decl.texcoords[i].type = ComponentFormat::Float;
       m_native_vtx_decl.texcoords[i].integer = false;
       common_x64_movzx(&m_code.emit, 64, 8, scratch1, common_x64_mdisp(src_reg, texmatidx_ofs[i]));
-      if (m_VtxDesc.high.TexCoord[i] != VertexComponentFormat::NotPresent)
+      if (VtxDescTexCoord(m_VtxDesc, i) != VertexComponentFormat::NotPresent)
       {
         common_x64_cvtsi2ss(&m_code.emit, XMM0, common_x64_r(scratch1));
         common_x64_movss_mr(&m_code.emit, common_x64_mdisp(dst_reg, m_dst_ofs), XMM0);

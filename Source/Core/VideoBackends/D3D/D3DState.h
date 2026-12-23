@@ -11,7 +11,6 @@
 #include <retro_atomic.h>
 
 #include "Common/AtomicMap.h"
-#include "Common/BitField.h"
 #include "Common/CommonTypes.h"
 #include "VideoBackends/D3D/D3DBase.h"
 #include "VideoCommon/Constants.h"

@@ -20,9 +20,9 @@ void RasterizationState::Generate(const BPMemory& bp, PrimitiveType primitive_ty
 
 void DepthState::Generate(const BPMemory& bp)
 {
-  test_enable = bp.zmode.test_enable.Value();
-  update_enable = bp.zmode.update_enable.Value();
-  func = bp.zmode.func.Value();
+  test_enable = bp.zmode.test_enable;
+  update_enable = bp.zmode.update_enable;
+  func = bp.zmode.func;
 }
 
 static bool IsDualSrc(SrcBlendFactor factor)
@@ -230,7 +230,7 @@ void BlendingState::ApproximateLogicOpWithBlending()
 
   logic_op_enable = false;
   use_dual_src = false;
-  const LogicOpApproximation& approximation = approximations[static_cast<u32>(logic_mode.Value())];
+  const LogicOpApproximation& approximation = approximations[static_cast<u32>(logic_mode)];
   if (approximation.blend_enable)
   {
     blend_enable = true;
@@ -244,7 +244,7 @@ void BlendingState::ApproximateLogicOpWithBlending()
 
 bool BlendingState::LogicOpApproximationIsExact()
 {
-  switch (logic_mode.Value())
+  switch (logic_mode)
   {
   case LogicOp::Clear:
   case LogicOp::Set:
@@ -260,7 +260,7 @@ bool BlendingState::LogicOpApproximationIsExact()
 
 bool BlendingState::LogicOpApproximationWantsShaderHelp()
 {
-  switch (logic_mode.Value())
+  switch (logic_mode)
   {
   case LogicOp::Clear:
   case LogicOp::Set:
@@ -296,8 +296,8 @@ void SamplerState::Generate(const BPMemory& bp, u32 index)
   else
   {
     // NOTE: When comparing, max is checked first, then min; if max is less than min, max wins
-    tm1.max_lod = bp_tm1.max_lod.Value();
-    tm1.min_lod = std::min(tm1.max_lod.Value(), bp_tm1.min_lod.Value());
+    tm1.max_lod = bp_tm1.max_lod;
+    tm1.min_lod = std::min(tm1.max_lod, bp_tm1.min_lod);
     tm0.lod_bias = bp_tm0.lod_bias * (256 / 32);
   }
 

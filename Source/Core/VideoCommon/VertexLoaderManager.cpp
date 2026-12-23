@@ -179,9 +179,9 @@ void UpdateVertexArrayPointers()
       cached_arraybases[u8(CPArray::Normal)] = base_pointer;
   }
 
-  for (u8 i = 0; i < g_main_cp_state.vtx_desc.low.Color.Size(); i++)
+  for (u8 i = 0; i < VTX_DESC_COLORS; i++)
   {
-    if (IsIndexed(g_main_cp_state.vtx_desc.low.Color[i]))
+    if (IsIndexed(VtxDescColor(g_main_cp_state.vtx_desc, i)))
     {
       u8* const base_pointer = mem_get_pointer_for_range(
           &memory, g_main_cp_state.array_bases[u8(CPArray::Color0 + i)], sizeof(u32));
@@ -190,9 +190,9 @@ void UpdateVertexArrayPointers()
     }
   }
 
-  for (u8 i = 0; i < g_main_cp_state.vtx_desc.high.TexCoord.Size(); i++)
+  for (u8 i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
-    if (IsIndexed(g_main_cp_state.vtx_desc.high.TexCoord[i]))
+    if (IsIndexed(VtxDescTexCoord(g_main_cp_state.vtx_desc, i)))
     {
       u8* const base_pointer = mem_get_pointer_for_range(
           &memory, g_main_cp_state.array_bases[u8(CPArray::TexCoord0 + i)], sizeof(u32));
@@ -326,13 +326,13 @@ static void CheckCPConfiguration(int vtx_attr_group)
 {
   // Validate that the XF input configuration matches the CP configuration
   u32 num_cp_colors = 0;
-  for (u32 i = 0; i < 2; i++)
-    num_cp_colors += g_main_cp_state.vtx_desc.low.Color[i] != VertexComponentFormat::NotPresent;
+  for (u32 i = 0; i < VTX_DESC_COLORS; i++)
+    num_cp_colors += VtxDescColor(g_main_cp_state.vtx_desc, i) != VertexComponentFormat::NotPresent;
   u32 num_cp_tex_coords = 0;
-  for (u32 i = 0; i < 8; i++)
+  for (u32 i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
     num_cp_tex_coords +=
-        g_main_cp_state.vtx_desc.high.TexCoord[i] != VertexComponentFormat::NotPresent;
+        VtxDescTexCoord(g_main_cp_state.vtx_desc, i) != VertexComponentFormat::NotPresent;
   }
 
   u32 num_cp_normals;
@@ -371,9 +371,9 @@ static void CheckCPConfiguration(int vtx_attr_group)
     PanicAlert("Mismatched configuration between CP and XF stages - %u/%u colors, %u/%s "
                "normals, %u/%u texture coordinates. Please report on the issue tracker.\n\n"
                "VCD: %08x %08x\nVAT %d: %08x %08x %08x\nXF vertex spec: %08x",
-               num_cp_colors, xfmem.invtxspec.numcolors.Value(), num_cp_normals, xf_normals,
-               num_cp_tex_coords, xfmem.invtxspec.numtextures.Value(),
-               g_main_cp_state.vtx_desc.low.Hex, g_main_cp_state.vtx_desc.high.Hex, vtx_attr_group,
+               num_cp_colors, xfmem.invtxspec.numcolors, num_cp_normals, xf_normals,
+               num_cp_tex_coords, xfmem.invtxspec.numtextures, g_main_cp_state.vtx_desc.low.Hex,
+               g_main_cp_state.vtx_desc.high.Hex, vtx_attr_group,
                g_main_cp_state.vtx_attr[vtx_attr_group].g0.Hex,
                g_main_cp_state.vtx_attr[vtx_attr_group].g1.Hex,
                g_main_cp_state.vtx_attr[vtx_attr_group].g2.Hex, xfmem.invtxspec.hex);
@@ -395,21 +395,20 @@ static void CheckCPConfiguration(int vtx_attr_group)
   if (g_main_cp_state.vtx_attr[vtx_attr_group].g0.PosFormat >= ComponentFormat::InvalidFloat5)
   {
     WARN_LOG(VIDEO, "Invalid position format %u for VAT %d - %08x %08x %08x",
-             static_cast<unsigned>(g_main_cp_state.vtx_attr[vtx_attr_group].g0.PosFormat.Value()),
+             static_cast<unsigned>(g_main_cp_state.vtx_attr[vtx_attr_group].g0.PosFormat),
              vtx_attr_group, g_main_cp_state.vtx_attr[vtx_attr_group].g0.Hex,
              g_main_cp_state.vtx_attr[vtx_attr_group].g1.Hex,
              g_main_cp_state.vtx_attr[vtx_attr_group].g2.Hex);
   }
   if (g_main_cp_state.vtx_attr[vtx_attr_group].g0.NormalFormat >= ComponentFormat::InvalidFloat5)
   {
-    WARN_LOG(
-        VIDEO, "Invalid normal format %u for VAT %d - %08x %08x %08x",
-        static_cast<unsigned>(g_main_cp_state.vtx_attr[vtx_attr_group].g0.NormalFormat.Value()),
-        vtx_attr_group, g_main_cp_state.vtx_attr[vtx_attr_group].g0.Hex,
-        g_main_cp_state.vtx_attr[vtx_attr_group].g1.Hex,
-        g_main_cp_state.vtx_attr[vtx_attr_group].g2.Hex);
+    WARN_LOG(VIDEO, "Invalid normal format %u for VAT %d - %08x %08x %08x",
+             static_cast<unsigned>(g_main_cp_state.vtx_attr[vtx_attr_group].g0.NormalFormat),
+             vtx_attr_group, g_main_cp_state.vtx_attr[vtx_attr_group].g0.Hex,
+             g_main_cp_state.vtx_attr[vtx_attr_group].g1.Hex,
+             g_main_cp_state.vtx_attr[vtx_attr_group].g2.Hex);
   }
-  for (size_t i = 0; i < 8; i++)
+  for (size_t i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
     if (g_main_cp_state.vtx_attr[vtx_attr_group].GetTexFormat(i) >= ComponentFormat::InvalidFloat5)
     {
@@ -421,7 +420,7 @@ static void CheckCPConfiguration(int vtx_attr_group)
           g_main_cp_state.vtx_attr[vtx_attr_group].g2.Hex);
     }
   }
-  for (size_t i = 0; i < 2; i++)
+  for (size_t i = 0; i < VTX_DESC_COLORS; i++)
   {
     if (g_main_cp_state.vtx_attr[vtx_attr_group].GetColorFormat(i) > ColorFormat::RGBA8888)
     {

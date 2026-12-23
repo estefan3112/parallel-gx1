@@ -95,21 +95,24 @@ void ul_lights(const struct shader_build* sb, const struct VertexLightingBuild* 
 {
   struct rslc_var *light_mask, *attnfunc, *diffusefunc, *light_index;
   uint32_t init, body, args[5];
-  light_mask = rslc_b_local(
-      sb->b, "light_mask", sb->u[1],
-      sb_bin(sb, RSLC_B_BOR,
-             BuildBitfieldExtract<&LitChannel::lightMask0_3>(sb, l->bitfield, sb_ref(sb, reg)),
-             sb_bin(sb, RSLC_B_SHL,
-                    BuildBitfieldExtract<&LitChannel::lightMask4_7>(sb, l->bitfield,
-                                                                    sb_ref(sb, reg)),
-                    sb_u(sb, 4u))),
-      false);
+  light_mask =
+      rslc_b_local(sb->b, "light_mask", sb->u[1],
+                   sb_bin(sb, RSLC_B_BOR,
+                          sb_bitfield_extract(sb, l->bitfield, false, sb_ref(sb, reg),
+                                              LitChannel_lightMask0_3_BITS),
+                          sb_bin(sb, RSLC_B_SHL,
+                                 sb_bitfield_extract(sb, l->bitfield, false, sb_ref(sb, reg),
+                                                     LitChannel_lightMask4_7_BITS),
+                                 sb_u(sb, 4u))),
+                   false);
   attnfunc = rslc_b_local(
       sb->b, "attnfunc", sb->u[1],
-      BuildBitfieldExtract<&LitChannel::attnfunc>(sb, l->bitfield, sb_ref(sb, reg)), false);
+      sb_bitfield_extract(sb, l->bitfield, false, sb_ref(sb, reg), LitChannel_attnfunc_BITS),
+      false);
   diffusefunc = rslc_b_local(
       sb->b, "diffusefunc", sb->u[1],
-      BuildBitfieldExtract<&LitChannel::diffusefunc>(sb, l->bitfield, sb_ref(sb, reg)), false);
+      sb_bitfield_extract(sb, l->bitfield, false, sb_ref(sb, reg), LitChannel_diffusefunc_BITS),
+      false);
   init = rslc_b_decl_stmt(sb->b, "light_index", sb->u[1], sb_u(sb, 0u), &light_index);
   rslc_b_begin_block(sb->b);
   args[0] = sb_ref(sb, light_index);
@@ -308,7 +311,8 @@ void BuildVertexLighting(const struct shader_build* sb, const struct VertexLight
       sb->b, "lacc", sb->i[4],
       sb_con(sb, sb->i[4], 4, sb_i(sb, 255), sb_i(sb, 255), sb_i(sb, 255), sb_i(sb, 255)), false);
 
-#define BFE(field, reg) BuildBitfieldExtract<&LitChannel::field>(sb, l->bitfield, sb_ref(sb, reg))
+#define BFE(field, reg)                                                                            \
+  sb_bitfield_extract(sb, l->bitfield, false, sb_ref(sb, reg), LitChannel_##field##_BITS)
   rslc_b_stmt(sb->b, ul_if_set(sb, ul_nonzero(sb, BFE(matsource, colorreg)),
                                sb_swz(sb, sb_ref(sb, mat), "xyz"),
                                ul_round255(sb, 3, ul_pick_color(sb, l, chan, "xyz")), 0));

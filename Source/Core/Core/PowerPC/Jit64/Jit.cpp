@@ -141,7 +141,7 @@ bool Jit64::HandleFault(uintptr_t access_address, SContext* ctx)
                "Jit64 address calculation overflowed! Please report if this happens a lot. "
                "PC %#018" PRIx64 ", access address %#018" PRIx64 ", memory base %#018" PRIx64
                ", MSR.DR %u",
-               (u64)ctx->CTX_PC, (u64)access_address, (u64)memory_base, ppc_state.msr.DR.Value());
+               (u64)ctx->CTX_PC, (u64)access_address, (u64)memory_base, ppc_state.msr.DR);
     }
     // a page the game's page table maps, not mapped on the host yet: mapped now, the access runs
     // again and stays fast
@@ -587,7 +587,7 @@ void Jit64::MSRUpdated(const x64_oparg_t& msr, X64Reg scratch_reg)
 {
   ASSERT(!common_x64_oparg_is_simple_reg_eq(msr, scratch_reg));
 
-  constexpr u32 dr_bit = 1 << UReg_MSR{}.DR.StartBit();
+  constexpr u32 dr_bit = 1 << MSR_DR_SHIFT;
 
   // Update mem_ptr
   auto& memory = m_system.GetMemory();
@@ -609,8 +609,8 @@ void Jit64::MSRUpdated(const x64_oparg_t& msr, X64Reg scratch_reg)
   common_x64_mov(&m_code.emit, 64, PPCSTATE(mem_ptr), common_x64_r(RMEM));
 
   // Update feature_flags
-  static_assert(UReg_MSR{}.DR.StartBit() == 4);
-  static_assert(UReg_MSR{}.IR.StartBit() == 5);
+  static_assert(MSR_DR_SHIFT == 4);
+  static_assert(MSR_IR_SHIFT == 5);
   static_assert(FEATURE_FLAG_MSR_DR == 1 << 0);
   static_assert(FEATURE_FLAG_MSR_IR == 1 << 1);
   const u32 other_feature_flags = m_ppc_state.feature_flags & ~0x3;

@@ -87,17 +87,15 @@ void Tev::DrawColorRegular(const TevStageCombiner::ColorCombiner& cc, const Inpu
     const u16 c = InputReg.c + (InputReg.c >> 7);
 
     s32 temp = InputReg.a * (256 - c) + (InputReg.b * c);
-    temp <<= s_ScaleLShiftLUT[u32(cc.scale.Value())];
+    temp <<= s_ScaleLShiftLUT[u32(cc.scale)];
     temp += (cc.scale == TevScale::Divide2) ? 0 : (cc.op == TevOp::Sub) ? 127 : 128;
     temp >>= 8;
     temp = cc.op == TevOp::Sub ? -temp : temp;
 
-    s32 result = ((InputReg.d + s_BiasLUT[u32(cc.bias.Value())])
-                  << s_ScaleLShiftLUT[u32(cc.scale.Value())]) +
-                 temp;
-    result = result >> s_ScaleRShiftLUT[u32(cc.scale.Value())];
+    s32 result = ((InputReg.d + s_BiasLUT[u32(cc.bias)]) << s_ScaleLShiftLUT[u32(cc.scale)]) + temp;
+    result = result >> s_ScaleRShiftLUT[u32(cc.scale)];
 
-    Reg[u32(cc.dest.Value())][i] = result;
+    Reg[u32(cc.dest)][i] = result;
   }
 }
 
@@ -129,14 +127,14 @@ void Tev::DrawColorCompare(const TevStageCombiner::ColorCombiner& cc, const Inpu
       break;
 
     default:
-      PanicAlert("Invalid compare mode %u", static_cast<unsigned>(cc.compare_mode.Value()));
+      PanicAlert("Invalid compare mode %u", static_cast<unsigned>(cc.compare_mode));
       continue;
     }
 
     if (cc.comparison == TevComparison::GT)
-      Reg[u32(cc.dest.Value())][i] = inputs[i].d + ((a > b) ? inputs[i].c : 0);
+      Reg[u32(cc.dest)][i] = inputs[i].d + ((a > b) ? inputs[i].c : 0);
     else
-      Reg[u32(cc.dest.Value())][i] = inputs[i].d + ((a == b) ? inputs[i].c : 0);
+      Reg[u32(cc.dest)][i] = inputs[i].d + ((a == b) ? inputs[i].c : 0);
   }
 }
 
@@ -147,16 +145,14 @@ void Tev::DrawAlphaRegular(const TevStageCombiner::AlphaCombiner& ac, const Inpu
   const u16 c = InputReg.c + (InputReg.c >> 7);
 
   s32 temp = InputReg.a * (256 - c) + (InputReg.b * c);
-  temp <<= s_ScaleLShiftLUT[u32(ac.scale.Value())];
+  temp <<= s_ScaleLShiftLUT[u32(ac.scale)];
   temp += (ac.scale == TevScale::Divide2) ? 0 : (ac.op == TevOp::Sub) ? 127 : 128;
   temp = ac.op == TevOp::Sub ? (-temp >> 8) : (temp >> 8);
 
-  s32 result =
-      ((InputReg.d + s_BiasLUT[u32(ac.bias.Value())]) << s_ScaleLShiftLUT[u32(ac.scale.Value())]) +
-      temp;
-  result = result >> s_ScaleRShiftLUT[u32(ac.scale.Value())];
+  s32 result = ((InputReg.d + s_BiasLUT[u32(ac.bias)]) << s_ScaleLShiftLUT[u32(ac.scale)]) + temp;
+  result = result >> s_ScaleRShiftLUT[u32(ac.scale)];
 
-  Reg[u32(ac.dest.Value())].a = result;
+  Reg[u32(ac.dest)].a = result;
 }
 
 void Tev::DrawAlphaCompare(const TevStageCombiner::AlphaCombiner& ac, const InputRegType inputs[4])
@@ -185,14 +181,14 @@ void Tev::DrawAlphaCompare(const TevStageCombiner::AlphaCombiner& ac, const Inpu
     break;
 
   default:
-    PanicAlert("Invalid compare mode %u", static_cast<unsigned>(ac.compare_mode.Value()));
+    PanicAlert("Invalid compare mode %u", static_cast<unsigned>(ac.compare_mode));
     return;
   }
 
   if (ac.comparison == TevComparison::GT)
-    Reg[u32(ac.dest.Value())].a = inputs[ALP_C].d + ((a > b) ? inputs[ALP_C].c : 0);
+    Reg[u32(ac.dest)].a = inputs[ALP_C].d + ((a > b) ? inputs[ALP_C].c : 0);
   else
-    Reg[u32(ac.dest.Value())].a = inputs[ALP_C].d + ((a == b) ? inputs[ALP_C].c : 0);
+    Reg[u32(ac.dest)].a = inputs[ALP_C].d + ((a == b) ? inputs[ALP_C].c : 0);
 }
 
 static bool AlphaCompare(int alpha, int ref, CompareMode comp)
@@ -237,7 +233,7 @@ static bool TevAlphaTest(int alpha)
   case AlphaTestOp::Xnor:
     return !(comp0 ^ comp1);
   default:
-    PanicAlert("Invalid AlphaTestOp %u", static_cast<unsigned>(bpmem.alpha_test.logic.Value()));
+    PanicAlert("Invalid AlphaTestOp %u", static_cast<unsigned>(bpmem.alpha_test.logic));
     return true;
   }
 }
@@ -289,7 +285,7 @@ void Tev::Indirect(unsigned int stageNum, s32 s, s32 t)
     AlphaBump = indmap[TextureSampler::GRN_SMP];
     break;
   default:
-    PanicAlert("Invalid alpha bump %u", static_cast<unsigned>(indirect.bs.Value()));
+    PanicAlert("Invalid alpha bump %u", static_cast<unsigned>(indirect.bs));
     return;
   }
 
@@ -328,7 +324,7 @@ void Tev::Indirect(unsigned int stageNum, s32 s, s32 t)
     AlphaBump = AlphaBump << 3;
     break;
   default:
-    PanicAlert("Invalid indirect format %u", static_cast<unsigned>(indirect.fmt.Value()));
+    PanicAlert("Invalid indirect format %u", static_cast<unsigned>(indirect.fmt));
     return;
   }
 
@@ -338,7 +334,7 @@ void Tev::Indirect(unsigned int stageNum, s32 s, s32 t)
   // of the result.
   if (indirect.matrix_index != IndMtxIndex::Off)
   {
-    const IND_MTX& indmtx = bpmem.indmtx[static_cast<u32>(indirect.matrix_index.Value()) - 1];
+    const IND_MTX& indmtx = bpmem.indmtx[static_cast<u32>(indirect.matrix_index) - 1];
 
     const int shift = 17 - indmtx.GetScale();
 
@@ -364,8 +360,7 @@ void Tev::Indirect(unsigned int stageNum, s32 s, s32 t)
       indtevtrans[1] = t * indcoord[1] / 256;
       break;
     default:
-      PanicAlert("Invalid indirect matrix ID %u",
-                 static_cast<unsigned>(indirect.matrix_id.Value()));
+      PanicAlert("Invalid indirect matrix ID %u", static_cast<unsigned>(indirect.matrix_id));
       return;
     }
 
@@ -496,25 +491,25 @@ void Tev::Draw()
 
     // combine inputs
     InputRegType inputs[4];
-    inputs[BLU_C].a = m_ColorInputLUT[u32(cc.a.Value())].b;
-    inputs[BLU_C].b = m_ColorInputLUT[u32(cc.b.Value())].b;
-    inputs[BLU_C].c = m_ColorInputLUT[u32(cc.c.Value())].b;
-    inputs[BLU_C].d = m_ColorInputLUT[u32(cc.d.Value())].b;
-    inputs[GRN_C].a = m_ColorInputLUT[u32(cc.a.Value())].g;
-    inputs[GRN_C].b = m_ColorInputLUT[u32(cc.b.Value())].g;
-    inputs[GRN_C].c = m_ColorInputLUT[u32(cc.c.Value())].g;
-    inputs[GRN_C].d = m_ColorInputLUT[u32(cc.d.Value())].g;
-    inputs[RED_C].a = m_ColorInputLUT[u32(cc.a.Value())].r;
-    inputs[RED_C].b = m_ColorInputLUT[u32(cc.b.Value())].r;
-    inputs[RED_C].c = m_ColorInputLUT[u32(cc.c.Value())].r;
-    inputs[RED_C].d = m_ColorInputLUT[u32(cc.d.Value())].r;
-    inputs[ALP_C].a = m_AlphaInputLUT[u32(ac.a.Value())].a;
-    inputs[ALP_C].b = m_AlphaInputLUT[u32(ac.b.Value())].a;
-    inputs[ALP_C].c = m_AlphaInputLUT[u32(ac.c.Value())].a;
-    inputs[ALP_C].d = m_AlphaInputLUT[u32(ac.d.Value())].a;
+    inputs[BLU_C].a = m_ColorInputLUT[u32(cc.a)].b;
+    inputs[BLU_C].b = m_ColorInputLUT[u32(cc.b)].b;
+    inputs[BLU_C].c = m_ColorInputLUT[u32(cc.c)].b;
+    inputs[BLU_C].d = m_ColorInputLUT[u32(cc.d)].b;
+    inputs[GRN_C].a = m_ColorInputLUT[u32(cc.a)].g;
+    inputs[GRN_C].b = m_ColorInputLUT[u32(cc.b)].g;
+    inputs[GRN_C].c = m_ColorInputLUT[u32(cc.c)].g;
+    inputs[GRN_C].d = m_ColorInputLUT[u32(cc.d)].g;
+    inputs[RED_C].a = m_ColorInputLUT[u32(cc.a)].r;
+    inputs[RED_C].b = m_ColorInputLUT[u32(cc.b)].r;
+    inputs[RED_C].c = m_ColorInputLUT[u32(cc.c)].r;
+    inputs[RED_C].d = m_ColorInputLUT[u32(cc.d)].r;
+    inputs[ALP_C].a = m_AlphaInputLUT[u32(ac.a)].a;
+    inputs[ALP_C].b = m_AlphaInputLUT[u32(ac.b)].a;
+    inputs[ALP_C].c = m_AlphaInputLUT[u32(ac.c)].a;
+    inputs[ALP_C].d = m_AlphaInputLUT[u32(ac.d)].a;
 
-    TevColor& color_dest = Reg[u32(cc.dest.Value())];
-    TevColor& alpha_dest = Reg[u32(ac.dest.Value())];
+    TevColor& color_dest = Reg[u32(cc.dest)];
+    TevColor& alpha_dest = Reg[u32(ac.dest)];
 
     if (cc.bias != TevBias::Compare)
       DrawColorRegular(cc, inputs);
@@ -550,8 +545,8 @@ void Tev::Draw()
   // regardless of the used destination register - TODO: Verify!
   const auto& color_index = bpmem.combiners[bpmem.genMode.numtevstages].colorC.dest;
   const auto& alpha_index = bpmem.combiners[bpmem.genMode.numtevstages].alphaC.dest;
-  u8 output[4] = {(u8)Reg[u32(alpha_index.Value())].a, (u8)Reg[u32(color_index.Value())].b,
-                  (u8)Reg[u32(color_index.Value())].g, (u8)Reg[u32(color_index.Value())].r};
+  u8 output[4] = {(u8)Reg[u32(alpha_index)].a, (u8)Reg[u32(color_index)].b,
+                  (u8)Reg[u32(color_index)].g, (u8)Reg[u32(color_index)].r};
 
   if (!TevAlphaTest(output[ALP_C]))
     return;
@@ -572,7 +567,7 @@ void Tev::Draw()
       ztex += RawTexColor[RED_C] << 16 | RawTexColor[GRN_C] << 8 | RawTexColor[BLU_C];
       break;
     default:
-      PanicAlert("Invalid ztex format %u", static_cast<unsigned>(bpmem.ztex2.type.Value()));
+      PanicAlert("Invalid ztex format %u", static_cast<unsigned>(bpmem.ztex2.type));
     }
 
     if (bpmem.ztex2.op == ZTexOp::Add)
@@ -610,9 +605,8 @@ void Tev::Draw()
       // - scaling of the "k" coefficient isn't clear either.
 
       // First, calculate the offset from the viewport center (normalized to 0..1)
-      const float offset =
-          (Position[0] - (static_cast<s32>(bpmem.fogRange.Base.Center.Value()) - 342)) /
-          static_cast<float>(xfmem.viewport.wd);
+      const float offset = (Position[0] - (static_cast<s32>(bpmem.fogRange.Base.Center) - 342)) /
+                           static_cast<float>(xfmem.viewport.wd);
 
       // Based on that, choose the index such that points which are far away from the z-axis use the
       // 10th "k" value and such that central points use the first value.

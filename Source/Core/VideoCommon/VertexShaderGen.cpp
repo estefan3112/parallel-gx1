@@ -48,19 +48,20 @@ VertexShaderUid GetVertexShaderUid()
 
     // sourcerow, inputform and texgentype each have an extra bit that gets ignored later.
     // Validate and eliminate them now to save space in the UID.
-    ASSERT(xfmem.texMtxInfo[i].sourcerow <= SourceRow::Tex7);
-    texinfo.sourcerow = xfmem.texMtxInfo[i].sourcerow;
+    ASSERT(xfmem.texMtxInfo[i].sourcerow <= (u32)SourceRow::Tex7);
+    texinfo.sourcerow = (SourceRow)xfmem.texMtxInfo[i].sourcerow;
 
-    texinfo.inputform = xfmem.texMtxInfo[i].inputform == TexInputForm::ABC1 ? TexInputForm::ABC1 :
-                                                                              TexInputForm::AB11;
-    auto texgentype = xfmem.texMtxInfo[i].texgentype;
+    texinfo.inputform = (TexInputForm)xfmem.texMtxInfo[i].inputform == TexInputForm::ABC1 ?
+                            TexInputForm::ABC1 :
+                            TexInputForm::AB11;
+    const TexGenType texgentype = (TexGenType)xfmem.texMtxInfo[i].texgentype;
     // first transformation
     switch (texgentype)
     {
     default:
     case TexGenType::Regular:
       texinfo.is_regular_texgen = true;
-      texinfo.regular.projection = xfmem.texMtxInfo[i].projection;
+      texinfo.regular.projection = (TexSize)xfmem.texMtxInfo[i].projection;
 
       // only put dualTexTrans_enabled in UID if we have at least one regular texgen.
       uid_data->dualTexTrans_enabled = xfmem.dualTexTrans.enabled;

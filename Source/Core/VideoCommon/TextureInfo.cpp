@@ -24,8 +24,8 @@ TextureInfo TextureInfo::FromStage(u32 stage)
   const auto texture_format = tex.texImage0.format;
   const auto tlut_format = tex.texTlut.tlut_format;
 
-  const auto width = tex.texImage0.width + 1;
-  const auto height = tex.texImage0.height + 1;
+  const u32 width = tex.texImage0.width + 1;
+  const u32 height = tex.texImage0.height + 1;
 
   const u32 address = (tex.texImage3.image_base /* & 0x1FFFFF*/) << 5;
 

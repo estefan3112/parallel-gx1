@@ -521,7 +521,7 @@ void OGLGfx::ApplyDepthState(const DepthState state)
   {
     glEnable(GL_DEPTH_TEST);
     glDepthMask(state.update_enable ? GL_TRUE : GL_FALSE);
-    glDepthFunc(glCmpFuncs[u32(state.func.Value())]);
+    glDepthFunc(glCmpFuncs[u32(state.func)]);
   }
   else
   {
@@ -573,10 +573,9 @@ void OGLGfx::ApplyBlendingState(const BlendingState state)
   GLenum equation = state.subtract ? GL_FUNC_REVERSE_SUBTRACT : GL_FUNC_ADD;
   GLenum equationAlpha = state.subtract_alpha ? GL_FUNC_REVERSE_SUBTRACT : GL_FUNC_ADD;
   glBlendEquationSeparate(equation, equationAlpha);
-  glBlendFuncSeparate(src_factors[u32(state.src_factor.Value())],
-                      dst_factors[u32(state.dst_factor.Value())],
-                      src_factors[u32(state.src_factor_alpha.Value())],
-                      dst_factors[u32(state.dst_factor_alpha.Value())]);
+  glBlendFuncSeparate(src_factors[u32(state.src_factor)], dst_factors[u32(state.dst_factor)],
+                      src_factors[u32(state.src_factor_alpha)],
+                      dst_factors[u32(state.dst_factor_alpha)]);
 
   const GLenum logic_op_codes[16] = {
       GL_CLEAR,         GL_AND,         GL_AND_REVERSE, GL_COPY,  GL_AND_INVERTED, GL_NOOP,
@@ -589,7 +588,7 @@ void OGLGfx::ApplyBlendingState(const BlendingState state)
     if (state.logic_op_enable)
     {
       glEnable(GL_COLOR_LOGIC_OP);
-      glLogicOp(logic_op_codes[u32(state.logic_mode.Value())]);
+      glLogicOp(logic_op_codes[u32(state.logic_mode)]);
     }
     else
     {

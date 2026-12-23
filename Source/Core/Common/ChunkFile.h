@@ -175,7 +175,7 @@ public:
   {
     // Note:
     // Usually we can just use x = **ptr, etc.  However, this doesn't work
-    // for unions containing BitFields (long story, stupid language rules)
+    // for unions of bit-fields (long story, stupid language rules)
     // or arrays.  This will get optimized anyway.
     DoVoid((void*)&x, sizeof(x));
   }

@@ -33,8 +33,8 @@
 class NativeVertexFormat;
 enum class AbstractTextureFormat : u32;
 enum class APIType;
-enum class TextureFormat;
-enum class TLUTFormat;
+enum class TextureFormat : u32;
+enum class TLUTFormat : u32;
 
 namespace VideoCommon
 {

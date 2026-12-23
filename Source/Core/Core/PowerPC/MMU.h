@@ -8,7 +8,6 @@
 #include <vector>
 
 #include "Common/AddressMap.h"
-#include "Common/BitField.h"
 #include "Common/CommonTypes.h"
 
 class PointerWrap;

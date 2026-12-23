@@ -258,7 +258,7 @@ static VkPipeline LinkPipeline(const AbstractPipelineConfig& build, const VKShar
   part_info[0].renderPass = VK_NULL_HANDLE;
   part_info[0].pDynamicState = nullptr;
   part_key[0].vertex_format = key->vertex_format;
-  part_key[0].rasterization = static_cast<u32>(build.rasterization_state.primitive.Value());
+  part_key[0].rasterization = static_cast<u32>(build.rasterization_state.primitive);
   /* the vertex and geometry shaders, all stages but the last */
   part_info[1].stageCount = info->stageCount - 1;
   part_info[1].pStages = info->pStages;
@@ -373,8 +373,8 @@ GetVulkanRasterizationState(const RasterizationState& state)
       depth_clamp,           // VkBool32                                  depthClampEnable
       VK_FALSE,              // VkBool32                                  rasterizerDiscardEnable
       VK_POLYGON_MODE_FILL,  // VkPolygonMode                             polygonMode
-      s_cull_modes[u32(state.cull_mode.Value())],  // VkCullModeFlags     cullMode
-      VK_FRONT_FACE_CLOCKWISE,                   // VkFrontFace            frontFace
+      s_cull_modes[u32(state.cull_mode)],  // VkCullModeFlags     cullMode
+      VK_FRONT_FACE_CLOCKWISE,             // VkFrontFace            frontFace
       VK_FALSE,  // VkBool32                                              depthBiasEnable
       0.0f,      // float                                                 depthBiasConstantFactor
       0.0f,      // float                                                 depthBiasClamp
@@ -390,7 +390,7 @@ static VkPipelineMultisampleStateCreateInfo GetVulkanMultisampleState(const Fram
       nullptr,  // const void*                              pNext
       0,        // VkPipelineMultisampleStateCreateFlags    flags
       static_cast<VkSampleCountFlagBits>(
-          state.samples.Value()),  // VkSampleCountFlagBits                    rasterizationSamples
+          state.samples),  // VkSampleCountFlagBits                    rasterizationSamples
       static_cast<bool>(state.per_sample_shading),  // VkBool32 sampleShadingEnable
       1.0f,      // float                                    minSampleShading
       nullptr,   // const VkSampleMask*                      pSampleMask;
@@ -473,10 +473,10 @@ GetVulkanAttachmentBlendState(const BlendingState& state, AbstractPipelineUsage 
         VK_BLEND_FACTOR_DST_ALPHA,  VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA,
     };
 
-    vk_state.srcColorBlendFactor = src_factors[u32(state.src_factor.Value())];
-    vk_state.srcAlphaBlendFactor = src_factors[u32(state.src_factor_alpha.Value())];
-    vk_state.dstColorBlendFactor = dst_factors[u32(state.dst_factor.Value())];
-    vk_state.dstAlphaBlendFactor = dst_factors[u32(state.dst_factor_alpha.Value())];
+    vk_state.srcColorBlendFactor = src_factors[u32(state.src_factor)];
+    vk_state.srcAlphaBlendFactor = src_factors[u32(state.src_factor_alpha)];
+    vk_state.dstColorBlendFactor = dst_factors[u32(state.dst_factor)];
+    vk_state.dstAlphaBlendFactor = dst_factors[u32(state.dst_factor_alpha)];
   }
   else
   {
@@ -494,10 +494,10 @@ GetVulkanAttachmentBlendState(const BlendingState& state, AbstractPipelineUsage 
         VK_BLEND_FACTOR_DST_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA,
     };
 
-    vk_state.srcColorBlendFactor = src_factors[u32(state.src_factor.Value())];
-    vk_state.srcAlphaBlendFactor = src_factors[u32(state.src_factor_alpha.Value())];
-    vk_state.dstColorBlendFactor = dst_factors[u32(state.dst_factor.Value())];
-    vk_state.dstAlphaBlendFactor = dst_factors[u32(state.dst_factor_alpha.Value())];
+    vk_state.srcColorBlendFactor = src_factors[u32(state.src_factor)];
+    vk_state.srcAlphaBlendFactor = src_factors[u32(state.src_factor_alpha)];
+    vk_state.dstColorBlendFactor = dst_factors[u32(state.dst_factor)];
+    vk_state.dstAlphaBlendFactor = dst_factors[u32(state.dst_factor_alpha)];
   }
 
   if (state.color_update)
@@ -553,7 +553,7 @@ void VKPipeline::GetDrawState(const RasterizationState& rasterization, const Dep
   *blend = 0;
   if (!g_vulkan_context->SupportsExtendedDynamicState())
     return;
-  *state = VK_DYNAMIC_USED | s_cull_modes[u32(rasterization.cull_mode.Value())] |
+  *state = VK_DYNAMIC_USED | s_cull_modes[u32(rasterization.cull_mode)] |
            (depth.test_enable ? VK_DYNAMIC_DEPTH_TEST : 0u) |
            (depth.update_enable ? VK_DYNAMIC_DEPTH_WRITE : 0u) |
            (static_cast<u32>(GetVulkanCompareOp(depth.func)) << VK_DYNAMIC_DEPTH_OP_SHIFT);
@@ -605,8 +605,7 @@ GetVulkanColorBlendState(const BlendingState& state,
   }
 
   VkLogicOp vk_logic_op =
-      vk_logic_op_enable ? VKPipeline::GetVulkanLogicOp(u32(state.logic_mode.Value())) :
-                           VK_LOGIC_OP_CLEAR;
+      vk_logic_op_enable ? VKPipeline::GetVulkanLogicOp(u32(state.logic_mode)) : VK_LOGIC_OP_CLEAR;
 
   VkPipelineColorBlendStateCreateInfo vk_state = {
       VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,  // VkStructureType sType
@@ -716,8 +715,7 @@ VKPipeline* VKPipeline::Create(const AbstractPipelineConfig& config)
       VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP};
   VkPipelineInputAssemblyStateCreateInfo input_assembly_state = {
       VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, nullptr, 0,
-      vk_primitive_topologies[static_cast<u32>(build.rasterization_state.primitive.Value())],
-      VK_FALSE};
+      vk_primitive_topologies[static_cast<u32>(build.rasterization_state.primitive)], VK_FALSE};
 
   // See Vulkan spec, section 19:
   // If topology is VK_PRIMITIVE_TOPOLOGY_POINT_LIST, VK_PRIMITIVE_TOPOLOGY_LINE_LIST,

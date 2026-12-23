@@ -5,7 +5,6 @@
 
 #include <string.h>
 
-#include "Common/BitField.h"
 #include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
@@ -908,8 +907,11 @@ struct ZeldaAudioRenderer::VPB
 
   union
   {
-    BitField<0, 5, u16> variable_fir_filter_size;
-    BitField<5, 1, u16> enable_biquad_filter;
+    struct
+    {
+      u16 variable_fir_filter_size : 5;
+      u16 enable_biquad_filter : 1;
+    };
   };
 
   // If true, ramp down quickly to a volume of zero, and end the voice (by

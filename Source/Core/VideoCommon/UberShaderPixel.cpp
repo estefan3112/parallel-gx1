@@ -143,7 +143,7 @@ struct up_build
   struct rslc_func* get_konst_color;
 };
 
-#define UP_BFE(field, src) BuildBitfieldExtract<&field>(sb, &u->bitfield, src)
+#define UP_BFE(field, src) sb_bitfield_extract(sb, &u->bitfield, false, src, field##_BITS)
 #define UP_PSU(k) sb_ref(sb, u->c.ps[k])
 
 uint32_t up_r(const struct shader_build* sb, const struct rslc_var* v)
@@ -463,7 +463,7 @@ void up_swizzle(struct up_build* u)
     ksel = up_pack2(u, idx, "y");
     sb_set(sb, sb_swz(sb, up_r(sb, ret), comps[k]),
            sb_idx(sb, up_r(sb, color),
-                  (k & 1) ? UP_BFE(TevKSel::swap_ga, ksel) : UP_BFE(TevKSel::swap_rb, ksel)));
+                  (k & 1) ? UP_BFE(TevKSel_swap_ga, ksel) : UP_BFE(TevKSel_swap_rb, ksel)));
   }
   up_return(sb, up_r(sb, ret));
   rslc_b_func_end(sb->b);
@@ -804,7 +804,7 @@ void up_ras_konst_bodies(const struct up_build* u)
   ss = rslc_b_param(f, 1);
   // Select Ras for stage
   ras = rslc_b_local(sb->b, "ras", sb->u[1],
-                     UP_BFE(TwoTevStageOrders::colorchan_even, sb_mem(sb, up_r(sb, ss), SS_ORDER)),
+                     UP_BFE(TwoTevStageOrders_colorchan_even, sb_mem(sb, up_r(sb, ss), SS_ORDER)),
                      false);
   // Lighting Channel 0 or 1
   rslc_b_begin_block(sb->b);
@@ -813,9 +813,7 @@ void up_ras_konst_bodies(const struct up_build* u)
   e = sb_bin(sb, RSLC_B_MUL, e, sb_f(sb, 255.0));
   color = rslc_b_local(sb->b, "color", sb->i[4], rslc_b_call(sb->b, u->c.iround[4], &e, 1), false);
   swap = rslc_b_local(sb->b, "swap", sb->u[1],
-                      UP_BFE(TevStageCombiner::AlphaCombiner::rswap,
-                             sb_mem(sb, up_r(sb, ss), SS_AC)),
-                      false);
+                      UP_BFE(AlphaCombiner_rswap, sb_mem(sb, up_r(sb, ss), SS_AC)), false);
   up_return(sb, up_call(sb, u->swizzle, 2, up_r(sb, swap), up_r(sb, color)));
   then_s = rslc_b_end_block(sb->b);
   {
@@ -856,16 +854,15 @@ void up_ras_konst_bodies(const struct up_build* u)
 #define KONST(field) sb_idx(sb, UP_PSU(PSU_KONSTLOOKUP), UP_BFE(field, up_r(sb, tevksel)))
   rslc_b_stmt(
       sb->b,
-      rslc_b_if(sb->b,
-                sb_bin(sb, RSLC_B_EQ,
-                       sb_bin(sb, RSLC_B_BAND, sb_mem(sb, up_r(sb, ss), SS_STAGE), sb_u(sb, 1)),
-                       sb_u(sb, 0)),
-                rslc_b_return(sb->b,
-                              sb_con(sb, sb->i[4], 2, sb_swz(sb, KONST(TevKSel::kcsel_even), "rgb"),
-                                     sb_swz(sb, KONST(TevKSel::kasel_even), "a"))),
-                rslc_b_return(sb->b,
-                              sb_con(sb, sb->i[4], 2, sb_swz(sb, KONST(TevKSel::kcsel_odd), "rgb"),
-                                     sb_swz(sb, KONST(TevKSel::kasel_odd), "a")))));
+      rslc_b_if(
+          sb->b,
+          sb_bin(sb, RSLC_B_EQ,
+                 sb_bin(sb, RSLC_B_BAND, sb_mem(sb, up_r(sb, ss), SS_STAGE), sb_u(sb, 1)),
+                 sb_u(sb, 0)),
+          rslc_b_return(sb->b, sb_con(sb, sb->i[4], 2, sb_swz(sb, KONST(TevKSel_kcsel_even), "rgb"),
+                                      sb_swz(sb, KONST(TevKSel_kasel_even), "a"))),
+          rslc_b_return(sb->b, sb_con(sb, sb->i[4], 2, sb_swz(sb, KONST(TevKSel_kcsel_odd), "rgb"),
+                                      sb_swz(sb, KONST(TevKSel_kasel_odd), "a")))));
 #undef KONST
   rslc_b_func_end(sb->b);
 }
@@ -1055,34 +1052,32 @@ void up_texturing(const struct up_build* u, struct rslc_var* s, struct rslc_var*
   }
   tex_coord = rslc_b_local(
       sb->b, "tex_coord", sb->u[1],
-      UP_BFE(TwoTevStageOrders::texcoord_even, sb_mem(sb, up_r(sb, ss), SS_ORDER)), false);
+      UP_BFE(TwoTevStageOrders_texcoord_even, sb_mem(sb, up_r(sb, ss), SS_ORDER)), false);
   a[0] = up_r(sb, tex_coord);
   for (i = 0; i < u->numtexgen; i++)
     a[i + 1] = up_r(sb, fixpoint_uv[i]);
   uv = rslc_b_local(sb->b, "fixedPoint_uv", sb->i[2],
                     rslc_b_call(sb->b, u->select_tex_coord, a, u->numtexgen + 1), false);
-  texture_enabled = rslc_b_local(
-      sb->b, "texture_enabled", sb->bl,
-      sb_bin(sb, RSLC_B_NE,
-             sb_bin(sb, RSLC_B_BAND, sb_mem(sb, up_r(sb, ss), SS_ORDER),
-                    sb_u(sb, 1u << TwoTevStageOrders().enable_tex_even.StartBit())),
-             sb_u(sb, 0)),
-      false);
+  texture_enabled =
+      rslc_b_local(sb->b, "texture_enabled", sb->bl,
+                   sb_bin(sb, RSLC_B_NE,
+                          sb_bin(sb, RSLC_B_BAND, sb_mem(sb, up_r(sb, ss), SS_ORDER),
+                                 sb_u(sb, 1u << TwoTevStageOrders_enable_tex_even_SHIFT)),
+                          sb_u(sb, 0)),
+                   false);
 
   // Indirect textures
   tevind = rslc_b_local(sb->b, "tevind", sb->u[1], up_pack1(u, up_r(sb, stage), "z"), false);
   rslc_b_begin_block(sb->b);
-  bs = rslc_b_local(sb->b, "bs", sb->u[1], UP_BFE(TevStageIndirect::bs, up_r(sb, tevind)), false);
-  fmt = rslc_b_local(sb->b, "fmt", sb->u[1], UP_BFE(TevStageIndirect::fmt, up_r(sb, tevind)),
-                     false);
-  bias = rslc_b_local(sb->b, "bias", sb->u[1], UP_BFE(TevStageIndirect::bias, up_r(sb, tevind)),
-                      false);
-  bt = rslc_b_local(sb->b, "bt", sb->u[1], UP_BFE(TevStageIndirect::bt, up_r(sb, tevind)), false);
-  matrix_index =
-      rslc_b_local(sb->b, "matrix_index", sb->u[1],
-                   UP_BFE(TevStageIndirect::matrix_index, up_r(sb, tevind)), false);
+  bs = rslc_b_local(sb->b, "bs", sb->u[1], UP_BFE(TevStageIndirect_bs, up_r(sb, tevind)), false);
+  fmt = rslc_b_local(sb->b, "fmt", sb->u[1], UP_BFE(TevStageIndirect_fmt, up_r(sb, tevind)), false);
+  bias =
+      rslc_b_local(sb->b, "bias", sb->u[1], UP_BFE(TevStageIndirect_bias, up_r(sb, tevind)), false);
+  bt = rslc_b_local(sb->b, "bt", sb->u[1], UP_BFE(TevStageIndirect_bt, up_r(sb, tevind)), false);
+  matrix_index = rslc_b_local(sb->b, "matrix_index", sb->u[1],
+                              UP_BFE(TevStageIndirect_matrix_index, up_r(sb, tevind)), false);
   matrix_id = rslc_b_local(sb->b, "matrix_id", sb->u[1],
-                           UP_BFE(TevStageIndirect::matrix_id, up_r(sb, tevind)), false);
+                           UP_BFE(TevStageIndirect_matrix_id, up_r(sb, tevind)), false);
   indtevtrans = rslc_b_local(sb->b, "indtevtrans", sb->i[2], up_ivec(sb, 2, 0), false);
   // There is always a bit set in bpmem_iref if the data is valid (matrix is not off, and the
   // indirect texture stage is enabled). If the matrix is off, the result doesn't matter; if the
@@ -1178,8 +1173,8 @@ void up_texturing(const struct up_build* u, struct rslc_var* s, struct rslc_var*
                                block, 0));
 
   // Wrapping
-  sw = rslc_b_local(sb->b, "sw", sb->u[1], UP_BFE(TevStageIndirect::sw, up_r(sb, tevind)), false);
-  tw = rslc_b_local(sb->b, "tw", sb->u[1], UP_BFE(TevStageIndirect::tw, up_r(sb, tevind)), false);
+  sw = rslc_b_local(sb->b, "sw", sb->u[1], UP_BFE(TevStageIndirect_sw, up_r(sb, tevind)), false);
+  tw = rslc_b_local(sb->b, "tw", sb->u[1], UP_BFE(TevStageIndirect_tw, up_r(sb, tevind)), false);
   wrapped = rslc_b_local(
       sb->b, "wrapped_coord", sb->i[2],
       sb_con(sb, sb->i[2], 2,
@@ -1189,17 +1184,17 @@ void up_texturing(const struct up_build* u, struct rslc_var* s, struct rslc_var*
   // add previous tevcoord
   rslc_b_stmt(
       sb->b,
-      rslc_b_if(sb->b,
-                sb_bin(sb, RSLC_B_NE,
-                       sb_bin(sb, RSLC_B_BAND, up_r(sb, tevind),
-                              sb_u(sb, 1u << TevStageIndirect().fb_addprev.StartBit())),
-                       sb_u(sb, 0)),
-                rslc_b_expr(sb->b, rslc_b_assign(sb->b, RSLC_B_ADD,
-                                                 sb_swz(sb, up_r(sb, tevcoord), "xy"),
-                                                 sb_bin(sb, RSLC_B_ADD, up_r(sb, wrapped),
-                                                        up_r(sb, indtevtrans)))),
-                up_set_stmt(sb, sb_swz(sb, up_r(sb, tevcoord), "xy"),
-                            sb_bin(sb, RSLC_B_ADD, up_r(sb, wrapped), up_r(sb, indtevtrans)))));
+      rslc_b_if(
+          sb->b,
+          sb_bin(sb, RSLC_B_NE,
+                 sb_bin(sb, RSLC_B_BAND, up_r(sb, tevind),
+                        sb_u(sb, 1u << TevStageIndirect_fb_addprev_SHIFT)),
+                 sb_u(sb, 0)),
+          rslc_b_expr(sb->b, rslc_b_assign(
+                                 sb->b, RSLC_B_ADD, sb_swz(sb, up_r(sb, tevcoord), "xy"),
+                                 sb_bin(sb, RSLC_B_ADD, up_r(sb, wrapped), up_r(sb, indtevtrans)))),
+          up_set_stmt(sb, sb_swz(sb, up_r(sb, tevcoord), "xy"),
+                      sb_bin(sb, RSLC_B_ADD, up_r(sb, wrapped), up_r(sb, indtevtrans)))));
   // Emulate s24 overflows
   sb_set(sb, sb_swz(sb, up_r(sb, tevcoord), "xy"),
          sb_bin(sb, RSLC_B_SHR,
@@ -1218,13 +1213,12 @@ void up_texturing(const struct up_build* u, struct rslc_var* s, struct rslc_var*
     struct rslc_var *sampler_num, *swap;
     sampler_num = rslc_b_local(
         sb->b, "sampler_num", sb->u[1],
-        UP_BFE(TwoTevStageOrders::texmap_even, sb_mem(sb, up_r(sb, ss), SS_ORDER)), false);
+        UP_BFE(TwoTevStageOrders_texmap_even, sb_mem(sb, up_r(sb, ss), SS_ORDER)), false);
     sb_set(sb, sb_mem(sb, up_r(sb, s), ST_RAW_TEX_COLOR),
            up_call(sb, u->sample_wrapper, 3, up_r(sb, sampler_num),
                    sb_swz(sb, up_r(sb, tevcoord), "xy"), up_r(sb, layer)));
-    swap = rslc_b_local(
-        sb->b, "swap", sb->u[1],
-        UP_BFE(TevStageCombiner::AlphaCombiner::tswap, sb_mem(sb, up_r(sb, ss), SS_AC)), false);
+    swap = rslc_b_local(sb->b, "swap", sb->u[1],
+                        UP_BFE(AlphaCombiner_tswap, sb_mem(sb, up_r(sb, ss), SS_AC)), false);
     sb_set(sb, sb_mem(sb, up_r(sb, s), ST_TEX_COLOR),
            up_call(sb, u->swizzle, 2, up_r(sb, swap),
                    sb_mem(sb, up_r(sb, s), ST_RAW_TEX_COLOR)));
@@ -1254,8 +1248,8 @@ void up_combiner(const struct up_build* u, struct rslc_var* s, struct rslc_var* 
   char name[24];
   u32 k;
 
-#define CC(field) UP_BFE(TevStageCombiner::ColorCombiner::field, sb_mem(sb, up_r(sb, ss), SS_CC))
-#define AC(field) UP_BFE(TevStageCombiner::AlphaCombiner::field, sb_mem(sb, up_r(sb, ss), SS_AC))
+#define CC(field) UP_BFE(ColorCombiner_##field, sb_mem(sb, up_r(sb, ss), SS_CC))
+#define AC(field) UP_BFE(AlphaCombiner_##field, sb_mem(sb, up_r(sb, ss), SS_AC))
 #define FIELD(field) (alpha ? AC(field) : CC(field))
 #define NAME(n) (snprintf(name, sizeof(name), "%s%s", pre, n), name)
   in[0] = rslc_b_local(sb->b, NAME("a"), sb->u[1], FIELD(a), false);
@@ -1414,7 +1408,7 @@ void up_fog(const struct up_build* u, struct rslc_var* rawpos, struct rslc_var* 
 #define FOGF(c) sb_swz(sb, UP_PSU(PSU_FOGF), c)
 #define FOGI(c) sb_swz(sb, UP_PSU(PSU_FOGI), c)
   fog_function = rslc_b_local(sb->b, "fog_function", sb->u[1],
-                              UP_BFE(FogParam3::fsel, UP_PSU(PSU_FOGPARAM3)), false);
+                              UP_BFE(FogParam3_fsel, UP_PSU(PSU_FOGPARAM3)), false);
   rslc_b_begin_block(sb->b);
   // TODO: This all needs to be converted from float to fixed point
   ze = rslc_b_local(sb->b, "ze", sb->f[1], 0, false);
@@ -1433,11 +1427,10 @@ void up_fog(const struct up_build* u, struct rslc_var* rawpos, struct rslc_var* 
                 sb_bin(sb, RSLC_B_MUL, FOGF("x"), sb_con(sb, sb->f[1], 1, up_r(sb, zcoord))),
                 sb_f(sb, 16777216.0)));
   else_s = rslc_b_end_block(sb->b);
-  rslc_b_stmt(sb->b,
-              rslc_b_if(sb->b,
-                        sb_bin(sb, RSLC_B_EQ, UP_BFE(FogParam3::proj, UP_PSU(PSU_FOGPARAM3)),
-                               sb_u(sb, 0)),
-                        then_s, else_s));
+  rslc_b_stmt(sb->b, rslc_b_if(sb->b,
+                               sb_bin(sb, RSLC_B_EQ, UP_BFE(FogParam3_proj, UP_PSU(PSU_FOGPARAM3)),
+                                      sb_u(sb, 0)),
+                               then_s, else_s));
 
   // x_adjust = sqrt((x-center)^2 + k^2)/k; ze *= x_adjust
   rslc_b_begin_block(sb->b);
@@ -1491,9 +1484,7 @@ void up_fog(const struct up_build* u, struct rslc_var* rawpos, struct rslc_var* 
   then_s = rslc_b_end_block(sb->b);
   rslc_b_stmt(sb->b,
               rslc_b_if(sb->b,
-                        sb_con(sb, sb->bl, 1,
-                               UP_BFE(FogRangeParams::RangeBase::Enabled,
-                                      UP_PSU(PSU_FOGRANGEBASE))),
+                        sb_con(sb, sb->bl, 1, UP_BFE(RangeBase_Enabled, UP_PSU(PSU_FOGRANGEBASE))),
                         then_s, 0));
 
   fog = rslc_b_local(sb->b, "fog", sb->f[1],
@@ -1688,7 +1679,7 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
   rslc_b_func_begin(sb->b, fmain);
   rawpos = rslc_b_local(sb->b, "rawpos", sb->f[4], sb_bi(sb, "gl_FragCoord"), false);
   num_stages = rslc_b_local(sb->b, "num_stages", sb->u[1],
-                            UP_BFE(GenMode::numtevstages, UP_PSU(PSU_GENMODE)), false);
+                            UP_BFE(GenMode_numtevstages, UP_PSU(PSU_GENMODE)), false);
   if (use_framebuffer_fetch)
   {
     // Store off a copy of the initial framebuffer value.
@@ -1774,16 +1765,16 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
            sb_swz(sb, up_pack1(u, up_r(sb, stage), "xy"), "y"));
     sb_set(sb, sb_mem(sb, up_r(sb, ss), SS_ORDER),
            up_pack2(u, sb_bin(sb, RSLC_B_SHR, up_r(sb, stage), sb_i(sb, 1)), "x"));
-    rslc_b_stmt(sb->b,
-                rslc_b_if(sb->b,
-                          sb_bin(sb, RSLC_B_EQ,
-                                 sb_bin(sb, RSLC_B_BAND, up_r(sb, stage), sb_u(sb, 1)),
-                                 sb_u(sb, 1)),
-                          up_set_stmt(sb, sb_mem(sb, up_r(sb, ss), SS_ORDER),
-                                      sb_bin(sb, RSLC_B_SHR, sb_mem(sb, up_r(sb, ss), SS_ORDER),
-                                             sb_i(sb, int(TwoTevStageOrders().enable_tex_odd.StartBit() -
-                                                          TwoTevStageOrders().enable_tex_even.StartBit())))),
-                          0));
+    rslc_b_stmt(
+        sb->b,
+        rslc_b_if(sb->b,
+                  sb_bin(sb, RSLC_B_EQ, sb_bin(sb, RSLC_B_BAND, up_r(sb, stage), sb_u(sb, 1)),
+                         sb_u(sb, 1)),
+                  up_set_stmt(sb, sb_mem(sb, up_r(sb, ss), SS_ORDER),
+                              sb_bin(sb, RSLC_B_SHR, sb_mem(sb, up_r(sb, ss), SS_ORDER),
+                                     sb_i(sb, int(TwoTevStageOrders_enable_tex_odd_SHIFT -
+                                                  TwoTevStageOrders_enable_tex_even_SHIFT)))),
+                  0));
     // Disable texturing when there are no texgens (for now): those the draw has, where the
     // shader is sized for more
     if (u->numtexgen != 0)
@@ -1806,13 +1797,13 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
   sb_set(sb, sb_swz(sb, up_r(sb, tev_result), "xyz"),
          sb_swz(sb,
                 up_call(sb, u->get_tev_reg, 2, up_r(sb, s),
-                        UP_BFE(TevStageCombiner::ColorCombiner::dest,
+                        UP_BFE(ColorCombiner_dest,
                                sb_swz(sb, up_pack1(u, up_r(sb, num_stages), "xy"), "x"))),
                 "xyz"));
   sb_set(sb, sb_swz(sb, up_r(sb, tev_result), "w"),
          sb_swz(sb,
                 up_call(sb, u->get_tev_reg, 2, up_r(sb, s),
-                        UP_BFE(TevStageCombiner::AlphaCombiner::dest,
+                        UP_BFE(AlphaCombiner_dest,
                                sb_swz(sb, up_pack1(u, up_r(sb, num_stages), "xy"), "y"))),
                 "w"));
   sb_op_set(sb, RSLC_B_BAND, up_r(sb, tev_result), sb_i(sb, 255));
@@ -1865,13 +1856,12 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
                          sb_bin(sb, RSLC_B_MUL, sb_swz(sb, UP_PSU(PSU_ZSLOPE), "y"),
                                 sb_swz(sb, up_r(sb, screenpos), "y")))));
     then_s = rslc_b_end_block(sb->b);
-    rslc_b_stmt(sb->b,
-                rslc_b_if(sb->b,
-                          sb_bin(sb, RSLC_B_NE,
-                                 sb_bin(sb, RSLC_B_BAND, UP_PSU(PSU_GENMODE),
-                                        sb_u(sb, 1u << GenMode().zfreeze.StartBit())),
-                                 sb_u(sb, 0)),
-                          then_s, 0));
+    rslc_b_stmt(sb->b, rslc_b_if(sb->b,
+                                 sb_bin(sb, RSLC_B_NE,
+                                        sb_bin(sb, RSLC_B_BAND, UP_PSU(PSU_GENMODE),
+                                               sb_u(sb, 1u << GenMode_zfreeze_SHIFT)),
+                                        sb_u(sb, 0)),
+                                 then_s, 0));
   }
 
   // Depth Texture
@@ -1924,12 +1914,12 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
     comp0 = rslc_b_local(sb->b, "comp0", sb->bl,
                          up_call(sb, u->alpha_compare, 3, sb_swz(sb, up_r(sb, tev_result), "a"),
                                  sb_swz(sb, UP_PSU(PSU_ALPHA), "r"),
-                                 UP_BFE(AlphaTest::comp0, UP_PSU(PSU_ALPHATEST))),
+                                 UP_BFE(AlphaTest_comp0, UP_PSU(PSU_ALPHATEST))),
                          false);
     comp1 = rslc_b_local(sb->b, "comp1", sb->bl,
                          up_call(sb, u->alpha_compare, 3, sb_swz(sb, up_r(sb, tev_result), "a"),
                                  sb_swz(sb, UP_PSU(PSU_ALPHA), "g"),
-                                 UP_BFE(AlphaTest::comp1, UP_PSU(PSU_ALPHATEST))),
+                                 UP_BFE(AlphaTest_comp1, UP_PSU(PSU_ALPHATEST))),
                          false);
     // These if statements are written weirdly to work around intel and Qualcomm bugs with
     // handling booleans.
@@ -1944,8 +1934,7 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
       rslc_b_stmt(sb->b, rslc_b_break(sb->b));
     }
     body = rslc_b_end_block(sb->b);
-    rslc_b_stmt(sb->b, rslc_b_switch(sb->b, UP_BFE(AlphaTest::logic, UP_PSU(PSU_ALPHATEST)),
-                                     body));
+    rslc_b_stmt(sb->b, rslc_b_switch(sb->b, UP_BFE(AlphaTest_logic, UP_PSU(PSU_ALPHATEST)), body));
     then_s = rslc_b_end_block(sb->b);
     rslc_b_stmt(sb->b, rslc_b_if(sb->b, sb_bin(sb, RSLC_B_NE, UP_PSU(PSU_ALPHATEST), sb_u(sb, 0)),
                                  then_s, 0));
@@ -2090,22 +2079,21 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
                                      sb_f(sb, 255.0)))));
     rslc_b_stmt(
         sb->b,
-        rslc_b_if(sb->b, sb_bin(sb, RSLC_B_NE, UP_PSU(PSU_DSTALPHA), sb_u(sb, 0)),
-                  up_set_stmt(sb, sb_swz(sb, up_r(sb, ocol0), "a"),
-                              sb_bin(sb, RSLC_B_DIV,
-                                     sb_con(sb, sb->f[1], 1,
-                                            sb_bin(sb, RSLC_B_SHR,
-                                                   UP_BFE(ConstantAlpha::alpha,
-                                                          UP_PSU(PSU_DSTALPHA)),
-                                                   sb_i(sb, 2))),
-                                     sb_f(sb, 63.0))),
-                  up_set_stmt(sb, sb_swz(sb, up_r(sb, ocol0), "a"),
-                              sb_bin(sb, RSLC_B_DIV,
-                                     sb_con(sb, sb->f[1], 1,
-                                            sb_bin(sb, RSLC_B_SHR,
-                                                   sb_swz(sb, up_r(sb, tev_result), "a"),
-                                                   sb_i(sb, 2))),
-                                     sb_f(sb, 63.0)))));
+        rslc_b_if(
+            sb->b, sb_bin(sb, RSLC_B_NE, UP_PSU(PSU_DSTALPHA), sb_u(sb, 0)),
+            up_set_stmt(sb, sb_swz(sb, up_r(sb, ocol0), "a"),
+                        sb_bin(sb, RSLC_B_DIV,
+                               sb_con(sb, sb->f[1], 1,
+                                      sb_bin(sb, RSLC_B_SHR,
+                                             UP_BFE(ConstantAlpha_alpha, UP_PSU(PSU_DSTALPHA)),
+                                             sb_i(sb, 2))),
+                               sb_f(sb, 63.0))),
+            up_set_stmt(sb, sb_swz(sb, up_r(sb, ocol0), "a"),
+                        sb_bin(sb, RSLC_B_DIV,
+                               sb_con(sb, sb->f[1], 1,
+                                      sb_bin(sb, RSLC_B_SHR, sb_swz(sb, up_r(sb, tev_result), "a"),
+                                             sb_i(sb, 2))),
+                               sb_f(sb, 63.0)))));
     if (use_dual_source || use_framebuffer_fetch)
     {
       // Dest alpha override (dual source blending)

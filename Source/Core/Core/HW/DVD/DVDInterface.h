@@ -8,7 +8,6 @@
 #include <string>
 #include <vector>
 
-#include "Common/BitField.h"
 #include "Common/CommonTypes.h"
 #include "Common/PathList.h"
 
@@ -122,14 +121,17 @@ union UDISR
 {
   u32 Hex = 0;
 
-  BitField<0, 1, u32> BREAK;      // Stop the Device + Interrupt
-  BitField<1, 1, u32> DEINTMASK;  // Access Device Error Int Mask
-  BitField<2, 1, u32> DEINT;      // Access Device Error Int
-  BitField<3, 1, u32> TCINTMASK;  // Transfer Complete Int Mask
-  BitField<4, 1, u32> TCINT;      // Transfer Complete Int
-  BitField<5, 1, u32> BRKINTMASK;
-  BitField<6, 1, u32> BRKINT;  // w 1: clear brkint
-  BitField<7, 25, u32> reserved;
+  struct
+  {
+    u32 BREAK : 1;      // Stop the Device + Interrupt
+    u32 DEINTMASK : 1;  // Access Device Error Int Mask
+    u32 DEINT : 1;      // Access Device Error Int
+    u32 TCINTMASK : 1;  // Transfer Complete Int Mask
+    u32 TCINT : 1;      // Transfer Complete Int
+    u32 BRKINTMASK : 1;
+    u32 BRKINT : 1;  // w 1: clear brkint
+    u32 reserved : 25;
+  };
 
   UDISR() = default;
   explicit UDISR(u32 hex) : Hex{hex} {}
@@ -140,10 +142,13 @@ union UDICVR
 {
   u32 Hex = 0;
 
-  BitField<0, 1, u32> CVR;         // 0: Cover closed  1: Cover open
-  BitField<1, 1, u32> CVRINTMASK;  // 1: Interrupt enabled
-  BitField<2, 1, u32> CVRINT;      // r 1: Interrupt requested w 1: Interrupt clear
-  BitField<3, 29, u32> reserved;
+  struct
+  {
+    u32 CVR : 1;         // 0: Cover closed  1: Cover open
+    u32 CVRINTMASK : 1;  // 1: Interrupt enabled
+    u32 CVRINT : 1;      // r 1: Interrupt requested w 1: Interrupt clear
+    u32 reserved : 29;
+  };
 
   UDICVR() = default;
   explicit UDICVR(u32 hex) : Hex{hex} {}
@@ -154,11 +159,14 @@ union UDICR
 {
   u32 Hex = 0;
 
-  BitField<0, 1, u32> TSTART;  // w:1 start   r:0 ready
-  BitField<1, 1, u32> DMA;     // 1: DMA Mode
-                               // 0: Immediate Mode (can only do Access Register Command)
-  BitField<2, 1, u32> RW;      // 0: Read Command (DVD to Memory)  1: Write Command (Memory to DVD)
-  BitField<3, 29, u32> reserved;
+  struct
+  {
+    u32 TSTART : 1;  // w:1 start   r:0 ready
+    u32 DMA : 1;     // 1: DMA Mode
+                     // 0: Immediate Mode (can only do Access Register Command)
+    u32 RW : 1;      // 0: Read Command (DVD to Memory)  1: Write Command (Memory to DVD)
+    u32 reserved : 29;
+  };
 };
 
 // DI Config Register
@@ -166,8 +174,11 @@ union UDICFG
 {
   u32 Hex = 0;
 
-  BitField<0, 8, u32> CONFIG;
-  BitField<8, 24, u32> reserved;
+  struct
+  {
+    u32 CONFIG : 8;
+    u32 reserved : 24;
+  };
 
   UDICFG() = default;
   explicit UDICFG(u32 hex) : Hex{hex} {}

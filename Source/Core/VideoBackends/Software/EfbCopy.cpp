@@ -20,8 +20,8 @@ void ClearEfb()
 
   int left = bpmem.copyTexSrcXY.x;
   int top = bpmem.copyTexSrcXY.y;
-  int right = std::min(left + bpmem.copyTexSrcWH.x, EFB_WIDTH - 1);
-  int bottom = std::min(top + bpmem.copyTexSrcWH.y, EFB_HEIGHT - 1);
+  int right = std::min<u32>(left + bpmem.copyTexSrcWH.x, EFB_WIDTH - 1);
+  int bottom = std::min<u32>(top + bpmem.copyTexSrcWH.y, EFB_HEIGHT - 1);
 
   for (u16 y = top; y <= bottom; y++)
   {

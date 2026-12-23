@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include "Common/BitField.h"
 #include "Common/CommonTypes.h"
 
 struct BPMemory;
@@ -57,8 +56,12 @@ union RasterizationState
   bool operator==(const RasterizationState& rhs) const { return hex == rhs.hex; }
   bool operator<(const RasterizationState& rhs) const { return hex < rhs.hex; }
 
-  BitField<0, 2, CullMode> cull_mode;
-  BitField<3, 2, PrimitiveType> primitive;
+  struct
+  {
+    CullMode cull_mode : 2;
+    u32 : 1;
+    PrimitiveType primitive : 2;
+  };
 
   u32 hex = 0;
 };
@@ -81,12 +84,15 @@ union FramebufferState
 
   bool operator==(const FramebufferState& rhs) const { return hex == rhs.hex; }
 
-  BitField<0, 8, AbstractTextureFormat> color_texture_format;
-  BitField<8, 8, AbstractTextureFormat> depth_texture_format;
-  BitField<16, 8, u32> samples;
-  BitField<24, 1, u32> per_sample_shading;
-  // a second colour target, RG16F, the temporal upscaler's motion vectors (Upscaler.h)
-  BitField<25, 1, u32> motion_vectors;
+  struct
+  {
+    AbstractTextureFormat color_texture_format : 8;
+    AbstractTextureFormat depth_texture_format : 8;
+    u32 samples : 8;
+    u32 per_sample_shading : 1;
+    // a second colour target, RG16F, the temporal upscaler's motion vectors (Upscaler.h)
+    u32 motion_vectors : 1;
+  };
 
   u32 hex = 0;
 };
@@ -120,9 +126,12 @@ union DepthState
   bool operator==(const DepthState& rhs) const { return hex == rhs.hex; }
   bool operator<(const DepthState& rhs) const { return hex < rhs.hex; }
 
-  BitField<0, 1, u32> test_enable;
-  BitField<1, 1, u32> update_enable;
-  BitField<2, 3, CompareMode> func;
+  struct
+  {
+    u32 test_enable : 1;
+    u32 update_enable : 1;
+    CompareMode func : 3;
+  };
 
   u32 hex = 0;
 };
@@ -162,18 +171,22 @@ union BlendingState
   bool operator==(const BlendingState& rhs) const { return hex == rhs.hex; }
   bool operator<(const BlendingState& rhs) const { return hex < rhs.hex; }
 
-  BitField<0, 1, u32> blend_enable;
-  BitField<1, 1, u32> logic_op_enable;
-  BitField<3, 1, u32> color_update;
-  BitField<4, 1, u32> alpha_update;
-  BitField<5, 1, u32> subtract;
-  BitField<6, 1, u32> subtract_alpha;
-  BitField<7, 1, u32> use_dual_src;
-  BitField<8, 3, DstBlendFactor> dst_factor;
-  BitField<11, 3, SrcBlendFactor> src_factor;
-  BitField<14, 3, DstBlendFactor> dst_factor_alpha;
-  BitField<17, 3, SrcBlendFactor> src_factor_alpha;
-  BitField<20, 4, LogicOp> logic_mode;
+  struct
+  {
+    u32 blend_enable : 1;
+    u32 logic_op_enable : 1;
+    u32 : 1;
+    u32 color_update : 1;
+    u32 alpha_update : 1;
+    u32 subtract : 1;
+    u32 subtract_alpha : 1;
+    u32 use_dual_src : 1;
+    DstBlendFactor dst_factor : 3;
+    SrcBlendFactor src_factor : 3;
+    DstBlendFactor dst_factor_alpha : 3;
+    SrcBlendFactor src_factor_alpha : 3;
+    LogicOp logic_mode : 4;
+  };
 
   bool RequiresDualSrc() const;
 
@@ -209,25 +222,31 @@ struct SamplerState
   // simplifications
   union TM0
   {
-    // BP's mipmap_filter can be None, but that is represented here by setting min_lod and max_lod
-    // to 0
-    BitField<0, 1, FilterMode> min_filter;
-    BitField<1, 1, FilterMode> mag_filter;
-    BitField<2, 1, FilterMode> mipmap_filter;
-    // Guaranteed to be valid values (i.e. not 3)
-    BitField<3, 2, WrapMode> wrap_u;
-    BitField<5, 2, WrapMode> wrap_v;
-    BitField<7, 1, LODType> diag_lod;
-    BitField<8, 16, s32> lod_bias;         // multiplied by 256, higher precision than normal
-    BitField<24, 1, bool, u32> lod_clamp;  // TODO: This isn't currently implemented
-    BitField<25, 4, u32> anisotropic_filtering;
+    struct
+    {
+      // BP's mipmap_filter can be None, but that is represented here by setting min_lod and max_lod
+      // to 0
+      FilterMode min_filter : 1;
+      FilterMode mag_filter : 1;
+      FilterMode mipmap_filter : 1;
+      // Guaranteed to be valid values (i.e. not 3)
+      WrapMode wrap_u : 2;
+      WrapMode wrap_v : 2;
+      LODType diag_lod : 1;
+      s32 lod_bias : 16;  // multiplied by 256, higher precision than normal
+      u32 lod_clamp : 1;  // TODO: This isn't currently implemented
+      u32 anisotropic_filtering : 4;
+    };
     u32 hex = 0;
   };
   union TM1
   {
-    // Min is guaranteed to be less than or equal to max
-    BitField<0, 8, u32> min_lod;  // multiplied by 16
-    BitField<8, 8, u32> max_lod;  // multiplied by 16
+    struct
+    {
+      // Min is guaranteed to be less than or equal to max
+      u32 min_lod : 8;  // multiplied by 16
+      u32 max_lod : 8;  // multiplied by 16
+    };
     u32 hex = 0;
   };
 
@@ -260,3 +279,15 @@ SamplerState GetLinearSamplerState();
 FramebufferState GetColorFramebufferState(AbstractTextureFormat format);
 FramebufferState GetRGBA8FramebufferState();
 }  // namespace RenderState
+
+// First bit and width of the fields the generated shaders read
+#define SamplerTM0_min_filter_BITS 0, 1
+#define SamplerTM0_mag_filter_BITS 1, 1
+#define SamplerTM0_mipmap_filter_BITS 2, 1
+#define SamplerTM0_wrap_u_BITS 3, 2
+#define SamplerTM0_wrap_v_BITS 5, 2
+#define SamplerTM0_diag_lod_BITS 7, 1
+#define SamplerTM0_lod_bias_BITS 8, 16
+#define SamplerTM0_lod_clamp_BITS 24, 1
+#define SamplerTM1_min_lod_BITS 0, 8
+#define SamplerTM1_max_lod_BITS 8, 8
