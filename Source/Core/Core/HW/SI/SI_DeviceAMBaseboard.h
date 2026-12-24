@@ -1,57 +1,31 @@
-// Copyright 2025 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2025 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_SI_SI_DEVICE_AM_BASEBOARD_H
+#define CORE_HW_SI_SI_DEVICE_AM_BASEBOARD_H
 
-#include "Core/HW/MagCard/MagneticCardReader.h"
-#include "Core/HW/SI/SI.h"
-#include "Core/HW/SI/SI_Device.h"
-#include "Core/HW/Triforce/IOPorts.h"
+#include <retro_common_api.h>
 
-namespace Triforce
-{
-class JVSIOBoard;
-class SerialDevice;
-}  // namespace Triforce
+#include "Common/CommonTypes.h"
 
-namespace SerialInterface
-{
+RETRO_BEGIN_DECLS
 
-// Triforce (GC-AM) baseboard
-class CSIDevice_AMBaseboard final : public ISIDevice
-{
-public:
-  CSIDevice_AMBaseboard(Core::System& system, si_device_kind_t device, int device_number);
-  ~CSIDevice_AMBaseboard();
+struct pointer_wrap;
 
-  int RunBuffer(u8* buffer, int request_length);
+/* The Triforce's (GC-AM) baseboard on a controller port, with what is connected to it: the JVS I/O
+ * board, and the devices on its serial ports, by the running game */
+typedef struct am_baseboard am_baseboard_t;
 
-  DataResponse GetData(u32& hi, u32& low);
+am_baseboard_t *am_baseboard_new(void);
+/* NULL is let be */
+void am_baseboard_free(am_baseboard_t *board);
+void am_baseboard_do_state(am_baseboard_t *board, struct pointer_wrap *p);
 
-  void SendCommand(u32 command, u8 poll);
+/* The request in buffer, which is of SI_BUFFER_SIZE, is answered there: the size of the response, 0
+ * where it is not ready, or -1 for none. Bit n of baseboards is whether port n has a baseboard. */
+int am_baseboard_run_buffer(am_baseboard_t *board, u8 *buffer, int request_length,
+      u32 baseboards);
 
-  void DoState(struct pointer_wrap*);
+RETRO_END_DECLS
 
-private:
-  static constexpr u32 RESPONSE_SIZE = SI_BUFFER_SIZE;
-
-  // Reply has to be delayed due a bug in the parser
-  u8 m_response_buffers[2][RESPONSE_SIZE]{};
-  u8 m_current_response_buffer_index = 0;
-
-  Triforce::IOPorts m_io_ports;
-
-  // the boards and devices made with the device, deleted with it
-  Triforce::JVSIOBoard* m_jvs_io_board = nullptr;
-
-  // Magnetic Card Reader
-  MagCard::MagneticCardReader::Settings m_mag_card_settings;
-
-  // Serial A
-  Triforce::SerialDevice* m_serial_device_a = nullptr;
-
-  // Serial B
-  Triforce::SerialDevice* m_serial_device_b = nullptr;
-};
-
-}  // namespace SerialInterface
+#endif

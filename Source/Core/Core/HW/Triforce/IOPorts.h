@@ -1,211 +1,74 @@
-// Copyright 2026 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2026 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_TRIFORCE_IO_PORTS_H
+#define CORE_HW_TRIFORCE_IO_PORTS_H
 
-#include <cstddef>
+/* The Triforce's GPIO peripherals, which connect to JVS-IO and each other in ways that are each
+ * game's own */
+
+#include <boolean.h>
+#include <retro_common_api.h>
 
 #include "Common/CommonTypes.h"
+#include "Core/HW/DVD/AMMediaboard.h"
 
+RETRO_BEGIN_DECLS
+
+struct f_zero_wheel;
+struct ic_card_reader;
+struct mario_kart_wheel;
 struct pointer_wrap;
 
-namespace Core
+#define TRI_PLAYERS 2
+#define TRI_COIN_SLOTS 2
+#define TRI_STATUS_SWITCH_BYTES 2
+#define TRI_SWITCH_INPUT_BYTES 2 /* a player's */
+#define TRI_ANALOG_INPUTS 8
+#define TRI_GENERIC_OUTPUT_BYTES 4
+
+#define TRI_ANALOG_NEUTRAL 0x8000
+
+typedef struct tri_ports
 {
-class System;
-}
+   /* The game, and what of its is connected here, lent; NULL where it has none */
+   am_game_type_t game;
+   struct ic_card_reader *card_readers[TRI_PLAYERS];
+   struct f_zero_wheel *f_zero_wheel;
+   struct mario_kart_wheel *mario_kart_wheel;
 
-namespace Triforce
+   u8 status_switches[TRI_STATUS_SWITCH_BYTES];
+   u8 generic_outputs[TRI_GENERIC_OUTPUT_BYTES];
+
+   /* The inputs, as of the last update */
+   u8 system_inputs; /* the first byte in JVSIO switch input data */
+   u8 switch_inputs[TRI_PLAYERS][TRI_SWITCH_INPUT_BYTES];
+   u16 analog_inputs[TRI_ANALOG_INPUTS];
+   bool coin_inputs[TRI_COIN_SLOTS];
+
+   /* The motion of F-Zero AX's seat */
+   u32 seat_delay;
+   u8 seat_reply;
+} tri_ports_t;
+
+/* With nothing connected */
+void tri_ports_init(tri_ports_t *ports, am_game_type_t game);
+/* The inputs are read. Bit n of baseboards is whether controller port n has a baseboard. */
+void tri_ports_update(tri_ports_t *ports, u32 baseboards);
+void tri_ports_do_state(tri_ports_t *ports, struct pointer_wrap *p);
+
+/* The game's outputs: the ones past size stay as they are */
+void tri_ports_set_generic_outputs(tri_ports_t *ports, const u8 *bytes, u32 size);
+
+/* An output that is a light, for the log */
+typedef struct tri_led
 {
+   u8 bit;
+   const char *name;
+} tri_led_t;
 
-class ICCardReader;
-class IOAdapter;
+void tri_log_leds(const tri_led_t *leds, u32 count, u8 bits_set, u8 bits_cleared);
 
-// Triforce GPIO peripherals connect to JVS-IO and eachother in game specific ways.
-// This class hopes to handle those customizable connections.
-class IOPorts
-{
-public:
-  void Update();
+RETRO_END_DECLS
 
-  // STATUS_SWITCH_BYTE_COUNT bytes
-  u8* GetStatusSwitches() { return m_status_switches; }
-  const u8* GetStatusSwitches() const { return m_status_switches; }
-
-  u8* GetSystemInputs() { return &m_system_inputs; }
-  const u8* GetSystemInputs() const { return &m_system_inputs; }
-
-  // SWITCH_INPUT_BYTES_PER_PLAYER bytes
-  u8* GetSwitchInputs(u32 player_index);
-  const u8* GetSwitchInputs(u32 player_index) const;
-
-  // ANALOG_INPUT_COUNT values
-  u16* GetAnalogInputs() { return m_analog_inputs; }
-  const u16* GetAnalogInputs() const { return m_analog_inputs; }
-
-  // GENERIC_OUTPUT_BYTE_COUNT bytes
-  const u8* GetGenericOutputs() const { return m_generic_outputs; }
-
-  void SetGenericOutputs(const u8* bytes, std::size_t size);
-  void ResetGenericOutputs();
-
-  static constexpr std::size_t PLAYER_COUNT = 2;
-  static constexpr std::size_t COIN_SLOT_COUNT = 2;
-
-  // COIN_SLOT_COUNT flags
-  bool* GetCoinInputs() { return m_coin_inputs; }
-  const bool* GetCoinInputs() const { return m_coin_inputs; }
-
-  static constexpr std::size_t STATUS_SWITCH_BYTE_COUNT = 2;
-  static constexpr std::size_t SWITCH_INPUT_BYTES_PER_PLAYER = 2;
-  static constexpr std::size_t ANALOG_INPUT_COUNT = 8;
-  static constexpr std::size_t GENERIC_OUTPUT_BYTE_COUNT = 4;
-
-  IOPorts() = default;
-  IOPorts(const IOPorts&) = delete;
-  IOPorts& operator=(const IOPorts&) = delete;
-  ~IOPorts();
-
-  // Takes ownership.
-  void AddIOAdapter(IOAdapter* adapter);
-
-  void DoState(struct pointer_wrap* p);
-
-  static constexpr u16 NEUTRAL_ANALOG_VALUE = 0x8000;
-
-private:
-  // A game connects at most a common adapter and two of its own.
-  static constexpr int MAX_IO_ADAPTERS = 4;
-  IOAdapter* m_io_adapters[MAX_IO_ADAPTERS] = {};  // owned
-  int m_io_adapter_count = 0;
-
-  u8 m_status_switches[STATUS_SWITCH_BYTE_COUNT] = {0xff, 0xff};
-
-  // The first byte in JVSIO switch input data.
-  u8 m_system_inputs = 0x00;
-
-  u8 m_switch_inputs[PLAYER_COUNT * SWITCH_INPUT_BYTES_PER_PLAYER] = {};
-
-  u16 m_analog_inputs[ANALOG_INPUT_COUNT] = {};
-
-  u8 m_generic_outputs[GENERIC_OUTPUT_BYTE_COUNT] = {};
-
-  bool m_coin_inputs[COIN_SLOT_COUNT] = {};
-};
-
-class IOAdapter
-{
-  friend IOPorts;
-
-public:
-  IOAdapter();
-  virtual ~IOAdapter();
-
-  IOAdapter(const IOAdapter&) = delete;
-  IOAdapter& operator=(const IOAdapter&) = delete;
-  IOAdapter(IOAdapter&&) = delete;
-  IOAdapter& operator=(IOAdapter&&) = delete;
-
-  virtual void Update();
-
-  virtual void DoState(struct pointer_wrap* p);
-
-protected:
-  IOPorts* GetIOPorts() { return m_io_ports; }
-
-  // Invoked with newly set and cleared bits.
-  virtual void HandleGenericOutputsChanged(const u8* bits_set, const u8* bits_cleared);
-
-private:
-  void SetIOPorts(IOPorts* io_ports) { m_io_ports = io_ports; }
-
-  IOPorts* m_io_ports{};
-};
-
-class Common_IOAdapter final : public IOAdapter
-{
-public:
-  explicit Common_IOAdapter(Core::System& system) : m_system{system} {}
-
-  void Update() override;
-
-private:
-  Core::System& m_system;
-};
-
-class VirtuaStriker3_IOAdapter final : public IOAdapter
-{
-public:
-  void Update() override;
-};
-
-// Common functionality for both VirtuaStriker4 and VirtuaStriker4_2006.
-class VirtuaStriker4Common_IOAdapter final : public IOAdapter
-{
-public:
-  VirtuaStriker4Common_IOAdapter(ICCardReader* card_reader_a, ICCardReader* card_reader_b)
-      : m_card_readers{card_reader_a, card_reader_b}
-  {
-  }
-
-  void Update() override;
-
-protected:
-  static constexpr u8 SLOT_A_LOCK_BIT = 0x40;
-  static constexpr u8 SLOT_B_LOCK_BIT = 0x10;
-
-  void HandleGenericOutputsChanged(const u8* bits_set, const u8* bits_cleared) override;
-
-private:
-  ICCardReader* const m_card_readers[IOPorts::PLAYER_COUNT];
-};
-
-class VirtuaStriker4_2006_IOAdapter final : public IOAdapter
-{
-public:
-  VirtuaStriker4_2006_IOAdapter(ICCardReader* card_reader_a, ICCardReader* card_reader_b)
-      : m_card_readers{card_reader_a, card_reader_b}
-  {
-  }
-
-protected:
-  void HandleGenericOutputsChanged(const u8* bits_set, const u8* bits_cleared) override;
-
-private:
-  static constexpr u8 SLOT_A_EJECT_BIT = 0x80;
-  static constexpr u8 SLOT_B_EJECT_BIT = 0x20;
-
-  ICCardReader* const m_card_readers[IOPorts::PLAYER_COUNT];
-};
-
-class GekitouProYakyuu_IOAdapter final : public IOAdapter
-{
-public:
-  GekitouProYakyuu_IOAdapter(ICCardReader* card_reader_a, ICCardReader* card_reader_b)
-      : m_card_readers{card_reader_a, card_reader_b}
-  {
-  }
-
-  void Update() override;
-
-protected:
-  void HandleGenericOutputsChanged(const u8* bits_set, const u8* bits_cleared) override;
-
-private:
-  static constexpr u8 SLOT_A_LOCK_BIT = 0x40;
-  static constexpr u8 SLOT_B_LOCK_BIT = 0x10;
-
-  ICCardReader* const m_card_readers[IOPorts::PLAYER_COUNT];
-};
-
-class KeyOfAvalon_IOAdapter final : public IOAdapter
-{
-public:
-  explicit KeyOfAvalon_IOAdapter(ICCardReader* card_reader) : m_card_reader{card_reader} {}
-
-  void Update() override;
-
-private:
-  ICCardReader* const m_card_reader;
-};
-
-}  // namespace Triforce
+#endif

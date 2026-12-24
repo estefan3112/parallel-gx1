@@ -12,7 +12,9 @@
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
+#include "Core/HW/SI/SI.h"
 #include "Core/HW/SI/SI_DeviceDanceMat.h"
 #include "Core/HW/SI/SI_DeviceGBA.h"
 #ifdef HAS_LIBMGBA
@@ -33,6 +35,41 @@ constexpr u64 GC_BITS_PER_SECOND = 200000;
 constexpr u64 GBA_BITS_PER_SECOND = 250000;
 constexpr u64 GC_STOP_BIT_NS = 6500;
 constexpr u64 GBA_STOP_BIT_NS = 14000;
+
+// Triforce (GC-AM) baseboard
+class CSIDevice_AMBaseboard final : public ISIDevice
+{
+public:
+  CSIDevice_AMBaseboard(Core::System& system, si_device_kind_t device, int device_number)
+      : ISIDevice(system, SIDeviceClass::AMBaseboard, device, device_number),
+        m_board(am_baseboard_new())
+  {
+  }
+  ~CSIDevice_AMBaseboard() { am_baseboard_free(m_board); }
+
+  int RunBuffer(u8* buffer, int request_length)
+  {
+    u32 baseboards = 0;
+    for (int i = 0; i < SI_MAX_CHANNELS; i++)
+      baseboards |= u32(si_device_type(&m_system.GetSerialInterface(), i) == SIDEVICE_AM_BASEBOARD)
+                    << i;
+    RunBufferDefault(buffer, request_length);  // for its log
+    return am_baseboard_run_buffer(m_board, buffer, request_length, baseboards);
+  }
+
+  DataResponse GetData(u32&, u32&) { return DataResponse::NoData; }
+
+  void SendCommand(u32 command, u8 poll)
+  {
+    WARN_LOG(SERIALINTERFACE_AMBB, "Unhandled SendCommand(0x%08x, 0x%02x)", command,
+             (unsigned)poll);
+  }
+
+  void DoState(pointer_wrap_t* p) { am_baseboard_do_state(m_board, p); }
+
+private:
+  am_baseboard_t* const m_board;  // owned
+};
 
 ISIDevice::ISIDevice(Core::System& system, SIDeviceClass device_class_,
                      si_device_kind_t device_type, int device_number)

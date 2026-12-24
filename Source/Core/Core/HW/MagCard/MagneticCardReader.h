@@ -1,216 +1,78 @@
-// Copyright 2026 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2026 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * Based on: https://github.com/GXTX/YACardEmu
+ * Copyright (C) 2020-2023 wutno (https://github.com/GXTX)
+ * Copyright (C) 2022-2023 tugpoat (https://github.com/tugpoat)
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-// Based on: https://github.com/GXTX/YACardEmu
-// Copyright (C) 2020-2023 wutno (https://github.com/GXTX)
-// SPDX-License-Identifier: GPL-2.0-or-later
+#ifndef CORE_HW_MAGCARD_MAGNETIC_CARD_READER_H
+#define CORE_HW_MAGCARD_MAGNETIC_CARD_READER_H
 
-#pragma once
-
-#include <string>
-#include <vector>
-
-#include "Common/CommonTypes.h"
-#include "Common/PointerWrap.h"
+#include <boolean.h>
+#include <retro_common_api.h>
+#include <retro_miscellaneous.h>
 
 #include "Core/HW/Triforce/SerialDevice.h"
 
-namespace MagCard
+RETRO_BEGIN_DECLS
+
+#define MAG_CARD_TRACK_SIZE 69u /* A nice amount of data. */
+#define MAG_CARD_TRACKS 3u
+
+/* A packet's size is a byte, so neither its parameters nor a response's data are longer. */
+#define MAG_CARD_MAX_DATA 256u
+
+typedef struct mag_card_track
 {
+   bool is_present;
+   u8 data[MAG_CARD_TRACK_SIZE];
+} mag_card_track_t;
 
-class MagneticCardReader : public Triforce::SerialDevice
+/* The magnetic card readers. Their kinds are the models: CRP-1231BR-10, which has a shutter, of
+ * F-Zero AX, and CRP-1231LR-10NAB of Mario Kart Arcade GP and GP2. */
+typedef struct mag_card_reader
 {
-public:
-  static constexpr std::size_t TRACK_SIZE = 69;  // A nice amount of data.
-  static constexpr std::size_t NUM_TRACKS = 3;
+   tri_serial_t base; /* first */
 
-  // This data is not part of the card reader state.
-  struct Settings
-  {
-    std::string card_name;
-    std::string card_path;
+   /* Not part of the reader's state */
+   bool inserts_card;            /* once it can be */
+   bool reports_empty_dispenser;
 
-    bool insert_card_when_possible = true;
-    bool report_dispenser_empty = false;
-  };
+   /* Sent in every response to an enquiry: where the card is, the error, and what of the job */
+   u8 position;
+   u8 error;
+   u8 job;
+   /* TODO: What's the default value on just powered up hardware ? */
+   u8 command;
+   u32 response_size;
+   u8 response[MAG_CARD_MAX_DATA];
 
-  explicit MagneticCardReader(Settings* settings);
-  ~MagneticCardReader() override;
+   /* The command being processed: its parameters, and how far it is. 0 == not running a command.
+    * TODO: Change this to emulated milliseconds or something. */
+   s32 step;
+   u32 parameters_size;
+   u8 parameters[MAG_CARD_MAX_DATA];
 
-  MagneticCardReader(const MagneticCardReader&) = delete;
-  MagneticCardReader& operator=(const MagneticCardReader&) = delete;
-  MagneticCardReader(MagneticCardReader&&) = delete;
-  MagneticCardReader& operator=(MagneticCardReader&&) = delete;
+   /* The card's data in memory */
+   mag_card_track_t tracks[MAG_CARD_TRACKS];
 
-  void Update() override;
+   /* Used to delay re-insertion of cards after ejection.
+    * This avoids having to expose card "Take"/"Insert" actions. */
+   DT time_since_machine_moved_card;
+   DT time_since_person_moved_card;
 
-  void DoState(struct pointer_wrap* p) override;
+   bool is_shutter_open; /* the BR's */
 
-protected:
-  // Status bytes:
-  enum class R : u8
-  {
-    // Note: Derived classes define the real values in GetPositionValue().
-    NO_CARD,
-    READ_WRITE_HEAD,
-    THERMAL_HEAD,
-    DISPENSER_THERMAL,
-    ENTRY_SLOT,
+   char path[PATH_MAX_LENGTH]; /* the card's file */
+} mag_card_reader_t;
 
-    MAX_POSITIONS,
-  };
-  enum class P : u8
-  {
-    NO_ERR = 0x30,
-    READ_ERR = 0x31,
-    WRITE_ERR = 0x32,
-    CARD_JAM = 0x33,
-    MOTOR_ERR = 0x34,  // transport system motor error
-    PRINT_ERR = 0x35,
-    ILLEGAL_ERR = 0x38,  // generic error
-    BATTERY_ERR = 0x40,  // low battery voltage
-    SYSTEM_ERR = 0x41,   // reader/writer system err
-    TRACK_1_READ_ERR = 0x51,
-    TRACK_2_READ_ERR = 0x52,
-    TRACK_3_READ_ERR = 0x53,
-    TRACK_1_AND_2_READ_ERR = 0x54,
-    TRACK_1_AND_3_READ_ERR = 0x55,
-    TRACK_2_AND_3_READ_ERR = 0x56,
-  };
-  enum class S : u8
-  {
-    NO_JOB = 0x30,
-    ILLEGAL_COMMAND = 0x32,
-    RUNNING_COMMAND = 0x33,
-    WAITING_FOR_CARD = 0x34,
-    DISPENSER_EMPTY = 0x35,
-    NO_DISPENSER = 0x36,
-    CARD_FULL = 0x37,
-  };
+/* One of the two kinds. Freed with tri_serial_free. */
+mag_card_reader_t *mag_card_reader_new(tri_serial_kind_t kind);
+void mag_card_reader_deinit(mag_card_reader_t *reader);
+void mag_card_reader_update(mag_card_reader_t *reader);
+void mag_card_reader_do_state(mag_card_reader_t *reader, struct pointer_wrap *p);
 
-  struct Status
-  {
-    R r = R::NO_CARD;
-    P p = P::NO_ERR;
-    S s = S::NO_JOB;
+RETRO_END_DECLS
 
-    void SoftReset()
-    {
-      p = P::NO_ERR;
-      s = S::NO_JOB;
-    }
-  };
-
-  enum class InitMode : u8
-  {
-    Standard = 0x30,
-    EjectAfter = 0x31,
-    ResetSpecifications = 0x32,
-  };
-
-  bool ReceivePacket(const u8* packet, std::size_t size);
-  void BuildPacket();
-
-  void StepStateMachine(DT elapsed_time);
-  void StepStatePerson(DT elapsed_time);
-
-  // This is what actually maps the "R" position value to a number.
-  virtual u8 GetPositionValue() = 0;
-
-  void SetPError(P error_code);
-  void SetSError(S error_code);
-
-  void ClearCardInMemory();
-
-  // Read/Write with host filesystem.
-  void ReadCardFile();
-  void WriteCardFile();
-
-  bool IsRunningCommand() const;
-  void FinishCommand();
-
-  u8 GetCurrentCommand() const;
-
-  // Is a card anywhere the machine can sense it ?
-  bool IsCardPresent() const;
-
-  // Is a card beyond the "ENTRY_SLOT" position ?
-  bool IsCardLoaded() const;
-  // The card file's path, the settings' directory and name joined
-  void GetCardFilePath(char* out, std::size_t out_size) const;
-  bool CardFileExists() const;
-
-  virtual bool IsReadyForCard();
-
-  // Move the card through the machine.
-  void MoveCard(R new_position);
-
-  // Unloads the card and moves it to the "ENTRY_SLOT" position.
-  void EjectCard();
-
-  // Feeds a new card into the machine from an internal hopper.
-  void DispenseCard();
-
-  // Commands
-  virtual void Command_10_Initialize();
-  void Command_20_ReadStatus();
-  void Command_33_ReadData();  // Multi-track read.
-  void Command_35_GetData();   // Read the entire card.
-  void Command_40_Cancel();
-  void Command_53_WriteData();  // Multi-track write.
-  void Command_78_PrintSettings();
-  void Command_7A_RegisterFont();
-  void Command_7B_PrintImage();
-  void Command_7C_PrintLine();
-  void Command_7D_Erase();  // Erase the printed image.
-  void Command_7E_PrintBarcode();
-  void Command_80_EjectCard();
-  void Command_A0_Clean();
-  void Command_B0_DispenseCard();
-  void Command_C0_ControlLED();
-  void Command_C1_SetPrintRetry();
-  virtual void Command_D0_ControlShutter();
-  void Command_F0_GetVersion();
-
-  Settings* const m_card_settings;
-
-  // R P S values that are sent in every ENQUIRY response.
-  Status m_status{};
-
-  // A byte sent in every ENQUIRY response.
-  // TODO: What's the default value on just powered up hardware ?
-  u8 m_current_command = 0;
-
-  // A packet's size is a byte, so neither its parameters nor a response's data are longer.
-  static constexpr std::size_t MAX_PACKET_DATA = 256;
-
-  // The data included in every ENQUIRY response.
-  u8 m_command_payload[MAX_PACKET_DATA] = {};
-  u32 m_command_payload_size = 0;
-
-  // The card track data in memory.
-  struct TrackData
-  {
-    bool present;
-    u8 data[TRACK_SIZE];
-  };
-  TrackData m_card_data[NUM_TRACKS] = {};
-
-  // The parameter data of the command being processed.
-  u8 m_current_packet[MAX_PACKET_DATA] = {};
-  u32 m_current_packet_size = 0;
-
-  void AppendPayload(const void* data, std::size_t size);
-
-  // The progress state of the current command.
-  // 0 == not running a command.
-  // TODO: Change this to emulated milliseconds or something.
-  s32 m_current_step = 0;
-
-  // Used to delay re-insertion of cards after ejection.
-  // This avoids having to expose card "Take"/"Insert" actions.
-  DT m_time_since_machine_moved_card{};
-  DT m_time_since_person_moved_card{};
-};
-
-}  // namespace MagCard
+#endif

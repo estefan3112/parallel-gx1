@@ -1,92 +1,49 @@
-// Copyright 2026 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2026 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_TRIFORCE_JVSIO_H
+#define CORE_HW_TRIFORCE_JVSIO_H
 
-#include "Common/CommonTypes.h"
+#include <boolean.h>
+#include <retro_common_api.h>
 
 #include "Core/HW/Triforce/IOPorts.h"
 #include "Core/HW/Triforce/SerialDevice.h"
 
-struct pointer_wrap;
+RETRO_BEGIN_DECLS
 
-namespace Triforce
+typedef enum jvs_io_model
 {
-enum class JVSIOStatusCode : u8;
-enum class JVSIOReportCode : u8;
-enum class JVSIOCommand : u8;
+   JVS_IO_NAMCO_FCA,     /* Mario Kart GP and GP2 */
+   JVS_IO_SEGA_837_13551, /* Virtua Striker 4 and others */
+   JVS_IO_SEGA_837_13844 /* F-Zero AX (Deluxe) */
+} jvs_io_model_t;
 
-class JVSIORequestReader;
-class JVSIOResponseWriter;
+/* A frame is at most 3 header bytes, 255 more and a checksum; the rest is room for a frame that
+ * overflows, which is cut back to its header. */
+#define JVS_MAX_RESPONSE_SIZE 1024u
 
-// "JAMMA Video Standard" I/O
-class JVSIOBoard : public SerialDevice
+/* A "JAMMA Video Standard" I/O board */
+typedef struct jvs_io_board
 {
-public:
-  explicit JVSIOBoard(IOPorts* io_ports);
+   tri_serial_t base; /* first */
+   jvs_io_model_t model;
+   tri_ports_t *ports; /* lent */
+   u8 address;         /* 0 == not yet assigned. */
 
-  void Update() override;
+   /* The last response, without the byte before it and unescaped */
+   u32 response_size;
+   u8 response[JVS_MAX_RESPONSE_SIZE];
 
-  void DoState(struct pointer_wrap* p) override;
+   u16 coin_counts[TRI_COIN_SLOTS];
+   bool coin_states[TRI_COIN_SLOTS]; /* as of the last update */
+} jvs_io_board_t;
 
-protected:
-  struct FrameContext
-  {
-    JVSIORequestReader& request;
-    JVSIOResponseWriter& response;
-  };
+/* Freed with tri_serial_free */
+jvs_io_board_t *jvs_io_board_new(jvs_io_model_t model, tri_ports_t *ports);
+void jvs_io_board_update(jvs_io_board_t *board);
+void jvs_io_board_do_state(jvs_io_board_t *board, struct pointer_wrap *p);
 
-  // The command's report code into *report; false when the command is unknown, which fails the
-  // whole frame
-  virtual bool HandleCommand(JVSIOCommand cmd, FrameContext ctx, JVSIOReportCode* report);
+RETRO_END_DECLS
 
-private:
-  void ProcessBroadcastRequest(JVSIORequestReader* request);
-  void ProcessUnicastRequest(JVSIORequestReader* request);
-
-  void WriteResponse(const u8* response, std::size_t size);
-
-  // 0 == address not yet assigned.
-  u8 m_client_address = 0;
-
-  // Note: Does not include JVSIO_SYNC.
-  // A frame is at most 3 header bytes, 255 more and a checksum; the rest is room for a frame
-  // that overflows, which EndFrame cuts back to its header.
-  static constexpr std::size_t MAX_RESPONSE_SIZE = 1024;
-  u8 m_last_response[MAX_RESPONSE_SIZE] = {};
-  std::size_t m_last_response_size = 0;
-
-  u16 m_coin_counts[IOPorts::COIN_SLOT_COUNT] = {};
-  bool m_coin_prev_states[IOPorts::COIN_SLOT_COUNT] = {};
-
-  IOPorts* const m_io_ports;
-};
-
-// Used by MarioKartGP and MarioKartGP2.
-class Namco_FCA_JVSIOBoard final : public JVSIOBoard
-{
-public:
-  using JVSIOBoard::JVSIOBoard;
-
-  bool HandleCommand(JVSIOCommand cmd, FrameContext ctx, JVSIOReportCode* report) override;
-};
-
-// Used by VirtuaStriker4 and others.
-class Sega_837_13551_JVSIOBoard final : public JVSIOBoard
-{
-public:
-  using JVSIOBoard::JVSIOBoard;
-
-  bool HandleCommand(JVSIOCommand cmd, FrameContext ctx, JVSIOReportCode* report) override;
-};
-
-// Used by FZeroAX (Deluxe).
-class Sega_837_13844_JVSIOBoard final : public JVSIOBoard
-{
-public:
-  using JVSIOBoard::JVSIOBoard;
-
-  bool HandleCommand(JVSIOCommand cmd, FrameContext ctx, JVSIOReportCode* report) override;
-};
-
-}  // namespace Triforce
+#endif

@@ -1,71 +1,37 @@
-// Copyright 2026 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2026 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_TRIFORCE_F_ZERO_AX_H
+#define CORE_HW_TRIFORCE_F_ZERO_AX_H
 
-#include "Core/HW/Triforce/IOPorts.h"
+#include <retro_common_api.h>
+
 #include "Core/HW/Triforce/SerialDevice.h"
 
-namespace Triforce
+RETRO_BEGIN_DECLS
+
+struct GCPadStatus;
+struct tri_ports;
+
+/* The FFB wheel of F-Zero AX and F-Zero AX Monster */
+typedef struct f_zero_wheel
 {
+   tri_serial_t base; /* first */
+   u8 init_state;
+   s8 servo_position;
+} f_zero_wheel_t;
 
-// FFB wheel used by FZeroAX and FZeroAXMonster.
-class FZeroAXSteeringWheel final : public SerialDevice
-{
-public:
-  void Update() override;
+/* Freed with tri_serial_free */
+f_zero_wheel_t *f_zero_wheel_new(void);
+void f_zero_wheel_update(f_zero_wheel_t *wheel);
+void f_zero_wheel_do_state(f_zero_wheel_t *wheel, struct pointer_wrap *p);
 
-  bool IsInitializing() const;
+/* The inputs both games have, then each one's own: of the seat's motion, and of the Monster's */
+void f_zero_update_ports(struct tri_ports *ports, const struct GCPadStatus *pad);
+void f_zero_update_seat(struct tri_ports *ports);
+void f_zero_update_monster(struct tri_ports *ports);
+void f_zero_outputs_changed(const u8 *bits_set, const u8 *bits_cleared);
 
-  s8 GetServoPosition() const { return m_servo_position; }
+RETRO_END_DECLS
 
-  void DoState(struct pointer_wrap*) override;
-
-private:
-  static constexpr std::size_t REQUEST_SIZE = 4;
-
-  void ProcessRequest(const u8* request);
-
-  u8 m_init_state = 0;
-
-  s8 m_servo_position = 0;
-};
-
-// Used for both FZeroAX and FZeroAXMonster.
-class FZeroAXCommon_IOAdapter final : public IOAdapter
-{
-public:
-  explicit FZeroAXCommon_IOAdapter(FZeroAXSteeringWheel* steering_wheel)
-      : m_steering_wheel{steering_wheel}
-  {
-  }
-
-  void Update() override;
-
-protected:
-  void HandleGenericOutputsChanged(const u8* bits_set, const u8* bits_cleared) override;
-
-private:
-  FZeroAXSteeringWheel* const m_steering_wheel;
-};
-
-// Includes seat motion handling.
-class FZeroAXDeluxe_IOAdapter final : public IOAdapter
-{
-public:
-  void Update() override;
-
-  void DoState(struct pointer_wrap*) override;
-
-private:
-  u32 m_delay = 0;
-  u8 m_rx_reply = 0xF0;
-};
-
-class FZeroAXMonster_IOAdapter final : public IOAdapter
-{
-public:
-  void Update() override;
-};
-
-}  // namespace Triforce
+#endif

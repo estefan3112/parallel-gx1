@@ -1,48 +1,35 @@
-// Copyright 2026 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2026 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_TRIFORCE_MARIO_KART_GP_H
+#define CORE_HW_TRIFORCE_MARIO_KART_GP_H
 
-#include "Core/HW/Triforce/IOPorts.h"
+#include <retro_common_api.h>
+
 #include "Core/HW/Triforce/SerialDevice.h"
 
-namespace Triforce
+RETRO_BEGIN_DECLS
+
+struct GCPadStatus;
+struct tri_ports;
+
+/* The FFB wheel of Mario Kart GP and GP2 */
+typedef struct mario_kart_wheel
 {
+   tri_serial_t base; /* first */
+   u8 init_state;
+} mario_kart_wheel_t;
 
-// FFB wheel used by MarioKartGP and MarioKartGP2.
-class MarioKartGPSteeringWheel final : public SerialDevice
-{
-public:
-  void Update() override;
+/* Freed with tri_serial_free */
+mario_kart_wheel_t *mario_kart_wheel_new(void);
+void mario_kart_wheel_update(mario_kart_wheel_t *wheel);
+void mario_kart_wheel_do_state(mario_kart_wheel_t *wheel, struct pointer_wrap *p);
 
-  void Reset();
+/* The game's inputs, and its outputs with the bits that were set and cleared in them */
+void mario_kart_update_ports(struct tri_ports *ports, const struct GCPadStatus *pad);
+void mario_kart_outputs_changed(mario_kart_wheel_t *wheel, const u8 *bits_set,
+      const u8 *bits_cleared);
 
-  void DoState(struct pointer_wrap*) override;
+RETRO_END_DECLS
 
-private:
-  static constexpr std::size_t REQUEST_SIZE = 10;
-
-  void ProcessRequest(const u8* request);
-
-  u8 m_init_state = 0;
-};
-
-// Used for both MarioKartGP and MarioKartGP2.
-class MarioKartGPCommon_IOAdapter final : public IOAdapter
-{
-public:
-  explicit MarioKartGPCommon_IOAdapter(MarioKartGPSteeringWheel* steering_wheel)
-      : m_steering_wheel{steering_wheel}
-  {
-  }
-
-  void Update() override;
-
-protected:
-  void HandleGenericOutputsChanged(const u8* bits_set, const u8* bits_cleared) override;
-
-private:
-  MarioKartGPSteeringWheel* const m_steering_wheel;
-};
-
-}  // namespace Triforce
+#endif
