@@ -371,7 +371,7 @@ void VideoBackendBase::DoState(pointer_wrap_t* p)
     return;
   }
 
-  async_requests_push_blocking(DoStateOnGPU, &p);
+  async_requests_push_blocking(DoStateOnGPU, p);
 }
 
 bool VideoBackendBase::InitializeShared(AbstractGfx* gfx,
