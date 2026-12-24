@@ -25,7 +25,6 @@
 #include "Core/CommonTitles.h"
 #include "Core/IOS/Device.h"
 #include "Core/IOS/FS/FileSystem.h"
-#include "Core/IOS/FS/FileSystemProxy.h"
 #include "Core/IOS/IOS.h"
 #include "Core/IOS/IOSC.h"
 #include "Core/IOS/Uids.h"
@@ -631,15 +630,16 @@ struct SharedContentMap::Entry
 };
 
 constexpr char CONTENT_MAP_PATH[] = "/shared1/content.map";
-SharedContentMap::SharedContentMap(HLE::FSCore& fs_core) : m_fs{fs_core.GetFS()}
+SharedContentMap::SharedContentMap(fs_core_t* fs_core) : m_fs{fs_core->nand}
 {
   static_assert(sizeof(Entry) == 28, "SharedContentMap::Entry has the wrong size");
 
   Entry entry;
-  const auto fd = fs_core.Open(PID_KERNEL, PID_KERNEL, CONTENT_MAP_PATH, NAND_FS_READ, &m_ticks);
-  if (fd.Get() < 0)
+  const s64 fd =
+      fs_core_open(fs_core, PID_KERNEL, PID_KERNEL, CONTENT_MAP_PATH, NAND_FS_READ, &m_ticks);
+  if (fd < 0)
     return;
-  while (fs_core.Read(fd.Get(), &entry, 1, &m_ticks) == sizeof(entry))
+  while (fs_core_read(fs_core, fd, &entry, sizeof(entry), &m_ticks) == sizeof(entry))
   {
     Entry* const added = AddEntry();
     if (!added)
@@ -647,6 +647,7 @@ SharedContentMap::SharedContentMap(HLE::FSCore& fs_core) : m_fs{fs_core.GetFS()}
     *added = entry;
     m_last_id++;
   }
+  fs_core_close(fs_core, fd, &m_ticks);
 }
 
 SharedContentMap::~SharedContentMap()
@@ -681,17 +682,18 @@ static bool FormatSharedContentPath(const u8* id, size_t id_size, char* out, siz
   return length >= 0 && static_cast<size_t>(length) < out_size;
 }
 
-bool SharedContentMap::FindFilename(HLE::FSCore& fs_core, const u8* sha1, char* out,
+bool SharedContentMap::FindFilename(fs_core_t* fs_core, const u8* sha1, char* out,
                                     size_t out_size, u64* ticks)
 {
   Entry entry;
   Entry found;
   bool has_found = false;
-  const auto fd = fs_core.Open(PID_KERNEL, PID_KERNEL, CONTENT_MAP_PATH, NAND_FS_READ, ticks);
-  if (fd.Get() < 0)
+  const s64 fd =
+      fs_core_open(fs_core, PID_KERNEL, PID_KERNEL, CONTENT_MAP_PATH, NAND_FS_READ, ticks);
+  if (fd < 0)
     return false;
   // Every entry is read, as by the constructor, and the first match is the one used.
-  while (fs_core.Read(fd.Get(), &entry, 1, ticks) == sizeof(entry))
+  while (fs_core_read(fs_core, fd, &entry, sizeof(entry), ticks) == sizeof(entry))
   {
     if (!has_found && std::memcmp(entry.sha1, sha1, sizeof(entry.sha1)) == 0)
     {
@@ -699,6 +701,7 @@ bool SharedContentMap::FindFilename(HLE::FSCore& fs_core, const u8* sha1, char* 
       has_found = true;
     }
   }
+  fs_core_close(fs_core, fd, ticks);
   if (!has_found)
     return false;
 
@@ -770,14 +773,14 @@ bool SharedContentMap::WriteEntries() const
 }
 
 // False at the end of the file or on an empty entry
-static bool ReadUidSysEntry(HLE::FSCore& fs, u64 fd, u64* ticks, u32* uid, u64* title_id)
+static bool ReadUidSysEntry(fs_core_t* fs, u64 fd, u64* ticks, u32* uid, u64* title_id)
 {
   u64 raw_title_id = 0;
-  if (fs.Read(fd, &raw_title_id, 1, ticks) != sizeof(raw_title_id))
+  if (fs_core_read(fs, fd, &raw_title_id, sizeof(raw_title_id), ticks) != sizeof(raw_title_id))
     return false;
 
   u32 raw_uid = 0;
-  if (fs.Read(fd, &raw_uid, 1, ticks) != sizeof(raw_uid))
+  if (fs_core_read(fs, fd, &raw_uid, sizeof(raw_uid), ticks) != sizeof(raw_uid))
     return false;
 
   *uid = common_swap32(raw_uid);
@@ -786,15 +789,17 @@ static bool ReadUidSysEntry(HLE::FSCore& fs, u64 fd, u64* ticks, u32* uid, u64* 
 }
 
 constexpr char UID_MAP_PATH[] = "/sys/uid.sys";
-UIDSys::UIDSys(HLE::FSCore& fs_core) : m_fs{fs_core.GetFS()}
+UIDSys::UIDSys(fs_core_t* fs_core) : m_fs{fs_core->nand}
 {
-  if (const auto fd = fs_core.Open(PID_KERNEL, PID_KERNEL, UID_MAP_PATH, NAND_FS_READ, &m_ticks);
-      fd.Get() >= 0)
+  if (const s64 fd =
+          fs_core_open(fs_core, PID_KERNEL, PID_KERNEL, UID_MAP_PATH, NAND_FS_READ, &m_ticks);
+      fd >= 0)
   {
     u32 uid;
     u64 title_id;
-    while (ReadUidSysEntry(fs_core, fd.Get(), &m_ticks, &uid, &title_id))
+    while (ReadUidSysEntry(fs_core, fd, &m_ticks, &uid, &title_id))
       AddEntry(uid, title_id);
+    fs_core_close(fs_core, fd, &m_ticks);
   }
 
   if (!m_entry_count)

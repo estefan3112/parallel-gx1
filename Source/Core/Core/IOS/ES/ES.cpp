@@ -23,7 +23,6 @@
 #include "Core/HW/Memmap.h"
 #include "Core/IOS/ES/Formats.h"
 #include "Core/IOS/FS/FileSystem.h"
-#include "Core/IOS/FS/FileSystemProxy.h"
 #include "Core/IOS/IOSC.h"
 #include "Core/IOS/Uids.h"
 #include "Core/IOS/VersionInfo.h"
@@ -369,7 +368,8 @@ bool ESDevice::LaunchIOS(u64 ios_title_id, HangPPC hang_ppc)
 
 s32 ESDevice::WriteLaunchFile(const ES::TMDReader& tmd, Ticks ticks)
 {
-  GetEmulationKernel().GetFSCore().DeleteFile(PID_KERNEL, PID_KERNEL, SPACE_FILE_PATH, ticks);
+  fs_core_delete(GetEmulationKernel().GetFSCore(), PID_KERNEL, PID_KERNEL, SPACE_FILE_PATH,
+                 ticks.Get());
 
   size_t tmd_size;
   const u8* const tmd_bytes = tmd.GetBytes(&tmd_size);
@@ -424,10 +424,10 @@ bool ESDevice::LaunchPPCTitle(u64 title_id)
   // to store the title ID of the title to launch and its TMD.
   // The launch file not existing means an IOS reload is required.
   auto& kernel = GetEmulationKernel();
-  auto& fs_core = kernel.GetFSCore();
-  if (const auto launch_file_fd =
-          fs_core.Open(PID_KERNEL, PID_KERNEL, LAUNCH_FILE_PATH, NAND_FS_READ, &ticks);
-      launch_file_fd.Get() < 0)
+  fs_core_t* const fs_core = kernel.GetFSCore();
+  const s64 launch_file_fd =
+      fs_core_open(fs_core, PID_KERNEL, PID_KERNEL, LAUNCH_FILE_PATH, NAND_FS_READ, &ticks);
+  if (launch_file_fd < 0)
   {
     if (WriteLaunchFile(tmd, &ticks) != IPC_SUCCESS)
     {
@@ -444,9 +444,11 @@ bool ESDevice::LaunchPPCTitle(u64 title_id)
     return true;
   }
 
+  fs_core_close(fs_core, launch_file_fd, &ticks);
+
   // Otherwise, assume that the PPC title can now be launched directly.
   // Unlike IOS, we won't bother checking the title ID in the launch file. (It's not useful.)
-  fs_core.DeleteFile(PID_KERNEL, PID_KERNEL, LAUNCH_FILE_PATH, &ticks);
+  fs_core_delete(fs_core, PID_KERNEL, PID_KERNEL, LAUNCH_FILE_PATH, &ticks);
   {
     u8* const space = static_cast<u8*>(std::calloc(1, SPACE_FILE_SIZE));
     if (space)

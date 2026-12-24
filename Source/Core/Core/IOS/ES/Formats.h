@@ -297,7 +297,7 @@ public:
 class SharedContentMap final
 {
 public:
-  explicit SharedContentMap(HLE::FSCore& fs_core);
+  explicit SharedContentMap(fs_core_t* fs_core);
   ~SharedContentMap();
   SharedContentMap(const SharedContentMap&) = delete;
   SharedContentMap& operator=(const SharedContentMap&) = delete;
@@ -307,7 +307,7 @@ public:
   bool GetFilenameFromSHA1(const u8* sha1, char* out, size_t out_size) const;
   // Writes the path of the shared content with this hash to out, reading the map as constructing
   // one does and adding the same ticks; returns false when there is none or it does not fit.
-  static bool FindFilename(HLE::FSCore& fs_core, const u8* sha1, char* out, size_t out_size,
+  static bool FindFilename(fs_core_t* fs_core, const u8* sha1, char* out, size_t out_size,
                            u64* ticks);
   // Writes the path of the shared content with this hash to out, adding it when it is new;
   // false when out of memory or it does not fit.
@@ -337,7 +337,7 @@ private:
 class UIDSys final
 {
 public:
-  explicit UIDSys(HLE::FSCore& fs_core);
+  explicit UIDSys(fs_core_t* fs_core);
   ~UIDSys();
   UIDSys(const UIDSys&) = delete;
   UIDSys& operator=(const UIDSys&) = delete;

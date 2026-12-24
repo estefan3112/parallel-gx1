@@ -8,7 +8,6 @@
 #include "Common/Logging/Log.h"
 #include "Core/HW/Memmap.h"
 #include "Core/IOS/ES/Formats.h"
-#include "Core/IOS/FS/FileSystemProxy.h"
 #include "Core/IOS/Uids.h"
 #include "Core/System.h"
 
@@ -32,12 +31,13 @@ s32 ESCore::OpenContent(const ES::TMDReader& tmd, u16 content_index, u32 uid, Ti
     char path[64];
     if (!GetContentPath(title_id, content, path, sizeof(path), ticks))
       path[0] = '\0';
-    auto fd = m_ios.GetFSCore().Open(PID_KERNEL, PID_KERNEL, path, NAND_FS_READ, ticks);
-    if (fd.Get() < 0)
-      return fd.Get();
+    const s64 fd =
+        fs_core_open(m_ios.GetFSCore(), PID_KERNEL, PID_KERNEL, path, NAND_FS_READ, ticks.Get());
+    if (fd < 0)
+      return static_cast<s32>(fd);
 
     entry.m_opened = true;
-    entry.m_fd = fd.Release();
+    entry.m_fd = fd;
     entry.m_content = content;
     entry.m_title_id = title_id;
     entry.m_uid = uid;
@@ -109,7 +109,7 @@ s32 ESCore::ReadContent(u32 cfd, u8* buffer, u32 size, u32 uid, Ticks ticks)
   if (!entry.m_opened)
     return IPC_EINVAL;
 
-  return m_ios.GetFSCore().ReadBytes(entry.m_fd, buffer, size, ticks);
+  return fs_core_read(m_ios.GetFSCore(), entry.m_fd, buffer, size, ticks.Get());
 }
 
 IPCReply ESDevice::ReadContent(u32 uid, const IOCtlVRequest& request)
@@ -141,7 +141,7 @@ s32 ESCore::CloseContent(u32 cfd, u32 uid, Ticks ticks)
   if (!entry.m_opened)
     return IPC_EINVAL;
 
-  m_ios.GetFSCore().Close(entry.m_fd, ticks);
+  fs_core_close(m_ios.GetFSCore(), entry.m_fd, ticks.Get());
   entry = {};
   INFO_LOG(IOS_ES, "CloseContent: CFD %u", cfd);
   return IPC_SUCCESS;
@@ -171,7 +171,7 @@ s32 ESCore::SeekContent(u32 cfd, u32 offset, SeekMode mode, u32 uid, Ticks ticks
   if (!entry.m_opened)
     return IPC_EINVAL;
 
-  return m_ios.GetFSCore().Seek(entry.m_fd, offset, static_cast<u32>(mode), ticks);
+  return fs_core_seek(m_ios.GetFSCore(), entry.m_fd, offset, static_cast<u32>(mode), ticks.Get());
 }
 
 IPCReply ESDevice::SeekContent(u32 uid, const IOCtlVRequest& request)

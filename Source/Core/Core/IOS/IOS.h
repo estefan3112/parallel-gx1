@@ -12,16 +12,15 @@
 #include "Common/RetroDeque.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/SystemTimers.h"
+#include "Core/IOS/FS/FsCore.h"
 #include "Core/IOS/IOSC.h"
 
 struct pointer_wrap;
-typedef struct nand_fs nand_fs_t;
 
 namespace Core
 {
 class System;
 }
-typedef struct memory_manager memory_manager_t;
 
 namespace IOS::HLE
 {
@@ -29,7 +28,6 @@ namespace IOS::HLE
 class Device;
 class ESCore;
 class ESDevice;
-class FSCore;
 class FSDevice;
 class WiiSockMan;
 
@@ -70,6 +68,9 @@ public:
     if (m_ticks != nullptr)
       *m_ticks += ticks;
   }
+
+  // For the C ones, which add to it where it is not null
+  u64* Get() const { return m_ticks; }
 
 private:
   u64* m_ticks = nullptr;
@@ -131,7 +132,7 @@ public:
   // These are *always* part of the IOS kernel and always available.
   // They are also the only available resource managers even before loading any module.
   nand_fs_t* GetFS();
-  FSCore& GetFSCore();
+  fs_core_t* GetFSCore() { return &m_fs_core; }
   ESCore& GetESCore();
 
   u32 GetVersion() const;
@@ -141,7 +142,7 @@ public:
 protected:
   explicit Kernel(u64 title_id);
 
-  FSCore* m_fs_core = nullptr;  // owned
+  fs_core_t m_fs_core{};
   ESCore* m_es_core = nullptr;  // owned
 
   bool m_is_responsible_for_nand_root = false;

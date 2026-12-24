@@ -17,25 +17,26 @@
 #include "Common/NandPaths.h"
 #include "Common/StringUtil.h"
 #include "Core/IOS/ES/Formats.h"
-#include "Core/IOS/FS/FileSystemProxy.h"
+#include "Core/IOS/FS/FileSystem.h"
 #include "Core/IOS/Uids.h"
 
 namespace IOS::HLE
 {
-static ES::TMDReader FindTMD(FSCore& fs, const char* tmd_path, Ticks ticks)
+static ES::TMDReader FindTMD(fs_core_t* fs, const char* tmd_path, Ticks ticks)
 {
-  const auto fd = fs.Open(PID_KERNEL, PID_KERNEL, tmd_path, NAND_FS_READ, ticks);
-  if (fd.Get() < 0)
+  const s64 fd = fs_core_open(fs, PID_KERNEL, PID_KERNEL, tmd_path, NAND_FS_READ, ticks.Get());
+  if (fd < 0)
     return {};
 
   // read straight into the reader
   nand_fs_file_status_t status{};
-  fs.GetFileStatus(fd.Get(), &status, ticks);
+  fs_core_get_status(fs, fd, &status, ticks.Get());
   const u32 size = status.size;
   ES::TMDReader tmd;
   u8* const bytes = tmd.ResizeBytes(size);
-  if (size && (!bytes || !fs.Read(fd.Get(), bytes, size, ticks)))
-    return {};
+  if (size && (!bytes || fs_core_read(fs, fd, bytes, size, ticks.Get()) != s32(size)))
+    tmd.ResizeBytes(0);
+  fs_core_close(fs, fd, ticks.Get());
 
   return tmd;
 }
@@ -572,39 +573,42 @@ bool ESCore::GetContentPath(const u64 title_id, const ES::Content& content, char
 
 s32 ESDevice::WriteSystemFile(const char* path, const u8* data, u32 size, Ticks ticks)
 {
-  auto& fs = GetEmulationKernel().GetFSCore();
+  fs_core_t* const fs = GetEmulationKernel().GetFSCore();
   const char* const last_separator = std::strrchr(path, '/');
   char tmp_path[sizeof("/tmp/") + COMMON_NAND_PATH_SIZE];
   std::snprintf(tmp_path, sizeof(tmp_path), "/tmp/%s", last_separator ? last_separator + 1 : path);
 
-  auto result = fs.CreateFile(PID_KERNEL, PID_KERNEL, tmp_path, {},
-                              {NAND_FS_READ_WRITE, NAND_FS_READ_WRITE, NAND_FS_NONE}, ticks);
+  auto result = fs_core_create(fs, PID_KERNEL, PID_KERNEL, tmp_path, 0,
+                               {NAND_FS_READ_WRITE, NAND_FS_READ_WRITE, NAND_FS_NONE}, ticks.Get());
   if (result != NAND_FS_SUCCESS)
   {
     ERROR_LOG(IOS_ES, "Failed to create temporary file %s: %d", tmp_path, static_cast<int>(result));
     return FS::ConvertResult(result);
   }
 
-  auto fd = fs.Open(PID_KERNEL, PID_KERNEL, tmp_path, NAND_FS_READ_WRITE, ticks);
-  if (fd.Get() < 0)
+  const s64 fd =
+      fs_core_open(fs, PID_KERNEL, PID_KERNEL, tmp_path, NAND_FS_READ_WRITE, ticks.Get());
+  if (fd < 0)
   {
-    ERROR_LOG(IOS_ES, "Failed to open temporary file %s: %" PRId64, tmp_path, (s64)fd.Get());
-    return fd.Get();
+    ERROR_LOG(IOS_ES, "Failed to open temporary file %s: %d", tmp_path, static_cast<int>(fd));
+    return static_cast<s32>(fd);
   }
 
-  if (fs.WriteBytes(fd.Get(), data, size, ticks) != s32(size))
+  const bool written = fs_core_write(fs, fd, data, size, ticks.Get()) == s32(size);
+  const s32 closed = fs_core_close(fs, fd, ticks.Get());
+  if (!written)
   {
     ERROR_LOG(IOS_ES, "Failed to write to temporary file %s", tmp_path);
     return ES_EIO;
   }
 
-  if (const auto ret = fs.Close(fd.Release(), ticks); ret != IPC_SUCCESS)
+  if (closed != IPC_SUCCESS)
   {
     ERROR_LOG(IOS_ES, "Failed to close temporary file %s", tmp_path);
-    return ret;
+    return closed;
   }
 
-  result = fs.RenameFile(PID_KERNEL, PID_KERNEL, tmp_path, path, ticks);
+  result = fs_core_rename(fs, PID_KERNEL, PID_KERNEL, tmp_path, path, ticks.Get());
   if (result != NAND_FS_SUCCESS)
   {
     ERROR_LOG(IOS_ES, "Failed to move launch file to final destination (%s): %d", path,

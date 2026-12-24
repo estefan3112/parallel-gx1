@@ -301,14 +301,13 @@ Kernel::Kernel(IOSC::ConsoleType console_type) : m_iosc(console_type)
   m_fs = nand_fs_new(common_file_user_path(D_SESSION_WIIROOT_IDX));
   ASSERT(m_fs);
 
-  m_fs_core = new FSCore(*this);
+  fs_core_init(&m_fs_core, m_fs, GetVersion());
   m_es_core = new ESCore(*this);
 }
 
 Kernel::~Kernel()
 {
   delete m_es_core;
-  delete m_fs_core;
   nand_fs_free(m_fs);
   if (m_is_responsible_for_nand_root)
     wii_root_shutdown();
@@ -340,8 +339,8 @@ EmulationKernel::EmulationKernel(Core::System& system, u64 title_id)
   AddDevice(new AesDevice(*this, "/dev/aes"));
   AddDevice(new ShaDevice(*this, "/dev/sha"));
 
-  m_fs_core = new FSCore(*this);
-  AddDevice(new FSDevice(*this, *m_fs_core, "/dev/fs"));
+  fs_core_init(&m_fs_core, m_fs, GetVersion());
+  AddDevice(new FSDevice(*this, "/dev/fs"));
   m_es_core = new ESCore(*this);
   AddDevice(new ESDevice(*this, *m_es_core, "/dev/es"));
 
@@ -388,11 +387,6 @@ nand_fs_t* Kernel::GetFS()
   return m_fs;
 }
 
-FSCore& Kernel::GetFSCore()
-{
-  return *m_fs_core;
-}
-
 ESCore& Kernel::GetESCore()
 {
   return *m_es_core;
@@ -432,34 +426,6 @@ u16 EmulationKernel::GetGidForPPC() const
   return m_ppc_gid;
 }
 
-// The file, in memory from malloc() for the caller to free; nullptr when it cannot be read or
-// is larger than a nonzero max_size.
-static u8* ReadBootContent(FSCore& fs, const char* path, size_t max_size, size_t* size,
-                           Ticks ticks = {})
-{
-  const auto fd = fs.Open(0, 0, path, NAND_FS_READ, ticks);
-  u8* buffer;
-  if (fd.Get() < 0)
-    return nullptr;
-
-  nand_fs_file_status_t status{};
-  fs.GetFileStatus(fd.Get(), &status, ticks);
-  const size_t file_size = status.size;
-  if (!file_size || (max_size != 0 && file_size > max_size))
-    return nullptr;
-
-  buffer = static_cast<u8*>(std::malloc(file_size));
-  if (!buffer)
-    return nullptr;
-  if (!fs.Read(fd.Get(), buffer, file_size, ticks))
-  {
-    std::free(buffer);
-    return nullptr;
-  }
-  *size = file_size;
-  return buffer;
-}
-
 // This corresponds to syscall 0x41, which loads a binary from the NAND and bootstraps the PPC.
 // Unlike 0x42, IOS will set up some constants in memory before booting the PPC.
 bool EmulationKernel::BootstrapPPC(const char* boot_content_path)
@@ -468,7 +434,7 @@ bool EmulationKernel::BootstrapPPC(const char* boot_content_path)
   u64 ticks = 0;
 
   size_t dol_size = 0;
-  u8* const dol_bytes = ReadBootContent(GetFSCore(), boot_content_path, 0, &dol_size, &ticks);
+  u8* const dol_bytes = fs_core_read_file(&m_fs_core, boot_content_path, 0, &dol_size, &ticks);
   executable_t dol;
   bool loaded = false;
 
@@ -549,7 +515,8 @@ bool EmulationKernel::BootIOS(const u64 ios_title_id, HangPPC hang_ppc,
     // Because we do not actually emulate the Starlet, only load the sections that are in MEM1.
 
     size_t binary_size = 0;
-    u8* const binary = ReadBootContent(GetFSCore(), boot_content_path, 0xB00000, &binary_size);
+    u8* const binary =
+        fs_core_read_file(&m_fs_core, boot_content_path, 0xB00000, &binary_size, nullptr);
     const bool loaded = LoadARMBinary(&m_system.GetMemory(), binary, binary_size);
     std::free(binary);
     if (!loaded)
@@ -958,6 +925,7 @@ void EmulationKernel::DoState(pointer_wrap_t* p)
   if (m_title_id == Titles::MIOS)
     return;
 
+  m_fs_core.ios_version = GetVersion();
   nand_fs_do_state(m_fs, p);
 
   if (m_socket_manager)
