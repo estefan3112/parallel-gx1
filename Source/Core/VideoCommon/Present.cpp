@@ -22,6 +22,7 @@
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/GBAScreens.h"
 #include "VideoCommon/PostProcessing.h"
+#include "VideoCommon/Upscaler.h"
 #include "VideoCommon/VertexManagerBase.h"
 #include "VideoCommon/VideoConfig.h"
 #include "VideoCommon/VideoEvents.h"
@@ -903,8 +904,16 @@ bool Presenter::PresentXFBInPlace()
     return false;
   }
   if (source_rc.left != 0 || source_rc.top != 0 || target_rc.left != 0 || target_rc.top != 0 ||
-      gfx_rect_width(&target_rc) != width || gfx_rect_height(&target_rc) != height ||
-      width != m_backbuffer_width || height != m_backbuffer_height)
+      gfx_rect_width(&target_rc) != m_backbuffer_width ||
+      gfx_rect_height(&target_rc) != m_backbuffer_height)
+  {
+    return false;
+  }
+  /* of another size it would be stretched over the whole backbuffer: for the temporal upscaler
+   * it goes as it is, the size its depth and motion vectors are, and the frontend stretches it */
+  if ((width != m_backbuffer_width || height != m_backbuffer_height) &&
+      (!upscaler_active() || width > m_backbuffer_width || height > m_backbuffer_height ||
+       m_xfb_entry->lend_slot < 0))
   {
     return false;
   }
