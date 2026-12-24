@@ -133,6 +133,7 @@ else ifeq ($(platform), osx)
 else ifneq (,$(filter ios-arm64 tvos-arm64,$(platform)))
    OS_APPLE := 1
    OS_IOS   := 1
+   FLAGS    += -D_DARWIN_C_SOURCE
    fpic     := -fPIC
    SHARED   := -dynamiclib
    ifeq ($(platform), tvos-arm64)
