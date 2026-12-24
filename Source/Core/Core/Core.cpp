@@ -88,6 +88,7 @@ struct EmuThreadStages
   Core::System* system;
   bool state;     // the state goes back to Uninitialized
   bool sd_sync;   // the Wii SD card image is synced back to its folder
+  bool config;    // the settings are as before the game
   bool hw;        // the hardware is shut down
   bool gpu_loop;  // dual core: the GPU loop is told to stop
 };
@@ -327,7 +328,9 @@ static void EmuThreadTeardown(EmuThreadStages* stages)
     INFO_LOG(CONSOLE, "%s", StopMessage(false, "Shutting down HW").c_str());
     HW::Shutdown(system);
     INFO_LOG(CONSOLE, "%s", StopMessage(false, "HW shutdown").c_str());
-
+  }
+  if (stages->config)
+  {
     // The config must be restored only after the whole HW has shut down,
     // not when it is still running.
     boot_manager_restore_config();
@@ -425,6 +428,7 @@ void EmuThread(Core::System& system, boot_parameters_t* boot)
   } emu;
   emu.stages.system = &system;
   emu.stages.state = true;
+  emu.stages.config = true;
 
   common_set_current_thread_name("Emuthread - Starting");
 
@@ -454,7 +458,12 @@ void EmuThread(Core::System& system, boot_parameters_t* boot)
 
   // Wiimote input config is loaded in OnESTitleChanged
 
-  HW::Init(system, nullptr);
+  if (!HW::Init(system, nullptr))
+  {
+    PanicAlert("There is no memory for the console's");
+    boot_parameters_free(boot);
+    return;
+  }
   emu.stages.hw = true;
 
   // In dual-core mode the GPU loop is stopped at the end (which does the backend shutdown).

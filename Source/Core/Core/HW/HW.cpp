@@ -28,21 +28,21 @@
 
 namespace HW
 {
-void Init(Core::System& system, const sram_t* override_sram)
+bool Init(Core::System& system, const sram_t* override_sram)
 {
+  if (!mem_init(&system.GetMemory()))
+    return false;
+
   ct_init(&system.GetCoreTiming());
   st_pre_init(&system.GetSystemTimers());
-
 
   // Init the whole Hardware
   ai_init(&system.GetAudioInterface());
   vi_init(&system.GetVideoInterface());
   si_init(&system.GetSerialInterface());
   pi_init(&system.GetProcessorInterface());
-  // Needs to be initialized before Memory
   exi_init(&system.GetExpansionInterface(), override_sram);
   hsp_init(&system.GetHSP());
-  mem_init(&system.GetMemory());
   mi_init(&system.GetMemoryInterface());
   dspi_init(&system.GetDSP(), config_get_bool(&MAIN_DSP_HLE));
   dvdi_init(&system.GetDVDInterface());
@@ -57,6 +57,7 @@ void Init(Core::System& system, const sram_t* override_sram)
   }
 
   mem_init_mmio(&system.GetMemory(), system);
+  return true;
 }
 
 void Shutdown(Core::System& system)

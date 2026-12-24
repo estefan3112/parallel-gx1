@@ -133,8 +133,13 @@ void mem_arena_grab_shm_segment(mem_arena_t *arena, size_t size, const char *bas
    }
    shm_unlink(file_name);
    if (ftruncate(arena->shm_fd, size) < 0)
+   {
       common_log(COMMON_LOG_LERROR, COMMON_LOG_MEMMAP, __FILE__, __LINE__,
                  "Failed to allocate low memory space");
+      /* a view of it would be mapped, and fault when it is touched */
+      close(arena->shm_fd);
+      arena->shm_fd = -1;
+   }
 #endif
 }
 

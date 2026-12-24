@@ -197,7 +197,8 @@ bool mem_is_address_in_fastmem_area(const memory_manager_t* mem, const u8* addre
 
 /* Init and Shutdown */
 void mem_init_mmio(memory_manager_t* mem, Core::System& system);
-void mem_init(memory_manager_t* mem);
+/* false, and nothing is mapped, where the host has no memory for it */
+bool mem_init(memory_manager_t* mem);
 void mem_shutdown(memory_manager_t* mem);
 bool mem_init_fastmem_arena(memory_manager_t* mem);
 void mem_shutdown_fastmem_arena(memory_manager_t* mem);

@@ -209,7 +209,21 @@ static u32 mem_mem2_size(void)
   return Memory::MEM2_SIZE_RETAIL;
 }
 
-void mem_init(memory_manager_t* mem)
+/* The views of the physical memory, and what they are of */
+static void mem_release_views(memory_manager_t* mem)
+{
+  for (const mem_physical_region_t& region : mem->physical_regions)
+  {
+    if (!region.active || !*region.out_pointer)
+      continue;
+
+    mem_arena_release_view(&mem->arena, *region.out_pointer, region.size);
+    *region.out_pointer = NULL;
+  }
+  mem_arena_release_shm_segment(&mem->arena);
+}
+
+bool mem_init(memory_manager_t* mem)
 {
   mem->ram_size_real = mem_mem1_size(mem);
   mem->ram_size = common_next_pow2(mem->ram_size_real);
@@ -266,7 +280,8 @@ void mem_init(memory_manager_t* mem)
       PanicAlert(
           "Memory::Init(): Failed to create view for physical region at 0x%08X (size 0x%08X).",
           region.physical_address, region.size);
-      exit(0);
+      mem_release_views(mem);
+      return false;
     }
 
     for (u32 i = 0; i < region.size; i += PowerPC::BAT_PAGE_SIZE)
@@ -283,6 +298,7 @@ void mem_init(memory_manager_t* mem)
 
   INFO_LOG(MEMMAP, "Memory system initialized. RAM at %p", static_cast<const void*>(mem->ram));
   mem->is_initialized = true;
+  return true;
 }
 
 bool mem_is_address_in_fastmem_area(const memory_manager_t* mem, const u8* address)
@@ -743,15 +759,7 @@ void mem_shutdown(memory_manager_t* mem)
   mem_shutdown_fastmem_arena(mem);
 
   mem->is_initialized = false;
-  for (const mem_physical_region_t& region : mem->physical_regions)
-  {
-    if (!region.active)
-      continue;
-
-    mem_arena_release_view(&mem->arena, *region.out_pointer, region.size);
-    *region.out_pointer = NULL;
-  }
-  mem_arena_release_shm_segment(&mem->arena);
+  mem_release_views(mem);
   mmio_mapping_free(mem->mmio_mapping);
   mem->mmio_mapping = NULL;
   INFO_LOG(MEMMAP, "Memory system shut down.");
