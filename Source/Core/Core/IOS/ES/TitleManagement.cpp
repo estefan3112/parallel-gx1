@@ -5,7 +5,6 @@
 
 #include <cinttypes>
 #include <cstddef>
-#include <retro_miscellaneous.h>
 #include <utility>
 
 #include <cstdio>
@@ -134,7 +133,7 @@ ReturnCode ESCore::ImportTicket(const u8* ticket_bytes, size_t ticket_size, cons
     return ES_EINVAL;
 
   const u32 ticket_device_id = ticket.GetDeviceId();
-  const u32 device_id = m_ios.GetIOSC().GetDeviceId();
+  const u32 device_id = iosc_device_id(m_ios.GetIOSC());
   if (type == TicketImportType::PossiblyPersonalised && ticket_device_id != 0)
   {
     if (device_id != ticket_device_id)
@@ -142,13 +141,7 @@ ReturnCode ESCore::ImportTicket(const u8* ticket_bytes, size_t ticket_size, cons
       WARN_LOG(IOS_ES, "Device ID mismatch: ticket %08x, device %08x", ticket_device_id, device_id);
       return ES_DEVICE_ID_MISMATCH;
     }
-    const ReturnCode ret = ticket.Unpersonalise(m_ios.GetIOSC());
-    if (ret < 0)
-    {
-      ERROR_LOG(IOS_ES, "ImportTicket: Failed to unpersonalise ticket for %016" PRIx64 " (%d)",
-                (u64)ticket.GetTitleId(), std::to_underlying(ret));
-      return ret;
-    }
+    ticket.Unpersonalise(m_ios.GetIOSC());
   }
 
   if (verify_signature != VerifySignature::No)
@@ -190,7 +183,7 @@ IPCReply ESDevice::ImportTicket(const IOCtlVRequest& request)
 constexpr u8 NULL_KEY[16]{};
 
 // Used for exporting titles and importing them back (ImportTmd and ExportTitleInit).
-static ReturnCode InitBackupKey(u64 tid, u32 title_flags, IOSC& iosc, IOSC::Handle* key)
+static ReturnCode InitBackupKey(u64 tid, u32 title_flags, iosc_t* iosc, u32* key)
 {
   // Some versions of IOS have a bug that causes it to use a zeroed key instead of the PRNG key.
   // When Nintendo decided to fix it, they added checks to keep using the zeroed key only in
@@ -202,20 +195,19 @@ static ReturnCode InitBackupKey(u64 tid, u32 title_flags, IOSC& iosc, IOSC::Hand
   if (title_id == Titles::SYSTEM_MENU || (title_flags & affected_type) != affected_type ||
       !(title_id == 0x00010005735841ff || title_id - 0x00010005735a41ff <= 0x700))
   {
-    *key = IOSC::HANDLE_PRNG_KEY;
+    *key = IOSC_HANDLE_PRNG_KEY;
     return IPC_SUCCESS;
   }
 
   // Otherwise, use a null key.
-  ReturnCode ret =
-      iosc.CreateObject(key, IOSC::TYPE_SECRET_KEY, IOSC::ObjectSubType::AES128, PID_ES);
-  return ret == IPC_SUCCESS ? iosc.ImportSecretKey(*key, NULL_KEY, PID_ES) : ret;
+  ReturnCode ret = iosc_create_object(iosc, key, IOSC_TYPE_SECRET_KEY, IOSC_SUBTYPE_AES128, PID_ES);
+  return ret == IPC_SUCCESS ? iosc_import_secret_key(iosc, *key, NULL_KEY, PID_ES) : ret;
 }
 
-static void ResetTitleImportContext(ESCore::Context* context, IOSC& iosc)
+static void ResetTitleImportContext(ESCore::Context* context, iosc_t* iosc)
 {
   if (context->title_import_export.key_handle)
-    iosc.DeleteObject(context->title_import_export.key_handle, PID_ES);
+    iosc_delete_object(iosc, context->title_import_export.key_handle, PID_ES);
   context->title_import_export.Reset();
 }
 
@@ -284,21 +276,21 @@ IPCReply ESDevice::ImportTmd(Context& context, const IOCtlVRequest& request)
                                    m_core.m_title_context.tmd.GetTitleFlags()));
 }
 
-static ReturnCode InitTitleImportKey(const u8* ticket_bytes, IOSC& iosc, IOSC::Handle* handle)
+static ReturnCode InitTitleImportKey(const u8* ticket_bytes, iosc_t* iosc, u32* handle)
 {
   ReturnCode ret =
-      iosc.CreateObject(handle, IOSC::TYPE_SECRET_KEY, IOSC::ObjectSubType::AES128, PID_ES);
+      iosc_create_object(iosc, handle, IOSC_TYPE_SECRET_KEY, IOSC_SUBTYPE_AES128, PID_ES);
   if (ret != IPC_SUCCESS)
     return ret;
 
   u8 iv[16] = {};
   std::memcpy(iv, ticket_bytes + offsetof(es_ticket_t, title_id), sizeof(u64));
   const u8 index = ticket_bytes[offsetof(es_ticket_t, common_key_index)];
-  if (index >= ARRAY_SIZE(IOSC::COMMON_KEY_HANDLES))
+  if (index >= IOSC_NUM_COMMON_KEYS)
     return ES_INVALID_TICKET;
 
-  return iosc.ImportSecretKey(*handle, IOSC::COMMON_KEY_HANDLES[index], iv,
-                              &ticket_bytes[offsetof(es_ticket_t, title_key)], PID_ES);
+  return iosc_import_encrypted_key(iosc, *handle, iosc_common_key_handles[index], iv,
+                                   &ticket_bytes[offsetof(es_ticket_t, title_key)], PID_ES);
 }
 
 ReturnCode ESCore::ImportTitleInit(Context& context, const u8* tmd_bytes, size_t tmd_size,
@@ -491,9 +483,10 @@ ReturnCode ESCore::ImportContentEnd(Context& context, u32 content_fd)
   // decrypted in place: the encrypted bytes are not needed after
   u8* const decrypted_data = context.title_import_export.content.buffer;
   const size_t decrypted_size = context.title_import_export.content.buffer_size;
-  const ReturnCode decrypt_ret = m_ios.GetIOSC().Decrypt(
-      context.title_import_export.key_handle, context.title_import_export.content.iv,
-      decrypted_data, decrypted_size, decrypted_data, PID_ES);
+  const ReturnCode decrypt_ret =
+      iosc_decrypt(m_ios.GetIOSC(), context.title_import_export.key_handle,
+                   context.title_import_export.content.iv, decrypted_data, decrypted_size,
+                   decrypted_data, PID_ES);
   if (decrypt_ret != IPC_SUCCESS)
     return decrypt_ret;
 
@@ -970,9 +963,8 @@ ReturnCode ESCore::ExportContentData(Context& context, u32 content_fd, u8* data,
   const u32 aligned_size = common_align_up_u32(data_size, 32u);
   std::memset(data + read_size, 0, aligned_size - static_cast<u32>(read_size));
 
-  return m_ios.GetIOSC().Encrypt(context.title_import_export.key_handle,
-                                 context.title_import_export.content.iv, data, aligned_size, data,
-                                 PID_ES);
+  return iosc_encrypt(m_ios.GetIOSC(), context.title_import_export.key_handle,
+                      context.title_import_export.content.iv, data, aligned_size, data, PID_ES);
 }
 
 IPCReply ESDevice::ExportContentData(Context& context, const IOCtlVRequest& request)

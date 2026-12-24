@@ -248,7 +248,7 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
     }
 
     u8 title_key[16];
-    ticket.GetTitleKey(m_ios.GetIOSC(), title_key);
+    ticket.GetTitleKey(m_ios.GetIOSC()->is_devkit, title_key);
     aes_init(&m_aes_ctx, title_key, 16);
 
     SetImportTitleIdAndGroupId(m_tmd.GetTitleId(), m_tmd.GetGroupId());

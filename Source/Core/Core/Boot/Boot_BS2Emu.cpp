@@ -27,7 +27,6 @@
 #include "Core/IOS/ES/Formats.h"
 #include "Core/IOS/FS/FileSystem.h"
 #include "Core/IOS/IOS.h"
-#include "Core/IOS/IOSC.h"
 #include "Core/IOS/Uids.h"
 #include "Core/PowerPC/MMU.h"
 #include "Core/PowerPC/PowerPC.h"
@@ -389,7 +388,7 @@ static void UpdateStateFlags(Core::System& system, bool disc)
   (void)file.Write(&state, 1);
 }
 
-bool boot_setup_wii_memory(Core::System& system, IOS::HLE::IOSC::ConsoleType console_type)
+bool boot_setup_wii_memory(Core::System& system, bool is_devkit)
 {
   const auto fs = system.GetIOS()->GetFS();
   char path[COMMON_NAND_PATH_SIZE];
@@ -414,8 +413,7 @@ bool boot_setup_wii_memory(Core::System& system, IOS::HLE::IOSC::ConsoleType con
   }
 
   INFO_LOG(BOOT, "Setup Wii Memory...");
-  wii_memory_init(&system.GetMemory(), setting.buffer,
-                  console_type == IOS::HLE::IOSC::ConsoleType::RVT, g_core_config.region);
+  wii_memory_init(&system.GetMemory(), setting.buffer, is_devkit, g_core_config.region);
   return true;
 }
 
@@ -467,8 +465,8 @@ bool boot_disc_wii(Core::System& system, const DiscIO::VolumeDisc& volume)
   const s32 ios_override = config_get_int(&MAIN_OVERRIDE_BOOT_IOS);
   const u64 ios = ios_override >= 0 ? Titles::IOS(static_cast<u32>(ios_override)) : tmd.GetIOSId();
 
-  const auto console_type = volume.GetTicket(data_partition).GetConsoleType();
-  if (!boot_setup_wii_memory(system, console_type) || !system.GetIOS()->BootIOS(ios))
+  const bool is_devkit = volume.GetTicket(data_partition).IsDevkit();
+  if (!boot_setup_wii_memory(system, is_devkit) || !system.GetIOS()->BootIOS(ios))
     return false;
 
   auto di = static_cast<IOS::HLE::DIDevice*>(system.GetIOS()->GetDeviceByName("/dev/di"));
@@ -512,16 +510,16 @@ bool boot_disc_wii(Core::System& system, const DiscIO::VolumeDisc& volume)
 bool boot_nand_title(Core::System& system, u64 title_id)
 {
   auto* const es = system.GetIOS()->GetESDevice();
-  auto console_type = IOS::HLE::IOSC::ConsoleType::Retail;
+  bool is_devkit = false;
 
   UpdateStateFlags(system, false);
 
   const IOS::ES::TicketReader ticket = es->GetCore().FindSignedTicket(title_id);
   if (ticket.IsValid())
-    console_type = ticket.GetConsoleType();
+    is_devkit = ticket.IsDevkit();
   else
     ERROR_LOG(BOOT, "No ticket was found for %016" PRIx64, title_id);
-  boot_setup_wii_memory(system, console_type);
+  boot_setup_wii_memory(system, is_devkit);
   return es->LaunchTitle(title_id);
 }
 

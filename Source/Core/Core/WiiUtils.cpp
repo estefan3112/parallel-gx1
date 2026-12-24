@@ -68,7 +68,7 @@ static bool ImportWAD(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& wad,
       (ret = es.ImportTitleInit(context, tmd_bytes, tmd_size, cert_chain, cert_chain_size,
                                 verify_signature)) < 0)
   {
-    if (ret != IOS::HLE::IOSC_FAIL_CHECKVALUE)
+    if (ret != IOSC_FAIL_CHECKVALUE)
     {
       PanicAlert("WAD installation failed: Could not initialise title import (error %d).",
                  std::to_underlying(ret));

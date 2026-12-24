@@ -5,10 +5,11 @@
 
 #include "Common/CommonTypes.h"
 #include "Core/IOS/FS/NandFs.h"
+#include "Core/IOS/ReturnCodes.h"
 
 namespace IOS::HLE
 {
-enum ReturnCode : s32;
+using ReturnCode = ios_return_code_t;
 
 namespace FS
 {

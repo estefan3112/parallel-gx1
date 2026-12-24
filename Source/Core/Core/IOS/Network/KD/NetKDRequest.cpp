@@ -189,7 +189,7 @@ NetKDRequestDevice::NetKDRequestDevice(EmulationKernel& ios, const char* device_
 
   work_queue_start(&m_work_queue, "WiiConnect24 Worker", RunAsyncTask, this);
 
-  m_handle_mail = !ios.GetIOSC().IsUsingDefaultId() && !m_send_list.IsDisabled();
+  m_handle_mail = !iosc_has_default_id(ios.GetIOSC()) && !m_send_list.IsDisabled();
   work_queue_start(&m_scheduler_work_queue, "WiiConnect24 Scheduler Worker", RunSchedulerWork,
                    this);
 
@@ -1045,7 +1045,7 @@ IPCReply NetKDRequestDevice::HandleRequestRegisterUserId(const IOS::HLE::IOCtlRe
   // Always 0 for some reason, never modified anywhere else
   mem_write_u32(&memory, 0, request.buffer_out + 4);
 
-  if (m_ios.GetIOSC().IsUsingDefaultId())
+  if (iosc_has_default_id(m_ios.GetIOSC()))
   {
     // If the user is using the default console ID, the below will always throw an error if it needs
     // to be registered. Due to the high likelihood of multiple users having the same Wii Number,
@@ -1103,7 +1103,7 @@ IPCReply NetKDRequestDevice::HandleRequestRegisterUserId(const IOS::HLE::IOCtlRe
   m_config.GetAccountURL(account_url, sizeof(account_url));
   const int form_size =
       std::snprintf(form_data, sizeof(form_data), "mlid=w%016" PRIu64 "&hdid=%u&rgncd=%s",
-                    (u64)m_config.Id(), m_ios.GetIOSC().GetDeviceId(), serno);
+                    (u64)m_config.Id(), iosc_device_id(m_ios.GetIOSC()), serno);
   if (form_size < 0 || static_cast<size_t>(form_size) >= sizeof(form_data) ||
       !common_http_request_post(&m_http, account_url, form_data, static_cast<size_t>(form_size)))
   {
@@ -1270,7 +1270,7 @@ IPCReply NetKDRequestDevice::IOCtl(const IOCtlRequest& request)
         const u8 id_ctr = u8(m_config.IdGen());
         const HardwareModel hardware_model = GetHardwareModel(model);
 
-        const u32 hollywood_id = m_ios.GetIOSC().GetDeviceId();
+        const u32 hollywood_id = iosc_device_id(m_ios.GetIOSC());
         u64 user_id = 0;
 
         const s32 ret = NWC24MakeUserID(&user_id, hollywood_id, id_ctr, hardware_model, area_code);

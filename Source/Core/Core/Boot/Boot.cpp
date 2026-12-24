@@ -29,7 +29,6 @@
 #include "Core/HW/VideoInterface.h"
 #include "Core/IOS/ES/ES.h"
 #include "Core/IOS/IOS.h"
-#include "Core/IOS/IOSC.h"
 #include "Core/PowerPC/PPCSymbolDB.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
@@ -334,7 +333,7 @@ static bool BootExecutable(Core::System& system, const boot_parameters_t* boot)
 
     // Because there is no TMD to get the requested system (IOS) version from,
     // we default to IOS58, which is the version used by the Homebrew Channel.
-    boot_setup_wii_memory(system, IOS::HLE::IOSC::ConsoleType::Retail);
+    boot_setup_wii_memory(system, false);
     system.GetIOS()->BootIOS(Titles::IOS(58));
 
     // The Apploader writes an IOS-like version number into memory.

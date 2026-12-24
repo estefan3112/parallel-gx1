@@ -288,8 +288,10 @@ void WriteReturnValue(memory_manager_t& memory, s32 value, u32 address)
   mem_write_u32(&memory, static_cast<u32>(value), address);
 }
 
-Kernel::Kernel(IOSC::ConsoleType console_type) : m_iosc(console_type)
+Kernel::Kernel(bool is_devkit)
 {
+  iosc_init(&m_iosc, is_devkit);
+
   // Until the Wii root and NAND path stuff is entirely managed by IOS and made non-static,
   // using more than one IOS instance at a time is not supported.
   ASSERT(Core::System::GetInstance().GetIOS() == nullptr);
@@ -315,6 +317,7 @@ Kernel::~Kernel()
 
 Kernel::Kernel(u64 title_id) : m_title_id(title_id)
 {
+  iosc_init(&m_iosc, false);
 }
 
 EmulationKernel::EmulationKernel(Core::System& system, u64 title_id)
@@ -920,7 +923,7 @@ void EmulationKernel::DoState(pointer_wrap_t* p)
   POINTER_WRAP_DO(p, m_ppc_uid);
   POINTER_WRAP_DO(p, m_ppc_gid);
 
-  m_iosc.DoState(p);
+  iosc_do_state(&m_iosc, p);
   // MIOS has no file system
   if (m_title_id == Titles::MIOS)
     return;
@@ -986,11 +989,6 @@ void EmulationKernel::DoState(pointer_wrap_t* p)
       }
     }
   }
-}
-
-IOSC& Kernel::GetIOSC()
-{
-  return m_iosc;
 }
 
 static void FinishPPCBootstrap(Core::System& system, u64 userdata, s64 cycles_late)

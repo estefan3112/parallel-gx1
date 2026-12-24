@@ -54,7 +54,7 @@ public:
 
     bool valid = false;
     ES::TMDReader tmd;
-    IOSC::Handle key_handle = 0;
+    u32 key_handle = 0;
     struct ContentContext
     {
       ContentContext() = default;

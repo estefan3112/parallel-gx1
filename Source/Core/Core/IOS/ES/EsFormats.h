@@ -294,6 +294,11 @@ uint32_t es_ticket_device_id(const es_blob_t *ticket);
 uint64_t es_ticket_title_id(const es_blob_t *ticket);
 /* Whether a development console's certificate issued it */
 bool es_ticket_is_devkit(const es_blob_t *ticket);
+/* The decrypted title key, of 16 bytes, by the common keys of a console of either kind */
+void es_ticket_title_key(const es_blob_t *ticket, bool is_devkit, uint8_t *key);
+/* Decrypts, in place, the title key of a ticket that was made for one console, which iosc is of */
+struct iosc;
+void es_ticket_unpersonalise(es_blob_t *ticket, const struct iosc *iosc);
 /* The view of the index-th ticket in tickets as it is, for ES, into out of an es_ticket_view_t's
  * size */
 void es_ticket_get_view(const uint8_t *tickets, uint32_t index, uint8_t *out);

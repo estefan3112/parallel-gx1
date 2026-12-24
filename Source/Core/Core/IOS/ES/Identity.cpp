@@ -20,7 +20,7 @@ namespace IOS::HLE
 {
 ReturnCode ESCore::GetDeviceId(u32* device_id) const
 {
-  *device_id = m_ios.GetIOSC().GetDeviceId();
+  *device_id = iosc_device_id(m_ios.GetIOSC());
   INFO_LOG(IOS_ES, "GetDeviceId: %08X", *device_id);
   return IPC_SUCCESS;
 }
@@ -60,7 +60,7 @@ IPCReply ESDevice::Encrypt(u32 uid, const IOCtlVRequest& request)
   // TODO: Check whether the active title is allowed to encrypt.
 
   const ReturnCode ret =
-      GetEmulationKernel().GetIOSC().Encrypt(keyIndex, iv, source, size, destination, PID_ES);
+      iosc_encrypt(GetEmulationKernel().GetIOSC(), keyIndex, iv, source, size, destination, PID_ES);
   return IPCReply(ret);
 }
 
@@ -83,7 +83,7 @@ IPCReply ESDevice::Decrypt(u32 uid, const IOCtlVRequest& request)
   // TODO: Check whether the active title is allowed to decrypt.
 
   const ReturnCode ret =
-      GetEmulationKernel().GetIOSC().Decrypt(keyIndex, iv, source, size, destination, PID_ES);
+      iosc_decrypt(GetEmulationKernel().GetIOSC(), keyIndex, iv, source, size, destination, PID_ES);
   return IPCReply(ret);
 }
 
@@ -109,8 +109,9 @@ IPCReply ESDevice::GetDeviceCertificate(const IOCtlVRequest& request)
 
   auto& system = GetSystem();
   auto& memory = system.GetMemory();
-  const es_cert_ecc_t cert = GetEmulationKernel().GetIOSC().GetDeviceCertificate();
-  mem_copy_to_emu(&memory, request.io_vectors[0].address, &cert, sizeof(cert));
+  u8 cert[sizeof(es_cert_ecc_t)];
+  iosc_device_certificate(GetEmulationKernel().GetIOSC(), cert);
+  mem_copy_to_emu(&memory, request.io_vectors[0].address, cert, sizeof(cert));
   return IPCReply(IPC_SUCCESS);
 }
 
@@ -134,8 +135,8 @@ IPCReply ESDevice::Sign(const IOCtlVRequest& request)
   if (!ap_cert_out || !sig_out || (!data && data_size != 0))
     return IPCReply(ES_EINVAL);
 
-  GetEmulationKernel().GetIOSC().Sign(sig_out, ap_cert_out, m_core.m_title_context.tmd.GetTitleId(),
-                                      data, data_size);
+  iosc_sign(GetEmulationKernel().GetIOSC(), sig_out, ap_cert_out,
+            m_core.m_title_context.tmd.GetTitleId(), data, data_size);
   return IPCReply(IPC_SUCCESS);
 }
 
@@ -189,15 +190,15 @@ ReturnCode ESCore::VerifySign(const u8* hash, size_t hash_size, const u8* ecc_si
   }
   const u8* const ng = certs_bytes + ng_offset;
 
-  IOSC& iosc = m_ios.GetIOSC();
-  IOSC::Handle ng_cert;
+  iosc_t* const iosc = m_ios.GetIOSC();
+  u32 ng_cert;
   ReturnCode ret =
-      iosc.CreateObject(&ng_cert, IOSC::TYPE_PUBLIC_KEY, IOSC::ObjectSubType::ECC233, PID_ES);
+      iosc_create_object(iosc, &ng_cert, IOSC_TYPE_PUBLIC_KEY, IOSC_SUBTYPE_ECC233, PID_ES);
   if (ret != IPC_SUCCESS)
     return ret;
 
   // Both handles are deleted on the way out.
-  IOSC::Handle ap_cert;
+  u32 ap_cert;
   bool have_ap_cert = false;
   do
   {
@@ -215,7 +216,7 @@ ReturnCode ESCore::VerifySign(const u8* hash, size_t hash_size, const u8* ecc_si
     const u8* const ap_signature = es_signature_bytes(ap, &ap_signature_size);
     u8 ap_sha1[20];
     es_signed_sha1(ap, es_cert_size(ap, certs_size - ap_offset), ap_sha1);
-    ret = iosc.VerifyPublicKeySign(ap_sha1, ng_cert, ap_signature, ap_signature_size, PID_ES);
+    ret = iosc_verify(iosc, ap_sha1, ng_cert, ap_signature, ap_signature_size, PID_ES);
     if (ret != IPC_SUCCESS)
     {
       ERROR_LOG(IOS_ES, "VerifySign: IOSC_VerifyPublicKeySign(ap) failed with error %d",
@@ -223,13 +224,14 @@ ReturnCode ESCore::VerifySign(const u8* hash, size_t hash_size, const u8* ecc_si
       break;
     }
 
-    ret = iosc.CreateObject(&ap_cert, IOSC::TYPE_PUBLIC_KEY, IOSC::ObjectSubType::ECC233, PID_ES);
+    ret = iosc_create_object(iosc, &ap_cert, IOSC_TYPE_PUBLIC_KEY, IOSC_SUBTYPE_ECC233, PID_ES);
     if (ret != IPC_SUCCESS)
       break;
     have_ap_cert = true;
 
     size_t ap_key_size;
-    ret = iosc.ImportPublicKey(ap_cert, es_cert_public_key(ap, &ap_key_size), nullptr, PID_ES);
+    ret = iosc_import_public_key(iosc, ap_cert, es_cert_public_key(ap, &ap_key_size), nullptr,
+                                 PID_ES);
     if (ret != IPC_SUCCESS)
     {
       ERROR_LOG(IOS_ES, "VerifySign: IOSC_ImportPublicKey(ap) failed with error %d",
@@ -239,7 +241,7 @@ ReturnCode ESCore::VerifySign(const u8* hash, size_t hash_size, const u8* ecc_si
 
     u8 hash_digest[20];
     SHA1Digest(hash, hash_size, hash_digest);
-    ret = iosc.VerifyPublicKeySign(hash_digest, ap_cert, ecc_signature, 60, PID_ES);
+    ret = iosc_verify(iosc, hash_digest, ap_cert, ecc_signature, 60, PID_ES);
     if (ret != IPC_SUCCESS)
     {
       ERROR_LOG(IOS_ES, "VerifySign: IOSC_VerifyPublicKeySign(data) failed with error %d",
@@ -251,8 +253,8 @@ ReturnCode ESCore::VerifySign(const u8* hash, size_t hash_size, const u8* ecc_si
   } while (0);
 
   if (have_ap_cert)
-    iosc.DeleteObject(ap_cert, PID_ES);
-  iosc.DeleteObject(ng_cert, PID_ES);
+    iosc_delete_object(iosc, ap_cert, PID_ES);
+  iosc_delete_object(iosc, ng_cert, PID_ES);
   return ret;
 }
 

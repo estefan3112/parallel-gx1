@@ -122,7 +122,7 @@ void WriteReturnValue(memory_manager_t& memory, s32 value, u32 address);
 class Kernel
 {
 public:
-  explicit Kernel(IOSC::ConsoleType console_type = IOSC::ConsoleType::Retail);
+  explicit Kernel(bool is_devkit = false);
   // Not virtual: an emulation kernel is always owned, and destroyed, as one.
   ~Kernel();
 
@@ -137,7 +137,7 @@ public:
 
   u32 GetVersion() const;
 
-  IOSC& GetIOSC();
+  iosc_t* GetIOSC() { return &m_iosc; }
 
 protected:
   explicit Kernel(u64 title_id);
@@ -148,7 +148,7 @@ protected:
   bool m_is_responsible_for_nand_root = false;
   u64 m_title_id = 0;
 
-  IOSC m_iosc;
+  iosc_t m_iosc;
   // Owned; outlives the devices, which are destroyed with the emulation kernel.
   nand_fs_t* m_fs = nullptr;
   WiiSockMan* m_socket_manager = nullptr;  // owned

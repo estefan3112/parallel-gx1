@@ -1,178 +1,133 @@
-// Copyright 2017 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2017 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-// Implementation of an IOSC-like API, but much simpler since we only support actual keys.
+#ifndef CORE_IOS_IOSC_H
+#define CORE_IOS_IOSC_H
 
-#pragma once
+#include <stddef.h>
+#include <stdint.h>
 
-#include <cstddef>
-#include <utility>
+#include <boolean.h>
+#include <retro_common_api.h>
 
-#include "Common/CommonTypes.h"
-#include "Core/IOS/ES/EsFormats.h"
+#include "Core/IOS/ReturnCodes.h"
+
+RETRO_BEGIN_DECLS
 
 struct pointer_wrap;
 
-namespace IOS
+/* IOS's key store and what is done with the keys in it, much simpler than the real one as there
+ * are only actual keys. The PID each of these takes is of the process that asks, which has to own
+ * the objects. */
+
+/* The objects there always are, by the same handles as on a Wii, as some of ES's commands take any
+ * handle from the PPC. More on them: https://wiibrew.org/wiki/IOS/Syscalls */
+#define IOSC_HANDLE_CONSOLE_KEY 0    /* the console's private ECC-233 key, to sign with */
+#define IOSC_HANDLE_CONSOLE_ID 1
+#define IOSC_HANDLE_FS_KEY 2         /* the NAND's AES-128 key */
+#define IOSC_HANDLE_FS_MAC 3         /* the NAND's HMAC key */
+#define IOSC_HANDLE_COMMON_KEY 4
+#define IOSC_HANDLE_PRNG_KEY 5
+#define IOSC_HANDLE_SD_KEY 6
+#define IOSC_HANDLE_BOOT2_VERSION 7
+#define IOSC_HANDLE_UNKNOWN_8 8
+#define IOSC_HANDLE_UNKNOWN_9 9
+#define IOSC_HANDLE_FS_VERSION 10
+#define IOSC_HANDLE_NEW_COMMON_KEY 11 /* the Korean one */
+#define IOSC_HANDLE_ROOT_KEY 0xfffffffu
+
+/* Of an object. Savestates have these. */
+#define IOSC_TYPE_SECRET_KEY 0
+#define IOSC_TYPE_PUBLIC_KEY 1
+#define IOSC_TYPE_DATA 3
+
+#define IOSC_SUBTYPE_AES128 0
+#define IOSC_SUBTYPE_MAC 1
+#define IOSC_SUBTYPE_RSA2048 2
+#define IOSC_SUBTYPE_ECC233 4
+#define IOSC_SUBTYPE_DATA 5
+#define IOSC_SUBTYPE_VERSION 6
+
+#define IOSC_AES128_KEY_SIZE 16
+#define IOSC_ECC_SIGNATURE_SIZE 60
+/* An RSA-2048 key */
+#define IOSC_MAX_KEY_SIZE 256
+/* As many as the Wii's has, those above included */
+#define IOSC_MAX_OBJECTS 32
+
+typedef struct iosc_object
 {
-namespace HLE
+   bool in_use;
+   uint8_t type;
+   uint8_t subtype;
+   uint8_t data[IOSC_MAX_KEY_SIZE];
+   uint32_t data_size;
+   uint32_t misc_data; /* an ID or a version, or an RSA key's exponent as it is in memory */
+   uint32_t owner_mask;
+} iosc_object_t;
+
+typedef struct iosc
 {
-enum ReturnCode : s32;
+   bool is_devkit;
+   iosc_object_t objects[IOSC_MAX_OBJECTS];
+   uint8_t console_signature[IOSC_ECC_SIGNATURE_SIZE];
+   uint32_t ms_id;
+   uint32_t ca_id;
+   uint32_t console_key_id;
+} iosc_t;
 
-class IOSC final
-{
-public:
-  using Handle = u32;
+/* A console's of either kind, with the keys in keys.bin, a BootMii dump, when there is one */
+void iosc_init(iosc_t *iosc, bool is_devkit);
+void iosc_do_state(iosc_t *iosc, struct pointer_wrap *p);
 
-  enum class ConsoleType
-  {
-    Retail,
-    RVT,
-  };
+/* The keys titles are encrypted with, by a ticket's common_key_index: their handles, and the keys
+ * themselves, lent, which needs no key store */
+#define IOSC_NUM_COMMON_KEYS 2
+extern const uint32_t iosc_common_key_handles[IOSC_NUM_COMMON_KEYS];
+const uint8_t *iosc_common_key(bool is_devkit, unsigned index);
 
-  // We use the same default key handle IDs as the actual IOSC because there are ioctlvs
-  // that accept arbitrary key handles from the PPC, so the IDs must match.
-  // More information on default handles: https://wiibrew.org/wiki/IOS/Syscalls
-  enum DefaultHandle : u32
-  {
-    // NG private key. ECC-233 private signing key (per-console)
-    HANDLE_CONSOLE_KEY = 0,
-    // Console ID
-    HANDLE_CONSOLE_ID = 1,
-    // NAND FS AES-128 key
-    HANDLE_FS_KEY = 2,
-    // NAND FS HMAC
-    HANDLE_FS_MAC = 3,
-    // Common key
-    HANDLE_COMMON_KEY = 4,
-    // PRNG seed
-    HANDLE_PRNG_KEY = 5,
-    // SD AES-128 key
-    HANDLE_SD_KEY = 6,
-    // boot2 version (writable)
-    HANDLE_BOOT2_VERSION = 7,
-    // Unknown
-    HANDLE_UNKNOWN_8 = 8,
-    // Unknown
-    HANDLE_UNKNOWN_9 = 9,
-    // Filesystem version (writable)
-    HANDLE_FS_VERSION = 10,
-    // New common key (aka Korean common key)
-    HANDLE_NEW_COMMON_KEY = 11,
+ios_return_code_t iosc_create_object(iosc_t *iosc, uint32_t *handle, uint8_t type,
+      uint8_t subtype, uint32_t pid);
+ios_return_code_t iosc_delete_object(iosc_t *iosc, uint32_t handle, uint32_t pid);
+/* The PIDs in owner get to use it as well, but for the first three */
+ios_return_code_t iosc_set_owner(iosc_t *iosc, uint32_t handle, uint32_t owner, uint32_t pid);
 
-    HANDLE_ROOT_KEY = 0xfffffff,
-  };
+/* An AES key into an object, or one that is encrypted with another object's */
+ios_return_code_t iosc_import_secret_key(iosc_t *iosc, uint32_t handle, const uint8_t *key,
+      uint32_t pid);
+ios_return_code_t iosc_import_encrypted_key(iosc_t *iosc, uint32_t handle,
+      uint32_t decrypt_handle, uint8_t *iv, const uint8_t *encrypted_key, uint32_t pid);
+/* A public key into an object made for that kind; an RSA key has an exponent of 4 bytes */
+ios_return_code_t iosc_import_public_key(iosc_t *iosc, uint32_t handle, const uint8_t *key,
+      const uint8_t *exponent, uint32_t pid);
+/* The key of a whole certificate, when the signer did sign it */
+ios_return_code_t iosc_import_certificate(iosc_t *iosc, const uint8_t *cert, uint32_t signer,
+      uint32_t handle, uint32_t pid);
 
-  static constexpr DefaultHandle COMMON_KEY_HANDLES[2] = {HANDLE_COMMON_KEY, HANDLE_NEW_COMMON_KEY};
+/* AES-CBC, in place too. A size that is not of whole blocks leaves out and iv as they were. */
+ios_return_code_t iosc_encrypt(const iosc_t *iosc, uint32_t handle, uint8_t *iv,
+      const uint8_t *in, size_t size, uint8_t *out, uint32_t pid);
+ios_return_code_t iosc_decrypt(const iosc_t *iosc, uint32_t handle, uint8_t *iv,
+      const uint8_t *in, size_t size, uint8_t *out, uint32_t pid);
+/* Decrypts a key in place that was encrypted for this console alone, with the secret it shares with
+ * the owner of an ECC key */
+void iosc_decrypt_shared(const iosc_t *iosc, const uint8_t *public_key, uint8_t *iv,
+      uint8_t *key);
 
-  enum ObjectType : u8
-  {
-    TYPE_SECRET_KEY = 0,
-    TYPE_PUBLIC_KEY = 1,
-    TYPE_DATA = 3,
-  };
+/* Whether the signer's key made this signature of a SHA-1 hash */
+ios_return_code_t iosc_verify(const iosc_t *iosc, const uint8_t *sha1, uint32_t signer,
+      const uint8_t *signature, size_t signature_size, uint32_t pid);
 
-  enum class ObjectSubType : u8
-  {
-    AES128 = 0,
-    MAC = 1,
-    RSA2048 = 2,
-    RSA4096 = 3,
-    ECC233 = 4,
-    Data = 5,
-    Version = 6
-  };
+/* The console's */
+uint32_t iosc_device_id(const iosc_t *iosc);
+bool iosc_has_default_id(const iosc_t *iosc);
+/* Its certificate, an es_cert_ecc_t */
+void iosc_device_certificate(const iosc_t *iosc, uint8_t *cert);
+/* Signs data for a title: the signature, and the title's certificate that the console signed. They
+ * are written before data is read. */
+void iosc_sign(const iosc_t *iosc, uint8_t *signature, uint8_t *cert, uint64_t title_id,
+      const uint8_t *data, size_t size);
 
-  IOSC(ConsoleType console_type = ConsoleType::Retail);
-  ~IOSC();
+RETRO_END_DECLS
 
-  // Create an object for use with the other functions that operate on objects.
-  ReturnCode CreateObject(Handle* handle, ObjectType type, ObjectSubType subtype, u32 pid);
-  // Delete an object. Built-in objects cannot be deleted.
-  ReturnCode DeleteObject(Handle handle, u32 pid);
-  // Import a secret, encrypted key into dest_handle, which will be decrypted using decrypt_handle.
-  ReturnCode ImportSecretKey(Handle dest_handle, Handle decrypt_handle, u8* iv,
-                             const u8* encrypted_key, u32 pid);
-  // Import a secret key that is already decrypted.
-  ReturnCode ImportSecretKey(Handle dest_handle, const u8* decrypted_key, u32 pid);
-  // Import a public key. public_key_exponent must be passed for RSA keys.
-  ReturnCode ImportPublicKey(Handle dest_handle, const u8* public_key,
-                             const u8* public_key_exponent, u32 pid);
-  // Compute an AES key from an ECDH shared secret.
-  ReturnCode ComputeSharedKey(Handle dest_handle, Handle private_handle, Handle public_handle,
-                              u32 pid);
-
-  // AES encrypt/decrypt.
-  ReturnCode Encrypt(Handle key_handle, u8* iv, const u8* input, size_t size, u8* output,
-                     u32 pid) const;
-  ReturnCode Decrypt(Handle key_handle, u8* iv, const u8* input, size_t size, u8* output,
-                     u32 pid) const;
-
-  // sha1: 20 bytes
-  ReturnCode VerifyPublicKeySign(const u8* sha1, Handle signer_handle, const u8* signature,
-                                 size_t signature_size, u32 pid) const;
-  // Import a whole certificate (signed by the certificate in signer_handle) into dest_handle.
-  ReturnCode ImportCertificate(const u8* cert, Handle signer_handle, Handle dest_handle, u32 pid);
-
-  // Ownership
-  ReturnCode GetOwnership(Handle handle, u32* owner) const;
-  ReturnCode SetOwnership(Handle handle, u32 owner, u32 pid);
-
-  bool IsUsingDefaultId() const;
-  u32 GetDeviceId() const;
-  es_cert_ecc_t GetDeviceCertificate() const;
-  void Sign(u8* sig_out, u8* ap_cert_out, u64 title_id, const u8* data, u32 data_size) const;
-
-  void DoState(struct pointer_wrap* p);
-
-private:
-  struct KeyEntry
-  {
-    KeyEntry();
-    // data may be null for size zero bytes
-    KeyEntry(ObjectType type_, ObjectSubType subtype_, const u8* data_, size_t size_,
-             u32 misc_data_, u32 owner_mask_);
-    void DoState(struct pointer_wrap* p);
-    // Copies size bytes (an RSA-4096 key at most), or zeroes them when bytes is null
-    void SetData(const u8* bytes, size_t size);
-
-    bool in_use = false;
-    ObjectType type{};
-    ObjectSubType subtype{};
-    static constexpr size_t MAX_DATA_SIZE = 512;
-    u8 data[MAX_DATA_SIZE] = {};
-    u32 data_size = 0;
-    u32 misc_data = 0;
-    u32 owner_mask = 0;
-  };
-  // The Wii's IOSC is limited to 32 entries, including 12 built-in entries.
-
-  enum class SearchMode
-  {
-    IncludeRootKey,
-    ExcludeRootKey,
-  };
-
-  void LoadDefaultEntries();
-  void LoadEntries();
-
-  KeyEntry* FindFreeEntry();
-  KeyEntry* FindEntry(Handle handle);
-  const KeyEntry* FindEntry(Handle handle, SearchMode mode = SearchMode::ExcludeRootKey) const;
-
-  Handle GetHandleFromIterator(const KeyEntry* entry) const;
-  bool HasOwnership(Handle handle, u32 pid) const;
-  bool IsDefaultHandle(Handle handle) const;
-  ReturnCode DecryptEncrypt(bool encrypt, Handle key_handle, u8* iv, const u8* input, size_t size,
-                            u8* output, u32 pid) const;
-
-  ConsoleType m_console_type{ConsoleType::Retail};
-  KeyEntry m_key_entries[32];
-  KeyEntry m_root_key_entry;
-  u8 m_console_signature[60]{};
-  u32 m_ms_id = 0;
-  u32 m_ca_id = 0;
-  u32 m_console_key_id = 0;
-};
-}  // namespace HLE
-}  // namespace IOS
+#endif

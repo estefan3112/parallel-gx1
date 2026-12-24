@@ -7,7 +7,6 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
-#include <retro_miscellaneous.h>
 #include <utility>
 #include <vector>
 
@@ -314,7 +313,7 @@ bool ESDevice::LaunchTitle(u64 title_id, HangPPC hang_ppc)
   NOTICE_LOG(IOS_ES, "Launching title %016" PRIx64 "...", (u64)title_id);
 
   if ((title_id == Titles::SHOP || title_id == Titles::KOREAN_SHOP) &&
-      GetEmulationKernel().GetIOSC().IsUsingDefaultId())
+      iosc_has_default_id(GetEmulationKernel().GetIOSC()))
   {
     ERROR_LOG(IOS_ES, "Refusing to launch the shop channel with default device credentials");
     CriticalAlert("You cannot use the Wii Shop Channel without using your own device credentials."
@@ -986,22 +985,22 @@ ReturnCode ESCore::SetUpStreamKey(const u32 uid, const u8* ticket_view, const ES
   // Create the handle and return it.
   u8 iv[16] = {};
   std::memcpy(iv, &title_id, sizeof(title_id));
-  ret = m_ios.GetIOSC().CreateObject(handle, IOSC::ObjectType::TYPE_SECRET_KEY,
-                                     IOSC::ObjectSubType::AES128, PID_ES);
+  ret = iosc_create_object(m_ios.GetIOSC(), handle, IOSC_TYPE_SECRET_KEY, IOSC_SUBTYPE_AES128,
+                           PID_ES);
   if (ret != IPC_SUCCESS)
     return ret;
 
   const u32 owner_uid = uid >= FIRST_PPC_UID ? PID_PPCBOOT : uid;
-  ret = m_ios.GetIOSC().SetOwnership(*handle, 1 << owner_uid, PID_ES);
+  ret = iosc_set_owner(m_ios.GetIOSC(), *handle, 1 << owner_uid, PID_ES);
   if (ret != IPC_SUCCESS)
     return ret;
 
   const u8 index = ticket_bytes[offsetof(es_ticket_t, common_key_index)];
-  if (index >= ARRAY_SIZE(IOSC::COMMON_KEY_HANDLES))
+  if (index >= IOSC_NUM_COMMON_KEYS)
     return ES_INVALID_TICKET;
 
-  return m_ios.GetIOSC().ImportSecretKey(*handle, IOSC::COMMON_KEY_HANDLES[index], iv,
-                                         &ticket_bytes[offsetof(es_ticket_t, title_key)], PID_ES);
+  return iosc_import_encrypted_key(m_ios.GetIOSC(), *handle, iosc_common_key_handles[index], iv,
+                                   &ticket_bytes[offsetof(es_ticket_t, title_key)], PID_ES);
 }
 
 IPCReply ESDevice::SetUpStreamKey(const Context& context, const IOCtlVRequest& request)
@@ -1045,7 +1044,7 @@ IPCReply ESDevice::DeleteStreamKey(const IOCtlVRequest& request)
   auto& system = GetSystem();
   auto& memory = system.GetMemory();
   const u32 handle = mem_read_u32(&memory, request.in_vectors[0].address);
-  return IPCReply(GetEmulationKernel().GetIOSC().DeleteObject(handle, PID_ES));
+  return IPCReply(iosc_delete_object(GetEmulationKernel().GetIOSC(), handle, PID_ES));
 }
 
 bool ESCore::IsActiveTitlePermittedByTicket(const u8* ticket_view) const
@@ -1162,21 +1161,21 @@ ReturnCode ESCore::VerifyContainer(VerifyContainerType type, VerifyMode mode,
   // Verify the whole cert chain using IOSC.
   // IOS assumes that the CA cert will always be signed by the root certificate,
   // and that the issuer is signed by the CA.
-  IOSC& iosc = m_ios.GetIOSC();
-  IOSC::Handle ca_handle;
+  iosc_t* const iosc = m_ios.GetIOSC();
+  u32 ca_handle;
 
   // Create and initialise a handle for the CA cert and the issuer cert.
   ReturnCode ret =
-      iosc.CreateObject(&ca_handle, IOSC::TYPE_PUBLIC_KEY, IOSC::ObjectSubType::RSA2048, PID_ES);
+      iosc_create_object(iosc, &ca_handle, IOSC_TYPE_PUBLIC_KEY, IOSC_SUBTYPE_RSA2048, PID_ES);
   if (ret != IPC_SUCCESS)
     return ret;
 
   // Both handles are deleted on the way out, unless the issuer's is handed to the caller.
-  IOSC::Handle issuer_handle;
+  u32 issuer_handle;
   bool have_issuer = false;
   do
   {
-    ret = iosc.ImportCertificate(ca_cert, IOSC::HANDLE_ROOT_KEY, ca_handle, PID_ES);
+    ret = iosc_import_certificate(iosc, ca_cert, IOSC_HANDLE_ROOT_KEY, ca_handle, PID_ES);
     if (ret != IPC_SUCCESS)
     {
       ERROR_LOG(IOS_ES, "VerifyContainer: IOSC_ImportCertificate(ca) failed with error %d",
@@ -1184,14 +1183,13 @@ ReturnCode ESCore::VerifyContainer(VerifyContainerType type, VerifyMode mode,
       break;
     }
 
-    const IOSC::ObjectSubType subtype = type == VerifyContainerType::Device ?
-                                            IOSC::ObjectSubType::ECC233 :
-                                            IOSC::ObjectSubType::RSA2048;
-    ret = iosc.CreateObject(&issuer_handle, IOSC::TYPE_PUBLIC_KEY, subtype, PID_ES);
+    const u8 subtype =
+        type == VerifyContainerType::Device ? IOSC_SUBTYPE_ECC233 : IOSC_SUBTYPE_RSA2048;
+    ret = iosc_create_object(iosc, &issuer_handle, IOSC_TYPE_PUBLIC_KEY, subtype, PID_ES);
     if (ret != IPC_SUCCESS)
       break;
     have_issuer = true;
-    ret = iosc.ImportCertificate(issuer_cert, ca_handle, issuer_handle, PID_ES);
+    ret = iosc_import_certificate(iosc, issuer_cert, ca_handle, issuer_handle, PID_ES);
     if (ret != IPC_SUCCESS)
     {
       ERROR_LOG(IOS_ES, "VerifyContainer: IOSC_ImportCertificate(issuer) failed with error %d",
@@ -1204,7 +1202,7 @@ ReturnCode ESCore::VerifyContainer(VerifyContainerType type, VerifyMode mode,
     const u8* const signature = es_signature_bytes(signed_blob.bytes, &signature_size);
     u8 blob_sha1[20];
     es_signed_sha1(signed_blob.bytes, signed_blob.size, blob_sha1);
-    ret = iosc.VerifyPublicKeySign(blob_sha1, issuer_handle, signature, signature_size, PID_ES);
+    ret = iosc_verify(iosc, blob_sha1, issuer_handle, signature, signature_size, PID_ES);
     if (ret != IPC_SUCCESS)
     {
       ERROR_LOG(IOS_ES, "VerifyContainer: IOSC_VerifyPublicKeySign failed with error %d",
@@ -1234,9 +1232,9 @@ ReturnCode ESCore::VerifyContainer(VerifyContainerType type, VerifyMode mode,
     if (ret == IPC_SUCCESS && issuer_handle_out)
       *issuer_handle_out = issuer_handle;
     else
-      iosc.DeleteObject(issuer_handle, PID_ES);
+      iosc_delete_object(iosc, issuer_handle, PID_ES);
   }
-  iosc.DeleteObject(ca_handle, PID_ES);
+  iosc_delete_object(iosc, ca_handle, PID_ES);
   return ret;
 }
 
@@ -1244,14 +1242,15 @@ ReturnCode ESCore::VerifyContainer(VerifyContainerType type, VerifyMode mode, co
                                    size_t cert_size, const u8* cert_chain, size_t cert_chain_size,
                                    u32 certificate_iosc_handle)
 {
-  IOSC::Handle issuer_handle;
+  u32 issuer_handle;
   ReturnCode ret = VerifyContainer(type, mode, es_blob_t{const_cast<u8*>(cert), cert_size},
                                    cert_chain, cert_chain_size, &issuer_handle);
   // Import the signed blob.
   if (ret == IPC_SUCCESS)
   {
-    ret = m_ios.GetIOSC().ImportCertificate(cert, issuer_handle, certificate_iosc_handle, PID_ES);
-    m_ios.GetIOSC().DeleteObject(issuer_handle, PID_ES);
+    ret = iosc_import_certificate(m_ios.GetIOSC(), cert, issuer_handle, certificate_iosc_handle,
+                                  PID_ES);
+    iosc_delete_object(m_ios.GetIOSC(), issuer_handle, PID_ES);
   }
   return ret;
 }

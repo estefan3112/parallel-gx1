@@ -7,12 +7,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <crypto/crypto.h>
 #include <lrc_hash.h>
 
 #include "Common/Logging/LogC.h"
+#include "Common/MsgHandler.h"
 #include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
+#include "Core/IOS/IOSC.h"
 #include "Core/WiiNand.h"
 
 #define ES_SHARED_MAP_PATH "/shared1/content.map"
@@ -425,6 +428,34 @@ bool es_ticket_is_devkit(const es_blob_t *ticket)
       return false;
    es_signature_issuer(ticket->bytes, issuer);
    return !strcmp(issuer, "Root-CA00000002-XS00000006");
+}
+
+void es_ticket_title_key(const es_blob_t *ticket, bool is_devkit, uint8_t *key)
+{
+   struct aes_ctx ctx;
+   uint8_t iv[AES_BLOCK_SIZE] = { 0 };
+   const unsigned index       = *ES_TICKET(ticket, common_key_index);
+   const uint8_t *common_key  = iosc_common_key(is_devkit, index);
+
+   if (!common_key)
+   {
+      const uint64_t title_id = es_ticket_title_id(ticket);
+      common_msg_alert(false, COMMON_MSG_WARNING, COMMON_LOG_MASTER_LOG, __FILE__, __LINE__,
+            "Bad common key index for title %08x%08x: %u -- using common key 0",
+            (unsigned)(title_id >> 32), (unsigned)(title_id & 0xffffffffu), index);
+      common_key = iosc_common_key(is_devkit, 0);
+   }
+   memcpy(iv, ES_TICKET(ticket, title_id), sizeof(uint64_t));
+   if (!aes_init(&ctx, common_key, IOSC_AES128_KEY_SIZE))
+      aes_cbc_decrypt(&ctx, iv, ES_TICKET(ticket, title_key), key, IOSC_AES128_KEY_SIZE);
+}
+
+void es_ticket_unpersonalise(es_blob_t *ticket, const iosc_t *iosc)
+{
+   uint8_t iv[AES_BLOCK_SIZE] = { 0 };
+   memcpy(iv, ES_TICKET(ticket, ticket_id), sizeof(uint64_t));
+   iosc_decrypt_shared(iosc, ES_TICKET(ticket, server_public_key), iv,
+         ES_TICKET(ticket, title_key));
 }
 
 void es_ticket_get_view(const uint8_t *tickets, uint32_t index, uint8_t *out)

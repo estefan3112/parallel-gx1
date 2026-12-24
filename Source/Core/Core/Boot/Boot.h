@@ -5,7 +5,6 @@
 
 #include "Common/CommonTypes.h"
 #include "Core/Boot/BootParameters.h"
-#include "Core/IOS/IOSC.h"
 #include "DiscIO/Enums.h"
 
 namespace Core
@@ -39,7 +38,7 @@ void boot_setup_msr(Core::System& system);
 void boot_setup_hid(Core::System& system, bool is_wii);
 void boot_setup_bat(Core::System& system, bool is_wii);
 void boot_setup_gc_memory(Core::System& system);
-bool boot_setup_wii_memory(Core::System& system, IOS::HLE::IOSC::ConsoleType console_type);
+bool boot_setup_wii_memory(Core::System& system, bool is_devkit);
 
 // The disc is the one in the emulated disc drive
 bool boot_disc_gc(Core::System& system, const DiscIO::VolumeDisc& disc);

@@ -126,25 +126,16 @@ public:
   u32 GetTicketSize() const { return es_ticket_size(&m_blob); }
   u64 GetTitleId() const { return es_ticket_title_id(&m_blob); }
   u8 GetCommonKeyIndex() const { return m_blob.bytes[offsetof(es_ticket_t, common_key_index)]; }
-  // Get the decrypted title key.
-  // key: 16 bytes
-  void GetTitleKey(const HLE::IOSC& iosc, u8* key) const;
-  // Same as the above version, but guesses the console type depending on the issuer
-  // and constructs a temporary IOSC instance.
-  void GetTitleKey(u8* key) const;
-
-  // Infers the console type (retail or devkit) based on the certificate issuer.
-  HLE::IOSC::ConsoleType GetConsoleType() const
-  {
-    return es_ticket_is_devkit(&m_blob) ? HLE::IOSC::ConsoleType::RVT :
-                                          HLE::IOSC::ConsoleType::Retail;
-  }
+  // The decrypted title key, of 16 bytes, on a console of either kind
+  void GetTitleKey(bool is_devkit, u8* key) const { es_ticket_title_key(&m_blob, is_devkit, key); }
+  // On one of the kind the ticket is for
+  void GetTitleKey(u8* key) const { GetTitleKey(IsDevkit(), key); }
+  bool IsDevkit() const { return es_ticket_is_devkit(&m_blob); }
 
   void DeleteTicket(u64 ticket_id) { es_ticket_delete(&m_blob, ticket_id); }
 
-  // Decrypts the title key field for a "personalised" ticket -- one that is device-specific
-  // and has a title key that must be decrypted first.
-  HLE::ReturnCode Unpersonalise(HLE::IOSC& iosc);
+  // Decrypts the title key of one that is for this console alone
+  void Unpersonalise(const iosc_t* iosc) { es_ticket_unpersonalise(&m_blob, iosc); }
 
   // Intended for use before importing fakesigned tickets, which tend to have a high bogus index.
   void OverwriteCommonKeyIndex(u8 index)
