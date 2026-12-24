@@ -3,24 +3,23 @@
 
 #include "VideoBackends/Vulkan/VideoBackend.h"
 
-#include "Common/Logging/LogManager.h"
+#include <compat/strl.h>
+#include <retro_miscellaneous.h>
+
 #include "Common/MsgHandler.h"
 
 #include "VideoBackends/Vulkan/CommandBuffers.h"
 #include "VideoBackends/Vulkan/ObjectCache.h"
 #include "VideoBackends/Vulkan/StateTracker.h"
-#include "VideoBackends/Vulkan/VKBoundingBox.h"
-#include "VideoBackends/Vulkan/VKGfx.h"
-#include "VideoBackends/Vulkan/VKPerfQuery.h"
-#include "VideoBackends/Vulkan/VKPipeline.h"
-#include "VideoBackends/Vulkan/VKShader.h"
-#include "VideoBackends/Vulkan/VKTexture.h"
-#include "VideoBackends/Vulkan/VKVertexFormat.h"
-#include "VideoBackends/Vulkan/VKVertexManager.h"
 #include "VideoBackends/Vulkan/VulkanContext.h"
 
-#include "VideoCommon/TextureCacheBase.h"
+#include "VideoCommon/ShaderGenCommon.h"
 #include "VideoCommon/VideoConfig.h"
+
+void vulkan_pipeline_cache_path(char* path, size_t size)
+{
+  strlcpy(path, GetDiskShaderCacheFileName(API_TYPE_VULKAN, "Pipeline", false, true).c_str(), size);
+}
 
 namespace Vulkan
 {
@@ -77,20 +76,16 @@ void VideoBackend::Shutdown()
   if (g_vulkan.device)
     vkDeviceWaitIdle(g_vulkan.device);
 
-  if (g_object_cache)
-    g_object_cache->Shutdown();
+  vulkan_save_pipeline_cache();
 
   ShutdownShared();
 
-  delete g_object_cache;
-  g_object_cache = nullptr;
+  vulkan_objects_destroy();
+  vulkan_state_destroy();
   /* freed now, or with the last object still out (the frontend's output textures) */
-  VKPipeline::DestroyPool();
-  VKShader::DestroyPool();
-  VKTexture::DestroyPool();
-  VKFramebuffer::DestroyPool();
-  VertexFormat::DestroyPool();
-  StateTracker::DestroyInstance();
+  vulkan_pipelines_shutdown();
+  vulkan_shaders_shutdown();
+  vulkan_textures_shutdown();
   vulkan_commands_destroy();
   vulkan_context_destroy();
   vulkan_unload_library();

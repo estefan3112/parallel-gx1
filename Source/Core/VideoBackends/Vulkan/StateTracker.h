@@ -1,184 +1,81 @@
-// Copyright 2016 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2016 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef VIDEOBACKENDS_VULKAN_STATE_TRACKER_H
+#define VIDEOBACKENDS_VULKAN_STATE_TRACKER_H
 
-#include <cstddef>
-#include <memory>
+/* What the draws and dispatches are made with, put into the command buffer where it differs from
+ * what that has already, and the render pass they are in */
 
-#include "Common/CommonTypes.h"
-#include "VideoBackends/Vulkan/Constants.h"
-#include "VideoCommon/Constants.h"
+#include <stdint.h>
 
-namespace Vulkan
-{
-class VKFramebuffer;
-class VKShader;
-class VKPipeline;
-class VKTexture;
-class VertexFormat;
+#include <boolean.h>
+#include <retro_common_api.h>
 
-class StateTracker
-{
-public:
-  StateTracker();
-  ~StateTracker();
+#include "VideoBackends/Vulkan/VKPipeline.h"
+#include "VideoBackends/Vulkan/VKShader.h"
+#include "VideoBackends/Vulkan/VKTexture.h"
 
-  static StateTracker* GetInstance();
-  static bool CreateInstance();
-  static void DestroyInstance();
+RETRO_BEGIN_DECLS
 
-  VKFramebuffer* GetFramebuffer() const { return m_framebuffer; }
-  const VKPipeline* GetPipeline() const { return m_pipeline; }
-  void SetVertexBuffer(VkBuffer buffer, VkDeviceSize offset, u32 size);
-  void SetIndexBuffer(VkBuffer buffer, VkDeviceSize offset, VkIndexType type);
-  void SetFramebuffer(VKFramebuffer* framebuffer);
-  void SetPipeline(const VKPipeline* pipeline);
-  /* The state the draws with the pipeline set are in, in VKPipeline::GetDrawState's form, in place
-   * of what the pipeline was built with: until the next SetPipeline. */
-  void SetDrawState(u32 state, u32 blend);
-  void SetComputeShader(const VKShader* shader);
-  void SetGXUniformBuffer(u32 index, VkBuffer buffer, u32 offset, u32 size);
-  void SetUtilityUniformBuffer(VkBuffer buffer, u32 offset, u32 size);
-  void SetTexture(u32 index, VkImageView view);
-  void SetSampler(u32 index, VkSampler sampler);
-  void SetSSBO(VkBuffer buffer, VkDeviceSize offset, VkDeviceSize range);
-  void SetTexelBuffer(u32 index, VkBufferView view);
-  void SetImageTexture(u32 index, VkImageView view);
+/* Makes what stands in where nothing is bound; the object cache and command buffers are there */
+bool vulkan_state_create(void);
+/* Also where there is none */
+void vulkan_state_destroy(void);
 
-  void UnbindTexture(VkImageView view);
+void vulkan_set_vertex_buffer(VkBuffer buffer, VkDeviceSize offset, uint32_t size);
+void vulkan_set_index_buffer(VkBuffer buffer, VkDeviceSize offset, VkIndexType type);
+/* Not within a render pass */
+void vulkan_set_render_target(vulkan_framebuffer_t *framebuffer);
+void vulkan_bind_pipeline(const vulkan_pipeline_t *pipeline);
+/* The state the draws with the pipeline bound are in, as vulkan_draw_state makes it, in place of
+ * what the pipeline was built with: until the next vulkan_bind_pipeline */
+void vulkan_bind_draw_state(uint32_t state, uint32_t blend);
+void vulkan_bind_compute_shader(const vulkan_shader_t *shader);
+void vulkan_bind_gx_uniforms(enum vulkan_uniform_buffer_binding index, VkBuffer buffer,
+      uint32_t offset, uint32_t size);
+void vulkan_bind_utility_uniforms(VkBuffer buffer, uint32_t offset, uint32_t size);
+/* Textures and images: VK_NULL_HANDLE for none */
+void vulkan_bind_texture(uint32_t index, VkImageView view);
+void vulkan_bind_image(uint32_t index, VkImageView view);
+void vulkan_bind_sampler(uint32_t index, VkSampler sampler);
+/* The bounding box */
+void vulkan_bind_storage_buffer(VkBuffer buffer, VkDeviceSize offset, VkDeviceSize size);
+void vulkan_bind_texel_buffer(uint32_t index, VkBufferView view);
+/* Wherever it is bound, what stands in for nothing is bound instead */
+void vulkan_unbind_view(VkImageView view);
 
-  // Set dirty flags on everything to force re-bind at next draw time.
-  void InvalidateCachedState();
+void vulkan_bind_viewport(const VkViewport *viewport);
+void vulkan_bind_scissor(const VkRect2D *scissor);
 
-  // Ends a render pass if we're currently in one.
-  // When Bind() is next called, the pass will be restarted.
-  // Calling this function is allowed even if a pass has not begun.
-  bool InRenderPass() const { return m_current_render_pass != VK_NULL_HANDLE; }
-  void BeginRenderPass();
-  void BeginDiscardRenderPass();
-  void EndRenderPass();
+/* For the next command buffer, which has none of it: all is bound again before the next draw */
+void vulkan_state_invalidate(void);
 
-  // Ends the current render pass if it was a clear render pass.
-  void BeginClearRenderPass(const VkRect2D& area, const VkClearValue* clear_values,
-                            u32 num_clear_values);
-  void EndClearRenderPass();
+/* The render pass on the target set: the next draw begins it again where it was ended, and it may
+ * be ended where there is none */
+bool vulkan_in_render_pass(void);
+void vulkan_begin_render_pass(void);
+/* What the target held is not kept */
+void vulkan_begin_discard_render_pass(void);
+void vulkan_begin_clear_render_pass(const VkRect2D *area, const VkClearValue *values,
+      uint32_t num_values);
+void vulkan_end_render_pass(void);
+/* Ends it only where it began with a clear */
+void vulkan_end_clear_render_pass(void);
+/* Whether what is drawn there is within what the render pass draws to */
+bool vulkan_in_render_area(int32_t x, int32_t y, uint32_t width, uint32_t height);
 
-  void SetViewport(const VkViewport& viewport);
-  void SetScissor(const VkRect2D& scissor);
+/* Puts what changed into the command buffer. False where there is nothing to draw with. */
+bool vulkan_bind_draw(void);
+bool vulkan_bind_dispatch(void);
+/* A dispatch's, in command_buffer, which runs before the one all else goes into: there it is
+ * bound again before the next dispatch */
+bool vulkan_bind_dispatch_in(VkCommandBuffer command_buffer);
 
-  // Binds all dirty state to the command buffer.
-  // If this returns false, you should not issue the draw.
-  bool Bind();
+/* Ends the render pass and submits what was recorded, on the submission thread where there is one
+ * and on_thread is set; the state goes on in the next command buffer */
+void vulkan_execute(bool on_thread, bool wait_for_completion);
 
-  // Binds all dirty compute state to the command buffer.
-  // If this returns false, you should not dispatch the shader.
-  bool BindCompute();
-  /* Binds the compute shader and its bindings in command_buffer, which runs before the one the
-   * rest records into: in that one, they are bound again before its next dispatch. */
-  bool BindComputeIn(VkCommandBuffer command_buffer);
+RETRO_END_DECLS
 
-  // Returns true if the specified rectangle is inside the current render area (used for clears).
-  bool IsWithinRenderArea(s32 x, s32 y, u32 width, u32 height) const;
-
-private:
-  void BindDynamicState(VkCommandBuffer command_buffer, u32 state);
-  void BindDynamicBlend(VkCommandBuffer command_buffer, u32 blend);
-  // Number of descriptor sets for game draws.
-  enum
-  {
-    NUM_GX_DESCRIPTOR_SETS = 3,
-    NUM_UTILITY_DESCRIPTOR_SETS = 2,
-    NUM_COMPUTE_DESCRIPTOR_SETS = 1
-  };
-
-  enum DIRTY_FLAG : u32
-  {
-    DIRTY_FLAG_GX_UBOS = (1 << 0),
-    DIRTY_FLAG_GX_UBO_OFFSETS = (1 << 1),
-    DIRTY_FLAG_GX_SAMPLERS = (1 << 4),
-    DIRTY_FLAG_GX_SSBO = (1 << 5),
-    DIRTY_FLAG_UTILITY_UBO = (1 << 2),
-    DIRTY_FLAG_UTILITY_UBO_OFFSET = (1 << 3),
-    DIRTY_FLAG_UTILITY_BINDINGS = (1 << 6),
-    DIRTY_FLAG_COMPUTE_BINDINGS = (1 << 7),
-    DIRTY_FLAG_VERTEX_BUFFER = (1 << 8),
-    DIRTY_FLAG_INDEX_BUFFER = (1 << 9),
-    DIRTY_FLAG_VIEWPORT = (1 << 10),
-    DIRTY_FLAG_SCISSOR = (1 << 11),
-    DIRTY_FLAG_PIPELINE = (1 << 12),
-    DIRTY_FLAG_COMPUTE_SHADER = (1 << 13),
-    DIRTY_FLAG_DESCRIPTOR_SETS = (1 << 14),
-    DIRTY_FLAG_COMPUTE_DESCRIPTOR_SET = (1 << 15),
-
-    DIRTY_FLAG_ALL_DESCRIPTORS = DIRTY_FLAG_GX_UBOS | DIRTY_FLAG_UTILITY_UBO |
-                                 DIRTY_FLAG_GX_SAMPLERS | DIRTY_FLAG_GX_SSBO |
-                                 DIRTY_FLAG_UTILITY_BINDINGS | DIRTY_FLAG_COMPUTE_BINDINGS
-  };
-
-  bool Initialize();
-
-  // Check that the specified viewport is within the render area.
-  // If not, ends the render pass if it is a clear render pass.
-  bool IsViewportWithinRenderArea() const;
-
-  void UpdateDescriptorSet();
-  void UpdateGXDescriptorSet();
-  void UpdateUtilityDescriptorSet();
-  void UpdateComputeDescriptorSet(VkCommandBuffer command_buffer);
-
-  // Which bindings/state has to be updated before the next draw.
-  u32 m_dirty_flags = 0;
-
-  // input assembly
-  VkBuffer m_vertex_buffer = VK_NULL_HANDLE;
-  VkDeviceSize m_vertex_buffer_offset = 0;
-  VkBuffer m_index_buffer = VK_NULL_HANDLE;
-  VkDeviceSize m_index_buffer_offset = 0;
-  VkIndexType m_index_type = VK_INDEX_TYPE_UINT16;
-
-  // cull mode and depth state set per draw (VK_DYNAMIC_*), and the command buffer they were set
-  // in (its fence counter): 0 when they are not set in the current one
-  u64 m_dynamic_fence = 0;
-  u64 m_dynamic_blend_fence = 0;
-  u32 m_dynamic_state = 0;
-  u32 m_dynamic_blend = 0;
-  // SetDrawState's, while m_draw_state_set
-  u32 m_draw_state = 0;
-  u32 m_draw_blend = 0;
-  bool m_draw_state_set = false;
-
-  // pipeline state
-  const VKPipeline* m_pipeline = nullptr;
-  const VKShader* m_compute_shader = nullptr;
-
-  // shader bindings
-  struct
-  {
-    VkDescriptorBufferInfo gx_ubo_bindings[NUM_UBO_DESCRIPTOR_SET_BINDINGS];
-    u32 gx_ubo_offsets[NUM_UBO_DESCRIPTOR_SET_BINDINGS];
-    VkDescriptorBufferInfo utility_ubo_binding;
-    u32 utility_ubo_offset;
-    VkDescriptorImageInfo samplers[VideoCommon::MAX_PIXEL_SHADER_SAMPLERS];
-    VkBufferView texel_buffers[NUM_COMPUTE_TEXEL_BUFFERS];
-    VkDescriptorBufferInfo ssbo;
-    VkDescriptorBufferInfo gx_uber_vertex_ssbo;
-    VkDescriptorImageInfo image_textures[VideoCommon::MAX_COMPUTE_SHADER_SAMPLERS];
-  } m_bindings = {};
-  VkDescriptorSet m_gx_descriptor_sets[NUM_GX_DESCRIPTOR_SETS] = {};
-  VkDescriptorSet m_utility_descriptor_sets[NUM_UTILITY_DESCRIPTOR_SETS] = {};
-  VkDescriptorSet m_compute_descriptor_set = VK_NULL_HANDLE;
-
-  // rasterization
-  VkViewport m_viewport = {0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f};
-  VkRect2D m_scissor = {{0, 0}, {1, 1}};
-
-  // uniform buffers
-  VKTexture* m_dummy_texture = nullptr;
-  VKTexture* m_dummy_compute_texture = nullptr;
-
-  VKFramebuffer* m_framebuffer = nullptr;
-  VkRenderPass m_current_render_pass = VK_NULL_HANDLE;
-  VkRect2D m_framebuffer_render_area = {};
-};
-}  // namespace Vulkan
+#endif

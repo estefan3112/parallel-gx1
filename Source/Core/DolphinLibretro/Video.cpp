@@ -62,11 +62,8 @@
 #include "VideoBackends/Vulkan/CommandBuffers.h"
 #include "VideoBackends/Vulkan/ObjectCache.h"
 #include "VideoBackends/Vulkan/StateTracker.h"
-#include "VideoBackends/Vulkan/VKBoundingBox.h"
 #include "VideoBackends/Vulkan/VKGfx.h"
-#include "VideoBackends/Vulkan/VKPerfQuery.h"
 #include "VideoBackends/Vulkan/VKPipeline.h"
-#include "VideoBackends/Vulkan/VKVertexManager.h"
 #include "VideoBackends/Vulkan/VulkanContext.h"
 #endif
 
@@ -677,12 +674,11 @@ bool Video_InitializeBackend()
     // to initialize the backend information, so that we don't need to enumerate everything again.
     vulkan_fill_backend_info_features(&g_vulkan.info);
     vulkan_fill_backend_info_multisample_modes(g_vulkan.physical_device, &g_vulkan.info);
-    Vulkan::VKPipeline::PopulateBackendInfoDrawState(&g_backend_info);
+    vulkan_fill_backend_info_draw_state(&g_backend_info);
     UpdateActiveConfig();
 
     // Remaining classes are also dependent on object cache.
-    Vulkan::g_object_cache = new Vulkan::ObjectCache();
-    if (!Vulkan::g_object_cache->Initialize())
+    if (!vulkan_objects_create())
     {
       PanicAlert("Failed to initialize Vulkan object cache.");
       return false;
@@ -695,7 +691,7 @@ bool Video_InitializeBackend()
       return false;
     }
 
-    if (!Vulkan::StateTracker::CreateInstance())
+    if (!vulkan_state_create())
     {
       PanicAlert("Failed to create state tracker");
       return false;
@@ -713,12 +709,11 @@ bool Video_InitializeBackend()
       return false;
     }
 
-    AbstractGfx* const gfx = new Vulkan::VKGfx(output, efbScale);
-    VertexManagerBase* const vertex_manager = new Vulkan::VertexManager();
-    PerfQueryBase* const perf_query = new Vulkan::PerfQuery();
-    BoundingBox* const bounding_box = new Vulkan::VKBoundingBox();
-
-    return g_video_backend->InitializeShared(gfx, vertex_manager, perf_query, bounding_box);
+    AbstractGfx* const gfx = new AbstractGfx();
+    vulkan_gfx_install(reinterpret_cast<struct gfx_device*>(gfx), output, efbScale);
+    UpdateActiveConfig();
+    return g_video_backend->InitializeShared(gfx, new VertexManagerBase(), new PerfQueryBase(),
+                                             new BoundingBox());
   }
 #endif
 

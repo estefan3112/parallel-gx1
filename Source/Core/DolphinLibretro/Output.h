@@ -215,13 +215,13 @@ private:
   retro_vulkan_image m_direct_images[QUEUE_DIRECT];
 
   retro_vulkan_image m_images[OUTPUT_MAX_SLOTS];
-  Vulkan::VKTexture* m_textures[OUTPUT_MAX_SLOTS] = {};
-  Vulkan::VKFramebuffer* m_framebuffers[OUTPUT_MAX_SLOTS] = {};
+  vulkan_texture_t* m_textures[OUTPUT_MAX_SLOTS] = {};
+  vulkan_framebuffer_t* m_framebuffers[OUTPUT_MAX_SLOTS] = {};
   /* A texture handed on where it is, through its 2D view: the frontend
    * reads it until another picture is handed on, so it is kept in
    * shader-read layout meanwhile. */
   retro_vulkan_image m_direct_image;
-  Vulkan::VKTexture* m_direct;
+  vulkan_texture_t* m_direct;
   retro_hw_render_interface_vulkan* m_iface;
   u32 m_width;
   u32 m_height;

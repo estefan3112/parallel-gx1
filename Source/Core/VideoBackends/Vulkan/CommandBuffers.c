@@ -10,7 +10,7 @@
 
 #include "Common/MsgHandler.h"
 #include "Common/WorkQueue.h"
-#include "VideoBackends/Vulkan/ObjectCacheC.h"
+#include "VideoBackends/Vulkan/ObjectCache.h"
 #include "VideoBackends/Vulkan/VulkanContext.h"
 
 #define DESCRIPTOR_SETS_PER_POOL 1024

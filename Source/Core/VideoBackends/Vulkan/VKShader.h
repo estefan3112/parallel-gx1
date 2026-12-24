@@ -1,57 +1,38 @@
-// Copyright 2017 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2017 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef VIDEOBACKENDS_VULKAN_VKSHADER_H
+#define VIDEOBACKENDS_VULKAN_VKSHADER_H
 
-#include <cstddef>
-#include <memory>
-#include <string_view>
+/* The backend interface's shaders (VideoCommon/GfxBackend.h), which rslc compiles to SPIR-V */
 
-#include "Common/CommonTypes.h"
-#include "Common/ObjectPool.h"
+#include <stdint.h>
+
+#include <retro_common_api.h>
+
 #include "VideoBackends/Vulkan/VulkanLoader.h"
-#include "VideoCommon/AbstractShader.h"
+#include "VideoCommon/GfxBackend.h"
 #include "VideoCommon/ShaderBinary.h"
-#include "VideoCommon/ShaderBuild.h"
 
-class ShaderCode;
+RETRO_BEGIN_DECLS
 
-namespace Vulkan
+typedef struct vulkan_shader
 {
-class VKShader final : public AbstractShader
-{
-public:
-  /* Both take the SPIR-V's block. */
-  VKShader(ShaderStage stage, shader_binary_t spv, VkShaderModule mod, std::string_view name);
-  VKShader(shader_binary_t spv, VkPipeline compute_pipeline, std::string_view name);
-  ~VKShader();
+   struct gfx_shader base;
+   /* its own among the shaders made since the backend came up: one made where one that is gone
+    * was is another */
+   uint32_t uid;
+   shader_binary_t spirv; /* kept for the disk cache, where there is one */
+   VkShaderModule module;       /* a graphics stage's */
+   VkPipeline compute_pipeline; /* a compute stage's */
+} vulkan_shader_t;
 
-  /* from the class's pool: made at backend start, destroyed once every one is */
-  OBJECT_POOL_MEMBERS
+/* As the backend comes up, before any is made, and once the last is gone, or is about to be */
+void vulkan_shaders_init(void);
+void vulkan_shaders_shutdown(void);
 
-  VkShaderModule GetShaderModule() const { return m_module; }
-  VkPipeline GetComputePipeline() const { return m_compute_pipeline; }
-  /* unique among the shaders made since the backend came up: a shader
-   * made where a destroyed one was is another shader */
-  u32 GetUid() const { return m_uid; }
-  const u8* GetBinary(size_t* size) const
-  {
-    *size = m_spv.size;
-    return m_spv.code;
-  }
+void vulkan_shader_fill_ops(struct gfx_backend_ops *ops);
 
-  static VKShader* CreateFromSource(ShaderStage stage, ShaderCode* source,
-                                                    std::string_view name);
-  static VKShader* CreateFromBuild(ShaderStage stage, shader_build_fn fn, const void* arg,
-                                   std::string_view name);
-  static VKShader* CreateFromBinary(ShaderStage stage, const void* data,
-                                                    size_t length, std::string_view name);
+RETRO_END_DECLS
 
-private:
-  shader_binary_t m_spv;
-  VkShaderModule m_module;
-  VkPipeline m_compute_pipeline;
-  u32 m_uid;
-};
-
-}  // namespace Vulkan
+#endif

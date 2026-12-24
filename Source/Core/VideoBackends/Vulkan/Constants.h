@@ -82,6 +82,16 @@ enum vulkan_uniform_buffer_binding
 /* Number of texel buffer binding points. */
 #define NUM_COMPUTE_TEXEL_BUFFERS 2
 
+/* Texture slots of the pixel shaders and of the compute ones, which have as many images
+ * (VideoCommon/Constants.h) */
+#define NUM_PIXEL_SAMPLERS 16
+#define NUM_COMPUTE_SAMPLERS 8
+
+/* Where the compute layout's bindings begin, after the uniform buffer */
+#define COMPUTE_BINDING_SAMPLERS 1
+#define COMPUTE_BINDING_TEXEL_BUFFERS (COMPUTE_BINDING_SAMPLERS + NUM_COMPUTE_SAMPLERS)
+#define COMPUTE_BINDING_IMAGES (COMPUTE_BINDING_TEXEL_BUFFERS + NUM_COMPUTE_TEXEL_BUFFERS)
+
 /* Textures that don't fit into this buffer will be uploaded with a separate buffer (see below). */
 #define TEXTURE_UPLOAD_BUFFER_SIZE (32 * 1024 * 1024)
 

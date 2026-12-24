@@ -829,8 +829,8 @@ VKOutput::~VKOutput()
   DropDirect();
   for (u32 i = 0; i < OUTPUT_MAX_SLOTS; i++)
   {
-    delete m_framebuffers[i];
-    delete m_textures[i];
+    vulkan_framebuffer_delete(reinterpret_cast<struct gfx_framebuffer*>(m_framebuffers[i]));
+    vulkan_texture_delete(reinterpret_cast<struct gfx_texture*>(m_textures[i]));
   }
 }
 
@@ -846,6 +846,7 @@ bool VKOutput::Create()
   const unsigned mask = m_threaded ? (1u << QUEUE_IMAGES) - 1 :
                                      m_iface->get_sync_index_mask(m_iface->handle);
   const u32 count = SlotCount(mask);
+  const TextureConfig config = OutputConfig(m_width, m_height);
   u32 i;
 
   for (i = 0; i < count; i++)
@@ -853,25 +854,26 @@ bool VKOutput::Create()
     retro_vulkan_image* image = &m_images[i];
     if (!(mask & (1u << i)))
       continue;
-    m_textures[i] = Vulkan::VKTexture::Create(OutputConfig(m_width, m_height), "LibretroOutput");
+    m_textures[i] = vulkan_texture_create(
+        reinterpret_cast<const struct gfx_texture_config*>(&config), "LibretroOutput", 14);
     if (!m_textures[i])
     {
       ERROR_LOG(VIDEO, "Failed to create output image %u", i);
       return false;
     }
-    m_framebuffers[i] = Vulkan::VKFramebuffer::Create(m_textures[i], nullptr);
+    m_framebuffers[i] = vulkan_framebuffer_create(&m_textures[i]->base, nullptr, nullptr);
     if (!m_framebuffers[i])
     {
       ERROR_LOG(VIDEO, "Failed to create output framebuffer %u", i);
       return false;
     }
 
-    image->image_view = m_textures[i]->GetView();
+    image->image_view = m_textures[i]->view;
     image->image_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     image->create_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    image->create_info.image = m_textures[i]->GetImage();
+    image->create_info.image = m_textures[i]->image;
     image->create_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
-    image->create_info.format = m_textures[i]->GetVkFormat();
+    image->create_info.format = VK_FORMAT_R8G8B8A8_UNORM;
     image->create_info.components.r = VK_COMPONENT_SWIZZLE_R;
     image->create_info.components.g = VK_COMPONENT_SWIZZLE_G;
     image->create_info.components.b = VK_COMPONENT_SWIZZLE_B;
@@ -900,16 +902,15 @@ void VKOutput::BeforeSubmit(void* opaque, VkCommandBuffer command_buffer)
   n = QueueHeldDirect(&self->m_queue, held);
   for (i = 0; i < n; i++)
   {
-    const Vulkan::VKTexture* texture = static_cast<const Vulkan::VKTexture*>(held[i]);
-    if (texture->GetLayout() != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
-      texture->TransitionToLayout(command_buffer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    vulkan_texture_transition(static_cast<vulkan_texture_t*>(const_cast<void*>(held[i])),
+                              command_buffer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
   }
 }
 
 bool VKOutput::IsTextureHeld(const AbstractTexture* texture)
 {
   if (!m_threaded)
-    return texture == m_direct;
+    return texture == reinterpret_cast<const AbstractTexture*>(m_direct);
   return QueueHolds(&m_queue, texture);
 }
 
@@ -933,7 +934,7 @@ bool VKOutput::HandOver()
 
 AbstractFramebuffer* VKOutput::Acquire()
 {
-  Vulkan::VKTexture* texture;
+  vulkan_texture_t* texture;
 
   if (m_threaded)
   {
@@ -952,14 +953,15 @@ AbstractFramebuffer* VKOutput::Acquire()
     return nullptr;
 
   /* the last picture's contents are not kept */
-  texture->OverrideImageLayout(VK_IMAGE_LAYOUT_UNDEFINED);
-  texture->TransitionToLayout(vulkan_command_buffer(), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-  return m_framebuffers[m_current];
+  texture->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+  vulkan_texture_transition(texture, vulkan_command_buffer(),
+                            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+  return reinterpret_cast<AbstractFramebuffer*>(m_framebuffers[m_current]);
 }
 
 void VKOutput::Present()
 {
-  Vulkan::VKTexture* texture = m_textures[m_current];
+  vulkan_texture_t* texture = m_textures[m_current];
 
   if (!texture)
   {
@@ -969,7 +971,8 @@ void VKOutput::Present()
 
   /* the layout the frontend reads it in; submitted here, on this thread,
    * before the frontend is told, so its reads follow on the queue */
-  texture->TransitionToLayout(vulkan_command_buffer(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  vulkan_texture_transition(texture, vulkan_command_buffer(),
+                            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
   vulkan_submit(false, false, true);
 
   DropDirect();
@@ -989,29 +992,30 @@ void VKOutput::Present()
  * has no 2D view */
 static bool UpscalerImage(const AbstractTexture* texture, retro_hw_upscaler_image* out)
 {
-  Vulkan::VKTexture* vk_texture =
-      const_cast<Vulkan::VKTexture*>(static_cast<const Vulkan::VKTexture*>(texture));
-  VkImage image = vk_texture->GetImage();
-  VkImageView view = vk_texture->GetView2D();
+  vulkan_texture_t* vk_texture =
+      reinterpret_cast<vulkan_texture_t*>(const_cast<AbstractTexture*>(texture));
+  VkImage image = vk_texture->image;
+  VkImageView view = vk_texture->view_2d;
 
   if (view == VK_NULL_HANDLE)
     return false;
-  vk_texture->TransitionToLayout(vulkan_command_buffer(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  vulkan_texture_transition(vk_texture, vulkan_command_buffer(),
+                            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
   out->image = 0;
   out->view = 0;
   memcpy(&out->image, &image, sizeof(image));
   memcpy(&out->view, &view, sizeof(view));
-  out->format = unsigned(vk_texture->GetVkFormat());
+  out->format = unsigned(vulkan_texture_format(vk_texture->base.config.format));
   out->state = unsigned(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-  out->width = vk_texture->GetWidth();
-  out->height = vk_texture->GetHeight();
+  out->width = vk_texture->base.config.width;
+  out->height = vk_texture->base.config.height;
   return true;
 }
 
 bool VKOutput::PresentTexture(const AbstractTexture* texture, u32 width, u32 height)
 {
-  Vulkan::VKTexture* vk_texture =
-      const_cast<Vulkan::VKTexture*>(static_cast<const Vulkan::VKTexture*>(texture));
+  vulkan_texture_t* vk_texture =
+      reinterpret_cast<vulkan_texture_t*>(const_cast<AbstractTexture*>(texture));
   retro_vulkan_image image;
   const AbstractTexture* lent_depth;
   const AbstractTexture* lent_motion_vectors;
@@ -1019,16 +1023,16 @@ bool VKOutput::PresentTexture(const AbstractTexture* texture, u32 width, u32 hei
 
   /* the texture's own 2D view of its one layer: the frontend's shaders
    * read a 2D image */
-  if (vk_texture->GetView2D() == VK_NULL_HANDLE)
+  if (vk_texture->view_2d == VK_NULL_HANDLE)
     return false;
 
   memset(&image, 0, sizeof(image));
-  image.image_view = vk_texture->GetView2D();
+  image.image_view = vk_texture->view_2d;
   image.image_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
   image.create_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-  image.create_info.image = vk_texture->GetImage();
+  image.create_info.image = vk_texture->image;
   image.create_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
-  image.create_info.format = vk_texture->GetVkFormat();
+  image.create_info.format = vulkan_texture_format(vk_texture->base.config.format);
   image.create_info.components.r = VK_COMPONENT_SWIZZLE_R;
   image.create_info.components.g = VK_COMPONENT_SWIZZLE_G;
   image.create_info.components.b = VK_COMPONENT_SWIZZLE_B;
@@ -1038,7 +1042,8 @@ bool VKOutput::PresentTexture(const AbstractTexture* texture, u32 width, u32 hei
   image.create_info.subresourceRange.levelCount = 1;
   image.create_info.subresourceRange.baseArrayLayer = 0;
   image.create_info.subresourceRange.layerCount = 1;
-  vk_texture->TransitionToLayout(vulkan_command_buffer(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  vulkan_texture_transition(vk_texture, vulkan_command_buffer(),
+                            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
   /* the depth and motion vectors drawn with it, where they were drawn */
   if (lend >= 0 && upscaler_active())
   {
@@ -1081,13 +1086,14 @@ void VKOutput::KeepReadable()
   /* the core may have read the texture since in a layout of its own, a
    * copy's source say: back to the one the frontend reads it in, ahead
    * of the frontend's next frame on the queue */
-  if (!m_direct || m_direct->GetLayout() == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+  if (!m_direct || m_direct->layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
     return;
-  Vulkan::StateTracker::GetInstance()->EndRenderPass();
+  vulkan_end_render_pass();
   vulkan_wait_submission_thread();
-  m_direct->TransitionToLayout(vulkan_command_buffer(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  vulkan_texture_transition(m_direct, vulkan_command_buffer(),
+                            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
   vulkan_submit(false, false, false);
-  Vulkan::StateTracker::GetInstance()->InvalidateCachedState();
+  vulkan_state_invalidate();
 }
 #endif
 }  // namespace Video

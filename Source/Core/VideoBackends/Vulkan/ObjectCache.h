@@ -1,131 +1,62 @@
-// Copyright 2016 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2016 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef VIDEOBACKENDS_VULKAN_OBJECT_CACHE_H
+#define VIDEOBACKENDS_VULKAN_OBJECT_CACHE_H
 
-#include <cstddef>
-#include <string>
-#include <unordered_map>
+/* What is made once and used by everything: the descriptor set and pipeline layouts, the
+ * samplers, the render passes, the driver's pipeline cache and the memory textures are uploaded
+ * through */
 
-#include "Common/CommonTypes.h"
-#include "Common/DiskCache.h"
+#include <stdint.h>
+
+#include <boolean.h>
+#include <retro_common_api.h>
 
 #include "VideoBackends/Vulkan/Constants.h"
 #include "VideoBackends/Vulkan/StreamBuffer.h"
+#include "VideoCommon/GfxBackend.h"
 
-#include "VideoCommon/GeometryShaderGen.h"
-#include "VideoCommon/PixelShaderGen.h"
-#include "VideoCommon/RenderState.h"
-#include "VideoCommon/VertexShaderGen.h"
+RETRO_BEGIN_DECLS
 
-namespace Vulkan
+typedef struct vulkan_objects
 {
-class VertexFormat;
-class VKTexture;
+   VkDescriptorSetLayout set_layouts[NUM_DESCRIPTOR_SET_LAYOUTS];
+   VkPipelineLayout pipeline_layouts[NUM_PIPELINE_LAYOUTS];
+   VkSampler point_sampler;
+   /* given to the driver wherever a pipeline is made */
+   VkPipelineCache pipeline_cache;
+   vulkan_stream_buffer_t texture_upload;
+} vulkan_objects_t;
 
-class ObjectCache
-{
-public:
-  ObjectCache();
-  ~ObjectCache();
+extern vulkan_objects_t g_vulkan_objects;
 
-  // Perform at startup, create descriptor layouts, compiles all static shaders.
-  bool Initialize();
-  void Shutdown();
+/* As the backend comes up, on the device: first of all that is made on it. Where it fails, what
+ * was made is destroyed with vulkan_objects_destroy as well. */
+bool vulkan_objects_create(void);
+/* As it goes, last; also where there are none */
+void vulkan_objects_destroy(void);
 
-  // Descriptor set layout accessor. Used for allocating descriptor sets.
-  VkDescriptorSetLayout GetDescriptorSetLayout(vulkan_descriptor_set_layout layout) const
-  {
-    return m_descriptor_set_layouts[layout];
-  }
+/* The sampler of a state, VK_NULL_HANDLE where the driver makes none */
+VkSampler vulkan_get_sampler(const struct gfx_sampler_state *state);
+/* Destroys them, for when the anisotropy changes: the GPU has to be done with them */
+void vulkan_clear_samplers(void);
 
-  // Pipeline layout accessor. Used to fill in required field in PipelineInfo.
-  VkPipelineLayout GetPipelineLayout(vulkan_pipeline_layout layout) const
-  {
-    return m_pipeline_layouts[layout];
-  }
+/* A render pass of these attachments: the colour, the depth, then the temporal upscaler's motion
+ * vectors, each VK_FORMAT_UNDEFINED for none. VK_NULL_HANDLE where it cannot be made. */
+VkRenderPass vulkan_get_render_pass(VkFormat color_format, VkFormat depth_format,
+      VkFormat mv_format, uint32_t samples, VkAttachmentLoadOp load_op);
 
-  // Staging buffer for textures.
-  vulkan_stream_buffer_t* GetTextureUploadBuffer() { return &m_texture_upload_buffer; }
+/* The driver's cache to disk; and to disk, then the one of the settings now */
+void vulkan_save_pipeline_cache(void);
+void vulkan_reload_pipeline_cache(void);
+/* Where on disk, by the settings (VKMain.cpp) */
+void vulkan_pipeline_cache_path(char *path, size_t size);
 
-  // Static samplers
-  VkSampler GetPointSampler() const { return m_point_sampler; }
-  VkSampler GetLinearSampler() const { return m_linear_sampler; }
-  VkSampler GetSampler(const SamplerState& info);
+/* The most descriptors of a type one set of any layout holds: a pool with this many for each set
+ * it may allocate never runs out of a type first */
+uint32_t vulkan_most_descriptors_per_set(VkDescriptorType type);
 
-  // Render pass cache.
-  // mv_format: the temporal upscaler's motion vector target, a second colour attachment after
-  // depth (VK_FORMAT_UNDEFINED for none)
-  VkRenderPass GetRenderPass(VkFormat color_format, VkFormat depth_format, u32 multisamples,
-                             VkAttachmentLoadOp load_op, VkFormat mv_format = VK_FORMAT_UNDEFINED);
+RETRO_END_DECLS
 
-  // Pipeline cache. Used when creating pipelines for drivers to store compiled programs.
-  VkPipelineCache GetPipelineCache() const { return m_pipeline_cache; }
-
-  // Clear sampler cache, use when anisotropy mode changes
-  // WARNING: Ensure none of the objects from here are in use when calling
-  void ClearSamplerCache();
-
-  // Saves the pipeline cache to disk. Call when shutting down.
-  void SavePipelineCache();
-
-  // Reload pipeline cache. Call when host config changes.
-  void ReloadPipelineCache();
-
-private:
-  bool CreateDescriptorSetLayouts();
-  void DestroyDescriptorSetLayouts();
-  bool CreatePipelineLayouts();
-  void DestroyPipelineLayouts();
-  bool CreateStaticSamplers();
-  void DestroySamplers();
-  void DestroyRenderPassCache();
-  bool CreatePipelineCache();
-  bool LoadPipelineCache();
-  bool ValidatePipelineCache(const u8* data, size_t data_length);
-  void DestroyPipelineCache();
-
-  VkDescriptorSetLayout m_descriptor_set_layouts[NUM_DESCRIPTOR_SET_LAYOUTS] = {};
-  VkPipelineLayout m_pipeline_layouts[NUM_PIPELINE_LAYOUTS] = {};
-
-  vulkan_stream_buffer_t m_texture_upload_buffer = {};
-
-  VkSampler m_point_sampler = VK_NULL_HANDLE;
-  VkSampler m_linear_sampler = VK_NULL_HANDLE;
-
-  /* Samplers by SamplerState::Hex, open-addressed; grown (doubled) when
-   * half full, so a lookup never allocates. A failed sampler is kept too,
-   * as VK_NULL_HANDLE, so it is not tried again. */
-  struct SamplerSlot
-  {
-    u64 key;
-    VkSampler sampler;
-    u32 used;
-  };
-  SamplerSlot* m_samplers = nullptr;
-  u32 m_sampler_capacity = 0; /* a power of two */
-  u32 m_num_samplers = 0;
-  bool GrowSamplers();
-
-  /* Render passes: a handful (formats and load ops), searched in turn. */
-  struct RenderPassSlot
-  {
-    VkFormat color_format;
-    VkFormat depth_format;
-    VkFormat mv_format;
-    u32 multisamples;
-    VkAttachmentLoadOp load_op;
-    VkRenderPass pass;
-  };
-  static constexpr u32 MAX_RENDER_PASSES = 64;
-  RenderPassSlot m_render_passes[MAX_RENDER_PASSES];
-  u32 m_num_render_passes = 0;
-
-  // pipeline cache
-  VkPipelineCache m_pipeline_cache = VK_NULL_HANDLE;
-  std::string m_pipeline_cache_filename;
-};
-
-extern ObjectCache* g_object_cache;
-
-}  // namespace Vulkan
+#endif
