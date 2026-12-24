@@ -69,6 +69,14 @@ enum
 #define CARD_INITIALIZED 0x10000u
 #define CARD_SDHC 0x100000u
 
+/* The request that waits for an event in a savestate, with the bus width, which is 0 to 3: its
+ * address, that of a cache line, and these. States without any have none waiting. */
+#define SD_STATE_BUS_WIDTH 0x03u
+#define SD_STATE_EVENT_INSERT 0x04u
+#define SD_STATE_EVENT_REMOVE 0x08u
+#define SD_STATE_EVENT_OTHER 0x0cu
+#define SD_STATE_ADDRESS 0xffffffe0u
+
 /* In savestates */
 #define SD_PROTOCOL_V1 0u
 #define SD_PROTOCOL_V2 1u
@@ -83,7 +91,7 @@ typedef struct sdio_device
    ios_device_t base;
 
    /* The address of the request that waits for an event, 0 for none: it stays in memory until it
-    * is replied to. Not in savestates. */
+    * is replied to */
    uint32_t event_request;
    uint32_t event_type; /* SD_EVENT_* */
 
@@ -478,16 +486,41 @@ static ios_reply_t sdio_device_close(ios_device_t *device, uint32_t fd)
    return ios_device_close(device);
 }
 
+static uint32_t event_to_state(const sdio_device_t *sd)
+{
+   if (!sd->event_request || (sd->event_request & ~SD_STATE_ADDRESS))
+      return 0;
+   return sd->event_request
+         | (sd->event_type == SD_EVENT_INSERT   ? SD_STATE_EVENT_INSERT
+            : sd->event_type == SD_EVENT_REMOVE ? SD_STATE_EVENT_REMOVE
+                                                : SD_STATE_EVENT_OTHER);
+}
+
+static void event_from_state(sdio_device_t *sd, uint32_t state)
+{
+   const uint32_t kind = state & SD_STATE_EVENT_OTHER;
+   sd->event_request   = kind ? state & SD_STATE_ADDRESS : 0;
+   sd->event_type      = kind == SD_STATE_EVENT_INSERT ? SD_EVENT_INSERT
+         : kind == SD_STATE_EVENT_REMOVE               ? SD_EVENT_REMOVE
+                                                       : SD_EVENT_INVALID;
+}
+
 static void sdio_device_do_state(ios_device_t *device, pointer_wrap_t *p)
 {
    sdio_device_t *const sd = (sdio_device_t*)device;
+   uint32_t width_and_event = sd->bus_width | event_to_state(sd);
 
    ios_device_do_state(device, p);
    if (pointer_wrap_is_read(p))
       open_card(sd);
    POINTER_WRAP_DO(p, sd->status);
    POINTER_WRAP_DO(p, sd->block_length);
-   POINTER_WRAP_DO(p, sd->bus_width);
+   POINTER_WRAP_DO(p, width_and_event);
+   if (pointer_wrap_is_read(p))
+   {
+      sd->bus_width = width_and_event & SD_STATE_BUS_WIDTH;
+      event_from_state(sd, width_and_event);
+   }
    POINTER_WRAP_DO(p, sd->registers);
    POINTER_WRAP_DO(p, sd->protocol);
    pointer_wrap_do_bool(p, &sd->sdhc_supported);
