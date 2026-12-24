@@ -26,7 +26,7 @@ namespace IOS::HLE
 {
 SDIOSlot0Device::SDIOSlot0Device(EmulationKernel& ios, const char* device_name)
     : EmulationDevice(ios, device_name),
-      m_sdhc_supported(HasFeature(ios.GetVersion(), Feature::SDv2))
+      m_sdhc_supported((ios_version_features(ios.GetVersion()) & IOS_FEATURE_SDV2) != 0)
 {
   if (!config_get_bool(&MAIN_ALLOW_SD_WRITES))
     INFO_LOG(IOS_SD, "Writes to SD card disabled by user");

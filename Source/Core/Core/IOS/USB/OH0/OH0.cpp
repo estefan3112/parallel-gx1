@@ -26,7 +26,7 @@ OH0::~OH0() = default;
 
 IPCReply OH0::Open(const OpenRequest& request)
 {
-  if (HasFeature(m_ios.GetVersion(), Feature::NewUSB))
+  if (ios_version_features(m_ios.GetVersion()) & IOS_FEATURE_NEW_USB)
     return IPCReply(IPC_EACCES);
   return USBHost::Open(request);
 }

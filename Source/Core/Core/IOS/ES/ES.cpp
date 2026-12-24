@@ -787,7 +787,7 @@ IPCReply ESDevice::Launch(const IOCtlVRequest& request)
            (u64)title_id, view, (u64)ticketid, devicetype, (u64)titleid, (unsigned)access);
 
   // Prevent loading installed IOSes that are not emulated.
-  if (!IsEmulated(title_id))
+  if (!ios_title_is_emulated(title_id))
     return IPCReply(FS_ENOENT);
 
   // IOS replies to the request through the mailbox on failure, and acks if the launch succeeds.

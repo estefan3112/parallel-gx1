@@ -474,6 +474,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/CPUThreadConfigCallback.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/ES/EsFormats.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/IOSC.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/VersionInfo.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/FS/FsCore.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/FS/NandFs.c \
 	$(CORE_DIR)/Source/Core/Core/WiiNand.c \
@@ -833,7 +834,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/USBV0.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/USBV4.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/USBV5.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/VersionInfo.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSI.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSSRV.cpp \
 	$(CORE_DIR)/Source/Core/Core/LibusbUtils.cpp \

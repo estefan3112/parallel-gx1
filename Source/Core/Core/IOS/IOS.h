@@ -102,19 +102,11 @@ enum IPCCommandType : u32
   IPC_REPLY = 8,
 };
 
-enum class MemorySetupType
-{
-  IOSReload,
-  Full,
-};
-
 enum class HangPPC : bool
 {
   No = false,
   Yes = true,
 };
-
-void RAMOverrideForIOSMemoryValues(memory_manager_t& memory, MemorySetupType setup_type);
 
 void WriteReturnValue(memory_manager_t& memory, s32 value, u32 address);
 

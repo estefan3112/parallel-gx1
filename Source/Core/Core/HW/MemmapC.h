@@ -16,6 +16,7 @@ typedef struct memory_manager memory_manager_t;
 
 /* As emulated software is told */
 uint32_t mem_mem1_size_real(const memory_manager_t *mem);
+uint32_t mem_mem2_size_real(const memory_manager_t* mem);
 
 /* Routines to access physically addressed memory, designed for use by emulated hardware outside
  * the CPU. Values are in the host's byte order, unless swapped: those are left as they are. */

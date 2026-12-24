@@ -49,7 +49,7 @@ IPCReply ESDevice::GetTicketViewCount(const IOCtlVRequest& request)
   const ES::TicketReader ticket = m_core.FindSignedTicket(TitleID);
   u32 view_count = ticket.IsValid() ? static_cast<u32>(ticket.GetNumberOfTickets()) : 0;
 
-  if (!IsEmulated(TitleID))
+  if (!ios_title_is_emulated(TitleID))
   {
     view_count = 0;
     ERROR_LOG(IOS_ES, "GetViewCount: Dolphin doesn't emulate IOS title %016" PRIx64, (u64)TitleID);
@@ -91,7 +91,7 @@ IPCReply ESDevice::GetTicketViews(const IOCtlVRequest& request)
 
   const ES::TicketReader ticket = m_core.FindSignedTicket(TitleID);
 
-  if (!IsEmulated(TitleID))
+  if (!ios_title_is_emulated(TitleID))
   {
     ERROR_LOG(IOS_ES, "GetViews: Dolphin doesn't emulate IOS title %016" PRIx64, (u64)TitleID);
   }

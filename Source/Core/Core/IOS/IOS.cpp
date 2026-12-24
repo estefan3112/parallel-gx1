@@ -68,130 +68,6 @@ static ct_event_type_t* s_event_enqueue;
 static ct_event_type_t* s_event_finish_ppc_bootstrap;
 static ct_event_type_t* s_event_finish_ios_boot;
 
-constexpr u32 ADDR_LEGACY_MEM_SIZE = 0x28;
-constexpr u32 ADDR_LEGACY_ARENA_LOW = 0x30;
-constexpr u32 ADDR_LEGACY_ARENA_HIGH = 0x34;
-constexpr u32 ADDR_LEGACY_MEM_SIM_SIZE = 0xf0;
-
-constexpr u32 ADDR_MEM1_SIZE = 0x3100;
-constexpr u32 ADDR_MEM1_SIM_SIZE = 0x3104;
-constexpr u32 ADDR_MEM1_END = 0x3108;
-constexpr u32 ADDR_MEM1_ARENA_BEGIN = 0x310c;
-constexpr u32 ADDR_MEM1_ARENA_END = 0x3110;
-constexpr u32 ADDR_PH1 = 0x3114;
-constexpr u32 ADDR_MEM2_SIZE = 0x3118;
-constexpr u32 ADDR_MEM2_SIM_SIZE = 0x311c;
-constexpr u32 ADDR_MEM2_END = 0x3120;
-constexpr u32 ADDR_MEM2_ARENA_BEGIN = 0x3124;
-constexpr u32 ADDR_MEM2_ARENA_END = 0x3128;
-constexpr u32 ADDR_PH2 = 0x312c;
-constexpr u32 ADDR_IPC_BUFFER_BEGIN = 0x3130;
-constexpr u32 ADDR_IPC_BUFFER_END = 0x3134;
-constexpr u32 ADDR_HOLLYWOOD_REVISION = 0x3138;
-constexpr u32 ADDR_PH3 = 0x313c;
-constexpr u32 ADDR_IOS_VERSION = 0x3140;
-constexpr u32 ADDR_IOS_DATE = 0x3144;
-constexpr u32 ADDR_IOS_RESERVED_BEGIN = 0x3148;
-constexpr u32 ADDR_IOS_RESERVED_END = 0x314c;
-constexpr u32 ADDR_PH4 = 0x3150;
-constexpr u32 ADDR_PH5 = 0x3154;
-constexpr u32 ADDR_RAM_VENDOR = 0x3158;
-constexpr u32 ADDR_BOOT_FLAG = 0x315c;
-constexpr u32 ADDR_APPLOADER_FLAG = 0x315d;
-constexpr u32 ADDR_DEVKIT_BOOT_PROGRAM_VERSION = 0x315e;
-constexpr u32 ADDR_SYSMENU_SYNC = 0x3160;
-constexpr u32 PLACEHOLDER = 0xDEADBEEF;
-
-static bool SetupMemory(memory_manager_t& memory, u64 ios_title_id, MemorySetupType setup_type)
-{
-  size_t imv_count;
-  const MemoryValues* const imvs = GetMemoryValues(&imv_count);
-  const MemoryValues* target_imv = nullptr;
-  for (size_t i = 0; i < imv_count; i++)
-  {
-    if (imvs[i].ios_number == static_cast<u16>(ios_title_id & 0xffff))
-    {
-      target_imv = &imvs[i];
-      break;
-    }
-  }
-
-  if (!target_imv)
-  {
-    ERROR_LOG(IOS, "Unknown IOS version: %016" PRIx64, (u64)ios_title_id);
-    return false;
-  }
-
-  if (setup_type == MemorySetupType::IOSReload)
-  {
-    mem_write_u32(&memory, target_imv->ios_version, ADDR_IOS_VERSION);
-
-    // These values are written by the IOS kernel as part of its boot process (for IOS28 and newer).
-    //
-    // This works in a slightly different way on a real console: older IOS versions (< IOS28) all
-    // have the same range (933E0000 - 93400000), thus they don't write it at boot and just inherit
-    // all values. However, the range has changed since IOS28. To make things work properly
-    // after a reload, newer IOSes always write the legacy range before loading an IOS kernel;
-    // the new IOS either updates the range (>= IOS28) or inherits it (< IOS28).
-    //
-    // We can skip this convoluted process and just write the correct range directly.
-    mem_write_u32(&memory, target_imv->mem2_physical_size, ADDR_MEM2_SIZE);
-    mem_write_u32(&memory, target_imv->mem2_simulated_size, ADDR_MEM2_SIM_SIZE);
-    mem_write_u32(&memory, target_imv->mem2_end, ADDR_MEM2_END);
-    mem_write_u32(&memory, target_imv->mem2_arena_begin, ADDR_MEM2_ARENA_BEGIN);
-    mem_write_u32(&memory, target_imv->mem2_arena_end, ADDR_MEM2_ARENA_END);
-    mem_write_u32(&memory, target_imv->ipc_buffer_begin, ADDR_IPC_BUFFER_BEGIN);
-    mem_write_u32(&memory, target_imv->ipc_buffer_end, ADDR_IPC_BUFFER_END);
-    mem_write_u32(&memory, target_imv->ios_reserved_begin, ADDR_IOS_RESERVED_BEGIN);
-    mem_write_u32(&memory, target_imv->ios_reserved_end, ADDR_IOS_RESERVED_END);
-
-    RAMOverrideForIOSMemoryValues(memory, setup_type);
-    return true;
-  }
-
-  // This region is typically used to store constants (e.g. game ID, console type, ...)
-  // and system information (see below).
-  constexpr u32 LOW_MEM1_REGION_START = 0;
-  constexpr u32 LOW_MEM1_REGION_SIZE = 0x3fff;
-  mem_memset(&memory, LOW_MEM1_REGION_START, 0, LOW_MEM1_REGION_SIZE);
-
-  mem_write_u32(&memory, target_imv->mem1_physical_size, ADDR_MEM1_SIZE);
-  mem_write_u32(&memory, target_imv->mem1_simulated_size, ADDR_MEM1_SIM_SIZE);
-  mem_write_u32(&memory, target_imv->mem1_end, ADDR_MEM1_END);
-  mem_write_u32(&memory, target_imv->mem1_arena_begin, ADDR_MEM1_ARENA_BEGIN);
-  mem_write_u32(&memory, target_imv->mem1_arena_end, ADDR_MEM1_ARENA_END);
-  mem_write_u32(&memory, PLACEHOLDER, ADDR_PH1);
-  mem_write_u32(&memory, target_imv->mem2_physical_size, ADDR_MEM2_SIZE);
-  mem_write_u32(&memory, target_imv->mem2_simulated_size, ADDR_MEM2_SIM_SIZE);
-  mem_write_u32(&memory, target_imv->mem2_end, ADDR_MEM2_END);
-  mem_write_u32(&memory, target_imv->mem2_arena_begin, ADDR_MEM2_ARENA_BEGIN);
-  mem_write_u32(&memory, target_imv->mem2_arena_end, ADDR_MEM2_ARENA_END);
-  mem_write_u32(&memory, PLACEHOLDER, ADDR_PH2);
-  mem_write_u32(&memory, target_imv->ipc_buffer_begin, ADDR_IPC_BUFFER_BEGIN);
-  mem_write_u32(&memory, target_imv->ipc_buffer_end, ADDR_IPC_BUFFER_END);
-  mem_write_u32(&memory, target_imv->hollywood_revision, ADDR_HOLLYWOOD_REVISION);
-  mem_write_u32(&memory, PLACEHOLDER, ADDR_PH3);
-  mem_write_u32(&memory, target_imv->ios_version, ADDR_IOS_VERSION);
-  mem_write_u32(&memory, target_imv->ios_date, ADDR_IOS_DATE);
-  mem_write_u32(&memory, target_imv->ios_reserved_begin, ADDR_IOS_RESERVED_BEGIN);
-  mem_write_u32(&memory, target_imv->ios_reserved_end, ADDR_IOS_RESERVED_END);
-  mem_write_u32(&memory, PLACEHOLDER, ADDR_PH4);
-  mem_write_u32(&memory, PLACEHOLDER, ADDR_PH5);
-  mem_write_u32(&memory, target_imv->ram_vendor, ADDR_RAM_VENDOR);
-  mem_write_u8(&memory, 0xDE, ADDR_BOOT_FLAG);
-  mem_write_u8(&memory, 0xAD, ADDR_APPLOADER_FLAG);
-  mem_write_u16(&memory, 0xBEEF, ADDR_DEVKIT_BOOT_PROGRAM_VERSION);
-  mem_write_u32(&memory, target_imv->sysmenu_sync, ADDR_SYSMENU_SYNC);
-
-  mem_write_u32(&memory, target_imv->mem1_physical_size, ADDR_LEGACY_MEM_SIZE);
-  mem_write_u32(&memory, target_imv->mem1_arena_begin, ADDR_LEGACY_ARENA_LOW);
-  mem_write_u32(&memory, target_imv->mem1_arena_end, ADDR_LEGACY_ARENA_HIGH);
-  mem_write_u32(&memory, target_imv->mem1_simulated_size, ADDR_LEGACY_MEM_SIM_SIZE);
-
-  RAMOverrideForIOSMemoryValues(memory, setup_type);
-  return true;
-}
-
 // On a real console, the Starlet resets the PPC and holds it in reset limbo
 // by asserting the PPC's HRESET signal (via HW_RESETS).
 // We will simulate that by resetting MSR and putting the PPC into an infinite loop.
@@ -226,61 +102,6 @@ static void ReleasePPCAncast(Core::System& system)
   // then jumps to the decrypted ancast body.
   // The Ancast loader already did this, so just jump to the decrypted body.
   system.GetPPCState().pc = EXECUTABLE_ANCAST_ENTRY;
-}
-
-void RAMOverrideForIOSMemoryValues(memory_manager_t& memory, MemorySetupType setup_type)
-{
-  // Don't touch anything if the feature isn't enabled.
-  if (!config_get_bool(&MAIN_RAM_OVERRIDE_ENABLE) &&
-      core_config_simulated_memory_size() <= Memory::MEM1_SIZE_RETAIL)
-  {
-    return;
-  }
-
-  // Some unstated constants that can be inferred.
-  const u32 ipc_buffer_size =
-      mem_read_u32(&memory, ADDR_IPC_BUFFER_END) - mem_read_u32(&memory, ADDR_IPC_BUFFER_BEGIN);
-  const u32 ios_reserved_size =
-      mem_read_u32(&memory, ADDR_IOS_RESERVED_END) - mem_read_u32(&memory, ADDR_IOS_RESERVED_BEGIN);
-
-  const u32 mem1_physical_size = memory.ram_size_real;
-  const u32 mem1_simulated_size = memory.ram_size_real;
-  const u32 mem1_end = Memory::MEM1_BASE_ADDR + mem1_simulated_size;
-  const u32 mem1_arena_begin = 0;
-  const u32 mem1_arena_end = mem1_end;
-  const u32 mem2_physical_size = memory.exram_size_real;
-  const u32 mem2_simulated_size = memory.exram_size_real;
-  const u32 mem2_end = Memory::MEM2_BASE_ADDR + mem2_simulated_size - ios_reserved_size;
-  const u32 mem2_arena_begin = Memory::MEM2_BASE_ADDR + 0x800U;
-  const u32 mem2_arena_end = mem2_end - ipc_buffer_size;
-  const u32 ipc_buffer_begin = mem2_arena_end;
-  const u32 ipc_buffer_end = mem2_end;
-  const u32 ios_reserved_begin = mem2_end;
-  const u32 ios_reserved_end = Memory::MEM2_BASE_ADDR + mem2_simulated_size;
-
-  if (setup_type == MemorySetupType::Full)
-  {
-    // Overwriting these after the game's apploader sets them would be bad
-    mem_write_u32(&memory, mem1_physical_size, ADDR_MEM1_SIZE);
-    mem_write_u32(&memory, mem1_simulated_size, ADDR_MEM1_SIM_SIZE);
-    mem_write_u32(&memory, mem1_end, ADDR_MEM1_END);
-    mem_write_u32(&memory, mem1_arena_begin, ADDR_MEM1_ARENA_BEGIN);
-    mem_write_u32(&memory, mem1_arena_end, ADDR_MEM1_ARENA_END);
-
-    mem_write_u32(&memory, mem1_physical_size, ADDR_LEGACY_MEM_SIZE);
-    mem_write_u32(&memory, mem1_arena_begin, ADDR_LEGACY_ARENA_LOW);
-    mem_write_u32(&memory, mem1_arena_end, ADDR_LEGACY_ARENA_HIGH);
-    mem_write_u32(&memory, mem1_simulated_size, ADDR_LEGACY_MEM_SIM_SIZE);
-  }
-  mem_write_u32(&memory, mem2_physical_size, ADDR_MEM2_SIZE);
-  mem_write_u32(&memory, mem2_simulated_size, ADDR_MEM2_SIM_SIZE);
-  mem_write_u32(&memory, mem2_end, ADDR_MEM2_END);
-  mem_write_u32(&memory, mem2_arena_begin, ADDR_MEM2_ARENA_BEGIN);
-  mem_write_u32(&memory, mem2_arena_end, ADDR_MEM2_ARENA_END);
-  mem_write_u32(&memory, ipc_buffer_begin, ADDR_IPC_BUFFER_BEGIN);
-  mem_write_u32(&memory, ipc_buffer_end, ADDR_IPC_BUFFER_END);
-  mem_write_u32(&memory, ios_reserved_begin, ADDR_IOS_RESERVED_BEGIN);
-  mem_write_u32(&memory, ios_reserved_end, ADDR_IOS_RESERVED_END);
 }
 
 void WriteReturnValue(memory_manager_t& memory, s32 value, u32 address)
@@ -327,7 +148,7 @@ EmulationKernel::EmulationKernel(Core::System& system, u64 title_id)
   u32_deque_init(&m_reply_queue, 32);
   INFO_LOG(IOS, "Starting IOS %016" PRIx64, (u64)title_id);
 
-  if (!SetupMemory(m_system.GetMemory(), title_id, MemorySetupType::IOSReload))
+  if (!ios_setup_memory(&m_system.GetMemory(), title_id, true))
     WARN_LOG(IOS, "No information about this IOS -- cannot set up memory values");
 
   if (title_id == Titles::MIOS)
@@ -442,7 +263,7 @@ bool EmulationKernel::BootstrapPPC(const char* boot_content_path)
   bool loaded = false;
 
   if (executable_open_memory(&dol, EXECUTABLE_DOL, dol_bytes, dol_size) &&
-      SetupMemory(m_system.GetMemory(), m_title_id, MemorySetupType::Full))
+      ios_setup_memory(&m_system.GetMemory(), m_title_id, false))
   {
     // Reset the PPC and pause its execution until we're ready.
     ResetAndPausePPC(m_system);
@@ -590,7 +411,7 @@ void EmulationKernel::SetDescriptor(u32 fd, Device* device)
 
 void EmulationKernel::AddStaticDevices()
 {
-  const Feature features = GetFeatures(GetVersion());
+  const u32 features = ios_version_features(GetVersion());
 
   // Dolphin-specific device for letting homebrew access and alter emulator state.
   AddDevice(new DolphinDevice(*this, "/dev/dolphin"));
@@ -610,30 +431,29 @@ void EmulationKernel::AddStaticDevices()
   AddDevice(new DeviceStub(*this, "/dev/sdio/slot1"));
 
   // Network modules
-  if (HasFeature(features, Feature::KD) || HasFeature(features, Feature::SO) ||
-      HasFeature(features, Feature::SSL))
+  if (features & (IOS_FEATURE_KD | IOS_FEATURE_SO | IOS_FEATURE_SSL))
   {
     m_socket_manager = new IOS::HLE::WiiSockMan(*this);
   }
-  if (HasFeature(features, Feature::KD))
+  if (features & IOS_FEATURE_KD)
   {
     NetKDTimeDevice* const time_device = new NetKDTimeDevice(*this, "/dev/net/kd/time");
     AddDevice(time_device);
     AddDevice(new NetKDRequestDevice(*this, "/dev/net/kd/request", time_device));
   }
-  if (HasFeature(features, Feature::NCD))
+  if (features & IOS_FEATURE_NCD)
   {
     AddDevice(new NetNCDManageDevice(*this, "/dev/net/ncd/manage"));
   }
-  if (HasFeature(features, Feature::WiFi))
+  if (features & IOS_FEATURE_WIFI)
   {
     AddDevice(new NetWDCommandDevice(*this, "/dev/net/wd/command"));
   }
-  if (HasFeature(features, Feature::SO))
+  if (features & IOS_FEATURE_SO)
   {
     AddDevice(new NetIPTopDevice(*this, "/dev/net/ip/top"));
   }
-  if (HasFeature(features, Feature::SSL))
+  if (features & IOS_FEATURE_SSL)
   {
     AddDevice(new NetSSLDevice(*this, "/dev/net/ssl"));
   }
@@ -641,7 +461,7 @@ void EmulationKernel::AddStaticDevices()
   // USB modules
   // OH0 is unconditionally added because this device path is registered in all cases.
   AddDevice(new OH0(*this, "/dev/usb/oh0"));
-  if (HasFeature(features, Feature::NewUSB))
+  if (features & IOS_FEATURE_NEW_USB)
   {
     AddDevice(new USB_HIDv5(*this, "/dev/usb/hid"));
     AddDevice(new USB_VEN(*this, "/dev/usb/ven"));
@@ -651,13 +471,13 @@ void EmulationKernel::AddStaticDevices()
   }
   else
   {
-    if (HasFeature(features, Feature::USB_HIDv4))
+    if (features & IOS_FEATURE_USB_HIDV4)
       AddDevice(new USB_HIDv4(*this, "/dev/usb/hid"));
-    if (HasFeature(features, Feature::USB_KBD))
+    if (features & IOS_FEATURE_USB_KBD)
       AddDevice(new USB_KBD(*this, "/dev/usb/kbd"));
   }
 
-  if (HasFeature(features, Feature::WFS))
+  if (features & IOS_FEATURE_WFS)
   {
     AddDevice(new WFSSRVDevice(*this, "/dev/usb/wfssrv"));
     AddDevice(new WFSIDevice(*this, "/dev/wfsi"));
@@ -726,7 +546,7 @@ IPCReply EmulationKernel::OpenDevice(OpenRequest& request)
 
   Device* device = nullptr;
   if (std::strncmp(request.path, "/dev/usb/oh0/", 13) == 0 && !GetDeviceByName(request.path) &&
-      !HasFeature(GetVersion(), Feature::NewUSB))
+      !(ios_version_features(GetVersion()) & IOS_FEATURE_NEW_USB))
   {
     // Owned by the descriptor once it opens.
     device = new OH0Device(*this, request.path);
@@ -1036,7 +856,7 @@ void Init(Core::System& system)
   // This means that the constants in the 0x3100 region are always set up by the time
   // a game is launched. This is necessary because booting games from the game list skips
   // a significant part of a Wii's boot process.
-  SetupMemory(system.GetMemory(), Titles::SYSTEM_MENU_IOS, MemorySetupType::Full);
+  ios_setup_memory(&system.GetMemory(), Titles::SYSTEM_MENU_IOS, false);
 }
 
 void Shutdown(Core::System& system)
