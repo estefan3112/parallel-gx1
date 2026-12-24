@@ -442,7 +442,7 @@ WiimoteDevice::PrepareInput(WiimoteEmu::DesiredWiimoteState* wiimote_state)
   {
     const u32 gpio_out = m_host->GetSystem().GetWiiIPC().gpio_out;
     m_hid_source->PrepareInput(wiimote_state,
-                               (gpio_out & (u32)IOS::GPIO::SENSOR_BAR) ?
+                               (gpio_out & WII_GPIO_SENSOR_BAR) ?
                                    WiimoteCommon::HIDWiimote::SensorBarState::Enabled :
                                    WiimoteCommon::HIDWiimote::SensorBarState::Disabled);
     return NextUpdateInputCall::Update;

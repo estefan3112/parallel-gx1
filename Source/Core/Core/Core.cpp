@@ -811,3 +811,18 @@ bool core_init(boot_parameters_t* boot)
 
   return true;
 }
+
+bool core_is_running(core_system_t* system)
+{
+  return Core::IsRunning(*system);
+}
+
+bool core_is_uninitialized(core_system_t* system)
+{
+  return Core::IsUninitialized(*system);
+}
+
+void core_on_title_directly_booted(core_system_t* system)
+{
+  Core::OnTitleDirectlyBooted(*system);
+}

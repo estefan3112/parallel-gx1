@@ -540,3 +540,28 @@ void core_system_initialize(void)
   system.Initialize();
   fifo_update_deterministic_gpu_thread(&system.GetFifo());
 }
+
+memory_manager_t* core_system_memory(core_system_t* system)
+{
+  return &system->GetMemory();
+}
+
+core_timing_t* core_system_timing(core_system_t* system)
+{
+  return &system->GetCoreTiming();
+}
+
+system_timers_t* core_system_timers(core_system_t* system)
+{
+  return &system->GetSystemTimers();
+}
+
+wii_ipc_t* core_system_wii_ipc(core_system_t* system)
+{
+  return &system->GetWiiIPC();
+}
+
+power_pc_t* core_system_ppc(core_system_t* system)
+{
+  return system->GetPowerPC();
+}

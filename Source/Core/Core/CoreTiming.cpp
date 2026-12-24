@@ -51,6 +51,7 @@ void ct_construct(core_timing_t* ct, Core::System* system)
   ct->is_global_timer_sane = false;
   ct->dispatch_time = 0;
   ct->ev_lost = NULL;
+  ct->registered_config_callback_id = COMMON_CONFIG_NO_CALLBACK;
   ct->config_oc_factor = 1.0f;
   ct->config_oc_inv_factor = 1.0f;
   ct->config_sync_on_skip_idle = false;

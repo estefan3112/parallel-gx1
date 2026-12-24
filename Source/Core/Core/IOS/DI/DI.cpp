@@ -303,9 +303,9 @@ DIDevice::DIResult DIDevice::StartIOCtl(const IOCtlRequest& request)
     // The GPIO *disables* spinning up the drive.  Normally handled via syscall 0x4e.
     const u32 old_gpio = mmio_read32(mmio, &system, ADDRESS_HW_GPIO_OUT);
     if (spinup)
-      mmio_write32(mmio, &system, ADDRESS_HW_GPIO_OUT, old_gpio & ~static_cast<u32>(GPIO::DI_SPIN));
+      mmio_write32(mmio, &system, ADDRESS_HW_GPIO_OUT, old_gpio & ~WII_GPIO_DI_SPIN);
     else
-      mmio_write32(mmio, &system, ADDRESS_HW_GPIO_OUT, old_gpio | static_cast<u32>(GPIO::DI_SPIN));
+      mmio_write32(mmio, &system, ADDRESS_HW_GPIO_OUT, old_gpio | WII_GPIO_DI_SPIN);
 
     // Syscall 0x46 check_di_reset
     const bool was_resetting = (mmio_read32(mmio, &system, ADDRESS_HW_RESETS) & (1 << 10)) == 0;

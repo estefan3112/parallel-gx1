@@ -7,9 +7,32 @@
 #include <boolean.h>
 #include <retro_common_api.h>
 
+#ifdef __cplusplus
+namespace Core
+{
+class System;
+}
+/* The emulated console: a Core::System (System.h), opaque to C */
+typedef Core::System core_system_t;
+#else
+typedef struct core_system core_system_t;
+#endif
+
 RETRO_BEGIN_DECLS
 
 struct boot_parameters;
+struct core_timing;
+struct memory_manager;
+struct power_pc;
+struct system_timers;
+struct wii_ipc;
+
+/* Its parts */
+struct memory_manager *core_system_memory(core_system_t *system);
+struct core_timing *core_system_timing(core_system_t *system);
+struct system_timers *core_system_timers(core_system_t *system);
+struct wii_ipc *core_system_wii_ipc(core_system_t *system);
+struct power_pc *core_system_ppc(core_system_t *system);
 
 /* What the emulated console is */
 bool core_system_is_wii(void);
@@ -24,6 +47,11 @@ void core_system_initialize(void);
 bool core_init(struct boot_parameters *boot);
 /* Whether the caller is the CPU thread */
 bool core_is_cpu_thread(void);
+/* Whether it runs or is paused, and whether nothing is set up */
+bool core_is_running(core_system_t *system);
+bool core_is_uninitialized(core_system_t *system);
+/* Emulation reached a title the emulator boots itself */
+void core_on_title_directly_booted(core_system_t *system);
 
 RETRO_END_DECLS
 

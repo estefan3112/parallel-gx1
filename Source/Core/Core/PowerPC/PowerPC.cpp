@@ -388,6 +388,11 @@ void ppc_init(power_pc_t* ppc, enum cpu_core_kind cpu_core)
   ppc_cache_init(&ppc->ppc_state.dCache, memory);
 }
 
+void ppc_set_pc(power_pc_t* ppc, uint32_t pc)
+{
+  ppc->ppc_state.pc = pc;
+}
+
 void ppc_reset(power_pc_t* ppc)
 {
   ppc->ppc_state.pagetable_base = 0;

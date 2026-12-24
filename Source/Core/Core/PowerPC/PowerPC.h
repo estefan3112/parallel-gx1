@@ -15,6 +15,7 @@
 #include "Core/PowerPC/Gekko.h"
 #include "Core/PowerPC/PPCCache.h"
 #include "Core/PowerPC/PPCSymbolDB.h"
+#include "Core/PowerPC/PowerPCC.h"
 
 typedef struct cpu_core cpu_core_t;
 struct pointer_wrap;
@@ -292,7 +293,6 @@ void ppc_construct(power_pc_t* ppc, Core::System* system);
 void ppc_destroy(power_pc_t* ppc);
 
 void ppc_init(power_pc_t* ppc, enum cpu_core_kind cpu_core);
-void ppc_reset(power_pc_t* ppc);
 void ppc_shutdown(power_pc_t* ppc);
 void ppc_do_state(power_pc_t* ppc, struct pointer_wrap* p);
 void ppc_schedule_invalidate_cache_thread_safe(power_pc_t* ppc, u32 address);

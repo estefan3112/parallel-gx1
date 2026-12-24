@@ -4,6 +4,7 @@
 #pragma once
 
 #include <string_view>
+#include <vector>
 
 #include "Common/CommonTypes.h"
 #include "Common/Network.h"

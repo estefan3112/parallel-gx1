@@ -61,8 +61,6 @@ IPC_HLE_PERIOD: For the Wii Remote this is the call schedule:
 #include "Core/System.h"
 #include "VideoCommon/Fifo.h"
 
-using SystemTimers::TIMER_RATIO;
-
 // DSP/CPU timeslicing.
 static void st_dsp_callback(Core::System& system, u64 userdata, s64 cycles_late)
 {
@@ -176,7 +174,7 @@ void st_decrementer_set(system_timers_t* st)
     core_timing.fake_dec_start_ticks = ct_ticks(&core_timing);
     core_timing.fake_dec_start_value = dec_value;
 
-    ct_schedule_event(&core_timing, dec_value * TIMER_RATIO, st->event_type_decrementer, 0,
+    ct_schedule_event(&core_timing, dec_value * ST_TIMER_RATIO, st->event_type_decrementer, 0,
                       CT_FROM_CPU);
   }
 }
@@ -185,7 +183,7 @@ u32 st_fake_decrementer(const system_timers_t* st)
 {
   const core_timing_t& core_timing = st->system->GetCoreTiming();
   return (core_timing.fake_dec_start_value -
-          (u32)((ct_ticks(&core_timing) - core_timing.fake_dec_start_ticks) / TIMER_RATIO));
+          (u32)((ct_ticks(&core_timing) - core_timing.fake_dec_start_ticks) / ST_TIMER_RATIO));
 }
 
 void st_time_base_set(system_timers_t* st)
@@ -199,7 +197,7 @@ u64 st_fake_time_base(const system_timers_t* st)
 {
   const core_timing_t& core_timing = st->system->GetCoreTiming();
   return core_timing.globals.fake_TB_start_value +
-         ((ct_ticks(&core_timing) - core_timing.globals.fake_TB_start_ticks) / TIMER_RATIO);
+         ((ct_ticks(&core_timing) - core_timing.globals.fake_TB_start_ticks) / ST_TIMER_RATIO);
 }
 
 void st_pre_init(system_timers_t* st)
@@ -265,7 +263,7 @@ void st_init(system_timers_t* st)
 
 
   core_timing.globals.fake_TB_start_value =
-      (u64)(st->cpu_core_clock / TIMER_RATIO) * (u64)ExpansionInterface::CEXIIPL::GetEmulatedTime(
+      (u64)(st->cpu_core_clock / ST_TIMER_RATIO) * (u64)ExpansionInterface::CEXIIPL::GetEmulatedTime(
                                                     system, ExpansionInterface::CEXIIPL::GC_EPOCH);
 
   core_timing.globals.fake_TB_start_ticks = ct_ticks(&core_timing);

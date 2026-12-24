@@ -1,7 +1,8 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_CORE_TIMING_H
+#define CORE_CORE_TIMING_H
 
 /* A system to schedule events into the emulated machine's future, in main CPU clock cycles.
  *
@@ -13,18 +14,18 @@
  *
  * A plain struct and functions on it, as everything here is to be. */
 
+#include <boolean.h>
+#include <queues/mpsc_stack.h>
+#include <retro_common_api.h>
+#include <retro_inline.h>
+
 #include "Common/CommonTypes.h"
 #include "Common/ObjectPool.h"
-#include "Core/CPUThreadConfigCallback.h"
+#include "Core/SystemC.h"
 
-#include <queues/mpsc_stack.h>
+RETRO_BEGIN_DECLS
 
 struct pointer_wrap;
-
-namespace Core
-{
-class System;
-}
 
 /* The JITs read these directly, by offset */
 typedef struct ct_globals
@@ -38,7 +39,11 @@ typedef struct ct_globals
 
 /* An event's function: what it needs beyond userdata (which a state saves) it finds through
  * the system. */
-typedef void (*ct_callback_t)(Core::System& system, u64 userdata, s64 cycles_late);
+#ifdef __cplusplus
+typedef void (*ct_callback_t)(core_system_t& system, u64 userdata, s64 cycles_late);
+#else
+typedef void (*ct_callback_t)(core_system_t* system, u64 userdata, s64 cycles_late);
+#endif
 
 /* The name a state saves an event of the type under: unique, and at most this long. */
 #define CORE_TIMING_NAME_SIZE 48
@@ -80,7 +85,7 @@ typedef struct core_timing
 {
   ct_globals_t globals;
 
-  Core::System* system;
+  core_system_t* system;
   /* the PPC's, which the slice's time counts down in */
   int* downcount;
 
@@ -113,14 +118,14 @@ typedef struct core_timing
 
   ct_event_type_t* ev_lost;
 
-  size_t registered_config_callback_id = COMMON_CONFIG_NO_CALLBACK;
+  size_t registered_config_callback_id;
   float config_oc_factor;
   float config_oc_inv_factor;
   bool config_sync_on_skip_idle;
 } core_timing_t;
 
 /* Made with the system; the PPC's downcount given once the system is whole; gone with it */
-void ct_construct(core_timing_t* ct, Core::System* system);
+void ct_construct(core_timing_t* ct, core_system_t* system);
 void ct_attach(core_timing_t* ct, int* downcount);
 void ct_destroy(core_timing_t* ct);
 
@@ -130,7 +135,7 @@ void ct_init(core_timing_t* ct);
 void ct_shutdown(core_timing_t* ct);
 
 /* The CPU thread only */
-static inline u64 ct_ticks(const core_timing_t* ct)
+static INLINE u64 ct_ticks(const core_timing_t* ct)
 {
   u64 ticks = (u64)ct->globals.global_timer;
   if (!ct->is_global_timer_sane)
@@ -144,7 +149,7 @@ static inline u64 ct_ticks(const core_timing_t* ct)
 /* The time up to which events have run: the event being run, inside a callback, else the last
  * ct_advance. Lazily counted state (VideoInterface's half-lines) catches up to here, as an event
  * per step would have. */
-static inline u64 ct_processed_ticks(const core_timing_t* ct)
+static INLINE u64 ct_processed_ticks(const core_timing_t* ct)
 {
   return ct->is_global_timer_sane ? ct->dispatch_time : (u64)ct->globals.global_timer;
 }
@@ -179,12 +184,12 @@ void ct_adjust_event_queue_times(core_timing_t* ct, u32 new_ppc_clock, u32 old_p
 /* The slice ends within @cycles */
 void ct_force_exception_check(core_timing_t* ct, s64 cycles);
 
-static inline float ct_overclock(const core_timing_t* ct)
+static INLINE float ct_overclock(const core_timing_t* ct)
 {
   return ct->config_oc_factor;
 }
 
-static inline bool ct_sync_on_skip_idle(const core_timing_t* ct)
+static INLINE bool ct_sync_on_skip_idle(const core_timing_t* ct)
 {
   return ct->config_sync_on_skip_idle;
 }
@@ -192,3 +197,7 @@ static inline bool ct_sync_on_skip_idle(const core_timing_t* ct)
 /* The JITs' calls: the system's timing */
 void ct_global_advance(void);
 void ct_global_idle(void);
+
+RETRO_END_DECLS
+
+#endif
