@@ -90,6 +90,8 @@ typedef struct wd_network
    uint16_t ssid_length;
    char ssid[32];
    uint16_t capabilities;
+   uint16_t basic_rates;
+   uint16_t supported_rates;
    uint16_t beacon_period;
    uint16_t dtim_period;
    uint16_t channel;
@@ -100,7 +102,7 @@ typedef struct wd_network
 } wd_network_t;
 
 typedef char wd_info_size_check[sizeof(wd_info_t) == 0x90 ? 1 : -1];
-typedef char wd_network_size_check[sizeof(wd_network_t) == 0x3c ? 1 : -1];
+typedef char wd_network_size_check[sizeof(wd_network_t) == 0x40 ? 1 : -1];
 
 typedef struct wd_device
 {
