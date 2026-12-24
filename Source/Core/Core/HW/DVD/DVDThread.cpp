@@ -384,7 +384,7 @@ bool dvdt_update_running_game_metadata(dvd_thread_t* dvdt, const DiscIO::Partiti
       return false;
   }
 
-  CBoot::SetRunningGame(*dvdt->disc, partition);
+  boot_set_running_game(*dvdt->disc, partition);
   return true;
 }
 

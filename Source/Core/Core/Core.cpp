@@ -486,7 +486,7 @@ void EmuThread(Core::System& system, boot_parameters_t* boot)
 
   {
     ASSERT(core_is_cpu_thread());
-    if (!CBoot::BootUp(system, boot))
+    if (!boot_up(system, boot))
       return;
   }
 

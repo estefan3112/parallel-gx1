@@ -1,10 +1,8 @@
 // Copyright 2008 Dolphin Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <cinttypes>
 #include <cstdint>
-#include <cstring>
-#include <string>
-#include <vector>
 
 #include "Common/CommonPaths.h"
 #include "Common/CommonTypes.h"
@@ -14,6 +12,7 @@
 #include "Common/SettingsHandler.h"
 
 #include "Core/Boot/Boot.h"
+#include "Core/Boot/WiiBoot.h"
 #include "Core/CommonTitles.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/ConfigManager.h"
@@ -33,9 +32,11 @@
 #include "Core/PowerPC/MMU.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
+#include "Core/WiiUtils.h"
 
 #include "DiscIO/Enums.h"
 #include "DiscIO/VolumeDisc.h"
+#include "DiscIO/VolumeWad.h"
 
 #include "VideoCommon/VertexManagerBase.h"
 #include "VideoCommon/XFMemory.h"
@@ -54,7 +55,33 @@ void PresetTimeBaseTicks(Core::System& system)
 }
 }  // Anonymous namespace
 
-void CBoot::RunFunction(Core::System& system, u32 address)
+// Reads the disc straight into emulated memory
+static bool ReadDisc(Core::System& system, const DiscIO::VolumeDisc& disc, u64 offset, u32 address,
+                     u32 length, const DiscIO::Partition& partition)
+{
+  if (!length)
+    return true;
+  u8* const out = mem_get_pointer_for_range(&system.GetMemory(), address, length);
+  if (!out)
+  {
+    PanicAlert("Invalid range in a disc read. %u bytes to %#010x", length, address);
+    return false;
+  }
+  if (disc.Read(offset, length, out, partition))
+    return true;
+  ERROR_LOG(BOOT, "Could not read %u bytes of the disc at %#" PRIx64, length, offset);
+  return false;
+}
+
+static void ReadDiscID(Core::System& system, const DiscIO::VolumeDisc& disc)
+{
+  // Transition out of the DiscIdNotRead state (which the drive should be in at this point,
+  // on the assumption that this is only used for the first read)
+  if (ReadDisc(system, disc, 0, 0x00000000, 0x20, DiscIO::PARTITION_NONE))
+    dvdi_set_drive_state(&system.GetDVDInterface(), DVD::DriveState::ReadyNoReadsMade);
+}
+
+static void RunFunction(Core::System& system, u32 address)
 {
   power_pc_t* const power_pc = system.GetPowerPC();
   auto& ppc_state = power_pc->ppc_state;
@@ -66,7 +93,7 @@ void CBoot::RunFunction(Core::System& system, u32 address)
     ppc_single_step(power_pc);
 }
 
-void CBoot::SetupMSR(Core::System& system)
+void boot_setup_msr(Core::System& system)
 {
   // 0x0002032
   auto& ppc_state = system.GetPPCState();
@@ -77,8 +104,10 @@ void CBoot::SetupMSR(Core::System& system)
   ppc_msr_updated(system.GetPowerPC());
 }
 
-void CBoot::SetupHID(PowerPC::PowerPCState& ppc_state, bool is_wii)
+void boot_setup_hid(Core::System& system, bool is_wii)
 {
+  auto& ppc_state = system.GetPPCState();
+
   // HID0 is 0x0011c464 on GC, 0x0011c664 on Wii
   HID0(ppc_state).BHT = 1;
   HID0(ppc_state).BTIC = 1;
@@ -110,7 +139,7 @@ void CBoot::SetupHID(PowerPC::PowerPCState& ppc_state, bool is_wii)
   }
 }
 
-void CBoot::SetupBAT(Core::System& system, bool is_wii)
+void boot_setup_bat(Core::System& system, bool is_wii)
 {
   auto& ppc_state = system.GetPPCState();
   ppc_state.spr[SPR_IBAT0U] = 0x80001fff;
@@ -135,7 +164,7 @@ void CBoot::SetupBAT(Core::System& system, bool is_wii)
   mmu_ibat_updated(&mmu, true);
 }
 
-bool CBoot::RunApploader(Core::System& system, bool is_wii, const DiscIO::VolumeDisc& volume)
+static bool RunApploader(Core::System& system, bool is_wii, const DiscIO::VolumeDisc& volume)
 {
   const DiscIO::Partition partition = volume.GetGamePartition();
 
@@ -151,7 +180,7 @@ bool CBoot::RunApploader(Core::System& system, bool is_wii, const DiscIO::Volume
     INFO_LOG(BOOT, "Invalid apploader. Your disc image is probably corrupted.");
     return false;
   }
-  DVDRead(system, volume, offset + 0x20, 0x01200000, size_value + trailer_value, partition);
+  ReadDisc(system, volume, offset + 0x20, 0x01200000, size_value + trailer_value, partition);
 
   // TODO - Make Apploader(or just RunFunction()) debuggable!!!
 
@@ -199,7 +228,7 @@ bool CBoot::RunApploader(Core::System& system, bool is_wii, const DiscIO::Volume
 
     INFO_LOG(BOOT, "DVDRead: offset: %08x   memOffset: %08x   length: %u", dvd_offset, ram_address,
              length);
-    DVDRead(system, volume, dvd_offset, ram_address, length, partition);
+    ReadDisc(system, volume, dvd_offset, ram_address, length, partition);
 
     ppc_state.gpr[3] = 0x81300004;
     ppc_state.gpr[4] = 0x81300008;
@@ -231,7 +260,7 @@ bool CBoot::RunApploader(Core::System& system, bool is_wii, const DiscIO::Volume
   return true;
 }
 
-void CBoot::SetupGCMemory(Core::System& system)
+void boot_setup_gc_memory(Core::System& system)
 {
   auto& memory = system.GetMemory();
 
@@ -271,17 +300,17 @@ void CBoot::SetupGCMemory(Core::System& system)
 // GameCube Bootstrap 2 HLE:
 // copy the apploader to 0x81200000
 // execute the apploader, function by function, using the above utility.
-bool CBoot::EmulatedBS2_GC(Core::System& system, const DiscIO::VolumeDisc& volume)
+bool boot_disc_gc(Core::System& system, const DiscIO::VolumeDisc& volume)
 {
   INFO_LOG(BOOT, "Faking GC BS2...");
 
   auto& ppc_state = system.GetPPCState();
 
-  SetupMSR(system);
-  SetupHID(ppc_state, /*is_wii*/ false);
-  SetupBAT(system, /*is_wii*/ false);
+  boot_setup_msr(system);
+  boot_setup_hid(system, /*is_wii*/ false);
+  boot_setup_bat(system, /*is_wii*/ false);
 
-  SetupGCMemory(system);
+  boot_setup_gc_memory(system);
 
   // Datel titles don't initialize the postMatrices, but they have dual-texture coordinate
   // transformation enabled. We initialize all of xfmem to 0, which results in everything using
@@ -295,7 +324,7 @@ bool CBoot::EmulatedBS2_GC(Core::System& system, const DiscIO::VolumeDisc& volum
   xf_state_t* const xf_state = &system.GetXFState();
   xf_state_invalidate_range(xf_state, XFMEM_POSTMATRICES + 0x3d * 4, XFMEM_POSTMATRICES_END);
 
-  DVDReadDiscID(system, volume, 0x00000000);
+  ReadDiscID(system, volume);
 
   auto& memory = system.GetMemory();
   bool streaming = mem_read_u8(&memory, 0x80000008);
@@ -327,245 +356,83 @@ bool CBoot::EmulatedBS2_GC(Core::System& system, const DiscIO::VolumeDisc& volum
   return RunApploader(system, /*is_wii*/ false, volume);
 }
 
-static disc_region_t CodeRegion(char c)
+// Create title directories for the system menu (if needed).
+//
+// Normally, this is automatically done by ES when the System Menu is installed,
+// but we cannot rely on this because we don't require any system titles to be installed.
+static void CreateSystemMenuTitleDirs(Core::System& system)
 {
-  switch (c)
-  {
-  case 'J':  // Japan
-  case 'T':  // Taiwan
-    return DISC_REGION_NTSC_J;
-  case 'B':  // Brazil
-  case 'M':  // Middle East
-  case 'R':  // Argentina
-  case 'S':  // ???
-  case 'U':  // USA
-  case 'W':  // ???
-    return DISC_REGION_NTSC_U;
-  case 'A':  // Australia
-  case 'E':  // Europe
-    return DISC_REGION_PAL;
-  case 'K':  // Korea
-    return DISC_REGION_NTSC_K;
-  default:
-    return DISC_REGION_UNKNOWN;
-  }
+  system.GetIOS()->GetESCore().CreateTitleDirectories(Titles::SYSTEM_MENU, IOS::SYSMENU_GID);
 }
 
-bool CBoot::SetupWiiMemory(Core::System& system, IOS::HLE::IOSC::ConsoleType console_type)
+// A file of the system menu's on the NAND, made when it is not there
+static IOS::HLE::FS::FileHandle OpenSystemMenuFile(Core::System& system, const char* name)
 {
-  static const struct
-  {
-    disc_region_t region;
-    const char* area;
-    const char* video;
-    const char* game;
-    const char* code;
-  } region_settings[] = {{DISC_REGION_NTSC_J, "JPN", "NTSC", "JP", "LJH"},
-                         {DISC_REGION_NTSC_U, "USA", "NTSC", "US", "LU"},
-                         {DISC_REGION_PAL, "EUR", "PAL", "EU", "LEH"},
-                         {DISC_REGION_NTSC_K, "KOR", "NTSC", "KR", "LKH"}};
-  // The settings, the region's defaults unless setting.txt has them for this region
-  struct
-  {
-    char area[SETTINGS_VALUE_SIZE];
-    char video[SETTINGS_VALUE_SIZE];
-    char game[SETTINGS_VALUE_SIZE];
-    char code[SETTINGS_VALUE_SIZE];
-  } region_setting = {};
-  const char* default_area = "";
-  for (size_t i = 0; i < sizeof(region_settings) / sizeof(region_settings[0]); i++)
-  {
-    if (region_settings[i].region == g_core_config.region)
-    {
-      std::snprintf(region_setting.area, sizeof(region_setting.area), "%s",
-                    region_settings[i].area);
-      std::snprintf(region_setting.video, sizeof(region_setting.video), "%s",
-                    region_settings[i].video);
-      std::snprintf(region_setting.game, sizeof(region_setting.game), "%s",
-                    region_settings[i].game);
-      std::snprintf(region_setting.code, sizeof(region_setting.code), "%s",
-                    region_settings[i].code);
-      default_area = region_settings[i].area;
-      break;
-    }
-  }
-
-  char serno[SETTINGS_VALUE_SIZE] = "";
-  char model[SETTINGS_VALUE_SIZE];
-  std::snprintf(model, sizeof(model), "RVL-001(%s)", default_area);
-  CreateSystemMenuTitleDirs();
-  char settings_file_path[COMMON_NAND_PATH_SIZE];
-  common_nand_title_data_file_path(Titles::SYSTEM_MENU, WII_SETTING, settings_file_path,
-                               sizeof(settings_file_path));
-
-  const auto fs = system.GetIOS()->GetFS();
-  {
-    settings_buffer_t data;
-    const auto file = fs->OpenFile(IOS::SYSMENU_UID, IOS::SYSMENU_GID, settings_file_path,
-                                   IOS::HLE::FS::Mode::Read);
-    if (file && file.Read(data, sizeof(data)))
-    {
-      settings_reader_t settings_reader;
-      settings_reader_init(&settings_reader, data);
-      settings_reader_get(&settings_reader, "SERNO", serno, sizeof(serno));
-      settings_reader_get(&settings_reader, "MODEL", model, sizeof(model));
-
-      bool region_matches = false;
-      if (config_get_bool(&MAIN_OVERRIDE_REGION_SETTINGS))
-      {
-        region_matches = true;
-      }
-      else
-      {
-        char code[SETTINGS_VALUE_SIZE];
-        settings_reader_get(&settings_reader, "CODE", code, sizeof(code));
-        if (std::strlen(code) >= 2 && CodeRegion(code[1]) == g_core_config.region)
-          region_matches = true;
-      }
-
-      if (region_matches)
-      {
-        settings_reader_get(&settings_reader, "AREA", region_setting.area,
-                            sizeof(region_setting.area));
-        settings_reader_get(&settings_reader, "VIDEO", region_setting.video,
-                            sizeof(region_setting.video));
-        settings_reader_get(&settings_reader, "GAME", region_setting.game,
-                            sizeof(region_setting.game));
-        settings_reader_get(&settings_reader, "CODE", region_setting.code,
-                            sizeof(region_setting.code));
-      }
-      else
-      {
-        // The model keeps its name and takes the region's area in its parentheses.
-        char* const parenthesis = std::strchr(model, '(');
-        if (parenthesis)
-        {
-          const size_t prefix_size = static_cast<size_t>(parenthesis - model);
-          std::snprintf(parenthesis, sizeof(model) - prefix_size, "(%s)", region_setting.area);
-        }
-      }
-    }
-  }
-  fs->Delete(IOS::SYSMENU_UID, IOS::SYSMENU_GID, settings_file_path);
-
-  if (!serno[0] || !std::strcmp(serno, "000000000"))
-  {
-    settings_generate_serial_number(serno, sizeof(serno));
-    INFO_LOG(BOOT, "No previous serial number found, generated one instead: %s", serno);
-  }
-  else
-  {
-    INFO_LOG(BOOT, "Using serial number: %s", serno);
-  }
-
-  settings_writer_t settings_writer;
-  settings_writer_init(&settings_writer);
-  settings_writer_add(&settings_writer, "AREA", region_setting.area);
-  settings_writer_add(&settings_writer, "MODEL", model);
-  settings_writer_add(&settings_writer, "DVD", "0");
-  settings_writer_add(&settings_writer, "MPCH", "0x7FFE");
-  settings_writer_add(&settings_writer, "CODE", region_setting.code);
-  settings_writer_add(&settings_writer, "SERNO", serno);
-  settings_writer_add(&settings_writer, "VIDEO", region_setting.video);
-  settings_writer_add(&settings_writer, "GAME", region_setting.game);
-
   constexpr IOS::HLE::FS::Mode rw_mode = IOS::HLE::FS::Mode::ReadWrite;
-  const auto settings_file = fs->CreateAndOpenFile(IOS::SYSMENU_UID, IOS::SYSMENU_GID,
-                                                   settings_file_path, {rw_mode, rw_mode, rw_mode});
-  if (!settings_file ||
-      !settings_file.Write(settings_writer.buffer, sizeof(settings_writer.buffer)))
+  char path[COMMON_NAND_PATH_SIZE];
+  CreateSystemMenuTitleDirs(system);
+  common_nand_title_data_file_path(Titles::SYSTEM_MENU, name, path, sizeof(path));
+  return system.GetIOS()->GetFS()->CreateAndOpenFile(IOS::SYSMENU_UID, IOS::SYSMENU_GID, path,
+                                                     {rw_mode, rw_mode, rw_mode});
+}
+
+static void UpdateStateFlags(Core::System& system, bool disc)
+{
+  wii_state_flags_t state{};
+  const auto file = OpenSystemMenuFile(system, WII_STATE);
+  if (!file)
+    return;
+  if (file.GetSize() == sizeof(state))
+    (void)file.Read(&state, 1);
+  wii_state_flags_set(&state, disc);
+  (void)file.Seek(0, IOS::HLE::FS::SeekMode::Set);
+  (void)file.Write(&state, 1);
+}
+
+bool boot_setup_wii_memory(Core::System& system, IOS::HLE::IOSC::ConsoleType console_type)
+{
+  const auto fs = system.GetIOS()->GetFS();
+  char path[COMMON_NAND_PATH_SIZE];
+  settings_writer_t setting;
+
+  CreateSystemMenuTitleDirs(system);
+  common_nand_title_data_file_path(Titles::SYSTEM_MENU, WII_SETTING, path, sizeof(path));
+  {
+    settings_buffer_t old;
+    const auto file =
+        fs->OpenFile(IOS::SYSMENU_UID, IOS::SYSMENU_GID, path, IOS::HLE::FS::Mode::Read);
+    const bool has_old = file && file.Read(old, sizeof(old));
+    wii_setting_make(&setting, has_old ? old : nullptr, g_core_config.region,
+                     config_get_bool(&MAIN_OVERRIDE_REGION_SETTINGS));
+  }
+  fs->Delete(IOS::SYSMENU_UID, IOS::SYSMENU_GID, path);
+
+  const auto file = OpenSystemMenuFile(system, WII_SETTING);
+  if (!file || !file.Write(setting.buffer, sizeof(setting.buffer)))
   {
     PanicAlert("SetupWiiMemory: Can't create setting.txt file");
     return false;
   }
 
-  auto& memory = system.GetMemory();
-
-  // Write the 256 byte setting.txt to memory.
-  mem_copy_to_emu(&memory, 0x3800, settings_writer.buffer, sizeof(settings_writer.buffer));
-
   INFO_LOG(BOOT, "Setup Wii Memory...");
-
-  /*
-  Set hardcoded global variables to Wii memory. These are partly collected from
-  WiiBrew. These values are needed for the games to function correctly. A few
-  values in this region will also be placed here by the game as it boots.
-  They are:
-  0x80000038  Start of FST
-  0x8000003c  Size of FST Size
-  0x80000060  Copyright code
-  */
-
-  mem_write_u32(&memory, 0x0D15EA5E, 0x00000020);            // Another magic word
-  mem_write_u32(&memory, 0x00000001, 0x00000024);            // Unknown
-  mem_write_u32(&memory, memory.ram_size_real, 0x00000028);  // MEM1 size 24MB
-  const Core::ConsoleType board_model = console_type == IOS::HLE::IOSC::ConsoleType::RVT ?
-                                            Core::ConsoleType::NDEV2_1 :
-                                            Core::ConsoleType::RVL_Retail3;
-  mem_write_u32(&memory, static_cast<u32>(board_model), 0x0000002c);  // Board Model
-  mem_write_u32(&memory, 0x00000000, 0x00000030);                     // Init
-  mem_write_u32(&memory, 0x817FEC60, 0x00000034);                     // Init
-  // 38, 3C should get start, size of FST through apploader
-  mem_write_u32(&memory, 0x8008f7b8, 0x000000e4);  // Thread Init
-  mem_write_u32(&memory, memory.ram_size_real,
-                0x000000f0);                       // "Simulated memory size" (debug mode?)
-  mem_write_u32(&memory, 0x8179b500, 0x000000f4);  // __start
-  mem_write_u32(&memory, 0x0e7be2c0, 0x000000f8);  // Bus speed
-  mem_write_u32(&memory, 0x2B73A840, 0x000000fc);  // CPU speed
-  mem_write_u16(&memory, 0x0000, 0x000030e6);      // Console type
-  mem_write_u32(&memory, 0x00000000, 0x000030c0);  // EXI
-  mem_write_u32(&memory, 0x00000000, 0x000030c4);  // EXI
-  mem_write_u32(&memory, 0x00000000, 0x000030dc);  // Time
-  mem_write_u32(&memory, 0xffffffff, 0x000030d8);  // Unknown, set by any official NAND title
-  mem_write_u16(&memory, 0x8201, 0x000030e6);      // Dev console / debug capable
-  mem_write_u32(&memory, 0x00000000, 0x000030f0);  // Apploader
-
-  // During the boot process, 0x315c is first set to 0xdeadbeef by IOS
-  // in the boot_ppc syscall. The value is then partly overwritten by SDK titles.
-  // Two bytes at 0x315e are used to indicate the "devkit boot program version".
-  // It is only written to by the system menu, so we must do so here as well.
-  //
-  // 0x0113 appears to mean v1.13, which is the latest version.
-  // It is fine to always use the latest value as apploaders work with all versions.
-  mem_write_u16(&memory, 0x0113, 0x0000315e);
-
-  mem_write_u8(&memory, 0x80, 0x0000315c);         // OSInit
-  mem_write_u16(&memory, 0x0000, 0x000030e0);      // PADInit
-  mem_write_u32(&memory, 0x80000000, 0x00003184);  // GameID Address
-
-  // Fake the VI Init of the IPL
-  mem_write_u32(&memory, disc_region_is_ntsc(g_core_config.region) ? 0 : 1, 0x000000CC);
-
-  // Clear exception handler. Why? Don't we begin with only zeros?
-  for (int i = 0x3000; i <= 0x3038; i += 4)
-  {
-    mem_write_u32(&memory, 0x00000000, i);
-  }
-
+  wii_memory_init(&system.GetMemory(), setting.buffer,
+                  console_type == IOS::HLE::IOSC::ConsoleType::RVT, g_core_config.region);
   return true;
 }
 
-static void WriteEmptyPlayRecord()
+static void WriteEmptyPlayRecord(Core::System& system)
 {
-  CreateSystemMenuTitleDirs();
-  char file_path[COMMON_NAND_PATH_SIZE];
-  common_nand_title_data_file_path(Titles::SYSTEM_MENU, "play_rec.dat", file_path,
-                                   sizeof(file_path));
-  const auto fs = Core::System::GetInstance().GetIOS()->GetFS();
-  constexpr IOS::HLE::FS::Mode rw_mode = IOS::HLE::FS::Mode::ReadWrite;
-  const auto playrec_file = fs->CreateAndOpenFile(IOS::SYSMENU_UID, IOS::SYSMENU_GID, file_path,
-                                                  {rw_mode, rw_mode, rw_mode});
-  if (!playrec_file)
-    return;
-  std::vector<u8> empty_record(0x80);
-  (void)playrec_file.Write(empty_record.data(), empty_record.size());
+  static constexpr u8 empty_record[0x80] = {};
+  const auto file = OpenSystemMenuFile(system, "play_rec.dat");
+  if (file)
+    (void)file.Write(empty_record, sizeof(empty_record));
 }
 
 // __________________________________________________________________________________________________
 // Wii Bootstrap 2 HLE:
 // copy the apploader to 0x81200000
 // execute the apploader
-bool CBoot::EmulatedBS2_Wii(Core::System& system, const DiscIO::VolumeDisc& volume)
+bool boot_disc_wii(Core::System& system, const DiscIO::VolumeDisc& volume)
 {
   INFO_LOG(BOOT, "Faking Wii BS2...");
   if (volume.GetVolumeType() != DISC_PLATFORM_WII_DISC)
@@ -577,12 +444,8 @@ bool CBoot::EmulatedBS2_Wii(Core::System& system, const DiscIO::VolumeDisc& volu
   if (!tmd.IsValid())
     return false;
 
-  WriteEmptyPlayRecord();
-  UpdateStateFlags([](StateFlags* state) {
-    state->flags = 0xc1;
-    state->type = 0xff;
-    state->discstate = 0x01;
-  });
+  WriteEmptyPlayRecord(system);
+  UpdateStateFlags(system, true);
 
   auto& memory = system.GetMemory();
 
@@ -606,7 +469,7 @@ bool CBoot::EmulatedBS2_Wii(Core::System& system, const DiscIO::VolumeDisc& volu
   const u64 ios = ios_override >= 0 ? Titles::IOS(static_cast<u32>(ios_override)) : tmd.GetIOSId();
 
   const auto console_type = volume.GetTicket(data_partition).GetConsoleType();
-  if (!SetupWiiMemory(system, console_type) || !system.GetIOS()->BootIOS(ios))
+  if (!boot_setup_wii_memory(system, console_type) || !system.GetIOS()->BootIOS(ios))
     return false;
 
   auto di = static_cast<IOS::HLE::DIDevice*>(system.GetIOS()->GetDeviceByName("/dev/di"));
@@ -614,19 +477,19 @@ bool CBoot::EmulatedBS2_Wii(Core::System& system, const DiscIO::VolumeDisc& volu
   di->InitializeIfFirstTime();
   di->ChangePartition(data_partition);
 
-  DVDReadDiscID(system, volume, 0x00000000);
+  ReadDiscID(system, volume);
 
   // This is some kind of consistency check that is compared to the 0x00
   // values as the game boots. This location keeps the 4 byte ID for as long
   // as the game is running. The 6 byte ID at 0x00 is overwritten sometime
   // after this check during booting.
-  DVDRead(system, volume, 0, 0x3180, 4, partition);
+  ReadDisc(system, volume, 0, 0x3180, 4, partition);
 
   auto& ppc_state = system.GetPPCState();
 
-  SetupMSR(system);
-  SetupHID(ppc_state, /*is_wii*/ true);
-  SetupBAT(system, /*is_wii*/ true);
+  boot_setup_msr(system);
+  boot_setup_hid(system, /*is_wii*/ true);
+  boot_setup_bat(system, /*is_wii*/ true);
 
   mem_write_u32(&memory, 0x4c000064, 0x00000300);  // Write default DSI Handler:   rfi
   mem_write_u32(&memory, 0x4c000064, 0x00000800);  // Write default FPU Handler:   rfi
@@ -647,9 +510,28 @@ bool CBoot::EmulatedBS2_Wii(Core::System& system, const DiscIO::VolumeDisc& volu
   return true;
 }
 
-// Returns true if apploader has run successfully. If is_wii is true, the disc
-// that volume refers to must currently be inserted into the emulated disc drive.
-bool CBoot::EmulatedBS2(Core::System& system, bool is_wii, const DiscIO::VolumeDisc& volume)
+bool boot_nand_title(Core::System& system, u64 title_id)
 {
-  return is_wii ? EmulatedBS2_Wii(system, volume) : EmulatedBS2_GC(system, volume);
+  auto* const es = system.GetIOS()->GetESDevice();
+  auto console_type = IOS::HLE::IOSC::ConsoleType::Retail;
+
+  UpdateStateFlags(system, false);
+
+  const IOS::ES::TicketReader ticket = es->GetCore().FindSignedTicket(title_id);
+  if (ticket.IsValid())
+    console_type = ticket.GetConsoleType();
+  else
+    ERROR_LOG(BOOT, "No ticket was found for %016" PRIx64, title_id);
+  boot_setup_wii_memory(system, console_type);
+  return es->LaunchTitle(title_id);
+}
+
+bool boot_wad(Core::System& system, const DiscIO::VolumeWAD& wad)
+{
+  if (!WiiUtils::InstallWAD(*system.GetIOS(), wad, WiiUtils::InstallType::Temporary))
+  {
+    PanicAlert("Cannot boot this WAD because it could not be installed to the NAND.");
+    return false;
+  }
+  return boot_nand_title(system, wad.GetTMD().GetTitleId());
 }

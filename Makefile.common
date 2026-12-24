@@ -469,6 +469,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/Boot/Dol.c \
 	$(CORE_DIR)/Source/Core/Core/Boot/Elf.c \
 	$(CORE_DIR)/Source/Core/Core/Boot/Executable.c \
+	$(CORE_DIR)/Source/Core/Core/Boot/WiiBoot.c \
 	$(CORE_DIR)/Source/Core/Core/BootManager.c \
 	$(CORE_DIR)/Source/Core/Core/CPUThreadConfigCallback.c \
 	$(CORE_DIR)/Source/Core/Core/SysConf.c \
@@ -645,7 +646,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/ARDecrypt.cpp \
 	$(CORE_DIR)/Source/Core/Core/CheatCodes.cpp \
 	$(CORE_DIR)/Source/Core/Core/Boot/Boot_BS2Emu.cpp \
-	$(CORE_DIR)/Source/Core/Core/Boot/Boot_WiiWAD.cpp \
 	$(CORE_DIR)/Source/Core/Core/Boot/Boot.cpp \
 	$(CORE_DIR)/Source/Core/Core/Core.cpp \
 	$(CORE_DIR)/Source/Core/Core/CoreTiming.cpp \

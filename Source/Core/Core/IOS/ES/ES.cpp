@@ -200,7 +200,7 @@ void TitleContext::Update(const ES::TMDReader& tmd_, const ES::TicketReader& tic
   // Interesting title changes (channel or disc game launch) always happen after an IOS reload.
   if (first_change)
   {
-    CBoot::SetRunningGame(tmd, platform);
+    boot_set_running_title(tmd, platform);
     Core::OnESTitleChanged(Core::System::GetInstance());
     first_change = false;
   }

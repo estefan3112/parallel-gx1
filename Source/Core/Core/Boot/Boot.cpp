@@ -4,15 +4,9 @@
 #include "Core/Boot/Boot.h"
 
 #include <algorithm>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <string>
-#include <vector>
 
-#include <retro_miscellaneous.h>
-
-#include "Common/CommonPaths.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
 #include "Common/FileUtil.h"
@@ -20,7 +14,6 @@
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
 #include "Common/RFile.h"
-#include "Common/StringUtil.h"
 
 #include "Core/CommonTitles.h"
 #include "Core/Config/MainSettings.h"
@@ -34,14 +27,9 @@
 #include "Core/HW/EXI/EXI_DeviceIPL.h"
 #include "Core/HW/Memmap.h"
 #include "Core/HW/VideoInterface.h"
-#include "Core/Host.h"
 #include "Core/IOS/ES/ES.h"
-#include "Core/IOS/FS/FileSystem.h"
 #include "Core/IOS/IOS.h"
 #include "Core/IOS/IOSC.h"
-#include "Core/IOS/Uids.h"
-#include "Core/PatchEngine.h"
-#include "Core/PowerPC/PPCAnalyst.h"
 #include "Core/PowerPC/PPCSymbolDB.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
@@ -64,37 +52,10 @@ static const DiscIO::VolumeDisc* SetDisc(dvd_interface_t& dvd_interface, DiscIO:
   return disc;
 }
 
-bool CBoot::DVDRead(Core::System& system, const DiscIO::VolumeDisc& disc, u64 dvd_offset,
-                    u32 output_address, u32 length, const DiscIO::Partition& partition)
-{
-  std::vector<u8> buffer(length);
-  if (!disc.Read(dvd_offset, length, buffer.data(), partition))
-    return false;
-
-  auto& memory = system.GetMemory();
-  mem_copy_to_emu(&memory, output_address, buffer.data(), length);
-  return true;
-}
-
-bool CBoot::DVDReadDiscID(Core::System& system, const DiscIO::VolumeDisc& disc, u32 output_address)
-{
-  u8 buffer[0x20];
-  if (!disc.Read(0, ARRAY_SIZE(buffer), buffer, DiscIO::PARTITION_NONE))
-    return false;
-
-  auto& memory = system.GetMemory();
-  mem_copy_to_emu(&memory, output_address, buffer, ARRAY_SIZE(buffer));
-
-  // Transition out of the DiscIdNotRead state (which the drive should be in at this point,
-  // on the assumption that this is only used for the first read)
-  dvdi_set_drive_state(&system.GetDVDInterface(), DVD::DriveState::ReadyNoReadsMade);
-  return true;
-}
-
 // If ipl.bin is not found, this function does *some* of what BS1 does:
 // loading IPL(BS2) and jumping to it.
 // It does not initialize the hardware or anything else like BS1 does.
-bool CBoot::Load_BS2(Core::System& system, const char* boot_rom_filename)
+static bool LoadBS2(Core::System& system, const char* boot_rom_filename)
 {
   // CRC32 hashes of the IPL file, obtained from Redump
   // DOL-001(USA) / DOL-001(JPN) / DOT-001 / SL-GC10 (NTSC Revision 1.0)
@@ -200,7 +161,7 @@ bool CBoot::Load_BS2(Core::System& system, const char* boot_rom_filename)
   ppc_state.spr[SPR_IBAT3L] = 0xfff00001;
   ppc_state.spr[SPR_DBAT3U] = 0xfff0001f;
   ppc_state.spr[SPR_DBAT3L] = 0xfff00001;
-  SetupBAT(system, /*is_wii*/ false);
+  boot_setup_bat(system, /*is_wii*/ false);
 
   if (ipl_hash == Triforce)
   {
@@ -238,7 +199,7 @@ static void CopyDefaultExceptionHandlers(Core::System& system)
     mem_write_u32(&memory, RFI_INSTRUCTION, address);
 }
 
-void CBoot::SetRunningGame(const DiscIO::Volume& volume, const DiscIO::Partition& partition)
+void boot_set_running_game(const DiscIO::Volume& volume, const DiscIO::Partition& partition)
 {
   const bool game_partition = partition == volume.GetGamePartition();
   u64 title_id;
@@ -254,7 +215,7 @@ void CBoot::SetRunningGame(const DiscIO::Volume& volume, const DiscIO::Partition
                 volume.GetSimulatedMemorySize());
 }
 
-void CBoot::SetRunningGame(const IOS::ES::TMDReader& tmd, disc_platform_t platform)
+void boot_set_running_title(const IOS::ES::TMDReader& tmd, disc_platform_t platform)
 {
   const u64 title_id = tmd.GetTitleId();
 
@@ -274,14 +235,14 @@ void CBoot::SetRunningGame(const IOS::ES::TMDReader& tmd, disc_platform_t platfo
 void boot_set_running_disc(const disc_volume_t* disc)
 {
   const DiscIO::Volume& volume = *DiscIO::FromC(disc);
-  CBoot::SetRunningGame(volume, volume.GetGamePartition());
+  boot_set_running_game(volume, volume.GetGamePartition());
 }
 
 static void SetRunningTitle(const IOS::ES::TMDReader& tmd, disc_region_t* region)
 {
   *region = tmd.GetRegion();
   Core::System::GetInstance().SetIsWii(true);
-  CBoot::SetRunningGame(tmd, DISC_PLATFORM_WII_WAD);
+  boot_set_running_title(tmd, DISC_PLATFORM_WII_WAD);
 }
 
 bool boot_set_running_wad(const disc_volume_t* wad, disc_region_t* region)
@@ -324,13 +285,14 @@ static const DiscIO::VolumeDisc* InsertDisc(Core::System& system, boot_parameter
   return SetDisc(system.GetDVDInterface(), disc, &boot->auto_disc_change_paths);
 }
 
-bool CBoot::BootDisc(Core::System& system, boot_parameters_t* boot)
+static bool BootDisc(Core::System& system, boot_parameters_t* boot)
 {
   NOTICE_LOG(BOOT, "Booting from disc: %s", boot->path);
-  return EmulatedBS2(system, system.IsWii(), *InsertDisc(system, boot));
+  const DiscIO::VolumeDisc& disc = *InsertDisc(system, boot);
+  return system.IsWii() ? boot_disc_wii(system, disc) : boot_disc_gc(system, disc);
 }
 
-bool CBoot::BootIPL(Core::System& system, boot_parameters_t* boot)
+static bool BootIPL(Core::System& system, boot_parameters_t* boot)
 {
   const char* const ipl_path = g_core_config.boot_rom_path;
   NOTICE_LOG(BOOT, "Booting GC IPL: %s", ipl_path);
@@ -339,7 +301,7 @@ bool CBoot::BootIPL(Core::System& system, boot_parameters_t* boot)
     PanicAlert("Cannot start the game, because the GC IPL could not be found.");
     return false;
   }
-  if (!Load_BS2(system, ipl_path))
+  if (!LoadBS2(system, ipl_path))
     return false;
 
   NOTICE_LOG(BOOT, "Inserting disc: %s", boot->path);
@@ -347,7 +309,7 @@ bool CBoot::BootIPL(Core::System& system, boot_parameters_t* boot)
   return true;
 }
 
-bool CBoot::BootExecutable(Core::System& system, const boot_parameters_t* boot)
+static bool BootExecutable(Core::System& system, const boot_parameters_t* boot)
 {
   const executable_t* const executable = &boot->executable;
   auto& ppc_state = system.GetPPCState();
@@ -359,9 +321,9 @@ bool CBoot::BootExecutable(Core::System& system, const boot_parameters_t* boot)
 
   SetDefaultDisc(system.GetDVDInterface());
 
-  SetupMSR(system);
-  SetupHID(ppc_state, system.IsWii());
-  SetupBAT(system, system.IsWii());
+  boot_setup_msr(system);
+  boot_setup_hid(system, system.IsWii());
+  boot_setup_bat(system, system.IsWii());
   CopyDefaultExceptionHandlers(system);
 
   if (system.IsWii())
@@ -372,7 +334,7 @@ bool CBoot::BootExecutable(Core::System& system, const boot_parameters_t* boot)
 
     // Because there is no TMD to get the requested system (IOS) version from,
     // we default to IOS58, which is the version used by the Homebrew Channel.
-    SetupWiiMemory(system, IOS::HLE::IOSC::ConsoleType::Retail);
+    boot_setup_wii_memory(system, IOS::HLE::IOSC::ConsoleType::Retail);
     system.GetIOS()->BootIOS(Titles::IOS(58));
 
     // The Apploader writes an IOS-like version number into memory.
@@ -384,7 +346,7 @@ bool CBoot::BootExecutable(Core::System& system, const boot_parameters_t* boot)
   }
   else
   {
-    SetupGCMemory(system);
+    boot_setup_gc_memory(system);
   }
 
   if (!executable_load(executable, &system.GetMemory(), false))
@@ -406,8 +368,7 @@ bool CBoot::BootExecutable(Core::System& system, const boot_parameters_t* boot)
   return true;
 }
 
-// Third boot step, after boot_manager_start and Core::EmuThread
-bool CBoot::BootUp(Core::System& system, boot_parameters_t* boot)
+bool boot_up(Core::System& system, boot_parameters_t* boot)
 {
   bool booted = false;
 
@@ -432,11 +393,11 @@ bool CBoot::BootUp(Core::System& system, boot_parameters_t* boot)
     break;
   case BOOT_WAD:
     SetDefaultDisc(system.GetDVDInterface());
-    booted = Boot_WiiWAD(system, *static_cast<DiscIO::VolumeWAD*>(DiscIO::FromC(boot->volume)));
+    booted = boot_wad(system, *static_cast<DiscIO::VolumeWAD*>(DiscIO::FromC(boot->volume)));
     break;
   case BOOT_NAND_TITLE:
     SetDefaultDisc(system.GetDVDInterface());
-    booted = BootNANDTitle(system, boot->title_id);
+    booted = boot_nand_title(system, boot->title_id);
     break;
   case BOOT_DFF:
     NOTICE_LOG(BOOT, "Booting DFF: %s", boot->path);
@@ -448,45 +409,4 @@ bool CBoot::BootUp(Core::System& system, boot_parameters_t* boot)
     Core::OnTitleDirectlyBooted(system);
   boot_parameters_free(boot);
   return booted;
-}
-
-void StateFlags::UpdateChecksum()
-{
-  constexpr size_t length_in_bytes = sizeof(StateFlags) - 4;
-  constexpr size_t num_elements = length_in_bytes / sizeof(u32);
-  u32 flag_data[num_elements];
-  std::memcpy(flag_data, &flags, length_in_bytes);
-  u32 sum = 0;
-  for (size_t i = 0; i < num_elements; i++)
-    sum += flag_data[i];
-  checksum = sum;
-}
-
-void UpdateStateFlags(void (*update_function)(StateFlags*))
-{
-  CreateSystemMenuTitleDirs();
-  char file_path[COMMON_NAND_PATH_SIZE];
-  common_nand_title_data_file_path(Titles::SYSTEM_MENU, WII_STATE, file_path, sizeof(file_path));
-  const auto fs = Core::System::GetInstance().GetIOS()->GetFS();
-  constexpr IOS::HLE::FS::Mode rw_mode = IOS::HLE::FS::Mode::ReadWrite;
-  const auto file = fs->CreateAndOpenFile(IOS::SYSMENU_UID, IOS::SYSMENU_GID, file_path,
-                                          {rw_mode, rw_mode, rw_mode});
-  if (!file)
-    return;
-
-  StateFlags state{};
-  if (file.GetSize() == sizeof(StateFlags))
-    (void)file.Read(&state, 1);
-
-  update_function(&state);
-  state.UpdateChecksum();
-
-  (void)file.Seek(0, IOS::HLE::FS::SeekMode::Set);
-  (void)file.Write(&state, 1);
-}
-
-void CreateSystemMenuTitleDirs()
-{
-  const auto& es = Core::System::GetInstance().GetIOS()->GetESCore();
-  es.CreateTitleDirectories(Titles::SYSTEM_MENU, IOS::SYSMENU_GID);
 }

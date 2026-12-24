@@ -11,7 +11,6 @@
 #include "Core/IOS/IOS.h"
 #include "DiscIO/Volume.h"
 
-class CBoot;
 struct pointer_wrap;
 
 namespace DVD
@@ -23,6 +22,7 @@ namespace Core
 class System;
 }
 typedef struct ct_event_type ct_event_type_t;
+bool boot_disc_wii(Core::System& system, const DiscIO::VolumeDisc& disc);
 
 namespace IOS::HLE
 {
@@ -118,7 +118,7 @@ private:
     bool m_copy_diimmbuf = false;
   };
 
-  friend class ::CBoot;
+  friend bool ::boot_disc_wii(Core::System&, const DiscIO::VolumeDisc&);
   friend void ::IOS::HLE::Init(Core::System&);
 
   void ProcessQueuedIOCtl();

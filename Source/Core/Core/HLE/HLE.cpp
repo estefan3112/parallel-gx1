@@ -93,7 +93,7 @@ constexpr Hook os_patches[24]{
     // Placeholder, os_patches[0] is the "non-existent function" index
     {"FAKE_TO_SKIP_0",               HLE_Misc::UnimplementedFunction,       HookType::Replace, HookFlag::Generic},
 
-    // Name doesn't matter, installed in CBoot::BootUp()
+    // Name doesn't matter, installed in boot_up()
     {"HBReload",                     HLE_Misc::HBReload,                    HookType::Replace, HookFlag::Fixed},
 
     // Debug/OS Support
