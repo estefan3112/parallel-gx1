@@ -138,8 +138,7 @@ static bool run_command(sky_portal_t *portal, const uint8_t *command, uint32_t l
 
 static int submit_control(skylander_device_t *skylander, const usb_transfer_t *transfer)
 {
-   uint8_t echo[SOUND_SIZE] = { 0 };
-   uint32_t length          = 0;
+   uint32_t length = 0;
 
    if (transfer->request_type
          != (USB_TO_DEVICE << 7 | USB_CLASS << 5 | USB_FOR_INTERFACE))
@@ -164,9 +163,6 @@ static int submit_control(skylander_device_t *skylander, const usb_transfer_t *t
       if (has_reply)
          skylander_replies_push_back_growing(&skylander->replies, &reply);
       length = transfer->length;
-      memcpy(echo, command, length);
-      if (command[0] == 'R')
-         echo[1] = 0;
    }
    else if (transfer->request_code != 0x0a && transfer->request_code != 0x0b)
    {
@@ -175,8 +171,7 @@ static int submit_control(skylander_device_t *skylander, const usb_transfer_t *t
             "Unhandled Request %u", (unsigned)transfer->request_code);
       return IPC_EINVAL;
    }
-   /* The length counts the 8 bytes a control transfer has before its data */
-   usb_transfer_fill(transfer, echo, length + 8);
+   /* With the 8 bytes a control transfer has before its data, which goes to the portal alone */
    usb_transfer_reply_after(transfer, (int32_t)(length + 8), 100);
    return IPC_SUCCESS;
 }
