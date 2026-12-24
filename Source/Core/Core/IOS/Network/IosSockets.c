@@ -603,7 +603,8 @@ static int32_t do_send(ios_sockets_t *sockets, ios_socket_t *socket,
       name = read_address(memory, arguments + 0x0c);
 
    *non_block = (flags & MESSAGE_NONBLOCK) != 0;
-   result     = (int)sendto(socket->host, data, size, (int)(flags & MESSAGE_OOB),
+   flags      = (flags & MESSAGE_OOB) | COMMON_SEND_FLAGS;
+   result     = (int)sendto(socket->host, data, size, (int)flags,
          has_name ? (const struct sockaddr*)&name : NULL, has_name ? sizeof(name) : 0);
    value      = ios_sockets_result(result, "SO_SENDTO", true);
    if (result > 0)
