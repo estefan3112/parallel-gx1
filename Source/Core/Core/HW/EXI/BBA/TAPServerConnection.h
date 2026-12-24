@@ -1,56 +1,59 @@
-// Copyright 2020 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2020 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_EXI_BBA_TAP_SERVER_CONNECTION_H
+#define CORE_HW_EXI_BBA_TAP_SERVER_CONNECTION_H
 
-#include <cstddef>
+/* A connection to a tapserver, which the broadband adapter and the modem can be on. The CPU thread
+ * makes all of the calls. */
 
+#include "Common/SocketContext.h" /* first, for Winsock's sake */
+
+#include <stddef.h>
+
+#include <boolean.h>
+#include <retro_common_api.h>
+#include <retro_atomic.h>
 #include <rthreads/rthreads.h>
 
 #include "Common/CommonTypes.h"
 #include "Common/Flag.h"
-#include "Common/SocketContext.h"
 
-namespace ExpansionInterface
+RETRO_BEGIN_DECLS
+
+/* On the connection's thread, with each frame that comes: it is lent */
+typedef void (*tap_server_receive_t)(void *user, const u8 *data, size_t size);
+
+typedef struct tap_server
 {
+   common_socket_context_t socket_context;
+   tap_server_receive_t receive;
+   void *user;
+   char *destination;   /* owned */
+   u8 *frame;           /* owned: the one that comes */
+   size_t max_frame_size;
+   sthread_t *read_thread;
+   common_flag_t is_stopping;
+   /* Set by the thread when the server went, and it ended */
+   retro_atomic_int_t is_gone;
+   int fd;
+   int waker;
+} tap_server_t;
 
-class TAPServerConnection
-{
-public:
-  // Called on the read thread with each received frame; data is only valid during the call.
-  typedef void (*RecvCallback)(void* user, const u8* data, std::size_t size);
+/* destination is a host and port with a colon between, or a Unix socket's path */
+void tap_server_init(tap_server_t *server, const char *destination, size_t max_frame_size,
+      tap_server_receive_t receive, void *user);
+void tap_server_deinit(tap_server_t *server);
 
-  TAPServerConnection(const char* destination, RecvCallback recv_cb, void* recv_user,
-                      std::size_t max_frame_size);
-  ~TAPServerConnection();
-  TAPServerConnection(const TAPServerConnection&) = delete;
-  TAPServerConnection& operator=(const TAPServerConnection&) = delete;
+/* Connects, where it is not connected now; true where it is */
+bool tap_server_activate(tap_server_t *server);
+void tap_server_deactivate(tap_server_t *server);
 
-  bool Activate();
-  void Deactivate();
-  bool IsActivated();
-  bool RecvInit();
-  void RecvStart();
-  void RecvStop();
-  // Sends every complete HDLC frame in send_buf and moves what is left to its start.
-  bool SendAndRemoveAllHDLCFrames(u8* send_buf, std::size_t* send_size);
-  bool SendFrame(const u8* frame, u32 size);
+bool tap_server_send(tap_server_t *server, const u8 *frame, u32 size);
+/* Sends every whole HDLC frame in data. The bytes up to the end of the last one sent are done
+ * with; how many that is, whether or not all could be sent. */
+size_t tap_server_send_hdlc(tap_server_t *server, const u8 *data, size_t size);
 
-private:
-  char* m_destination;  // owned
-  const RecvCallback m_recv_cb;
-  void* const m_recv_user;
-  const std::size_t m_max_frame_size;
-  u8* m_frame_buffer;  // owned, m_max_frame_size bytes: the frame being read
-  common_socket_context_t m_socket_context;
+RETRO_END_DECLS
 
-  int m_fd = -1;
-  sthread_t* m_read_thread = nullptr;
-  Common::Flag m_read_enabled;
-  Common::Flag m_read_shutdown;
-
-  bool StartReadThread();
-  void ReadThreadHandler();
-};
-
-}  // namespace ExpansionInterface
+#endif

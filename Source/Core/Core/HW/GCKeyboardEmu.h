@@ -1,49 +1,35 @@
-// Copyright 2015 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2015 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_GCKEYBOARDEMU_H
+#define CORE_HW_GCKEYBOARDEMU_H
 
-#include <string>
+#include <retro_common_api.h>
 
-#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerEmu/ControllerEmuC.h"
+#include "InputCommon/KeyboardStatus.h"
 
-struct KeyboardStatus;
+RETRO_BEGIN_DECLS
 
-namespace ControllerEmu
+enum gc_keyboard_group
 {
-class ControlGroup;
-class Buttons;
-}  // namespace ControllerEmu
-
-enum class KeyboardGroup
-{
-  Kb0x,
-  Kb1x,
-  Kb2x,
-  Kb3x,
-  Kb4x,
-  Kb5x,
+   GC_KEYBOARD_GROUP_KB0X,
+   GC_KEYBOARD_GROUP_KB1X,
+   GC_KEYBOARD_GROUP_KB2X,
+   GC_KEYBOARD_GROUP_KB3X,
+   GC_KEYBOARD_GROUP_KB4X,
+   GC_KEYBOARD_GROUP_KB5X
 };
+#define GC_KEYBOARD_NUM_GROUPS 6
 
-class GCKeyboard : public ControllerEmu::EmulatedController
-{
-public:
-  explicit GCKeyboard(unsigned int index);
-  KeyboardStatus GetInput() const;
-  const char* GetName() const override;
-  InputConfig* GetConfig() const override;
-  ControllerEmu::ControlGroup* GetGroup(KeyboardGroup group);
-  void LoadDefaults(const ControllerInterface& ciface) override;
+/* An emulated GameCube keyboard, named "GCKeyboard<index + 1>" in config files; freed through
+ * its ops' destroy */
+cemu_container_t *gc_keyboard_new(unsigned index);
 
-private:
-  ControllerEmu::Buttons* m_keys0x;
-  ControllerEmu::Buttons* m_keys1x;
-  ControllerEmu::Buttons* m_keys2x;
-  ControllerEmu::Buttons* m_keys3x;
-  ControllerEmu::Buttons* m_keys4x;
-  ControllerEmu::Buttons* m_keys5x;
+KeyboardStatus gc_keyboard_get_input(cemu_container_t *keyboard);
+/* Null for no such group */
+cemu_group_t *gc_keyboard_get_group(cemu_container_t *keyboard, enum gc_keyboard_group group);
 
-  const unsigned int m_index;
-  // The name in config files
-  char m_name[16];
-};
+RETRO_END_DECLS
+
+#endif

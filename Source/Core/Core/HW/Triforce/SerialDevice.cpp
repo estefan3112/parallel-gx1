@@ -7,7 +7,7 @@
 #include <cstring>
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
+#include "Common/PointerWrap.h"
 
 namespace Triforce
 {
@@ -87,12 +87,12 @@ void SerialDevice::PassThroughTxBytes(SerialDevice& other)
   u8_deque_clear(&other.m_tx_buffer);
 }
 
-void SerialDevice::DoState(PointerWrap& p)
+void SerialDevice::DoState(pointer_wrap_t* p)
 {
   // Same layout as the std::vector this replaced: the byte count, then the bytes.
   u32 rx_count = u32(GetRxByteCount());
-  p.Do(rx_count);
-  if (p.IsReadMode())
+  POINTER_WRAP_DO(p, rx_count);
+  if (pointer_wrap_is_read(p))
   {
     m_rx_start = m_rx_end = 0;
     if (rx_count > m_rx_capacity)
@@ -100,7 +100,7 @@ void SerialDevice::DoState(PointerWrap& p)
       u8* const buffer = static_cast<u8*>(realloc(m_rx_buffer, rx_count));
       if (!buffer)
       {
-        p.SetMeasureMode();
+        p->mode = POINTER_WRAP_MEASURE;
         return;
       }
       m_rx_buffer = buffer;
@@ -108,7 +108,7 @@ void SerialDevice::DoState(PointerWrap& p)
     }
     m_rx_end = rx_count;
   }
-  p.DoArray(m_rx_buffer + m_rx_start, rx_count);
+  pointer_wrap_do(p, m_rx_buffer + m_rx_start, rx_count);
   DO_RETRO_DEQUE(p, u8_deque, &m_tx_buffer);
 }
 

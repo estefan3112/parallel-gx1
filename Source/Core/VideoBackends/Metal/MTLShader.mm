@@ -1,11 +1,14 @@
 
 #include "VideoBackends/Metal/MTLShader.h"
 
+#include <cstring>
+
 #include "VideoBackends/Metal/MTLObjectCache.h"
 
 Metal::Shader::Shader(ShaderStage stage, std::string msl, MRCOwned<id<MTLFunction>> shader)
     : AbstractShader(stage), m_msl(std::move(msl)), m_shader(std::move(shader))
 {
+  mpsc_stack_init(&m_pipelines);
 }
 
 Metal::Shader::~Shader()

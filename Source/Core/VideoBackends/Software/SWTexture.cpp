@@ -50,10 +50,8 @@ void CopyTextureData(const TextureConfig& src_config, const u8* src_ptr, u32 src
 }
 }  // namespace
 
-void SWGfx::ScaleTexture(AbstractFramebuffer* dst_framebuffer,
-                         const MathUtil::Rectangle<int>& dst_rect,
-                         const AbstractTexture* src_texture,
-                         const MathUtil::Rectangle<int>& src_rect)
+void SWGfx::ScaleTexture(AbstractFramebuffer* dst_framebuffer, const struct gfx_rect& dst_rect,
+                         const AbstractTexture* src_texture, const struct gfx_rect& src_rect)
 {
   const SWTexture* software_source_texture = static_cast<const SWTexture*>(src_texture);
   SWTexture* software_dest_texture = static_cast<SWTexture*>(dst_framebuffer->GetColorAttachment());
@@ -82,16 +80,16 @@ SWTexture::~SWTexture()
 }
 
 void SWTexture::CopyRectangleFromTexture(const AbstractTexture* src,
-                                         const MathUtil::Rectangle<int>& src_rect, u32 src_layer,
-                                         u32 src_level, const MathUtil::Rectangle<int>& dst_rect,
+                                         const struct gfx_rect& src_rect, u32 src_layer,
+                                         u32 src_level, const struct gfx_rect& dst_rect,
                                          u32 dst_layer, u32 dst_level)
 {
   CopyTextureData(src->GetConfig(),
                   static_cast<const SWTexture*>(src)->GetData(src_layer, src_level), src_rect.left,
-                  src_rect.top, src_rect.GetWidth(), src_rect.GetHeight(), src_level, m_config,
-                  GetData(dst_layer, dst_level), dst_rect.left, dst_rect.top, dst_level);
+                  src_rect.top, gfx_rect_width(&src_rect), gfx_rect_height(&src_rect), src_level,
+                  m_config, GetData(dst_layer, dst_level), dst_rect.left, dst_rect.top, dst_level);
 }
-void SWTexture::ResolveFromTexture(const AbstractTexture* src, const MathUtil::Rectangle<int>& rect,
+void SWTexture::ResolveFromTexture(const AbstractTexture* src, const struct gfx_rect& rect,
                                    u32 layer, u32 level)
 {
 }
@@ -130,23 +128,22 @@ SWStagingTexture::~SWStagingTexture()
   std::free(m_data);
 }
 
-void SWStagingTexture::CopyFromTexture(const AbstractTexture* src,
-                                       const MathUtil::Rectangle<int>& src_rect, u32 src_layer,
-                                       u32 src_level, const MathUtil::Rectangle<int>& dst_rect)
+void SWStagingTexture::CopyFromTexture(const AbstractTexture* src, const struct gfx_rect& src_rect,
+                                       u32 src_layer, u32 src_level,
+                                       const struct gfx_rect& dst_rect)
 {
   CopyTextureData(src->GetConfig(),
                   static_cast<const SWTexture*>(src)->GetData(src_layer, src_level), src_rect.left,
-                  src_rect.top, src_rect.GetWidth(), src_rect.GetHeight(), src_level, m_config,
-                  m_data, dst_rect.left, dst_rect.top, 0);
+                  src_rect.top, gfx_rect_width(&src_rect), gfx_rect_height(&src_rect), src_level,
+                  m_config, m_data, dst_rect.left, dst_rect.top, 0);
   m_needs_flush = true;
 }
 
-void SWStagingTexture::CopyToTexture(const MathUtil::Rectangle<int>& src_rect, AbstractTexture* dst,
-                                     const MathUtil::Rectangle<int>& dst_rect, u32 dst_layer,
-                                     u32 dst_level)
+void SWStagingTexture::CopyToTexture(const struct gfx_rect& src_rect, AbstractTexture* dst,
+                                     const struct gfx_rect& dst_rect, u32 dst_layer, u32 dst_level)
 {
-  CopyTextureData(m_config, m_data, src_rect.left, src_rect.top, src_rect.GetWidth(),
-                  src_rect.GetHeight(), 0, dst->GetConfig(),
+  CopyTextureData(m_config, m_data, src_rect.left, src_rect.top, gfx_rect_width(&src_rect),
+                  gfx_rect_height(&src_rect), 0, dst->GetConfig(),
                   static_cast<SWTexture*>(dst)->GetData(dst_layer, dst_level), dst_rect.left,
                   dst_rect.top, dst_level);
   m_needs_flush = true;

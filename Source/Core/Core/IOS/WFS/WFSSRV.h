@@ -8,7 +8,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/RFile.h"
 #include "Core/IOS/Device.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "DiscIO/Volume.h"
 
 namespace IOS::HLE
@@ -27,13 +27,13 @@ enum
   WFS_FILE_IS_OPENED = -10032,  // Cannot perform operation on an opened file.
 };
 
-class WFSSRVDevice : public EmulationDevice
+class WFSSRVDevice : public Device
 {
 public:
-  WFSSRVDevice(EmulationKernel& ios, const char* device_name);
-  ~WFSSRVDevice() override;
+  WFSSRVDevice(ios_kernel_t* ios, const char* device_name);
+  ~WFSSRVDevice();
 
-  IPCReply IOCtl(const IOCtlRequest& request) override;
+  IPCReply IOCtl(const IOCtlRequest& request);
 
   s32 Rename(std::string source, std::string dest) const;
   void SetHomeDir(const std::string& home_dir);

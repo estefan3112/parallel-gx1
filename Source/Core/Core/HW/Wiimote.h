@@ -5,28 +5,10 @@
 
 #include "Common/Common.h"
 #include "Common/CommonTypes.h"
+#include "Core/Config/WiimoteSettings.h"
 
-class InputConfig;
-class PointerWrap;
-
-namespace ControllerEmu
-{
-class ControlGroup;
-}
-
-namespace WiimoteEmu
-{
-enum class WiimoteGroup;
-enum class NunchukGroup;
-enum class ClassicGroup;
-enum class GuitarGroup;
-enum class DrumsGroup;
-enum class TurntableGroup;
-enum class UDrawTabletGroup;
-enum class DrawsomeTabletGroup;
-enum class TaTaConGroup;
-enum class ShinkansenGroup;
-}  // namespace WiimoteEmu
+typedef struct input_config input_config_t;
+struct pointer_wrap;
 
 enum
 {
@@ -41,12 +23,6 @@ enum
 
 #define WIIMOTE_INI_NAME "WiimoteNew"
 
-enum class WiimoteSource
-{
-  None = 0,
-  Emulated = 1,
-  Real = 2,
-};
 
 namespace WiimoteCommon
 {
@@ -58,8 +34,8 @@ void UpdateSource(unsigned int index);
 
 HIDWiimote* GetHIDWiimoteSource(unsigned int index);
 
-WiimoteSource GetSource(unsigned int index);
-void OnSourceChanged(unsigned int index, WiimoteSource source);
+wiimote_source_t GetSource(unsigned int index);
+void OnSourceChanged(unsigned int index, wiimote_source_t source);
 void RefreshConfig();
 }  // namespace WiimoteCommon
 
@@ -81,19 +57,8 @@ void GenerateDynamicInputTextures();
 void Resume();
 void Pause();
 
-void DoState(PointerWrap& p);
-InputConfig* GetConfig();
-ControllerEmu::ControlGroup* GetWiimoteGroup(int number, WiimoteEmu::WiimoteGroup group);
-ControllerEmu::ControlGroup* GetNunchukGroup(int number, WiimoteEmu::NunchukGroup group);
-ControllerEmu::ControlGroup* GetClassicGroup(int number, WiimoteEmu::ClassicGroup group);
-ControllerEmu::ControlGroup* GetGuitarGroup(int number, WiimoteEmu::GuitarGroup group);
-ControllerEmu::ControlGroup* GetDrumsGroup(int number, WiimoteEmu::DrumsGroup group);
-ControllerEmu::ControlGroup* GetTurntableGroup(int number, WiimoteEmu::TurntableGroup group);
-ControllerEmu::ControlGroup* GetUDrawTabletGroup(int number, WiimoteEmu::UDrawTabletGroup group);
-ControllerEmu::ControlGroup* GetDrawsomeTabletGroup(int number,
-                                                    WiimoteEmu::DrawsomeTabletGroup group);
-ControllerEmu::ControlGroup* GetTaTaConGroup(int number, WiimoteEmu::TaTaConGroup group);
-ControllerEmu::ControlGroup* GetShinkansenGroup(int number, WiimoteEmu::ShinkansenGroup group);
+void DoState(struct pointer_wrap* p);
+input_config_t* GetConfig();
 }  // namespace Wiimote
 
 namespace WiimoteReal

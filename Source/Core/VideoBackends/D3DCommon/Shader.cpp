@@ -88,10 +88,30 @@ constexpr std::string_view COMPUTE_SHADER_HEADER = R"(
   #define API_D3D 1
 )";
 
+/* What rslc writes for a shader model: DXIL for 6.0, DXBC below it */
+void SetTarget(struct rslc_opts* opts, unsigned shader_model)
+{
+  opts->dst = shader_model >= 60 ? RSLC_DST_DXIL : RSLC_DST_DXBC;
+  opts->version = shader_model;
+}
+
+/* The bytecode in a result: a DXIL container is as long as its own count
+ * says, a DXBC one is the result's words */
+void TakeResult(const struct rslc_opts* opts, const struct rslc_result* result,
+                ShaderBinary* bytecode)
+{
+  /* the result block is kept whole: the code points into it */
+  bytecode->block = result->blob;
+  bytecode->release = shader_arena_blob_release;
+  bytecode->code = reinterpret_cast<const u8*>(result->spirv);
+  bytecode->size = opts->dst == RSLC_DST_DXIL ? result->spirv[6] :
+                                                result->spirv_len * sizeof(uint32_t);
+}
+
 /* A stage's bytecode, compiled by rslc from the GLSL the generators write
- * to shader model 4.0, 4.1 or 5.0 by the feature level. A stage rslc
- * refuses is logged and written to the dump directory with the reason. */
-bool CompileWithRslc(D3D_FEATURE_LEVEL feature_level, ShaderStage stage, ShaderCode* source,
+ * to the shader model given. A stage rslc refuses is logged and written
+ * to the dump directory with the reason. */
+bool CompileWithRslc(unsigned shader_model, ShaderStage stage, ShaderCode* source,
                      ShaderBinary* bytecode)
 {
   static int num_failures;
@@ -118,10 +138,7 @@ bool CompileWithRslc(D3D_FEATURE_LEVEL feature_level, ShaderStage stage, ShaderC
   }
 
   memset(&opts, 0, sizeof(opts));
-  opts.dst = RSLC_DST_DXBC;
-  opts.version = feature_level == D3D_FEATURE_LEVEL_10_0 ? 40 :
-                 feature_level == D3D_FEATURE_LEVEL_10_1 ? 41 :
-                                                           50;
+  SetTarget(&opts, shader_model);
   opts.err = err;
   opts.err_cap = sizeof(err);
   STUTTER_MARK(t);
@@ -137,11 +154,7 @@ bool CompileWithRslc(D3D_FEATURE_LEVEL feature_level, ShaderStage stage, ShaderC
   if (compiled)
   {
     STUTTER_EMIT_SINCE(t, result.spirv_len);
-    /* the result block is kept whole: the code points into it */
-    bytecode->block = result.blob;
-    bytecode->release = shader_arena_blob_release;
-    bytecode->code = reinterpret_cast<const u8*>(result.spirv);
-    bytecode->size = result.spirv_len * sizeof(uint32_t);
+    TakeResult(&opts, &result, bytecode);
     return true;
   }
 
@@ -171,14 +184,14 @@ Shader::~Shader()
   ShaderBinaryFree(&m_bytecode);
 }
 
-bool Shader::CompileShader(D3D_FEATURE_LEVEL feature_level, ShaderStage stage,
-                           ShaderCode* source, ShaderBinary* bytecode)
+bool Shader::CompileShader(unsigned shader_model, ShaderStage stage, ShaderCode* source,
+                           ShaderBinary* bytecode)
 {
-  return CompileWithRslc(feature_level, stage, source, bytecode);
+  return CompileWithRslc(shader_model, stage, source, bytecode);
 }
 
-bool Shader::CompileBuild(D3D_FEATURE_LEVEL feature_level, ShaderStage stage,
-                          shader_build_fn fn, const void* arg, ShaderBinary* bytecode)
+bool Shader::CompileBuild(unsigned shader_model, ShaderStage stage, shader_build_fn fn,
+                          const void* arg, ShaderBinary* bytecode)
 {
   char err[1024];
   struct rslc_opts opts;
@@ -189,10 +202,7 @@ bool Shader::CompileBuild(D3D_FEATURE_LEVEL feature_level, ShaderStage stage,
                                                                   RSLC_STAGE_COMPUTE;
   ShaderBinaryInit(bytecode);
   memset(&opts, 0, sizeof(opts));
-  opts.dst = RSLC_DST_DXBC;
-  opts.version = feature_level == D3D_FEATURE_LEVEL_10_0 ? 40 :
-                 feature_level == D3D_FEATURE_LEVEL_10_1 ? 41 :
-                                                           50;
+  SetTarget(&opts, shader_model);
   opts.err = err;
   opts.err_cap = sizeof(err);
   STUTTER_MARK(t);
@@ -202,11 +212,7 @@ bool Shader::CompileBuild(D3D_FEATURE_LEVEL feature_level, ShaderStage stage,
     return false;
   }
   STUTTER_EMIT_SINCE(t, result.spirv_len);
-  /* the result block is kept whole: the code points into it */
-  bytecode->block = result.blob;
-  bytecode->release = shader_arena_blob_release;
-  bytecode->code = reinterpret_cast<const u8*>(result.spirv);
-  bytecode->size = result.spirv_len * sizeof(uint32_t);
+  TakeResult(&opts, &result, bytecode);
   return true;
 }
 

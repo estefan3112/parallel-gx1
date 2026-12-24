@@ -6,8 +6,8 @@
 #include <string>
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/Core.h"
 #include "Core/PowerPC/CPUCoreBase.h"
@@ -17,6 +17,7 @@
 #include "Core/PowerPC/PPCSymbolDB.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 
 #ifdef _M_X86_64
 #include "Core/PowerPC/Jit64/Jit.h"
@@ -39,7 +40,7 @@ void jiti_destroy(jit_interface_t* jiti)
   jiti_destroy_jit(jiti);
 }
 
-void jiti_do_state(jit_interface_t* jiti, PointerWrap& p)
+void jiti_do_state(jit_interface_t* jiti, pointer_wrap_t* p)
 {
   /* A loaded state may hold other code: the blocks are suspended, not thrown away, and each is
    * taken back where a fetch of its code gives what it was made from, the fetches made as a
@@ -47,26 +48,26 @@ void jiti_do_state(jit_interface_t* jiti, PointerWrap& p)
    * compiled from the state, and nothing of what was compiled before it shows. A frontend that
    * runs ahead or rolls back loads a state a frame old every frame, and nearly all of the
    * code is the same. */
-  if (jiti->jit && p.IsReadMode())
+  if (jiti->jit && pointer_wrap_is_read(p))
     jiti->jit->GetBlockCache()->SuspendAll(true);
 }
 
-cpu_core_t* jiti_init_core(jit_interface_t* jiti, PowerPC::CPUCore core)
+cpu_core_t* jiti_init_core(jit_interface_t* jiti, enum cpu_core_kind core)
 {
   jiti_destroy_jit(jiti);
   switch (core)
   {
 #ifdef _M_X86_64
-  case PowerPC::CPUCore::JIT64:
+  case CPU_CORE_JIT64:
     jiti->jit = new Jit64(*jiti->system);
     break;
 #endif
 #ifdef _M_ARM_64
-  case PowerPC::CPUCore::JITARM64:
+  case CPU_CORE_JITARM64:
     jiti->jit = new JitArm64(*jiti->system);
     break;
 #endif
-  case PowerPC::CPUCore::CachedInterpreter:
+  case CPU_CORE_CACHED_INTERPRETER:
     jiti->jit = new CachedInterpreter(*jiti->system);
     break;
 
@@ -159,16 +160,6 @@ void jiti_restore_fastmem_accesses(jit_interface_t* jiti)
     jiti->jit->RestoreFastmemAccesses();
 }
 
-bool jiti_handle_stack_fault(jit_interface_t* jiti)
-{
-  if (!jiti->jit)
-  {
-    return false;
-  }
-
-  return jiti->jit->HandleStackFault();
-}
-
 void jiti_clear_cache(jit_interface_t* jiti)
 {
   if (jiti->jit)
@@ -245,7 +236,7 @@ void jiti_compile_exception_check(jit_interface_t* jiti, enum jiti_exception_typ
   {
     if (type == JITI_EXCEPTION_FIFO_WRITE)
     {
-      ASSERT(Core::IsCPUThread());
+      ASSERT(core_is_cpu_thread());
 
       // Check in case the code has been replaced since: do we need to do this?
       const OpType optype =

@@ -9,7 +9,6 @@
 
 #include "Common/ObjectPool.h"
 #include "Common/Assert.h"
-#include "Common/EnumMap.h"
 #include "Common/MsgHandler.h"
 
 #include "VideoBackends/Vulkan/ObjectCache.h"
@@ -259,7 +258,7 @@ static VkPipeline LinkPipeline(const AbstractPipelineConfig& build, const VKShar
   part_info[0].renderPass = VK_NULL_HANDLE;
   part_info[0].pDynamicState = nullptr;
   part_key[0].vertex_format = key->vertex_format;
-  part_key[0].rasterization = static_cast<u32>(build.rasterization_state.primitive.Value());
+  part_key[0].rasterization = static_cast<u32>(build.rasterization_state.primitive);
   /* the vertex and geometry shaders, all stages but the last */
   part_info[1].stageCount = info->stageCount - 1;
   part_info[1].pStages = info->pStages;
@@ -320,8 +319,21 @@ VKPipeline::VKPipeline(const AbstractPipelineConfig& config, VkPipeline pipeline
                        u32 dynamic_state, u32 dynamic_blend, VKSharedPipeline* shared)
     : AbstractPipeline(config), m_pipeline(pipeline), m_pipeline_layout(pipeline_layout),
       m_shared(shared), m_usage(usage), m_dynamic_state(dynamic_state),
-      m_dynamic_blend(dynamic_blend)
+      m_dynamic_blend(dynamic_blend),
+      m_mv_bits(!config.framebuffer_state.motion_vectors ?
+                    0u :
+                    VK_DYNAMIC_BLEND_MV_TARGET |
+                        (usage == AbstractPipelineUsage::GX ? VK_DYNAMIC_BLEND_MV_GX : 0u))
 {
+}
+
+VkColorComponentFlags VKPipeline::GetMotionVectorWriteMask(const BlendingState& state, u32 mv_bits)
+{
+  /* the surface seen where nothing blends over it: a translucent draw, or one writing no
+   * colour, leaves the motion beneath */
+  return (mv_bits & VK_DYNAMIC_BLEND_MV_GX) && !state.blend_enable && state.color_update ?
+             (VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT) :
+             0;
 }
 
 /* what a game makes in its first minutes, in one chunk */
@@ -361,8 +373,8 @@ GetVulkanRasterizationState(const RasterizationState& state)
       depth_clamp,           // VkBool32                                  depthClampEnable
       VK_FALSE,              // VkBool32                                  rasterizerDiscardEnable
       VK_POLYGON_MODE_FILL,  // VkPolygonMode                             polygonMode
-      s_cull_modes[u32(state.cull_mode.Value())],  // VkCullModeFlags     cullMode
-      VK_FRONT_FACE_CLOCKWISE,                   // VkFrontFace            frontFace
+      s_cull_modes[u32(state.cull_mode)],  // VkCullModeFlags     cullMode
+      VK_FRONT_FACE_CLOCKWISE,             // VkFrontFace            frontFace
       VK_FALSE,  // VkBool32                                              depthBiasEnable
       0.0f,      // float                                                 depthBiasConstantFactor
       0.0f,      // float                                                 depthBiasClamp
@@ -378,7 +390,7 @@ static VkPipelineMultisampleStateCreateInfo GetVulkanMultisampleState(const Fram
       nullptr,  // const void*                              pNext
       0,        // VkPipelineMultisampleStateCreateFlags    flags
       static_cast<VkSampleCountFlagBits>(
-          state.samples.Value()),  // VkSampleCountFlagBits                    rasterizationSamples
+          state.samples),  // VkSampleCountFlagBits                    rasterizationSamples
       static_cast<bool>(state.per_sample_shading),  // VkBool32 sampleShadingEnable
       1.0f,      // float                                    minSampleShading
       nullptr,   // const VkSampleMask*                      pSampleMask;
@@ -448,44 +460,44 @@ GetVulkanAttachmentBlendState(const BlendingState& state, AbstractPipelineUsage 
 
   if (use_dual_source)
   {
-    static constexpr Common::EnumMap<VkBlendFactor, SrcBlendFactor::InvDstAlpha> src_factors{
+    static constexpr VkBlendFactor src_factors[8] = {
         VK_BLEND_FACTOR_ZERO,       VK_BLEND_FACTOR_ONE,
         VK_BLEND_FACTOR_DST_COLOR,  VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR,
         VK_BLEND_FACTOR_SRC1_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC1_ALPHA,
         VK_BLEND_FACTOR_DST_ALPHA,  VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA,
     };
-    static constexpr Common::EnumMap<VkBlendFactor, DstBlendFactor::InvDstAlpha> dst_factors{
+    static constexpr VkBlendFactor dst_factors[8] = {
         VK_BLEND_FACTOR_ZERO,       VK_BLEND_FACTOR_ONE,
         VK_BLEND_FACTOR_SRC_COLOR,  VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR,
         VK_BLEND_FACTOR_SRC1_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC1_ALPHA,
         VK_BLEND_FACTOR_DST_ALPHA,  VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA,
     };
 
-    vk_state.srcColorBlendFactor = src_factors[state.src_factor];
-    vk_state.srcAlphaBlendFactor = src_factors[state.src_factor_alpha];
-    vk_state.dstColorBlendFactor = dst_factors[state.dst_factor];
-    vk_state.dstAlphaBlendFactor = dst_factors[state.dst_factor_alpha];
+    vk_state.srcColorBlendFactor = src_factors[u32(state.src_factor)];
+    vk_state.srcAlphaBlendFactor = src_factors[u32(state.src_factor_alpha)];
+    vk_state.dstColorBlendFactor = dst_factors[u32(state.dst_factor)];
+    vk_state.dstAlphaBlendFactor = dst_factors[u32(state.dst_factor_alpha)];
   }
   else
   {
-    static constexpr Common::EnumMap<VkBlendFactor, SrcBlendFactor::InvDstAlpha> src_factors{
+    static constexpr VkBlendFactor src_factors[8] = {
         VK_BLEND_FACTOR_ZERO,      VK_BLEND_FACTOR_ONE,
         VK_BLEND_FACTOR_DST_COLOR, VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR,
         VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
         VK_BLEND_FACTOR_DST_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA,
     };
 
-    static constexpr Common::EnumMap<VkBlendFactor, DstBlendFactor::InvDstAlpha> dst_factors{
+    static constexpr VkBlendFactor dst_factors[8] = {
         VK_BLEND_FACTOR_ZERO,      VK_BLEND_FACTOR_ONE,
         VK_BLEND_FACTOR_SRC_COLOR, VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR,
         VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
         VK_BLEND_FACTOR_DST_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA,
     };
 
-    vk_state.srcColorBlendFactor = src_factors[state.src_factor];
-    vk_state.srcAlphaBlendFactor = src_factors[state.src_factor_alpha];
-    vk_state.dstColorBlendFactor = dst_factors[state.dst_factor];
-    vk_state.dstAlphaBlendFactor = dst_factors[state.dst_factor_alpha];
+    vk_state.srcColorBlendFactor = src_factors[u32(state.src_factor)];
+    vk_state.srcAlphaBlendFactor = src_factors[u32(state.src_factor_alpha)];
+    vk_state.dstColorBlendFactor = dst_factors[u32(state.dst_factor)];
+    vk_state.dstAlphaBlendFactor = dst_factors[u32(state.dst_factor_alpha)];
   }
 
   if (state.color_update)
@@ -541,7 +553,7 @@ void VKPipeline::GetDrawState(const RasterizationState& rasterization, const Dep
   *blend = 0;
   if (!g_vulkan_context->SupportsExtendedDynamicState())
     return;
-  *state = VK_DYNAMIC_USED | s_cull_modes[u32(rasterization.cull_mode.Value())] |
+  *state = VK_DYNAMIC_USED | s_cull_modes[u32(rasterization.cull_mode)] |
            (depth.test_enable ? VK_DYNAMIC_DEPTH_TEST : 0u) |
            (depth.update_enable ? VK_DYNAMIC_DEPTH_WRITE : 0u) |
            (static_cast<u32>(GetVulkanCompareOp(depth.func)) << VK_DYNAMIC_DEPTH_OP_SHIFT);
@@ -593,8 +605,7 @@ GetVulkanColorBlendState(const BlendingState& state,
   }
 
   VkLogicOp vk_logic_op =
-      vk_logic_op_enable ? VKPipeline::GetVulkanLogicOp(u32(state.logic_mode.Value())) :
-                           VK_LOGIC_OP_CLEAR;
+      vk_logic_op_enable ? VKPipeline::GetVulkanLogicOp(u32(state.logic_mode)) : VK_LOGIC_OP_CLEAR;
 
   VkPipelineColorBlendStateCreateInfo vk_state = {
       VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,  // VkStructureType sType
@@ -618,7 +629,8 @@ VKPipeline* VKPipeline::Create(const AbstractPipelineConfig& config)
   VkRenderPass render_pass = g_object_cache->GetRenderPass(
       VKTexture::GetVkFormatForHostTextureFormat(config.framebuffer_state.color_texture_format),
       VKTexture::GetVkFormatForHostTextureFormat(config.framebuffer_state.depth_texture_format),
-      config.framebuffer_state.samples, VK_ATTACHMENT_LOAD_OP_LOAD);
+      config.framebuffer_state.samples, VK_ATTACHMENT_LOAD_OP_LOAD,
+      config.framebuffer_state.motion_vectors ? VK_FORMAT_R16G16_SFLOAT : VK_FORMAT_UNDEFINED);
 
   if (render_pass == VK_NULL_HANDLE)
   {
@@ -703,8 +715,7 @@ VKPipeline* VKPipeline::Create(const AbstractPipelineConfig& config)
       VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP};
   VkPipelineInputAssemblyStateCreateInfo input_assembly_state = {
       VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, nullptr, 0,
-      vk_primitive_topologies[static_cast<u32>(build.rasterization_state.primitive.Value())],
-      VK_FALSE};
+      vk_primitive_topologies[static_cast<u32>(build.rasterization_state.primitive)], VK_FALSE};
 
   // See Vulkan spec, section 19:
   // If topology is VK_PRIMITIVE_TOPOLOGY_POINT_LIST, VK_PRIMITIVE_TOPOLOGY_LINE_LIST,
@@ -758,11 +769,23 @@ VKPipeline* VKPipeline::Create(const AbstractPipelineConfig& config)
       GetVulkanMultisampleState(config.framebuffer_state);
   VkPipelineDepthStencilStateCreateInfo depth_stencil_state =
       GetVulkanDepthStencilState(build.depth_state);
-  VkPipelineColorBlendAttachmentState blend_attachment_state =
-      GetVulkanAttachmentBlendState(build.blending_state, config.usage);
+  VkPipelineColorBlendAttachmentState blend_attachment_states[2];
+  blend_attachment_states[0] = GetVulkanAttachmentBlendState(build.blending_state, config.usage);
+  // the motion vector target, blended never; where the blending is set per draw, so is its mask
+  blend_attachment_states[1] = {};
+  if (config.framebuffer_state.motion_vectors)
+  {
+    blend_attachment_states[1].srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+    blend_attachment_states[1].srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    blend_attachment_states[1].colorWriteMask = GetMotionVectorWriteMask(
+        build.blending_state,
+        VK_DYNAMIC_BLEND_MV_TARGET |
+            (config.usage == AbstractPipelineUsage::GX ? VK_DYNAMIC_BLEND_MV_GX : 0u));
+  }
 
   VkPipelineColorBlendStateCreateInfo blend_state =
-      GetVulkanColorBlendState(build.blending_state, &blend_attachment_state, 1);
+      GetVulkanColorBlendState(build.blending_state, blend_attachment_states,
+                               config.framebuffer_state.motion_vectors ? 2 : 1);
 
   static const VkDepthClampRangeEXT clamp_range = {0.0f, MAX_EFB_DEPTH};
   static const VkPipelineViewportDepthClampControlCreateInfoEXT depth_clamp_state = {

@@ -5,7 +5,7 @@
 
 #include "Core/HW/SI/SI_Device.h"
 
-class PointerWrap;
+struct pointer_wrap;
 struct KeyboardStatus;
 
 namespace SerialInterface
@@ -14,7 +14,7 @@ class CSIDevice_Keyboard final : public ISIDevice
 {
 public:
   // Constructor
-  CSIDevice_Keyboard(Core::System& system, SIDevices device, int device_number);
+  CSIDevice_Keyboard(Core::System& system, si_device_kind_t device, int device_number);
 
   // Run the SI Buffer
   int RunBuffer(u8* buffer, int request_length);
@@ -27,7 +27,7 @@ public:
   void SendCommand(u32 command, u8 poll);
 
   // Savestate support
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
 private:
   // Writes the three held key codes, zero for none.

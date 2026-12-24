@@ -6,8 +6,8 @@
 #include <cstdio>
 
 #include "Common/BitUtils.h"
-#include "Common/ChunkFile.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
 
@@ -33,7 +33,7 @@ void MarioKartGPCommon_IOAdapter::Update()
   constexpr u8 DISABLE_DEVICES = 0xff;
   io_ports->GetStatusSwitches()[0] &= DISABLE_DEVICES;
 
-  const GCPadStatus pad_status = Pad::GetStatus(0);
+  const GCPadStatus pad_status = pad_get_status(0);
 
   const auto switch_inputs = io_ports->GetSwitchInputs(0);
   // Start
@@ -49,11 +49,11 @@ void MarioKartGPCommon_IOAdapter::Update()
 
   const auto analog_inputs = io_ports->GetAnalogInputs();
   // Steering
-  analog_inputs[0] = Common::ExpandValue<u16>(pad_status.stickX, 8);
+  analog_inputs[0] = common_expand_u16(pad_status.stickX, 8);
   // Gas
-  analog_inputs[1] = Common::ExpandValue<u16>(pad_status.triggerRight, 8);
+  analog_inputs[1] = common_expand_u16(pad_status.triggerRight, 8);
   // Brake
-  analog_inputs[2] = Common::ExpandValue<u16>(pad_status.triggerLeft, 8);
+  analog_inputs[2] = common_expand_u16(pad_status.triggerLeft, 8);
 }
 
 void MarioKartGPCommon_IOAdapter::HandleGenericOutputsChanged(const u8* bits_set, const u8* bits_cleared)
@@ -104,16 +104,16 @@ void MarioKartGPSteeringWheel::ProcessRequest(const u8* request)
   DEBUG_LOG(SERIALINTERFACE_AMBB, "SteeringWheel: Request: %s",
             common_bytes_to_hex_string(request, REQUEST_SIZE).str);
 
-  const u32 cmd = Common::swap32(request);
+  const u32 cmd = common_read_be32(request);
   if (cmd != 0xffffff01)
   {
     WARN_LOG(SERIALINTERFACE_AMBB, "SteeringWheel: Unknown command: %08x", cmd);
     return;
   }
 
-  const u16 centering_force = Common::swap16(request + 4);
-  const u16 friction_force = Common::swap16(request + 6);
-  const u16 roll = Common::swap16(request + 8);
+  const u16 centering_force = common_read_be16(request + 4);
+  const u16 friction_force = common_read_be16(request + 6);
+  const u16 roll = common_read_be16(request + 8);
 
   DEBUG_LOG(SERIALINTERFACE_AMBB, "SteeringWheel: FFB: %04x %04x %04x", (unsigned)centering_force,
             (unsigned)friction_force, (unsigned)roll);
@@ -152,9 +152,9 @@ void MarioKartGPSteeringWheel::Reset()
   m_init_state = 0;
 }
 
-void MarioKartGPSteeringWheel::DoState(PointerWrap& p)
+void MarioKartGPSteeringWheel::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_init_state);
+  POINTER_WRAP_DO(p, m_init_state);
 }
 
 }  // namespace Triforce

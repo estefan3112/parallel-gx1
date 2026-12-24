@@ -43,6 +43,7 @@ void CachedInterpreterBlockCache::WriteLinkBlock(const JitBlock::LinkData& sourc
 
 void CachedInterpreterBlockCache::WriteDestroyBlock(const JitBlock& block)
 {
-  CachedInterpreterEmitter emitter(block.normalEntry, block.near_end);
-  emitter.Write(CachedInterpreterEmitter::PoisonCallback);
+  cached_emitter_t emit;
+  cached_emitter_set_code_ptr(&emit, block.normalEntry, block.near_end);
+  cached_emitter_write(&emit, cached_poison_callback, 0);
 }

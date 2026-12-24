@@ -38,6 +38,7 @@ public:
     u32 subgroupSize = 1;
     VkDriverId driverID = static_cast<VkDriverId>(0);
     bool dualSrcBlend;
+    bool independentBlend;
     bool geometryShader;
     bool samplerAnisotropy;
     bool logicOp;

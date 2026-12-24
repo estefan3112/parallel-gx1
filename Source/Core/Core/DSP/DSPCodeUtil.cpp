@@ -4,6 +4,7 @@
 #include "Core/DSP/DSPCodeUtil.h"
 
 #include <cstdlib>
+#include <cstring>
 #include <string>
 
 #include <cstdio>
@@ -57,7 +58,7 @@ bool DumpDSPCode(const u8* code_be, size_t size_in_bytes, u32 crc)
   if (!code)
     return false;
   for (size_t i = 0; i < code_size; i++)
-    code[i] = Common::swap16(&code_be[i * 2]);
+    code[i] = common_read_be16(&code_be[i * 2]);
 
   std::string text;
   const bool disassembled = Disassemble(code, code_size, true, text);

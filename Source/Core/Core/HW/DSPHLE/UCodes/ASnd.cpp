@@ -8,8 +8,8 @@
 
 #include <cstring>
 
-#include "Common/ChunkFile.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 #include "Core/HW/DSP.h"
 #include "Core/HW/DSPHLE/DSPHLE.h"
@@ -511,25 +511,25 @@ void ASndUCode::ReadSample(u32 sample_format, s16* ax0h, s16* ax1h) const
     break;
   case 5:  // mono_16bits_le
     // Actual implementation is u32 result_l = result | result << 16; result = result_l >> 8;
-    first = Common::swap16(m_input_sample_buffer[index]);
+    first = common_swap16(m_input_sample_buffer[index]);
     second = first;
     break;
   case 7:  // stereo_16bits_le, index + 1 as in stereo_16bits
-    first = Common::swap16(m_input_sample_buffer[index]);
-    second = Common::swap16(m_input_sample_buffer[index + 1]);
+    first = common_swap16(m_input_sample_buffer[index]);
+    second = common_swap16(m_input_sample_buffer[index + 1]);
     break;
   }
   *ax0h = first;
   *ax1h = second;
 }
 
-void ASndUCode::DoState(PointerWrap& p)
+void ASndUCode::DoState(pointer_wrap_t* p)
 {
   DoStateShared(p);
-  p.Do(m_next_mail_is_voice_addr);
-  p.Do(m_voice_addr);
-  p.Do(m_current_voice);
-  p.Do(m_input_sample_buffer);
-  p.Do(m_output_buffer);
+  pointer_wrap_do_bool(p, &m_next_mail_is_voice_addr);
+  POINTER_WRAP_DO(p, m_voice_addr);
+  POINTER_WRAP_DO(p, m_current_voice);
+  POINTER_WRAP_DO(p, m_input_sample_buffer);
+  POINTER_WRAP_DO(p, m_output_buffer);
 }
 }  // namespace DSP::HLE

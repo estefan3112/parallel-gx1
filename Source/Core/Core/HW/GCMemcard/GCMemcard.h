@@ -1,436 +1,195 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_GCMEMCARD_GCMEMCARD_H
+#define CORE_HW_GCMEMCARD_GCMEMCARD_H
 
-#include <bitset>
-#include <limits>
-#include <string>
+/* What is on a GameCube memory card, and the cards that can be in a slot */
+
+#include <stddef.h>
+
+#include <boolean.h>
+#include <retro_common_api.h>
 
 #include "Common/CommonTypes.h"
-#include "Common/NandPaths.h"
 #include "Common/Swap.h"
-#include "Common/Timer.h"
-
-#include "Core/HW/EXI/EXI_DeviceIPL.h"
+#include "Core/HW/EXI/EXI_Types.h"
 #include "Core/HW/Sram.h"
 
-namespace ExpansionInterface
-{
-enum class Slot : int;
-}
+RETRO_BEGIN_DECLS
 
-namespace Memcard
-{
-enum
-{
-  SLOT_A = 0,
-  SLOT_B = 1,
-};
+struct pointer_wrap;
 
-enum class GCMemcardGetSaveDataRetVal
-{
-  SUCCESS,
-  FAIL,
-  NOMEMCARD,
-};
+/* A block, what is erased at a time, in bytes */
+#define MEMCARD_BLOCK_SIZE 0x2000u
+/* The blocks in a megabit of data */
+#define MEMCARD_MBIT_BLOCKS 16u
+/* The first blocks are the system's: the header, two directories, two block maps */
+#define MEMCARD_SYSTEM_BLOCKS 5u
+/* The blocks of the largest card */
+#define MEMCARD_MAX_BLOCKS 2048u
+/* The most saves on a card */
+#define MEMCARD_DIRLEN 127u
+/* An entry of the directory, in bytes, and the most of a save's name and of a comment */
+#define MEMCARD_DENTRY_SIZE 0x40u
+#define MEMCARD_DENTRY_STRLEN 0x20u
+/* The entries of a block map */
+#define MEMCARD_BAT_SIZE 0xffbu
 
-enum class GCMemcardImportFileRetVal
-{
-  SUCCESS,
-  NOMEMCARD,
-  OUTOFDIRENTRIES,
-  OUTOFBLOCKS,
-  TITLEPRESENT,
-};
+/* The sizes a card can have, in megabits, by their free blocks */
+#define MEMCARD_MBITS_59 0x04u
+#define MEMCARD_MBITS_123 0x08u
+#define MEMCARD_MBITS_251 0x10u
+#define MEMCARD_MBITS_507 0x20u
+#define MEMCARD_MBITS_1019 0x40u
+#define MEMCARD_MBITS_2043 0x80u
 
-enum class GCMemcardRemoveFileRetVal
-{
-  SUCCESS,
-  NOMEMCARD,
-  DELETE_FAIL,
-};
-
-enum class GCMemcardValidityIssues
-{
-  FAILED_TO_OPEN,
-  IO_ERROR,
-  INVALID_CARD_SIZE,
-  INVALID_CHECKSUM,
-  MISMATCHED_CARD_SIZE,
-  FREE_BLOCK_MISMATCH,
-  DIR_BAT_INCONSISTENT,
-  DATA_IN_UNUSED_AREA,
-  COUNT
-};
-
-class GCMemcardErrorCode
-{
-public:
-  bool HasCriticalErrors() const;
-  bool Test(GCMemcardValidityIssues code) const;
-  void Set(GCMemcardValidityIssues code);
-  GCMemcardErrorCode& operator|=(const GCMemcardErrorCode& other);
-
-private:
-  std::bitset<static_cast<size_t>(GCMemcardValidityIssues::COUNT)> m_errors;
-};
-
-// size of a single memory card block in bytes
-constexpr u32 BLOCK_SIZE = 0x2000;
-
-// the amount of memory card blocks in a megabit of data
-constexpr u32 MBIT_TO_BLOCKS = (1024 * 1024) / (BLOCK_SIZE * 8);
-
-// number of metadata and filesystem blocks before the actual user data blocks
-constexpr u32 MC_FST_BLOCKS = 0x05;
-
-// maximum number of saves that can be stored on a single memory card
-constexpr u8 DIRLEN = 0x7F;
-
-// maximum size of a single memory card file comment in bytes
-constexpr u32 DENTRY_STRLEN = 0x20;
-
-// size of a single entry in the Directory in bytes
-constexpr u32 DENTRY_SIZE = 0x40;
-
-// number of block entries in the BAT; one entry uses 2 bytes
-constexpr u16 BAT_SIZE = 0xFFB;
-
-// possible sizes of memory cards in megabits
-// TODO: Do memory card sizes have to be power of two?
-// TODO: Are these all of them? A 4091 block card should work in theory at least.
-constexpr u16 MBIT_SIZE_MEMORY_CARD_59 = 0x04;
-constexpr u16 MBIT_SIZE_MEMORY_CARD_123 = 0x08;
-constexpr u16 MBIT_SIZE_MEMORY_CARD_251 = 0x10;
-constexpr u16 MBIT_SIZE_MEMORY_CARD_507 = 0x20;
-constexpr u16 MBIT_SIZE_MEMORY_CARD_1019 = 0x40;
-constexpr u16 MBIT_SIZE_MEMORY_CARD_2043 = 0x80;
-
-// width and height of a save file's banner in pixels
-constexpr u32 MEMORY_CARD_BANNER_WIDTH = 96;
-constexpr u32 MEMORY_CARD_BANNER_HEIGHT = 32;
-
-// color format of banner as stored in the lowest two bits of m_banner_and_icon_flags
-constexpr u8 MEMORY_CARD_BANNER_FORMAT_CI8 = 1;
-constexpr u8 MEMORY_CARD_BANNER_FORMAT_RGB5A3 = 2;
-
-// width and height of a save file's icon in pixels
-constexpr u32 MEMORY_CARD_ICON_WIDTH = 32;
-constexpr u32 MEMORY_CARD_ICON_HEIGHT = 32;
-
-// maximum number of frames a save file's icon animation can have
-constexpr u32 MEMORY_CARD_ICON_ANIMATION_MAX_FRAMES = 8;
-
-// color format of icon frame as stored in m_icon_format (two bits per frame)
-constexpr u8 MEMORY_CARD_ICON_FORMAT_CI8_SHARED_PALETTE = 1;
-constexpr u8 MEMORY_CARD_ICON_FORMAT_RGB5A3 = 2;
-constexpr u8 MEMORY_CARD_ICON_FORMAT_CI8_UNIQUE_PALETTE = 3;
-
-// number of palette entries in a CI8 palette of a banner or icon
-// each palette entry is 16 bits in RGB5A3 format
-constexpr u32 MEMORY_CARD_CI8_PALETTE_ENTRIES = 256;
-
-constexpr u32 MbitToFreeBlocks(u16 size_mb)
-{
-  return size_mb * MBIT_TO_BLOCKS - MC_FST_BLOCKS;
-}
-
-struct GCMBlock
-{
-  GCMBlock();
-  void Erase();
-  u8 m_block[BLOCK_SIZE];
-};
-static_assert(sizeof(GCMBlock) == BLOCK_SIZE);
-static_assert(std::is_trivially_copyable_v<GCMBlock>);
+#define MEMCARD_FREE_BLOCKS(size_mbits) \
+   ((u32)(size_mbits) * MEMCARD_MBIT_BLOCKS - MEMCARD_SYSTEM_BLOCKS)
 
 #pragma pack(push, 1)
-// split off from Header to have a small struct with all the data needed to regenerate the header
-// for GCI folders
-struct HeaderData
+
+/* All that a header is made from. What libogc calls the serial are the first 0x20 bytes, up to
+ * and with dtv_status. */
+typedef struct memcard_header_data
 {
-  // NOTE: libogc refers to 'Serial' as the first 0x20 bytes of the header,
-  // so the data from m_serial until m_dtv_status (inclusive)
+   u8 serial[12];
+   common_be64_t format_time;    /* 0x0c: an OSTime */
+   u32 sram_bias;                /* 0x14: at the time of the format, as the language */
+   common_be32_t sram_language;  /* 0x18 */
+   u32 dtv_status;               /* 0x1c: the VI's register 0xCC00206E */
+   common_be16_t device_id;      /* 0x20: 0 if formatted in slot A, 1 in slot B */
+   common_be16_t size_mbits;     /* 0x22 */
+   common_be16_t encoding;       /* 0x24: 0 Windows-1252, 1 Shift JIS */
+} memcard_header_data_t;
 
-  // 12 bytes at 0x0000
-  u8 m_serial[12];
-
-  // 8 bytes at 0x000c: Time of format (OSTime value)
-  Common::BigEndianValue<u64> m_format_time;
-
-  // 4 bytes at 0x0014; SRAM bias at time of format
-  u32 m_sram_bias;
-
-  // 4 bytes at 0x0018: SRAM language
-  Common::BigEndianValue<u32> m_sram_language;
-
-  // 4 bytes at 0x001c: VI DTV status register value (u16 from 0xCC00206E)
-  u32 m_dtv_status;
-
-  // 2 bytes at 0x0020: 0 if formatted in slot A, 1 if formatted in slot B
-  Common::BigEndianValue<u16> m_device_id;
-
-  // 2 bytes at 0x0022: Size of memcard in Mbits
-  Common::BigEndianValue<u16> m_size_mb;
-
-  // 2 bytes at 0x0024: Encoding (Windows-1252 or Shift JIS)
-  Common::BigEndianValue<u16> m_encoding;
-};
-static_assert(std::is_trivially_copyable_v<HeaderData>);
-
-void InitializeHeaderData(HeaderData* data, const CardFlashId& flash_id, u16 size_mbits,
-                          bool shift_jis, u32 rtc_bias, u32 sram_language, u64 format_time);
-
-bool operator==(const HeaderData& lhs, const HeaderData& rhs);
-
-struct Header
+typedef struct memcard_header
 {
-  HeaderData m_data;
+   memcard_header_data_t data;
+   u8 unused_1[468];             /* 0x26: 0xff, as all that is unused */
+   u16 update_counter;           /* 0x1fa: probably unused */
+   u16 checksum;                 /* 0x1fc */
+   u16 checksum_inv;             /* 0x1fe */
+   u8 unused_2[7680];            /* 0x200 */
+} memcard_header_t;
 
-  // 468 bytes at 0x0026: Unused (0xff)
-  u8 m_unused_1[468];
-
-  // 2 bytes at 0x01fa: Update Counter (?, probably unused)
-  // TODO: This seems to be 0xFFFF in all my memory cards, might still be part of m_unused_1.
-  u16 m_update_counter;
-
-  // 2 bytes at 0x01fc: Additive Checksum
-  u16 m_checksum;
-
-  // 2 bytes at 0x01fe: Inverse Checksum
-  u16 m_checksum_inv;
-
-  // 0x1e00 bytes at 0x0200: Unused (0xff)
-  u8 m_unused_2[7680];
-
-  // initialize an unformatted header block
-  explicit Header();
-
-  // initialize a formatted header block
-  explicit Header(const CardFlashId& flash_id, u16 size_mbits, bool shift_jis, u32 rtc_bias,
-                  u32 sram_language, u64 format_time);
-
-  // initialize a header block from existing HeaderData
-  explicit Header(const HeaderData& data);
-
-  // Calculates the card serial numbers used for encrypting some save files.
-  void CalculateSerial(u32* serial1, u32* serial2) const;
-
-  void FixChecksums();
-  void CalculateChecksums(u16* sum, u16* inv) const;
-
-  GCMemcardErrorCode CheckForErrors(u16 card_size_mbits) const;
-
-  bool IsShiftJIS() const;
-};
-static_assert(sizeof(Header) == BLOCK_SIZE);
-static_assert(std::is_trivially_copyable_v<Header>);
-
-struct DEntry
+/* A save, as the directory has it; it starts a .gci file too */
+typedef struct memcard_dentry
 {
-  DEntry();
+   u8 gamecode[4];               /* 0xff in all of it where there is no save */
+   u8 makercode[2];
+   u8 unused_1;                  /* 0x06: 0xff */
+   /* 0x07: the banner's format in the first two bits (1 is CI8, 2 is RGB5A3, else there is
+    * none), and in the third whether the icon's frames go back and forth */
+   u8 banner_and_icon_flags;
+   u8 filename[MEMCARD_DENTRY_STRLEN]; /* 0x08 */
+   common_be32_t modification_time; /* 0x28: in seconds since 2000 */
+   common_be32_t image_offset;   /* 0x2c */
+   /* 0x30: two bits for each of the icon's frames: 0 none, 1 CI8 with the palette they share after
+    * the last, 2 RGB5A3, 3 CI8 with its own palette after it */
+   common_be16_t icon_format;
+   /* 0x32: two bits for each: 0 none, 1 to 3 for 4, 8 and 12 frames */
+   common_be16_t animation_speed;
+   u8 file_permissions;          /* 0x34: bit 4 no move, 3 no copy, 2 public */
+   u8 copy_counter;
+   common_be16_t first_block;    /* 0x36: 0 is the card's first */
+   common_be16_t block_count;    /* 0x38 */
+   u8 unused_2[2];               /* 0x3a: 0xff */
+   common_be32_t comments_address; /* 0x3c: in the save's data */
+} memcard_dentry_t;
 
-  static constexpr u8 UNINITIALIZED_GAMECODE[4]{0xFF, 0xFF, 0xFF, 0xFF};
-
-  // 4 bytes at 0x00: Gamecode
-  u8 m_gamecode[4];
-
-  // 2 bytes at 0x04: Makercode
-  u8 m_makercode[2];
-
-  // 1 byte at 0x06: reserved/unused (always 0xff, has no effect)
-  u8 m_unused_1;
-
-  // 1 byte at 0x07: banner gfx format and icon animation (Image Key)
-  // First two bits are used for the banner format.
-  // YAGCD is wrong about the meaning of these.
-  // '0' and '3' both mean no banner.
-  // '1' means paletted (8 bits per pixel palette entry + 16 bit color palette in RGB5A3)
-  // '2' means direct color (16 bits per pixel in RGB5A3)
-  // Third bit is icon animation frame order, 0 for loop (abcabcabc), 1 for ping-pong (abcbabcba).
-  // Remaining bits seem unused.
-  u8 m_banner_and_icon_flags;
-
-  // 0x20 bytes at 0x08: Filename
-  u8 m_filename[DENTRY_STRLEN];
-
-  // 4 bytes at 0x28: Time of file's last modification in seconds since 12am, January 1st, 2000
-  Common::BigEndianValue<u32> m_modification_time;
-
-  // 4 bytes at 0x2c: image data offset
-  Common::BigEndianValue<u32> m_image_offset;
-
-  // 2 bytes at 0x30: icon gfx format (2bits per icon)
-  //      Bits    Description
-  //      00      No icon
-  //      01      CI8 with a shared color palette after the last frame
-  //      10      RGB5A3
-  //      11      CI8 with a unique color palette after itself
-  Common::BigEndianValue<u16> m_icon_format;
-
-  // 2 bytes at 0x32: Animation speed (2bits per icon)
-  //      Bits    Description
-  //      00      No icon
-  //      01      Icon lasts for 4 frames
-  //      10      Icon lasts for 8 frames
-  //      11      Icon lasts for 12 frames
-  Common::BigEndianValue<u16> m_animation_speed;
-
-  // 1 byte at 0x34: File-permissions
-  //      Bit Permission  Description
-  //      4   no move     File cannot be moved by the IPL
-  //      3   no copy     File cannot be copied by the IPL
-  //      2   public      Can be read by any game
-  u8 m_file_permissions;
-
-  // 1 byte at 0x35: Copy counter
-  u8 m_copy_counter;
-
-  // 2 bytes at 0x36: Block number of first block of file (0 == offset 0)
-  Common::BigEndianValue<u16> m_first_block;
-
-  // 2 bytes at 0x38: File-length (number of blocks in file)
-  Common::BigEndianValue<u16> m_block_count;
-
-  // 2 bytes at 0x3a: Reserved/unused (always 0xffff, has no effect)
-  u8 m_unused_2[2];
-
-  // 4 bytes at 0x3c: Address of the two comments within the file data
-  Common::BigEndianValue<u32> m_comments_address;
-};
-static_assert(sizeof(DEntry) == DENTRY_SIZE);
-static_assert(std::is_trivially_copyable_v<DEntry>);
-
-struct BlockAlloc;
-
-struct Directory
+/* The card has two of these and two of the block maps, and the one with the higher update counter,
+ * as a signed number, counts */
+typedef struct memcard_directory
 {
-  // 127 files of 0x40 bytes each
-  DEntry m_dir_entries[DIRLEN];
+   memcard_dentry_t entries[MEMCARD_DIRLEN];
+   u8 padding[0x3a];             /* 0x1fc0: 0xff */
+   common_be16_t update_counter; /* 0x1ffa */
+   u16 checksum;
+   u16 checksum_inv;
+} memcard_directory_t;
 
-  // 0x3a bytes at 0x1fc0: Unused, always 0xFF
-  u8 m_padding[0x3a];
-
-  // 2 bytes at 0x1ffa: Update Counter
-  Common::BigEndianValue<s16> m_update_counter;
-
-  // 2 bytes at 0x1ffc: Additive Checksum
-  u16 m_checksum;
-
-  // 2 bytes at 0x1ffe: Inverse Checksum
-  u16 m_checksum_inv;
-
-  // Constructs an empty Directory block.
-  Directory();
-
-  // Replaces the file metadata at the given index (range 0-126)
-  // with the given DEntry data.
-  bool Replace(const DEntry& entry, size_t index);
-
-  void FixChecksums();
-  void CalculateChecksums(u16* sum, u16* inv) const;
-
-  GCMemcardErrorCode CheckForErrors() const;
-
-  GCMemcardErrorCode CheckForErrorsWithBat(const BlockAlloc& bat) const;
-};
-static_assert(sizeof(Directory) == BLOCK_SIZE);
-static_assert(std::is_trivially_copyable_v<Directory>);
-
-struct BlockAlloc
+typedef struct memcard_bat
 {
-  // 2 bytes at 0x0000: Additive Checksum
-  u16 m_checksum;
+   u16 checksum;
+   u16 checksum_inv;
+   common_be16_t update_counter;
+   common_be16_t free_blocks;
+   common_be16_t last_allocated_block;
+   /* For each block after the system's the one that follows it in its save, 0xffff for a last one,
+    * 0 for a free one */
+   common_be16_t map[MEMCARD_BAT_SIZE];
+} memcard_bat_t;
 
-  // 2 bytes at 0x0002: Inverse Checksum
-  u16 m_checksum_inv;
-
-  // 2 bytes at 0x0004: Update Counter
-  Common::BigEndianValue<s16> m_update_counter;
-
-  // 2 bytes at 0x0006: Free Blocks
-  Common::BigEndianValue<u16> m_free_blocks;
-
-  // 2 bytes at 0x0008: Last allocated Block
-  Common::BigEndianValue<u16> m_last_allocated_block;
-
-  // 0x1ff8 bytes at 0x000a: Map of allocated Blocks
-  Common::BigEndianValue<u16> m_map[BAT_SIZE];
-
-  explicit BlockAlloc(u16 size_mbits = MBIT_SIZE_MEMORY_CARD_2043);
-
-  u16 GetNextBlock(u16 block) const;
-  u16 AssignBlocksContiguous(u16 length);
-
-  void FixChecksums();
-  void CalculateChecksums(u16* sum, u16* inv) const;
-
-  GCMemcardErrorCode CheckForErrors(u16 size_mbits) const;
-};
-static_assert(sizeof(BlockAlloc) == BLOCK_SIZE);
-static_assert(std::is_trivially_copyable_v<BlockAlloc>);
 #pragma pack(pop)
 
-struct Savefile
+#define MEMCARD_DENTRY_IS_FREE(entry) \
+   (((entry)->gamecode[0] & (entry)->gamecode[1] & (entry)->gamecode[2] & (entry)->gamecode[3]) \
+      == 0xff)
+
+/* As a card's update counters compare */
+#define MEMCARD_COUNTER(block) ((s16)common_be16_get((block)->update_counter))
+
+/* By the console's own way to format a card: what it checks the header with */
+void memcard_header_data_init(memcard_header_data_t *data, const CardFlashId flash_id,
+      u16 size_mbits, bool shift_jis, u32 rtc_bias, u32 sram_language, u64 format_time);
+
+/* A block of a card without saves, made where it is */
+void memcard_header_format(memcard_header_t *header, const memcard_header_data_t *data);
+void memcard_directory_format(memcard_directory_t *directory);
+void memcard_bat_format(memcard_bat_t *bat, u16 size_mbits);
+/* The five of them at the start of a card */
+void memcard_format(u8 *card, const memcard_header_data_t *data);
+
+/* After a change to the block */
+void memcard_directory_fix_checksums(memcard_directory_t *directory);
+void memcard_bat_fix_checksums(memcard_bat_t *bat);
+
+/* The block after this one in its save, 0xffff for the last; 0 for a free one, or none of a
+ * save's */
+u16 memcard_bat_next(const memcard_bat_t *bat, u16 block);
+/* The first of count blocks in a row, theirs from here on, or 0xffff when there are not as many.
+ * The checksums are left to fix. */
+u16 memcard_bat_assign(memcard_bat_t *bat, u16 count);
+
+/* Some games' system files are locked to the card they are on: such a save's data, blocks blocks
+ * at data, is made one of the card with this header. Any other is left as it is. */
+void memcard_lock_save(const memcard_header_t *header, const memcard_dentry_t *entry, u8 *data,
+      u32 blocks);
+
+/* A whole card in memory, lent: data stays where it is and its owner's */
+typedef struct memcard_image
 {
-  Savefile() = default;
-  ~Savefile();
-  Savefile(const Savefile&) = delete;
-  Savefile& operator=(const Savefile&) = delete;
+   const u8 *data;
+   const memcard_directory_t *directory; /* the ones in use */
+   const memcard_bat_t *bat;
+   u32 blocks;
+} memcard_image_t;
 
-  DEntry dir_entry;
-  GCMBlock* blocks = nullptr;  // block_count of them
-  u16 block_count = 0;
-};
+/* False for what is no card, or a damaged one as the console tells them */
+bool memcard_image_open(memcard_image_t *image, const u8 *data, u64 size);
+/* The entry of a save all of whose blocks are on the card, NULL where there is none */
+const memcard_dentry_t *memcard_image_save(const memcard_image_t *image, u32 index);
 
-class GCMemcard
+/* A card in a slot: one in a file (GCMemcardRaw.h) or a folder of saves (GCMemcardDirectory.h),
+ * whose own struct starts with this one. The calls are the CPU thread's. */
+typedef struct memory_card
 {
-private:
-  bool m_valid;
+   exi_slot_t slot;
+   u16 size_mbits; /* what the card says it is */
+   bool is_folder;
+} memory_card_t;
 
-  u32 m_size_blocks;
-  u16 m_size_mb;
+/* length bytes at an address of the card; past its end nothing is read or written */
+void memory_card_read(memory_card_t *card, u32 address, u32 length, u8 *dest);
+void memory_card_write(memory_card_t *card, u32 address, u32 length, const u8 *src);
+/* 0xff to the block at the address, or to all of the card */
+void memory_card_clear_block(memory_card_t *card, u32 address);
+void memory_card_clear_all(memory_card_t *card);
+void memory_card_do_state(memory_card_t *card, struct pointer_wrap *p);
+/* Writes what is left to write first */
+void memory_card_free(memory_card_t *card);
 
-  Header m_header_block;
-  Directory m_directory_blocks[2];
-  BlockAlloc m_bat_blocks[2];
-  GCMBlock* m_data_blocks = nullptr;  // the user data blocks
-  u16 m_data_block_count = 0;
+RETRO_END_DECLS
 
-  int m_active_directory;
-  int m_active_bat;
-
-  const Directory& GetActiveDirectory() const;
-  const BlockAlloc& GetActiveBat() const;
-
-public:
-  GCMemcard();
-  ~GCMemcard();
-  GCMemcard(const GCMemcard&) = delete;
-  GCMemcard& operator=(const GCMemcard&) = delete;
-
-  // Reads the card in the file; valid only when that has no critical errors
-  GCMemcardErrorCode Open(const std::string& filename);
-
-  bool IsValid() const { return m_valid; }
-  static bool Format(u8* card_data, const CardFlashId& flash_id, u16 size_mbits, bool shift_jis,
-                     u32 rtc_bias, u32 sram_language, u64 format_time);
-  static s32 FZEROGX_MakeSaveGameValid(const Header& cardheader, const DEntry& direntry,
-                                       GCMBlock* FileBuffer, size_t num_blocks);
-  static s32 PSO_MakeSaveGameValid(const Header& cardheader, const DEntry& direntry,
-                                   GCMBlock* FileBuffer, size_t num_blocks);
-
-  // DEntry functions, all take u8 index < DIRLEN (127)
-  // get first block for file
-  u16 DEntry_FirstBlock(u8 index) const;
-  // get file length in blocks
-  u16 DEntry_BlockCount(u8 index) const;
-
-  // The save's blocks into savefile, in their chain's order
-  GCMemcardGetSaveDataRetVal GetSaveData(u8 index, Savefile* savefile) const;
-
-  // Fetches the savefile at the given directory index, if any.
-  bool ExportFile(u8 index, Savefile* savefile) const;
-};
-}  // namespace Memcard
+#endif

@@ -48,62 +48,50 @@ void TexCoord_ReadIndex(VertexLoader* loader)
   static_assert(std::is_unsigned<I>::value, "Only unsigned I is sane!");
 
   const auto index = DataRead<I>();
-  const auto data = reinterpret_cast<const T*>(
-      VertexLoaderManager::cached_arraybases[CPArray::TexCoord0 + loader->m_tcIndex] +
-      (index * g_main_cp_state.array_strides[CPArray::TexCoord0 + loader->m_tcIndex]));
+  const u8* const data =
+      VertexLoaderManager::cached_arraybases[u8(CPArray::TexCoord0 + loader->m_tcIndex)] +
+      (index * g_main_cp_state.array_strides[u8(CPArray::TexCoord0 + loader->m_tcIndex)]);
   const auto scale = loader->m_tcScale[loader->m_tcIndex];
 
   for (int i = 0; i != N; ++i)
-    DataWrite(TCScale(Common::FromBigEndian(data[i]), scale));
+    DataWrite(TCScale(DataPeek<T>(i * sizeof(T), data), scale));
 
   ++loader->m_tcIndex;
 }
 
-using ComponentCountRow = Common::EnumMap<TPipelineFunction, TexComponentCount::ST>;
-using ComponentFormatTable = Common::EnumMap<ComponentCountRow, ComponentFormat::InvalidFloat7>;
-using Table = Common::EnumMap<ComponentFormatTable, VertexComponentFormat::Index16>;
-
-constexpr Table s_table_read_tex_coord = {
-    ComponentFormatTable({
-        ComponentCountRow(nullptr, nullptr),
-        ComponentCountRow(nullptr, nullptr),
-        ComponentCountRow(nullptr, nullptr),
-        ComponentCountRow(nullptr, nullptr),
-        ComponentCountRow(nullptr, nullptr),
-        ComponentCountRow(nullptr, nullptr),
-        ComponentCountRow(nullptr, nullptr),
-        ComponentCountRow(nullptr, nullptr),
-    }),
-    ComponentFormatTable({
-        ComponentCountRow(TexCoord_ReadDirect<u8, 1>, TexCoord_ReadDirect<u8, 2>),
-        ComponentCountRow(TexCoord_ReadDirect<s8, 1>, TexCoord_ReadDirect<s8, 2>),
-        ComponentCountRow(TexCoord_ReadDirect<u16, 1>, TexCoord_ReadDirect<u16, 2>),
-        ComponentCountRow(TexCoord_ReadDirect<s16, 1>, TexCoord_ReadDirect<s16, 2>),
-        ComponentCountRow(TexCoord_ReadDirect<float, 1>, TexCoord_ReadDirect<float, 2>),
-        ComponentCountRow(TexCoord_ReadDirect<float, 1>, TexCoord_ReadDirect<float, 2>),
-        ComponentCountRow(TexCoord_ReadDirect<float, 1>, TexCoord_ReadDirect<float, 2>),
-        ComponentCountRow(TexCoord_ReadDirect<float, 1>, TexCoord_ReadDirect<float, 2>),
-    }),
-    ComponentFormatTable({
-        ComponentCountRow(TexCoord_ReadIndex<u8, u8, 1>, TexCoord_ReadIndex<u8, u8, 2>),
-        ComponentCountRow(TexCoord_ReadIndex<u8, s8, 1>, TexCoord_ReadIndex<u8, s8, 2>),
-        ComponentCountRow(TexCoord_ReadIndex<u8, u16, 1>, TexCoord_ReadIndex<u8, u16, 2>),
-        ComponentCountRow(TexCoord_ReadIndex<u8, s16, 1>, TexCoord_ReadIndex<u8, s16, 2>),
-        ComponentCountRow(TexCoord_ReadIndex<u8, float, 1>, TexCoord_ReadIndex<u8, float, 2>),
-        ComponentCountRow(TexCoord_ReadIndex<u8, float, 1>, TexCoord_ReadIndex<u8, float, 2>),
-        ComponentCountRow(TexCoord_ReadIndex<u8, float, 1>, TexCoord_ReadIndex<u8, float, 2>),
-        ComponentCountRow(TexCoord_ReadIndex<u8, float, 1>, TexCoord_ReadIndex<u8, float, 2>),
-    }),
-    ComponentFormatTable({
-        ComponentCountRow(TexCoord_ReadIndex<u16, u8, 1>, TexCoord_ReadIndex<u16, u8, 2>),
-        ComponentCountRow(TexCoord_ReadIndex<u16, s8, 1>, TexCoord_ReadIndex<u16, s8, 2>),
-        ComponentCountRow(TexCoord_ReadIndex<u16, u16, 1>, TexCoord_ReadIndex<u16, u16, 2>),
-        ComponentCountRow(TexCoord_ReadIndex<u16, s16, 1>, TexCoord_ReadIndex<u16, s16, 2>),
-        ComponentCountRow(TexCoord_ReadIndex<u16, float, 1>, TexCoord_ReadIndex<u16, float, 2>),
-        ComponentCountRow(TexCoord_ReadIndex<u16, float, 1>, TexCoord_ReadIndex<u16, float, 2>),
-        ComponentCountRow(TexCoord_ReadIndex<u16, float, 1>, TexCoord_ReadIndex<u16, float, 2>),
-        ComponentCountRow(TexCoord_ReadIndex<u16, float, 1>, TexCoord_ReadIndex<u16, float, 2>),
-    }),
+// By type, then by format, then by element count
+constexpr TPipelineFunction s_table_read_tex_coord[4][8][2] = {
+    {},
+    {
+        {TexCoord_ReadDirect<u8, 1>, TexCoord_ReadDirect<u8, 2>},
+        {TexCoord_ReadDirect<s8, 1>, TexCoord_ReadDirect<s8, 2>},
+        {TexCoord_ReadDirect<u16, 1>, TexCoord_ReadDirect<u16, 2>},
+        {TexCoord_ReadDirect<s16, 1>, TexCoord_ReadDirect<s16, 2>},
+        {TexCoord_ReadDirect<float, 1>, TexCoord_ReadDirect<float, 2>},
+        {TexCoord_ReadDirect<float, 1>, TexCoord_ReadDirect<float, 2>},
+        {TexCoord_ReadDirect<float, 1>, TexCoord_ReadDirect<float, 2>},
+        {TexCoord_ReadDirect<float, 1>, TexCoord_ReadDirect<float, 2>},
+    },
+    {
+        {TexCoord_ReadIndex<u8, u8, 1>, TexCoord_ReadIndex<u8, u8, 2>},
+        {TexCoord_ReadIndex<u8, s8, 1>, TexCoord_ReadIndex<u8, s8, 2>},
+        {TexCoord_ReadIndex<u8, u16, 1>, TexCoord_ReadIndex<u8, u16, 2>},
+        {TexCoord_ReadIndex<u8, s16, 1>, TexCoord_ReadIndex<u8, s16, 2>},
+        {TexCoord_ReadIndex<u8, float, 1>, TexCoord_ReadIndex<u8, float, 2>},
+        {TexCoord_ReadIndex<u8, float, 1>, TexCoord_ReadIndex<u8, float, 2>},
+        {TexCoord_ReadIndex<u8, float, 1>, TexCoord_ReadIndex<u8, float, 2>},
+        {TexCoord_ReadIndex<u8, float, 1>, TexCoord_ReadIndex<u8, float, 2>},
+    },
+    {
+        {TexCoord_ReadIndex<u16, u8, 1>, TexCoord_ReadIndex<u16, u8, 2>},
+        {TexCoord_ReadIndex<u16, s8, 1>, TexCoord_ReadIndex<u16, s8, 2>},
+        {TexCoord_ReadIndex<u16, u16, 1>, TexCoord_ReadIndex<u16, u16, 2>},
+        {TexCoord_ReadIndex<u16, s16, 1>, TexCoord_ReadIndex<u16, s16, 2>},
+        {TexCoord_ReadIndex<u16, float, 1>, TexCoord_ReadIndex<u16, float, 2>},
+        {TexCoord_ReadIndex<u16, float, 1>, TexCoord_ReadIndex<u16, float, 2>},
+        {TexCoord_ReadIndex<u16, float, 1>, TexCoord_ReadIndex<u16, float, 2>},
+        {TexCoord_ReadIndex<u16, float, 1>, TexCoord_ReadIndex<u16, float, 2>},
+    },
 };
 }  // Anonymous namespace
 
@@ -111,7 +99,7 @@ TPipelineFunction VertexLoader_TextCoord::GetFunction(VertexComponentFormat type
                                                       ComponentFormat format,
                                                       TexComponentCount elements)
 {
-  return s_table_read_tex_coord[type][format][elements];
+  return s_table_read_tex_coord[u32(type)][u32(format)][u32(elements)];
 }
 
 TPipelineFunction VertexLoader_TextCoord::GetDummyFunction()

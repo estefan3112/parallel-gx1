@@ -9,7 +9,6 @@
 #include "Common/Config/Config.h"
 #include "Common/Event.h"
 #include "Common/Flag.h"
-#include "Common/WorkQueueThread.h"
 
 #include "Core/HW/Wiimote.h"
 #include "Core/HW/WiimoteCommon/WiimoteConstants.h"
@@ -23,7 +22,7 @@
 
 #include <rthreads/rthreads.h>
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace WiimoteReal
 {
@@ -104,7 +103,7 @@ public:
 
 protected:
   // For waits on the write thread that end when the remote is being disconnected.
-  const retro_atomic_int_t* RunFlag() const { return m_run_thread.Raw(); }
+  const retro_atomic_int_t* RunFlag() const { return &m_run_thread.val; }
 
   // This needs to be called in derived destructors!
   void Shutdown();
@@ -180,9 +179,9 @@ private:
 
   sthread_t* m_write_thread = nullptr;
   // Whether to keep running the thread.
-  Common::Flag m_run_thread;
+  common_flag_t m_run_thread;
   // Triggered when the thread has finished ConnectInternal.
-  Common::Event m_thread_ready_event;
+  common_event_t m_thread_ready_event;
 
   retro_spsc_t m_read_reports;
   retro_spsc_t m_write_reports;
@@ -192,7 +191,7 @@ private:
   bool m_speaker_enabled_in_dolphin_config = false;
   int m_balance_board_dump_port = 0;
 
-  Config::ConfigChangedCallbackID m_config_changed_callback_id;
+  size_t m_config_changed_callback_id = COMMON_CONFIG_NO_CALLBACK;
 };
 
 class WiimoteScannerBackend
@@ -248,8 +247,8 @@ private:
   retro_atomic_ptr_t m_backends_published{};
 
   sthread_t* m_scan_thread = nullptr;
-  Common::Flag m_scan_thread_running;
-  Common::Flag m_populate_devices;
+  common_flag_t m_scan_thread_running;
+  common_flag_t m_populate_devices;
   retro_atomic_int_t m_scan_requested{};
   retro_atomic_int_t m_scan_mode{}; /* a WiimoteScanMode; 0 is DO_NOT_SCAN */
 };
@@ -264,7 +263,7 @@ bool IsBalanceBoardName(std::string_view name);
 
 bool IsNewWiimote(const std::string& identifier);
 
-bool IsKnownDeviceId(const USBUtils::DeviceInfo&);
+bool IsKnownDeviceId(const usb_device_id_t&);
 
 void HandleWiimoteSourceChange(unsigned int wiimote_number);
 

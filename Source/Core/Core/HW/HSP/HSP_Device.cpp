@@ -3,26 +3,27 @@
 
 #include "Core/HW/HSP/HSP_Device.h"
 
-#include "Common/ChunkFile.h"
+#include "Common/CommonTypes.h"
+#include "Common/PointerWrap.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/HW/HSP/HSP.h"
 
 /* The port's host (HSP_Device.h, HSP.h) */
 int hsp_host_configured_device(void)
 {
-  return static_cast<int>(Config::Get(Config::MAIN_HSP_DEVICE));
+  return config_get_int(&MAIN_HSP_DEVICE);
 }
 
 uint32_t hsp_host_aram_expansion_size(void)
 {
-  return Config::Get(Config::MAIN_ARAM_EXPANSION_SIZE);
+  return config_get_uint(&MAIN_ARAM_EXPANSION_SIZE);
 }
 
-void hsp_do_state(hsp_t* hsp, PointerWrap& p)
+void hsp_do_state(hsp_t* hsp, pointer_wrap_t* p)
 {
   const int current_type = hsp->device->type;
   int state_type = current_type;
-  p.Do(state_type);
+  POINTER_WRAP_DO(p, state_type);
 
   // If the type doesn't match, switch to the right device type
   if (state_type != current_type)
@@ -34,7 +35,7 @@ void hsp_do_state(hsp_t* hsp, PointerWrap& p)
   {
     u32 size;
     u8* const ptr = hsp_aram_expansion_memory(hsp->device, &size);
-    p.DoArray(ptr, size);
+    pointer_wrap_do(p, ptr, size);
     break;
   }
   case HSP_DEVICE_GBPLAYER:

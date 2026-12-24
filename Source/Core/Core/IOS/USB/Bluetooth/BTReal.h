@@ -10,13 +10,13 @@
 
 #include "Common/CommonTypes.h"
 
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/IOS/USB/Bluetooth/BTBase.h"
 #include "Core/IOS/USB/Bluetooth/LibUSBBluetoothAdapter.h"
 #include "Core/IOS/USB/Bluetooth/hci.h"
-#include "Core/IOS/USB/USBV0.h"
+#include "Core/IOS/USB/UsbTransfer.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace IOS::HLE
 {
@@ -35,19 +35,18 @@ typedef u8 linkkey_t[16];
 class BluetoothRealDevice final : public BluetoothBaseDevice
 {
 public:
-  BluetoothRealDevice(EmulationKernel& ios, const char* device_name);
-  ~BluetoothRealDevice() override;
+  BluetoothRealDevice(ios_kernel_t* ios, const char* device_name);
+  ~BluetoothRealDevice();
 
-  IPCReply Open(const OpenRequest& request) override;
-  IPCReply Close(u32 fd) override;
-  IPCReply IOCtlV(const IOCtlVRequest& request) override;
-  void Update() override;
+  IPCReply Open(const OpenRequest& request);
+  IPCReply Close(u32 fd);
+  IPCReply IOCtlV(const IOCtlVRequest& request);
+  void Update();
 
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p);
   void TriggerSyncButtonPressedEvent() override;
 
 private:
-  using BufferType = LibUSBBluetoothAdapter::BufferType;
 
   LibUSBBluetoothAdapter* m_lib_usb_bt_adapter = nullptr;  // owned
 
@@ -84,26 +83,29 @@ private:
   void EraseLinkKey(const bdaddr_t& bdaddr);
 
   // Endpoints provided by the emulated software.
-  // Owned, the requests waiting for an HCI event and ACL data
-  USB::V0IntrMessage* m_hci_endpoint = nullptr;
-  USB::V0BulkMessage* m_acl_endpoint = nullptr;
+  // The requests waiting for an HCI event and ACL data, and these or null when there is none
+  usb_transfer_t m_hci_transfer;
+  usb_transfer_t m_acl_transfer;
+  usb_transfer_t* m_hci_endpoint = nullptr;
+  usb_transfer_t* m_acl_endpoint = nullptr;
 
   // Used for proper Bluetooth packet timing, especially for Wii remote speaker data.
 
   void TryToFillHCIEndpoint();
   void TryToFillACLEndpoint();
 
-  [[nodiscard]] BufferType ProcessHCIEvent(BufferType buffer);
+  // Reads an HCI event and, for adapters other than the Wii's, changes it in place
+  void ProcessHCIEvent(u8* buffer, std::size_t size);
 
   void SendHCIResetCommand();
   void SendHCIDeleteLinkKeyCommand();
   bool SendHCIStoreLinkKeyCommand();
 
-  void FakeVendorCommandReply(u16 opcode, USB::V0IntrMessage& ctrl);
+  void FakeVendorCommandReply(u16 opcode, const usb_transfer_t& ctrl);
 
-  void FakeSyncButtonEvent(USB::V0IntrMessage& ctrl, const u8* payload, std::size_t size);
-  void FakeSyncButtonPressedEvent(USB::V0IntrMessage& ctrl);
-  void FakeSyncButtonHeldEvent(USB::V0IntrMessage& ctrl);
+  void FakeSyncButtonEvent(const usb_transfer_t& ctrl, const u8* payload, std::size_t size);
+  void FakeSyncButtonPressedEvent(const usb_transfer_t& ctrl);
+  void FakeSyncButtonHeldEvent(const usb_transfer_t& ctrl);
 
   void LoadLinkKeys();
   void SaveLinkKeys();
@@ -118,3 +120,9 @@ namespace IOS::HLE
 using BluetoothRealDevice = BluetoothStubDevice;
 }  // namespace IOS::HLE
 #endif
+
+namespace IOS::HLE
+{
+// The running kernel's; nullptr when there is none or Bluetooth is not passed through
+BluetoothRealDevice* GetBluetoothRealDevice();
+}  // namespace IOS::HLE

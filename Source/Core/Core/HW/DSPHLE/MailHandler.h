@@ -76,9 +76,9 @@ uint16_t dsp_mail_read_low(dsp_mail_handler_t* mh);
 #ifdef __cplusplus
 }
 
-class PointerWrap;
+struct pointer_wrap;
 /* UCodes.cpp */
-void dsp_mail_do_state(dsp_mail_handler_t* mh, PointerWrap& p);
+void dsp_mail_do_state(dsp_mail_handler_t* mh, struct pointer_wrap* p);
 #endif
 
 #endif

@@ -1,7 +1,7 @@
 /* gxgen: writes the stutter harness's synthetic corpus, FIFO logs the
  * core's FIFO player replays (.dff).
  *
- *    gxgen <out.dff> [passes]
+ *    gxgen <out.dff> [passes] [motion]
  *
  * Each frame draws two quads in one combination of the GX state that
  * decides which pipeline a draw needs, copied from the EFB to the XFB:
@@ -23,6 +23,10 @@
  * each frame decodes one. The frame's number is drawn last,
  * over the top left corner: a row of black and white 16x16 squares, bit 0
  * first, which the harness reads back to tell which frame a picture is.
+ * With "motion", each frame then draws a white band of three quads with
+ * depth updated, moved 16 EFB pixels right of the frame before's through
+ * position matrix 0 (back to the left every 16 frames), for the temporal
+ * upscaler's motion vectors (stutter --upscaler).
  *
  * C89, no dependencies: builds with any C compiler on Linux and Windows. */
 #include <stdio.h>
@@ -547,6 +551,34 @@ static void frame_number(u32 k)
    }
 }
 
+static int motion;
+
+/* the band that moves: three quads, translated through position matrix 0,
+ * then the matrix back to identity */
+static void motion_band(u32 k)
+{
+   const float tx = (float)(k % 16) * (16.0f / 320.0f);
+   u32 m[12];
+   u32 i;
+   memcpy(m, xfmem, sizeof(m));
+   m[3] = f32(tx);
+   xfw(0x0000, m, 12);
+   bpw(0x40, 1 | (7 << 1) | 0x10); /* always, updated */
+   put8(0x82);
+   be16(12);
+   for (i = 0; i < 3; i++)
+   {
+      const float x0 = -0.9f, x1 = -0.6f;
+      const float y0 = 0.5f - (float)i * 0.3f, y1 = y0 - 0.25f;
+      be32(f32(x0)); be32(f32(y0)); be32(f32(-0.5f)); be32(0xffffffffu);
+      be32(f32(x1)); be32(f32(y0)); be32(f32(-0.5f)); be32(0xffffffffu);
+      be32(f32(x1)); be32(f32(y1)); be32(f32(-0.5f)); be32(0xffffffffu);
+      be32(f32(x0)); be32(f32(y1)); be32(f32(-0.5f)); be32(0xffffffffu);
+   }
+   bpw(0x40, 0);
+   xfw(0x0000, xfmem, 12);
+}
+
 static void frame(u32 k, u32 combos)
 {
    static const u32 xf_viewport_n = 6, xf_proj_n = 7;
@@ -599,6 +631,8 @@ static void frame(u32 k, u32 combos)
    tex_copy_draw((k / 4) % TEX_COPY_CHOICES, copy_gamma[(k / 2) % COPY_CHOICES], (k / 3) & 1);
    ram_texture_draw(k);
    frame_number(k);
+   if (motion)
+      motion_band(k);
 
    /* EFB to XFB */
    for (i = 0; i < 10; i++)
@@ -656,6 +690,7 @@ int main(int argc, char **argv)
       fprintf(stderr, "usage: gxgen <out.dff> [passes]\n");
       return 2;
    }
+   motion = argc > 3 && !strcmp(argv[3], "motion");
    for (i = 0; i < 4; i++)
       combos *= radix[i];
    nframes = combos * passes;

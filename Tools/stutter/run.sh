@@ -73,8 +73,8 @@ FRAMES=${FRAMES:-$((NEW * 8))}
 # fresh frontend directories: the core's Sys data, nothing else
 fresh() {
    rm -rf "$1"
-   mkdir -p "$1/system/dolphin-emu" "$1/save"
-   cp -r "$ROOT/Data/Sys" "$1/system/dolphin-emu/Sys"
+   mkdir -p "$1/system/parallel-gx1" "$1/save"
+   cp -r "$ROOT/Data/Sys" "$1/system/parallel-gx1/Sys"
 }
 
 # run <core> <backend> <dirs> <result> [harness options]
@@ -100,7 +100,7 @@ states() {
    run "$core" "$backend" "$d" "$OUT/$tag-$backend-fill.txt" --boot 1 \
       --opt dolphin_shader_cache=enabled
    # recipes: the uid caches kept, the shader binaries and driver blobs gone
-   rm -rf "$d/system/dolphin-emu/User/Cache/Shaders"
+   rm -rf "$d/system/parallel-gx1/User/Cache/Shaders"
    find "$d" -name '*.cache' -exec rm -f {} + 2>/dev/null || true
    run "$core" "$backend" "$d" "$OUT/$tag-$backend-recipes.txt" --boot 1 \
       --opt dolphin_shader_cache=enabled

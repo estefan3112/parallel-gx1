@@ -30,7 +30,7 @@ public:
     std::memcpy(&data, &buffer[offset], sizeof(T));
 
     if constexpr (swapped)
-      data = Common::FromBigEndian(data);
+      common_swap_bytes(&data, sizeof(T));
 
     return data;
   }
@@ -47,7 +47,7 @@ public:
   DOLPHIN_FORCE_INLINE void Write(T data)
   {
     if constexpr (swapped)
-      data = Common::FromBigEndian(data);
+      common_swap_bytes(&data, sizeof(T));
 
     std::memcpy(buffer, &data, sizeof(T));
     buffer += sizeof(T);

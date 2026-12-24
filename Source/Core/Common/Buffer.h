@@ -1,85 +1,62 @@
-// Copyright 2025 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2025 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef COMMON_BUFFER_H
+#define COMMON_BUFFER_H
 
-#include <memory>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
 
-// UniqueBuffer<T> and SharedBuffer<T> are a lighter alternative to std::vector<T>.
-// The main benefit is that elements are not value-initialized like in vector.
-// That can be quite a bit of unnecessary overhead when allocating a large buffer.
+#include <boolean.h>
+#include <retro_inline.h>
 
-namespace Common
+/* Bytes owned in one malloc'd block, not cleared when made. Zeroed it is
+ * empty; it is moved by copying the struct and zeroing the source. */
+typedef struct common_buffer
 {
+   uint8_t *data;
+   size_t size;
+} common_buffer_t;
 
-namespace detail
+/* Empty, its bytes freed */
+static INLINE void common_buffer_free(common_buffer_t *buffer)
 {
-template <auto MakeFunc>
-class BufferBase final
+   free(buffer->data);
+   buffer->data = NULL;
+   buffer->size = 0;
+}
+
+/* size bytes of whatever was there, the old ones freed; false, and
+ * empty, when out of memory */
+static INLINE bool common_buffer_reset(common_buffer_t *buffer, size_t size)
 {
-public:
-  using PtrType = decltype(MakeFunc(1));
+   common_buffer_free(buffer);
+   if (!size)
+      return true;
+   buffer->data = (uint8_t*)malloc(size);
+   if (!buffer->data)
+      return false;
+   buffer->size = size;
+   return true;
+}
 
-  using value_type = PtrType::element_type;
-  using size_type = std::size_t;
+/* size bytes, the first of the old ones kept, grown or shrunk where they
+ * are when the allocator can; false, and unchanged, when out of memory */
+static INLINE bool common_buffer_resize(common_buffer_t *buffer, size_t size)
+{
+   uint8_t *data;
+   if (!size)
+   {
+      common_buffer_free(buffer);
+      return true;
+   }
+   data = (uint8_t*)realloc(buffer->data, size);
+   if (!data)
+      return false;
+   buffer->data = data;
+   buffer->size = size;
+   return true;
+}
 
-  BufferBase() {}
-  BufferBase(PtrType ptr, size_type new_size) : m_ptr{std::move(ptr)}, m_size{new_size} {}
-  explicit BufferBase(size_type new_size) : BufferBase{MakeFunc(new_size), new_size} {}
-
-  BufferBase(const BufferBase&) = default;
-  BufferBase& operator=(const BufferBase&) = default;
-
-  BufferBase(BufferBase&& other) { swap(other); }
-  BufferBase& operator=(BufferBase&& other)
-  {
-    reset();
-    swap(other);
-    return *this;
-  }
-
-  void assign(PtrType ptr, size_type new_size) { BufferBase{std::move(ptr), new_size}.swap(*this); }
-  void reset(size_type new_size = 0) { BufferBase{new_size}.swap(*this); }
-  void clear() { reset(); }
-
-  // Resize is purposely not provided as it often unnecessarily copies data about to be overwritten.
-  void resize(std::size_t) = delete;
-
-  void swap(BufferBase& other)
-  {
-    std::swap(m_ptr, other.m_ptr);
-    std::swap(m_size, other.m_size);
-  }
-
-  size_type size() const { return m_size; }
-  bool empty() const { return m_size == 0; }
-
-  value_type* get() { return m_ptr.get(); }
-  const value_type* get() const { return m_ptr.get(); }
-
-  value_type* data() { return m_ptr.get(); }
-  const value_type* data() const { return m_ptr.get(); }
-
-  value_type* begin() { return m_ptr.get(); }
-  value_type* end() { return m_ptr.get() + m_size; }
-
-  const value_type* begin() const { return m_ptr.get(); }
-  const value_type* end() const { return m_ptr.get() + m_size; }
-
-  value_type& operator[](size_type index) { return m_ptr[index]; }
-  const value_type& operator[](size_type index) const { return m_ptr[index]; }
-
-private:
-  PtrType m_ptr;
-  size_type m_size = 0;
-};
-}  // namespace detail
-
-template <typename T>
-using UniqueBuffer = detail::BufferBase<std::make_unique_for_overwrite<T[]>>;
-
-// TODO: std::make_shared_for_overwrite requires GCC 12.1+
-// template <typename T>
-// using SharedBuffer = detail::BufferBase<std::make_shared_for_overwrite<T[]>>;
-
-}  // namespace Common
+#endif

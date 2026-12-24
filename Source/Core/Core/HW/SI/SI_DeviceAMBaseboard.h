@@ -21,7 +21,7 @@ namespace SerialInterface
 class CSIDevice_AMBaseboard final : public ISIDevice
 {
 public:
-  CSIDevice_AMBaseboard(Core::System& system, SIDevices device, int device_number);
+  CSIDevice_AMBaseboard(Core::System& system, si_device_kind_t device, int device_number);
   ~CSIDevice_AMBaseboard();
 
   int RunBuffer(u8* buffer, int request_length);
@@ -30,7 +30,7 @@ public:
 
   void SendCommand(u32 command, u8 poll);
 
-  void DoState(PointerWrap&);
+  void DoState(struct pointer_wrap*);
 
 private:
   static constexpr u32 RESPONSE_SIZE = SI_BUFFER_SIZE;

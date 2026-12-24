@@ -9,11 +9,12 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <retro_miscellaneous.h>
 #include <type_traits>
 
+#include "Common/DiskCache.h"
 #include "Common/FileUtil.h"
-#include "Common/LinearDiskCache.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
 
@@ -158,7 +159,7 @@ bool ObjectCache::CreateDescriptorSetLayouts()
 {
   // The geometry shader buffer must be last in this binding set, as we don't include it
   // if geometry shaders are not supported by the device. See the decrement below.
-  static const VkDescriptorSetLayoutBinding standard_ubo_bindings[4]{
+  static const VkDescriptorSetLayoutBinding standard_ubo_bindings[5]{
       {UBO_DESCRIPTOR_SET_BINDING_PS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1,
        VK_SHADER_STAGE_FRAGMENT_BIT},
       {UBO_DESCRIPTOR_SET_BINDING_VS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1,
@@ -167,6 +168,8 @@ bool ObjectCache::CreateDescriptorSetLayouts()
        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT},
       {UBO_DESCRIPTOR_SET_BINDING_GS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1,
        VK_SHADER_STAGE_GEOMETRY_BIT},
+      {UBO_DESCRIPTOR_SET_BINDING_MV, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1,
+       VK_SHADER_STAGE_VERTEX_BIT},
   };
 
   constexpr u32 MAX_PIXEL_SAMPLER_ARRAY_SIZE = 8;
@@ -259,7 +262,13 @@ bool ObjectCache::CreateDescriptorSetLayouts()
     else
       ubo_bindings[UBO_DESCRIPTOR_SET_BINDING_GS].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
   }
-  else if (!g_backend_info.bSupportsGeometryShaders)
+  // The motion vector block is last, and only there with motion vectors (which need geometry
+  // shaders): without it, the GS block is last, and only there with geometry shaders or the
+  // vertex shaders' expansion
+  if (!g_backend_info.bSupportsMotionVectors)
+    create_infos[DESCRIPTOR_SET_LAYOUT_STANDARD_UNIFORM_BUFFERS].bindingCount--;
+  if (!g_backend_info.bSupportsMotionVectors && !g_ActiveConfig.UseVSForLinePointExpand() &&
+      !g_backend_info.bSupportsGeometryShaders)
   {
     create_infos[DESCRIPTOR_SET_LAYOUT_STANDARD_UNIFORM_BUFFERS].bindingCount--;
   }
@@ -471,24 +480,24 @@ VkSampler ObjectCache::GetSampler(const SamplerState& info)
       VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT};
 
   VkSamplerCreateInfo create_info = {
-      VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,              // VkStructureType         sType
-      nullptr,                                            // const void*             pNext
-      0,                                                  // VkSamplerCreateFlags    flags
-      filters[u32(info.tm0.mag_filter.Value())],          // VkFilter                magFilter
-      filters[u32(info.tm0.min_filter.Value())],          // VkFilter                minFilter
-      mipmap_modes[u32(info.tm0.mipmap_filter.Value())],  // VkSamplerMipmapMode mipmapMode
-      address_modes[u32(info.tm0.wrap_u.Value())],        // VkSamplerAddressMode    addressModeU
-      address_modes[u32(info.tm0.wrap_v.Value())],        // VkSamplerAddressMode    addressModeV
-      VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,              // VkSamplerAddressMode    addressModeW
-      info.tm0.lod_bias / 256.0f,                         // float                   mipLodBias
-      VK_FALSE,                                 // VkBool32                anisotropyEnable
-      0.0f,                                     // float                   maxAnisotropy
-      VK_FALSE,                                 // VkBool32                compareEnable
-      VK_COMPARE_OP_ALWAYS,                     // VkCompareOp             compareOp
-      info.tm1.min_lod / 16.0f,                 // float                   minLod
-      info.tm1.max_lod / 16.0f,                 // float                   maxLod
-      VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK,  // VkBorderColor           borderColor
-      VK_FALSE                                  // VkBool32                unnormalizedCoordinates
+      VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,      // VkStructureType         sType
+      nullptr,                                    // const void*             pNext
+      0,                                          // VkSamplerCreateFlags    flags
+      filters[u32(info.tm0.mag_filter)],          // VkFilter                magFilter
+      filters[u32(info.tm0.min_filter)],          // VkFilter                minFilter
+      mipmap_modes[u32(info.tm0.mipmap_filter)],  // VkSamplerMipmapMode mipmapMode
+      address_modes[u32(info.tm0.wrap_u)],        // VkSamplerAddressMode    addressModeU
+      address_modes[u32(info.tm0.wrap_v)],        // VkSamplerAddressMode    addressModeV
+      VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,      // VkSamplerAddressMode    addressModeW
+      info.tm0.lod_bias / 256.0f,                 // float                   mipLodBias
+      VK_FALSE,                                   // VkBool32                anisotropyEnable
+      0.0f,                                       // float                   maxAnisotropy
+      VK_FALSE,                                   // VkBool32                compareEnable
+      VK_COMPARE_OP_ALWAYS,                       // VkCompareOp             compareOp
+      info.tm1.min_lod / 16.0f,                   // float                   minLod
+      info.tm1.max_lod / 16.0f,                   // float                   maxLod
+      VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK,    // VkBorderColor           borderColor
+      VK_FALSE                                    // VkBool32                unnormalizedCoordinates
   };
 
   // Can we use anisotropic filtering with this sampler?
@@ -522,14 +531,16 @@ VkSampler ObjectCache::GetSampler(const SamplerState& info)
 }
 
 VkRenderPass ObjectCache::GetRenderPass(VkFormat color_format, VkFormat depth_format,
-                                        u32 multisamples, VkAttachmentLoadOp load_op)
+                                        u32 multisamples, VkAttachmentLoadOp load_op,
+                                        VkFormat mv_format)
 {
   u32 i;
   for (i = 0; i < m_num_render_passes; i++)
   {
     const RenderPassSlot* const slot = &m_render_passes[i];
     if (slot->color_format == color_format && slot->depth_format == depth_format &&
-        slot->multisamples == multisamples && slot->load_op == load_op)
+        slot->mv_format == mv_format && slot->multisamples == multisamples &&
+        slot->load_op == load_op)
     {
       return slot->pass;
     }
@@ -540,17 +551,18 @@ VkRenderPass ObjectCache::GetRenderPass(VkFormat color_format, VkFormat depth_fo
     return VK_NULL_HANDLE;
   }
 
-  /* the colour attachment, then depth: as the framebuffer lists their views */
-  VkAttachmentDescription attachments[2];
-  VkAttachmentReference color_reference;
+  /* the colour attachment, then depth, then the motion vectors: as the
+   * framebuffer lists their views; the subpass writes colour then motion */
+  VkAttachmentDescription attachments[3];
+  VkAttachmentReference color_reference[2];
   VkAttachmentReference depth_reference;
   u32 num_attachments = 0;
   const bool has_color = color_format != VK_FORMAT_UNDEFINED;
   const bool has_depth = depth_format != VK_FORMAT_UNDEFINED;
   if (has_color)
   {
-    color_reference.attachment = num_attachments;
-    color_reference.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    color_reference[0].attachment = num_attachments;
+    color_reference[0].layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     attachments[num_attachments++] = {
         0, color_format, static_cast<VkSampleCountFlagBits>(multisamples), load_op,
         VK_ATTACHMENT_STORE_OP_STORE, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
@@ -567,17 +579,27 @@ VkRenderPass ObjectCache::GetRenderPass(VkFormat color_format, VkFormat depth_fo
         VK_ATTACHMENT_STORE_OP_DONT_CARE, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
         VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
   }
+  const bool has_mv = has_color && mv_format != VK_FORMAT_UNDEFINED;
+  if (has_mv)
+  {
+    color_reference[1].attachment = num_attachments;
+    color_reference[1].layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    attachments[num_attachments++] = {0,
+                                      mv_format,
+                                      static_cast<VkSampleCountFlagBits>(multisamples),
+                                      load_op,
+                                      VK_ATTACHMENT_STORE_OP_STORE,
+                                      VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+                                      VK_ATTACHMENT_STORE_OP_DONT_CARE,
+                                      VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                      VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+  }
 
-  VkSubpassDescription subpass = {0,
-                                  VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                  0,
-                                  nullptr,
-                                  has_color ? 1u : 0u,
-                                  has_color ? &color_reference : nullptr,
-                                  nullptr,
-                                  has_depth ? &depth_reference : nullptr,
-                                  0,
-                                  nullptr};
+  VkSubpassDescription subpass = {
+      0,       VK_PIPELINE_BIND_POINT_GRAPHICS,        0,
+      nullptr, has_color ? (has_mv ? 2u : 1u) : 0u,    has_color ? color_reference : nullptr,
+      nullptr, has_depth ? &depth_reference : nullptr, 0,
+      nullptr};
   VkRenderPassCreateInfo pass_info = {VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
                                       nullptr,
                                       0,
@@ -599,6 +621,7 @@ VkRenderPass ObjectCache::GetRenderPass(VkFormat color_format, VkFormat depth_fo
   RenderPassSlot* const slot = &m_render_passes[m_num_render_passes++];
   slot->color_format = color_format;
   slot->depth_format = depth_format;
+  slot->mv_format = mv_format;
   slot->multisamples = multisamples;
   slot->load_op = load_op;
   slot->pass = pass;
@@ -643,7 +666,11 @@ bool ObjectCache::LoadPipelineCache()
   struct Reader final
   {
     explicit Reader(ObjectCache* cache_) : cache(cache_) {}
-    void Read(const u32& key, const u8* value, u32 value_size)
+    static void Read(void* user, const void*, const u8* value, u32 value_size)
+    {
+      static_cast<Reader*>(user)->Load(value, value_size);
+    }
+    void Load(const u8* value, u32 value_size)
     {
       if (++count != 1 || !value_size)
         return;
@@ -674,8 +701,10 @@ bool ObjectCache::LoadPipelineCache()
 
   Reader reader(this);
   {
-    Common::LinearDiskCache<u32, u8> disk_cache;
-    disk_cache.OpenAndRead(m_pipeline_cache_filename, reader);
+    disk_cache_t disk_cache;
+    disk_cache_init(&disk_cache, sizeof(u32));
+    disk_cache_open(&disk_cache, m_pipeline_cache_filename.c_str(), Reader::Read, &reader);
+    disk_cache_free(&disk_cache);
   }
 
   if (reader.invalid)
@@ -779,19 +808,21 @@ void ObjectCache::SavePipelineCache()
 
   // A single key of 1 with the whole pipeline cache, which the driver writes where the store
   // keeps it: written only when it changed.
-  using Store = Common::LinearDiskCache<u32, u8>;
-  u8* const store = static_cast<u8*>(std::malloc(Store::SingleSize(static_cast<u32>(data_size))));
+  const u32 key = 1;
+  u8* const store = static_cast<u8*>(
+      std::malloc(disk_cache_single_size(sizeof(key), static_cast<u32>(data_size))));
   if (!store)
     return;
   res = vkGetPipelineCacheData(g_vulkan_context->GetDevice(), m_pipeline_cache, &data_size,
-                               Store::SingleValue(store));
+                               disk_cache_single_value(store, sizeof(key)));
   if (res != VK_SUCCESS)
   {
     LOG_VULKAN_ERROR(res, "vkGetPipelineCacheData failed: ");
     std::free(store);
     return;
   }
-  Store::WriteSingle(m_pipeline_cache_filename, 1, store, static_cast<u32>(data_size));
+  disk_cache_write_single(m_pipeline_cache_filename.c_str(), &key, sizeof(key), store,
+                          static_cast<u32>(data_size));
   std::free(store);
 }
 

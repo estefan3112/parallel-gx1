@@ -1,151 +1,88 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_CONFIG_MANAGER_H
+#define CORE_CONFIG_MANAGER_H
 
-#include <string>
-#include <string_view>
-#include <vector>
+#include <stddef.h>
+#include <stdint.h>
 
-#include <retro_atomic.h>
+#include <boolean.h>
+#include <retro_common_api.h>
 
 #include "Common/Quiesce.h"
-#include "Common/CommonTypes.h"
+#include "DiscIO/Enums.h"
+
+RETRO_BEGIN_DECLS
 
 struct ini_data;
 
-namespace Core
+/* A game's ID is 6 characters, 16 for some Wii titles, or an executable's file name */
+#define CORE_GAME_ID_SIZE 264
+/* Two of them and what is between */
+#define CORE_TEXTURE_ID_SIZE (CORE_GAME_ID_SIZE * 2)
+/* The ID when there is no game */
+#define CORE_NO_GAME_ID "00000000"
+
+/* How the emulator is to run, set by the thread that boots a game */
+typedef struct core_config
 {
-class System;
-}  // namespace Core
+   bool boot_to_pause;
+   bool jit_no_block_cache;
+   bool jit_no_block_linking;
+   /* For the hack in IOS/ES/Views.cpp */
+   bool disc_booted_from_game_list;
+   disc_region_t region;
+   char *boot_rom_path; /* owned; NULL before the first boot */
+   /* What the running title's symbol map is called; empty for an executable */
+   char symbol_map_id[CORE_GAME_ID_SIZE];
+} core_config_t;
 
-namespace DiscIO
+extern core_config_t g_core_config;
+
+/* Loads the settings, and saves them. The settings' store is there around both. */
+void core_config_init(void);
+void core_config_shutdown(void);
+
+/* The running game: written by the emulation thread at boot and when the title changes, and read
+ * from any thread. It is replaced whole, so a reader sees one version. */
+typedef struct core_game
 {
-enum class Language;
-enum class Platform;
-enum class Region;
-struct Partition;
-class Volume;
-}  // namespace DiscIO
+   quiesce_node_t node; /* first: what frees it casts it back */
+   uint64_t title_id;
+   uint32_t simulated_memory_size; /* what the game's header asks for */
+   uint16_t revision;
+   char id[CORE_GAME_ID_SIZE];
+   char elf_dol_id[CORE_GAME_ID_SIZE]; /* the executable's that started it, or empty */
+   char gametdb_id[24];
+} core_game_t;
 
-namespace IOS::ES
-{
-class TMDReader;
-}  // namespace IOS::ES
+/* The game, lent until the matching exit. Never NULL. */
+const core_game_t *core_game_enter(void);
+void core_game_exit(void);
 
-struct BootParameters;
+void core_game_set(const char *id, const char *gametdb_id, uint64_t title_id, uint16_t revision,
+      uint32_t simulated_memory_size);
+void core_game_set_elf_dol_id(const char *id);
+void core_game_reset(void);
 
-static constexpr std::string_view DEFAULT_GAME_ID = "00000000";
+/* These of the running game, for one thing at a time */
 
-struct SConfig
-{
-  // Settings
-  bool bBootToPause = false;
+/* Its ID into out, cut to size */
+void core_config_game_id(char *out, size_t size);
+uint64_t core_config_title_id(void);
+uint32_t core_config_simulated_memory_size(void);
+/* The IDs textures are looked up under, most preferred first, each cut to size: 1 or 2 */
+unsigned core_config_texture_game_ids(char *first, char *second, size_t size);
+/* Its INI files read into ini, on top of what it holds: the defaults the core comes with, the
+ * user's, or the one and then the other */
+void core_config_load_default_ini(struct ini_data *ini);
+void core_config_load_user_ini(struct ini_data *ini);
+void core_config_load_game_ini(struct ini_data *ini);
 
-  bool bJITNoBlockCache = false;
-  bool bJITNoBlockLinking = false;
+/* The language set for that console, as a game of the region can have it */
+disc_language_t core_config_language(bool wii, disc_region_t region);
 
+RETRO_END_DECLS
 
-  DiscIO::Region m_region;
-
-  // files
-  std::string m_strBootROM;
-  std::string m_strSRAM;
-  std::string m_debugger_game_id;
-
-  // TODO: remove this as soon as the ticket view hack in IOS/ES/Views is dropped.
-  bool m_disc_booted_from_game_list = false;
-
-  const std::string GetGameID() const;
-  const std::string GetGameTDBID() const;
-
-  // Returns a preference ordered list of ids to try for texture loading.
-  // If launched via elf/dol, returns {elfdolid-gameid, gameid}. Otherwise returns {gameid}.
-  const std::vector<std::string> GetGameIDsForTextures() const;
-
-  // Returns the single most-preferred id from GetGameIDsForTextures(); see that function for
-  // the full priority order.
-  const std::string GetGameIDForTextures() const;
-
-  u64 GetTitleID() const;
-  u16 GetRevision() const;
-  u32 GetSimulatedMemorySize() const;
-  void ResetRunningGameMetadata();
-  void SetRunningGameMetadata(const DiscIO::Volume& volume, const DiscIO::Partition& partition);
-  void SetRunningGameMetadata(const IOS::ES::TMDReader& tmd, DiscIO::Platform platform);
-  void SetRunningGameMetadata(const std::string& game_id);
-
-  void SetElfDolID(const std::string& game_id);
-
-  // Triggered when Dolphin loads a title directly
-  // Reloads title-specific map files, patches, etc.
-  static void OnTitleDirectlyBooted();
-
-  // Direct title change from ES (Wii system)
-  // Wii titles will still hit OnTitleDirectlyBooted
-  // but GC titles will never see this call
-  static void OnESTitleChanged();
-
-  void LoadDefaults();
-  static std::string MakeGameID(std::string_view file_name);
-  bool SetPathsAndGameMetadata(Core::System& system, const BootParameters& boot);
-  DiscIO::Language GetCurrentLanguage(bool wii) const;
-  DiscIO::Language GetLanguageAdjustedForRegion(bool wii, DiscIO::Region region) const;
-
-  // The game's INI files read into ini, which the caller has made with ini_data_init and
-  // frees: the defaults, the user's, or the defaults and then the user's over them
-  void LoadDefaultGameIni(ini_data* ini) const;
-  void LoadLocalGameIni(ini_data* ini) const;
-  void LoadGameIni(ini_data* ini) const;
-
-  SConfig(const SConfig&) = delete;
-  SConfig& operator=(const SConfig&) = delete;
-  SConfig(SConfig&&) = delete;
-  SConfig& operator=(SConfig&&) = delete;
-
-  // Save settings
-  void SaveSettings();
-
-  // Load settings
-  void LoadSettings();
-
-  // Return the permanent and somewhat globally used instance of this struct
-  static SConfig& GetInstance() { return (*m_Instance); }
-  static void Init();
-  static void Shutdown();
-
-private:
-  SConfig();
-  ~SConfig();
-
-  static void ReloadTextures(Core::System& system);
-
-  void SetRunningGameMetadata(const std::string& game_id, const std::string& gametdb_id,
-                              u64 title_id, u16 revision, DiscIO::Region region,
-                              u32 simulated_memory_size);
-
-  static SConfig* m_Instance;
-
-  // The running game's identity: written by the emulation thread at boot and on a title
-  // change, read from any thread. Published whole, each getter copies from one version.
-  struct Metadata
-  {
-    quiesce_node_t node;  // first: the free callback casts it back
-    std::string game_id;
-    std::string game_id_elf_dol;
-    std::string gametdb_id;
-    u64 title_id = 0;
-    u16 revision = 0;
-    // Memory size requested by game's header.
-    u32 simulated_memory_size = 0;
-  };
-  static void FreeMetadata(quiesce_node_t* node);
-  // A copy of the current metadata.
-  Metadata ReadMetadata() const;
-  // Swaps in edit's result, made from a copy of the current metadata. Emulation thread.
-  template <typename Edit>
-  void EditMetadata(Edit&& edit);
-
-  mutable quiesce_t m_metadata_quiesce{};
-  retro_atomic_ptr_t m_metadata{};
-};
+#endif

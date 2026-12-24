@@ -12,6 +12,7 @@
 
 #include <Metal/Metal.h>
 #include <QuartzCore/QuartzCore.h>
+#include <type_traits>
 
 #include "Common/Common.h"
 #include "Common/Logging/Log.h"
@@ -30,7 +31,7 @@
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
 
-std::string Metal::VideoBackend::GetConfigName() const
+const char* Metal::VideoBackend::GetConfigName() const
 {
   return CONFIG_NAME;
 }

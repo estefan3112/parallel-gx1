@@ -3,7 +3,7 @@
 
 #pragma once
 
-class GLContext;
+#include "Common/GL/GLContext.h"
 
 namespace OGL
 {
@@ -86,7 +86,7 @@ struct VideoConfig
 };
 
 void InitDriverInfo();
-bool PopulateConfig(GLContext* main_gl_context);
+bool PopulateConfig(const gl_context_t* main_gl_context);
 
 extern VideoConfig g_ogl_config;
 

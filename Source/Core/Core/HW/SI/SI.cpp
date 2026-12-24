@@ -11,12 +11,11 @@
 #include "Common/StringUtil.h"
 #endif
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 #include "Core/Config/MainSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/MMIO.h"
 #include "Core/HW/ProcessorInterface.h"
@@ -28,8 +27,6 @@
 
 using SerialInterface::DataResponse;
 using SerialInterface::ISIDevice;
-using SerialInterface::SIDevices;
-using SerialInterface::SIDEVICE_NONE;
 
 /* the registers, from the interface's base */
 enum
@@ -197,7 +194,7 @@ static void si_transfer_pending_callback(Core::System& system, u64 user_data, s6
 }
 
 /* The new device made, then the old one gone */
-static void si_set_device(serial_interface_t* si, SIDevices device, int device_number)
+static void si_set_device(serial_interface_t* si, si_device_kind_t device, int device_number)
 {
   ISIDevice* const new_device =
       SerialInterface::SIDevice_Create(*si->system, device, device_number);
@@ -205,19 +202,19 @@ static void si_set_device(serial_interface_t* si, SIDevices device, int device_n
   si->channel[device_number].device = new_device;
 }
 
-void si_do_state(serial_interface_t* si, PointerWrap& p)
+void si_do_state(serial_interface_t* si, pointer_wrap_t* p)
 {
   int i;
   for (i = 0; i < SI_MAX_CHANNELS; i++)
   {
-    SIDevices type;
-    p.Do(si->channel[i].in_hi);
-    p.Do(si->channel[i].in_lo);
-    p.Do(si->channel[i].out);
-    p.Do(si->channel[i].has_recent_device_unplug);
+    si_device_kind_t type;
+    POINTER_WRAP_DO(p, si->channel[i].in_hi);
+    POINTER_WRAP_DO(p, si->channel[i].in_lo);
+    POINTER_WRAP_DO(p, si->channel[i].out);
+    pointer_wrap_do_bool(p, &si->channel[i].has_recent_device_unplug);
 
     type = si->channel[i].device->GetDeviceType();
-    p.Do(type);
+    POINTER_WRAP_DO(p, type);
 
     if (type != si->channel[i].device->GetDeviceType())
       si_set_device(si, type, i);
@@ -225,11 +222,11 @@ void si_do_state(serial_interface_t* si, PointerWrap& p)
     si->channel[i].device->DoState(p);
   }
 
-  p.Do(si->poll);
-  p.Do(si->com_csr);
-  p.Do(si->status_reg);
-  p.Do(si->exi_clock_count);
-  p.Do(si->si_buffer);
+  POINTER_WRAP_DO(p, si->poll);
+  POINTER_WRAP_DO(p, si->com_csr);
+  POINTER_WRAP_DO(p, si->status_reg);
+  POINTER_WRAP_DO(p, si->exi_clock_count);
+  POINTER_WRAP_DO(p, si->si_buffer);
 }
 
 /* each channel's device's own event */
@@ -298,7 +295,7 @@ void si_init(serial_interface_t* si)
     si->channel[i].in_lo = 0;
     si->channel[i].has_recent_device_unplug = false;
 
-    si_set_device(si, Config::Get(Config::GetInfoForSIDevice(i)), i);
+    si_set_device(si, static_cast<si_device_kind_t>(config_get_int(&MAIN_SI_DEVICE[i])), i);
   }
 
   si->poll = 492u << SI_POLL_X_SHIFT;
@@ -325,12 +322,12 @@ static u32 si_buffer_read32(Core::System* system, uintptr_t ctx, u32 addr)
 {
   u32 val;
   memcpy(&val, &system->GetSerialInterface().si_buffer[ctx], sizeof(val));
-  return Common::swap32(val);
+  return common_swap32(val);
 }
 
 static void si_buffer_write32(Core::System* system, uintptr_t ctx, u32 addr, u32 val)
 {
-  val = Common::swap32(val);
+  val = common_swap32(val);
   memcpy(&system->GetSerialInterface().si_buffer[ctx], &val, sizeof(val));
 }
 
@@ -338,12 +335,12 @@ static u16 si_buffer_read16(Core::System* system, uintptr_t ctx, u32 addr)
 {
   u16 val;
   memcpy(&val, &system->GetSerialInterface().si_buffer[ctx], sizeof(val));
-  return Common::swap16(val);
+  return common_swap16(val);
 }
 
 static void si_buffer_write16(Core::System* system, uintptr_t ctx, u32 addr, u16 val)
 {
-  val = Common::swap16(val);
+  val = common_swap16(val);
   memcpy(&system->GetSerialInterface().si_buffer[ctx], &val, sizeof(val));
 }
 
@@ -458,7 +455,8 @@ void si_register_mmio(serial_interface_t* si, mmio_mapping_t* mmio, u32 base)
                   mmio_direct_write32(&si->exi_clock_count, 0xFFFFFFFF));
 }
 
-static void si_change_device_deterministic(serial_interface_t* si, SIDevices device, int channel)
+static void si_change_device_deterministic(serial_interface_t* si, si_device_kind_t device,
+                                           int channel)
 {
   if (channel < 0 || channel >= SI_MAX_CHANNELS)
     return;
@@ -495,8 +493,9 @@ void si_update_devices(serial_interface_t* si)
   // Check for device change requests:
   for (i = 0; i != SI_MAX_CHANNELS; ++i)
   {
-    const SIDevices current_type = si_device_type(si, i);
-    const SIDevices desired_type = Config::Get(Config::GetInfoForSIDevice(i));
+    const si_device_kind_t current_type = si_device_type(si, i);
+    const si_device_kind_t desired_type =
+        static_cast<si_device_kind_t>(config_get_int(&MAIN_SI_DEVICE[i]));
 
     if (current_type != desired_type)
       si_change_device_deterministic(si, desired_type, i);
@@ -504,7 +503,7 @@ void si_update_devices(serial_interface_t* si)
 
   // Update inputs at the rate of SI
   // Typically 120hz but is variable
-  g_controller_interface.UpdateInput();
+  ciface_update_input();
 
   // Update channels and set the status bit if there's new data
   for (i = 0; i != SI_MAX_CHANNELS; ++i)
@@ -532,7 +531,7 @@ void si_update_devices(serial_interface_t* si)
   si_update_interrupts(si);
 }
 
-SIDevices si_device_type(const serial_interface_t* si, int channel)
+si_device_kind_t si_device_type(const serial_interface_t* si, int channel)
 {
   if (channel < 0 || channel >= SI_MAX_CHANNELS || !si->channel[channel].device)
     return SIDEVICE_NONE;

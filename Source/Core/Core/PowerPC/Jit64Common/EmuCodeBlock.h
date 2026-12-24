@@ -3,8 +3,7 @@
 
 #pragma once
 
-
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CodePtrMap.h"
 #include "Common/CommonTypes.h"
 #include "Common/x64Emitter.h"
@@ -73,7 +72,7 @@ public:
   x64_fixup_branch_t BATAddressLookup(X64Reg addr, X64Reg tmp, const void* bat_table);
 
   x64_fixup_branch_t CheckIfSafeAddress(const x64_oparg_t& reg_value, X64Reg reg_addr,
-                                        BitSet32 registers_in_use);
+                                        u32 registers_in_use);
   // these return the address of the MOV, for backpatching
   void UnsafeWriteRegToReg(x64_oparg_t reg_value, X64Reg reg_addr, int accessSize, s32 offset = 0,
                            bool swap = true, x64_mov_info_t* info = nullptr);
@@ -85,7 +84,7 @@ public:
 
   // Generate a load/write from the MMIO handler for a given address. Only
   // call for known addresses in MMIO range (mmio_is_address).
-  void MMIOLoadToReg(mmio_mapping_t* mmio, X64Reg reg_value, BitSet32 registers_in_use, u32 address,
+  void MMIOLoadToReg(mmio_mapping_t* mmio, X64Reg reg_value, u32 registers_in_use, u32 address,
                      int access_size, bool sign_extend);
 
   enum SafeLoadStoreFlags
@@ -103,17 +102,17 @@ public:
   };
 
   void SafeLoadToReg(X64Reg reg_value, const x64_oparg_t& opAddress, int accessSize, s32 offset,
-                     BitSet32 registersInUse, bool signExtend, int flags = 0);
-  void SafeLoadToRegImmediate(X64Reg reg_value, u32 address, int accessSize,
-                              BitSet32 registersInUse, bool signExtend);
+                     u32 registersInUse, bool signExtend, int flags = 0);
+  void SafeLoadToRegImmediate(X64Reg reg_value, u32 address, int accessSize, u32 registersInUse,
+                              bool signExtend);
 
   // Clobbers RSCRATCH or reg_addr depending on the relevant flag.  Preserves
   // reg_value if the load fails and js.memcheck is enabled.
   // Works with immediate inputs and simple registers only.
   void SafeWriteRegToReg(x64_oparg_t reg_value, X64Reg reg_addr, int accessSize, s32 offset,
-                         BitSet32 registersInUse, int flags = 0);
+                         u32 registersInUse, int flags = 0);
   void SafeWriteRegToReg(X64Reg reg_value, X64Reg reg_addr, int accessSize, s32 offset,
-                         BitSet32 registersInUse, int flags = 0);
+                         u32 registersInUse, int flags = 0);
 
   // applies to safe and unsafe WriteRegToReg
   bool WriteClobbersRegValue(int accessSize, bool swap);
@@ -121,7 +120,7 @@ public:
   // returns true if an exception could have been caused
   // update: the instruction binds a register after the store, which a fault handled in a
   // trampoline would jump over, so its store is no fastmem one
-  bool WriteToConstAddress(int accessSize, x64_oparg_t arg, u32 address, BitSet32 registersInUse,
+  bool WriteToConstAddress(int accessSize, x64_oparg_t arg, u32 address, u32 registersInUse,
                            bool update);
   void WriteToConstRamAddress(int accessSize, x64_oparg_t arg, u32 address, bool swap = true);
 

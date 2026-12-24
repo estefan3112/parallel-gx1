@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstring>
 #include <string>
 #ifdef __MINGW32__
 #include <windows.h>
@@ -10,7 +11,6 @@
 #endif
 
 #include "Common/CommonTypes.h"
-#include "Common/HookableEvent.h"
 
 namespace UICommon
 {

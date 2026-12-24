@@ -31,6 +31,7 @@
 #include "Core/HW/WiimoteReal/IOhidapi.h"
 #include "Core/System.h"
 
+#include "Core/HW/WiimoteReal/WiimoteRealC.h"
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
 
 namespace WiimoteReal
@@ -236,8 +237,7 @@ static void PutInSlotOnCPU(void* context)
 // Attempt to fill a real wiimote slot from the pool. Manager only.
 static void TryToFillWiimoteSlot(u32 index)
 {
-  if (GetWiimote(index) ||
-      Config::Get(Config::GetInfoForWiimoteSource(index)) != WiimoteSource::Real)
+  if (GetWiimote(index) || config_get_int(&WIIMOTE_SOURCES[index]) != WIIMOTE_SOURCE_REAL)
   {
     return;
   }
@@ -254,6 +254,15 @@ void PopulateDevices()
   // There is a very small chance of deadlocks if we didn't do it in another thread
   s_wiimote_scanner.PopulateDevices();
 }
+}  // namespace WiimoteReal
+
+void wiimote_real_populate_devices(void)
+{
+  WiimoteReal::PopulateDevices();
+}
+
+namespace WiimoteReal
+{
 
 // Attempts to fill enabled real wiimote slots. Manager only.
 static void ProcessWiimotePool()
@@ -298,15 +307,17 @@ Wiimote::Wiimote()
   retro_spsc_init(&m_read_reports, REPORT_RING_RECORDS * sizeof(ReadRecord));
   retro_spsc_init(&m_write_reports, REPORT_RING_RECORDS * sizeof(WriteRecord));
   retro_eventcount_init(&m_write_event);
-  m_config_changed_callback_id = Config::AddConfigChangedCallback(
+  common_event_init(&m_thread_ready_event);
+  m_config_changed_callback_id = common_config_add_callback(
       [](void* user) { static_cast<Wiimote*>(user)->RefreshConfig(); }, this);
   RefreshConfig();
 }
 
 Wiimote::~Wiimote()
 {
-  Config::RemoveConfigChangedCallback(m_config_changed_callback_id);
+  common_config_remove_callback(m_config_changed_callback_id);
   retro_eventcount_free(&m_write_event);
+  common_event_free(&m_thread_ready_event);
   retro_spsc_free(&m_write_reports);
   retro_spsc_free(&m_read_reports);
 }
@@ -579,10 +590,10 @@ bool Wiimote::IsBalanceBoard()
     case InputReportID::ReadDataReply:
     {
       const auto* reply = reinterpret_cast<InputReportReadDataReply*>(&buf[2]);
-      if (Common::swap16(reply->address) != 0x00fe)
+      if (common_swap16(reply->address) != 0x00fe)
       {
         ERROR_LOG(WIIMOTE, "IsBalanceBoard(): Received unexpected data reply for address %X",
-                  (unsigned)Common::swap16(reply->address));
+                  (unsigned)common_swap16(reply->address));
         return false;
       }
       // A Balance Board ext can be identified by checking for 0x0402.
@@ -665,7 +676,7 @@ void Wiimote::Update(const WiimoteEmu::DesiredWiimoteState& target_state)
   // Unfortunately this breaks detection of motion gestures in some games.
   // e.g. Sonic and the Secret Rings, Jett Rocket
   const bool repeat_reports_to_maintain_200hz =
-      Config::Get(Config::MAIN_REAL_WII_REMOTE_REPEAT_REPORTS);
+      config_get_bool(&MAIN_REAL_WII_REMOTE_REPEAT_REPORTS);
 
   const Report& rpt = ProcessReadQueue(repeat_reports_to_maintain_200hz);
 
@@ -734,7 +745,7 @@ static unsigned int CalculateWantedWiimotes()
   unsigned int wanted_wiimotes = 0;
   for (int i = 0; i < MAX_WIIMOTES; ++i)
   {
-    if (Config::Get(Config::GetInfoForWiimoteSource(i)) == WiimoteSource::Real && !GetWiimote(i))
+    if (config_get_int(&WIIMOTE_SOURCES[i]) == WIIMOTE_SOURCE_REAL && !GetWiimote(i))
       ++wanted_wiimotes;
   }
   return wanted_wiimotes;
@@ -743,7 +754,7 @@ static unsigned int CalculateWantedWiimotes()
 static unsigned int CalculateWantedBB()
 {
   unsigned int wanted_bb = 0;
-  if (Config::Get(Config::WIIMOTE_BB_SOURCE) == WiimoteSource::Real &&
+  if (config_get_int(&WIIMOTE_SOURCES[WIIMOTE_BALANCE_BOARD]) == WIIMOTE_SOURCE_REAL &&
       !GetWiimote(WIIMOTE_BALANCE_BOARD))
   {
     ++wanted_bb;
@@ -753,15 +764,16 @@ static unsigned int CalculateWantedBB()
 
 void WiimoteScanner::StartThread()
 {
-  if (m_scan_thread_running.IsSet())
+  if (common_flag_is_set(&m_scan_thread_running))
     return;
-  m_scan_thread_running.Set();
-  m_scan_thread = sthread_create(Common::ThreadEntry<&WiimoteScanner::ThreadFunc>, this);
+  common_flag_set(&m_scan_thread_running, true);
+  m_scan_thread =
+      sthread_create([](void* self) { static_cast<WiimoteScanner*>(self)->ThreadFunc(); }, this);
 }
 
 void WiimoteScanner::StopThread()
 {
-  if (m_scan_thread_running.IsSet())
+  if (common_flag_is_set(&m_scan_thread_running))
   {
     SetScanMode(WiimoteScanMode::DO_NOT_SCAN);
 
@@ -774,7 +786,7 @@ void WiimoteScanner::StopThread()
         backends->backends[i]->RequestStopSearching();
     }
 
-    m_scan_thread_running.Clear();
+    common_flag_set(&m_scan_thread_running, false);
     frame_clock_wake_all();
     common_join_thread(&m_scan_thread);
   }
@@ -821,11 +833,11 @@ static void RunManagerCommand(ManagerCommand& command)
       AddWiimoteToPoolNow(removed_wiimote);
     else
       delete removed_wiimote;
-    g_controller_interface.PlatformPopulateDevices(ProcessWiimotePool);
+    ciface_platform_populate_devices(ProcessWiimotePool);
     break;
   }
   case ManagerCommand::Kind::ProcessPool:
-    g_controller_interface.PlatformPopulateDevices(ProcessWiimotePool);
+    ciface_platform_populate_devices(ProcessWiimotePool);
     break;
   case ManagerCommand::Kind::EmuStop:
   case ManagerCommand::Kind::EmuResume:
@@ -872,7 +884,7 @@ void WiimoteScanner::PoolThreadFunc()
   constexpr u64 TICK_FRAMES = 15;
   u64 next_tick = frame_clock_now();
 
-  while (m_scan_thread_running.IsSet())
+  while (common_flag_is_set(&m_scan_thread_running))
   {
     RunManagerCommands();
 
@@ -880,7 +892,7 @@ void WiimoteScanner::PoolThreadFunc()
     {
       // Wait for the next tick or a command, whichever comes first.
       const int key = frame_clock_prepare_wait();
-      if (!mpsc_stack_empty(&s_manager_commands) || !m_scan_thread_running.IsSet() ||
+      if (!mpsc_stack_empty(&s_manager_commands) || !common_flag_is_set(&m_scan_thread_running) ||
           frame_clock_now() >= next_tick)
       {
         frame_clock_cancel_wait();
@@ -960,8 +972,8 @@ void WiimoteScanner::ThreadFunc()
   return;
 #endif
   retro_atomic_store_release_int(&s_manager_running, 1);
-  sthread_t* pool_thread =
-      sthread_create(Common::ThreadEntry<&WiimoteScanner::PoolThreadFunc>, this);
+  sthread_t* pool_thread = sthread_create(
+      [](void* self) { static_cast<WiimoteScanner*>(self)->PoolThreadFunc(); }, this);
 
   common_set_current_thread_name("Wiimote Scanning Thread");
 
@@ -983,13 +995,13 @@ void WiimoteScanner::ThreadFunc()
 
   // About half a second of frontend frames between looks for remotes.
   constexpr u64 SCAN_FRAMES = 30;
-  while (m_scan_thread_running.IsSet())
+  while (common_flag_is_set(&m_scan_thread_running))
   {
     const u64 next_scan = frame_clock_now() + SCAN_FRAMES;
     for (;;)
     {
       const int key = frame_clock_prepare_wait();
-      if (!m_scan_thread_running.IsSet() || frame_clock_now() >= next_scan ||
+      if (!common_flag_is_set(&m_scan_thread_running) || frame_clock_now() >= next_scan ||
           retro_atomic_exchange_int(&m_scan_requested, 0))
       {
         frame_clock_cancel_wait();
@@ -997,7 +1009,7 @@ void WiimoteScanner::ThreadFunc()
       }
       frame_clock_commit_wait(key);
     }
-    if (!m_scan_thread_running.IsSet())
+    if (!common_flag_is_set(&m_scan_thread_running))
       break;
 
     // Currently does nothing. To be removed.
@@ -1007,8 +1019,7 @@ void WiimoteScanner::ThreadFunc()
     auto& system = Core::System::GetInstance();
     // We don't want any remotes in passthrough mode or running in GC mode.
     const bool core_running = Core::GetState(system) != Core::State::Uninitialized;
-    if (Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_ENABLED) ||
-        (core_running && !system.IsWii()))
+    if (config_get_bool(&MAIN_BLUETOOTH_PASSTHROUGH_ENABLED) || (core_running && !system.IsWii()))
     {
       continue;
     }
@@ -1065,11 +1076,12 @@ void Wiimote::StartThread()
   if (m_write_thread)
     return;
 
-  m_run_thread.Set();
+  common_flag_set(&m_run_thread, true);
   // Note that the write thread starts the read thread.
-  m_write_thread = sthread_create(Common::ThreadEntry<&Wiimote::WriteThreadFunc>, this);
+  m_write_thread =
+      sthread_create([](void* self) { static_cast<Wiimote*>(self)->WriteThreadFunc(); }, this);
 
-  m_thread_ready_event.Wait();
+  common_event_wait(&m_thread_ready_event);
 }
 
 void Wiimote::StopThread()
@@ -1077,7 +1089,7 @@ void Wiimote::StopThread()
   if (!m_write_thread)
     return;
 
-  m_run_thread.Clear();
+  common_flag_set(&m_run_thread, false);
   retro_eventcount_notify(&m_write_event);
 
   // Note that the write thread stops the read thread.
@@ -1088,12 +1100,12 @@ void Wiimote::ReadThreadFunc()
 {
   common_set_current_thread_name("Wiimote Read Thread");
 
-  while (m_run_thread.IsSet())
+  while (common_flag_is_set(&m_run_thread))
   {
     if (!Read())
     {
       WARN_LOG(WIIMOTE, "Wiimote::Read failed on Wiimote %d.", m_index + 1);
-      m_run_thread.Clear();
+      common_flag_set(&m_run_thread, false);
       retro_eventcount_notify(&m_write_event);
       break;
     }
@@ -1109,18 +1121,19 @@ void Wiimote::WriteThreadFunc()
   if (!ok)
   {
     // try again a few frames later, it might take a moment to settle
-    if (frame_clock_wait_until(frame_clock_now() + 6, m_run_thread.Raw()))
+    if (frame_clock_wait_until(frame_clock_now() + 6, &m_run_thread.val))
       ok = ConnectInternal();
   }
 
-  m_thread_ready_event.Set();
+  common_event_set(&m_thread_ready_event);
 
   if (!ok)
   {
     return;
   }
 
-  sthread_t* read_thread = sthread_create(Common::ThreadEntry<&Wiimote::ReadThreadFunc>, this);
+  sthread_t* read_thread =
+      sthread_create([](void* self) { static_cast<Wiimote*>(self)->ReadThreadFunc(); }, this);
 
   // Windows and also the DolphinBar require performing a write
   //  to detect disconnections in a timely manner
@@ -1132,7 +1145,7 @@ void Wiimote::WriteThreadFunc()
 
   u64 last_write_frame = frame_clock_now();
 
-  while (m_run_thread.IsSet())
+  while (common_flag_is_set(&m_run_thread))
   {
     bool write_success = false;
 
@@ -1155,7 +1168,7 @@ void Wiimote::WriteThreadFunc()
     {
       // Nothing to do. Wait for a report or a poke.
       const int key = retro_eventcount_prepare_wait(&m_write_event);
-      if (IsWriteDue() || !m_run_thread.IsSet())
+      if (IsWriteDue() || !common_flag_is_set(&m_run_thread))
         retro_eventcount_cancel_wait(&m_write_event);
       else
         retro_eventcount_commit_wait(&m_write_event, key);
@@ -1167,7 +1180,7 @@ void Wiimote::WriteThreadFunc()
     if (!write_success)
     {
       WARN_LOG(WIIMOTE, "Wiimote::Write failed on Wiimote %d.", m_index + 1);
-      m_run_thread.Clear();
+      common_flag_set(&m_run_thread, false);
       break;
     }
   }
@@ -1181,8 +1194,8 @@ void Wiimote::WriteThreadFunc()
 
 void Wiimote::RefreshConfig()
 {
-  m_speaker_enabled_in_dolphin_config = Config::Get(Config::MAIN_WIIMOTE_ENABLE_SPEAKER);
-  m_balance_board_dump_port = Config::Get(Config::MAIN_BB_DUMP_PORT);
+  m_speaker_enabled_in_dolphin_config = config_get_bool(&MAIN_WIIMOTE_ENABLE_SPEAKER);
+  m_balance_board_dump_port = config_get_int(&MAIN_BB_DUMP_PORT);
 }
 
 // config dialog calls this when some settings change
@@ -1193,7 +1206,7 @@ void Initialize(::Wiimote::InitializeMode init_mode)
     s_wiimote_scanner.StartThread();
   }
 
-  if (Config::Get(Config::MAIN_WIIMOTE_CONTINUOUS_SCANNING))
+  if (config_get_bool(&MAIN_WIIMOTE_CONTINUOUS_SCANNING))
     s_wiimote_scanner.SetScanMode(WiimoteScanMode::CONTINUOUSLY_SCAN);
   else
     s_wiimote_scanner.SetScanMode(WiimoteScanMode::DO_NOT_SCAN);
@@ -1253,7 +1266,7 @@ void Pause()
 static bool TryToConnectWiimoteToSlot(Wiimote** wm_slot, unsigned int i)
 {
   Wiimote* const wm = *wm_slot;
-  if (Config::Get(Config::GetInfoForWiimoteSource(i)) != WiimoteSource::Real || GetWiimote(i))
+  if (config_get_int(&WIIMOTE_SOURCES[i]) != WIIMOTE_SOURCE_REAL || GetWiimote(i))
     return false;
 
   if (!wm->Connect(i))
@@ -1300,7 +1313,7 @@ static void HandleWiimoteDisconnect(int index)
 // This is called from the GUI thread
 void Refresh()
 {
-  if (!Config::Get(Config::MAIN_WIIMOTE_CONTINUOUS_SCANNING))
+  if (!config_get_bool(&MAIN_WIIMOTE_CONTINUOUS_SCANNING))
     s_wiimote_scanner.SetScanMode(WiimoteScanMode::SCAN_ONCE);
 }
 
@@ -1331,7 +1344,7 @@ bool IsNewWiimote(const std::string& identifier)
   return is_new;
 }
 
-bool IsKnownDeviceId(const USBUtils::DeviceInfo& device_info)
+bool IsKnownDeviceId(const usb_device_id_t& device_info)
 {
   return device_info.vid == 0x057e && (device_info.pid == 0x0306 || device_info.pid == 0x0330);
 }

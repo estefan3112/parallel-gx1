@@ -7,7 +7,6 @@
 
 #include "Common/MsgHandler.h"
 
-#include "Core/ConfigManager.h"
 #include "Core/System.h"
 
 #include "VideoBackends/Software/SWEfbInterface.h"

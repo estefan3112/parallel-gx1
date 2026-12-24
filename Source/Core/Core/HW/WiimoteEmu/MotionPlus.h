@@ -1,264 +1,119 @@
-// Copyright 2019 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2019 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_WIIMOTEEMU_MOTIONPLUS_H
+#define CORE_HW_WIIMOTEEMU_MOTIONPLUS_H
 
-#include "Common/CommonTypes.h"
-#include "Common/MathUtil.h"
-#include "Common/Swap.h"
-#include "Core/HW/WiimoteEmu/Dynamics.h"
+#include <stdint.h>
+
+#include <retro_common_api.h>
+
+#include "Common/Matrix.h"
+#include "Core/HW/WiimoteEmu/Extension/Extension.h"
 #include "Core/HW/WiimoteEmu/ExtensionPort.h"
 #include "Core/HW/WiimoteEmu/I2CBus.h"
 
-namespace WiimoteEmu
+RETRO_BEGIN_DECLS
+
+/* Note: Disabled is an M+ enabled with no passthrough. Maybe there is a better name. */
+#define WM_MP_PASSTHROUGH_DISABLED 0x04
+#define WM_MP_PASSTHROUGH_NUNCHUK 0x05
+#define WM_MP_PASSTHROUGH_CLASSIC 0x07
+
+/* The challenge's progress at 0xF7 */
+/* Note: This is not a value seen on a real M+.
+ * Used to emulate activation state during which the M+ is not responsive. */
+#define WM_MP_CHALLENGE_ACTIVATING 0x00
+#define WM_MP_CHALLENGE_PREPARING_X 0x02
+#define WM_MP_CHALLENGE_PARAMETER_X_READY 0x0e
+#define WM_MP_CHALLENGE_PREPARING_Y 0x14
+#define WM_MP_CHALLENGE_PARAMETER_Y_READY 0x1a
+
+/* The gyroscope's 14-bit pitch, roll and yaw, and whether each uses slow calibration */
+typedef struct wm_motion_plus_data
 {
-struct MotionPlus : public Extension
+   common_vec3_u16_t gyro;
+   common_vec3_bool_t is_slow;
+} wm_motion_plus_data_t;
+
+typedef struct wm_motion_plus_register
 {
-public:
-  enum class PassthroughMode : u8
-  {
-    // Note: `Disabled` is an M+ enabled with no passthrough. Maybe there is a better name.
-    Disabled = 0x04,
-    Nunchuk = 0x05,
-    Classic = 0x07,
-  };
+   uint8_t controller_data[21];
+   uint8_t unknown_0x15[11];
 
-#pragma pack(push, 1)
-  struct CalibrationBlock
-  {
-    Common::BigEndianValue<u16> yaw_zero;
-    Common::BigEndianValue<u16> roll_zero;
-    Common::BigEndianValue<u16> pitch_zero;
-    Common::BigEndianValue<u16> yaw_scale;
-    Common::BigEndianValue<u16> roll_scale;
-    Common::BigEndianValue<u16> pitch_scale;
-    u8 degrees_div_6;
-  };
+   /* address 0x20 */
+   uint8_t calibration_data[0x20];
 
-  struct CalibrationBlocks
-  {
-    using GyroType = common_vec3_u16_t;
-    using SlowType = common_vec3_bool_t;
+   /* address 0x40
+    * Data is read from the extension on the passthrough port. */
+   uint8_t passthrough_ext_calib[0x10];
 
-    struct RelevantCalibration
-    {
-      ControllerEmu::TwoPointCalibration<GyroType, 16> value;
-      common_vec3_u16_t degrees{};
-    };
+   /* address 0x50 */
+   uint8_t challenge_data[0x40];
 
-    // Each axis may be using either slow or fast calibration.
-    // This function builds calibration that is relevant for current data.
-    RelevantCalibration GetRelevantCalibration(SlowType is_slow) const;
+   uint8_t unknown_0x90[0x60];
 
-    CalibrationBlock fast;
-    CalibrationBlock slow;
-  };
+   /* address 0xF0
+    * Writes initialize the M+ to it's default (non-activated) state.
+    * Used to deactivate the M+ and activate an attached extension. */
+   uint8_t init_trigger;
 
-  struct CalibrationData
-  {
-    void UpdateChecksum();
+   /* address 0xF1
+    * Value is either 0 or 1. */
+   uint8_t challenge_type;
 
-    CalibrationBlock fast;
-    u8 uid_1;
-    Common::BigEndianValue<u16> crc32_msb;
-    CalibrationBlock slow;
-    u8 uid_2;
-    Common::BigEndianValue<u16> crc32_lsb;
-  };
-  static_assert(sizeof(CalibrationData) == 0x20, "Wrong size");
+   /* address 0xF2
+    * Games write 0x00 here to start and stop calibration. */
+   uint8_t calibration_trigger;
 
-  struct DataFormat
-  {
-    using GyroType = CalibrationBlocks::GyroType;
-    using SlowType = CalibrationBlocks::SlowType;
-    using GyroRawValue = ControllerEmu::RawValue<GyroType, 14>;
+   /* address 0xF3 */
+   uint8_t unknown_0xf3[3];
 
-    struct Data
-    {
-      // Return radian/s following "right-hand rule" with given calibration blocks.
-      common_vec3_t GetAngularVelocity(const CalibrationBlocks&) const;
+   /* address 0xF6
+    * Value is taken from the extension on the passthrough port. */
+   uint8_t passthrough_ext_id_4;
 
-      GyroRawValue gyro{};
-      SlowType is_slow{};
-    };
+   /* address 0xF7
+    * Games read this value to know when the data at 0x50 is ready.
+    * Value is 0x02 upon activation. (via a write to 0xfe)
+    * Real M+ changes this value to 0x4, 0x8, 0xc, and finally 0xe.
+    * Games then trigger a 2nd stage via a write to 0xf1.
+    * Real M+ changes this value to 0x14, 0x18, and finally 0x1a.
+    * Note: We don't progress like this. We jump to the final value as soon as possible. */
+   uint8_t challenge_state;
 
-    auto GetData() const
-    {
-      return Data{
-          GyroRawValue{GyroType{
-              {u16(pitch1 | pitch2 << 8), u16(roll1 | roll2 << 8), u16(yaw1 | yaw2 << 8)}}},
-          SlowType{{bool(pitch_slow), bool(roll_slow), bool(yaw_slow)}}};
-    }
+   /* address 0xF8
+    * Values are taken from the extension on the passthrough port. */
+   uint8_t passthrough_ext_id_0;
+   uint8_t passthrough_ext_id_5;
 
-    // yaw1, roll1, pitch1: Bits 0-7
-    // yaw2, roll2, pitch2: Bits 8-13
+   /* address 0xFA */
+   uint8_t ext_identifier[6];
+} wm_motion_plus_register_t;
 
-    u8 yaw1;
-    u8 roll1;
-    u8 pitch1;
+/* The MotionPlus between the Wii Remote and its extension */
+typedef struct wm_motion_plus
+{
+   wm_extension_t base;
+   wm_motion_plus_register_t reg;
+   /* Used for timing of activation, deactivation, and preparation of challenge values. */
+   uint8_t progress_timer;
+   /* The port on the end of the motion plus: */
+   wm_i2c_bus_t i2c_bus;
+   wm_extension_port_t extension_port;
+} wm_motion_plus_t;
 
-    u8 pitch_slow : 1;
-    u8 yaw_slow : 1;
-    u8 yaw2 : 6;
+/* In the Wii Remote's own storage */
+void wm_motion_plus_init(wm_motion_plus_t *mp);
+void wm_motion_plus_deinit(wm_motion_plus_t *mp);
 
-    u8 extension_connected : 1;
-    u8 roll_slow : 1;
-    u8 roll2 : 6;
+/* The vector is interpreted as radians/s about the x,y,z axes following the "right-hand rule". */
+wm_motion_plus_data_t wm_motion_plus_gyroscope_data(common_vec3_t angular_velocity);
+wm_motion_plus_data_t wm_motion_plus_default_gyroscope_data(void);
 
-    u8 zero : 1;
-    u8 is_mp_data : 1;
-    u8 pitch2 : 6;
-  };
-  static_assert(sizeof(DataFormat) == 6, "Wrong size");
-#pragma pack(pop)
+void wm_motion_plus_prepare_input(wm_motion_plus_t *mp,
+                                  const wm_motion_plus_data_t *gyroscope_data);
 
-  static constexpr u8 INACTIVE_DEVICE_ADDR = 0x53;
-  static constexpr u8 ACTIVE_DEVICE_ADDR = 0x52;
-  static constexpr u8 PASSTHROUGH_MODE_OFFSET = 0xfe;
+RETRO_END_DECLS
 
-  static constexpr int CALIBRATION_BITS = 16;
-
-  static constexpr u16 CALIBRATION_ZERO = 1 << (CALIBRATION_BITS - 1);
-  // Values are similar to that of a typical real M+.
-  static constexpr u16 CALIBRATION_SCALE_OFFSET = 0x4400;
-  static constexpr u16 CALIBRATION_FAST_SCALE_DEGREES = 0x4b0;
-  static constexpr u16 CALIBRATION_SLOW_SCALE_DEGREES = 0x10e;
-
-  static constexpr int BITS_OF_PRECISION = 14;
-  static constexpr s32 ZERO_VALUE = CALIBRATION_ZERO >> (CALIBRATION_BITS - BITS_OF_PRECISION);
-  static constexpr s32 MAX_VALUE = (1 << BITS_OF_PRECISION) - 1;
-
-  static constexpr u16 VALUE_SCALE =
-      (CALIBRATION_SCALE_OFFSET >> (CALIBRATION_BITS - BITS_OF_PRECISION));
-  static constexpr float VALUE_SCALE_DEGREES = VALUE_SCALE / float(MathUtil::TAU) * 360;
-
-  static constexpr float SLOW_SCALE = VALUE_SCALE_DEGREES / CALIBRATION_SLOW_SCALE_DEGREES;
-  static constexpr float FAST_SCALE = VALUE_SCALE_DEGREES / CALIBRATION_FAST_SCALE_DEGREES;
-
-  static_assert(ZERO_VALUE == 1 << (BITS_OF_PRECISION - 1),
-                "SLOW_MAX_RAD_PER_SEC assumes calibrated zero is at center of sensor values.");
-
-  static constexpr u16 SENSOR_RANGE = 1 << (BITS_OF_PRECISION - 1);
-  static constexpr float SLOW_MAX_RAD_PER_SEC = SENSOR_RANGE / SLOW_SCALE;
-  static constexpr float FAST_MAX_RAD_PER_SEC = SENSOR_RANGE / FAST_SCALE;
-
-  MotionPlus();
-
-  void BuildDesiredExtensionState(DesiredExtensionState* target_state) override;
-  void Update(const DesiredExtensionState& target_state) override;
-  void Reset() override;
-  void DoState(PointerWrap& p) override;
-
-  ExtensionPort& GetExtPort();
-
-  // The vector is interpreted as radians/s about the x,y,z axes following the "right-hand rule".
-  static MotionPlus::DataFormat::Data GetGyroscopeData(const common_vec3_t& angular_velocity);
-  static MotionPlus::DataFormat::Data GetDefaultGyroscopeData();
-
-  void PrepareInput(const MotionPlus::DataFormat::Data& gyroscope_data);
-
-  // Pointer to 6 bytes is expected.
-  static void ApplyPassthroughModifications(PassthroughMode, u8* data);
-  static void ReversePassthroughModifications(PassthroughMode, u8* data);
-
-private:
-  enum class ChallengeState : u8
-  {
-    // Note: This is not a value seen on a real M+.
-    // Used to emulate activation state during which the M+ is not responsive.
-    Activating = 0x00,
-
-    PreparingX = 0x02,
-    ParameterXReady = 0x0e,
-    PreparingY = 0x14,
-    ParameterYReady = 0x1a,
-  };
-
-  enum class ActivationStatus
-  {
-    Inactive,
-    Activating,
-    Deactivating,
-    Active,
-  };
-
-#pragma pack(push, 1)
-  struct Register
-  {
-    u8 controller_data[21];
-    u8 unknown_0x15[11];
-
-    // address 0x20
-    u8 calibration_data[0x20];
-
-    // address 0x40
-    // Data is read from the extension on the passthrough port.
-    u8 passthrough_ext_calib[0x10];
-
-    // address 0x50
-    u8 challenge_data[0x40];
-
-    u8 unknown_0x90[0x60];
-
-    // address 0xF0
-    // Writes initialize the M+ to it's default (non-activated) state.
-    // Used to deactivate the M+ and activate an attached extension.
-    u8 init_trigger;
-
-    // address 0xF1
-    // Value is either 0 or 1.
-    u8 challenge_type;
-
-    // address 0xF2
-    // Games write 0x00 here to start and stop calibration.
-    u8 calibration_trigger;
-
-    // address 0xF3
-    u8 unknown_0xf3[3];
-
-    // address 0xF6
-    // Value is taken from the extension on the passthrough port.
-    u8 passthrough_ext_id_4;
-
-    // address 0xF7
-    // Games read this value to know when the data at 0x50 is ready.
-    // Value is 0x02 upon activation. (via a write to 0xfe)
-    // Real M+ changes this value to 0x4, 0x8, 0xc, and finally 0xe.
-    // Games then trigger a 2nd stage via a write to 0xf1.
-    // Real M+ changes this value to 0x14, 0x18, and finally 0x1a.
-    // Note: We don't progress like this. We jump to the final value as soon as possible.
-    ChallengeState challenge_state;
-
-    // address 0xF8
-    // Values are taken from the extension on the passthrough port.
-    u8 passthrough_ext_id_0;
-    u8 passthrough_ext_id_5;
-
-    // address 0xFA
-    u8 ext_identifier[6];
-  };
-#pragma pack(pop)
-  static_assert(0x100 == sizeof(Register), "Wrong size");
-
-  void Activate();
-  void Deactivate();
-  void OnPassthroughModeWrite();
-
-  ActivationStatus GetActivationStatus() const;
-  PassthroughMode GetPassthroughMode() const;
-
-  int BusRead(u8 slave_addr, u8 addr, int count, u8* data_out) override;
-  int BusWrite(u8 slave_addr, u8 addr, int count, const u8* data_in) override;
-
-  bool ReadDeviceDetectPin() const override;
-
-  Register m_reg_data = {};
-
-  // Used for timing of activation, deactivation, and preparation of challenge values.
-  u8 m_progress_timer = {};
-
-  // The port on the end of the motion plus:
-  I2CBus m_i2c_bus;
-  ExtensionPort m_extension_port{&m_i2c_bus};
-};
-}  // namespace WiimoteEmu
+#endif

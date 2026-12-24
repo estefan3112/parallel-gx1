@@ -9,79 +9,15 @@
 
 #pragma once
 
+#include <cstring>
 #include <string>
 #include <vector>
 
 #include "Common/CommonTypes.h"
 #include "VideoCommon/VideoCommon.h"
+#include "VideoCommon/VideoConfigC.h"
 
 constexpr int EFB_SCALE_AUTO_INTEGRAL = 0;
-
-enum class AspectMode : int
-{
-  Auto,           // ~4:3 or ~16:9 (auto detected)
-  ForceWide,      // ~16:9
-  ForceStandard,  // ~4:3
-  Stretch,
-  Custom,         // Forced relative custom AR
-  CustomStretch,  // Forced absolute custom AR
-  Raw,            // Forced squared pixels
-};
-
-enum class StereoMode : int
-{
-  Off,
-  SideBySide,
-  TopAndBottom,
-  Anaglyph,
-  QuadBuffer,
-  Passive
-};
-
-enum class ShaderCompilationMode : int
-{
-  Synchronous,
-  SynchronousUberShaders,
-  AsynchronousUberShaders,
-  AsynchronousSkipRendering
-};
-
-enum class TextureFilteringMode : int
-{
-  Default,
-  Nearest,
-  Linear,
-};
-
-enum class AnisotropicFilteringMode : int
-{
-  Default = -1,
-  Force1x = 0,
-  Force2x = 1,
-  Force4x = 2,
-  Force8x = 3,
-  Force16x = 4,
-};
-
-enum class ColorCorrectionRegion : int
-{
-  SMPTE_NTSCM,
-  SYSTEMJ_NTSCJ,
-  EBU_PAL,
-};
-
-enum class TriState : int
-{
-  Off,
-  On,
-  Auto
-};
-
-enum class VertexLoaderType : int
-{
-  Native,
-  Software
-};
 
 // Bitmask containing information about which configuration has changed for the backend.
 enum ConfigChangeBits : u32
@@ -158,8 +94,11 @@ struct BackendInfo
   bool bSupportsPartialMultisampleResolve = false;
   bool bSupportsDynamicVertexLoader = false;
   bool bSupportsVSLinePointExpand = false;
+  bool bSupportsMotionVectors = false;
   bool bSupportsGLLayerInFS = true;
   bool bSupportsHDROutput = false;
+  /* stage binaries are DXIL, not DXBC (Direct3D 12 on shader model 6.0) */
+  bool bUsesDXIL = false;
   bool bSupportsUnrestrictedDepthRange = false;
   // The bits of an ubershader pipeline's RasterizationState, DepthState and BlendingState the
   // backend sets per draw (AbstractGfx::SetDrawState): pipelines that differ only in them are one.
@@ -181,10 +120,10 @@ struct VideoConfig final
 
   // General
   bool bWidescreenHack = false;
-  AspectMode aspect_mode{};
+  aspect_mode_t aspect_mode{};
   int custom_aspect_width = 1;
   int custom_aspect_height = 1;
-  AspectMode suggested_aspect_mode{};
+  aspect_mode_t suggested_aspect_mode{};
   u32 widescreen_heuristic_transition_threshold = 0;
   float widescreen_heuristic_aspect_ratio_slop = 0.f;
   float widescreen_heuristic_standard_ratio = 0.f;
@@ -201,20 +140,23 @@ struct VideoConfig final
   u32 iMultisamples = 0;
   bool bSSAA = false;
   int iEFBScale = 0;
-  TextureFilteringMode texture_filtering_mode = TextureFilteringMode::Default;
-  AnisotropicFilteringMode iMaxAnisotropy = AnisotropicFilteringMode::Default;
+  texture_filtering_mode_t texture_filtering_mode = TEXTURE_FILTERING_DEFAULT;
+  anisotropic_filtering_mode_t iMaxAnisotropy = ANISOTROPIC_FILTERING_DEFAULT;
   bool bForceTrueColor = false;
   bool bDisableCopyFilter = false;
   bool bArbitraryMipmapDetection = false;
   float fArbitraryMipmapDetectionThreshold = 0;
   bool bHDR = false;
+  // Drawing for the frontend's temporal upscaler: jitter and motion vectors (Upscaler.h); set by
+  // the frontend glue, not from Config
+  bool bMotionVectors = false;
 
   // Color Correction
   struct
   {
     // Color Space Correction:
     bool bCorrectColorSpace = false;
-    ColorCorrectionRegion game_color_space = ColorCorrectionRegion::SMPTE_NTSCM;
+    color_correction_region_t game_color_space = COLOR_CORRECTION_SMPTE_NTSCM;
 
     // Gamma Correction:
     bool bCorrectGamma = false;
@@ -279,7 +221,7 @@ struct VideoConfig final
 #endif
 
   // Stereoscopy
-  StereoMode stereo_mode{};
+  stereo_mode_t stereo_mode{};
   bool stereo_per_eye_resolution_full = false;
   float stereo_depth = 0;
   float stereo_convergence = 0;
@@ -290,8 +232,8 @@ struct VideoConfig final
   int iAdapter = 0;
 
   // Metal only config
-  TriState iManuallyUploadBuffers = TriState::Auto;
-  TriState iUsePresentDrawable = TriState::Auto;
+  tri_state_t iManuallyUploadBuffers = TRI_STATE_AUTO;
+  tri_state_t iUsePresentDrawable = TRI_STATE_AUTO;
 
   // Enable API validation layers, currently only supported with Vulkan.
   bool bEnableValidationLayer = false;
@@ -305,7 +247,7 @@ struct VideoConfig final
 
   // Shader compilation settings.
   bool bWaitForShadersBeforeStarting = false;
-  ShaderCompilationMode iShaderCompilationMode{};
+  shader_compilation_mode_t iShaderCompilationMode{};
 
   // Number of shader compiler threads.
   // 0 disables background compilation.
@@ -314,7 +256,7 @@ struct VideoConfig final
   int iShaderPrecompilerThreads = 0;
 
   // Vertex loader
-  VertexLoaderType vertex_loader_type;
+  vertex_loader_type_t vertex_loader_type;
 
   // Utility
   bool UseVSForLinePointExpand() const
@@ -351,7 +293,7 @@ struct VideoConfig final
       return true;
     // Stereoscopic 3D changes the number of layers some textures have (EFB copies have 2 layers,
     // while game textures still have 1), meaning bounds checks need to be added.
-    if (stereo_mode != StereoMode::Off)
+    if (stereo_mode != STEREO_MODE_OFF)
       return true;
     // Otherwise, manual texture sampling can use the sizes games specify directly.
     return false;

@@ -42,21 +42,10 @@ uint32_t hsp_host_aram_expansion_size(void);
 #ifdef __cplusplus
 }
 
-class PointerWrap;
-
-namespace HSP
-{
-/* The configuration's names of the devices */
-enum class HSPDeviceType : int
-{
-  None = HSP_DEVICE_NONE,
-  ARAMExpansion = HSP_DEVICE_ARAM_EXPANSION,
-  GBPlayer = HSP_DEVICE_GBPLAYER,
-};
-}  // namespace HSP
+struct pointer_wrap;
 
 /* HSP_DeviceGBPlayer.cpp */
-void hsp_gbplayer_do_state(hsp_device_t* device, PointerWrap& p);
+void hsp_gbplayer_do_state(hsp_device_t* device, struct pointer_wrap* p);
 #endif
 
 #endif

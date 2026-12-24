@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <cstring>
+
 #ifdef HAS_LIBMGBA
 
 #include <memory>
@@ -22,9 +24,9 @@
 #include <mgba/gba/interface.h>
 
 #include "Common/CommonTypes.h"
-#include "Common/WorkQueueThread.h"
+#include "Common/WorkQueue.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace Core
 {
@@ -88,11 +90,12 @@ public:
   u32 GetAudioSampleRate() const { return m_core->audioSampleRate(m_core); }
   int GetDeviceNumber() const { return m_device_number; }
 
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   static std::string GetSavePath(std::string_view rom_path, int device_number);
 
 private:
+  bool StartCore(u64 gc_ticks, struct VFile** rom_out);
   void RunUntil(u64 gc_ticks);
   void RunFor(u64 gc_ticks);
 
@@ -109,8 +112,9 @@ private:
     u16 keys{};
     u64 run_until_ticks{};
   };
-  void PushEvent(SyncEvent event);
-  void HandleEvent(SyncEvent event);
+  void PushEvent(const SyncEvent& event);
+  static void RunEvent(void* user, void* item);
+  void HandleEvent(const SyncEvent& event);
 
   bool LoadBIOS(const char* bios_path);
   bool LoadSave(const char* save_path);
@@ -169,7 +173,9 @@ private:
   retro_eventcount_t m_command_done;
 
   // The entire threaded GBA runs within events pushed to this queue.
-  Common::WorkQueueThreadSP<SyncEvent> m_event_thread;
+  work_queue_t m_event_queue;  // of SyncEvent, from the CPU thread
+  // The GPU's thread asks for its screen's buffer back with this one
+  SyncEvent* m_detach_event = nullptr;
 
   ::Core::System& m_system;
 };

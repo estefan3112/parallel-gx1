@@ -74,7 +74,7 @@ VertexLoader::VertexLoader(const TVtxDesc& vtx_desc, const VAT& vtx_attr)
 
   // generate frac factors
   m_posScale = 1.0f / (1U << m_VtxAttr.g0.PosFrac);
-  for (u32 i = 0; i < 8; i++)
+  for (u32 i = 0; i < VTX_DESC_TEX_COORDS; i++)
     m_tcScale[i] = 1.0f / (1U << m_VtxAttr.GetTexFrac(i));
 }
 
@@ -95,9 +95,9 @@ void VertexLoader::CompileVertexTranslator()
     nat_offset += 4;
   }
 
-  for (auto texmtxidx : m_VtxDesc.low.TexMatIdx)
+  for (size_t i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
-    if (texmtxidx)
+    if (VtxDescTexMatIdx(m_VtxDesc, i))
       WriteCall(TexMtx_ReadDirect_UByte);
   }
 
@@ -123,10 +123,10 @@ void VertexLoader::CompileVertexTranslator()
     if (pFunc == nullptr)
     {
       PanicAlert("VertexLoader_Normal::GetFunction(%u %u %u %s) returned zero!",
-                 static_cast<unsigned>(m_VtxDesc.low.Normal.Value()),
-                 static_cast<unsigned>(m_VtxAttr.g0.NormalFormat.Value()),
-                 static_cast<unsigned>(m_VtxAttr.g0.NormalElements.Value()),
-                 m_VtxAttr.g0.NormalIndex3.Value() ? "true" : "false");
+                 static_cast<unsigned>(m_VtxDesc.low.Normal),
+                 static_cast<unsigned>(m_VtxAttr.g0.NormalFormat),
+                 static_cast<unsigned>(m_VtxAttr.g0.NormalElements),
+                 m_VtxAttr.g0.NormalIndex3 ? "true" : "false");
     }
     WriteCall(pFunc);
 
@@ -141,14 +141,14 @@ void VertexLoader::CompileVertexTranslator()
     }
   }
 
-  for (size_t i = 0; i < m_VtxDesc.low.Color.Size(); i++)
+  for (size_t i = 0; i < VTX_DESC_COLORS; i++)
   {
     m_native_vtx_decl.colors[i].components = 4;
     m_native_vtx_decl.colors[i].type = ComponentFormat::UByte;
     m_native_vtx_decl.colors[i].integer = false;
 
     TPipelineFunction pFunc =
-        VertexLoader_Color::GetFunction(m_VtxDesc.low.Color[i], m_VtxAttr.GetColorFormat(i));
+        VertexLoader_Color::GetFunction(VtxDescColor(m_VtxDesc, i), m_VtxAttr.GetColorFormat(i));
 
     if (pFunc != nullptr)
     {
@@ -156,13 +156,13 @@ void VertexLoader::CompileVertexTranslator()
     }
     else
     {
-      ASSERT(m_VtxDesc.low.Color[i] == VertexComponentFormat::NotPresent);
+      ASSERT(VtxDescColor(m_VtxDesc, i) == VertexComponentFormat::NotPresent);
       // Keep colIndex in sync if color 0 is absent but color 1 is present
-      if (i == 0 && m_VtxDesc.low.Color[1] != VertexComponentFormat::NotPresent)
+      if (i == 0 && VtxDescColor(m_VtxDesc, 1) != VertexComponentFormat::NotPresent)
         WriteCall(VertexLoader_Color::GetDummyFunction());
     }
 
-    if (m_VtxDesc.low.Color[i] != VertexComponentFormat::NotPresent)
+    if (VtxDescColor(m_VtxDesc, i) != VertexComponentFormat::NotPresent)
     {
       m_native_vtx_decl.colors[i].offset = nat_offset;
       m_native_vtx_decl.colors[i].enable = true;
@@ -171,13 +171,13 @@ void VertexLoader::CompileVertexTranslator()
   }
 
   // Texture matrix indices (remove if corresponding texture coordinate isn't enabled)
-  for (size_t i = 0; i < m_VtxDesc.high.TexCoord.Size(); i++)
+  for (size_t i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
     m_native_vtx_decl.texcoords[i].offset = nat_offset;
     m_native_vtx_decl.texcoords[i].type = ComponentFormat::Float;
     m_native_vtx_decl.texcoords[i].integer = false;
 
-    const auto tc = m_VtxDesc.high.TexCoord[i].Value();
+    const auto tc = VtxDescTexCoord(m_VtxDesc, i);
     const auto format = m_VtxAttr.GetTexFormat(i);
     const auto elements = m_VtxAttr.GetTexElements(i);
 
@@ -195,7 +195,7 @@ void VertexLoader::CompileVertexTranslator()
       WriteCall(VertexLoader_TextCoord::GetFunction(tc, format, elements));
     }
 
-    if (m_VtxDesc.low.TexMatIdx[i])
+    if (VtxDescTexMatIdx(m_VtxDesc, i))
     {
       m_native_vtx_decl.texcoords[i].enable = true;
       m_native_vtx_decl.texcoords[i].components = 3;
@@ -224,16 +224,16 @@ void VertexLoader::CompileVertexTranslator()
     {
       // if there's more tex coords later, have to write a dummy call
       bool has_more = false;
-      for (size_t j = i + 1; j < m_VtxDesc.high.TexCoord.Size(); ++j)
+      for (size_t j = i + 1; j < VTX_DESC_TEX_COORDS; ++j)
       {
-        if (m_VtxDesc.high.TexCoord[j] != VertexComponentFormat::NotPresent)
+        if (VtxDescTexCoord(m_VtxDesc, j) != VertexComponentFormat::NotPresent)
         {
           has_more = true;
           // Keep tcIndex in sync so that the correct array is used later
           WriteCall(VertexLoader_TextCoord::GetDummyFunction());
           break;
         }
-        else if (m_VtxDesc.low.TexMatIdx[j])
+        else if (VtxDescTexMatIdx(m_VtxDesc, j))
         {
           has_more = true;
         }
@@ -257,7 +257,8 @@ void VertexLoader::CompileVertexTranslator()
 
 void VertexLoader::WriteCall(TPipelineFunction func)
 {
-  m_PipelineStages.push_back(func);
+  ASSERT(m_num_pipeline_stages < MAX_PIPELINE_STAGES);
+  m_PipelineStages[m_num_pipeline_stages++] = func;
 }
 
 int VertexLoader::RunVertices(const u8* src, u8* dst, int count)
@@ -268,13 +269,14 @@ int VertexLoader::RunVertices(const u8* src, u8* dst, int count)
   m_numLoadedVertices += count;
   m_skippedVertices = 0;
 
+  const TPipelineFunction* const stages_end = m_PipelineStages + m_num_pipeline_stages;
   for (m_remaining = count - 1; m_remaining >= 0; m_remaining--)
   {
     m_tcIndex = 0;
     m_colIndex = 0;
     m_texmtxwrite = m_texmtxread = 0;
-    for (TPipelineFunction& func : m_PipelineStages)
-      func(this);
+    for (const TPipelineFunction* func = m_PipelineStages; func != stages_end; func++)
+      (*func)(this);
     PRIM_LOG("\n");
   }
 

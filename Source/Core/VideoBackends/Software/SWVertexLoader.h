@@ -15,9 +15,6 @@
 
 class SWVertexLoader final : public VertexManagerBase
 {
-  /* called by the base class as this backend */
-  friend class ::VertexManagerBase;
-
 public:
   SWVertexLoader();
   ~SWVertexLoader();
@@ -25,7 +22,8 @@ public:
   DataReader PrepareForAdditionalData(OpcodeDecoder::Primitive primitive, u32 count, u32 stride,
                                       bool cullall);
 
-protected:
+  /* what the backend interface calls (VideoCommon/GfxBackend.h) */
+public:
   void DrawCurrentBatch(u32 base_index, u32 num_indices, u32 base_vertex);
 
   void SetFormat();

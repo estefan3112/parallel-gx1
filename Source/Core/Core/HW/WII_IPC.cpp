@@ -3,15 +3,15 @@
 
 #include "Core/HW/WII_IPC.h"
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/DVD/DVDInterface.h"
 #include "Core/HW/MMIO.h"
 #include "Core/HW/ProcessorInterface.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/System.h"
 
 // This is the intercommunication between ARM and PPC. Currently only PPC actually uses it, because
@@ -24,9 +24,6 @@
 // m_ppc_msg is a pointer to 0x40byte command structure
 // m_arm_msg is, similarly, starlet's response buffer*
 
-using IOS::GPIO;
-using IOS::INT_CAUSE_IPC_BROADWAY;
-using IOS::INT_CAUSE_IPC_STARLET;
 
 /* the registers, from the IPC's base */
 enum
@@ -64,8 +61,8 @@ enum
 // Indicates which pins are accessible by broadway.  Writable by starlet only.
 /* the GPIOs Broadway owns */
 #define WII_IPC_GPIO_OWNER                                                                         \
-  ((u32)GPIO::SLOT_LED | (u32)GPIO::SLOT_IN | (u32)GPIO::SENSOR_BAR | (u32)GPIO::DO_EJECT |      \
-   (u32)GPIO::AVE_SCL | (u32)GPIO::AVE_SDA)
+  (WII_GPIO_SLOT_LED | WII_GPIO_SLOT_IN | WII_GPIO_SENSOR_BAR | WII_GPIO_DO_EJECT |                \
+   WII_GPIO_AVE_SCL | WII_GPIO_AVE_SDA)
 
 /* The control register as the PPC reads it */
 static u32 wii_ipc_ctrl_ppc(const wii_ipc_t* ipc)
@@ -113,18 +110,18 @@ void wii_ipc_construct(wii_ipc_t* ipc, Core::System* system)
   ipc->event_type_update_interrupts = NULL;
 }
 
-void wii_ipc_do_state(wii_ipc_t* ipc, PointerWrap& p)
+void wii_ipc_do_state(wii_ipc_t* ipc, pointer_wrap_t* p)
 {
-  p.Do(ipc->ppc_msg);
-  p.Do(ipc->arm_msg);
-  p.Do(ipc->ctrl);
-  p.Do(ipc->ppc_irq_flags);
-  p.Do(ipc->ppc_irq_masks);
-  p.Do(ipc->arm_irq_flags);
-  p.Do(ipc->arm_irq_masks);
-  p.Do(ipc->gpio_dir);
-  p.Do(ipc->gpio_out);
-  p.Do(ipc->resets);
+  POINTER_WRAP_DO(p, ipc->ppc_msg);
+  POINTER_WRAP_DO(p, ipc->arm_msg);
+  POINTER_WRAP_DO(p, ipc->ctrl);
+  POINTER_WRAP_DO(p, ipc->ppc_irq_flags);
+  POINTER_WRAP_DO(p, ipc->ppc_irq_masks);
+  POINTER_WRAP_DO(p, ipc->arm_irq_flags);
+  POINTER_WRAP_DO(p, ipc->arm_irq_masks);
+  POINTER_WRAP_DO(p, ipc->gpio_dir);
+  POINTER_WRAP_DO(p, ipc->gpio_out);
+  POINTER_WRAP_DO(p, ipc->resets);
 }
 
 static void wii_ipc_init_state(wii_ipc_t* ipc)
@@ -140,19 +137,19 @@ static void wii_ipc_init_state(wii_ipc_t* ipc)
 
   // The only inputs are POWER, EJECT_BTN, SLOT_IN, and EEP_MISO; Broadway only has access to
   // SLOT_IN
-  ipc->gpio_dir = (u32)GPIO::POWER | (u32)GPIO::SHUTDOWN | (u32)GPIO::FAN | (u32)GPIO::DC_DC |
-                  (u32)GPIO::DI_SPIN | (u32)GPIO::SLOT_LED | (u32)GPIO::SENSOR_BAR |
-                  (u32)GPIO::DO_EJECT | (u32)GPIO::EEP_CS | (u32)GPIO::EEP_CLK |
-                  (u32)GPIO::EEP_MOSI | (u32)GPIO::AVE_SCL | (u32)GPIO::AVE_SDA |
-                  (u32)GPIO::DEBUG0 | (u32)GPIO::DEBUG1 | (u32)GPIO::DEBUG2 | (u32)GPIO::DEBUG3 |
-                  (u32)GPIO::DEBUG4 | (u32)GPIO::DEBUG5 | (u32)GPIO::DEBUG6 | (u32)GPIO::DEBUG7;
+  ipc->gpio_dir = WII_GPIO_POWER | WII_GPIO_SHUTDOWN | WII_GPIO_FAN | WII_GPIO_DC_DC |
+                  WII_GPIO_DI_SPIN | WII_GPIO_SLOT_LED | WII_GPIO_SENSOR_BAR | WII_GPIO_DO_EJECT |
+                  WII_GPIO_EEP_CS | WII_GPIO_EEP_CLK | WII_GPIO_EEP_MOSI | WII_GPIO_AVE_SCL |
+                  WII_GPIO_AVE_SDA | WII_GPIO_DEBUG0 | WII_GPIO_DEBUG1 | WII_GPIO_DEBUG2 |
+                  WII_GPIO_DEBUG3 | WII_GPIO_DEBUG4 | WII_GPIO_DEBUG5 | WII_GPIO_DEBUG6 |
+                  WII_GPIO_DEBUG7;
   ipc->gpio_out = 0;
 
   // A cleared bit indicates the device is reset/off, so set everything to 1 (this may not exactly
   // match hardware)
   ipc->resets = 0xffffffff;
 
-  ipc->ppc_irq_masks |= INT_CAUSE_IPC_BROADWAY;
+  ipc->ppc_irq_masks |= WII_INT_CAUSE_IPC_BROADWAY;
 }
 
 static void wii_ipc_update_interrupts(wii_ipc_t* ipc)
@@ -161,13 +158,13 @@ static void wii_ipc_update_interrupts(wii_ipc_t* ipc)
   if (((c & WII_IPC_CTRL_Y1) && (c & WII_IPC_CTRL_IY1)) ||
       ((c & WII_IPC_CTRL_Y2) && (c & WII_IPC_CTRL_IY2)))
   {
-    ipc->ppc_irq_flags |= INT_CAUSE_IPC_BROADWAY;
+    ipc->ppc_irq_flags |= WII_INT_CAUSE_IPC_BROADWAY;
   }
 
   if (((c & WII_IPC_CTRL_X1) && (c & WII_IPC_CTRL_IX1)) ||
       ((c & WII_IPC_CTRL_X2) && (c & WII_IPC_CTRL_IX2)))
   {
-    ipc->ppc_irq_flags |= INT_CAUSE_IPC_STARLET;
+    ipc->ppc_irq_flags |= WII_INT_CAUSE_IPC_STARLET;
   }
 
   // Generate interrupt on PI if any of the devices behind starlet have an interrupt and mask is set
@@ -191,7 +188,7 @@ void wii_ipc_init(wii_ipc_t* ipc)
 /* IOS's state changed: it looks at the queues, and the interrupts are looked at next */
 static void wii_ipc_updated(Core::System& system, wii_ipc_t* ipc)
 {
-  system.GetIOS()->UpdateIPC();
+  ios_kernel_update_ipc(system.GetIOS());
   ct_schedule_event(&system.GetCoreTiming(), 0, ipc->event_type_update_interrupts, 0, CT_FROM_CPU);
 }
 
@@ -208,9 +205,9 @@ static void wii_ipc_ppc_ctrl_write(Core::System* system, uintptr_t ctx, u32 addr
   // Y1/Y2 is written to -- even when this results in clearing the bit.
   if (((val >> 2 & 1) && (ipc->ctrl & WII_IPC_CTRL_IY1)) ||
       ((val >> 1 & 1) && (ipc->ctrl & WII_IPC_CTRL_IY2)))
-    ipc->ppc_irq_flags |= INT_CAUSE_IPC_BROADWAY;
+    ipc->ppc_irq_flags |= WII_INT_CAUSE_IPC_BROADWAY;
   if (ipc->ctrl & WII_IPC_CTRL_X1)
-    system->GetIOS()->EnqueueIPCRequest(ipc->ppc_msg);
+    ios_kernel_request(system->GetIOS(), ipc->ppc_msg);
   wii_ipc_updated(*system, ipc);
 }
 
@@ -225,7 +222,7 @@ static void wii_ipc_ppc_irq_mask_write(Core::System* system, uintptr_t ctx, u32 
 {
   wii_ipc_t* const ipc = &system->GetWiiIPC();
   ipc->ppc_irq_masks = val;
-  if (ipc->ppc_irq_masks & INT_CAUSE_IPC_BROADWAY)  // wtf?
+  if (ipc->ppc_irq_masks & WII_INT_CAUSE_IPC_BROADWAY)  // wtf?
   {
     INFO_LOG(WII_IPC, "Resetting ...");
     wii_ipc_init_state(ipc);
@@ -236,7 +233,7 @@ static void wii_ipc_ppc_irq_mask_write(Core::System* system, uintptr_t ctx, u32 
 /* @gpio_out written: an eject asked for is done */
 static void wii_ipc_gpio_out_written(Core::System& system, const wii_ipc_t* ipc)
 {
-  if (ipc->gpio_out & (u32)GPIO::DO_EJECT)
+  if (ipc->gpio_out & WII_GPIO_DO_EJECT)
   {
     INFO_LOG(WII_IPC, "Ejecting disc due to GPIO write");
     dvdi_eject_disc(&system.GetDVDInterface(), DVD::EjectCause::Software);
@@ -260,7 +257,7 @@ static void wii_ipc_gpiob_dir_write(Core::System* system, uintptr_t ctx, u32 add
 
 static u32 wii_ipc_gpio_in_read(Core::System* system, uintptr_t ctx, u32 addr)
 {
-  return dvdi_is_disc_inside(&system->GetDVDInterface()) ? (u32)GPIO::SLOT_IN : 0;
+  return dvdi_is_disc_inside(&system->GetDVDInterface()) ? WII_GPIO_SLOT_IN : 0;
 }
 
 static void wii_ipc_gpio_out_write(Core::System* system, uintptr_t ctx, u32 addr, u32 val)
@@ -285,7 +282,7 @@ static void wii_ipc_resets_write(Core::System* system, uintptr_t ctx, u32 addr, 
   if (di_reset_triggered)
   {
     // The GPIO *disables* spinning up the drive
-    const bool spinup = !(ipc->gpio_out & (u32)GPIO::DI_SPIN);
+    const bool spinup = !(ipc->gpio_out & WII_GPIO_DI_SPIN);
     INFO_LOG(WII_IPC, "Resetting DI %s spinup", spinup ? "with" : "without");
     dvdi_reset_drive(&system->GetDVDInterface(), spinup);
   }

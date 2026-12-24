@@ -7,12 +7,11 @@
 #include <windows.h>
 #endif
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Hash.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Core/Config/MainSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/DSP/DSPCodeUtil.h"
 #include "Core/HW/DSPHLE/DSPHLE.h"
 #include "Core/HW/DSPHLE/MailHandler.h"
@@ -104,7 +103,7 @@ void ROMUCode::BootUCode()
   }
   const u32 ector_crc = common_hash_ector(pointer, m_current_ucode.m_length);
 
-  if (Config::Get(Config::MAIN_DUMP_UCODE))
+  if (config_get_bool(&MAIN_DUMP_UCODE))
     DumpDSPCode(pointer, m_current_ucode.m_length, ector_crc);
 
   INFO_LOG(DSPHLE, "CurrentUCode SOURCE Addr: %#010x", m_current_ucode.m_ram_address);
@@ -118,11 +117,11 @@ void ROMUCode::BootUCode()
   dsp_hle_set_ucode(m_dsphle, ector_crc);
 }
 
-void ROMUCode::DoState(PointerWrap& p)
+void ROMUCode::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_current_ucode);
-  p.Do(m_boot_task_num_steps);
-  p.Do(m_next_parameter);
+  POINTER_WRAP_DO(p, m_current_ucode);
+  POINTER_WRAP_DO(p, m_boot_task_num_steps);
+  POINTER_WRAP_DO(p, m_next_parameter);
 
   DoStateShared(p);
 }

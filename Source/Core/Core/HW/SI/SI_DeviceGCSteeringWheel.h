@@ -10,7 +10,7 @@ namespace SerialInterface
 class CSIDevice_GCSteeringWheel final : public CSIDevice_GCController
 {
 public:
-  CSIDevice_GCSteeringWheel(Core::System& system, SIDevices device, int device_number);
+  CSIDevice_GCSteeringWheel(Core::System& system, si_device_kind_t device, int device_number);
 
   int RunBuffer(u8* buffer, int request_length);
   DataResponse GetData(u32& hi, u32& low);

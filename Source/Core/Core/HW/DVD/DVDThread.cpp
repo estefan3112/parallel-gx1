@@ -5,14 +5,17 @@
 
 #include <cinttypes>
 #include <cstdlib>
+#include <cstring>
 #include <memory>
 
-#include "Common/ChunkFile.h"
+#include "Common/Assert.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Common/Timer.h"
 
+#include "Core/Boot/Boot.h"
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
@@ -22,6 +25,7 @@
 #include "Core/HW/SystemTimers.h"
 #include "Core/IOS/ES/Formats.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 
 #include "DiscIO/Enums.h"
 #include "DiscIO/Volume.h"
@@ -33,16 +37,17 @@ static void dvdt_keep_result(dvd_thread_t* dvdt, dvd_read_result_t* node);
 static void dvdt_wait_until_idle(dvd_thread_t* dvdt);
 static void dvdt_start_read_internal(dvd_thread_t* dvdt, bool copy_to_ram, u32 output_address,
                                      u64 dvd_offset, u32 length, const DiscIO::Partition& partition,
-                                     DVD::ReplyType reply_type, s64 ticks_until_completion);
+                                     dvd_reply_t reply_type, s64 ticks_until_completion);
 static void dvdt_materialize_lent_reads(dvd_thread_t* dvdt);
 static void dvdt_global_finish_read(Core::System& system, u64 id, s64 cycles_late);
 static void dvdt_finish_read(dvd_thread_t* dvdt, u64 id, s64 cycles_late);
-static void dvdt_process_read_request(dvd_thread_t* dvdt, const dvd_read_request_t* request);
+static void dvdt_process_read_request(void* user, void* item);
 
 void dvdt_construct(dvd_thread_t* dvdt, Core::System* system)
 {
   dvdt->finish_read = NULL;
   dvdt->next_id = 0;
+  work_queue_init(&dvdt->work_queue, sizeof(dvd_read_request_t));
   mpsc_stack_init(&dvdt->result_queue);
   mpsc_stack_init(&dvdt->free_results);
   retro_eventcount_init(&dvdt->result_ready);
@@ -56,7 +61,7 @@ void dvdt_construct(dvd_thread_t* dvdt, Core::System* system)
 
 void dvdt_destroy(dvd_thread_t* dvdt)
 {
-  dvdt->work_queue.Shutdown();
+  work_queue_free(&dvdt->work_queue);
   dvdt_free_results(dvdt);
   retro_eventcount_free(&dvdt->result_ready);
   DiscIO::DestroyVolume(dvdt->disc);
@@ -183,16 +188,14 @@ void dvdt_start(dvd_thread_t* dvdt)
     }
   }
 
-  dvdt->work_queue.Reserve(DVDT_RESULTS_START);
-  dvdt->work_queue.Reset("DVD thread", [dvdt](dvd_read_request_t request) {
-    dvdt_process_read_request(dvdt, &request);
-  });
+  work_queue_reserve(&dvdt->work_queue, DVDT_RESULTS_START);
+  work_queue_start(&dvdt->work_queue, "DVD thread", dvdt_process_read_request, dvdt);
 }
 
 void dvdt_stop(dvd_thread_t* dvdt)
 {
-  dvdt->work_queue.Cancel();
-  dvdt->work_queue.Shutdown();
+  work_queue_cancel(&dvdt->work_queue);
+  work_queue_shutdown(&dvdt->work_queue);
 
   dvdt_free_results(dvdt);
   dvdt_free_result_list(dvdt->kept_results);
@@ -203,7 +206,7 @@ void dvdt_stop(dvd_thread_t* dvdt)
   dvdt->disc = NULL;
 }
 
-void dvdt_do_state(dvd_thread_t* dvdt, PointerWrap& p)
+void dvdt_do_state(dvd_thread_t* dvdt, pointer_wrap_t* p)
 {
   // Ensure all requests are completed with results Push'd to dvdt->result_queue.
   dvdt_wait_until_idle(dvdt);
@@ -215,7 +218,7 @@ void dvdt_do_state(dvd_thread_t* dvdt, PointerWrap& p)
     dvdt_keep_result(dvdt, node);
   // Lent reads are saved as the results the DVD thread would have made; a state loaded has
   // only those.
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
     dvdt->num_lent_reads = 0;
   else
     dvdt_materialize_lent_reads(dvdt);
@@ -225,8 +228,8 @@ void dvdt_do_state(dvd_thread_t* dvdt, PointerWrap& p)
     mpsc_stack_node_t* link;
     for (link = dvdt->kept_results; link; link = link->next)
       count++;
-    p.Do(count);
-    if (p.IsReadMode())
+    POINTER_WRAP_DO(p, count);
+    if (pointer_wrap_is_read(p))
     {
       /* the results this one replaces go back to be filled again, and the state's are read into
        * ones that were handed back: a load allocates none where enough are free */
@@ -238,9 +241,9 @@ void dvdt_do_state(dvd_thread_t* dvdt, PointerWrap& p)
         u64 id = 0;
         u32 size = 0;
         dvd_read_request_t request;
-        p.Do(id);
-        p.Do(request);
-        p.Do(size);
+        POINTER_WRAP_DO(p, id);
+        POINTER_WRAP_DO(p, request);
+        POINTER_WRAP_DO(p, size);
         node = dvdt_take_spare_result(dvdt, size);
         if (!node)
         {
@@ -249,7 +252,7 @@ void dvdt_do_state(dvd_thread_t* dvdt, PointerWrap& p)
           while (size)
           {
             const u32 part = size < sizeof(passed) ? size : (u32)sizeof(passed);
-            p.DoArray(passed, part);
+            pointer_wrap_do(p, passed, part);
             size -= part;
           }
           continue;
@@ -258,7 +261,7 @@ void dvdt_do_state(dvd_thread_t* dvdt, PointerWrap& p)
         node->request.id = id;
         node->size = size;
         if (size)
-          p.DoArray(node->data, size);
+          pointer_wrap_do(p, node->data, size);
         dvdt_keep_result(dvdt, node);
       }
     }
@@ -269,16 +272,16 @@ void dvdt_do_state(dvd_thread_t* dvdt, PointerWrap& p)
         dvd_read_result_t* const node = reinterpret_cast<dvd_read_result_t*>(link);
         u64 id = node->request.id;
         u32 size = node->size;
-        p.Do(id);
-        p.Do(node->request);
-        p.Do(size);
+        POINTER_WRAP_DO(p, id);
+        POINTER_WRAP_DO(p, node->request);
+        POINTER_WRAP_DO(p, size);
         if (size)
-          p.DoArray(node->data, size);
+          pointer_wrap_do(p, node->data, size);
       }
     }
   }
 
-  p.Do(dvdt->next_id);
+  POINTER_WRAP_DO(p, dvdt->next_id);
 
   // dvdt->disc isn't savestated (because it points to files on the
   // local system). Instead, we check that the status of the disc
@@ -286,7 +289,7 @@ void dvdt_do_state(dvd_thread_t* dvdt, PointerWrap& p)
   // cases of having the wrong disc inserted, though.
   // TODO: Check the game ID, disc number, revision?
   bool had_disc = dvdt_has_disc(dvdt);
-  p.Do(had_disc);
+  pointer_wrap_do_bool(p, &had_disc);
   if (had_disc != dvdt_has_disc(dvdt))
   {
     if (had_disc)
@@ -329,7 +332,7 @@ bool dvdt_has_wii_hashes(const dvd_thread_t* dvdt)
   return dvdt->disc->HasWiiHashes();
 }
 
-DiscIO::Platform dvdt_disc_type(const dvd_thread_t* dvdt)
+disc_platform_t dvdt_disc_type(const dvd_thread_t* dvdt)
 {
   // GetVolumeType is thread-safe, so calling WaitUntilIdle isn't necessary.
   return dvdt->disc->GetVolumeType();
@@ -342,16 +345,16 @@ u64 dvdt_partition_offset_to_raw_offset(dvd_thread_t* dvdt, u64 offset,
   return dvdt->disc->PartitionOffsetToRawOffset(offset, partition);
 }
 
-IOS::ES::TMDReader dvdt_get_tmd(dvd_thread_t* dvdt, const DiscIO::Partition& partition)
+const es_blob_t* dvdt_tmd(dvd_thread_t* dvdt, u64 partition)
 {
   dvdt_wait_until_idle(dvdt);
-  return dvdt->disc->GetTMD(partition);
+  return &static_cast<const es_blob_t&>(dvdt->disc->GetTMD(DiscIO::Partition(partition)));
 }
 
-IOS::ES::TicketReader dvdt_get_ticket(dvd_thread_t* dvdt, const DiscIO::Partition& partition)
+const es_blob_t* dvdt_ticket(dvd_thread_t* dvdt, u64 partition)
 {
   dvdt_wait_until_idle(dvdt);
-  return dvdt->disc->GetTicket(partition);
+  return &static_cast<const es_blob_t&>(dvdt->disc->GetTicket(DiscIO::Partition(partition)));
 }
 
 bool dvdt_is_inserted_disc_running(dvd_thread_t* dvdt)
@@ -361,7 +364,9 @@ bool dvdt_is_inserted_disc_running(dvd_thread_t* dvdt)
 
   dvdt_wait_until_idle(dvdt);
 
-  return SConfig::GetInstance().GetGameID() == dvdt->disc->GetGameID();
+  const bool running = dvdt->disc->GetGameID() == core_game_enter()->id;
+  core_game_exit();
+  return running;
 }
 
 bool dvdt_update_running_game_metadata(dvd_thread_t* dvdt, const DiscIO::Partition& partition,
@@ -379,19 +384,19 @@ bool dvdt_update_running_game_metadata(dvd_thread_t* dvdt, const DiscIO::Partiti
       return false;
   }
 
-  SConfig::GetInstance().SetRunningGameMetadata(*dvdt->disc, partition);
+  boot_set_running_game(*dvdt->disc, partition);
   return true;
 }
 
 static void dvdt_wait_until_idle(dvd_thread_t* dvdt)
 {
-  ASSERT(Core::IsCPUThread());
+  ASSERT(core_is_cpu_thread());
 
-  dvdt->work_queue.WaitForCompletion();
+  work_queue_wait(&dvdt->work_queue);
 }
 
 void dvdt_start_read(dvd_thread_t* dvdt, u64 dvd_offset, u32 length,
-                     const DiscIO::Partition& partition, DVD::ReplyType reply_type,
+                     const DiscIO::Partition& partition, dvd_reply_t reply_type,
                      s64 ticks_until_completion)
 {
   dvdt_start_read_internal(dvdt, false, 0, dvd_offset, length, partition, reply_type,
@@ -400,7 +405,7 @@ void dvdt_start_read(dvd_thread_t* dvdt, u64 dvd_offset, u32 length,
 
 void dvdt_start_read_to_emulated_ram(dvd_thread_t* dvdt, u32 output_address, u64 dvd_offset,
                                      u32 length, const DiscIO::Partition& partition,
-                                     DVD::ReplyType reply_type, s64 ticks_until_completion)
+                                     dvd_reply_t reply_type, s64 ticks_until_completion)
 {
   dvdt_start_read_internal(dvdt, true, output_address, dvd_offset, length, partition, reply_type,
                            ticks_until_completion);
@@ -408,44 +413,48 @@ void dvdt_start_read_to_emulated_ram(dvd_thread_t* dvdt, u32 output_address, u64
 
 static void dvdt_start_read_internal(dvd_thread_t* dvdt, bool copy_to_ram, u32 output_address,
                                      u64 dvd_offset, u32 length, const DiscIO::Partition& partition,
-                                     DVD::ReplyType reply_type, s64 ticks_until_completion)
+                                     dvd_reply_t reply_type, s64 ticks_until_completion)
 {
-  ASSERT(Core::IsCPUThread());
+  ASSERT(core_is_cpu_thread());
 
   auto& core_timing = dvdt->system->GetCoreTiming();
 
-  dvd_read_request_t request;
+  const bool lent = dvdt->num_lent_reads < DVDT_MAX_LENT_READS && dvdt->disc &&
+                    dvdt->disc->View(dvd_offset, length, partition);
+  const u64 id = dvdt->next_id++;
+  /* written where it is kept */
+  dvd_read_request_t* const request =
+      lent ? &dvdt->lent_reads[dvdt->num_lent_reads] :
+             static_cast<dvd_read_request_t*>(work_queue_item(&dvdt->work_queue));
 
-  request.copy_to_ram = copy_to_ram;
-  request.output_address = output_address;
-  request.dvd_offset = dvd_offset;
-  request.length = length;
-  request.partition = partition;
-  request.reply_type = reply_type;
+  std::memset(static_cast<void*>(request), 0, sizeof(*request));
+  request->copy_to_ram = copy_to_ram;
+  request->output_address = output_address;
+  request->dvd_offset = dvd_offset;
+  request->length = length;
+  request->partition = partition;
+  request->reply_type = reply_type;
+  request->id = id;
+  request->time_started_ticks = ct_ticks(&core_timing);
 
-  u64 id = dvdt->next_id++;
-  request.id = id;
-
-  request.time_started_ticks = ct_ticks(&core_timing);
-
-  if (dvdt->num_lent_reads < DVDT_MAX_LENT_READS && dvdt->disc &&
-      dvdt->disc->View(dvd_offset, length, partition))
+  if (lent)
   {
     dvdt->file_logger.Log(*dvdt->disc, partition, dvd_offset);
     dvdt->disc->Prefetch(dvd_offset, length, partition);
-    dvdt->lent_reads[dvdt->num_lent_reads++] = request;
+    dvdt->num_lent_reads++;
   }
   else
   {
-    dvdt->work_queue.Push(std::move(request));
+    work_queue_push(&dvdt->work_queue, request);
   }
   ct_schedule_event(&core_timing, ticks_until_completion, dvdt->finish_read, id, CT_FROM_CPU);
 }
 
 bool dvdt_read_now(dvd_thread_t* dvdt, u8* to, u64 dvd_offset, u32 length)
 {
-  dvd_read_request_t request = {};
+  dvd_read_request_t* request;
   dvd_read_result_t* node;
+  u64 id;
   const u8* view;
   bool done;
 
@@ -458,14 +467,17 @@ bool dvdt_read_now(dvd_thread_t* dvdt, u8* to, u64 dvd_offset, u32 length)
     return true;
   }
 
-  request.dvd_offset = dvd_offset;
-  request.length = length;
-  request.partition = DiscIO::PARTITION_NONE;
-  request.reply_type = DVD::ReplyType::Direct;
-  request.id = dvdt->next_id++;
+  id = dvdt->next_id++;
+  request = static_cast<dvd_read_request_t*>(work_queue_item(&dvdt->work_queue));
+  std::memset(static_cast<void*>(request), 0, sizeof(*request));
+  request->dvd_offset = dvd_offset;
+  request->length = length;
+  request->partition = DiscIO::PARTITION_NONE;
+  request->reply_type = DVD_REPLY_DIRECT;
+  request->id = id;
   dvdt->direct_to = to;
-  dvdt->work_queue.Push(request);
-  while (!(node = dvdt_take_result(dvdt, request.id)))
+  work_queue_push(&dvdt->work_queue, request);
+  while (!(node = dvdt_take_result(dvdt, id)))
   {
     const int key = retro_eventcount_prepare_wait(&dvdt->result_ready);
     if (!mpsc_stack_empty(&dvdt->result_queue))
@@ -521,7 +533,8 @@ static void dvdt_finish_read(dvd_thread_t* dvdt, u64 id, s64 cycles_late)
     if (request.copy_to_ram)
       mem_copy_to_emu(&dvdt->system->GetMemory(), request.output_address, data, request.length);
     dvdi_finish_executing_command(&dvdt->system->GetDVDInterface(), request.reply_type,
-                                  DVD::DIInterruptType::TCINT, cycles_late, data, request.length);
+                                  DVD_INTERRUPT_TRANSFER_COMPLETE, cycles_late, data,
+                                  request.length);
     return;
   }
 
@@ -559,14 +572,14 @@ static void dvdt_finish_read(dvd_thread_t* dvdt, u64 id, s64 cycles_late)
                   (st_ticks_per_second(&dvdt->system->GetSystemTimers()) / 1000000)));
 
   auto& dvd_interface = dvdt->system->GetDVDInterface();
-  DVD::DIInterruptType interrupt;
+  dvd_interrupt_t interrupt;
   if (size != request.length)
   {
     PanicAlert("The disc could not be read (at %#" PRIx64 " - %#" PRIx64 ").",
                (u64)request.dvd_offset, (u64)(request.dvd_offset + request.length));
 
     dvdi_set_drive_error(&dvd_interface, DVD::DriveError::ReadError);
-    interrupt = DVD::DIInterruptType::DEINT;
+    interrupt = DVD_INTERRUPT_ERROR;
   }
   else
   {
@@ -576,7 +589,7 @@ static void dvdt_finish_read(dvd_thread_t* dvdt, u64 id, s64 cycles_late)
       mem_copy_to_emu(&memory, request.output_address, data, request.length);
     }
 
-    interrupt = DVD::DIInterruptType::TCINT;
+    interrupt = DVD_INTERRUPT_TRANSFER_COMPLETE;
   }
 
   // Notify the emulated software that the command has been executed
@@ -599,14 +612,18 @@ static dvd_read_result_t* dvdt_take_free_result(dvd_thread_t* dvdt)
   return reinterpret_cast<dvd_read_result_t*>(node);
 }
 
-static void dvdt_process_read_request(dvd_thread_t* dvdt, const dvd_read_request_t* request)
+// DVD thread. item is the dvd_read_request_t of a read to make.
+static void dvdt_process_read_request(void* user, void* item)
 {
+  dvd_thread_t* const dvdt = (dvd_thread_t*)user;
+  const dvd_read_request_t* const request = (const dvd_read_request_t*)item;
+
   dvdt->file_logger.Log(*dvdt->disc, request->partition, request->dvd_offset);
 
   dvd_read_result_t* const node = dvdt_take_free_result(dvdt);
   node->request = *request;
   node->size = 0;
-  if (request->reply_type == DVD::ReplyType::Direct)
+  if (request->reply_type == DVD_REPLY_DIRECT)
   {
     if (node->request.length &&
         dvdt->disc->Read(request->dvd_offset, request->length, dvdt->direct_to, request->partition))

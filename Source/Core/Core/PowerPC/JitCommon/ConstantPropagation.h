@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Core/PowerPC/PowerPC.h"
 
@@ -64,28 +64,24 @@ public:
   template <typename... Args>
   bool HasGPR(Args... gprs) const
   {
-    return HasGPRs(BitSet32{static_cast<int>(gprs)...});
+    return HasGPRs((COMMON_BIT(gprs) | ...));
   }
 
-  bool HasGPRs(BitSet32 gprs) const { return (m_gpr_values_known & gprs) == gprs; }
+  bool HasGPRs(u32 gprs) const { return (m_gpr_values_known & gprs) == gprs; }
 
   u32 GetGPR(size_t gpr) const { return m_gpr_values[gpr]; }
 
   void SetGPR(size_t gpr, u32 value)
   {
-    m_gpr_values_known[gpr] = true;
+    m_gpr_values_known |= COMMON_BIT(gpr);
     m_gpr_values[gpr] = value;
   }
 
-  template <typename... Args>
-  void ClearGPR(Args... gprs)
-  {
-    ClearGPRs(BitSet32{static_cast<int>(gprs)...});
-  }
+  template <typename... Args> void ClearGPR(Args... gprs) { ClearGPRs((COMMON_BIT(gprs) | ...)); }
 
-  void ClearGPRs(BitSet32 gprs) { m_gpr_values_known &= ~gprs; }
+  void ClearGPRs(u32 gprs) { m_gpr_values_known &= ~gprs; }
 
-  void Clear() { m_gpr_values_known = BitSet32{}; }
+  void Clear() { m_gpr_values_known = 0; }
 
 private:
   ConstantPropagationResult EvaluateMulImm(UGeckoInstruction inst) const;
@@ -118,7 +114,7 @@ private:
   static constexpr size_t GPR_COUNT = 32;
 
   u32 m_gpr_values[GPR_COUNT];
-  BitSet32 m_gpr_values_known{};
+  u32 m_gpr_values_known = 0;
 };
 
 }  // namespace JitCommon

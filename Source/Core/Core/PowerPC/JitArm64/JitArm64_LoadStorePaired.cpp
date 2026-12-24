@@ -4,7 +4,7 @@
 #include "Core/PowerPC/JitArm64/Jit.h"
 
 #include "Common/Arm64Emitter.h"
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/StringUtil.h"
 
@@ -15,7 +15,6 @@
 #include "Core/PowerPC/PPCTables.h"
 #include "Core/PowerPC/PowerPC.h"
 
-using namespace Arm64Gen;
 
 void JitArm64::psq_lXX(UGeckoInstruction inst)
 {
@@ -38,88 +37,92 @@ void JitArm64::psq_lXX(UGeckoInstruction inst)
   const int i = indexed ? inst.Ix : inst.I;
   const int w = indexed ? inst.Wx : inst.W;
 
-  gpr.Lock(ARM64Reg::W1, ARM64Reg::W30);
-  fpr.Lock(ARM64Reg::Q0);
+  gpr.Lock(ARM64_REG_W1, ARM64_REG_W30);
+  fpr.Lock(ARM64_REG_Q0);
   if (!js.assumeNoPairedQuantize)
   {
-    gpr.Lock(ARM64Reg::W0, ARM64Reg::W2, ARM64Reg::W3);
-    fpr.Lock(ARM64Reg::Q1);
+    gpr.Lock(ARM64_REG_W0, ARM64_REG_W2, ARM64_REG_W3);
+    fpr.Lock(ARM64_REG_Q1);
   }
   else if (jo.memcheck || !jo.fastmem)
   {
-    gpr.Lock(ARM64Reg::W0);
+    gpr.Lock(ARM64_REG_W0);
   }
 
-  constexpr ARM64Reg type_reg = ARM64Reg::W0;
-  constexpr ARM64Reg addr_reg = ARM64Reg::W1;
-  constexpr ARM64Reg scale_reg = ARM64Reg::W2;
+  constexpr ARM64Reg type_reg = ARM64_REG_W0;
+  constexpr ARM64Reg addr_reg = ARM64_REG_W1;
+  constexpr ARM64Reg scale_reg = ARM64_REG_W2;
   ARM64Reg VS = fpr.RW(inst.RS, RegType::Single, false);
 
   if (inst.RA || update)  // Always uses the register on update
   {
     if (indexed)
-      ADD(addr_reg, gpr.R(inst.RA), gpr.R(inst.RB));
+      common_arm64_add(&m_code.emit, addr_reg, gpr.R(inst.RA), gpr.R(inst.RB));
     else
-      ADDI2R(addr_reg, gpr.R(inst.RA), offset, addr_reg);
+      common_arm64_addi2r(&m_code.emit, addr_reg, gpr.R(inst.RA), offset, addr_reg);
   }
   else
   {
     if (indexed)
-      MOV(addr_reg, gpr.R(inst.RB));
+      common_arm64_mov(&m_code.emit, addr_reg, gpr.R(inst.RB));
     else
-      MOVI2R(addr_reg, (u32)offset);
+      common_arm64_movi2r(&m_code.emit, addr_reg, (u32)offset);
   }
 
   const bool early_update = !jo.memcheck;
   if (update && early_update)
   {
     gpr.BindToRegister(inst.RA, false);
-    MOV(gpr.R(inst.RA), addr_reg);
+    common_arm64_mov(&m_code.emit, gpr.R(inst.RA), addr_reg);
   }
 
   if (js.assumeNoPairedQuantize)
   {
-    BitSet32 gprs_in_use = gpr.GetCallerSavedUsed();
-    BitSet32 fprs_in_use = fpr.GetCallerSavedUsed();
+    u32 gprs_in_use = gpr.GetCallerSavedUsed();
+    u32 fprs_in_use = fpr.GetCallerSavedUsed();
 
     // Wipe the registers we are using as temporaries
     if (!update || early_update)
-      gprs_in_use[DecodeReg(ARM64Reg::W1)] = false;
+      gprs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W1));
     if (jo.memcheck || !jo.fastmem)
-      gprs_in_use[DecodeReg(ARM64Reg::W0)] = false;
-    fprs_in_use[DecodeReg(ARM64Reg::Q0)] = false;
+      gprs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W0));
+    fprs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_Q0));
     if (!jo.memcheck)
-      fprs_in_use[DecodeReg(VS)] = false;
+      fprs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(VS));
 
     u32 flags = BackPatchInfo::FLAG_LOAD | BackPatchInfo::FLAG_FLOAT | BackPatchInfo::FLAG_SIZE_32;
     if (!w)
       flags |= BackPatchInfo::FLAG_PAIR;
 
-    EmitBackpatchRoutine(flags, MemAccessMode::Auto, VS, EncodeRegTo64(addr_reg), gprs_in_use,
-                         fprs_in_use);
+    EmitBackpatchRoutine(flags, MemAccessMode::Auto, VS, common_arm64_encode_reg_to_64(addr_reg),
+                         gprs_in_use, fprs_in_use);
   }
   else
   {
-    LDR(IndexType::Unsigned, scale_reg, PPC_REG, PPCSTATE_OFF_SPR(SPR_GQR0 + i));
+    common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, scale_reg, PPC_REG,
+                     PPCSTATE_OFF_SPR(SPR_GQR0 + i));
 
-    FlushPPCStateBeforeSlowAccess(ARM64Reg::W30);
+    FlushPPCStateBeforeSlowAccess(ARM64_REG_W30);
 
-    UBFM(type_reg, scale_reg, 16, 18);   // Type
-    UBFM(scale_reg, scale_reg, 24, 29);  // Scale
+    common_arm64_ubfm(&m_code.emit, type_reg, scale_reg, 16, 18);   // Type
+    common_arm64_ubfm(&m_code.emit, scale_reg, scale_reg, 24, 29);  // Scale
 
-    MOVP2R(ARM64Reg::X30, w ? single_load_quantized : paired_load_quantized);
-    LDR(EncodeRegTo64(type_reg), ARM64Reg::X30, ArithOption(EncodeRegTo64(type_reg), true));
-    BLR(EncodeRegTo64(type_reg));
+    common_arm64_movp2r(&m_code.emit, ARM64_REG_X30,
+                        w ? single_load_quantized : paired_load_quantized);
+    common_arm64_ldr_reg(&m_code.emit, common_arm64_encode_reg_to_64(type_reg), ARM64_REG_X30,
+                         common_arm64_arith_option(common_arm64_encode_reg_to_64(type_reg), true));
+    common_arm64_blr(&m_code.emit, common_arm64_encode_reg_to_64(type_reg));
 
-    WriteConditionalExceptionExit(EXCEPTION_DSI, ARM64Reg::W30, ARM64Reg::Q1);
+    WriteConditionalExceptionExit(EXCEPTION_DSI, ARM64_REG_W30, ARM64_REG_Q1);
 
-    m_float_emit.ORR(EncodeRegToDouble(VS), ARM64Reg::D0, ARM64Reg::D0);
+    common_arm64_fp_orr(&m_code.emit, common_arm64_encode_reg_to_double(VS), ARM64_REG_D0,
+                        ARM64_REG_D0);
   }
 
   if (w)
   {
-    m_float_emit.FMOV(ARM64Reg::S0, 0x70);  // 1.0 as a Single
-    m_float_emit.INS(32, VS, 1, ARM64Reg::Q0, 0);
+    common_arm64_fp_fmov_imm(&m_code.emit, ARM64_REG_S0, 0x70);  // 1.0 as a Single
+    common_arm64_fp_ins_elem(&m_code.emit, 32, VS, 1, ARM64_REG_Q0, 0);
   }
 
   const ARM64Reg VS_again = fpr.RW(inst.RS, RegType::Single, true);
@@ -128,19 +131,19 @@ void JitArm64::psq_lXX(UGeckoInstruction inst)
   if (update && !early_update)
   {
     gpr.BindToRegister(inst.RA, false);
-    MOV(gpr.R(inst.RA), addr_reg);
+    common_arm64_mov(&m_code.emit, gpr.R(inst.RA), addr_reg);
   }
 
-  gpr.Unlock(ARM64Reg::W1, ARM64Reg::W30);
-  fpr.Unlock(ARM64Reg::Q0);
+  gpr.Unlock(ARM64_REG_W1, ARM64_REG_W30);
+  fpr.Unlock(ARM64_REG_Q0);
   if (!js.assumeNoPairedQuantize)
   {
-    gpr.Unlock(ARM64Reg::W0, ARM64Reg::W2, ARM64Reg::W3);
-    fpr.Unlock(ARM64Reg::Q1);
+    gpr.Unlock(ARM64_REG_W0, ARM64_REG_W2, ARM64_REG_W3);
+    fpr.Unlock(ARM64_REG_Q1);
   }
   else if (jo.memcheck || !jo.fastmem)
   {
-    gpr.Unlock(ARM64Reg::W0);
+    gpr.Unlock(ARM64_REG_W0);
   }
 }
 
@@ -165,9 +168,9 @@ void JitArm64::psq_stXX(UGeckoInstruction inst)
   const int i = indexed ? inst.Ix : inst.I;
   const int w = indexed ? inst.Wx : inst.W;
 
-  fpr.Lock(ARM64Reg::Q0);
+  fpr.Lock(ARM64_REG_Q0);
   if (!js.assumeNoPairedQuantize)
-    fpr.Lock(ARM64Reg::Q1);
+    fpr.Lock(ARM64_REG_Q1);
 
   const bool have_single = fpr.IsSingle(inst.RS);
 
@@ -181,9 +184,11 @@ void JitArm64::psq_stXX(UGeckoInstruction inst)
       auto single_reg = fpr.GetScopedReg();
 
       if (w)
-        m_float_emit.FCVT(32, 64, EncodeRegToDouble(single_reg), EncodeRegToDouble(VS));
+        common_arm64_fp_fcvt(&m_code.emit, 32, 64, common_arm64_encode_reg_to_double(single_reg),
+                             common_arm64_encode_reg_to_double(VS));
       else
-        m_float_emit.FCVTN(32, EncodeRegToDouble(single_reg), EncodeRegToDouble(VS));
+        common_arm64_fp_fcvtn(&m_code.emit, 32, common_arm64_encode_reg_to_double(single_reg),
+                              common_arm64_encode_reg_to_double(VS));
 
       VS = std::move(single_reg);
     }
@@ -192,96 +197,99 @@ void JitArm64::psq_stXX(UGeckoInstruction inst)
   {
     if (have_single)
     {
-      m_float_emit.ORR(ARM64Reg::D0, VS, VS);
+      common_arm64_fp_orr(&m_code.emit, ARM64_REG_D0, VS, VS);
     }
     else
     {
       if (w)
-        m_float_emit.FCVT(32, 64, ARM64Reg::D0, VS);
+        common_arm64_fp_fcvt(&m_code.emit, 32, 64, ARM64_REG_D0, VS);
       else
-        m_float_emit.FCVTN(32, ARM64Reg::D0, VS);
+        common_arm64_fp_fcvtn(&m_code.emit, 32, ARM64_REG_D0, VS);
     }
   }
 
-  gpr.Lock(ARM64Reg::W1, ARM64Reg::W2, ARM64Reg::W30);
+  gpr.Lock(ARM64_REG_W1, ARM64_REG_W2, ARM64_REG_W30);
   if (!js.assumeNoPairedQuantize || !jo.fastmem)
-    gpr.Lock(ARM64Reg::W0);
+    gpr.Lock(ARM64_REG_W0);
   if (!js.assumeNoPairedQuantize && !jo.fastmem)
-    gpr.Lock(ARM64Reg::W3);
+    gpr.Lock(ARM64_REG_W3);
 
-  constexpr ARM64Reg type_reg = ARM64Reg::W0;
-  constexpr ARM64Reg scale_reg = ARM64Reg::W1;
-  constexpr ARM64Reg addr_reg = ARM64Reg::W2;
+  constexpr ARM64Reg type_reg = ARM64_REG_W0;
+  constexpr ARM64Reg scale_reg = ARM64_REG_W1;
+  constexpr ARM64Reg addr_reg = ARM64_REG_W2;
 
   if (inst.RA || update)  // Always uses the register on update
   {
     if (indexed)
-      ADD(addr_reg, gpr.R(inst.RA), gpr.R(inst.RB));
+      common_arm64_add(&m_code.emit, addr_reg, gpr.R(inst.RA), gpr.R(inst.RB));
     else
-      ADDI2R(addr_reg, gpr.R(inst.RA), offset, addr_reg);
+      common_arm64_addi2r(&m_code.emit, addr_reg, gpr.R(inst.RA), offset, addr_reg);
   }
   else
   {
     if (indexed)
-      MOV(addr_reg, gpr.R(inst.RB));
+      common_arm64_mov(&m_code.emit, addr_reg, gpr.R(inst.RB));
     else
-      MOVI2R(addr_reg, (u32)offset);
+      common_arm64_movi2r(&m_code.emit, addr_reg, (u32)offset);
   }
 
   const bool early_update = !jo.memcheck;
   if (update && early_update)
   {
     gpr.BindToRegister(inst.RA, false);
-    MOV(gpr.R(inst.RA), addr_reg);
+    common_arm64_mov(&m_code.emit, gpr.R(inst.RA), addr_reg);
   }
 
   if (js.assumeNoPairedQuantize)
   {
-    BitSet32 gprs_in_use = gpr.GetCallerSavedUsed();
-    BitSet32 fprs_in_use = fpr.GetCallerSavedUsed();
+    u32 gprs_in_use = gpr.GetCallerSavedUsed();
+    u32 fprs_in_use = fpr.GetCallerSavedUsed();
 
     // Wipe the registers we are using as temporaries
-    gprs_in_use[DecodeReg(ARM64Reg::W1)] = false;
+    gprs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W1));
     if (!update || early_update)
-      gprs_in_use[DecodeReg(ARM64Reg::W2)] = false;
+      gprs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W2));
     if (!jo.fastmem)
-      gprs_in_use[DecodeReg(ARM64Reg::W0)] = false;
+      gprs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W0));
 
     u32 flags = BackPatchInfo::FLAG_STORE | BackPatchInfo::FLAG_FLOAT | BackPatchInfo::FLAG_SIZE_32;
     if (!w)
       flags |= BackPatchInfo::FLAG_PAIR;
 
-    EmitBackpatchRoutine(flags, MemAccessMode::Auto, VS, EncodeRegTo64(addr_reg), gprs_in_use,
-                         fprs_in_use);
+    EmitBackpatchRoutine(flags, MemAccessMode::Auto, VS, common_arm64_encode_reg_to_64(addr_reg),
+                         gprs_in_use, fprs_in_use);
   }
   else
   {
-    LDR(IndexType::Unsigned, scale_reg, PPC_REG, PPCSTATE_OFF_SPR(SPR_GQR0 + i));
+    common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, scale_reg, PPC_REG,
+                     PPCSTATE_OFF_SPR(SPR_GQR0 + i));
 
-    FlushPPCStateBeforeSlowAccess(ARM64Reg::W30);
+    FlushPPCStateBeforeSlowAccess(ARM64_REG_W30);
 
-    UBFM(type_reg, scale_reg, 0, 2);    // Type
-    UBFM(scale_reg, scale_reg, 8, 13);  // Scale
+    common_arm64_ubfm(&m_code.emit, type_reg, scale_reg, 0, 2);    // Type
+    common_arm64_ubfm(&m_code.emit, scale_reg, scale_reg, 8, 13);  // Scale
 
-    MOVP2R(ARM64Reg::X30, w ? single_store_quantized : paired_store_quantized);
-    LDR(EncodeRegTo64(type_reg), ARM64Reg::X30, ArithOption(EncodeRegTo64(type_reg), true));
-    BLR(EncodeRegTo64(type_reg));
+    common_arm64_movp2r(&m_code.emit, ARM64_REG_X30,
+                        w ? single_store_quantized : paired_store_quantized);
+    common_arm64_ldr_reg(&m_code.emit, common_arm64_encode_reg_to_64(type_reg), ARM64_REG_X30,
+                         common_arm64_arith_option(common_arm64_encode_reg_to_64(type_reg), true));
+    common_arm64_blr(&m_code.emit, common_arm64_encode_reg_to_64(type_reg));
 
-    WriteConditionalExceptionExit(EXCEPTION_DSI, ARM64Reg::W30, ARM64Reg::Q1);
+    WriteConditionalExceptionExit(EXCEPTION_DSI, ARM64_REG_W30, ARM64_REG_Q1);
   }
 
   if (update && !early_update)
   {
     gpr.BindToRegister(inst.RA, false);
-    MOV(gpr.R(inst.RA), addr_reg);
+    common_arm64_mov(&m_code.emit, gpr.R(inst.RA), addr_reg);
   }
 
-  gpr.Unlock(ARM64Reg::W1, ARM64Reg::W2, ARM64Reg::W30);
-  fpr.Unlock(ARM64Reg::Q0);
+  gpr.Unlock(ARM64_REG_W1, ARM64_REG_W2, ARM64_REG_W30);
+  fpr.Unlock(ARM64_REG_Q0);
   if (!js.assumeNoPairedQuantize || !jo.fastmem)
-    gpr.Unlock(ARM64Reg::W0);
+    gpr.Unlock(ARM64_REG_W0);
   if (!js.assumeNoPairedQuantize && !jo.fastmem)
-    gpr.Unlock(ARM64Reg::W3);
+    gpr.Unlock(ARM64_REG_W3);
   if (!js.assumeNoPairedQuantize)
-    fpr.Unlock(ARM64Reg::Q1);
+    fpr.Unlock(ARM64_REG_Q1);
 }

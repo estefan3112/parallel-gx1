@@ -138,6 +138,10 @@ void dspint_sbset(dsp_interpreter_t* in, const UDSPInstruction opc)
   const u8 bit = (opc & 0x7) + 6;
 
   state->r.sr |= (1U << bit);
+
+  /* an interrupt raised while masked is taken before the next instruction */
+  if ((1U << bit) == SR_EXT_INT_ENABLE)
+    state->CheckExternalInterrupt();
 }
 
 // This is a bunch of flag setters, flipping bits in SR.

@@ -8,7 +8,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/RetroDeque.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace Triforce
 {
@@ -34,7 +34,7 @@ public:
 
   virtual void Update() = 0;
 
-  virtual void DoState(PointerWrap& p);
+  virtual void DoState(struct pointer_wrap* p);
 
 protected:
   // Pending received bytes, lent until the next Rx write or consume.

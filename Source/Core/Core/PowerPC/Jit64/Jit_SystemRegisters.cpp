@@ -3,7 +3,7 @@
 
 #include "Core/PowerPC/Jit64/Jit.h"
 
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CPUDetect.h"
 #include "Common/CommonTypes.h"
 #include "Common/MathUtil.h"
@@ -201,8 +201,7 @@ void Jit64::UpdateFPExceptionSummary(X64Reg fpscr, X64Reg tmp1, X64Reg tmp2)
   // fpscr.VX = (fpscr & FPSCR_VX_ANY) != 0
   common_x64_test(&m_code.emit, 32, common_x64_r(fpscr), common_x64_imm32(FPSCR_VX_ANY));
   common_x64_setcc(&m_code.emit, CC_NZ, common_x64_r(tmp1));
-  common_x64_shl(&m_code.emit, 32, common_x64_r(tmp1),
-                 common_x64_imm8(MathUtil::IntLog2(FPSCR_VX)));
+  common_x64_shl(&m_code.emit, 32, common_x64_r(tmp1), common_x64_imm8(common_int_log2(FPSCR_VX)));
   common_x64_and(&m_code.emit, 32, common_x64_r(fpscr), common_x64_imm32(~(FPSCR_VX | FPSCR_FEX)));
   common_x64_or(&m_code.emit, 32, common_x64_r(fpscr), common_x64_r(tmp1));
 
@@ -216,8 +215,7 @@ void Jit64::UpdateFPExceptionSummary(X64Reg fpscr, X64Reg tmp1, X64Reg tmp2)
   // the TEST, and we can't use XOR right after the TEST since that would overwrite flags. However,
   // there is no false dependency, since SETcc depends on TEST's flags and TEST depends on tmp1.
   common_x64_setcc(&m_code.emit, CC_NZ, common_x64_r(tmp1));
-  common_x64_shl(&m_code.emit, 32, common_x64_r(tmp1),
-                 common_x64_imm8(MathUtil::IntLog2(FPSCR_FEX)));
+  common_x64_shl(&m_code.emit, 32, common_x64_r(tmp1), common_x64_imm8(common_int_log2(FPSCR_FEX)));
   common_x64_or(&m_code.emit, 32, common_x64_r(fpscr), common_x64_r(tmp1));
 }
 
@@ -289,11 +287,11 @@ void Jit64::mtspr(UGeckoInstruction inst)
     common_x64_btr(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm8(31 - 20));  // ICFI
     common_x64_mov(&m_code.emit, 32, PPCSTATE_SPR(iIndex), common_x64_r(RSCRATCH));
     x64_fixup_branch_t dont_reset_icache = common_x64_j_cc(&m_code.emit, CC_NC, X64_JUMP_SHORT);
-    BitSet32 regs = CallerSavedRegistersInUse();
-    common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, regs.m_val, 0, 0);
+    u32 regs = CallerSavedRegistersInUse();
+    common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, regs, 0, 0);
     common_x64_abi_call_function_pp(&m_code.emit, (const void*)DoICacheReset, &m_ppc_state,
                                     m_system.GetJitInterface());
-    common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, regs.m_val, 0, 0);
+    common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, regs, 0, 0);
     common_x64_set_jump_target(&m_code.emit, dont_reset_icache);
     return;
   }

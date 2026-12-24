@@ -3,6 +3,7 @@
 
 #include "VideoBackends/Software/SWEfbInterface.h"
 
+#include <cmath>
 #include <cstring>
 
 #include "Common/CommonTypes.h"
@@ -54,7 +55,7 @@ static void SetPixelAlphaOnly(u32 offset, u8 a)
   break;
   default:
     ERROR_LOG(VIDEO, "Unsupported pixel format: %u",
-              static_cast<unsigned>(bpmem.zcontrol.pixel_format.Value()));
+              static_cast<unsigned>(bpmem.zcontrol.pixel_format));
     break;
   }
 }
@@ -96,7 +97,7 @@ static void SetPixelColorOnly(u32 offset, u8* rgb)
   break;
   default:
     ERROR_LOG(VIDEO, "Unsupported pixel format: %u",
-              static_cast<unsigned>(bpmem.zcontrol.pixel_format.Value()));
+              static_cast<unsigned>(bpmem.zcontrol.pixel_format));
     break;
   }
 }
@@ -139,7 +140,7 @@ static void SetPixelAlphaColor(u32 offset, u8* color)
   break;
   default:
     ERROR_LOG(VIDEO, "Unsupported pixel format: %u",
-              static_cast<unsigned>(bpmem.zcontrol.pixel_format.Value()));
+              static_cast<unsigned>(bpmem.zcontrol.pixel_format));
     break;
   }
 }
@@ -167,7 +168,7 @@ static u32 GetPixelColor(u32 offset)
 
   default:
     ERROR_LOG(VIDEO, "Unsupported pixel format: %u",
-              static_cast<unsigned>(bpmem.zcontrol.pixel_format.Value()));
+              static_cast<unsigned>(bpmem.zcontrol.pixel_format));
     return 0;
   }
 }
@@ -197,7 +198,7 @@ static void SetPixelDepth(u32 offset, u32 depth)
   break;
   default:
     ERROR_LOG(VIDEO, "Unsupported pixel format: %u",
-              static_cast<unsigned>(bpmem.zcontrol.pixel_format.Value()));
+              static_cast<unsigned>(bpmem.zcontrol.pixel_format));
     break;
   }
 }
@@ -223,7 +224,7 @@ static u32 GetPixelDepth(u32 offset)
   break;
   default:
     ERROR_LOG(VIDEO, "Unsupported pixel format: %u",
-              static_cast<unsigned>(bpmem.zcontrol.pixel_format.Value()));
+              static_cast<unsigned>(bpmem.zcontrol.pixel_format));
     break;
   }
 
@@ -502,7 +503,7 @@ static u32 VerticalFilter(const u32* colors, const CopyFilterCoefficients::Value
     //
     // We normally don't implement enhancements in the software renderer.
     // However, disabling the copy filter is useful for debugging.
-    const bool disable_copy_filter = Config::Get(Config::GFX_ENHANCE_DISABLE_COPY_FILTER);
+    const bool disable_copy_filter = config_get_bool(&GFX_ENHANCE_DISABLE_COPY_FILTER);
     int sum;
     if (disable_copy_filter)
     {
@@ -577,8 +578,8 @@ u8* GetPixelPointer(u16 x, u16 y, bool depth)
   return &efb[GetColorOffset(x, y)];
 }
 
-void EncodeXFB(u8* xfb_in_ram, u32 memory_stride, const MathUtil::Rectangle<int>& source_rect,
-               float y_scale, float gamma)
+void EncodeXFB(u8* xfb_in_ram, u32 memory_stride, const struct gfx_rect& source_rect, float y_scale,
+               float gamma)
 {
   if (!xfb_in_ram)
   {
@@ -657,8 +658,8 @@ void EncodeXFB(u8* xfb_in_ram, u32 memory_stride, const MathUtil::Rectangle<int>
     src_ptr += memory_stride;
   }
 
-  const int src_width = source_rect.GetWidth();
-  const int src_height = source_rect.GetHeight();
+  const int src_width = gfx_rect_width(&source_rect);
+  const int src_height = gfx_rect_height(&source_rect);
   const int dst_width = src_width;
   const int dst_height = src_height * y_scale;
 
@@ -701,7 +702,7 @@ bool ZCompare(u16 x, u16 y, u32 z)
     break;
   default:
     pass = false;
-    ERROR_LOG(VIDEO, "Bad Z compare mode %u", static_cast<unsigned>(bpmem.zmode.func.Value()));
+    ERROR_LOG(VIDEO, "Bad Z compare mode %u", static_cast<unsigned>(bpmem.zmode.func));
     break;
   }
 

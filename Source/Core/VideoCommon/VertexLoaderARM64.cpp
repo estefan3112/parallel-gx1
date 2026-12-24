@@ -3,24 +3,24 @@
 
 #include "VideoCommon/VertexLoaderARM64.h"
 
+#include "Common/Assert.h"
 #include "Common/CommonTypes.h"
+#include "Common/Logging/Log.h"
 #include "VideoCommon/CPMemory.h"
 #include "VideoCommon/VertexLoaderManager.h"
 
-using namespace Arm64Gen;
+constexpr ARM64Reg src_reg = ARM64_REG_X0;
+constexpr ARM64Reg dst_reg = ARM64_REG_X1;
+constexpr ARM64Reg remaining_reg = ARM64_REG_W2;
+constexpr ARM64Reg skipped_reg = ARM64_REG_W17;
+constexpr ARM64Reg scratch1_reg = ARM64_REG_W16;
+constexpr ARM64Reg scratch2_reg = ARM64_REG_W15;
+constexpr ARM64Reg scratch3_reg = ARM64_REG_W14;
+constexpr ARM64Reg saved_count = ARM64_REG_W12;
 
-constexpr ARM64Reg src_reg = ARM64Reg::X0;
-constexpr ARM64Reg dst_reg = ARM64Reg::X1;
-constexpr ARM64Reg remaining_reg = ARM64Reg::W2;
-constexpr ARM64Reg skipped_reg = ARM64Reg::W17;
-constexpr ARM64Reg scratch1_reg = ARM64Reg::W16;
-constexpr ARM64Reg scratch2_reg = ARM64Reg::W15;
-constexpr ARM64Reg scratch3_reg = ARM64Reg::W14;
-constexpr ARM64Reg saved_count = ARM64Reg::W12;
-
-constexpr ARM64Reg stride_reg = ARM64Reg::X11;
-constexpr ARM64Reg arraybase_reg = ARM64Reg::X10;
-constexpr ARM64Reg scale_reg = ARM64Reg::X9;
+constexpr ARM64Reg stride_reg = ARM64_REG_X11;
+constexpr ARM64Reg arraybase_reg = ARM64_REG_X10;
+constexpr ARM64Reg scale_reg = ARM64_REG_X9;
 
 static constexpr int GetLoadSize(int load_bytes)
 {
@@ -50,50 +50,56 @@ alignas(16) static const float scale_factors[] = {
 OBJECT_POOL_DEFINE(VertexLoaderARM64, 64)
 
 VertexLoaderARM64::VertexLoaderARM64(const TVtxDesc& vtx_desc, const VAT& vtx_att)
-    : VertexLoaderBase(vtx_desc, vtx_att, true), m_float_emit(this)
+    : VertexLoaderBase(vtx_desc, vtx_att, true)
 {
-  AllocCodeSpace(4096);
-  const Common::ScopedJITPageWriteAndNoExecute enable_jit_page_writes(GetRegionPtr());
-  ClearCodeSpace();
+  common_arm64_block_alloc_code_space(&m_code, 4096);
+  common_jit_page_write_enable_execute_disable(m_code.region);
+  common_arm64_block_clear_code_space(&m_code);
   GenerateVertexLoader();
-  WriteProtect(true);
+  common_arm64_block_write_protect(&m_code, true);
+  common_jit_page_write_disable_execute_enable(m_code.region);
 }
 
 // Gives the register to use as the base and an offset from that register.
 // For indexed attributes, the index is read into scratch1_reg, and then scratch1_reg with no offset
 // is given. For direct attributes, an offset from src_reg is given.
-void VertexLoaderARM64::GetVertexAddr(CPArray array, VertexComponentFormat attribute,
-                                      Arm64Gen::ARM64Reg* reg, u32* offset)
+void VertexLoaderARM64::GetVertexAddr(CPArray array, VertexComponentFormat attribute, ARM64Reg* reg,
+                                      u32* offset)
 {
   if (IsIndexed(attribute))
   {
     if (attribute == VertexComponentFormat::Index8)
     {
-      LDURB(scratch1_reg, src_reg, m_src_ofs);
+      common_arm64_ldurb(&m_code.emit, scratch1_reg, src_reg, m_src_ofs);
       m_src_ofs += 1;
     }
     else  // Index16
     {
-      LDURH(scratch1_reg, src_reg, m_src_ofs);
+      common_arm64_ldurh(&m_code.emit, scratch1_reg, src_reg, m_src_ofs);
       m_src_ofs += 2;
-      REV16(scratch1_reg, scratch1_reg);
+      common_arm64_rev16(&m_code.emit, scratch1_reg, scratch1_reg);
     }
 
     if (array == CPArray::Position)
     {
-      EOR(scratch2_reg, scratch1_reg,
-          attribute == VertexComponentFormat::Index8 ? LogicalImm(0xFF, GPRSize::B32) :
-                                                       LogicalImm(0xFFFF, GPRSize::B32));
-      m_skip_vertex = CBZ(scratch2_reg);
+      common_arm64_eor_imm(&m_code.emit, scratch2_reg, scratch1_reg,
+                           attribute == VertexComponentFormat::Index8 ?
+                               common_arm64_logical_imm(0xFF, ARM64_GPR_B32) :
+                               common_arm64_logical_imm(0xFFFF, ARM64_GPR_B32));
+      m_skip_vertex = common_arm64_cbz(&m_code.emit, scratch2_reg);
     }
 
-    LDR(IndexType::Unsigned, scratch2_reg, stride_reg, static_cast<u8>(array) * 4);
-    MUL(scratch1_reg, scratch1_reg, scratch2_reg);
+    common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, scratch2_reg, stride_reg,
+                     static_cast<u8>(array) * 4);
+    common_arm64_mul(&m_code.emit, scratch1_reg, scratch1_reg, scratch2_reg);
 
-    LDR(IndexType::Unsigned, EncodeRegTo64(scratch2_reg), arraybase_reg,
-        static_cast<u8>(array) * 8);
-    ADD(EncodeRegTo64(scratch1_reg), EncodeRegTo64(scratch1_reg), EncodeRegTo64(scratch2_reg));
-    *reg = EncodeRegTo64(scratch1_reg);
+    common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED,
+                     common_arm64_encode_reg_to_64(scratch2_reg), arraybase_reg,
+                     static_cast<u8>(array) * 8);
+    common_arm64_add(&m_code.emit, common_arm64_encode_reg_to_64(scratch1_reg),
+                     common_arm64_encode_reg_to_64(scratch1_reg),
+                     common_arm64_encode_reg_to_64(scratch2_reg));
+    *reg = common_arm64_encode_reg_to_64(scratch1_reg);
     *offset = 0;
   }
   else
@@ -108,15 +114,15 @@ void VertexLoaderARM64::ReadVertex(VertexComponentFormat attribute, ComponentFor
                                    u8 scaling_exponent, AttributeFormat* native_format,
                                    ARM64Reg reg, u32 offset)
 {
-  ARM64Reg coords = count_in == 3 ? ARM64Reg::Q31 : ARM64Reg::D31;
-  ARM64Reg scale = count_in == 3 ? ARM64Reg::Q30 : ARM64Reg::D30;
+  ARM64Reg coords = count_in == 3 ? ARM64_REG_Q31 : ARM64_REG_D31;
+  ARM64Reg scale = count_in == 3 ? ARM64_REG_Q30 : ARM64_REG_D30;
 
   int elem_size = GetElementSize(format);
   int load_bytes = elem_size * count_in;
   int load_size = GetLoadSize(load_bytes);
   load_size <<= 3;
 
-  m_float_emit.LDUR(load_size, coords, reg, offset);
+  common_arm64_fp_ldur(&m_code.emit, load_size, coords, reg, offset);
 
   if (format < ComponentFormat::Float)
   {
@@ -124,71 +130,88 @@ void VertexLoaderARM64::ReadVertex(VertexComponentFormat attribute, ComponentFor
     switch (format)
     {
     case ComponentFormat::UByte:
-      m_float_emit.UXTL(8, EncodeRegToDouble(coords), EncodeRegToDouble(coords));
-      m_float_emit.UXTL(16, EncodeRegToDouble(coords), EncodeRegToDouble(coords));
+      common_arm64_fp_uxtl(&m_code.emit, 8, common_arm64_encode_reg_to_double(coords),
+                           common_arm64_encode_reg_to_double(coords));
+      common_arm64_fp_uxtl(&m_code.emit, 16, common_arm64_encode_reg_to_double(coords),
+                           common_arm64_encode_reg_to_double(coords));
       break;
     case ComponentFormat::Byte:
-      m_float_emit.SXTL(8, EncodeRegToDouble(coords), EncodeRegToDouble(coords));
-      m_float_emit.SXTL(16, EncodeRegToDouble(coords), EncodeRegToDouble(coords));
+      common_arm64_fp_sxtl(&m_code.emit, 8, common_arm64_encode_reg_to_double(coords),
+                           common_arm64_encode_reg_to_double(coords));
+      common_arm64_fp_sxtl(&m_code.emit, 16, common_arm64_encode_reg_to_double(coords),
+                           common_arm64_encode_reg_to_double(coords));
       break;
     case ComponentFormat::UShort:
-      m_float_emit.REV16(8, EncodeRegToDouble(coords), EncodeRegToDouble(coords));
-      m_float_emit.UXTL(16, EncodeRegToDouble(coords), EncodeRegToDouble(coords));
+      common_arm64_fp_rev16(&m_code.emit, 8, common_arm64_encode_reg_to_double(coords),
+                            common_arm64_encode_reg_to_double(coords));
+      common_arm64_fp_uxtl(&m_code.emit, 16, common_arm64_encode_reg_to_double(coords),
+                           common_arm64_encode_reg_to_double(coords));
       break;
     case ComponentFormat::Short:
-      m_float_emit.REV16(8, EncodeRegToDouble(coords), EncodeRegToDouble(coords));
-      m_float_emit.SXTL(16, EncodeRegToDouble(coords), EncodeRegToDouble(coords));
+      common_arm64_fp_rev16(&m_code.emit, 8, common_arm64_encode_reg_to_double(coords),
+                            common_arm64_encode_reg_to_double(coords));
+      common_arm64_fp_sxtl(&m_code.emit, 16, common_arm64_encode_reg_to_double(coords),
+                           common_arm64_encode_reg_to_double(coords));
       break;
     default:
       // the float formats are not below Float
       break;
     }
 
-    m_float_emit.SCVTF(32, coords, coords);
+    common_arm64_fp_scvtf_v(&m_code.emit, 32, coords, coords);
 
     if (dequantize && scaling_exponent)
     {
-      m_float_emit.LDR(32, IndexType::Unsigned, scale, scale_reg, scaling_exponent * 4);
-      m_float_emit.FMUL(32, coords, coords, scale, 0);
+      common_arm64_fp_ldr(&m_code.emit, 32, ARM64_INDEX_UNSIGNED, scale, scale_reg,
+                          scaling_exponent * 4);
+      common_arm64_fp_fmul_v_elem(&m_code.emit, 32, coords, coords, scale, 0);
     }
   }
   else
   {
-    m_float_emit.REV32(8, coords, coords);
+    common_arm64_fp_rev32(&m_code.emit, 8, coords, coords);
   }
 
   const u32 write_size = count_out == 3 ? 128 : count_out * 32;
-  m_float_emit.STUR(write_size, coords, dst_reg, m_dst_ofs);
+  common_arm64_fp_stur(&m_code.emit, write_size, coords, dst_reg, m_dst_ofs);
 
   // Z-Freeze
   if (native_format == &m_native_vtx_decl.position)
   {
-    CMP(remaining_reg, 3);
-    FixupBranch dont_store = B(CC_GE);
-    MOVP2R(EncodeRegTo64(scratch2_reg), &VertexLoaderManager::position_cache[0]);
-    m_float_emit.STR(128, coords, EncodeRegTo64(scratch2_reg), ArithOption(remaining_reg, true));
-    SetJumpTarget(dont_store);
+    common_arm64_cmp_imm(&m_code.emit, remaining_reg, 3, false);
+    arm64_fixup_branch_t dont_store = common_arm64_b_cc(&m_code.emit, CC_GE);
+    common_arm64_movp2r(&m_code.emit, common_arm64_encode_reg_to_64(scratch2_reg),
+                        (const void*)&VertexLoaderManager::position_cache[0]);
+    common_arm64_fp_str_reg(&m_code.emit, 128, coords, common_arm64_encode_reg_to_64(scratch2_reg),
+                            common_arm64_arith_option(remaining_reg, true));
+    common_arm64_set_jump_target(&m_code.emit, dont_store);
   }
   else if (native_format == &m_native_vtx_decl.normals[0])
   {
-    FixupBranch dont_store = CBNZ(remaining_reg);
-    MOVP2R(EncodeRegTo64(scratch2_reg), &VertexLoaderManager::normal_cache[0]);
-    m_float_emit.STR(128, IndexType::Unsigned, coords, EncodeRegTo64(scratch2_reg), 0);
-    SetJumpTarget(dont_store);
+    arm64_fixup_branch_t dont_store = common_arm64_cbnz(&m_code.emit, remaining_reg);
+    common_arm64_movp2r(&m_code.emit, common_arm64_encode_reg_to_64(scratch2_reg),
+                        &VertexLoaderManager::normal_cache[0]);
+    common_arm64_fp_str(&m_code.emit, 128, ARM64_INDEX_UNSIGNED, coords,
+                        common_arm64_encode_reg_to_64(scratch2_reg), 0);
+    common_arm64_set_jump_target(&m_code.emit, dont_store);
   }
   else if (native_format == &m_native_vtx_decl.normals[1])
   {
-    FixupBranch dont_store = CBNZ(remaining_reg);
-    MOVP2R(EncodeRegTo64(scratch2_reg), &VertexLoaderManager::tangent_cache[0]);
-    m_float_emit.STR(128, IndexType::Unsigned, coords, EncodeRegTo64(scratch2_reg), 0);
-    SetJumpTarget(dont_store);
+    arm64_fixup_branch_t dont_store = common_arm64_cbnz(&m_code.emit, remaining_reg);
+    common_arm64_movp2r(&m_code.emit, common_arm64_encode_reg_to_64(scratch2_reg),
+                        &VertexLoaderManager::tangent_cache[0]);
+    common_arm64_fp_str(&m_code.emit, 128, ARM64_INDEX_UNSIGNED, coords,
+                        common_arm64_encode_reg_to_64(scratch2_reg), 0);
+    common_arm64_set_jump_target(&m_code.emit, dont_store);
   }
   else if (native_format == &m_native_vtx_decl.normals[2])
   {
-    FixupBranch dont_store = CBNZ(remaining_reg);
-    MOVP2R(EncodeRegTo64(scratch2_reg), &VertexLoaderManager::binormal_cache[0]);
-    m_float_emit.STR(128, IndexType::Unsigned, coords, EncodeRegTo64(scratch2_reg), 0);
-    SetJumpTarget(dont_store);
+    arm64_fixup_branch_t dont_store = common_arm64_cbnz(&m_code.emit, remaining_reg);
+    common_arm64_movp2r(&m_code.emit, common_arm64_encode_reg_to_64(scratch2_reg),
+                        &VertexLoaderManager::binormal_cache[0]);
+    common_arm64_fp_str(&m_code.emit, 128, ARM64_INDEX_UNSIGNED, coords,
+                        common_arm64_encode_reg_to_64(scratch2_reg), 0);
+    common_arm64_set_jump_target(&m_code.emit, dont_store);
   }
 
   native_format->components = count_out;
@@ -211,42 +234,53 @@ void VertexLoaderARM64::ReadColor(VertexComponentFormat attribute, ColorFormat f
   case ColorFormat::RGB888:
   case ColorFormat::RGB888x:
   case ColorFormat::RGBA8888:
-    LDUR(scratch2_reg, reg, offset);
+    common_arm64_ldur(&m_code.emit, scratch2_reg, reg, offset);
 
     if (format != ColorFormat::RGBA8888)
-      ORR(scratch2_reg, scratch2_reg, LogicalImm(0xFF000000, GPRSize::B32));
-    STR(IndexType::Unsigned, scratch2_reg, dst_reg, m_dst_ofs);
+      common_arm64_orr_imm(&m_code.emit, scratch2_reg, scratch2_reg,
+                           common_arm64_logical_imm(0xFF000000, ARM64_GPR_B32));
+    common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, scratch2_reg, dst_reg, m_dst_ofs);
     load_bytes = format == ColorFormat::RGB888 ? 3 : 4;
     break;
 
   case ColorFormat::RGB565:
     //                   RRRRRGGG GGGBBBBB
     // AAAAAAAA BBBBBBBB GGGGGGGG RRRRRRRR
-    LDURH(scratch3_reg, reg, offset);
+    common_arm64_ldurh(&m_code.emit, scratch3_reg, reg, offset);
 
-    REV16(scratch3_reg, scratch3_reg);
+    common_arm64_rev16(&m_code.emit, scratch3_reg, scratch3_reg);
 
     // B
-    AND(scratch2_reg, scratch3_reg, LogicalImm(0x1F, GPRSize::B32));
-    ORR(scratch2_reg, ARM64Reg::WSP, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSL, 3));
-    ORR(scratch2_reg, scratch2_reg, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSR, 5));
-    ORR(scratch1_reg, ARM64Reg::WSP, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSL, 16));
+    common_arm64_and_imm(&m_code.emit, scratch2_reg, scratch3_reg,
+                         common_arm64_logical_imm(0x1F, ARM64_GPR_B32));
+    common_arm64_orr_opt(&m_code.emit, scratch2_reg, ARM64_REG_WSP, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSL, 3));
+    common_arm64_orr_opt(&m_code.emit, scratch2_reg, scratch2_reg, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSR, 5));
+    common_arm64_orr_opt(&m_code.emit, scratch1_reg, ARM64_REG_WSP, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSL, 16));
 
     // G
-    UBFM(scratch2_reg, scratch3_reg, 5, 10);
-    ORR(scratch2_reg, ARM64Reg::WSP, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSL, 2));
-    ORR(scratch2_reg, scratch2_reg, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSR, 6));
-    ORR(scratch1_reg, scratch1_reg, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSL, 8));
+    common_arm64_ubfm(&m_code.emit, scratch2_reg, scratch3_reg, 5, 10);
+    common_arm64_orr_opt(&m_code.emit, scratch2_reg, ARM64_REG_WSP, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSL, 2));
+    common_arm64_orr_opt(&m_code.emit, scratch2_reg, scratch2_reg, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSR, 6));
+    common_arm64_orr_opt(&m_code.emit, scratch1_reg, scratch1_reg, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSL, 8));
 
     // R
-    UBFM(scratch2_reg, scratch3_reg, 11, 15);
-    ORR(scratch1_reg, scratch1_reg, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSL, 3));
-    ORR(scratch1_reg, scratch1_reg, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSR, 2));
+    common_arm64_ubfm(&m_code.emit, scratch2_reg, scratch3_reg, 11, 15);
+    common_arm64_orr_opt(&m_code.emit, scratch1_reg, scratch1_reg, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSL, 3));
+    common_arm64_orr_opt(&m_code.emit, scratch1_reg, scratch1_reg, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSR, 2));
 
     // A
-    ORR(scratch1_reg, scratch1_reg, LogicalImm(0xFF000000, GPRSize::B32));
+    common_arm64_orr_imm(&m_code.emit, scratch1_reg, scratch1_reg,
+                         common_arm64_logical_imm(0xFF000000, ARM64_GPR_B32));
 
-    STR(IndexType::Unsigned, scratch1_reg, dst_reg, m_dst_ofs);
+    common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, scratch1_reg, dst_reg, m_dst_ofs);
     load_bytes = 2;
     break;
 
@@ -254,61 +288,77 @@ void VertexLoaderARM64::ReadColor(VertexComponentFormat attribute, ColorFormat f
     //                   BBBBAAAA RRRRGGGG
     //           REV16 - RRRRGGGG BBBBAAAA
     // AAAAAAAA BBBBBBBB GGGGGGGG RRRRRRRR
-    LDURH(scratch3_reg, reg, offset);
+    common_arm64_ldurh(&m_code.emit, scratch3_reg, reg, offset);
 
     // R
-    UBFM(scratch1_reg, scratch3_reg, 4, 7);
+    common_arm64_ubfm(&m_code.emit, scratch1_reg, scratch3_reg, 4, 7);
 
     // G
-    AND(scratch2_reg, scratch3_reg, LogicalImm(0xF, GPRSize::B32));
-    ORR(scratch1_reg, scratch1_reg, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSL, 8));
+    common_arm64_and_imm(&m_code.emit, scratch2_reg, scratch3_reg,
+                         common_arm64_logical_imm(0xF, ARM64_GPR_B32));
+    common_arm64_orr_opt(&m_code.emit, scratch1_reg, scratch1_reg, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSL, 8));
 
     // B
-    UBFM(scratch2_reg, scratch3_reg, 12, 15);
-    ORR(scratch1_reg, scratch1_reg, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSL, 16));
+    common_arm64_ubfm(&m_code.emit, scratch2_reg, scratch3_reg, 12, 15);
+    common_arm64_orr_opt(&m_code.emit, scratch1_reg, scratch1_reg, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSL, 16));
 
     // A
-    UBFM(scratch2_reg, scratch3_reg, 8, 11);
-    ORR(scratch1_reg, scratch1_reg, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSL, 24));
+    common_arm64_ubfm(&m_code.emit, scratch2_reg, scratch3_reg, 8, 11);
+    common_arm64_orr_opt(&m_code.emit, scratch1_reg, scratch1_reg, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSL, 24));
 
     // Final duplication
-    ORR(scratch1_reg, scratch1_reg, scratch1_reg, ArithOption(scratch1_reg, ShiftType::LSL, 4));
+    common_arm64_orr_opt(&m_code.emit, scratch1_reg, scratch1_reg, scratch1_reg,
+                         common_arm64_arith_option_shift(scratch1_reg, ARM64_SHIFT_LSL, 4));
 
-    STR(IndexType::Unsigned, scratch1_reg, dst_reg, m_dst_ofs);
+    common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, scratch1_reg, dst_reg, m_dst_ofs);
     load_bytes = 2;
     break;
 
   case ColorFormat::RGBA6666:
     //          RRRRRRGG GGGGBBBB BBAAAAAA
     // AAAAAAAA BBBBBBBB GGGGGGGG RRRRRRRR
-    LDUR(scratch3_reg, reg, offset - 1);
+    common_arm64_ldur(&m_code.emit, scratch3_reg, reg, offset - 1);
 
-    REV32(scratch3_reg, scratch3_reg);
+    common_arm64_rev32(&m_code.emit, scratch3_reg, scratch3_reg);
 
     // A
-    UBFM(scratch2_reg, scratch3_reg, 0, 5);
-    ORR(scratch2_reg, ARM64Reg::WSP, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSL, 2));
-    ORR(scratch2_reg, scratch2_reg, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSR, 6));
-    ORR(scratch1_reg, ARM64Reg::WSP, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSL, 24));
+    common_arm64_ubfm(&m_code.emit, scratch2_reg, scratch3_reg, 0, 5);
+    common_arm64_orr_opt(&m_code.emit, scratch2_reg, ARM64_REG_WSP, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSL, 2));
+    common_arm64_orr_opt(&m_code.emit, scratch2_reg, scratch2_reg, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSR, 6));
+    common_arm64_orr_opt(&m_code.emit, scratch1_reg, ARM64_REG_WSP, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSL, 24));
 
     // B
-    UBFM(scratch2_reg, scratch3_reg, 6, 11);
-    ORR(scratch2_reg, ARM64Reg::WSP, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSL, 2));
-    ORR(scratch2_reg, scratch2_reg, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSR, 6));
-    ORR(scratch1_reg, scratch1_reg, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSL, 16));
+    common_arm64_ubfm(&m_code.emit, scratch2_reg, scratch3_reg, 6, 11);
+    common_arm64_orr_opt(&m_code.emit, scratch2_reg, ARM64_REG_WSP, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSL, 2));
+    common_arm64_orr_opt(&m_code.emit, scratch2_reg, scratch2_reg, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSR, 6));
+    common_arm64_orr_opt(&m_code.emit, scratch1_reg, scratch1_reg, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSL, 16));
 
     // G
-    UBFM(scratch2_reg, scratch3_reg, 12, 17);
-    ORR(scratch2_reg, ARM64Reg::WSP, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSL, 2));
-    ORR(scratch2_reg, scratch2_reg, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSR, 6));
-    ORR(scratch1_reg, scratch1_reg, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSL, 8));
+    common_arm64_ubfm(&m_code.emit, scratch2_reg, scratch3_reg, 12, 17);
+    common_arm64_orr_opt(&m_code.emit, scratch2_reg, ARM64_REG_WSP, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSL, 2));
+    common_arm64_orr_opt(&m_code.emit, scratch2_reg, scratch2_reg, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSR, 6));
+    common_arm64_orr_opt(&m_code.emit, scratch1_reg, scratch1_reg, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSL, 8));
 
     // R
-    UBFM(scratch2_reg, scratch3_reg, 18, 23);
-    ORR(scratch1_reg, scratch1_reg, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSL, 2));
-    ORR(scratch1_reg, scratch1_reg, scratch2_reg, ArithOption(scratch2_reg, ShiftType::LSR, 4));
+    common_arm64_ubfm(&m_code.emit, scratch2_reg, scratch3_reg, 18, 23);
+    common_arm64_orr_opt(&m_code.emit, scratch1_reg, scratch1_reg, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSL, 2));
+    common_arm64_orr_opt(&m_code.emit, scratch1_reg, scratch1_reg, scratch2_reg,
+                         common_arm64_arith_option_shift(scratch2_reg, ARM64_SHIFT_LSR, 4));
 
-    STR(IndexType::Unsigned, scratch1_reg, dst_reg, m_dst_ofs);
+    common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, scratch1_reg, dst_reg, m_dst_ofs);
 
     load_bytes = 3;
     break;
@@ -342,9 +392,9 @@ void VertexLoaderARM64::GenerateVertexLoader()
 
   bool has_tc = false;
   bool has_tc_scale = false;
-  for (size_t i = 0; i < m_VtxDesc.high.TexCoord.Size(); i++)
+  for (size_t i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
-    has_tc |= m_VtxDesc.high.TexCoord[i] != VertexComponentFormat::NotPresent;
+    has_tc |= VtxDescTexCoord(m_VtxDesc, i) != VertexComponentFormat::NotPresent;
     has_tc_scale |= (m_VtxAttr.GetTexFrac(i) != 0);
   }
 
@@ -352,31 +402,34 @@ void VertexLoaderARM64::GenerateVertexLoader()
                     (has_tc && has_tc_scale) ||
                     (m_VtxDesc.low.Normal != VertexComponentFormat::NotPresent);
 
-  AlignCode16();
+  common_arm64_align_code16(&m_code.emit);
   if (IsIndexed(m_VtxDesc.low.Position))
-    MOV(skipped_reg, ARM64Reg::WZR);
-  ADD(saved_count, remaining_reg, 1);
+    common_arm64_mov(&m_code.emit, skipped_reg, ARM64_REG_WZR);
+  common_arm64_add_imm(&m_code.emit, saved_count, remaining_reg, 1, false);
 
-  MOVP2R(stride_reg, g_main_cp_state.array_strides.data());
-  MOVP2R(arraybase_reg, VertexLoaderManager::cached_arraybases.data());
+  common_arm64_movp2r(&m_code.emit, stride_reg, g_main_cp_state.array_strides);
+  common_arm64_movp2r(&m_code.emit, arraybase_reg, VertexLoaderManager::cached_arraybases);
 
   if (need_scale)
-    MOVP2R(scale_reg, scale_factors);
+    common_arm64_movp2r(&m_code.emit, scale_reg, scale_factors);
 
-  const u8* loop_start = GetCodePtr();
+  const u8* loop_start = common_arm64_get_code_ptr(&m_code.emit);
 
   if (m_VtxDesc.low.PosMatIdx)
   {
-    LDRB(IndexType::Unsigned, scratch1_reg, src_reg, m_src_ofs);
-    AND(scratch1_reg, scratch1_reg, LogicalImm(0x3F, GPRSize::B32));
-    STR(IndexType::Unsigned, scratch1_reg, dst_reg, m_dst_ofs);
+    common_arm64_ldrb(&m_code.emit, ARM64_INDEX_UNSIGNED, scratch1_reg, src_reg, m_src_ofs);
+    common_arm64_and_imm(&m_code.emit, scratch1_reg, scratch1_reg,
+                         common_arm64_logical_imm(0x3F, ARM64_GPR_B32));
+    common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, scratch1_reg, dst_reg, m_dst_ofs);
 
     // Z-Freeze
-    CMP(remaining_reg, 3);
-    FixupBranch dont_store = B(CC_GE);
-    MOVP2R(EncodeRegTo64(scratch2_reg), &VertexLoaderManager::position_matrix_index_cache[0]);
-    STR(scratch1_reg, EncodeRegTo64(scratch2_reg), ArithOption(remaining_reg, true));
-    SetJumpTarget(dont_store);
+    common_arm64_cmp_imm(&m_code.emit, remaining_reg, 3, false);
+    arm64_fixup_branch_t dont_store = common_arm64_b_cc(&m_code.emit, CC_GE);
+    common_arm64_movp2r(&m_code.emit, common_arm64_encode_reg_to_64(scratch2_reg),
+                        &VertexLoaderManager::position_matrix_index_cache[0]);
+    common_arm64_str_reg(&m_code.emit, scratch1_reg, common_arm64_encode_reg_to_64(scratch2_reg),
+                         common_arm64_arith_option(remaining_reg, true));
+    common_arm64_set_jump_target(&m_code.emit, dont_store);
 
     m_native_vtx_decl.posmtx.components = 4;
     m_native_vtx_decl.posmtx.enable = true;
@@ -388,9 +441,9 @@ void VertexLoaderARM64::GenerateVertexLoader()
   }
 
   u32 texmatidx_ofs[8];
-  for (size_t i = 0; i < m_VtxDesc.low.TexMatIdx.Size(); i++)
+  for (size_t i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
-    if (m_VtxDesc.low.TexMatIdx[i])
+    if (VtxDescTexMatIdx(m_VtxDesc, i))
       texmatidx_ofs[i] = m_src_ofs++;
   }
 
@@ -408,9 +461,8 @@ void VertexLoaderARM64::GenerateVertexLoader()
 
   if (m_VtxDesc.low.Normal != VertexComponentFormat::NotPresent)
   {
-    static constexpr Common::EnumMap<u8, ComponentFormat::InvalidFloat7> SCALE_MAP = {7, 6, 15, 14,
-                                                                                      0, 0, 0,  0};
-    const u8 scaling_exponent = SCALE_MAP[m_VtxAttr.g0.NormalFormat];
+    static constexpr u8 SCALE_MAP[8] = {7, 6, 15, 14, 0, 0, 0, 0};  // by ComponentFormat
+    const u8 scaling_exponent = SCALE_MAP[u32(m_VtxAttr.g0.NormalFormat)];
 
     // Normal
     ARM64Reg reg;
@@ -442,18 +494,18 @@ void VertexLoaderARM64::GenerateVertexLoader()
     }
   }
 
-  for (u8 i = 0; i < m_VtxDesc.low.Color.Size(); i++)
+  for (u8 i = 0; i < VTX_DESC_COLORS; i++)
   {
     m_native_vtx_decl.colors[i].components = 4;
     m_native_vtx_decl.colors[i].type = ComponentFormat::UByte;
     m_native_vtx_decl.colors[i].integer = false;
 
-    if (m_VtxDesc.low.Color[i] != VertexComponentFormat::NotPresent)
+    if (VtxDescColor(m_VtxDesc, i) != VertexComponentFormat::NotPresent)
     {
       ARM64Reg reg;
       u32 offset;
-      GetVertexAddr(CPArray::Color0 + i, m_VtxDesc.low.Color[i], &reg, &offset);
-      ReadColor(m_VtxDesc.low.Color[i], m_VtxAttr.GetColorFormat(i), reg, offset);
+      GetVertexAddr(CPArray::Color0 + i, VtxDescColor(m_VtxDesc, i), &reg, &offset);
+      ReadColor(VtxDescColor(m_VtxDesc, i), m_VtxAttr.GetColorFormat(i), reg, offset);
       m_native_vtx_decl.colors[i].components = 4;
       m_native_vtx_decl.colors[i].enable = true;
       m_native_vtx_decl.colors[i].offset = m_dst_ofs;
@@ -463,44 +515,47 @@ void VertexLoaderARM64::GenerateVertexLoader()
     }
   }
 
-  for (u8 i = 0; i < m_VtxDesc.high.TexCoord.Size(); i++)
+  for (u8 i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
     m_native_vtx_decl.texcoords[i].offset = m_dst_ofs;
     m_native_vtx_decl.texcoords[i].type = ComponentFormat::Float;
     m_native_vtx_decl.texcoords[i].integer = false;
 
     const int elements = m_VtxAttr.GetTexElements(i) == TexComponentCount::S ? 1 : 2;
-    if (m_VtxDesc.high.TexCoord[i] != VertexComponentFormat::NotPresent)
+    if (VtxDescTexCoord(m_VtxDesc, i) != VertexComponentFormat::NotPresent)
     {
       ARM64Reg reg;
       u32 offset;
-      GetVertexAddr(CPArray::TexCoord0 + i, m_VtxDesc.high.TexCoord[i], &reg, &offset);
+      GetVertexAddr(CPArray::TexCoord0 + i, VtxDescTexCoord(m_VtxDesc, i), &reg, &offset);
       u8 scaling_exponent = m_VtxAttr.GetTexFrac(i);
-      ReadVertex(m_VtxDesc.high.TexCoord[i], m_VtxAttr.GetTexFormat(i), elements,
-                 m_VtxDesc.low.TexMatIdx[i] ? 2 : elements, m_VtxAttr.g0.ByteDequant,
+      ReadVertex(VtxDescTexCoord(m_VtxDesc, i), m_VtxAttr.GetTexFormat(i), elements,
+                 VtxDescTexMatIdx(m_VtxDesc, i) ? 2 : elements, m_VtxAttr.g0.ByteDequant,
                  scaling_exponent, &m_native_vtx_decl.texcoords[i], reg, offset);
     }
-    if (m_VtxDesc.low.TexMatIdx[i])
+    if (VtxDescTexMatIdx(m_VtxDesc, i))
     {
       m_native_vtx_decl.texcoords[i].components = 3;
       m_native_vtx_decl.texcoords[i].enable = true;
       m_native_vtx_decl.texcoords[i].type = ComponentFormat::Float;
       m_native_vtx_decl.texcoords[i].integer = false;
 
-      LDRB(IndexType::Unsigned, scratch2_reg, src_reg, texmatidx_ofs[i]);
-      m_float_emit.UCVTF(ARM64Reg::S31, scratch2_reg);
+      common_arm64_ldrb(&m_code.emit, ARM64_INDEX_UNSIGNED, scratch2_reg, src_reg,
+                        texmatidx_ofs[i]);
+      common_arm64_fp_ucvtf(&m_code.emit, ARM64_REG_S31, scratch2_reg);
 
-      if (m_VtxDesc.high.TexCoord[i] != VertexComponentFormat::NotPresent)
+      if (VtxDescTexCoord(m_VtxDesc, i) != VertexComponentFormat::NotPresent)
       {
-        m_float_emit.STR(32, IndexType::Unsigned, ARM64Reg::D31, dst_reg, m_dst_ofs);
+        common_arm64_fp_str(&m_code.emit, 32, ARM64_INDEX_UNSIGNED, ARM64_REG_D31, dst_reg,
+                            m_dst_ofs);
         m_dst_ofs += sizeof(float);
       }
       else
       {
         m_native_vtx_decl.texcoords[i].offset = m_dst_ofs;
 
-        STUR(ARM64Reg::SP, dst_reg, m_dst_ofs);
-        m_float_emit.STR(32, IndexType::Unsigned, ARM64Reg::D31, dst_reg, m_dst_ofs + 8);
+        common_arm64_stur(&m_code.emit, ARM64_REG_SP, dst_reg, m_dst_ofs);
+        common_arm64_fp_str(&m_code.emit, 32, ARM64_INDEX_UNSIGNED, ARM64_REG_D31, dst_reg,
+                            m_dst_ofs + 8);
 
         m_dst_ofs += sizeof(float) * 3;
       }
@@ -508,29 +563,29 @@ void VertexLoaderARM64::GenerateVertexLoader()
   }
 
   // Prepare for the next vertex.
-  ADD(dst_reg, dst_reg, m_dst_ofs);
-  const u8* cont = GetCodePtr();
-  ADD(src_reg, src_reg, m_src_ofs);
+  common_arm64_add_imm(&m_code.emit, dst_reg, dst_reg, m_dst_ofs, false);
+  const u8* cont = common_arm64_get_code_ptr(&m_code.emit);
+  common_arm64_add_imm(&m_code.emit, src_reg, src_reg, m_src_ofs, false);
 
-  SUBS(remaining_reg, remaining_reg, 1);
-  B(CCFlags::CC_GE, loop_start);
+  common_arm64_subs_imm(&m_code.emit, remaining_reg, remaining_reg, 1, false);
+  common_arm64_b_cc_to(&m_code.emit, CCFlags::CC_GE, loop_start);
 
   if (IsIndexed(m_VtxDesc.low.Position))
   {
-    SUB(ARM64Reg::W0, saved_count, skipped_reg);
-    RET(ARM64Reg::X30);
+    common_arm64_sub(&m_code.emit, ARM64_REG_W0, saved_count, skipped_reg);
+    common_arm64_ret(&m_code.emit, ARM64_REG_X30);
 
-    SetJumpTarget(m_skip_vertex);
-    ADD(skipped_reg, skipped_reg, 1);
-    B(cont);
+    common_arm64_set_jump_target(&m_code.emit, m_skip_vertex);
+    common_arm64_add_imm(&m_code.emit, skipped_reg, skipped_reg, 1, false);
+    common_arm64_b_to(&m_code.emit, cont);
   }
   else
   {
-    MOV(ARM64Reg::W0, saved_count);
-    RET(ARM64Reg::X30);
+    common_arm64_mov(&m_code.emit, ARM64_REG_W0, saved_count);
+    common_arm64_ret(&m_code.emit, ARM64_REG_X30);
   }
 
-  FlushIcache();
+  common_arm64_flush_icache(&m_code.emit);
 
   ASSERT_MSG(VIDEO, m_vertex_size == m_src_ofs,
              "Vertex size from vertex loader (%u) does not match expected vertex size (%u)!\nVtx "
@@ -543,5 +598,5 @@ void VertexLoaderARM64::GenerateVertexLoader()
 int VertexLoaderARM64::RunVertices(const u8* src, u8* dst, int count)
 {
   m_numLoadedVertices += count;
-  return ((int (*)(const u8* src, u8* dst, int count))region)(src, dst, count - 1);
+  return ((int (*)(const u8* src, u8* dst, int count))m_code.region)(src, dst, count - 1);
 }

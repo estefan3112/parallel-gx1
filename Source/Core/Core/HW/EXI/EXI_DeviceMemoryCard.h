@@ -1,114 +1,46 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_EXI_EXI_DEVICE_MEMORY_CARD_H
+#define CORE_HW_EXI_EXI_DEVICE_MEMORY_CARD_H
 
-#include <string>
-#include <utility>
+/* A memory card in its slot, as a program talks to it; the card itself is GCMemcard.h's */
 
 #include "Core/HW/EXI/EXI_Device.h"
+#include "Core/HW/GCMemcard/GCMemcard.h"
 
-class MemoryCardBase;
-class PointerWrap;
+RETRO_BEGIN_DECLS
 
-namespace Core
-{
-class System;
-}
-typedef struct core_timing core_timing_t;
-namespace Memcard
-{
-struct HeaderData;
-}
+struct core_timing;
 
-namespace ExpansionInterface
-{
-enum class Slot : int;
+/* The events have to be registered at boot: a state has those of CoreTiming before the expansion
+ * interface's, and loses the ones not registered by then */
+void exi_memory_card_register_events(struct core_timing *timing);
+void exi_memory_card_forget_events(void);
 
-class CEXIMemoryCard final : public IEXIDevice
-{
-  // the base branches to its calls, private ones included
-  friend class IEXIDevice;
+/* The calls of EXI_Device.h */
+exi_device_t *exi_memory_card_new(core_system_t *system, exi_slot_t slot, bool gci_folder,
+      const memcard_header_data_t *header_data);
+void exi_memory_card_free(exi_device_t *device);
+void exi_memory_card_set_cs(exi_device_t *device, u32 cs);
+bool exi_memory_card_is_interrupt_set(exi_device_t *device);
+void exi_memory_card_transfer_byte(exi_device_t *device, u8 *byte);
+void exi_memory_card_do_state(exi_device_t *device, struct pointer_wrap *p);
+/* These have all the setup they need from the immediate writes before them, and are done whole
+ * instead of a byte at a time */
+void exi_memory_card_dma_read(exi_device_t *device, u32 address, u32 size);
+void exi_memory_card_dma_write(exi_device_t *device, u32 address, u32 size);
 
-public:
-  CEXIMemoryCard(Core::System& system, Slot slot, bool gci_folder,
-                 const Memcard::HeaderData& header_data);
-  ~CEXIMemoryCard();
-  void SetCS(int cs);
-  bool IsInterruptSet();
-  bool UseDelayedTransferCompletion() const;
-  bool IsPresent() const;
-  void DoState(PointerWrap& p);
-  void DMARead(u32 addr, u32 size);
-  void DMAWrite(u32 addr, u32 size);
+/* The card leaves its slot, to be put back later: nothing it was doing goes on, and what it holds
+ * stays */
+void exi_memory_card_take_out(exi_device_t *device);
+/* The card's own header data, or *header_data as it is where the card has none of that size */
+void exi_memory_card_get_header(exi_device_t *device, memcard_header_data_t *header_data);
+/* Whether the card, taken out, can stay for a state with this header data, which it takes when
+ * it is still blank. False where the card is to be made anew: a GCI folder, or a card of another
+ * size. */
+bool exi_memory_card_take_header(exi_device_t *device, const memcard_header_data_t *header_data);
 
-  // CoreTiming events need to be registered during boot since CoreTiming is DoState()-ed
-  // before ExpansionInterface so we'll lose the save stated events if the callbacks are
-  // not already registered first.
-  static void Init(core_timing_t& core_timing);
-  static void Shutdown();
+RETRO_END_DECLS
 
-  // The folder in path; true when a raw card is to be migrated into it on first use
-  static bool GetGCIFolderPath(Slot card_slot, std::string* path);
-
-private:
-  void SetupGciFolder(const Memcard::HeaderData& header_data);
-  void SetupRawMemcard(u16 size_mb);
-  // The memory card in the event's slot, or nullptr when the slot holds something else.
-  static CEXIMemoryCard* EventCompleteFindInstance(Core::System& system, u64 userdata);
-
-  // Scheduled when a command that required delayed end signaling is done.
-  static void CmdDoneCallback(Core::System& system, u64 userdata, s64 cyclesLate);
-
-  // Scheduled when memory card is done transferring data
-  static void TransferCompleteCallback(Core::System& system, u64 userdata, s64 cyclesLate);
-
-  // Signals that the command that was previously executed is now done.
-  void CmdDone();
-
-  // Signals that the transfer that was previously executed is now done.
-  void TransferComplete();
-
-  // Variant of CmdDone which schedules an event later in the future to complete the command.
-  void CmdDoneLater(u64 cycles);
-
-  enum class Command
-  {
-    NintendoID = 0x00,
-    ReadArray = 0x52,
-    ArrayToBuffer = 0x53,
-    SetInterrupt = 0x81,
-    WriteBuffer = 0x82,
-    ReadStatus = 0x83,
-    ReadID = 0x85,
-    ReadErrorBuffer = 0x86,
-    WakeUp = 0x87,
-    Sleep = 0x88,
-    ClearStatus = 0x89,
-    SectorErase = 0xF1,
-    PageProgram = 0xF2,
-    ExtraByteProgram = 0xF3,
-    ChipErase = 0xF4,
-  };
-
-  Slot m_card_slot;
-  //! memory card state
-
-  // STATE_TO_SAVE
-  int m_interrupt_switch;
-  bool m_interrupt_set;
-  Command m_command;
-  int m_status;
-  u32 m_position;
-  u8 m_programming_buffer[128];
-  //! memory card parameters
-  unsigned int m_card_id;
-  unsigned int m_address;
-  u32 m_memory_card_size;
-  // the card, raw or a GCI folder, made with the device and deleted with it
-  MemoryCardBase* m_memory_card = nullptr;
-
-protected:
-  void TransferByte(u8& byte);
-};
-}  // namespace ExpansionInterface
+#endif

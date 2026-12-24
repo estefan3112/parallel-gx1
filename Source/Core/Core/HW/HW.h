@@ -3,7 +3,7 @@
 
 #pragma once
 
-class PointerWrap;
+struct pointer_wrap;
 typedef struct sram sram_t;
 namespace Core
 {
@@ -12,7 +12,8 @@ class System;
 
 namespace HW
 {
-void Init(Core::System& system, const sram_t* override_sram);
+// false, with nothing to shut down, when there is no memory for the console's
+bool Init(Core::System& system, const sram_t* override_sram);
 void Shutdown(Core::System& system);
-void DoState(Core::System& system, PointerWrap& p);
+void DoState(Core::System& system, struct pointer_wrap* p);
 }  // namespace HW

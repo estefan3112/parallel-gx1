@@ -8,7 +8,7 @@
 #include "Core/HW/Triforce/IOPorts.h"
 #include "Core/HW/Triforce/SerialDevice.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace Triforce
 {
@@ -27,7 +27,7 @@ public:
 
   void Update() override;
 
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
 protected:
   struct FrameContext

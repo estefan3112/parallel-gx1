@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstring>
 #include <map>
 #include <memory>
 #include <string>
@@ -11,13 +12,13 @@
 #include <unordered_map>
 #include <vector>
 
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/Flag.h"
-#include "Common/MathUtil.h"
 
 #include "VideoCommon/AbstractTexture.h"
 #include "VideoCommon/BPMemory.h"
+#include "VideoCommon/GfxRect.h"
 #include "VideoCommon/HiresTextures.h"
 #include "VideoCommon/TextureConfig.h"
 #include "VideoCommon/TextureDecoder.h"
@@ -27,7 +28,7 @@
 
 class AbstractFramebuffer;
 class AbstractStagingTexture;
-class PointerWrap;
+struct pointer_wrap;
 struct SamplerState;
 struct VideoConfig;
 
@@ -129,6 +130,10 @@ struct TCacheEntry
   bool should_force_safe_hashing = false;  // for XFB
   bool is_xfb_copy = false;
   bool is_xfb_container = false;
+  // An XFB copy's depth and motion vectors lent with it (FramebufferManager::LendEFB): the slot,
+  // -1 when none, and its generation
+  s8 lend_slot = -1;
+  u32 lend_generation = 0;
   u64 id = 0;
   u32 content_semaphore = 0;  // Counts up
   u32 refs = 0;               // the RcTcacheEntry handles naming it
@@ -254,7 +259,7 @@ struct TCacheEntry
   u32 GetNumLevels() const { return texture->GetConfig().levels; }
   u32 GetNumLayers() const { return texture->GetConfig().layers; }
   AbstractTextureFormat GetFormat() const { return texture->GetConfig().format; }
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 };
 
 /* Cache entries come from a pool kept for the core's life and are handed
@@ -399,16 +404,24 @@ public:
   RcTcacheEntry GetTexture(const int textureCacheSafetyColorSampleSize,
                            const TextureInfo& texture_info);
   RcTcacheEntry GetXFBTexture(u32 address, u32 width, u32 height, u32 stride,
-                              MathUtil::Rectangle<int>* display_rect);
+                              struct gfx_rect* display_rect);
 
   // samplers holds one state per texture unit.
-  void BindTextures(BitSet32 used_textures, const SamplerState* samplers);
+  void BindTextures(u32 used_textures, const SamplerState* samplers);
   void CopyRenderTargetToTexture(u32 dstAddr, EFBCopyFormat dstFormat, u32 width, u32 height,
-                                 u32 dstStride, bool is_depth_copy,
-                                 const MathUtil::Rectangle<int>& srcRect, bool isIntensity,
-                                 bool scaleByHalf, float y_scale, float gamma, bool clamp_top,
-                                 bool clamp_bottom,
+                                 u32 dstStride, bool is_depth_copy, const struct gfx_rect& srcRect,
+                                 bool isIntensity, bool scaleByHalf, float y_scale, float gamma,
+                                 bool clamp_top, bool clamp_bottom,
                                  const CopyFilterCoefficients::Values& filter_coefficients);
+
+  // The XFB copy in VRAM CopyRenderTargetToTexture just made, kept in the cache; once, then
+  // nullptr until the next one
+  TCacheEntry* TakeXFBCopy()
+  {
+    TCacheEntry* const entry = m_xfb_copy;
+    m_xfb_copy = nullptr;
+    return entry;
+  }
 
   void ScaleTextureCacheEntryTo(RcTcacheEntry& entry, u32 new_width, u32 new_height);
 
@@ -419,11 +432,11 @@ public:
   void FlushStaleBinds();
 
   // Texture Serialization
-  void SerializeTexture(AbstractTexture* tex, const TextureConfig& config, PointerWrap& p);
-  TexPoolEntry DeserializeTexture(PointerWrap& p);
+  void SerializeTexture(AbstractTexture* tex, const TextureConfig& config, struct pointer_wrap* p);
+  TexPoolEntry DeserializeTexture(struct pointer_wrap* p);
 
   // Save States
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   static bool AllCopyFilterCoefsNeeded(const CopyFilterSums& coefficients);
   static bool CopyFilterCanOverflow(const CopyFilterSums& coefficients);
@@ -450,14 +463,13 @@ protected:
 
   void CopyEFB(AbstractStagingTexture* dst, const EFBCopyParams& params, u32 native_width,
                u32 bytes_per_row, u32 num_blocks_y, u32 memory_stride,
-               const MathUtil::Rectangle<int>& src_rect, bool scale_by_half, bool linear_filter,
+               const struct gfx_rect& src_rect, bool scale_by_half, bool linear_filter,
                float y_scale, float gamma, bool clamp_top, bool clamp_bottom,
                const CopyFilterSums& filter_coefficients);
   void CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_copy,
-                           const MathUtil::Rectangle<int>& src_rect, bool scale_by_half,
-                           bool linear_filter, EFBCopyFormat dst_format, bool is_intensity,
-                           float gamma, bool clamp_top, bool clamp_bottom,
-                           const CopyFilterSums& filter_coefficients);
+                           const struct gfx_rect& src_rect, bool scale_by_half, bool linear_filter,
+                           EFBCopyFormat dst_format, bool is_intensity, float gamma, bool clamp_top,
+                           bool clamp_bottom, const CopyFilterSums& filter_coefficients);
 
   alignas(16) u8* m_temp = nullptr;
   size_t m_temp_size = 0;
@@ -567,8 +579,8 @@ private:
   void ReleaseEFBCopyStagingTexture(AbstractStagingTexture* tex);
 
   bool CheckReadbackTexture(u32 width, u32 height, AbstractTextureFormat format);
-  void DoSaveState(PointerWrap& p);
-  void DoLoadState(PointerWrap& p);
+  void DoSaveState(struct pointer_wrap* p);
+  void DoLoadState(struct pointer_wrap* p);
 
   // m_textures_by_address is the authoritive version of what's actually "in" the texture cache
   // but it's possible for invalidated TCache entries to live on elsewhere
@@ -592,6 +604,7 @@ private:
   size_t m_texture_pool_cap = 0;
   size_t m_texture_pool_bytes = 0;
   u64 m_last_entry_id = 0;
+  TCacheEntry* m_xfb_copy = nullptr;
   u32 m_save_stamp = 0;
 
   // Backup configuration values
@@ -646,8 +659,7 @@ private:
 
   void OnFrameEnd();
 
-  Common::EventHook m_frame_event = GetVideoEvents().after_frame_event.Register(
-      [](void* user, Core::System&) { static_cast<TextureCacheBase*>(user)->OnFrameEnd(); }, this);
+  event_hook_t m_frame_event = {};
 
   VideoCommon::TextureUtils::TextureDumper m_texture_dumper;
 };

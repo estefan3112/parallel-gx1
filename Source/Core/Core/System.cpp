@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Core/System.h"
+#include "Core/SystemC.h"
 
 #include <memory>
 
@@ -28,9 +29,9 @@
 #include "Core/PowerPC/Interpreter/Interpreter.h"
 #include "Core/PowerPC/JitInterface.h"
 #include "Core/PowerPC/PowerPC.h"
-#include "IOS/USB/Emulated/Infinity.h"
-#include "IOS/USB/Emulated/Skylanders/Skylander.h"
-#include "IOS/USB/USBScanner.h"
+#include "IOS/USB/Emulated/InfinityBase.h"
+#include "IOS/USB/Emulated/Skylanders/SkylanderPortal.h"
+#include "IOS/USB/UsbScan.h"
 #include "VideoCommon/CommandProcessor.h"
 #include "VideoCommon/Fifo.h"
 #include "VideoCommon/GeometryShaderManager.h"
@@ -60,13 +61,32 @@ struct System::Impl
   }
 
   // Built first since other constructors may register hooks right away.
-  VideoEvents m_video_events;
+  struct OwnedVideoEvents
+  {
+    VideoEvents events;
+    OwnedVideoEvents()
+    {
+      hookable_event_init(&events.config_changed_event);
+      hookable_event_init(&events.after_frame_event);
+      hookable_event_init(&events.after_present_event);
+      hookable_event_init(&events.vi_end_field_event);
+    }
+    ~OwnedVideoEvents()
+    {
+      hookable_event_free(&events.config_changed_event);
+      hookable_event_free(&events.after_frame_event);
+      hookable_event_free(&events.after_present_event);
+      hookable_event_free(&events.vi_end_field_event);
+    }
+    OwnedVideoEvents(const OwnedVideoEvents&) = delete;
+    OwnedVideoEvents& operator=(const OwnedVideoEvents&) = delete;
+  } m_video_events;
 
   // SetIOS's kernel, deleted where the other members go, in their order
   struct OwnedIOS
   {
-    IOS::HLE::EmulationKernel* kernel = nullptr;
-    ~OwnedIOS() { delete kernel; }
+    ios_kernel_t* kernel = nullptr;
+    ~OwnedIOS() { ios_kernel_free(kernel); }
   } m_ios;
 
   struct OwnedAudioInterface
@@ -224,7 +244,14 @@ struct System::Impl
     system_timers_t st;
     explicit OwnedSystemTimers(System& system) { st_construct(&st, &system); }
   } m_system_timers;
-  IOS::HLE::USBScanner m_usb_scanner;
+  struct OwnedUsbScan
+  {
+    usb_scan_t scan;
+    OwnedUsbScan() { usb_scan_init(&scan); }
+    ~OwnedUsbScan() { usb_scan_deinit(&scan); }
+    OwnedUsbScan(const OwnedUsbScan&) = delete;
+    OwnedUsbScan& operator=(const OwnedUsbScan&) = delete;
+  } m_usb_scan;
   vertex_shader_manager_t m_vertex_shader_manager{};
   xf_state_t m_xf_state_manager;
   struct OwnedVI
@@ -276,23 +303,23 @@ System::~System()
 
 void System::Initialize()
 {
-  m_separate_cpu_and_gpu_threads = Config::Get(Config::MAIN_CPU_THREAD);
-  m_mmu_enabled = Config::Get(Config::MAIN_MMU);
-  m_pause_on_panic_enabled = Config::Get(Config::MAIN_PAUSE_ON_PANIC);
-  m_simulated_memory_size = SConfig::GetInstance().GetSimulatedMemorySize();
+  m_separate_cpu_and_gpu_threads = config_get_bool(&MAIN_CPU_THREAD);
+  m_mmu_enabled = config_get_bool(&MAIN_MMU);
+  m_pause_on_panic_enabled = config_get_bool(&MAIN_PAUSE_ON_PANIC);
+  m_simulated_memory_size = core_config_simulated_memory_size();
 }
 
-IOS::HLE::EmulationKernel* System::GetIOS() const
+ios_kernel_t* System::GetIOS() const
 {
   return m_impl->m_ios.kernel;
 }
 
-void System::SetIOS(IOS::HLE::EmulationKernel* ios)
+void System::SetIOS(ios_kernel_t* ios)
 {
   // the new kernel is in place before the old one goes
-  IOS::HLE::EmulationKernel* const old_ios = m_impl->m_ios.kernel;
+  ios_kernel_t* const old_ios = m_impl->m_ios.kernel;
   m_impl->m_ios.kernel = ios;
-  delete old_ios;
+  ios_kernel_free(old_ios);
 }
 
 audio_interface_t& System::GetAudioInterface() const
@@ -446,17 +473,10 @@ system_timers_t& System::GetSystemTimers() const
   return m_impl->m_system_timers.st;
 }
 
-IOS::HLE::USBScanner& System::GetUSBScanner() const
+usb_scan_t* System::GetUsbScan() const
 {
-  return m_impl->m_usb_scanner;
+  return &m_impl->m_usb_scan.scan;
 }
-
-#if defined(__LIBUSB__)
-void System::ShutdownUSBScanner()
-{
-  m_impl->m_usb_scanner.Shutdown();
-}
-#endif
 
 vertex_shader_manager_t& System::GetVertexShaderManager() const
 {
@@ -480,11 +500,118 @@ VideoCommon::CustomResourceManager& System::GetCustomResourceManager() const
 
 VideoEvents& System::GetVideoEvents() const
 {
-  return m_impl->m_video_events;
+  return m_impl->m_video_events.events;
 }
 }  // namespace Core
 
 VideoEvents& GetVideoEvents()
 {
   return Core::System::GetInstance().GetVideoEvents();
+}
+
+bool core_system_is_wii(void)
+{
+  return Core::System::GetInstance().IsWii();
+}
+
+bool core_system_is_triforce(void)
+{
+  return Core::System::GetInstance().IsTriforce();
+}
+
+void core_system_set_is_wii(bool is_wii)
+{
+  Core::System::GetInstance().SetIsWii(is_wii);
+}
+
+void core_system_set_is_triforce(bool is_triforce)
+{
+  Core::System::GetInstance().SetIsTriforce(is_triforce);
+}
+
+void core_system_set_is_mios(bool is_mios)
+{
+  Core::System::GetInstance().SetIsMIOS(is_mios);
+}
+
+void core_system_initialize(void)
+{
+  auto& system = Core::System::GetInstance();
+  system.Initialize();
+  fifo_update_deterministic_gpu_thread(&system.GetFifo());
+}
+
+memory_manager_t* core_system_memory(core_system_t* system)
+{
+  return &system->GetMemory();
+}
+
+core_timing_t* core_system_timing(core_system_t* system)
+{
+  return &system->GetCoreTiming();
+}
+
+system_timers_t* core_system_timers(core_system_t* system)
+{
+  return &system->GetSystemTimers();
+}
+
+dvd_interface_t* core_system_dvd_interface(core_system_t* system)
+{
+  return &system->GetDVDInterface();
+}
+
+dvd_thread_t* core_system_dvd_thread(core_system_t* system)
+{
+  return &system->GetDVDThread();
+}
+
+exi_t* core_system_exi(core_system_t* system)
+{
+  return &system->GetExpansionInterface();
+}
+
+sram_t* core_system_sram(core_system_t* system)
+{
+  return &system->GetSRAM();
+}
+
+processor_interface_t* core_system_processor_interface(core_system_t* system)
+{
+  return &system->GetProcessorInterface();
+}
+
+wii_ipc_t* core_system_wii_ipc(core_system_t* system)
+{
+  return &system->GetWiiIPC();
+}
+
+power_pc_t* core_system_ppc(core_system_t* system)
+{
+  return system->GetPowerPC();
+}
+
+usb_scan_t* core_system_usb_scan(core_system_t* system)
+{
+  return system->GetUsbScan();
+}
+
+sky_portal_t* core_system_skylander_portal(core_system_t* system)
+{
+  return system->GetSkylanderPortal();
+}
+
+infinity_base_t* core_system_infinity_base(core_system_t* system)
+{
+  return system->GetInfinityBase();
+}
+
+ios_kernel_t* core_system_ios(const core_system_t* system)
+{
+  return system->GetIOS();
+}
+
+void core_system_set_ios(core_system_t* system, ios_kernel_t* ios)
+{
+  system->SetIOS(ios);
 }

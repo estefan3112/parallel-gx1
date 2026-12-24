@@ -167,7 +167,7 @@ struct DDSLoadInfo
 
 static constexpr u32 GetBlockCount(u32 extent, u32 block_size)
 {
-  return std::max(Common::AlignUp(extent, block_size) / block_size, 1u);
+  return std::max(common_align_up_u32(extent, block_size) / block_size, 1u);
 }
 
 static u32 CalculateMipCount(u32 width, u32 height)
@@ -187,7 +187,7 @@ static u32 CalculateMipCount(u32 width, u32 height)
 
 static void ConvertTexture_X8B8G8R8(VideoCommon::CustomTextureData::ArraySlice::Level* level)
 {
-  u8* data_ptr = level->data.data();
+  u8* data_ptr = level->data.data;
   for (u32 row = 0; row < level->height; row++)
   {
     for (u32 x = 0; x < level->row_length; x++)
@@ -201,7 +201,7 @@ static void ConvertTexture_X8B8G8R8(VideoCommon::CustomTextureData::ArraySlice::
 
 static void ConvertTexture_A8R8G8B8(VideoCommon::CustomTextureData::ArraySlice::Level* level)
 {
-  u8* data_ptr = level->data.data();
+  u8* data_ptr = level->data.data;
   for (u32 row = 0; row < level->height; row++)
   {
     for (u32 x = 0; x < level->row_length; x++)
@@ -218,7 +218,7 @@ static void ConvertTexture_A8R8G8B8(VideoCommon::CustomTextureData::ArraySlice::
 
 static void ConvertTexture_X8R8G8B8(VideoCommon::CustomTextureData::ArraySlice::Level* level)
 {
-  u8* data_ptr = level->data.data();
+  u8* data_ptr = level->data.data;
   for (u32 row = 0; row < level->height; row++)
   {
     for (u32 x = 0; x < level->row_length; x++)
@@ -235,26 +235,26 @@ static void ConvertTexture_X8R8G8B8(VideoCommon::CustomTextureData::ArraySlice::
 
 static void ConvertTexture_R8G8B8(VideoCommon::CustomTextureData::ArraySlice::Level* level)
 {
-  Common::UniqueBuffer<u8> new_data(level->row_length * level->height * sizeof(u32));
-
-  const u8* rgb_data_ptr = level->data.data();
-  u8* data_ptr = new_data.data();
-
-  for (u32 row = 0; row < level->height; row++)
+  // Widened where it is, from the last texel back: each texel's four bytes start at or after
+  // its three, so nothing is overwritten before it is read
+  const size_t texels = size_t(level->row_length) * level->height;
+  size_t i;
+  if (!common_buffer_resize(&level->data, texels * sizeof(u32)))
   {
-    for (u32 x = 0; x < level->row_length; x++)
-    {
-      // This is BGR in memory.
-      u32 val;
-      std::memcpy(&val, rgb_data_ptr, sizeof(val));
-      val = ((val & 0x0000FF00) | ((val >> 16) & 0xFF) | ((val << 16) & 0xFF0000)) | 0xFF000000;
-      std::memcpy(data_ptr, &val, sizeof(u32));
-      data_ptr += sizeof(u32);
-      rgb_data_ptr += 3;
-    }
+    common_buffer_free(&level->data);
+    return;
   }
-
-  level->data = std::move(new_data);
+  for (i = texels; i-- > 0;)
+  {
+    // This is BGR in memory.
+    const u8* const bgr = level->data.data + i * 3;
+    u8* const rgba = level->data.data + i * sizeof(u32);
+    const u8 b = bgr[0], g = bgr[1], r = bgr[2];
+    rgba[0] = r;
+    rgba[1] = g;
+    rgba[2] = b;
+    rgba[3] = 0xFF;
+  }
 }
 
 static bool ParseDDSHeader(RFILE* file, DDSLoadInfo* info)
@@ -478,8 +478,8 @@ static bool ReadMipLevel(VideoCommon::CustomTextureData::ArraySlice::Level* leve
   level->height = height;
   level->format = info.format;
   level->row_length = row_length;
-  level->data.reset(size);
-  if (!rfile_read(file, level->data.data(), level->data.size()))
+  if (!common_buffer_reset(&level->data, size) ||
+      !rfile_read(file, level->data.data, level->data.size))
     return false;
 
   // Apply conversion function for uncompressed textures.
@@ -493,23 +493,33 @@ static bool ReadMipLevel(VideoCommon::CustomTextureData::ArraySlice::Level* leve
 
 namespace VideoCommon
 {
+CustomTextureData::~CustomTextureData()
+{
+  for (u32 slice = 0; slice < m_slice_capacity; slice++)
+  {
+    for (u32 level = 0; level < m_slices[slice].m_level_count; level++)
+      common_buffer_free(&m_slices[slice].m_levels[level].data);
+  }
+  std::free(m_slices);
+}
+
 CustomTextureData::ArraySlice* CustomTextureData::AddSlice()
 {
   if (m_slice_count == m_slice_capacity)
   {
     const u32 capacity = m_slice_capacity ? m_slice_capacity * 2 : 1;
-    ArraySlice* const slices = new (std::nothrow) ArraySlice[capacity];
+    ArraySlice* const slices =
+        static_cast<ArraySlice*>(std::realloc(m_slices, capacity * sizeof(ArraySlice)));
     if (!slices)
       return nullptr;
-    for (u32 i = 0; i < m_slice_count; i++)
-      slices[i] = std::move(m_slices[i]);
-    delete[] m_slices;
+    std::memset(static_cast<void*>(slices + m_slice_capacity), 0,
+                (capacity - m_slice_capacity) * sizeof(ArraySlice));
     m_slices = slices;
     m_slice_capacity = capacity;
   }
   ArraySlice* const slice = &m_slices[m_slice_count++];
   for (u32 i = 0; i < slice->m_level_count; i++)
-    slice->m_levels[i].data.reset();
+    common_buffer_free(&slice->m_levels[i].data);
   slice->m_level_count = 0;
   return slice;
 }
@@ -533,7 +543,7 @@ static bool LoadDDSTextureFrom(CustomTextureData* texture, RFILE* file, const st
     if (!ReadMipLevel(&slice->m_levels[0], file, filename, 0, info, info.width, info.height,
                       info.first_mip_row_length, info.first_mip_size))
     {
-      slice->m_levels[0].data.reset();
+      common_buffer_free(&slice->m_levels[0].data);
       return false;
     }
     slice->m_level_count = 1;
@@ -556,7 +566,7 @@ static bool LoadDDSTextureFrom(CustomTextureData* texture, RFILE* file, const st
       if (!ReadMipLevel(&level, file, filename, i, info, mip_width, mip_height, mip_row_length,
                         mip_size))
       {
-        level.data.reset();
+        common_buffer_free(&level.data);
         break;
       }
       slice->m_level_count = i + 1;
@@ -604,12 +614,13 @@ bool LoadPNGTexture(CustomTextureData::ArraySlice::Level* level, const std::stri
   return loaded;
 }
 
-// rpng decodes straight into the UniqueBuffer<u8> user points at
-static u8* AllocUniqueBuffer(void* user, size_t size)
+// rpng decodes straight into the buffer user points at
+static u8* AllocBuffer(void* user, size_t size)
 {
-  auto* buffer = static_cast<Common::UniqueBuffer<u8>*>(user);
-  buffer->reset(size);
-  return buffer->data();
+  common_buffer_t* const buffer = static_cast<common_buffer_t*>(user);
+  if (!common_buffer_reset(buffer, size))
+    return nullptr;
+  return buffer->data;
 }
 
 bool LoadPNGTexture(CustomTextureData::ArraySlice::Level* level, const u8* buffer, size_t size)
@@ -617,11 +628,10 @@ bool LoadPNGTexture(CustomTextureData::ArraySlice::Level* level, const u8* buffe
   if (!level) [[unlikely]]
     return false;
 
-  if (!common_load_png(buffer, size, AllocUniqueBuffer, &level->data, &level->width,
-                       &level->height))
+  if (!common_load_png(buffer, size, AllocBuffer, &level->data, &level->width, &level->height))
     return false;
 
-  if (level->data.empty())
+  if (!level->data.size)
     return false;
 
   // Loaded PNG images are converted to RGBA.

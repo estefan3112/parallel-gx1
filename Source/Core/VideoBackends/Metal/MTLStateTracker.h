@@ -5,21 +5,21 @@
 
 #include <Metal/Metal.h>
 #include <memory>
-#include <vector>
 
 #include <retro_atomic.h>
 
 #include "Common/Assert.h"
 #include "Common/CommonTypes.h"
-#include "Common/MathUtil.h"
 
 #include "VideoBackends/Metal/MRCHelpers.h"
 #include "VideoBackends/Metal/MTLObjectCache.h"
+#include "VideoBackends/Metal/MTLProgress.h"
 #include "VideoBackends/Metal/MTLTexture.h"
 #include "VideoBackends/Metal/MTLUtil.h"
 
 #include "VideoCommon/Constants.h"
 #include "VideoCommon/FramebufferManager.h"
+#include "VideoCommon/GfxRect.h"
 #include "VideoCommon/PerfQueryBase.h"
 
 namespace Metal
@@ -71,10 +71,9 @@ public:
   void FlushEncoders();
   void WaitForFlushedEncoders();
   bool HasUnflushedData() { return static_cast<bool>(m_current_render_cmdbuf); }
-  bool GPUBusy()
-  {
-    return m_current_draw != 1 + u64(retro_atomic_load_acquire_64(&m_last_finished_draw));
-  }
+  bool GPUBusy() { return m_current_draw != 1 + u64(mtl_progress_last_draw(m_progress)); }
+  /// What the GPU has finished, which completion handlers report without a lock
+  mtl_progress_t* Progress() const { return m_progress; }
   void ReloadSamplers();
   void NotifyOfCPUGPUSync()
   {
@@ -87,7 +86,7 @@ public:
 
   void SetPipeline(const Pipeline* pipe);
   void SetPipeline(const ComputePipeline* pipe);
-  void SetScissor(const MathUtil::Rectangle<int>& rect);
+  void SetScissor(const struct gfx_rect& rect);
   void SetViewport(float x, float y, float width, float height, float near_depth, float far_depth);
   void SetTexture(u32 idx, id<MTLTexture> texture);
   void SetSampler(u32 idx, const SamplerState& sampler);
@@ -178,11 +177,11 @@ private:
     size_t last_upload = 0;
   };
 
-  struct Backref;
   struct PerfQueryTracker;
 
-  std::shared_ptr<Backref> m_backref;
-  std::vector<std::shared_ptr<PerfQueryTracker>> m_perf_query_tracker_cache;
+  mtl_progress_t* const m_progress;
+  // Query buffers the GPU is done with
+  mpsc_stack_node_t* m_free_perf_queries = nullptr;
   MRCOwned<id<MTLFence>> m_fence;
   MRCOwned<id<MTLCommandBuffer>> m_upload_cmdbuf;
   MRCOwned<id<MTLBlitCommandEncoder>> m_upload_encoder;
@@ -197,7 +196,6 @@ private:
   CPUBuffer m_texture_upload_buffer;
   BufferPair m_upload_buffers[static_cast<int>(UploadBuffer::Last) + 1];
   u64 m_current_draw = 1;
-  retro_atomic_64_t m_last_finished_draw;
 
   MRCOwned<id<MTLTexture>> m_dummy_texture;
 
@@ -251,19 +249,19 @@ private:
     id<MTLBuffer> fragment_buffers[3];
     u32 width;
     u32 height;
-    MathUtil::Rectangle<int> scissor_rect;
+    struct gfx_rect scissor_rect = {0, 0, 0, 0};
     Util::Viewport viewport;
     MTLDepthClipMode depth_clip_mode;
     MTLCullMode cull_mode;
     DepthStencilSelector depth_stencil;
     PerfQueryGroup perf_query_group;
   } m_current;
-  std::shared_ptr<PerfQueryTracker> m_current_perf_query;
+  PerfQueryTracker* m_current_perf_query = nullptr;
 
   /// Things that represent what we'd *like* to have on the encoder for the next draw
   struct State
   {
-    MathUtil::Rectangle<int> scissor_rect;
+    struct gfx_rect scissor_rect = {0, 0, 0, 0};
     Util::Viewport viewport;
     const Pipeline* render_pipeline = nullptr;
     const ComputePipeline* compute_pipeline = nullptr;
@@ -292,7 +290,10 @@ private:
   bool m_manual_buffer_upload = false;
 
   void SetManualBufferUpload(bool enable);
-  std::shared_ptr<PerfQueryTracker> NewPerfQueryTracker();
+  PerfQueryTracker* NewPerfQueryTracker();
+  static void FreePerfQueryTracker(mpsc_stack_node_t* tracker);
+  static void ReturnPerfQuery(mtl_progress_t* progress, PerfQueryTracker* query);
+  void SubmitPerfQuery();
   void SetSamplerForce(u32 idx, const SamplerState& sampler);
   void Sync(BufferPair& buffer);
   Map CommitPreallocation(UploadBuffer buffer_idx, size_t actual_amt);

@@ -7,7 +7,7 @@
 
 #include "Common/CommonTypes.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace Gecko
 {
@@ -64,6 +64,6 @@ void SetActiveCodes(const GeckoCode* gcodes, size_t count);
 void SetCodeHandlerEnabled(bool enabled);
 void RunCodeHandler();
 void Shutdown();
-void DoState(PointerWrap&);
+void DoState(struct pointer_wrap*);
 
 }  // namespace Gecko

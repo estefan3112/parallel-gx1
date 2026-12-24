@@ -7,6 +7,7 @@
 #include <type_traits>
 
 #include <cstdio>
+#include <cstring>
 
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
@@ -33,8 +34,8 @@ constexpr u64 GBA_BITS_PER_SECOND = 250000;
 constexpr u64 GC_STOP_BIT_NS = 6500;
 constexpr u64 GBA_STOP_BIT_NS = 14000;
 
-ISIDevice::ISIDevice(Core::System& system, SIDeviceClass device_class_, SIDevices device_type,
-                     int device_number)
+ISIDevice::ISIDevice(Core::System& system, SIDeviceClass device_class_,
+                     si_device_kind_t device_type, int device_number)
     : device_class(device_class_), m_system(system), m_device_number(device_number),
       m_device_type(device_type)
 {
@@ -47,7 +48,7 @@ int ISIDevice::GetDeviceNumber() const
   return m_device_number;
 }
 
-SIDevices ISIDevice::GetDeviceType() const
+si_device_kind_t ISIDevice::GetDeviceType() const
 {
   return m_device_type;
 }
@@ -151,7 +152,7 @@ void ISIDevice::SendCommand(u32 command, u8 poll)
   SI_DISPATCH(call)
 }
 
-void ISIDevice::DoState(PointerWrap& p)
+void ISIDevice::DoState(pointer_wrap_t* p)
 {
   const auto call = [&](auto* device) {
     using D = std::remove_pointer_t<decltype(device)>;
@@ -179,7 +180,7 @@ int ISIDevice::CreateStatusResponse(u32 si_device_id, u8* buffer)
 {
   constexpr int RESPONSE_LENGTH = 3;
 
-  Common::BigEndianValue<u32> id(si_device_id);
+  const u32 id = common_swap32(si_device_id);
   std::memcpy(buffer, &id, RESPONSE_LENGTH);
   return RESPONSE_LENGTH;
 }
@@ -227,7 +228,7 @@ int SIDevice_GetGBATransferTime(const system_timers_t* timers,
 // The goal of this function is to avoid special casing a long list of
 // device types when there is no "real" input device, e.g. when playing
 // a TAS movie, or netplay input.
-bool SIDevice_IsGCController(SIDevices type)
+bool SIDevice_IsGCController(si_device_kind_t type)
 {
   switch (type)
   {
@@ -244,7 +245,8 @@ bool SIDevice_IsGCController(SIDevices type)
 }
 
 // F A C T O R Y
-ISIDevice* SIDevice_Create(Core::System& system, const SIDevices device, const int port_number)
+ISIDevice* SIDevice_Create(Core::System& system, const si_device_kind_t device,
+                           const int port_number)
 {
   switch (device)
   {

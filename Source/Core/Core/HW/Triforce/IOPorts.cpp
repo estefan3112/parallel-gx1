@@ -10,7 +10,7 @@
 
 #include "Common/Assert.h"
 #include "Common/BitUtils.h"
-#include "Common/ChunkFile.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/HW/DVD/AMMediaboard.h"
 #include "Core/HW/GCPad.h"
@@ -51,13 +51,13 @@ const u8* IOPorts::GetSwitchInputs(u32 player_index) const
   return m_switch_inputs + SWITCH_INPUT_BYTES_PER_PLAYER * player_index;
 }
 
-void IOPorts::DoState(PointerWrap& p)
+void IOPorts::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_status_switches);
+  POINTER_WRAP_DO(p, m_status_switches);
 
   // Input states need not be state saved. They are updated before use.
 
-  p.Do(m_generic_outputs);
+  POINTER_WRAP_DO(p, m_generic_outputs);
 
   for (int i = 0; i != m_io_adapter_count; ++i)
     m_io_adapters[i]->DoState(p);
@@ -143,7 +143,7 @@ void IOAdapter::Update()
 {
 }
 
-void IOAdapter::DoState(PointerWrap& p)
+void IOAdapter::DoState(pointer_wrap_t* p)
 {
 }
 
@@ -163,10 +163,10 @@ void Common_IOAdapter::Update()
 
   for (int i = 0; i != IOPorts::PLAYER_COUNT; ++i)
   {
-    if (si_device_type(&m_system.GetSerialInterface(), i) != SerialInterface::SIDEVICE_AM_BASEBOARD)
+    if (si_device_type(&m_system.GetSerialInterface(), i) != SIDEVICE_AM_BASEBOARD)
       continue;
 
-    const GCPadStatus pad_status = Pad::GetStatus(i);
+    const GCPadStatus pad_status = pad_get_status(i);
 
     // Test button
     if (pad_status.switches & SWITCH_TEST)
@@ -201,7 +201,7 @@ void VirtuaStriker3_IOAdapter::Update()
   for (int i = 0; i != IOPorts::PLAYER_COUNT; ++i)
   {
     const auto switch_inputs = io_ports->GetSwitchInputs(i);
-    const GCPadStatus pad_status = Pad::GetStatus(i);
+    const GCPadStatus pad_status = pad_get_status(i);
 
     // Start
     if (pad_status.button & PAD_BUTTON_START)
@@ -266,12 +266,12 @@ void VirtuaStriker4Common_IOAdapter::Update()
     const auto switch_inputs = io_ports->GetSwitchInputs(i);
 
     // Bit 0x10 of each player's 1st byte is a card presence switch.
-    Common::SetBit(switch_inputs[0], 4, m_card_readers[i]->IsCardPresent());
+    common_set_bit(&switch_inputs[0], 4, m_card_readers[i]->IsCardPresent());
 
     // Bit 0x20 of each player's 2nd byte is some kind of "eject" sensor.
-    Common::SetBit(switch_inputs[1], 5, m_card_readers[i]->IsEjecting());
+    common_set_bit(&switch_inputs[1], 5, m_card_readers[i]->IsEjecting());
 
-    const GCPadStatus pad_status = Pad::GetStatus(i);
+    const GCPadStatus pad_status = pad_get_status(i);
 
     // Start
     if (pad_status.button & PAD_BUTTON_START)
@@ -300,8 +300,8 @@ void VirtuaStriker4Common_IOAdapter::Update()
       switch_inputs[1] |= 0x40;
 
     // Movement
-    analog_inputs[(2 * i) + 0] = Common::ExpandValue<u16>(0xff - pad_status.stickY, 8);
-    analog_inputs[(2 * i) + 1] = Common::ExpandValue<u16>(pad_status.stickX, 8);
+    analog_inputs[(2 * i) + 0] = common_expand_u16(0xff - pad_status.stickY, 8);
+    analog_inputs[(2 * i) + 1] = common_expand_u16(pad_status.stickX, 8);
   }
 }
 
@@ -349,9 +349,9 @@ void GekitouProYakyuu_IOAdapter::Update()
     const auto switch_inputs = io_ports->GetSwitchInputs(i);
 
     // Bit 0x40 of each player's 2nd byte is a card presence switch.
-    Common::SetBit(switch_inputs[1], 6, m_card_readers[i]->IsCardPresent());
+    common_set_bit(&switch_inputs[1], 6, m_card_readers[i]->IsCardPresent());
 
-    const GCPadStatus pad_status = Pad::GetStatus(i);
+    const GCPadStatus pad_status = pad_get_status(i);
 
     // Start
     if (pad_status.button & PAD_BUTTON_START)
@@ -408,7 +408,7 @@ void KeyOfAvalon_IOAdapter::Update()
     m_card_reader->InsertCard();
 
   const auto switch_inputs = GetIOPorts()->GetSwitchInputs(0);
-  const GCPadStatus pad_status = Pad::GetStatus(0);
+  const GCPadStatus pad_status = pad_get_status(0);
 
   // Debug On
   if (pad_status.button & PAD_BUTTON_START)

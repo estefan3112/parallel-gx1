@@ -3,6 +3,6 @@
 
 #pragma once
 
-class PointerWrap;
+struct pointer_wrap;
 
-void VideoCommon_DoState(PointerWrap& p);
+void VideoCommon_DoState(struct pointer_wrap* p);

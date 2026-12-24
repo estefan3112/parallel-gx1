@@ -6,15 +6,17 @@
 #include <retro_atomic.h>
 
 #include "Common/CallGate.h"
+#include "DolphinLibretro/Common/GlobalsC.h"
 
 #include "Core/ActionReplay.h"
 #include "Core/GeckoCode.h"
-#include "Core/IOS/USB/Emulated/Microphone.h"
 
 namespace Libretro
 {
-extern retro_environment_t environ_cb;
-extern bool g_emuthread_launched;
+// The C globals under their C++ names
+inline constexpr retro_environment_t& environ_cb = libretro_environ_cb;
+inline constexpr bool& g_emuthread_launched = libretro_emuthread_launched;
+// Defined in Boot.cpp
 extern Gecko::GeckoCodeList g_gecko_codes;
 extern ActionReplay::ARCodeList g_ar_codes;
 
@@ -33,25 +35,32 @@ void InitDiskControlInterface();
 inline constexpr unsigned g_gbplayer_subsystem_id = 0x101;
 /* Any thread: the console powered off, so the frontend is asked to close the game from its own
  * thread, in the next retro_run. */
-void RequestShutdown();
+inline void RequestShutdown()
+{
+  libretro_request_shutdown();
+}
 /* The frontend's thread: whether a shutdown was asked for since the last call. */
-bool TakeShutdownRequest();
+inline bool TakeShutdownRequest()
+{
+  return libretro_take_shutdown_request();
+}
 
 namespace Input
 {
-extern retro_microphone_interface g_microphone_interface;
-extern bool g_has_microphone_support;
-extern bool g_gc_mic_button[4];
+inline constexpr retro_microphone_interface& g_microphone_interface = libretro_microphone_interface;
+inline constexpr bool& g_has_microphone_support = libretro_has_microphone_support;
+inline constexpr bool (&g_gc_mic_button)[4] = libretro_gc_mic_button;
 // Open emulated USB microphones, polled by the frontend thread inside
 // g_microphone_poll_gate; the emulation thread adds and removes them.
-constexpr int MAX_ACTIVE_MICROPHONES = 4;
-extern retro_atomic_ptr_t g_active_microphones[MAX_ACTIVE_MICROPHONES];
-extern call_gate_t g_microphone_poll_gate;
+constexpr int MAX_ACTIVE_MICROPHONES = LIBRETRO_MAX_ACTIVE_MICROPHONES;
+inline constexpr retro_atomic_ptr_t (&g_active_microphones)[MAX_ACTIVE_MICROPHONES] =
+    libretro_active_microphones;
+inline constexpr call_gate_t& g_microphone_poll_gate = libretro_microphone_poll_gate;
 } // namespace Input
 
 namespace Video
 {
-extern retro_video_refresh_t video_cb;
-extern struct retro_hw_render_callback hw_render;
+inline constexpr retro_video_refresh_t& video_cb = libretro_video_cb;
+inline constexpr retro_hw_render_callback& hw_render = libretro_hw_render;
 }  // namespace Video
 }  // namespace Libretro

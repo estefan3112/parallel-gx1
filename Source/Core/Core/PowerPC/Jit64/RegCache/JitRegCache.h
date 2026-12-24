@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <type_traits>
 
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/x64Emitter.h"
 #include "Core/PowerPC/Jit64/RegCache/CachedReg.h"
 
@@ -193,17 +193,17 @@ public:
   RCX64Reg Scratch(X64Reg xr);
 
   RCForkGuard Fork();
-  void Discard(BitSet32 pregs);
-  void Flush(BitSet32 pregs = BitSet32::AllTrue(32), FlushMode mode = FlushMode::Full,
+  void Discard(u32 pregs);
+  void Flush(u32 pregs = 0xFFFFFFFF, FlushMode mode = FlushMode::Full,
              IgnoreDiscardedRegisters ignore_discarded_registers = IgnoreDiscardedRegisters::No);
-  void Reset(BitSet32 pregs);
+  void Reset(u32 pregs);
   void Revert();
   void Commit();
 
   bool IsAllUnlocked() const;
 
-  void PreloadRegisters(BitSet32 pregs);
-  BitSet32 RegistersInUse() const;
+  void PreloadRegisters(u32 pregs);
+  u32 RegistersInUse() const;
 
 protected:
   friend class RCOpArg;
@@ -221,8 +221,8 @@ protected:
   // the registers in the order they are handed out, *count of them
   const X64Reg* GetAllocationOrder(size_t* count) const;
 
-  BitSet32 GetRegUtilization() const;
-  BitSet32 CountRegsIn(preg_t preg, u32 lookahead) const;
+  u32 GetRegUtilization() const;
+  u32 CountRegsIn(preg_t preg, u32 lookahead) const;
 
   void FlushX(X64Reg reg);
   void DiscardRegister(preg_t preg);

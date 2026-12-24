@@ -5,31 +5,30 @@
 
 #include <retro_atomic.h>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/Config/WiimoteSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/HW/CPU.h"
 #include "Core/HW/WiimoteEmu/WiimoteEmu.h"
 #include "Core/HW/WiimoteReal/WiimoteReal.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/IOS/USB/Bluetooth/BTEmu.h"
 #include "Core/IOS/USB/Bluetooth/WiimoteDevice.h"
 #include "Core/System.h"
-#include "Core/WiiUtils.h"
+#include "Core/SystemC.h"
 
-#include "InputCommon/ControllerEmu/ControlGroup/ControlGroup.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
 #include "InputCommon/InputConfig.h"
 
 // Limit the amount of wiimote connect requests, when a button is pressed in disconnected state
 
 namespace WiimoteCommon
 {
-static retro_atomic_int_t s_wiimote_sources[MAX_BBMOTES]; /* WiimoteSource values */
-static Config::ConfigChangedCallbackID s_config_callback_id;
+static retro_atomic_int_t s_wiimote_sources[MAX_BBMOTES]; /* wiimote_source_t values */
+static size_t s_config_callback_id = COMMON_CONFIG_NO_CALLBACK;
 
 // The sources the emulated Bluetooth device is still to be told of, one bit each, and the one job
 // the CPU thread tells it from: queued at most once at a time, the frontend not waiting on it.
@@ -51,14 +50,14 @@ static void UpdateChangedSources(void*)
   }
 }
 
-WiimoteSource GetSource(unsigned int index)
+wiimote_source_t GetSource(unsigned int index)
 {
-  return static_cast<WiimoteSource>(retro_atomic_load_acquire_int(&s_wiimote_sources[index]));
+  return static_cast<wiimote_source_t>(retro_atomic_load_acquire_int(&s_wiimote_sources[index]));
 }
 
-void OnSourceChanged(unsigned int index, WiimoteSource source)
+void OnSourceChanged(unsigned int index, wiimote_source_t source)
 {
-  const WiimoteSource previous_source = static_cast<WiimoteSource>(
+  const wiimote_source_t previous_source = static_cast<wiimote_source_t>(
       retro_atomic_exchange_int(&s_wiimote_sources[index], static_cast<int>(source)));
 
   if (previous_source == source)
@@ -70,7 +69,7 @@ void OnSourceChanged(unsigned int index, WiimoteSource source)
   WiimoteReal::HandleWiimoteSourceChange(index);
 
   Core::System& system = Core::System::GetInstance();
-  if (Core::IsCPUThread() || !Core::IsRunning(system))
+  if (core_is_cpu_thread() || !Core::IsRunning(system))
   {
     UpdateSource(index);
     return;
@@ -88,7 +87,7 @@ void OnSourceChanged(unsigned int index, WiimoteSource source)
 void RefreshConfig()
 {
   for (int i = 0; i < MAX_BBMOTES; ++i)
-    OnSourceChanged(i, Config::Get(Config::GetInfoForWiimoteSource(i)));
+    OnSourceChanged(i, static_cast<wiimote_source_t>(config_get_int(&WIIMOTE_SOURCES[i])));
 }
 
 }  // namespace
@@ -97,7 +96,7 @@ namespace WiimoteCommon
 {
 void UpdateSource(unsigned int index)
 {
-  const auto bluetooth = WiiUtils::GetBluetoothEmuDevice();
+  const auto bluetooth = IOS::HLE::GetBluetoothEmuDevice();
   if (bluetooth == nullptr)
     return;
 
@@ -110,11 +109,12 @@ HIDWiimote* GetHIDWiimoteSource(unsigned int index)
 
   switch (GetSource(index))
   {
-  case WiimoteSource::Emulated:
-    hid_source = static_cast<WiimoteEmu::Wiimote*>(::Wiimote::GetConfig()->GetController(index));
+  case WIIMOTE_SOURCE_EMULATED:
+    hid_source = static_cast<WiimoteEmu::Wiimote*>(
+        input_config_controller(::Wiimote::GetConfig(), static_cast<int>(index)));
     break;
 
-  case WiimoteSource::Real:
+  case WIIMOTE_SOURCE_REAL:
     hid_source = WiimoteReal::GetWiimote(index);
     break;
 
@@ -129,98 +129,48 @@ HIDWiimote* GetHIDWiimoteSource(unsigned int index)
 
 namespace Wiimote
 {
-static InputConfig s_config(WIIMOTE_INI_NAME, _trans("Wii Remote"), "Wiimote", "Wiimote");
+static input_config_t s_config =
+    INPUT_CONFIG_INIT(WIIMOTE_INI_NAME, _trans("Wii Remote"), "Wiimote", "Wiimote");
 
-InputConfig* GetConfig()
+input_config_t* GetConfig()
 {
   return &s_config;
 }
 
-ControllerEmu::ControlGroup* GetWiimoteGroup(int number, WiimoteEmu::WiimoteGroup group)
+// The emulated Wii Remote in the slot
+static WiimoteEmu::Wiimote* GetEmulated(int number)
 {
-  return static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(number))->GetWiimoteGroup(group);
-}
-
-ControllerEmu::ControlGroup* GetNunchukGroup(int number, WiimoteEmu::NunchukGroup group)
-{
-  return static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(number))->GetNunchukGroup(group);
-}
-
-ControllerEmu::ControlGroup* GetClassicGroup(int number, WiimoteEmu::ClassicGroup group)
-{
-  return static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(number))->GetClassicGroup(group);
-}
-
-ControllerEmu::ControlGroup* GetGuitarGroup(int number, WiimoteEmu::GuitarGroup group)
-{
-  return static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(number))->GetGuitarGroup(group);
-}
-
-ControllerEmu::ControlGroup* GetDrumsGroup(int number, WiimoteEmu::DrumsGroup group)
-{
-  return static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(number))->GetDrumsGroup(group);
-}
-
-ControllerEmu::ControlGroup* GetTurntableGroup(int number, WiimoteEmu::TurntableGroup group)
-{
-  return static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(number))
-      ->GetTurntableGroup(group);
-}
-
-ControllerEmu::ControlGroup* GetUDrawTabletGroup(int number, WiimoteEmu::UDrawTabletGroup group)
-{
-  return static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(number))
-      ->GetUDrawTabletGroup(group);
-}
-
-ControllerEmu::ControlGroup* GetDrawsomeTabletGroup(int number,
-                                                    WiimoteEmu::DrawsomeTabletGroup group)
-{
-  return static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(number))
-      ->GetDrawsomeTabletGroup(group);
-}
-
-ControllerEmu::ControlGroup* GetTaTaConGroup(int number, WiimoteEmu::TaTaConGroup group)
-{
-  return static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(number))->GetTaTaConGroup(group);
-}
-
-ControllerEmu::ControlGroup* GetShinkansenGroup(int number, WiimoteEmu::ShinkansenGroup group)
-{
-  return static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(number))
-      ->GetShinkansenGroup(group);
+  return static_cast<WiimoteEmu::Wiimote*>(input_config_controller(&s_config, number));
 }
 
 void Shutdown()
 {
-  s_config.UnregisterHotplugCallback();
-
-  s_config.ClearControllers();
+  input_config_deinit(&s_config);
 
   WiimoteReal::Stop();
 
-  if (WiimoteCommon::s_config_callback_id.IsSet())
+  if (WiimoteCommon::s_config_callback_id != COMMON_CONFIG_NO_CALLBACK)
   {
-    Config::RemoveConfigChangedCallback(WiimoteCommon::s_config_callback_id);
-    WiimoteCommon::s_config_callback_id = {};
+    common_config_remove_callback(WiimoteCommon::s_config_callback_id);
+    WiimoteCommon::s_config_callback_id = COMMON_CONFIG_NO_CALLBACK;
   }
 }
 
 void Initialize(InitializeMode init_mode)
 {
-  if (s_config.ControllersNeedToBeCreated())
+  if (input_config_needs_controllers(&s_config))
   {
     for (unsigned int i = WIIMOTE_CHAN_0; i < MAX_BBMOTES; ++i)
-      s_config.CreateController<WiimoteEmu::Wiimote>(i);
+      input_config_add(&s_config, new WiimoteEmu::Wiimote(i));
   }
 
-  s_config.RegisterHotplugCallback();
+  input_config_register_hotplug(&s_config);
 
   LoadConfig();
 
-  if (!WiimoteCommon::s_config_callback_id.IsSet())
+  if (WiimoteCommon::s_config_callback_id == COMMON_CONFIG_NO_CALLBACK)
     WiimoteCommon::s_config_callback_id =
-        Config::AddConfigChangedCallback([](void*) { WiimoteCommon::RefreshConfig(); }, nullptr);
+        common_config_add_callback([](void*) { WiimoteCommon::RefreshConfig(); }, nullptr);
   // a job the last game's CPU thread dropped at shutdown is not queued
   retro_atomic_store_release_int(&WiimoteCommon::s_update_job_queued, 0);
   retro_atomic_store_release_int(&WiimoteCommon::s_sources_to_update, 0);
@@ -232,17 +182,17 @@ void Initialize(InitializeMode init_mode)
 void ResetAllWiimotes()
 {
   for (int i = WIIMOTE_CHAN_0; i < MAX_BBMOTES; ++i)
-    static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(i))->Reset();
+    GetEmulated(i)->Reset();
 }
 
 void LoadConfig()
 {
-  s_config.LoadConfig();
+  input_config_load(&s_config);
 }
 
 void GenerateDynamicInputTextures()
 {
-  s_config.GenerateControllerTextures();
+  input_config_generate_textures(&s_config);
 }
 
 void Resume()
@@ -255,25 +205,25 @@ void Pause()
   WiimoteReal::Pause();
 }
 
-void DoState(PointerWrap& p)
+void DoState(pointer_wrap_t* p)
 {
   for (int i = 0; i < MAX_BBMOTES; ++i)
   {
-    const WiimoteSource source = WiimoteCommon::GetSource(i);
+    const wiimote_source_t source = WiimoteCommon::GetSource(i);
     auto state_wiimote_source = u8(source);
-    p.Do(state_wiimote_source);
+    POINTER_WRAP_DO(p, state_wiimote_source);
 
-    if (WiimoteSource(state_wiimote_source) == WiimoteSource::Emulated)
+    if (wiimote_source_t(state_wiimote_source) == WIIMOTE_SOURCE_EMULATED)
     {
       // Sync complete state of emulated wiimotes.
-      static_cast<WiimoteEmu::Wiimote*>(s_config.GetController(i))->DoState(p);
+      GetEmulated(i)->DoState(p);
     }
 
-    if (p.IsReadMode())
+    if (pointer_wrap_is_read(p))
     {
       // If using a real wiimote or the save-state source does not match the current source,
       // then force a reconnection on load.
-      if (source == WiimoteSource::Real || source != WiimoteSource(state_wiimote_source))
+      if (source == WIIMOTE_SOURCE_REAL || source != wiimote_source_t(state_wiimote_source))
         WiimoteCommon::UpdateSource(i);
     }
   }

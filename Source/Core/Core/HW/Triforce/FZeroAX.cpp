@@ -6,8 +6,8 @@
 #include <cstdio>
 
 #include "Common/BitUtils.h"
-#include "Common/ChunkFile.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
 
@@ -26,7 +26,7 @@ void FZeroAXCommon_IOAdapter::Update()
   // Required for booting via Sega Boot.
   io_ports->GetStatusSwitches()[0] &= ~0x20u;
 
-  const GCPadStatus pad_status = Pad::GetStatus(0);
+  const GCPadStatus pad_status = pad_get_status(0);
 
   const auto switch_inputs_0 = io_ports->GetSwitchInputs(0);
   // Start
@@ -67,15 +67,15 @@ void FZeroAXCommon_IOAdapter::Update()
   }
   else
   {
-    analog_inputs[0] = Common::ExpandValue<u16>(pad_status.stickX, 8);
+    analog_inputs[0] = common_expand_u16(pad_status.stickX, 8);
   }
 
-  analog_inputs[1] = Common::ExpandValue<u16>(pad_status.stickY, 8);
+  analog_inputs[1] = common_expand_u16(pad_status.stickY, 8);
 
   // Gas
-  analog_inputs[4] = Common::ExpandValue<u16>(pad_status.triggerRight, 8);
+  analog_inputs[4] = common_expand_u16(pad_status.triggerRight, 8);
   // Brake
-  analog_inputs[5] = Common::ExpandValue<u16>(pad_status.triggerLeft, 8);
+  analog_inputs[5] = common_expand_u16(pad_status.triggerLeft, 8);
   // Seat Motion
   analog_inputs[6] = IOPorts::NEUTRAL_ANALOG_VALUE;
 }
@@ -111,7 +111,7 @@ void FZeroAXDeluxe_IOAdapter::Update()
   const auto generic_outputs = io_ports->GetGenericOutputs();
 
   // Not fully understood trickery to satisfy the game's initialization sequence.
-  const u16 seat_state = Common::swap16(generic_outputs + 1) >> 2;
+  const u16 seat_state = common_read_be16(generic_outputs + 1) >> 2;
   switch (seat_state)
   {
   case 0x70:
@@ -178,10 +178,10 @@ void FZeroAXMonster_IOAdapter::Update()
     switch_inputs_p1[0] |= 0x02;
 }
 
-void FZeroAXDeluxe_IOAdapter::DoState(PointerWrap& p)
+void FZeroAXDeluxe_IOAdapter::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_delay);
-  p.Do(m_rx_reply);
+  POINTER_WRAP_DO(p, m_delay);
+  POINTER_WRAP_DO(p, m_rx_reply);
 }
 
 void FZeroAXSteeringWheel::Update()
@@ -267,10 +267,10 @@ bool FZeroAXSteeringWheel::IsInitializing() const
   return m_init_state == 1;
 }
 
-void FZeroAXSteeringWheel::DoState(PointerWrap& p)
+void FZeroAXSteeringWheel::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_init_state);
-  p.Do(m_servo_position);
+  POINTER_WRAP_DO(p, m_init_state);
+  POINTER_WRAP_DO(p, m_servo_position);
 }
 
 }  // namespace Triforce

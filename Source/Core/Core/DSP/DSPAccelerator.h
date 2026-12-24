@@ -125,9 +125,9 @@ void dsp_hle_axwii_sample_read_end(dsp_accelerator_t* acc);
 #ifdef __cplusplus
 }
 
-class PointerWrap;
+struct pointer_wrap;
 /* DSPCore.cpp */
-void dsp_accel_do_state(dsp_accelerator_t* acc, PointerWrap& p);
+void dsp_accel_do_state(dsp_accelerator_t* acc, struct pointer_wrap* p);
 #endif
 
 #endif

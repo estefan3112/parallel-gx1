@@ -7,7 +7,8 @@
 #include <functional>
 
 #include "Common/CommonTypes.h"
-#include "Common/MathUtil.h"
+
+#include "VideoCommon/GfxRect.h"
 
 enum class AbstractTextureFormat : u32
 {
@@ -25,6 +26,8 @@ enum class AbstractTextureFormat : u32
   R32F,
   D32F,
   D32F_S8,
+  // two half floats: the temporal upscaler's motion vectors
+  RG16F,
   Undefined
 };
 
@@ -59,8 +62,8 @@ struct TextureConfig
   }
 
   bool operator==(const TextureConfig& o) const;
-  MathUtil::Rectangle<int> GetRect() const;
-  MathUtil::Rectangle<int> GetMipRect(u32 level) const;
+  struct gfx_rect GetRect() const;
+  struct gfx_rect GetMipRect(u32 level) const;
   size_t GetStride() const;
   size_t GetMipStride(u32 level) const;
 
@@ -76,6 +79,8 @@ struct TextureConfig
   AbstractTextureFormat format = AbstractTextureFormat::RGBA8;
   u32 flags = 0;
   AbstractTextureType type = AbstractTextureType::Texture_2DArray;
+  // Savestates hold a config whole: these are zeros there, not what the stack held
+  u8 padding[3] = {};
 };
 
 template <>

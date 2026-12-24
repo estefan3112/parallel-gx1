@@ -5,10 +5,10 @@
 
 #include <cmath>
 
-#include <retro_atomic.h>
+#include <cstring>
 
-#include "Common/Quiesce.h"
-#include "InputCommon/ControlReference/ExpressionParser.h"
+#include "Common/CommonTypes.h"
+#include "InputCommon/ControlReference/ControlReferenceC.h"
 #include "InputCommon/ControllerInterface/CoreDevice.h"
 
 namespace ControllerEmu
@@ -31,21 +31,26 @@ class ControlReference
 {
 public:
   // Note: this is per thread.
-  static void SetInputGate(bool enable);
-  static bool GetInputGate();
+  static void SetInputGate(bool enable) { control_ref_set_input_gate(enable); }
+  static bool GetInputGate() { return control_ref_get_input_gate(); }
 
   // An input reads its bound controls; an output sets them to state
   enum class Kind : u8
   {
-    Input,
-    Output,
+    Input = CONTROL_REF_INPUT,
+    Output = CONTROL_REF_OUTPUT,
   };
 
-  explicit ControlReference(Kind kind = Kind::Input);
-  ~ControlReference();
+  explicit ControlReference(Kind kind = Kind::Input)
+  {
+    control_ref_init(&m_ref, static_cast<enum control_ref_kind>(kind));
+  }
+  ~ControlReference() { control_ref_deinit(&m_ref); }
+  ControlReference(const ControlReference&) = delete;
+  ControlReference& operator=(const ControlReference&) = delete;
 
   // An input's value, or, for an output, 0 once its controls are set to state
-  ControlState State(const ControlState state = 0);
+  ControlState State(const ControlState state = 0) { return control_ref_state(&m_ref, state); }
 
   template <typename T>
   T GetState()
@@ -53,52 +58,27 @@ public:
     return ControllerEmu::ControlStateCast<T>(State());
   }
 
-  int BoundCount() const;
+  int BoundCount() const { return control_ref_bound_count(&m_ref); }
   // Binds the expression to the devices in env. Builds a new binding and swaps it in, so a
   // thread reading the old one is never disturbed.
-  void UpdateReference(ciface::ExpressionParser::ControlEnvironment& env);
+  void UpdateReference(expr_env_t& env) { control_ref_update(&m_ref, &env); }
   // A malloc'd copy of the expression for the caller to free, null when there is none.
-  char* CopyExpression() const;
+  char* CopyExpression() const { return control_ref_copy_expression(&m_ref); }
   // Whether there is an expression at all, without copying it.
-  bool HasExpression() const;
+  bool HasExpression() const { return control_ref_has_expression(&m_ref); }
 
-  void SetExpression(const char* expr);
+  void SetExpression(const char* expr) { SetExpression(expr, std::strlen(expr)); }
   // The expression is length characters, not terminated
-  void SetExpression(const char* expr, size_t length);
-
-  ControlState GetRange() const;
-  void SetRange(ControlState range);
-
-protected:
-  ControlReference(const ControlReference&) = delete;
-  ControlReference& operator=(const ControlReference&) = delete;
-
-  // An expression with what it was parsed into, in one block. Never changed once published.
-  struct Binding
+  void SetExpression(const char* expr, size_t length)
   {
-    quiesce_node_t node;  // first: the free callback casts it back
-    ciface::ExpressionParser::ParseStatus status;
-    // Owned, null when there is none
-    ciface::ExpressionParser::Expression* parsed;
-    size_t expression_length;
-    char expression[1];  // terminated, allocated to fit
-  };
-  // Null when out of memory
-  static Binding* NewBinding(const char* expr, size_t length);
-  static void DeleteBinding(Binding* binding);
-  static void FreeBinding(quiesce_node_t* node);
-  // Only inside an InputReadScope.
-  Binding* PeekBinding() const
-  {
-    return static_cast<Binding*>(retro_atomic_load_acquire_ptr(&m_binding));
+    control_ref_set_expression(&m_ref, expr, length);
   }
-  void Publish(Binding* binding);
 
-  mutable retro_atomic_ptr_t m_binding{};
-  retro_atomic_int_t m_has_expression{};
-  // The range as the bits of a double, 1.0 until set.
-  retro_atomic_64_t m_range_bits;
-  const Kind m_kind;
+  ControlState GetRange() const { return control_ref_get_range(&m_ref); }
+  void SetRange(ControlState range) { control_ref_set_range(&m_ref, range); }
+
+private:
+  control_ref_t m_ref;
 };
 
 namespace ControllerEmu

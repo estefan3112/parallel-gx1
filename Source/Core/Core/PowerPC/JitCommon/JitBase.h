@@ -11,14 +11,13 @@
 #include <vector>
 
 #include "Common/AddressSet.h"
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
-#include "Common/Config/ConfigInfo.h"
+#include "Common/Config/Config.h"
 #if defined(_M_X86_64)
 #include "Common/x64Emitter.h"
 #endif
 #include "Core/CPUThreadConfigCallback.h"
-#include "Core/ConfigManager.h"
 #include "Core/MachineContext.h"
 #include "Core/PowerPC/CPUCoreBase.h"
 #include "Core/PowerPC/JitCommon/JitAsmCommon.h"
@@ -69,11 +68,6 @@ protected:
 #endif
   };
 
-  static constexpr size_t SAFE_STACK_SIZE = 256 * 1024;
-  static constexpr size_t MIN_UNSAFE_STACK_SIZE = 192 * 1024;
-  static constexpr size_t MIN_STACK_SIZE = SAFE_STACK_SIZE + MIN_UNSAFE_STACK_SIZE;
-  static constexpr size_t GUARD_SIZE = 64 * 1024;
-  static constexpr size_t GUARD_OFFSET = SAFE_STACK_SIZE - GUARD_SIZE;
 
   struct JitOptions
   {
@@ -104,7 +98,7 @@ protected:
 #endif
 
     bool assumeNoPairedQuantize;
-    BitSet8 constantGqrValid;
+    u8 constantGqrValid = 0;
     u32 constantGqr[8];
     bool firstFPInstructionFound;
     bool isLastInstruction;
@@ -121,7 +115,7 @@ protected:
     PPCAnalyst::BlockRegStats gpa;
     PPCAnalyst::BlockRegStats fpa;
     PPCAnalyst::CodeOp* op;
-    BitSet32 fpr_is_store_safe;
+    u32 fpr_is_store_safe = 0;
 
     JitBlock* curBlock;
 
@@ -135,7 +129,7 @@ protected:
   PPCAnalyst::CodeOp* m_code_buffer;  // code_buffer_size entries, owned
   PPCAnalyst::PPCAnalyzer analyzer;
 
-  CPUThreadConfigCallback::ConfigChangedCallbackID m_registered_config_callback_id;
+  size_t m_registered_config_callback_id = COMMON_CONFIG_NO_CALLBACK;
   bool bJITOff = false;
   bool bJITLoadStoreOff = false;
   bool bJITLoadStorelXzOff = false;
@@ -161,17 +155,14 @@ protected:
   bool m_accurate_cpu_cache_enabled = false;
 
   bool m_enable_blr_optimization = false;
-  bool m_cleanup_after_stackfault = false;
-  u8* m_stack_guard = nullptr;
-  // where the guard goes on the stack starting at m_stack_guard_base, once worked out
-  uintptr_t m_stack_guard_base = 0;
-  uintptr_t m_stack_guard_at = 0;
+  // Each call checks the budget: the stack is the frontend's
+  bool m_check_blr_stack = false;
 
   // A JIT option and the config setting it is read from
   struct JitSetting
   {
     bool JitBase::*member;
-    const Config::Info<bool>* info;
+    config_bool_t* info;
   };
   static const JitSetting JIT_SETTINGS[23];
 
@@ -181,9 +172,6 @@ protected:
   void InitFastmemArena();
 
   void InitBLROptimization();
-  void ProtectStack();
-  void UnprotectStack();
-  void CleanUpAfterStackFault();
 
   bool CanMergeNextInstructions(int count) const;
   bool HasConstantCarry() const
@@ -215,13 +203,23 @@ public:
   void RestoreFastmemAccesses();
 
   bool WantsPageTableMappings() const;
-  bool HandleStackFault();
+
+  // The host stack the guest's unreturned calls may keep
+  static constexpr u32 BLR_STACK_BUDGET = 64 * 1024;
 
   static constexpr std::size_t code_buffer_size = 32000;
 
   // This should probably be removed from public:
   JitOptions jo{};
   JitState js{};
+
+  // Runs the block at the PC, this address, on the interpreter, for one there is no code space for.
+  // The caller's dispatcher checks the downcount after.
+  void InterpretBlock(u32 em_address);
+
+  // The last block that did not fit in an empty code cache, which is not tried again; no block is
+  // at the initial value.
+  u32 m_no_space_address = 0xffffffff;
 
   Core::System& m_system;
   PowerPC::PowerPCState& m_ppc_state;

@@ -12,6 +12,7 @@
 #include "Common/Align.h"
 #include "Common/Assert.h"
 #include "Common/Logging/Log.h"
+#include "Common/MathUtil.h"
 #include "Core/HW/Memmap.h"
 #include "Core/System.h"
 #include "VideoCommon/BPMemory.h"
@@ -19,13 +20,13 @@
 
 TextureInfo TextureInfo::FromStage(u32 stage)
 {
-  const auto tex = bpmem.tex.GetUnit(stage);
+  const auto& tex = bpmem.tex.GetUnit(stage);
 
   const auto texture_format = tex.texImage0.format;
   const auto tlut_format = tex.texTlut.tlut_format;
 
-  const auto width = tex.texImage0.width + 1;
-  const auto height = tex.texImage0.height + 1;
+  const u32 width = tex.texImage0.width + 1;
+  const u32 height = tex.texImage0.height + 1;
 
   const u32 address = (tex.texImage3.image_base /* & 0x1FFFFF*/) << 5;
 
@@ -72,8 +73,8 @@ TextureInfo::TextureInfo(u32 stage, TexBytes data, TexBytes tlut_data, u32 addre
   m_block_width = TexDecoder_GetBlockWidthInTexels(m_texture_format);
   m_block_height = TexDecoder_GetBlockHeightInTexels(m_texture_format);
 
-  m_expanded_width = Common::AlignUp(m_raw_width, m_block_width);
-  m_expanded_height = Common::AlignUp(m_raw_height, m_block_height);
+  m_expanded_width = common_align_up_u32(m_raw_width, m_block_width);
+  m_expanded_height = common_align_up_u32(m_raw_height, m_block_height);
 
   m_texture_size =
       TexDecoder_GetTextureSizeInBytes(m_expanded_width, m_expanded_height, m_texture_format);
@@ -103,7 +104,7 @@ TextureInfo::TextureInfo(u32 stage, TexBytes data, TexBytes tlut_data, u32 addre
     // e.g. 64x64 with 7 LODs would have the mipmap chain 64x64,32x32,16x16,8x8,4x4,2x2,1x1,0x0, so
     // we limit the mipmap count to 6 there
     m_limited_mip_count =
-        std::min<u32>(MathUtil::IntLog2(std::max(width, height)) + 1, raw_mip_count + 1) - 1;
+        std::min<u32>(common_int_log2(std::max(width, height)) + 1, raw_mip_count + 1) - 1;
   }
 }
 
@@ -157,7 +158,7 @@ TextureInfo::NameDetails TextureInfo::CalculateTextureName() const
   case 16384 * 2:
     for (size_t i = 0; i < m_texture_size; i += sizeof(u16))
     {
-      const u32 texture_halfword = Common::swap16(m_data.data[i]) & 0x3fff;
+      const u32 texture_halfword = common_swap16(m_data.data[i]) & 0x3fff;
 
       min = std::min(min, texture_halfword);
       max = std::max(max, texture_halfword);
@@ -207,8 +208,8 @@ TextureInfo::MipLevel::MipLevel(u32 level, const TextureInfo& parent, TexBytes* 
 {
   m_raw_width = std::max(parent.GetRawWidth() >> level, 1u);
   m_raw_height = std::max(parent.GetRawHeight() >> level, 1u);
-  m_expanded_width = Common::AlignUp(m_raw_width, parent.GetBlockWidth());
-  m_expanded_height = Common::AlignUp(m_raw_height, parent.GetBlockHeight());
+  m_expanded_width = common_align_up_u32(m_raw_width, parent.GetBlockWidth());
+  m_expanded_height = common_align_up_u32(m_raw_height, parent.GetBlockHeight());
 
   m_texture_size = TexDecoder_GetTextureSizeInBytes(m_expanded_width, m_expanded_height,
                                                     parent.GetTextureFormat());

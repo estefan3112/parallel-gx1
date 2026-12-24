@@ -7,10 +7,9 @@
 #include <cmath>
 #include <cstring>
 
-#include "Common/BitUtils.h"
-#include "Common/ChunkFile.h"
 #include "Common/MathUtil.h"
 #include "Common/Matrix.h"
+#include "Common/PointerWrap.h"
 
 namespace WiimoteEmu
 {
@@ -21,9 +20,9 @@ void CameraLogic::Reset()
   m_is_enabled = false;
 }
 
-void CameraLogic::DoState(PointerWrap& p)
+void CameraLogic::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_reg_data);
+  POINTER_WRAP_DO(p, m_reg_data);
 
   // FYI: m_is_enabled is handled elsewhere.
 }
@@ -58,7 +57,7 @@ void CameraLogic::GetCameraPoints(const common_mat44_t& transform, common_vec2_t
       {{SENSOR_BAR_LED_SEPARATION / 2, 0, 0}},
   };
 
-  const common_mat33_t rotate_x = common_mat33_rotate_x(float(MathUtil::TAU / 4));
+  const common_mat33_t rotate_x = common_mat33_rotate_x(float(COMMON_TAU / 4));
   const common_mat44_t rotation = common_mat44_from_mat33(&rotate_x);
   common_mat44_t camera_view = common_mat44_perspective(
       field_of_view.y, field_of_view.x / field_of_view.y, 0.001f, 1000);
@@ -119,7 +118,7 @@ void CameraLogic::Update(const CameraPoint* camera_points)
       irdata.SetObject1(camera_points[i * 2].position);
       irdata.SetObject2(camera_points[i * 2 + 1].position);
 
-      Common::BitCastPtr<IRBasic>(&data[i * sizeof(IRBasic)]) = irdata;
+      memcpy(&data[i * sizeof(irdata)], &irdata, sizeof(irdata));
     }
     break;
   case IR_MODE_EXTENDED:
@@ -133,7 +132,7 @@ void CameraLogic::Update(const CameraPoint* camera_points)
         irdata.SetPosition(p.position);
         irdata.size = p.size;
 
-        Common::BitCastPtr<IRExtended>(&data[i * sizeof(IRExtended)]) = irdata;
+        memcpy(&data[i * sizeof(irdata)], &irdata, sizeof(irdata));
       }
     }
     break;
@@ -163,11 +162,11 @@ void CameraLogic::Update(const CameraPoint* camera_points)
         // We simulate a circle that shrinks at sensor edges.
         const auto intensity =
             std::lround((irdata.xmax - irdata.xmin) * (irdata.ymax - irdata.ymin) /
-                        SUBPIXEL_RESOLUTION / SUBPIXEL_RESOLUTION * MathUtil::TAU / 8);
+                        SUBPIXEL_RESOLUTION / SUBPIXEL_RESOLUTION * COMMON_TAU / 8);
 
         irdata.intensity = u8(std::min(MAX_INTENSITY, intensity));
 
-        Common::BitCastPtr<IRFull>(&data[i * sizeof(IRFull)]) = irdata;
+        memcpy(&data[i * sizeof(irdata)], &irdata, sizeof(irdata));
       }
     }
     break;

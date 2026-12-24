@@ -12,6 +12,7 @@
 
 #include "VideoBackends/D3D/D3DState.h"
 #include "VideoBackends/D3DCommon/D3DCommon.h"
+#include "VideoBackends/D3DCommon/D3DFormat.h"
 #include "VideoCommon/VideoConfig.h"
 
 namespace DX11
@@ -38,7 +39,7 @@ DXTexture* DXTexture::Create(const TextureConfig& config, std::string_view name)
   // Use typeless to create the texture when it's a render target, so we can alias it with an
   // integer format (for EFB).
   const DXGI_FORMAT tex_format =
-      D3DCommon::GetDXGIFormatForAbstractFormat(config.format, config.IsRenderTarget());
+      d3d_texture_format(static_cast<u32>(config.format), config.IsRenderTarget());
   UINT bindflags = D3D11_BIND_SHADER_RESOURCE;
   if (config.IsRenderTarget())
     bindflags |= IsDepthFormat(config.format) ? D3D11_BIND_DEPTH_STENCIL : D3D11_BIND_RENDER_TARGET;
@@ -96,10 +97,10 @@ bool DXTexture::CreateSRV()
   }
   const CD3D11_SHADER_RESOURCE_VIEW_DESC desc(
 #ifndef __MINGW32__
-    m_texture.Get(),
+      m_texture.Get(),
 #endif
-    dimension, D3DCommon::GetSRVFormatForAbstractFormat(m_config.format), 0,
-    m_config.levels, 0, m_config.layers);
+      dimension, d3d_srv_format(static_cast<u32>(m_config.format)), 0, m_config.levels, 0,
+      m_config.layers);
   DEBUG_ASSERT(!m_srv);
   HRESULT hr = D3D::device->CreateShaderResourceView(m_texture.Get(), &desc, &m_srv);
   if (FAILED(hr))
@@ -114,9 +115,9 @@ bool DXTexture::CreateSRV()
 
 bool DXTexture::CreateUAV()
 {
-  const CD3D11_UNORDERED_ACCESS_VIEW_DESC desc(
-      m_texture.Get(), D3D11_UAV_DIMENSION_TEXTURE2DARRAY,
-      D3DCommon::GetSRVFormatForAbstractFormat(m_config.format), 0, 0, m_config.layers);
+  const CD3D11_UNORDERED_ACCESS_VIEW_DESC desc(m_texture.Get(), D3D11_UAV_DIMENSION_TEXTURE2DARRAY,
+                                               d3d_srv_format(static_cast<u32>(m_config.format)), 0,
+                                               0, m_config.layers);
   DEBUG_ASSERT(!m_uav);
   HRESULT hr = D3D::device->CreateUnorderedAccessView(m_texture.Get(), &desc, &m_uav);
   if (FAILED(hr))
@@ -130,13 +131,13 @@ bool DXTexture::CreateUAV()
 }
 
 void DXTexture::CopyRectangleFromTexture(const AbstractTexture* src,
-                                         const MathUtil::Rectangle<int>& src_rect, u32 src_layer,
-                                         u32 src_level, const MathUtil::Rectangle<int>& dst_rect,
+                                         const struct gfx_rect& src_rect, u32 src_layer,
+                                         u32 src_level, const struct gfx_rect& dst_rect,
                                          u32 dst_layer, u32 dst_level)
 {
   const DXTexture* srcentry = static_cast<const DXTexture*>(src);
-  ASSERT(src_rect.GetWidth() == dst_rect.GetWidth() &&
-         src_rect.GetHeight() == dst_rect.GetHeight());
+  ASSERT(gfx_rect_width(&src_rect) == gfx_rect_width(&dst_rect) &&
+         gfx_rect_height(&src_rect) == gfx_rect_height(&dst_rect));
 
   D3D11_BOX src_box;
   src_box.left = src_rect.left;
@@ -152,19 +153,19 @@ void DXTexture::CopyRectangleFromTexture(const AbstractTexture* src,
       D3D11CalcSubresource(src_level, src_layer, srcentry->m_config.levels), &src_box);
 }
 
-void DXTexture::ResolveFromTexture(const AbstractTexture* src, const MathUtil::Rectangle<int>& rect,
+void DXTexture::ResolveFromTexture(const AbstractTexture* src, const struct gfx_rect& rect,
                                    u32 layer, u32 level)
 {
   const DXTexture* srcentry = static_cast<const DXTexture*>(src);
   DEBUG_ASSERT(m_config.samples == 1 && m_config.width == srcentry->m_config.width &&
                m_config.height == srcentry->m_config.height && srcentry->m_config.samples > 1);
-  DEBUG_ASSERT(rect.left + rect.GetWidth() <= static_cast<int>(srcentry->m_config.width) &&
-               rect.top + rect.GetHeight() <= static_cast<int>(srcentry->m_config.height));
+  DEBUG_ASSERT(rect.left + gfx_rect_width(&rect) <= static_cast<int>(srcentry->m_config.width) &&
+               rect.top + gfx_rect_height(&rect) <= static_cast<int>(srcentry->m_config.height));
 
   D3D::context->ResolveSubresource(
       m_texture.Get(), D3D11CalcSubresource(level, layer, m_config.levels),
       srcentry->m_texture.Get(), D3D11CalcSubresource(level, layer, srcentry->m_config.levels),
-      D3DCommon::GetDXGIFormatForAbstractFormat(m_config.format, false));
+      d3d_texture_format(static_cast<u32>(m_config.format), false));
 }
 
 void DXTexture::Load(u32 level, u32 width, u32 height, u32 row_length, const u8* buffer,
@@ -210,7 +211,7 @@ DXStagingTexture* DXStagingTexture::Create(StagingTextureType type, const Textur
     cpu_flags = D3D11_CPU_ACCESS_READ | D3D11_CPU_ACCESS_WRITE;
   }
 
-  CD3D11_TEXTURE2D_DESC desc(D3DCommon::GetDXGIFormatForAbstractFormat(config.format, false),
+  CD3D11_TEXTURE2D_DESC desc(d3d_texture_format(static_cast<u32>(config.format), false),
                              config.width, config.height, 1, 1, bind_flags, usage, cpu_flags);
 
   ComPtr<ID3D11Texture2D> texture;
@@ -222,13 +223,13 @@ DXStagingTexture* DXStagingTexture::Create(StagingTextureType type, const Textur
   return new DXStagingTexture(type, config, std::move(texture));
 }
 
-void DXStagingTexture::CopyFromTexture(const AbstractTexture* src,
-                                       const MathUtil::Rectangle<int>& src_rect, u32 src_layer,
-                                       u32 src_level, const MathUtil::Rectangle<int>& dst_rect)
+void DXStagingTexture::CopyFromTexture(const AbstractTexture* src, const struct gfx_rect& src_rect,
+                                       u32 src_layer, u32 src_level,
+                                       const struct gfx_rect& dst_rect)
 {
   ASSERT(m_type == StagingTextureType::Readback || m_type == StagingTextureType::Mutable);
-  ASSERT(src_rect.GetWidth() == dst_rect.GetWidth() &&
-         src_rect.GetHeight() == dst_rect.GetHeight());
+  ASSERT(gfx_rect_width(&src_rect) == gfx_rect_width(&dst_rect) &&
+         gfx_rect_height(&src_rect) == gfx_rect_height(&dst_rect));
   ASSERT(src_rect.left >= 0 && static_cast<u32>(src_rect.right) <= src->GetWidth() &&
          src_rect.top >= 0 && static_cast<u32>(src_rect.bottom) <= src->GetHeight());
   ASSERT(dst_rect.left >= 0 && static_cast<u32>(dst_rect.right) <= m_config.width &&
@@ -237,8 +238,8 @@ void DXStagingTexture::CopyFromTexture(const AbstractTexture* src,
   if (IsMapped())
     DXStagingTexture::Unmap();
 
-  if (static_cast<u32>(src_rect.GetWidth()) == GetWidth() &&
-      static_cast<u32>(src_rect.GetHeight()) == GetHeight())
+  if (static_cast<u32>(gfx_rect_width(&src_rect)) == GetWidth() &&
+      static_cast<u32>(gfx_rect_height(&src_rect)) == GetHeight())
   {
     // Copy whole resource, needed for depth textures.
     D3D::context->CopySubresourceRegion(
@@ -257,13 +258,12 @@ void DXStagingTexture::CopyFromTexture(const AbstractTexture* src,
   m_needs_flush = true;
 }
 
-void DXStagingTexture::CopyToTexture(const MathUtil::Rectangle<int>& src_rect, AbstractTexture* dst,
-                                     const MathUtil::Rectangle<int>& dst_rect, u32 dst_layer,
-                                     u32 dst_level)
+void DXStagingTexture::CopyToTexture(const struct gfx_rect& src_rect, AbstractTexture* dst,
+                                     const struct gfx_rect& dst_rect, u32 dst_layer, u32 dst_level)
 {
   ASSERT(m_type == StagingTextureType::Upload);
-  ASSERT(src_rect.GetWidth() == dst_rect.GetWidth() &&
-         src_rect.GetHeight() == dst_rect.GetHeight());
+  ASSERT(gfx_rect_width(&src_rect) == gfx_rect_width(&dst_rect) &&
+         gfx_rect_height(&src_rect) == gfx_rect_height(&dst_rect));
   ASSERT(src_rect.left >= 0 && static_cast<u32>(src_rect.right) <= GetWidth() &&
          src_rect.top >= 0 && static_cast<u32>(src_rect.bottom) <= GetHeight());
   ASSERT(dst_rect.left >= 0 && static_cast<u32>(dst_rect.right) <= dst->GetWidth() &&
@@ -272,8 +272,8 @@ void DXStagingTexture::CopyToTexture(const MathUtil::Rectangle<int>& src_rect, A
   if (IsMapped())
     DXStagingTexture::Unmap();
 
-  if (static_cast<u32>(src_rect.GetWidth()) == dst->GetWidth() &&
-      static_cast<u32>(src_rect.GetHeight()) == dst->GetHeight())
+  if (static_cast<u32>(gfx_rect_width(&src_rect)) == dst->GetWidth() &&
+      static_cast<u32>(gfx_rect_height(&src_rect)) == dst->GetHeight())
   {
     D3D::context->CopySubresourceRegion(
         static_cast<const DXTexture*>(dst)->GetD3DTexture(),
@@ -401,7 +401,7 @@ DXFramebuffer::Create(DXTexture* color_attachment, DXTexture* depth_attachment)
     CD3D11_RENDER_TARGET_VIEW_DESC desc(
         color_attachment->IsMultisampled() ? D3D11_RTV_DIMENSION_TEXTURE2DMSARRAY :
                                              D3D11_RTV_DIMENSION_TEXTURE2DARRAY,
-        D3DCommon::GetRTVFormatForAbstractFormat(color_attachment->GetFormat(), false), 0, 0,
+        d3d_rtv_format(static_cast<u32>(color_attachment->GetFormat()), false), 0, 0,
         color_attachment->GetLayers());
     HRESULT hr =
         D3D::device->CreateRenderTargetView(color_attachment->GetD3DTexture(), &desc, &rtv);
@@ -412,7 +412,7 @@ DXFramebuffer::Create(DXTexture* color_attachment, DXTexture* depth_attachment)
 
     // Only create the integer RTV when logic ops are supported (Win8+).
     DXGI_FORMAT integer_format =
-        D3DCommon::GetRTVFormatForAbstractFormat(color_attachment->GetFormat(), true);
+        d3d_rtv_format(static_cast<u32>(color_attachment->GetFormat()), true);
     if (g_backend_info.bSupportsLogicOp && integer_format != desc.Format)
     {
       desc.Format = integer_format;
@@ -430,7 +430,7 @@ DXFramebuffer::Create(DXTexture* color_attachment, DXTexture* depth_attachment)
     const CD3D11_DEPTH_STENCIL_VIEW_DESC desc(
         depth_attachment->GetConfig().IsMultisampled() ? D3D11_DSV_DIMENSION_TEXTURE2DMSARRAY :
                                                          D3D11_DSV_DIMENSION_TEXTURE2DARRAY,
-        D3DCommon::GetDSVFormatForAbstractFormat(depth_attachment->GetFormat()), 0, 0,
+        d3d_dsv_format(static_cast<u32>(depth_attachment->GetFormat())), 0, 0,
         depth_attachment->GetLayers(), 0);
     HRESULT hr =
         D3D::device->CreateDepthStencilView(depth_attachment->GetD3DTexture(), &desc, &dsv);

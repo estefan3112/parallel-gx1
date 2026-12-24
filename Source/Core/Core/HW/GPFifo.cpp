@@ -6,8 +6,8 @@
 #include <stddef.h>
 #include <string.h>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 #include "Core/HW/Memmap.h"
 #include "Core/HW/ProcessorInterface.h"
@@ -36,12 +36,12 @@ void gp_fifo_construct(gp_fifo_t* gp, Core::System* system)
   gp->system = system;
 }
 
-void gp_fifo_do_state(gp_fifo_t* gp, PointerWrap& p)
+void gp_fifo_do_state(gp_fifo_t* gp, pointer_wrap_t* p)
 {
   u32 pipe_count;
-  p.Do(gp->gather_pipe);
+  POINTER_WRAP_DO(p, gp->gather_pipe);
   pipe_count = (u32)gp_fifo_count(gp);
-  p.Do(pipe_count);
+  POINTER_WRAP_DO(p, pipe_count);
   gp_fifo_set_count(gp, pipe_count);
 }
 
@@ -112,7 +112,7 @@ static void gp_fifo_fast_write8(gp_fifo_t* gp, u8 value)
 static void gp_fifo_fast_write16(gp_fifo_t* gp, u16 value)
 {
   PowerPC::PowerPCState& ppc_state = gp->system->GetPPCState();
-  value = Common::swap16(value);
+  value = common_swap16(value);
   memcpy(ppc_state.gather_pipe_ptr, &value, sizeof(u16));
   ppc_state.gather_pipe_ptr += sizeof(u16);
 }
@@ -120,7 +120,7 @@ static void gp_fifo_fast_write16(gp_fifo_t* gp, u16 value)
 static void gp_fifo_fast_write32(gp_fifo_t* gp, u32 value)
 {
   PowerPC::PowerPCState& ppc_state = gp->system->GetPPCState();
-  value = Common::swap32(value);
+  value = common_swap32(value);
   memcpy(ppc_state.gather_pipe_ptr, &value, sizeof(u32));
   ppc_state.gather_pipe_ptr += sizeof(u32);
 }

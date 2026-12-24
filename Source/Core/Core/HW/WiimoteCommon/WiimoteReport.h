@@ -3,6 +3,9 @@
 
 #pragma once
 
+#include <cmath>
+#include <limits>
+
 #include "Common/CommonTypes.h"
 #include "Common/Matrix.h"
 #include "Core/HW/WiimoteCommon/WiimoteConstants.h"

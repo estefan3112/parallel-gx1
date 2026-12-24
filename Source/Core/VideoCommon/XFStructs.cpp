@@ -223,7 +223,7 @@ void LoadXFReg(u16 base_address, u8 transfer_size, const u8* data)
     XFMemWritten(xf_state, xf_mem_transfer_size, xf_mem_base);
     for (u32 i = 0; i < xf_mem_transfer_size; i++)
     {
-      ((u32*)&xfmem)[xf_mem_base + i] = Common::swap32(data);
+      ((u32*)&xfmem)[xf_mem_base + i] = common_read_be32(data);
       data += 4;
     }
   }
@@ -233,7 +233,7 @@ void LoadXFReg(u16 base_address, u8 transfer_size, const u8* data)
   {
     for (u32 address = base_address; address < end_address; address++)
     {
-      const u32 value = Common::swap32(data);
+      const u32 value = common_read_be32(data);
 
       XFRegWritten(system, xf_state, address, value);
       ((u32*)&xfmem)[address] = value;
@@ -261,7 +261,8 @@ void LoadIndexedXF(CPArray array, u32 index, u16 address, u8 size)
   {
     auto& memory = system.GetMemory();
     newData = reinterpret_cast<u32*>(mem_get_pointer_for_range(
-        &memory, g_main_cp_state.array_bases[array] + g_main_cp_state.array_strides[array] * index,
+        &memory,
+        g_main_cp_state.array_bases[u8(array)] + g_main_cp_state.array_strides[u8(array)] * index,
         buf_size));
   }
 
@@ -269,7 +270,7 @@ void LoadIndexedXF(CPArray array, u32 index, u16 address, u8 size)
   bool changed = false;
   for (u32 i = 0; i < size; ++i)
   {
-    if (currData[i] != Common::swap32(newData[i]))
+    if (currData[i] != common_swap32(newData[i]))
     {
       changed = true;
       XFMemWritten(xf_state, size, address);
@@ -279,7 +280,7 @@ void LoadIndexedXF(CPArray array, u32 index, u16 address, u8 size)
   if (changed)
   {
     for (u32 i = 0; i < size; ++i)
-      currData[i] = Common::swap32(newData[i]);
+      currData[i] = common_swap32(newData[i]);
   }
 }
 
@@ -289,10 +290,11 @@ void PreprocessIndexedXF(CPArray array, u32 index, u16 address, u8 size)
 
   auto& system = Core::System::GetInstance();
   auto& memory = system.GetMemory();
-  const u8* new_data = mem_get_pointer_for_range(
-      &memory,
-      g_preprocess_cp_state.array_bases[array] + g_preprocess_cp_state.array_strides[array] * index,
-      buf_size);
+  const u8* new_data =
+      mem_get_pointer_for_range(&memory,
+                                g_preprocess_cp_state.array_bases[u8(array)] +
+                                    g_preprocess_cp_state.array_strides[u8(array)] * index,
+                                buf_size);
 
   fifo_push_aux_buffer(&system.GetFifo(), new_data, buf_size);
 }

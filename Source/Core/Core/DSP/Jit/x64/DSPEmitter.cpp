@@ -8,10 +8,10 @@
 #include <cstring>
 
 #include "Common/Assert.h"
-#include "Common/BitSet.h"
-#include "Common/ChunkFile.h"
+#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/DSP/DSPAnalyzer.h"
 #include "Core/DSP/DSPCore.h"
@@ -47,6 +47,7 @@ void DSPEmitter::ResetUnresolvedJumps()
   for (u32 i = 0; i < MAX_UNRESOLVED_JUMPS; i++)
     m_jump_pool[i].next = i + 1 < MAX_UNRESOLVED_JUMPS ? i + 1 : NO_JUMP;
   m_free_jump = 0;
+  m_waiting_jumps = 0;
   for (size_t i = 0; i < MAX_BLOCKS; i++)
     m_unresolved_jumps[i] = NO_JUMP;
 }
@@ -59,6 +60,7 @@ void DSPEmitter::ClearUnresolvedJumps(u16 block)
     const u32 next = m_jump_pool[node].next;
     m_jump_pool[node].next = m_free_jump;
     m_free_jump = node;
+    m_waiting_jumps--;
     node = next;
   }
   m_unresolved_jumps[block] = NO_JUMP;
@@ -77,6 +79,7 @@ void DSPEmitter::AddUnresolvedJump(u16 block, u16 dest)
   }
 
   m_free_jump = m_jump_pool[node].next;
+  m_waiting_jumps++;
   m_jump_pool[node].dest = dest;
   m_jump_pool[node].next = NO_JUMP;
   while (*link != NO_JUMP)
@@ -97,6 +100,7 @@ u32 DSPEmitter::RemoveUnresolvedJumps(u16 block, u16 dest)
       *link = m_jump_pool[node].next;
       m_jump_pool[node].next = m_free_jump;
       m_free_jump = node;
+      m_waiting_jumps--;
       removed++;
     }
     else
@@ -130,9 +134,9 @@ u16 DSPEmitter::RunCycles(u16 cycles)
   return m_cycles_left;
 }
 
-void DSPEmitter::DoState(PointerWrap& p)
+void DSPEmitter::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_cycles_left);
+  POINTER_WRAP_DO(p, m_cycles_left);
 }
 
 void DSPEmitter::ClearIRAM()
@@ -413,7 +417,7 @@ void DSPEmitter::Compile(u16 start_addr)
   {
     m_block_links[start_addr] = m_block_link_entry;
 
-    for (size_t i = 0; i < 0xffff; ++i)
+    for (size_t i = 0; m_waiting_jumps && i < 0x9000; i = i == 0xfff ? 0x8000 : i + 1)
     {
       if (HasUnresolvedJumps(static_cast<u16>(i)))
       {
@@ -458,7 +462,7 @@ void DSPEmitter::CompileCurrent(DSPEmitter& emitter)
   while (retry)
   {
     retry = false;
-    for (size_t i = 0; i < 0xffff; ++i)
+    for (size_t i = 0; emitter.m_waiting_jumps && i < 0x9000; i = i == 0xfff ? 0x8000 : i + 1)
     {
       if (emitter.HasUnresolvedJumps(static_cast<u16>(i)))
       {
@@ -487,8 +491,8 @@ void DSPEmitter::CompileDispatcher()
 {
   m_enter_dispatcher = common_x64_align_code16(&m_code.emit);
   // We don't use floating point (high 16 bits).
-  BitSet32 registers_used = BitSet32(ABI_ALL_CALLEE_SAVED & 0xffff);
-  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registers_used.m_val, 8, 0);
+  u32 registers_used = ABI_ALL_CALLEE_SAVED & 0xffff;
+  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registers_used, 8, 0);
 
   common_x64_mov(&m_code.emit, 64, common_x64_r(R15), common_x64_imm_ptr(&m_dsp_core.DSPState()));
 
@@ -525,7 +529,7 @@ void DSPEmitter::CompileDispatcher()
     common_x64_set_jump_target(&m_code.emit, exceptionExit);
   }
   // MOV(32, M(&cyclesLeft), Imm32(0));
-  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registers_used.m_val, 8, 0);
+  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registers_used, 8, 0);
   common_x64_ret(&m_code.emit);
 }
 

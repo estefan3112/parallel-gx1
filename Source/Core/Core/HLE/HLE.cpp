@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <retro_miscellaneous.h>
 
 #include "Common/Assert.h"
@@ -24,6 +25,7 @@
 #include "Core/PowerPC/PPCSymbolDB.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 #include "DolphinLibretro/Common/PatchManager.h"
 
 namespace HLE
@@ -91,7 +93,7 @@ constexpr Hook os_patches[24]{
     // Placeholder, os_patches[0] is the "non-existent function" index
     {"FAKE_TO_SKIP_0",               HLE_Misc::UnimplementedFunction,       HookType::Replace, HookFlag::Generic},
 
-    // Name doesn't matter, installed in CBoot::BootUp()
+    // Name doesn't matter, installed in boot_up()
     {"HBReload",                     HLE_Misc::HBReload,                    HookType::Replace, HookFlag::Fixed},
 
     // Debug/OS Support
@@ -152,7 +154,7 @@ void PatchFixedFunctions(Core::System& system)
 
   // HLE jump to loader (homebrew).  Disabled when Gecko is active as it interferes with the code
   // handler
-  if (!Config::AreCheatsEnabled())
+  if (!config_get_bool(&MAIN_ENABLE_CHEATS))
   {
     Patch(system, 0x80001800, "HBReload");
     auto& memory = system.GetMemory();
@@ -167,7 +169,8 @@ void PatchFixedFunctions(Core::System& system)
   Patch(system, Gecko::HLE_TRAMPOLINE_ADDRESS, "GeckoHandlerReturnTrampoline");
 
   // The Patch Manager's trap, where a patch turned on calls it
-  const u32 trap = patch_manager_trap_address(SConfig::GetInstance().GetGameID().c_str());
+  const u32 trap = patch_manager_trap_address(core_game_enter()->id);
+  core_game_exit();
   if (trap)
     Patch(system, trap, "PatchManagerTrap");
 }
@@ -244,7 +247,7 @@ void Execute(u32 current_pc, u32 hook_index)
 
 void ExecuteFromJIT(u32 current_pc, u32 hook_index, Core::System& system)
 {
-  ASSERT(Core::IsCPUThread());
+  ASSERT(core_is_cpu_thread());
   Execute(current_pc, hook_index);
 }
 

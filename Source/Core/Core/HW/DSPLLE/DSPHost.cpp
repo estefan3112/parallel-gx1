@@ -7,12 +7,12 @@
 #include <cstring>
 #include <string>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonPaths.h"
 #include "Common/CommonTypes.h"
 #include "Common/FileUtil.h"
 #include "Common/Hash.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/RFile.h"
 #include "Common/Swap.h"
 #include "Core/Config/MainSettings.h"
@@ -50,7 +50,7 @@ void DMAFromDSP(const u16* src, u32 addr, u32 size)
 
 bool OnThread()
 {
-  return Config::Get(Config::MAIN_DSP_THREAD);
+  return config_get_bool(&MAIN_DSP_THREAD);
 }
 
 void InterruptRequest()
@@ -79,7 +79,7 @@ void CodeLoaded(DSPCore& dsp, const u8* ptr, size_t size)
   const u32 iram_crc = common_hash_ector(ptr, size);
   state.SetIRAMCRC(iram_crc);
 
-  if (Config::Get(Config::MAIN_DUMP_UCODE))
+  if (config_get_bool(&MAIN_DUMP_UCODE))
   {
     DSP::DumpDSPCode(ptr, size, iram_crc);
   }
@@ -120,7 +120,7 @@ static bool LoadDSPRom(u16* rom, const std::string& filename, u32 size_in_bytes)
   if (!ok)
     return false;
   for (u32 i = 0; i < size_in_bytes / 2; ++i)
-    rom[i] = Common::swap16(rom[i]);
+    rom[i] = common_swap16(rom[i]);
 
   return true;
 }
@@ -144,11 +144,11 @@ static bool FillDSPInitOptions(DSPInitOptions* opts, u16* irom, u16* coef)
 
   opts->core_type = DSPInitOptions::CoreType::Interpreter;
 #ifdef _M_X86_64
-  if (Config::Get(Config::MAIN_DSP_JIT))
+  if (config_get_bool(&MAIN_DSP_JIT))
     opts->core_type = DSPInitOptions::CoreType::JIT64;
 #endif
 
-  if (Config::Get(Config::MAIN_DSP_CAPTURE_LOG))
+  if (config_get_bool(&MAIN_DSP_CAPTURE_LOG))
     opts->capture_path = std::string(common_file_user_path(D_DUMPDSP_IDX)) + "dsp.pcap";
 
   return true;
@@ -179,23 +179,23 @@ void dsp_lle_host_init_instruction_table(void)
 
 void dsp_lle_host_disable_dsp_thread(void)
 {
-  Config::SetBaseOrCurrent(Config::MAIN_DSP_THREAD, false);
+  config_set_bool(config_base_or_current(&MAIN_DSP_THREAD.at), &MAIN_DSP_THREAD, false);
 }
 
-void dsp_lle_do_state(dsp_lle_t* lle, PointerWrap& p)
+void dsp_lle_do_state(dsp_lle_t* lle, pointer_wrap_t* p)
 {
   bool is_hle = false;
   s32 cycle_count;
-  p.Do(is_hle);
-  if (is_hle && p.IsReadMode())
+  pointer_wrap_do_bool(p, &is_hle);
+  if (is_hle && pointer_wrap_is_read(p))
   {
     Core::DisplayMessage("State is incompatible with current DSP engine. Aborting load state.");
-    p.SetVerifyMode();
+    p->mode = POINTER_WRAP_VERIFY;
     return;
   }
   reinterpret_cast<DSP::DSPCore*>(dsp_lle_core(lle))->DoState(p);
   cycle_count = dsp_lle_cycle_count(lle);
-  p.Do(cycle_count);
-  if (p.IsReadMode())
+  POINTER_WRAP_DO(p, cycle_count);
+  if (pointer_wrap_is_read(p))
     dsp_lle_set_cycle_count(lle, cycle_count);
 }

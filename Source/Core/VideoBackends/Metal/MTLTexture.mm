@@ -21,9 +21,9 @@ Metal::Texture::~Texture()
 }
 
 void Metal::Texture::CopyRectangleFromTexture(const AbstractTexture* src,
-                                              const MathUtil::Rectangle<int>& src_rect,
+                                              const struct gfx_rect& src_rect,
                                               u32 src_layer, u32 src_level,
-                                              const MathUtil::Rectangle<int>& dst_rect,
+                                              const struct gfx_rect& dst_rect,
                                               u32 dst_layer, u32 dst_level)
 {
   g_state_tracker->EndRenderPass();
@@ -44,9 +44,10 @@ void Metal::Texture::CopyRectangleFromTexture(const AbstractTexture* src,
 }
 
 void Metal::Texture::ResolveFromTexture(const AbstractTexture* src,
-                                        const MathUtil::Rectangle<int>& rect, u32 layer, u32 level)
+                                        const struct gfx_rect& rect, u32 layer, u32 level)
 {
-  ASSERT(rect == MathUtil::Rectangle<int>(0, 0, src->GetWidth(), src->GetHeight()));
+  ASSERT(rect.left == 0 && rect.top == 0 && rect.right == static_cast<int>(src->GetWidth()) &&
+         rect.bottom == static_cast<int>(src->GetHeight()));
   id<MTLTexture> src_tex = static_cast<const Texture*>(src)->GetMTLTexture();
   g_state_tracker->ResolveTexture(src_tex, m_tex, layer, level);
 }
@@ -61,7 +62,7 @@ void Metal::Texture::Load(u32 level, u32 width, u32 height, u32 row_length,  //
   @autoreleasepool
   {
     const u32 block_size = GetBlockSizeForFormat(GetFormat());
-    const u32 num_rows = Common::AlignUp(height, block_size) / block_size;
+    const u32 num_rows = common_align_up_u32(height, block_size) / block_size;
     const u32 source_pitch = CalculateStrideForFormat(m_config.format, row_length);
     const u32 upload_size = source_pitch * num_rows;
     MRCOwned<id<MTLBuffer>> tmp_buffer;
@@ -106,9 +107,9 @@ Metal::StagingTexture::StagingTexture(MRCOwned<id<MTLBuffer>> buffer, StagingTex
 Metal::StagingTexture::~StagingTexture() = default;
 
 void Metal::StagingTexture::CopyFromTexture(const AbstractTexture* src,
-                                            const MathUtil::Rectangle<int>& src_rect,  //
+                                            const struct gfx_rect& src_rect,  //
                                             u32 src_layer, u32 src_level,
-                                            const MathUtil::Rectangle<int>& dst_rect)
+                                            const struct gfx_rect& dst_rect)
 {
   @autoreleasepool
   {
@@ -134,9 +135,9 @@ void Metal::StagingTexture::CopyFromTexture(const AbstractTexture* src,
   }
 }
 
-void Metal::StagingTexture::CopyToTexture(const MathUtil::Rectangle<int>& src_rect,  //
+void Metal::StagingTexture::CopyToTexture(const struct gfx_rect& src_rect,  //
                                           AbstractTexture* dst,
-                                          const MathUtil::Rectangle<int>& dst_rect,  //
+                                          const struct gfx_rect& dst_rect,  //
                                           u32 dst_layer, u32 dst_level)
 {
   @autoreleasepool

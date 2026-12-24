@@ -7,7 +7,9 @@
 #include <map>
 
 #include "Common/Arm64Emitter.h"
+#include "Common/Assert.h"
 #include "Common/FreeRangeSet.h"
+#include "Common/Logging/Log.h"
 
 #include "Core/PowerPC/JitArm64/JitArm64Cache.h"
 #include "Core/PowerPC/JitArm64/JitArm64_RegCache.h"
@@ -17,9 +19,12 @@
 #include "Core/PowerPC/JitCommon/JitBase.h"
 #include "Core/PowerPC/PPCAnalyst.h"
 
-class JitArm64 final : public JitBase, public Arm64Gen::ARM64CodeBlock, public CommonAsmRoutinesBase
+class JitArm64 final : public JitBase, public CommonAsmRoutinesBase
 {
 public:
+  // the code it generates, and where the next instruction goes
+  arm64_code_block_t m_code{};
+
   explicit JitArm64(Core::System& system);
   JitArm64(const JitArm64&) = delete;
   JitArm64(JitArm64&&) = delete;
@@ -33,7 +38,7 @@ public:
   JitCommon::ConstantPropagation& GetConstantPropagation() { return m_constant_propagation; }
 
   JitBaseBlockCache* GetBlockCache() { return &blocks; }
-  bool IsInCodeSpace(const u8* ptr) const { return IsInSpace(ptr); }
+  bool IsInCodeSpace(const u8* ptr) const { return common_arm64_block_is_in_space(&m_code, ptr); }
   bool HandleFault(uintptr_t access_address, SContext* ctx);
   void DoBacktrace(uintptr_t access_address, SContext* ctx);
   bool HandleFastmemFault(SContext* ctx);
@@ -60,9 +65,6 @@ public:
   void DynaRunTable31(UGeckoInstruction inst);
   void DynaRunTable59(UGeckoInstruction inst);
   void DynaRunTable63(UGeckoInstruction inst);
-
-  // Force break
-  void Break(UGeckoInstruction inst);
 
   // Branch
   void sc(UGeckoInstruction inst);
@@ -164,16 +166,12 @@ public:
   void psq_lXX(UGeckoInstruction inst);
   void psq_stXX(UGeckoInstruction inst);
 
-  void ConvertDoubleToSingleLower(size_t guest_reg, Arm64Gen::ARM64Reg dest_reg,
-                                  Arm64Gen::ARM64Reg src_reg);
-  void ConvertDoubleToSinglePair(size_t guest_reg, Arm64Gen::ARM64Reg dest_reg,
-                                 Arm64Gen::ARM64Reg src_reg);
-  void ConvertSingleToDoubleLower(size_t guest_reg, Arm64Gen::ARM64Reg dest_reg,
-                                  Arm64Gen::ARM64Reg src_reg,
-                                  Arm64Gen::ARM64Reg scratch_reg = Arm64Gen::ARM64Reg::INVALID_REG);
-  void ConvertSingleToDoublePair(size_t guest_reg, Arm64Gen::ARM64Reg dest_reg,
-                                 Arm64Gen::ARM64Reg src_reg,
-                                 Arm64Gen::ARM64Reg scratch_reg = Arm64Gen::ARM64Reg::INVALID_REG);
+  void ConvertDoubleToSingleLower(size_t guest_reg, ARM64Reg dest_reg, ARM64Reg src_reg);
+  void ConvertDoubleToSinglePair(size_t guest_reg, ARM64Reg dest_reg, ARM64Reg src_reg);
+  void ConvertSingleToDoubleLower(size_t guest_reg, ARM64Reg dest_reg, ARM64Reg src_reg,
+                                  ARM64Reg scratch_reg = ARM64_REG_INVALID_REG);
+  void ConvertSingleToDoublePair(size_t guest_reg, ARM64Reg dest_reg, ARM64Reg src_reg,
+                                 ARM64Reg scratch_reg = ARM64_REG_INVALID_REG);
 
   void FloatCompare(UGeckoInstruction inst, bool upper = false);
 
@@ -198,19 +196,21 @@ protected:
   // Simple functions to switch between near and far code emitting
   void SwitchToFarCode()
   {
-    m_near_code = GetWritableCodePtr();
-    m_near_code_end = GetWritableCodeEnd();
-    m_near_code_write_failed = HasWriteFailed();
-    SetCodePtrUnsafe(m_far_code.GetWritableCodePtr(), m_far_code.GetWritableCodeEnd(),
-                     m_far_code.HasWriteFailed());
-    AlignCode16();
+    m_near_code = m_code.emit.code;
+    m_near_code_end = m_code.emit.code_end;
+    m_near_code_write_failed = m_code.emit.write_failed;
+    common_arm64_set_code_ptr_unsafe(&m_code.emit, m_far_code.emit.code, m_far_code.emit.code_end,
+                                     m_far_code.emit.write_failed);
+    common_arm64_align_code16(&m_code.emit);
     m_in_far_code = true;
   }
 
   void SwitchToNearCode()
   {
-    m_far_code.SetCodePtrUnsafe(GetWritableCodePtr(), GetWritableCodeEnd(), HasWriteFailed());
-    SetCodePtrUnsafe(m_near_code, m_near_code_end, m_near_code_write_failed);
+    common_arm64_set_code_ptr_unsafe(&m_far_code.emit, m_code.emit.code, m_code.emit.code_end,
+                                     m_code.emit.write_failed);
+    common_arm64_set_code_ptr_unsafe(&m_code.emit, m_near_code, m_near_code_end,
+                                     m_near_code_write_failed);
     m_in_far_code = false;
   }
 
@@ -266,22 +266,21 @@ protected:
   //   clobbered if mode != AlwaysFastAccess.
   // - If !emitting_routine && mode != AlwaysFastAccess && jo.memcheck, X30 must not
   //   contain a guest register.
-  void EmitBackpatchRoutine(u32 flags, MemAccessMode mode, Arm64Gen::ARM64Reg RS,
-                            Arm64Gen::ARM64Reg addr, BitSet32 gprs_to_push = BitSet32(0),
-                            BitSet32 fprs_to_push = BitSet32(0), bool emitting_routine = false);
+  void EmitBackpatchRoutine(u32 flags, MemAccessMode mode, ARM64Reg RS, ARM64Reg addr,
+                            u32 gprs_to_push = 0, u32 fprs_to_push = 0,
+                            bool emitting_routine = false);
 
   // temp_gpr must be a valid register, but temp_fpr can be INVALID_REG.
-  void FlushPPCStateBeforeSlowAccess(Arm64Gen::ARM64Reg temp_gpr);
+  void FlushPPCStateBeforeSlowAccess(ARM64Reg temp_gpr);
 
   // Loadstore routines
   void SafeLoadToReg(u32 dest, s32 addr, s32 offsetReg, u32 flags, s32 offset, bool update);
   void SafeStoreFromReg(s32 dest, u32 value, s32 regOffset, u32 flags, s32 offset, bool update);
   // If lookup succeeds, writes upper 15 bits of physical address to addr_out. If not,
-  // jumps to the returned FixupBranch. Clobbers tmp and the 17 lower bits of addr_out.
-  Arm64Gen::FixupBranch BATAddressLookup(Arm64Gen::ARM64Reg addr_out, Arm64Gen::ARM64Reg addr_in,
-                                         Arm64Gen::ARM64Reg tmp, const void* bat_table);
-  Arm64Gen::FixupBranch CheckIfSafeAddress(Arm64Gen::ARM64Reg addr, Arm64Gen::ARM64Reg tmp1,
-                                           Arm64Gen::ARM64Reg tmp2);
+  // jumps to the returned arm64_fixup_branch_t. Clobbers tmp and the 17 lower bits of addr_out.
+  arm64_fixup_branch_t BATAddressLookup(ARM64Reg addr_out, ARM64Reg addr_in, ARM64Reg tmp,
+                                        const void* bat_table);
+  arm64_fixup_branch_t CheckIfSafeAddress(ARM64Reg addr, ARM64Reg tmp1, ARM64Reg tmp2);
 
   bool DoJit(u32 em_address, JitBlock* b, u32 nextPC);
 
@@ -293,6 +292,8 @@ protected:
   void DoDownCount();
   void Cleanup();
   void ResetStack();
+  arm64_fixup_branch_t CheckBLRStack(ARM64Reg scratch);
+  void WriteDeepCallExit(const u32* destination);
 
   void FreeRanges();
   void GenerateAsmAndResetFreeMemoryRanges();
@@ -300,8 +301,10 @@ protected:
 
   void IntializeSpeculativeConstants();
 
-
   // AsmRoutines
+  // The rest of Jit, once the JIT pages can be written
+  void JitWritingPages(u32 em_address, bool clear_cache_and_retry_on_failure);
+
   void GenerateAsm();
   void GenerateCommonAsm();
   void GenerateFres();
@@ -316,58 +319,52 @@ protected:
 
   void EmitUpdateMembase();
   void MSRUpdated(u32 msr);
-  void MSRUpdated(Arm64Gen::ARM64Reg msr);
+  void MSRUpdated(ARM64Reg msr);
 
   // Exits
-  void
-  WriteExit(u32 destination, bool LK = false, u32 exit_address_after_return = 0,
-            Arm64Gen::ARM64Reg exit_address_after_return_reg = Arm64Gen::ARM64Reg::INVALID_REG);
-  void
-  WriteExit(Arm64Gen::ARM64Reg dest, bool LK = false, u32 exit_address_after_return = 0,
-            Arm64Gen::ARM64Reg exit_address_after_return_reg = Arm64Gen::ARM64Reg::INVALID_REG);
+  void WriteExit(u32 destination, bool LK = false, u32 exit_address_after_return = 0,
+                 ARM64Reg exit_address_after_return_reg = ARM64_REG_INVALID_REG);
+  void WriteExit(ARM64Reg dest, bool LK = false, u32 exit_address_after_return = 0,
+                 ARM64Reg exit_address_after_return_reg = ARM64_REG_INVALID_REG);
   void WriteExceptionExit(u32 destination, bool only_external = false,
                           bool always_exception = false);
-  void WriteExceptionExit(Arm64Gen::ARM64Reg dest, bool only_external = false,
-                          bool always_exception = false);
+  void WriteExceptionExit(ARM64Reg dest, bool only_external = false, bool always_exception = false);
   void WriteConditionalExceptionExit(int exception, u64 increment_sp_on_exit = 0);
-  void WriteConditionalExceptionExit(int exception, Arm64Gen::ARM64Reg temp_gpr,
-                                     Arm64Gen::ARM64Reg temp_fpr = Arm64Gen::ARM64Reg::INVALID_REG,
+  void WriteConditionalExceptionExit(int exception, ARM64Reg temp_gpr,
+                                     ARM64Reg temp_fpr = ARM64_REG_INVALID_REG,
                                      u64 increment_sp_on_exit = 0);
-  void
-  FakeLKExit(u32 exit_address_after_return,
-             Arm64Gen::ARM64Reg exit_address_after_return_reg = Arm64Gen::ARM64Reg::INVALID_REG);
-  void WriteBLRExit(Arm64Gen::ARM64Reg dest);
+  void FakeLKExit(u32 exit_address_after_return,
+                  ARM64Reg exit_address_after_return_reg = ARM64_REG_INVALID_REG);
+  void WriteBLRExit(ARM64Reg dest);
 
-  void GetCRFieldBit(int field, int bit, Arm64Gen::ARM64Reg out);
+  void GetCRFieldBit(int field, int bit, ARM64Reg out);
   // This assumes that all bits except for bit 0 (LSB) are set to 0. But if bits_1_to_31_are_set
   // equals true, it instead assumes that all of bits 1 to 31 are set.
-  void SetCRFieldBit(int field, int bit, Arm64Gen::ARM64Reg in, bool negate = false,
+  void SetCRFieldBit(int field, int bit, ARM64Reg in, bool negate = false,
                      bool bits_1_to_31_are_set = false);
   void ClearCRFieldBit(int field, int bit);
   void SetCRFieldBit(int field, int bit);
-  void FixGTBeforeSettingCRFieldBit(Arm64Gen::ARM64Reg reg);
-  Arm64Gen::FixupBranch JumpIfCRFieldBit(int field, int bit, bool jump_if_set);
+  void FixGTBeforeSettingCRFieldBit(ARM64Reg reg);
+  arm64_fixup_branch_t JumpIfCRFieldBit(int field, int bit, bool jump_if_set);
 
-  void UpdateFPExceptionSummary(Arm64Gen::ARM64Reg fpscr);
+  void UpdateFPExceptionSummary(ARM64Reg fpscr);
   void UpdateRoundingMode();
 
-  void ComputeRC0(Arm64Gen::ARM64Reg reg);
+  void ComputeRC0(ARM64Reg reg);
   void ComputeRC0(u32 imm);
   void GenerateConstantOverflow(bool overflow);
-  void ComputeCarry(Arm64Gen::ARM64Reg reg);  // reg must contain 0 or 1
+  void ComputeCarry(ARM64Reg reg);  // reg must contain 0 or 1
   void ComputeCarry(bool carry);
   void ComputeCarry();
   void LoadCarry();
   void FlushCarry();
 
   void reg_imm(u32 d, u32 a, u32 value,
-               void (ARM64XEmitter::*op)(Arm64Gen::ARM64Reg, Arm64Gen::ARM64Reg, u64,
-                                         Arm64Gen::ARM64Reg),
-               bool Rc = false);
+               void (*op)(arm64_emitter_t*, ARM64Reg, ARM64Reg, u64, ARM64Reg), bool Rc = false);
   bool MultiplyImmediate(u32 imm, int a, int d, bool rc);
 
-  void SetFPRFIfNeeded(bool single, Arm64Gen::ARM64Reg reg);
-  void Force25BitPrecision(Arm64Gen::ARM64Reg output, Arm64Gen::ARM64Reg input);
+  void SetFPRFIfNeeded(bool single, ARM64Reg reg);
+  void Force25BitPrecision(ARM64Reg output, ARM64Reg input);
 
   // <Fast path fault location, slow path handler location>
   std::map<const u8*, FastmemArea> m_fault_to_handler{};
@@ -378,7 +375,6 @@ protected:
 
   JitArm64BlockCache blocks{*this};
 
-  Arm64Gen::ARM64FloatEmitter m_float_emit;
 
   // Because B instructions can't jump farther than +/- 128 MiB, code memory is allocated like this:
   //
@@ -397,12 +393,12 @@ protected:
   // m_far_code_0 and m_far_code_1 can't reach each other, but that isn't needed, because all blocks
   // have their entry points in near code.
 
-  Arm64Gen::ARM64CodeBlock m_near_code_0;
-  Arm64Gen::ARM64CodeBlock m_near_code_1;
-  Arm64Gen::ARM64CodeBlock m_far_code_0;
-  Arm64Gen::ARM64CodeBlock m_far_code_1;
+  arm64_code_block_t m_near_code_0{};
+  arm64_code_block_t m_near_code_1{};
+  arm64_code_block_t m_far_code_0{};
+  arm64_code_block_t m_far_code_1{};
 
-  Arm64Gen::ARM64CodeBlock m_far_code;
+  arm64_code_block_t m_far_code{};
   bool m_in_far_code = false;
 
   // Backed up when we switch to far code.
@@ -410,9 +406,8 @@ protected:
   u8* m_near_code_end = nullptr;
   bool m_near_code_write_failed = false;
 
-  FreeRangeSet m_free_ranges_near_0;
-  FreeRangeSet m_free_ranges_near_1;
-  FreeRangeSet m_free_ranges_far_0;
-  FreeRangeSet m_free_ranges_far_1;
-
+  free_range_set_t m_free_ranges_near_0 = {};
+  free_range_set_t m_free_ranges_near_1 = {};
+  free_range_set_t m_free_ranges_far_0 = {};
+  free_range_set_t m_free_ranges_far_1 = {};
 };

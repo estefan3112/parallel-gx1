@@ -4,6 +4,7 @@
 #include "VideoBackends/Vulkan/VKVertexManager.h"
 
 #include <algorithm>
+#include <cstring>
 
 #include "Common/Align.h"
 #include "Common/CommonTypes.h"
@@ -20,6 +21,7 @@
 #include "VideoCommon/GeometryShaderManager.h"
 #include "VideoCommon/IndexGenerator.h"
 #include "VideoCommon/PixelShaderManager.h"
+#include "VideoCommon/ShaderGenCommon.h"
 #include "VideoCommon/VertexShaderManager.h"
 
 namespace Vulkan
@@ -74,12 +76,14 @@ bool VertexManager::Initialize()
   // To work around this we reserve the maximum buffer size at all times, but only commit
   // as many bytes as we use.
   m_uniform_buffer_reserve_size = sizeof(PixelShaderConstants);
-  m_uniform_buffer_reserve_size = Common::AlignUp(m_uniform_buffer_reserve_size,
-                                                  g_vulkan_context->GetUniformBufferAlignment()) +
-                                  sizeof(VertexShaderConstants);
-  m_uniform_buffer_reserve_size = Common::AlignUp(m_uniform_buffer_reserve_size,
-                                                  g_vulkan_context->GetUniformBufferAlignment()) +
-                                  sizeof(GeometryShaderConstants);
+  m_uniform_buffer_reserve_size =
+      common_align_up_u32(m_uniform_buffer_reserve_size,
+                          g_vulkan_context->GetUniformBufferAlignment()) +
+      sizeof(VertexShaderConstants);
+  m_uniform_buffer_reserve_size =
+      common_align_up_u32(m_uniform_buffer_reserve_size,
+                          g_vulkan_context->GetUniformBufferAlignment()) +
+      sizeof(GeometryShaderConstants);
 
   // Prefer an 8MB buffer if possible, but use less if the device doesn't support this.
   // This buffer is potentially going to be addressed as R8s in the future, so we assume
@@ -262,6 +266,29 @@ bool VertexManager::ReserveConstantStorage()
   return false;
 }
 
+float (*VertexManager::MapMotionVectors(u32 size))[4]
+{
+  const u32 alignment = static_cast<u32>(g_vulkan_context->GetUniformBufferAlignment());
+  if (!m_uniform_stream_buffer.ReserveMemory(size, alignment))
+  {
+    // as the constants do: run what was recorded, and upload all of them again, ahead of the draw
+    WARN_LOG(VIDEO, "Executing command buffer while waiting for space in uniform buffer");
+    VKGfx::GetInstance()->ExecuteCommandBuffer(false);
+    UploadAllConstants();
+    if (!m_uniform_stream_buffer.ReserveMemory(size, alignment))
+      return nullptr;
+  }
+  return reinterpret_cast<float(*)[4]>(m_uniform_stream_buffer.GetCurrentHostPointer());
+}
+
+void VertexManager::CommitMotionVectors(u32 size)
+{
+  StateTracker::GetInstance()->SetGXUniformBuffer(UBO_DESCRIPTOR_SET_BINDING_MV,
+                                                  m_uniform_stream_buffer.GetBuffer(),
+                                                  m_uniform_stream_buffer.GetCurrentOffset(), size);
+  m_uniform_stream_buffer.CommitMemory(size);
+}
+
 void VertexManager::UploadAllConstants()
 {
   auto& system = Core::System::GetInstance();
@@ -271,9 +298,9 @@ void VertexManager::UploadAllConstants()
   const u32 ub_alignment = static_cast<u32>(g_vulkan_context->GetUniformBufferAlignment());
   const u32 pixel_constants_offset = 0;
   const u32 vertex_constants_offset =
-      Common::AlignUp(pixel_constants_offset + sizeof(PixelShaderConstants), ub_alignment);
+      common_align_up_u64(pixel_constants_offset + sizeof(PixelShaderConstants), ub_alignment);
   const u32 geometry_constants_offset =
-      Common::AlignUp(vertex_constants_offset + sizeof(VertexShaderConstants), ub_alignment);
+      common_align_up_u64(vertex_constants_offset + sizeof(VertexShaderConstants), ub_alignment);
   const u32 allocation_size =
       static_cast<u32>(geometry_constants_offset + sizeof(GeometryShaderConstants));
 
@@ -302,6 +329,15 @@ void VertexManager::UploadAllConstants()
       UBO_DESCRIPTOR_SET_BINDING_GS, m_uniform_stream_buffer.GetBuffer(),
       m_uniform_stream_buffer.GetCurrentOffset() + geometry_constants_offset,
       sizeof(GeometryShaderConstants));
+  static_assert(sizeof(VertexShaderConstants) >= MV_BLOCK_ROWS * 16, "the stand-in is too small");
+  // the motion vector block's binding is never left empty: until a draw's own is uploaded, the
+  // vertex constants (as large) stand in, read only by pipelines drawing motion vectors
+  if (g_backend_info.bSupportsMotionVectors)
+  {
+    StateTracker::GetInstance()->SetGXUniformBuffer(
+        UBO_DESCRIPTOR_SET_BINDING_MV, m_uniform_stream_buffer.GetBuffer(),
+        m_uniform_stream_buffer.GetCurrentOffset() + vertex_constants_offset, MV_BLOCK_ROWS * 16);
+  }
 
   // Copy the actual data in
   std::memcpy(m_uniform_stream_buffer.GetCurrentHostPointer() + pixel_constants_offset,
@@ -381,7 +417,7 @@ bool VertexManager::UploadTexelBuffer(const void* data, u32 data_size, TexelBuff
   if (!m_texel_stream_buffer.ReserveMemory(reserve_size, elem_size, false))
     return false;
 
-  const u32 palette_byte_offset = Common::AlignUp(data_size, palette_elem_size);
+  const u32 palette_byte_offset = common_align_up_u32(data_size, palette_elem_size);
   std::memcpy(m_texel_stream_buffer.GetCurrentHostPointer(), data, data_size);
   std::memcpy(m_texel_stream_buffer.GetCurrentHostPointer() + palette_byte_offset, palette_data,
               palette_size);

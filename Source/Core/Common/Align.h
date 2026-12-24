@@ -1,25 +1,32 @@
-// SPDX-License-Identifier: CC0-1.0
+/* SPDX-License-Identifier: CC0-1.0 */
 
-#pragma once
+/* A value rounded to a multiple of size, which need not be a power of two */
 
-#include <cstddef>
-#include <type_traits>
+#ifndef COMMON_ALIGN_H
+#define COMMON_ALIGN_H
 
-namespace Common
+#include <stdint.h>
+
+#include <retro_inline.h>
+
+static INLINE uint32_t common_align_down_u32(uint32_t value, uint32_t size)
 {
-
-template <typename T>
-constexpr T AlignDown(T value, size_t size)
-{
-  static_assert(std::is_unsigned<T>(), "T must be an unsigned value.");
-  return static_cast<T>(value - value % size);
+   return value - value % size;
 }
 
-template <typename T>
-constexpr T AlignUp(T value, size_t size)
+static INLINE uint64_t common_align_down_u64(uint64_t value, uint64_t size)
 {
-  static_assert(std::is_unsigned<T>(), "T must be an unsigned value.");
-  return AlignDown<T>(static_cast<T>(value + (size - 1)), size);
+   return value - value % size;
 }
 
-}  // namespace Common
+static INLINE uint32_t common_align_up_u32(uint32_t value, uint32_t size)
+{
+   return common_align_down_u32(value + (size - 1), size);
+}
+
+static INLINE uint64_t common_align_up_u64(uint64_t value, uint64_t size)
+{
+   return common_align_down_u64(value + (size - 1), size);
+}
+
+#endif

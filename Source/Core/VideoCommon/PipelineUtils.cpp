@@ -3,6 +3,8 @@
 
 #include "VideoCommon/PipelineUtils.h"
 
+#include <type_traits>
+
 #include "Common/Assert.h"
 #include "Common/Logging/Log.h"
 
@@ -12,6 +14,7 @@
 #include "VideoCommon/GeometryShaderGen.h"
 #include "VideoCommon/PixelShaderGen.h"
 #include "VideoCommon/RenderState.h"
+#include "VideoCommon/ShaderGenCommon.h"
 #include "VideoCommon/VertexShaderGen.h"
 #include "VideoCommon/VideoConfig.h"
 
@@ -45,7 +48,7 @@ GXPipelineUid ApplyDriverBugs(const GXPipelineUid& in)
     if (blend.LogicOpApproximationWantsShaderHelp())
     {
       ps->emulate_logic_op_with_blend = true;
-      ps->logic_op_mode = static_cast<u32>(blend.logic_mode.Value());
+      ps->logic_op_mode = static_cast<u32>(blend.logic_mode);
     }
     blend.ApproximateLogicOpWithBlending();
   }
@@ -56,6 +59,14 @@ GXPipelineUid ApplyDriverBugs(const GXPipelineUid& in)
   if (benefits_from_ps_dual_source_off && !blend.RequiresDualSrc())
   {
     // Only use dual-source blending when required on drivers that don't support it very well.
+    ps->no_dual_src = true;
+    blend.use_dual_src = false;
+  }
+
+  // The motion vectors are the second target, where a second blend source would go: none where
+  // the draw does not blend with one
+  if (ShaderHostConfig::GetCurrent().motion_vectors && !blend.RequiresDualSrc())
+  {
     ps->no_dual_src = true;
     blend.use_dual_src = false;
   }
@@ -79,7 +90,7 @@ GXPipelineUid ApplyDriverBugs(const GXPipelineUid& in)
       if (blend.logic_op_enable)
       {
         ps->logic_op_enable = true;
-        ps->logic_op_mode = static_cast<u32>(blend.logic_mode.Value());
+        ps->logic_op_mode = static_cast<u32>(blend.logic_mode);
         blend.logic_op_enable = false;
       }
       if (blend.blend_enable)

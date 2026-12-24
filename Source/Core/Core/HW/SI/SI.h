@@ -8,8 +8,9 @@
  * functions on it, as everything here is to be. */
 
 #include "Common/CommonTypes.h"
+#include "Core/HW/SI/SI_Types.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace Core
 {
@@ -24,7 +25,6 @@ typedef struct mmio_mapping mmio_mapping_t;
 namespace SerialInterface
 {
 class ISIDevice;
-enum SIDevices : int;
 
 enum
 {
@@ -93,7 +93,7 @@ void si_destroy(serial_interface_t* si);
 
 void si_init(serial_interface_t* si);
 void si_shutdown(serial_interface_t* si);
-void si_do_state(serial_interface_t* si, PointerWrap& p);
+void si_do_state(serial_interface_t* si, struct pointer_wrap* p);
 void si_register_mmio(serial_interface_t* si, mmio_mapping_t* mmio, u32 base);
 
 /* A device's own event */
@@ -110,4 +110,4 @@ static inline u32 si_poll_x_lines(const serial_interface_t* si)
   return (si->poll >> SI_POLL_X_SHIFT) & 0x3FF;
 }
 
-SerialInterface::SIDevices si_device_type(const serial_interface_t* si, int channel);
+si_device_kind_t si_device_type(const serial_interface_t* si, int channel);

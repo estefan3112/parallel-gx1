@@ -428,12 +428,28 @@ void StateTracker::BindDynamicBlend(VkCommandBuffer command_buffer, u32 blend)
   vkCmdSetColorBlendEnableEXT(command_buffer, 0, 1, &enable);
   vkCmdSetColorBlendEquationEXT(command_buffer, 0, 1, &equation);
   vkCmdSetColorWriteMaskEXT(command_buffer, 0, 1, &write_mask);
+  if (blend & VK_DYNAMIC_BLEND_MV_TARGET)
+  {
+    /* the motion vector target: blended never, written as the draw's blending allows */
+    static const VkColorBlendEquationEXT mv_equation = {VK_BLEND_FACTOR_ONE,  VK_BLEND_FACTOR_ZERO,
+                                                        VK_BLEND_OP_ADD,      VK_BLEND_FACTOR_ONE,
+                                                        VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD};
+    const VkBool32 mv_enable = VK_FALSE;
+    BlendingState state;
+    VkColorComponentFlags mv_mask;
+    state.hex = blend & VK_DYNAMIC_BLEND_MASK;
+    mv_mask = VKPipeline::GetMotionVectorWriteMask(state, blend);
+    vkCmdSetColorBlendEnableEXT(command_buffer, 1, 1, &mv_enable);
+    vkCmdSetColorBlendEquationEXT(command_buffer, 1, 1, &mv_equation);
+    vkCmdSetColorWriteMaskEXT(command_buffer, 1, 1, &mv_mask);
+  }
   if (blend & VK_DYNAMIC_BLEND_LOGIC_USED)
   {
     BlendingState state;
     state.hex = blend & VK_DYNAMIC_BLEND_LOGIC_MASK;
     vkCmdSetLogicOpEnableEXT(command_buffer, state.logic_op_enable ? VK_TRUE : VK_FALSE);
-    vkCmdSetLogicOpEXT(command_buffer, VKPipeline::GetVulkanLogicOp(static_cast<u32>(state.logic_mode.Value())));
+    vkCmdSetLogicOpEXT(command_buffer,
+                       VKPipeline::GetVulkanLogicOp(static_cast<u32>(state.logic_mode)));
   }
   m_dynamic_blend = blend;
   m_dynamic_blend_fence = fence;
@@ -487,7 +503,8 @@ bool StateTracker::Bind()
   if (m_pipeline->GetDynamicBlend())
   {
     BindDynamicBlend(command_buffer,
-                     m_draw_state_set ? m_draw_blend : m_pipeline->GetDynamicBlend());
+                     (m_draw_state_set ? m_draw_blend : m_pipeline->GetDynamicBlend()) |
+                         m_pipeline->GetMotionVectorBits());
   }
 
   if (m_dirty_flags & DIRTY_FLAG_VIEWPORT)
@@ -584,6 +601,12 @@ void StateTracker::UpdateGXDescriptorSet()
 
   const bool needs_gs_ubo =
       g_backend_info.bSupportsGeometryShaders || g_ActiveConfig.UseVSForLinePointExpand();
+  // the dynamic offsets: one a block in the layout (ObjectCache), the motion vector block's last
+  // (it needs the geometry shaders', so the GS block is there with it)
+  const u32 num_ubo_offsets = g_backend_info.bSupportsMotionVectors ?
+                                  NUM_UBO_DESCRIPTOR_SET_BINDINGS :
+                              needs_gs_ubo ? (NUM_UBO_DESCRIPTOR_SET_BINDINGS - 1) :
+                                             (NUM_UBO_DESCRIPTOR_SET_BINDINGS - 2);
 
   if (m_dirty_flags & DIRTY_FLAG_GX_UBOS || m_gx_descriptor_sets[0] == VK_NULL_HANDLE)
   {
@@ -596,6 +619,8 @@ void StateTracker::UpdateGXDescriptorSet()
       {
         continue;
       }
+      if (i == UBO_DESCRIPTOR_SET_BINDING_MV && !g_backend_info.bSupportsMotionVectors)
+        continue;
 
       // If custom shaders haven't been used, their buffer range is 0
       if (i == UBO_DESCRIPTOR_SET_BINDING_CUST && m_bindings.gx_ubo_bindings[i].range == 0)
@@ -675,21 +700,17 @@ void StateTracker::UpdateGXDescriptorSet()
 
   if (m_dirty_flags & DIRTY_FLAG_DESCRIPTOR_SETS)
   {
-    vkCmdBindDescriptorSets(
-        g_command_buffer_mgr->GetCurrentCommandBuffer(), VK_PIPELINE_BIND_POINT_GRAPHICS,
-        m_pipeline->GetVkPipelineLayout(), 0,
-        needs_ssbo ? NUM_GX_DESCRIPTOR_SETS : (NUM_GX_DESCRIPTOR_SETS - 1), m_gx_descriptor_sets,
-        needs_gs_ubo ? NUM_UBO_DESCRIPTOR_SET_BINDINGS : (NUM_UBO_DESCRIPTOR_SET_BINDINGS - 1),
-        m_bindings.gx_ubo_offsets);
+    vkCmdBindDescriptorSets(g_command_buffer_mgr->GetCurrentCommandBuffer(),
+                            VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeline->GetVkPipelineLayout(), 0,
+                            needs_ssbo ? NUM_GX_DESCRIPTOR_SETS : (NUM_GX_DESCRIPTOR_SETS - 1),
+                            m_gx_descriptor_sets, num_ubo_offsets, m_bindings.gx_ubo_offsets);
     m_dirty_flags &= ~(DIRTY_FLAG_DESCRIPTOR_SETS | DIRTY_FLAG_GX_UBO_OFFSETS);
   }
   else if (m_dirty_flags & DIRTY_FLAG_GX_UBO_OFFSETS)
   {
-    vkCmdBindDescriptorSets(
-        g_command_buffer_mgr->GetCurrentCommandBuffer(), VK_PIPELINE_BIND_POINT_GRAPHICS,
-        m_pipeline->GetVkPipelineLayout(), 0, 1, m_gx_descriptor_sets,
-        needs_gs_ubo ? NUM_UBO_DESCRIPTOR_SET_BINDINGS : (NUM_UBO_DESCRIPTOR_SET_BINDINGS - 1),
-        m_bindings.gx_ubo_offsets);
+    vkCmdBindDescriptorSets(g_command_buffer_mgr->GetCurrentCommandBuffer(),
+                            VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeline->GetVkPipelineLayout(), 0,
+                            1, m_gx_descriptor_sets, num_ubo_offsets, m_bindings.gx_ubo_offsets);
     m_dirty_flags &= ~DIRTY_FLAG_GX_UBO_OFFSETS;
   }
 }

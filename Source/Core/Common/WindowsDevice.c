@@ -15,14 +15,14 @@
 #include "Common/Logging/LogC.h"
 
 #if defined(__MINGW32__) && !defined(CM_Get_Device_Interface_Property)
-CONFIGRET WINAPI CM_Get_Device_Interface_PropertyW(LPCWSTR pszDeviceInterface,
-                                                   const DEVPROPKEY *PropertyKey,
-                                                   DEVPROPTYPE *PropertyType, PBYTE Buffer,
-                                                   PULONG BufferSize, ULONG ulFlags);
-CONFIGRET WINAPI CM_Register_Notification(PCM_NOTIFY_FILTER pFilter, PVOID pContext,
-                                          PCM_NOTIFY_CALLBACK pCallback,
-                                          PHCMNOTIFICATION pNotifyContext);
-CONFIGRET WINAPI CM_Unregister_Notification(HCMNOTIFICATION NotifyContext);
+CMAPI CONFIGRET WINAPI CM_Get_Device_Interface_PropertyW(LPCWSTR pszDeviceInterface,
+      const DEVPROPKEY *PropertyKey,
+      DEVPROPTYPE *PropertyType, PBYTE Buffer,
+      PULONG BufferSize, ULONG ulFlags);
+CMAPI CONFIGRET WINAPI CM_Register_Notification(PCM_NOTIFY_FILTER pFilter, PVOID pContext,
+      PCM_NOTIFY_CALLBACK pCallback,
+      PHCMNOTIFICATION pNotifyContext);
+CMAPI CONFIGRET WINAPI CM_Unregister_Notification(HCMNOTIFICATION NotifyContext);
 #define CM_Get_Device_Interface_Property CM_Get_Device_Interface_PropertyW
 #endif
 

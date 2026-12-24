@@ -37,7 +37,6 @@
 #include <compat/strl.h>
 #include <encodings/base64.h>
 #include <features/features_cpu.h>
-#include <lists/string_list.h>
 #include <retro_common_api.h>
 #include <retro_miscellaneous.h>
 #include <string/stdstring.h>
@@ -59,6 +58,9 @@
  * round trip to move almost nothing; see the drain loop in
  * net_http_update(). */
 #define NET_HTTP_MIN_RECV_WINDOW    (32 * 1024)
+/* A chunk this long is handed to a spans sink where it was received,
+ * not slid down over the chunk header before it */
+#define NET_HTTP_SPAN_MIN           (16 * 1024)
 
 /* The receive buffer never grows past a maximal body plus one window.
  * Content-Length was already capped, but a close-delimited or chunked
@@ -153,6 +155,7 @@ struct conn_pool_entry
    void *ssl_ctx;
    bool ssl;
    bool connected;
+   bool isolated;
    bool in_use;
    struct conn_pool_entry *next;
 };
@@ -190,9 +193,7 @@ typedef struct response
    /* Response header lines in one block: each "Name: value" line
     * NUL-terminated, the block ending in an empty line.  One
     * allocation for the whole set, grown by doubling and bounded by
-    * NET_HTTP_MAX_HEADER_BYTES; NULL until the first line.  This used
-    * to be a string_list - its struct, a 32-slot array and a strdup
-    * per line, for every transfer. */
+    * NET_HTTP_MAX_HEADER_BYTES; NULL until the first line. */
    char *hdr;
    size_t hdr_len;   /* bytes used, final terminator excluded */
    size_t hdr_cap;
@@ -238,6 +239,7 @@ typedef struct response
 
 typedef struct request
 {
+   char *target; /* owns domain and path */
    char *domain;
    char *path;
    char *method;
@@ -255,10 +257,39 @@ typedef struct request
    int port;
 } request_t;
 
+/* Only one sink can be installed. Keep the span modes together so
+ * the chunk decoder can test for either with one comparison. */
+enum net_http_sink_kind
+{
+   NET_HTTP_SINK_NONE,
+   NET_HTTP_SINK_BYTES,
+   NET_HTTP_SINK_RANGE,
+   NET_HTTP_SINK_SPANS,
+   NET_HTTP_SINK_SPANS_SIZED
+};
+
+struct net_http_sink
+{
+   union
+   {
+      net_http_sink_t bytes;
+      net_http_sink_spans_t spans;
+      net_http_sink_spans_sized_t sized;
+   } cb;
+   void *data;
+   enum net_http_sink_kind kind;
+};
+
 struct http_t
 {
-   net_http_sink_t sink;
-   void *sink_data;
+   struct net_http_sink sink;
+   /* Borrowed runs in response.data. The chunk decoder flushes them
+    * synchronously before sliding the raw tail or growing the buffer
+    * (net_http_sink_due uses the receive window growth threshold). */
+   struct net_http_span spans[NET_HTTP_SINK_SPANS_MAX];
+   unsigned span_count;
+   /* Payload before the last run, bounded by NET_HTTP_MAX_BUFFER. */
+   uint32_t span_prefix;
    /* The transport stage that failed (a literal such as
     * "ssl_connect_failed") and the library code that went with it,
     * for net_http_failure().  NULL/0 until something fails. */
@@ -266,6 +297,8 @@ struct http_t
    int fail_code;
    bool err;
 
+   bool isolated;
+   struct addrinfo *private_addr;
    struct conn_pool_entry *conn;
    /* The request in flight, sent a slice per net_http_update() as the
     * socket takes it (see net_http_send_request()).  out points at the
@@ -325,8 +358,7 @@ struct http_connection_t
    char *headers;
    char *auth;
    size_t contentlength; /* ptr alignment */
-   net_http_sink_t sink;
-   void *sink_data;
+   struct net_http_sink sink;
    net_http_source_t source;
    net_http_source_rewind_t source_rewind;
    void *source_data;
@@ -448,7 +480,7 @@ static bool net_http_dns_entry_valid(struct dns_cache_entry *entry)
  * URL Encode a string
  * caller is responsible for deleting the destination buffer
  **/
-void net_http_urlencode(char **dest, const char *source)
+size_t net_http_urlencode_to(char *s, size_t len, const char *source)
 {
    /* Bitmask for unreserved chars: A-Z a-z 0-9 * - . / _ */
    static const uint32_t safe[4] = {
@@ -457,47 +489,46 @@ void net_http_urlencode(char **dest, const char *source)
       0x87FFFFFE, /* 64-95:  A-Z _          */
       0x07FFFFFE  /* 96-127: a-z            */
    };
+   static const char hex[] = "0123456789ABCDEF";
+   size_t _len = 0;
 
-   const char *s;
-   char *enc;
-   size_t len = 0;
-
-   /* First pass: compute exact output length */
-   for (s = source; *s; s++)
+   for (; *source; source++)
    {
-      unsigned char c = (unsigned char)*s;
+      unsigned char c = (unsigned char)*source;
       if (c < 128 && (safe[c >> 5] & (1u << (c & 31))))
-         len += 1;
-      else
-         len += 3;
-   }
-
-   enc   = (char*)malloc(len + 1);
-   *dest = enc;
-
-   /* Malloc failure: leave *dest NULL and bail.  Callers that
-    * dereference the result (common in URL-builder flows) will
-    * then hit a single deliberate NULL check instead of a random
-    * crash in the encoding loop below. */
-   if (!enc)
-      return;
-
-   /* Second pass: encode */
-   for (s = source; *s; s++)
-   {
-      unsigned char c = (unsigned char)*s;
-      if (c < 128 && (safe[c >> 5] & (1u << (c & 31))))
-         *enc++ = (char)c;
+      {
+         if (_len + 1 < len)
+            s[_len] = (char)c;
+         _len += 1;
+      }
       else
       {
-         static const char hex[] = "0123456789ABCDEF";
-         *enc++ = '%';
-         *enc++ = hex[c >> 4];
-         *enc++ = hex[c & 0x0F];
+         if (_len + 3 < len)
+         {
+            s[_len    ] = '%';
+            s[_len + 1] = hex[c >> 4];
+            s[_len + 2] = hex[c & 0x0F];
+         }
+         else if (_len < len)
+            len = _len + 1; /* no half escapes; nothing more fits */
+         _len += 3;
       }
    }
 
-   *enc = '\0';
+   if (len)
+      s[_len < len ? _len : len - 1] = '\0';
+   return _len;
+}
+
+void net_http_urlencode(char **dest, const char *source)
+{
+   size_t _len = net_http_urlencode_to(NULL, 0, source);
+
+   /* Malloc failure: leave *dest NULL.  Callers that dereference the
+    * result (common in URL-builder flows) then hit a single deliberate
+    * NULL check instead of a random crash. */
+   if ((*dest = (char*)malloc(_len + 1)))
+      net_http_urlencode_to(*dest, _len + 1, source);
 }
 
 /**
@@ -986,6 +1017,13 @@ void net_http_connection_set_headers(
    conn->headers = headers ? strdup(headers) : NULL;
 }
 
+void net_http_connection_take_headers(
+      struct http_connection_t *conn, char *headers)
+{
+   free(conn->headers);
+   conn->headers = headers;
+}
+
 void net_http_connection_set_tls(struct http_connection_t *conn,
       const struct ssl_socket_retro_config *cfg)
 {
@@ -1009,8 +1047,37 @@ void net_http_connection_set_sink(struct http_connection_t *conn,
 {
    if (!conn)
       return;
-   conn->sink      = cb;
-   conn->sink_data = userdata;
+   conn->sink.cb.bytes = cb;
+   conn->sink.kind = cb ? NET_HTTP_SINK_BYTES : NET_HTTP_SINK_NONE;
+   conn->sink.data = userdata;
+}
+
+void net_http_connection_set_range_sink(struct http_connection_t *conn,
+      net_http_sink_t cb, void *userdata)
+{
+   net_http_connection_set_sink(conn, cb, userdata);
+   if (conn && cb)
+      conn->sink.kind = NET_HTTP_SINK_RANGE;
+}
+
+void net_http_connection_set_sink_spans(struct http_connection_t *conn,
+      net_http_sink_spans_t cb, void *userdata)
+{
+   if (!conn)
+      return;
+   conn->sink.cb.spans = cb;
+   conn->sink.kind = cb ? NET_HTTP_SINK_SPANS : NET_HTTP_SINK_NONE;
+   conn->sink.data = userdata;
+}
+
+void net_http_connection_set_sink_spans_sized(struct http_connection_t *conn,
+      net_http_sink_spans_sized_t cb, void *userdata)
+{
+   if (!conn)
+      return;
+   conn->sink.cb.sized = cb;
+   conn->sink.kind = cb ? NET_HTTP_SINK_SPANS_SIZED : NET_HTTP_SINK_NONE;
+   conn->sink.data = userdata;
 }
 
 void net_http_connection_set_content(
@@ -1238,6 +1305,11 @@ static void net_http_conn_pool_remove(struct conn_pool_entry *entry)
    if (!entry)
       return;
 
+   if (entry->isolated)
+   {
+      net_http_conn_pool_free(entry);
+      return;
+   }
    current = conn_pool;
    while (current)
    {
@@ -1389,6 +1461,11 @@ static void net_http_conn_pool_release(struct conn_pool_entry *conn)
    struct conn_pool_entry *e, *p, *oldest = NULL, *oldest_prev = NULL;
    unsigned idle = 0;
 
+   if (conn->isolated)
+   {
+      net_http_conn_pool_free(conn);
+      return;
+   }
    conn->in_use     = false;
    conn->idle_since = cpu_features_get_time_usec();
    for (p = NULL, e = conn_pool; e; p = e, e = e->next)
@@ -1412,7 +1489,7 @@ static void net_http_conn_pool_release(struct conn_pool_entry *conn)
    }
 }
 
-static struct conn_pool_entry *net_http_conn_pool_add(const char *domain, int port, int fd, bool ssl)
+static struct conn_pool_entry *net_http_conn_alloc(const char *domain, int port, int fd, bool ssl, bool isolated)
 {
    struct conn_pool_entry *entry = (struct conn_pool_entry*)
       calloc(1, sizeof(*entry));
@@ -1429,7 +1506,9 @@ static struct conn_pool_entry *net_http_conn_pool_add(const char *domain, int po
    entry->in_use = true;
    entry->ssl = ssl;
    entry->connected = false;
-   net_http_conn_pool_move_to_end(entry);
+   entry->isolated = isolated;
+   if (!isolated)
+      net_http_conn_pool_move_to_end(entry);
    return entry;
 }
 
@@ -1448,10 +1527,16 @@ struct http_t *net_http_new(struct http_connection_t *conn)
    state->tls  = conn->tls;
    state->conn = NULL;
 
-   state->request.domain        = strdup(conn->domain);
-   state->request.path          = strdup(conn->path);
-   state->request.method        = strdup(conn->method);
-   state->request.contenttype   = conn->contenttype ? strdup(conn->contenttype) : NULL;
+   /* conn is freed right after this: its strings move, not copy.
+    * domain and path point into its url. */
+   state->request.target        = conn->url;
+   state->request.domain        = conn->domain;
+   state->request.path          = conn->path;
+   state->request.method        = conn->method;
+   state->request.contenttype   = conn->contenttype;
+   conn->url                    = NULL;
+   conn->method                 = NULL;
+   conn->contenttype            = NULL;
    state->request.contentlength = conn->contentlength;
    if (conn->postdata && conn->contentlength)
    {
@@ -1473,15 +1558,18 @@ struct http_t *net_http_new(struct http_connection_t *conn)
    state->request.source        = conn->source;
    state->request.source_rewind = conn->source_rewind;
    state->request.source_data   = conn->source_data;
-   state->request.useragent= conn->useragent ? strdup(conn->useragent) : NULL;
-   state->request.headers  = conn->headers ? strdup(conn->headers) : NULL;
-   state->request.auth     = conn->auth    ? strdup(conn->auth)    : NULL;
+   state->request.useragent= conn->useragent;
+   conn->useragent         = NULL;
+   /* Moved like postdata above: conn is freed right after this */
+   state->request.headers  = conn->headers;
+   conn->headers           = NULL;
+   state->request.auth     = conn->auth;
+   conn->auth              = NULL;
    state->request.port     = conn->port;
    state->no_redirect      = conn->no_redirect;
 
    state->response.status  = -1;
    state->sink                  = conn->sink;
-   state->sink_data             = conn->sink_data;
    state->response.owns_data    = true;
    state->response.owns_headers = true;
    state->response.flushed      = 0;
@@ -1489,7 +1577,8 @@ struct http_t *net_http_new(struct http_connection_t *conn)
    state->response.buflen  = 64 * 1024;  /* Start with larger buffer to reduce reallocations */
    state->response.data    = (char*)malloc(state->response.buflen);
 
-   /* Any of the strdup / malloc calls above can return NULL on OOM.
+   /* The receive buffer is the one allocation here, and a connection
+    * net_http_connection_done() never split has no domain or path.
     * The dispatch path in net_http_update() dereferences
     * request.domain and writes to response.data without guards; fail
     * the whole setup early here rather than stack up NULL derefs
@@ -1501,12 +1590,7 @@ struct http_t *net_http_new(struct http_connection_t *conn)
     * exist yet; it is allocated with the first header line. */
    if (   !state->response.data
        || !state->request.domain
-       || !state->request.path
-       || !state->request.method
-       || (conn->contenttype && !state->request.contenttype)
-       || (conn->useragent && !state->request.useragent)
-       || (conn->headers   && !state->request.headers)
-       || (conn->auth      && !state->request.auth))
+       || !state->request.path)
    {
       /* Note: no postdata OOM check here.  Ownership of postdata is
        * moved from conn (above), not copied, so the transfer cannot
@@ -1527,10 +1611,17 @@ struct http_t *net_http_new(struct http_connection_t *conn)
    return state;
 }
 
-static void net_http_resolve(void *data)
+struct http_t *net_http_new_isolated(struct http_connection_t *conn)
+{
+   struct http_t *state = net_http_new(conn);
+   if (state)
+      state->isolated = true;
+   return state;
+}
+
+static struct addrinfo *net_http_resolve_addr(const char *domain, int port)
 {
    char port_buf[6];
-   struct dns_cache_entry *entry = (struct dns_cache_entry*)data;
    struct addrinfo hints         = {0};
    struct addrinfo *addr         = NULL;
 #if defined(HAVE_SOCKET_LEGACY) || defined(WIIU)
@@ -1551,7 +1642,7 @@ static void net_http_resolve(void *data)
    {
       /* The domain keeps the brackets of an IPv6 literal, since the
        * Host header needs them; the resolver must not see them. */
-      const char *node = entry->domain;
+      const char *node = domain;
       char        literal[64];
       size_t      n    = strlen(node);
       if (node[0] == '[' && n > 2 && node[n - 1] == ']' && n - 2 < sizeof(literal))
@@ -1560,11 +1651,17 @@ static void net_http_resolve(void *data)
          literal[n - 2] = '\0';
          node           = literal;
       }
-      snprintf(port_buf, sizeof(port_buf), "%hu", (unsigned short)entry->port);
+      snprintf(port_buf, sizeof(port_buf), "%hu", (unsigned short)port);
       getaddrinfo_retro(node, port_buf, &hints, &addr);
    }
 
-   entry->addr = addr;
+   return addr;
+}
+
+static void net_http_resolve(void *data)
+{
+   struct dns_cache_entry *entry = (struct dns_cache_entry*)data;
+   entry->addr = net_http_resolve_addr(entry->domain, entry->port);
    /* The entry is the owner's from here on: not one more access. */
    retro_atomic_store_release_int(&entry->valid, 1);
 #ifdef HAVE_THREADS
@@ -1603,50 +1700,48 @@ static int net_http_socket_next(struct addrinfo **addr)
    return net_http_socket_for(addr);
 }
 
-static bool net_http_new_socket(struct http_t *state)
+static bool net_http_socket_from_addr(struct http_t *state, struct addrinfo *addr)
 {
-   struct addrinfo *addr = NULL;
-   struct dns_cache_entry *entry;
-
-   entry = net_http_dns_cache_find(state->request.domain, state->request.port);
-   if (entry)
+   int fd;
+   if (!addr)
    {
-      if (net_http_dns_entry_valid(entry))
-      {
-         int fd;
-         if (!entry->addr)
-         {
-            net_http_log_transport_state(state, "dns_lookup_failed", -1);
-            return false;
-         }
-         addr = entry->addr;
-         fd   = net_http_socket_for(&addr);
-         if (fd >= 0)
-         {
-            state->conn = net_http_conn_pool_add(state->request.domain, state->request.port, fd, state->ssl);
-            if (state->conn)
-               state->conn->family = addr->ai_family;
-            else
-            {
-               socket_close(fd);
-               fd = -1;
-               net_http_log_transport_state(state, "conn_pool_alloc_failed", -1);
-            }
-         }
-         else
-         {
-            net_http_note_socket_error(state);
-            net_http_log_transport_state(state, "socket_create_failed", -1);
-         }
-         /* still waiting on thread */
-         return (fd >= 0);
-      }
+      net_http_log_transport_state(state, "dns_lookup_failed", -1);
+      return false;
+   }
+   fd   = net_http_socket_for(&addr);
+   if (fd >= 0)
+   {
+      state->conn = net_http_conn_alloc(state->request.domain, state->request.port, fd, state->ssl, state->isolated);
+      if (state->conn)
+         state->conn->family = addr->ai_family;
       else
       {
-         /* still waiting on thread */
-         return true;
+         socket_close(fd);
+         fd = -1;
+         net_http_log_transport_state(state, "conn_pool_alloc_failed", -1);
       }
    }
+   else
+   {
+      net_http_note_socket_error(state);
+      net_http_log_transport_state(state, "socket_create_failed", -1);
+   }
+   return fd >= 0;
+}
+
+static bool net_http_new_socket(struct http_t *state)
+{
+   struct dns_cache_entry *entry;
+   if (state->isolated)
+   {
+      if (state->private_addr)
+         freeaddrinfo_retro(state->private_addr);
+      state->private_addr = net_http_resolve_addr(state->request.domain, state->request.port);
+      return net_http_socket_from_addr(state, state->private_addr);
+   }
+   entry = net_http_dns_cache_find(state->request.domain, state->request.port);
+   if (entry)
+      return !net_http_dns_entry_valid(entry) || net_http_socket_from_addr(state, entry->addr);
    else
    {
       entry = net_http_dns_cache_add(state->request.domain, state->request.port, NULL);
@@ -1689,19 +1784,19 @@ static bool net_http_connect(struct http_t *state)
     * the whole connect: nothing else can expire the entry meanwhile.
     * (It used to be pinned with a user count, because another transfer
     * on another thread could run the expiry sweep mid-connect.) */
-   dns_entry = net_http_dns_cache_find(state->request.domain,
-         state->request.port);
+   dns_entry = state->isolated ? NULL : net_http_dns_cache_find(
+         state->request.domain, state->request.port);
+   addr = state->isolated ? state->private_addr : (dns_entry ? dns_entry->addr : NULL);
    /* Normally populated by net_http_new_socket() just above, but the
     * entry can expire between the two calls, so this is not the
     * "big bug" the old comment claimed -- it is reachable, and
     * dereferencing NULL here crashed. */
-   if (!dns_entry)
+   if (!addr)
    {
       net_http_log_transport_state(state, "connect_missing_dns_entry", -1);
       state->err = true;
       return false;
    }
-   addr = dns_entry->addr;
 
    /* Start at the address the socket was created for: earlier ones are
     * of a family socket() refused.  An entry that expired and was
@@ -2241,7 +2336,18 @@ static bool net_http_list_has(const char *v, const char *tok, size_t toklen)
  * receive buffer is drained after every read. */
 static bool net_http_body_streams(const struct http_t *state)
 {
-   return state->sink || state->response.discard;
+   return state->sink.kind != NET_HTTP_SINK_NONE || state->response.discard;
+}
+
+/* A streamed body stays in the receive buffer, where it was read (or
+ * de-chunked), until the window left behind it would fall below the
+ * floor: the sink then gets it in one piece of
+ * 32 KB or more instead of one piece per read, which over TLS or a
+ * slow link is a few hundred bytes to one record at a time.  Nothing
+ * is copied to hold it, and the buffer never grows for it. */
+static bool net_http_sink_due(const struct response *response)
+{
+   return response->buflen - response->pos < NET_HTTP_MIN_RECV_WINDOW;
 }
 
 static ssize_t net_http_receive_header(struct http_t *state, ssize_t len)
@@ -2327,6 +2433,10 @@ static ssize_t net_http_receive_header(struct http_t *state, ssize_t len)
                 && !state->no_redirect
                 && state->redirects < NET_HTTP_MAX_REDIRECTS)
                response->discard = true;
+            /* Preserve the sink across redirects and interim headers. */
+            if (state->sink.kind == NET_HTTP_SINK_RANGE
+                  && !response->discard && status >= 200 && status != 206)
+               state->sink.kind = NET_HTTP_SINK_NONE;
             if (status >= 100 && status < 200 && status != 101)
             {
                /* Interim response (100 Continue, 102 Processing, 103
@@ -2521,8 +2631,9 @@ static ssize_t net_http_receive_header(struct http_t *state, ssize_t len)
 
    if (response->part >= P_BODY)
    {
-      len           = response->pos;
-      response->pos = 0;
+      len               = response->pos;
+      response->pos     = 0;
+      state->span_count = 0;
       /* With a sink the body never accumulates, so sizing the buffer
        * to Content-Length would allocate the very thing streaming
        * exists to avoid -- up to NET_HTTP_MAX_CONTENT_LENGTH of it,
@@ -2579,14 +2690,98 @@ static ssize_t net_http_receive_header(struct http_t *state, ssize_t len)
  *
  * A sink refusing the write (full disk, I/O error) aborts the
  * transfer the same way a transport failure would. */
+/* Spans are kept for a chunked body going to a spans sink */
+static bool net_http_spans_kept(const struct http_t *state)
+{
+   return      state->sink.kind >= NET_HTTP_SINK_SPANS
+          && !state->response.discard
+          &&  state->response.bodytype == T_CHUNK;
+}
+
+/* Records @len decoded bytes at @data in the receive buffer.
+ * They extend the last run when they follow it; a new run needs a
+ * free slot, which net_http_span_room() checked. */
+static bool net_http_span_add(struct http_t *state, const char *data, size_t len)
+{
+   unsigned n = state->span_count;
+   if (!len)
+      return true;
+   if (n && (const char*)state->spans[n - 1].data + state->spans[n - 1].len == data)
+   {
+      state->spans[n - 1].len += len;
+      return true;
+   }
+   if (n >= NET_HTTP_SINK_SPANS_MAX)
+   {
+      state->err = true;
+      return false;
+   }
+   if (n)
+      state->span_prefix += (uint32_t)state->spans[n - 1].len;
+   else
+      state->span_prefix = 0;
+   state->spans[n].data = data;
+   state->spans[n].len  = len;
+   state->span_count    = n + 1;
+   return true;
+}
+
+/* Whether a chunk at @data may stay where it lies: a free slot
+ * for a new run, or a run it would extend */
+static bool net_http_span_room(const struct http_t *state, const char *data)
+{
+   unsigned n = state->span_count;
+   return n < NET_HTTP_SINK_SPANS_MAX
+       || (const char*)state->spans[n - 1].data + state->spans[n - 1].len == data;
+}
+
+static size_t net_http_span_bytes(const struct http_t *state)
+{
+   return state->span_count
+      ? state->span_prefix + state->spans[state->span_count - 1].len : 0;
+}
+
 static bool net_http_sink_flush(struct http_t *state, size_t n)
 {
    struct response *response = (struct response*)&state->response;
 
+   if (state->sink.kind >= NET_HTTP_SINK_SPANS && !response->discard)
+   {
+      struct net_http_span *spans = state->spans;
+      size_t   total = 0;
+      unsigned count = 0;
+      if (net_http_spans_kept(state))
+      {
+         count = state->span_count;
+         total = net_http_span_bytes(state);
+         state->span_count = 0;
+      }
+      else if (n)
+      {
+         spans[0].data = response->data;
+         spans[0].len  = n;
+         total         = n;
+         count         = 1;
+      }
+      if (!count)
+         return true;
+      if (!(state->sink.kind == NET_HTTP_SINK_SPANS_SIZED
+               ? state->sink.cb.sized(state->sink.data, spans, count, total)
+               : state->sink.cb.spans(state->sink.data, spans, count)))
+      {
+         net_http_log_transport_state(state, "sink_write_failed", -1);
+         state->err     = true;
+         response->part = P_DONE;
+         return false;
+      }
+      response->flushed += total;
+      return true;
+   }
+
    if (!n || response->discard)
       return true;
 
-   if (!state->sink(state->sink_data, response->data, n))
+   if (!state->sink.cb.bytes(state->sink.data, response->data, n))
    {
       net_http_log_transport_state(state, "sink_write_failed", -1);
       state->err     = true;
@@ -2605,7 +2800,34 @@ static bool net_http_receive_body(struct http_t *state, ssize_t newlen)
    if (newlen < 0 || state->err)
    {
       if (response->bodytype != T_FULL)
+      {
+         /* A Content-Length or chunked body cut short by the peer: the
+          * decoded bytes still held below the 32 KB floor arrived
+          * whole, so they reach the sink before the transfer fails.
+          * Held back, they were lost, and a download resumed from
+          * the file's end asked again for what it had received. */
+         if (newlen < 0 && net_http_body_streams(state))
+         {
+            /* Decoded bytes are data[0..pos) for an identity body and
+             * in the middle of a chunk (P_BODY, where len is what the
+             * chunk still owes), and data[0..len) between chunks
+             * (P_BODY_CHUNKLEN, where pos also covers the raw tail) */
+            size_t held = (     response->bodytype == T_CHUNK
+                           &&   response->part     != P_BODY)
+               ? response->len : response->pos;
+            if (held)
+               net_http_sink_flush(state, held);
+         }
          return false;
+      }
+      /* What is still held of a streamed body goes to the sink first */
+      if (net_http_body_streams(state) && response->pos)
+      {
+         if (!net_http_sink_flush(state, response->pos))
+            return false;
+         response->pos = 0;
+         response->len = 0;
+      }
       response->part       = P_DONE;
       /* The close that ended the body ended the connection too. */
       response->conn_close = true;
@@ -2684,12 +2906,18 @@ static bool net_http_receive_body(struct http_t *state, ssize_t newlen)
 
       if (response->part == P_BODY)
       {
-         /* Finish the chunk carried over from the previous call. */
+         /* Finish the chunk carried over from the previous call.  It
+          * was received behind the last run, which it extends. */
+         if (     net_http_spans_kept(state)
+               && !net_http_span_add(state, response->data + response->pos,
+                  (size_t)newlen < response->len
+                  ? (size_t)newlen : response->len))
+            return false;
          if ((size_t)newlen < response->len)
          {
             response->pos += newlen;
             response->len -= newlen;
-            if (net_http_body_streams(state))
+            if (net_http_body_streams(state) && net_http_sink_due(response))
             {
                if (!net_http_sink_flush(state, response->pos))
                   return false;
@@ -2795,18 +3023,35 @@ static bool net_http_receive_body(struct http_t *state, ssize_t newlen)
          if (avail < chunklen)
          {
             /* Chunk straddles the end of the raw region.  Move what
-             * we have and remember the outstanding remainder. */
-            if (avail && out != end)
-               memmove(out, end, avail);
+             * we have and remember the outstanding remainder.  For a
+             * spans sink a long chunk stays where it lies; the rest of
+             * it is received right behind. */
+            if (     net_http_spans_kept(state)
+                  && chunklen >= NET_HTTP_SPAN_MIN
+                  && net_http_span_room(state, end))
+            {
+               if (!net_http_span_add(state, end, avail))
+                  return false;
+               out = end;
+            }
+            else
+            {
+               if (avail && out != end)
+                  memmove(out, end, avail);
+               if (     net_http_spans_kept(state)
+                     && !net_http_span_add(state, out, avail))
+                  return false;
+            }
             out           += avail;
             response->pos  = (size_t)(out - response->data);
             response->len  = chunklen - avail;
             response->part = P_BODY;
-            if (net_http_body_streams(state))
+            if (net_http_body_streams(state) && net_http_sink_due(response))
             {
                /* In P_BODY, pos is the decoded count and len is what
                 * is still outstanding in this chunk, so the decoded
-                * prefix can go and the next receive appends at 0. */
+                * prefix can go and the next receive appends at 0.
+                * Until then the next receive appends behind it. */
                if (!net_http_sink_flush(state, response->pos))
                   return false;
                response->pos = 0;
@@ -2814,8 +3059,23 @@ static bool net_http_receive_body(struct http_t *state, ssize_t newlen)
             goto check_grow;
          }
 
-         if (out != end)
-            memmove(out, end, chunklen);
+         if (     net_http_spans_kept(state)
+               && chunklen >= NET_HTTP_SPAN_MIN
+               && net_http_span_room(state, end))
+         {
+            /* Left where it lies, for the spans sink */
+            if (!net_http_span_add(state, end, chunklen))
+               return false;
+            out = end;
+         }
+         else
+         {
+            if (out != end)
+               memmove(out, end, chunklen);
+            if (     net_http_spans_kept(state)
+                  && !net_http_span_add(state, out, chunklen))
+               return false;
+         }
          out += chunklen;
          in   = end + chunklen;
       }
@@ -2828,12 +3088,13 @@ static bool net_http_receive_body(struct http_t *state, ssize_t newlen)
          memmove(out, in, leftover);
       response->pos  = response->len + leftover;
       response->part = P_BODY_CHUNKLEN;
-      if (net_http_body_streams(state))
+      if (net_http_body_streams(state) && net_http_sink_due(response))
       {
          /* Decoded bytes sit at data[0..len) with the unconsumed raw
           * tail behind them; hand off the former and slide the tail
           * to the front so the invariant (len == decoded offset of
-          * the current chunklen line) still holds at 0. */
+          * the current chunklen line) still holds at 0.  Until then
+          * they stay where they are, as for a body kept whole. */
          if (!net_http_sink_flush(state, response->len))
             return false;
          if (leftover)
@@ -2856,7 +3117,7 @@ static bool net_http_receive_body(struct http_t *state, ssize_t newlen)
        * function, which sets P_DONE and shrinks the buffer. */
       response->pos += newlen;
       response->len  = response->pos;
-      if (net_http_body_streams(state))
+      if (net_http_body_streams(state) && net_http_sink_due(response))
       {
          if (!net_http_sink_flush(state, response->pos))
             return false;
@@ -2901,12 +3162,13 @@ static bool net_http_receive_body(struct http_t *state, ssize_t newlen)
          }
          return true;
       }
-      if (net_http_body_streams(state))
+      if (net_http_body_streams(state) && net_http_sink_due(response))
       {
          /* T_LEN's `len` is the outstanding count once streaming, so
           * decrement it by what we hand off; the "pos == len"
-          * completion test above keeps working unchanged.  The
-          * advertised total lives in content_len for progress. */
+          * completion test above keeps working unchanged, held bytes
+          * included.  The advertised total lives in content_len for
+          * progress. */
          if (!net_http_sink_flush(state, response->pos))
             return false;
          response->len -= response->pos;
@@ -2967,8 +3229,9 @@ static bool net_http_redirect(struct http_t *state, const char *location)
     *
     * @location aliases the header list, which is cleared further
     * down; it is only read before that, by the join. */
-   char *new_domain = NULL;
-   char *new_path   = NULL;
+   char *new_target = NULL;
+   const char *new_path;
+   size_t path_len;
    char *tmp;
    char *base;
    char *url;
@@ -3063,16 +3326,14 @@ static bool net_http_redirect(struct http_t *state, const char *location)
 
    /* request.path is kept without its leading slash; the request line
     * supplies it. */
-   new_domain = (char*)malloc(host_len + 1);
-   new_path   = strdup(*auth_end == '/' ? auth_end + 1 : auth_end);
-   if (!new_domain || !new_path)
-   {
-      free(new_domain);
-      free(new_path);
+   new_path = *auth_end == '/' ? auth_end + 1 : auth_end;
+   path_len = strlen(new_path);
+   /* domain and path in one block, as net_http_new() leaves them */
+   if (!(new_target = (char*)malloc(host_len + 1 + path_len + 1)))
       goto fail;
-   }
-   memcpy(new_domain, host, host_len);
-   new_domain[host_len] = '\0';
+   memcpy(new_target, host, host_len);
+   new_target[host_len] = '\0';
+   memcpy(new_target + host_len + 1, new_path, path_len + 1);
    free(base);
 
    /* Credentials go only where the caller sent them: another host or
@@ -3081,7 +3342,7 @@ static bool net_http_redirect(struct http_t *state, const char *location)
    if (state->request.headers || state->request.auth)
    {
       bool same_host = strlen(state->request.domain) == host_len
-            && !strncasecmp(new_domain, state->request.domain, host_len);
+            && !strncasecmp(new_target, state->request.domain, host_len);
       bool same_port = port == state->request.port
             || (!state->ssl && ssl
                   && state->request.port == 80 && port == 443);
@@ -3094,10 +3355,10 @@ static bool net_http_redirect(struct http_t *state, const char *location)
       }
    }
 
-   free(state->request.domain);
-   free(state->request.path);
-   state->request.domain = new_domain;
-   state->request.path   = new_path;
+   free(state->request.target);
+   state->request.target = new_target;
+   state->request.domain = new_target;
+   state->request.path   = new_target + host_len + 1;
    state->request.port   = port;
    state->ssl            = ssl;
    state->request_sent       = false;
@@ -3300,7 +3561,7 @@ bool net_http_wait(struct http_t *state, int timeout_ms)
    if (!state->conn)
    {
 #ifdef HAVE_THREADS
-      return net_http_wait_dns(state, timeout_ms);
+      return state->isolated || net_http_wait_dns(state, timeout_ms);
 #else
       /* Resolution runs inline, so the result is already published. */
       return true;
@@ -3396,7 +3657,7 @@ bool net_http_update_budget(struct http_t *state,
       /* A replayed request goes out on a connection of its own;
        * the pool is what it is recovering from. One with TLS settings
        * of its own never shares one. */
-      if (!state->retried && !state->tls)
+      if (!state->isolated && !state->retried && !state->tls)
          state->conn = net_http_conn_pool_find(state->request.domain, state->request.port);
       state->conn_reused = (state->conn != NULL);
       if (!state->conn)
@@ -3620,7 +3881,8 @@ bool net_http_update_budget(struct http_t *state,
    }
 
    if (progress)
-      *progress = response->flushed + response->pos;
+      *progress = response->flushed + (net_http_spans_kept(state)
+            ? net_http_span_bytes(state) : response->pos);
 
    if (total)
    {
@@ -3800,35 +4062,6 @@ bool net_http_body_is_framed(const char *headers)
    return false;
 }
 
-/* Legacy form, for code outside RetroArch that still takes the headers
- * as a string_list.  Nothing in-tree calls it: it costs the per-line
- * allocations net_http_headers_take() exists to avoid.  The list is a
- * fresh copy each call, owned by the caller; the block stays with the
- * handle. */
-struct string_list *net_http_headers_ex(struct http_t *state, bool accept_err)
-{
-   union string_list_elem_attr attr;
-   struct string_list *list;
-   const char *h = net_http_headers_block(state, accept_err);
-   if (!h || !(list = string_list_new()))
-      return NULL;
-   attr.i = 0;
-   for (; *h; h += strlen(h) + 1)
-   {
-      if (!string_list_append(list, h, attr))
-      {
-         string_list_free(list);
-         return NULL;
-      }
-   }
-   return list;
-}
-
-struct string_list *net_http_headers(struct http_t *state)
-{
-   return net_http_headers_ex(state, false);
-}
-
 /**
  * net_http_data:
  *
@@ -3871,7 +4104,7 @@ uint8_t* net_http_data(struct http_t *state, size_t* len, bool accept_err)
    }
 
    /* Nothing was retained: the body went to the sink as it arrived. */
-   if (state->sink)
+   if (state->sink.kind != NET_HTTP_SINK_NONE)
    {
       if (len)
          *len = 0;
@@ -3901,6 +4134,8 @@ void net_http_delete(struct http_t *state)
 
    if (state->conn)
       net_http_conn_pool_remove(state->conn);
+   if (state->private_addr)
+      freeaddrinfo_retro(state->private_addr);
    net_http_send_reset(state);
    free(state->out_stage);
    /* Free whatever the caller never took ownership of.  Without this
@@ -3910,10 +4145,7 @@ void net_http_delete(struct http_t *state)
       free(state->response.data);
    if (state->response.owns_headers)
       free(state->response.hdr);
-   if (state->request.domain)
-      free(state->request.domain);
-   if (state->request.path)
-      free(state->request.path);
+   free(state->request.target);
    if (state->request.method)
       free(state->request.method);
    if (state->request.contenttype)

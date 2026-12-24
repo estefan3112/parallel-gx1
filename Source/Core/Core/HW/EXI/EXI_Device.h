@@ -1,121 +1,71 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_EXI_EXI_DEVICE_H
+#define CORE_HW_EXI_EXI_DEVICE_H
 
-#include <memory>
+#include <boolean.h>
+#include <retro_common_api.h>
 
-#include "Common/Common.h"
 #include "Common/CommonTypes.h"
+#include "Core/HW/EXI/EXI_Types.h"
+#include "Core/SystemC.h"
 
-class PointerWrap;
+RETRO_BEGIN_DECLS
 
-namespace Core
+struct memcard_header_data;
+struct pointer_wrap;
+
+/* What a device is, which its calls branch on; an empty slot has one too */
+typedef enum exi_device_class
 {
-class System;
-}
-namespace Memcard
+   EXI_CLASS_EMPTY,
+   EXI_CLASS_DUMMY,
+   EXI_CLASS_MEMORY_CARD,
+   EXI_CLASS_IPL,
+   EXI_CLASS_AD16,
+   EXI_CLASS_MIC,
+   EXI_CLASS_ETHERNET,
+   EXI_CLASS_MODEM,
+   EXI_CLASS_GECKO,
+   EXI_CLASS_AGP,
+   EXI_CLASS_BASEBOARD
+} exi_device_class_t;
+
+/* First in every device's own struct, which is cast to it and back */
+typedef struct exi_device
 {
-struct HeaderData;
-}
+   core_system_t *system;
+   exi_device_class_t device_class;
+   /* As the settings and the states have it: more than one can be of a class */
+   exi_device_type_t type;
+} exi_device_t;
 
-namespace ExpansionInterface
-{
-enum class EXIDeviceType : int
-{
-  Dummy,
-  MemoryCard,
-  MaskROM,
-  AD16,
-  Microphone,
-  Ethernet,
-  Baseboard,
-  Gecko,
-  // Only used when creating a device by EXIDevice_Create.
-  // Converted to MemoryCard internally.
-  MemoryCardFolder,
-  AGP,
-  EthernetXLink,
-  EthernetTapServer,
-  EthernetBuiltIn,
-  ModemTapServer,
-  EthernetIPC,
-  None = 0xFF
-};
+/* Made as the type says, for a channel; never NULL */
+exi_device_t *exi_device_new(core_system_t *system, exi_device_type_t type, int channel_num,
+      const struct memcard_header_data *header_data);
+/* NULL is let be */
+void exi_device_free(exi_device_t *device);
 
-// The class a device is, which its calls branch on; Empty is the base itself, an empty slot
-enum class EXIDeviceClass : u8
-{
-  Empty,
-  Dummy,
-  MemoryCard,
-  IPL,
-  AD16,
-  Mic,
-  Ethernet,
-  Modem,
-  Gecko,
-  AGP,
-  Baseboard,
-};
+/* These branch to the device this is. What it has no call of its own for does nothing, but for
+ * the transfers, which then go a byte at a time. */
 
-class IEXIDevice
-{
-public:
-  explicit IEXIDevice(Core::System& system, EXIDeviceClass device_class = EXIDeviceClass::Empty);
-  ~IEXIDevice() = default;
-  IEXIDevice(const IEXIDevice&) = delete;
-  IEXIDevice& operator=(const IEXIDevice&) = delete;
+/* Immediate: up to four bytes, the first the highest */
+void exi_device_imm_write(exi_device_t *device, u32 data, u32 size);
+u32 exi_device_imm_read(exi_device_t *device, u32 size);
+void exi_device_imm_read_write(exi_device_t *device, u32 *data, u32 size);
 
-  // These branch to the device this is.
+void exi_device_dma_write(exi_device_t *device, u32 address, u32 size);
+void exi_device_dma_read(exi_device_t *device, u32 address, u32 size);
 
-  // Immediate copy functions
-  void ImmWrite(u32 data, u32 size);
-  u32 ImmRead(u32 size);
-  void ImmReadWrite(u32& data, u32 size);
+/* Whether the device itself says when a transfer is complete */
+bool exi_device_delays_completion(const exi_device_t *device);
+bool exi_device_is_present(const exi_device_t *device);
+void exi_device_set_cs(exi_device_t *device, u32 cs);
+void exi_device_do_state(exi_device_t *device, struct pointer_wrap *p);
+/* Whether it raises an interrupt */
+bool exi_device_is_interrupt_set(exi_device_t *device);
 
-  // DMA copy functions
-  void DMAWrite(u32 address, u32 size);
-  void DMARead(u32 address, u32 size);
+RETRO_END_DECLS
 
-  bool UseDelayedTransferCompletion() const;
-  bool IsPresent() const;
-  void SetCS(int cs);
-  void DoState(PointerWrap& p);
-
-  // Is generating interrupt ?
-  bool IsInterruptSet();
-
-  const EXIDeviceClass device_class;
-
-  // For savestates. storing it here seemed cleaner than requiring each implementation to report its
-  // type. I know this class is set up like an interface, but no code requires it to be strictly
-  // such.
-  EXIDeviceType m_device_type = EXIDeviceType::None;
-
-protected:
-  // What a device that has no call of its own does; the copies go a byte at a time
-  void ImmWriteDefault(u32 data, u32 size);
-  u32 ImmReadDefault(u32 size);
-  void ImmReadWriteDefault(u32&, u32) {}
-  void DMAWriteDefault(u32 address, u32 size);
-  void DMAReadDefault(u32 address, u32 size);
-  bool UseDelayedTransferCompletionDefault() const { return false; }
-  bool IsPresentDefault() const { return false; }
-  void SetCSDefault(int) {}
-  void DoStateDefault(PointerWrap&) {}
-  bool IsInterruptSetDefault() { return false; }
-  void TransferByteDefault(u8&) {}
-
-  Core::System& m_system;
-
-private:
-  // Byte transfer function for this device
-  void TransferByte(u8& byte);
-};
-
-// Made with new; freed with EXIDevice_Destroy as the device it is
-IEXIDevice* EXIDevice_Create(Core::System& system, EXIDeviceType device_type, int channel_num,
-                             const Memcard::HeaderData& memcard_header_data);
-void EXIDevice_Destroy(IEXIDevice* device);
-}  // namespace ExpansionInterface
+#endif

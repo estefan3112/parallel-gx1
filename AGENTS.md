@@ -248,7 +248,7 @@ reason a reader can see.
 
 - **A handheld ROM loaded on its own** (`.gba`, `.gbc`, `.gb`) boots the
   Game Boy Player from its startup disc,
-  `system/dolphin-emu/GBPlayer.<disc image>`, the ROM in it. Without the
+  `system/parallel-gx1/GBPlayer.<disc image>`, the ROM in it. Without the
   disc it runs on mGBA alone (`DolphinLibretro/GBPlayerHLE.c`): no
   GameCube, no hardware context, each `retro_run` one handheld frame in
   XRGB8888 at mGBA's own rate, the game told a Game Boy Player is there
@@ -429,6 +429,22 @@ delivery summary, not in the commit message.
   and reads both colours back (`--probe`); it must print PASS. Run it with
   the gate for any change to XFB copies, the texture cache or the
   presenter.
+  `Tools/stutter/fpurc.sh <core>` builds `fpurc.c`'s program (floating
+  point and paired single instructions with the record bit set, each the
+  last use of its result in its block, then fctiw and fctiwz of NaNs and
+  ordinary values from doubles and singles), runs it on the recompiler
+  and on the interpreter and compares the CR, FPRs and conversions each
+  saved (`--ram`); it must print PASS. Run it for any change to a
+  recompiler's register cache, its interpreter fallback, its float to
+  integer conversions or the AArch64 emitter's vector immediates, on each
+  recompiler: an AArch64 core runs under an emulator with `CC` and `RUN`
+  set as the script says.
+  `Tools/stutter/memcard.sh <core>` runs `memcard.c`'s program, which
+  reads and writes the memory card in slot A, over several sessions with
+  states saved and loaded between and while the slot is empty, and checks
+  the card's serial number, its contents and its file; it must print PASS.
+  Run it for any change to the memory cards, the EXI channels' savestates
+  or where the core keeps its files.
 
 ### Measuring honestly
 

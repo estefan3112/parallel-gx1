@@ -9,10 +9,8 @@
 #include <string_view>
 #include <type_traits>
 
-#include "Common/BitField.h"
 #include "Common/CommonTypes.h"
 #include "Common/StringUtil.h"
-#include "Common/TypeUtils.h"
 
 #include "VideoCommon/AbstractShader.h"
 #include "VideoCommon/ShaderBuild.h"
@@ -60,8 +58,8 @@ public:
  * Unless performance is not an issue, uid_data should be tightly packed to reduce memory footprint.
  * Shader generators will write to specific uid_data fields; ShaderUid methods will only read raw
  * u32 values from a union.
- * NOTE: Because LinearDiskCache reads and writes the storage associated with a ShaderUid instance,
- * ShaderUid must be trivially copyable.
+ * NOTE: Because the disk cache (Common/DiskCache.h) reads and writes the storage associated with a
+ * ShaderUid instance, ShaderUid must be trivially copyable.
  */
 template <class uid_data>
 class ShaderUid : public ShaderGeneratorInterface
@@ -156,38 +154,43 @@ union ShaderHostConfig
 {
   u32 bits;
 
-  BitField<0, 1, bool, u32> msaa;
-  BitField<1, 1, bool, u32> ssaa;
-  BitField<2, 1, bool, u32> stereo;
-  BitField<3, 1, bool, u32> wireframe;
-  BitField<4, 1, bool, u32> per_pixel_lighting;
-  BitField<5, 1, bool, u32> vertex_rounding;
-  BitField<6, 1, bool, u32> fast_depth_calc;
-  BitField<7, 1, bool, u32> bounding_box;
-  BitField<8, 1, bool, u32> backend_dual_source_blend;
-  BitField<9, 1, bool, u32> backend_geometry_shaders;
-  BitField<10, 1, bool, u32> backend_early_z;
-  BitField<11, 1, bool, u32> backend_bbox;
-  BitField<12, 1, bool, u32> backend_gs_instancing;
-  BitField<13, 1, bool, u32> backend_clip_control;
-  BitField<14, 1, bool, u32> backend_ssaa;
-  BitField<15, 1, bool, u32> backend_atomics;
-  BitField<16, 1, bool, u32> backend_depth_clamp;
-  BitField<17, 1, bool, u32> backend_reversed_depth_range;
-  BitField<18, 1, bool, u32> backend_bitfield;
-  BitField<19, 1, bool, u32> backend_dynamic_sampler_indexing;
-  BitField<20, 1, bool, u32> backend_shader_framebuffer_fetch;
-  BitField<21, 1, bool, u32> backend_logic_op;
-  BitField<22, 1, bool, u32> backend_palette_conversion;
-  BitField<23, 1, bool, u32> enable_validation_layer;
-  BitField<24, 1, bool, u32> manual_texture_sampling;
-  BitField<25, 1, bool, u32> manual_texture_sampling_custom_texture_sizes;
-  BitField<26, 1, bool, u32> backend_sampler_lod_bias;
-  BitField<27, 1, bool, u32> backend_dynamic_vertex_loader;
-  BitField<28, 1, bool, u32> backend_vs_point_line_expand;
-  BitField<29, 1, bool, u32> backend_gl_layer_in_fs;
-  // more pixels drawn than the console has
-  BitField<30, 1, bool, u32> above_native;
+  struct
+  {
+    u32 msaa : 1;
+    u32 ssaa : 1;
+    u32 stereo : 1;
+    u32 wireframe : 1;
+    u32 per_pixel_lighting : 1;
+    u32 vertex_rounding : 1;
+    u32 fast_depth_calc : 1;
+    u32 bounding_box : 1;
+    u32 backend_dual_source_blend : 1;
+    u32 backend_geometry_shaders : 1;
+    u32 backend_early_z : 1;
+    u32 backend_bbox : 1;
+    u32 backend_gs_instancing : 1;
+    u32 backend_clip_control : 1;
+    u32 backend_ssaa : 1;
+    u32 backend_atomics : 1;
+    u32 backend_depth_clamp : 1;
+    u32 backend_reversed_depth_range : 1;
+    u32 backend_bitfield : 1;
+    u32 backend_dynamic_sampler_indexing : 1;
+    u32 backend_shader_framebuffer_fetch : 1;
+    u32 backend_logic_op : 1;
+    u32 backend_palette_conversion : 1;
+    u32 enable_validation_layer : 1;
+    u32 manual_texture_sampling : 1;
+    u32 manual_texture_sampling_custom_texture_sizes : 1;
+    u32 backend_sampler_lod_bias : 1;
+    u32 backend_dynamic_vertex_loader : 1;
+    u32 backend_vs_point_line_expand : 1;
+    u32 backend_gl_layer_in_fs : 1;
+    // more pixels drawn than the console has
+    u32 above_native : 1;
+    // drawn for the frontend's temporal upscaler: motion vectors beside the colour (Upscaler.h)
+    u32 motion_vectors : 1;
+  };
 
   static ShaderHostConfig GetCurrent();
 };
@@ -217,6 +220,9 @@ struct vs_output_layout
   u32 n;
   u32 texgens;
   int pos, colors_0, colors_1, clipDist0, clipDist1, tex0, clipPos, Normal, WorldPos;
+  /* with motion vectors: this frame's and the frame before's positions, in clip space with x
+   * and y in pixels of the viewport (y down) */
+  int mvCur, mvPrev;
 };
 void BuildVSOutputLayout(const struct shader_build* sb, u32 texgens,
                          const ShaderHostConfig& host_config, unsigned quals,
@@ -235,6 +241,14 @@ unsigned BuildInterpolationQuals(bool msaa, bool ssaa);
 void BuildAssignVSOutputMembers(const struct shader_build* sb, const struct vs_output_layout* layout,
                                 const struct sb_place* a, const struct sb_place* b,
                                 const ShaderHostConfig& host_config);
+/* The motion vector block (MVBlock), the vertex stage's with motion vectors: mv_scale (xy: half
+ * the viewport in pixels, y negated; zw: the jitter in clip space) and mv_prev, the frame before's
+ * projection (rows 0-3), position matrix rows (4-6) and, with matrix indices, XF's 64 position
+ * matrix rows (7-70): rows of them. Vulkan binding 4 of set 0, Direct3D register b5. mv[0] is
+ * mv_scale, mv[1] mv_prev. */
+#define MV_BLOCK_SHORT_ROWS 7
+#define MV_BLOCK_ROWS (MV_BLOCK_SHORT_ROWS + 64)
+void BuildMotionVectorBlock(const struct shader_build* sb, u32 rows, struct rslc_var** mv);
 /* struct Light, as s_lighting_struct declares it */
 const struct rslc_type* BuildLightStruct(const struct shader_build* sb);
 /* The GSBlock's members (cstereo, clinept, ctexoffset, vs_expand): their types and names at
@@ -317,16 +331,6 @@ void BuildBitfieldExtractHeader(const struct shader_build* sb, const ShaderHostC
 /* bitfieldExtract(int(src) or uint(src), start, bits) */
 uint32_t sb_bitfield_extract(const struct shader_build* sb, const struct sb_bitfield* bf,
                              bool is_signed, uint32_t src, u32 start, u32 bits);
-/* bitfieldExtract of a BitField member */
-template <auto ptr_to_bitfield_member>
-uint32_t BuildBitfieldExtract(const struct shader_build* sb, const struct sb_bitfield* bf,
-                              uint32_t src)
-{
-  using BitFieldT = Common::MemberType<ptr_to_bitfield_member>;
-  return sb_bitfield_extract(sb, bf, BitFieldT::IsSigned(), src,
-                             static_cast<u32>(BitFieldT::StartBit()),
-                             static_cast<u32>(BitFieldT::NumBits()));
-}
 
 // Constant variable names
 #define I_COLORS "color"

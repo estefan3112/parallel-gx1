@@ -12,7 +12,7 @@
 
 #include "Common/CommonTypes.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace Core
 {
@@ -33,7 +33,7 @@ typedef struct gp_fifo
 void gp_fifo_construct(gp_fifo_t* gp, Core::System* system);
 
 void gp_fifo_init(gp_fifo_t* gp);
-void gp_fifo_do_state(gp_fifo_t* gp, PointerWrap& p);
+void gp_fifo_do_state(gp_fifo_t* gp, struct pointer_wrap* p);
 
 void gp_fifo_reset_gather_pipe(gp_fifo_t* gp);
 /* What has gathered goes into the FIFO, in whole blocks */

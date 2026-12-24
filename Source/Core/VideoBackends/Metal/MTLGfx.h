@@ -3,10 +3,15 @@
 
 #pragma once
 
+#include <cstring>
+#include <string>
+#include <string_view>
+
 #include <Metal/Metal.h>
 #include <QuartzCore/QuartzCore.h>
 
 #include "VideoCommon/AbstractGfx.h"
+#include "VideoCommon/GfxRect.h"
 
 #include "VideoBackends/Metal/MRCHelpers.h"
 
@@ -50,7 +55,7 @@ public:
   void WaitForGPUIdle() override;
   void OnConfigChanged(u32 bits) override;
 
-  void ClearRegion(const MathUtil::Rectangle<int>& target_rc, bool color_enable, bool alpha_enable,
+  void ClearRegion(const struct gfx_rect& target_rc, bool color_enable, bool alpha_enable,
                    bool z_enable, u32 color, u32 z) override;
 
   void SetPipeline(const AbstractPipeline* pipeline) override;
@@ -58,7 +63,7 @@ public:
   void SetAndDiscardFramebuffer(AbstractFramebuffer* framebuffer) override;
   void SetAndClearFramebuffer(AbstractFramebuffer* framebuffer, const ClearColor& color_value = {},
                               float depth_value = 0.0f) override;
-  void SetScissorRect(const MathUtil::Rectangle<int>& rc) override;
+  void SetScissorRect(const struct gfx_rect& rc) override;
   void SetTexture(u32 index, const AbstractTexture* texture) override;
   void SetSamplerState(u32 index, const SamplerState& state) override;
   void SetComputeImageTexture(u32 index, AbstractTexture* texture, bool read, bool write) override;

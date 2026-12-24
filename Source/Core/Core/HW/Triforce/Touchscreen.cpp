@@ -50,7 +50,7 @@ void Touchscreen::Update()
   // We currently feed the touch screen from c-stick and right-trigger just to make it usable.
   // TODO: Expose it in a better way.
 
-  const auto pad_status = Pad::GetStatus(0);
+  const auto pad_status = pad_get_status(0);
 
   // For reference, the game does something like this to scale the values from 0-4095.
   // Note the offsets of 4.
@@ -60,8 +60,8 @@ void Touchscreen::Update()
   // y = s32(480.f - (0.1171875f * y)) + 4;
 
   SmartSetDataPacket packet{
-      .x = Common::ExpandValue(u16(pad_status.substickX), 4),
-      .y = Common::ExpandValue(u16(pad_status.substickY), 4),
+      .x = common_expand_u16(pad_status.substickX, 4),
+      .y = common_expand_u16(pad_status.substickY, 4),
       .pressure = pad_status.triggerRight,
   };
 

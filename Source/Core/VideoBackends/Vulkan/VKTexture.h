@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstring>
 #include <string>
 #include <string_view>
 
@@ -12,6 +13,7 @@
 #include "VideoCommon/AbstractFramebuffer.h"
 #include "VideoCommon/AbstractStagingTexture.h"
 #include "VideoCommon/AbstractTexture.h"
+#include "VideoCommon/GfxRect.h"
 
 namespace Vulkan
 {
@@ -42,12 +44,11 @@ public:
   static VkImageAspectFlags GetImageAspectForFormat(AbstractTextureFormat format);
   static VkImageAspectFlags GetImageViewAspectForFormat(AbstractTextureFormat format);
 
-  void CopyRectangleFromTexture(const AbstractTexture* src,
-                                const MathUtil::Rectangle<int>& src_rect, u32 src_layer,
-                                u32 src_level, const MathUtil::Rectangle<int>& dst_rect,
+  void CopyRectangleFromTexture(const AbstractTexture* src, const struct gfx_rect& src_rect,
+                                u32 src_layer, u32 src_level, const struct gfx_rect& dst_rect,
                                 u32 dst_layer, u32 dst_level);
-  void ResolveFromTexture(const AbstractTexture* src, const MathUtil::Rectangle<int>& rect,
-                          u32 layer, u32 level);
+  void ResolveFromTexture(const AbstractTexture* src, const struct gfx_rect& rect, u32 layer,
+                          u32 level);
   void Load(u32 level, u32 width, u32 height, u32 row_length, const u8* buffer, size_t buffer_size,
             u32 layer);
   u8* LendLoad(u32 level, u32 width, u32 height, u32 row_length, size_t size, u32 layer);
@@ -104,12 +105,10 @@ public:
 
   ~VKStagingTexture();
 
-  void CopyFromTexture(const AbstractTexture* src, const MathUtil::Rectangle<int>& src_rect,
-                       u32 src_layer, u32 src_level,
-                       const MathUtil::Rectangle<int>& dst_rect);
-  void CopyToTexture(const MathUtil::Rectangle<int>& src_rect, AbstractTexture* dst,
-                     const MathUtil::Rectangle<int>& dst_rect, u32 dst_layer,
-                     u32 dst_level);
+  void CopyFromTexture(const AbstractTexture* src, const struct gfx_rect& src_rect, u32 src_layer,
+                       u32 src_level, const struct gfx_rect& dst_rect);
+  void CopyToTexture(const struct gfx_rect& src_rect, AbstractTexture* dst,
+                     const struct gfx_rect& dst_rect, u32 dst_layer, u32 dst_level);
 
   bool Map();
   void Unmap();
@@ -122,9 +121,8 @@ public:
                                    vk_heap_alloc_t* alloc);
 
 private:
-  void CopyFromTextureToLinearImage(const VKTexture* src_tex,
-                                    const MathUtil::Rectangle<int>& src_rect, u32 src_layer,
-                                    u32 src_level, const MathUtil::Rectangle<int>& dst_rect);
+  void CopyFromTextureToLinearImage(const VKTexture* src_tex, const struct gfx_rect& src_rect,
+                                    u32 src_layer, u32 src_level, const struct gfx_rect& dst_rect);
 
   StagingBuffer m_staging_buffer;
   VkImage m_linear_image = VK_NULL_HANDLE;
@@ -155,8 +153,9 @@ public:
 
   void SetAndClear(const VkRect2D& rect, const VkClearValue& color_value,
                    const VkClearValue& depth_value);
-  static VKFramebuffer*
-  Create(VKTexture* color_attachments, VKTexture* depth_attachment);
+  // mv_attachment: the temporal upscaler's motion vectors, a second colour target (RG16F)
+  static VKFramebuffer* Create(VKTexture* color_attachments, VKTexture* depth_attachment,
+                               VKTexture* mv_attachment = nullptr);
 
 protected:
   VkFramebuffer m_fb;

@@ -8,19 +8,16 @@
 
 #include "Common/CommonTypes.h"
 #include "Core/MachineContext.h"
+#include "Core/PowerPC/CPUCoreBase.h"
 
 typedef struct cpu_core cpu_core_t;
-class PointerWrap;
+struct pointer_wrap;
 class JitBase;
 
 namespace Core
 {
 class System;
 }  // namespace Core
-namespace PowerPC
-{
-enum class CPUCore;
-}
 
 /* Which JIT the CPU runs with, if any, and what the rest of the core asks of it */
 typedef struct jit_interface
@@ -32,9 +29,9 @@ typedef struct jit_interface
 void jiti_construct(jit_interface_t* jiti, Core::System* system);
 void jiti_destroy(jit_interface_t* jiti);
 
-void jiti_do_state(jit_interface_t* jiti, PointerWrap& p);
+void jiti_do_state(jit_interface_t* jiti, struct pointer_wrap* p);
 
-cpu_core_t* jiti_init_core(jit_interface_t* jiti, PowerPC::CPUCore core);
+cpu_core_t* jiti_init_core(jit_interface_t* jiti, enum cpu_core_kind core);
 cpu_core_t* jiti_core(const jit_interface_t* jiti);
 
 #ifdef _ARCH_32
@@ -50,7 +47,6 @@ void jiti_update_membase(jit_interface_t* jiti);
 
 /* Memory utilities */
 bool jiti_handle_fault(jit_interface_t* jiti, uintptr_t access_address, SContext* ctx);
-bool jiti_handle_stack_fault(jit_interface_t* jiti);
 void jiti_restore_fastmem_accesses(jit_interface_t* jiti);
 
 /* Clearing the code cache */

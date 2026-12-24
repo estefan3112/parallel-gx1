@@ -1,7 +1,7 @@
 // Copyright 2017 Dolphin Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#include "Core/IOS/MIOS.h"
+#include "Core/IOS/IosKernel.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -13,7 +13,6 @@
 #include "Common/Logging/Log.h"
 
 #include "Core/Config/MainSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/DSPEmulator.h"
 #include "Core/HLE/HLE.h"
@@ -26,9 +25,8 @@
 #include "Core/PowerPC/PPCSymbolDB.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 
-namespace IOS::HLE::MIOS
-{
 static void ReinitHardware(Core::System& system)
 {
   system.SetIsWii(false);
@@ -45,19 +43,20 @@ static void ReinitHardware(Core::System& system)
   Wiimote::ResetAllWiimotes();
   // Note: this is specific to Dolphin and is required because we initialised it in Wii mode.
   dsp_interface_t* const dsp = &system.GetDSP();
-  dspi_reinit(dsp, Config::Get(Config::MAIN_DSP_HLE));
-  dsp_emu_initialize(dsp->dsp_emulator, system.IsWii(), Config::Get(Config::MAIN_DSP_THREAD));
+  dspi_reinit(dsp, config_get_bool(&MAIN_DSP_HLE));
+  dsp_emu_initialize(dsp->dsp_emulator, system.IsWii(), config_get_bool(&MAIN_DSP_THREAD));
 
   st_change_ppc_clock(&system.GetSystemTimers(), ST_MODE_GC);
 }
 
 constexpr u32 ADDRESS_INIT_SEMAPHORE = 0x30f8;
 
-bool Load(Core::System& system)
+void ios_load_mios(core_system_t* system_)
 {
+  Core::System& system = *system_;
   auto& memory = system.GetMemory();
 
-  ASSERT(Core::IsCPUThread());
+  ASSERT(core_is_cpu_thread());
 
   mem_write_u32(&memory, 0x00000000, ADDRESS_INIT_SEMAPHORE);
   mem_write_u32(&memory, 0x09142001, 0x3180);
@@ -105,7 +104,5 @@ bool Load(Core::System& system)
   NOTICE_LOG(IOS, "IPL ready.");
   system.SetIsMIOS(true);
   dvdi_update_running_game_metadata(&system.GetDVDInterface(), NULL);
-  SConfig::OnTitleDirectlyBooted();
-  return true;
+  Core::OnTitleDirectlyBooted(system);
 }
-}  // namespace IOS::HLE::MIOS

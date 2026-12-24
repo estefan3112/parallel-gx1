@@ -12,7 +12,7 @@
 #include "Common/CommonTypes.h"
 #include "Core/IOS/Device.h"
 #include "Core/IOS/ES/Formats.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 
 namespace IOS::HLE
 {
@@ -39,12 +39,12 @@ private:
   size_t m_capacity = 0;
 };
 
-class WFSIDevice : public EmulationDevice
+class WFSIDevice : public Device
 {
 public:
-  WFSIDevice(EmulationKernel& ios, const char* device_name);
+  WFSIDevice(ios_kernel_t* ios, const char* device_name);
 
-  IPCReply IOCtl(const IOCtlRequest& request) override;
+  IPCReply IOCtl(const IOCtlRequest& request);
 
 private:
   u32 GetTmd(u16 group_id, u32 title_id, u64 subtitle_id, u32 address, u32* size) const;

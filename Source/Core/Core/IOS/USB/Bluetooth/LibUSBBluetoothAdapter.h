@@ -3,12 +3,12 @@
 
 #pragma once
 
+#include <cstddef>
+#include <cstring>
 #include <string>
 
-#include "Common/Buffer.h"
-
 #include "Core/IOS/USB/Bluetooth/hci.h"
-#include "Core/LibusbUtils.h"
+#include "Core/IOS/USB/UsbLibrary.h"
 
 #include <queues/mpsc_stack.h>
 #include <queues/retro_deque.h>
@@ -17,6 +17,7 @@
 #include <rthreads/retro_eventcount.h>
 
 struct libusb_device_handle;
+struct libusb_device;
 struct libusb_device_descriptor;
 struct libusb_transfer;
 
@@ -39,8 +40,6 @@ struct HCICommandPayload
 class LibUSBBluetoothAdapter
 {
 public:
-  using BufferType = Common::UniqueBuffer<u8>;
-
   static bool IsConfiguredBluetoothDevice(u16 vid, u16 pid);
   static bool IsBluetoothDevice(const libusb_device_descriptor& descriptor);
   static bool HasConfiguredBluetoothDevice();
@@ -50,9 +49,11 @@ public:
   LibUSBBluetoothAdapter();
   ~LibUSBBluetoothAdapter();
 
-  // Return a packet at the front of the queue, or an empty buffer when nothing is queued.
-  // ReceiveHCIEvent is expected to be called regularly to do some internal processing.
-  [[nodiscard]] BufferType ReceiveHCIEvent();
+  // The HCI event at the front of the queue, read in place and changeable there; nullptr when
+  // nothing is queued. ReleaseHCIEvent lets it go. ReceiveHCIEvent is expected to be called
+  // regularly to do some internal processing.
+  [[nodiscard]] u8* ReceiveHCIEvent(std::size_t* size);
+  void ReleaseHCIEvent();
 
   // The ACL packet at the front of the queue, read in place; nullptr when nothing is queued.
   // PopACLData releases it.
@@ -73,6 +74,10 @@ public:
 
   bool IsWiiBTModule() const;
 
+  // For the LibUSB callbacks. Invoked from the LibUSB context thread.
+  void HandleOutputTransfer(libusb_transfer*);
+  void HandleInputTransfer(libusb_transfer*);
+
 private:
   // Bytes each input ring holds; inputs are dropped when it is full.
   static constexpr std::size_t INPUT_RING_SIZE = 64 * 1024;
@@ -82,7 +87,7 @@ private:
   std::string m_last_open_error;
 
   // Notified when a transfer is freed or an input transfer completes. Callbacks on the libusb
-  // event thread notify this until that thread is joined, which happens when m_context goes, so
+  // event thread notify this until that thread is joined, which happens when m_library closes, so
   // it is declared first to be released last.
   struct AdapterEvent
   {
@@ -91,7 +96,7 @@ private:
     retro_eventcount_t ec;
   } m_adapter_event;
 
-  LibusbUtils::Context m_context;
+  usb_library_t m_library{};
   libusb_device_handle* m_handle = nullptr;
 
   retro_atomic_int_t m_run_input_transfers;
@@ -119,6 +124,9 @@ private:
   // A packet split at the ring's end: its length and up to a whole transfer of payload
   static constexpr std::size_t ACL_BOUNCE_SIZE = sizeof(u16) + 1024;
   u8 m_acl_bounce[ACL_BOUNCE_SIZE];
+  // The HCI event lent by ReceiveHCIEvent, the same way
+  std::size_t m_hci_peeked = 0;
+  u8 m_hci_bounce[ACL_BOUNCE_SIZE];
 
   // All transfers are alloc'd and linked here until complete.
   FreeNode* m_live_transfers = nullptr;
@@ -166,10 +174,6 @@ private:
 
   // Start repetitive transfers to fill the hci-event and acl-data queues.
   void StartInputTransfers();
-
-  // LibUSB callbacks. Invoked from the LibUSB context thread.
-  void HandleOutputTransfer(libusb_transfer*);
-  void HandleInputTransfer(libusb_transfer*);
 
   // Error logging.
   void HandleTransferError(libusb_transfer*);

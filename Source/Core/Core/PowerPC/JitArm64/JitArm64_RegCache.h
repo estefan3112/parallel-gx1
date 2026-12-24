@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <memory>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "Common/Arm64Emitter.h"
@@ -19,11 +20,11 @@ class JitArm64;
 // Dedicated host registers
 
 // memory base register
-constexpr Arm64Gen::ARM64Reg MEM_REG = Arm64Gen::ARM64Reg::X28;
+constexpr ARM64Reg MEM_REG = ARM64_REG_X28;
 // ppcState pointer
-constexpr Arm64Gen::ARM64Reg PPC_REG = Arm64Gen::ARM64Reg::X29;
+constexpr ARM64Reg PPC_REG = ARM64_REG_X29;
 // PC register when calling the dispatcher
-constexpr Arm64Gen::ARM64Reg DISPATCHER_PC = Arm64Gen::ARM64Reg::W26;
+constexpr ARM64Reg DISPATCHER_PC = ARM64_REG_W26;
 
 #ifdef __GNUC__
 #define PPCSTATE_OFF(elem)                                                                         \
@@ -90,8 +91,8 @@ public:
   OpArg() = default;
 
   RegType GetFPRType() const { return m_fpr_type; }
-  Arm64Gen::ARM64Reg GetReg() const { return m_reg; }
-  void Load(Arm64Gen::ARM64Reg reg, RegType format = RegType::Register)
+  ARM64Reg GetReg() const { return m_reg; }
+  void Load(ARM64Reg reg, RegType format = RegType::Register)
   {
     m_reg = reg;
     m_fpr_type = format;
@@ -100,7 +101,7 @@ public:
   void Discard()
   {
     // Invalidate any previous information
-    m_reg = Arm64Gen::ARM64Reg::INVALID_REG;
+    m_reg = ARM64_REG_INVALID_REG;
     m_fpr_type = RegType::Register;
     m_in_ppc_state = false;
     m_in_host_register = false;
@@ -111,7 +112,7 @@ public:
   void Flush()
   {
     // Invalidate any previous information
-    m_reg = Arm64Gen::ARM64Reg::INVALID_REG;
+    m_reg = ARM64_REG_INVALID_REG;
     m_fpr_type = RegType::Register;
     m_in_ppc_state = true;
     m_in_host_register = false;
@@ -128,7 +129,7 @@ public:
   bool IsInHostRegister() const { return m_in_host_register; }
 
 private:
-  Arm64Gen::ARM64Reg m_reg = Arm64Gen::ARM64Reg::INVALID_REG;  // host register we are in
+  ARM64Reg m_reg = ARM64_REG_INVALID_REG;                      // host register we are in
   RegType m_fpr_type = RegType::Register;                      // for FPRs only
 
   u32 m_last_used = 0;
@@ -141,15 +142,15 @@ class HostReg
 {
 public:
   HostReg() = default;
-  HostReg(Arm64Gen::ARM64Reg reg) : m_reg(reg) {}
+  HostReg(ARM64Reg reg) : m_reg(reg) {}
 
   bool IsLocked() const { return m_locked; }
   void Lock() { m_locked = true; }
   void Unlock() { m_locked = false; }
-  Arm64Gen::ARM64Reg GetReg() const { return m_reg; }
+  ARM64Reg GetReg() const { return m_reg; }
 
 private:
-  Arm64Gen::ARM64Reg m_reg = Arm64Gen::ARM64Reg::INVALID_REG;
+  ARM64Reg m_reg = ARM64_REG_INVALID_REG;
   bool m_locked = false;
 };
 
@@ -170,19 +171,18 @@ public:
 
   // the GPR cache's; the FPR cache has nothing to do
   void Start(PPCAnalyst::BlockRegStats& stats);
-  void DiscardRegisters(BitSet32 regs);
-  void ResetRegisters(BitSet32 regs);
+  void DiscardRegisters(u32 regs);
+  void ResetRegisters(u32 regs);
   // Flushes the register cache in different ways depending on the mode.
   // A temporary register must be supplied when flushing GPRs with FlushMode::MaintainState,
-  // but in other cases it can be set to ARM64Reg::INVALID_REG when convenient for the caller.
-  void Flush(FlushMode mode, Arm64Gen::ARM64Reg tmp_reg,
-             IgnoreDiscardedRegisters ignore_discarded_registers);
+  // but in other cases it can be set to ARM64_REG_INVALID_REG when convenient for the caller.
+  void Flush(FlushMode mode, ARM64Reg tmp_reg, IgnoreDiscardedRegisters ignore_discarded_registers);
 
-  BitSet32 GetCallerSavedUsed() const;
+  u32 GetCallerSavedUsed() const;
 
   // Returns a temporary register for use
   // Requires unlocking after done
-  Arm64Gen::ARM64Reg GetReg();
+  ARM64Reg GetReg();
 
   class ScopedARM64Reg
   {
@@ -190,12 +190,12 @@ public:
     inline ScopedARM64Reg() = default;
     ScopedARM64Reg(const ScopedARM64Reg&) = delete;
     explicit inline ScopedARM64Reg(Arm64RegCache& cache) : m_reg(cache.GetReg()), m_gpr(&cache) {}
-    inline ScopedARM64Reg(Arm64Gen::ARM64Reg reg) : m_reg(reg) {}
+    inline ScopedARM64Reg(ARM64Reg reg) : m_reg(reg) {}
     inline ScopedARM64Reg(ScopedARM64Reg&& scoped_reg) { *this = std::move(scoped_reg); }
     inline ~ScopedARM64Reg() { Unlock(); }
 
     inline ScopedARM64Reg& operator=(const ScopedARM64Reg&) = delete;
-    inline ScopedARM64Reg& operator=(Arm64Gen::ARM64Reg reg)
+    inline ScopedARM64Reg& operator=(ARM64Reg reg)
     {
       Unlock();
       m_reg = reg;
@@ -210,8 +210,8 @@ public:
       return *this;
     }
 
-    inline Arm64Gen::ARM64Reg GetReg() const { return m_reg; }
-    inline operator Arm64Gen::ARM64Reg() const { return GetReg(); }
+    inline ARM64Reg GetReg() const { return m_reg; }
+    inline operator ARM64Reg() const { return GetReg(); }
     inline void Unlock()
     {
       // Only unlock the register if GPR is set.
@@ -225,11 +225,11 @@ public:
   private:
     inline void Invalidate()
     {
-      m_reg = Arm64Gen::ARM64Reg::INVALID_REG;
+      m_reg = ARM64_REG_INVALID_REG;
       m_gpr = nullptr;
     }
 
-    Arm64Gen::ARM64Reg m_reg = Arm64Gen::ARM64Reg::INVALID_REG;
+    ARM64Reg m_reg = ARM64_REG_INVALID_REG;
     Arm64RegCache* m_gpr = nullptr;
   };
 
@@ -237,15 +237,14 @@ public:
   // Unlocking is implicitly handled through RAII
   inline ScopedARM64Reg GetScopedReg() { return ScopedARM64Reg(*this); }
 
-  void UpdateLastUsed(BitSet32 regs_used);
+  void UpdateLastUsed(u32 regs_used);
 
   // Get available host registers
   u32 GetUnlockedRegisterCount() const;
 
   // Locks a register so a cache cannot use it
   // Useful for function calls
-  template <typename T = Arm64Gen::ARM64Reg, typename... Args>
-  void Lock(Args... args)
+  template <typename T = ARM64Reg, typename... Args> void Lock(Args... args)
   {
     for (T reg : {args...})
     {
@@ -256,8 +255,7 @@ public:
 
   // Unlocks a locked register
   // Unlocks registers locked with both GetReg and LockRegister
-  template <typename T = Arm64Gen::ARM64Reg, typename... Args>
-  void Unlock(Args... args)
+  template <typename T = ARM64Reg, typename... Args> void Unlock(Args... args)
   {
     for (T reg : {args...})
     {
@@ -267,7 +265,6 @@ public:
   }
 
 protected:
-  ~Arm64RegCache() { delete m_float_emit; }
 
   // Get the order of the host registers
   void GetAllocationOrder();
@@ -277,18 +274,17 @@ protected:
 
   // Lock a register
   // The entry of host_reg, null when the cache does not hand it out
-  HostReg* FindHostReg(Arm64Gen::ARM64Reg host_reg);
-  void LockRegister(Arm64Gen::ARM64Reg host_reg);
+  HostReg* FindHostReg(ARM64Reg host_reg);
+  void LockRegister(ARM64Reg host_reg);
 
   // Unlock a register
-  void UnlockRegister(Arm64Gen::ARM64Reg host_reg);
+  void UnlockRegister(ARM64Reg host_reg);
 
   // Flushes a guest register by host provided
-  void FlushByHost(Arm64Gen::ARM64Reg host_reg,
-                   Arm64Gen::ARM64Reg tmp_reg = Arm64Gen::ARM64Reg::INVALID_REG);
+  void FlushByHost(ARM64Reg host_reg, ARM64Reg tmp_reg = ARM64_REG_INVALID_REG);
 
   void DiscardRegister(size_t preg);
-  void FlushRegister(size_t preg, FlushMode mode, Arm64Gen::ARM64Reg tmp_reg);
+  void FlushRegister(size_t preg, FlushMode mode, ARM64Reg tmp_reg);
 
   void IncrementAllUsed()
   {
@@ -302,11 +298,10 @@ protected:
   const bool m_is_fpr;
 
   // Code emitter
-  Arm64Gen::ARM64XEmitter* m_emit = nullptr;
+  arm64_emitter_t* m_emit = nullptr;
 
   // Float emitter
   // made by Init, deleted with the cache
-  Arm64Gen::ARM64FloatEmitter* m_float_emit = nullptr;
 
   // Host side registers that hold the host registers in order of use, the first
   // m_num_host_registers of them
@@ -332,16 +327,16 @@ public:
 
   // Flushes the register cache in different ways depending on the mode.
   // A temporary register must be supplied when flushing GPRs with FlushMode::MaintainState,
-  // but in other cases it can be set to ARM64Reg::INVALID_REG when convenient for the caller.
-  void Flush(FlushMode mode, Arm64Gen::ARM64Reg tmp_reg,
+  // but in other cases it can be set to ARM64_REG_INVALID_REG when convenient for the caller.
+  void Flush(FlushMode mode, ARM64Reg tmp_reg,
              IgnoreDiscardedRegisters ignore_discarded_registers = IgnoreDiscardedRegisters::No);
 
   // Returns a guest GPR inside of a host register.
   // Will dump an immediate to the host register as well.
-  Arm64Gen::ARM64Reg R(size_t preg) { return BindForRead(GUEST_GPR_OFFSET + preg); }
+  ARM64Reg R(size_t preg) { return BindForRead(GUEST_GPR_OFFSET + preg); }
 
   // Returns a guest CR inside of a host register.
-  Arm64Gen::ARM64Reg CR(size_t preg) { return BindForRead(GUEST_CR_OFFSET + preg); }
+  ARM64Reg CR(size_t preg) { return BindForRead(GUEST_CR_OFFSET + preg); }
 
   // Set a register to an immediate. Only valid for guest GPRs.
   void SetImmediate(size_t preg, u32 imm, bool dirty = true)
@@ -394,22 +389,20 @@ public:
     BindForWrite(GUEST_CR_OFFSET + preg, will_read, will_write);
   }
 
-  BitSet32 GetCallerSavedUsed() const;
+  u32 GetCallerSavedUsed() const;
 
-  BitSet32 GetDirtyGPRs() const;
+  u32 GetDirtyGPRs() const;
 
   void FlushRegisters(
-      BitSet32 regs, FlushMode flush_mode = FlushMode::Full,
-      Arm64Gen::ARM64Reg tmp_reg = Arm64Gen::ARM64Reg::INVALID_REG,
+      u32 regs, FlushMode flush_mode = FlushMode::Full, ARM64Reg tmp_reg = ARM64_REG_INVALID_REG,
       IgnoreDiscardedRegisters ignore_discarded_registers = IgnoreDiscardedRegisters::No);
 
   void FlushCRRegisters(
-      BitSet8 regs, FlushMode flush_mode = FlushMode::Full,
-      Arm64Gen::ARM64Reg tmp_reg = Arm64Gen::ARM64Reg::INVALID_REG,
+      u8 regs, FlushMode flush_mode = FlushMode::Full, ARM64Reg tmp_reg = ARM64_REG_INVALID_REG,
       IgnoreDiscardedRegisters ignore_discarded_registers = IgnoreDiscardedRegisters::No);
 
-  void DiscardCRRegisters(BitSet8 regs);
-  void ResetCRRegisters(BitSet8 regs);
+  void DiscardCRRegisters(u8 regs);
+  void ResetCRRegisters(u8 regs);
 
 protected:
   // Arm64RegCache calls these as the GPR or FPR cache it is
@@ -419,13 +412,12 @@ protected:
   void GetAllocationOrder();
 
   // Flushes a guest register by host provided
-  void FlushByHost(Arm64Gen::ARM64Reg host_reg,
-                   Arm64Gen::ARM64Reg tmp_reg = Arm64Gen::ARM64Reg::INVALID_REG);
+  void FlushByHost(ARM64Reg host_reg, ARM64Reg tmp_reg = ARM64_REG_INVALID_REG);
 
-  void FlushRegister(size_t index, FlushMode mode, Arm64Gen::ARM64Reg tmp_reg);
+  void FlushRegister(size_t index, FlushMode mode, ARM64Reg tmp_reg);
 
 private:
-  bool IsCallerSaved(Arm64Gen::ARM64Reg reg) const;
+  bool IsCallerSaved(ARM64Reg reg) const;
 
   struct GuestRegInfo
   {
@@ -452,7 +444,7 @@ private:
     return index >= GUEST_CR_OFFSET && index < GUEST_CR_OFFSET + GUEST_CR_COUNT;
   }
 
-  Arm64Gen::ARM64Reg BindForRead(size_t index);
+  ARM64Reg BindForRead(size_t index);
   void SetImmediateInternal(size_t index, u32 imm, bool dirty);
   void BindForWrite(size_t index, bool will_read, bool will_write = true);
 
@@ -468,24 +460,24 @@ public:
   Arm64FPRCache();
 
   // Flushes the register cache in different ways depending on the mode.
-  // The temporary register can be set to ARM64Reg::INVALID_REG when convenient for the caller.
-  void Flush(FlushMode mode, Arm64Gen::ARM64Reg tmp_reg,
+  // The temporary register can be set to ARM64_REG_INVALID_REG when convenient for the caller.
+  void Flush(FlushMode mode, ARM64Reg tmp_reg,
              IgnoreDiscardedRegisters ignore_discarded_registers = IgnoreDiscardedRegisters::No);
 
   // Returns a guest register inside of a host register
   // Will dump an immediate to the host register as well
-  Arm64Gen::ARM64Reg R(size_t preg, RegType format);
+  ARM64Reg R(size_t preg, RegType format);
 
-  Arm64Gen::ARM64Reg RW(size_t preg, RegType format, bool set_dirty = true);
+  ARM64Reg RW(size_t preg, RegType format, bool set_dirty = true);
 
-  BitSet32 GetCallerSavedUsed() const;
+  u32 GetCallerSavedUsed() const;
 
   bool IsSingle(size_t preg, bool lower_only = false) const;
 
   void FixSinglePrecision(size_t preg);
 
-  void FlushRegisters(BitSet32 regs, FlushMode flush_mode = FlushMode::Full,
-                      Arm64Gen::ARM64Reg tmp_reg = Arm64Gen::ARM64Reg::INVALID_REG);
+  void FlushRegisters(u32 regs, FlushMode flush_mode = FlushMode::Full,
+                      ARM64Reg tmp_reg = ARM64_REG_INVALID_REG);
 
 protected:
   // Arm64RegCache calls these as the GPR or FPR cache it is
@@ -495,12 +487,11 @@ protected:
   void GetAllocationOrder();
 
   // Flushes a guest register by host provided
-  void FlushByHost(Arm64Gen::ARM64Reg host_reg,
-                   Arm64Gen::ARM64Reg tmp_reg = Arm64Gen::ARM64Reg::INVALID_REG);
+  void FlushByHost(ARM64Reg host_reg, ARM64Reg tmp_reg = ARM64_REG_INVALID_REG);
 
-  void FlushRegister(size_t preg, FlushMode mode, Arm64Gen::ARM64Reg tmp_reg);
+  void FlushRegister(size_t preg, FlushMode mode, ARM64Reg tmp_reg);
 
 private:
-  bool IsCallerSaved(Arm64Gen::ARM64Reg reg) const;
-  bool IsTopHalfUsed(Arm64Gen::ARM64Reg reg) const;
+  bool IsCallerSaved(ARM64Reg reg) const;
+  bool IsTopHalfUsed(ARM64Reg reg) const;
 };

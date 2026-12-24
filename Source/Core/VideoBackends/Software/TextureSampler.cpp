@@ -73,7 +73,7 @@ void Sample(s32 s, s32 t, s32 lod, bool linear, u8 texmap, u8* sample)
   bool mipLinear = false;
 
 #if (ALLOW_MIPMAP)
-  auto texUnit = bpmem.tex.GetUnit(texmap);
+  const auto& texUnit = bpmem.tex.GetUnit(texmap);
   const TexMode0& tm0 = texUnit.texMode0;
 
   const s32 lodFract = lod & 0xf;
@@ -114,7 +114,7 @@ void Sample(s32 s, s32 t, s32 lod, bool linear, u8 texmap, u8* sample)
 
 void SampleMip(s32 s, s32 t, s32 mip, bool linear, u8 texmap, u8* sample)
 {
-  auto texUnit = bpmem.tex.GetUnit(texmap);
+  const auto& texUnit = bpmem.tex.GetUnit(texmap);
 
   const TexMode0& tm0 = texUnit.texMode0;
   const TexImage0& ti0 = texUnit.texImage0;

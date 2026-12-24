@@ -8,11 +8,11 @@
 #include <cstring>
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/FPURoundMode.h"
 #include "Common/FloatUtils.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/CPUThreadConfigCallback.h"
 #include "Core/Config/MainSettings.h"
@@ -27,6 +27,7 @@
 #include "Core/PowerPC/MMU.h"
 #include "Core/PowerPC/PPCSymbolDB.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 
 namespace PowerPC
 {
@@ -54,17 +55,6 @@ static void InvalidateCacheThreadSafe(Core::System& system, u64 userdata, s64 cy
 {
   ppc_icache_invalidate(&system.GetPPCState().iCache, system.GetMemory(), system.GetJitInterface(),
                         static_cast<u32>(userdata));
-}
-
-CPUCore DefaultCPUCore()
-{
-#ifdef _M_X86_64
-  return CPUCore::JIT64;
-#elif defined(_M_ARM_64)
-  return CPUCore::JITARM64;
-#else
-  return CPUCore::CachedInterpreter;
-#endif
 }
 
 void UpdatePerformanceMonitor(u32 cycles, u32 num_load_stores, u32 num_fp_inst,
@@ -144,7 +134,7 @@ void PowerPCState::UpdateFPRFSingle(float fvalue)
 void RoundingModeUpdated(PowerPCState& ppc_state)
 {
   // The rounding mode is separate for each thread, so this must run on the CPU thread
-  ASSERT(Core::IsCPUThread());
+  ASSERT(core_is_cpu_thread());
 
   common_fpu_set_simd_mode(ppc_state.fpscr.RN, ppc_state.fpscr.NI);
 }
@@ -158,8 +148,8 @@ void MMCRUpdated(PowerPCState& ppc_state)
 
 void RecalculateAllFeatureFlags(PowerPCState& ppc_state)
 {
-  static_assert(UReg_MSR{}.DR.StartBit() == 4);
-  static_assert(UReg_MSR{}.IR.StartBit() == 5);
+  static_assert(MSR_DR_SHIFT == 4);
+  static_assert(MSR_IR_SHIFT == 5);
   static_assert(FEATURE_FLAG_MSR_DR == 1 << 0);
   static_assert(FEATURE_FLAG_MSR_IR == 1 << 1);
 
@@ -173,7 +163,7 @@ void RecalculateAllFeatureFlags(PowerPCState& ppc_state)
 using namespace PowerPC;
 
 static void ppc_reset_registers(power_pc_t* ppc);
-static void ppc_initialize_cpu_core(power_pc_t* ppc, CPUCore cpu_core);
+static void ppc_initialize_cpu_core(power_pc_t* ppc, enum cpu_core_kind cpu_core);
 static void ppc_refresh_config(power_pc_t* ppc);
 static void ppc_apply_mode(power_pc_t* ppc);
 
@@ -196,7 +186,7 @@ void ppc_destroy(power_pc_t* ppc)
   symbol_db_deinit(&ppc->symbol_db);
 }
 
-void ppc_do_state(power_pc_t* ppc, PointerWrap& p)
+void ppc_do_state(power_pc_t* ppc, pointer_wrap_t* p)
 {
   // some of this code has been disabled, because
   // it changes registers even in Mode::Measure (which is suspicious and seems like it could cause
@@ -216,34 +206,34 @@ void ppc_do_state(power_pc_t* ppc, PointerWrap& p)
   memcpy(old_bats + 16, &ppc->ppc_state.spr[SPR_IBAT4U], 16 * sizeof(u32));
   old_bats[32] = ppc->ppc_state.spr[SPR_HID4];
 
-  p.DoArray(ppc->ppc_state.gpr);
-  p.Do(ppc->ppc_state.pc);
-  p.Do(ppc->ppc_state.npc);
-  p.DoArray(ppc->ppc_state.cr.fields);
-  p.Do(ppc->ppc_state.msr);
-  p.Do(ppc->ppc_state.fpscr);
-  p.Do(ppc->ppc_state.Exceptions);
-  p.Do(ppc->ppc_state.downcount);
-  p.Do(ppc->ppc_state.xer_ca);
-  p.Do(ppc->ppc_state.xer_so_ov);
-  p.Do(ppc->ppc_state.xer_stringctrl);
-  p.DoArray(ppc->ppc_state.ps);
-  p.DoArray(ppc->ppc_state.sr);
-  p.DoArray(ppc->ppc_state.spr);
-  p.DoArray(ppc->ppc_state.tlb);
-  p.Do(ppc->ppc_state.pagetable_base);
-  p.Do(ppc->ppc_state.pagetable_mask);
-  p.Do(ppc->ppc_state.pagetable_update_pending);
+  pointer_wrap_do(p, ppc->ppc_state.gpr, sizeof(ppc->ppc_state.gpr));
+  POINTER_WRAP_DO(p, ppc->ppc_state.pc);
+  POINTER_WRAP_DO(p, ppc->ppc_state.npc);
+  pointer_wrap_do(p, ppc->ppc_state.cr.fields, sizeof(ppc->ppc_state.cr.fields));
+  POINTER_WRAP_DO(p, ppc->ppc_state.msr);
+  POINTER_WRAP_DO(p, ppc->ppc_state.fpscr);
+  POINTER_WRAP_DO(p, ppc->ppc_state.Exceptions);
+  POINTER_WRAP_DO(p, ppc->ppc_state.downcount);
+  POINTER_WRAP_DO(p, ppc->ppc_state.xer_ca);
+  POINTER_WRAP_DO(p, ppc->ppc_state.xer_so_ov);
+  POINTER_WRAP_DO(p, ppc->ppc_state.xer_stringctrl);
+  pointer_wrap_do(p, ppc->ppc_state.ps, sizeof(ppc->ppc_state.ps));
+  pointer_wrap_do(p, ppc->ppc_state.sr, sizeof(ppc->ppc_state.sr));
+  pointer_wrap_do(p, ppc->ppc_state.spr, sizeof(ppc->ppc_state.spr));
+  pointer_wrap_do(p, ppc->ppc_state.tlb, sizeof(ppc->ppc_state.tlb));
+  POINTER_WRAP_DO(p, ppc->ppc_state.pagetable_base);
+  POINTER_WRAP_DO(p, ppc->ppc_state.pagetable_mask);
+  pointer_wrap_do_bool(p, &ppc->ppc_state.pagetable_update_pending);
 
-  p.Do(ppc->ppc_state.reserve);
-  p.Do(ppc->ppc_state.reserve_address);
+  pointer_wrap_do_bool(p, &ppc->ppc_state.reserve);
+  POINTER_WRAP_DO(p, ppc->ppc_state.reserve_address);
 
   auto& memory = ppc->system->GetMemory();
   ppc_cache_do_state(&ppc->ppc_state.iCache.cache, memory, p);
   ppc_cache_do_state(&ppc->ppc_state.dCache, memory, p);
 
   auto& mmu = ppc->system->GetMMU();
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     mmu_do_state(&mmu, p, memcmp(old_sr, ppc->ppc_state.sr, sizeof(old_sr)) != 0);
 
@@ -340,7 +330,7 @@ static void ppc_reset_registers(power_pc_t* ppc)
   RecalculateAllFeatureFlags(ppc->ppc_state);
 }
 
-static void ppc_initialize_cpu_core(power_pc_t* ppc, CPUCore cpu_core)
+static void ppc_initialize_cpu_core(power_pc_t* ppc, enum cpu_core_kind cpu_core)
 {
   // We initialize the interpreter because
   // it is used on boot and code window independently.
@@ -349,7 +339,7 @@ static void ppc_initialize_cpu_core(power_pc_t* ppc, CPUCore cpu_core)
 
   switch (cpu_core)
   {
-  case CPUCore::Interpreter:
+  case CPU_CORE_INTERPRETER:
     ppc->cpu_core_base = &interpreter->base;
     break;
 
@@ -359,7 +349,8 @@ static void ppc_initialize_cpu_core(power_pc_t* ppc, CPUCore cpu_core)
     {
       WARN_LOG(POWERPC, "CPU core %d not available. Falling back to default.",
                static_cast<int>(cpu_core));
-      ppc->cpu_core_base = jiti_init_core(ppc->system->GetJitInterface(), DefaultCPUCore());
+      ppc->cpu_core_base =
+          jiti_init_core(ppc->system->GetJitInterface(), CPU_CORE_PLATFORM_DEFAULT);
     }
     break;
   }
@@ -371,7 +362,7 @@ static void ppc_refresh_config(power_pc_t* ppc)
 {
   const bool old_enable_dcache = ppc->ppc_state.m_enable_dcache;
 
-  ppc->ppc_state.m_enable_dcache = Config::Get(Config::MAIN_ACCURATE_CPU_CACHE);
+  ppc->ppc_state.m_enable_dcache = config_get_bool(&MAIN_ACCURATE_CPU_CACHE);
 
   if (old_enable_dcache && !ppc->ppc_state.m_enable_dcache)
   {
@@ -380,9 +371,9 @@ static void ppc_refresh_config(power_pc_t* ppc)
   }
 }
 
-void ppc_init(power_pc_t* ppc, CPUCore cpu_core)
+void ppc_init(power_pc_t* ppc, enum cpu_core_kind cpu_core)
 {
-  ppc->registered_config_callback_id = CPUThreadConfigCallback::AddConfigChangedCallback(
+  ppc->registered_config_callback_id = cpu_config_add_callback(
       [](void* user) { ppc_refresh_config(static_cast<power_pc_t*>(user)); }, ppc);
   ppc_refresh_config(ppc);
 
@@ -395,6 +386,11 @@ void ppc_init(power_pc_t* ppc, CPUCore cpu_core)
   auto& memory = ppc->system->GetMemory();
   ppc_icache_init(&ppc->ppc_state.iCache, memory);
   ppc_cache_init(&ppc->ppc_state.dCache, memory);
+}
+
+void ppc_set_pc(power_pc_t* ppc, uint32_t pc)
+{
+  ppc->ppc_state.pc = pc;
 }
 
 void ppc_reset(power_pc_t* ppc)
@@ -418,7 +414,7 @@ void ppc_schedule_invalidate_cache_thread_safe(power_pc_t* ppc, u32 address)
 {
   cpu_manager_t* const cpu = &ppc->system->GetCPU();
 
-  if (cpu_state(cpu) == CPU_STATE_RUNNING && !Core::IsCPUThread())
+  if (cpu_state(cpu) == CPU_STATE_RUNNING && !core_is_cpu_thread())
   {
     ct_schedule_event(&ppc->system->GetCoreTiming(), 0, ppc->invalidate_cache_thread_safe, address,
                       CT_FROM_NON_CPU);
@@ -432,7 +428,7 @@ void ppc_schedule_invalidate_cache_thread_safe(power_pc_t* ppc, u32 address)
 
 void ppc_shutdown(power_pc_t* ppc)
 {
-  CPUThreadConfigCallback::RemoveConfigChangedCallback(ppc->registered_config_callback_id);
+  cpu_config_remove_callback(ppc->registered_config_callback_id);
   ppc_inject_external_cpu_core(ppc, nullptr);
   jiti_shutdown(ppc->system->GetJitInterface());
   interp_shutdown(ppc->system->GetInterpreter());
@@ -686,8 +682,8 @@ void ppc_check_external_exceptions(power_pc_t* ppc)
 
 void ppc_msr_updated(power_pc_t* ppc)
 {
-  static_assert(UReg_MSR{}.DR.StartBit() == 4);
-  static_assert(UReg_MSR{}.IR.StartBit() == 5);
+  static_assert(MSR_DR_SHIFT == 4);
+  static_assert(MSR_IR_SHIFT == 5);
   static_assert(FEATURE_FLAG_MSR_DR == 1 << 0);
   static_assert(FEATURE_FLAG_MSR_IR == 1 << 1);
 

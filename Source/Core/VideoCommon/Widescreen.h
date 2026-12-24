@@ -8,7 +8,7 @@
 #include "VideoCommon/VideoConfig.h"
 #include "VideoCommon/VideoEvents.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 // This class is responsible for tracking the game's aspect ratio.
 // This exclusively supports 4:3 or 16:9 detection by default.
@@ -16,12 +16,15 @@ class WidescreenManager
 {
 public:
   WidescreenManager();
+  ~WidescreenManager();
+  WidescreenManager(const WidescreenManager&) = delete;
+  WidescreenManager& operator=(const WidescreenManager&) = delete;
 
   // Just a helper to tell whether the game seems to be running in widescreen,
   // or if it's being forced to.
   bool IsGameWidescreen() const { return m_is_game_widescreen; }
 
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
 private:
   enum class HeuristicState
@@ -41,8 +44,8 @@ private:
   bool m_was_orthographically_anamorphic = false;
   HeuristicState m_heuristic_state = HeuristicState::Inactive;
 
-  Common::EventHook m_update_widescreen;
-  Common::EventHook m_config_changed;
+  event_hook_t m_update_widescreen = {};
+  event_hook_t m_config_changed = {};
 };
 
 extern WidescreenManager* g_widescreen;

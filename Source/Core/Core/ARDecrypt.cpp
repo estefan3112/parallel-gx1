@@ -216,14 +216,14 @@ constexpr Seeds genseeds = [] {
 
 static void GetCode(const u32* src, u32* addr, u32* val)
 {
-  *addr = Common::swap32(src[0]);
-  *val = Common::swap32(src[1]);
+  *addr = common_swap32(src[0]);
+  *val = common_swap32(src[1]);
 }
 
 static void SetCode(u32* dst, u32 addr, u32 val)
 {
-  dst[0] = Common::swap32(addr);
-  dst[1] = Common::swap32(val);
+  dst[0] = common_swap32(addr);
+  dst[1] = common_swap32(val);
 }
 
 // This looks like a nibble-wise CRC-16/KERMIT.

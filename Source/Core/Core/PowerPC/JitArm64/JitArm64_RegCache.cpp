@@ -8,36 +8,37 @@
 #include <vector>
 
 #include "Common/Assert.h"
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Core/PowerPC/JitArm64/Jit.h"
 
-using namespace Arm64Gen;
 
 void Arm64RegCache::Init(JitArm64* jit)
 {
   m_jit = jit;
-  m_emit = jit;
-  delete m_float_emit;
-  m_float_emit = new ARM64FloatEmitter(m_emit);
+  m_emit = &jit->m_code.emit;
   GetAllocationOrder();
 }
 
-void Arm64RegCache::DiscardRegisters(BitSet32 regs)
+void Arm64RegCache::DiscardRegisters(u32 regs)
 {
-  for (int i : regs)
+  for (u32 left = regs; left != 0; left &= left - 1)
+  {
+    const int i = compat_ctz(left);
     DiscardRegister(i);
+  }
 }
 
-void Arm64RegCache::ResetRegisters(BitSet32 regs)
+void Arm64RegCache::ResetRegisters(u32 regs)
 {
-  for (int i : regs)
+  for (u32 left = regs; left != 0; left &= left - 1)
   {
+    const int i = compat_ctz(left);
     OpArg& reg = m_guest_registers[i];
     ARM64Reg host_reg = reg.GetReg();
 
-    ASSERT_MSG(DYNA_REC, host_reg == ARM64Reg::INVALID_REG,
+    ASSERT_MSG(DYNA_REC, host_reg == ARM64_REG_INVALID_REG,
                "Attempted to reset a loaded register (did you mean to flush it?)");
     reg.Flush();
   }
@@ -62,15 +63,15 @@ ARM64Reg Arm64RegCache::GetReg()
   // We can't return anything reasonable in this case. Return INVALID_REG and watch the failure
   // happen
   ASSERT_MSG(DYNA_REC, 0, "All available registers are locked!");
-  return ARM64Reg::INVALID_REG;
+  return ARM64_REG_INVALID_REG;
 }
 
-void Arm64RegCache::UpdateLastUsed(BitSet32 regs_used)
+void Arm64RegCache::UpdateLastUsed(u32 regs_used)
 {
   for (size_t i = 0; i < m_num_guest_registers; ++i)
   {
     OpArg& reg = m_guest_registers[i];
-    if (i < 32 && regs_used[i])
+    if (i < 32 && (regs_used & COMMON_BIT(i)))
       reg.ResetLastUsed();
     else
       reg.IncrementLastUsed();
@@ -132,18 +133,18 @@ void Arm64RegCache::FlushMostStaleRegister()
     }
   }
 
-  FlushRegister(most_stale_preg, FlushMode::Full, ARM64Reg::INVALID_REG);
+  FlushRegister(most_stale_preg, FlushMode::Full, ARM64_REG_INVALID_REG);
 }
 
 void Arm64RegCache::DiscardRegister(size_t preg)
 {
   OpArg& reg = m_guest_registers[preg];
   ARM64Reg host_reg = reg.GetReg();
-  if (!IsVector(host_reg))
-    host_reg = EncodeRegTo32(host_reg);
+  if (!common_arm64_is_vector(host_reg))
+    host_reg = common_arm64_encode_reg_to_32(host_reg);
 
   reg.Discard();
-  if (host_reg != ARM64Reg::INVALID_REG)
+  if (host_reg != ARM64_REG_INVALID_REG)
     UnlockRegister(host_reg);
 }
 
@@ -163,7 +164,7 @@ void Arm64RegCache::Flush(FlushMode mode, ARM64Reg tmp_reg,
   ARM64_RC_CALL(Flush(mode, tmp_reg, ignore_discarded_registers));
 }
 
-BitSet32 Arm64RegCache::GetCallerSavedUsed() const
+u32 Arm64RegCache::GetCallerSavedUsed() const
 {
   return m_is_fpr ? static_cast<const Arm64FPRCache*>(this)->GetCallerSavedUsed() :
                     static_cast<const Arm64GPRCache*>(this)->GetCallerSavedUsed();
@@ -207,7 +208,7 @@ u32 Arm64GPRCache::GetImm(size_t preg) const
 
 bool Arm64GPRCache::IsCallerSaved(ARM64Reg reg) const
 {
-  return ARM64XEmitter::CALLER_SAVED_GPRS[DecodeReg(reg)];
+  return ((ARM64_CALLER_SAVED_GPRS >> common_arm64_decode_reg(reg)) & 1) != 0;
 }
 
 const OpArg& Arm64GPRCache::GetGuestGPROpArg(size_t preg) const
@@ -249,11 +250,11 @@ void Arm64GPRCache::FlushRegister(size_t index, FlushMode mode, ARM64Reg tmp_reg
   {
     ARM64Reg host_reg = reg.GetReg();
     if (!reg.IsInPPCState())
-      m_emit->STR(IndexType::Unsigned, host_reg, PPC_REG, u32(guest_reg.ppc_offset));
+      common_arm64_str(m_emit, ARM64_INDEX_UNSIGNED, host_reg, PPC_REG, u32(guest_reg.ppc_offset));
 
     if (mode == FlushMode::Full)
     {
-      UnlockRegister(EncodeRegTo32(host_reg));
+      UnlockRegister(common_arm64_encode_reg_to_32(host_reg));
       reg.Flush();
     }
     else if (mode == FlushMode::Undirty)
@@ -268,15 +269,15 @@ void Arm64GPRCache::FlushRegister(size_t index, FlushMode mode, ARM64Reg tmp_reg
       const u32 imm = GetImm(index - GUEST_GPR_OFFSET);
       if (imm == 0)
       {
-        m_emit->STR(IndexType::Unsigned, bitsize == 64 ? ARM64Reg::ZR : ARM64Reg::WZR, PPC_REG,
-                    u32(guest_reg.ppc_offset));
+        common_arm64_str(m_emit, ARM64_INDEX_UNSIGNED, bitsize == 64 ? ARM64_REG_ZR : ARM64_REG_WZR,
+                         PPC_REG, u32(guest_reg.ppc_offset));
       }
       else
       {
         bool allocated_tmp_reg = false;
-        if (tmp_reg != ARM64Reg::INVALID_REG)
+        if (tmp_reg != ARM64_REG_INVALID_REG)
         {
-          ASSERT(IsGPR(tmp_reg));
+          ASSERT(common_arm64_is_gpr(tmp_reg));
         }
         else
         {
@@ -286,10 +287,12 @@ void Arm64GPRCache::FlushRegister(size_t index, FlushMode mode, ARM64Reg tmp_reg
           allocated_tmp_reg = true;
         }
 
-        const ARM64Reg encoded_tmp_reg = bitsize != 64 ? tmp_reg : EncodeRegTo64(tmp_reg);
+        const ARM64Reg encoded_tmp_reg =
+            bitsize != 64 ? tmp_reg : common_arm64_encode_reg_to_64(tmp_reg);
 
-        m_emit->MOVI2R(encoded_tmp_reg, imm);
-        m_emit->STR(IndexType::Unsigned, encoded_tmp_reg, PPC_REG, u32(guest_reg.ppc_offset));
+        common_arm64_movi2r(m_emit, encoded_tmp_reg, imm);
+        common_arm64_str(m_emit, ARM64_INDEX_UNSIGNED, encoded_tmp_reg, PPC_REG,
+                         u32(guest_reg.ppc_offset));
 
         if (allocated_tmp_reg)
           UnlockRegister(tmp_reg);
@@ -303,19 +306,19 @@ void Arm64GPRCache::FlushRegister(size_t index, FlushMode mode, ARM64Reg tmp_reg
   }
 }
 
-void Arm64GPRCache::FlushRegisters(BitSet32 regs, FlushMode mode, ARM64Reg tmp_reg,
+void Arm64GPRCache::FlushRegisters(u32 regs, FlushMode mode, ARM64Reg tmp_reg,
                                    IgnoreDiscardedRegisters ignore_discarded_registers)
 {
-  for (auto iter = regs.begin(); iter != regs.end(); ++iter)
+  for (u32 left = regs; left != 0; left &= left - 1)
   {
-    const int i = *iter;
+    const int i = compat_ctz(left);
     OpArg& reg = m_guest_registers[GUEST_GPR_OFFSET + i];
     ASSERT_MSG(DYNA_REC,
                ignore_discarded_registers != IgnoreDiscardedRegisters::No || reg.IsInPPCState() ||
                    reg.IsInHostRegister() || IsImm(i),
                "Attempted to flush discarded register");
 
-    if (i + 1 < int(GUEST_GPR_COUNT) && regs[i + 1])
+    if (i + 1 < int(GUEST_GPR_COUNT) && (regs & COMMON_BIT(i + 1)))
     {
       // We've got two guest registers in a row to store
       OpArg& reg1 = m_guest_registers[GUEST_GPR_OFFSET + i];
@@ -332,9 +335,9 @@ void Arm64GPRCache::FlushRegisters(BitSet32 regs, FlushMode mode, ARM64Reg tmp_r
         const size_t ppc_offset = GetGuestByIndex(i).ppc_offset;
         if (ppc_offset <= 252)
         {
-          ARM64Reg RX1 = reg1_zero ? ARM64Reg::WZR : BindForRead(i);
-          ARM64Reg RX2 = reg2_zero ? ARM64Reg::WZR : BindForRead(i + 1);
-          m_emit->STP(IndexType::Signed, RX1, RX2, PPC_REG, u32(ppc_offset));
+          ARM64Reg RX1 = reg1_zero ? ARM64_REG_WZR : BindForRead(i);
+          ARM64Reg RX2 = reg2_zero ? ARM64_REG_WZR : BindForRead(i + 1);
+          common_arm64_stp(m_emit, ARM64_INDEX_SIGNED, RX1, RX2, PPC_REG, u32(ppc_offset));
           if (mode == FlushMode::Full)
           {
             if (reg1.IsInHostRegister())
@@ -349,7 +352,7 @@ void Arm64GPRCache::FlushRegisters(BitSet32 regs, FlushMode mode, ARM64Reg tmp_r
             reg1.SetDirty(false);
             reg2.SetDirty(false);
           }
-          ++iter;
+          left &= ~COMMON_BIT(i + 1);
           continue;
         }
       }
@@ -359,11 +362,12 @@ void Arm64GPRCache::FlushRegisters(BitSet32 regs, FlushMode mode, ARM64Reg tmp_r
   }
 }
 
-void Arm64GPRCache::FlushCRRegisters(BitSet8 regs, FlushMode mode, ARM64Reg tmp_reg,
+void Arm64GPRCache::FlushCRRegisters(u8 regs, FlushMode mode, ARM64Reg tmp_reg,
                                      IgnoreDiscardedRegisters ignore_discarded_registers)
 {
-  for (int i : regs)
+  for (u32 left = regs; left != 0; left &= left - 1)
   {
+    const int i = compat_ctz(left);
     OpArg& reg = m_guest_registers[GUEST_CR_OFFSET + i];
     ASSERT_MSG(DYNA_REC,
                ignore_discarded_registers != IgnoreDiscardedRegisters::No || reg.IsInPPCState() ||
@@ -374,20 +378,24 @@ void Arm64GPRCache::FlushCRRegisters(BitSet8 regs, FlushMode mode, ARM64Reg tmp_
   }
 }
 
-void Arm64GPRCache::DiscardCRRegisters(BitSet8 regs)
+void Arm64GPRCache::DiscardCRRegisters(u8 regs)
 {
-  for (int i : regs)
+  for (u32 left = regs; left != 0; left &= left - 1)
+  {
+    const int i = compat_ctz(left);
     DiscardRegister(GUEST_CR_OFFSET + i);
+  }
 }
 
-void Arm64GPRCache::ResetCRRegisters(BitSet8 regs)
+void Arm64GPRCache::ResetCRRegisters(u8 regs)
 {
-  for (int i : regs)
+  for (u32 left = regs; left != 0; left &= left - 1)
   {
+    const int i = compat_ctz(left);
     OpArg& reg = m_guest_registers[GUEST_CR_OFFSET + i];
     ARM64Reg host_reg = reg.GetReg();
 
-    ASSERT_MSG(DYNA_REC, host_reg == ARM64Reg::INVALID_REG,
+    ASSERT_MSG(DYNA_REC, host_reg == ARM64_REG_INVALID_REG,
                "Attempted to reset a loaded register (did you mean to flush it?)");
     reg.Flush();
   }
@@ -396,8 +404,8 @@ void Arm64GPRCache::ResetCRRegisters(BitSet8 regs)
 void Arm64GPRCache::Flush(FlushMode mode, ARM64Reg tmp_reg,
                           IgnoreDiscardedRegisters ignore_discarded_registers)
 {
-  FlushRegisters(BitSet32(0xFFFFFFFF), mode, tmp_reg, ignore_discarded_registers);
-  FlushCRRegisters(BitSet8(0xFF), mode, tmp_reg, ignore_discarded_registers);
+  FlushRegisters(0xFFFFFFFF, mode, tmp_reg, ignore_discarded_registers);
+  FlushCRRegisters(0xFF, mode, tmp_reg, ignore_discarded_registers);
 }
 
 ARM64Reg Arm64GPRCache::BindForRead(size_t index)
@@ -416,18 +424,18 @@ ARM64Reg Arm64GPRCache::BindForRead(size_t index)
   }
   else if (is_gpr && IsImm(index - GUEST_GPR_OFFSET))
   {
-    ARM64Reg host_reg = bitsize != 64 ? GetReg() : EncodeRegTo64(GetReg());
-    m_emit->MOVI2R(host_reg, GetImm(index - GUEST_GPR_OFFSET));
+    ARM64Reg host_reg = bitsize != 64 ? GetReg() : common_arm64_encode_reg_to_64(GetReg());
+    common_arm64_movi2r(m_emit, host_reg, GetImm(index - GUEST_GPR_OFFSET));
     reg.Load(host_reg);
     return host_reg;
   }
   else  // Register isn't loaded at /all/
   {
     ASSERT_MSG(DYNA_REC, reg.IsInPPCState(), "Attempted to read discarded register");
-    ARM64Reg host_reg = bitsize != 64 ? GetReg() : EncodeRegTo64(GetReg());
+    ARM64Reg host_reg = bitsize != 64 ? GetReg() : common_arm64_encode_reg_to_64(GetReg());
     reg.Load(host_reg);
     reg.SetDirty(false);
-    m_emit->LDR(IndexType::Unsigned, host_reg, PPC_REG, u32(guest_reg.ppc_offset));
+    common_arm64_ldr(m_emit, ARM64_INDEX_UNSIGNED, host_reg, PPC_REG, u32(guest_reg.ppc_offset));
     return host_reg;
   }
 }
@@ -437,7 +445,7 @@ void Arm64GPRCache::SetImmediateInternal(size_t index, u32 imm, bool dirty)
   GuestRegInfo guest_reg = GetGuestByIndex(index);
   OpArg& reg = guest_reg.reg;
   if (reg.IsInHostRegister())
-    UnlockRegister(EncodeRegTo32(reg.GetReg()));
+    UnlockRegister(common_arm64_encode_reg_to_32(reg.GetReg()));
   reg.Discard();
   reg.SetDirty(dirty);
   m_jit->GetConstantPropagation().SetGPR(index - GUEST_GPR_OFFSET, imm);
@@ -456,24 +464,25 @@ void Arm64GPRCache::BindForWrite(size_t index, bool will_read, bool will_write)
   {
     if (is_gpr && IsImm(index - GUEST_GPR_OFFSET))
     {
-      const ARM64Reg host_reg = bitsize != 64 ? GetReg() : EncodeRegTo64(GetReg());
+      const ARM64Reg host_reg = bitsize != 64 ? GetReg() : common_arm64_encode_reg_to_64(GetReg());
       if (will_read || !will_write)
       {
         // TODO: Emitting this instruction when (!will_read && !will_write) would be unnecessary if
         // we had some way to indicate to Flush that the immediate value should be written to
         // ppcState even though there is a host register allocated
-        m_emit->MOVI2R(host_reg, GetImm(index - GUEST_GPR_OFFSET));
+        common_arm64_movi2r(m_emit, host_reg, GetImm(index - GUEST_GPR_OFFSET));
       }
       reg.Load(host_reg);
     }
     else
     {
       ASSERT_MSG(DYNA_REC, !will_read || reg.IsInPPCState(), "Attempted to load a discarded value");
-      const ARM64Reg host_reg = bitsize != 64 ? GetReg() : EncodeRegTo64(GetReg());
+      const ARM64Reg host_reg = bitsize != 64 ? GetReg() : common_arm64_encode_reg_to_64(GetReg());
       reg.Load(host_reg);
       reg.SetDirty(will_write);
       if (will_read)
-        m_emit->LDR(IndexType::Unsigned, host_reg, PPC_REG, u32(guest_reg.ppc_offset));
+        common_arm64_ldr(m_emit, ARM64_INDEX_UNSIGNED, host_reg, PPC_REG,
+                         u32(guest_reg.ppc_offset));
       return;
     }
   }
@@ -491,36 +500,36 @@ void Arm64GPRCache::GetAllocationOrder()
   // Callee saved registers first in hopes that we will keep everything stored there first
   static constexpr ARM64Reg allocation_order[] = {
       // Callee saved
-      ARM64Reg::W27,
-      ARM64Reg::W26,
-      ARM64Reg::W25,
-      ARM64Reg::W24,
-      ARM64Reg::W23,
-      ARM64Reg::W22,
-      ARM64Reg::W21,
-      ARM64Reg::W20,
-      ARM64Reg::W19,
+      ARM64_REG_W27,
+      ARM64_REG_W26,
+      ARM64_REG_W25,
+      ARM64_REG_W24,
+      ARM64_REG_W23,
+      ARM64_REG_W22,
+      ARM64_REG_W21,
+      ARM64_REG_W20,
+      ARM64_REG_W19,
 
       // Caller saved
-      ARM64Reg::W17,
-      ARM64Reg::W16,
-      ARM64Reg::W15,
-      ARM64Reg::W14,
-      ARM64Reg::W13,
-      ARM64Reg::W12,
-      ARM64Reg::W11,
-      ARM64Reg::W10,
-      ARM64Reg::W9,
-      ARM64Reg::W8,
-      ARM64Reg::W7,
-      ARM64Reg::W6,
-      ARM64Reg::W5,
-      ARM64Reg::W4,
-      ARM64Reg::W3,
-      ARM64Reg::W2,
-      ARM64Reg::W1,
-      ARM64Reg::W0,
-      ARM64Reg::W30,
+      ARM64_REG_W17,
+      ARM64_REG_W16,
+      ARM64_REG_W15,
+      ARM64_REG_W14,
+      ARM64_REG_W13,
+      ARM64_REG_W12,
+      ARM64_REG_W11,
+      ARM64_REG_W10,
+      ARM64_REG_W9,
+      ARM64_REG_W8,
+      ARM64_REG_W7,
+      ARM64_REG_W6,
+      ARM64_REG_W5,
+      ARM64_REG_W4,
+      ARM64_REG_W3,
+      ARM64_REG_W2,
+      ARM64_REG_W1,
+      ARM64_REG_W0,
+      ARM64_REG_W30,
   };
 
   static_assert(sizeof(allocation_order) / sizeof(allocation_order[0]) <=
@@ -530,25 +539,25 @@ void Arm64GPRCache::GetAllocationOrder()
     m_host_registers[m_num_host_registers++] = HostReg(reg);
 }
 
-BitSet32 Arm64GPRCache::GetCallerSavedUsed() const
+u32 Arm64GPRCache::GetCallerSavedUsed() const
 {
-  BitSet32 registers(0);
+  u32 registers = 0;
   for (u32 host_index = 0; host_index < m_num_host_registers; host_index++)
   {
     const HostReg& it = m_host_registers[host_index];
     if (it.IsLocked() && IsCallerSaved(it.GetReg()))
-      registers[DecodeReg(it.GetReg())] = true;
+      registers |= COMMON_BIT(common_arm64_decode_reg(it.GetReg()));
   }
   return registers;
 }
 
-BitSet32 Arm64GPRCache::GetDirtyGPRs() const
+u32 Arm64GPRCache::GetDirtyGPRs() const
 {
-  BitSet32 registers(0);
+  u32 registers = 0;
   for (size_t i = 0; i < GUEST_GPR_COUNT; ++i)
   {
     const OpArg& arg = m_guest_registers[GUEST_GPR_OFFSET + i];
-    registers[i] = !arg.IsInPPCState();
+    registers = common_with_bit(registers, i, !arg.IsInPPCState());
   }
   return registers;
 }
@@ -558,7 +567,8 @@ void Arm64GPRCache::FlushByHost(ARM64Reg host_reg, ARM64Reg tmp_reg)
   for (size_t i = 0; i < m_num_guest_registers; ++i)
   {
     const OpArg& reg = m_guest_registers[i];
-    if (reg.IsInHostRegister() && DecodeReg(reg.GetReg()) == DecodeReg(host_reg))
+    if (reg.IsInHostRegister() &&
+        common_arm64_decode_reg(reg.GetReg()) == common_arm64_decode_reg(host_reg))
     {
       FlushRegister(i, FlushMode::Full, tmp_reg);
       return;
@@ -615,8 +625,8 @@ ARM64Reg Arm64FPRCache::R(size_t preg, RegType type)
       reg.Load(host_reg, RegType::LowerPair);
     }
     reg.SetDirty(false);
-    m_float_emit->LDR(load_size, IndexType::Unsigned, host_reg, PPC_REG,
-                      static_cast<s32>(PPCSTATE_OFF_PS0(preg)));
+    common_arm64_fp_ldr(m_emit, load_size, ARM64_INDEX_UNSIGNED, host_reg, PPC_REG,
+                        static_cast<s32>(PPCSTATE_OFF_PS0(preg)));
     return host_reg;
   }
 
@@ -663,9 +673,9 @@ ARM64Reg Arm64FPRCache::R(size_t preg, RegType type)
       // Load the high 64bits from the file and insert them in to the high 64bits of the host
       // register
       const ARM64Reg tmp_reg = GetReg();
-      m_float_emit->LDR(64, IndexType::Unsigned, tmp_reg, PPC_REG,
-                        static_cast<s32>(PPCSTATE_OFF_PS1(preg)));
-      m_float_emit->INS(64, host_reg, 1, tmp_reg, 0);
+      common_arm64_fp_ldr(m_emit, 64, ARM64_INDEX_UNSIGNED, tmp_reg, PPC_REG,
+                          static_cast<s32>(PPCSTATE_OFF_PS1(preg)));
+      common_arm64_fp_ins_elem(m_emit, 64, host_reg, 1, tmp_reg, 0);
       UnlockRegister(tmp_reg);
 
       // Change it over to a full 128bit register
@@ -681,7 +691,7 @@ ARM64Reg Arm64FPRCache::R(size_t preg, RegType type)
     if (type == RegType::Single)
     {
       // Duplicate to the top and change over
-      m_float_emit->INS(32, host_reg, 1, host_reg, 0);
+      common_arm64_fp_ins_elem(m_emit, 32, host_reg, 1, host_reg, 0);
       reg.Load(host_reg, RegType::Single);
       return host_reg;
     }
@@ -700,7 +710,7 @@ ARM64Reg Arm64FPRCache::R(size_t preg, RegType type)
       // We are requesting a full 128bit register
       // but we are only available in the lower 64bits
       // Duplicate to the top and change over
-      m_float_emit->INS(64, host_reg, 1, host_reg, 0);
+      common_arm64_fp_ins_elem(m_emit, 64, host_reg, 1, host_reg, 0);
       reg.Load(host_reg, RegType::Register);
     }
     return host_reg;
@@ -710,7 +720,7 @@ ARM64Reg Arm64FPRCache::R(size_t preg, RegType type)
     break;
   }
   // We've got an issue if we end up here
-  return ARM64Reg::INVALID_REG;
+  return ARM64_REG_INVALID_REG;
 }
 
 ARM64Reg Arm64FPRCache::RW(size_t preg, RegType type, bool set_dirty)
@@ -741,9 +751,10 @@ ARM64Reg Arm64FPRCache::RW(size_t preg, RegType type, bool set_dirty)
       if (!m_jit->IsFPRStoreSafe(preg))
       {
         ARM64Reg scratch_reg = GetReg();
-        m_float_emit->INS(32, flush_reg, 0, host_reg, 1);
+        common_arm64_fp_ins_elem(m_emit, 32, flush_reg, 0, host_reg, 1);
         m_jit->ConvertSingleToDoubleLower(preg, flush_reg, flush_reg, scratch_reg);
-        m_float_emit->STR(64, IndexType::Unsigned, flush_reg, PPC_REG, u32(PPCSTATE_OFF_PS1(preg)));
+        common_arm64_fp_str(m_emit, 64, ARM64_INDEX_UNSIGNED, flush_reg, PPC_REG,
+                            u32(PPCSTATE_OFF_PS1(preg)));
         Unlock(scratch_reg);
         reg.Load(host_reg, RegType::LowerPairSingle);
         break;
@@ -751,8 +762,8 @@ ARM64Reg Arm64FPRCache::RW(size_t preg, RegType type, bool set_dirty)
       else
       {
         m_jit->ConvertSingleToDoublePair(preg, flush_reg, host_reg, flush_reg);
-        m_float_emit->STR(128, IndexType::Unsigned, flush_reg, PPC_REG,
-                          u32(PPCSTATE_OFF_PS0(preg)));
+        common_arm64_fp_str(m_emit, 128, ARM64_INDEX_UNSIGNED, flush_reg, PPC_REG,
+                            u32(PPCSTATE_OFF_PS0(preg)));
         reg.SetDirty(false);
       }
       break;
@@ -760,8 +771,8 @@ ARM64Reg Arm64FPRCache::RW(size_t preg, RegType type, bool set_dirty)
       // We are doing a full 128bit store because it takes 2 cycles on a Cortex-A57 to do a 128bit
       // store.
       // It would take longer to do an insert to a temporary and a 64bit store than to just do this.
-      m_float_emit->STR(128, IndexType::Unsigned, flush_reg, PPC_REG,
-                        static_cast<s32>(PPCSTATE_OFF_PS0(preg)));
+      common_arm64_fp_str(m_emit, 128, ARM64_INDEX_UNSIGNED, flush_reg, PPC_REG,
+                          static_cast<s32>(PPCSTATE_OFF_PS0(preg)));
       reg.SetDirty(false);
       break;
     case RegType::DuplicatedSingle:
@@ -770,8 +781,8 @@ ARM64Reg Arm64FPRCache::RW(size_t preg, RegType type, bool set_dirty)
       [[fallthrough]];
     case RegType::Duplicated:
       // Store PSR1 (which is equal to PSR0) in memory.
-      m_float_emit->STR(64, IndexType::Unsigned, flush_reg, PPC_REG,
-                        static_cast<s32>(PPCSTATE_OFF_PS1(preg)));
+      common_arm64_fp_str(m_emit, 64, ARM64_INDEX_UNSIGNED, flush_reg, PPC_REG,
+                          static_cast<s32>(PPCSTATE_OFF_PS1(preg)));
       reg.Load(host_reg, reg.GetFPRType() == RegType::DuplicatedSingle ? RegType::LowerPairSingle :
                                                                          RegType::LowerPair);
       break;
@@ -803,40 +814,40 @@ void Arm64FPRCache::GetAllocationOrder()
 {
   static constexpr ARM64Reg allocation_order[] = {
       // Callee saved
-      ARM64Reg::Q8,
-      ARM64Reg::Q9,
-      ARM64Reg::Q10,
-      ARM64Reg::Q11,
-      ARM64Reg::Q12,
-      ARM64Reg::Q13,
-      ARM64Reg::Q14,
-      ARM64Reg::Q15,
+      ARM64_REG_Q8,
+      ARM64_REG_Q9,
+      ARM64_REG_Q10,
+      ARM64_REG_Q11,
+      ARM64_REG_Q12,
+      ARM64_REG_Q13,
+      ARM64_REG_Q14,
+      ARM64_REG_Q15,
 
       // Caller saved
-      ARM64Reg::Q16,
-      ARM64Reg::Q17,
-      ARM64Reg::Q18,
-      ARM64Reg::Q19,
-      ARM64Reg::Q20,
-      ARM64Reg::Q21,
-      ARM64Reg::Q22,
-      ARM64Reg::Q23,
-      ARM64Reg::Q24,
-      ARM64Reg::Q25,
-      ARM64Reg::Q26,
-      ARM64Reg::Q27,
-      ARM64Reg::Q28,
-      ARM64Reg::Q29,
-      ARM64Reg::Q30,
-      ARM64Reg::Q31,
-      ARM64Reg::Q7,
-      ARM64Reg::Q6,
-      ARM64Reg::Q5,
-      ARM64Reg::Q4,
-      ARM64Reg::Q3,
-      ARM64Reg::Q2,
-      ARM64Reg::Q1,
-      ARM64Reg::Q0,
+      ARM64_REG_Q16,
+      ARM64_REG_Q17,
+      ARM64_REG_Q18,
+      ARM64_REG_Q19,
+      ARM64_REG_Q20,
+      ARM64_REG_Q21,
+      ARM64_REG_Q22,
+      ARM64_REG_Q23,
+      ARM64_REG_Q24,
+      ARM64_REG_Q25,
+      ARM64_REG_Q26,
+      ARM64_REG_Q27,
+      ARM64_REG_Q28,
+      ARM64_REG_Q29,
+      ARM64_REG_Q30,
+      ARM64_REG_Q31,
+      ARM64_REG_Q7,
+      ARM64_REG_Q6,
+      ARM64_REG_Q5,
+      ARM64_REG_Q4,
+      ARM64_REG_Q3,
+      ARM64_REG_Q2,
+      ARM64_REG_Q1,
+      ARM64_REG_Q0,
   };
 
   static_assert(sizeof(allocation_order) / sizeof(allocation_order[0]) <=
@@ -862,7 +873,7 @@ void Arm64FPRCache::FlushByHost(ARM64Reg host_reg, ARM64Reg tmp_reg)
 
 bool Arm64FPRCache::IsCallerSaved(ARM64Reg reg) const
 {
-  return ARM64XEmitter::CALLER_SAVED_FPRS[DecodeReg(reg)];
+  return ((ARM64_CALLER_SAVED_FPRS >> common_arm64_decode_reg(reg)) & 1) != 0;
 }
 
 bool Arm64FPRCache::IsTopHalfUsed(ARM64Reg reg) const
@@ -870,7 +881,7 @@ bool Arm64FPRCache::IsTopHalfUsed(ARM64Reg reg) const
   for (u32 i = 0; i < m_num_guest_registers; i++)
   {
     const OpArg& r = m_guest_registers[i];
-    if (r.IsInHostRegister() && DecodeReg(r.GetReg()) == DecodeReg(reg))
+    if (r.IsInHostRegister() && common_arm64_decode_reg(r.GetReg()) == common_arm64_decode_reg(reg))
       return r.GetFPRType() == RegType::Register;
   }
 
@@ -880,6 +891,10 @@ bool Arm64FPRCache::IsTopHalfUsed(ARM64Reg reg) const
 void Arm64FPRCache::FlushRegister(size_t preg, FlushMode mode, ARM64Reg tmp_reg)
 {
   OpArg& reg = m_guest_registers[preg];
+  // Nothing to write back or unlock: its value is in PPCState already, or it was discarded
+  if (!reg.IsInHostRegister())
+    return;
+
   const ARM64Reg host_reg = reg.GetReg();
   const bool dirty = !reg.IsInPPCState();
   RegType type = reg.GetFPRType();
@@ -901,9 +916,9 @@ void Arm64FPRCache::FlushRegister(size_t preg, FlushMode mode, ARM64Reg tmp_reg)
   }
 
   bool allocated_tmp_reg = false;
-  if (tmp_reg != ARM64Reg::INVALID_REG)
+  if (tmp_reg != ARM64_REG_INVALID_REG)
   {
-    ASSERT(IsVector(tmp_reg));
+    ASSERT(common_arm64_is_vector(tmp_reg));
   }
   else if (GetUnlockedRegisterCount() > 0)
   {
@@ -947,8 +962,8 @@ void Arm64FPRCache::FlushRegister(size_t preg, FlushMode mode, ARM64Reg tmp_reg)
 
     if (dirty)
     {
-      m_float_emit->STR(store_size, IndexType::Unsigned, host_reg, PPC_REG,
-                        static_cast<s32>(PPCSTATE_OFF_PS0(preg)));
+      common_arm64_fp_str(m_emit, store_size, ARM64_INDEX_UNSIGNED, host_reg, PPC_REG,
+                          static_cast<s32>(PPCSTATE_OFF_PS0(preg)));
     }
 
     if (mode == FlushMode::Full)
@@ -967,15 +982,15 @@ void Arm64FPRCache::FlushRegister(size_t preg, FlushMode mode, ARM64Reg tmp_reg)
     {
       if (PPCSTATE_OFF_PS0(preg) <= 504)
       {
-        m_float_emit->STP(64, IndexType::Signed, host_reg, host_reg, PPC_REG,
-                          static_cast<s32>(PPCSTATE_OFF_PS0(preg)));
+        common_arm64_fp_stp(m_emit, 64, ARM64_INDEX_SIGNED, host_reg, host_reg, PPC_REG,
+                            static_cast<s32>(PPCSTATE_OFF_PS0(preg)));
       }
       else
       {
-        m_float_emit->STR(64, IndexType::Unsigned, host_reg, PPC_REG,
-                          static_cast<s32>(PPCSTATE_OFF_PS0(preg)));
-        m_float_emit->STR(64, IndexType::Unsigned, host_reg, PPC_REG,
-                          static_cast<s32>(PPCSTATE_OFF_PS1(preg)));
+        common_arm64_fp_str(m_emit, 64, ARM64_INDEX_UNSIGNED, host_reg, PPC_REG,
+                            static_cast<s32>(PPCSTATE_OFF_PS0(preg)));
+        common_arm64_fp_str(m_emit, 64, ARM64_INDEX_UNSIGNED, host_reg, PPC_REG,
+                            static_cast<s32>(PPCSTATE_OFF_PS1(preg)));
       }
     }
 
@@ -994,20 +1009,23 @@ void Arm64FPRCache::FlushRegister(size_t preg, FlushMode mode, ARM64Reg tmp_reg)
     UnlockRegister(tmp_reg);
 }
 
-void Arm64FPRCache::FlushRegisters(BitSet32 regs, FlushMode mode, ARM64Reg tmp_reg)
+void Arm64FPRCache::FlushRegisters(u32 regs, FlushMode mode, ARM64Reg tmp_reg)
 {
-  for (int j : regs)
+  for (u32 left = regs; left != 0; left &= left - 1)
+  {
+    const int j = compat_ctz(left);
     FlushRegister(j, mode, tmp_reg);
+  }
 }
 
-BitSet32 Arm64FPRCache::GetCallerSavedUsed() const
+u32 Arm64FPRCache::GetCallerSavedUsed() const
 {
-  BitSet32 registers(0);
+  u32 registers = 0;
   for (u32 host_index = 0; host_index < m_num_host_registers; host_index++)
   {
     const HostReg& it = m_host_registers[host_index];
     if (it.IsLocked() && (IsCallerSaved(it.GetReg()) || IsTopHalfUsed(it.GetReg())))
-      registers[DecodeReg(it.GetReg())] = true;
+      registers |= COMMON_BIT(common_arm64_decode_reg(it.GetReg()));
   }
   return registers;
 }
@@ -1028,12 +1046,14 @@ void Arm64FPRCache::FixSinglePrecision(size_t preg)
   ARM64Reg host_reg = reg.GetReg();
   if (reg.GetFPRType() == RegType::Duplicated)  // only PS0 needs to be converted
   {
-    m_float_emit->FCVT(32, 64, EncodeRegToDouble(host_reg), EncodeRegToDouble(host_reg));
+    common_arm64_fp_fcvt(m_emit, 32, 64, common_arm64_encode_reg_to_double(host_reg),
+                         common_arm64_encode_reg_to_double(host_reg));
     reg.Load(host_reg, RegType::DuplicatedSingle);
   }
   else if (reg.GetFPRType() == RegType::Register)  // PS0 and PS1 need to be converted
   {
-    m_float_emit->FCVTN(32, EncodeRegToDouble(host_reg), EncodeRegToDouble(host_reg));
+    common_arm64_fp_fcvtn(m_emit, 32, common_arm64_encode_reg_to_double(host_reg),
+                          common_arm64_encode_reg_to_double(host_reg));
     reg.Load(host_reg, RegType::Single);
   }
 }

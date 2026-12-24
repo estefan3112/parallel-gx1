@@ -4,6 +4,7 @@
 #include "Core/DSPEmulator.h"
 
 #include "Common/CommonTypes.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/HW/DSPHLE/DSPHLE.h"
 #include "Core/HW/DSPLLE/DSPLLE.h"
@@ -51,7 +52,7 @@ void dsp_emu_shutdown(dsp_emulator_t* emulator)
     dsp_hle_shutdown(dsp_emu_hle(emulator));
 }
 
-void dsp_emu_do_state(dsp_emulator_t* emulator, PointerWrap& p)
+void dsp_emu_do_state(dsp_emulator_t* emulator, pointer_wrap_t* p)
 {
   if (emulator->is_lle)
     dsp_lle_do_state(dsp_emu_lle(emulator), p);

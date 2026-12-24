@@ -19,14 +19,14 @@ namespace SerialInterface
 class CSIDevice_GBAEmu final : public ISIDevice
 {
 public:
-  CSIDevice_GBAEmu(Core::System& system, SIDevices device, int device_number);
+  CSIDevice_GBAEmu(Core::System& system, si_device_kind_t device, int device_number);
   ~CSIDevice_GBAEmu();
 
   int RunBuffer(u8* buffer, int request_length);
   int TransferInterval();
   DataResponse GetData(u32& hi, u32& low);
   void SendCommand(u32 command, u8 poll);
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
   void OnEvent(u64 userdata, s64 cycles_late);
 
 private:

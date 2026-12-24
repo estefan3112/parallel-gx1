@@ -111,12 +111,14 @@ LIBRETRO_COMMON_SOURCES_C += \
 	$(CORE_DIR)/Externals/libretro-common/file/file_path_io.c \
 	$(CORE_DIR)/Externals/libretro-common/file/retro_dirent.c \
 	$(CORE_DIR)/Externals/libretro-common/gfx/shaders/rslc_dxbc.c \
+	$(CORE_DIR)/Externals/libretro-common/gfx/shaders/rslc_dxil.c \
 	$(CORE_DIR)/Externals/libretro-common/gfx/shaders/rslc_emit.c \
 	$(CORE_DIR)/Externals/libretro-common/gfx/shaders/rslc_front.c \
 	$(CORE_DIR)/Externals/libretro-common/gfx/shaders/rslc_ir.c \
 	$(CORE_DIR)/Externals/libretro-common/formats/7z/r7z_lzma2.c \
 	$(CORE_DIR)/Externals/libretro-common/formats/7z/r7z_lzma_stream.c \
 	$(CORE_DIR)/Externals/libretro-common/formats/json/rjson.c \
+	$(CORE_DIR)/Externals/libretro-common/formats/image/image_cms.c \
 	$(CORE_DIR)/Externals/libretro-common/formats/png/rpng.c \
 	$(CORE_DIR)/Externals/libretro-common/formats/png/rpng_encode.c \
 	$(CORE_DIR)/Externals/libretro-common/formats/rvz/rvz.c \
@@ -382,12 +384,15 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/AtomicMap.c \
 	$(CORE_DIR)/Source/Core/Common/CallGate.c \
 	$(CORE_DIR)/Source/Core/Common/FrameClock.c \
+	$(CORE_DIR)/Source/Core/Common/FreeRangeSet.c \
 	$(CORE_DIR)/Source/Core/Common/ParallelFor.c \
 	$(CORE_DIR)/Source/Core/Common/PathList.c \
 	$(CORE_DIR)/Source/Core/Common/RFile.c \
 	$(CORE_DIR)/Source/Core/Common/DFile.c \
+	$(CORE_DIR)/Source/Core/Common/DiskCache.c \
 	$(CORE_DIR)/Source/Core/Common/SymbolDB.c \
 	$(CORE_DIR)/Source/Core/Common/Hash.c \
+	$(CORE_DIR)/Source/Core/Common/HookableEvent.c \
 	$(CORE_DIR)/Source/Core/Common/IniData.c \
 	$(CORE_DIR)/Source/Core/Common/HttpService.c \
 	$(CORE_DIR)/Source/Core/Common/NetSocket.c \
@@ -399,11 +404,13 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/TimeUtil.c \
 	$(CORE_DIR)/Source/Core/Common/PcapFile.c \
 	$(CORE_DIR)/Source/Core/Common/Version.c \
+	$(CORE_DIR)/Source/Core/Common/WorkQueue.c \
 	$(CORE_DIR)/Source/Core/Common/Image.c \
 	$(CORE_DIR)/Source/Core/Common/CommonFuncs.c \
 	$(CORE_DIR)/Source/Core/Common/JitRegister.c \
 	$(CORE_DIR)/Source/Core/Common/Thread.c \
 	$(CORE_DIR)/Source/Core/Common/MsgHandler.c \
+	$(CORE_DIR)/Source/Core/Common/PointerWrap.c \
 	$(CORE_DIR)/Source/Core/Common/FatFsUtil.c \
 	$(CORE_DIR)/Source/Core/Common/FileUtil.c \
 	$(CORE_DIR)/Source/Core/Common/Matrix.c \
@@ -414,14 +421,20 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/FileSearch.c \
 	$(CORE_DIR)/Source/Core/Common/HttpRequest.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/AsyncRequests.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/GfxBackend.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullGfx.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/GpuLoop.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/IndexGenerator.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/ShaderArena.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/ShaderBuild.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/ShaderText.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/StutterStats.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/Upscaler.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/UidTable.c \
 	$(CORE_DIR)/Source/Core/Core/HW/GBAVFile.c \
+	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCMemcard.c \
+	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCMemcardDirectory.c \
+	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCMemcardRaw.c \
 	$(CORE_DIR)/Source/Core/Core/HW/Sram.c \
 	$(CORE_DIR)/Source/Core/Core/HW/StreamADPCM.c \
 	$(CORE_DIR)/Source/Core/Core/DSP/DSPAccelerator.c \
@@ -434,7 +447,20 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPLLE/DSPLLE.c \
 	$(CORE_DIR)/Source/Core/Core/DSP/DSPCaptureLogger.c \
 	$(CORE_DIR)/Source/Core/Core/FifoPlayer/FifoDataFile.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/HidV4Device.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/Oh0Device.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/UsbDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/UsbHost.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/UsbKeyboard.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/UsbScan.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/UsbTransfer.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/UsbV5Device.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/InfinityBase.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/InfinityDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/LogitechMicDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/SkylanderDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/UsbMicrophone.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/WiiSpeakDevice.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/Skylanders/SkylanderCrypto.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/Skylanders/SkylanderFigure.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/Skylanders/SkylanderList.c \
@@ -442,23 +468,78 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/GeckoCodeHandler.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/GBPlayerHLE.c
 DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Common/Config/Config.cpp \
-	$(CORE_DIR)/Source/Core/Common/Config/ConfigInfo.cpp \
-	$(CORE_DIR)/Source/Core/Common/Config/Layer.cpp \
+	$(CORE_DIR)/Source/Core/Common/Config/Config.c \
+	$(CORE_DIR)/Source/Core/Common/Config/Layer.c \
+	$(CORE_DIR)/Source/Core/Core/ConfigLoaders/BaseConfigLoader.c \
+	$(CORE_DIR)/Source/Core/Core/ConfigLoaders/GameConfigLoader.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTInfo.c \
+	$(CORE_DIR)/Source/Core/Core/Config/GraphicsSettings.c \
+	$(CORE_DIR)/Source/Core/Core/Config/HostDefaults.c \
+	$(CORE_DIR)/Source/Core/Core/Config/MainSettings.c \
+	$(CORE_DIR)/Source/Core/Core/Config/SessionSettings.c \
+	$(CORE_DIR)/Source/Core/Core/Config/SYSCONFSettings.c \
+	$(CORE_DIR)/Source/Core/Core/Config/WiimoteSettings.c \
+	$(CORE_DIR)/Source/Core/Core/ConfigLoaders/IsSettingSaveable.c \
+	$(CORE_DIR)/Source/Core/Core/ConfigManager.c \
+	$(CORE_DIR)/Source/Core/Core/Boot/BootParameters.c \
+	$(CORE_DIR)/Source/Core/Core/Boot/Dol.c \
+	$(CORE_DIR)/Source/Core/Core/Boot/Elf.c \
+	$(CORE_DIR)/Source/Core/Core/Boot/Executable.c \
+	$(CORE_DIR)/Source/Core/Core/Boot/WiiBoot.c \
+	$(CORE_DIR)/Source/Core/Core/BootManager.c \
+	$(CORE_DIR)/Source/Core/Core/CPUThreadConfigCallback.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/ES/EsCore.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/ES/EsFormats.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/ES/EsIoctl.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/ES/EsDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/DI/DiDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/SDIO/SdioDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/IosSockets.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/IP/HostNetwork.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/IP/IpTopDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/KdConfig.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/KdDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/KdDownloads.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/KdMail.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/KdTimeDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/KdUserId.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/KdVff.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/MacAddress.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/NCD/NcdDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/WD/WdDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/SslDevice.c \
+	$(CORE_DIR)/Source/Core/Core/CheatCodes.c \
+	$(CORE_DIR)/Source/Core/Core/NetworkCapture.c \
+	$(CORE_DIR)/Source/Core/Core/Wc24Patches.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Crypto/IosCrypto.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/DolphinDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/FS/FsDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/IosKernel.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/IosRequest.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/STM/IosStm.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/IOSC.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/VersionInfo.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/FS/FsCore.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/FS/NandFs.c \
+	$(CORE_DIR)/Source/Core/Core/WiiNand.c \
+	$(CORE_DIR)/Source/Core/Core/WiiWad.c \
+	$(CORE_DIR)/Source/Core/Core/WiiRoot.c \
+	$(CORE_DIR)/Source/Core/Core/SysConf.c \
+	$(CORE_DIR)/Source/Core/DiscIO/Enums.c \
 	$(CORE_DIR)/Source/Core/Common/FloatUtils.c \
-	$(CORE_DIR)/Source/Core/Common/Logging/LogManager.cpp \
+	$(CORE_DIR)/Source/Core/Common/Logging/FileListener.c \
+	$(CORE_DIR)/Source/Core/Common/Logging/LogManager.c \
 	$(CORE_DIR)/Source/Core/Common/NandPaths.c \
 	$(CORE_DIR)/Source/Core/Common/SDCardUtil.c \
 	$(CORE_DIR)/Source/Core/Common/SettingsHandler.c \
 	$(CORE_DIR)/Source/Core/Common/SocketContext.c \
 	$(CORE_DIR)/Source/Core/Common/ValueText.c \
-	$(CORE_DIR)/Source/Core/Common/GL/GLContext.cpp \
-	$(CORE_DIR)/Source/Core/Common/GL/GLUtil.cpp \
-	$(CORE_DIR)/Source/Core/Common/GL/GLExtensions/GLExtensions.cpp \
-	$(CORE_DIR)/Source/Core/DolphinLibretro/Common/Globals.cpp \
-	$(CORE_DIR)/Source/Core/DolphinLibretro/Common/Options.cpp \
+	$(CORE_DIR)/Source/Core/Common/GL/GLUtil.c \
+	$(CORE_DIR)/Source/Core/Common/GL/GLExtensions/GLExtensions.c \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/Common/Globals.c \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/Common/Options.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Common/PatchManager.c \
-	$(CORE_DIR)/Source/Core/DolphinLibretro/VideoContexts/ContextStatus.cpp \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/VideoContexts/ContextStatus.c \
 	$(CORE_DIR)/Source/Core/DiscIO/Blob.cpp \
 	$(CORE_DIR)/Source/Core/DiscIO/CISOBlob.cpp \
 	$(CORE_DIR)/Source/Core/DiscIO/CachedBlob.cpp \
@@ -467,7 +548,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/DiscIO/DiscExtractor.cpp \
 	$(CORE_DIR)/Source/Core/DiscIO/DiscScrubber.cpp \
 	$(CORE_DIR)/Source/Core/DiscIO/DiscUtils.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/Enums.cpp \
 	$(CORE_DIR)/Source/Core/DiscIO/FileBlob.cpp \
 	$(CORE_DIR)/Source/Core/DiscIO/FileSystemGCWii.cpp \
 	$(CORE_DIR)/Source/Core/DiscIO/NFSBlob.cpp \
@@ -497,10 +577,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPFunctions.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPMemory.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPStructs.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/BackendGfx.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/BackendVertexManager.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/BackendObjects.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/BackendPixelEngine.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/CommandProcessor.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/CPMemory.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/CPUCull.cpp \
@@ -578,9 +654,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoBackends/OGL/ProgramShaderCache.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/OGL/SamplerCache.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullBackend.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullGfx.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullTexture.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullVertexManager.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/Clipper.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/EfbCopy.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/Rasterizer.cpp \
@@ -595,70 +668,38 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/TextureEncoder.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/TextureSampler.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/TransformUnit.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextureManager.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/GCAdapter.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ImageOperations.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/InputConfig.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/InputProfile.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControllerEmu.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/StickGate.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/Control/Control.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/Control/Input.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/Control/Output.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/AnalogStick.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/Attachments.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/Buttons.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/ControlGroup.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/Cursor.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/Force.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/IMUAccelerometer.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/IMUCursor.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/IMUGyroscope.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/IRPassthrough.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/MixedTriggers.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/ModifySettingsButton.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/Slider.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/Tilt.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/Triggers.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/Setting/NumericSetting.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerInterface/ControllerInterface.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControllerInterface/CoreDevice.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControlReference/ControlReference.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControlReference/ExpressionParser.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/ControlReference/FunctionExpression.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextures/DITConfiguration.cpp \
-	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextures/DITSpecification.cpp \
-	$(CORE_DIR)/Source/Core/DolphinLibretro/Audio.cpp \
+	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextureManager.c \
+	$(CORE_DIR)/Source/Core/InputCommon/GCAdapter.c \
+	$(CORE_DIR)/Source/Core/InputCommon/ImageOperations.c \
+	$(CORE_DIR)/Source/Core/InputCommon/InputConfig.c \
+	$(CORE_DIR)/Source/Core/InputCommon/InputProfile.c \
+	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/StickGate.c \
+	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/ControlGroup/ControlGroup.c \
+	$(CORE_DIR)/Source/Core/InputCommon/ControllerEmu/Setting/NumericSetting.c \
+	$(CORE_DIR)/Source/Core/InputCommon/ControllerInterface/ControllerInterface.c \
+	$(CORE_DIR)/Source/Core/InputCommon/ControllerInterface/CoreDevice.c \
+	$(CORE_DIR)/Source/Core/InputCommon/ControlReference/ControlReference.c \
+	$(CORE_DIR)/Source/Core/InputCommon/ControlReference/ExpressionParser.c \
+	$(CORE_DIR)/Source/Core/InputCommon/ControlReference/FunctionExpression.c \
+	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextures/DITConfiguration.c \
+	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextures/DITSpecification.c \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/Audio.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Boot.cpp \
-	$(CORE_DIR)/Source/Core/DolphinLibretro/Host.cpp \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/Host.c \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/Input.c \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/InputDevices.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Input.cpp \
-	$(CORE_DIR)/Source/Core/DolphinLibretro/Log.cpp \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/Log.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Main.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Video.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Output.cpp \
-	$(CORE_DIR)/Source/Core/DolphinLibretro/VR.cpp \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/VR.c \
 	$(CORE_DIR)/Source/Core/Core/ActionReplay.cpp \
 	$(CORE_DIR)/Source/Core/Core/ARDecrypt.cpp \
-	$(CORE_DIR)/Source/Core/Core/CheatCodes.cpp \
 	$(CORE_DIR)/Source/Core/Core/Boot/Boot_BS2Emu.cpp \
-	$(CORE_DIR)/Source/Core/Core/Boot/Boot_WiiWAD.cpp \
 	$(CORE_DIR)/Source/Core/Core/Boot/Boot.cpp \
-	$(CORE_DIR)/Source/Core/Core/Boot/DolReader.cpp \
-	$(CORE_DIR)/Source/Core/Core/Boot/ElfReader.cpp \
-	$(CORE_DIR)/Source/Core/Core/BootManager.cpp \
-	$(CORE_DIR)/Source/Core/Core/Config/DefaultLocale.cpp \
-	$(CORE_DIR)/Source/Core/Core/Config/GraphicsSettings.cpp \
-	$(CORE_DIR)/Source/Core/Core/Config/MainSettings.cpp \
-	$(CORE_DIR)/Source/Core/Core/Config/SessionSettings.cpp \
-	$(CORE_DIR)/Source/Core/Core/Config/SYSCONFSettings.cpp \
-	$(CORE_DIR)/Source/Core/Core/Config/WiimoteSettings.cpp \
-	$(CORE_DIR)/Source/Core/Core/ConfigLoaders/BaseConfigLoader.cpp \
-	$(CORE_DIR)/Source/Core/Core/ConfigLoaders/GameConfigLoader.cpp \
-	$(CORE_DIR)/Source/Core/Core/ConfigLoaders/IsSettingSaveable.cpp \
-	$(CORE_DIR)/Source/Core/Core/ConfigManager.cpp \
 	$(CORE_DIR)/Source/Core/Core/Core.cpp \
 	$(CORE_DIR)/Source/Core/Core/CoreTiming.cpp \
-	$(CORE_DIR)/Source/Core/Core/CPUThreadConfigCallback.cpp \
 	$(CORE_DIR)/Source/Core/Core/Debugger/Debugger_SymbolMap.cpp \
 	$(CORE_DIR)/Source/Core/Core/DSP/DSPCodeUtil.cpp \
 	$(CORE_DIR)/Source/Core/Core/DSP/DSPCore.cpp \
@@ -702,35 +743,27 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDMath.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDThread.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/FileMonitor.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAPServerConnection.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAPServerBBA.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/XLINK_KAI_BBA.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/BuiltIn.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/IPC.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/Modem/TAPServerModem.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_Channel.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_Device.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceAD16.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceAGP.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceBaseboard.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceDummy.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceGecko.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceIPL.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceMemoryCard.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceModem.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GBAPad.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GBAPadEmu.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GCKeyboard.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GCKeyboardEmu.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCIFile.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCMemcard.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCMemcardDirectory.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCMemcardRaw.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCMemcardUtils.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GCPad.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GCPadEmu.cpp \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAPServerConnection.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/XLINK_KAI_BBA.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/BuiltIn.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/IPC.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_Channel.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_Device.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceAD16.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceAGP.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceBaseboard.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceGecko.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceIPL.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceMemoryCard.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceModem.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI.c \
+	$(CORE_DIR)/Source/Core/Core/HW/GBAPad.c \
+	$(CORE_DIR)/Source/Core/Core/HW/GBAPadEmu.c \
+	$(CORE_DIR)/Source/Core/Core/HW/GCKeyboard.c \
+	$(CORE_DIR)/Source/Core/Core/HW/GCKeyboardEmu.c \
+	$(CORE_DIR)/Source/Core/Core/HW/GCPad.c \
+	$(CORE_DIR)/Source/Core/Core/HW/GCPadEmu.c \
 	$(CORE_DIR)/Source/Core/Core/HW/GPFifo.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/HSP/HSP_Device.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/HSP/HSP_DeviceGBPlayer.cpp \
@@ -764,95 +797,38 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/Wiimote.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteCommon/DataReport.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Camera.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Dynamics.cpp \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Dynamics.c \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/EmuSubroutines.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Encryption.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Classic.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/DrawsomeTablet.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Drums.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Extension.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Guitar.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Nunchuk.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Shinkansen.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/TaTaCon.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Turntable.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/UDrawTablet.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/ExtensionPort.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/I2CBus.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/MotionPlus.cpp \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Encryption.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Classic.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/DrawsomeTablet.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Drums.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Extension.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Guitar.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Nunchuk.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Shinkansen.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/TaTaCon.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/Turntable.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/UDrawTablet.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/ExtensionPort.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/I2CBus.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/MotionPlus.c \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Speaker.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/WiimoteEmu.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteReal/WiimoteReal.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Device.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/DeviceStub.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Crypto/AesDevice.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Crypto/Sha.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/DI/DI.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/DolphinDevice.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/ES/ES.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/ES/Formats.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/ES/Identity.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/ES/NandUtils.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/ES/TitleContents.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/ES/TitleInformation.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/ES/TitleManagement.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/ES/Views.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/FS/FileSystemCommon.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/FS/FileSystemProxy.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/FS/HostBackend/File.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/FS/HostBackend/FS.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/IOS.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/IOSC.cpp \
+	$(CORE_DIR)/Source/Core/Core/IOS/IosDevices.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/MIOS.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/ICMPLin.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/IP/Top.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/NetKDRequest.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/NetKDTime.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/NWC24Config.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/NWC24DL.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/VFF/VFFUtil.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/Mail/WC24FriendList.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/Mail/WC24Send.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/MACUtils.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/NCD/Manage.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/NCD/WiiNetConfig.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/Socket.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/SSL.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/WD/Command.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/SDIO/SDIOSlot0.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/STM/STM.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTBase.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTEmu.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTStub.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/WiimoteDevice.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/WiimoteHIDAttr.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Common.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/Infinity.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/Microphone.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/Skylanders/Skylander.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/WiiSpeak.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/LogitechMic.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Host.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/OH0/OH0.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/OH0/OH0Device.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/USB_HID/HIDv4.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/USB_HID/HIDv5.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/USB_KBD.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/USB_VEN/VEN.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/USBScanner.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/USBV0.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/USBV4.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/USBV5.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/VersionInfo.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSI.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSSRV.cpp \
-	$(CORE_DIR)/Source/Core/Core/LibusbUtils.cpp \
 	$(CORE_DIR)/Source/Core/Core/MemTools.cpp \
-	$(CORE_DIR)/Source/Core/Core/NetworkCaptureLogger.cpp \
 	$(CORE_DIR)/Source/Core/Core/PatchEngine.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreterBlockCache.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreterEmitter.cpp \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreterEmitter.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/ConditionRegister.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Interpreter/Interpreter_Branch.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Interpreter/Interpreter_FloatingPoint.cpp \
@@ -877,19 +853,14 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/PPCSymbolDB.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/PPCTables.cpp \
 	$(CORE_DIR)/Source/Core/Core/State.cpp \
-	$(CORE_DIR)/Source/Core/Core/SysConf.cpp \
 	$(CORE_DIR)/Source/Core/Core/System.cpp \
-	$(CORE_DIR)/Source/Core/Core/USBUtils.cpp \
-	$(CORE_DIR)/Source/Core/Core/WC24PatchEngine.cpp \
-	$(CORE_DIR)/Source/Core/Core/WiiRoot.cpp \
-	$(CORE_DIR)/Source/Core/Core/WiiUtils.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceMic.cpp \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceMic.c \
 	$(CORE_DIR)/Source/Core/Core/HW/GBACore.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_DeviceGBAEmu.cpp \
 	$(CORE_DIR)/Source/Core/UICommon/UICommon.cpp
 ifneq (,$(filter 1,$(OS_UNIX) $(OS_APPLE)))
-   DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerNix.cpp
+   DOLPHIN_SOURCES_C += \
+	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerNix.c
 endif
 ifeq ($(OS_UNIX),1)
    DOLPHIN_SOURCES_C += \
@@ -965,24 +936,26 @@ ifeq ($(HAVE_HIDAPI),1)
 endif
 ifeq ($(HAVE_LIBUSB),1)
    DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/LibusbDevice.cpp \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/LibusbDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/UsbLibrary.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTReal.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/LibUSBBluetoothAdapter.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/RealtekFirmwareLoader.cpp
 endif
 ifneq (,$(filter 1,$(OS_UNIX) $(OS_ANDROID)))
-   DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAP_Unix.cpp
+   DOLPHIN_SOURCES_C += \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAP_Unix.c
 endif
 ifeq ($(OS_WIN),1)
    DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/HRWrap.c \
 	$(CORE_DIR)/Source/Core/Common/MemArenaWin.c \
 	$(CORE_DIR)/Source/Core/Common/WindowsDevice.c \
-	$(CORE_DIR)/Source/Core/Common/WindowsRegistry.c
+	$(CORE_DIR)/Source/Core/Common/WindowsRegistry.c \
+	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerWin.c
+   DOLPHIN_SOURCES_C += \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAP_Win32.c
    DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerWin.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAP_Win32.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteReal/IOWin.cpp
 endif
 ifeq ($(HAVE_D3D),1)
@@ -1000,26 +973,22 @@ ifeq ($(HAVE_D3D),1)
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D/DXPipeline.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D/DXShader.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D/DXTexture.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/D3D12BoundingBox.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/D3D12PerfQuery.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/D3D12Gfx.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/D3D12StreamBuffer.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/D3D12VertexManager.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DescriptorAllocator.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DescriptorHeapManager.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Context.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Pipeline.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Shader.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Texture.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12VertexFormat.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/VideoBackend.cpp
+   DOLPHIN_SOURCES_C += \
+	$(CORE_DIR)/Source/Core/VideoBackends/D3DCommon/D3DFormat.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Context.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Gfx.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Heaps.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Objects.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Queries.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Textures.c
 endif
 ifeq ($(ARCH_ARM64),1)
    DOLPHIN_SOURCES_C += \
+	$(CORE_DIR)/Source/Core/Common/Arm64Emitter.c \
 	$(CORE_DIR)/Source/Core/Common/ArmCPUDetect.c \
 	$(CORE_DIR)/Source/Core/Common/ArmFPURoundMode.c
    DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Common/Arm64Emitter.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoaderARM64.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/TextureDecoder_Generic.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/Jit.cpp \
@@ -1040,15 +1009,13 @@ ifeq ($(ARCH_ARM64),1)
 endif
 ifeq ($(OS_ANDROID),1)
    DOLPHIN_SOURCES_C += \
-	$(CORE_DIR)/Source/Core/Common/MemArenaUnix.c
-   DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerDroid.cpp
+	$(CORE_DIR)/Source/Core/Common/MemArenaUnix.c \
+	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerDroid.c
 endif
 ifeq ($(OS_APPLE),1)
    DOLPHIN_SOURCES_C += \
-	$(CORE_DIR)/Source/Core/Common/MemArenaDarwin.c
-   DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAP_Apple.cpp
+	$(CORE_DIR)/Source/Core/Common/MemArenaDarwin.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAP_Unix.c
    DOLPHIN_SOURCES_OBJCXX += \
 	$(CORE_DIR)/Source/Core/Common/CommonFuncsObjC.mm
 endif

@@ -18,20 +18,19 @@ AbstractStagingTexture::AbstractStagingTexture(StagingTextureType type, const Te
 void AbstractStagingTexture::CopyFromTexture(const AbstractTexture* src, u32 src_layer,
                                              u32 src_level)
 {
-  MathUtil::Rectangle<int> src_rect = src->GetConfig().GetMipRect(src_level);
-  MathUtil::Rectangle<int> dst_rect = m_config.GetRect();
+  struct gfx_rect src_rect = src->GetConfig().GetMipRect(src_level);
+  struct gfx_rect dst_rect = m_config.GetRect();
   CopyFromTexture(src, src_rect, src_layer, src_level, dst_rect);
 }
 
 void AbstractStagingTexture::CopyToTexture(AbstractTexture* dst, u32 dst_layer, u32 dst_level)
 {
-  MathUtil::Rectangle<int> src_rect = m_config.GetRect();
-  MathUtil::Rectangle<int> dst_rect = dst->GetConfig().GetMipRect(dst_level);
+  struct gfx_rect src_rect = m_config.GetRect();
+  struct gfx_rect dst_rect = dst->GetConfig().GetMipRect(dst_level);
   CopyToTexture(src_rect, dst, dst_rect, dst_layer, dst_level);
 }
 
-void AbstractStagingTexture::ReadTexels(const MathUtil::Rectangle<int>& rect, void* out_ptr,
-                                        u32 out_stride)
+void AbstractStagingTexture::ReadTexels(const struct gfx_rect& rect, void* out_ptr, u32 out_stride)
 {
   ASSERT(m_type != StagingTextureType::Upload);
   if (!PrepareForAccess())
@@ -49,12 +48,13 @@ void AbstractStagingTexture::ReadTexels(const MathUtil::Rectangle<int>& rect, vo
   if (rect.left == 0 && static_cast<u32>(rect.right) == m_config.width &&
       m_map_stride == out_stride)
   {
-    std::memcpy(out_ptr, current_ptr, m_map_stride * rect.GetHeight());
+    std::memcpy(out_ptr, current_ptr, m_map_stride * gfx_rect_height(&rect));
     return;
   }
 
-  size_t copy_size = std::min(static_cast<size_t>(rect.GetWidth() * m_texel_size), m_map_stride);
-  int copy_height = rect.GetHeight();
+  size_t copy_size =
+      std::min(static_cast<size_t>(gfx_rect_width(&rect) * m_texel_size), m_map_stride);
+  int copy_height = gfx_rect_height(&rect);
   char* dst_ptr = static_cast<char*>(out_ptr);
   for (int row = 0; row < copy_height; row++)
   {
@@ -104,10 +104,7 @@ bool FenceCounterDone(u64 fence_counter);
 }
 #endif
 #ifdef _WIN32
-namespace DX12
-{
-bool FenceValueDone(u64 fence_value);
-}
+extern "C" bool dx12_fence_value_done(uint64_t value);
 #endif
 #ifdef HAS_OPENGL
 namespace OGL
@@ -127,7 +124,7 @@ bool StagingTransferDone(const AbstractStagingTexture* staging)
 #ifdef _WIN32
   case APIType::D3D:
     /* only Direct3D 12's upload memory stays mapped */
-    return DX12::FenceValueDone(staging->m_transfer_fence);
+    return dx12_fence_value_done(staging->m_transfer_fence);
 #endif
 #ifdef HAS_OPENGL
   case APIType::OpenGL:

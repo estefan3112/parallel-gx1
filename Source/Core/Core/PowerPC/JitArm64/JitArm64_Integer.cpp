@@ -15,16 +15,15 @@
 #include "Core/PowerPC/JitCommon/DivUtils.h"
 #include "Core/PowerPC/PPCTables.h"
 
-using namespace Arm64Gen;
 using namespace JitCommon;
 
 #define CARRY_IF_NEEDED_COND(carry, inst_without_carry, inst_with_carry, ...)                      \
   do                                                                                               \
   {                                                                                                \
     if ((carry) && js.op->wantsCA)                                                                 \
-      inst_with_carry(__VA_ARGS__);                                                                \
+      inst_with_carry(&m_code.emit, __VA_ARGS__);                                                  \
     else                                                                                           \
-      inst_without_carry(__VA_ARGS__);                                                             \
+      inst_without_carry(&m_code.emit, __VA_ARGS__);                                               \
   } while (0)
 
 #define CARRY_IF_NEEDED(inst_without_carry, inst_with_carry, ...)                                  \
@@ -33,13 +32,13 @@ using namespace JitCommon;
 void JitArm64::ComputeRC0(ARM64Reg reg)
 {
   gpr.BindCRToRegister(0, false);
-  SXTW(gpr.CR(0), reg);
+  common_arm64_sxtw(&m_code.emit, gpr.CR(0), reg);
 }
 
 void JitArm64::ComputeRC0(u32 imm)
 {
   gpr.BindCRToRegister(0, false);
-  MOVI2R(gpr.CR(0), s64(s32(imm)));
+  common_arm64_movi2r(&m_code.emit, gpr.CR(0), s64(s32(imm)));
 }
 
 void JitArm64::GenerateConstantOverflow(bool overflow)
@@ -48,14 +47,15 @@ void JitArm64::GenerateConstantOverflow(bool overflow)
 
   if (overflow)
   {
-    MOVI2R(WA, XER_OV_MASK | XER_SO_MASK);
-    STRB(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF(xer_so_ov));
+    common_arm64_movi2r(&m_code.emit, WA, XER_OV_MASK | XER_SO_MASK);
+    common_arm64_strb(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF(xer_so_ov));
   }
   else
   {
-    LDRB(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF(xer_so_ov));
-    AND(WA, WA, LogicalImm(~XER_OV_MASK, GPRSize::B32));
-    STRB(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF(xer_so_ov));
+    common_arm64_ldrb(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF(xer_so_ov));
+    common_arm64_and_imm(&m_code.emit, WA, WA,
+                         common_arm64_logical_imm(~XER_OV_MASK, ARM64_GPR_B32));
+    common_arm64_strb(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF(xer_so_ov));
   }
 
   gpr.Unlock(WA);
@@ -70,12 +70,12 @@ void JitArm64::ComputeCarry(ARM64Reg reg)
 
   if (CanMergeNextInstructions(1) && js.op[1].wantsCAInFlags)
   {
-    CMP(reg, 1);
+    common_arm64_cmp_imm(&m_code.emit, reg, 1, false);
     js.carryFlag = CarryFlag::InHostCarry;
   }
   else
   {
-    STRB(IndexType::Unsigned, reg, PPC_REG, PPCSTATE_OFF(xer_ca));
+    common_arm64_strb(&m_code.emit, ARM64_INDEX_UNSIGNED, reg, PPC_REG, PPCSTATE_OFF(xer_ca));
   }
 }
 
@@ -105,8 +105,8 @@ void JitArm64::LoadCarry()
   case CarryFlag::InPPCState:
   {
     auto WA = gpr.GetScopedReg();
-    LDRB(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF(xer_ca));
-    CMP(WA, 1);
+    common_arm64_ldrb(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF(xer_ca));
+    common_arm64_cmp_imm(&m_code.emit, WA, 1, false);
     break;
   }
   case CarryFlag::InHostCarry:
@@ -115,12 +115,12 @@ void JitArm64::LoadCarry()
   }
   case CarryFlag::ConstantTrue:
   {
-    CMP(ARM64Reg::WZR, ARM64Reg::WZR);
+    common_arm64_cmp(&m_code.emit, ARM64_REG_WZR, ARM64_REG_WZR);
     break;
   }
   case CarryFlag::ConstantFalse:
   {
-    CMN(ARM64Reg::WZR, ARM64Reg::WZR);
+    common_arm64_cmn(&m_code.emit, ARM64_REG_WZR, ARM64_REG_WZR);
     break;
   }
   }
@@ -137,20 +137,21 @@ void JitArm64::FlushCarry()
   case CarryFlag::InHostCarry:
   {
     auto WA = gpr.GetScopedReg();
-    CSET(WA, CC_CS);
-    STRB(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF(xer_ca));
+    common_arm64_cset(&m_code.emit, WA, CC_CS);
+    common_arm64_strb(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF(xer_ca));
     break;
   }
   case CarryFlag::ConstantTrue:
   {
     auto WA = gpr.GetScopedReg();
-    MOVI2R(WA, 1);
-    STRB(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF(xer_ca));
+    common_arm64_movi2r(&m_code.emit, WA, 1);
+    common_arm64_strb(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF(xer_ca));
     break;
   }
   case CarryFlag::ConstantFalse:
   {
-    STRB(IndexType::Unsigned, ARM64Reg::WZR, PPC_REG, PPCSTATE_OFF(xer_ca));
+    common_arm64_strb(&m_code.emit, ARM64_INDEX_UNSIGNED, ARM64_REG_WZR, PPC_REG,
+                      PPCSTATE_OFF(xer_ca));
     break;
   }
   }
@@ -159,12 +160,12 @@ void JitArm64::FlushCarry()
 }
 
 void JitArm64::reg_imm(u32 d, u32 a, u32 value,
-                       void (ARM64XEmitter::*op)(ARM64Reg, ARM64Reg, u64, ARM64Reg), bool Rc)
+                       void (*op)(arm64_emitter_t*, ARM64Reg, ARM64Reg, u64, ARM64Reg), bool Rc)
 {
   gpr.BindToRegister(d, d == a);
   {
     auto WA = gpr.GetScopedReg();
-    (this->*op)(gpr.R(d), gpr.R(a), value, WA);
+    op(&m_code.emit, gpr.R(d), gpr.R(a), value, WA);
   }
 
   if (Rc)
@@ -183,20 +184,20 @@ void JitArm64::arith_imm(UGeckoInstruction inst)
   case 25:  // oris
   {
     const u32 immediate = inst.OPCD == 24 ? inst.UIMM : inst.UIMM << 16;
-    reg_imm(a, s, immediate, &ARM64XEmitter::ORRI2R);
+    reg_imm(a, s, immediate, common_arm64_orri2r);
     break;
   }
   case 28:  // andi
-    reg_imm(a, s, inst.UIMM, &ARM64XEmitter::ANDI2R, true);
+    reg_imm(a, s, inst.UIMM, common_arm64_andi2r, true);
     break;
   case 29:  // andis
-    reg_imm(a, s, inst.UIMM << 16, &ARM64XEmitter::ANDI2R, true);
+    reg_imm(a, s, inst.UIMM << 16, common_arm64_andi2r, true);
     break;
   case 26:  // xori
   case 27:  // xoris
   {
     const u32 immediate = inst.OPCD == 26 ? inst.UIMM : inst.UIMM << 16;
-    reg_imm(a, s, immediate, &ARM64XEmitter::EORI2R);
+    reg_imm(a, s, immediate, common_arm64_eori2r);
     break;
   }
   }
@@ -219,7 +220,7 @@ void JitArm64::addix(UGeckoInstruction inst)
     gpr.BindToRegister(d, d == a);
 
     auto WA = gpr.GetScopedReg();
-    ADDI2R(gpr.R(d), gpr.R(a), imm, WA);
+    common_arm64_addi2r(&m_code.emit, gpr.R(d), gpr.R(a), imm, WA);
   }
   else
   {
@@ -241,7 +242,7 @@ void JitArm64::boolX(UGeckoInstruction inst)
       if (a != s)
       {
         gpr.BindToRegister(a, false);
-        MOV(gpr.R(a), gpr.R(s));
+        common_arm64_mov(&m_code.emit, gpr.R(a), gpr.R(s));
       }
       if (inst.Rc)
         ComputeRC0(gpr.R(a));
@@ -249,7 +250,7 @@ void JitArm64::boolX(UGeckoInstruction inst)
     else if ((inst.SUBOP10 == 476 /* nandx */) || (inst.SUBOP10 == 124 /* norx */))
     {
       gpr.BindToRegister(a, a == s);
-      MVN(gpr.R(a), gpr.R(s));
+      common_arm64_mvn(&m_code.emit, gpr.R(a), gpr.R(s));
       if (inst.Rc)
         ComputeRC0(gpr.R(a));
     }
@@ -271,9 +272,9 @@ void JitArm64::boolX(UGeckoInstruction inst)
     }
   }
   else if ((gpr.IsImm(s) && (gpr.GetImm(s) == 0 || gpr.GetImm(s) == 0xFFFFFFFF ||
-                             LogicalImm(gpr.GetImm(s), GPRSize::B32))) ||
+                             common_arm64_logical_imm(gpr.GetImm(s), ARM64_GPR_B32).valid)) ||
            (gpr.IsImm(b) && (gpr.GetImm(b) == 0 || gpr.GetImm(b) == 0xFFFFFFFF ||
-                             LogicalImm(gpr.GetImm(b), GPRSize::B32))))
+                             common_arm64_logical_imm(gpr.GetImm(b), ARM64_GPR_B32).valid)))
   {
     int i, j;
     if (gpr.IsImm(s))
@@ -304,8 +305,8 @@ void JitArm64::boolX(UGeckoInstruction inst)
 
     const bool is_zero = imm == 0;
     const bool is_ones = imm == 0xFFFFFFFF;
-    // If imm can be represented as LogicalImm, so can ~imm.
-    const auto log_imm = LogicalImm(imm, GPRSize::B32);
+    // If imm can be represented as arm64_logical_imm_t, so can ~imm.
+    const auto log_imm = common_arm64_logical_imm(imm, ARM64_GPR_B32);
 
     if (is_xor)
     {
@@ -314,7 +315,7 @@ void JitArm64::boolX(UGeckoInstruction inst)
         if (a != j)
         {
           gpr.BindToRegister(a, false);
-          MOV(gpr.R(a), gpr.R(j));
+          common_arm64_mov(&m_code.emit, gpr.R(a), gpr.R(j));
         }
       }
       else
@@ -322,11 +323,11 @@ void JitArm64::boolX(UGeckoInstruction inst)
         gpr.BindToRegister(a, a == j);
         if (is_ones)
         {
-          MVN(gpr.R(a), gpr.R(j));
+          common_arm64_mvn(&m_code.emit, gpr.R(a), gpr.R(j));
         }
         else
         {
-          EOR(gpr.R(a), gpr.R(j), log_imm);
+          common_arm64_eor_imm(&m_code.emit, gpr.R(a), gpr.R(j), log_imm);
         }
       }
       if (inst.Rc)
@@ -345,12 +346,12 @@ void JitArm64::boolX(UGeckoInstruction inst)
         if (final_not || complement_b)
         {
           gpr.BindToRegister(a, a == j);
-          MVN(gpr.R(a), gpr.R(j));
+          common_arm64_mvn(&m_code.emit, gpr.R(a), gpr.R(j));
         }
         else if (a != j)
         {
           gpr.BindToRegister(a, false);
-          MOV(gpr.R(a), gpr.R(j));
+          common_arm64_mov(&m_code.emit, gpr.R(a), gpr.R(j));
         }
         if (inst.Rc)
           ComputeRC0(gpr.R(a));
@@ -360,9 +361,9 @@ void JitArm64::boolX(UGeckoInstruction inst)
         if (!complement_b)
         {
           gpr.BindToRegister(a, a == j);
-          AND(gpr.R(a), gpr.R(j), log_imm);
+          common_arm64_and_imm(&m_code.emit, gpr.R(a), gpr.R(j), log_imm);
           if (final_not)
-            MVN(gpr.R(a), gpr.R(a));
+            common_arm64_mvn(&m_code.emit, gpr.R(a), gpr.R(a));
         }
         else
         {
@@ -370,7 +371,7 @@ void JitArm64::boolX(UGeckoInstruction inst)
           // immediate in a register as usual, so subsequent uses can leech off
           // of it.
           gpr.BindToRegister(a, (a == i) || (a == j));
-          BIC(gpr.R(a), gpr.R(i), gpr.R(j));
+          common_arm64_bic(&m_code.emit, gpr.R(a), gpr.R(i), gpr.R(j));
         }
         if (inst.Rc)
           ComputeRC0(gpr.R(a));
@@ -389,12 +390,12 @@ void JitArm64::boolX(UGeckoInstruction inst)
         if (final_not || complement_b)
         {
           gpr.BindToRegister(a, a == j);
-          MVN(gpr.R(a), gpr.R(j));
+          common_arm64_mvn(&m_code.emit, gpr.R(a), gpr.R(j));
         }
         else if (a != j)
         {
           gpr.BindToRegister(a, false);
-          MOV(gpr.R(a), gpr.R(j));
+          common_arm64_mov(&m_code.emit, gpr.R(a), gpr.R(j));
         }
         if (inst.Rc)
           ComputeRC0(gpr.R(a));
@@ -404,9 +405,9 @@ void JitArm64::boolX(UGeckoInstruction inst)
         if (!complement_b)
         {
           gpr.BindToRegister(a, a == j);
-          ORR(gpr.R(a), gpr.R(j), log_imm);
+          common_arm64_orr_imm(&m_code.emit, gpr.R(a), gpr.R(j), log_imm);
           if (final_not)
-            MVN(gpr.R(a), gpr.R(a));
+            common_arm64_mvn(&m_code.emit, gpr.R(a), gpr.R(a));
         }
         else
         {
@@ -414,7 +415,7 @@ void JitArm64::boolX(UGeckoInstruction inst)
           // immediate in a register as usual, so subsequent uses can leech off
           // of it.
           gpr.BindToRegister(a, (a == i) || (a == j));
-          ORN(gpr.R(a), gpr.R(i), gpr.R(j));
+          common_arm64_orn(&m_code.emit, gpr.R(a), gpr.R(i), gpr.R(j));
         }
         if (inst.Rc)
           ComputeRC0(gpr.R(a));
@@ -430,37 +431,37 @@ void JitArm64::boolX(UGeckoInstruction inst)
     gpr.BindToRegister(a, (a == s) || (a == b));
     if (inst.SUBOP10 == 28)  // andx
     {
-      AND(gpr.R(a), gpr.R(s), gpr.R(b));
+      common_arm64_and(&m_code.emit, gpr.R(a), gpr.R(s), gpr.R(b));
     }
     else if (inst.SUBOP10 == 476)  // nandx
     {
-      AND(gpr.R(a), gpr.R(s), gpr.R(b));
-      MVN(gpr.R(a), gpr.R(a));
+      common_arm64_and(&m_code.emit, gpr.R(a), gpr.R(s), gpr.R(b));
+      common_arm64_mvn(&m_code.emit, gpr.R(a), gpr.R(a));
     }
     else if (inst.SUBOP10 == 60)  // andcx
     {
-      BIC(gpr.R(a), gpr.R(s), gpr.R(b));
+      common_arm64_bic(&m_code.emit, gpr.R(a), gpr.R(s), gpr.R(b));
     }
     else if (inst.SUBOP10 == 444)  // orx
     {
-      ORR(gpr.R(a), gpr.R(s), gpr.R(b));
+      common_arm64_orr(&m_code.emit, gpr.R(a), gpr.R(s), gpr.R(b));
     }
     else if (inst.SUBOP10 == 124)  // norx
     {
-      ORR(gpr.R(a), gpr.R(s), gpr.R(b));
-      MVN(gpr.R(a), gpr.R(a));
+      common_arm64_orr(&m_code.emit, gpr.R(a), gpr.R(s), gpr.R(b));
+      common_arm64_mvn(&m_code.emit, gpr.R(a), gpr.R(a));
     }
     else if (inst.SUBOP10 == 412)  // orcx
     {
-      ORN(gpr.R(a), gpr.R(s), gpr.R(b));
+      common_arm64_orn(&m_code.emit, gpr.R(a), gpr.R(s), gpr.R(b));
     }
     else if (inst.SUBOP10 == 316)  // xorx
     {
-      EOR(gpr.R(a), gpr.R(s), gpr.R(b));
+      common_arm64_eor(&m_code.emit, gpr.R(a), gpr.R(s), gpr.R(b));
     }
     else if (inst.SUBOP10 == 284)  // eqvx
     {
-      EON(gpr.R(a), gpr.R(b), gpr.R(s));
+      common_arm64_eon(&m_code.emit, gpr.R(a), gpr.R(b), gpr.R(s));
     }
     else
     {
@@ -488,7 +489,7 @@ void JitArm64::addx(UGeckoInstruction inst)
     gpr.BindToRegister(d, d == in_reg);
     {
       auto WA = gpr.GetScopedReg();
-      ADDI2R(gpr.R(d), gpr.R(in_reg), imm_value, WA);
+      common_arm64_addi2r(&m_code.emit, gpr.R(d), gpr.R(in_reg), imm_value, WA);
     }
     if (inst.Rc)
       ComputeRC0(gpr.R(d));
@@ -496,7 +497,7 @@ void JitArm64::addx(UGeckoInstruction inst)
   else
   {
     gpr.BindToRegister(d, d == a || d == b);
-    ADD(gpr.R(d), gpr.R(a), gpr.R(b));
+    common_arm64_add(&m_code.emit, gpr.R(d), gpr.R(a), gpr.R(b));
     if (inst.Rc)
       ComputeRC0(gpr.R(d));
   }
@@ -510,7 +511,7 @@ void JitArm64::extsXx(UGeckoInstruction inst)
   int size = inst.SUBOP10 == 922 ? 16 : 8;
 
   gpr.BindToRegister(a, a == s);
-  SBFM(gpr.R(a), gpr.R(s), 0, size - 1);
+  common_arm64_sbfm(&m_code.emit, gpr.R(a), gpr.R(s), 0, size - 1);
   if (inst.Rc)
     ComputeRC0(gpr.R(a));
 }
@@ -523,7 +524,7 @@ void JitArm64::cntlzwx(UGeckoInstruction inst)
   int s = inst.RS;
 
   gpr.BindToRegister(a, a == s);
-  CLZ(gpr.R(a), gpr.R(s));
+  common_arm64_clz(&m_code.emit, gpr.R(a), gpr.R(s));
   if (inst.Rc)
     ComputeRC0(gpr.R(a));
 }
@@ -538,7 +539,7 @@ void JitArm64::negx(UGeckoInstruction inst)
   FALLBACK_IF(inst.OE);
 
   gpr.BindToRegister(d, d == a);
-  SUB(gpr.R(d), ARM64Reg::WSP, gpr.R(a));
+  common_arm64_sub(&m_code.emit, gpr.R(d), ARM64_REG_WSP, gpr.R(a));
   if (inst.Rc)
     ComputeRC0(gpr.R(d));
 }
@@ -558,38 +559,38 @@ void JitArm64::cmp(UGeckoInstruction inst)
   {
     s64 A = static_cast<s32>(gpr.GetImm(a));
     s64 B = static_cast<s32>(gpr.GetImm(b));
-    MOVI2R(CR, A - B);
+    common_arm64_movi2r(&m_code.emit, CR, A - B);
   }
   else if (gpr.IsImm(a) && !gpr.GetImm(a))
   {
-    SXTW(CR, gpr.R(b));
-    NEG(CR, CR);
+    common_arm64_sxtw(&m_code.emit, CR, gpr.R(b));
+    common_arm64_neg(&m_code.emit, CR, CR);
   }
   else if (gpr.IsImm(a, 0xFFFFFFFF))
   {
-    SXTW(CR, gpr.R(b));
-    MVN(CR, CR);
+    common_arm64_sxtw(&m_code.emit, CR, gpr.R(b));
+    common_arm64_mvn(&m_code.emit, CR, CR);
   }
   else if (gpr.IsImm(b) && (gpr.GetImm(b) & 0xFFF) == gpr.GetImm(b))
   {
-    SXTW(CR, gpr.R(a));
+    common_arm64_sxtw(&m_code.emit, CR, gpr.R(a));
     if (const u32 imm = gpr.GetImm(b); imm != 0)
-      SUB(CR, CR, imm);
+      common_arm64_sub_imm(&m_code.emit, CR, CR, imm, false);
   }
   else if (gpr.IsImm(b) && (gpr.GetImm(b) & 0xFFF000) == gpr.GetImm(b))
   {
-    SXTW(CR, gpr.R(a));
-    SUB(CR, CR, gpr.GetImm(b) >> 12, true);
+    common_arm64_sxtw(&m_code.emit, CR, gpr.R(a));
+    common_arm64_sub_imm(&m_code.emit, CR, CR, gpr.GetImm(b) >> 12, true);
   }
   else if (gpr.IsImm(b) && (((~gpr.GetImm(b) + 1) & 0xFFF) == (~gpr.GetImm(b) + 1)))
   {
-    SXTW(CR, gpr.R(a));
-    ADD(CR, CR, ~gpr.GetImm(b) + 1);
+    common_arm64_sxtw(&m_code.emit, CR, gpr.R(a));
+    common_arm64_add_imm(&m_code.emit, CR, CR, ~gpr.GetImm(b) + 1, false);
   }
   else if (gpr.IsImm(b) && (((~gpr.GetImm(b) + 1) & 0xFFF000) == (~gpr.GetImm(b) + 1)))
   {
-    SXTW(CR, gpr.R(a));
-    ADD(CR, CR, (~gpr.GetImm(b) + 1) >> 12, true);
+    common_arm64_sxtw(&m_code.emit, CR, gpr.R(a));
+    common_arm64_add_imm(&m_code.emit, CR, CR, (~gpr.GetImm(b) + 1) >> 12, true);
   }
   else
   {
@@ -606,22 +607,22 @@ void JitArm64::cmp(UGeckoInstruction inst)
 
     if (sign_extend_a)
     {
-      SXTW(CR, RA);
+      common_arm64_sxtw(&m_code.emit, CR, RA);
       RA = CR;
     }
     else
     {
-      RA = EncodeRegTo64(RA);
+      RA = common_arm64_encode_reg_to_64(RA);
     }
 
-    auto opt = ArithOption(RB, ExtendSpecifier::SXTW);
+    auto opt = common_arm64_arith_option_extend(RB, ARM64_EXTEND_SXTW, 0);
     if (!sign_extend_b)
     {
-      opt = ArithOption(CR, ShiftType::LSL, 0);
-      RB = EncodeRegTo64(RB);
+      opt = common_arm64_arith_option_shift(CR, ARM64_SHIFT_LSL, 0);
+      RB = common_arm64_encode_reg_to_64(RB);
     }
 
-    SUB(CR, RA, RB, opt);
+    common_arm64_sub_opt(&m_code.emit, CR, RA, RB, opt);
   }
 }
 
@@ -640,27 +641,29 @@ void JitArm64::cmpl(UGeckoInstruction inst)
   {
     u64 A = gpr.GetImm(a);
     u64 B = gpr.GetImm(b);
-    MOVI2R(CR, A - B);
+    common_arm64_movi2r(&m_code.emit, CR, A - B);
   }
   else if (gpr.IsImm(a) && !gpr.GetImm(a))
   {
-    NEG(CR, EncodeRegTo64(gpr.R(b)));
+    common_arm64_neg(&m_code.emit, CR, common_arm64_encode_reg_to_64(gpr.R(b)));
   }
   else if (gpr.IsImm(b) && (gpr.GetImm(b) & 0xFFF) == gpr.GetImm(b))
   {
     const u32 imm = gpr.GetImm(b);
     if (imm == 0)
-      MOV(EncodeRegTo32(CR), gpr.R(a));
+      common_arm64_mov(&m_code.emit, common_arm64_encode_reg_to_32(CR), gpr.R(a));
     else
-      SUB(CR, EncodeRegTo64(gpr.R(a)), imm);
+      common_arm64_sub_imm(&m_code.emit, CR, common_arm64_encode_reg_to_64(gpr.R(a)), imm, false);
   }
   else if (gpr.IsImm(b) && (gpr.GetImm(b) & 0xFFF000) == gpr.GetImm(b))
   {
-    SUB(CR, EncodeRegTo64(gpr.R(a)), gpr.GetImm(b) >> 12, true);
+    common_arm64_sub_imm(&m_code.emit, CR, common_arm64_encode_reg_to_64(gpr.R(a)),
+                         gpr.GetImm(b) >> 12, true);
   }
   else
   {
-    SUB(CR, EncodeRegTo64(gpr.R(a)), EncodeRegTo64(gpr.R(b)));
+    common_arm64_sub(&m_code.emit, CR, common_arm64_encode_reg_to_64(gpr.R(a)),
+                     common_arm64_encode_reg_to_64(gpr.R(b)));
   }
 }
 
@@ -679,16 +682,16 @@ void JitArm64::cmpi(UGeckoInstruction inst)
   if (gpr.IsImm(a))
   {
     s64 A = static_cast<s32>(gpr.GetImm(a));
-    MOVI2R(CR, A - B);
+    common_arm64_movi2r(&m_code.emit, CR, A - B);
     return;
   }
 
-  SXTW(CR, gpr.R(a));
+  common_arm64_sxtw(&m_code.emit, CR, gpr.R(a));
 
   if (B != 0)
   {
     auto WA = gpr.GetScopedReg();
-    SUBI2R(CR, CR, B, EncodeRegTo64(WA));
+    common_arm64_subi2r(&m_code.emit, CR, CR, B, common_arm64_encode_reg_to_64(WA));
   }
 }
 
@@ -706,17 +709,17 @@ void JitArm64::cmpli(UGeckoInstruction inst)
   if (gpr.IsImm(a))
   {
     u64 A = gpr.GetImm(a);
-    MOVI2R(CR, A - B);
+    common_arm64_movi2r(&m_code.emit, CR, A - B);
     return;
   }
 
   if (!B)
   {
-    MOV(EncodeRegTo32(CR), gpr.R(a));
+    common_arm64_mov(&m_code.emit, common_arm64_encode_reg_to_32(CR), gpr.R(a));
     return;
   }
 
-  SUBI2R(CR, EncodeRegTo64(gpr.R(a)), B, CR);
+  common_arm64_subi2r(&m_code.emit, CR, common_arm64_encode_reg_to_64(gpr.R(a)), B, CR);
 }
 
 void JitArm64::rlwinmx_internal(UGeckoInstruction inst, u32 sh)
@@ -737,32 +740,34 @@ void JitArm64::rlwinmx_internal(UGeckoInstruction inst, u32 sh)
   if (sh == 0 && mask == 0xFFFFFFFF)
   {
     if (a != s)
-      MOV(gpr.R(a), gpr.R(s));
+      common_arm64_mov(&m_code.emit, gpr.R(a), gpr.R(s));
   }
   else if (sh == 0)
   {
     // Immediate mask
-    AND(gpr.R(a), gpr.R(s), LogicalImm(mask, GPRSize::B32));
+    common_arm64_and_imm(&m_code.emit, gpr.R(a), gpr.R(s),
+                         common_arm64_logical_imm(mask, ARM64_GPR_B32));
   }
   else if (mask == 0xFFFFFFFF)
   {
-    ROR(gpr.R(a), gpr.R(s), 32 - sh);
+    common_arm64_ror(&m_code.emit, gpr.R(a), gpr.R(s), 32 - sh);
   }
   else if (inst.ME == 31 && 31 < sh + inst.MB)
   {
     // Bit select of the upper part
-    UBFX(gpr.R(a), gpr.R(s), 32 - sh, 32 - inst.MB);
+    common_arm64_ubfx(&m_code.emit, gpr.R(a), gpr.R(s), 32 - sh, 32 - inst.MB);
   }
   else if (inst.ME == 31 - sh && 32 > sh + inst.MB)
   {
     // Bit select of the lower part
-    UBFIZ(gpr.R(a), gpr.R(s), sh, 32 - sh - inst.MB);
+    common_arm64_ubfiz(&m_code.emit, gpr.R(a), gpr.R(s), sh, 32 - sh - inst.MB);
   }
   else
   {
     auto WA = gpr.GetScopedReg();
-    MOVI2R(WA, mask);
-    AND(gpr.R(a), WA, gpr.R(s), ArithOption(gpr.R(s), ShiftType::ROR, 32 - sh));
+    common_arm64_movi2r(&m_code.emit, WA, mask);
+    common_arm64_and_opt(&m_code.emit, gpr.R(a), WA, gpr.R(s),
+                         common_arm64_arith_option_shift(gpr.R(s), ARM64_SHIFT_ROR, 32 - sh));
   }
 
   if (inst.Rc)
@@ -794,9 +799,9 @@ void JitArm64::rlwnmx(UGeckoInstruction inst)
   gpr.BindToRegister(a, a == s || a == b);
   {
     auto WA = gpr.GetScopedReg();
-    NEG(WA, gpr.R(b));
-    RORV(gpr.R(a), gpr.R(s), WA);
-    ANDI2R(gpr.R(a), gpr.R(a), mask, WA);
+    common_arm64_neg(&m_code.emit, WA, gpr.R(b));
+    common_arm64_rorv(&m_code.emit, gpr.R(a), gpr.R(s), WA);
+    common_arm64_andi2r(&m_code.emit, gpr.R(a), gpr.R(a), mask, WA);
   }
 
   if (inst.Rc)
@@ -818,7 +823,7 @@ void JitArm64::srawix(UGeckoInstruction inst)
     gpr.BindToRegister(a, a == s);
     ARM64Reg RA = gpr.R(a);
     ARM64Reg RS = gpr.R(s);
-    MOV(RA, RS);
+    common_arm64_mov(&m_code.emit, RA, RS);
     ComputeCarry(false);
 
     if (inst.Rc)
@@ -833,32 +838,33 @@ void JitArm64::srawix(UGeckoInstruction inst)
     if (js.op->wantsCA)
     {
       auto WA = gpr.GetScopedReg();
-      ARM64Reg dest = inplace_carry ? ARM64Reg(WA) : ARM64Reg::WSP;
+      ARM64Reg dest = inplace_carry ? ARM64Reg(WA) : ARM64_REG_WSP;
       if (a != s)
       {
-        ASR(RA, RS, amount);
-        ANDS(dest, RA, RS, ArithOption(RS, ShiftType::LSL, 32 - amount));
+        common_arm64_asr(&m_code.emit, RA, RS, amount);
+        common_arm64_ands_opt(&m_code.emit, dest, RA, RS,
+                              common_arm64_arith_option_shift(RS, ARM64_SHIFT_LSL, 32 - amount));
       }
       else
       {
-        LSL(WA, RS, 32 - amount);
-        ASR(RA, RS, amount);
-        ANDS(dest, WA, RA);
+        common_arm64_lsl(&m_code.emit, WA, RS, 32 - amount);
+        common_arm64_asr(&m_code.emit, RA, RS, amount);
+        common_arm64_ands(&m_code.emit, dest, WA, RA);
       }
       if (inplace_carry)
       {
-        CMP(dest, 1);
+        common_arm64_cmp_imm(&m_code.emit, dest, 1, false);
         ComputeCarry();
       }
       else
       {
-        CSINC(WA, ARM64Reg::WSP, ARM64Reg::WSP, CC_EQ);
+        common_arm64_csinc(&m_code.emit, WA, ARM64_REG_WSP, ARM64_REG_WSP, CC_EQ);
         ComputeCarry(WA);
       }
     }
     else
     {
-      ASR(RA, RS, amount);
+      common_arm64_asr(&m_code.emit, RA, RS, amount);
     }
 
     if (inst.Rc)
@@ -878,7 +884,7 @@ void JitArm64::addic(UGeckoInstruction inst)
   gpr.BindToRegister(d, d == a);
   {
     auto WA = gpr.GetScopedReg();
-    CARRY_IF_NEEDED(ADDI2R, ADDSI2R, gpr.R(d), gpr.R(a), simm, WA);
+    CARRY_IF_NEEDED(common_arm64_addi2r, common_arm64_addsi2r, gpr.R(d), gpr.R(a), simm, WA);
   }
 
   ComputeCarry();
@@ -894,48 +900,51 @@ bool JitArm64::MultiplyImmediate(u32 imm, int a, int d, bool rc)
     if (d != a)
     {
       gpr.BindToRegister(d, false);
-      MOV(gpr.R(d), gpr.R(a));
+      common_arm64_mov(&m_code.emit, gpr.R(d), gpr.R(a));
     }
     if (rc)
       ComputeRC0(gpr.R(d));
   }
-  else if (MathUtil::IsPow2(imm))
+  else if (common_is_pow2(imm))
   {
     // Multiplication by a power of two (2^n).
-    const int shift = MathUtil::IntLog2(imm);
+    const int shift = common_int_log2(imm);
 
     gpr.BindToRegister(d, d == a);
-    LSL(gpr.R(d), gpr.R(a), shift);
+    common_arm64_lsl(&m_code.emit, gpr.R(d), gpr.R(a), shift);
     if (rc)
       ComputeRC0(gpr.R(d));
   }
-  else if (MathUtil::IsPow2(imm - 1))
+  else if (common_is_pow2(imm - 1))
   {
     // Multiplication by a power of two plus one (2^n + 1).
-    const int shift = MathUtil::IntLog2(imm - 1);
+    const int shift = common_int_log2(imm - 1);
 
     gpr.BindToRegister(d, d == a);
-    ADD(gpr.R(d), gpr.R(a), gpr.R(a), ArithOption(gpr.R(a), ShiftType::LSL, shift));
+    common_arm64_add_opt(&m_code.emit, gpr.R(d), gpr.R(a), gpr.R(a),
+                         common_arm64_arith_option_shift(gpr.R(a), ARM64_SHIFT_LSL, shift));
     if (rc)
       ComputeRC0(gpr.R(d));
   }
-  else if (MathUtil::IsPow2(~imm + 1))
+  else if (common_is_pow2(~imm + 1))
   {
     // Multiplication by a negative power of two (-(2^n)).
-    const int shift = MathUtil::IntLog2(~imm + 1);
+    const int shift = common_int_log2(~imm + 1);
 
     gpr.BindToRegister(d, d == a);
-    NEG(gpr.R(d), gpr.R(a), ArithOption(gpr.R(a), ShiftType::LSL, shift));
+    common_arm64_neg_opt(&m_code.emit, gpr.R(d), gpr.R(a),
+                         common_arm64_arith_option_shift(gpr.R(a), ARM64_SHIFT_LSL, shift));
     if (rc)
       ComputeRC0(gpr.R(d));
   }
-  else if (MathUtil::IsPow2(~imm + 2))
+  else if (common_is_pow2(~imm + 2))
   {
     // Multiplication by a negative power of two plus one (-(2^n) + 1).
-    const int shift = MathUtil::IntLog2(~imm + 2);
+    const int shift = common_int_log2(~imm + 2);
 
     gpr.BindToRegister(d, d == a);
-    SUB(gpr.R(d), gpr.R(a), gpr.R(a), ArithOption(gpr.R(a), ShiftType::LSL, shift));
+    common_arm64_sub_opt(&m_code.emit, gpr.R(d), gpr.R(a), gpr.R(a),
+                         common_arm64_arith_option_shift(gpr.R(a), ARM64_SHIFT_LSL, shift));
     if (rc)
       ComputeRC0(gpr.R(d));
   }
@@ -967,8 +976,8 @@ void JitArm64::mulli(UGeckoInstruction inst)
     // Reuse d to hold the immediate if possible, allocate a register otherwise.
     auto WA = allocate_reg ? gpr.GetScopedReg() : Arm64GPRCache::ScopedARM64Reg(gpr.R(d));
 
-    MOVI2R(WA, (u32)(s32)inst.SIMM_16);
-    MUL(gpr.R(d), gpr.R(a), WA);
+    common_arm64_movi2r(&m_code.emit, WA, (u32)(s32)inst.SIMM_16);
+    common_arm64_mul(&m_code.emit, gpr.R(d), gpr.R(a), WA);
   }
 }
 
@@ -988,7 +997,7 @@ void JitArm64::mullwx(UGeckoInstruction inst)
   else
   {
     gpr.BindToRegister(d, d == a || d == b);
-    MUL(gpr.R(d), gpr.R(a), gpr.R(b));
+    common_arm64_mul(&m_code.emit, gpr.R(d), gpr.R(a), gpr.R(b));
     if (inst.Rc)
       ComputeRC0(gpr.R(d));
   }
@@ -1002,8 +1011,9 @@ void JitArm64::mulhwx(UGeckoInstruction inst)
   int a = inst.RA, b = inst.RB, d = inst.RD;
 
   gpr.BindToRegister(d, d == a || d == b);
-  SMULL(EncodeRegTo64(gpr.R(d)), gpr.R(a), gpr.R(b));
-  LSR(EncodeRegTo64(gpr.R(d)), EncodeRegTo64(gpr.R(d)), 32);
+  common_arm64_smull(&m_code.emit, common_arm64_encode_reg_to_64(gpr.R(d)), gpr.R(a), gpr.R(b));
+  common_arm64_lsr(&m_code.emit, common_arm64_encode_reg_to_64(gpr.R(d)),
+                   common_arm64_encode_reg_to_64(gpr.R(d)), 32);
 
   if (inst.Rc)
     ComputeRC0(gpr.R(d));
@@ -1017,8 +1027,9 @@ void JitArm64::mulhwux(UGeckoInstruction inst)
   int a = inst.RA, b = inst.RB, d = inst.RD;
 
   gpr.BindToRegister(d, d == a || d == b);
-  UMULL(EncodeRegTo64(gpr.R(d)), gpr.R(a), gpr.R(b));
-  LSR(EncodeRegTo64(gpr.R(d)), EncodeRegTo64(gpr.R(d)), 32);
+  common_arm64_umull(&m_code.emit, common_arm64_encode_reg_to_64(gpr.R(d)), gpr.R(a), gpr.R(b));
+  common_arm64_lsr(&m_code.emit, common_arm64_encode_reg_to_64(gpr.R(d)),
+                   common_arm64_encode_reg_to_64(gpr.R(d)), 32);
 
   if (inst.Rc)
     ComputeRC0(gpr.R(d));
@@ -1042,14 +1053,15 @@ void JitArm64::addzex(UGeckoInstruction inst)
     case CarryFlag::InPPCState:
     {
       gpr.BindToRegister(d, false);
-      LDRB(IndexType::Unsigned, gpr.R(d), PPC_REG, PPCSTATE_OFF(xer_ca));
+      common_arm64_ldrb(&m_code.emit, ARM64_INDEX_UNSIGNED, gpr.R(d), PPC_REG,
+                        PPCSTATE_OFF(xer_ca));
       ComputeCarry(false);
       break;
     }
     case CarryFlag::InHostCarry:
     {
       gpr.BindToRegister(d, false);
-      CSET(gpr.R(d), CCFlags::CC_CS);
+      common_arm64_cset(&m_code.emit, gpr.R(d), CCFlags::CC_CS);
       ComputeCarry(false);
       break;
     }
@@ -1078,8 +1090,8 @@ void JitArm64::addzex(UGeckoInstruction inst)
 
       {
         auto WA = allocate_reg ? gpr.GetScopedReg() : Arm64GPRCache::ScopedARM64Reg(gpr.R(d));
-        LDRB(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF(xer_ca));
-        CARRY_IF_NEEDED(ADD, ADDS, gpr.R(d), gpr.R(a), WA);
+        common_arm64_ldrb(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF(xer_ca));
+        CARRY_IF_NEEDED(common_arm64_add, common_arm64_adds, gpr.R(d), gpr.R(a), WA);
       }
 
       ComputeCarry();
@@ -1088,14 +1100,14 @@ void JitArm64::addzex(UGeckoInstruction inst)
     case CarryFlag::InHostCarry:
     {
       gpr.BindToRegister(d, d == a);
-      CARRY_IF_NEEDED(ADC, ADCS, gpr.R(d), gpr.R(a), ARM64Reg::WZR);
+      CARRY_IF_NEEDED(common_arm64_adc, common_arm64_adcs, gpr.R(d), gpr.R(a), ARM64_REG_WZR);
       ComputeCarry();
       break;
     }
     case CarryFlag::ConstantTrue:
     {
       gpr.BindToRegister(d, d == a);
-      CARRY_IF_NEEDED(ADD, ADDS, gpr.R(d), gpr.R(a), 1);
+      CARRY_IF_NEEDED(common_arm64_add_imm, common_arm64_adds_imm, gpr.R(d), gpr.R(a), 1, false);
       ComputeCarry();
       break;
     }
@@ -1104,7 +1116,7 @@ void JitArm64::addzex(UGeckoInstruction inst)
       if (d != a)
       {
         gpr.BindToRegister(d, false);
-        MOV(gpr.R(d), gpr.R(a));
+        common_arm64_mov(&m_code.emit, gpr.R(d), gpr.R(a));
       }
 
       ComputeCarry(false);
@@ -1139,13 +1151,13 @@ void JitArm64::subfex(UGeckoInstruction inst)
       ARM64Reg RD = gpr.R(d);
       if (is_zero)
       {
-        LDRB(IndexType::Unsigned, RD, PPC_REG, PPCSTATE_OFF(xer_ca));
+        common_arm64_ldrb(&m_code.emit, ARM64_INDEX_UNSIGNED, RD, PPC_REG, PPCSTATE_OFF(xer_ca));
       }
       else
       {
         auto WA = gpr.GetScopedReg();
-        LDRB(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF(xer_ca));
-        ADDI2R(RD, WA, imm, RD);
+        common_arm64_ldrb(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF(xer_ca));
+        common_arm64_addi2r(&m_code.emit, RD, WA, imm, RD);
       }
       break;
     }
@@ -1156,19 +1168,19 @@ void JitArm64::subfex(UGeckoInstruction inst)
       if (is_zero)
       {
         // RD = 0 + carry
-        CSET(RD, CC_CS);
+        common_arm64_cset(&m_code.emit, RD, CC_CS);
       }
       else if (is_all_ones)
       {
         // RD = -1 + carry = carry ? 0 : -1
         // CSETM sets the destination to -1 if the condition is true, 0
         // otherwise. Hence, the condition must be carry clear.
-        CSETM(RD, CC_CC);
+        common_arm64_csetm(&m_code.emit, RD, CC_CC);
       }
       else
       {
-        MOVI2R(RD, imm);
-        ADC(RD, RD, ARM64Reg::WZR);
+        common_arm64_movi2r(&m_code.emit, RD, imm);
+        common_arm64_adc(&m_code.emit, RD, RD, ARM64_REG_WZR);
       }
       break;
     }
@@ -1223,7 +1235,7 @@ void JitArm64::subfex(UGeckoInstruction inst)
       if (mex)
       {
         RB = gpr.GetScopedReg();
-        MOVI2R(RB, -1);
+        common_arm64_movi2r(&m_code.emit, RB, -1);
       }
       else
       {
@@ -1232,12 +1244,12 @@ void JitArm64::subfex(UGeckoInstruction inst)
 
       if (js.carryFlag == CarryFlag::ConstantTrue)
       {
-        CARRY_IF_NEEDED(SUB, SUBS, gpr.R(d), RB, gpr.R(a));
+        CARRY_IF_NEEDED(common_arm64_sub, common_arm64_subs, gpr.R(d), RB, gpr.R(a));
       }
       else
       {
         LoadCarry();
-        CARRY_IF_NEEDED(SBC, SBCS, gpr.R(d), RB, gpr.R(a));
+        CARRY_IF_NEEDED(common_arm64_sbc, common_arm64_sbcs, gpr.R(d), RB, gpr.R(a));
       }
     }
 
@@ -1266,7 +1278,7 @@ void JitArm64::subfx(UGeckoInstruction inst)
       if (d != b)
       {
         gpr.BindToRegister(d, false);
-        MOV(gpr.R(d), gpr.R(b));
+        common_arm64_mov(&m_code.emit, gpr.R(d), gpr.R(b));
       }
       if (carry)
         ComputeCarry(true);
@@ -1280,8 +1292,8 @@ void JitArm64::subfx(UGeckoInstruction inst)
     if (low_12 || high_12)
     {
       gpr.BindToRegister(d, d == b);
-      CARRY_IF_NEEDED_COND(carry, SUB, SUBS, gpr.R(d), gpr.R(b), high_12 ? imm >> 12 : imm,
-                           high_12);
+      CARRY_IF_NEEDED_COND(carry, common_arm64_sub_imm, common_arm64_subs_imm, gpr.R(d), gpr.R(b),
+                           high_12 ? imm >> 12 : imm, high_12);
       if (carry)
         ComputeCarry();
       if (inst.Rc)
@@ -1293,7 +1305,7 @@ void JitArm64::subfx(UGeckoInstruction inst)
   if (gpr.IsImm(b, 0))
   {
     gpr.BindToRegister(d, d == a);
-    CARRY_IF_NEEDED_COND(carry, NEG, NEGS, gpr.R(d), gpr.R(a));
+    CARRY_IF_NEEDED_COND(carry, common_arm64_neg, common_arm64_negs, gpr.R(d), gpr.R(a));
     if (carry)
       ComputeCarry();
     if (inst.Rc)
@@ -1304,7 +1316,7 @@ void JitArm64::subfx(UGeckoInstruction inst)
   gpr.BindToRegister(d, d == a || d == b);
 
   // d = b - a
-  CARRY_IF_NEEDED_COND(carry, SUB, SUBS, gpr.R(d), gpr.R(b), gpr.R(a));
+  CARRY_IF_NEEDED_COND(carry, common_arm64_sub, common_arm64_subs, gpr.R(d), gpr.R(b), gpr.R(a));
   if (carry)
     ComputeCarry();
   if (inst.Rc)
@@ -1332,14 +1344,14 @@ void JitArm64::subfzex(UGeckoInstruction inst)
     // RD = ~0 + carry = -1 + carry = carry ? 0 : -1
     // Note that CSETM sets the destination to -1 if the condition is true,
     // and 0 otherwise. Hence, the condition must be carry clear.
-    CSETM(gpr.R(d), CC_CC);
+    common_arm64_csetm(&m_code.emit, gpr.R(d), CC_CC);
     // Carry remains unchanged.
   }
   else if (gpr.IsImm(a, 0xFFFFFFFF) && js.carryFlag == CarryFlag::InHostCarry)
   {
     gpr.BindToRegister(d, false);
     // RD = ~(-1) + carry = 0 + carry = carry ? 1 : 0
-    CSET(gpr.R(d), CC_CS);
+    common_arm64_cset(&m_code.emit, gpr.R(d), CC_CS);
     ComputeCarry(false);
   }
   else
@@ -1352,28 +1364,28 @@ void JitArm64::subfzex(UGeckoInstruction inst)
     {
       {
         auto WA = gpr.GetScopedReg();
-        LDRB(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF(xer_ca));
-        MVN(gpr.R(d), gpr.R(a));
-        CARRY_IF_NEEDED(ADD, ADDS, gpr.R(d), gpr.R(d), WA);
+        common_arm64_ldrb(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF(xer_ca));
+        common_arm64_mvn(&m_code.emit, gpr.R(d), gpr.R(a));
+        CARRY_IF_NEEDED(common_arm64_add, common_arm64_adds, gpr.R(d), gpr.R(d), WA);
       }
       ComputeCarry();
       break;
     }
     case CarryFlag::InHostCarry:
     {
-      CARRY_IF_NEEDED(SBC, SBCS, gpr.R(d), ARM64Reg::WZR, gpr.R(a));
+      CARRY_IF_NEEDED(common_arm64_sbc, common_arm64_sbcs, gpr.R(d), ARM64_REG_WZR, gpr.R(a));
       ComputeCarry();
       break;
     }
     case CarryFlag::ConstantTrue:
     {
-      CARRY_IF_NEEDED(NEG, NEGS, gpr.R(d), gpr.R(a));
+      CARRY_IF_NEEDED(common_arm64_neg, common_arm64_negs, gpr.R(d), gpr.R(a));
       ComputeCarry();
       break;
     }
     case CarryFlag::ConstantFalse:
     {
-      MVN(gpr.R(d), gpr.R(a));
+      common_arm64_mvn(&m_code.emit, gpr.R(d), gpr.R(a));
       ComputeCarry(false);
       break;
     }
@@ -1399,7 +1411,7 @@ void JitArm64::subfic(UGeckoInstruction inst)
   if (imm == -1)
   {
     // d = -1 - a = ~a
-    MVN(RD, gpr.R(a));
+    common_arm64_mvn(&m_code.emit, RD, gpr.R(a));
     // CA is always set in this case
     ComputeCarry(true);
   }
@@ -1409,14 +1421,14 @@ void JitArm64::subfic(UGeckoInstruction inst)
 
     // d = imm - a
     {
-      Arm64GPRCache::ScopedARM64Reg WA(ARM64Reg::WZR);
+      Arm64GPRCache::ScopedARM64Reg WA(ARM64_REG_WZR);
       if (!is_zero)
       {
         WA = will_read ? gpr.GetScopedReg() : Arm64GPRCache::ScopedARM64Reg(RD);
-        MOVI2R(WA, imm);
+        common_arm64_movi2r(&m_code.emit, WA, imm);
       }
 
-      CARRY_IF_NEEDED(SUB, SUBS, RD, WA, gpr.R(a));
+      CARRY_IF_NEEDED(common_arm64_sub, common_arm64_subs, RD, WA, gpr.R(a));
     }
 
     ComputeCarry();
@@ -1447,13 +1459,13 @@ void JitArm64::addex(UGeckoInstruction inst)
       ARM64Reg RD = gpr.R(d);
       if (is_zero)
       {
-        LDRB(IndexType::Unsigned, RD, PPC_REG, PPCSTATE_OFF(xer_ca));
+        common_arm64_ldrb(&m_code.emit, ARM64_INDEX_UNSIGNED, RD, PPC_REG, PPCSTATE_OFF(xer_ca));
       }
       else
       {
         auto WA = gpr.GetScopedReg();
-        LDRB(IndexType::Unsigned, WA, PPC_REG, PPCSTATE_OFF(xer_ca));
-        ADDI2R(RD, WA, imm, RD);
+        common_arm64_ldrb(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF(xer_ca));
+        common_arm64_addi2r(&m_code.emit, RD, WA, imm, RD);
       }
       break;
     }
@@ -1464,19 +1476,19 @@ void JitArm64::addex(UGeckoInstruction inst)
       if (is_zero)
       {
         // RD = 0 + carry = carry ? 1 : 0
-        CSET(RD, CC_CS);
+        common_arm64_cset(&m_code.emit, RD, CC_CS);
       }
       else if (is_all_ones)
       {
         // RD = -1 + carry = carry ? 0 : -1
         // Note that CSETM sets the destination to -1 if the condition is true,
         // and 0 otherwise. Hence, the condition must be carry clear.
-        CSETM(RD, CC_CC);
+        common_arm64_csetm(&m_code.emit, RD, CC_CC);
       }
       else
       {
-        MOVI2R(RD, imm);
-        ADC(RD, RD, ARM64Reg::WZR);
+        common_arm64_movi2r(&m_code.emit, RD, imm);
+        common_arm64_adc(&m_code.emit, RD, RD, ARM64_REG_WZR);
       }
       break;
     }
@@ -1516,7 +1528,7 @@ void JitArm64::addex(UGeckoInstruction inst)
       if (mex)
       {
         RB = gpr.GetScopedReg();
-        MOVI2R(RB, -1);
+        common_arm64_movi2r(&m_code.emit, RB, -1);
       }
       else
       {
@@ -1525,12 +1537,12 @@ void JitArm64::addex(UGeckoInstruction inst)
 
       if (js.carryFlag == CarryFlag::ConstantFalse)
       {
-        CARRY_IF_NEEDED(ADD, ADDS, gpr.R(d), gpr.R(a), RB);
+        CARRY_IF_NEEDED(common_arm64_add, common_arm64_adds, gpr.R(d), gpr.R(a), RB);
       }
       else
       {
         LoadCarry();
-        CARRY_IF_NEEDED(ADC, ADCS, gpr.R(d), gpr.R(a), RB);
+        CARRY_IF_NEEDED(common_arm64_adc, common_arm64_adcs, gpr.R(d), gpr.R(a), RB);
       }
     }
 
@@ -1550,7 +1562,7 @@ void JitArm64::addcx(UGeckoInstruction inst)
   int a = inst.RA, b = inst.RB, d = inst.RD;
 
   gpr.BindToRegister(d, d == a || d == b);
-  CARRY_IF_NEEDED(ADD, ADDS, gpr.R(d), gpr.R(a), gpr.R(b));
+  CARRY_IF_NEEDED(common_arm64_add, common_arm64_adds, gpr.R(d), gpr.R(a), gpr.R(b));
 
   ComputeCarry();
   if (inst.Rc)
@@ -1583,33 +1595,33 @@ void JitArm64::divwux(UGeckoInstruction inst)
       ARM64Reg RD = gpr.R(d);
       ARM64Reg RA = gpr.R(a);
 
-      if (MathUtil::IsPow2(divisor))
+      if (common_is_pow2(divisor))
       {
-        int shift = MathUtil::IntLog2(divisor);
+        int shift = common_int_log2(divisor);
         if (shift)
-          LSR(RD, RA, shift);
+          common_arm64_lsr(&m_code.emit, RD, RA, shift);
         else if (d != a)
-          MOV(RD, RA);
+          common_arm64_mov(&m_code.emit, RD, RA);
       }
       else
       {
         UnsignedMagic m = UnsignedDivisionConstants(divisor);
 
         auto WI = allocate_reg ? gpr.GetScopedReg() : Arm64GPRCache::ScopedARM64Reg(RD);
-        ARM64Reg XD = EncodeRegTo64(RD);
+        ARM64Reg XD = common_arm64_encode_reg_to_64(RD);
 
-        MOVI2R(WI, m.multiplier);
+        common_arm64_movi2r(&m_code.emit, WI, m.multiplier);
 
         if (m.fast)
         {
-          UMULL(XD, RA, WI);
+          common_arm64_umull(&m_code.emit, XD, RA, WI);
         }
         else
         {
-          UMADDL(XD, RA, WI, EncodeRegTo64(WI));
+          common_arm64_umaddl(&m_code.emit, XD, RA, WI, common_arm64_encode_reg_to_64(WI));
         }
 
-        LSR(XD, XD, 32 + m.shift);
+        common_arm64_lsr(&m_code.emit, XD, XD, 32 + m.shift);
       }
 
       if (inst.Rc)
@@ -1621,7 +1633,7 @@ void JitArm64::divwux(UGeckoInstruction inst)
     gpr.BindToRegister(d, d == a || d == b);
 
     // d = a / b
-    UDIV(gpr.R(d), gpr.R(a), gpr.R(b));
+    common_arm64_udiv(&m_code.emit, gpr.R(d), gpr.R(a), gpr.R(b));
 
     if (inst.Rc)
       ComputeRC0(gpr.R(d));
@@ -1652,23 +1664,23 @@ void JitArm64::divwx(UGeckoInstruction inst)
     ARM64Reg RB = gpr.R(b);
     ARM64Reg RD = gpr.R(d);
 
-    FixupBranch overflow1 = CBZ(RB);
-    FixupBranch overflow2;
+    arm64_fixup_branch_t overflow1 = common_arm64_cbz(&m_code.emit, RB);
+    arm64_fixup_branch_t overflow2;
     if (dividend == 0x80000000)
     {
-      CMN(RB, 1);
-      overflow2 = B(CC_EQ);
+      common_arm64_cmn_imm(&m_code.emit, RB, 1, false);
+      overflow2 = common_arm64_b_cc(&m_code.emit, CC_EQ);
     }
-    SDIV(RD, gpr.R(a), RB);
-    FixupBranch done = B();
+    common_arm64_sdiv(&m_code.emit, RD, gpr.R(a), RB);
+    arm64_fixup_branch_t done = common_arm64_b(&m_code.emit);
 
-    SetJumpTarget(overflow1);
+    common_arm64_set_jump_target(&m_code.emit, overflow1);
     if (dividend == 0x80000000)
-      SetJumpTarget(overflow2);
+      common_arm64_set_jump_target(&m_code.emit, overflow2);
 
-    MOVI2R(RD, dividend & 0x80000000 ? 0xFFFFFFFF : 0);
+    common_arm64_movi2r(&m_code.emit, RD, dividend & 0x80000000 ? 0xFFFFFFFF : 0);
 
-    SetJumpTarget(done);
+    common_arm64_set_jump_target(&m_code.emit, done);
 
     if (inst.Rc)
       ComputeRC0(RD);
@@ -1683,32 +1695,34 @@ void JitArm64::divwx(UGeckoInstruction inst)
     // Handle 0, 1, and -1 explicitly
     if (divisor == 0)
     {
-      ASR(gpr.R(d), gpr.R(a), 31);
+      common_arm64_asr(&m_code.emit, gpr.R(d), gpr.R(a), 31);
     }
     else if (divisor == 1)
     {
       if (d != a)
-        MOV(gpr.R(d), gpr.R(a));
+        common_arm64_mov(&m_code.emit, gpr.R(d), gpr.R(a));
     }
     else if (divisor == -1)
     {
       // Rd = (Ra == 0x80000000) ? 0xFFFFFFFF : -Ra
-      NEGS(gpr.R(d), gpr.R(a));
-      CSINV(gpr.R(d), gpr.R(d), ARM64Reg::WZR, CCFlags::CC_VC);
+      common_arm64_negs(&m_code.emit, gpr.R(d), gpr.R(a));
+      common_arm64_csinv(&m_code.emit, gpr.R(d), gpr.R(d), ARM64_REG_WZR, CCFlags::CC_VC);
     }
     else if (divisor == 2 || divisor == -2)
     {
       ARM64Reg RA = gpr.R(a);
       ARM64Reg RD = gpr.R(d);
 
-      ADD(RD, RA, RA, ArithOption(RA, ShiftType::LSR, 31));
+      common_arm64_add_opt(&m_code.emit, RD, RA, RA,
+                           common_arm64_arith_option_shift(RA, ARM64_SHIFT_LSR, 31));
 
       if (divisor < 0)
-        NEG(RD, RD, ArithOption(RD, ShiftType::ASR, 1));
+        common_arm64_neg_opt(&m_code.emit, RD, RD,
+                             common_arm64_arith_option_shift(RD, ARM64_SHIFT_ASR, 1));
       else
-        ASR(RD, RD, 1);
+        common_arm64_asr(&m_code.emit, RD, RD, 1);
     }
-    else if (MathUtil::IsPow2(divisor) || MathUtil::IsPow2(-static_cast<s64>(divisor)))
+    else if (common_is_pow2(divisor) || common_is_pow2(-static_cast<s64>(divisor)))
     {
       const u32 abs_val = static_cast<u32>(std::abs(static_cast<s64>(divisor)));
 
@@ -1717,14 +1731,16 @@ void JitArm64::divwx(UGeckoInstruction inst)
 
       auto WA = allocate_reg ? gpr.GetScopedReg() : Arm64GPRCache::ScopedARM64Reg(RD);
 
-      TST(RA, RA);
-      ADDI2R(WA, RA, abs_val - 1, WA);
-      CSEL(WA, RA, WA, CCFlags::CC_PL);
+      common_arm64_tst(&m_code.emit, RA, RA);
+      common_arm64_addi2r(&m_code.emit, WA, RA, abs_val - 1, WA);
+      common_arm64_csel(&m_code.emit, WA, RA, WA, CCFlags::CC_PL);
 
       if (divisor < 0)
-        NEG(RD, WA, ArithOption(WA, ShiftType::ASR, MathUtil::IntLog2(abs_val)));
+        common_arm64_neg_opt(
+            &m_code.emit, RD, WA,
+            common_arm64_arith_option_shift(WA, ARM64_SHIFT_ASR, common_int_log2(abs_val)));
       else
-        ASR(RD, WA, MathUtil::IntLog2(abs_val));
+        common_arm64_asr(&m_code.emit, RD, WA, common_int_log2(abs_val));
     }
     else
     {
@@ -1735,39 +1751,39 @@ void JitArm64::divwx(UGeckoInstruction inst)
       auto WA = gpr.GetScopedReg();
       auto WB = allocate_reg ? gpr.GetScopedReg() : Arm64GPRCache::ScopedARM64Reg(RD);
 
-      ARM64Reg XD = EncodeRegTo64(RD);
-      ARM64Reg XA = EncodeRegTo64(WA);
-      ARM64Reg XB = EncodeRegTo64(WB);
+      ARM64Reg XD = common_arm64_encode_reg_to_64(RD);
+      ARM64Reg XA = common_arm64_encode_reg_to_64(WA);
+      ARM64Reg XB = common_arm64_encode_reg_to_64(WB);
 
-      SXTW(XA, gpr.R(a));
-      MOVI2R(XB, s64(m.multiplier));
+      common_arm64_sxtw(&m_code.emit, XA, gpr.R(a));
+      // The magic number of a negative divisor is below zero: where 32 bits do not hold it, 64 do
+      if (divisor < 0 && m.multiplier > 0)
+        common_arm64_movi2r(&m_code.emit, XB, u64(s64(m.multiplier) - 0x100000000LL));
+      else
+        common_arm64_movi2r(&m_code.emit, XB, s64(m.multiplier));
 
       if (divisor > 0 && m.multiplier < 0)
       {
-        MUL(XD, XA, XB);
-        ADD(XD, XA, XD, ArithOption(XD, ShiftType::LSR, 32));
-        LSR(WA, WA, 31);
-        ADD(RD, WA, RD, ArithOption(RD, ShiftType::ASR, m.shift));
+        common_arm64_mul(&m_code.emit, XD, XA, XB);
+        common_arm64_add_opt(&m_code.emit, XD, XA, XD,
+                             common_arm64_arith_option_shift(XD, ARM64_SHIFT_LSR, 32));
+        common_arm64_lsr(&m_code.emit, WA, WA, 31);
+        common_arm64_add_opt(&m_code.emit, RD, WA, RD,
+                             common_arm64_arith_option_shift(RD, ARM64_SHIFT_ASR, m.shift));
       }
-      else if (divisor < 0 && m.multiplier > 0)
+      else if (divisor > 0)
       {
-        MNEG(XD, XA, XB);
-        ADD(XA, XD, XA, ArithOption(XA, ShiftType::LSR, 32));
-        LSR(RD, WA, 31);
-        ADD(RD, RD, WA, ArithOption(WA, ShiftType::ASR, m.shift));
-      }
-      else if (m.multiplier > 0)
-      {
-        MUL(XD, XA, XB);
-        ASR(XD, XD, 32 + m.shift);
-        ADD(RD, RD, WA, ArithOption(WA, ShiftType::LSR, 31));
+        common_arm64_mul(&m_code.emit, XD, XA, XB);
+        common_arm64_asr(&m_code.emit, XD, XD, 32 + m.shift);
+        common_arm64_add_opt(&m_code.emit, RD, RD, WA,
+                             common_arm64_arith_option_shift(WA, ARM64_SHIFT_LSR, 31));
       }
       else
       {
-        MUL(XD, XA, XB);
-        LSR(XA, XD, 63);
-        ASR(XD, XD, 32 + m.shift);
-        ADD(RD, WA, RD);
+        common_arm64_mul(&m_code.emit, XD, XA, XB);
+        common_arm64_lsr(&m_code.emit, XA, XD, 63);
+        common_arm64_asr(&m_code.emit, XD, XD, 32 + m.shift);
+        common_arm64_add(&m_code.emit, RD, WA, RD);
       }
     }
 
@@ -1784,19 +1800,19 @@ void JitArm64::divwx(UGeckoInstruction inst)
     ARM64Reg RB = gpr.R(b);
     ARM64Reg RD = gpr.R(d);
 
-    FixupBranch overflow1 = CBZ(RB);
-    NEGS(ARM64Reg::WZR, RA);  // Is RA 0x80000000?
-    CCMN(RB, 1, 0, CC_VS);    // Is RB -1?
-    FixupBranch overflow2 = B(CC_EQ);
-    SDIV(RD, RA, RB);
-    FixupBranch done = B();
+    arm64_fixup_branch_t overflow1 = common_arm64_cbz(&m_code.emit, RB);
+    common_arm64_negs(&m_code.emit, ARM64_REG_WZR, RA);    // Is RA 0x80000000?
+    common_arm64_ccmn_imm(&m_code.emit, RB, 1, 0, CC_VS);  // Is RB -1?
+    arm64_fixup_branch_t overflow2 = common_arm64_b_cc(&m_code.emit, CC_EQ);
+    common_arm64_sdiv(&m_code.emit, RD, RA, RB);
+    arm64_fixup_branch_t done = common_arm64_b(&m_code.emit);
 
-    SetJumpTarget(overflow1);
-    SetJumpTarget(overflow2);
+    common_arm64_set_jump_target(&m_code.emit, overflow1);
+    common_arm64_set_jump_target(&m_code.emit, overflow2);
 
-    ASR(RD, RA, 31);
+    common_arm64_asr(&m_code.emit, RD, RA, 31);
 
-    SetJumpTarget(done);
+    common_arm64_set_jump_target(&m_code.emit, done);
 
     if (inst.Rc)
       ComputeRC0(RD);
@@ -1822,7 +1838,7 @@ void JitArm64::slwx(UGeckoInstruction inst)
     else
     {
       gpr.BindToRegister(a, a == s);
-      LSL(gpr.R(a), gpr.R(s), i & 0x1F);
+      common_arm64_lsl(&m_code.emit, gpr.R(a), gpr.R(s), i & 0x1F);
       if (inst.Rc)
         ComputeRC0(gpr.R(a));
     }
@@ -1833,10 +1849,12 @@ void JitArm64::slwx(UGeckoInstruction inst)
 
     // On PowerPC, shifting a 32-bit register by an amount from 32 to 63 results in 0.
     // We emulate this by using a 64-bit operation and then discarding the top 32 bits.
-    LSLV(EncodeRegTo64(gpr.R(a)), EncodeRegTo64(gpr.R(s)), EncodeRegTo64(gpr.R(b)));
+    common_arm64_lslv(&m_code.emit, common_arm64_encode_reg_to_64(gpr.R(a)),
+                      common_arm64_encode_reg_to_64(gpr.R(s)),
+                      common_arm64_encode_reg_to_64(gpr.R(b)));
     if (inst.Rc)
       ComputeRC0(gpr.R(a));
-    MOV(gpr.R(a), gpr.R(a));
+    common_arm64_mov(&m_code.emit, gpr.R(a), gpr.R(a));
   }
 }
 
@@ -1859,7 +1877,7 @@ void JitArm64::srwx(UGeckoInstruction inst)
     else
     {
       gpr.BindToRegister(a, a == s);
-      LSR(gpr.R(a), gpr.R(s), amount & 0x1F);
+      common_arm64_lsr(&m_code.emit, gpr.R(a), gpr.R(s), amount & 0x1F);
       if (inst.Rc)
         ComputeRC0(gpr.R(a));
     }
@@ -1868,7 +1886,9 @@ void JitArm64::srwx(UGeckoInstruction inst)
   {
     gpr.BindToRegister(a, a == b || a == s);
 
-    LSRV(EncodeRegTo64(gpr.R(a)), EncodeRegTo64(gpr.R(s)), EncodeRegTo64(gpr.R(b)));
+    common_arm64_lsrv(&m_code.emit, common_arm64_encode_reg_to_64(gpr.R(a)),
+                      common_arm64_encode_reg_to_64(gpr.R(s)),
+                      common_arm64_encode_reg_to_64(gpr.R(b)));
 
     if (inst.Rc)
       ComputeRC0(gpr.R(a));
@@ -1896,11 +1916,11 @@ void JitArm64::srawx(UGeckoInstruction inst)
       if (js.op->wantsCA)
       {
         // Set the carry flag to the sign bit of s
-        CMN(gpr.R(s), gpr.R(s));
+        common_arm64_cmn(&m_code.emit, gpr.R(s), gpr.R(s));
         ComputeCarry();
       }
 
-      ASR(gpr.R(a), gpr.R(s), 31);
+      common_arm64_asr(&m_code.emit, gpr.R(a), gpr.R(s), 31);
     }
     else if (amount == 0)
     {
@@ -1908,7 +1928,7 @@ void JitArm64::srawx(UGeckoInstruction inst)
       {
         gpr.BindToRegister(a, false);
 
-        MOV(gpr.R(a), gpr.R(s));
+        common_arm64_mov(&m_code.emit, gpr.R(a), gpr.R(s));
       }
 
       ComputeCarry(false);
@@ -1917,7 +1937,7 @@ void JitArm64::srawx(UGeckoInstruction inst)
     {
       gpr.BindToRegister(a, a == s);
 
-      ASR(gpr.R(a), gpr.R(s), amount);
+      common_arm64_asr(&m_code.emit, gpr.R(a), gpr.R(s), amount);
     }
     else
     {
@@ -1926,7 +1946,7 @@ void JitArm64::srawx(UGeckoInstruction inst)
 
       if (a != s)
       {
-        ASR(gpr.R(a), gpr.R(s), amount);
+        common_arm64_asr(&m_code.emit, gpr.R(a), gpr.R(s), amount);
 
         // To compute the PPC carry flag, we do the following:
         // 1. Take the bits which were shifted out, and create a temporary where they are in the
@@ -1935,18 +1955,20 @@ void JitArm64::srawx(UGeckoInstruction inst)
         //    gets ANDed with a copy of the sign bit.)
         // 3. Set the carry to the inverse of the Z flag. (The carry is set iff the sign bit was 1
         //    and at least one of the bits which were shifted out were 1.)
-        TST(gpr.R(a), gpr.R(s), ArithOption(gpr.R(s), ShiftType::LSL, 32 - amount));
+        common_arm64_tst_opt(
+            &m_code.emit, gpr.R(a), gpr.R(s),
+            common_arm64_arith_option_shift(gpr.R(s), ARM64_SHIFT_LSL, 32 - amount));
       }
       else
       {
         // TODO: If we implement register renaming, we can use the above approach for a == s too
 
-        LSL(WA, gpr.R(s), 32 - amount);
-        ASR(gpr.R(a), gpr.R(s), amount);
-        TST(WA, gpr.R(a));
+        common_arm64_lsl(&m_code.emit, WA, gpr.R(s), 32 - amount);
+        common_arm64_asr(&m_code.emit, gpr.R(a), gpr.R(s), amount);
+        common_arm64_tst(&m_code.emit, WA, gpr.R(a));
       }
 
-      CSET(WA, CC_NEQ);
+      common_arm64_cset(&m_code.emit, WA, CC_NEQ);
       ComputeCarry(WA);
     }
   }
@@ -1958,14 +1980,17 @@ void JitArm64::srawx(UGeckoInstruction inst)
     auto WA =
         will_read || js.op->wantsCA ? gpr.GetScopedReg() : Arm64GPRCache::ScopedARM64Reg(gpr.R(a));
 
-    LSL(EncodeRegTo64(WA), EncodeRegTo64(gpr.R(s)), 32);
-    ASRV(EncodeRegTo64(WA), EncodeRegTo64(WA), EncodeRegTo64(gpr.R(b)));
-    LSR(EncodeRegTo64(gpr.R(a)), EncodeRegTo64(WA), 32);
+    common_arm64_lsl(&m_code.emit, common_arm64_encode_reg_to_64(WA),
+                     common_arm64_encode_reg_to_64(gpr.R(s)), 32);
+    common_arm64_asrv(&m_code.emit, common_arm64_encode_reg_to_64(WA),
+                      common_arm64_encode_reg_to_64(WA), common_arm64_encode_reg_to_64(gpr.R(b)));
+    common_arm64_lsr(&m_code.emit, common_arm64_encode_reg_to_64(gpr.R(a)),
+                     common_arm64_encode_reg_to_64(WA), 32);
 
     if (js.op->wantsCA)
     {
-      TST(gpr.R(a), WA);
-      CSET(WA, CC_NEQ);
+      common_arm64_tst(&m_code.emit, gpr.R(a), WA);
+      common_arm64_cset(&m_code.emit, WA, CC_NEQ);
       ComputeCarry(WA);
     }
   }
@@ -1996,9 +2021,9 @@ void JitArm64::rlwimix(UGeckoInstruction inst)
       gpr.BindToRegister(a, a == s);
 
     if (inst.SH)
-      ROR(gpr.R(a), gpr.R(s), rot_dist);
+      common_arm64_ror(&m_code.emit, gpr.R(a), gpr.R(s), rot_dist);
     else if (a != s)
-      MOV(gpr.R(a), gpr.R(s));
+      common_arm64_mov(&m_code.emit, gpr.R(a), gpr.R(s));
   }
   else if (lsb == 0 && inst.MB <= inst.ME && rot_dist + width <= 32)
   {
@@ -2006,7 +2031,7 @@ void JitArm64::rlwimix(UGeckoInstruction inst)
     // No mask inversion
     // Source field pre-rotation is contiguous
     gpr.BindToRegister(a, true);
-    BFXIL(gpr.R(a), gpr.R(s), rot_dist, width);
+    common_arm64_bfxil(&m_code.emit, gpr.R(a), gpr.R(s), rot_dist, width);
   }
   else if (inst.SH == 0 && inst.MB <= inst.ME)
   {
@@ -2014,8 +2039,8 @@ void JitArm64::rlwimix(UGeckoInstruction inst)
     // No mask inversion
     gpr.BindToRegister(a, true);
     auto WA = gpr.GetScopedReg();
-    UBFX(WA, gpr.R(s), lsb, width);
-    BFI(gpr.R(a), WA, lsb, width);
+    common_arm64_ubfx(&m_code.emit, WA, gpr.R(s), lsb, width);
+    common_arm64_bfi(&m_code.emit, gpr.R(a), WA, lsb, width);
   }
   else if (inst.SH && inst.MB <= inst.ME)
   {
@@ -2023,13 +2048,13 @@ void JitArm64::rlwimix(UGeckoInstruction inst)
     gpr.BindToRegister(a, true);
     if ((rot_dist + lsb) % 32 == 0)
     {
-      BFI(gpr.R(a), gpr.R(s), lsb, width);
+      common_arm64_bfi(&m_code.emit, gpr.R(a), gpr.R(s), lsb, width);
     }
     else
     {
       auto WA = gpr.GetScopedReg();
-      ROR(WA, gpr.R(s), (rot_dist + lsb) % 32);
-      BFI(gpr.R(a), WA, lsb, width);
+      common_arm64_ror(&m_code.emit, WA, gpr.R(s), (rot_dist + lsb) % 32);
+      common_arm64_bfi(&m_code.emit, gpr.R(a), WA, lsb, width);
     }
   }
   else
@@ -2039,9 +2064,12 @@ void JitArm64::rlwimix(UGeckoInstruction inst)
     auto WA = gpr.GetScopedReg();
     const u32 inverted_mask = ~mask;
 
-    AND(WA, gpr.R(s), LogicalImm(std::rotl(mask, rot_dist), GPRSize::B32));
-    AND(RA, RA, LogicalImm(inverted_mask, GPRSize::B32));
-    ORR(RA, RA, WA, ArithOption(WA, ShiftType::ROR, rot_dist));
+    common_arm64_and_imm(&m_code.emit, WA, gpr.R(s),
+                         common_arm64_logical_imm(std::rotl(mask, rot_dist), ARM64_GPR_B32));
+    common_arm64_and_imm(&m_code.emit, RA, RA,
+                         common_arm64_logical_imm(inverted_mask, ARM64_GPR_B32));
+    common_arm64_orr_opt(&m_code.emit, RA, RA, WA,
+                         common_arm64_arith_option_shift(WA, ARM64_SHIFT_ROR, rot_dist));
   }
 
   if (inst.Rc)

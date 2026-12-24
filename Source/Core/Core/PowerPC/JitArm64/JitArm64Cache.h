@@ -25,7 +25,7 @@ public:
 
   void ClearRangesToFree();
 
-  void WriteLinkBlock(Arm64Gen::ARM64XEmitter& emit, const JitBlock::LinkData& source,
+  void WriteLinkBlock(arm64_emitter_t& emit, const JitBlock::LinkData& source,
                       const JitBlock* dest = nullptr);
 
   static constexpr size_t BLOCK_LINK_SIZE = 3 * sizeof(u32);

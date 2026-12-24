@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "VideoCommon/HiresTextures.h"
+#include "VideoCommon/HiresTexturesC.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -171,9 +172,15 @@ void HiresTexture::Update()
 
   path_list_t texture_directories;
   path_list_init(&texture_directories);
-  GetTextureDirectoriesForFirstMatchingGameId(common_file_user_path(D_HIRESTEXTURES_IDX),
-                                              SConfig::GetInstance().GetGameIDsForTextures(),
-                                              &texture_directories);
+  // those of the first ID that has any
+  char game_ids[2][CORE_TEXTURE_ID_SIZE];
+  const unsigned num_game_ids =
+      core_config_texture_game_ids(game_ids[0], game_ids[1], sizeof(game_ids[0]));
+  for (unsigned i = 0; i < num_game_ids && !texture_directories.count; i++)
+  {
+    GetTextureDirectoriesWithGameId(common_file_user_path(D_HIRESTEXTURES_IDX), game_ids[i],
+                                    &texture_directories);
+  }
 
   static const char* const extensions[] = {".png", ".dds"};
 
@@ -233,25 +240,18 @@ void HiresTexture::Update()
   path_list_free(&texture_paths);
   path_list_free(&texture_directories);
 
-  const std::vector<std::string> game_ids_for_textures =
-      SConfig::GetInstance().GetGameIDsForTextures();
-  std::string game_id_display;
-  for (const std::string& game_id : game_ids_for_textures)
-  {
-    if (!game_id_display.empty())
-      game_id_display += "' or '";
-    game_id_display += game_id;
-  }
+  const char* const between = num_game_ids > 1 ? "' or '" : "";
+  const char* const second_id = num_game_ids > 1 ? game_ids[1] : "";
 
   if (g_ActiveConfig.bCacheHiresTextures)
   {
-    Core::DisplayMessage("Preloading '%u' custom textures for '%s'",
-                         static_cast<unsigned>(s_num_preloaded), game_id_display.c_str());
+    Core::DisplayMessage("Preloading '%u' custom textures for '%s%s%s'",
+                         static_cast<unsigned>(s_num_preloaded), game_ids[0], between, second_id);
   }
   else
   {
-    Core::DisplayMessage("Found '%u' custom textures for '%s'",
-                         static_cast<unsigned>(s_num_entries), game_id_display.c_str());
+    Core::DisplayMessage("Found '%u' custom textures for '%s%s%s'",
+                         static_cast<unsigned>(s_num_entries), game_ids[0], between, second_id);
   }
 }
 
@@ -371,15 +371,8 @@ void GetTextureDirectoriesWithGameId(const char* root_directory, const char* gam
   path_list_sort_unique(result);
 }
 
-void GetTextureDirectoriesForFirstMatchingGameId(const char* root_directory,
-                                                 const std::vector<std::string>& game_ids,
-                                                 path_list_t* result)
+void video_hires_texture_dirs_with_game_id(const char* root_directory, const char* game_id,
+                                           path_list_t* result)
 {
-  for (const std::string& game_id : game_ids)
-  {
-    path_list_clear(result);
-    GetTextureDirectoriesWithGameId(root_directory, game_id.c_str(), result);
-    if (result->count)
-      return;
-  }
+  GetTextureDirectoriesWithGameId(root_directory, game_id, result);
 }

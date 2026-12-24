@@ -8,7 +8,6 @@
 #include <retro_atomic.h>
 #include <rthreads/retro_eventcount.h>
 
-#include "Common/MathUtil.h"
 #include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/AbstractStagingTexture.h"
 #include "VideoCommon/AbstractTexture.h"
@@ -300,7 +299,7 @@ static void ViewUpload(GBAScreenView* view, int index, u32 width, u32 height)
 {
   if (view->staging[index])
   {
-    const MathUtil::Rectangle<int> rect(0, 0, (int)width, (int)height);
+    const struct gfx_rect rect = gfx_rect_make(0, 0, (int)width, (int)height);
     view->staging[index]->CopyToTexture(rect, view->texture, rect, 0, 0);
   }
   else
@@ -396,9 +395,8 @@ void GBAScreensDraw(VideoCommon::PostProcessing* post_processor, int width, int 
       dst_width = (int)((s64)src_width * width / total_width);
       dst_height = (int)((s64)src_height * width / total_width);
     }
-    post_processor->BlitScreen(
-        MathUtil::Rectangle<int>(right - dst_width, height - dst_height, right, height),
-        MathUtil::Rectangle<int>(0, 0, src_width, src_height), textures[i]);
+    post_processor->BlitScreen(gfx_rect_make(right - dst_width, height - dst_height, right, height),
+                               gfx_rect_make(0, 0, src_width, src_height), textures[i]);
     right -= dst_width;
   }
 }
@@ -417,10 +415,11 @@ void GBAScreensRevoke()
     if (retro_atomic_load_relaxed_int(&screen->lent))
     {
       retro_atomic_store_release_int(&screen->lent, 0);
-      /* a running GBA lets go on its own thread first */
+      /* a running GBA lets go on its own thread first; one that stops meanwhile says it did
+       * once it sees the state, so this is reset before */
+      retro_atomic_store_release_int(&screen->detached, 0);
       if (retro_atomic_cas_int(&screen->state, SCREEN_RUNNING, SCREEN_REVOKING))
       {
-        retro_atomic_store_release_int(&screen->detached, 0);
         screen->detach(screen->detach_context);
         ScreenWait(screen, ScreenDetached);
         retro_atomic_store_release_int(&screen->state, SCREEN_RUNNING);

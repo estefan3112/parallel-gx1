@@ -95,7 +95,7 @@ typedef struct file_archive_transfer
    file_archive_file_handle_t pending_handle;
    uint64_t pending_size;
    /* The member's output, opened beside pending_path and renamed over
-    * it when the member completes (filestream_open_atomic()).  A
+    * it when the member completes.  A
     * backend that can produce output a piece at a time writes it here
     * as it goes and leaves pending_handle.data NULL; any other fills
     * pending_handle.data, which is written here at the end. */
@@ -114,9 +114,21 @@ typedef struct file_archive_transfer
     * ending in '/', in current_file_path, as zip does.  7z passes it
     * to file_cb too; rar calls no file_cb for a directory. */
    bool     name_dirs;
+   /* True for a RAR directory skipped by the file listing callback. */
+   bool     rar_directory;
    /* The zip's end record carries a TorrentZip comment.  Set by the zip
     * reader when it opens the archive, false for any other. */
    bool     torrentzip;
+   /* Opt in for callback-free iteration. Use current_file_path when
+    * borrowed_name is NULL. Consume the name before advancing or closing. */
+   bool     borrow_name;
+   const char *borrowed_name;
+   size_t borrowed_name_len; /* valid only when borrowed_name is set */
+   /* Borrowed during a named CRC lookup. NULL for ordinary walks. */
+   const char *crc_target;
+   /* Long temporary names only. Short ones occupy the second half
+    * of pending_path. Owned for the lifetime of pending_sink. */
+   char *pending_temp_heap;
 } file_archive_transfer_t;
 
 typedef struct
@@ -142,8 +154,6 @@ struct archive_extract_userdata
    /* These are set or read by the archive processing */
    char *first_extracted_file_path;
    const char *extraction_directory;
-   struct string_list *ext;
-   struct string_list *list;
    file_archive_transfer_t *transfer;
    /* Not used by the processing, free to use outside or in iterate callback */
    decompress_state_t *dec;
@@ -218,22 +228,34 @@ bool file_archive_extract_file(const char *archive_path,
       const char *valid_exts, const char *extraction_dir,
       char *out_path, size_t len);
 
-/* Warning: 'list' must zero initialised before
- * calling this function, otherwise memory leaks/
- * undefined behaviour will occur */
-bool file_archive_get_file_list_noalloc(struct string_list *list,
-      const char *path,
-      const char *valid_exts);
+/* The callback borrows the name until it returns. A later archive error
+ * invalidates the walk, even after names were delivered. */
+typedef void (*file_archive_name_cb)(const char *name, void *ctx);
+/* Same member order and extension filter as file_archive_read_paths(). */
+bool file_archive_visit_filtered_names(const char *path, const char *valid_exts,
+      file_archive_name_cb visit, void *ctx);
+bool file_archive_visit_names(const char *path, file_archive_name_cb visit, void *ctx);
+
+bool file_archive_has_member(const char *path, const char *member);
+
+/* Member names are packed in archive order. Advance by strlen(name) + 1
+ * for each of the size members. The result owns every name. */
+struct file_archive_paths
+{
+   size_t size;
+   const char *names;
+};
 
 /**
- * file_archive_get_file_list:
+ * file_archive_read_paths:
  * @path                        : filename path of archive
  * @valid_exts                  : Valid extensions of archive to be parsed.
  *                                If NULL, allow all.
  *
- * Returns: string listing of files from archive on success, otherwise NULL.
+ * Returns owned paths in archive order, or NULL on failure. Release
+ * the result with free().
  **/
-struct string_list* file_archive_get_file_list(const char *path, const char *valid_exts);
+struct file_archive_paths *file_archive_read_paths(const char *path, const char *valid_exts);
 
 /**
  * file_archive_read_at:
@@ -249,6 +271,15 @@ struct string_list* file_archive_get_file_list(const char *path, const char *val
  * Returns: octets read, 0 at the end, -1 on error.
  */
 int64_t file_archive_read_at(void *ud, uint64_t off, void *dst, size_t len);
+
+/* As above, but skip a seek when the caller owns the stream position.
+ * Initialize the cursor to zero for a fresh stream or UINT64_MAX when
+ * unknown. A short or failed read invalidates it. */
+int64_t file_archive_read_at_cursor(struct RFILE *file, uint64_t off,
+      void *dst, size_t len, uint64_t *cursor);
+
+/* Consume a complete decoder block before its loan expires. */
+bool file_archive_write_all(struct RFILE *out, const uint8_t *blk, size_t len);
 
 /**
  * file_archive_perform_mode_start:
@@ -382,6 +413,9 @@ typedef struct file_archive_entry_source file_archive_entry_source_t;
 
 file_archive_entry_source_t *file_archive_entry_source_open(
       const char *path, int64_t *usize);
+/* Borrow a mapped stored member until source close, without advancing
+ * the cursor. NULL when the entry needs to be read or decompressed. */
+const uint8_t *file_archive_entry_source_view(file_archive_entry_source_t *s);
 int64_t file_archive_entry_source_read(file_archive_entry_source_t *s,
       uint8_t *dst, int64_t n);
 void file_archive_entry_source_close(file_archive_entry_source_t *s);

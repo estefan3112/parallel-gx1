@@ -3,9 +3,12 @@
 
 #pragma once
 
+#include <cstring>
+
+#include "OGLTexture.h"
 #include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/Constants.h"
-#include "OGLTexture.h"
+#include "VideoCommon/GfxRect.h"
 
 #include "Common/GL/GLContext.h"
 
@@ -17,7 +20,7 @@ class OGLTexture;
 class OGLGfx final : public AbstractGfx
 {
 public:
-  OGLGfx(const GLContext& main_gl_context, float backbuffer_scale);
+  OGLGfx(const gl_context_t& main_gl_context, float backbuffer_scale);
   ~OGLGfx();
 
   bool IsHeadless() const;
@@ -47,9 +50,9 @@ public:
   void SetAndDiscardFramebuffer(AbstractFramebuffer* framebuffer);
   void SetAndClearFramebuffer(AbstractFramebuffer* framebuffer, const ClearColor& color_value = {},
                               float depth_value = 0.0f);
-  void ClearRegion(const MathUtil::Rectangle<int>& target_rc, bool colorEnable, bool alphaEnable,
+  void ClearRegion(const struct gfx_rect& target_rc, bool colorEnable, bool alphaEnable,
                    bool zEnable, u32 color, u32 z);
-  void SetScissorRect(const MathUtil::Rectangle<int>& rc);
+  void SetScissorRect(const struct gfx_rect& rc);
   void SetTexture(u32 index, const AbstractTexture* texture);
   void SetSamplerState(u32 index, const SamplerState& state);
   void SetComputeImageTexture(u32 index, AbstractTexture* texture, bool read, bool write);
@@ -103,7 +106,7 @@ private:
   void ApplyDepthState(const DepthState state);
   void ApplyBlendingState(const BlendingState state);
 
-  GLContext m_main_gl_context;
+  gl_context_t m_main_gl_context;
   OGLFramebuffer* m_system_framebuffer = nullptr;
   const OGLTexture* m_bound_textures[VideoCommon::MAX_PIXEL_SHADER_SAMPLERS]{};
   const AbstractTexture* m_bound_image_textures[VideoCommon::MAX_COMPUTE_SHADER_SAMPLERS]{};
@@ -120,5 +123,8 @@ inline OGLGfx* GetOGLGfx()
 {
   return static_cast<OGLGfx*>(g_gfx);
 }
+
+/* Makes this backend the one VideoCommon calls (VideoCommon/GfxBackend.h) */
+void InstallGfxOps();
 
 }  // namespace OGL

@@ -3,10 +3,17 @@
 
 #include "VideoBackends/Metal/MTLObjectCache.h"
 
-#include <map>
-#include <mutex>
+#include <cstdlib>
+#include <cstring>
+#include <iterator>
+
+#include <queues/mpsc_stack.h>
+#include <retro_atomic.h>
+#include <rthreads/retro_eventcount.h>
+#include <type_traits>
 
 #include "Common/Assert.h"
+#include "Common/AtomicMap.h"
 #include "Common/MsgHandler.h"
 
 #include "VideoBackends/Metal/MTLPipeline.h"
@@ -261,6 +268,20 @@ class Metal::ObjectCache::Internal
 {
 public:
   using StoredPipeline = std::pair<MRCOwned<id<MTLRenderPipelineState>>, PipelineReflection>;
+  /// A pipeline and whether it is there yet: written by the thread that makes it, then only read.
+  /// It stays while its shaders do, and whoever asks for it has them.
+  struct PipelineEntry
+  {
+    StoredPipeline pipeline;  // no pipeline state once ready: it couldn't be created
+    retro_atomic_int_t ready;
+    PipelineEntry() { retro_atomic_int_init(&ready, 0); }
+  };
+  /// One of a shader's pipelines, on the shader's list
+  struct ShaderPipeline
+  {
+    mpsc_stack_node_t link;  // first: the list's nodes are these
+    retro_atomic_ptr_t* slot;
+  };
   /// Holds only the things that are actually used in a Metal pipeline
   struct PipelineID
   {
@@ -299,22 +320,22 @@ public:
       }
       vertex_shader = static_cast<const Shader*>(cfg.vertex_shader);
       fragment_shader = static_cast<const Shader*>(cfg.pixel_shader);
-      framebuffer.color_texture_format = cfg.framebuffer_state.color_texture_format.Value();
-      framebuffer.depth_texture_format = cfg.framebuffer_state.depth_texture_format.Value();
-      framebuffer.samples = cfg.framebuffer_state.samples.Value();
-      blend.color_update = cfg.blending_state.color_update.Value();
-      blend.alpha_update = cfg.blending_state.alpha_update.Value();
+      framebuffer.color_texture_format = cfg.framebuffer_state.color_texture_format;
+      framebuffer.depth_texture_format = cfg.framebuffer_state.depth_texture_format;
+      framebuffer.samples = cfg.framebuffer_state.samples;
+      blend.color_update = cfg.blending_state.color_update;
+      blend.alpha_update = cfg.blending_state.alpha_update;
       if (cfg.blending_state.blend_enable)
       {
         // clang-format off
         blend.blend_enable = true;
-        blend.use_dual_src     = cfg.blending_state.use_dual_src.Value();
-        blend.src_factor      = cfg.blending_state.src_factor.Value();
-        blend.dst_factor      = cfg.blending_state.dst_factor.Value();
-        blend.src_factor_alpha = cfg.blending_state.src_factor_alpha.Value();
-        blend.dst_factor_alpha = cfg.blending_state.dst_factor_alpha.Value();
-        blend.subtract       = cfg.blending_state.subtract.Value();
-        blend.subtract_alpha  = cfg.blending_state.subtract_alpha.Value();
+        blend.use_dual_src     = cfg.blending_state.use_dual_src;
+        blend.src_factor      = cfg.blending_state.src_factor;
+        blend.dst_factor      = cfg.blending_state.dst_factor;
+        blend.src_factor_alpha = cfg.blending_state.src_factor_alpha;
+        blend.dst_factor_alpha = cfg.blending_state.dst_factor_alpha;
+        blend.subtract       = cfg.blending_state.subtract;
+        blend.subtract_alpha  = cfg.blending_state.subtract_alpha;
         // clang-format on
       }
 
@@ -326,21 +347,8 @@ public:
           is_lines = true;
       }
     }
-    PipelineID() { memset(this, 0, sizeof(*this)); }
-    PipelineID(const PipelineID& other) { memcpy(this, &other, sizeof(*this)); }
-    PipelineID& operator=(const PipelineID& other)
-    {
-      memcpy(this, &other, sizeof(*this));
-      return *this;
-    }
-    bool operator<(const PipelineID& other) const
-    {
-      return memcmp(this, &other, sizeof(*this)) < 0;
-    }
-    bool operator==(const PipelineID& other) const
-    {
-      return memcmp(this, &other, sizeof(*this)) == 0;
-    }
+    PipelineID(const PipelineID& other) = delete;
+    PipelineID& operator=(const PipelineID& other) = delete;
 
     u8 v_stride;
     VertexAttribute v_position;
@@ -354,17 +362,40 @@ public:
     {
       BlendingState blend;
       // Throw extras in bits we don't otherwise use
-      BitField<30, 1, bool, u32> is_points;
-      BitField<31, 1, bool, u32> is_lines;
+      struct
+      {
+        u32 : 30;
+        u32 is_points : 1;
+        u32 is_lines : 1;
+      };
     };
     FramebufferState framebuffer;
   };
 
-  std::mutex m_mtx;
-  std::condition_variable m_cv;
-  std::map<PipelineID, StoredPipeline> m_pipelines;
-  std::map<const Shader*, std::vector<PipelineID>> m_shaders;
-  u32 m_pipeline_counter[3];
+  // PipelineID to PipelineEntry, read and written without a lock
+  atomic_slot_map_t* const m_pipelines = atomic_slot_map_new(1024);
+  retro_eventcount_t m_made;  // an entry became ready
+  retro_atomic_int_t m_pipeline_counter[3];
+
+  Internal()
+  {
+    ASSERT(m_pipelines);
+    retro_eventcount_init(&m_made);
+    for (retro_atomic_int_t& counter : m_pipeline_counter)
+      retro_atomic_int_init(&counter, 0);
+  }
+
+  ~Internal()
+  {
+    atomic_slot_map_for_each(
+        m_pipelines,
+        [](retro_atomic_ptr_t* slot, void*) {
+          delete static_cast<PipelineEntry*>(retro_atomic_exchange_ptr(slot, nullptr));
+        },
+        nullptr);
+    atomic_slot_map_free(m_pipelines);
+    retro_eventcount_free(&m_made);
+  }
 
   StoredPipeline CreatePipeline(const AbstractPipelineConfig& config)
   {
@@ -375,11 +406,17 @@ public:
       [desc setVertexFunction:static_cast<const Shader*>(config.vertex_shader)->GetShader()];
       [desc setFragmentFunction:static_cast<const Shader*>(config.pixel_shader)->GetShader()];
       if (config.usage == AbstractPipelineUsage::GXUber)
-        [desc setLabel:[NSString stringWithFormat:@"GX Uber Pipeline %d", m_pipeline_counter[0]++]];
+        [desc setLabel:[NSString
+                           stringWithFormat:@"GX Uber Pipeline %d",
+                                            retro_atomic_fetch_add_int(&m_pipeline_counter[0], 1)]];
       else if (config.usage == AbstractPipelineUsage::GX)
-        [desc setLabel:[NSString stringWithFormat:@"GX Pipeline %d", m_pipeline_counter[1]++]];
+        [desc setLabel:[NSString
+                           stringWithFormat:@"GX Pipeline %d",
+                                            retro_atomic_fetch_add_int(&m_pipeline_counter[1], 1)]];
       else
-        [desc setLabel:[NSString stringWithFormat:@"Utility Pipeline %d", m_pipeline_counter[2]++]];
+        [desc setLabel:[NSString
+                           stringWithFormat:@"Utility Pipeline %d",
+                                            retro_atomic_fetch_add_int(&m_pipeline_counter[2], 1)]];
       if (config.vertex_format)
         [desc setVertexDescriptor:static_cast<const VertexFormat*>(config.vertex_format)->Get()];
       RasterizationState rs = config.rasterization_state;
@@ -437,8 +474,8 @@ public:
           fprintf(file, "============== Pipeline =============\n");
           fprintf(file, "VS: %s\n", [[[desc vertexFunction] label] UTF8String]);
           fprintf(file, "PS: %s\n", [[[desc fragmentFunction] label] UTF8String]);
-          fprintf(file, "Color Format: %u\n", static_cast<u32>(fs.color_texture_format.Value()));
-          fprintf(file, "Depth Format: %u\n", static_cast<u32>(fs.depth_texture_format.Value()));
+          fprintf(file, "Color Format: %u\n", static_cast<u32>(fs.color_texture_format));
+          fprintf(file, "Depth Format: %u\n", static_cast<u32>(fs.depth_texture_format));
           fprintf(file, "Sample Count: %u\n", static_cast<u32>(fs.samples));
           if (bs.color_update && bs.alpha_update)
             fprintf(file, "Write Color, Alpha\n");
@@ -494,44 +531,67 @@ public:
     }
   }
 
-  StoredPipeline GetOrCreatePipeline(const AbstractPipelineConfig& config)
+  /// Lends the pipeline, which stays while the config's shaders do
+  const StoredPipeline& GetOrCreatePipeline(const AbstractPipelineConfig& config)
   {
-    std::unique_lock<std::mutex> lock(m_mtx);
-    PipelineID pid(config);
-    auto it = m_pipelines.find(pid);
-    if (it != m_pipelines.end())
+    const PipelineID pid(config);
+    retro_atomic_ptr_t* const slot = atomic_slot_map_slot(m_pipelines, &pid, sizeof(pid));
+    ASSERT(slot);
+    auto* entry = static_cast<PipelineEntry*>(retro_atomic_load_acquire_ptr(slot));
+    if (!entry)
     {
-      while (!it->second.first && !it->second.second.textures)
-        m_cv.wait(lock);  // Wait for whoever's already compiling this
-      return it->second;
+      // Reserve the spot now, so other threads know we're making it
+      auto* const made = new PipelineEntry();
+      if (retro_atomic_cas_ptr(slot, nullptr, made))
+      {
+        AddToShader(pid.vertex_shader, slot);
+        AddToShader(pid.fragment_shader, slot);
+        made->pipeline = CreatePipeline(config);
+        retro_atomic_store_release_int(&made->ready, 1);
+        retro_eventcount_notify(&m_made);  // Wake up anyone who might be waiting
+        return made->pipeline;
+      }
+      delete made;
+      entry = static_cast<PipelineEntry*>(retro_atomic_load_acquire_ptr(slot));
     }
-    // Reserve the spot now, so other threads know we're making it
-    it = m_pipelines.insert({pid, {nullptr, PipelineReflection()}}).first;
-    lock.unlock();
-    StoredPipeline pipe = CreatePipeline(config);
-    lock.lock();
-    if (pipe.first)
-      it->second = pipe;
-    else
-      it->second.second.textures = 1;  // Abuse this as a "failed to create pipeline" flag
-    m_shaders[pid.vertex_shader].push_back(pid);
-    m_shaders[pid.fragment_shader].push_back(pid);
-    lock.unlock();
-    m_cv.notify_all();  // Wake up anyone who might be waiting
-    return pipe;
+
+    // Wait for whoever's already compiling this
+    while (!retro_atomic_load_acquire_int(&entry->ready))
+    {
+      const int key = retro_eventcount_prepare_wait(&m_made);
+      if (retro_atomic_load_acquire_int(&entry->ready))
+      {
+        retro_eventcount_cancel_wait(&m_made);
+        break;
+      }
+      retro_eventcount_commit_wait(&m_made, key);
+    }
+    return entry->pipeline;
   }
 
-  void ShaderDestroyed(const Shader* shader)
+  static void AddToShader(const Shader* shader, retro_atomic_ptr_t* slot)
   {
-    std::lock_guard<std::mutex> lock(m_mtx);
-    auto it = m_shaders.find(shader);
-    if (it == m_shaders.end())
+    if (!shader)
       return;
-    // It's unlikely, but if a shader is destroyed, a new one could be made with the same address
-    // (Also, we know it won't be used anymore, so there's no reason to keep these around)
-    for (const PipelineID& pid : it->second)
-      m_pipelines.erase(pid);
-    m_shaders.erase(it);
+    auto* const item = static_cast<ShaderPipeline*>(std::malloc(sizeof(ShaderPipeline)));
+    ASSERT(item);
+    item->slot = slot;
+    mpsc_stack_push(shader->GetPipelines(), &item->link);
+  }
+
+  /// It's unlikely, but if a shader is destroyed, a new one could be made with the same address
+  /// (Also, we know it won't be used anymore, so there's no reason to keep these around)
+  /// A pipeline is on both of its shaders' lists: whichever goes first takes it out.
+  static void ShaderDestroyed(const Shader* shader)
+  {
+    mpsc_stack_node_t* node = mpsc_stack_drain(shader->GetPipelines());
+    while (node)
+    {
+      auto* const item = reinterpret_cast<ShaderPipeline*>(node);
+      node = node->next;
+      delete static_cast<PipelineEntry*>(retro_atomic_exchange_ptr(item->slot, nullptr));
+      std::free(item);
+    }
   }
 };
 
@@ -549,13 +609,12 @@ Metal::ObjectCache::~ObjectCache() = default;
 std::unique_ptr<AbstractPipeline>
 Metal::ObjectCache::CreatePipeline(const AbstractPipelineConfig& config)
 {
-  Internal::StoredPipeline pipeline = m_internal->GetOrCreatePipeline(config);
+  const Internal::StoredPipeline& pipeline = m_internal->GetOrCreatePipeline(config);
   if (!pipeline.first)
     return nullptr;
-  return std::make_unique<Pipeline>(config, std::move(pipeline.first), pipeline.second,
-                                    Convert(config.rasterization_state.primitive),
-                                    Convert(config.rasterization_state.cull_mode),
-                                    config.depth_state, config.usage);
+  return std::make_unique<Pipeline>(
+      config, pipeline.first, pipeline.second, Convert(config.rasterization_state.primitive),
+      Convert(config.rasterization_state.cull_mode), config.depth_state, config.usage);
 }
 
 void Metal::ObjectCache::ShaderDestroyed(const Shader* shader)

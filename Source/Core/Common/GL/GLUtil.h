@@ -1,18 +1,22 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2014 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef COMMON_GL_UTIL_H
+#define COMMON_GL_UTIL_H
 
-#include <string>
+#include <retro_common_api.h>
 
+#include "Common/GL/GLContext.h"
 #include "Common/GL/GLExtensions/GLExtensions.h"
 
-class GLContext;
+RETRO_BEGIN_DECLS
 
-// Texture which we use to not disturb the other bindings.
-constexpr GLenum GL_MUTABLE_TEXTURE_INDEX = GL_TEXTURE10;
+/* The texture unit for textures the renderer writes to */
+#define GL_MUTABLE_TEXTURE_INDEX GL_TEXTURE10
 
-namespace GLUtil
-{
-void EnablePrimitiveRestart(const GLContext* context);
-}  // namespace GLUtil
+/* Restarts primitives at index 65535 */
+void common_gl_enable_primitive_restart(const gl_context_t *context);
+
+RETRO_END_DECLS
+
+#endif

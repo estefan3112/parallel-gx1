@@ -12,7 +12,7 @@
 #include "Core/DSP/DSPCommon.h"
 #include "Core/DSP/Jit/x64/DSPJitRegCache.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 namespace DSP
 {
@@ -30,7 +30,7 @@ public:
   ~DSPEmitter();
 
   u16 RunCycles(u16 cycles);
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
   void ClearIRAM();
 
   // Ext commands
@@ -328,6 +328,7 @@ private:
   };
   UnresolvedJump m_jump_pool[MAX_UNRESOLVED_JUMPS];
   u32 m_free_jump = NO_JUMP;
+  u32 m_waiting_jumps = 0; /* of the pool, in a list */
   u32 m_unresolved_jumps[MAX_BLOCKS];
 
   void ResetUnresolvedJumps();

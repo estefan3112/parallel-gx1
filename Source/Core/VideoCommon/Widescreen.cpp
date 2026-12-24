@@ -3,8 +3,8 @@
 
 #include "VideoCommon/Widescreen.h"
 
-#include "Common/ChunkFile.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Core/Config/SYSCONFSettings.h"
 #include "Core/System.h"
 
@@ -20,9 +20,9 @@ WidescreenManager::WidescreenManager()
 
   // Throw a warning as unsupported aspect ratio modes have no specific behavior to them
   const bool is_valid_suggested_aspect_mode =
-      g_ActiveConfig.suggested_aspect_mode == AspectMode::Auto ||
-      g_ActiveConfig.suggested_aspect_mode == AspectMode::ForceStandard ||
-      g_ActiveConfig.suggested_aspect_mode == AspectMode::ForceWide;
+      g_ActiveConfig.suggested_aspect_mode == ASPECT_MODE_AUTO ||
+      g_ActiveConfig.suggested_aspect_mode == ASPECT_MODE_FORCE_STANDARD ||
+      g_ActiveConfig.suggested_aspect_mode == ASPECT_MODE_FORCE_WIDE;
   if (!is_valid_suggested_aspect_mode)
   {
     WARN_LOG(VIDEO, "Invalid suggested aspect ratio mode: only Auto, 4:3 and 16:9 are supported");
@@ -31,10 +31,11 @@ WidescreenManager::WidescreenManager()
   auto& system = Core::System::GetInstance();
   auto& video_events = system.GetVideoEvents();
 
-  m_config_changed = video_events.config_changed_event.Register(
-      [](void* user, u32 bits) {
+  event_hook_register(
+      &m_config_changed, &video_events.config_changed_event,
+      [](void* user, void* bits) {
         WidescreenManager* const self = static_cast<WidescreenManager*>(user);
-        if (bits & (CONFIG_CHANGE_BIT_ASPECT_RATIO))
+        if (*static_cast<const u32*>(bits) & (CONFIG_CHANGE_BIT_ASPECT_RATIO))
         {
           // If the widescreen flag isn't being overridden by any settings,
           // reset it to default if heuristic aren't running or to the last
@@ -52,12 +53,19 @@ WidescreenManager::WidescreenManager()
   // VertexManager doesn't maintain statistics in Wii mode.
   if (!system.IsWii())
   {
-    m_update_widescreen = video_events.after_frame_event.Register(
-        [](void* user, Core::System&) {
+    event_hook_register(
+        &m_update_widescreen, &video_events.after_frame_event,
+        [](void* user, void*) {
           static_cast<WidescreenManager*>(user)->UpdateWidescreenHeuristic();
         },
         this);
   }
+}
+
+WidescreenManager::~WidescreenManager()
+{
+  event_hook_remove(&m_config_changed);
+  event_hook_remove(&m_update_widescreen);
 }
 
 bool WidescreenManager::GetWidescreenOverride(bool* is_game_widescreen) const
@@ -67,15 +75,15 @@ bool WidescreenManager::GetWidescreenOverride(bool* is_game_widescreen) const
   auto& system = Core::System::GetInstance();
   if (system.IsWii())
   {
-    *is_game_widescreen = Config::Get(Config::SYSCONF_WIDESCREEN);
+    *is_game_widescreen = config_get_bool(&SYSCONF_WIDESCREEN);
     overridden = true;
   }
 
   // suggested_aspect_mode overrides SYSCONF_WIDESCREEN
-  if (g_ActiveConfig.suggested_aspect_mode == AspectMode::ForceStandard ||
-      g_ActiveConfig.suggested_aspect_mode == AspectMode::ForceWide)
+  if (g_ActiveConfig.suggested_aspect_mode == ASPECT_MODE_FORCE_STANDARD ||
+      g_ActiveConfig.suggested_aspect_mode == ASPECT_MODE_FORCE_WIDE)
   {
-    *is_game_widescreen = g_ActiveConfig.suggested_aspect_mode == AspectMode::ForceWide;
+    *is_game_widescreen = g_ActiveConfig.suggested_aspect_mode == ASPECT_MODE_FORCE_WIDE;
     overridden = true;
   }
 
@@ -83,9 +91,9 @@ bool WidescreenManager::GetWidescreenOverride(bool* is_game_widescreen) const
   if (!g_ActiveConfig.bWidescreenHack)
   {
     const auto aspect_mode = g_ActiveConfig.aspect_mode;
-    if (aspect_mode == AspectMode::ForceStandard || aspect_mode == AspectMode::ForceWide)
+    if (aspect_mode == ASPECT_MODE_FORCE_STANDARD || aspect_mode == ASPECT_MODE_FORCE_WIDE)
     {
-      *is_game_widescreen = aspect_mode == AspectMode::ForceWide;
+      *is_game_widescreen = aspect_mode == ASPECT_MODE_FORCE_WIDE;
       overridden = true;
     }
   }
@@ -106,15 +114,15 @@ void WidescreenManager::UpdateWidescreenHeuristic()
   // If suggested_aspect_mode (GameINI) is configured don't use heuristic.
   // We also don't need to check "GetWidescreenOverride()" in this case as
   // nothing would have changed there.
-  if (g_ActiveConfig.suggested_aspect_mode != AspectMode::Auto)
+  if (g_ActiveConfig.suggested_aspect_mode != ASPECT_MODE_AUTO)
     return;
 
   bool is_game_widescreen = false;
   bool has_widescreen = GetWidescreenOverride(&is_game_widescreen);
 
   // If widescreen hack isn't active and aspect_mode (UI) is 4:3 or 16:9 don't use heuristic.
-  if (g_ActiveConfig.bWidescreenHack || (g_ActiveConfig.aspect_mode != AspectMode::ForceStandard &&
-                                         g_ActiveConfig.aspect_mode != AspectMode::ForceWide))
+  if (g_ActiveConfig.bWidescreenHack || (g_ActiveConfig.aspect_mode != ASPECT_MODE_FORCE_STANDARD &&
+                                         g_ActiveConfig.aspect_mode != ASPECT_MODE_FORCE_WIDE))
   {
     // Modify the threshold based on which aspect ratio we're already using:
     // If the game's in 4:3, it probably won't switch to anamorphic, and vice-versa.
@@ -167,11 +175,11 @@ void WidescreenManager::UpdateWidescreenHeuristic()
     m_is_game_widescreen = is_game_widescreen;
 }
 
-void WidescreenManager::DoState(PointerWrap& p)
+void WidescreenManager::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_is_game_widescreen);
+  pointer_wrap_do_bool(p, &m_is_game_widescreen);
 
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     bool overridden_widescreen;
 

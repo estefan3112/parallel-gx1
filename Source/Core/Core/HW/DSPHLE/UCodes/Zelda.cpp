@@ -3,12 +3,19 @@
 
 #include "Core/HW/DSPHLE/UCodes/Zelda.h"
 
+#include <stddef.h>
 #include <string.h>
 
-#include "Common/BitField.h"
-#include "Common/ChunkFile.h"
+#if defined(_M_X86_64)
+#include <emmintrin.h>
+#elif defined(_M_ARM_64)
+#include <arm_neon.h>
+#endif
+
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 #include "Core/HW/DSP.h"
 #include "Core/HW/DSPHLE/DSPHLE.h"
@@ -176,26 +183,26 @@ void ZeldaUCode::Update()
   }
 }
 
-void ZeldaUCode::DoState(PointerWrap& p)
+void ZeldaUCode::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_flags);
-  p.Do(m_mail_current_state);
-  p.Do(m_mail_expected_cmd_mails);
+  POINTER_WRAP_DO(p, m_flags);
+  POINTER_WRAP_DO(p, m_mail_current_state);
+  POINTER_WRAP_DO(p, m_mail_expected_cmd_mails);
 
-  p.Do(m_sync_max_voice_id);
-  p.DoArray(m_sync_voice_skip_flags);
-  p.Do(m_sync_flags_second_half);
+  POINTER_WRAP_DO(p, m_sync_max_voice_id);
+  pointer_wrap_do(p, m_sync_voice_skip_flags, sizeof(m_sync_voice_skip_flags));
+  pointer_wrap_do_bool(p, &m_sync_flags_second_half);
 
-  p.DoArray(m_cmd_buffer);
-  p.Do(m_read_offset);
-  p.Do(m_write_offset);
-  p.Do(m_pending_commands_count);
-  p.Do(m_cmd_can_execute);
+  pointer_wrap_do(p, m_cmd_buffer, sizeof(m_cmd_buffer));
+  POINTER_WRAP_DO(p, m_read_offset);
+  POINTER_WRAP_DO(p, m_write_offset);
+  POINTER_WRAP_DO(p, m_pending_commands_count);
+  pointer_wrap_do_bool(p, &m_cmd_can_execute);
 
-  p.Do(m_rendering_requested_frames);
-  p.Do(m_rendering_voices_per_frame);
-  p.Do(m_rendering_curr_frame);
-  p.Do(m_rendering_curr_voice);
+  POINTER_WRAP_DO(p, m_rendering_requested_frames);
+  POINTER_WRAP_DO(p, m_rendering_voices_per_frame);
+  POINTER_WRAP_DO(p, m_rendering_curr_frame);
+  POINTER_WRAP_DO(p, m_rendering_curr_voice);
 
   m_renderer.DoState(p);
 
@@ -908,8 +915,12 @@ struct ZeldaAudioRenderer::VPB
 
   union
   {
-    BitField<0, 5, u16> variable_fir_filter_size;
-    BitField<5, 1, u16> enable_biquad_filter;
+    struct
+    {
+      u16 variable_fir_filter_size : 5;
+      u16 enable_biquad_filter : 1;
+      u16 : 10;  // packed, the bit-fields take only the bytes they fill
+    };
   };
 
   // If true, ramp down quickly to a volume of zero, and end the voice (by
@@ -1311,9 +1322,7 @@ void ZeldaAudioRenderer::ApplyBiquadFilter(MixingBuffer* buf, VPB* vpb)
 void ZeldaAudioRenderer::AddVoice(u16 voice_id)
 {
   VPB vpb;
-  FetchVPB(voice_id, &vpb);
-
-  if (!vpb.enabled || vpb.done)
+  if (!FetchVPB(voice_id, &vpb))
     return;
 
   MixingBuffer input_samples;
@@ -1501,8 +1510,9 @@ void ZeldaAudioRenderer::FinalizeFrame()
   m_prepared = false;
 }
 
-void ZeldaAudioRenderer::FetchVPB(u16 voice_id, VPB* vpb)
+bool ZeldaAudioRenderer::FetchVPB(u16 voice_id, VPB* vpb)
 {
+  static_assert(offsetof(VPB, end_requested) == 0x85 * sizeof(u16), "the VPB's layout changed");
   auto& memory = m_system.GetMemory();
   u16* vpb_words = (u16*)vpb;
 
@@ -1512,10 +1522,19 @@ void ZeldaAudioRenderer::FetchVPB(u16 voice_id, VPB* vpb)
   u32 vpb_size = ((m_flags & TINY_VPB) ? 0x80 : 0xC0) * sizeof(u16);
 
   u32 base_idx = voice_id * vpb_size;
-  mem_copy_from_emu_swapped16(&memory, vpb_words, m_vpb_base_addr + base_idx, vpb_size);
+  const u16* const words =
+      (const u16*)mem_get_pointer_for_range(&memory, m_vpb_base_addr + base_idx, vpb_size);
+
+  // A voice that is off, or done, is left where it is: the first two words say so.
+  if (!words || !words[0] || words[1])
+    return false;
+
+  for (u32 i = 0; i < vpb_size / sizeof(u16); i++)
+    vpb_words[i] = common_swap16(words[i]);
 
   if (m_flags & TINY_VPB)
     vpb->Uncompress();
+  return true;
 }
 
 void ZeldaAudioRenderer::StoreVPB(u16 voice_id, VPB* vpb)
@@ -1678,6 +1697,26 @@ u16 ZeldaAudioRenderer::NeededRawSamplesCount(const VPB& vpb)
   return (vpb.current_pos_frac + 0x50 * vpb.resampling_ratio) >> 12;
 }
 
+// The sum of four products of 16-bit numbers, which takes 33 bits
+static inline s64 SumOfProducts4(const s16* a, const s16* b)
+{
+#if defined(_M_X86_64)
+  // Each pair's sum is from -2^31 + 2^16 to 2^31: one less, it fits in 32 bits.
+  const __m128i pairs =
+      _mm_madd_epi16(_mm_loadl_epi64((const __m128i*)a), _mm_loadl_epi64((const __m128i*)b));
+  const s64 both = _mm_cvtsi128_si64(_mm_add_epi32(pairs, _mm_set1_epi32(-1)));
+  return (s64)(s32)both + (both >> 32) + 2;
+#elif defined(_M_ARM_64)
+  return vaddlvq_s32(vmull_s16(vld1_s16(a), vld1_s16(b)));
+#else
+  s64 sum = 0;
+  int i;
+  for (i = 0; i < 4; i++)
+    sum += (s64)a[i] * b[i];
+  return sum;
+#endif
+}
+
 void ZeldaAudioRenderer::Resample(VPB* vpb, const s16* src, MixingBuffer* dst)
 {
   // Both in 20.12 format.
@@ -1706,12 +1745,7 @@ void ZeldaAudioRenderer::Resample(VPB* vpb, const s16* src, MixingBuffer* dst)
       const s16* coeffs = &m_resampling_coeffs[coeffs_idx];
       const s16* input = &src[pos >> 12];
 
-      s64 dst_sample_unclamped = 0;
-      for (size_t i = 0; i < 4; ++i)
-        dst_sample_unclamped += (s64)2 * coeffs[i] * input[i];
-      dst_sample_unclamped = RoundAsDSP(dst_sample_unclamped, 16);
-
-      dst_sample = (s16)SaturateS16(dst_sample_unclamped);
+      dst_sample = (s16)SaturateS16(RoundAsDSP(2 * SumOfProducts4(coeffs, input), 16));
 
       pos += ratio;
     }
@@ -1790,7 +1824,11 @@ void ZeldaAudioRenderer::DownloadPCMSamplesFromARAM(s16* dst, VPB* vpb, u16 requ
     else
     {
       for (u16 i = 0; i < samples_to_download; ++i)
-        *dst++ = Common::FromBigEndian<T>(*src_ptr++) << (16 - 8 * sizeof(T));
+      {
+        T sample = *src_ptr++;
+        common_swap_bytes(&sample, sizeof(T));
+        *dst++ = sample << (16 - 8 * sizeof(T));
+      }
     }
 
     vpb->SetRemainingLength(vpb->GetRemainingLength() - samples_to_download);
@@ -2035,42 +2073,42 @@ void ZeldaAudioRenderer::DownloadRawSamplesFromMRAM(s16* dst, VPB* vpb, u16 requ
   }
 }
 
-void ZeldaAudioRenderer::DoState(PointerWrap& p)
+void ZeldaAudioRenderer::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_flags);
-  p.Do(m_prepared);
+  POINTER_WRAP_DO(p, m_flags);
+  pointer_wrap_do_bool(p, &m_prepared);
 
-  p.Do(m_output_lbuf_addr);
-  p.Do(m_output_rbuf_addr);
-  p.Do(m_output_volume);
+  POINTER_WRAP_DO(p, m_output_lbuf_addr);
+  POINTER_WRAP_DO(p, m_output_rbuf_addr);
+  POINTER_WRAP_DO(p, m_output_volume);
 
-  p.DoArray(m_buf_front_left);
-  p.DoArray(m_buf_front_right);
-  p.DoArray(m_buf_back_left);
-  p.DoArray(m_buf_back_right);
-  p.DoArray(m_buf_front_left_reverb);
-  p.DoArray(m_buf_front_right_reverb);
-  p.DoArray(m_buf_back_left_reverb);
-  p.DoArray(m_buf_back_right_reverb);
-  p.DoArray(m_buf_unk0_reverb);
-  p.DoArray(m_buf_unk1_reverb);
-  p.DoArray(m_buf_unk0);
-  p.DoArray(m_buf_unk1);
-  p.DoArray(m_buf_unk2);
+  pointer_wrap_do(p, m_buf_front_left, sizeof(m_buf_front_left));
+  pointer_wrap_do(p, m_buf_front_right, sizeof(m_buf_front_right));
+  pointer_wrap_do(p, m_buf_back_left, sizeof(m_buf_back_left));
+  pointer_wrap_do(p, m_buf_back_right, sizeof(m_buf_back_right));
+  pointer_wrap_do(p, m_buf_front_left_reverb, sizeof(m_buf_front_left_reverb));
+  pointer_wrap_do(p, m_buf_front_right_reverb, sizeof(m_buf_front_right_reverb));
+  pointer_wrap_do(p, m_buf_back_left_reverb, sizeof(m_buf_back_left_reverb));
+  pointer_wrap_do(p, m_buf_back_right_reverb, sizeof(m_buf_back_right_reverb));
+  pointer_wrap_do(p, m_buf_unk0_reverb, sizeof(m_buf_unk0_reverb));
+  pointer_wrap_do(p, m_buf_unk1_reverb, sizeof(m_buf_unk1_reverb));
+  pointer_wrap_do(p, m_buf_unk0, sizeof(m_buf_unk0));
+  pointer_wrap_do(p, m_buf_unk1, sizeof(m_buf_unk1));
+  pointer_wrap_do(p, m_buf_unk2, sizeof(m_buf_unk2));
 
-  p.DoArray(m_resampling_coeffs);
-  p.DoArray(m_const_patterns);
-  p.DoArray(m_sine_table);
-  p.DoArray(m_afc_coeffs);
+  pointer_wrap_do(p, m_resampling_coeffs, sizeof(m_resampling_coeffs));
+  pointer_wrap_do(p, m_const_patterns, sizeof(m_const_patterns));
+  pointer_wrap_do(p, m_sine_table, sizeof(m_sine_table));
+  pointer_wrap_do(p, m_afc_coeffs, sizeof(m_afc_coeffs));
 
-  p.Do(m_aram_base_addr);
-  p.Do(m_vpb_base_addr);
-  p.Do(m_reverb_pb_base_addr);
+  POINTER_WRAP_DO(p, m_aram_base_addr);
+  POINTER_WRAP_DO(p, m_vpb_base_addr);
+  POINTER_WRAP_DO(p, m_reverb_pb_base_addr);
 
-  p.DoArray(m_reverb_pb_frames_count);
-  p.DoArray(m_buf_unk0_reverb_last8);
-  p.DoArray(m_buf_unk1_reverb_last8);
-  p.DoArray(m_buf_front_left_reverb_last8);
-  p.DoArray(m_buf_front_right_reverb_last8);
+  pointer_wrap_do(p, m_reverb_pb_frames_count, sizeof(m_reverb_pb_frames_count));
+  pointer_wrap_do(p, m_buf_unk0_reverb_last8, sizeof(m_buf_unk0_reverb_last8));
+  pointer_wrap_do(p, m_buf_unk1_reverb_last8, sizeof(m_buf_unk1_reverb_last8));
+  pointer_wrap_do(p, m_buf_front_left_reverb_last8, sizeof(m_buf_front_left_reverb_last8));
+  pointer_wrap_do(p, m_buf_front_right_reverb_last8, sizeof(m_buf_front_right_reverb_last8));
 }
 }  // namespace DSP::HLE

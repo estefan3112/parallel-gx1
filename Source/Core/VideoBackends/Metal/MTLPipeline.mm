@@ -3,6 +3,8 @@
 
 #include "VideoBackends/Metal/MTLPipeline.h"
 
+#include <cstring>
+
 #include "Common/MsgHandler.h"
 
 static void MarkAsUsed(u32* list, u32 start, u32 length)

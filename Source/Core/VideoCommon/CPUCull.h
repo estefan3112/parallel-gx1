@@ -29,7 +29,5 @@ private:
   static constexpr u32 MAX_VERTICES = 65536;
   TransformedVertex* m_transform_buffer = nullptr;
   TransformFunction m_transform_table[2][2]{};
-  Common::EnumMap<Common::EnumMap<CullFunction, CullMode::All>,
-                  OpcodeDecoder::Primitive::GX_DRAW_TRIANGLE_FAN>
-      m_cull_table{};
+  CullFunction m_cull_table[5][4]{};  // by Primitive up to the triangle fan, then by CullMode
 };

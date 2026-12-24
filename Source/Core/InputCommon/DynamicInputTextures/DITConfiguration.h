@@ -1,38 +1,54 @@
-// Copyright 2019 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2019 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef INPUTCOMMON_DIT_CONFIGURATION_H
+#define INPUTCOMMON_DIT_CONFIGURATION_H
 
-#include <map>
-#include <string>
-#include <vector>
+#include <stddef.h>
 
-#include "Common/CommonTypes.h"
+#include <boolean.h>
+#include <retro_common_api.h>
+
 #include "InputCommon/DynamicInputTextures/DITData.h"
 #include "InputCommon/ImageOperations.h"
 
+RETRO_BEGIN_DECLS
+
 struct ini_data;
 
-namespace InputCommon::DynamicInputTextures
+/* A generated image, by its folder and name; malloc'd strings */
+typedef struct dit_output_image
 {
-// Output folder name to image name to image data
-using OutputDetails = std::map<std::string, std::map<std::string, ImagePixelData>>;
-class Configuration
+   char *folder;
+   char *name;
+   input_image_t image;
+} dit_output_image_t;
+
+/* What a generation makes: a later image of the same folder and name replaces the earlier */
+typedef struct dit_output
 {
-public:
-  explicit Configuration(const std::string& json_path);
-  ~Configuration();
-  void GenerateTextures(const ini_data* file,
-                        const std::vector<std::string>& controller_names,
-                        OutputDetails* output) const;
+   dit_output_image_t *images;
+   size_t count;
+} dit_output_t;
 
-private:
-  void GenerateTexture(const ini_data* file,
-                       const std::vector<std::string>& controller_names, const Data& texture_data,
-                       OutputDetails* output) const;
+void dit_output_free(dit_output_t *output);
 
-  std::vector<Data> m_dynamic_input_textures;
-  std::string m_base_path;
-  bool m_valid = true;
-};
-}  // namespace InputCommon::DynamicInputTextures
+/* One specification file's textures */
+typedef struct dit_configuration
+{
+   dit_data_t *textures;
+   size_t count;
+   char *base_path;
+} dit_configuration_t;
+
+/* config, all zeroes, read from json_path; a file that does not read leaves no textures */
+void dit_configuration_load(dit_configuration_t *config, const char *json_path);
+void dit_configuration_free(dit_configuration_t *config);
+/* Draws each texture with the host controls file maps to the named controllers */
+void dit_configuration_generate(const dit_configuration_t *config, const struct ini_data *file,
+                                const char *const *controller_names, size_t controller_count,
+                                dit_output_t *output);
+
+RETRO_END_DECLS
+
+#endif

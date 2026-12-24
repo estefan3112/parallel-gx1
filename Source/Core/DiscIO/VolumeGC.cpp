@@ -94,7 +94,7 @@ std::string VolumeGC::GetGameTDBID(const Partition& partition) const
   return GetGameID(partition);
 }
 
-Region VolumeGC::GetRegion() const
+disc_region_t VolumeGC::GetRegion() const
 {
   if (m_is_triforce)
   {
@@ -103,17 +103,17 @@ Region VolumeGC::GetRegion() const
     default:
     case 0x02:  // JAPAN
     case 0x08:  // ASIA
-      return Region::NTSC_J;
+      return DISC_REGION_NTSC_J;
     case 0x0E:  // USA
-      return Region::NTSC_U;
+      return DISC_REGION_NTSC_U;
     case 0x0C:  // EXPORT
-      return Region::PAL;
+      return DISC_REGION_PAL;
     }
   }
 
   u32 region_code;
   if (!m_reader->ReadSwapped<u32>(0x458, &region_code))
-    return Region::Unknown;
+    return DISC_REGION_UNKNOWN;
   return RegionCodeToRegion(region_code);
 }
 
@@ -142,12 +142,12 @@ const BlobReader& VolumeGC::GetBlobReader() const
   return *m_reader;
 }
 
-Platform VolumeGC::GetVolumeType() const
+disc_platform_t VolumeGC::GetVolumeType() const
 {
   if (m_is_triforce)
-    return Platform::Triforce;
+    return DISC_PLATFORM_TRIFORCE;
   else
-    return Platform::GameCubeDisc;
+    return DISC_PLATFORM_GAMECUBE_DISC;
 }
 
 bool VolumeGC::IsDatelDisc() const

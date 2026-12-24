@@ -21,7 +21,9 @@
 #include "VideoCommon/Present.h"
 #include "VideoCommon/VideoBackendBase.h"
 
+#include <cstring>
 #include <fstream>
+#include <type_traits>
 
 Metal::Gfx::Gfx(MRCOwned<CAMetalLayer*> layer) : m_layer(std::move(layer))
 {
@@ -344,13 +346,14 @@ void Metal::Gfx::OnConfigChanged(u32 bits)
   }
 }
 
-void Metal::Gfx::ClearRegion(const MathUtil::Rectangle<int>& target_rc, bool color_enable,
+void Metal::Gfx::ClearRegion(const struct gfx_rect& target_rc, bool color_enable,
                              bool alpha_enable, bool z_enable, u32 color, u32 z)
 {
   u32 framebuffer_width = m_current_framebuffer->GetWidth();
   u32 framebuffer_height = m_current_framebuffer->GetHeight();
   // All Metal render passes are fullscreen, so we can only run a fast clear if the target is too
-  if (target_rc == MathUtil::Rectangle<int>(0, 0, framebuffer_width, framebuffer_height))
+  const struct gfx_rect whole = gfx_rect_make(0, 0, framebuffer_width, framebuffer_height);
+  if (gfx_rect_equal(&target_rc, &whole))
   {
     // Determine whether the EFB has an alpha channel. If it doesn't, we can clear the alpha
     // channel to 0xFF. This hopefully allows us to use the fast path in most cases.
@@ -432,7 +435,7 @@ void Metal::Gfx::SetAndClearFramebuffer(AbstractFramebuffer* framebuffer,
   }
 }
 
-void Metal::Gfx::SetScissorRect(const MathUtil::Rectangle<int>& rc)
+void Metal::Gfx::SetScissorRect(const struct gfx_rect& rc)
 {
   g_state_tracker->SetScissor(rc);
 }
@@ -518,7 +521,7 @@ void Metal::Gfx::PresentBackbuffer()
       // when windowed (or fullscreen with vsync enabled, but that's more understandable).
       // On the other hand, it helps Xcode's GPU captures start and stop on frame boundaries
       // which is convenient.  Put it here as a default-off config, which we can override in Xcode.
-      if (g_ActiveConfig.iUsePresentDrawable == TriState::On)
+      if (g_ActiveConfig.iUsePresentDrawable == TRI_STATE_ON)
         [g_state_tracker->GetRenderCmdBuf() presentDrawable:m_drawable];
       else
         [g_state_tracker->GetRenderCmdBuf()

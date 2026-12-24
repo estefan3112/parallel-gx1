@@ -106,8 +106,9 @@ void DSPEmitter::WriteBranchExit()
   }
   else
   {
-    common_x64_mov(&m_code.emit, 16, common_x64_r(EAX),
-                   common_x64_imm16(m_block_size[m_start_address]));
+    /* a block of the branch alone takes a cycle too, or the dispatcher runs it for ever */
+    const u16 size = m_block_size[m_start_address];
+    common_x64_mov(&m_code.emit, 16, common_x64_r(EAX), common_x64_imm16(size ? size : 1));
   }
   common_x64_jmp(&m_code.emit, m_return_dispatcher, false);
   m_gpr.LoadRegs(false);

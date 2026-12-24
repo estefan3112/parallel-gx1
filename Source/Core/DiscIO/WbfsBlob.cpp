@@ -12,7 +12,6 @@
 
 #include "Common/Align.h"
 #include "Common/Assert.h"
-#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Common/Swap.h"
@@ -46,7 +45,7 @@ void WbfsFileReader::Init()
              RETRO_VFS_SEEK_POSITION_START);
   dfile_read(&m_files[0].file, m_wlba_table, m_blocks_per_disc * sizeof(u16));
   for (size_t i = 0; i < m_blocks_per_disc; i++)
-    m_wlba_table[i] = Common::swap16(m_wlba_table[i]);
+    m_wlba_table[i] = common_swap16(m_wlba_table[i]);
 }
 
 WbfsFileReader::~WbfsFileReader()
@@ -126,7 +125,7 @@ bool WbfsFileReader::ReadHeader()
   if (m_header.magic != WBFS_MAGIC)
     return false;
 
-  m_header.hd_sector_count = Common::swap32(m_header.hd_sector_count);
+  m_header.hd_sector_count = common_swap32(m_header.hd_sector_count);
   m_hd_sector_size = 1ull << m_header.hd_sector_shift;
 
   if (m_size != (m_header.hd_sector_count * m_hd_sector_size))
@@ -142,7 +141,7 @@ bool WbfsFileReader::ReadHeader()
   m_blocks_per_disc =
       (WII_SECTOR_COUNT * WII_SECTOR_SIZE + m_wbfs_sector_size - 1) / m_wbfs_sector_size;
   m_disc_info_size =
-      Common::AlignUp(WII_DISC_HEADER_SIZE + m_blocks_per_disc * sizeof(u16), m_hd_sector_size);
+      common_align_up_u64(WII_DISC_HEADER_SIZE + m_blocks_per_disc * sizeof(u16), m_hd_sector_size);
 
   return m_header.disc_table[0] != 0;
 }

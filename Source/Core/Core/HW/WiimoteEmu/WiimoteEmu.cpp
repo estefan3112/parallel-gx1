@@ -4,6 +4,7 @@
 #include "Core/HW/WiimoteEmu/WiimoteEmu.h"
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <string_view>
 
@@ -23,6 +24,7 @@
 #include "Common/StringUtil.h"
 
 #include "Core/Config/MainSettings.h"
+#include "Core/Config/SYSCONFSettings.h"
 #include "Core/Core.h"
 #include "Core/HW/Wiimote.h"
 
@@ -30,28 +32,9 @@
 #include "Core/HW/WiimoteCommon/WiimoteConstants.h"
 #include "Core/HW/WiimoteCommon/WiimoteHid.h"
 #include "Core/HW/WiimoteEmu/DesiredWiimoteState.h"
-#include "Core/HW/WiimoteEmu/Extension/Classic.h"
 #include "Core/HW/WiimoteEmu/Extension/DesiredExtensionState.h"
-#include "Core/HW/WiimoteEmu/Extension/DrawsomeTablet.h"
-#include "Core/HW/WiimoteEmu/Extension/Drums.h"
-#include "Core/HW/WiimoteEmu/Extension/Guitar.h"
-#include "Core/HW/WiimoteEmu/Extension/Nunchuk.h"
-#include "Core/HW/WiimoteEmu/Extension/Shinkansen.h"
-#include "Core/HW/WiimoteEmu/Extension/TaTaCon.h"
-#include "Core/HW/WiimoteEmu/Extension/Turntable.h"
-#include "Core/HW/WiimoteEmu/Extension/UDrawTablet.h"
 
-#include "InputCommon/ControllerEmu/ControlGroup/Attachments.h"
-#include "InputCommon/ControllerEmu/ControlGroup/Buttons.h"
-#include "InputCommon/ControllerEmu/ControlGroup/ControlGroup.h"
-#include "InputCommon/ControllerEmu/ControlGroup/Cursor.h"
-#include "InputCommon/ControllerEmu/ControlGroup/Force.h"
-#include "InputCommon/ControllerEmu/ControlGroup/IMUAccelerometer.h"
-#include "InputCommon/ControllerEmu/ControlGroup/IMUCursor.h"
-#include "InputCommon/ControllerEmu/ControlGroup/IMUGyroscope.h"
-#include "InputCommon/ControllerEmu/ControlGroup/IRPassthrough.h"
-#include "InputCommon/ControllerEmu/ControlGroup/ModifySettingsButton.h"
-#include "InputCommon/ControllerEmu/ControlGroup/Tilt.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
 
 namespace WiimoteEmu
 {
@@ -126,7 +109,7 @@ void Wiimote::Reset()
         // Checksum
         0x00,
     };
-    UpdateCalibrationDataChecksum(ir_calibration, sizeof(ir_calibration), 1);
+    wm_update_calibration_checksum(ir_calibration, sizeof(ir_calibration), 1);
     memcpy(m_eeprom.ir_calibration_1, ir_calibration, sizeof(ir_calibration));
     memcpy(m_eeprom.ir_calibration_2, ir_calibration, sizeof(ir_calibration));
 
@@ -135,7 +118,7 @@ void Wiimote::Reset()
     u8 accel_calibration[10] = {
         ACCEL_ZERO_G, ACCEL_ZERO_G, ACCEL_ZERO_G, 0, ACCEL_ONE_G, ACCEL_ONE_G, ACCEL_ONE_G, 0, 0, 0,
     };
-    UpdateCalibrationDataChecksum(accel_calibration, sizeof(accel_calibration), 1);
+    wm_update_calibration_checksum(accel_calibration, sizeof(accel_calibration), 1);
     memcpy(m_eeprom.accel_calibration_1, accel_calibration, sizeof(accel_calibration));
     memcpy(m_eeprom.accel_calibration_2, accel_calibration, sizeof(accel_calibration));
 
@@ -158,20 +141,20 @@ void Wiimote::Reset()
   m_read_request = {};
 
   // Initialize i2c bus:
-  m_i2c_bus.Reset();
-  m_i2c_bus.AddSlave(&m_speaker_logic);
-  m_i2c_bus.AddSlave(&m_camera_logic);
+  wm_i2c_bus_reset(&m_i2c_bus);
+  wm_i2c_bus_add_slave(&m_i2c_bus, &m_speaker_logic);
+  wm_i2c_bus_add_slave(&m_i2c_bus, &m_camera_logic);
 
   // Reset extension connections to NONE:
   m_is_motion_plus_attached = false;
-  m_active_extension = ExtensionNumber::NONE;
-  m_extension_port.AttachExtension(GetNoneExtension());
-  m_motion_plus.GetExtPort().AttachExtension(GetNoneExtension());
+  m_active_extension = WM_EXTENSION_NONE;
+  wm_extension_port_attach(&m_extension_port, GetNoneExtension());
+  wm_extension_port_attach(&m_motion_plus.extension_port, GetNoneExtension());
 
   {
     // Switch to desired M+ status and extension (if any).
     // M+ and EXT are reset on attachment.
-    HandleExtensionSwap(static_cast<ExtensionNumber>(m_attachments->GetSelectedAttachment()),
+    HandleExtensionSwap(static_cast<wm_extension_number_t>(m_attachments->GetSelectedAttachment()),
                         m_motion_plus_setting.GetValue());
   }
 
@@ -192,11 +175,15 @@ void Wiimote::Reset()
   m_point_state = {};
   m_shake_state = {};
 
-  m_imu_cursor_state = {};
+  wm_imu_cursor_state_init(&m_imu_cursor_state);
 }
 
 Wiimote::Wiimote(const unsigned int index) : m_index(index), m_bt_device_index(index)
 {
+  wm_motion_plus_init(&m_motion_plus);
+  wm_i2c_bus_init(&m_i2c_bus);
+  wm_extension_port_init(&m_extension_port, &m_i2c_bus);
+
   if (m_index == WIIMOTE_BALANCE_BOARD)
     strlcpy(m_name, "BalanceBoard", sizeof(m_name));
   else
@@ -229,7 +216,7 @@ Wiimote::Wiimote(const unsigned int index) : m_index(index), m_bt_device_index(i
   AddGroup(m_imu_ir = new ControllerEmu::IMUCursor("IMUIR", _trans("Point")));
   const common_dvec2_t fov_default = common_dvec2_scale(
       common_dvec2_div(common_dvec2_make(CameraLogic::CAMERA_FOV_X, CameraLogic::CAMERA_FOV_Y),
-                       MathUtil::TAU),
+                       COMMON_TAU),
       360);
   m_imu_ir->AddSetting(&m_fov_x_setting,
                        // i18n: FOV stands for "Field of view".
@@ -266,16 +253,16 @@ Wiimote::Wiimote(const unsigned int index) : m_index(index), m_bt_device_index(i
 
   // Extension
   AddGroup(m_attachments = new ControllerEmu::Attachments(_trans("Extension")));
-  m_attachments->AddAttachment(new WiimoteEmu::None());
-  m_attachments->AddAttachment(new WiimoteEmu::Nunchuk());
-  m_attachments->AddAttachment(new WiimoteEmu::Classic());
-  m_attachments->AddAttachment(new WiimoteEmu::Guitar());
-  m_attachments->AddAttachment(new WiimoteEmu::Drums());
-  m_attachments->AddAttachment(new WiimoteEmu::Turntable());
-  m_attachments->AddAttachment(new WiimoteEmu::UDrawTablet());
-  m_attachments->AddAttachment(new WiimoteEmu::DrawsomeTablet());
-  m_attachments->AddAttachment(new WiimoteEmu::TaTaCon());
-  m_attachments->AddAttachment(new WiimoteEmu::Shinkansen());
+  m_attachments->AddAttachment(&wm_extension_none_new()->container);
+  m_attachments->AddAttachment(&wm_nunchuk_new()->container);
+  m_attachments->AddAttachment(&wm_classic_new()->container);
+  m_attachments->AddAttachment(&wm_guitar_new()->container);
+  m_attachments->AddAttachment(&wm_drums_new()->container);
+  m_attachments->AddAttachment(&wm_turntable_new()->container);
+  m_attachments->AddAttachment(&wm_udraw_tablet_new()->container);
+  m_attachments->AddAttachment(&wm_drawsome_tablet_new()->container);
+  m_attachments->AddAttachment(&wm_tatacon_new()->container);
+  m_attachments->AddAttachment(&wm_shinkansen_new()->container);
 
   m_attachments->AddSetting(&m_motion_plus_setting, {_trans("Attach MotionPlus")}, true);
 
@@ -308,24 +295,20 @@ Wiimote::Wiimote(const unsigned int index) : m_index(index), m_bt_device_index(i
 
   Reset();
 
-  m_config_changed_callback_id = Config::AddConfigChangedCallback(
+  m_config_changed_callback_id = common_config_add_callback(
       [](void* user) { static_cast<Wiimote*>(user)->RefreshConfig(); }, this);
   RefreshConfig();
 }
 
 Wiimote::~Wiimote()
 {
-  Config::RemoveConfigChangedCallback(m_config_changed_callback_id);
+  common_config_remove_callback(m_config_changed_callback_id);
+  wm_motion_plus_deinit(&m_motion_plus);
 }
 
 const char* Wiimote::GetName() const
 {
   return m_name;
-}
-
-InputConfig* Wiimote::GetConfig() const
-{
-  return ::Wiimote::GetConfig();
 }
 
 ControllerEmu::ControlGroup* Wiimote::GetWiimoteGroup(WiimoteGroup group) const
@@ -366,58 +349,16 @@ ControllerEmu::ControlGroup* Wiimote::GetWiimoteGroup(WiimoteGroup group) const
   }
 }
 
-ControllerEmu::ControlGroup* Wiimote::GetNunchukGroup(NunchukGroup group) const
+cemu_group_t* Wiimote::GetNunchukGroup(wm_nunchuk_group group) const
 {
-  return static_cast<Nunchuk*>(m_attachments->GetAttachment(ExtensionNumber::NUNCHUK))
-      ->GetGroup(group);
+  return wm_nunchuk_get_group(
+      wm_extension_from_container(m_attachments->GetAttachment(WM_EXTENSION_NUNCHUK)), group);
 }
 
-ControllerEmu::ControlGroup* Wiimote::GetClassicGroup(ClassicGroup group) const
+cemu_group_t* Wiimote::GetClassicGroup(wm_classic_group group) const
 {
-  return static_cast<Classic*>(m_attachments->GetAttachment(ExtensionNumber::CLASSIC))
-      ->GetGroup(group);
-}
-
-ControllerEmu::ControlGroup* Wiimote::GetGuitarGroup(GuitarGroup group) const
-{
-  return static_cast<Guitar*>(m_attachments->GetAttachment(ExtensionNumber::GUITAR))
-      ->GetGroup(group);
-}
-
-ControllerEmu::ControlGroup* Wiimote::GetDrumsGroup(DrumsGroup group) const
-{
-  return static_cast<Drums*>(m_attachments->GetAttachment(ExtensionNumber::DRUMS))->GetGroup(group);
-}
-
-ControllerEmu::ControlGroup* Wiimote::GetTurntableGroup(TurntableGroup group) const
-{
-  return static_cast<Turntable*>(m_attachments->GetAttachment(ExtensionNumber::TURNTABLE))
-      ->GetGroup(group);
-}
-
-ControllerEmu::ControlGroup* Wiimote::GetUDrawTabletGroup(UDrawTabletGroup group) const
-{
-  return static_cast<UDrawTablet*>(m_attachments->GetAttachment(ExtensionNumber::UDRAW_TABLET))
-      ->GetGroup(group);
-}
-
-ControllerEmu::ControlGroup* Wiimote::GetDrawsomeTabletGroup(DrawsomeTabletGroup group) const
-{
-  return static_cast<DrawsomeTablet*>(
-             m_attachments->GetAttachment(ExtensionNumber::DRAWSOME_TABLET))
-      ->GetGroup(group);
-}
-
-ControllerEmu::ControlGroup* Wiimote::GetTaTaConGroup(TaTaConGroup group) const
-{
-  return static_cast<TaTaCon*>(m_attachments->GetAttachment(ExtensionNumber::TATACON))
-      ->GetGroup(group);
-}
-
-ControllerEmu::ControlGroup* Wiimote::GetShinkansenGroup(ShinkansenGroup group) const
-{
-  return static_cast<Shinkansen*>(m_attachments->GetAttachment(ExtensionNumber::SHINKANSEN))
-      ->GetGroup(group);
+  return wm_classic_get_group(
+      wm_extension_from_container(m_attachments->GetAttachment(WM_EXTENSION_CLASSIC)), group);
 }
 
 bool Wiimote::ProcessExtensionPortEvent()
@@ -425,7 +366,7 @@ bool Wiimote::ProcessExtensionPortEvent()
   // WiiBrew: Following a connection or disconnection event on the Extension Port,
   // data reporting is disabled and the Data Reporting Mode must be reset before new data can
   // arrive.
-  if (m_extension_port.IsDeviceConnected() == m_status.extension)
+  if (wm_extension_port_is_device_connected(&m_extension_port) == m_status.extension)
     return false;
 
   // FYI: This happens even during a read request which continues after the status report is sent.
@@ -486,11 +427,11 @@ void Wiimote::BuildDesiredWiimoteState(DesiredWiimoteState* target_state,
 
   // Calculate accelerometer state.
   // Calibration values are 8-bit but we want 10-bit precision, so << 2.
-  target_state->acceleration =
-      ConvertAccelData(GetTotalAcceleration(), ACCEL_ZERO_G << 2, ACCEL_ONE_G << 2);
+  target_state->acceleration = WiimoteCommon::AccelData(
+      wm_convert_accel_data(GetTotalAcceleration(), ACCEL_ZERO_G << 2, ACCEL_ONE_G << 2));
 
   // Calculate IR camera state.
-  if (m_ir_passthrough->enabled.GetValue() && m_ir_passthrough->AreInputsBound())
+  if (m_ir_passthrough->IsEnabled() && m_ir_passthrough->AreInputsBound())
   {
     GetPassthroughCameraPoints(m_ir_passthrough, target_state->camera_points);
   }
@@ -501,7 +442,7 @@ void Wiimote::BuildDesiredWiimoteState(DesiredWiimoteState* target_state,
         common_vec2_scale(common_vec2_div(common_vec2_make(float(m_fov_x_setting.GetValue()),
                                                            float(m_fov_y_setting.GetValue())),
                                           360),
-                          float(MathUtil::TAU)),
+                          float(COMMON_TAU)),
         target_state->camera_points);
   }
   else
@@ -514,13 +455,15 @@ void Wiimote::BuildDesiredWiimoteState(DesiredWiimoteState* target_state,
   // Calculate MotionPlus state.
   target_state->has_motion_plus = m_motion_plus_setting.GetValue();
   if (target_state->has_motion_plus)
-    target_state->motion_plus = MotionPlus::GetGyroscopeData(GetTotalAngularVelocity());
+    target_state->motion_plus = wm_motion_plus_gyroscope_data(GetTotalAngularVelocity());
 
   // Build Extension state.
   // This also allows the extension to perform any regular duties it may need.
   // (e.g. Nunchuk motion simulation step)
-  static_cast<Extension*>(m_attachments->GetAttachment(m_attachments->GetSelectedAttachment()))
-      ->BuildDesiredExtensionState(&target_state->extension);
+  wm_extension_build_desired_state(
+      wm_extension_from_container(
+          m_attachments->GetAttachment(m_attachments->GetSelectedAttachment())),
+      &target_state->extension);
 }
 
 void Wiimote::SetWiimoteDeviceIndex(u8 index)
@@ -545,12 +488,12 @@ void Wiimote::Update(const WiimoteEmu::DesiredWiimoteState& target_state)
   HandleExtensionSwap(target_state.extension.type, target_state.has_motion_plus);
 
   // Prepare input data of the extension for reading.
-  GetActiveExtension()->Update(target_state.extension);
+  wm_extension_update(GetActiveExtension(), &target_state.extension);
 
   if (m_is_motion_plus_attached)
   {
     // M+ has some internal state that must processed.
-    m_motion_plus.Update(target_state.extension);
+    wm_extension_update(&m_motion_plus.base, &target_state.extension);
   }
 
   // Returns true if a report was sent.
@@ -614,7 +557,8 @@ void Wiimote::SendDataReport(const DesiredWiimoteState& target_state)
     u8* ir_data = rpt_builder.GetIRDataPtr();
     const u8 ir_size = rpt_builder.GetIRDataSize();
 
-    if (ir_size != m_i2c_bus.BusRead(CameraLogic::I2C_ADDR, camera_data_offset, ir_size, ir_data))
+    if (ir_size !=
+        wm_i2c_bus_read(&m_i2c_bus, CameraLogic::I2C_ADDR, camera_data_offset, ir_size, ir_data))
     {
       // This happens when IR reporting is enabled but the camera hardware is disabled.
       // It commonly occurs when changing IR sensitivity.
@@ -633,16 +577,17 @@ void Wiimote::SendDataReport(const DesiredWiimoteState& target_state)
     if (m_is_motion_plus_attached)
     {
       // TODO: Make input preparation triggered by bus read.
-      m_motion_plus.PrepareInput(target_state.has_motion_plus ?
-                                     target_state.motion_plus :
-                                     MotionPlus::GetDefaultGyroscopeData());
+      const wm_motion_plus_data_t gyroscope_data =
+          target_state.has_motion_plus ? target_state.motion_plus :
+                                         wm_motion_plus_default_gyroscope_data();
+      wm_motion_plus_prepare_input(&m_motion_plus, &gyroscope_data);
     }
 
     u8* ext_data = rpt_builder.GetExtDataPtr();
     const u8 ext_size = rpt_builder.GetExtDataSize();
 
-    if (ext_size != m_i2c_bus.BusRead(ExtensionPort::REPORT_I2C_SLAVE,
-                                      ExtensionPort::REPORT_I2C_ADDR, ext_size, ext_data))
+    if (ext_size != wm_i2c_bus_read(&m_i2c_bus, WM_EXTENSION_REPORT_I2C_SLAVE,
+                                    WM_EXTENSION_REPORT_I2C_ADDR, ext_size, ext_data))
     {
       // Real wiimote seems to fill with 0xff on failed bus read
       memset(ext_data, 0xff, ext_size);
@@ -670,9 +615,9 @@ ButtonData Wiimote::GetCurrentlyPressedButtons()
   return buttons;
 }
 
-void Wiimote::LoadDefaults(const ControllerInterface& ciface)
+void Wiimote::LoadDefaults()
 {
-  EmulatedController::LoadDefaults(ciface);
+  EmulatedController::LoadDefaults();
 
 #ifdef ANDROID
   // Rumble
@@ -780,19 +725,19 @@ void Wiimote::LoadDefaults(const ControllerInterface& ciface)
 #endif
 
   // Enable Nunchuk:
-  constexpr ExtensionNumber DEFAULT_EXT = ExtensionNumber::NUNCHUK;
+  constexpr wm_extension_number_t DEFAULT_EXT = WM_EXTENSION_NUNCHUK;
   m_attachments->SetSelectedAttachment(DEFAULT_EXT);
-  static_cast<Nunchuk*>(m_attachments->GetAttachment(DEFAULT_EXT))->LoadDefaults();
+  wm_nunchuk_load_defaults(wm_extension_from_container(m_attachments->GetAttachment(DEFAULT_EXT)));
 }
 
-Extension* Wiimote::GetNoneExtension() const
+wm_extension_t* Wiimote::GetNoneExtension() const
 {
-  return static_cast<Extension*>(m_attachments->GetAttachment(ExtensionNumber::NONE));
+  return wm_extension_from_container(m_attachments->GetAttachment(WM_EXTENSION_NONE));
 }
 
-Extension* Wiimote::GetActiveExtension() const
+wm_extension_t* Wiimote::GetActiveExtension() const
 {
-  return static_cast<Extension*>(m_attachments->GetAttachment(m_active_extension));
+  return wm_extension_from_container(m_attachments->GetAttachment(m_active_extension));
 }
 
 bool Wiimote::IsSideways() const
@@ -812,22 +757,25 @@ bool Wiimote::IsUpright() const
 void Wiimote::SetRumble(bool on)
 {
   const auto input_scope = ReadScope();
-  m_rumble->controls[0]->control_ref->State(on);
+  control_ref_state(&m_rumble->controls[0]->ref, on);
 }
 
 void Wiimote::RefreshConfig()
 {
-  m_speaker_logic.SetSpeakerEnabled(Config::Get(Config::MAIN_WIIMOTE_ENABLE_SPEAKER));
+  m_speaker_logic.SetSpeakerEnabled(config_get_bool(&MAIN_WIIMOTE_ENABLE_SPEAKER));
 }
 
 void Wiimote::StepDynamics()
 {
-  EmulateSwing(&m_swing_state, m_swing, 1.f / ::Wiimote::UPDATE_FREQ);
-  EmulateTilt(&m_tilt_state, m_tilt, 1.f / ::Wiimote::UPDATE_FREQ);
-  EmulatePoint(&m_point_state, m_ir, 1.f / ::Wiimote::UPDATE_FREQ);
-  EmulateShake(&m_shake_state, m_shake, 1.f / ::Wiimote::UPDATE_FREQ);
-  EmulateIMUCursor(&m_imu_cursor_state, m_imu_ir, m_imu_accelerometer, m_imu_gyroscope,
-                   1.f / ::Wiimote::UPDATE_FREQ);
+  // When the sensor bar position is on bottom, the cursor's vertical offset goes the other way.
+  const bool sensor_bar_on_top = config_get_uint(&SYSCONF_SENSOR_BAR_POSITION) != 0;
+
+  wm_emulate_swing(&m_swing_state, m_swing, 1.f / ::Wiimote::UPDATE_FREQ);
+  wm_emulate_tilt(&m_tilt_state, m_tilt, 1.f / ::Wiimote::UPDATE_FREQ);
+  wm_emulate_point(&m_point_state, m_ir, 1.f / ::Wiimote::UPDATE_FREQ, sensor_bar_on_top);
+  wm_emulate_shake(&m_shake_state, m_shake, 1.f / ::Wiimote::UPDATE_FREQ);
+  wm_emulate_imu_cursor(&m_imu_cursor_state, m_imu_ir, m_imu_accelerometer, m_imu_gyroscope,
+                        1.f / ::Wiimote::UPDATE_FREQ);
 }
 
 common_vec3_t Wiimote::GetAcceleration(common_vec3_t extra_acceleration) const
@@ -863,9 +811,9 @@ common_mat44_t Wiimote::GetTransformation(const common_mat33_t& extra_rotation) 
   const common_vec3_t shake_offset = common_vec3_neg(m_shake_state.position);
   const common_vec3_t swing_offset =
       common_vec3_sub(common_vec3_neg(m_swing_state.position), m_point_state.position);
-  const common_mat33_t tilt = GetRotationalMatrix(common_vec3_neg(m_tilt_state.angle));
-  const common_mat33_t point = GetRotationalMatrix(common_vec3_neg(m_point_state.angle));
-  const common_mat33_t swing = GetRotationalMatrix(common_vec3_neg(m_swing_state.angle));
+  const common_mat33_t tilt = wm_rotational_matrix(common_vec3_neg(m_tilt_state.angle));
+  const common_mat33_t point = wm_rotational_matrix(common_vec3_neg(m_point_state.angle));
+  const common_mat33_t swing = wm_rotational_matrix(common_vec3_neg(m_swing_state.angle));
   const common_mat44_t swing_translation = common_mat44_translate(&swing_offset);
   common_mat33_t rotation;
   common_mat44_t rotation44;
@@ -882,14 +830,14 @@ common_mat44_t Wiimote::GetTransformation(const common_mat33_t& extra_rotation) 
 
 common_quat_t Wiimote::GetOrientation() const
 {
-  const common_quat_t sideways = common_quat_rotate_z(float(MathUtil::TAU / -4 * IsSideways()));
-  const common_quat_t upright = common_quat_rotate_x(float(MathUtil::TAU / 4 * IsUpright()));
+  const common_quat_t sideways = common_quat_rotate_z(float(COMMON_TAU / -4 * IsSideways()));
+  const common_quat_t upright = common_quat_rotate_x(float(COMMON_TAU / 4 * IsUpright()));
   return common_quat_mul(&sideways, &upright);
 }
 
 common_vec3_t Wiimote::GetTotalAcceleration() const
 {
-  common_vec3_t accel = common_vec3_make(0, 0, float(GRAVITY_ACCELERATION));
+  common_vec3_t accel = common_vec3_make(0, 0, float(WM_GRAVITY_ACCELERATION));
   m_imu_accelerometer->GetState(&accel);
 
   return GetAcceleration(accel);

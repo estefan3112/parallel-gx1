@@ -1,9 +1,10 @@
-// Copyright 2022 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2022 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_WIIMOTEEMU_EXTENSION_DESIREDEXTENSIONSTATE_H
+#define CORE_HW_WIIMOTEEMU_EXTENSION_DESIREDEXTENSIONSTATE_H
 
-#include <cstring>
+#include <stdint.h>
 
 #include "Core/HW/WiimoteEmu/Extension/Classic.h"
 #include "Core/HW/WiimoteEmu/Extension/DrawsomeTablet.h"
@@ -17,36 +18,23 @@
 #include "Core/HW/WiimoteEmu/Extension/UDrawTablet.h"
 #include "Core/HW/WiimoteEmu/ExtensionPort.h"
 
-namespace WiimoteEmu
+/* What the active extension should report next; all zero is none */
+struct wm_desired_extension_state
 {
-// The extension input of one update. "type" names the active member of "data",
-// in ExtensionNumber order for DTM file index consistency.
-struct DesiredExtensionState
-{
-  ExtensionNumber type = ExtensionNumber::NONE;
-  union
-  {
-    u8 none;
-    Nunchuk::DesiredState nunchuk;
-    Classic::DesiredState classic;
-    Guitar::DesiredState guitar;
-    Drums::DesiredState drums;
-    Turntable::DesiredState turntable;
-    UDrawTablet::DesiredState udraw_tablet;
-    DrawsomeTablet::DesiredState drawsome_tablet;
-    TaTaCon::DesiredState tatacon;
-    Shinkansen::DesiredState shinkansen;
-  } data = {};
+   wm_extension_number_t type;
+   union
+   {
+      uint8_t none;
+      wm_nunchuk_data_t nunchuk;
+      wm_classic_data_t classic;
+      wm_guitar_data_t guitar;
+      wm_drums_desired_state_t drums;
+      wm_turntable_data_t turntable;
+      wm_udraw_tablet_data_t udraw_tablet;
+      wm_drawsome_tablet_data_t drawsome_tablet;
+      wm_tatacon_desired_state_t tatacon;
+      wm_shinkansen_desired_state_t shinkansen;
+   } data;
 };
 
-// Copies "size" bytes of desired input into the controller data,
-// or zeroes them when the desired state is for another extension.
-inline void DefaultExtensionUpdate(EncryptedExtension::Register* reg, const void* desired,
-                                   size_t size)
-{
-  if (desired)
-    memcpy(&reg->controller_data, desired, size);
-  else
-    memset(&reg->controller_data, 0, size);
-}
-}  // namespace WiimoteEmu
+#endif

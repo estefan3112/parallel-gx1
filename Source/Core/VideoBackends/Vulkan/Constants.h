@@ -5,7 +5,6 @@
 
 #include <cstddef>
 
-#include "Common/BitField.h"
 #include "Common/CommonTypes.h"
 #include "VideoBackends/Vulkan/VulkanLoader.h"
 
@@ -73,6 +72,8 @@ enum UNIFORM_BUFFER_DESCRIPTOR_SET_BINDING
   UBO_DESCRIPTOR_SET_BINDING_VS,
   UBO_DESCRIPTOR_SET_BINDING_CUST,
   UBO_DESCRIPTOR_SET_BINDING_GS,
+  // the motion vector block (VideoCommon/ShaderGenCommon.h): only with motion vectors
+  UBO_DESCRIPTOR_SET_BINDING_MV,
   NUM_UBO_DESCRIPTOR_SET_BINDINGS
 };
 

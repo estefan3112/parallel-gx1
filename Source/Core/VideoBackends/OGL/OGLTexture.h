@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstring>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -13,6 +14,7 @@
 #include "VideoCommon/AbstractFramebuffer.h"
 #include "VideoCommon/AbstractStagingTexture.h"
 #include "VideoCommon/AbstractTexture.h"
+#include "VideoCommon/GfxRect.h"
 
 namespace OGL
 {
@@ -22,12 +24,11 @@ public:
   explicit OGLTexture(const TextureConfig& tex_config, std::string_view name);
   ~OGLTexture();
 
-  void CopyRectangleFromTexture(const AbstractTexture* src,
-                                const MathUtil::Rectangle<int>& src_rect, u32 src_layer,
-                                u32 src_level, const MathUtil::Rectangle<int>& dst_rect,
+  void CopyRectangleFromTexture(const AbstractTexture* src, const struct gfx_rect& src_rect,
+                                u32 src_layer, u32 src_level, const struct gfx_rect& dst_rect,
                                 u32 dst_layer, u32 dst_level);
-  void ResolveFromTexture(const AbstractTexture* src, const MathUtil::Rectangle<int>& rect,
-                          u32 layer, u32 level);
+  void ResolveFromTexture(const AbstractTexture* src, const struct gfx_rect& rect, u32 layer,
+                          u32 level);
   void Load(u32 level, u32 width, u32 height, u32 row_length, const u8* buffer, size_t buffer_size,
             u32 layer);
   u8* LendLoad(u32 level, u32 width, u32 height, u32 row_length, size_t size, u32 layer);
@@ -63,9 +64,9 @@ public:
   GLenum GetGLFormatForImageTexture() const;
 
 private:
-  void BlitFramebuffer(OGLTexture* srcentry, const MathUtil::Rectangle<int>& src_rect,
-                       u32 src_layer, u32 src_level, const MathUtil::Rectangle<int>& dst_rect,
-                       u32 dst_layer, u32 dst_level);
+  void BlitFramebuffer(OGLTexture* srcentry, const struct gfx_rect& src_rect, u32 src_layer,
+                       u32 src_level, const struct gfx_rect& dst_rect, u32 dst_layer,
+                       u32 dst_level);
 
   GLuint m_texId;
   std::string m_name;
@@ -77,12 +78,10 @@ public:
   OGLStagingTexture() = delete;
   ~OGLStagingTexture();
 
-  void CopyFromTexture(const AbstractTexture* src, const MathUtil::Rectangle<int>& src_rect,
-                       u32 src_layer, u32 src_level,
-                       const MathUtil::Rectangle<int>& dst_rect);
-  void CopyToTexture(const MathUtil::Rectangle<int>& src_rect, AbstractTexture* dst,
-                     const MathUtil::Rectangle<int>& dst_rect, u32 dst_layer,
-                     u32 dst_level);
+  void CopyFromTexture(const AbstractTexture* src, const struct gfx_rect& src_rect, u32 src_layer,
+                       u32 src_level, const struct gfx_rect& dst_rect);
+  void CopyToTexture(const struct gfx_rect& src_rect, AbstractTexture* dst,
+                     const struct gfx_rect& dst_rect, u32 dst_layer, u32 dst_level);
 
   bool Map();
   void Unmap();

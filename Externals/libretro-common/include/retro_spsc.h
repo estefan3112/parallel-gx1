@@ -150,9 +150,12 @@ RETRO_BEGIN_DECLS
 typedef struct retro_spsc
 {
    uint8_t            *buffer;
-   size_t              capacity;   /* power of 2: the most the ring holds */
-   /* The buffer's size less one, also a power of 2: positions wrap
-    * here. Equal to capacity - 1 unless the buffer is mirrored. */
+   /* Logical byte limit. Immediately after init, before sharing the
+    * queue, callers may reduce this to any positive byte count.
+    * Growing the queue replaces this limit with the new capacity. */
+   size_t              capacity;
+   /* Physical buffer size (a power of two) minus one. Positions wrap
+    * here even when the logical limit is smaller than the buffer. */
    size_t              mask;
    /* The buffer's size when its pages are mapped a second time right
     * behind it, else 0: a span then runs past the end into the
@@ -213,6 +216,10 @@ bool retro_spsc_init(retro_spsc_t *q, size_t min_capacity);
  * one and q->mirror is 0.
  */
 bool retro_spsc_init_mirrored(retro_spsc_t *q, size_t min_capacity);
+
+/* As above, but return false without allocating a plain ring if the
+ * caller needs a different storage layout for the fallback. */
+bool retro_spsc_try_init_mirrored(retro_spsc_t *q, size_t min_capacity);
 
 /**
  * retro_spsc_free:
@@ -322,6 +329,17 @@ size_t retro_spsc_read_avail(const retro_spsc_t *q);
  */
 size_t retro_spsc_write(retro_spsc_t *q, const void *data, size_t bytes);
 
+/* Producer-only, all-or-nothing write of the concatenation of two spans.
+ * Returns the total byte count on success, or zero if the whole record does
+ * not fit (also for an empty record). No partial record is ever published.
+ * Either source may be NULL when its length is zero. Nonempty sources must
+ * be readable and must not overlap the queue's storage. Oversized lengths,
+ * including sums that would overflow size_t, are rejected without reading
+ * either source. The initialized queue and single-producer rules of write()
+ * apply. Consumers preserve record framing by reading complete records. */
+size_t retro_spsc_write_pair(retro_spsc_t *q, const void *first,
+      size_t first_bytes, const void *second, size_t second_bytes);
+
 /* Producer-only whole-frame write; returns frames, not bytes. Free bytes
  * shorter than one frame remain unused. The byte queue capacity need not be
  * divisible by frame_bytes, and frames may wrap across its physical end.
@@ -362,6 +380,40 @@ size_t retro_spsc_read(retro_spsc_t *q, void *data, size_t bytes);
  */
 size_t retro_spsc_peek(const retro_spsc_t *q, void *data, size_t bytes);
 
+/* Consumer only. Return a pointer and byte count for the contiguous unread
+ * prefix without consuming it. No matching read_end is required. Each byte
+ * stays valid until the consumer advances past it; after a partial skip only
+ * the unread suffix may be accessed. Reset, resize and free invalidate the
+ * whole view. A zero count gives no readable bytes. */
+size_t retro_spsc_peek_span(retro_spsc_t *q, const void **ptr);
+
+/* Consumer only. Same lifetime as peek_span. Return all readable bytes
+ * and the contiguous prefix (*ptr, *span) from one producer snapshot.
+ * Any remaining bytes start at q->buffer and share the same lifetime.
+ * Both outputs are required. A zero return gives no readable bytes. */
+size_t retro_spsc_peek_available(retro_spsc_t *q, const void **ptr, size_t *span);
+
+/* Producer-only reservation of exactly bytes contiguous writable bytes.
+ * Unlike write_begin(), this refreshes the consumer cursor only when its
+ * cached value does not cover the requested record. No cursor is published.
+ * Returns false and sets *ptr to NULL for zero/oversized requests, insufficient
+ * free space, or a physical wrap on a non-mirrored ring. A failed reservation
+ * writes no payload; the caller may fall back to write() for a wrapped record.
+ * On success, write at most bytes to *ptr and publish with write_end(), or
+ * abandon with write_end(q, 0). Only one reservation may be outstanding;
+ * complete it before another producer data operation. Alignment and lifetime
+ * follow write_begin(). The queue must be initialized and ptr must be valid. */
+bool retro_spsc_write_reserve(retro_spsc_t *q, void **ptr, size_t bytes);
+
+/* Producer only. Reserve exactly bytes across at most two spans.
+ * Return the size of the first span, with the remaining bytes at *second
+ * (NULL for a contiguous reservation). On failure return zero and clear
+ * both pointers. Pass distinct output locations outside the queue.
+ * Publish the initialized prefix once with write_end, or abandon with
+ * write_end(q, 0). The write_reserve lifetime and alignment rules apply. */
+size_t retro_spsc_write_reserve_pair(retro_spsc_t *q, void **first,
+      void **second, size_t bytes);
+
 /**
  * retro_spsc_write_begin:
  * @q   : The queue.
@@ -394,15 +446,33 @@ size_t retro_spsc_write_begin(retro_spsc_t *q, void **ptr);
 /**
  * retro_spsc_write_end:
  * @q     : The queue.
- * @bytes : Bytes actually written into the span from write_begin.
+ * @bytes : Bytes written into the reserved span or pair of spans.
  *
  * Publishes @bytes with a release-store on head, making them visible
  * to the consumer.  Passing 0 abandons the reservation.
  *
- * SAFETY: producer thread only; @bytes must not exceed the span
- * returned by the matching retro_spsc_write_begin.
+ * SAFETY: producer thread only; @bytes must not exceed the total
+ * space reserved by write_begin, write_reserve or write_reserve_pair.
  */
 void retro_spsc_write_end(retro_spsc_t *q, size_t bytes);
+
+/* Consumer-only borrowed view of up to bytes readable bytes, including wrap.
+ * Returns the total available count, capped at bytes. The first span is
+ * *first_bytes long; the second is return_value - *first_bytes long. A missing
+ * span has a NULL pointer. All outputs are zero/NULL when the return is zero.
+ * Unlike read_begin(), only a cached producer cursor that does not cover the
+ * requested bytes is refreshed. No payload is copied and no cursor moves.
+ *
+ * Both byte-addressed spans stay stable until read_end(). Finish with
+ * read_end(q, consumed), consuming a prefix up to the returned total. To
+ * abandon, use read_end(q, 0). Only one nonempty view may be outstanding;
+ * finish it before another consumer data operation or queue resize/free.
+ * Do not keep or access
+ * either pointer after read_end, or assume alignment beyond the queue's byte
+ * addressing. The queue must be initialized. All three output pointers must
+ * name valid, distinct output locations outside the queue and its storage. */
+size_t retro_spsc_read_begin_pair(retro_spsc_t *q, const void **first,
+      size_t *first_bytes, const void **second, size_t bytes);
 
 /**
  * retro_spsc_read_begin:
@@ -429,13 +499,15 @@ size_t retro_spsc_read_begin(retro_spsc_t *q, const void **ptr);
 /**
  * retro_spsc_read_end:
  * @q     : The queue.
- * @bytes : Bytes actually consumed from the span from read_begin.
+ * @bytes : Bytes consumed from read_begin, peek_span or both read_begin_pair spans.
  *
  * Frees @bytes back to the producer with a release-store on tail.
  * Passing 0 abandons the read.
  *
  * SAFETY: consumer thread only; @bytes must not exceed the span
- * returned by the matching retro_spsc_read_begin.
+ * returned by the matching read_begin or read_begin_pair. The bytes returned
+ * by peek_span or peek_available may also be consumed in prefixes,
+ * provided no other operation advances the tail or invalidates the view.
  */
 void retro_spsc_read_end(retro_spsc_t *q, size_t bytes);
 

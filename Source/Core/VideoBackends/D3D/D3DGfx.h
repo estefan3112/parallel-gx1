@@ -3,11 +3,13 @@
 
 #pragma once
 
+#include <cstring>
 #include <d3d11_4.h>
 #include <string_view>
 
 #include "VideoBackends/D3D/D3DState.h"
 #include "VideoCommon/AbstractGfx.h"
+#include "VideoCommon/GfxRect.h"
 
 class BoundingBox;
 class FrameOutput;
@@ -52,7 +54,7 @@ public:
   void SetAndDiscardFramebuffer(AbstractFramebuffer* framebuffer);
   void SetAndClearFramebuffer(AbstractFramebuffer* framebuffer, const ClearColor& color_value = {},
                               float depth_value = 0.0f);
-  void SetScissorRect(const MathUtil::Rectangle<int>& rc);
+  void SetScissorRect(const struct gfx_rect& rc);
   void SetTexture(u32 index, const AbstractTexture* texture);
   void SetSamplerState(u32 index, const SamplerState& state);
   void SetComputeImageTexture(u32 index, AbstractTexture* texture, bool read, bool write);
@@ -84,4 +86,7 @@ private:
   float m_backbuffer_scale;
   FrameOutput* m_output;  // owned
 };
+/* Makes this backend the one VideoCommon calls (VideoCommon/GfxBackend.h) */
+void InstallGfxOps();
+
 }  // namespace DX11

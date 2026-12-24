@@ -69,10 +69,6 @@
 
 typedef void(APIENTRYP PFNDOLTEXBUFFERPROC)(GLenum target, GLenum internalformat, GLuint buffer);
 typedef void(APIENTRYP PFNDOLPRIMITIVERESTARTINDEXPROC)(GLuint index);
-typedef GLuint(APIENTRYP PFNDOLGETUNIFORMBLOCKINDEXPROC)(GLuint program,
-                                                         const GLchar* uniformBlockName);
-typedef void(APIENTRYP PFNDOLUNIFORMBLOCKBINDINGPROC)(GLuint program, GLuint uniformBlockIndex,
-                                                      GLuint uniformBlockBinding);
 
 extern PFNDOLPRIMITIVERESTARTINDEXPROC dolPrimitiveRestartIndex;
 extern PFNDOLTEXBUFFERPROC dolTexBuffer;

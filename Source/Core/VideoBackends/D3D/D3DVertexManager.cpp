@@ -3,6 +3,7 @@
 
 #include "VideoBackends/D3D/D3DVertexManager.h"
 
+#include <cstring>
 #include <d3d11_4.h>
 
 #include "Common/Align.h"
@@ -30,7 +31,7 @@ namespace DX11
 {
 static ComPtr<ID3D11Buffer> AllocateConstantBuffer(u32 size)
 {
-  const u32 cbsize = Common::AlignUp(size, 16u);  // must be a multiple of 16
+  const u32 cbsize = common_align_up_u32(size, 16u);  // must be a multiple of 16
   const CD3D11_BUFFER_DESC cbdesc(cbsize, D3D11_BIND_CONSTANT_BUFFER, D3D11_USAGE_DYNAMIC,
                                   D3D11_CPU_ACCESS_WRITE);
   ComPtr<ID3D11Buffer> cbuf;
@@ -173,7 +174,7 @@ bool VertexManager::UploadTexelBuffer(const void* data, u32 data_size, TexelBuff
     return false;
 
   const u32 elem_size = GetTexelBufferElementSize(format);
-  m_texel_buffer_offset = Common::AlignUp(m_texel_buffer_offset, elem_size);
+  m_texel_buffer_offset = common_align_up_u32(m_texel_buffer_offset, elem_size);
 
   D3D11_MAPPED_SUBRESOURCE sr;
   if (!MapTexelBuffer(data_size, sr))
@@ -198,13 +199,13 @@ bool VertexManager::UploadTexelBuffer(const void* data, u32 data_size, TexelBuff
   if (reserve_size > TEXEL_STREAM_BUFFER_SIZE)
     return false;
 
-  m_texel_buffer_offset = Common::AlignUp(m_texel_buffer_offset, elem_size);
+  m_texel_buffer_offset = common_align_up_u32(m_texel_buffer_offset, elem_size);
 
   D3D11_MAPPED_SUBRESOURCE sr;
   if (!MapTexelBuffer(reserve_size, sr))
     return false;
 
-  const u32 palette_byte_offset = Common::AlignUp(data_size, palette_elem_size);
+  const u32 palette_byte_offset = common_align_up_u32(data_size, palette_elem_size);
   std::memcpy(static_cast<u8*>(sr.pData) + m_texel_buffer_offset, data, data_size);
   std::memcpy(static_cast<u8*>(sr.pData) + m_texel_buffer_offset + palette_byte_offset,
               palette_data, palette_size);

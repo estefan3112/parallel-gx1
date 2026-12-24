@@ -69,8 +69,8 @@ public:
   // Returns false if no free memory region can be found for either of the two.
   bool SetEmitterStateToFreeCodeRegion();
 
-  BitSet32 CallerSavedRegistersInUse(BitSet32 additional_registers = {}) const;
-  BitSet8 ComputeStaticGQRs(const PPCAnalyst::CodeBlock&) const;
+  u32 CallerSavedRegistersInUse(u32 additional_registers = 0) const;
+  u8 ComputeStaticGQRs(const PPCAnalyst::CodeBlock&) const;
 
   void IntializeSpeculativeConstants();
 
@@ -92,6 +92,8 @@ public:
   void EmitUpdateMembase();
   void MSRUpdated(const x64_oparg_t& msr, X64Reg scratch_reg);
   void FakeBLCall(u32 after);
+  x64_fixup_branch_t CheckBLRStack();
+  void WriteDeepCallExit(const u32* destination);
   void WriteExit(u32 destination, bool bl = false, u32 after = 0);
   void JustWriteExit(u32 destination, bool bl, u32 after);
   void WriteExitDestInRSCRATCH(bool bl = false, u32 after = 0);
@@ -279,8 +281,8 @@ private:
   Jit64AsmRoutineManager asm_routines{*this};
 
   static constexpr size_t FREE_RANGES_RESERVED = 4096;
-  FreeRangeSet m_free_ranges_near;
-  FreeRangeSet m_free_ranges_far;
+  free_range_set_t m_free_ranges_near = {};
+  free_range_set_t m_free_ranges_far = {};
 
   // Fastmem accesses backpatched for a page the game had yet to map, with the code they had: a
   // game that swaps its pages in and out faults once on each, and would run the rest of its

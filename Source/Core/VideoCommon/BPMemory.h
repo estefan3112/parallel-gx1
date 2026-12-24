@@ -6,19 +6,16 @@
 #include <string>
 #include <utility>
 
-#include "Common/BitField.h"
-#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
-#include "Common/EnumMap.h"
 #include "Common/Inline.h"
 
 // X.h defines None to be 0 and Always to be 2, which causes problems with some of the enums
 #undef None
 #undef Always
 
-enum class TextureFormat;
+enum class TextureFormat : u32;
 enum class EFBCopyFormat;
-enum class TLUTFormat;
+enum class TLUTFormat : u32;
 
 #pragma pack(4)
 
@@ -269,29 +266,42 @@ enum class IndTexWrap : u32
 
 union IND_MTXA
 {
-  BitField<0, 11, s32> ma;
-  BitField<11, 11, s32> mb;
-  BitField<22, 2, u8, u32> s0;  // bits 0-1 of scale factor
   u32 hex;
+  struct
+  {
+    s32 ma : 11;
+    s32 mb : 11;
+    u32 s0 : 2;  // bits 0-1 of scale factor
+  };
 };
 
 union IND_MTXB
 {
-  BitField<0, 11, s32> mc;
-  BitField<11, 11, s32> md;
-  BitField<22, 2, u8, u32> s1;  // bits 2-3 of scale factor
   u32 hex;
+  struct
+  {
+    s32 mc : 11;
+    s32 md : 11;
+    u32 s1 : 2;  // bits 2-3 of scale factor
+  };
 };
 
 union IND_MTXC
 {
-  BitField<0, 11, s32> me;
-  BitField<11, 11, s32> mf;
-  BitField<22, 1, u8, u32> s2;  // bit 4 of scale factor
-  // The SDK treats the scale factor as 6 bits, 2 on each column; however, hardware seems to ignore
-  // the top bit.
-  BitField<22, 2, u8, u32> sdk_s2;
   u32 hex;
+  struct
+  {
+    s32 me : 11;
+    s32 mf : 11;
+    u32 s2 : 1;  // bit 4 of scale factor
+  };
+  struct
+  {
+    u32 : 22;
+    // The SDK treats the scale factor as 6 bits, 2 on each column; however, hardware seems to
+    // ignore the top bit.
+    u32 sdk_s2 : 2;
+  };
 };
 
 struct IND_MTX
@@ -304,50 +314,67 @@ struct IND_MTX
 
 union IND_IMASK
 {
-  BitField<0, 24, u32> mask;
   u32 hex;
+  struct
+  {
+    u32 mask : 24;
+  };
 };
 
 struct TevStageCombiner
 {
   union ColorCombiner
   {
-    // abc=8bit,d=10bit
-    BitField<0, 4, TevColorArg> d;
-    BitField<4, 4, TevColorArg> c;
-    BitField<8, 4, TevColorArg> b;
-    BitField<12, 4, TevColorArg> a;
-
-    BitField<16, 2, TevBias> bias;
-    BitField<18, 1, TevOp> op;                  // Applies when bias is not compare
-    BitField<18, 1, TevComparison> comparison;  // Applies when bias is compare
-    BitField<19, 1, bool, u32> clamp;
-
-    BitField<20, 2, TevScale> scale;               // Applies when bias is not compare
-    BitField<20, 2, TevCompareMode> compare_mode;  // Applies when bias is compare
-    BitField<22, 2, TevOutput> dest;
-
     u32 hex;
+    struct
+    {
+      // abc=8bit,d=10bit
+      TevColorArg d : 4;
+      TevColorArg c : 4;
+      TevColorArg b : 4;
+      TevColorArg a : 4;
+
+      TevBias bias : 2;
+      TevOp op : 1;  // Applies when bias is not compare
+      u32 clamp : 1;
+
+      TevScale scale : 2;  // Applies when bias is not compare
+      TevOutput dest : 2;
+    };
+    struct
+    {
+      u32 : 18;
+      TevComparison comparison : 1;  // Applies when bias is compare
+      u32 : 1;
+      TevCompareMode compare_mode : 2;  // Applies when bias is compare
+    };
   };
   union AlphaCombiner
   {
-    BitField<0, 2, u32> rswap;
-    BitField<2, 2, u32> tswap;
-    BitField<4, 3, TevAlphaArg> d;
-    BitField<7, 3, TevAlphaArg> c;
-    BitField<10, 3, TevAlphaArg> b;
-    BitField<13, 3, TevAlphaArg> a;
-
-    BitField<16, 2, TevBias> bias;
-    BitField<18, 1, TevOp> op;                  // Applies when bias is not compare
-    BitField<18, 1, TevComparison> comparison;  // Applies when bias is compare
-    BitField<19, 1, bool, u32> clamp;
-
-    BitField<20, 2, TevScale> scale;               // Applies when bias is not compare
-    BitField<20, 2, TevCompareMode> compare_mode;  // Applies when bias is compare
-    BitField<22, 2, TevOutput> dest;
-
     u32 hex;
+    struct
+    {
+      u32 rswap : 2;
+      u32 tswap : 2;
+      TevAlphaArg d : 3;
+      TevAlphaArg c : 3;
+      TevAlphaArg b : 3;
+      TevAlphaArg a : 3;
+
+      TevBias bias : 2;
+      TevOp op : 1;  // Applies when bias is not compare
+      u32 clamp : 1;
+
+      TevScale scale : 2;  // Applies when bias is not compare
+      TevOutput dest : 2;
+    };
+    struct
+    {
+      u32 : 18;
+      TevComparison comparison : 1;  // Applies when bias is compare
+      u32 : 1;
+      TevCompareMode compare_mode : 2;  // Applies when bias is compare
+    };
   };
 
   ColorCombiner colorC;
@@ -365,24 +392,32 @@ struct TevStageCombiner
 
 union TevStageIndirect
 {
-  BitField<0, 2, u32> bt;  // Indirect tex stage ID
-  BitField<2, 2, IndTexFormat> fmt;
-  BitField<4, 3, IndTexBias> bias;
-  BitField<4, 1, bool, u32> bias_s;
-  BitField<5, 1, bool, u32> bias_t;
-  BitField<6, 1, bool, u32> bias_u;
-  BitField<7, 2, IndTexBumpAlpha> bs;  // Indicates which coordinate will become the 'bump alpha'
-  // Indicates which indirect matrix is used when matrix_id is Indirect.
-  // Also always indicates which indirect matrix to use for the scale factor, even with S or T.
-  BitField<9, 2, IndMtxIndex> matrix_index;
-  // Should be set to Indirect (0) if matrix_index is Off (0)
-  BitField<11, 2, IndMtxId> matrix_id;
-  BitField<13, 3, IndTexWrap> sw;         // Wrapping factor for S of regular coord
-  BitField<16, 3, IndTexWrap> tw;         // Wrapping factor for T of regular coord
-  BitField<19, 1, bool, u32> lb_utclod;   // Use modified or unmodified texture
-                                          // coordinates for LOD computation
-  BitField<20, 1, bool, u32> fb_addprev;  // true if the texture coordinate results from the
-                                          // previous TEV stage should be added
+  u32 fullhex;
+  struct
+  {
+    u32 bt : 2;  // Indirect tex stage ID
+    IndTexFormat fmt : 2;
+    IndTexBias bias : 3;
+    IndTexBumpAlpha bs : 2;  // Indicates which coordinate will become the 'bump alpha'
+    // Indicates which indirect matrix is used when matrix_id is Indirect.
+    // Also always indicates which indirect matrix to use for the scale factor, even with S or T.
+    IndMtxIndex matrix_index : 2;
+    // Should be set to Indirect (0) if matrix_index is Off (0)
+    IndMtxId matrix_id : 2;
+    IndTexWrap sw : 3;   // Wrapping factor for S of regular coord
+    IndTexWrap tw : 3;   // Wrapping factor for T of regular coord
+    u32 lb_utclod : 1;   // Use modified or unmodified texture
+                         // coordinates for LOD computation
+    u32 fb_addprev : 1;  // true if the texture coordinate results from the
+                         // previous TEV stage should be added
+  };
+  struct
+  {
+    u32 : 4;
+    u32 bias_s : 1;
+    u32 bias_t : 1;
+    u32 bias_u : 1;
+  };
 
   struct
   {
@@ -390,7 +425,6 @@ union TevStageIndirect
     u32 unused : 11;
   };
 
-  u32 fullhex;
 
   // If bs and matrix are zero, the result of the stage is independent of
   // the texture sample data, so we can skip sampling the texture.
@@ -408,46 +442,54 @@ enum class RasColorChan : u32
 
 union TwoTevStageOrders
 {
-  BitField<0, 3, u32> texmap_even;
-  BitField<3, 3, u32> texcoord_even;
-  BitField<6, 1, bool, u32> enable_tex_even;  // true if should read from texture
-  BitField<7, 3, RasColorChan> colorchan_even;
-
-  BitField<12, 3, u32> texmap_odd;
-  BitField<15, 3, u32> texcoord_odd;
-  BitField<18, 1, bool, u32> enable_tex_odd;  // true if should read from texture
-  BitField<19, 3, RasColorChan> colorchan_odd;
-
   u32 hex;
-  u32 getTexMap(int i) const { return i ? texmap_odd.Value() : texmap_even.Value(); }
-  u32 getTexCoord(int i) const { return i ? texcoord_odd.Value() : texcoord_even.Value(); }
-  u32 getEnable(int i) const { return i ? enable_tex_odd.Value() : enable_tex_even.Value(); }
-  RasColorChan getColorChan(int i) const
+  struct
   {
-    return i ? colorchan_odd.Value() : colorchan_even.Value();
-  }
+    u32 texmap_even : 3;
+    u32 texcoord_even : 3;
+    u32 enable_tex_even : 1;  // true if should read from texture
+    RasColorChan colorchan_even : 3;
+    u32 : 2;
+
+    u32 texmap_odd : 3;
+    u32 texcoord_odd : 3;
+    u32 enable_tex_odd : 1;  // true if should read from texture
+    RasColorChan colorchan_odd : 3;
+  };
+
+  // of the even stage (0) or the odd one (1), which is 12 bits up
+  u32 getTexMap(int i) const { return (hex >> (12 * i)) & 7; }
+  u32 getTexCoord(int i) const { return (hex >> (12 * i + 3)) & 7; }
+  u32 getEnable(int i) const { return (hex >> (12 * i + 6)) & 1; }
+  RasColorChan getColorChan(int i) const { return (RasColorChan)((hex >> (12 * i + 7)) & 7); }
 };
 
 union TEXSCALE
 {
-  BitField<0, 4, u32> ss0;   // Indirect tex stage 0 or 2, 2^(-ss0)
-  BitField<4, 4, u32> ts0;   // Indirect tex stage 0 or 2
-  BitField<8, 4, u32> ss1;   // Indirect tex stage 1 or 3
-  BitField<12, 4, u32> ts1;  // Indirect tex stage 1 or 3
   u32 hex;
+  struct
+  {
+    u32 ss0 : 4;  // Indirect tex stage 0 or 2, 2^(-ss0)
+    u32 ts0 : 4;  // Indirect tex stage 0 or 2
+    u32 ss1 : 4;  // Indirect tex stage 1 or 3
+    u32 ts1 : 4;  // Indirect tex stage 1 or 3
+  };
 };
 
 union RAS1_IREF
 {
-  BitField<0, 3, u32> bi0;  // Indirect tex stage 0 texmap
-  BitField<3, 3, u32> bc0;  // Indirect tex stage 0 tex coord
-  BitField<6, 3, u32> bi1;
-  BitField<9, 3, u32> bc1;
-  BitField<12, 3, u32> bi2;
-  BitField<15, 3, u32> bc2;
-  BitField<18, 3, u32> bi3;
-  BitField<21, 3, u32> bc3;
   u32 hex;
+  struct
+  {
+    u32 bi0 : 3;  // Indirect tex stage 0 texmap
+    u32 bc0 : 3;  // Indirect tex stage 0 tex coord
+    u32 bi1 : 3;
+    u32 bc1 : 3;
+    u32 bi2 : 3;
+    u32 bc2 : 3;
+    u32 bi3 : 3;
+    u32 bc3 : 3;
+  };
 
   u32 getTexCoord(int i) const { return (hex >> (6 * i + 3)) & 7; }
   u32 getTexMap(int i) const { return (hex >> (6 * i)) & 7; }
@@ -482,7 +524,7 @@ enum class LODType : u32
   Diagonal = 1,
 };
 
-enum class MaxAniso
+enum class MaxAniso : u32
 {
   One = 0,
   Two = 1,
@@ -491,76 +533,104 @@ enum class MaxAniso
 
 union TexMode0
 {
-  BitField<0, 2, WrapMode> wrap_s;
-  BitField<2, 2, WrapMode> wrap_t;
-  BitField<4, 1, FilterMode> mag_filter;
-  BitField<5, 2, MipMode> mipmap_filter;
-  BitField<7, 1, FilterMode> min_filter;
-  BitField<8, 1, LODType> diag_lod;
-  BitField<9, 8, s32> lod_bias;
-  BitField<19, 2, MaxAniso> max_aniso;
-  BitField<21, 1, bool, u32> lod_clamp;
   u32 hex;
+  struct
+  {
+    WrapMode wrap_s : 2;
+    WrapMode wrap_t : 2;
+    FilterMode mag_filter : 1;
+    MipMode mipmap_filter : 2;
+    FilterMode min_filter : 1;
+    LODType diag_lod : 1;
+    s32 lod_bias : 8;
+    u32 : 2;
+    MaxAniso max_aniso : 2;
+    u32 lod_clamp : 1;
+  };
 };
 
 union TexMode1
 {
-  BitField<0, 8, u32> min_lod;
-  BitField<8, 8, u32> max_lod;
   u32 hex;
+  struct
+  {
+    u32 min_lod : 8;
+    u32 max_lod : 8;
+  };
 };
 
 union TexImage0
 {
-  BitField<0, 10, u32> width;    // Actually w-1
-  BitField<10, 10, u32> height;  // Actually h-1
-  BitField<20, 4, TextureFormat> format;
   u32 hex;
+  struct
+  {
+    u32 width : 10;   // Actually w-1
+    u32 height : 10;  // Actually h-1
+    TextureFormat format : 4;
+  };
 };
 
 union TexImage1
 {
-  BitField<0, 15, u32> tmem_even;  // TMEM line index for even LODs
-  BitField<15, 3, u32> cache_width;
-  BitField<18, 3, u32> cache_height;
-  // true if this texture is managed manually (false means we'll
-  // autofetch the texture data whenever it changes)
-  BitField<21, 1, bool, u32> cache_manually_managed;
   u32 hex;
+  struct
+  {
+    u32 tmem_even : 15;  // TMEM line index for even LODs
+    u32 cache_width : 3;
+    u32 cache_height : 3;
+    // true if this texture is managed manually (false means we'll
+    // autofetch the texture data whenever it changes)
+    u32 cache_manually_managed : 1;
+  };
 };
 
 union TexImage2
 {
-  BitField<0, 15, u32> tmem_odd;  // tmem line index for odd LODs
-  BitField<15, 3, u32> cache_width;
-  BitField<18, 3, u32> cache_height;
   u32 hex;
+  struct
+  {
+    u32 tmem_odd : 15;  // tmem line index for odd LODs
+    u32 cache_width : 3;
+    u32 cache_height : 3;
+  };
 };
 
 union TexImage3
 {
-  BitField<0, 24, u32> image_base;  // address in memory >> 5 (was 20 for GC)
   u32 hex;
+  struct
+  {
+    u32 image_base : 24;  // address in memory >> 5 (was 20 for GC)
+  };
 };
 
 union TexTLUT
 {
-  BitField<0, 10, u32> tmem_offset;
-  BitField<10, 2, TLUTFormat> tlut_format;
   u32 hex;
+  struct
+  {
+    u32 tmem_offset : 10;
+    TLUTFormat tlut_format : 2;
+  };
 };
 
 union ZTex1
 {
-  BitField<0, 24, u32> bias;
   u32 hex;
+  struct
+  {
+    u32 bias : 24;
+  };
 };
 
 union ZTex2
 {
-  BitField<0, 2, ZTexFormat> type;
-  BitField<2, 2, ZTexOp> op;
   u32 hex;
+  struct
+  {
+    ZTexFormat type : 2;
+    ZTexOp op : 2;
+  };
 };
 
 // Geometry/other structs
@@ -574,22 +644,24 @@ enum class CullMode : u32
 
 union GenMode
 {
-  BitField<0, 4, u32> numtexgens;
-  BitField<4, 3, u32> numcolchans;
-  BitField<7, 1, u32> unused;              // 1 bit unused?
-  BitField<8, 1, bool, u32> flat_shading;  // unconfirmed
-  BitField<9, 1, bool, u32> multisampling;
-  // This value is 1 less than the actual number (0-15 map to 1-16).
-  // In other words there is always at least 1 tev stage
-  BitField<10, 4, u32> numtevstages;
-  BitField<14, 2, CullMode> cull_mode;
-  BitField<16, 3, u32> numindstages;
-  BitField<19, 1, bool, u32> zfreeze;
-
   u32 hex;
+  struct
+  {
+    u32 numtexgens : 4;
+    u32 numcolchans : 3;
+    u32 unused : 1;        // 1 bit unused?
+    u32 flat_shading : 1;  // unconfirmed
+    u32 multisampling : 1;
+    // This value is 1 less than the actual number (0-15 map to 1-16).
+    // In other words there is always at least 1 tev stage
+    u32 numtevstages : 4;
+    CullMode cull_mode : 2;
+    u32 numindstages : 3;
+    u32 zfreeze : 1;
+  };
 };
 
-enum class AspectRatioAdjustment
+enum class AspectRatioAdjustment : u32
 {
   DontAdjust = 0,
   Adjust = 1,
@@ -597,46 +669,66 @@ enum class AspectRatioAdjustment
 
 union LPSize
 {
-  BitField<0, 8, u32> linesize;   // in 1/6th pixels
-  BitField<8, 8, u32> pointsize;  // in 1/6th pixels
-  BitField<16, 3, u32> lineoff;
-  BitField<19, 3, u32> pointoff;
-  // interlacing: adjust for pixels having AR of 1/2
-  BitField<22, 1, AspectRatioAdjustment> adjust_for_aspect_ratio;
   u32 hex;
+  struct
+  {
+    u32 linesize : 8;   // in 1/6th pixels
+    u32 pointsize : 8;  // in 1/6th pixels
+    u32 lineoff : 3;
+    u32 pointoff : 3;
+    // interlacing: adjust for pixels having AR of 1/2
+    AspectRatioAdjustment adjust_for_aspect_ratio : 1;
+  };
 };
 
 union ScissorPos
 {
-  // The top bit is ignored, and not included in the mask used by GX SDK functions
-  // (though libogc includes it for the bottom coordinate (only) for some reason)
-  // x_full and y_full include that bit for the FIFO analyzer, though it is usually unset.
-  // The SDK also adds 342 to these values.
-  BitField<0, 11, u32> y;
-  BitField<0, 12, u32> y_full;
-  BitField<12, 11, u32> x;
-  BitField<12, 12, u32> x_full;
   u32 hex;
+  struct
+  {
+    // The top bit is ignored, and not included in the mask used by GX SDK functions
+    // (though libogc includes it for the bottom coordinate (only) for some reason)
+    // x_full and y_full include that bit for the FIFO analyzer, though it is usually unset.
+    // The SDK also adds 342 to these values.
+    u32 y : 11;
+    u32 : 1;
+    u32 x : 11;
+  };
+  struct
+  {
+    u32 y_full : 12;
+    u32 x_full : 12;
+  };
 };
 
 union ScissorOffset
 {
-  // The scissor offset ignores the top bit (though it isn't masked off by the GX SDK).
-  // Each value is also divided by 2 (so 0-511 map to 0-1022).
-  // x_full and y_full include that top bit for the FIFO analyzer, though it is usually unset.
-  // The SDK also adds 342 to each value (before dividing it).
-  BitField<0, 9, u32> x;
-  BitField<0, 10, u32> x_full;
-  BitField<10, 9, u32> y;
-  BitField<10, 10, u32> y_full;
   u32 hex;
+  struct
+  {
+    // The scissor offset ignores the top bit (though it isn't masked off by the GX SDK).
+    // Each value is also divided by 2 (so 0-511 map to 0-1022).
+    // x_full and y_full include that top bit for the FIFO analyzer, though it is usually unset.
+    // The SDK also adds 342 to each value (before dividing it).
+    u32 x : 9;
+    u32 : 1;
+    u32 y : 9;
+  };
+  struct
+  {
+    u32 x_full : 10;
+    u32 y_full : 10;
+  };
 };
 
 union X10Y10
 {
-  BitField<0, 10, u32> x;
-  BitField<10, 10, u32> y;
   u32 hex;
+  struct
+  {
+    u32 x : 10;
+    u32 y : 10;
+  };
 };
 
 // Framebuffer/pixel stuff (incl fog)
@@ -686,28 +778,33 @@ enum class LogicOp : u32
 
 union BlendMode
 {
-  BitField<0, 1, bool, u32> blend_enable;
-  BitField<1, 1, bool, u32> logic_op_enable;
-  BitField<2, 1, bool, u32> dither;
-  BitField<3, 1, bool, u32> color_update;
-  BitField<4, 1, bool, u32> alpha_update;
-  BitField<5, 3, DstBlendFactor> dst_factor;
-  BitField<8, 3, SrcBlendFactor> src_factor;
-  BitField<11, 1, bool, u32> subtract;
-  BitField<12, 4, LogicOp> logic_mode;
-
   u32 hex;
+  struct
+  {
+    u32 blend_enable : 1;
+    u32 logic_op_enable : 1;
+    u32 dither : 1;
+    u32 color_update : 1;
+    u32 alpha_update : 1;
+    DstBlendFactor dst_factor : 3;
+    SrcBlendFactor src_factor : 3;
+    u32 subtract : 1;
+    LogicOp logic_mode : 4;
+  };
 
   bool UseLogicOp() const;
 };
 
 union FogParam0
 {
-  BitField<0, 11, u32> mant;
-  BitField<11, 8, u32> exp;
-  BitField<19, 1, u32> sign;
-
   u32 hex;
+  struct
+  {
+    u32 mant : 11;
+    u32 exp : 8;
+    u32 sign : 1;
+  };
+
   float FloatValue() const;
 };
 
@@ -729,33 +826,42 @@ enum class FogType : u32
 
 union FogParam3
 {
-  BitField<0, 11, u32> c_mant;
-  BitField<11, 8, u32> c_exp;
-  BitField<19, 1, u32> c_sign;
-  BitField<20, 1, FogProjection> proj;
-  BitField<21, 3, FogType> fsel;
-
   u32 hex;
+  struct
+  {
+    u32 c_mant : 11;
+    u32 c_exp : 8;
+    u32 c_sign : 1;
+    FogProjection proj : 1;
+    FogType fsel : 3;
+  };
+
   float FloatValue() const;
 };
 
 union FogRangeKElement
 {
-  BitField<0, 12, u32> HI;
-  BitField<12, 12, u32> LO;
+  u32 HEX;
+  struct
+  {
+    u32 HI : 12;
+    u32 LO : 12;
+  };
 
   // TODO: Which scaling coefficient should we use here? This is just a guess!
-  float GetValue(int i) const { return (i ? HI.Value() : LO.Value()) / 256.f; }
-  u32 HEX;
+  float GetValue(int i) const { return (i ? HI : LO) / 256.f; }
 };
 
 struct FogRangeParams
 {
   union RangeBase
   {
-    BitField<0, 10, u32> Center;  // viewport center + 342
-    BitField<10, 1, bool, u32> Enabled;
     u32 hex;
+    struct
+    {
+      u32 Center : 10;  // viewport center + 342
+      u32 Enabled : 1;
+    };
   };
   RangeBase Base;
   FogRangeKElement K[5];
@@ -771,10 +877,13 @@ struct FogParams
 
   union FogColor
   {
-    BitField<0, 8, u32> b;
-    BitField<8, 8, u32> g;
-    BitField<16, 8, u32> r;
     u32 hex;
+    struct
+    {
+      u32 b : 8;
+      u32 g : 8;
+      u32 r : 8;
+    };
   };
 
   FogColor color;  // 0:b 8:g 16:r - nice!
@@ -801,25 +910,33 @@ enum class CompareMode : u32
 
 union ZMode
 {
-  BitField<0, 1, bool, u32> test_enable;
-  BitField<1, 3, CompareMode> func;
-  BitField<4, 1, bool, u32> update_enable;
-
   u32 hex;
+  struct
+  {
+    u32 test_enable : 1;
+    CompareMode func : 3;
+    u32 update_enable : 1;
+  };
 };
 
 union ConstantAlpha
 {
-  BitField<0, 8, u32> alpha;
-  BitField<8, 1, bool, u32> enable;
   u32 hex;
+  struct
+  {
+    u32 alpha : 8;
+    u32 enable : 1;
+  };
 };
 
 union FieldMode
 {
-  // adjust vertex tex LOD computation to account for interlacing
-  BitField<0, 1, AspectRatioAdjustment> texLOD;
   u32 hex;
+  struct
+  {
+    // adjust vertex tex LOD computation to account for interlacing
+    AspectRatioAdjustment texLOD : 1;
+  };
 };
 
 enum class FieldMaskState : u32
@@ -830,10 +947,13 @@ enum class FieldMaskState : u32
 
 union FieldMask
 {
-  // Fields are written to the EFB only if their bit is set to write.
-  BitField<0, 1, FieldMaskState> odd;
-  BitField<1, 1, FieldMaskState> even;
   u32 hex;
+  struct
+  {
+    // Fields are written to the EFB only if their bit is set to write.
+    FieldMaskState odd : 1;
+    FieldMaskState even : 1;
+  };
 };
 
 enum class PixelFormat : u32
@@ -846,8 +966,9 @@ enum class PixelFormat : u32
   U8 = 5,
   V8 = 6,
   YUV420 = 7,
-  INVALID_FMT = 0xffffffff,  // Used by Dolphin to represent a missing value.
 };
+// A missing value, which PEControl has no room for
+#define PIXEL_FORMAT_NONE ((PixelFormat)0xffffffff)
 
 enum class DepthFormat : u32
 {
@@ -865,24 +986,29 @@ enum class DepthFormat : u32
 
 union PEControl
 {
-  BitField<0, 3, PixelFormat> pixel_format;
-  BitField<3, 3, DepthFormat> zformat;
-  BitField<6, 1, bool, u32> early_ztest;
-
   u32 hex;
+  struct
+  {
+    PixelFormat pixel_format : 3;
+    DepthFormat zformat : 3;
+    u32 early_ztest : 1;
+  };
 };
 
 // Texture coordinate stuff
 
 union TCInfo
 {
-  BitField<0, 16, u32> scale_minus_1;
-  BitField<16, 1, bool, u32> range_bias;
-  BitField<17, 1, bool, u32> cylindric_wrap;
-  // These bits only have effect in the s field of TCoordInfo
-  BitField<18, 1, bool, u32> line_offset;
-  BitField<19, 1, bool, u32> point_offset;
   u32 hex;
+  struct
+  {
+    u32 scale_minus_1 : 16;
+    u32 range_bias : 1;
+    u32 cylindric_wrap : 1;
+    // These bits only have effect in the s field of TCoordInfo
+    u32 line_offset : 1;
+    u32 point_offset : 1;
+  };
 };
 
 struct TCoordInfo
@@ -904,17 +1030,25 @@ struct TevReg
   {
     u32 hex;
 
-    BitField<0, 11, s32> red;
-    BitField<12, 11, s32> alpha;
-    BitField<23, 1, TevRegType, u32> type;
+    struct
+    {
+      s32 red : 11;
+      u32 : 1;
+      s32 alpha : 11;
+      TevRegType type : 1;
+    };
   };
   union BG
   {
     u32 hex;
 
-    BitField<0, 11, s32> blue;
-    BitField<12, 11, s32> green;
-    BitField<23, 1, TevRegType, u32> type;
+    struct
+    {
+      s32 blue : 11;
+      u32 : 1;
+      s32 green : 11;
+      TevRegType type : 1;
+    };
   };
 
   RA ra;
@@ -964,40 +1098,40 @@ enum class KonstSel : u32
 
 union TevKSel
 {
-  BitField<0, 2, ColorChannel> swap_rb;  // Odd ksel number: red; even: blue
-  BitField<2, 2, ColorChannel> swap_ga;  // Odd ksel number: green; even: alpha
-  BitField<4, 5, KonstSel> kcsel_even;
-  BitField<9, 5, KonstSel> kasel_even;
-  BitField<14, 5, KonstSel> kcsel_odd;
-  BitField<19, 5, KonstSel> kasel_odd;
   u32 hex;
+  struct
+  {
+    ColorChannel swap_rb : 2;  // Odd ksel number: red; even: blue
+    ColorChannel swap_ga : 2;  // Odd ksel number: green; even: alpha
+    KonstSel kcsel_even : 5;
+    KonstSel kasel_even : 5;
+    KonstSel kcsel_odd : 5;
+    KonstSel kasel_odd : 5;
+  };
 };
 
 struct AllTevKSels
 {
   TevKSel ksel[8];
 
+  // The odd stage's are 10 bits up from the even one's
   KonstSel GetKonstColor(u32 tev_stage) const
   {
-    const u32 ksel_num = tev_stage >> 1;
-    const bool odd = tev_stage & 1;
-    const auto& cur_ksel = ksel[ksel_num];
-    return odd ? cur_ksel.kcsel_odd.Value() : cur_ksel.kcsel_even.Value();
+    return (KonstSel)((ksel[tev_stage >> 1].hex >> (10 * (tev_stage & 1) + 4)) & 31);
   }
   KonstSel GetKonstAlpha(u32 tev_stage) const
   {
-    const u32 ksel_num = tev_stage >> 1;
-    const bool odd = tev_stage & 1;
-    const auto& cur_ksel = ksel[ksel_num];
-    return odd ? cur_ksel.kasel_odd.Value() : cur_ksel.kasel_even.Value();
+    return (KonstSel)((ksel[tev_stage >> 1].hex >> (10 * (tev_stage & 1) + 9)) & 31);
   }
-  Common::EnumMap<ColorChannel, ColorChannel::Alpha> GetSwapTable(u32 swap_table_id) const
+  // The channel each of red, green, blue and alpha is taken from
+  void GetSwapTable(u32 swap_table_id, ColorChannel (&table)[4]) const
   {
-    const u32 rg_ksel_num = swap_table_id << 1;
-    const u32 ba_ksel_num = rg_ksel_num + 1;
-    const auto& rg_ksel = ksel[rg_ksel_num];
-    const auto& ba_ksel = ksel[ba_ksel_num];
-    return {rg_ksel.swap_rb, rg_ksel.swap_ga, ba_ksel.swap_rb, ba_ksel.swap_ga};
+    const u32 rg = ksel[swap_table_id << 1].hex;
+    const u32 ba = ksel[(swap_table_id << 1) + 1].hex;
+    table[0] = (ColorChannel)(rg & 3);
+    table[1] = (ColorChannel)((rg >> 2) & 3);
+    table[2] = (ColorChannel)(ba & 3);
+    table[3] = (ColorChannel)((ba >> 2) & 3);
   }
 };
 
@@ -1018,13 +1152,15 @@ enum class AlphaTestResult
 
 union AlphaTest
 {
-  BitField<0, 8, u32> ref0;
-  BitField<8, 8, u32> ref1;
-  BitField<16, 3, CompareMode> comp0;
-  BitField<19, 3, CompareMode> comp1;
-  BitField<22, 2, AlphaTestOp> logic;
-
   u32 hex;
+  struct
+  {
+    u32 ref0 : 8;
+    u32 ref1 : 8;
+    CompareMode comp0 : 3;
+    CompareMode comp1 : 3;
+    AlphaTestOp logic : 2;
+  };
 
   DOLPHIN_FORCE_INLINE AlphaTestResult TestResult() const
   {
@@ -1089,21 +1225,24 @@ union UPE_Copy
 {
   u32 Hex;
 
-  BitField<0, 1, bool, u32> clamp_top;     // if set clamp top
-  BitField<1, 1, bool, u32> clamp_bottom;  // if set clamp bottom
-  BitField<2, 1, u32> unknown_bit;
-  BitField<3, 4, u32> target_pixel_format;  // realformat is (fmt/2)+((fmt&1)*8).... for some reason
-                                            // the msb is the lsb (pattern: cycling right shift)
-  BitField<7, 2, GammaCorrection> gamma;
-  // "mipmap" filter... false = no filter (scale 1:1) ; true = box filter (scale 2:1)
-  BitField<9, 1, bool, u32> half_scale;
-  BitField<10, 1, bool, u32> scale_invert;  // if set vertical scaling is on
-  BitField<11, 1, bool, u32> clear;
-  BitField<12, 2, FrameToField> frame_to_field;
-  BitField<14, 1, bool, u32> copy_to_xfb;
-  BitField<15, 1, bool, u32> intensity_fmt;  // if set, is an intensity format (I4,I8,IA4,IA8)
-  // if false automatic color conversion by texture format and pixel type
-  BitField<16, 1, bool, u32> auto_conv;
+  struct
+  {
+    u32 clamp_top : 1;     // if set clamp top
+    u32 clamp_bottom : 1;  // if set clamp bottom
+    u32 unknown_bit : 1;
+    u32 target_pixel_format : 4;  // realformat is (fmt/2)+((fmt&1)*8).... for some reason
+                                  // the msb is the lsb (pattern: cycling right shift)
+    GammaCorrection gamma : 2;
+    // "mipmap" filter... false = no filter (scale 1:1) ; true = box filter (scale 2:1)
+    u32 half_scale : 1;
+    u32 scale_invert : 1;  // if set vertical scaling is on
+    u32 clear : 1;
+    FrameToField frame_to_field : 2;
+    u32 copy_to_xfb : 1;
+    u32 intensity_fmt : 1;  // if set, is an intensity format (I4,I8,IA4,IA8)
+    // if false automatic color conversion by texture format and pixel type
+    u32 auto_conv : 1;
+  };
 
   EFBCopyFormat tp_realFormat() const
   {
@@ -1121,15 +1260,22 @@ union CopyFilterCoefficients
 
   u64 Hex;
 
-  BitField<0, 32, u32, u64> Low;
-  BitField<0, 6, u64> w0;
-  BitField<6, 6, u64> w1;
-  BitField<12, 6, u64> w2;
-  BitField<18, 6, u64> w3;
-  BitField<32, 32, u32, u64> High;
-  BitField<32, 6, u64> w4;
-  BitField<38, 6, u64> w5;
-  BitField<44, 6, u64> w6;
+  struct
+  {
+    u64 Low : 32;
+    u64 High : 32;
+  };
+  struct
+  {
+    u64 w0 : 6;
+    u64 w1 : 6;
+    u64 w2 : 6;
+    u64 w3 : 6;
+    u64 : 8;
+    u64 w4 : 6;
+    u64 w5 : 6;
+    u64 w6 : 6;
+  };
 
   Values GetCoefficients() const
   {
@@ -1147,16 +1293,24 @@ union CopyFilterCoefficients
 
 union BPU_PreloadTileInfo
 {
-  BitField<0, 15, u32> count;
-  BitField<15, 2, u32> type;  // TODO: enum for this?
   u32 hex;
+  struct
+  {
+    u32 count : 15;
+    u32 type : 2;  // TODO: enum for this?
+  };
 };
 
+#define BPU_TLUT_TMEM_ADDR_BITS 10
+#define BPU_TLUT_LINE_COUNT_BITS 11
 union BPU_LoadTlutInfo
 {
-  BitField<0, 10, u32> tmem_addr;
-  BitField<10, 11, u32> tmem_line_count;
   u32 hex;
+  struct
+  {
+    u32 tmem_addr : BPU_TLUT_TMEM_ADDR_BITS;
+    u32 tmem_line_count : BPU_TLUT_LINE_COUNT_BITS;
+  };
 };
 
 struct BPS_TmemConfig
@@ -1188,11 +1342,16 @@ union TexUnitAddress
     UNKNOWN = 7,
   };
 
-  BitField<0, 2, u32> UnitIdLow;
-  BitField<2, 3, Register> Reg;
-  BitField<5, 1, u32> UnitIdHigh;
-
-  BitField<0, 6, u32> FullAddress;
+  struct
+  {
+    u32 UnitIdLow : 2;
+    Register Reg : 3;
+    u32 UnitIdHigh : 1;
+  };
+  struct
+  {
+    u32 FullAddress : 6;
+  };
   u32 hex;
 
   TexUnitAddress() : hex(0) {}
@@ -1424,3 +1583,55 @@ extern BPMemory bpmem;
 
 void LoadBPReg(u8 reg, u32 value, int cycles_into_future);
 void LoadBPRegPreprocess(u8 reg, u32 value, int cycles_into_future);
+
+// First bit and width of the fields the generated shaders read
+#define AlphaCombiner_rswap_BITS 0, 2
+#define AlphaCombiner_tswap_BITS 2, 2
+#define AlphaCombiner_d_BITS 4, 3
+#define AlphaCombiner_c_BITS 7, 3
+#define AlphaCombiner_b_BITS 10, 3
+#define AlphaCombiner_a_BITS 13, 3
+#define AlphaCombiner_bias_BITS 16, 2
+#define AlphaCombiner_op_BITS 18, 1
+#define AlphaCombiner_clamp_BITS 19, 1
+#define AlphaCombiner_scale_BITS 20, 2
+#define AlphaCombiner_dest_BITS 22, 2
+#define AlphaTest_comp0_BITS 16, 3
+#define AlphaTest_comp1_BITS 19, 3
+#define AlphaTest_logic_BITS 22, 2
+#define ColorCombiner_d_BITS 0, 4
+#define ColorCombiner_c_BITS 4, 4
+#define ColorCombiner_b_BITS 8, 4
+#define ColorCombiner_a_BITS 12, 4
+#define ColorCombiner_bias_BITS 16, 2
+#define ColorCombiner_op_BITS 18, 1
+#define ColorCombiner_clamp_BITS 19, 1
+#define ColorCombiner_scale_BITS 20, 2
+#define ColorCombiner_dest_BITS 22, 2
+#define ConstantAlpha_alpha_BITS 0, 8
+#define FogParam3_proj_BITS 20, 1
+#define FogParam3_fsel_BITS 21, 3
+#define GenMode_numtevstages_BITS 10, 4
+#define RangeBase_Enabled_BITS 10, 1
+#define TevKSel_swap_rb_BITS 0, 2
+#define TevKSel_swap_ga_BITS 2, 2
+#define TevKSel_kcsel_even_BITS 4, 5
+#define TevKSel_kasel_even_BITS 9, 5
+#define TevKSel_kcsel_odd_BITS 14, 5
+#define TevKSel_kasel_odd_BITS 19, 5
+#define TevStageIndirect_bt_BITS 0, 2
+#define TevStageIndirect_fmt_BITS 2, 2
+#define TevStageIndirect_bias_BITS 4, 3
+#define TevStageIndirect_bs_BITS 7, 2
+#define TevStageIndirect_matrix_index_BITS 9, 2
+#define TevStageIndirect_matrix_id_BITS 11, 2
+#define TevStageIndirect_sw_BITS 13, 3
+#define TevStageIndirect_tw_BITS 16, 3
+#define TwoTevStageOrders_texmap_even_BITS 0, 3
+#define TwoTevStageOrders_texcoord_even_BITS 3, 3
+#define TwoTevStageOrders_colorchan_even_BITS 7, 3
+
+#define TwoTevStageOrders_enable_tex_even_SHIFT 6
+#define TwoTevStageOrders_enable_tex_odd_SHIFT 18
+#define TevStageIndirect_fb_addprev_SHIFT 20
+#define GenMode_zfreeze_SHIFT 19

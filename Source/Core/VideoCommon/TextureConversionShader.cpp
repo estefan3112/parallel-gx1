@@ -679,17 +679,15 @@ bool BuildEncodingShader(struct shader_build* sb, const void* arg)
   sample_uv = rslc_b_local(sb->b, "sampleUv", sb->i[2], 0, false);
   uv1 = rslc_b_local(sb->b, "uv1", sb->i[2],
                      sb_con(sb, sb->i[2], 1, sb_swz(sb, sb_bi(sb, "gl_FragCoord"), "xy")), false);
-  x_block = rslc_b_local(
-      sb->b, "x_block_position", sb->i[1],
-      sb_bin(sb, RSLC_B_SHL,
-             sb_bin(sb, RSLC_B_SHR, ec_swz(sb, uv1, "x"),
-                    sb_i(sb, MathUtil::IntLog2(blkH * blkW / samples))),
-             sb_i(sb, MathUtil::IntLog2(blkW))),
-      false);
-  y_block = rslc_b_local(sb->b, "y_block_position", sb->i[1],
-                         sb_bin(sb, RSLC_B_SHL, ec_swz(sb, uv1, "y"),
-                                sb_i(sb, MathUtil::IntLog2(blkH))),
+  x_block = rslc_b_local(sb->b, "x_block_position", sb->i[1],
+                         sb_bin(sb, RSLC_B_SHL,
+                                sb_bin(sb, RSLC_B_SHR, ec_swz(sb, uv1, "x"),
+                                       sb_i(sb, common_int_log2(blkH * blkW / samples))),
+                                sb_i(sb, common_int_log2(blkW))),
                          false);
+  y_block = rslc_b_local(
+      sb->b, "y_block_position", sb->i[1],
+      sb_bin(sb, RSLC_B_SHL, ec_swz(sb, uv1, "y"), sb_i(sb, common_int_log2(blkH))), false);
   if (samples == 1)
   {
     // With samples == 1, we write out pairs of blocks; one A8R8, one G8B8.
@@ -704,15 +702,15 @@ bool BuildEncodingShader(struct shader_build* sb, const void* arg)
   offset_in_block = rslc_b_local(
       sb->b, "offset_in_block", sb->i[1],
       sb_bin(sb, RSLC_B_BAND, ec_swz(sb, uv1, "x"), sb_i(sb, (blkH * blkW / samples) - 1)), false);
-  y_off = rslc_b_local(sb->b, "y_offset_in_block", sb->i[1],
-                       sb_bin(sb, RSLC_B_SHR, ec_r(sb, offset_in_block),
-                              sb_i(sb, MathUtil::IntLog2(blkW / samples))),
-                       false);
+  y_off = rslc_b_local(
+      sb->b, "y_offset_in_block", sb->i[1],
+      sb_bin(sb, RSLC_B_SHR, ec_r(sb, offset_in_block), sb_i(sb, common_int_log2(blkW / samples))),
+      false);
   x_off = rslc_b_local(
       sb->b, "x_offset_in_block", sb->i[1],
       sb_bin(sb, RSLC_B_SHL,
              sb_bin(sb, RSLC_B_BAND, ec_r(sb, offset_in_block), sb_i(sb, (blkW / samples) - 1)),
-             sb_i(sb, MathUtil::IntLog2(samples))),
+             sb_i(sb, common_int_log2(samples))),
       false);
   sb_set(sb, ec_swz(sb, sample_uv, "x"),
          sb_bin(sb, RSLC_B_ADD, ec_r(sb, x_block), ec_r(sb, x_off)));

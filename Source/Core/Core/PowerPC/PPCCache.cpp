@@ -5,8 +5,8 @@
 
 #include <cstring>
 
-#include "Common/ChunkFile.h"
 #include "Common/MemoryUtil.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/HW/Memmap.h"
@@ -67,7 +67,7 @@ void ppc_cache_destroy(ppc_cache_t* cache)
 void ppc_icache_construct(ppc_icache_t* icache)
 {
   ppc_cache_construct(&icache->cache);
-  icache->config_callback_id = {};
+  icache->config_callback_id = COMMON_CONFIG_NO_CALLBACK;
   icache->has_config_callback = false;
   icache->disable_icache = false;
 }
@@ -75,7 +75,7 @@ void ppc_icache_construct(ppc_icache_t* icache)
 void ppc_icache_destroy(ppc_icache_t* icache)
 {
   if (icache->has_config_callback)
-    Config::RemoveConfigChangedCallback(icache->config_callback_id);
+    common_config_remove_callback(icache->config_callback_id);
   icache->has_config_callback = false;
   ppc_cache_destroy(&icache->cache);
 }
@@ -145,7 +145,7 @@ void ppc_icache_init(ppc_icache_t* icache, memory_manager_t& memory)
 {
   if (!icache->has_config_callback)
   {
-    icache->config_callback_id = Config::AddConfigChangedCallback(
+    icache->config_callback_id = common_config_add_callback(
         [](void* user) { ppc_icache_refresh_config(static_cast<ppc_icache_t*>(user)); }, icache);
     icache->has_config_callback = true;
   }
@@ -351,19 +351,19 @@ void ppc_cache_write(ppc_cache_t* cache, memory_manager_t& memory, u32 addr, con
   }
 }
 
-void ppc_cache_do_state(ppc_cache_t* cache, memory_manager_t& memory, PointerWrap& p)
+void ppc_cache_do_state(ppc_cache_t* cache, memory_manager_t& memory, pointer_wrap_t* p)
 {
   // the entries of the cached blocks go, rather than sweeping the tables
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
     ppc_cache_clear_lookups(cache, memory);
 
-  p.DoArray(cache->data);
-  p.DoArray(cache->plru);
-  p.DoArray(cache->valid);
-  p.DoArray(cache->addrs);
-  p.DoArray(cache->modified);
+  pointer_wrap_do(p, cache->data, sizeof(cache->data));
+  pointer_wrap_do(p, cache->plru, sizeof(cache->plru));
+  pointer_wrap_do(p, cache->valid, sizeof(cache->valid));
+  pointer_wrap_do(p, cache->addrs, sizeof(cache->addrs));
+  pointer_wrap_do(p, cache->modified, sizeof(cache->modified));
 
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     // Recompute lookup tables
     for (u32 set = 0; set < CACHE_SETS; set++)
@@ -393,7 +393,7 @@ u32 ppc_icache_read_instruction(ppc_icache_t* icache, memory_manager_t& memory,
 
   u32 value;
   ppc_cache_read(&icache->cache, memory, addr, &value, sizeof(value), HID0(ppc_state).ILOCK);
-  return Common::swap32(value);
+  return common_swap32(value);
 }
 
 u32 ppc_icache_peek_instruction(const ppc_icache_t* icache, memory_manager_t& memory,
@@ -418,7 +418,7 @@ u32 ppc_icache_peek_instruction(const ppc_icache_t* icache, memory_manager_t& me
     return mem_read_u32(&memory, addr);
   memcpy(&value, reinterpret_cast<const u8*>(icache->cache.data[set][way - 1]) + (addr - line),
          sizeof(value));
-  return Common::swap32(value);
+  return common_swap32(value);
 }
 
 void ppc_icache_invalidate(ppc_icache_t* icache, memory_manager_t& memory,
@@ -453,5 +453,5 @@ void ppc_icache_invalidate(ppc_icache_t* icache, memory_manager_t& memory,
 
 static void ppc_icache_refresh_config(ppc_icache_t* icache)
 {
-  icache->disable_icache = Config::Get(Config::MAIN_DISABLE_ICACHE);
+  icache->disable_icache = config_get_bool(&MAIN_DISABLE_ICACHE);
 }

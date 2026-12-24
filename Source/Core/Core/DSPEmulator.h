@@ -23,14 +23,14 @@ namespace Core
 {
 class System;
 }
-class PointerWrap;
+struct pointer_wrap;
 
 dsp_emulator_t* dsp_emu_create(Core::System& system, bool hle);
 void dsp_emu_destroy(dsp_emulator_t* emulator);
 
 bool dsp_emu_initialize(dsp_emulator_t* emulator, bool wii, bool dsp_thread);
 void dsp_emu_shutdown(dsp_emulator_t* emulator);
-void dsp_emu_do_state(dsp_emulator_t* emulator, PointerWrap& p);
+void dsp_emu_do_state(dsp_emulator_t* emulator, struct pointer_wrap* p);
 
 void dsp_emu_write_mailbox_high(dsp_emulator_t* emulator, bool cpu_mailbox, uint16_t value);
 void dsp_emu_write_mailbox_low(dsp_emulator_t* emulator, bool cpu_mailbox, uint16_t value);

@@ -3,10 +3,11 @@
 
 #pragma once
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
+#include "Common/MathUtil.h"
 #include "Common/Matrix.h"
-#include "Core/HW/WiimoteEmu/I2CBus.h"
+#include "Common/PointerWrap.h"
+#include "Core/HW/WiimoteEmu/I2CSlave.h"
 
 namespace WiimoteEmu
 {
@@ -108,7 +109,7 @@ public:
   // Jordan: I calculate the FOV at 42 degrees horizontally and having a 4:3 aspect ratio.
   // This is 31.5 degrees vertically.
   static constexpr float CAMERA_AR = 4.f / 3;
-  static constexpr float CAMERA_FOV_X = 42 * float(MathUtil::TAU) / 360;
+  static constexpr float CAMERA_FOV_X = 42 * float(COMMON_TAU) / 360;
   static constexpr float CAMERA_FOV_Y = CAMERA_FOV_X / CAMERA_AR;
 
   enum : u8
@@ -127,7 +128,7 @@ public:
   static constexpr int MAX_POINT_SIZE = 15;
 
   void Reset();
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
   // The NUM_POINTS points the camera sees, into points
   static void GetCameraPoints(const common_mat44_t& transform, common_vec2_t field_of_view,
                               CameraPoint* points);

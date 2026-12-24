@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstring>
 #include <string_view>
 
 #include "Common/CommonTypes.h"

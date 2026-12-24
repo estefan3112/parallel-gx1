@@ -13,6 +13,14 @@ class ShaderCode;
 
 namespace D3DCommon
 {
+/* The DXBC shader model a Direct3D 11 feature level runs: 40, 41 or 50 */
+inline unsigned ShaderModel(D3D_FEATURE_LEVEL feature_level)
+{
+  return feature_level == D3D_FEATURE_LEVEL_10_0 ? 40 :
+         feature_level == D3D_FEATURE_LEVEL_10_1 ? 41 :
+                                                   50;
+}
+
 class Shader : public AbstractShader
 {
 public:
@@ -27,14 +35,14 @@ public:
     return m_bytecode.code;
   }
 
-  /* Compiles a stage to DXBC into *bytecode, which owns rslc's result
-   * block then. False, with the failure logged and dumped, if rslc
-   * refused it. */
-  static bool CompileShader(D3D_FEATURE_LEVEL feature_level, ShaderStage stage,
-                            ShaderCode* source, ShaderBinary* bytecode);
+  /* Compiles a stage to shader model shader_model (40, 41 or 50 as DXBC,
+   * 60 as DXIL) into *bytecode, which owns rslc's result block then.
+   * False, with the failure logged and dumped, if rslc refused it. */
+  static bool CompileShader(unsigned shader_model, ShaderStage stage, ShaderCode* source,
+                            ShaderBinary* bytecode);
   /* The same for a stage fn builds by calls. */
-  static bool CompileBuild(D3D_FEATURE_LEVEL feature_level, ShaderStage stage,
-                           shader_build_fn fn, const void* arg, ShaderBinary* bytecode);
+  static bool CompileBuild(unsigned shader_model, ShaderStage stage, shader_build_fn fn,
+                           const void* arg, ShaderBinary* bytecode);
 
 protected:
   /* Takes the bytecode's block. */

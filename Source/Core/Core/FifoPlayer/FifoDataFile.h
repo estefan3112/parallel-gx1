@@ -103,6 +103,8 @@ fifo_data_file_t *fdf_load_header(const char *path, fdf_status_t *status);
 /* The whole log, for RAM of mem1_size and mem2_size; NULL on failure. */
 fifo_data_file_t *fdf_load(const char *path, uint32_t mem1_size, uint32_t mem2_size,
       fdf_status_t *status);
+/* Tells the user why a load failed, for RAM of mem1_size and mem2_size */
+void fdf_alert_load_error(const fdf_status_t *status, uint32_t mem1_size, uint32_t mem2_size);
 /* NULL is let be */
 void fdf_free(fifo_data_file_t *file);
 

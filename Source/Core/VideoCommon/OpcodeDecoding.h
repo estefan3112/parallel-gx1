@@ -111,7 +111,7 @@ static DOLPHIN_FORCE_INLINE u32 opcode_parse(const u8* data, u32 available,
       return 0;
     cmd->kind = OPCODE_CP;
     cmd->sub_command = data[1];
-    cmd->value = Common::swap32(&data[2]);
+    cmd->value = common_read_be32(&data[2]);
     return 6;
 
   case GX_LOAD_XF_REG:
@@ -121,7 +121,7 @@ static DOLPHIN_FORCE_INLINE u32 opcode_parse(const u8* data, u32 available,
     u32 stream_size;
     if (available < 5)
       return 0;
-    cmd2 = Common::swap32(&data[1]);
+    cmd2 = common_read_be32(&data[1]);
     stream_size_temp = (u16)(cmd2 >> 16);
     ASSERT_MSG(VIDEO, stream_size_temp < 16, "cmd2 = 0x%08X", (unsigned)cmd2);
     stream_size = (stream_size_temp & 0xf) + 1;
@@ -142,7 +142,7 @@ static DOLPHIN_FORCE_INLINE u32 opcode_parse(const u8* data, u32 available,
     u32 value;
     if (available < 5)
       return 0;
-    value = Common::swap32(&data[1]);
+    value = common_read_be32(&data[1]);
     cmd->kind = OPCODE_INDEXED;
     /* GX_LOAD_INDX_A (8*4) is CPArray::XF_A (4+8), and so on */
     cmd->array = (u8)(op / 8 + 8);
@@ -156,8 +156,8 @@ static DOLPHIN_FORCE_INLINE u32 opcode_parse(const u8* data, u32 available,
     if (available < 9)
       return 0;
     cmd->kind = OPCODE_DISPLAY_LIST;
-    cmd->value = Common::swap32(&data[1]) & ~31u;
-    cmd->count = Common::swap32(&data[5]) & ~31u;
+    cmd->value = common_read_be32(&data[1]) & ~31u;
+    cmd->count = common_read_be32(&data[5]) & ~31u;
     return 9;
 
   case GX_LOAD_BP_REG:
@@ -165,7 +165,7 @@ static DOLPHIN_FORCE_INLINE u32 opcode_parse(const u8* data, u32 available,
       return 0;
     cmd->kind = OPCODE_BP;
     cmd->sub_command = data[1];
-    cmd->value = Common::swap24(&data[2]);
+    cmd->value = common_read_be24(&data[2]);
     return 5;
 
   default:
@@ -176,7 +176,7 @@ static DOLPHIN_FORCE_INLINE u32 opcode_parse(const u8* data, u32 available,
       cmd->kind = OPCODE_PRIMITIVE;
       cmd->primitive = (u8)((op & GX_PRIMITIVE_MASK) >> GX_PRIMITIVE_SHIFT);
       cmd->sub_command = op & GX_VAT_MASK;
-      cmd->count = Common::swap16(&data[1]);
+      cmd->count = common_read_be16(&data[1]);
       cmd->data = &data[3];
       return 3;
     }

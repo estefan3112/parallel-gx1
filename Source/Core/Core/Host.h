@@ -1,45 +1,36 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HOST_H
+#define CORE_HOST_H
 
-#include <memory>
-#include <string>
-#include <vector>
+#include <stddef.h>
 
-#include "Common/CommonTypes.h"
+#include <boolean.h>
+#include <retro_common_api.h>
 
-// Host - defines an interface for the emulator core to communicate back to the
-// OS-specific layer
-//
-// The emulator core is abstracted from the OS using 2 interfaces:
-// Common and Host.
-//
-// Common simply provides OS-neutral implementations of things like threads, mutexes,
-// INI file manipulation, memory mapping, etc.
-//
-// Host is an abstract interface for communicating things back to the host. The emulator
-// core is treated as a library, not as a main program, because it is far easier to
-// write GUI interfaces that control things than to squash GUI into some model that wasn't
-// designed for it.
-//
-// The host can be just a command line app that opens a window, or a full blown debugger
-// interface.
+RETRO_BEGIN_DECLS
 
-enum class HostMessageID
+/* What the core tells the host about. They begin at 10 in case there are already messages with
+ * wParam = 0, 1, 2 and so on. */
+enum host_message_id
 {
-  // Begin at 10 in case there is already messages with wParam = 0, 1, 2 and so on
-  WMUserStop = 10,
-  WMUserJobDispatch,
+   HOST_MESSAGE_WM_USER_STOP = 10,
+   HOST_MESSAGE_WM_USER_JOB_DISPATCH
 };
 
-std::vector<std::string> Host_GetPreferredLocales();
-bool Host_UIBlocksControllerState();
-bool Host_RendererHasFocus();
-bool Host_RendererHasFullFocus();
-bool Host_TASInputHasFocus();
+/* The hooks the host, here the libretro core, gives the emulator */
 
-void Host_Message(HostMessageID id);
-void Host_RequestRenderWindowSize(int width, int height);
-void Host_TitleChanged();
+/* The user's preferred locales, best first, and how many there are */
+const char *const *host_get_preferred_locales(size_t *count);
+bool host_ui_blocks_controller_state(void);
+bool host_renderer_has_focus(void);
+bool host_renderer_has_full_focus(void);
+bool host_tas_input_has_focus(void);
+void host_message(int id);
+void host_request_render_window_size(int width, int height);
+void host_title_changed(void);
 
+RETRO_END_DECLS
+
+#endif

@@ -5,12 +5,15 @@
 
 #include <cassert>
 #include <cinttypes>
+#include <concepts>
 #include <cstdlib>
 #include <cwchar>
 #include <retro_miscellaneous.h>
 
 #include <algorithm>
 #include <bit>
+#include <functional>
+#include <utility>
 #include <vector>
 
 #include <windows.h>
@@ -31,7 +34,6 @@
 #include "Common/DynamicLibrary.h"
 #include "Common/Logging/Log.h"
 #include "Common/Network.h"
-#include "Common/ScopeGuard.h"
 #include "Common/StringUtil.h"
 #include "Common/Thread.h"
 
@@ -230,11 +232,9 @@ void init_lib()
 #pragma comment(lib, "Bthprops.lib")
 #endif
 
-#if defined(__MINGW64_VERSION_MAJOR) && __MINGW64_VERSION_MAJOR < 13
-static const PROPERTYKEY PKEY_Devices_Aep_AepId = {
-    { 0x3b2ce006, 0x5e61, 0x4fde, { 0xba, 0xb8, 0x9b, 0x8a, 0xac, 0x9b, 0x26, 0xdf } }, 8
-};
-#endif
+// PKEY_Devices_Aep_AepId, which not every MinGW has
+static const DEVPROPKEY AEP_ID_KEY = {
+    {0x3b2ce006, 0x5e61, 0x4fde, {0xba, 0xb8, 0x9b, 0x8a, 0xac, 0x9b, 0x26, 0xdf}}, 8};
 
 namespace WiimoteReal
 {
@@ -316,7 +316,7 @@ static bool AuthenticateWiimote(HANDLE radio_handle, const BLUETOOTH_RADIO_INFO&
 #pragma warning(pop)
 #endif
 
-static bool GetDeviceInfo(const WCHAR* hid_iface, USBUtils::DeviceInfo* info)
+static bool GetDeviceInfo(const WCHAR* hid_iface, usb_device_id_t* info)
 {
   if (!s_loaded_ok)
     return false;
@@ -341,7 +341,7 @@ static bool GetDeviceInfo(const WCHAR* hid_iface, USBUtils::DeviceInfo* info)
     return false;
   }
 
-  *info = USBUtils::DeviceInfo{attributes.VendorID, attributes.ProductID};
+  *info = usb_device_id_t{attributes.VendorID, attributes.ProductID};
   return true;
 }
 
@@ -378,11 +378,9 @@ static bool GetParentInst(DEVINST dev_inst, DEVINST* parent_inst)
 static bool GetBluetoothName(DEVINST dev_inst, std::string* name)
 {
   // Association Endpoint ID.
-  const auto aep_id_key = std::bit_cast<DEVPROPKEY>(PKEY_Devices_Aep_AepId);
-
   // This provides a string like "Bluetooth#Bluetoothbc:fc:e7:2d:83:72-d8:6b:f7:32:db:46".
   WCHAR aep_id[COMMON_WIN_DEVICE_STRING_LEN];
-  if (!common_win_devnode_string_property(dev_inst, &aep_id_key, aep_id, ARRAY_SIZE(aep_id)))
+  if (!common_win_devnode_string_property(dev_inst, &AEP_ID_KEY, aep_id, ARRAY_SIZE(aep_id)))
     return false;
 
   // Traverse all siblings and find the "Bluetooth" class device with a matching AepID.
@@ -400,8 +398,7 @@ static bool GetBluetoothName(DEVINST dev_inst, std::string* name)
     if (common_win_devnode_string_property(child, &DEVPKEY_Device_Class, property,
                                            ARRAY_SIZE(property)) &&
         !wcscmp(property, L"Bluetooth") &&
-        common_win_devnode_string_property(child, &aep_id_key, property,
-                                           ARRAY_SIZE(property)) &&
+        common_win_devnode_string_property(child, &AEP_ID_KEY, property, ARRAY_SIZE(property)) &&
         !wcscmp(property, aep_id))
     {
       if (!common_win_devnode_string_property(child, &DEVPKEY_NAME, property,
@@ -434,18 +431,18 @@ void EnumerateRadios(std::invocable<HANDLE> auto&& enumeration_callback)
     ERROR_LOG(WIIMOTE, "BluetoothFindFirstRadio: %s", common_last_error_string().str);
     return;
   }
-  Common::ScopeGuard find_guard([=] { pBluetoothFindRadioClose(find_radio); });
 
   while (true)
   {
-    Common::ScopeGuard radio_guard([=] { CloseHandle(radio_handle); });
-
-    if (std::invoke(enumeration_callback, radio_handle) == EnumerationControl::Stop)
-      break;
-
-    if (!pBluetoothFindNextRadio(find_radio, &radio_handle))
+    // Each radio's handle is closed once the next one is found, or the search ends.
+    const HANDLE radio = radio_handle;
+    const bool stop = enumeration_callback(radio) == EnumerationControl::Stop ||
+                      !pBluetoothFindNextRadio(find_radio, &radio_handle);
+    CloseHandle(radio);
+    if (stop)
       break;
   }
+  pBluetoothFindRadioClose(find_radio);
 }
 
 // Use inquiry_length of 0 to enumerate known devices.
@@ -486,7 +483,6 @@ void EnumerateBluetoothDevices(u8 inquiry_length, auto&& enumeration_callback)
       }
       return EnumerationControl::Continue;
     }
-    Common::ScopeGuard find_guard([=] { pBluetoothFindDeviceClose(find_device); });
 
     while (true)
     {
@@ -496,6 +492,7 @@ void EnumerateBluetoothDevices(u8 inquiry_length, auto&& enumeration_callback)
       if (!pBluetoothFindNextDevice(find_device, &btdi))
         break;
     }
+    pBluetoothFindDeviceClose(find_device);
     return EnumerationControl::Continue;
   });
 }
@@ -950,11 +947,11 @@ static std::vector<WiimoteScannerWindows::EnumeratedWiimoteInterface> GetAllWiim
     // IIRC: They all do spoof the description because the Wii only checks that.
     if (!is_relevant_description)
     {
-      USBUtils::DeviceInfo dev_info;
+      usb_device_id_t dev_info;
       if (!GetDeviceInfo(hid_iface, &dev_info))
         continue;
 
-      DEBUG_LOG(WIIMOTE, "HID VID/PID: %s", dev_info.ToString().c_str());
+      DEBUG_LOG(WIIMOTE, "HID VID/PID: %04x:%04x", (unsigned)dev_info.vid, (unsigned)dev_info.pid);
 
       if (!IsKnownDeviceId(dev_info))
         continue;

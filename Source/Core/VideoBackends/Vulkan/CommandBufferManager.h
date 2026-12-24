@@ -5,7 +5,8 @@
 
 #include <retro_atomic.h>
 
-#include <Common/WorkQueueThread.h>
+#include "Common/CommonTypes.h"
+#include "Common/WorkQueue.h"
 
 #include "VideoBackends/Vulkan/Constants.h"
 
@@ -159,11 +160,8 @@ private:
   u32 m_current_cmd_buffer = 0;
 
   // Threaded command buffer execution
-  struct PendingCommandBufferSubmit
-  {
-    u32 command_buffer_index;
-  };
-  Common::WorkQueueThreadSP<PendingCommandBufferSubmit> m_submit_thread;
+  static void SubmitQueued(void* user, void* item);
+  work_queue_t m_submit_queue;  // of u32, the index of the command buffer
   bool m_use_threaded_submission = false;
   u32 m_descriptor_set_count = DESCRIPTOR_SETS_PER_POOL;
   void (*m_before_submit)(void* opaque, VkCommandBuffer command_buffer) = nullptr;

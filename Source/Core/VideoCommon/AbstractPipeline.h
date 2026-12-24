@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "Common/CommonTypes.h"
+#include "VideoCommon/GfxBackend.h"
 #include "VideoCommon/RenderState.h"
 #include "VideoCommon/TextureConfig.h"
 
@@ -106,3 +107,28 @@ public:
 
 /* Deletes a pipeline as the backend's own class; NULL is let be. */
 void AbstractPipelineDelete(AbstractPipeline* pipeline);
+
+/* What it asks of the backend in use (VideoCommon/GfxBackend.h) */
+
+inline void AbstractPipelineDelete(AbstractPipeline* object)
+{
+  if (!object)
+    return;
+  g_gfx_ops->pipeline_delete(reinterpret_cast<struct gfx_pipeline*>(object));
+}
+
+inline size_t AbstractPipeline::WriteCacheData(CacheDataReserve reserve, void* ctx) const
+{
+  return g_gfx_ops->pipeline_write_cache_data(reinterpret_cast<const struct gfx_pipeline*>(this),
+                                              reserve, ctx);
+}
+
+inline bool AbstractPipeline::IsReady() const
+{
+  return g_gfx_ops->pipeline_is_ready(reinterpret_cast<const struct gfx_pipeline*>(this));
+}
+
+inline bool AbstractPipeline::IsBuilding() const
+{
+  return g_gfx_ops->pipeline_is_building(reinterpret_cast<const struct gfx_pipeline*>(this));
+}

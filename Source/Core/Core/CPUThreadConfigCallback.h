@@ -1,35 +1,26 @@
-// Copyright 2023 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2023 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_CPU_THREAD_CONFIG_CALLBACK_H
+#define CORE_CPU_THREAD_CONFIG_CALLBACK_H
 
-#include <limits>
+#include <stddef.h>
+
+#include <retro_common_api.h>
 
 #include "Common/Config/Config.h"
 
-// This file lets you register callbacks like in Common/Config/Config.h, with the difference that
-// callbacks registered here are guaranteed to run on the CPU thread. Callbacks registered here may
-// run with a slight delay compared to regular config callbacks.
+RETRO_BEGIN_DECLS
 
-namespace CPUThreadConfigCallback
-{
-struct ConfigChangedCallbackID
-{
-  size_t id = std::numeric_limits<size_t>::max();
+/* Callbacks for a change of the settings, like those of Common/Config/Config.h, but always run on
+ * the CPU thread, so perhaps a little later. */
 
-  bool operator==(const ConfigChangedCallbackID&) const = default;
-  // whether it names a callback: a default one names none
-  bool IsSet() const { return id != std::numeric_limits<size_t>::max(); }
-};
+/* An id for cpu_config_remove_callback, never COMMON_CONFIG_NO_CALLBACK */
+size_t cpu_config_add_callback(void (*func)(void *user), void *user);
+void cpu_config_remove_callback(size_t id);
+/* From the CPU thread, regularly: runs them when something changed */
+void cpu_config_check_for_changes(void);
 
-// Returns an ID that should be passed to RemoveConfigChangedCallback() when the callback is no
-// longer needed.
-[[nodiscard]] ConfigChangedCallbackID AddConfigChangedCallback(Config::ConfigChangedCallback func,
-                                                               void* user);
+RETRO_END_DECLS
 
-void RemoveConfigChangedCallback(ConfigChangedCallbackID callback_id);
-
-// Should be called regularly from the CPU thread
-void CheckForConfigChanges();
-
-}  // namespace CPUThreadConfigCallback
+#endif

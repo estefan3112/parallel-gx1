@@ -3,7 +3,7 @@
 
 #include "Core/PowerPC/Jit64/Jit.h"
 
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/x64Emitter.h"
 #include "Core/PowerPC/Jit64/RegCache/JitRegCache.h"
@@ -64,9 +64,9 @@ void Jit64::lfXXX(UGeckoInstruction inst)
   RCMode Rd_mode = !single ? RCMode::ReadWrite : RCMode::Write;
   RCX64Reg Rd = jo.memcheck && single ? fpr.RevertableBind(d, Rd_mode) : fpr.Bind(d, Rd_mode);
   RegCache::Realize(Rd);
-  BitSet32 registersInUse = CallerSavedRegistersInUse();
+  u32 registersInUse = CallerSavedRegistersInUse();
   if (update && jo.memcheck)
-    registersInUse[RSCRATCH2] = true;
+    registersInUse |= COMMON_BIT(RSCRATCH2);
   SafeLoadToReg(RSCRATCH, addr, single ? 32 : 64, offset, registersInUse, false);
 
   if (single)
@@ -105,7 +105,7 @@ void Jit64::stfXXX(UGeckoInstruction inst)
 
   if (single)
   {
-    if (js.fpr_is_store_safe[s] && js.op->fprIsSingle[s])
+    if ((js.fpr_is_store_safe & COMMON_BIT(s)) && (js.op->fprIsSingle & COMMON_BIT(s)))
     {
       RCOpArg Rs = fpr.Use(s, RCMode::Read);
       RegCache::Realize(Rs);
@@ -175,10 +175,10 @@ void Jit64::stfXXX(UGeckoInstruction inst)
     }
   }
 
-  BitSet32 registersInUse = CallerSavedRegistersInUse();
+  u32 registersInUse = CallerSavedRegistersInUse();
   // We need to save the (usually scratch) address register for the update.
   if (update)
-    registersInUse[RSCRATCH2] = true;
+    registersInUse |= COMMON_BIT(RSCRATCH2);
 
   SafeWriteRegToReg(RSCRATCH, RSCRATCH2, accessSize, offset, registersInUse);
 

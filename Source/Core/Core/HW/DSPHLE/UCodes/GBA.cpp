@@ -4,9 +4,9 @@
 #include "Core/HW/DSPHLE/UCodes/GBA.h"
 
 #include "Common/Align.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Core/HW/DSP.h"
 #include "Core/HW/DSPHLE/DSPHLE.h"
 #include "Core/HW/DSPHLE/MailHandler.h"
@@ -48,7 +48,7 @@ void ProcessGBACrypto(memory_manager_t& memory, u32 address)
     palette_speed_coded = ((logo_speed - 1) * 2) | (logo_palette << 4);
 
   // JoyBoot ROMs start with a padded header; this is the length beyond that header
-  const s32 length_no_header = Common::AlignUp(length, 8) - 0x200;
+  const s32 length_no_header = common_align_up_u32(length, 8) - 0x200;
 
   // The JoyBus protocol transmits in 4-byte packets while flipping a state flag;
   // so the GBA BIOS counts the program length in 8-byte packet-pairs
@@ -146,9 +146,9 @@ void GBAUCode::HandleMail(u32 mail)
   }
 }
 
-void GBAUCode::DoState(PointerWrap& p)
+void GBAUCode::DoState(pointer_wrap_t* p)
 {
   DoStateShared(p);
-  p.Do(m_mail_state);
+  POINTER_WRAP_DO(p, m_mail_state);
 }
 }  // namespace DSP::HLE

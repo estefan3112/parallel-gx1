@@ -27,6 +27,6 @@ protected:
   void LoadRegister(preg_t preg, X64Reg newLoc);
   void DiscardImm(preg_t preg);
   const X64Reg* GetAllocationOrder(size_t* count) const;
-  BitSet32 GetRegUtilization() const;
-  BitSet32 CountRegsIn(preg_t preg, u32 lookahead) const;
+  u32 GetRegUtilization() const;
+  u32 CountRegsIn(preg_t preg, u32 lookahead) const;
 };

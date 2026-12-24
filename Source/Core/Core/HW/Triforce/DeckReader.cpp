@@ -13,11 +13,11 @@
 #include <formats/rjson.h>
 #include <retro_miscellaneous.h>
 #include <streams/file_stream.h>
+#include <string>
 
-#include "Common/BitUtils.h"
-#include "Common/ChunkFile.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 
 #include "Core/ConfigManager.h"
@@ -70,7 +70,7 @@ struct CardIdentifier
   // There are even some duplicates between the two tables.
   u8 table_index;
 
-  Common::BigEndianValue<u16> card_index;
+  common_be16_t card_index;
 };
 #pragma pack(pop)
 
@@ -124,7 +124,8 @@ bool LoadCardDeckFromFile(CardIdentifier* deck, std::size_t* count)
 
   char filename[PATH_MAX_LENGTH];
   snprintf(filename, sizeof(filename), "%stricard_%s_deck.json",
-           common_file_user_path(D_TRIUSER_IDX), SConfig::GetInstance().GetGameID().c_str());
+           common_file_user_path(D_TRIUSER_IDX), core_game_enter()->id);
+  core_game_exit();
 
   RFILE* const file =
       filestream_open(filename, RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE);
@@ -195,7 +196,7 @@ bool LoadCardDeckFromFile(CardIdentifier* deck, std::size_t* count)
         ERROR_LOG(SERIALINTERFACE_CARD, "LoadCardDeckFromFile: Invalid \"index\" field.");
         continue;
       }
-      card_id.card_index = card_index;
+      card_id.card_index = common_be16_make(card_index);
       for (u8 i = 0; i < quantity; i++)
       {
         if (*count == MAX_DECK_CARDS)
@@ -279,7 +280,7 @@ void DeckReader::HandleCommand()
     if (input_size < 4)
       return;  // Wait for more data.
 
-    const u16 input_payload_size = Common::swap16(input + 2);
+    const u16 input_payload_size = common_read_be16(input + 2);
     const u32 total_request_size = input_payload_size + 5u;
 
     if (input_size >= total_request_size)
@@ -526,15 +527,15 @@ void DeckReader::HandleFirmwareUpdate()
   }
 }
 
-void DeckReader::DoState(PointerWrap& p)
+void DeckReader::DoState(pointer_wrap_t* p)
 {
   SerialDevice::DoState(p);
 
   m_ic_card_reader.DoState(p);
 
-  p.Do(m_firmware_update_timeout);
+  POINTER_WRAP_DO(p, m_firmware_update_timeout);
 
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
     CloseFirmwareDump();
 }
 

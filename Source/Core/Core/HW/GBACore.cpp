@@ -16,22 +16,20 @@
 
 #include <compat/strl.h>
 #include <file/archive_file.h>
-#include <lists/string_list.h>
 
 #include <lrc_hash.h>
 #include "AudioCommon/FieldAudio.h"
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
-#include "Common/ScopeGuard.h"
+#include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 #include "Core/HW/GBAVFile.h"
 
 #include "Core/Config/MainSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/HW/SystemTimers.h"
 #include "Core/Host.h"
@@ -88,18 +86,18 @@ static VFile* OpenROM_Archive(const char* path)
 static VFile* OpenROM_Zip(const char* path)
 {
   VFile* vf = nullptr;
-  struct string_list* entries = file_archive_get_file_list(path, nullptr);
+  struct file_archive_paths* entries = file_archive_read_paths(path, nullptr);
+  const char* name = entries ? entries->names : nullptr;
   char member[4096];
   size_t i;
 
-  for (i = 0; entries && i < entries->size && !vf; i++)
+  for (i = 0; entries && i < entries->size && !vf; i++, name += strlen(name) + 1)
   {
     file_archive_entry_source_t* src;
     int64_t usize = 0, got = 0, n;
     u8* dst;
 
-    if (snprintf(member, sizeof(member), "%s#%s", path, entries->elems[i].data) >=
-        static_cast<int>(sizeof(member)))
+    if (snprintf(member, sizeof(member), "%s#%s", path, name) >= static_cast<int>(sizeof(member)))
       continue;
     if (!(src = file_archive_entry_source_open(member, &usize)))
       continue;
@@ -118,8 +116,7 @@ static VFile* OpenROM_Zip(const char* path)
   }
   if (vf)
     vf->seek(vf, 0, SEEK_SET);
-  if (entries)
-    string_list_free(entries);
+  free(entries);
   return vf;
 }
 
@@ -163,6 +160,10 @@ Core::Core(::Core::System& system, int device_number)
     : m_device_number(device_number), m_system(system)
 {
   mLogSetDefaultLogger(&s_stub_logger);
+  work_queue_init(&m_event_queue, sizeof(SyncEvent));
+  m_detach_event = static_cast<SyncEvent*>(work_queue_keep_item(&m_event_queue));
+  if (m_detach_event)
+    *m_detach_event = SyncEvent{.event_type = SyncEventType::DetachScreen};
 
   MutexInit(&m_core_sync.videoFrameMutex);
   ConditionInit(&m_core_sync.videoFrameAvailableCond);
@@ -176,6 +177,8 @@ Core::Core(::Core::System& system, int device_number)
 Core::~Core()
 {
   Stop();
+  work_queue_free(&m_event_queue);
+  work_queue_drop_item(m_detach_event);
 
   MutexDeinit(&m_core_sync.videoFrameMutex);
   ConditionDeinit(&m_core_sync.videoFrameAvailableCond);
@@ -207,18 +210,41 @@ bool Core::Start(u64 gc_ticks)
   if (IsStarted())
     return false;
 
-  Common::ScopeGuard start_guard{[&] { Stop(); }};
-
-  VFile* rom{};
-  Common::ScopeGuard rom_guard{[&] {
+  // The ROM stays this function's until the core has loaded it.
+  VFile* rom = nullptr;
+  if (!StartCore(gc_ticks, &rom))
+  {
     if (rom)
       rom->close(rom);
-  }};
+    Stop();
+    return false;
+  }
 
-  m_rom_path = Config::Get(Config::MAIN_GBA_ROM_PATHS[m_device_number]);
+  // Notify the host and handle a dimension change if that happened after reset()
+  SetVideoBuffer();
+
+  char thread_name[32];
+  snprintf(thread_name, sizeof(thread_name), "GBA%d", m_device_number + 1);
+  if (!work_queue_start(&m_event_queue, thread_name, RunEvent, this))
+  {
+    Stop();
+    return false;
+  }
+  if (m_device_number < GBA_SCREENS && m_detach_event)
+    GBAScreenStart((unsigned)m_device_number, DetachScreen, this);
+  return true;
+}
+
+bool Core::StartCore(u64 gc_ticks, VFile** rom_out)
+{
+  VFile* rom = nullptr;
+  config_read_string(
+      &MAIN_GBA_ROM_PATHS[m_device_number],
+      [](void* user, const char* value) { *static_cast<std::string*>(user) = value; }, &m_rom_path);
   if (!m_rom_path.empty())
   {
     rom = OpenROM(m_rom_path.c_str());
+    *rom_out = rom;
     if (!rom)
     {
       PanicAlert("Error: GBA%d failed to open the ROM in %s", m_device_number + 1,
@@ -263,7 +289,7 @@ bool Core::Start(u64 gc_ticks)
                  m_rom_path.c_str());
       return false;
     }
-    rom_guard.Dismiss();
+    *rom_out = nullptr;
 
     mGameInfo info;
     m_core->getGameInfo(m_core, &info);
@@ -278,7 +304,7 @@ bool Core::Start(u64 gc_ticks)
   m_gc_ticks_remainder = 0;
   m_keys = 0;
 
-  if (m_device_number != Config::GBPLAYER_GBA_INDEX)
+  if (m_device_number != GBPLAYER_GBA_INDEX)
   {
     SetSIODriver();
     SetAVStream();
@@ -293,24 +319,17 @@ bool Core::Start(u64 gc_ticks)
 
   m_core->reset(m_core);
   m_started = true;
-  start_guard.Dismiss();
-  // Notify the host and handle a dimension change if that happened after reset()
-  SetVideoBuffer();
-
-  char thread_name[32];
-  snprintf(thread_name, sizeof(thread_name), "GBA%d", m_device_number + 1);
-  m_event_thread.Reset(thread_name, std::bind_front(&Core::HandleEvent, this));
-  if (m_device_number < GBA_SCREENS)
-    GBAScreenStart((unsigned)m_device_number, DetachScreen, this);
   return true;
 }
 
 void Core::Stop()
 {
-  m_event_thread.Shutdown();
+  work_queue_shutdown(&m_event_queue);
   /* the GBA's thread is gone: nothing renders into a lent buffer now */
   if (m_device_number < GBA_SCREENS)
     GBAScreenStop((unsigned)m_device_number);
+  /* a detach the thread was gone for */
+  work_queue_cancel(&m_event_queue);
   m_screen = false;
 
   if (m_core)
@@ -402,7 +421,7 @@ void Core::SetSIODriver()
 
 void Core::SetVideoBuffer()
 {
-  if (m_device_number == Config::GBPLAYER_GBA_INDEX)
+  if (m_device_number == GBPLAYER_GBA_INDEX)
   {
     // GBPlayer expects a GBA-sized video buffer even in GB mode.
     // Clear it first to avoid stuck colors from the previous game on switch from GBA->GB.
@@ -467,9 +486,7 @@ void Core::ScreenFrameEnded(void* context)
 void Core::DetachScreen(void* context)
 {
   Core* const core = static_cast<Core*>(context);
-  SyncEvent event{};
-  event.event_type = SyncEventType::DetachScreen;
-  core->PushEvent(event);
+  work_queue_push(&core->m_event_queue, core->m_detach_event);
 }
 
 void Core::SetAudioBufferSize()
@@ -606,15 +623,24 @@ int Core::GetJoybusResponse(u8* data_out)
 
 void Core::Flush()
 {
-  m_event_thread.WaitForCompletion();
+  work_queue_wait(&m_event_queue);
 }
 
-void Core::PushEvent(SyncEvent event)
+void Core::PushEvent(const SyncEvent& event)
 {
-  m_event_thread.Push(event);
+  auto* const item = static_cast<SyncEvent*>(work_queue_item(&m_event_queue));
+  if (!item)
+    return;
+  *item = event;
+  work_queue_push(&m_event_queue, item);
 }
 
-void Core::HandleEvent(SyncEvent event)
+void Core::RunEvent(void* user, void* item)
+{
+  static_cast<Core*>(user)->HandleEvent(*static_cast<const SyncEvent*>(item));
+}
+
+void Core::HandleEvent(const SyncEvent& event)
 {
   if (event.event_type == SyncEventType::DetachScreen)
   {
@@ -679,12 +705,12 @@ void Core::RunFor(u64 gc_ticks)
   RunUntil(m_last_gc_ticks + gc_ticks);
 }
 
-void Core::DoState(PointerWrap& p)
+void Core::DoState(pointer_wrap_t* p)
 {
   Flush();
 
   bool is_started = IsStarted();
-  p.Do(is_started);
+  pointer_wrap_do_bool(p, &is_started);
 
   if (!is_started)
   {
@@ -693,64 +719,65 @@ void Core::DoState(PointerWrap& p)
   }
 
   bool has_rom = !m_rom_path.empty();
-  p.Do(has_rom);
+  pointer_wrap_do_bool(p, &has_rom);
   u8 old_hash[sizeof(m_rom_hash)];
   memcpy(old_hash, m_rom_hash, sizeof(old_hash));
-  p.Do(m_rom_hash);
+  POINTER_WRAP_DO(p, m_rom_hash);
   char old_title[sizeof(m_game_title)];
   std::memcpy(old_title, m_game_title, sizeof(old_title));
-  p.DoCString(m_game_title, sizeof(m_game_title));
+  pointer_wrap_do_cstring(p, m_game_title, sizeof(m_game_title));
 
-  if (p.IsReadMode() && (has_rom != !m_rom_path.empty() ||
-                         (has_rom && (memcmp(old_hash, m_rom_hash, sizeof(old_hash)) != 0 ||
-                                      std::strcmp(old_title, m_game_title) != 0))))
+  if (pointer_wrap_is_read(p) &&
+      (has_rom != !m_rom_path.empty() ||
+       (has_rom && (memcmp(old_hash, m_rom_hash, sizeof(old_hash)) != 0 ||
+                    std::strcmp(old_title, m_game_title) != 0))))
   {
     ::Core::DisplayMessage("Incompatible ROM state in GBA%d. Aborting load state.",
                            m_device_number + 1);
-    p.SetVerifyMode();
+    p->mode = POINTER_WRAP_VERIFY;
     return;
   }
 
   Start(0);
 
   // Same layout as the std::vector this replaced: the pixel count, then the pixels.
-  p.Do(m_video_pixels);
+  POINTER_WRAP_DO(p, m_video_pixels);
   if (m_video_pixels > MAX_VIDEO_PIXELS)
   {
     m_video_pixels = 0;
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
-  p.DoArray(m_video_buffer, m_video_pixels);
-  p.Do(m_last_gc_ticks);
-  p.Do(m_gc_ticks_remainder);
-  p.Do(m_keys);
-  p.Do(m_link_enabled);
-  p.Do(m_response_size);
-  p.Do(m_joybus_buffer);
+  pointer_wrap_do(p, m_video_buffer, m_video_pixels * sizeof(*m_video_buffer));
+  POINTER_WRAP_DO(p, m_last_gc_ticks);
+  POINTER_WRAP_DO(p, m_gc_ticks_remainder);
+  POINTER_WRAP_DO(p, m_keys);
+  pointer_wrap_do_bool(p, &m_link_enabled);
+  POINTER_WRAP_DO(p, m_response_size);
+  POINTER_WRAP_DO(p, m_joybus_buffer);
 
   // Same layout as the std::vector this replaced: the byte count, then the bytes.
   const size_t state_size = m_core->stateSize(m_core);
   if (!GrowStateBuffer(state_size))
   {
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
 
-  if (p.IsWriteMode() || p.IsVerifyMode())
+  if (p->mode == POINTER_WRAP_WRITE || p->mode == POINTER_WRAP_VERIFY)
     m_core->saveState(m_core, m_state_buffer);
 
   u32 stored_size = static_cast<u32>(state_size);
-  p.Do(stored_size);
+  POINTER_WRAP_DO(p, stored_size);
   if (stored_size && !GrowStateBuffer(stored_size))
   {
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
   if (stored_size)
-    p.DoArray(m_state_buffer, stored_size);
+    pointer_wrap_do(p, m_state_buffer, stored_size);
 
-  if (p.IsReadMode() && state_size == stored_size)
+  if (pointer_wrap_is_read(p) && state_size == stored_size)
     m_core->loadState(m_core, m_state_buffer);
 }
 
@@ -761,7 +788,7 @@ std::string Core::GetSavePath(std::string_view rom_path, int device_number)
   std::string save_path(rom_path.substr(0, rom_path.find_last_of('.')));
   save_path += ".srm";
 
-  if (!Config::Get(Config::MAIN_GBA_SAVES_IN_ROM_PATH))
+  if (!config_get_bool(&MAIN_GBA_SAVES_IN_ROM_PATH))
   {
     save_path = std::string(common_file_user_path(D_GBASAVES_IDX)) +
                 save_path.substr(save_path.find_last_of("\\/") + 1);

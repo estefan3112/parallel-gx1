@@ -1,96 +1,88 @@
-// Copyright 2024 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2024 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+/* The cached interpreter's code: a run of callbacks, each followed by its
+ * operands, and the region they are written to. Nothing in it is executable. */
 
-#include <bit>
-#include <cstddef>
-#include <type_traits>
+#ifndef DOLPHIN_POWERPC_CACHEDINTERPRETEREMITTER_H
+#define DOLPHIN_POWERPC_CACHEDINTERPRETEREMITTER_H
 
-#include "Common/CodeBlock.h"
-#include "Common/CommonTypes.h"
+#include <stddef.h>
+#include <stdint.h>
 
-namespace PowerPC
+#include <boolean.h>
+#include <retro_common_api.h>
+#include <retro_inline.h>
+
+RETRO_BEGIN_DECLS
+
+/* ppc_state is the PowerPC::PowerPCState. The return value of most
+ * callbacks is the distance in memory to the next callback; one that
+ * returns 0 exits the block. 32-bit return values seem to perform better
+ * than 64-bit ones. */
+typedef int32_t (*cached_callback_t)(void *ppc_state, const void *operands);
+
+typedef struct cached_emitter
 {
-struct PowerPCState;
+   /* Where code will be written to. */
+   uint8_t *code;
+   /* Past the end of the region we're allowed to write to. */
+   uint8_t *code_end;
+   /* Set when a write that would pass code_end was refused. To be checked
+    * after a block has been written: its code must not be run when set. */
+   bool write_failed;
+} cached_emitter_t;
+
+typedef struct cached_code_block
+{
+   cached_emitter_t emit;
+   uint8_t *region;
+   size_t region_size;
+   /* How far into the region code may have been written since it was last
+    * poisoned: everything written lies below a pointer the emitter wrote up
+    * to, or was handed, so a clear poisons that much and leaves the
+    * untouched rest alone. */
+   size_t dirty_size;
+} cached_code_block_t;
+
+static INLINE void cached_emitter_set_code_ptr(cached_emitter_t *emit, uint8_t *begin,
+      uint8_t *end)
+{
+   emit->code         = begin;
+   emit->code_end     = end;
+   emit->write_failed = false;
 }
 
-class CachedInterpreterEmitter
+/* Writes the callback and lends the place of its operands, for the caller
+ * to fill: size bytes, a multiple of the pointer size. NULL when they don't
+ * fit, with write_failed set. */
+static INLINE void *cached_emitter_write(cached_emitter_t *emit, cached_callback_t callback,
+      size_t size)
 {
-public:
-  // Every callback in the first size bytes of the region one that should never run
-  static void PoisonCode(u8* region, size_t region_size, ptrdiff_t writable_region_diff,
-                         size_t size);
+   uint8_t *const code = emit->code;
+   if (code + sizeof(callback) + size >= emit->code_end)
+   {
+      emit->write_failed = true;
+      return NULL;
+   }
+   *(cached_callback_t*)code = callback;
+   emit->code                = code + sizeof(callback) + size;
+   return code + sizeof(callback);
+}
 
-protected:
-  // The return value of most callbacks is the distance in memory to the next callback.
-  // If a callback returns 0, the block will be exited. The return value is signed to
-  // support block-linking. 32-bit return values seem to perform better than 64-bit ones.
-  template <class Operands>
-  using Callback = s32 (*)(PowerPC::PowerPCState& ppc_state, const Operands& operands);
-  using AnyCallback = s32 (*)(PowerPC::PowerPCState& ppc_state, const void* operands);
+/* What stands where no code should run */
+int32_t cached_poison_callback(void *ppc_state, const void *operands);
 
-  template <class Operands>
-  static consteval Callback<Operands> CallbackCast(Callback<Operands> callback)
-  {
-    return callback;
-  }
-  template <class Operands>
-  static AnyCallback AnyCallbackCast(Callback<Operands> callback)
-  {
-    return std::bit_cast<AnyCallback>(callback);
-  }
-  static consteval AnyCallback AnyCallbackCast(AnyCallback callback) { return callback; }
+void cached_block_alloc(cached_code_block_t *block, size_t size);
+void cached_block_free(cached_code_block_t *block);
+/* Poisons what may have been written, and starts over */
+void cached_block_clear(cached_code_block_t *block);
+/* The emitter's own, noting how far the code may have been written: the
+ * pointer left behind and the one taken up. */
+void cached_block_set_code_ptr(cached_code_block_t *block, uint8_t *begin, uint8_t *end);
+/* Whether less is left than the biggest block could ever need */
+bool cached_block_is_almost_full(const cached_code_block_t *block);
 
-public:
-  CachedInterpreterEmitter() = default;
-  explicit CachedInterpreterEmitter(u8* begin, u8* end) : m_code(begin), m_code_end(end) {}
+RETRO_END_DECLS
 
-  template <class Operands>
-  void Write(Callback<Operands> callback, const Operands& operands)
-  {
-    // I would use std::is_trivial_v, but almost every operands struct uses
-    // references instead of pointers to make the callback functions nicer.
-    static_assert(
-        std::is_trivially_copyable_v<Operands> && std::is_trivially_destructible_v<Operands> &&
-        alignof(Operands) <= alignof(AnyCallback) && sizeof(Operands) % alignof(AnyCallback) == 0);
-    Write(AnyCallbackCast(callback), &operands, sizeof(Operands));
-  }
-  void Write(AnyCallback callback) { Write(callback, nullptr, 0); }
-
-  const u8* GetCodePtr() const { return m_code; }
-  u8* GetWritableCodePtr() { return m_code; }
-  const u8* GetCodeEnd() const { return m_code_end; }
-  u8* GetWritableCodeEnd() { return m_code_end; }
-  // Should be checked after a block of code has been generated to see if the code has been
-  // successfully written to memory. Do not call the generated code when this returns true!
-  bool HasWriteFailed() const { return m_write_failed; }
-
-  void SetCodePtr(u8* begin, u8* end)
-  {
-    m_code = begin;
-    m_code_end = end;
-    m_write_failed = false;
-  }
-
-  ptrdiff_t GetWritableRegionDiff() { return 0; }
-  void SetWritableRegionDiff(ptrdiff_t diff) {}
-
-  static s32 PoisonCallback(PowerPC::PowerPCState& ppc_state, const void* operands);
-
-private:
-  void Write(AnyCallback callback, const void* operands, std::size_t size);
-
-  // Pointer to memory where code will be emitted to.
-  u8* m_code = nullptr;
-  // Pointer past the end of the memory region we're allowed to emit to.
-  // Writes that would reach this memory are refused and will set the m_write_failed flag instead.
-  u8* m_code_end = nullptr;
-  // Set to true when a write request happens that would write past m_code_end.
-  // Must be cleared with SetCodePtr() afterwards.
-  bool m_write_failed = false;
-};
-
-class CachedInterpreterCodeBlock : public Common::CodeBlock<CachedInterpreterEmitter, false>
-{
-};
+#endif

@@ -3,6 +3,7 @@
 
 #include "DiscIO/Volume.h"
 
+#include <cstdio>
 #include <cstring>
 #include <map>
 #include <memory>
@@ -117,10 +118,9 @@ const u8* Volume::GetCertificateChain(const Partition& partition, size_t* size) 
 DEFAULTED(bool, GetContentLocation, (u16 index, u64* offset, u64* size), (index, offset, size),
           false)
 DEFAULTED(bool, CheckContentIntegrity,
-          (const IOS::ES::Content& content, const u8* encrypted_data, size_t encrypted_size,
+          (const es_content_t& content, const u8* encrypted_data, size_t encrypted_size,
            const IOS::ES::TicketReader& ticket),
           (content, encrypted_data, encrypted_size, ticket), false)
-DEFAULTED(IOS::ES::TicketReader, GetTicketWithFixedCommonKey, (), (), {})
 DEFAULTED(u64, PartitionOffsetToRawOffset, (u64 offset, const Partition& partition),
           (offset, partition), offset)
 
@@ -138,11 +138,11 @@ OWN(std::string, GetGameID, (const Partition& partition), (partition))
 OWN(std::string, GetGameTDBID, (const Partition& partition), (partition))
 OWN(std::string, GetMakerID, (const Partition& partition), (partition))
 OWN(bool, GetRevision, (const Partition& partition, u16* revision), (partition, revision))
-OWN(Platform, GetVolumeType, (), ())
+OWN(disc_platform_t, GetVolumeType, (), ())
 OWN(bool, IsDatelDisc, (), ())
 OWN(bool, IsNKit, (), ())
-OWN(Region, GetRegion, (), ())
-OWN(Country, GetCountry, (const Partition& partition), (partition))
+OWN(disc_region_t, GetRegion, (), ())
+OWN(disc_country_t, GetCountry, (const Partition& partition), (partition))
 OWN(u32, GetSimulatedMemorySize, (), ())
 OWN(BlobType, GetBlobType, (), ())
 OWN(u64, GetDataSize, (), ())
@@ -235,7 +235,7 @@ VolumeDisc* CreateDiscForCore(const char* path)
 {
   BlobReader* reader = CreateBlobReader(path);
 
-  VolumeDisc* disc = Config::Get(Config::MAIN_LOAD_GAME_INTO_MEMORY) ?
+  VolumeDisc* disc = config_get_bool(&MAIN_LOAD_GAME_INTO_MEMORY) ?
                          TryCreateDisc(reader, CreateScrubbingCachedBlobReader) :
                          TryCreateDisc(reader);
   DestroyBlobReader(reader);
@@ -289,3 +289,68 @@ Volume* CreateVolume(BlobReader* reader)
   return nullptr;
 }
 }  // namespace DiscIO
+
+disc_volume_t* disc_volume_open_disc(const char* path)
+{
+  return DiscIO::ToC(DiscIO::CreateDiscForCore(path));
+}
+
+disc_volume_t* disc_volume_open_wad(const char* path)
+{
+  return DiscIO::ToC(DiscIO::CreateWAD(path));
+}
+
+void disc_volume_close(disc_volume_t* volume)
+{
+  DiscIO::DestroyVolume(DiscIO::FromC(volume));
+}
+
+disc_region_t disc_volume_region(const disc_volume_t* volume)
+{
+  return DiscIO::FromC(volume)->GetRegion();
+}
+
+disc_platform_t disc_volume_platform(const disc_volume_t* volume)
+{
+  return DiscIO::FromC(volume)->GetVolumeType();
+}
+
+void disc_volume_game_id(const disc_volume_t* volume, char* out, size_t size)
+{
+  const std::string id = DiscIO::FromC(volume)->GetGameID();
+  std::snprintf(out, size, "%s", id.c_str());
+}
+
+static const DiscIO::VolumeWAD* FromCWAD(const disc_volume_t* wad)
+{
+  return static_cast<const DiscIO::VolumeWAD*>(DiscIO::FromC(wad));
+}
+
+const es_blob_t* disc_wad_tmd(const disc_volume_t* wad)
+{
+  return &static_cast<const es_blob_t&>(FromCWAD(wad)->GetTMD());
+}
+
+void disc_wad_ticket(const disc_volume_t* wad, es_blob_t* ticket)
+{
+  IOS::ES::TicketReader fixed = FromCWAD(wad)->GetTicketWithFixedCommonKey();
+  es_blob_free(ticket);
+  *ticket = *fixed.GetBlob();
+  *fixed.GetBlob() = {};
+}
+
+const uint8_t* disc_wad_certs(const disc_volume_t* wad, size_t* size)
+{
+  return FromCWAD(wad)->GetCertificateChain(DiscIO::PARTITION_NONE, size);
+}
+
+bool disc_wad_content_location(const disc_volume_t* wad, uint16_t index, uint64_t* offset,
+                               uint64_t* size)
+{
+  return FromCWAD(wad)->GetContentLocation(index, offset, size);
+}
+
+bool disc_wad_read(const disc_volume_t* wad, uint64_t offset, uint64_t size, uint8_t* data)
+{
+  return FromCWAD(wad)->Read(offset, size, data);
+}

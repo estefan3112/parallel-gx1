@@ -219,7 +219,7 @@ static void SetSpans(int sBlkSize, int tBlkSize, s32* tSpan, s32* sBlkSpan, s32*
 {
   // width is 1 less than the number of pixels of width
   u32 width = bpmem.copyTexSrcWH.x >> bpmem.triggerEFBCopy.half_scale;
-  u32 alignedWidth = Common::AlignUp(width + 1, sBlkSize);
+  u32 alignedWidth = common_align_up_u32(width + 1, sBlkSize);
 
   u32 readStride = 3 << bpmem.triggerEFBCopy.half_scale;
 
@@ -398,7 +398,7 @@ static void EncodeRGBA6(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
 
       u16 val =
           ((srcColor >> 8) & 0xf800) | ((srcColor >> 7) & 0x07e0) | ((srcColor >> 7) & 0x001f);
-      *(u16*)dst = Common::swap16(val);
+      *(u16*)dst = common_swap16(val);
       dst += 2;
     }
     ENCODE_LOOP_SPANS
@@ -421,7 +421,7 @@ static void EncodeRGBA6(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
         val = alpha | ((srcColor >> 12) & 0x0f00) | ((srcColor >> 10) & 0x00f0) |
               ((srcColor >> 8) & 0x000f);
 
-      *(u16*)dst = Common::swap16(val);
+      *(u16*)dst = common_swap16(val);
       dst += 2;
     }
     ENCODE_LOOP_SPANS
@@ -640,7 +640,7 @@ static void EncodeRGBA6halfscale(u8* dst, const u8* src, EFBCopyFormat format, b
       src += readStride;
 
       u16 val = ((r << 8) & 0xf800) | ((g << 3) & 0x07e0) | ((b >> 3) & 0x001f);
-      *(u16*)dst = Common::swap16(val);
+      *(u16*)dst = common_swap16(val);
       dst += 2;
     }
     ENCODE_LOOP_SPANS
@@ -660,7 +660,7 @@ static void EncodeRGBA6halfscale(u8* dst, const u8* src, EFBCopyFormat format, b
       else  // 4443
         val = ((a << 7) & 0x7000) | ((r << 4) & 0x0f00) | (g & 0x00f0) | ((b >> 4) & 0x000f);
 
-      *(u16*)dst = Common::swap16(val);
+      *(u16*)dst = common_swap16(val);
       dst += 2;
     }
     ENCODE_LOOP_SPANS
@@ -867,7 +867,7 @@ static void EncodeRGB8(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     ENCODE_LOOP_BLOCKS
     {
       u16 val = ((src[2] << 8) & 0xf800) | ((src[1] << 3) & 0x07e0) | ((src[0] >> 3) & 0x001f);
-      *(u16*)dst = Common::swap16(val);
+      *(u16*)dst = common_swap16(val);
       src += readStride;
       dst += 2;
     }
@@ -881,7 +881,7 @@ static void EncodeRGB8(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     {
       u16 val =
           0x8000 | ((src[2] << 7) & 0x7c00) | ((src[1] << 2) & 0x03e0) | ((src[0] >> 3) & 0x001f);
-      *(u16*)dst = Common::swap16(val);
+      *(u16*)dst = common_swap16(val);
       src += readStride;
       dst += 2;
     }
@@ -1098,7 +1098,7 @@ static void EncodeRGB8halfscale(u8* dst, const u8* src, EFBCopyFormat format, bo
     {
       BoxfilterRGB_to_RGB8(src, &r, &g, &b);
       u16 val = ((r << 8) & 0xf800) | ((g << 3) & 0x07e0) | ((b >> 3) & 0x001f);
-      *(u16*)dst = Common::swap16(val);
+      *(u16*)dst = common_swap16(val);
       src += readStride;
       dst += 2;
     }
@@ -1112,7 +1112,7 @@ static void EncodeRGB8halfscale(u8* dst, const u8* src, EFBCopyFormat format, bo
     {
       BoxfilterRGB_to_RGB8(src, &r, &g, &b);
       u16 val = 0x8000 | ((r << 7) & 0x7c00) | ((g << 2) & 0x03e0) | ((b >> 3) & 0x001f);
-      *(u16*)dst = Common::swap16(val);
+      *(u16*)dst = common_swap16(val);
       src += readStride;
       dst += 2;
     }
@@ -1426,7 +1426,7 @@ static void EncodeZ24halfscale(u8* dst, const u8* src, EFBCopyFormat format)
 namespace
 {
 void EncodeEfbCopy(u8* dst, const EFBCopyParams& params, u32 native_width, u32 bytes_per_row,
-                   u32 num_blocks_y, u32 memory_stride, const MathUtil::Rectangle<int>& src_rect,
+                   u32 num_blocks_y, u32 memory_stride, const struct gfx_rect& src_rect,
                    bool scale_by_half)
 {
   const u8* src = EfbInterface::GetPixelPointer(src_rect.left, src_rect.top, params.depth);
@@ -1475,9 +1475,8 @@ void EncodeEfbCopy(u8* dst, const EFBCopyParams& params, u32 native_width, u32 b
 }  // namespace
 
 void Encode(AbstractStagingTexture* dst, const EFBCopyParams& params, u32 native_width,
-            u32 bytes_per_row, u32 num_blocks_y, u32 memory_stride,
-            const MathUtil::Rectangle<int>& src_rect, bool scale_by_half, float y_scale,
-            float gamma)
+            u32 bytes_per_row, u32 num_blocks_y, u32 memory_stride, const struct gfx_rect& src_rect,
+            bool scale_by_half, float y_scale, float gamma)
 {
   // HACK: Override the memory stride for this staging texture with new copy stride.
   // This is required because the texture encoder assumes that we're writing directly to memory,

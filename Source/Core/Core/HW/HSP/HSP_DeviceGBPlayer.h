@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <cstddef>
+
 #include "Common/CommonTypes.h"
 #include "Core/HW/HSP/HSP_Device.h"
 
@@ -33,7 +35,7 @@ public:
   void Read(u32 address, u8* data);
   void Write(u32 address, const u8* data);
 
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   void AssertIRQ(IRQ);
 

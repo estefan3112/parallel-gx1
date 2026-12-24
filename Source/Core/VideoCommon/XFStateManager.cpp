@@ -5,7 +5,7 @@
 
 #include <string.h>
 
-#include "Common/ChunkFile.h"
+#include "Common/PointerWrap.h"
 
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/VertexManagerBase.h"
@@ -29,23 +29,26 @@ void xf_state_init(xf_state_t* xf)
   memset((void*)&xfmem, 0, sizeof(xfmem));
 }
 
-void xf_state_do_state(xf_state_t* xf, PointerWrap& p)
+void xf_state_do_state(xf_state_t* xf, pointer_wrap_t* p)
 {
-  p.DoArray(xf->minmax_transform_matrices_changed, 2);
-  p.DoArray(xf->minmax_normal_matrices_changed, 2);
-  p.DoArray(xf->minmax_post_transform_matrices_changed, 2);
-  p.DoArray(xf->minmax_lights_changed, 2);
+  pointer_wrap_do(p, xf->minmax_transform_matrices_changed,
+                  sizeof(xf->minmax_transform_matrices_changed));
+  pointer_wrap_do(p, xf->minmax_normal_matrices_changed,
+                  sizeof(xf->minmax_normal_matrices_changed));
+  pointer_wrap_do(p, xf->minmax_post_transform_matrices_changed,
+                  sizeof(xf->minmax_post_transform_matrices_changed));
+  pointer_wrap_do(p, xf->minmax_lights_changed, sizeof(xf->minmax_lights_changed));
 
-  p.Do(xf->materials_changed);
-  p.DoArray(xf->tex_matrices_changed, 2);
-  p.Do(xf->pos_normal_matrix_changed);
-  p.Do(xf->projection_changed);
-  p.Do(xf->viewport_changed);
-  p.Do(xf->tex_mtx_info_changed);
-  p.Do(xf->lighting_config_changed);
+  POINTER_WRAP_DO(p, xf->materials_changed);
+  pointer_wrap_do(p, xf->tex_matrices_changed, sizeof(xf->tex_matrices_changed));
+  pointer_wrap_do_bool(p, &xf->pos_normal_matrix_changed);
+  pointer_wrap_do_bool(p, &xf->projection_changed);
+  pointer_wrap_do_bool(p, &xf->viewport_changed);
+  pointer_wrap_do_bool(p, &xf->tex_mtx_info_changed);
+  pointer_wrap_do_bool(p, &xf->lighting_config_changed);
 
   /* after a load: what depends on settings is made again */
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
     xf->projection_changed = true;
 }
 

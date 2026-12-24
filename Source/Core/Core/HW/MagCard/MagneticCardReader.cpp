@@ -7,6 +7,7 @@
 
 #include "Core/HW/MagCard/MagneticCardReader.h"
 
+#include <bit>
 #include <cinttypes>
 #include <cstdio>
 #include <cstring>
@@ -16,7 +17,6 @@
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
 #include "Common/RFile.h"
-#include "Common/SmallVector.h"
 #include "Common/StringUtil.h"
 #include "Core/Core.h"
 
@@ -48,36 +48,28 @@ enum class Track : u8
   Track_1_2_And_3 = 0x36,
 };
 
-static auto GetTrackIndicesForTrackType(Track track)
+// A bit for each track the type stands for, the first track's lowest; 0 for no known type
+static u32 GetTrackMask(Track track)
 {
-  Common::SmallVector<std::size_t, MagneticCardReader::NUM_TRACKS> result;
-
   switch (track)
   {
   case Track::Track_1:
+    return 1 << 0;
   case Track::Track_2:
+    return 1 << 1;
   case Track::Track_3:
-    result.emplace_back(std::size_t(track) - 0x30);
-    break;
-
+    return 1 << 2;
   case Track::Track_1_And_2:
+    return (1 << 0) | (1 << 1);
   case Track::Track_1_And_3:
+    return (1 << 0) | (1 << 2);
   case Track::Track_2_And_3:
-    result.emplace_back((track == Track::Track_2_And_3) ? 1 : 0);
-    result.emplace_back((track == Track::Track_1_And_2) ? 1 : 2);
-    break;
-
+    return (1 << 1) | (1 << 2);
   case Track::Track_1_2_And_3:
-    result.emplace_back(0);
-    result.emplace_back(1);
-    result.emplace_back(2);
-    break;
-
+    return (1 << 0) | (1 << 1) | (1 << 2);
   default:
-    break;
+    return 0;
   }
-
-  return result;
 }
 
 MagneticCardReader::MagneticCardReader(MagneticCardReader::Settings* settings)
@@ -162,16 +154,19 @@ void MagneticCardReader::Command_33_ReadData()
     DEBUG_LOG(SERIALINTERFACE_CARD, "Command_33_ReadData: mode %02x track %02x", (unsigned)u8(mode),
               (unsigned)u8(track));
 
-    const auto track_indices = GetTrackIndicesForTrackType(track);
+    const u32 track_mask = GetTrackMask(track);
 
-    if (!IsCardLoaded() || track_indices.size() == 0)
+    if (!IsCardLoaded() || !track_mask)
     {
       SetPError(P::ILLEGAL_ERR);
       return;
     }
 
-    for (auto track_index : track_indices)
+    for (std::size_t track_index = 0; track_index < NUM_TRACKS; track_index++)
     {
+      if (!(track_mask & (1u << track_index)))
+        continue;
+
       auto& track_data = m_card_data[track_index];
       if (!track_data.present)
       {
@@ -252,12 +247,14 @@ void MagneticCardReader::Command_53_WriteData()
   // const auto bit_mode = BitMode(m_current_packet[1]);
   auto track = Track(m_current_packet[2]);
 
-  const auto track_indices = GetTrackIndicesForTrackType(track);
-  const auto proper_payload_size = track_indices.size() * TRACK_SIZE;
-  const u8* const payload = m_current_packet + 3;
+  const u32 track_mask = GetTrackMask(track);
+  const std::size_t track_count = std::popcount(track_mask);
+  const std::size_t proper_payload_size = track_count * TRACK_SIZE;
+  // The tracks written, one after the other
+  const u8* payload = m_current_packet + 3;
   const std::size_t payload_size = m_current_packet_size - 3;
 
-  if (mode != Mode::Standard || !IsCardLoaded() || track_indices.size() == 0 ||
+  if (mode != Mode::Standard || !IsCardLoaded() || !track_mask ||
       payload_size != proper_payload_size)
   {
     WARN_LOG(SERIALINTERFACE_CARD, "Command_53_WriteData: Failed.");
@@ -266,13 +263,17 @@ void MagneticCardReader::Command_53_WriteData()
   }
 
   INFO_LOG(SERIALINTERFACE_CARD, "Command_53_WriteData: Writing %" PRIu64 " track(s) to memory.",
-           (u64)track_indices.size());
+           (u64)track_count);
 
-  for (auto track_index : track_indices)
+  for (std::size_t track_index = 0; track_index < NUM_TRACKS; track_index++)
   {
+    if (!(track_mask & (1u << track_index)))
+      continue;
+
     auto& track_data = m_card_data[track_index];
     track_data.present = true;
-    std::memcpy(track_data.data, payload + track_index * TRACK_SIZE, TRACK_SIZE);
+    std::memcpy(track_data.data, payload, TRACK_SIZE);
+    payload += TRACK_SIZE;
   }
 
   Core::DisplayMessage("Writing Magnetic Card");
@@ -634,7 +635,7 @@ void MagneticCardReader::Update()
       DEBUG_LOG(SERIALINTERFACE_CARD, "Process: ENQ");
 
       // TODO: Get time from Core rather than assuming.
-      const DT elapsed_time = DTFromMs(50);
+      const DT elapsed_time = DT_FROM_MS(50);
 
       StepStateMachine(elapsed_time);
       StepStatePerson(elapsed_time);
@@ -767,7 +768,7 @@ void MagneticCardReader::StepStatePerson(DT elapsed_time)
   if (!IsCardPresent())
   {
     if (m_card_settings->insert_card_when_possible && IsReadyForCard() &&
-        m_time_since_person_moved_card > DTFromMs(500) && CardFileExists())
+        m_time_since_person_moved_card > DT_FROM_MS(500) && CardFileExists())
     {
       // Place the card in the entry slot after a delay.
       NOTICE_LOG(SERIALINTERFACE_CARD, "Inserting card.");
@@ -780,7 +781,7 @@ void MagneticCardReader::StepStatePerson(DT elapsed_time)
 
   const bool machine_moved_card_last =
       m_time_since_machine_moved_card < m_time_since_person_moved_card;
-  if ((machine_moved_card_last && m_time_since_machine_moved_card > DTFromMs(100)) ||
+  if ((machine_moved_card_last && m_time_since_machine_moved_card > DT_FROM_MS(100)) ||
       !CardFileExists())
   {
     // Take the card from the machine when ejected or if the file is deleted.
@@ -990,26 +991,26 @@ void MagneticCardReader::AppendPayload(const void* data, std::size_t size)
   m_command_payload_size += u32(size);
 }
 
-static bool DoPacketData(PointerWrap& p, u8* data, u32* size, u32 capacity)
+static bool DoPacketData(pointer_wrap_t* p, u8* data, u32* size, u32 capacity)
 {
-  p.Do(*size);
+  POINTER_WRAP_DO(p, *size);
   if (*size > capacity)
   {
     *size = 0;
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return false;
   }
-  p.DoArray(data, *size);
+  pointer_wrap_do(p, data, *size);
   return true;
 }
 
-void MagneticCardReader::DoState(PointerWrap& p)
+void MagneticCardReader::DoState(pointer_wrap_t* p)
 {
   SerialDevice::DoState(p);
 
   // Outgoing packet.
-  p.Do(m_status);
-  p.Do(m_current_command);
+  POINTER_WRAP_DO(p, m_status);
+  POINTER_WRAP_DO(p, m_current_command);
   // The buffers are saved as vectors were, a u32 count and the bytes, and the tracks as optionals
   // were, whether each is there and then its bytes.
   if (!DoPacketData(p, m_command_payload, &m_command_payload_size, sizeof(m_command_payload)))
@@ -1018,18 +1019,18 @@ void MagneticCardReader::DoState(PointerWrap& p)
   // Command state.
   if (!DoPacketData(p, m_current_packet, &m_current_packet_size, sizeof(m_current_packet)))
     return;
-  p.Do(m_current_step);
+  POINTER_WRAP_DO(p, m_current_step);
 
   // The card data in memory.
   for (auto& track : m_card_data)
   {
-    p.Do(track.present);
+    pointer_wrap_do_bool(p, &track.present);
     if (track.present)
-      p.DoArray(track.data, TRACK_SIZE);
+      pointer_wrap_do(p, track.data, TRACK_SIZE);
   }
 
-  p.Do(m_time_since_machine_moved_card);
-  p.Do(m_time_since_person_moved_card);
+  POINTER_WRAP_DO(p, m_time_since_machine_moved_card);
+  POINTER_WRAP_DO(p, m_time_since_person_moved_card);
 }
 
 }  // namespace MagCard

@@ -3,6 +3,9 @@
 ** SPDX-License-Identifier: MIT
 */
 
+#ifndef COMMON_GL_COMMON_H
+#define COMMON_GL_COMMON_H
+
 #if defined(_WIN32) && !defined(APIENTRY) && !defined(__CYGWIN__) && !defined(__SCITECH_SNAP__)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN 1
@@ -84,3 +87,5 @@ typedef unsigned __int64 uint64_t;
 #endif
 typedef uint64_t GLuint64;
 typedef int64_t GLint64;
+
+#endif

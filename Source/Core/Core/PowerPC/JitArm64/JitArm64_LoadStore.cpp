@@ -6,11 +6,10 @@
 #include <bit>
 
 #include "Common/Arm64Emitter.h"
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
-#include "Common/ScopeGuard.h"
+#include "Common/MathUtil.h"
 
-#include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/DSP.h"
@@ -24,19 +23,18 @@
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
 
-using namespace Arm64Gen;
 
 void JitArm64::SafeLoadToReg(u32 dest, s32 addr, s32 offsetReg, u32 flags, s32 offset, bool update)
 {
   // We want to make sure to not get LR as a temp register
-  gpr.Lock(ARM64Reg::W1, ARM64Reg::W30);
+  gpr.Lock(ARM64_REG_W1, ARM64_REG_W30);
   if (jo.memcheck || !jo.fastmem)
-    gpr.Lock(ARM64Reg::W0);
+    gpr.Lock(ARM64_REG_W0);
 
   gpr.BindToRegister(dest, dest == (u32)addr || dest == (u32)offsetReg, false);
   ARM64Reg dest_reg = gpr.R(dest);
-  ARM64Reg up_reg = ARM64Reg::INVALID_REG;
-  ARM64Reg off_reg = ARM64Reg::INVALID_REG;
+  ARM64Reg up_reg = ARM64_REG_INVALID_REG;
+  ARM64Reg off_reg = ARM64_REG_INVALID_REG;
 
   if (addr != -1 && !gpr.IsImm(addr))
     up_reg = gpr.R(addr);
@@ -44,7 +42,7 @@ void JitArm64::SafeLoadToReg(u32 dest, s32 addr, s32 offsetReg, u32 flags, s32 o
   if (offsetReg != -1 && !gpr.IsImm(offsetReg))
     off_reg = gpr.R(offsetReg);
 
-  ARM64Reg addr_reg = ARM64Reg::W1;
+  ARM64Reg addr_reg = ARM64_REG_W1;
   u32 imm_addr = 0;
   bool is_immediate = false;
 
@@ -59,7 +57,7 @@ void JitArm64::SafeLoadToReg(u32 dest, s32 addr, s32 offsetReg, u32 flags, s32 o
       }
       else
       {
-        ADDI2R(addr_reg, up_reg, offset, addr_reg);
+        common_arm64_addi2r(&m_code.emit, addr_reg, up_reg, offset, addr_reg);
       }
     }
     else
@@ -80,16 +78,16 @@ void JitArm64::SafeLoadToReg(u32 dest, s32 addr, s32 offsetReg, u32 flags, s32 o
       else if (gpr.IsImm(addr) && !gpr.IsImm(offsetReg))
       {
         u32 reg_offset = gpr.GetImm(addr);
-        ADDI2R(addr_reg, off_reg, reg_offset, addr_reg);
+        common_arm64_addi2r(&m_code.emit, addr_reg, off_reg, reg_offset, addr_reg);
       }
       else if (!gpr.IsImm(addr) && gpr.IsImm(offsetReg))
       {
         u32 reg_offset = gpr.GetImm(offsetReg);
-        ADDI2R(addr_reg, up_reg, reg_offset, addr_reg);
+        common_arm64_addi2r(&m_code.emit, addr_reg, up_reg, reg_offset, addr_reg);
       }
       else
       {
-        ADD(addr_reg, up_reg, off_reg);
+        common_arm64_add(&m_code.emit, addr_reg, up_reg, off_reg);
       }
     }
     else
@@ -101,17 +99,17 @@ void JitArm64::SafeLoadToReg(u32 dest, s32 addr, s32 offsetReg, u32 flags, s32 o
       }
       else
       {
-        MOV(addr_reg, off_reg);
+        common_arm64_mov(&m_code.emit, addr_reg, off_reg);
       }
     }
   }
 
-  ARM64Reg XA = EncodeRegTo64(addr_reg);
+  ARM64Reg XA = common_arm64_encode_reg_to_64(addr_reg);
 
   bool addr_reg_set = !is_immediate;
   const auto set_addr_reg_if_needed = [&] {
     if (!addr_reg_set)
-      MOVI2R(XA, imm_addr);
+      common_arm64_movi2r(&m_code.emit, XA, imm_addr);
   };
 
   const bool early_update = !jo.memcheck && dest != static_cast<u32>(addr);
@@ -119,17 +117,17 @@ void JitArm64::SafeLoadToReg(u32 dest, s32 addr, s32 offsetReg, u32 flags, s32 o
   {
     gpr.BindToRegister(addr, false);
     set_addr_reg_if_needed();
-    MOV(gpr.R(addr), addr_reg);
+    common_arm64_mov(&m_code.emit, gpr.R(addr), addr_reg);
   }
 
-  BitSet32 regs_in_use = gpr.GetCallerSavedUsed();
-  BitSet32 fprs_in_use = fpr.GetCallerSavedUsed();
+  u32 regs_in_use = gpr.GetCallerSavedUsed();
+  u32 fprs_in_use = fpr.GetCallerSavedUsed();
   if (!update || early_update)
-    regs_in_use[DecodeReg(ARM64Reg::W1)] = false;
+    regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W1));
   if (jo.memcheck || !jo.fastmem)
-    regs_in_use[DecodeReg(ARM64Reg::W0)] = false;
+    regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W0));
   if (!jo.memcheck)
-    regs_in_use[DecodeReg(dest_reg)] = false;
+    regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(dest_reg));
 
   u32 access_size = BackPatchInfo::GetFlagSize(flags);
   u32 mmio_address = 0;
@@ -144,10 +142,10 @@ void JitArm64::SafeLoadToReg(u32 dest, s32 addr, s32 offsetReg, u32 flags, s32 o
   }
   else if (mmio_address)
   {
-    regs_in_use[DecodeReg(ARM64Reg::W1)] = false;
-    regs_in_use[DecodeReg(ARM64Reg::W30)] = false;
-    regs_in_use[DecodeReg(dest_reg)] = false;
-    MMIOLoadToReg(m_system, m_system.GetMemory().mmio_mapping, this, &m_float_emit, regs_in_use,
+    regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W1));
+    regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W30));
+    regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(dest_reg));
+    MMIOLoadToReg(m_system, m_system.GetMemory().mmio_mapping, &m_code.emit, regs_in_use,
                   fprs_in_use, dest_reg, mmio_address, flags);
     addr_reg_set = false;
   }
@@ -164,34 +162,34 @@ void JitArm64::SafeLoadToReg(u32 dest, s32 addr, s32 offsetReg, u32 flags, s32 o
   {
     gpr.BindToRegister(addr, false);
     set_addr_reg_if_needed();
-    MOV(gpr.R(addr), addr_reg);
+    common_arm64_mov(&m_code.emit, gpr.R(addr), addr_reg);
   }
 
-  gpr.Unlock(ARM64Reg::W1, ARM64Reg::W30);
+  gpr.Unlock(ARM64_REG_W1, ARM64_REG_W30);
   if (jo.memcheck || !jo.fastmem)
-    gpr.Unlock(ARM64Reg::W0);
+    gpr.Unlock(ARM64_REG_W0);
 }
 
 void JitArm64::SafeStoreFromReg(s32 dest, u32 value, s32 regOffset, u32 flags, s32 offset,
                                 bool update)
 {
   // We want to make sure to not get LR as a temp register
-  gpr.Lock(ARM64Reg::W1, ARM64Reg::W2, ARM64Reg::W30);
+  gpr.Lock(ARM64_REG_W1, ARM64_REG_W2, ARM64_REG_W30);
   if (!jo.fastmem)
-    gpr.Lock(ARM64Reg::W0);
+    gpr.Lock(ARM64_REG_W0);
 
   // Don't materialize zero.
-  ARM64Reg RS = gpr.IsImm(value, 0) ? ARM64Reg::WZR : gpr.R(value);
+  ARM64Reg RS = gpr.IsImm(value, 0) ? ARM64_REG_WZR : gpr.R(value);
 
-  ARM64Reg reg_dest = ARM64Reg::INVALID_REG;
-  ARM64Reg reg_off = ARM64Reg::INVALID_REG;
+  ARM64Reg reg_dest = ARM64_REG_INVALID_REG;
+  ARM64Reg reg_off = ARM64_REG_INVALID_REG;
 
   if (regOffset != -1 && !gpr.IsImm(regOffset))
     reg_off = gpr.R(regOffset);
   if (dest != -1 && !gpr.IsImm(dest))
     reg_dest = gpr.R(dest);
 
-  ARM64Reg addr_reg = ARM64Reg::W2;
+  ARM64Reg addr_reg = ARM64_REG_W2;
 
   u32 imm_addr = 0;
   bool is_immediate = false;
@@ -207,7 +205,7 @@ void JitArm64::SafeStoreFromReg(s32 dest, u32 value, s32 regOffset, u32 flags, s
       }
       else
       {
-        ADDI2R(addr_reg, reg_dest, offset, addr_reg);
+        common_arm64_addi2r(&m_code.emit, addr_reg, reg_dest, offset, addr_reg);
       }
     }
     else
@@ -228,16 +226,16 @@ void JitArm64::SafeStoreFromReg(s32 dest, u32 value, s32 regOffset, u32 flags, s
       else if (gpr.IsImm(dest) && !gpr.IsImm(regOffset))
       {
         u32 reg_offset = gpr.GetImm(dest);
-        ADDI2R(addr_reg, reg_off, reg_offset, addr_reg);
+        common_arm64_addi2r(&m_code.emit, addr_reg, reg_off, reg_offset, addr_reg);
       }
       else if (!gpr.IsImm(dest) && gpr.IsImm(regOffset))
       {
         u32 reg_offset = gpr.GetImm(regOffset);
-        ADDI2R(addr_reg, reg_dest, reg_offset, addr_reg);
+        common_arm64_addi2r(&m_code.emit, addr_reg, reg_dest, reg_offset, addr_reg);
       }
       else
       {
-        ADD(addr_reg, reg_dest, reg_off);
+        common_arm64_add(&m_code.emit, addr_reg, reg_dest, reg_off);
       }
     }
     else
@@ -249,17 +247,17 @@ void JitArm64::SafeStoreFromReg(s32 dest, u32 value, s32 regOffset, u32 flags, s
       }
       else
       {
-        MOV(addr_reg, reg_off);
+        common_arm64_mov(&m_code.emit, addr_reg, reg_off);
       }
     }
   }
 
-  ARM64Reg XA = EncodeRegTo64(addr_reg);
+  ARM64Reg XA = common_arm64_encode_reg_to_64(addr_reg);
 
   bool addr_reg_set = !is_immediate;
   const auto set_addr_reg_if_needed = [&] {
     if (!addr_reg_set)
-      MOVI2R(XA, imm_addr);
+      common_arm64_movi2r(&m_code.emit, XA, imm_addr);
   };
 
   const bool early_update = !jo.memcheck && value != static_cast<u32>(dest);
@@ -267,16 +265,16 @@ void JitArm64::SafeStoreFromReg(s32 dest, u32 value, s32 regOffset, u32 flags, s
   {
     gpr.BindToRegister(dest, false);
     set_addr_reg_if_needed();
-    MOV(gpr.R(dest), addr_reg);
+    common_arm64_mov(&m_code.emit, gpr.R(dest), addr_reg);
   }
 
-  BitSet32 regs_in_use = gpr.GetCallerSavedUsed();
-  BitSet32 fprs_in_use = fpr.GetCallerSavedUsed();
-  regs_in_use[DecodeReg(ARM64Reg::W1)] = false;
+  u32 regs_in_use = gpr.GetCallerSavedUsed();
+  u32 fprs_in_use = fpr.GetCallerSavedUsed();
+  regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W1));
   if (!update || early_update)
-    regs_in_use[DecodeReg(ARM64Reg::W2)] = false;
+    regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W2));
   if (!jo.fastmem)
-    regs_in_use[DecodeReg(ARM64Reg::W0)] = false;
+    regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W0));
 
   u32 access_size = BackPatchInfo::GetFlagSize(flags);
   u32 mmio_address = 0;
@@ -294,19 +292,21 @@ void JitArm64::SafeStoreFromReg(s32 dest, u32 value, s32 regOffset, u32 flags, s
     else
       accessSize = 8;
 
-    LDR(IndexType::Unsigned, ARM64Reg::X2, PPC_REG, PPCSTATE_OFF(gather_pipe_ptr));
+    common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, ARM64_REG_X2, PPC_REG,
+                     PPCSTATE_OFF(gather_pipe_ptr));
 
-    ARM64Reg temp = ARM64Reg::W1;
-    temp = ByteswapBeforeStore(this, &m_float_emit, temp, RS, flags, true);
+    ARM64Reg temp = ARM64_REG_W1;
+    temp = ByteswapBeforeStore(&m_code.emit, temp, RS, flags, true);
 
     if (accessSize == 32)
-      STR(IndexType::Post, temp, ARM64Reg::X2, 4);
+      common_arm64_str(&m_code.emit, ARM64_INDEX_POST, temp, ARM64_REG_X2, 4);
     else if (accessSize == 16)
-      STRH(IndexType::Post, temp, ARM64Reg::X2, 2);
+      common_arm64_strh(&m_code.emit, ARM64_INDEX_POST, temp, ARM64_REG_X2, 2);
     else
-      STRB(IndexType::Post, temp, ARM64Reg::X2, 1);
+      common_arm64_strb(&m_code.emit, ARM64_INDEX_POST, temp, ARM64_REG_X2, 1);
 
-    STR(IndexType::Unsigned, ARM64Reg::X2, PPC_REG, PPCSTATE_OFF(gather_pipe_ptr));
+    common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, ARM64_REG_X2, PPC_REG,
+                     PPCSTATE_OFF(gather_pipe_ptr));
 
     js.fifoBytesSinceCheck += accessSize >> 3;
   }
@@ -317,12 +317,11 @@ void JitArm64::SafeStoreFromReg(s32 dest, u32 value, s32 regOffset, u32 flags, s
   }
   else if (mmio_address)
   {
-    regs_in_use[DecodeReg(ARM64Reg::W1)] = false;
-    regs_in_use[DecodeReg(ARM64Reg::W2)] = false;
-    regs_in_use[DecodeReg(ARM64Reg::W30)] = false;
-    regs_in_use[DecodeReg(RS)] = false;
-    MMIOWriteRegToAddr(m_system, m_system.GetMemory().mmio_mapping, this, &m_float_emit,
-                       regs_in_use, fprs_in_use, RS, mmio_address, flags);
+    regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W1));
+    regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W2));
+    regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W30));
+    MMIOWriteRegToAddr(m_system, m_system.GetMemory().mmio_mapping, &m_code.emit, regs_in_use,
+                       fprs_in_use, RS, mmio_address, flags);
     addr_reg_set = false;
   }
   else
@@ -335,39 +334,40 @@ void JitArm64::SafeStoreFromReg(s32 dest, u32 value, s32 regOffset, u32 flags, s
   {
     gpr.BindToRegister(dest, false);
     set_addr_reg_if_needed();
-    MOV(gpr.R(dest), addr_reg);
+    common_arm64_mov(&m_code.emit, gpr.R(dest), addr_reg);
   }
 
-  gpr.Unlock(ARM64Reg::W1, ARM64Reg::W2, ARM64Reg::W30);
+  gpr.Unlock(ARM64_REG_W1, ARM64_REG_W2, ARM64_REG_W30);
   if (!jo.fastmem)
-    gpr.Unlock(ARM64Reg::W0);
+    gpr.Unlock(ARM64_REG_W0);
 }
 
-FixupBranch JitArm64::BATAddressLookup(ARM64Reg addr_out, ARM64Reg addr_in, ARM64Reg tmp,
-                                       const void* bat_table)
+arm64_fixup_branch_t JitArm64::BATAddressLookup(ARM64Reg addr_out, ARM64Reg addr_in, ARM64Reg tmp,
+                                                const void* bat_table)
 {
-  tmp = EncodeRegTo64(tmp);
+  tmp = common_arm64_encode_reg_to_64(tmp);
 
-  MOVP2R(tmp, bat_table);
-  LSR(addr_out, addr_in, PowerPC::BAT_INDEX_SHIFT);
-  LDR(addr_out, tmp, ArithOption(addr_out, true));
-  FixupBranch pass = TBNZ(addr_out, MathUtil::IntLog2(PowerPC::BAT_MAPPED_BIT));
-  FixupBranch fail = B();
-  SetJumpTarget(pass);
+  common_arm64_movp2r(&m_code.emit, tmp, bat_table);
+  common_arm64_lsr(&m_code.emit, addr_out, addr_in, PowerPC::BAT_INDEX_SHIFT);
+  common_arm64_ldr_reg(&m_code.emit, addr_out, tmp, common_arm64_arith_option(addr_out, true));
+  arm64_fixup_branch_t pass =
+      common_arm64_tbnz(&m_code.emit, addr_out, common_int_log2(PowerPC::BAT_MAPPED_BIT));
+  arm64_fixup_branch_t fail = common_arm64_b(&m_code.emit);
+  common_arm64_set_jump_target(&m_code.emit, pass);
   return fail;
 }
 
-FixupBranch JitArm64::CheckIfSafeAddress(Arm64Gen::ARM64Reg addr, Arm64Gen::ARM64Reg tmp1,
-                                         Arm64Gen::ARM64Reg tmp2)
+arm64_fixup_branch_t JitArm64::CheckIfSafeAddress(ARM64Reg addr, ARM64Reg tmp1, ARM64Reg tmp2)
 {
-  tmp2 = EncodeRegTo64(tmp2);
+  tmp2 = common_arm64_encode_reg_to_64(tmp2);
 
-  MOVP2R(tmp2, m_mmu.dbat_table);
-  LSR(tmp1, addr, PowerPC::BAT_INDEX_SHIFT);
-  LDR(tmp1, tmp2, ArithOption(tmp1, true));
-  FixupBranch pass = TBNZ(tmp1, MathUtil::IntLog2(PowerPC::BAT_PHYSICAL_BIT));
-  FixupBranch fail = B();
-  SetJumpTarget(pass);
+  common_arm64_movp2r(&m_code.emit, tmp2, m_mmu.dbat_table);
+  common_arm64_lsr(&m_code.emit, tmp1, addr, PowerPC::BAT_INDEX_SHIFT);
+  common_arm64_ldr_reg(&m_code.emit, tmp1, tmp2, common_arm64_arith_option(tmp1, true));
+  arm64_fixup_branch_t pass =
+      common_arm64_tbnz(&m_code.emit, tmp1, common_int_log2(PowerPC::BAT_PHYSICAL_BIT));
+  arm64_fixup_branch_t fail = common_arm64_b(&m_code.emit);
+  common_arm64_set_jump_target(&m_code.emit, pass);
   return fail;
 }
 
@@ -522,48 +522,48 @@ void JitArm64::lmw(UGeckoInstruction inst)
   u32 a = inst.RA, d = inst.RD;
   s32 offset = inst.SIMM_16;
 
-  gpr.Lock(ARM64Reg::W1, ARM64Reg::W30);
+  gpr.Lock(ARM64_REG_W1, ARM64_REG_W30);
   if (jo.memcheck || !jo.fastmem)
-    gpr.Lock(ARM64Reg::W0);
+    gpr.Lock(ARM64_REG_W0);
 
   // MMU games make use of a >= d despite this being invalid according to the PEM.
   // If a >= d occurs, we must make sure to not re-read rA after starting doing the loads.
-  ARM64Reg addr_reg = ARM64Reg::W1;
+  ARM64Reg addr_reg = ARM64_REG_W1;
   bool a_is_addr_base_reg = false;
   if (!a)
-    MOVI2R(addr_reg, offset);
+    common_arm64_movi2r(&m_code.emit, addr_reg, offset);
   else if (gpr.IsImm(a))
-    MOVI2R(addr_reg, gpr.GetImm(a) + offset);
+    common_arm64_movi2r(&m_code.emit, addr_reg, gpr.GetImm(a) + offset);
   else if (a < d && offset + (31 - d) * 4 < 0x1000)
     a_is_addr_base_reg = true;
   else
-    ADDI2R(addr_reg, gpr.R(a), offset, addr_reg);
+    common_arm64_addi2r(&m_code.emit, addr_reg, gpr.R(a), offset, addr_reg);
 
   Arm64RegCache::ScopedARM64Reg addr_base_reg;
   if (!a_is_addr_base_reg)
   {
     addr_base_reg = gpr.GetScopedReg();
-    MOV(addr_base_reg, addr_reg);
+    common_arm64_mov(&m_code.emit, addr_base_reg, addr_reg);
   }
 
-  BitSet32 gprs_to_discard{};
+  u32 gprs_to_discard = 0;
   if (!jo.memcheck)
   {
     gprs_to_discard = js.op->gprDiscardable;
-    if (gprs_to_discard[a])
+    if (gprs_to_discard & COMMON_BIT(a))
     {
       if (a_is_addr_base_reg)
-        gprs_to_discard[a] = false;
+        gprs_to_discard &= ~COMMON_BIT(a);
       else if (a < d)
-        gpr.DiscardRegisters(BitSet32{int(a)});
+        gpr.DiscardRegisters(COMMON_BIT(a));
     }
   }
 
-  BitSet32 gprs_to_undirty = ~js.op->gprWillBeWritten & BitSet32(0xFFFFFFFFU << d);
+  u32 gprs_to_undirty = ~js.op->gprWillBeWritten & (0xFFFFFFFFU << d);
 
-  BitSet32 gprs_to_flush = ~(js.op->gprWillBeWritten | js.op->gprWillBeRead);
+  u32 gprs_to_flush = ~(js.op->gprWillBeWritten | js.op->gprWillBeRead);
   if (a_is_addr_base_reg)
-    gprs_to_flush[a] = false;
+    gprs_to_flush &= ~COMMON_BIT(a);
 
   // TODO: This doesn't handle rollback on DSI correctly
   constexpr u32 flags = BackPatchInfo::FLAG_LOAD | BackPatchInfo::FLAG_SIZE_32;
@@ -573,20 +573,22 @@ void JitArm64::lmw(UGeckoInstruction inst)
     ARM64Reg dest_reg = gpr.R(i);
 
     if (a_is_addr_base_reg)
-      ADDI2R(addr_reg, gpr.R(a), offset + (i - d) * 4);
+      common_arm64_addi2r(&m_code.emit, addr_reg, gpr.R(a), offset + (i - d) * 4,
+                          ARM64_REG_INVALID_REG);
     else if (i != d)
-      ADDI2R(addr_reg, addr_base_reg, (i - d) * 4);
+      common_arm64_addi2r(&m_code.emit, addr_reg, addr_base_reg, (i - d) * 4,
+                          ARM64_REG_INVALID_REG);
 
-    BitSet32 regs_in_use = gpr.GetCallerSavedUsed();
-    BitSet32 fprs_in_use = fpr.GetCallerSavedUsed();
-    regs_in_use[DecodeReg(addr_reg)] = false;
+    u32 regs_in_use = gpr.GetCallerSavedUsed();
+    u32 fprs_in_use = fpr.GetCallerSavedUsed();
+    regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(addr_reg));
     if (jo.memcheck || !jo.fastmem)
-      regs_in_use[DecodeReg(ARM64Reg::W0)] = false;
+      regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W0));
     if (!jo.memcheck)
-      regs_in_use[DecodeReg(dest_reg)] = false;
+      regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(dest_reg));
 
-    EmitBackpatchRoutine(flags, MemAccessMode::Auto, dest_reg, EncodeRegTo64(addr_reg), regs_in_use,
-                         fprs_in_use);
+    EmitBackpatchRoutine(flags, MemAccessMode::Auto, dest_reg,
+                         common_arm64_encode_reg_to_64(addr_reg), regs_in_use, fprs_in_use);
 
     gpr.BindToRegister(i, false, true);
     ASSERT(dest_reg == gpr.R(i));
@@ -595,30 +597,30 @@ void JitArm64::lmw(UGeckoInstruction inst)
     // after this instruction, flush registers that would be flushed after this instruction anyway.
     //
     // We try to store two registers at a time when possible to let the register cache use STP.
-    if (gprs_to_discard[i])
+    if (gprs_to_discard & COMMON_BIT(i))
     {
-      gpr.DiscardRegisters(BitSet32{int(i)});
+      gpr.DiscardRegisters(COMMON_BIT(i));
     }
-    else if (gprs_to_undirty[i])
+    else if (gprs_to_undirty & COMMON_BIT(i))
     {
-      BitSet32 gprs_to_undirty_this_time{};
-      if (i != 0 && gprs_to_undirty[i - 1])
-        gprs_to_undirty_this_time = BitSet32{int(i - 1), int(i)};
-      else if (i == 31 || !gprs_to_undirty[i + 1])
-        gprs_to_undirty_this_time = BitSet32{int(i)};
+      u32 gprs_to_undirty_this_time = 0;
+      if (i != 0 && (gprs_to_undirty & COMMON_BIT(i - 1)))
+        gprs_to_undirty_this_time = COMMON_BIT(i - 1) | COMMON_BIT(i);
+      else if (i == 31 || !(gprs_to_undirty & COMMON_BIT(i + 1)))
+        gprs_to_undirty_this_time = COMMON_BIT(i);
       else
         continue;
 
-      gpr.FlushRegisters(gprs_to_undirty_this_time, FlushMode::Undirty, ARM64Reg::INVALID_REG);
+      gpr.FlushRegisters(gprs_to_undirty_this_time, FlushMode::Undirty, ARM64_REG_INVALID_REG);
       gpr.FlushRegisters(gprs_to_undirty_this_time & gprs_to_flush, FlushMode::Full,
-                         ARM64Reg::INVALID_REG);
+                         ARM64_REG_INVALID_REG);
       gprs_to_undirty &= ~gprs_to_undirty_this_time;
     }
   }
 
-  gpr.Unlock(ARM64Reg::W1, ARM64Reg::W30);
+  gpr.Unlock(ARM64_REG_W1, ARM64_REG_W30);
   if (jo.memcheck || !jo.fastmem)
-    gpr.Unlock(ARM64Reg::W0);
+    gpr.Unlock(ARM64_REG_W0);
 }
 
 void JitArm64::stmw(UGeckoInstruction inst)
@@ -629,42 +631,42 @@ void JitArm64::stmw(UGeckoInstruction inst)
   u32 a = inst.RA, s = inst.RS;
   s32 offset = inst.SIMM_16;
 
-  gpr.Lock(ARM64Reg::W1, ARM64Reg::W2, ARM64Reg::W30);
+  gpr.Lock(ARM64_REG_W1, ARM64_REG_W2, ARM64_REG_W30);
   if (!jo.fastmem)
-    gpr.Lock(ARM64Reg::W0);
+    gpr.Lock(ARM64_REG_W0);
 
-  ARM64Reg addr_reg = ARM64Reg::W2;
+  ARM64Reg addr_reg = ARM64_REG_W2;
   bool a_is_addr_base_reg = false;
   if (!a)
-    MOVI2R(addr_reg, offset);
+    common_arm64_movi2r(&m_code.emit, addr_reg, offset);
   else if (gpr.IsImm(a))
-    MOVI2R(addr_reg, gpr.GetImm(a) + offset);
+    common_arm64_movi2r(&m_code.emit, addr_reg, gpr.GetImm(a) + offset);
   else if (offset + (31 - s) * 4 < 0x1000)
     a_is_addr_base_reg = true;
   else
-    ADDI2R(addr_reg, gpr.R(a), offset, addr_reg);
+    common_arm64_addi2r(&m_code.emit, addr_reg, gpr.R(a), offset, addr_reg);
 
   Arm64GPRCache::ScopedARM64Reg addr_base_reg;
   if (!a_is_addr_base_reg)
   {
     addr_base_reg = gpr.GetScopedReg();
-    MOV(addr_base_reg, addr_reg);
+    common_arm64_mov(&m_code.emit, addr_base_reg, addr_reg);
   }
 
-  BitSet32 gprs_to_discard{};
+  u32 gprs_to_discard = 0;
   if (!jo.memcheck)
   {
     gprs_to_discard = js.op->gprDiscardable;
-    if (gprs_to_discard[a])
+    if (gprs_to_discard & COMMON_BIT(a))
     {
       if (a_is_addr_base_reg)
-        gprs_to_discard[a] = false;
+        gprs_to_discard &= ~COMMON_BIT(a);
       else if (a < s)
-        gpr.DiscardRegisters(BitSet32{int(a)});
+        gpr.DiscardRegisters(COMMON_BIT(a));
     }
   }
 
-  const BitSet32 gprs_to_flush = ~(js.op->gprWillBeRead | js.op->gprWillBeWritten);
+  const u32 gprs_to_flush = ~(js.op->gprWillBeRead | js.op->gprWillBeWritten);
 
   // TODO: This doesn't handle rollback on DSI correctly
   constexpr u32 flags = BackPatchInfo::FLAG_STORE | BackPatchInfo::FLAG_SIZE_32;
@@ -673,31 +675,33 @@ void JitArm64::stmw(UGeckoInstruction inst)
     ARM64Reg src_reg = gpr.R(i);
 
     if (a_is_addr_base_reg)
-      ADDI2R(addr_reg, gpr.R(a), offset + (i - s) * 4);
+      common_arm64_addi2r(&m_code.emit, addr_reg, gpr.R(a), offset + (i - s) * 4,
+                          ARM64_REG_INVALID_REG);
     else if (i != s)
-      ADDI2R(addr_reg, addr_base_reg, (i - s) * 4);
+      common_arm64_addi2r(&m_code.emit, addr_reg, addr_base_reg, (i - s) * 4,
+                          ARM64_REG_INVALID_REG);
 
-    BitSet32 regs_in_use = gpr.GetCallerSavedUsed();
-    BitSet32 fprs_in_use = fpr.GetCallerSavedUsed();
-    regs_in_use[DecodeReg(ARM64Reg::W1)] = false;
-    regs_in_use[DecodeReg(addr_reg)] = false;
+    u32 regs_in_use = gpr.GetCallerSavedUsed();
+    u32 fprs_in_use = fpr.GetCallerSavedUsed();
+    regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W1));
+    regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(addr_reg));
     if (!jo.fastmem)
-      regs_in_use[DecodeReg(ARM64Reg::W0)] = false;
+      regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W0));
 
-    EmitBackpatchRoutine(flags, MemAccessMode::Auto, src_reg, EncodeRegTo64(addr_reg), regs_in_use,
-                         fprs_in_use);
+    EmitBackpatchRoutine(flags, MemAccessMode::Auto, src_reg,
+                         common_arm64_encode_reg_to_64(addr_reg), regs_in_use, fprs_in_use);
 
     // To reduce register pressure, flush registers that would be flushed after this instruction
     // anyway.
-    if (gprs_to_discard[i])
-      gpr.DiscardRegisters(BitSet32{int(i)});
-    else if (gprs_to_flush[i])
-      gpr.FlushRegisters(BitSet32{int(i)}, FlushMode::Full, ARM64Reg::INVALID_REG);
+    if (gprs_to_discard & COMMON_BIT(i))
+      gpr.DiscardRegisters(COMMON_BIT(i));
+    else if (gprs_to_flush & COMMON_BIT(i))
+      gpr.FlushRegisters(COMMON_BIT(i), FlushMode::Full, ARM64_REG_INVALID_REG);
   }
 
-  gpr.Unlock(ARM64Reg::W1, ARM64Reg::W2, ARM64Reg::W30);
+  gpr.Unlock(ARM64_REG_W1, ARM64_REG_W2, ARM64_REG_W30);
   if (!jo.fastmem)
-    gpr.Unlock(ARM64Reg::W0);
+    gpr.Unlock(ARM64_REG_W0);
 }
 
 void JitArm64::dcbx(UGeckoInstruction inst)
@@ -717,7 +721,7 @@ void JitArm64::dcbx(UGeckoInstruction inst)
                          js.op[1].inst.RA_6 == b && js.op[1].inst.RD_2 == b &&
                          js.op[2].inst.hex == 0x4200fff8;
 
-  constexpr ARM64Reg WA = ARM64Reg::W0, WB = ARM64Reg::W1, loop_counter = ARM64Reg::W2;
+  constexpr ARM64Reg WA = ARM64_REG_W0, WB = ARM64_REG_W1, loop_counter = ARM64_REG_W2;
   // Be careful, loop_counter is only locked when make_loop == true.
   gpr.Lock(WA, WB);
 
@@ -740,120 +744,136 @@ void JitArm64::dcbx(UGeckoInstruction inst)
     const u8 cycle_count_per_loop =
         js.op[0].opinfo->num_cycles + js.op[1].opinfo->num_cycles + js.op[2].opinfo->num_cycles;
 
-    LDR(IndexType::Unsigned, reg_downcount, PPC_REG, PPCSTATE_OFF(downcount));
-    MOVI2R(WA, 0);
-    CMP(reg_downcount, 0);                                          // if (downcount <= 0)
-    FixupBranch downcount_is_zero_or_negative = B(CCFlags::CC_LE);  // only do 1 invalidation; else:
-    LDR(IndexType::Unsigned, loop_counter, PPC_REG, PPCSTATE_OFF_SPR(SPR_CTR));
-    MOVI2R(reg_cycle_count, cycle_count_per_loop);
-    SDIV(WB, reg_downcount, reg_cycle_count);  // WB = downcount / cycle_count
-    SUB(WA, loop_counter, 1);                  // WA = CTR - 1
+    common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, reg_downcount, PPC_REG,
+                     PPCSTATE_OFF(downcount));
+    common_arm64_movi2r(&m_code.emit, WA, 0);
+    common_arm64_cmp_imm(&m_code.emit, reg_downcount, 0, false);  // if (downcount <= 0)
+    arm64_fixup_branch_t downcount_is_zero_or_negative =
+        common_arm64_b_cc(&m_code.emit, CCFlags::CC_LE);  // only do 1 invalidation; else:
+    common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, loop_counter, PPC_REG,
+                     PPCSTATE_OFF_SPR(SPR_CTR));
+    common_arm64_movi2r(&m_code.emit, reg_cycle_count, cycle_count_per_loop);
+    common_arm64_sdiv(&m_code.emit, WB, reg_downcount,
+                      reg_cycle_count);                              // WB = downcount / cycle_count
+    common_arm64_sub_imm(&m_code.emit, WA, loop_counter, 1, false);  // WA = CTR - 1
     // ^ Note that this CTR-1 implicitly handles the CTR == 0 case correctly.
-    CMP(WB, WA);
-    CSEL(WA, WB, WA, CCFlags::CC_LO);  // WA = min(WB, WA)
+    common_arm64_cmp(&m_code.emit, WB, WA);
+    common_arm64_csel(&m_code.emit, WA, WB, WA, CCFlags::CC_LO);  // WA = min(WB, WA)
 
     // WA now holds the amount of loops to execute minus 1, which is the amount we need to adjust
     // downcount, CTR, and Rb by to exit the loop construct with the right values in those
     // registers.
 
     // CTR -= WA
-    SUB(loop_counter, loop_counter, WA);
-    STR(IndexType::Unsigned, loop_counter, PPC_REG, PPCSTATE_OFF_SPR(SPR_CTR));
+    common_arm64_sub(&m_code.emit, loop_counter, loop_counter, WA);
+    common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, loop_counter, PPC_REG,
+                     PPCSTATE_OFF_SPR(SPR_CTR));
 
     // downcount -= (WA * reg_cycle_count)
-    MSUB(reg_downcount, WA, reg_cycle_count, reg_downcount);
+    common_arm64_msub(&m_code.emit, reg_downcount, WA, reg_cycle_count, reg_downcount);
     // ^ Note that this cannot overflow because it's limited by (downcount/cycle_count).
-    STR(IndexType::Unsigned, reg_downcount, PPC_REG, PPCSTATE_OFF(downcount));
+    common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, reg_downcount, PPC_REG,
+                     PPCSTATE_OFF(downcount));
 
-    SetJumpTarget(downcount_is_zero_or_negative);
+    common_arm64_set_jump_target(&m_code.emit, downcount_is_zero_or_negative);
 
     // Load the loop_counter register with the amount of invalidations to execute.
-    ADD(loop_counter, WA, 1);
-
+    common_arm64_add_imm(&m_code.emit, loop_counter, WA, 1, false);
   }
 
   constexpr ARM64Reg effective_addr = WB;
 
   if (a)
-    ADD(effective_addr, gpr.R(a), gpr.R(b));
+    common_arm64_add(&m_code.emit, effective_addr, gpr.R(a), gpr.R(b));
   else
-    MOV(effective_addr, gpr.R(b));
+    common_arm64_mov(&m_code.emit, effective_addr, gpr.R(b));
 
   if (make_loop)
   {
     // This is the best place to adjust Rb to what it should be since WA still has the
     // adjusted loop count and we're done reading from Rb.
-    ADD(gpr.R(b), gpr.R(b), WA, ArithOption(WA, ShiftType::LSL, 5));  // Rb += (WA * 32)
+    common_arm64_add_opt(
+        &m_code.emit, gpr.R(b), gpr.R(b), WA,
+        common_arm64_arith_option_shift(WA, ARM64_SHIFT_LSL, 5));  // Rb += (WA * 32)
   }
 
   auto physical_addr = gpr.GetScopedReg();
 
   // Translate effective address to physical address.
-  const u8* loop_start = GetCodePtr();
-  FixupBranch bat_lookup_failed;
+  const u8* loop_start = common_arm64_get_code_ptr(&m_code.emit);
+  arm64_fixup_branch_t bat_lookup_failed;
   if (m_ppc_state.feature_flags & FEATURE_FLAG_MSR_IR)
   {
     bat_lookup_failed = BATAddressLookup(physical_addr, effective_addr, WA, m_mmu.ibat_table);
-    BFI(physical_addr, effective_addr, 0, PowerPC::BAT_INDEX_SHIFT);
+    common_arm64_bfi(&m_code.emit, physical_addr, effective_addr, 0, PowerPC::BAT_INDEX_SHIFT);
     // Check whether a JIT cache line needs to be invalidated.
-    LSR(physical_addr, physical_addr, 5 + 5);  // >> 5 for cache line size, >> 5 for width of bitset
+    common_arm64_lsr(&m_code.emit, physical_addr, physical_addr,
+                     5 + 5);  // >> 5 for cache line size, >> 5 for width of bitset
   }
   else
   {
-    LSR(physical_addr, effective_addr, 5 + 5);
+    common_arm64_lsr(&m_code.emit, physical_addr, effective_addr, 5 + 5);
   }
 
-  MOVP2R(EncodeRegTo64(WA), GetBlockCache()->GetBlockBitSet());
-  LDR(physical_addr, EncodeRegTo64(WA), ArithOption(EncodeRegTo64(physical_addr), true));
+  common_arm64_movp2r(&m_code.emit, common_arm64_encode_reg_to_64(WA),
+                      GetBlockCache()->GetBlockBitSet());
+  common_arm64_ldr_reg(
+      &m_code.emit, physical_addr, common_arm64_encode_reg_to_64(WA),
+      common_arm64_arith_option(common_arm64_encode_reg_to_64(physical_addr), true));
 
-  LSR(WA, effective_addr, 5);  // mask sizeof cacheline, & 0x1f is the position within the bitset
+  common_arm64_lsr(&m_code.emit, WA, effective_addr,
+                   5);  // mask sizeof cacheline, & 0x1f is the position within the bitset
 
-  LSRV(physical_addr, physical_addr, WA);  // move current bit to bit 0
+  common_arm64_lsrv(&m_code.emit, physical_addr, physical_addr, WA);  // move current bit to bit 0
 
-  FixupBranch bit_not_set = TBZ(physical_addr, 0);
-  FixupBranch invalidate_needed = B();
-  SetJumpTarget(bit_not_set);
+  arm64_fixup_branch_t bit_not_set = common_arm64_tbz(&m_code.emit, physical_addr, 0);
+  arm64_fixup_branch_t invalidate_needed = common_arm64_b(&m_code.emit);
+  common_arm64_set_jump_target(&m_code.emit, bit_not_set);
 
   if (make_loop)
   {
-    ADD(effective_addr, effective_addr, 32);
-    SUBS(loop_counter, loop_counter, 1);
-    B(CCFlags::CC_NEQ, loop_start);
+    common_arm64_add_imm(&m_code.emit, effective_addr, effective_addr, 32, false);
+    common_arm64_subs_imm(&m_code.emit, loop_counter, loop_counter, 1, false);
+    common_arm64_b_cc_to(&m_code.emit, CCFlags::CC_NEQ, loop_start);
   }
 
   SwitchToFarCode();
-  SetJumpTarget(invalidate_needed);
+  common_arm64_set_jump_target(&m_code.emit, invalidate_needed);
   if (m_ppc_state.feature_flags & FEATURE_FLAG_MSR_IR)
-    SetJumpTarget(bat_lookup_failed);
+    common_arm64_set_jump_target(&m_code.emit, bat_lookup_failed);
 
-  BitSet32 gprs_to_push = gpr.GetCallerSavedUsed();
-  BitSet32 fprs_to_push = fpr.GetCallerSavedUsed();
-  gprs_to_push[DecodeReg(effective_addr)] = false;
-  gprs_to_push[DecodeReg(physical_addr)] = false;
-  gprs_to_push[DecodeReg(WA)] = false;
+  u32 gprs_to_push = gpr.GetCallerSavedUsed();
+  u32 fprs_to_push = fpr.GetCallerSavedUsed();
+  gprs_to_push &= ~COMMON_BIT(common_arm64_decode_reg(effective_addr));
+  gprs_to_push &= ~COMMON_BIT(common_arm64_decode_reg(physical_addr));
+  gprs_to_push &= ~COMMON_BIT(common_arm64_decode_reg(WA));
   if (make_loop)
-    gprs_to_push[DecodeReg(loop_counter)] = false;
+    gprs_to_push &= ~COMMON_BIT(common_arm64_decode_reg(loop_counter));
 
-  ABI_PushRegisters(gprs_to_push);
-  m_float_emit.ABI_PushRegisters(fprs_to_push, EncodeRegTo64(WA));
+  common_arm64_abi_push_registers(&m_code.emit, gprs_to_push);
+  common_arm64_fp_abi_push_registers(&m_code.emit, fprs_to_push, common_arm64_encode_reg_to_64(WA));
 
   // For efficiency, effective_addr and loop_counter are already in W1 and W2 respectively
   if (make_loop)
   {
-    ABI_CallFunction(&jiti_invalidate_icache_lines, m_system.GetJitInterface(), effective_addr,
-                     loop_counter);
+    common_arm64_abi_call_function3(&m_code.emit, (const void*)(&jiti_invalidate_icache_lines),
+                                    common_arm64_arg_ptr(m_system.GetJitInterface()),
+                                    common_arm64_arg_reg(effective_addr),
+                                    common_arm64_arg_reg(loop_counter));
   }
   else
   {
-    ABI_CallFunction(&jiti_invalidate_icache_line, m_system.GetJitInterface(), effective_addr);
+    common_arm64_abi_call_function2(&m_code.emit, (const void*)(&jiti_invalidate_icache_line),
+                                    common_arm64_arg_ptr(m_system.GetJitInterface()),
+                                    common_arm64_arg_reg(effective_addr));
   }
 
-  m_float_emit.ABI_PopRegisters(fprs_to_push, EncodeRegTo64(WA));
-  ABI_PopRegisters(gprs_to_push);
+  common_arm64_fp_abi_pop_registers(&m_code.emit, fprs_to_push, common_arm64_encode_reg_to_64(WA));
+  common_arm64_abi_pop_registers(&m_code.emit, gprs_to_push, 0);
 
-  FixupBranch near_addr = B();
+  arm64_fixup_branch_t near_addr = common_arm64_b(&m_code.emit);
   SwitchToNearCode();
-  SetJumpTarget(near_addr);
+  common_arm64_set_jump_target(&m_code.emit, near_addr);
 
   gpr.Unlock(WA, WB);
   if (make_loop)
@@ -886,27 +906,23 @@ void JitArm64::dcbz(UGeckoInstruction inst)
 
   int a = inst.RA, b = inst.RB;
 
-  gpr.Lock(ARM64Reg::W1, ARM64Reg::W30);
+  gpr.Lock(ARM64_REG_W1, ARM64_REG_W30);
   if (!jo.fastmem)
-    gpr.Lock(ARM64Reg::W0);
+    gpr.Lock(ARM64_REG_W0);
 
-  Common::ScopeGuard register_guard([&] {
-    gpr.Unlock(ARM64Reg::W1, ARM64Reg::W30);
-    if (!jo.fastmem)
-      gpr.Unlock(ARM64Reg::W0);
-  });
-
-  constexpr ARM64Reg addr_reg = ARM64Reg::W1;
-  constexpr ARM64Reg temp_reg = ARM64Reg::W30;
+  constexpr ARM64Reg addr_reg = ARM64_REG_W1;
+  constexpr ARM64Reg temp_reg = ARM64_REG_W30;
 
   // HACK: Don't clear any memory in the [0x8000'0000, 0x8000'8000) region.
-  FixupBranch end_dcbz_hack;
+  arm64_fixup_branch_t end_dcbz_hack;
   bool using_dcbz_hack = false;
+  // An address the hack leaves alone emits no clear at all.
+  bool skip = false;
   const auto emit_low_dcbz_hack = [&](ARM64Reg reg) {
     if (m_low_dcbz_hack)
     {
-      CMPI2R(reg, 0x8000'8000, temp_reg);
-      end_dcbz_hack = B(CCFlags::CC_LT);
+      common_arm64_cmpi2r(&m_code.emit, reg, 0x8000'8000, temp_reg);
+      end_dcbz_hack = common_arm64_b_cc(&m_code.emit, CCFlags::CC_LT);
       using_dcbz_hack = true;
     }
   };
@@ -920,25 +936,27 @@ void JitArm64::dcbz(UGeckoInstruction inst)
     {
       // full imm_addr
       u32 imm_addr = gpr.GetImm(b) + gpr.GetImm(a);
-      if (m_low_dcbz_hack && imm_addr >= 0x8000'0000 && imm_addr < 0x8000'8000)
-        return;
-      MOVI2R(addr_reg, imm_addr & ~31);
+      skip = m_low_dcbz_hack && imm_addr >= 0x8000'0000 && imm_addr < 0x8000'8000;
+      if (!skip)
+        common_arm64_movi2r(&m_code.emit, addr_reg, imm_addr & ~31);
     }
     else if (is_imm_a || is_imm_b)
     {
       // Only one register is an immediate
       ARM64Reg base = is_imm_a ? gpr.R(b) : gpr.R(a);
       u32 imm_offset = is_imm_a ? gpr.GetImm(a) : gpr.GetImm(b);
-      ADDI2R(addr_reg, base, imm_offset, addr_reg);
+      common_arm64_addi2r(&m_code.emit, addr_reg, base, imm_offset, addr_reg);
       emit_low_dcbz_hack(addr_reg);
-      AND(addr_reg, addr_reg, LogicalImm(~31, GPRSize::B32));
+      common_arm64_and_imm(&m_code.emit, addr_reg, addr_reg,
+                           common_arm64_logical_imm(~31, ARM64_GPR_B32));
     }
     else
     {
       // Both are registers
-      ADD(addr_reg, gpr.R(a), gpr.R(b));
+      common_arm64_add(&m_code.emit, addr_reg, gpr.R(a), gpr.R(b));
       emit_low_dcbz_hack(addr_reg);
-      AND(addr_reg, addr_reg, LogicalImm(~31, GPRSize::B32));
+      common_arm64_and_imm(&m_code.emit, addr_reg, addr_reg,
+                           common_arm64_logical_imm(~31, ARM64_GPR_B32));
     }
   }
   else
@@ -947,28 +965,36 @@ void JitArm64::dcbz(UGeckoInstruction inst)
     if (gpr.IsImm(b))
     {
       u32 imm_addr = gpr.GetImm(b);
-      if (m_low_dcbz_hack && imm_addr >= 0x8000'0000 && imm_addr < 0x8000'8000)
-        return;
-      MOVI2R(addr_reg, imm_addr & ~31);
+      skip = m_low_dcbz_hack && imm_addr >= 0x8000'0000 && imm_addr < 0x8000'8000;
+      if (!skip)
+        common_arm64_movi2r(&m_code.emit, addr_reg, imm_addr & ~31);
     }
     else
     {
       emit_low_dcbz_hack(gpr.R(b));
-      AND(addr_reg, gpr.R(b), LogicalImm(~31, GPRSize::B32));
+      common_arm64_and_imm(&m_code.emit, addr_reg, gpr.R(b),
+                           common_arm64_logical_imm(~31, ARM64_GPR_B32));
     }
   }
 
-  BitSet32 gprs_to_push = gpr.GetCallerSavedUsed();
-  BitSet32 fprs_to_push = fpr.GetCallerSavedUsed();
-  gprs_to_push[DecodeReg(ARM64Reg::W1)] = false;
+  if (!skip)
+  {
+    u32 gprs_to_push = gpr.GetCallerSavedUsed();
+    u32 fprs_to_push = fpr.GetCallerSavedUsed();
+    gprs_to_push &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W1));
+    if (!jo.fastmem)
+      gprs_to_push &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W0));
+
+    EmitBackpatchRoutine(BackPatchInfo::FLAG_ZERO_256, MemAccessMode::Auto, ARM64_REG_W1,
+                         common_arm64_encode_reg_to_64(addr_reg), gprs_to_push, fprs_to_push);
+
+    if (using_dcbz_hack)
+      common_arm64_set_jump_target(&m_code.emit, end_dcbz_hack);
+  }
+
+  gpr.Unlock(ARM64_REG_W1, ARM64_REG_W30);
   if (!jo.fastmem)
-    gprs_to_push[DecodeReg(ARM64Reg::W0)] = false;
-
-  EmitBackpatchRoutine(BackPatchInfo::FLAG_ZERO_256, MemAccessMode::Auto, ARM64Reg::W1,
-                       EncodeRegTo64(addr_reg), gprs_to_push, fprs_to_push);
-
-  if (using_dcbz_hack)
-    SetJumpTarget(end_dcbz_hack);
+    gpr.Unlock(ARM64_REG_W0);
 }
 
 void JitArm64::eieio(UGeckoInstruction inst)

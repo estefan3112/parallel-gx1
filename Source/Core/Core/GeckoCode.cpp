@@ -6,8 +6,9 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
+#include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/Config/MainSettings.h"
 #include "Core/ConfigManager.h"
@@ -61,7 +62,7 @@ static void FreeActiveCodes()
 
 size_t CountEnabledCodes()
 {
-  if (!Config::AreCheatsEnabled())
+  if (!config_get_bool(&MAIN_ENABLE_CHEATS))
     return 0;
   return s_num_active_codes;
 }
@@ -69,7 +70,7 @@ size_t CountEnabledCodes()
 void SetActiveCodes(const GeckoCode* gcodes, size_t count)
 {
   FreeActiveCodes();
-  if (Config::AreCheatsEnabled())
+  if (config_get_bool(&MAIN_ENABLE_CHEATS))
   {
     size_t num_codes = 0;
     size_t num_words = 0;
@@ -129,8 +130,8 @@ void SetActiveCodes(const GeckoCode* gcodes, size_t count)
 static Installation InstallCodeHandlerLocked()
 {
   // The code of the built-in patches turned on begins here in the handler's memory
-  const u32 patch_code_address =
-      patch_manager_low_memory(SConfig::GetInstance().GetGameID().c_str());
+  const u32 patch_code_address = patch_manager_low_memory(core_game_enter()->id);
+  core_game_exit();
   u8 mmio_addr = 0xCC;
   if (Core::System::GetInstance().IsWii())
   {
@@ -235,9 +236,9 @@ static Installation InstallCodeHandlerLocked()
 // into another core build may be different resulting in the PC pointing at a different instruction
 // and then the game malfunctions or crashes. [Also, self-modifying codes will break since the
 // modifications will be reset]
-void DoState(PointerWrap& p)
+void DoState(pointer_wrap_t* p)
 {
-  p.Do(s_code_handler_installed);
+  POINTER_WRAP_DO(p, s_code_handler_installed);
   // FIXME: The active codes list will disagree with the embedded GCT
 }
 
@@ -254,7 +255,7 @@ void SetCodeHandlerEnabled(bool enabled)
 
 void RunCodeHandler()
 {
-  if (!s_code_handler_enabled || !Config::AreCheatsEnabled())
+  if (!s_code_handler_enabled || !config_get_bool(&MAIN_ENABLE_CHEATS))
     return;
 
   // Emulation thread only; the codes are never touched elsewhere.

@@ -6,15 +6,13 @@
 #include <retro_miscellaneous.h>
 
 #include <cmath>
+#include <cstring>
 #include <memory>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
-#include "Common/EnumMap.h"
 #include "Common/Logging/Log.h"
-#include "Common/MathUtil.h"
 #include "Common/MemoryUtil.h"
-#include "Common/SmallVector.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/HW/SystemTimers.h"
 #include "Core/System.h"
@@ -33,7 +31,9 @@
 #include "VideoCommon/PerfQueryBase.h"
 #include "VideoCommon/PixelShaderGen.h"
 #include "VideoCommon/PixelShaderManager.h"
+#include "VideoCommon/ShaderGenCommon.h"
 #include "VideoCommon/TextureCacheBase.h"
+#include "VideoCommon/Upscaler.h"
 #include "VideoCommon/VertexLoaderManager.h"
 #include "VideoCommon/VertexShaderManager.h"
 #include "VideoCommon/VideoBackendBase.h"
@@ -47,7 +47,7 @@ VertexManagerBase* g_vertex_manager = nullptr;
 using OpcodeDecoder::Primitive;
 
 // GX primitive -> RenderState primitive, no primitive restart
-constexpr Common::EnumMap<PrimitiveType, Primitive::GX_DRAW_POINTS> primitive_from_gx{
+constexpr PrimitiveType primitive_from_gx[8] = {
     PrimitiveType::Triangles,  // GX_DRAW_QUADS
     PrimitiveType::Triangles,  // GX_DRAW_QUADS_2
     PrimitiveType::Triangles,  // GX_DRAW_TRIANGLES
@@ -59,7 +59,7 @@ constexpr Common::EnumMap<PrimitiveType, Primitive::GX_DRAW_POINTS> primitive_fr
 };
 
 // GX primitive -> RenderState primitive, using primitive restart
-constexpr Common::EnumMap<PrimitiveType, Primitive::GX_DRAW_POINTS> primitive_from_gx_pr{
+constexpr PrimitiveType primitive_from_gx_pr[8] = {
     PrimitiveType::TriangleStrip,  // GX_DRAW_QUADS
     PrimitiveType::TriangleStrip,  // GX_DRAW_QUADS_2
     PrimitiveType::TriangleStrip,  // GX_DRAW_TRIANGLES
@@ -93,6 +93,8 @@ VertexManagerBase::VertexManagerBase()
 
 VertexManagerBase::~VertexManagerBase()
 {
+  event_hook_remove(&m_after_present_event);
+  event_hook_remove(&m_frame_end_event);
   if (m_cpu_vertex_buffer)
     common_free_memory_pages(m_cpu_vertex_buffer, MAXVBUFFERSIZE);
   if (m_cpu_index_buffer)
@@ -103,11 +105,14 @@ bool VertexManagerBase::BaseInitialize()
 {
   auto& video_events = GetVideoEvents();
 
-  m_frame_end_event = video_events.after_frame_event.Register(
-      [](void* user, Core::System&) { static_cast<VertexManagerBase*>(user)->OnEndFrame(); }, this);
-  m_after_present_event = video_events.after_present_event.Register(
-      [](void* user, PresentInfo& pi) {
-        static_cast<VertexManagerBase*>(user)->m_ticks_elapsed = pi.emulated_timestamp;
+  event_hook_register(
+      &m_frame_end_event, &video_events.after_frame_event,
+      [](void* user, void*) { static_cast<VertexManagerBase*>(user)->OnEndFrame(); }, this);
+  event_hook_register(
+      &m_after_present_event, &video_events.after_present_event,
+      [](void* user, void* info) {
+        static_cast<VertexManagerBase*>(user)->m_ticks_elapsed =
+            static_cast<const PresentInfo*>(info)->emulated_timestamp;
       },
       this);
   index_generator_init(&m_index_generator, g_backend_info.bSupportsPrimitiveRestart, g_Config.UseVSForLinePointExpand());
@@ -143,8 +148,8 @@ DataReader VertexManagerBase::BasePrepareForAdditionalData(OpcodeDecoder::Primit
 
   // We can't merge different kinds of primitives, so we have to flush here
   PrimitiveType new_primitive_type = g_backend_info.bSupportsPrimitiveRestart ?
-                                         primitive_from_gx_pr[primitive] :
-                                         primitive_from_gx[primitive];
+                                         primitive_from_gx_pr[u8(primitive)] :
+                                         primitive_from_gx[u8(primitive)];
   if (m_current_primitive_type != new_primitive_type) [[unlikely]]
   {
     Flush();
@@ -374,17 +379,17 @@ u32 VertexManagerBase::GetTexelBufferElementSize(TexelBufferFormat buffer_format
   return 1u << static_cast<u32>(buffer_format);
 }
 
-BitSet32 VertexManagerBase::UsedTextures() const
+u32 VertexManagerBase::UsedTextures() const
 {
-  BitSet32 usedtextures;
+  u32 usedtextures = 0;
   for (u32 i = 0; i < bpmem.genMode.numtevstages + 1u; ++i)
     if (bpmem.tevorders[i / 2].getEnable(i & 1))
-      usedtextures[bpmem.tevorders[i / 2].getTexMap(i & 1)] = true;
+      usedtextures |= COMMON_BIT(bpmem.tevorders[i / 2].getTexMap(i & 1));
 
   if (bpmem.genMode.numindstages > 0)
     for (unsigned int i = 0; i < bpmem.genMode.numtevstages + 1u; ++i)
       if (bpmem.tevind[i].IsActive() && bpmem.tevind[i].bt < bpmem.genMode.numindstages)
-        usedtextures[bpmem.tevindref.getTexMap(bpmem.tevind[i].bt)] = true;
+        usedtextures |= COMMON_BIT(bpmem.tevindref.getTexMap(bpmem.tevind[i].bt));
 
   return usedtextures;
 }
@@ -396,48 +401,39 @@ void VertexManagerBase::Flush()
 
   m_is_flushed = true;
 
-  if (m_draw_counter == 0)
-  {
-    // This is more or less the start of the Frame
-    GetVideoEvents().before_frame_event.Trigger();
-  }
-
   if (xfmem.numTexGen.numTexGens != bpmem.genMode.numtexgens ||
       xfmem.numChan.numColorChans != bpmem.genMode.numcolchans)
   {
     ERROR_LOG(VIDEO,
               "Mismatched configuration between XF and BP stages - %u/%u texgens, %u/%u colors. "
               "Skipping draw. Please report on the issue tracker.",
-              xfmem.numTexGen.numTexGens.Value(), bpmem.genMode.numtexgens.Value(),
-              xfmem.numChan.numColorChans.Value(), bpmem.genMode.numcolchans.Value());
+              xfmem.numTexGen.numTexGens, bpmem.genMode.numtexgens, xfmem.numChan.numColorChans,
+              bpmem.genMode.numcolchans);
 
     return;
   }
 
 #if defined(_DEBUG) || defined(DEBUGFAST)
   PRIM_LOG("frame%d:\n texgen=%u, numchan=%u, dualtex=%u, ztex=%u, cole=%u, alpe=%u, ze=%u",
-           g_ActiveConfig.iSaveTargetId, static_cast<unsigned>(xfmem.numTexGen.numTexGens.Value()),
-           static_cast<unsigned>(xfmem.numChan.numColorChans.Value()),
-           static_cast<unsigned>(xfmem.dualTexTrans.enabled.Value()),
-           static_cast<unsigned>(bpmem.ztex2.op.Value()),
-           static_cast<unsigned>(bpmem.blendmode.color_update.Value()),
-           static_cast<unsigned>(bpmem.blendmode.alpha_update.Value()),
-           static_cast<unsigned>(bpmem.zmode.update_enable.Value()));
+           g_ActiveConfig.iSaveTargetId, static_cast<unsigned>(xfmem.numTexGen.numTexGens),
+           static_cast<unsigned>(xfmem.numChan.numColorChans),
+           static_cast<unsigned>(xfmem.dualTexTrans.enabled), static_cast<unsigned>(bpmem.ztex2.op),
+           static_cast<unsigned>(bpmem.blendmode.color_update),
+           static_cast<unsigned>(bpmem.blendmode.alpha_update),
+           static_cast<unsigned>(bpmem.zmode.update_enable));
 
   for (u32 i = 0; i < xfmem.numChan.numColorChans; ++i)
   {
     LitChannel* ch = &xfmem.color[i];
     PRIM_LOG("colchan%u: matsrc=%u, light=%#x, ambsrc=%u, diffunc=%u, attfunc=%u", i,
-             static_cast<unsigned>(ch->matsource.Value()), ch->GetFullLightMask(),
-             static_cast<unsigned>(ch->ambsource.Value()),
-             static_cast<unsigned>(ch->diffusefunc.Value()),
-             static_cast<unsigned>(ch->attnfunc.Value()));
+             static_cast<unsigned>(ch->matsource), ch->GetFullLightMask(),
+             static_cast<unsigned>(ch->ambsource), static_cast<unsigned>(ch->diffusefunc),
+             static_cast<unsigned>(ch->attnfunc));
     ch = &xfmem.alpha[i];
     PRIM_LOG("alpchan%u: matsrc=%u, light=%#x, ambsrc=%u, diffunc=%u, attfunc=%u", i,
-             static_cast<unsigned>(ch->matsource.Value()), ch->GetFullLightMask(),
-             static_cast<unsigned>(ch->ambsource.Value()),
-             static_cast<unsigned>(ch->diffusefunc.Value()),
-             static_cast<unsigned>(ch->attnfunc.Value()));
+             static_cast<unsigned>(ch->matsource), ch->GetFullLightMask(),
+             static_cast<unsigned>(ch->ambsource), static_cast<unsigned>(ch->diffusefunc),
+             static_cast<unsigned>(ch->attnfunc));
   }
 
   for (u32 i = 0; i < xfmem.numTexGen.numTexGens; ++i)
@@ -450,22 +446,19 @@ void VertexManagerBase::Flush()
 
     PRIM_LOG("txgen%u: proj=%u, input=%u, gentype=%u, srcrow=%u, embsrc=%u, emblght=%u, "
              "postmtx=%u, postnorm=%u",
-             i, static_cast<unsigned>(tinfo.projection.Value()),
-             static_cast<unsigned>(tinfo.inputform.Value()),
-             static_cast<unsigned>(tinfo.texgentype.Value()),
-             static_cast<unsigned>(tinfo.sourcerow.Value()),
-             static_cast<unsigned>(tinfo.embosssourceshift.Value()),
-             static_cast<unsigned>(tinfo.embosslightshift.Value()),
-             static_cast<unsigned>(xfmem.postMtxInfo[i].index.Value()),
-             static_cast<unsigned>(xfmem.postMtxInfo[i].normalize.Value()));
+             i, static_cast<unsigned>(tinfo.projection), static_cast<unsigned>(tinfo.inputform),
+             static_cast<unsigned>(tinfo.texgentype), static_cast<unsigned>(tinfo.sourcerow),
+             static_cast<unsigned>(tinfo.embosssourceshift),
+             static_cast<unsigned>(tinfo.embosslightshift),
+             static_cast<unsigned>(xfmem.postMtxInfo[i].index),
+             static_cast<unsigned>(xfmem.postMtxInfo[i].normalize));
   }
 
   PRIM_LOG("pixel: tev=%u, ind=%u, texgen=%u, dstalpha=%u, alphatest=%#x",
-           static_cast<unsigned>(bpmem.genMode.numtevstages.Value()) + 1,
-           static_cast<unsigned>(bpmem.genMode.numindstages.Value()),
-           static_cast<unsigned>(bpmem.genMode.numtexgens.Value()),
-           static_cast<unsigned>(bpmem.dstalpha.enable.Value()),
-           (bpmem.alpha_test.hex >> 16) & 0xff);
+           static_cast<unsigned>(bpmem.genMode.numtevstages) + 1,
+           static_cast<unsigned>(bpmem.genMode.numindstages),
+           static_cast<unsigned>(bpmem.genMode.numtexgens),
+           static_cast<unsigned>(bpmem.dstalpha.enable), (bpmem.alpha_test.hex >> 16) & 0xff);
 #endif
 
   // Track some stats used elsewhere by the anamorphic widescreen heuristic.
@@ -512,14 +505,14 @@ void VertexManagerBase::Flush()
   // the names the bound cache entries hold, lent: they stay bound until BindTextures
   const char* texture_names[8];
   u32 num_texture_names = 0;
-  Common::SmallVector<u32, 8> texture_units;
   SamplerState samplers[8];
   if (!m_cull_all)
   {
     if (!g_ActiveConfig.bGraphicMods)
     {
-      for (const u32 i : used_textures)
+      for (u32 left = used_textures; left != 0; left &= left - 1)
       {
+        const u32 i = compat_ctz(left);
         const auto cache_entry = g_texture_cache->Load(i);
         if (!cache_entry)
           continue;
@@ -532,8 +525,9 @@ void VertexManagerBase::Flush()
     }
     else
     {
-      for (const u32 i : used_textures)
+      for (u32 left = used_textures; left != 0; left &= left - 1)
       {
+        const u32 i = compat_ctz(left);
         const auto cache_entry = g_texture_cache->Load(i);
         if (cache_entry)
         {
@@ -543,10 +537,7 @@ void VertexManagerBase::Flush()
           for (u32 n = 0; n < num_texture_names; n++)
             named = named || !strcmp(texture_names[n], cache_entry->texture_info_name);
           if (!named)
-          {
             texture_names[num_texture_names++] = cache_entry->texture_info_name;
-            texture_units.push_back(i);
-          }
 
           const float custom_tex_scale = cache_entry->GetWidth() / float(cache_entry->native_width);
           samplers[i] = TextureCacheBase::GetSamplerState(
@@ -574,7 +565,7 @@ void VertexManagerBase::Flush()
     bool skip = false;
     for (u32 i = 0; i < num_texture_names; i++)
     {
-      GraphicsModActionData::DrawStarted draw_started{texture_units, &skip};
+      GraphicsModActionData::DrawStarted draw_started{&skip};
       const GraphicsModActionList actions =
           g_graphics_mod_manager->GetDrawStartedActions(texture_names[i]);
       for (u32 a = 0; a < actions.count; a++)
@@ -614,22 +605,24 @@ void VertexManagerBase::Flush()
   {
     ERROR_LOG(VIDEO,
               "xf.numtexgens (%u) does not match bp.numtexgens (%u). Error in command stream.",
-              xfmem.numTexGen.numTexGens.Value(), bpmem.genMode.numtexgens.Value());
+              xfmem.numTexGen.numTexGens, bpmem.genMode.numtexgens);
   }
 }
 
-void VertexManagerBase::DoState(PointerWrap& p)
+void VertexManagerBase::DoState(pointer_wrap_t* p)
 {
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     // Flush old vertex data before loading state.
     Flush();
   }
 
-  p.Do(m_zslope);
-  p.DoArray(VertexLoaderManager::normal_cache);
-  p.DoArray(VertexLoaderManager::tangent_cache);
-  p.DoArray(VertexLoaderManager::binormal_cache);
+  POINTER_WRAP_DO(p, m_zslope);
+  pointer_wrap_do(p, VertexLoaderManager::normal_cache, sizeof(VertexLoaderManager::normal_cache));
+  pointer_wrap_do(p, VertexLoaderManager::tangent_cache,
+                  sizeof(VertexLoaderManager::tangent_cache));
+  pointer_wrap_do(p, VertexLoaderManager::binormal_cache,
+                  sizeof(VertexLoaderManager::binormal_cache));
 }
 
 void VertexManagerBase::CalculateZSlope(NativeVertexFormat* format)
@@ -831,7 +824,7 @@ void VertexManagerBase::UpdatePipelineObject()
 
   switch (g_ActiveConfig.iShaderCompilationMode)
   {
-  case ShaderCompilationMode::Synchronous:
+  case SHADER_COMPILATION_SYNCHRONOUS:
   {
     // Ubershaders disabled? Block and compile the specialized shader.
     m_current_pipeline_object =
@@ -840,7 +833,7 @@ void VertexManagerBase::UpdatePipelineObject()
   }
   break;
 
-  case ShaderCompilationMode::SynchronousUberShaders:
+  case SHADER_COMPILATION_SYNCHRONOUS_UBERSHADERS:
   {
     // Exclusive ubershader mode, always use ubershaders.
     m_current_pipeline_object =
@@ -849,8 +842,8 @@ void VertexManagerBase::UpdatePipelineObject()
   }
   break;
 
-  case ShaderCompilationMode::AsynchronousUberShaders:
-  case ShaderCompilationMode::AsynchronousSkipRendering:
+  case SHADER_COMPILATION_ASYNCHRONOUS_UBERSHADERS:
+  case SHADER_COMPILATION_ASYNCHRONOUS_SKIP_RENDERING:
   {
     /* no threads to build on: asking for the pipeline in the background
      * would build it on the spot, then an ubershader one besides */
@@ -877,7 +870,7 @@ void VertexManagerBase::UpdatePipelineObject()
     if (built)
       m_pipeline_config_changed = true;
 
-    if (g_ActiveConfig.iShaderCompilationMode == ShaderCompilationMode::AsynchronousUberShaders)
+    if (g_ActiveConfig.iShaderCompilationMode == SHADER_COMPILATION_ASYNCHRONOUS_UBERSHADERS)
     {
       // Specialized shaders not ready, use the ubershaders.
       m_current_pipeline_object = g_shader_cache->GetUberPipelineForUid(
@@ -1030,6 +1023,49 @@ void VertexManagerBase::OnEndFrame()
   InvalidatePipelineObject();
 }
 
+void VertexManagerBase::UploadMotionVectors(PrimitiveType primitive_type, bool gx)
+{
+  static_assert(UPSCALER_PREV_ROWS == MV_BLOCK_ROWS &&
+                    UPSCALER_PREV_SHORT_ROWS == MV_BLOCK_SHORT_ROWS,
+                "the shaders' block of the frame before's matrices is the upscaler's");
+  const VertexShaderConstants& c = Core::System::GetInstance().GetVertexShaderManager().constants;
+  const bool indices = gx && (c.components & VB_HAS_POSMTXIDX) != 0;
+  const u32 size = 16 * (1 + (indices ? MV_BLOCK_ROWS : MV_BLOCK_SHORT_ROWS));
+  float(*const block)[4] =
+      g_gfx_ops->map_motion_vectors(reinterpret_cast<struct gfx_vertex_manager*>(this), size);
+  if (!block)
+    return;
+
+  // mv_scale: half the viewport in pixels, y down
+  block[0][0] = 0.5f * std::fabs(g_framebuffer_manager->EFBToScaledXf(2.f * xfmem.viewport.wd));
+  block[0][1] = -0.5f * std::fabs(g_framebuffer_manager->EFBToScaledXf(2.f * xfmem.viewport.ht));
+  // the jitter, in clip space: a pixel is 1 / mv_scale
+  {
+    float jitter_x, jitter_y;
+    upscaler_jitter(&jitter_x, &jitter_y);
+    block[0][2] = block[0][0] != 0.0f ? jitter_x / block[0][0] : 0.0f;
+    block[0][3] = block[0][1] != 0.0f ? jitter_y / block[0][1] : 0.0f;
+  }
+
+  // mv_prev: the matrices of the frame before's draw sent alike, written in place (the
+  // ubershaders read none)
+  if (gx)
+  {
+    const u32 words[7] = {c.components,
+                          static_cast<u32>(primitive_type),
+                          index_generator_num_verts(&m_index_generator),
+                          index_generator_index_len(&m_index_generator),
+                          g_main_cp_state.matrix_index_a.PosNormalMtxIdx,
+                          bpmem.genMode.numtexgens != 0 ?
+                              static_cast<u32>(bpmem.tex.GetUnit(0).texImage3.image_base) :
+                              0u,
+                          bpmem.genMode.numtevstages};
+    upscaler_match(upscaler_signature(words, 7), &c.projection[0][0], &c.posnormalmatrix[0][0],
+                   indices ? &c.transformmatrices[0][0] : nullptr, block + 1);
+  }
+  g_gfx_ops->commit_motion_vectors(reinterpret_cast<struct gfx_vertex_manager*>(this), size);
+}
+
 void VertexManagerBase::RenderDrawCall(pixel_shader_manager_t& pixel_shader_manager,
                                        geometry_shader_manager_t& geometry_shader_manager,
                                        PrimitiveType primitive_type,
@@ -1039,6 +1075,13 @@ void VertexManagerBase::RenderDrawCall(pixel_shader_manager_t& pixel_shader_mana
   gsm_set_constants(&geometry_shader_manager, primitive_type);
   psm_set_constants(&pixel_shader_manager);
   UploadUniforms();
+  // the draw's motion vectors (a GX pipeline's specialized shaders) and jitter (the ubershaders')
+  if (current_pipeline->m_config.framebuffer_state.motion_vectors &&
+      current_pipeline->m_config.usage != AbstractPipelineUsage::Utility)
+  {
+    UploadMotionVectors(primitive_type,
+                        current_pipeline->m_config.usage == AbstractPipelineUsage::GX);
+  }
 
   g_gfx->SetPipeline(current_pipeline);
   if (m_current_draw_state_set &&
@@ -1074,3 +1117,18 @@ void VertexManagerBase::RenderDrawCall(pixel_shader_manager_t& pixel_shader_mana
     g_perf_query->DisableQuery(bpmem.zcontrol.early_ztest ? PQG_ZCOMP_ZCOMPLOC : PQG_ZCOMP);
 }
 
+/* The backend interface's view of the vertex manager (VideoCommon/GfxBackend.h) */
+extern "C" void gfx_vertex_manager_set_buffer(struct gfx_vertex_manager* self, uint8_t* base,
+                                              uint8_t* cur, uint8_t* end, uint16_t* indices)
+{
+  VertexManagerBase* const vm = reinterpret_cast<VertexManagerBase*>(self);
+  vm->m_base_buffer_pointer = base;
+  vm->m_cur_buffer_pointer = cur;
+  vm->m_end_buffer_pointer = end;
+  index_generator_start(&vm->m_index_generator, indices);
+}
+
+extern "C" void gfx_vertex_manager_invalidate_constants(void)
+{
+  VertexManagerBase::InvalidateConstants();
+}

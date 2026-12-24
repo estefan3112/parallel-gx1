@@ -40,7 +40,7 @@ public:
   void SetOutputLeftBufferAddr(u32 addr) { m_output_lbuf_addr = addr; }
   void SetOutputRightBufferAddr(u32 addr) { m_output_rbuf_addr = addr; }
   void SetARAMBaseAddr(u32 addr) { m_aram_base_addr = addr; }
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
 private:
   struct VPB;
@@ -159,7 +159,8 @@ private:
 
   // Base address where VPBs are stored linearly in RAM.
   u32 m_vpb_base_addr;
-  void FetchVPB(u16 voice_id, VPB* vpb);
+  // False when there is nothing to play; *vpb is not written then
+  bool FetchVPB(u16 voice_id, VPB* vpb);
   void StoreVPB(u16 voice_id, VPB* vpb);
 
   // Sine table transferred from MRAM. Contains sin(x) values for x in
@@ -228,7 +229,7 @@ public:
   void HandleMail(u32 mail) override;
   void Update() override;
 
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
 private:
   // Flags that alter the behavior of the UCode. See Zelda.cpp for complete

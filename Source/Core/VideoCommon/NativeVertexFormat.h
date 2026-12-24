@@ -4,9 +4,11 @@
 #pragma once
 
 #include <cstring>
+#include <type_traits>
 
 #include "Common/CommonTypes.h"
 #include "VideoCommon/CPMemory.h"
+#include "VideoCommon/GfxBackend.h"
 
 // m_components
 enum : u32
@@ -105,3 +107,12 @@ protected:
 
 /* Deletes a vertex format as the backend's own class; NULL is let be. */
 void NativeVertexFormatDelete(NativeVertexFormat* format);
+
+/* What it asks of the backend in use (VideoCommon/GfxBackend.h) */
+
+inline void NativeVertexFormatDelete(NativeVertexFormat* object)
+{
+  if (!object)
+    return;
+  g_gfx_ops->vertex_format_delete(reinterpret_cast<struct gfx_vertex_format*>(object));
+}

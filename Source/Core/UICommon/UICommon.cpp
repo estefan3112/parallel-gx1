@@ -7,6 +7,7 @@
 #include <clocale>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <locale>
 #include <memory>
 
@@ -18,18 +19,17 @@
 #include "Common/MathUtil.h"
 #include "Common/MsgHandler.h"
 
+#include "Core/Config/HostDefaults.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/ConfigLoaders/BaseConfigLoader.h"
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
-#include "Core/HW/GBAPad.h"
-#include "Core/HW/GCKeyboard.h"
-#include "Core/HW/GCPad.h"
 #include "Core/HW/ProcessorInterface.h"
 #include "Core/HW/Wiimote.h"
-#include "Core/IOS/IOS.h"
-#include "Core/IOS/STM/STM.h"
+#include "Core/IOS/IosKernel.h"
+#include "Core/IOS/STM/IosStm.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 #include "Core/WiiRoot.h"
 
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
@@ -41,94 +41,102 @@
 
 namespace UICommon
 {
-static Config::ConfigChangedCallbackID s_config_changed_callback_id;
-static Common::HookableEvent<> s_flush_unsaved_data_event_hook;
+static size_t s_config_changed_callback_id = COMMON_CONFIG_NO_CALLBACK;
 
-static void CreateDumpPath(std::string path)
+static void SetUserPath(const config_string_t* setting, unsigned int path)
 {
-  if (!path.empty())
-    common_file_set_user_path(D_DUMP_IDX, path.c_str());
+  config_read_string(
+      setting,
+      [](void* user, const char* value) {
+        common_file_set_user_path(*static_cast<const unsigned int*>(user), value);
+      },
+      &path);
+}
+
+// The same, but an empty setting leaves the path as it is
+static void SetUserPathIfGiven(const config_string_t* setting, unsigned int path)
+{
+  config_read_string(
+      setting,
+      [](void* user, const char* value) {
+        if (*value)
+          common_file_set_user_path(*static_cast<const unsigned int*>(user), value);
+      },
+      &path);
+}
+
+static void InitCustomPaths()
+{
+  SetUserPath(&MAIN_FS_PATH, D_WIIROOT_IDX);
+
+  SetUserPathIfGiven(&MAIN_LOAD_PATH, D_LOAD_IDX);
+  common_file_create_full_path(common_file_user_path(D_HIRESTEXTURES_IDX));
+  common_file_create_full_path(common_file_user_path(D_GRAPHICSMOD_IDX));
+  common_file_create_full_path(common_file_user_path(D_DYNAMICINPUT_IDX));
+
+  SetUserPathIfGiven(&MAIN_DUMP_PATH, D_DUMP_IDX);
   common_file_create_full_path(common_file_user_path(D_DUMPAUDIO_IDX));
   common_file_create_full_path(common_file_user_path(D_DUMPDSP_IDX));
   common_file_create_full_path(common_file_user_path(D_DUMPSSL_IDX));
   common_file_create_full_path(common_file_user_path(D_DUMPOBJECTS_IDX));
   common_file_create_full_path(common_file_user_path(D_DUMPTEXTURES_IDX));
-}
 
-static void CreateLoadPath(std::string path)
-{
-  if (!path.empty())
-    common_file_set_user_path(D_LOAD_IDX, path.c_str());
-  common_file_create_full_path(common_file_user_path(D_HIRESTEXTURES_IDX));
-  common_file_create_full_path(common_file_user_path(D_GRAPHICSMOD_IDX));
-  common_file_create_full_path(common_file_user_path(D_DYNAMICINPUT_IDX));
-}
+  SetUserPathIfGiven(&MAIN_WFS_PATH, D_WFSROOT_IDX);
 
-static void CreateWFSPath(const std::string& path)
-{
-  if (!path.empty())
-    common_file_set_user_path(D_WFSROOT_IDX, (path + '/').c_str());
-}
-
-static void InitCustomPaths()
-{
-  common_file_set_user_path(D_WIIROOT_IDX, Config::Get(Config::MAIN_FS_PATH).c_str());
-  CreateLoadPath(Config::Get(Config::MAIN_LOAD_PATH));
-  CreateDumpPath(Config::Get(Config::MAIN_DUMP_PATH));
-  CreateWFSPath(Config::Get(Config::MAIN_WFS_PATH));
-  common_file_set_user_path(F_WIISDCARDIMAGE_IDX,
-                            Config::Get(Config::MAIN_WII_SD_CARD_IMAGE_PATH).c_str());
-  common_file_set_user_path(D_WIISDCARDSYNCFOLDER_IDX,
-                            Config::Get(Config::MAIN_WII_SD_CARD_SYNC_FOLDER_PATH).c_str());
+  SetUserPath(&MAIN_WII_SD_CARD_IMAGE_PATH, F_WIISDCARDIMAGE_IDX);
+  SetUserPath(&MAIN_WII_SD_CARD_SYNC_FOLDER_PATH, D_WIISDCARDSYNCFOLDER_IDX);
   common_file_create_full_path(common_file_user_path(D_WIISDCARDSYNCFOLDER_IDX));
 #ifdef HAS_LIBMGBA
-  common_file_set_user_path(F_GBABIOS_IDX, Config::Get(Config::MAIN_GBA_BIOS_PATH).c_str());
-  common_file_set_user_path(D_GBASAVES_IDX, Config::Get(Config::MAIN_GBA_SAVES_PATH).c_str());
+  SetUserPath(&MAIN_GBA_BIOS_PATH, F_GBABIOS_IDX);
+  SetUserPath(&MAIN_GBA_SAVES_PATH, D_GBASAVES_IDX);
   common_file_create_full_path(common_file_user_path(D_GBASAVES_IDX));
 #endif
 }
 
 static void RefreshConfig()
 {
-  common_set_enable_alert(Config::Get(Config::MAIN_USE_PANIC_HANDLERS));
-  common_set_abort_on_panic_alert(Config::Get(Config::MAIN_ABORT_ON_PANIC_ALERT));
+  common_set_enable_alert(config_get_bool(&MAIN_USE_PANIC_HANDLERS));
+  common_set_abort_on_panic_alert(config_get_bool(&MAIN_ABORT_ON_PANIC_ALERT));
 }
 
 void Init()
 {
-  Core::RestoreWiiSettings(Core::RestoreReason::CrashRecovery);
+  config_set_host_defaults();
+  wii_root_restore_settings(true);
 
-  Config::Init();
-  s_config_changed_callback_id = Config::AddConfigChangedCallback(
+  common_config_init();
+  s_config_changed_callback_id = common_config_add_callback(
       [](void*) {
         InitCustomPaths();
         RefreshConfig();
       },
       nullptr);
-  Config::AddLayer(ConfigLoaders::GenerateBaseConfigLoader());
-  SConfig::Init();
+  common_config_add_layer(base_config_loader_new());
+  core_system_set_is_wii(false);
+  core_system_set_is_triforce(false);
+  core_config_init();
   g_Config.Init();
-  Common::Log::LogManager::Init();
-  VideoBackendBase::ActivateBackend(Config::Get(Config::MAIN_GFX_BACKEND));
+  common_log_manager_init();
+  VideoBackendBase::ActivateBackend();
 
   RefreshConfig();
 }
 
 void Shutdown()
 {
-  Config::RemoveConfigChangedCallback(s_config_changed_callback_id);
+  common_config_remove_callback(s_config_changed_callback_id);
 
-  GCAdapter::Shutdown();
+  gc_adapter_shutdown();
   WiimoteReal::Shutdown();
-  Common::Log::LogManager::Shutdown();
+  common_log_manager_shutdown();
   g_Config.Shutdown();
-  SConfig::Shutdown();
-  Config::Shutdown();
+  core_config_shutdown();
+  common_config_shutdown();
 }
 
 void ShutdownControllers()
 {
-  g_controller_interface.Shutdown();
+  ciface_shutdown();
 }
 
 void CreateDirectories()
@@ -174,15 +182,11 @@ void SetUserDirectory(std::string custom_path)
 bool TriggerSTMPowerEvent()
 {
   const auto ios = Core::System::GetInstance().GetIOS();
-  if (!ios)
-    return false;
-
-  const auto stm = ios->GetDeviceByName("/dev/stm/eventhook");
-  if (!stm || !static_cast<IOS::HLE::STMEventHookDevice*>(stm)->HasHookInstalled())
+  if (!ios || !ios_stm_has_hook(ios))
     return false;
 
   Core::DisplayMessage("Shutting down");
-  pi_power_button_tap(&ios->GetSystem().GetProcessorInterface());
+  pi_power_button_tap(&ios->system->GetProcessorInterface());
 
   return true;
 }
@@ -197,7 +201,7 @@ std::string FormatSize(u64 bytes, int decimals)
   // div 10 to get largest named unit less than size
   // 10 == log2(1024) (number of B in a KiB, KiB in a MiB, etc)
   // Max value is 63 / 10 = 6
-  const int unit = MathUtil::IntLog2(std::max<u64>(bytes, 1)) / 10;
+  const int unit = common_int_log2(std::max<u64>(bytes, 1)) / 10;
 
   // Don't need exact values, only 5 most significant digits
   const double unit_size = std::pow(2, unit * 10);

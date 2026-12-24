@@ -10,7 +10,6 @@
 #include "Common/CPUDetect.h"
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
-#include "Common/SmallVector.h"
 #include "Common/x64Emitter.h"
 #include "Core/Config/SessionSettings.h"
 #include "Core/PowerPC/Jit64/RegCache/JitRegCache.h"
@@ -116,11 +115,12 @@ x64_fixup_branch_t Jit64::HandleNaNs(UGeckoInstruction inst, X64Reg xmm, X64Reg 
     common_x64_set_jump_target(&m_code.emit, handle_nan);
 
     // If any inputs are NaNs, pick the first NaN of them
-    Common::SmallVector<x64_fixup_branch_t, 3> fixups;
+    x64_fixup_branch_t fixups[3];
+    u32 num_fixups = 0;
     const auto check_input = [&](const x64_oparg_t& Rx) {
       common_x64_movddup(&m_code.emit, xmm, Rx);
       common_x64_ucomisd(&m_code.emit, xmm, common_x64_r(xmm));
-      fixups.push_back(common_x64_j_cc(&m_code.emit, CC_P, X64_JUMP_SHORT));
+      fixups[num_fixups++] = common_x64_j_cc(&m_code.emit, CC_P, X64_JUMP_SHORT);
     };
     if (Ra)
       check_input(*Ra);
@@ -133,8 +133,8 @@ x64_fixup_branch_t Jit64::HandleNaNs(UGeckoInstruction inst, X64Reg xmm, X64Reg 
     common_x64_xorpd(&m_code.emit, xmm, common_x64_r(xmm));
 
     // Turn SNaNs into QNaNs (or finish writing the PPC default NaN)
-    for (x64_fixup_branch_t fixup : fixups)
-      common_x64_set_jump_target(&m_code.emit, fixup);
+    for (u32 i = 0; i < num_fixups; i++)
+      common_x64_set_jump_target(&m_code.emit, fixups[i]);
     common_x64_orpd(&m_code.emit, xmm, MConst(psGeneratedQNaN));
 
     x64_fixup_branch_t done = common_x64_j(&m_code.emit, X64_JUMP_NEAR);
@@ -238,8 +238,8 @@ void Jit64::fp_arith(UGeckoInstruction inst)
   bool single = inst.OPCD == 4 || inst.OPCD == 59;
   // If both the inputs are known to have identical top and bottom halves, we can skip the MOVDDUP
   // at the end by using packed arithmetic instead.
-  bool packed = inst.OPCD == 4 ||
-                (inst.OPCD == 59 && js.op->fprIsDuplicated[a] && js.op->fprIsDuplicated[arg2]);
+  bool packed = inst.OPCD == 4 || (inst.OPCD == 59 && (js.op->fprIsDuplicated & COMMON_BIT(a)) &&
+                                   (js.op->fprIsDuplicated & COMMON_BIT(arg2)));
   // Packed divides are slower than scalar divides on basically all x86, so this optimization isn't
   // worth it in that case.
   // Atoms (and a few really old CPUs) are also slower on packed operations than scalar ones.
@@ -267,7 +267,7 @@ void Jit64::fp_arith(UGeckoInstruction inst)
     break;
   case 25:
     reversible = true;
-    round_rhs = single && !js.op->fprIsSingle[c];
+    round_rhs = single && !(js.op->fprIsSingle & COMMON_BIT(c));
     preserve_inputs = m_accurate_nans;
     op = sseMUL;
     break;
@@ -360,7 +360,7 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
 
   // We would like to emulate FMA instructions accurately without rounding error if possible, but
   // unfortunately, emulating FMA in software is just too slow on CPUs that are too old to have FMA
-  // instructions, so we have the Config::SESSION_USE_FMA setting to determine whether we should
+  // instructions, so we have the SESSION_USE_FMA setting to determine whether we should
   // emulate FMA instructions accurately or by a performing a multiply followed by a separate add.
   //
   // Why have a setting instead of just checking cpu_info.bFMA, you might wonder? Because for
@@ -371,7 +371,7 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
   // There is one circumstance where the software FMA path does get used: when an input recording
   // is created on a CPU that has FMA instructions and then gets played back on a CPU that doesn't.
   // (Or if the user just really wants to override the setting and knows how to do so.)
-  const bool use_fma = Config::Get(Config::SESSION_USE_FMA);
+  const bool use_fma = config_get_bool(&SESSION_USE_FMA);
   const bool software_fma = use_fma && !cpu_info.bFMA;
 
   const int a = inst.FA;
@@ -384,13 +384,14 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
   const bool madds0 = inst.SUBOP5 == 14;
   const bool madds1 = inst.SUBOP5 == 15;
   const bool single = inst.OPCD == 4 || inst.OPCD == 59;
-  const bool round_input = single && !js.op->fprIsSingle[c];
+  const bool round_input = single && !(js.op->fprIsSingle & COMMON_BIT(c));
 
   const bool error_free_transformation = single && m_accurate_fmadds;
   const bool packed =
       inst.OPCD == 4 ||
       (!cpu_info.bAtom && !software_fma && !error_free_transformation && single &&
-       js.op->fprIsDuplicated[a] && js.op->fprIsDuplicated[b] && js.op->fprIsDuplicated[c]);
+       (js.op->fprIsDuplicated & COMMON_BIT(a)) && (js.op->fprIsDuplicated & COMMON_BIT(b)) &&
+       (js.op->fprIsDuplicated & COMMON_BIT(c)));
 
   const bool want_rc_rounded =
       (error_free_transformation || (software_fma && packed)) && round_input;
@@ -412,7 +413,7 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
   X64Reg Rc_duplicated = XMM2;
   X64Reg Rc_rounded = XMM3;
 
-  BitSet32 scratch_registers{XMM0 + 16, XMM1 + 16};
+  u32 scratch_registers = COMMON_BIT(XMM0 + 16) | COMMON_BIT(XMM1 + 16);
 
   RCX64Reg xmm2_guard;
   RCX64Reg xmm3_guard;
@@ -421,14 +422,14 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
     xmm2_guard = fpr.Scratch(XMM2);
     xmm3_guard = fpr.Scratch(XMM3);
     RegCache::Realize(xmm2_guard, xmm3_guard);
-    scratch_registers[XMM2 + 16] = true;
-    scratch_registers[XMM3 + 16] = true;
+    scratch_registers |= COMMON_BIT(XMM2 + 16);
+    scratch_registers |= COMMON_BIT(XMM3 + 16);
   }
   else if (software_fma)
   {
     xmm2_guard = fpr.Scratch(XMM2);
     RegCache::Realize(xmm2_guard);
-    scratch_registers[XMM2 + 16] = true;
+    scratch_registers |= COMMON_BIT(XMM2 + 16);
   }
 
   RCOpArg Ra;
@@ -450,7 +451,7 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
       result_xmm_guard = fpr.Scratch();
       RegCache::Realize(Ra, Rb, Rc, Rd, result_xmm_guard);
       result_xmm = X64Reg(result_xmm_guard);
-      scratch_registers[result_xmm + 16] = true;
+      scratch_registers |= COMMON_BIT(result_xmm + 16);
     }
     else
     {
@@ -480,11 +481,11 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
     Rc_duplicated_guard = fpr.Scratch();
     RegCache::Realize(Rc_duplicated_guard);
     Rc_duplicated = Rc_duplicated_guard;
-    scratch_registers[Rc_duplicated + 16] = true;
+    scratch_registers |= COMMON_BIT(Rc_duplicated + 16);
   }
 
-  const auto registers_to_save = [&](BitSet32 scratch_registers_to_save) {
-    const BitSet32 scratch_registers_not_to_save = scratch_registers & ~scratch_registers_to_save;
+  const auto registers_to_save = [&](u32 scratch_registers_to_save) {
+    const u32 scratch_registers_not_to_save = scratch_registers & ~scratch_registers_to_save;
     return CallerSavedRegistersInUse(scratch_registers_to_save) & ~scratch_registers_not_to_save;
   };
 
@@ -555,17 +556,17 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
       if (subtract)
         common_x64_xorps(&m_code.emit, XMM2, MConst(psSignBits));
 
-      BitSet32 scratch_registers_to_save{};
+      u32 scratch_registers_to_save = 0;
       if (packed && i == 0)
-        scratch_registers_to_save[result_xmm + 16] = true;
+        scratch_registers_to_save |= COMMON_BIT(result_xmm + 16);
       if (want_rc_rounded && (error_free_transformation || i == 1))
-        scratch_registers_to_save[Rc_rounded + 16] = true;
+        scratch_registers_to_save |= COMMON_BIT(Rc_rounded + 16);
 
-      const BitSet32 registers_in_use = registers_to_save(scratch_registers_to_save);
-      common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registers_in_use.m_val, 0, 0);
+      const u32 registers_in_use = registers_to_save(scratch_registers_to_save);
+      common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registers_in_use, 0, 0);
       common_x64_abi_call_function(
           &m_code.emit, (const void*)(static_cast<double (*)(double, double, double)>(&std::fma)));
-      common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registers_in_use.m_val, 0, 0);
+      common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registers_in_use, 0, 0);
     }
 
     if (packed)
@@ -685,16 +686,16 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
     }
 
     X64Reg Rc_rounded_duplicated = Rc.GetSimpleReg();
-    BitSet32 scratch_registers_to_save = {XMM1 + 16, XMM2 + 16};
+    u32 scratch_registers_to_save = COMMON_BIT(XMM1 + 16) | COMMON_BIT(XMM2 + 16);
     if (want_rc_rounded)
     {
       Rc_rounded_duplicated = Rc_rounded;
-      scratch_registers_to_save[Rc_rounded] = true;
+      scratch_registers_to_save |= COMMON_BIT(Rc_rounded);
     }
     else if (want_rc_duplicated)
     {
       Rc_rounded_duplicated = Rc_duplicated;
-      scratch_registers_to_save[want_rc_duplicated] = true;
+      scratch_registers_to_save |= COMMON_BIT(want_rc_duplicated);
     }
 
     // We've calculated s := a + b, with a = Ra * Rc_rounded_duplicated, b = subtract ? -Rb : Rb
@@ -713,10 +714,9 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
       // da := a - a'
       if (software_fma)
       {
-        scratch_registers_to_save[XMM0 + 16] = true;
-        const BitSet32 registers_in_use_1 = registers_to_save(scratch_registers_to_save);
-        common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registers_in_use_1.m_val, 0,
-                                                       0);
+        scratch_registers_to_save |= COMMON_BIT(XMM0 + 16);
+        const u32 registers_in_use_1 = registers_to_save(scratch_registers_to_save);
+        common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registers_in_use_1, 0, 0);
 
         avx_op(0x00, sseXOR, XMM2, common_x64_r(XMM0), MConst(psSignBits));
         common_x64_movapd_rm(&m_code.emit, XMM0, common_x64_r(Rc_rounded_duplicated));
@@ -733,13 +733,12 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
         else
           common_x64_movapd_rm(&m_code.emit, XMM3, common_x64_r(XMM0));
 
-        common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registers_in_use_1.m_val, 0, 0);
+        common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registers_in_use_1, 0, 0);
 
-        scratch_registers_to_save[XMM0 + 16] = false;
-        scratch_registers_to_save[XMM3 + 16] = true;
-        const BitSet32 registers_in_use_2 = registers_to_save(scratch_registers_to_save);
-        common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registers_in_use_2.m_val, 0,
-                                                       0);
+        scratch_registers_to_save &= ~COMMON_BIT(XMM0 + 16);
+        scratch_registers_to_save |= COMMON_BIT(XMM3 + 16);
+        const u32 registers_in_use_2 = registers_to_save(scratch_registers_to_save);
+        common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registers_in_use_2, 0, 0);
 
         common_x64_movhlps(&m_code.emit, XMM2, XMM0);
         common_x64_xorps(&m_code.emit, XMM2, MConst(psSignBits));
@@ -750,7 +749,7 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
             &m_code.emit,
             (const void*)(static_cast<double (*)(double, double, double)>(&std::fma)));
 
-        common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registers_in_use_2.m_val, 0, 0);
+        common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registers_in_use_2, 0, 0);
 
         common_x64_unpcklpd(&m_code.emit, XMM0, common_x64_r(XMM3));
       }
@@ -787,8 +786,8 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
       // da := a - a'
       if (software_fma)
       {
-        const BitSet32 registers_in_use = registers_to_save(scratch_registers_to_save);
-        common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registers_in_use.m_val, 0, 0);
+        const u32 registers_in_use = registers_to_save(scratch_registers_to_save);
+        common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registers_in_use, 0, 0);
 
         avx_op(0x00, sseXOR, XMM2, common_x64_r(XMM0), MConst(psSignBits));
         common_x64_movapd_rm(&m_code.emit, XMM0, common_x64_r(Rc_rounded_duplicated));
@@ -798,7 +797,7 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
             &m_code.emit,
             (const void*)(static_cast<double (*)(double, double, double)>(&std::fma)));
 
-        common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registers_in_use.m_val, 0, 0);
+        common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registers_in_use, 0, 0);
       }
       else if (use_fma)
       {
@@ -1172,7 +1171,7 @@ void Jit64::frspx(UGeckoInstruction inst)
   FALLBACK_IF(jo.fp_exceptions);
   int b = inst.FB;
   int d = inst.FD;
-  bool packed = js.op->fprIsDuplicated[b] && !cpu_info.bAtom;
+  bool packed = (js.op->fprIsDuplicated & COMMON_BIT(b)) && !cpu_info.bAtom;
 
   RCOpArg Rb = fpr.Bind(b, RCMode::Read);
   RCX64Reg Rd = fpr.Bind(d, RCMode::Write);

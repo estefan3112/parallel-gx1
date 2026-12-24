@@ -5,16 +5,17 @@
 
 #include <cstring>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Core/HW/GCKeyboard.h"
 #include "InputCommon/KeyboardStatus.h"
 
 namespace SerialInterface
 {
 // --- GameCube keyboard ---
-CSIDevice_Keyboard::CSIDevice_Keyboard(Core::System& system, SIDevices device, int device_number)
+CSIDevice_Keyboard::CSIDevice_Keyboard(Core::System& system, si_device_kind_t device,
+                                       int device_number)
     : ISIDevice(system, SIDeviceClass::Keyboard, device, device_number)
 {
 }
@@ -62,7 +63,7 @@ int CSIDevice_Keyboard::RunBuffer(u8* buffer, int request_length)
 
 KeyboardStatus CSIDevice_Keyboard::GetKeyboardStatus() const
 {
-  return Keyboard::GetStatus(m_device_number);
+  return keyboard_get_status(m_device_number);
 }
 
 DataResponse CSIDevice_Keyboard::GetData(u32& hi, u32& low)
@@ -93,9 +94,9 @@ void CSIDevice_Keyboard::SendCommand(u32 command, u8 poll)
   }
 }
 
-void CSIDevice_Keyboard::DoState(PointerWrap& p)
+void CSIDevice_Keyboard::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_counter);
+  POINTER_WRAP_DO(p, m_counter);
 }
 
 // Records the keys whose mask bit is set in "field", up to MAX_KEYS_HELD keys in total.

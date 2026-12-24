@@ -149,7 +149,7 @@ void ApplyCodes(const ARCode* codes, size_t count)
   size_t num_ops = 0;
   size_t i;
 
-  if (!Config::AreCheatsEnabled())
+  if (!config_get_bool(&MAIN_ENABLE_CHEATS))
     return;
   s_disable_logging = false;
   FreeActiveCodes();
@@ -192,7 +192,7 @@ void ApplyCodes(const ARCode* codes, size_t count)
 
 size_t CountEnabledCodes()
 {
-  if (!Config::AreCheatsEnabled())
+  if (!config_get_bool(&MAIN_ENABLE_CHEATS))
     return 0;
   return s_num_active_codes;
 }
@@ -434,8 +434,8 @@ static void LoadSection(const ini_data* ini, ARCodeList* list)
   CodeFree(&current_code);
   std::free(encrypted_lines.text);
 
-  ReadEnabledAndDisabled(ini, "ActionReplay", list->codes, list->count, sizeof(ARCode),
-                         offsetof(ARCode, name), offsetof(ARCode, enabled));
+  cheat_codes_read_enabled(ini, "ActionReplay", list->codes, list->count, sizeof(ARCode),
+                           offsetof(ARCode, name), offsetof(ARCode, enabled));
 }
 
 void LoadCodes(const ini_data* global_ini, const ini_data* local_ini,
@@ -453,11 +453,10 @@ static void LogInfo(const char* format, ...)
   if (s_disable_logging)
     return;
 
-  if constexpr (Common::Log::MAX_EFFECTIVE_LOGLEVEL < Common::Log::LogLevel::LINFO)
+  if constexpr (COMMON_LOG_MAX_EFFECTIVE_LEVEL < COMMON_LOG_LINFO)
     return;
 
-  const auto* const log = Common::Log::LogManager::GetInstance();
-  if (!log || !log->IsEnabled(Common::Log::LogType::ACTIONREPLAY, Common::Log::LogLevel::LINFO))
+  if (!common_log_is_enabled(COMMON_LOG_ACTIONREPLAY, COMMON_LOG_LINFO))
     return;
 
   char message[256];
@@ -1091,12 +1090,9 @@ static bool RunCodeLocked(const ActiveCode& arcode)
 
 void RunAllActive()
 {
-  if (!Config::AreCheatsEnabled())
+  if (!config_get_bool(&MAIN_ENABLE_CHEATS))
     return;
 
-  // If the mutex is idle then acquiring it should be cheap, fast mutexes
-  // are only atomic ops unless contested. It should be rare for this to
-  // be contested.
   // A code that fails is dropped; those after it keep their order.
   {
     u32 kept = 0;

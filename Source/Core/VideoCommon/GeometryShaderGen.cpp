@@ -7,19 +7,19 @@
 #include <utility>
 
 #include "Common/CommonTypes.h"
-#include "Common/EnumMap.h"
 #include "VideoCommon/DriverDetails.h"
 #include "VideoCommon/LightingShaderGen.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
 #include "VideoCommon/XFMemory.h"
 
-constexpr Common::EnumMap<u32, PrimitiveType::TriangleStrip> vertex_in_map{1u, 2u, 3u, 3u};
-constexpr Common::EnumMap<u32, PrimitiveType::TriangleStrip> vertex_out_map{4u, 4u, 4u, 3u};
+// By PrimitiveType
+constexpr u32 vertex_in_map[4] = {1, 2, 3, 3};
+constexpr u32 vertex_out_map[4] = {4, 4, 4, 3};
 
 bool geometry_shader_uid_data::IsPassthrough() const
 {
-  const bool stereo = g_ActiveConfig.stereo_mode != StereoMode::Off;
+  const bool stereo = g_ActiveConfig.stereo_mode != STEREO_MODE_OFF;
   const bool wireframe = g_ActiveConfig.bWireFrame;
   return primitive_type >= static_cast<u32>(PrimitiveType::Triangles) && !stereo && !wireframe;
 }
@@ -140,8 +140,8 @@ bool BuildGeometryShader(struct shader_build* sb, const void* arg)
   const bool wireframe = host_config.wireframe;
   const bool stereo = host_config.stereo;
   const auto primitive_type = static_cast<PrimitiveType>(uid_data->primitive_type);
-  const u32 vertex_in = vertex_in_map[primitive_type];
-  u32 vertex_out = vertex_out_map[primitive_type];
+  const u32 vertex_in = vertex_in_map[u32(primitive_type)];
+  u32 vertex_out = vertex_out_map[u32(primitive_type)];
   static const unsigned prims[4] = {RSLC_B_PRIM_POINTS, RSLC_B_PRIM_LINES,
                                     RSLC_B_PRIM_TRIANGLES, RSLC_B_PRIM_TRIANGLES};
   struct vs_output_layout plain, in_l, out_l;

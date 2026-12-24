@@ -6,6 +6,7 @@
 #include <cstddef>
 
 #include "Common/CommonTypes.h"
+#include "VideoCommon/GfxBackend.h"
 
 enum class ShaderStage
 {
@@ -33,3 +34,17 @@ protected:
 
 /* Deletes a shader as the backend's own class; NULL is let be. */
 void AbstractShaderDelete(AbstractShader* shader);
+
+/* What it asks of the backend in use (VideoCommon/GfxBackend.h) */
+
+inline void AbstractShaderDelete(AbstractShader* object)
+{
+  if (!object)
+    return;
+  g_gfx_ops->shader_delete(reinterpret_cast<struct gfx_shader*>(object));
+}
+
+inline const u8* AbstractShader::GetBinary(size_t* size) const
+{
+  return g_gfx_ops->shader_get_binary(reinterpret_cast<const struct gfx_shader*>(this), size);
+}

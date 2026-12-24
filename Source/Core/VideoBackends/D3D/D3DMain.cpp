@@ -27,7 +27,7 @@
 
 namespace DX11
 {
-std::string VideoBackend::GetConfigName() const
+const char* VideoBackend::GetConfigName() const
 {
   return CONFIG_NAME;
 }
@@ -84,6 +84,7 @@ void VideoBackend::FillBackendInfo()
   g_backend_info.bSupportsPartialMultisampleResolve = true;
   g_backend_info.bSupportsDynamicVertexLoader = false;
   g_backend_info.bSupportsHDROutput = true;
+  g_backend_info.bUsesDXIL = false;
 
   // The frontend picks the adapter and hands over its device: until then,
   // the counts every D3D11 device has, narrowed to the device's own after.

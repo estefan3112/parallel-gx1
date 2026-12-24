@@ -52,7 +52,7 @@ protected:
 
 public:
   // Constructor
-  CSIDevice_GCController(Core::System& system, SIDevices device, int device_number);
+  CSIDevice_GCController(Core::System& system, si_device_kind_t device, int device_number);
 
   // Run the SI Buffer
   int RunBuffer(u8* buffer, int request_length);
@@ -63,7 +63,7 @@ public:
   void SendCommand(u32 command, u8 poll);
 
   // Savestate support
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   // These two branch to the adapter's and the dance mat's own
   GCPadStatus GetPadStatus();
@@ -73,11 +73,11 @@ public:
   // Send and Receive pad input from network
 
   // Direct rumble to the right GC Controller
-  static void Rumble(int pad_num, ControlState strength, SIDevices device);
+  static void Rumble(int pad_num, ControlState strength, si_device_kind_t device);
 
 protected:
   // For the controllers built on this one
-  CSIDevice_GCController(Core::System& system, SIDeviceClass device_class, SIDevices device,
+  CSIDevice_GCController(Core::System& system, SIDeviceClass device_class, si_device_kind_t device,
                          int device_number);
 
   GCPadStatus GetPadStatusDefault();
@@ -90,7 +90,7 @@ protected:
 class CSIDevice_TaruKonga final : public CSIDevice_GCController
 {
 public:
-  CSIDevice_TaruKonga(Core::System& system, SIDevices device, int device_number);
+  CSIDevice_TaruKonga(Core::System& system, si_device_kind_t device, int device_number);
 
   DataResponse GetData(u32& hi, u32& low);
 

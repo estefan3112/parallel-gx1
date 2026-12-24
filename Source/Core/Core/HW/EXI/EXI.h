@@ -1,98 +1,62 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_EXI_EXI_H
+#define CORE_HW_EXI_EXI_H
 
-#include <initializer_list>
-#include <stddef.h>
+#include <boolean.h>
+#include <retro_common_api.h>
 
 #include "Common/CommonTypes.h"
 #include "Core/CoreTiming.h"
+#include "Core/HW/EXI/EXI_Channel.h"
+#include "Core/HW/EXI/EXI_Device.h"
+#include "Core/HW/EXI/EXI_Types.h"
+#include "Core/HW/Sram.h"
+#include "Core/SystemC.h"
 
-class PointerWrap;
-typedef struct sram sram_t;
+RETRO_BEGIN_DECLS
 
-namespace Core
-{
-class System;
-}
-typedef struct ct_event_type ct_event_type_t;
-typedef struct mmio_mapping mmio_mapping_t;
+struct mmio_mapping;
+struct pointer_wrap;
 
-namespace ExpansionInterface
-{
-class CEXIChannel;
-class IEXIDevice;
-enum class EXIDeviceType : int;
-
-enum
-{
-  MAX_EXI_CHANNELS = 3
-};
-
-enum class Slot : int
-{
-  A,
-  B,
-  SP1,
-  SP2,
-};
-// Note: using auto here results in a false warning on GCC
-// See https://gcc.gnu.org/bugzilla/show_bug.cgi?id=80351
-constexpr std::initializer_list<Slot> SLOTS = {Slot::A, Slot::B, Slot::SP1, Slot::SP2};
-constexpr auto MAX_SLOT = Slot::SP2;
-constexpr std::initializer_list<Slot> MEMCARD_SLOTS = {Slot::A, Slot::B};
-constexpr auto MAX_MEMCARD_SLOT = Slot::B;
-constexpr bool IsMemcardSlot(Slot slot)
-{
-  return slot == Slot::A || slot == Slot::B;
-}
-
-u8 SlotToEXIChannel(Slot slot);
-u8 SlotToEXIDevice(Slot slot);
-
-// The slot's name, as messages print it.
-constexpr const char* SlotName(Slot slot)
-{
-  constexpr const char* names[] = {"Slot A", "Slot B", "Serial Port 1", "Serial Port 2"};
-  return static_cast<unsigned>(slot) < 4 ? names[static_cast<unsigned>(slot)] : "Invalid";
-}
-}  // namespace ExpansionInterface
+#define EXI_MAX_CHANNELS 3
 
 /* The expansion interface: its three channels, the devices on them made and changed, and their
- * interrupts. A plain struct and functions on it, as everything here is to be; the channels and
- * devices stay C++ (EXI_Channel.h, EXI_Device.h). */
+ * interrupts. A plain struct and functions on it, as everything here is to be. */
 typedef struct exi
 {
-  Core::System* system;
+   core_system_t *system;
 
-  ct_event_type_t* event_type_change_device;
-  ct_event_type_t* event_type_update_interrupts;
+   ct_event_type_t *event_type_change_device;
+   ct_event_type_t *event_type_update_interrupts;
 
-  ExpansionInterface::CEXIChannel* channels[ExpansionInterface::MAX_EXI_CHANNELS]; /* owned */
+   exi_channel_t channels[EXI_MAX_CHANNELS];
 
-  bool using_overridden_sram;
+   bool using_overridden_sram;
 } exi_t;
 
-/* Made with the system; gone with it, the channels too */
-void exi_construct(exi_t* exi, Core::System* system);
-void exi_destroy(exi_t* exi);
+/* Made with the system; gone with it, the devices too */
+void exi_construct(exi_t *exi, core_system_t *system);
+void exi_destroy(exi_t *exi);
 
-void exi_init(exi_t* exi, const sram_t* override_sram);
-void exi_shutdown(exi_t* exi);
-void exi_do_state(exi_t* exi, PointerWrap& p);
-void exi_register_mmio(exi_t* exi, mmio_mapping_t* mmio, u32 base);
+void exi_init(exi_t *exi, const sram_t *override_sram);
+void exi_shutdown(exi_t *exi);
+void exi_do_state(exi_t *exi, struct pointer_wrap *p);
+void exi_register_mmio(exi_t *exi, struct mmio_mapping *mmio, u32 base);
 
-void exi_update_interrupts(exi_t* exi);
-void exi_schedule_update_interrupts(exi_t* exi, ct_from_t from, int cycles_late);
+void exi_update_interrupts(exi_t *exi);
+void exi_schedule_update_interrupts(exi_t *exi, ct_from_t from, int cycles_late);
 
-/* No device seen on the channel for a second, then @device_type */
-void exi_change_device(exi_t* exi, u8 channel, u8 device_num,
-                       ExpansionInterface::EXIDeviceType device_type, ct_from_t from_thread);
+/* No device seen on the channel for a second, then one of type */
+void exi_change_device(exi_t *exi, u8 channel, u8 device_num, exi_device_type_t type,
+      ct_from_t from);
 
-static inline ExpansionInterface::CEXIChannel* exi_channel(const exi_t* exi, u32 index)
-{
-  return index < ExpansionInterface::MAX_EXI_CHANNELS ? exi->channels[index] : NULL;
-}
+/* What is in a slot; NULL while the emulated machine is off */
+exi_device_t *exi_slot_device(const exi_t *exi, exi_slot_t slot);
+/* The device in the slot is done with a transfer it delayed the completion of */
+void exi_send_transfer_complete(exi_t *exi, exi_slot_t slot);
 
-ExpansionInterface::IEXIDevice* exi_device(const exi_t* exi, ExpansionInterface::Slot slot);
+RETRO_END_DECLS
+
+#endif

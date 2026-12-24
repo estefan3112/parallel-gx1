@@ -3,10 +3,10 @@
 
 #include "Core/HW/SI/SI_DeviceGCController.h"
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/GCPad.h"
@@ -22,14 +22,14 @@
 namespace SerialInterface
 {
 // --- standard GameCube controller ---
-CSIDevice_GCController::CSIDevice_GCController(Core::System& system, SIDevices device,
+CSIDevice_GCController::CSIDevice_GCController(Core::System& system, si_device_kind_t device,
                                                int device_number)
     : CSIDevice_GCController(system, SIDeviceClass::GCController, device, device_number)
 {
 }
 
 CSIDevice_GCController::CSIDevice_GCController(Core::System& system, SIDeviceClass device_class_,
-                                               SIDevices device, int device_number)
+                                               si_device_kind_t device, int device_number)
     : ISIDevice(system, device_class_, device, device_number)
 {
   // Here we set origin to perfectly centered values.
@@ -138,7 +138,7 @@ u32 CSIDevice_GCController::MapPadStatus(const GCPadStatus& pad_status)
 
 GCPadStatus CSIDevice_GCController::GetPadStatusDefault()
 {
-  GCPadStatus pad_status = Pad::GetStatus(m_device_number);
+  GCPadStatus pad_status = pad_get_status(m_device_number);
 
   // Our GCAdapter code sets PAD_GET_ORIGIN when a new device has been connected.
   // Watch for this to calibrate real controllers on connection.
@@ -291,7 +291,7 @@ void CSIDevice_GCController::SendCommand(u32 command, u8 poll)
 
     if (pad_num < 4)
     {
-      const SIDevices device = si_device_type(&m_system.GetSerialInterface(), pad_num);
+      const si_device_kind_t device = si_device_type(&m_system.GetSerialInterface(), pad_num);
       if (type == 1)
         CSIDevice_GCController::Rumble(pad_num, 1.0, device);
       else
@@ -313,15 +313,16 @@ void CSIDevice_GCController::SendCommand(u32 command, u8 poll)
 }
 
 // Savestate support
-void CSIDevice_GCController::DoState(PointerWrap& p)
+void CSIDevice_GCController::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_origin);
-  p.Do(m_mode);
-  p.Do(m_timer_button_combo_start);
-  p.Do(m_last_button_combo);
+  POINTER_WRAP_DO(p, m_origin);
+  POINTER_WRAP_DO(p, m_mode);
+  POINTER_WRAP_DO(p, m_timer_button_combo_start);
+  POINTER_WRAP_DO(p, m_last_button_combo);
 }
 
-CSIDevice_TaruKonga::CSIDevice_TaruKonga(Core::System& system, SIDevices device, int device_number)
+CSIDevice_TaruKonga::CSIDevice_TaruKonga(Core::System& system, si_device_kind_t device,
+                                         int device_number)
     : CSIDevice_GCController(system, SIDeviceClass::TaruKonga, device, device_number)
 {
 }

@@ -7,10 +7,8 @@
 #include <type_traits>
 #include <utility>
 
-#include "Common/BitField.h"
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
-#include "Common/EnumMap.h"
 #include "Common/MsgHandler.h"
 
 enum
@@ -86,7 +84,7 @@ constexpr CPArray operator+(CPArray array, u8 offset)
 constexpr u8 NUM_VERTEX_COMPONENT_ARRAYS = 12;
 
 // Vertex components
-enum class VertexComponentFormat
+enum class VertexComponentFormat : u32
 {
   NotPresent = 0,
   Direct = 1,
@@ -99,7 +97,7 @@ constexpr bool IsIndexed(VertexComponentFormat format)
   return format == VertexComponentFormat::Index8 || format == VertexComponentFormat::Index16;
 }
 
-enum class ComponentFormat
+enum class ComponentFormat : u32
 {
   UByte = 0,  // Invalid for normals
   Byte = 1,
@@ -136,25 +134,25 @@ constexpr u32 GetElementSize(ComponentFormat format)
   }
 }
 
-enum class CoordComponentCount
+enum class CoordComponentCount : u32
 {
   XY = 0,
   XYZ = 1,
 };
 
-enum class NormalComponentCount
+enum class NormalComponentCount : u32
 {
   N = 0,
   NTB = 1,
 };
 
-enum class ColorComponentCount
+enum class ColorComponentCount : u32
 {
   RGB = 0,
   RGBA = 1,
 };
 
-enum class ColorFormat
+enum class ColorFormat : u32
 {
   RGB565 = 0,    // 16b
   RGB888 = 1,    // 24b
@@ -164,7 +162,7 @@ enum class ColorFormat
   RGBA8888 = 5,  // 32b
 };
 
-enum class TexComponentCount
+enum class TexComponentCount : u32
 {
   S = 0,
   ST = 1,
@@ -174,38 +172,45 @@ struct TVtxDesc
 {
   union Low
   {
-    // false: not present
-    // true: present
-    BitField<0, 1, bool, u32> PosMatIdx;
-    BitField<1, 1, bool, u32> Tex0MatIdx;
-    BitField<2, 1, bool, u32> Tex1MatIdx;
-    BitField<3, 1, bool, u32> Tex2MatIdx;
-    BitField<4, 1, bool, u32> Tex3MatIdx;
-    BitField<5, 1, bool, u32> Tex4MatIdx;
-    BitField<6, 1, bool, u32> Tex5MatIdx;
-    BitField<7, 1, bool, u32> Tex6MatIdx;
-    BitField<8, 1, bool, u32> Tex7MatIdx;
-    BitFieldArray<1, 1, 8, bool, u32> TexMatIdx;
+    struct
+    {
+      // false: not present
+      // true: present
+      u32 PosMatIdx : 1;
+      u32 Tex0MatIdx : 1;
+      u32 Tex1MatIdx : 1;
+      u32 Tex2MatIdx : 1;
+      u32 Tex3MatIdx : 1;
+      u32 Tex4MatIdx : 1;
+      u32 Tex5MatIdx : 1;
+      u32 Tex6MatIdx : 1;
+      u32 Tex7MatIdx : 1;
+    };
 
-    BitField<9, 2, VertexComponentFormat> Position;
-    BitField<11, 2, VertexComponentFormat> Normal;
-    BitField<13, 2, VertexComponentFormat> Color0;
-    BitField<15, 2, VertexComponentFormat> Color1;
-    BitFieldArray<13, 2, 2, VertexComponentFormat> Color;
+    struct
+    {
+      u32 : 9;
+      VertexComponentFormat Position : 2;
+      VertexComponentFormat Normal : 2;
+      VertexComponentFormat Color0 : 2;
+      VertexComponentFormat Color1 : 2;
+    };
 
     u32 Hex = 0;
   };
   union High
   {
-    BitField<0, 2, VertexComponentFormat> Tex0Coord;
-    BitField<2, 2, VertexComponentFormat> Tex1Coord;
-    BitField<4, 2, VertexComponentFormat> Tex2Coord;
-    BitField<6, 2, VertexComponentFormat> Tex3Coord;
-    BitField<8, 2, VertexComponentFormat> Tex4Coord;
-    BitField<10, 2, VertexComponentFormat> Tex5Coord;
-    BitField<12, 2, VertexComponentFormat> Tex6Coord;
-    BitField<14, 2, VertexComponentFormat> Tex7Coord;
-    BitFieldArray<0, 2, 8, VertexComponentFormat> TexCoord;
+    struct
+    {
+      VertexComponentFormat Tex0Coord : 2;
+      VertexComponentFormat Tex1Coord : 2;
+      VertexComponentFormat Tex2Coord : 2;
+      VertexComponentFormat Tex3Coord : 2;
+      VertexComponentFormat Tex4Coord : 2;
+      VertexComponentFormat Tex5Coord : 2;
+      VertexComponentFormat Tex6Coord : 2;
+      VertexComponentFormat Tex7Coord : 2;
+    };
 
     u32 Hex = 0;
   };
@@ -214,70 +219,98 @@ struct TVtxDesc
   High high;
 };
 
+#define VTX_DESC_COLORS 2
+#define VTX_DESC_TEX_COORDS 8
+
+// Whether texture coordinate i has a matrix index of its own
+inline bool VtxDescTexMatIdx(TVtxDesc desc, size_t i)
+{
+  return ((desc.low.Hex >> (1 + i)) & 1) != 0;
+}
+
+inline VertexComponentFormat VtxDescColor(TVtxDesc desc, size_t i)
+{
+  return (VertexComponentFormat)((desc.low.Hex >> (13 + 2 * i)) & 3);
+}
+
+inline VertexComponentFormat VtxDescTexCoord(TVtxDesc desc, size_t i)
+{
+  return (VertexComponentFormat)((desc.high.Hex >> (2 * i)) & 3);
+}
+
 union UVAT_group0
 {
   u32 Hex = 0;
-  // 0:8
-  BitField<0, 1, CoordComponentCount> PosElements;
-  BitField<1, 3, ComponentFormat> PosFormat;
-  BitField<4, 5, u32> PosFrac;
-  // 9:12
-  BitField<9, 1, NormalComponentCount> NormalElements;
-  BitField<10, 3, ComponentFormat> NormalFormat;
-  // 13:16
-  BitField<13, 1, ColorComponentCount> Color0Elements;
-  BitField<14, 3, ColorFormat> Color0Comp;
-  // 17:20
-  BitField<17, 1, ColorComponentCount> Color1Elements;
-  BitField<18, 3, ColorFormat> Color1Comp;
-  // 21:29
-  BitField<21, 1, TexComponentCount> Tex0CoordElements;
-  BitField<22, 3, ComponentFormat> Tex0CoordFormat;
-  BitField<25, 5, u8, u32> Tex0Frac;
-  // 30:31
-  BitField<30, 1, bool, u32> ByteDequant;
-  BitField<31, 1, bool, u32> NormalIndex3;
+  struct
+  {
+    // 0:8
+    CoordComponentCount PosElements : 1;
+    ComponentFormat PosFormat : 3;
+    u32 PosFrac : 5;
+    // 9:12
+    NormalComponentCount NormalElements : 1;
+    ComponentFormat NormalFormat : 3;
+    // 13:16
+    ColorComponentCount Color0Elements : 1;
+    ColorFormat Color0Comp : 3;
+    // 17:20
+    ColorComponentCount Color1Elements : 1;
+    ColorFormat Color1Comp : 3;
+    // 21:29
+    TexComponentCount Tex0CoordElements : 1;
+    ComponentFormat Tex0CoordFormat : 3;
+    u32 Tex0Frac : 5;
+    // 30:31
+    u32 ByteDequant : 1;
+    u32 NormalIndex3 : 1;
+  };
 };
 
 union UVAT_group1
 {
   u32 Hex = 0;
-  // 0:8
-  BitField<0, 1, TexComponentCount> Tex1CoordElements;
-  BitField<1, 3, ComponentFormat> Tex1CoordFormat;
-  BitField<4, 5, u8, u32> Tex1Frac;
-  // 9:17
-  BitField<9, 1, TexComponentCount> Tex2CoordElements;
-  BitField<10, 3, ComponentFormat> Tex2CoordFormat;
-  BitField<13, 5, u8, u32> Tex2Frac;
-  // 18:26
-  BitField<18, 1, TexComponentCount> Tex3CoordElements;
-  BitField<19, 3, ComponentFormat> Tex3CoordFormat;
-  BitField<22, 5, u8, u32> Tex3Frac;
-  // 27:30
-  BitField<27, 1, TexComponentCount> Tex4CoordElements;
-  BitField<28, 3, ComponentFormat> Tex4CoordFormat;
-  // 31
-  BitField<31, 1, bool, u32> VCacheEnhance;
+  struct
+  {
+    // 0:8
+    TexComponentCount Tex1CoordElements : 1;
+    ComponentFormat Tex1CoordFormat : 3;
+    u32 Tex1Frac : 5;
+    // 9:17
+    TexComponentCount Tex2CoordElements : 1;
+    ComponentFormat Tex2CoordFormat : 3;
+    u32 Tex2Frac : 5;
+    // 18:26
+    TexComponentCount Tex3CoordElements : 1;
+    ComponentFormat Tex3CoordFormat : 3;
+    u32 Tex3Frac : 5;
+    // 27:30
+    TexComponentCount Tex4CoordElements : 1;
+    ComponentFormat Tex4CoordFormat : 3;
+    // 31
+    u32 VCacheEnhance : 1;
+  };
 };
 
 union UVAT_group2
 {
   u32 Hex = 0;
-  // 0:4
-  BitField<0, 5, u8, u32> Tex4Frac;
-  // 5:13
-  BitField<5, 1, TexComponentCount> Tex5CoordElements;
-  BitField<6, 3, ComponentFormat> Tex5CoordFormat;
-  BitField<9, 5, u8, u32> Tex5Frac;
-  // 14:22
-  BitField<14, 1, TexComponentCount> Tex6CoordElements;
-  BitField<15, 3, ComponentFormat> Tex6CoordFormat;
-  BitField<18, 5, u8, u32> Tex6Frac;
-  // 23:31
-  BitField<23, 1, TexComponentCount> Tex7CoordElements;
-  BitField<24, 3, ComponentFormat> Tex7CoordFormat;
-  BitField<27, 5, u8, u32> Tex7Frac;
+  struct
+  {
+    // 0:4
+    u32 Tex4Frac : 5;
+    // 5:13
+    TexComponentCount Tex5CoordElements : 1;
+    ComponentFormat Tex5CoordFormat : 3;
+    u32 Tex5Frac : 5;
+    // 14:22
+    TexComponentCount Tex6CoordElements : 1;
+    ComponentFormat Tex6CoordFormat : 3;
+    u32 Tex6Frac : 5;
+    // 23:31
+    TexComponentCount Tex7CoordElements : 1;
+    ComponentFormat Tex7CoordFormat : 3;
+    u32 Tex7Frac : 5;
+  };
 };
 
 struct VAT
@@ -488,21 +521,27 @@ struct VAT
 // Matrix indices
 union TMatrixIndexA
 {
-  BitField<0, 6, u32> PosNormalMtxIdx;
-  BitField<6, 6, u32> Tex0MtxIdx;
-  BitField<12, 6, u32> Tex1MtxIdx;
-  BitField<18, 6, u32> Tex2MtxIdx;
-  BitField<24, 6, u32> Tex3MtxIdx;
   u32 Hex;
+  struct
+  {
+    u32 PosNormalMtxIdx : 6;
+    u32 Tex0MtxIdx : 6;
+    u32 Tex1MtxIdx : 6;
+    u32 Tex2MtxIdx : 6;
+    u32 Tex3MtxIdx : 6;
+  };
 };
 
 union TMatrixIndexB
 {
-  BitField<0, 6, u32> Tex4MtxIdx;
-  BitField<6, 6, u32> Tex5MtxIdx;
-  BitField<12, 6, u32> Tex6MtxIdx;
-  BitField<18, 6, u32> Tex7MtxIdx;
   u32 Hex;
+  struct
+  {
+    u32 Tex4MtxIdx : 6;
+    u32 Tex5MtxIdx : 6;
+    u32 Tex6MtxIdx : 6;
+    u32 Tex7MtxIdx : 6;
+  };
 };
 
 class VertexLoaderBase;
@@ -517,8 +556,9 @@ struct CPState final
   void LoadCPReg(u8 sub_cmd, u32 value);
   // Fills memory with data from CP regs.  There should be space for 0x100 values in memory.
 
-  Common::EnumMap<u32, CPArray::XF_D> array_bases;
-  Common::EnumMap<u32, CPArray::XF_D> array_strides;
+  // By CPArray
+  u32 array_bases[16]{};
+  u32 array_strides[16]{};
   TMatrixIndexA matrix_index_a{};
   TMatrixIndexB matrix_index_b{};
   TVtxDesc vtx_desc;
@@ -527,7 +567,7 @@ struct CPState final
 };
 static_assert(std::is_trivially_copyable_v<CPState>);
 
-class PointerWrap;
+struct pointer_wrap;
 
 extern CPState g_main_cp_state;
 extern CPState g_preprocess_cp_state;

@@ -15,12 +15,12 @@ bool TextureConfig::operator==(const TextureConfig& o) const
          samples == o.samples && format == o.format && flags == o.flags && type == o.type;
 }
 
-MathUtil::Rectangle<int> TextureConfig::GetRect() const
+struct gfx_rect TextureConfig::GetRect() const
 {
   return {0, 0, static_cast<int>(width), static_cast<int>(height)};
 }
 
-MathUtil::Rectangle<int> TextureConfig::GetMipRect(u32 level) const
+struct gfx_rect TextureConfig::GetMipRect(u32 level) const
 {
   return {0, 0, static_cast<int>(MAX(width >> level, 1u)),
           static_cast<int>(MAX(height >> level, 1u))};

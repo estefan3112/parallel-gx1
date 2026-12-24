@@ -202,6 +202,9 @@ VkFormat VKTexture::GetVkFormatForHostTextureFormat(AbstractTextureFormat format
   case AbstractTextureFormat::D32F_S8:
     return VK_FORMAT_D32_SFLOAT_S8_UINT;
 
+  case AbstractTextureFormat::RG16F:
+    return VK_FORMAT_R16G16_SFLOAT;
+
   case AbstractTextureFormat::Undefined:
     return VK_FORMAT_UNDEFINED;
 
@@ -244,30 +247,32 @@ VkImageAspectFlags VKTexture::GetImageViewAspectForFormat(AbstractTextureFormat 
 }
 
 void VKTexture::CopyRectangleFromTexture(const AbstractTexture* src,
-                                         const MathUtil::Rectangle<int>& src_rect, u32 src_layer,
-                                         u32 src_level, const MathUtil::Rectangle<int>& dst_rect,
+                                         const struct gfx_rect& src_rect, u32 src_layer,
+                                         u32 src_level, const struct gfx_rect& dst_rect,
                                          u32 dst_layer, u32 dst_level)
 {
   const VKTexture* src_texture = static_cast<const VKTexture*>(src);
 
   ASSERT_MSG(VIDEO,
-             static_cast<u32>(src_rect.GetWidth()) <= src_texture->GetWidth() &&
-                 static_cast<u32>(src_rect.GetHeight()) <= src_texture->GetHeight(),
+             static_cast<u32>(gfx_rect_width(&src_rect)) <= src_texture->GetWidth() &&
+                 static_cast<u32>(gfx_rect_height(&src_rect)) <= src_texture->GetHeight(),
              "Source rect is too large for CopyRectangleFromTexture");
 
   ASSERT_MSG(VIDEO,
-             static_cast<u32>(dst_rect.GetWidth()) <= m_config.width &&
-                 static_cast<u32>(dst_rect.GetHeight()) <= m_config.height,
+             static_cast<u32>(gfx_rect_width(&dst_rect)) <= m_config.width &&
+                 static_cast<u32>(gfx_rect_height(&dst_rect)) <= m_config.height,
              "Dest rect is too large for CopyRectangleFromTexture");
 
   const u32 copy_layer_count = 1;
+  // a depth texture's depth, with its stencil
+  const VkImageAspectFlags aspect = GetImageAspectForFormat(m_config.format);
 
-  VkImageCopy image_copy = {
-      {VK_IMAGE_ASPECT_COLOR_BIT, src_level, src_layer, copy_layer_count},
-      {src_rect.left, src_rect.top, 0},
-      {VK_IMAGE_ASPECT_COLOR_BIT, dst_level, dst_layer, copy_layer_count},
-      {dst_rect.left, dst_rect.top, 0},
-      {static_cast<uint32_t>(src_rect.GetWidth()), static_cast<uint32_t>(src_rect.GetHeight()), 1}};
+  VkImageCopy image_copy = {{aspect, src_level, src_layer, copy_layer_count},
+                            {src_rect.left, src_rect.top, 0},
+                            {aspect, dst_level, dst_layer, copy_layer_count},
+                            {dst_rect.left, dst_rect.top, 0},
+                            {static_cast<uint32_t>(gfx_rect_width(&src_rect)),
+                             static_cast<uint32_t>(gfx_rect_height(&src_rect)), 1}};
 
   // Must be called outside of a render pass.
   StateTracker::GetInstance()->EndRenderPass();
@@ -286,14 +291,14 @@ void VKTexture::CopyRectangleFromTexture(const AbstractTexture* src,
   src_texture->TransitionToLayout(g_command_buffer_mgr->GetCurrentCommandBuffer(), old_src_layout);
 }
 
-void VKTexture::ResolveFromTexture(const AbstractTexture* src, const MathUtil::Rectangle<int>& rect,
+void VKTexture::ResolveFromTexture(const AbstractTexture* src, const struct gfx_rect& rect,
                                    u32 layer, u32 level)
 {
   const VKTexture* srcentry = static_cast<const VKTexture*>(src);
   DEBUG_ASSERT(m_config.samples == 1 && m_config.width == srcentry->m_config.width &&
                m_config.height == srcentry->m_config.height && srcentry->m_config.samples > 1);
-  DEBUG_ASSERT(rect.left + rect.GetWidth() <= static_cast<int>(srcentry->m_config.width) &&
-               rect.top + rect.GetHeight() <= static_cast<int>(srcentry->m_config.height));
+  DEBUG_ASSERT(rect.left + gfx_rect_width(&rect) <= static_cast<int>(srcentry->m_config.width) &&
+               rect.top + gfx_rect_height(&rect) <= static_cast<int>(srcentry->m_config.height));
 
   // Resolving is considered to be a transfer operation.
   StateTracker::GetInstance()->EndRenderPass();
@@ -304,11 +309,12 @@ void VKTexture::ResolveFromTexture(const AbstractTexture* src, const MathUtil::R
                      VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 
   VkImageResolve resolve = {
-      {VK_IMAGE_ASPECT_COLOR_BIT, level, layer, 1},                               // srcSubresource
-      {rect.left, rect.top, 0},                                                   // srcOffset
-      {VK_IMAGE_ASPECT_COLOR_BIT, level, layer, 1},                               // dstSubresource
-      {rect.left, rect.top, 0},                                                   // dstOffset
-      {static_cast<u32>(rect.GetWidth()), static_cast<u32>(rect.GetHeight()), 1}  // extent
+      {VK_IMAGE_ASPECT_COLOR_BIT, level, layer, 1},  // srcSubresource
+      {rect.left, rect.top, 0},                      // srcOffset
+      {VK_IMAGE_ASPECT_COLOR_BIT, level, layer, 1},  // dstSubresource
+      {rect.left, rect.top, 0},                      // dstOffset
+      {static_cast<u32>(gfx_rect_width(&rect)), static_cast<u32>(gfx_rect_height(&rect)),
+       1}  // extent
   };
   vkCmdResolveImage(g_command_buffer_mgr->GetCurrentCommandBuffer(), srcentry->m_image,
                     srcentry->m_layout, m_image, m_layout, 1, &resolve);
@@ -346,7 +352,7 @@ void VKTexture::Load(u32 level, u32 width, u32 height, u32 row_length, const u8*
   // that lie outside of the texture's dimensions.
   const u32 upload_alignment = static_cast<u32>(g_vulkan_context->GetBufferImageGranularity());
   const u32 block_size = GetBlockSizeForFormat(GetFormat());
-  const u32 num_rows = Common::AlignUp(height, block_size) / block_size;
+  const u32 num_rows = common_align_up_u32(height, block_size) / block_size;
   const u32 source_pitch = CalculateStrideForFormat(m_config.format, row_length);
   const u32 upload_size = source_pitch * num_rows;
   StagingBuffer* temp_buffer = nullptr;
@@ -889,14 +895,14 @@ VkImage VKStagingTexture::CreateLinearImage(StagingTextureType type, const Textu
   return image;
 }
 
-void VKStagingTexture::CopyFromTexture(const AbstractTexture* src,
-                                       const MathUtil::Rectangle<int>& src_rect, u32 src_layer,
-                                       u32 src_level, const MathUtil::Rectangle<int>& dst_rect)
+void VKStagingTexture::CopyFromTexture(const AbstractTexture* src, const struct gfx_rect& src_rect,
+                                       u32 src_layer, u32 src_level,
+                                       const struct gfx_rect& dst_rect)
 {
   const VKTexture* src_tex = static_cast<const VKTexture*>(src);
   ASSERT(m_type == StagingTextureType::Readback || m_type == StagingTextureType::Mutable);
-  ASSERT(src_rect.GetWidth() == dst_rect.GetWidth() &&
-         src_rect.GetHeight() == dst_rect.GetHeight());
+  ASSERT(gfx_rect_width(&src_rect) == gfx_rect_width(&dst_rect) &&
+         gfx_rect_height(&src_rect) == gfx_rect_height(&dst_rect));
   ASSERT(src_rect.left >= 0 && static_cast<u32>(src_rect.right) <= src_tex->GetWidth() &&
          src_rect.top >= 0 && static_cast<u32>(src_rect.bottom) <= src_tex->GetHeight());
   ASSERT(dst_rect.left >= 0 && static_cast<u32>(dst_rect.right) <= m_config.width &&
@@ -918,8 +924,8 @@ void VKStagingTexture::CopyFromTexture(const AbstractTexture* src,
   image_copy.bufferImageHeight = 0;
   image_copy.imageSubresource = {aspect, src_level, src_layer, 1};
   image_copy.imageOffset = {src_rect.left, src_rect.top, 0};
-  image_copy.imageExtent = {static_cast<u32>(src_rect.GetWidth()),
-                            static_cast<u32>(src_rect.GetHeight()), 1u};
+  image_copy.imageExtent = {static_cast<u32>(gfx_rect_width(&src_rect)),
+                            static_cast<u32>(gfx_rect_height(&src_rect)), 1u};
 
   VkImage src_image = src_tex->GetImage();
   if (m_linear_image != VK_NULL_HANDLE)
@@ -941,9 +947,8 @@ void VKStagingTexture::CopyFromTexture(const AbstractTexture* src,
 }
 
 void VKStagingTexture::CopyFromTextureToLinearImage(const VKTexture* src_tex,
-                                                    const MathUtil::Rectangle<int>& src_rect,
-                                                    u32 src_layer, u32 src_level,
-                                                    const MathUtil::Rectangle<int>& dst_rect)
+                                                    const struct gfx_rect& src_rect, u32 src_layer,
+                                                    u32 src_level, const struct gfx_rect& dst_rect)
 {
   // The proprietary Qualcomm driver allocates a temporary image when copying from an image
   // with optimal tiling (VK_IMAGE_TILING_OPTIMAL) to a buffer.
@@ -971,10 +976,10 @@ void VKStagingTexture::CopyFromTextureToLinearImage(const VKTexture* src_tex,
   blit.dstSubresource.mipLevel = 0;
   blit.dstSubresource.aspectMask = linear_image_barrier.subresourceRange.aspectMask;
   blit.srcOffsets[0] = {src_rect.left, src_rect.top, 0};
-  blit.srcOffsets[1] = {static_cast<s32>(blit.srcOffsets[0].x + src_rect.GetWidth()),
-                        static_cast<s32>(blit.srcOffsets[0].y + src_rect.GetHeight()), 1};
+  blit.srcOffsets[1] = {static_cast<s32>(blit.srcOffsets[0].x + gfx_rect_width(&src_rect)),
+                        static_cast<s32>(blit.srcOffsets[0].y + gfx_rect_height(&src_rect)), 1};
   blit.dstOffsets[0] = {0, 0, 0};
-  blit.dstOffsets[1] = {dst_rect.GetWidth(), dst_rect.GetHeight(), 1u};
+  blit.dstOffsets[1] = {gfx_rect_width(&dst_rect), gfx_rect_height(&dst_rect), 1u};
 
   vkCmdBlitImage(g_command_buffer_mgr->GetCurrentCommandBuffer(), src_tex->GetImage(),
                  VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, m_linear_image,
@@ -989,14 +994,13 @@ void VKStagingTexture::CopyFromTextureToLinearImage(const VKTexture* src_tex,
                        nullptr, 0, nullptr, 1, &linear_image_barrier);
 }
 
-void VKStagingTexture::CopyToTexture(const MathUtil::Rectangle<int>& src_rect, AbstractTexture* dst,
-                                     const MathUtil::Rectangle<int>& dst_rect, u32 dst_layer,
-                                     u32 dst_level)
+void VKStagingTexture::CopyToTexture(const struct gfx_rect& src_rect, AbstractTexture* dst,
+                                     const struct gfx_rect& dst_rect, u32 dst_layer, u32 dst_level)
 {
   const VKTexture* dst_tex = static_cast<const VKTexture*>(dst);
   ASSERT(m_type == StagingTextureType::Upload || m_type == StagingTextureType::Mutable);
-  ASSERT(src_rect.GetWidth() == dst_rect.GetWidth() &&
-         src_rect.GetHeight() == dst_rect.GetHeight());
+  ASSERT(gfx_rect_width(&src_rect) == gfx_rect_width(&dst_rect) &&
+         gfx_rect_height(&src_rect) == gfx_rect_height(&dst_rect));
   ASSERT(src_rect.left >= 0 && static_cast<u32>(src_rect.right) <= m_config.width &&
          src_rect.top >= 0 && static_cast<u32>(src_rect.bottom) <= m_config.height);
   ASSERT(dst_rect.left >= 0 && static_cast<u32>(dst_rect.right) <= dst_tex->GetWidth() &&
@@ -1019,8 +1023,8 @@ void VKStagingTexture::CopyToTexture(const MathUtil::Rectangle<int>& src_rect, A
   image_copy.bufferImageHeight = 0;
   image_copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, dst_level, dst_layer, 1};
   image_copy.imageOffset = {dst_rect.left, dst_rect.top, 0};
-  image_copy.imageExtent = {static_cast<u32>(dst_rect.GetWidth()),
-                            static_cast<u32>(dst_rect.GetHeight()), 1u};
+  image_copy.imageExtent = {static_cast<u32>(gfx_rect_width(&dst_rect)),
+                            static_cast<u32>(gfx_rect_height(&dst_rect)), 1u};
   vkCmdCopyBufferToImage(g_command_buffer_mgr->GetCurrentCommandBuffer(),
                          m_staging_buffer.GetBuffer(), dst_tex->GetImage(),
                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &image_copy);
@@ -1085,36 +1089,46 @@ VKFramebuffer::~VKFramebuffer()
   g_command_buffer_mgr->DeferFramebufferDestruction(m_fb);
 }
 
-VKFramebuffer*
-VKFramebuffer::Create(VKTexture* color_attachment, VKTexture* depth_attachment)
+VKFramebuffer* VKFramebuffer::Create(VKTexture* color_attachment, VKTexture* depth_attachment,
+                                     VKTexture* mv_attachment)
 {
   if (!ValidateConfig(color_attachment, depth_attachment))
     return nullptr;
+  if (mv_attachment &&
+      (!color_attachment || mv_attachment->GetWidth() != color_attachment->GetWidth() ||
+       mv_attachment->GetHeight() != color_attachment->GetHeight() ||
+       mv_attachment->GetSamples() != color_attachment->GetSamples()))
+  {
+    return nullptr;
+  }
 
   const VkFormat vk_color_format =
       color_attachment ? color_attachment->GetVkFormat() : VK_FORMAT_UNDEFINED;
   const VkFormat vk_depth_format =
       depth_attachment ? depth_attachment->GetVkFormat() : VK_FORMAT_UNDEFINED;
+  const VkFormat vk_mv_format = mv_attachment ? mv_attachment->GetVkFormat() : VK_FORMAT_UNDEFINED;
   const VKTexture* either_attachment = color_attachment ? color_attachment : depth_attachment;
   const u32 width = either_attachment->GetWidth();
   const u32 height = either_attachment->GetHeight();
   const u32 layers = either_attachment->GetLayers();
   const u32 samples = either_attachment->GetSamples();
 
-  /* colour, then depth: as the render pass lists them */
-  VkImageView attachment_views[2];
+  /* colour, then depth, then the motion vectors: as the render pass lists them */
+  VkImageView attachment_views[3];
   u32 num_attachment_views = 0;
   if (color_attachment)
     attachment_views[num_attachment_views++] = color_attachment->GetView();
   if (depth_attachment)
     attachment_views[num_attachment_views++] = depth_attachment->GetView();
+  if (mv_attachment)
+    attachment_views[num_attachment_views++] = mv_attachment->GetView();
 
   VkRenderPass load_render_pass = g_object_cache->GetRenderPass(
-      vk_color_format, vk_depth_format, samples, VK_ATTACHMENT_LOAD_OP_LOAD);
+      vk_color_format, vk_depth_format, samples, VK_ATTACHMENT_LOAD_OP_LOAD, vk_mv_format);
   VkRenderPass discard_render_pass = g_object_cache->GetRenderPass(
-      vk_color_format, vk_depth_format, samples, VK_ATTACHMENT_LOAD_OP_DONT_CARE);
+      vk_color_format, vk_depth_format, samples, VK_ATTACHMENT_LOAD_OP_DONT_CARE, vk_mv_format);
   VkRenderPass clear_render_pass = g_object_cache->GetRenderPass(
-      vk_color_format, vk_depth_format, samples, VK_ATTACHMENT_LOAD_OP_CLEAR);
+      vk_color_format, vk_depth_format, samples, VK_ATTACHMENT_LOAD_OP_CLEAR, vk_mv_format);
   if (load_render_pass == VK_NULL_HANDLE || discard_render_pass == VK_NULL_HANDLE ||
       clear_render_pass == VK_NULL_HANDLE)
   {
@@ -1140,9 +1154,11 @@ VKFramebuffer::Create(VKTexture* color_attachment, VKTexture* depth_attachment)
     return nullptr;
   }
 
-  return new VKFramebuffer(
-      color_attachment, depth_attachment, width, height,
-      layers, samples, fb, load_render_pass, discard_render_pass, clear_render_pass);
+  VKFramebuffer* const framebuffer =
+      new VKFramebuffer(color_attachment, depth_attachment, width, height, layers, samples, fb,
+                        load_render_pass, discard_render_pass, clear_render_pass);
+  framebuffer->m_mv_attachment = mv_attachment;
+  return framebuffer;
 }
 
 void VKFramebuffer::Unbind()
@@ -1156,6 +1172,10 @@ void VKFramebuffer::Unbind()
   {
     StateTracker::GetInstance()->UnbindTexture(
         static_cast<VKTexture*>(m_depth_attachment)->GetView());
+  }
+  if (m_mv_attachment)
+  {
+    StateTracker::GetInstance()->UnbindTexture(static_cast<VKTexture*>(m_mv_attachment)->GetView());
   }
 }
 
@@ -1172,6 +1192,11 @@ void VKFramebuffer::TransitionForRender()
     static_cast<VKTexture*>(m_depth_attachment)
         ->TransitionToLayout(cb, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
   }
+  if (m_mv_attachment)
+  {
+    static_cast<VKTexture*>(m_mv_attachment)
+        ->TransitionToLayout(cb, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+  }
 }
 
 void VKFramebuffer::PrepareForRenderPass()
@@ -1181,18 +1206,25 @@ void VKFramebuffer::PrepareForRenderPass()
     static_cast<VKTexture*>(m_color_attachment)->PrepareForRenderPass(cb);
   if (m_depth_attachment)
     static_cast<VKTexture*>(m_depth_attachment)->PrepareForRenderPass(cb);
+  if (m_mv_attachment)
+    static_cast<VKTexture*>(m_mv_attachment)->PrepareForRenderPass(cb);
 }
 
 void VKFramebuffer::SetAndClear(const VkRect2D& rect, const VkClearValue& color_value,
                                 const VkClearValue& depth_value)
 {
-  /* colour, then depth */
-  VkClearValue clear_values[2];
+  /* colour, then depth, then the motion vectors: none */
+  VkClearValue clear_values[3];
   u32 num_clear_values = 0;
   if (GetColorFormat() != AbstractTextureFormat::Undefined)
     clear_values[num_clear_values++] = color_value;
   if (GetDepthFormat() != AbstractTextureFormat::Undefined)
     clear_values[num_clear_values++] = depth_value;
+  if (m_mv_attachment)
+  {
+    clear_values[num_clear_values] = {};
+    num_clear_values++;
+  }
   StateTracker::GetInstance()->BeginClearRenderPass(rect, clear_values, num_clear_values);
 }
 }  // namespace Vulkan

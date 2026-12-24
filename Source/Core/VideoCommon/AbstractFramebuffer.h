@@ -3,9 +3,9 @@
 
 #pragma once
 
-
 #include "Common/CommonTypes.h"
-#include "Common/MathUtil.h"
+#include "VideoCommon/GfxBackend.h"
+#include "VideoCommon/GfxRect.h"
 #include "VideoCommon/TextureConfig.h"
 
 class AbstractTexture;
@@ -27,6 +27,7 @@ public:
 
   AbstractTexture* GetColorAttachment() const { return m_color_attachment; }
   AbstractTexture* GetDepthAttachment() const { return m_depth_attachment; }
+  AbstractTexture* GetMotionVectorAttachment() const { return m_mv_attachment; }
   AbstractTextureFormat GetColorFormat() const { return m_color_format; }
   AbstractTextureFormat GetDepthFormat() const { return m_depth_format; }
   bool HasColorBuffer() const { return m_color_format != AbstractTextureFormat::Undefined; }
@@ -35,7 +36,7 @@ public:
   u32 GetHeight() const { return m_height; }
   u32 GetLayers() const { return m_layers; }
   u32 GetSamples() const { return m_samples; }
-  MathUtil::Rectangle<int> GetRect() const;
+  struct gfx_rect GetRect() const;
 
 protected:
   AbstractTexture* m_color_attachment;
@@ -46,7 +47,18 @@ protected:
   u32 m_height;
   u32 m_layers;
   u32 m_samples;
+  // laid out as gfx_framebuffer is: its mv_attachment, set by the backend that made it
+  AbstractTexture* m_mv_attachment = nullptr;
 };
 
 /* Deletes a framebuffer as the backend's own class; NULL is let be. */
 void AbstractFramebufferDelete(AbstractFramebuffer* framebuffer);
+
+/* What it asks of the backend in use (VideoCommon/GfxBackend.h) */
+
+inline void AbstractFramebufferDelete(AbstractFramebuffer* object)
+{
+  if (!object)
+    return;
+  g_gfx_ops->framebuffer_delete(reinterpret_cast<struct gfx_framebuffer*>(object));
+}

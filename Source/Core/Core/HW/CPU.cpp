@@ -3,18 +3,17 @@
 
 #include "Core/HW/CPU.h"
 
-
 #include "Common/Thread.h"
 #include "Common/Timer.h"
 #include "Core/CPUThreadConfigCallback.h"
 #include "Core/Config/MainSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/Host.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
-#include "VideoCommon/Fifo.h"
+#include "Core/SystemC.h"
 #include "VideoCommon/AsyncRequests.h"
+#include "VideoCommon/Fifo.h"
 
 static_assert(sizeof(retro_atomic_int_t) == sizeof(cpu_state_t), "the JITs read the state");
 
@@ -62,7 +61,7 @@ void cpu_destroy(cpu_manager_t* cpu)
   retro_eventcount_free(&cpu->stepping_released);
 }
 
-void cpu_init(cpu_manager_t* cpu, PowerPC::CPUCore cpu_core)
+void cpu_init(cpu_manager_t* cpu, enum cpu_core_kind cpu_core)
 {
   ppc_init(cpu->system->GetPowerPC(), cpu_core);
   retro_atomic_store_release_int(&cpu->state, CPU_STATE_STEPPING);
@@ -167,7 +166,7 @@ void cpu_run(cpu_manager_t* cpu)
   while (cpu_state(cpu) != CPU_STATE_POWER_DOWN)
   {
     cpu_execute_pending_jobs(cpu);
-    CPUThreadConfigCallback::CheckForConfigChanges();
+    cpu_config_check_for_changes();
 
     switch (cpu_state(cpu))
     {
@@ -194,7 +193,7 @@ void cpu_run(cpu_manager_t* cpu)
       {
         int key;
         cpu_execute_pending_jobs(cpu);
-        CPUThreadConfigCallback::CheckForConfigChanges();
+        cpu_config_check_for_changes();
         if (!cpu_is_stepping(cpu))
           break;
         key = retro_eventcount_prepare_wait(&cpu->cpu_wake);
@@ -262,14 +261,14 @@ void cpu_set_stepping(cpu_manager_t* cpu, bool stepping)
     cpu_set_state_checked(cpu, CPU_STATE_STEPPING);
     Core::FrameGateKick();
 
-    if (!Core::IsCPUThread())
+    if (!core_is_cpu_thread())
       cpu_wait_for_idle(cpu);
 
     fifo_emulator_state(&cpu->system->GetFifo(), false);
   }
   else if (cpu_set_state_checked(cpu, CPU_STATE_RUNNING))
   {
-    if (!Core::IsCPUThread())
+    if (!core_is_cpu_thread())
       cpu_wake_cpu(cpu);
     fifo_emulator_state(&cpu->system->GetFifo(), true);
   }

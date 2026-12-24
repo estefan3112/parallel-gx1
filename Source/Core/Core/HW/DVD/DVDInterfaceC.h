@@ -1,0 +1,59 @@
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+
+#ifndef CORE_HW_DVD_DVD_INTERFACE_C_H
+#define CORE_HW_DVD_DVD_INTERFACE_C_H
+
+#include <stdint.h>
+
+#include <boolean.h>
+#include <retro_common_api.h>
+
+RETRO_BEGIN_DECLS
+
+struct es_blob;
+
+/* The disc interface (DVDInterface.h) and the thread that reads the disc (DVDThread.h), for C: what
+ * IOS uses of them */
+typedef struct dvd_interface dvd_interface_t;
+typedef struct dvd_thread dvd_thread_t;
+
+/* What the interface interrupts for */
+typedef enum dvd_interrupt
+{
+   DVD_INTERRUPT_ERROR = 0,
+   DVD_INTERRUPT_TRANSFER_COMPLETE = 1,
+   DVD_INTERRUPT_BREAK = 2,
+   DVD_INTERRUPT_COVER = 3
+} dvd_interrupt_t;
+
+/* Whom a command is for, as savestates have it */
+typedef uint32_t dvd_reply_t;
+#define DVD_REPLY_NONE 0u
+#define DVD_REPLY_INTERRUPT 1u
+#define DVD_REPLY_IOS 2u
+#define DVD_REPLY_DTK 3u
+/* dvdt_read_now's: read straight into the caller's buffer, which it waits for */
+#define DVD_REPLY_DIRECT 4u
+
+bool dvdi_is_disc_inside(const dvd_interface_t *dvdi);
+void dvdi_set_interrupt_enabled(dvd_interface_t *dvdi, dvd_interrupt_t interrupt, bool enabled);
+void dvdi_clear_interrupt(dvd_interface_t *dvdi, dvd_interrupt_t interrupt);
+
+/* The command in the registers, for IOS simpler than how it is done on hardware */
+void dvdi_execute_command(dvd_interface_t *dvdi, dvd_reply_t reply);
+/* Reads from a partition, which is its offset, to emulated memory, decrypted only where the image
+ * is encrypted; position is a quarter of the offset in it */
+void dvdi_perform_decrypting_read(dvd_interface_t *dvdi, uint32_t position, uint32_t length,
+      uint32_t output_address, uint64_t partition, dvd_reply_t reply);
+/* As a read past the end of the disc, for Error #001 checks of images that have data there */
+void dvdi_force_out_of_bounds_read(dvd_interface_t *dvdi, dvd_reply_t reply);
+
+bool dvdt_has_disc(const dvd_thread_t *dvdt);
+/* The TMD and the ticket of the partition at that offset, lent by the disc that is in the drive */
+const struct es_blob *dvdt_tmd(dvd_thread_t *dvdt, uint64_t partition);
+const struct es_blob *dvdt_ticket(dvd_thread_t *dvdt, uint64_t partition);
+
+RETRO_END_DECLS
+
+#endif

@@ -53,9 +53,9 @@ void dsp_lle_host_disable_dsp_thread(void);
 #ifdef __cplusplus
 }
 
-class PointerWrap;
+struct pointer_wrap;
 /* DSPHost.cpp */
-void dsp_lle_do_state(dsp_lle_t* lle, PointerWrap& p);
+void dsp_lle_do_state(dsp_lle_t* lle, struct pointer_wrap* p);
 #endif
 
 #endif

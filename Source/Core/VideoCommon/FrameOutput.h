@@ -53,5 +53,13 @@ public:
   AbstractTextureFormat GetFormat() const { return AbstractTextureFormat::RGBA8; }
 };
 
+/* The depth and motion vectors drawn with the texture PresentTexture hands
+ * on next, lent from place lend of the EFB's ring (FramebufferManager,
+ * Upscaler.h) and kept as they are as long as the texture is: handed over
+ * beside it to the temporal upscaler. Given just before PresentTexture;
+ * without, the picture has none. */
+void FrameOutputLendNext(const AbstractTexture* depth, const AbstractTexture* motion_vectors,
+                         int lend);
+
 /* Deletes a frame output as the backend's own class; NULL is let be. */
 void FrameOutputDelete(FrameOutput* frame_output);

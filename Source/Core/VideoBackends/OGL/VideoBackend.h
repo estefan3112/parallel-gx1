@@ -3,10 +3,12 @@
 
 #pragma once
 
+#include <cstring>
 #include <string>
+
+#include "Common/GL/GLContext.h"
 #include "VideoCommon/VideoBackendBase.h"
 
-class GLContext;
 
 namespace OGL
 {
@@ -18,7 +20,7 @@ public:
   bool Initialize(float backbuffer_scale);
   void Shutdown();
 
-  std::string GetConfigName() const;
+  const char* GetConfigName() const;
   std::string GetDisplayName() const;
 
   void InitBackendInfo();
@@ -26,7 +28,7 @@ public:
   static constexpr const char* CONFIG_NAME = "OGL";
 
 public:
-  bool InitializeGLExtensions(GLContext* context);
-  bool FillBackendInfo(GLContext* context);
+  bool InitializeGLExtensions(const gl_context_t* context);
+  bool FillBackendInfo(const gl_context_t* context);
 };
 }  // namespace OGL

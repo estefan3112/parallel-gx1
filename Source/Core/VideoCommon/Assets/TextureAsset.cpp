@@ -72,7 +72,7 @@ std::size_t TextureAsset::Load()
   // The load time needs to come from before the data is actually read.
   // Using a time point from after the read marks the asset as more up-to-date than it actually is,
   //  and has potential to race (and not be updated) if a change happens immediately after load.
-  const auto load_time = Clock::now();
+  const auto load_time = core_clock_now();
 
   std::size_t bytes_loaded = 0;
   CustomTextureData* const potential_data = new CustomTextureData();

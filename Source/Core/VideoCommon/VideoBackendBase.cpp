@@ -13,14 +13,13 @@
 
 #include <cstdio>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 
 #include "Core/Config/MainSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/SystemTimers.h"
@@ -87,7 +86,7 @@ std::string VideoBackendBase::BadShaderFilename(const char* shader_stage, int co
 {
   char text[PATH_MAX_LENGTH];
   snprintf(text, sizeof(text), "%sbad_%s_%s_%d.txt", common_file_user_path(D_DUMP_IDX),
-           shader_stage, g_video_backend->GetConfigName().c_str(), counter);
+           shader_stage, g_video_backend->GetConfigName(), counter);
   return text;
 }
 
@@ -134,7 +133,7 @@ static void ReadBoundingBoxOnGPU(void* data)
 
 static void DoStateOnGPU(void* data)
 {
-  VideoCommon_DoState(*static_cast<PointerWrap*>(data));
+  VideoCommon_DoState((pointer_wrap_t*)data);
 }
 
 void VideoBackendBase::Video_OutputXFB(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height,
@@ -262,26 +261,26 @@ static VideoBackendBase* GetDefaultVideoBackend()
   return s_backends[0];
 }
 
-std::string VideoBackendBase::GetDefaultBackendConfigName()
-{
-  return GetDefaultVideoBackend()->GetConfigName();
-}
-
-void VideoBackendBase::ActivateBackend(const std::string& name)
+static void ActivateNamedBackend(void*, const char* name)
 {
   size_t i;
   // If empty or unknown, the default backend stays (expected behavior)
-  if (name.empty() || !g_video_backend)
+  if (!*name || !g_video_backend)
     g_video_backend = GetDefaultVideoBackend();
 
   for (i = 0; i < sizeof(s_backends) / sizeof(s_backends[0]); i++)
   {
-    if (s_backends[i]->GetConfigName() == name)
+    if (!std::strcmp(s_backends[i]->GetConfigName(), name))
     {
       g_video_backend = s_backends[i];
       return;
     }
   }
+}
+
+void VideoBackendBase::ActivateBackend()
+{
+  config_read_string(&MAIN_GFX_BACKEND, ActivateNamedBackend, nullptr);
 }
 
 #ifdef _WIN32
@@ -334,7 +333,7 @@ void VideoBackendBase::Shutdown()
 
 void VideoBackendBase::InitBackendInfo(){VIDEO_BACKEND_CALL(, InitBackendInfo())}
 
-std::string VideoBackendBase::GetConfigName() const {VIDEO_BACKEND_CALL(const, GetConfigName())}
+const char* VideoBackendBase::GetConfigName() const {VIDEO_BACKEND_CALL(const, GetConfigName())}
 
 std::string VideoBackendBase::GetDisplayName() const
 {
@@ -352,7 +351,7 @@ void VideoBackendBase::PopulateBackendInfo()
   // Reset backend_info so if the backend forgets to initialize something it doesn't end up using
   // a value from the previously used renderer
   g_backend_info = {};
-  ActivateBackend(Config::Get(Config::MAIN_GFX_BACKEND));
+  ActivateBackend();
   g_backend_info.DisplayName = g_video_backend->GetDisplayName();
   g_video_backend->InitBackendInfo();
   if (g_backend_info.api_type == APIType::Nothing)
@@ -362,7 +361,7 @@ void VideoBackendBase::PopulateBackendInfo()
   g_Config.VerifyValidity();
 }
 
-void VideoBackendBase::DoState(PointerWrap& p)
+void VideoBackendBase::DoState(pointer_wrap_t* p)
 {
   auto& system = Core::System::GetInstance();
   if (!system.IsDualCoreMode())
@@ -371,7 +370,7 @@ void VideoBackendBase::DoState(PointerWrap& p)
     return;
   }
 
-  async_requests_push_blocking(DoStateOnGPU, &p);
+  async_requests_push_blocking(DoStateOnGPU, p);
 }
 
 bool VideoBackendBase::InitializeShared(AbstractGfx* gfx,
@@ -379,7 +378,7 @@ bool VideoBackendBase::InitializeShared(AbstractGfx* gfx,
                                         PerfQueryBase* perf_query,
                                         BoundingBox* bounding_box)
 {
-  const bool is_initialized = g_context_status.IsInitialized();
+  const bool is_initialized = libretro_context_is_initialized();
   if(!is_initialized)
   {
     memset(reinterpret_cast<u8*>(&g_main_cp_state), 0, sizeof(g_main_cp_state));

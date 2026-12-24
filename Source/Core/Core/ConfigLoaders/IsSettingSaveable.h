@@ -1,17 +1,20 @@
-// Copyright 2017 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2017 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_CONFIG_LOADERS_IS_SETTING_SAVEABLE_H
+#define CORE_CONFIG_LOADERS_IS_SETTING_SAVEABLE_H
 
-namespace Config
-{
-struct Location;
-}
+#include <boolean.h>
+#include <retro_common_api.h>
 
-namespace ConfigLoaders
-{
-// This is a temporary function that allows for both the new and old configuration
-// systems to co-exist without trampling on each other while saving.
-// This function shall be removed when the old configuration system retires.
-bool IsSettingSaveable(const Config::Location& config_location);
-}  // namespace ConfigLoaders
+#include "Common/Config/Config.h"
+
+RETRO_BEGIN_DECLS
+
+/* False for what the controllers' own files keep: saving it with the settings would trample on
+ * them */
+bool config_is_saveable(const config_key_t *at);
+
+RETRO_END_DECLS
+
+#endif

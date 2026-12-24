@@ -23,7 +23,7 @@
 
 namespace SW
 {
-std::string VideoSoftware::GetConfigName() const
+const char* VideoSoftware::GetConfigName() const
 {
   return CONFIG_NAME;
 }

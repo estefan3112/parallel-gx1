@@ -1,20 +1,27 @@
-// Copyright 2022 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2022 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_CONFIG_WIIMOTE_SETTINGS_H
+#define CORE_CONFIG_WIIMOTE_SETTINGS_H
+
+#include <retro_common_api.h>
 
 #include "Common/Config/Config.h"
 
-enum class WiimoteSource;
+RETRO_BEGIN_DECLS
 
-namespace Config
+/* What moves a Wii Remote, or the Balance Board. The settings and the states keep the numbers. */
+typedef enum wiimote_source
 {
-extern const Info<WiimoteSource> WIIMOTE_1_SOURCE;
-extern const Info<WiimoteSource> WIIMOTE_2_SOURCE;
-extern const Info<WiimoteSource> WIIMOTE_3_SOURCE;
-extern const Info<WiimoteSource> WIIMOTE_4_SOURCE;
-extern const Info<WiimoteSource> WIIMOTE_BB_SOURCE;
+   WIIMOTE_SOURCE_NONE = 0,
+   WIIMOTE_SOURCE_EMULATED,
+   WIIMOTE_SOURCE_REAL
+} wiimote_source_t;
 
-const Info<WiimoteSource>& GetInfoForWiimoteSource(int index);
+/* A WIIMOTE_SOURCE_* for each WIIMOTE_CHAN_* and the WIIMOTE_BALANCE_BOARD */
+#define WIIMOTE_SOURCE_COUNT 5
+extern config_int_t WIIMOTE_SOURCES[WIIMOTE_SOURCE_COUNT];
 
-}  // namespace Config
+RETRO_END_DECLS
+
+#endif

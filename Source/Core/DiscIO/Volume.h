@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <compare>
 #include <limits>
 #include <map>
 #include <memory>
@@ -12,6 +13,7 @@
 #include "Common/Swap.h"
 #include "Core/IOS/ES/Formats.h"
 #include "DiscIO/Enums.h"
+#include "DiscIO/VolumeC.h"
 
 namespace DiscIO
 {
@@ -67,7 +69,8 @@ public:
     T temp;
     if (!Read(offset, sizeof(T), reinterpret_cast<u8*>(&temp), partition))
       return false;
-    *out = Common::FromBigEndian(temp);
+    common_swap_bytes(&temp, sizeof(T));
+    *out = temp;
     return true;
   }
   bool ReadSwappedAndShifted(u64 offset, const Partition& partition, u64* out) const
@@ -93,9 +96,8 @@ public:
   const u8* GetCertificateChain(const Partition& partition, size_t* size) const;
   // Where the content with this index lies, padded to 0x40 bytes; false when there is none
   bool GetContentLocation(u16 index, u64* offset, u64* size) const;
-  bool CheckContentIntegrity(const IOS::ES::Content& content, const u8* encrypted_data,
+  bool CheckContentIntegrity(const es_content_t& content, const u8* encrypted_data,
                              size_t encrypted_size, const IOS::ES::TicketReader& ticket) const;
-  IOS::ES::TicketReader GetTicketWithFixedCommonKey() const;
   // Returns a non-owning pointer. Returns nullptr if the file system couldn't be read.
   const FileSystem* GetFileSystem(const Partition& partition) const;
   u64 PartitionOffsetToRawOffset(u64 offset, const Partition& partition) const;
@@ -104,11 +106,11 @@ public:
   std::string GetMakerID(const Partition& partition = PARTITION_NONE) const;
   // False when the volume has no revision
   bool GetRevision(const Partition& partition, u16* revision) const;
-  Platform GetVolumeType() const;
+  disc_platform_t GetVolumeType() const;
   bool IsDatelDisc() const;
   bool IsNKit() const;
-  Region GetRegion() const;
-  Country GetCountry(const Partition& partition = PARTITION_NONE) const;
+  disc_region_t GetRegion() const;
+  disc_country_t GetCountry(const Partition& partition = PARTITION_NONE) const;
   u32 GetSimulatedMemorySize() const;
   BlobType GetBlobType() const;
   // Size of virtual disc (may be inaccurate depending on the blob type)
@@ -154,5 +156,19 @@ VolumeDisc* CreateDiscForCore(const char* path);
 VolumeWAD* CreateWAD(BlobReader* reader);
 VolumeWAD* CreateWAD(const char* path);
 Volume* CreateVolume(BlobReader* reader);
+
+// A volume as C (VolumeC.h) has it, and back
+inline disc_volume_t* ToC(Volume* volume)
+{
+  return reinterpret_cast<disc_volume_t*>(volume);
+}
+inline Volume* FromC(disc_volume_t* volume)
+{
+  return reinterpret_cast<Volume*>(volume);
+}
+inline const Volume* FromC(const disc_volume_t* volume)
+{
+  return reinterpret_cast<const Volume*>(volume);
+}
 
 }  // namespace DiscIO

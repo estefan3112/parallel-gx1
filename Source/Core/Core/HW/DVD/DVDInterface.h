@@ -8,13 +8,13 @@
 #include <string>
 #include <vector>
 
-#include "Common/BitField.h"
 #include "Common/CommonTypes.h"
 #include "Common/PathList.h"
 
+#include "Core/HW/DVD/DVDInterfaceC.h"
 #include "Core/HW/StreamADPCM.h"
 
-class PointerWrap;
+struct pointer_wrap;
 namespace Core
 {
 class System;
@@ -92,24 +92,6 @@ enum class DriveError : u32
   MediumRemovalRequest = 0xb5a01,  // Operator medium removal request.
 };
 
-enum class DIInterruptType : int
-{
-  DEINT = 0,
-  TCINT = 1,
-  BRKINT = 2,
-  CVRINT = 3,
-};
-
-enum class ReplyType : u32
-{
-  NoReply,
-  Interrupt,
-  IOS,
-  DTK,
-  /* dvdt_read_now's: read straight into the caller's buffer, which it waits for */
-  Direct,
-};
-
 enum class EjectCause
 {
   User,
@@ -122,14 +104,17 @@ union UDISR
 {
   u32 Hex = 0;
 
-  BitField<0, 1, u32> BREAK;      // Stop the Device + Interrupt
-  BitField<1, 1, u32> DEINTMASK;  // Access Device Error Int Mask
-  BitField<2, 1, u32> DEINT;      // Access Device Error Int
-  BitField<3, 1, u32> TCINTMASK;  // Transfer Complete Int Mask
-  BitField<4, 1, u32> TCINT;      // Transfer Complete Int
-  BitField<5, 1, u32> BRKINTMASK;
-  BitField<6, 1, u32> BRKINT;  // w 1: clear brkint
-  BitField<7, 25, u32> reserved;
+  struct
+  {
+    u32 BREAK : 1;      // Stop the Device + Interrupt
+    u32 DEINTMASK : 1;  // Access Device Error Int Mask
+    u32 DEINT : 1;      // Access Device Error Int
+    u32 TCINTMASK : 1;  // Transfer Complete Int Mask
+    u32 TCINT : 1;      // Transfer Complete Int
+    u32 BRKINTMASK : 1;
+    u32 BRKINT : 1;  // w 1: clear brkint
+    u32 reserved : 25;
+  };
 
   UDISR() = default;
   explicit UDISR(u32 hex) : Hex{hex} {}
@@ -140,10 +125,13 @@ union UDICVR
 {
   u32 Hex = 0;
 
-  BitField<0, 1, u32> CVR;         // 0: Cover closed  1: Cover open
-  BitField<1, 1, u32> CVRINTMASK;  // 1: Interrupt enabled
-  BitField<2, 1, u32> CVRINT;      // r 1: Interrupt requested w 1: Interrupt clear
-  BitField<3, 29, u32> reserved;
+  struct
+  {
+    u32 CVR : 1;         // 0: Cover closed  1: Cover open
+    u32 CVRINTMASK : 1;  // 1: Interrupt enabled
+    u32 CVRINT : 1;      // r 1: Interrupt requested w 1: Interrupt clear
+    u32 reserved : 29;
+  };
 
   UDICVR() = default;
   explicit UDICVR(u32 hex) : Hex{hex} {}
@@ -154,11 +142,14 @@ union UDICR
 {
   u32 Hex = 0;
 
-  BitField<0, 1, u32> TSTART;  // w:1 start   r:0 ready
-  BitField<1, 1, u32> DMA;     // 1: DMA Mode
-                               // 0: Immediate Mode (can only do Access Register Command)
-  BitField<2, 1, u32> RW;      // 0: Read Command (DVD to Memory)  1: Write Command (Memory to DVD)
-  BitField<3, 29, u32> reserved;
+  struct
+  {
+    u32 TSTART : 1;  // w:1 start   r:0 ready
+    u32 DMA : 1;     // 1: DMA Mode
+                     // 0: Immediate Mode (can only do Access Register Command)
+    u32 RW : 1;      // 0: Read Command (DVD to Memory)  1: Write Command (Memory to DVD)
+    u32 reserved : 29;
+  };
 };
 
 // DI Config Register
@@ -166,8 +157,11 @@ union UDICFG
 {
   u32 Hex = 0;
 
-  BitField<0, 8, u32> CONFIG;
-  BitField<8, 24, u32> reserved;
+  struct
+  {
+    u32 CONFIG : 8;
+    u32 reserved : 24;
+  };
 
   UDICFG() = default;
   explicit UDICFG(u32 hex) : Hex{hex} {}
@@ -233,34 +227,22 @@ void dvdi_destroy(dvd_interface_t* dvdi);
 void dvdi_init(dvd_interface_t* dvdi);
 void dvdi_reset_drive(dvd_interface_t* dvdi, bool spinup);
 void dvdi_shutdown(dvd_interface_t* dvdi);
-void dvdi_do_state(dvd_interface_t* dvdi, PointerWrap& p);
+void dvdi_do_state(dvd_interface_t* dvdi, struct pointer_wrap* p);
 
 void dvdi_register_mmio(dvd_interface_t* dvdi, mmio_mapping_t* mmio, u32 base, bool is_wii);
 
 /* takes disc; the auto disc change paths are kept when NULL */
 void dvdi_set_disc(dvd_interface_t* dvdi, DiscIO::VolumeDisc* disc,
                    const path_list_t* auto_disc_change_paths);
-bool dvdi_is_disc_inside(const dvd_interface_t* dvdi);
 void dvdi_eject_disc(dvd_interface_t* dvdi, DVD::EjectCause cause);
 void dvdi_change_disc(dvd_interface_t* dvdi, const char* new_path);
 bool dvdi_auto_change_disc(dvd_interface_t* dvdi);
 
-/* Returns true and calls SConfig::SetRunningGameMetadata(Volume&, Partition&) if both of the
+/* Returns true and calls boot_set_running_game if both of the
  * following conditions are true:
  * - A disc is inserted
  * - title_id is NULL, or the disc's title ID */
 bool dvdi_update_running_game_metadata(dvd_interface_t* dvdi, const u64* title_id);
-
-/* Direct access to DI for IOS HLE (simpler to implement than how real IOS accesses DI, and lets
- * us skip encrypting/decrypting in some cases) */
-void dvdi_execute_command(dvd_interface_t* dvdi, DVD::ReplyType reply_type);
-void dvdi_perform_decrypting_read(dvd_interface_t* dvdi, u32 position, u32 length,
-                                  u32 output_address, const DiscIO::Partition& partition,
-                                  DVD::ReplyType reply_type);
-
-/* For circumventing Error #001 in DirectoryBlobs, which may have data in the offsets being
- * checked. */
-void dvdi_force_out_of_bounds_read(dvd_interface_t* dvdi, DVD::ReplyType reply_type);
 
 /* Exposed for use by emulated BS2; does not perform any checks on drive state */
 void dvdi_audio_buffer_config(dvd_interface_t* dvdi, bool enable_dtk, u8 dtk_buffer_length);
@@ -269,11 +251,6 @@ void dvdi_set_drive_state(dvd_interface_t* dvdi, DVD::DriveState state);
 void dvdi_set_drive_error(dvd_interface_t* dvdi, DVD::DriveError error);
 
 /* Used by DVDThread */
-void dvdi_finish_executing_command(dvd_interface_t* dvdi, DVD::ReplyType reply_type,
-                                   DVD::DIInterruptType interrupt_type, s64 cycles_late,
-                                   const u8* data, size_t size);
-
-/* Used by IOS HLE */
-void dvdi_set_interrupt_enabled(dvd_interface_t* dvdi, DVD::DIInterruptType interrupt,
-                                bool enabled);
-void dvdi_clear_interrupt(dvd_interface_t* dvdi, DVD::DIInterruptType interrupt);
+void dvdi_finish_executing_command(dvd_interface_t* dvdi, dvd_reply_t reply_type,
+                                   dvd_interrupt_t interrupt_type, s64 cycles_late, const u8* data,
+                                   size_t size);

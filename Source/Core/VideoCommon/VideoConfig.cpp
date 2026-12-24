@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "VideoCommon/VideoConfig.h"
+#include "VideoCommon/VideoConfigC.h"
 
 #include <algorithm>
 
@@ -13,7 +14,6 @@
 #include "Core/CPUThreadConfigCallback.h"
 #include "Core/Config/GraphicsSettings.h"
 #include "Core/Config/MainSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/System.h"
 
@@ -33,8 +33,8 @@
 VideoConfig g_Config;
 VideoConfig g_ActiveConfig;
 BackendInfo g_backend_info;
-static CPUThreadConfigCallback::ConfigChangedCallbackID s_config_changed_callback_id;
-static Common::EventHook s_check_config_event;
+static size_t s_config_changed_callback_id = COMMON_CONFIG_NO_CALLBACK;
+static event_hook_t s_check_config_event;
 // The settings changed while the game runs: the video side takes them after its next frame.
 static retro_atomic_int_t s_config_refresh_wanted;
 
@@ -45,7 +45,7 @@ void UpdateActiveConfig()
 
 void VideoConfig::Refresh()
 {
-  if (!s_config_changed_callback_id.IsSet())
+  if (s_config_changed_callback_id == COMMON_CONFIG_NO_CALLBACK)
   {
     // The video side owns the settings while the game runs: it reads them and corrects them
     // itself after a frame, so they never change under it.
@@ -60,112 +60,115 @@ void VideoConfig::Refresh()
       g_Config.VerifyValidity();
     };
 
-    s_config_changed_callback_id =
-        CPUThreadConfigCallback::AddConfigChangedCallback(config_changed_callback, nullptr);
+    s_config_changed_callback_id = cpu_config_add_callback(config_changed_callback, nullptr);
   }
 
-  iAdapter = Config::Get(Config::GFX_ADAPTER);
-  iManuallyUploadBuffers = Config::Get(Config::GFX_MTL_MANUALLY_UPLOAD_BUFFERS);
-  iUsePresentDrawable = Config::Get(Config::GFX_MTL_USE_PRESENT_DRAWABLE);
+  iAdapter = config_get_int(&GFX_ADAPTER);
+  iManuallyUploadBuffers =
+      static_cast<tri_state_t>(config_get_int(&GFX_MTL_MANUALLY_UPLOAD_BUFFERS));
+  iUsePresentDrawable = static_cast<tri_state_t>(config_get_int(&GFX_MTL_USE_PRESENT_DRAWABLE));
 
-  bWidescreenHack = Config::Get(Config::GFX_WIDESCREEN_HACK);
-  aspect_mode = Config::Get(Config::GFX_ASPECT_RATIO);
-  custom_aspect_width = Config::Get(Config::GFX_CUSTOM_ASPECT_RATIO_WIDTH);
-  custom_aspect_height = Config::Get(Config::GFX_CUSTOM_ASPECT_RATIO_HEIGHT);
-  suggested_aspect_mode = Config::Get(Config::GFX_SUGGESTED_ASPECT_RATIO);
+  bWidescreenHack = config_get_bool(&GFX_WIDESCREEN_HACK);
+  aspect_mode = static_cast<aspect_mode_t>(config_get_int(&GFX_ASPECT_RATIO));
+  custom_aspect_width = config_get_int(&GFX_CUSTOM_ASPECT_RATIO_WIDTH);
+  custom_aspect_height = config_get_int(&GFX_CUSTOM_ASPECT_RATIO_HEIGHT);
+  suggested_aspect_mode = static_cast<aspect_mode_t>(config_get_int(&GFX_SUGGESTED_ASPECT_RATIO));
   widescreen_heuristic_transition_threshold =
-      Config::Get(Config::GFX_WIDESCREEN_HEURISTIC_TRANSITION_THRESHOLD);
+      config_get_uint(&GFX_WIDESCREEN_HEURISTIC_TRANSITION_THRESHOLD);
   widescreen_heuristic_aspect_ratio_slop =
-      Config::Get(Config::GFX_WIDESCREEN_HEURISTIC_ASPECT_RATIO_SLOP);
-  widescreen_heuristic_standard_ratio =
-      Config::Get(Config::GFX_WIDESCREEN_HEURISTIC_STANDARD_RATIO);
+      config_get_float(&GFX_WIDESCREEN_HEURISTIC_ASPECT_RATIO_SLOP);
+  widescreen_heuristic_standard_ratio = config_get_float(&GFX_WIDESCREEN_HEURISTIC_STANDARD_RATIO);
   widescreen_heuristic_widescreen_ratio =
-      Config::Get(Config::GFX_WIDESCREEN_HEURISTIC_WIDESCREEN_RATIO);
-  bCropToAspectRatio = Config::Get(Config::GFX_CROP_TO_ASPECT_RATIO);
-  bCropCustom = Config::Get(Config::GFX_CROP_CUSTOM);
-  iCropCustomLeft = Config::Get(Config::GFX_CROP_CUSTOM_LEFT);
-  iCropCustomTop = Config::Get(Config::GFX_CROP_CUSTOM_TOP);
-  iCropCustomRight = Config::Get(Config::GFX_CROP_CUSTOM_RIGHT);
-  iCropCustomBottom = Config::Get(Config::GFX_CROP_CUSTOM_BOTTOM);
-  iSafeTextureCache_ColorSamples = Config::Get(Config::GFX_SAFE_TEXTURE_CACHE_COLOR_SAMPLES);
-  bDumpTextures = Config::Get(Config::GFX_DUMP_TEXTURES);
-  bDumpMipmapTextures = Config::Get(Config::GFX_DUMP_MIP_TEXTURES);
-  bDumpBaseTextures = Config::Get(Config::GFX_DUMP_BASE_TEXTURES);
-  bHiresTextures = Config::Get(Config::GFX_HIRES_TEXTURES);
-  bCacheHiresTextures = Config::Get(Config::GFX_CACHE_HIRES_TEXTURES);
-  bDumpEFBTarget = Config::Get(Config::GFX_DUMP_EFB_TARGET);
-  bDumpXFBTarget = Config::Get(Config::GFX_DUMP_XFB_TARGET);
-  bEnableGPUTextureDecoding = Config::Get(Config::GFX_ENABLE_GPU_TEXTURE_DECODING);
-  bPreferVSForLinePointExpansion = Config::Get(Config::GFX_PREFER_VS_FOR_LINE_POINT_EXPANSION);
-  bEnablePixelLighting = Config::Get(Config::GFX_ENABLE_PIXEL_LIGHTING);
-  bFastDepthCalc = Config::Get(Config::GFX_FAST_DEPTH_CALC);
-  iMultisamples = Config::Get(Config::GFX_MSAA);
-  bSSAA = Config::Get(Config::GFX_SSAA);
-  iEFBScale = Config::Get(Config::GFX_EFB_SCALE);
-  bTexFmtOverlayEnable = Config::Get(Config::GFX_TEXFMT_OVERLAY_ENABLE);
-  bTexFmtOverlayCenter = Config::Get(Config::GFX_TEXFMT_OVERLAY_CENTER);
-  bWireFrame = Config::Get(Config::GFX_ENABLE_WIREFRAME);
-  bBorderlessFullscreen = Config::Get(Config::GFX_BORDERLESS_FULLSCREEN);
-  bEnableValidationLayer = Config::Get(Config::GFX_ENABLE_VALIDATION_LAYER);
-  bBackendMultithreading = Config::Get(Config::GFX_BACKEND_MULTITHREADING);
-  iCommandBufferExecuteInterval = Config::Get(Config::GFX_COMMAND_BUFFER_EXECUTE_INTERVAL);
-  bShaderCache = Config::Get(Config::GFX_SHADER_CACHE);
-  bWaitForShadersBeforeStarting = Config::Get(Config::GFX_WAIT_FOR_SHADERS_BEFORE_STARTING);
-  iShaderCompilationMode = Config::Get(Config::GFX_SHADER_COMPILATION_MODE);
-  iShaderCompilerThreads = Config::Get(Config::GFX_SHADER_COMPILER_THREADS);
-  iShaderPrecompilerThreads = Config::Get(Config::GFX_SHADER_PRECOMPILER_THREADS);
-  bCPUCull = Config::Get(Config::GFX_CPU_CULL);
+      config_get_float(&GFX_WIDESCREEN_HEURISTIC_WIDESCREEN_RATIO);
+  bCropToAspectRatio = config_get_bool(&GFX_CROP_TO_ASPECT_RATIO);
+  bCropCustom = config_get_bool(&GFX_CROP_CUSTOM);
+  iCropCustomLeft = config_get_int(&GFX_CROP_CUSTOM_LEFT);
+  iCropCustomTop = config_get_int(&GFX_CROP_CUSTOM_TOP);
+  iCropCustomRight = config_get_int(&GFX_CROP_CUSTOM_RIGHT);
+  iCropCustomBottom = config_get_int(&GFX_CROP_CUSTOM_BOTTOM);
+  iSafeTextureCache_ColorSamples = config_get_int(&GFX_SAFE_TEXTURE_CACHE_COLOR_SAMPLES);
+  bDumpTextures = config_get_bool(&GFX_DUMP_TEXTURES);
+  bDumpMipmapTextures = config_get_bool(&GFX_DUMP_MIP_TEXTURES);
+  bDumpBaseTextures = config_get_bool(&GFX_DUMP_BASE_TEXTURES);
+  bHiresTextures = config_get_bool(&GFX_HIRES_TEXTURES);
+  bCacheHiresTextures = config_get_bool(&GFX_CACHE_HIRES_TEXTURES);
+  bDumpEFBTarget = config_get_bool(&GFX_DUMP_EFB_TARGET);
+  bDumpXFBTarget = config_get_bool(&GFX_DUMP_XFB_TARGET);
+  bEnableGPUTextureDecoding = config_get_bool(&GFX_ENABLE_GPU_TEXTURE_DECODING);
+  bPreferVSForLinePointExpansion = config_get_bool(&GFX_PREFER_VS_FOR_LINE_POINT_EXPANSION);
+  bEnablePixelLighting = config_get_bool(&GFX_ENABLE_PIXEL_LIGHTING);
+  bFastDepthCalc = config_get_bool(&GFX_FAST_DEPTH_CALC);
+  iMultisamples = config_get_uint(&GFX_MSAA);
+  bSSAA = config_get_bool(&GFX_SSAA);
+  iEFBScale = config_get_int(&GFX_EFB_SCALE);
+  bTexFmtOverlayEnable = config_get_bool(&GFX_TEXFMT_OVERLAY_ENABLE);
+  bTexFmtOverlayCenter = config_get_bool(&GFX_TEXFMT_OVERLAY_CENTER);
+  bWireFrame = config_get_bool(&GFX_ENABLE_WIREFRAME);
+  bBorderlessFullscreen = config_get_bool(&GFX_BORDERLESS_FULLSCREEN);
+  bEnableValidationLayer = config_get_bool(&GFX_ENABLE_VALIDATION_LAYER);
+  bBackendMultithreading = config_get_bool(&GFX_BACKEND_MULTITHREADING);
+  iCommandBufferExecuteInterval = config_get_int(&GFX_COMMAND_BUFFER_EXECUTE_INTERVAL);
+  bShaderCache = config_get_bool(&GFX_SHADER_CACHE);
+  bWaitForShadersBeforeStarting = config_get_bool(&GFX_WAIT_FOR_SHADERS_BEFORE_STARTING);
+  iShaderCompilationMode =
+      static_cast<shader_compilation_mode_t>(config_get_int(&GFX_SHADER_COMPILATION_MODE));
+  iShaderCompilerThreads = config_get_int(&GFX_SHADER_COMPILER_THREADS);
+  iShaderPrecompilerThreads = config_get_int(&GFX_SHADER_PRECOMPILER_THREADS);
+  bCPUCull = config_get_bool(&GFX_CPU_CULL);
 
-  texture_filtering_mode = Config::Get(Config::GFX_ENHANCE_FORCE_TEXTURE_FILTERING);
-  iMaxAnisotropy = Config::Get(Config::GFX_ENHANCE_MAX_ANISOTROPY);
-  bForceTrueColor = Config::Get(Config::GFX_ENHANCE_FORCE_TRUE_COLOR);
-  bDisableCopyFilter = Config::Get(Config::GFX_ENHANCE_DISABLE_COPY_FILTER);
-  bArbitraryMipmapDetection = Config::Get(Config::GFX_ENHANCE_ARBITRARY_MIPMAP_DETECTION);
+  texture_filtering_mode =
+      static_cast<texture_filtering_mode_t>(config_get_int(&GFX_ENHANCE_FORCE_TEXTURE_FILTERING));
+  iMaxAnisotropy =
+      static_cast<anisotropic_filtering_mode_t>(config_get_int(&GFX_ENHANCE_MAX_ANISOTROPY));
+  bForceTrueColor = config_get_bool(&GFX_ENHANCE_FORCE_TRUE_COLOR);
+  bDisableCopyFilter = config_get_bool(&GFX_ENHANCE_DISABLE_COPY_FILTER);
+  bArbitraryMipmapDetection = config_get_bool(&GFX_ENHANCE_ARBITRARY_MIPMAP_DETECTION);
   fArbitraryMipmapDetectionThreshold =
-      Config::Get(Config::GFX_ENHANCE_ARBITRARY_MIPMAP_DETECTION_THRESHOLD);
-  bHDR = Config::Get(Config::GFX_ENHANCE_HDR_OUTPUT);
+      config_get_float(&GFX_ENHANCE_ARBITRARY_MIPMAP_DETECTION_THRESHOLD);
+  bHDR = config_get_bool(&GFX_ENHANCE_HDR_OUTPUT);
 
-  color_correction.bCorrectColorSpace = Config::Get(Config::GFX_CC_CORRECT_COLOR_SPACE);
-  color_correction.game_color_space = Config::Get(Config::GFX_CC_GAME_COLOR_SPACE);
-  color_correction.bCorrectGamma = Config::Get(Config::GFX_CC_CORRECT_GAMMA);
-  color_correction.fGameGamma = Config::Get(Config::GFX_CC_GAME_GAMMA);
-  color_correction.bSDRDisplayGammaSRGB = Config::Get(Config::GFX_CC_SDR_DISPLAY_GAMMA_SRGB);
-  color_correction.fSDRDisplayCustomGamma = Config::Get(Config::GFX_CC_SDR_DISPLAY_CUSTOM_GAMMA);
-  color_correction.fHDRPaperWhiteNits = Config::Get(Config::GFX_CC_HDR_PAPER_WHITE_NITS);
+  color_correction.bCorrectColorSpace = config_get_bool(&GFX_CC_CORRECT_COLOR_SPACE);
+  color_correction.game_color_space =
+      static_cast<color_correction_region_t>(config_get_int(&GFX_CC_GAME_COLOR_SPACE));
+  color_correction.bCorrectGamma = config_get_bool(&GFX_CC_CORRECT_GAMMA);
+  color_correction.fGameGamma = config_get_float(&GFX_CC_GAME_GAMMA);
+  color_correction.bSDRDisplayGammaSRGB = config_get_bool(&GFX_CC_SDR_DISPLAY_GAMMA_SRGB);
+  color_correction.fSDRDisplayCustomGamma = config_get_float(&GFX_CC_SDR_DISPLAY_CUSTOM_GAMMA);
+  color_correction.fHDRPaperWhiteNits = config_get_float(&GFX_CC_HDR_PAPER_WHITE_NITS);
 
-  stereo_mode = Config::Get(Config::GFX_STEREO_MODE);
-  stereo_per_eye_resolution_full = Config::Get(Config::GFX_STEREO_PER_EYE_RESOLUTION_FULL);
-  stereo_depth = Config::Get(Config::GFX_STEREO_DEPTH) *
-                 Config::Get(Config::GFX_STEREO_DEPTH_PERCENTAGE) * 0.00001f;
-  stereo_convergence = Config::Get(Config::GFX_STEREO_CONVERGENCE) *
-                       Config::Get(Config::GFX_STEREO_CONVERGENCE_PERCENTAGE) * 0.01f;
-  bStereoSwapEyes = Config::Get(Config::GFX_STEREO_SWAP_EYES);
-  bStereoEFBMonoDepth = Config::Get(Config::GFX_STEREO_EFB_MONO_DEPTH);
+  stereo_mode = static_cast<stereo_mode_t>(config_get_int(&GFX_STEREO_MODE));
+  stereo_per_eye_resolution_full = config_get_bool(&GFX_STEREO_PER_EYE_RESOLUTION_FULL);
+  stereo_depth = config_get_float(&GFX_STEREO_DEPTH) *
+                 config_get_float(&GFX_STEREO_DEPTH_PERCENTAGE) * 0.00001f;
+  stereo_convergence = config_get_float(&GFX_STEREO_CONVERGENCE) *
+                       config_get_float(&GFX_STEREO_CONVERGENCE_PERCENTAGE) * 0.01f;
+  bStereoSwapEyes = config_get_bool(&GFX_STEREO_SWAP_EYES);
+  bStereoEFBMonoDepth = config_get_bool(&GFX_STEREO_EFB_MONO_DEPTH);
 
-  bEFBAccessEnable = Config::Get(Config::GFX_HACK_EFB_ACCESS_ENABLE);
-  bEFBAccessDeferInvalidation = Config::Get(Config::GFX_HACK_EFB_DEFER_INVALIDATION);
-  bBBoxEnable = Config::Get(Config::GFX_HACK_BBOX_ENABLE);
-  bSkipEFBCopyToRam = Config::Get(Config::GFX_HACK_SKIP_EFB_COPY_TO_RAM);
-  bSkipXFBCopyToRam = Config::Get(Config::GFX_HACK_SKIP_XFB_COPY_TO_RAM);
-  bDisableCopyToVRAM = Config::Get(Config::GFX_HACK_DISABLE_COPY_TO_VRAM);
-  bDeferEFBCopies = Config::Get(Config::GFX_HACK_DEFER_EFB_COPIES);
-  bImmediateXFB = Config::Get(Config::GFX_HACK_IMMEDIATE_XFB);
-  bSkipPresentingDuplicateXFBs = Config::Get(Config::GFX_HACK_SKIP_DUPLICATE_XFBS);
-  bCopyEFBScaled = Config::Get(Config::GFX_HACK_COPY_EFB_SCALED);
-  bEFBEmulateFormatChanges = Config::Get(Config::GFX_HACK_EFB_EMULATE_FORMAT_CHANGES);
-  bVertexRounding = Config::Get(Config::GFX_HACK_VERTEX_ROUNDING);
-  iEFBAccessTileSize = Config::Get(Config::GFX_HACK_EFB_ACCESS_TILE_SIZE);
-  iMissingColorValue = Config::Get(Config::GFX_HACK_MISSING_COLOR_VALUE);
-  bFastTextureSampling = Config::Get(Config::GFX_HACK_FAST_TEXTURE_SAMPLING);
+  bEFBAccessEnable = config_get_bool(&GFX_HACK_EFB_ACCESS_ENABLE);
+  bEFBAccessDeferInvalidation = config_get_bool(&GFX_HACK_EFB_DEFER_INVALIDATION);
+  bBBoxEnable = config_get_bool(&GFX_HACK_BBOX_ENABLE);
+  bSkipEFBCopyToRam = config_get_bool(&GFX_HACK_SKIP_EFB_COPY_TO_RAM);
+  bSkipXFBCopyToRam = config_get_bool(&GFX_HACK_SKIP_XFB_COPY_TO_RAM);
+  bDisableCopyToVRAM = config_get_bool(&GFX_HACK_DISABLE_COPY_TO_VRAM);
+  bDeferEFBCopies = config_get_bool(&GFX_HACK_DEFER_EFB_COPIES);
+  bImmediateXFB = config_get_bool(&GFX_HACK_IMMEDIATE_XFB);
+  bSkipPresentingDuplicateXFBs = config_get_bool(&GFX_HACK_SKIP_DUPLICATE_XFBS);
+  bCopyEFBScaled = config_get_bool(&GFX_HACK_COPY_EFB_SCALED);
+  bEFBEmulateFormatChanges = config_get_bool(&GFX_HACK_EFB_EMULATE_FORMAT_CHANGES);
+  bVertexRounding = config_get_bool(&GFX_HACK_VERTEX_ROUNDING);
+  iEFBAccessTileSize = config_get_int(&GFX_HACK_EFB_ACCESS_TILE_SIZE);
+  iMissingColorValue = config_get_uint(&GFX_HACK_MISSING_COLOR_VALUE);
+  bFastTextureSampling = config_get_bool(&GFX_HACK_FAST_TEXTURE_SAMPLING);
 #ifdef __APPLE__
-  bNoMipmapping = Config::Get(Config::GFX_HACK_NO_MIPMAPPING);
+  bNoMipmapping = config_get_bool(&GFX_HACK_NO_MIPMAPPING);
 #endif
 
-  bPerfQueriesEnable = Config::Get(Config::GFX_PERF_QUERIES_ENABLE);
+  bPerfQueriesEnable = config_get_bool(&GFX_PERF_QUERIES_ENABLE);
 
-  bGraphicMods = Config::Get(Config::GFX_MODS_ENABLE);
+  bGraphicMods = config_get_bool(&GFX_MODS_ENABLE);
 
-  vertex_loader_type = Config::Get(Config::GFX_VERTEX_LOADER_TYPE);
+  vertex_loader_type = static_cast<vertex_loader_type_t>(config_get_int(&GFX_VERTEX_LOADER_TYPE));
 }
 
 void VideoConfig::VerifyValidity()
@@ -177,38 +180,43 @@ void VideoConfig::VerifyValidity()
   if (iMultisamples < 1 || !(g_backend_info.AAModes & AAModeBit(iMultisamples)))
     iMultisamples = 1;
 
-  if (stereo_mode != StereoMode::Off)
+  if (stereo_mode != STEREO_MODE_OFF)
   {
     if (!g_backend_info.bSupportsGeometryShaders)
     {
       Core::DisplayMessage(
           "Stereoscopic 3D isn't supported by your GPU, support for OpenGL 3.2 is required.");
-      stereo_mode = StereoMode::Off;
+      stereo_mode = STEREO_MODE_OFF;
     }
   }
 }
 
+static void CheckConfigAfterFrame(void*, void*)
+{
+  CheckForConfigChanges();
+}
+
 void VideoConfig::Init()
 {
-  s_check_config_event = GetVideoEvents().after_frame_event.Register(
-      [](void*, Core::System&) { CheckForConfigChanges(); }, nullptr);
+  event_hook_register(&s_check_config_event, &GetVideoEvents().after_frame_event,
+                      CheckConfigAfterFrame, nullptr);
 }
 
 void VideoConfig::Shutdown()
 {
-  s_check_config_event.reset();
+  event_hook_remove(&s_check_config_event);
 
-  if (!s_config_changed_callback_id.IsSet())
+  if (s_config_changed_callback_id == COMMON_CONFIG_NO_CALLBACK)
     return;
 
-  CPUThreadConfigCallback::RemoveConfigChangedCallback(s_config_changed_callback_id);
-  s_config_changed_callback_id = {};
+  cpu_config_remove_callback(s_config_changed_callback_id);
+  s_config_changed_callback_id = COMMON_CONFIG_NO_CALLBACK;
 }
 
 bool VideoConfig::UsingUberShaders() const
 {
-  return iShaderCompilationMode == ShaderCompilationMode::SynchronousUberShaders ||
-         iShaderCompilationMode == ShaderCompilationMode::AsynchronousUberShaders;
+  return iShaderCompilationMode == SHADER_COMPILATION_SYNCHRONOUS_UBERSHADERS ||
+         iShaderCompilationMode == SHADER_COMPILATION_ASYNCHRONOUS_UBERSHADERS;
 }
 
 static u32 GetNumAutoShaderCompilerThreads()
@@ -264,7 +272,7 @@ void CheckForConfigChanges()
   }
 
   const ShaderHostConfig old_shader_host_config = ShaderHostConfig::GetCurrent();
-  const StereoMode old_stereo = g_ActiveConfig.stereo_mode;
+  const stereo_mode_t old_stereo = g_ActiveConfig.stereo_mode;
   const u32 old_multisamples = g_ActiveConfig.iMultisamples;
   const auto old_anisotropy = g_ActiveConfig.iMaxAnisotropy;
   const int old_efb_access_tile_size = g_ActiveConfig.iEFBAccessTileSize;
@@ -272,10 +280,11 @@ void CheckForConfigChanges()
   const bool old_bbox = g_ActiveConfig.bBBoxEnable;
   const int old_efb_scale = g_ActiveConfig.iEFBScale;
   const bool old_graphics_mods_enabled = g_ActiveConfig.bGraphicMods;
-  const AspectMode old_aspect_mode = g_ActiveConfig.aspect_mode;
-  const AspectMode old_suggested_aspect_mode = g_ActiveConfig.suggested_aspect_mode;
+  const aspect_mode_t old_aspect_mode = g_ActiveConfig.aspect_mode;
+  const aspect_mode_t old_suggested_aspect_mode = g_ActiveConfig.suggested_aspect_mode;
   const bool old_widescreen_hack = g_ActiveConfig.bWidescreenHack;
   const auto old_hdr = g_ActiveConfig.bHDR;
+  const bool old_motion_vectors = g_ActiveConfig.bMotionVectors;
 
   UpdateActiveConfig();
   g_vertex_manager->OnConfigChange();
@@ -308,6 +317,9 @@ void CheckForConfigChanges()
     changed_bits |= CONFIG_CHANGE_BIT_BBOX;
   if (old_efb_scale != g_ActiveConfig.iEFBScale)
     changed_bits |= CONFIG_CHANGE_BIT_TARGET_SIZE;
+  // the EFB gains or loses its motion vector target: made again before its pipelines are
+  if (old_motion_vectors != g_ActiveConfig.bMotionVectors)
+    changed_bits |= CONFIG_CHANGE_BIT_TARGET_SIZE;
   if (old_aspect_mode != g_ActiveConfig.aspect_mode)
     changed_bits |= CONFIG_CHANGE_BIT_ASPECT_RATIO;
   if (old_suggested_aspect_mode != g_ActiveConfig.suggested_aspect_mode)
@@ -322,6 +334,11 @@ void CheckForConfigChanges()
     return;
 
   float old_scale = g_framebuffer_manager->GetEFBScale();
+
+  // What the compiler workers have in hand is made with the shaders and framebuffers it was
+  // queued for: done before either changes under it
+  if (changed_bits & (CONFIG_CHANGE_BIT_HOST_CONFIG | CONFIG_CHANGE_BIT_MULTISAMPLES))
+    g_shader_cache->WaitForAsyncCompiler();
 
   // Framebuffer changed?
   if (changed_bits & (CONFIG_CHANGE_BIT_MULTISAMPLES | CONFIG_CHANGE_BIT_STEREO_MODE |
@@ -356,7 +373,13 @@ void CheckForConfigChanges()
   }
 
   // Notify all listeners
-  GetVideoEvents().config_changed_event.Trigger(changed_bits);
+  hookable_event_trigger(&GetVideoEvents().config_changed_event, &changed_bits);
 
   // TODO: Move everything else to the ConfigChanged event
+}
+
+
+bool video_config_active_side_by_side(void)
+{
+  return g_ActiveConfig.stereo_mode == STEREO_MODE_SIDE_BY_SIDE;
 }

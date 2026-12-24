@@ -9,14 +9,15 @@
 
 #pragma once
 
+#include <cstring>
 #include <memory>
+#include <rthreads/rthreads.h>
 #include <string>
 #include <string_view>
-#include <rthreads/rthreads.h>
 
 #include "Common/CommonTypes.h"
 
-struct BootParameters;
+typedef struct boot_parameters boot_parameters_t;
 
 namespace Core
 {
@@ -89,8 +90,6 @@ enum class ConsoleType : u32
 
 // These three are normally called from the Host thread. However, they can be called from any thread
 // that isn't launched by the emulator core.
-// takes boot
-bool Init(Core::System& system, BootParameters* boot);
 void Stop(Core::System& system);
 void Shutdown(Core::System& system);
 
@@ -108,8 +107,6 @@ bool IsRunningOrStarting(Core::System& system);
 // Returns true when GetState returns Uninitialized.
 bool IsUninitialized(Core::System& system);
 
-bool IsCPUThread();  // this tells us whether we are the CPU thread.
-
 // SetState can be called from any thread.
 void SetState(Core::System& system, State state, bool report_state_change = true,
               bool override_achievement_restrictions = false);
@@ -118,6 +115,12 @@ State GetState(Core::System& system);
 // Logs a message meant for the user, formatted as printf does; the core draws nothing over the
 // game.
 void DisplayMessage(const char* format, ...) DOLPHIN_PRINTF_ATTR(1, 2);
+
+// Emulation reached a title the emulator boots itself: its symbol map, patches and textures
+void OnTitleDirectlyBooted(Core::System& system);
+// ES changed the title: its controller profiles and textures. A GameCube's never comes here; a
+// Wii's comes to OnTitleDirectlyBooted as well.
+void OnESTitleChanged(Core::System& system);
 
 // Runs run(context) on the CPU thread: queued for it from another, which waits until it is done.
 // Never called from a thread the CPU thread waits for.
@@ -137,12 +140,12 @@ void FrameGateKick();
 void UpdateInputGate(bool require_focus, bool require_full_focus = false);
 
 // takes boot
-void EmuThread(Core::System& system, BootParameters* boot);
+void EmuThread(Core::System& system, boot_parameters_t* boot);
 void SingleCorePostRunShutdown();
-extern BootParameters* g_boot_params;  // owned until the emulation thread takes it
+extern boot_parameters_t* g_boot_params;  // owned until the emulation thread takes it
 // Starts EmuThread on its own thread (dual core); s_emu_thread is its handle.
 // takes boot
-bool StartEmuThread(Core::System& system, BootParameters* boot);
+bool StartEmuThread(Core::System& system, boot_parameters_t* boot);
 extern sthread_t* s_emu_thread;
 extern bool s_frame_step;
 

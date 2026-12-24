@@ -22,10 +22,6 @@
 #include "VideoBackends/D3D/D3DBoundingBox.h"
 #include "VideoBackends/D3D12/Common.h"
 #include "VideoBackends/D3D12/VideoBackend.h"
-#include "VideoBackends/D3D12/D3D12Gfx.h"
-#include "VideoBackends/D3D12/D3D12VertexManager.h"
-#include "VideoBackends/D3D12/D3D12PerfQuery.h"
-#include "VideoBackends/D3D12/D3D12BoundingBox.h"
 #endif
 
 #ifdef HAS_OPENGL
@@ -37,7 +33,6 @@
 #include "Common/Logging/Log.h"
 #include "Core/Config/GraphicsSettings.h"
 #include "Core/Config/MainSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/HW/VideoInterface.h"
 #include "Core/Host.h"
@@ -48,11 +43,12 @@
 
 #include "VideoCommon/AsyncRequests.h"
 #include "VideoCommon/Fifo.h"
+#include "VideoCommon/Present.h"
+#include "VideoCommon/Upscaler.h"
 #include "VideoCommon/VertexLoaderManager.h"
 #include "VideoCommon/VideoBackendBase.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
-#include "VideoCommon/Present.h"
 
 #include <features/features_cpu.h>
 #include <retro_atomic.h>
@@ -100,10 +96,24 @@ static retro_hw_render_interface_d3d11* s_d3d11_v2;
 static unsigned s_d3d11_depth;
 #endif
 
+static int s_upscaler_scale;
+
+int GetEFBScale()
+{
+  if (s_upscaler_scale > 0)
+    return s_upscaler_scale;
+  return Libretro::Options::GetCached<int>(Libretro::Options::gfx_settings::EFB_SCALE, 1);
+}
+
+void SetUpscalerScale(int scale)
+{
+  s_upscaler_scale = scale;
+}
+
 int GetAdjustedBaseWidth()
 {
   // VR packs both eyes side by side, each at the full width.
-  return VR::IsEnabled() ? EFB_WIDTH * 2 : EFB_WIDTH;
+  return libretro_vr_enabled() ? EFB_WIDTH * 2 : EFB_WIDTH;
 }
 
 int GetAdjustedBaseHeight()
@@ -181,9 +191,9 @@ void Init()
   }
   hw_render.context_type = RETRO_HW_CONTEXT_NONE;
   if (!strcmp(renderer, "Software"))
-    Config::SetBase(Config::MAIN_GFX_BACKEND, "Software Renderer");
+    config_set_string(CONFIG_LAYER_BASE, &MAIN_GFX_BACKEND, "Software Renderer");
   else
-    Config::SetBase(Config::MAIN_GFX_BACKEND, "Null");
+    config_set_string(CONFIG_LAYER_BASE, &MAIN_GFX_BACKEND, "Null");
 }
 
 void D3D11Lock(void)
@@ -245,7 +255,7 @@ bool SetHWRender(retro_hw_context_type type, const int version_major, const int 
     hw_render.version_minor = (version_minor != -1) ? version_minor : 3;
     if (environ_cb(RETRO_ENVIRONMENT_SET_HW_RENDER, &hw_render))
     {
-      Config::SetBase(Config::MAIN_GFX_BACKEND, "OGL");
+      config_set_string(CONFIG_LAYER_BASE, &MAIN_GFX_BACKEND, "OGL");
       success = true;
     } else {
       WARN_LOG(VIDEO, "Video - SetHWRender - failed to set hw renderer for OpenGL Core");
@@ -275,7 +285,7 @@ bool SetHWRender(retro_hw_context_type type, const int version_major, const int 
                  api_name);
       }
       INFO_LOG(VIDEO, "Video - SetHWRender - using %s", api_name);
-      Config::SetBase(Config::MAIN_GFX_BACKEND, "OGL");
+      config_set_string(CONFIG_LAYER_BASE, &MAIN_GFX_BACKEND, "OGL");
       success = true;
     }
     else
@@ -307,7 +317,7 @@ bool SetHWRender(retro_hw_context_type type, const int version_major, const int 
         environ_cb(RETRO_ENVIRONMENT_SET_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE,
                    (void*)&negotiation);
       }
-      Config::SetBase(Config::MAIN_GFX_BACKEND, "D3D");
+      config_set_string(CONFIG_LAYER_BASE, &MAIN_GFX_BACKEND, "D3D");
       success = true;
     }
     break;
@@ -332,7 +342,13 @@ bool SetHWRender(retro_hw_context_type type, const int version_major, const int 
         environ_cb(RETRO_ENVIRONMENT_SET_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE,
                    (void*)&negotiation);
       }
-      Config::SetBase(Config::MAIN_GFX_BACKEND, "D3D12");
+      /* tells the frontend to ready its temporal upscaler for the context;
+       * the interface comes after context_reset */
+      {
+        const struct retro_hw_render_upscaler_interface* upscaler = nullptr;
+        environ_cb(RETRO_ENVIRONMENT_GET_HW_RENDER_UPSCALER_INTERFACE, &upscaler);
+      }
+      config_set_string(CONFIG_LAYER_BASE, &MAIN_GFX_BACKEND, "D3D12");
       success = true;
     }
     break;
@@ -358,7 +374,14 @@ bool SetHWRender(retro_hw_context_type type, const int version_major, const int 
       };
       environ_cb(RETRO_ENVIRONMENT_SET_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE, (void*)&iface);
 
-      Config::SetBase(Config::MAIN_GFX_BACKEND, "Vulkan");
+      /* tells the frontend to ready its temporal upscaler for the context;
+       * the interface comes after context_reset */
+      {
+        const struct retro_hw_render_upscaler_interface* upscaler = nullptr;
+        environ_cb(RETRO_ENVIRONMENT_GET_HW_RENDER_UPSCALER_INTERFACE, &upscaler);
+      }
+
+      config_set_string(CONFIG_LAYER_BASE, &MAIN_GFX_BACKEND, "Vulkan");
       success = true;
     }
     break;
@@ -414,15 +437,31 @@ static void ContextResetD3D11(retro_hw_render_interface_d3d11* d3d, int efbScale
   BoundingBox* const bounding_box = new DX11::D3DBoundingBox();
 
   if (d3d11->InitializeShared(gfx, vertex_manager, perf_query, bounding_box))
-    g_context_status.MarkInitialized();
+    libretro_context_mark_initialized(true);
 }
 #endif
+
+/* The frontend's temporal upscaler for the context just made, if it has
+ * one: the frames are made at its size from the start (GetEFBScale) */
+static void UpscalerAttach(void)
+{
+  const struct retro_hw_render_upscaler_interface* upscaler = nullptr;
+  if (!Libretro::environ_cb(RETRO_ENVIRONMENT_GET_HW_RENDER_UPSCALER_INTERFACE, &upscaler) ||
+      !upscaler || upscaler->interface_version != RETRO_HW_RENDER_UPSCALER_INTERFACE_VERSION)
+  {
+    upscaler = nullptr;
+  }
+  upscaler_set_interface(upscaler);
+  upscaler_poll(!libretro_vr_enabled(), EFB_WIDTH, GetAdjustedBaseHeight());
+  SetUpscalerScale(upscaler_requested() ? upscaler_efb_scale(EFB_WIDTH, GetAdjustedBaseHeight()) :
+                                          0);
+}
 
 void ContextReset(void)
 {
   DEBUG_LOG(VIDEO, "Video - ContextReset!");
 
-  g_context_status.MarkReset();
+  libretro_context_mark_reset();
 
 #ifdef HAS_VULKAN
   if (hw_render.context_type == RETRO_HW_CONTEXT_VULKAN)
@@ -441,6 +480,8 @@ void ContextReset(void)
       return;
     }
     Vk::SetHWRenderInterface(vulkan);
+
+    UpscalerAttach();
   }
 #endif
 
@@ -474,8 +515,8 @@ void ContextReset(void)
 
   if (hw_render.context_type == RETRO_HW_CONTEXT_D3D12)
   {
-    int efbScale = Libretro::Options::GetCached<int>(
-      Libretro::Options::gfx_settings::EFB_SCALE, 1);
+    UpscalerAttach();
+    int efbScale = GetEFBScale();
 
     retro_hw_render_interface_d3d12* d3d12;
     if (!Libretro::environ_cb(RETRO_ENVIRONMENT_GET_HW_RENDER_INTERFACE, (void**)&d3d12) || !d3d12)
@@ -497,7 +538,7 @@ void ContextReset(void)
     ID3D12Device* ra_device = static_cast<ID3D12Device*>(d3d12->device);
     ID3D12CommandQueue* ra_queue = static_cast<ID3D12CommandQueue*>(d3d12->queue);
 
-    if (!DX12::DXContext::CreateWithExternalDevice(ra_device, ra_queue))
+    if (!DX12::CreateContext(ra_device, ra_queue))
     {
       ERROR_LOG(VIDEO, "Failed to create D3D12 context with external device");
       return;
@@ -507,57 +548,59 @@ void ContextReset(void)
     g_Config.VerifyValidity();
 
     Microsoft::WRL::ComPtr<ID3D12Device1> device1;
-    if (FAILED(DX12::g_dx_context->GetDevice()->QueryInterface(IID_PPV_ARGS(&device1))))
+    if (FAILED(dx12_device()->QueryInterface(IID_PPV_ARGS(&device1))))
     {
       WARN_LOG(VIDEO, "Missing Direct3D 12.1+ support. Logical operations will not be supported.");
       g_backend_info.bSupportsLogicOp = false;
     }
 
-    if (!DX12::g_dx_context->CreateGlobalResources())
+    if (!dx12_context_create_resources())
     {
       ERROR_LOG(VIDEO, "Failed to create D3D12 global resources");
-      DX12::DXContext::Destroy();
+      dx12_context_destroy();
       return;
     }
 
     UpdateActiveConfig();
 
-    s_gpu_wanted = Config::Get(Config::MAIN_CPU_THREAD);
+    s_gpu_wanted = config_get_bool(&MAIN_CPU_THREAD);
     DX12Output* const output = new DX12Output(
         d3d12, GetAdjustedBaseWidth() * efbScale, GetAdjustedBaseHeight() * efbScale,
         s_gpu_wanted);
     if (!output->Create())
     {
       delete output;
-      DX12::DXContext::Destroy();
+      dx12_context_destroy();
       return;
     }
 
-    AbstractGfx* const gfx = new DX12::Gfx(output, static_cast<float>(efbScale));
-    VertexManagerBase* const vertex_manager = new DX12::VertexManager();
-    PerfQueryBase* const perf_query = new DX12::PerfQuery();
-    BoundingBox* const bounding_box = new DX12::D3D12BoundingBox();
+    /* VideoCommon's objects; the backend's part of them is its own (DX12Gfx.c) */
+    AbstractGfx* const gfx = new AbstractGfx();
+    DX12::InstallGfx(gfx, output, static_cast<float>(efbScale));
+    VertexManagerBase* const vertex_manager = new VertexManagerBase();
+    /* the backend's part of these is its own (DX12Queries.c) */
+    PerfQueryBase* const perf_query = new PerfQueryBase();
+    BoundingBox* const bounding_box = new BoundingBox();
 
     if (!g_video_backend->InitializeShared(gfx, vertex_manager, perf_query, bounding_box))
     {
       ERROR_LOG(VIDEO, "Failed to initialize shared components");
-      DX12::DXContext::Destroy();
+      dx12_context_destroy();
       return;
     }
 
-    g_context_status.MarkInitialized();
+    libretro_context_mark_initialized(true);
 
     return;
   }
 #endif
   if(Video_InitializeBackend())
-    g_context_status.MarkInitialized();
+    libretro_context_mark_initialized(true);
 }
 
 bool Video_InitializeBackend()
 {
-  const float efbScale = static_cast<float>(Libretro::Options::GetCached<int>(
-    Libretro::Options::gfx_settings::EFB_SCALE, 1));
+  const float efbScale = static_cast<float>(GetEFBScale());
 
 #ifdef HAS_VULKAN
   if (hw_render.context_type == RETRO_HW_CONTEXT_VULKAN)
@@ -595,7 +638,7 @@ bool Video_InitializeBackend()
 
     /* where the picture goes: the frontend's sync images, sized as the
      * frame the frontend was told of */
-    s_gpu_wanted = Config::Get(Config::MAIN_CPU_THREAD);
+    s_gpu_wanted = config_get_bool(&MAIN_CPU_THREAD);
     VKOutput* const output = new VKOutput(
         Vk::GetHWRenderInterface(), GetAdjustedBaseWidth() * efbScale,
         GetAdjustedBaseHeight() * efbScale, s_gpu_wanted);
@@ -630,15 +673,15 @@ void ContextDestroy(void)
   /* the backend goes away with the context: its thread first */
   GpuThreadStop();
   s_gpu_wanted = false;
+  upscaler_set_interface(nullptr);
 
-  g_context_status.MarkDestroyed();
+  libretro_context_mark_destroyed();
 
   /* the backend's teardown uses the context */
   D3D11Lock();
 
 #ifdef HAS_OPENGL
-  if (g_gfx &&
-      Config::Get(Config::MAIN_GFX_BACKEND) == "OGL")
+  if (g_gfx && config_string_is(&MAIN_GFX_BACKEND, "OGL"))
   {
     static_cast<OGL::OGLGfx*>(g_gfx)->SetSystemFrameBuffer(0);
   }
@@ -653,7 +696,7 @@ void ContextDestroy(void)
   {
   case RETRO_HW_CONTEXT_D3D12:
 #ifdef _WIN32
-    DX12::DXContext::Destroy();
+    dx12_context_destroy();
 #endif
     break;
   case RETRO_HW_CONTEXT_D3D11:

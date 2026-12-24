@@ -8,7 +8,7 @@
 
 typedef struct jit_interface jit_interface_t;
 typedef struct memory_manager memory_manager_t;
-class PointerWrap;
+struct pointer_wrap;
 namespace PowerPC
 {
 struct PowerPCState;
@@ -56,7 +56,7 @@ typedef struct ppc_cache
 typedef struct ppc_icache
 {
   ppc_cache_t cache;
-  Config::ConfigChangedCallbackID config_callback_id;
+  size_t config_callback_id = COMMON_CONFIG_NO_CALLBACK;
   bool has_config_callback;
   bool disable_icache;
 } ppc_icache_t;
@@ -78,7 +78,7 @@ void ppc_cache_write(ppc_cache_t* cache, memory_manager_t& memory, u32 addr, con
 void ppc_cache_init(ppc_cache_t* cache, memory_manager_t& memory);
 void ppc_cache_reset(ppc_cache_t* cache);
 
-void ppc_cache_do_state(ppc_cache_t* cache, memory_manager_t& memory, PointerWrap& p);
+void ppc_cache_do_state(ppc_cache_t* cache, memory_manager_t& memory, struct pointer_wrap* p);
 
 void ppc_icache_construct(ppc_icache_t* icache);
 /* its tables freed and its setting no longer followed */

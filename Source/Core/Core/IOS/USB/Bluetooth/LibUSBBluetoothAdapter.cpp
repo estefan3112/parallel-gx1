@@ -11,7 +11,6 @@
 
 #include <libusb.h>
 
-#include "Common/BitUtils.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
 #include "Common/StringUtil.h"
@@ -43,12 +42,14 @@ constexpr u8 REQUEST_TYPE =
 constexpr u8 HCI_EVENT = 0x81;
 constexpr u8 ACL_DATA_IN = 0x82;
 
-template <auto MemFun>
-constexpr libusb_transfer_cb_fn LibUSBMemFunCallback()
+void LIBUSB_CALL OnOutputTransfer(libusb_transfer* tr)
 {
-  return [](libusb_transfer* tr) {
-    std::invoke(MemFun, static_cast<Common::ObjectType<MemFun>*>(tr->user_data), tr);
-  };
+  static_cast<LibUSBBluetoothAdapter*>(tr->user_data)->HandleOutputTransfer(tr);
+}
+
+void LIBUSB_CALL OnInputTransfer(libusb_transfer* tr)
+{
+  static_cast<LibUSBBluetoothAdapter*>(tr->user_data)->HandleInputTransfer(tr);
 }
 
 }  // namespace
@@ -83,15 +84,15 @@ bool LibUSBBluetoothAdapter::AreCommandsPendingResponse() const
 
 bool LibUSBBluetoothAdapter::HasConfiguredBluetoothDevice()
 {
-  const int configured_vid = Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_VID);
-  const int configured_pid = Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_PID);
+  const int configured_vid = config_get_int(&MAIN_BLUETOOTH_PASSTHROUGH_VID);
+  const int configured_pid = config_get_int(&MAIN_BLUETOOTH_PASSTHROUGH_PID);
   return configured_vid != -1 && configured_pid != -1;
 }
 
 bool LibUSBBluetoothAdapter::IsConfiguredBluetoothDevice(u16 vid, u16 pid)
 {
-  const int configured_vid = Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_VID);
-  const int configured_pid = Config::Get(Config::MAIN_BLUETOOTH_PASSTHROUGH_PID);
+  const int configured_vid = config_get_int(&MAIN_BLUETOOTH_PASSTHROUGH_VID);
+  const int configured_pid = config_get_int(&MAIN_BLUETOOTH_PASSTHROUGH_PID);
   return configured_vid == vid && configured_pid == pid;
 }
 
@@ -105,77 +106,64 @@ LibUSBBluetoothAdapter::LibUSBBluetoothAdapter()
   retro_spsc_init_mirrored(&m_hci_event_queue, INPUT_RING_SIZE);
   retro_spsc_init_mirrored(&m_acl_data_queue, INPUT_RING_SIZE);
 
-  if (!m_context.IsValid())
+  if (!usb_library_open(&m_library))
     return;
 
   m_last_open_error.clear();
 
   const bool has_configured_bt = HasConfiguredBluetoothDevice();
 
-  struct Scan
+  libusb_device** devices = nullptr;
+  const ssize_t num_devices = libusb_get_device_list(m_library.context, &devices);
+  const int ret = num_devices < 0 ? static_cast<int>(num_devices) : 0;
+  for (ssize_t i = 0; i < num_devices; i++)
   {
-    LibUSBBluetoothAdapter* adapter;
-    bool has_configured_bt;
-  };
-  Scan scan{this, has_configured_bt};
-  const int ret = m_context.GetDeviceList(
-      [](void* user, libusb_device* device) -> bool {
-        const Scan* const scan_state = static_cast<const Scan*>(user);
-        LibUSBBluetoothAdapter* const adapter = scan_state->adapter;
-        libusb_device_descriptor device_descriptor;
-        libusb_get_device_descriptor(device, &device_descriptor);
-        libusb_config_descriptor* config_descriptor = nullptr;
-        const int make_config_descriptor_ret =
-            libusb_get_config_descriptor(device, 0, &config_descriptor);
-        if (config_descriptor)
-          libusb_free_config_descriptor(config_descriptor);
-        if (make_config_descriptor_ret != LIBUSB_SUCCESS || !config_descriptor)
-        {
-          ERROR_LOG(IOS_WIIMOTE,
-                    "Failed to get config descriptor for device %04x:%04x: %s (%d: %s)",
-                    (unsigned)device_descriptor.idVendor, (unsigned)device_descriptor.idProduct,
-                    LibusbUtils::ErrorWrap(make_config_descriptor_ret).GetStrError(),
-                    LibusbUtils::ErrorWrap(make_config_descriptor_ret).m_error,
-                    LibusbUtils::ErrorWrap(make_config_descriptor_ret).GetName());
-          return true;
-        }
+    libusb_device_descriptor device_descriptor;
+    libusb_get_device_descriptor(devices[i], &device_descriptor);
+    libusb_config_descriptor* config_descriptor = nullptr;
+    const int config_ret = libusb_get_config_descriptor(devices[i], 0, &config_descriptor);
+    if (config_descriptor)
+      libusb_free_config_descriptor(config_descriptor);
+    if (config_ret != LIBUSB_SUCCESS || !config_descriptor)
+    {
+      ERROR_LOG(IOS_WIIMOTE, "Failed to get config descriptor for device %04x:%04x: %s (%s)",
+                (unsigned)device_descriptor.idVendor, (unsigned)device_descriptor.idProduct,
+                usb_library_error_text(config_ret), usb_library_error_name(config_ret));
+      continue;
+    }
 
-        if (scan_state->has_configured_bt &&
-            !IsConfiguredBluetoothDevice(device_descriptor.idVendor, device_descriptor.idProduct))
-        {
-          return true;
-        }
+    if (has_configured_bt &&
+        !IsConfiguredBluetoothDevice(device_descriptor.idVendor, device_descriptor.idProduct))
+    {
+      continue;
+    }
 
-        if (IsBluetoothDevice(device_descriptor) && adapter->OpenDevice(device_descriptor, device))
-        {
-          std::string manufacturer, product, serial_number;
-          if (!LibusbUtils::GetStringDescriptor(adapter->m_handle, device_descriptor.iManufacturer,
-                                                &manufacturer))
-            manufacturer = "?";
-          if (!LibusbUtils::GetStringDescriptor(adapter->m_handle, device_descriptor.iProduct,
-                                                &product))
-            product = "?";
-          if (!LibusbUtils::GetStringDescriptor(adapter->m_handle, device_descriptor.iSerialNumber,
-                                                &serial_number))
-            serial_number = "?";
-          NOTICE_LOG(IOS_WIIMOTE, "Using device %04x:%04x (rev %x) for Bluetooth: %s %s %s",
-                     (unsigned)device_descriptor.idVendor, (unsigned)device_descriptor.idProduct,
-                     (unsigned)device_descriptor.bcdDevice, manufacturer.c_str(), product.c_str(),
-                     serial_number.c_str());
+    if (IsBluetoothDevice(device_descriptor) && OpenDevice(device_descriptor, devices[i]))
+    {
+      char manufacturer[USB_LIBRARY_STRING_SIZE] = "?";
+      char product[USB_LIBRARY_STRING_SIZE] = "?";
+      char serial_number[USB_LIBRARY_STRING_SIZE] = "?";
+      usb_library_get_string(m_handle, device_descriptor.iManufacturer, manufacturer,
+                             sizeof(manufacturer));
+      usb_library_get_string(m_handle, device_descriptor.iProduct, product, sizeof(product));
+      usb_library_get_string(m_handle, device_descriptor.iSerialNumber, serial_number,
+                             sizeof(serial_number));
+      NOTICE_LOG(IOS_WIIMOTE, "Using device %04x:%04x (rev %x) for Bluetooth: %s %s %s",
+                 (unsigned)device_descriptor.idVendor, (unsigned)device_descriptor.idProduct,
+                 (unsigned)device_descriptor.bcdDevice, manufacturer, product, serial_number);
 
-          adapter->m_device_vid = device_descriptor.idVendor;
-          adapter->m_device_pid = device_descriptor.idProduct;
-          return false;
-        }
-        return true;
-      },
-      &scan);
+      m_device_vid = device_descriptor.idVendor;
+      m_device_pid = device_descriptor.idProduct;
+      break;
+    }
+  }
+  if (devices)
+    libusb_free_device_list(devices, 1);
   if (ret != LIBUSB_SUCCESS)
   {
-    const LibusbUtils::ErrorWrap error(ret);
     char text[512];
-    snprintf(text, sizeof(text), "GetDeviceList failed: %s (%d: %s)", error.GetStrError(),
-             error.m_error, error.GetName());
+    snprintf(text, sizeof(text), "GetDeviceList failed: %s (%d: %s)", usb_library_error_text(ret),
+             ret, usb_library_error_name(ret));
     m_last_open_error = text;
   }
 
@@ -215,6 +203,7 @@ LibUSBBluetoothAdapter::~LibUSBBluetoothAdapter()
 {
   if (m_handle != nullptr)
     Close();
+  usb_library_close(&m_library);
 
   retro_spsc_free(&m_acl_data_queue);
   retro_spsc_free(&m_hci_event_queue);
@@ -251,8 +240,7 @@ void LibUSBBluetoothAdapter::Close()
   const int ret = libusb_release_interface(m_handle, 0);
   if (ret != LIBUSB_SUCCESS)
     WARN_LOG(IOS_WIIMOTE, "libusb_release_interface failed: %s (%d: %s)",
-             LibusbUtils::ErrorWrap(ret).GetStrError(), LibusbUtils::ErrorWrap(ret).m_error,
-             LibusbUtils::ErrorWrap(ret).GetName());
+             usb_library_error_text(ret), ret, usb_library_error_name(ret));
 
   libusb_close(std::exchange(m_handle, nullptr));
 }
@@ -301,34 +289,47 @@ static u16 PeekPacketLength(const retro_spsc_t* queue)
   return avail >= sizeof(length) + length ? length : 0;
 }
 
-auto LibUSBBluetoothAdapter::ReceiveHCIEvent() -> BufferType
+u8* LibUSBBluetoothAdapter::ReceiveHCIEvent(std::size_t* size)
 {
   const u16 length = PeekPacketLength(&m_hci_event_queue);
+  u8* event;
+  *size = length;
   if (length == 0)
   {
     Update();
-    return {};
+    return nullptr;
   }
 
-  BufferType buffer(length);
-  retro_spsc_skip(&m_hci_event_queue, sizeof(length));
-  retro_spsc_read(&m_hci_event_queue, buffer.data(), length);
+  // In place, or through the bounce buffer where a ring without a mirror splits it
+  m_hci_peeked = sizeof(length) + length;
+  {
+    const void* ring;
+    if (retro_spsc_read_begin(&m_hci_event_queue, &ring) >= m_hci_peeked)
+    {
+      event = const_cast<u8*>(static_cast<const u8*>(ring)) + sizeof(length);
+    }
+    else
+    {
+      retro_spsc_peek(&m_hci_event_queue, m_hci_bounce, m_hci_peeked);
+      event = m_hci_bounce + sizeof(length);
+    }
+  }
 
   // We only care about "COMMAND_COMPL" and "COMMAND_STATUS" events here.
   // The controller will reply with one of those for every command.
   // We track which commands are still "in flight" to properly obey Num_HCI_Command_Packets.
-  const auto event = buffer[0];
-  if (event == HCI_EVENT_COMMAND_COMPL)
-  {
-    AcknowledgeCommand<hci_command_compl_ep>(buffer.data(), buffer.size());
-  }
-  else if (event == HCI_EVENT_COMMAND_STATUS)
-  {
-    AcknowledgeCommand<hci_command_status_ep>(buffer.data(), buffer.size());
-  }
+  if (event[0] == HCI_EVENT_COMMAND_COMPL)
+    AcknowledgeCommand<hci_command_compl_ep>(event, length);
+  else if (event[0] == HCI_EVENT_COMMAND_STATUS)
+    AcknowledgeCommand<hci_command_status_ep>(event, length);
 
   Update();
-  return buffer;
+  return event;
+}
+
+void LibUSBBluetoothAdapter::ReleaseHCIEvent()
+{
+  retro_spsc_skip(&m_hci_event_queue, std::exchange(m_hci_peeked, 0));
 }
 
 const u8* LibUSBBluetoothAdapter::PeekACLData(std::size_t* size)
@@ -471,9 +472,8 @@ void LibUSBBluetoothAdapter::SubmitTransfer(libusb_transfer* transfer)
   if (ret == LIBUSB_SUCCESS)
     return;
 
-  ERROR_LOG(IOS_WIIMOTE, "libusb_submit_transfer: %s (%d: %s)",
-            LibusbUtils::ErrorWrap(ret).GetStrError(), LibusbUtils::ErrorWrap(ret).m_error,
-            LibusbUtils::ErrorWrap(ret).GetName());
+  ERROR_LOG(IOS_WIIMOTE, "libusb_submit_transfer: %s (%d: %s)", usb_library_error_text(ret), ret,
+            usb_library_error_name(ret));
 
   // Failed transers will not invoke callbacks so we must mark the buffer to be free'd here.
   QueueFree(transfer);
@@ -481,13 +481,11 @@ void LibUSBBluetoothAdapter::SubmitTransfer(libusb_transfer* transfer)
 
 void LibUSBBluetoothAdapter::SendBulkTransfer(u8 endpoint, const u8* data, std::size_t size)
 {
-  constexpr auto callback = LibUSBMemFunCallback<&LibUSBBluetoothAdapter::HandleOutputTransfer>();
-
   auto* const transfer = AllocateTransfer(size);
   if (!transfer)
     return;
-  libusb_fill_bulk_transfer(transfer, m_handle, endpoint, transfer->buffer, int(size), callback,
-                            this, 0);
+  libusb_fill_bulk_transfer(transfer, m_handle, endpoint, transfer->buffer, int(size),
+                            OnOutputTransfer, this, 0);
 
   std::memcpy(transfer->buffer, data, size);
 
@@ -497,14 +495,12 @@ void LibUSBBluetoothAdapter::SendBulkTransfer(u8 endpoint, const u8* data, std::
 void LibUSBBluetoothAdapter::SendControlTransfer(u8 type, u8 request, u8 value, u8 index,
                                                  const u8* data, std::size_t size)
 {
-  constexpr auto callback = LibUSBMemFunCallback<&LibUSBBluetoothAdapter::HandleOutputTransfer>();
-
   auto* const transfer = AllocateTransfer(size + LIBUSB_CONTROL_SETUP_SIZE);
   if (!transfer)
     return;
 
   libusb_fill_control_setup(transfer->buffer, type, request, value, index, u16(size));
-  libusb_fill_control_transfer(transfer, m_handle, transfer->buffer, callback, this, 0);
+  libusb_fill_control_transfer(transfer, m_handle, transfer->buffer, OnOutputTransfer, this, 0);
 
   std::memcpy(transfer->buffer + LIBUSB_CONTROL_SETUP_SIZE, data, size);
 
@@ -544,9 +540,10 @@ bool LibUSBBluetoothAdapter::SendBlockingCommand(const void* data, std::size_t s
     }
     retro_eventcount_cancel_wait(&m_adapter_event.ec);
 
-    const auto event = ReceiveHCIEvent();
+    std::size_t event_size;
+    const u8* const event = ReceiveHCIEvent(&event_size);
 
-    if (event.empty())
+    if (!event)
     {
       if (retro_atomic_load_acquire_int(&m_input_failed))
       {
@@ -557,27 +554,36 @@ bool LibUSBBluetoothAdapter::SendBlockingCommand(const void* data, std::size_t s
     }
 
     if (event[0] != HCI_EVENT_COMMAND_COMPL)
-      continue;
-
-    if (event.size() < sizeof(hci_event_hdr_t) + sizeof(hci_command_compl_ep))
     {
-      ERROR_LOG(IOS_WIIMOTE, "Undersized hci_command_compl_ep");
+      ReleaseHCIEvent();
       continue;
     }
 
-    const hci_command_compl_ep compl_event =
-        Common::BitCastPtr<hci_command_compl_ep>(event.data() + sizeof(hci_event_hdr_t));
-    if (compl_event.opcode != cmd.opcode)
+    if (event_size < sizeof(hci_event_hdr_t) + sizeof(hci_command_compl_ep))
+    {
+      ERROR_LOG(IOS_WIIMOTE, "Undersized hci_command_compl_ep");
+      ReleaseHCIEvent();
       continue;
+    }
 
-    if (event.size() < sizeof(hci_event_hdr_t) + sizeof(hci_command_compl_ep) + response_size)
+    hci_command_compl_ep compl_event;
+    std::memcpy(&compl_event, event + sizeof(hci_event_hdr_t), sizeof(compl_event));
+    if (compl_event.opcode != cmd.opcode)
+    {
+      ReleaseHCIEvent();
+      continue;
+    }
+
+    if (event_size < sizeof(hci_event_hdr_t) + sizeof(hci_command_compl_ep) + response_size)
     {
       ERROR_LOG(IOS_WIIMOTE, "Undersized command result");
+      ReleaseHCIEvent();
       break;
     }
 
-    std::memcpy(response, event.data() + sizeof(hci_event_hdr_t) + sizeof(hci_command_compl_ep),
+    std::memcpy(response, event + sizeof(hci_event_hdr_t) + sizeof(hci_command_compl_ep),
                 response_size);
+    ReleaseHCIEvent();
     return true;
   }
 
@@ -586,13 +592,11 @@ bool LibUSBBluetoothAdapter::SendBlockingCommand(const void* data, std::size_t s
 
 void LibUSBBluetoothAdapter::StartInputTransfers()
 {
-  constexpr auto callback = LibUSBMemFunCallback<&LibUSBBluetoothAdapter::HandleInputTransfer>();
-
   // Incoming HCI events.
   {
     auto* const transfer = AllocateTransfer(BUFFER_SIZE);
     libusb_fill_interrupt_transfer(transfer, m_handle, HCI_EVENT, transfer->buffer, BUFFER_SIZE,
-                                   callback, this, 0);
+                                   OnInputTransfer, this, 0);
     SubmitTransfer(transfer);
   }
 
@@ -600,7 +604,7 @@ void LibUSBBluetoothAdapter::StartInputTransfers()
   {
     auto* const transfer = AllocateTransfer(BUFFER_SIZE);
     libusb_fill_bulk_transfer(transfer, m_handle, ACL_DATA_IN, transfer->buffer, BUFFER_SIZE,
-                              callback, this, 0);
+                              OnInputTransfer, this, 0);
     SubmitTransfer(transfer);
   }
 }
@@ -611,11 +615,10 @@ bool LibUSBBluetoothAdapter::OpenDevice(const libusb_device_descriptor& device_d
   const int ret = libusb_open(device, &m_handle);
   if (ret != LIBUSB_SUCCESS)
   {
-    const LibusbUtils::ErrorWrap error(ret);
     char text[512];
     snprintf(text, sizeof(text), "Failed to open Bluetooth device %04x:%04x: %s (%d: %s)",
-             device_descriptor.idVendor, device_descriptor.idProduct, error.GetStrError(),
-             error.m_error, error.GetName());
+             device_descriptor.idVendor, device_descriptor.idProduct, usb_library_error_text(ret),
+             ret, usb_library_error_name(ret));
     m_last_open_error = text;
     return false;
   }
@@ -630,10 +633,9 @@ bool LibUSBBluetoothAdapter::OpenDevice(const libusb_device_descriptor& device_d
     if (result != LIBUSB_SUCCESS && result != LIBUSB_ERROR_NOT_FOUND &&
         result != LIBUSB_ERROR_NOT_SUPPORTED)
     {
-      const LibusbUtils::ErrorWrap error(result);
       char text[512];
       snprintf(text, sizeof(text), "Failed to detach kernel driver for BT passthrough: %s (%d: %s)",
-               error.GetStrError(), error.m_error, error.GetName());
+               usb_library_error_text(result), result, usb_library_error_name(result));
       m_last_open_error = text;
       return false;
     }
@@ -641,10 +643,9 @@ bool LibUSBBluetoothAdapter::OpenDevice(const libusb_device_descriptor& device_d
 #endif
   if (const int result2 = libusb_claim_interface(m_handle, INTERFACE); result2 != LIBUSB_SUCCESS)
   {
-    const LibusbUtils::ErrorWrap error(result2);
     char text[512];
     snprintf(text, sizeof(text), "Failed to claim interface for BT passthrough: %s (%d: %s)",
-             error.GetStrError(), error.m_error, error.GetName());
+             usb_library_error_text(result2), result2, usb_library_error_name(result2));
     m_last_open_error = text;
     return false;
   }
@@ -703,8 +704,7 @@ void LibUSBBluetoothAdapter::HandleInputTransfer(libusb_transfer* tr)
     }
 
     ERROR_LOG(IOS_WIIMOTE, "HandleInputTransfer libusb_submit_transfer: %s (%d: %s)",
-              LibusbUtils::ErrorWrap(ret).GetStrError(), LibusbUtils::ErrorWrap(ret).m_error,
-              LibusbUtils::ErrorWrap(ret).GetName());
+              usb_library_error_text(ret), ret, usb_library_error_name(ret));
   }
 
   // No longer listening: nothing more will arrive for a blocking command to wait on.
@@ -718,9 +718,8 @@ void LibUSBBluetoothAdapter::HandleTransferError(libusb_transfer* transfer)
       transfer->status != LIBUSB_TRANSFER_CANCELLED)
   {
     ERROR_LOG(IOS_WIIMOTE, "libusb transfer failed: %s (%d: %s)",
-              LibusbUtils::ErrorWrap(transfer->status).GetStrError(),
-              LibusbUtils::ErrorWrap(transfer->status).m_error,
-              LibusbUtils::ErrorWrap(transfer->status).GetName());
+              usb_library_error_text(transfer->status), transfer->status,
+              usb_library_error_name(transfer->status));
     if (!std::exchange(m_showed_failed_transfer, true))
     {
       Core::DisplayMessage("Failed to send a command to the Bluetooth adapter.");

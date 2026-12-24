@@ -99,6 +99,7 @@ VulkanContext::PhysicalDeviceInfo::PhysicalDeviceInfo(VkPhysicalDevice device)
   maxSamplerAnisotropy = properties.limits.maxSamplerAnisotropy;
 
   dualSrcBlend = features.dualSrcBlend != VK_FALSE;
+  independentBlend = features.independentBlend != VK_FALSE;
   geometryShader = features.geometryShader != VK_FALSE;
   samplerAnisotropy = features.samplerAnisotropy != VK_FALSE;
   logicOp = features.logicOp != VK_FALSE;
@@ -119,6 +120,7 @@ VkPhysicalDeviceFeatures VulkanContext::PhysicalDeviceInfo::features() const
   VkPhysicalDeviceFeatures features;
   memset(&features, 0, sizeof(features));
   features.dualSrcBlend = dualSrcBlend ? VK_TRUE : VK_FALSE;
+  features.independentBlend = independentBlend ? VK_TRUE : VK_FALSE;
   features.geometryShader = geometryShader ? VK_TRUE : VK_FALSE;
   features.samplerAnisotropy = samplerAnisotropy ? VK_TRUE : VK_FALSE;
   features.logicOp = logicOp ? VK_TRUE : VK_FALSE;
@@ -417,6 +419,11 @@ void VulkanContext::PopulateBackendInfoFeatures(BackendInfo* backend_info, VkPhy
     backend_info->bSupportsGeometryShaders = VK_FALSE;
     backend_info->bSupportsGSInstancing = VK_FALSE;
   }
+
+  // The temporal upscaler's motion vectors: a second target, written apart from the colour's
+  // blending, the varyings through the geometry shaders' block
+  backend_info->bSupportsMotionVectors =
+      info.independentBlend && backend_info->bSupportsGeometryShaders;
 
   // Depth clamping implies shaderClipDistance and depthClamp
   backend_info->bSupportsDepthClamp = info.depthClamp && info.shaderClipDistance;

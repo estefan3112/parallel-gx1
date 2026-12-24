@@ -1,77 +1,79 @@
-// Copyright 2019 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2019 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_WIIMOTEEMU_I2CBUS_H
+#define CORE_HW_WIIMOTEEMU_I2CBUS_H
 
-#include <cstring>
+#include <stdint.h>
+#include <string.h>
 
-#include "Common/CommonTypes.h"
+#include <retro_common_api.h>
+#include <retro_inline.h>
 
-namespace WiimoteEmu
+RETRO_BEGIN_DECLS
+
+/* Every slave's register block is 0x100 bytes. */
+#define WM_I2C_REGISTER_SIZE 0x100
+/* The Wii Remote's bus holds the speaker, the camera and the extension. */
+#define WM_I2C_MAX_SLAVES 4
+
+typedef struct wm_i2c_slave wm_i2c_slave_t;
+
+/* A read or write of count bytes at addr: the bytes the slave answered with, 0 when the slave
+ * address is not its own */
+typedef struct wm_i2c_slave_ops
 {
-class I2CBus;
+   int (*read)(wm_i2c_slave_t *slave, uint8_t slave_addr, uint8_t addr, int count,
+               uint8_t *data_out);
+   int (*write)(wm_i2c_slave_t *slave, uint8_t slave_addr, uint8_t addr, int count,
+                const uint8_t *data_in);
+} wm_i2c_slave_ops_t;
 
-class I2CSlave
+struct wm_i2c_slave
 {
-  friend I2CBus;
-
-protected:
-  virtual ~I2CSlave() = default;
-
-  virtual int BusRead(u8 slave_addr, u8 addr, int count, u8* data_out) = 0;
-  virtual int BusWrite(u8 slave_addr, u8 addr, int count, const u8* data_in) = 0;
-
-  // Every slave's register block is 0x100 bytes.
-  static constexpr int REGISTER_SIZE = 0x100;
-
-  static int RawRead(void* reg_data, u8 addr, int count, u8* data_out)
-  {
-    // TODO: addr wraps around after 0xff
-
-    const u8* src = static_cast<const u8*>(reg_data) + addr;
-    const int available = REGISTER_SIZE - addr;
-    if (count > available)
-      count = available;
-
-    memcpy(data_out, src, count);
-
-    return count;
-  }
-
-  static int RawWrite(void* reg_data, u8 addr, int count, const u8* data_in)
-  {
-    // TODO: addr wraps around after 0xff
-
-    u8* dst = static_cast<u8*>(reg_data) + addr;
-    const int available = REGISTER_SIZE - addr;
-    if (count > available)
-      count = available;
-
-    memcpy(dst, data_in, count);
-
-    return count;
-  }
+   const wm_i2c_slave_ops_t *ops;
 };
 
-class I2CBus
+typedef struct wm_i2c_bus
 {
-public:
-  void AddSlave(I2CSlave* slave);
-  void RemoveSlave(I2CSlave* slave);
+   /* Unowned */
+   wm_i2c_slave_t *slaves[WM_I2C_MAX_SLAVES];
+   int slave_count;
+} wm_i2c_bus_t;
 
-  void Reset();
+void wm_i2c_bus_init(wm_i2c_bus_t *bus);
+void wm_i2c_bus_add_slave(wm_i2c_bus_t *bus, wm_i2c_slave_t *slave);
+void wm_i2c_bus_remove_slave(wm_i2c_bus_t *bus, wm_i2c_slave_t *slave);
+void wm_i2c_bus_reset(wm_i2c_bus_t *bus);
+/* The first slave to answer does; 0 for none */
+int wm_i2c_bus_read(wm_i2c_bus_t *bus, uint8_t slave_addr, uint8_t addr, int count,
+                    uint8_t *data_out);
+int wm_i2c_bus_write(wm_i2c_bus_t *bus, uint8_t slave_addr, uint8_t addr, int count,
+                     const uint8_t *data_in);
 
-  // TODO: change int to u16 or something
-  int BusRead(u8 slave_addr, u8 addr, int count, u8* data_out);
-  int BusWrite(u8 slave_addr, u8 addr, int count, const u8* data_in);
+/* A register block's bytes at addr, up to its end */
+static INLINE int wm_i2c_raw_read(const void *reg_data, uint8_t addr, int count, uint8_t *data_out)
+{
+   /* TODO: addr wraps around after 0xff */
+   const uint8_t *src = (const uint8_t *)reg_data + addr;
+   const int available = WM_I2C_REGISTER_SIZE - addr;
+   if (count > available)
+      count = available;
+   memcpy(data_out, src, count);
+   return count;
+}
 
-private:
-  // The Wii Remote's bus holds the speaker, the camera and the extension.
-  static constexpr int MAX_SLAVES = 4;
+static INLINE int wm_i2c_raw_write(void *reg_data, uint8_t addr, int count, const uint8_t *data_in)
+{
+   /* TODO: addr wraps around after 0xff */
+   uint8_t *dst = (uint8_t *)reg_data + addr;
+   const int available = WM_I2C_REGISTER_SIZE - addr;
+   if (count > available)
+      count = available;
+   memcpy(dst, data_in, count);
+   return count;
+}
 
-  // Pointers are unowned:
-  I2CSlave* m_slaves[MAX_SLAVES] = {};
-  int m_slave_count = 0;
-};
+RETRO_END_DECLS
 
-}  // namespace WiimoteEmu
+#endif

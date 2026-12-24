@@ -5,12 +5,12 @@
 
 #include "Common/Assert.h"
 #include "Common/CommonTypes.h"
-#include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/HLE/HLE.h"
 #include "Core/PowerPC/Interpreter/ExceptionUtils.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 
 void interp_bx(interpreter_t* interpreter, UGeckoInstruction inst)
 {
@@ -103,7 +103,7 @@ void interp_hle_function(interpreter_t* interpreter, UGeckoInstruction inst)
 {
   interpreter->end_block = true;
 
-  ASSERT(Core::IsCPUThread());
+  ASSERT(core_is_cpu_thread());
 
   HLE::Execute((*interpreter->ppc_state).pc, inst.hex);
 }

@@ -69,8 +69,25 @@ bool dfile_read_at(dfile_t *f, uint64_t offset, void *out, uint64_t size)
    /* mapped, the range runs past the end */
    if (!f->file || f->map)
       return false;
-   return filestream_seek(f->file, (int64_t)offset, RETRO_VFS_SEEK_POSITION_START) >= 0
-       && filestream_read(f->file, out, (int64_t)size) == (int64_t)size;
+   /* One positional read: no seek, and no shared position, so threads may share the file.
+    * -1 at the first call means there is no positional I/O here, as with an older frontend's
+    * VFS: then the file is seeked and read. */
+   {
+      uint8_t *dst  = (uint8_t*)out;
+      uint64_t done = 0;
+      while (done < size)
+      {
+         const int64_t got = filestream_read_at(f->file, dst + done, (int64_t)(size - done),
+               (int64_t)(offset + done));
+         if (got < 0 && done == 0)
+            return filestream_seek(f->file, (int64_t)offset, RETRO_VFS_SEEK_POSITION_START) >= 0
+                && filestream_read(f->file, out, (int64_t)size) == (int64_t)size;
+         if (got <= 0)
+            return false;
+         done += (uint64_t)got;
+      }
+      return true;
+   }
 }
 
 bool dfile_read(dfile_t *f, void *out, uint64_t size)

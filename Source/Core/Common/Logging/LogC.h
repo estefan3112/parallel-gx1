@@ -9,8 +9,7 @@
 #include <stdio.h>
 #endif
 
-/* The log for C: Common/Logging/Log.h's types and levels, the same numbers (LogManager.cpp checks
- * them), and its messages. */
+/* The log's types and levels, and its messages */
 
 #ifdef __cplusplus
 extern "C" {
@@ -87,16 +86,19 @@ enum common_log_level
    COMMON_LOG_LDEBUG   = 5  /* Detailed debugging - might make things slow */
 };
 
-/* The most detailed level a message can have and go anywhere, as Log.h's MAX_EFFECTIVE_LOGLEVEL:
- * a message past it is to be compiled out, its level compared with this first. */
+/* The most detailed level a message can have and go anywhere: a message past it is to be compiled
+ * out, its level compared with this first. */
 #if defined(_DEBUG) || defined(DEBUGFAST)
 #define COMMON_LOG_MAX_EFFECTIVE_LEVEL COMMON_LOG_LDEBUG
+/* For the preprocessor, which has no value for the names of an enum */
+#define COMMON_LOG_HAS_DEBUG 1
 #else
+#define COMMON_LOG_HAS_DEBUG 0
 #define COMMON_LOG_MAX_EFFECTIVE_LEVEL COMMON_LOG_LINFO
 #endif
 
 /* A message in printf's terms, of a type at a level, from file and line (__FILE__, __LINE__);
- * formatted only when it goes somewhere, as GenericLog does. */
+ * formatted only when it goes somewhere. */
 void common_log(int level, int type, const char *file, int line, const char *format, ...)
 #if defined(__MINGW32__)
    __attribute__((format(__MINGW_PRINTF_FORMAT, 5, 6)))

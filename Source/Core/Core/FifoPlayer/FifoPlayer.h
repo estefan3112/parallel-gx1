@@ -94,7 +94,7 @@ typedef struct fifo_player
   u32 elapsed_cycles;
   u32 frame_fifo_size;
 
-  Config::ConfigChangedCallbackID config_changed_callback_id;
+  size_t config_changed_callback_id = COMMON_CONFIG_NO_CALLBACK;
 
   fifo_data_file_t* file;  // owned
 
@@ -117,9 +117,6 @@ static inline bool fifop_is_running_with_fake_vi_updates(const fifo_player_t* fp
 {
   return fp->file && fp->file->num_frames != 0;
 }
-
-/* Tells why a log did not load, for emulated RAM of mem1_size and mem2_size */
-void fifop_alert_load_error(const fdf_status_t* status, u32 mem1_size, u32 mem2_size);
 
 /* The CPU core's calls */
 void fifop_core_init(fifo_player_t* fp);

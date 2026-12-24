@@ -3,6 +3,8 @@
 
 #include "VideoBackends/OGL/OGLTexture.h"
 
+#include <cstring>
+
 #include <retro_miscellaneous.h>
 
 #include "Common/Assert.h"
@@ -38,6 +40,8 @@ GLenum OGLTexture::GetGLInternalFormatForTextureFormat(AbstractTextureFormat for
     return GL_RGB10_A2;
   case AbstractTextureFormat::RGBA16F:
     return GL_RGBA16F;
+  case AbstractTextureFormat::RG16F:
+    return GL_RG16F;
   case AbstractTextureFormat::R16:
     return GL_R16;
   case AbstractTextureFormat::R32F:
@@ -70,6 +74,8 @@ GLenum GetGLFormatForTextureFormat(AbstractTextureFormat format)
     return GL_RGB10_A2;
   case AbstractTextureFormat::RGBA16F:
     return GL_RGBA16F;
+  case AbstractTextureFormat::RG16F:
+    return GL_RG;
   case AbstractTextureFormat::R16:
   case AbstractTextureFormat::R32F:
     return GL_RED;
@@ -95,6 +101,7 @@ GLenum GetGLTypeForTextureFormat(AbstractTextureFormat format)
   case AbstractTextureFormat::RGB10_A2:
     return GL_UNSIGNED_INT_2_10_10_10_REV;
   case AbstractTextureFormat::RGBA16F:
+  case AbstractTextureFormat::RG16F:
     return GL_HALF_FLOAT;
   case AbstractTextureFormat::R16:
     return GL_UNSIGNED_SHORT;
@@ -224,18 +231,19 @@ OGLTexture::~OGLTexture()
 }
 
 void OGLTexture::CopyRectangleFromTexture(const AbstractTexture* src,
-                                          const MathUtil::Rectangle<int>& src_rect, u32 src_layer,
-                                          u32 src_level, const MathUtil::Rectangle<int>& dst_rect,
+                                          const struct gfx_rect& src_rect, u32 src_layer,
+                                          u32 src_level, const struct gfx_rect& dst_rect,
                                           u32 dst_layer, u32 dst_level)
 {
   const OGLTexture* src_gltex = static_cast<const OGLTexture*>(src);
-  ASSERT(src_rect.GetWidth() == dst_rect.GetWidth() &&
-         src_rect.GetHeight() == dst_rect.GetHeight());
+  ASSERT(gfx_rect_width(&src_rect) == gfx_rect_width(&dst_rect) &&
+         gfx_rect_height(&src_rect) == gfx_rect_height(&dst_rect));
   if (g_ogl_config.bSupportsCopySubImage)
   {
     glCopyImageSubData(src_gltex->m_texId, src_gltex->GetGLTarget(), src_level, src_rect.left,
                        src_rect.top, src_layer, m_texId, GetGLTarget(), dst_level, dst_rect.left,
-                       dst_rect.top, dst_layer, dst_rect.GetWidth(), dst_rect.GetHeight(), 1);
+                       dst_rect.top, dst_layer, gfx_rect_width(&dst_rect),
+                       gfx_rect_height(&dst_rect), 1);
   }
   else
   {
@@ -244,10 +252,9 @@ void OGLTexture::CopyRectangleFromTexture(const AbstractTexture* src,
   }
 }
 
-void OGLTexture::BlitFramebuffer(OGLTexture* srcentry, const MathUtil::Rectangle<int>& src_rect,
-                                 u32 src_layer, u32 src_level,
-                                 const MathUtil::Rectangle<int>& dst_rect, u32 dst_layer,
-                                 u32 dst_level)
+void OGLTexture::BlitFramebuffer(OGLTexture* srcentry, const struct gfx_rect& src_rect,
+                                 u32 src_layer, u32 src_level, const struct gfx_rect& dst_rect,
+                                 u32 dst_layer, u32 dst_level)
 {
   GetOGLGfx()->BindSharedReadFramebuffer();
   glFramebufferTextureLayer(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, srcentry->m_texId, src_level,
@@ -268,14 +275,14 @@ void OGLTexture::BlitFramebuffer(OGLTexture* srcentry, const MathUtil::Rectangle
   GetOGLGfx()->RestoreFramebufferBinding();
 }
 
-void OGLTexture::ResolveFromTexture(const AbstractTexture* src,
-                                    const MathUtil::Rectangle<int>& rect, u32 layer, u32 level)
+void OGLTexture::ResolveFromTexture(const AbstractTexture* src, const struct gfx_rect& rect,
+                                    u32 layer, u32 level)
 {
   const OGLTexture* srcentry = static_cast<const OGLTexture*>(src);
   DEBUG_ASSERT(m_config.samples == 1 && m_config.width == srcentry->m_config.width &&
                m_config.height == srcentry->m_config.height && srcentry->m_config.samples > 1);
-  DEBUG_ASSERT(rect.left + rect.GetWidth() <= static_cast<int>(srcentry->m_config.width) &&
-               rect.top + rect.GetHeight() <= static_cast<int>(srcentry->m_config.height));
+  DEBUG_ASSERT(rect.left + gfx_rect_width(&rect) <= static_cast<int>(srcentry->m_config.width) &&
+               rect.top + gfx_rect_height(&rect) <= static_cast<int>(srcentry->m_config.height));
   BlitFramebuffer(const_cast<OGLTexture*>(srcentry), rect, layer, level, rect, layer, level);
 }
 
@@ -572,13 +579,13 @@ OGLStagingTexture* OGLStagingTexture::Create(StagingTextureType type, const Text
   return staging_tex;
 }
 
-void OGLStagingTexture::CopyFromTexture(const AbstractTexture* src,
-                                        const MathUtil::Rectangle<int>& src_rect, u32 src_layer,
-                                        u32 src_level, const MathUtil::Rectangle<int>& dst_rect)
+void OGLStagingTexture::CopyFromTexture(const AbstractTexture* src, const struct gfx_rect& src_rect,
+                                        u32 src_layer, u32 src_level,
+                                        const struct gfx_rect& dst_rect)
 {
   ASSERT(m_type == StagingTextureType::Readback || m_type == StagingTextureType::Mutable);
-  ASSERT(src_rect.GetWidth() == dst_rect.GetWidth() &&
-         src_rect.GetHeight() == dst_rect.GetHeight());
+  ASSERT(gfx_rect_width(&src_rect) == gfx_rect_width(&dst_rect) &&
+         gfx_rect_height(&src_rect) == gfx_rect_height(&dst_rect));
   ASSERT(src_rect.left >= 0 && static_cast<u32>(src_rect.right) <= src->GetConfig().width &&
          src_rect.top >= 0 && static_cast<u32>(src_rect.bottom) <= src->GetConfig().height);
   ASSERT(dst_rect.left >= 0 && static_cast<u32>(dst_rect.right) <= m_config.width &&
@@ -600,8 +607,8 @@ void OGLStagingTexture::CopyFromTexture(const AbstractTexture* src,
   {
     glGetTextureSubImage(
         gltex->GetGLTextureId(), src_level, src_rect.left, src_rect.top, src_layer,
-        src_rect.GetWidth(), src_rect.GetHeight(), 1, GetGLFormatForTextureFormat(src->GetFormat()),
-        GetGLTypeForTextureFormat(src->GetFormat()),
+        gfx_rect_width(&src_rect), gfx_rect_height(&src_rect), 1,
+        GetGLFormatForTextureFormat(src->GetFormat()), GetGLTypeForTextureFormat(src->GetFormat()),
         static_cast<GLsizei>(m_buffer_size - dst_offset), reinterpret_cast<void*>(dst_offset));
   }
   else
@@ -620,7 +627,7 @@ void OGLStagingTexture::CopyFromTexture(const AbstractTexture* src,
                                 src_level, src_layer);
       glFramebufferTextureLayer(GL_READ_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, 0, 0, 0);
     }
-    glReadPixels(src_rect.left, src_rect.top, src_rect.GetWidth(), src_rect.GetHeight(),
+    glReadPixels(src_rect.left, src_rect.top, gfx_rect_width(&src_rect), gfx_rect_height(&src_rect),
                  GetGLFormatForTextureFormat(src->GetFormat()),
                  GetGLTypeForTextureFormat(src->GetFormat()), reinterpret_cast<void*>(dst_offset));
     GetOGLGfx()->RestoreFramebufferBinding();
@@ -643,14 +650,12 @@ void OGLStagingTexture::CopyFromTexture(const AbstractTexture* src,
   m_needs_flush = true;
 }
 
-void OGLStagingTexture::CopyToTexture(const MathUtil::Rectangle<int>& src_rect,
-                                      AbstractTexture* dst,
-                                      const MathUtil::Rectangle<int>& dst_rect, u32 dst_layer,
-                                      u32 dst_level)
+void OGLStagingTexture::CopyToTexture(const struct gfx_rect& src_rect, AbstractTexture* dst,
+                                      const struct gfx_rect& dst_rect, u32 dst_layer, u32 dst_level)
 {
   ASSERT(m_type == StagingTextureType::Upload || m_type == StagingTextureType::Mutable);
-  ASSERT(src_rect.GetWidth() == dst_rect.GetWidth() &&
-         src_rect.GetHeight() == dst_rect.GetHeight());
+  ASSERT(gfx_rect_width(&src_rect) == gfx_rect_width(&dst_rect) &&
+         gfx_rect_height(&src_rect) == gfx_rect_height(&dst_rect));
   ASSERT(src_rect.left >= 0 && static_cast<u32>(src_rect.right) <= m_config.width &&
          src_rect.top >= 0 && static_cast<u32>(src_rect.bottom) <= m_config.height);
   ASSERT(dst_rect.left >= 0 && static_cast<u32>(dst_rect.right) <= dst->GetConfig().width &&
@@ -658,7 +663,7 @@ void OGLStagingTexture::CopyToTexture(const MathUtil::Rectangle<int>& src_rect,
 
   const OGLTexture* gltex = static_cast<const OGLTexture*>(dst);
   const size_t src_offset = src_rect.top * m_config.GetStride() + src_rect.left * m_texel_size;
-  const size_t copy_size = src_rect.GetHeight() * m_config.GetStride();
+  const size_t copy_size = gfx_rect_height(&src_rect) * m_config.GetStride();
 
   glBindBuffer(GL_PIXEL_UNPACK_BUFFER, m_buffer_name);
   glPixelStorei(GL_UNPACK_ROW_LENGTH, m_config.width);
@@ -684,8 +689,8 @@ void OGLStagingTexture::CopyToTexture(const MathUtil::Rectangle<int>& src_rect,
   const GLenum target = gltex->GetGLTarget();
   glActiveTexture(GL_MUTABLE_TEXTURE_INDEX);
   glBindTexture(target, gltex->GetGLTextureId());
-  glTexSubImage3D(target, 0, dst_rect.left, dst_rect.top, dst_layer, dst_rect.GetWidth(),
-                  dst_rect.GetHeight(), 1, GetGLFormatForTextureFormat(dst->GetFormat()),
+  glTexSubImage3D(target, 0, dst_rect.left, dst_rect.top, dst_layer, gfx_rect_width(&dst_rect),
+                  gfx_rect_height(&dst_rect), 1, GetGLFormatForTextureFormat(dst->GetFormat()),
                   GetGLTypeForTextureFormat(dst->GetFormat()), reinterpret_cast<void*>(src_offset));
   glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
   glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);

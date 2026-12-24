@@ -15,87 +15,58 @@
 #include <cinttypes>
 #include <utility>
 
-#include "Common/Align.h"
 #include "Common/CommonTypes.h"
+#include "Common/Logging/Log.h"
 #include "Common/MemoryUtil.h"
-#include "Common/Thread.h"
 
 #include "Core/CPUThreadConfigCallback.h"
 #include "Core/Config/MainSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/CPU.h"
 #include "Core/MemTools.h"
+#include "Core/PowerPC/Interpreter/Interpreter.h"
+#include "Core/PowerPC/JitInterface.h"
 #include "Core/PowerPC/MMU.h"
 #include "Core/PowerPC/PPCAnalyst.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
 
-#ifdef _WIN32
-#include <windows.h>
-#include <processthreadsapi.h>
-#else
-#include <unistd.h>
-#endif
-#ifdef __linux__
-#include <alloca.h>
-#include <sys/mman.h>
-
-#include <cerrno>
-#endif
-
-// The BLR optimization is nice, but it means that JITted code can overflow the
-// native stack by repeatedly running BL.  (The chance of this happening in any
-// retail game is close to 0, but correctness is correctness...) Also, the
-// overflow might not happen directly in the JITted code but in a C++ function
-// called from it, so we can't just adjust RSP in the case of a fault.
-// Instead, we have to have extra stack space preallocated under the fault
-// point which allows the code to continue, after wiping the JIT cache so we
-// can reset things at a safe point.  Once this condition trips, the
-// optimization is permanently disabled, under the assumption this will never
-// happen in practice.
-
-// On Unix, we just mark an appropriate region of the stack as PROT_NONE and
-// handle it the same way as fastmem faults.  It's safe to take a fault with a
-// bad RSP, because on Linux we can use sigaltstack and on OS X we're already
-// on a separate thread.
-
-// Windows is... under-documented.
-// It already puts guard pages so it can automatically grow the stack and it
-// doesn't look like there is a way to hook into a guard page fault and implement
-// our own logic.
-// But when windows reaches the last guard page, it raises a "Stack Overflow"
-// exception which we can hook into, however by default it leaves you with less
-// than 4kb of stack. So we use SetThreadStackGuarantee to trigger the Stack
-// Overflow early while we still have 256kb of stack remaining.
-// After resetting the stack to the top, we call _resetstkoflw() to restore
-// the guard page at the 256kb mark.
+// The BLR optimization runs the guest's calls and returns as the host's own, so guest code that
+// calls without returning leaves its frames on the host's stack. What bounds them:
+// - The end of every timing slice, which every exit checks for, drops the frames when more than
+//   BLR_STACK_BUDGET of them are left. A frame is 16 bytes and its call costs a cycle at least, so
+//   a slice of 20000 cycles leaves 320 KiB at most, times the overclock: 2.5 MiB at the 8x that
+//   the clock option and a patch's field rate can reach. The CPU thread's own stack
+//   (Core::CPU_THREAD_STACK_SIZE) holds that, and its calls check nothing.
+// - On the frontend's thread (single core), whose stack is not the core's to size, each call checks
+//   the budget first, and past it drops the frames and goes through the dispatcher.
+// A return whose frame was dropped finds no match, and goes through the dispatcher too.
 
 const JitBase::JitSetting JitBase::JIT_SETTINGS[23] = {
-    {&JitBase::bJITOff, &Config::MAIN_DEBUG_JIT_OFF},
-    {&JitBase::bJITLoadStoreOff, &Config::MAIN_DEBUG_JIT_LOAD_STORE_OFF},
-    {&JitBase::bJITLoadStorelXzOff, &Config::MAIN_DEBUG_JIT_LOAD_STORE_LXZ_OFF},
-    {&JitBase::bJITLoadStorelwzOff, &Config::MAIN_DEBUG_JIT_LOAD_STORE_LWZ_OFF},
-    {&JitBase::bJITLoadStorelbzxOff, &Config::MAIN_DEBUG_JIT_LOAD_STORE_LBZX_OFF},
-    {&JitBase::bJITLoadStoreFloatingOff, &Config::MAIN_DEBUG_JIT_LOAD_STORE_FLOATING_OFF},
-    {&JitBase::bJITLoadStorePairedOff, &Config::MAIN_DEBUG_JIT_LOAD_STORE_PAIRED_OFF},
-    {&JitBase::bJITFloatingPointOff, &Config::MAIN_DEBUG_JIT_FLOATING_POINT_OFF},
-    {&JitBase::bJITIntegerOff, &Config::MAIN_DEBUG_JIT_INTEGER_OFF},
-    {&JitBase::bJITPairedOff, &Config::MAIN_DEBUG_JIT_PAIRED_OFF},
-    {&JitBase::bJITSystemRegistersOff, &Config::MAIN_DEBUG_JIT_SYSTEM_REGISTERS_OFF},
-    {&JitBase::bJITBranchOff, &Config::MAIN_DEBUG_JIT_BRANCH_OFF},
-    {&JitBase::bJITRegisterCacheOff, &Config::MAIN_DEBUG_JIT_REGISTER_CACHE_OFF},
-    {&JitBase::m_enable_branch_following, &Config::MAIN_JIT_FOLLOW_BRANCH},
-    {&JitBase::m_enable_float_exceptions, &Config::MAIN_FLOAT_EXCEPTIONS},
-    {&JitBase::m_enable_div_by_zero_exceptions, &Config::MAIN_DIVIDE_BY_ZERO_EXCEPTIONS},
-    {&JitBase::m_low_dcbz_hack, &Config::MAIN_LOW_DCBZ_HACK},
-    {&JitBase::m_fprf, &Config::MAIN_FPRF},
-    {&JitBase::m_accurate_nans, &Config::MAIN_ACCURATE_NANS},
-    {&JitBase::m_accurate_fmadds, &Config::MAIN_ACCURATE_FMADDS},
-    {&JitBase::m_fastmem_enabled, &Config::MAIN_FASTMEM},
-    {&JitBase::m_page_table_fastmem_enabled, &Config::MAIN_PAGE_TABLE_FASTMEM},
-    {&JitBase::m_accurate_cpu_cache_enabled, &Config::MAIN_ACCURATE_CPU_CACHE},
+    {&JitBase::bJITOff, &MAIN_DEBUG_JIT_OFF},
+    {&JitBase::bJITLoadStoreOff, &MAIN_DEBUG_JIT_LOAD_STORE_OFF},
+    {&JitBase::bJITLoadStorelXzOff, &MAIN_DEBUG_JIT_LOAD_STORE_LXZ_OFF},
+    {&JitBase::bJITLoadStorelwzOff, &MAIN_DEBUG_JIT_LOAD_STORE_LWZ_OFF},
+    {&JitBase::bJITLoadStorelbzxOff, &MAIN_DEBUG_JIT_LOAD_STORE_LBZX_OFF},
+    {&JitBase::bJITLoadStoreFloatingOff, &MAIN_DEBUG_JIT_LOAD_STORE_FLOATING_OFF},
+    {&JitBase::bJITLoadStorePairedOff, &MAIN_DEBUG_JIT_LOAD_STORE_PAIRED_OFF},
+    {&JitBase::bJITFloatingPointOff, &MAIN_DEBUG_JIT_FLOATING_POINT_OFF},
+    {&JitBase::bJITIntegerOff, &MAIN_DEBUG_JIT_INTEGER_OFF},
+    {&JitBase::bJITPairedOff, &MAIN_DEBUG_JIT_PAIRED_OFF},
+    {&JitBase::bJITSystemRegistersOff, &MAIN_DEBUG_JIT_SYSTEM_REGISTERS_OFF},
+    {&JitBase::bJITBranchOff, &MAIN_DEBUG_JIT_BRANCH_OFF},
+    {&JitBase::bJITRegisterCacheOff, &MAIN_DEBUG_JIT_REGISTER_CACHE_OFF},
+    {&JitBase::m_enable_branch_following, &MAIN_JIT_FOLLOW_BRANCH},
+    {&JitBase::m_enable_float_exceptions, &MAIN_FLOAT_EXCEPTIONS},
+    {&JitBase::m_enable_div_by_zero_exceptions, &MAIN_DIVIDE_BY_ZERO_EXCEPTIONS},
+    {&JitBase::m_low_dcbz_hack, &MAIN_LOW_DCBZ_HACK},
+    {&JitBase::m_fprf, &MAIN_FPRF},
+    {&JitBase::m_accurate_nans, &MAIN_ACCURATE_NANS},
+    {&JitBase::m_accurate_fmadds, &MAIN_ACCURATE_FMADDS},
+    {&JitBase::m_fastmem_enabled, &MAIN_FASTMEM},
+    {&JitBase::m_page_table_fastmem_enabled, &MAIN_PAGE_TABLE_FASTMEM},
+    {&JitBase::m_accurate_cpu_cache_enabled, &MAIN_ACCURATE_CPU_CACHE},
 };
 
 const u8* JitBase::Dispatch(JitBase& jit)
@@ -116,7 +87,7 @@ JitBase::JitBase(Core::System& system, enum cpu_core_kind core_kind)
   address_set_init(&js.fifoWriteAddresses, 1024);
   address_set_init(&js.pairedQuantizeAddresses, 1024);
   address_set_init(&js.noSpeculativeConstantsAddresses, 1024);
-  m_registered_config_callback_id = CPUThreadConfigCallback::AddConfigChangedCallback(
+  m_registered_config_callback_id = cpu_config_add_callback(
       [](void* user) {
         JitBase* const jit = static_cast<JitBase*>(user);
         if (jit->DoesConfigNeedRefresh())
@@ -129,7 +100,7 @@ JitBase::JitBase(Core::System& system, enum cpu_core_kind core_kind)
 JitBase::~JitBase()
 {
   delete[] m_code_buffer;
-  CPUThreadConfigCallback::RemoveConfigChangedCallback(m_registered_config_callback_id);
+  cpu_config_remove_callback(m_registered_config_callback_id);
   address_set_free(&js.fifoWriteAddresses);
   address_set_free(&js.pairedQuantizeAddresses);
   address_set_free(&js.noSpeculativeConstantsAddresses);
@@ -139,7 +110,7 @@ bool JitBase::DoesConfigNeedRefresh() const
 {
   for (const JitSetting& setting : JIT_SETTINGS)
   {
-    if (this->*setting.member != Config::Get(*setting.info))
+    if (this->*setting.member != config_get_bool(setting.info))
       return true;
   }
   return false;
@@ -150,7 +121,7 @@ void JitBase::RefreshConfig()
   const bool wanted_page_table_mappings = WantsPageTableMappings();
 
   for (const JitSetting& setting : JIT_SETTINGS)
-    this->*setting.member = Config::Get(*setting.info);
+    this->*setting.member = config_get_bool(setting.info);
 
   if (m_accurate_cpu_cache_enabled)
   {
@@ -184,163 +155,13 @@ bool JitBase::WantsPageTableMappings() const
 void JitBase::InitFastmemArena()
 {
   auto& memory = m_system.GetMemory();
-  jo.fastmem_arena = Config::Get(Config::MAIN_FASTMEM_ARENA) && mem_init_fastmem_arena(&memory);
+  jo.fastmem_arena = config_get_bool(&MAIN_FASTMEM_ARENA) && mem_init_fastmem_arena(&memory);
 }
 
 void JitBase::InitBLROptimization()
 {
-  m_enable_blr_optimization =
-      jo.enableBlocklink && EMM::IsExceptionHandlerSupported();
-  m_cleanup_after_stackfault = false;
-}
-
-#ifdef __linux__
-// Writes a byte in each page of the stack this far below the caller, highest first, so the stack
-// grows down over them.
-[[gnu::noinline]] static void TouchStackDown(size_t bytes, long page_size)
-{
-  volatile u8* const below = static_cast<volatile u8*>(alloca(bytes));
-  size_t offset = bytes;
-  while (offset)
-  {
-    offset = offset > static_cast<size_t>(page_size) ? offset - page_size : 0;
-    below[offset] = 0;
-  }
-}
-#endif
-
-void JitBase::ProtectStack()
-{
-  if (!m_enable_blr_optimization)
-    return;
-
-#ifdef _WIN32
-  ULONG reserveSize = SAFE_STACK_SIZE;
-  if (!SetThreadStackGuarantee(&reserveSize))
-  {
-    PanicAlert("Failed to set thread stack guarantee");
-    m_enable_blr_optimization = false;
-    return;
-  }
-#else
-  void* stack_addr;
-  size_t stack_size;
-  common_get_current_thread_stack(&stack_addr, &stack_size);
-
-  const uintptr_t stack_base_addr = reinterpret_cast<uintptr_t>(stack_addr);
-  const uintptr_t stack_middle_addr = reinterpret_cast<uintptr_t>(&stack_addr);
-  if (stack_middle_addr < stack_base_addr || stack_middle_addr >= stack_base_addr + stack_size)
-  {
-    PanicAlert("Failed to get correct stack base");
-    m_enable_blr_optimization = false;
-    return;
-  }
-
-  const long page_size = sysconf(_SC_PAGESIZE);
-  if (page_size <= 0)
-  {
-    PanicAlert("Failed to get page size");
-    m_enable_blr_optimization = false;
-    return;
-  }
-
-  uintptr_t stack_guard_addr = Common::AlignUp(stack_base_addr + GUARD_OFFSET, page_size);
-#ifdef __linux__
-  // A stack that grows on demand (the process's main thread, where a frontend runs the core on
-  // one thread) has no pages mapped yet below what it has used, and a guard there can't be
-  // protected. The guard goes what the JIT needs below this frame instead, and the pages down to
-  // it are touched once so they are mapped; the place is kept for the next runs on this stack.
-  if (m_stack_guard_base == stack_base_addr && m_stack_guard_at)
-  {
-    stack_guard_addr = m_stack_guard_at;
-  }
-  else
-  {
-    unsigned char resident;
-    if (mincore(reinterpret_cast<void*>(stack_guard_addr), page_size, &resident) != 0 &&
-        errno == ENOMEM)
-    {
-      constexpr size_t NEAR_STACK = 1024 * 1024;
-      const uintptr_t near_guard =
-          Common::AlignDown(stack_middle_addr - NEAR_STACK - GUARD_SIZE, page_size);
-      if (near_guard > stack_guard_addr)
-        stack_guard_addr = near_guard;
-      TouchStackDown(stack_middle_addr - stack_guard_addr, page_size);
-    }
-    m_stack_guard_base = stack_base_addr;
-    m_stack_guard_at = stack_guard_addr;
-  }
-#endif
-  if (stack_guard_addr >= stack_middle_addr ||
-      stack_middle_addr - stack_guard_addr < GUARD_SIZE + MIN_UNSAFE_STACK_SIZE)
-  {
-    PanicAlert("Stack is too small for BLR optimization (size %" PRIx64 ", base %" PRIx64
-               ", current stack "
-               "pointer %" PRIx64 ", alignment %" PRIx64 ")",
-               (u64)stack_size, (u64)stack_base_addr, (u64)stack_middle_addr, (u64)(u64)page_size);
-    m_enable_blr_optimization = false;
-    return;
-  }
-
-  m_stack_guard = reinterpret_cast<u8*>(stack_guard_addr);
-  if (!common_read_protect_memory(m_stack_guard, GUARD_SIZE))
-  {
-    m_stack_guard = nullptr;
-    m_enable_blr_optimization = false;
-    return;
-  }
-#endif
-}
-
-void JitBase::UnprotectStack()
-{
-#ifndef _WIN32
-  if (m_stack_guard)
-  {
-    common_unwrite_protect_memory(m_stack_guard, GUARD_SIZE, false);
-    m_stack_guard = nullptr;
-  }
-#endif
-}
-
-bool JitBase::HandleStackFault()
-{
-  // It's possible the stack fault might have been caused by something other than
-  // the BLR optimization. If the fault was triggered from another thread, or
-  // when BLR optimization isn't enabled then there is nothing we can do about the fault.
-  // Return false so the regular stack overflow handler can trigger (which crashes)
-  if (!m_enable_blr_optimization || !Core::IsCPUThread())
-    return false;
-
-  WARN_LOG(POWERPC, "BLR cache disabled due to excessive BL in the emulated program.");
-
-  UnprotectStack();
-  m_enable_blr_optimization = false;
-
-  // We're going to need to clear the whole cache to get rid of the bad
-  // CALLs, but we can't yet.  Fake the downcount so we're forced to the
-  // dispatcher (no block linking), and clear the cache so we're sent to
-  // Jit. In the case of Windows, we will also need to call _resetstkoflw()
-  // to reset the guard page.
-  // Yeah, it's kind of gross.
-  GetBlockCache()->InvalidateICache(0, 0xffffffff, true);
-  ct_force_exception_check(&m_system.GetCoreTiming(), 0);
-  m_cleanup_after_stackfault = true;
-
-  return true;
-}
-
-void JitBase::CleanUpAfterStackFault()
-{
-  if (m_cleanup_after_stackfault)
-  {
-    cpu_core_clear_cache(this);
-    m_cleanup_after_stackfault = false;
-#ifdef _WIN32
-    // The stack is in an invalid state with no guard page, reset it.
-    _resetstkoflw();
-#endif
-  }
+  m_enable_blr_optimization = jo.enableBlocklink;
+  m_check_blr_stack = !m_system.IsDualCoreMode();
 }
 
 bool JitBase::CanMergeNextInstructions(int count) const
@@ -395,6 +216,17 @@ JitBaseBlockCache* JitBase::GetBlockCache()
 void JitBase::Jit(u32 em_address)
 {
   JIT_CALL(Jit(em_address), void())
+}
+
+void JitBase::InterpretBlock(u32 em_address)
+{
+  if (em_address != m_no_space_address)
+  {
+    m_no_space_address = em_address;
+    ERROR_LOG(DYNA_REC, "No code space for the block at %08x, interpreting it", em_address);
+  }
+  m_ppc_state.downcount -= interp_run_block(m_system.GetInterpreter());
+  jiti_update_membase(m_system.GetJitInterface());
 }
 
 const CommonAsmRoutinesBase* JitBase::GetAsmRoutines()

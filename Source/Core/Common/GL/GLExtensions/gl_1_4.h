@@ -57,7 +57,7 @@
 typedef void(APIENTRYP PFNDOLBLENDFUNCSEPARATEPROC)(GLenum sfactorRGB, GLenum dfactorRGB,
                                                     GLenum sfactorAlpha, GLenum dfactorAlpha);
 
-// These two are provided by ARB_imaging as well
+/* These two are provided by ARB_imaging as well */
 extern PFNDOLBLENDFUNCSEPARATEPROC dolBlendFuncSeparate;
 
 #define glBlendFuncSeparate dolBlendFuncSeparate

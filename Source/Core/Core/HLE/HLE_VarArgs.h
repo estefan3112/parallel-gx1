@@ -69,7 +69,7 @@ public:
     }
     else
     {
-      m_stack = Common::AlignUp(m_stack, 4);
+      m_stack = common_align_up_u32(m_stack, 4);
       value = mmu_host_read_u32(m_stack);
       m_stack += 4;
     }
@@ -92,7 +92,7 @@ public:
     }
     else
     {
-      m_stack = Common::AlignUp(m_stack, 8);
+      m_stack = common_align_up_u32(m_stack, 8);
       value = mmu_host_read_u64(m_stack);
       m_stack += 8;
     }
@@ -113,7 +113,7 @@ public:
     }
     else
     {
-      m_stack = Common::AlignUp(m_stack, 8);
+      m_stack = common_align_up_u32(m_stack, 8);
       value = mmu_host_read_f64(m_stack);
       m_stack += 8;
     }

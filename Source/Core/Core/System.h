@@ -28,13 +28,9 @@ typedef struct dvd_thread dvd_thread_t;
 typedef struct fifo_manager fifo_manager_t;
 typedef struct fifo_player fifo_player_t;
 typedef struct gp_fifo gp_fifo_t;
-namespace IOS::HLE
-{
-class EmulationKernel;
-class USBScanner;
-}  // namespace IOS::HLE
 typedef struct hsp hsp_t;
 typedef struct infinity_base infinity_base_t;
+typedef struct ios_kernel ios_kernel_t;
 typedef struct sky_portal sky_portal_t;
 typedef struct memory_interface memory_interface_t;
 typedef struct memory_manager memory_manager_t;
@@ -49,6 +45,7 @@ typedef struct symbol_db symbol_db_t;
 typedef struct processor_interface processor_interface_t;
 typedef struct serial_interface serial_interface_t;
 typedef struct system_timers system_timers_t;
+typedef struct usb_scan usb_scan_t;
 namespace VideoCommon
 {
 class CustomResourceManager;
@@ -90,9 +87,9 @@ public:
   void SetIsTriforce(bool is_triforce) { m_is_triforce = is_triforce; }
   void SetIsWii(bool is_wii) { m_is_wii = is_wii; }
 
-  IOS::HLE::EmulationKernel* GetIOS() const;
+  ios_kernel_t* GetIOS() const;
   // takes the kernel, nullptr for none; the one it replaces is deleted
-  void SetIOS(IOS::HLE::EmulationKernel* ios);
+  void SetIOS(ios_kernel_t* ios);
 
   audio_interface_t& GetAudioInterface() const;
   cpu_manager_t& GetCPU() const;
@@ -124,10 +121,7 @@ public:
   serial_interface_t& GetSerialInterface() const;
   sram_t& GetSRAM() const;
   system_timers_t& GetSystemTimers() const;
-  IOS::HLE::USBScanner& GetUSBScanner() const;
-#if defined(__LIBUSB__)
-  void ShutdownUSBScanner();
-#endif
+  usb_scan_t* GetUsbScan() const;
   vertex_shader_manager_t& GetVertexShaderManager() const;
   xf_state_t& GetXFState() const;
   video_interface_t& GetVideoInterface() const;

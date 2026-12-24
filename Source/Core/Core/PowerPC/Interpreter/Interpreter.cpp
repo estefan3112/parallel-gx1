@@ -22,6 +22,7 @@
 #include "Core/PowerPC/PPCTables.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 
 namespace
 {
@@ -181,6 +182,15 @@ void interp_single_step(interpreter_t* interpreter)
   }
 }
 
+int interp_run_block(interpreter_t* interpreter)
+{
+  int cycles = 0;
+  interpreter->end_block = false;
+  while (!interpreter->end_block)
+    cycles += interp_single_step_inner(interpreter);
+  return cycles;
+}
+
 // FastRun - inspired by GCemu (to imitate the JIT so that they can be compared).
 void interp_run(interpreter_t* interpreter)
 {
@@ -195,25 +205,19 @@ void interp_run(interpreter_t* interpreter)
     ct_advance(&core_timing);
 
     while (ppc_state.downcount > 0)
-    {
-      int cycles = 0;
-      interpreter->end_block = false;
-      while (!interpreter->end_block)
-        cycles += interp_single_step_inner(interpreter);
-      ppc_state.downcount -= cycles;
-    }
+      ppc_state.downcount -= interp_run_block(interpreter);
   }
 }
 
 void interp_unknown_instruction(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  ASSERT(Core::IsCPUThread());
+  ASSERT(core_is_cpu_thread());
   auto& system = (*interpreter->system);
 
   const u32 last_pc = interpreter->last_pc;
   const u32 opcode = mmu_host_read_u32(last_pc);
   NOTICE_LOG(POWERPC, "Last PC = %08x : %08x", last_pc, opcode);
-  Dolphin_Debugger::PrintCallstack(Common::Log::LogType::POWERPC, Common::Log::LogLevel::LNOTICE);
+  Dolphin_Debugger::PrintCallstack(COMMON_LOG_POWERPC, COMMON_LOG_LNOTICE);
 
   const PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
   NOTICE_LOG(POWERPC,

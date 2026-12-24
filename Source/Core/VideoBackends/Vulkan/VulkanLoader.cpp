@@ -192,10 +192,10 @@ const char* VkResultToString(VkResult res)
   }
 }
 
-void LogVulkanResult(Common::Log::LogLevel level, const char* func_name, const int line,
-                     VkResult res, const char* msg)
+void LogVulkanResult(int level, const char* func_name, const int line, VkResult res,
+                     const char* msg)
 {
-  GENERIC_LOG(Common::Log::LogType::VIDEO, level, "(%s:%d) %s (%d: %s)", func_name, line, msg,
+  GENERIC_LOG(COMMON_LOG_VIDEO, level, "(%s:%d) %s (%d: %s)", func_name, line, msg,
               static_cast<int>(res), VkResultToString(res));
 }
 

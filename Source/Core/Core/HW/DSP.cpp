@@ -27,9 +27,9 @@
 
 #include "AudioCommon/FieldAudio.h"
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/MemoryUtil.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 
 #include "Core/CoreTiming.h"
@@ -101,17 +101,17 @@ void dspi_destroy(dsp_interface_t* dspi)
   dsp_emu_destroy(dspi->dsp_emulator);
 }
 
-void dspi_do_state(dsp_interface_t* dspi, PointerWrap& p)
+void dspi_do_state(dsp_interface_t* dspi, pointer_wrap_t* p)
 {
   if (!dspi->aram.wii_mode)
-    p.DoArray(dspi->aram.ptr, dspi->aram.size);
-  p.Do(dspi->dsp_control);
-  p.Do(dspi->audio_dma);
-  p.Do(dspi->aram_dma);
-  p.Do(dspi->aram_info);
-  p.Do(dspi->aram_mode);
-  p.Do(dspi->aram_refresh);
-  p.Do(dspi->dsp_slice);
+    pointer_wrap_do(p, dspi->aram.ptr, dspi->aram.size);
+  POINTER_WRAP_DO(p, dspi->dsp_control);
+  POINTER_WRAP_DO(p, dspi->audio_dma);
+  POINTER_WRAP_DO(p, dspi->aram_dma);
+  POINTER_WRAP_DO(p, dspi->aram_info);
+  POINTER_WRAP_DO(p, dspi->aram_mode);
+  POINTER_WRAP_DO(p, dspi->aram_refresh);
+  POINTER_WRAP_DO(p, dspi->dsp_slice);
 
   dsp_emu_do_state(dspi->dsp_emulator, p);
 }
@@ -497,6 +497,38 @@ static void dspi_aram_dma_counted(dsp_interface_t* dspi, u32 bytes)
                        ((dspi->aram_dma.cnt - bytes) & DSPI_ARAM_CNT_COUNT);
 }
 
+/* The whole transfer in one copy, where both sides are in one piece; false when they are not */
+static bool dspi_aram_dma_copy(dsp_interface_t* dspi, memory_manager_t* memory)
+{
+  dspi_aram_dma_t* const dma = &dspi->aram_dma;
+  const dspi_aram_t* const aram = &dspi->aram;
+  const bool to_mram = (dma->cnt & DSPI_ARAM_CNT_DIR) != 0;
+  const u32 bytes = dspi_aram_dma_count(dspi);
+  const u32 offset = dma->ar_addr & aram->mask;
+  size_t available = 0;
+  u8* mram;
+
+  if (!bytes || offset >= aram->size || bytes > aram->size - offset)
+    return false;
+  /* memory map 4 also writes the first 4MB to the next */
+  if (!to_mram && (dspi->aram_info & 0xf) == 4 && dma->ar_addr < 0x400000)
+    return false;
+
+  mram = mem_get_pointer_and_size(memory, dma->mm_addr, &available);
+  if (!mram || available < bytes)
+    return false;
+
+  if (to_mram)
+    memcpy(mram, aram->ptr + offset, bytes);
+  else
+    memcpy(aram->ptr + offset, mram, bytes);
+
+  dma->mm_addr += bytes;
+  dma->ar_addr += bytes;
+  dspi_aram_dma_counted(dspi, bytes);
+  return true;
+}
+
 static void dspi_do_aram_dma(dsp_interface_t* dspi)
 {
   Core::System& system = *dspi->system;
@@ -524,6 +556,9 @@ static void dspi_do_aram_dma(dsp_interface_t* dspi)
 
     if (dma->ar_addr < aram->size)
     {
+      if (dspi_aram_dma_copy(dspi, &memory))
+        return;
+
       while (dspi_aram_dma_count(dspi))
       {
         /* the ARAM info's memory maps 3 and 4 read the same */
@@ -564,16 +599,19 @@ static void dspi_do_aram_dma(dsp_interface_t* dspi)
 
     if (dma->ar_addr < aram->size)
     {
+      if (dspi_aram_dma_copy(dspi, &memory))
+        return;
+
       while (dspi_aram_dma_count(dspi))
       {
         /* memory map 4 also writes the first 4MB to the next */
         if ((dspi->aram_info & 0xf) == 4 && dma->ar_addr < 0x400000)
         {
           *(u64*)&aram->ptr[(dma->ar_addr + 0x400000) & aram->mask] =
-              Common::swap64(mem_read_u64(&memory, dma->mm_addr));
+              common_swap64(mem_read_u64(&memory, dma->mm_addr));
         }
         *(u64*)&aram->ptr[dma->ar_addr & aram->mask] =
-            Common::swap64(mem_read_u64(&memory, dma->mm_addr));
+            common_swap64(mem_read_u64(&memory, dma->mm_addr));
 
         dma->mm_addr += 8;
         dma->ar_addr += 8;

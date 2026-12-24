@@ -1,28 +1,16 @@
-// Copyright 2025 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2025 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_USB_UTILS_H
+#define CORE_USB_UTILS_H
 
-#include <functional>
-#include <string>
-#include <vector>
+#include <stdint.h>
 
-#include "Common/CommonTypes.h"
-
-struct libusb_device_descriptor;
-
-namespace USBUtils
+/* What tells one model of USB device from another */
+typedef struct usb_device_id
 {
+   uint16_t vid;
+   uint16_t pid;
+} usb_device_id_t;
 
-struct DeviceInfo
-{
-  u16 vid;
-  u16 pid;
-
-  constexpr auto operator<=>(const DeviceInfo& other) const = default;
-
-  // Extracts DeviceInfo from a string in the format "VID:PID"
-  std::string ToString() const;
-};
-
-}  // namespace USBUtils
+#endif

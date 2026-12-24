@@ -3,13 +3,14 @@
 
 #pragma once
 
+#include <cstring>
 #include <string>
 
 #include "Common/CommonTypes.h"
 #include "VideoCommon/PerfQueryBase.h"
 #include "VideoCommon/VideoBackendKind.h"
 
-class PointerWrap;
+struct pointer_wrap;
 
 class AbstractGfx;
 class BoundingBox;
@@ -29,7 +30,7 @@ public:
   bool Initialize(float backbuffer_scale);
   void Shutdown();
 
-  std::string GetConfigName() const;
+  const char* GetConfigName() const;
   std::string GetDisplayName() const;
   void InitBackendInfo();
 
@@ -40,14 +41,14 @@ public:
   u32 Video_GetQueryResult(PerfQueryType type);
   u16 Video_GetBoundingBox(int index);
 
-  static std::string GetDefaultBackendConfigName();
-  static void ActivateBackend(const std::string& name);
+  // The backend that the setting names
+  static void ActivateBackend();
 
   // Fills the backend_info fields with the capabilities of the selected backend/device.
   static void PopulateBackendInfo();
 
   // Wrapper function which pushes the event to the GPU thread.
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   // Every backend, with its own gfx, vertex manager, perf query and bounding box
   bool InitializeShared(AbstractGfx* gfx,

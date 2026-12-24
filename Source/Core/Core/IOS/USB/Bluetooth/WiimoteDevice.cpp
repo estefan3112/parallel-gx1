@@ -9,10 +9,10 @@
 #include <cstdio>
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
 #include "Core/Core.h"
@@ -34,17 +34,17 @@ class CBigEndianBuffer
 public:
   explicit CBigEndianBuffer(u8* buffer) : m_buffer(buffer) {}
   u8 Read8(u32 offset) const { return m_buffer[offset]; }
-  u16 Read16(u32 offset) const { return Common::swap16(&m_buffer[offset]); }
-  u32 Read32(u32 offset) const { return Common::swap32(&m_buffer[offset]); }
+  u16 Read16(u32 offset) const { return common_read_be16(&m_buffer[offset]); }
+  u32 Read32(u32 offset) const { return common_read_be32(&m_buffer[offset]); }
   void Write8(u32 offset, u8 data) { m_buffer[offset] = data; }
   void Write16(u32 offset, u16 data)
   {
-    const u16 swapped = Common::swap16(data);
+    const u16 swapped = common_swap16(data);
     std::memcpy(&m_buffer[offset], &swapped, sizeof(u16));
   }
   void Write32(u32 offset, u32 data)
   {
-    const u32 swapped = Common::swap32(data);
+    const u32 swapped = common_swap32(data);
     std::memcpy(&m_buffer[offset], &swapped, sizeof(u32));
   }
   u8* GetPointer(u32 offset) { return &m_buffer[offset]; }
@@ -107,48 +107,48 @@ bool WiimoteDevice::SChannel::IsComplete() const
   return IsAccepted() && IsRemoteConfigured() && state == State::Complete;
 }
 
-void WiimoteDevice::DoState(PointerWrap& p)
+void WiimoteDevice::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_baseband_state);
-  p.Do(m_hid_state);
-  p.Do(m_bd);
-  p.Do(m_class);
-  p.Do(m_features);
-  p.Do(m_lmp_version);
-  p.Do(m_lmp_subversion);
-  p.Do(m_link_key);
+  POINTER_WRAP_DO(p, m_baseband_state);
+  POINTER_WRAP_DO(p, m_hid_state);
+  POINTER_WRAP_DO(p, m_bd);
+  POINTER_WRAP_DO(p, m_class);
+  POINTER_WRAP_DO(p, m_features);
+  POINTER_WRAP_DO(p, m_lmp_version);
+  POINTER_WRAP_DO(p, m_lmp_subversion);
+  POINTER_WRAP_DO(p, m_link_key);
   // Saved as a std::string was: its length, then its characters.
   u32 name_length = u32(strlen(m_name));
-  p.Do(name_length);
+  POINTER_WRAP_DO(p, name_length);
   if (name_length >= sizeof(m_name))
   {
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
-  p.DoArray(m_name, name_length);
+  pointer_wrap_do(p, m_name, name_length);
   m_name[name_length] = '\0';
   // Same layout as the std::map this replaced: a count, then each ID and channel in ID order.
   u32 channel_count = u32(m_channel_count);
-  p.Do(channel_count);
-  if (p.IsReadMode())
+  POINTER_WRAP_DO(p, channel_count);
+  if (pointer_wrap_is_read(p))
     m_channel_count = 0;
   for (u32 i = 0; i < channel_count; i++)
   {
-    if (p.IsReadMode())
+    if (pointer_wrap_is_read(p))
     {
       u16 cid = 0;
-      p.Do(cid);
+      POINTER_WRAP_DO(p, cid);
       SChannel channel;
-      p.Do(channel);
+      POINTER_WRAP_DO(p, channel);
       GetChannel(cid) = channel;
     }
     else
     {
-      p.Do(m_channels[i].cid);
-      p.Do(m_channels[i].channel);
+      POINTER_WRAP_DO(p, m_channels[i].cid);
+      POINTER_WRAP_DO(p, m_channels[i].channel);
     }
   }
-  p.Do(m_connection_request_counter);
+  POINTER_WRAP_DO(p, m_connection_request_counter);
 }
 
 u32 WiimoteDevice::GetNumber() const
@@ -442,7 +442,7 @@ WiimoteDevice::PrepareInput(WiimoteEmu::DesiredWiimoteState* wiimote_state)
   {
     const u32 gpio_out = m_host->GetSystem().GetWiiIPC().gpio_out;
     m_hid_source->PrepareInput(wiimote_state,
-                               (gpio_out & (u32)IOS::GPIO::SENSOR_BAR) ?
+                               (gpio_out & WII_GPIO_SENSOR_BAR) ?
                                    WiimoteCommon::HIDWiimote::SensorBarState::Enabled :
                                    WiimoteCommon::HIDWiimote::SensorBarState::Disabled);
     return NextUpdateInputCall::Update;

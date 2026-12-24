@@ -3,6 +3,7 @@
 
 #include "VideoCommon/Assets/DirectFilesystemAssetLibrary.h"
 
+#include <utility>
 #include <vector>
 
 #include <cstdio>
@@ -25,7 +26,7 @@ std::size_t GetAssetSize(const CustomTextureData& data)
   for (u32 slice = 0; slice < data.m_slice_count; slice++)
   {
     for (u32 level = 0; level < data.m_slices[slice].m_level_count; level++)
-      total += data.m_slices[slice].m_levels[level].data.size();
+      total += data.m_slices[slice].m_levels[level].data.size;
   }
   return total;
 }

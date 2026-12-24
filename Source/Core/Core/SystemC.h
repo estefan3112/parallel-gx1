@@ -1,0 +1,81 @@
+/* Copyright 2023 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+
+#ifndef CORE_SYSTEM_C_H
+#define CORE_SYSTEM_C_H
+
+#include <boolean.h>
+#include <retro_common_api.h>
+
+#ifdef __cplusplus
+namespace Core
+{
+class System;
+}
+/* The emulated console: a Core::System (System.h), opaque to C */
+typedef Core::System core_system_t;
+#else
+typedef struct core_system core_system_t;
+#endif
+
+RETRO_BEGIN_DECLS
+
+struct boot_parameters;
+struct core_timing;
+struct dvd_interface;
+struct dvd_thread;
+struct exi;
+struct infinity_base;
+struct ios_kernel;
+struct memory_manager;
+struct power_pc;
+struct processor_interface;
+struct sky_portal;
+struct sram;
+struct system_timers;
+struct usb_scan;
+struct wii_ipc;
+
+/* Its parts */
+struct memory_manager *core_system_memory(core_system_t *system);
+struct core_timing *core_system_timing(core_system_t *system);
+struct system_timers *core_system_timers(core_system_t *system);
+struct dvd_interface *core_system_dvd_interface(core_system_t *system);
+struct dvd_thread *core_system_dvd_thread(core_system_t *system);
+struct exi *core_system_exi(core_system_t *system);
+struct sram *core_system_sram(core_system_t *system);
+struct processor_interface *core_system_processor_interface(core_system_t *system);
+struct wii_ipc *core_system_wii_ipc(core_system_t *system);
+struct power_pc *core_system_ppc(core_system_t *system);
+struct usb_scan *core_system_usb_scan(core_system_t *system);
+struct sky_portal *core_system_skylander_portal(core_system_t *system);
+struct infinity_base *core_system_infinity_base(core_system_t *system);
+/* The running IOS, NULL when there is none */
+struct ios_kernel *core_system_ios(const core_system_t *system);
+/* Takes the kernel, NULL for none, and frees the one before after that */
+void core_system_set_ios(core_system_t *system, struct ios_kernel *ios);
+
+/* What the emulated console is */
+bool core_system_is_wii(void);
+bool core_system_is_triforce(void);
+void core_system_set_is_wii(bool is_wii);
+void core_system_set_is_triforce(bool is_triforce);
+void core_system_set_is_mios(bool is_mios);
+/* The settings a system takes when it starts */
+void core_system_initialize(void);
+
+/* Gets the core ready to run boot, which it takes, on the emulation thread */
+bool core_init(struct boot_parameters *boot);
+/* Whether the caller is the CPU thread */
+bool core_is_cpu_thread(void);
+/* Whether it runs or is paused, and whether nothing is set up */
+bool core_is_running(core_system_t *system);
+bool core_is_uninitialized(core_system_t *system);
+/* Emulation reached a title the emulator boots itself */
+void core_on_title_directly_booted(core_system_t *system);
+/* ES changed the title, which comes to the former as well */
+void core_on_es_title_changed(core_system_t *system);
+
+RETRO_END_DECLS
+
+#endif

@@ -113,8 +113,8 @@ void VolumeWii::LoadPartition(PartitionDetails* details, const Partition& partit
   details->cert_chain_size = 0;
 
   // read straight into the reader
-  u8* const bytes = details->ticket.ResizeBytes(sizeof(IOS::ES::Ticket));
-  if (!bytes || !m_reader->Read(partition.offset, sizeof(IOS::ES::Ticket), bytes))
+  u8* const bytes = details->ticket.ResizeBytes(sizeof(es_ticket_t));
+  if (!bytes || !m_reader->Read(partition.offset, sizeof(es_ticket_t), bytes))
     details->ticket = INVALID_TICKET;
 
   // Only an encrypted disc's reads use the key
@@ -150,7 +150,7 @@ const IOS::ES::TMDReader& VolumeWii::GetPartitionTMD(const PartitionDetails& det
       !ReadSwappedAndShifted(offset + WII_PARTITION_TMD_OFFSET_ADDRESS, PARTITION_NONE,
                              &tmd_address))
     return details.tmd;
-  if (!IOS::ES::IsValidTMDSize(tmd_size))
+  if (!es_tmd_is_valid_size(tmd_size))
   {
     // This check is normally done by ES in ES_DiVerify, but that would happen too late
     // (after allocating the buffer), so we do the check here.
@@ -379,17 +379,17 @@ std::string VolumeWii::GetGameTDBID(const Partition& partition) const
   return GetGameID(partition);
 }
 
-Region VolumeWii::GetRegion() const
+disc_region_t VolumeWii::GetRegion() const
 {
   u32 region_code;
   if (!m_reader->ReadSwapped<u32>(0x4E000, &region_code))
-    return Region::Unknown;
+    return DISC_REGION_UNKNOWN;
   return RegionCodeToRegion(region_code);
 }
 
-Platform VolumeWii::GetVolumeType() const
+disc_platform_t VolumeWii::GetVolumeType() const
 {
-  return Platform::WiiDisc;
+  return DISC_PLATFORM_WII_DISC;
 }
 
 bool VolumeWii::IsDatelDisc() const
@@ -435,7 +435,7 @@ void HashBlockJob(void* ctx, size_t i)
 {
   const HashJob* const job = static_cast<const HashJob*>(ctx);
   VolumeWii::HashBlock* const out = job->out;
-  const size_t h1_base = Common::AlignDown(i, 8);
+  const size_t h1_base = common_align_down_u64(i, 8);
 
   SHA1DigestMany(job->in[i], 0x400, 0x400, 31, &out[i].h0[0][0]);
   std::memset(out[i].padding_0, 0, sizeof(out[i].padding_0));

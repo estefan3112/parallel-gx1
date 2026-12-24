@@ -12,9 +12,11 @@
 #endif
 
 #include <bit>
+#include <cstring>
 #include <memory>
 
 #include "Common/CommonTypes.h"
+#include "Common/MathUtil.h"
 #include "Core/DSP/DSPAccelerator.h"
 #include "Core/HW/DSP.h"
 #include "Core/HW/DSPHLE/UCodes/AX.h"
@@ -71,7 +73,8 @@ void ApplyUpdatesForMs(int curr_ms, PB_TYPE& pb, u16* num_updates, const PBUpdat
         const u16 update_val = updates[i].new_value;
 
         if (update_off < (sizeof(pb) / sizeof(u16)))
-          Common::BitCastPtr<u16>(&pb)[update_off] = update_val;
+          std::memcpy(reinterpret_cast<u8*>(&pb) + update_off * sizeof(u16), &update_val,
+                      sizeof(u16));
       }
     }
   }
@@ -233,7 +236,7 @@ static inline u32 ResampleAudio(dsp_accelerator_t* accelerator, const s16* input
 
       s64 samp = (t0 * c[0] + t1 * c[1] + t2 * c[2] + t3 * c[3]) >> 15;
 
-      output[i] = MathUtil::SaturatingCast<s16>(samp);
+      output[i] = common_clamp_s16(samp);
     }
 
     last_samples[3] = temp[--idx & 3];

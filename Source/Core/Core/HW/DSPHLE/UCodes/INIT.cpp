@@ -5,6 +5,7 @@
 
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Core/HW/DSPHLE/DSPHLE.h"
 #include "Core/HW/DSPHLE/MailHandler.h"
 #include "Core/HW/DSPHLE/UCodes/UCodes.h"
@@ -29,7 +30,7 @@ void INITUCode::HandleMail(u32 mail)
 {
 }
 
-void INITUCode::DoState(PointerWrap& p)
+void INITUCode::DoState(pointer_wrap_t* p)
 {
   // We don't need to call DoStateShared() as the init uCode doesn't support launching new uCode
 }

@@ -6,11 +6,11 @@
 #include <cstdlib>
 #include <map>
 #include <memory>
-#include <retro_miscellaneous.h>
 #include <string>
 #include <utility>
 
 #include <crypto/crypto.h>
+#include <cstring>
 
 #include <lrc_hash.h>
 
@@ -32,19 +32,6 @@ VolumeWAD::~VolumeWAD()
   std::free(m_cert_chain);
 }
 
-VolumeWAD::VolumeWAD(VolumeWAD&& other) noexcept
-    : Volume(VolumeKind::WAD), m_reader(other.m_reader), m_ticket(std::move(other.m_ticket)),
-      m_tmd(std::move(other.m_tmd)), m_cert_chain(std::exchange(other.m_cert_chain, nullptr)),
-      m_cert_chain_offset(other.m_cert_chain_offset), m_ticket_offset(other.m_ticket_offset),
-      m_tmd_offset(other.m_tmd_offset), m_data_offset(other.m_data_offset),
-      m_opening_bnr_offset(other.m_opening_bnr_offset), m_hdr_size(other.m_hdr_size),
-      m_cert_chain_size(other.m_cert_chain_size), m_ticket_size(other.m_ticket_size),
-      m_tmd_size(other.m_tmd_size), m_data_size(other.m_data_size),
-      m_opening_bnr_size(other.m_opening_bnr_size)
-{
-  other.m_reader = nullptr;
-}
-
 VolumeWAD::VolumeWAD(BlobReader* reader) : Volume(VolumeKind::WAD), m_reader(reader)
 {
   ASSERT(m_reader);
@@ -63,18 +50,18 @@ VolumeWAD::VolumeWAD(BlobReader* reader) : Volume(VolumeKind::WAD), m_reader(rea
   if (!m_reader->ReadSwapped<u32>(0x1C, &m_opening_bnr_size))
     m_opening_bnr_size = 0;
 
-  m_cert_chain_offset = Common::AlignUp(m_hdr_size, 0x40);
-  m_ticket_offset = m_cert_chain_offset + Common::AlignUp(m_cert_chain_size, 0x40);
-  m_tmd_offset = m_ticket_offset + Common::AlignUp(m_ticket_size, 0x40);
-  m_data_offset = m_tmd_offset + Common::AlignUp(m_tmd_size, 0x40);
-  m_opening_bnr_offset = m_data_offset + Common::AlignUp(m_data_size, 0x40);
+  m_cert_chain_offset = common_align_up_u32(m_hdr_size, 0x40);
+  m_ticket_offset = m_cert_chain_offset + common_align_up_u32(m_cert_chain_size, 0x40);
+  m_tmd_offset = m_ticket_offset + common_align_up_u32(m_ticket_size, 0x40);
+  m_data_offset = m_tmd_offset + common_align_up_u32(m_tmd_size, 0x40);
+  m_opening_bnr_offset = m_data_offset + common_align_up_u32(m_data_size, 0x40);
 
   // read straight into the reader
   u8* const ticket_bytes = m_ticket.ResizeBytes(m_ticket_size);
   if (ticket_bytes)
     Read(m_ticket_offset, m_ticket_size, ticket_bytes);
 
-  if (!IOS::ES::IsValidTMDSize(m_tmd_size))
+  if (!es_tmd_is_valid_size(m_tmd_size))
   {
     ERROR_LOG(DISCIO, "TMD has an invalid size: %u bytes", m_tmd_size);
     return;
@@ -106,30 +93,30 @@ const FileSystem* VolumeWAD::GetFileSystem(const Partition& partition) const
   return nullptr;
 }
 
-Region VolumeWAD::GetRegion() const
+disc_region_t VolumeWAD::GetRegion() const
 {
   if (!m_tmd.IsValid())
-    return Region::Unknown;
+    return DISC_REGION_UNKNOWN;
   return m_tmd.GetRegion();
 }
 
-Country VolumeWAD::GetCountry(const Partition& partition) const
+disc_country_t VolumeWAD::GetCountry(const Partition& partition) const
 {
   if (!m_tmd.IsValid())
-    return Country::Unknown;
+    return DISC_COUNTRY_UNKNOWN;
 
   const u8 country_byte = static_cast<u8>(m_tmd.GetTitleId() & 0xff);
   if (country_byte == 2)  // SYSMENU
-    return TypicalCountryForRegion(GetSysMenuRegion(m_tmd.GetTitleVersion()));
+    return disc_region_typical_country(disc_region_of_sys_menu(m_tmd.GetTitleVersion()));
 
-  const Region region = GetRegion();
+  const disc_region_t region = GetRegion();
   u16 revision_value;
   const u16* const revision =
       GetRevision(PARTITION_NONE, &revision_value) ? &revision_value : nullptr;
-  if (CountryCodeToRegion(country_byte, Platform::WiiWAD, region, revision) != region)
-    return TypicalCountryForRegion(region);
+  if (disc_region_of_country_code(country_byte, DISC_PLATFORM_WII_WAD, region, revision) != region)
+    return disc_region_typical_country(region);
 
-  return CountryCodeToCountry(country_byte, Platform::WiiWAD, region, revision);
+  return disc_country_of_code(country_byte, DISC_PLATFORM_WII_WAD, region, revision);
 }
 
 const IOS::ES::TicketReader& VolumeWAD::GetTicket(const Partition& partition) const
@@ -153,10 +140,10 @@ bool VolumeWAD::GetContentLocation(u16 index, u64* out_offset, u64* out_size) co
   u64 offset = m_data_offset;
   for (u16 i = 0; i < m_tmd.GetNumContents(); ++i)
   {
-    IOS::ES::Content content;
+    es_content_t content;
     if (!m_tmd.GetContent(i, &content))
       break;
-    const u64 aligned_size = Common::AlignUp(content.size, 0x40);
+    const u64 aligned_size = common_align_up_u64(content.size, 0x40);
     if (content.index == index)
     {
       *out_offset = offset;
@@ -168,11 +155,11 @@ bool VolumeWAD::GetContentLocation(u16 index, u64* out_offset, u64* out_size) co
   return false;
 }
 
-bool VolumeWAD::CheckContentIntegrity(const IOS::ES::Content& content, const u8* encrypted_data,
+bool VolumeWAD::CheckContentIntegrity(const es_content_t& content, const u8* encrypted_data,
                                       size_t encrypted_size,
                                       const IOS::ES::TicketReader& ticket) const
 {
-  if (encrypted_size != Common::AlignUp(content.size, 0x40))
+  if (encrypted_size != common_align_up_u64(content.size, 0x40))
     return false;
 
   struct aes_ctx context;
@@ -214,7 +201,8 @@ IOS::ES::TicketReader VolumeWAD::GetTicketWithFixedCommonKey() const
     return m_ticket;
 
   size_t sig_size;
-  const u8* const sig = m_ticket.GetSignatureData(&sig_size);
+  const u8* const sig =
+      es_signature_bytes(static_cast<const es_blob_t&>(m_ticket).bytes, &sig_size);
   size_t zeroes = 0;
   while (zeroes < sig_size && sig[zeroes] == 0)
     ++zeroes;
@@ -226,7 +214,7 @@ IOS::ES::TicketReader VolumeWAD::GetTicketWithFixedCommonKey() const
   }
 
   // Find the smallest content so that we spend as little time as possible in CheckContentIntegrity
-  IOS::ES::Content smallest_content;
+  es_content_t smallest_content;
   if (!m_tmd.IsValid() || m_tmd.GetNumContents() == 0 || !m_tmd.GetContent(0, &smallest_content))
     return m_ticket;
   u64 offset_of_smallest_content = m_data_offset;
@@ -234,7 +222,7 @@ IOS::ES::TicketReader VolumeWAD::GetTicketWithFixedCommonKey() const
   u64 offset = m_data_offset;
   for (u16 i = 0; i < m_tmd.GetNumContents(); ++i)
   {
-    IOS::ES::Content content;
+    es_content_t content;
     if (!m_tmd.GetContent(i, &content))
       break;
     if (content.size < smallest_content.size)
@@ -242,10 +230,10 @@ IOS::ES::TicketReader VolumeWAD::GetTicketWithFixedCommonKey() const
       smallest_content = content;
       offset_of_smallest_content = offset;
     }
-    offset += Common::AlignUp(content.size, 0x40);
+    offset += common_align_up_u64(content.size, 0x40);
   }
 
-  const size_t content_size = size_t(Common::AlignUp(smallest_content.size, 0x40));
+  const size_t content_size = size_t(common_align_up_u64(smallest_content.size, 0x40));
   u8* const content_data = static_cast<u8*>(std::malloc(content_size ? content_size : 1));
   if (!content_data)
     return m_ticket;
@@ -256,7 +244,7 @@ IOS::ES::TicketReader VolumeWAD::GetTicketWithFixedCommonKey() const
   }
 
   const u8 specified_index = m_ticket.GetCommonKeyIndex();
-  if (specified_index < ARRAY_SIZE(IOS::HLE::IOSC::COMMON_KEY_HANDLES) &&
+  if (specified_index < IOSC_NUM_COMMON_KEYS &&
       CheckContentIntegrity(smallest_content, content_data, content_size, m_ticket))
   {
     std::free(content_data);
@@ -265,7 +253,7 @@ IOS::ES::TicketReader VolumeWAD::GetTicketWithFixedCommonKey() const
 
   // Try every common key index except the one we already tried
   IOS::ES::TicketReader new_ticket = m_ticket;
-  for (u8 i = 0; i < ARRAY_SIZE(IOS::HLE::IOSC::COMMON_KEY_HANDLES); ++i)
+  for (u8 i = 0; i < IOSC_NUM_COMMON_KEYS; ++i)
   {
     if (i != specified_index)
     {
@@ -327,9 +315,9 @@ bool VolumeWAD::GetRevision(const Partition& partition, u16* revision) const
   return true;
 }
 
-Platform VolumeWAD::GetVolumeType() const
+disc_platform_t VolumeWAD::GetVolumeType() const
 {
-  return Platform::WiiWAD;
+  return DISC_PLATFORM_WII_WAD;
 }
 
 bool VolumeWAD::IsDatelDisc() const

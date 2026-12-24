@@ -10,13 +10,15 @@
 #include "Common/CommonTypes.h"
 
 #include "Core/CPUThreadConfigCallback.h"
+#include "Core/PowerPC/CPUCoreBase.h"
 #include "Core/PowerPC/ConditionRegister.h"
 #include "Core/PowerPC/Gekko.h"
 #include "Core/PowerPC/PPCCache.h"
 #include "Core/PowerPC/PPCSymbolDB.h"
+#include "Core/PowerPC/PowerPCC.h"
 
 typedef struct cpu_core cpu_core_t;
-class PointerWrap;
+struct pointer_wrap;
 namespace Core
 {
 class System;
@@ -25,15 +27,6 @@ typedef struct ct_event_type ct_event_type_t;
 
 namespace PowerPC
 {
-// The gaps in the CPUCore numbering are from cores that only existed in the past.
-// We avoid re-numbering cores so that settings will be compatible across versions.
-enum class CPUCore
-{
-  Interpreter = 0,
-  JIT64 = 1,
-  JITARM64 = 4,
-  CachedInterpreter = 5,
-};
 
 enum class CoreMode
 {
@@ -182,6 +175,9 @@ struct PowerPCState
 
   u8* mem_ptr = nullptr;
 
+  // The lowest the stack pointer may go for the BLR optimization's frames.
+  u8* blr_stack_limit = nullptr;
+
   u32 pagetable_base = 0;
   u32 pagetable_mask = 0;
 
@@ -243,7 +239,6 @@ static_assert(offsetof(PowerPC::PowerPCState, above_fits_in_first_0x100) <= 0x10
 #endif
 #endif
 
-CPUCore DefaultCPUCore();
 
 void UpdatePerformanceMonitor(u32 cycles, u32 num_load_stores, u32 num_fp_inst,
                               PowerPCState& ppc_state);
@@ -286,7 +281,7 @@ typedef struct power_pc
 
   symbol_db_t symbol_db;
 
-  CPUThreadConfigCallback::ConfigChangedCallbackID registered_config_callback_id;
+  size_t registered_config_callback_id = COMMON_CONFIG_NO_CALLBACK;
 
   ct_event_type_t* invalidate_cache_thread_safe;
 
@@ -297,10 +292,9 @@ void ppc_construct(power_pc_t* ppc, Core::System* system);
 /* the caches' tables and the symbols freed */
 void ppc_destroy(power_pc_t* ppc);
 
-void ppc_init(power_pc_t* ppc, PowerPC::CPUCore cpu_core);
-void ppc_reset(power_pc_t* ppc);
+void ppc_init(power_pc_t* ppc, enum cpu_core_kind cpu_core);
 void ppc_shutdown(power_pc_t* ppc);
-void ppc_do_state(power_pc_t* ppc, PointerWrap& p);
+void ppc_do_state(power_pc_t* ppc, struct pointer_wrap* p);
 void ppc_schedule_invalidate_cache_thread_safe(power_pc_t* ppc, u32 address);
 
 PowerPC::CoreMode ppc_mode(const power_pc_t* ppc);

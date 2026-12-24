@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cinttypes>
+#include <cstring>
 #include <iterator>
 #include <memory>
 #include <string>
@@ -15,7 +16,6 @@
 #include <retro_atomic.h>
 
 #include "Common/CommonTypes.h"
-#include "Common/EnumMap.h"
 #include "Common/Logging/Log.h"
 
 #include "Core/HW/Memmap.h"
@@ -92,10 +92,10 @@ static VertexLoaderBase* GetOrAddLoader(const VertexLoaderUID& uid, const TVtxDe
   return loader;
 }
 
-Common::EnumMap<u8*, CPArray::TexCoord7> cached_arraybases;
+u8* cached_arraybases[12];
 
-BitSet8 g_main_vat_dirty;
-BitSet8 g_preprocess_vat_dirty;
+u8 g_main_vat_dirty;
+u8 g_preprocess_vat_dirty;
 bool g_bases_dirty;  // Main only
 VertexLoaderBase* g_main_vertex_loaders[CP_NUM_VAT_REG];
 VertexLoaderBase* g_preprocess_vertex_loaders[CP_NUM_VAT_REG];
@@ -167,38 +167,38 @@ void UpdateVertexArrayPointers()
   if (IsIndexed(g_main_cp_state.vtx_desc.low.Position))
   {
     u8* const base_pointer = mem_get_pointer_for_range(
-        &memory, g_main_cp_state.array_bases[CPArray::Position], sizeof(u32));
+        &memory, g_main_cp_state.array_bases[u8(CPArray::Position)], sizeof(u32));
     if (base_pointer != nullptr)
-      cached_arraybases[CPArray::Position] = base_pointer;
+      cached_arraybases[u8(CPArray::Position)] = base_pointer;
   }
 
   if (IsIndexed(g_main_cp_state.vtx_desc.low.Normal))
   {
     u8* const base_pointer = mem_get_pointer_for_range(
-        &memory, g_main_cp_state.array_bases[CPArray::Normal], sizeof(u32));
+        &memory, g_main_cp_state.array_bases[u8(CPArray::Normal)], sizeof(u32));
     if (base_pointer != nullptr)
-      cached_arraybases[CPArray::Normal] = base_pointer;
+      cached_arraybases[u8(CPArray::Normal)] = base_pointer;
   }
 
-  for (u8 i = 0; i < g_main_cp_state.vtx_desc.low.Color.Size(); i++)
+  for (u8 i = 0; i < VTX_DESC_COLORS; i++)
   {
-    if (IsIndexed(g_main_cp_state.vtx_desc.low.Color[i]))
+    if (IsIndexed(VtxDescColor(g_main_cp_state.vtx_desc, i)))
     {
       u8* const base_pointer = mem_get_pointer_for_range(
-          &memory, g_main_cp_state.array_bases[CPArray::Color0 + i], sizeof(u32));
+          &memory, g_main_cp_state.array_bases[u8(CPArray::Color0 + i)], sizeof(u32));
       if (base_pointer != nullptr)
-        cached_arraybases[CPArray::Color0 + i] = base_pointer;
+        cached_arraybases[u8(CPArray::Color0 + i)] = base_pointer;
     }
   }
 
-  for (u8 i = 0; i < g_main_cp_state.vtx_desc.high.TexCoord.Size(); i++)
+  for (u8 i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
-    if (IsIndexed(g_main_cp_state.vtx_desc.high.TexCoord[i]))
+    if (IsIndexed(VtxDescTexCoord(g_main_cp_state.vtx_desc, i)))
     {
       u8* const base_pointer = mem_get_pointer_for_range(
-          &memory, g_main_cp_state.array_bases[CPArray::TexCoord0 + i], sizeof(u32));
+          &memory, g_main_cp_state.array_bases[u8(CPArray::TexCoord0 + i)], sizeof(u32));
       if (base_pointer != nullptr)
-        cached_arraybases[CPArray::TexCoord0 + i] = base_pointer;
+        cached_arraybases[u8(CPArray::TexCoord0 + i)] = base_pointer;
     }
   }
 
@@ -208,8 +208,8 @@ void UpdateVertexArrayPointers()
 void MarkAllDirty()
 {
   g_bases_dirty = true;
-  g_main_vat_dirty = BitSet8::AllTrue(8);
-  g_preprocess_vat_dirty = BitSet8::AllTrue(8);
+  g_main_vat_dirty = 0xFF;
+  g_preprocess_vat_dirty = 0xFF;
   g_needs_cp_xf_consistency_check = true;
 }
 
@@ -294,7 +294,7 @@ template <bool IsPreprocess>
 VertexLoaderBase* GetOrCreateLoader(int vtx_attr_group)
 {
   constexpr CPState* state = IsPreprocess ? &g_preprocess_cp_state : &g_main_cp_state;
-  constexpr BitSet8& attr_dirty = IsPreprocess ? g_preprocess_vat_dirty : g_main_vat_dirty;
+  constexpr u8& attr_dirty = IsPreprocess ? g_preprocess_vat_dirty : g_main_vat_dirty;
   constexpr auto& vertex_loaders =
       IsPreprocess ? g_preprocess_vertex_loaders : g_main_vertex_loaders;
 
@@ -314,7 +314,7 @@ VertexLoaderBase* GetOrCreateLoader(int vtx_attr_group)
     loader->m_native_vertex_format = GetOrCreateMatchingFormat(loader->m_native_vtx_decl);
   }
   vertex_loaders[vtx_attr_group] = loader;
-  attr_dirty[vtx_attr_group] = false;
+  attr_dirty &= ~COMMON_BIT(vtx_attr_group);
   return loader;
 }
 
@@ -327,13 +327,13 @@ static void CheckCPConfiguration(int vtx_attr_group)
 {
   // Validate that the XF input configuration matches the CP configuration
   u32 num_cp_colors = 0;
-  for (u32 i = 0; i < 2; i++)
-    num_cp_colors += g_main_cp_state.vtx_desc.low.Color[i] != VertexComponentFormat::NotPresent;
+  for (u32 i = 0; i < VTX_DESC_COLORS; i++)
+    num_cp_colors += VtxDescColor(g_main_cp_state.vtx_desc, i) != VertexComponentFormat::NotPresent;
   u32 num_cp_tex_coords = 0;
-  for (u32 i = 0; i < 8; i++)
+  for (u32 i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
     num_cp_tex_coords +=
-        g_main_cp_state.vtx_desc.high.TexCoord[i] != VertexComponentFormat::NotPresent;
+        VtxDescTexCoord(g_main_cp_state.vtx_desc, i) != VertexComponentFormat::NotPresent;
   }
 
   u32 num_cp_normals;
@@ -372,9 +372,9 @@ static void CheckCPConfiguration(int vtx_attr_group)
     PanicAlert("Mismatched configuration between CP and XF stages - %u/%u colors, %u/%s "
                "normals, %u/%u texture coordinates. Please report on the issue tracker.\n\n"
                "VCD: %08x %08x\nVAT %d: %08x %08x %08x\nXF vertex spec: %08x",
-               num_cp_colors, xfmem.invtxspec.numcolors.Value(), num_cp_normals, xf_normals,
-               num_cp_tex_coords, xfmem.invtxspec.numtextures.Value(),
-               g_main_cp_state.vtx_desc.low.Hex, g_main_cp_state.vtx_desc.high.Hex, vtx_attr_group,
+               num_cp_colors, xfmem.invtxspec.numcolors, num_cp_normals, xf_normals,
+               num_cp_tex_coords, xfmem.invtxspec.numtextures, g_main_cp_state.vtx_desc.low.Hex,
+               g_main_cp_state.vtx_desc.high.Hex, vtx_attr_group,
                g_main_cp_state.vtx_attr[vtx_attr_group].g0.Hex,
                g_main_cp_state.vtx_attr[vtx_attr_group].g1.Hex,
                g_main_cp_state.vtx_attr[vtx_attr_group].g2.Hex, xfmem.invtxspec.hex);
@@ -396,21 +396,20 @@ static void CheckCPConfiguration(int vtx_attr_group)
   if (g_main_cp_state.vtx_attr[vtx_attr_group].g0.PosFormat >= ComponentFormat::InvalidFloat5)
   {
     WARN_LOG(VIDEO, "Invalid position format %u for VAT %d - %08x %08x %08x",
-             static_cast<unsigned>(g_main_cp_state.vtx_attr[vtx_attr_group].g0.PosFormat.Value()),
+             static_cast<unsigned>(g_main_cp_state.vtx_attr[vtx_attr_group].g0.PosFormat),
              vtx_attr_group, g_main_cp_state.vtx_attr[vtx_attr_group].g0.Hex,
              g_main_cp_state.vtx_attr[vtx_attr_group].g1.Hex,
              g_main_cp_state.vtx_attr[vtx_attr_group].g2.Hex);
   }
   if (g_main_cp_state.vtx_attr[vtx_attr_group].g0.NormalFormat >= ComponentFormat::InvalidFloat5)
   {
-    WARN_LOG(
-        VIDEO, "Invalid normal format %u for VAT %d - %08x %08x %08x",
-        static_cast<unsigned>(g_main_cp_state.vtx_attr[vtx_attr_group].g0.NormalFormat.Value()),
-        vtx_attr_group, g_main_cp_state.vtx_attr[vtx_attr_group].g0.Hex,
-        g_main_cp_state.vtx_attr[vtx_attr_group].g1.Hex,
-        g_main_cp_state.vtx_attr[vtx_attr_group].g2.Hex);
+    WARN_LOG(VIDEO, "Invalid normal format %u for VAT %d - %08x %08x %08x",
+             static_cast<unsigned>(g_main_cp_state.vtx_attr[vtx_attr_group].g0.NormalFormat),
+             vtx_attr_group, g_main_cp_state.vtx_attr[vtx_attr_group].g0.Hex,
+             g_main_cp_state.vtx_attr[vtx_attr_group].g1.Hex,
+             g_main_cp_state.vtx_attr[vtx_attr_group].g2.Hex);
   }
-  for (size_t i = 0; i < 8; i++)
+  for (size_t i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
     if (g_main_cp_state.vtx_attr[vtx_attr_group].GetTexFormat(i) >= ComponentFormat::InvalidFloat5)
     {
@@ -422,7 +421,7 @@ static void CheckCPConfiguration(int vtx_attr_group)
           g_main_cp_state.vtx_attr[vtx_attr_group].g2.Hex);
     }
   }
-  for (size_t i = 0; i < 2; i++)
+  for (size_t i = 0; i < VTX_DESC_COLORS; i++)
   {
     if (g_main_cp_state.vtx_attr[vtx_attr_group].GetColorFormat(i) > ColorFormat::RGBA8888)
     {

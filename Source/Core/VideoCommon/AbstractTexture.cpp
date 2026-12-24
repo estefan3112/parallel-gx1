@@ -4,14 +4,14 @@
 #include "VideoCommon/AbstractTexture.h"
 
 #include <algorithm>
-
+#include <cstring>
 
 #include "Common/Assert.h"
 #include "Common/Image.h"
 #include "Common/MsgHandler.h"
 #include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/AbstractStagingTexture.h"
-
+#include "VideoCommon/GfxFormat.h"
 
 AbstractTexture::AbstractTexture(const TextureConfig& c) : m_config(c)
 {
@@ -55,128 +55,42 @@ bool AbstractTexture::Save(const std::string& filename, unsigned int level) cons
       level_width, level_height, static_cast<u32>(readback_texture->GetMappedStride()));
 }
 
+/* the format's facts are the backend interface's (VideoCommon/GfxFormat.h) */
 bool AbstractTexture::IsCompressedFormat(AbstractTextureFormat format)
 {
-  switch (format)
-  {
-  case AbstractTextureFormat::DXT1:
-  case AbstractTextureFormat::DXT3:
-  case AbstractTextureFormat::DXT5:
-  case AbstractTextureFormat::BPTC:
-    return true;
-
-  default:
-    return false;
-  }
+  return gfx_format_is_compressed(static_cast<uint32_t>(format));
 }
 
 bool AbstractTexture::IsDepthFormat(AbstractTextureFormat format)
 {
-  switch (format)
-  {
-  case AbstractTextureFormat::D16:
-  case AbstractTextureFormat::D24_S8:
-  case AbstractTextureFormat::D32F:
-  case AbstractTextureFormat::D32F_S8:
-    return true;
-
-  default:
-    return false;
-  }
+  return gfx_format_is_depth(static_cast<uint32_t>(format));
 }
 
 bool AbstractTexture::IsStencilFormat(AbstractTextureFormat format)
 {
-  return format == AbstractTextureFormat::D24_S8 || format == AbstractTextureFormat::D32F_S8;
+  return gfx_format_is_stencil(static_cast<uint32_t>(format));
 }
 
 bool AbstractTexture::IsCompatibleDepthAndColorFormats(AbstractTextureFormat depth_format,
                                                        AbstractTextureFormat color_format)
 {
-  switch (depth_format)
-  {
-  case AbstractTextureFormat::D16:
-    return color_format == AbstractTextureFormat::R16;
-
-  case AbstractTextureFormat::D32F:
-    return color_format == AbstractTextureFormat::R32F;
-
-  default:
-    return false;
-  }
+  return gfx_format_depth_matches_color(static_cast<uint32_t>(depth_format),
+                                        static_cast<uint32_t>(color_format));
 }
 
 u32 AbstractTexture::CalculateStrideForFormat(AbstractTextureFormat format, u32 row_length)
 {
-  switch (format)
-  {
-  case AbstractTextureFormat::DXT1:
-    return static_cast<size_t>(std::max(1u, row_length / 4)) * 8;
-  case AbstractTextureFormat::DXT3:
-  case AbstractTextureFormat::DXT5:
-  case AbstractTextureFormat::BPTC:
-    return static_cast<size_t>(std::max(1u, row_length / 4)) * 16;
-  case AbstractTextureFormat::R16:
-  case AbstractTextureFormat::D16:
-    return static_cast<size_t>(row_length) * 2;
-  case AbstractTextureFormat::RGBA8:
-  case AbstractTextureFormat::BGRA8:
-  case AbstractTextureFormat::RGB10_A2:
-  case AbstractTextureFormat::R32F:
-  case AbstractTextureFormat::D32F:
-  case AbstractTextureFormat::D24_S8:
-    return static_cast<size_t>(row_length) * 4;
-  case AbstractTextureFormat::D32F_S8:
-  case AbstractTextureFormat::RGBA16F:
-    return static_cast<size_t>(row_length) * 8;
-  default:
-    PanicAlert("Unhandled texture format.");
-    return 0;
-  }
+  return gfx_format_stride(static_cast<uint32_t>(format), row_length);
 }
 
 u32 AbstractTexture::GetTexelSizeForFormat(AbstractTextureFormat format)
 {
-  switch (format)
-  {
-  case AbstractTextureFormat::DXT1:
-    return 8;
-  case AbstractTextureFormat::DXT3:
-  case AbstractTextureFormat::DXT5:
-  case AbstractTextureFormat::BPTC:
-    return 16;
-  case AbstractTextureFormat::R16:
-  case AbstractTextureFormat::D16:
-    return 2;
-  case AbstractTextureFormat::RGBA8:
-  case AbstractTextureFormat::BGRA8:
-  case AbstractTextureFormat::RGB10_A2:
-  case AbstractTextureFormat::D24_S8:
-  case AbstractTextureFormat::R32F:
-  case AbstractTextureFormat::D32F:
-    return 4;
-  case AbstractTextureFormat::D32F_S8:
-  case AbstractTextureFormat::RGBA16F:
-    return 8;
-  default:
-    PanicAlert("Unhandled texture format.");
-    return 0;
-  }
+  return gfx_format_texel_size(static_cast<uint32_t>(format));
 }
 
 u32 AbstractTexture::GetBlockSizeForFormat(AbstractTextureFormat format)
 {
-  switch (format)
-  {
-  case AbstractTextureFormat::DXT1:
-  case AbstractTextureFormat::DXT3:
-  case AbstractTextureFormat::DXT5:
-  case AbstractTextureFormat::BPTC:
-    return 4;
-
-  default:
-    return 1;
-  }
+  return gfx_format_block_size(static_cast<uint32_t>(format));
 }
 
 const TextureConfig& AbstractTexture::GetConfig() const

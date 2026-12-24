@@ -139,6 +139,11 @@ void DSPEmitter::sbclr(const UDSPInstruction opc)
   clrCompileSR(1 << bit);
 }
 
+static void CheckExternalInterruptThunk(SDSP* dsp)
+{
+  dsp->CheckExternalInterrupt();
+}
+
 // SBSET #I
 // 0001 0010 aaaa aiii
 // Set bit of status register $sr. Bit number is calculated by adding 6 to immediate value I;
@@ -148,6 +153,15 @@ void DSPEmitter::sbset(const UDSPInstruction opc)
   u8 bit = (opc & 0x7) + 6;
 
   setCompileSR(1 << bit);
+
+  /* an interrupt raised while masked is taken before the next instruction */
+  if ((1 << bit) == SR_EXT_INT_ENABLE)
+  {
+    m_gpr.PushRegs();
+    common_x64_abi_call_function_p(&m_code.emit, (const void*)CheckExternalInterruptThunk,
+                                   &m_dsp_core.DSPState());
+    m_gpr.PopRegs();
+  }
 }
 
 // 1000 1bbb xxxx xxxx, bbb >= 010

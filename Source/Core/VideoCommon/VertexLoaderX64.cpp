@@ -6,7 +6,7 @@
 #include <cstring>
 
 #include "Common/Assert.h"
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CPUDetect.h"
 #include "Common/CommonTypes.h"
 #include "Common/Intrinsics.h"
@@ -69,9 +69,9 @@ x64_oparg_t VertexLoaderX64::GetVertexAddr(CPArray array, VertexComponentFormat 
       common_x64_cmp(&m_code.emit, bits, common_x64_r(scratch1), common_x64_imm8(-1));
       m_skip_vertex = common_x64_j_cc(&m_code.emit, CC_E, X64_JUMP_NEAR);
     }
-    common_x64_imul_r(&m_code.emit, 32, scratch1, MPIC(&g_main_cp_state.array_strides[array]));
+    common_x64_imul_r(&m_code.emit, 32, scratch1, MPIC(&g_main_cp_state.array_strides[u8(array)]));
     common_x64_mov(&m_code.emit, 64, common_x64_r(scratch2),
-                   MPIC(&VertexLoaderManager::cached_arraybases[array]));
+                   MPIC(&VertexLoaderManager::cached_arraybases[u8(array)]));
     return common_x64_mreg_sum(scratch1, scratch2);
   }
   else
@@ -440,11 +440,12 @@ void VertexLoaderX64::ReadColor(x64_oparg_t data, VertexComponentFormat attribut
 
 void VertexLoaderX64::GenerateVertexLoader()
 {
-  BitSet32 regs = {src_reg,  dst_reg,       scratch1,    scratch2,
-                   scratch3, remaining_reg, skipped_reg, base_reg};
-  regs &= BitSet32(ABI_ALL_CALLEE_SAVED);
-  regs[RBP] = true;  // Give us a stack frame
-  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, regs.m_val, 0, 0);
+  u32 regs = COMMON_BIT(src_reg) | COMMON_BIT(dst_reg) | COMMON_BIT(scratch1) |
+             COMMON_BIT(scratch2) | COMMON_BIT(scratch3) | COMMON_BIT(remaining_reg) |
+             COMMON_BIT(skipped_reg) | COMMON_BIT(base_reg);
+  regs &= ABI_ALL_CALLEE_SAVED;
+  regs |= COMMON_BIT(RBP);  // Give us a stack frame
+  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, regs, 0, 0);
 
   // Backup count since we're going to count it down.
   common_x64_push(&m_code.emit, 32, common_x64_r(ABI_PARAM3));
@@ -488,9 +489,9 @@ void VertexLoaderX64::GenerateVertexLoader()
   }
 
   u32 texmatidx_ofs[8];
-  for (size_t i = 0; i < m_VtxDesc.low.TexMatIdx.Size(); i++)
+  for (size_t i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
-    if (m_VtxDesc.low.TexMatIdx[i])
+    if (VtxDescTexMatIdx(m_VtxDesc, i))
       texmatidx_ofs[i] = m_src_ofs++;
   }
 
@@ -501,9 +502,8 @@ void VertexLoaderX64::GenerateVertexLoader()
 
   if (m_VtxDesc.low.Normal != VertexComponentFormat::NotPresent)
   {
-    static constexpr Common::EnumMap<u8, ComponentFormat::InvalidFloat7> SCALE_MAP = {7, 6, 15, 14,
-                                                                                      0, 0, 0,  0};
-    const u8 scaling_exponent = SCALE_MAP[m_VtxAttr.g0.NormalFormat];
+    static constexpr u8 SCALE_MAP[8] = {7, 6, 15, 14, 0, 0, 0, 0};  // by ComponentFormat
+    const u8 scaling_exponent = SCALE_MAP[u32(m_VtxAttr.g0.NormalFormat)];
 
     // Normal
     data = GetVertexAddr(CPArray::Normal, m_VtxDesc.low.Normal);
@@ -543,12 +543,12 @@ void VertexLoaderX64::GenerateVertexLoader()
     }
   }
 
-  for (u8 i = 0; i < m_VtxDesc.low.Color.Size(); i++)
+  for (u8 i = 0; i < VTX_DESC_COLORS; i++)
   {
-    if (m_VtxDesc.low.Color[i] != VertexComponentFormat::NotPresent)
+    if (VtxDescColor(m_VtxDesc, i) != VertexComponentFormat::NotPresent)
     {
-      data = GetVertexAddr(CPArray::Color0 + i, m_VtxDesc.low.Color[i]);
-      ReadColor(data, m_VtxDesc.low.Color[i], m_VtxAttr.GetColorFormat(i));
+      data = GetVertexAddr(CPArray::Color0 + i, VtxDescColor(m_VtxDesc, i));
+      ReadColor(data, VtxDescColor(m_VtxDesc, i), m_VtxAttr.GetColorFormat(i));
       m_native_vtx_decl.colors[i].components = 4;
       m_native_vtx_decl.colors[i].enable = true;
       m_native_vtx_decl.colors[i].offset = m_dst_ofs;
@@ -558,25 +558,25 @@ void VertexLoaderX64::GenerateVertexLoader()
     }
   }
 
-  for (u8 i = 0; i < m_VtxDesc.high.TexCoord.Size(); i++)
+  for (u8 i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
     int elements = m_VtxAttr.GetTexElements(i) == TexComponentCount::ST ? 2 : 1;
-    if (m_VtxDesc.high.TexCoord[i] != VertexComponentFormat::NotPresent)
+    if (VtxDescTexCoord(m_VtxDesc, i) != VertexComponentFormat::NotPresent)
     {
-      data = GetVertexAddr(CPArray::TexCoord0 + i, m_VtxDesc.high.TexCoord[i]);
+      data = GetVertexAddr(CPArray::TexCoord0 + i, VtxDescTexCoord(m_VtxDesc, i));
       u8 scaling_exponent = m_VtxAttr.GetTexFrac(i);
-      ReadVertex(data, m_VtxDesc.high.TexCoord[i], m_VtxAttr.GetTexFormat(i), elements,
-                 m_VtxDesc.low.TexMatIdx[i] ? 2 : elements, m_VtxAttr.g0.ByteDequant,
+      ReadVertex(data, VtxDescTexCoord(m_VtxDesc, i), m_VtxAttr.GetTexFormat(i), elements,
+                 VtxDescTexMatIdx(m_VtxDesc, i) ? 2 : elements, m_VtxAttr.g0.ByteDequant,
                  scaling_exponent, &m_native_vtx_decl.texcoords[i]);
     }
-    if (m_VtxDesc.low.TexMatIdx[i])
+    if (VtxDescTexMatIdx(m_VtxDesc, i))
     {
       m_native_vtx_decl.texcoords[i].components = 3;
       m_native_vtx_decl.texcoords[i].enable = true;
       m_native_vtx_decl.texcoords[i].type = ComponentFormat::Float;
       m_native_vtx_decl.texcoords[i].integer = false;
       common_x64_movzx(&m_code.emit, 64, 8, scratch1, common_x64_mdisp(src_reg, texmatidx_ofs[i]));
-      if (m_VtxDesc.high.TexCoord[i] != VertexComponentFormat::NotPresent)
+      if (VtxDescTexCoord(m_VtxDesc, i) != VertexComponentFormat::NotPresent)
       {
         common_x64_cvtsi2ss(&m_code.emit, XMM0, common_x64_r(scratch1));
         common_x64_movss_mr(&m_code.emit, common_x64_mdisp(dst_reg, m_dst_ofs), XMM0);
@@ -605,7 +605,7 @@ void VertexLoaderX64::GenerateVertexLoader()
   // Get the original count.
   common_x64_pop(&m_code.emit, 32, common_x64_r(ABI_RETURN));
 
-  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, regs.m_val, 0, 0);
+  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, regs, 0, 0);
 
   if (IsIndexed(m_VtxDesc.low.Position))
   {

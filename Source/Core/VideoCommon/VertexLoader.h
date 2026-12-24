@@ -10,7 +10,6 @@
 
 #include "Common/CommonTypes.h"
 #include "Common/ObjectPool.h"
-#include "Common/SmallVector.h"
 #include "VideoCommon/VertexLoaderBase.h"
 
 class VertexLoader;
@@ -47,7 +46,9 @@ private:
   // + 2 colors + 8 texture coordinates or dummy texture coordinates + 8 texture matrices
   // merged into texture coordinates + 1 skip gives a maximum of 30
   // (Tested by VertexLoaderTest.LargeFloatVertexSpeed)
-  Common::SmallVector<TPipelineFunction, 30> m_PipelineStages;
+  static constexpr u32 MAX_PIPELINE_STAGES = 30;
+  TPipelineFunction m_PipelineStages[MAX_PIPELINE_STAGES];
+  u32 m_num_pipeline_stages = 0;
 
   void CompileVertexTranslator();
 

@@ -1,25 +1,27 @@
-// Copyright 2021 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2021 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_GBAPAD_H
+#define CORE_HW_GBAPAD_H
 
-class InputConfig;
-enum class GBAPadGroup;
-struct GCPadStatus;
+#include <boolean.h>
+#include <retro_common_api.h>
 
-namespace ControllerEmu
-{
-class ControlGroup;
-}  // namespace ControllerEmu
+#include "Core/HW/GBAPadEmu.h"
+#include "InputCommon/GCPadStatus.h"
+#include "InputCommon/InputConfig.h"
 
-namespace Pad
-{
-void InitializeGBA();
-void LoadGBAConfig();
+RETRO_BEGIN_DECLS
 
-InputConfig* GetGBAConfig();
+/* The four emulated GBAs' buttons */
+void pad_initialize_gba(void);
+void pad_shutdown_gba(void);
+void pad_load_gba_config(void);
+input_config_t *pad_get_gba_config(void);
+GCPadStatus pad_get_gba_status(int pad_num);
+void pad_set_gba_reset(int pad_num, bool reset);
+cemu_group_t *pad_get_gba_group(int pad_num, enum gba_pad_group group);
 
-GCPadStatus GetGBAStatus(int pad_num);
-void SetGBAReset(int pad_num, bool reset);
+RETRO_END_DECLS
 
-}  // namespace Pad
+#endif

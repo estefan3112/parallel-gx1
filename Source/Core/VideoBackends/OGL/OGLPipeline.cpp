@@ -3,6 +3,7 @@
 
 #include "VideoBackends/OGL/OGLPipeline.h"
 
+#include <cstring>
 #include <utility>
 
 #include "VideoBackends/OGL/OGLShader.h"

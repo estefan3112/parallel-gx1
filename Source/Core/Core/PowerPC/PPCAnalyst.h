@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/SmallRangeSet.h"
 #include "Core/PowerPC/PPCTables.h"
@@ -22,57 +22,57 @@ struct CodeOp  // 16B
   const GekkoOPInfo* opinfo = nullptr;
   u32 address = 0;
   u32 branchTo = 0;  // if UINT32_MAX, not a branch
-  BitSet32 regsIn;
-  BitSet32 regsOut;
-  BitSet32 fregsIn;
+  u32 regsIn = 0;
+  u32 regsOut = 0;
+  u32 fregsIn = 0;
   s8 fregOut = 0;
-  BitSet8 crIn;
-  BitSet8 crOut;
+  u8 crIn = 0;
+  u8 crOut = 0;
   bool branchUsesCtr = false;
   bool branchIsIdleLoop = false;
-  BitSet8 wantsCR;
+  u8 wantsCR = 0;
   bool wantsFPRF = false;
   bool wantsCA = false;
   bool wantsCAInFlags = false;
-  BitSet8 outputCR;
+  u8 outputCR = 0;
   bool outputFPRF = false;
   bool outputCA = false;
   bool canEndBlock = false;
   bool canCauseException = false;
   bool skipLRStack = false;
   bool skip = false;  // followed BL-s for example
-  BitSet8 crWillBeRead;
-  BitSet8 crWillBeWritten;
-  BitSet8 crDiscardable;
+  u8 crWillBeRead = 0;
+  u8 crWillBeWritten = 0;
+  u8 crDiscardable = 0;
   // which registers are still needed after this instruction in this block
-  BitSet32 gprWillBeRead;
-  BitSet32 gprWillBeWritten;
-  BitSet32 fprWillBeRead;
-  BitSet32 fprWillBeWritten;
+  u32 gprWillBeRead = 0;
+  u32 gprWillBeWritten = 0;
+  u32 fprWillBeRead = 0;
+  u32 fprWillBeWritten = 0;
   // which registers have values which are known to be unused after this instruction
-  BitSet32 gprDiscardable;
-  BitSet32 fprDiscardable;
+  u32 gprDiscardable = 0;
+  u32 fprDiscardable = 0;
   // we do double stores from GPRs, so we don't want to load a PowerPC floating point register into
   // an XMM only to move it again to a GPR afterwards.
-  BitSet32 fprInXmm;
+  u32 fprInXmm = 0;
   // whether an fpr is known to be an actual single-precision value at this point in the block.
-  BitSet32 fprIsSingle;
+  u32 fprIsSingle = 0;
   // whether an fpr is known to have identical top and bottom halves (e.g. due to a single
   // instruction)
-  BitSet32 fprIsDuplicated;
+  u32 fprIsDuplicated = 0;
   // whether an fpr is the output of a single-precision arithmetic instruction, i.e. whether we can
   // convert between single and double formats by just using the host machine's instruction for it.
   // (The reason why we can't always do this is because some games rely on the exact bits of
   // denormals and SNaNs being preserved as long as no arithmetic operation is performed on them.)
-  BitSet32 fprIsStoreSafeBeforeInst;
-  BitSet32 fprIsStoreSafeAfterInst;
+  u32 fprIsStoreSafeBeforeInst = 0;
+  u32 fprIsStoreSafeAfterInst = 0;
 
-  BitSet32 GetFregsOut() const
+  u32 GetFregsOut() const
   {
-    BitSet32 result;
+    u32 result = 0;
 
     if (fregOut >= 0)
-      result[fregOut] = true;
+      result |= COMMON_BIT(fregOut);
 
     return result;
   }
@@ -111,13 +111,13 @@ struct CodeBlock
   bool m_memory_exception = false;
 
   // Which GQRs this block uses, if any.
-  BitSet8 m_gqr_used;
+  u8 m_gqr_used = 0;
 
   // Which GQRs this block modifies, if any.
-  BitSet8 m_gqr_modified;
+  u8 m_gqr_modified = 0;
 
   // Which GPRs this block reads from before defining, if any.
-  BitSet32 m_gpr_inputs;
+  u32 m_gpr_inputs = 0;
 
   // Which memory locations are occupied by this block: in place, copied whole into the JIT's block.
   SmallRangeSet m_physical_addresses;

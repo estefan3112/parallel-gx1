@@ -12,8 +12,9 @@
 #include <mgba/internal/gba/gba.h>
 #endif
 
-#include "Common/ChunkFile.h"
 #include "Common/Logging/Log.h"
+#include "Common/MathUtil.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 
 #include "Core/Config/MainSettings.h"
@@ -92,7 +93,7 @@ public:
   u32 ReadSIOData();
   void WriteSIOData(u32);
 
-  void DoState(PointerWrap& p);
+  void DoState(pointer_wrap_t* p);
 
 private:
   Core::System& m_system;
@@ -162,7 +163,7 @@ GBPlayerBackend::~GBPlayerBackend()
 }
 
 GBPlayerBackend::GBPlayerBackend(Core::System& system, CHSPDevice_GBPlayer* gbplayer)
-    : m_system{system}, m_player{gbplayer}, m_gba_core{m_system, Config::GBPLAYER_GBA_INDEX}
+    : m_system{system}, m_player{gbplayer}, m_gba_core{m_system, GBPLAYER_GBA_INDEX}
 {
   auto& core_timing = m_system.GetCoreTiming();
 
@@ -178,7 +179,7 @@ GBPlayerBackend::GBPlayerBackend(Core::System& system, CHSPDevice_GBPlayer* gbpl
 
     INFO_LOG(HSP, "GBPlayer: Audio rate changed: %u", rate);
 
-    player->m_bits_per_sample = 24 - MathUtil::IntLog2(rate);
+    player->m_bits_per_sample = 24 - common_int_log2(rate);
   };
   m_av_stream.postAudioBuffer = [](mAVStream* ptr, struct mAudioBuffer*) {
     auto* const stream = static_cast<AVStream*>(ptr);
@@ -347,25 +348,25 @@ void GBPlayerBackend::SetKeys(u16 keys)
   m_keys = keys;
 }
 
-void GBPlayerBackend::DoState(PointerWrap& p)
+void GBPlayerBackend::DoState(pointer_wrap_t* p)
 {
   m_gba_core.DoState(p);
 
-  p.Do(m_audio_irq_phase);
+  POINTER_WRAP_DO(p, m_audio_irq_phase);
 
-  p.Do(m_current_scanline_index);
-  p.Do(m_frame_start_ticks);
+  POINTER_WRAP_DO(p, m_current_scanline_index);
+  POINTER_WRAP_DO(p, m_frame_start_ticks);
 
-  p.Do(m_keys);
+  POINTER_WRAP_DO(p, m_keys);
 
-  p.Do(m_audio_l_remainder);
-  p.Do(m_audio_r_remainder);
+  POINTER_WRAP_DO(p, m_audio_l_remainder);
+  POINTER_WRAP_DO(p, m_audio_r_remainder);
 
-  p.Do(m_audio_buffer);
-  p.Do(m_audio_buffer_read_pos);
-  p.Do(m_audio_buffer_write_pos);
+  POINTER_WRAP_DO(p, m_audio_buffer);
+  POINTER_WRAP_DO(p, m_audio_buffer_read_pos);
+  POINTER_WRAP_DO(p, m_audio_buffer_write_pos);
 
-  p.Do(m_bits_per_sample);
+  POINTER_WRAP_DO(p, m_bits_per_sample);
 }
 
 void GBPlayerBackend::HandleUpdateEvent(s64 cycles_late)
@@ -490,7 +491,7 @@ public:
   u32 ReadSIOData() { return 0; }
   void WriteSIOData(u32) {}
 
-  void DoState(PointerWrap&) {}
+  void DoState(pointer_wrap_t*) {}
 };
 
 #endif
@@ -538,7 +539,7 @@ void CHSPDevice_GBPlayer::Read(u32 address, u8* data)
     u32 value = m_irq;
     value |= (m_irq & 0xff00) * 0x00010100u;
     value &= 0xffff7fffu;
-    value = Common::swap32(value);
+    value = common_swap32(value);
     for (std::size_t i = 0; i != HSP_TRANSFER_SIZE; i += sizeof(value))
     {
       std::memcpy(data + i, &value, sizeof(value));
@@ -620,7 +621,7 @@ void CHSPDevice_GBPlayer::Write(u32 address, const u8* data)
   }
   case GBPRegister::IRQ:
   {
-    const u16 value = Common::swap16(data + 0x1e);
+    const u16 value = common_read_be16(data + 0x1e);
     m_irq &= u16(~value);
     UpdateInterrupts();
     break;
@@ -640,7 +641,7 @@ void CHSPDevice_GBPlayer::Write(u32 address, const u8* data)
   }
   case GBPRegister::SIOData:
   {
-    const u32 value = Common::swap32(data + 0x1c);
+    const u32 value = common_read_be32(data + 0x1c);
     m_gbp->WriteSIOData(value);
     break;
   }
@@ -652,21 +653,21 @@ void CHSPDevice_GBPlayer::Write(u32 address, const u8* data)
   }
 }
 
-void CHSPDevice_GBPlayer::DoState(PointerWrap& p)
+void CHSPDevice_GBPlayer::DoState(pointer_wrap_t* p)
 {
   // Fail when trying to load a state with a different HAS_LIBMGBA value.
 #if defined(HAS_LIBMGBA)
-  p.DoMarker("Have mGBA", 1);
+  pointer_wrap_do_cookie(p, "Have mGBA", 1);
 #else
-  p.DoMarker("Have mGBA", 0);
+  pointer_wrap_do_cookie(p, "Have mGBA", 0);
 #endif
 
-  p.Do(m_test);
-  p.Do(m_control);
-  p.Do(m_irq);
+  POINTER_WRAP_DO(p, m_test);
+  POINTER_WRAP_DO(p, m_control);
+  POINTER_WRAP_DO(p, m_irq);
 
-  p.Do(m_scanlines);
-  p.Do(m_audio);
+  POINTER_WRAP_DO(p, m_scanlines);
+  POINTER_WRAP_DO(p, m_audio);
 
   m_gbp->DoState(p);
 }
@@ -713,7 +714,7 @@ void hsp_gbplayer_write(hsp_device_t* device, uint32_t address, const uint8_t* d
   static_cast<HSP::CHSPDevice_GBPlayer*>(device)->Write(address, data);
 }
 
-void hsp_gbplayer_do_state(hsp_device_t* device, PointerWrap& p)
+void hsp_gbplayer_do_state(hsp_device_t* device, pointer_wrap_t* p)
 {
   static_cast<HSP::CHSPDevice_GBPlayer*>(device)->DoState(p);
 }

@@ -9,6 +9,7 @@
 #include "Common/CPUDetect.h"
 #include "Common/FloatUtils.h"
 #include "Common/Intrinsics.h"
+#include "Common/MathUtil.h"
 #include "Common/Swap.h"
 #include "Core/HW/MMIO.h"
 #include "Core/HW/Memmap.h"
@@ -26,10 +27,10 @@ namespace
 x64_oparg_t SwapImmediate(int access_size, const x64_oparg_t& reg_value)
 {
   if (access_size == 32)
-    return common_x64_imm32(Common::swap32(common_x64_oparg_imm32(reg_value)));
+    return common_x64_imm32(common_swap32(common_x64_oparg_imm32(reg_value)));
 
   if (access_size == 16)
-    return common_x64_imm16(Common::swap16(common_x64_oparg_imm16(reg_value)));
+    return common_x64_imm16(common_swap16(common_x64_oparg_imm16(reg_value)));
 
   return common_x64_imm8(common_x64_oparg_imm8(reg_value));
 }
@@ -107,23 +108,23 @@ x64_fixup_branch_t EmuCodeBlock::BATAddressLookup(X64Reg addr, X64Reg tmp, const
   common_x64_shr(&m_code.emit, 32, common_x64_r(addr), common_x64_imm8(PowerPC::BAT_INDEX_SHIFT));
   common_x64_mov(&m_code.emit, 32, common_x64_r(addr), common_x64_mcomplex(tmp, addr, SCALE_4, 0));
   common_x64_bt(&m_code.emit, 32, common_x64_r(addr),
-                common_x64_imm8(MathUtil::IntLog2(PowerPC::BAT_MAPPED_BIT)));
+                common_x64_imm8(common_int_log2(PowerPC::BAT_MAPPED_BIT)));
 
   return common_x64_j_cc(&m_code.emit, CC_NC,
                          m_far_code.Enabled() ? X64_JUMP_NEAR : X64_JUMP_SHORT);
 }
 
 x64_fixup_branch_t EmuCodeBlock::CheckIfSafeAddress(const x64_oparg_t& reg_value, X64Reg reg_addr,
-                                                    BitSet32 registers_in_use)
+                                                    u32 registers_in_use)
 {
-  registers_in_use[reg_addr] = true;
+  registers_in_use |= COMMON_BIT(reg_addr);
   if (common_x64_oparg_is_simple_reg(reg_value))
-    registers_in_use[common_x64_oparg_get_simple_reg(reg_value)] = true;
+    registers_in_use |= COMMON_BIT(common_x64_oparg_get_simple_reg(reg_value));
 
   // Get ourselves two free registers
-  if (registers_in_use[RSCRATCH])
+  if (registers_in_use & COMMON_BIT(RSCRATCH))
     common_x64_push_r(&m_code.emit, RSCRATCH);
-  if (registers_in_use[RSCRATCH_EXTRA])
+  if (registers_in_use & COMMON_BIT(RSCRATCH_EXTRA))
     common_x64_push_r(&m_code.emit, RSCRATCH_EXTRA);
 
   if (reg_addr != RSCRATCH_EXTRA)
@@ -137,9 +138,9 @@ x64_fixup_branch_t EmuCodeBlock::CheckIfSafeAddress(const x64_oparg_t& reg_value
   common_x64_test(&m_code.emit, 32, common_x64_mcomplex(RSCRATCH, RSCRATCH_EXTRA, SCALE_4, 0),
                   common_x64_imm32(PowerPC::BAT_PHYSICAL_BIT));
 
-  if (registers_in_use[RSCRATCH_EXTRA])
+  if (registers_in_use & COMMON_BIT(RSCRATCH_EXTRA))
     common_x64_pop_r(&m_code.emit, RSCRATCH_EXTRA);
-  if (registers_in_use[RSCRATCH])
+  if (registers_in_use & COMMON_BIT(RSCRATCH))
     common_x64_pop_r(&m_code.emit, RSCRATCH);
 
   return common_x64_j_cc(&m_code.emit, CC_Z, m_far_code.Enabled() ? X64_JUMP_NEAR : X64_JUMP_SHORT);
@@ -225,7 +226,7 @@ bool EmuCodeBlock::UnsafeLoadToReg(X64Reg reg_value, x64_oparg_t opAddress, int 
 // The load from a MMIO register into dst_reg, extended to 32 bits: a constant, a load from the
 // register's backing memory, or a call to its read function.
 template <typename T, typename M>
-static void MMIOLoad(Core::System* system, x64_emitter_t* emit, BitSet32 registers_in_use,
+static void MMIOLoad(Core::System* system, x64_emitter_t* emit, u32 registers_in_use,
                      X64Reg dst_reg, u32 address, bool sign_extend, const M& m)
 {
   const int sbits = 8 * sizeof(T);
@@ -264,10 +265,10 @@ static void MMIOLoad(Core::System* system, x64_emitter_t* emit, BitSet32 registe
     }
     return;
   default:
-    common_x64_abi_push_registers_and_adjust_stack(emit, registers_in_use.m_val, 0, 0);
+    common_x64_abi_push_registers_and_adjust_stack(emit, registers_in_use, 0, 0);
     common_x64_abi_call_function_ppc(emit, (const void*)m.fn, system,
                                      reinterpret_cast<const void*>(m.ctx), address);
-    common_x64_abi_pop_registers_and_adjust_stack(emit, registers_in_use.m_val, 0, 0);
+    common_x64_abi_pop_registers_and_adjust_stack(emit, registers_in_use, 0, 0);
     if (sign_extend)
       common_x64_movsx(emit, 32, sbits, dst_reg, common_x64_r(ABI_RETURN));
     else
@@ -276,7 +277,7 @@ static void MMIOLoad(Core::System* system, x64_emitter_t* emit, BitSet32 registe
   }
 }
 
-void EmuCodeBlock::MMIOLoadToReg(mmio_mapping_t* mmio, X64Reg reg_value, BitSet32 registers_in_use,
+void EmuCodeBlock::MMIOLoadToReg(mmio_mapping_t* mmio, X64Reg reg_value, u32 registers_in_use,
                                  u32 address, int access_size, bool sign_extend)
 {
   switch (access_size)
@@ -297,12 +298,12 @@ void EmuCodeBlock::MMIOLoadToReg(mmio_mapping_t* mmio, X64Reg reg_value, BitSet3
 }
 
 void EmuCodeBlock::SafeLoadToReg(X64Reg reg_value, const x64_oparg_t& opAddress, int accessSize,
-                                 s32 offset, BitSet32 registersInUse, bool signExtend, int flags)
+                                 s32 offset, u32 registersInUse, bool signExtend, int flags)
 {
   bool force_slow_access = (flags & SAFE_LOADSTORE_FORCE_SLOW_ACCESS) != 0;
 
   auto& js = m_jit.js;
-  registersInUse[reg_value] = false;
+  registersInUse &= ~COMMON_BIT(reg_value);
   if (m_jit.jo.fastmem && !(flags & (SAFE_LOADSTORE_NO_FASTMEM | SAFE_LOADSTORE_NO_UPDATE_PC)) &&
       !force_slow_access)
   {
@@ -377,8 +378,7 @@ void EmuCodeBlock::SafeLoadToReg(X64Reg reg_value, const x64_oparg_t& opAddress,
   }
 
   size_t rsp_alignment = (flags & SAFE_LOADSTORE_NO_PROLOG) ? 8 : 0;
-  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, rsp_alignment,
-                                                 0);
+  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse, rsp_alignment, 0);
   switch (accessSize)
   {
   case 64:
@@ -398,8 +398,7 @@ void EmuCodeBlock::SafeLoadToReg(X64Reg reg_value, const x64_oparg_t& opAddress,
                                     reg_addr);
     break;
   }
-  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, rsp_alignment,
-                                                0);
+  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse, rsp_alignment, 0);
 
   MemoryExceptionCheck();
   if (signExtend && accessSize < 32)
@@ -424,7 +423,7 @@ void EmuCodeBlock::SafeLoadToReg(X64Reg reg_value, const x64_oparg_t& opAddress,
 }
 
 void EmuCodeBlock::SafeLoadToRegImmediate(X64Reg reg_value, u32 address, int accessSize,
-                                          BitSet32 registersInUse, bool signExtend)
+                                          u32 registersInUse, bool signExtend)
 {
   // If the address is known to be RAM, just load it directly.
   if (m_jit.jo.fastmem_arena && mmu_is_optimizable_ram_address(&m_jit.m_mmu, address, accessSize))
@@ -446,7 +445,7 @@ void EmuCodeBlock::SafeLoadToRegImmediate(X64Reg reg_value, u32 address, int acc
   FlushPCBeforeSlowAccess();
 
   // Fall back to general-case code.
-  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, 0, 0);
+  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse, 0, 0);
   switch (accessSize)
   {
   case 64:
@@ -466,7 +465,7 @@ void EmuCodeBlock::SafeLoadToRegImmediate(X64Reg reg_value, u32 address, int acc
                                     address);
     break;
   }
-  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, 0, 0);
+  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse, 0, 0);
 
   MemoryExceptionCheck();
   if (signExtend && accessSize < 32)
@@ -481,7 +480,7 @@ void EmuCodeBlock::SafeLoadToRegImmediate(X64Reg reg_value, u32 address, int acc
 }
 
 void EmuCodeBlock::SafeWriteRegToReg(x64_oparg_t reg_value, X64Reg reg_addr, int accessSize,
-                                     s32 offset, BitSet32 registersInUse, int flags)
+                                     s32 offset, u32 registersInUse, int flags)
 {
   bool swap = !(flags & SAFE_LOADSTORE_NO_SWAP);
   bool force_slow_access = (flags & SAFE_LOADSTORE_FORCE_SLOW_ACCESS) != 0;
@@ -559,8 +558,7 @@ void EmuCodeBlock::SafeWriteRegToReg(x64_oparg_t reg_value, X64Reg reg_addr, int
   }
 
   size_t rsp_alignment = (flags & SAFE_LOADSTORE_NO_PROLOG) ? 8 : 0;
-  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, rsp_alignment,
-                                                 0);
+  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse, rsp_alignment, 0);
 
   // If the input is an immediate, we need to put it in a register.
   X64Reg reg;
@@ -596,8 +594,7 @@ void EmuCodeBlock::SafeWriteRegToReg(x64_oparg_t reg_value, X64Reg reg_addr, int
                                      reg, reg_addr);
     break;
   }
-  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, rsp_alignment,
-                                                0);
+  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse, rsp_alignment, 0);
 
   MemoryExceptionCheck();
 
@@ -613,7 +610,7 @@ void EmuCodeBlock::SafeWriteRegToReg(x64_oparg_t reg_value, X64Reg reg_addr, int
 }
 
 void EmuCodeBlock::SafeWriteRegToReg(X64Reg reg_value, X64Reg reg_addr, int accessSize, s32 offset,
-                                     BitSet32 registersInUse, int flags)
+                                     u32 registersInUse, int flags)
 {
   SafeWriteRegToReg(common_x64_r(reg_value), reg_addr, accessSize, offset, registersInUse, flags);
 }
@@ -624,7 +621,7 @@ bool EmuCodeBlock::WriteClobbersRegValue(int accessSize, bool swap)
 }
 
 bool EmuCodeBlock::WriteToConstAddress(int accessSize, x64_oparg_t arg, u32 address,
-                                       BitSet32 registersInUse, bool update)
+                                       u32 registersInUse, bool update)
 {
   arg = FixImmediate(accessSize, arg);
 
@@ -677,7 +674,7 @@ bool EmuCodeBlock::WriteToConstAddress(int accessSize, x64_oparg_t arg, u32 addr
   {
     FlushPCBeforeSlowAccess();
 
-    common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, 0, 0);
+    common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse, 0, 0);
     switch (accessSize)
     {
     case 64:
@@ -697,7 +694,7 @@ bool EmuCodeBlock::WriteToConstAddress(int accessSize, x64_oparg_t arg, u32 addr
                                        &m_jit.m_mmu, arg, address);
       break;
     }
-    common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, 0, 0);
+    common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse, 0, 0);
     return true;
   }
 }

@@ -4,6 +4,7 @@
 #include "VideoCommon/ShaderCache.h"
 
 #include <cinttypes>
+#include <cstring>
 #include <stdlib.h>
 #include <string.h>
 #include <type_traits>
@@ -102,6 +103,8 @@ enum
 
 ShaderCache::ShaderCache() : m_api_type{APIType::Nothing}
 {
+  disk_cache_init(&m_gx_pipeline_disk_cache, sizeof(SerializedGXPipelineUid));
+  disk_cache_init(&m_gx_uber_pipeline_disk_cache, sizeof(SerializedGXUberPipelineUid));
   uid_table_init(&m_gx_pipeline_cache, sizeof(GXPipelineUid));
   uid_table_init(&m_gx_uber_pipeline_cache, sizeof(GXUberPipelineUid));
   uid_table_init(&m_recorded_uber_pipeline_uids, sizeof(GXUberPipelineUid));
@@ -176,10 +179,13 @@ static const AbstractPipeline* KeepPipeline(uid_table* cache, const void* key,
 
 ShaderCache::~ShaderCache()
 {
+  event_hook_remove(&m_frame_end_handler);
   // The compiler hands back what it still holds before the items go.
   m_async_shader_compiler.StopWorkerThreads();
   m_async_shader_compiler.ClearAllWork();
   ClearCaches();
+  disk_cache_free(&m_gx_pipeline_disk_cache);
+  disk_cache_free(&m_gx_uber_pipeline_disk_cache);
   uid_table_free(&m_gx_pipeline_cache);
   uid_table_free(&m_gx_uber_pipeline_cache);
   uid_table_free(&m_recorded_uber_pipeline_uids);
@@ -218,9 +224,9 @@ bool ShaderCache::Initialize()
   /* where the driver compiles on threads of its own, programs are started a few a frame
    * and drawn with once linked */
   m_async_shader_compiler.SetDeferred(g_gfx->CompilesShadersOnItsOwnThreads());
-  m_frame_end_handler = GetVideoEvents().after_frame_event.Register(
-      [](void* user, Core::System&) { static_cast<ShaderCache*>(user)->RetrieveAsyncShaders(); },
-      this);
+  event_hook_register(
+      &m_frame_end_handler, &GetVideoEvents().after_frame_event,
+      [](void* user, void*) { static_cast<ShaderCache*>(user)->RetrieveAsyncShaders(); }, this);
   return true;
 }
 
@@ -430,7 +436,9 @@ static void SerializePipelineUid(const UidType& uid, SerializedUidType& serializ
 {
   // Convert to disk format. Ensure all padding bytes are zero.
   std::memset(reinterpret_cast<u8*>(&serialized_uid), 0, sizeof(serialized_uid));
-  serialized_uid.vertex_decl = uid.vertex_format->GetVertexDeclaration();
+  // an ubershader pipeline may have none: its shader reads the vertices itself
+  if (uid.vertex_format)
+    serialized_uid.vertex_decl = uid.vertex_format->GetVertexDeclaration();
   serialized_uid.vs_uid = uid.vs_uid;
   serialized_uid.gs_uid = uid.gs_uid;
   serialized_uid.ps_uid = uid.ps_uid;
@@ -442,7 +450,9 @@ static void SerializePipelineUid(const UidType& uid, SerializedUidType& serializ
 template <typename UidType, typename SerializedUidType>
 static void UnserializePipelineUid(const SerializedUidType& uid, UidType& real_uid)
 {
-  real_uid.vertex_format = VertexLoaderManager::GetOrCreateMatchingFormat(uid.vertex_decl);
+  real_uid.vertex_format = uid.vertex_decl.stride ?
+                               VertexLoaderManager::GetOrCreateMatchingFormat(uid.vertex_decl) :
+                               nullptr;
   real_uid.vs_uid = uid.vs_uid;
   real_uid.gs_uid = uid.gs_uid;
   real_uid.ps_uid = uid.ps_uid;
@@ -458,8 +468,11 @@ void ShaderCache::LoadShaderCache(T& cache, APIType api_type, const char* type, 
   {
   public:
     CacheReader(T& cache_) : cache(cache_) {}
-    void Read(const K& key, const u8* value, u32 value_size)
+    static void Read(void* user, const void* key_bytes, const u8* value, u32 value_size)
     {
+      T& cache = static_cast<CacheReader*>(user)->cache;
+      K key;
+      memcpy(static_cast<void*>(&key), key_bytes, sizeof(key));
       AbstractShader* const shader = g_gfx->CreateShaderFromBinary(stage, value, value_size);
       if (shader)
       {
@@ -491,28 +504,34 @@ void ShaderCache::LoadShaderCache(T& cache, APIType api_type, const char* type, 
 
   std::string filename = GetDiskShaderCacheFileName(api_type, type, include_gameid, true);
   CacheReader reader(cache);
-  u32 count = cache.disk_cache.OpenAndRead(filename, reader);
+  const u32 count =
+      disk_cache_open(&cache.disk_cache, filename.c_str(), CacheReader::Read, &reader);
   INFO_LOG(VIDEO, "Loaded %u cached shaders from %s", count, filename.c_str());
 }
 
 template <typename T>
 void ShaderCache::ClearShaderCache(T& cache)
 {
-  cache.disk_cache.Sync();
-  cache.disk_cache.Close();
+  disk_cache_close(&cache.disk_cache);
   DropShaders(&cache.shader_map);
 }
 
 template <typename KeyType, typename DiskKeyType, typename T>
-void ShaderCache::LoadPipelineCache(T& cache, Common::LinearDiskCache<DiskKeyType, u8>& disk_cache,
-                                    APIType api_type, const char* type, bool include_gameid)
+void ShaderCache::LoadPipelineCache(T& cache, disk_cache_t* disk_cache, APIType api_type,
+                                    const char* type, bool include_gameid)
 {
   class CacheReader
   {
   public:
     CacheReader(ShaderCache* this_ptr_, T& cache_) : this_ptr(this_ptr_), cache(cache_) {}
     bool AnyFailed() const { return failed; }
-    void Read(const DiskKeyType& key, const u8* value, u32 value_size)
+    static void Read(void* user, const void* key, const u8* value, u32 value_size)
+    {
+      DiskKeyType disk_uid;
+      memcpy(static_cast<void*>(&disk_uid), key, sizeof(disk_uid));
+      static_cast<CacheReader*>(user)->Load(disk_uid, value, value_size);
+    }
+    void Load(const DiskKeyType& key, const u8* value, u32 value_size)
     {
       KeyType real_uid;
       UnserializePipelineUid(key, real_uid);
@@ -551,7 +570,7 @@ void ShaderCache::LoadPipelineCache(T& cache, Common::LinearDiskCache<DiskKeyTyp
 
   std::string filename = GetDiskShaderCacheFileName(api_type, type, include_gameid, true);
   CacheReader reader(this, cache);
-  const u32 count = disk_cache.OpenAndRead(filename, reader);
+  const u32 count = disk_cache_open(disk_cache, filename.c_str(), CacheReader::Read, &reader);
   INFO_LOG(VIDEO, "Loaded %u cached pipelines from %s", count, filename.c_str());
 
   // If any of the pipelines in the cache failed to create, it's likely because of a change of
@@ -562,20 +581,18 @@ void ShaderCache::LoadPipelineCache(T& cache, Common::LinearDiskCache<DiskKeyTyp
   {
     WARN_LOG(VIDEO, "Failed to load one or more pipelines from cache '%s'. Discarding.",
              filename.c_str());
-    disk_cache.Close();
+    disk_cache_close(disk_cache);
     common_file_delete(filename.c_str());
-    disk_cache.OpenAndRead(filename, reader);
+    disk_cache_open(disk_cache, filename.c_str(), CacheReader::Read, &reader);
   }
 }
 
-template <typename T, typename Y>
-void ShaderCache::ClearPipelineCache(T& cache, Y& disk_cache)
+void ShaderCache::ClearPipelineCache(uid_table* cache, disk_cache_t* disk_cache)
 {
-  disk_cache.Sync();
-  disk_cache.Close();
+  disk_cache_close(disk_cache);
 
   // Set the pending flag to false, and destroy the pipeline.
-  DropPipelines(&cache);
+  DropPipelines(cache);
 }
 
 void ShaderCache::LoadCaches()
@@ -603,9 +620,9 @@ void ShaderCache::LoadCaches()
   if (g_backend_info.bSupportsPipelineCacheData)
   {
     LoadPipelineCache<GXPipelineUid, SerializedGXPipelineUid>(
-        m_gx_pipeline_cache, m_gx_pipeline_disk_cache, m_api_type, "specialized-pipeline", true);
+        m_gx_pipeline_cache, &m_gx_pipeline_disk_cache, m_api_type, "specialized-pipeline", true);
     LoadPipelineCache<GXUberPipelineUid, SerializedGXUberPipelineUid>(
-        m_gx_uber_pipeline_cache, m_gx_uber_pipeline_disk_cache, m_api_type, "uber-pipeline",
+        m_gx_uber_pipeline_cache, &m_gx_uber_pipeline_disk_cache, m_api_type, "uber-pipeline",
         false);
   }
 }
@@ -613,12 +630,12 @@ void ShaderCache::LoadCaches()
 void ShaderCache::ClearCaches()
 {
   uid_array_clear(&m_unwritten_gx_pipelines);
-  ClearPipelineCache(m_gx_pipeline_cache, m_gx_pipeline_disk_cache);
+  ClearPipelineCache(&m_gx_pipeline_cache, &m_gx_pipeline_disk_cache);
   ClearShaderCache(m_vs_cache);
   ClearShaderCache(m_gs_cache);
   ClearShaderCache(m_ps_cache);
 
-  ClearPipelineCache(m_gx_uber_pipeline_cache, m_gx_uber_pipeline_disk_cache);
+  ClearPipelineCache(&m_gx_uber_pipeline_cache, &m_gx_uber_pipeline_disk_cache);
   ClearShaderCache(m_uber_vs_cache);
   ClearShaderCache(m_uber_ps_cache);
 
@@ -739,7 +756,8 @@ const AbstractShader* ShaderCache::InsertVertexShader(const VertexShaderUid& uid
       size_t binary_size;
       const u8* binary = shader->GetBinary(&binary_size);
       if (binary_size)
-        m_vs_cache.disk_cache.AppendBorrowed(uid, binary, static_cast<u32>(binary_size));
+        disk_cache_append_borrowed(&m_vs_cache.disk_cache, &uid, binary,
+                                   static_cast<u32>(binary_size));
     }
     entry->object = shader;
   }
@@ -770,7 +788,8 @@ const AbstractShader* ShaderCache::InsertVertexUberShader(const UberShader::Vert
       size_t binary_size;
       const u8* binary = shader->GetBinary(&binary_size);
       if (binary_size)
-        m_uber_vs_cache.disk_cache.AppendBorrowed(uid, binary, static_cast<u32>(binary_size));
+        disk_cache_append_borrowed(&m_uber_vs_cache.disk_cache, &uid, binary,
+                                   static_cast<u32>(binary_size));
     }
     entry->object = shader;
   }
@@ -801,7 +820,8 @@ const AbstractShader* ShaderCache::InsertPixelShader(const PixelShaderUid& uid,
       size_t binary_size;
       const u8* binary = shader->GetBinary(&binary_size);
       if (binary_size)
-        m_ps_cache.disk_cache.AppendBorrowed(uid, binary, static_cast<u32>(binary_size));
+        disk_cache_append_borrowed(&m_ps_cache.disk_cache, &uid, binary,
+                                   static_cast<u32>(binary_size));
     }
     entry->object = shader;
   }
@@ -832,7 +852,8 @@ const AbstractShader* ShaderCache::InsertPixelUberShader(const UberShader::Pixel
       size_t binary_size;
       const u8* binary = shader->GetBinary(&binary_size);
       if (binary_size)
-        m_uber_ps_cache.disk_cache.AppendBorrowed(uid, binary, static_cast<u32>(binary_size));
+        disk_cache_append_borrowed(&m_uber_ps_cache.disk_cache, &uid, binary,
+                                   static_cast<u32>(binary_size));
     }
     entry->object = shader;
   }
@@ -866,7 +887,8 @@ const AbstractShader* ShaderCache::CreateGeometryShader(const GeometryShaderUid&
       size_t binary_size;
       const u8* binary = shader->GetBinary(&binary_size);
       if (binary_size)
-        m_gs_cache.disk_cache.AppendBorrowed(uid, binary, static_cast<u32>(binary_size));
+        disk_cache_append_borrowed(&m_gs_cache.disk_cache, &uid, binary,
+                                   static_cast<u32>(binary_size));
     }
     entry->object = shader;
   }
@@ -968,8 +990,8 @@ static void ApplyUberDriverBugs(GXUberPipelineUid* out)
   if (g_backend_info.bSupportsFramebufferFetch)
   {
     // Always blend in shader
-    const u32 color_update = out->blending_state.color_update.Value();
-    const u32 alpha_update = out->blending_state.alpha_update.Value();
+    const u32 color_update = out->blending_state.color_update;
+    const u32 alpha_update = out->blending_state.alpha_update;
     out->blending_state.hex = 0;
     out->blending_state.color_update = color_update;
     out->blending_state.alpha_update = alpha_update;
@@ -1001,9 +1023,10 @@ static bool DrawStateSet()
           g_backend_info.uDrawStateBlendingBits) != 0;
 }
 
-/* The key an ubershader pipeline for uid is kept under, padding and all, and, where the backend
- * sets some of its state per draw, the state the draws are in. The pixel shader uid is then the
- * one the shader is built from, without the bits it does not read. */
+/* The key an ubershader pipeline for uid is kept under and built from, padding and all: the uid as
+ * the driver bugs leave it, without the pixel shader bits the shader does not read, so those built
+ * alike are one. Where the backend sets some of its state per draw, the key is without that state
+ * too, and draw_state gets the state the draws are in. */
 static void UberPipelineKey(APIType api_type, const ShaderHostConfig& host_config,
                             const GXUberPipelineUid& uid, GXUberPipelineUid* key,
                             GXDrawState* draw_state)
@@ -1011,13 +1034,11 @@ static void UberPipelineKey(APIType api_type, const ShaderHostConfig& host_confi
   // GXUberPipelineUid is not trivially copyable, as RasterizationState and BlendingState aren't:
   // copied byte for byte, padding and all, as the key compares.
   memcpy(static_cast<void*>(key), static_cast<const void*>(&uid), sizeof(*key));
-  if (!DrawStateSet())
-    return;
   ApplyUberDriverBugs(key);
   UberShader::ClearUnusedPixelShaderUidBits(api_type, host_config, &key->ps_uid);
   /* Where ubershaders draw only until the specialized pipeline is built, one sized for every
    * texgen (8) draws them all: the pixel shader reads the draw's count from its uniforms. */
-  if (g_ActiveConfig.iShaderCompilationMode == ShaderCompilationMode::AsynchronousUberShaders)
+  if (g_ActiveConfig.iShaderCompilationMode == SHADER_COMPILATION_ASYNCHRONOUS_UBERSHADERS)
   {
     key->vs_uid.GetUidData()->num_texgens = 8;
     key->ps_uid.GetUidData()->num_texgens = 8;
@@ -1032,15 +1053,6 @@ static void UberPipelineKey(APIType api_type, const ShaderHostConfig& host_confi
   key->rasterization_state.hex &= ~g_backend_info.uDrawStateRasterizationBits;
   key->depth_state.hex &= ~g_backend_info.uDrawStateDepthBits;
   key->blending_state.hex &= ~g_backend_info.uDrawStateBlendingBits;
-}
-
-/* The uid an ubershader pipeline kept under key is built from: the key itself where the driver
- * bugs are applied to it already. */
-static void UberPipelineBuildUid(const GXUberPipelineUid& key, GXUberPipelineUid* uid)
-{
-  memcpy(static_cast<void*>(uid), static_cast<const void*>(&key), sizeof(*uid));
-  if (!DrawStateSet())
-    ApplyUberDriverBugs(uid);
 }
 
 /* The key a specialized pipeline for uid is kept under, as UberPipelineKey: where the backend
@@ -1076,11 +1088,8 @@ static void GXPipelineBuildUid(const GXPipelineUid& key, GXPipelineUid* uid)
     *uid = VideoCommon::ApplyDriverBugs(key);
 }
 
-bool ShaderCache::GetGXPipelineConfig(const GXUberPipelineUid& config_in,
-                                      AbstractPipelineConfig* out)
+bool ShaderCache::GetGXPipelineConfig(const GXUberPipelineUid& config, AbstractPipelineConfig* out)
 {
-  GXUberPipelineUid config;
-  UberPipelineBuildUid(config_in, &config);
   const AbstractShader* vs;
   const uid_table_value* const vs_iter = uid_table_find(&m_uber_vs_cache.shader_map, &config.vs_uid);
   if (vs_iter && !vs_iter->pending)
@@ -1088,15 +1097,13 @@ bool ShaderCache::GetGXPipelineConfig(const GXUberPipelineUid& config_in,
   else
     vs = InsertVertexUberShader(config.vs_uid, CompileVertexUberShader(config.vs_uid));
 
-  UberShader::PixelShaderUid ps_uid = config.ps_uid;
-  UberShader::ClearUnusedPixelShaderUidBits(m_api_type, m_host_config, &ps_uid);
-
   const AbstractShader* ps;
-  const uid_table_value* const ps_iter = uid_table_find(&m_uber_ps_cache.shader_map, &ps_uid);
+  const uid_table_value* const ps_iter =
+      uid_table_find(&m_uber_ps_cache.shader_map, &config.ps_uid);
   if (ps_iter && !ps_iter->pending)
     ps = ShaderOf(ps_iter);
   else
-    ps = InsertPixelUberShader(ps_uid, CompilePixelUberShader(ps_uid));
+    ps = InsertPixelUberShader(config.ps_uid, CompilePixelUberShader(config.ps_uid));
 
   if (!vs || !ps)
     return false;
@@ -1152,22 +1159,20 @@ const AbstractPipeline* ShaderCache::InsertGXPipeline(const GXPipelineUid& confi
 }
 
 /* Room in a pipeline disk cache for a backend to write its cache data into. */
-template <typename DiskKeyType>
 static u8* ReserveCacheData(void* ctx, size_t size)
 {
-  return static_cast<Common::LinearDiskCache<DiskKeyType, u8>*>(ctx)->AppendBegin(size);
+  return disk_cache_append_begin(static_cast<disk_cache_t*>(ctx), size);
 }
 
 void ShaderCache::WriteGXPipelineCacheData(const GXPipelineUid& config,
                                            const AbstractPipeline* pipeline)
 {
-  const size_t size = pipeline->WriteCacheData(ReserveCacheData<SerializedGXPipelineUid>,
-                                               &m_gx_pipeline_disk_cache);
+  const size_t size = pipeline->WriteCacheData(ReserveCacheData, &m_gx_pipeline_disk_cache);
   if (size)
   {
     SerializedGXPipelineUid disk_uid;
     SerializePipelineUid(config, disk_uid);
-    m_gx_pipeline_disk_cache.AppendEnd(disk_uid, static_cast<u32>(size));
+    disk_cache_append_end(&m_gx_pipeline_disk_cache, &disk_uid, static_cast<u32>(size));
   }
 }
 
@@ -1193,17 +1198,13 @@ ShaderCache::InsertGXUberPipeline(const GXUberPipelineUid& config,
 
     if (g_ActiveConfig.bShaderCache)
     {
-      /* a key without its vertex format has no uid to write */
       const size_t size =
-          config.vertex_format ?
-              PipelineOf(entry)->WriteCacheData(ReserveCacheData<SerializedGXUberPipelineUid>,
-                                                &m_gx_uber_pipeline_disk_cache) :
-              0;
+          PipelineOf(entry)->WriteCacheData(ReserveCacheData, &m_gx_uber_pipeline_disk_cache);
       if (size)
       {
         SerializedGXUberPipelineUid disk_uid;
         SerializePipelineUid(config, disk_uid);
-        m_gx_uber_pipeline_disk_cache.AppendEnd(disk_uid, static_cast<u32>(size));
+        disk_cache_append_end(&m_gx_uber_pipeline_disk_cache, &disk_uid, static_cast<u32>(size));
       }
     }
   }
@@ -1215,8 +1216,9 @@ void ShaderCache::LoadPipelineUIDCache()
 {
   constexpr u32 CACHE_FILE_MAGIC = 0x44495550;  // PUID
   constexpr size_t CACHE_HEADER_SIZE = sizeof(u32) + sizeof(u32);
-  std::string filename = std::string(common_file_user_path(D_CACHE_IDX)) +
-                         SConfig::GetInstance().GetGameID() + ".uidcache";
+  char game_id[CORE_GAME_ID_SIZE];
+  core_config_game_id(game_id, sizeof(game_id));
+  std::string filename = std::string(common_file_user_path(D_CACHE_IDX)) + game_id + ".uidcache";
   rfile_close(m_gx_pipeline_uid_cache_file);
   m_gx_pipeline_uid_cache_file = rfile_open(filename.c_str(), "rb+");
   if (m_gx_pipeline_uid_cache_file)
@@ -1324,8 +1326,10 @@ void ShaderCache::LoadUberPipelineUIDCache()
 {
   const u32 magic = 0x44495555;  // UUID
   const u32 header_size = sizeof(u32) + sizeof(u32);
-  const std::string filename = std::string(common_file_user_path(D_CACHE_IDX)) +
-                               SConfig::GetInstance().GetGameID() + ".uberuidcache";
+  char game_id[CORE_GAME_ID_SIZE];
+  core_config_game_id(game_id, sizeof(game_id));
+  const std::string filename =
+      std::string(common_file_user_path(D_CACHE_IDX)) + game_id + ".uberuidcache";
   rfile_close(m_gx_uber_pipeline_uid_cache_file);
   RFILE* file = rfile_open(filename.c_str(), "rb+");
   bool valid = false;
@@ -1509,21 +1513,17 @@ void ShaderCache::QueueWork(WorkItem* item)
   else if (item->kind == WORK_UBER_PIPELINE)
   {
     const GXUberPipelineUid& uid = item->Uid<GXUberPipelineUid>();
-    GXUberPipelineUid actual_uid;
-    UberPipelineBuildUid(uid, &actual_uid);
     bool ready = true;
 
-    const uid_table_value* const vs_it = uid_table_find(&m_uber_vs_cache.shader_map, &actual_uid.vs_uid);
+    const uid_table_value* const vs_it = uid_table_find(&m_uber_vs_cache.shader_map, &uid.vs_uid);
     ready &= vs_it && !vs_it->pending;
     if (!vs_it)
-      QueueVertexUberShaderCompile(actual_uid.vs_uid, priority);
+      QueueVertexUberShaderCompile(uid.vs_uid, priority);
 
-    UberShader::PixelShaderUid ps_uid = actual_uid.ps_uid;
-    UberShader::ClearUnusedPixelShaderUidBits(m_api_type, m_host_config, &ps_uid);
-    const uid_table_value* const ps_it = uid_table_find(&m_uber_ps_cache.shader_map, &ps_uid);
+    const uid_table_value* const ps_it = uid_table_find(&m_uber_ps_cache.shader_map, &uid.ps_uid);
     ready &= ps_it && !ps_it->pending;
     if (!ps_it)
-      QueuePixelUberShaderCompile(ps_uid, priority);
+      QueuePixelUberShaderCompile(uid.ps_uid, priority);
 
     item->stages_ready = ready;
     item->has_config = false;
@@ -1830,12 +1830,16 @@ void ShaderCache::QueueUberShaderPipelines()
           // Windows D3D12:
           //  - AMD: Keyed on dual source blend and vertex layout
           //  - Nvidia Kepler: No recompiles for changes to vertex layout or blend
-          blend.alpha_update = false;
-          QueueDummyPipeline(vuid, guid, cleared_puid, blend);
-          blend.alpha_update = true;
-          blend.color_update = false;
-          QueueDummyPipeline(vuid, guid, cleared_puid, blend);
-          blend.color_update = true;
+          // So the write masks are not worth a pipeline each there.
+          if (m_api_type != APIType::D3D)
+          {
+            blend.alpha_update = false;
+            QueueDummyPipeline(vuid, guid, cleared_puid, blend);
+            blend.alpha_update = true;
+            blend.color_update = false;
+            QueueDummyPipeline(vuid, guid, cleared_puid, blend);
+            blend.color_update = true;
+          }
           if (!cleared_puid.GetUidData()->no_dual_src && !cleared_puid.GetUidData()->uint_output)
           {
             blend.blend_enable = true;

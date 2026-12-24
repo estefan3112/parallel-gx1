@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <cstring>
+
 #include "VideoCommon/GeometryShaderGen.h"
 #include "VideoCommon/NativeVertexFormat.h"
 #include "VideoCommon/PixelShaderGen.h"

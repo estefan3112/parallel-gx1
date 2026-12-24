@@ -9,9 +9,9 @@
 #include "VideoCommon/ShaderGenCommon.h"
 
 enum class APIType;
-enum class TextureFormat;
+enum class TextureFormat : u32;
 enum class EFBCopyFormat;
-enum class TLUTFormat;
+enum class TLUTFormat : u32;
 enum TexelBufferFormat : u32;
 struct EFBCopyParams;
 

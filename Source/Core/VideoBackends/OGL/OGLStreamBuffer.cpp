@@ -22,8 +22,8 @@ static u32 GenBuffer()
 }
 
 StreamBuffer::StreamBuffer(u32 type, u32 size)
-    : m_buffer(GenBuffer()), m_buffertype(type), m_size(MathUtil::NextPowerOf2(size)),
-      m_bit_per_slot(MathUtil::IntLog2(MathUtil::NextPowerOf2(size) / SYNC_POINTS))
+    : m_buffer(GenBuffer()), m_buffertype(type), m_size(common_next_pow2(size)),
+      m_bit_per_slot(common_int_log2(common_next_pow2(size) / SYNC_POINTS))
 {
   m_iterator = 0;
   m_used_iterator = 0;
@@ -186,10 +186,10 @@ StreamBuffer::StreamBuffer(Kind kind, u32 type, u32 size, bool coherent, bool cl
   case PINNED_MEMORY:
     CreateFences();
     m_pointer = static_cast<u8*>(common_allocate_aligned_memory(
-        Common::AlignUp(m_size, ALIGN_PINNED_MEMORY), ALIGN_PINNED_MEMORY));
+        common_align_up_u32(m_size, ALIGN_PINNED_MEMORY), ALIGN_PINNED_MEMORY));
     glBindBuffer(GL_EXTERNAL_VIRTUAL_MEMORY_BUFFER_AMD, m_buffer);
     glBufferData(GL_EXTERNAL_VIRTUAL_MEMORY_BUFFER_AMD,
-                 Common::AlignUp(m_size, ALIGN_PINNED_MEMORY), m_pointer, GL_STREAM_COPY);
+                 common_align_up_u32(m_size, ALIGN_PINNED_MEMORY), m_pointer, GL_STREAM_COPY);
     glBindBuffer(GL_EXTERNAL_VIRTUAL_MEMORY_BUFFER_AMD, 0);
     glBindBuffer(m_buffertype, m_buffer);
     break;

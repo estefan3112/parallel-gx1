@@ -10,7 +10,6 @@
 #include "Common/Swap.h"
 
 #include "Core/Config/MainSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/PowerPC/Interpreter/ExceptionUtils.h"
 #include "Core/PowerPC/Interpreter/Interpreter_FPUtils.h"
 #include "Core/PowerPC/JitInterface.h"
@@ -547,7 +546,7 @@ void interp_dcbz(interpreter_t* interpreter, UGeckoInstruction inst)
     // Hack to stop dcbz/dcbi over low MEM1 trashing memory. This is not needed if data cache
     // emulation is enabled.
     if ((dcbz_addr < 0x80008000) && (dcbz_addr >= 0x80000000) &&
-        Config::Get(Config::MAIN_LOW_DCBZ_HACK))
+        config_get_bool(&MAIN_LOW_DCBZ_HACK))
     {
       return;
     }
@@ -687,7 +686,7 @@ void interp_lhax(interpreter_t* interpreter, UGeckoInstruction inst)
 void interp_lhbrx(interpreter_t* interpreter, UGeckoInstruction inst)
 {
   PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
-  const u32 temp = Common::swap16(mmu_read_u16(interpreter->mmu, Helper_Get_EA_X(ppc_state, inst)));
+  const u32 temp = common_swap16(mmu_read_u16(interpreter->mmu, Helper_Get_EA_X(ppc_state, inst)));
 
   if (!(ppc_state.Exceptions & EXCEPTION_DSI))
   {
@@ -756,7 +755,7 @@ void interp_lswx(interpreter_t* interpreter, UGeckoInstruction inst)
 void interp_lwbrx(interpreter_t* interpreter, UGeckoInstruction inst)
 {
   PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
-  const u32 temp = Common::swap32(mmu_read_u32(interpreter->mmu, Helper_Get_EA_X(ppc_state, inst)));
+  const u32 temp = common_swap32(mmu_read_u32(interpreter->mmu, Helper_Get_EA_X(ppc_state, inst)));
 
   if (!(ppc_state.Exceptions & EXCEPTION_DSI))
   {

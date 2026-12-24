@@ -351,9 +351,9 @@ static inline u32 DecodePixel_Paletted(u16 pixel, TLUTFormat tlutfmt)
   case TLUTFormat::IA8:
     return DecodePixel_IA8(pixel);
   case TLUTFormat::RGB565:
-    return DecodePixel_RGB565(Common::swap16(pixel));
+    return DecodePixel_RGB565(common_swap16(pixel));
   case TLUTFormat::RGB5A3:
-    return DecodePixel_RGB5A3(Common::swap16(pixel));
+    return DecodePixel_RGB5A3(common_swap16(pixel));
   default:
     return 0;
   }
@@ -517,7 +517,7 @@ void TexDecoder_DecodeTexel(u8* dst, TexBytes src, int s, int t, int imageWidth,
     u32 blkOff = (blkT << 2) + blkS;
 
     u32 offset = (base + blkOff) << 1;
-    u16 val = Common::swap16(TexelRead16(src, offset)) & 0x3FFF;
+    u16 val = common_swap16(TexelRead16(src, offset)) & 0x3FFF;
     u16 pixel = TexelRead16(tlut_, sizeof(u16) * val);
 
     *((u32*)dst) = DecodePixel_Paletted(pixel, tlutfmt);
@@ -536,7 +536,7 @@ void TexDecoder_DecodeTexel(u8* dst, TexBytes src, int s, int t, int imageWidth,
     u32 offset = (base + blkOff) << 1;
     u16 val = TexelRead16(src, offset);
 
-    *((u32*)dst) = DecodePixel_RGB565(Common::swap16(val));
+    *((u32*)dst) = DecodePixel_RGB565(common_swap16(val));
   }
   break;
   case TextureFormat::RGB5A3:
@@ -552,7 +552,7 @@ void TexDecoder_DecodeTexel(u8* dst, TexBytes src, int s, int t, int imageWidth,
     u32 offset = (base + blkOff) << 1;
     u16 val = TexelRead16(src, offset);
 
-    *((u32*)dst) = DecodePixel_RGB5A3(Common::swap16(val));
+    *((u32*)dst) = DecodePixel_RGB5A3(common_swap16(val));
   }
   break;
   case TextureFormat::RGBA8:
@@ -591,8 +591,8 @@ void TexDecoder_DecodeTexel(u8* dst, TexBytes src, int s, int t, int imageWidth,
     DXTBlock dxtBlock;
     TexelRead(&dxtBlock, sizeof(dxtBlock), src, offset);
 
-    u16 c1 = Common::swap16(dxtBlock.color1);
-    u16 c2 = Common::swap16(dxtBlock.color2);
+    u16 c1 = common_swap16(dxtBlock.color1);
+    u16 c2 = common_swap16(dxtBlock.color2);
     int blue1 = Convert5To8(c1 & 0x1F);
     int blue2 = Convert5To8(c2 & 0x1F);
     int green1 = Convert6To8((c1 >> 5) & 0x3F);

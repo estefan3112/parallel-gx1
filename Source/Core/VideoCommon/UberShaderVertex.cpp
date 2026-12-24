@@ -55,6 +55,7 @@ struct uv_build
   bool vertex_loader;
   struct sb_bitfield bitfield;
   struct rslc_var* u[SU_COUNT];
+  struct rslc_var* mv[2];
   struct rslc_var* gs[4];
   struct rslc_var* base_vertex;
   struct rslc_var* vertex_buffer;
@@ -293,13 +294,13 @@ void uv_projection(const struct uv_build* v, struct rslc_var* tex_mtx_info,
   rslc_b_begin_block(sb->b);
   uv_texcoord_rows(v, output_tex, coord, m, index, ctx, false);
   else_s = rslc_b_end_block(sb->b);
-  rslc_b_stmt(sb->b,
-              rslc_b_if(sb->b,
-                        sb_bin(sb, RSLC_B_EQ,
-                               BuildBitfieldExtract<&TexMtxInfo::projection>(
-                                   sb, &v->bitfield, sb_ref(sb, tex_mtx_info)),
-                               sb_u(sb, ShaderEnumValue(TexSize::STQ))),
-                        then_s, else_s));
+  rslc_b_stmt(
+      sb->b, rslc_b_if(sb->b,
+                       sb_bin(sb, RSLC_B_EQ,
+                              sb_bitfield_extract(sb, &v->bitfield, false, sb_ref(sb, tex_mtx_info),
+                                                  TexMtxInfo_projection_BITS),
+                              sb_u(sb, ShaderEnumValue(TexSize::STQ))),
+                       then_s, else_s));
 }
 
 /* GenVertexShaderTexGens: the body of the texgen loop */
@@ -312,7 +313,7 @@ void uv_texgen_body(const struct uv_build* v, struct rslc_var* texgen)
   u32 i;
 
 #define BFE(field, var)                                                                            \
-  BuildBitfieldExtract<&TexMtxInfo::field>(sb, &v->bitfield, sb_ref(sb, var))
+  sb_bitfield_extract(sb, &v->bitfield, false, sb_ref(sb, var), TexMtxInfo_##field##_BITS)
   // Texcoord transforms
   coord = rslc_b_local(
       sb->b, "coord", sb->f[4],
@@ -347,7 +348,7 @@ void uv_texgen_body(const struct uv_build* v, struct rslc_var* texgen)
       uv_break(sb);
     }
   }
-  for (i = 0; i < 8; i++)
+  for (i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
     static const char* const names[8] = {"rawtex0", "rawtex1", "rawtex2", "rawtex3",
                                          "rawtex4", "rawtex5", "rawtex6", "rawtex7"};
@@ -508,10 +509,11 @@ void uv_texgen_body(const struct uv_build* v, struct rslc_var* texgen)
     post_mtx_info = rslc_b_local(
         sb->b, "postMtxInfo", sb->u[1],
         sb_swz(sb, sb_idx(sb, uv_u(v, SU_PACK1), sb_ref(sb, texgen)), "y"), false);
-    base_index = rslc_b_local(sb->b, "base_index", sb->u[1],
-                              BuildBitfieldExtract<&PostMtxInfo::index>(
-                                  sb, &v->bitfield, sb_ref(sb, post_mtx_info)),
-                              false);
+    base_index =
+        rslc_b_local(sb->b, "base_index", sb->u[1],
+                     sb_bitfield_extract(sb, &v->bitfield, false, sb_ref(sb, post_mtx_info),
+                                         PostMtxInfo_index_BITS),
+                     false);
     for (k = 0; k < 3; k++)
     {
       uint32_t idx = sb_ref(sb, base_index);
@@ -523,17 +525,16 @@ void uv_texgen_body(const struct uv_build* v, struct rslc_var* texgen)
                  sb_bin(sb, RSLC_B_BAND, idx, sb_u(sb, 0x3fu))),
           false);
     }
-    rslc_b_stmt(
-        sb->b,
-        rslc_b_if(sb->b,
-                  sb_bin(sb, RSLC_B_NE,
-                         BuildBitfieldExtract<&PostMtxInfo::normalize>(
-                             sb, &v->bitfield, sb_ref(sb, post_mtx_info)),
-                         sb_u(sb, 0u)),
-                  uv_stmt_set(sb, sb_swz(sb, sb_ref(sb, output_tex), "xyz"),
-                              sb_call(sb, "normalize", 1,
-                                      sb_swz(sb, sb_ref(sb, output_tex), "xyz"))),
-                  0));
+    rslc_b_stmt(sb->b, rslc_b_if(sb->b,
+                                 sb_bin(sb, RSLC_B_NE,
+                                        sb_bitfield_extract(sb, &v->bitfield, false,
+                                                            sb_ref(sb, post_mtx_info),
+                                                            PostMtxInfo_normalize_BITS),
+                                        sb_u(sb, 0u)),
+                                 uv_stmt_set(sb, sb_swz(sb, sb_ref(sb, output_tex), "xyz"),
+                                             sb_call(sb, "normalize", 1,
+                                                     sb_swz(sb, sb_ref(sb, output_tex), "xyz"))),
+                                 0));
     // multiply by postmatrix
     for (k = 0; k < 3; k++)
       dots[k] = sb_bin(sb, RSLC_B_ADD,
@@ -686,6 +687,9 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
   sb_ubo(sb, &q, 2);
   k = BuildShaderUniforms(sb, light, types, names, 0);
   rslc_b_block_q(sb->b, &q, "VSBlock", nullptr, types, names, k, v.u);
+  // the motion vector block, for the jitter: the ubershaders draw no motion
+  if (host_config.motion_vectors)
+    BuildMotionVectorBlock(sb, MV_BLOCK_SHORT_ROWS, v.mv);
 
   if (v.vertex_loader)
   {
@@ -741,7 +745,7 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
     UV_ATTR(v.rawbinormal, ShaderAttrib::Binormal, "rawbinormal", sb->f[3]);
     UV_ATTR(v.rawcolor[0], ShaderAttrib::Color0, "rawcolor0", sb->f[4]);
     UV_ATTR(v.rawcolor[1], ShaderAttrib::Color1, "rawcolor1", sb->f[4]);
-    for (i = 0; i < 8; ++i)
+    for (i = 0; i < VTX_DESC_TEX_COORDS; ++i)
       UV_ATTR(v.rawtex[i], ShaderAttrib::TexCoord0 + i, rawtex_names[i], sb->f[3]);
 #undef UV_ATTR
   }
@@ -1158,6 +1162,13 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
   // Hence, we compensate for this pixel center difference so that primitives
   // get rasterized correctly.
   sb_set(sb, OP("xy"), sb_bin(sb, RSLC_B_SUB, OP("xy"), sb_bin(sb, RSLC_B_MUL, OP("w"), CC("xy"))));
+  // The temporal upscaler's jitter, a part of a pixel this frame, in clip space (mv_scale.zw,
+  // the pixels over mv_scale.xy, so that it moves the picture as many pixels as it says)
+  if (host_config.motion_vectors)
+  {
+    sb_op_set(sb, RSLC_B_ADD, OP("xy"),
+              sb_bin(sb, RSLC_B_MUL, OP("w"), sb_swz(sb, sb_ref(sb, v.mv[0]), "zw")));
+  }
 #undef CC
 
   if (host_config.vertex_rounding)
@@ -1190,6 +1201,13 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
     rslc_b_stmt(sb->b,
                 rslc_b_if(sb->b, sb_bin(sb, RSLC_B_EQ, OP("w"), sb_f(sb, 1.0)), then_s, 0));
 #undef HALF_VP
+  }
+
+  if (host_config.motion_vectors)
+  {
+    // the ubershaders draw no motion: the two positions alike, the vector nought
+    sb_set(sb, O(plain.mvCur), O(plain.pos));
+    sb_set(sb, O(plain.mvPrev), O(plain.pos));
   }
 
   if (host_config.backend_geometry_shaders)

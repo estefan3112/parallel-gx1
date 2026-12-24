@@ -74,12 +74,6 @@ static LONG NTAPI Handler(PEXCEPTION_POINTERS pPtrs)
     }
   }
 
-  case EXCEPTION_STACK_OVERFLOW:
-    if (jiti_handle_stack_fault(Core::System::GetInstance().GetJitInterface()))
-      return EXCEPTION_CONTINUE_EXECUTION;
-    else
-      return EXCEPTION_CONTINUE_SEARCH;
-
   case EXCEPTION_ILLEGAL_INSTRUCTION:
     // No SSE support? Or simply bad codegen?
     return EXCEPTION_CONTINUE_SEARCH;

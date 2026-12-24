@@ -9,13 +9,12 @@
 #include <string.h>
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/FPURoundMode.h"
 #include "Common/MemoryUtil.h"
 #include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/Config/MainSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/GPFifo.h"
 #include "Core/HW/Memmap.h"
@@ -112,7 +111,7 @@ void fifo_construct(fifo_manager_t* fifo, Core::System* system, command_processo
   fifo->burst_slices = 0;
   retro_atomic_int_init(&fifo->sync_wakeup, 0);
   retro_eventcount_init(&fifo->sync_wakeup_wake);
-  fifo->config_callback_id = Config::ConfigChangedCallbackID{};
+  fifo->config_callback_id = COMMON_CONFIG_NO_CALLBACK;
   fifo->config_sync_gpu = false;
   fifo->config_sync_gpu_max_distance = 0;
   fifo->config_sync_gpu_min_distance = 0;
@@ -129,34 +128,34 @@ void fifo_destroy(fifo_manager_t* fifo)
 static void fifo_refresh_config(void* user)
 {
   fifo_manager_t* const fifo = (fifo_manager_t*)user;
-  fifo->config_sync_gpu = Config::Get(Config::MAIN_SYNC_GPU);
-  fifo->config_sync_gpu_max_distance = Config::Get(Config::MAIN_SYNC_GPU_MAX_DISTANCE);
-  fifo->config_sync_gpu_min_distance = Config::Get(Config::MAIN_SYNC_GPU_MIN_DISTANCE);
-  fifo->config_sync_gpu_overclock = Config::Get(Config::MAIN_SYNC_GPU_OVERCLOCK);
+  fifo->config_sync_gpu = config_get_bool(&MAIN_SYNC_GPU);
+  fifo->config_sync_gpu_max_distance = config_get_int(&MAIN_SYNC_GPU_MAX_DISTANCE);
+  fifo->config_sync_gpu_min_distance = config_get_int(&MAIN_SYNC_GPU_MIN_DISTANCE);
+  fifo->config_sync_gpu_overclock = config_get_float(&MAIN_SYNC_GPU_OVERCLOCK);
 }
 
-void fifo_do_state(fifo_manager_t* fifo, PointerWrap& p)
+void fifo_do_state(fifo_manager_t* fifo, pointer_wrap_t* p)
 {
   u8* write_ptr = fifo_write_ptr(fifo);
-  p.DoArray(fifo->video_buffer, FIFO_VIDEO_BUFFER_SIZE);
-  p.DoPointer(write_ptr, fifo->video_buffer);
+  pointer_wrap_do(p, fifo->video_buffer, FIFO_VIDEO_BUFFER_SIZE);
+  pointer_wrap_do_offset(p, &write_ptr, fifo->video_buffer);
   fifo_set_write_ptr(fifo, write_ptr);
-  p.DoPointer(fifo->video_buffer_read_ptr, fifo->video_buffer);
-  if (p.IsReadMode() && fifo->use_deterministic_gpu_thread)
+  pointer_wrap_do_offset(p, &fifo->video_buffer_read_ptr, fifo->video_buffer);
+  if (pointer_wrap_is_read(p) && fifo->use_deterministic_gpu_thread)
   {
     /* paused */
     fifo->video_buffer_pp_read_ptr = fifo->video_buffer_read_ptr;
     fifo_set_seen_ptr(fifo, fifo->video_buffer_read_ptr);
   }
 
-  p.Do(fifo->sync_ticks);
-  p.Do(fifo->syncing_suspended);
+  pointer_wrap_do_atomic_int(p, &fifo->sync_ticks);
+  pointer_wrap_do_bool(p, &fifo->syncing_suspended);
 }
 
 void fifo_init(fifo_manager_t* fifo)
 {
-  if (!fifo->config_callback_id.IsSet())
-    fifo->config_callback_id = Config::AddConfigChangedCallback(fifo_refresh_config, fifo);
+  if (fifo->config_callback_id == COMMON_CONFIG_NO_CALLBACK)
+    fifo->config_callback_id = common_config_add_callback(fifo_refresh_config, fifo);
   fifo_refresh_config(fifo);
 
   /* padded so that SIMD overreads in the vertex loader are safe */
@@ -181,10 +180,10 @@ void fifo_shutdown(fifo_manager_t* fifo)
   fifo->fifo_aux_write_ptr = NULL;
   fifo->fifo_aux_read_ptr = NULL;
 
-  if (fifo->config_callback_id.IsSet())
+  if (fifo->config_callback_id != COMMON_CONFIG_NO_CALLBACK)
   {
-    Config::RemoveConfigChangedCallback(fifo->config_callback_id);
-    fifo->config_callback_id = Config::ConfigChangedCallbackID{};
+    common_config_remove_callback(fifo->config_callback_id);
+    fifo->config_callback_id = COMMON_CONFIG_NO_CALLBACK;
   }
 }
 
@@ -694,9 +693,7 @@ void fifo_update_deterministic_gpu_thread(fifo_manager_t* fifo)
 {
   /* Paused, or not running yet, so it can change. Auto followed determinism, which only a
    * movie wanted. */
-  const bool gpu_thread =
-      Config::GetGPUDeterminismMode() == Config::GPUDeterminismMode::FakeCompletion &&
-      fifo->system->IsDualCoreMode();
+  const bool gpu_thread = main_gpu_is_deterministic() && fifo->system->IsDualCoreMode();
 
   if (fifo->use_deterministic_gpu_thread != gpu_thread)
   {

@@ -9,11 +9,10 @@
 #include <iterator>
 #include <utility>
 
-#include "Common/BitUtils.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 
 #include "Core/Core.h"
@@ -57,7 +56,9 @@ void Wiimote::InvokeHandler(H&& handler, const WiimoteCommon::OutputReportGeneri
     return;
   }
 
-  (this->*handler)(Common::BitCastPtr<T>(&rpt.data[0]));
+  T report;
+  std::memcpy(&report, &rpt.data[0], sizeof(report));
+  (this->*handler)(report);
 }
 
 void Wiimote::EventLinked()
@@ -144,7 +145,7 @@ void Wiimote::SendAck(OutputReportID rpt_id, ErrorCode error_code)
   InterruptDataInputCallback(rpt.GetData(), rpt.GetSize());
 }
 
-void Wiimote::HandleExtensionSwap(ExtensionNumber desired_extension_number,
+void Wiimote::HandleExtensionSwap(wm_extension_number_t desired_extension_number,
                                   bool desired_motion_plus)
 {
   if (WIIMOTE_BALANCE_BOARD == m_index)
@@ -162,12 +163,12 @@ void Wiimote::HandleExtensionSwap(ExtensionNumber desired_extension_number,
              (unsigned)m_bt_device_index);
 
     // M+ is attached and it's not wanted, so remove it.
-    m_extension_port.AttachExtension(GetNoneExtension());
+    wm_extension_port_attach(&m_extension_port, GetNoneExtension());
     m_is_motion_plus_attached = false;
 
     // Also remove extension (if any) from the M+'s ext port.
-    m_active_extension = ExtensionNumber::NONE;
-    m_motion_plus.GetExtPort().AttachExtension(GetNoneExtension());
+    m_active_extension = WM_EXTENSION_NONE;
+    wm_extension_port_attach(&m_motion_plus.extension_port, GetNoneExtension());
 
     // Don't do anything else this update cycle.
     return;
@@ -177,11 +178,11 @@ void Wiimote::HandleExtensionSwap(ExtensionNumber desired_extension_number,
   {
     // M+ is wanted and it's not attached
 
-    if (GetActiveExtensionNumber() != ExtensionNumber::NONE)
+    if (GetActiveExtensionNumber() != WM_EXTENSION_NONE)
     {
       // But an extension is attached. Remove it first.
       // (handled below)
-      desired_extension_number = ExtensionNumber::NONE;
+      desired_extension_number = WM_EXTENSION_NONE;
     }
     else
     {
@@ -190,8 +191,8 @@ void Wiimote::HandleExtensionSwap(ExtensionNumber desired_extension_number,
 
       // No extension attached so attach M+.
       m_is_motion_plus_attached = true;
-      m_extension_port.AttachExtension(&m_motion_plus);
-      m_motion_plus.Reset();
+      wm_extension_port_attach(&m_extension_port, &m_motion_plus.base);
+      wm_extension_reset(&m_motion_plus.base);
 
       // Also attach extension below if desired:
     }
@@ -200,19 +201,19 @@ void Wiimote::HandleExtensionSwap(ExtensionNumber desired_extension_number,
   if (GetActiveExtensionNumber() != desired_extension_number)
   {
     // A different extension is wanted (either by user or by the M+ logic above)
-    if (GetActiveExtensionNumber() != ExtensionNumber::NONE)
+    if (GetActiveExtensionNumber() != WM_EXTENSION_NONE)
     {
       INFO_LOG(WIIMOTE, "Detaching Extension (Wiimote %u in slot %u)", (unsigned)m_index,
                (unsigned)m_bt_device_index);
 
       // First we must detach the current extension.
       // The next call will change to the new extension if needed.
-      m_active_extension = ExtensionNumber::NONE;
+      m_active_extension = WM_EXTENSION_NONE;
     }
     else
     {
       INFO_LOG(WIIMOTE, "Switching to Extension %u (Wiimote %u in slot %u)",
-               (unsigned)std::to_underlying(desired_extension_number), (unsigned)m_index,
+               (unsigned)desired_extension_number, (unsigned)m_index,
                (unsigned)m_bt_device_index);
 
       m_active_extension = desired_extension_number;
@@ -221,15 +222,15 @@ void Wiimote::HandleExtensionSwap(ExtensionNumber desired_extension_number,
     if (m_is_motion_plus_attached)
     {
       // M+ is attached so attach to it.
-      m_motion_plus.GetExtPort().AttachExtension(GetActiveExtension());
+      wm_extension_port_attach(&m_motion_plus.extension_port, GetActiveExtension());
     }
     else
     {
       // M+ is not attached so attach directly.
-      m_extension_port.AttachExtension(GetActiveExtension());
+      wm_extension_port_attach(&m_extension_port, GetActiveExtension());
     }
 
-    GetActiveExtension()->Reset();
+    wm_extension_reset(GetActiveExtension());
   }
 }
 
@@ -238,7 +239,7 @@ void Wiimote::HandleRequestStatus(const OutputReportRequestStatus&)
   // FYI: buttons are updated in Update() for determinism
 
   // Update status struct
-  m_status.extension = m_extension_port.IsDeviceConnected();
+  m_status.extension = wm_extension_port_is_device_connected(&m_extension_port);
   m_status.SetEstimatedCharge(m_battery_setting.GetValue() / ciface::BATTERY_INPUT_MAX_VALUE);
 
   // Less than 0x20 triggers the low-battery flag:
@@ -258,7 +259,7 @@ void Wiimote::HandleWriteData(const OutputReportWriteData& wd)
     WARN_LOG(WIIMOTE, "WriteData: write during active read request.");
   }
 
-  const u16 address = Common::swap16(wd.address);
+  const u16 address = common_read_be16(wd.address);
 
   DEBUG_LOG(WIIMOTE, "Wiimote::WriteData: %#04x @ %#04x @ %#04x (%u)", (unsigned)wd.space,
             (unsigned)wd.slave_address, (unsigned)address, (unsigned)wd.size);
@@ -301,7 +302,8 @@ void Wiimote::HandleWriteData(const OutputReportWriteData& wd)
     }
 
     // Top byte of address is ignored on the bus.
-    auto const bytes_written = m_i2c_bus.BusWrite(wd.slave_address, (u8)address, wd.size, wd.data);
+    auto const bytes_written =
+        wm_i2c_bus_write(&m_i2c_bus, wd.slave_address, (u8)address, wd.size, wd.data);
     if (bytes_written != wd.size)
     {
       // A real wiimote gives error 7 for failed write to i2c bus (mainly a non-existent slave)
@@ -388,8 +390,8 @@ void Wiimote::HandleSpeakerData(const WiimoteCommon::OutputReportSpeakerData& rp
     else
     {
       // Speaker data reports result in a write to the speaker hardware at offset 0x00.
-      m_i2c_bus.BusWrite(SpeakerLogic::I2C_ADDR, SpeakerLogic::SPEAKER_DATA_OFFSET, rpt.length,
-                         rpt.data);
+      wm_i2c_bus_write(&m_i2c_bus, SpeakerLogic::I2C_ADDR, SpeakerLogic::SPEAKER_DATA_OFFSET,
+                       rpt.length, rpt.data);
     }
   }
 
@@ -413,9 +415,9 @@ void Wiimote::HandleReadData(const OutputReportReadData& rd)
   // Save the request and process it on the next "Update()" call(s)
   m_read_request.space = static_cast<AddressSpace>(rd.space);
   m_read_request.slave_address = rd.slave_address;
-  m_read_request.address = Common::swap16(rd.address);
+  m_read_request.address = common_read_be16(rd.address);
   // A zero size request is just ignored, like on the real wiimote.
-  m_read_request.size = Common::swap16(rd.size);
+  m_read_request.size = common_read_be16(rd.size);
 
   DEBUG_LOG(WIIMOTE, "Wiimote::ReadData: %u @ %#04x @ %#04x (%u)",
             (unsigned)(static_cast<u8>(m_read_request.space)),
@@ -446,7 +448,7 @@ bool Wiimote::ProcessReadDataRequest()
   auto& reply = rpt.payload;
 
   reply.buttons = m_status.buttons;
-  reply.address = Common::swap16(m_read_request.address);
+  reply.address = common_swap16(m_read_request.address);
 
   // Pre-fill with zeros in case of read-error or read < 16-bytes:
   memset(reply.data, 0, sizeof(reply.data));
@@ -488,8 +490,9 @@ bool Wiimote::ProcessReadDataRequest()
     }
 
     // Top byte of address is ignored on the bus, but it IS maintained in the read-reply.
-    auto const bytes_read = m_i2c_bus.BusRead(
-        m_read_request.slave_address, (u8)m_read_request.address, bytes_to_read, reply.data);
+    auto const bytes_read =
+        wm_i2c_bus_read(&m_i2c_bus, m_read_request.slave_address, (u8)m_read_request.address,
+                        bytes_to_read, reply.data);
 
     if (bytes_read != bytes_to_read)
     {
@@ -532,57 +535,59 @@ bool Wiimote::ProcessReadDataRequest()
   return true;
 }
 
-void Wiimote::DoState(PointerWrap& p)
+void Wiimote::DoState(pointer_wrap_t* p)
 {
   // No need to sync. Index will not change.
-  // p.Do(m_index);
+  // POINTER_WRAP_DO(p, m_index);
 
   // No need to sync. This is not wiimote state.
-  // p.Do(m_sensor_bar_on_top);
+  // pointer_wrap_do_bool(p, &m_sensor_bar_on_top);
 
-  p.Do(m_reporting_mode);
-  p.Do(m_reporting_continuous);
+  POINTER_WRAP_DO(p, m_reporting_mode);
+  pointer_wrap_do_bool(p, &m_reporting_continuous);
 
-  p.Do(m_speaker_mute);
+  pointer_wrap_do_bool(p, &m_speaker_mute);
 
-  p.Do(m_status);
-  p.Do(m_eeprom);
-  p.Do(m_read_request);
+  POINTER_WRAP_DO(p, m_status);
+  POINTER_WRAP_DO(p, m_eeprom);
+  POINTER_WRAP_DO(p, m_read_request);
 
   // Sub-devices:
   m_speaker_logic.DoState(p);
   m_camera_logic.DoState(p);
 
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
     m_camera_logic.SetEnabled(m_status.ir);
 
-  p.Do(m_is_motion_plus_attached);
-  p.Do(m_active_extension);
+  pointer_wrap_do_bool(p, &m_is_motion_plus_attached);
+  POINTER_WRAP_DO(p, m_active_extension);
 
   // Attach M+/Extensions.
-  m_extension_port.AttachExtension(m_is_motion_plus_attached ? &m_motion_plus : GetNoneExtension());
-  (m_is_motion_plus_attached ? m_motion_plus.GetExtPort() : m_extension_port)
-      .AttachExtension(GetActiveExtension());
+  wm_extension_port_attach(&m_extension_port,
+                           m_is_motion_plus_attached ? &m_motion_plus.base : GetNoneExtension());
+  wm_extension_port_attach(m_is_motion_plus_attached ? &m_motion_plus.extension_port :
+                                                       &m_extension_port,
+                           GetActiveExtension());
 
   if (m_is_motion_plus_attached)
-    m_motion_plus.DoState(p);
+    wm_extension_do_state(&m_motion_plus.base, p);
 
-  if (m_active_extension != ExtensionNumber::NONE)
-    GetActiveExtension()->DoState(p);
+  if (m_active_extension != WM_EXTENSION_NONE)
+    wm_extension_do_state(GetActiveExtension(), p);
 
   // Dynamics
-  p.Do(m_swing_state);
-  p.Do(m_tilt_state);
-  p.Do(m_point_state);
-  p.Do(m_shake_state);
+  POINTER_WRAP_DO(p, m_swing_state);
+  POINTER_WRAP_DO(p, m_tilt_state);
+  POINTER_WRAP_DO(p, m_point_state);
+  POINTER_WRAP_DO(p, m_shake_state);
 
   // We'll consider the IMU state part of the user's physical controller state and not sync it.
   // (m_imu_cursor_state)
 
-  p.DoMarker("Wiimote");
+  pointer_wrap_do_marker(p, "Wiimote");
 }
 
-ExtensionNumber Wiimote::GetActiveExtensionNumber() const
+wm_extension_number_t Wiimote::GetActiveExtensionNumber() const
 {
   return m_active_extension;
 }

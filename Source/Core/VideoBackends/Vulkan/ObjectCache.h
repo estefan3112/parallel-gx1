@@ -8,7 +8,7 @@
 #include <unordered_map>
 
 #include "Common/CommonTypes.h"
-#include "Common/LinearDiskCache.h"
+#include "Common/DiskCache.h"
 
 #include "VideoBackends/Vulkan/Constants.h"
 #include "VideoBackends/Vulkan/VKStreamBuffer.h"
@@ -68,8 +68,10 @@ public:
   VkSampler GetSampler(const SamplerState& info);
 
   // Render pass cache.
+  // mv_format: the temporal upscaler's motion vector target, a second colour attachment after
+  // depth (VK_FORMAT_UNDEFINED for none)
   VkRenderPass GetRenderPass(VkFormat color_format, VkFormat depth_format, u32 multisamples,
-                             VkAttachmentLoadOp load_op);
+                             VkAttachmentLoadOp load_op, VkFormat mv_format = VK_FORMAT_UNDEFINED);
 
   // Pipeline cache. Used when creating pipelines for drivers to store compiled programs.
   VkPipelineCache GetPipelineCache() const { return m_pipeline_cache; }
@@ -127,6 +129,7 @@ private:
   {
     VkFormat color_format;
     VkFormat depth_format;
+    VkFormat mv_format;
     u32 multisamples;
     VkAttachmentLoadOp load_op;
     VkRenderPass pass;

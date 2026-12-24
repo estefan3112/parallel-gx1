@@ -5,10 +5,12 @@
 #include "Common/Logging/Log.h"
 #include "DolphinLibretro/Common/Globals.h"
 #include "VideoCommon/TextureConfig.h"
+#include "VideoCommon/Upscaler.h"
 #include "VideoCommon/VideoBackendKind.h"
+#include "VideoCommon/VideoConfig.h"
 #ifdef _WIN32
 #include "VideoBackends/D3D/D3DGfx.h"
-#include "VideoBackends/D3D12/D3D12Gfx.h"
+#include "VideoBackends/D3DCommon/D3DFormat.h"
 #endif
 #ifdef HAS_VULKAN
 #include "VideoBackends/Vulkan/CommandBufferManager.h"
@@ -34,6 +36,30 @@
 #else
 #define OUTPUT_VULKAN_CASE(call)
 #endif
+
+/* The temporal upscaler's: what the texture handed on next was drawn
+ * with, given by the GPU thread just before (FrameOutputLendNext) */
+static const AbstractTexture* s_lend_depth;
+static const AbstractTexture* s_lend_motion_vectors;
+static int s_lend = -1;
+
+void FrameOutputLendNext(const AbstractTexture* depth, const AbstractTexture* motion_vectors,
+                         int lend)
+{
+  s_lend_depth = depth;
+  s_lend_motion_vectors = motion_vectors;
+  s_lend = lend;
+}
+
+/* what was lent for this picture, once: -1 when nothing */
+static int TakeLend(const AbstractTexture** depth, const AbstractTexture** motion_vectors)
+{
+  const int lend = s_lend;
+  *depth = s_lend_depth;
+  *motion_vectors = s_lend_motion_vectors;
+  s_lend = -1;
+  return lend;
+}
 
 void FrameOutputDelete(FrameOutput* object)
 {
@@ -286,6 +312,8 @@ void QueuePublish(OutputQueue* queue, int kind, u32 index, const void* texture, 
   retro_atomic_store_relaxed_64(&slot->fence_value, s64(fence_value));
   if (kind == PUB_DIRECT && index < QUEUE_DIRECT)
     queue->direct_textures[index] = texture;
+  /* the inputs the temporal upscaler gets with it travel in its slot */
+  upscaler_publish(u32(generation) & 3);
 
   /* the slot's fields before the generation that names it */
   retro_atomic_exchange_int(&queue->pending, generation);
@@ -310,6 +338,7 @@ bool QueueTake(OutputQueue* queue, Published* out)
       out->width = size >> 16;
       out->height = size & 0xffff;
     }
+    out->slot = u32(pending) & 3;
     out->texture = retro_atomic_load_relaxed_ptr(&slot->texture);
     out->fence_value = u64(retro_atomic_load_relaxed_64(&slot->fence_value));
 
@@ -515,12 +544,12 @@ DX12Output::~DX12Output()
 {
   if (s_active == this)
     s_active = nullptr;
-  if (m_threaded && DX12::g_dx_context)
-    DX12::g_dx_context->SetBeforeExecute(nullptr, nullptr);
+  if (m_threaded && dx12_context_exists())
+    dx12_context_set_before_execute(nullptr, nullptr);
   for (u32 i = 0; i < OUTPUT_MAX_SLOTS; i++)
   {
-    delete m_framebuffers[i];
-    delete m_textures[i];
+    dx12_framebuffer_delete(reinterpret_cast<gfx_framebuffer*>(m_framebuffers[i]));
+    dx12_texture_delete(reinterpret_cast<gfx_texture*>(m_textures[i]));
   }
 }
 
@@ -537,13 +566,16 @@ bool DX12Output::Create()
   {
     if (!(mask & (1u << i)))
       continue;
-    m_textures[i] = DX12::DXTexture::Create(OutputConfig(m_width, m_height), "LibretroOutput");
+    const TextureConfig config = OutputConfig(m_width, m_height);
+    m_textures[i] = reinterpret_cast<dx12_texture*>(dx12_create_texture(
+        nullptr, reinterpret_cast<const gfx_texture_config*>(&config), "LibretroOutput", 14));
     if (!m_textures[i])
     {
       ERROR_LOG(VIDEO, "Failed to create output texture %u", i);
       return false;
     }
-    m_framebuffers[i] = DX12::DXFramebuffer::Create(m_textures[i], nullptr);
+    m_framebuffers[i] = reinterpret_cast<dx12_framebuffer*>(
+        dx12_create_framebuffer(nullptr, reinterpret_cast<gfx_texture*>(m_textures[i]), nullptr));
     if (!m_framebuffers[i])
     {
       ERROR_LOG(VIDEO, "Failed to create output framebuffer %u", i);
@@ -551,7 +583,7 @@ bool DX12Output::Create()
     }
   }
   if (m_threaded)
-    DX12::g_dx_context->SetBeforeExecute(BeforeExecute, this);
+    dx12_context_set_before_execute(BeforeExecute, this);
   return true;
 }
 
@@ -561,7 +593,7 @@ AbstractFramebuffer* DX12Output::Acquire()
   {
     /* a target the frontend does not read */
     m_current = QueueAcquireTarget(&m_queue);
-    return m_framebuffers[m_current];
+    return reinterpret_cast<AbstractFramebuffer*>(m_framebuffers[m_current]);
   }
   if (m_v2)
   {
@@ -570,7 +602,7 @@ AbstractFramebuffer* DX12Output::Acquire()
     m_current = m_iface->get_sync_index(m_iface->handle);
     m_iface->wait_sync_index(m_iface->handle);
   }
-  return m_framebuffers[m_current];
+  return reinterpret_cast<AbstractFramebuffer*>(m_framebuffers[m_current]);
 }
 
 void DX12Output::Present()
@@ -584,12 +616,44 @@ void DX12Output::Present()
   Hand(m_textures[m_current], m_width, m_height);
 }
 
+/* A lent texture as the temporal upscaler takes it: left in the state
+ * shaders read it in, its format a depth one where it is depth */
+static void DX12UpscalerImage(const AbstractTexture* texture, retro_hw_upscaler_image* out)
+{
+  dx12_texture* tex = reinterpret_cast<dx12_texture*>(const_cast<AbstractTexture*>(texture));
+  const u32 format = tex->base.config.format;
+  const bool depth = format == GFX_TEXFMT_D16 || format == GFX_TEXFMT_D24_S8 ||
+                     format == GFX_TEXFMT_D32F || format == GFX_TEXFMT_D32F_S8;
+
+  dx12_texture_transition(tex, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+  out->image = reinterpret_cast<uint64_t>(tex->resource);
+  out->view = 0;
+  out->format = unsigned(depth ? d3d_dsv_format(format) : d3d_srv_format(format));
+  out->state = unsigned(D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+  out->width = tex->base.config.width;
+  out->height = tex->base.config.height;
+}
+
 bool DX12Output::PresentTexture(const AbstractTexture* texture, u32 width, u32 height)
 {
+  const AbstractTexture* lent_depth;
+  const AbstractTexture* lent_motion_vectors;
+  const int lend = TakeLend(&lent_depth, &lent_motion_vectors);
+
+  /* the depth and motion vectors drawn with it, where they were drawn,
+   * ahead of the execution that hands it on */
+  if (lend >= 0 && upscaler_active())
+  {
+    retro_hw_upscaler_image depth_image, motion_image;
+    DX12UpscalerImage(lent_depth, &depth_image);
+    DX12UpscalerImage(lent_motion_vectors, &motion_image);
+    upscaler_stage(&motion_image, &depth_image, unsigned(RETRO_HW_UPSCALER_DEPTH_INVERTED), lend);
+  }
+
   /* version 1 copies it inside video_refresh, version 2 reads it where it
    * is; neither waits on a sync index, as none of the output's textures
    * is drawn into */
-  m_direct = const_cast<DX12::DXTexture*>(static_cast<const DX12::DXTexture*>(texture));
+  m_direct = reinterpret_cast<dx12_texture*>(const_cast<AbstractTexture*>(texture));
   if (m_threaded)
   {
     Publish(PUB_DIRECT, QueueFreeDirect(&m_queue), m_direct, width, height);
@@ -599,13 +663,13 @@ bool DX12Output::PresentTexture(const AbstractTexture* texture, u32 width, u32 h
   return true;
 }
 
-void DX12Output::Publish(int kind, u32 index, DX12::DXTexture* texture, u32 width, u32 height)
+void DX12Output::Publish(int kind, u32 index, dx12_texture* texture, u32 width, u32 height)
 {
   u64 fence_value;
 
-  texture->TransitionToState(m_iface->required_state);
-  fence_value = DX12::g_dx_context->GetCurrentFenceValue();
-  DX12::Gfx::GetInstance()->ExecuteCommandList(false);
+  dx12_texture_transition(texture, m_iface->required_state);
+  fence_value = dx12_fence.current;
+  dx12_execute(false);
   QueuePublish(&m_queue, kind, index, texture, width, height, fence_value);
 }
 
@@ -623,16 +687,15 @@ void DX12Output::BeforeExecute(void* opaque)
   n = QueueHeldDirect(&self->m_queue, held);
   for (i = 0; i < n; i++)
   {
-    const DX12::DXTexture* texture = static_cast<const DX12::DXTexture*>(held[i]);
-    if (texture->GetState() != self->m_iface->required_state)
-      texture->TransitionToState(self->m_iface->required_state);
+    dx12_texture* texture = static_cast<dx12_texture*>(const_cast<void*>(held[i]));
+    dx12_texture_transition(texture, self->m_iface->required_state);
   }
 }
 
 bool DX12Output::IsTextureHeld(const AbstractTexture* texture)
 {
   if (!m_threaded)
-    return texture == m_direct;
+    return texture == reinterpret_cast<const AbstractTexture*>(m_direct);
   return QueueHolds(&m_queue, texture);
 }
 
@@ -643,11 +706,12 @@ bool DX12Output::HandOver()
 
   if (!m_threaded || !QueueTake(&m_queue, &picture))
     return false;
-  resource = static_cast<const DX12::DXTexture*>(picture.texture)->GetResource();
+  resource = static_cast<const dx12_texture*>(picture.texture)->resource;
+  upscaler_hand_over(picture.slot);
   if (m_v2)
   {
     m_iface->set_texture_fenced(m_iface->handle, resource, DXGI_FORMAT_R8G8B8A8_UNORM,
-                                DX12::g_dx_context->GetFence(), picture.fence_value);
+                                dx12_fence_object(), picture.fence_value);
   }
   else
   {
@@ -666,29 +730,30 @@ void DX12Output::KeepReadable()
   /* version 2 reads the texture again: back to the state it reads it in
    * if the core used it in another one meanwhile, a copy's source say,
    * ahead of the frontend's next frame on the queue */
-  if (!m_v2 || !m_direct || m_direct->GetState() == m_iface->required_state)
+  if (!m_v2 || !m_direct || m_direct->state == m_iface->required_state)
     return;
-  m_direct->TransitionToState(m_iface->required_state);
-  DX12::Gfx::GetInstance()->ExecuteCommandList(false);
+  dx12_texture_transition(m_direct, m_iface->required_state);
+  dx12_execute(false);
 }
 
-void DX12Output::Hand(DX12::DXTexture* texture, u32 width, u32 height)
+void DX12Output::Hand(dx12_texture* texture, u32 width, u32 height)
 {
   u64 fence_value;
 
-  texture->TransitionToState(m_iface->required_state);
-  fence_value = DX12::g_dx_context->GetCurrentFenceValue();
-  DX12::Gfx::GetInstance()->ExecuteCommandList(false);
+  dx12_texture_transition(texture, m_iface->required_state);
+  fence_value = dx12_fence.current;
+  dx12_execute(false);
 
+  upscaler_publish(0);
+  upscaler_hand_over(0);
   if (m_v2)
   {
-    m_iface->set_texture_fenced(m_iface->handle, texture->GetResource(),
-                                DXGI_FORMAT_R8G8B8A8_UNORM, DX12::g_dx_context->GetFence(),
-                                fence_value);
+    m_iface->set_texture_fenced(m_iface->handle, texture->resource, DXGI_FORMAT_R8G8B8A8_UNORM,
+                                dx12_fence_object(), fence_value);
   }
   else
   {
-    m_iface->set_texture(m_iface->handle, texture->GetResource(), DXGI_FORMAT_R8G8B8A8_UNORM);
+    m_iface->set_texture(m_iface->handle, texture->resource, DXGI_FORMAT_R8G8B8A8_UNORM);
   }
 
   video_cb(RETRO_HW_FRAME_BUFFER_VALID, width, height, 0);
@@ -810,6 +875,7 @@ bool VKOutput::HandOver()
     return false;
   image = picture.kind == PUB_TARGET ? &m_images[picture.index] :
                                        &m_direct_images[picture.index];
+  upscaler_hand_over(picture.slot);
   m_iface->set_image(m_iface->handle, image, 0, nullptr, m_iface->queue_index);
   video_cb(RETRO_HW_FRAME_BUFFER_VALID, picture.width, picture.height, 0);
   /* the frontend's frame that reads it is submitted: the one shown before
@@ -867,8 +933,35 @@ void VKOutput::Present()
     QueuePublish(&m_queue, PUB_TARGET, m_current, texture, m_width, m_height, 0);
     return;
   }
+  upscaler_publish(0);
+  upscaler_hand_over(0);
   m_iface->set_image(m_iface->handle, &m_images[m_current], 0, nullptr, m_iface->queue_index);
   video_cb(RETRO_HW_FRAME_BUFFER_VALID, m_width, m_height, 0);
+}
+
+/* A lent texture as the temporal upscaler takes it, left in shader-read
+ * layout ahead of the submission that hands its picture on: false when it
+ * has no 2D view */
+static bool UpscalerImage(const AbstractTexture* texture, retro_hw_upscaler_image* out)
+{
+  Vulkan::VKTexture* vk_texture =
+      const_cast<Vulkan::VKTexture*>(static_cast<const Vulkan::VKTexture*>(texture));
+  VkImage image = vk_texture->GetImage();
+  VkImageView view = vk_texture->GetView2D();
+
+  if (view == VK_NULL_HANDLE)
+    return false;
+  vk_texture->TransitionToLayout(Vulkan::g_command_buffer_mgr->GetCurrentCommandBuffer(),
+                                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  out->image = 0;
+  out->view = 0;
+  memcpy(&out->image, &image, sizeof(image));
+  memcpy(&out->view, &view, sizeof(view));
+  out->format = unsigned(vk_texture->GetVkFormat());
+  out->state = unsigned(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  out->width = vk_texture->GetWidth();
+  out->height = vk_texture->GetHeight();
+  return true;
 }
 
 bool VKOutput::PresentTexture(const AbstractTexture* texture, u32 width, u32 height)
@@ -876,6 +969,9 @@ bool VKOutput::PresentTexture(const AbstractTexture* texture, u32 width, u32 hei
   Vulkan::VKTexture* vk_texture =
       const_cast<Vulkan::VKTexture*>(static_cast<const Vulkan::VKTexture*>(texture));
   retro_vulkan_image image;
+  const AbstractTexture* lent_depth;
+  const AbstractTexture* lent_motion_vectors;
+  const int lend = TakeLend(&lent_depth, &lent_motion_vectors);
 
   /* the texture's own 2D view of its one layer: the frontend's shaders
    * read a 2D image */
@@ -900,6 +996,20 @@ bool VKOutput::PresentTexture(const AbstractTexture* texture, u32 width, u32 hei
   image.create_info.subresourceRange.layerCount = 1;
   vk_texture->TransitionToLayout(Vulkan::g_command_buffer_mgr->GetCurrentCommandBuffer(),
                                  VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  /* the depth and motion vectors drawn with it, where they were drawn */
+  if (lend >= 0 && upscaler_active())
+  {
+    retro_hw_upscaler_image depth_image, motion_image;
+    if (UpscalerImage(lent_depth, &depth_image) &&
+        UpscalerImage(lent_motion_vectors, &motion_image))
+    {
+      upscaler_stage(&motion_image, &depth_image,
+                     g_backend_info.bSupportsReversedDepthRange ?
+                         0u :
+                         unsigned(RETRO_HW_UPSCALER_DEPTH_INVERTED),
+                     lend);
+    }
+  }
   Vulkan::g_command_buffer_mgr->SubmitCommandBuffer(false, false, true);
 
   DropDirect();
@@ -913,6 +1023,8 @@ bool VKOutput::PresentTexture(const AbstractTexture* texture, u32 width, u32 hei
   }
   m_direct_image = image;
   m_direct = vk_texture;
+  upscaler_publish(0);
+  upscaler_hand_over(0);
   m_iface->set_image(m_iface->handle, &m_direct_image, 0, nullptr, m_iface->queue_index);
   video_cb(RETRO_HW_FRAME_BUFFER_VALID, width, height, 0);
   return true;

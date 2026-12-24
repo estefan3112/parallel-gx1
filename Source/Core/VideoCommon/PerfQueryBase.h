@@ -8,6 +8,7 @@
 #include <retro_atomic.h>
 
 #include "Common/CommonTypes.h"
+#include "VideoCommon/GfxBackend.h"
 enum PerfQueryType
 {
   PQ_ZCOMP_INPUT_ZCOMPLOC = 0,
@@ -28,7 +29,7 @@ enum PerfQueryGroup
 };
 
 /* The backend's queries are called by the backend in use
- * (BackendPixelEngine.cpp); with none, nothing is counted. */
+ * (VideoCommon/GfxBackend.h); with none, nothing is counted. */
 class PerfQueryBase
 {
 public:
@@ -103,6 +104,7 @@ protected:
       retro_atomic_store_release_int(&m_results[i], 0);
   }
 
+  /* laid out as gfx_perf_query is */
   retro_atomic_int_t m_query_count{};
   retro_atomic_int_t m_results[PQG_NUM_MEMBERS]{};
 };
@@ -111,3 +113,50 @@ protected:
 void PerfQueryBaseDelete(PerfQueryBase* query);
 
 extern PerfQueryBase* g_perf_query;
+
+/* What it asks of the backend in use (VideoCommon/GfxBackend.h) */
+
+inline void PerfQueryBase::EnableQuery(PerfQueryGroup type)
+{
+  g_gfx_ops->enable_query(reinterpret_cast<struct gfx_perf_query*>(this),
+                          static_cast<uint32_t>(type));
+}
+
+inline void PerfQueryBase::DisableQuery(PerfQueryGroup type)
+{
+  g_gfx_ops->disable_query(reinterpret_cast<struct gfx_perf_query*>(this),
+                           static_cast<uint32_t>(type));
+}
+
+inline void PerfQueryBaseDelete(PerfQueryBase* object)
+{
+  if (!object)
+    return;
+  g_gfx_ops->perf_query_delete(reinterpret_cast<struct gfx_perf_query*>(object));
+}
+
+inline bool PerfQueryBase::Initialize()
+{
+  return g_gfx_ops->perf_query_initialize(reinterpret_cast<struct gfx_perf_query*>(this));
+}
+
+inline void PerfQueryBase::ResetQuery()
+{
+  g_gfx_ops->reset_query(reinterpret_cast<struct gfx_perf_query*>(this));
+}
+
+inline u32 PerfQueryBase::GetQueryResult(PerfQueryType type)
+{
+  return g_gfx_ops->get_query_result(reinterpret_cast<struct gfx_perf_query*>(this),
+                                     static_cast<uint32_t>(type));
+}
+
+inline void PerfQueryBase::FlushResults()
+{
+  g_gfx_ops->flush_results(reinterpret_cast<struct gfx_perf_query*>(this));
+}
+
+inline bool PerfQueryBase::IsFlushed() const
+{
+  return g_gfx_ops->is_flushed(reinterpret_cast<const struct gfx_perf_query*>(this));
+}

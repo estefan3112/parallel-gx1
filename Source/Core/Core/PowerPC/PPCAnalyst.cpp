@@ -9,7 +9,6 @@
 #include "Common/Assert.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
-#include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/HLE/HLE.h"
 #include "Core/PowerPC/JitCommon/JitBase.h"
@@ -340,40 +339,40 @@ void PPCAnalyzer::SetInstructionStats(CodeBlock* block, CodeOp* code,
     block->m_fpa->any = true;
   }
 
-  code->crIn = BitSet8(0);
+  code->crIn = 0;
   if (opinfo->flags & FL_READ_ALL_CR)
   {
-    code->crIn = BitSet8(0xFF);
+    code->crIn = 0xFF;
   }
   else if (opinfo->flags & FL_READ_CRn)
   {
-    code->crIn[code->inst.CRFS] = true;
+    code->crIn |= COMMON_BIT(code->inst.CRFS);
   }
   else if (opinfo->flags & FL_READ_CR_BI)
   {
-    code->crIn[code->inst.BI >> 2] = true;
+    code->crIn |= COMMON_BIT(code->inst.BI >> 2);
   }
   else if (opinfo->type == OpType::CR)
   {
-    code->crIn[code->inst.CRBA >> 2] = true;
-    code->crIn[code->inst.CRBB >> 2] = true;
+    code->crIn |= COMMON_BIT(code->inst.CRBA >> 2);
+    code->crIn |= COMMON_BIT(code->inst.CRBB >> 2);
 
     // CR instructions only write to one bit of the destination CR,
     // so treat the other three bits of the destination as inputs
-    code->crIn[code->inst.CRBD >> 2] = true;
+    code->crIn |= COMMON_BIT(code->inst.CRBD >> 2);
   }
 
-  code->crOut = BitSet8(0);
+  code->crOut = 0;
   if (opinfo->flags & FL_SET_ALL_CR)
-    code->crOut = BitSet8(0xFF);
+    code->crOut = 0xFF;
   else if (opinfo->flags & FL_SET_CRn)
-    code->crOut[code->inst.CRFD] = true;
+    code->crOut |= COMMON_BIT(code->inst.CRFD);
   else if ((opinfo->flags & FL_SET_CR0) || ((opinfo->flags & FL_RC_BIT) && code->inst.Rc))
-    code->crOut[0] = true;
+    code->crOut |= COMMON_BIT(0);
   else if ((opinfo->flags & FL_SET_CR1) || ((opinfo->flags & FL_RC_BIT_F) && code->inst.Rc))
-    code->crOut[1] = true;
+    code->crOut |= COMMON_BIT(1);
   else if (opinfo->type == OpType::CR)
-    code->crOut[code->inst.CRBD >> 2] = true;
+    code->crOut |= COMMON_BIT(code->inst.CRBD >> 2);
 
   code->wantsFPRF = (opinfo->flags & FL_READ_FPRF) != 0;
   code->outputFPRF = (opinfo->flags & FL_SET_FPRF) != 0;
@@ -403,44 +402,44 @@ void PPCAnalyzer::SetInstructionStats(CodeBlock* block, CodeOp* code,
   if (IsMtspr(code->inst))
     code->outputCA = GetSPRIndex(code->inst) == SPR_XER;
 
-  code->regsIn = BitSet32(0);
-  code->regsOut = BitSet32(0);
+  code->regsIn = 0;
+  code->regsOut = 0;
   if (opinfo->flags & FL_OUT_A)
   {
-    code->regsOut[code->inst.RA] = true;
+    code->regsOut |= COMMON_BIT(code->inst.RA);
   }
   if (opinfo->flags & FL_OUT_D)
   {
-    code->regsOut[code->inst.RD] = true;
+    code->regsOut |= COMMON_BIT(code->inst.RD);
   }
   if ((opinfo->flags & FL_IN_A) || ((opinfo->flags & FL_IN_A0) && code->inst.RA != 0))
   {
-    code->regsIn[code->inst.RA] = true;
+    code->regsIn |= COMMON_BIT(code->inst.RA);
   }
   if (opinfo->flags & FL_IN_B)
   {
-    code->regsIn[code->inst.RB] = true;
+    code->regsIn |= COMMON_BIT(code->inst.RB);
   }
   if (opinfo->flags & FL_IN_C)
   {
-    code->regsIn[code->inst.RC] = true;
+    code->regsIn |= COMMON_BIT(code->inst.RC);
   }
   if (opinfo->flags & FL_IN_S)
   {
-    code->regsIn[code->inst.RS] = true;
+    code->regsIn |= COMMON_BIT(code->inst.RS);
   }
   if (code->inst.OPCD == 46)  // lmw
   {
     for (int iReg = code->inst.RD; iReg < 32; ++iReg)
     {
-      code->regsOut[iReg] = true;
+      code->regsOut |= COMMON_BIT(iReg);
     }
   }
   else if (code->inst.OPCD == 47)  // stmw
   {
     for (int iReg = code->inst.RS; iReg < 32; ++iReg)
     {
-      code->regsIn[iReg] = true;
+      code->regsIn |= COMMON_BIT(iReg);
     }
   }
 
@@ -448,17 +447,17 @@ void PPCAnalyzer::SetInstructionStats(CodeBlock* block, CodeOp* code,
   if (opinfo->flags & FL_OUT_FLOAT_D)
     code->fregOut = code->inst.FD;
 
-  code->fregsIn = BitSet32(0);
+  code->fregsIn = 0;
   if (opinfo->flags & FL_IN_FLOAT_A)
-    code->fregsIn[code->inst.FA] = true;
+    code->fregsIn |= COMMON_BIT(code->inst.FA);
   if (opinfo->flags & FL_IN_FLOAT_B)
-    code->fregsIn[code->inst.FB] = true;
+    code->fregsIn |= COMMON_BIT(code->inst.FB);
   if (opinfo->flags & FL_IN_FLOAT_C)
-    code->fregsIn[code->inst.FC] = true;
+    code->fregsIn |= COMMON_BIT(code->inst.FC);
   if (opinfo->flags & FL_IN_FLOAT_D)
-    code->fregsIn[code->inst.FD] = true;
+    code->fregsIn |= COMMON_BIT(code->inst.FD);
   if (opinfo->flags & FL_IN_FLOAT_S)
-    code->fregsIn[code->inst.FS] = true;
+    code->fregsIn |= COMMON_BIT(code->inst.FS);
 
   code->branchUsesCtr = false;
   code->branchTo = UINT32_MAX;
@@ -530,16 +529,18 @@ bool PPCAnalyzer::IsBusyWaitLoop(CodeBlock* block, CodeOp* code, size_t instruct
     }
     else
     {
-      for (int reg : code[i].regsIn)
+      for (u32 left = code[i].regsIn; left != 0; left &= left - 1)
       {
+        const int reg = compat_ctz(left);
         if (reg == -1)
           continue;
         if (written_regs & (1u << reg))
           continue;
         write_disallowed_regs |= 1u << reg;
       }
-      for (int reg : code[i].regsOut)
+      for (u32 left = code[i].regsOut; left != 0; left &= left - 1)
       {
+        const int reg = compat_ctz(left);
         if (reg == -1)
           continue;
         if (write_disallowed_regs & (1u << reg))
@@ -580,7 +581,7 @@ u32 PPCAnalyzer::Analyze(u32 address, CodeBlock* block, CodeOp* buffer,
   block->m_num_instructions = 0;
   block->m_num_fetch_runs = 0;
   block->m_fetch_runs_fit = true;
-  block->m_gqr_used = BitSet8(0);
+  block->m_gqr_used = 0;
   block->m_physical_addresses.clear();
 
   CodeOp* const code = buffer;
@@ -767,9 +768,9 @@ u32 PPCAnalyzer::Analyze(u32 address, CodeBlock* block, CodeOp* buffer,
   // wants flags, to be safe.
   bool wantsFPRF = true;
   bool wantsCA = true;
-  BitSet8 crWillBeRead, crWillBeWritten, crDiscardable;
-  BitSet32 gprWillBeRead, gprWillBeWritten, fprWillBeRead, fprWillBeWritten, gprDiscardable,
-      fprDiscardable, fprInXmm;
+  u8 crWillBeRead = 0, crWillBeWritten = 0, crDiscardable = 0;
+  u32 gprWillBeRead = 0, gprWillBeWritten = 0, gprDiscardable = 0;
+  u32 fprWillBeRead = 0, fprWillBeWritten = 0, fprDiscardable = 0, fprInXmm = 0;
   for (int i = block->m_num_instructions - 1; i >= 0; i--)
   {
     CodeOp& op = code[i];
@@ -778,9 +779,9 @@ u32 PPCAnalyzer::Analyze(u32 address, CodeBlock* block, CodeOp* buffer,
     {
       // If we're doing a gather pipe interrupt check after this instruction, we need to
       // be able to flush all registers, so we can't have any discarded registers.
-      gprDiscardable = BitSet32{};
-      fprDiscardable = BitSet32{};
-      crDiscardable = BitSet8{};
+      gprDiscardable = 0;
+      fprDiscardable = 0;
+      crDiscardable = 0;
     }
 
     const bool hle = !!HLE::TryReplaceFunction(ppc_symbol_db, op.address, ppc_mode(power_pc));
@@ -819,22 +820,22 @@ u32 PPCAnalyzer::Analyze(u32 address, CodeBlock* block, CodeOp* buffer,
 
     if (hle)
     {
-      gprWillBeRead = BitSet32{};
-      gprWillBeWritten = BitSet32{};
-      fprWillBeRead = BitSet32{};
-      fprWillBeWritten = BitSet32{};
-      fprInXmm = BitSet32{};
-      crWillBeRead = BitSet8{};
-      crWillBeWritten = BitSet8{};
-      gprDiscardable = BitSet32{};
-      fprDiscardable = BitSet32{};
-      crDiscardable = BitSet8{};
+      gprWillBeRead = 0;
+      gprWillBeWritten = 0;
+      fprWillBeRead = 0;
+      fprWillBeWritten = 0;
+      fprInXmm = 0;
+      crWillBeRead = 0;
+      crWillBeWritten = 0;
+      gprDiscardable = 0;
+      fprDiscardable = 0;
+      crDiscardable = 0;
     }
     else if (op.canEndBlock || op.canCauseException)
     {
-      gprDiscardable = BitSet32{};
-      fprDiscardable = BitSet32{};
-      crDiscardable = BitSet8{};
+      gprDiscardable = 0;
+      fprDiscardable = 0;
+      crDiscardable = 0;
     }
     else
     {
@@ -848,8 +849,8 @@ u32 PPCAnalyzer::Analyze(u32 address, CodeBlock* block, CodeOp* buffer,
   }
 
   // Forward scan, for flags that need the other direction for calculation.
-  BitSet32 fprIsSingle, fprIsDuplicated, fprIsStoreSafe;
-  BitSet8 gqrUsed, gqrModified;
+  u32 fprIsSingle = 0, fprIsDuplicated = 0, fprIsStoreSafe = 0;
+  u8 gqrUsed = 0, gqrModified = 0;
   for (u32 i = 0; i < block->m_num_instructions; i++)
   {
     CodeOp& op = code[i];
@@ -859,42 +860,43 @@ u32 PPCAnalyzer::Analyze(u32 address, CodeBlock* block, CodeOp* buffer,
     op.fprIsStoreSafeBeforeInst = fprIsStoreSafe;
     if (op.fregOut >= 0)
     {
-      BitSet32 bitexact_inputs;
+      u32 bitexact_inputs = 0;
       if (op.opinfo->flags &
           (FL_IN_FLOAT_A_BITEXACT | FL_IN_FLOAT_B_BITEXACT | FL_IN_FLOAT_C_BITEXACT))
       {
         if (op.opinfo->flags & FL_IN_FLOAT_A_BITEXACT)
-          bitexact_inputs[op.inst.FA] = true;
+          bitexact_inputs |= COMMON_BIT(op.inst.FA);
         if (op.opinfo->flags & FL_IN_FLOAT_B_BITEXACT)
-          bitexact_inputs[op.inst.FB] = true;
+          bitexact_inputs |= COMMON_BIT(op.inst.FB);
         if (op.opinfo->flags & FL_IN_FLOAT_C_BITEXACT)
-          bitexact_inputs[op.inst.FC] = true;
+          bitexact_inputs |= COMMON_BIT(op.inst.FC);
       }
 
       if (op.opinfo->type == OpType::SingleFP || (op.opinfo->flags & FL_ROUND_SINGLE))
       {
-        fprIsSingle[op.fregOut] = true;
-        fprIsDuplicated[op.fregOut] = true;
+        fprIsSingle |= COMMON_BIT(op.fregOut);
+        fprIsDuplicated |= COMMON_BIT(op.fregOut);
       }
       else if (op.opinfo->flags & FL_LOAD_SINGLE)
       {
-        fprIsSingle[op.fregOut] = true;
-        fprIsDuplicated[op.fregOut] = true;
+        fprIsSingle |= COMMON_BIT(op.fregOut);
+        fprIsDuplicated |= COMMON_BIT(op.fregOut);
       }
       else if (bitexact_inputs)
       {
-        fprIsSingle[op.fregOut] = (fprIsSingle & bitexact_inputs) == bitexact_inputs;
-        fprIsDuplicated[op.fregOut] = false;
+        fprIsSingle = common_with_bit(fprIsSingle, op.fregOut,
+                                      (fprIsSingle & bitexact_inputs) == bitexact_inputs);
+        fprIsDuplicated &= ~COMMON_BIT(op.fregOut);
       }
       else if (op.opinfo->type == OpType::PS || op.opinfo->type == OpType::LoadPS)
       {
-        fprIsSingle[op.fregOut] = true;
-        fprIsDuplicated[op.fregOut] = false;
+        fprIsSingle |= COMMON_BIT(op.fregOut);
+        fprIsDuplicated &= ~COMMON_BIT(op.fregOut);
       }
       else
       {
-        fprIsSingle[op.fregOut] = false;
-        fprIsDuplicated[op.fregOut] = false;
+        fprIsSingle &= ~COMMON_BIT(op.fregOut);
+        fprIsDuplicated &= ~COMMON_BIT(op.fregOut);
       }
 
       if (op.opinfo->flags & FL_SET_FP_MODE)
@@ -902,13 +904,14 @@ u32 PPCAnalyzer::Analyze(u32 address, CodeBlock* block, CodeOp* buffer,
         // Careful: changing the float mode in a block breaks the store-safe optimization,
         // since a previous float op might have had FTZ off while the later store has FTZ on.
         // So, discard all information we have.
-        fprIsStoreSafe = BitSet32(0);
+        fprIsStoreSafe = 0;
       }
       else if (bitexact_inputs)
       {
         // If the instruction copies bits between registers (without flushing denormals to zero
         // or turning SNaN into QNaN), the output is store-safe if the inputs are.
-        fprIsStoreSafe[op.fregOut] = (fprIsStoreSafe & bitexact_inputs) == bitexact_inputs;
+        fprIsStoreSafe = common_with_bit(fprIsStoreSafe, op.fregOut,
+                                         (fprIsStoreSafe & bitexact_inputs) == bitexact_inputs);
       }
       else
       {
@@ -919,9 +922,10 @@ u32 PPCAnalyzer::Analyze(u32 address, CodeBlock* block, CodeOp* buffer,
         // TODO: if we go directly from a load to a float instruction, and the value isn't used
         // for anything else, we can use fast single -> double conversion after the load.
 
-        fprIsStoreSafe[op.fregOut] = op.opinfo->type == OpType::SingleFP ||
-                                     op.opinfo->type == OpType::PS ||
-                                     (op.opinfo->flags & FL_ROUND_SINGLE);
+        fprIsStoreSafe =
+            common_with_bit(fprIsStoreSafe, op.fregOut,
+                            op.opinfo->type == OpType::SingleFP || op.opinfo->type == OpType::PS ||
+                                (op.opinfo->flags & FL_ROUND_SINGLE));
       }
     }
     op.fprIsStoreSafeAfterInst = fprIsStoreSafe;
@@ -929,14 +933,14 @@ u32 PPCAnalyzer::Analyze(u32 address, CodeBlock* block, CodeOp* buffer,
     if (op.opinfo->type == OpType::StorePS || op.opinfo->type == OpType::LoadPS)
     {
       const int gqr = op.inst.OPCD == 4 ? op.inst.Ix : op.inst.I;
-      gqrUsed[gqr] = true;
+      gqrUsed |= COMMON_BIT(gqr);
     }
 
     if (IsMtspr(op.inst))
     {
       const int gqr = GetSPRIndex(op.inst) - SPR_GQR0;
       if (gqr >= 0 && gqr <= 7)
-        gqrModified[gqr] = true;
+        gqrModified |= COMMON_BIT(gqr);
     }
   }
   block->m_gqr_used = gqrUsed;

@@ -20,6 +20,7 @@
 #include "Common/Logging/LogC.h"
 #include "Common/RFile.h"
 #include "Common/TimeUtil.h"
+#include "Common/Timer.h"
 
 #define FATFS_SECTOR_SIZE      512u
 #define FATFS_MAX_CLUSTER_SIZE (64u * FATFS_SECTOR_SIZE)
@@ -129,7 +130,8 @@ static int fatfs_sd_card_ioctl(void *user, uint8_t pdrv, uint8_t cmd, void *buff
 
 static uint32_t fatfs_system_time(void)
 {
-   const time_t now = time(NULL);
+   /* the boot's date */
+   const time_t now = (time_t)common_date_utc();
    struct tm tm;
    uint32_t fattime = 0;
 

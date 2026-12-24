@@ -13,7 +13,6 @@
 
 #include <memory>
 
-#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/Swap.h"
 #include "Core/DSP/DSPAccelerator.h"
@@ -73,7 +72,7 @@ public:
   void Initialize() override;
   void HandleMail(u32 mail) override;
   void Update() override;
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
 protected:
   // CPU sends 0xBABE0000 | cmdlist_size to the DSP
@@ -166,7 +165,7 @@ protected:
                      u32 auxb_r_dl);
 
   // Handle save states for main AX.
-  void DoAXState(PointerWrap& p);
+  void DoAXState(struct pointer_wrap* p);
 
 private:
   void ReadPB(memory_manager_t& memory, u32 addr, AXPB& pb);

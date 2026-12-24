@@ -7,9 +7,9 @@
 
 #include <vector>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/GBACore.h"
@@ -27,7 +27,7 @@ static s64 GetSyncInterval(const system_timers_t* timers)
   return st_ticks_per_second(timers) / 1000;
 }
 
-CSIDevice_GBAEmu::CSIDevice_GBAEmu(Core::System& system, SIDevices device, int device_number)
+CSIDevice_GBAEmu::CSIDevice_GBAEmu(Core::System& system, si_device_kind_t device, int device_number)
     : ISIDevice(system, SIDeviceClass::GBAEmu, device, device_number)
 {
   m_core = new HW::GBA::Core(system, m_device_number);
@@ -93,11 +93,11 @@ int CSIDevice_GBAEmu::RunBuffer(u8* buffer, int request_length)
       return -1;
 
 #ifdef _DEBUG
-    const Common::Log::LogLevel log_level =
+    const int log_level =
         (m_last_cmd == EBufferCommands::CMD_STATUS || m_last_cmd == EBufferCommands::CMD_RESET) ?
-            Common::Log::LogLevel::LERROR :
-            Common::Log::LogLevel::LWARNING;
-    GENERIC_LOG(Common::Log::LogType::SERIALINTERFACE, log_level,
+            COMMON_LOG_LERROR :
+            COMMON_LOG_LWARNING;
+    GENERIC_LOG(COMMON_LOG_SERIALINTERFACE, log_level,
                 "%d                              [< %02x%02x%02x%02x%02x] (%d)", m_device_number,
                 buffer[0], buffer[1], buffer[2], buffer[3], buffer[4],
                 static_cast<int>(response_length));
@@ -119,7 +119,7 @@ int CSIDevice_GBAEmu::TransferInterval()
 
 DataResponse CSIDevice_GBAEmu::GetData(u32& hi, u32& low)
 {
-  GCPadStatus pad_status = Pad::GetGBAStatus(m_device_number);
+  GCPadStatus pad_status = pad_get_gba_status(m_device_number);
 
   static const PadButton buttons_map[10] = {
       PadButton::PAD_BUTTON_A,      // A
@@ -149,12 +149,12 @@ void CSIDevice_GBAEmu::SendCommand(u32 command, u8 poll)
 {
 }
 
-void CSIDevice_GBAEmu::DoState(PointerWrap& p)
+void CSIDevice_GBAEmu::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_next_action);
-  p.Do(m_last_cmd);
-  p.Do(m_timestamp_sent);
-  p.Do(m_keys);
+  POINTER_WRAP_DO(p, m_next_action);
+  POINTER_WRAP_DO(p, m_last_cmd);
+  POINTER_WRAP_DO(p, m_timestamp_sent);
+  POINTER_WRAP_DO(p, m_keys);
   m_core->DoState(p);
 }
 

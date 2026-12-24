@@ -1,30 +1,33 @@
-// Copyright 2019 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2019 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef INPUTCOMMON_DYNAMIC_INPUT_TEXTURE_MANAGER_H
+#define INPUTCOMMON_DYNAMIC_INPUT_TEXTURE_MANAGER_H
 
-#include "Common/IniData.h"
+#include <stddef.h>
 
-#include <string>
-#include <vector>
+#include <retro_common_api.h>
 
-namespace InputCommon
+#include "InputCommon/DynamicInputTextures/DITConfiguration.h"
+
+RETRO_BEGIN_DECLS
+
+struct ini_data;
+
+/* The running game's dynamic input texture packs; all zeroes is none */
+typedef struct dit_manager
 {
-namespace DynamicInputTextures
-{
-class Configuration;
-}
-class DynamicInputTextureManager
-{
-public:
-  DynamicInputTextureManager();
-  ~DynamicInputTextureManager();
-  void Load();
-  void GenerateTextures(const ini_data* file,
-                        const std::vector<std::string>& controller_names);
+   dit_configuration_t *configs;
+   size_t count;
+} dit_manager_t;
 
-private:
-  std::vector<DynamicInputTextures::Configuration> m_configuration;
-  std::string m_config_type;
-};
-}  // namespace InputCommon
+/* Reads the packs for the running game, dropping those read before */
+void dit_manager_load(dit_manager_t *manager);
+void dit_manager_free(dit_manager_t *manager);
+/* Writes the textures the controllers' mapping in file makes into the hires textures folder */
+void dit_manager_generate(const dit_manager_t *manager, const struct ini_data *file,
+                          const char *const *controller_names, size_t controller_count);
+
+RETRO_END_DECLS
+
+#endif

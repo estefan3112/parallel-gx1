@@ -59,11 +59,19 @@ void Jit64AsmRoutineManager::Generate()
                  common_x64_imm64((u64)&ppc_state + 0x80));
 
   common_x64_mov(&m_code.emit, 64, PPCSTATE(stored_stack_pointer), common_x64_r(RSP));
+  common_x64_lea(&m_code.emit, 64, RSCRATCH,
+                 common_x64_mdisp(RSP, -static_cast<int>(JitBase::BLR_STACK_BUDGET)));
+  common_x64_mov(&m_code.emit, 64, PPCSTATE(blr_stack_limit), common_x64_r(RSCRATCH));
 
   // something that can't pass the BLR test
   common_x64_mov(&m_code.emit, 64, common_x64_mdisp(RSP, 8), common_x64_imm32((u32)-1));
 
+  // A slice ends here: drop the BLR optimization's frames where the guest left too many
   const u8* outerLoop = common_x64_get_code_ptr(&m_code.emit);
+  common_x64_cmp(&m_code.emit, 64, common_x64_r(RSP), PPCSTATE(blr_stack_limit));
+  x64_fixup_branch_t in_budget = common_x64_j_cc(&m_code.emit, CC_AE, X64_JUMP_SHORT);
+  ResetStack(&m_code.emit);
+  common_x64_set_jump_target(&m_code.emit, in_budget);
   common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
   common_x64_abi_call_function(&m_code.emit, (const void*)ct_global_advance);
   common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
@@ -202,9 +210,6 @@ void Jit64AsmRoutineManager::Generate()
   }
 
   // We reset the stack because Jit might clear the code cache.
-  // Also if we are in the middle of disabling BLR optimization on windows
-  // we need to reset the stack before _resetstkoflw() is called in Jit
-  // otherwise we will generate a second stack overflow exception during DoJit()
   ResetStack(&m_code.emit);
 
   common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
@@ -217,7 +222,9 @@ void Jit64AsmRoutineManager::Generate()
   // If jitting triggered an ISI exception, MSR.DR may have changed
   common_x64_mov(&m_code.emit, 64, common_x64_r(RMEM), PPCSTATE(mem_ptr));
 
-  common_x64_jmp(&m_code.emit, dispatcher_no_check, false);
+  // A block that was interpreted instead took its time from the downcount
+  common_x64_cmp(&m_code.emit, 32, PPCSTATE(downcount), common_x64_imm32(0));
+  common_x64_jmp(&m_code.emit, dispatcher, false);
 
   common_x64_set_jump_target(&m_code.emit, bail);
   do_timing = common_x64_get_code_ptr(&m_code.emit);

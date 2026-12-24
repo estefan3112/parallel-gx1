@@ -38,8 +38,8 @@ CPState::CPState(const u32* memory) : CPState()
 
   for (u32 i = 0; i < CP_NUM_ARRAYS; i++)
   {
-    array_bases[static_cast<CPArray>(i)] = memory[ARRAY_BASE + i];
-    array_strides[static_cast<CPArray>(i)] = memory[ARRAY_STRIDE + i];
+    array_bases[i] = memory[ARRAY_BASE + i];
+    array_strides[i] = memory[ARRAY_STRIDE + i];
   }
 }
 
@@ -132,12 +132,12 @@ void CPState::LoadCPReg(u8 sub_cmd, u32 value)
 
   // Pointers to vertex arrays in GC RAM
   case ARRAY_BASE:
-    array_bases[static_cast<CPArray>(sub_cmd & CP_ARRAY_MASK)] =
+    array_bases[sub_cmd & CP_ARRAY_MASK] =
         value & cp_physical_address_mask(Core::System::GetInstance().IsWii());
     break;
 
   case ARRAY_STRIDE:
-    array_strides[static_cast<CPArray>(sub_cmd & CP_ARRAY_MASK)] = value & 0xFF;
+    array_strides[sub_cmd & CP_ARRAY_MASK] = value & 0xFF;
     break;
 
   default:

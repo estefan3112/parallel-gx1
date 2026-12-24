@@ -7,6 +7,8 @@
 #include <cinttypes>
 
 #include <bit>
+#include <cstdlib>
+#include <cstring>
 #include <random>
 #include <string>
 
@@ -17,18 +19,20 @@
 #include "Common/CommonTypes.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
+#include "Common/MsgHandler.h"
 #include "Common/RFile.h"
-#include "Common/ScopeGuard.h"
 #include "Common/StringUtil.h"
+#include "Common/Swap.h"
 
 #include "Core/Config/MainSettings.h"
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
 #include "Core/HLE/HLE.h"
+#include "Core/HW/DVD/AMMediaboardC.h"
 #include "Core/HW/EXI/EXI_DeviceBaseboard.h"
 #include "Core/HW/Memmap.h"
-#include "Core/IOS/Network/Socket.h"
+#include "Core/IOS/Network/HostSockets.h"
 #include "Core/System.h"
 
 #include "DiscIO/CachedBlob.h"
@@ -38,7 +42,6 @@
 
 #include <unistd.h>
 
-#include "Common/UnixUtil.h"
 
 static constexpr auto* closesocket = close;
 static auto ioctlsocket(auto... args)
@@ -114,14 +117,14 @@ struct GuestFdSet
   {
     const auto index = std::size_t(s);
     assert(index < BIT_COUNT);
-    return Common::ExtractBit(bits[index / CHAR_BIT], index % CHAR_BIT) != 0;
+    return (bits[index / CHAR_BIT] & (1u << (index % CHAR_BIT))) != 0;
   }
 
-  constexpr void SetFd(GuestSocket s, bool value = true)
+  void SetFd(GuestSocket s, bool value = true)
   {
     const auto index = std::size_t(s);
     assert(index < BIT_COUNT);
-    Common::SetBit(bits[index / CHAR_BIT], index % CHAR_BIT, value);
+    common_set_bit(&bits[index / CHAR_BIT], index % CHAR_BIT, value);
   }
 };
 static_assert(sizeof(GuestFdSet) == 32);
@@ -454,7 +457,7 @@ static void TestHwPhase2Callback(Core::System& system, u64 userdata, s64 cycles_
             "GC-AM: TestHardware phase 2 (%s): sending result response "
             "(testStatus=2, checkProgress=100)",
             is_exec2 ? "Execute2" : "Execute1");
-  ExpansionInterface::GenerateInterrupt(is_exec2 ? 0x10 : 0x04);
+  exi_baseboard_raise_interrupt(&Core::System::GetInstance(), is_exec2 ? 0x10 : 0x04);
 }
 
 void Init()
@@ -490,13 +493,15 @@ void Init()
   s_gcam_key_b = 0;
   s_gcam_key_c = 0;
 
+  char game_id[CORE_GAME_ID_SIZE];
+  core_config_game_id(game_id, sizeof(game_id));
   const std::string base_path = common_file_user_path(D_TRIUSER_IDX);
 
   OpenOrCreateFile(&s_netcfg, base_path + "trinetcfg.bin");
   OpenOrCreateFile(&s_netctrl, base_path + "trinetctrl.bin");
   OpenOrCreateFile(&s_extra, base_path + "triextra.bin");
-  OpenOrCreateFile(&s_dimm, base_path + "tridimm_" + SConfig::GetInstance().GetGameID() + ".bin");
-  OpenOrCreateFile(&s_backup, base_path + "backup_" + SConfig::GetInstance().GetGameID() + ".bin");
+  OpenOrCreateFile(&s_dimm, base_path + "tridimm_" + game_id + ".bin");
+  OpenOrCreateFile(&s_backup, base_path + "backup_" + game_id + ".bin");
 
   if (!s_netcfg)
     PanicAlert("Failed to open/create: %s", (base_path + "trinetcfg.bin").c_str());
@@ -546,7 +551,12 @@ static int PlatformPoll(WSAPOLLFD* pfds, std::size_t count, s64 timeout_ms)
 #if defined(_WIN32)
   return WSAPoll(pfds, ULONG(count), INT(timeout));
 #else
-  return UnixUtil::RetryOnEINTR(poll, pfds, count, timeout);
+  /* again where a signal broke it off */
+  int result;
+  do
+    result = poll(pfds, count, timeout);
+  while (result < 0 && errno == EINTR);
+  return result;
 #endif
 }
 
@@ -587,7 +597,8 @@ common_ipv4_port_t IPRedirection::Apply(common_ipv4_port_t subject) const
           ((common_ipv4_port_ip_value(&subject) - common_ipv4_port_ip_value(&original.first)) %
            ip_count));
 
-  subject.ip_address = std::bit_cast<common_ip_address_t>(Common::BigEndianValue{result_ip});
+  const u32 result_ip_be = common_swap32(result_ip);
+  std::memcpy(&subject.ip_address, &result_ip_be, sizeof(subject.ip_address));
 
   const auto replacement_first_port_u16 = common_ipv4_port_value(&replacement.first);
   const auto port_count =
@@ -601,7 +612,7 @@ common_ipv4_port_t IPRedirection::Apply(common_ipv4_port_t subject) const
         u16(replacement_first_port_u16 +
             ((common_ipv4_port_value(&subject) - common_ipv4_port_value(&original.first)) %
              port_count));
-    subject.port = std::bit_cast<u16>(Common::BigEndianValue{result_port_u16});
+    subject.port = common_swap16(result_port_u16);
   }
 
   return subject;
@@ -623,7 +634,7 @@ IPRedirections GetIPRedirections()
 {
   IPRedirections result;
 
-  const auto ip_redirections_str = Config::Get(Config::MAIN_TRIFORCE_IP_REDIRECTIONS);
+  char* const ip_redirections_str = config_get_string(&MAIN_TRIFORCE_IP_REDIRECTIONS);
   const std::string_view redirections{ip_redirections_str};
   size_t start = 0;
   while (start <= redirections.size())
@@ -650,6 +661,7 @@ IPRedirections GetIPRedirections()
                 static_cast<int>(ip_pair_str.size()), ip_pair_str.data());
     }
   }
+  std::free(ip_redirections_str);
 
   return result;
 }
@@ -690,7 +702,7 @@ static bool ReverseAdjustIPv4PortFromConfig(common_ipv4_port_t subject,
 static bool BindEphemeralPort(SOCKET host_socket, common_ip_address_t ip_address,
                               u16 first_port_value, u16 last_port_value, u32 attempt_count)
 {
-  std::mt19937 rng{static_cast<u32>(Clock::now())};
+  std::mt19937 rng{static_cast<u32>(core_clock_now())};
   std::uniform_int_distribution<u16> port_distribution{first_port_value, last_port_value};
 
   sockaddr_in addr = {
@@ -718,81 +730,17 @@ static bool BindEphemeralPort(SOCKET host_socket, common_ip_address_t ip_address
   return false;
 }
 
-static s32 NetDIMMConnect(GuestSocket guest_socket, const GuestSocketAddress& guest_addr)
+// Connects a non-blocking socket, waiting for it up to the guest's timeout.
+static s32 NetDIMMConnectNonBlocking(SOCKET host_socket, GuestSocket guest_socket,
+                                     const sockaddr_in& addr)
 {
-  INFO_LOG(AMMEDIABOARD, "NetDIMMConnect: %s:%u",
-           common_ip_address_to_string(guest_addr.ip_address).str,
-           (unsigned)ntohs(guest_addr.port));
-
-  sockaddr_in addr{
-      .sin_family = guest_addr.ip_family,
-  };
-
-  // Adjust destination IP and port.
-  common_ipv4_port_t adjusted_ipv4port;
-  if (AdjustIPv4PortFromConfig({guest_addr.ip_address, guest_addr.port}, &adjusted_ipv4port))
-  {
-    addr.sin_addr = std::bit_cast<in_addr>(adjusted_ipv4port.ip_address);
-    addr.sin_port = adjusted_ipv4port.port;
-
-    INFO_LOG(AMMEDIABOARD, "NetDIMMConnect: Redirecting to: %s:%u",
-             common_ip_address_to_string(adjusted_ipv4port.ip_address).str,
-             (unsigned)ntohs(adjusted_ipv4port.port));
-  }
-  else
-  {
-    addr.sin_addr = std::bit_cast<in_addr>(guest_addr.ip_address);
-    addr.sin_port = guest_addr.port;
-  }
-
-  const auto host_socket = GetHostSocket(guest_socket);
-
-  // See if we have a redirection for the game modified IP.
-  // If so, adjust the source IP by binding the socket.
-  common_ipv4_port_t adjusted_source_ipv4port;
-  if (AdjustIPv4PortFromConfig({s_game_modified_ip_address, 0}, &adjusted_source_ipv4port))
-  {
-    // FYI: We don't handle the situation if games bind outgoing TCP themselves.
-    // But I think that's unlikely.
-
-    const u16 first_port_value = common_ipv4_port_value(&adjusted_source_ipv4port);
-
-    // If port zero is included then we don't care about the port number.
-    const bool use_any_port = first_port_value == 0;
-    const u32 attempt_count = use_any_port ? 1 : 10;
-
-    // TODO: Handle the range properly. AdjustIPv4PortFromConfig should return a port range.
-    // This magic 999 is here just to match our default config..
-    const u16 last_port_value = use_any_port ? 0 : first_port_value + 999;
-
-    const auto bind_result = BindEphemeralPort(host_socket, adjusted_source_ipv4port.ip_address,
-                                               first_port_value, last_port_value, attempt_count);
-
-    if (!bind_result)
-    {
-      s_last_error = SOCKET_ERROR;
-      return SOCKET_ERROR;
-    }
-  }
-
-  // Set socket to non-blocking
-  {
-    u_long val = 1;
-    ioctlsocket(host_socket, FIONBIO, &val);
-  }
-  // Restore blocking mode
-  Common::ScopeGuard guard{[&] {
-    u_long val = 0;
-    ioctlsocket(host_socket, FIONBIO, &val);
-  }};
-
   const int connect_result =
       connect(host_socket, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr));
   const int err = WSAGetLastError();
 
   INFO_LOG(AMMEDIABOARD_NET, "NetDIMMConnect: connect( %lld(%u), (%u,%s:%u) ):%d (%d)",
            static_cast<long long>(host_socket), u32(guest_socket), (unsigned)addr.sin_family,
-           inet_ntoa(addr.sin_addr), (unsigned)Common::swap16(addr.sin_port), connect_result, err);
+           inet_ntoa(addr.sin_addr), (unsigned)common_swap16(addr.sin_port), connect_result, err);
 
   if (connect_result == 0) [[unlikely]]
   {
@@ -857,6 +805,72 @@ static s32 NetDIMMConnect(GuestSocket guest_socket, const GuestSocketAddress& gu
             common_net_decode_error(so_error));
   s_last_error = SOCKET_ERROR;
   return SOCKET_ERROR;
+}
+
+static s32 NetDIMMConnect(GuestSocket guest_socket, const GuestSocketAddress& guest_addr)
+{
+  INFO_LOG(AMMEDIABOARD, "NetDIMMConnect: %s:%u",
+           common_ip_address_to_string(guest_addr.ip_address).str,
+           (unsigned)ntohs(guest_addr.port));
+
+  sockaddr_in addr{
+      .sin_family = guest_addr.ip_family,
+  };
+
+  // Adjust destination IP and port.
+  common_ipv4_port_t adjusted_ipv4port;
+  if (AdjustIPv4PortFromConfig({guest_addr.ip_address, guest_addr.port}, &adjusted_ipv4port))
+  {
+    addr.sin_addr = std::bit_cast<in_addr>(adjusted_ipv4port.ip_address);
+    addr.sin_port = adjusted_ipv4port.port;
+
+    INFO_LOG(AMMEDIABOARD, "NetDIMMConnect: Redirecting to: %s:%u",
+             common_ip_address_to_string(adjusted_ipv4port.ip_address).str,
+             (unsigned)ntohs(adjusted_ipv4port.port));
+  }
+  else
+  {
+    addr.sin_addr = std::bit_cast<in_addr>(guest_addr.ip_address);
+    addr.sin_port = guest_addr.port;
+  }
+
+  const auto host_socket = GetHostSocket(guest_socket);
+
+  // See if we have a redirection for the game modified IP.
+  // If so, adjust the source IP by binding the socket.
+  common_ipv4_port_t adjusted_source_ipv4port;
+  if (AdjustIPv4PortFromConfig({s_game_modified_ip_address, 0}, &adjusted_source_ipv4port))
+  {
+    // FYI: We don't handle the situation if games bind outgoing TCP themselves.
+    // But I think that's unlikely.
+
+    const u16 first_port_value = common_ipv4_port_value(&adjusted_source_ipv4port);
+
+    // If port zero is included then we don't care about the port number.
+    const bool use_any_port = first_port_value == 0;
+    const u32 attempt_count = use_any_port ? 1 : 10;
+
+    // TODO: Handle the range properly. AdjustIPv4PortFromConfig should return a port range.
+    // This magic 999 is here just to match our default config..
+    const u16 last_port_value = use_any_port ? 0 : first_port_value + 999;
+
+    const auto bind_result = BindEphemeralPort(host_socket, adjusted_source_ipv4port.ip_address,
+                                               first_port_value, last_port_value, attempt_count);
+
+    if (!bind_result)
+    {
+      s_last_error = SOCKET_ERROR;
+      return SOCKET_ERROR;
+    }
+  }
+
+  // The connect waits in non-blocking mode, then the socket goes back to blocking.
+  u_long val = 1;
+  ioctlsocket(host_socket, FIONBIO, &val);
+  const s32 result = NetDIMMConnectNonBlocking(host_socket, guest_socket, addr);
+  val = 0;
+  ioctlsocket(host_socket, FIONBIO, &val);
+  return result;
 }
 
 static GuestSocket NetDIMMAccept(GuestSocket guest_socket, u8* guest_addr_ptr,
@@ -939,7 +953,7 @@ static GuestSocket NetDIMMAccept(GuestSocket guest_socket, u8* guest_addr_ptr,
                (unsigned)ntohs(guest_addr.port));
   }
 
-  const u32 guest_addrlen = Common::BitCastPtr<u32>(guest_addrlen_ptr);
+  const u32 guest_addrlen = retro_unaligned32(guest_addrlen_ptr);
   const u32 write_size =
       guest_addrlen < sizeof(guest_addr) ? guest_addrlen : u32(sizeof(guest_addr));
 
@@ -1001,7 +1015,7 @@ static u32 NetDIMMBind(GuestSocket guest_socket, const GuestSocketAddress& guest
   INFO_LOG(AMMEDIABOARD_NET, "NetDIMMBind: bind( %lld(%u), (%u,%s:%u) ):%d",
            static_cast<long long>(host_socket), u32(guest_socket), (unsigned)addr.sin_family,
            common_ip_address_to_string(adjusted_ipv4port.ip_address).str,
-           (unsigned)Common::swap16(adjusted_ipv4port.port), bind_result);
+           (unsigned)common_swap16(adjusted_ipv4port.port), bind_result);
 
   if (bind_result < 0)
   {
@@ -1169,7 +1183,7 @@ static void AMMBCommandAccept(u32 parameter_offset)
   if (addrlen_size >= sizeof(u32))
   {
     addrlen_ptr = addrlen_view;
-    const u32 addrlen = Common::BitCastPtr<u32>(addrlen_ptr);
+    const u32 addrlen = retro_unaligned32(addrlen_ptr);
 
     std::size_t addr_size;
     u8* const addr_view = GetMediaboardPointer(addr_off, &addr_size);
@@ -1667,7 +1681,7 @@ u32 ExecuteCommand(u32* dicmd_buf, u32* diimm_buf, u32 address, u32 length)
 
     if (offset == DIMMCommandExecute2)
     {
-      const AMMBCommand ammb_command = Common::BitCastPtr<AMMBCommand>(s_media_buffer + 0x202);
+      const AMMBCommand ammb_command = AMMBCommand(retro_unaligned16(s_media_buffer + 0x202));
 
       DEBUG_LOG(AMMEDIABOARD, "GC-AM: Execute command: (2)%04X",
                 (unsigned)(static_cast<u16>(ammb_command)));
@@ -1904,7 +1918,7 @@ u32 ExecuteCommand(u32* dicmd_buf, u32* diimm_buf, u32 address, u32 length)
 
       mem_memset(&memory, address, 0, length);
 
-      ExpansionInterface::GenerateInterrupt(0x10);
+      exi_baseboard_raise_interrupt(&Core::System::GetInstance(), 0x10);
       return 0;
     }
 
@@ -2027,7 +2041,7 @@ u32 ExecuteCommand(u32* dicmd_buf, u32* diimm_buf, u32 address, u32 length)
     {
       if (mem_read_u8(&memory, address) == 1)
       {
-        const AMMBCommand ammb_command = Common::BitCastPtr<AMMBCommand>(s_media_buffer + 0x22);
+        const AMMBCommand ammb_command = AMMBCommand(retro_unaligned16(s_media_buffer + 0x22));
 
         DEBUG_LOG(AMMEDIABOARD, "GC-AM: Execute command: (1):%04X",
                   (unsigned)(static_cast<u16>(ammb_command)));
@@ -2126,7 +2140,7 @@ u32 ExecuteCommand(u32* dicmd_buf, u32* diimm_buf, u32 address, u32 length)
         // Save Execute1 response before it gets clobbered by Execute2 operations
         memcpy(s_exec1_last_response, s_media_buffer_32, sizeof(s_exec1_last_response));
 
-        ExpansionInterface::GenerateInterrupt(0x04);
+        exi_baseboard_raise_interrupt(&Core::System::GetInstance(), 0x04);
         return 0;
       }
     }
@@ -2274,7 +2288,7 @@ u32 ExecuteCommand(u32* dicmd_buf, u32* diimm_buf, u32 address, u32 length)
         const auto addrb = std::bit_cast<common_ip_address_t>(s_media_buffer_32[13]);
 
         const u16 size = s_media_buffer[0x24] | s_media_buffer[0x25] << 8;
-        const u16 port = Common::swap16(s_media_buffer[0x27] | s_media_buffer[0x26] << 8);
+        const u16 port = common_swap16(s_media_buffer[0x27] | s_media_buffer[0x26] << 8);
         const u16 unknown = s_media_buffer[0x2D] | s_media_buffer[0x2C] << 8;
 
         NOTICE_LOG(AMMEDIABOARD_NET, "GC-AM: SetupLink:");
@@ -2288,9 +2302,9 @@ u32 ExecuteCommand(u32* dicmd_buf, u32* diimm_buf, u32 address, u32 length)
         NOTICE_LOG(AMMEDIABOARD_NET, "GC-AM:   IP:  (%s)",
                    common_ip_address_to_string(addrb).str);  // Target IP
         NOTICE_LOG(AMMEDIABOARD_NET, "GC-AM:        (%08x)",
-                   Common::swap32(s_media_buffer_32[14]));  // some RAM address
+                   common_swap32(s_media_buffer_32[14]));  // some RAM address
         NOTICE_LOG(AMMEDIABOARD_NET, "GC-AM:        (%08x)",
-                   Common::swap32(s_media_buffer_32[15]));  // some RAM address
+                   common_swap32(s_media_buffer_32[15]));  // some RAM address
 
         s_media_buffer_32[1] = 0;
       }
@@ -2330,7 +2344,7 @@ u32 ExecuteCommand(u32* dicmd_buf, u32* diimm_buf, u32 address, u32 length)
       case AMMBCommand::Unknown_608:
       {
         const u32 ip = s_media_buffer_32[10];
-        const u16 port = Common::swap16(s_media_buffer[6] | s_media_buffer[7] << 8);
+        const u16 port = common_swap16(s_media_buffer[6] | s_media_buffer[7] << 8);
         const u16 flag = s_media_buffer[10] | s_media_buffer[11] << 8;
 
         NOTICE_LOG(AMMEDIABOARD_NET, "GC-AM: 0x608( %u %u %u )", ip, (unsigned)port,
@@ -2371,9 +2385,10 @@ u32 ExecuteCommand(u32* dicmd_buf, u32* diimm_buf, u32 address, u32 length)
 u32 GetGameType()
 {
   u16 triforce_id = 0;
-  const std::string& game_id = SConfig::GetInstance().GetGameID();
+  char game_id[CORE_GAME_ID_SIZE];
+  core_config_game_id(game_id, sizeof(game_id));
 
-  if (game_id.length() == 6)
+  if (std::strlen(game_id) == 6)
   {
     triforce_id = game_id[1] << 8 | game_id[2];
   }
@@ -2428,30 +2443,30 @@ void Shutdown()
   CloseAllSockets();
 }
 
-void DoState(PointerWrap& p)
+void DoState(pointer_wrap_t* p)
 {
-  p.Do(s_firmware_map);
-  p.Do(s_test_menu);
-  p.Do(s_timeouts);
-  p.Do(s_last_error);
-  p.Do(s_gcam_key_a);
-  p.Do(s_gcam_key_b);
-  p.Do(s_gcam_key_c);
-  p.Do(s_firmware);
-  p.Do(s_media_buffer_32);
-  p.Do(s_exec1_last_response);
-  p.Do(s_exec2_last_response);
-  p.Do(s_network_command_buffer);
-  p.Do(s_network_buffer);
-  p.Do(s_allnet_buffer);
-  p.Do(s_allnet_settings);
-  p.Do(s_next_valid_fd);
+  pointer_wrap_do_bool(p, &s_firmware_map);
+  pointer_wrap_do_bool(p, &s_test_menu);
+  POINTER_WRAP_DO(p, s_timeouts);
+  POINTER_WRAP_DO(p, s_last_error);
+  POINTER_WRAP_DO(p, s_gcam_key_a);
+  POINTER_WRAP_DO(p, s_gcam_key_b);
+  POINTER_WRAP_DO(p, s_gcam_key_c);
+  POINTER_WRAP_DO(p, s_firmware);
+  POINTER_WRAP_DO(p, s_media_buffer_32);
+  POINTER_WRAP_DO(p, s_exec1_last_response);
+  POINTER_WRAP_DO(p, s_exec2_last_response);
+  POINTER_WRAP_DO(p, s_network_command_buffer);
+  POINTER_WRAP_DO(p, s_network_buffer);
+  POINTER_WRAP_DO(p, s_allnet_buffer);
+  POINTER_WRAP_DO(p, s_allnet_settings);
+  POINTER_WRAP_DO(p, s_next_valid_fd);
 
-  p.Do(s_game_modified_ip_address);
-  p.Do(s_netconfig_read_pending);
+  POINTER_WRAP_DO(p, s_game_modified_ip_address);
+  pointer_wrap_do_bool(p, &s_netconfig_read_pending);
 
-  p.Do(s_board_status);
-  p.Do(s_load_progress);
+  POINTER_WRAP_DO(p, s_board_status);
+  POINTER_WRAP_DO(p, s_load_progress);
 
   // TODO: Handle the files better.
   // Data corruption is probably currently possible.
@@ -2467,7 +2482,7 @@ void DoState(PointerWrap& p)
   // We should probably re-bind sockets and handle UDP sockets.
 
   GuestFdSet created_sockets{};
-  if (p.IsWriteMode() || p.IsVerifyMode())
+  if (p->mode == POINTER_WRAP_WRITE || p->mode == POINTER_WRAP_VERIFY)
   {
     for (u32 i = FIRST_VALID_FD; i < SOCKET_FD_MAX; ++i)
     {
@@ -2476,9 +2491,9 @@ void DoState(PointerWrap& p)
     }
   }
 
-  p.Do(created_sockets);
+  POINTER_WRAP_DO(p, created_sockets);
 
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
   {
     CloseAllSockets();
 
@@ -2493,3 +2508,9 @@ void DoState(PointerWrap& p)
 }
 
 }  // namespace AMMediaboard
+
+bool am_mediaboard_game_wants_newer_firmware(void)
+{
+  const u32 game_type = AMMediaboard::GetGameType();
+  return game_type == AMMediaboard::VirtuaStriker4 || game_type == AMMediaboard::GekitouProYakyuu;
+}

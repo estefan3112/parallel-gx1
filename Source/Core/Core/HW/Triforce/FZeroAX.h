@@ -19,7 +19,7 @@ public:
 
   s8 GetServoPosition() const { return m_servo_position; }
 
-  void DoState(PointerWrap&) override;
+  void DoState(struct pointer_wrap*) override;
 
 private:
   static constexpr std::size_t REQUEST_SIZE = 4;
@@ -55,7 +55,7 @@ class FZeroAXDeluxe_IOAdapter final : public IOAdapter
 public:
   void Update() override;
 
-  void DoState(PointerWrap&) override;
+  void DoState(struct pointer_wrap*) override;
 
 private:
   u32 m_delay = 0;

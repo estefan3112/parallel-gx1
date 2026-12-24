@@ -30,6 +30,7 @@
 #include "Core/PowerPC/MMU.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 #include "DolphinLibretro/Common/PatchManager.h"
 
 void ApplyMemoryPatch(u8* value, size_t size, const u32 address, bool store_existing_value)
@@ -57,14 +58,15 @@ void ApplyMemoryPatch(u8* value, size_t size, const u32 address, bool store_exis
     if (((address + offset) % 4) == 3)
     {
       if (should_invalidate_cache)
-        ppc_schedule_invalidate_cache_thread_safe(power_pc, Common::AlignDown(address + offset, 4));
+        ppc_schedule_invalidate_cache_thread_safe(power_pc,
+                                                  common_align_down_u32(address + offset, 4));
       should_invalidate_cache = false;
     }
   }
   if (should_invalidate_cache)
   {
     ppc_schedule_invalidate_cache_thread_safe(
-        power_pc, Common::AlignDown(address + static_cast<u32>(size) - 1, 4));
+        power_pc, common_align_down_u32(address + static_cast<u32>(size) - 1, 4));
   }
 }
 
@@ -259,8 +261,8 @@ static void LoadPatchSection(const ini_data* ini)
     PatchKeep(&current);
   PatchFree(&current);
 
-  ReadEnabledAndDisabled(ini, "OnFrame", s_on_frame, s_num_on_frame, sizeof(Patch),
-                         offsetof(Patch, name), offsetof(Patch, enabled));
+  cheat_codes_read_enabled(ini, "OnFrame", s_on_frame, s_num_on_frame, sizeof(Patch),
+                           offsetof(Patch, name), offsetof(Patch, enabled));
 }
 
 /* Where a built-in patch keeps code of its own: below the executable, or the high memory a
@@ -325,7 +327,7 @@ static void LoadBuiltInPatches(const char* game_id)
 
 void LoadPatches()
 {
-  const auto& sconfig = SConfig::GetInstance();
+  char game_id[CORE_GAME_ID_SIZE];
   ini_data globalIni;
   ini_data localIni;
   u32 enabled_patch_count = 0;
@@ -333,11 +335,12 @@ void LoadPatches()
 
   ini_data_init(&globalIni);
   ini_data_init(&localIni);
-  sconfig.LoadDefaultGameIni(&globalIni);
-  sconfig.LoadLocalGameIni(&localIni);
+  core_config_load_default_ini(&globalIni);
+  core_config_load_user_ini(&localIni);
   LoadPatchSection(&globalIni);
   LoadPatchSection(&localIni);
-  LoadBuiltInPatches(sconfig.GetGameID().c_str());
+  core_config_game_id(game_id, sizeof(game_id));
+  LoadBuiltInPatches(game_id);
 
   {
     Gecko::GeckoCodeList gecko_codes = {};
@@ -437,7 +440,7 @@ static PatchView GetPatchView()
   if (system.GetPPCState().m_enable_dcache || !memory.ram || memory.ram_size < 4)
     return view;
   std::memcpy(&word, memory.ram, sizeof(word));
-  if (Common::swap32(word) != mmu_host_read_u32(0x80000000u))
+  if (common_swap32(word) != mmu_host_read_u32(0x80000000u))
     return view;
   view.ram = memory.ram;
   view.size = memory.ram_size;
@@ -458,7 +461,7 @@ static u32 ReadPatchWord(const PatchView* view, u32 address)
   if (!InPatchView(view, address))
     return mmu_host_read_u32(address);
   std::memcpy(&word, view->ram + (address & 0x3FFFFFFFu), sizeof(word));
-  return Common::swap32(word);
+  return common_swap32(word);
 }
 
 /* Whether a built-in patch's code below the executable is not the code in memory: a savestate
@@ -562,7 +565,7 @@ static bool IsStackValid()
 
 static void ApplyStartupPatches(Core::System& system)
 {
-  ASSERT(Core::IsCPUThread());
+  ASSERT(core_is_cpu_thread());
 
   const auto& ppc_state = system.GetPPCState();
   if (!ppc_state.msr.DR || !ppc_state.msr.IR)
@@ -599,7 +602,7 @@ bool ApplyFramePatches(Core::System& system)
 
   const auto& ppc_state = system.GetPPCState();
 
-  ASSERT(Core::IsCPUThread());
+  ASSERT(core_is_cpu_thread());
 
   // Because we're using the VI Interrupt to time this instead of patching the game with a
   // callback hook we can end up catching the game in an exception vector.

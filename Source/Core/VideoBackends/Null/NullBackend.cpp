@@ -11,10 +11,12 @@
 #include "Common/Common.h"
 
 #include "VideoBackends/Null/NullGfx.h"
-#include "VideoBackends/Null/NullVertexManager.h"
+#include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/BoundingBox.h"
 #include "VideoCommon/PerfQueryBase.h"
 
+#include "VideoCommon/VertexManagerBase.h"
+#include "VideoCommon/VideoBackendKind.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
 
@@ -65,8 +67,12 @@ void VideoBackend::InitBackendInfo()
 
 bool VideoBackend::Initialize(float backbuffer_scale)
 {
-  AbstractGfx* const gfx = new NullGfx();
-  VertexManagerBase* const vertex_manager = new VertexManager();
+  null_gfx_install();
+  g_video_backend_kind = VIDEO_BACKEND_NULL;
+  UpdateActiveConfig();
+
+  AbstractGfx* const gfx = new AbstractGfx();
+  VertexManagerBase* const vertex_manager = new VertexManagerBase();
   PerfQueryBase* const perf_query = new PerfQueryBase();
   BoundingBox* const bounding_box = new BoundingBox();
 
@@ -76,6 +82,7 @@ bool VideoBackend::Initialize(float backbuffer_scale)
 void VideoBackend::Shutdown()
 {
   ShutdownShared();
+  UpdateActiveConfig();
 }
 
 std::string VideoBackend::GetDisplayName() const

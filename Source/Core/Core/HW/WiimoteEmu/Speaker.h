@@ -3,10 +3,10 @@
 
 #pragma once
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
-#include "Core/HW/WiimoteEmu/I2CBus.h"
-#include "InputCommon/ControllerEmu/Setting/NumericSetting.h"
+#include "Common/PointerWrap.h"
+#include "Core/HW/WiimoteEmu/I2CSlave.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
 
 namespace WiimoteEmu
 {
@@ -27,7 +27,7 @@ public:
   static constexpr u8 SPEAKER_DATA_OFFSET = 0x00;
 
   void Reset();
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
   void SetSpeakerEnabled(bool enabled);
   void SetWiimoteIndex(u8 index) { m_wiimote_index = index; }

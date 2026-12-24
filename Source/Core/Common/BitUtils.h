@@ -1,249 +1,61 @@
-// Copyright 2017 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2017 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef COMMON_BITUTILS_H
+#define COMMON_BITUTILS_H
 
-#include <bit>
-#include <climits>
-#include <cstddef>
-#include <cstring>
-#include <initializer_list>
-#include <type_traits>
-#include <utility>
+#include <stdint.h>
 
-#include "Common/CommonTypes.h"
+#include <boolean.h>
+#include <retro_inline.h>
+#include <compat/intrinsics.h>
 
-namespace Common
+/* Bit n of a set of up to 32. The set bits, lowest first:
+ *    for (left = set; left != 0; left &= left - 1)
+ *       n = compat_ctz(left); */
+#define COMMON_BIT(n) (1u << (n))
+
+/* Whether mask is of the form 0b00...0011...11, all zeros and all ones
+ * included */
+static INLINE bool common_is_low_mask(uint32_t mask)
 {
-///
-/// Retrieves the size of a type in bits.
-///
-/// @tparam T Type to get the size of.
-///
-/// @return the size of the type in bits.
-///
-template <typename T>
-constexpr size_t BitSize() noexcept
-{
-  return sizeof(T) * CHAR_BIT;
+   return (mask & (mask + 1)) == 0;
 }
 
-///
-/// Extracts a bit from a value.
-///
-/// @param  src The value to extract a bit from.
-/// @param  bit The bit to extract.
-///
-/// @tparam T   The type of the value.
-///
-/// @return The extracted bit.
-///
-template <typename T>
-constexpr T ExtractBit(const T src, const size_t bit) noexcept
+static INLINE void common_set_bit(uint8_t *bits, unsigned bit, bool set)
 {
-  return (src >> bit) & static_cast<T>(1);
+   if (set)
+      *bits = (uint8_t)(*bits | (1u << bit));
+   else
+      *bits = (uint8_t)(*bits & ~(1u << bit));
 }
 
-///
-/// Extracts a bit from a value.
-///
-/// @param  src The value to extract a bit from.
-///
-/// @tparam bit The bit to extract.
-/// @tparam T   The type of the value.
-///
-/// @return The extracted bit.
-///
-template <size_t bit, typename T>
-constexpr T ExtractBit(const T src) noexcept
+/* The width bits of word from bit start up: for a loop that keeps a register's
+ * word at hand, where its bit-fields would each be read from memory */
+static INLINE uint32_t common_bits(uint32_t word, unsigned start, unsigned width)
 {
-  static_assert(bit < BitSize<T>(), "Specified bit must be within T's bit width.");
-
-  return ExtractBit(src, bit);
+   return (word >> start) & ((1u << width) - 1);
 }
 
-///
-/// Extracts a range of bits from a value.
-///
-/// @param  src    The value to extract the bits from.
-/// @param  begin  The beginning of the bit range. This is inclusive.
-/// @param  end    The ending of the bit range. This is inclusive.
-///
-/// @tparam T      The type of the value.
-/// @tparam Result The returned result type. This is the unsigned analog
-///                of a signed type if a signed type is passed as T.
-///
-/// @return The extracted bits.
-///
-template <typename T, typename Result = std::make_unsigned_t<T>>
-constexpr Result ExtractBits(const T src, const size_t begin, const size_t end) noexcept
+/* bits with bit n set or clear */
+static INLINE uint32_t common_with_bit(uint32_t bits, unsigned n, bool set)
 {
-  return static_cast<Result>(((static_cast<Result>(src) << ((BitSize<T>() - 1) - end)) >>
-                              (BitSize<T>() - end + begin - 1)));
+   return (bits & ~COMMON_BIT(n)) | ((uint32_t)(set ? 1 : 0) << n);
 }
 
-///
-/// Extracts a range of bits from a value.
-///
-/// @param  src    The value to extract the bits from.
-///
-/// @tparam begin  The beginning of the bit range. This is inclusive.
-/// @tparam end    The ending of the bit range. This is inclusive.
-/// @tparam T      The type of the value.
-/// @tparam Result The returned result type. This is the unsigned analog
-///                of a signed type if a signed type is passed as T.
-///
-/// @return The extracted bits.
-///
-template <size_t begin, size_t end, typename T, typename Result = std::make_unsigned_t<T>>
-constexpr Result ExtractBits(const T src) noexcept
+static INLINE unsigned common_popcount32(uint32_t bits)
 {
-  static_assert(begin < end, "Beginning bit must be less than the ending bit.");
-  static_assert(begin < BitSize<T>(), "Beginning bit is larger than T's bit width.");
-  static_assert(end < BitSize<T>(), "Ending bit is larger than T's bit width.");
-
-  return ExtractBits<T, Result>(src, begin, end);
+   bits = bits - ((bits >> 1) & 0x55555555u);
+   bits = (bits & 0x33333333u) + ((bits >> 2) & 0x33333333u);
+   bits = (bits + (bits >> 4)) & 0x0f0f0f0fu;
+   return (bits * 0x01010101u) >> 24;
 }
 
-///
-/// Verifies whether the supplied value is a valid bit mask of the form 0b00...0011...11.
-/// Both edge cases of all zeros and all ones are considered valid masks, too.
-///
-/// @param  mask The mask value to test for validity.
-///
-/// @tparam T    The type of the value.
-///
-/// @return A bool indicating whether the mask is valid.
-///
-template <typename T>
-constexpr bool IsValidLowMask(const T mask) noexcept
+/* An N-bit value made one of N + bits, the new low bits all its lowest:
+ * 0b101 to 0b10111. bits is 1 to 16. */
+static INLINE uint16_t common_expand_u16(uint16_t value, unsigned bits)
 {
-  static_assert(std::is_integral_v<T>, "Mask must be an integral type.");
-  static_assert(std::is_unsigned_v<T>, "Signed masks can introduce hard to find bugs.");
-
-  // Can be efficiently determined without looping or bit counting. It's the counterpart
-  // to https://graphics.stanford.edu/~seander/bithacks.html#DetermineIfPowerOf2
-  // and doesn't require special casing either edge case.
-  return (mask & (mask + 1)) == 0;
+   return (uint16_t)((value << bits) | ((value & 1) ? (1u << bits) - 1 : 0));
 }
 
-template <typename T, typename PtrType>
-class BitCastPtrType
-{
-public:
-  static_assert(std::is_trivially_copyable<PtrType>(),
-                "BitCastPtr source type must be trivially copyable.");
-  static_assert(std::is_trivially_copyable<T>(),
-                "BitCastPtr destination type must be trivially copyable.");
-  static_assert(!std::is_pointer<T>(), "BitCastPtr destination type must not be a pointer.");
-
-  explicit BitCastPtrType(PtrType* ptr) : m_ptr(ptr) {}
-
-  // Enable operator= only for pointers to non-const data
-  auto& operator=(const T& source) requires(!std::is_const_v<PtrType>)
-  {
-    std::memcpy(m_ptr, &source, sizeof(source));
-    return *this;
-  }
-
-  inline operator T() const
-  {
-    T result;
-    std::memcpy(static_cast<void*>(&result), m_ptr, sizeof(result));
-    return result;
-  }
-
-  inline auto operator[](std::size_t index) const
-  {
-    using S = std::conditional_t<std::is_const<PtrType>::value, const std::byte, std::byte>;
-    S* const target = reinterpret_cast<S*>(m_ptr) + index * sizeof(T);
-    return BitCastPtrType<T, S>{target};
-  }
-
-private:
-  PtrType* m_ptr;
-};
-
-// Provides an aliasing-safe alternative to reinterpret_cast'ing pointers to structs
-// Conversion constructor and operator= provided for a convenient syntax.
-// Usage:
-// MyStruct s = BitCastPtr<MyStruct>(some_ptr);
-// BitCastPtr<MyStruct>(some_ptr) = s;
-//
-// Array example:
-// BitCastPtr<MyStruct> unaligned_array(unaligned_ptr);
-// MyStruct s = unaligned_array[2];
-// unaligned_array[2] = s;
-template <typename T, typename PtrType>
-inline auto BitCastPtr(PtrType* ptr) noexcept -> BitCastPtrType<T, PtrType>
-{
-  return BitCastPtrType<T, PtrType>{ptr};
-}
-
-template <typename T>
-constexpr void SetBit(T& value, size_t bit_number, bool bit_value)
-{
-  static_assert(std::is_unsigned<T>(), "SetBit is only sane on unsigned types.");
-
-  if (bit_value)
-    value |= (T{1} << bit_number);
-  else
-    value &= ~(T{1} << bit_number);
-}
-
-template <size_t bit_number, typename T>
-constexpr void SetBit(T& value, bool bit_value)
-{
-  SetBit(value, bit_number, bit_value);
-}
-
-template <typename T>
-class FlagBit
-{
-public:
-  FlagBit(T* bits, std::type_identity_t<T> bit) : m_bits(*bits), m_bit(bit) {}
-  explicit operator bool() const { return (m_bits & m_bit) != 0; }
-  FlagBit& operator=(const bool rhs) requires(!std::is_const_v<T>)
-  {
-    if (rhs)
-      m_bits |= m_bit;
-    else
-      m_bits &= ~m_bit;
-    return *this;
-  }
-
-private:
-  T& m_bits;
-  const T m_bit;
-};
-
-template <typename T>
-class Flags
-{
-public:
-  constexpr Flags() = default;
-  constexpr Flags(std::initializer_list<T> bits)
-  {
-    for (auto bit : bits)
-    {
-      m_hex |= static_cast<std::underlying_type_t<T>>(bit);
-    }
-  }
-  auto operator[](T bit) { return FlagBit(&m_hex, std::to_underlying(bit)); }
-  auto operator[](T bit) const { return FlagBit(&m_hex, std::to_underlying(bit)); }
-
-  std::underlying_type_t<T> m_hex = 0;
-};
-
-// Left-shift a value and set new LSBs to that of the supplied LSB.
-// Converts a value from a N-bit range to an (N+X)-bit range. e.g. 0x101 -> 0x10111
-template <typename T>
-T ExpandValue(T value, size_t left_shift_amount)
-{
-  static_assert(std::is_unsigned<T>(), "ExpandValue is only sane on unsigned types.");
-
-  return (value << left_shift_amount) |
-         (T(-ExtractBit<0>(value)) >> (BitSize<T>() - left_shift_amount));
-}
-
-}  // namespace Common
+#endif

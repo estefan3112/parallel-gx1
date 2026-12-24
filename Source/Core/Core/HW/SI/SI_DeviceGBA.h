@@ -40,7 +40,7 @@ private:
 class CSIDevice_GBA final : public ISIDevice
 {
 public:
-  CSIDevice_GBA(Core::System& system, SIDevices device, int device_number);
+  CSIDevice_GBA(Core::System& system, si_device_kind_t device, int device_number);
 
   int RunBuffer(u8* buffer, int request_length);
   int TransferInterval();

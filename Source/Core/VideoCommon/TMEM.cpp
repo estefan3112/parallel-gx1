@@ -4,7 +4,7 @@
 
 #include "VideoCommon/TMEM.h"
 
-#include "Common/ChunkFile.h"
+#include "Common/PointerWrap.h"
 #include "VideoCommon/BPMemory.h"
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -114,14 +114,14 @@ void ConfigurationChanged(TexUnitAddress bp_addr, u32 config)
   {
     // Image Type and Even bank's Cache Height, Cache Width, TMEM Offset
     TexImage1 even = {.hex = config};
-    unit_state.even = {even.cache_width, even.cache_height, even.tmem_even << 5, 0};
+    unit_state.even = {even.cache_width, even.cache_height, (u32)even.tmem_even << 5, 0};
     break;
   }
   case TexUnitAddress::Register::SETIMAGE2:
   {
     // Odd bank's Cache Height, Cache Width, TMEM Offset
     TexImage2 odd = {.hex = config};
-    unit_state.odd = {odd.cache_width, odd.cache_height, odd.tmem_odd << 5, 0};
+    unit_state.odd = {odd.cache_width, odd.cache_height, (u32)odd.tmem_odd << 5, 0};
     break;
   }
   default:
@@ -244,10 +244,11 @@ bool TextureUnitState::Overlaps(const TextureUnitState& other) const
 }
 
 // Scans though active texture units checks for overlaps.
-void FinalizeBinds(BitSet32 used_textures)
+void FinalizeBinds(u32 used_textures)
 {
-  for (u32 i : used_textures)
+  for (u32 left = used_textures; left != 0; left &= left - 1)
   {
+    const u32 i = compat_ctz(left);
     if (s_unit[i].even.Overlaps(s_unit[i].odd))
     {  // Self-overlap
       s_unit[i].state = TextureUnitState::State::VALID;
@@ -281,9 +282,9 @@ void Init()
     unit = TextureUnitState();
 }
 
-void DoState(PointerWrap& p)
+void DoState(pointer_wrap_t* p)
 {
-  p.DoArray(s_unit);
+  pointer_wrap_do(p, s_unit, sizeof(s_unit));
 }
 
 }  // namespace TMEM

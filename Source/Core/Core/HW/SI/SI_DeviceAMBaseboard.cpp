@@ -77,13 +77,14 @@ const constexpr u8 s_region_flags[] = "\x00\x00\x30\x00"
                                       //"\x03\xfc\x00\x00"  // export
                                       "\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff";
 // AM-Baseboard device on SI
-CSIDevice_AMBaseboard::CSIDevice_AMBaseboard(Core::System& system, SIDevices device,
+CSIDevice_AMBaseboard::CSIDevice_AMBaseboard(Core::System& system, si_device_kind_t device,
                                              int device_number)
     : ISIDevice(system, SIDeviceClass::AMBaseboard, device, device_number)
 {
   // Magnetic Card Reader
   m_mag_card_settings.card_path = common_file_user_path(D_TRIUSER_IDX);
-  m_mag_card_settings.card_name = "tricard_" + SConfig::GetInstance().GetGameID() + ".bin";
+  m_mag_card_settings.card_name = std::string("tricard_") + core_game_enter()->id + ".bin";
+  core_game_exit();
 
   m_io_ports.AddIOAdapter(new Triforce::Common_IOAdapter(m_system));
 
@@ -585,10 +586,10 @@ void CSIDevice_AMBaseboard::SendCommand(u32 command, u8 poll)
   WARN_LOG(SERIALINTERFACE_AMBB, "Unhandled SendCommand(0x%08x, 0x%02x)", command, (unsigned)poll);
 }
 
-void CSIDevice_AMBaseboard::DoState(PointerWrap& p)
+void CSIDevice_AMBaseboard::DoState(pointer_wrap_t* p)
 {
-  p.Do(m_response_buffers);
-  p.Do(m_current_response_buffer_index);
+  POINTER_WRAP_DO(p, m_response_buffers);
+  POINTER_WRAP_DO(p, m_current_response_buffer_index);
 
   m_io_ports.DoState(p);
 

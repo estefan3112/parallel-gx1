@@ -3,19 +3,19 @@
 
 #pragma once
 
-#include "Common/MathUtil.h"
-
+#include "VideoCommon/GfxRect.h"
 #include "VideoCommon/TextureCacheBase.h"
 #include "VideoCommon/TextureConfig.h"
 #include "VideoCommon/VideoCommon.h"
+#include "VideoCommon/VideoConfigC.h"
 
+#include <limits>
 #include <memory>
 
 #include <retro_atomic.h>
 
 class AbstractTexture;
 struct SurfaceInfo;
-enum class AspectMode : int;
 
 namespace VideoCommon
 {
@@ -60,10 +60,10 @@ public:
   void UpdateDrawRectangle();
 
   // Get the amount of pixels the given rect should be cropped on all sides from custom cropping.
-  MathUtil::Rectangle<int> GetCustomCrop(const MathUtil::Rectangle<int>& rect) const;
+  struct gfx_rect GetCustomCrop(const struct gfx_rect& rect) const;
 
   // Crop the given rectangle by the custom cropping.
-  MathUtil::Rectangle<int> AdjustForCustomCrop(const MathUtil::Rectangle<int>& rect) const;
+  struct gfx_rect AdjustForCustomCrop(const struct gfx_rect& rect) const;
 
   // Modify an aspect ratio by the aspect ratio change that custom cropping will apply.
   float AdjustAspectRatioForCustomCrop(float input_aspect_ratio) const;
@@ -71,14 +71,13 @@ public:
   // Returns the target aspect ratio the XFB output should be drawn with.
   float CalculateDrawAspectRatio(bool allow_stretch = true) const;
   // The same for another aspect mode than the configured one
-  float CalculateDrawAspectRatio(AspectMode aspect_mode, bool allow_stretch) const;
+  float CalculateDrawAspectRatio(aspect_mode_t aspect_mode, bool allow_stretch) const;
 
   // Crops the target rectangle to the framebuffer dimensions, reducing the size of the source
   // rectangle if it is greater. Works even if the source and target rectangles don't have a
   // 1:1 pixel mapping, scaling as appropriate.
-  void AdjustRectanglesToFitBounds(MathUtil::Rectangle<int>* target_rect,
-                                   MathUtil::Rectangle<int>* source_rect, int fb_width,
-                                   int fb_height);
+  void AdjustRectanglesToFitBounds(struct gfx_rect* target_rect, struct gfx_rect* source_rect,
+                                   int fb_width, int fb_height);
 
   void ReleaseXFBContentLock();
 
@@ -89,17 +88,16 @@ public:
 
   // Draws the specified XFB buffer to the screen, performing any post-processing.
   // Assumes that the backbuffer has already been bound and cleared.
-  void RenderXFBToScreen(const MathUtil::Rectangle<int>& target_rc,
-                         const AbstractTexture* source_texture,
-                         const MathUtil::Rectangle<int>& source_rc);
+  void RenderXFBToScreen(const struct gfx_rect& target_rc, const AbstractTexture* source_texture,
+                         const struct gfx_rect& source_rc);
 
   VideoCommon::PostProcessing* GetPostProcessor() const { return m_post_processor; }
 
   int FrameCount() const { return m_frame_count; }
 
-  void DoState(PointerWrap& p);
+  void DoState(struct pointer_wrap* p);
 
-  const MathUtil::Rectangle<int>& GetTargetRectangle() const { return m_target_rectangle; }
+  const struct gfx_rect& GetTargetRectangle() const { return m_target_rectangle; }
 
 private:
   // Fetches the XFB texture from the texture cache.
@@ -120,9 +118,8 @@ private:
                                  bool allow_stretch = true) const;
 
   // Use this to convert a single target rectangle to two stereo rectangles
-  void ConvertStereoRectangle(const MathUtil::Rectangle<int>& rc,
-                              MathUtil::Rectangle<int>* out_left,
-                              MathUtil::Rectangle<int>* out_right) const;
+  void ConvertStereoRectangle(const struct gfx_rect& rc, struct gfx_rect* out_left,
+                              struct gfx_rect* out_right) const;
 
   // Backbuffer (window) size and render area
   int m_backbuffer_width = 0;
@@ -134,13 +131,16 @@ private:
   // The presentation rectangle.
   // Width and height correspond to the final output resolution.
   // Offsets imply black borders (if the window aspect ratio doesn't match the game's one).
-  MathUtil::Rectangle<int> m_target_rectangle = {};
+  struct gfx_rect m_target_rectangle = {};
 
   u32 m_auto_resolution_scale = 1;
 
   RcTcacheEntry m_xfb_entry;
   // Internal resolution multiplier scaled XFB size
-  MathUtil::Rectangle<int> m_xfb_rect{0, 0, MAX_XFB_WIDTH, MAX_XFB_HEIGHT};
+  struct gfx_rect m_xfb_rect
+  {
+    0, 0, MAX_XFB_WIDTH, MAX_XFB_HEIGHT
+  };
 
   /* The XFB copy last handed on in place, while the frontend shows it.
    * Fields that repeat it keep it as m_xfb_entry, locked; fields that
@@ -164,6 +164,12 @@ private:
    * place, or -1. */
   int PruneHeldEntries();
 
+public:
+  /* The places of the EFB's ring whose depth and motion vectors were lent
+   * with a picture still shown, or that may yet be (a bit each) */
+  u32 GetLentBusy() const;
+
+private:
   // Tracking of XFB textures so we don't render duplicate frames.
   u64 m_last_xfb_id = std::numeric_limits<u64>::max();
 
@@ -186,8 +192,8 @@ private:
   // Native XFB height
   u32 m_last_xfb_height = MAX_XFB_HEIGHT;
 
-  Common::EventHook m_config_changed;
-  Common::EventHook m_end_field_hook;
+  event_hook_t m_config_changed = {};
+  event_hook_t m_end_field_hook = {};
 
   // Calculated from the previous swap time and current refresh rate.
   // Can be used for presentation of ImmediateXFB swaps which don't have timing information.

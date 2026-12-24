@@ -3,9 +3,6 @@
 
 #pragma once
 
-#include <condition_variable>
-#include <mutex>
-
 #include "VideoCommon/PerfQueryBase.h"
 
 namespace Metal
@@ -20,15 +17,7 @@ public:
   void FlushResults() override;
   bool IsFlushed() const override;
 
-  /// Notify PerfQuery of a new pending encoder
-  /// One call to ReturnResults should be made for every call to IncCount
-  void IncCount() { AddQueryCount(1); }
-  /// May be called from any thread
-  void ReturnResults(const u64* data, const PerfQueryGroup* groups, size_t count, u32 query_id);
-
 private:
   u32 m_current_query = 0;
-  std::mutex m_results_mtx;
-  std::condition_variable m_cv;
 };
 }  // namespace Metal

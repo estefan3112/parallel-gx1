@@ -83,20 +83,20 @@ x64_oparg_t FPURegCache::GetDefaultLocation(preg_t preg) const
   return PPCSTATE_PS0(preg);
 }
 
-BitSet32 FPURegCache::GetRegUtilization() const
+u32 FPURegCache::GetRegUtilization() const
 {
   return m_jit.js.op->fprInXmm;
 }
 
-BitSet32 FPURegCache::CountRegsIn(preg_t preg, u32 lookahead) const
+u32 FPURegCache::CountRegsIn(preg_t preg, u32 lookahead) const
 {
-  BitSet32 regs_used;
+  u32 regs_used = 0;
 
   for (u32 i = 1; i < lookahead; i++)
   {
-    BitSet32 regs_in = m_jit.js.op[i].fregsIn;
+    u32 regs_in = m_jit.js.op[i].fregsIn;
     regs_used |= regs_in;
-    if (regs_in[preg])
+    if (regs_in & COMMON_BIT(preg))
       return regs_used;
   }
 

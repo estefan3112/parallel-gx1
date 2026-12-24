@@ -74,14 +74,14 @@ void CustomAssetLoader::StopWorkerThreads()
     return;
 
   // Signal worker threads to stop, and wake all of them.
-  m_exit_flag.Set();
+  common_flag_set(&m_exit_flag, true);
   retro_eventcount_notify(&m_worker_thread_wake);
 
   // Wait for worker threads to exit.
   for (u32 i = 0; i < m_num_worker_threads; i++)
     common_join_thread(&m_worker_threads[i].thread);
   m_num_worker_threads = 0;
-  m_exit_flag.Clear();
+  common_flag_set(&m_exit_flag, false);
 }
 
 void CustomAssetLoader::WorkerThreadEntry(void* data)
@@ -105,7 +105,7 @@ void CustomAssetLoader::WorkerThreadRun(u32 thread_index)
   snprintf(thread_name, sizeof(thread_name), "Asset Loader %d", static_cast<int>(thread_index));
   common_set_current_thread_name(thread_name);
 
-  while (!m_exit_flag.IsSet())
+  while (!common_flag_is_set(&m_exit_flag))
   {
     // Claim the next asset of the current batch, if it has one left.
     TextureAsset* item = nullptr;
@@ -128,7 +128,7 @@ void CustomAssetLoader::WorkerThreadRun(u32 thread_index)
       // Nothing left: park until a new batch or the exit flag. The check follows the
       // registration, so a notify in between is not lost.
       const int key = retro_eventcount_prepare_wait(&m_worker_thread_wake);
-      bool has_work = m_exit_flag.IsSet();
+      bool has_work = common_flag_is_set(&m_exit_flag);
       quiesce_enter(&m_batch_quiesce);
       if (const auto* batch = static_cast<const Batch*>(retro_atomic_load_acquire_ptr(&m_batch)))
         has_work |= retro_atomic_load_acquire_size(

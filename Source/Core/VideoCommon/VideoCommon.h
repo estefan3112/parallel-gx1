@@ -6,8 +6,8 @@
 #include <algorithm>
 #include <bit>
 
-#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
+#include "Common/Logging/Log.h"
 
 #include "VideoCommon/BPMemory.h"
 
@@ -127,7 +127,7 @@ inline u32 CompressZ16(u32 z24depth, DepthFormat format)
   u32 bottom = top - mantissa_bits;
 
   u32 exponent = leading_ones << mantissa_bits;  // Upper bits contain exponent
-  u32 mantissa = Common::ExtractBits(z24depth, bottom, top - 1);
+  u32 mantissa = (z24depth >> bottom) & ((1u << mantissa_bits) - 1);
 
   return exponent | mantissa;
 }

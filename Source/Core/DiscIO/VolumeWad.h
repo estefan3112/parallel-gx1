@@ -9,17 +9,14 @@
 
 #include "Common/CommonTypes.h"
 #include "Core/IOS/ES/Formats.h"
+#include "DiscIO/Enums.h"
 #include "DiscIO/Volume.h"
 
 namespace DiscIO
 {
 class BlobReader;
 enum class BlobType;
-enum class Country;
 class FileSystem;
-enum class Language;
-enum class Region;
-enum class Platform;
 
 class VolumeWAD final : public Volume
 {
@@ -29,9 +26,6 @@ public:
   ~VolumeWAD();
   VolumeWAD(const VolumeWAD&) = delete;
   VolumeWAD& operator=(const VolumeWAD&) = delete;
-  // the reader goes with it (boot parameters hold a WAD by value)
-  VolumeWAD(VolumeWAD&& other) noexcept;
-  VolumeWAD& operator=(VolumeWAD&&) = delete;
   bool Read(u64 offset, u64 length, u8* buffer, const Partition& partition = PARTITION_NONE) const;
   const FileSystem* GetFileSystem(const Partition& partition = PARTITION_NONE) const;
   bool GetTitleID(const Partition& partition, u64* title_id) const;
@@ -39,18 +33,18 @@ public:
   const IOS::ES::TMDReader& GetTMD(const Partition& partition = PARTITION_NONE) const;
   const u8* GetCertificateChain(const Partition& partition, size_t* size) const;
   bool GetContentLocation(u16 index, u64* offset, u64* size) const;
-  bool CheckContentIntegrity(const IOS::ES::Content& content, const u8* encrypted_data,
+  bool CheckContentIntegrity(const es_content_t& content, const u8* encrypted_data,
                              size_t encrypted_size, const IOS::ES::TicketReader& ticket) const;
   IOS::ES::TicketReader GetTicketWithFixedCommonKey() const;
   std::string GetGameID(const Partition& partition = PARTITION_NONE) const;
   std::string GetGameTDBID(const Partition& partition = PARTITION_NONE) const;
   std::string GetMakerID(const Partition& partition = PARTITION_NONE) const;
   bool GetRevision(const Partition& partition, u16* revision) const;
-  Platform GetVolumeType() const;
+  disc_platform_t GetVolumeType() const;
   bool IsDatelDisc() const;
   bool IsNKit() const;
-  Region GetRegion() const;
-  Country GetCountry(const Partition& partition = PARTITION_NONE) const;
+  disc_region_t GetRegion() const;
+  disc_country_t GetCountry(const Partition& partition = PARTITION_NONE) const;
   u32 GetSimulatedMemorySize() const { return 0; }
 
   BlobType GetBlobType() const;

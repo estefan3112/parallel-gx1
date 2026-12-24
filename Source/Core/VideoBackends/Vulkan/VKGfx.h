@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstring>
 #include <memory>
 #include <string_view>
 
@@ -10,6 +11,7 @@
 #include "VideoBackends/Vulkan/Constants.h"
 #include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/Constants.h"
+#include "VideoCommon/GfxRect.h"
 
 class FrameOutput;
 
@@ -56,21 +58,20 @@ public:
   void WaitForGPUIdle();
   void OnConfigChanged(u32 bits);
 
-  void ClearRegion(const MathUtil::Rectangle<int>& target_rc, bool color_enable, bool alpha_enable,
+  void ClearRegion(const struct gfx_rect& target_rc, bool color_enable, bool alpha_enable,
                    bool z_enable, u32 color, u32 z);
 
   void SetPipeline(const AbstractPipeline* pipeline);
   bool DecodeTextureAhead(const AbstractShader* shader, u32 groupsize_x, u32 groupsize_y,
                           u32 groups_x, u32 groups_y, AbstractTexture* scratch,
-                          AbstractTexture* dst, const MathUtil::Rectangle<int>& rect,
-                          u32 dst_level);
+                          AbstractTexture* dst, const struct gfx_rect& rect, u32 dst_level);
   void SetDrawState(const RasterizationState& rasterization, const DepthState& depth,
                     const BlendingState& blending);
   void SetFramebuffer(AbstractFramebuffer* framebuffer);
   void SetAndDiscardFramebuffer(AbstractFramebuffer* framebuffer);
   void SetAndClearFramebuffer(AbstractFramebuffer* framebuffer, const ClearColor& color_value = {},
                               float depth_value = 0.0f);
-  void SetScissorRect(const MathUtil::Rectangle<int>& rc);
+  void SetScissorRect(const struct gfx_rect& rc);
   void SetTexture(u32 index, const AbstractTexture* texture);
   void SetSamplerState(u32 index, const SamplerState& state);
   void SetComputeImageTexture(u32 index, AbstractTexture* texture, bool read, bool write);
@@ -104,4 +105,7 @@ private:
   // Keep a copy of sampler states to avoid cache lookups every draw
   SamplerState m_sampler_states[VideoCommon::MAX_PIXEL_SHADER_SAMPLERS] = {};
 };
+/* Makes this backend the one VideoCommon calls (VideoCommon/GfxBackend.h) */
+void InstallGfxOps();
+
 }  // namespace Vulkan

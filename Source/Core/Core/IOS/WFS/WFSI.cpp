@@ -19,9 +19,8 @@
 #include "Common/RFile.h"
 #include "Common/StringUtil.h"
 #include "Core/HW/Memmap.h"
-#include "Core/IOS/ES/ES.h"
 #include "Core/IOS/ES/Formats.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/IOS/WFS/WFSSRV.h"
 #include "Core/System.h"
 
@@ -86,7 +85,7 @@ void ARCUnpacker::Extract(WriteCallback callback, void* user)
     ERROR_LOG(IOS_WFS, "ARCUnpacker: archive is too small (%zu bytes)", m_size);
     return;
   }
-  const u32 fourcc = Common::swap32(m_whole_file);
+  const u32 fourcc = common_read_be32(m_whole_file);
   if (fourcc != 0x55AA382D)
   {
     ERROR_LOG(IOS_WFS, "ARCUnpacker: invalid fourcc (%08x)", fourcc);
@@ -95,7 +94,7 @@ void ARCUnpacker::Extract(WriteCallback callback, void* user)
 
   // Read the root node to get the number of nodes.
   u8* nodes_directory = m_whole_file + 0x20;
-  u32 nodes_count = Common::swap32(nodes_directory + 8);
+  u32 nodes_count = common_read_be32(nodes_directory + 8);
   constexpr u32 NODE_SIZE = 0xC;
   char* string_table = reinterpret_cast<char*>(nodes_directory + nodes_count * NODE_SIZE);
 
@@ -118,9 +117,9 @@ void ARCUnpacker::Extract(WriteCallback callback, void* user)
       depth--;
     const size_t directory_length = directories[depth - 1].path_length;
     u8* node = nodes_directory + i * NODE_SIZE;
-    u32 name_offset = (node[1] << 16) | Common::swap16(node + 2);
-    u32 data_offset = Common::swap32(node + 4);
-    u32 size = Common::swap32(node + 8);
+    u32 name_offset = (node[1] << 16) | common_read_be16(node + 2);
+    u32 data_offset = common_read_be32(node + 4);
+    u32 size = common_read_be32(node + 8);
     const char* const basename = string_table + name_offset;
     if (directory_length == 0)
       std::snprintf(path, sizeof(path), "%s", basename);
@@ -163,8 +162,7 @@ void WFSIDevice::ExtractFile(void* user, const char* filename, const u8* bytes, 
   rfile_close(f);
 }
 
-WFSIDevice::WFSIDevice(EmulationKernel& ios, const char* device_name)
-    : EmulationDevice(ios, device_name)
+WFSIDevice::WFSIDevice(ios_kernel_t* ios, const char* device_name) : Device(ios, device_name)
 {
 }
 
@@ -228,7 +226,7 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
                          WFS::NativePath(content_dir + "/_default.dol").c_str());
     }
 
-    if (!ES::IsValidTMDSize(tmd_size))
+    if (!es_tmd_is_valid_size(tmd_size))
     {
       ERROR_LOG(IOS_WFS, "IOCTL_WFSI_IMPORT_TITLE_INIT: TMD size invalid (%u)", tmd_size);
       return_error_code = IPC_EINVAL;
@@ -239,8 +237,8 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
     if (tmd_bytes)
       mem_copy_from_emu(&memory, tmd_bytes, tmd_addr, tmd_size);
 
-    const ES::TicketReader ticket =
-        GetEmulationKernel().GetESCore().FindSignedTicket(m_tmd.GetTitleId());
+    ES::TicketReader ticket;
+    es_find_ticket(&kernel->es, m_tmd.GetTitleId(), ES_ANY_TICKET_VERSION, ticket.GetBlob());
     if (!ticket.IsValid())
     {
       return_error_code = -11028;
@@ -248,7 +246,7 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
     }
 
     u8 title_key[16];
-    ticket.GetTitleKey(m_ios.GetIOSC(), title_key);
+    ticket.GetTitleKey(kernel->iosc.is_devkit, title_key);
     aes_init(&m_aes_ctx, title_key, 16);
 
     SetImportTitleIdAndGroupId(m_tmd.GetTitleId(), m_tmd.GetGroupId());
@@ -274,7 +272,7 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
 
     // Initializes the IV from the index of the content in the TMD contents.
     const u32 content_id = mem_read_u32(&memory, request.buffer_in + 8);
-    ES::Content content_info;
+    es_content_t content_info;
     if (!m_tmd.FindContentById(content_id, &content_info))
     {
       WARN_LOG(IOS_WFS, "%s: Content id %08x not found", ioctl_name, content_id);
@@ -439,7 +437,7 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
     return_error_code = -3;
     if (homedir_path_len > 0x1FD)
       break;
-    auto device = GetEmulationKernel().GetDeviceByName("/dev/usb/wfssrv");
+    auto device = ios_kernel_find_device(kernel, "/dev/usb/wfssrv");
     if (!device)
       break;
     static_cast<WFSSRVDevice*>(device)->SetHomeDir(homedir_path);
@@ -471,15 +469,21 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
   case IOCTL_WFSI_INIT:
   {
     INFO_LOG(IOS_WFS, "IOCTL_WFSI_INIT");
-    u64 tid;
-    if (GetEmulationKernel().GetESCore().GetTitleId(&tid) < 0)
+    if (!kernel->es.active)
     {
       ERROR_LOG(IOS_WFS, "IOCTL_WFSI_INIT: Could not get title id.");
       return_error_code = IPC_EINVAL;
       break;
     }
 
-    const ES::TMDReader tmd = GetEmulationKernel().GetESCore().FindInstalledTMD(tid);
+    ES::TMDReader tmd;
+    es_find_tmd(&kernel->es, es_active_title_id(&kernel->es), tmd.GetBlob(), nullptr);
+    if (!tmd.IsValid())
+    {
+      ERROR_LOG(IOS_WFS, "IOCTL_WFSI_INIT: The title is not installed.");
+      return_error_code = IPC_EINVAL;
+      break;
+    }
     SetCurrentTitleIdAndGroupId(tmd.GetTitleId(), tmd.GetGroupId());
     break;
   }
@@ -649,8 +653,7 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
     // TODO(wfs): Should be returning an error. However until we have
     // everything properly stubbed it's easier to simulate the methods
     // succeeding.
-    request.DumpUnknown(system, GetDeviceName(), Common::Log::LogType::IOS_WFS,
-                        Common::Log::LogLevel::LWARNING);
+    ios_ioctl_dump_unknown(&request, kernel->memory, name, COMMON_LOG_IOS_WFS, COMMON_LOG_LWARNING);
     mem_memset(&memory, request.buffer_out, 0, request.buffer_out_size);
     break;
   }

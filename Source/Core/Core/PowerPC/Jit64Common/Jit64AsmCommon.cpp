@@ -17,11 +17,11 @@
 #include "Core/PowerPC/Jit64Common/Jit64PowerPCState.h"
 
 #define QUANTIZED_REGS_TO_SAVE                                                                     \
-  (BitSet32(ABI_ALL_CALLER_SAVED) &                                                                \
-   ~BitSet32{RSCRATCH, RSCRATCH2, RSCRATCH_EXTRA, XMM0 + 16, XMM1 + 16})
+  (ABI_ALL_CALLER_SAVED &                                                                          \
+   ~(COMMON_BIT(RSCRATCH) | COMMON_BIT(RSCRATCH2) | COMMON_BIT(RSCRATCH_EXTRA) |                   \
+     COMMON_BIT(XMM0 + 16) | COMMON_BIT(XMM1 + 16)))
 
-#define QUANTIZED_REGS_TO_SAVE_LOAD (QUANTIZED_REGS_TO_SAVE | BitSet32{RSCRATCH2})
-
+#define QUANTIZED_REGS_TO_SAVE_LOAD (QUANTIZED_REGS_TO_SAVE | COMMON_BIT(RSCRATCH2))
 
 alignas(16) static const __m128i double_fraction = _mm_set_epi64x(0, 0x000fffffffffffff);
 alignas(16) static const __m128i double_explicit_top_bit = _mm_set_epi64x(0, 0x0010000000000000);
@@ -210,10 +210,10 @@ void CommonAsmRoutines::GenFrsqrte()
   common_x64_ret(&m_code.emit);
 
   common_x64_set_jump_target(&m_code.emit, denormal);
-  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, QUANTIZED_REGS_TO_SAVE.m_val, 8, 0);
+  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, QUANTIZED_REGS_TO_SAVE, 8, 0);
   common_x64_abi_call_function(&m_code.emit,
                                (const void*)common_approximate_reciprocal_square_root);
-  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, QUANTIZED_REGS_TO_SAVE.m_val, 8, 0);
+  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, QUANTIZED_REGS_TO_SAVE, 8, 0);
   common_x64_ret(&m_code.emit);
 
   common_jit_register(start, common_x64_get_code_ptr(&m_code.emit), "JIT_Frsqrte");
@@ -289,9 +289,9 @@ void CommonAsmRoutines::GenFres()
   common_x64_set_jump_target(&m_code.emit, skip_set_fx1);
 
   common_x64_set_jump_target(&m_code.emit, complex);
-  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, QUANTIZED_REGS_TO_SAVE.m_val, 8, 0);
+  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, QUANTIZED_REGS_TO_SAVE, 8, 0);
   common_x64_abi_call_function(&m_code.emit, (const void*)common_approximate_reciprocal);
-  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, QUANTIZED_REGS_TO_SAVE.m_val, 8, 0);
+  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, QUANTIZED_REGS_TO_SAVE, 8, 0);
   common_x64_ret(&m_code.emit);
 
   common_jit_register(start, common_x64_get_code_ptr(&m_code.emit), "JIT_Fres");
@@ -702,7 +702,7 @@ void QuantizedMemoryRoutines::GenQuantizedLoad(bool single, EQuantizeType type, 
 
   bool extend = single && (type == QUANTIZE_S8 || type == QUANTIZE_S16);
 
-  BitSet32 regsToSave = QUANTIZED_REGS_TO_SAVE_LOAD;
+  u32 regsToSave = QUANTIZED_REGS_TO_SAVE_LOAD;
   int flags = isInline ? 0 :
                          SAFE_LOADSTORE_NO_FASTMEM | SAFE_LOADSTORE_NO_PROLOG |
                              SAFE_LOADSTORE_DR_ON | SAFE_LOADSTORE_NO_UPDATE_PC;
@@ -810,7 +810,7 @@ void QuantizedMemoryRoutines::GenQuantizedLoadFloat(bool single, bool isInline)
   int size = single ? 32 : 64;
   bool extend = false;
 
-  BitSet32 regsToSave = QUANTIZED_REGS_TO_SAVE;
+  u32 regsToSave = QUANTIZED_REGS_TO_SAVE;
   int flags = isInline ? 0 :
                          SAFE_LOADSTORE_NO_FASTMEM | SAFE_LOADSTORE_NO_PROLOG |
                              SAFE_LOADSTORE_DR_ON | SAFE_LOADSTORE_NO_UPDATE_PC;

@@ -12,6 +12,7 @@
 #endif
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <map>
@@ -356,11 +357,13 @@ void JitBaseBlockCache::ReleaseBlock(JitBlock* block)
 
 void JitBaseBlockCache::Init()
 {
-  common_jit_register_init(Config::Get(Config::MAIN_PERF_MAP_DIR).c_str());
+  char* const perf_map_dir = config_get_string(&MAIN_PERF_MAP_DIR);
+  common_jit_register_init(perf_map_dir);
+  std::free(perf_map_dir);
 
   m_entry_points_ptr = nullptr;
 #if defined(_ARCH_64) && !defined(IPHONEOS)
-  if (Config::Get(Config::MAIN_LARGE_ENTRY_POINTS_MAP))
+  if (config_get_bool(&MAIN_LARGE_ENTRY_POINTS_MAP))
     m_entry_points_ptr =
         static_cast<u8**>(lazy_region_create(&m_entry_points_arena, FAST_BLOCK_MAP_SIZE));
 #endif

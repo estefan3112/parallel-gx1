@@ -7,14 +7,13 @@
 #include "Core/PowerPC/Jit64/Jit.h"
 
 #include "Common/Assert.h"
-#include "Common/BitSet.h"
+#include "Common/BitUtils.h"
 #include "Common/CPUDetect.h"
 #include "Common/CommonTypes.h"
 #include "Common/MsgHandler.h"
 #include "Common/x64ABI.h"
 #include "Common/x64Emitter.h"
 
-#include "Core/ConfigManager.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/CPU.h"
 #include "Core/HW/Memmap.h"
@@ -213,10 +212,10 @@ void Jit64::lXXx(UGeckoInstruction inst)
   RCX64Reg Ra = (update && storeAddress) ? gpr.Bind(a, RCMode::ReadWrite) : RCX64Reg{};
   RegCache::Realize(opAddress, Ra, Rd);
 
-  BitSet32 registersInUse = CallerSavedRegistersInUse();
+  u32 registersInUse = CallerSavedRegistersInUse();
   // We need to save the (usually scratch) address register for the update.
   if (update && storeAddress)
-    registersInUse[RSCRATCH2] = true;
+    registersInUse |= COMMON_BIT(RSCRATCH2);
 
   SafeLoadToReg(Rd, opAddress, accessSize, loadOffset, registersInUse, signExtend);
 
@@ -362,13 +361,13 @@ void Jit64::dcbx(UGeckoInstruction inst)
   if (m_ppc_state.feature_flags & FEATURE_FLAG_MSR_IR)
     common_x64_set_jump_target(&m_code.emit, bat_lookup_failed);
 
-  BitSet32 registersInUse = CallerSavedRegistersInUse();
-  registersInUse[X64Reg(tmp)] = false;
-  registersInUse[X64Reg(effective_address)] = false;
-  registersInUse[X64Reg(addr)] = false;
+  u32 registersInUse = CallerSavedRegistersInUse();
+  registersInUse &= ~COMMON_BIT(X64Reg(tmp));
+  registersInUse &= ~COMMON_BIT(X64Reg(effective_address));
+  registersInUse &= ~COMMON_BIT(X64Reg(addr));
   if (make_loop)
-    registersInUse[X64Reg(loop_counter)] = false;
-  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, 0, 0);
+    registersInUse &= ~COMMON_BIT(X64Reg(loop_counter));
+  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse, 0, 0);
   if (make_loop)
   {
     common_x64_abi_call_function_prr(&m_code.emit, (const void*)jiti_invalidate_icache_lines,
@@ -379,7 +378,7 @@ void Jit64::dcbx(UGeckoInstruction inst)
     common_x64_abi_call_function_pr(&m_code.emit, (const void*)jiti_invalidate_icache_line,
                                     m_system.GetJitInterface(), effective_address);
   }
-  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, 0, 0);
+  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse, 0, 0);
   asm_routines.ResetStack(&m_code.emit);
 
   x64_fixup_branch_t done = common_x64_j(&m_code.emit, X64_JUMP_NEAR);
@@ -466,11 +465,11 @@ void Jit64::dcbz(UGeckoInstruction inst)
     common_x64_set_jump_target(&m_code.emit, slow);
   }
   FlushPCBeforeSlowAccess();
-  BitSet32 registersInUse = CallerSavedRegistersInUse();
-  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, 0, 0);
+  u32 registersInUse = CallerSavedRegistersInUse();
+  common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse, 0, 0);
   common_x64_abi_call_function_pr(&m_code.emit, (const void*)mmu_clear_dcache_line_from_jit, &m_mmu,
                                   RSCRATCH);
-  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse.m_val, 0, 0);
+  common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse, 0, 0);
 
   if (emit_fast_path)
   {
@@ -614,9 +613,9 @@ void Jit64::stXx(UGeckoInstruction inst)
     common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH), Rs);
     Rs = RCOpArg::R(RSCRATCH);
   }
-  BitSet32 registersInUse = CallerSavedRegistersInUse();
+  u32 registersInUse = CallerSavedRegistersInUse();
   if (update)
-    registersInUse[RSCRATCH2] = true;
+    registersInUse |= COMMON_BIT(RSCRATCH2);
   SafeWriteRegToReg(Rs, RSCRATCH2, accessSize, 0, registersInUse,
                     byte_reverse ? SAFE_LOADSTORE_NO_SWAP : 0);
 
@@ -641,7 +640,7 @@ void Jit64::lmw(UGeckoInstruction inst)
   for (int i = d; i < 32; i++)
   {
     SafeLoadToReg(RSCRATCH, common_x64_r(RSCRATCH2), 32, (i - d) * 4,
-                  CallerSavedRegistersInUse() | BitSet32{RSCRATCH2}, false);
+                  CallerSavedRegistersInUse() | COMMON_BIT(RSCRATCH2), false);
     RCOpArg Ri = gpr.Bind(i, RCMode::Write);
     RegCache::Realize(Ri);
     common_x64_mov(&m_code.emit, 32, Ri, common_x64_r(RSCRATCH));

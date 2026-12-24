@@ -43,6 +43,7 @@
 #include "Common/CommonFuncs.h"
 #include "Common/Logging/LogC.h"
 #include "Common/RFile.h"
+#include "Common/Timer.h"
 
 /* Believe me, you *don't* want to change these constants !! */
 #define SD_BYTES_PER_SECTOR   512
@@ -76,10 +77,10 @@ static void sd_put32(uint8_t *out, uint32_t data)
    out[3] = (uint8_t)(data >> 24);
 }
 
-/* This is the date and time when creating the disk */
+/* This is the date and time when creating the disk: the boot's */
 static uint32_t sd_serial_id(void)
 {
-   const time_t now    = time(NULL);
+   const time_t now    = (time_t)common_date_utc();
    const struct tm *tm = gmtime(&now);
    const uint16_t lo   = (uint16_t)(tm->tm_mday + ((tm->tm_mon + 1) << 8) + (tm->tm_sec << 8));
    const uint16_t hi   = (uint16_t)(tm->tm_min + (tm->tm_hour << 8) + (tm->tm_year + 1900));

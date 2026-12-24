@@ -10,8 +10,8 @@
 #include <string>
 #include <vector>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/HW/Triforce/SerialDevice.h"
 
@@ -44,7 +44,7 @@ public:
 
   void Update() override;
 
-  void DoState(PointerWrap& p) override;
+  void DoState(struct pointer_wrap* p) override;
 
 protected:
   // Status bytes:

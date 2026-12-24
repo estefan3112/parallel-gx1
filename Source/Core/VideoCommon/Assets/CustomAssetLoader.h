@@ -61,7 +61,7 @@ private:
   static void WorkerThreadEntry(void* data);
   void WorkerThreadRun(u32 thread_index);
 
-  Common::Flag m_exit_flag;
+  common_flag_t m_exit_flag;
 
   WorkerThread m_worker_threads[MAX_WORKER_THREADS] = {};
   u32 m_num_worker_threads = 0;

@@ -11,14 +11,13 @@
 #include <windows.h>
 #endif
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Hash.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 #include "Core/Config/MainSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
 #include "Core/DSP/DSPCodeUtil.h"
@@ -111,7 +110,7 @@ void UCodeInterface::PrepareBootUCode(u32 mail)
     }
     const u32 ector_crc = common_hash_ector(pointer, m_next_ucode.iram_size);
 
-    if (Config::Get(Config::MAIN_DUMP_UCODE))
+    if (config_get_bool(&MAIN_DUMP_UCODE))
       DumpDSPCode(pointer, m_next_ucode.iram_size, ector_crc);
 
     DEBUG_LOG(DSPHLE, "PrepareBootUCode %#010x", ector_crc);
@@ -137,12 +136,12 @@ void UCodeInterface::PrepareBootUCode(u32 mail)
   }
 }
 
-void UCodeInterface::DoStateShared(PointerWrap& p)
+void UCodeInterface::DoStateShared(pointer_wrap_t* p)
 {
-  p.Do(m_upload_setup_in_progress);
-  p.Do(m_next_ucode);
-  p.Do(m_next_ucode_steps);
-  p.Do(m_needs_resume_mail);
+  pointer_wrap_do_bool(p, &m_upload_setup_in_progress);
+  POINTER_WRAP_DO(p, m_next_ucode);
+  POINTER_WRAP_DO(p, m_next_ucode_steps);
+  pointer_wrap_do_bool(p, &m_needs_resume_mail);
 }
 
 template <typename T>
@@ -320,7 +319,7 @@ uint32_t dsp_ucode_crc(const dsp_ucode_t* ucode)
       reinterpret_cast<DSP::HLE::UCodeInterface*>(const_cast<dsp_ucode_t*>(ucode)));
 }
 
-void dsp_ucode_do_state(dsp_ucode_t* ucode, PointerWrap& p)
+void dsp_ucode_do_state(dsp_ucode_t* ucode, pointer_wrap_t* p)
 {
   dsp_ucode_cpp(ucode)->DoState(p);
 }
@@ -347,13 +346,13 @@ void dsp_hle_host_alert_dsp_mailbox_write(uint16_t value)
 }
 
 /* The mail handler's (MailHandler.h) */
-void dsp_mail_do_state(dsp_mail_handler_t* mh, PointerWrap& p)
+void dsp_mail_do_state(dsp_mail_handler_t* mh, pointer_wrap_t* p)
 {
   /* As a std::deque of pairs was: the count, then each mail and its interrupt flag. */
   u32 size = (u32)dsp_pending_mails_count(&mh->pending_mails);
   u32 i;
-  p.Do(size);
-  if (p.IsReadMode())
+  POINTER_WRAP_DO(p, size);
+  if (pointer_wrap_is_read(p))
   {
     dsp_pending_mails_clear(&mh->pending_mails);
     for (i = 0; i < size; i++)
@@ -361,8 +360,8 @@ void dsp_mail_do_state(dsp_mail_handler_t* mh, PointerWrap& p)
       dsp_pending_mail_t pending;
       pending.mail = 0;
       pending.interrupt = false;
-      p.Do(pending.mail);
-      p.Do(pending.interrupt);
+      POINTER_WRAP_DO(p, pending.mail);
+      pointer_wrap_do_bool(p, &pending.interrupt);
       dsp_pending_mails_push_back_growing(&mh->pending_mails, &pending);
     }
   }
@@ -371,38 +370,38 @@ void dsp_mail_do_state(dsp_mail_handler_t* mh, PointerWrap& p)
     for (i = 0; i < size; i++)
     {
       dsp_pending_mail_t* const pending = dsp_pending_mails_at(&mh->pending_mails, i);
-      p.Do(pending->mail);
-      p.Do(pending->interrupt);
+      POINTER_WRAP_DO(p, pending->mail);
+      pointer_wrap_do_bool(p, &pending->interrupt);
     }
   }
-  p.Do(mh->last_mail);
-  p.Do(mh->halted);
+  POINTER_WRAP_DO(p, mh->last_mail);
+  pointer_wrap_do_bool(p, &mh->halted);
 }
 
-void dsp_hle_do_state(dsp_hle_t* hle, PointerWrap& p)
+void dsp_hle_do_state(dsp_hle_t* hle, pointer_wrap_t* p)
 {
   bool is_hle = true;
   u32 ucode_crc, ucode_crc_before_load, last_ucode_crc, last_ucode_crc_before_load;
   bool same_ucode, same_last_ucode;
-  p.Do(is_hle);
-  if (!is_hle && p.IsReadMode())
+  pointer_wrap_do_bool(p, &is_hle);
+  if (!is_hle && pointer_wrap_is_read(p))
   {
     Core::DisplayMessage("State is incompatible with current DSP engine. Aborting load state.");
-    p.SetVerifyMode();
+    p->mode = POINTER_WRAP_VERIFY;
     return;
   }
 
-  p.Do(hle->dsp_control);
-  p.Do(hle->control_reg_init_code_clear_time);
-  p.Do(hle->dsp_state);
+  POINTER_WRAP_DO(p, hle->dsp_control);
+  POINTER_WRAP_DO(p, hle->control_reg_init_code_clear_time);
+  POINTER_WRAP_DO(p, hle->dsp_state);
 
   ucode_crc = dsp_ucode_crc(hle->ucode);
   ucode_crc_before_load = ucode_crc;
   last_ucode_crc = dsp_ucode_crc(hle->last_ucode);
   last_ucode_crc_before_load = last_ucode_crc;
 
-  p.Do(ucode_crc);
-  p.Do(last_ucode_crc);
+  POINTER_WRAP_DO(p, ucode_crc);
+  POINTER_WRAP_DO(p, last_ucode_crc);
 
   /* if a different type of ucode was being used when the savestate was created, we have to
    * reconstruct the old type of ucode so that we have a valid thing to call DoState on. */

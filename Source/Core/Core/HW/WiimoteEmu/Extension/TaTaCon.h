@@ -1,54 +1,32 @@
-// Copyright 2019 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2019 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_WIIMOTEEMU_EXTENSION_TATACON_H
+#define CORE_HW_WIIMOTEEMU_EXTENSION_TATACON_H
+
+#include <stdint.h>
+
+#include <retro_common_api.h>
 
 #include "Core/HW/WiimoteEmu/Extension/Extension.h"
 
-namespace ControllerEmu
-{
-class Buttons;
-}  // namespace ControllerEmu
+RETRO_BEGIN_DECLS
 
-namespace WiimoteEmu
+enum wm_tatacon_group
 {
-enum class TaTaConGroup
-{
-  Center,
-  Rim,
+   WM_TATACON_GROUP_CENTER,
+   WM_TATACON_GROUP_RIM
 };
 
-class TaTaCon : public Extension3rdParty
+typedef struct wm_tatacon_desired_state
 {
-public:
-  struct DataFormat
-  {
-    u8 nothing[5];
+   uint8_t state;
+} wm_tatacon_desired_state_t;
 
-    u8 state;
-  };
-  static_assert(sizeof(DataFormat) == 6, "Wrong size");
+wm_extension_t *wm_tatacon_new(void);
+/* Null for no such group */
+cemu_group_t *wm_tatacon_get_group(wm_extension_t *extension, enum wm_tatacon_group group);
 
-  struct DesiredState
-  {
-    u8 state;
-  };
+RETRO_END_DECLS
 
-  TaTaCon();
-
-  void BuildDesiredExtensionState(DesiredExtensionState* target_state) override;
-  void Update(const DesiredExtensionState& target_state) override;
-  void Reset() override;
-
-  ControllerEmu::ControlGroup* GetGroup(TaTaConGroup group);
-
-  static constexpr u8 CENTER_LEFT = 0x40;
-  static constexpr u8 CENTER_RIGHT = 0x10;
-  static constexpr u8 RIM_LEFT = 0x20;
-  static constexpr u8 RIM_RIGHT = 0x08;
-
-private:
-  ControllerEmu::Buttons* m_center;
-  ControllerEmu::Buttons* m_rim;
-};
-}  // namespace WiimoteEmu
+#endif

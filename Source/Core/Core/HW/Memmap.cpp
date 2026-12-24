@@ -15,14 +15,14 @@
 #include <memory>
 #include <tuple>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/MathUtil.h"
 #include "Common/MemArena.h"
 #include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
 #include "Common/Swap.h"
 #include "Core/Config/MainSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/HW/AudioInterface.h"
 #include "Core/HW/DSP.h"
@@ -186,8 +186,8 @@ void mem_init_mmio(memory_manager_t* mem, Core::System& system)
 static u32 mem_mem1_size(const memory_manager_t* mem)
 {
   u32 size;
-  if (Config::Get(Config::MAIN_RAM_OVERRIDE_ENABLE))
-    return Config::Get(Config::MAIN_MEM1_SIZE);
+  if (config_get_bool(&MAIN_RAM_OVERRIDE_ENABLE))
+    return config_get_uint(&MAIN_MEM1_SIZE);
   // The simulated memory size in the game's header was originally used to ask the Apploader to
   // simulate a smaller memory size than that in development systems. That is, it could make the
   // 48 MiB devkit act like a 24 MiB retail console during testing, or any other config.
@@ -204,22 +204,36 @@ static u32 mem_mem1_size(const memory_manager_t* mem)
 
 static u32 mem_mem2_size(void)
 {
-  if (Config::Get(Config::MAIN_RAM_OVERRIDE_ENABLE))
-    return Config::Get(Config::MAIN_MEM2_SIZE);
+  if (config_get_bool(&MAIN_RAM_OVERRIDE_ENABLE))
+    return config_get_uint(&MAIN_MEM2_SIZE);
   return Memory::MEM2_SIZE_RETAIL;
 }
 
-void mem_init(memory_manager_t* mem)
+/* The views of the physical memory, and what they are of */
+static void mem_release_views(memory_manager_t* mem)
+{
+  for (const mem_physical_region_t& region : mem->physical_regions)
+  {
+    if (!region.active || !*region.out_pointer)
+      continue;
+
+    mem_arena_release_view(&mem->arena, *region.out_pointer, region.size);
+    *region.out_pointer = NULL;
+  }
+  mem_arena_release_shm_segment(&mem->arena);
+}
+
+bool mem_init(memory_manager_t* mem)
 {
   mem->ram_size_real = mem_mem1_size(mem);
-  mem->ram_size = MathUtil::NextPowerOf2(mem->ram_size_real);
+  mem->ram_size = common_next_pow2(mem->ram_size_real);
   mem->ram_mask = mem->ram_size - 1;
   mem->fakevmem_size = 0x02000000;
   mem->fakevmem_mask = mem->fakevmem_size - 1;
   mem->l1_cache_size = 0x00040000;
   mem->l1_cache_mask = mem->l1_cache_size - 1;
   mem->exram_size_real = mem_mem2_size();
-  mem->exram_size = MathUtil::NextPowerOf2(mem->exram_size_real);
+  mem->exram_size = common_next_pow2(mem->exram_size_real);
   mem->exram_mask = mem->exram_size - 1;
 
   mem->physical_regions[0] =
@@ -266,7 +280,8 @@ void mem_init(memory_manager_t* mem)
       PanicAlert(
           "Memory::Init(): Failed to create view for physical region at 0x%08X (size 0x%08X).",
           region.physical_address, region.size);
-      exit(0);
+      mem_release_views(mem);
+      return false;
     }
 
     for (u32 i = 0; i < region.size; i += PowerPC::BAT_PAGE_SIZE)
@@ -283,6 +298,7 @@ void mem_init(memory_manager_t* mem)
 
   INFO_LOG(MEMMAP, "Memory system initialized. RAM at %p", static_cast<const void*>(mem->ram));
   mem->is_initialized = true;
+  return true;
 }
 
 bool mem_is_address_in_fastmem_area(const memory_manager_t* mem, const u8* address)
@@ -690,7 +706,7 @@ void mem_remove_all_page_table_mappings(memory_manager_t* mem)
   }
 }
 
-void mem_do_state(memory_manager_t* mem, PointerWrap& p)
+void mem_do_state(memory_manager_t* mem, pointer_wrap_t* p)
 {
   const u32 current_ram_size = mem->ram_size;
   const u32 current_l1_cache_size = mem->l1_cache_size;
@@ -706,12 +722,12 @@ void mem_do_state(memory_manager_t* mem, PointerWrap& p)
   bool state_have_exram = current_have_exram;
   u32 state_exram_size = current_exram_size;
 
-  p.Do(state_ram_size);
-  p.Do(state_l1_cache_size);
-  p.Do(state_have_fake_vmem);
-  p.Do(state_fake_vmem_size);
-  p.Do(state_have_exram);
-  p.Do(state_exram_size);
+  POINTER_WRAP_DO(p, state_ram_size);
+  POINTER_WRAP_DO(p, state_l1_cache_size);
+  pointer_wrap_do_bool(p, &state_have_fake_vmem);
+  POINTER_WRAP_DO(p, state_fake_vmem_size);
+  pointer_wrap_do_bool(p, &state_have_exram);
+  POINTER_WRAP_DO(p, state_exram_size);
 
   // If we're loading a savestate and any of the above differs between the savestate and the current
   // state, cancel the load. This is technically possible to support but would require a bunch of
@@ -723,19 +739,19 @@ void mem_do_state(memory_manager_t* mem, PointerWrap& p)
   {
     Core::DisplayMessage("State is incompatible with current memory settings (MMU and/or memory "
                          "overrides). Aborting load state.");
-    p.SetVerifyMode();
+    p->mode = POINTER_WRAP_VERIFY;
     return;
   }
 
-  p.DoArray(mem->ram, current_ram_size);
-  p.DoArray(mem->l1_cache, current_l1_cache_size);
-  p.DoMarker("Memory RAM");
+  pointer_wrap_do(p, mem->ram, current_ram_size);
+  pointer_wrap_do(p, mem->l1_cache, current_l1_cache_size);
+  pointer_wrap_do_marker(p, "Memory RAM");
   if (current_have_fake_vmem)
-    p.DoArray(mem->fake_vmem, current_fake_vmem_size);
-  p.DoMarker("Memory FakeVMEM");
+    pointer_wrap_do(p, mem->fake_vmem, current_fake_vmem_size);
+  pointer_wrap_do_marker(p, "Memory FakeVMEM");
   if (current_have_exram)
-    p.DoArray(mem->exram, current_exram_size);
-  p.DoMarker("Memory EXRAM");
+    pointer_wrap_do(p, mem->exram, current_exram_size);
+  pointer_wrap_do_marker(p, "Memory EXRAM");
 }
 
 void mem_shutdown(memory_manager_t* mem)
@@ -743,15 +759,7 @@ void mem_shutdown(memory_manager_t* mem)
   mem_shutdown_fastmem_arena(mem);
 
   mem->is_initialized = false;
-  for (const mem_physical_region_t& region : mem->physical_regions)
-  {
-    if (!region.active)
-      continue;
-
-    mem_arena_release_view(&mem->arena, *region.out_pointer, region.size);
-    *region.out_pointer = NULL;
-  }
-  mem_arena_release_shm_segment(&mem->arena);
+  mem_release_views(mem);
   mmio_mapping_free(mem->mmio_mapping);
   mem->mmio_mapping = NULL;
   INFO_LOG(MEMMAP, "Memory system shut down.");
@@ -807,6 +815,21 @@ u8* mem_get_pointer_for_range(const memory_manager_t* mem, u32 address, size_t s
   }
 
   return pointer;
+}
+
+u32 mem_mem1_size_real(const memory_manager_t* mem)
+{
+  return mem->ram_size_real;
+}
+
+mmio_mapping_t* mem_mmio(const memory_manager_t* mem)
+{
+  return mem->mmio_mapping;
+}
+
+u32 mem_mem2_size_real(const memory_manager_t* mem)
+{
+  return mem->exram_size_real;
 }
 
 void mem_copy_from_emu(const memory_manager_t* mem, void* data, u32 address, size_t size)
@@ -921,21 +944,21 @@ u16 mem_read_u16(const memory_manager_t* mem, u32 address)
 {
   u16 value = 0;
   mem_copy_from_emu(mem, &value, address, sizeof(value));
-  return Common::swap16(value);
+  return common_swap16(value);
 }
 
 u32 mem_read_u32(const memory_manager_t* mem, u32 address)
 {
   u32 value = 0;
   mem_copy_from_emu(mem, &value, address, sizeof(value));
-  return Common::swap32(value);
+  return common_swap32(value);
 }
 
 u64 mem_read_u64(const memory_manager_t* mem, u32 address)
 {
   u64 value = 0;
   mem_copy_from_emu(mem, &value, address, sizeof(value));
-  return Common::swap64(value);
+  return common_swap64(value);
 }
 
 u32 mem_read_u32_swap(const memory_manager_t* mem, u32 address)
@@ -952,19 +975,19 @@ void mem_write_u8(memory_manager_t* mem, u8 value, u32 address)
 
 void mem_write_u16(memory_manager_t* mem, u16 value, u32 address)
 {
-  u16 swapped_value = Common::swap16(value);
+  u16 swapped_value = common_swap16(value);
   mem_copy_to_emu(mem, address, &swapped_value, sizeof(swapped_value));
 }
 
 void mem_write_u32(memory_manager_t* mem, u32 value, u32 address)
 {
-  u32 swapped_value = Common::swap32(value);
+  u32 swapped_value = common_swap32(value);
   mem_copy_to_emu(mem, address, &swapped_value, sizeof(swapped_value));
 }
 
 void mem_write_u64(memory_manager_t* mem, u64 value, u32 address)
 {
-  u64 swapped_value = Common::swap64(value);
+  u64 swapped_value = common_swap64(value);
   mem_copy_to_emu(mem, address, &swapped_value, sizeof(swapped_value));
 }
 
@@ -986,7 +1009,7 @@ void mem_copy_from_emu_swapped16(const memory_manager_t* mem, void* data, u32 ad
   if (!src)
     return;
   for (i = 0; i < size / sizeof(u16); i++)
-    dst[i] = Common::FromBigEndian(src[i]);
+    dst[i] = common_swap16(src[i]);
 }
 
 void mem_copy_from_emu_swapped32(const memory_manager_t* mem, void* data, u32 address, size_t size)
@@ -997,7 +1020,7 @@ void mem_copy_from_emu_swapped32(const memory_manager_t* mem, void* data, u32 ad
   if (!src)
     return;
   for (i = 0; i < size / sizeof(u32); i++)
-    dst[i] = Common::FromBigEndian(src[i]);
+    dst[i] = common_swap32(src[i]);
 }
 
 void mem_copy_to_emu_swapped16(memory_manager_t* mem, u32 address, const void* data, size_t size)
@@ -1008,7 +1031,7 @@ void mem_copy_to_emu_swapped16(memory_manager_t* mem, u32 address, const void* d
   if (!dst)
     return;
   for (i = 0; i < size / sizeof(u16); i++)
-    dst[i] = Common::FromBigEndian(src[i]);
+    dst[i] = common_swap16(src[i]);
 }
 
 void mem_copy_to_emu_swapped32(memory_manager_t* mem, u32 address, const void* data, size_t size)
@@ -1019,5 +1042,5 @@ void mem_copy_to_emu_swapped32(memory_manager_t* mem, u32 address, const void* d
   if (!dst)
     return;
   for (i = 0; i < size / sizeof(u32); i++)
-    dst[i] = Common::FromBigEndian(src[i]);
+    dst[i] = common_swap32(src[i]);
 }

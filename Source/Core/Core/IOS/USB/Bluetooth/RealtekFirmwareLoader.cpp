@@ -9,12 +9,15 @@
 #include "Core/IOS/USB/Bluetooth/RealtekFirmwareLoader.h"
 
 #include <cinttypes>
+#include <cstdlib>
+#include <cstring>
+#include <string_view>
 
-#include "Common/BitUtils.h"
 #include "Common/FileUtil.h"
 #include "Common/HttpRequest.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
+#include "Common/Swap.h"
 
 #include "Core/IOS/USB/Bluetooth/LibUSBBluetoothAdapter.h"
 
@@ -215,19 +218,19 @@ bool IsKnownRealtekBluetoothDevice(u16 vid, u16 pid)
   return false;
 }
 
-// Returns the data to be loaded, or an empty buffer on error.
-static Common::UniqueBuffer<char> ParseFirmware(const char* fw_data, std::size_t fw_size,
-                                                const char* cfg_data, std::size_t cfg_size,
-                                                const hci_read_local_ver_rp& local_ver,
-                                                u8 rom_version)
+// The data to be loaded, its size in *out_size, freed with free(); nullptr on error.
+static char* ParseFirmware(const char* fw_data, std::size_t fw_size, const char* cfg_data,
+                           std::size_t cfg_size, const hci_read_local_ver_rp& local_ver,
+                           u8 rom_version, std::size_t* out_size)
 {
   if (fw_size < sizeof(rtl_epatch_header))
   {
     ERROR_LOG(IOS_WIIMOTE, "Undersized firmware file");
-    return {};
+    return nullptr;
   }
 
-  const rtl_epatch_header epatch_info = Common::BitCastPtr<rtl_epatch_header>(fw_data);
+  rtl_epatch_header epatch_info;
+  std::memcpy(&epatch_info, fw_data, sizeof(epatch_info));
   if (std::memcmp(epatch_info.signature, RTL_EPATCH_SIGNATURE.data(),
                   sizeof(epatch_info.signature)) != 0)
   {
@@ -240,7 +243,7 @@ static Common::UniqueBuffer<char> ParseFirmware(const char* fw_data, std::size_t
     {
       ERROR_LOG(IOS_WIIMOTE, "Bad EPATCH signature");
     }
-    return {};
+    return nullptr;
   }
 
   const auto fw_version = epatch_info.fw_version;
@@ -255,7 +258,7 @@ static Common::UniqueBuffer<char> ParseFirmware(const char* fw_data, std::size_t
       std::memcmp(extension, EXTENSION_SIGNATURE, sizeof(EXTENSION_SIGNATURE)) != 0)
   {
     ERROR_LOG(IOS_WIIMOTE, "Bad extension section signature");
-    return {};
+    return nullptr;
   }
 
   // Look for the project ID starting from the end of the file.
@@ -273,7 +276,7 @@ static Common::UniqueBuffer<char> ParseFirmware(const char* fw_data, std::size_t
     if (length == 0)
     {
       ERROR_LOG(IOS_WIIMOTE, "Found instruction with length 0");
-      return {};
+      return nullptr;
     }
 
     if (opcode == 0 && length == 1)
@@ -312,7 +315,7 @@ static Common::UniqueBuffer<char> ParseFirmware(const char* fw_data, std::size_t
   if (!it || it->lmp_subver != local_ver.lmp_subversion)
   {
     ERROR_LOG(IOS_WIIMOTE, "Unexpected project_id: %d", project_id);
-    return {};
+    return nullptr;
   }
 
   // Structure is:
@@ -321,44 +324,46 @@ static Common::UniqueBuffer<char> ParseFirmware(const char* fw_data, std::size_t
       sizeof(rtl_epatch_header) + num_patches * (sizeof(u16) + sizeof(u16) + sizeof(u32)))
   {
     ERROR_LOG(IOS_WIIMOTE, "Undersized firmware file");
-    return {};
+    return nullptr;
   }
   const char* chip_id_base = fw_data + sizeof(rtl_epatch_header);
   const auto* const patch_length_base = chip_id_base + (sizeof(u16) * num_patches);
   const auto* const patch_offset_base = patch_length_base + (sizeof(u16) * num_patches);
   for (int i = 0; i != num_patches; ++i)
   {
-    const u16 chip_id = Common::BitCastPtr<u16>(chip_id_base + (i * sizeof(u16)));
+    const u16 chip_id = retro_unaligned16(chip_id_base + (i * sizeof(u16)));
     if (chip_id == rom_version + 1)
     {
-      const u16 patch_length = Common::BitCastPtr<u16>(patch_length_base + (i * sizeof(u16)));
-      const u32 patch_offset = Common::BitCastPtr<u32>(patch_offset_base + (i * sizeof(u32)));
+      const u16 patch_length = retro_unaligned16(patch_length_base + (i * sizeof(u16)));
+      const u32 patch_offset = retro_unaligned32(patch_offset_base + (i * sizeof(u32)));
 
       INFO_LOG(IOS_WIIMOTE, "Patch length:%u offset:%u", (unsigned)patch_length, patch_offset);
 
       if (patch_offset + patch_length > fw_size)
       {
         ERROR_LOG(IOS_WIIMOTE, "Undersized firmware file");
-        return {};
+        return nullptr;
       }
 
-      auto result = Common::UniqueBuffer<char>{patch_length + cfg_size};
-      std::memcpy(result.data(), fw_data + patch_offset, patch_length - sizeof(fw_version));
+      char* const result = static_cast<char*>(std::malloc(patch_length + cfg_size));
+      if (!result)
+        return nullptr;
+      *out_size = patch_length + cfg_size;
+      std::memcpy(result, fw_data + patch_offset, patch_length - sizeof(fw_version));
 
       // The last 4 bytes are replaced with fw_version.
-      std::memcpy(result.data() + patch_length - sizeof(fw_version), &fw_version,
-                  sizeof(fw_version));
+      std::memcpy(result + patch_length - sizeof(fw_version), &fw_version, sizeof(fw_version));
 
       // Append the config binary.
       if (cfg_size)
-        std::memcpy(result.data() + patch_length, cfg_data, cfg_size);
+        std::memcpy(result + patch_length, cfg_data, cfg_size);
 
       return result;
     }
   }
 
   ERROR_LOG(IOS_WIIMOTE, "Patch not found");
-  return {};
+  return nullptr;
 }
 
 // Loads the provided data on the adapter.
@@ -637,9 +642,12 @@ bool InitializeRealtekBluetoothDevice(LibUSBBluetoothAdapter& adapter)
   size_t config_size;
   common_file_read_string(config_path.c_str(), &config_data, &config_size);
 
-  const auto firmware =
-      ParseFirmware(fw_data, fw_size, config_data, config_size, local_ver, rom_version);
+  std::size_t firmware_size = 0;
+  char* const firmware = ParseFirmware(fw_data, fw_size, config_data, config_size, local_ver,
+                                       rom_version, &firmware_size);
   free(config_data);
   free(fw_data);
-  return LoadFirmware(adapter, firmware.data(), firmware.size());
+  const bool loaded = LoadFirmware(adapter, firmware, firmware_size);
+  free(firmware);
+  return loaded;
 }

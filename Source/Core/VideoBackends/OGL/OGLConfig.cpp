@@ -6,6 +6,7 @@
 #include <retro_miscellaneous.h>
 
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <string_view>
 
@@ -127,7 +128,7 @@ void InitDriverInfo()
     // r4p0 - Supports 'GL_EXT_shader_pixel_local_storage' extension.
 
     driver = DriverDetails::DRIVER_ARM;
-    if (GLExtensions::Supports("GL_EXT_shader_pixel_local_storage"))
+    if (common_gl_extensions_supports("GL_EXT_shader_pixel_local_storage"))
       version = 400;
     else
       version = 300;
@@ -237,7 +238,7 @@ void InitDriverInfo()
                       std::string(srenderer));
 }
 
-bool PopulateConfig(GLContext* m_main_gl_context)
+bool PopulateConfig(const gl_context_t* m_main_gl_context)
 {
   bool bSuccess = true;
   bool supports_glsl_cache = false;
@@ -246,9 +247,9 @@ bool PopulateConfig(GLContext* m_main_gl_context)
   g_ogl_config.gl_renderer = (const char*)glGetString(GL_RENDERER);
   g_ogl_config.gl_version = (const char*)glGetString(GL_VERSION);
 
-  if (!m_main_gl_context->IsGLES())
+  if (!m_main_gl_context->is_gles)
   {
-    if (!GLExtensions::Supports("GL_ARB_framebuffer_object"))
+    if (!common_gl_extensions_supports("GL_ARB_framebuffer_object"))
     {
       // We want the ogl3 framebuffer instead of the ogl2 one for better blitting support.
       // It's also compatible with the gles3 one.
@@ -257,7 +258,7 @@ bool PopulateConfig(GLContext* m_main_gl_context)
       bSuccess = false;
     }
 
-    if (!GLExtensions::Supports("GL_ARB_vertex_array_object"))
+    if (!common_gl_extensions_supports("GL_ARB_vertex_array_object"))
     {
       // This extension is used to replace lots of pointer setting function.
       // Also gles3 requires to use it.
@@ -266,7 +267,7 @@ bool PopulateConfig(GLContext* m_main_gl_context)
       bSuccess = false;
     }
 
-    if (!GLExtensions::Supports("GL_ARB_map_buffer_range"))
+    if (!common_gl_extensions_supports("GL_ARB_map_buffer_range"))
     {
       // ogl3 buffer mapping for better streaming support.
       // The ogl2 one also isn't in gles3.
@@ -275,7 +276,7 @@ bool PopulateConfig(GLContext* m_main_gl_context)
       bSuccess = false;
     }
 
-    if (!GLExtensions::Supports("GL_ARB_uniform_buffer_object"))
+    if (!common_gl_extensions_supports("GL_ARB_uniform_buffer_object"))
     {
       // ubo allow us to keep the current constants on shader switches
       // we also can stream them much nicer and pack into it whatever we want to
@@ -291,7 +292,7 @@ bool PopulateConfig(GLContext* m_main_gl_context)
       bSuccess = false;
     }
 
-    if (!GLExtensions::Supports("GL_ARB_sampler_objects"))
+    if (!common_gl_extensions_supports("GL_ARB_sampler_objects"))
     {
       // Our sampler cache uses this extension. It could easily be workaround and it's by far the
       // highest requirement, but it seems that no driver lacks support for it.
@@ -303,51 +304,57 @@ bool PopulateConfig(GLContext* m_main_gl_context)
 
   g_backend_info.AdapterName = g_ogl_config.gl_renderer;
 
-  g_backend_info.bSupportsDualSourceBlend = (GLExtensions::Supports("GL_ARB_blend_func_extended") ||
-                                             GLExtensions::Supports("GL_EXT_blend_func_extended"));
+  g_backend_info.bSupportsDualSourceBlend =
+      (common_gl_extensions_supports("GL_ARB_blend_func_extended") ||
+       common_gl_extensions_supports("GL_EXT_blend_func_extended"));
   g_backend_info.bSupportsPrimitiveRestart =
       !DriverDetails::HasBug(DriverDetails::BUG_PRIMITIVE_RESTART) &&
-      ((GLExtensions::Version() >= 310) || GLExtensions::Supports("GL_NV_primitive_restart"));
-  g_backend_info.bSupportsGSInstancing = GLExtensions::Supports("GL_ARB_gpu_shader5");
-  g_backend_info.bSupportsSSAA = GLExtensions::Supports("GL_ARB_gpu_shader5") &&
-                                 GLExtensions::Supports("GL_ARB_sample_shading");
+      ((common_gl_extensions_version() >= 310) ||
+       common_gl_extensions_supports("GL_NV_primitive_restart"));
+  g_backend_info.bSupportsGSInstancing = common_gl_extensions_supports("GL_ARB_gpu_shader5");
+  g_backend_info.bSupportsSSAA = common_gl_extensions_supports("GL_ARB_gpu_shader5") &&
+                                 common_gl_extensions_supports("GL_ARB_sample_shading");
   g_backend_info.bSupportsGeometryShaders =
-      GLExtensions::Version() >= 320 &&
+      common_gl_extensions_version() >= 320 &&
       !DriverDetails::HasBug(DriverDetails::BUG_BROKEN_GEOMETRY_SHADERS);
   g_backend_info.bSupportsPaletteConversion =
-      GLExtensions::Supports("GL_ARB_texture_buffer_object") ||
-      GLExtensions::Supports("GL_OES_texture_buffer") ||
-      GLExtensions::Supports("GL_EXT_texture_buffer");
-  g_backend_info.bSupportsClipControl = GLExtensions::Supports("GL_ARB_clip_control");
-  g_ogl_config.bSupportsCopySubImage =
-      (GLExtensions::Supports("GL_ARB_copy_image") || GLExtensions::Supports("GL_NV_copy_image") ||
-       GLExtensions::Supports("GL_EXT_copy_image") ||
-       GLExtensions::Supports("GL_OES_copy_image")) &&
-      !DriverDetails::HasBug(DriverDetails::BUG_BROKEN_COPYIMAGE);
-  g_ogl_config.bSupportsTextureSubImage = GLExtensions::Supports("ARB_get_texture_sub_image");
+      common_gl_extensions_supports("GL_ARB_texture_buffer_object") ||
+      common_gl_extensions_supports("GL_OES_texture_buffer") ||
+      common_gl_extensions_supports("GL_EXT_texture_buffer");
+  g_backend_info.bSupportsClipControl = common_gl_extensions_supports("GL_ARB_clip_control");
+  g_ogl_config.bSupportsCopySubImage = (common_gl_extensions_supports("GL_ARB_copy_image") ||
+                                        common_gl_extensions_supports("GL_NV_copy_image") ||
+                                        common_gl_extensions_supports("GL_EXT_copy_image") ||
+                                        common_gl_extensions_supports("GL_OES_copy_image")) &&
+                                       !DriverDetails::HasBug(DriverDetails::BUG_BROKEN_COPYIMAGE);
+  g_ogl_config.bSupportsTextureSubImage =
+      common_gl_extensions_supports("ARB_get_texture_sub_image");
 
   // Desktop OpenGL supports the binding layout if it supports 420pack
   // OpenGL ES 3.1 supports it implicitly without an extension
-  g_backend_info.bSupportsBindingLayout = GLExtensions::Supports("GL_ARB_shading_language_420pack");
+  g_backend_info.bSupportsBindingLayout =
+      common_gl_extensions_supports("GL_ARB_shading_language_420pack");
 
   // Clip distance support is useless without a method to clamp the depth range
-  g_backend_info.bSupportsDepthClamp = GLExtensions::Supports("GL_ARB_depth_clamp");
+  g_backend_info.bSupportsDepthClamp = common_gl_extensions_supports("GL_ARB_depth_clamp");
 
   // Desktop OpenGL supports bitfield manulipation and dynamic sampler indexing if it supports
   // shader5. OpenGL ES 3.1 supports it implicitly without an extension
-  g_backend_info.bSupportsBitfield = GLExtensions::Supports("GL_ARB_gpu_shader5");
-  g_backend_info.bSupportsDynamicSamplerIndexing = GLExtensions::Supports("GL_ARB_gpu_shader5");
+  g_backend_info.bSupportsBitfield = common_gl_extensions_supports("GL_ARB_gpu_shader5");
+  g_backend_info.bSupportsDynamicSamplerIndexing =
+      common_gl_extensions_supports("GL_ARB_gpu_shader5");
 
-  g_ogl_config.bIsES = m_main_gl_context->IsGLES();
-  supports_glsl_cache = GLExtensions::Supports("GL_ARB_get_program_binary");
-  g_ogl_config.bSupportsGLPinnedMemory = GLExtensions::Supports("GL_AMD_pinned_memory");
-  g_ogl_config.bSupportsGLSync = GLExtensions::Supports("GL_ARB_sync");
-  g_ogl_config.bSupportsGLBaseVertex = GLExtensions::Supports("GL_ARB_draw_elements_base_vertex") ||
-                                       GLExtensions::Supports("GL_EXT_draw_elements_base_vertex") ||
-                                       GLExtensions::Supports("GL_OES_draw_elements_base_vertex");
-  g_ogl_config.bSupportsGLBufferStorage = GLExtensions::Supports("GL_ARB_buffer_storage") ||
-                                          GLExtensions::Supports("GL_EXT_buffer_storage");
-  g_ogl_config.bSupportsMSAA = GLExtensions::Supports("GL_ARB_texture_multisample");
+  g_ogl_config.bIsES = m_main_gl_context->is_gles;
+  supports_glsl_cache = common_gl_extensions_supports("GL_ARB_get_program_binary");
+  g_ogl_config.bSupportsGLPinnedMemory = common_gl_extensions_supports("GL_AMD_pinned_memory");
+  g_ogl_config.bSupportsGLSync = common_gl_extensions_supports("GL_ARB_sync");
+  g_ogl_config.bSupportsGLBaseVertex =
+      common_gl_extensions_supports("GL_ARB_draw_elements_base_vertex") ||
+      common_gl_extensions_supports("GL_EXT_draw_elements_base_vertex") ||
+      common_gl_extensions_supports("GL_OES_draw_elements_base_vertex");
+  g_ogl_config.bSupportsGLBufferStorage = common_gl_extensions_supports("GL_ARB_buffer_storage") ||
+                                          common_gl_extensions_supports("GL_EXT_buffer_storage");
+  g_ogl_config.bSupportsMSAA = common_gl_extensions_supports("GL_ARB_texture_multisample");
   {
     /* as many threads as the driver will have; not on a software
      * rasterizer, which compiles when it first draws, where a program
@@ -357,37 +364,43 @@ bool PopulateConfig(GLContext* m_main_gl_context)
                           renderer.find("softpipe") != std::string_view::npos ||
                           renderer.find("GDI Generic") != std::string_view::npos;
     void (*max_threads)(GLuint) = nullptr;
-    if (!software && GLExtensions::Supports("GL_KHR_parallel_shader_compile"))
+    if (!software && common_gl_extensions_supports("GL_KHR_parallel_shader_compile"))
     {
       max_threads = reinterpret_cast<void (*)(GLuint)>(
-          m_main_gl_context->GetFuncAddress("glMaxShaderCompilerThreadsKHR"));
+          common_gl_context_get_func_address(m_main_gl_context, "glMaxShaderCompilerThreadsKHR"));
     }
-    else if (!software && GLExtensions::Supports("GL_ARB_parallel_shader_compile"))
+    else if (!software && common_gl_extensions_supports("GL_ARB_parallel_shader_compile"))
     {
       max_threads = reinterpret_cast<void (*)(GLuint)>(
-          m_main_gl_context->GetFuncAddress("glMaxShaderCompilerThreadsARB"));
+          common_gl_context_get_func_address(m_main_gl_context, "glMaxShaderCompilerThreadsARB"));
     }
     g_ogl_config.bSupportsParallelShaderCompile = max_threads != nullptr;
     if (max_threads)
       max_threads(0xFFFFFFFFu);
   }
-  g_ogl_config.bSupportViewportFloat = GLExtensions::Supports("GL_ARB_viewport_array");
-  g_ogl_config.bSupportsDebug =
-      GLExtensions::Supports("GL_KHR_debug") || GLExtensions::Supports("GL_ARB_debug_output");
-  g_ogl_config.bSupportsTextureStorage = GLExtensions::Supports("GL_ARB_texture_storage");
+  g_ogl_config.bSupportViewportFloat = common_gl_extensions_supports("GL_ARB_viewport_array");
+  g_ogl_config.bSupportsDebug = common_gl_extensions_supports("GL_KHR_debug") ||
+                                common_gl_extensions_supports("GL_ARB_debug_output");
+  g_ogl_config.bSupportsTextureStorage = common_gl_extensions_supports("GL_ARB_texture_storage");
   g_ogl_config.SupportedMultisampleTexStorage = MultisampleTexStorageType::TexStorageNone;
-  g_ogl_config.bSupportsImageLoadStore = GLExtensions::Supports("GL_ARB_shader_image_load_store");
-  g_ogl_config.bSupportsConservativeDepth = GLExtensions::Supports("GL_ARB_conservative_depth");
-  g_ogl_config.bSupportsAniso = GLExtensions::Supports("GL_EXT_texture_filter_anisotropic");
-  g_backend_info.bSupportsComputeShaders = GLExtensions::Supports("GL_ARB_compute_shader");
-  g_backend_info.bSupportsST3CTextures = GLExtensions::Supports("GL_EXT_texture_compression_s3tc");
-  g_backend_info.bSupportsBPTCTextures = GLExtensions::Supports("GL_ARB_texture_compression_bptc");
+  g_ogl_config.bSupportsImageLoadStore =
+      common_gl_extensions_supports("GL_ARB_shader_image_load_store");
+  g_ogl_config.bSupportsConservativeDepth =
+      common_gl_extensions_supports("GL_ARB_conservative_depth");
+  g_ogl_config.bSupportsAniso = common_gl_extensions_supports("GL_EXT_texture_filter_anisotropic");
+  g_backend_info.bSupportsComputeShaders = common_gl_extensions_supports("GL_ARB_compute_shader");
+  g_backend_info.bSupportsST3CTextures =
+      common_gl_extensions_supports("GL_EXT_texture_compression_s3tc");
+  g_backend_info.bSupportsBPTCTextures =
+      common_gl_extensions_supports("GL_ARB_texture_compression_bptc");
   g_backend_info.bSupportsCoarseDerivatives =
-      GLExtensions::Supports("GL_ARB_derivative_control") || GLExtensions::Version() >= 450;
+      common_gl_extensions_supports("GL_ARB_derivative_control") ||
+      common_gl_extensions_version() >= 450;
   g_backend_info.bSupportsTextureQueryLevels =
-      GLExtensions::Supports("GL_ARB_texture_query_levels") || GLExtensions::Version() >= 430;
+      common_gl_extensions_supports("GL_ARB_texture_query_levels") ||
+      common_gl_extensions_version() >= 430;
 
-  if (GLExtensions::Supports("GL_ARB_shader_storage_buffer_object"))
+  if (common_gl_extensions_supports("GL_ARB_shader_storage_buffer_object"))
   {
     GLint fs = 0;
     GLint vs = 0;
@@ -402,11 +415,11 @@ bool PopulateConfig(GLContext* m_main_gl_context)
     g_backend_info.bSupportsVSLinePointExpand = false;
   }
 
-  if (GLExtensions::Supports("GL_EXT_shader_framebuffer_fetch"))
+  if (common_gl_extensions_supports("GL_EXT_shader_framebuffer_fetch"))
   {
     g_ogl_config.SupportedFramebufferFetch = EsFbFetchType::FbFetchExt;
   }
-  else if (GLExtensions::Supports("GL_ARM_shader_framebuffer_fetch"))
+  else if (common_gl_extensions_supports("GL_ARM_shader_framebuffer_fetch"))
   {
     g_ogl_config.SupportedFramebufferFetch = EsFbFetchType::FbFetchArm;
   }
@@ -417,17 +430,19 @@ bool PopulateConfig(GLContext* m_main_gl_context)
   g_backend_info.bSupportsFramebufferFetch =
       g_ogl_config.SupportedFramebufferFetch != EsFbFetchType::FbFetchNone;
 
-  if (m_main_gl_context->IsGLES())
+  if (m_main_gl_context->is_gles)
   {
     g_ogl_config.SupportedESPointSize =
-        GLExtensions::Supports("GL_OES_geometry_point_size") ? EsPointSizeType::PointSizeOes :
-        GLExtensions::Supports("GL_EXT_geometry_point_size") ? EsPointSizeType::PointSizeExt :
-                                                               EsPointSizeType::PointSizeNone;
+        common_gl_extensions_supports("GL_OES_geometry_point_size") ?
+            EsPointSizeType::PointSizeOes :
+        common_gl_extensions_supports("GL_EXT_geometry_point_size") ?
+            EsPointSizeType::PointSizeExt :
+            EsPointSizeType::PointSizeNone;
     g_ogl_config.SupportedESTextureBuffer =
-        GLExtensions::Supports("VERSION_GLES_3_2")      ? EsTexbufType::TexbufCore :
-        GLExtensions::Supports("GL_OES_texture_buffer") ? EsTexbufType::TexbufOes :
-        GLExtensions::Supports("GL_EXT_texture_buffer") ? EsTexbufType::TexbufExt :
-                                                          EsTexbufType::TexbufNone;
+        common_gl_extensions_supports("VERSION_GLES_3_2")      ? EsTexbufType::TexbufCore :
+        common_gl_extensions_supports("GL_OES_texture_buffer") ? EsTexbufType::TexbufOes :
+        common_gl_extensions_supports("GL_EXT_texture_buffer") ? EsTexbufType::TexbufExt :
+                                                                 EsTexbufType::TexbufNone;
 
     supports_glsl_cache = true;
     g_ogl_config.bSupportsGLSync = true;
@@ -446,17 +461,17 @@ bool PopulateConfig(GLContext* m_main_gl_context)
     // GL_TEXTURE_LOD_BIAS is not supported on GLES.
     g_backend_info.bSupportsLodBiasInSampler = false;
 
-    if (GLExtensions::Version() == 300)
+    if (common_gl_extensions_version() == 300)
     {
       g_ogl_config.eSupportedGLSLVersion = GlslEs300;
       g_ogl_config.bSupportsAEP = false;
       g_ogl_config.bSupportsTextureStorage = true;
       g_backend_info.bSupportsGeometryShaders = false;
     }
-    else if (GLExtensions::Version() == 310)
+    else if (common_gl_extensions_version() == 310)
     {
       g_ogl_config.eSupportedGLSLVersion = GlslEs310;
-      g_ogl_config.bSupportsAEP = GLExtensions::Supports("GL_ANDROID_extension_pack_es31a");
+      g_ogl_config.bSupportsAEP = common_gl_extensions_supports("GL_ANDROID_extension_pack_es31a");
       g_backend_info.bSupportsBindingLayout = true;
       g_ogl_config.bSupportsImageLoadStore = true;
       g_backend_info.bSupportsGeometryShaders = g_ogl_config.bSupportsAEP;
@@ -468,7 +483,7 @@ bool PopulateConfig(GLContext* m_main_gl_context)
       g_backend_info.bSupportsFragmentStoresAndAtomics = true;
       g_ogl_config.bSupportsMSAA = true;
       g_ogl_config.bSupportsTextureStorage = true;
-      if (GLExtensions::Supports("GL_OES_texture_storage_multisample_2d_array"))
+      if (common_gl_extensions_supports("GL_OES_texture_storage_multisample_2d_array"))
         g_ogl_config.SupportedMultisampleTexStorage = MultisampleTexStorageType::TexStorageOes;
       g_backend_info.bSupportsBitfield = true;
       g_backend_info.bSupportsDynamicSamplerIndexing = g_ogl_config.bSupportsAEP;
@@ -476,7 +491,7 @@ bool PopulateConfig(GLContext* m_main_gl_context)
     else
     {
       g_ogl_config.eSupportedGLSLVersion = GlslEs320;
-      g_ogl_config.bSupportsAEP = GLExtensions::Supports("GL_ANDROID_extension_pack_es31a");
+      g_ogl_config.bSupportsAEP = common_gl_extensions_supports("GL_ANDROID_extension_pack_es31a");
 #if defined(HAS_OPENGL) && defined(__WEBOS__)
       g_backend_info.bSupportsBindingLayout =
         Libretro::Options::GetCached<bool>(Libretro::Options::retroarch_core::SUPPORTS_BINDING_LAYOUT, true);
@@ -511,10 +526,10 @@ bool PopulateConfig(GLContext* m_main_gl_context)
   }
   else
   {
-    if (GLExtensions::Supports("GL_ARB_texture_storage_multisample"))
+    if (common_gl_extensions_supports("GL_ARB_texture_storage_multisample"))
       g_ogl_config.SupportedMultisampleTexStorage = MultisampleTexStorageType::TexStorageCore;
 
-    if (GLExtensions::Version() < 300)
+    if (common_gl_extensions_version() < 300)
     {
       PanicAlert("GPU: OGL ERROR: Need at least GLSL 1.30\n"
                  "GPU: Does your video card support OpenGL 3.0?\n"
@@ -522,7 +537,7 @@ bool PopulateConfig(GLContext* m_main_gl_context)
                  reinterpret_cast<const char*>(glGetString(GL_SHADING_LANGUAGE_VERSION)));
       bSuccess = false;
     }
-    else if (GLExtensions::Version() == 300)
+    else if (common_gl_extensions_version() == 300)
     {
       g_ogl_config.eSupportedGLSLVersion = Glsl130;
       g_ogl_config.bSupportsImageLoadStore = false;  // layout keyword is only supported on glsl150+
@@ -531,7 +546,7 @@ bool PopulateConfig(GLContext* m_main_gl_context)
       g_backend_info.bSupportsGeometryShaders =
           false;  // geometry shaders are only supported on glsl150+
     }
-    else if (GLExtensions::Version() == 310)
+    else if (common_gl_extensions_version() == 310)
     {
       g_ogl_config.eSupportedGLSLVersion = Glsl140;
       g_ogl_config.bSupportsImageLoadStore = false;  // layout keyword is only supported on glsl150+
@@ -540,20 +555,20 @@ bool PopulateConfig(GLContext* m_main_gl_context)
       g_backend_info.bSupportsGeometryShaders =
           false;  // geometry shaders are only supported on glsl150+
     }
-    else if (GLExtensions::Version() == 320)
+    else if (common_gl_extensions_version() == 320)
     {
       g_ogl_config.eSupportedGLSLVersion = Glsl150;
     }
-    else if (GLExtensions::Version() == 330)
+    else if (common_gl_extensions_version() == 330)
     {
       g_ogl_config.eSupportedGLSLVersion = Glsl330;
       g_ogl_config.bSupportsExplicitLayoutInShader =
-          GLExtensions::Supports("GL_ARB_explicit_attrib_location");
+          common_gl_extensions_supports("GL_ARB_explicit_attrib_location");
     }
-    else if (GLExtensions::Version() >= 430)
+    else if (common_gl_extensions_version() >= 430)
     {
       // TODO: We should really parse the GL_SHADING_LANGUAGE_VERSION token.
-      if (GLExtensions::Version() >= 450)
+      if (common_gl_extensions_version() >= 450)
       {
         g_ogl_config.eSupportedGLSLVersion = Glsl450;
       }
@@ -570,7 +585,7 @@ bool PopulateConfig(GLContext* m_main_gl_context)
 
       // Compute shaders are core in GL4.3.
       g_backend_info.bSupportsComputeShaders = true;
-      if (GLExtensions::Version() >= 450)
+      if (common_gl_extensions_version() >= 450)
         g_ogl_config.bSupportsTextureSubImage = true;
     }
     else
@@ -578,7 +593,7 @@ bool PopulateConfig(GLContext* m_main_gl_context)
       g_ogl_config.eSupportedGLSLVersion = Glsl400;
       g_backend_info.bSupportsSSAA = true;
 
-      if (GLExtensions::Version() == 420)
+      if (common_gl_extensions_version() == 420)
       {
         // Texture storage and shader image load/store are core in GL4.2.
         g_ogl_config.bSupportsTextureStorage = true;
@@ -607,8 +622,8 @@ bool PopulateConfig(GLContext* m_main_gl_context)
   g_backend_info.AAModes = 0;
   if (g_ogl_config.bSupportsMSAA)
   {
-    bool supportsGetInternalFormat =
-        GLExtensions::Supports("VERSION_4_2") || GLExtensions::Supports("VERSION_GLES_3");
+    bool supportsGetInternalFormat = common_gl_extensions_supports("VERSION_4_2") ||
+                                     common_gl_extensions_supports("VERSION_GLES_3");
     if (supportsGetInternalFormat)
     {
       // Note: GL_TEXTURE_2D_MULTISAMPLE_ARRAY_OES should technically be used for
@@ -721,7 +736,7 @@ bool PopulateConfig(GLContext* m_main_gl_context)
                                                g_ogl_config.eSupportedGLSLVersion >= GlslEs320 :
                                                g_ogl_config.eSupportedGLSLVersion >= Glsl450;
   g_ogl_config.bSupportsKHRShaderSubgroup =
-      GLExtensions::Supports("GL_KHR_shader_subgroup") && bSupportsIsHelperInvocation;
+      common_gl_extensions_supports("GL_KHR_shader_subgroup") && bSupportsIsHelperInvocation;
   if (g_ogl_config.bSupportsKHRShaderSubgroup)
   {
     // Check for the features: basic + arithmetic + ballot
@@ -780,7 +795,7 @@ bool PopulateConfig(GLContext* m_main_gl_context)
 
   if (!g_ogl_config.bSupportsGLBufferStorage && !g_ogl_config.bSupportsGLPinnedMemory)
   {
-    Core::DisplayMessage("%s", m_main_gl_context->IsGLES() ?
+    Core::DisplayMessage("%s", m_main_gl_context->is_gles ?
                                    "Your OpenGL driver does not support EXT_buffer_storage." :
                                    "Your OpenGL driver does not support ARB_buffer_storage.");
     Core::DisplayMessage("This device's performance may be poor.");

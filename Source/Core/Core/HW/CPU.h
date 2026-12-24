@@ -10,13 +10,11 @@
 #include <retro_atomic.h>
 #include <rthreads/retro_eventcount.h>
 
+#include "Core/PowerPC/CPUCoreBase.h"
+
 namespace Core
 {
 class System;
-}
-namespace PowerPC
-{
-enum class CPUCore;
 }
 
 /* A job for the CPU thread, in storage its owner keeps until the job is taken: no allocation. */
@@ -71,7 +69,7 @@ typedef struct cpu_manager
 void cpu_construct(cpu_manager_t* cpu, Core::System* system);
 void cpu_destroy(cpu_manager_t* cpu);
 
-void cpu_init(cpu_manager_t* cpu, PowerPC::CPUCore cpu_core);
+void cpu_init(cpu_manager_t* cpu, enum cpu_core_kind cpu_core);
 void cpu_shutdown(cpu_manager_t* cpu);
 
 /* The CPU thread: runs until powered down */

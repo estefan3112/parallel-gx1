@@ -5,13 +5,11 @@
 
 #include "Common/CommonTypes.h"
 #include "Common/Matrix.h"
-#include "Common/SmallVector.h"
 
 namespace GraphicsModActionData
 {
 struct DrawStarted
 {
-  const Common::SmallVector<u32, 8>& texture_units;
   bool* skip;
 };
 

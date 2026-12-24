@@ -7,8 +7,8 @@
 #include <string.h>
 
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/Logging/Log.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/CPUThreadConfigCallback.h"
 #include "Core/Config/MainSettings.h"
@@ -16,6 +16,7 @@
 #include "Core/HW/SystemTimers.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 
 #include "VideoCommon/Fifo.h"
 #include "VideoCommon/VideoBackendBase.h"
@@ -50,6 +51,7 @@ void ct_construct(core_timing_t* ct, Core::System* system)
   ct->is_global_timer_sane = false;
   ct->dispatch_time = 0;
   ct->ev_lost = NULL;
+  ct->registered_config_callback_id = COMMON_CONFIG_NO_CALLBACK;
   ct->config_oc_factor = 1.0f;
   ct->config_oc_inv_factor = 1.0f;
   ct->config_sync_on_skip_idle = false;
@@ -202,11 +204,10 @@ ct_event_type_t* ct_register_event(core_timing_t* ct, const char* name, ct_callb
 static void ct_refresh_config(core_timing_t* ct)
 {
   ct->config_oc_factor =
-      (Config::Get(Config::MAIN_OVERCLOCK_ENABLE) ? Config::Get(Config::MAIN_OVERCLOCK) : 1.0f) *
-      (Config::Get(Config::MAIN_VI_OVERCLOCK_ENABLE) ? Config::Get(Config::MAIN_VI_OVERCLOCK) :
-                                                       1.0f);
+      (config_get_bool(&MAIN_OVERCLOCK_ENABLE) ? config_get_float(&MAIN_OVERCLOCK) : 1.0f) *
+      (config_get_bool(&MAIN_VI_OVERCLOCK_ENABLE) ? config_get_float(&MAIN_VI_OVERCLOCK) : 1.0f);
   ct->config_oc_inv_factor = 1.0f / ct->config_oc_factor;
-  ct->config_sync_on_skip_idle = Config::Get(Config::MAIN_SYNC_ON_SKIP_IDLE);
+  ct->config_sync_on_skip_idle = config_get_bool(&MAIN_SYNC_ON_SKIP_IDLE);
 }
 
 static void ct_config_changed(void* user)
@@ -230,8 +231,7 @@ void ct_init(core_timing_t* ct)
     ct->ts_pool = object_pool_create(sizeof(ct_thread_safe_event_t), 64);
   ct->ev_lost = ct_register_event(ct, "_lost_event", ct_empty_callback);
 
-  ct->registered_config_callback_id =
-      CPUThreadConfigCallback::AddConfigChangedCallback(ct_config_changed, ct);
+  ct->registered_config_callback_id = cpu_config_add_callback(ct_config_changed, ct);
   ct_refresh_config(ct);
 
   ct->last_oc_factor = ct->config_oc_factor;
@@ -244,33 +244,33 @@ void ct_shutdown(core_timing_t* ct)
   /* the pending events cleared, then the types */
   ct->num_events = 0;
   ct->num_event_types = 0;
-  CPUThreadConfigCallback::RemoveConfigChangedCallback(ct->registered_config_callback_id);
+  cpu_config_remove_callback(ct->registered_config_callback_id);
 }
 
-void ct_do_state(core_timing_t* ct, PointerWrap& p)
+void ct_do_state(core_timing_t* ct, pointer_wrap_t* p)
 {
   u32 count;
   u32 i;
 
-  p.Do(ct->globals.slice_length);
-  p.Do(ct->globals.global_timer);
-  p.Do(ct->idled_cycles);
-  p.Do(ct->fake_dec_start_value);
-  p.Do(ct->fake_dec_start_ticks);
-  p.Do(ct->globals.fake_TB_start_value);
-  p.Do(ct->globals.fake_TB_start_ticks);
-  p.Do(ct->last_oc_factor);
+  POINTER_WRAP_DO(p, ct->globals.slice_length);
+  POINTER_WRAP_DO(p, ct->globals.global_timer);
+  POINTER_WRAP_DO(p, ct->idled_cycles);
+  POINTER_WRAP_DO(p, ct->fake_dec_start_value);
+  POINTER_WRAP_DO(p, ct->fake_dec_start_ticks);
+  POINTER_WRAP_DO(p, ct->globals.fake_TB_start_value);
+  POINTER_WRAP_DO(p, ct->globals.fake_TB_start_ticks);
+  POINTER_WRAP_DO(p, ct->last_oc_factor);
   ct->globals.last_OC_factor_inverted = 1.0f / ct->last_oc_factor;
-  p.Do(ct->event_fifo_id);
+  POINTER_WRAP_DO(p, ct->event_fifo_id);
 
-  p.DoMarker("CoreTimingData");
+  pointer_wrap_do_marker(p, "CoreTimingData");
 
   ct_move_events(ct);
   count = ct->num_events;
-  p.Do(count);
-  if (p.IsReadMode() && !ct_reserve_events(ct, count))
+  POINTER_WRAP_DO(p, count);
+  if (pointer_wrap_is_read(p) && !ct_reserve_events(ct, count))
   {
-    p.SetMeasureMode();
+    p->mode = POINTER_WRAP_MEASURE;
     return;
   }
   ct->num_events = count;
@@ -278,24 +278,24 @@ void ct_do_state(core_timing_t* ct, PointerWrap& p)
   {
     ct_event_t* const ev = &ct->event_queue[i];
     char name[CORE_TIMING_NAME_SIZE];
-    u32 name_len = p.IsReadMode() ? 0 : (u32)strlen(ev->type->name);
-    p.Do(ev->time);
-    p.Do(ev->fifo_order);
-    p.Do(ev->userdata);
-    p.Do(name_len);
-    if (!p.IsReadMode())
+    u32 name_len = pointer_wrap_is_read(p) ? 0 : (u32)strlen(ev->type->name);
+    POINTER_WRAP_DO(p, ev->time);
+    POINTER_WRAP_DO(p, ev->fifo_order);
+    POINTER_WRAP_DO(p, ev->userdata);
+    POINTER_WRAP_DO(p, name_len);
+    if (!pointer_wrap_is_read(p))
     {
-      p.DoArray(ev->type->name, name_len);
+      pointer_wrap_do(p, ev->type->name, name_len);
       continue;
     }
     if (name_len >= CORE_TIMING_NAME_SIZE)
     {
-      (void)p.DoExternal(name_len);
+      (void)pointer_wrap_do_external(p, &name_len);
       ev->type = ct->ev_lost;
       WARN_LOG(POWERPC, "Lost event from savestate: its type's name is too long");
       continue;
     }
-    p.DoArray(name, name_len);
+    pointer_wrap_do(p, name, name_len);
     name[name_len] = '\0';
     ev->type = ct_find_event_type(ct, name);
     if (!ev->type)
@@ -306,9 +306,9 @@ void ct_do_state(core_timing_t* ct, PointerWrap& p)
       ev->type = ct->ev_lost;
     }
   }
-  p.DoMarker("CoreTimingEvents");
+  pointer_wrap_do_marker(p, "CoreTimingEvents");
 
-  if (p.IsReadMode())
+  if (pointer_wrap_is_read(p))
     ct_make_heap(ct);
 }
 
@@ -321,12 +321,12 @@ void ct_schedule_event(core_timing_t* ct, s64 cycles_into_future, ct_event_type_
 
   if (from == CT_FROM_ANY)
   {
-    from_cpu_thread = Core::IsCPUThread();
+    from_cpu_thread = core_is_cpu_thread();
   }
   else
   {
     from_cpu_thread = from == CT_FROM_CPU;
-    ASSERT_MSG(POWERPC, from_cpu_thread == Core::IsCPUThread(),
+    ASSERT_MSG(POWERPC, from_cpu_thread == core_is_cpu_thread(),
                "A \"%s\" event was scheduled from the wrong thread (%s)", event_type->name,
                from_cpu_thread ? "CPU" : "non-CPU");
   }
@@ -422,7 +422,7 @@ void ct_advance(core_timing_t* ct)
   power_pc_t* const power_pc = system.GetPowerPC();
   int cycles_executed;
 
-  CPUThreadConfigCallback::CheckForConfigChanges();
+  cpu_config_check_for_changes();
 
   /* what went into the FIFO a block at a time without the GPU being told */
   fifo_signal_burst(&system.GetFifo());

@@ -30,7 +30,7 @@ u32 HLE::SystemVABI::VAList::GetGPR(u32 gpr) const
     ERROR_LOG(OSHLE, "VAListStruct at %08x doesn't have GPR%u!", m_address, gpr);
     return 0;
   }
-  const u32 gpr_address = Common::AlignUp(m_reg_save_area + 4 * (gpr - 3), 4);
+  const u32 gpr_address = common_align_up_u32(m_reg_save_area + 4 * (gpr - 3), 4);
   return mmu_host_read_u32(gpr_address);
 }
 
@@ -44,6 +44,6 @@ double HLE::SystemVABI::VAList::GetFPR(u32 fpr) const
     return 0.0;
   }
   // the FPRs follow the eight saved GPRs
-  const u32 fpr_address = Common::AlignUp(m_reg_save_area + 4 * 8 + 8 * (fpr - 1), 8);
+  const u32 fpr_address = common_align_up_u32(m_reg_save_area + 4 * 8 + 8 * (fpr - 1), 8);
   return mmu_host_read_f64(fpr_address);
 }

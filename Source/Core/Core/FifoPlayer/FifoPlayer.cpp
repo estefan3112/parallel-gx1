@@ -184,38 +184,6 @@ static_assert((FDF_XF_MEM_SIZE + FDF_XF_REGS_SIZE) * sizeof(u32) == sizeof(XFMem
 
 bool IsPlayingBackFifologWithBrokenEFBCopies = false;
 
-void fifop_alert_load_error(const fdf_status_t* status, u32 mem1_size, u32 mem2_size)
-{
-  switch (status->error)
-  {
-  case FDF_ERROR_EMPTY:
-    CriticalAlert("DFF file size is 0; corrupt/incomplete file?");
-    break;
-  case FDF_ERROR_READ:
-    CriticalAlert("Failed to read DFF file.");
-    break;
-  case FDF_ERROR_MAGIC:
-    CriticalAlert("DFF file magic number is incorrect: got %08x, expected %08x", status->got,
-                  status->expected);
-    break;
-  case FDF_ERROR_VERSION:
-    CriticalAlert(
-        "The DFF's minimum loader version (%u) exceeds the version of this FIFO Player (%u)",
-        status->got, status->expected);
-    break;
-  case FDF_ERROR_MEMORY_SIZE:
-    CriticalAlert("Emulated memory size mismatch!\n"
-                  "Current: MEM1 %08X (%u MiB), MEM2 %08X (%u MiB)\n"
-                  "DFF: MEM1 %08X (%u MiB), MEM2 %08X (%u MiB)",
-                  mem1_size, mem1_size / 0x100000, mem2_size, mem2_size / 0x100000,
-                  status->mem1_size, status->mem1_size / 0x100000, status->mem2_size,
-                  status->mem2_size / 0x100000);
-    break;
-  default:
-    break;
-  }
-}
-
 static void fifop_free_frame_info(fifo_player_t* fp);
 static cpu_state_t fifop_advance_frame(fifo_player_t* fp);
 static void fifop_refresh_config(fifo_player_t* fp);
@@ -261,14 +229,14 @@ void fifop_construct(fifo_player_t* fp, Core::System* system)
   fp->file = nullptr;
   fp->frame_info = nullptr;
   fp->frame_info_count = 0;
-  fp->config_changed_callback_id = Config::AddConfigChangedCallback(
+  fp->config_changed_callback_id = common_config_add_callback(
       [](void* user) { fifop_refresh_config(static_cast<fifo_player_t*>(user)); }, fp);
   fifop_refresh_config(fp);
 }
 
 void fifop_destroy(fifo_player_t* fp)
 {
-  Config::RemoveConfigChangedCallback(fp->config_changed_callback_id);
+  common_config_remove_callback(fp->config_changed_callback_id);
   fdf_free(fp->file);
   fifop_free_frame_info(fp);
 }
@@ -291,7 +259,7 @@ bool fifop_open(fifo_player_t* fp, const char* filename)
     fdf_status_t status;
     fp->file = fdf_load(filename, memory.ram_size_real, memory.exram_size_real, &status);
     if (!fp->file)
-      fifop_alert_load_error(&status, memory.ram_size_real, memory.exram_size_real);
+      fdf_alert_load_error(&status, memory.ram_size_real, memory.exram_size_real);
   }
 
   if (fp->file)
@@ -360,7 +328,7 @@ void fifop_core_run(fifo_player_t* fp)
     {
     case CPU_STATE_POWER_DOWN:
       cpu_break(cpu);
-      Host_Message(HostMessageID::WMUserStop);
+      host_message(HOST_MESSAGE_WM_USER_STOP);
       break;
 
     case CPU_STATE_STEPPING:
@@ -409,8 +377,8 @@ cpu_core_t* fifop_cpu_core(fifo_player_t* fp)
 
 static void fifop_refresh_config(fifo_player_t* fp)
 {
-  fp->loop = Config::Get(Config::MAIN_FIFOPLAYER_LOOP_REPLAY);
-  fp->early_memory_updates = Config::Get(Config::MAIN_FIFOPLAYER_EARLY_MEMORY_UPDATES);
+  fp->loop = config_get_bool(&MAIN_FIFOPLAYER_LOOP_REPLAY);
+  fp->early_memory_updates = config_get_bool(&MAIN_FIFOPLAYER_EARLY_MEMORY_UPDATES);
 }
 
 static void fifop_write_frame(fifo_player_t* fp, const fdf_frame_t& frame,

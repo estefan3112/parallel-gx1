@@ -55,13 +55,11 @@ IPC_HLE_PERIOD: For the Wii Remote this is the call schedule:
 #include "Core/HW/DSP.h"
 #include "Core/HW/EXI/EXI_DeviceIPL.h"
 #include "Core/HW/VideoInterface.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/PatchEngine.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
 #include "VideoCommon/Fifo.h"
-
-using SystemTimers::TIMER_RATIO;
 
 // DSP/CPU timeslicing.
 static void st_dsp_callback(Core::System& system, u64 userdata, s64 cycles_late)
@@ -96,7 +94,7 @@ static void st_ipc_hle_update_callback(Core::System& system, u64 userdata, s64 c
   if (system.IsWii())
   {
     system_timers_t* const st = &system.GetSystemTimers();
-    system.GetIOS()->UpdateDevices();
+    ios_kernel_update_devices(system.GetIOS());
     ct_schedule_event(&system.GetCoreTiming(), st->ipc_hle_period - cycles_late,
                       st->event_type_ipc_hle, 0, CT_FROM_CPU);
   }
@@ -153,7 +151,9 @@ void st_construct(system_timers_t* st, Core::System* system)
   st->system = system;
   st->cpu_core_clock = 486000000u; /* 486 MHz */
   st->ipc_hle_period = 0;
-  st->localtime_rtc_offset = 0;
+  st->rtc_time = 0;
+  st->rtc_ticks = 0;
+  st->rtc_utc_offset = 0;
   st->event_type_decrementer = NULL;
   st->event_type_vi = NULL;
   st->event_type_audio_dma = NULL;
@@ -174,7 +174,7 @@ void st_decrementer_set(system_timers_t* st)
     core_timing.fake_dec_start_ticks = ct_ticks(&core_timing);
     core_timing.fake_dec_start_value = dec_value;
 
-    ct_schedule_event(&core_timing, dec_value * TIMER_RATIO, st->event_type_decrementer, 0,
+    ct_schedule_event(&core_timing, dec_value * ST_TIMER_RATIO, st->event_type_decrementer, 0,
                       CT_FROM_CPU);
   }
 }
@@ -183,7 +183,7 @@ u32 st_fake_decrementer(const system_timers_t* st)
 {
   const core_timing_t& core_timing = st->system->GetCoreTiming();
   return (core_timing.fake_dec_start_value -
-          (u32)((ct_ticks(&core_timing) - core_timing.fake_dec_start_ticks) / TIMER_RATIO));
+          (u32)((ct_ticks(&core_timing) - core_timing.fake_dec_start_ticks) / ST_TIMER_RATIO));
 }
 
 void st_time_base_set(system_timers_t* st)
@@ -197,17 +197,47 @@ u64 st_fake_time_base(const system_timers_t* st)
 {
   const core_timing_t& core_timing = st->system->GetCoreTiming();
   return core_timing.globals.fake_TB_start_value +
-         ((ct_ticks(&core_timing) - core_timing.globals.fake_TB_start_ticks) / TIMER_RATIO);
+         ((ct_ticks(&core_timing) - core_timing.globals.fake_TB_start_ticks) / ST_TIMER_RATIO);
 }
 
 void st_pre_init(system_timers_t* st)
 {
   st_change_ppc_clock(st, st->system->IsWii() ? ST_MODE_WII : ST_MODE_GC);
+  // the RTC from the custom one or the date at boot, on emulated time from here: before the
+  // SRAM is made, which takes it
+  common_date_read();
+  st->rtc_utc_offset = common_date_local() - common_date_utc();
+  st->rtc_time = config_get_bool(&MAIN_CUSTOM_RTC_ENABLE) ?
+                     static_cast<s64>(config_get_uint(&MAIN_CUSTOM_RTC_VALUE)) :
+                     common_date_local();
+  st->rtc_ticks = ct_ticks(&st->system->GetCoreTiming());
+}
+
+s64 st_rtc_time(const system_timers_t* st)
+{
+  const u64 ticks = ct_ticks(&st->system->GetCoreTiming());
+  /* a state from before rtc_ticks runs it back */
+  const s64 elapsed = static_cast<s64>(ticks - st->rtc_ticks);
+  return st->rtc_time + elapsed / static_cast<s64>(st->cpu_core_clock);
+}
+
+s64 st_rtc_utc_ms(const system_timers_t* st)
+{
+  const u64 ticks = ct_ticks(&st->system->GetCoreTiming());
+  const s64 elapsed = static_cast<s64>(ticks - st->rtc_ticks);
+  return (st->rtc_time - st->rtc_utc_offset) * 1000 +
+         elapsed / static_cast<s64>(st->cpu_core_clock / 1000);
 }
 
 void st_change_ppc_clock(system_timers_t* st, st_mode_t mode)
 {
   const u32 previous_clock = st->cpu_core_clock;
+  /* the RTC counted on the clock it ran at so far */
+  if (st->system)
+  {
+    st->rtc_time = st_rtc_time(st);
+    st->rtc_ticks = ct_ticks(&st->system->GetCoreTiming());
+  }
   if (mode == ST_MODE_WII)
     st->cpu_core_clock = 729000000u;
   else
@@ -231,16 +261,8 @@ void st_init(system_timers_t* st)
     st->ipc_hle_period = st_ticks_per_second(st) / freq;
   }
 
-  // store and convert localtime at boot to timebase ticks
-  if (Config::Get(Config::MAIN_CUSTOM_RTC_ENABLE))
-  {
-    st->localtime_rtc_offset =
-        common_local_time_since_1970() - Config::Get(Config::MAIN_CUSTOM_RTC_VALUE);
-  }
-
-  core_timing.globals.fake_TB_start_value =
-      (u64)(st->cpu_core_clock / TIMER_RATIO) * (u64)ExpansionInterface::CEXIIPL::GetEmulatedTime(
-                                                    system, ExpansionInterface::CEXIIPL::GC_EPOCH);
+  core_timing.globals.fake_TB_start_value = (u64)(st->cpu_core_clock / ST_TIMER_RATIO) *
+                                            (u64)exi_ipl_emulated_time(&system, EXI_IPL_GC_EPOCH);
 
   core_timing.globals.fake_TB_start_ticks = ct_ticks(&core_timing);
 
@@ -276,5 +298,6 @@ void st_init(system_timers_t* st)
 
 void st_shutdown(system_timers_t* st)
 {
-  st->localtime_rtc_offset = 0;
+  st->rtc_time = 0;
+  st->rtc_ticks = 0;
 }

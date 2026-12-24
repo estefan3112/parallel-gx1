@@ -4,6 +4,7 @@
 #include "VideoBackends/Metal/MTLUtil.h"
 
 #include <string>
+#include <string_view>
 
 #include <cstdio>
 #include <cstring>
@@ -277,13 +278,13 @@ void Metal::Util::PopulateBackendInfoFeatures(const VideoConfig& config, Backend
 
   switch (config.iManuallyUploadBuffers)
   {
-  case TriState::Off:
+  case TRI_STATE_OFF:
     g_features.manual_buffer_upload = false;
     break;
-  case TriState::On:
+  case TRI_STATE_ON:
     g_features.manual_buffer_upload = true;
     break;
-  case TriState::Auto:
+  case TRI_STATE_AUTO:
 #if TARGET_OS_OSX
     g_features.manual_buffer_upload = false;
     if (![device hasUnifiedMemory])

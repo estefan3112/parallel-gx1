@@ -18,16 +18,13 @@ namespace Vulkan
 CommandBufferManager::CommandBufferManager(bool use_threaded_submission)
     : m_use_threaded_submission(use_threaded_submission)
 {
+  work_queue_init(&m_submit_queue, sizeof(u32));
 }
 
 CommandBufferManager::~CommandBufferManager()
 {
   // If the worker thread is enabled, stop and block until it exits.
-  if (m_use_threaded_submission)
-  {
-    WaitForWorkerThreadIdle();
-    m_submit_thread.Shutdown();
-  }
+  work_queue_free(&m_submit_queue);
 
   DestroyCommandBuffers();
 }
@@ -250,13 +247,15 @@ VkDescriptorSet CommandBufferManager::AllocateDescriptorSet(VkDescriptorSetLayou
 
 bool CommandBufferManager::CreateSubmitThread()
 {
-  m_submit_thread.Reset("VK submission thread", [this](PendingCommandBufferSubmit submit) {
-    SubmitCommandBuffer(submit.command_buffer_index);
-    CmdBufferResources& resources = m_command_buffers[submit.command_buffer_index];
-    retro_atomic_store_release_int(&resources.waiting_for_submit, 0);
-  });
+  return work_queue_start(&m_submit_queue, "VK submission thread", SubmitQueued, this);
+}
 
-  return true;
+void CommandBufferManager::SubmitQueued(void* user, void* item)
+{
+  auto* const self = static_cast<CommandBufferManager*>(user);
+  const u32 index = *static_cast<const u32*>(item);
+  self->SubmitCommandBuffer(index);
+  retro_atomic_store_release_int(&self->m_command_buffers[index].waiting_for_submit, 0);
 }
 
 void CommandBufferManager::WaitForWorkerThreadIdle()
@@ -264,7 +263,7 @@ void CommandBufferManager::WaitForWorkerThreadIdle()
   if (!m_use_threaded_submission)
     return;
 
-  m_submit_thread.WaitForCompletion();
+  work_queue_wait(&m_submit_queue);
 }
 
 void CommandBufferManager::WaitForFenceCounter(u64 fence_counter)
@@ -415,7 +414,9 @@ void CommandBufferManager::SubmitCommandBuffer(bool submit_on_worker_thread,
   {
     retro_atomic_store_relaxed_int(&resources.waiting_for_submit, 1);
     // Push to the pending submit queue.
-    m_submit_thread.Push({m_current_cmd_buffer});
+    u32* const item = static_cast<u32*>(work_queue_item(&m_submit_queue));
+    *item = m_current_cmd_buffer;
+    work_queue_push(&m_submit_queue, item);
   }
   else
   {

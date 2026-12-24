@@ -4,10 +4,11 @@
 #pragma once
 
 #include <string_view>
+#include <vector>
 
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Network.h"
+#include "Common/PointerWrap.h"
 
 #include "DiscIO/Volume.h"
 
@@ -238,7 +239,7 @@ u32 ExecuteCommand(u32* dicmd_buf, u32* diimm_buf, u32 address, u32 length);
 u32 GetGameType();
 bool GetTestMenu();
 void Shutdown();
-void DoState(PointerWrap& p);
+void DoState(struct pointer_wrap* p);
 
 struct ParsedIPRedirection
 {

@@ -1,179 +1,274 @@
-// Copyright 2016 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2016 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef COMMON_CONFIG_H
+#define COMMON_CONFIG_H
 
-#include <limits>
-#include <memory>
-#include <string>
+#include <stddef.h>
+#include <stdint.h>
 
-#include "Common/Config/ConfigInfo.h"
-#include "Common/Config/Enums.h"
-#include "Common/Config/Layer.h"
+#include <boolean.h>
+#include <retro_atomic.h>
+#include <retro_common_api.h>
+#include <retro_inline.h>
 
-namespace Config
+#include "Common/Quiesce.h"
+
+RETRO_BEGIN_DECLS
+
+/* Settings, kept as text in layers, one of which wins for each. A setting is a config_bool_t or
+ * another of the types at the end of this file: what it is called, its default, and its value as
+ * last read. */
+
+/* The layers, in ascending order of priority. Meta is none of them: the value that wins. */
+enum config_layer_type
 {
-struct ConfigChangedCallbackID
-{
-  size_t id = std::numeric_limits<size_t>::max();
-
-  bool operator==(const ConfigChangedCallbackID&) const = default;
-  // whether it names a callback: a default one names none
-  bool IsSet() const { return id != std::numeric_limits<size_t>::max(); }
+   CONFIG_LAYER_BASE = 0,
+   CONFIG_LAYER_COMMAND_LINE,
+   CONFIG_LAYER_GLOBAL_GAME,
+   CONFIG_LAYER_LOCAL_GAME,
+   CONFIG_LAYER_MOVIE,
+   CONFIG_LAYER_CURRENT_RUN,
+   CONFIG_LAYER_META,
+   CONFIG_LAYER_COUNT = CONFIG_LAYER_META /* the layers a store holds */
 };
 
-// called as func(user)
-using ConfigChangedCallback = void (*)(void* user);
-
-// Layer management
-// takes loader
-void AddLayer(ConfigLayerLoader* loader);
-
-// The layer of a type, kept alive while this is in scope; nullptr when there is none
-class LayerAccess
+/* Where a setting belongs: a file of its own, for most */
+enum config_system
 {
-public:
-  explicit LayerAccess(LayerType type);
-  ~LayerAccess();
-  LayerAccess(const LayerAccess&) = delete;
-  LayerAccess& operator=(const LayerAccess&) = delete;
-
-  Layer* const layer;
+   CONFIG_SYSTEM_MAIN = 0,
+   CONFIG_SYSTEM_SYSCONF,
+   CONFIG_SYSTEM_GCPAD,
+   CONFIG_SYSTEM_WIIPAD,
+   CONFIG_SYSTEM_GCKEYBOARD,
+   CONFIG_SYSTEM_GFX,
+   CONFIG_SYSTEM_LOGGER,
+   CONFIG_SYSTEM_SESSION,
+   CONFIG_SYSTEM_GAME_SETTINGS_ONLY,
+   CONFIG_SYSTEM_ACHIEVEMENTS,
+   CONFIG_SYSTEM_COUNT
 };
-void RemoveLayer(LayerType layer);
 
-// Returns an ID that should be passed to RemoveConfigChangedCallback() when the callback is no
-// longer needed. The callback may be called from any thread.
-[[nodiscard]] ConfigChangedCallbackID AddConfigChangedCallback(ConfigChangedCallback func,
-                                                               void* user);
-void RemoveConfigChangedCallback(ConfigChangedCallbackID callback_id);
-void OnConfigChanged();
-
-// Returns the number of times the config has changed in the current execution of the program
-u64 GetConfigVersion();
-
-// Explicit load and save of layers
-void Load();
-void Save();
-
-void Init();
-void Shutdown();
-void ClearCurrentRunLayer();
-
-const char* GetSystemName(System system);
-// The system with this name into *system; false when there is none
-bool GetSystemFromName(const char* name, System* system);
-LayerType GetActiveLayerForConfig(const Location&);
-
-// False when no layer has a value there
-bool GetAsString(const Location& location, std::string* out);
-
-template <typename T>
-T Get(LayerType layer, const Info<T>& info)
+/* A key a layer has seen, with its value, or none once deleted. The strings are owned. */
+typedef struct config_layer_entry
 {
-  if (layer == LayerType::Meta)
-    return Get(info);
-  const LayerAccess access(layer);
-  return access.layer->Get(info);
+   int system; /* a CONFIG_SYSTEM_* */
+   char *section;
+   char *key;
+   char *value; /* null once the key is deleted */
+} config_layer_entry_t;
+
+/* The keys of one layer, sorted by system, then section and key ignoring case */
+typedef struct config_layer config_layer_t;
+
+/* Fills a layer from where it lives and writes it back. free takes the loader away. */
+typedef struct config_layer_loader
+{
+   void (*load)(struct config_layer_loader *loader, config_layer_t *layer);
+   void (*save)(struct config_layer_loader *loader, config_layer_t *layer);
+   void (*free)(struct config_layer_loader *loader);
+   int layer; /* a CONFIG_LAYER_* */
+} config_layer_loader_t;
+
+/* A layer of that type, loaded through loader, which it takes; loader may be null. Null when
+ * out of memory. */
+config_layer_t *common_config_layer_new(int type, config_layer_loader_t *loader);
+/* Saves it first */
+void common_config_layer_free(config_layer_t *layer);
+
+int common_config_layer_type(const config_layer_t *layer);
+bool common_config_layer_exists(const config_layer_t *layer, int system, const char *section,
+                                const char *key);
+/* The value there, or null. In a layer of the store it lives until the caller leaves the
+ * store's quiesce, which every way of reaching such a layer enters. */
+const char *common_config_layer_get(const config_layer_t *layer, int system, const char *section,
+                                    const char *key);
+/* Whether the value changed. A key already seen keeps the spelling it was first given. */
+bool common_config_layer_set(config_layer_t *layer, int system, const char *section,
+                             const char *key, const char *value);
+/* Whether there was a value */
+bool common_config_layer_delete(config_layer_t *layer, int system, const char *section,
+                                const char *key);
+void common_config_layer_load(config_layer_t *layer);
+/* Only when something changed since it was loaded or saved */
+void common_config_layer_save(config_layer_t *layer);
+/* The entries and their number, from one snapshot that lives as a value does */
+const config_layer_entry_t *common_config_layer_entries(const config_layer_t *layer,
+                                                        uint32_t *count);
+/* From now on other threads may read it: a change builds a new table and retires the old one
+ * through the store's quiesce, instead of changing it in place */
+void common_config_layer_share(config_layer_t *layer);
+
+/* The store: a layer of each type, read from any thread. */
+
+/* Takes loader, and loads the layer it fills in place of the one of its type */
+void common_config_add_layer(config_layer_loader_t *loader);
+void common_config_remove_layer(int type);
+/* The layer of that type, or null, alive until the matching exit */
+config_layer_t *common_config_enter_layer(int type);
+void common_config_exit_layer(void);
+
+#define COMMON_CONFIG_NO_CALLBACK ((size_t) - 1)
+
+/* An id for common_config_remove_callback. func(user) may be called from any thread. */
+size_t common_config_add_callback(void (*func)(void *user), void *user);
+/* Once it returns, func is not running and will not be called again */
+void common_config_remove_callback(size_t id);
+void common_config_on_changed(void);
+/* Changes are counted, from 1, so cached values can tell they are stale */
+extern retro_atomic_64_t common_config_version;
+/* Callbacks wait until the last guard ends, then run once */
+void common_config_guard_begin(void);
+void common_config_guard_end(void);
+
+void common_config_load(void);
+void common_config_save(void);
+void common_config_init(void);
+void common_config_shutdown(void);
+void common_config_clear_current_run_layer(void);
+
+const char *common_config_system_name(int system);
+/* False when no system has that name */
+bool common_config_system_from_name(const char *name, int *system);
+/* The first layer in search order that has a value there, or the base layer */
+int common_config_active_layer(int system, const char *section, const char *key);
+/* Calls found with the first value in search order, while it lives; false when no layer has
+ * one */
+bool common_config_get(int system, const char *section, const char *key,
+                       void (*found)(void *user, const char *value), void *user);
+
+/* Readers of the store's layers are inside it */
+quiesce_t *common_config_quiesce(void);
+
+/* What a setting is called. The strings are literals for the settings' own, and any others live as
+ * long as the key is used. */
+typedef struct config_key
+{
+   int system; /* a CONFIG_SYSTEM_* */
+   const char *section;
+   const char *key;
+} config_key_t;
+
+/* The same setting: sections and keys ignore case */
+bool config_key_equal(const config_key_t *a, const config_key_t *b);
+/* The layer whose value wins, as common_config_active_layer */
+int config_key_layer(const config_key_t *at);
+/* Where a change goes that a layer above the base one would hide there: the current run then */
+int config_base_or_current(const config_key_t *at);
+/* The key's text in a layer of the store, a change calling the callbacks */
+void config_set_text(int layer, const config_key_t *at, const char *text);
+
+/* The settings, by type. cache has the count of changes the value was read at in its high half,
+ * the value's bits in the low one, and is 0 while it was never read: a read is one load. */
+typedef struct config_bool
+{
+   config_key_t at;
+   bool value; /* the default, as in all of these */
+   retro_atomic_64_t cache;
+} config_bool_t;
+
+/* An enum's too, as its number */
+typedef struct config_int
+{
+   config_key_t at;
+   int32_t value;
+   retro_atomic_64_t cache;
+} config_int_t;
+
+/* Written in hex */
+typedef struct config_uint
+{
+   config_key_t at;
+   uint32_t value;
+   retro_atomic_64_t cache;
+} config_uint_t;
+
+typedef struct config_float
+{
+   config_key_t at;
+   float value;
+   retro_atomic_64_t cache;
+} config_float_t;
+
+/* Looked up each time: only ever read when something starts */
+typedef struct config_string
+{
+   config_key_t at;
+   const char *value;
+} config_string_t;
+
+/* As config_string_t; written in hex */
+typedef struct config_u64
+{
+   config_key_t at;
+   uint64_t value;
+} config_u64_t;
+
+/* What each of them is defined with, its cache left 0; system is what follows CONFIG_SYSTEM_ */
+#define CONFIG_SETTING(system, section, key, value) \
+   { { CONFIG_SYSTEM_##system, section, key }, value }
+
+/* The value read anew, and kept */
+bool config_reread_bool(config_bool_t *setting);
+int32_t config_reread_int(config_int_t *setting);
+uint32_t config_reread_uint(config_uint_t *setting);
+
+/* Whether what cache holds, read into *word, is still the value */
+static INLINE bool config_is_current(retro_atomic_64_t *cache, uint64_t *word)
+{
+   *word = (uint64_t)retro_atomic_load_acquire_64(cache);
+   return (*word >> 32) >= (uint64_t)retro_atomic_load_acquire_64(&common_config_version);
 }
 
-template <typename T>
-T Get(const Layer* game_layer, const Info<T>& setting)
+static INLINE bool config_get_bool(config_bool_t *setting)
 {
-  if (game_layer != nullptr)
-    return game_layer->Get(setting);
-  return Get(setting);
+   uint64_t word;
+   return config_is_current(&setting->cache, &word) ? (word & 1) != 0
+      : config_reread_bool(setting);
 }
 
-template <typename T>
-T Get(const Info<T>& info)
+static INLINE int32_t config_get_int(config_int_t *setting)
 {
-  CachedValue<T> cached = info.GetCachedValue();
-  const u64 config_version = GetConfigVersion();
-
-  if (cached.config_version < config_version)
-  {
-    cached.value = GetUncached(info);
-    cached.config_version = config_version;
-
-    info.TryToSetCachedValue(cached);
-  }
-
-  return std::move(cached.value);
+   uint64_t word;
+   return config_is_current(&setting->cache, &word) ? (int32_t)(uint32_t)word
+      : config_reread_int(setting);
 }
 
-template <typename T>
-T GetUncached(const Info<T>& info)
+static INLINE uint32_t config_get_uint(config_uint_t *setting)
 {
-  std::string str;
-  if (!GetAsString(info.GetLocation(), &str))
-    return info.GetDefaultValue();
-
-  T value;
-  if (!detail::TryParse(str.c_str(), &value))
-    return info.GetDefaultValue();
-  return value;
+   uint64_t word;
+   return config_is_current(&setting->cache, &word) ? (uint32_t)word
+      : config_reread_uint(setting);
 }
 
-template <typename T>
-LayerType GetActiveLayerForConfig(const Info<T>& info)
+float config_get_float(config_float_t *setting);
+
+/* For a setting of 16 bits: the default instead of what does not fit them */
+static INLINE int16_t config_get_s16(config_int_t *setting)
 {
-  return GetActiveLayerForConfig(info.GetLocation());
+   const int32_t value = config_get_int(setting);
+   return (int16_t)(value == (int16_t)value ? value : setting->value);
 }
 
-template <typename InfoT, typename ValueT>
-void Set(LayerType layer, const InfoT& info, const ValueT& value)
-{
-  bool changed;
-  {
-    const LayerAccess access(layer);
-    changed = access.layer->Set(info, value);
-  }
-  if (changed)
-    OnConfigChanged();
-}
+/* read(user, value) is called with the value while it lives */
+void config_read_string(const config_string_t *setting,
+      void (*read)(void *user, const char *value), void *user);
+/* The value on the heap, freed with free(). Never NULL. */
+char *config_get_string(const config_string_t *setting);
+bool config_string_is(const config_string_t *setting, const char *value);
+uint64_t config_get_u64(const config_u64_t *setting);
 
-template <typename InfoT, typename ValueT>
-void SetBase(const Info<InfoT>& info, const ValueT& value)
-{
-  Set(LayerType::Base, info, value);
-}
+/* layer is a CONFIG_LAYER_* */
+void config_set_bool(int layer, const config_bool_t *setting, bool value);
+void config_set_int(int layer, const config_int_t *setting, int32_t value);
+void config_set_uint(int layer, const config_uint_t *setting, uint32_t value);
+void config_set_float(int layer, const config_float_t *setting, float value);
+void config_set_string(int layer, const config_string_t *setting, const char *value);
 
-template <typename InfoT, typename ValueT>
-void SetCurrent(const Info<InfoT>& info, const ValueT& value)
-{
-  Set(LayerType::CurrentRun, info, value);
-}
+/* The value one layer has, or the default */
+bool config_layer_bool(const config_layer_t *layer, const config_bool_t *setting);
+uint32_t config_layer_uint(const config_layer_t *layer, const config_uint_t *setting);
 
-template <typename InfoT, typename ValueT>
-void SetBaseOrCurrent(const Info<InfoT>& info, const ValueT& value)
-{
-  if (GetActiveLayerForConfig(info) == LayerType::Base)
-    Set(LayerType::Base, info, value);
-  else
-    Set(LayerType::CurrentRun, info, value);
-}
+RETRO_END_DECLS
 
-template <typename T>
-void DeleteKey(LayerType layer, const Info<T>& info)
-{
-  bool changed;
-  {
-    const LayerAccess access(layer);
-    changed = access.layer->DeleteKey(info.GetLocation());
-  }
-  if (changed)
-    OnConfigChanged();
-}
-
-// Used to defer OnConfigChanged until after the completion of many config changes.
-class ConfigChangeCallbackGuard
-{
-public:
-  ConfigChangeCallbackGuard();
-  ~ConfigChangeCallbackGuard();
-
-  ConfigChangeCallbackGuard(const ConfigChangeCallbackGuard&) = delete;
-  ConfigChangeCallbackGuard& operator=(const ConfigChangeCallbackGuard&) = delete;
-};
-}  // namespace Config
+#endif

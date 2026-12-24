@@ -26,9 +26,6 @@ public:
 // Other functionality is moving out.
 class VertexManager final : public VertexManagerBase
 {
-  /* called by the base class as this backend */
-  friend class ::VertexManagerBase;
-
 public:
   VertexManager();
   ~VertexManager();
@@ -45,7 +42,8 @@ public:
   GLuint GetVertexBufferHandle() const;
   GLuint GetIndexBufferHandle() const;
 
-protected:
+  /* what the backend interface calls (VideoCommon/GfxBackend.h) */
+public:
   void ResetBuffer(u32 vertex_stride);
   void CommitBuffer(u32 num_vertices, u32 vertex_stride, u32 num_indices, u32* out_base_vertex,
                     u32* out_base_index);

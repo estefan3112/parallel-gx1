@@ -18,19 +18,19 @@
 #include <new>
 
 #include <cstdio>
+#include <limits>
+#include <type_traits>
 
 #include "Common/Align.h"
 #include "Common/Assert.h"
-#include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/FileUtil.h"
 #include "Common/Hash.h"
 #include "Common/Logging/Log.h"
-#include "Common/MathUtil.h"
 #include "Common/MemoryUtil.h"
+#include "Common/PointerWrap.h"
 
 #include "Core/Config/GraphicsSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/FifoPlayer/FifoPlayer.h"
 #include "Core/HW/Memmap.h"
 #include "Core/System.h"
@@ -56,9 +56,10 @@
 #include "VideoCommon/TextureConversionShader.h"
 #include "VideoCommon/TextureConverterShaderGen.h"
 #include "VideoCommon/TextureDecoder.h"
+#include "VideoCommon/Upscaler.h"
 #include "VideoCommon/VertexManagerBase.h"
-#include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoBackendKind.h"
+#include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
 
 static const u64 TEXHASH_INVALID = 0;
@@ -473,6 +474,10 @@ void TextureCacheBase::CheckTempSize(size_t required_size)
 
 TextureCacheBase::TextureCacheBase()
 {
+  event_hook_register(
+      &m_frame_event, &GetVideoEvents().after_frame_event,
+      [](void* user, void*) { static_cast<TextureCacheBase*>(user)->OnFrameEnd(); }, this);
+
   SetBackupConfig(g_ActiveConfig);
 
   m_temp_size = 2048 * 2048 * 4;
@@ -517,6 +522,7 @@ void TextureCacheBase::Shutdown()
 
 TextureCacheBase::~TextureCacheBase()
 {
+  event_hook_remove(&m_frame_event);
   TexIndexFree(&m_textures_by_hash);
   TexIndexFree(&m_textures_by_address);
   while (m_texture_pool_count)
@@ -665,7 +671,7 @@ void TextureCacheBase::SetBackupConfig(const VideoConfig& config)
   m_backup_config.texfmt_overlay_center = config.bTexFmtOverlayCenter;
   m_backup_config.hires_textures = config.bHiresTextures;
   m_backup_config.cache_hires_textures = config.bCacheHiresTextures;
-  m_backup_config.stereo_3d = config.stereo_mode != StereoMode::Off;
+  m_backup_config.stereo_3d = config.stereo_mode != STEREO_MODE_OFF;
   m_backup_config.efb_mono_depth = config.bStereoEFBMonoDepth;
   m_backup_config.gpu_texture_decoding = config.bEnableGPUTextureDecoding;
   m_backup_config.disable_vram_copies = config.bDisableCopyToVRAM;
@@ -873,11 +879,12 @@ void TextureCacheBase::FreeReadbackTextures()
 }
 
 void TextureCacheBase::SerializeTexture(AbstractTexture* tex, const TextureConfig& config,
-                                        PointerWrap& p)
+                                        pointer_wrap_t* p)
 {
   // If we're in measure mode, skip the actual readback to save some time.
-  const bool skip_readback = p.IsMeasureMode();
-  p.Do(config);
+  const bool skip_readback = p->mode == POINTER_WRAP_MEASURE;
+  TextureConfig saved_config = config;
+  POINTER_WRAP_DO(p, saved_config);
 
   if (skip_readback || CheckReadbackTexture(config.width, config.height, config.format))
   {
@@ -901,9 +908,9 @@ void TextureCacheBase::SerializeTexture(AbstractTexture* tex, const TextureConfi
     // When measuring, this will be set aside and not written to,
     // but when writing we'll use this pointer directly to avoid
     // needing to allocate/free an extra buffer.
-    u8* texture_data = p.DoExternal(total_size);
+    u8* texture_data = pointer_wrap_do_external(p, &total_size);
 
-    if (!skip_readback && p.IsMeasureMode())
+    if (!skip_readback && p->mode == POINTER_WRAP_MEASURE)
     {
       ERROR_LOG(VIDEO, "Couldn't acquire %u bytes for serializing texture.", total_size);
       return;
@@ -936,18 +943,18 @@ void TextureCacheBase::SerializeTexture(AbstractTexture* tex, const TextureConfi
   }
 }
 
-TextureCacheBase::TexPoolEntry TextureCacheBase::DeserializeTexture(PointerWrap& p)
+TextureCacheBase::TexPoolEntry TextureCacheBase::DeserializeTexture(pointer_wrap_t* p)
 {
   const TexPoolEntry none = {nullptr, nullptr, FRAMECOUNT_INVALID};
   TextureConfig config;
-  p.Do(config);
+  POINTER_WRAP_DO(p, config);
 
   // Read in the size from the save state, then texture data will point to
   // a region of size total_size where textures are stored.
   u32 total_size = 0;
-  u8* texture_data = p.DoExternal(total_size);
+  u8* texture_data = pointer_wrap_do_external(p, &total_size);
 
-  if (!p.IsReadMode() || total_size == 0)
+  if (!pointer_wrap_is_read(p) || total_size == 0)
     return none;
 
   TexPoolEntry tex = AllocateTexture(config);
@@ -980,20 +987,20 @@ TextureCacheBase::TexPoolEntry TextureCacheBase::DeserializeTexture(PointerWrap&
   return tex;
 }
 
-void TextureCacheBase::DoState(PointerWrap& p)
+void TextureCacheBase::DoState(pointer_wrap_t* p)
 {
   // Flush all pending XFB copies before either loading or saving.
   FlushEFBCopies();
 
-  p.Do(m_last_entry_id);
+  POINTER_WRAP_DO(p, m_last_entry_id);
 
-  if (p.IsWriteMode() || p.IsMeasureMode())
+  if (p->mode == POINTER_WRAP_WRITE || p->mode == POINTER_WRAP_MEASURE)
     DoSaveState(p);
   else
     DoLoadState(p);
 }
 
-void TextureCacheBase::DoSaveState(PointerWrap& p)
+void TextureCacheBase::DoSaveState(pointer_wrap_t* p)
 {
   // Flush all stale binds
   FlushStaleBinds();
@@ -1011,7 +1018,7 @@ void TextureCacheBase::DoSaveState(PointerWrap& p)
   u32 num_pairs = 0;
   u32 pass;
   u32 i;
-  const bool save_cache = Config::Get(Config::GFX_SAVE_TEXTURE_CACHE_TO_STATE);
+  const bool save_cache = config_get_bool(&GFX_SAVE_TEXTURE_CACHE_TO_STATE);
   const u32 stamp = ++m_save_stamp;
   auto ShouldSaveEntry = [](const RcTcacheEntry& e) {
     // We skip non-copies as they can be decoded from RAM when the state is loaded.
@@ -1061,13 +1068,13 @@ void TextureCacheBase::DoSaveState(PointerWrap& p)
   }
 
   // Save the texture cache entries out in the order the were referenced.
-  p.Do(num_saved);
+  POINTER_WRAP_DO(p, num_saved);
   for (entry = first_saved; entry; entry = entry->save_next)
   {
     SerializeTexture(entry->texture, entry->texture->GetConfig(), p);
     entry->DoState(p);
   }
-  p.DoMarker("TextureCacheEntries");
+  pointer_wrap_do_marker(p, "TextureCacheEntries");
 
   // Save references for each cache entry.
   // As references are circular, we need to have everything created before linking entries.
@@ -1076,7 +1083,7 @@ void TextureCacheBase::DoSaveState(PointerWrap& p)
   for (pass = 0; pass < 2; pass++)
   {
     if (pass == 1)
-      p.Do(num_pairs);
+      POINTER_WRAP_DO(p, num_pairs);
     for (entry = first_saved; entry; entry = entry->save_next)
     {
       u32 r;
@@ -1094,14 +1101,14 @@ void TextureCacheBase::DoSaveState(PointerWrap& p)
           num_pairs++;
           continue;
         }
-        p.Do(id1);
-        p.Do(id2);
+        POINTER_WRAP_DO(p, id1);
+        POINTER_WRAP_DO(p, id2);
       }
     }
   }
 
   // The address and hash indexes and the bound textures, as key and entry ID
-  p.Do(num_by_address);
+  POINTER_WRAP_DO(p, num_by_address);
   if (save_cache)
   {
     for (TexIndexNode* it = TexIndexFirst(&m_textures_by_address); it; it = TexIndexNext(it))
@@ -1110,12 +1117,12 @@ void TextureCacheBase::DoSaveState(PointerWrap& p)
       {
         u32 addr = static_cast<u32>(it->key);
         u32 id = it->value->save_id;
-        p.Do(addr);
-        p.Do(id);
+        POINTER_WRAP_DO(p, addr);
+        POINTER_WRAP_DO(p, id);
       }
     }
   }
-  p.Do(num_by_hash);
+  POINTER_WRAP_DO(p, num_by_hash);
   if (save_cache)
   {
     for (TexIndexNode* it = TexIndexFirst(&m_textures_by_hash); it; it = TexIndexNext(it))
@@ -1124,12 +1131,12 @@ void TextureCacheBase::DoSaveState(PointerWrap& p)
       {
         u64 hash = it->key;
         u32 id = it->value->save_id;
-        p.Do(hash);
-        p.Do(id);
+        POINTER_WRAP_DO(p, hash);
+        POINTER_WRAP_DO(p, id);
       }
     }
   }
-  p.Do(num_bound);
+  POINTER_WRAP_DO(p, num_bound);
   if (save_cache)
   {
     for (i = 0; i < sizeof(m_bound_textures) / sizeof(m_bound_textures[0]); i++)
@@ -1138,8 +1145,8 @@ void TextureCacheBase::DoSaveState(PointerWrap& p)
       {
         u32 index = i;
         u32 id = m_bound_textures[i]->save_id;
-        p.Do(index);
-        p.Do(id);
+        POINTER_WRAP_DO(p, index);
+        POINTER_WRAP_DO(p, id);
       }
     }
   }
@@ -1148,7 +1155,7 @@ void TextureCacheBase::DoSaveState(PointerWrap& p)
   // every frame. OnFrameEnd frees them once no save has used them for a while.
 }
 
-void TextureCacheBase::DoLoadState(PointerWrap& p)
+void TextureCacheBase::DoLoadState(pointer_wrap_t* p)
 {
   // The cache entries by ID, which is their place in the state: held here while they are few,
   // else in one allocation, a null handle being all zero; null for an ID out of range
@@ -1163,13 +1170,13 @@ void TextureCacheBase::DoLoadState(PointerWrap& p)
   // Only clear out state when actually restoring/loading.
   // Since we throw away entries when not in loading mode now, we don't need to check
   // before inserting entries into the cache, as GetEntry will always return null.
-  const bool commit_state = p.IsReadMode();
+  const bool commit_state = pointer_wrap_is_read(p);
   if (commit_state)
     Invalidate();
 
   // Preload all cache entries.
   u32 size = 0;
-  p.Do(size);
+  POINTER_WRAP_DO(p, size);
   if (commit_state && size)
   {
     if (size <= sizeof(few_entries) / sizeof(few_entries[0]))
@@ -1196,15 +1203,15 @@ void TextureCacheBase::DoLoadState(PointerWrap& p)
     if (entry->texture && i < num_entries)
       entries[i] = entry;
   }
-  p.DoMarker("TextureCacheEntries");
+  pointer_wrap_do_marker(p, "TextureCacheEntries");
 
   // Link all cache entry references.
-  p.Do(size);
+  POINTER_WRAP_DO(p, size);
   for (u32 i = 0; i < size; i++)
   {
     u32 id1 = 0, id2 = 0;
-    p.Do(id1);
-    p.Do(id2);
+    POINTER_WRAP_DO(p, id1);
+    POINTER_WRAP_DO(p, id2);
     auto e1 = GetEntry(id1);
     auto e2 = GetEntry(id2);
     if (e1 && e2)
@@ -1212,13 +1219,13 @@ void TextureCacheBase::DoLoadState(PointerWrap& p)
   }
 
   // Fill in address map.
-  p.Do(size);
+  POINTER_WRAP_DO(p, size);
   for (u32 i = 0; i < size; i++)
   {
     u32 addr = 0;
     u32 id = 0;
-    p.Do(addr);
-    p.Do(id);
+    POINTER_WRAP_DO(p, addr);
+    POINTER_WRAP_DO(p, id);
 
     auto& entry = GetEntry(id);
     if (entry)
@@ -1226,13 +1233,13 @@ void TextureCacheBase::DoLoadState(PointerWrap& p)
   }
 
   // Fill in hash map.
-  p.Do(size);
+  POINTER_WRAP_DO(p, size);
   for (u32 i = 0; i < size; i++)
   {
     u64 hash = 0;
     u32 id = 0;
-    p.Do(hash);
-    p.Do(id);
+    POINTER_WRAP_DO(p, hash);
+    POINTER_WRAP_DO(p, id);
 
     auto& entry = GetEntry(id);
     if (entry)
@@ -1244,13 +1251,13 @@ void TextureCacheBase::DoLoadState(PointerWrap& p)
     m_bound_textures[i].reset();
 
   // Fill in bound textures
-  p.Do(size);
+  POINTER_WRAP_DO(p, size);
   for (u32 i = 0; i < size; i++)
   {
     u32 index = 0;
     u32 id = 0;
-    p.Do(index);
-    p.Do(id);
+    POINTER_WRAP_DO(p, index);
+    POINTER_WRAP_DO(p, id);
 
     auto& entry = GetEntry(id);
     if (entry)
@@ -1278,28 +1285,28 @@ void TextureCacheBase::OnFrameEnd()
     FreeReadbackTextures();
 }
 
-void TCacheEntry::DoState(PointerWrap& p)
+void TCacheEntry::DoState(pointer_wrap_t* p)
 {
-  p.Do(addr);
-  p.Do(size_in_bytes);
-  p.Do(base_hash);
-  p.Do(hash);
-  p.Do(format);
-  p.Do(memory_stride);
-  p.Do(is_efb_copy);
-  p.Do(is_custom_tex);
-  p.Do(may_have_overlapping_textures);
-  p.Do(invalidated);
-  p.Do(has_arbitrary_mips);
-  p.Do(should_force_safe_hashing);
-  p.Do(is_xfb_copy);
-  p.Do(is_xfb_container);
-  p.Do(id);
-  p.Do(reference_changed);
-  p.Do(native_width);
-  p.Do(native_height);
-  p.Do(native_levels);
-  p.Do(frameCount);
+  POINTER_WRAP_DO(p, addr);
+  POINTER_WRAP_DO(p, size_in_bytes);
+  POINTER_WRAP_DO(p, base_hash);
+  POINTER_WRAP_DO(p, hash);
+  POINTER_WRAP_DO(p, format);
+  POINTER_WRAP_DO(p, memory_stride);
+  pointer_wrap_do_bool(p, &is_efb_copy);
+  pointer_wrap_do_bool(p, &is_custom_tex);
+  pointer_wrap_do_bool(p, &may_have_overlapping_textures);
+  pointer_wrap_do_bool(p, &invalidated);
+  pointer_wrap_do_bool(p, &has_arbitrary_mips);
+  pointer_wrap_do_bool(p, &should_force_safe_hashing);
+  pointer_wrap_do_bool(p, &is_xfb_copy);
+  pointer_wrap_do_bool(p, &is_xfb_container);
+  POINTER_WRAP_DO(p, id);
+  pointer_wrap_do_bool(p, &reference_changed);
+  POINTER_WRAP_DO(p, native_width);
+  POINTER_WRAP_DO(p, native_height);
+  POINTER_WRAP_DO(p, native_levels);
+  POINTER_WRAP_DO(p, frameCount);
 }
 
 RcTcacheEntry TextureCacheBase::DoPartialTextureUpdates(RcTcacheEntry& entry_to_update,
@@ -1443,7 +1450,7 @@ RcTcacheEntry TextureCacheBase::DoPartialTextureUpdates(RcTcacheEntry& entry_to_
           continue;
         }
 
-        MathUtil::Rectangle<int> srcrect, dstrect;
+        struct gfx_rect srcrect, dstrect;
         srcrect.left = src_x;
         srcrect.top = src_y;
         srcrect.right = (src_x + copy_width);
@@ -1510,13 +1517,13 @@ SamplerState TextureCacheBase::GetSamplerState(u32 index, float custom_tex_scale
   state.Generate(bpmem, index);
 
   // Force texture filtering config option.
-  if (g_ActiveConfig.texture_filtering_mode == TextureFilteringMode::Nearest)
+  if (g_ActiveConfig.texture_filtering_mode == TEXTURE_FILTERING_NEAREST)
   {
     state.tm0.min_filter = FilterMode::Near;
     state.tm0.mag_filter = FilterMode::Near;
     state.tm0.mipmap_filter = FilterMode::Near;
   }
-  else if (g_ActiveConfig.texture_filtering_mode == TextureFilteringMode::Linear)
+  else if (g_ActiveConfig.texture_filtering_mode == TEXTURE_FILTERING_LINEAR)
   {
     state.tm0.min_filter = FilterMode::Linear;
     state.tm0.mag_filter = FilterMode::Linear;
@@ -1529,7 +1536,7 @@ SamplerState TextureCacheBase::GetSamplerState(u32 index, float custom_tex_scale
     state.tm1.max_lod = 255;
 
   // Anisotropic filtering option.
-  if (g_ActiveConfig.iMaxAnisotropy != AnisotropicFilteringMode::Default &&
+  if (g_ActiveConfig.iMaxAnisotropy != ANISOTROPIC_FILTERING_DEFAULT &&
       IsAnisotropicEnhancementSafe(tm0))
   {
     state.tm0.anisotropic_filtering = std::to_underlying(g_ActiveConfig.iMaxAnisotropy);
@@ -1562,18 +1569,25 @@ SamplerState TextureCacheBase::GetSamplerState(u32 index, float custom_tex_scale
     // Anisotropic also pushes mips farther away so it cannot be used either
     state.tm0.anisotropic_filtering = 0;
   }
+  else if (tm0.mipmap_filter != MipMode::None)
+  {
+    // Drawn at the temporal upscaler's render size, sampled as sharp as at the size it shows:
+    // its mip bias (0 when not)
+    const s32 lod_offset = static_cast<s32>(upscaler_mip_bias() * 256.0f);
+    state.tm0.lod_bias = std::clamp<s32>(state.tm0.lod_bias + lod_offset, -32768, 32767);
+  }
 
   return state;
 }
 
-void TextureCacheBase::BindTextures(BitSet32 used_textures, const SamplerState* samplers)
+void TextureCacheBase::BindTextures(u32 used_textures, const SamplerState* samplers)
 {
   auto& system = Core::System::GetInstance();
   auto& pixel_shader_manager = system.GetPixelShaderManager();
   for (u32 i = 0; i < sizeof(m_bound_textures) / sizeof(m_bound_textures[0]); i++)
   {
     const RcTcacheEntry& tentry = m_bound_textures[i];
-    if (used_textures[i] && tentry)
+    if ((used_textures & COMMON_BIT(i)) && tentry)
     {
       g_gfx->SetTexture(i, tentry->texture);
       psm_set_tex_dims(&pixel_shader_manager, i, tentry->native_width, tentry->native_height);
@@ -2134,7 +2148,7 @@ RcTcacheEntry TextureCacheBase::CreateTextureEntry(
     {
       const auto& level = slice.m_levels[level_index];
       entry->texture->Load(level_index, level.width, level.height, level.row_length,
-                           level.data.data(), level.data.size());
+                           level.data.data, level.data.size);
     }
 
     entry->has_arbitrary_mips = custom_arbitrary_mipmaps;
@@ -2349,7 +2363,7 @@ static void NameAndDumpCopy(TCacheEntry* entry, std::string_view prefix, const c
 }
 
 static void GetDisplayRectForXFBEntry(TCacheEntry* entry, u32 width, u32 height,
-                                      MathUtil::Rectangle<int>* display_rect)
+                                      struct gfx_rect* display_rect)
 {
   // Scale the sub-rectangle to the full resolution of the texture.
   display_rect->left = 0;
@@ -2381,7 +2395,7 @@ static bool XFBMemoryUninitialized(const u8* src, u32 width, u32 height, u32 str
 }
 
 RcTcacheEntry TextureCacheBase::GetXFBTexture(u32 address, u32 width, u32 height, u32 stride,
-                                              MathUtil::Rectangle<int>* display_rect)
+                                              struct gfx_rect* display_rect)
 {
   // Compute total texture size. XFB textures aren't tiled, so this is simple.
   const u32 total_size = height * stride;
@@ -2653,7 +2667,7 @@ void TextureCacheBase::StitchXFBCopy(RcTcacheEntry& stitched_entry)
       continue;
     }
 
-    MathUtil::Rectangle<int> srcrect, dstrect;
+    struct gfx_rect srcrect, dstrect;
     srcrect.left = src_x;
     srcrect.top = src_y;
     srcrect.right = (src_x + src_width);
@@ -2664,7 +2678,8 @@ void TextureCacheBase::StitchXFBCopy(RcTcacheEntry& stitched_entry)
     dstrect.bottom = (dst_y + dst_height);
 
     // We may have to scale if one of the copies is not internal resolution.
-    if (srcrect.GetWidth() != dstrect.GetWidth() || srcrect.GetHeight() != dstrect.GetHeight())
+    if (gfx_rect_width(&srcrect) != gfx_rect_width(&dstrect) ||
+        gfx_rect_height(&srcrect) != gfx_rect_height(&dstrect))
     {
       g_gfx->ScaleTexture(stitched_entry->framebuffer, dstrect, entry->texture,
                           srcrect);
@@ -2735,9 +2750,8 @@ bool TextureCacheBase::CopyFilterCanOverflow(const CopyFilterSums& coefficients)
 
 void TextureCacheBase::CopyRenderTargetToTexture(
     u32 dstAddr, EFBCopyFormat dstFormat, u32 width, u32 height, u32 dstStride, bool is_depth_copy,
-    const MathUtil::Rectangle<int>& srcRect, bool isIntensity, bool scaleByHalf, float y_scale,
-    float gamma, bool clamp_top, bool clamp_bottom,
-    const CopyFilterCoefficients::Values& filter_coefficients)
+    const struct gfx_rect& srcRect, bool isIntensity, bool scaleByHalf, float y_scale, float gamma,
+    bool clamp_top, bool clamp_bottom, const CopyFilterCoefficients::Values& filter_coefficients)
 {
   // Emulation methods:
   //
@@ -2798,6 +2812,7 @@ void TextureCacheBase::CopyRenderTargetToTexture(
   // Disadvantage of all methods: Calling this function requires the GPU to perform a pipeline flush
   // which stalls any further CPU processing.
   const bool is_xfb_copy = !is_depth_copy && !isIntensity && dstFormat == EFBCopyFormat::XFB;
+  m_xfb_copy = nullptr;
   bool copy_to_vram = g_backend_info.bSupportsCopyToVram && !g_ActiveConfig.bDisableCopyToVRAM;
   bool copy_to_ram =
       !(is_xfb_copy ? g_ActiveConfig.bSkipXFBCopyToRam : g_ActiveConfig.bSkipEFBCopyToRam) ||
@@ -2834,8 +2849,8 @@ void TextureCacheBase::CopyRenderTargetToTexture(
   const u32 blockW = TexDecoder_GetBlockWidthInTexels(baseFormat);
 
   // Round up source height to multiple of block size
-  u32 actualHeight = Common::AlignUp(tex_h, blockH);
-  const u32 actualWidth = Common::AlignUp(tex_w, blockW);
+  u32 actualHeight = common_align_up_u32(tex_h, blockH);
+  const u32 actualWidth = common_align_up_u32(tex_w, blockW);
 
   u32 num_blocks_y = actualHeight / blockH;
   const u32 num_blocks_x = actualWidth / blockW;
@@ -3058,6 +3073,8 @@ void TextureCacheBase::CopyRenderTargetToTexture(
     const u64 hash = filled ? FilledPatternHash(*entry, is_xfb_copy) : entry->CalculateHash();
     entry->SetHashes(hash, hash);
     TexIndexInsert(&m_textures_by_address, dstAddr, entry);
+    if (is_xfb_copy)
+      m_xfb_copy = entry.get();
   }
 }
 
@@ -3116,7 +3133,8 @@ void TextureCacheBase::FlushStaleBinds()
 void TextureCacheBase::WriteEFBCopyToRAM(u8* dst_ptr, u32 width, u32 height, u32 stride,
                                          AbstractStagingTexture* staging_texture)
 {
-  MathUtil::Rectangle<int> copy_rect(0, 0, static_cast<int>(width), static_cast<int>(height));
+  struct gfx_rect copy_rect =
+      gfx_rect_make(0, 0, static_cast<int>(width), static_cast<int>(height));
   staging_texture->ReadTexels(copy_rect, dst_ptr, stride);
   ReleaseEFBCopyStagingTexture(staging_texture);
 }
@@ -3543,10 +3561,10 @@ bool TextureCacheBase::CreateUtilityTextures()
 }
 
 void TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_copy,
-                                           const MathUtil::Rectangle<int>& src_rect,
-                                           bool scale_by_half, bool linear_filter,
-                                           EFBCopyFormat dst_format, bool is_intensity, float gamma,
-                                           bool clamp_top, bool clamp_bottom,
+                                           const struct gfx_rect& src_rect, bool scale_by_half,
+                                           bool linear_filter, EFBCopyFormat dst_format,
+                                           bool is_intensity, float gamma, bool clamp_top,
+                                           bool clamp_bottom,
                                            const CopyFilterSums& filter_coefficients)
 {
   // the null and software renderers keep no copies in VRAM
@@ -3586,8 +3604,8 @@ void TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_c
   const float rcp_efb_height = 1.0f / static_cast<float>(efb_height);
   uniforms.src_left = framebuffer_rect.left * rcp_efb_width;
   uniforms.src_top = framebuffer_rect.top * rcp_efb_height;
-  uniforms.src_width = framebuffer_rect.GetWidth() * rcp_efb_width;
-  uniforms.src_height = framebuffer_rect.GetHeight() * rcp_efb_height;
+  uniforms.src_width = gfx_rect_width(&framebuffer_rect) * rcp_efb_width;
+  uniforms.src_height = gfx_rect_height(&framebuffer_rect) * rcp_efb_height;
   memcpy(uniforms.filter_coefficients, filter_coefficients.w, sizeof(filter_coefficients.w));
   uniforms.gamma_rcp = 1.0f / gamma;
   //   NOTE: when the clamp bits aren't set, the hardware will happily read beyond the EFB,
@@ -3618,7 +3636,7 @@ void TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_c
 
 void TextureCacheBase::CopyEFB(AbstractStagingTexture* dst, const EFBCopyParams& params,
                                u32 native_width, u32 bytes_per_row, u32 num_blocks_y,
-                               u32 memory_stride, const MathUtil::Rectangle<int>& src_rect,
+                               u32 memory_stride, const struct gfx_rect& src_rect,
                                bool scale_by_half, bool linear_filter, float y_scale, float gamma,
                                bool clamp_top, bool clamp_bottom,
                                const CopyFilterSums& filter_coefficients)
@@ -3690,7 +3708,7 @@ void TextureCacheBase::CopyEFB(AbstractStagingTexture* dst, const EFBCopyParams&
   // Because the shader uses gl_FragCoord and we read it back, we must render to the lower-left.
   const u32 render_width = bytes_per_row / sizeof(u32);
   const u32 render_height = num_blocks_y;
-  const auto encode_rect = MathUtil::Rectangle<int>(0, 0, render_width, render_height);
+  const auto encode_rect = gfx_rect_make(0, 0, render_width, render_height);
 
   // Render to GPU texture, and then copy to CPU-accessible texture.
   g_gfx->SetAndDiscardFramebuffer(m_efb_encoding_framebuffer);
@@ -3795,7 +3813,7 @@ u32 TCacheEntry::NumBlocksX() const
   const u32 blockW = TexDecoder_GetBlockWidthInTexels(format.texfmt);
 
   // Round up source height to multiple of block size
-  const u32 actualWidth = Common::AlignUp(native_width, blockW);
+  const u32 actualWidth = common_align_up_u32(native_width, blockW);
 
   return actualWidth / blockW;
 }
@@ -3804,7 +3822,7 @@ u32 TCacheEntry::NumBlocksY() const
 {
   u32 blockH = TexDecoder_GetBlockHeightInTexels(format.texfmt);
   // Round up source height to multiple of block size
-  u32 actualHeight = Common::AlignUp(native_height, blockH);
+  u32 actualHeight = common_align_up_u32(native_height, blockH);
 
   return actualHeight / blockH;
 }

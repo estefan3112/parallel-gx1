@@ -2,8 +2,9 @@
 
 #include <libretro.h>
 
-// only 4 support sensors, but the array may be upto 8 if connected GC controllers
-#define NUM_CONTROLLERS_FOR_SENSORS 8
+#include "DolphinLibretro/InputC.h"
+
+#define NUM_CONTROLLERS_FOR_SENSORS LIBRETRO_INPUT_PORTS
 
 struct WiimoteUpdateFlags
 {
@@ -30,32 +31,14 @@ struct WiimoteUpdateFlags
 
 void refresh_all_wiimote_flags(unsigned port, unsigned device);
 void poll_microphone();
-void UpdateInputDescriptors();
 
 namespace Libretro
 {
 namespace Input
 {
-static const char source[] = "Libretro";
-extern double g_accel_pos[NUM_CONTROLLERS_FOR_SENSORS][3];
-extern double g_accel_neg[NUM_CONTROLLERS_FOR_SENSORS][3];
-extern double g_gyro_pos[NUM_CONTROLLERS_FOR_SENSORS][3];
-extern double g_gyro_neg[NUM_CONTROLLERS_FOR_SENSORS][3];
-// Where the VR controller points, as one-sided -1..1 pairs: right, left, down, up.
-extern double g_point[NUM_CONTROLLERS_FOR_SENSORS][4];
-
-static retro_sensor_interface sensor_interface = {0};
-
 void Init();
 void InitStage2();
 void InitSensors();
-// VR: player 1's Wiimote takes its motion and pointing from the right VR controller.
-bool UsesVRMotion(unsigned port);
-// Accelerometer in m/s^2 and gyroscope in rad/s about the remote's axes (+X left, +Y back,
-// +Z up), and where it points (-1..1, +X right, +Y up).
-void SetVRMotion(unsigned port, const float accel[3], const float gyro[3], const float point[2]);
-void UpdateAccelerometer(unsigned port);
-void UpdateGyro(unsigned port);
 void Update();
 // From retro_run after the frame: rumble the emulation asked for goes to the frontend.
 void FlushOutputs();
@@ -67,100 +50,4 @@ void UpdateGCMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned devic
 } // namespace Input
 } // namespace Libretro
 
-class SensorDevice : public ciface::Core::Device
-{
-public:
-  explicit SensorDevice(unsigned port) : m_port(port) {}
 
-  const char* GetName() const override { return "Sensor"; }
-  const char* GetSource() const override { return Libretro::Input::source; }
-  unsigned int GetPort() const { return m_port; }
-  ciface::Core::DeviceRemoval UpdateInput() override { return ciface::Core::DeviceRemoval::Keep; }
-
-private:
-  class ScalarInput : public ciface::Core::Device::Input
-  {
-  public:
-    ScalarInput(const char* name, const double* slot) : m_name(name), m_slot(slot) {}
-    const char* GetName() const override { return m_name; }
-    ControlState GetState() const override { return *m_slot; }
-  private:
-    const char* m_name;
-    const double* m_slot;
-  };
-
-public:
-  /// Each axis is a PAIR of one-sided inputs: ControlExpression clamps a control
-  /// to >= 0, so a lone signed input loses half its travel. The IMU groups
-  /// subtract one direction from the other, rebuilding the signed value.
-  void RegisterAll()
-  {
-    AddInput(new ScalarInput("GyroX+", &Libretro::Input::g_gyro_pos[m_port][0]));
-    AddInput(new ScalarInput("GyroX-", &Libretro::Input::g_gyro_neg[m_port][0]));
-    AddInput(new ScalarInput("GyroY+", &Libretro::Input::g_gyro_pos[m_port][1]));
-    AddInput(new ScalarInput("GyroY-", &Libretro::Input::g_gyro_neg[m_port][1]));
-    AddInput(new ScalarInput("GyroZ+", &Libretro::Input::g_gyro_pos[m_port][2]));
-    AddInput(new ScalarInput("GyroZ-", &Libretro::Input::g_gyro_neg[m_port][2]));
-    AddInput(new ScalarInput("AccelX+", &Libretro::Input::g_accel_pos[m_port][0]));
-    AddInput(new ScalarInput("AccelX-", &Libretro::Input::g_accel_neg[m_port][0]));
-    AddInput(new ScalarInput("AccelY+", &Libretro::Input::g_accel_pos[m_port][1]));
-    AddInput(new ScalarInput("AccelY-", &Libretro::Input::g_accel_neg[m_port][1]));
-    AddInput(new ScalarInput("AccelZ+", &Libretro::Input::g_accel_pos[m_port][2]));
-    AddInput(new ScalarInput("AccelZ-", &Libretro::Input::g_accel_neg[m_port][2]));
-    AddInput(new ScalarInput("PointRight", &Libretro::Input::g_point[m_port][0]));
-    AddInput(new ScalarInput("PointLeft", &Libretro::Input::g_point[m_port][1]));
-    AddInput(new ScalarInput("PointDown", &Libretro::Input::g_point[m_port][2]));
-    AddInput(new ScalarInput("PointUp", &Libretro::Input::g_point[m_port][3]));
-  }
-
-private:
-  unsigned m_port;
-};
-
-class GyroDevice : public ciface::Core::Device
-{
-private:
-  class GyroAxis : public ciface::Core::Device::Input
-  {
-  public:
-    enum Axis { PITCH, ROLL, YAW };
-
-    GyroAxis(unsigned port, Axis axis, const char* name)
-        : m_port(port), m_axis(axis), m_name(name) {}
-
-    const char* GetName() const override { return m_name; }
-
-    ControlState GetState() const override
-    {
-      if (!Libretro::Input::sensor_interface.get_sensor_input)
-        return 0.0;
-
-      switch (m_axis)
-      {
-      case PITCH:
-        return Libretro::Input::sensor_interface.get_sensor_input(m_port, RETRO_SENSOR_GYROSCOPE_Y);
-      case ROLL:
-        return Libretro::Input::sensor_interface.get_sensor_input(m_port, RETRO_SENSOR_GYROSCOPE_X);
-      case YAW:
-        return Libretro::Input::sensor_interface.get_sensor_input(m_port, RETRO_SENSOR_GYROSCOPE_Z);
-      }
-      return 0.0;
-    }
-
-  private:
-    const unsigned m_port;
-    const Axis m_axis;
-    const char* m_name;
-  };
-
-public:
-  GyroDevice(unsigned port)
-  {
-    AddInput(new GyroAxis(port, GyroAxis::PITCH, "Pitch"));
-    AddInput(new GyroAxis(port, GyroAxis::ROLL, "Roll"));
-    AddInput(new GyroAxis(port, GyroAxis::YAW, "Yaw"));
-  }
-
-  const char* GetName() const override { return "Gyroscope"; }
-  const char* GetSource() const override { return Libretro::Input::source; }
-};

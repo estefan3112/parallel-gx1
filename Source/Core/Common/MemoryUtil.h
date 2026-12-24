@@ -57,30 +57,12 @@ void *common_allocate_memory_pages(size_t size);
 bool common_free_memory_pages(void *ptr, size_t size);
 void *common_allocate_aligned_memory(size_t size, size_t alignment);
 void common_free_aligned_memory(void *ptr);
-bool common_read_protect_memory(void *ptr, size_t size);
 bool common_write_protect_memory(void *ptr, size_t size, bool allow_execute);
 bool common_unwrite_protect_memory(void *ptr, size_t size, bool allow_execute);
 size_t common_mem_physical(void);
 
 #ifdef __cplusplus
 }
-
-namespace Common
-{
-/* Writes to the JIT region holding region allowed, and execution not, for as long as it lives */
-struct ScopedJITPageWriteAndNoExecute
-{
-  explicit ScopedJITPageWriteAndNoExecute(uint8_t* region) : ptr(region)
-  {
-    common_jit_page_write_enable_execute_disable(ptr);
-  }
-  ~ScopedJITPageWriteAndNoExecute() { common_jit_page_write_disable_execute_enable(ptr); }
-  ScopedJITPageWriteAndNoExecute(const ScopedJITPageWriteAndNoExecute&) = delete;
-  ScopedJITPageWriteAndNoExecute& operator=(const ScopedJITPageWriteAndNoExecute&) = delete;
-
-  void* ptr;
-};
-}  // namespace Common
 #endif
 
 #endif
