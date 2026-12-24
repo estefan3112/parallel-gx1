@@ -118,3 +118,9 @@ namespace IOS::HLE
 using BluetoothRealDevice = BluetoothStubDevice;
 }  // namespace IOS::HLE
 #endif
+
+namespace IOS::HLE
+{
+// The running kernel's; nullptr when there is none or Bluetooth is not passed through
+BluetoothRealDevice* GetBluetoothRealDevice();
+}  // namespace IOS::HLE

@@ -35,7 +35,6 @@
 
 #include "DiscIO/Enums.h"
 #include "DiscIO/VolumeDisc.h"
-#include "DiscIO/VolumeWad.h"
 
 // Inserts a disc into the emulated disc drive and returns a pointer to it.
 // The returned pointer must only be used while we are still booting,
@@ -396,7 +395,7 @@ bool boot_up(Core::System& system, boot_parameters_t* boot)
     break;
   case BOOT_WAD:
     SetDefaultDisc(system.GetDVDInterface());
-    booted = boot_wad(system, *static_cast<DiscIO::VolumeWAD*>(DiscIO::FromC(boot->volume)));
+    booted = boot_wad(system, boot->volume);
     break;
   case BOOT_NAND_TITLE:
     SetDefaultDisc(system.GetDVDInterface());

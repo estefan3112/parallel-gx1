@@ -32,7 +32,6 @@
 #include "Core/Host.h"
 #include "Core/IOS/USB/Bluetooth/BTReal.h"
 #include "Core/System.h"
-#include "Core/WiiUtils.h"
 #include "DolphinLibretro/Common/Globals.h"
 #include "DolphinLibretro/Common/Options.h"
 #include "DolphinLibretro/GBPlayerHLE.h"
@@ -416,7 +415,7 @@ void BluetoothPassthroughBind()
 
   if (sync && !was_pressed)
   {
-    auto bt_real = WiiUtils::GetBluetoothRealDevice();
+    auto bt_real = IOS::HLE::GetBluetoothRealDevice();
     if (bt_real)
       bt_real->TriggerSyncButtonPressedEvent();
   }

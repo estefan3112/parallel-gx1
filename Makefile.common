@@ -480,6 +480,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/FS/FsCore.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/FS/NandFs.c \
 	$(CORE_DIR)/Source/Core/Core/WiiNand.c \
+	$(CORE_DIR)/Source/Core/Core/WiiWad.c \
 	$(CORE_DIR)/Source/Core/Core/WiiRoot.c \
 	$(CORE_DIR)/Source/Core/Core/SysConf.c \
 	$(CORE_DIR)/Source/Core/DiscIO/Enums.c \
@@ -865,7 +866,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/State.cpp \
 	$(CORE_DIR)/Source/Core/Core/System.cpp \
 	$(CORE_DIR)/Source/Core/Core/WC24PatchEngine.cpp \
-	$(CORE_DIR)/Source/Core/Core/WiiUtils.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceMic.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/GBACore.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_DeviceGBAEmu.cpp \

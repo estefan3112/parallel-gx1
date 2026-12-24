@@ -32,11 +32,10 @@
 #include "Core/PowerPC/MMU.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
-#include "Core/WiiUtils.h"
+#include "Core/WiiWad.h"
 
 #include "DiscIO/Enums.h"
 #include "DiscIO/VolumeDisc.h"
-#include "DiscIO/VolumeWad.h"
 
 #include "VideoCommon/VertexManagerBase.h"
 #include "VideoCommon/XFMemory.h"
@@ -525,12 +524,12 @@ bool boot_nand_title(Core::System& system, u64 title_id)
   return es->LaunchTitle(title_id);
 }
 
-bool boot_wad(Core::System& system, const DiscIO::VolumeWAD& wad)
+bool boot_wad(Core::System& system, const disc_volume_t* wad)
 {
-  if (!WiiUtils::InstallWAD(*system.GetIOS(), wad, WiiUtils::InstallType::Temporary))
+  if (!wii_wad_install(system.GetIOS()->GetES(), wad, true))
   {
     PanicAlert("Cannot boot this WAD because it could not be installed to the NAND.");
     return false;
   }
-  return boot_nand_title(system, wad.GetTMD().GetTitleId());
+  return boot_nand_title(system, es_tmd_title_id(disc_wad_tmd(wad)));
 }

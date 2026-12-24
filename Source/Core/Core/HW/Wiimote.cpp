@@ -19,7 +19,6 @@
 #include "Core/IOS/USB/Bluetooth/WiimoteDevice.h"
 #include "Core/System.h"
 #include "Core/SystemC.h"
-#include "Core/WiiUtils.h"
 
 #include "InputCommon/ControllerEmu/ControllerEmu.h"
 #include "InputCommon/InputConfig.h"
@@ -97,7 +96,7 @@ namespace WiimoteCommon
 {
 void UpdateSource(unsigned int index)
 {
-  const auto bluetooth = WiiUtils::GetBluetoothEmuDevice();
+  const auto bluetooth = IOS::HLE::GetBluetoothEmuDevice();
   if (bluetooth == nullptr)
     return;
 

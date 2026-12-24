@@ -214,4 +214,7 @@ private:
   };
 #pragma pack(pop)
 };
+
+// The running kernel's; nullptr when there is none or Bluetooth is passed through
+BluetoothEmuDevice* GetBluetoothEmuDevice();
 }  // namespace IOS::HLE

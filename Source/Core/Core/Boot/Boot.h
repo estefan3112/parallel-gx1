@@ -15,10 +15,10 @@ namespace DiscIO
 {
 class Volume;
 class VolumeDisc;
-class VolumeWAD;
 struct Partition;
 }  // namespace DiscIO
 typedef struct es_blob es_blob_t;
+typedef struct disc_volume disc_volume_t;
 
 // The emulation thread's part of a boot: brings the emulated console to where the title starts.
 // Takes boot.
@@ -42,4 +42,4 @@ bool boot_disc_gc(Core::System& system, const DiscIO::VolumeDisc& disc);
 bool boot_disc_wii(Core::System& system, const DiscIO::VolumeDisc& disc);
 bool boot_nand_title(Core::System& system, u64 title_id);
 // Installed for as long as it runs
-bool boot_wad(Core::System& system, const DiscIO::VolumeWAD& wad);
+bool boot_wad(Core::System& system, const disc_volume_t* wad);

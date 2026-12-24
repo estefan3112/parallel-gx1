@@ -12,6 +12,7 @@
 #include "Common/Assert.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
+#include "Core/Config/MainSettings.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
 #include "Core/Debugger/Debugger_SymbolMap.h"
@@ -22,6 +23,7 @@
 #include "Core/IOS/Device.h"
 #include "Core/IOS/IOS.h"
 #include "Core/IOS/USB/Bluetooth/BTInfo.h"
+#include "Core/IOS/USB/Bluetooth/BTReal.h"
 #include "Core/SysConf.h"
 #include "Core/System.h"
 #include "Core/WiiNand.h"
@@ -1956,4 +1958,23 @@ WiimoteDevice* BluetoothEmuDevice::AccessWiimote(u16 connection_handle)
   return nullptr;
 }
 
+static Device* GetBluetoothDevice()
+{
+  auto* const ios = Core::System::GetInstance().GetIOS();
+  return ios ? ios->GetDeviceByName("/dev/usb/oh1/57e/305") : nullptr;
+}
+
+BluetoothEmuDevice* GetBluetoothEmuDevice()
+{
+  if (config_get_bool(&MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
+    return nullptr;
+  return static_cast<BluetoothEmuDevice*>(GetBluetoothDevice());
+}
+
+BluetoothRealDevice* GetBluetoothRealDevice()
+{
+  if (!config_get_bool(&MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
+    return nullptr;
+  return static_cast<BluetoothRealDevice*>(GetBluetoothDevice());
+}
 }  // namespace IOS::HLE
