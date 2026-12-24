@@ -170,7 +170,7 @@ void VKPipeline::DestroySharedLibraries()
     {
       continue;
     }
-    vkDestroyPipeline(g_vulkan_context->GetDevice(), s->pipeline, nullptr);
+    vkDestroyPipeline(g_vulkan.device, s->pipeline, nullptr);
     retro_atomic_store_relaxed_int(&s->refs, 0);
     retro_atomic_store_release_int(&s->state, SHARED_DEAD);
   }
@@ -202,8 +202,8 @@ static VkPipeline GetPipelineLibrary(const VKSharedKey* key,
   library_create = *info;
   library_create.pNext = &library_info;
   library_create.flags |= VK_PIPELINE_CREATE_LIBRARY_BIT_KHR;
-  if (vkCreateGraphicsPipelines(g_vulkan_context->GetDevice(), g_object_cache->GetPipelineCache(),
-                                1, &library_create, nullptr, &library) != VK_SUCCESS)
+  if (vkCreateGraphicsPipelines(g_vulkan.device, g_object_cache->GetPipelineCache(), 1,
+                                &library_create, nullptr, &library) != VK_SUCCESS)
   {
     return VK_NULL_HANDLE;
   }
@@ -299,9 +299,8 @@ static VkPipeline LinkPipeline(const AbstractPipelineConfig& build, const VKShar
     link.pNext = &link_info;
     link.layout = info->layout;
     link.basePipelineIndex = -1;
-    if (vkCreateGraphicsPipelines(g_vulkan_context->GetDevice(),
-                                  g_object_cache->GetPipelineCache(), 1, &link, nullptr,
-                                  &pipeline) != VK_SUCCESS)
+    if (vkCreateGraphicsPipelines(g_vulkan.device, g_object_cache->GetPipelineCache(), 1, &link,
+                                  nullptr, &pipeline) != VK_SUCCESS)
     {
       pipeline = VK_NULL_HANDLE;
     }
@@ -309,7 +308,7 @@ static VkPipeline LinkPipeline(const AbstractPipelineConfig& build, const VKShar
   while (i--)
   {
     if (owned[i])
-      vkDestroyPipeline(g_vulkan_context->GetDevice(), libraries[i], nullptr);
+      vkDestroyPipeline(g_vulkan.device, libraries[i], nullptr);
   }
   return pipeline;
 }
@@ -347,7 +346,7 @@ VKPipeline::~VKPipeline()
       return;
     retro_atomic_store_release_int(&m_shared->state, SHARED_DEAD);
   }
-  vkDestroyPipeline(g_vulkan_context->GetDevice(), m_pipeline, nullptr);
+  vkDestroyPipeline(g_vulkan.device, m_pipeline, nullptr);
 }
 
 static bool IsStripPrimitiveTopology(VkPrimitiveTopology topology)
@@ -551,17 +550,17 @@ void VKPipeline::GetDrawState(const RasterizationState& rasterization, const Dep
 {
   *state = 0;
   *blend = 0;
-  if (!g_vulkan_context->SupportsExtendedDynamicState())
+  if (!g_vulkan.has_dynamic_state)
     return;
   *state = VK_DYNAMIC_USED | s_cull_modes[u32(rasterization.cull_mode)] |
            (depth.test_enable ? VK_DYNAMIC_DEPTH_TEST : 0u) |
            (depth.update_enable ? VK_DYNAMIC_DEPTH_WRITE : 0u) |
            (static_cast<u32>(GetVulkanCompareOp(depth.func)) << VK_DYNAMIC_DEPTH_OP_SHIFT);
-  if (!g_vulkan_context->SupportsDynamicBlending())
+  if (!g_vulkan.has_dynamic_blending)
     return;
   *blend = VK_DYNAMIC_BLEND_USED |
            (blending.hex & (VK_DYNAMIC_BLEND_MASK | VK_DYNAMIC_BLEND_DUAL_SRC));
-  if (g_vulkan_context->SupportsDynamicLogicOp())
+  if (g_vulkan.has_dynamic_logic_op)
     *blend |= VK_DYNAMIC_BLEND_LOGIC_USED | (blending.hex & VK_DYNAMIC_BLEND_LOGIC_MASK);
 }
 
@@ -578,15 +577,15 @@ void VKPipeline::PopulateBackendInfoDrawState(backend_info_t* backend_info)
   backend_info->uDrawStateRasterizationBits = 0;
   backend_info->uDrawStateDepthBits = 0;
   backend_info->uDrawStateBlendingBits = 0;
-  if (!g_vulkan_context->SupportsExtendedDynamicState())
+  if (!g_vulkan.has_dynamic_state)
     return;
   backend_info->uDrawStateRasterizationBits = cull.hex;
   backend_info->uDrawStateDepthBits = depth.hex;
-  if (!g_vulkan_context->SupportsDynamicBlending())
+  if (!g_vulkan.has_dynamic_blending)
     return;
   /* use_dual_src only picks the factors, which are set per draw too: the pipeline is the same */
   backend_info->uDrawStateBlendingBits = VK_DYNAMIC_BLEND_MASK | VK_DYNAMIC_BLEND_DUAL_SRC;
-  if (g_vulkan_context->SupportsDynamicLogicOp())
+  if (g_vulkan.has_dynamic_logic_op)
     backend_info->uDrawStateBlendingBits |= VK_DYNAMIC_BLEND_LOGIC_MASK;
 }
 
@@ -664,8 +663,7 @@ VKPipeline* VKPipeline::Create(const AbstractPipelineConfig& config)
   u32 dynamic_blend = 0;
   VKSharedKey key;
   u32 hash = 0;
-  if (config.usage != AbstractPipelineUsage::Utility &&
-      g_vulkan_context->SupportsExtendedDynamicState())
+  if (config.usage != AbstractPipelineUsage::Utility && g_vulkan.has_dynamic_state)
   {
     VKSharedPipeline* shared;
     /* the logic op mode alone picks no pipeline either, where it is set
@@ -860,16 +858,14 @@ VKPipeline* VKPipeline::Create(const AbstractPipelineConfig& config)
   /* Ubershader pipelines, built on the spot when a draw needs one, are
    * linked from libraries where the device can; a link that fails builds
    * the pipeline whole. */
-  if (config.usage == AbstractPipelineUsage::GXUber && dynamic_bits &&
-      g_vulkan_context->SupportsFastLinking())
+  if (config.usage == AbstractPipelineUsage::GXUber && dynamic_bits && g_vulkan.has_fast_linking)
   {
     pipeline = LinkPipeline(build, &key, &pipeline_info);
   }
   if (pipeline == VK_NULL_HANDLE)
   {
-    VkResult res =
-        vkCreateGraphicsPipelines(g_vulkan_context->GetDevice(), g_object_cache->GetPipelineCache(),
-                                  1, &pipeline_info, nullptr, &pipeline);
+    VkResult res = vkCreateGraphicsPipelines(g_vulkan.device, g_object_cache->GetPipelineCache(), 1,
+                                             &pipeline_info, nullptr, &pipeline);
     if (res != VK_SUCCESS)
     {
       LOG_VULKAN_ERROR(res, "vkCreateGraphicsPipelines failed: ");

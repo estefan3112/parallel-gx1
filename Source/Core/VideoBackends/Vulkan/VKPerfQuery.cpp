@@ -9,7 +9,7 @@
 #include "Common/Assert.h"
 #include "Common/MsgHandler.h"
 
-#include "VideoBackends/Vulkan/CommandBufferManager.h"
+#include "VideoBackends/Vulkan/CommandBuffers.h"
 #include "VideoBackends/Vulkan/StateTracker.h"
 #include "VideoBackends/Vulkan/VKGfx.h"
 #include "VideoBackends/Vulkan/VulkanContext.h"
@@ -24,7 +24,7 @@ PerfQuery::PerfQuery() = default;
 PerfQuery::~PerfQuery()
 {
   if (m_query_pool != VK_NULL_HANDLE)
-    vkDestroyQueryPool(g_vulkan_context->GetDevice(), m_query_pool, nullptr);
+    vkDestroyQueryPool(g_vulkan.device, m_query_pool, nullptr);
 }
 
 bool PerfQuery::Initialize()
@@ -62,12 +62,11 @@ void PerfQuery::EnableQuery(PerfQueryGroup group)
 
     // Use precise queries if supported, otherwise boolean (which will be incorrect).
     VkQueryControlFlags flags =
-        g_vulkan_context->SupportsPreciseOcclusionQueries() ? VK_QUERY_CONTROL_PRECISE_BIT : 0;
+        g_vulkan.info.features.occlusionQueryPrecise ? VK_QUERY_CONTROL_PRECISE_BIT : 0;
 
     // Ensure the query starts within a render pass.
     StateTracker::GetInstance()->BeginRenderPass();
-    vkCmdBeginQuery(g_command_buffer_mgr->GetCurrentCommandBuffer(), m_query_pool, m_query_next_pos,
-                    flags);
+    vkCmdBeginQuery(vulkan_command_buffer(), m_query_pool, m_query_next_pos, flags);
   }
 }
 
@@ -75,9 +74,9 @@ void PerfQuery::DisableQuery(PerfQueryGroup group)
 {
   if (group == PQG_ZCOMP_ZCOMPLOC || group == PQG_ZCOMP)
   {
-    vkCmdEndQuery(g_command_buffer_mgr->GetCurrentCommandBuffer(), m_query_pool, m_query_next_pos);
+    vkCmdEndQuery(vulkan_command_buffer(), m_query_pool, m_query_next_pos);
     ActiveQuery& entry = m_query_buffer[m_query_next_pos];
-    entry.fence_counter = g_command_buffer_mgr->GetCurrentFenceCounter();
+    entry.fence_counter = vulkan_current_fence();
 
     m_query_next_pos = (m_query_next_pos + 1) % PERF_QUERY_BUFFER_SIZE;
     AddQueryCount(1);
@@ -93,8 +92,7 @@ void PerfQuery::ResetQuery()
 
   // Reset entire query pool, ensuring all queries are ready to write to.
   StateTracker::GetInstance()->EndRenderPass();
-  vkCmdResetQueryPool(g_command_buffer_mgr->GetCurrentCommandBuffer(), m_query_pool, 0,
-                      PERF_QUERY_BUFFER_SIZE);
+  vkCmdResetQueryPool(vulkan_command_buffer(), m_query_pool, 0, PERF_QUERY_BUFFER_SIZE);
 
   std::memset(m_query_buffer, 0, sizeof(ActiveQuery) * ARRAY_SIZE(m_query_buffer));
 }
@@ -146,7 +144,7 @@ bool PerfQuery::CreateQueryPool()
       0  // VkQueryPipelineStatisticFlags    pipelineStatistics;
   };
 
-  VkResult res = vkCreateQueryPool(g_vulkan_context->GetDevice(), &info, nullptr, &m_query_pool);
+  VkResult res = vkCreateQueryPool(g_vulkan.device, &info, nullptr, &m_query_pool);
   if (res != VK_SUCCESS)
   {
     LOG_VULKAN_ERROR(res, "vkCreateQueryPool failed: ");
@@ -158,7 +156,7 @@ bool PerfQuery::CreateQueryPool()
 
 void PerfQuery::ReadbackQueries()
 {
-  const u64 completed_fence_counter = g_command_buffer_mgr->GetCompletedFenceCounter();
+  const u64 completed_fence_counter = vulkan_completed_fence();
 
   // Need to save these since ProcessResults will modify them.
   const u32 outstanding_queries = QueryCount();
@@ -192,16 +190,15 @@ void PerfQuery::ReadbackQueries(u32 query_count)
          (m_query_readback_pos + query_count) <= PERF_QUERY_BUFFER_SIZE);
 
   // Read back from the GPU.
-  VkResult res = vkGetQueryPoolResults(
-      g_vulkan_context->GetDevice(), m_query_pool, m_query_readback_pos, query_count,
-      query_count * sizeof(PerfQueryDataType), m_query_result_buffer, sizeof(PerfQueryDataType),
-      VK_QUERY_RESULT_WAIT_BIT);
+  VkResult res =
+      vkGetQueryPoolResults(g_vulkan.device, m_query_pool, m_query_readback_pos, query_count,
+                            query_count * sizeof(PerfQueryDataType), m_query_result_buffer,
+                            sizeof(PerfQueryDataType), VK_QUERY_RESULT_WAIT_BIT);
   if (res != VK_SUCCESS)
     LOG_VULKAN_ERROR(res, "vkGetQueryPoolResults failed: ");
 
   StateTracker::GetInstance()->EndRenderPass();
-  vkCmdResetQueryPool(g_command_buffer_mgr->GetCurrentCommandBuffer(), m_query_pool,
-                      m_query_readback_pos, query_count);
+  vkCmdResetQueryPool(vulkan_command_buffer(), m_query_pool, m_query_readback_pos, query_count);
 
   // Remove pending queries.
   for (u32 i = 0; i < query_count; i++)
@@ -230,8 +227,7 @@ void PerfQuery::ReadbackQueries(u32 query_count)
 void PerfQuery::PartialFlush(bool blocking)
 {
   // Submit a command buffer in the background if the front query is not bound to one.
-  if (blocking || m_query_buffer[m_query_readback_pos].fence_counter ==
-                      g_command_buffer_mgr->GetCurrentFenceCounter())
+  if (blocking || m_query_buffer[m_query_readback_pos].fence_counter == vulkan_current_fence())
   {
     VKGfx::GetInstance()->ExecuteCommandBuffer(true, blocking);
   }

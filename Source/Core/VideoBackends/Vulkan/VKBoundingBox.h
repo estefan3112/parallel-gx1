@@ -35,7 +35,7 @@ private:
 
   static constexpr size_t BUFFER_SIZE = sizeof(BBoxType) * NUM_BBOX_VALUES;
 
-  StagingBuffer* m_readback_buffer = nullptr;
+  vulkan_staging_buffer_t m_readback_buffer = {};
 };
 
 }  // namespace Vulkan

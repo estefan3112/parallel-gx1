@@ -5,7 +5,7 @@
 
 #include "Common/Assert.h"
 
-#include "VideoBackends/Vulkan/CommandBufferManager.h"
+#include "VideoBackends/Vulkan/CommandBuffers.h"
 #include "VideoBackends/Vulkan/ObjectCache.h"
 #include "VideoBackends/Vulkan/VKGfx.h"
 #include "VideoBackends/Vulkan/VKPipeline.h"
@@ -70,7 +70,7 @@ bool StateTracker::Initialize()
                                       "");
   if (!m_dummy_texture)
     return false;
-  m_dummy_texture->TransitionToLayout(g_command_buffer_mgr->GetCurrentInitCommandBuffer(),
+  m_dummy_texture->TransitionToLayout(vulkan_init_command_buffer(),
                                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
   // Create a dummy compute texture which can be used in place of a real binding
   m_dummy_compute_texture = VKTexture::Create(
@@ -79,7 +79,7 @@ bool StateTracker::Initialize()
       "");
   if (!m_dummy_compute_texture)
     return false;
-  m_dummy_compute_texture->TransitionToLayout(g_command_buffer_mgr->GetCurrentInitCommandBuffer(),
+  m_dummy_compute_texture->TransitionToLayout(vulkan_init_command_buffer(),
                                               VK_IMAGE_LAYOUT_GENERAL);
 
   // Initialize all samplers to point by default
@@ -313,8 +313,7 @@ void StateTracker::BeginRenderPass()
                                       0,
                                       nullptr};
 
-  vkCmdBeginRenderPass(g_command_buffer_mgr->GetCurrentCommandBuffer(), &begin_info,
-                       VK_SUBPASS_CONTENTS_INLINE);
+  vkCmdBeginRenderPass(vulkan_command_buffer(), &begin_info, VK_SUBPASS_CONTENTS_INLINE);
 }
 
 void StateTracker::BeginDiscardRenderPass()
@@ -333,8 +332,7 @@ void StateTracker::BeginDiscardRenderPass()
                                       0,
                                       nullptr};
 
-  vkCmdBeginRenderPass(g_command_buffer_mgr->GetCurrentCommandBuffer(), &begin_info,
-                       VK_SUBPASS_CONTENTS_INLINE);
+  vkCmdBeginRenderPass(vulkan_command_buffer(), &begin_info, VK_SUBPASS_CONTENTS_INLINE);
 }
 
 void StateTracker::EndRenderPass()
@@ -342,7 +340,7 @@ void StateTracker::EndRenderPass()
   if (!InRenderPass())
     return;
 
-  vkCmdEndRenderPass(g_command_buffer_mgr->GetCurrentCommandBuffer());
+  vkCmdEndRenderPass(vulkan_command_buffer());
   m_current_render_pass = VK_NULL_HANDLE;
 }
 
@@ -363,8 +361,7 @@ void StateTracker::BeginClearRenderPass(const VkRect2D& area, const VkClearValue
                                       num_clear_values,
                                       clear_values};
 
-  vkCmdBeginRenderPass(g_command_buffer_mgr->GetCurrentCommandBuffer(), &begin_info,
-                       VK_SUBPASS_CONTENTS_INLINE);
+  vkCmdBeginRenderPass(vulkan_command_buffer(), &begin_info, VK_SUBPASS_CONTENTS_INLINE);
 }
 
 void StateTracker::SetViewport(const VkViewport& viewport)
@@ -388,7 +385,7 @@ void StateTracker::SetScissor(const VkRect2D& scissor)
 /* Sets what differs from what this command buffer has set already. */
 void StateTracker::BindDynamicState(VkCommandBuffer command_buffer, u32 state)
 {
-  const u64 fence = g_command_buffer_mgr->GetCurrentFenceCounter();
+  const u64 fence = vulkan_current_fence();
   u32 changed = state ^ m_dynamic_state;
   if (fence != m_dynamic_fence)
     changed = ~0u;
@@ -420,7 +417,7 @@ void StateTracker::BindDynamicBlend(VkCommandBuffer command_buffer, u32 blend)
   VkBool32 enable;
   VkColorBlendEquationEXT equation;
   VkColorComponentFlags write_mask;
-  const u64 fence = g_command_buffer_mgr->GetCurrentFenceCounter();
+  const u64 fence = vulkan_current_fence();
 
   if (fence == m_dynamic_blend_fence && blend == m_dynamic_blend)
     return;
@@ -473,7 +470,7 @@ bool StateTracker::Bind()
     BeginRenderPass();
 
   // Re-bind parts of the pipeline
-  const VkCommandBuffer command_buffer = g_command_buffer_mgr->GetCurrentCommandBuffer();
+  const VkCommandBuffer command_buffer = vulkan_command_buffer();
   const bool needs_vertex_buffer = !g_backend_info.bSupportsDynamicVertexLoader ||
                                    m_pipeline->GetUsage() != AbstractPipelineUsage::GXUber;
   if (needs_vertex_buffer && (m_dirty_flags & DIRTY_FLAG_VERTEX_BUFFER))
@@ -527,7 +524,7 @@ bool StateTracker::BindCompute()
   if (InRenderPass())
     EndRenderPass();
 
-  const VkCommandBuffer command_buffer = g_command_buffer_mgr->GetCurrentCommandBuffer();
+  const VkCommandBuffer command_buffer = vulkan_command_buffer();
   if (m_dirty_flags & DIRTY_FLAG_COMPUTE_SHADER)
   {
     vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE,
@@ -610,7 +607,7 @@ void StateTracker::UpdateGXDescriptorSet()
 
   if (m_dirty_flags & DIRTY_FLAG_GX_UBOS || m_gx_descriptor_sets[0] == VK_NULL_HANDLE)
   {
-    m_gx_descriptor_sets[0] = g_command_buffer_mgr->AllocateDescriptorSet(
+    m_gx_descriptor_sets[0] = vulkan_allocate_descriptor_set(
         g_object_cache->GetDescriptorSetLayout(DESCRIPTOR_SET_LAYOUT_STANDARD_UNIFORM_BUFFERS));
 
     for (size_t i = 0; i < NUM_UBO_DESCRIPTOR_SET_BINDINGS; i++)
@@ -645,7 +642,7 @@ void StateTracker::UpdateGXDescriptorSet()
 
   if (m_dirty_flags & DIRTY_FLAG_GX_SAMPLERS || m_gx_descriptor_sets[1] == VK_NULL_HANDLE)
   {
-    m_gx_descriptor_sets[1] = g_command_buffer_mgr->AllocateDescriptorSet(
+    m_gx_descriptor_sets[1] = vulkan_allocate_descriptor_set(
         g_object_cache->GetDescriptorSetLayout(DESCRIPTOR_SET_LAYOUT_STANDARD_SAMPLERS));
 
     writes[num_writes++] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
@@ -670,9 +667,8 @@ void StateTracker::UpdateGXDescriptorSet()
   if (needs_ssbo &&
       (m_dirty_flags & DIRTY_FLAG_GX_SSBO || m_gx_descriptor_sets[2] == VK_NULL_HANDLE))
   {
-    m_gx_descriptor_sets[2] =
-        g_command_buffer_mgr->AllocateDescriptorSet(g_object_cache->GetDescriptorSetLayout(
-            DESCRIPTOR_SET_LAYOUT_STANDARD_SHADER_STORAGE_BUFFERS));
+    m_gx_descriptor_sets[2] = vulkan_allocate_descriptor_set(g_object_cache->GetDescriptorSetLayout(
+        DESCRIPTOR_SET_LAYOUT_STANDARD_SHADER_STORAGE_BUFFERS));
 
     writes[num_writes++] = {
         VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, m_gx_descriptor_sets[2], 0,      0, 1,
@@ -697,21 +693,21 @@ void StateTracker::UpdateGXDescriptorSet()
   }
 
   if (num_writes > 0)
-    vkUpdateDescriptorSets(g_vulkan_context->GetDevice(), num_writes, writes, 0, nullptr);
+    vkUpdateDescriptorSets(g_vulkan.device, num_writes, writes, 0, nullptr);
 
   if (m_dirty_flags & DIRTY_FLAG_DESCRIPTOR_SETS)
   {
-    vkCmdBindDescriptorSets(g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                            VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeline->GetVkPipelineLayout(), 0,
+    vkCmdBindDescriptorSets(vulkan_command_buffer(), VK_PIPELINE_BIND_POINT_GRAPHICS,
+                            m_pipeline->GetVkPipelineLayout(), 0,
                             needs_ssbo ? NUM_GX_DESCRIPTOR_SETS : (NUM_GX_DESCRIPTOR_SETS - 1),
                             m_gx_descriptor_sets, num_ubo_offsets, m_bindings.gx_ubo_offsets);
     m_dirty_flags &= ~(DIRTY_FLAG_DESCRIPTOR_SETS | DIRTY_FLAG_GX_UBO_OFFSETS);
   }
   else if (m_dirty_flags & DIRTY_FLAG_GX_UBO_OFFSETS)
   {
-    vkCmdBindDescriptorSets(g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                            VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeline->GetVkPipelineLayout(), 0,
-                            1, m_gx_descriptor_sets, num_ubo_offsets, m_bindings.gx_ubo_offsets);
+    vkCmdBindDescriptorSets(vulkan_command_buffer(), VK_PIPELINE_BIND_POINT_GRAPHICS,
+                            m_pipeline->GetVkPipelineLayout(), 0, 1, m_gx_descriptor_sets,
+                            num_ubo_offsets, m_bindings.gx_ubo_offsets);
     m_dirty_flags &= ~DIRTY_FLAG_GX_UBO_OFFSETS;
   }
 }
@@ -725,7 +721,7 @@ void StateTracker::UpdateUtilityDescriptorSet()
   // Allocate descriptor sets.
   if (m_dirty_flags & DIRTY_FLAG_UTILITY_UBO || m_utility_descriptor_sets[0] == VK_NULL_HANDLE)
   {
-    m_utility_descriptor_sets[0] = g_command_buffer_mgr->AllocateDescriptorSet(
+    m_utility_descriptor_sets[0] = vulkan_allocate_descriptor_set(
         g_object_cache->GetDescriptorSetLayout(DESCRIPTOR_SET_LAYOUT_UTILITY_UNIFORM_BUFFER));
 
     dswrites[writes++] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
@@ -744,7 +740,7 @@ void StateTracker::UpdateUtilityDescriptorSet()
 
   if (m_dirty_flags & DIRTY_FLAG_UTILITY_BINDINGS || m_utility_descriptor_sets[1] == VK_NULL_HANDLE)
   {
-    m_utility_descriptor_sets[1] = g_command_buffer_mgr->AllocateDescriptorSet(
+    m_utility_descriptor_sets[1] = vulkan_allocate_descriptor_set(
         g_object_cache->GetDescriptorSetLayout(DESCRIPTOR_SET_LAYOUT_UTILITY_SAMPLERS));
 
     dswrites[writes++] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
@@ -772,21 +768,20 @@ void StateTracker::UpdateUtilityDescriptorSet()
   }
 
   if (writes > 0)
-    vkUpdateDescriptorSets(g_vulkan_context->GetDevice(), writes, dswrites, 0, nullptr);
+    vkUpdateDescriptorSets(g_vulkan.device, writes, dswrites, 0, nullptr);
 
   if (m_dirty_flags & DIRTY_FLAG_DESCRIPTOR_SETS)
   {
-    vkCmdBindDescriptorSets(g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                            VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeline->GetVkPipelineLayout(), 0,
-                            NUM_UTILITY_DESCRIPTOR_SETS, m_utility_descriptor_sets, 1,
-                            &m_bindings.utility_ubo_offset);
+    vkCmdBindDescriptorSets(vulkan_command_buffer(), VK_PIPELINE_BIND_POINT_GRAPHICS,
+                            m_pipeline->GetVkPipelineLayout(), 0, NUM_UTILITY_DESCRIPTOR_SETS,
+                            m_utility_descriptor_sets, 1, &m_bindings.utility_ubo_offset);
     m_dirty_flags &= ~(DIRTY_FLAG_DESCRIPTOR_SETS | DIRTY_FLAG_UTILITY_UBO_OFFSET);
   }
   else if (m_dirty_flags & DIRTY_FLAG_UTILITY_UBO_OFFSET)
   {
-    vkCmdBindDescriptorSets(g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                            VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeline->GetVkPipelineLayout(), 0,
-                            1, m_utility_descriptor_sets, 1, &m_bindings.utility_ubo_offset);
+    vkCmdBindDescriptorSets(vulkan_command_buffer(), VK_PIPELINE_BIND_POINT_GRAPHICS,
+                            m_pipeline->GetVkPipelineLayout(), 0, 1, m_utility_descriptor_sets, 1,
+                            &m_bindings.utility_ubo_offset);
     m_dirty_flags &= ~(DIRTY_FLAG_DESCRIPTOR_SETS | DIRTY_FLAG_UTILITY_UBO_OFFSET);
   }
 }
@@ -799,7 +794,7 @@ void StateTracker::UpdateComputeDescriptorSet(VkCommandBuffer command_buffer)
   // Allocate descriptor sets.
   if (m_dirty_flags & DIRTY_FLAG_COMPUTE_BINDINGS)
   {
-    m_compute_descriptor_set = g_command_buffer_mgr->AllocateDescriptorSet(
+    m_compute_descriptor_set = vulkan_allocate_descriptor_set(
         g_object_cache->GetDescriptorSetLayout(DESCRIPTOR_SET_LAYOUT_COMPUTE));
     dswrites[0] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
                    nullptr,
@@ -842,8 +837,8 @@ void StateTracker::UpdateComputeDescriptorSet(VkCommandBuffer command_buffer)
                    nullptr,
                    nullptr};
 
-    vkUpdateDescriptorSets(g_vulkan_context->GetDevice(),
-                           static_cast<uint32_t>(ARRAY_SIZE(dswrites)), dswrites, 0, nullptr);
+    vkUpdateDescriptorSets(g_vulkan.device, static_cast<uint32_t>(ARRAY_SIZE(dswrites)), dswrites,
+                           0, nullptr);
     m_dirty_flags =
         (m_dirty_flags & ~DIRTY_FLAG_COMPUTE_BINDINGS) | DIRTY_FLAG_COMPUTE_DESCRIPTOR_SET;
   }

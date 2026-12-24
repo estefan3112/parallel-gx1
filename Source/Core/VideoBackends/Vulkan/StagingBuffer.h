@@ -1,74 +1,47 @@
-// Copyright 2016 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2016 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef VIDEOBACKENDS_VULKAN_STAGING_BUFFER_H
+#define VIDEOBACKENDS_VULKAN_STAGING_BUFFER_H
 
-#include <cstddef>
+#include <boolean.h>
+#include <retro_common_api.h>
 
 #include "VideoBackends/Vulkan/Constants.h"
 
-namespace Vulkan
+RETRO_BEGIN_DECLS
+
+/* A buffer to upload from or read back into, mapped for as long as it lives */
+typedef struct vulkan_staging_buffer
 {
-class StagingBuffer
-{
-public:
-  StagingBuffer(STAGING_BUFFER_TYPE type, VkBuffer buffer, const vk_heap_alloc_t& allocation,
-                VkDeviceSize size, char* map_ptr);
-  ~StagingBuffer();
+   VkBuffer buffer;
+   vk_heap_alloc_t alloc;
+   VkDeviceSize size;
+   char *map; /* alloc's */
+} vulkan_staging_buffer_t;
 
-  STAGING_BUFFER_TYPE GetType() const { return m_type; }
-  VkDeviceSize GetSize() const { return m_size; }
-  VkBuffer GetBuffer() const { return m_buffer; }
-  bool IsMapped() const { return m_map_pointer != nullptr; }
-  const char* GetMapPointer() const { return m_map_pointer; }
-  char* GetMapPointer() { return m_map_pointer; }
-  bool Map();
-  void Unmap();
+/* False, with nothing made, where there is no memory */
+bool vulkan_staging_buffer_init(vulkan_staging_buffer_t *staging,
+      enum vulkan_staging_buffer_type type, VkDeviceSize size, VkBufferUsageFlags usage);
+/* Once the GPU is done with the current command buffer. Also one that is zeroed. */
+void vulkan_staging_buffer_free(vulkan_staging_buffer_t *staging);
 
-  // Upload part 1: Prepare from device read from the CPU side
-  void FlushCPUCache(VkDeviceSize offset = 0, VkDeviceSize size = VK_WHOLE_SIZE);
+/* What was written into the map is there for the GPU */
+void vulkan_staging_buffer_flush(vulkan_staging_buffer_t *staging);
+/* What the GPU wrote, and has finished, is there in the map */
+void vulkan_staging_buffer_invalidate(vulkan_staging_buffer_t *staging);
 
-  // Upload part 2: Prepare for device read from the GPU side
-  // Implicit when submitting the command buffer, so rarely needed.
+/* Before the GPU writes it, and after, for it to be read here */
+void vulkan_staging_buffer_before_gpu_write(const vulkan_staging_buffer_t *staging,
+      VkCommandBuffer command_buffer, VkAccessFlags access, VkPipelineStageFlags stage);
+void vulkan_staging_buffer_after_gpu_write(const vulkan_staging_buffer_t *staging,
+      VkCommandBuffer command_buffer, VkAccessFlags access, VkPipelineStageFlags stage);
 
-  // Readback part 0: Prepare for GPU usage (if necessary)
-  void PrepareForGPUWrite(VkCommandBuffer command_buffer, VkAccessFlagBits dst_access_flags,
-                          VkPipelineStageFlagBits dst_pipeline_stage, VkDeviceSize offset = 0,
-                          VkDeviceSize size = VK_WHOLE_SIZE);
+/* A barrier for a part of a buffer */
+void vulkan_buffer_barrier(VkCommandBuffer command_buffer, VkBuffer buffer,
+      VkAccessFlags src_access, VkAccessFlags dst_access, VkDeviceSize offset, VkDeviceSize size,
+      VkPipelineStageFlags src_stage, VkPipelineStageFlags dst_stage);
 
-  // Readback part 1: Prepare for host readback from the GPU side
-  void FlushGPUCache(VkCommandBuffer command_buffer, VkAccessFlagBits src_access_flags,
-                     VkPipelineStageFlagBits src_pipeline_stage, VkDeviceSize offset = 0,
-                     VkDeviceSize size = VK_WHOLE_SIZE);
+RETRO_END_DECLS
 
-  // Readback part 2: Prepare for host readback from the CPU side
-  void InvalidateCPUCache(VkDeviceSize offset = 0, VkDeviceSize size = VK_WHOLE_SIZE);
-
-  // offset is from the start of the buffer, not from the map offset
-  void Read(VkDeviceSize offset, void* data, size_t size, bool invalidate_caches = true);
-  void Write(VkDeviceSize offset, const void* data, size_t size, bool invalidate_caches = true);
-
-  // Creates the optimal format of image copy.
-  static StagingBuffer* Create(STAGING_BUFFER_TYPE type, VkDeviceSize size,
-                               VkBufferUsageFlags usage);
-
-  // Allocates the resources needed to create a staging buffer.
-  static bool AllocateBuffer(STAGING_BUFFER_TYPE type, VkDeviceSize size, VkBufferUsageFlags usage,
-                             VkBuffer* out_buffer, vk_heap_alloc_t* out_alloc, char** out_map_ptr);
-
-  // Wrapper for creating an barrier on a buffer
-  static void BufferMemoryBarrier(VkCommandBuffer command_buffer, VkBuffer buffer,
-                                  VkAccessFlags src_access_mask, VkAccessFlags dst_access_mask,
-                                  VkDeviceSize offset, VkDeviceSize size,
-                                  VkPipelineStageFlags src_stage_mask,
-                                  VkPipelineStageFlags dst_stage_mask);
-
-protected:
-  STAGING_BUFFER_TYPE m_type;
-  VkBuffer m_buffer;
-  vk_heap_alloc_t m_alloc;
-  VkDeviceSize m_size;
-
-  char* m_map_pointer = nullptr;
-};
-}  // namespace Vulkan
+#endif

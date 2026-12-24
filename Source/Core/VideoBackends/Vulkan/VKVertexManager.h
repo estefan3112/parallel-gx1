@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "Common/CommonTypes.h"
-#include "VideoBackends/Vulkan/VKStreamBuffer.h"
+#include "VideoBackends/Vulkan/StreamBuffer.h"
 #include "VideoBackends/Vulkan/VulkanLoader.h"
 #include "VideoCommon/VertexManagerBase.h"
 
@@ -50,10 +50,10 @@ public:
   bool ReserveConstantStorage();
   void UploadAllConstants();
 
-  StreamBuffer m_vertex_stream_buffer;
-  StreamBuffer m_index_stream_buffer;
-  StreamBuffer m_uniform_stream_buffer;
-  StreamBuffer m_texel_stream_buffer;
+  vulkan_stream_buffer_t m_vertex_stream_buffer = {};
+  vulkan_stream_buffer_t m_index_stream_buffer = {};
+  vulkan_stream_buffer_t m_uniform_stream_buffer = {};
+  vulkan_stream_buffer_t m_texel_stream_buffer = {};
   VkBufferView m_texel_buffer_views[NUM_TEXEL_BUFFER_FORMATS] = {};
   u32 m_uniform_buffer_reserve_size = 0;
 };

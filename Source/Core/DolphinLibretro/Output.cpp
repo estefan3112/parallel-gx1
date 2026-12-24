@@ -13,7 +13,7 @@
 #include "VideoBackends/D3DCommon/D3DFormat.h"
 #endif
 #ifdef HAS_VULKAN
-#include "VideoBackends/Vulkan/CommandBufferManager.h"
+#include "VideoBackends/Vulkan/CommandBuffers.h"
 #include "VideoBackends/Vulkan/StateTracker.h"
 #endif
 
@@ -777,8 +777,8 @@ VKOutput::~VKOutput()
 {
   if (s_active == this)
     s_active = nullptr;
-  if (m_threaded && Vulkan::g_command_buffer_mgr)
-    Vulkan::g_command_buffer_mgr->SetBeforeSubmit(nullptr, nullptr);
+  if (m_threaded && g_vulkan_commands.exists)
+    vulkan_set_before_submit(nullptr, nullptr);
   DropDirect();
   for (u32 i = 0; i < OUTPUT_MAX_SLOTS; i++)
   {
@@ -836,7 +836,7 @@ bool VKOutput::Create()
     image->create_info.subresourceRange.layerCount = 1;
   }
   if (m_threaded)
-    Vulkan::g_command_buffer_mgr->SetBeforeSubmit(BeforeSubmit, this);
+    vulkan_set_before_submit(BeforeSubmit, this);
   return true;
 }
 
@@ -906,8 +906,7 @@ AbstractFramebuffer* VKOutput::Acquire()
 
   /* the last picture's contents are not kept */
   texture->OverrideImageLayout(VK_IMAGE_LAYOUT_UNDEFINED);
-  texture->TransitionToLayout(Vulkan::g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                              VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+  texture->TransitionToLayout(vulkan_command_buffer(), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
   return m_framebuffers[m_current];
 }
 
@@ -917,15 +916,14 @@ void VKOutput::Present()
 
   if (!texture)
   {
-    Vulkan::g_command_buffer_mgr->SubmitCommandBuffer(false, false, true);
+    vulkan_submit(false, false, true);
     return;
   }
 
   /* the layout the frontend reads it in; submitted here, on this thread,
    * before the frontend is told, so its reads follow on the queue */
-  texture->TransitionToLayout(Vulkan::g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                              VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-  Vulkan::g_command_buffer_mgr->SubmitCommandBuffer(false, false, true);
+  texture->TransitionToLayout(vulkan_command_buffer(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  vulkan_submit(false, false, true);
 
   DropDirect();
   if (m_threaded)
@@ -951,8 +949,7 @@ static bool UpscalerImage(const AbstractTexture* texture, retro_hw_upscaler_imag
 
   if (view == VK_NULL_HANDLE)
     return false;
-  vk_texture->TransitionToLayout(Vulkan::g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  vk_texture->TransitionToLayout(vulkan_command_buffer(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
   out->image = 0;
   out->view = 0;
   memcpy(&out->image, &image, sizeof(image));
@@ -994,8 +991,7 @@ bool VKOutput::PresentTexture(const AbstractTexture* texture, u32 width, u32 hei
   image.create_info.subresourceRange.levelCount = 1;
   image.create_info.subresourceRange.baseArrayLayer = 0;
   image.create_info.subresourceRange.layerCount = 1;
-  vk_texture->TransitionToLayout(Vulkan::g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  vk_texture->TransitionToLayout(vulkan_command_buffer(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
   /* the depth and motion vectors drawn with it, where they were drawn */
   if (lend >= 0 && upscaler_active())
   {
@@ -1010,7 +1006,7 @@ bool VKOutput::PresentTexture(const AbstractTexture* texture, u32 width, u32 hei
                      lend);
     }
   }
-  Vulkan::g_command_buffer_mgr->SubmitCommandBuffer(false, false, true);
+  vulkan_submit(false, false, true);
 
   DropDirect();
   if (m_threaded)
@@ -1041,10 +1037,9 @@ void VKOutput::KeepReadable()
   if (!m_direct || m_direct->GetLayout() == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
     return;
   Vulkan::StateTracker::GetInstance()->EndRenderPass();
-  Vulkan::g_command_buffer_mgr->WaitForWorkerThreadIdle();
-  m_direct->TransitionToLayout(Vulkan::g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                               VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-  Vulkan::g_command_buffer_mgr->SubmitCommandBuffer(false, false, false);
+  vulkan_wait_submission_thread();
+  m_direct->TransitionToLayout(vulkan_command_buffer(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  vulkan_submit(false, false, false);
   Vulkan::StateTracker::GetInstance()->InvalidateCachedState();
 }
 #endif

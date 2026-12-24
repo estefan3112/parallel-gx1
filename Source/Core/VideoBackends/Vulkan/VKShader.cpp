@@ -41,7 +41,7 @@ static void SetObjectName(VkObjectType type, uint64_t handle, std::string_view n
   name_info.objectType = type;
   name_info.objectHandle = handle;
   name_info.pObjectName = buf;
-  vkSetDebugUtilsObjectNameEXT(g_vulkan_context->GetDevice(), &name_info);
+  vkSetDebugUtilsObjectNameEXT(g_vulkan.device, &name_info);
 }
 
 VKShader::VKShader(ShaderStage stage, ShaderBinary spv, VkShaderModule mod, std::string_view name)
@@ -64,9 +64,9 @@ OBJECT_POOL_DEFINE(VKShader, 256)
 VKShader::~VKShader()
 {
   if (m_stage != ShaderStage::Compute)
-    vkDestroyShaderModule(g_vulkan_context->GetDevice(), m_module, nullptr);
+    vkDestroyShaderModule(g_vulkan.device, m_module, nullptr);
   else
-    vkDestroyPipeline(g_vulkan_context->GetDevice(), m_compute_pipeline, nullptr);
+    vkDestroyPipeline(g_vulkan.device, m_compute_pipeline, nullptr);
   ShaderBinaryFree(&m_spv);
 }
 
@@ -81,7 +81,7 @@ static VKShader* CreateShaderObject(ShaderStage stage, ShaderBinary spv,
   info.pCode = reinterpret_cast<const u32*>(spv.code);
 
   VkShaderModule mod;
-  VkResult res = vkCreateShaderModule(g_vulkan_context->GetDevice(), &info, nullptr, &mod);
+  VkResult res = vkCreateShaderModule(g_vulkan.device, &info, nullptr, &mod);
   if (res != VK_SUCCESS)
   {
     LOG_VULKAN_ERROR(res, "vkCreateShaderModule failed: ");
@@ -108,11 +108,11 @@ static VKShader* CreateShaderObject(ShaderStage stage, ShaderBinary spv,
       -1};
 
   VkPipeline pipeline;
-  res = vkCreateComputePipelines(g_vulkan_context->GetDevice(), g_object_cache->GetPipelineCache(),
-                                 1, &pipeline_info, nullptr, &pipeline);
+  res = vkCreateComputePipelines(g_vulkan.device, g_object_cache->GetPipelineCache(), 1,
+                                 &pipeline_info, nullptr, &pipeline);
 
   // Shader module is no longer needed, now it is compiled to a pipeline.
-  vkDestroyShaderModule(g_vulkan_context->GetDevice(), mod, nullptr);
+  vkDestroyShaderModule(g_vulkan.device, mod, nullptr);
 
   if (res != VK_SUCCESS)
   {

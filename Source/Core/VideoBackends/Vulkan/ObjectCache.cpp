@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "VideoBackends/Vulkan/ObjectCache.h"
+#include "VideoBackends/Vulkan/ObjectCacheC.h"
 
 #include "VideoBackends/Vulkan/VKPipeline.h"
 #include "VideoBackends/Vulkan/VKShader.h"
@@ -18,7 +19,7 @@
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
 
-#include "VideoBackends/Vulkan/VKStreamBuffer.h"
+#include "VideoBackends/Vulkan/StreamBuffer.h"
 #include "VideoBackends/Vulkan/VKTexture.h"
 #include "VideoBackends/Vulkan/VKVertexFormat.h"
 #include "VideoBackends/Vulkan/VulkanContext.h"
@@ -28,6 +29,11 @@
 namespace Vulkan
 {
 ObjectCache* g_object_cache = nullptr;
+
+/* The most of each type of descriptor that one set of any layout holds */
+static VkDescriptorType s_set_descriptor_types[8];
+static u32 s_most_set_descriptors[8];
+static u32 s_num_set_descriptor_types;
 
 ObjectCache::ObjectCache() = default;
 
@@ -39,6 +45,7 @@ ObjectCache::~ObjectCache()
   DestroyPipelineLayouts();
   DestroyDescriptorSetLayouts();
   DestroyRenderPassCache();
+  vulkan_stream_buffer_free(&m_texture_upload_buffer);
 }
 
 bool ObjectCache::Initialize()
@@ -63,8 +70,8 @@ bool ObjectCache::Initialize()
   if (!m_sampler_capacity && !GrowSamplers())
     return false;
 
-  if (!m_texture_upload_buffer.Init(VK_BUFFER_USAGE_TRANSFER_SRC_BIT, TEXTURE_UPLOAD_BUFFER_SIZE,
-                                    VK_HEAP_UPLOAD_CACHED))
+  if (!vulkan_stream_buffer_init(&m_texture_upload_buffer, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                                 TEXTURE_UPLOAD_BUFFER_SIZE, VK_HEAP_UPLOAD_CACHED))
   {
     PanicAlert("Failed to create texture upload buffer");
     return false;
@@ -96,7 +103,7 @@ void ObjectCache::ClearSamplerCache()
   for (i = 0; i < m_sampler_capacity; i++)
   {
     if (m_samplers[i].used && m_samplers[i].sampler != VK_NULL_HANDLE)
-      vkDestroySampler(g_vulkan_context->GetDevice(), m_samplers[i].sampler, nullptr);
+      vkDestroySampler(g_vulkan.device, m_samplers[i].sampler, nullptr);
     m_samplers[i].used = 0;
   }
   m_num_samplers = 0;
@@ -144,13 +151,13 @@ void ObjectCache::DestroySamplers()
 
   if (m_point_sampler != VK_NULL_HANDLE)
   {
-    vkDestroySampler(g_vulkan_context->GetDevice(), m_point_sampler, nullptr);
+    vkDestroySampler(g_vulkan.device, m_point_sampler, nullptr);
     m_point_sampler = VK_NULL_HANDLE;
   }
 
   if (m_linear_sampler != VK_NULL_HANDLE)
   {
-    vkDestroySampler(g_vulkan_context->GetDevice(), m_linear_sampler, nullptr);
+    vkDestroySampler(g_vulkan.device, m_linear_sampler, nullptr);
     m_linear_sampler = VK_NULL_HANDLE;
   }
 }
@@ -279,7 +286,8 @@ bool ObjectCache::CreateDescriptorSetLayouts()
     create_infos[DESCRIPTOR_SET_LAYOUT_STANDARD_SHADER_STORAGE_BUFFERS].bindingCount--;
 
   /* each type's most descriptors in one set, over the layouts, for the pools */
-  m_num_set_descriptor_types = 0;
+  s_num_set_descriptor_types = 0;
+  std::memset(s_most_set_descriptors, 0, sizeof(s_most_set_descriptors));
   for (size_t i = 0; i < ARRAY_SIZE(create_infos); i++)
   {
     u32 counts[8] = {};
@@ -302,23 +310,23 @@ bool ObjectCache::CreateDescriptorSetLayouts()
     for (u32 t = 0; t < num_types; t++)
     {
       u32 k = 0;
-      while (k < m_num_set_descriptor_types && m_set_descriptor_types[k] != types[t])
+      while (k < s_num_set_descriptor_types && s_set_descriptor_types[k] != types[t])
         k++;
-      if (k == m_num_set_descriptor_types)
+      if (k == s_num_set_descriptor_types)
       {
         if (k == 8)
           continue;
-        m_set_descriptor_types[m_num_set_descriptor_types++] = types[t];
+        s_set_descriptor_types[s_num_set_descriptor_types++] = types[t];
       }
-      if (counts[t] > m_most_set_descriptors[k])
-        m_most_set_descriptors[k] = counts[t];
+      if (counts[t] > s_most_set_descriptors[k])
+        s_most_set_descriptors[k] = counts[t];
     }
   }
 
   for (size_t i = 0; i < ARRAY_SIZE(create_infos); i++)
   {
-    VkResult res = vkCreateDescriptorSetLayout(g_vulkan_context->GetDevice(), &create_infos[i],
-                                               nullptr, &m_descriptor_set_layouts[i]);
+    VkResult res = vkCreateDescriptorSetLayout(g_vulkan.device, &create_infos[i], nullptr,
+                                               &m_descriptor_set_layouts[i]);
     if (res != VK_SUCCESS)
     {
       LOG_VULKAN_ERROR(res, "vkCreateDescriptorSetLayout failed: ");
@@ -334,7 +342,7 @@ void ObjectCache::DestroyDescriptorSetLayouts()
   for (VkDescriptorSetLayout layout : m_descriptor_set_layouts)
   {
     if (layout != VK_NULL_HANDLE)
-      vkDestroyDescriptorSetLayout(g_vulkan_context->GetDevice(), layout, nullptr);
+      vkDestroyDescriptorSetLayout(g_vulkan.device, layout, nullptr);
   }
 }
 
@@ -393,8 +401,8 @@ bool ObjectCache::CreatePipelineLayouts()
   for (size_t i = 0; i < ARRAY_SIZE(pipeline_layout_info); i++)
   {
     VkResult res;
-    if ((res = vkCreatePipelineLayout(g_vulkan_context->GetDevice(), &pipeline_layout_info[i],
-                                      nullptr, &m_pipeline_layouts[i])) != VK_SUCCESS)
+    if ((res = vkCreatePipelineLayout(g_vulkan.device, &pipeline_layout_info[i], nullptr,
+                                      &m_pipeline_layouts[i])) != VK_SUCCESS)
     {
       LOG_VULKAN_ERROR(res, "vkCreatePipelineLayout failed: ");
       return false;
@@ -409,7 +417,7 @@ void ObjectCache::DestroyPipelineLayouts()
   for (VkPipelineLayout layout : m_pipeline_layouts)
   {
     if (layout != VK_NULL_HANDLE)
-      vkDestroyPipelineLayout(g_vulkan_context->GetDevice(), layout, nullptr);
+      vkDestroyPipelineLayout(g_vulkan.device, layout, nullptr);
   }
 }
 
@@ -436,8 +444,7 @@ bool ObjectCache::CreateStaticSamplers()
       VK_FALSE                                  // VkBool32                unnormalizedCoordinates
   };
 
-  VkResult res =
-      vkCreateSampler(g_vulkan_context->GetDevice(), &create_info, nullptr, &m_point_sampler);
+  VkResult res = vkCreateSampler(g_vulkan.device, &create_info, nullptr, &m_point_sampler);
   if (res != VK_SUCCESS)
   {
     LOG_VULKAN_ERROR(res, "vkCreateSampler failed: ");
@@ -448,7 +455,7 @@ bool ObjectCache::CreateStaticSamplers()
   create_info.minFilter = VK_FILTER_LINEAR;
   create_info.magFilter = VK_FILTER_LINEAR;
   create_info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-  res = vkCreateSampler(g_vulkan_context->GetDevice(), &create_info, nullptr, &m_linear_sampler);
+  res = vkCreateSampler(g_vulkan.device, &create_info, nullptr, &m_linear_sampler);
   if (res != VK_SUCCESS)
   {
     LOG_VULKAN_ERROR(res, "vkCreateSampler failed: ");
@@ -502,16 +509,16 @@ VkSampler ObjectCache::GetSampler(const SamplerState& info)
   };
 
   // Can we use anisotropic filtering with this sampler?
-  if (info.tm0.anisotropic_filtering != 0 && g_vulkan_context->SupportsAnisotropicFiltering())
+  if (info.tm0.anisotropic_filtering != 0 && g_vulkan.info.features.samplerAnisotropy)
   {
     // Cap anisotropy to device limits.
     create_info.anisotropyEnable = VK_TRUE;
     create_info.maxAnisotropy = std::min(static_cast<float>(1 << info.tm0.anisotropic_filtering),
-                                         g_vulkan_context->GetMaxSamplerAnisotropy());
+                                         g_vulkan.info.max_sampler_anisotropy);
   }
 
   VkSampler sampler = VK_NULL_HANDLE;
-  VkResult res = vkCreateSampler(g_vulkan_context->GetDevice(), &create_info, nullptr, &sampler);
+  VkResult res = vkCreateSampler(g_vulkan.device, &create_info, nullptr, &sampler);
   if (res != VK_SUCCESS)
     LOG_VULKAN_ERROR(res, "vkCreateSampler failed: ");
 
@@ -612,7 +619,7 @@ VkRenderPass ObjectCache::GetRenderPass(VkFormat color_format, VkFormat depth_fo
                                       nullptr};
 
   VkRenderPass pass;
-  VkResult res = vkCreateRenderPass(g_vulkan_context->GetDevice(), &pass_info, nullptr, &pass);
+  VkResult res = vkCreateRenderPass(g_vulkan.device, &pass_info, nullptr, &pass);
   if (res != VK_SUCCESS)
   {
     LOG_VULKAN_ERROR(res, "vkCreateRenderPass failed: ");
@@ -633,7 +640,7 @@ void ObjectCache::DestroyRenderPassCache()
 {
   u32 i;
   for (i = 0; i < m_num_render_passes; i++)
-    vkDestroyRenderPass(g_vulkan_context->GetDevice(), m_render_passes[i].pass, nullptr);
+    vkDestroyRenderPass(g_vulkan.device, m_render_passes[i].pass, nullptr);
   m_num_render_passes = 0;
 }
 
@@ -652,8 +659,7 @@ bool ObjectCache::CreatePipelineCache()
       nullptr                                        // const void*                pInitialData
   };
 
-  VkResult res =
-      vkCreatePipelineCache(g_vulkan_context->GetDevice(), &info, nullptr, &m_pipeline_cache);
+  VkResult res = vkCreatePipelineCache(g_vulkan.device, &info, nullptr, &m_pipeline_cache);
   if (res == VK_SUCCESS)
     return true;
 
@@ -687,8 +693,7 @@ bool ObjectCache::LoadPipelineCache()
           value_size,                                    // size_t initialDataSize
           value                                          // const void*                pInitialData
       };
-      result = vkCreatePipelineCache(g_vulkan_context->GetDevice(), &info, nullptr,
-                                     &cache->m_pipeline_cache);
+      result = vkCreatePipelineCache(g_vulkan.device, &info, nullptr, &cache->m_pipeline_cache);
     }
     ObjectCache* cache;
     VkResult result = VK_INCOMPLETE;
@@ -718,7 +723,7 @@ bool ObjectCache::LoadPipelineCache()
     return true;
   if (reader.count > 1 && m_pipeline_cache != VK_NULL_HANDLE)
   {
-    vkDestroyPipelineCache(g_vulkan_context->GetDevice(), m_pipeline_cache, nullptr);
+    vkDestroyPipelineCache(g_vulkan.device, m_pipeline_cache, nullptr);
     m_pipeline_cache = VK_NULL_HANDLE;
   }
   if (reader.result != VK_INCOMPLETE && reader.result != VK_SUCCESS)
@@ -764,24 +769,23 @@ bool ObjectCache::ValidatePipelineCache(const u8* data, size_t data_length)
     return false;
   }
 
-  if (header.vendor_id != g_vulkan_context->GetDeviceInfo().vendorID)
+  if (header.vendor_id != g_vulkan.info.vendor_id)
   {
     ERROR_LOG(VIDEO,
               "Pipeline cache failed validation: Incorrect vendor ID (file: %#X, device: %#X)",
-              header.vendor_id, g_vulkan_context->GetDeviceInfo().vendorID);
+              header.vendor_id, g_vulkan.info.vendor_id);
     return false;
   }
 
-  if (header.device_id != g_vulkan_context->GetDeviceInfo().deviceID)
+  if (header.device_id != g_vulkan.info.device_id)
   {
     ERROR_LOG(VIDEO,
               "Pipeline cache failed validation: Incorrect device ID (file: %#X, device: %#X)",
-              header.device_id, g_vulkan_context->GetDeviceInfo().deviceID);
+              header.device_id, g_vulkan.info.device_id);
     return false;
   }
 
-  if (std::memcmp(header.uuid, g_vulkan_context->GetDeviceInfo().pipelineCacheUUID, VK_UUID_SIZE) !=
-      0)
+  if (std::memcmp(header.uuid, g_vulkan.info.pipeline_cache_uuid, VK_UUID_SIZE) != 0)
   {
     ERROR_LOG(VIDEO, "Pipeline cache failed validation: Incorrect UUID");
     return false;
@@ -792,15 +796,14 @@ bool ObjectCache::ValidatePipelineCache(const u8* data, size_t data_length)
 
 void ObjectCache::DestroyPipelineCache()
 {
-  vkDestroyPipelineCache(g_vulkan_context->GetDevice(), m_pipeline_cache, nullptr);
+  vkDestroyPipelineCache(g_vulkan.device, m_pipeline_cache, nullptr);
   m_pipeline_cache = VK_NULL_HANDLE;
 }
 
 void ObjectCache::SavePipelineCache()
 {
   size_t data_size;
-  VkResult res =
-      vkGetPipelineCacheData(g_vulkan_context->GetDevice(), m_pipeline_cache, &data_size, nullptr);
+  VkResult res = vkGetPipelineCacheData(g_vulkan.device, m_pipeline_cache, &data_size, nullptr);
   if (res != VK_SUCCESS)
   {
     LOG_VULKAN_ERROR(res, "vkGetPipelineCacheData failed: ");
@@ -814,7 +817,7 @@ void ObjectCache::SavePipelineCache()
       std::malloc(disk_cache_single_size(sizeof(key), static_cast<u32>(data_size))));
   if (!store)
     return;
-  res = vkGetPipelineCacheData(g_vulkan_context->GetDevice(), m_pipeline_cache, &data_size,
+  res = vkGetPipelineCacheData(g_vulkan.device, m_pipeline_cache, &data_size,
                                disk_cache_single_value(store, sizeof(key)));
   if (res != VK_SUCCESS)
   {
@@ -837,3 +840,14 @@ void ObjectCache::ReloadPipelineCache()
     CreatePipelineCache();
 }
 }  // namespace Vulkan
+
+uint32_t vulkan_most_descriptors_per_set(VkDescriptorType type)
+{
+  u32 i;
+  for (i = 0; i < Vulkan::s_num_set_descriptor_types; i++)
+  {
+    if (Vulkan::s_set_descriptor_types[i] == type)
+      return Vulkan::s_most_set_descriptors[i];
+  }
+  return 0;
+}

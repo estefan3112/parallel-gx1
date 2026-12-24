@@ -56,15 +56,15 @@
 #include <rthreads/rthreads.h>
 
 #ifdef HAS_VULKAN
-#include "VideoBackends/Vulkan/VulkanContext.h"
+#include "VideoBackends/Vulkan/CommandBuffers.h"
 #include "VideoBackends/Vulkan/ObjectCache.h"
-#include "VideoBackends/Vulkan/CommandBufferManager.h"
 #include "VideoBackends/Vulkan/StateTracker.h"
+#include "VideoBackends/Vulkan/VKBoundingBox.h"
 #include "VideoBackends/Vulkan/VKGfx.h"
+#include "VideoBackends/Vulkan/VKPerfQuery.h"
 #include "VideoBackends/Vulkan/VKPipeline.h"
 #include "VideoBackends/Vulkan/VKVertexManager.h"
-#include "VideoBackends/Vulkan/VKPerfQuery.h"
-#include "VideoBackends/Vulkan/VKBoundingBox.h"
+#include "VideoBackends/Vulkan/VulkanContext.h"
 #endif
 
 namespace Libretro
@@ -605,12 +605,10 @@ bool Video_InitializeBackend()
 #ifdef HAS_VULKAN
   if (hw_render.context_type == RETRO_HW_CONTEXT_VULKAN)
   {
-    // Since VulkanContext maintains a copy of the device features and properties, we can use this
+    // Since the context keeps a copy of the device features and properties, we can use this
     // to initialize the backend information, so that we don't need to enumerate everything again.
-    Vulkan::VulkanContext::PopulateBackendInfoFeatures(&g_backend_info, Vulkan::g_vulkan_context->GetPhysicalDevice(),
-                                              Vulkan::g_vulkan_context->GetDeviceInfo());
-    Vulkan::VulkanContext::PopulateBackendInfoMultisampleModes(
-        &g_backend_info, Vulkan::g_vulkan_context->GetPhysicalDevice(), Vulkan::g_vulkan_context->GetDeviceInfo());
+    vulkan_fill_backend_info_features(&g_vulkan.info);
+    vulkan_fill_backend_info_multisample_modes(g_vulkan.physical_device, &g_vulkan.info);
     Vulkan::VKPipeline::PopulateBackendInfoDrawState(&g_backend_info);
     UpdateActiveConfig();
 
@@ -623,8 +621,7 @@ bool Video_InitializeBackend()
     }
 
     // Create command buffers. We do this separately because the other classes depend on it.
-    Vulkan::g_command_buffer_mgr = new Vulkan::CommandBufferManager(g_Config.bBackendMultithreading);
-    if (!Vulkan::g_command_buffer_mgr->Initialize())
+    if (!vulkan_commands_create(g_Config.bBackendMultithreading))
     {
       PanicAlert("Failed to create Vulkan command buffers");
       return false;
@@ -753,9 +750,8 @@ const VkApplicationInfo* GetApplicationInfo(void)
   app_info.applicationVersion = 5;  // TODO: extract from Common::scm_desc_str
   app_info.pEngineName = "Dolphin-Emu";
   app_info.engineVersion = 2;
-  s_instance_api_version = Vulkan::LoadVulkanLibrary() ?
-                               Vulkan::VulkanContext::GetInstanceAPIVersion() :
-                               VK_API_VERSION_1_0;
+  s_instance_api_version =
+      vulkan_load_library() ? vulkan_instance_api_version() : VK_API_VERSION_1_0;
   app_info.apiVersion = s_instance_api_version;
   return &app_info;
 }
@@ -832,54 +828,52 @@ static bool CreateDeviceInternal(
 {
   assert(g_video_backend->GetConfigName() == "Vulkan");
 
-  Vulkan::LoadVulkanLibrary();
+  vulkan_load_library();
 
   Init(instance, gpu, get_instance_proc_addr, required_device_extensions,
        num_required_device_extensions, required_device_layers, num_required_device_layers,
        required_features, create_device_wrapper, opaque);
 
-  if (!Vulkan::LoadVulkanInstanceFunctions(instance))
+  if (!vulkan_load_instance_functions(instance))
   {
     ERROR_LOG(VIDEO, "Failed to load Vulkan instance functions.");
-    Vulkan::UnloadVulkanLibrary();
+    vulkan_unload_library();
     return false;
   }
 
-  Vulkan::VulkanContext::GPUList gpu_list = Vulkan::VulkanContext::EnumerateGPUs(instance);
+  vulkan_gpu_list_t gpu_list;
+  vulkan_enumerate_gpus(instance, &gpu_list);
   if (gpu_list.count == 0)
   {
     ERROR_LOG(VIDEO, "No Vulkan physical devices available.");
-    Vulkan::UnloadVulkanLibrary();
+    vulkan_unload_library();
     return false;
   }
 
-  Vulkan::VulkanContext::PopulateBackendInfo(&g_backend_info);
-  Vulkan::VulkanContext::PopulateBackendInfoAdapters(&g_backend_info, gpu_list);
+  vulkan_fill_backend_info();
+  g_backend_info.num_adapters = gpu_list.count;
 
   if (gpu == VK_NULL_HANDLE)
     gpu = gpu_list.devices[0];
-  Vulkan::g_vulkan_context =
-      Vulkan::VulkanContext::Create(instance, gpu, surface, false, false, s_instance_api_version);
-  if (!Vulkan::g_vulkan_context)
+  if (!vulkan_context_create(instance, gpu, surface, false, false, s_instance_api_version))
   {
     ERROR_LOG(VIDEO, "Failed to create Vulkan device");
-    Vulkan::UnloadVulkanLibrary();
+    vulkan_unload_library();
     return false;
   }
 
-  context->gpu = Vulkan::g_vulkan_context->GetPhysicalDevice();
-  context->device = Vulkan::g_vulkan_context->GetDevice();
-  context->queue = Vulkan::g_vulkan_context->GetGraphicsQueue();
-  context->queue_family_index = Vulkan::g_vulkan_context->GetGraphicsQueueFamilyIndex();
+  context->gpu = g_vulkan.physical_device;
+  context->device = g_vulkan.device;
+  context->queue = g_vulkan.graphics_queue;
+  context->queue_family_index = g_vulkan.graphics_queue_family_index;
   /* the frontend presents; the queue the surface takes may be another
    * family's */
   context->presentation_queue = context->queue;
   context->presentation_queue_family_index = context->queue_family_index;
-  if (Vulkan::g_vulkan_context->GetPresentQueue() != VK_NULL_HANDLE)
+  if (g_vulkan.present_queue != VK_NULL_HANDLE)
   {
-    context->presentation_queue = Vulkan::g_vulkan_context->GetPresentQueue();
-    context->presentation_queue_family_index =
-        Vulkan::g_vulkan_context->GetPresentQueueFamilyIndex();
+    context->presentation_queue = g_vulkan.present_queue;
+    context->presentation_queue_family_index = g_vulkan.present_queue_family_index;
   }
 
   return true;

@@ -16,7 +16,6 @@ class VKFramebuffer;
 class VKShader;
 class VKPipeline;
 class VKTexture;
-class StreamBuffer;
 class VertexFormat;
 
 class StateTracker

@@ -98,10 +98,7 @@ bool AbstractStagingTexture::PrepareForAccess()
 }
 
 #ifdef HAS_VULKAN
-namespace Vulkan
-{
-bool FenceCounterDone(u64 fence_counter);
-}
+extern "C" bool vulkan_is_fence_done(uint64_t fence);
 #endif
 #ifdef _WIN32
 extern "C" bool dx12_fence_value_done(uint64_t value);
@@ -119,7 +116,7 @@ bool StagingTransferDone(const AbstractStagingTexture* staging)
   {
 #ifdef HAS_VULKAN
   case API_TYPE_VULKAN:
-    return Vulkan::FenceCounterDone(staging->m_transfer_fence);
+    return vulkan_is_fence_done(staging->m_transfer_fence);
 #endif
 #ifdef _WIN32
   case API_TYPE_D3D:

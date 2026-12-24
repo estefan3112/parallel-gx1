@@ -1,11 +1,9 @@
-// Copyright 2016 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2016 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-// Expands the VULKAN_ENTRY_POINT macro for each function when this file is included.
-// Parameters: Function name, is required
-// VULKAN_MODULE_ENTRY_POINT is for functions in vulkan-1.dll
-// VULKAN_INSTANCE_ENTRY_POINT is for instance-specific functions.
-// VULKAN_DEVICE_ENTRY_POINT is for device-specific functions.
+/* Expands a macro for each function when this file is included, with its name and whether it is
+ * required: VULKAN_MODULE_ENTRY_POINT for the functions of the library, which need no instance,
+ * VULKAN_INSTANCE_ENTRY_POINT for an instance's and VULKAN_DEVICE_ENTRY_POINT for a device's. */
 
 #ifdef VULKAN_MODULE_ENTRY_POINT
 
@@ -16,7 +14,7 @@ VULKAN_MODULE_ENTRY_POINT(vkEnumerateInstanceExtensionProperties, true)
 VULKAN_MODULE_ENTRY_POINT(vkEnumerateInstanceLayerProperties, true)
 VULKAN_MODULE_ENTRY_POINT(vkEnumerateInstanceVersion, false)
 
-#endif  // VULKAN_MODULE_ENTRY_POINT
+#endif /* VULKAN_MODULE_ENTRY_POINT */
 
 #ifdef VULKAN_INSTANCE_ENTRY_POINT
 
@@ -72,7 +70,7 @@ VULKAN_INSTANCE_ENTRY_POINT(vkGetPhysicalDeviceFeatures2, false)
 VULKAN_INSTANCE_ENTRY_POINT(vkGetPhysicalDeviceSurfaceCapabilities2KHR, false)
 VULKAN_INSTANCE_ENTRY_POINT(vkSetDebugUtilsObjectNameEXT, false)
 
-#endif  // VULKAN_INSTANCE_ENTRY_POINT
+#endif /* VULKAN_INSTANCE_ENTRY_POINT */
 
 #ifdef VULKAN_DEVICE_ENTRY_POINT
 
@@ -220,4 +218,4 @@ VULKAN_DEVICE_ENTRY_POINT(vkAcquireFullScreenExclusiveModeEXT, false)
 VULKAN_DEVICE_ENTRY_POINT(vkReleaseFullScreenExclusiveModeEXT, false)
 #endif
 
-#endif  // VULKAN_DEVICE_ENTRY_POINT
+#endif /* VULKAN_DEVICE_ENTRY_POINT */

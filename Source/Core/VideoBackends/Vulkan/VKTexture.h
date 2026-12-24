@@ -99,8 +99,7 @@ class VKStagingTexture final : public AbstractStagingTexture
 public:
   VKStagingTexture() = delete;
   VKStagingTexture(PrivateTag, StagingTextureType type, const TextureConfig& config,
-                   STAGING_BUFFER_TYPE buffer_type, VkBuffer buffer, const vk_heap_alloc_t& alloc,
-                   VkDeviceSize buffer_size, char* map_ptr, VkImage linear_image,
+                   const vulkan_staging_buffer_t& staging_buffer, VkImage linear_image,
                    const vk_heap_alloc_t& linear_image_alloc);
 
   ~VKStagingTexture();
@@ -124,7 +123,7 @@ private:
   void CopyFromTextureToLinearImage(const VKTexture* src_tex, const struct gfx_rect& src_rect,
                                     u32 src_layer, u32 src_level, const struct gfx_rect& dst_rect);
 
-  StagingBuffer m_staging_buffer;
+  vulkan_staging_buffer_t m_staging_buffer;
   VkImage m_linear_image = VK_NULL_HANDLE;
   vk_heap_alloc_t m_linear_image_alloc = {};
 };

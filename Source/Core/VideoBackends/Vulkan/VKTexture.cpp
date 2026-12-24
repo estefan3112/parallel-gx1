@@ -13,12 +13,12 @@
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
 
-#include "VideoBackends/Vulkan/CommandBufferManager.h"
+#include "VideoBackends/Vulkan/CommandBuffers.h"
 #include "VideoBackends/Vulkan/ObjectCache.h"
 #include "VideoBackends/Vulkan/StagingBuffer.h"
 #include "VideoBackends/Vulkan/StateTracker.h"
+#include "VideoBackends/Vulkan/StreamBuffer.h"
 #include "VideoBackends/Vulkan/VKGfx.h"
-#include "VideoBackends/Vulkan/VKStreamBuffer.h"
 #include "VideoBackends/Vulkan/VulkanContext.h"
 
 #include "VideoCommon/DriverDetails.h"
@@ -39,7 +39,7 @@ VKTexture::VKTexture(const TextureConfig& tex_config, const vk_heap_alloc_t& all
     name_info.objectType = VK_OBJECT_TYPE_IMAGE;
     name_info.objectHandle = reinterpret_cast<uint64_t>(image);
     name_info.pObjectName = m_name.c_str();
-    vkSetDebugUtilsObjectNameEXT(g_vulkan_context->GetDevice(), &name_info);
+    vkSetDebugUtilsObjectNameEXT(g_vulkan.device, &name_info);
   }
 }
 
@@ -50,12 +50,12 @@ OBJECT_POOL_DEFINE(VKFramebuffer, 64)
 VKTexture::~VKTexture()
 {
   StateTracker::GetInstance()->UnbindTexture(m_view);
-  g_command_buffer_mgr->DeferImageViewDestruction(m_view);
+  vulkan_defer_image_view(m_view);
   if (m_view_2d != VK_NULL_HANDLE)
-    g_command_buffer_mgr->DeferImageViewDestruction(m_view_2d);
+    vulkan_defer_image_view(m_view_2d);
 
   // every texture made its own image
-  g_command_buffer_mgr->DeferImageDestruction(m_image, m_alloc);
+  vulkan_defer_image(m_image, &m_alloc);
 }
 
 VKTexture* VKTexture::Create(const TextureConfig& tex_config, std::string_view name)
@@ -91,8 +91,7 @@ VKTexture* VKTexture::Create(const TextureConfig& tex_config, std::string_view n
 
   VkImage image = VK_NULL_HANDLE;
   vk_heap_alloc_t alloc;
-  VkResult res = vk_heap_create_image(g_vulkan_context->GetHeap(), &image_info, VK_HEAP_DEVICE,
-                                      &image, &alloc);
+  VkResult res = vk_heap_create_image(&g_vulkan.heap, &image_info, VK_HEAP_DEVICE, &image, &alloc);
   if (res != VK_SUCCESS)
   {
     LOG_VULKAN_ERROR(res, "vk_heap_create_image failed: ");
@@ -146,7 +145,7 @@ bool VKTexture::CreateView(VkImageViewType type, VkImageView* view)
        VK_COMPONENT_SWIZZLE_IDENTITY},
       {GetImageViewAspectForFormat(GetFormat()), 0, GetLevels(), 0, GetLayers()}};
 
-  VkResult res = vkCreateImageView(g_vulkan_context->GetDevice(), &view_info, nullptr, view);
+  VkResult res = vkCreateImageView(g_vulkan.device, &view_info, nullptr, view);
   if (res != VK_SUCCESS)
   {
     LOG_VULKAN_ERROR(res, "vkCreateImageView failed: ");
@@ -278,17 +277,15 @@ void VKTexture::CopyRectangleFromTexture(const AbstractTexture* src,
   StateTracker::GetInstance()->EndRenderPass();
 
   const VkImageLayout old_src_layout = src_texture->GetLayout();
-  src_texture->TransitionToLayout(g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                                  VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-  TransitionToLayout(g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+  src_texture->TransitionToLayout(vulkan_command_buffer(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+  TransitionToLayout(vulkan_command_buffer(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 
-  vkCmdCopyImage(g_command_buffer_mgr->GetCurrentCommandBuffer(), src_texture->m_image,
+  vkCmdCopyImage(vulkan_command_buffer(), src_texture->m_image,
                  VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, m_image,
                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &image_copy);
 
   // Only restore the source layout. Destination is restored by FinishedRendering().
-  src_texture->TransitionToLayout(g_command_buffer_mgr->GetCurrentCommandBuffer(), old_src_layout);
+  src_texture->TransitionToLayout(vulkan_command_buffer(), old_src_layout);
 }
 
 void VKTexture::ResolveFromTexture(const AbstractTexture* src, const struct gfx_rect& rect,
@@ -303,10 +300,8 @@ void VKTexture::ResolveFromTexture(const AbstractTexture* src, const struct gfx_
   // Resolving is considered to be a transfer operation.
   StateTracker::GetInstance()->EndRenderPass();
   VkImageLayout old_src_layout = srcentry->m_layout;
-  srcentry->TransitionToLayout(g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                               VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-  TransitionToLayout(g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+  srcentry->TransitionToLayout(vulkan_command_buffer(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+  TransitionToLayout(vulkan_command_buffer(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 
   VkImageResolve resolve = {
       {VK_IMAGE_ASPECT_COLOR_BIT, level, layer, 1},  // srcSubresource
@@ -316,10 +311,10 @@ void VKTexture::ResolveFromTexture(const AbstractTexture* src, const struct gfx_
       {static_cast<u32>(gfx_rect_width(&rect)), static_cast<u32>(gfx_rect_height(&rect)),
        1}  // extent
   };
-  vkCmdResolveImage(g_command_buffer_mgr->GetCurrentCommandBuffer(), srcentry->m_image,
-                    srcentry->m_layout, m_image, m_layout, 1, &resolve);
+  vkCmdResolveImage(vulkan_command_buffer(), srcentry->m_image, srcentry->m_layout, m_image,
+                    m_layout, 1, &resolve);
 
-  srcentry->TransitionToLayout(g_command_buffer_mgr->GetCurrentCommandBuffer(), old_src_layout);
+  srcentry->TransitionToLayout(vulkan_command_buffer(), old_src_layout);
 }
 
 void VKTexture::Load(u32 level, u32 width, u32 height, u32 row_length, const u8* buffer,
@@ -345,53 +340,50 @@ void VKTexture::Load(u32 level, u32 width, u32 height, u32 row_length, const u8*
   // When the last mip level is uploaded, we transition to SHADER_READ_ONLY, ready for use. This is
   // because we can't transition in a render pass, and we don't necessarily know when this texture
   // is going to be used.
-  TransitionToLayout(g_command_buffer_mgr->GetCurrentInitCommandBuffer(),
-                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+  TransitionToLayout(vulkan_init_command_buffer(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 
   // For unaligned textures, we can save some memory in the transfer buffer by skipping the rows
   // that lie outside of the texture's dimensions.
-  const u32 upload_alignment = static_cast<u32>(g_vulkan_context->GetBufferImageGranularity());
+  const u32 upload_alignment = static_cast<u32>(g_vulkan.info.buffer_image_granularity);
   const u32 block_size = GetBlockSizeForFormat(GetFormat());
   const u32 num_rows = common_align_up_u32(height, block_size) / block_size;
   const u32 source_pitch = CalculateStrideForFormat(m_config.format, row_length);
   const u32 upload_size = source_pitch * num_rows;
-  StagingBuffer* temp_buffer = nullptr;
+  vulkan_staging_buffer_t temp_buffer = {};
   VkBuffer upload_buffer;
   VkDeviceSize upload_buffer_offset;
 
   // Does this texture data fit within the streaming buffer? With the buffer full of what the
   // GPU has yet to copy, the video thread does not wait for it: the data goes through a buffer
   // of its own, as a large texture's does.
-  StreamBuffer* const stream_buffer = g_object_cache->GetTextureUploadBuffer();
+  vulkan_stream_buffer_t* const stream_buffer = g_object_cache->GetTextureUploadBuffer();
   if (upload_size <= STAGING_TEXTURE_UPLOAD_THRESHOLD &&
-      stream_buffer->ReserveMemory(upload_size, upload_alignment, false))
+      vulkan_stream_buffer_reserve(stream_buffer, upload_size, upload_alignment, false))
   {
-    upload_buffer = stream_buffer->GetBuffer();
-    upload_buffer_offset = stream_buffer->GetCurrentOffset();
-    std::memcpy(stream_buffer->GetCurrentHostPointer(), buffer, upload_size);
-    stream_buffer->CommitMemory(upload_size);
+    upload_buffer = stream_buffer->buffer;
+    upload_buffer_offset = stream_buffer->offset;
+    std::memcpy(vulkan_stream_buffer_pointer(stream_buffer), buffer, upload_size);
+    vulkan_stream_buffer_commit(stream_buffer, upload_size);
   }
   else
   {
     // Create a temporary staging buffer that is destroyed after the image is copied.
-    temp_buffer = StagingBuffer::Create(STAGING_BUFFER_TYPE_UPLOAD, upload_size,
-                                        VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-    if (!temp_buffer || !temp_buffer->Map())
+    if (!vulkan_staging_buffer_init(&temp_buffer, STAGING_BUFFER_TYPE_UPLOAD, upload_size,
+                                    VK_BUFFER_USAGE_TRANSFER_SRC_BIT))
     {
       PanicAlert("Failed to allocate staging texture for large texture upload.");
-      delete temp_buffer;
       return;
     }
 
-    upload_buffer = temp_buffer->GetBuffer();
+    upload_buffer = temp_buffer.buffer;
     upload_buffer_offset = 0;
-    temp_buffer->Write(0, buffer, upload_size, true);
-    temp_buffer->Unmap();
+    std::memcpy(temp_buffer.map, buffer, upload_size);
+    vulkan_staging_buffer_flush(&temp_buffer);
   }
 
   CopyFromUpload(upload_buffer, upload_buffer_offset, level, layer, width, height, row_length);
   /* its buffer goes once the GPU has copied from it */
-  delete temp_buffer;
+  vulkan_staging_buffer_free(&temp_buffer);
 }
 
 /* A load lent to its writer: one at a time, as they all go through the upload stream buffer. */
@@ -408,37 +400,35 @@ static struct
 
 u8* VKTexture::LendLoad(u32 level, u32 width, u32 height, u32 row_length, size_t size, u32 layer)
 {
-  StreamBuffer* const stream_buffer = g_object_cache->GetTextureUploadBuffer();
-  const u32 upload_alignment = static_cast<u32>(g_vulkan_context->GetBufferImageGranularity());
+  vulkan_stream_buffer_t* const stream_buffer = g_object_cache->GetTextureUploadBuffer();
+  const u32 upload_alignment = static_cast<u32>(g_vulkan.info.buffer_image_granularity);
 
   if (size > STAGING_TEXTURE_UPLOAD_THRESHOLD)
     return nullptr;
 
-  TransitionToLayout(g_command_buffer_mgr->GetCurrentInitCommandBuffer(),
-                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+  TransitionToLayout(vulkan_init_command_buffer(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
   /* no room until the GPU has copied more of it: not waited for, the load is made the other
    * way */
-  if (!stream_buffer->ReserveMemory(static_cast<u32>(size), upload_alignment, false))
+  if (!vulkan_stream_buffer_reserve(stream_buffer, static_cast<u32>(size), upload_alignment, false))
     return nullptr;
 
-  s_lent_load.offset = stream_buffer->GetCurrentOffset();
+  s_lent_load.offset = stream_buffer->offset;
   s_lent_load.size = static_cast<u32>(size);
   s_lent_load.level = level;
   s_lent_load.layer = layer;
   s_lent_load.width = std::max(1u, std::min(width, GetWidth() >> level));
   s_lent_load.height = std::max(1u, std::min(height, GetHeight() >> level));
   s_lent_load.row_length = row_length;
-  return stream_buffer->GetCurrentHostPointer();
+  return vulkan_stream_buffer_pointer(stream_buffer);
 }
 
 void VKTexture::CommitLoad()
 {
-  StreamBuffer* const stream_buffer = g_object_cache->GetTextureUploadBuffer();
+  vulkan_stream_buffer_t* const stream_buffer = g_object_cache->GetTextureUploadBuffer();
 
-  stream_buffer->CommitMemory(s_lent_load.size);
-  CopyFromUpload(stream_buffer->GetBuffer(), s_lent_load.offset, s_lent_load.level,
-                 s_lent_load.layer, s_lent_load.width, s_lent_load.height,
-                 s_lent_load.row_length);
+  vulkan_stream_buffer_commit(stream_buffer, s_lent_load.size);
+  CopyFromUpload(stream_buffer->buffer, s_lent_load.offset, s_lent_load.level, s_lent_load.layer,
+                 s_lent_load.width, s_lent_load.height, s_lent_load.row_length);
 }
 
 /* The image copy from upload memory; the image is in TRANSFER_DST already. */
@@ -453,7 +443,7 @@ void VKTexture::CopyFromUpload(VkBuffer buffer, VkDeviceSize offset, u32 level, 
       {0, 0, 0},                                     // VkOffset3D               imageOffset
       {width, height, 1}                             // VkExtent3D               imageExtent
   };
-  vkCmdCopyBufferToImage(g_command_buffer_mgr->GetCurrentInitCommandBuffer(), buffer, m_image,
+  vkCmdCopyBufferToImage(vulkan_init_command_buffer(), buffer, m_image,
                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &image_copy);
 
   // Preemptively transition to shader read only after uploading the last mip level, as we're
@@ -462,8 +452,7 @@ void VKTexture::CopyFromUpload(VkBuffer buffer, VkDeviceSize offset, u32 level, 
   // don't want to interrupt the render pass with calls which were executed ages before.
   if (level == (m_config.levels - 1) && layer == (m_config.layers - 1))
   {
-    TransitionToLayout(g_command_buffer_mgr->GetCurrentInitCommandBuffer(),
-                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    TransitionToLayout(vulkan_init_command_buffer(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
   }
 }
 
@@ -473,8 +462,7 @@ void VKTexture::FinishedRendering()
     return;
 
   StateTracker::GetInstance()->EndRenderPass();
-  TransitionToLayout(g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                     VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  TransitionToLayout(vulkan_command_buffer(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 }
 
 void VKTexture::OverrideImageLayout(VkImageLayout new_layout)
@@ -778,21 +766,19 @@ void VKTexture::PrepareForRenderPass(VkCommandBuffer command_buffer) const
 }
 
 VKStagingTexture::VKStagingTexture(PrivateTag, StagingTextureType type, const TextureConfig& config,
-                                   STAGING_BUFFER_TYPE buffer_type, VkBuffer buffer,
-                                   const vk_heap_alloc_t& alloc, VkDeviceSize buffer_size,
-                                   char* map_ptr, VkImage linear_image,
-                                   const vk_heap_alloc_t& linear_image_alloc)
-    : AbstractStagingTexture(type, config),
-      m_staging_buffer(buffer_type, buffer, alloc, buffer_size, map_ptr),
+                                   const vulkan_staging_buffer_t& staging_buffer,
+                                   VkImage linear_image, const vk_heap_alloc_t& linear_image_alloc)
+    : AbstractStagingTexture(type, config), m_staging_buffer(staging_buffer),
       m_linear_image(linear_image), m_linear_image_alloc(linear_image_alloc)
 {
 }
 
 VKStagingTexture::~VKStagingTexture()
 {
+  vulkan_staging_buffer_free(&m_staging_buffer);
   if (m_linear_image != VK_NULL_HANDLE)
   {
-    g_command_buffer_mgr->DeferImageDestruction(m_linear_image, m_linear_image_alloc);
+    vulkan_defer_image(m_linear_image, &m_linear_image_alloc);
   }
 }
 
@@ -801,7 +787,7 @@ VKStagingTexture* VKStagingTexture::Create(StagingTextureType type, const Textur
   size_t stride = config.GetStride();
   size_t buffer_size = stride * static_cast<size_t>(config.height);
 
-  STAGING_BUFFER_TYPE buffer_type;
+  enum vulkan_staging_buffer_type buffer_type;
   VkImageUsageFlags buffer_usage;
   if (type == StagingTextureType::Readback)
   {
@@ -819,14 +805,9 @@ VKStagingTexture* VKStagingTexture::Create(StagingTextureType type, const Textur
     buffer_usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
   }
 
-  VkBuffer buffer;
-  vk_heap_alloc_t alloc;
-  char* map_ptr;
-  if (!StagingBuffer::AllocateBuffer(buffer_type, buffer_size, buffer_usage, &buffer, &alloc,
-                                     &map_ptr))
-  {
+  vulkan_staging_buffer_t staging_buffer;
+  if (!vulkan_staging_buffer_init(&staging_buffer, buffer_type, buffer_size, buffer_usage))
     return nullptr;
-  }
 
   // Linear image
   VkImage linear_image = VK_NULL_HANDLE;
@@ -837,17 +818,11 @@ VKStagingTexture* VKStagingTexture::Create(StagingTextureType type, const Textur
     linear_image = CreateLinearImage(type, config, &linear_image_alloc);
   }
 
-  VKStagingTexture* const staging_tex =
-      new VKStagingTexture(PrivateTag{}, type, config, buffer_type, buffer, alloc, buffer_size,
-                           map_ptr, linear_image, linear_image_alloc);
+  VKStagingTexture* const staging_tex = new VKStagingTexture(
+      PrivateTag{}, type, config, staging_buffer, linear_image, linear_image_alloc);
 
-  // Use persistent mapping.
-  if (!staging_tex->m_staging_buffer.Map())
-  {
-    delete staging_tex;
-    return nullptr;
-  }
-  staging_tex->m_map_pointer = staging_tex->m_staging_buffer.GetMapPointer();
+  // The buffer is mapped for as long as it lives.
+  staging_tex->m_map_pointer = staging_buffer.map;
   staging_tex->m_map_stride = stride;
   staging_tex->m_persistent_map = type == StagingTextureType::Upload;
   return staging_tex;
@@ -875,8 +850,8 @@ VkImage VKStagingTexture::CreateLinearImage(StagingTextureType type, const Textu
 
   VkImageFormatProperties format_properties;
   VkResult res = vkGetPhysicalDeviceImageFormatProperties(
-      g_vulkan_context->GetPhysicalDevice(), image_info.format, image_info.imageType,
-      image_info.tiling, image_info.usage, image_info.flags, &format_properties);
+      g_vulkan.physical_device, image_info.format, image_info.imageType, image_info.tiling,
+      image_info.usage, image_info.flags, &format_properties);
   if (res != VK_SUCCESS)
   {
     LOG_VULKAN_ERROR(res, "Linear images are not supported for the staging texture: ");
@@ -885,8 +860,7 @@ VkImage VKStagingTexture::CreateLinearImage(StagingTextureType type, const Textu
   }
 
   VkImage image;
-  res = vk_heap_create_image(g_vulkan_context->GetHeap(), &image_info, VK_HEAP_DEVICE, &image,
-                             alloc);
+  res = vk_heap_create_image(&g_vulkan.heap, &image_info, VK_HEAP_DEVICE, &image, alloc);
   if (res != VK_SUCCESS)
   {
     LOG_VULKAN_ERROR(res, "vk_heap_create_image failed: ");
@@ -911,8 +885,7 @@ void VKStagingTexture::CopyFromTexture(const AbstractTexture* src, const struct 
   StateTracker::GetInstance()->EndRenderPass();
 
   VkImageLayout old_layout = src_tex->GetLayout();
-  src_tex->TransitionToLayout(g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+  src_tex->TransitionToLayout(vulkan_command_buffer(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 
   // Issue the image->buffer copy, but delay it for now.
   VkBufferImageCopy image_copy = {};
@@ -935,15 +908,14 @@ void VKStagingTexture::CopyFromTexture(const AbstractTexture* src, const struct 
     image_copy.imageOffset = {0, 0, 0};
   }
 
-  vkCmdCopyImageToBuffer(g_command_buffer_mgr->GetCurrentCommandBuffer(), src_image,
-                         VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, m_staging_buffer.GetBuffer(), 1,
-                         &image_copy);
+  vkCmdCopyImageToBuffer(vulkan_command_buffer(), src_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                         m_staging_buffer.buffer, 1, &image_copy);
 
   // Restore old source texture layout.
-  src_tex->TransitionToLayout(g_command_buffer_mgr->GetCurrentCommandBuffer(), old_layout);
+  src_tex->TransitionToLayout(vulkan_command_buffer(), old_layout);
 
   m_needs_flush = true;
-  m_transfer_fence = g_command_buffer_mgr->GetCurrentFenceCounter();
+  m_transfer_fence = vulkan_current_fence();
 }
 
 void VKStagingTexture::CopyFromTextureToLinearImage(const VKTexture* src_tex,
@@ -965,9 +937,9 @@ void VKStagingTexture::CopyFromTextureToLinearImage(const VKTexture* src_tex,
   linear_image_barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
   linear_image_barrier.image = m_linear_image;
   linear_image_barrier.subresourceRange = {aspect, 0, 1, 0, 1};
-  vkCmdPipelineBarrier(g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                       VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
-                       nullptr, 0, nullptr, 1, &linear_image_barrier);
+  vkCmdPipelineBarrier(vulkan_command_buffer(), VK_PIPELINE_STAGE_TRANSFER_BIT,
+                       VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                       &linear_image_barrier);
 
   VkImageBlit blit;
   blit.srcSubresource = {aspect, src_level, src_layer, 1};
@@ -981,17 +953,16 @@ void VKStagingTexture::CopyFromTextureToLinearImage(const VKTexture* src_tex,
   blit.dstOffsets[0] = {0, 0, 0};
   blit.dstOffsets[1] = {gfx_rect_width(&dst_rect), gfx_rect_height(&dst_rect), 1u};
 
-  vkCmdBlitImage(g_command_buffer_mgr->GetCurrentCommandBuffer(), src_tex->GetImage(),
-                 VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, m_linear_image,
-                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
+  vkCmdBlitImage(vulkan_command_buffer(), src_tex->GetImage(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                 m_linear_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
 
   linear_image_barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
   linear_image_barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
   linear_image_barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
 
-  vkCmdPipelineBarrier(g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                       VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
-                       nullptr, 0, nullptr, 1, &linear_image_barrier);
+  vkCmdPipelineBarrier(vulkan_command_buffer(), VK_PIPELINE_STAGE_TRANSFER_BIT,
+                       VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                       &linear_image_barrier);
 }
 
 void VKStagingTexture::CopyToTexture(const struct gfx_rect& src_rect, AbstractTexture* dst,
@@ -1007,12 +978,11 @@ void VKStagingTexture::CopyToTexture(const struct gfx_rect& src_rect, AbstractTe
          dst_rect.top >= 0 && static_cast<u32>(dst_rect.bottom) <= dst_tex->GetHeight());
 
   // Flush caches before copying.
-  m_staging_buffer.FlushCPUCache();
+  vulkan_staging_buffer_flush(&m_staging_buffer);
   StateTracker::GetInstance()->EndRenderPass();
 
   VkImageLayout old_layout = dst_tex->GetLayout();
-  dst_tex->TransitionToLayout(g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+  dst_tex->TransitionToLayout(vulkan_command_buffer(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 
   // Issue the image->buffer copy, but delay it for now.
   VkBufferImageCopy image_copy = {};
@@ -1025,15 +995,14 @@ void VKStagingTexture::CopyToTexture(const struct gfx_rect& src_rect, AbstractTe
   image_copy.imageOffset = {dst_rect.left, dst_rect.top, 0};
   image_copy.imageExtent = {static_cast<u32>(gfx_rect_width(&dst_rect)),
                             static_cast<u32>(gfx_rect_height(&dst_rect)), 1u};
-  vkCmdCopyBufferToImage(g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                         m_staging_buffer.GetBuffer(), dst_tex->GetImage(),
+  vkCmdCopyBufferToImage(vulkan_command_buffer(), m_staging_buffer.buffer, dst_tex->GetImage(),
                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &image_copy);
 
   // Restore old source texture layout.
-  dst_tex->TransitionToLayout(g_command_buffer_mgr->GetCurrentCommandBuffer(), old_layout);
+  dst_tex->TransitionToLayout(vulkan_command_buffer(), old_layout);
 
   m_needs_flush = true;
-  m_transfer_fence = g_command_buffer_mgr->GetCurrentFenceCounter();
+  m_transfer_fence = vulkan_current_fence();
 }
 
 bool VKStagingTexture::Map()
@@ -1053,7 +1022,7 @@ void VKStagingTexture::Flush()
     return;
 
   // Is this copy in the current command buffer?
-  if (g_command_buffer_mgr->GetCurrentFenceCounter() == m_transfer_fence)
+  if (vulkan_current_fence() == m_transfer_fence)
   {
     // Execute the command buffer and wait for it to finish.
     VKGfx::GetInstance()->ExecuteCommandBuffer(false, true);
@@ -1061,12 +1030,12 @@ void VKStagingTexture::Flush()
   else
   {
     // Wait for the GPU to finish with it.
-    g_command_buffer_mgr->WaitForFenceCounter(m_transfer_fence);
+    vulkan_wait_fence(m_transfer_fence);
   }
 
   // For readback textures, invalidate the CPU cache as there is new data there.
   if (m_type == StagingTextureType::Readback || m_type == StagingTextureType::Mutable)
-    m_staging_buffer.InvalidateCPUCache();
+    vulkan_staging_buffer_invalidate(&m_staging_buffer);
 
   m_needs_flush = false;
 }
@@ -1086,7 +1055,7 @@ VKFramebuffer::VKFramebuffer(VKTexture* color_attachment, VKTexture* depth_attac
 
 VKFramebuffer::~VKFramebuffer()
 {
-  g_command_buffer_mgr->DeferFramebufferDestruction(m_fb);
+  vulkan_defer_framebuffer(m_fb);
 }
 
 VKFramebuffer* VKFramebuffer::Create(VKTexture* color_attachment, VKTexture* depth_attachment,
@@ -1146,8 +1115,7 @@ VKFramebuffer* VKFramebuffer::Create(VKTexture* color_attachment, VKTexture* dep
                                               layers};
 
   VkFramebuffer fb;
-  VkResult res =
-      vkCreateFramebuffer(g_vulkan_context->GetDevice(), &framebuffer_info, nullptr, &fb);
+  VkResult res = vkCreateFramebuffer(g_vulkan.device, &framebuffer_info, nullptr, &fb);
   if (res != VK_SUCCESS)
   {
     LOG_VULKAN_ERROR(res, "vkCreateFramebuffer failed: ");
@@ -1181,7 +1149,7 @@ void VKFramebuffer::Unbind()
 
 void VKFramebuffer::TransitionForRender()
 {
-  VkCommandBuffer cb = g_command_buffer_mgr->GetCurrentCommandBuffer();
+  VkCommandBuffer cb = vulkan_command_buffer();
   if (m_color_attachment)
   {
     static_cast<VKTexture*>(m_color_attachment)
@@ -1201,7 +1169,7 @@ void VKFramebuffer::TransitionForRender()
 
 void VKFramebuffer::PrepareForRenderPass()
 {
-  VkCommandBuffer cb = g_command_buffer_mgr->GetCurrentCommandBuffer();
+  VkCommandBuffer cb = vulkan_command_buffer();
   if (m_color_attachment)
     static_cast<VKTexture*>(m_color_attachment)->PrepareForRenderPass(cb);
   if (m_depth_attachment)

@@ -903,12 +903,15 @@ ifeq ($(ARCH_X86_64),1)
 endif
 ifeq ($(HAVE_VULKAN),1)
    DOLPHIN_SOURCES_C += \
-	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKHeap.c
+	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/CommandBuffers.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/StagingBuffer.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/StreamBuffer.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKHeap.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VulkanContext.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VulkanLoader.c
    DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/ObjectCache.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/ShaderCompiler.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/StagingBuffer.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/StateTracker.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKBoundingBox.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKMain.cpp \
@@ -916,12 +919,9 @@ ifeq ($(HAVE_VULKAN),1)
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKPipeline.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKGfx.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKShader.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKStreamBuffer.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKTexture.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKVertexFormat.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKVertexManager.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VulkanLoader.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Vulkan.cpp
 endif
 ifeq ($(HAVE_HIDAPI),1)

@@ -1,9 +1,14 @@
-// Copyright 2016 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2016 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef VIDEOBACKENDS_VULKAN_VULKAN_LOADER_H
+#define VIDEOBACKENDS_VULKAN_VULKAN_LOADER_H
 
+/* The Vulkan library and its functions, as pointers of the functions' own names */
+
+#ifndef VK_NO_PROTOTYPES
 #define VK_NO_PROTOTYPES
+#endif
 
 #if defined(_WIN32)
 #define VK_USE_PLATFORM_WIN32_KHR
@@ -24,11 +29,14 @@
 #include "vulkan/vulkan.h"
 #undef Success
 
-#ifdef ANDROID
-#include <unistd.h>
-#endif
+#include <boolean.h>
+#include <retro_common_api.h>
 
-// We abuse the preprocessor here to only need to specify function names once.
+#include "Common/Logging/LogC.h"
+#include "VideoBackends/Vulkan/VKHeap.h"
+
+RETRO_BEGIN_DECLS
+
 #define VULKAN_MODULE_ENTRY_POINT(name, required) extern PFN_##name name;
 #define VULKAN_INSTANCE_ENTRY_POINT(name, required) extern PFN_##name name;
 #define VULKAN_DEVICE_ENTRY_POINT(name, required) extern PFN_##name name;
@@ -37,21 +45,25 @@
 #undef VULKAN_INSTANCE_ENTRY_POINT
 #undef VULKAN_MODULE_ENTRY_POINT
 
-#include "VideoBackends/Vulkan/VKHeap.h"
+/* The library, unless it is open already, with the functions that need no instance; no function is
+ * there any more once it is unloaded */
+bool vulkan_load_library(void);
+void vulkan_unload_library(void);
+/* The functions of an instance and of a device. False where one that is needed is missing. */
+bool vulkan_load_instance_functions(VkInstance instance);
+bool vulkan_load_device_functions(VkDevice device);
 
-#include "Common/Logging/Log.h"
+const char *vulkan_result_string(VkResult res);
+void vulkan_log_result(int level, const char *file, int line, VkResult res, const char *msg);
 
-namespace Vulkan
-{
-bool LoadVulkanLibrary();
-bool LoadVulkanInstanceFunctions(VkInstance instance);
-bool LoadVulkanDeviceFunctions(VkDevice device);
-void UnloadVulkanLibrary();
+#define LOG_VULKAN_ERROR(res, msg) \
+   vulkan_log_result(COMMON_LOG_LERROR, __FILE__, __LINE__, res, msg)
 
-const char* VkResultToString(VkResult res);
-void LogVulkanResult(int level, const char* func_name, const int line, VkResult res,
-                     const char* msg);
+/* Asks whether to go on where what must hold does not */
+void vulkan_assert_failed(const char *condition, const char *file, int line);
+#define VULKAN_ASSERT(condition) \
+   ((condition) ? (void)0 : vulkan_assert_failed(#condition, __FILE__, __LINE__))
 
-#define LOG_VULKAN_ERROR(res, msg) LogVulkanResult(COMMON_LOG_LERROR, __func__, __LINE__, res, msg)
+RETRO_END_DECLS
 
-}  // namespace Vulkan
+#endif

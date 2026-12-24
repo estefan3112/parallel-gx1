@@ -3,9 +3,9 @@
 
 #include "VideoBackends/Vulkan/VKBoundingBox.h"
 
-#include <vector>
+#include <cstring>
 
-#include "VideoBackends/Vulkan/CommandBufferManager.h"
+#include "VideoBackends/Vulkan/CommandBuffers.h"
 #include "VideoBackends/Vulkan/ObjectCache.h"
 #include "VideoBackends/Vulkan/StagingBuffer.h"
 #include "VideoBackends/Vulkan/StateTracker.h"
@@ -18,9 +18,9 @@ VKBoundingBox::~VKBoundingBox()
 {
   if (m_gpu_buffer != VK_NULL_HANDLE)
   {
-    vk_heap_destroy_buffer(g_vulkan_context->GetHeap(), m_gpu_buffer, &m_gpu_allocation);
+    vk_heap_destroy_buffer(&g_vulkan.heap, m_gpu_buffer, &m_gpu_allocation);
   }
-  delete m_readback_buffer;
+  vulkan_staging_buffer_free(&m_readback_buffer);
 }
 
 bool VKBoundingBox::Initialize()
@@ -42,35 +42,34 @@ void VKBoundingBox::Read(u32 index, u32 length, BBoxType* values)
   StateTracker::GetInstance()->EndRenderPass();
 
   // Ensure all writes are completed to the GPU buffer prior to the transfer.
-  StagingBuffer::BufferMemoryBarrier(
-      g_command_buffer_mgr->GetCurrentCommandBuffer(), m_gpu_buffer,
-      VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, 0,
-      BUFFER_SIZE, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
-  m_readback_buffer->PrepareForGPUWrite(g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                                        VK_ACCESS_TRANSFER_WRITE_BIT,
-                                        VK_PIPELINE_STAGE_TRANSFER_BIT);
+  vulkan_buffer_barrier(vulkan_command_buffer(), m_gpu_buffer,
+                        VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT,
+                        VK_ACCESS_TRANSFER_READ_BIT, 0, BUFFER_SIZE,
+                        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+  vulkan_staging_buffer_before_gpu_write(&m_readback_buffer, vulkan_command_buffer(),
+                                         VK_ACCESS_TRANSFER_WRITE_BIT,
+                                         VK_PIPELINE_STAGE_TRANSFER_BIT);
 
   // Copy from GPU -> readback buffer.
   VkBufferCopy region = {0, 0, BUFFER_SIZE};
-  vkCmdCopyBuffer(g_command_buffer_mgr->GetCurrentCommandBuffer(), m_gpu_buffer,
-                  m_readback_buffer->GetBuffer(), 1, &region);
+  vkCmdCopyBuffer(vulkan_command_buffer(), m_gpu_buffer, m_readback_buffer.buffer, 1, &region);
 
   // Restore GPU buffer access.
-  StagingBuffer::BufferMemoryBarrier(
-      g_command_buffer_mgr->GetCurrentCommandBuffer(), m_gpu_buffer, VK_ACCESS_TRANSFER_READ_BIT,
-      VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, 0, BUFFER_SIZE,
-      VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
-  m_readback_buffer->FlushGPUCache(g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                                   VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+  vulkan_buffer_barrier(vulkan_command_buffer(), m_gpu_buffer, VK_ACCESS_TRANSFER_READ_BIT,
+                        VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, 0, BUFFER_SIZE,
+                        VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+  vulkan_staging_buffer_after_gpu_write(&m_readback_buffer, vulkan_command_buffer(),
+                                        VK_ACCESS_TRANSFER_WRITE_BIT,
+                                        VK_PIPELINE_STAGE_TRANSFER_BIT);
 
   // Wait until these commands complete.
   VKGfx::GetInstance()->ExecuteCommandBuffer(false, true);
 
   // Cache is now valid.
-  m_readback_buffer->InvalidateCPUCache();
+  vulkan_staging_buffer_invalidate(&m_readback_buffer);
 
   // Read out the values
-  m_readback_buffer->Read(index * sizeof(BBoxType), values, length * sizeof(BBoxType), false);
+  std::memcpy(values, m_readback_buffer.map + index * sizeof(BBoxType), length * sizeof(BBoxType));
 }
 
 void VKBoundingBox::Write(u32 index, const BBoxType* values, u32 length)
@@ -80,20 +79,19 @@ void VKBoundingBox::Write(u32 index, const BBoxType* values, u32 length)
   StateTracker::GetInstance()->EndRenderPass();
 
   // Ensure GPU buffer is in a state where it can be transferred to.
-  StagingBuffer::BufferMemoryBarrier(
-      g_command_buffer_mgr->GetCurrentCommandBuffer(), m_gpu_buffer,
-      VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, 0,
-      BUFFER_SIZE, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+  vulkan_buffer_barrier(vulkan_command_buffer(), m_gpu_buffer,
+                        VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT,
+                        VK_ACCESS_TRANSFER_WRITE_BIT, 0, BUFFER_SIZE,
+                        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
 
   // Write the values to the GPU buffer
-  vkCmdUpdateBuffer(g_command_buffer_mgr->GetCurrentCommandBuffer(), m_gpu_buffer,
-                    index * sizeof(BBoxType), length * sizeof(BBoxType), values);
+  vkCmdUpdateBuffer(vulkan_command_buffer(), m_gpu_buffer, index * sizeof(BBoxType),
+                    length * sizeof(BBoxType), values);
 
   // Restore fragment shader access to the buffer.
-  StagingBuffer::BufferMemoryBarrier(
-      g_command_buffer_mgr->GetCurrentCommandBuffer(), m_gpu_buffer, VK_ACCESS_TRANSFER_WRITE_BIT,
-      VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, 0, BUFFER_SIZE,
-      VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+  vulkan_buffer_barrier(vulkan_command_buffer(), m_gpu_buffer, VK_ACCESS_TRANSFER_WRITE_BIT,
+                        VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, 0, BUFFER_SIZE,
+                        VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
 }
 
 bool VKBoundingBox::CreateGPUBuffer()
@@ -114,8 +112,7 @@ bool VKBoundingBox::CreateGPUBuffer()
 
   VkBuffer buffer;
   vk_heap_alloc_t alloc;
-  VkResult res =
-      vk_heap_create_buffer(g_vulkan_context->GetHeap(), &info, VK_HEAP_DEVICE, &buffer, &alloc);
+  VkResult res = vk_heap_create_buffer(&g_vulkan.heap, &info, VK_HEAP_DEVICE, &buffer, &alloc);
   if (res != VK_SUCCESS)
   {
     LOG_VULKAN_ERROR(res, "vk_heap_create_buffer failed: ");
@@ -129,13 +126,8 @@ bool VKBoundingBox::CreateGPUBuffer()
 
 bool VKBoundingBox::CreateReadbackBuffer()
 {
-  m_readback_buffer = StagingBuffer::Create(STAGING_BUFFER_TYPE_READBACK, BUFFER_SIZE,
-                                            VK_BUFFER_USAGE_TRANSFER_DST_BIT);
-
-  if (!m_readback_buffer || !m_readback_buffer->Map())
-    return false;
-
-  return true;
+  return vulkan_staging_buffer_init(&m_readback_buffer, STAGING_BUFFER_TYPE_READBACK, BUFFER_SIZE,
+                                    VK_BUFFER_USAGE_TRANSFER_DST_BIT);
 }
 
 }  // namespace Vulkan

@@ -11,7 +11,7 @@
 #include "Common/DiskCache.h"
 
 #include "VideoBackends/Vulkan/Constants.h"
-#include "VideoBackends/Vulkan/VKStreamBuffer.h"
+#include "VideoBackends/Vulkan/StreamBuffer.h"
 
 #include "VideoCommon/GeometryShaderGen.h"
 #include "VideoCommon/PixelShaderGen.h"
@@ -20,7 +20,6 @@
 
 namespace Vulkan
 {
-class CommandBufferManager;
 class VertexFormat;
 class VKTexture;
 
@@ -35,32 +34,19 @@ public:
   void Shutdown();
 
   // Descriptor set layout accessor. Used for allocating descriptor sets.
-  VkDescriptorSetLayout GetDescriptorSetLayout(DESCRIPTOR_SET_LAYOUT layout) const
+  VkDescriptorSetLayout GetDescriptorSetLayout(vulkan_descriptor_set_layout layout) const
   {
     return m_descriptor_set_layouts[layout];
   }
 
-  /* the most descriptors of a type one set of any layout holds: a pool with
-   * this many for each set it may allocate never runs out of a type first */
-  u32 GetMostDescriptorsPerSet(VkDescriptorType type) const
-  {
-    u32 i;
-    for (i = 0; i < m_num_set_descriptor_types; i++)
-    {
-      if (m_set_descriptor_types[i] == type)
-        return m_most_set_descriptors[i];
-    }
-    return 0;
-  }
-
   // Pipeline layout accessor. Used to fill in required field in PipelineInfo.
-  VkPipelineLayout GetPipelineLayout(PIPELINE_LAYOUT layout) const
+  VkPipelineLayout GetPipelineLayout(vulkan_pipeline_layout layout) const
   {
     return m_pipeline_layouts[layout];
   }
 
   // Staging buffer for textures.
-  StreamBuffer* GetTextureUploadBuffer() { return &m_texture_upload_buffer; }
+  vulkan_stream_buffer_t* GetTextureUploadBuffer() { return &m_texture_upload_buffer; }
 
   // Static samplers
   VkSampler GetPointSampler() const { return m_point_sampler; }
@@ -100,12 +86,9 @@ private:
   void DestroyPipelineCache();
 
   VkDescriptorSetLayout m_descriptor_set_layouts[NUM_DESCRIPTOR_SET_LAYOUTS] = {};
-  VkDescriptorType m_set_descriptor_types[8] = {};
-  u32 m_most_set_descriptors[8] = {};
-  u32 m_num_set_descriptor_types = 0;
   VkPipelineLayout m_pipeline_layouts[NUM_PIPELINE_LAYOUTS] = {};
 
-  StreamBuffer m_texture_upload_buffer;
+  vulkan_stream_buffer_t m_texture_upload_buffer = {};
 
   VkSampler m_point_sampler = VK_NULL_HANDLE;
   VkSampler m_linear_sampler = VK_NULL_HANDLE;

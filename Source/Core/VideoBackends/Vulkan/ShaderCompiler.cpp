@@ -103,16 +103,15 @@ static const char SUBGROUP_HELPER_HEADER[] =
 /* The stage's header: the base one, then what the device and its driver's bugs want. */
 static size_t GetShaderHeader(char* head, size_t cap, bool compute)
 {
-  const char* const parts[4] = {
-      compute ? COMPUTE_SHADER_HEADER : SHADER_HEADER,
-      g_vulkan_context->SupportsShaderSubgroupOperations() ? SUBGROUP_HELPER_HEADER : "",
-      driver_has_bug(DRIVER_BUG_INVERTED_IS_HELPER) ?
-          "#define gl_HelperInvocation !gl_HelperInvocation "
-          "// Work around broken AMD Metal driver\n" :
-          "",
-      driver_has_bug(DRIVER_BUG_BROKEN_SUBGROUP_OPS_WITH_DISCARD) ?
-          "#define BROKEN_SUBGROUP_WITH_DISCARD 1\n" :
-          ""};
+  const char* const parts[4] = {compute ? COMPUTE_SHADER_HEADER : SHADER_HEADER,
+                                g_vulkan.info.has_subgroup_operations ? SUBGROUP_HELPER_HEADER : "",
+                                driver_has_bug(DRIVER_BUG_INVERTED_IS_HELPER) ?
+                                    "#define gl_HelperInvocation !gl_HelperInvocation "
+                                    "// Work around broken AMD Metal driver\n" :
+                                    "",
+                                driver_has_bug(DRIVER_BUG_BROKEN_SUBGROUP_OPS_WITH_DISCARD) ?
+                                    "#define BROKEN_SUBGROUP_WITH_DISCARD 1\n" :
+                                    ""};
   size_t len = 0;
   int i;
 
@@ -205,7 +204,7 @@ bool CompileBuild(ShaderStage stage, shader_build_fn fn, const void* arg, Shader
                                                                   RSLC_STAGE_COMPUTE;
   /* what the text's header says of the device and its driver's bugs */
   const unsigned flags =
-      (g_vulkan_context->SupportsShaderSubgroupOperations() ? SHADER_BUILD_SUBGROUP : 0u) |
+      (g_vulkan.info.has_subgroup_operations ? SHADER_BUILD_SUBGROUP : 0u) |
       (driver_has_bug(DRIVER_BUG_INVERTED_IS_HELPER) ? SHADER_BUILD_INVERTED_HELPER : 0u) |
       (driver_has_bug(DRIVER_BUG_BROKEN_SUBGROUP_OPS_WITH_DISCARD) ?
            SHADER_BUILD_SUBGROUP_BROKEN_DISCARD :

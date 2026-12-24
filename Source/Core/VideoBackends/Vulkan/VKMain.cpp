@@ -6,7 +6,7 @@
 #include "Common/Logging/LogManager.h"
 #include "Common/MsgHandler.h"
 
-#include "VideoBackends/Vulkan/CommandBufferManager.h"
+#include "VideoBackends/Vulkan/CommandBuffers.h"
 #include "VideoBackends/Vulkan/ObjectCache.h"
 #include "VideoBackends/Vulkan/StateTracker.h"
 #include "VideoBackends/Vulkan/VKBoundingBox.h"
@@ -26,46 +26,43 @@ namespace Vulkan
 {
 void VideoBackend::InitBackendInfo()
 {
-  VulkanContext::PopulateBackendInfo(&g_backend_info);
+  uint32_t api_version;
+  VkInstance instance;
 
-  if (LoadVulkanLibrary())
+  vulkan_fill_backend_info();
+  if (!vulkan_load_library())
   {
-    u32 vk_api_version = 0;
-    VkInstance temp_instance = VulkanContext::CreateVulkanInstance(false, false, &vk_api_version);
-    if (temp_instance)
+    PanicAlert("Failed to load Vulkan library.");
+    return;
+  }
+
+  instance = vulkan_create_instance(false, false, &api_version);
+  if (instance)
+  {
+    if (vulkan_load_instance_functions(instance))
     {
-      if (LoadVulkanInstanceFunctions(temp_instance))
+      vulkan_gpu_list_t gpus;
+      vulkan_enumerate_gpus(instance, &gpus);
+      g_backend_info.num_adapters = gpus.count;
+      if (gpus.count != 0)
       {
-        VulkanContext::GPUList gpu_list = VulkanContext::EnumerateGPUs(temp_instance);
-        VulkanContext::PopulateBackendInfoAdapters(&g_backend_info, gpu_list);
-
-        if (gpu_list.count != 0)
-        {
-          // Use the selected adapter, or the first to fill features.
-          size_t device_index = static_cast<size_t>(g_Config.iAdapter);
-          if (device_index >= gpu_list.count)
-            device_index = 0;
-
-          VkPhysicalDevice gpu = gpu_list.devices[device_index];
-          VulkanContext::PhysicalDeviceInfo properties(gpu);
-          VulkanContext::PopulateBackendInfoFeatures(&g_backend_info, gpu, properties);
-          VulkanContext::PopulateBackendInfoMultisampleModes(&g_backend_info, gpu, properties);
-        }
+        // Use the selected adapter, or the first to fill features.
+        const u32 index = static_cast<u32>(g_Config.iAdapter);
+        const VkPhysicalDevice gpu = gpus.devices[index < gpus.count ? index : 0];
+        vulkan_device_info_t info;
+        vulkan_device_info_init(&info, gpu);
+        vulkan_fill_backend_info_features(&info);
+        vulkan_fill_backend_info_multisample_modes(gpu, &info);
       }
-
-      vkDestroyInstance(temp_instance, nullptr);
     }
-    else
-    {
-      PanicAlert("Failed to create Vulkan instance.");
-    }
-
-    UnloadVulkanLibrary();
+    vkDestroyInstance(instance, nullptr);
   }
   else
   {
-    PanicAlert("Failed to load Vulkan library.");
+    PanicAlert("Failed to create Vulkan instance.");
   }
+
+  vulkan_unload_library();
 }
 
 /* The frontend owns the instance, the device and the window:
@@ -77,8 +74,8 @@ bool VideoBackend::Initialize(float backbuffer_scale)
 
 void VideoBackend::Shutdown()
 {
-  if (g_vulkan_context)
-    vkDeviceWaitIdle(g_vulkan_context->GetDevice());
+  if (g_vulkan.device)
+    vkDeviceWaitIdle(g_vulkan.device);
 
   if (g_object_cache)
     g_object_cache->Shutdown();
@@ -94,10 +91,8 @@ void VideoBackend::Shutdown()
   VKFramebuffer::DestroyPool();
   VertexFormat::DestroyPool();
   StateTracker::DestroyInstance();
-  delete g_command_buffer_mgr;
-  g_command_buffer_mgr = nullptr;
-  delete g_vulkan_context;
-  g_vulkan_context = nullptr;
-  UnloadVulkanLibrary();
+  vulkan_commands_destroy();
+  vulkan_context_destroy();
+  vulkan_unload_library();
 }
 }  // namespace Vulkan

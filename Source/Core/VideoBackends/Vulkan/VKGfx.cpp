@@ -13,7 +13,7 @@
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
 
-#include "VideoBackends/Vulkan/CommandBufferManager.h"
+#include "VideoBackends/Vulkan/CommandBuffers.h"
 #include "VideoBackends/Vulkan/ObjectCache.h"
 #include "VideoBackends/Vulkan/StateTracker.h"
 #include "VideoBackends/Vulkan/VKPipeline.h"
@@ -134,7 +134,7 @@ bool VKGfx::DecodeTextureAhead(const AbstractShader* shader, u32 groupsize_x, u3
                                u32 groups_x, u32 groups_y, AbstractTexture* scratch,
                                AbstractTexture* dst, const struct gfx_rect& rect, u32 dst_level)
 {
-  const VkCommandBuffer cb = g_command_buffer_mgr->GetCurrentInitCommandBuffer();
+  const VkCommandBuffer cb = vulkan_init_command_buffer();
   StateTracker* const state = StateTracker::GetInstance();
   VKTexture* const src_texture = static_cast<VKTexture*>(scratch);
   VKTexture* const dst_texture = static_cast<VKTexture*>(dst);
@@ -264,8 +264,8 @@ void VKGfx::ClearRegion(const struct gfx_rect& target_rc, bool color_enable, boo
       }
       StateTracker::GetInstance()->BeginRenderPass();
 
-      vkCmdClearAttachments(g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                            num_clear_attachments, clear_attachments, 1, &vk_rect);
+      vkCmdClearAttachments(vulkan_command_buffer(), num_clear_attachments, clear_attachments, 1,
+                            &vk_rect);
     }
   }
 
@@ -291,7 +291,7 @@ bool VKGfx::BindBackbuffer(const ClearColor& clear_color)
   AbstractFramebuffer* fb;
 
   StateTracker::GetInstance()->EndRenderPass();
-  g_command_buffer_mgr->WaitForWorkerThreadIdle();
+  vulkan_wait_submission_thread();
 
   /* the output makes its image ready to draw into, outside a render pass */
   fb = m_output->Acquire();
@@ -318,7 +318,7 @@ bool VKGfx::PresentTexture(const AbstractTexture* texture, u32 width, u32 height
   /* the output makes the texture readable outside a render pass, submits
    * on this thread and hands it on */
   StateTracker::GetInstance()->EndRenderPass();
-  g_command_buffer_mgr->WaitForWorkerThreadIdle();
+  vulkan_wait_submission_thread();
   presented = m_output->PresentTexture(texture, width, height);
   StateTracker::GetInstance()->InvalidateCachedState();
   return presented;
@@ -333,7 +333,7 @@ void VKGfx::ExecuteCommandBuffer(bool submit_off_thread, bool wait_for_completio
 {
   StateTracker::GetInstance()->EndRenderPass();
 
-  g_command_buffer_mgr->SubmitCommandBuffer(submit_off_thread, wait_for_completion);
+  vulkan_submit(submit_off_thread, wait_for_completion, false);
 
   StateTracker::GetInstance()->InvalidateCachedState();
 }
@@ -417,8 +417,7 @@ void VKGfx::SetTexture(u32 index, const AbstractTexture* texture)
         StateTracker::GetInstance()->EndRenderPass();
       }
 
-      tex->TransitionToLayout(g_command_buffer_mgr->GetCurrentCommandBuffer(),
-                              VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+      tex->TransitionToLayout(vulkan_command_buffer(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     }
 
     StateTracker::GetInstance()->SetTexture(index, tex->GetView());
@@ -454,7 +453,7 @@ void VKGfx::SetComputeImageTexture(u32 index, AbstractTexture* texture, bool rea
   {
     StateTracker::GetInstance()->EndRenderPass();
     StateTracker::GetInstance()->SetImageTexture(index, vk_texture->GetView());
-    vk_texture->TransitionToLayout(g_command_buffer_mgr->GetCurrentCommandBuffer(),
+    vk_texture->TransitionToLayout(vulkan_command_buffer(),
                                    read ? (write ? VKTexture::ComputeImageLayout::ReadWrite :
                                                    VKTexture::ComputeImageLayout::ReadOnly) :
                                           VKTexture::ComputeImageLayout::WriteOnly);
@@ -516,7 +515,7 @@ void VKGfx::Draw(u32 base_vertex, u32 num_vertices)
   if (!StateTracker::GetInstance()->Bind())
     return;
 
-  vkCmdDraw(g_command_buffer_mgr->GetCurrentCommandBuffer(), num_vertices, 1, base_vertex, 0);
+  vkCmdDraw(vulkan_command_buffer(), num_vertices, 1, base_vertex, 0);
 }
 
 void VKGfx::DrawIndexed(u32 base_index, u32 num_indices, u32 base_vertex)
@@ -524,8 +523,7 @@ void VKGfx::DrawIndexed(u32 base_index, u32 num_indices, u32 base_vertex)
   if (!StateTracker::GetInstance()->Bind())
     return;
 
-  vkCmdDrawIndexed(g_command_buffer_mgr->GetCurrentCommandBuffer(), num_indices, 1, base_index,
-                   base_vertex, 0);
+  vkCmdDrawIndexed(vulkan_command_buffer(), num_indices, 1, base_index, base_vertex, 0);
 }
 
 void VKGfx::DispatchComputeShader(const AbstractShader* shader, u32 groupsize_x, u32 groupsize_y,
@@ -533,7 +531,7 @@ void VKGfx::DispatchComputeShader(const AbstractShader* shader, u32 groupsize_x,
 {
   StateTracker::GetInstance()->SetComputeShader(static_cast<const VKShader*>(shader));
   if (StateTracker::GetInstance()->BindCompute())
-    vkCmdDispatch(g_command_buffer_mgr->GetCurrentCommandBuffer(), groups_x, groups_y, groups_z);
+    vkCmdDispatch(vulkan_command_buffer(), groups_x, groups_y, groups_z);
 }
 
 SurfaceInfo VKGfx::GetSurfaceInfo() const
