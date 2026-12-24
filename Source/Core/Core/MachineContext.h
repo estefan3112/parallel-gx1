@@ -242,6 +242,18 @@ typedef mcontext_t SContext;
 #else
 #error No context definition for machine
 #endif
+#elif defined(__SWITCH__)
+/* No handler of ours is called there: what the JIT's would be given */
+typedef struct
+{
+  u64 x[31];
+  u64 sp;
+  u64 pc;
+} SContext;
+#define CTX_REG(n) x[n]
+#define CTX_LR x[30]
+#define CTX_SP sp
+#define CTX_PC pc
 #else
 #error No context definition for OS
 #endif

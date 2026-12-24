@@ -56,7 +56,7 @@ ifeq ($(platform), osx)
    ifeq ($(arch),)
       arch := $(shell uname -m)
    endif
-else ifneq (,$(filter ios-arm64 tvos-arm64 android-arm64,$(platform)))
+else ifneq (,$(filter ios-arm64 tvos-arm64 android-arm64 libnx,$(platform)))
    arch := arm64
 else ifeq ($(platform), android-x86_64)
    arch := x86_64
@@ -179,6 +179,26 @@ else ifneq (,$(filter android-arm64 android-x86_64,$(platform)))
    FLAGS   += -DANDROID -funwind-tables
    LDFLAGS += -static-libstdc++
    LIBS += -landroid -llog -latomic -lm -ldl
+
+# Nintendo Switch homebrew (devkitA64 and libnx): a static library, which
+# RetroArch's Makefile.libnx links in as its libretro_libnx.a
+else ifeq ($(platform), libnx)
+   ifeq ($(strip $(DEVKITPRO)),)
+      $(error Set DEVKITPRO to where devkitPro is installed)
+   endif
+   OS_SWITCH := 1
+   TARGET    := $(TARGET_NAME)_libretro_libnx.a
+   STATIC_LINKING := 1
+   LIBNX     ?= $(DEVKITPRO)/libnx
+   PORTLIBS  ?= $(DEVKITPRO)/portlibs/switch
+   CC  = $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-gcc
+   CXX = $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-g++
+   AR  = $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-ar
+   FLAGS += -D__SWITCH__=1 -DSWITCH=1 -DHAVE_LIBNX=1 -D_GNU_SOURCE \
+	-mtune=cortex-a57 -mtp=soft -fPIE -ffunction-sections \
+	-I$(LIBNX)/include -I$(PORTLIBS)/include
+   HAVE_VULKAN := 0
+   HAVE_DEKO3D := 1
 
 # Windows (MinGW-w64, native MSYS2 or cross)
 else
@@ -331,7 +351,12 @@ $(TARGET): $(OBJECTS)
 ifeq ($(OS_WIN),1)
 	$(file >$(OBJ_DIR)/link-objects.rsp,$(OBJECTS))
 endif
+ifeq ($(STATIC_LINKING),1)
+	rm -f $@
+	$(AR) rcs $@ $(LINK_OBJECTS)
+else
 	$(CXX) -o $@ $(LINK_OBJECTS) $(LDFLAGS) $(LIBS)
+endif
 
 $(OBJ_DIR)/%.c.o: %.c
 	@mkdir -p $(@D)

@@ -5,8 +5,11 @@
 #include <winsock2.h>
 #else
 #include <netinet/in.h>
+#include <arpa/inet.h>
 #include <sys/socket.h>
+#ifndef __SWITCH__
 #include <sys/un.h>
+#endif
 #endif
 
 #include "Core/HW/EXI/BBA/TAPServerConnection.h"
@@ -121,8 +124,8 @@ static int tap_server_connect(const char *destination)
    if (destination[0] != '/')
       return tap_server_connect_ip(destination);
 
-#ifdef _WIN32
-   common_log(TAP_LOG(COMMON_LOG_LERROR), "UNIX sockets are not supported on Windows");
+#if defined(_WIN32) || defined(__SWITCH__)
+   common_log(TAP_LOG(COMMON_LOG_LERROR), "UNIX sockets are not supported here");
    return -1;
 #else
    {

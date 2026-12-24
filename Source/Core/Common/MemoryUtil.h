@@ -30,7 +30,13 @@ void *common_allocate_executable_memory(size_t size);
 void common_memory_set_environment(retro_environment_t cb);
 #endif
 
-#if defined(IPHONEOS) || (defined(__APPLE__) && defined(__aarch64__) && !TARGET_OS_IPHONE)
+#ifdef __SWITCH__
+/* Whether the system lets the process make code; asked at boot, first */
+bool common_executable_memory_available(void);
+#endif
+
+#if defined(IPHONEOS) || defined(__SWITCH__) || \
+   (defined(__APPLE__) && defined(__aarch64__) && !TARGET_OS_IPHONE)
 ptrdiff_t common_allocate_writable_region_and_get_diff(void *rx_ptr, size_t size);
 void common_free_writable_region(void *rx_ptr, size_t size, ptrdiff_t diff);
 void common_free_executable_memory(void *ptr, size_t size);

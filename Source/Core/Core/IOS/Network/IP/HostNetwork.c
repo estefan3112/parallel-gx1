@@ -9,7 +9,7 @@
 
 #include <boolean.h>
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__SWITCH__)
 #include <ifaddrs.h>
 #include <resolv.h>
 #endif
@@ -215,8 +215,8 @@ static void read_routes(host_interface_t *out)
 }
 #endif
 
-#ifdef __ANDROID__
-/* getifaddrs() needs API 24 */
+#if defined(__ANDROID__) || defined(__SWITCH__)
+/* getifaddrs() needs API 24, and the Switch has none */
 static bool read_interface(host_interface_t *out)
 {
    (void)out;
@@ -282,7 +282,7 @@ static bool read_interface(host_interface_t *out)
 
 uint32_t host_dns_server(void)
 {
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(__SWITCH__)
    int i;
 
    if (res_init() == 0)

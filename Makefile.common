@@ -3,7 +3,7 @@
 # platform switches used here:
 #
 #   ARCH_X86_64 / ARCH_ARM64                 target architecture
-#   OS_WIN / OS_ANDROID / OS_UNIX            OS family (OS_UNIX: Linux, webOS)
+#   OS_WIN / OS_ANDROID / OS_UNIX / OS_SWITCH  OS family (OS_UNIX: Linux, webOS)
 #   OS_APPLE, with OS_MACOS or OS_IOS        Apple (OS_IOS covers iOS and tvOS)
 #   HAVE_LIBUSB HAVE_HIDAPI                  optional components
 #   HAVE_VULKAN HAVE_D3D HAVE_DEKO3D
@@ -363,7 +363,10 @@ MGBA_SOURCES_C += \
 	$(CORE_DIR)/Externals/mGBA/mgba/src/feature/video-backend.c \
 	$(CORE_DIR)/Externals/mGBA/mgba/src/feature/video-logger.c \
 	$(CORE_DIR)/Externals/mGBA/mgba/src/feature/updater.c
-ifneq ($(OS_WIN),1)
+ifeq ($(OS_SWITCH),1)
+   MGBA_SOURCES_C += \
+	$(CORE_DIR)/Externals/mGBA/mgba/src/util/vfs/vfs-dirent.c
+else ifneq ($(OS_WIN),1)
    MGBA_SOURCES_C += \
 	$(CORE_DIR)/Externals/mGBA/mgba/src/platform/posix/memory.c \
 	$(CORE_DIR)/Externals/mGBA/mgba/src/util/vfs/vfs-dirent.c
@@ -944,7 +947,7 @@ ifeq ($(HAVE_LIBUSB),1)
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BluetoothAdapter.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/RealtekFirmware.c
 endif
-ifneq (,$(filter 1,$(OS_UNIX) $(OS_ANDROID)))
+ifneq (,$(filter 1,$(OS_UNIX) $(OS_ANDROID) $(OS_SWITCH)))
    DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAP_Unix.c
 endif
@@ -1009,6 +1012,12 @@ ifeq ($(ARCH_ARM64),1)
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/Jit_Util.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_Tables.cpp
 endif
+ifeq ($(OS_SWITCH),1)
+   DOLPHIN_SOURCES_C := $(filter-out %/Common/MemoryUtil.c,$(DOLPHIN_SOURCES_C)) \
+	$(CORE_DIR)/Source/Core/Common/MemArenaSwitch.c \
+	$(CORE_DIR)/Source/Core/Common/MemoryUtilSwitch.c \
+	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerNix.c
+endif
 ifeq ($(OS_ANDROID),1)
    DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/MemArenaUnix.c \
@@ -1040,8 +1049,12 @@ FATFS_FLAGS := -w -I$(EXT_DIR)/FatFs
 # RSLC_BUILD: the generators build their stages by calls.
 LIBRETRO_COMMON_FLAGS := -DHAVE_THREADS -DHAVE_THREAD_STORAGE -DRSLC_EXTENDED -DRSLC_BUILD \
 	-I$(EXT_DIR)/libretro-common/include
-ifneq ($(OS_WIN),1)
+ifeq (,$(filter 1,$(OS_WIN) $(OS_SWITCH)))
    LIBRETRO_COMMON_FLAGS += -DHAVE_MMAP
+endif
+ifeq ($(OS_SWITCH),1)
+   # rthreads' thread storage, whose threads are libnx's
+   LIBRETRO_COMMON_FLAGS += -include pthread.h
 endif
 
 
@@ -1069,6 +1082,9 @@ ifneq ($(OS_WIN),1)
    MGBA_FLAGS += -DHAVE_FREELOCALE -DHAVE_FUTIMENS -DHAVE_LOCALE -DHAVE_LOCALTIME_R \
 	-DHAVE_NEWLOCALE -DHAVE_PTHREAD_CREATE -DHAVE_PTHREAD_SETNAME_NP -DHAVE_REALPATH \
 	-DHAVE_STRLCPY -DHAVE_STRNDUP -DHAVE_USELOCALE -DUSE_PTHREADS
+endif
+ifeq ($(OS_SWITCH),1)
+   MGBA_FLAGS := $(filter-out -DHAVE_FUTIMENS,$(MGBA_FLAGS))
 endif
 ifeq ($(OS_ANDROID),1)
    MGBA_FLAGS += -DHAVE_STRTOF_L -DHAVE_XLOCALE -Dfutimes=futimens

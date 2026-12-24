@@ -18,6 +18,7 @@
 #include "Common/CommonPaths.h"
 #include "Common/FileUtil.h"
 #include "Common/IniData.h"
+#include "Common/MemoryUtil.h"
 #include "Common/NandPaths.h"
 #include "Common/StringUtil.h"
 #include "Common/Thread.h"
@@ -656,7 +657,7 @@ bool retro_load_game(const struct retro_game_info* game)
   config_set_int(CONFIG_LAYER_BASE, &MAIN_CPU_CORE,
                  Libretro::GetOption<int>(core::CPU_CORE, CPU_CORE_PLATFORM_DEFAULT));
 
-#if defined(_DEBUG)
+#if defined(_DEBUG) || defined(__SWITCH__)
   config_set_bool(CONFIG_LAYER_BASE, &MAIN_FASTMEM, false);
   config_set_bool(CONFIG_LAYER_BASE, &MAIN_FASTMEM_ARENA, false);
 #else
@@ -914,6 +915,10 @@ bool retro_load_game(const struct retro_game_info* game)
     else if (!Libretro::environ_cb(RETRO_ENVIRONMENT_GET_JIT_CAPABLE, &can_jit))
       can_jit = false;
   }
+#elif defined(__SWITCH__)
+  const bool can_jit = common_executable_memory_available();
+#endif
+#if defined(IPHONEOS) || defined(__SWITCH__)
   if (!can_jit)
   {
     auto current = static_cast<enum cpu_core_kind>(config_get_int(&MAIN_CPU_CORE));

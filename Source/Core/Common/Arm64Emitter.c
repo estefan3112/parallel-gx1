@@ -4143,7 +4143,7 @@ void common_arm64_block_alloc_code_space(arm64_code_block_t *block, size_t size)
    block->dirty_size = 0;
    block->region = (uint8_t *)common_allocate_executable_memory(block->total_region_size);
    common_arm64_set_code_ptr(&block->emit, block->region, block->region + size, false);
-#ifdef IPHONEOS
+#if defined(IPHONEOS) || defined(__SWITCH__)
    block->writable_region_diff = common_allocate_writable_region_and_get_diff(block->region, size);
 #endif
    block->emit.writable_region_diff = block->writable_region_diff;
@@ -4177,7 +4177,7 @@ void common_arm64_block_free_code_space(arm64_code_block_t *block)
    unsigned i;
 
    ARM64_ASSERT_PLAIN(!block->is_child);
-#ifdef IPHONEOS
+#if defined(IPHONEOS) || defined(__SWITCH__)
    common_free_writable_region(block->region, block->total_region_size,
                                block->writable_region_diff);
    common_free_executable_memory(block->region, block->total_region_size);

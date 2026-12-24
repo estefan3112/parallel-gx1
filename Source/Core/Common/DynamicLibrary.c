@@ -8,6 +8,12 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#elif defined(__SWITCH__)
+/* everything is linked in */
+#define RTLD_NOW 0
+#define dlopen(name, flags) ((void)(name), (void*)NULL)
+#define dlclose(handle) ((void)(handle))
+#define dlsym(handle, name) ((void)(handle), (void)(name), (void*)NULL)
 #else
 #include <dlfcn.h>
 #endif
