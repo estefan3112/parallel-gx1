@@ -23,7 +23,7 @@
 
 #define DEVICE_NAME "/dev/usb/oh1/57e/305"
 
-static void tell(const char *text)
+static void bt_real_tell(const char *text)
 {
    common_log(COMMON_LOG_LNOTICE, COMMON_LOG_CORE, __FILE__, __LINE__, "%s", text);
 }
@@ -367,12 +367,12 @@ static void fill_event_buffer(bluetooth_real_t *device)
    sync = retro_atomic_exchange_int(&device->sync, SYNC_NONE);
    if (sync == SYNC_PRESSED)
    {
-      tell("Scanning for Wii Remotes");
+      bt_real_tell("Scanning for Wii Remotes");
       send_button_event(device, 0x08);
    }
    else if (sync == SYNC_LONG_PRESSED)
    {
-      tell("Reset saved Wii Remote pairings");
+      bt_real_tell("Reset saved Wii Remote pairings");
       send_button_event(device, 0x09);
    }
    else if (device->num_fake_replies)
@@ -559,7 +559,7 @@ static void bluetooth_do_state(ios_device_t *base, struct pointer_wrap *p)
    pointer_wrap_do_bool(p, &is_passed_through);
    if (!is_passed_through && pointer_wrap_is_read(p))
    {
-      tell("State needs Bluetooth passthrough to be disabled. Aborting load.");
+      bt_real_tell("State needs Bluetooth passthrough to be disabled. Aborting load.");
       p->mode = POINTER_WRAP_VERIFY;
       return;
    }
@@ -573,13 +573,14 @@ static void bluetooth_do_state(ios_device_t *base, struct pointer_wrap *p)
       /* one that was not open here is now */
       if (base->is_active && !device->adapter)
          device->adapter = bluetooth_adapter_open(base->kernel->system);
-      tell("If the savestate does not load correctly, disconnect all Wii Remotes and reload it.");
+      bt_real_tell("If the savestate does not load correctly, disconnect all Wii Remotes and "
+            "reload it.");
    }
    else if (p->mode == POINTER_WRAP_WRITE && !has_warned)
    {
-      tell("Savestates may not work with Bluetooth passthrough in all cases. They will only work "
-            "if no remote is connected when restoring the state, or no remote is disconnected "
-            "after saving.");
+      bt_real_tell("Savestates may not work with Bluetooth passthrough in all cases. They will "
+            "only work if no remote is connected when restoring the state, or no remote is "
+            "disconnected after saving.");
       has_warned = true;
    }
 }
@@ -640,7 +641,7 @@ static ios_reply_t bluetooth_open(ios_device_t *base, const ios_open_request_t *
 static void bluetooth_do_state(ios_device_t *base, struct pointer_wrap *p)
 {
    (void)base;
-   tell("There is no Bluetooth passthrough here. Aborting load.");
+   bt_real_tell("There is no Bluetooth passthrough here. Aborting load.");
    p->mode = POINTER_WRAP_VERIFY;
 }
 

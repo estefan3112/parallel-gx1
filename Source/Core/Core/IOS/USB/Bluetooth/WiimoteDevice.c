@@ -153,7 +153,7 @@ static void reset(wiimote_device_t *device)
 }
 
 /* What the user is told of, in the log */
-static void tell(const wiimote_device_t *device, const char *what)
+static void wiimote_device_tell(const wiimote_device_t *device, const char *what)
 {
    common_log(COMMON_LOG_LNOTICE, COMMON_LOG_CORE, __FILE__, __LINE__, "Wii Remote %u %s",
          device->index + 1, what);
@@ -164,7 +164,7 @@ static void connect_it(wiimote_device_t *device)
    if (device->baseband != BASEBAND_INACTIVE)
       return;
    set_baseband(device, BASEBAND_REQUEST_CONNECTION);
-   tell(device, "connected");
+   wiimote_device_tell(device, "connected");
 }
 
 /* A real remote may close its channels first, but not doing so breaks nothing */
@@ -174,7 +174,7 @@ static void disconnect_it(wiimote_device_t *device)
       return;
    reset(device);
    bluetooth_emu_drop_connection(device->host, device);
-   tell(device, "disconnected");
+   wiimote_device_tell(device, "disconnected");
 }
 
 void wiimote_device_init(wiimote_device_t *device, struct bluetooth_emu *host,
@@ -825,7 +825,7 @@ bool wiimote_device_connect(wiimote_device_t *device)
 {
    if (!wiimote_device_is_connectable(device))
       return false;
-   tell(device, "connected from emulated software");
+   wiimote_device_tell(device, "connected from emulated software");
    set_baseband(device, BASEBAND_CONNECTED);
    return true;
 }
@@ -843,7 +843,7 @@ bool wiimote_device_accept(wiimote_device_t *device)
 /* The reason that comes with it is always 0x13, that the user ended the connection */
 void wiimote_device_disconnect(wiimote_device_t *device)
 {
-   tell(device, "disconnected by emulated software");
+   wiimote_device_tell(device, "disconnected by emulated software");
    reset(device);
 }
 
