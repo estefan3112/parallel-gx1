@@ -160,15 +160,26 @@ static int claim_all(const passthrough_t *device, uint32_t config)
    return error;
 }
 
+/* The index of the configuration it is in, or how many there are when that is none of them */
+static uint32_t current_config(const passthrough_t *device)
+{
+   uint32_t i = 0;
+   int value;
+
+   if (libusb_get_configuration(device->handle, &value) < LIBUSB_SUCCESS)
+      return device->num_configs;
+   while (i < device->num_configs
+         && (!device->configs[i] || device->configs[i]->bConfigurationValue != value))
+      i++;
+   return i;
+}
+
 static void release_all(const passthrough_t *device)
 {
-   const struct libusb_config_descriptor *descriptor;
-   int config;
+   const struct libusb_config_descriptor *const descriptor =
+         config_at(&device->base, current_config(device));
    int i;
 
-   if (libusb_get_configuration(device->handle, &config) < LIBUSB_SUCCESS)
-      return;
-   descriptor = config_at(&device->base, (uint32_t)config);
    for (i = 0; descriptor && i < descriptor->bNumInterfaces; i++)
    {
       const int error = libusb_release_interface(device->handle, i);
@@ -411,11 +422,10 @@ static int set_configuration(const passthrough_t *device, const usb_transfer_t *
    int error;
    release_all(device);
    error = libusb_set_configuration(device->handle, transfer->value);
+   /* Of the one before when it was refused */
+   claim_all(device, current_config(device));
    if (error == LIBUSB_SUCCESS)
-   {
-      claim_all(device, transfer->value);
       usb_transfer_reply(transfer, (int32_t)transfer->length);
-   }
    return error;
 }
 
