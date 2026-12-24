@@ -13,6 +13,7 @@
 #include <formats/rjson.h>
 #include <retro_miscellaneous.h>
 #include <streams/file_stream.h>
+#include <string>
 
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
@@ -123,7 +124,8 @@ bool LoadCardDeckFromFile(CardIdentifier* deck, std::size_t* count)
 
   char filename[PATH_MAX_LENGTH];
   snprintf(filename, sizeof(filename), "%stricard_%s_deck.json",
-           common_file_user_path(D_TRIUSER_IDX), SConfig::GetInstance().GetGameID().c_str());
+           common_file_user_path(D_TRIUSER_IDX), core_game_enter()->id);
+  core_game_exit();
 
   RFILE* const file =
       filestream_open(filename, RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE);

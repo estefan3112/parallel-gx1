@@ -326,7 +326,7 @@ void CachedInterpreter::Jit(u32 em_address)
 
 void CachedInterpreter::Jit(u32 em_address, bool clear_cache_and_retry_on_failure)
 {
-  if (cached_block_is_almost_full(&m_code) || SConfig::GetInstance().bJITNoBlockCache)
+  if (cached_block_is_almost_full(&m_code) || g_core_config.jit_no_block_cache)
   {
     ClearCache();
   }

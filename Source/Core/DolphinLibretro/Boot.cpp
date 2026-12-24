@@ -154,13 +154,12 @@ void reload_cheats_from_ini();
 void reload_cheats_from_ini()
 {
   // Load Dolphin INI files
-  const auto& sconfig = SConfig::GetInstance();
   ini_data globalIni;
   ini_data localIni;
   ini_data_init(&globalIni);
   ini_data_init(&localIni);
-  sconfig.LoadDefaultGameIni(&globalIni);
-  sconfig.LoadLocalGameIni(&localIni);
+  core_config_load_default_ini(&globalIni);
+  core_config_load_user_ini(&localIni);
 
   // Load ActionReplay codes
   ActionReplay::LoadCodes(&globalIni, &localIni, &Libretro::g_ar_codes);
@@ -886,7 +885,7 @@ bool retro_load_game(const struct retro_game_info* game)
   if (libretro_vr_enabled())
     libretro_vr_apply_config();
 
-  SConfig::GetInstance().bBootToPause = true;
+  g_core_config.boot_to_pause = true;
 
 #ifdef IPHONEOS
   bool can_jit = false;

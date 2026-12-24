@@ -33,7 +33,6 @@
 #include "Common/Logging/Log.h"
 #include "Core/Config/GraphicsSettings.h"
 #include "Core/Config/MainSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/HW/VideoInterface.h"
 #include "Core/Host.h"

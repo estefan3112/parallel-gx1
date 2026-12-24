@@ -20,6 +20,7 @@
 #include "Common/Logging/Log.h"
 #include "Common/Swap.h"
 #include "Common/x64ABI.h"
+#include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
 #include "Core/HLE/HLE.h"
@@ -848,10 +849,9 @@ void Jit64::Jit(u32 em_address)
 
 void Jit64::Jit(u32 em_address, bool clear_cache_and_retry_on_failure)
 {
-  if (common_x64_block_is_almost_full(&trampolines.m_code) ||
-      SConfig::GetInstance().bJITNoBlockCache)
+  if (common_x64_block_is_almost_full(&trampolines.m_code) || g_core_config.jit_no_block_cache)
   {
-    if (!SConfig::GetInstance().bJITNoBlockCache)
+    if (!g_core_config.jit_no_block_cache)
     {
       WARN_LOG(DYNA_REC, "flushing trampoline code cache, please report if this happens a lot");
     }
@@ -1303,7 +1303,7 @@ u32 Jit64::CallerSavedRegistersInUse(u32 additional_registers) const
 void Jit64::EnableBlockLink()
 {
   jo.enableBlocklink = true;
-  if (SConfig::GetInstance().bJITNoBlockLinking)
+  if (g_core_config.jit_no_block_linking)
     jo.enableBlocklink = false;
 }
 

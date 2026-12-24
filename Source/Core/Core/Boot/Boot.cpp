@@ -30,6 +30,7 @@
 #include "Core/Config/MainSettings.h"
 #include "Core/Config/SYSCONFSettings.h"
 #include "Core/ConfigManager.h"
+#include "Core/Core.h"
 #include "Core/FifoPlayer/FifoPlayer.h"
 #include "Core/HLE/HLE.h"
 #include "Core/HW/DVD/AMMediaboard.h"
@@ -518,7 +519,7 @@ bool CBoot::Load_BS2(Core::System& system, const char* boot_rom_filename)
     break;
   }
 
-  const disc_region_t boot_region = SConfig::GetInstance().m_region;
+  const disc_region_t boot_region = g_core_config.region;
   if (known_ipl && pal_ipl != (boot_region == DISC_REGION_PAL))
   {
     PanicAlert("%s IPL found in %s directory. The disc might not be recognized",
@@ -596,24 +597,55 @@ static void CopyDefaultExceptionHandlers(Core::System& system)
     mem_write_u32(&memory, RFI_INSTRUCTION, address);
 }
 
+void CBoot::SetRunningGame(const DiscIO::Volume& volume, const DiscIO::Partition& partition)
+{
+  const bool game_partition = partition == volume.GetGamePartition();
+  u64 title_id;
+  u16 revision;
+  if (!(game_partition ? volume.GetTitleID(&title_id) : volume.GetTitleID(partition, &title_id)))
+    title_id = 0;
+  if (!volume.GetRevision(game_partition ? DiscIO::PARTITION_NONE : partition, &revision))
+    revision = 0;
+  const std::string id = game_partition ? volume.GetGameID() : volume.GetGameID(partition);
+  const std::string gametdb_id =
+      game_partition ? volume.GetGameTDBID() : volume.GetGameTDBID(partition);
+  core_game_set(id.c_str(), gametdb_id.c_str(), title_id, revision,
+                volume.GetSimulatedMemorySize());
+}
+
+void CBoot::SetRunningGame(const IOS::ES::TMDReader& tmd, disc_platform_t platform)
+{
+  const u64 title_id = tmd.GetTitleId();
+
+  // If we're launching a disc game, we want to read the revision from
+  // the disc header instead of the TMD. They can differ.
+  // (IOS HLE ES calls us with a TMDReader rather than a volume when launching
+  // a disc game, because ES has no reason to be accessing the disc directly.)
+  if (platform != DISC_PLATFORM_WII_WAD &&
+      dvdi_update_running_game_metadata(&Core::System::GetInstance().GetDVDInterface(), &title_id))
+    return;
+
+  // If not launching a disc game, just read everything from the TMD.
+  core_game_set(tmd.GetGameID().c_str(), tmd.GetGameTDBID().c_str(), title_id,
+                tmd.GetTitleVersion(), 0);
+}
+
 // Third boot step after BootManager and Core. See Call schedule in BootManager.cpp
 bool CBoot::BootUp(Core::System& system, BootParameters* boot)
 {
-  SConfig& config = SConfig::GetInstance();
-
   // Triforce systems are region free and always must use the NTSC video mode
   if (system.IsTriforce())
   {
-    config.m_region = DISC_REGION_NTSC_J;
+    g_core_config.region = DISC_REGION_NTSC_J;
   }
 
   // PAL Wii uses NTSC framerate and linecount in 60Hz modes
-  vi_preset(&system.GetVideoInterface(), disc_region_is_ntsc(config.m_region) ||
+  vi_preset(&system.GetVideoInterface(), disc_region_is_ntsc(g_core_config.region) ||
                                              (system.IsWii() && config_get_bool(&SYSCONF_PAL60)));
 
   struct BootTitle
   {
-    BootTitle(Core::System& system_) : system(system_), config(SConfig::GetInstance()) {}
+    explicit BootTitle(Core::System& system_) : system(system_) {}
     bool operator()(BootParameters::Disc& disc) const
     {
       NOTICE_LOG(BOOT, "Booting from disc: %s", disc.path);
@@ -628,7 +660,7 @@ bool CBoot::BootUp(Core::System& system, BootParameters* boot)
       if (!EmulatedBS2(system, system.IsWii(), *volume))
         return false;
 
-      SConfig::OnTitleDirectlyBooted();
+      Core::OnTitleDirectlyBooted(system);
       return true;
     }
 
@@ -677,7 +709,7 @@ bool CBoot::BootUp(Core::System& system, BootParameters* boot)
         return false;
       }
 
-      SConfig::OnTitleDirectlyBooted();
+      Core::OnTitleDirectlyBooted(system);
 
       ppc_state.pc = executable.reader->GetEntryPoint();
 
@@ -696,7 +728,7 @@ bool CBoot::BootUp(Core::System& system, BootParameters* boot)
       if (!Boot_WiiWAD(system, wad))
         return false;
 
-      SConfig::OnTitleDirectlyBooted();
+      Core::OnTitleDirectlyBooted(system);
       return true;
     }
 
@@ -706,7 +738,7 @@ bool CBoot::BootUp(Core::System& system, BootParameters* boot)
       if (!BootNANDTitle(system, nand_title.id))
         return false;
 
-      SConfig::OnTitleDirectlyBooted();
+      Core::OnTitleDirectlyBooted(system);
       return true;
     }
 
@@ -726,7 +758,7 @@ bool CBoot::BootUp(Core::System& system, BootParameters* boot)
       SetDisc(system.GetDVDInterface(), DiscIO::CreateDiscForCore(ipl.disc.path),
               &ipl.disc.auto_disc_change_paths);
 
-      SConfig::OnTitleDirectlyBooted();
+      Core::OnTitleDirectlyBooted(system);
       return true;
     }
 
@@ -738,7 +770,6 @@ bool CBoot::BootUp(Core::System& system, BootParameters* boot)
 
   private:
     Core::System& system;
-    const SConfig& config;
   };
 
   const bool booted = std::visit(BootTitle(system), boot->parameters);

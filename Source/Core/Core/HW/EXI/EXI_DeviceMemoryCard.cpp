@@ -171,7 +171,7 @@ bool CEXIMemoryCard::GetGCIFolderPath(exi_slot_t card_slot, std::string* path)
   if (!path->empty())
     return false;
 
-  char* const folder = main_gci_folder_path(card_slot, SConfig::GetInstance().m_region);
+  char* const folder = main_gci_folder_path(card_slot, g_core_config.region);
   *path = folder;
   std::free(folder);
   return true;
@@ -179,12 +179,13 @@ bool CEXIMemoryCard::GetGCIFolderPath(exi_slot_t card_slot, std::string* path)
 
 void CEXIMemoryCard::SetupGciFolder(const Memcard::HeaderData& header_data)
 {
-  const std::string& game_id = SConfig::GetInstance().GetGameID();
+  char game_id[CORE_GAME_ID_SIZE];
+  core_config_game_id(game_id, sizeof(game_id));
   u32 current_game_id = 0;
-  if (game_id.length() >= 4 && game_id != "00000000" &&
-      SConfig::GetInstance().GetTitleID() != Titles::SYSTEM_MENU)
+  if (std::strlen(game_id) >= 4 && std::strcmp(game_id, CORE_NO_GAME_ID) &&
+      core_config_title_id() != Titles::SYSTEM_MENU)
   {
-    current_game_id = common_read_be32(reinterpret_cast<const u8*>(game_id.c_str()));
+    current_game_id = common_read_be32(game_id);
   }
 
   std::string dir_path;
@@ -195,7 +196,7 @@ void CEXIMemoryCard::SetupGciFolder(const Memcard::HeaderData& header_data)
   if (!file_info.exists)
   {
     if (migrate)  // first use of memcard folder, migrate automatically
-      MigrateFromMemcardFile(dir_path + DIR_SEP, m_card_slot, SConfig::GetInstance().m_region);
+      MigrateFromMemcardFile(dir_path + DIR_SEP, m_card_slot, g_core_config.region);
     else
       common_file_create_full_path((dir_path + DIR_SEP).c_str());
   }
@@ -205,7 +206,7 @@ void CEXIMemoryCard::SetupGciFolder(const Memcard::HeaderData& header_data)
     {
       PanicAlert("%s was not a directory, moved to *.original", dir_path.c_str());
       if (migrate)
-        MigrateFromMemcardFile(dir_path + DIR_SEP, m_card_slot, SConfig::GetInstance().m_region);
+        MigrateFromMemcardFile(dir_path + DIR_SEP, m_card_slot, g_core_config.region);
       else
         common_file_create_full_path((dir_path + DIR_SEP).c_str());
     }
@@ -227,8 +228,7 @@ void CEXIMemoryCard::SetupRawMemcard(u16 size_mb)
 {
   const unsigned free_blocks =
       size_mb < Memcard::MBIT_SIZE_MEMORY_CARD_2043 ? Memcard::MbitToFreeBlocks(size_mb) : 0;
-  char* const filename =
-      main_memcard_path(m_card_slot, SConfig::GetInstance().m_region, free_blocks);
+  char* const filename = main_memcard_path(m_card_slot, g_core_config.region, free_blocks);
 
   m_memory_card = new MemoryCard(filename, m_card_slot, size_mb);
   std::free(filename);

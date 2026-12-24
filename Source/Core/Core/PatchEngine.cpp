@@ -327,7 +327,7 @@ static void LoadBuiltInPatches(const char* game_id)
 
 void LoadPatches()
 {
-  const auto& sconfig = SConfig::GetInstance();
+  char game_id[CORE_GAME_ID_SIZE];
   ini_data globalIni;
   ini_data localIni;
   u32 enabled_patch_count = 0;
@@ -335,11 +335,12 @@ void LoadPatches()
 
   ini_data_init(&globalIni);
   ini_data_init(&localIni);
-  sconfig.LoadDefaultGameIni(&globalIni);
-  sconfig.LoadLocalGameIni(&localIni);
+  core_config_load_default_ini(&globalIni);
+  core_config_load_user_ini(&localIni);
   LoadPatchSection(&globalIni);
   LoadPatchSection(&localIni);
-  LoadBuiltInPatches(sconfig.GetGameID().c_str());
+  core_config_game_id(game_id, sizeof(game_id));
+  LoadBuiltInPatches(game_id);
 
   {
     Gecko::GeckoCodeList gecko_codes = {};

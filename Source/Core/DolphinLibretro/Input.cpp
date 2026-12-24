@@ -834,10 +834,11 @@ static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned
            static_cast<unsigned>(port + 1));
 
   // Step 1: game ini [Controls] WiimoteProfile{n} -> Profiles/Wiimote/<name>.ini [Profile]
-  // LoadGameIni() already resolves the priority chain: S.ini, SOE.ini, SOUE01.ini, SOUE01r{n}.ini
+  // core_config_load_game_ini() already resolves the priority chain: S.ini, SOE.ini, SOUE01.ini,
+  // SOUE01r{n}.ini
   ini_data game_ini;
   ini_data_init(&game_ini);
-  SConfig::GetInstance().LoadGameIni(&game_ini);
+  core_config_load_game_ini(&game_ini);
   const ini_section* const control_section = ini_data_section_named(&game_ini, "Controls");
   const char* const profile_setting =
       control_section ? ini_section_get(control_section, profile_key, strlen(profile_key)) :

@@ -31,7 +31,6 @@
 #include "Common/PointerWrap.h"
 
 #include "Core/Config/GraphicsSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/FifoPlayer/FifoPlayer.h"
 #include "Core/HW/Memmap.h"
 #include "Core/System.h"

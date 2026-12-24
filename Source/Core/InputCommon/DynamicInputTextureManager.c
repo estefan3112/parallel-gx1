@@ -12,7 +12,7 @@
 #include "Common/FileSearch.h"
 #include "Common/FileUtil.h"
 #include "Common/PathList.h"
-#include "Core/ConfigManagerC.h"
+#include "Core/ConfigManager.h"
 #include "VideoCommon/HiresTexturesC.h"
 
 void dit_manager_free(dit_manager_t *manager)
@@ -27,7 +27,7 @@ void dit_manager_free(dit_manager_t *manager)
 
 void dit_manager_load(dit_manager_t *manager)
 {
-   char ids[2][256];
+   char ids[2][CORE_TEXTURE_ID_SIZE];
    path_list_t directories;
    path_list_t json_files;
    unsigned id_count;
@@ -86,7 +86,7 @@ void dit_manager_generate(const dit_manager_t *manager, const struct ini_data *f
                           const char *const *controller_names, size_t controller_count)
 {
    dit_output_t output = {NULL, 0};
-   char ids[2][256];
+   char ids[2][CORE_TEXTURE_ID_SIZE];
    size_t i;
 
    for (i = 0; i < manager->count; i++)

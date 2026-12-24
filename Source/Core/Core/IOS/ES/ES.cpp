@@ -16,8 +16,8 @@
 #include "Common/NandPaths.h"
 #include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
+#include "Core/Boot/Boot.h"
 #include "Core/CommonTitles.h"
-#include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/Memmap.h"
@@ -200,8 +200,8 @@ void TitleContext::Update(const ES::TMDReader& tmd_, const ES::TicketReader& tic
   // Interesting title changes (channel or disc game launch) always happen after an IOS reload.
   if (first_change)
   {
-    SConfig::GetInstance().SetRunningGameMetadata(tmd, platform);
-    SConfig::GetInstance().OnESTitleChanged();
+    CBoot::SetRunningGame(tmd, platform);
+    Core::OnESTitleChanged(Core::System::GetInstance());
     first_change = false;
   }
 }

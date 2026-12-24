@@ -248,7 +248,7 @@ void CBoot::SetupGCMemory(Core::System& system)
   mmu_host_write_u32(console_type, 0x8000002C);
 
   // Fake the VI Init of the IPL (YAGCD 4.2.1.4)
-  mmu_host_write_u32(disc_region_is_ntsc(SConfig::GetInstance().m_region) ? 0 : 1, 0x800000CC);
+  mmu_host_write_u32(disc_region_is_ntsc(g_core_config.region) ? 0 : 1, 0x800000CC);
 
   // ARAM Size. 16MB main + 4/16/32MB external. (retail consoles have no external ARAM)
   mmu_host_write_u32(0x01000000, 0x800000d0);
@@ -313,7 +313,7 @@ bool CBoot::EmulatedBS2_GC(Core::System& system, const DiscIO::VolumeDisc& volum
     dvdi_audio_buffer_config(&system.GetDVDInterface(), false, 0);
   }
 
-  const bool ntsc = disc_region_is_ntsc(SConfig::GetInstance().m_region);
+  const bool ntsc = disc_region_is_ntsc(g_core_config.region);
 
   // Setup pointers like real BS2 does
 
@@ -375,7 +375,7 @@ bool CBoot::SetupWiiMemory(Core::System& system, IOS::HLE::IOSC::ConsoleType con
   const char* default_area = "";
   for (size_t i = 0; i < sizeof(region_settings) / sizeof(region_settings[0]); i++)
   {
-    if (region_settings[i].region == SConfig::GetInstance().m_region)
+    if (region_settings[i].region == g_core_config.region)
     {
       std::snprintf(region_setting.area, sizeof(region_setting.area), "%s",
                     region_settings[i].area);
@@ -419,7 +419,7 @@ bool CBoot::SetupWiiMemory(Core::System& system, IOS::HLE::IOSC::ConsoleType con
       {
         char code[SETTINGS_VALUE_SIZE];
         settings_reader_get(&settings_reader, "CODE", code, sizeof(code));
-        if (std::strlen(code) >= 2 && CodeRegion(code[1]) == SConfig::GetInstance().m_region)
+        if (std::strlen(code) >= 2 && CodeRegion(code[1]) == g_core_config.region)
           region_matches = true;
       }
 
@@ -534,7 +534,7 @@ bool CBoot::SetupWiiMemory(Core::System& system, IOS::HLE::IOSC::ConsoleType con
   mem_write_u32(&memory, 0x80000000, 0x00003184);  // GameID Address
 
   // Fake the VI Init of the IPL
-  mem_write_u32(&memory, disc_region_is_ntsc(SConfig::GetInstance().m_region) ? 0 : 1, 0x000000CC);
+  mem_write_u32(&memory, disc_region_is_ntsc(g_core_config.region) ? 0 : 1, 0x000000CC);
 
   // Clear exception handler. Why? Don't we begin with only zeros?
   for (int i = 0x3000; i <= 0x3038; i += 4)

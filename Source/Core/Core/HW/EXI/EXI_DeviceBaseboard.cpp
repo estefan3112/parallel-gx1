@@ -53,8 +53,10 @@ void GenerateInterrupt(int flag)
 
 CEXIBaseboard::CEXIBaseboard(Core::System& system) : IEXIDevice(system, EXIDeviceClass::Baseboard)
 {
-  std::string backup_filename = std::string(common_file_user_path(D_TRIUSER_IDX)) + "tribackup_" +
-                                SConfig::GetInstance().GetGameID() + ".bin";
+  char game_id[CORE_GAME_ID_SIZE];
+  core_config_game_id(game_id, sizeof(game_id));
+  std::string backup_filename =
+      std::string(common_file_user_path(D_TRIUSER_IDX)) + "tribackup_" + game_id + ".bin";
 
   m_backup = rfile_open(backup_filename.c_str(), "rb+");
   if (!m_backup)
@@ -71,7 +73,7 @@ CEXIBaseboard::CEXIBaseboard(Core::System& system) : IEXIDevice(system, EXIDevic
 
     char text[PATH_MAX_LENGTH];
     snprintf(text, sizeof(text), "%stribackup_tmp_%d%s.bin", common_file_user_path(D_TRIUSER_IDX),
-             rand(), SConfig::GetInstance().GetGameID().c_str());
+             rand(), game_id);
     backup_filename = text;
 
     m_backup = rfile_open(backup_filename.c_str(), "wb+");

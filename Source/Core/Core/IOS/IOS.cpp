@@ -233,7 +233,7 @@ void RAMOverrideForIOSMemoryValues(memory_manager_t& memory, MemorySetupType set
 {
   // Don't touch anything if the feature isn't enabled.
   if (!config_get_bool(&MAIN_RAM_OVERRIDE_ENABLE) &&
-      SConfig::GetInstance().GetSimulatedMemorySize() <= Memory::MEM1_SIZE_RETAIL)
+      core_config_simulated_memory_size() <= Memory::MEM1_SIZE_RETAIL)
   {
     return;
   }
@@ -1044,7 +1044,7 @@ static void FinishPPCBootstrap(Core::System& system, u64 userdata, s64 cycles_la
     ReleasePPC(system);
 
   ASSERT(core_is_cpu_thread());
-  SConfig::OnTitleDirectlyBooted();
+  Core::OnTitleDirectlyBooted(system);
 
   INFO_LOG(IOS, "Bootstrapping done.");
 }

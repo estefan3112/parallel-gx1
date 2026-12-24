@@ -15,7 +15,7 @@
 #include "Common/MsgHandler.h"
 #include "Common/PathList.h"
 #include "Common/StringUtil.h"
-#include "Core/ConfigManagerC.h"
+#include "Core/ConfigManager.h"
 #include "InputCommon/InputProfile.h"
 
 /* The game ID with no game running */
@@ -63,7 +63,7 @@ char *input_config_user_profile_directory_path(const input_config_t *config)
 static void find_game_profiles(const input_config_t *config, char *profiles[4])
 {
    static const char *const num[4] = {"1", "2", "3", "4"};
-   char game_id[64];
+   char game_id[CORE_GAME_ID_SIZE];
    char *profile_directory;
    struct ini_data game_ini;
    const struct ini_section *control_section;

@@ -13,7 +13,6 @@
 #include "Common/Logging/Log.h"
 
 #include "Core/Config/MainSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/DSPEmulator.h"
 #include "Core/HLE/HLE.h"
@@ -106,7 +105,7 @@ bool Load(Core::System& system)
   NOTICE_LOG(IOS, "IPL ready.");
   system.SetIsMIOS(true);
   dvdi_update_running_game_metadata(&system.GetDVDInterface(), NULL);
-  SConfig::OnTitleDirectlyBooted();
+  Core::OnTitleDirectlyBooted(system);
   return true;
 }
 }  // namespace IOS::HLE::MIOS

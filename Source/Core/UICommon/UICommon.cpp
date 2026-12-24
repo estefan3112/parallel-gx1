@@ -111,7 +111,9 @@ void Init()
       },
       nullptr);
   common_config_add_layer(base_config_loader_new());
-  SConfig::Init();
+  Core::System::GetInstance().SetIsWii(false);
+  Core::System::GetInstance().SetIsTriforce(false);
+  core_config_init();
   g_Config.Init();
   common_log_manager_init();
   VideoBackendBase::ActivateBackend();
@@ -127,7 +129,7 @@ void Shutdown()
   WiimoteReal::Shutdown();
   common_log_manager_shutdown();
   g_Config.Shutdown();
-  SConfig::Shutdown();
+  core_config_shutdown();
   common_config_shutdown();
 }
 

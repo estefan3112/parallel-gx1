@@ -9,6 +9,7 @@
 #include <ctime>
 
 #include <cstdio>
+#include <string>
 
 #include "Common/FileUtil.h"
 #include "Common/Network.h"
@@ -57,8 +58,10 @@ void NetworkCaptureLogger::OpenPCAP()
   // the boot's date
   if (common_local_time(static_cast<std::time_t>(common_date_utc()), &local_time))
     std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %Hh%Mm%Ss", &local_time);
-  const std::string filepath = std::string(common_file_user_path(D_DUMPSSL_IDX)) +
-                               SConfig::GetInstance().GetGameID() + " " + stamp + ".pcap";
+  char game_id[CORE_GAME_ID_SIZE];
+  core_config_game_id(game_id, sizeof(game_id));
+  const std::string filepath =
+      std::string(common_file_user_path(D_DUMPSSL_IDX)) + game_id + " " + stamp + ".pcap";
   common_pcap_open(&m_file, filepath.c_str(), COMMON_PCAP_LINK_ETHERNET);
   retro_atomic_store_release_int(&m_file_state, PCAP_OPEN);
 }
@@ -105,8 +108,9 @@ void NetworkCaptureLogger::OnNewSocket(s32 socket)
 
 static void AppendRawSSL(const char* suffix, const void* data, std::size_t length)
 {
-  const std::string filename = std::string(common_file_user_path(D_DUMPSSL_IDX)) +
-                               SConfig::GetInstance().GetGameID() + suffix;
+  char game_id[CORE_GAME_ID_SIZE];
+  core_config_game_id(game_id, sizeof(game_id));
+  const std::string filename = std::string(common_file_user_path(D_DUMPSSL_IDX)) + game_id + suffix;
   rfile_append(filename.c_str(), data, length);
 }
 

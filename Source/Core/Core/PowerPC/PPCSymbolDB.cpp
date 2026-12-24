@@ -87,12 +87,12 @@ bool ppc_symbols_load_map_on_boot(symbol_db_t* db)
 {
   // the map file for the active title
   const char* const maps_directory = common_file_user_path(D_MAPS_IDX);
-  const std::string& game_id = SConfig::GetInstance().m_debugger_game_id;
-  const size_t path_size = std::strlen(maps_directory) + game_id.size() + sizeof(".map");
+  const char* const game_id = g_core_config.symbol_map_id;
+  const size_t path_size = std::strlen(maps_directory) + std::strlen(game_id) + sizeof(".map");
   char* const existing_map_file = static_cast<char*>(std::malloc(path_size));
   if (!existing_map_file)
     return symbol_db_clear(db);
-  snprintf(existing_map_file, path_size, "%s%s.map", maps_directory, game_id.c_str());
+  snprintf(existing_map_file, path_size, "%s%s.map", maps_directory, game_id);
 
   bool changed;
   if (!common_file_exists(existing_map_file))

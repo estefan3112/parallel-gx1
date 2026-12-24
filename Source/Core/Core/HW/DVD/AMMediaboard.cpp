@@ -492,13 +492,15 @@ void Init()
   s_gcam_key_b = 0;
   s_gcam_key_c = 0;
 
+  char game_id[CORE_GAME_ID_SIZE];
+  core_config_game_id(game_id, sizeof(game_id));
   const std::string base_path = common_file_user_path(D_TRIUSER_IDX);
 
   OpenOrCreateFile(&s_netcfg, base_path + "trinetcfg.bin");
   OpenOrCreateFile(&s_netctrl, base_path + "trinetctrl.bin");
   OpenOrCreateFile(&s_extra, base_path + "triextra.bin");
-  OpenOrCreateFile(&s_dimm, base_path + "tridimm_" + SConfig::GetInstance().GetGameID() + ".bin");
-  OpenOrCreateFile(&s_backup, base_path + "backup_" + SConfig::GetInstance().GetGameID() + ".bin");
+  OpenOrCreateFile(&s_dimm, base_path + "tridimm_" + game_id + ".bin");
+  OpenOrCreateFile(&s_backup, base_path + "backup_" + game_id + ".bin");
 
   if (!s_netcfg)
     PanicAlert("Failed to open/create: %s", (base_path + "trinetcfg.bin").c_str());
@@ -2382,9 +2384,10 @@ u32 ExecuteCommand(u32* dicmd_buf, u32* diimm_buf, u32 address, u32 length)
 u32 GetGameType()
 {
   u16 triforce_id = 0;
-  const std::string& game_id = SConfig::GetInstance().GetGameID();
+  char game_id[CORE_GAME_ID_SIZE];
+  core_config_game_id(game_id, sizeof(game_id));
 
-  if (game_id.length() == 6)
+  if (std::strlen(game_id) == 6)
   {
     triforce_id = game_id[1] << 8 | game_id[2];
   }

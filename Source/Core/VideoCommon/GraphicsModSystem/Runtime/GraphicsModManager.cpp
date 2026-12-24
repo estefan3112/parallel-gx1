@@ -84,7 +84,9 @@ bool GraphicsModManager::Initialize()
 void GraphicsModManager::LoadGameMods()
 {
   // The actions copy what they need, so the config goes once they are made.
-  GraphicsModGroupConfig config(SConfig::GetInstance().GetGameID());
+  char game_id[CORE_GAME_ID_SIZE];
+  core_config_game_id(game_id, sizeof(game_id));
+  GraphicsModGroupConfig config(game_id);
   config.Load();
   Load(config);
 }

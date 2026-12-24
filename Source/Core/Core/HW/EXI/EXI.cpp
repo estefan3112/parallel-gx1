@@ -6,6 +6,7 @@
 #include <stddef.h>
 
 #include "Common/CommonTypes.h"
+#include "Common/FileUtil.h"
 #include "Common/PointerWrap.h"
 #include "Common/RFile.h"
 
@@ -124,7 +125,7 @@ void exi_init(exi_t* exi, const sram_t* override_sram)
   }
   else
   {
-    sram_init(&sram, SConfig::GetInstance().m_strSRAM.c_str());
+    sram_init(&sram, common_file_user_path(F_GCSRAM_IDX));
     exi->using_overridden_sram = false;
   }
 
@@ -133,8 +134,7 @@ void exi_init(exi_t* exi, const sram_t* override_sram)
   {
     u16 size_mbits = Memcard::MBIT_SIZE_MEMORY_CARD_2043;
     const int size_override = config_get_int(&MAIN_MEMORY_CARD_SIZE);
-    const bool shift_jis =
-        disc_region_to_gamecube(SConfig::GetInstance().m_region) == DISC_REGION_NTSC_J;
+    const bool shift_jis = disc_region_to_gamecube(g_core_config.region) == DISC_REGION_NTSC_J;
     const CardFlashId& flash_id = sram.settings_ex.flash_id[Memcard::SLOT_A];
     const u32 rtc_bias = sram.settings.rtc_bias;
     const u32 sram_language = (u32)sram.settings.language;
@@ -189,7 +189,7 @@ void exi_shutdown(exi_t* exi)
 
   if (!exi->using_overridden_sram)
   {
-    filestream_write_file(SConfig::GetInstance().m_strSRAM.c_str(), &exi->system->GetSRAM(),
+    filestream_write_file(common_file_user_path(F_GCSRAM_IDX), &exi->system->GetSRAM(),
                           sizeof(sram_t));
   }
 }

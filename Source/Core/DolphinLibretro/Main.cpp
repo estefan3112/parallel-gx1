@@ -936,7 +936,7 @@ unsigned retro_get_region()
     return RETRO_REGION_NTSC;
   Core::System& system = Core::System::GetInstance();
 
-  if (disc_region_is_ntsc(SConfig::GetInstance().m_region) ||
+  if (disc_region_is_ntsc(g_core_config.region) ||
       (Core::System::GetInstance().IsWii() && config_get_bool(&SYSCONF_PAL60)) ||
       system.IsTriforce())
     return RETRO_REGION_NTSC;

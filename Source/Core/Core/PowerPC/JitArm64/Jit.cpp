@@ -91,7 +91,7 @@ void JitArm64::Init()
 
 void JitArm64::SetBlockLinkingEnabled(bool enabled)
 {
-  jo.enableBlocklink = enabled && !SConfig::GetInstance().bJITNoBlockLinking;
+  jo.enableBlocklink = enabled && !g_core_config.jit_no_block_linking;
 }
 
 void JitArm64::SetOptimizationEnabled(bool enabled)
@@ -1035,7 +1035,7 @@ void JitArm64::Jit(u32 em_address)
 
 void JitArm64::Jit(u32 em_address, bool clear_cache_and_retry_on_failure)
 {
-  if (SConfig::GetInstance().bJITNoBlockCache)
+  if (g_core_config.jit_no_block_cache)
     ClearCache();
   FreeRanges();
 
@@ -1046,7 +1046,7 @@ void JitArm64::Jit(u32 em_address, bool clear_cache_and_retry_on_failure)
 
 void JitArm64::JitWritingPages(u32 em_address, bool clear_cache_and_retry_on_failure)
 {
-  if (!SConfig::GetInstance().bJITNoBlockCache &&
+  if (!g_core_config.jit_no_block_cache &&
       blocks.ResumeBlock(em_address, m_ppc_state.feature_flags))
   {
     return;

@@ -139,7 +139,7 @@ u64 dvdt_partition_offset_to_raw_offset(dvd_thread_t* dvdt, u64 offset,
 IOS::ES::TMDReader dvdt_get_tmd(dvd_thread_t* dvdt, const DiscIO::Partition& partition);
 IOS::ES::TicketReader dvdt_get_ticket(dvd_thread_t* dvdt, const DiscIO::Partition& partition);
 bool dvdt_is_inserted_disc_running(dvd_thread_t* dvdt);
-/* Returns true and calls SConfig::SetRunningGameMetadata(Volume&, Partition&) if both of the
+/* Returns true and calls CBoot::SetRunningGame(Volume&, Partition&) if both of the
  * following conditions are true:
  * - A disc is inserted
  * - title_id is NULL, or the disc's title ID */

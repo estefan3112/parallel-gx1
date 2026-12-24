@@ -208,8 +208,7 @@ static void LoadPatchSection(const ini_data* ini)
 
 static bool IsWC24Channel()
 {
-  const auto& sconfig = SConfig::GetInstance();
-  const u64 title_id = sconfig.GetTitleID();
+  const u64 title_id = core_config_title_id();
   for (const u64 channel : s_wc24_channels)
   {
     if (channel == title_id)
@@ -220,7 +219,6 @@ static bool IsWC24Channel()
 
 static void LoadPatches()
 {
-  const auto& sconfig = SConfig::GetInstance();
   // We can only load WC24 Channels.
   if (!IsWC24Channel())
     return;
@@ -229,9 +227,9 @@ static void LoadPatches()
   ini_data_init(&ini);
   // If WiiLink is enabled then we load the Default Ini as that has the WiiLink URLs.
   if (config_get_bool(&MAIN_WII_WIILINK_ENABLE))
-    sconfig.LoadDefaultGameIni(&ini);
+    core_config_load_default_ini(&ini);
   else
-    sconfig.LoadLocalGameIni(&ini);
+    core_config_load_user_ini(&ini);
 
   LoadPatchSection(&ini);
   ini_data_free(&ini);

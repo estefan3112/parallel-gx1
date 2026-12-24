@@ -118,6 +118,12 @@ State GetState(Core::System& system);
 // game.
 void DisplayMessage(const char* format, ...) DOLPHIN_PRINTF_ATTR(1, 2);
 
+// Emulation reached a title the emulator boots itself: its symbol map, patches and textures
+void OnTitleDirectlyBooted(Core::System& system);
+// ES changed the title: its controller profiles and textures. A GameCube's never comes here; a
+// Wii's comes to OnTitleDirectlyBooted as well.
+void OnESTitleChanged(Core::System& system);
+
 // Runs run(context) on the CPU thread: queued for it from another, which waits until it is done.
 // Never called from a thread the CPU thread waits for.
 void RunOnCPUThread(Core::System& system, void (*run)(void* context), void* context);

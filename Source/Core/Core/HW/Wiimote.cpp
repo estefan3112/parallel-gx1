@@ -10,7 +10,6 @@
 #include "Common/PointerWrap.h"
 
 #include "Core/Config/WiimoteSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/HW/CPU.h"
 #include "Core/HW/WiimoteEmu/WiimoteEmu.h"

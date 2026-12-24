@@ -83,7 +83,8 @@ CSIDevice_AMBaseboard::CSIDevice_AMBaseboard(Core::System& system, si_device_kin
 {
   // Magnetic Card Reader
   m_mag_card_settings.card_path = common_file_user_path(D_TRIUSER_IDX);
-  m_mag_card_settings.card_name = "tricard_" + SConfig::GetInstance().GetGameID() + ".bin";
+  m_mag_card_settings.card_name = std::string("tricard_") + core_game_enter()->id + ".bin";
+  core_game_exit();
 
   m_io_ports.AddIOAdapter(new Triforce::Common_IOAdapter(m_system));
 

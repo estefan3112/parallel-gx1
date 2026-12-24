@@ -122,7 +122,8 @@ std::string GetDiskShaderCacheFileName(APIType api_type, const char* type, bool 
   if (include_gameid)
   {
     filename += '-';
-    filename += SConfig::GetInstance().GetGameID();
+    filename += core_game_enter()->id;
+    core_game_exit();
   }
 
   if (include_host_config)

@@ -165,7 +165,7 @@ void vi_preset(video_interface_t* vi, bool _bNTSC)
   vi->filter_coef_tables = {};
   vi->unknown_aa_register = 0;
 
-  disc_region_t region = SConfig::GetInstance().m_region;
+  disc_region_t region = g_core_config.region;
 
   // 54MHz, capable of progressive scan
   vi->clock = disc_region_is_ntsc(region);

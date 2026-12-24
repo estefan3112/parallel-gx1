@@ -39,8 +39,9 @@ namespace VideoCommon::TextureUtils
 void DumpTexture(const ::AbstractTexture& texture, std::string basename, u32 level,
                  bool is_arbitrary)
 {
-  const std::string dump_dir =
-      std::string(common_file_user_path(D_DUMPTEXTURES_IDX)) + SConfig::GetInstance().GetGameID();
+  char game_id[CORE_GAME_ID_SIZE];
+  core_config_game_id(game_id, sizeof(game_id));
+  const std::string dump_dir = std::string(common_file_user_path(D_DUMPTEXTURES_IDX)) + game_id;
 
   if (!common_file_is_directory(dump_dir.c_str()))
     common_file_create_dir(dump_dir.c_str());
@@ -57,8 +58,9 @@ void DumpTexture(const ::AbstractTexture& texture, std::string basename, u32 lev
 void TextureDumper::DumpTexture(const ::AbstractTexture& texture, std::string basename, u32 level,
                                 bool is_arbitrary)
 {
-  const std::string dump_dir =
-      std::string(common_file_user_path(D_DUMPTEXTURES_IDX)) + SConfig::GetInstance().GetGameID();
+  char game_id[CORE_GAME_ID_SIZE];
+  core_config_game_id(game_id, sizeof(game_id));
+  const std::string dump_dir = std::string(common_file_user_path(D_DUMPTEXTURES_IDX)) + game_id;
 
   if (!m_dumped_textures.count)
   {

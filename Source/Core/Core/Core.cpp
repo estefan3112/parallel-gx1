@@ -59,12 +59,13 @@
 #include "Core/NetworkCaptureLogger.h"
 #include "Core/PatchEngine.h"
 #include "Core/PowerPC/JitInterface.h"
+#include "Core/PowerPC/PPCSymbolDB.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/State.h"
 #include "Core/System.h"
 #include "Core/SystemC.h"
+#include "Core/WC24PatchEngine.h"
 #include "Core/WiiRoot.h"
-
 
 #include "InputCommon/ControlReference/ControlReference.h"
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
@@ -72,6 +73,7 @@
 
 #include "VideoCommon/AsyncRequests.h"
 #include "VideoCommon/Fifo.h"
+#include "VideoCommon/HiresTextures.h"
 #include "VideoCommon/VideoBackendBase.h"
 #include "VideoCommon/VideoEvents.h"
 
@@ -244,7 +246,7 @@ void UndeclareAsGPUThread()
 static void CPUSetInitialExecutionState(Core::System& system)
 {
   // The CPU starts in stepping state, and will wait until a new state is set before executing.
-  const bool paused = SConfig::GetInstance().bBootToPause;
+  const bool paused = g_core_config.boot_to_pause;
   SetState(system, paused ? State::Paused : State::Running, true, true);
 }
 
@@ -774,6 +776,41 @@ void SingleCorePostRunShutdown()
 {
   if (EMM::IsExceptionHandlerSupported())
     EMM::UninstallExceptionHandler();
+}
+
+static void ReloadTextures(Core::System& system)
+{
+  pad_generate_dynamic_input_textures();
+  keyboard_generate_dynamic_input_textures();
+  if (system.IsWii() && !config_get_bool(&MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
+    Wiimote::GenerateDynamicInputTextures();
+
+  HiresTexture::Update();
+}
+
+void OnTitleDirectlyBooted(Core::System& system)
+{
+  if (!IsRunningOrStarting(system))
+    return;
+
+  ppc_symbols_load_map_on_boot(&system.GetPPCSymbolDB());
+  HLE::Reload(system);
+  PatchEngine::Reload(system);
+  WC24PatchEngine::Reload();
+
+  // Note: Wii is handled by ES title change
+  if (!system.IsWii())
+    ReloadTextures(system);
+}
+
+void OnESTitleChanged(Core::System& system)
+{
+  pad_load_config();
+  keyboard_load_config();
+  if (system.IsWii() && !config_get_bool(&MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
+    Wiimote::LoadConfig();
+
+  ReloadTextures(system);
 }
 
 }  // namespace Core

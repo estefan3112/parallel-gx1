@@ -256,7 +256,7 @@ void dvdi_eject_disc(dvd_interface_t* dvdi, DVD::EjectCause cause);
 void dvdi_change_disc(dvd_interface_t* dvdi, const char* new_path);
 bool dvdi_auto_change_disc(dvd_interface_t* dvdi);
 
-/* Returns true and calls SConfig::SetRunningGameMetadata(Volume&, Partition&) if both of the
+/* Returns true and calls CBoot::SetRunningGame(Volume&, Partition&) if both of the
  * following conditions are true:
  * - A disc is inserted
  * - title_id is NULL, or the disc's title ID */

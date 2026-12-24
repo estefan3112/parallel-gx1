@@ -134,6 +134,10 @@ public:
   // takes boot
   static bool BootUp(Core::System& system, BootParameters* boot);
 
+  // Tells the settings (core_game_set) which game runs now
+  static void SetRunningGame(const DiscIO::Volume& volume, const DiscIO::Partition& partition);
+  static void SetRunningGame(const IOS::ES::TMDReader& tmd, disc_platform_t platform);
+
 private:
   static bool DVDRead(Core::System& system, const DiscIO::VolumeDisc& disc, u64 dvd_offset,
                       u32 output_address, u32 length, const DiscIO::Partition& partition);

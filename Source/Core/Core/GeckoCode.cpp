@@ -130,8 +130,8 @@ void SetActiveCodes(const GeckoCode* gcodes, size_t count)
 static Installation InstallCodeHandlerLocked()
 {
   // The code of the built-in patches turned on begins here in the handler's memory
-  const u32 patch_code_address =
-      patch_manager_low_memory(SConfig::GetInstance().GetGameID().c_str());
+  const u32 patch_code_address = patch_manager_low_memory(core_game_enter()->id);
+  core_game_exit();
   u8 mmio_addr = 0xCC;
   if (Core::System::GetInstance().IsWii())
   {

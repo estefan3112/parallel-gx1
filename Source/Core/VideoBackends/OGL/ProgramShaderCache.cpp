@@ -19,7 +19,6 @@
 #include "Common/StringUtil.h"
 #include "Common/Version.h"
 
-#include "Core/ConfigManager.h"
 #include "Core/System.h"
 
 #include "VideoBackends/OGL/OGLConfig.h"

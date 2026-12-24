@@ -18,7 +18,6 @@
 #include "Common/x64Emitter.h"
 #endif
 #include "Core/CPUThreadConfigCallback.h"
-#include "Core/ConfigManager.h"
 #include "Core/MachineContext.h"
 #include "Core/PowerPC/CPUCoreBase.h"
 #include "Core/PowerPC/JitCommon/JitAsmCommon.h"

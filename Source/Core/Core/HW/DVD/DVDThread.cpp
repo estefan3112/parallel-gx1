@@ -15,6 +15,7 @@
 #include "Common/PointerWrap.h"
 #include "Common/Timer.h"
 
+#include "Core/Boot/Boot.h"
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
@@ -363,7 +364,9 @@ bool dvdt_is_inserted_disc_running(dvd_thread_t* dvdt)
 
   dvdt_wait_until_idle(dvdt);
 
-  return SConfig::GetInstance().GetGameID() == dvdt->disc->GetGameID();
+  const bool running = dvdt->disc->GetGameID() == core_game_enter()->id;
+  core_game_exit();
+  return running;
 }
 
 bool dvdt_update_running_game_metadata(dvd_thread_t* dvdt, const DiscIO::Partition& partition,
@@ -381,7 +384,7 @@ bool dvdt_update_running_game_metadata(dvd_thread_t* dvdt, const DiscIO::Partiti
       return false;
   }
 
-  SConfig::GetInstance().SetRunningGameMetadata(*dvdt->disc, partition);
+  CBoot::SetRunningGame(*dvdt->disc, partition);
   return true;
 }
 

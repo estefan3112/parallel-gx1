@@ -12,7 +12,7 @@
 
 #include "Common/FileUtil.h"
 #include "Common/Logging/LogC.h"
-#include "Core/ConfigManagerC.h"
+#include "Core/ConfigManager.h"
 
 /* ---- Shared data ---- */
 
@@ -517,7 +517,7 @@ bool dit_load_specification(const char *json_file, dit_data_t **textures, size_t
    dit_pending_t *pending = NULL;
    size_t pending_count = 0;
    dit_host_devices_t defaults = {NULL, 0};
-   char game_id[256];
+   char game_id[CORE_GAME_ID_SIZE];
    char *generated_folder_name;
    double specification = 1;
    bool preserve_aspect_ratio = true;

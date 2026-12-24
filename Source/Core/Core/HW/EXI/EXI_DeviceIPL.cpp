@@ -106,7 +106,7 @@ CEXIIPL::CEXIIPL(Core::System& system) : IEXIDevice(system, EXIDeviceClass::IPL)
   // Load whole ROM dump
   // Note: The Wii doesn't have a copy of the IPL, only fonts.
   if (!system.IsWii() && config_get_bool(&SESSION_LOAD_IPL_DUMP) &&
-      LoadFileToIPL(SConfig::GetInstance().m_strBootROM, 0))
+      LoadFileToIPL(g_core_config.boot_rom_path, 0))
   {
     // Descramble the encrypted section (contains BS1 and BS2)
     Descrambler(&m_rom[0x100], 0x1afe00);
@@ -120,7 +120,7 @@ CEXIIPL::CEXIIPL(Core::System& system) : IEXIDevice(system, EXIDeviceClass::IPL)
     // If we are in Wii mode or if loading the GC IPL fails, we should still try to load fonts.
 
     // Copy header
-    if (disc_region_is_ntsc(SConfig::GetInstance().m_region))
+    if (disc_region_is_ntsc(g_core_config.region))
       memcpy(&m_rom[0], iplverNTSC, sizeof(iplverNTSC));
     else
       memcpy(&m_rom[0], iplverPAL, sizeof(iplverPAL));

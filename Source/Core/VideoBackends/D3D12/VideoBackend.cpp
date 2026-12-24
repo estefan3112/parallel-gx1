@@ -8,7 +8,6 @@
 #include "Common/CommonTypes.h"
 #include "Common/StringUtil.h"
 
-#include "Core/ConfigManager.h"
 
 #include "Core/System.h"
 #include "VideoBackends/D3D12/Common.h"
