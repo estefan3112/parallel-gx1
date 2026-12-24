@@ -136,6 +136,7 @@ public:
   // Whether an upload with no room in the texel buffer waits for the GPU to make some, or
   // fails: off around the upload of a texture to decode, which the CPU decodes instead.
   void SetTexelUploadWaits(bool waits) { m_texel_upload_waits = waits; }
+  bool TexelUploadWaits() const { return m_texel_upload_waits; }
 
   // The second set of parameters uploads a second blob in the same buffer, used for GPU texture
   // decoding for palette textures, as both the texture data and palette must be uploaded.

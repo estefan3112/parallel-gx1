@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <retro_miscellaneous.h>
 #include <string>
 
 #include "Common/Align.h"
@@ -29,6 +30,7 @@
 
 #include "VideoCommon/GeometryShaderManager.h"
 #include "VideoCommon/PixelShaderManager.h"
+#include "VideoCommon/ShaderDump.h"
 #include "VideoCommon/VertexShaderManager.h"
 #include "VideoCommon/VideoBackendBase.h"
 #include "VideoCommon/VideoConfig.h"
@@ -42,7 +44,6 @@ GLuint ProgramShaderCache::s_attributeless_VAO = 0;
 GLuint ProgramShaderCache::s_last_VAO = 0;
 
 static StreamBuffer* s_buffer;
-static int num_failures = 0;
 
 static GLuint CurrentProgram = 0;
 atomic_slot_map_t* ProgramShaderCache::s_pipeline_programs;
@@ -389,7 +390,8 @@ bool ProgramShaderCache::CheckShaderCompileResult(GLuint id, GLenum type, std::s
     {
       ERROR_LOG(VIDEO, "%s failed compilation:\n%s", prefix, info_log.c_str());
 
-      std::string filename = VideoBackendBase::BadShaderFilename(prefix, num_failures++);
+      char filename[PATH_MAX_LENGTH];
+      shader_dump_path(filename, sizeof(filename), prefix);
       std::string dump = s_glsl_header;
       dump += code;
       dump += info_log;
@@ -397,11 +399,11 @@ bool ProgramShaderCache::CheckShaderCompileResult(GLuint id, GLenum type, std::s
       dump += common_scm_rev_str();
       dump += "\nVideo Backend: ";
       dump += g_video_backend->GetDisplayName();
-      common_file_write_string(filename.c_str(), dump.data(), dump.size());
+      common_file_write_string(filename, dump.data(), dump.size());
 
       PanicAlert("Failed to compile %s shader: %s\n"
                  "Debug info (%s, %s, %s):\n%s",
-                 prefix, filename.c_str(), g_ogl_config.gl_vendor, g_ogl_config.gl_renderer,
+                 prefix, filename, g_ogl_config.gl_vendor, g_ogl_config.gl_renderer,
                  g_ogl_config.gl_version, info_log.c_str());
 
       return false;
@@ -428,7 +430,8 @@ bool ProgramShaderCache::CheckProgramLinkResult(GLuint id, std::string_view vcod
     if (linkStatus != GL_TRUE)
     {
       ERROR_LOG(VIDEO, "Program failed linking:\n%s", info_log.c_str());
-      std::string filename = VideoBackendBase::BadShaderFilename("p", num_failures++);
+      char filename[PATH_MAX_LENGTH];
+      shader_dump_path(filename, sizeof(filename), "p");
       std::string dump;
       const std::string_view stages[] = {vcode, gcode, pcode};
       for (const std::string_view stage : stages)
@@ -444,11 +447,11 @@ bool ProgramShaderCache::CheckProgramLinkResult(GLuint id, std::string_view vcod
       dump += common_scm_rev_str();
       dump += "\nVideo Backend: ";
       dump += g_video_backend->GetDisplayName();
-      common_file_write_string(filename.c_str(), dump.data(), dump.size());
+      common_file_write_string(filename, dump.data(), dump.size());
 
       PanicAlert("Failed to link shaders: %s\n"
                  "Debug info (%s, %s, %s):\n%s",
-                 filename.c_str(), g_ogl_config.gl_vendor, g_ogl_config.gl_renderer,
+                 filename, g_ogl_config.gl_vendor, g_ogl_config.gl_renderer,
                  g_ogl_config.gl_version, info_log.c_str());
 
       return false;

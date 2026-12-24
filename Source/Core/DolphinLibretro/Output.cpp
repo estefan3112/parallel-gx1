@@ -4,6 +4,7 @@
 
 #include "Common/Logging/Log.h"
 #include "DolphinLibretro/Common/Globals.h"
+#include "VideoCommon/GfxBackend.h"
 #include "VideoCommon/TextureConfig.h"
 #include "VideoCommon/Upscaler.h"
 #include "VideoCommon/VideoBackendKind.h"
@@ -85,6 +86,50 @@ void FrameOutputDelete(FrameOutput* object)
   default:
     return;
   }
+}
+
+/* The frame output, for a device written in C (VideoCommon/GfxBackend.h) */
+extern "C" {
+struct gfx_framebuffer* gfx_output_acquire(void* output)
+{
+  return reinterpret_cast<struct gfx_framebuffer*>(static_cast<FrameOutput*>(output)->Acquire());
+}
+
+void gfx_output_present(void* output)
+{
+  static_cast<FrameOutput*>(output)->Present();
+}
+
+bool gfx_output_present_texture(void* output, const struct gfx_texture* texture, uint32_t width,
+                                uint32_t height)
+{
+  return static_cast<FrameOutput*>(output)->PresentTexture(
+      reinterpret_cast<const AbstractTexture*>(texture), width, height);
+}
+
+bool gfx_output_is_texture_held(void* output, const struct gfx_texture* texture)
+{
+  return static_cast<FrameOutput*>(output)->IsTextureHeld(
+      reinterpret_cast<const AbstractTexture*>(texture));
+}
+
+void gfx_output_delete(void* output)
+{
+  FrameOutputDelete(static_cast<FrameOutput*>(output));
+}
+
+struct gfx_surface_info gfx_output_surface_info(const void* output, float scale)
+{
+  const FrameOutput* const frame_output = static_cast<const FrameOutput*>(output);
+  struct gfx_surface_info info = {1, 0, scale, GFX_TEXFMT_UNDEFINED};
+  if (frame_output)
+  {
+    info.width = frame_output->GetWidth();
+    info.height = frame_output->GetHeight();
+    info.format = static_cast<uint32_t>(frame_output->GetFormat());
+  }
+  return info;
+}
 }
 
 AbstractFramebuffer* FrameOutput::Acquire()

@@ -17,6 +17,7 @@
 #include "Common/MsgHandler.h"
 
 #include "VideoCommon/DriverDetails.h"
+#include "VideoCommon/ShaderDump.h"
 #include "VideoCommon/VideoBackendBase.h"
 
 Metal::DeviceFeatures Metal::g_features;
@@ -494,14 +495,12 @@ static const struct
 bool Metal::Util::TranslateShaderToMSL(ShaderStage stage, std::string_view source,
                                        std::string* msl)
 {
-  static int num_failures;
   char err[1024];
   struct rslc_opts opts;
   struct rslc_result result;
   enum rslc_stage rstage;
   std::string full_source;
   std::string compiled;
-  FILE* f;
 
   switch (stage)
   {
@@ -540,16 +539,7 @@ bool Metal::Util::TranslateShaderToMSL(ShaderStage stage, std::string_view sourc
   err[0] = '\0';
   if (!rslc_compile(full_source.data(), full_source.size(), rstage, &opts, &result))
   {
-    std::string path = VideoBackendBase::BadShaderFilename("rslc", num_failures++);
-    ERROR_LOG(VIDEO, "rslc could not print the MSL of a shader: %s", err);
-    common_file_create_full_path(path);
-    f = fopen(path.c_str(), "wb");
-    if (f)
-    {
-      fwrite(full_source.data(), 1, full_source.size(), f);
-      fprintf(f, "\n/* rslc: %s */\n", err);
-      fclose(f);
-    }
+    shader_dump_failed("rslc", full_source.data(), full_source.size(), err);
     return false;
   }
   compiled = result.text;

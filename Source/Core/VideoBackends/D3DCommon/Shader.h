@@ -39,16 +39,16 @@ public:
    * 60 as DXIL) into *bytecode, which owns rslc's result block then.
    * False, with the failure logged and dumped, if rslc refused it. */
   static bool CompileShader(unsigned shader_model, ShaderStage stage, ShaderCode* source,
-                            ShaderBinary* bytecode);
+                            shader_binary_t* bytecode);
   /* The same for a stage fn builds by calls. */
   static bool CompileBuild(unsigned shader_model, ShaderStage stage, shader_build_fn fn,
-                           const void* arg, ShaderBinary* bytecode);
+                           const void* arg, shader_binary_t* bytecode);
 
 protected:
   /* Takes the bytecode's block. */
-  Shader(ShaderStage stage, ShaderBinary bytecode);
+  Shader(ShaderStage stage, shader_binary_t bytecode);
 
-  ShaderBinary m_bytecode;
+  shader_binary_t m_bytecode;
 };
 
 }  // namespace D3DCommon

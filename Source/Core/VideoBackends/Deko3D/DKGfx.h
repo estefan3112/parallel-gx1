@@ -19,26 +19,9 @@
 
 RETRO_BEGIN_DECLS
 
-/* A stage's constants, where VideoCommon keeps them, and whether they
- * changed since they were last uploaded */
-struct deko_stage_constants
-{
-   const void *data;
-   bool       *dirty;
-   size_t      size;
-};
-
-/* What the device reads where VideoCommon keeps it */
 struct deko_gfx_links
 {
-   struct deko_stage_constants pixel;
-   struct deko_stage_constants vertex;
-   struct deko_stage_constants geometry;
-   struct gfx_sampler_state    point_sampler;
-   uint32_t                    max_vertex_bytes;
-   uint32_t                    max_indices;
-   /* the EFB drawn into, which the queries' counts are scaled from */
-   void                      (*efb_size)(uint32_t *width, uint32_t *height);
+   struct gfx_links            common;
    retro_video_refresh_t       video_refresh;
    const bool                 *shader_cache;
 };

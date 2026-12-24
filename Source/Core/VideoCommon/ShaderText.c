@@ -119,3 +119,26 @@ const char *shader_text_prepend(struct shader_text *t, const char *head, size_t 
    memcpy(start, head, head_len);
    return start;
 }
+
+const char *shader_text_prepend_parts(struct shader_text *t, const char *const *parts,
+      int count, size_t *head_len)
+{
+   size_t len = 0;
+   char *start, *out;
+   int i;
+
+   for (i = 0; i < count; i++)
+      len += strlen(parts[i]);
+   *head_len = len;
+   if (len > SHADER_TEXT_HEAD_ROOM || !shader_text_reserve(t, 0))
+      return NULL;
+   start = t->block + SHADER_TEXT_HEAD_ROOM - len;
+   out   = start;
+   for (i = 0; i < count; i++)
+   {
+      const size_t n = strlen(parts[i]);
+      memcpy(out, parts[i], n);
+      out += n;
+   }
+   return start;
+}

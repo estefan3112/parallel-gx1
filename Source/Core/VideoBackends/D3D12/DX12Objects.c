@@ -13,6 +13,7 @@
 #include "Common/StringUtil.h"
 #include "VideoBackends/D3D12/DX12Heaps.h"
 #include "VideoBackends/D3DCommon/D3DFormat.h"
+#include "VideoCommon/GfxState.h"
 
 /* IID_ID3D12PipelineState, without dxguid */
 static const GUID s_iid_pipeline_state =
@@ -22,15 +23,6 @@ static void dx12_objects_failed(const char *what, HRESULT hr)
 {
    common_log(COMMON_LOG_LWARNING, COMMON_LOG_VIDEO, __FILE__, __LINE__, "%s failed: 0x%08lX",
          what, (unsigned long)hr);
-}
-
-static void dx12_binary_free(struct dx12_shader_binary *binary)
-{
-   if (binary->release)
-      binary->release(binary->block);
-   else
-      free(binary->block);
-   binary->block = NULL;
 }
 
 /* A compute stage's pipeline, named name (debug layers show it) */
@@ -66,12 +58,12 @@ static bool dx12_shader_make_compute(struct dx12_shader *shader, const char *nam
 }
 
 struct gfx_shader *dx12_shader_from_bytecode(uint32_t stage,
-      struct dx12_shader_binary *bytecode, const char *name, size_t name_len)
+      shader_binary_t *bytecode, const char *name, size_t name_len)
 {
    struct dx12_shader *shader = (struct dx12_shader*)malloc(sizeof(*shader));
    if (!shader)
    {
-      dx12_binary_free(bytecode);
+      shader_binary_free(bytecode);
       return NULL;
    }
    shader->base.stage       = stage;
@@ -88,15 +80,10 @@ struct gfx_shader *dx12_shader_from_bytecode(uint32_t stage,
 struct gfx_shader *dx12_create_shader_from_binary(struct gfx_device *self, uint32_t stage,
       const void *data, size_t length, const char *name, size_t name_len)
 {
-   struct dx12_shader_binary binary;
+   shader_binary_t binary;
    (void)self;
-   binary.block   = malloc(length ? length : 1);
-   binary.release = NULL;
-   if (!binary.block)
+   if (!shader_binary_copy(&binary, data, length))
       return NULL;
-   if (length)
-      memcpy(binary.block, data, length);
-   binary.code = (const uint8_t*)binary.block;
    binary.size = length;
    return dx12_shader_from_bytecode(stage, &binary, name, name_len);
 }
@@ -108,7 +95,7 @@ void dx12_shader_delete(struct gfx_shader *shader)
       return;
    if (s->compute_pipeline)
       s->compute_pipeline->lpVtbl->Release(s->compute_pipeline);
-   dx12_binary_free(&s->bytecode);
+   shader_binary_free(&s->bytecode);
    free(s);
 }
 
@@ -127,29 +114,6 @@ static D3D12_SHADER_BYTECODE dx12_stage_code(const struct gfx_shader *shader)
    code.BytecodeLength  = shader ? ((const struct dx12_shader*)shader)->bytecode.size : 0;
    return code;
 }
-
-/* The render states' words (VideoCommon/RenderState.h) */
-#define RS_CULL(w)          ((w) & 3)
-#define RS_PRIMITIVE(w)     (((w) >> 3) & 3)
-#define FB_COLOR_FORMAT(w)  ((w) & 0xff)
-#define FB_DEPTH_FORMAT(w)  (((w) >> 8) & 0xff)
-#define FB_SAMPLES(w)       (((w) >> 16) & 0xff)
-#define FB_MOTION(w)        (((w) >> 25) & 1)
-#define DS_TEST(w)          ((w) & 1)
-#define DS_UPDATE(w)        (((w) >> 1) & 1)
-#define DS_FUNC(w)          (((w) >> 2) & 7)
-#define BS_BLEND(w)         ((w) & 1)
-#define BS_LOGIC_OP(w)      (((w) >> 1) & 1)
-#define BS_COLOR_UPDATE(w)  (((w) >> 3) & 1)
-#define BS_ALPHA_UPDATE(w)  (((w) >> 4) & 1)
-#define BS_SUBTRACT(w)      (((w) >> 5) & 1)
-#define BS_SUBTRACT_A(w)    (((w) >> 6) & 1)
-#define BS_DUAL_SRC(w)      (((w) >> 7) & 1)
-#define BS_DST(w)           (((w) >> 8) & 7)
-#define BS_SRC(w)           (((w) >> 11) & 7)
-#define BS_DST_A(w)         (((w) >> 14) & 7)
-#define BS_SRC_A(w)         (((w) >> 17) & 7)
-#define BS_LOGIC_MODE(w)    (((w) >> 20) & 0xf)
 
 /* PrimitiveType: points, lines, triangles, strips */
 static const D3D12_PRIMITIVE_TOPOLOGY s_topologies[4] = {

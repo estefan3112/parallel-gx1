@@ -15,6 +15,7 @@
 #include "VideoBackends/Deko3D/MaxwellCompiler.h"
 #endif
 #include "VideoCommon/GfxFormat.h"
+#include "VideoCommon/GfxState.h"
 #include "VideoCommon/ShaderArena.h"
 #include "VideoCommon/ShaderText.h"
 #include "VideoCommon/StutterStats.h"
@@ -642,30 +643,21 @@ static struct gfx_shader *deko_create_shader_from_source(struct gfx_device *self
       struct shader_code *source, const char *name, size_t name_len)
 {
    char err[512];
-   char head[2048];
    struct shader_text *code = (struct shader_text*)source;
    struct rslc_opts opts;
    struct rslc_result result;
    struct gfx_shader *shader;
    enum rslc_stage rstage;
    const char *text;
-   size_t head_len = 0;
-   unsigned i;
+   size_t head_len;
    STUTTER_MARK(t);
    (void)self;
    (void)name;
    (void)name_len;
    if (!deko_rslc_stage(stage, &rstage))
       return NULL;
-   for (i = 0; i < sizeof(s_shader_header) / sizeof(s_shader_header[0]); i++)
-   {
-      const size_t n = strlen(s_shader_header[i]);
-      if (head_len + n > sizeof(head))
-         return NULL;
-      memcpy(head + head_len, s_shader_header[i], n);
-      head_len += n;
-   }
-   text = shader_text_prepend(code, head, head_len);
+   text = shader_text_prepend_parts(code, s_shader_header,
+         (int)(sizeof(s_shader_header) / sizeof(s_shader_header[0])), &head_len);
    if (!text)
       return NULL;
    memset(&opts, 0, sizeof(opts));
@@ -770,25 +762,6 @@ bool deko_shader_upload(struct deko_shader *shader)
 }
 
 /* ---- pipelines */
-
-/* The render states' words (VideoCommon/RenderState.h) */
-#define RS_CULL(w)         ((w) & 3)
-#define RS_PRIMITIVE(w)    (((w) >> 3) & 3)
-#define DS_TEST(w)         ((w) & 1)
-#define DS_UPDATE(w)       (((w) >> 1) & 1)
-#define DS_FUNC(w)         (((w) >> 2) & 7)
-#define BS_BLEND(w)        ((w) & 1)
-#define BS_LOGIC_OP(w)     (((w) >> 1) & 1)
-#define BS_COLOR_UPDATE(w) (((w) >> 3) & 1)
-#define BS_ALPHA_UPDATE(w) (((w) >> 4) & 1)
-#define BS_SUBTRACT(w)     (((w) >> 5) & 1)
-#define BS_SUBTRACT_A(w)   (((w) >> 6) & 1)
-#define BS_DUAL_SRC(w)     (((w) >> 7) & 1)
-#define BS_DST(w)          (((w) >> 8) & 7)
-#define BS_SRC(w)          (((w) >> 11) & 7)
-#define BS_DST_A(w)        (((w) >> 14) & 7)
-#define BS_SRC_A(w)        (((w) >> 17) & 7)
-#define BS_LOGIC_MODE(w)   (((w) >> 20) & 0xf)
 
 static DkBlendFactor deko_blend_factor(uint32_t factor, bool source, bool dual)
 {

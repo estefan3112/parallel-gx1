@@ -61,6 +61,10 @@ size_t shader_text_len(const struct shader_text *t);
  * two begin, as one span of head_len + len bytes; NULL if head does not
  * fit the room. Another prepend replaces it. */
 const char *shader_text_prepend(struct shader_text *t, const char *head, size_t head_len);
+/* The same with a header of count parts, one after the other, together
+ * *head_len long. */
+const char *shader_text_prepend_parts(struct shader_text *t, const char *const *parts,
+      int count, size_t *head_len);
 
 #ifdef __cplusplus
 }

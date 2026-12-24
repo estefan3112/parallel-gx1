@@ -15,6 +15,7 @@
 #include <retro_common_api.h>
 
 #include "VideoCommon/GfxBackend.h"
+#include "VideoCommon/ShaderBinary.h"
 
 #define DX12_MAX_VERTEX_ATTRIBUTES 16
 
@@ -61,22 +62,12 @@ enum dx12_cs_root_parameter
    NUM_CS_ROOT_PARAMETERS
 };
 
-/* A stage's code, as ShaderBinary is laid out: the block it lives in,
- * given back with release (free() where NULL), and the code within it */
-struct dx12_shader_binary
-{
-   void          *block;
-   const uint8_t *code;
-   size_t         size;
-   void         (*release)(void *block);
-};
-
 struct dx12_shader
 {
-   struct gfx_shader         base;
-   struct dx12_shader_binary bytecode;
+   struct gfx_shader    base;
+   shader_binary_t      bytecode;
    /* a compute stage's own pipeline */
-   ID3D12PipelineState      *compute_pipeline;
+   ID3D12PipelineState *compute_pipeline;
 };
 
 struct dx12_pipeline
@@ -102,7 +93,7 @@ struct dx12_vertex_format
  * when no shader is made); NULL where a compute stage's pipeline could
  * not be made */
 struct gfx_shader *dx12_shader_from_bytecode(uint32_t stage,
-      struct dx12_shader_binary *bytecode, const char *name, size_t name_len);
+      shader_binary_t *bytecode, const char *name, size_t name_len);
 
 /* The backend interface's own (struct gfx_backend_ops) */
 struct gfx_shader *dx12_create_shader_from_binary(struct gfx_device *self, uint32_t stage,

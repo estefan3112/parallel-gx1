@@ -22,8 +22,8 @@ class VKShader final : public AbstractShader
 {
 public:
   /* Both take the SPIR-V's block. */
-  VKShader(ShaderStage stage, ShaderBinary spv, VkShaderModule mod, std::string_view name);
-  VKShader(ShaderBinary spv, VkPipeline compute_pipeline, std::string_view name);
+  VKShader(ShaderStage stage, shader_binary_t spv, VkShaderModule mod, std::string_view name);
+  VKShader(shader_binary_t spv, VkPipeline compute_pipeline, std::string_view name);
   ~VKShader();
 
   /* from the class's pool: made at backend start, destroyed once every one is */
@@ -48,7 +48,7 @@ public:
                                                     size_t length, std::string_view name);
 
 private:
-  ShaderBinary m_spv;
+  shader_binary_t m_spv;
   VkShaderModule m_module;
   VkPipeline m_compute_pipeline;
   u32 m_uid;

@@ -4,6 +4,7 @@
 #include "VideoCommon/AbstractGfx.h"
 
 #include "Common/Assert.h"
+#include "Core/System.h"
 
 #include <cstring>
 #include <type_traits>
@@ -16,12 +17,16 @@
 #include "VideoCommon/BPFunctions.h"
 #include "VideoCommon/BoundingBox.h"
 #include "VideoCommon/FramebufferManager.h"
+#include "VideoCommon/GeometryShaderManager.h"
 #include "VideoCommon/GfxBackend.h"
 #include "VideoCommon/NativeVertexFormat.h"
 #include "VideoCommon/PerfQueryBase.h"
+#include "VideoCommon/PixelShaderManager.h"
 #include "VideoCommon/ShaderCache.h"
+#include "VideoCommon/ShaderGenCommon.h"
 #include "VideoCommon/StutterStats.h"
 #include "VideoCommon/VertexManagerBase.h"
+#include "VideoCommon/VertexShaderManager.h"
 #include "VideoCommon/VideoConfig.h"
 
 AbstractGfx* g_gfx = nullptr;
@@ -39,10 +44,43 @@ extern "C" const struct gfx_pipeline** gfx_device_pipeline(struct gfx_device* se
       &reinterpret_cast<AbstractGfx*>(self)->m_current_pipeline);
 }
 
+static void EFBSize(uint32_t* width, uint32_t* height)
+{
+  *width = g_framebuffer_manager->GetEFBWidth();
+  *height = g_framebuffer_manager->GetEFBHeight();
+}
+
+/* What a backend written in C reads where VideoCommon keeps it (VideoCommon/GfxBackend.h) */
+extern "C" void gfx_links_fill(struct gfx_links* out)
+{
+  Core::System& system = Core::System::GetInstance();
+  pixel_shader_manager_t* const pixel = &system.GetPixelShaderManager();
+  vertex_shader_manager_t* const vertex = &system.GetVertexShaderManager();
+  geometry_shader_manager_t* const geometry = &system.GetGeometryShaderManager();
+  const SamplerState point = RenderState::GetPointSamplerState();
+
+  out->pixel.data = &pixel->constants;
+  out->pixel.dirty = &pixel->dirty;
+  out->pixel.size = sizeof(pixel->constants);
+  out->vertex.data = &vertex->constants;
+  out->vertex.dirty = &vertex->dirty;
+  out->vertex.size = sizeof(vertex->constants);
+  out->geometry.data = &geometry->constants;
+  out->geometry.dirty = &geometry->dirty;
+  out->geometry.size = sizeof(geometry->constants);
+  out->point_sampler.tm0 = point.tm0.hex;
+  out->point_sampler.tm1 = point.tm1.hex;
+  out->max_vertex_bytes = VertexManagerBase::MAXVBUFFERSIZE;
+  out->max_indices = VertexManagerBase::MAXIBUFFERSIZE;
+  out->motion_block_bytes = MV_BLOCK_ROWS * 16;
+  out->efb_size = EFBSize;
+}
+
 /* The backend interface's structs are the classes' layout (VideoCommon/GfxBackend.h) */
 #define GFX_SAME(c, cm, g, gm) static_assert(offsetof(c, cm) == offsetof(g, gm), #c "." #cm)
 /* and the enums' values theirs */
 #define GFX_ENUM(e, v) static_assert(static_cast<u32>(e) == (v), #e)
+static_assert(sizeof(ShaderCode) == sizeof(shader_text));
 GFX_ENUM(AbstractTextureFormat::RGBA8, GFX_TEXFMT_RGBA8);
 GFX_ENUM(AbstractTextureFormat::BGRA8, GFX_TEXFMT_BGRA8);
 GFX_ENUM(AbstractTextureFormat::RGB10_A2, GFX_TEXFMT_RGB10_A2);

@@ -11,14 +11,12 @@
 
 #include <gfx/shaders/rslc.h>
 
-#include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
-#include "Common/RFile.h"
 
-#include "VideoCommon/ShaderGenCommon.h"
 #include "VideoCommon/ShaderArena.h"
+#include "VideoCommon/ShaderDump.h"
+#include "VideoCommon/ShaderGenCommon.h"
 #include "VideoCommon/StutterStats.h"
-#include "VideoCommon/VideoBackendBase.h"
 
 namespace
 {
@@ -98,7 +96,7 @@ void SetTarget(struct rslc_opts* opts, unsigned shader_model)
 /* The bytecode in a result: a DXIL container is as long as its own count
  * says, a DXBC one is the result's words */
 void TakeResult(const struct rslc_opts* opts, const struct rslc_result* result,
-                ShaderBinary* bytecode)
+                shader_binary_t* bytecode)
 {
   /* the result block is kept whole: the code points into it */
   bytecode->block = result->blob;
@@ -112,9 +110,8 @@ void TakeResult(const struct rslc_opts* opts, const struct rslc_result* result,
  * to the shader model given. A stage rslc refuses is logged and written
  * to the dump directory with the reason. */
 bool CompileWithRslc(unsigned shader_model, ShaderStage stage, ShaderCode* source,
-                     ShaderBinary* bytecode)
+                     shader_binary_t* bytecode)
 {
-  static int num_failures;
   char err[1024];
   struct rslc_opts opts;
   struct rslc_result result;
@@ -130,7 +127,7 @@ bool CompileWithRslc(unsigned shader_model, ShaderStage stage, ShaderCode* sourc
            stage == ShaderStage::Pixel    ? RSLC_STAGE_FRAGMENT :
            stage == ShaderStage::Geometry ? RSLC_STAGE_GEOMETRY :
                                             RSLC_STAGE_COMPUTE;
-  ShaderBinaryInit(bytecode);
+  shader_binary_init(bytecode);
   if (!full)
   {
     ERROR_LOG(VIDEO, "A shader's header does not fit in front of it");
@@ -158,40 +155,31 @@ bool CompileWithRslc(unsigned shader_model, ShaderStage stage, ShaderCode* sourc
     return true;
   }
 
-  ERROR_LOG(VIDEO, "rslc could not compile a shader: %s", err);
-  {
-    const std::string path = VideoBackendBase::BadShaderFilename("rslc", num_failures++);
-    common_file_create_full_path(path.c_str());
-    RFILE* const file = rfile_open(path.c_str(), "wb");
-    rfile_write(file, full, full_len);
-    rfile_write(file, "\n/* rslc: ", 10);
-    rfile_write(file, err, strlen(err));
-    rfile_write(file, " */\n", 4);
-    rfile_close(file);
-  }
+  shader_dump_failed("rslc", full, full_len, err);
   return false;
 }
 }  // namespace
 
 namespace D3DCommon
 {
-Shader::Shader(ShaderStage stage, ShaderBinary bytecode) : AbstractShader(stage), m_bytecode(bytecode)
+Shader::Shader(ShaderStage stage, shader_binary_t bytecode)
+    : AbstractShader(stage), m_bytecode(bytecode)
 {
 }
 
 Shader::~Shader()
 {
-  ShaderBinaryFree(&m_bytecode);
+  shader_binary_free(&m_bytecode);
 }
 
 bool Shader::CompileShader(unsigned shader_model, ShaderStage stage, ShaderCode* source,
-                           ShaderBinary* bytecode)
+                           shader_binary_t* bytecode)
 {
   return CompileWithRslc(shader_model, stage, source, bytecode);
 }
 
 bool Shader::CompileBuild(unsigned shader_model, ShaderStage stage, shader_build_fn fn,
-                          const void* arg, ShaderBinary* bytecode)
+                          const void* arg, shader_binary_t* bytecode)
 {
   char err[1024];
   struct rslc_opts opts;
@@ -200,7 +188,7 @@ bool Shader::CompileBuild(unsigned shader_model, ShaderStage stage, shader_build
                                  stage == ShaderStage::Pixel    ? RSLC_STAGE_FRAGMENT :
                                  stage == ShaderStage::Geometry ? RSLC_STAGE_GEOMETRY :
                                                                   RSLC_STAGE_COMPUTE;
-  ShaderBinaryInit(bytecode);
+  shader_binary_init(bytecode);
   memset(&opts, 0, sizeof(opts));
   SetTarget(&opts, shader_model);
   opts.err = err;

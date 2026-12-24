@@ -18,11 +18,13 @@
 #include "VideoCommon/DriverDetails.h"
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/ShaderArena.h"
+#include "VideoCommon/ShaderDump.h"
 #include "VideoCommon/Present.h"
 #include "VideoCommon/VideoBackendBase.h"
 
 #include <cstring>
 #include <fstream>
+#include <retro_miscellaneous.h>
 #include <type_traits>
 
 Metal::Gfx::Gfx(MRCOwned<CAMetalLayer*> layer) : m_layer(std::move(layer))
@@ -215,8 +217,8 @@ std::unique_ptr<AbstractShader> Metal::Gfx::CreateShaderFromMSL(ShaderStage stag
   {
     NSError* err = nullptr;
     auto DumpBadShader = [&](std::string_view msg) {
-      static int counter = 0;
-      std::string filename = VideoBackendBase::BadShaderFilename(StageFilename(stage), counter++);
+      char filename[PATH_MAX_LENGTH];
+      shader_dump_path(filename, sizeof(filename), StageFilename(stage));
       std::ofstream stream(filename);
       if (stream.good())
       {
@@ -243,7 +245,7 @@ std::unique_ptr<AbstractShader> Metal::Gfx::CreateShaderFromMSL(ShaderStage stag
       stream.close();
 
       PanicAlert("%.*s (written to %s)\n", static_cast<int>(msg.size()), msg.data(),
-                 filename.c_str());
+                 filename);
     };
 
     auto lib = MRCTransfer([g_device newLibraryWithSource:[NSString stringWithUTF8String:msl.data()]

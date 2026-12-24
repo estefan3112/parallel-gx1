@@ -8,17 +8,15 @@
 #include "Common/CommonFuncs.h"
 #include "Common/Logging/LogC.h"
 #include "Common/MsgHandler.h"
+#include "VideoBackends/D3D12/DX12Context.h"
 #include "VideoBackends/D3D12/DX12Heaps.h"
 #include "VideoBackends/D3D12/DX12Objects.h"
 #include "VideoBackends/D3D12/DX12Queries.h"
 #include "VideoBackends/D3D12/DX12Textures.h"
 #include "VideoCommon/VideoBackendKind.h"
+#include "VideoCommon/VideoConfigC.h"
 
 #define DX12_SAMPLER_COUNT 16
-/* OnConfigChanged's bits (VideoConfig.h) */
-#define CONFIG_CHANGE_BIT_HOST_CONFIG             (1u << 0)
-#define CONFIG_CHANGE_BIT_ANISOTROPY              (1u << 4)
-#define CONFIG_CHANGE_BIT_FORCE_TEXTURE_FILTERING (1u << 5)
 /* The stream buffers' sizes (VertexManagerBase) */
 #define DX12_VERTEX_STREAM_SIZE  (48u * 1024u * 1024u)
 #define DX12_INDEX_STREAM_SIZE   (8u * 1024u * 1024u)
@@ -60,7 +58,7 @@ enum
 
 static struct
 {
-   struct dx12_gfx_links       links;
+   struct gfx_links            links;
    struct gfx_framebuffer    **framebuffer;  /* VideoCommon's slots */
    const struct gfx_pipeline **pipeline;
    void                       *output;
@@ -113,12 +111,9 @@ static void dx12_gfx_alert(const char *what)
 /* Whether the pipeline reads its vertices through the vertex SRV */
 static bool dx12_uses_dynamic_vertex_loader(const struct gfx_pipeline *pipeline)
 {
-   const uint32_t usage            = pipeline->config.usage;
-   const struct dx12_gfx_links *l  = &s_gfx.links;
-   const bool vs_expand            = *l->supports_vs_line_point_expand
-      && (!*l->supports_geometry_shaders || *l->prefer_vs_line_point_expand);
-   return (*l->supports_dynamic_vertex_loader && usage == GFX_PIPELINE_GX_UBER)
-      || (vs_expand && usage != GFX_PIPELINE_UTILITY);
+   const uint32_t usage = pipeline->config.usage;
+   return (g_backend_info.bSupportsDynamicVertexLoader && usage == GFX_PIPELINE_GX_UBER)
+      || (usage != GFX_PIPELINE_UTILITY && video_config_vs_line_point_expand(&g_ActiveConfig));
 }
 
 void dx12_execute(bool wait)
@@ -195,7 +190,7 @@ static bool dx12_copy_one_descriptor(D3D12_CPU_DESCRIPTOR_HANDLE src,
 static bool dx12_update_uav_table(void)
 {
    /* the UAV is read only with the bounding box on */
-   if (!*s_gfx.links.bbox)
+   if (!g_ActiveConfig.bBBoxEnable)
       return true;
    if (!dx12_copy_one_descriptor(s_gfx.ps_uav, &s_gfx.uav_descriptor_base))
       return false;
@@ -335,8 +330,8 @@ bool dx12_apply_state(void)
                s_gfx.constant_buffers[1]);
          cl->lpVtbl->SetGraphicsRootConstantBufferView(cl, ROOT_PARAMETER_VS_CBV2,
                s_gfx.constant_buffers[1]);
-         if (*s_gfx.links.pixel_lighting)
-            cl->lpVtbl->SetGraphicsRootConstantBufferView(cl, *s_gfx.links.bbox
+         if (g_ActiveConfig.bEnablePixelLighting)
+            cl->lpVtbl->SetGraphicsRootConstantBufferView(cl, g_ActiveConfig.bBBoxEnable
                   ? ROOT_PARAMETER_PS_CBV2 : ROOT_PARAMETER_PS_UAV_OR_CBV2,
                   s_gfx.constant_buffers[1]);
       }
@@ -353,7 +348,7 @@ bool dx12_apply_state(void)
       if (dirty & DIRTY_GS_CBV)
          cl->lpVtbl->SetGraphicsRootConstantBufferView(cl, ROOT_PARAMETER_GS_CBV,
                s_gfx.constant_buffers[3]);
-      if ((dirty & DIRTY_UAV_DESCRIPTOR) && *s_gfx.links.bbox)
+      if ((dirty & DIRTY_UAV_DESCRIPTOR) && g_ActiveConfig.bBBoxEnable)
          cl->lpVtbl->SetGraphicsRootDescriptorTable(cl, ROOT_PARAMETER_PS_UAV_OR_CBV2,
                s_gfx.uav_descriptor_base);
       if ((dirty & DIRTY_MV_CBV) && s_gfx.mv_constant_buffer)
@@ -477,7 +472,7 @@ static void dx12_unbind_texture(struct gfx_device *self, const struct gfx_textur
    {
       if (s_gfx.textures[i].ptr == srv)
       {
-         s_gfx.textures[i] = s_gfx.links.null_srv;
+         s_gfx.textures[i] = dx12_null_srv();
          s_gfx.dirty      |= DIRTY_TEXTURES;
       }
    }
@@ -659,7 +654,7 @@ static void dx12_dispatch_compute_shader(struct gfx_device *self, const struct g
 
 static bool dx12_bind_backbuffer(struct gfx_device *self, const float *clear_color)
 {
-   struct gfx_framebuffer *fb = dx12_output_acquire(s_gfx.output);
+   struct gfx_framebuffer *fb = gfx_output_acquire(s_gfx.output);
    if (!fb)
       return false;
    dx12_set_and_clear_framebuffer(self, fb, clear_color, 0.0f);
@@ -672,20 +667,20 @@ static void dx12_present_backbuffer(struct gfx_device *self)
    /* the output leaves its texture as the frontend reads it and runs the
     * command list itself */
    *s_gfx.framebuffer = NULL;
-   dx12_output_present(s_gfx.output);
+   gfx_output_present(s_gfx.output);
 }
 
 static bool dx12_present_texture(struct gfx_device *self, const struct gfx_texture *texture,
       uint32_t width, uint32_t height)
 {
    (void)self;
-   return dx12_output_present_texture(s_gfx.output, texture, width, height);
+   return gfx_output_present_texture(s_gfx.output, texture, width, height);
 }
 
 static bool dx12_is_texture_held(struct gfx_device *self, const struct gfx_texture *texture)
 {
    (void)self;
-   return dx12_output_is_texture_held(s_gfx.output, texture);
+   return gfx_output_is_texture_held(s_gfx.output, texture);
 }
 
 static void dx12_flush(struct gfx_device *self)
@@ -702,18 +697,8 @@ static void dx12_wait_for_gpu_idle(struct gfx_device *self)
 
 static struct gfx_surface_info dx12_get_surface_info(const struct gfx_device *self)
 {
-   struct gfx_surface_info info;
    (void)self;
-   info.width  = 0;
-   info.height = 0;
-   info.scale  = s_gfx.backbuffer_scale;
-   info.format = GFX_TEXFMT_UNDEFINED;
-   if (s_gfx.output)
-   {
-      dx12_output_size(s_gfx.output, &info.width, &info.height);
-      info.format = GFX_TEXFMT_RGBA8;
-   }
-   return info;
+   return gfx_output_surface_info(s_gfx.output, s_gfx.backbuffer_scale);
 }
 
 static void dx12_on_config_changed(struct gfx_device *self, uint32_t bits)
@@ -739,7 +724,7 @@ static bool dx12_is_headless(const struct gfx_device *self)
 }
 
 void dx12_gfx_init(struct gfx_device *self, void *output, float backbuffer_scale,
-      const struct dx12_gfx_links *links)
+      const struct gfx_links *links)
 {
    unsigned i;
    memset(&s_gfx, 0, sizeof(s_gfx));
@@ -753,16 +738,23 @@ void dx12_gfx_init(struct gfx_device *self, void *output, float backbuffer_scale
    s_gfx.dirty              = DIRTY_ALL;
    for (i = 0; i < DX12_SAMPLER_COUNT; i++)
    {
-      s_gfx.textures[i]         = links->null_srv;
+      s_gfx.textures[i]         = dx12_null_srv();
       s_gfx.samplers.states[i] = links->point_sampler;
    }
    g_video_backend_kind = VIDEO_BACKEND_D3D12;
 }
 
-void dx12_gfx_release(void)
+void dx12_efb_size(uint32_t *width, uint32_t *height)
 {
-   dx12_output_delete(s_gfx.output);
+   s_gfx.links.efb_size(width, height);
+}
+
+/* The device's part released, then VideoCommon's object deleted; so below */
+static void dx12_device_delete(struct gfx_device *self)
+{
+   gfx_output_delete(s_gfx.output);
    s_gfx.output = NULL;
+   gfx_default_ops.device_delete(self);
 }
 
 /* ---- the vertex manager's */
@@ -773,7 +765,7 @@ static bool dx12_constant_storage(void);
  * none bound */
 static void dx12_upload_all_constants(void)
 {
-   const struct dx12_gfx_links *l = &s_gfx.links;
+   const struct gfx_links *l      = &s_gfx.links;
    const uint32_t align           = D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT;
    const uint32_t pixel_offset    = 0;
    const uint32_t vertex_offset   = (uint32_t)(pixel_offset + l->pixel.size + align - 1)
@@ -804,8 +796,8 @@ static void dx12_upload_all_constants(void)
  * runs and all of them go up again (false) */
 static bool dx12_constant_storage(void)
 {
-   const struct dx12_gfx_links *l = &s_gfx.links;
-   size_t size                    = l->pixel.size;
+   const struct gfx_links *l = &s_gfx.links;
+   size_t size               = l->pixel.size;
    if (l->vertex.size > size)
       size = l->vertex.size;
    if (l->geometry.size > size)
@@ -822,7 +814,7 @@ static bool dx12_constant_storage(void)
 }
 
 /* A stage's constants, if changed, into the uniform buffer at index */
-static void dx12_upload_stage(const struct dx12_stage_constants *c, uint32_t index)
+static void dx12_upload_stage(const struct gfx_stage_constants *c, uint32_t index)
 {
    struct dx12_stream_buffer *u = &s_vm.uniforms;
    dx12_set_constant_buffer(index, u->gpu_pointer + u->current_offset);
@@ -833,7 +825,7 @@ static void dx12_upload_stage(const struct dx12_stage_constants *c, uint32_t ind
 
 static void dx12_upload_uniforms(struct gfx_vertex_manager *self)
 {
-   const struct dx12_gfx_links *l = &s_gfx.links;
+   const struct gfx_links *l = &s_gfx.links;
    (void)self;
    if (*l->vertex.dirty && dx12_constant_storage())
       dx12_upload_stage(&l->vertex, 1);
@@ -1063,12 +1055,13 @@ static bool dx12_vertex_manager_initialize(struct gfx_vertex_manager *self)
    return true;
 }
 
-void dx12_vertex_manager_release(void)
+static void dx12_vertex_manager_delete(struct gfx_vertex_manager *self)
 {
    dx12_stream_buffer_destroy(&s_vm.texels);
    dx12_stream_buffer_destroy(&s_vm.uniforms);
    dx12_stream_buffer_destroy(&s_vm.indices);
    dx12_stream_buffer_destroy(&s_vm.vertices);
+   gfx_default_ops.vertex_manager_delete(self);
 }
 
 void dx12_gfx_fill_ops(struct gfx_backend_ops *ops)
@@ -1132,10 +1125,14 @@ void dx12_gfx_fill_ops(struct gfx_backend_ops *ops)
    ops->pipeline_delete             = dx12_pipeline_delete;
    ops->pipeline_write_cache_data   = dx12_pipeline_write_cache_data;
    ops->vertex_format_delete        = dx12_vertex_format_delete;
+   ops->device_delete               = dx12_device_delete;
+   ops->vertex_manager_delete       = dx12_vertex_manager_delete;
    ops->vertex_manager_initialize   = dx12_vertex_manager_initialize;
+   ops->bounding_box_delete         = dx12_bounding_box_delete;
    ops->bounding_box_initialize     = dx12_bounding_box_initialize;
    ops->bounding_box_read           = dx12_bounding_box_read;
    ops->bounding_box_write          = dx12_bounding_box_write;
+   ops->perf_query_delete           = dx12_perf_query_delete;
    ops->perf_query_initialize       = dx12_perf_query_initialize;
    ops->reset_query                 = dx12_reset_query;
    ops->get_query_result            = dx12_get_query_result;

@@ -16,7 +16,7 @@ class DXShader final : public D3DCommon::Shader
 {
 public:
   /* Takes the bytecode's block. */
-  DXShader(ShaderStage stage, ShaderBinary bytecode, ID3D11DeviceChild* shader,
+  DXShader(ShaderStage stage, shader_binary_t bytecode, ID3D11DeviceChild* shader,
            std::string_view name);
   ~DXShader();
 
@@ -26,7 +26,7 @@ public:
   ID3D11ComputeShader* GetD3DComputeShader() const;
 
   /* Takes the bytecode's block: the shader keeps it, or it is freed. */
-  static DXShader* CreateFromBytecode(ShaderStage stage, ShaderBinary bytecode,
+  static DXShader* CreateFromBytecode(ShaderStage stage, shader_binary_t bytecode,
                                                       std::string_view name);
 
 private:

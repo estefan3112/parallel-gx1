@@ -42,10 +42,13 @@
 #include "DolphinLibretro/VideoContexts/ContextStatus.h"
 
 #include "VideoCommon/AsyncRequests.h"
+#include "VideoCommon/BoundingBox.h"
 #include "VideoCommon/Fifo.h"
+#include "VideoCommon/PerfQueryBase.h"
 #include "VideoCommon/Present.h"
 #include "VideoCommon/Upscaler.h"
 #include "VideoCommon/VertexLoaderManager.h"
+#include "VideoCommon/VertexManagerBase.h"
 #include "VideoCommon/VideoBackendBase.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
@@ -69,15 +72,6 @@
 
 #ifdef HAVE_DEKO3D
 #include "VideoBackends/Deko3D/DKGfx.h"
-#include "VideoCommon/BoundingBox.h"
-#include "VideoCommon/FramebufferManager.h"
-#include "VideoCommon/GeometryShaderManager.h"
-#include "VideoCommon/PerfQueryBase.h"
-#include "VideoCommon/PixelShaderManager.h"
-#include "VideoCommon/RenderState.h"
-#include "VideoCommon/ShaderGenCommon.h"
-#include "VideoCommon/VertexManagerBase.h"
-#include "VideoCommon/VertexShaderManager.h"
 #endif
 
 namespace Libretro
@@ -424,24 +418,10 @@ bool SetHWRender(retro_hw_context_type type, const int version_major, const int 
 }
 
 #ifdef HAVE_DEKO3D
-/* what the backend takes a shader's text as (DKObjects.c) */
-static_assert(sizeof(ShaderCode) == sizeof(shader_text));
-
-static void DekoEFBSize(uint32_t* width, uint32_t* height)
-{
-  *width = g_framebuffer_manager->GetEFBWidth();
-  *height = g_framebuffer_manager->GetEFBHeight();
-}
-
 /* The deko3d backend on the frontend's device, on a queue of its own */
 static bool ContextResetDeko3D()
 {
   const retro_hw_render_interface_deko3d* iface = nullptr;
-  Core::System& system = Core::System::GetInstance();
-  pixel_shader_manager_t* const pixel = &system.GetPixelShaderManager();
-  vertex_shader_manager_t* const vertex = &system.GetVertexShaderManager();
-  geometry_shader_manager_t* const geometry = &system.GetGeometryShaderManager();
-  const SamplerState point = RenderState::GetPointSamplerState();
   const int scale = GetEFBScale();
   struct deko_gfx_links links;
 
@@ -454,20 +434,7 @@ static bool ContextResetDeko3D()
   }
   UpdateActiveConfig();
 
-  links.pixel.data = &pixel->constants;
-  links.pixel.dirty = &pixel->dirty;
-  links.pixel.size = sizeof(pixel->constants);
-  links.vertex.data = &vertex->constants;
-  links.vertex.dirty = &vertex->dirty;
-  links.vertex.size = sizeof(vertex->constants);
-  links.geometry.data = &geometry->constants;
-  links.geometry.dirty = &geometry->dirty;
-  links.geometry.size = sizeof(geometry->constants);
-  links.point_sampler.tm0 = point.tm0.hex;
-  links.point_sampler.tm1 = point.tm1.hex;
-  links.max_vertex_bytes = VertexManagerBase::MAXVBUFFERSIZE;
-  links.max_indices = VertexManagerBase::MAXIBUFFERSIZE;
-  links.efb_size = DekoEFBSize;
+  gfx_links_fill(&links.common);
   links.video_refresh = video_cb;
   links.shader_cache = &g_ActiveConfig.bShaderCache;
 

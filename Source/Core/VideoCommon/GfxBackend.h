@@ -404,9 +404,50 @@ const struct gfx_pipeline **gfx_device_pipeline(struct gfx_device *self);
  * set by a backend's reset_buffer to its own memory */
 void gfx_vertex_manager_set_buffer(struct gfx_vertex_manager *self, uint8_t *base,
       uint8_t *cur, uint8_t *end, uint16_t *indices);
+/* Whether a texel buffer upload with no room waits for the GPU to make it,
+ * or fails: a texture decoded on the CPU instead is sooner there */
+bool gfx_vertex_manager_waits(const struct gfx_vertex_manager *self);
 /* Marks every stage's constants to be uploaded again */
 void gfx_vertex_manager_invalidate_constants(void);
 extern const struct gfx_backend_ops gfx_default_ops;
+
+/* A stage's constants, where VideoCommon keeps them, and whether they
+ * changed since they were last uploaded */
+struct gfx_stage_constants
+{
+   const void *data;
+   bool       *dirty;
+   uint32_t    size;
+};
+
+/* What a backend written in C reads where VideoCommon keeps it */
+struct gfx_links
+{
+   struct gfx_stage_constants pixel;
+   struct gfx_stage_constants vertex;
+   struct gfx_stage_constants geometry;
+   struct gfx_sampler_state   point_sampler;
+   /* the most a batch is: reset_buffer makes room for it */
+   uint32_t                   max_vertex_bytes;
+   uint32_t                   max_indices;
+   /* a draw's motion vector block (map_motion_vectors) */
+   uint32_t                   motion_block_bytes;
+   /* the EFB drawn into, which the queries' counts are scaled from */
+   void                     (*efb_size)(uint32_t *width, uint32_t *height);
+};
+
+void gfx_links_fill(struct gfx_links *out);
+
+/* A frame output (FrameOutput.h), which a device draws its pictures into;
+ * NULL is let be by gfx_output_delete alone */
+struct gfx_framebuffer *gfx_output_acquire(void *output);
+void gfx_output_present(void *output);
+bool gfx_output_present_texture(void *output, const struct gfx_texture *texture,
+      uint32_t width, uint32_t height);
+bool gfx_output_is_texture_held(void *output, const struct gfx_texture *texture);
+void gfx_output_delete(void *output);
+/* get_surface_info of a device drawing into output, NULL for none */
+struct gfx_surface_info gfx_output_surface_info(const void *output, float scale);
 
 RETRO_END_DECLS
 

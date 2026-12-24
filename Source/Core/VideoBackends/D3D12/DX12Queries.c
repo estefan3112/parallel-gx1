@@ -10,23 +10,12 @@
 #include "Common/MsgHandler.h"
 #include "VideoBackends/D3D12/DX12Heaps.h"
 #include "VideoBackends/D3D12/DX12Textures.h"
+#include "VideoCommon/GfxQuery.h"
+#include "VideoCommon/VideoConfigC.h"
 
 /* Occlusion queries in flight: 64 were too few for some games, 128
  * enough */
 #define DX12_QUERIES 512u
-/* The native EFB the counts are scaled to */
-#define DX12_EFB_WIDTH 640u
-#define DX12_EFB_HEIGHT 528u
-/* PerfQueryGroup and PerfQueryType */
-#define PQG_ZCOMP_ZCOMPLOC 0
-#define PQG_ZCOMP 1
-#define PQG_EFB_COPY_CLOCKS 2
-#define PQ_ZCOMP_INPUT_ZCOMPLOC 0
-#define PQ_ZCOMP_OUTPUT_ZCOMPLOC 1
-#define PQ_ZCOMP_INPUT 2
-#define PQ_ZCOMP_OUTPUT 3
-#define PQ_BLEND_INPUT 4
-#define PQ_EFB_COPY_CLOCKS 5
 
 /* The bounding box's four values, and room for this many updates a frame */
 #define DX12_BBOX_VALUES 4u
@@ -154,18 +143,13 @@ bool dx12_perf_query_initialize(struct gfx_perf_query *self)
    return s_pq.readback != NULL;
 }
 
-void dx12_perf_query_release(void)
+void dx12_perf_query_delete(struct gfx_perf_query *self)
 {
    dx12_release(&s_pq.readback);
    if (s_pq.heap)
       s_pq.heap->lpVtbl->Release(s_pq.heap);
    s_pq.heap = NULL;
-}
-
-static uint32_t dx12_query_count(const struct gfx_perf_query *self)
-{
-   return (uint32_t)retro_atomic_load_acquire_int(
-         (retro_atomic_int_t*)&self->query_count);
+   gfx_default_ops.perf_query_delete(self);
 }
 
 /* count queries from resolve_pos into the readback buffer, ready with
@@ -192,7 +176,7 @@ static void dx12_accumulate_queries(struct gfx_perf_query *self, uint32_t count)
 {
    D3D12_RANGE read_range;
    D3D12_RANGE write_range;
-   uint32_t efb_width, efb_height, samples;
+   uint32_t efb_width, efb_height;
    uint8_t *mapped;
    uint32_t i;
    HRESULT hr;
@@ -204,7 +188,7 @@ static void dx12_accumulate_queries(struct gfx_perf_query *self, uint32_t count)
       dx12_queries_failed("Mapping the query readback buffer", hr);
       return;
    }
-   dx12_efb_size(&efb_width, &efb_height, &samples);
+   dx12_efb_size(&efb_width, &efb_height);
    for (i = 0; i < count; i++)
    {
       const uint32_t index  = (s_pq.readback_pos + i) % DX12_QUERIES;
@@ -214,11 +198,10 @@ static void dx12_accumulate_queries(struct gfx_perf_query *self, uint32_t count)
       q->resolved    = false;
       q->has_value   = false;
       memcpy(&result, mapped + index * sizeof(uint64_t), sizeof(result));
-      /* counted at the native picture's size */
-      result = result * DX12_EFB_WIDTH / efb_width * DX12_EFB_HEIGHT / efb_height;
-      if (samples > 1)
-         result /= samples;
-      retro_atomic_fetch_add_int(&self->results[q->group], (int)(uint32_t)result);
+      result = gfx_query_native_count(result, efb_width, efb_height);
+      if (g_ActiveConfig.iMultisamples > 1)
+         result /= g_ActiveConfig.iMultisamples;
+      gfx_query_add_result(self, q->group, (uint32_t)result);
    }
    write_range.Begin = 0;
    write_range.End   = 0;
@@ -232,7 +215,7 @@ static void dx12_accumulate_queries(struct gfx_perf_query *self, uint32_t count)
 static void dx12_readback_queries(struct gfx_perf_query *self, bool blocking)
 {
    uint64_t completed     = dx12_fence.completed;
-   const uint32_t pending = dx12_query_count(self);
+   const uint32_t pending = gfx_query_count(self);
    uint32_t count         = 0;
    uint32_t i;
    for (i = 0; i < pending; i++)
@@ -271,7 +254,7 @@ static void dx12_partial_flush(struct gfx_perf_query *self, bool resolve, bool b
 void dx12_enable_query(struct gfx_perf_query *self, uint32_t group)
 {
    /* blocks with no free slot, else keeps half of them free */
-   const uint32_t count = dx12_query_count(self);
+   const uint32_t count = gfx_query_count(self);
    if (count > DX12_QUERIES / 2)
       dx12_partial_flush(self, s_pq.unresolved > DX12_QUERIES / 2, count == DX12_QUERIES);
 
@@ -279,7 +262,7 @@ void dx12_enable_query(struct gfx_perf_query *self, uint32_t group)
     * list run, which binding may need to make; the caller has bound what
     * the draw needs */
    dx12_apply_state();
-   if (group == PQG_ZCOMP_ZCOMPLOC || group == PQG_ZCOMP)
+   if (gfx_query_is_drawn(group))
    {
       struct dx12_query *q = &s_pq.queries[s_pq.next_pos];
       q->has_value = true;
@@ -291,7 +274,7 @@ void dx12_enable_query(struct gfx_perf_query *self, uint32_t group)
 
 void dx12_disable_query(struct gfx_perf_query *self, uint32_t group)
 {
-   if (group != PQG_ZCOMP_ZCOMPLOC && group != PQG_ZCOMP)
+   if (!gfx_query_is_drawn(group))
       return;
    dx12_cmdlist->lpVtbl->EndQuery(dx12_cmdlist, s_pq.heap, D3D12_QUERY_TYPE_OCCLUSION,
          s_pq.next_pos);
@@ -303,13 +286,11 @@ void dx12_disable_query(struct gfx_perf_query *self, uint32_t group)
 void dx12_reset_query(struct gfx_perf_query *self)
 {
    uint32_t i;
-   retro_atomic_store_release_int(&self->query_count, 0);
+   gfx_query_reset(self);
    s_pq.unresolved   = 0;
    s_pq.resolve_pos  = 0;
    s_pq.readback_pos = 0;
    s_pq.next_pos     = 0;
-   for (i = 0; i < GFX_PERF_QUERY_GROUPS; i++)
-      retro_atomic_store_release_int(&self->results[i], 0);
    for (i = 0; i < DX12_QUERIES; i++)
    {
       s_pq.queries[i].fence_value = 0;
@@ -320,29 +301,18 @@ void dx12_reset_query(struct gfx_perf_query *self)
 
 uint32_t dx12_get_query_result(struct gfx_perf_query *self, uint32_t type)
 {
-   uint32_t result = 0;
-#define DX12_RESULT(g) ((uint32_t)retro_atomic_load_acquire_int(&self->results[g]))
-   if (type == PQ_ZCOMP_INPUT_ZCOMPLOC || type == PQ_ZCOMP_OUTPUT_ZCOMPLOC)
-      result = DX12_RESULT(PQG_ZCOMP_ZCOMPLOC);
-   else if (type == PQ_ZCOMP_INPUT || type == PQ_ZCOMP_OUTPUT)
-      result = DX12_RESULT(PQG_ZCOMP);
-   else if (type == PQ_BLEND_INPUT)
-      result = DX12_RESULT(PQG_ZCOMP) + DX12_RESULT(PQG_ZCOMP_ZCOMPLOC);
-   else if (type == PQ_EFB_COPY_CLOCKS)
-      result = DX12_RESULT(PQG_EFB_COPY_CLOCKS);
-#undef DX12_RESULT
-   return result / 4;
+   return gfx_query_result(self, type);
 }
 
 void dx12_flush_results(struct gfx_perf_query *self)
 {
-   while (dx12_query_count(self))
+   while (gfx_query_count(self))
       dx12_partial_flush(self, true, true);
 }
 
 bool dx12_is_flushed(const struct gfx_perf_query *self)
 {
-   return dx12_query_count(self) == 0;
+   return gfx_query_count(self) == 0;
 }
 
 /* The resolves for the queries still unresolved, ahead of a command list
@@ -388,7 +358,7 @@ bool dx12_bounding_box_initialize(struct gfx_bounding_box *self)
    return true;
 }
 
-void dx12_bounding_box_release(void)
+void dx12_bounding_box_delete(struct gfx_bounding_box *self)
 {
    dx12_stream_buffer_destroy(&s_bbox.upload);
    if (s_bbox.descriptor.cpu_handle.ptr)
@@ -396,6 +366,7 @@ void dx12_bounding_box_release(void)
    s_bbox.descriptor.cpu_handle.ptr = 0;
    dx12_release(&s_bbox.readback);
    dx12_release(&s_bbox.gpu);
+   gfx_default_ops.bounding_box_delete(self);
 }
 
 void dx12_bounding_box_read(struct gfx_bounding_box *self, uint32_t index, uint32_t length,

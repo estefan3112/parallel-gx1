@@ -11,6 +11,7 @@
 
 #include "Common/Logging/LogC.h"
 #include "Common/MsgHandler.h"
+#include "VideoCommon/GfxState.h"
 
 struct dx12_fence_values dx12_fence;
 
@@ -166,21 +167,22 @@ static void dx12_sampler_desc(D3D12_SAMPLER_DESC *desc, const struct gfx_sampler
    };
    const uint32_t tm0        = state->tm0;
    const uint32_t tm1        = state->tm1;
-   const uint32_t anisotropy = (tm0 >> 25) & 0xf;
+   const uint32_t anisotropy = TM0_ANISOTROPY(tm0);
    /* bits 0, 1, 2: min, mag, mip linear */
-   desc->Filter         = filters[((tm0 >> 2) & 1) << 2 | (tm0 & 1) << 1 | ((tm0 >> 1) & 1)];
-   desc->AddressU       = address_modes[(tm0 >> 3) & 3];
-   desc->AddressV       = address_modes[(tm0 >> 5) & 3];
+   desc->Filter         = filters[TM0_MIP_LINEAR(tm0) << 2 | TM0_MIN_LINEAR(tm0) << 1
+      | TM0_MAG_LINEAR(tm0)];
+   desc->AddressU       = address_modes[TM0_WRAP_U(tm0)];
+   desc->AddressV       = address_modes[TM0_WRAP_V(tm0)];
    desc->AddressW       = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-   desc->MipLODBias     = (float)(int16_t)(uint16_t)(tm0 >> 8) / 256.f;
+   desc->MipLODBias     = TM0_LOD_BIAS(tm0);
    desc->MaxAnisotropy  = 0;
    desc->ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
    desc->BorderColor[0] = 0.f;
    desc->BorderColor[1] = 0.f;
    desc->BorderColor[2] = 0.f;
    desc->BorderColor[3] = 0.f;
-   desc->MinLOD         = (float)(tm1 & 0xff) / 16.f;
-   desc->MaxLOD         = (float)((tm1 >> 8) & 0xff) / 16.f;
+   desc->MinLOD         = TM1_MIN_LOD(tm1);
+   desc->MaxLOD         = TM1_MAX_LOD(tm1);
    if (anisotropy)
    {
       desc->Filter        = D3D12_FILTER_ANISOTROPIC;

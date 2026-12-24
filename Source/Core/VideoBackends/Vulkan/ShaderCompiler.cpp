@@ -4,21 +4,18 @@
 #include "VideoBackends/Vulkan/ShaderCompiler.h"
 
 #include <cstddef>
-#include <string>
 
 #include <cstdio>
 #include <cstring>
 
 #include <gfx/shaders/rslc.h>
 
-#include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
-#include "Common/RFile.h"
 #include "VideoBackends/Vulkan/VulkanContext.h"
 #include "VideoCommon/DriverDetails.h"
 #include "VideoCommon/ShaderArena.h"
+#include "VideoCommon/ShaderDump.h"
 #include "VideoCommon/StutterStats.h"
-#include "VideoCommon/VideoBackendBase.h"
 
 namespace Vulkan::ShaderCompiler
 {
@@ -126,23 +123,7 @@ static size_t GetShaderHeader(char* head, size_t cap, bool compute)
   return len;
 }
 
-/* A failed stage is logged and written to the dump directory with the error. */
-static void ReportFailure(const char* stage_name, const char* text, size_t len, const char* err)
-{
-  static int counter;
-  const std::string path = VideoBackendBase::BadShaderFilename(stage_name, counter++);
-
-  ERROR_LOG(VIDEO, "rslc could not compile a %s shader: %s", stage_name, err);
-  common_file_create_full_path(path.c_str());
-  RFILE* const file = rfile_open(path.c_str(), "wb");
-  rfile_write(file, text, len);
-  rfile_write(file, "\n/* rslc: ", 10);
-  rfile_write(file, err, strlen(err));
-  rfile_write(file, " */\n", 4);
-  rfile_close(file);
-}
-
-bool Compile(ShaderStage stage, ShaderCode* source, ShaderBinary* spirv)
+bool Compile(ShaderStage stage, ShaderCode* source, shader_binary_t* spirv)
 {
   char err[1024];
   char head[SHADER_TEXT_HEAD_ROOM];
@@ -161,7 +142,7 @@ bool Compile(ShaderStage stage, ShaderCode* source, ShaderBinary* spirv)
   const char* const text = head_len ? source->Prepend(head, head_len) : nullptr;
   const size_t text_len = head_len + source->Size();
 
-  ShaderBinaryInit(spirv);
+  shader_binary_init(spirv);
   if (!text)
   {
     ERROR_LOG(VIDEO, "The %s shader's header does not fit in front of it", stage_name);
@@ -181,7 +162,7 @@ bool Compile(ShaderStage stage, ShaderCode* source, ShaderBinary* spirv)
       break;
     if (!shader_arena_grow(err))
     {
-      ReportFailure(stage_name, text, text_len, err);
+      shader_dump_failed(stage_name, text, text_len, err);
       return false;
     }
   }
@@ -193,7 +174,7 @@ bool Compile(ShaderStage stage, ShaderCode* source, ShaderBinary* spirv)
   spirv->size = result.spirv_len * sizeof(uint32_t);
   return true;
 }
-bool CompileBuild(ShaderStage stage, shader_build_fn fn, const void* arg, ShaderBinary* spirv)
+bool CompileBuild(ShaderStage stage, shader_build_fn fn, const void* arg, shader_binary_t* spirv)
 {
   char err[1024];
   struct rslc_opts opts;
@@ -209,7 +190,7 @@ bool CompileBuild(ShaderStage stage, shader_build_fn fn, const void* arg, Shader
       (driver_has_bug(DRIVER_BUG_BROKEN_SUBGROUP_OPS_WITH_DISCARD) ?
            SHADER_BUILD_SUBGROUP_BROKEN_DISCARD :
            0u);
-  ShaderBinaryInit(spirv);
+  shader_binary_init(spirv);
   memset(&opts, 0, sizeof(opts));
   opts.dst = RSLC_DST_SPIRV;
   opts.err = err;

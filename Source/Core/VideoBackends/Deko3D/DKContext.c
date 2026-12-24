@@ -9,6 +9,7 @@
 #include "Common/Logging/LogC.h"
 #include "Common/MsgHandler.h"
 #include "VideoCommon/GfxBackend.h"
+#include "VideoCommon/GfxState.h"
 
 /* Lists recorded and in flight */
 #define DEKO_LISTS 8
@@ -684,17 +685,6 @@ uint32_t deko_image_id(const DkImageView *view)
    dkImageDescriptorInitialize(&s_ctx.images[id], view, false, false);
    return id;
 }
-
-/* SamplerState's words (VideoCommon/RenderState.h) */
-#define TM0_MIN_LINEAR(w) ((w) & 1)
-#define TM0_MAG_LINEAR(w) (((w) >> 1) & 1)
-#define TM0_MIP_LINEAR(w) (((w) >> 2) & 1)
-#define TM0_WRAP_U(w)     (((w) >> 3) & 3)
-#define TM0_WRAP_V(w)     (((w) >> 5) & 3)
-#define TM0_LOD_BIAS(w)   ((float)(int16_t)(uint16_t)((w) >> 8) / 256.0f)
-#define TM0_ANISOTROPY(w) (((w) >> 25) & 0xf)
-#define TM1_MIN_LOD(w)    ((float)((w) & 0xff) / 16.0f)
-#define TM1_MAX_LOD(w)    ((float)(((w) >> 8) & 0xff) / 16.0f)
 
 static void deko_sampler_write(DkSamplerDescriptor *out, uint32_t tm0, uint32_t tm1)
 {

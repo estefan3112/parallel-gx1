@@ -729,18 +729,20 @@ int main(int argc, char **argv)
    iface.get_sync_index_mask = fe_mask;
    iface.wait_sync_index     = fe_wait;
    memset(&links, 0, sizeof(links));
-   links.pixel.data     = s_constants[0];
-   links.vertex.data    = s_constants[1];
-   links.geometry.data  = s_constants[2];
-   links.pixel.dirty    = &s_dirty[0];
-   links.vertex.dirty   = &s_dirty[1];
-   links.geometry.dirty = &s_dirty[2];
-   links.pixel.size     = links.vertex.size = links.geometry.size = sizeof(s_constants[0]);
-   links.max_vertex_bytes = 1u << 24;
-   links.max_indices      = 1u << 18;
-   links.efb_size         = efb_size;
-   links.video_refresh    = fe_refresh;
-   links.shader_cache     = &s_shader_cache;
+   links.common.pixel.data       = s_constants[0];
+   links.common.vertex.data      = s_constants[1];
+   links.common.geometry.data    = s_constants[2];
+   links.common.pixel.dirty      = &s_dirty[0];
+   links.common.vertex.dirty     = &s_dirty[1];
+   links.common.geometry.dirty   = &s_dirty[2];
+   links.common.pixel.size       = sizeof(s_constants[0]);
+   links.common.vertex.size      = sizeof(s_constants[1]);
+   links.common.geometry.size    = sizeof(s_constants[2]);
+   links.common.max_vertex_bytes = 1u << 24;
+   links.common.max_indices      = 1u << 18;
+   links.common.efb_size         = efb_size;
+   links.video_refresh           = fe_refresh;
+   links.shader_cache            = &s_shader_cache;
    for (i = 0; i < 2; i++)
    {
       /* twice: the second time after everything went */

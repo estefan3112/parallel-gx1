@@ -9,6 +9,7 @@
 #include "Common/Logging/LogC.h"
 #include "VideoBackends/Deko3D/DKContext.h"
 #include "VideoBackends/Deko3D/DKObjects.h"
+#include "VideoCommon/GfxQuery.h"
 #include "VideoCommon/VideoBackendKind.h"
 
 /* The pixel stage's textures: VideoCommon's eight, then the texel
@@ -58,19 +59,6 @@ enum
 
 /* Occlusion queries in flight */
 #define DEKO_QUERIES 512u
-/* The native EFB the counts are scaled to */
-#define DEKO_EFB_WIDTH  640u
-#define DEKO_EFB_HEIGHT 528u
-/* PerfQueryGroup and PerfQueryType */
-#define PQG_ZCOMP_ZCOMPLOC       0
-#define PQG_ZCOMP                1
-#define PQG_EFB_COPY_CLOCKS      2
-#define PQ_ZCOMP_INPUT_ZCOMPLOC  0
-#define PQ_ZCOMP_OUTPUT_ZCOMPLOC 1
-#define PQ_ZCOMP_INPUT           2
-#define PQ_ZCOMP_OUTPUT          3
-#define PQ_BLEND_INPUT           4
-#define PQ_EFB_COPY_CLOCKS       5
 
 #define DEKO_BBOX_VALUES 4u
 #define DEKO_BBOX_SIZE   (DEKO_BBOX_VALUES * 4u)
@@ -706,12 +694,12 @@ static void deko_reset_buffer(struct gfx_vertex_manager *self, uint32_t vertex_s
 {
    struct deko_ring *vertices = &deko.rings[DEKO_RING_VERTEX];
    struct deko_ring *indices  = &deko.rings[DEKO_RING_INDEX];
-   const uint32_t max_vertex  = s_gfx.links.max_vertex_bytes;
+   const uint32_t max_vertex  = s_gfx.links.common.max_vertex_bytes;
    uint8_t *cur;
    if (deko_list_full())
       deko_submit(false);
    deko_ring_room(vertices, max_vertex, vertex_stride);
-   deko_ring_room(indices, s_gfx.links.max_indices * 2, 2);
+   deko_ring_room(indices, s_gfx.links.common.max_indices * 2, 2);
    cur = vertices->cpu + vertices->offset;
    gfx_vertex_manager_set_buffer(self, vertices->cpu, cur, cur + max_vertex,
          (uint16_t*)(void*)(indices->cpu + indices->offset));
@@ -755,15 +743,15 @@ static void deko_upload_uniforms(struct gfx_vertex_manager *self)
    static const uint32_t indices[3] = {
       DEKO_UNIFORM_VERTEX, DEKO_UNIFORM_GEOMETRY, DEKO_UNIFORM_PIXEL
    };
-   const struct deko_stage_constants *stages[3];
+   const struct gfx_stage_constants *stages[3];
    struct deko_ring *u = &deko.rings[DEKO_RING_UNIFORM];
    uint32_t offset     = 0;
    uint32_t size;
    unsigned i;
    (void)self;
-   stages[0] = &s_gfx.links.vertex;
-   stages[1] = &s_gfx.links.geometry;
-   stages[2] = &s_gfx.links.pixel;
+   stages[0] = &s_gfx.links.common.vertex;
+   stages[1] = &s_gfx.links.common.geometry;
+   stages[2] = &s_gfx.links.common.pixel;
    if (!*stages[0]->dirty && !*stages[1]->dirty && !*stages[2]->dirty)
       return;
    /* room for all three first: making it can leave every one of them to
@@ -843,11 +831,6 @@ static bool deko_upload_texel_buffer_palette(struct gfx_vertex_manager *self, co
 
 /* ---- the queries */
 
-static uint32_t deko_query_count(const struct gfx_perf_query *self)
-{
-   return (uint32_t)retro_atomic_load_acquire_int((retro_atomic_int_t*)&self->query_count);
-}
-
 static bool deko_perf_query_initialize(struct gfx_perf_query *self)
 {
    (void)self;
@@ -868,9 +851,9 @@ static void deko_query_report(uint32_t report)
  * many as wait_for */
 static void deko_collect_queries(struct gfx_perf_query *self, uint32_t wait_for)
 {
-   uint32_t pending = deko_query_count(self);
+   uint32_t pending = gfx_query_count(self);
    uint32_t width, height;
-   s_gfx.links.efb_size(&width, &height);
+   s_gfx.links.common.efb_size(&width, &height);
    for (; pending; pending--)
    {
       const struct deko_query *q     = &s_pq.queries[s_pq.first];
@@ -883,9 +866,8 @@ static void deko_collect_queries(struct gfx_perf_query *self, uint32_t wait_for)
       }
       else if (!deko_done(q->list))
          return;
-      /* counted at the native picture's size */
-      samples = (r[1].value - r[0].value) * DEKO_EFB_WIDTH / width * DEKO_EFB_HEIGHT / height;
-      retro_atomic_fetch_add_int(&self->results[q->group], (int)(uint32_t)samples);
+      samples = gfx_query_native_count(r[1].value - r[0].value, width, height);
+      gfx_query_add_result(self, q->group, (uint32_t)samples);
       retro_atomic_fetch_sub_int(&self->query_count, 1);
       s_pq.first = (s_pq.first + 1) % DEKO_QUERIES;
    }
@@ -893,8 +875,8 @@ static void deko_collect_queries(struct gfx_perf_query *self, uint32_t wait_for)
 
 static void deko_enable_query(struct gfx_perf_query *self, uint32_t group)
 {
-   const uint32_t count = deko_query_count(self);
-   if (group != PQG_ZCOMP_ZCOMPLOC && group != PQG_ZCOMP)
+   const uint32_t count = gfx_query_count(self);
+   if (!gfx_query_is_drawn(group))
       return;
    /* half of them kept free, waiting only with none left */
    if (count > DEKO_QUERIES / 2)
@@ -905,7 +887,7 @@ static void deko_enable_query(struct gfx_perf_query *self, uint32_t group)
 
 static void deko_disable_query(struct gfx_perf_query *self, uint32_t group)
 {
-   if (group != PQG_ZCOMP_ZCOMPLOC && group != PQG_ZCOMP)
+   if (!gfx_query_is_drawn(group))
       return;
    deko_query_report(s_pq.next * 2 + 1);
    s_pq.queries[s_pq.next].list = deko.current;
@@ -915,38 +897,24 @@ static void deko_disable_query(struct gfx_perf_query *self, uint32_t group)
 
 static void deko_reset_query(struct gfx_perf_query *self)
 {
-   uint32_t i;
    /* a report still to be written is of a query past */
    s_pq.first = s_pq.next;
-   retro_atomic_store_release_int(&self->query_count, 0);
-   for (i = 0; i < GFX_PERF_QUERY_GROUPS; i++)
-      retro_atomic_store_release_int(&self->results[i], 0);
+   gfx_query_reset(self);
 }
 
 static uint32_t deko_get_query_result(struct gfx_perf_query *self, uint32_t type)
 {
-   uint32_t result = 0;
-#define DEKO_RESULT(g) ((uint32_t)retro_atomic_load_acquire_int(&self->results[g]))
-   if (type == PQ_ZCOMP_INPUT_ZCOMPLOC || type == PQ_ZCOMP_OUTPUT_ZCOMPLOC)
-      result = DEKO_RESULT(PQG_ZCOMP_ZCOMPLOC);
-   else if (type == PQ_ZCOMP_INPUT || type == PQ_ZCOMP_OUTPUT)
-      result = DEKO_RESULT(PQG_ZCOMP);
-   else if (type == PQ_BLEND_INPUT)
-      result = DEKO_RESULT(PQG_ZCOMP) + DEKO_RESULT(PQG_ZCOMP_ZCOMPLOC);
-   else if (type == PQ_EFB_COPY_CLOCKS)
-      result = DEKO_RESULT(PQG_EFB_COPY_CLOCKS);
-#undef DEKO_RESULT
-   return result / 4;
+   return gfx_query_result(self, type);
 }
 
 static void deko_flush_results(struct gfx_perf_query *self)
 {
-   deko_collect_queries(self, deko_query_count(self));
+   deko_collect_queries(self, gfx_query_count(self));
 }
 
 static bool deko_is_flushed(const struct gfx_perf_query *self)
 {
-   return deko_query_count(self) == 0;
+   return gfx_query_count(self) == 0;
 }
 
 /* ---- the bounding box: four values the pixel shaders narrow and widen,
@@ -1160,9 +1128,9 @@ bool deko_gfx_create(struct gfx_device *self, const struct retro_hw_render_inter
    }
    for (i = 0; i < DEKO_SAMPLERS; i++)
    {
-      s_gfx.samplers[i] = links->point_sampler;
-      s_gfx.handles[i]  = dkMakeTextureHandle(0, deko_sampler_id(links->point_sampler.tm0,
-               links->point_sampler.tm1));
+      s_gfx.samplers[i] = links->common.point_sampler;
+      s_gfx.handles[i]  = dkMakeTextureHandle(0, deko_sampler_id(links->common.point_sampler.tm0,
+               links->common.point_sampler.tm1));
    }
    return true;
 }

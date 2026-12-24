@@ -9,6 +9,7 @@
 
 #include <queues/mpsc_stack.h>
 #include <retro_atomic.h>
+#include <retro_miscellaneous.h>
 #include <rthreads/retro_eventcount.h>
 #include <type_traits>
 
@@ -22,6 +23,7 @@
 
 #include "VideoCommon/AbstractPipeline.h"
 #include "VideoCommon/NativeVertexFormat.h"
+#include "VideoCommon/ShaderDump.h"
 #include "VideoCommon/VertexShaderGen.h"
 #include "VideoCommon/VideoBackendBase.h"
 #include "VideoCommon/VideoConfig.h"
@@ -464,9 +466,9 @@ public:
                                                    error:&err];
       if (err)
       {
-        static int counter;
-        std::string filename = VideoBackendBase::BadShaderFilename("pipeline", counter++);
-        FILE* file = fopen(filename.c_str(), "w");
+        char filename[PATH_MAX_LENGTH];
+        shader_dump_path(filename, sizeof(filename), "pipeline");
+        FILE* file = fopen(filename, "w");
         if (file)
         {
           fprintf(file, "=============== Error ===============\n");
@@ -517,8 +519,9 @@ public:
           fclose(file);
         }
 
-        std::string file_msg =
-            file ? "Details were written to " + filename : "Failed to write detailed info";
+        std::string file_msg = "Failed to write detailed info";
+        if (file)
+          file_msg = std::string("Details were written to ") + filename;
 
         PanicAlert("Failed to compile pipeline for %s and %s: %s\n%s",
                    [[[desc vertexFunction] label] UTF8String],

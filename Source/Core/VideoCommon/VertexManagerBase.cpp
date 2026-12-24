@@ -1131,6 +1131,11 @@ extern "C" void gfx_vertex_manager_set_buffer(struct gfx_vertex_manager* self, u
   index_generator_start(&vm->m_index_generator, indices);
 }
 
+extern "C" bool gfx_vertex_manager_waits(const struct gfx_vertex_manager* self)
+{
+  return reinterpret_cast<const VertexManagerBase*>(self)->TexelUploadWaits();
+}
+
 extern "C" void gfx_vertex_manager_invalidate_constants(void)
 {
   VertexManagerBase::InvalidateConstants();

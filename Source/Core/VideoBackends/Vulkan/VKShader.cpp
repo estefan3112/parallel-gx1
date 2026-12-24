@@ -44,14 +44,14 @@ static void SetObjectName(VkObjectType type, uint64_t handle, std::string_view n
   vkSetDebugUtilsObjectNameEXT(g_vulkan.device, &name_info);
 }
 
-VKShader::VKShader(ShaderStage stage, ShaderBinary spv, VkShaderModule mod, std::string_view name)
+VKShader::VKShader(ShaderStage stage, shader_binary_t spv, VkShaderModule mod, std::string_view name)
     : AbstractShader(stage), m_spv(spv), m_module(mod),
       m_compute_pipeline(VK_NULL_HANDLE), m_uid(NextUid())
 {
   SetObjectName(VK_OBJECT_TYPE_SHADER_MODULE, reinterpret_cast<uint64_t>(m_module), name);
 }
 
-VKShader::VKShader(ShaderBinary spv, VkPipeline compute_pipeline, std::string_view name)
+VKShader::VKShader(shader_binary_t spv, VkPipeline compute_pipeline, std::string_view name)
     : AbstractShader(ShaderStage::Compute), m_spv(spv), m_module(VK_NULL_HANDLE),
       m_compute_pipeline(compute_pipeline), m_uid(NextUid())
 {
@@ -67,12 +67,12 @@ VKShader::~VKShader()
     vkDestroyShaderModule(g_vulkan.device, m_module, nullptr);
   else
     vkDestroyPipeline(g_vulkan.device, m_compute_pipeline, nullptr);
-  ShaderBinaryFree(&m_spv);
+  shader_binary_free(&m_spv);
 }
 
 /* Takes the SPIR-V's block: the shader keeps it for the disk cache, or it is
  * given back now, for this thread's next compile. */
-static VKShader* CreateShaderObject(ShaderStage stage, ShaderBinary spv,
+static VKShader* CreateShaderObject(ShaderStage stage, shader_binary_t spv,
                                                     std::string_view name)
 {
   VkShaderModuleCreateInfo info = {};
@@ -85,12 +85,12 @@ static VKShader* CreateShaderObject(ShaderStage stage, ShaderBinary spv,
   if (res != VK_SUCCESS)
   {
     LOG_VULKAN_ERROR(res, "vkCreateShaderModule failed: ");
-    ShaderBinaryFree(&spv);
+    shader_binary_free(&spv);
     return nullptr;
   }
 
   if (!g_ActiveConfig.bShaderCache)
-    ShaderBinaryFree(&spv);
+    shader_binary_free(&spv);
 
   // If it's a graphics shader, we defer pipeline creation.
   if (stage != ShaderStage::Compute)
@@ -117,7 +117,7 @@ static VKShader* CreateShaderObject(ShaderStage stage, ShaderBinary spv,
   if (res != VK_SUCCESS)
   {
     LOG_VULKAN_ERROR(res, "vkCreateComputePipelines failed: ");
-    ShaderBinaryFree(&spv);
+    shader_binary_free(&spv);
     return nullptr;
   }
 
@@ -127,7 +127,7 @@ static VKShader* CreateShaderObject(ShaderStage stage, ShaderBinary spv,
 VKShader* VKShader::CreateFromSource(ShaderStage stage, ShaderCode* source,
                                                      std::string_view name)
 {
-  ShaderBinary spv;
+  shader_binary_t spv;
   if (!ShaderCompiler::Compile(stage, source, &spv))
     return nullptr;
   return CreateShaderObject(stage, spv, name);
@@ -136,7 +136,7 @@ VKShader* VKShader::CreateFromSource(ShaderStage stage, ShaderCode* source,
 VKShader* VKShader::CreateFromBuild(ShaderStage stage, shader_build_fn fn, const void* arg,
                                      std::string_view name)
 {
-  ShaderBinary spv;
+  shader_binary_t spv;
   if (!ShaderCompiler::CompileBuild(stage, fn, arg, &spv))
     return nullptr;
   return CreateShaderObject(stage, spv, name);
@@ -145,9 +145,9 @@ VKShader* VKShader::CreateFromBuild(ShaderStage stage, shader_build_fn fn, const
 VKShader* VKShader::CreateFromBinary(ShaderStage stage, const void* data,
                                                      size_t length, std::string_view name)
 {
-  ShaderBinary spv;
+  shader_binary_t spv;
   /* SPIR-V is whole words */
-  if ((length % sizeof(u32)) != 0 || !ShaderBinaryCopy(&spv, data, length))
+  if ((length % sizeof(u32)) != 0 || !shader_binary_copy(&spv, data, length))
     return nullptr;
   return CreateShaderObject(stage, spv, name);
 }
