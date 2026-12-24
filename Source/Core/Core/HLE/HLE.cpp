@@ -18,6 +18,7 @@
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/GeckoCode.h"
+#include "Core/HLE/HLEC.h"
 #include "Core/HLE/HLE_Misc.h"
 #include "Core/HLE/HLE_OS.h"
 #include "Core/HW/Memmap.h"
@@ -352,3 +353,8 @@ u32 UnPatch(Core::System& system, std::string_view patch_name)
 }
 
 }  // namespace HLE
+
+void hle_patch(core_system_t* system, uint32_t address, const char* name)
+{
+  HLE::Patch(*system, address, name);
+}

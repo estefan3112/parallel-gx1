@@ -88,11 +88,9 @@ CSIDevice_AMBaseboard::CSIDevice_AMBaseboard(Core::System& system, si_device_kin
 
   m_io_ports.AddIOAdapter(new Triforce::Common_IOAdapter(m_system));
 
-  switch (AMMediaboard::GetGameType())
+  switch (am_mediaboard_game_type())
   {
-    using namespace AMMediaboard;
-
-  case FZeroAX:
+  case AM_GAME_F_ZERO_AX:
   {
     // This board enables DX mode on AX machines.
     // All this does is enable the chair motion.
@@ -104,7 +102,7 @@ CSIDevice_AMBaseboard::CSIDevice_AMBaseboard(Core::System& system, si_device_kin
     m_serial_device_b = new MagCard::C1231BR(&m_mag_card_settings);
     break;
   }
-  case FZeroAXMonster:
+  case AM_GAME_F_ZERO_AX_MONSTER:
   {
     auto* const slot_a = new Triforce::FZeroAXSteeringWheel();
     m_io_ports.AddIOAdapter(new Triforce::FZeroAXCommon_IOAdapter(slot_a));
@@ -112,8 +110,8 @@ CSIDevice_AMBaseboard::CSIDevice_AMBaseboard(Core::System& system, si_device_kin
     m_serial_device_a = slot_a;
     break;
   }
-  case MarioKartGP:
-  case MarioKartGP2:
+  case AM_GAME_MARIO_KART_GP:
+  case AM_GAME_MARIO_KART_GP2:
   {
     m_jvs_io_board = new Triforce::Namco_FCA_JVSIOBoard(&m_io_ports);
     auto* const slot_a = new Triforce::MarioKartGPSteeringWheel();
@@ -122,12 +120,12 @@ CSIDevice_AMBaseboard::CSIDevice_AMBaseboard(Core::System& system, si_device_kin
     m_serial_device_b = new MagCard::C1231LR(&m_mag_card_settings);
     break;
   }
-  case VirtuaStriker3:
+  case AM_GAME_VIRTUA_STRIKER_3:
   {
     m_io_ports.AddIOAdapter(new Triforce::VirtuaStriker3_IOAdapter());
     break;
   }
-  case VirtuaStriker4:
+  case AM_GAME_VIRTUA_STRIKER_4:
   {
     auto* const slot_a = new Triforce::ICCardReader(0);
     auto* const slot_b = new Triforce::ICCardReader(1);
@@ -136,7 +134,7 @@ CSIDevice_AMBaseboard::CSIDevice_AMBaseboard(Core::System& system, si_device_kin
     m_serial_device_b = slot_b;
     break;
   }
-  case VirtuaStriker4_2006:
+  case AM_GAME_VIRTUA_STRIKER_4_2006:
   {
     auto* const slot_a = new Triforce::ICCardReader(0);
     auto* const slot_b = new Triforce::ICCardReader(1);
@@ -146,7 +144,7 @@ CSIDevice_AMBaseboard::CSIDevice_AMBaseboard(Core::System& system, si_device_kin
     m_serial_device_b = slot_b;
     break;
   }
-  case GekitouProYakyuu:
+  case AM_GAME_GEKITOU_PRO_YAKYUU:
   {
     auto* const slot_a = new Triforce::ICCardReader(0);
     auto* const slot_b = new Triforce::ICCardReader(1);
@@ -155,7 +153,7 @@ CSIDevice_AMBaseboard::CSIDevice_AMBaseboard(Core::System& system, si_device_kin
     m_serial_device_b = slot_b;
     break;
   }
-  case KeyOfAvalon:
+  case AM_GAME_KEY_OF_AVALON:
   {
     auto* const deck_reader = new Triforce::DeckReader();
     m_io_ports.AddIOAdapter(new Triforce::KeyOfAvalon_IOAdapter(deck_reader->GetICCardReader()));

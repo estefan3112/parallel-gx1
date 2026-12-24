@@ -165,7 +165,7 @@ static bool LoadBS2(Core::System& system, const char* boot_rom_filename)
     HLE::Patch(system, 0x813048B8, "OSReport");
     HLE::Patch(system, 0x8130095C, "OSReport");  // Apploader
 
-    AMMediaboard::FirmwareMap(true);
+    am_mediaboard_map_firmware(true);
   }
 
   ppc_state.pc = 0x81200150;

@@ -15,6 +15,7 @@
 #include "Common/DFile.h"
 #include "Common/MsgHandler.h"
 
+#include "DiscIO/BlobC.h"
 #include "DiscIO/CISOBlob.h"
 #include "DiscIO/CachedBlob.h"
 #include "DiscIO/CompressedBlob.h"
@@ -410,3 +411,13 @@ BlobReader* CreateBlobReader(const char* filename)
 }
 
 }  // namespace DiscIO
+
+bool disc_blob_read(disc_blob_t* blob, uint64_t offset, uint64_t size, uint8_t* out)
+{
+  return blob->Read(offset, size, out);
+}
+
+void disc_blob_close(disc_blob_t* blob)
+{
+  DiscIO::DestroyBlobReader(blob);
+}

@@ -171,7 +171,7 @@ void Common_IOAdapter::Update()
     // Test button
     if (pad_status.switches & SWITCH_TEST)
     {
-      if (AMMediaboard::GetTestMenu())
+      if (am_mediaboard_has_test_menu())
       {
         *io_ports->GetSystemInputs() |= 0x80u;
       }

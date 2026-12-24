@@ -213,7 +213,7 @@ void dvdi_do_state(dvd_interface_t* dvdi, pointer_wrap_t* p)
 
   if (dvdi->system->IsTriforce())
   {
-    AMMediaboard::DoState(p);
+    am_mediaboard_do_state(p);
     pointer_wrap_do_marker(p, "AMMediaboard");
   }
 }
@@ -381,7 +381,7 @@ void dvdi_init(dvd_interface_t* dvdi)
 
   if (dvdi->system->IsTriforce())
   {
-    AMMediaboard::Init();
+    am_mediaboard_init(dvdi->system);
 
     // The Triforce IPL expects the cover to be closed
     dvdi->DICVR.Hex = 0;
@@ -441,7 +441,7 @@ void dvdi_shutdown(dvd_interface_t* dvdi)
 
   if (dvdi->system->IsTriforce())
   {
-    AMMediaboard::Shutdown();
+    am_mediaboard_shutdown();
   }
 }
 
@@ -879,7 +879,7 @@ void dvdi_execute_command(dvd_interface_t* dvdi, dvd_reply_t reply_type)
 
   if (dvdi->system->IsTriforce())
   {
-    if (!AMMediaboard::ExecuteCommand(dvdi->DICMDBUF, &dvdi->DIIMMBUF, dvdi->DIMAR, dvdi->DILENGTH))
+    if (am_mediaboard_execute(dvdi->DICMDBUF, &dvdi->DIIMMBUF, dvdi->DIMAR, dvdi->DILENGTH))
     {
       // Transfer is done
       dvdi->DICR.TSTART = 0;

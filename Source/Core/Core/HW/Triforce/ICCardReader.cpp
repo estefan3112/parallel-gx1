@@ -85,9 +85,9 @@ void SanitizeSerialNumber(u8* data)
   data[0] = 0x95;
   data[1] = 0x71;
 
-  switch (AMMediaboard::GetGameType())
+  switch (am_mediaboard_game_type())
   {
-  case AMMediaboard::KeyOfAvalon:
+  case AM_GAME_KEY_OF_AVALON:
   {
     data[2] = 0x26;
     data[3] = 0x40;
@@ -99,14 +99,14 @@ void SanitizeSerialNumber(u8* data)
 
     break;
   }
-  case AMMediaboard::VirtuaStriker4:
-  case AMMediaboard::VirtuaStriker4_2006:
+  case AM_GAME_VIRTUA_STRIKER_4:
+  case AM_GAME_VIRTUA_STRIKER_4_2006:
   {
     data[2] = 0x44;
     data[3] = 0x00;
     break;
   }
-  case AMMediaboard::GekitouProYakyuu:
+  case AM_GAME_GEKITOU_PRO_YAKYUU:
   {
     data[2] = 0x76;
     data[3] = 0x50;

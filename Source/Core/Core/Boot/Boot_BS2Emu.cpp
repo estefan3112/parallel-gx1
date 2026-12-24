@@ -34,6 +34,7 @@
 #include "Core/WiiNand.h"
 #include "Core/WiiWad.h"
 
+#include "DiscIO/CachedBlob.h"
 #include "DiscIO/Enums.h"
 #include "DiscIO/VolumeDisc.h"
 
@@ -247,12 +248,14 @@ static bool RunApploader(Core::System& system, bool is_wii, const DiscIO::Volume
   {
     auto& memory = system.GetMemory();
 
-    AMMediaboard::InitDIMM(volume);
+    // The game goes into the RAM, like on the actual Triforce.
+    am_mediaboard_insert_dimm(
+        DiscIO::CreateCachedBlobReader(volume.GetBlobReader().CopyReader()));
 
     // Triforce disc register obfuscation
-    AMMediaboard::InitKeys(mem_read_u32(&memory, 0), mem_read_u32(&memory, 4),
+    am_mediaboard_set_keys(mem_read_u32(&memory, 0), mem_read_u32(&memory, 4),
                            mem_read_u32(&memory, 8));
-    AMMediaboard::FirmwareMap(false);
+    am_mediaboard_map_firmware(false);
   }
 
   return true;

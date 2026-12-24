@@ -742,7 +742,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/Zelda.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPLLE/DSPHost.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDInterface.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/DVD/AMMediaboard.cpp \
+	$(CORE_DIR)/Source/Core/Core/HW/DVD/AMMediaboard.c \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDMath.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDThread.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/FileMonitor.cpp \

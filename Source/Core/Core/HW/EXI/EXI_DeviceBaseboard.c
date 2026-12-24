@@ -17,7 +17,7 @@
 #include "Common/RFile.h"
 #include "Common/Swap.h"
 #include "Core/ConfigManager.h"
-#include "Core/HW/DVD/AMMediaboardC.h"
+#include "Core/HW/DVD/AMMediaboard.h"
 #include "Core/HW/EXI/EXI.h"
 #include "Core/HW/MemmapC.h"
 
@@ -99,6 +99,7 @@ exi_device_t *exi_baseboard_new(void)
    const size_t path_size    = PATH_MAX_LENGTH;
    char *const path          = (char*)malloc(path_size);
    char game_id[CORE_GAME_ID_SIZE];
+   am_game_type_t game_type;
 
    if (!bb || !path)
       abort();
@@ -120,7 +121,9 @@ exi_device_t *exi_baseboard_new(void)
    }
    free(path);
 
-   if (am_mediaboard_game_wants_newer_firmware())
+   /* These want a higher version of the firmware than the backup memory starts with */
+   game_type = am_mediaboard_game_type();
+   if (game_type == AM_GAME_VIRTUA_STRIKER_4 || game_type == AM_GAME_GEKITOU_PRO_YAKYUU)
       baseboard_update_firmware(bb->backup);
    return &bb->base;
 }
