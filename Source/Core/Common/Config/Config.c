@@ -44,7 +44,7 @@ static retro_atomic_size_t s_next_callback_id;
 static retro_atomic_int_t s_callback_guards;
 
 /* 0 is what a setting never read has kept */
-retro_atomic_64_t common_config_version = {1};
+retro_atomic_64_t common_config_version = 1;
 
 /* The search order, from the layer that wins */
 static const int s_search_order[CONFIG_LAYER_COUNT] = {
