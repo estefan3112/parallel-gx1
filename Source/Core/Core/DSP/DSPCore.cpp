@@ -199,7 +199,7 @@ void SDSP::SetExternalInterrupt(bool val)
 
 void SDSP::CheckExternalInterrupt()
 {
-  if (!IsSRFlagSet(SR_EXT_INT_ENABLE))
+  if ((control_reg & CR_EXTERNAL_INT) == 0 || !IsSRFlagSet(SR_EXT_INT_ENABLE))
     return;
 
   // Signal the SPU about new mail
@@ -447,6 +447,13 @@ void DSPCore::Shutdown()
 // Delegate to JIT or interpreter as appropriate.
 int DSPCore::RunCycles(int cycles)
 {
+  // One raised while the DSP had it masked waits until the DSP takes it.
+  if ((m_dsp.control_reg & (CR_EXTERNAL_INT | CR_HALT)) == CR_EXTERNAL_INT)
+  {
+    m_dsp.CheckExternalInterrupt();
+    m_dsp.CheckExceptions();
+  }
+
 #if defined(_M_X86_64)
   if (m_dsp_jit)
     return m_dsp_jit->RunCycles(static_cast<u16>(cycles));
