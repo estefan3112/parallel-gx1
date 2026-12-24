@@ -565,7 +565,13 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/VR.c \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/AMMediaboard.c \
 	$(CORE_DIR)/Source/Core/Core/HW/MagCard/MagneticCardReader.c \
+	$(CORE_DIR)/Source/Core/Core/HW/SI/SI.c \
+	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_Device.c \
 	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_DeviceAMBaseboard.c \
+	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_DeviceGBA.c \
+	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_DeviceGBAEmu.c \
+	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_DeviceGCController.c \
+	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_DeviceKeyboard.c \
 	$(CORE_DIR)/Source/Core/Core/HW/Triforce/DeckReader.c \
 	$(CORE_DIR)/Source/Core/Core/HW/Triforce/FZeroAX.c \
 	$(CORE_DIR)/Source/Core/Core/HW/Triforce/ICCardReader.c \
@@ -800,15 +806,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/HW.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/Memmap.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/ProcessorInterface.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_Device.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_DeviceDanceMat.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_DeviceGBA.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_DeviceGCAdapter.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_DeviceGCController.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_DeviceGCSteeringWheel.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_DeviceKeyboard.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_DeviceNull.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/SI/SI.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/SystemTimers.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/VideoInterface.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WII_IPC.cpp \
@@ -853,7 +850,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/State.cpp \
 	$(CORE_DIR)/Source/Core/Core/System.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/GBACore.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_DeviceGBAEmu.cpp \
 	$(CORE_DIR)/Source/Core/UICommon/UICommon.cpp
 ifneq (,$(filter 1,$(OS_UNIX) $(OS_APPLE)))
    DOLPHIN_SOURCES_C += \

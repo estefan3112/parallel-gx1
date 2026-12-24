@@ -581,6 +581,11 @@ processor_interface_t* core_system_processor_interface(core_system_t* system)
   return &system->GetProcessorInterface();
 }
 
+serial_interface_t* core_system_serial_interface(core_system_t* system)
+{
+  return &system->GetSerialInterface();
+}
+
 wii_ipc_t* core_system_wii_ipc(core_system_t* system)
 {
   return &system->GetWiiIPC();

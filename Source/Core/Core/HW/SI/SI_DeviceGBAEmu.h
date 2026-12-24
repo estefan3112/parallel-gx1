@@ -1,49 +1,26 @@
-// Copyright 2021 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2021 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_SI_SI_DEVICE_GBA_EMU_H
+#define CORE_HW_SI_SI_DEVICE_GBA_EMU_H
 
-#ifdef HAS_LIBMGBA
+/* The GameBoy Advance "Link Cable", to a GBA that is emulated here */
 
-#include "Common/CommonTypes.h"
+#include <retro_common_api.h>
+
 #include "Core/HW/SI/SI_Device.h"
 
-namespace HW::GBA
-{
-class Core;
-}  // namespace HW::GBA
+RETRO_BEGIN_DECLS
 
+si_device_t *si_gba_emulated_new(const si_device_t *base);
+void si_gba_emulated_deinit(si_device_t *device);
+int si_gba_emulated_run_buffer(si_device_t *device, u8 *buffer);
+int si_gba_emulated_transfer_interval(si_device_t *device);
+/* Its keys are read; it has no input for the port */
+void si_gba_emulated_poll(si_device_t *device);
+void si_gba_emulated_do_state(si_device_t *device, struct pointer_wrap *p);
+void si_gba_emulated_on_event(si_device_t *device, u64 userdata);
 
-namespace SerialInterface
-{
-class CSIDevice_GBAEmu final : public ISIDevice
-{
-public:
-  CSIDevice_GBAEmu(Core::System& system, si_device_kind_t device, int device_number);
-  ~CSIDevice_GBAEmu();
+RETRO_END_DECLS
 
-  int RunBuffer(u8* buffer, int request_length);
-  int TransferInterval();
-  DataResponse GetData(u32& hi, u32& low);
-  void SendCommand(u32 command, u8 poll);
-  void DoState(struct pointer_wrap* p);
-  void OnEvent(u64 userdata, s64 cycles_late);
-
-private:
-  enum class NextAction
-  {
-    SendCommand,
-    WaitTransferTime,
-    ReceiveResponse
-  };
-
-  NextAction m_next_action = NextAction::SendCommand;
-  EBufferCommands m_last_cmd{};
-  u64 m_timestamp_sent = 0;
-  u16 m_keys = 0;
-
-  // made with the device and deleted with it
-  HW::GBA::Core* m_core = nullptr;
-};
-}  // namespace SerialInterface
-#endif  // HAS_LIBMGBA
+#endif

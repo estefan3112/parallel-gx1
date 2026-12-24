@@ -1,63 +1,25 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_SI_SI_DEVICE_GBA_H
+#define CORE_HW_SI_SI_DEVICE_GBA_H
 
-#include <memory>
+/* The GameBoy Advance "Link Cable", to a GBA emulator that connects over TCP */
 
-#include "Common/CommonTypes.h"
+#include <retro_common_api.h>
+
 #include "Core/HW/SI/SI_Device.h"
 
-// GameBoy Advance "Link Cable"
+RETRO_BEGIN_DECLS
 
-namespace SerialInterface
-{
-void GBAConnectionWaiter_Shutdown();
+si_device_t *si_gba_new(const si_device_t *base);
+void si_gba_deinit(si_device_t *device);
+int si_gba_run_buffer(si_device_t *device, u8 *buffer);
+int si_gba_transfer_interval(si_device_t *device);
 
-class GBASockServer
-{
-public:
-  GBASockServer();
-  ~GBASockServer();
+/* No emulator can connect any more, until there is another device. The devices are gone. */
+void si_gba_shutdown_connections(void);
 
-  bool Connect();
-  bool IsConnected();
-  void ClockSync(Core::System& system);
-  void Send(const u8* si_buffer);
-  int Receive(u8* si_buffer, u8 bytes);
-  void Flush();
+RETRO_END_DECLS
 
-private:
-  void Disconnect();
-
-  int m_client = -1;
-  int m_clock_sync = -1;
-
-  u64 m_last_time_slice = 0;
-  bool m_booted = false;
-};
-
-class CSIDevice_GBA final : public ISIDevice
-{
-public:
-  CSIDevice_GBA(Core::System& system, si_device_kind_t device, int device_number);
-
-  int RunBuffer(u8* buffer, int request_length);
-  int TransferInterval();
-  DataResponse GetData(u32& hi, u32& low);
-  void SendCommand(u32 command, u8 poll);
-
-private:
-  enum class NextAction
-  {
-    SendCommand,
-    WaitTransferTime,
-    ReceiveResponse
-  };
-
-  GBASockServer m_sock_server;
-  NextAction m_next_action = NextAction::SendCommand;
-  EBufferCommands m_last_cmd = EBufferCommands::CMD_STATUS;
-  u64 m_timestamp_sent = 0;
-};
-}  // namespace SerialInterface
+#endif

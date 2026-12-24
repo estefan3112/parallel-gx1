@@ -1,36 +1,28 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_SI_SI_H
+#define CORE_HW_SI_SI_H
 
-/* The serial interface: the four controller ports, their polling and the communication buffer.
- * The devices on the ports stay C++ (SI_Device.h); the interface is a plain struct and
- * functions on it, as everything here is to be. */
+/* The serial interface: the four controller ports, their polling and the communication buffer */
+
+#include <boolean.h>
+#include <retro_common_api.h>
+#include <retro_inline.h>
 
 #include "Common/CommonTypes.h"
 #include "Core/HW/SI/SI_Types.h"
+#include "Core/SystemC.h"
 
+RETRO_BEGIN_DECLS
+
+struct ct_event_type;
+struct mmio_mapping;
 struct pointer_wrap;
-
-namespace Core
-{
-class System;
-}
-typedef struct ct_event_type ct_event_type_t;
-typedef struct mmio_mapping mmio_mapping_t;
+struct si_device;
 
 #define SI_MAX_CHANNELS 4
 #define SI_BUFFER_SIZE 128
-
-namespace SerialInterface
-{
-class ISIDevice;
-
-enum
-{
-  MAX_SI_CHANNELS = SI_MAX_CHANNELS
-};
-}  // namespace SerialInterface
 
 /* A channel's input register, high word */
 #define SI_IN_HI_ERRLATCH (1u << 30) /* 0: no error  1: error latched, check the status */
@@ -63,51 +55,54 @@ enum
 
 typedef struct si_channel
 {
-  u32 out;
-  u32 in_hi; /* SI_IN_HI_* */
-  u32 in_lo;
-  SerialInterface::ISIDevice* device; /* owned */
-
-  bool has_recent_device_unplug;
+   u32 out;
+   u32 in_hi; /* SI_IN_HI_* */
+   u32 in_lo;
+   struct si_device *device; /* owned */
+   bool has_recent_device_unplug;
 } si_channel_t;
 
 typedef struct serial_interface
 {
-  Core::System* system;
+   core_system_t *system;
 
-  ct_event_type_t* event_type_change_device;
-  ct_event_type_t* event_type_transfer_pending;
-  ct_event_type_t* event_types_device[SI_MAX_CHANNELS];
+   struct ct_event_type *event_type_change_device;
+   struct ct_event_type *event_type_transfer_pending;
+   struct ct_event_type *event_types_device[SI_MAX_CHANNELS];
 
-  si_channel_t channel[SI_MAX_CHANNELS];
-  u32 poll;            /* SI_POLL_* */
-  u32 com_csr;         /* SI_CSR_* */
-  u32 status_reg;      /* SI_SR_* */
-  u32 exi_clock_count; /* bit 0: the CPU cannot set the EXI clock to 32MHz */
-  u8 si_buffer[SI_BUFFER_SIZE];
+   si_channel_t channel[SI_MAX_CHANNELS];
+   u32 poll;            /* SI_POLL_* */
+   u32 com_csr;         /* SI_CSR_* */
+   u32 status_reg;      /* SI_SR_* */
+   u32 exi_clock_count; /* bit 0: the CPU cannot set the EXI clock to 32MHz */
+   u8 si_buffer[SI_BUFFER_SIZE];
 } serial_interface_t;
 
 /* Made with the system; gone with it, the devices too */
-void si_construct(serial_interface_t* si, Core::System* system);
-void si_destroy(serial_interface_t* si);
+void si_construct(serial_interface_t *si, core_system_t *system);
+void si_destroy(serial_interface_t *si);
 
-void si_init(serial_interface_t* si);
-void si_shutdown(serial_interface_t* si);
-void si_do_state(serial_interface_t* si, struct pointer_wrap* p);
-void si_register_mmio(serial_interface_t* si, mmio_mapping_t* mmio, u32 base);
+void si_init(serial_interface_t *si);
+void si_shutdown(serial_interface_t *si);
+void si_do_state(serial_interface_t *si, struct pointer_wrap *p);
+void si_register_mmio(serial_interface_t *si, struct mmio_mapping *mmio, u32 base);
 
 /* A device's own event */
-void si_schedule_event(serial_interface_t* si, int device_number, s64 cycles_into_future,
-                       u64 userdata);
-void si_remove_event(serial_interface_t* si, int device_number);
+void si_schedule_event(serial_interface_t *si, int device_number, s64 cycles_into_future,
+      u64 userdata);
+void si_remove_event(serial_interface_t *si, int device_number);
 
 /* VideoInterface's poll: the devices changed as configured, and their input taken */
-void si_update_devices(serial_interface_t* si);
+void si_update_devices(serial_interface_t *si);
 
 /* The lines between polls */
-static inline u32 si_poll_x_lines(const serial_interface_t* si)
+static INLINE u32 si_poll_x_lines(const serial_interface_t *si)
 {
-  return (si->poll >> SI_POLL_X_SHIFT) & 0x3FF;
+   return (si->poll >> SI_POLL_X_SHIFT) & 0x3ff;
 }
 
-si_device_kind_t si_device_type(const serial_interface_t* si, int channel);
+si_device_kind_t si_device_type(const serial_interface_t *si, int channel);
+
+RETRO_END_DECLS
+
+#endif

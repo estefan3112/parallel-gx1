@@ -27,6 +27,7 @@
 #include "Common/MsgHandler.h"
 #include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
+#include "Core/HW/GBACoreC.h"
 #include "Core/HW/GBAVFile.h"
 
 #include "Core/Config/MainSettings.h"
@@ -574,7 +575,7 @@ void Core::SyncJoybus(u64 gc_ticks, u16 keys)
   });
 }
 
-void Core::SendJoybusCommand(u64 gc_ticks, int transfer_time, u8* buffer, u16 keys)
+void Core::SendJoybusCommand(u64 gc_ticks, int transfer_time, const u8* buffer, u16 keys)
 {
   if (!IsStarted())
     return;
@@ -797,4 +798,42 @@ std::string Core::GetSavePath(std::string_view rom_path, int device_number)
   return save_path;
 }
 }  // namespace HW::GBA
+
+gba_core_t* gba_core_new(core_system_t* system, int device_number, u64 ticks)
+{
+  auto* const core = new HW::GBA::Core(*system, device_number);
+  core->Start(ticks);
+  return core;
+}
+
+void gba_core_free(gba_core_t* core)
+{
+  delete core;
+}
+
+void gba_core_reset(gba_core_t* core)
+{
+  core->Reset();
+}
+
+void gba_core_do_state(gba_core_t* core, pointer_wrap_t* p)
+{
+  core->DoState(p);
+}
+
+void gba_core_sync(gba_core_t* core, u64 ticks, u16 keys)
+{
+  core->SyncJoybus(ticks, keys);
+}
+
+void gba_core_send_command(gba_core_t* core, u64 ticks, int transfer_time, const u8* buffer,
+                           u16 keys)
+{
+  core->SendJoybusCommand(ticks, transfer_time, buffer, keys);
+}
+
+int gba_core_get_response(gba_core_t* core, u8* buffer)
+{
+  return core->GetJoybusResponse(buffer);
+}
 #endif  // HAS_LIBMGBA

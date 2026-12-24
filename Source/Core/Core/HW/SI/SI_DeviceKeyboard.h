@@ -1,39 +1,23 @@
-// Copyright 2015 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2015 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_SI_SI_DEVICE_KEYBOARD_H
+#define CORE_HW_SI_SI_DEVICE_KEYBOARD_H
+
+/* The GameCube's keyboard */
+
+#include <retro_common_api.h>
 
 #include "Core/HW/SI/SI_Device.h"
 
-struct pointer_wrap;
-struct KeyboardStatus;
+RETRO_BEGIN_DECLS
 
-namespace SerialInterface
-{
-class CSIDevice_Keyboard final : public ISIDevice
-{
-public:
-  // Constructor
-  CSIDevice_Keyboard(Core::System& system, si_device_kind_t device, int device_number);
+si_device_t *si_keyboard_new(const si_device_t *base);
+int si_keyboard_run_buffer(si_device_t *device, u8 *buffer);
+si_data_response_t si_keyboard_get_data(si_device_t *device, u32 *hi, u32 *lo);
+void si_keyboard_send_command(si_device_t *device, u32 command);
+void si_keyboard_do_state(si_device_t *device, struct pointer_wrap *p);
 
-  // Run the SI Buffer
-  int RunBuffer(u8* buffer, int request_length);
+RETRO_END_DECLS
 
-  DataResponse GetData(u32& hi, u32& low);
-
-  KeyboardStatus GetKeyboardStatus() const;
-
-  // Send a command directly
-  void SendCommand(u32 command, u8 poll);
-
-  // Savestate support
-  void DoState(struct pointer_wrap* p);
-
-private:
-  // Writes the three held key codes, zero for none.
-  void MapKeys(const KeyboardStatus& key_status, u8* key) const;
-
-  // Internal counter synchronizing GC and keyboard
-  u8 m_counter = 0;
-};
-}  // namespace SerialInterface
+#endif

@@ -11,6 +11,7 @@
 #include "Common/StringUtil.h"
 #include "Core/HW/DVD/AMMediaboard.h"
 #include "Core/HW/MagCard/MagneticCardReader.h"
+#include "Core/HW/SI/SI.h"
 #include "Core/HW/Triforce/DeckReader.h"
 #include "Core/HW/Triforce/FZeroAX.h"
 #include "Core/HW/Triforce/ICCardReader.h"
@@ -20,16 +21,9 @@
 #include "Core/HW/Triforce/SerialDevice.h"
 #include "Core/HW/Triforce/Touchscreen.h"
 
-/* The serial interface's buffer (SI_BUFFER_SIZE) */
-#define BB_BUFFER_SIZE 128u
-
-/* The serial interface's commands */
-#define BB_SI_STATUS 0x00
-#define BB_SI_BASEBOARD 0x70
-
 /* A response is a status, the size of the rest, that, and a checksum at the end of the buffer */
 #define BB_RESPONSE_HEADER_SIZE 2u
-#define BB_RESPONSE_END (BB_BUFFER_SIZE - 1u)
+#define BB_RESPONSE_END (SI_BUFFER_SIZE - 1u)
 
 /* A request's commands, each answered with its number and the size of what follows */
 enum
@@ -57,17 +51,19 @@ enum
  * TODO: Verify how the hardware actually works. */
 #define BB_SERIAL_MAX_READ_SIZE 0x1fu
 
-struct am_baseboard
+typedef struct am_baseboard
 {
+   si_device_t base; /* first */
+
    /* Reply has to be delayed due a bug in the parser */
-   u8 responses[2][BB_BUFFER_SIZE];
+   u8 responses[2][SI_BUFFER_SIZE];
    u8 response_index;
 
    tri_ports_t ports;
    jvs_io_board_t *jvs_io_board; /* owned, as the next two */
    tri_serial_t *serial_a;       /* NULL where the game has none, as the next */
    tri_serial_t *serial_b;
-};
+} am_baseboard_t;
 
 /* What is left of a request, and the response so far */
 typedef struct bb_exchange
@@ -295,7 +291,7 @@ static int run_request(am_baseboard_t *board, u8 *buffer, int request_length)
    out[BB_RESPONSE_END] = (u8)~sum;
    if (TRI_HAS_DEBUG)
    {
-      const common_log_text_t text = common_hex_dump(out, BB_BUFFER_SIZE);
+      const common_log_text_t text = common_hex_dump(out, SI_BUFFER_SIZE);
       common_log(TRI_LOG_AMBB(COMMON_LOG_LDEBUG), "Command response: %s", text.str);
    }
 
@@ -303,41 +299,44 @@ static int run_request(am_baseboard_t *board, u8 *buffer, int request_length)
    board->response_index ^= 1;
    if (board->responses[board->response_index][0] == 0x00)
       return 0;
-   memcpy(buffer, board->responses[board->response_index], BB_BUFFER_SIZE);
-   return (int)BB_BUFFER_SIZE;
+   memcpy(buffer, board->responses[board->response_index], SI_BUFFER_SIZE);
+   return SI_BUFFER_SIZE;
 }
 
-int am_baseboard_run_buffer(am_baseboard_t *board, u8 *buffer, int request_length,
-      u32 baseboards)
+int am_baseboard_run_buffer(si_device_t *device, u8 *buffer, int request_length)
 {
+   am_baseboard_t *const board        = (am_baseboard_t*)device;
+   const serial_interface_t *const si = core_system_serial_interface(device->system);
+   u32 baseboards                     = 0;
+   int i;
+
+   for (i = 0; i < SI_MAX_CHANNELS; i++)
+      if (si_device_type(si, i) == SIDEVICE_AM_BASEBOARD)
+         baseboards |= 1u << i;
    tri_ports_update(&board->ports, baseboards);
    switch (buffer[0])
    {
-      case BB_SI_STATUS:
-         /* The device's ID, with the dip switches */
-         buffer[0] = 0x10;
-         buffer[1] = 0x11;
-         buffer[2] = 0x09;
-         return 3;
-      case BB_SI_BASEBOARD:
+      case SI_COMMAND_STATUS:
+         return si_respond_id(buffer, SI_ID_AM_BASEBOARD | 0x100);
+      case SI_COMMAND_AM_BASEBOARD:
          return run_request(board, buffer, request_length);
       default:
-         common_log(COMMON_LOG_LERROR, COMMON_LOG_SERIALINTERFACE, __FILE__, __LINE__,
-               "Unknown SI command (0x%08x)", (unsigned)buffer[0]);
-         common_msg_alert(false, COMMON_MSG_WARNING, COMMON_LOG_MASTER_LOG, __FILE__, __LINE__,
-               "SI: Unknown command");
+         common_log(SI_LOG(COMMON_LOG_LERROR), "Unknown SI command (0x%08x)",
+               (unsigned)buffer[0]);
+         common_msg_alert(SI_ALERT, "SI: Unknown command");
          return -1;
    }
 }
 
-am_baseboard_t *am_baseboard_new(void)
+si_device_t *am_baseboard_new(const si_device_t *base)
 {
    am_baseboard_t *const board = (am_baseboard_t*)calloc(1, sizeof(*board));
    tri_ports_t *ports;
    jvs_io_model_t model = JVS_IO_SEGA_837_13551; /* where the game's own is not known */
    if (!board)
       abort();
-   ports = &board->ports;
+   board->base = *base;
+   ports       = &board->ports;
    tri_ports_init(ports, am_mediaboard_game_type());
 
    switch (ports->game)
@@ -379,21 +378,20 @@ am_baseboard_t *am_baseboard_new(void)
          break;
    }
    board->jvs_io_board = jvs_io_board_new(model, ports);
-   return board;
+   return &board->base;
 }
 
-void am_baseboard_free(am_baseboard_t *board)
+void am_baseboard_deinit(si_device_t *device)
 {
-   if (!board)
-      return;
+   am_baseboard_t *const board = (am_baseboard_t*)device;
    tri_serial_free(board->serial_b);
    tri_serial_free(board->serial_a);
    tri_serial_free(&board->jvs_io_board->base);
-   free(board);
 }
 
-void am_baseboard_do_state(am_baseboard_t *board, struct pointer_wrap *p)
+void am_baseboard_do_state(si_device_t *device, struct pointer_wrap *p)
 {
+   am_baseboard_t *const board = (am_baseboard_t*)device;
    POINTER_WRAP_DO(p, board->responses);
    POINTER_WRAP_DO(p, board->response_index);
    board->response_index &= 1;

@@ -75,7 +75,7 @@ public:
   bool IsStarted() const;
 
   void SyncJoybus(u64 gc_ticks, u16 keys);
-  void SendJoybusCommand(u64 gc_ticks, int transfer_time, u8* buffer, u16 keys);
+  void SendJoybusCommand(u64 gc_ticks, int transfer_time, const u8* buffer, u16 keys);
   int GetJoybusResponse(u8* data_out);
 
   // Wait for requested GBA emulation to complete.

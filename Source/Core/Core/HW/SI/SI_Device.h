@@ -1,169 +1,120 @@
-// Copyright 2009 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2009 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_SI_SI_DEVICE_H
+#define CORE_HW_SI_SI_DEVICE_H
 
-#include <memory>
+/* What is on a port of the serial interface. Each device starts with this, and its calls branch on
+ * the class it has. */
+
+#include <boolean.h>
+#include <retro_common_api.h>
+
 #include "Common/CommonTypes.h"
+#include "Common/Logging/LogC.h"
 #include "Core/HW/SI/SI_Types.h"
+#include "Core/SystemC.h"
+
+RETRO_BEGIN_DECLS
 
 struct pointer_wrap;
-namespace Core
+struct system_timers;
+
+#define SI_LOG(level) level, COMMON_LOG_SERIALINTERFACE, __FILE__, __LINE__
+#define SI_ALERT false, COMMON_MSG_WARNING, COMMON_LOG_MASTER_LOG, __FILE__, __LINE__
+
+/* The IDs devices answer with. The ones of the N64, its microphone 0x00010000, keyboard 0x00020000,
+ * mouse 0x02000000 and controller 0x05000000, and the GBA's, 0x00040000, are not given here. */
+/* Nothing is attached. An unknown device is 0x40, a busy one 0x80. */
+#define SI_ID_NONE 0x00000008u
+#define SI_ID_GC_CONTROLLER 0x09000000u
+#define SI_ID_GC_KEYBOARD 0x08200000u
+/* (shuffle2)I think the "chainsaw" is the same (Or else it's just standard) */
+#define SI_ID_GC_STEERING 0x08000000u
+#define SI_ID_DANCEMAT 0x09000300u
+#define SI_ID_AM_BASEBOARD 0x10110800u /* gets ORd with dipswitch state */
+
+/* The commands in the buffer */
+enum
 {
-class System;
-}
-typedef struct system_timers system_timers_t;
-
-namespace SerialInterface
-{
-// Devices can reply with these
-constexpr u32 SI_ERROR_NO_RESPONSE = 0x0008;  // Nothing is attached
-constexpr u32 SI_ERROR_UNKNOWN = 0x0040;      // Unknown device is attached
-constexpr u32 SI_ERROR_BUSY = 0x0080;         // Still detecting
-
-// Device types
-constexpr u32 SI_TYPE_MASK = 0x18000000;  // ???
-constexpr u32 SI_TYPE_GC = 0x08000000;
-
-// GC Controller types
-constexpr u32 SI_GC_NOMOTOR = 0x20000000;  // No rumble motor
-constexpr u32 SI_GC_STANDARD = 0x01000000;
-
-// SI Device IDs for emulator use
-enum TSIDevices : u32
-{
-  SI_NONE = SI_ERROR_NO_RESPONSE,
-  SI_N64_MIC = 0x00010000,
-  SI_N64_KEYBOARD = 0x00020000,
-  SI_N64_MOUSE = 0x02000000,
-  SI_N64_CONTROLLER = 0x05000000,
-  SI_GBA = 0x00040000,
-  SI_GC_CONTROLLER = (SI_TYPE_GC | SI_GC_STANDARD),
-  SI_GC_KEYBOARD = (SI_TYPE_GC | 0x00200000),
-  SI_GC_STEERING =
-      SI_TYPE_GC,  // (shuffle2)I think the "chainsaw" is the same (Or else it's just standard)
-  SI_DANCEMAT = (SI_TYPE_GC | SI_GC_STANDARD | 0x00000300),
-  SI_AM_BASEBOARD = 0x10110800  // gets ORd with dipswitch state
+   SI_COMMAND_STATUS       = 0x00,
+   SI_COMMAND_READ_GBA     = 0x14,
+   SI_COMMAND_WRITE_GBA    = 0x15,
+   SI_COMMAND_SET_GAME_ID  = 0x1d,
+   SI_COMMAND_DIRECT       = 0x40,
+   SI_COMMAND_ORIGIN       = 0x41,
+   SI_COMMAND_RECALIBRATE  = 0x42,
+   SI_COMMAND_DIRECT_KB    = 0x54,
+   SI_COMMAND_AM_BASEBOARD = 0x70,
+   SI_COMMAND_RESET        = 0xff
 };
 
-// Commands
-enum class EBufferCommands : u8
+/* The direct ones, in a word: 0, the command, and two parameters, the first of them the lowest
+ * byte */
+enum
 {
-  CMD_STATUS = 0x00,
-  CMD_READ_GBA = 0x14,
-  CMD_WRITE_GBA = 0x15,
-  CMD_SET_GAME_ID = 0x1d,
-  CMD_DIRECT = 0x40,
-  CMD_ORIGIN = 0x41,
-  CMD_RECALIBRATE = 0x42,
-  CMD_DIRECT_KB = 0x54,
-  CMD_AM_BASEBOARD = 0x70,
-  CMD_RESET = 0xFF
+   SI_DIRECT_FORCE = 0x30,
+   SI_DIRECT_WRITE = 0x40,
+   SI_DIRECT_POLL  = 0x54
 };
+#define SI_DIRECT_COMMAND(word) (((word) >> 16) & 0xffu)
+#define SI_DIRECT_PARAMETER_1(word) ((word) & 0xffu)
+#define SI_DIRECT_PARAMETER_2(word) (((word) >> 8) & 0xffu)
 
-enum class EDirectCommands : u8
+typedef enum si_data_response
 {
-  CMD_FORCE = 0x30,
-  CMD_WRITE = 0x40,
-  CMD_POLL = 0x54
-};
+   SI_DATA_NONE,
+   SI_DATA_SUCCESS,
+   SI_DATA_NO_RESPONSE
+} si_data_response_t;
 
-union UCommand
+/* Some of the types on a port are of one class, and the ones there are none of are nothing */
+typedef enum si_device_class
 {
-  u32 hex = 0;
-  struct
-  {
-    u32 parameter1 : 8;
-    u32 parameter2 : 8;
-    u32 command : 8;
-    u32 : 8;
-  };
-  UCommand() = default;
-  UCommand(u32 value) : hex{value} {}
-};
+   SI_CLASS_NULL,
+   SI_CLASS_GC_CONTROLLER,
+   SI_CLASS_KEYBOARD,
+   SI_CLASS_GBA,
+   SI_CLASS_GBA_EMULATED,
+   SI_CLASS_AM_BASEBOARD
+} si_device_class_t;
 
-// For configuration use, since some devices can have the same SI Device ID
-
-enum class DataResponse
+typedef struct si_device
 {
-  NoData,
-  Success,
-  ErrorNoResponse,
-};
+   core_system_t *system;
+   si_device_class_t device_class;
+   si_device_kind_t type;
+   int number; /* the port */
+} si_device_t;
 
-// The class a device is, which its calls branch on
-enum class SIDeviceClass : u8
-{
-  Null,
-  GCController,
-  TaruKonga,
-  GCAdapter,
-  DanceMat,
-  GCSteeringWheel,
-  GBA,
-  GBAEmu,
-  Keyboard,
-  AMBaseboard,
-};
+si_device_t *si_device_new(core_system_t *system, si_device_kind_t type, int number);
+/* NULL is let be */
+void si_device_free(si_device_t *device);
+void si_device_do_state(si_device_t *device, struct pointer_wrap *p);
 
-class ISIDevice
-{
-public:
-  ISIDevice(const ISIDevice&) = delete;
-  ISIDevice& operator=(const ISIDevice&) = delete;
+/* The request in buffer, which is of SI_BUFFER_SIZE, is answered there: the size of the response, 0
+ * where it is not ready, to be asked for again after that interval, or -1 for none */
+int si_device_run_buffer(si_device_t *device, u8 *buffer, int request_length);
+int si_device_transfer_interval(si_device_t *device);
 
-  int GetDeviceNumber() const;
-  si_device_kind_t GetDeviceType() const;
+/* The input, where it is a success */
+si_data_response_t si_device_get_data(si_device_t *device, u32 *hi, u32 *lo);
 
-  // These branch to the device this is.
+/* Send a command directly (no detour per buffer). is_poll is whether the port is polled. */
+void si_device_send_command(si_device_t *device, u32 command, bool is_poll);
 
-  // Run the SI Buffer
-  // Return value:
-  //  positive: The response length.
-  //  0: Response not ready, we will try again `TransferInterval()` cycles later.
-  //  -1: No response.
-  int RunBuffer(u8* buffer, int request_length);
+/* The one it scheduled with si_schedule_event */
+void si_device_on_event(si_device_t *device, u64 userdata);
 
-  int TransferInterval();
+/* For the devices */
 
-  DataResponse GetData(u32& hi, u32& low);
+/* Only the three high bytes of an ID are used. */
+int si_respond_id(u8 *buffer, u32 id);
+/* What si_device_get_data gave */
+int si_respond_data(u8 *buffer, u32 hi, u32 lo);
 
-  // Send a command directly (no detour per buffer)
-  void SendCommand(u32 command, u8 poll);
+int si_gba_transfer_time(const struct system_timers *timers, u8 command);
 
-  // Savestate support
-  void DoState(struct pointer_wrap* p);
+RETRO_END_DECLS
 
-  // Schedulable event
-  void OnEvent(u64 userdata, s64 cycles_late);
-
-  const SIDeviceClass device_class;
-
-protected:
-  ISIDevice(Core::System& system, SIDeviceClass device_class, si_device_kind_t device_type,
-            int device_number);
-  ~ISIDevice();
-
-  // What a device that has no call of its own does
-  int RunBufferDefault(u8* buffer, int request_length);
-  int TransferIntervalDefault() { return 0; }
-  void DoStateDefault(struct pointer_wrap*) {}
-  void OnEventDefault(u64, s64) {}
-
-  // Only the three high bytes of `si_device_id` are used.
-  static int CreateStatusResponse(u32 si_device_id, u8* buffer);
-
-  Core::System& m_system;
-
-  int m_device_number;
-  si_device_kind_t m_device_type;
-};
-
-int SIDevice_GetGBATransferTime(const system_timers_t* timers,
-                                EBufferCommands cmd);
-bool SIDevice_IsGCController(si_device_kind_t type);
-
-// Made with new; freed with SIDevice_Destroy as the device it is
-ISIDevice* SIDevice_Create(Core::System& system, si_device_kind_t device, int port_number);
-void SIDevice_Destroy(ISIDevice* device);
-}  // namespace SerialInterface
+#endif
