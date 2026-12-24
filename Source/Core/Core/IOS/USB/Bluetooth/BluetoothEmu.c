@@ -219,6 +219,12 @@ static uint8_t *fill_packet_buffer(bluetooth_emu_t *device, uint16_t handle, uin
    return (uint8_t*)(header + 1);
 }
 
+/* Whether a packet can go to the title now: events go first */
+static bool can_send_packet(const bluetooth_emu_t *device)
+{
+   return device->packet_buffer && !device->event_buffer && event_queue_empty(&device->events);
+}
+
 uint8_t *bluetooth_emu_new_packet(bluetooth_emu_t *device, const bdaddr_t source, uint32_t size)
 {
    queued_packet_t *packet;
@@ -231,7 +237,7 @@ uint8_t *bluetooth_emu_new_packet(bluetooth_emu_t *device, const bdaddr_t source
       return NULL;
    }
 
-   if (device->packet_buffer && !device->event_buffer && event_queue_empty(&device->events))
+   if (can_send_packet(device) && packet_queue_empty(&device->packets))
    {
       device->direct_packet = (uint32_t)sizeof(hci_acldata_hdr_t) + size;
       return fill_packet_buffer(device, handle_of(source), size);
@@ -251,12 +257,6 @@ uint8_t *bluetooth_emu_new_packet(bluetooth_emu_t *device, const bdaddr_t source
    return packet->data;
 }
 
-void bluetooth_emu_send_packet(bluetooth_emu_t *device)
-{
-   if (device->direct_packet)
-      reply(device, &device->packet_buffer, (int32_t)device->direct_packet);
-}
-
 static void send_first_packet(bluetooth_emu_t *device)
 {
    const queued_packet_t *const packet = packet_queue_front(&device->packets);
@@ -268,6 +268,14 @@ static void send_first_packet(bluetooth_emu_t *device)
             (int32_t)(sizeof(hci_acldata_hdr_t) + packet->size));
    }
    packet_queue_pop_front(&device->packets);
+}
+
+void bluetooth_emu_send_packet(bluetooth_emu_t *device)
+{
+   if (device->direct_packet)
+      reply(device, &device->packet_buffer, (int32_t)device->direct_packet);
+   else if (can_send_packet(device))
+      send_first_packet(device);
 }
 
 /* ---- The events */
