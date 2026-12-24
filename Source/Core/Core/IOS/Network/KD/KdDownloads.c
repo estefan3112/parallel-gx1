@@ -22,8 +22,8 @@
 #define FLAG_NOT_SCHEDULED 0x20u
 
 /* A subtask's number goes behind the name and the URL */
-#define BITMASK_IN_NAME 0x01u
-#define BITMASK_IN_URL 0x02u
+#define SUBTASK_FLAG_IN_NAME 0x01u
+#define SUBTASK_FLAG_IN_URL 0x02u
 
 #define SUBTASK_FLAG_DISABLED 0x200u
 
@@ -175,22 +175,22 @@ void kd_downloads_vff_path(const kd_downloads_t *downloads, uint32_t entry, char
 
 /* out has room for 3 more characters than the text has */
 static void copy_numbered(const char *text, size_t size, const kd_download_entry_t *entry,
-      uint32_t bit, int32_t subtask, char *out)
+      uint32_t flag, int32_t subtask, char *out)
 {
    kd_copy_text(text, size, out, size + 1);
-   if (subtask != KD_NO_SUBTASK && (common_swap32(entry->subtask_bitmask) & bit))
+   if (subtask != KD_NO_SUBTASK && (common_swap16(entry->subtask_flags) & flag))
       sprintf(out + strlen(out), ".%02d", (int)subtask);
 }
 
 void kd_downloads_url(const kd_downloads_t *downloads, uint32_t entry, int32_t subtask, char *out)
 {
    const kd_download_entry_t *const of = &downloads->file.entries[entry];
-   copy_numbered(of->url, sizeof(of->url), of, BITMASK_IN_URL, subtask, out);
+   copy_numbered(of->url, sizeof(of->url), of, SUBTASK_FLAG_IN_URL, subtask, out);
 }
 
 void kd_downloads_name(const kd_downloads_t *downloads, uint32_t entry, int32_t subtask,
       char *out)
 {
    const kd_download_entry_t *const of = &downloads->file.entries[entry];
-   copy_numbered(of->filename, sizeof(of->filename), of, BITMASK_IN_NAME, subtask, out);
+   copy_numbered(of->filename, sizeof(of->filename), of, SUBTASK_FLAG_IN_NAME, subtask, out);
 }
