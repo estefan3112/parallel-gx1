@@ -18,7 +18,7 @@
 #include "Core/IOS/Network/SSL.h"
 #include "Core/IOS/Network/Socket.h"
 #include "Core/IOS/Network/WD/Command.h"
-#include "Core/IOS/SDIO/SDIOSlot0.h"
+#include "Core/IOS/SDIO/SdioDevice.h"
 #include "Core/IOS/STM/IosStm.h"
 #include "Core/IOS/USB/Bluetooth/BTEmu.h"
 #include "Core/IOS/USB/Bluetooth/BTReal.h"
@@ -55,7 +55,7 @@ void ios_kernel_add_devices(ios_kernel_t* ios)
   ios_kernel_add_device(ios, ios_stm_immediate_device_new(ios));
   ios_kernel_add_device(ios, ios_stm_eventhook_device_new(ios));
   Add<DIDevice>(ios, "/dev/di");
-  Add<SDIOSlot0Device>(ios, "/dev/sdio/slot0");
+  ios_kernel_add_device(ios, ios_sdio_device_new(ios));
   ios_kernel_add_device(ios, ios_stub_device_new(ios, "/dev/sdio/slot1"));
 
   // Network modules

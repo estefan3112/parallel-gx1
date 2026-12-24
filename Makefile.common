@@ -475,6 +475,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/ES/EsCore.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/ES/EsFormats.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/ES/EsIoctl.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/SDIO/SdioDevice.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/Crypto/IosCrypto.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/DolphinDevice.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/FS/FsDevice.c \
@@ -808,7 +809,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/Socket.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/SSL.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/WD/Command.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/SDIO/SDIOSlot0.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTEmu.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTStub.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/WiimoteDevice.cpp \
