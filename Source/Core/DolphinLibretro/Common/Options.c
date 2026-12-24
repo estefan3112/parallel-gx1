@@ -500,8 +500,9 @@ static struct retro_core_option_v2_definition option_defs[] = {
       {libretro_option_sysconf_gc_enable_gamecube_mic,
        "System Configuration (GC) > GameCube Microphone",
        "GameCube Microphone",
-       "Emulate the official GameCube microphone accessory. Restart core after changing this "
-       "option.",
+       "Emulate the official GameCube microphone accessory, in memory card slot B. The frontend's "
+       "microphone support has to be on. Games can wait for its button, which is the Microphone "
+       "Button option. Restart core after changing this option.",
        NULL,
        CATEGORY_GC,
        {{"disabled", NULL}, {"enabled", NULL}, {NULL, NULL}},
@@ -613,7 +614,8 @@ static struct retro_core_option_v2_definition option_defs[] = {
       {libretro_option_sysconf_wii_speak_enable,
        "System Configuration > Wii Speak",
        "Wii Speak",
-       "Emulate the Wii Speak microphone. Restart when changing this option.",
+       "Emulate the Wii Speak microphone. Nothing is heard until Wii Speak Muted is off, and the "
+       "frontend's microphone support has to be on. Restart when changing this option.",
        NULL,
        CATEGORY_SYSCONF,
        {{"disabled", NULL}, {"enabled", NULL}, {NULL, NULL}},
@@ -629,7 +631,8 @@ static struct retro_core_option_v2_definition option_defs[] = {
       {libretro_option_sysconf_wii_logi_microphone_enable,
        "System Configuration > Logitech USB Microphone",
        "Logitech USB Microphone",
-       "Emulate the Logitech USB microphone. Restart when changing this option.",
+       "Emulate the Logitech USB microphone. The frontend's microphone support has to be on. "
+       "Restart when changing this option.",
        NULL,
        CATEGORY_SYSCONF,
        {{"disabled", NULL}, {"enabled", NULL}, {NULL, NULL}},
