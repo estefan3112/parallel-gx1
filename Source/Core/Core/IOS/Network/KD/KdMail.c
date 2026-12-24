@@ -45,6 +45,7 @@ bool kd_mails_load(kd_mails_t *mails)
 {
    kd_mail_header_t *const header = &mails->file.header;
    nand_fs_metadata_t metadata;
+   uint32_t next_offset;
 
    if (!nand_fs_read_file(mails->nand, MAILS_PATH, &mails->file, sizeof(mails->file))
          || nand_fs_get_metadata(mails->nand, 0, 0, MAILS_PATH, &metadata)
@@ -57,7 +58,8 @@ bool kd_mails_load(kd_mails_t *mails)
    }
 
    /* The next entry is to be one there is */
-   if (header->next_offset % ENTRY_SIZE != 0 || header->next_offset > KD_MAX_MAILS * ENTRY_SIZE)
+   next_offset = common_swap32(header->next_offset);
+   if (next_offset % ENTRY_SIZE != 0 || next_offset > KD_MAX_MAILS * ENTRY_SIZE)
    {
       uint32_t entry = 0;
       while (entry < KD_MAX_MAILS && mails->file.entries[entry].id != 0)
@@ -129,7 +131,8 @@ kd_error_t kd_mails_delete(kd_mails_t *mails, uint32_t entry)
    header->num_mails   = common_swap32(common_swap32(header->num_mails) - 1);
    header->next_id     = mails->file.entries[entry].id;
    header->next_offset = offset_of(entry);
-   header->total_size  = common_swap32(header->total_size) - kd_mails_size(mails, entry);
+   header->total_size  =
+         common_swap32(common_swap32(header->total_size) - kd_mails_size(mails, entry));
    memset(&mails->file.entries[entry], 0, sizeof(mails->file.entries[entry]));
    return KD_OK;
 }
