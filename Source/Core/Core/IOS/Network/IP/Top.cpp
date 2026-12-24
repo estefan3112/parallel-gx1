@@ -745,7 +745,7 @@ IPCReply NetIPTopDevice::HandleGetSockOptRequest(const IOCtlRequest& request)
   int nat_level = MapWiiSockOptLevelToNative(level);
   int nat_optname = MapWiiSockOptNameToNative(optname);
 
-  u8 optval[20];
+  u8 optval[20] = {};
   u32 optlen = 4;
 
   auto socket_manager = GetSocketManager(kernel);
