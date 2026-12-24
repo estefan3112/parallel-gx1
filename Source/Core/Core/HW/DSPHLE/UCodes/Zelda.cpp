@@ -6,6 +6,12 @@
 #include <stddef.h>
 #include <string.h>
 
+#if defined(_M_X86_64)
+#include <emmintrin.h>
+#elif defined(_M_ARM_64)
+#include <arm_neon.h>
+#endif
+
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
@@ -1691,6 +1697,26 @@ u16 ZeldaAudioRenderer::NeededRawSamplesCount(const VPB& vpb)
   return (vpb.current_pos_frac + 0x50 * vpb.resampling_ratio) >> 12;
 }
 
+// The sum of four products of 16-bit numbers, which takes 33 bits
+static inline s64 SumOfProducts4(const s16* a, const s16* b)
+{
+#if defined(_M_X86_64)
+  // Each pair's sum is from -2^31 + 2^16 to 2^31: one less, it fits in 32 bits.
+  const __m128i pairs =
+      _mm_madd_epi16(_mm_loadl_epi64((const __m128i*)a), _mm_loadl_epi64((const __m128i*)b));
+  const s64 both = _mm_cvtsi128_si64(_mm_add_epi32(pairs, _mm_set1_epi32(-1)));
+  return (s64)(s32)both + (both >> 32) + 2;
+#elif defined(_M_ARM_64)
+  return vaddlvq_s32(vmull_s16(vld1_s16(a), vld1_s16(b)));
+#else
+  s64 sum = 0;
+  int i;
+  for (i = 0; i < 4; i++)
+    sum += (s64)a[i] * b[i];
+  return sum;
+#endif
+}
+
 void ZeldaAudioRenderer::Resample(VPB* vpb, const s16* src, MixingBuffer* dst)
 {
   // Both in 20.12 format.
@@ -1719,12 +1745,7 @@ void ZeldaAudioRenderer::Resample(VPB* vpb, const s16* src, MixingBuffer* dst)
       const s16* coeffs = &m_resampling_coeffs[coeffs_idx];
       const s16* input = &src[pos >> 12];
 
-      s64 dst_sample_unclamped = 0;
-      for (size_t i = 0; i < 4; ++i)
-        dst_sample_unclamped += (s64)2 * coeffs[i] * input[i];
-      dst_sample_unclamped = RoundAsDSP(dst_sample_unclamped, 16);
-
-      dst_sample = (s16)SaturateS16(dst_sample_unclamped);
+      dst_sample = (s16)SaturateS16(RoundAsDSP(2 * SumOfProducts4(coeffs, input), 16));
 
       pos += ratio;
     }
