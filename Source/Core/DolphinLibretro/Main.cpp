@@ -923,6 +923,8 @@ bool retro_unserialize(const void* data, size_t size)
     if (!Libretro::environ_cb(RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT, &context) ||
         context == RETRO_SAVESTATE_CONTEXT_NORMAL)
       upscaler_reset();
+    else
+      upscaler_rewound();
   }
   Libretro::Video::D3D11Unlock();
 

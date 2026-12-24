@@ -419,7 +419,8 @@ static void check_upscaler(unsigned w, unsigned h)
          d->state != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ||
          up_inputs.jitter_x < -0.5f || up_inputs.jitter_x > 0.5f ||
          up_inputs.jitter_y < -0.5f || up_inputs.jitter_y > 0.5f ||
-         up_inputs.mv_scale_x != 1.0f || up_inputs.mv_scale_y != 1.0f)
+         up_inputs.mv_scale_x < 1.0f || up_inputs.mv_scale_x > 4.0f ||
+         up_inputs.mv_scale_y != up_inputs.mv_scale_x)
    {
       printf("upscaler frame=%u FAIL mv %ux%u fmt %u state %u depth %ux%u fmt %u state %u "
             "jitter %f,%f\n", frame_no, mv->width, mv->height, mv->format, mv->state,

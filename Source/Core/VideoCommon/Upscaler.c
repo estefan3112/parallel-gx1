@@ -55,6 +55,9 @@ static double s_elapsed_ms;
 static bool s_frames_shown;
 /* the resets the picture handed over last was drawn after */
 static int s_handed_resets;
+/* its frame, and whether frames were gone back over since */
+static uint32_t s_handed_frame;
+static bool s_rewound;
 
 /* ---- crossing: written by the frontend's thread, read by the GPU's */
 static retro_atomic_int_t s_active;
@@ -79,6 +82,7 @@ static uint32_t s_table_frame = 1;  /* never 0, an empty place's */
 static struct retro_hw_upscaler_inputs s_slot_inputs[4];
 static bool s_slot_has[4];
 static int s_slot_resets[4];
+static uint32_t s_slot_frame[4];
 /* the picture about to be published */
 static struct retro_hw_upscaler_image s_staged_mv, s_staged_depth;
 static unsigned s_staged_flags;
@@ -89,6 +93,7 @@ static struct
 {
    float jitter_x, jitter_y;
    int resets;
+   uint32_t frame;
 } s_lent[UPSCALER_LENDS];
 
 static void upscaler_free(void)
@@ -221,6 +226,7 @@ int upscaler_efb_scale(unsigned base_width, unsigned base_height)
 void upscaler_hand_over(unsigned slot)
 {
    struct retro_hw_upscaler_inputs *inputs;
+   uint32_t frames;
    if (!s_iface)
       return;
    slot &= 3;
@@ -237,6 +243,16 @@ void upscaler_hand_over(unsigned slot)
    if (s_slot_resets[slot] != s_handed_resets)
       inputs->flags     |= RETRO_HW_UPSCALER_RESET;
    s_handed_resets       = s_slot_resets[slot];
+   /* the motion is one frame's: as many times it as frames went by since
+    * the picture handed over before, some never taken. Too many, and
+    * nothing before applies. Frames gone back over do not count */
+   frames                = s_rewound ? 1 : s_slot_frame[slot] - s_handed_frame;
+   if (frames > 4)
+      inputs->flags     |= RETRO_HW_UPSCALER_RESET;
+   else if (frames > 1)
+      inputs->mv_scale_x = inputs->mv_scale_y = (float)frames;
+   s_handed_frame        = s_slot_frame[slot];
+   s_rewound             = false;
    s_iface->set_inputs(s_iface->handle, inputs);
 }
 
@@ -428,6 +444,7 @@ void upscaler_end_frame(int lend)
    {
       upscaler_jitter(&s_lent[lend].jitter_x, &s_lent[lend].jitter_y);
       s_lent[lend].resets = resets;
+      s_lent[lend].frame  = s_table_frame;
    }
    s_jitter_index++;
    if (resets != s_resets_seen)
@@ -498,6 +515,7 @@ void upscaler_publish(unsigned slot)
    memset(inputs, 0, sizeof(*inputs));
    inputs->flags = s_staged_flags;
    s_slot_resets[slot]    = s_lent[s_staged_lend].resets;
+   s_slot_frame[slot]     = s_lent[s_staged_lend].frame;
    inputs->motion_vectors = s_staged_mv;
    inputs->depth          = s_staged_depth;
    inputs->jitter_x       = s_lent[s_staged_lend].jitter_x;
@@ -507,6 +525,11 @@ void upscaler_publish(unsigned slot)
    inputs->pre_exposure   = 1.0f;
    inputs->exposure_scale = 1.0f;
    s_slot_has[slot]       = true;
+}
+
+void upscaler_rewound(void)
+{
+   s_rewound = true;
 }
 
 void upscaler_reset(void)

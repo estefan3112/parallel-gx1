@@ -57,6 +57,9 @@ void upscaler_hand_over(unsigned slot);
  * handed over with a picture is the time since the picture before. Until
  * first called, 1/60 s. */
 void upscaler_frame_shown(double hz);
+/* A state was loaded to go back over frames that were run before
+ * (run-ahead, netplay): the next picture still follows the one before */
+void upscaler_rewound(void);
 
 /* ---- the GPU thread */
 
