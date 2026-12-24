@@ -10,7 +10,7 @@
 #include "Common/Network.h"
 
 #include "Core/HW/Memmap.h"
-#include "Core/IOS/Network/MACUtils.h"
+#include "Core/IOS/Network/MacAddress.h"
 #include "Core/System.h"
 
 namespace IOS::HLE
@@ -119,7 +119,7 @@ IPCReply NetNCDManageDevice::IOCtlV(const IOCtlVRequest& request)
   {
     INFO_LOG(IOS_NET, "NET_NCD_MANAGE: IOCTLV_NCD_GETWIRELESSMACADDRESS");
 
-    const common_mac_address_t address = IOS::Net::GetMACAddress();
+    const common_mac_address_t address = ios_mac_address();
     mem_copy_to_emu(&memory, ios_io_vector(&request, 1)->address, address.bytes,
                     sizeof(address.bytes));
     break;

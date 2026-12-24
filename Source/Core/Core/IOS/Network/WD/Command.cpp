@@ -13,7 +13,7 @@
 #include "Common/Network.h"
 #include "Common/Swap.h"
 #include "Core/HW/Memmap.h"
-#include "Core/IOS/Network/MACUtils.h"
+#include "Core/IOS/Network/MacAddress.h"
 #include "Core/System.h"
 
 namespace IOS::HLE
@@ -70,7 +70,7 @@ NetWDCommandDevice::NetWDCommandDevice(ios_kernel_t* ios, const char* device_nam
   m_nitro_enabled_channels = LegalNitroChannelMask;
 
   // TODO: Set the version string here. This is exposed to the PPC.
-  m_info.mac = Net::GetMACAddress();
+  m_info.mac = ios_mac_address();
   m_info.enabled_channels = common_be16_make(0xfffe);
   m_info.channel = SelectWifiChannel(common_be16_get(m_info.enabled_channels), 0);
   // The country code is supposed to be null terminated as it is logged with printf in WD.

@@ -26,15 +26,15 @@
 
 #include "Common/Random.h"
 #include "Common/ValueText.h"
-#include "Core/CommonTitles.h"
 #include "Core/HW/Memmap.h"
 #include "Core/IOS/FS/FileSystem.h"
+#include "Core/IOS/Network/IosSockets.h"
 #include "Core/IOS/Network/KD/NetKDTime.h"
 #include "Core/IOS/Network/KD/VFF/VFFUtil.h"
-#include "Core/IOS/Network/Socket.h"
 #include "Core/IOS/Uids.h"
 #include "Core/System.h"
-#include "Core/WC24PatchEngine.h"
+#include "Core/Wc24Patches.h"
+#include "Core/WiiNand.h"
 
 namespace IOS::HLE
 {
@@ -223,10 +223,6 @@ void NetKDRequestDevice::QueueSchedulerWork(SchedulerEvent event)
 
 NetKDRequestDevice::~NetKDRequestDevice()
 {
-  auto socket_manager = GetSocketManager(kernel);
-  if (socket_manager)
-    socket_manager->Clean();
-
   if (!m_scheduler_timer_thread)
   {
     work_queue_free(&m_scheduler_work_queue);
@@ -838,7 +834,7 @@ NWC24::ErrorCode NetKDRequestDevice::KDDownloadContent(const u16 entry_index, co
 
   // Reroute to custom server if enabled.
   char url[512];
-  if (const char* const patch = WC24PatchEngine::GetNetworkPatch(host, host_size, true))
+  if (const char* const patch = wc24_patch_domain(host, host_size, true))
   {
     std::snprintf(url, sizeof(url), "%.*s%s%s", static_cast<int>(host - download_url), download_url,
                   patch, host + host_size);
@@ -1076,8 +1072,8 @@ IPCReply NetKDRequestDevice::HandleRequestRegisterUserId(const IOS::HLE::IOCtlRe
 
   // We require the user's serial number.
   char settings_file_path[COMMON_NAND_PATH_SIZE];
-  common_nand_title_data_file_path(Titles::SYSTEM_MENU, WII_SETTING, settings_file_path,
-                               sizeof(settings_file_path));
+  common_nand_title_data_file_path(WII_SYSTEM_MENU_TITLE, WII_SETTING, settings_file_path,
+                                   sizeof(settings_file_path));
   const auto file = FS::OpenFile(kernel->nand, settings_file_path, NAND_FS_READ);
   if (!file)
   {
@@ -1227,7 +1223,7 @@ IPCReply NetKDRequestDevice::IOCtl(const IOCtlRequest& request)
 
   case IOCTL_NWC24_CLEANUP_SOCKET:
     INFO_LOG(IOS_WC24, "NET_KD_REQ: IOCTL_NWC24_CLEANUP_SOCKET");
-    GetSocketManager(kernel)->Clean();
+    ios_sockets_close_all(kernel->sockets);
     break;
 
   case IOCTL_NWC24_LOCK_SOCKET:  // WiiMenu
@@ -1246,8 +1242,8 @@ IPCReply NetKDRequestDevice::IOCtl(const IOCtlRequest& request)
     if (m_config.IsCreated())
     {
       char settings_file_path[COMMON_NAND_PATH_SIZE];
-      common_nand_title_data_file_path(Titles::SYSTEM_MENU, WII_SETTING, settings_file_path,
-                                   sizeof(settings_file_path));
+      common_nand_title_data_file_path(WII_SYSTEM_MENU_TITLE, WII_SETTING, settings_file_path,
+                                       sizeof(settings_file_path));
       char area[SETTINGS_VALUE_SIZE] = "";
       char model[SETTINGS_VALUE_SIZE] = "";
 
@@ -1356,7 +1352,7 @@ IPCReply NetKDRequestDevice::IOCtl(const IOCtlRequest& request)
     // SOGetInterfaceOpt(0xfffe,0xc001);  // DHCP lease time remaining?
     // SOGetInterfaceOpt(0xfffe,0x1003);  // Error
     // Call /dev/net/ip/top 0x1b (SOCleanup), it closes all sockets
-    GetSocketManager(kernel)->Clean();
+    ios_sockets_close_all(kernel->sockets);
     return_value = IPC_SUCCESS;
     break;
   }

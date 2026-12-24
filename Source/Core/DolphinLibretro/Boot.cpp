@@ -24,7 +24,6 @@
 #include "Common/Version.h"
 #include "Core/Boot/BootParameters.h"
 #include "Core/BootManager.h"
-#include "Core/CommonTitles.h"
 #include "Core/Config/GraphicsSettings.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/Config/SYSCONFSettings.h"
@@ -39,6 +38,7 @@
 #include "Core/HW/WiimoteReal/WiimoteReal.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
+#include "Core/WiiNand.h"
 #include "DolphinLibretro/Audio.h"
 #include "DolphinLibretro/Common/Globals.h"
 #include "DolphinLibretro/Common/Options.h"
@@ -1043,7 +1043,7 @@ bool retro_load_game(const struct retro_game_info* game)
                      "disc based game, ignoring Wii Menu");
 
     char wii_menu_tmd_path[COMMON_NAND_PATH_SIZE];
-    common_nand_tmd_file_name(Titles::SYSTEM_MENU, wii_menu_tmd_path, sizeof(wii_menu_tmd_path));
+    common_nand_tmd_file_name(WII_SYSTEM_MENU_TITLE, wii_menu_tmd_path, sizeof(wii_menu_tmd_path));
     // The user path ends with a separator, which the NAND path starts with.
     const std::string wii_menu_tmd_file_name =
         std::string(common_file_user_path(D_WIIROOT_IDX)) + (wii_menu_tmd_path + 1);
@@ -1059,7 +1059,7 @@ bool retro_load_game(const struct retro_game_info* game)
       config_set_string(CONFIG_LAYER_BASE, &MAIN_DEFAULT_ISO,
                         path_list_get(&normalized_game_paths, 0));
       boot_parameters_free(boot);
-      boot = boot_parameters_new_nand_title(Titles::SYSTEM_MENU);
+      boot = boot_parameters_new_nand_title(WII_SYSTEM_MENU_TITLE);
     }
   }
 

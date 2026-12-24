@@ -261,8 +261,8 @@ static void LoadPatchSection(const ini_data* ini)
     PatchKeep(&current);
   PatchFree(&current);
 
-  ReadEnabledAndDisabled(ini, "OnFrame", s_on_frame, s_num_on_frame, sizeof(Patch),
-                         offsetof(Patch, name), offsetof(Patch, enabled));
+  cheat_codes_read_enabled(ini, "OnFrame", s_on_frame, s_num_on_frame, sizeof(Patch),
+                           offsetof(Patch, name), offsetof(Patch, enabled));
 }
 
 /* Where a built-in patch keeps code of its own: below the executable, or the high memory a

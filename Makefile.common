@@ -478,6 +478,14 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/ES/EsDevice.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/DI/DiDevice.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/SDIO/SdioDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/IosSockets.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/IP/HostNetwork.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/IP/IpTopDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/MacAddress.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/SslDevice.c \
+	$(CORE_DIR)/Source/Core/Core/CheatCodes.c \
+	$(CORE_DIR)/Source/Core/Core/NetworkCapture.c \
+	$(CORE_DIR)/Source/Core/Core/Wc24Patches.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/Crypto/IosCrypto.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/DolphinDevice.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/FS/FsDevice.c \
@@ -663,7 +671,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/VR.c \
 	$(CORE_DIR)/Source/Core/Core/ActionReplay.cpp \
 	$(CORE_DIR)/Source/Core/Core/ARDecrypt.cpp \
-	$(CORE_DIR)/Source/Core/Core/CheatCodes.cpp \
 	$(CORE_DIR)/Source/Core/Core/Boot/Boot_BS2Emu.cpp \
 	$(CORE_DIR)/Source/Core/Core/Boot/Boot.cpp \
 	$(CORE_DIR)/Source/Core/Core/Core.cpp \
@@ -794,8 +801,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteReal/WiimoteReal.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/IosDevices.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/MIOS.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/ICMPLin.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/IP/Top.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/NetKDRequest.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/NetKDTime.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/NWC24Config.cpp \
@@ -803,11 +808,8 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/VFF/VFFUtil.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/Mail/WC24FriendList.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/Mail/WC24Send.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/MACUtils.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/NCD/Manage.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/NCD/WiiNetConfig.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/Socket.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/SSL.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/WD/Command.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTEmu.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTStub.cpp \
@@ -834,7 +836,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSSRV.cpp \
 	$(CORE_DIR)/Source/Core/Core/LibusbUtils.cpp \
 	$(CORE_DIR)/Source/Core/Core/MemTools.cpp \
-	$(CORE_DIR)/Source/Core/Core/NetworkCaptureLogger.cpp \
 	$(CORE_DIR)/Source/Core/Core/PatchEngine.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreterBlockCache.cpp \
@@ -864,7 +865,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/PPCTables.cpp \
 	$(CORE_DIR)/Source/Core/Core/State.cpp \
 	$(CORE_DIR)/Source/Core/Core/System.cpp \
-	$(CORE_DIR)/Source/Core/Core/WC24PatchEngine.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceMic.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/GBACore.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_DeviceGBAEmu.cpp \

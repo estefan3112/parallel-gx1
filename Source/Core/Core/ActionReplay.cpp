@@ -434,8 +434,8 @@ static void LoadSection(const ini_data* ini, ARCodeList* list)
   CodeFree(&current_code);
   std::free(encrypted_lines.text);
 
-  ReadEnabledAndDisabled(ini, "ActionReplay", list->codes, list->count, sizeof(ARCode),
-                         offsetof(ARCode, name), offsetof(ARCode, enabled));
+  cheat_codes_read_enabled(ini, "ActionReplay", list->codes, list->count, sizeof(ARCode),
+                           offsetof(ARCode, name), offsetof(ARCode, enabled));
 }
 
 void LoadCodes(const ini_data* global_ini, const ini_data* local_ini,

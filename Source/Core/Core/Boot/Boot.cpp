@@ -15,7 +15,6 @@
 #include "Common/MsgHandler.h"
 #include "Common/RFile.h"
 
-#include "Core/CommonTitles.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/Config/SYSCONFSettings.h"
 #include "Core/ConfigManager.h"
@@ -338,7 +337,7 @@ static bool BootExecutable(Core::System& system, const boot_parameters_t* boot)
     // Because there is no TMD to get the requested system (IOS) version from,
     // we default to IOS58, which is the version used by the Homebrew Channel.
     boot_setup_wii_memory(system, false);
-    ios_kernel_boot_ios(system.GetIOS(), Titles::IOS(58), false, NULL);
+    ios_kernel_boot_ios(system.GetIOS(), IOS_TITLE(58), false, NULL);
 
     // The Apploader writes an IOS-like version number into memory.
     // Older versions of OSInit read it to check IOS compatibility.

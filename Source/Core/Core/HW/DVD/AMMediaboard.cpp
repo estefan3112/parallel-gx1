@@ -31,7 +31,7 @@
 #include "Core/HLE/HLE.h"
 #include "Core/HW/EXI/EXI_DeviceBaseboard.h"
 #include "Core/HW/Memmap.h"
-#include "Core/IOS/Network/Socket.h"
+#include "Core/IOS/Network/HostSockets.h"
 #include "Core/System.h"
 
 #include "DiscIO/CachedBlob.h"

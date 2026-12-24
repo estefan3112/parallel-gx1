@@ -10,12 +10,12 @@
 #include "Core/IOS/DI/DiDevice.h"
 #include "Core/IOS/Device.h"
 #include "Core/IOS/DolphinDevice.h"
-#include "Core/IOS/Network/IP/Top.h"
+#include "Core/IOS/Network/IP/IpTopDevice.h"
+#include "Core/IOS/Network/IosSockets.h"
 #include "Core/IOS/Network/KD/NetKDRequest.h"
 #include "Core/IOS/Network/KD/NetKDTime.h"
 #include "Core/IOS/Network/NCD/Manage.h"
-#include "Core/IOS/Network/SSL.h"
-#include "Core/IOS/Network/Socket.h"
+#include "Core/IOS/Network/SslDevice.h"
 #include "Core/IOS/Network/WD/Command.h"
 #include "Core/IOS/SDIO/SdioDevice.h"
 #include "Core/IOS/STM/IosStm.h"
@@ -59,7 +59,7 @@ void ios_kernel_add_devices(ios_kernel_t* ios)
 
   // Network modules
   if (features & (IOS_FEATURE_KD | IOS_FEATURE_SO | IOS_FEATURE_SSL))
-    ios->sockets = new ios_sockets(ios);
+    ios->sockets = ios_sockets_new(ios);
   if (features & IOS_FEATURE_KD)
   {
     NetKDTimeDevice* const time_device = MakeDevice(new NetKDTimeDevice(ios, "/dev/net/kd/time"));
@@ -72,9 +72,9 @@ void ios_kernel_add_devices(ios_kernel_t* ios)
   if (features & IOS_FEATURE_WIFI)
     Add<NetWDCommandDevice>(ios, "/dev/net/wd/command");
   if (features & IOS_FEATURE_SO)
-    Add<NetIPTopDevice>(ios, "/dev/net/ip/top");
+    ios_kernel_add_device(ios, ios_ip_top_device_new(ios));
   if (features & IOS_FEATURE_SSL)
-    Add<NetSSLDevice>(ios, "/dev/net/ssl");
+    ios_kernel_add_device(ios, ios_ssl_device_new(ios));
 
   // USB modules
   // OH0 is unconditionally added because this device path is registered in all cases.

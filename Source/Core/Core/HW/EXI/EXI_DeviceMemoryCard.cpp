@@ -19,7 +19,6 @@
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
 #include "Common/PointerWrap.h"
-#include "Core/CommonTitles.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/ConfigManager.h"
 #include "Core/CoreTiming.h"
@@ -33,6 +32,7 @@
 #include "Core/HW/Sram.h"
 #include "Core/HW/SystemTimers.h"
 #include "Core/System.h"
+#include "Core/WiiNand.h"
 #include "DiscIO/Enums.h"
 
 namespace ExpansionInterface
@@ -183,7 +183,7 @@ void CEXIMemoryCard::SetupGciFolder(const Memcard::HeaderData& header_data)
   core_config_game_id(game_id, sizeof(game_id));
   u32 current_game_id = 0;
   if (std::strlen(game_id) >= 4 && std::strcmp(game_id, CORE_NO_GAME_ID) &&
-      core_config_title_id() != Titles::SYSTEM_MENU)
+      core_config_title_id() != WII_SYSTEM_MENU_TITLE)
   {
     current_game_id = common_read_be32(game_id);
   }

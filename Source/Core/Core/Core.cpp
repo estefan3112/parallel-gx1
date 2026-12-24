@@ -56,7 +56,7 @@
 #include "Core/Host.h"
 #include "Core/IOS/IosKernel.h"
 #include "Core/MemTools.h"
-#include "Core/NetworkCaptureLogger.h"
+#include "Core/NetworkCapture.h"
 #include "Core/PatchEngine.h"
 #include "Core/PowerPC/JitInterface.h"
 #include "Core/PowerPC/PPCSymbolDB.h"
@@ -64,7 +64,7 @@
 #include "Core/State.h"
 #include "Core/System.h"
 #include "Core/SystemC.h"
-#include "Core/WC24PatchEngine.h"
+#include "Core/Wc24Patches.h"
 #include "Core/WiiRoot.h"
 
 #include "InputCommon/ControlReference/ControlReference.h"
@@ -334,7 +334,7 @@ static void EmuThreadTeardown(EmuThreadStages* stages)
 
     PatchEngine::Shutdown();
     HLE::Clear();
-    ResetNetworkLogger();
+    network_capture_close();
   }
   if (stages->sd_sync && config_get_bool(&MAIN_ALLOW_SD_WRITES))
   {
@@ -760,7 +760,7 @@ void OnTitleDirectlyBooted(Core::System& system)
   ppc_symbols_load_map_on_boot(&system.GetPPCSymbolDB());
   HLE::Reload(system);
   PatchEngine::Reload(system);
-  WC24PatchEngine::Reload();
+  wc24_patches_reload();
 
   // Note: Wii is handled by ES title change
   if (!system.IsWii())

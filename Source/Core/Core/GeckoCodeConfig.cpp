@@ -198,8 +198,8 @@ static void LoadSection(const ini_data* ini, GeckoCodeList* list)
     CodeKeep(list, &code);
   CodeFree(&code);
 
-  ReadEnabledAndDisabled(ini, "Gecko", list->codes, list->count, sizeof(GeckoCode),
-                         offsetof(GeckoCode, name), offsetof(GeckoCode, enabled));
+  cheat_codes_read_enabled(ini, "Gecko", list->codes, list->count, sizeof(GeckoCode),
+                           offsetof(GeckoCode, name), offsetof(GeckoCode, enabled));
 }
 
 void LoadCodes(const ini_data* globalIni, const ini_data* localIni,

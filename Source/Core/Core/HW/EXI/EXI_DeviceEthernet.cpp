@@ -20,7 +20,7 @@
 #include "Core/CoreTiming.h"
 #include "Core/HW/EXI/EXI.h"
 #include "Core/HW/Memmap.h"
-#include "Core/NetworkCaptureLogger.h"
+#include "Core/NetworkCapture.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
 
@@ -473,7 +473,7 @@ void CEXIETHERNET::SendFromDirectFIFO()
   const u16 size =
       static_cast<u16>(MIN(static_cast<u32>(BBA_TXFIFO_SIZE), static_cast<u32>(fifo_count)));
   if (m_network_interface->SendFrame(frame, size))
-    Core::NetworkLogger()->LogBBA(frame, size);
+    network_capture_frame(frame, size);
 }
 
 void CEXIETHERNET::SendFromPacketBuffer()
@@ -587,7 +587,7 @@ bool CEXIETHERNET::RecvHandlePacket()
            static_cast<unsigned>(page_ptr(BBA_RRP)), static_cast<unsigned>(page_ptr(BBA_RWP)),
            static_cast<unsigned>(page_ptr(BBA_RHBP)));
 #endif
-  Core::NetworkLogger()->LogBBA(mRecvBuffer, mRecvBufferLength);
+  network_capture_frame(mRecvBuffer, mRecvBufferLength);
   write_ptr = &mBbaMem[page_ptr(BBA_RWP) << 8];
 
   descriptor = (Descriptor*)write_ptr;

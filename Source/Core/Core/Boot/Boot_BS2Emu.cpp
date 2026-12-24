@@ -13,7 +13,6 @@
 
 #include "Core/Boot/Boot.h"
 #include "Core/Boot/WiiBoot.h"
-#include "Core/CommonTitles.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
@@ -32,6 +31,7 @@
 #include "Core/PowerPC/MMU.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
+#include "Core/WiiNand.h"
 #include "Core/WiiWad.h"
 
 #include "DiscIO/Enums.h"
@@ -361,7 +361,7 @@ bool boot_disc_gc(Core::System& system, const DiscIO::VolumeDisc& volume)
 // but we cannot rely on this because we don't require any system titles to be installed.
 static void CreateSystemMenuTitleDirs(Core::System& system)
 {
-  es_create_title_directories(&system.GetIOS()->es, Titles::SYSTEM_MENU, WII_SYSTEM_MENU_GID);
+  es_create_title_directories(&system.GetIOS()->es, WII_SYSTEM_MENU_TITLE, WII_SYSTEM_MENU_GID);
 }
 
 // A file of the system menu's on the NAND, made when it is not there
@@ -370,7 +370,7 @@ static IOS::HLE::FS::FileHandle OpenSystemMenuFile(Core::System& system, const c
   constexpr u8 rw_mode = NAND_FS_READ_WRITE;
   char path[COMMON_NAND_PATH_SIZE];
   CreateSystemMenuTitleDirs(system);
-  common_nand_title_data_file_path(Titles::SYSTEM_MENU, name, path, sizeof(path));
+  common_nand_title_data_file_path(WII_SYSTEM_MENU_TITLE, name, path, sizeof(path));
   return IOS::HLE::FS::CreateAndOpenFile(system.GetIOS()->nand, WII_SYSTEM_MENU_UID,
                                          WII_SYSTEM_MENU_GID, path, {rw_mode, rw_mode, rw_mode});
 }
@@ -395,7 +395,7 @@ bool boot_setup_wii_memory(Core::System& system, bool is_devkit)
   settings_writer_t setting;
 
   CreateSystemMenuTitleDirs(system);
-  common_nand_title_data_file_path(Titles::SYSTEM_MENU, WII_SETTING, path, sizeof(path));
+  common_nand_title_data_file_path(WII_SYSTEM_MENU_TITLE, WII_SETTING, path, sizeof(path));
   {
     settings_buffer_t old;
     const auto file = IOS::HLE::FS::OpenFile(fs, path, NAND_FS_READ);
@@ -463,7 +463,7 @@ bool boot_disc_wii(Core::System& system, const DiscIO::VolumeDisc& volume)
   mem_write_u32(&memory, static_cast<u32>(data_partition.offset >> 2), 0x3198);
 
   const s32 ios_override = config_get_int(&MAIN_OVERRIDE_BOOT_IOS);
-  const u64 ios = ios_override >= 0 ? Titles::IOS(static_cast<u32>(ios_override)) : tmd.GetIOSId();
+  const u64 ios = ios_override >= 0 ? IOS_TITLE(static_cast<u32>(ios_override)) : tmd.GetIOSId();
 
   const bool is_devkit = volume.GetTicket(data_partition).IsDevkit();
   if (!boot_setup_wii_memory(system, is_devkit) ||
