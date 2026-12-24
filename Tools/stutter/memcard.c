@@ -20,6 +20,11 @@
  *                     programmed page by page, all of block K with BYTE + K.
  *                     CODE is the four letters of the game; the program's
  *                     own are ID- and the first of its file name.
+ *    late=CODE,N,BYTE the same, the data first and the map last
+ *    stamp=CODE,N,T   the file's entry again, changed last at T (hex), as a
+ *                     game ends saving
+ *    delete           take the file out of the directory, then the map
+ *    die              end here and now, as a crash does
  *    read=ADDR        print the first 16 bytes there
  *    slot             print whether the slot has a card
  *
@@ -32,6 +37,7 @@
  *
  * C89, no dependencies but libretro.h: builds on Linux (with -ldl) and on
  * Windows. */
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -366,35 +372,46 @@ static int card_write_block(u32 block, const unsigned char *data)
    return list_run();
 }
 
-static int card_file(const char *code, u32 blocks, u32 byte)
+static u32 updates; /* of the directory and the map, which come in twos */
+
+/* the map of blocks: each names the one after it, the last 0xffff */
+static int card_write_map(u32 blocks)
 {
-   static u32 updates;
    unsigned char block[BLOCK_SIZE];
    u32 i;
-
-   updates++;
-   /* the map of blocks: each names the one after it, the last 0xffff */
    memset(block, 0, sizeof(block));
    put_be16(block + 4, updates);
    put_be16(block + 6, 2043u - blocks);
    put_be16(block + 8, SYSTEM_BLOCKS + blocks - 1u);
    for (i = 0; i < blocks; i++)
       put_be16(block + 10 + i * 2u, i + 1u < blocks ? SYSTEM_BLOCKS + i + 1u : 0xffffu);
-   if (!card_write_block(3u + (updates & 1u), block))
-      return 0;
+   return card_write_block(3u + (updates & 1u), block);
+}
 
-   /* the directory, with the one entry */
+/* the directory, with one entry or, for no blocks, none */
+static int card_write_directory(const char *code, u32 blocks, u32 time)
+{
+   unsigned char block[BLOCK_SIZE];
    memset(block, 0xff, sizeof(block));
-   memset(block, 0, 0x40);
-   memcpy(block, code, 4);
-   memcpy(block + 4, "01", 2);
-   strcpy((char *)block + 8, "file");
-   put_be16(block + 0x36, SYSTEM_BLOCKS);
-   put_be16(block + 0x38, blocks);
+   if (blocks)
+   {
+      memset(block, 0, 0x40);
+      memcpy(block, code, 4);
+      memcpy(block + 4, "01", 2);
+      strcpy((char *)block + 8, "file");
+      put_be16(block + 0x28, time >> 16);
+      put_be16(block + 0x2a, time);
+      put_be16(block + 0x36, SYSTEM_BLOCKS);
+      put_be16(block + 0x38, blocks);
+   }
    put_be16(block + 0x1ffa, updates);
-   if (!card_write_block(1u + (updates & 1u), block))
-      return 0;
+   return card_write_block(1u + (updates & 1u), block);
+}
 
+static int card_write_data(u32 blocks, u32 byte)
+{
+   unsigned char block[BLOCK_SIZE];
+   u32 i;
    for (i = 0; i < blocks; i++)
    {
       memset(block, (int)((byte + i) & 0xffu), sizeof(block));
@@ -402,6 +419,32 @@ static int card_file(const char *code, u32 blocks, u32 byte)
          return 0;
    }
    return 1;
+}
+
+static int card_file(const char *code, u32 blocks, u32 byte)
+{
+   updates++;
+   return card_write_map(blocks) && card_write_directory(code, blocks, 0)
+      && card_write_data(blocks, byte);
+}
+
+static int card_file_late(const char *code, u32 blocks, u32 byte)
+{
+   updates++;
+   return card_write_data(blocks, byte) && card_write_directory(code, blocks, 0)
+      && card_write_map(blocks);
+}
+
+static int card_stamp(const char *code, u32 blocks, u32 time)
+{
+   updates++;
+   return card_write_directory(code, blocks, time);
+}
+
+static int card_delete(void)
+{
+   updates++;
+   return card_write_directory("", 0, 0) && card_write_map(0);
 }
 
 static int card_read(u32 address)
@@ -559,6 +602,19 @@ int main(int argc, char **argv)
       else if (!strncmp(a, "file=", 5) && strlen(v) > 4 &&
             sscanf(v, "%4[^,],%u,%x", code, &x, &y) == 3)
          failed = !card_file(code, x, y);
+      else if (!strncmp(a, "late=", 5) && strlen(v) > 4 &&
+            sscanf(v, "%4[^,],%u,%x", code, &x, &y) == 3)
+         failed = !card_file_late(code, x, y);
+      else if (!strncmp(a, "stamp=", 6) && strlen(v) > 4 &&
+            sscanf(v, "%4[^,],%u,%x", code, &x, &y) == 3)
+         failed = !card_stamp(code, x, y);
+      else if (!strcmp(a, "delete"))
+         failed = !card_delete();
+      else if (!strcmp(a, "die"))
+      {
+         fflush(stdout);
+         raise(SIGTERM);
+      }
       else if (!strncmp(a, "read=", 5) && sscanf(v, "%x", &x) == 1)
          failed = !card_read(x);
       else if (!strcmp(a, "slot"))

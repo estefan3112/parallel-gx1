@@ -246,13 +246,11 @@ void CEXIMemoryCard::SetupGciFolder(const Memcard::HeaderData& header_data)
       else
         common_file_create_full_path((dir_path + DIR_SEP).c_str());
     }
-    else  // we tried but the user wants to crash
+    else  // the card is there, and what is saved to it is lost at the end
     {
-      // TODO more user friendly abort
       PanicAlert("%s is not a directory, failed to move to *.original.\n Verify your "
-                 "write permissions or move the file outside of Dolphin",
+                 "write permissions or move the file elsewhere: nothing can be saved",
                  dir_path.c_str());
-      std::exit(0);
     }
   }
 

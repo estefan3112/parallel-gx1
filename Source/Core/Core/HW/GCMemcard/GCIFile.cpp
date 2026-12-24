@@ -41,7 +41,25 @@ GCMBlock* GCIFile::SaveBlock(GCMBlock* pool, u32 index) const
   return &pool[m_used_blocks[index]];
 }
 
-bool GCIFile::LoadSaveBlocks(GCMBlock* pool)
+static bool BlockBit(const u32* bits, const GCMBlock* pool, const GCMBlock* block)
+{
+  const size_t index = block - pool;
+  return (bits[index >> 5] >> (index & 31)) & 1;
+}
+
+bool GCIFile::UsesAnyBlock(const u32* bits) const
+{
+  u32 i;
+  for (i = 0; i < m_num_used_blocks; i++)
+  {
+    const u32 block = m_used_blocks[i];
+    if (block < GCI_MAX_BLOCKS && ((bits[block >> 5] >> (block & 31)) & 1))
+      return true;
+  }
+  return false;
+}
+
+bool GCIFile::LoadSaveBlocks(GCMBlock* pool, const u32* keep)
 {
   if (m_num_save_blocks)
     return true;
@@ -72,8 +90,9 @@ bool GCIFile::LoadSaveBlocks(GCMBlock* pool)
   for (u32 i = 0; i < num_blocks; i++)
   {
     GCMBlock* const block = SaveBlock(pool, i);
-    // a block past the ones it uses is read and dropped
-    const bool ok = block ? rfile_read(save_file, block, BLOCK_SIZE) :
+    // a block past the ones it uses, or one that is kept, is passed over
+    const bool ok = block && !BlockBit(keep, pool, block) ?
+                            rfile_read(save_file, block, BLOCK_SIZE) :
                             rfile_seek(save_file, BLOCK_SIZE, RETRO_VFS_SEEK_POSITION_CURRENT);
     if (!ok)
     {
@@ -87,13 +106,13 @@ bool GCIFile::LoadSaveBlocks(GCMBlock* pool)
   return true;
 }
 
-void GCIFile::EraseSaveBlocks(GCMBlock* pool)
+void GCIFile::EraseSaveBlocks(GCMBlock* pool, const u32* keep)
 {
   const u16 num_blocks = common_be16_get(m_gci_header.m_block_count);
   for (u32 i = 0; i < num_blocks; i++)
   {
     GCMBlock* const block = SaveBlock(pool, i);
-    if (block)
+    if (block && !BlockBit(keep, pool, block))
       block->Erase();
   }
   m_num_save_blocks = num_blocks;

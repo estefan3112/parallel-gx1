@@ -21,10 +21,13 @@ class GCIFile
 {
 public:
   bool LoadHeader();
-  // Its data from its file, to the blocks it uses in the pool.
-  bool LoadSaveBlocks(GCMBlock* pool);
-  // Its data, as a new save's: every block it uses erased.
-  void EraseSaveBlocks(GCMBlock* pool);
+  // Its data from its file, to the blocks it uses in the pool, but for those with their bit set in
+  // keep, one for each block of the pool.
+  bool LoadSaveBlocks(GCMBlock* pool, const u32* keep);
+  // Its data, as a new save's: every block it uses erased, but for those in keep.
+  void EraseSaveBlocks(GCMBlock* pool, const u32* keep);
+  // Whether one of the blocks it uses has its bit set
+  bool UsesAnyBlock(const u32* bits) const;
   bool HasCopyProtection() const;
   void DoState(struct pointer_wrap* p, GCMBlock* pool);
   int UsesBlock(u16 blocknum) const;

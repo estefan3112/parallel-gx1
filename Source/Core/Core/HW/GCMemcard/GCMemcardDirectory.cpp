@@ -138,7 +138,7 @@ bool GCMemcardDirectory::LoadGCI()
   gci.m_gci_header.m_first_block = common_be16_make(first_block);
   SetUsedBlocks(m_num_saves);
 
-  if (!gci.LoadSaveBlocks(m_blocks))
+  if (!gci.LoadSaveBlocks(m_blocks, m_loose_blocks))
   {
     ERROR_LOG(EXPANSIONINTERFACE, "Failed to load data of %s", gci.m_filename);
     // the blocks are free again
@@ -400,16 +400,17 @@ s32 GCMemcardDirectory::Write(u32 dest_address, s32 length, const u8* src_addres
     case 1:
     case 2:
     {
+      s32 written = 0;
       m_last_block = -1;
-      s32 bytes_written = 0;
-      while (length > 0)
+      m_last_block_address = nullptr;
+      while (written < length)
       {
-        const s32 to_write = length < (s32)Memcard::DENTRY_SIZE ? length : (s32)Memcard::DENTRY_SIZE;
-        bytes_written +=
-            DirectoryWrite(dest_address + bytes_written, to_write, src_address + bytes_written);
-        length -= to_write;
+        const s32 left = length - written;
+        written += DirectoryWrite(dest_address + written,
+                                  left < (s32)Memcard::DENTRY_SIZE ? left : Memcard::DENTRY_SIZE,
+                                  src_address + written);
       }
-      return bytes_written;
+      break;
     }
     case 3:
       m_last_block = block;
@@ -423,13 +424,15 @@ s32 GCMemcardDirectory::Write(u32 dest_address, s32 length, const u8* src_addres
       m_last_block = SaveAreaRW(block, true);
       if (m_last_block == -1)
       {
-        PanicAlert("Report: GCIFolder Writing to unallocated block %#x", (unsigned)block);
-        exit(0);
+        ERROR_LOG(EXPANSIONINTERFACE, "Write to block %#x, past the card", (unsigned)block);
+        return length + extra;
       }
     }
   }
 
-  memcpy(m_last_block_address + offset, src_address, length);
+  // a directory's entries are in place already
+  if (m_last_block_address)
+    memcpy(m_last_block_address + offset, src_address, length);
   if (block >= static_cast<s32>(Memcard::MC_FST_BLOCKS))
     m_changed_blocks[block >> 5] |= 1u << (block & 31);
 
@@ -554,7 +557,7 @@ inline void GCMemcardDirectory::SyncSaves()
 }
 inline s32 GCMemcardDirectory::SaveAreaRW(u32 block, bool writing)
 {
-  if (!m_blocks)
+  if (!m_blocks || block >= Memcard::GCI_MAX_BLOCKS)
     return -1;
   for (u16 i = 0; i < m_num_saves; ++i)
   {
@@ -570,12 +573,7 @@ inline s32 GCMemcardDirectory::SaveAreaRW(u32 block, bool writing)
       const int idx = save.UsesBlock(block);
       if (idx >= 0)
       {
-        if (!save.m_num_save_blocks)
-        {
-          if (!save.LoadSaveBlocks(m_blocks))
-            save.EraseSaveBlocks(m_blocks);
-          MarkSaveChanged(save);
-        }
+        ReadySave(save, false);
 
         if (writing)
         {
@@ -595,7 +593,40 @@ inline s32 GCMemcardDirectory::SaveAreaRW(u32 block, bool writing)
       }
     }
   }
-  return -1;
+
+  // No save has it. What is written there stays for the one that gets it, as on a card.
+  const u32 bit = 1u << (block & 31);
+  if (!(m_loose_blocks[block >> 5] & bit))
+  {
+    if (!writing)
+      return -1;
+    m_blocks[block].Erase();
+    m_loose_blocks[block >> 5] |= bit;
+  }
+  m_last_block = block;
+  m_last_block_address = m_blocks[block].m_block;
+  return m_last_block;
+}
+
+bool GCMemcardDirectory::ReadySave(Memcard::GCIFile& save, bool file_only)
+{
+  u32 i;
+  if (save.m_num_save_blocks)
+    return true;
+  if (!save.LoadSaveBlocks(m_blocks, m_loose_blocks))
+  {
+    if (file_only)
+      return false;
+    save.EraseSaveBlocks(m_blocks, m_loose_blocks);
+  }
+  MarkSaveChanged(save);
+  for (i = 0; i < save.m_num_used_blocks; i++)
+  {
+    const u32 block = save.m_used_blocks[i];
+    if (block < Memcard::GCI_MAX_BLOCKS)
+      m_loose_blocks[block >> 5] &= ~(1u << (block & 31));
+  }
+  return true;
 }
 
 s32 GCMemcardDirectory::DirectoryWrite(u32 dest_address, u32 length, const u8* src_address)
@@ -632,18 +663,15 @@ bool GCMemcardDirectory::SetUsedBlocks(int save_index)
   save.m_num_used_blocks = 0;
   while (block != 0xFFFF)
   {
-    if (save.m_num_used_blocks == Memcard::GCI_MAX_BLOCKS)
+    // a chain that goes round, or into a block that is free: the map is yet to be written, or bad
+    if (block == 0 || save.m_num_used_blocks == Memcard::GCI_MAX_BLOCKS)
     {
-      PanicAlert("BAT incorrect. Dolphin will now exit");
-      exit(0);
+      ERROR_LOG(EXPANSIONINTERFACE, "The block map has no whole chain for save %d", save_index);
+      save.m_num_used_blocks = 0;
+      return false;
     }
     save.m_used_blocks[save.m_num_used_blocks++] = block;
     block = current_bat->GetNextBlock(block);
-    if (block == 0)
-    {
-      PanicAlert("BAT incorrect. Dolphin will now exit");
-      exit(0);
-    }
   }
 
   const u16 num_blocks = common_be16_get(save.m_gci_header.m_block_count);
@@ -691,6 +719,7 @@ bool GCMemcardDirectory::MakeFlushJob(u32 save_index, u32 capacity)
   job->capacity = capacity;
   job->state = JOB_IDLE;
   job->retire = false;
+  job->failed = false;
   // one that is to be written yet is freed when it is back
   if (old_job && old_job->state == JOB_IDLE)
     std::free(old_job);
@@ -721,6 +750,7 @@ bool GCMemcardDirectory::PrepareFlushJob(u32 save_index, bool retire, mpsc_stack
   whole = job->num_blocks != num_blocks;
   job->num_blocks = num_blocks;
   job->retire = retire;
+  job->failed = false;
   job->header = save.m_gci_header;
   strlcpy(job->filename, save.m_filename, PATH_MAX_LENGTH);
   for (i = 0; i < num_blocks; i++)
@@ -757,7 +787,11 @@ void GCMemcardDirectory::CollectFlushJobs()
     FlushJob* const job = reinterpret_cast<FlushJob*>(node);
     node = node->next;
     if (m_jobs[job->save_index] == job)
+    {
       job->state = JOB_IDLE;
+      if (job->failed)
+        m_saves[job->save_index].m_dirty = true;
+    }
     else
       std::free(job);
   }
@@ -792,16 +826,19 @@ void GCMemcardDirectory::QueueDirtySaves()
       if (std::memcmp(save.m_gci_header.m_gamecode, Memcard::DEntry::UNINITIALIZED_GAMECODE,
                       sizeof(Memcard::DEntry::UNINITIALIZED_GAMECODE)) != 0)
       {
-        save.m_dirty = false;
         if (!save.m_num_save_blocks)
         {
-          // The save's header has been changed but the actual save blocks haven't been read/written
-          // to
-          // skip flushing this file until actual save data is modified
-          ERROR_LOG(EXPANSIONINTERFACE,
-                    "GCI header modified without corresponding save data changes");
-          continue;
+          // The save's entry is new or has changed, and its data was not read or written since. It
+          // waits for that, unless its file or blocks written before the entry have it.
+          if (!save.m_num_used_blocks)
+            SetUsedBlocks(i);
+          if (!save.m_num_used_blocks ||
+              !ReadySave(save, !save.UsesAnyBlock(m_loose_blocks)))
+          {
+            continue;
+          }
         }
+        save.m_dirty = false;
         if (!save.HasFilename())
         {
           // The directory, then the generated name, both cut short to fit if they must.
@@ -876,7 +913,7 @@ void GCMemcardDirectory::WriteQueuedJobs()
 
   for (node = jobs; node; node = node->next)
   {
-    const FlushJob* const job = reinterpret_cast<const FlushJob*>(node);
+    FlushJob* const job = reinterpret_cast<FlushJob*>(node);
     const mpsc_stack_node_t* later;
     for (later = node->next; later; later = later->next)
     {
@@ -901,6 +938,7 @@ void GCMemcardDirectory::WriteQueuedJobs()
     if (!gci)
     {
       ERROR_LOG(EXPANSIONINTERFACE, "Failed to open file at %s for writing", job->filename);
+      job->failed = true;
       continue;
     }
     const s64 blocks_size = s64(job->num_blocks) * Memcard::BLOCK_SIZE;
@@ -908,7 +946,10 @@ void GCMemcardDirectory::WriteQueuedJobs()
         filestream_write(gci, &job->header, Memcard::DENTRY_SIZE) == Memcard::DENTRY_SIZE &&
         (!blocks_size || filestream_write(gci, job->tail, blocks_size) == blocks_size);
     if (filestream_commit_atomic(gci, job->filename, ok) != 0)
+    {
       ERROR_LOG(EXPANSIONINTERFACE, "Failed to save data to %s", job->filename);
+      job->failed = true;
+    }
   }
 
   for (node = jobs; node;)

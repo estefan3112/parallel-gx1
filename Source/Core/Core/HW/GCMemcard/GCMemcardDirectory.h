@@ -51,7 +51,11 @@ private:
   // s32 DirectoryRead(u32 offset, u32 length, u8* dest_address);
   s32 DirectoryWrite(u32 dest_address, u32 length, const u8* src_address);
   inline void SyncSaves();
+  // The blocks the save uses, from the card's map; false, and none, where that has no whole chain
   bool SetUsedBlocks(int save_index);
+  // The save's data is in its blocks: what the game wrote there before the save had them, and the
+  // rest from its file. Without one the rest is erased, or for a file_only it is false.
+  bool ReadySave(Memcard::GCIFile& save, bool file_only);
 
   // A file to write or retire. The CPU thread keeps one for each save it wrote, brought up to
   // date with the blocks that changed for as long as the flush thread has not taken it, and the
@@ -72,6 +76,7 @@ private:
     u32 capacity;
     u32 state;    // CPU thread only
     bool retire;  // rename to .deleted instead of writing
+    bool failed;  // the flush thread could not write it
     Memcard::DEntry header;
     u8 tail[1];
   };
@@ -82,7 +87,7 @@ private:
   // The save's job as it is to be posted: a held one is brought up to date where it is, any other
   // is added to the list, which ends at *tail.
   bool PrepareFlushJob(u32 save_index, bool retire, mpsc_stack_node_t*** tail);
-  // Takes back the jobs whose files are written.
+  // Takes back the jobs the flush thread is done with; a save it could not write is dirty again.
   void CollectFlushJobs();
   // The saves are others now: their jobs are not brought up to date any more.
   void ForgetFlushJobs();
@@ -114,6 +119,8 @@ private:
   mpsc_stack_t m_done_jobs{};
   // Each save's latest job, or nullptr; an older one is freed once it is back.
   FlushJob* m_jobs[Memcard::DIRLEN] = {};
+  // One bit per card block: written to while no save has it
+  u32 m_loose_blocks[Memcard::GCI_MAX_BLOCKS / 32] = {};
   // One bit per card block: changed since the job of the save it is in had it
   u32 m_changed_blocks[Memcard::GCI_MAX_BLOCKS / 32] = {};
   common_flag_t m_flush_running;

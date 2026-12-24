@@ -138,7 +138,7 @@ saved() { # <file> <first byte>: the blocks of the 12 that are not as saved
    wrong=0
    while [ $k -lt 12 ]; do
       for at in 0 4096 8191; do
-         [ "$(od -A n -t x1 -j $((64 + k * 8192 + at)) -N 1 "$1" | tr -d ' ')" = \
+         [ "$(od -A n -t x1 -j $((64 + k * 8192 + at)) -N 1 "$1" 2> /dev/null | tr -d ' ')" = \
             "$(printf %02x $(($2 + k)))" ] || wrong=$((wrong + 1))
       done
       k=$((k + 1))
@@ -157,6 +157,29 @@ for code in GAME ID-c; do
    play "e$code" enabled read=c000
    check "a save by $code read back" "$got" "read c000 51515151515151515151515151515151"
 done
+
+# A save whose data comes before its entry has all of it too. An entry that
+# changes alone, and one that goes, reach the folder without the game ending.
+play l enabled late=GAME,12,10
+set -- "$DIR"/l/save/User/GC/*/"Card A"/*.gci
+check "a save written before its entry" "$(saved "$1" 16)" 0
+play l enabled file=GAME,12,20 run=200 stamp=GAME,12,12345678 run=200 die 2> /dev/null
+check "a save's time" "$(od -A n -t x1 -j 40 -N 4 "$1" 2> /dev/null | tr -d ' ')" 12345678
+check "its data" "$(saved "$1" 32)" 0
+play l enabled file=GAME,12,20 run=200 delete run=200 die 2> /dev/null
+check "a deleted save" "$(ls "$DIR"/l/save/User/GC/*/"Card A")" "$(basename "$1").deleted"
+
+# Nothing a program writes ends the core: a block no save has keeps what is
+# written, and one past the card's end is passed over. Nor does a folder
+# that cannot be made.
+play n enabled write=20000,5a write=1fe0000,77 read=20000
+check "a block no save has" "$got" "read 20000 5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+folder=$(ls -d "$DIR"/n/save/User/GC/*/"Card A")
+rm -r "$folder"
+echo > "$folder"
+mkdir -p "$folder.original/full"
+play n enabled write=20000,5a read=20000
+check "a card without its folder" "$got" "read 20000 5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
 
 [ $status -ne 0 ] || echo "memcard: PASS"
 exit $status
