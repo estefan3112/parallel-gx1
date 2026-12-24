@@ -82,11 +82,15 @@ static void set_register(wii_speak_t *speak, const usb_transfer_t *transfer)
 {
    const uint8_t number = register_of(transfer);
    const uint16_t value = mem_read_u16(transfer->kernel->memory, transfer->address + 2);
+   int is_on;
 
    switch (number)
    {
       case REGISTER_ON:
-         retro_atomic_store_release_int(&speak->microphone.is_on, value != 0);
+         is_on = value != 0;
+         if (is_on && !retro_atomic_load_acquire_int(&speak->microphone.is_on))
+            usb_microphone_drop(&speak->microphone);
+         retro_atomic_store_release_int(&speak->microphone.is_on, is_on);
          break;
       case REGISTER_RATE:
          speak->rate = value < 4 && rates[value] ? (uint8_t)value : 3;

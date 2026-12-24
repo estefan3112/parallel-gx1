@@ -30,7 +30,8 @@ struct WiimoteUpdateFlags
 };
 
 void refresh_all_wiimote_flags(unsigned port, unsigned device);
-void poll_microphone();
+// Records the field that was run, with so many fields a second
+void poll_microphone(double field_rate);
 
 namespace Libretro
 {

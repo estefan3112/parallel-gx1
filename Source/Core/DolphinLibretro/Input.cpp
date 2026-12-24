@@ -126,6 +126,9 @@ void Init()
 
   retro_microphone_interface mic_iface{RETRO_MICROPHONE_INTERFACE_VERSION};
 
+  // As this frontend says now, not as it was for the last game
+  Libretro::Input::g_has_microphone_support = false;
+
   if (environ_cb(RETRO_ENVIRONMENT_GET_MICROPHONE_INTERFACE, &mic_iface) &&
       mic_iface.interface_version == RETRO_MICROPHONE_INTERFACE_VERSION)
   {
@@ -1346,7 +1349,7 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
     input_config_save(::Wiimote::GetConfig());
 }
 
-void poll_microphone()
+void poll_microphone(double field_rate)
 {
   Core::System& system = Core::System::GetInstance();
 
@@ -1359,7 +1362,7 @@ void poll_microphone()
       for (auto& slot : Libretro::Input::g_active_microphones)
       {
         if (void* const mic = retro_atomic_load_acquire_ptr(&slot))
-          usb_microphone_poll(static_cast<usb_microphone_t*>(mic));
+          usb_microphone_poll(static_cast<usb_microphone_t*>(mic), field_rate);
       }
       call_gate_exit(&Libretro::Input::g_microphone_poll_gate, &poll_frame);
     }

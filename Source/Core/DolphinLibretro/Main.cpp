@@ -809,7 +809,11 @@ void retro_run(void)
   RETRO_PERFORMANCE_STOP(dolphin_end_frame);
 
   if (Libretro::Input::g_has_microphone_support)
-    poll_microphone();
+  {
+    // As the field was run, which can have changed the rate
+    const double field_rate = vi_target_refresh_rate(&system.GetVideoInterface());
+    poll_microphone(field_rate > 1.0 ? field_rate : 60.0);
+  }
 
   // What the frame produced for the frontend, handed over from its own thread: the rumble
   // asked for and the field's audio.
