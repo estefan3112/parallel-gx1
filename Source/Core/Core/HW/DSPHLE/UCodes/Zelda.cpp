@@ -3,6 +3,7 @@
 
 #include "Core/HW/DSPHLE/UCodes/Zelda.h"
 
+#include <stddef.h>
 #include <string.h>
 
 #include "Common/CommonTypes.h"
@@ -912,6 +913,7 @@ struct ZeldaAudioRenderer::VPB
     {
       u16 variable_fir_filter_size : 5;
       u16 enable_biquad_filter : 1;
+      u16 : 10;  // packed, the bit-fields take only the bytes they fill
     };
   };
 
@@ -1504,6 +1506,7 @@ void ZeldaAudioRenderer::FinalizeFrame()
 
 bool ZeldaAudioRenderer::FetchVPB(u16 voice_id, VPB* vpb)
 {
+  static_assert(offsetof(VPB, end_requested) == 0x85 * sizeof(u16), "the VPB's layout changed");
   auto& memory = m_system.GetMemory();
   u16* vpb_words = (u16*)vpb;
 
