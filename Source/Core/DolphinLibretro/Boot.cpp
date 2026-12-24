@@ -1187,6 +1187,8 @@ void retro_unload_game(void)
 
   // Rest of shutdown
   libretro_context_mark_initialized(false);
+  /* the next game launches its own, with or without a retro_deinit before it */
+  Libretro::g_emuthread_launched = false;
   Libretro::Input::Shutdown();
   libretro_vr_shutdown();
   UICommon::ShutdownControllers();
