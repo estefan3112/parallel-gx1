@@ -72,7 +72,7 @@ static struct upscaler_frame s_frames[2];
 static unsigned s_next;  /* the frame being drawn; the other was kept */
 static struct upscaler_slot *s_kept_table, *s_seen_table;
 static uint32_t *s_kept_index;
-static uint32_t s_table_frame;
+static uint32_t s_table_frame = 1;  /* never 0, an empty place's */
 /* the inputs of the pictures in the output queue's slots */
 static struct retro_hw_upscaler_inputs s_slot_inputs[4];
 static bool s_slot_has[4];
