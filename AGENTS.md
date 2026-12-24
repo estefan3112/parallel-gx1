@@ -43,6 +43,8 @@ touches closer, and never adds C++ that was not there.
 - **Frames stay small.** A function's stack frame is 4 KiB at most.
 - **A file with no C++ left becomes a `.c` file.** Its header keeps
   `extern "C"` guards while C++ still includes it.
+  In `Makefile.common` it moves to a `SOURCES_C` list, in the same
+  platform's block.
 - **A `std::string` that becomes a `const char*` loses `==`.** Every
   `==` and `!=` on the variable, and on whatever it is passed to, turns
   into a `strcmp`; a comparison left behind compiles and compares
