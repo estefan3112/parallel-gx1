@@ -134,7 +134,8 @@ static void dsp_analyzer_find_instruction_starts(dsp_analyzer_t *analyzer,
             || opcode.opcode == 0x1800 || opcode.opcode == 0x1880 || opcode.opcode == 0x1900
             || opcode.opcode == 0x1980 || opcode.opcode == 0x1a00 || opcode.opcode == 0x1a80
             || opcode.opcode == 0x1b00 || opcode.opcode == 0x1b80 || opcode.opcode == 0x2000
-            || opcode.opcode == 0x2800 || opcode.opcode == 0x2c00 || opcode.extended)
+            || opcode.opcode == 0x2800 || opcode.opcode == 0x2c00 || opcode.extended
+            || inst == 0x1305) /* SBSET #5, which unmasks the external interrupt */
          analyzer->code_flags[(uint16_t)(addr + opcode.size)] |= DSP_CODE_CHECK_EXC;
 
       addr += opcode.size;
