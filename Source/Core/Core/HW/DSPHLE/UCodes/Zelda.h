@@ -159,7 +159,8 @@ private:
 
   // Base address where VPBs are stored linearly in RAM.
   u32 m_vpb_base_addr;
-  void FetchVPB(u16 voice_id, VPB* vpb);
+  // False when there is nothing to play; *vpb is not written then
+  bool FetchVPB(u16 voice_id, VPB* vpb);
   void StoreVPB(u16 voice_id, VPB* vpb);
 
   // Sine table transferred from MRAM. Contains sin(x) values for x in

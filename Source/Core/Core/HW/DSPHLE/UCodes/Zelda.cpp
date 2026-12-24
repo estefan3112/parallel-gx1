@@ -1314,9 +1314,7 @@ void ZeldaAudioRenderer::ApplyBiquadFilter(MixingBuffer* buf, VPB* vpb)
 void ZeldaAudioRenderer::AddVoice(u16 voice_id)
 {
   VPB vpb;
-  FetchVPB(voice_id, &vpb);
-
-  if (!vpb.enabled || vpb.done)
+  if (!FetchVPB(voice_id, &vpb))
     return;
 
   MixingBuffer input_samples;
@@ -1504,7 +1502,7 @@ void ZeldaAudioRenderer::FinalizeFrame()
   m_prepared = false;
 }
 
-void ZeldaAudioRenderer::FetchVPB(u16 voice_id, VPB* vpb)
+bool ZeldaAudioRenderer::FetchVPB(u16 voice_id, VPB* vpb)
 {
   auto& memory = m_system.GetMemory();
   u16* vpb_words = (u16*)vpb;
@@ -1515,10 +1513,19 @@ void ZeldaAudioRenderer::FetchVPB(u16 voice_id, VPB* vpb)
   u32 vpb_size = ((m_flags & TINY_VPB) ? 0x80 : 0xC0) * sizeof(u16);
 
   u32 base_idx = voice_id * vpb_size;
-  mem_copy_from_emu_swapped16(&memory, vpb_words, m_vpb_base_addr + base_idx, vpb_size);
+  const u16* const words =
+      (const u16*)mem_get_pointer_for_range(&memory, m_vpb_base_addr + base_idx, vpb_size);
+
+  // A voice that is off, or done, is left where it is: the first two words say so.
+  if (!words || !words[0] || words[1])
+    return false;
+
+  for (u32 i = 0; i < vpb_size / sizeof(u16); i++)
+    vpb_words[i] = common_swap16(words[i]);
 
   if (m_flags & TINY_VPB)
     vpb->Uncompress();
+  return true;
 }
 
 void ZeldaAudioRenderer::StoreVPB(u16 voice_id, VPB* vpb)
