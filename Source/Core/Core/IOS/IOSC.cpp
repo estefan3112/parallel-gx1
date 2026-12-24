@@ -458,7 +458,7 @@ ReturnCode IOSC::VerifyPublicKeySign(const u8* sha1, Handle signer_handle, const
   }
   case ObjectSubType::ECC233:
   {
-    ASSERT(entry->data_size == sizeof(CertECC::public_key));
+    ASSERT(entry->data_size == sizeof(es_cert_ecc_t::public_key));
 
     u8 point[B233_POINT_SIZE];
     point[0] = 0x04;
@@ -471,8 +471,8 @@ ReturnCode IOSC::VerifyPublicKeySign(const u8* sha1, Handle signer_handle, const
   }
 }
 
-ReturnCode IOSC::ImportCertificate(const ES::CertReader& cert, Handle signer_handle,
-                                   Handle dest_handle, u32 pid)
+ReturnCode IOSC::ImportCertificate(const u8* cert, Handle signer_handle, Handle dest_handle,
+                                   u32 pid)
 {
   if (!HasOwnership(signer_handle, pid) || !HasOwnership(dest_handle, pid))
     return IOSC_EACCES;
@@ -485,21 +485,21 @@ ReturnCode IOSC::ImportCertificate(const ES::CertReader& cert, Handle signer_han
   if (signer_entry->type != TYPE_PUBLIC_KEY || dest_entry->type != TYPE_PUBLIC_KEY)
     return IOSC_INVALID_OBJTYPE;
 
-  if (!cert.IsValid())
-    return IOSC_INVALID_FORMAT;
-
   size_t signature_size;
-  const u8* const signature = cert.GetSignatureData(&signature_size);
+  const u8* const signature = es_signature_bytes(cert, &signature_size);
   u8 cert_sha1[20];
-  cert.GetSha1(cert_sha1);
+  es_signed_sha1(cert, es_cert_size(cert, SIZE_MAX), cert_sha1);
   if (VerifyPublicKeySign(cert_sha1, signer_handle, signature, signature_size, pid) != IPC_SUCCESS)
   {
     return IOSC_FAIL_CHECKVALUE;
   }
 
   size_t public_key_size;
-  const u8* const public_key = cert.GetPublicKey(&public_key_size);
-  const bool is_rsa = cert.GetSignatureType() != SignatureType::ECC;
+  const u8* const public_key = es_cert_public_key(cert, &public_key_size);
+  const bool is_rsa = es_cert_public_key_type(cert) == ES_PUBLIC_KEY_RSA2048;
+  // The key has to be of the kind there is room for
+  if (dest_entry->subtype != (is_rsa ? ObjectSubType::RSA2048 : ObjectSubType::ECC233))
+    return IOSC_INVALID_FORMAT;
   const u8* exponent = is_rsa ? (public_key + public_key_size - 4) : nullptr;
   return ImportPublicKey(dest_handle, public_key, exponent, pid);
 }
@@ -546,13 +546,13 @@ u32 IOSC::GetDeviceId() const
 // Copyright 2007,2008  Segher Boessenkool  <segher@kernel.crashing.org>
 // Licensed under the terms of the GNU GPL, version 2
 // http://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
-static CertECC MakeBlankEccCert(const std::string& issuer, const std::string& name,
-                                const u8* private_key, u32 key_id)
+static es_cert_ecc_t MakeBlankEccCert(const std::string& issuer, const std::string& name,
+                                      const u8* private_key, u32 key_id)
 {
-  CertECC cert{};
-  cert.signature.type = SignatureType(common_swap32(u32(SignatureType::ECC)));
+  es_cert_ecc_t cert{};
+  cert.signature.type = common_swap32(ES_SIGNATURE_ECC);
   issuer.copy(cert.signature.issuer, sizeof(cert.signature.issuer) - 1);
-  cert.header.public_key_type = PublicKeyType(common_swap32(u32(PublicKeyType::ECC)));
+  cert.header.public_key_type = common_swap32(ES_PUBLIC_KEY_ECC);
   name.copy(cert.header.name, sizeof(cert.header.name) - 1);
   cert.header.id = common_swap32(key_id);
   u8 point[B233_POINT_SIZE];
@@ -561,7 +561,7 @@ static CertECC MakeBlankEccCert(const std::string& issuer, const std::string& na
   return cert;
 }
 
-CertECC IOSC::GetDeviceCertificate() const
+es_cert_ecc_t IOSC::GetDeviceCertificate() const
 {
   char name[64];
   char issuer[64];
@@ -586,9 +586,9 @@ void IOSC::Sign(u8* sig_out, u8* ap_cert_out, u64 title_id, const u8* data, u32 
   char name[64];
   snprintf(signer, sizeof(signer), "Root-CA%08x-MS%08x-NG%08x", m_ca_id, m_ms_id, GetDeviceId());
   snprintf(name, sizeof(name), "AP%016" PRIx64, (u64)title_id);
-  CertECC cert = MakeBlankEccCert(signer, name, ap_priv, 0);
+  es_cert_ecc_t cert = MakeBlankEccCert(signer, name, ap_priv, 0);
   // Sign the AP cert.
-  const size_t skip = offsetof(CertECC, signature.issuer);
+  const size_t skip = offsetof(es_cert_ecc_t, signature.issuer);
   u8 ap_cert_digest[20];
   SHA1Digest(reinterpret_cast<const u8*>(&cert) + skip, sizeof(cert) - skip, ap_cert_digest);
   if (b233_ecdsa_sign(m_key_entries[HANDLE_CONSOLE_KEY].data, ap_cert_digest,

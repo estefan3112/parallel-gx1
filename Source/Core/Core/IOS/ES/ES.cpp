@@ -38,7 +38,7 @@ namespace
 {
 constexpr const char LAUNCH_FILE_PATH[] = "/sys/launch.sys";
 constexpr const char SPACE_FILE_PATH[] = "/sys/space.sys";
-constexpr size_t SPACE_FILE_SIZE = sizeof(u64) + sizeof(ES::TicketView) + ES::MAX_TMD_SIZE;
+constexpr size_t SPACE_FILE_SIZE = sizeof(u64) + sizeof(es_ticket_view_t) + ES_MAX_TMD_SIZE;
 
 ct_event_type_t* s_finish_init_event;
 ct_event_type_t* s_reload_ios_for_ppc_launch_event;
@@ -216,10 +216,11 @@ IPCReply ESDevice::GetTitleId(const IOCtlVRequest& request)
   return IPCReply(IPC_SUCCESS);
 }
 
-static bool UpdateUIDAndGID(EmulationKernel& kernel, ES::UIDSys* uid_sys, const ES::TMDReader& tmd)
+static bool UpdateUIDAndGID(EmulationKernel& kernel, es_uid_map_t* uid_map,
+                            const ES::TMDReader& tmd)
 {
   const u64 title_id = tmd.GetTitleId();
-  const u32 uid = uid_sys->GetOrInsertUIDForTitle(title_id);
+  const u32 uid = es_uid_map_get(uid_map, kernel.GetFS(), title_id);
   if (uid == 0)
   {
     ERROR_LOG(IOS_ES, "Failed to get UID for title %016" PRIx64, (u64)title_id);
@@ -230,10 +231,19 @@ static bool UpdateUIDAndGID(EmulationKernel& kernel, ES::UIDSys* uid_sys, const 
   return true;
 }
 
-static ReturnCode CheckIsAllowedToSetUID(EmulationKernel& kernel, ES::UIDSys* uid_sys,
+static bool UpdateUIDAndGID(EmulationKernel& kernel, const ES::TMDReader& tmd)
+{
+  es_uid_map_t uid_map;
+  es_uid_map_load(&uid_map, kernel.GetFSCore(), nullptr);
+  const bool updated = UpdateUIDAndGID(kernel, &uid_map, tmd);
+  es_uid_map_free(&uid_map);
+  return updated;
+}
+
+static ReturnCode CheckIsAllowedToSetUID(EmulationKernel& kernel, es_uid_map_t* uid_map,
                                          const u32 caller_uid, const ES::TMDReader& active_tmd)
 {
-  const u32 system_menu_uid = uid_sys->GetOrInsertUIDForTitle(Titles::SYSTEM_MENU);
+  const u32 system_menu_uid = es_uid_map_get(uid_map, kernel.GetFS(), Titles::SYSTEM_MENU);
   if (!system_menu_uid)
     return ES_SHORT_READ;
 
@@ -266,10 +276,12 @@ IPCReply ESDevice::SetUID(u32 uid, const IOCtlVRequest& request)
   const u64 title_id = mem_read_u64(&memory, request.in_vectors[0].address);
 
   auto& kernel = GetEmulationKernel();
-  ES::UIDSys uid_sys{kernel.GetFSCore()};
-  const s32 ret = CheckIsAllowedToSetUID(kernel, &uid_sys, uid, m_core.m_title_context.tmd);
+  es_uid_map_t uid_map;
+  es_uid_map_load(&uid_map, kernel.GetFSCore(), nullptr);
+  const s32 ret = CheckIsAllowedToSetUID(kernel, &uid_map, uid, m_core.m_title_context.tmd);
   if (ret < 0)
   {
+    es_uid_map_free(&uid_map);
     ERROR_LOG(IOS_ES, "SetUID: Permission check failed with error %d", ret);
     return IPCReply(ret);
   }
@@ -280,10 +292,12 @@ IPCReply ESDevice::SetUID(u32 uid, const IOCtlVRequest& request)
   u64 delay_ticks = 0;
 
   const auto tmd = m_core.FindInstalledTMD(title_id, Ticks{&delay_ticks});
+  const bool updated = tmd.IsValid() && UpdateUIDAndGID(kernel, &uid_map, tmd);
+  es_uid_map_free(&uid_map);
   if (!tmd.IsValid())
     return IPCReply(FS_ENOENT, delay_ticks);
 
-  if (!UpdateUIDAndGID(kernel, &uid_sys, tmd))
+  if (!updated)
   {
     ERROR_LOG(IOS_ES, "SetUID: Failed to get UID for title %016" PRIx64, (u64)title_id);
     return IPCReply(ES_SHORT_READ, delay_ticks);
@@ -314,7 +328,7 @@ bool ESDevice::LaunchTitle(u64 title_id, HangPPC hang_ppc)
     return LaunchTitle(Titles::SYSTEM_MENU, hang_ppc);
   }
 
-  if (IsTitleType(title_id, ES::TitleType::System) && title_id != Titles::SYSTEM_MENU)
+  if (es_title_is_type(title_id, ES_TITLE_SYSTEM) && title_id != Titles::SYSTEM_MENU)
     return LaunchIOS(title_id, hang_ppc);
   return LaunchPPCTitle(title_id);
 }
@@ -342,7 +356,7 @@ bool ESDevice::LaunchIOS(u64 ios_title_id, HangPPC hang_ppc)
   {
     const ES::TMDReader tmd = m_core.FindInstalledTMD(ios_title_id);
     const ES::TicketReader ticket = m_core.FindSignedTicket(ios_title_id);
-    ES::Content content;
+    es_content_t content;
     char content_path[COMMON_NAND_PATH_SIZE];
     bool launched =
         tmd.IsValid() && ticket.IsValid() && tmd.GetContent(tmd.GetBootIndex(), &content);
@@ -373,7 +387,7 @@ s32 ESDevice::WriteLaunchFile(const ES::TMDReader& tmd, Ticks ticks)
 
   size_t tmd_size;
   const u8* const tmd_bytes = tmd.GetBytes(&tmd_size);
-  const size_t launch_size = sizeof(u64) + sizeof(ES::TicketView) + tmd_size;
+  const size_t launch_size = sizeof(u64) + sizeof(es_ticket_view_t) + tmd_size;
   u8* const launch_data = static_cast<u8*>(std::calloc(1, launch_size));
   if (!launch_data)
     return ES_EIO;
@@ -381,7 +395,7 @@ s32 ESDevice::WriteLaunchFile(const ES::TMDReader& tmd, Ticks ticks)
   std::memcpy(launch_data, &title_id, sizeof(title_id));
   // We're supposed to write a ticket view here, but we don't use it for anything (other than
   // to take up space in the NAND and slow down launches) so don't bother.
-  std::memcpy(launch_data + sizeof(u64) + sizeof(ES::TicketView), tmd_bytes, tmd_size);
+  std::memcpy(launch_data + sizeof(u64) + sizeof(es_ticket_view_t), tmd_bytes, tmd_size);
   const s32 ret = WriteSystemFile(LAUNCH_FILE_PATH, launch_data, u32(launch_size), ticks);
   std::free(launch_data);
   return ret;
@@ -461,15 +475,14 @@ bool ESDevice::LaunchPPCTitle(u64 title_id)
 
   // Note: the UID/GID is also updated for IOS titles, but since we have no guarantee IOS titles
   // are installed, we can only do this for PPC titles.
-  ES::UIDSys uid_sys{fs_core};
-  if (!UpdateUIDAndGID(kernel, &uid_sys, m_core.m_title_context.tmd))
+  if (!UpdateUIDAndGID(kernel, m_core.m_title_context.tmd))
   {
     m_core.m_title_context.Clear();
     INFO_LOG(IOS_ES, "LaunchPPCTitle: Title context changed: (none)");
     return false;
   }
 
-  ES::Content content;
+  es_content_t content;
   if (!tmd.GetContent(tmd.GetBootIndex(), &content))
     return false;
 
@@ -871,8 +884,7 @@ ReturnCode ESDevice::DIVerify(const ES::TMDReader& tmd, const ES::TicketReader& 
     }
   }
 
-  ES::UIDSys uid_sys{kernel.GetFSCore()};
-  if (!UpdateUIDAndGID(kernel, &uid_sys, m_core.m_title_context.tmd))
+  if (!UpdateUIDAndGID(kernel, m_core.m_title_context.tmd))
   {
     return ES_SHORT_READ;
   }
@@ -893,8 +905,8 @@ ReturnCode ESCore::CheckStreamKeyPermissions(const u32 uid, const u8* ticket_vie
   // Only allow using this function with some titles (WFS titles).
   // The following is the exact check from IOS. Unfortunately, other than knowing that the
   // title type is what IOS checks, we don't know much about the constants used here.
-  constexpr u32 WFS_AND_0x4_FLAG = ES::TITLE_TYPE_0x4 | ES::TITLE_TYPE_WFS_MAYBE;
-  if ((!(title_flags & ES::TITLE_TYPE_0x4) && ~(title_flags >> 5) & 1) ||
+  constexpr u32 WFS_AND_0x4_FLAG = ES_TITLE_FLAG_0x4 | ES_TITLE_FLAG_WFS_MAYBE;
+  if ((!(title_flags & ES_TITLE_FLAG_0x4) && ~(title_flags >> 5) & 1) ||
       (title_flags & WFS_AND_0x4_FLAG) == WFS_AND_0x4_FLAG)
   {
     return ES_EINVAL;
@@ -908,18 +920,18 @@ ReturnCode ESCore::CheckStreamKeyPermissions(const u32 uid, const u8* ticket_vie
     return ES_EINVAL;
 
   // If the title type is of this specific type, then this function is limited to WFS.
-  if (title_flags & ES::TITLE_TYPE_WFS_MAYBE && uid != PID_UNKNOWN)
+  if (title_flags & ES_TITLE_FLAG_WFS_MAYBE && uid != PID_UNKNOWN)
     return ES_EINVAL;
 
-  const u64 view_title_id = common_read_be64(ticket_view + offsetof(ES::TicketView, title_id));
+  const u64 view_title_id = common_read_be64(ticket_view + offsetof(es_ticket_view_t, title_id));
   if (view_title_id != tmd.GetTitleId())
     return ES_EINVAL;
 
   // More permission checks.
   const u32 permitted_title_mask =
-      common_read_be32(ticket_view + offsetof(ES::TicketView, permitted_title_mask));
+      common_read_be32(ticket_view + offsetof(es_ticket_view_t, permitted_title_mask));
   const u32 permitted_title_id =
-      common_read_be32(ticket_view + offsetof(ES::TicketView, permitted_title_id));
+      common_read_be32(ticket_view + offsetof(es_ticket_view_t, permitted_title_id));
   if ((uid == PID_UNKNOWN && (~permitted_title_mask & 0x13) != permitted_title_id) ||
       !IsActiveTitlePermittedByTicket(ticket_view))
   {
@@ -943,8 +955,8 @@ ReturnCode ESCore::SetUpStreamKey(const u32 uid, const u8* ticket_view, const ES
   // TODO (for the future): signature checks.
 
   // Find a signed ticket from the view.
-  const u64 ticket_id = common_read_be64(&ticket_view[offsetof(ES::TicketView, ticket_id)]);
-  const u64 title_id = common_read_be64(&ticket_view[offsetof(ES::TicketView, title_id)]);
+  const u64 ticket_id = common_read_be64(&ticket_view[offsetof(es_ticket_view_t, ticket_id)]);
+  const u64 title_id = common_read_be64(&ticket_view[offsetof(es_ticket_view_t, title_id)]);
   const ES::TicketReader installed_ticket = FindSignedTicket(title_id);
   // Unlike the other "get ticket from view" function, this returns a FS error, not ES_NO_TICKET.
   if (!installed_ticket.IsValid())
@@ -984,19 +996,20 @@ ReturnCode ESCore::SetUpStreamKey(const u32 uid, const u8* ticket_view, const ES
   if (ret != IPC_SUCCESS)
     return ret;
 
-  const u8 index = ticket_bytes[offsetof(ES::Ticket, common_key_index)];
+  const u8 index = ticket_bytes[offsetof(es_ticket_t, common_key_index)];
   if (index >= ARRAY_SIZE(IOSC::COMMON_KEY_HANDLES))
     return ES_INVALID_TICKET;
 
   return m_ios.GetIOSC().ImportSecretKey(*handle, IOSC::COMMON_KEY_HANDLES[index], iv,
-                                         &ticket_bytes[offsetof(ES::Ticket, title_key)], PID_ES);
+                                         &ticket_bytes[offsetof(es_ticket_t, title_key)], PID_ES);
 }
 
 IPCReply ESDevice::SetUpStreamKey(const Context& context, const IOCtlVRequest& request)
 {
   if (!request.HasNumberOfValidVectors(2, 1) ||
-      request.in_vectors[0].size != sizeof(ES::TicketView) ||
-      !ES::IsValidTMDSize(request.in_vectors[1].size) || request.io_vectors[0].size != sizeof(u32))
+      request.in_vectors[0].size != sizeof(es_ticket_view_t) ||
+      !es_tmd_is_valid_size(request.in_vectors[1].size) ||
+      request.io_vectors[0].size != sizeof(u32))
   {
     return IPCReply(ES_EINVAL);
   }
@@ -1018,7 +1031,7 @@ IPCReply ESDevice::SetUpStreamKey(const Context& context, const IOCtlVRequest& r
   u32 handle = 0;
   const ReturnCode ret = m_core.SetUpStreamKey(
       context.uid,
-      mem_get_pointer_for_range(&memory, request.in_vectors[0].address, sizeof(ES::TicketView)),
+      mem_get_pointer_for_range(&memory, request.in_vectors[0].address, sizeof(es_ticket_view_t)),
       tmd, &handle);
   mem_write_u32(&memory, handle, request.io_vectors[0].address);
   return IPCReply(ret);
@@ -1042,22 +1055,22 @@ bool ESCore::IsActiveTitlePermittedByTicket(const u8* ticket_view) const
 
   const u32 title_identifier = static_cast<u32>(m_title_context.tmd.GetTitleId());
   const u32 permitted_title_mask =
-      common_read_be32(ticket_view + offsetof(ES::TicketView, permitted_title_mask));
+      common_read_be32(ticket_view + offsetof(es_ticket_view_t, permitted_title_mask));
   const u32 permitted_title_id =
-      common_read_be32(ticket_view + offsetof(ES::TicketView, permitted_title_id));
+      common_read_be32(ticket_view + offsetof(es_ticket_view_t, permitted_title_id));
   return title_identifier && (title_identifier & ~permitted_title_mask) == permitted_title_id;
 }
 
-bool ESCore::IsIssuerCorrect(VerifyContainerType type, const ES::CertReader& issuer_cert) const
+bool ESCore::IsIssuerCorrect(VerifyContainerType type, const char* issuer_name) const
 {
   switch (type)
   {
   case VerifyContainerType::TMD:
-    return issuer_cert.GetName().starts_with("CP");
+    return !std::strncmp(issuer_name, "CP", 2);
   case VerifyContainerType::Ticket:
-    return issuer_cert.GetName().starts_with("XS");
+    return !std::strncmp(issuer_name, "XS", 2);
   case VerifyContainerType::Device:
-    return issuer_cert.GetName().starts_with("MS");
+    return !std::strncmp(issuer_name, "MS", 2);
   default:
     return false;
   }
@@ -1087,7 +1100,7 @@ ReturnCode ESCore::ReadCertStore(u8** bytes, size_t* size) const
   return IPC_SUCCESS;
 }
 
-ReturnCode ESCore::WriteNewCertToStore(const ES::CertReader& cert)
+ReturnCode ESCore::WriteNewCertToStore(const u8* cert, size_t cert_size)
 {
   // Read the current store to determine if the new cert needs to be written.
   u8* current_store;
@@ -1096,8 +1109,9 @@ ReturnCode ESCore::WriteNewCertToStore(const ES::CertReader& cert)
   if (ret == IPC_SUCCESS)
   {
     size_t offset;
-    const bool present =
-        ES::FindCertInChain(current_store, current_store_size, cert.GetName().c_str(), &offset);
+    char name[ES_CERT_NAME_SIZE];
+    es_cert_name(cert, name);
+    const bool present = es_cert_chain_find(current_store, current_store_size, name, &offset);
     std::free(current_store);
     // The cert is already present in the store. Nothing to do.
     if (present)
@@ -1105,12 +1119,10 @@ ReturnCode ESCore::WriteNewCertToStore(const ES::CertReader& cert)
   }
 
   // Otherwise, write the new cert at the end of the store.
-  size_t cert_size = 0;
   const auto store_file =
       FS::CreateAndOpenFile(m_ios.GetFS(), PID_KERNEL, PID_KERNEL, CERT_STORE_PATH.c_str(),
                             {NAND_FS_READ_WRITE, NAND_FS_READ_WRITE, NAND_FS_READ});
-  if (!store_file || !store_file.Seek(0, NAND_FS_SEEK_END) ||
-      !store_file.Write(cert.GetBytes(&cert_size), cert_size))
+  if (!store_file || !store_file.Seek(0, NAND_FS_SEEK_END) || !store_file.Write(cert, cert_size))
   {
     return ES_EIO;
   }
@@ -1118,34 +1130,33 @@ ReturnCode ESCore::WriteNewCertToStore(const ES::CertReader& cert)
 }
 
 ReturnCode ESCore::VerifyContainer(VerifyContainerType type, VerifyMode mode,
-                                   const ES::SignedBlobReader& signed_blob,
-                                   const u8* cert_chain, size_t cert_chain_size,
-                                   u32* issuer_handle_out)
+                                   const es_blob_t& signed_blob, const u8* cert_chain,
+                                   size_t cert_chain_size, u32* issuer_handle_out)
 {
-  if (!signed_blob.IsSignatureValid())
+  if (!es_has_signature(signed_blob.bytes, signed_blob.size))
     return ES_EINVAL;
 
   // A blob should have exactly 3 parent issuers.
   // Example for a ticket: "Root-CA00000001-XS00000003" => {"Root", "CA00000001", "XS00000003"}
-  std::string issuer = signed_blob.GetIssuer();
+  char issuer[ES_ISSUER_SIZE];
   char* parents[3];
-  if (common_string_split_in_place(issuer.data(), issuer.size(), '-', parents, 3) != 3)
+  es_signature_issuer(signed_blob.bytes, issuer);
+  if (common_string_split_in_place(issuer, std::strlen(issuer), '-', parents, 3) != 3)
     return ES_EINVAL;
 
   // Find the direct issuer and the CA certificates for the blob.
   size_t issuer_cert_offset;
   size_t ca_cert_offset;
-  if (!ES::FindCertInChain(cert_chain, cert_chain_size, parents[2], &issuer_cert_offset) ||
-      !ES::FindCertInChain(cert_chain, cert_chain_size, parents[1], &ca_cert_offset))
+  if (!es_cert_chain_find(cert_chain, cert_chain_size, parents[2], &issuer_cert_offset) ||
+      !es_cert_chain_find(cert_chain, cert_chain_size, parents[1], &ca_cert_offset))
   {
     return ES_UNKNOWN_ISSUER;
   }
-  const ES::CertReader issuer_cert{cert_chain + issuer_cert_offset,
-                                   cert_chain_size - issuer_cert_offset};
-  const ES::CertReader ca_cert{cert_chain + ca_cert_offset, cert_chain_size - ca_cert_offset};
+  const u8* const issuer_cert = cert_chain + issuer_cert_offset;
+  const u8* const ca_cert = cert_chain + ca_cert_offset;
 
   // Some blobs can only be signed by specific certificates.
-  if (!IsIssuerCorrect(type, issuer_cert))
+  if (!IsIssuerCorrect(type, parents[2]))
     return ES_EINVAL;
 
   // Verify the whole cert chain using IOSC.
@@ -1190,9 +1201,9 @@ ReturnCode ESCore::VerifyContainer(VerifyContainerType type, VerifyMode mode,
 
     // Verify the signature.
     size_t signature_size;
-    const u8* const signature = signed_blob.GetSignatureData(&signature_size);
+    const u8* const signature = es_signature_bytes(signed_blob.bytes, &signature_size);
     u8 blob_sha1[20];
-    signed_blob.GetSha1(blob_sha1);
+    es_signed_sha1(signed_blob.bytes, signed_blob.size, blob_sha1);
     ret = iosc.VerifyPublicKeySign(blob_sha1, issuer_handle, signature, signature_size, PID_ES);
     if (ret != IPC_SUCCESS)
     {
@@ -1203,14 +1214,15 @@ ReturnCode ESCore::VerifyContainer(VerifyContainerType type, VerifyMode mode,
 
     if (mode == VerifyMode::UpdateCertStore)
     {
-      ret = WriteNewCertToStore(issuer_cert);
+      ret = WriteNewCertToStore(issuer_cert,
+                                es_cert_size(issuer_cert, cert_chain_size - issuer_cert_offset));
       if (ret != IPC_SUCCESS)
       {
         ERROR_LOG(IOS_ES, "VerifyContainer: Writing the issuer cert failed with return code %d",
                   std::to_underlying(ret));
       }
 
-      ret = WriteNewCertToStore(ca_cert);
+      ret = WriteNewCertToStore(ca_cert, es_cert_size(ca_cert, cert_chain_size - ca_cert_offset));
       if (ret != IPC_SUCCESS)
         ERROR_LOG(IOS_ES, "VerifyContainer: Writing the CA cert failed with return code %d",
                   std::to_underlying(ret));
@@ -1228,12 +1240,13 @@ ReturnCode ESCore::VerifyContainer(VerifyContainerType type, VerifyMode mode,
   return ret;
 }
 
-ReturnCode ESCore::VerifyContainer(VerifyContainerType type, VerifyMode mode,
-                                   const ES::CertReader& cert, const u8* cert_chain,
-                                   size_t cert_chain_size, u32 certificate_iosc_handle)
+ReturnCode ESCore::VerifyContainer(VerifyContainerType type, VerifyMode mode, const u8* cert,
+                                   size_t cert_size, const u8* cert_chain, size_t cert_chain_size,
+                                   u32 certificate_iosc_handle)
 {
   IOSC::Handle issuer_handle;
-  ReturnCode ret = VerifyContainer(type, mode, cert, cert_chain, cert_chain_size, &issuer_handle);
+  ReturnCode ret = VerifyContainer(type, mode, es_blob_t{const_cast<u8*>(cert), cert_size},
+                                   cert_chain, cert_chain_size, &issuer_handle);
   // Import the signed blob.
   if (ret == IPC_SUCCESS)
   {

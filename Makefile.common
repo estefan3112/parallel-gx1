@@ -472,6 +472,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/Boot/WiiBoot.c \
 	$(CORE_DIR)/Source/Core/Core/BootManager.c \
 	$(CORE_DIR)/Source/Core/Core/CPUThreadConfigCallback.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/ES/EsFormats.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/FS/FsCore.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/FS/NandFs.c \
 	$(CORE_DIR)/Source/Core/Core/WiiNand.c \

@@ -17,7 +17,7 @@ s32 ESCore::OpenContent(const ES::TMDReader& tmd, u16 content_index, u32 uid, Ti
 {
   const u64 title_id = tmd.GetTitleId();
 
-  ES::Content content;
+  es_content_t content;
   if (!tmd.GetContent(content_index, &content))
     return ES_EINVAL;
 
@@ -55,7 +55,7 @@ IPCReply ESDevice::OpenContent(u32 uid, const IOCtlVRequest& request)
 {
   return MakeIPCReply(IPC_OVERHEAD_TICKS, [&](Ticks ticks) -> s32 {
     if (!request.HasNumberOfValidVectors(3, 0) || request.in_vectors[0].size != sizeof(u64) ||
-        request.in_vectors[1].size != sizeof(ES::TicketView) ||
+        request.in_vectors[1].size != sizeof(es_ticket_view_t) ||
         request.in_vectors[2].size != sizeof(u32))
     {
       return ES_EINVAL;
@@ -88,9 +88,11 @@ IPCReply ESDevice::OpenActiveTitleContent(u32 caller_uid, const IOCtlVRequest& r
     if (!m_core.m_title_context.active)
       return ES_EINVAL;
 
-    ES::UIDSys uid_map{GetEmulationKernel().GetFSCore()};
-    const u32 uid = uid_map.GetOrInsertUIDForTitle(m_core.m_title_context.tmd.GetTitleId());
-    ticks.Add(uid_map.GetTicks());
+    es_uid_map_t uid_map;
+    es_uid_map_load(&uid_map, m_ios.GetFSCore(), ticks.Get());
+    const u32 uid =
+        es_uid_map_get(&uid_map, m_ios.GetFS(), m_core.m_title_context.tmd.GetTitleId());
+    es_uid_map_free(&uid_map);
     if (caller_uid != 0 && caller_uid != uid)
       return ES_EACCES;
 

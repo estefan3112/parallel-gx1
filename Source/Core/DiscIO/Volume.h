@@ -96,7 +96,7 @@ public:
   const u8* GetCertificateChain(const Partition& partition, size_t* size) const;
   // Where the content with this index lies, padded to 0x40 bytes; false when there is none
   bool GetContentLocation(u16 index, u64* offset, u64* size) const;
-  bool CheckContentIntegrity(const IOS::ES::Content& content, const u8* encrypted_data,
+  bool CheckContentIntegrity(const es_content_t& content, const u8* encrypted_data,
                              size_t encrypted_size, const IOS::ES::TicketReader& ticket) const;
   IOS::ES::TicketReader GetTicketWithFixedCommonKey() const;
   // Returns a non-owning pointer. Returns nullptr if the file system couldn't be read.

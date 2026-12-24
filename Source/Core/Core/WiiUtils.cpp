@@ -82,7 +82,7 @@ static bool ImportWAD(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& wad,
   u8* const chunk_buffer = static_cast<u8*>(std::malloc(CHUNK_SIZE));
   for (u16 i = 0; i < tmd.GetNumContents(); ++i)
   {
-    IOS::ES::Content content;
+    es_content_t content;
     if (!tmd.GetContent(i, &content))
       continue;
     // The content goes to ES a chunk at a time, read through one buffer

@@ -62,7 +62,7 @@ VolumeWAD::VolumeWAD(BlobReader* reader) : Volume(VolumeKind::WAD), m_reader(rea
   if (ticket_bytes)
     Read(m_ticket_offset, m_ticket_size, ticket_bytes);
 
-  if (!IOS::ES::IsValidTMDSize(m_tmd_size))
+  if (!es_tmd_is_valid_size(m_tmd_size))
   {
     ERROR_LOG(DISCIO, "TMD has an invalid size: %u bytes", m_tmd_size);
     return;
@@ -141,7 +141,7 @@ bool VolumeWAD::GetContentLocation(u16 index, u64* out_offset, u64* out_size) co
   u64 offset = m_data_offset;
   for (u16 i = 0; i < m_tmd.GetNumContents(); ++i)
   {
-    IOS::ES::Content content;
+    es_content_t content;
     if (!m_tmd.GetContent(i, &content))
       break;
     const u64 aligned_size = common_align_up_u64(content.size, 0x40);
@@ -156,7 +156,7 @@ bool VolumeWAD::GetContentLocation(u16 index, u64* out_offset, u64* out_size) co
   return false;
 }
 
-bool VolumeWAD::CheckContentIntegrity(const IOS::ES::Content& content, const u8* encrypted_data,
+bool VolumeWAD::CheckContentIntegrity(const es_content_t& content, const u8* encrypted_data,
                                       size_t encrypted_size,
                                       const IOS::ES::TicketReader& ticket) const
 {
@@ -202,7 +202,8 @@ IOS::ES::TicketReader VolumeWAD::GetTicketWithFixedCommonKey() const
     return m_ticket;
 
   size_t sig_size;
-  const u8* const sig = m_ticket.GetSignatureData(&sig_size);
+  const u8* const sig =
+      es_signature_bytes(static_cast<const es_blob_t&>(m_ticket).bytes, &sig_size);
   size_t zeroes = 0;
   while (zeroes < sig_size && sig[zeroes] == 0)
     ++zeroes;
@@ -214,7 +215,7 @@ IOS::ES::TicketReader VolumeWAD::GetTicketWithFixedCommonKey() const
   }
 
   // Find the smallest content so that we spend as little time as possible in CheckContentIntegrity
-  IOS::ES::Content smallest_content;
+  es_content_t smallest_content;
   if (!m_tmd.IsValid() || m_tmd.GetNumContents() == 0 || !m_tmd.GetContent(0, &smallest_content))
     return m_ticket;
   u64 offset_of_smallest_content = m_data_offset;
@@ -222,7 +223,7 @@ IOS::ES::TicketReader VolumeWAD::GetTicketWithFixedCommonKey() const
   u64 offset = m_data_offset;
   for (u16 i = 0; i < m_tmd.GetNumContents(); ++i)
   {
-    IOS::ES::Content content;
+    es_content_t content;
     if (!m_tmd.GetContent(i, &content))
       break;
     if (content.size < smallest_content.size)

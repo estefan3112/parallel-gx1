@@ -1008,9 +1008,8 @@ void DirectoryBlobReader::SetPartitionHeader(DirectoryBlobPartition* partition,
       partition_address + WII_PARTITION_TICKET_ADDRESS, WII_PARTITION_TICKET_SIZE,
       RootPath(path, root_length, "ticket.bin"));
 
-  const u64 tmd_size =
-      m_nonpartition_contents.CheckSizeAndAdd(partition_address + TMD_OFFSET, IOS::ES::MAX_TMD_SIZE,
-                                              RootPath(path, root_length, "tmd.bin"));
+  const u64 tmd_size = m_nonpartition_contents.CheckSizeAndAdd(
+      partition_address + TMD_OFFSET, ES_MAX_TMD_SIZE, RootPath(path, root_length, "tmd.bin"));
 
   const u64 cert_offset = common_align_up_u64(TMD_OFFSET + tmd_size, 0x20ull);
   const u64 max_cert_size = H3_OFFSET - cert_offset;

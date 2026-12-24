@@ -114,7 +114,7 @@ public:
   };
 
   // Whether the content's file is installed (and, when checked, matches its hash)
-  bool IsContentStored(const ES::TMDReader& tmd, const ES::Content& content,
+  bool IsContentStored(const ES::TMDReader& tmd, const es_content_t& content,
                        CheckContentHashes check_content_hashes = CheckContentHashes::No) const;
   u16 GetStoredContentsCount(const ES::TMDReader& tmd, CheckContentHashes check_content_hashes =
                                                            CheckContentHashes::No) const;
@@ -198,12 +198,10 @@ public:
   // On success, if issuer_handle is non-null, the IOSC object for the issuer will be written to it.
   // The caller is responsible for using IOSC_DeleteObject.
   ReturnCode VerifyContainer(VerifyContainerType type, VerifyMode mode,
-                             const ES::SignedBlobReader& signed_blob,
-                             const u8* cert_chain, size_t cert_chain_size,
-                             u32* issuer_handle = nullptr);
-  ReturnCode VerifyContainer(VerifyContainerType type, VerifyMode mode,
-                             const ES::CertReader& certificate, const u8* cert_chain,
-                             size_t cert_chain_size,
+                             const es_blob_t& signed_blob, const u8* cert_chain,
+                             size_t cert_chain_size, u32* issuer_handle = nullptr);
+  ReturnCode VerifyContainer(VerifyContainerType type, VerifyMode mode, const u8* cert,
+                             size_t cert_size, const u8* cert_chain, size_t cert_chain_size,
                              u32 certificate_iosc_handle);
 
 private:
@@ -219,15 +217,17 @@ private:
   void FinishAllStaleImports();
 
   // Writes the content's path to out; returns false when a shared content is not in the map.
-  bool GetContentPath(u64 title_id, const ES::Content& content, char* out, size_t out_size,
+  bool GetContentPath(u64 title_id, const es_content_t& content, char* out, size_t out_size,
                       Ticks ticks = {}) const;
+
+  ReturnCode DeleteSharedContent(es_shared_map_t* map, const u8* sha1) const;
 
   bool IsActiveTitlePermittedByTicket(const u8* ticket_view) const;
 
-  bool IsIssuerCorrect(VerifyContainerType type, const ES::CertReader& issuer_cert) const;
+  bool IsIssuerCorrect(VerifyContainerType type, const char* issuer_name) const;
   // The store in one malloc'd buffer, *bytes; free() it when done.
   ReturnCode ReadCertStore(u8** bytes, size_t* size) const;
-  ReturnCode WriteNewCertToStore(const ES::CertReader& cert);
+  ReturnCode WriteNewCertToStore(const u8* cert, size_t cert_size);
 
   ReturnCode CheckStreamKeyPermissions(u32 uid, const u8* ticket_view,
                                        const ES::TMDReader& tmd) const;
@@ -237,7 +237,7 @@ private:
     bool m_opened = false;
     u64 m_fd = 0;
     u64 m_title_id = 0;
-    ES::Content m_content{};
+    es_content_t m_content{};
     u32 m_uid = 0;
   };
 

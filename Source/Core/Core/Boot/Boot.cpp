@@ -253,7 +253,7 @@ bool boot_set_running_wad(const disc_volume_t* wad, disc_region_t* region)
     PanicAlert("This WAD is not valid.");
     return false;
   }
-  if (!IOS::ES::IsChannel(tmd.GetTitleId()))
+  if (!es_title_is_channel(tmd.GetTitleId()))
   {
     PanicAlert("This WAD is not bootable.");
     return false;
@@ -268,7 +268,7 @@ bool boot_set_running_nand_title(uint64_t title_id, disc_region_t* region)
   IOS::HLE::Kernel* const ios = new IOS::HLE::Kernel;
   const IOS::ES::TMDReader tmd = ios->GetESCore().FindInstalledTMD(title_id);
   delete ios;
-  if (!tmd.IsValid() || !IOS::ES::IsChannel(title_id))
+  if (!tmd.IsValid() || !es_title_is_channel(title_id))
   {
     PanicAlert("This title cannot be booted.");
     return false;

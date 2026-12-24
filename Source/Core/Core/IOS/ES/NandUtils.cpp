@@ -247,14 +247,14 @@ u16 ESCore::GetStoredContentsCount(const ES::TMDReader& tmd,
   u16 count = 0;
   for (u16 i = 0; i < tmd.GetNumContents(); ++i)
   {
-    ES::Content content;
+    es_content_t content;
     if (tmd.GetContent(i, &content) && IsContentStored(tmd, content, check_content_hashes))
       ++count;
   }
   return count;
 }
 
-bool ESCore::IsContentStored(const ES::TMDReader& tmd, const ES::Content& content,
+bool ESCore::IsContentStored(const ES::TMDReader& tmd, const es_content_t& content,
                              CheckContentHashes check_content_hashes) const
 {
   const auto fs = m_ios.GetFS();
@@ -314,12 +314,14 @@ u32 ESCore::GetSharedContentsCount() const
 
 void ESCore::ForEachSharedContent(HashVisitor visit, void* context) const
 {
-  const ES::SharedContentMap map{m_ios.GetFSCore()};
-  for (size_t i = 0; i < map.GetEntryCount(); i++)
+  es_shared_map_t map;
+  es_shared_map_load(&map, m_ios.GetFSCore(), nullptr);
+  for (u32 i = 0; i < map.count; i++)
   {
-    if (!visit(map.GetHash(i), context))
-      return;
+    if (!visit(map.entries[i].sha1, context))
+      break;
   }
+  es_shared_map_free(&map);
 }
 
 // Deletes path if it is empty, then each of its parents in turn up to the top-level directory.
@@ -386,8 +388,10 @@ bool ESCore::CreateTitleDirectories(u64 title_id, u16 group_id) const
     return false;
   }
 
-  ES::UIDSys uid_sys{m_ios.GetFSCore()};
-  const u32 uid = uid_sys.GetOrInsertUIDForTitle(title_id);
+  es_uid_map_t uid_map;
+  es_uid_map_load(&uid_map, m_ios.GetFSCore(), nullptr);
+  const u32 uid = es_uid_map_get(&uid_map, fs, title_id);
+  es_uid_map_free(&uid_map);
   if (nand_fs_set_metadata(fs, 0, data_dir, uid, group_id, 0, data_dir_modes) != NAND_FS_SUCCESS)
   {
     ERROR_LOG(IOS_ES, "Failed to set metadata on data dir for %016" PRIx64, (u64)title_id);
@@ -450,7 +454,7 @@ static bool IsExpectedImportEntry(const char* name, const ES::TMDReader& tmd)
     return true;
   for (u16 i = 0; i < tmd.GetNumContents(); ++i)
   {
-    ES::Content content;
+    es_content_t content;
     if (!tmd.GetContent(i, &content))
       continue;
     char content_name[16];
@@ -553,15 +557,15 @@ void ESCore::FinishAllStaleImports()
   ForEachTitleImport(FinishStaleImportVisitor, this);
 }
 
-bool ESCore::GetContentPath(const u64 title_id, const ES::Content& content, char* out,
+bool ESCore::GetContentPath(const u64 title_id, const es_content_t& content, char* out,
                             size_t out_size, Ticks ticks) const
 {
-  if (content.IsShared())
+  if (es_content_is_shared(&content))
   {
-    u64 map_ticks = 0;
-    const bool found = ES::SharedContentMap::FindFilename(m_ios.GetFSCore(), content.sha1, out,
-                                                          out_size, &map_ticks);
-    ticks.Add(map_ticks);
+    es_shared_map_t map;
+    es_shared_map_load(&map, m_ios.GetFSCore(), ticks.Get());
+    const bool found = es_shared_map_path(&map, content.sha1, out, out_size);
+    es_shared_map_free(&map);
     return found;
   }
   // common_nand_title_content_path, without a root.

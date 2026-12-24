@@ -228,7 +228,7 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
                          WFS::NativePath(content_dir + "/_default.dol").c_str());
     }
 
-    if (!ES::IsValidTMDSize(tmd_size))
+    if (!es_tmd_is_valid_size(tmd_size))
     {
       ERROR_LOG(IOS_WFS, "IOCTL_WFSI_IMPORT_TITLE_INIT: TMD size invalid (%u)", tmd_size);
       return_error_code = IPC_EINVAL;
@@ -274,7 +274,7 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
 
     // Initializes the IV from the index of the content in the TMD contents.
     const u32 content_id = mem_read_u32(&memory, request.buffer_in + 8);
-    ES::Content content_info;
+    es_content_t content_info;
     if (!m_tmd.FindContentById(content_id, &content_info))
     {
       WARN_LOG(IOS_WFS, "%s: Content id %08x not found", ioctl_name, content_id);

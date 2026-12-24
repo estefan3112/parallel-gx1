@@ -387,7 +387,7 @@ bool IsEmulated(u32 major_version)
 
 bool IsEmulated(u64 title_id)
 {
-  const bool ios = IsTitleType(title_id, ES::TitleType::System) && title_id != Titles::SYSTEM_MENU;
+  const bool ios = es_title_is_type(title_id, ES_TITLE_SYSTEM) && title_id != Titles::SYSTEM_MENU;
   if (!ios)
     return true;
   const u32 version = static_cast<u32>(title_id);

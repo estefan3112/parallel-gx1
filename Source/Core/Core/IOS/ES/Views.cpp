@@ -31,8 +31,8 @@ namespace IOS::HLE
 //       booted from the game list, though.
 static bool ShouldReturnFakeViewsForIOSes(u64 title_id, const TitleContext& context)
 {
-  const bool ios = IsTitleType(title_id, ES::TitleType::System) && title_id != Titles::SYSTEM_MENU;
-  const bool disc_title = context.active && ES::IsDiscTitle(context.tmd.GetTitleId());
+  const bool ios = es_title_is_type(title_id, ES_TITLE_SYSTEM) && title_id != Titles::SYSTEM_MENU;
+  const bool disc_title = context.active && es_title_is_disc(context.tmd.GetTitleId());
   return ios && g_core_config.disc_booted_from_game_list && disc_title;
 }
 
@@ -101,16 +101,16 @@ IPCReply ESDevice::GetTicketViews(const IOCtlVRequest& request)
     u32 number_of_views = maxViews < ticket_count ? maxViews : ticket_count;
     // written straight into guest memory
     u8* const views = mem_get_pointer_for_range(&memory, request.io_vectors[0].address,
-                                                number_of_views * sizeof(ES::TicketView));
+                                                number_of_views * sizeof(es_ticket_view_t));
     if (views)
     {
       for (u32 view = 0; view < number_of_views; ++view)
-        ticket.GetRawTicketView(view, views + view * sizeof(ES::TicketView));
+        ticket.GetRawTicketView(view, views + view * sizeof(es_ticket_view_t));
     }
   }
   else if (ShouldReturnFakeViewsForIOSes(TitleID, m_core.m_title_context))
   {
-    mem_memset(&memory, request.io_vectors[0].address, 0, sizeof(ES::TicketView));
+    mem_memset(&memory, request.io_vectors[0].address, 0, sizeof(es_ticket_view_t));
     WARN_LOG(IOS_ES, "GetViews: Faking IOS title %016" PRIx64 " being present", (u64)TitleID);
   }
 
@@ -127,9 +127,9 @@ ReturnCode ESCore::GetTicketFromView(const u8* ticket_view, u8* ticket, u32* tic
   if (!ticket_view)
     return ES_EINVAL;
 
-  const u64 title_id = common_read_be64(&ticket_view[offsetof(ES::TicketView, title_id)]);
-  const u64 ticket_id = common_read_be64(&ticket_view[offsetof(ES::TicketView, ticket_id)]);
-  const u8 view_version = ticket_view[offsetof(ES::TicketView, version)];
+  const u64 title_id = common_read_be64(&ticket_view[offsetof(es_ticket_view_t, title_id)]);
+  const u64 ticket_id = common_read_be64(&ticket_view[offsetof(es_ticket_view_t, ticket_id)]);
+  const u8 view_version = ticket_view[offsetof(es_ticket_view_t, version)];
   const u8 version =
       desired_version != ANY_TICKET_VERSION ? static_cast<u8>(desired_version) : view_version;
 
@@ -156,10 +156,10 @@ ReturnCode ESCore::GetTicketFromView(const u8* ticket_view, u8* ticket, u32* tic
   // Check for permission to export the ticket.
   const u32 title_identifier = static_cast<u32>(m_title_context.tmd.GetTitleId());
   const u32 permitted_title_mask =
-      common_read_be32(ticket_bytes + offsetof(ES::Ticket, permitted_title_mask));
+      common_read_be32(ticket_bytes + offsetof(es_ticket_t, permitted_title_mask));
   const u32 permitted_title_id =
-      common_read_be32(ticket_bytes + offsetof(ES::Ticket, permitted_title_id));
-  const u8 title_export_allowed = ticket_bytes[offsetof(ES::Ticket, title_export_allowed)];
+      common_read_be32(ticket_bytes + offsetof(es_ticket_t, permitted_title_id));
+  const u8 title_export_allowed = ticket_bytes[offsetof(es_ticket_t, title_export_allowed)];
 
   // This is the check present in IOS. The 5 does not correspond to any known constant, sadly.
   if (!title_identifier || (title_identifier & ~permitted_title_mask) != permitted_title_id ||
@@ -178,8 +178,8 @@ ReturnCode ESCore::GetTicketFromView(const u8* ticket_view, u8* ticket, u32* tic
 IPCReply ESDevice::GetV0TicketFromView(const IOCtlVRequest& request)
 {
   if (!request.HasNumberOfValidVectors(1, 1) ||
-      request.in_vectors[0].size != sizeof(ES::TicketView) ||
-      request.io_vectors[0].size != sizeof(ES::Ticket))
+      request.in_vectors[0].size != sizeof(es_ticket_view_t) ||
+      request.io_vectors[0].size != sizeof(es_ticket_t))
   {
     return IPCReply(ES_EINVAL);
   }
@@ -189,11 +189,11 @@ IPCReply ESDevice::GetV0TicketFromView(const IOCtlVRequest& request)
   // a buffer for the ticket that is not in emulated memory, which the core would take for a
   // request for its size
   u8* const ticket =
-      mem_get_pointer_for_range(&memory, request.io_vectors[0].address, sizeof(ES::Ticket));
+      mem_get_pointer_for_range(&memory, request.io_vectors[0].address, sizeof(es_ticket_t));
   if (!ticket)
     return IPCReply(ES_EINVAL);
   return IPCReply(m_core.GetTicketFromView(
-      mem_get_pointer_for_range(&memory, request.in_vectors[0].address, sizeof(ES::TicketView)),
+      mem_get_pointer_for_range(&memory, request.in_vectors[0].address, sizeof(es_ticket_view_t)),
       ticket, nullptr, 0));
 }
 
@@ -201,7 +201,7 @@ IPCReply ESDevice::GetTicketSizeFromView(const IOCtlVRequest& request)
 {
   u32 ticket_size = 0;
   if (!request.HasNumberOfValidVectors(1, 1) ||
-      request.in_vectors[0].size != sizeof(ES::TicketView) ||
+      request.in_vectors[0].size != sizeof(es_ticket_view_t) ||
       request.io_vectors[0].size != sizeof(ticket_size))
   {
     return IPCReply(ES_EINVAL);
@@ -210,7 +210,7 @@ IPCReply ESDevice::GetTicketSizeFromView(const IOCtlVRequest& request)
   auto& system = GetSystem();
   auto& memory = system.GetMemory();
   const ReturnCode ret = m_core.GetTicketFromView(
-      mem_get_pointer_for_range(&memory, request.in_vectors[0].address, sizeof(ES::TicketView)),
+      mem_get_pointer_for_range(&memory, request.in_vectors[0].address, sizeof(es_ticket_view_t)),
       nullptr, &ticket_size, ANY_TICKET_VERSION);
   mem_write_u32(&memory, ticket_size, request.io_vectors[0].address);
   return IPCReply(ret);
@@ -219,7 +219,7 @@ IPCReply ESDevice::GetTicketSizeFromView(const IOCtlVRequest& request)
 IPCReply ESDevice::GetTicketFromView(const IOCtlVRequest& request)
 {
   if (!request.HasNumberOfValidVectors(2, 1) ||
-      request.in_vectors[0].size != sizeof(ES::TicketView) ||
+      request.in_vectors[0].size != sizeof(es_ticket_view_t) ||
       request.in_vectors[1].size != sizeof(u32))
   {
     return IPCReply(ES_EINVAL);
@@ -238,7 +238,7 @@ IPCReply ESDevice::GetTicketFromView(const IOCtlVRequest& request)
   if (!ticket)
     return IPCReply(ES_EINVAL);
   return IPCReply(m_core.GetTicketFromView(
-      mem_get_pointer_for_range(&memory, request.in_vectors[0].address, sizeof(ES::TicketView)),
+      mem_get_pointer_for_range(&memory, request.in_vectors[0].address, sizeof(es_ticket_view_t)),
       ticket, &ticket_size, ANY_TICKET_VERSION));
 }
 
@@ -269,7 +269,7 @@ IPCReply ESDevice::GetTMDViews(const IOCtlVRequest& request)
   auto& memory = system.GetMemory();
 
   if (!request.HasNumberOfValidVectors(2, 1) ||
-      request.in_vectors[0].size != sizeof(ES::TMDHeader::title_id) ||
+      request.in_vectors[0].size != sizeof(es_tmd_header_t::title_id) ||
       request.in_vectors[1].size != sizeof(u32) ||
       mem_read_u32(&memory, request.in_vectors[1].address) != request.io_vectors[0].size)
   {
@@ -402,12 +402,12 @@ IPCReply ESDevice::DIGetTMDView(const IOCtlVRequest& request)
 IPCReply ESDevice::DIGetTicketView(const IOCtlVRequest& request)
 {
   if (!request.HasNumberOfValidVectors(1, 1) ||
-      request.io_vectors[0].size != sizeof(ES::TicketView))
+      request.io_vectors[0].size != sizeof(es_ticket_view_t))
   {
     return IPCReply(ES_EINVAL);
   }
 
-  const bool has_ticket_vector = request.in_vectors[0].size == sizeof(ES::Ticket);
+  const bool has_ticket_vector = request.in_vectors[0].size == sizeof(es_ticket_t);
 
   // This ioctlv takes either a signed ticket or no ticket, in which case the ticket size must be 0.
   if (!has_ticket_vector && request.in_vectors[0].size != 0)
@@ -418,7 +418,7 @@ IPCReply ESDevice::DIGetTicketView(const IOCtlVRequest& request)
 
   // written straight into guest memory
   u8* const view =
-      mem_get_pointer_for_range(&memory, request.io_vectors[0].address, sizeof(ES::TicketView));
+      mem_get_pointer_for_range(&memory, request.io_vectors[0].address, sizeof(es_ticket_view_t));
   if (!view)
     return IPCReply(ES_EINVAL);
 
@@ -435,10 +435,10 @@ IPCReply ESDevice::DIGetTicketView(const IOCtlVRequest& request)
   {
     // the ticket view is made from the guest's ticket where it lies
     const u8* const ticket_bytes =
-        mem_get_pointer_for_range(&memory, request.in_vectors[0].address, sizeof(ES::Ticket));
+        mem_get_pointer_for_range(&memory, request.in_vectors[0].address, sizeof(es_ticket_t));
     if (!ticket_bytes)
       return IPCReply(ES_EINVAL);
-    ES::TicketReader::GetRawTicketView(ticket_bytes, 0, view);
+    es_ticket_get_view(ticket_bytes, 0, view);
   }
 
   return IPCReply(IPC_SUCCESS);

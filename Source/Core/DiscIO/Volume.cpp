@@ -118,7 +118,7 @@ const u8* Volume::GetCertificateChain(const Partition& partition, size_t* size) 
 DEFAULTED(bool, GetContentLocation, (u16 index, u64* offset, u64* size), (index, offset, size),
           false)
 DEFAULTED(bool, CheckContentIntegrity,
-          (const IOS::ES::Content& content, const u8* encrypted_data, size_t encrypted_size,
+          (const es_content_t& content, const u8* encrypted_data, size_t encrypted_size,
            const IOS::ES::TicketReader& ticket),
           (content, encrypted_data, encrypted_size, ticket), false)
 DEFAULTED(IOS::ES::TicketReader, GetTicketWithFixedCommonKey, (), (), {})

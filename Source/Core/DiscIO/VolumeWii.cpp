@@ -113,8 +113,8 @@ void VolumeWii::LoadPartition(PartitionDetails* details, const Partition& partit
   details->cert_chain_size = 0;
 
   // read straight into the reader
-  u8* const bytes = details->ticket.ResizeBytes(sizeof(IOS::ES::Ticket));
-  if (!bytes || !m_reader->Read(partition.offset, sizeof(IOS::ES::Ticket), bytes))
+  u8* const bytes = details->ticket.ResizeBytes(sizeof(es_ticket_t));
+  if (!bytes || !m_reader->Read(partition.offset, sizeof(es_ticket_t), bytes))
     details->ticket = INVALID_TICKET;
 
   // Only an encrypted disc's reads use the key
@@ -150,7 +150,7 @@ const IOS::ES::TMDReader& VolumeWii::GetPartitionTMD(const PartitionDetails& det
       !ReadSwappedAndShifted(offset + WII_PARTITION_TMD_OFFSET_ADDRESS, PARTITION_NONE,
                              &tmd_address))
     return details.tmd;
-  if (!IOS::ES::IsValidTMDSize(tmd_size))
+  if (!es_tmd_is_valid_size(tmd_size))
   {
     // This check is normally done by ES in ES_DiVerify, but that would happen too late
     // (after allocating the buffer), so we do the check here.

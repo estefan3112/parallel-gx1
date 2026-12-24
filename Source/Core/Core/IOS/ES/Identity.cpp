@@ -109,7 +109,7 @@ IPCReply ESDevice::GetDeviceCertificate(const IOCtlVRequest& request)
 
   auto& system = GetSystem();
   auto& memory = system.GetMemory();
-  const IOS::CertECC cert = GetEmulationKernel().GetIOSC().GetDeviceCertificate();
+  const es_cert_ecc_t cert = GetEmulationKernel().GetIOSC().GetDeviceCertificate();
   mem_copy_to_emu(&memory, request.io_vectors[0].address, &cert, sizeof(cert));
   return IPCReply(IPC_SUCCESS);
 }
@@ -123,7 +123,7 @@ IPCReply ESDevice::Sign(const IOCtlVRequest& request)
   auto& system = GetSystem();
   auto& memory = system.GetMemory();
   u8* ap_cert_out =
-      mem_get_pointer_for_range(&memory, request.io_vectors[1].address, sizeof(CertECC));
+      mem_get_pointer_for_range(&memory, request.io_vectors[1].address, sizeof(es_cert_ecc_t));
   u32 data_size = request.in_vectors[0].size;
   u8* data = mem_get_pointer_for_range(&memory, request.in_vectors[0].address, data_size);
   u8* sig_out = mem_get_pointer_for_range(&memory, request.io_vectors[0].address, 60);
@@ -146,11 +146,11 @@ ReturnCode ESCore::VerifySign(const u8* hash, size_t hash_size, const u8* ecc_si
   bool any_cert = false;
   bool found_ap = false;
   size_t ap_offset = 0;
-  char ap_name[ES::CERT_NAME_BUFFER_SIZE];
+  char ap_name[ES_CERT_NAME_SIZE];
   size_t processed = 0;
   size_t cert_size;
-  char cert_name[ES::CERT_NAME_BUFFER_SIZE];
-  while (ES::ReadCertInChain(certs_bytes, certs_size, processed, &cert_size, cert_name))
+  char cert_name[ES_CERT_NAME_SIZE];
+  while (es_cert_chain_read(certs_bytes, certs_size, processed, &cert_size, cert_name))
   {
     any_cert = true;
     if (std::strlen(cert_name) > 2 && !std::strncmp(cert_name, "AP", 2) &&
@@ -166,15 +166,16 @@ ReturnCode ESCore::VerifySign(const u8* hash, size_t hash_size, const u8* ecc_si
     return ES_EINVAL;
   if (!found_ap)
     return ES_UNKNOWN_ISSUER;
-  const ES::CertReader ap{certs_bytes + ap_offset, certs_size - ap_offset};
+  const u8* const ap = certs_bytes + ap_offset;
 
   // The last of the issuers, which '-' separates, when there is more than one
-  const std::string ap_issuer = ap.GetIssuer();
+  char ap_issuer[ES_ISSUER_SIZE];
+  es_signature_issuer(ap, ap_issuer);
   const char* piece = nullptr;
   size_t piece_length = 0;
   size_t split_pos = 0;
   size_t ap_issuer_count = 0;
-  while (common_string_split_next(ap_issuer.data(), ap_issuer.size(), '-', &split_pos, &piece,
+  while (common_string_split_next(ap_issuer, std::strlen(ap_issuer), '-', &split_pos, &piece,
                                   &piece_length))
   {
     ap_issuer_count++;
@@ -182,11 +183,11 @@ ReturnCode ESCore::VerifySign(const u8* hash, size_t hash_size, const u8* ecc_si
   const std::string ng_name(piece ? piece : "", piece_length);
   size_t ng_offset;
   if (ap_issuer_count <= 1 ||
-      !ES::FindCertInChain(certs_bytes, certs_size, ng_name.c_str(), &ng_offset))
+      !es_cert_chain_find(certs_bytes, certs_size, ng_name.c_str(), &ng_offset))
   {
     return ES_UNKNOWN_ISSUER;
   }
-  const ES::CertReader ng{certs_bytes + ng_offset, certs_size - ng_offset};
+  const u8* const ng = certs_bytes + ng_offset;
 
   IOSC& iosc = m_ios.GetIOSC();
   IOSC::Handle ng_cert;
@@ -200,8 +201,9 @@ ReturnCode ESCore::VerifySign(const u8* hash, size_t hash_size, const u8* ecc_si
   bool have_ap_cert = false;
   do
   {
-    ret = VerifyContainer(VerifyContainerType::Device, VerifyMode::DoNotUpdateCertStore, ng,
-                          certs_bytes, certs_size, ng_cert);
+    ret =
+        VerifyContainer(VerifyContainerType::Device, VerifyMode::DoNotUpdateCertStore, ng,
+                        es_cert_size(ng, certs_size - ng_offset), certs_bytes, certs_size, ng_cert);
     if (ret != IPC_SUCCESS)
     {
       ERROR_LOG(IOS_ES, "VerifySign: VerifyContainer(ng) failed with error %d",
@@ -210,9 +212,9 @@ ReturnCode ESCore::VerifySign(const u8* hash, size_t hash_size, const u8* ecc_si
     }
 
     size_t ap_signature_size;
-    const u8* const ap_signature = ap.GetSignatureData(&ap_signature_size);
+    const u8* const ap_signature = es_signature_bytes(ap, &ap_signature_size);
     u8 ap_sha1[20];
-    ap.GetSha1(ap_sha1);
+    es_signed_sha1(ap, es_cert_size(ap, certs_size - ap_offset), ap_sha1);
     ret = iosc.VerifyPublicKeySign(ap_sha1, ng_cert, ap_signature, ap_signature_size, PID_ES);
     if (ret != IPC_SUCCESS)
     {
@@ -227,7 +229,7 @@ ReturnCode ESCore::VerifySign(const u8* hash, size_t hash_size, const u8* ecc_si
     have_ap_cert = true;
 
     size_t ap_key_size;
-    ret = iosc.ImportPublicKey(ap_cert, ap.GetPublicKey(&ap_key_size), nullptr, PID_ES);
+    ret = iosc.ImportPublicKey(ap_cert, es_cert_public_key(ap, &ap_key_size), nullptr, PID_ES);
     if (ret != IPC_SUCCESS)
     {
       ERROR_LOG(IOS_ES, "VerifySign: IOSC_ImportPublicKey(ap) failed with error %d",

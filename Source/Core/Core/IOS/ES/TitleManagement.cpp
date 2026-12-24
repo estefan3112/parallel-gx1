@@ -198,7 +198,7 @@ static ReturnCode InitBackupKey(u64 tid, u32 title_flags, IOSC& iosc, IOSC::Hand
 
   // Ignore the region byte.
   const u64 title_id = tid | 0xff;
-  const u32 affected_type = ES::TITLE_TYPE_0x10 | ES::TITLE_TYPE_DATA;
+  const u32 affected_type = ES_TITLE_FLAG_0x10 | ES_TITLE_FLAG_DATA;
   if (title_id == Titles::SYSTEM_MENU || (title_flags & affected_type) != affected_type ||
       !(title_id == 0x00010005735841ff || title_id - 0x00010005735a41ff <= 0x700))
   {
@@ -270,7 +270,7 @@ IPCReply ESDevice::ImportTmd(Context& context, const IOCtlVRequest& request)
   if (!request.HasNumberOfValidVectors(1, 0))
     return IPCReply(ES_EINVAL);
 
-  if (!ES::IsValidTMDSize(request.in_vectors[0].size))
+  if (!es_tmd_is_valid_size(request.in_vectors[0].size))
     return IPCReply(ES_EINVAL);
 
   auto& system = GetSystem();
@@ -292,13 +292,13 @@ static ReturnCode InitTitleImportKey(const u8* ticket_bytes, IOSC& iosc, IOSC::H
     return ret;
 
   u8 iv[16] = {};
-  std::memcpy(iv, ticket_bytes + offsetof(ES::Ticket, title_id), sizeof(u64));
-  const u8 index = ticket_bytes[offsetof(ES::Ticket, common_key_index)];
+  std::memcpy(iv, ticket_bytes + offsetof(es_ticket_t, title_id), sizeof(u64));
+  const u8 index = ticket_bytes[offsetof(es_ticket_t, common_key_index)];
   if (index >= ARRAY_SIZE(IOSC::COMMON_KEY_HANDLES))
     return ES_INVALID_TICKET;
 
   return iosc.ImportSecretKey(*handle, IOSC::COMMON_KEY_HANDLES[index], iv,
-                              &ticket_bytes[offsetof(ES::Ticket, title_key)], PID_ES);
+                              &ticket_bytes[offsetof(es_ticket_t, title_key)], PID_ES);
 }
 
 ReturnCode ESCore::ImportTitleInit(Context& context, const u8* tmd_bytes, size_t tmd_size,
@@ -364,7 +364,7 @@ IPCReply ESDevice::ImportTitleInit(Context& context, const IOCtlVRequest& reques
   if (!request.HasNumberOfValidVectors(4, 0))
     return IPCReply(ES_EINVAL);
 
-  if (!ES::IsValidTMDSize(request.in_vectors[0].size))
+  if (!es_tmd_is_valid_size(request.in_vectors[0].size))
     return IPCReply(ES_EINVAL);
 
   auto& system = GetSystem();
@@ -409,7 +409,7 @@ ReturnCode ESCore::ImportContentBegin(Context& context, u64 title_id, u32 conten
 
   // The IV for title content decryption is the lower two bytes of the
   // content index, zero extended.
-  ES::Content content_info;
+  es_content_t content_info;
   if (!context.title_import_export.tmd.FindContentById(context.title_import_export.content.id,
                                                        &content_info))
     return ES_EINVAL;
@@ -468,7 +468,7 @@ IPCReply ESDevice::ImportContentData(Context& context, const IOCtlVRequest& requ
   return IPCReply(m_core.ImportContentData(context, content_fd, data_start, data_size));
 }
 
-static bool CheckIfContentHashMatches(const u8* content, const ES::Content& info)
+static bool CheckIfContentHashMatches(const u8* content, const es_content_t& info)
 {
   u8 digest[20];
   SHA1Digest(content, info.size, digest);
@@ -497,7 +497,7 @@ ReturnCode ESCore::ImportContentEnd(Context& context, u32 content_fd)
   if (decrypt_ret != IPC_SUCCESS)
     return decrypt_ret;
 
-  ES::Content content_info;
+  es_content_t content_info;
   context.title_import_export.tmd.FindContentById(context.title_import_export.content.id,
                                                   &content_info);
   // The hash covers content_info.size bytes, which all have to have been imported
@@ -510,10 +510,14 @@ ReturnCode ESCore::ImportContentEnd(Context& context, u32 content_fd)
 
   const auto fs = m_ios.GetFS();
   char content_path[COMMON_NAND_PATH_SIZE];
-  if (content_info.IsShared())
+  if (es_content_is_shared(&content_info))
   {
-    ES::SharedContentMap shared_content{m_ios.GetFSCore()};
-    if (!shared_content.AddSharedContent(content_info.sha1, content_path, sizeof(content_path)))
+    es_shared_map_t map;
+    es_shared_map_load(&map, m_ios.GetFSCore(), nullptr);
+    const bool added =
+        es_shared_map_add(&map, fs, content_info.sha1, content_path, sizeof(content_path));
+    es_shared_map_free(&map);
+    if (!added)
     {
       ERROR_LOG(IOS_ES, "ImportContentEnd: Failed to add shared content %08x", content_info.id);
       return ES_EIO;
@@ -566,22 +570,22 @@ IPCReply ESDevice::ImportContentEnd(Context& context, const IOCtlVRequest& reque
   return IPCReply(m_core.ImportContentEnd(context, content_fd));
 }
 
-static bool HasAllRequiredContents(Kernel& ios, const ES::TMDReader& tmd)
+static bool HasAllRequiredContents(Kernel& ios, const ES::TMDReader& tmd,
+                                   const es_shared_map_t* shared_map)
 {
   const u64 title_id = tmd.GetTitleId();
-  const ES::SharedContentMap shared_content_map{ios.GetFSCore()};
   for (u16 i = 0; i < tmd.GetNumContents(); ++i)
   {
-    ES::Content content;
+    es_content_t content;
     if (!tmd.GetContent(i, &content))
       continue;
-    if (content.IsOptional())
+    if (es_content_is_optional(&content))
       continue;
 
-    if (content.IsShared())
+    if (es_content_is_shared(&content))
     {
       char filename[COMMON_NAND_PATH_SIZE];
-      if (!shared_content_map.GetFilenameFromSHA1(content.sha1, filename, sizeof(filename)))
+      if (!es_shared_map_path(shared_map, content.sha1, filename, sizeof(filename)))
         return false;
       continue;
     }
@@ -608,8 +612,15 @@ ReturnCode ESCore::ImportTitleDone(Context& context)
 
   // For system titles, make sure all listed, non-optional contents have been imported.
   const u64 title_id = context.title_import_export.tmd.GetTitleId();
-  if (title_id - 0x100000001LL <= 0x100 &&
-      !HasAllRequiredContents(m_ios, context.title_import_export.tmd))
+  bool has_contents = true;
+  if (title_id - 0x100000001LL <= 0x100)
+  {
+    es_shared_map_t map;
+    es_shared_map_load(&map, m_ios.GetFSCore(), nullptr);
+    has_contents = HasAllRequiredContents(m_ios, context.title_import_export.tmd, &map);
+    es_shared_map_free(&map);
+  }
+  if (!has_contents)
   {
     ERROR_LOG(IOS_ES, "ImportTitleDone: Some required contents are missing");
     return ES_EINVAL;
@@ -703,7 +714,7 @@ ReturnCode ESCore::DeleteTicket(const u8* ticket_view)
     return ES_EINVAL;
 
   const auto fs = m_ios.GetFS();
-  const u64 title_id = common_read_be64(ticket_view + offsetof(ES::TicketView, title_id));
+  const u64 title_id = common_read_be64(ticket_view + offsetof(es_ticket_view_t, title_id));
 
   if (!CanDeleteTitle(title_id))
     return ES_EINVAL;
@@ -719,7 +730,7 @@ ReturnCode ESCore::DeleteTicket(const u8* ticket_view)
   else
     common_nand_ticket_file_name(title_id, ticket_path, sizeof(ticket_path));
 
-  const u64 ticket_id = common_read_be64(ticket_view + offsetof(ES::TicketView, ticket_id));
+  const u64 ticket_id = common_read_be64(ticket_view + offsetof(es_ticket_view_t, ticket_id));
   ticket.DeleteTicket(ticket_id);
 
   size_t new_ticket_size;
@@ -758,7 +769,7 @@ ReturnCode ESCore::DeleteTicket(const u8* ticket_view)
 IPCReply ESDevice::DeleteTicket(const IOCtlVRequest& request)
 {
   if (!request.HasNumberOfValidVectors(1, 0) ||
-      request.in_vectors[0].size != sizeof(ES::TicketView))
+      request.in_vectors[0].size != sizeof(es_ticket_view_t))
   {
     return IPCReply(ES_EINVAL);
   }
@@ -766,7 +777,7 @@ IPCReply ESDevice::DeleteTicket(const IOCtlVRequest& request)
   auto& system = GetSystem();
   auto& memory = system.GetMemory();
   return IPCReply(m_core.DeleteTicket(
-      mem_get_pointer_for_range(&memory, request.in_vectors[0].address, sizeof(ES::TicketView))));
+      mem_get_pointer_for_range(&memory, request.in_vectors[0].address, sizeof(es_ticket_view_t))));
 }
 
 ReturnCode ESCore::DeleteTitleContent(u64 title_id) const
@@ -816,7 +827,7 @@ ReturnCode ESCore::DeleteContent(u64 title_id, u32 content_id) const
   if (!tmd.IsValid())
     return FS_ENOENT;
 
-  ES::Content content;
+  es_content_t content;
   if (!tmd.FindContentById(content_id, &content))
     return ES_EINVAL;
 
@@ -899,7 +910,7 @@ ReturnCode ESCore::ExportContentBegin(Context& context, u64 title_id, u32 conten
     return ES_EINVAL;
   }
 
-  ES::Content content_info;
+  es_content_t content_info;
   if (!context.title_import_export.tmd.FindContentById(content_id, &content_info))
     return ES_EINVAL;
 
@@ -1024,7 +1035,7 @@ struct SharedContentUse
 bool IsSharedContentUsedBy(u64 title_id, void* context)
 {
   SharedContentUse* const use = static_cast<SharedContentUse*>(context);
-  if (!ES::IsTitleType(title_id, ES::TitleType::System))
+  if (!es_title_is_type(title_id, ES_TITLE_SYSTEM))
     return true;
 
   const auto tmd = use->core->FindInstalledTMD(title_id);
@@ -1036,7 +1047,7 @@ bool IsSharedContentUsedBy(u64 title_id, void* context)
 
   for (u16 i = 0; i < tmd.GetNumContents(); ++i)
   {
-    ES::Content content;
+    es_content_t content;
     if (tmd.GetContent(i, &content) && !std::memcmp(content.sha1, use->sha1, sizeof(content.sha1)))
     {
       use->is_used_by_system_title = true;
@@ -1049,9 +1060,17 @@ bool IsSharedContentUsedBy(u64 title_id, void* context)
 
 ReturnCode ESCore::DeleteSharedContent(const u8* sha1) const
 {
-  ES::SharedContentMap map{m_ios.GetFSCore()};
+  es_shared_map_t map;
+  es_shared_map_load(&map, m_ios.GetFSCore(), nullptr);
+  const ReturnCode ret = DeleteSharedContent(&map, sha1);
+  es_shared_map_free(&map);
+  return ret;
+}
+
+ReturnCode ESCore::DeleteSharedContent(es_shared_map_t* map, const u8* sha1) const
+{
   char content_path[COMMON_NAND_PATH_SIZE];
-  if (!map.GetFilenameFromSHA1(sha1, content_path, sizeof(content_path)))
+  if (!es_shared_map_path(map, sha1, content_path, sizeof(content_path)))
     return ES_EINVAL;
 
   // Check whether the shared content is used by a system title.
@@ -1067,7 +1086,7 @@ ReturnCode ESCore::DeleteSharedContent(const u8* sha1) const
   if (delete_result != NAND_FS_SUCCESS)
     return FS::ConvertResult(delete_result);
 
-  if (!map.DeleteSharedContent(sha1))
+  if (!es_shared_map_remove(map, m_ios.GetFS(), sha1))
     return ES_EIO;
 
   return IPC_SUCCESS;

@@ -9,107 +9,12 @@
 #include <utility>
 
 #include "Common/CommonTypes.h"
+#include "Core/IOS/ES/EsFormats.h"
 
 struct pointer_wrap;
 
 namespace IOS
 {
-namespace ES
-{
-class CertReader;
-}  // namespace ES
-
-enum class SignatureType : u32
-{
-  RSA4096 = 0x00010000,
-  RSA2048 = 0x00010001,
-  ECC = 0x00010002,
-};
-
-enum class PublicKeyType : u32
-{
-  RSA4096 = 0,
-  RSA2048 = 1,
-  ECC = 2,
-};
-
-#pragma pack(push, 4)
-struct SignatureRSA4096
-{
-  SignatureType type;
-  u8 sig[0x200];
-  u8 fill[0x3c];
-  char issuer[0x40];
-};
-static_assert(sizeof(SignatureRSA4096) == 0x280, "Wrong size for SignatureRSA4096");
-
-struct SignatureRSA2048
-{
-  SignatureType type;
-  u8 sig[0x100];
-  u8 fill[0x3c];
-  char issuer[0x40];
-};
-static_assert(sizeof(SignatureRSA2048) == 0x180, "Wrong size for SignatureRSA2048");
-
-struct SignatureECC
-{
-  SignatureType type;
-  u8 sig[60];
-  u8 fill[0x40];
-  char issuer[0x40];
-};
-static_assert(sizeof(SignatureECC) == 0xc0, "Wrong size for SignatureECC");
-
-// Source: https://wiibrew.org/wiki/Certificate_chain
-struct CertHeader
-{
-  PublicKeyType public_key_type;
-  char name[0x40];
-  u32 id;
-};
-
-struct CertRSA4096RSA2048
-{
-  SignatureRSA4096 signature;
-  CertHeader header;
-  u8 public_key[0x100];
-  u8 exponent[0x4];
-  u8 pad[0x34];
-};
-static_assert(sizeof(CertRSA4096RSA2048) == 0x400, "Wrong size for CertRSA4096RSA2048");
-
-struct CertRSA2048RSA2048
-{
-  SignatureRSA2048 signature;
-  CertHeader header;
-  u8 public_key[0x100];
-  u8 exponent[0x4];
-  u8 pad[0x34];
-};
-static_assert(sizeof(CertRSA2048RSA2048) == 0x300, "Wrong size for CertRSA2048RSA2048");
-
-/// Used for device certificates
-struct CertRSA2048ECC
-{
-  SignatureRSA2048 signature;
-  CertHeader header;
-  u8 public_key[60];
-  u8 padding[60];
-};
-static_assert(sizeof(CertRSA2048ECC) == 0x240, "Wrong size for CertRSA2048ECC");
-
-/// Used for device signed certificates
-struct CertECC
-{
-  SignatureECC signature;
-  CertHeader header;
-  u8 public_key[60];
-  u8 padding[60];
-};
-static_assert(sizeof(CertECC) == 0x180, "Wrong size for CertECC");
-#pragma pack(pop)
-
 namespace HLE
 {
 enum ReturnCode : s32;
@@ -206,9 +111,8 @@ public:
   // sha1: 20 bytes
   ReturnCode VerifyPublicKeySign(const u8* sha1, Handle signer_handle, const u8* signature,
                                  size_t signature_size, u32 pid) const;
-  // Import a certificate (signed by the certificate in signer_handle) into dest_handle.
-  ReturnCode ImportCertificate(const ES::CertReader& cert, Handle signer_handle, Handle dest_handle,
-                               u32 pid);
+  // Import a whole certificate (signed by the certificate in signer_handle) into dest_handle.
+  ReturnCode ImportCertificate(const u8* cert, Handle signer_handle, Handle dest_handle, u32 pid);
 
   // Ownership
   ReturnCode GetOwnership(Handle handle, u32* owner) const;
@@ -216,7 +120,7 @@ public:
 
   bool IsUsingDefaultId() const;
   u32 GetDeviceId() const;
-  CertECC GetDeviceCertificate() const;
+  es_cert_ecc_t GetDeviceCertificate() const;
   void Sign(u8* sig_out, u8* ap_cert_out, u64 title_id, const u8* data, u32 data_size) const;
 
   void DoState(struct pointer_wrap* p);

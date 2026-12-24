@@ -50,7 +50,7 @@ IPCReply ESDevice::GetStoredContents(const ES::TMDReader& tmd, const IOCtlVReque
   u32 count = 0;
   for (u16 i = 0; i < tmd.GetNumContents() && count < max_content_count; ++i)
   {
-    ES::Content content;
+    es_content_t content;
     if (!tmd.GetContent(i, &content) || !m_core.IsContentStored(tmd, content))
       continue;
     mem_write_u32(&memory, content.id, request.io_vectors[0].address + count * sizeof(u32));
