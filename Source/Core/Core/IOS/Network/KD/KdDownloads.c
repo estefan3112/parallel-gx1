@@ -88,7 +88,7 @@ static bool find_due_subtask(const kd_download_entry_t *entry, uint64_t time, in
    {
       const uint64_t due = ((uint64_t)common_swap32(entry->subtask_times[i])
             + common_swap32(entry->server_interval)) * MINUTE;
-      if ((entry->subtask_bitmask & (1u << i)) && due < time)
+      if ((common_swap32(entry->subtask_bitmask) & (1u << i)) && due < time)
       {
          *subtask = i;
          return true;
