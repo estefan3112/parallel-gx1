@@ -743,22 +743,20 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDMath.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDThread.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/FileMonitor.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAPServerConnection.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAPServerBBA.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/XLINK_KAI_BBA.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/BuiltIn.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/IPC.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/Modem/TAPServerModem.cpp \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAPServerConnection.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/XLINK_KAI_BBA.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/BuiltIn.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/IPC.c \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_Channel.c \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_Device.c \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceAD16.c \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceAGP.c \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceBaseboard.c \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.cpp \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.c \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceGecko.c \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceIPL.c \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceMemoryCard.c \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceModem.cpp \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceModem.c \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI.c \
 	$(CORE_DIR)/Source/Core/Core/HW/GBAPad.c \
 	$(CORE_DIR)/Source/Core/Core/HW/GBAPadEmu.c \
@@ -945,8 +943,8 @@ ifeq ($(HAVE_LIBUSB),1)
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/RealtekFirmwareLoader.cpp
 endif
 ifneq (,$(filter 1,$(OS_UNIX) $(OS_ANDROID)))
-   DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAP_Unix.cpp
+   DOLPHIN_SOURCES_C += \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAP_Unix.c
 endif
 ifeq ($(OS_WIN),1)
    DOLPHIN_SOURCES_C += \
@@ -955,8 +953,9 @@ ifeq ($(OS_WIN),1)
 	$(CORE_DIR)/Source/Core/Common/WindowsDevice.c \
 	$(CORE_DIR)/Source/Core/Common/WindowsRegistry.c \
 	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerWin.c
+   DOLPHIN_SOURCES_C += \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAP_Win32.c
    DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAP_Win32.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteReal/IOWin.cpp
 endif
 ifeq ($(HAVE_D3D),1)
@@ -1015,9 +1014,8 @@ ifeq ($(OS_ANDROID),1)
 endif
 ifeq ($(OS_APPLE),1)
    DOLPHIN_SOURCES_C += \
-	$(CORE_DIR)/Source/Core/Common/MemArenaDarwin.c
-   DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAP_Apple.cpp
+	$(CORE_DIR)/Source/Core/Common/MemArenaDarwin.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAP_Unix.c
    DOLPHIN_SOURCES_OBJCXX += \
 	$(CORE_DIR)/Source/Core/Common/CommonFuncsObjC.mm
 endif

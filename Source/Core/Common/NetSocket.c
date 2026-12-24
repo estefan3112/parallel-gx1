@@ -3,10 +3,13 @@
 
 #include "Common/NetSocket.h"
 
+#include <errno.h>
 #include <string.h>
 
 #include <net/net_compat.h>
 #include <net/net_socket.h>
+
+#include "Common/Network.h"
 
 static void net_addr(struct sockaddr_in *sin, uint32_t addr, uint16_t port)
 {
@@ -83,7 +86,7 @@ int net_tcp_send(int fd, const void *data, size_t len)
    size_t      sent = 0;
    while (sent < len)
    {
-      int n = (int)send(fd, p + sent, (int)(len - sent), 0);
+      int n = (int)send(fd, p + sent, (int)(len - sent), COMMON_SEND_FLAGS);
       if (n < 0)
       {
          if (isagain(n))
@@ -112,6 +115,43 @@ bool net_wait_readable(int fd, int timeout_ms)
    bool rd = true;
    bool wr = false;
    return socket_wait(fd, &rd, &wr, timeout_ms) && rd;
+}
+
+int net_waker_open(void)
+{
+   return net_open(SOCK_DGRAM, net_loopback_ipv4(), 0);
+}
+
+void net_waker_wake(int waker)
+{
+   if (waker >= 0)
+      net_udp_sendto(waker, "", 0, net_loopback_ipv4(), net_local_port(waker));
+}
+
+bool net_wait_readable_or_woken(int fd, int waker)
+{
+   for (;;)
+   {
+      fd_set fds;
+      FD_ZERO(&fds);
+      FD_SET(fd, &fds);
+      FD_SET(waker, &fds);
+      if (select((fd > waker ? fd : waker) + 1, &fds, NULL, NULL, NULL) < 0)
+      {
+#ifndef _WIN32
+         if (errno == EINTR)
+            continue;
+#endif
+         return false;
+      }
+      if (FD_ISSET(waker, &fds))
+      {
+         char byte;
+         net_udp_recvfrom(waker, &byte, sizeof(byte), NULL, NULL);
+         return false;
+      }
+      return true;
+   }
 }
 
 int net_udp_open(uint16_t port)

@@ -71,6 +71,8 @@ SerialPort1 = $5
 AgpCartAPath = $DIR/save/cart.gba
 EnableCustomRTC = True
 CustomRTCValue = 1000000000
+BBA_MAC = 00:09:bf:01:02:03
+BBA_BUILTIN_IP = 127.0.0.1
 END
    a=$3
    b=$4
@@ -87,12 +89,15 @@ END
 
 # A, B, SP1 and the size of the cartridge's save: a memory card and a
 # folder, the AD16, the GBA cartridge with each kind of save, the
-# baseboard, the microphone, the USB Gecko, and none
-for set in "1 1 3 0" "8 4 6 0" "9 255 0 512" "9 8 255 8192" "9 4 3 32768" "7 0 6 0"; do
+# baseboard, the microphone, the USB Gecko, the broadband adapter on each
+# network, but that of a new address each time for the odd ones only, the
+# modem, and none
+for set in "1 1 3 0" "8 4 6 0" "9 255 0 512" "9 8 255 8192" "9 4 3 32768" "7 0 6 0" \
+   "255 255 5 0" "255 255 10 0" "255 255 11 0" "255 255 12 0" "255 255 13 0" "255 255 14 0"; do
    name=$(echo $set | tr ' ' '-')
    seed=1
    while [ "$seed" -le "$SEEDS" ]; do
-      if [ -n "$REFERENCE" ]; then
+      if [ -n "$REFERENCE" ] && [ "$set" != "255 255 14 0" ]; then
          play "$name-$seed" "$CORE" $set fuzz "$seed" "$ROUNDS"
          play "$name-$seed-reference" "$REFERENCE" $set fuzz "$seed" "$ROUNDS"
          if ! cmp -s "$DIR/$name-$seed.txt" "$DIR/$name-$seed-reference.txt"; then
@@ -111,5 +116,50 @@ for set in "1 1 3 0" "8 4 6 0" "9 255 0 512" "9 8 255 8192" "9 4 3 32768" "7 0 6
 done
 
 play mic "$CORE" 255 4 255 0 mic
+
+# Two instances on this machine's segment: the second gets back all that it
+# sends the first, its two addresses swapped
+frames=40
+rm -rf "$DIR/save" "$DIR/other"
+mkdir -p "$DIR/save" "$DIR/other"
+echo "echo 1000000" | "$OUT/exidev$EXE" "$CORE" "$DIR/exi.dol" "$DIR/system" "$DIR/other" \
+   255 255 14 net > "$DIR/net-echo.txt" 2> "$DIR/net-echo.log" &
+echoes=$!
+sleep 2
+n=0
+while [ $n -lt $frames ]; do
+   # of 60 bytes and more, over the ends of the adapter's pages
+   body=$(printf "%0$((92 + n * 74))d" $n)
+   echo "send 0009bf0000020009bf00000188b5$body"
+   echo "run 4"
+   n=$((n + 1))
+done > "$DIR/net-in.txt"
+echo "run 60" >> "$DIR/net-in.txt"
+"$OUT/exidev$EXE" "$CORE" "$DIR/exi.dol" "$DIR/system" "$DIR/save" 255 255 14 net \
+   < "$DIR/net-in.txt" 2> "$DIR/net.log" | tr -d '\r' > "$DIR/net.txt" || true
+kill $echoes
+wait $echoes 2> /dev/null || true
+sed -n 's/^send 0009bf0000020009bf000001/got 0009bf0000010009bf000002/p' "$DIR/net-in.txt" \
+   > "$DIR/net-want.txt"
+if ! grep '^got' "$DIR/net.txt" | cmp -s - "$DIR/net-want.txt"; then
+   echo "exidev: FAIL (frames between two instances; see $DIR/net.txt)"
+   status=1
+fi
+# More connections at once than the built-in network has, to its own port
+# for UPnP, which takes them: those are passed over
+n=0
+while [ $n -lt 16 ]; do
+   printf 'send ffffffffffff0009bf0102030800'
+   printf '4500002800010000400600007f0000017f000001'
+   printf '%04x076c000000010000000050022000%08x\nrun 1\n' $((7000 + n)) 0
+   n=$((n + 1))
+done > "$DIR/net-in.txt"
+printf '[Core]\nBBA_BUILTIN_IP = 127.0.0.1\n' > "$DIR/save/User/Config/Dolphin.ini"
+if ! "$OUT/exidev$EXE" "$CORE" "$DIR/exi.dol" "$DIR/system" "$DIR/save" 255 255 12 net \
+   < "$DIR/net-in.txt" > "$DIR/many.txt" 2> "$DIR/many.log"; then
+   echo "exidev: FAIL (more connections than there are; see $DIR/many.log)"
+   status=1
+fi
+
 [ $status -eq 0 ] && echo "exidev: PASS"
 exit $status

@@ -18,6 +18,13 @@
  *    mic    records from a microphone here whose samples count up, and says
  *           whether they came whole and at the rate asked for. B is 4.
  *    echo   sends back what a USB Gecko in A gets, for the rounds
+ *    net    puts the broadband adapter in SP1 on its network, and takes
+ *           commands: "send <hex>" for a frame of the program's, "run <n>"
+ *           for n runs, each frame that comes then being a line "got <hex>",
+ *           and "echo <n>", which sends each back with its two addresses
+ *           swapped instead
+ *    modem  dials with the modem in SP1 and sends back what comes, for the
+ *           rounds, dialing again when told to by a "+"
  *
  * exidev.sh runs it.
  *
@@ -73,11 +80,17 @@ typedef void (*func_t)(void);
 #define DEVICE_MEMORY_CARD 1
 #define DEVICE_IPL 2
 #define DEVICE_AD16 3
+#define DEVICE_ETHERNET 5
 #define DEVICE_MIC 4
 #define DEVICE_BASEBOARD 6
 #define DEVICE_GECKO 7
 #define DEVICE_FOLDER 8
 #define DEVICE_AGP 9
+#define DEVICE_ETHERNET_XLINK 10
+#define DEVICE_ETHERNET_TAP_SERVER 11
+#define DEVICE_ETHERNET_BUILT_IN 12
+#define DEVICE_MODEM 13
+#define DEVICE_ETHERNET_IPC 14
 
 static const char *system_dir;
 static const char *save_dir;
@@ -575,6 +588,85 @@ static void random_baseboard(void)
    random_transfers(rnd(4));
 }
 
+/* The broadband adapter's registers and memory */
+#define BBA_NCRA 0x00u
+#define BBA_NCRB 0x01u
+#define BBA_IMR 0x08u
+#define BBA_BP 0x0au
+#define BBA_RWP 0x16u
+#define BBA_RRP 0x18u
+#define BBA_RHBP 0x1au
+#define BBA_WRTXFIFOD 0x48u
+#define BBA_PAGE 0x100u
+
+static void bba_select(int is_write, u32 address)
+{
+   select_device(2, 0);
+   imm_write((is_write ? 0xc0000000u : 0x80000000u) | (address << 8), 4);
+}
+
+static void random_ethernet(void)
+{
+   u32 address = rnd(3) ? rnd(0x50) : 0x100u + rnd(0xa00);
+   if (wild)
+      address = rnd(2) ? rnd(0x10000) : rnd(0x50);
+   switch (rnd(4))
+   {
+      case 0: /* a register of the EXI side */
+         address = rnd(2) ? 2u + rnd(2) : rnd(16);
+         imm_write((rnd(2) ? 0x40000000u : 0u) | (address << 24), 2);
+         break;
+      case 1:
+         imm_write(0xc0000000u | (address << 8), 4);
+         break;
+      case 2:
+         imm_write(0xc0000000u | (BBA_WRTXFIFOD << 8), 4);
+         if (rnd(2))
+            dma(1, BUFFER + rnd(64) * 32u, (rnd(24) + 1u) * 32u);
+         break;
+      default:
+         imm_write(0x80000000u | (address << 8), 4);
+         if (rnd(2))
+            dma(0, BUFFER + rnd(64) * 32u, (rnd(16) + 1u) * 32u);
+         break;
+   }
+   random_transfers(rnd(8));
+}
+
+static void random_modem(void)
+{
+   static const u32 texts[] = { 0x41545a0du, 0x4154440du, 0x41544830u, 0x0d0a4154u };
+   const u32 buffer = rnd(3) ? 0x03000000u : 0x08000000u;
+   u32 size         = rnd(24) + 1u;
+   switch (rnd(4))
+   {
+      case 0:
+         imm_write(rnd(0x20) << 24, 4);
+         imm_read(rnd(4) + 1u);
+         break;
+      case 1:
+         imm_write(0x40000000u | (rnd(0x20) << 24), 4);
+         imm_write(rnd(0), rnd(4) + 1u);
+         break;
+      case 2:
+         imm_write(0x60000000u | buffer | (size << 8), 4);
+         if (rnd(4) == 0)
+            dma(1, BUFFER + rnd(64) * 32u, 32);
+         for (; size >= 4; size -= 4)
+            imm_write(buffer == 0x03000000u ? texts[rnd(4)] : rnd(0) | 0x7e00u, 4);
+         break;
+      default:
+         imm_write(0x20000000u | buffer | (size << 8), 4);
+         if (rnd(4) == 0)
+            dma(0, BUFFER + rnd(64) * 32u, 32);
+         for (; size >= 4; size -= 4)
+            imm_read(4);
+         break;
+   }
+   if (wild)
+      random_transfers(rnd(8));
+}
+
 static void random_round(void)
 {
    const u32 where = rnd(8);
@@ -621,6 +713,14 @@ static void random_round(void)
       case DEVICE_GECKO:
          imm_read_write((7u + rnd(7)) << 28 | rnd(0x10000000));
          break;
+      case DEVICE_ETHERNET:
+      case DEVICE_ETHERNET_XLINK:
+      case DEVICE_ETHERNET_TAP_SERVER:
+      case DEVICE_ETHERNET_BUILT_IN:
+      case DEVICE_ETHERNET_IPC:
+         random_ethernet();
+         break;
+      case DEVICE_MODEM:     random_modem();     break;
       default:
          random_transfers(rnd(6));
          break;
@@ -789,6 +889,203 @@ static int echo(u32 rounds)
    return 0;
 }
 
+/* The modem: an AT command, then its reply printed */
+static int modem_command(const char *text)
+{
+   const u32 size = (u32)strlen(text);
+   u32 at[8], i;
+   list_length = 0;
+   select_device(2, 0);
+   imm_write(0x63000000u | (size << 8), 4);
+   for (i = 0; i < size; i++)
+      imm_write((u32)(unsigned char)text[i] << 24, 1);
+   deselect();
+   select_device(2, 0);
+   imm_write(0x23000000u | (32u << 8), 4);
+   for (i = 0; i < 8; i++)
+      at[i] = imm_read(4);
+   deselect();
+   if (!list_run())
+      return 0;
+   for (i = 0; i < 32; i++)
+   {
+      const int c = (int)(mail_get(at[i / 4]) >> (24 - i % 4 * 8)) & 0xff;
+      putchar(c == '\r' ? ' ' : c >= 0x20 && c < 0x7f ? c : '.');
+   }
+   printf("\n");
+   fflush(stdout);
+   return 1;
+}
+
+static int modem(u32 rounds)
+{
+   channel = 0;
+   if (!modem_command("ATDT1\r"))
+      return 1;
+   while (rounds--)
+   {
+      u32 at, size;
+      list_length = 0;
+      select_device(2, 0);
+      imm_write(0x0b000000u, 4);
+      at = imm_read(2);
+      deselect();
+      if (!list_run())
+         return 1;
+      size = mail_get(at) >> 16;
+      if (!size)
+         continue;
+      list_length = 0;
+      select_device(2, 0);
+      imm_write(0x28000000u | (size << 8), 4);
+      dma(0, BUFFER, size);
+      deselect();
+      select_device(2, 0);
+      imm_write(0x68000000u | (size << 8), 4);
+      dma(1, BUFFER, size);
+      deselect();
+      if (!list_run())
+         return 1;
+      if (memchr(ram + BUFFER, '+', size)
+            && (!modem_command("ATH0\r") || !modem_command("ATDT1\r")))
+         return 1;
+   }
+   return 0;
+}
+
+static void bba_write(u32 address, u32 value, u32 size)
+{
+   bba_select(1, address);
+   imm_write(value << ((4u - size) * 8u), size);
+   deselect();
+}
+
+static int net_send(const unsigned char *frame, u32 size)
+{
+   u32 i;
+   list_length = 0;
+   bba_select(1, BBA_WRTXFIFOD);
+   for (i = 0; i < size; i += 4)
+   {
+      const u32 left = size - i;
+      u32 word       = 0;
+      u32 k;
+      for (k = 0; k < 4; k++)
+         word = (word << 8) | (k < left ? frame[i + k] : 0u);
+      imm_write(word, left < 4 ? left : 4);
+   }
+   deselect();
+   bba_write(BBA_NCRA, 0x0c, 1);
+   return list_run();
+}
+
+/* A frame that came into frame; its size, 0 for none, or -1 */
+static int net_receive(unsigned char *frame)
+{
+   u32 at, page, last, size;
+   list_length = 0;
+   bba_select(0, BBA_RWP);
+   at = imm_read(4);
+   deselect();
+   if (!list_run())
+      return -1;
+   /* two little-endian registers */
+   last = ram[MAILBOX + at];
+   page = ram[MAILBOX + at + 2];
+   if (last == page)
+      return 0;
+
+   list_length = 0;
+   bba_select(0, page * BBA_PAGE);
+   dma(0, BUFFER, (0x10u - page) * BBA_PAGE);
+   deselect();
+   bba_select(0, BBA_PAGE);
+   dma(0, BUFFER + (0x10u - page) * BBA_PAGE, 0x800u);
+   deselect();
+   if (!list_run())
+      return -1;
+   last = ram[BUFFER] | ((ram[BUFFER + 1] & 0xfu) << 8);
+   size = (ram[BUFFER + 1] >> 4) | ((u32)ram[BUFFER + 2] << 4);
+   if (size < 4 || size > 0x804u)
+   {
+      printf("a descriptor of %u bytes\n", size);
+      return -1;
+   }
+   memcpy(frame, ram + BUFFER + 4, size - 4);
+
+   list_length = 0;
+   bba_write(BBA_RRP, last << 8, 2);
+   reg_write(EXI_STATUS, STATUS_ACK);
+   return list_run() ? (int)size - 4 : -1;
+}
+
+static int net(void)
+{
+   static char line[0x1400];
+   static unsigned char frame[0x900];
+   channel     = 0;
+   list_length = 0;
+   bba_write(BBA_NCRB, 0x11, 1);          /* any frame */
+   bba_write(BBA_BP, 0x0100, 2);
+   bba_write(BBA_RHBP, 0x0f00, 2);
+   bba_write(BBA_RWP, 0x0100, 2);
+   bba_write(BBA_RRP, 0x0100, 2);
+   bba_write(BBA_IMR, 0x06, 1);
+   bba_write(BBA_NCRA, 0x01, 1);          /* reset, then receive */
+   bba_write(BBA_NCRA, 0x08, 1);
+   if (!list_run())
+      return 1;
+   printf("ready\n");
+   fflush(stdout);
+
+   while (fgets(line, sizeof(line), stdin))
+   {
+      const int is_echo = !strncmp(line, "echo ", 5);
+      if (!strncmp(line, "send ", 5))
+      {
+         u32 size = 0;
+         unsigned byte;
+         while (size < sizeof(frame) && sscanf(line + 5 + size * 2, "%2x", &byte) == 1)
+            frame[size++] = (unsigned char)byte;
+         if (!net_send(frame, size))
+            return 1;
+      }
+      else if (is_echo || !strncmp(line, "run ", 4))
+      {
+         int runs = atoi(line + 4);
+         for (; runs > 0; runs--)
+         {
+            int size;
+            while ((size = net_receive(frame)) > 0)
+            {
+               int i;
+               if (is_echo)
+               {
+                  for (i = 0; i < 6; i++)
+                  {
+                     const unsigned char byte = frame[i];
+                     frame[i]     = frame[i + 6];
+                     frame[i + 6] = byte;
+                  }
+                  if (!net_send(frame, (u32)size))
+                     return 1;
+                  continue;
+               }
+               printf("got ");
+               for (i = 0; i < size; i++)
+                  printf("%02x", frame[i]);
+               printf("\n");
+            }
+            if (size < 0)
+               return 1;
+         }
+         printf("done\n");
+         fflush(stdout);
+      }
+   }
+   return 0;
+}
+
 #define SYM(var, type, name) do { var = (type)lib_sym(core, name); \
    if (!var) { fprintf(stderr, "the core has no %s\n", name); return 2; } } while (0)
 
@@ -880,6 +1177,10 @@ int main(int argc, char **argv)
 
    if (has_mic)
       failed = record();
+   else if (!strcmp(mode, "net"))
+      failed = net();
+   else if (!strcmp(mode, "modem"))
+      failed = modem(rounds);
    else if (!strcmp(mode, "echo"))
       failed = echo(rounds);
    else

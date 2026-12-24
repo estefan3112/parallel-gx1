@@ -66,27 +66,6 @@ void exi_device_do_state(exi_device_t *device, struct pointer_wrap *p);
 /* Whether it raises an interrupt */
 bool exi_device_is_interrupt_set(exi_device_t *device);
 
-/* The two devices that are C++ still (EXI_DeviceEthernet.h, EXI_DeviceModem.h) */
-exi_device_t *exi_ethernet_new(core_system_t *system, exi_device_type_t type);
-void exi_ethernet_free(exi_device_t *device);
-void exi_ethernet_imm_write(exi_device_t *device, u32 data, u32 size);
-u32 exi_ethernet_imm_read(exi_device_t *device, u32 size);
-void exi_ethernet_dma_write(exi_device_t *device, u32 address, u32 size);
-void exi_ethernet_dma_read(exi_device_t *device, u32 address, u32 size);
-void exi_ethernet_set_cs(exi_device_t *device, u32 cs);
-void exi_ethernet_do_state(exi_device_t *device, struct pointer_wrap *p);
-bool exi_ethernet_is_interrupt_set(exi_device_t *device);
-
-exi_device_t *exi_modem_new(core_system_t *system);
-void exi_modem_free(exi_device_t *device);
-void exi_modem_imm_write(exi_device_t *device, u32 data, u32 size);
-u32 exi_modem_imm_read(exi_device_t *device, u32 size);
-void exi_modem_dma_write(exi_device_t *device, u32 address, u32 size);
-void exi_modem_dma_read(exi_device_t *device, u32 address, u32 size);
-void exi_modem_set_cs(exi_device_t *device, u32 cs);
-void exi_modem_do_state(exi_device_t *device, struct pointer_wrap *p);
-bool exi_modem_is_interrupt_set(exi_device_t *device);
-
 RETRO_END_DECLS
 
 #endif

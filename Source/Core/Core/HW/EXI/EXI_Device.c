@@ -10,10 +10,12 @@
 #include "Core/HW/EXI/EXI_DeviceAD16.h"
 #include "Core/HW/EXI/EXI_DeviceAGP.h"
 #include "Core/HW/EXI/EXI_DeviceBaseboard.h"
+#include "Core/HW/EXI/EXI_DeviceEthernet.h"
 #include "Core/HW/EXI/EXI_DeviceGecko.h"
 #include "Core/HW/EXI/EXI_DeviceIPL.h"
 #include "Core/HW/EXI/EXI_DeviceMemoryCard.h"
 #include "Core/HW/EXI/EXI_DeviceMic.h"
+#include "Core/HW/EXI/EXI_DeviceModem.h"
 #include "Core/HW/MemmapC.h"
 
 #define DUMMY_LOG COMMON_LOG_LINFO, COMMON_LOG_EXPANSIONINTERFACE, __FILE__, __LINE__
@@ -359,7 +361,10 @@ void exi_device_do_state(exi_device_t *device, struct pointer_wrap *p)
          exi_ethernet_do_state(device, p);
          break;
       case EXI_CLASS_MODEM:
-         exi_modem_do_state(device, p);
+         /* There isn't really any state to save. The registers depend on the state of the external
+          * connection, which the emulator doesn't have control over. What should happen when the
+          * user saves a state during an online session and loads it later? The remote server
+          * presumably doesn't support point-in-time snapshots and reloading thereof. */
          break;
       case EXI_CLASS_AGP:
          exi_agp_do_state(device, p);

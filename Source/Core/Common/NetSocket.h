@@ -38,6 +38,14 @@ int net_tcp_recv(int fd, void *data, size_t len);
 /* Whether @fd became readable within @timeout_ms. */
 bool net_wait_readable(int fd, int timeout_ms);
 
+/* For a thread that waits for a descriptor with no timeout: a waker is a
+ * socket that wakes it, -1 where there is none to be had. Closed with
+ * net_close. */
+int net_waker_open(void);
+void net_waker_wake(int waker);
+/* Waits until @fd is readable, true, or the waker woke this, false. */
+bool net_wait_readable_or_woken(int fd, int waker);
+
 /* A UDP socket bound to @port on every address (0: any port), blocking. */
 int net_udp_open(uint16_t port);
 /* Bytes sent, or -1. */
