@@ -57,6 +57,8 @@ enum
 
 /* In an endpoint's address when its data goes to the host */
 #define USB_ENDPOINT_IN 0x80
+/* The attributes of one for interrupt transfers */
+#define USB_INTERRUPT_ENDPOINT 0x03
 
 typedef enum usb_transfer_kind
 {
