@@ -328,6 +328,7 @@ private:
   };
   UnresolvedJump m_jump_pool[MAX_UNRESOLVED_JUMPS];
   u32 m_free_jump = NO_JUMP;
+  u32 m_waiting_jumps = 0; /* of the pool, in a list */
   u32 m_unresolved_jumps[MAX_BLOCKS];
 
   void ResetUnresolvedJumps();
