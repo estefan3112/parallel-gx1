@@ -158,6 +158,10 @@ bool GCMemcardDirectory::LoadGCI()
                                                   num_blocks);
   }
 
+  // the running game's saves are the ones it writes: what that takes is made now
+  if (common_read_be32(gci.m_gci_header.m_gamecode) == m_game_id)
+    MakeFlushJob(m_num_saves, gci.m_num_save_blocks);
+
   // actually load save file into memory card
   m_dir1.Replace(gci.m_gci_header, m_num_saves);
   m_num_saves++;
@@ -305,6 +309,8 @@ GCMemcardDirectory::~GCMemcardDirectory()
     common_join_thread(&m_flush_thread);
 
   FlushToFile();
+  CollectFlushJobs();
+  ForgetFlushJobs();
   std::free(m_blocks);
   common_event_free(&m_flush_trigger);
 }
@@ -424,12 +430,16 @@ s32 GCMemcardDirectory::Write(u32 dest_address, s32 length, const u8* src_addres
   }
 
   memcpy(m_last_block_address + offset, src_address, length);
+  if (block >= static_cast<s32>(Memcard::MC_FST_BLOCKS))
+    m_changed_blocks[block >> 5] |= 1u << (block & 31);
 
   if (extra)
     extra = Write(dest_address + length, extra, src_address + length);
   if (offset + length == Memcard::BLOCK_SIZE)
   {
     QueueDirtySaves();
+    // what is written to the block again finds its save again, and makes it dirty
+    m_last_block = -1;
     retro_atomic_store_release_64(&m_last_write_frame, static_cast<int64_t>(frame_clock_now()));
     common_event_set(&m_flush_trigger);
   }
@@ -472,6 +482,8 @@ void GCMemcardDirectory::ClearBlock(u32 address)
     m_last_block = SaveAreaRW(block, true);
     if (m_last_block == -1)
       return;
+    m_changed_blocks[block >> 5] |= 1u << (block & 31);
+    break;
   }
   std::memset(m_last_block_address, 0xFF, Memcard::BLOCK_SIZE);
 }
@@ -558,8 +570,12 @@ inline s32 GCMemcardDirectory::SaveAreaRW(u32 block, bool writing)
       const int idx = save.UsesBlock(block);
       if (idx >= 0)
       {
-        if (!save.LoadSaveBlocks(m_blocks))
-          save.EraseSaveBlocks(m_blocks);
+        if (!save.m_num_save_blocks)
+        {
+          if (!save.LoadSaveBlocks(m_blocks))
+            save.EraseSaveBlocks(m_blocks);
+          MarkSaveChanged(save);
+        }
 
         if (writing)
         {
@@ -649,39 +665,125 @@ void GCMemcardDirectory::FlushToFile()
   WriteQueuedJobs();
 }
 
-void GCMemcardDirectory::PostFlushJob(const Memcard::GCIFile& save, bool retire)
+void GCMemcardDirectory::MarkSaveChanged(const Memcard::GCIFile& save)
 {
-  const u32 num_blocks = retire ? 0 : save.m_num_save_blocks;
-  const size_t blocks_size = size_t(num_blocks) * Memcard::BLOCK_SIZE;
-  const size_t name_size = strlen(save.m_filename) + 1;
   u32 i;
-  auto* job =
-      static_cast<FlushJob*>(std::malloc(offsetof(FlushJob, tail) + blocks_size + name_size));
+  for (i = 0; i < save.m_num_used_blocks; i++)
+  {
+    const u32 block = save.m_used_blocks[i];
+    if (block < Memcard::GCI_MAX_BLOCKS)
+      m_changed_blocks[block >> 5] |= 1u << (block & 31);
+  }
+}
+
+bool GCMemcardDirectory::MakeFlushJob(u32 save_index, u32 capacity)
+{
+  FlushJob* const old_job = m_jobs[save_index];
+  const size_t blocks_size = size_t(capacity) * Memcard::BLOCK_SIZE;
+  auto* const job = static_cast<FlushJob*>(
+      std::malloc(offsetof(FlushJob, tail) + blocks_size + PATH_MAX_LENGTH));
   if (!job)
-    return;
+    return false;
+  job->filename = reinterpret_cast<char*>(job->tail + blocks_size);
+  job->filename[0] = '\0';
+  job->save_index = save_index;
+  job->num_blocks = 0;
+  job->capacity = capacity;
+  job->state = JOB_IDLE;
+  job->retire = false;
+  // one that is to be written yet is freed when it is back
+  if (old_job && old_job->state == JOB_IDLE)
+    std::free(old_job);
+  m_jobs[save_index] = job;
+  return true;
+}
+
+bool GCMemcardDirectory::PrepareFlushJob(u32 save_index, bool retire, mpsc_stack_node_t*** tail)
+{
+  const Memcard::GCIFile& save = m_saves[save_index];
+  const u32 num_blocks = retire ? 0 : save.m_num_save_blocks;
+  FlushJob* job = m_jobs[save_index];
+  bool whole;
+  u32 i;
+
   static_assert(sizeof(Memcard::GCMBlock) == Memcard::BLOCK_SIZE);
   static_assert(std::is_trivially_copyable_v<Memcard::DEntry>);
+
+  // Another one where the flush thread has it, it is for another file, or it is too small
+  if (!job || job->state == JOB_POSTED || job->capacity < num_blocks ||
+      (job->state == JOB_HELD && (job->retire || std::strcmp(job->filename, save.m_filename))))
+  {
+    if (!MakeFlushJob(save_index, num_blocks))
+      return false;
+    job = m_jobs[save_index];
+  }
+
+  whole = job->num_blocks != num_blocks;
   job->num_blocks = num_blocks;
   job->retire = retire;
-  if (!retire)
+  job->header = save.m_gci_header;
+  strlcpy(job->filename, save.m_filename, PATH_MAX_LENGTH);
+  for (i = 0; i < num_blocks; i++)
   {
-    job->header = save.m_gci_header;
-    for (i = 0; i < num_blocks; i++)
+    u8* const dest = job->tail + size_t(i) * Memcard::BLOCK_SIZE;
+    const Memcard::GCMBlock* const block = save.SaveBlock(m_blocks, i);
+    if (!block)
     {
-      const Memcard::GCMBlock* const block = save.SaveBlock(m_blocks, i);
-      if (block)
-        std::memcpy(job->tail + size_t(i) * Memcard::BLOCK_SIZE, block, Memcard::BLOCK_SIZE);
-      else
-        std::memset(job->tail + size_t(i) * Memcard::BLOCK_SIZE, 0xFF, Memcard::BLOCK_SIZE);
+      std::memset(dest, 0xFF, Memcard::BLOCK_SIZE);
+      continue;
     }
+    const u32 index = save.m_used_blocks[i];
+    const u32 bit = 1u << (index & 31);
+    if (whole || (m_changed_blocks[index >> 5] & bit))
+      std::memcpy(dest, block, Memcard::BLOCK_SIZE);
+    m_changed_blocks[index >> 5] &= ~bit;
   }
-  std::memcpy(job->tail + blocks_size, save.m_filename, name_size);
-  job->filename = reinterpret_cast<const char*>(job->tail + blocks_size);
-  mpsc_stack_push(&m_flush_jobs, &job->link);
+
+  if (job->state != JOB_HELD)
+  {
+    job->state = JOB_HELD;
+    job->link.next = nullptr;
+    **tail = &job->link;
+    *tail = &job->link.next;
+  }
+  return true;
+}
+
+void GCMemcardDirectory::CollectFlushJobs()
+{
+  mpsc_stack_node_t* node = mpsc_stack_drain(&m_done_jobs);
+  while (node)
+  {
+    FlushJob* const job = reinterpret_cast<FlushJob*>(node);
+    node = node->next;
+    if (m_jobs[job->save_index] == job)
+      job->state = JOB_IDLE;
+    else
+      std::free(job);
+  }
+}
+
+void GCMemcardDirectory::ForgetFlushJobs()
+{
+  u32 i;
+  for (i = 0; i < Memcard::DIRLEN; i++)
+  {
+    if (m_jobs[i] && m_jobs[i]->state == JOB_IDLE)
+      std::free(m_jobs[i]);
+    m_jobs[i] = nullptr;
+  }
 }
 
 void GCMemcardDirectory::QueueDirtySaves()
 {
+  // The jobs that are not taken yet come back, oldest first, and are posted again in that order,
+  // so of two for the same file the later one still wins
+  mpsc_stack_node_t* jobs = mpsc_stack_reverse(mpsc_stack_drain(&m_flush_jobs));
+  mpsc_stack_node_t** tail = &jobs;
+  for (; *tail; tail = &(*tail)->next)
+    reinterpret_cast<FlushJob*>(*tail)->state = JOB_HELD;
+  CollectFlushJobs();
+
   for (u32 i = 0; i < m_num_saves; i++)
   {
     Memcard::GCIFile& save = m_saves[i];
@@ -728,12 +830,14 @@ void GCMemcardDirectory::QueueDirtySaves()
             PanicAlert("Failed to find new filename.\n%s\n will be overwritten", default_save_name);
           }
         }
-        PostFlushJob(save, false);
+        if (!PrepareFlushJob(i, false, &tail))
+          save.m_dirty = true;
       }
       else if (save.HasFilename())
       {
+        if (!PrepareFlushJob(i, true, &tail))
+          continue;
         save.m_dirty = false;
-        PostFlushJob(save, true);
         save.m_filename[0] = '\0';
         save.m_num_save_blocks = 0;
         save.m_num_used_blocks = 0;
@@ -745,12 +849,22 @@ void GCMemcardDirectory::QueueDirtySaves()
     // simultaneously
     // this ensures that the save data for all of the current games gci files are stored in the
     // savestate
+    // Its file has all of it only once its job is back: until then what is here is what is read.
     const u32 gamecode = common_read_be32(save.m_gci_header.m_gamecode);
-    if (gamecode != m_game_id && gamecode != 0xFFFFFFFF && save.m_num_save_blocks)
+    if (gamecode != m_game_id && gamecode != 0xFFFFFFFF && save.m_num_save_blocks &&
+        !save.m_dirty && (!m_jobs[i] || m_jobs[i]->state == JOB_IDLE))
     {
-      INFO_LOG(EXPANSIONINTERFACE, "Flushing savedata to disk for %s", save.m_filename);
+      INFO_LOG(EXPANSIONINTERFACE, "Unloading savedata of %s", save.m_filename);
       save.m_num_save_blocks = 0;
     }
+  }
+
+  while (jobs)
+  {
+    mpsc_stack_node_t* const next = jobs->next;
+    reinterpret_cast<FlushJob*>(jobs)->state = JOB_POSTED;
+    mpsc_stack_push(&m_flush_jobs, jobs);
+    jobs = next;
   }
 }
 
@@ -800,7 +914,7 @@ void GCMemcardDirectory::WriteQueuedJobs()
   for (node = jobs; node;)
   {
     mpsc_stack_node_t* const next = node->next;
-    std::free(node);
+    mpsc_stack_push(&m_done_jobs, node);
     node = next;
   }
 }
@@ -826,7 +940,10 @@ void GCMemcardDirectory::DoState(pointer_wrap_t* p)
   for (u32 i = 0; i < count; i++)
     m_saves[i].DoState(p, m_blocks);
   if (pointer_wrap_is_read(p))
+  {
     m_num_saves = count;
+    ForgetFlushJobs();
+  }
 }
 
 void MigrateFromMemcardFile(const std::string& directory_name, exi_slot_t card_slot,

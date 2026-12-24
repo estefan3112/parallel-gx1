@@ -130,5 +130,33 @@ play a enabled read=0
 check "files with shared cards" "$(cards a)" 1
 check "the shared card is another" "$([ "$got" != "$serial" ] && echo yes)" yes
 
+# In the shared card, a folder of a file for each save, a save has all its
+# blocks, the running program's as well as another game's: when it is new,
+# written again while and after its file is, and read in the next session
+saved() { # <file> <first byte>: the blocks of the 12 that are not as saved
+   k=0
+   wrong=0
+   while [ $k -lt 12 ]; do
+      for at in 0 4096 8191; do
+         [ "$(od -A n -t x1 -j $((64 + k * 8192 + at)) -N 1 "$1" | tr -d ' ')" = \
+            "$(printf %02x $(($2 + k)))" ] || wrong=$((wrong + 1))
+      done
+      k=$((k + 1))
+   done
+   echo $wrong
+}
+for code in GAME ID-c; do
+   play "e$code" enabled file=$code,12,10
+   set -- "$DIR/e$code"/save/User/GC/*/"Card A"/*.gci
+   check "files of a save by $code" "$#" 1
+   check "size of a save by $code" "$(wc -c < "$1" | tr -d ' ')" 98368
+   check "a save by $code" "$(saved "$1" 16)" 0
+   play "e$code" enabled file=$code,12,20 file=$code,12,30 run=61 file=$code,12,40 run=200 \
+      file=$code,12,50
+   check "a save by $code written again" "$(saved "$1" 80)" 0
+   play "e$code" enabled read=c000
+   check "a save by $code read back" "$got" "read c000 51515151515151515151515151515151"
+done
+
 [ $status -ne 0 ] || echo "memcard: PASS"
 exit $status

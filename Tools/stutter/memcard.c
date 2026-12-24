@@ -14,6 +14,12 @@
  *                     slot A
  *    fill=ADDR,N      program N pages from ADDR on, one per retro_run, each
  *                     with its number
+ *    file=CODE,N,BYTE save a file of N blocks as a game does, the blocks
+ *                     after the system's: the block map, the directory with
+ *                     the file's entry, then its data, each block erased and
+ *                     programmed page by page, all of block K with BYTE + K.
+ *                     CODE is the four letters of the game; the program's
+ *                     own are ID- and the first of its file name.
  *    read=ADDR        print the first 16 bytes there
  *    slot             print whether the slot has a card
  *
@@ -45,6 +51,8 @@ typedef void (*func_t)(void);
 #define MAILBOX 0x00500000u
 #define LIST 0x100u
 #define PAGE_SIZE 128u
+#define BLOCK_SIZE 0x2000u
+#define SYSTEM_BLOCKS 5u
 
 /* The mailbox's words */
 #define MAIL_GO 0x0u
@@ -296,7 +304,6 @@ static void list_add(u32 op, u32 value)
 /* a command's first bytes: itself and the address it is for */
 static void list_command(u32 command, u32 address)
 {
-   list_length = 0;
    list_add(OP_STATUS, STATUS_SELECT);
    list_add(OP_WRITE, command << 24);
    list_add(OP_WRITE, ((address >> 17) & 0xffu) << 24);
@@ -325,15 +332,82 @@ static int list_run(void)
 static int card_write(u32 address, u32 byte)
 {
    u32 i;
+   list_length = 0;
    list_command(0xf2, address);
    for (i = 0; i < PAGE_SIZE; i++)
       list_add(OP_WRITE, byte << 24);
    return list_run();
 }
 
+static void put_be16(unsigned char *p, u32 v)
+{
+   p[0] = (unsigned char)(v >> 8);
+   p[1] = (unsigned char)v;
+}
+
+/* erases a block and programs all of it */
+static int card_write_block(u32 block, const unsigned char *data)
+{
+   const u32 address = block * BLOCK_SIZE;
+   u32 page, i;
+   list_length = 0;
+   list_add(OP_STATUS, STATUS_SELECT);
+   list_add(OP_WRITE, 0xf1u << 24);
+   list_add(OP_WRITE, ((address >> 17) & 0xffu) << 24);
+   list_add(OP_WRITE, ((address >> 9) & 0xffu) << 24);
+   list_add(OP_STATUS, 0);
+   for (page = 0; page < BLOCK_SIZE; page += PAGE_SIZE)
+   {
+      list_command(0xf2, address + page);
+      for (i = 0; i < PAGE_SIZE; i++)
+         list_add(OP_WRITE, (u32)data[page + i] << 24);
+      list_add(OP_STATUS, 0);
+   }
+   return list_run();
+}
+
+static int card_file(const char *code, u32 blocks, u32 byte)
+{
+   static u32 updates;
+   unsigned char block[BLOCK_SIZE];
+   u32 i;
+
+   updates++;
+   /* the map of blocks: each names the one after it, the last 0xffff */
+   memset(block, 0, sizeof(block));
+   put_be16(block + 4, updates);
+   put_be16(block + 6, 2043u - blocks);
+   put_be16(block + 8, SYSTEM_BLOCKS + blocks - 1u);
+   for (i = 0; i < blocks; i++)
+      put_be16(block + 10 + i * 2u, i + 1u < blocks ? SYSTEM_BLOCKS + i + 1u : 0xffffu);
+   if (!card_write_block(3u + (updates & 1u), block))
+      return 0;
+
+   /* the directory, with the one entry */
+   memset(block, 0xff, sizeof(block));
+   memset(block, 0, 0x40);
+   memcpy(block, code, 4);
+   memcpy(block + 4, "01", 2);
+   strcpy((char *)block + 8, "file");
+   put_be16(block + 0x36, SYSTEM_BLOCKS);
+   put_be16(block + 0x38, blocks);
+   put_be16(block + 0x1ffa, updates);
+   if (!card_write_block(1u + (updates & 1u), block))
+      return 0;
+
+   for (i = 0; i < blocks; i++)
+   {
+      memset(block, (int)((byte + i) & 0xffu), sizeof(block));
+      if (!card_write_block(SYSTEM_BLOCKS + i, block))
+         return 0;
+   }
+   return 1;
+}
+
 static int card_read(u32 address)
 {
    u32 i, first;
+   list_length = 0;
    list_command(0x52, address);
    for (i = 0; i < 4; i++)
       list_add(OP_WRITE, 0);
@@ -444,6 +518,7 @@ int main(int argc, char **argv)
    {
       const char *a = argv[i];
       const char *v = strchr(a, '=');
+      char code[5];
       unsigned x = 0, y = 0;
       v = v ? v + 1 : "";
       if (!strncmp(a, "run=", 4))
@@ -481,6 +556,9 @@ int main(int argc, char **argv)
          for (k = 0; k < y && !failed; k++)
             failed = !card_write(x + k * PAGE_SIZE, k & 0xffu);
       }
+      else if (!strncmp(a, "file=", 5) && strlen(v) > 4 &&
+            sscanf(v, "%4[^,],%u,%x", code, &x, &y) == 3)
+         failed = !card_file(code, x, y);
       else if (!strncmp(a, "read=", 5) && sscanf(v, "%x", &x) == 1)
          failed = !card_read(x);
       else if (!strcmp(a, "slot"))
