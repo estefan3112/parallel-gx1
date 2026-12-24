@@ -276,9 +276,9 @@ static int32_t control_endpoint(logitech_mic_t *mic, const usb_transfer_t *trans
       return IPC_STALL;
    if (transfer->request_code == GET_CURRENT)
    {
-      mem_write_u8(memory, (uint8_t)mic->rate, address + 2);
+      mem_write_u8(memory, (uint8_t)mic->rate, address);
       mem_write_u8(memory, (uint8_t)(mic->rate >> 8), address + 1);
-      mem_write_u8(memory, (uint8_t)(mic->rate >> 16), address);
+      mem_write_u8(memory, (uint8_t)(mic->rate >> 16), address + 2);
       return 3;
    }
    if (transfer->request_code != SET_CURRENT)
@@ -327,7 +327,7 @@ static int submit_control(logitech_mic_t *mic, const usb_transfer_t *transfer)
       case USB_REQUEST(USB_TO_DEVICE, USB_CLASS, USB_FOR_INTERFACE, SET_RESOLUTION):
          result = set_feature(mic, transfer);
          break;
-      case USB_REQUEST(USB_TO_DEVICE, USB_CLASS, USB_FOR_ENDPOINT, GET_CURRENT):
+      case USB_REQUEST(USB_TO_HOST, USB_CLASS, USB_FOR_ENDPOINT, GET_CURRENT):
       case USB_REQUEST(USB_TO_DEVICE, USB_CLASS, USB_FOR_ENDPOINT, SET_CURRENT):
          result = control_endpoint(mic, transfer);
          break;
