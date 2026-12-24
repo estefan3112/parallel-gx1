@@ -19,8 +19,8 @@
 #include "Core/IOS/Network/WD/WdDevice.h"
 #include "Core/IOS/SDIO/SdioDevice.h"
 #include "Core/IOS/STM/IosStm.h"
-#include "Core/IOS/USB/Bluetooth/BTEmu.h"
-#include "Core/IOS/USB/Bluetooth/BTReal.h"
+#include "Core/IOS/USB/Bluetooth/BluetoothEmu.h"
+#include "Core/IOS/USB/Bluetooth/BluetoothReal.h"
 #include "Core/IOS/USB/HidV4Device.h"
 #include "Core/IOS/USB/Oh0Device.h"
 #include "Core/IOS/USB/UsbKeyboard.h"
@@ -45,9 +45,9 @@ void ios_kernel_add_devices(ios_kernel_t* ios)
   // OH1 (Bluetooth)
   ios_kernel_add_device(ios, ios_stub_device_new(ios, "/dev/usb/oh1"));
   if (!config_get_bool(&MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
-    Add<BluetoothEmuDevice>(ios, "/dev/usb/oh1/57e/305");
+    ios_kernel_add_device(ios, ios_bluetooth_emu_device_new(ios));
   else
-    Add<BluetoothRealDevice>(ios, "/dev/usb/oh1/57e/305");
+    ios_kernel_add_device(ios, ios_bluetooth_real_device_new(ios));
 
   // Other core modules
   ios_kernel_add_device(ios, ios_stm_immediate_device_new(ios));

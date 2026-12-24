@@ -142,7 +142,7 @@ void Wiimote::SendAck(OutputReportID rpt_id, ErrorCode error_code)
   ack.rpt_id = rpt_id;
   ack.error_code = error_code;
 
-  InterruptDataInputCallback(rpt.GetData(), rpt.GetSize());
+  SendInputReport(rpt.GetData(), rpt.GetSize());
 }
 
 void Wiimote::HandleExtensionSwap(wm_extension_number_t desired_extension_number,
@@ -247,7 +247,7 @@ void Wiimote::HandleRequestStatus(const OutputReportRequestStatus&)
 
   TypedInputData<InputReportStatus> rpt(InputReportID::Status);
   rpt.payload = m_status;
-  InterruptDataInputCallback(rpt.GetData(), rpt.GetSize());
+  SendInputReport(rpt.GetData(), rpt.GetSize());
 }
 
 void Wiimote::HandleWriteData(const OutputReportWriteData& wd)
@@ -530,7 +530,7 @@ bool Wiimote::ProcessReadDataRequest()
 
   reply.error = static_cast<u8>(error_code);
 
-  InterruptDataInputCallback(rpt.GetData(), rpt.GetSize());
+  SendInputReport(rpt.GetData(), rpt.GetSize());
 
   return true;
 }

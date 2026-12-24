@@ -8,6 +8,7 @@
 #include "Common/Common.h"
 #include "Common/Config/Config.h"
 
+#include "Core/HW/WiimoteCommon/HidSource.h"
 #include "Core/HW/WiimoteCommon/WiimoteHid.h"
 #include "Core/HW/WiimoteCommon/WiimoteReport.h"
 
@@ -60,8 +61,7 @@ enum class WiimoteGroup
   IRPassthrough,
 };
 
-
-class Wiimote : public ControllerEmu::EmulatedController, public WiimoteCommon::HIDWiimote
+class Wiimote : public ControllerEmu::EmulatedController, public hid_source_t
 {
 public:
   static constexpr u16 IR_LOW_X = 0x7F;
@@ -115,15 +115,14 @@ public:
   cemu_group_t* GetNunchukGroup(wm_nunchuk_group group) const;
   cemu_group_t* GetClassicGroup(wm_classic_group group) const;
 
-  void SetWiimoteDeviceIndex(u8 index) override;
-
-  void PrepareInput(WiimoteEmu::DesiredWiimoteState* target_state,
-                    SensorBarState sensor_bar_state) override;
-  void Update(const WiimoteEmu::DesiredWiimoteState& target_state) override;
-  void EventLinked() override;
-  void EventUnlinked() override;
-  void InterruptDataOutput(const u8* data, u32 size) override;
-  WiimoteCommon::ButtonData GetCurrentlyPressedButtons() override;
+  // What a hid_source_t of it does
+  void SetWiimoteDeviceIndex(u8 index);
+  void PrepareInput(bool is_sensor_bar_on);
+  void Update();
+  void EventLinked();
+  void EventUnlinked();
+  void InterruptDataOutput(const u8* data, u32 size);
+  WiimoteCommon::ButtonData GetCurrentlyPressedButtons();
 
   void Reset();
 
@@ -144,7 +143,8 @@ private:
 
   void StepDynamics();
   void UpdateButtonsStatus(const DesiredWiimoteState& target_state);
-  void BuildDesiredWiimoteState(DesiredWiimoteState* target_state, SensorBarState sensor_bar_state);
+  void BuildDesiredWiimoteState(DesiredWiimoteState* target_state, bool is_sensor_bar_on);
+  void SendInputReport(const u8* data, u32 size);
 
   // Returns simulated accelerometer data in m/s^2.
   common_vec3_t GetAcceleration(common_vec3_t extra_acceleration) const;

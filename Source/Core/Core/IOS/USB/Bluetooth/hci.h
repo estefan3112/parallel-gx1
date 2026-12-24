@@ -1,11 +1,11 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-// Dolphin notes:
-//  Added some info from bluetooth.h
-//  All packet headers have had the packet type field removed. This is because
-//   IOS adds the packet type to the header, and strips it before returning the
-//   packet to the overlying Bluetooth stack.
+/* Dolphin notes:
+ *  Added some info from bluetooth.h
+ *  All packet headers have had the packet type field removed. This is because
+ *   IOS adds the packet type to the header, and strips it before returning the
+ *   packet to the overlying Bluetooth stack. */
 
 /*	$NetBSD: hci.h,v 1.33 2009/09/11 18:35:50 plunky Exp $	*/
 
@@ -80,13 +80,12 @@
  *       used.
  */
 
-#pragma once
+#ifndef CORE_IOS_USB_BLUETOOTH_HCI_H
+#define CORE_IOS_USB_BLUETOOTH_HCI_H
 
-#include <cstdint>
+#include <stdint.h>
 
-#include "Common/CommonTypes.h"
-
-// All structs in this file are packed
+/* All structs in this file are packed */
 #pragma pack(push, 1)
 
 /* All sizes are in bytes */
@@ -95,7 +94,7 @@
 /*
  * Bluetooth device address
  */
-typedef u8 bdaddr_t[BLUETOOTH_BDADDR_SIZE];
+typedef uint8_t bdaddr_t[BLUETOOTH_BDADDR_SIZE];
 
 /**************************************************************************
  **************************************************************************
@@ -426,7 +425,6 @@ typedef u8 bdaddr_t[BLUETOOTH_BDADDR_SIZE];
 /* HCI command packet header */
 typedef struct
 {
-  // uint8_t		type;	/* MUST be 0x01 */
   uint16_t opcode; /* OpCode */
   uint8_t length;  /* parameter(s) length in bytes */
 } hci_cmd_hdr_t;
@@ -437,7 +435,6 @@ typedef struct
 /* ACL data packet header */
 typedef struct
 {
-  // uint8_t		type;	     /* MUST be 0x02 */
   uint16_t con_handle; /* connection handle + PB + BC flags */
   uint16_t length;     /* payload length in bytes */
 } hci_acldata_hdr_t;
@@ -448,7 +445,6 @@ typedef struct
 /* SCO data packet header */
 typedef struct
 {
-  // uint8_t		type;	    /* MUST be 0x03 */
   uint16_t con_handle; /* connection handle + reserved bits */
   uint8_t length;      /* payload length in bytes */
 } hci_scodata_hdr_t;
@@ -459,7 +455,6 @@ typedef struct
 /* HCI event packet header */
 typedef struct
 {
-  // uint8_t		type;	/* MUST be 0x04 */
   uint8_t event;  /* event */
   uint8_t length; /* parameter(s) length in bytes */
 } hci_event_hdr_t;
@@ -2479,297 +2474,24 @@ typedef struct
 
 #define HCI_EVENT_VENDOR 0xff
 
+#pragma pack(pop)
+
 /**************************************************************************
  **************************************************************************
- **                 HCI Socket Definitions
+ **                 The Wii's module
  **************************************************************************
  **************************************************************************/
 
-/* HCI socket options */
-#define SO_HCI_EVT_FILTER 1 /* get/set event filter */
-#define SO_HCI_PKT_FILTER 2 /* get/set packet filter */
-#define SO_HCI_DIRECTION 3  /* packet direction indicator */
+/* Its buffers. The software's stack underflows a byte when it is told there is room for more than
+ * 10 ACL packets. */
+#define BLUETOOTH_MAX_PACKET 339
+#define BLUETOOTH_NUM_PACKETS 10
+#define BLUETOOTH_MAX_SCO_PACKET 64
+#define BLUETOOTH_NUM_SCO_PACKETS 0
 
-/* Control Messages */
-#define SCM_HCI_DIRECTION SO_HCI_DIRECTION
+/* Its endpoints */
+#define BLUETOOTH_EVENTS_IN 0x81
+#define BLUETOOTH_PACKETS_IN 0x82
+#define BLUETOOTH_PACKETS_OUT 0x02
 
-/*
- * HCI socket filter and get/set routines
- *
- * for ease of use, we filter 256 possible events/packets
- */
-struct hci_filter
-{
-  uint32_t mask[8]; /* 256 bits */
-};
-
-static __inline void hci_filter_set(uint8_t bit, hci_filter* filter)
-{
-  uint8_t off = bit - 1;
-
-  off >>= 5;
-  filter->mask[off] |= (1 << ((bit - 1) & 0x1f));
-}
-
-static __inline void hci_filter_clr(uint8_t bit, hci_filter* filter)
-{
-  uint8_t off = bit - 1;
-
-  off >>= 5;
-  filter->mask[off] &= ~(1 << ((bit - 1) & 0x1f));
-}
-
-static __inline int hci_filter_test(uint8_t bit, const struct hci_filter* filter)
-{
-  uint8_t off = bit - 1;
-
-  off >>= 5;
-  return (filter->mask[off] & (1 << ((bit - 1) & 0x1f)));
-}
-
-/*
- * HCI socket ioctl's
- *
- * Apart from GBTINFOA, these are all indexed on the unit name
- */
-
-#define SIOCGBTINFO _IOWR('b', 5, struct btreq)  /* get unit info */
-#define SIOCGBTINFOA _IOWR('b', 6, struct btreq) /* get info by address */
-#define SIOCNBTINFO _IOWR('b', 7, struct btreq)  /* next unit info */
-
-#define SIOCSBTFLAGS _IOWR('b', 8, struct btreq)  /* set unit flags */
-#define SIOCSBTPOLICY _IOWR('b', 9, struct btreq) /* set unit link policy */
-#define SIOCSBTPTYPE _IOWR('b', 10, struct btreq) /* set unit packet type */
-
-#define SIOCGBTSTATS _IOWR('b', 11, struct btreq) /* get unit statistics */
-#define SIOCZBTSTATS _IOWR('b', 12, struct btreq) /* zero unit statistics */
-
-#define SIOCBTDUMP _IOW('b', 13, struct btreq)     /* print debug info */
-#define SIOCSBTSCOMTU _IOWR('b', 17, struct btreq) /* set sco_mtu value */
-
-struct bt_stats
-{
-  uint32_t err_tx;
-  uint32_t err_rx;
-  uint32_t cmd_tx;
-  uint32_t evt_rx;
-  uint32_t acl_tx;
-  uint32_t acl_rx;
-  uint32_t sco_tx;
-  uint32_t sco_rx;
-  uint32_t byte_tx;
-  uint32_t byte_rx;
-};
-
-struct btreq
-{
-  char btr_name[HCI_DEVNAME_SIZE]; /* device name */
-
-  union
-  {
-    struct
-    {
-      bdaddr_t btri_bdaddr;      /* device bdaddr */
-      uint16_t btri_flags;       /* flags */
-      uint16_t btri_num_cmd;     /* # of free cmd buffers */
-      uint16_t btri_num_acl;     /* # of free ACL buffers */
-      uint16_t btri_num_sco;     /* # of free SCO buffers */
-      uint16_t btri_acl_mtu;     /* ACL mtu */
-      uint16_t btri_sco_mtu;     /* SCO mtu */
-      uint16_t btri_link_policy; /* Link Policy */
-      uint16_t btri_packet_type; /* Packet Type */
-    } btri;
-    bt_stats btrs; /* unit stats */
-  } btru;
-};
-
-#define btr_flags btru.btri.btri_flags
-#define btr_bdaddr btru.btri.btri_bdaddr
-#define btr_num_cmd btru.btri.btri_num_cmd
-#define btr_num_acl btru.btri.btri_num_acl
-#define btr_num_sco btru.btri.btri_num_sco
-#define btr_acl_mtu btru.btri.btri_acl_mtu
-#define btr_sco_mtu btru.btri.btri_sco_mtu
-#define btr_link_policy btru.btri.btri_link_policy
-#define btr_packet_type btru.btri.btri_packet_type
-#define btr_stats btru.btrs
-
-/* hci_unit & btr_flags */
-#define BTF_UP (1 << 0)       /* unit is up */
-#define BTF_RUNNING (1 << 1)  /* unit is running */
-#define BTF_XMIT_CMD (1 << 2) /* unit is transmitting CMD packets */
-#define BTF_XMIT_ACL (1 << 3) /* unit is transmitting ACL packets */
-#define BTF_XMIT_SCO (1 << 4) /* unit is transmitting SCO packets */
-#define BTF_XMIT (BTF_XMIT_CMD | BTF_XMIT_ACL | BTF_XMIT_SCO)
-#define BTF_INIT_BDADDR (1 << 5)      /* waiting for bdaddr */
-#define BTF_INIT_BUFFER_SIZE (1 << 6) /* waiting for buffer size */
-#define BTF_INIT_FEATURES (1 << 7)    /* waiting for features */
-#define BTF_POWER_UP_NOOP (1 << 8)    /* should wait for No-op on power up */
-#define BTF_INIT_COMMANDS (1 << 9)    /* waiting for supported commands */
-#define BTF_MASTER (1 << 10)          /* request Master role */
-
-#define BTF_INIT (BTF_INIT_BDADDR | BTF_INIT_BUFFER_SIZE | BTF_INIT_FEATURES | BTF_INIT_COMMANDS)
-
-//////////////////////////////////////////////////////////////////////////
-// Dolphin-custom structs (to kill)
-//////////////////////////////////////////////////////////////////////////
-#include "Common/CommonTypes.h"
-struct SCommandMessage
-{
-  u16 Opcode;
-  u8 len;
-};
-
-struct SHCIEventCommand
-{
-  u8 EventType;
-  u8 PayloadLength;
-  u8 PacketIndicator;
-  u16 Opcode;
-};
-
-struct SHCIEventStatus
-{
-  u8 EventType;
-  u8 PayloadLength;
-  u8 EventStatus;
-  u8 PacketIndicator;
-  u16 Opcode;
-};
-
-struct SHCIEventInquiryResult
-{
-  u8 EventType;
-  u8 PayloadLength;
-  u8 num_responses;
-};
-
-struct SHCIEventInquiryComplete
-{
-  u8 EventType;
-  u8 PayloadLength;
-  u8 EventStatus;
-  u8 num_responses;
-};
-
-struct SHCIEventReadClockOffsetComplete
-{
-  u8 EventType;
-  u8 PayloadLength;
-  u8 EventStatus;
-  u16 ConnectionHandle;
-  u16 ClockOffset;
-};
-
-struct SHCIEventConPacketTypeChange
-{
-  u8 EventType;
-  u8 PayloadLength;
-  u8 EventStatus;
-  u16 ConnectionHandle;
-  u16 PacketType;
-};
-
-struct SHCIEventReadRemoteVerInfo
-{
-  u8 EventType;
-  u8 PayloadLength;
-  u8 EventStatus;
-  u16 ConnectionHandle;
-  u8 lmp_version;
-  u16 manufacturer;
-  u16 lmp_subversion;
-};
-
-struct SHCIEventReadRemoteFeatures
-{
-  u8 EventType;
-  u8 PayloadLength;
-  u8 EventStatus;
-  u16 ConnectionHandle;
-  u8 features[HCI_FEATURES_SIZE];
-};
-
-struct SHCIEventRemoteNameReq
-{
-  u8 EventType;
-  u8 PayloadLength;
-  u8 EventStatus;
-  bdaddr_t bdaddr;
-  u8 RemoteName[HCI_UNIT_NAME_SIZE];
-};
-
-struct SHCIEventRequestConnection
-{
-  u8 EventType;
-  u8 PayloadLength;
-  bdaddr_t bdaddr;
-  uint8_t uclass[HCI_CLASS_SIZE]; /* unit class */
-  u8 LinkType;
-};
-
-struct SHCIEventConnectionComplete
-{
-  u8 EventType;
-  u8 PayloadLength;
-  u8 EventStatus;
-  u16 Connection_Handle;
-  bdaddr_t bdaddr;
-  u8 LinkType;
-  u8 EncryptionEnabled;
-};
-
-struct SHCIEventRoleChange
-{
-  u8 EventType;
-  u8 PayloadLength;
-  u8 EventStatus;
-  bdaddr_t bdaddr;
-  u8 NewRole;
-};
-
-struct SHCIEventAuthenticationCompleted
-{
-  u8 EventType;
-  u8 PayloadLength;
-  u8 EventStatus;
-  u16 Connection_Handle;
-};
-
-struct SHCIEventModeChange
-{
-  u8 EventType;
-  u8 PayloadLength;
-  u8 EventStatus;
-  u16 Connection_Handle;
-  u8 CurrentMode;
-  u16 Value;
-};
-
-struct SHCIEventDisconnectCompleted
-{
-  u8 EventType;
-  u8 PayloadLength;
-  u8 EventStatus;
-  u16 Connection_Handle;
-  u8 Reason;
-};
-
-struct SHCIEventRequestLinkKey
-{
-  u8 EventType;
-  u8 PayloadLength;
-  bdaddr_t bdaddr;
-};
-
-struct SHCIEventLinkKeyNotification
-{
-  u8 EventType;
-  u8 PayloadLength;
-  u8 numKeys;
-  bdaddr_t bdaddr;
-  u8 LinkKey[HCI_KEY_SIZE];
-};
-//////////////////////////////////////////////////////////////////////////
-
-#pragma pack(pop)
+#endif

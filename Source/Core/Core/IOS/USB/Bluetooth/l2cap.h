@@ -1,5 +1,5 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
 /*      $NetBSD: l2cap.h,v 1.9 2009/09/13 18:45:11 pooka Exp $  */
 
@@ -69,7 +69,8 @@
  * This file can be included by both kernel and userland applications.
  */
 
-#pragma once
+#ifndef CORE_IOS_USB_BLUETOOTH_L2CAP_H
+#define CORE_IOS_USB_BLUETOOTH_L2CAP_H
 
 #include <stdint.h>
 
@@ -371,3 +372,5 @@ typedef union
 #define L2CAP_LM_AUTH (1 << 0)    /* want authentication */
 #define L2CAP_LM_ENCRYPT (1 << 1) /* want encryption */
 #define L2CAP_LM_SECURE (1 << 2)  /* want secured link */
+
+#endif

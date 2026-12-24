@@ -473,6 +473,9 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/ConfigLoaders/BaseConfigLoader.c \
 	$(CORE_DIR)/Source/Core/Core/ConfigLoaders/GameConfigLoader.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTInfo.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BluetoothEmu.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BluetoothReal.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/WiimoteDevice.c \
 	$(CORE_DIR)/Source/Core/Core/Config/GraphicsSettings.c \
 	$(CORE_DIR)/Source/Core/Core/Config/HostDefaults.c \
 	$(CORE_DIR)/Source/Core/Core/Config/MainSettings.c \
@@ -818,10 +821,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteReal/WiimoteReal.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/IosDevices.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/MIOS.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTEmu.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTStub.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/WiimoteDevice.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/WiimoteHIDAttr.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSI.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSSRV.cpp \
 	$(CORE_DIR)/Source/Core/Core/MemTools.cpp \
@@ -938,9 +937,8 @@ ifeq ($(HAVE_LIBUSB),1)
    DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/LibusbDevice.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/UsbLibrary.c \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTReal.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/LibUSBBluetoothAdapter.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/RealtekFirmwareLoader.cpp
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BluetoothAdapter.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/RealtekFirmware.c
 endif
 ifneq (,$(filter 1,$(OS_UNIX) $(OS_ANDROID)))
    DOLPHIN_SOURCES_C += \

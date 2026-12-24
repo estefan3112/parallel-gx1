@@ -33,6 +33,7 @@
 #include "Core/HW/WiimoteCommon/WiimoteHid.h"
 #include "Core/HW/WiimoteEmu/DesiredWiimoteState.h"
 #include "Core/HW/WiimoteEmu/Extension/DesiredExtensionState.h"
+#include "Core/IOS/USB/Bluetooth/WiimoteDevice.h"
 
 #include "InputCommon/ControllerEmu/ControllerEmu.h"
 
@@ -178,7 +179,33 @@ void Wiimote::Reset()
   wm_imu_cursor_state_init(&m_imu_cursor_state);
 }
 
-Wiimote::Wiimote(const unsigned int index) : m_index(index), m_bt_device_index(index)
+// Each remote's controls from its PrepareInput to its Update, which come right after each other
+static DesiredWiimoteState s_desired_states[MAX_BBMOTES];
+
+// What the emulated Bluetooth has it as (HidSource.h)
+static Wiimote* FromSource(hid_source_t* source)
+{
+  return &static_cast<Wiimote&>(*source);
+}
+
+static const hid_source_ops_t HID_SOURCE_OPS = {
+    [](hid_source_t* source, uint8_t index) { FromSource(source)->SetWiimoteDeviceIndex(index); },
+    [](hid_source_t* source) { FromSource(source)->EventLinked(); },
+    [](hid_source_t* source) { FromSource(source)->EventUnlinked(); },
+    [](hid_source_t* source, bool is_sensor_bar_on) {
+      FromSource(source)->PrepareInput(is_sensor_bar_on);
+    },
+    [](hid_source_t* source) { FromSource(source)->Update(); },
+    [](hid_source_t* source, const uint8_t* data, uint32_t size) {
+      FromSource(source)->InterruptDataOutput(data, size);
+    },
+    [](hid_source_t* source) -> bool {
+      return (FromSource(source)->GetCurrentlyPressedButtons().hex & ButtonData::BUTTON_MASK) != 0;
+    },
+};
+
+Wiimote::Wiimote(const unsigned int index)
+    : hid_source_t{&HID_SOURCE_OPS, nullptr}, m_index(index), m_bt_device_index(index)
 {
   wm_motion_plus_init(&m_motion_plus);
   wm_i2c_bus_init(&m_i2c_bus);
@@ -409,8 +436,7 @@ static void GetPassthroughCameraPoints(ControllerEmu::IRPassthrough* ir_passthro
   }
 }
 
-void Wiimote::BuildDesiredWiimoteState(DesiredWiimoteState* target_state,
-                                       SensorBarState sensor_bar_state)
+void Wiimote::BuildDesiredWiimoteState(DesiredWiimoteState* target_state, bool is_sensor_bar_on)
 {
   // Hotkey / settings modifier
   // Data is later accessed in IsSideways and IsUpright
@@ -435,7 +461,7 @@ void Wiimote::BuildDesiredWiimoteState(DesiredWiimoteState* target_state,
   {
     GetPassthroughCameraPoints(m_ir_passthrough, target_state->camera_points);
   }
-  else if (sensor_bar_state == SensorBarState::Enabled)
+  else if (is_sensor_bar_on)
   {
     CameraLogic::GetCameraPoints(
         GetTotalTransformation(),
@@ -472,15 +498,23 @@ void Wiimote::SetWiimoteDeviceIndex(u8 index)
 }
 
 // This is called every ::Wiimote::UPDATE_FREQ (200hz)
-void Wiimote::PrepareInput(WiimoteEmu::DesiredWiimoteState* target_state,
-                           SensorBarState sensor_bar_state)
+void Wiimote::PrepareInput(bool is_sensor_bar_on)
 {
+  DesiredWiimoteState* const target_state = &s_desired_states[m_index];
   const auto input_scope = ReadScope();
-  BuildDesiredWiimoteState(target_state, sensor_bar_state);
+  *target_state = DesiredWiimoteState();
+  BuildDesiredWiimoteState(target_state, is_sensor_bar_on);
 }
 
-void Wiimote::Update(const WiimoteEmu::DesiredWiimoteState& target_state)
+void Wiimote::SendInputReport(const u8* data, u32 size)
 {
+  wiimote_device_report(target, HID_HEADER(HID_TYPE_DATA, HID_PARAM_INPUT), data, size);
+}
+
+void Wiimote::Update()
+{
+  const DesiredWiimoteState& target_state = s_desired_states[m_index];
+
   // Update buttons in the status struct which is sent in 99% of input reports.
   UpdateButtonsStatus(target_state);
 
@@ -595,7 +629,7 @@ void Wiimote::SendDataReport(const DesiredWiimoteState& target_state)
   }
 
   // Send the report:
-  InterruptDataInputCallback(rpt_builder.GetDataPtr(), rpt_builder.GetDataSize());
+  SendInputReport(rpt_builder.GetDataPtr(), rpt_builder.GetDataSize());
 
   // The interleaved reporting modes toggle back and forth:
   if (InputReportID::ReportInterleave1 == m_reporting_mode)

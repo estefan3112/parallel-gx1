@@ -26,13 +26,9 @@ enum
 
 namespace WiimoteCommon
 {
-class HIDWiimote;
-
-// Used to reconnect WiimoteDevice instance to HID source.
+// Connects the emulated Bluetooth's Wii Remote to what is in the slot.
 // Must be run from CPU thread.
 void UpdateSource(unsigned int index);
-
-HIDWiimote* GetHIDWiimoteSource(unsigned int index);
 
 wiimote_source_t GetSource(unsigned int index);
 void OnSourceChanged(unsigned int index, wiimote_source_t source);

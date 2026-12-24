@@ -1,180 +1,102 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_IOS_USB_BLUETOOTH_WIIMOTE_DEVICE_H
+#define CORE_IOS_USB_BLUETOOTH_WIIMOTE_DEVICE_H
 
-#include <cstdint>
+#include <stdint.h>
 
-#include "Common/CommonTypes.h"
-#include "Core/HW/WiimoteCommon/WiimoteHid.h"
+#include <boolean.h>
+#include <retro_common_api.h>
+
 #include "Core/IOS/USB/Bluetooth/hci.h"
 
+RETRO_BEGIN_DECLS
+
+struct bluetooth_emu;
+struct hid_source;
 struct pointer_wrap;
 
-namespace WiimoteEmu
+/* A Wii Remote as the emulated Bluetooth module has it: its connection and the L2CAP channels on
+ * that. What it is told and tells goes to its source. */
+
+/* Savestates have these two structs as they are */
+typedef struct wiimote_channel
 {
-struct DesiredWiimoteState;
-}
+   int32_t state; /* CHANNEL_* */
+   uint16_t psm;
+   uint16_t remote_cid; /* 0 until it is accepted */
+   uint16_t remote_mtu; /* 0 until it is configured */
+   uint16_t padding;
+} wiimote_channel_t;
 
-namespace IOS::HLE
+typedef struct wiimote_channel_entry
 {
-class BluetoothEmuDevice;
+   uint16_t cid;
+   wiimote_channel_t channel;
+} wiimote_channel_entry_t;
 
-class WiimoteDevice
+/* A remote opens three; no title opens as many as this */
+#define WIIMOTE_MAX_CHANNELS 16
+
+typedef struct wiimote_device
 {
-public:
-  WiimoteDevice(BluetoothEmuDevice* host, const bdaddr_t& bd, unsigned int hid_source_number);
-  ~WiimoteDevice();
+   struct bluetooth_emu *host;
+   struct hid_source *source; /* NULL when nothing is connected to the slot */
+   unsigned index;
 
-  WiimoteDevice(const WiimoteDevice&) = delete;
-  WiimoteDevice& operator=(const WiimoteDevice&) = delete;
-  WiimoteDevice(WiimoteDevice&&) = delete;
-  WiimoteDevice& operator=(WiimoteDevice&&) = delete;
+   /* In savestates */
+   int32_t baseband; /* BASEBAND_* */
+   int32_t hid;      /* HID_* */
+   bdaddr_t bdaddr;
+   uint8_t uclass[HCI_CLASS_SIZE];
+   uint8_t features[HCI_FEATURES_SIZE];
+   uint8_t lmp_version;
+   uint16_t lmp_subversion;
+   uint8_t link_key[HCI_KEY_SIZE];
+   char name[32];
+   wiimote_channel_entry_t channels[WIIMOTE_MAX_CHANNELS]; /* sorted by ID */
+   uint32_t num_channels;
+   /* Updates until a button is taken as wanting a connection */
+   uint8_t request_delay;
+} wiimote_device_t;
 
-  void Reset();
+/* What its next update of the 200 a second does */
+typedef enum wiimote_update
+{
+   WIIMOTE_UPDATE_NONE,
+   WIIMOTE_UPDATE_CONNECT,
+   WIIMOTE_UPDATE_REPORT
+} wiimote_update_t;
 
-  // Called every BluetoothEmu::Update.
-  void Update();
+/* In the slot of the address's last byte, connected to what is there */
+void wiimote_device_init(wiimote_device_t *device, struct bluetooth_emu *host,
+      const bdaddr_t bdaddr);
+void wiimote_device_do_state(wiimote_device_t *device, struct pointer_wrap *p);
 
-  // Called every ~200hz.
-  enum class NextUpdateInputCall
-  {
-    None,
-    Activate,
-    Update
-  };
-  NextUpdateInputCall PrepareInput(WiimoteEmu::DesiredWiimoteState* wiimote_state);
-  void UpdateInput(NextUpdateInputCall next_call,
-                   const WiimoteEmu::DesiredWiimoteState& wiimote_state);
+/* Each time the module is updated */
+void wiimote_device_update(wiimote_device_t *device);
+/* 200 times a second */
+wiimote_update_t wiimote_device_prepare_input(wiimote_device_t *device);
+void wiimote_device_update_input(wiimote_device_t *device, wiimote_update_t update);
 
-  void DoState(struct pointer_wrap* p);
+/* Whether it can be found and connected to: it is there and not connected */
+bool wiimote_device_is_connectable(const wiimote_device_t *device);
+/* Another source, which replaces the one there was; NULL is let be */
+void wiimote_device_set_source(wiimote_device_t *device, struct hid_source *source);
 
-  bool IsInquiryScanEnabled() const;
-  bool IsPageScanEnabled() const;
+/* The title connects to it, or lets it connect; false when it does not want that */
+bool wiimote_device_connect(wiimote_device_t *device);
+bool wiimote_device_accept(wiimote_device_t *device);
+/* The title disconnected it */
+void wiimote_device_disconnect(wiimote_device_t *device);
+/* An L2CAP packet from the title, in emulated memory */
+void wiimote_device_receive(wiimote_device_t *device, const uint8_t *data, uint32_t size);
 
-  u32 GetNumber() const;
+/* An input report for the title, header the HID_HEADER it has; without a device it goes nowhere */
+void wiimote_device_report(wiimote_device_t *device, uint8_t header, const uint8_t *data,
+      uint32_t size);
 
-  bool IsSourceValid() const;
-  bool IsConnected() const;
+RETRO_END_DECLS
 
-  // User-initiated. Produces UI messages.
-  void Activate(bool ready);
-
-  // From CPU
-  void ExecuteL2capCmd(u8* ptr, u32 size);
-  // From Wiimote
-  void InterruptDataInputCallback(u8 hid_type, const u8* data, u32 size);
-
-  bool EventConnectionAccept();
-  bool EventConnectionRequest();
-  void EventDisconnect(u8 reason);
-
-  // nullptr may be passed to disable the remote.
-  void SetSource(WiimoteCommon::HIDWiimote*);
-
-  const bdaddr_t& GetBD() const { return m_bd; }
-  const char* GetName() const { return m_name; }
-  u8 GetLMPVersion() const { return m_lmp_version; }
-  u16 GetLMPSubVersion() const { return m_lmp_subversion; }
-  // Broadcom Corporation
-  u16 GetManufactorID() const { return 0x000F; }
-  // HCI_CLASS_SIZE, HCI_FEATURES_SIZE and HCI_KEY_SIZE bytes.
-  const u8* GetClass() const { return m_class; }
-  const u8* GetFeatures() const { return m_features; }
-  const u8* GetLinkKey() const { return m_link_key; }
-
-private:
-  enum class BasebandState
-  {
-    Inactive,
-    RequestConnection,
-    Complete,
-  };
-
-  enum class HIDState
-  {
-    Inactive,
-    Linking,
-  };
-
-  struct SChannel
-  {
-    enum class State
-    {
-      Inactive,
-      ConfigurationPending,
-      Complete,
-    };
-
-    SChannel();
-
-    bool IsAccepted() const;
-    bool IsRemoteConfigured() const;
-    bool IsComplete() const;
-
-    State state = State::Inactive;
-    u16 psm;
-    u16 remote_cid;
-    u16 remote_mtu = 0;
-  };
-
-  // Open L2CAP channels, sorted by local channel ID.
-  struct ChannelEntry
-  {
-    u16 cid;
-    SChannel channel;
-  };
-  static constexpr int MAX_CHANNELS = 16;
-
-  BluetoothEmuDevice* m_host;
-  WiimoteCommon::HIDWiimote* m_hid_source = nullptr;
-
-  // State to save:
-  BasebandState m_baseband_state = BasebandState::Inactive;
-  HIDState m_hid_state = HIDState::Inactive;
-  bdaddr_t m_bd;
-  u8 m_class[HCI_CLASS_SIZE];
-  u8 m_features[HCI_FEATURES_SIZE];
-  u8 m_lmp_version;
-  u16 m_lmp_subversion;
-  u8 m_link_key[HCI_KEY_SIZE];
-  char m_name[32] = {};
-  ChannelEntry m_channels[MAX_CHANNELS];
-  int m_channel_count = 0;
-  u8 m_connection_request_counter = 0;
-
-  void SetBasebandState(BasebandState);
-
-  const SChannel* FindChannelWithPSM(u16 psm) const;
-  SChannel* FindChannelWithPSM(u16 psm);
-
-  bool LinkChannel(u16 psm);
-  u16 GenerateChannelID() const;
-
-  bool DoesChannelExist(u16 scid) const { return FindChannel(scid) != nullptr; }
-  const SChannel* FindChannel(u16 cid) const;
-  // Returns the channel with this ID, opening it when it does not exist yet.
-  SChannel& GetChannel(u16 cid);
-  void CloseChannel(u16 cid);
-  void SendCommandToACL(u8 ident, u8 code, u8 command_length, u8* command_data);
-
-  void SignalChannel(u8* data, u32 size);
-
-  void SendConnectionRequest(u16 psm);
-  void SendConfigurationRequest(u16 cid, u16 mtu, u16 flush_time_out);
-
-  void ReceiveConnectionReq(u8 ident, u8* data, u32 size);
-  void ReceiveConnectionResponse(u8 ident, u8* data, u32 size);
-  void ReceiveDisconnectionReq(u8 ident, u8* data, u32 size);
-  void ReceiveConfigurationReq(u8 ident, u8* data, u32 size);
-  void ReceiveConfigurationResponse(u8 ident, u8* data, u32 size);
-
-  void HandleSDP(u16 cid, u8* data, u32 size);
-  void SDPSendServiceSearchResponse(u16 cid, u16 transaction_id, u8* service_search_pattern,
-                                    u16 maximum_service_record_count);
-
-  void SDPSendServiceAttributeResponse(u16 cid, u16 transaction_id, u32 service_handle,
-                                       u16 start_attr_id, u16 end_attr_id,
-                                       u16 maximum_attribute_byte_count, u8* continuation_state);
-};
-}  // namespace IOS::HLE
+#endif

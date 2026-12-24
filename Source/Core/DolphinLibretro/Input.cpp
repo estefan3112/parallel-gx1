@@ -30,7 +30,7 @@
 #include "Core/HW/WiimoteEmu/WiimoteEmu.h"
 #include "Core/HW/WiimoteReal/WiimoteReal.h"
 #include "Core/Host.h"
-#include "Core/IOS/USB/Bluetooth/BTReal.h"
+#include "Core/IOS/USB/Bluetooth/BluetoothReal.h"
 #include "Core/IOS/USB/Emulated/UsbMicrophone.h"
 #include "Core/System.h"
 #include "DolphinLibretro/Common/Globals.h"
@@ -411,11 +411,7 @@ void BluetoothPassthroughBind()
   bool sync = Libretro::Input::input_cb(0, RETRO_DEVICE_KEYBOARD, 0, RETROK_F12);
 
   if (sync && !was_pressed)
-  {
-    auto bt_real = IOS::HLE::GetBluetoothRealDevice();
-    if (bt_real)
-      bt_real->TriggerSyncButtonPressedEvent();
-  }
+    bluetooth_real_press_sync(Core::System::GetInstance().GetIOS(), false);
 
   was_pressed = sync;
 }

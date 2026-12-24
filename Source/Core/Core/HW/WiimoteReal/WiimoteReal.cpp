@@ -29,6 +29,7 @@
 #include "Core/HW/WiimoteCommon/WiimoteHid.h"
 #include "Core/HW/WiimoteReal/IOWin.h"
 #include "Core/HW/WiimoteReal/IOhidapi.h"
+#include "Core/IOS/USB/Bluetooth/WiimoteDevice.h"
 #include "Core/System.h"
 
 #include "Core/HW/WiimoteReal/WiimoteRealC.h"
@@ -302,7 +303,28 @@ static void AddWiimoteToPoolNow(Wiimote* wiimote)
 // Records each ring holds: 256 reports is over a second of input at the Wiimote's 200 Hz.
 static constexpr size_t REPORT_RING_RECORDS = 256;
 
-Wiimote::Wiimote()
+// What the emulated Bluetooth has it as (HidSource.h)
+static Wiimote* FromSource(hid_source_t* source)
+{
+  return &static_cast<Wiimote&>(*source);
+}
+
+static const hid_source_ops_t HID_SOURCE_OPS = {
+    [](hid_source_t* source, uint8_t index) { FromSource(source)->SetWiimoteDeviceIndex(index); },
+    [](hid_source_t* source) { FromSource(source)->EventLinked(); },
+    [](hid_source_t* source) { FromSource(source)->EventUnlinked(); },
+    // it has its controls itself
+    [](hid_source_t*, bool) {},
+    [](hid_source_t* source) { FromSource(source)->Update(); },
+    [](hid_source_t* source, const uint8_t* data, uint32_t size) {
+      FromSource(source)->InterruptDataOutput(data, size);
+    },
+    [](hid_source_t* source) -> bool {
+      return (FromSource(source)->GetCurrentlyPressedButtons().hex & ButtonData::BUTTON_MASK) != 0;
+    },
+};
+
+Wiimote::Wiimote() : hid_source_t{&HID_SOURCE_OPS, nullptr}
 {
   retro_spsc_init(&m_read_reports, REPORT_RING_RECORDS * sizeof(ReadRecord));
   retro_spsc_init(&m_write_reports, REPORT_RING_RECORDS * sizeof(WriteRecord));
@@ -656,13 +678,7 @@ void Wiimote::SetWiimoteDeviceIndex(u8 index)
   m_bt_device_index = index;
 }
 
-void Wiimote::PrepareInput(WiimoteEmu::DesiredWiimoteState* target_state,
-                           SensorBarState sensor_bar_state)
-{
-  // Nothing to do here on real Wiimotes.
-}
-
-void Wiimote::Update(const WiimoteEmu::DesiredWiimoteState& target_state)
+void Wiimote::Update()
 {
   // Wii remotes send input at 200hz once a Wii enables "sniff mode" on the connection.
   // PC bluetooth stacks do not enable sniff mode causing remotes to send input at only 100hz.
@@ -683,8 +699,8 @@ void Wiimote::Update(const WiimoteEmu::DesiredWiimoteState& target_state)
   if (rpt.size == 0)
     return;
 
-  InterruptCallback(rpt.data[0], rpt.data + REPORT_HID_HEADER_SIZE,
-                    u32(rpt.size - REPORT_HID_HEADER_SIZE));
+  wiimote_device_report(target, rpt.data[0], rpt.data + REPORT_HID_HEADER_SIZE,
+                        u32(rpt.size - REPORT_HID_HEADER_SIZE));
 }
 
 ButtonData Wiimote::GetCurrentlyPressedButtons()
@@ -1304,7 +1320,7 @@ static void TryToConnectBalanceBoard(Wiimote* wm)
 static void HandleWiimoteDisconnect(int index)
 {
   // The Wii Remote object must exist through the call to UpdateSource
-  // to prevent WiimoteDevice from having a dangling HIDWiimote pointer.
+  // to prevent the emulated Bluetooth from having a dangling pointer to it.
   SlotChange change{static_cast<unsigned int>(index), nullptr};
   Core::RunOnCPUThread(Core::System::GetInstance(), TakeFromSlotOnCPU, &change);
   delete change.wiimote;

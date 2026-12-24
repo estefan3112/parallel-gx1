@@ -11,6 +11,7 @@
 #include "Common/Flag.h"
 
 #include "Core/HW/Wiimote.h"
+#include "Core/HW/WiimoteCommon/HidSource.h"
 #include "Core/HW/WiimoteCommon/WiimoteConstants.h"
 #include "Core/HW/WiimoteCommon/WiimoteHid.h"
 #include "Core/HW/WiimoteCommon/WiimoteReport.h"
@@ -54,7 +55,7 @@ constexpr u8 WR_SET_REPORT = 0xA0;
 constexpr u8 BT_INPUT = 0x01;
 constexpr u8 BT_OUTPUT = 0x02;
 
-class Wiimote : public WiimoteCommon::HIDWiimote
+class Wiimote : public hid_source_t
 {
 public:
   Wiimote(const Wiimote&) = delete;
@@ -62,7 +63,7 @@ public:
   Wiimote(Wiimote&&) = delete;
   Wiimote& operator=(Wiimote&&) = delete;
 
-  ~Wiimote() override;
+  virtual ~Wiimote();
 
   virtual std::string GetId() const = 0;
 
@@ -70,16 +71,13 @@ public:
 
   bool IsBalanceBoard();
 
-  void InterruptDataOutput(const u8* data, const u32 size) override;
-
-  void SetWiimoteDeviceIndex(u8 index) override;
-
-  void PrepareInput(WiimoteEmu::DesiredWiimoteState* target_state,
-                    SensorBarState sensor_bar_state) override;
-  void Update(const WiimoteEmu::DesiredWiimoteState& target_state) override;
-  void EventLinked() override;
-  void EventUnlinked() override;
-  WiimoteCommon::ButtonData GetCurrentlyPressedButtons() override;
+  // What a hid_source_t of it does
+  void InterruptDataOutput(const u8* data, const u32 size);
+  void SetWiimoteDeviceIndex(u8 index);
+  void Update();
+  void EventLinked();
+  void EventUnlinked();
+  WiimoteCommon::ButtonData GetCurrentlyPressedButtons();
 
   void EmuStop();
 

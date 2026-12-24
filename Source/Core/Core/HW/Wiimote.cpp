@@ -15,8 +15,7 @@
 #include "Core/HW/WiimoteEmu/WiimoteEmu.h"
 #include "Core/HW/WiimoteReal/WiimoteReal.h"
 #include "Core/IOS/IosKernel.h"
-#include "Core/IOS/USB/Bluetooth/BTEmu.h"
-#include "Core/IOS/USB/Bluetooth/WiimoteDevice.h"
+#include "Core/IOS/USB/Bluetooth/BluetoothEmu.h"
 #include "Core/System.h"
 #include "Core/SystemC.h"
 
@@ -96,18 +95,15 @@ namespace WiimoteCommon
 {
 void UpdateSource(unsigned int index)
 {
-  const auto bluetooth = IOS::HLE::GetBluetoothEmuDevice();
-  if (bluetooth == nullptr)
-    return;
-
-  bluetooth->AccessWiimoteByIndex(index)->SetSource(GetHIDWiimoteSource(index));
+  bluetooth_emu_set_source(Core::System::GetInstance().GetIOS(), index, wiimote_hid_source(index));
 }
+}  // namespace WiimoteCommon
 
-HIDWiimote* GetHIDWiimoteSource(unsigned int index)
+hid_source_t* wiimote_hid_source(unsigned index)
 {
-  HIDWiimote* hid_source = nullptr;
+  hid_source_t* hid_source = nullptr;
 
-  switch (GetSource(index))
+  switch (WiimoteCommon::GetSource(index))
   {
   case WIIMOTE_SOURCE_EMULATED:
     hid_source = static_cast<WiimoteEmu::Wiimote*>(
@@ -124,8 +120,6 @@ HIDWiimote* GetHIDWiimoteSource(unsigned int index)
 
   return hid_source;
 }
-
-}  // namespace WiimoteCommon
 
 namespace Wiimote
 {
