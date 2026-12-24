@@ -128,7 +128,7 @@ struct mock_copy
 
 enum mock_op
 {
-   MOCK_NOTHING, MOCK_BARRIER, MOCK_SHADERS, MOCK_UNIFORM, MOCK_STORAGE, MOCK_TEXTURES,
+   MOCK_NOTHING, MOCK_BARRIER, MOCK_SWIZZLE, MOCK_SHADERS, MOCK_UNIFORM, MOCK_STORAGE, MOCK_TEXTURES,
    MOCK_IMAGE_SET, MOCK_SAMPLER_SET, MOCK_TARGETS, MOCK_RASTERIZER, MOCK_COLOR, MOCK_WRITE,
    MOCK_BLEND, MOCK_DEPTH, MOCK_ATTRIBUTES, MOCK_STRIDE, MOCK_VERTICES, MOCK_INDICES,
    MOCK_VIEWPORT, MOCK_SCISSOR, MOCK_RESTART, MOCK_CLEAR_COLOR, MOCK_CLEAR_DEPTH, MOCK_DRAW,
@@ -235,6 +235,7 @@ struct mock_gfx
    uint64_t            vertices, indices;
    uint32_t            vertices_size;
    DkViewport          viewport;
+   bool                turned;   /* clip space's y down */
    DkScissor           scissor;
    uint32_t            restart, restart_index;
    uint64_t            samples;

@@ -11,10 +11,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <deko3d.h>
-
 #include <boolean.h>
 #include <retro_common_api.h>
+
+#include "VideoBackends/Deko3D/DKLibrary.h"
 
 RETRO_BEGIN_DECLS
 
@@ -85,6 +85,8 @@ struct deko_context
    struct deko_ring rings[DEKO_RING_COUNT];
    /* counts of the barriers recorded, by how far they go */
    uint32_t         barriers[DEKO_BARRIER_COUNT];
+   uint32_t         list_barriers; /* full ones, in the list being recorded */
+   bool             copied;        /* since the last full one */
    DkGpuAddr        image_set;
    DkGpuAddr        sampler_set;
 };
@@ -105,6 +107,10 @@ void deko_wait(uint64_t list);
 bool deko_done(uint64_t list);
 
 void deko_barrier(enum deko_barrier kind);
+/* Whether the list has as many full barriers as deko3d's control memory for
+ * one takes: past its first kilobyte that is lost for good. To be run where
+ * room in a ring is made. */
+bool deko_list_full(void);
 
 /* A list run ahead of the one being recorded: texture uploads that no
  * draw of this one precedes. idle: the GPU may still read what is

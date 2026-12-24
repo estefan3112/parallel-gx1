@@ -132,7 +132,8 @@ static void deko_texture_to_copy(struct deko_texture *tex, bool written)
       tex->copied_to = deko.barriers[DEKO_BARRIER_FULL];
    else
       tex->copied_from = deko.barriers[DEKO_BARRIER_FULL];
-   tex->list = deko.current;
+   tex->list   = deko.current;
+   deko.copied = true;
    deko_texture_copied(tex);
 }
 
@@ -783,8 +784,8 @@ void deko_translate_state(struct deko_draw_state *out, uint32_t rs, uint32_t ds,
    dkRasterizerStateDefaults(&out->rasterizer);
    out->rasterizer.depthClampEnable = 1;
    out->rasterizer.cullMode         = cull[RS_CULL(rs)];
-   /* clockwise with y down, seen from the lower left */
-   out->rasterizer.frontFace        = DkFrontFace_CCW;
+   /* clockwise with y down, as the device has it */
+   out->rasterizer.frontFace        = DkFrontFace_CW;
    out->primitive                   = primitives[RS_PRIMITIVE(rs)];
 
    dkDepthStencilStateDefaults(&out->depth);

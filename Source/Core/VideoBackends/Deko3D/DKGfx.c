@@ -244,7 +244,15 @@ static void deko_bind_fixed(void)
 {
    const struct deko_ring *vertices = &deko.rings[DEKO_RING_VERTEX];
    DkMultisampleState samples;
+   DkViewportSwizzle down;
    dkMultisampleStateDefaults(&samples);
+   /* The device's origin is the upper left with clip space's y up: it is
+    * turned over, the shaders' being down as Vulkan's */
+   down.x = DkSwizzle_PositiveX;
+   down.y = DkSwizzle_NegativeY;
+   down.z = DkSwizzle_PositiveZ;
+   down.w = DkSwizzle_PositiveW;
+   dkCmdBufSetViewportSwizzles(deko.cmd, 0, &down, 1);
    dkCmdBufBindImageDescriptorSet(deko.cmd, deko.image_set, DEKO_IMAGE_DESCRIPTORS);
    dkCmdBufBindSamplerDescriptorSet(deko.cmd, deko.sampler_set, DEKO_SAMPLER_DESCRIPTORS);
    dkCmdBufBindMultisampleState(deko.cmd, &samples);
@@ -657,6 +665,13 @@ static void deko_wait_for_gpu_idle(struct gfx_device *self)
    deko_submit(true);
 }
 
+bool deko_have_library(void)
+{
+#define DEKO_HAVE(name) && name
+   return true DEKO_LIBRARY(DEKO_HAVE);
+#undef DEKO_HAVE
+}
+
 bool deko_transfer_done(uint64_t fence)
 {
    return deko_done(fence);
@@ -670,6 +685,8 @@ static void deko_reset_buffer(struct gfx_vertex_manager *self, uint32_t vertex_s
    struct deko_ring *indices  = &deko.rings[DEKO_RING_INDEX];
    const uint32_t max_vertex  = s_gfx.links.max_vertex_bytes;
    uint8_t *cur;
+   if (deko_list_full())
+      deko_submit(false);
    deko_ring_room(vertices, max_vertex, vertex_stride);
    deko_ring_room(indices, s_gfx.links.max_indices * 2, 2);
    cur = vertices->cpu + vertices->offset;

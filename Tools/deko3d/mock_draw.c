@@ -1006,7 +1006,8 @@ static bool raster(struct draw *d, const struct vertex *const *v)
       const float *p = &v[i]->a[0x70 / 4];
       pw[i] = 1.0 / p[3];
       px[i] = vp->x + (p[0] * pw[i] + 1.0) * 0.5 * vp->width;
-      py[i] = vp->y + (p[1] * pw[i] + 1.0) * 0.5 * vp->height;
+      /* the device's origin is the upper left, clip space's y up */
+      py[i] = vp->y + ((g->turned ? p[1] : -p[1]) * pw[i] + 1.0) * 0.5 * vp->height;
       pz[i] = vp->near + p[2] * pw[i] * (vp->far - vp->near);
       if (!(fabs(px[i]) < 1e6 && fabs(py[i]) < 1e6))
          return true;
@@ -1016,8 +1017,8 @@ static bool raster(struct draw *d, const struct vertex *const *v)
    area = (fx[1] - fx[0]) * (fy[2] - fy[0]) - (fx[2] - fx[0]) * (fy[1] - fy[0]);
    if (!area)
       return true;
-   /* counter clockwise with y up from the lower left, rows from the bottom */
-   d->front = (area > 0) == (g->rasterizer.frontFace == DkFrontFace_CCW) ? ~0u : 0;
+   /* counter clockwise as seen with the first row at the top */
+   d->front = (area < 0) == (g->rasterizer.frontFace == DkFrontFace_CCW) ? ~0u : 0;
    if (g->rasterizer.cullMode & (d->front ? DkFace_Front : DkFace_Back))
       return true;
    mock.num_triangles++;
@@ -1560,6 +1561,9 @@ void mock_run_list(struct mock_gfx *g, const struct mock_list *list)
             break;
          case MOCK_VIEWPORT:
             memcpy(&g->viewport, p, sizeof(g->viewport));
+            break;
+         case MOCK_SWIZZLE:
+            g->turned = ((const DkViewportSwizzle*)p)->y == DkSwizzle_NegativeY;
             break;
          case MOCK_SCISSOR:
             memcpy(&g->scissor, p, sizeof(g->scissor));

@@ -14,6 +14,8 @@
 #define DEKO_LISTS 8
 /* Command memory is given to a list this much at a time */
 #define DEKO_CMD_CHUNK (128u * 1024u)
+/* Full barriers in a list, of two entries each (deko_list_full) */
+#define DEKO_LIST_BARRIERS 24
 /* An L2 cache line's worth: what the CPU and the GPU write in turn does
  * not share one */
 #define DEKO_MIN_ALIGN 256u
@@ -534,6 +536,7 @@ static void deko_list_begin(void)
    list->uploading    = false;
    list->uploads_idle = false;
    deko.cmd           = list->draws.cmd;
+   deko.list_barriers = 0;
 }
 
 void deko_submit(bool wait)
@@ -541,6 +544,10 @@ void deko_submit(bool wait)
    struct deko_list *list = deko_list_current();
    const uint64_t number  = deko.current;
    unsigned i;
+   /* the fence is the 3D engine's to signal: what was copied is done before it,
+    * for the CPU or the frontend to read */
+   if (deko.copied)
+      deko_barrier(DEKO_BARRIER_FULL);
    if (list->uploading)
    {
       dkCmdBufBarrier(list->uploads.cmd, DkBarrier_Full, DkInvalidateFlags_Image);
@@ -579,6 +586,15 @@ void deko_barrier(enum deko_barrier kind)
    dkCmdBufBarrier(deko.cmd, modes[kind], DkInvalidateFlags_Image);
    for (i = 0; i <= (int)kind; i++)
       deko.barriers[i]++;
+   if (kind != DEKO_BARRIER_FULL)
+      return;
+   deko.copied = false;
+   deko.list_barriers++;
+}
+
+bool deko_list_full(void)
+{
+   return deko.list_barriers >= DEKO_LIST_BARRIERS;
 }
 
 DkCmdBuf deko_upload_cmd(bool idle)

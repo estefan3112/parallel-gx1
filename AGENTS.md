@@ -301,6 +301,10 @@ shaders and pipelines, `DKGfx.c` the state, draws and pictures, and
   is drawn into, sampled or copied; one is recorded only if none was since.
   Uploads go in a list of their own ahead of the draws, unless the
   texture was used in the list being recorded.
+- **The library is the frontend's.** A function of deko3d's that is called
+  anew goes in `DKLibrary.h`'s list, weak: without all of them there no
+  deko3d context is asked for. The device's origin is the upper left, and
+  the viewport is turned over for the shaders' y down.
 - **The CPU's cache is by hand.** What the CPU reads back is cached:
   `dkMemBlockFlushCpuCache` comes after the GPU's write and before the
   read, and as the memory is given out.

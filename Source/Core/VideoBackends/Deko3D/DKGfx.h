@@ -49,6 +49,10 @@ struct deko_gfx_links
 bool deko_gfx_create(struct gfx_device *self, const struct retro_hw_render_interface_deko3d *iface,
       uint32_t width, uint32_t height, float scale, const struct deko_gfx_links *links);
 
+/* Whether the frontend has deko3d for the backend to draw with: before a
+ * context of it is asked for */
+bool deko_have_library(void);
+
 /* Whether the GPU is done with a staging texture's transfer_fence */
 bool deko_transfer_done(uint64_t fence);
 

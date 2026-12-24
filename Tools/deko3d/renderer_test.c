@@ -400,6 +400,27 @@ static void test_large(void)
    free(data);
 }
 
+/* s_vs's triangle is clockwise with y down, the front as Vulkan has it */
+static void test_culling(void)
+{
+   static const uint8_t texels[2][4] = {{255, 0, 0, 255}, {0, 0, 0, 0}};
+   static const float none[4]        = {0.0f, 0.0f, 0.0f, 0.0f};
+   const struct gfx_rect one         = gfx_rect_make(7, 9, 8, 10);
+   uint32_t cull;
+   for (cull = 0; cull < 4; cull++)
+   {
+      struct gfx_pipeline_config c = s_red->config;
+      struct gfx_pipeline *p;
+      c.rasterization = cull | (2u << 3);
+      p               = g_gfx_ops->create_pipeline(s_self, &c, NULL, 0);
+      g_gfx_ops->set_and_clear_framebuffer(s_self, s_target, none, 0.0f);
+      draw_all(p, s_target, &one);
+      /* none, the back, the front, both */
+      check_texture(s_target_color, &one, 0, 0, texels[cull >= 2], 4, "a face culled");
+      g_gfx_ops->pipeline_delete(p);
+   }
+}
+
 static void test_bounding_box(void)
 {
    struct gfx_shader *ps = make_shader(GFX_STAGE_PIXEL,
@@ -680,7 +701,7 @@ int main(int argc, char **argv)
    s_seed = argc > 1 ? (uint32_t)strtoul(argv[1], NULL, 0) : 1;
 
    dkDeviceMakerDefaults(&maker);
-   maker.flags = DkDeviceFlags_DepthZeroToOne | DkDeviceFlags_OriginLowerLeft;
+   maker.flags = DkDeviceFlags_DepthZeroToOne | DkDeviceFlags_OriginUpperLeft;
    s_device    = dkDeviceCreate(&maker);
    memset(&iface, 0, sizeof(iface));
    iface.interface_type      = RETRO_HW_RENDER_INTERFACE_DEKO3D;
@@ -720,6 +741,7 @@ int main(int argc, char **argv)
       s_target       = g_gfx_ops->create_framebuffer(s_self, s_target_color, NULL);
       test_textures();
       test_large();
+      test_culling();
       test_bounding_box();
       test_queries();
       test_texel_buffers();

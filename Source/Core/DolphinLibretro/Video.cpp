@@ -202,7 +202,7 @@ void Init()
       return;
 #endif
 #ifdef HAVE_DEKO3D
-    if (SetHWRender(RETRO_HW_CONTEXT_DEKO3D))
+    if (deko_have_library() && SetHWRender(RETRO_HW_CONTEXT_DEKO3D))
       return;
 #endif
   }

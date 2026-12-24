@@ -696,6 +696,15 @@ void dkCmdBufBindIdxBuffer(DkCmdBuf c, DkIdxFormat format, DkGpuAddr address)
    cmd->address = address;
 }
 
+void dkCmdBufSetViewportSwizzles(DkCmdBuf c, uint32_t first, DkViewportSwizzle const swizzles[],
+      uint32_t n)
+{
+   MOCK_CHECK(!first && n == 1 && swizzles[0].x == DkSwizzle_PositiveX
+         && swizzles[0].z == DkSwizzle_PositiveZ && swizzles[0].w == DkSwizzle_PositiveW,
+         ("viewport swizzles"));
+   record_struct(c, MOCK_SWIZZLE, swizzles, sizeof(*swizzles), 0);
+}
+
 void dkCmdBufSetViewports(DkCmdBuf c, uint32_t first, DkViewport const viewports[], uint32_t n)
 {
    MOCK_CHECK(!first && n == 1, ("viewports"));
