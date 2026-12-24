@@ -80,6 +80,7 @@ endif
 HAVE_LIBUSB        := 0
 HAVE_HIDAPI        := 0
 HAVE_D3D           := 0
+HAVE_DEKO3D        ?= 0
 
 FLAGS    :=
 CFLAGS   :=
@@ -241,6 +242,15 @@ endif
 ifeq ($(HAVE_LIBUSB),1)
    FLAGS += -D__LIBUSB__
 endif
+ifeq ($(HAVE_DEKO3D),1)
+   FLAGS += -DHAVE_DEKO3D
+   # where another machine than the console has deko3d.h and a library
+   # (Tools/deko3d/pictures.sh)
+   ifneq ($(DEKO3D_DIR),)
+      FLAGS += -I$(DEKO3D_DIR)/include
+      LIBS  += -L$(DEKO3D_DIR)/lib -Wl,-rpath,$(DEKO3D_DIR)/lib -ldeko3d
+   endif
+endif
 
 FLAGS += -fno-strict-aliasing -fno-exceptions -fomit-frame-pointer
 
@@ -292,7 +302,7 @@ DEPS := $(OBJECTS:.o=.d)
 
 # The toolchain and configuration a tree was built with; a change wipes it,
 # since nothing in an object's name says which compiler produced it.
-BUILD_TAG := $(CC)|$(CXX)|$(platform)|$(arch)|$(DEBUG)|$(LTO)|$(SANITIZER)|$(HAVE_VULKAN)
+BUILD_TAG := $(CC)|$(CXX)|$(platform)|$(arch)|$(DEBUG)|$(LTO)|$(SANITIZER)|$(HAVE_VULKAN)$(HAVE_DEKO3D:0=)
 BUILD_TAG_STATUS := $(shell \
 	if [ "`cat $(OBJ_DIR)/.build-tag 2>/dev/null`" != "$(BUILD_TAG)" ]; then \
 		rm -rf $(OBJ_DIR); mkdir -p $(OBJ_DIR); \

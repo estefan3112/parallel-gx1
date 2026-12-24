@@ -51,6 +51,7 @@ void FrameOutputLendNext(const AbstractTexture* depth, const AbstractTexture* mo
   s_lend = lend;
 }
 
+#if defined(_WIN32) || defined(HAS_VULKAN)
 /* what was lent for this picture, once: -1 when nothing */
 static int TakeLend(const AbstractTexture** depth, const AbstractTexture** motion_vectors)
 {
@@ -60,6 +61,7 @@ static int TakeLend(const AbstractTexture** depth, const AbstractTexture** motio
   s_lend = -1;
   return lend;
 }
+#endif
 
 void FrameOutputDelete(FrameOutput* object)
 {

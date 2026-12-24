@@ -10,6 +10,7 @@
 
 #include "Common/FileUtil.h"
 #include "Core/ConfigManager.h"
+#include "VideoCommon/VideoBackendKind.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
 
@@ -109,7 +110,8 @@ std::string GetDiskShaderCacheFileName(api_type_t api_type, const char* type, bo
       filename += "OpenGL";
       break;
     case API_TYPE_VULKAN:
-      filename += "Vulkan";
+      /* deko3d's shaders are built as Vulkan's are, its binaries are its own */
+      filename += g_video_backend_kind == VIDEO_BACKEND_DEKO3D ? "Deko3D" : "Vulkan";
       break;
     default:
       break;

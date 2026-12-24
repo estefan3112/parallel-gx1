@@ -67,6 +67,19 @@
 #include "VideoBackends/Vulkan/VulkanContext.h"
 #endif
 
+#ifdef HAVE_DEKO3D
+#include "VideoBackends/Deko3D/DKGfx.h"
+#include "VideoCommon/BoundingBox.h"
+#include "VideoCommon/FramebufferManager.h"
+#include "VideoCommon/GeometryShaderManager.h"
+#include "VideoCommon/PerfQueryBase.h"
+#include "VideoCommon/PixelShaderManager.h"
+#include "VideoCommon/RenderState.h"
+#include "VideoCommon/ShaderGenCommon.h"
+#include "VideoCommon/VertexManagerBase.h"
+#include "VideoCommon/VertexShaderManager.h"
+#endif
+
 namespace Libretro
 {
 extern std::vector<std::string> g_normalized_game_paths;
@@ -186,6 +199,10 @@ void Init()
 #endif
 #ifdef HAS_VULKAN
     if (SetHWRender(RETRO_HW_CONTEXT_VULKAN))
+      return;
+#endif
+#ifdef HAVE_DEKO3D
+    if (SetHWRender(RETRO_HW_CONTEXT_DEKO3D))
       return;
 #endif
   }
@@ -386,12 +403,86 @@ bool SetHWRender(retro_hw_context_type type, const int version_major, const int 
     }
     break;
 #endif
+#ifdef HAVE_DEKO3D
+  case RETRO_HW_CONTEXT_DEKO3D:
+    hw_render.version_major = 1;
+    hw_render.version_minor = 0;
+    /* drawn y down on a device with its origin at the lower left: the top row comes first */
+    hw_render.bottom_left_origin = false;
+    if (environ_cb(RETRO_ENVIRONMENT_SET_HW_RENDER, &hw_render))
+    {
+      config_set_string(CONFIG_LAYER_BASE, &MAIN_GFX_BACKEND, "Deko3D");
+      success = true;
+    }
+    break;
+#endif
   default:
     break;
   }
 
   return success;
 }
+
+#ifdef HAVE_DEKO3D
+/* what the backend takes a shader's text as (DKObjects.c) */
+static_assert(sizeof(ShaderCode) == sizeof(shader_text));
+
+static void DekoEFBSize(uint32_t* width, uint32_t* height)
+{
+  *width = g_framebuffer_manager->GetEFBWidth();
+  *height = g_framebuffer_manager->GetEFBHeight();
+}
+
+/* The deko3d backend on the frontend's device, on a queue of its own */
+static bool ContextResetDeko3D()
+{
+  const retro_hw_render_interface_deko3d* iface = nullptr;
+  Core::System& system = Core::System::GetInstance();
+  pixel_shader_manager_t* const pixel = &system.GetPixelShaderManager();
+  vertex_shader_manager_t* const vertex = &system.GetVertexShaderManager();
+  geometry_shader_manager_t* const geometry = &system.GetGeometryShaderManager();
+  const SamplerState point = RenderState::GetPointSamplerState();
+  const int scale = GetEFBScale();
+  struct deko_gfx_links links;
+
+  if (!Libretro::environ_cb(RETRO_ENVIRONMENT_GET_HW_RENDER_INTERFACE, (void**)&iface) || !iface ||
+      iface->interface_type != RETRO_HW_RENDER_INTERFACE_DEKO3D ||
+      iface->interface_version != RETRO_HW_RENDER_INTERFACE_DEKO3D_VERSION)
+  {
+    ERROR_LOG(VIDEO, "Failed to get the deko3d rendering interface!");
+    return false;
+  }
+  UpdateActiveConfig();
+
+  links.pixel.data = &pixel->constants;
+  links.pixel.dirty = &pixel->dirty;
+  links.pixel.size = sizeof(pixel->constants);
+  links.vertex.data = &vertex->constants;
+  links.vertex.dirty = &vertex->dirty;
+  links.vertex.size = sizeof(vertex->constants);
+  links.geometry.data = &geometry->constants;
+  links.geometry.dirty = &geometry->dirty;
+  links.geometry.size = sizeof(geometry->constants);
+  links.point_sampler.tm0 = point.tm0.hex;
+  links.point_sampler.tm1 = point.tm1.hex;
+  links.max_vertex_bytes = VertexManagerBase::MAXVBUFFERSIZE;
+  links.max_indices = VertexManagerBase::MAXIBUFFERSIZE;
+  links.efb_size = DekoEFBSize;
+  links.video_refresh = video_cb;
+  links.shader_cache = &g_ActiveConfig.bShaderCache;
+
+  AbstractGfx* const gfx = new AbstractGfx();
+  if (!deko_gfx_create(reinterpret_cast<struct gfx_device*>(gfx), iface,
+                       GetAdjustedBaseWidth() * scale, GetAdjustedBaseHeight() * scale,
+                       static_cast<float>(scale), &links))
+  {
+    AbstractGfxDelete(gfx);
+    return false;
+  }
+  return g_video_backend->InitializeShared(gfx, new VertexManagerBase(), new PerfQueryBase(),
+                                           new BoundingBox());
+}
+#endif
 
 #ifdef _WIN32
 /* The Direct3D 11 backend on the frontend's device, with the context
@@ -441,6 +532,7 @@ static void ContextResetD3D11(retro_hw_render_interface_d3d11* d3d, int efbScale
 }
 #endif
 
+#if defined(HAS_VULKAN) || defined(_WIN32)
 /* The frontend's temporal upscaler for the context just made, if it has
  * one: the frames are made at its size from the start (GetEFBScale) */
 static void UpscalerAttach(void)
@@ -456,6 +548,7 @@ static void UpscalerAttach(void)
   SetUpscalerScale(upscaler_requested() ? upscaler_efb_scale(EFB_WIDTH, GetAdjustedBaseHeight()) :
                                           0);
 }
+#endif
 
 void ContextReset(void)
 {
@@ -591,6 +684,14 @@ void ContextReset(void)
 
     libretro_context_mark_initialized(true);
 
+    return;
+  }
+#endif
+#ifdef HAVE_DEKO3D
+  if (hw_render.context_type == RETRO_HW_CONTEXT_DEKO3D)
+  {
+    if (ContextResetDeko3D())
+      libretro_context_mark_initialized(true);
     return;
   }
 #endif

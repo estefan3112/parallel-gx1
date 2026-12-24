@@ -6,7 +6,7 @@
 #   OS_WIN / OS_ANDROID / OS_UNIX            OS family (OS_UNIX: Linux, webOS)
 #   OS_APPLE, with OS_MACOS or OS_IOS        Apple (OS_IOS covers iOS and tvOS)
 #   HAVE_LIBUSB HAVE_HIDAPI                  optional components
-#   HAVE_VULKAN HAVE_D3D
+#   HAVE_VULKAN HAVE_D3D HAVE_DEKO3D
 #
 # Units only the standalone frontends use are left out.
 
@@ -923,6 +923,15 @@ ifeq ($(HAVE_VULKAN),1)
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKVertexFormat.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKVertexManager.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Vulkan.cpp
+endif
+ifeq ($(HAVE_DEKO3D),1)
+   DOLPHIN_SOURCES_C += \
+	$(CORE_DIR)/Source/Core/VideoBackends/Deko3D/DKContext.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Deko3D/DKGfx.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Deko3D/DKObjects.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Deko3D/MaxwellBack.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Deko3D/MaxwellEncode.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Deko3D/MaxwellFront.c
 endif
 ifeq ($(HAVE_HIDAPI),1)
    DOLPHIN_SOURCES_CXX += \

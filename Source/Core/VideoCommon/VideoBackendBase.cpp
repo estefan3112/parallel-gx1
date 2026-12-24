@@ -222,6 +222,65 @@ u16 VideoBackendBase::Video_GetBoundingBox(int index)
   return read.value;
 }
 
+#ifdef HAVE_DEKO3D
+namespace Deko3D
+{
+/* The deko3d backend as VideoCommon picks it by name: the backend itself is C
+ * (VideoBackends/Deko3D), made on the frontend's device (DolphinLibretro/Video.cpp) */
+class VideoBackend final : public VideoBackendBase
+{
+public:
+  VideoBackend() : VideoBackendBase(VIDEO_BACKEND_DEKO3D) {}
+
+  /* without the frontend's context there is no device */
+  bool Initialize(float backbuffer_scale) { return false; }
+  void Shutdown() { ShutdownShared(); }
+
+  const char* GetConfigName() const { return "Deko3D"; }
+  std::string GetDisplayName() const { return "deko3d"; }
+  void InitBackendInfo();
+};
+
+void VideoBackend::InitBackendInfo()
+{
+  backend_info_t* const info = &g_backend_info;
+  /* the shaders are the ones built for Vulkan, whose clip space it takes too */
+  info->api_type = API_TYPE_VULKAN;
+  info->MaxTextureSize = 16384;
+  info->AAModes = backend_aa_mode_bit(1);
+  info->bSupportsDualSourceBlend = true;
+  info->bSupportsPrimitiveRestart = true;
+  info->bSupportsEarlyZ = true;
+  info->bSupportsBBox = true;
+  info->bSupportsFragmentStoresAndAtomics = true;
+  info->bSupportsPaletteConversion = true;
+  info->bSupportsClipControl = true;
+  info->bSupportsDepthClamp = true;
+  info->bSupportsReversedDepthRange = true;
+  info->bSupportsLogicOp = true;
+  info->bSupportsST3CTextures = true;
+  info->bSupportsBPTCTextures = true;
+  info->bSupportsCopyToVram = true;
+  info->bSupportsBitfield = true;
+  info->bSupportsDynamicSamplerIndexing = true;
+  info->bSupportsBackgroundCompiling = true;
+  info->bSupportsPartialDepthCopies = true;
+  info->bSupportsDepthReadback = true;
+  info->bSupportsShaderBinaries = true;
+  info->bSupportsCoarseDerivatives = true;
+  info->bSupportsTextureQueryLevels = true;
+  info->bSupportsLodBiasInSampler = true;
+  info->bSupportsDynamicVertexLoader = true;
+  /* lines and points are widened by the vertex shader, with no geometry stage */
+  info->bSupportsVSLinePointExpand = true;
+  /* all but the primitive is set per draw */
+  info->uDrawStateRasterizationBits = 3;
+  info->uDrawStateDepthBits = ~0u;
+  info->uDrawStateBlendingBits = ~0u;
+}
+}  // namespace Deko3D
+#endif
+
 // Every backend this build has, the default first
 #ifdef _WIN32
 static DX11::VideoBackend s_d3d_backend;
@@ -233,6 +292,9 @@ static SW::VideoSoftware s_software_backend;
 #endif
 #ifdef HAS_VULKAN
 static Vulkan::VideoBackend s_vulkan_backend;
+#endif
+#ifdef HAVE_DEKO3D
+static Deko3D::VideoBackend s_deko3d_backend;
 #endif
 static Null::VideoBackend s_null_backend;
 
@@ -249,6 +311,9 @@ static VideoBackendBase* const s_backends[] = {
 #endif
 #if defined(HAS_VULKAN) && !defined(__APPLE__)
     &s_vulkan_backend,
+#endif
+#ifdef HAVE_DEKO3D
+    &s_deko3d_backend,
 #endif
 #ifdef HAS_OPENGL
     &s_software_backend,
@@ -308,6 +373,13 @@ void VideoBackendBase::ActivateBackend()
 #else
 #define BACKEND_CASES_VULKAN(q, call)
 #endif
+#ifdef HAVE_DEKO3D
+#define BACKEND_CASES_DEKO3D(q, call)                                                              \
+  case VIDEO_BACKEND_DEKO3D:                                                                       \
+    return static_cast<q Deko3D::VideoBackend*>(this)->call;
+#else
+#define BACKEND_CASES_DEKO3D(q, call)
+#endif
 
 /* The call made on the backend this is; Null for any this build lacks */
 #define VIDEO_BACKEND_CALL(q, call)                                                                \
@@ -316,6 +388,7 @@ void VideoBackendBase::ActivateBackend()
     BACKEND_CASES_D3D(q, call)                                                                     \
     BACKEND_CASES_OGL(q, call)                                                                     \
     BACKEND_CASES_VULKAN(q, call)                                                                  \
+    BACKEND_CASES_DEKO3D(q, call)                                                                  \
   default:                                                                                         \
     break;                                                                                         \
   }                                                                                                \

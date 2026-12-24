@@ -8,6 +8,7 @@
 
 #include "Common/Assert.h"
 #include "VideoCommon/AbstractTexture.h"
+#include "VideoCommon/VideoBackendKind.h"
 #include "VideoCommon/VideoConfig.h"
 
 AbstractStagingTexture::AbstractStagingTexture(StagingTextureType type, const TextureConfig& c)
@@ -97,6 +98,9 @@ bool AbstractStagingTexture::PrepareForAccess()
   return IsMapped() || Map();
 }
 
+#ifdef HAVE_DEKO3D
+extern "C" bool deko_transfer_done(uint64_t fence);
+#endif
 #ifdef HAS_VULKAN
 extern "C" bool vulkan_is_fence_done(uint64_t fence);
 #endif
@@ -112,6 +116,10 @@ bool SyncDone(void* sync);
 
 bool StagingTransferDone(const AbstractStagingTexture* staging)
 {
+#ifdef HAVE_DEKO3D
+  if (g_video_backend_kind == VIDEO_BACKEND_DEKO3D)
+    return deko_transfer_done(staging->m_transfer_fence);
+#endif
   switch (g_backend_info.api_type)
   {
 #ifdef HAS_VULKAN

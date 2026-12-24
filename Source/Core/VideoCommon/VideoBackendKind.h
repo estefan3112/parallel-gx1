@@ -19,7 +19,8 @@ enum VideoBackendKind
    VIDEO_BACKEND_VULKAN,
    VIDEO_BACKEND_D3D11,
    VIDEO_BACKEND_D3D12,
-   VIDEO_BACKEND_METAL
+   VIDEO_BACKEND_METAL,
+   VIDEO_BACKEND_DEKO3D
 };
 
 extern enum VideoBackendKind g_video_backend_kind;
