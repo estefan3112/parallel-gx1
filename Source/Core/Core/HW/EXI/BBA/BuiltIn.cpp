@@ -885,9 +885,9 @@ void CEXIETHERNET::BuiltInBBAInterface::ReadThreadHandler(void* data)
       datasize = self->m_queue_data[self->m_queue_read].size;
       if (datasize > BBA_RECV_SIZE)
       {
-        ERROR_LOG(SP1, "Frame size is exceiding BBA capacity, frame stack might be corrupted"
-                       "Killing Dolphin...");
-        std::exit(0);
+        // dropped, as one the adapter has no room for is
+        ERROR_LOG(SP1, "A frame of %u bytes is more than the BBA takes", (unsigned)datasize);
+        datasize = 0;
       }
       std::memcpy(self->m_eth_ref->mRecvBuffer, self->m_queue_data[self->m_queue_read].bytes,
                   datasize);
