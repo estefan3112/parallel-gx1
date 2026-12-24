@@ -154,6 +154,10 @@ for code in GAME ID-c; do
    play "e$code" enabled file=$code,12,20 file=$code,12,30 run=61 file=$code,12,40 run=200 \
       file=$code,12,50
    check "a save by $code written again" "$(saved "$1" 80)" 0
+   # a page over the last byte of the first block, which was only read
+   play "e$code" enabled read=bf80 write=bf80,77
+   check "a page by $code after a read" \
+      "$(od -A n -t x1 -j $((64 + 8191)) -N 1 "$1" | tr -d ' ')" 77
    play "e$code" enabled read=c000
    check "a save by $code read back" "$got" "read c000 51515151515151515151515151515151"
 done

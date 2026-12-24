@@ -3,7 +3,7 @@
 
 #include "Core/HW/EXI/EXI_Channel.h"
 
-#include <memory>
+#include <cstring>
 
 #include "Common/Assert.h"
 #include "Common/CommonTypes.h"
@@ -28,7 +28,7 @@ enum
 };
 
 CEXIChannel::CEXIChannel(Core::System& system, u32 channel_id,
-                         const Memcard::HeaderData& memcard_header_data)
+                         const memcard_header_data_t& memcard_header_data)
     : m_system(system), m_channel_id(channel_id), m_memcard_header_data(memcard_header_data)
 {
   if (m_channel_id == 0 || m_channel_id == 1)
@@ -320,8 +320,10 @@ void CEXIChannel::DoState(pointer_wrap_t* p)
   if (card && IsMemoryCard(card->m_device_type))
     static_cast<CEXIMemoryCard*>(card)->GetHeaderData(&m_memcard_header_data);
 
-  Memcard::HeaderData old_header_data = m_memcard_header_data;
+  const memcard_header_data_t old_header_data = m_memcard_header_data;
   POINTER_WRAP_DO(p, m_memcard_header_data);
+  const bool other_card =
+      std::memcmp(&old_header_data, &m_memcard_header_data, sizeof(old_header_data)) != 0;
 
   for (int device_index = 0; device_index < NUM_DEVICES; ++device_index)
   {
@@ -342,7 +344,7 @@ void CEXIChannel::DoState(pointer_wrap_t* p)
       AddDevice(save_device, device_index, false);
     }
 
-    if (IsMemoryCard(type) && old_header_data != m_memcard_header_data)
+    if (IsMemoryCard(type) && other_card)
     {
       // We have loaded a savestate that has a memcard that is different to the virtual card that is
       // currently active. In order to prevent the game from recognizing this card as a 'different'
@@ -363,7 +365,7 @@ void CEXIChannel::DoState(pointer_wrap_t* p)
       exi_change_device(&m_system.GetExpansionInterface(), m_channel_id, device_index, type,
                         CT_FROM_CPU);
     }
-    else if (old_header_data != m_memcard_header_data)
+    else if (other_card)
     {
       // a state made while its card was out puts that one back
       RenewReadyCard(device_index);

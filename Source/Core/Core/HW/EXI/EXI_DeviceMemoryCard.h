@@ -3,13 +3,9 @@
 
 #pragma once
 
-#include <cstring>
-#include <string>
-#include <utility>
-
 #include "Core/HW/EXI/EXI_Device.h"
+#include "Core/HW/GCMemcard/GCMemcard.h"
 
-class MemoryCardBase;
 struct pointer_wrap;
 
 namespace Core
@@ -17,10 +13,6 @@ namespace Core
 class System;
 }
 typedef struct core_timing core_timing_t;
-namespace Memcard
-{
-struct HeaderData;
-}
 
 namespace ExpansionInterface
 {
@@ -32,7 +24,7 @@ class CEXIMemoryCard final : public IEXIDevice
 
 public:
   CEXIMemoryCard(Core::System& system, exi_slot_t slot, bool gci_folder,
-                 const Memcard::HeaderData& header_data);
+                 const memcard_header_data_t& header_data);
   ~CEXIMemoryCard();
   void SetCS(int cs);
   bool IsInterruptSet();
@@ -46,11 +38,11 @@ public:
   // stays.
   void TakeOut();
   // The card's own header data, or header_data as it is where the card has none of that size
-  void GetHeaderData(Memcard::HeaderData* header_data);
+  void GetHeaderData(memcard_header_data_t* header_data);
   // Whether the card, taken out, can stay for a state with this header data, which it takes when
   // it is still blank. False where the card is to be made anew: a GCI folder, or a card of another
   // size.
-  bool TakeHeader(const Memcard::HeaderData& header_data);
+  bool TakeHeader(const memcard_header_data_t& header_data);
 
   // CoreTiming events need to be registered during boot since CoreTiming is DoState()-ed
   // before ExpansionInterface so we'll lose the save stated events if the callbacks are
@@ -58,14 +50,9 @@ public:
   static void Init(core_timing_t& core_timing);
   static void Shutdown();
 
-  // The folder in path; true when a raw card is to be migrated into it on first use
-  static bool GetGCIFolderPath(exi_slot_t card_slot, std::string* path);
-
 private:
   // What a card that is put in starts with
   void Reset();
-  void SetupGciFolder(const Memcard::HeaderData& header_data);
-  void SetupRawMemcard(const Memcard::HeaderData& header_data);
   // The memory card in the event's slot, or nullptr when the slot holds something else.
   static CEXIMemoryCard* EventCompleteFindInstance(Core::System& system, u64 userdata);
 
@@ -118,7 +105,7 @@ private:
   unsigned int m_address;
   u32 m_memory_card_size;
   // the card, raw or a GCI folder, made with the device and deleted with it
-  MemoryCardBase* m_memory_card = nullptr;
+  memory_card_t* m_memory_card;
 
 protected:
   void TransferByte(u8& byte);

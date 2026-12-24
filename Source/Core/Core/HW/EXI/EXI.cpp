@@ -19,6 +19,7 @@
 #include "Core/ConfigManager.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/EXI/EXI_Channel.h"
+#include "Core/HW/EXI/EXI_DeviceIPL.h"
 #include "Core/HW/EXI/EXI_DeviceMemoryCard.h"
 #include "Core/HW/GCMemcard/GCMemcard.h"
 #include "Core/HW/MMIO.h"
@@ -104,7 +105,7 @@ static void exi_add_memory_card(exi_t* exi, exi_slot_t slot)
 
 /* The header a new raw card has: made from its file's name and nothing of this session, so that a
  * card no game wrote to, which has no file, is the same one in every session, as a state needs */
-static void exi_raw_card_header(Memcard::HeaderData* header_data, exi_slot_t slot, u16 size_mbits,
+static void exi_raw_card_header(memcard_header_data_t* header_data, exi_slot_t slot, u16 size_mbits,
                                 bool shift_jis)
 {
   static const CardFlashId no_flash_id = {};
@@ -113,7 +114,7 @@ static void exi_raw_card_header(Memcard::HeaderData* header_data, exi_slot_t slo
   const u32 crc = common_crc32_compute((const u8*)name, strlen(name));
   free(path);
   /* as a format time, in ticks of the time base, it is within some fifty years of 2000 */
-  Memcard::InitializeHeaderData(header_data, no_flash_id, size_mbits, shift_jis, 0, 0,
+  memcard_header_data_init(header_data, no_flash_id, size_mbits, shift_jis, 0, 0,
                                 (u64)crc << 24);
 }
 
@@ -152,10 +153,10 @@ void exi_init(exi_t* exi, const sram_t* override_sram)
   CEXIMemoryCard::Init(core_timing);
 
   {
-    u16 size_mbits = Memcard::MBIT_SIZE_MEMORY_CARD_2043;
+    u16 size_mbits = MEMCARD_MBITS_2043;
     const int size_override = config_get_int(&MAIN_MEMORY_CARD_SIZE);
     const bool shift_jis = disc_region_to_gamecube(g_core_config.region) == DISC_REGION_NTSC_J;
-    const CardFlashId& flash_id = sram.settings_ex.flash_id[Memcard::SLOT_A];
+    const CardFlashId& flash_id = sram.settings_ex.flash_id[EXI_SLOT_A];
     const u32 rtc_bias = sram.settings.rtc_bias;
     const u32 sram_language = (u32)sram.settings.language;
     const u64 format_time = ExpansionInterface::CEXIIPL::GetEmulatedTime(
@@ -163,11 +164,11 @@ void exi_init(exi_t* exi, const sram_t* override_sram)
     u32 i;
 
     if (size_override >= 0 && size_override <= 4)
-      size_mbits = Memcard::MBIT_SIZE_MEMORY_CARD_59 << size_override;
+      size_mbits = MEMCARD_MBITS_59 << size_override;
 
     for (i = 0; i < MAX_EXI_CHANNELS; i++)
     {
-      Memcard::HeaderData header_data;
+      memcard_header_data_t header_data;
       if (i < EXI_SLOT_MEMCARD_COUNT &&
           config_get_int(&MAIN_EXI_DEVICE[i]) == EXI_DEVICE_MEMORY_CARD)
       {
@@ -175,7 +176,7 @@ void exi_init(exi_t* exi, const sram_t* override_sram)
       }
       else
       {
-        Memcard::InitializeHeaderData(&header_data, flash_id, size_mbits, shift_jis, rtc_bias,
+        memcard_header_data_init(&header_data, flash_id, size_mbits, shift_jis, rtc_bias,
                                       sram_language, format_time + i);
       }
       exi->channels[i] = new CEXIChannel(system, i, header_data);

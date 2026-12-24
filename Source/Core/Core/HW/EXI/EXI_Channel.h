@@ -12,6 +12,11 @@ struct pointer_wrap;
 
 typedef struct mmio_mapping mmio_mapping_t;
 
+namespace Core
+{
+class System;
+}
+
 namespace ExpansionInterface
 {
 class IEXIDevice;
@@ -20,7 +25,7 @@ class CEXIChannel
 {
 public:
   explicit CEXIChannel(Core::System& system, u32 channel_id,
-                       const Memcard::HeaderData& memcard_header_data);
+                       const memcard_header_data_t& memcard_header_data);
   ~CEXIChannel();
 
   // get device
@@ -119,7 +124,7 @@ private:
   // GCI folder and other devices in the memory card slot or after loading a savestate. Even though
   // this data is only vaguely related to the EXI_Channel, this seems to be the best place to store
   // it, as this class creates the CEXIMemoryCard instances.
-  Memcard::HeaderData m_memcard_header_data;
+  memcard_header_data_t m_memcard_header_data;
 
   // Devices
   enum

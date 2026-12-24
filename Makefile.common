@@ -432,6 +432,9 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoCommon/Upscaler.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/UidTable.c \
 	$(CORE_DIR)/Source/Core/Core/HW/GBAVFile.c \
+	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCMemcard.c \
+	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCMemcardDirectory.c \
+	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCMemcardRaw.c \
 	$(CORE_DIR)/Source/Core/Core/HW/Sram.c \
 	$(CORE_DIR)/Source/Core/Core/HW/StreamADPCM.c \
 	$(CORE_DIR)/Source/Core/Core/DSP/DSPAccelerator.c \
@@ -762,11 +765,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/GBAPadEmu.c \
 	$(CORE_DIR)/Source/Core/Core/HW/GCKeyboard.c \
 	$(CORE_DIR)/Source/Core/Core/HW/GCKeyboardEmu.c \
-	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCIFile.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCMemcard.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCMemcardDirectory.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCMemcardRaw.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCMemcardUtils.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/GCPad.c \
 	$(CORE_DIR)/Source/Core/Core/HW/GCPadEmu.c \
 	$(CORE_DIR)/Source/Core/Core/HW/GPFifo.cpp \

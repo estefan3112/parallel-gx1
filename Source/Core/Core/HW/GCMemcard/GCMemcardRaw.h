@@ -1,66 +1,29 @@
-// Copyright 2014 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2014 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_GCMEMCARD_GCMEMCARDRAW_H
+#define CORE_HW_GCMEMCARD_GCMEMCARDRAW_H
 
-#include <retro_atomic.h>
-#include <rthreads/rthreads.h>
+/* A memory card kept in one file, as it is */
 
-#include "Common/Event.h"
-#include "Common/Flag.h"
-#include "Common/RFile.h"
+#include <retro_common_api.h>
+
 #include "Core/HW/GCMemcard/GCMemcard.h"
-#include "Core/HW/GCMemcard/GCMemcardBase.h"
 
-struct pointer_wrap;
+RETRO_BEGIN_DECLS
 
-class MemoryCard : public MemoryCardBase
-{
-public:
-  // filename is on the heap, and the card's from here on
-  MemoryCard(char* filename, exi_slot_t card_slot, const Memcard::HeaderData& header_data);
-  ~MemoryCard() override;
-  void FlushThread();
-  void MakeDirty();
+/* The card in the slot's file, or a new one with this header, which has no file until something
+ * is written to it */
+memory_card_t *raw_memcard_new(exi_slot_t slot, const memcard_header_data_t *header_data);
+void raw_memcard_free(memory_card_t *card);
+void raw_memcard_read(memory_card_t *card, u32 address, u32 length, u8 *dest);
+void raw_memcard_write(memory_card_t *card, u32 address, u32 length, const u8 *src);
+void raw_memcard_clear_block(memory_card_t *card, u32 address);
+void raw_memcard_clear_all(memory_card_t *card);
+/* Formats the card with this header, of its size, unless it was written to */
+void raw_memcard_take_header(memory_card_t *card, const memcard_header_data_t *header_data);
+void raw_memcard_do_state(memory_card_t *card, struct pointer_wrap *p);
 
-  s32 Read(u32 src_address, s32 length, u8* dest_address) override;
-  s32 Write(u32 dest_address, s32 length, const u8* src_address) override;
-  void ClearBlock(u32 address) override;
-  void ClearAll() override;
-  // Formats the card with this header data, of its size, unless it was written to.
-  void TakeHeader(const Memcard::HeaderData& header_data);
-  void DoState(struct pointer_wrap* p) override;
+RETRO_END_DECLS
 
-private:
-  // CPU thread: the blocks these bytes are in are to be written, once the bytes are in place.
-  void MarkChanged(u32 offset, u32 length);
-  // Flush thread: writes the marked blocks, a run of them at a time, or the whole card.
-  bool WriteChanges(RFILE* file, bool whole);
-
-  bool IsAddressInBounds(u32 address, u32 length) const
-  {
-    const u64 end_address = static_cast<u64>(address) + static_cast<u64>(length);
-    return end_address <= static_cast<u64>(m_memory_card_size);
-  }
-
-  char* m_filename;
-  // A blank card, not written to, which makes no file
-  bool m_new = false;
-  // The card, which the CPU thread writes and the flush thread writes to the file from. A block
-  // that changes while it is written is marked again after, so the file has it whole the next time;
-  // the last time is once the CPU thread is done with the card.
-  u8* m_memcard_data = nullptr;
-  enum
-  {
-    MAX_BLOCKS = 2048  // the largest card, 128 Mbit, in 8 KiB blocks
-  };
-  // One bit per block: set by the CPU thread after a change, taken by the flush thread
-  retro_atomic_int_t m_changed[MAX_BLOCKS / 32];
-  // Flush thread: the blocks it took and has yet to write
-  u32 m_flush_dirty[MAX_BLOCKS / 32] = {};
-  u32 m_num_blocks = 0;
-  sthread_t* m_flush_thread = nullptr;
-  common_flag_t m_flush_running;
-  common_flag_t m_dirty;
-  u32 m_memory_card_size;
-};
+#endif

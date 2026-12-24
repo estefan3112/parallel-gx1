@@ -5,22 +5,14 @@
 
 #include <algorithm>
 #include <cstring>
-#include <memory>
-#include <string>
-#include <utility>
 
 #include <cstdio>
 
 #include "Common/Assert.h"
-#include "Common/CommonPaths.h"
 #include "Common/CommonTypes.h"
-#include "Common/Config/Config.h"
-#include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
 #include "Common/PointerWrap.h"
-#include "Core/Config/MainSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/EXI/EXI.h"
 #include "Core/HW/EXI/EXI_Channel.h"
@@ -32,8 +24,6 @@
 #include "Core/HW/Sram.h"
 #include "Core/HW/SystemTimers.h"
 #include "Core/System.h"
-#include "Core/WiiNand.h"
-#include "DiscIO/Enums.h"
 
 namespace ExpansionInterface
 {
@@ -109,7 +99,7 @@ void CEXIMemoryCard::Shutdown()
 }
 
 CEXIMemoryCard::CEXIMemoryCard(Core::System& system, const exi_slot_t slot, bool gci_folder,
-                               const Memcard::HeaderData& header_data)
+                               const memcard_header_data_t& header_data)
     : IEXIDevice(system, EXIDeviceClass::MemoryCard), m_card_slot(slot)
 {
   ASSERT_MSG(EXPANSIONINTERFACE, exi_slot_is_memcard(slot),
@@ -127,16 +117,9 @@ CEXIMemoryCard::CEXIMemoryCard(Core::System& system, const exi_slot_t slot, bool
   // card_id = 0xc243;
   m_card_id = 0xc221;  // It's a Nintendo brand memcard
 
-  if (gci_folder)
-  {
-    SetupGciFolder(header_data);
-  }
-  else
-  {
-    SetupRawMemcard(header_data);
-  }
-
-  m_memory_card_size = m_memory_card->GetCardId() * SIZE_TO_Mb;
+  m_memory_card = gci_folder ? gci_memcard_new(slot, &header_data) :
+                               raw_memcard_new(slot, &header_data);
+  m_memory_card_size = m_memory_card->size_mbits * SIZE_TO_Mb;
   Reset();
 }
 
@@ -162,7 +145,7 @@ void CEXIMemoryCard::Reset()
   memset(m_programming_buffer, 0, sizeof(m_programming_buffer));
 
   u8 header[20] = {};
-  m_memory_card->Read(0, static_cast<s32>(sizeof(header)), header);
+  memory_card_read(m_memory_card, 0, sizeof(header), header);
   auto& sram = m_system.GetSRAM();
   switch (m_card_slot)
   {
@@ -178,94 +161,25 @@ void CEXIMemoryCard::Reset()
   }
 }
 
-void CEXIMemoryCard::GetHeaderData(Memcard::HeaderData* header_data)
+void CEXIMemoryCard::GetHeaderData(memcard_header_data_t* header_data)
 {
-  Memcard::HeaderData card;
-  m_memory_card->Read(0, static_cast<s32>(sizeof(card)), reinterpret_cast<u8*>(&card));
+  memcard_header_data_t card;
+  memory_card_read(m_memory_card, 0, sizeof(card), reinterpret_cast<u8*>(&card));
   // a card that is not formatted, or as another size, has none to go by
-  if (!std::memcmp(&card.m_size_mb, &header_data->m_size_mb, sizeof(card.m_size_mb)))
+  if (card.size_mbits.raw == header_data->size_mbits.raw)
     *header_data = card;
 }
 
-bool CEXIMemoryCard::TakeHeader(const Memcard::HeaderData& header_data)
+bool CEXIMemoryCard::TakeHeader(const memcard_header_data_t& header_data)
 {
-  if (m_device_type != EXI_DEVICE_MEMORY_CARD ||
-      common_be16_get(header_data.m_size_mb) != m_memory_card->GetCardId())
+  if (m_memory_card->is_folder ||
+      common_be16_get(header_data.size_mbits) != m_memory_card->size_mbits)
   {
     return false;
   }
-  static_cast<MemoryCard*>(m_memory_card)->TakeHeader(header_data);
+  raw_memcard_take_header(m_memory_card, &header_data);
   Reset();
   return true;
-}
-
-bool CEXIMemoryCard::GetGCIFolderPath(exi_slot_t card_slot, std::string* path)
-{
-  config_read_string(
-      &MAIN_GCI_FOLDER_PATH_OVERRIDE[card_slot],
-      [](void* user, const char* value) { *static_cast<std::string*>(user) = value; }, path);
-  if (!path->empty())
-    return false;
-
-  char* const folder = main_gci_folder_path(card_slot, g_core_config.region);
-  *path = folder;
-  std::free(folder);
-  return true;
-}
-
-void CEXIMemoryCard::SetupGciFolder(const Memcard::HeaderData& header_data)
-{
-  char game_id[CORE_GAME_ID_SIZE];
-  core_config_game_id(game_id, sizeof(game_id));
-  u32 current_game_id = 0;
-  if (std::strlen(game_id) >= 4 && std::strcmp(game_id, CORE_NO_GAME_ID) &&
-      core_config_title_id() != WII_SYSTEM_MENU_TITLE)
-  {
-    current_game_id = common_read_be32(game_id);
-  }
-
-  std::string dir_path;
-  const bool migrate = GetGCIFolderPath(m_card_slot, &dir_path);
-
-  common_file_info_t file_info;
-  common_file_stat(dir_path.c_str(), &file_info);
-  if (!file_info.exists)
-  {
-    if (migrate)  // first use of memcard folder, migrate automatically
-      MigrateFromMemcardFile(dir_path + DIR_SEP, m_card_slot, g_core_config.region);
-    else
-      common_file_create_full_path((dir_path + DIR_SEP).c_str());
-  }
-  else if (!file_info.is_directory)
-  {
-    if (common_file_rename(dir_path.c_str(), (dir_path + ".original").c_str()))
-    {
-      PanicAlert("%s was not a directory, moved to *.original", dir_path.c_str());
-      if (migrate)
-        MigrateFromMemcardFile(dir_path + DIR_SEP, m_card_slot, g_core_config.region);
-      else
-        common_file_create_full_path((dir_path + DIR_SEP).c_str());
-    }
-    else  // the card is there, and what is saved to it is lost at the end
-    {
-      PanicAlert("%s is not a directory, failed to move to *.original.\n Verify your "
-                 "write permissions or move the file elsewhere: nothing can be saved",
-                 dir_path.c_str());
-    }
-  }
-
-  m_memory_card =
-      new GCMemcardDirectory(dir_path + DIR_SEP, m_card_slot, header_data, current_game_id);
-}
-
-void CEXIMemoryCard::SetupRawMemcard(const Memcard::HeaderData& header_data)
-{
-  const u16 size_mb = common_be16_get(header_data.m_size_mb);
-  const unsigned free_blocks =
-      size_mb < Memcard::MBIT_SIZE_MEMORY_CARD_2043 ? Memcard::MbitToFreeBlocks(size_mb) : 0;
-  char* const filename = main_memcard_path(m_card_slot, g_core_config.region, free_blocks);
-
-  m_memory_card = new MemoryCard(filename, m_card_slot, header_data);
 }
 
 CEXIMemoryCard::~CEXIMemoryCard()
@@ -273,7 +187,7 @@ CEXIMemoryCard::~CEXIMemoryCard()
   auto& core_timing = m_system.GetCoreTiming();
   ct_remove_event(&core_timing, s_et_cmd_done[int(m_card_slot)]);
   ct_remove_event(&core_timing, s_et_transfer_complete[int(m_card_slot)]);
-  delete m_memory_card;
+  memory_card_free(m_memory_card);
 }
 
 bool CEXIMemoryCard::UseDelayedTransferCompletion() const
@@ -324,7 +238,7 @@ void CEXIMemoryCard::SetCS(int cs)
     case Command::SectorErase:
       if (m_position > 2)
       {
-        m_memory_card->ClearBlock(m_address & (m_memory_card_size - 1));
+        memory_card_clear_block(m_memory_card, m_address & (m_memory_card_size - 1));
         m_status |= MC_STATUS_BUSY;
         m_status &= ~MC_STATUS_READY;
 
@@ -337,7 +251,7 @@ void CEXIMemoryCard::SetCS(int cs)
     case Command::ChipErase:
       if (m_position > 2)
       {
-        m_memory_card->ClearAll();
+        memory_card_clear_all(m_memory_card);
         m_status &= ~MC_STATUS_BUSY;
       }
       break;
@@ -353,7 +267,7 @@ void CEXIMemoryCard::SetCS(int cs)
         while (count)
         {
           const u32 run = std::min({count, 128 - i, 0x200 - (m_address & 0x1FF)});
-          m_memory_card->Write(m_address, run, &m_programming_buffer[i]);
+          memory_card_write(m_memory_card, m_address, run, &m_programming_buffer[i]);
           i = (i + run) & 127;
           m_address = (m_address & ~0x1FF) | ((m_address + run) & 0x1FF);
           count -= run;
@@ -436,7 +350,7 @@ void CEXIMemoryCard::TransferByte(u8& byte)
       if (m_position == 1)
         byte = 0x80;  // dummy cycle
       else
-        byte = static_cast<u8>(m_memory_card->GetCardId() >> (24 - (((m_position - 2) & 3) * 8)));
+        byte = static_cast<u8>(m_memory_card->size_mbits >> (24 - (((m_position - 2) & 3) * 8)));
       break;
 
     case Command::ReadArray:
@@ -458,7 +372,7 @@ void CEXIMemoryCard::TransferByte(u8& byte)
       }
       if (m_position > 1)  // not specified for 1..8, anyway
       {
-        m_memory_card->Read(m_address & (m_memory_card_size - 1), 1, &byte);
+        memory_card_read(m_memory_card, m_address & (m_memory_card_size - 1), 1, &byte);
         // after 9 bytes, we start incrementing the address,
         // but only the sector offset - the pointer wraps around
         if (m_position >= 9)
@@ -551,7 +465,7 @@ void CEXIMemoryCard::DoState(pointer_wrap_t* p)
     POINTER_WRAP_DO(p, m_position);
     POINTER_WRAP_DO(p, m_programming_buffer);
     POINTER_WRAP_DO(p, m_address);
-    m_memory_card->DoState(p);
+    memory_card_do_state(m_memory_card, p);
     POINTER_WRAP_DO(p, m_card_slot);
   }
 }
@@ -564,13 +478,13 @@ void CEXIMemoryCard::DMARead(u32 addr, u32 size)
   // a buffer that is not in emulated memory is not read into; the transfer still completes
   u8* const dest = mem_get_pointer_for_range(&memory, addr, size);
   if (dest)
-    m_memory_card->Read(m_address, size, dest);
+    memory_card_read(m_memory_card, m_address, size, dest);
   else
     ERROR_LOG(EXPANSIONINTERFACE, "Memory card DMA read into %#010x, not in emulated memory", addr);
 
-  if ((m_address + size) % Memcard::BLOCK_SIZE == 0)
+  if ((m_address + size) % MEMCARD_BLOCK_SIZE == 0)
   {
-    INFO_LOG(EXPANSIONINTERFACE, "reading from block: %x", m_address / Memcard::BLOCK_SIZE);
+    INFO_LOG(EXPANSIONINTERFACE, "reading from block: %x", m_address / MEMCARD_BLOCK_SIZE);
   }
 
   // Schedule transfer complete later based on read speed
@@ -588,14 +502,14 @@ void CEXIMemoryCard::DMAWrite(u32 addr, u32 size)
   // a buffer that is not in emulated memory is not written from; the transfer still completes
   const u8* const src = mem_get_pointer_for_range(&memory, addr, size);
   if (src)
-    m_memory_card->Write(m_address, size, src);
+    memory_card_write(m_memory_card, m_address, size, src);
   else
     ERROR_LOG(EXPANSIONINTERFACE, "Memory card DMA write from %#010x, not in emulated memory",
               addr);
 
-  if (((m_address + size) % Memcard::BLOCK_SIZE) == 0)
+  if (((m_address + size) % MEMCARD_BLOCK_SIZE) == 0)
   {
-    INFO_LOG(EXPANSIONINTERFACE, "writing to block: %x", m_address / Memcard::BLOCK_SIZE);
+    INFO_LOG(EXPANSIONINTERFACE, "writing to block: %x", m_address / MEMCARD_BLOCK_SIZE);
   }
 
   // Schedule transfer complete later based on write speed

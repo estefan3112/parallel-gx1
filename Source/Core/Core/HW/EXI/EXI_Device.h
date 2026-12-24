@@ -15,10 +15,7 @@ namespace Core
 {
 class System;
 }
-namespace Memcard
-{
-struct HeaderData;
-}
+struct memcard_header_data;
 
 namespace ExpansionInterface
 {
@@ -96,6 +93,6 @@ private:
 
 // Made with new; freed with EXIDevice_Destroy as the device it is
 IEXIDevice* EXIDevice_Create(Core::System& system, exi_device_type_t device_type, int channel_num,
-                             const Memcard::HeaderData& memcard_header_data);
+                             const memcard_header_data& memcard_header_data);
 void EXIDevice_Destroy(IEXIDevice* device);
 }  // namespace ExpansionInterface

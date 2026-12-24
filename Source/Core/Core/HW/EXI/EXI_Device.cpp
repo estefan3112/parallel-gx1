@@ -161,7 +161,7 @@ void IEXIDevice::TransferByte(u8& byte){EXI_CALL(TransferByte, , byte)}
 
 // F A C T O R Y
 IEXIDevice* EXIDevice_Create(Core::System& system, const exi_device_type_t device_type,
-                             const int channel_num, const Memcard::HeaderData& memcard_header_data)
+                             const int channel_num, const memcard_header_data& memcard_header_data)
 {
   IEXIDevice* result;
   // XXX This computation isn't necessarily right (it holds for A/B, but not SP1)
