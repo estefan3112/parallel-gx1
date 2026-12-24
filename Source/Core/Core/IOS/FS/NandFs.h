@@ -153,6 +153,13 @@ nand_fs_result_t nand_fs_seek(nand_fs_t *fs, uint32_t fd, uint32_t offset, uint3
 /* Out is left alone on failure, which an open descriptor never has */
 nand_fs_result_t nand_fs_get_file_status(nand_fs_t *fs, uint32_t fd, nand_fs_file_status_t *out);
 
+/* The first size bytes of a file into data; false when it has fewer or cannot be read */
+bool nand_fs_read_file(nand_fs_t *fs, const char *path, void *data, uint32_t size);
+/* Over what is there from its start on, in a file that is made for all to read and write, and so
+ * are the directories it is in, where there is none */
+bool nand_fs_write_file(nand_fs_t *fs, uint32_t uid, uint16_t gid, const char *path,
+      const void *data, uint32_t size);
+
 nand_fs_result_t nand_fs_create_file(nand_fs_t *fs, uint32_t uid, uint16_t gid, const char *path,
       uint8_t attribute, nand_fs_modes_t modes);
 nand_fs_result_t nand_fs_create_directory(nand_fs_t *fs, uint32_t uid, uint16_t gid,

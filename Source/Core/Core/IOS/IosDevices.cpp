@@ -14,9 +14,9 @@
 #include "Core/IOS/Network/IosSockets.h"
 #include "Core/IOS/Network/KD/NetKDRequest.h"
 #include "Core/IOS/Network/KD/NetKDTime.h"
-#include "Core/IOS/Network/NCD/Manage.h"
+#include "Core/IOS/Network/NCD/NcdDevice.h"
 #include "Core/IOS/Network/SslDevice.h"
-#include "Core/IOS/Network/WD/Command.h"
+#include "Core/IOS/Network/WD/WdDevice.h"
 #include "Core/IOS/SDIO/SdioDevice.h"
 #include "Core/IOS/STM/IosStm.h"
 #include "Core/IOS/USB/Bluetooth/BTEmu.h"
@@ -68,9 +68,9 @@ void ios_kernel_add_devices(ios_kernel_t* ios)
         ios, MakeDevice(new NetKDRequestDevice(ios, "/dev/net/kd/request", time_device)));
   }
   if (features & IOS_FEATURE_NCD)
-    Add<NetNCDManageDevice>(ios, "/dev/net/ncd/manage");
+    ios_kernel_add_device(ios, ios_ncd_device_new(ios));
   if (features & IOS_FEATURE_WIFI)
-    Add<NetWDCommandDevice>(ios, "/dev/net/wd/command");
+    ios_kernel_add_device(ios, ios_wd_device_new(ios));
   if (features & IOS_FEATURE_SO)
     ios_kernel_add_device(ios, ios_ip_top_device_new(ios));
   if (features & IOS_FEATURE_SSL)

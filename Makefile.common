@@ -482,6 +482,8 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/IP/HostNetwork.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/IP/IpTopDevice.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/MacAddress.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/NCD/NcdDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/WD/WdDevice.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/SslDevice.c \
 	$(CORE_DIR)/Source/Core/Core/CheatCodes.c \
 	$(CORE_DIR)/Source/Core/Core/NetworkCapture.c \
@@ -808,9 +810,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/VFF/VFFUtil.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/Mail/WC24FriendList.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/Mail/WC24Send.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/NCD/Manage.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/NCD/WiiNetConfig.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/WD/Command.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTEmu.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTStub.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/WiimoteDevice.cpp \

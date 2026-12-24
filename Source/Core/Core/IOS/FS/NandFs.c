@@ -668,6 +668,37 @@ nand_fs_result_t nand_fs_get_file_status(nand_fs_t *fs, uint32_t fd, nand_fs_fil
    return NAND_FS_SUCCESS;
 }
 
+bool nand_fs_read_file(nand_fs_t *fs, const char *path, void *data, uint32_t size)
+{
+   uint32_t fd;
+   uint32_t moved = 0;
+   bool is_read;
+
+   if (nand_fs_open(fs, path, NAND_FS_READ, &fd) != NAND_FS_SUCCESS)
+      return false;
+   is_read = nand_fs_read(fs, fd, data, size, &moved) == NAND_FS_SUCCESS && moved == size;
+   nand_fs_close(fs, fd);
+   return is_read;
+}
+
+bool nand_fs_write_file(nand_fs_t *fs, uint32_t uid, uint16_t gid, const char *path,
+      const void *data, uint32_t size)
+{
+   static const nand_fs_modes_t modes = {
+      NAND_FS_READ_WRITE, NAND_FS_READ_WRITE, NAND_FS_READ_WRITE
+   };
+   uint32_t fd;
+   uint32_t moved = 0;
+   bool is_written;
+
+   nand_fs_create_full_path(fs, uid, gid, path, 0, modes);
+   if (nand_fs_create_and_open(fs, uid, gid, path, modes, &fd) != NAND_FS_SUCCESS)
+      return false;
+   is_written = nand_fs_write(fs, fd, data, size, &moved) == NAND_FS_SUCCESS;
+   nand_fs_close(fs, fd);
+   return is_written;
+}
+
 static bool nand_fs_is_file_open(const nand_fs_t *fs, const char *path)
 {
    int i;

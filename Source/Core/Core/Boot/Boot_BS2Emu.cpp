@@ -24,7 +24,7 @@
 #include "Core/IOS/DI/DiDevice.h"
 #include "Core/IOS/ES/EsDevice.h"
 #include "Core/IOS/ES/Formats.h"
-#include "Core/IOS/FS/FileSystem.h"
+#include "Core/IOS/FS/NandFs.h"
 #include "Core/IOS/IosKernel.h"
 #include "Core/IOS/Uids.h"
 #include "Core/IOS/VersionInfo.h"
@@ -364,28 +364,30 @@ static void CreateSystemMenuTitleDirs(Core::System& system)
   es_create_title_directories(&system.GetIOS()->es, WII_SYSTEM_MENU_TITLE, WII_SYSTEM_MENU_GID);
 }
 
-// A file of the system menu's on the NAND, made when it is not there
-static IOS::HLE::FS::FileHandle OpenSystemMenuFile(Core::System& system, const char* name)
+// A file of the system menu's on the NAND
+static bool ReadSystemMenuFile(Core::System& system, const char* name, void* data, u32 size)
 {
-  constexpr u8 rw_mode = NAND_FS_READ_WRITE;
+  char path[COMMON_NAND_PATH_SIZE];
+  common_nand_title_data_file_path(WII_SYSTEM_MENU_TITLE, name, path, sizeof(path));
+  return nand_fs_read_file(system.GetIOS()->nand, path, data, size);
+}
+
+static bool WriteSystemMenuFile(Core::System& system, const char* name, const void* data, u32 size)
+{
   char path[COMMON_NAND_PATH_SIZE];
   CreateSystemMenuTitleDirs(system);
   common_nand_title_data_file_path(WII_SYSTEM_MENU_TITLE, name, path, sizeof(path));
-  return IOS::HLE::FS::CreateAndOpenFile(system.GetIOS()->nand, WII_SYSTEM_MENU_UID,
-                                         WII_SYSTEM_MENU_GID, path, {rw_mode, rw_mode, rw_mode});
+  return nand_fs_write_file(system.GetIOS()->nand, WII_SYSTEM_MENU_UID, WII_SYSTEM_MENU_GID, path,
+                            data, size);
 }
 
 static void UpdateStateFlags(Core::System& system, bool disc)
 {
   wii_state_flags_t state{};
-  const auto file = OpenSystemMenuFile(system, WII_STATE);
-  if (!file)
-    return;
-  if (file.GetSize() == sizeof(state))
-    (void)file.Read(&state, 1);
+  if (!ReadSystemMenuFile(system, WII_STATE, &state, sizeof(state)))
+    state = {};
   wii_state_flags_set(&state, disc);
-  (void)file.Seek(0, NAND_FS_SEEK_SET);
-  (void)file.Write(&state, 1);
+  WriteSystemMenuFile(system, WII_STATE, &state, sizeof(state));
 }
 
 bool boot_setup_wii_memory(Core::System& system, bool is_devkit)
@@ -398,15 +400,13 @@ bool boot_setup_wii_memory(Core::System& system, bool is_devkit)
   common_nand_title_data_file_path(WII_SYSTEM_MENU_TITLE, WII_SETTING, path, sizeof(path));
   {
     settings_buffer_t old;
-    const auto file = IOS::HLE::FS::OpenFile(fs, path, NAND_FS_READ);
-    const bool has_old = file && file.Read(old, sizeof(old));
+    const bool has_old = ReadSystemMenuFile(system, WII_SETTING, old, sizeof(old));
     wii_setting_make(&setting, has_old ? old : nullptr, g_core_config.region,
                      config_get_bool(&MAIN_OVERRIDE_REGION_SETTINGS));
   }
   nand_fs_delete(fs, WII_SYSTEM_MENU_UID, WII_SYSTEM_MENU_GID, path);
 
-  const auto file = OpenSystemMenuFile(system, WII_SETTING);
-  if (!file || !file.Write(setting.buffer, sizeof(setting.buffer)))
+  if (!WriteSystemMenuFile(system, WII_SETTING, setting.buffer, sizeof(setting.buffer)))
   {
     PanicAlert("SetupWiiMemory: Can't create setting.txt file");
     return false;
@@ -420,9 +420,7 @@ bool boot_setup_wii_memory(Core::System& system, bool is_devkit)
 static void WriteEmptyPlayRecord(Core::System& system)
 {
   static constexpr u8 empty_record[0x80] = {};
-  const auto file = OpenSystemMenuFile(system, "play_rec.dat");
-  if (file)
-    (void)file.Write(empty_record, sizeof(empty_record));
+  WriteSystemMenuFile(system, "play_rec.dat", empty_record, sizeof(empty_record));
 }
 
 // __________________________________________________________________________________________________
