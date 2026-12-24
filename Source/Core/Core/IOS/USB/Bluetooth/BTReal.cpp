@@ -55,6 +55,11 @@ static void DoStateForMessage(ios_kernel_t* ios, pointer_wrap_t* p, T*& message)
     delete message;
     message = new T(ios, request);
   }
+  else if (pointer_wrap_is_read(p))
+  {
+    delete message;
+    message = nullptr;
+  }
 }
 
 IPCReply BluetoothRealDevice::Open(const OpenRequest& request)

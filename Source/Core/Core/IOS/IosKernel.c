@@ -328,7 +328,12 @@ static void do_descriptor_state(ios_kernel_t *ios, uint32_t fd, pointer_wrap_t *
 
    POINTER_WRAP_DO(p, exists);
    if (!exists)
+   {
+      /* What was open here and is not in the state is gone */
+      if (reading && pointer_wrap_is_read(p))
+         set_descriptor(ios, fd, NULL);
       return;
+   }
    POINTER_WRAP_DO(p, type);
    /* The state ended before that */
    if (reading && !pointer_wrap_is_read(p))

@@ -145,12 +145,20 @@ void BluetoothEmuDevice::DoState(pointer_wrap_t* p)
       ios_read_ioctlv_request(&request, kernel->memory, hci_address);
       HoldHciEndpoint(request);
     }
+    else if (pointer_wrap_is_read(p))
+    {
+      ReleaseHciEndpoint();
+    }
     acl_address = m_acl_endpoint ? m_acl_endpoint->ios_request.address : 0;
     POINTER_WRAP_DO(p, acl_address);
     if (acl_address != 0)
     {
       ios_read_ioctlv_request(&request, kernel->memory, acl_address);
       HoldAclEndpoint(request);
+    }
+    else if (pointer_wrap_is_read(p))
+    {
+      ReleaseAclEndpoint();
     }
   }
   POINTER_WRAP_DO(p, m_last_ticks);
