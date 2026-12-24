@@ -491,6 +491,8 @@ static bool is_transfer_valid(const memory_manager_t *memory, const ios_ioctlv_r
                && common_swap16(mem_read_u16(memory, in[4].address)) == size;
       case USB_V0_ISOCHRONOUS:
          return ios_ioctlv_has(request, 3, 2);
+      case USB_V0_LONG_BULK:
+         return ios_ioctlv_has(request, 2, 1) && mem_read_u32(memory, in[1].address) == size;
       default:
          return ios_ioctlv_has(request, 2, 1) && mem_read_u16(memory, in[1].address) == size;
    }
