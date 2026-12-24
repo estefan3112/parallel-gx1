@@ -308,8 +308,8 @@ static int input_button_id(const char *name)
    } buttons[] = {
          {"A", RETRO_DEVICE_ID_JOYPAD_A},         {"B", RETRO_DEVICE_ID_JOYPAD_B},
          {"X", RETRO_DEVICE_ID_JOYPAD_X},         {"Y", RETRO_DEVICE_ID_JOYPAD_Y},
-         {"L", RETRO_DEVICE_ID_JOYPAD_L2},        {"R", RETRO_DEVICE_ID_JOYPAD_R2},
-         {"L2", RETRO_DEVICE_ID_JOYPAD_L},        {"R2", RETRO_DEVICE_ID_JOYPAD_R},
+         {"L1", RETRO_DEVICE_ID_JOYPAD_L},        {"R1", RETRO_DEVICE_ID_JOYPAD_R},
+         {"L2", RETRO_DEVICE_ID_JOYPAD_L2},       {"R2", RETRO_DEVICE_ID_JOYPAD_R2},
          {"L3", RETRO_DEVICE_ID_JOYPAD_L3},       {"R3", RETRO_DEVICE_ID_JOYPAD_R3},
          {"Start", RETRO_DEVICE_ID_JOYPAD_START}, {"Select", RETRO_DEVICE_ID_JOYPAD_SELECT},
    };
