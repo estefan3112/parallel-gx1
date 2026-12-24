@@ -186,6 +186,29 @@ static void oh0_removed(usb_host_t *host, usb_device_t *device)
    set_closed(oh0, device->id);
 }
 
+static void oh0_loaded(usb_host_t *host)
+{
+   oh0_host_t *const oh0 = (oh0_host_t*)host;
+   uint32_t i            = 0;
+
+   while (i < oh0->num_removal_hooks)
+   {
+      const uint64_t id = oh0->removal_hooks[i].device_id;
+      if (usb_device_list_find(&host->devices, id))
+         i++;
+      else
+         reply_to_removal_hook(oh0, id, IPC_SUCCESS);
+   }
+   i = 0;
+   while (i < oh0->num_opened)
+   {
+      if (usb_device_list_find(&host->devices, oh0->opened[i]))
+         i++;
+      else
+         set_closed(oh0, oh0->opened[i]);
+   }
+}
+
 /* The requests of /dev/usb/oh0 */
 
 static bool has_model(const oh0_host_t *oh0, uint16_t vid, uint16_t pid)
@@ -376,9 +399,9 @@ ios_device_t *ios_oh0_host_new(ios_kernel_t *kernel)
 {
    static const ios_device_ops_t ops = {
       oh0_destroy, oh0_do_state, oh0_open, NULL, NULL, NULL, NULL, oh0_ioctl, oh0_ioctlv,
-      usb_host_update, false
+      usb_host_update, true
    };
-   static const usb_host_ops_t host_ops = { NULL, oh0_inserted, oh0_removed, NULL };
+   static const usb_host_ops_t host_ops = { NULL, oh0_inserted, oh0_removed, NULL, oh0_loaded };
    oh0_host_t *const oh0                = (oh0_host_t*)calloc(1, sizeof(*oh0));
 
    if (!oh0)
@@ -492,6 +515,9 @@ static ios_reply_t oh0_device_ioctlv(ios_device_t *device, const ios_ioctlv_requ
          if (!is_transfer_valid(device->kernel->memory, request))
             break;
          usb_transfer_init_v0(&transfer, device->kernel, request);
+         /* It is the first time after a state is loaded */
+         if (!usb_device_attach(found))
+            return ios_reply(IPC_ENOENT);
          return usb_host_submit(found, &transfer);
       case USB_V0_UNKNOWN_32:
          ios_ioctlv_dump_unknown(request, device->kernel->memory, "/dev/usb/oh0",

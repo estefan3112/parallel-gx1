@@ -85,14 +85,17 @@ static uint32_t find_id(const hid_v4_device_t *hid, uint64_t device_id)
    return i;
 }
 
-static void add_id(hid_v4_device_t *hid, uint64_t device_id)
+/* False when it has one, as those of a state do */
+static bool add_id(hid_v4_device_t *hid, uint64_t device_id)
 {
    uint32_t i = 0;
+   if (find_id(hid, device_id) < hid->num_ids)
+      return false;
    if (hid->num_ids == USB_MAX_DEVICES)
    {
       common_log(COMMON_LOG_LERROR, COMMON_LOG_IOS_USB, __FILE__, __LINE__,
             "Too many HID devices");
-      return;
+      return false;
    }
    while (i < hid->num_ids && hid->ids[i].number == (int32_t)i)
       i++;
@@ -100,6 +103,7 @@ static void add_id(hid_v4_device_t *hid, uint64_t device_id)
    hid->ids[i].number    = (int32_t)i;
    hid->ids[i].device_id = device_id;
    hid->num_ids++;
+   return true;
 }
 
 static void remove_id(hid_v4_device_t *hid, uint64_t device_id)
@@ -227,8 +231,8 @@ static bool hid_accepts(const usb_device_t *device)
 static void hid_inserted(usb_host_t *host, usb_device_t *device)
 {
    hid_v4_device_t *const hid = (hid_v4_device_t*)host;
-   add_id(hid, device->id);
-   reply_to_change(hid);
+   if (add_id(hid, device->id))
+      reply_to_change(hid);
 }
 
 static void hid_removed(usb_host_t *host, usb_device_t *device)
@@ -236,6 +240,29 @@ static void hid_removed(usb_host_t *host, usb_device_t *device)
    hid_v4_device_t *const hid = (hid_v4_device_t*)host;
    remove_id(hid, device->id);
    reply_to_change(hid);
+}
+
+static void hid_loaded(usb_host_t *host)
+{
+   hid_v4_device_t *const hid = (hid_v4_device_t*)host;
+   bool is_changed            = false;
+   uint32_t i                 = 0;
+
+   while (i < hid->num_ids)
+   {
+      const uint64_t id = hid->ids[i].device_id;
+      /* Older states can have one more than once */
+      if (usb_device_list_find(&host->devices, id) && find_id(hid, id) == i)
+      {
+         i++;
+         continue;
+      }
+      hid->num_ids--;
+      memmove(&hid->ids[i], &hid->ids[i + 1], (hid->num_ids - i) * sizeof(hid->ids[0]));
+      is_changed = true;
+   }
+   if (is_changed)
+      reply_to_change(hid);
 }
 
 /* Requests */
@@ -429,9 +456,11 @@ ios_device_t *ios_hid_v4_device_new(ios_kernel_t *kernel)
 {
    static const ios_device_ops_t ops = {
       hid_destroy, hid_do_state, usb_host_open, NULL, NULL, NULL, NULL, hid_ioctl, NULL,
-      usb_host_update, false
+      usb_host_update, true
    };
-   static const usb_host_ops_t host_ops = { hid_accepts, hid_inserted, hid_removed, NULL };
+   static const usb_host_ops_t host_ops = {
+      hid_accepts, hid_inserted, hid_removed, NULL, hid_loaded
+   };
    hid_v4_device_t *const hid           = (hid_v4_device_t*)calloc(1, sizeof(*hid));
 
    if (!hid)

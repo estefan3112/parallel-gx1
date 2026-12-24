@@ -69,7 +69,8 @@ typedef struct v5_device
 {
    usb_host_t host;
    bool is_hid; /* and else it is /dev/usb/ven */
-   bool has_changes; /* the next GET_DEVICE_CHANGE is replied to at once */
+   bool has_new_slots; /* or fewer, since a title was last told */
+   bool has_changes;   /* the next GET_DEVICE_CHANGE is replied to at once */
    uint32_t change_request; /* the address of the one that waits for that, 0 for none */
    v5_slot_t slots[NUM_SLOTS];
    uint16_t next_number; /* for the slots of the next change */
@@ -83,6 +84,18 @@ typedef struct v5_device
 
 /* The devices there are */
 
+static bool has_slot(const v5_device_t *v5, uint64_t device_id, uint8_t interface_number)
+{
+   uint32_t i;
+   for (i = 0; i < NUM_SLOTS; i++)
+   {
+      if (v5->slots[i].in_use && v5->slots[i].device_id == device_id
+            && v5->slots[i].interface_number == interface_number)
+         return true;
+   }
+   return false;
+}
+
 static void v5_inserted(usb_host_t *host, usb_device_t *device)
 {
    v5_device_t *const v5 = (v5_device_t*)host;
@@ -92,7 +105,7 @@ static void v5_inserted(usb_host_t *host, usb_device_t *device)
    for (i = 0; (descriptor = usb_device_interface(device, 0, i)) != NULL; i++)
    {
       int slot = NUM_SLOTS - 1;
-      if (descriptor->alt_setting != 0)
+      if (descriptor->alt_setting != 0 || has_slot(v5, device->id, descriptor->number))
          continue;
       /* From the last one on */
       while (slot >= 0 && v5->slots[slot].in_use)
@@ -103,6 +116,7 @@ static void v5_inserted(usb_host_t *host, usb_device_t *device)
       v5->slots[slot].interface_number = descriptor->number;
       v5->slots[slot].number           = v5->next_number;
       v5->slots[slot].device_id        = device->id;
+      v5->has_new_slots                = true;
    }
 }
 
@@ -112,8 +126,11 @@ static void v5_removed(usb_host_t *host, usb_device_t *device)
    uint32_t i;
    for (i = 0; i < NUM_SLOTS; i++)
    {
-      if (v5->slots[i].device_id == device->id)
+      if (v5->slots[i].in_use && v5->slots[i].device_id == device->id)
+      {
          v5->slots[i].in_use = false;
+         v5->has_new_slots   = true;
+      }
    }
 }
 
@@ -162,8 +179,35 @@ static void reply_to_change(v5_device_t *v5)
 static void v5_changed(usb_host_t *host)
 {
    v5_device_t *const v5 = (v5_device_t*)host;
+   /* It has none for the devices of a state that are there */
+   if (!v5->has_new_slots)
+      return;
+   v5->has_new_slots = false;
    reply_to_change(v5);
    v5->next_number++;
+}
+
+static void v5_loaded(usb_host_t *host)
+{
+   v5_device_t *const v5 = (v5_device_t*)host;
+   uint32_t i;
+
+   for (i = 0; i < NUM_SLOTS; i++)
+   {
+      v5_slot_t *const slot = &v5->slots[i];
+      if (!slot->in_use)
+         continue;
+      if (!usb_device_list_find(&host->devices, slot->device_id))
+      {
+         slot->in_use      = false;
+         v5->has_new_slots = true;
+      }
+      else if (slot->number >= v5->next_number)
+      {
+         v5->next_number = (uint16_t)(slot->number + 1);
+      }
+   }
+   v5_changed(host);
 }
 
 static bool hid_accepts(const usb_device_t *device)
@@ -497,10 +541,14 @@ static ios_device_t *v5_new(ios_kernel_t *kernel, const char *name, bool is_hid)
 {
    static const ios_device_ops_t ops = {
       v5_destroy, v5_do_state, usb_host_open, NULL, NULL, NULL, NULL, v5_ioctl, v5_ioctlv,
-      usb_host_update, false
+      usb_host_update, true
    };
-   static const usb_host_ops_t ven_ops = { NULL, v5_inserted, v5_removed, v5_changed };
-   static const usb_host_ops_t hid_ops = { hid_accepts, v5_inserted, v5_removed, v5_changed };
+   static const usb_host_ops_t ven_ops = {
+      NULL, v5_inserted, v5_removed, v5_changed, v5_loaded
+   };
+   static const usb_host_ops_t hid_ops = {
+      hid_accepts, v5_inserted, v5_removed, v5_changed, v5_loaded
+   };
    v5_device_t *const v5               = (v5_device_t*)calloc(1, sizeof(*v5));
 
    if (!v5)

@@ -97,6 +97,15 @@ void usb_host_deinit(usb_host_t *host)
       usb_scan_remove_host(scan_of(host));
 }
 
+/* It waits for a list, as some games, Your Shape for one, only care about the devices of the first
+ * reply */
+static void start_scanning(usb_host_t *host)
+{
+   if (!host->is_scanning)
+      usb_scan_add_host(scan_of(host));
+   host->is_scanning = true;
+}
+
 ios_reply_t usb_host_open(ios_device_t *device, const ios_open_request_t *request)
 {
    usb_host_t *const host = (usb_host_t*)device;
@@ -104,13 +113,10 @@ ios_reply_t usb_host_open(ios_device_t *device, const ios_open_request_t *reques
    (void)request;
    if (!host->is_scanning)
    {
-      /* It waits for a list, as some games, Your Shape for one, only care about the devices of the
-       * first reply */
-      usb_scan_add_host(scan_of(host));
-      host->is_scanning = true;
+      start_scanning(host);
       take_scan(host);
    }
-   return ios_reply(IPC_SUCCESS);
+   return ios_device_open(device);
 }
 
 void usb_host_update(ios_device_t *device)
@@ -123,11 +129,14 @@ void usb_host_update(ios_device_t *device)
 void usb_host_do_state(usb_host_t *host, pointer_wrap_t *p)
 {
    ios_device_do_state(&host->base, p);
-   if (!host->base.is_active || !pointer_wrap_is_read(p))
+   if (!pointer_wrap_is_read(p) || !(host->base.is_active || host->is_scanning))
       return;
    /* The title of the state can wait to be told of devices that are already there */
+   start_scanning(host);
    usb_device_list_clear(&host->devices);
    take_scan(host);
+   if (host->host_ops->loaded)
+      host->host_ops->loaded(host);
 }
 
 ios_reply_t usb_host_submit(usb_device_t *device, const usb_transfer_t *transfer)
