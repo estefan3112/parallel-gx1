@@ -21,6 +21,7 @@
 #include "Core/HW/WiimoteEmu/DesiredWiimoteState.h"
 #include "Core/IOS/Device.h"
 #include "Core/IOS/IOS.h"
+#include "Core/IOS/USB/Bluetooth/BTInfo.h"
 #include "Core/SysConf.h"
 #include "Core/System.h"
 #include "Core/WiiUtils.h"
@@ -40,7 +41,7 @@ BluetoothEmuDevice::BluetoothEmuDevice(EmulationKernel& ios, const char* device_
   queued_events_init(&m_event_queue, 16);
   sysconf_t conf;
   WiiUtils::LoadSysConf(ios.GetFS(), &conf);
-  BackUpBTInfoSection(&conf);
+  bt_info_back_up(&conf);
 
   ConfPads bt_dinf{};
 

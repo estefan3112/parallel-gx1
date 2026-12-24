@@ -131,7 +131,7 @@ bool BootCore(Core::System& system, BootParameters* boot)
 
   fifo_update_deterministic_gpu_thread(&system.GetFifo());
 
-  ConfigLoaders::TransferSYSCONFControlToGuest();
+  sysconf_give_to_guest();
 
   if (system.IsWii())
   {
@@ -139,7 +139,7 @@ bool BootCore(Core::System& system, BootParameters* boot)
 
     // Ensure any new settings are written to the SYSCONF
     Core::BackupWiiSettings();
-    ConfigLoaders::SaveToSYSCONF(CONFIG_LAYER_META, ConfigLoaders::SkipIfControlledByGuest::No);
+    sysconf_save_settings(CONFIG_LAYER_META);
   }
 
 
@@ -210,7 +210,7 @@ void RestoreConfig()
   Core::ShutdownWiiRoot();
 
   Core::RestoreWiiSettings(Core::RestoreReason::EmulationEnd);
-  ConfigLoaders::TransferSYSCONFControlFromGuest(ConfigLoaders::WriteBackChangedValues::Yes);
+  sysconf_take_from_guest();
 
   common_config_clear_current_run_layer();
   common_config_remove_layer(CONFIG_LAYER_MOVIE);

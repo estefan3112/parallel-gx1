@@ -32,6 +32,7 @@
 #include "Core/IOS/Uids.h"
 #include "Core/SysConf.h"
 #include "Core/System.h"
+#include "Core/WiiNand.h"
 #include "DiscIO/Enums.h"
 #include "DiscIO/VolumeWad.h"
 
@@ -283,3 +284,23 @@ IOS::HLE::BluetoothRealDevice* GetBluetoothRealDevice()
   return static_cast<IOS::HLE::BluetoothRealDevice*>(GetBluetoothDevice());
 }
 }  // namespace WiiUtils
+
+wii_nand_t* wii_nand_open(void)
+{
+  return reinterpret_cast<wii_nand_t*>(new IOS::HLE::Kernel);
+}
+
+void wii_nand_close(wii_nand_t* nand)
+{
+  delete reinterpret_cast<IOS::HLE::Kernel*>(nand);
+}
+
+bool wii_nand_load_sysconf(wii_nand_t* nand, sysconf_t* conf)
+{
+  return WiiUtils::LoadSysConf(reinterpret_cast<IOS::HLE::Kernel*>(nand)->GetFS(), conf);
+}
+
+bool wii_nand_save_sysconf(wii_nand_t* nand, const sysconf_t* conf)
+{
+  return WiiUtils::SaveSysConf(reinterpret_cast<IOS::HLE::Kernel*>(nand)->GetFS(), conf);
+}

@@ -454,7 +454,9 @@ DOLPHIN_SOURCES_C += \
 DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Common/Config/Config.c \
 	$(CORE_DIR)/Source/Core/Common/Config/Layer.c \
+	$(CORE_DIR)/Source/Core/Core/ConfigLoaders/BaseConfigLoader.c \
 	$(CORE_DIR)/Source/Core/Core/ConfigLoaders/GameConfigLoader.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTInfo.c \
 	$(CORE_DIR)/Source/Core/Core/Config/GraphicsSettings.c \
 	$(CORE_DIR)/Source/Core/Core/Config/HostDefaults.c \
 	$(CORE_DIR)/Source/Core/Core/Config/MainSettings.c \
@@ -642,7 +644,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/Boot/DolReader.cpp \
 	$(CORE_DIR)/Source/Core/Core/Boot/ElfReader.cpp \
 	$(CORE_DIR)/Source/Core/Core/BootManager.cpp \
-	$(CORE_DIR)/Source/Core/Core/ConfigLoaders/BaseConfigLoader.cpp \
 	$(CORE_DIR)/Source/Core/Core/ConfigManager.cpp \
 	$(CORE_DIR)/Source/Core/Core/Core.cpp \
 	$(CORE_DIR)/Source/Core/Core/CoreTiming.cpp \
@@ -808,7 +809,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/WD/Command.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/SDIO/SDIOSlot0.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/STM/STM.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTBase.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTEmu.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTStub.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/WiimoteDevice.cpp \

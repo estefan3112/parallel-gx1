@@ -110,7 +110,7 @@ void Init()
         RefreshConfig();
       },
       nullptr);
-  common_config_add_layer(ConfigLoaders::GenerateBaseConfigLoader());
+  common_config_add_layer(base_config_loader_new());
   SConfig::Init();
   g_Config.Init();
   common_log_manager_init();
