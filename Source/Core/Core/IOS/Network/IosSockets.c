@@ -62,7 +62,6 @@ typedef struct socket_op
    ios_request_t request;
    uint32_t type; /* IOS_SO_* or IOS_SSL_* */
    bool is_ssl;
-   bool is_aborted; /* and replied to */
 } socket_op_t;
 
 #define MAX_OPS 32
@@ -333,6 +332,7 @@ int32_t ios_socket_shut_down(ios_sockets_t *sockets, int32_t fd, uint32_t how)
    ios_socket_t *const socket = find_socket(sockets, fd);
    const bool reads           = how != 1;
    const bool writes          = how != 0;
+   uint32_t kept              = 0;
    int32_t result;
    int type;
    uint32_t i;
@@ -352,23 +352,23 @@ int32_t ios_socket_shut_down(ios_sockets_t *sockets, int32_t fd, uint32_t how)
     * TODO: Create hwtest for SSL */
    for (i = 0; i < socket->num_ops; i++)
    {
-      socket_op_t *const op = &socket->ops[i];
-      int32_t value         = 0;
+      const socket_op_t *const op = &socket->ops[i];
+      int32_t value               = 0;
 
       if (op->is_ssl)
-         continue;
-      if (op->type == IOS_SO_ACCEPT && writes)
+         value = 0;
+      else if (op->type == IOS_SO_ACCEPT && writes)
          value = -SO_EINVAL;
       else if (op->type == IOS_SO_CONNECT && writes && !socket->non_block)
          value = -SO_ENETUNREACH;
       else if ((op->type == IOS_SO_RECVFROM && reads) || (op->type == IOS_SO_SENDTO && writes))
          value = -SO_ENOTCONN;
       if (value)
-      {
-         op->is_aborted = true;
          ios_kernel_reply(sockets->kernel, &op->request, value);
-      }
+      else
+         socket->ops[kept++] = *op;
    }
+   socket->num_ops = kept;
    return result;
 }
 
@@ -393,11 +393,10 @@ void ios_socket_queue(ios_sockets_t *sockets, int32_t fd, const ios_request_t *r
       ios_kernel_reply(sockets->kernel, request, is_ssl ? SSL_ERR_FAILED : -SO_ENOBUFS);
       return;
    }
-   op             = &socket->ops[socket->num_ops++];
-   op->request    = *request;
-   op->type       = type;
-   op->is_ssl     = is_ssl;
-   op->is_aborted = false;
+   op          = &socket->ops[socket->num_ops++];
+   op->request = *request;
+   op->type    = type;
+   op->is_ssl  = is_ssl;
 }
 
 /* What is queued */
@@ -763,8 +762,6 @@ static void update_socket(ios_sockets_t *sockets, ios_socket_t *socket)
       bool non_block              = false;
       const int32_t value         = do_op(sockets, socket, op, &non_block);
 
-      if (op->is_aborted)
-         continue;
       if (socket->non_block || non_block
             || (op->is_ssl ? value != SSL_ERR_WAGAIN && value != SSL_ERR_RAGAIN
                            : !would_block(value)))
