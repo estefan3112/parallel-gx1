@@ -452,7 +452,7 @@ static void UpscalerAttach(void)
     upscaler = nullptr;
   }
   upscaler_set_interface(upscaler);
-  upscaler_poll(!libretro_vr_enabled());
+  upscaler_poll(!libretro_vr_enabled(), EFB_WIDTH, GetAdjustedBaseHeight());
   SetUpscalerScale(upscaler_requested() ? upscaler_efb_scale(EFB_WIDTH, GetAdjustedBaseHeight()) :
                                           0);
 }

@@ -38,14 +38,15 @@ extern "C" {
 void upscaler_set_interface(const struct retro_hw_render_upscaler_interface *iface);
 
 /* Once a frame, before it is run: the frontend's request, where the
- * renderer in use draws for the upscaler (wanted). True when the render
+ * renderer in use draws for the upscaler (wanted) and a picture of
+ * base_width x base_height has a scale it takes. True when the render
  * size it asks for changed, which the EFB scale then follows
  * (upscaler_efb_scale). */
-bool upscaler_poll(bool wanted);
+bool upscaler_poll(bool wanted, unsigned base_width, unsigned base_height);
 /* Whether a request stands: frames are drawn for the upscaler */
 bool upscaler_requested(void);
 /* The EFB scale closest to the request's render size for a picture of
- * base_width x base_height at scale 1, within its range where one is;
+ * base_width x base_height at scale 1, within its range;
  * 0 without a request */
 int upscaler_efb_scale(unsigned base_width, unsigned base_height);
 
@@ -67,7 +68,7 @@ void upscaler_rewound(void);
  * motion vectors */
 bool upscaler_active(void);
 /* This frame's jitter, in pixels of the render size (x right, y down):
- * (0, 0) when not active */
+ * (0, 0) when not active, or while its pictures go without inputs */
 void upscaler_jitter(float *x, float *y);
 /* The texture LOD bias to draw with, 0 when not active */
 float upscaler_mip_bias(void);

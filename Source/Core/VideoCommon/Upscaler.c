@@ -70,6 +70,8 @@ static retro_atomic_int_t s_resets;
 
 /* ---- the GPU thread */
 static unsigned s_jitter_index;
+/* the jitter of the frame being drawn, the same for all its draws */
+static float s_jitter_x, s_jitter_y;
 /* the resets the jitter and the matching have taken in */
 static int s_resets_seen;
 static int s_resets_matched;
@@ -88,6 +90,8 @@ static struct retro_hw_upscaler_image s_staged_mv, s_staged_depth;
 static unsigned s_staged_flags;
 static int s_staged_lend;
 static bool s_staged;
+/* whether the picture published last had inputs: jittered only then */
+static bool s_taken = true;
 /* what each place's frame was drawn under */
 static struct
 {
@@ -167,11 +171,39 @@ void upscaler_set_interface(const struct retro_hw_render_upscaler_interface *ifa
    s_requested = false;
    memset(&s_request, 0, sizeof(s_request));
    memset(s_slot_has, 0, sizeof(s_slot_has));
+   s_jitter_x  = s_jitter_y = 0.0f;
+   s_taken     = true;
    upscaler_publish_request();
    upscaler_reset();
 }
 
-bool upscaler_poll(bool wanted)
+/* The integer scale nearest the size request asks for, among those inside
+ * the range it takes: 0 where none is, as such pictures are not upscaled */
+static int upscaler_scale(const struct retro_hw_upscaler_request *request,
+      unsigned base_width, unsigned base_height)
+{
+   int scale, best = 0;
+   unsigned best_error = 0xFFFFFFFFu;
+   if (!base_width || !base_height)
+      return 0;
+   for (scale = 1; scale <= 16; scale++)
+   {
+      const unsigned w     = base_width * (unsigned)scale;
+      const unsigned h     = base_height * (unsigned)scale;
+      const unsigned error = h > request->render_height ? h - request->render_height :
+            request->render_height - h;
+      if (     w < request->min_render_width || h < request->min_render_height
+            || (request->max_render_width && w > request->max_render_width)
+            || (request->max_render_height && h > request->max_render_height)
+            || error >= best_error)
+         continue;
+      best_error = error;
+      best       = scale;
+   }
+   return best;
+}
+
+bool upscaler_poll(bool wanted, unsigned base_width, unsigned base_height)
 {
    struct retro_hw_upscaler_request request;
    const unsigned old_width  = s_requested ? s_request.render_width : 0;
@@ -180,7 +212,8 @@ bool upscaler_poll(bool wanted)
    memset(&request, 0, sizeof(request));
    if (wanted && s_iface && s_iface->get_request(s_iface->handle, &request))
       requested = request.render_width > 0 && request.render_height > 0
-         && request.output_width > 0 && request.output_height > 0;
+         && request.output_width > 0 && request.output_height > 0
+         && upscaler_scale(&request, base_width, base_height) > 0;
    if (requested != s_requested
          || (requested && memcmp(&request, &s_request, sizeof(request)) != 0))
    {
@@ -199,28 +232,7 @@ bool upscaler_requested(void)
 
 int upscaler_efb_scale(unsigned base_width, unsigned base_height)
 {
-   int scale, best = 0;
-   unsigned best_error = 0xFFFFFFFFu;
-   if (!s_requested || !base_width || !base_height)
-      return 0;
-   /* the integer scale nearest the size asked for, among those inside the
-    * range it takes; any nearest where none is */
-   for (scale = 1; scale <= 16; scale++)
-   {
-      const unsigned w      = base_width * (unsigned)scale;
-      const unsigned h      = base_height * (unsigned)scale;
-      const bool in_range   = w >= s_request.min_render_width && h >= s_request.min_render_height
-         && (!s_request.max_render_width || w <= s_request.max_render_width)
-         && (!s_request.max_render_height || h <= s_request.max_render_height);
-      const unsigned error  = (h > s_request.render_height ? h - s_request.render_height :
-               s_request.render_height - h) + (in_range ? 0 : 0x10000u);
-      if (error < best_error)
-      {
-         best_error = error;
-         best       = scale;
-      }
-   }
-   return best;
+   return s_requested ? upscaler_scale(&s_request, base_width, base_height) : 0;
 }
 
 void upscaler_hand_over(unsigned slot)
@@ -287,15 +299,22 @@ static float upscaler_halton(unsigned index, unsigned base)
 
 void upscaler_jitter(float *x, float *y)
 {
+   *x = s_jitter_x;
+   *y = s_jitter_y;
+}
+
+/* The next frame's, before anything of it is drawn */
+static void upscaler_next_jitter(void)
+{
    unsigned i;
-   if (!upscaler_active())
+   if (!upscaler_active() || !s_taken)
    {
-      *x = *y = 0.0f;
+      s_jitter_x = s_jitter_y = 0.0f;
       return;
    }
-   i  = s_jitter_index % (unsigned)retro_atomic_load_relaxed_int(&s_phase);
-   *x = upscaler_halton(i, 2) - 0.5f;
-   *y = upscaler_halton(i, 3) - 0.5f;
+   i          = s_jitter_index++ % (unsigned)retro_atomic_load_relaxed_int(&s_phase);
+   s_jitter_x = upscaler_halton(i, 2) - 0.5f;
+   s_jitter_y = upscaler_halton(i, 3) - 0.5f;
 }
 
 float upscaler_mip_bias(void)
@@ -442,16 +461,17 @@ void upscaler_end_frame(int lend)
    /* what the frame's picture is handed over with, then the next jitter */
    if (lend >= 0 && lend < UPSCALER_LENDS)
    {
-      upscaler_jitter(&s_lent[lend].jitter_x, &s_lent[lend].jitter_y);
-      s_lent[lend].resets = resets;
-      s_lent[lend].frame  = s_table_frame;
+      s_lent[lend].jitter_x = s_jitter_x;
+      s_lent[lend].jitter_y = s_jitter_y;
+      s_lent[lend].resets   = resets;
+      s_lent[lend].frame    = s_table_frame;
    }
-   s_jitter_index++;
    if (resets != s_resets_seen)
    {
       s_resets_seen  = resets;
       s_jitter_index = 0;
    }
+   upscaler_next_jitter();
 
    /* what was drawn becomes the kept frame; a frame after a reset matches
     * nothing */
@@ -509,6 +529,7 @@ void upscaler_publish(unsigned slot)
    slot &= 3;
    s_slot_has[slot] = false;
    s_staged         = false;
+   s_taken          = staged;
    if (!staged || !upscaler_active())
       return;
    inputs = &s_slot_inputs[slot];
