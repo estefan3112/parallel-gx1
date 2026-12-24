@@ -163,6 +163,9 @@ bool ios_kernel_bootstrap_ppc(ios_kernel_t *ios, const char *path);
  * is used. With hang_ppc the PPC waits for good. */
 bool ios_kernel_boot_ios(ios_kernel_t *ios, uint64_t title_id, bool hang_ppc, const char *path);
 
+/* A device on the USB port, by its path or, for NULL, by a state that is loaded into it */
+ios_device_t *ios_oh0_device_new(ios_kernel_t *ios, const char *path);
+
 /* The system's IOS */
 void ios_init(core_system_t *system);
 void ios_shutdown(core_system_t *system);
@@ -171,8 +174,6 @@ void ios_shutdown(core_system_t *system);
 
 /* The devices of the kernel's version but for the first ones */
 void ios_kernel_add_devices(ios_kernel_t *ios);
-/* A device on the USB port, by its path or, for NULL, by a state that is loaded into it */
-ios_device_t *ios_oh0_device_new(ios_kernel_t *ios, const char *path);
 /* IOS for a GameCube game: the console becomes one */
 void ios_load_mios(core_system_t *system);
 void ios_sockets_free(struct ios_sockets *sockets);

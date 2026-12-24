@@ -444,7 +444,20 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPLLE/DSPLLE.c \
 	$(CORE_DIR)/Source/Core/Core/DSP/DSPCaptureLogger.c \
 	$(CORE_DIR)/Source/Core/Core/FifoPlayer/FifoDataFile.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/HidV4Device.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/Oh0Device.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/UsbDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/UsbHost.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/UsbKeyboard.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/UsbScan.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/UsbTransfer.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/UsbV5Device.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/InfinityBase.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/InfinityDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/LogitechMicDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/SkylanderDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/UsbMicrophone.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/WiiSpeakDevice.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/Skylanders/SkylanderCrypto.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/Skylanders/SkylanderFigure.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/Skylanders/SkylanderList.c \
@@ -814,26 +827,8 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTStub.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/WiimoteDevice.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/WiimoteHIDAttr.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Common.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/Infinity.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/Microphone.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/Skylanders/Skylander.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/WiiSpeak.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Emulated/LogitechMic.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/Host.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/OH0/OH0.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/OH0/OH0Device.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/USB_HID/HIDv4.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/USB_HID/HIDv5.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/USB_KBD.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/USB_VEN/VEN.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/USBScanner.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/USBV0.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/USBV4.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/USBV5.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSI.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSSRV.cpp \
-	$(CORE_DIR)/Source/Core/Core/LibusbUtils.cpp \
 	$(CORE_DIR)/Source/Core/Core/MemTools.cpp \
 	$(CORE_DIR)/Source/Core/Core/PatchEngine.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.cpp \
@@ -946,7 +941,8 @@ ifeq ($(HAVE_HIDAPI),1)
 endif
 ifeq ($(HAVE_LIBUSB),1)
    DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Core/IOS/USB/LibusbDevice.cpp \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/LibusbDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/USB/UsbLibrary.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTReal.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/LibUSBBluetoothAdapter.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/RealtekFirmwareLoader.cpp

@@ -22,7 +22,6 @@
 #include "Core/Core.h"
 #include "Core/HW/Memmap.h"
 #include "Core/IOS/Device.h"
-#include "Core/IOS/USB/Host.h"
 #include "Core/System.h"
 
 namespace IOS::HLE
@@ -37,28 +36,25 @@ BluetoothRealDevice::BluetoothRealDevice(ios_kernel_t* ios, const char* device_n
 BluetoothRealDevice::~BluetoothRealDevice()
 {
   SaveLinkKeys();
-  delete m_hci_endpoint;
-  delete m_acl_endpoint;
   delete m_lib_usb_bt_adapter;
 }
 
 // The message waiting on a request, kept as the request's address, 0 for none
-template <typename T>
-static void DoStateForMessage(ios_kernel_t* ios, pointer_wrap_t* p, T*& message)
+static void DoStateForMessage(ios_kernel_t* ios, pointer_wrap_t* p, usb_transfer_t* storage,
+                              usb_transfer_t** message)
 {
-  u32 request_address = (message != nullptr) ? message->ios_request.address : 0;
+  u32 request_address = *message ? (*message)->request.address : 0;
   POINTER_WRAP_DO(p, request_address);
   if (request_address != 0)
   {
     IOCtlVRequest request;
     ios_read_ioctlv_request(&request, ios->memory, request_address);
-    delete message;
-    message = new T(ios, request);
+    usb_transfer_init_v0(storage, ios, &request);
+    *message = storage;
   }
   else if (pointer_wrap_is_read(p))
   {
-    delete message;
-    message = nullptr;
+    *message = nullptr;
   }
 }
 
@@ -72,9 +68,7 @@ IPCReply BluetoothRealDevice::Open(const OpenRequest& request)
 
 IPCReply BluetoothRealDevice::Close(u32 fd)
 {
-  delete m_hci_endpoint;
   m_hci_endpoint = nullptr;
-  delete m_acl_endpoint;
   m_acl_endpoint = nullptr;
 
   m_fake_reply_head = 0;
@@ -94,13 +88,14 @@ IPCReply BluetoothRealDevice::IOCtlV(const IOCtlVRequest& request)
   switch (request.request)
   {
   // HCI commands to the Bluetooth adapter
-  case USB::IOCTLV_USBV0_CTRLMSG:
+  case USB_V0_CONTROL:
   {
     auto& memory = GetSystem().GetMemory();
 
-    const USB::V0CtrlMessage ctrl(kernel, request);
-    const USB::V0CtrlMessage* const cmd = &ctrl;
-    const u16 opcode = common_swap16(mem_read_u16(&memory, cmd->data_address));
+    usb_transfer_t ctrl;
+    usb_transfer_init_v0(&ctrl, kernel, &request);
+    const usb_transfer_t* const cmd = &ctrl;
+    const u16 opcode = common_swap16(mem_read_u16(&memory, cmd->address));
     if (!m_lib_usb_bt_adapter->IsWiiBTModule() && (opcode == 0xFC4C || opcode == 0xFC4F))
     {
       if (m_fake_reply_count < MAX_FAKE_REPLIES)
@@ -121,7 +116,7 @@ IPCReply BluetoothRealDevice::IOCtlV(const IOCtlVRequest& request)
 
         // Delete link key(s) from our own link key storage when the game tells the adapter to
         hci_delete_stored_link_key_cp delete_cmd;
-        mem_copy_from_emu(&memory, &delete_cmd, cmd->data_address, sizeof(delete_cmd));
+        mem_copy_from_emu(&memory, &delete_cmd, cmd->address, sizeof(delete_cmd));
 
         if (delete_cmd.delete_all != 0)
           m_link_key_count = 0;
@@ -135,10 +130,10 @@ IPCReply BluetoothRealDevice::IOCtlV(const IOCtlVRequest& request)
       }
 
       // Lent from guest memory; the adapter copies it into the transfer.
-      const u8* const payload = mem_get_pointer_for_range(&memory, cmd->data_address, cmd->length);
+      const u8* const payload = mem_get_pointer_for_range(&memory, cmd->address, cmd->length);
       if (payload)
       {
-        m_lib_usb_bt_adapter->SendControlTransfer(cmd->request_type, cmd->request, cmd->value,
+        m_lib_usb_bt_adapter->SendControlTransfer(cmd->request_type, cmd->request_code, cmd->value,
                                                   cmd->index, payload, cmd->length);
       }
 
@@ -153,42 +148,41 @@ IPCReply BluetoothRealDevice::IOCtlV(const IOCtlVRequest& request)
         SendHCIStoreLinkKeyCommand();
       }
     }
-    return IPCReply{cmd->length};
+    return IPCReply{s32(cmd->length)};
   }
   // ACL data (incoming or outgoing)
-  case USB::IOCTLV_USBV0_BLKMSG:
+  case USB_V0_BULK:
   {
-    USB::V0BulkMessage* const cmd = new USB::V0BulkMessage(kernel, request);
-    if (cmd->endpoint == ACL_DATA_IN)
+    usb_transfer_t cmd;
+    usb_transfer_init_v0(&cmd, kernel, &request);
+    if (cmd.endpoint == ACL_DATA_IN)
     {
-      delete m_acl_endpoint;
-      m_acl_endpoint = cmd;
+      m_acl_transfer = cmd;
+      m_acl_endpoint = &m_acl_transfer;
       TryToFillACLEndpoint();
       return IPCReply::None();
     }
 
     auto& memory = GetSystem().GetMemory();
-    const u8* const payload = mem_get_pointer_for_range(&memory, cmd->data_address, cmd->length);
+    const u8* const payload = mem_get_pointer_for_range(&memory, cmd.address, cmd.length);
     if (payload)
-      m_lib_usb_bt_adapter->SendBulkTransfer(cmd->endpoint, payload, cmd->length);
-    delete cmd;
+      m_lib_usb_bt_adapter->SendBulkTransfer(cmd.endpoint, payload, cmd.length);
     break;
   }
   // Incoming HCI events
-  case USB::IOCTLV_USBV0_INTRMSG:
+  case USB_V0_INTERRUPT:
   {
-    USB::V0IntrMessage* const cmd = new USB::V0IntrMessage(kernel, request);
-    if (cmd->endpoint == HCI_EVENT)
+    usb_transfer_t cmd;
+    usb_transfer_init_v0(&cmd, kernel, &request);
+    if (cmd.endpoint == HCI_EVENT)
     {
-      delete m_hci_endpoint;
-      m_hci_endpoint = cmd;
+      m_hci_transfer = cmd;
+      m_hci_endpoint = &m_hci_transfer;
       TryToFillHCIEndpoint();
       return IPCReply::None();
     }
 
-    ERROR_LOG(IOS_WIIMOTE, "IOCTLV_USBV0_INTRMSG: Unknown endpoint: 0x%02x",
-              (unsigned)cmd->endpoint);
-    delete cmd;
+    ERROR_LOG(IOS_WIIMOTE, "USB_V0_INTERRUPT: Unknown endpoint: 0x%02x", (unsigned)cmd.endpoint);
     break;
   }
   default:
@@ -237,12 +231,11 @@ void BluetoothRealDevice::TryToFillHCIEndpoint()
 
     assert(size <= m_hci_endpoint->length);
 
-    m_hci_endpoint->FillBuffer(buffer, size);
-    ios_kernel_reply(kernel, &m_hci_endpoint->ios_request, s32(size));
+    usb_transfer_fill(m_hci_endpoint, buffer, size);
+    ios_kernel_reply(kernel, &m_hci_endpoint->request, s32(size));
     m_lib_usb_bt_adapter->ReleaseHCIEvent();
   }
 
-  delete m_hci_endpoint;
   m_hci_endpoint = nullptr;
 }
 
@@ -357,11 +350,10 @@ void BluetoothRealDevice::TryToFillACLEndpoint()
 
   assert(size <= m_acl_endpoint->length);
 
-  m_acl_endpoint->FillBuffer(buffer, size);
-  ios_kernel_reply(kernel, &m_acl_endpoint->ios_request, s32(size));
+  usb_transfer_fill(m_acl_endpoint, buffer, size);
+  ios_kernel_reply(kernel, &m_acl_endpoint->request, s32(size));
   m_lib_usb_bt_adapter->PopACLData();
 
-  delete m_acl_endpoint;
   m_acl_endpoint = nullptr;
 }
 
@@ -378,8 +370,8 @@ void BluetoothRealDevice::DoState(pointer_wrap_t* p)
 
   Device::DoState(p);
 
-  DoStateForMessage(kernel, p, m_hci_endpoint);
-  DoStateForMessage(kernel, p, m_acl_endpoint);
+  DoStateForMessage(kernel, p, &m_hci_transfer, &m_hci_endpoint);
+  DoStateForMessage(kernel, p, &m_acl_transfer, &m_acl_endpoint);
 
   if (pointer_wrap_is_read(p))
   {
@@ -462,7 +454,7 @@ bool BluetoothRealDevice::SendHCIStoreLinkKeyCommand()
   return true;
 }
 
-void BluetoothRealDevice::FakeVendorCommandReply(u16 opcode, USB::V0IntrMessage& ctrl)
+void BluetoothRealDevice::FakeVendorCommandReply(u16 opcode, const usb_transfer_t& ctrl)
 {
   DEBUG_LOG(IOS_WIIMOTE, "FakeVendorCommandReply");
 
@@ -479,20 +471,20 @@ void BluetoothRealDevice::FakeVendorCommandReply(u16 opcode, USB::V0IntrMessage&
 
   assert(sizeof(payload) <= ctrl.length);
 
-  mem_copy_to_emu(&GetSystem().GetMemory(), ctrl.data_address, &payload, sizeof(payload));
-  ios_kernel_reply(kernel, &ctrl.ios_request, s32(sizeof(payload)));
+  mem_copy_to_emu(&GetSystem().GetMemory(), ctrl.address, &payload, sizeof(payload));
+  ios_kernel_reply(kernel, &ctrl.request, s32(sizeof(payload)));
 }
 
-void BluetoothRealDevice::FakeSyncButtonEvent(USB::V0IntrMessage& ctrl, const u8* payload,
+void BluetoothRealDevice::FakeSyncButtonEvent(const usb_transfer_t& ctrl, const u8* payload,
                                               std::size_t size)
 {
   const hci_event_hdr_t hci_event{.event = HCI_EVENT_VENDOR, .length = u8(size)};
 
   auto& memory = GetSystem().GetMemory();
 
-  mem_copy_to_emu(&memory, ctrl.data_address, &hci_event, sizeof(hci_event));
-  mem_copy_to_emu(&memory, ctrl.data_address + sizeof(hci_event), payload, size);
-  ios_kernel_reply(kernel, &ctrl.ios_request, s32(sizeof(hci_event) + size));
+  mem_copy_to_emu(&memory, ctrl.address, &hci_event, sizeof(hci_event));
+  mem_copy_to_emu(&memory, ctrl.address + sizeof(hci_event), payload, size);
+  ios_kernel_reply(kernel, &ctrl.request, s32(sizeof(hci_event) + size));
 }
 
 void BluetoothRealDevice::SetLinkKey(const bdaddr_t& bdaddr, const linkkey_t& linkkey)
@@ -534,7 +526,7 @@ void BluetoothRealDevice::EraseLinkKey(const bdaddr_t& bdaddr)
 
 // When the red sync button is pressed, a HCI event is generated.
 // This causes the emulated software to perform a BT inquiry and connect to found Wiimotes.
-void BluetoothRealDevice::FakeSyncButtonPressedEvent(USB::V0IntrMessage& ctrl)
+void BluetoothRealDevice::FakeSyncButtonPressedEvent(const usb_transfer_t& ctrl)
 {
   NOTICE_LOG(IOS_WIIMOTE, "Faking 'sync button pressed' (0x08) event packet");
   constexpr u8 payload[1] = {0x08};
@@ -543,7 +535,7 @@ void BluetoothRealDevice::FakeSyncButtonPressedEvent(USB::V0IntrMessage& ctrl)
 }
 
 // When the red sync button is held for 10 seconds, a HCI event with payload 09 is sent.
-void BluetoothRealDevice::FakeSyncButtonHeldEvent(USB::V0IntrMessage& ctrl)
+void BluetoothRealDevice::FakeSyncButtonHeldEvent(const usb_transfer_t& ctrl)
 {
   NOTICE_LOG(IOS_WIIMOTE, "Faking 'sync button held' (0x09) event packet");
   constexpr u8 payload[1] = {0x09};

@@ -29,9 +29,9 @@
 #include "Core/PowerPC/Interpreter/Interpreter.h"
 #include "Core/PowerPC/JitInterface.h"
 #include "Core/PowerPC/PowerPC.h"
-#include "IOS/USB/Emulated/Infinity.h"
-#include "IOS/USB/Emulated/Skylanders/Skylander.h"
-#include "IOS/USB/USBScanner.h"
+#include "IOS/USB/Emulated/InfinityBase.h"
+#include "IOS/USB/Emulated/Skylanders/SkylanderPortal.h"
+#include "IOS/USB/UsbScan.h"
 #include "VideoCommon/CommandProcessor.h"
 #include "VideoCommon/Fifo.h"
 #include "VideoCommon/GeometryShaderManager.h"
@@ -244,7 +244,14 @@ struct System::Impl
     system_timers_t st;
     explicit OwnedSystemTimers(System& system) { st_construct(&st, &system); }
   } m_system_timers;
-  IOS::HLE::USBScanner m_usb_scanner;
+  struct OwnedUsbScan
+  {
+    usb_scan_t scan;
+    OwnedUsbScan() { usb_scan_init(&scan); }
+    ~OwnedUsbScan() { usb_scan_deinit(&scan); }
+    OwnedUsbScan(const OwnedUsbScan&) = delete;
+    OwnedUsbScan& operator=(const OwnedUsbScan&) = delete;
+  } m_usb_scan;
   vertex_shader_manager_t m_vertex_shader_manager{};
   xf_state_t m_xf_state_manager;
   struct OwnedVI
@@ -466,17 +473,10 @@ system_timers_t& System::GetSystemTimers() const
   return m_impl->m_system_timers.st;
 }
 
-IOS::HLE::USBScanner& System::GetUSBScanner() const
+usb_scan_t* System::GetUsbScan() const
 {
-  return m_impl->m_usb_scanner;
+  return &m_impl->m_usb_scan.scan;
 }
-
-#if defined(__LIBUSB__)
-void System::ShutdownUSBScanner()
-{
-  m_impl->m_usb_scanner.Shutdown();
-}
-#endif
 
 vertex_shader_manager_t& System::GetVertexShaderManager() const
 {
@@ -574,6 +574,21 @@ wii_ipc_t* core_system_wii_ipc(core_system_t* system)
 power_pc_t* core_system_ppc(core_system_t* system)
 {
   return system->GetPowerPC();
+}
+
+usb_scan_t* core_system_usb_scan(core_system_t* system)
+{
+  return system->GetUsbScan();
+}
+
+sky_portal_t* core_system_skylander_portal(core_system_t* system)
+{
+  return system->GetSkylanderPortal();
+}
+
+infinity_base_t* core_system_infinity_base(core_system_t* system)
+{
+  return system->GetInfinityBase();
 }
 
 ios_kernel_t* core_system_ios(const core_system_t* system)

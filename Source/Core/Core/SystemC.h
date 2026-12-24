@@ -24,10 +24,13 @@ struct boot_parameters;
 struct core_timing;
 struct dvd_interface;
 struct dvd_thread;
+struct infinity_base;
 struct ios_kernel;
 struct memory_manager;
 struct power_pc;
+struct sky_portal;
 struct system_timers;
+struct usb_scan;
 struct wii_ipc;
 
 /* Its parts */
@@ -38,6 +41,9 @@ struct dvd_interface *core_system_dvd_interface(core_system_t *system);
 struct dvd_thread *core_system_dvd_thread(core_system_t *system);
 struct wii_ipc *core_system_wii_ipc(core_system_t *system);
 struct power_pc *core_system_ppc(core_system_t *system);
+struct usb_scan *core_system_usb_scan(core_system_t *system);
+struct sky_portal *core_system_skylander_portal(core_system_t *system);
+struct infinity_base *core_system_infinity_base(core_system_t *system);
 /* The running IOS, NULL when there is none */
 struct ios_kernel *core_system_ios(const core_system_t *system);
 /* Takes the kernel, NULL for none, and frees the one before after that */

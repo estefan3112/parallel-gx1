@@ -21,11 +21,10 @@
 #include "Core/IOS/STM/IosStm.h"
 #include "Core/IOS/USB/Bluetooth/BTEmu.h"
 #include "Core/IOS/USB/Bluetooth/BTReal.h"
-#include "Core/IOS/USB/OH0/OH0.h"
-#include "Core/IOS/USB/USB_HID/HIDv4.h"
-#include "Core/IOS/USB/USB_HID/HIDv5.h"
-#include "Core/IOS/USB/USB_KBD.h"
-#include "Core/IOS/USB/USB_VEN/VEN.h"
+#include "Core/IOS/USB/HidV4Device.h"
+#include "Core/IOS/USB/Oh0Device.h"
+#include "Core/IOS/USB/UsbKeyboard.h"
+#include "Core/IOS/USB/UsbV5Device.h"
 #include "Core/IOS/VersionInfo.h"
 #include "Core/IOS/WFS/WFSI.h"
 #include "Core/IOS/WFS/WFSSRV.h"
@@ -78,11 +77,11 @@ void ios_kernel_add_devices(ios_kernel_t* ios)
 
   // USB modules
   // OH0 is unconditionally added because this device path is registered in all cases.
-  Add<OH0>(ios, "/dev/usb/oh0");
+  ios_kernel_add_device(ios, ios_oh0_host_new(ios));
   if (features & IOS_FEATURE_NEW_USB)
   {
-    Add<USB_HIDv5>(ios, "/dev/usb/hid");
-    Add<USB_VEN>(ios, "/dev/usb/ven");
+    ios_kernel_add_device(ios, ios_hid_v5_device_new(ios));
+    ios_kernel_add_device(ios, ios_usb_ven_device_new(ios));
 
     // TODO(IOS): register /dev/usb/usb, /dev/usb/msc, /dev/usb/hub and /dev/usb/ehc
     //            as stubs that return IPC_EACCES.
@@ -90,9 +89,9 @@ void ios_kernel_add_devices(ios_kernel_t* ios)
   else
   {
     if (features & IOS_FEATURE_USB_HIDV4)
-      Add<USB_HIDv4>(ios, "/dev/usb/hid");
+      ios_kernel_add_device(ios, ios_hid_v4_device_new(ios));
     if (features & IOS_FEATURE_USB_KBD)
-      Add<USB_KBD>(ios, "/dev/usb/kbd");
+      ios_kernel_add_device(ios, ios_keyboard_device_new(ios));
   }
 
   if (features & IOS_FEATURE_WFS)

@@ -1173,10 +1173,6 @@ void retro_unload_game(void)
     Libretro::FinishFieldInFlight();
     Libretro::Video::GpuThreadStop();
     Core::Stop(system);
-#if defined(__LIBUSB__)
-    system.ShutdownUSBScanner();
-#endif
-
     Core::Shutdown(system);
   }
 

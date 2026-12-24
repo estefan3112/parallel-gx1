@@ -16,7 +16,7 @@
 #include "Core/IOS/USB/Bluetooth/BTBase.h"
 #include "Core/IOS/USB/Bluetooth/WiimoteDevice.h"
 #include "Core/IOS/USB/Bluetooth/hci.h"
-#include "Core/IOS/USB/USBV0.h"
+#include "Core/IOS/USB/UsbTransfer.h"
 
 struct pointer_wrap;
 
@@ -77,16 +77,13 @@ private:
   // this is used to trigger connecting via ACL
   u8 m_scan_enable = 0;
 
-  // The buffers the emulated software gave to fill, each made in place in its own storage when
-  // given, which a Wii Remote's every packet does: null while none is waiting.
-  alignas(USB::V0IntrMessage) u8 m_hci_storage[sizeof(USB::V0IntrMessage)];
-  alignas(USB::V0BulkMessage) u8 m_acl_storage[sizeof(USB::V0BulkMessage)];
-  USB::V0IntrMessage* m_hci_endpoint = nullptr;
-  USB::V0BulkMessage* m_acl_endpoint = nullptr;
+  // The buffers the emulated software gave to fill, and these or null while none is waiting
+  usb_transfer_t m_hci_transfer;
+  usb_transfer_t m_acl_transfer;
+  usb_transfer_t* m_hci_endpoint = nullptr;
+  usb_transfer_t* m_acl_endpoint = nullptr;
   void HoldHciEndpoint(const IOCtlVRequest& request);
   void HoldAclEndpoint(const IOCtlVRequest& request);
-  void ReleaseHciEndpoint();
-  void ReleaseAclEndpoint();
   // made with the device: an event is a kilobyte, which a std::deque took from the heap one
   // event at a time
   queued_events_t m_event_queue;
@@ -100,7 +97,7 @@ private:
     ACLPool& operator=(const ACLPool&) = delete;
     void Store(const u8* data, const u16 size, const u16 conn_handle);
 
-    void WriteToEndpoint(const USB::V0BulkMessage& endpoint);
+    void WriteToEndpoint(const usb_transfer_t& endpoint);
 
     bool IsEmpty() const { return acl_packets_empty(&m_queue); }
     // For SaveStates
@@ -149,7 +146,7 @@ private:
   bool SendEventLinkKeyNotification(const u8 num_to_send);
 
   // Execute HCI Message
-  void ExecuteHCICommandMessage(const USB::V0CtrlMessage& ctrl_message);
+  void ExecuteHCICommandMessage(const usb_transfer_t& ctrl_message);
 
   // OGF 0x01 - Link control commands and return parameters
   void CommandWriteInquiryMode(u32 input_address);

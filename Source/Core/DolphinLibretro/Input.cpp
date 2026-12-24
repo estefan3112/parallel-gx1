@@ -31,6 +31,7 @@
 #include "Core/HW/WiimoteReal/WiimoteReal.h"
 #include "Core/Host.h"
 #include "Core/IOS/USB/Bluetooth/BTReal.h"
+#include "Core/IOS/USB/Emulated/UsbMicrophone.h"
 #include "Core/System.h"
 #include "DolphinLibretro/Common/Globals.h"
 #include "DolphinLibretro/Common/Options.h"
@@ -41,15 +42,11 @@
 #include "InputCommon/ControlReference/ControlReference.h"
 #include "InputCommon/ControlReference/ExpressionParser.h"
 #include "InputCommon/ControllerEmu/ControllerEmu.h"
-#include "InputCommon/ControllerEmu/ControllerEmu.h"
-#include "InputCommon/ControllerEmu/ControllerEmu.h"
-#include "InputCommon/ControllerEmu/ControllerEmu.h"
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
 #include "InputCommon/GCAdapter.h"
 #include "InputCommon/GCPadStatus.h"
 #include "InputCommon/InputConfig.h"
 #include "InputCommon/InputProfile.h"
-
 
 void retro_set_controller_port_device_gc(unsigned port, unsigned device);
 static void retro_set_controller_port_device_gba(unsigned port);
@@ -1377,8 +1374,8 @@ void poll_microphone()
     {
       for (auto& slot : Libretro::Input::g_active_microphones)
       {
-        if (auto* mic = static_cast<IOS::HLE::USB::Microphone*>(retro_atomic_load_acquire_ptr(&slot)))
-          mic->PollRetroArchMic();
+        if (void* const mic = retro_atomic_load_acquire_ptr(&slot))
+          usb_microphone_poll(static_cast<usb_microphone_t*>(mic));
       }
       call_gate_exit(&Libretro::Input::g_microphone_poll_gate, &poll_frame);
     }

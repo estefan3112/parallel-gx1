@@ -10,7 +10,6 @@
 
 #include "Core/ActionReplay.h"
 #include "Core/GeckoCode.h"
-#include "Core/IOS/USB/Emulated/Microphone.h"
 
 namespace Libretro
 {

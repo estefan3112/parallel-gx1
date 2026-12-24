@@ -14,7 +14,7 @@
 #include "Core/IOS/USB/Bluetooth/BTBase.h"
 #include "Core/IOS/USB/Bluetooth/LibUSBBluetoothAdapter.h"
 #include "Core/IOS/USB/Bluetooth/hci.h"
-#include "Core/IOS/USB/USBV0.h"
+#include "Core/IOS/USB/UsbTransfer.h"
 
 struct pointer_wrap;
 
@@ -83,9 +83,11 @@ private:
   void EraseLinkKey(const bdaddr_t& bdaddr);
 
   // Endpoints provided by the emulated software.
-  // Owned, the requests waiting for an HCI event and ACL data
-  USB::V0IntrMessage* m_hci_endpoint = nullptr;
-  USB::V0BulkMessage* m_acl_endpoint = nullptr;
+  // The requests waiting for an HCI event and ACL data, and these or null when there is none
+  usb_transfer_t m_hci_transfer;
+  usb_transfer_t m_acl_transfer;
+  usb_transfer_t* m_hci_endpoint = nullptr;
+  usb_transfer_t* m_acl_endpoint = nullptr;
 
   // Used for proper Bluetooth packet timing, especially for Wii remote speaker data.
 
@@ -99,11 +101,11 @@ private:
   void SendHCIDeleteLinkKeyCommand();
   bool SendHCIStoreLinkKeyCommand();
 
-  void FakeVendorCommandReply(u16 opcode, USB::V0IntrMessage& ctrl);
+  void FakeVendorCommandReply(u16 opcode, const usb_transfer_t& ctrl);
 
-  void FakeSyncButtonEvent(USB::V0IntrMessage& ctrl, const u8* payload, std::size_t size);
-  void FakeSyncButtonPressedEvent(USB::V0IntrMessage& ctrl);
-  void FakeSyncButtonHeldEvent(USB::V0IntrMessage& ctrl);
+  void FakeSyncButtonEvent(const usb_transfer_t& ctrl, const u8* payload, std::size_t size);
+  void FakeSyncButtonPressedEvent(const usb_transfer_t& ctrl);
+  void FakeSyncButtonHeldEvent(const usb_transfer_t& ctrl);
 
   void LoadLinkKeys();
   void SaveLinkKeys();

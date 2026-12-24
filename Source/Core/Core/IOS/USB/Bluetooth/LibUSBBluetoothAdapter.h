@@ -8,7 +8,7 @@
 #include <string>
 
 #include "Core/IOS/USB/Bluetooth/hci.h"
-#include "Core/LibusbUtils.h"
+#include "Core/IOS/USB/UsbLibrary.h"
 
 #include <queues/mpsc_stack.h>
 #include <queues/retro_deque.h>
@@ -17,6 +17,7 @@
 #include <rthreads/retro_eventcount.h>
 
 struct libusb_device_handle;
+struct libusb_device;
 struct libusb_device_descriptor;
 struct libusb_transfer;
 
@@ -86,7 +87,7 @@ private:
   std::string m_last_open_error;
 
   // Notified when a transfer is freed or an input transfer completes. Callbacks on the libusb
-  // event thread notify this until that thread is joined, which happens when m_context goes, so
+  // event thread notify this until that thread is joined, which happens when m_library closes, so
   // it is declared first to be released last.
   struct AdapterEvent
   {
@@ -95,7 +96,7 @@ private:
     retro_eventcount_t ec;
   } m_adapter_event;
 
-  LibusbUtils::Context m_context;
+  usb_library_t m_library{};
   libusb_device_handle* m_handle = nullptr;
 
   retro_atomic_int_t m_run_input_transfers;
