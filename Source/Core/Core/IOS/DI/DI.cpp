@@ -725,6 +725,13 @@ IPCReply DIDevice::IOCtlV(const IOCtlVRequest& request)
                 "DVDLowOpenPartition with cert chain - not implemented, ignoring certs parameter");
     }
 
+    if (!dvdt_has_disc(&system.GetDVDThread()))
+    {
+      ERROR_LOG(IOS_DI, "DVDLowOpenPartition: there is no disc");
+      return_value = DIResult::DriveError;
+      break;
+    }
+
     const u64 partition_offset =
         static_cast<u64>(mem_read_u32(&memory, request.in_vectors[0].address + 4)) << 2;
     ChangePartition(DiscIO::Partition(partition_offset));
