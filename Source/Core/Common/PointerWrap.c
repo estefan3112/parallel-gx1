@@ -7,7 +7,7 @@
 #include "Common/Logging/LogC.h"
 #include "Common/MsgHandler.h"
 
-#if COMMON_LOG_MAX_EFFECTIVE_LEVEL >= COMMON_LOG_LDEBUG
+#if COMMON_LOG_HAS_DEBUG
 /* A verify mode mismatch, as a debug assert reports it */
 static void pointer_wrap_verify_failed(const void *data, const void *saved,
       uint32_t size)
@@ -43,7 +43,7 @@ void pointer_wrap_do(pointer_wrap_t *p, void *data, uint32_t size)
       case POINTER_WRAP_MEASURE:
          break;
       case POINTER_WRAP_VERIFY:
-#if COMMON_LOG_MAX_EFFECTIVE_LEVEL >= COMMON_LOG_LDEBUG
+#if COMMON_LOG_HAS_DEBUG
          if (memcmp(data, current, size))
             pointer_wrap_verify_failed(data, current, size);
 #endif
@@ -94,7 +94,7 @@ void pointer_wrap_do_cstring(pointer_wrap_t *p, char *buffer, uint32_t size)
    }
    else if (p->mode == POINTER_WRAP_WRITE)
       memcpy(bytes, buffer, length);
-#if COMMON_LOG_MAX_EFFECTIVE_LEVEL >= COMMON_LOG_LDEBUG
+#if COMMON_LOG_HAS_DEBUG
    else if (memcmp(buffer, bytes, length))
       pointer_wrap_verify_failed(buffer, bytes, length);
 #endif

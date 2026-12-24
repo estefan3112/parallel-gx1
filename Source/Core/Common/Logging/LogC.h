@@ -90,7 +90,10 @@ enum common_log_level
  * out, its level compared with this first. */
 #if defined(_DEBUG) || defined(DEBUGFAST)
 #define COMMON_LOG_MAX_EFFECTIVE_LEVEL COMMON_LOG_LDEBUG
+/* For the preprocessor, which has no value for the names of an enum */
+#define COMMON_LOG_HAS_DEBUG 1
 #else
+#define COMMON_LOG_HAS_DEBUG 0
 #define COMMON_LOG_MAX_EFFECTIVE_LEVEL COMMON_LOG_LINFO
 #endif
 

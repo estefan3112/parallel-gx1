@@ -171,7 +171,7 @@ static void motion_plus_do_state(wm_extension_t *extension, pointer_wrap_t *p)
 
 static void activate(wm_motion_plus_t *mp)
 {
-#if COMMON_LOG_MAX_EFFECTIVE_LEVEL >= COMMON_LOG_LDEBUG
+#if COMMON_LOG_HAS_DEBUG
    common_log(COMMON_LOG_LDEBUG, COMMON_LOG_WIIMOTE, __FILE__, __LINE__, "M+ has been activated.");
 #endif
 
@@ -189,7 +189,7 @@ static void activate(wm_motion_plus_t *mp)
 
 static void deactivate(wm_motion_plus_t *mp)
 {
-#if COMMON_LOG_MAX_EFFECTIVE_LEVEL >= COMMON_LOG_LDEBUG
+#if COMMON_LOG_HAS_DEBUG
    common_log(COMMON_LOG_LDEBUG, COMMON_LOG_WIIMOTE, __FILE__, __LINE__,
               "M+ has been deactivated.");
 #endif
@@ -270,7 +270,7 @@ static int motion_plus_bus_write(wm_i2c_slave_t *slave, uint8_t slave_addr, uint
             return wm_i2c_bus_write(&mp->i2c_bus, slave_addr, addr, count, data_in);
          }
 
-#if COMMON_LOG_MAX_EFFECTIVE_LEVEL >= COMMON_LOG_LDEBUG
+#if COMMON_LOG_HAS_DEBUG
          {
             const common_log_text_t text = common_array_to_string(data_in, count, 20, true);
             common_log(COMMON_LOG_LDEBUG, COMMON_LOG_WIIMOTE, __FILE__, __LINE__,
@@ -293,7 +293,7 @@ static int motion_plus_bus_write(wm_i2c_slave_t *slave, uint8_t slave_addr, uint
             return 0;
          }
 
-#if COMMON_LOG_MAX_EFFECTIVE_LEVEL >= COMMON_LOG_LDEBUG
+#if COMMON_LOG_HAS_DEBUG
          {
             const common_log_text_t text = common_array_to_string(data_in, count, 20, true);
             common_log(COMMON_LOG_LDEBUG, COMMON_LOG_WIIMOTE, __FILE__, __LINE__,
@@ -317,7 +317,7 @@ static int motion_plus_bus_write(wm_i2c_slave_t *slave, uint8_t slave_addr, uint
             case offsetof(wm_motion_plus_register_t, challenge_type):
                if (WM_MP_CHALLENGE_PARAMETER_X_READY == mp->reg.challenge_state)
                {
-#if COMMON_LOG_MAX_EFFECTIVE_LEVEL >= COMMON_LOG_LDEBUG
+#if COMMON_LOG_HAS_DEBUG
                   common_log(COMMON_LOG_LDEBUG, COMMON_LOG_WIIMOTE, __FILE__, __LINE__,
                              "M+ challenge: %#x", (unsigned)mp->reg.challenge_type);
 #endif
@@ -347,7 +347,7 @@ static int motion_plus_bus_write(wm_i2c_slave_t *slave, uint8_t slave_addr, uint
             case offsetof(wm_motion_plus_register_t, calibration_trigger):
                /* Games seem to invoke this to start and stop calibration. Exact consequences
                 * unknown. */
-#if COMMON_LOG_MAX_EFFECTIVE_LEVEL >= COMMON_LOG_LDEBUG
+#if COMMON_LOG_HAS_DEBUG
                common_log(COMMON_LOG_LDEBUG, COMMON_LOG_WIIMOTE, __FILE__, __LINE__,
                           "M+ calibration trigger: %#x", (unsigned)mp->reg.calibration_trigger);
 #endif
@@ -433,7 +433,7 @@ static void motion_plus_update(wm_extension_t *extension,
          const uint8_t enc_data[1] = {0x55};
          uint8_t id_data[6] = {0, 0, 0, 0, 0, 0};
 
-#if COMMON_LOG_MAX_EFFECTIVE_LEVEL >= COMMON_LOG_LDEBUG
+#if COMMON_LOG_HAS_DEBUG
          common_log(COMMON_LOG_LDEBUG, COMMON_LOG_WIIMOTE, __FILE__, __LINE__,
                     "M+ initializing new extension.");
 #endif
@@ -472,7 +472,7 @@ static void motion_plus_update(wm_extension_t *extension,
    {
       case WM_MP_CHALLENGE_PREPARING_X:
          memcpy(mp->reg.challenge_data, s_challenge_x, sizeof(s_challenge_x));
-#if COMMON_LOG_MAX_EFFECTIVE_LEVEL >= COMMON_LOG_LDEBUG
+#if COMMON_LOG_HAS_DEBUG
          common_log(COMMON_LOG_LDEBUG, COMMON_LOG_WIIMOTE, __FILE__, __LINE__,
                     "M+ parameter x ready.");
 #endif
@@ -483,7 +483,7 @@ static void motion_plus_update(wm_extension_t *extension,
          memcpy(mp->reg.challenge_data,
                 0 == mp->reg.challenge_type ? s_challenge_y0 : s_challenge_y1,
                 sizeof(s_challenge_y0));
-#if COMMON_LOG_MAX_EFFECTIVE_LEVEL >= COMMON_LOG_LDEBUG
+#if COMMON_LOG_HAS_DEBUG
          common_log(COMMON_LOG_LDEBUG, COMMON_LOG_WIIMOTE, __FILE__, __LINE__,
                     "M+ parameter y ready.");
 #endif
