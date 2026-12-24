@@ -1352,22 +1352,10 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
 
 void poll_microphone()
 {
-  static bool s_wii_speak_enabled = false;
-  static bool s_logi_microphone_enabled = false;
-  static bool s_gc_mic_enabled = false;
-
-  if (Libretro::Options::IsUpdated(Libretro::Options::sysconf::WII_SPEAK_ENABLE))
-    s_wii_speak_enabled = Libretro::Options::GetCached<bool>(Libretro::Options::sysconf::WII_SPEAK_ENABLE);
-
-  if (Libretro::Options::IsUpdated(Libretro::Options::sysconf::WII_LOGI_MICROPHONE_ENABLE))
-    s_logi_microphone_enabled = Libretro::Options::GetCached<bool>(Libretro::Options::sysconf::WII_LOGI_MICROPHONE_ENABLE);
-
-  if (Libretro::Options::IsUpdated(Libretro::Options::sysconf_gc::ENABLE_GAMECUBE_MIC))
-    s_gc_mic_enabled = Libretro::Options::GetCached<bool>(Libretro::Options::sysconf_gc::ENABLE_GAMECUBE_MIC);
-
   Core::System& system = Core::System::GetInstance();
 
-  if (system.IsWii() && (s_wii_speak_enabled || s_logi_microphone_enabled))
+  // On a Wii those of the emulated USB devices, which are only there when they are on
+  if (system.IsWii())
   {
     call_gate_frame_t poll_frame;
     if (call_gate_enter(&Libretro::Input::g_microphone_poll_gate, &poll_frame))
@@ -1380,7 +1368,7 @@ void poll_microphone()
       call_gate_exit(&Libretro::Input::g_microphone_poll_gate, &poll_frame);
     }
   }
-  else if(s_gc_mic_enabled)
+  else if (Libretro::Options::GetCached<bool>(Libretro::Options::sysconf_gc::ENABLE_GAMECUBE_MIC))
   {
     // Poll GC mic
     ExpansionInterface::IEXIDevice* const mic =
