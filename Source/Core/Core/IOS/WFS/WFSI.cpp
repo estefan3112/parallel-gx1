@@ -19,7 +19,6 @@
 #include "Common/RFile.h"
 #include "Common/StringUtil.h"
 #include "Core/HW/Memmap.h"
-#include "Core/IOS/ES/ES.h"
 #include "Core/IOS/ES/Formats.h"
 #include "Core/IOS/IosKernel.h"
 #include "Core/IOS/WFS/WFSSRV.h"

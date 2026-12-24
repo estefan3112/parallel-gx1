@@ -22,6 +22,8 @@ RETRO_BEGIN_DECLS
 
 struct boot_parameters;
 struct core_timing;
+struct dvd_interface;
+struct dvd_thread;
 struct ios_kernel;
 struct memory_manager;
 struct power_pc;
@@ -32,6 +34,8 @@ struct wii_ipc;
 struct memory_manager *core_system_memory(core_system_t *system);
 struct core_timing *core_system_timing(core_system_t *system);
 struct system_timers *core_system_timers(core_system_t *system);
+struct dvd_interface *core_system_dvd_interface(core_system_t *system);
+struct dvd_thread *core_system_dvd_thread(core_system_t *system);
 struct wii_ipc *core_system_wii_ipc(core_system_t *system);
 struct power_pc *core_system_ppc(core_system_t *system);
 /* The running IOS, NULL when there is none */
@@ -57,6 +61,8 @@ bool core_is_running(core_system_t *system);
 bool core_is_uninitialized(core_system_t *system);
 /* Emulation reached a title the emulator boots itself */
 void core_on_title_directly_booted(core_system_t *system);
+/* ES changed the title, which comes to the former as well */
+void core_on_es_title_changed(core_system_t *system);
 
 RETRO_END_DECLS
 

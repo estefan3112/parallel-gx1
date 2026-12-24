@@ -11,6 +11,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/PathList.h"
 
+#include "Core/HW/DVD/DVDInterfaceC.h"
 #include "Core/HW/StreamADPCM.h"
 
 struct pointer_wrap;
@@ -89,24 +90,6 @@ enum class DriveError : u32
   EndOfUserArea = 0x56300,         // End of user area encountered on this track.
   MediumChanged = 0x62800,         // Medium may have changed.
   MediumRemovalRequest = 0xb5a01,  // Operator medium removal request.
-};
-
-enum class DIInterruptType : int
-{
-  DEINT = 0,
-  TCINT = 1,
-  BRKINT = 2,
-  CVRINT = 3,
-};
-
-enum class ReplyType : u32
-{
-  NoReply,
-  Interrupt,
-  IOS,
-  DTK,
-  /* dvdt_read_now's: read straight into the caller's buffer, which it waits for */
-  Direct,
 };
 
 enum class EjectCause
@@ -251,7 +234,6 @@ void dvdi_register_mmio(dvd_interface_t* dvdi, mmio_mapping_t* mmio, u32 base, b
 /* takes disc; the auto disc change paths are kept when NULL */
 void dvdi_set_disc(dvd_interface_t* dvdi, DiscIO::VolumeDisc* disc,
                    const path_list_t* auto_disc_change_paths);
-bool dvdi_is_disc_inside(const dvd_interface_t* dvdi);
 void dvdi_eject_disc(dvd_interface_t* dvdi, DVD::EjectCause cause);
 void dvdi_change_disc(dvd_interface_t* dvdi, const char* new_path);
 bool dvdi_auto_change_disc(dvd_interface_t* dvdi);
@@ -262,17 +244,6 @@ bool dvdi_auto_change_disc(dvd_interface_t* dvdi);
  * - title_id is NULL, or the disc's title ID */
 bool dvdi_update_running_game_metadata(dvd_interface_t* dvdi, const u64* title_id);
 
-/* Direct access to DI for IOS HLE (simpler to implement than how real IOS accesses DI, and lets
- * us skip encrypting/decrypting in some cases) */
-void dvdi_execute_command(dvd_interface_t* dvdi, DVD::ReplyType reply_type);
-void dvdi_perform_decrypting_read(dvd_interface_t* dvdi, u32 position, u32 length,
-                                  u32 output_address, const DiscIO::Partition& partition,
-                                  DVD::ReplyType reply_type);
-
-/* For circumventing Error #001 in DirectoryBlobs, which may have data in the offsets being
- * checked. */
-void dvdi_force_out_of_bounds_read(dvd_interface_t* dvdi, DVD::ReplyType reply_type);
-
 /* Exposed for use by emulated BS2; does not perform any checks on drive state */
 void dvdi_audio_buffer_config(dvd_interface_t* dvdi, bool enable_dtk, u8 dtk_buffer_length);
 
@@ -280,11 +251,6 @@ void dvdi_set_drive_state(dvd_interface_t* dvdi, DVD::DriveState state);
 void dvdi_set_drive_error(dvd_interface_t* dvdi, DVD::DriveError error);
 
 /* Used by DVDThread */
-void dvdi_finish_executing_command(dvd_interface_t* dvdi, DVD::ReplyType reply_type,
-                                   DVD::DIInterruptType interrupt_type, s64 cycles_late,
-                                   const u8* data, size_t size);
-
-/* Used by IOS HLE */
-void dvdi_set_interrupt_enabled(dvd_interface_t* dvdi, DVD::DIInterruptType interrupt,
-                                bool enabled);
-void dvdi_clear_interrupt(dvd_interface_t* dvdi, DVD::DIInterruptType interrupt);
+void dvdi_finish_executing_command(dvd_interface_t* dvdi, dvd_reply_t reply_type,
+                                   dvd_interrupt_t interrupt_type, s64 cycles_late, const u8* data,
+                                   size_t size);

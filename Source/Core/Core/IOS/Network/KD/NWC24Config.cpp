@@ -52,15 +52,15 @@ void NWC24Config::WriteConfigToPath(const char* path) const
 {
   constexpr nand_fs_modes_t public_modes{NAND_FS_READ_WRITE, NAND_FS_READ_WRITE,
                                          NAND_FS_READ_WRITE};
-  nand_fs_create_full_path(m_fs, PID_KD, PID_KD, path, 0, public_modes);
-  const auto file = FS::CreateAndOpenFile(m_fs, PID_KD, PID_KD, path, public_modes);
+  nand_fs_create_full_path(m_fs, IOS_PID_KD, IOS_PID_KD, path, 0, public_modes);
+  const auto file = FS::CreateAndOpenFile(m_fs, IOS_PID_KD, IOS_PID_KD, path, public_modes);
   if (!file || !file.Write(&m_data, 1))
     ERROR_LOG(IOS_WC24, "Failed to open or write WC24 config file at %s", path);
 }
 
 void NWC24Config::ResetConfig()
 {
-  nand_fs_delete(m_fs, PID_KD, PID_KD, CONFIG_PATH);
+  nand_fs_delete(m_fs, IOS_PID_KD, IOS_PID_KD, CONFIG_PATH);
 
   constexpr const char* urls[5] = {
       "https://amw.wc24.wii.com/cgi-bin/account.cgi", "http://rcw.wc24.wii.com/cgi-bin/check.cgi",

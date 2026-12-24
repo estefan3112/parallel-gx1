@@ -475,6 +475,8 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/ES/EsCore.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/ES/EsFormats.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/ES/EsIoctl.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/ES/EsDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/DI/DiDevice.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/SDIO/SdioDevice.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/Crypto/IosCrypto.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/DolphinDevice.c \
@@ -790,8 +792,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Speaker.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/WiimoteEmu.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteReal/WiimoteReal.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/DI/DI.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/ES/ES.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/IosDevices.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/MIOS.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/ICMPLin.cpp \

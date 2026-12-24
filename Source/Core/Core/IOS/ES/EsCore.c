@@ -15,11 +15,9 @@
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
 #include "Core/WiiNand.h"
+#include "Core/IOS/Uids.h"
 
 #define ES_PID 1
-#define ES_PID_PPCBOOT 15
-#define ES_PID_UNKNOWN 19
-#define ES_FIRST_PPC_UID 0x1000u
 
 #define ES_CERT_STORE_PATH "/sys/cert.sys"
 #define ES_TEMP_TMD_PATH "/tmp/title.tmd"
@@ -1587,11 +1585,11 @@ static int32_t es_check_stream_key(const es_core_t *es, uint32_t uid, const uint
    if (is_wfs == ((flags & ES_TITLE_FLAG_0x4) != 0))
       return ES_EINVAL;
    /* Only the PPC and the process of the WFS modules can have one, and only those for WFS titles */
-   if (uid != ES_PID_UNKNOWN && (uid < ES_FIRST_PPC_UID || is_wfs))
+   if (uid != IOS_PID_UNKNOWN && (uid < IOS_FIRST_PPC_UID || is_wfs))
       return ES_EINVAL;
    if (common_read_be64(view + offsetof(es_ticket_view_t, title_id)) != es_tmd_title_id(tmd))
       return ES_EINVAL;
-   if ((uid == ES_PID_UNKNOWN
+   if ((uid == IOS_PID_UNKNOWN
             && (~common_read_be32(permitted_mask) & 0x13) != common_read_be32(permitted_id))
          || !es->active || !es_permits_active_title(es, permitted_id, permitted_mask))
       return ES_EACCES;
@@ -1624,7 +1622,7 @@ int32_t es_set_up_stream_key(es_core_t *es, uint32_t uid, const uint8_t *view,
       ret = es_verify_with_store(es, ES_SIGNED_TICKET, &installed, true);
    if (ret == IPC_SUCCESS)
       ret = es_import_title_key(es, ticket,
-            1u << (uid >= ES_FIRST_PPC_UID ? ES_PID_PPCBOOT : uid), handle);
+            1u << (uid >= IOS_FIRST_PPC_UID ? IOS_PID_PPCBOOT : uid), handle);
    es_blob_free(&installed);
    return ret;
 }

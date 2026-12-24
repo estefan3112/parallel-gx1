@@ -556,6 +556,16 @@ system_timers_t* core_system_timers(core_system_t* system)
   return &system->GetSystemTimers();
 }
 
+dvd_interface_t* core_system_dvd_interface(core_system_t* system)
+{
+  return &system->GetDVDInterface();
+}
+
+dvd_thread_t* core_system_dvd_thread(core_system_t* system)
+{
+  return &system->GetDVDThread();
+}
+
 wii_ipc_t* core_system_wii_ipc(core_system_t* system)
 {
   return &system->GetWiiIPC();

@@ -51,6 +51,9 @@ void boot_read_m3u(const char *m3u_path, const char *folder_path, path_list_t *p
 /* Tells the settings (core_game_set) what runs, and gives the region, for the title of a disc, of
  * a WAD or of the NAND (Boot.cpp); false when a title cannot be booted */
 void boot_set_running_disc(const disc_volume_t *disc);
+/* The same for what ES starts, whose TMD that is */
+struct es_blob;
+void boot_set_running_title(const struct es_blob *tmd, disc_platform_t platform);
 bool boot_set_running_wad(const disc_volume_t *wad, disc_region_t *region);
 bool boot_set_running_nand_title(uint64_t title_id, disc_region_t *region);
 

@@ -28,7 +28,7 @@ NWC24Dl::NWC24Dl(nand_fs_t* fs) : m_fs{fs}
     // If the DL list is corrupted, delete it.
     // Dolphin should regenerate the file if it is missing, however this is after IOS is loaded
     // meaning we will not have access to it.
-    const nand_fs_result_t result = nand_fs_delete(m_fs, PID_KD, PID_KD, DL_LIST_PATH);
+    const nand_fs_result_t result = nand_fs_delete(m_fs, IOS_PID_KD, IOS_PID_KD, DL_LIST_PATH);
 
     // The file may not exist due to the fact that the Wii Menu reloads IOS twice, meaning
     // the first load may have deleted the file.
@@ -79,8 +79,8 @@ void NWC24Dl::WriteDlList() const
   ASSERT(!IsDisabled());
   constexpr nand_fs_modes_t public_modes{NAND_FS_READ_WRITE, NAND_FS_READ_WRITE,
                                          NAND_FS_READ_WRITE};
-  nand_fs_create_full_path(m_fs, PID_KD, PID_KD, DL_LIST_PATH, 0, public_modes);
-  const auto file = FS::CreateAndOpenFile(m_fs, PID_KD, PID_KD, DL_LIST_PATH, public_modes);
+  nand_fs_create_full_path(m_fs, IOS_PID_KD, IOS_PID_KD, DL_LIST_PATH, 0, public_modes);
+  const auto file = FS::CreateAndOpenFile(m_fs, IOS_PID_KD, IOS_PID_KD, DL_LIST_PATH, public_modes);
 
   if (!file || !file.Write(&m_data, 1))
     ERROR_LOG(IOS_WC24, "Failed to open or write WC24 DL list file");

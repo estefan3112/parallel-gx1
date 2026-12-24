@@ -171,13 +171,10 @@ void ios_shutdown(core_system_t *system);
 
 /* The devices of the kernel's version but for the first ones */
 void ios_kernel_add_devices(ios_kernel_t *ios);
-ios_device_t *ios_es_device_new(ios_kernel_t *ios);
 /* A device on the USB port, by its path or, for NULL, by a state that is loaded into it */
 ios_device_t *ios_oh0_device_new(ios_kernel_t *ios, const char *path);
 /* IOS for a GameCube game: the console becomes one */
 void ios_load_mios(core_system_t *system);
-/* The events of ES and the disc drive */
-void ios_register_device_events(core_timing_t *timing);
 void ios_sockets_free(struct ios_sockets *sockets);
 void ios_sockets_do_state(struct ios_sockets *sockets, struct pointer_wrap *p);
 

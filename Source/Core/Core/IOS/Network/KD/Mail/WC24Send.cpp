@@ -37,7 +37,7 @@ WC24SendList::WC24SendList(nand_fs_t* fs) : m_fs{fs}
     m_is_disabled = true;
 
     // If the Send list is corrupted, delete it.
-    const nand_fs_result_t result = nand_fs_delete(m_fs, PID_KD, PID_KD, SEND_LIST_PATH);
+    const nand_fs_result_t result = nand_fs_delete(m_fs, IOS_PID_KD, IOS_PID_KD, SEND_LIST_PATH);
     if (result != NAND_FS_SUCCESS && result != NAND_FS_NOT_FOUND)
     {
       ERROR_LOG(IOS_WC24, "Failed to delete the Send list.");
@@ -94,8 +94,9 @@ void WC24SendList::WriteSendList() const
   ASSERT(!IsDisabled());
   constexpr nand_fs_modes_t public_modes{NAND_FS_READ_WRITE, NAND_FS_READ_WRITE,
                                          NAND_FS_READ_WRITE};
-  nand_fs_create_full_path(m_fs, PID_KD, PID_KD, SEND_LIST_PATH, 0, public_modes);
-  const auto file = FS::CreateAndOpenFile(m_fs, PID_KD, PID_KD, SEND_LIST_PATH, public_modes);
+  nand_fs_create_full_path(m_fs, IOS_PID_KD, IOS_PID_KD, SEND_LIST_PATH, 0, public_modes);
+  const auto file =
+      FS::CreateAndOpenFile(m_fs, IOS_PID_KD, IOS_PID_KD, SEND_LIST_PATH, public_modes);
 
   if (!file || !file.Write(&m_data, 1))
     ERROR_LOG(IOS_WC24, "Failed to open or write WC24 Send list file");

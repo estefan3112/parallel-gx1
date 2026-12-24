@@ -1,41 +1,32 @@
-// Copyright 2018 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2018 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_IOS_UIDS_H
+#define CORE_IOS_UIDS_H
 
-#include "Common/CommonTypes.h"
-#include "Core/WiiNand.h"
+/* IOS's processes, whose user and group are their number. The PPC's users are the titles, from
+ * IOS_FIRST_PPC_UID on, with the system menu's (WII_SYSTEM_MENU_UID) the first. */
+#define IOS_PID_KERNEL 0
+#define IOS_PID_ES 1
+#define IOS_PID_FS 2
+#define IOS_PID_DI 3
+#define IOS_PID_OH0 4
+#define IOS_PID_OH1 5
+#define IOS_PID_EHCI 6
+#define IOS_PID_SDI 7
+#define IOS_PID_USBETH 8
+#define IOS_PID_NET 9
+#define IOS_PID_WD 10
+#define IOS_PID_WL 11
+#define IOS_PID_KD 12
+#define IOS_PID_NCD 13
+#define IOS_PID_STM 14
+#define IOS_PID_PPCBOOT 15
+#define IOS_PID_SSL 16
+#define IOS_PID_USB 17
+#define IOS_PID_P2P 18
+#define IOS_PID_UNKNOWN 19
 
-namespace IOS
-{
-// IOS processes have their UID and GID set to their (hardcoded) PID.
-enum IOSUid : u32
-{
-  PID_KERNEL = 0,
-  PID_ES = 1,
-  PID_FS = 2,
-  PID_DI = 3,
-  PID_OH0 = 4,
-  PID_OH1 = 5,
-  PID_EHCI = 6,
-  PID_SDI = 7,
-  PID_USBETH = 8,
-  PID_NET = 9,
-  PID_WD = 10,
-  PID_WL = 11,
-  PID_KD = 12,
-  PID_NCD = 13,
-  PID_STM = 14,
-  PID_PPCBOOT = 15,
-  PID_SSL = 16,
-  PID_USB = 17,
-  PID_P2P = 18,
-  PID_UNKNOWN = 19,
-};
+#define IOS_FIRST_PPC_UID 0x1000u
 
-constexpr u32 FIRST_PPC_UID = 0x1000;
-
-constexpr u32 SYSMENU_UID = WII_SYSTEM_MENU_UID;
-constexpr u16 SYSMENU_GID = WII_SYSTEM_MENU_GID;
-
-}  // namespace IOS
+#endif

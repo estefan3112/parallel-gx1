@@ -19,6 +19,9 @@ struct es_blob;
 /* A disc or a WAD, for C: it is a DiscIO::Volume (Volume.h) */
 typedef struct disc_volume disc_volume_t;
 
+/* A partition is its offset on the disc; this is none, for all of the disc as it is */
+#define DISC_PARTITION_NONE UINT64_C(0xfffffffffffffffe)
+
 /* The disc or the WAD at path, closed with disc_volume_close; NULL when it is not one */
 disc_volume_t *disc_volume_open_disc(const char *path);
 disc_volume_t *disc_volume_open_wad(const char *path);

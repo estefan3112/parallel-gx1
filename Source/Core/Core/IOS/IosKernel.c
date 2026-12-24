@@ -15,6 +15,8 @@
 #include "Core/Boot/Executable.h"
 #include "Core/HW/WII_IPC.h"
 #include "Core/IOS/Crypto/IosCrypto.h"
+#include "Core/IOS/DI/DiDevice.h"
+#include "Core/IOS/ES/EsDevice.h"
 #include "Core/IOS/FS/FsDevice.h"
 #include "Core/IOS/VersionInfo.h"
 #include "Core/PowerPC/PowerPCC.h"
@@ -272,6 +274,7 @@ ios_kernel_t *ios_kernel_new(core_system_t *system, uint64_t title_id)
    ios_kernel_add_device(ios, ios_fs_device_new(ios));
    es_core_init(&ios->es, ios->nand, &ios->fs, &ios->iosc);
    ios_kernel_add_device(ios, ios_es_device_new(ios));
+   ios_es_start(ios);
    ios_kernel_add_devices(ios);
    return ios;
 }
@@ -753,7 +756,8 @@ void ios_init(core_system_t *system)
    core_timing_t *const timing  = core_system_timing(system);
 
    s_event_enqueue              = ct_register_event(timing, "IPCEvent", ipc_event);
-   ios_register_device_events(timing);
+   ios_es_register_events(timing);
+   ios_di_register_events(timing);
    s_event_finish_ppc_bootstrap =
          ct_register_event(timing, "IOSFinishPPCBootstrap", finish_ppc_bootstrap);
    s_event_finish_ios_boot      = ct_register_event(timing, "IOSFinishIOSBoot", finish_ios_boot);

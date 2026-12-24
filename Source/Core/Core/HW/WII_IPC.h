@@ -15,7 +15,7 @@ RETRO_BEGIN_DECLS
 
 struct pointer_wrap;
 struct ct_event_type;
-typedef struct mmio_mapping mmio_mapping_t;
+struct mmio_mapping;
 
 /* What interrupts Starlet and, by it, the PPC */
 #define WII_INT_CAUSE_TIMER 0x1u
@@ -98,7 +98,7 @@ void wii_ipc_construct(wii_ipc_t* ipc, core_system_t* system);
 
 void wii_ipc_init(wii_ipc_t* ipc);
 void wii_ipc_do_state(wii_ipc_t* ipc, struct pointer_wrap* p);
-void wii_ipc_register_mmio(wii_ipc_t* ipc, mmio_mapping_t* mmio, u32 base);
+void wii_ipc_register_mmio(wii_ipc_t* ipc, struct mmio_mapping* mmio, u32 base);
 
 /* IOS: a request taken, acked, and replied to */
 void wii_ipc_clear_x1(wii_ipc_t* ipc);

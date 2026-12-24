@@ -10,21 +10,17 @@
 #include <boolean.h>
 #include <retro_inline.h>
 
+#include "Core/SystemC.h"
+
 #ifdef __cplusplus
 #include "Common/Assert.h"
 #include "Core/HW/GPFifo.h"
 
-namespace Core
-{
-class System;
-}
-/* The system the handlers are called for: a Core::System, opaque to C */
-typedef Core::System mmio_system_t;
-
 extern "C" {
-#else
-typedef struct mmio_system mmio_system_t;
 #endif
+
+/* The system the handlers are called for */
+typedef core_system_t mmio_system_t;
 
 /* There are three main MMIO blocks on the Wii (only one on the GameCube):
  *  - 0x0C00xxxx: GameCube MMIOs (CP, PE, VI, PI, MI, DSP, DVD, SI, EI, AI, GP)

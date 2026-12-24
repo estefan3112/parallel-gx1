@@ -21,6 +21,10 @@ typedef struct mem_buffer
    uint32_t size;
 } mem_buffer_t;
 
+struct mmio_mapping;
+/* The registers in it (MMIO.h) */
+struct mmio_mapping *mem_mmio(const memory_manager_t *mem);
+
 /* As emulated software is told */
 uint32_t mem_mem1_size_real(const memory_manager_t *mem);
 uint32_t mem_mem2_size_real(const memory_manager_t* mem);

@@ -33,17 +33,6 @@ namespace DiscIO
 class Volume;
 }  // namespace DiscIO
 
-namespace IOS::ES
-{
-class TMDReader;
-class TicketReader;
-}  // namespace IOS::ES
-
-namespace DVD
-{
-enum class ReplyType : u32;
-
-}  // namespace DVD
 
 /* A read of the disc, as the DVD thread is asked for it; a state saves it whole, so the layout
  * stays. */
@@ -57,7 +46,7 @@ typedef struct dvd_read_request
 
   /* This determines which code DVDInterface will run to reply to the emulated software. We
    * can't use callbacks, because function pointers can't be stored in savestates. */
-  DVD::ReplyType reply_type;
+  dvd_reply_t reply_type;
 
   /* IDs are used to uniquely identify a request. They must not be identical to IDs of any other
    * requests that currently exist, but it's fine to re-use IDs of requests that have existed in
@@ -130,14 +119,11 @@ void dvdt_do_state(dvd_thread_t* dvdt, struct pointer_wrap* p);
 
 /* takes disc, freeing the one it had */
 void dvdt_set_disc(dvd_thread_t* dvdt, DiscIO::Volume* disc);
-bool dvdt_has_disc(const dvd_thread_t* dvdt);
 
 bool dvdt_has_wii_hashes(const dvd_thread_t* dvdt);
 disc_platform_t dvdt_disc_type(const dvd_thread_t* dvdt);
 u64 dvdt_partition_offset_to_raw_offset(dvd_thread_t* dvdt, u64 offset,
                                         const DiscIO::Partition& partition);
-IOS::ES::TMDReader dvdt_get_tmd(dvd_thread_t* dvdt, const DiscIO::Partition& partition);
-IOS::ES::TicketReader dvdt_get_ticket(dvd_thread_t* dvdt, const DiscIO::Partition& partition);
 bool dvdt_is_inserted_disc_running(dvd_thread_t* dvdt);
 /* Returns true and calls boot_set_running_game if both of the
  * following conditions are true:
@@ -147,7 +133,7 @@ bool dvdt_update_running_game_metadata(dvd_thread_t* dvdt, const DiscIO::Partiti
                                        const u64* title_id);
 
 void dvdt_start_read(dvd_thread_t* dvdt, u64 dvd_offset, u32 length,
-                     const DiscIO::Partition& partition, DVD::ReplyType reply_type,
+                     const DiscIO::Partition& partition, dvd_reply_t reply_type,
                      s64 ticks_until_completion);
 /* Length bytes from offset of a GameCube disc into to, on the CPU thread, done when it returns:
  * lent from the image where it can be, else read by the DVD thread straight into to while the
@@ -156,4 +142,4 @@ void dvdt_start_read(dvd_thread_t* dvdt, u64 dvd_offset, u32 length,
 bool dvdt_read_now(dvd_thread_t* dvdt, u8* to, u64 dvd_offset, u32 length);
 void dvdt_start_read_to_emulated_ram(dvd_thread_t* dvdt, u32 output_address, u64 dvd_offset,
                                      u32 length, const DiscIO::Partition& partition,
-                                     DVD::ReplyType reply_type, s64 ticks_until_completion);
+                                     dvd_reply_t reply_type, s64 ticks_until_completion);

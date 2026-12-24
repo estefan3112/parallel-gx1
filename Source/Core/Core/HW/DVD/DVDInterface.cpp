@@ -33,7 +33,7 @@
 #include "Core/HW/ProcessorInterface.h"
 #include "Core/HW/StreamADPCM.h"
 #include "Core/HW/SystemTimers.h"
-#include "Core/IOS/DI/DI.h"
+#include "Core/IOS/DI/DiDevice.h"
 #include "Core/IOS/IosKernel.h"
 #include "Core/System.h"
 
@@ -84,24 +84,24 @@ static size_t dvdi_process_dtk_samples(dvd_interface_t* dvdi, s16* target_sample
                                        size_t target_block_count, const u8* audio_data,
                                        size_t audio_size);
 static u32 dvdi_advance_dtk(dvd_interface_t* dvdi, u32 maximum_blocks, u32* blocks_to_process);
-static void dvdi_dtk_streaming_callback(dvd_interface_t* dvdi, DIInterruptType interrupt_type,
+static void dvdi_dtk_streaming_callback(dvd_interface_t* dvdi, dvd_interrupt_t interrupt_type,
                                         const u8* audio_data, size_t audio_size, s64 cycles_late);
 static void dvdi_auto_change_disc_callback(Core::System& system, u64 userdata, s64 cyclesLate);
 static void dvdi_eject_disc_callback(Core::System& system, u64 userdata, s64 cyclesLate);
 static void dvdi_insert_disc_callback(Core::System& system, u64 userdata, s64 cyclesLate);
 static void dvdi_set_lid_open(dvd_interface_t* dvdi);
 static void dvdi_update_interrupts(dvd_interface_t* dvdi);
-static void dvdi_generate_di_interrupt(dvd_interface_t* dvdi, DIInterruptType dvd_interrupt);
+static void dvdi_generate_di_interrupt(dvd_interface_t* dvdi, dvd_interrupt_t dvd_interrupt);
 static bool dvdi_check_read_preconditions(dvd_interface_t* dvdi);
 static bool dvdi_execute_read_command(dvd_interface_t* dvdi, u64 dvd_offset, u32 output_address,
                                       u32 dvd_length, u32 output_length,
-                                      const DiscIO::Partition& partition, ReplyType reply_type,
-                                      DIInterruptType* interrupt_type);
+                                      const DiscIO::Partition& partition, dvd_reply_t reply_type,
+                                      dvd_interrupt_t* interrupt_type);
 static void dvdi_finish_executing_command_callback(Core::System& system, u64 userdata,
                                                    s64 cycles_late);
 static void dvdi_schedule_reads(dvd_interface_t* dvdi, u64 offset, u32 length,
                                 const DiscIO::Partition& partition, u32 output_address,
-                                ReplyType reply_type);
+                                dvd_reply_t reply_type);
 
 void dvdi_construct(dvd_interface_t* dvdi, Core::System* system)
 {
@@ -149,7 +149,8 @@ void dvdi_destroy(dvd_interface_t* dvdi)
   path_list_free(&dvdi->auto_disc_change_paths);
 }
 
-static u64 PackFinishExecutingCommandUserdata(ReplyType reply_type, DIInterruptType interrupt_type);
+static u64 PackFinishExecutingCommandUserdata(dvd_reply_t reply_type,
+                                              dvd_interrupt_t interrupt_type);
 
 void dvdi_do_state(dvd_interface_t* dvdi, pointer_wrap_t* p)
 {
@@ -277,7 +278,7 @@ static u32 dvdi_advance_dtk(dvd_interface_t* dvdi, u32 maximum_blocks, u32* bloc
   return bytes_to_process;
 }
 
-static void dvdi_dtk_streaming_callback(dvd_interface_t* dvdi, DIInterruptType interrupt_type,
+static void dvdi_dtk_streaming_callback(dvd_interface_t* dvdi, dvd_interrupt_t interrupt_type,
                                         const u8* audio_data, size_t audio_size, s64 cycles_late)
 {
   const audio_interface_t* const ai = &dvdi->system->GetAudioInterface();
@@ -297,7 +298,7 @@ static void dvdi_dtk_streaming_callback(dvd_interface_t* dvdi, DIInterruptType i
   u64 read_offset = 0;
   u32 read_length = 0;
 
-  if (interrupt_type == DIInterruptType::TCINT)
+  if (interrupt_type == DVD_INTERRUPT_TRANSFER_COMPLETE)
   {
     // Send audio to the mixer.
     s16 temp_pcm[MAX_POSSIBLE_SAMPLES * 2] = {};
@@ -333,12 +334,13 @@ static void dvdi_dtk_streaming_callback(dvd_interface_t* dvdi, DIInterruptType i
   if (read_length > 0)
   {
     dvdt_start_read(&dvdi->system->GetDVDThread(), read_offset, read_length, DiscIO::PARTITION_NONE,
-                    ReplyType::DTK, ticks_to_dtk);
+                    DVD_REPLY_DTK, ticks_to_dtk);
   }
   else
   {
     // There's nothing to read, so using DVDThread is unnecessary.
-    u64 userdata = PackFinishExecutingCommandUserdata(ReplyType::DTK, DIInterruptType::TCINT);
+    u64 userdata =
+        PackFinishExecutingCommandUserdata(DVD_REPLY_DTK, DVD_INTERRUPT_TRANSFER_COMPLETE);
     ct_schedule_event(&dvdi->system->GetCoreTiming(), ticks_to_dtk,
                       dvdi->event_finish_executing_command, userdata, CT_FROM_CPU);
   }
@@ -374,7 +376,7 @@ void dvdi_init(dvd_interface_t* dvdi)
   dvdi->event_finish_executing_command = ct_register_event(&core_timing, "FinishExecutingCommand",
                                                            dvdi_finish_executing_command_callback);
 
-  u64 userdata = PackFinishExecutingCommandUserdata(ReplyType::DTK, DIInterruptType::TCINT);
+  u64 userdata = PackFinishExecutingCommandUserdata(DVD_REPLY_DTK, DVD_INTERRUPT_TRANSFER_COMPLETE);
   ct_schedule_event(&core_timing, 0, dvdi->event_finish_executing_command, userdata, CT_FROM_CPU);
 
   if (dvdi->system->IsTriforce())
@@ -606,7 +608,7 @@ static void dvdi_set_lid_open(dvd_interface_t* dvdi)
   const u32 old_value = dvdi->DICVR.CVR;
   dvdi->DICVR.CVR = dvdi_is_disc_inside(dvdi) ? 0 : 1;
   if (dvdi->DICVR.CVR != old_value)
-    dvdi_generate_di_interrupt(dvdi, DIInterruptType::CVRINT);
+    dvdi_generate_di_interrupt(dvdi, DVD_INTERRUPT_COVER);
 }
 
 bool dvdi_update_running_game_metadata(dvd_interface_t* dvdi, const u64* title_id)
@@ -616,8 +618,8 @@ bool dvdi_update_running_game_metadata(dvd_interface_t* dvdi, const u64* title_i
   if (!dvdt_has_disc(&dvd_thread))
     return false;
 
-  return dvdt_update_running_game_metadata(&dvd_thread, IOS::HLE::DIDevice::GetCurrentPartition(),
-                                           title_id);
+  return dvdt_update_running_game_metadata(&dvd_thread,
+                                           DiscIO::Partition(ios_di_current_partition()), title_id);
 }
 
 static void dvdi_status_write(Core::System* system, uintptr_t, u32, u32 val)
@@ -666,7 +668,7 @@ static void dvdi_dma_control_write(Core::System* system, uintptr_t, u32, u32 val
   di->DICR.Hex = val & 7;
   if (di->DICR.TSTART)
   {
-    dvdi_execute_command(di, ReplyType::Interrupt);
+    dvdi_execute_command(di, DVD_REPLY_INTERRUPT);
   }
 }
 
@@ -731,20 +733,20 @@ static void dvdi_update_interrupts(dvd_interface_t* dvdi)
   ct_force_exception_check(&dvdi->system->GetCoreTiming(), 50);
 }
 
-static void dvdi_generate_di_interrupt(dvd_interface_t* dvdi, DIInterruptType dvd_interrupt)
+static void dvdi_generate_di_interrupt(dvd_interface_t* dvdi, dvd_interrupt_t dvd_interrupt)
 {
   switch (dvd_interrupt)
   {
-  case DIInterruptType::DEINT:
+  case DVD_INTERRUPT_ERROR:
     dvdi->DISR.DEINT = true;
     break;
-  case DIInterruptType::TCINT:
+  case DVD_INTERRUPT_TRANSFER_COMPLETE:
     dvdi->DISR.TCINT = true;
     break;
-  case DIInterruptType::BRKINT:
+  case DVD_INTERRUPT_BREAK:
     dvdi->DISR.BRKINT = true;
     break;
-  case DIInterruptType::CVRINT:
+  case DVD_INTERRUPT_COVER:
     dvdi->DICVR.CVRINT = true;
     break;
   }
@@ -752,39 +754,39 @@ static void dvdi_generate_di_interrupt(dvd_interface_t* dvdi, DIInterruptType dv
   dvdi_update_interrupts(dvdi);
 }
 
-void dvdi_set_interrupt_enabled(dvd_interface_t* dvdi, DIInterruptType interrupt, bool enabled)
+void dvdi_set_interrupt_enabled(dvd_interface_t* dvdi, dvd_interrupt_t interrupt, bool enabled)
 {
   switch (interrupt)
   {
-  case DIInterruptType::DEINT:
+  case DVD_INTERRUPT_ERROR:
     dvdi->DISR.DEINTMASK = enabled;
     break;
-  case DIInterruptType::TCINT:
+  case DVD_INTERRUPT_TRANSFER_COMPLETE:
     dvdi->DISR.TCINTMASK = enabled;
     break;
-  case DIInterruptType::BRKINT:
+  case DVD_INTERRUPT_BREAK:
     dvdi->DISR.BRKINTMASK = enabled;
     break;
-  case DIInterruptType::CVRINT:
+  case DVD_INTERRUPT_COVER:
     dvdi->DICVR.CVRINTMASK = enabled;
     break;
   }
 }
 
-void dvdi_clear_interrupt(dvd_interface_t* dvdi, DIInterruptType interrupt)
+void dvdi_clear_interrupt(dvd_interface_t* dvdi, dvd_interrupt_t interrupt)
 {
   switch (interrupt)
   {
-  case DIInterruptType::DEINT:
+  case DVD_INTERRUPT_ERROR:
     dvdi->DISR.DEINT = false;
     break;
-  case DIInterruptType::TCINT:
+  case DVD_INTERRUPT_TRANSFER_COMPLETE:
     dvdi->DISR.TCINT = false;
     break;
-  case DIInterruptType::BRKINT:
+  case DVD_INTERRUPT_BREAK:
     dvdi->DISR.BRKINT = false;
     break;
-  case DIInterruptType::CVRINT:
+  case DVD_INTERRUPT_COVER:
     dvdi->DICVR.CVRINT = false;
     break;
   }
@@ -830,19 +832,19 @@ static bool dvdi_check_read_preconditions(dvd_interface_t* dvdi)
 // Iff false is returned, ScheduleEvent must be used to finish executing the command
 static bool dvdi_execute_read_command(dvd_interface_t* dvdi, u64 dvd_offset, u32 output_address,
                                       u32 dvd_length, u32 output_length,
-                                      const DiscIO::Partition& partition, ReplyType reply_type,
-                                      DIInterruptType* interrupt_type)
+                                      const DiscIO::Partition& partition, dvd_reply_t reply_type,
+                                      dvd_interrupt_t* interrupt_type)
 {
   if (!dvdi_check_read_preconditions(dvdi))
   {
     // Disc read fails
-    *interrupt_type = DIInterruptType::DEINT;
+    *interrupt_type = DVD_INTERRUPT_ERROR;
     return false;
   }
   else
   {
     // Disc read succeeds
-    *interrupt_type = DIInterruptType::TCINT;
+    *interrupt_type = DVD_INTERRUPT_TRANSFER_COMPLETE;
   }
 
   if (dvd_length > output_length)
@@ -859,7 +861,7 @@ static bool dvdi_execute_read_command(dvd_interface_t* dvdi, u64 dvd_offset, u32
   if (dvd_offset + dvd_length > dvdi->disc_end_offset)
   {
     dvdi_set_drive_error(dvdi, DriveError::BlockOOB);
-    *interrupt_type = DIInterruptType::DEINT;
+    *interrupt_type = DVD_INTERRUPT_ERROR;
     return false;
   }
 
@@ -870,9 +872,9 @@ static bool dvdi_execute_read_command(dvd_interface_t* dvdi, u64 dvd_offset, u32
 // When the command has finished executing, callback_event_type
 // will be called using CoreTiming::ScheduleEvent,
 // with the userdata set to the interrupt type.
-void dvdi_execute_command(dvd_interface_t* dvdi, ReplyType reply_type)
+void dvdi_execute_command(dvd_interface_t* dvdi, dvd_reply_t reply_type)
 {
-  DIInterruptType interrupt_type = DIInterruptType::TCINT;
+  dvd_interrupt_t interrupt_type = DVD_INTERRUPT_TRANSFER_COMPLETE;
   bool command_handled_by_thread = false;
 
   if (dvdi->system->IsTriforce())
@@ -883,7 +885,7 @@ void dvdi_execute_command(dvd_interface_t* dvdi, ReplyType reply_type)
       dvdi->DICR.TSTART = 0;
       dvdi->DIMAR += dvdi->DILENGTH;
       dvdi->DILENGTH = 0;
-      dvdi_generate_di_interrupt(dvdi, DIInterruptType::TCINT);
+      dvdi_generate_di_interrupt(dvdi, DVD_INTERRUPT_TRANSFER_COMPLETE);
       dvdi->error_code = DriveError::None;
       return;
     }
@@ -913,7 +915,7 @@ void dvdi_execute_command(dvd_interface_t* dvdi, ReplyType reply_type)
   case DICommand::Unknown55:
     INFO_LOG(DVDINTERFACE, "SetExtension");
     dvdi_set_drive_error(dvdi, DriveError::InvalidCommand);
-    interrupt_type = DIInterruptType::DEINT;
+    interrupt_type = DVD_INTERRUPT_ERROR;
     break;
 
   // Wii-exclusive
@@ -922,7 +924,7 @@ void dvdi_execute_command(dvd_interface_t* dvdi, ReplyType reply_type)
     // Does not work on retail discs/drives
     // Retail games send this command to see if they are running on real retail hw
     dvdi_set_drive_error(dvdi, DriveError::InvalidCommand);
-    interrupt_type = DIInterruptType::DEINT;
+    interrupt_type = DVD_INTERRUPT_ERROR;
     break;
 
   // DMA Read from Disc. Only used through direct access on GC; direct use is prohibited by
@@ -998,31 +1000,31 @@ void dvdi_execute_command(dvd_interface_t* dvdi, ReplyType reply_type)
       break;
     }
     dvdi_set_drive_error(dvdi, DriveError::InvalidCommand);
-    interrupt_type = DIInterruptType::DEINT;
+    interrupt_type = DVD_INTERRUPT_ERROR;
     break;
   // Wii-exclusive
   case DICommand::ReadDVD:
     ERROR_LOG(DVDINTERFACE, "DVDLowReadDvd");
     dvdi_set_drive_error(dvdi, DriveError::InvalidCommand);
-    interrupt_type = DIInterruptType::DEINT;
+    interrupt_type = DVD_INTERRUPT_ERROR;
     break;
   // Wii-exclusive
   case DICommand::ReadDVDConfig:
     ERROR_LOG(DVDINTERFACE, "DVDLowReadDvdConfig");
     dvdi_set_drive_error(dvdi, DriveError::InvalidCommand);
-    interrupt_type = DIInterruptType::DEINT;
+    interrupt_type = DVD_INTERRUPT_ERROR;
     break;
   // Wii-exclusive
   case DICommand::StopLaser:
     ERROR_LOG(DVDINTERFACE, "DVDLowStopLaser");
     dvdi_set_drive_error(dvdi, DriveError::InvalidCommand);
-    interrupt_type = DIInterruptType::DEINT;
+    interrupt_type = DVD_INTERRUPT_ERROR;
     break;
   // Wii-exclusive
   case DICommand::Offset:
     ERROR_LOG(DVDINTERFACE, "DVDLowOffset");
     dvdi_set_drive_error(dvdi, DriveError::InvalidCommand);
-    interrupt_type = DIInterruptType::DEINT;
+    interrupt_type = DVD_INTERRUPT_ERROR;
     break;
   // Wii-exclusive
   case DICommand::ReadBCA:
@@ -1043,25 +1045,25 @@ void dvdi_execute_command(dvd_interface_t* dvdi, ReplyType reply_type)
   case DICommand::RequestDiscStatus:
     ERROR_LOG(DVDINTERFACE, "DVDLowRequestDiscStatus");
     dvdi_set_drive_error(dvdi, DriveError::InvalidCommand);
-    interrupt_type = DIInterruptType::DEINT;
+    interrupt_type = DVD_INTERRUPT_ERROR;
     break;
   // Wii-exclusive
   case DICommand::RequestRetryNumber:
     ERROR_LOG(DVDINTERFACE, "DVDLowRequestRetryNumber");
     dvdi_set_drive_error(dvdi, DriveError::InvalidCommand);
-    interrupt_type = DIInterruptType::DEINT;
+    interrupt_type = DVD_INTERRUPT_ERROR;
     break;
   // Wii-exclusive
   case DICommand::SetMaximumRotation:
     ERROR_LOG(DVDINTERFACE, "DVDLowSetMaximumRotation");
     dvdi_set_drive_error(dvdi, DriveError::InvalidCommand);
-    interrupt_type = DIInterruptType::DEINT;
+    interrupt_type = DVD_INTERRUPT_ERROR;
     break;
   // Wii-exclusive
   case DICommand::SerMeasControl:
     ERROR_LOG(DVDINTERFACE, "DVDLowSerMeasControl");
     dvdi_set_drive_error(dvdi, DriveError::InvalidCommand);
-    interrupt_type = DIInterruptType::DEINT;
+    interrupt_type = DVD_INTERRUPT_ERROR;
     break;
 
   // Used by both GC and Wii
@@ -1089,7 +1091,7 @@ void dvdi_execute_command(dvd_interface_t* dvdi, ReplyType reply_type)
     if (!dvdi_check_read_preconditions(dvdi))
     {
       ERROR_LOG(DVDINTERFACE, "Cannot play audio (command %08x)", dvdi->DICMDBUF[0]);
-      interrupt_type = DIInterruptType::DEINT;
+      interrupt_type = DVD_INTERRUPT_ERROR;
       break;
     }
     if (!dvdi->enable_dtk)
@@ -1098,7 +1100,7 @@ void dvdi_execute_command(dvd_interface_t* dvdi, ReplyType reply_type)
                 "Attempted to change playing audio while audio is disabled!  (%08x %08x %08x)",
                 dvdi->DICMDBUF[0], dvdi->DICMDBUF[1], dvdi->DICMDBUF[2]);
       dvdi_set_drive_error(dvdi, DriveError::NoAudioBuf);
-      interrupt_type = DIInterruptType::DEINT;
+      interrupt_type = DVD_INTERRUPT_ERROR;
       break;
     }
 
@@ -1142,7 +1144,7 @@ void dvdi_execute_command(dvd_interface_t* dvdi, ReplyType reply_type)
       ERROR_LOG(DVDINTERFACE, "Invalid audio command!  (%08x %08x %08x)", dvdi->DICMDBUF[0],
                 dvdi->DICMDBUF[1], dvdi->DICMDBUF[2]);
       dvdi_set_drive_error(dvdi, DriveError::InvalidAudioCommand);
-      interrupt_type = DIInterruptType::DEINT;
+      interrupt_type = DVD_INTERRUPT_ERROR;
       break;
     }
   }
@@ -1154,7 +1156,7 @@ void dvdi_execute_command(dvd_interface_t* dvdi, ReplyType reply_type)
     if (!dvdi_check_read_preconditions(dvdi))
     {
       ERROR_LOG(DVDINTERFACE, "Attempted to request audio status in an invalid state!");
-      interrupt_type = DIInterruptType::DEINT;
+      interrupt_type = DVD_INTERRUPT_ERROR;
       break;
     }
 
@@ -1162,7 +1164,7 @@ void dvdi_execute_command(dvd_interface_t* dvdi, ReplyType reply_type)
     {
       ERROR_LOG(DVDINTERFACE, "Attempted to request audio status while audio is disabled!");
       dvdi_set_drive_error(dvdi, DriveError::NoAudioBuf);
-      interrupt_type = DIInterruptType::DEINT;
+      interrupt_type = DVD_INTERRUPT_ERROR;
       break;
     }
 
@@ -1196,7 +1198,7 @@ void dvdi_execute_command(dvd_interface_t* dvdi, ReplyType reply_type)
       ERROR_LOG(DVDINTERFACE, "Invalid audio status command!  (%08x %08x %08x)", dvdi->DICMDBUF[0],
                 dvdi->DICMDBUF[1], dvdi->DICMDBUF[2]);
       dvdi_set_drive_error(dvdi, DriveError::InvalidAudioCommand);
-      interrupt_type = DIInterruptType::DEINT;
+      interrupt_type = DVD_INTERRUPT_ERROR;
       break;
     }
   }
@@ -1246,7 +1248,7 @@ void dvdi_execute_command(dvd_interface_t* dvdi, ReplyType reply_type)
     if (!dvdi_check_read_preconditions(dvdi))
     {
       ERROR_LOG(DVDINTERFACE, "Attempted to change DTK configuration in an invalid state!");
-      interrupt_type = DIInterruptType::DEINT;
+      interrupt_type = DVD_INTERRUPT_ERROR;
       break;
     }
 
@@ -1254,7 +1256,7 @@ void dvdi_execute_command(dvd_interface_t* dvdi, ReplyType reply_type)
     {
       ERROR_LOG(DVDINTERFACE, "Attempted to change DTK configuration after a read has been made!");
       dvdi_set_drive_error(dvdi, DriveError::InvalidPeriod);
-      interrupt_type = DIInterruptType::DEINT;
+      interrupt_type = DVD_INTERRUPT_ERROR;
       break;
     }
 
@@ -1267,7 +1269,7 @@ void dvdi_execute_command(dvd_interface_t* dvdi, ReplyType reply_type)
   case DICommand::UnknownEE:
     INFO_LOG(DVDINTERFACE, "SetStatus");
     dvdi_set_drive_error(dvdi, DriveError::InvalidCommand);
-    interrupt_type = DIInterruptType::DEINT;
+    interrupt_type = DVD_INTERRUPT_ERROR;
     break;
 
   // Debug commands; see yagcd. We don't really care
@@ -1277,7 +1279,7 @@ void dvdi_execute_command(dvd_interface_t* dvdi, ReplyType reply_type)
   case DICommand::Debug:
     ERROR_LOG(DVDINTERFACE, "Unsupported DVD Drive debug command %#010x", dvdi->DICMDBUF[0]);
     dvdi_set_drive_error(dvdi, DriveError::InvalidCommand);
-    interrupt_type = DIInterruptType::DEINT;
+    interrupt_type = DVD_INTERRUPT_ERROR;
     break;
 
   // Unlock Commands. 1: "MATSHITA" 2: "DVD-GAME"
@@ -1307,7 +1309,7 @@ void dvdi_execute_command(dvd_interface_t* dvdi, ReplyType reply_type)
               dvdi->DIMAR, dvdi->DILENGTH);
     PanicAlert("Unknown DVD command %08x - fatal error", dvdi->DICMDBUF[0]);
     dvdi_set_drive_error(dvdi, DriveError::InvalidCommand);
-    interrupt_type = DIInterruptType::DEINT;
+    interrupt_type = DVD_INTERRUPT_ERROR;
     break;
   }
 
@@ -1323,17 +1325,16 @@ void dvdi_execute_command(dvd_interface_t* dvdi, ReplyType reply_type)
 }
 
 void dvdi_perform_decrypting_read(dvd_interface_t* dvdi, u32 position, u32 length,
-                                  u32 output_address, const DiscIO::Partition& partition,
-                                  ReplyType reply_type)
+                                  u32 output_address, u64 partition, dvd_reply_t reply_type)
 {
-  DIInterruptType interrupt_type = DIInterruptType::TCINT;
+  dvd_interrupt_t interrupt_type = DVD_INTERRUPT_TRANSFER_COMPLETE;
 
   if (dvdi->drive_state == DriveState::ReadyNoReadsMade)
     dvdi_set_drive_state(dvdi, DriveState::Ready);
 
   const bool command_handled_by_thread =
       dvdi_execute_read_command(dvdi, static_cast<u64>(position) << 2, output_address, length,
-                                length, partition, reply_type, &interrupt_type);
+                                length, DiscIO::Partition(partition), reply_type, &interrupt_type);
 
   if (!command_handled_by_thread)
   {
@@ -1346,7 +1347,7 @@ void dvdi_perform_decrypting_read(dvd_interface_t* dvdi, u32 position, u32 lengt
   }
 }
 
-void dvdi_force_out_of_bounds_read(dvd_interface_t* dvdi, ReplyType reply_type)
+void dvdi_force_out_of_bounds_read(dvd_interface_t* dvdi, dvd_reply_t reply_type)
 {
   INFO_LOG(DVDINTERFACE, "Forcing an out-of-bounds disc read.");
 
@@ -1356,7 +1357,7 @@ void dvdi_force_out_of_bounds_read(dvd_interface_t* dvdi, ReplyType reply_type)
   dvdi_set_drive_error(dvdi, DriveError::BlockOOB);
 
   // TODO: Needs testing to determine if MINIMUM_COMMAND_LATENCY_US is accurate for this
-  const DIInterruptType interrupt_type = DIInterruptType::DEINT;
+  const dvd_interrupt_t interrupt_type = DVD_INTERRUPT_ERROR;
   ct_schedule_event(&dvdi->system->GetCoreTiming(),
                     MINIMUM_COMMAND_LATENCY_US *
                         (st_ticks_per_second(&dvdi->system->GetSystemTimers()) / 1000000),
@@ -1374,7 +1375,8 @@ void dvdi_audio_buffer_config(dvd_interface_t* dvdi, bool enable_dtk, u8 dtk_buf
     INFO_LOG(DVDINTERFACE, "DTK disabled");
 }
 
-static u64 PackFinishExecutingCommandUserdata(ReplyType reply_type, DIInterruptType interrupt_type)
+static u64 PackFinishExecutingCommandUserdata(dvd_reply_t reply_type,
+                                              dvd_interrupt_t interrupt_type)
 {
   return (static_cast<u64>(reply_type) << 32) + static_cast<u32>(interrupt_type);
 }
@@ -1382,8 +1384,8 @@ static u64 PackFinishExecutingCommandUserdata(ReplyType reply_type, DIInterruptT
 static void dvdi_finish_executing_command_callback(Core::System& system, u64 userdata,
                                                    s64 cycles_late)
 {
-  ReplyType reply_type = static_cast<ReplyType>(userdata >> 32);
-  DIInterruptType interrupt_type = static_cast<DIInterruptType>(userdata & 0xFFFFFFFF);
+  dvd_reply_t reply_type = static_cast<dvd_reply_t>(userdata >> 32);
+  dvd_interrupt_t interrupt_type = static_cast<dvd_interrupt_t>(userdata & 0xFFFFFFFF);
   dvdi_finish_executing_command(&system.GetDVDInterface(), reply_type, interrupt_type, cycles_late,
                                 NULL, 0);
 }
@@ -1398,20 +1400,20 @@ void dvdi_set_drive_error(dvd_interface_t* dvdi, DriveError error)
   dvdi->error_code = error;
 }
 
-void dvdi_finish_executing_command(dvd_interface_t* dvdi, ReplyType reply_type,
-                                   DIInterruptType interrupt_type, s64 cycles_late, const u8* data,
+void dvdi_finish_executing_command(dvd_interface_t* dvdi, dvd_reply_t reply_type,
+                                   dvd_interrupt_t interrupt_type, s64 cycles_late, const u8* data,
                                    size_t size)
 {
   // The data parameter contains the requested data iff this was called from DVDThread, and is
-  // empty otherwise. DVDThread is the only source of ReplyType::NoReply and ReplyType::DTK.
+  // empty otherwise. DVDThread is the only source of DVD_REPLY_NONE and DVD_REPLY_DTK.
 
   u32 transfer_size = 0;
-  if (reply_type == ReplyType::NoReply)
+  if (reply_type == DVD_REPLY_NONE)
     transfer_size = static_cast<u32>(size);
-  else if (reply_type == ReplyType::Interrupt || reply_type == ReplyType::IOS)
+  else if (reply_type == DVD_REPLY_INTERRUPT || reply_type == DVD_REPLY_IOS)
     transfer_size = dvdi->DILENGTH;
 
-  if (interrupt_type == DIInterruptType::TCINT)
+  if (interrupt_type == DVD_INTERRUPT_TRANSFER_COMPLETE)
   {
     dvdi->DIMAR += transfer_size;
     dvdi->DILENGTH -= transfer_size;
@@ -1419,14 +1421,14 @@ void dvdi_finish_executing_command(dvd_interface_t* dvdi, ReplyType reply_type,
 
   switch (reply_type)
   {
-  case ReplyType::NoReply:
+  case DVD_REPLY_NONE:
   /* never here: dvdt_read_now takes its own result */
-  case ReplyType::Direct:
+  case DVD_REPLY_DIRECT:
   {
     break;
   }
 
-  case ReplyType::Interrupt:
+  case DVD_REPLY_INTERRUPT:
   {
     if (dvdi->DICR.TSTART)
     {
@@ -1436,13 +1438,13 @@ void dvdi_finish_executing_command(dvd_interface_t* dvdi, ReplyType reply_type,
     break;
   }
 
-  case ReplyType::IOS:
+  case DVD_REPLY_IOS:
   {
-    IOS::HLE::DIDevice::InterruptFromDVDInterface(interrupt_type);
+    ios_di_finish_command(interrupt_type);
     break;
   }
 
-  case ReplyType::DTK:
+  case DVD_REPLY_DTK:
   {
     dvdi_dtk_streaming_callback(dvdi, interrupt_type, data, size, cycles_late);
     break;
@@ -1454,7 +1456,7 @@ void dvdi_finish_executing_command(dvd_interface_t* dvdi, ReplyType reply_type,
 // and how much is required to be read from disc.
 static void dvdi_schedule_reads(dvd_interface_t* dvdi, u64 offset, u32 length,
                                 const DiscIO::Partition& partition, u32 output_address,
-                                ReplyType reply_type)
+                                dvd_reply_t reply_type)
 {
   // The drive continues to read 1 MiB beyond the last read position when idle.
   // If a future read falls within this window, part of the read may be returned
@@ -1614,7 +1616,7 @@ static void dvdi_schedule_reads(dvd_interface_t* dvdi, u64 offset, u32 length,
     }
 
     // Schedule this read to complete at the appropriate time
-    const ReplyType chunk_reply_type = chunk_length == length ? reply_type : ReplyType::NoReply;
+    const dvd_reply_t chunk_reply_type = chunk_length == length ? reply_type : DVD_REPLY_NONE;
     dvdt_start_read_to_emulated_ram(&dvd_thread, output_address, offset, chunk_length, partition,
                                     chunk_reply_type, ticks_until_completion);
 

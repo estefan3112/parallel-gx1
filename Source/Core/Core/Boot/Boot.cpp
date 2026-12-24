@@ -27,7 +27,7 @@
 #include "Core/HW/EXI/EXI_DeviceIPL.h"
 #include "Core/HW/Memmap.h"
 #include "Core/HW/VideoInterface.h"
-#include "Core/IOS/ES/ES.h"
+#include "Core/IOS/ES/EsDevice.h"
 #include "Core/IOS/IosKernel.h"
 #include "Core/PowerPC/PPCSymbolDB.h"
 #include "Core/PowerPC/PowerPC.h"
@@ -213,9 +213,9 @@ void boot_set_running_game(const DiscIO::Volume& volume, const DiscIO::Partition
                 volume.GetSimulatedMemorySize());
 }
 
-void boot_set_running_title(const es_blob_t& tmd, disc_platform_t platform)
+void boot_set_running_title(const es_blob_t* tmd, disc_platform_t platform)
 {
-  const u64 title_id = es_tmd_title_id(&tmd);
+  const u64 title_id = es_tmd_title_id(tmd);
   char game_id[ES_GAME_ID_SIZE];
   char gametdb_id[ES_GAME_ID_SIZE];
 
@@ -228,9 +228,9 @@ void boot_set_running_title(const es_blob_t& tmd, disc_platform_t platform)
     return;
 
   // If not launching a disc game, just read everything from the TMD.
-  es_tmd_game_id(&tmd, game_id);
-  es_tmd_gametdb_id(&tmd, gametdb_id);
-  core_game_set(game_id, gametdb_id, title_id, es_tmd_title_version(&tmd), 0);
+  es_tmd_game_id(tmd, game_id);
+  es_tmd_gametdb_id(tmd, gametdb_id);
+  core_game_set(game_id, gametdb_id, title_id, es_tmd_title_version(tmd), 0);
 }
 
 void boot_set_running_disc(const disc_volume_t* disc)
@@ -243,7 +243,7 @@ static void SetRunningTitle(const IOS::ES::TMDReader& tmd, disc_region_t* region
 {
   *region = tmd.GetRegion();
   Core::System::GetInstance().SetIsWii(true);
-  boot_set_running_title(tmd, DISC_PLATFORM_WII_WAD);
+  boot_set_running_title(&static_cast<const es_blob_t&>(tmd), DISC_PLATFORM_WII_WAD);
 }
 
 bool boot_set_running_wad(const disc_volume_t* wad, disc_region_t* region)

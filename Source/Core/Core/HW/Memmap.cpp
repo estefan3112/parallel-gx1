@@ -814,6 +814,11 @@ u32 mem_mem1_size_real(const memory_manager_t* mem)
   return mem->ram_size_real;
 }
 
+mmio_mapping_t* mem_mmio(const memory_manager_t* mem)
+{
+  return mem->mmio_mapping;
+}
+
 u32 mem_mem2_size_real(const memory_manager_t* mem)
 {
   return mem->exram_size_real;

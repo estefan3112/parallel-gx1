@@ -7,10 +7,9 @@
 
 #include "Common/CommonTypes.h"
 #include "Core/Config/MainSettings.h"
-#include "Core/IOS/DI/DI.h"
+#include "Core/IOS/DI/DiDevice.h"
 #include "Core/IOS/Device.h"
 #include "Core/IOS/DolphinDevice.h"
-#include "Core/IOS/ES/ES.h"
 #include "Core/IOS/Network/IP/Top.h"
 #include "Core/IOS/Network/KD/NetKDRequest.h"
 #include "Core/IOS/Network/KD/NetKDTime.h"
@@ -54,7 +53,7 @@ void ios_kernel_add_devices(ios_kernel_t* ios)
   // Other core modules
   ios_kernel_add_device(ios, ios_stm_immediate_device_new(ios));
   ios_kernel_add_device(ios, ios_stm_eventhook_device_new(ios));
-  Add<DIDevice>(ios, "/dev/di");
+  ios_kernel_add_device(ios, ios_di_device_new(ios));
   ios_kernel_add_device(ios, ios_sdio_device_new(ios));
   ios_kernel_add_device(ios, ios_stub_device_new(ios, "/dev/sdio/slot1"));
 
@@ -101,11 +100,4 @@ void ios_kernel_add_devices(ios_kernel_t* ios)
     Add<WFSSRVDevice>(ios, "/dev/usb/wfssrv");
     Add<WFSIDevice>(ios, "/dev/wfsi");
   }
-}
-
-void ios_register_device_events(core_timing_t* timing)
-{
-  ESDevice::InitializeEmulationState(*timing);
-  DIDevice::s_finish_executing_di_command =
-      ct_register_event(timing, "FinishDICommand", DIDevice::FinishDICommandCallback);
 }

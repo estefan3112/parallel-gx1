@@ -32,15 +32,16 @@ void WiiNetConfig::WriteConfig(nand_fs_t* fs) const
 {
   constexpr nand_fs_modes_t public_modes{NAND_FS_READ_WRITE, NAND_FS_READ_WRITE,
                                          NAND_FS_READ_WRITE};
-  nand_fs_create_full_path(fs, PID_NCD, PID_NCD, CONFIG_PATH.c_str(), 0, public_modes);
-  const auto file = FS::CreateAndOpenFile(fs, PID_NCD, PID_NCD, CONFIG_PATH.c_str(), public_modes);
+  nand_fs_create_full_path(fs, IOS_PID_NCD, IOS_PID_NCD, CONFIG_PATH.c_str(), 0, public_modes);
+  const auto file =
+      FS::CreateAndOpenFile(fs, IOS_PID_NCD, IOS_PID_NCD, CONFIG_PATH.c_str(), public_modes);
   if (!file || !file.Write(&m_data, 1))
     ERROR_LOG(IOS_NET, "Failed to write config");
 }
 
 void WiiNetConfig::ResetConfig(nand_fs_t* fs)
 {
-  nand_fs_delete(fs, PID_NCD, PID_NCD, CONFIG_PATH.c_str());
+  nand_fs_delete(fs, IOS_PID_NCD, IOS_PID_NCD, CONFIG_PATH.c_str());
 
   memset(&m_data, 0, sizeof(m_data));
   m_data.connType = ConfigData::IF_WIRED;

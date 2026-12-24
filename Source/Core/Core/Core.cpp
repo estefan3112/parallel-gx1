@@ -826,3 +826,8 @@ void core_on_title_directly_booted(core_system_t* system)
 {
   Core::OnTitleDirectlyBooted(*system);
 }
+
+void core_on_es_title_changed(core_system_t* system)
+{
+  Core::OnESTitleChanged(*system);
+}

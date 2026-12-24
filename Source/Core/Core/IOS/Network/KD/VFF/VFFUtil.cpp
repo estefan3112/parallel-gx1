@@ -369,7 +369,7 @@ ErrorCode WriteToVFF(const char* path, const char* filename, nand_fs_t* fs, cons
 
         // A VFF that could not be written is deleted.
         if (result != WC24_OK)
-          nand_fs_delete(state.fs, PID_KD, PID_KD, state.path);
+          nand_fs_delete(state.fs, IOS_PID_KD, IOS_PID_KD, state.path);
         state.return_value = result;
       },
       &vff_state);
