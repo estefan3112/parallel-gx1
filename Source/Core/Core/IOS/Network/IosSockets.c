@@ -835,6 +835,9 @@ ios_reply_t ios_sockets_poll(ios_sockets_t *sockets, const ios_ioctl_request_t *
       return ios_reply(-SO_ENOMEM);
    }
 
+   /* Only what passes from here on counts */
+   if (sockets->num_polls == 0)
+      sockets->last_time = core_clock_now();
    command          = &sockets->polls[sockets->num_polls++];
    command->request = request->base.address;
    command->buffer  = request->buffer_out;
@@ -932,7 +935,8 @@ static void update_polls(ios_sockets_t *sockets)
       return;
    now                = core_clock_now();
    passed             = DT_TO_MS(now - sockets->last_time);
-   sockets->last_time = now;
+   /* What is less than one stays for the next time */
+   sockets->last_time += DT_FROM_MS(passed);
 
    for (i = 0; i < sockets->num_polls; i++)
    {
