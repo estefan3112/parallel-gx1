@@ -77,11 +77,12 @@ public:
 
   // Populates backend/video config.
   // These are public so that the backend info can be populated without creating a context.
-  static void PopulateBackendInfo(BackendInfo* backend_info);
-  static void PopulateBackendInfoAdapters(BackendInfo* backend_info, const GPUList& gpu_list);
-  static void PopulateBackendInfoFeatures(BackendInfo* backend_info, VkPhysicalDevice gpu,
+  static void PopulateBackendInfo(backend_info_t* backend_info);
+  static void PopulateBackendInfoAdapters(backend_info_t* backend_info, const GPUList& gpu_list);
+  static void PopulateBackendInfoFeatures(backend_info_t* backend_info, VkPhysicalDevice gpu,
                                           const PhysicalDeviceInfo& info);
-  static void PopulateBackendInfoMultisampleModes(BackendInfo* backend_info, VkPhysicalDevice gpu,
+  static void PopulateBackendInfoMultisampleModes(backend_info_t* backend_info,
+                                                  VkPhysicalDevice gpu,
                                                   const PhysicalDeviceInfo& info);
 
   // Creates a Vulkan device context.

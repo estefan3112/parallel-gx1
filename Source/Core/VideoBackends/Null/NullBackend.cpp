@@ -24,7 +24,7 @@ namespace Null
 {
 void VideoBackend::InitBackendInfo()
 {
-  g_backend_info.api_type = APIType::Nothing;
+  g_backend_info.api_type = API_TYPE_NOTHING;
   g_backend_info.MaxTextureSize = 16384;
   g_backend_info.bSupportsExclusiveFullscreen = true;
   g_backend_info.bSupportsDualSourceBlend = true;
@@ -61,7 +61,7 @@ void VideoBackend::InitBackendInfo()
   g_backend_info.bSupportsDynamicVertexLoader = false;
 
   // aamodes: We only support 1 sample, so no MSAA
-  g_backend_info.Adapters.clear();
+  g_backend_info.num_adapters = 0;
   g_backend_info.AAModes = {1};
 }
 

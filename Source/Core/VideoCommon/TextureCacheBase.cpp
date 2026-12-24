@@ -567,7 +567,7 @@ void TextureCacheBase::Invalidate()
     DropPooledTexture(m_texture_pool_count - 1);
 }
 
-void TextureCacheBase::OnConfigChanged(const VideoConfig& config)
+void TextureCacheBase::OnConfigChanged(const video_config_t& config)
 {
   if (config.bHiresTextures != m_backup_config.hires_textures ||
       config.bCacheHiresTextures != m_backup_config.cache_hires_textures)
@@ -664,7 +664,7 @@ bool TCacheEntry::OverlapsMemoryRange(u32 range_address, u32 range_size) const
   return true;
 }
 
-void TextureCacheBase::SetBackupConfig(const VideoConfig& config)
+void TextureCacheBase::SetBackupConfig(const video_config_t& config)
 {
   m_backup_config.color_samples = config.iSafeTextureCache_ColorSamples;
   m_backup_config.texfmt_overlay = config.bTexFmtOverlayEnable;
@@ -2175,7 +2175,7 @@ RcTcacheEntry TextureCacheBase::CreateTextureEntry(
     // there's no conversion between formats. In the future this could be extended with a separate
     // shader, however.
     const bool decode_on_gpu =
-        g_ActiveConfig.UseGPUTextureDecoding() &&
+        video_config_gpu_texture_decoding(&g_ActiveConfig) &&
         !(texture_info.IsFromTmem() && texture_info.GetTextureFormat() == TextureFormat::RGBA8);
 
     ArbitraryMipmapDetector arbitrary_mip_detector;
@@ -2442,7 +2442,7 @@ RcTcacheEntry TextureCacheBase::GetXFBTexture(u32 address, u32 width, u32 height
   entry->is_custom_tex = false;
   entry->may_have_overlapping_textures = false;
   entry->frameCount = FRAMECOUNT_INVALID;
-  if (!g_ActiveConfig.UseGPUTextureDecoding() ||
+  if (!video_config_gpu_texture_decoding(&g_ActiveConfig) ||
       !DecodeTextureOnGPU(entry, 0, src_data, total_size, entry->format.texfmt, width, height,
                           width, height, stride, s_tex_mem, entry->format.tlutfmt))
   {

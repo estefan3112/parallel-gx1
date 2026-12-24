@@ -206,7 +206,7 @@ void SetScissorAndViewport(FramebufferManager* frame_buffer_manager, ScissorPos 
   float raw_y = (viewport.yOrig - native_rc.y_off) + viewport.ht;
   float raw_width = 2.0f * viewport.wd;
   float raw_height = -2.0f * viewport.ht;
-  if (g_ActiveConfig.UseVertexRounding())
+  if (video_config_vertex_rounding(&g_ActiveConfig))
   {
     // Round the viewport to match full 1x IR pixels as well.
     // This eliminates a line in the archery mode in Wii Sports Resort at 3x IR and higher.

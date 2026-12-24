@@ -7,7 +7,7 @@
 #include "VideoCommon/LightingShaderGen.h"
 #include "VideoCommon/ShaderGenCommon.h"
 
-enum class APIType;
+#include "VideoCommon/VideoConfigC.h"
 enum class AlphaTestOp : u32;
 enum class AlphaTestResult;
 enum class CompareMode : u32;
@@ -158,7 +158,7 @@ struct pixel_shader_uid_data
 
 using PixelShaderUid = ShaderUid<pixel_shader_uid_data>;
 
-void ClearUnusedPixelShaderUidBits(APIType api_type, const ShaderHostConfig& host_config,
+void ClearUnusedPixelShaderUidBits(api_type_t api_type, const ShaderHostConfig& host_config,
                                    PixelShaderUid* uid);
 
 /* ---- built by calls ---- */
@@ -243,7 +243,7 @@ struct PixelShaderBuildArgs
 {
   const ShaderHostConfig* host_config;
   const pixel_shader_uid_data* uid_data;
-  APIType api_type;
+  api_type_t api_type;
 };
 /* The stage built by calls: for AbstractGfx::CreateShaderFromBuild. */
 bool BuildPixelShader(struct shader_build* sb, const void* arg);

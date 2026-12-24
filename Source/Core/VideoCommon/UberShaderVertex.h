@@ -25,7 +25,7 @@ struct VertexShaderBuildArgs
 {
   const ShaderHostConfig* host_config;
   const vertex_ubershader_uid_data* uid_data;
-  APIType api_type;
+  api_type_t api_type;
 };
 /* The stage built by calls: for AbstractGfx::CreateShaderFromBuild. */
 bool BuildVertexShader(struct shader_build* sb, const void* arg);

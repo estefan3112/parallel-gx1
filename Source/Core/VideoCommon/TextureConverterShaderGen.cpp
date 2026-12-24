@@ -338,7 +338,7 @@ bool BuildVertexShader(struct shader_build* sb, const void* /* arg */)
                               sb_swz(sb, copy_tex0(sb, v, in_block), "xy"))),
                 sb_f(sb, 0.0)));
   // NDC space is flipped in Vulkan
-  if (g_backend_info.api_type == APIType::Vulkan)
+  if (g_backend_info.api_type == API_TYPE_VULKAN)
     sb_set(sb, sb_swz(sb, sb_bi(sb, "gl_Position"), "y"),
            sb_un(sb, RSLC_B_NEG, sb_swz(sb, sb_bi(sb, "gl_Position"), "y")));
   return rslc_b_func_end(sb->b);

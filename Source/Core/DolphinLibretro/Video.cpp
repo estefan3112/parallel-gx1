@@ -419,7 +419,7 @@ static void ContextResetD3D11(retro_hw_render_interface_d3d11* d3d, int efbScale
   }
 
   d3d11->FillD3DBackendInfo();
-  g_Config.VerifyValidity();
+  video_config_verify_validity(&g_Config);
   UpdateActiveConfig();
 
   DX11Output* const output = new DX11Output(
@@ -545,7 +545,7 @@ void ContextReset(void)
     }
 
     static_cast<DX12::VideoBackend*>(g_video_backend)->FillD3D12BackendInfo();
-    g_Config.VerifyValidity();
+    video_config_verify_validity(&g_Config);
 
     Microsoft::WRL::ComPtr<ID3D12Device1> device1;
     if (FAILED(dx12_device()->QueryInterface(IID_PPV_ARGS(&device1))))

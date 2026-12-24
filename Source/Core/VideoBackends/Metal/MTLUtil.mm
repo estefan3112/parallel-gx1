@@ -40,9 +40,9 @@ std::vector<MRCOwned<id<MTLDevice>>> Metal::Util::GetAdapterList()
   return list;
 }
 
-void Metal::Util::PopulateBackendInfo(BackendInfo* backend_info)
+void Metal::Util::PopulateBackendInfo(backend_info_t* backend_info)
 {
-  backend_info->api_type = APIType::Metal;
+  backend_info->api_type = API_TYPE_METAL;
   backend_info->bUsesLowerLeftOrigin = false;
   backend_info->bSupportsExclusiveFullscreen = false;
   backend_info->bSupportsDualSourceBlend = true;
@@ -85,14 +85,10 @@ void Metal::Util::PopulateBackendInfo(BackendInfo* backend_info)
       1.0 < [[NSScreen deepestScreen] maximumPotentialExtendedDynamicRangeColorComponentValue];
 }
 
-void Metal::Util::PopulateBackendInfoAdapters(BackendInfo* backend_info,
+void Metal::Util::PopulateBackendInfoAdapters(backend_info_t* backend_info,
                                               const std::vector<MRCOwned<id<MTLDevice>>>& adapters)
 {
-  backend_info->Adapters.clear();
-  for (id<MTLDevice> adapter : adapters)
-  {
-    backend_info->Adapters.push_back([[adapter name] UTF8String]);
-  }
+  backend_info->num_adapters = static_cast<u32>(adapters.size());
 }
 
 /* Draws one pixel over px_in with the library's fs_triangle and the
@@ -238,22 +234,21 @@ static int DetectInvertedIsHelper(id<MTLDevice> dev)
   return -1;
 }
 
-void Metal::Util::PopulateBackendInfoFeatures(const VideoConfig& config, BackendInfo* backend_info,
-                                              id<MTLDevice> device)
+void Metal::Util::PopulateBackendInfoFeatures(const video_config_t& config,
+                                              backend_info_t* backend_info, id<MTLDevice> device)
 {
   // Initialize DriverDetails first so we can use it later
-  DriverDetails::Vendor vendor = DriverDetails::VENDOR_UNKNOWN;
+  enum driver_vendor vendor = DRIVER_VENDOR_UNKNOWN;
   std::string name = [[device name] UTF8String];
   if (name.contains("NVIDIA"))
-    vendor = DriverDetails::VENDOR_NVIDIA;
+    vendor = DRIVER_VENDOR_NVIDIA;
   else if (name.contains("AMD"))
-    vendor = DriverDetails::VENDOR_ATI;
+    vendor = DRIVER_VENDOR_ATI;
   else if (name.contains("Intel"))
-    vendor = DriverDetails::VENDOR_INTEL;
+    vendor = DRIVER_VENDOR_INTEL;
   else if (name.contains("Apple"))
-    vendor = DriverDetails::VENDOR_APPLE;
-  DriverDetails::Init(DriverDetails::API_METAL, vendor, DriverDetails::DRIVER_APPLE, 0.0,
-                      DriverDetails::Family::UNKNOWN, std::move(name));
+    vendor = DRIVER_VENDOR_APPLE;
+  driver_details_init(DRIVER_API_METAL, vendor, DRIVER_NAME_APPLE, 0.0, DRIVER_FAMILY_UNKNOWN);
 
 #if TARGET_OS_OSX
   backend_info->bSupportsDepthClamp = true;
@@ -301,18 +296,17 @@ void Metal::Util::PopulateBackendInfoFeatures(const VideoConfig& config, Backend
   if (g_features.subgroup_ops)
   {
     int inverted = DetectInvertedIsHelper(device);
-    if (inverted >= 0 &&
-        (inverted != 0) != DriverDetails::HasBug(DriverDetails::BUG_INVERTED_IS_HELPER))
-      DriverDetails::OverrideBug(DriverDetails::BUG_INVERTED_IS_HELPER, inverted != 0);
+    if (inverted >= 0 && (inverted != 0) != driver_has_bug(DRIVER_BUG_INVERTED_IS_HELPER))
+      driver_override_bug(DRIVER_BUG_INVERTED_IS_HELPER, inverted != 0);
   }
 
   backend_info->bSupportsFramebufferFetch = [device supportsFamily:MTLGPUFamilyApple1];
 #if TARGET_OS_OSX
-  if (vendor == DriverDetails::VENDOR_INTEL)
+  if (vendor == DRIVER_VENDOR_INTEL)
     backend_info->bSupportsFramebufferFetch |= DetectIntelGPUFBFetch(device);
 #endif
 
-  if (DriverDetails::HasBug(DriverDetails::BUG_BROKEN_DYNAMIC_SAMPLER_INDEXING))
+  if (driver_has_bug(DRIVER_BUG_BROKEN_DYNAMIC_SAMPLER_INDEXING))
     backend_info->bSupportsDynamicSamplerIndexing = false;
 }
 
@@ -529,12 +523,12 @@ bool Metal::Util::TranslateShaderToMSL(ShaderStage stage, std::string_view sourc
   }
   if (Metal::g_features.subgroup_ops)
     full_source.append(SUBGROUP_HELPER_HEADER);
-  if (DriverDetails::HasBug(DriverDetails::BUG_INVERTED_IS_HELPER))
+  if (driver_has_bug(DRIVER_BUG_INVERTED_IS_HELPER))
   {
     full_source.append("#define gl_HelperInvocation !gl_HelperInvocation "
                        "// Work around broken AMD Metal driver\n");
   }
-  if (DriverDetails::HasBug(DriverDetails::BUG_BROKEN_SUBGROUP_OPS_WITH_DISCARD))
+  if (driver_has_bug(DRIVER_BUG_BROKEN_SUBGROUP_OPS_WITH_DISCARD))
     full_source.append("#define BROKEN_SUBGROUP_WITH_DISCARD 1\n");
   full_source.append(source);
 

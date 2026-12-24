@@ -154,10 +154,8 @@ std::unique_ptr<AbstractShader> Metal::Gfx::CreateShaderFromBuild(ShaderStage st
   /* what the text's header says of the device and its driver's bugs */
   const unsigned flags =
       (g_features.subgroup_ops ? SHADER_BUILD_SUBGROUP : 0u) |
-      (DriverDetails::HasBug(DriverDetails::BUG_INVERTED_IS_HELPER) ?
-           SHADER_BUILD_INVERTED_HELPER :
-           0u) |
-      (DriverDetails::HasBug(DriverDetails::BUG_BROKEN_SUBGROUP_OPS_WITH_DISCARD) ?
+      (driver_has_bug(DRIVER_BUG_INVERTED_IS_HELPER) ? SHADER_BUILD_INVERTED_HELPER : 0u) |
+      (driver_has_bug(DRIVER_BUG_BROKEN_SUBGROUP_OPS_WITH_DISCARD) ?
            SHADER_BUILD_SUBGROUP_BROKEN_DISCARD :
            0u);
   memset(&opts, 0, sizeof(opts));

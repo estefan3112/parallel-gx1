@@ -66,7 +66,7 @@ u64 GetAAModes()
             device->CheckMultisampleQualityLevels(target_format, samples, &quality_levels)) &&
         quality_levels > 0)
     {
-      aa_modes |= AAModeBit(samples);
+      aa_modes |= backend_aa_mode_bit(samples);
     }
   }
 

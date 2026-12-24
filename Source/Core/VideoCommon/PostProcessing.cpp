@@ -340,7 +340,7 @@ ShaderCode VertexShaderSource()
               "0.0f, 1.0f);\n"
               "  v_tex0 = float3(src_rect.xy + (src_rect.zw * v_tex0.xy), float(src_layer));\n");
   // Vulkan's Y axis points down
-  if (g_backend_info.api_type == APIType::Vulkan)
+  if (g_backend_info.api_type == API_TYPE_VULKAN)
     source.Puts("  gl_Position.y = -gl_Position.y;\n");
   source.Puts("}\n");
   return source;

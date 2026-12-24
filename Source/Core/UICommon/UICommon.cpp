@@ -115,7 +115,7 @@ void Init()
   core_system_set_is_wii(false);
   core_system_set_is_triforce(false);
   core_config_init();
-  g_Config.Init();
+  VideoConfigInit();
   common_log_manager_init();
   VideoBackendBase::ActivateBackend();
 
@@ -129,7 +129,7 @@ void Shutdown()
   gc_adapter_shutdown();
   WiimoteReal::Shutdown();
   common_log_manager_shutdown();
-  g_Config.Shutdown();
+  VideoConfigShutdown();
   core_config_shutdown();
   common_config_shutdown();
 }

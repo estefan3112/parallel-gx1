@@ -50,7 +50,7 @@ struct uv_build
 {
   const struct shader_build* sb;
   const ShaderHostConfig* host_config;
-  APIType api_type;
+  api_type_t api_type;
   u32 num_texgen;
   bool vertex_loader;
   struct sb_bitfield bitfield;
@@ -131,7 +131,7 @@ void uv_loader_functions(struct uv_build* v)
     rslc_b_func_begin(sb->b, v->base_offset);
     vertex_id = rslc_b_param(v->base_offset, 0);
     e = sb_ref(sb, vertex_id);
-    if (v->api_type == APIType::D3D)
+    if (v->api_type == API_TYPE_D3D)
       e = sb_bin(sb, RSLC_B_ADD, e, sb_ref(sb, v->base_vertex));
     rslc_b_stmt(sb->b, rslc_b_return(sb->b, sb_bin(sb, RSLC_B_MUL, e,
                                                    uv_u(v, SU_VERTEX_STRIDE))));
@@ -714,7 +714,7 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
     sb_ssbo(sb, &q, 1);
     q.access = RSLC_B_READONLY;
     rslc_b_block_q(sb->b, &q, "Vertices", nullptr, types, names, 1, &v.vertex_buffer);
-    if (a->api_type == APIType::D3D)
+    if (a->api_type == API_TYPE_D3D)
     {
       // Offset 0 of vertex_buffer is index 0 with basevertex 0; D3D's SV_VertexID starts at 0
       // regardless of the base vertex, so it is applied here. D3D12 uses a root constant.
@@ -1242,7 +1242,7 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
   }
 
   // Vulkan NDC space has Y pointing down (right-handed NDC space).
-  if (a->api_type == APIType::Vulkan)
+  if (a->api_type == API_TYPE_VULKAN)
     sb_set(sb, sb_bi(sb, "gl_Position"),
            sb_con(sb, sb->f[4], 4, OP("x"), sb_un(sb, RSLC_B_NEG, OP("y")), OP("z"), OP("w")));
   else

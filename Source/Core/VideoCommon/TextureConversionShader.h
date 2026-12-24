@@ -8,7 +8,7 @@
 #include "Common/CommonTypes.h"
 #include "VideoCommon/ShaderGenCommon.h"
 
-enum class APIType;
+#include "VideoCommon/VideoConfigC.h"
 enum class TextureFormat : u32;
 enum class EFBCopyFormat;
 enum class TLUTFormat : u32;
@@ -25,7 +25,7 @@ u32 GetEncodingFlags(const EFBCopyParams& params);
 struct EncodingShaderBuildArgs
 {
   EFBCopyFormat format;
-  APIType api_type;
+  api_type_t api_type;
 };
 /* The stage built by calls: for AbstractGfx::CreateShaderFromBuild. */
 bool BuildEncodingShader(struct shader_build* sb, const void* arg);
@@ -53,9 +53,9 @@ void GetDispatchCount(const DecodingShaderInfo* info, u32 width, u32 height, u32
 
 // Returns the GLSL string containing the texture decoding shader for the specified format.
 ShaderCode GenerateDecodingShader(TextureFormat format, const TLUTFormat* palette_format,
-                                  APIType api_type);
+                                  api_type_t api_type);
 
 // Returns the GLSL string containing the palette conversion shader for the specified format.
-ShaderCode GeneratePaletteConversionShader(TLUTFormat palette_format, APIType api_type);
+ShaderCode GeneratePaletteConversionShader(TLUTFormat palette_format, api_type_t api_type);
 
 }  // namespace TextureConversionShaderTiled

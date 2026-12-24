@@ -8,7 +8,7 @@
 #include "VideoCommon/RenderState.h"
 #include "VideoCommon/ShaderGenCommon.h"
 
-enum class APIType;
+#include "VideoCommon/VideoConfigC.h"
 
 #pragma pack(1)
 struct geometry_shader_uid_data
@@ -28,7 +28,7 @@ struct GeometryShaderBuildArgs
 {
   const ShaderHostConfig* host_config;
   const geometry_shader_uid_data* uid_data;
-  APIType api_type;
+  api_type_t api_type;
 };
 /* The stage built by calls: for AbstractGfx::CreateShaderFromBuild. */
 bool BuildGeometryShader(struct shader_build* sb, const void* arg);

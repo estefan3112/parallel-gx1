@@ -101,7 +101,7 @@ enum
   WORK_CHUNKS_AT_BOOT = 4
 };
 
-ShaderCache::ShaderCache() : m_api_type{APIType::Nothing}
+ShaderCache::ShaderCache() : m_api_type{API_TYPE_NOTHING}
 {
   disk_cache_init(&m_gx_pipeline_disk_cache, sizeof(SerializedGXPipelineUid));
   disk_cache_init(&m_gx_uber_pipeline_disk_cache, sizeof(SerializedGXUberPipelineUid));
@@ -232,14 +232,15 @@ bool ShaderCache::Initialize()
 
 void ShaderCache::InitializeShaderCache()
 {
-  m_async_shader_compiler.ResizeWorkerThreads(g_ActiveConfig.GetShaderPrecompilerThreads());
+  m_async_shader_compiler.ResizeWorkerThreads(
+      video_config_shader_precompiler_threads(&g_ActiveConfig));
 
   // Load shader and UID caches.
-  if (g_ActiveConfig.bShaderCache && m_api_type != APIType::Nothing)
+  if (g_ActiveConfig.bShaderCache && m_api_type != API_TYPE_NOTHING)
   {
     LoadCaches();
     LoadPipelineUIDCache();
-    if (g_ActiveConfig.UsingUberShaders())
+    if (video_config_using_uber_shaders(&g_ActiveConfig))
       LoadUberPipelineUIDCache();
   }
 
@@ -256,7 +257,7 @@ void ShaderCache::InitializeShaderCache()
    * deferred), every ubershader pipeline there can be is not built: each
    * still costs the frontend's thread the start of its compile. */
   const bool ram_copy_encoders = QueueEFBCopyToRAMPipelines();
-  if (g_ActiveConfig.UsingUberShaders() && CanCompileInBackground())
+  if (video_config_using_uber_shaders(&g_ActiveConfig) && CanCompileInBackground())
   {
     CompileMissingUberPipelines();
     if (m_async_shader_compiler.HasWorkerThreads())
@@ -275,7 +276,8 @@ void ShaderCache::InitializeShaderCache()
     WaitForAsyncCompiler();
 
   // Switch to the runtime shader compiler thread configuration.
-  m_async_shader_compiler.ResizeWorkerThreads(g_ActiveConfig.GetShaderCompilerThreads());
+  m_async_shader_compiler.ResizeWorkerThreads(
+      video_config_shader_compiler_threads(&g_ActiveConfig));
 }
 
 bool ShaderCache::CanCompileInBackground() const
@@ -296,18 +298,21 @@ void ShaderCache::Reload()
     LoadCaches();
 
   // Switch to the precompiling shader configuration while we rebuild.
-  m_async_shader_compiler.ResizeWorkerThreads(g_ActiveConfig.GetShaderPrecompilerThreads());
+  m_async_shader_compiler.ResizeWorkerThreads(
+      video_config_shader_precompiler_threads(&g_ActiveConfig));
 
   // We don't need to explicitly recompile the individual ubershaders here, as the pipelines
   // UIDs are still be in the map. Therefore, when these are rebuilt, the shaders will also
   // be recompiled.
   /* copies' to RAM encoders, and the ubershader pipelines, ready again before a draw needs one */
-  if (QueueEFBCopyToRAMPipelines() && !g_ActiveConfig.UsingUberShaders())
+  if (QueueEFBCopyToRAMPipelines() && !video_config_using_uber_shaders(&g_ActiveConfig))
     WaitForAsyncCompiler();
   CompileMissingPipelines();
-  if (g_ActiveConfig.bWaitForShadersBeforeStarting || g_ActiveConfig.UsingUberShaders())
+  if (g_ActiveConfig.bWaitForShadersBeforeStarting ||
+      video_config_using_uber_shaders(&g_ActiveConfig))
     WaitForAsyncCompiler();
-  m_async_shader_compiler.ResizeWorkerThreads(g_ActiveConfig.GetShaderCompilerThreads());
+  m_async_shader_compiler.ResizeWorkerThreads(
+      video_config_shader_compiler_threads(&g_ActiveConfig));
 }
 
 void ShaderCache::RetrieveAsyncShaders()
@@ -342,10 +347,10 @@ void ShaderCache::Shutdown()
   ClosePipelineUIDCache();
 }
 
-static void UberPipelineKey(APIType api_type, const ShaderHostConfig& host_config,
+static void UberPipelineKey(api_type_t api_type, const ShaderHostConfig& host_config,
                             const GXUberPipelineUid& uid, GXUberPipelineUid* key,
                             GXDrawState* draw_state);
-static void GXPipelineKey(APIType api_type, const ShaderHostConfig& host_config,
+static void GXPipelineKey(api_type_t api_type, const ShaderHostConfig& host_config,
                           const GXPipelineUid& uid, GXPipelineUid* key, GXDrawState* draw_state);
 static void GXPipelineBuildUid(const GXPipelineUid& key, GXPipelineUid* uid);
 
@@ -462,7 +467,8 @@ static void UnserializePipelineUid(const SerializedUidType& uid, UidType& real_u
 }
 
 template <ShaderStage stage, typename K, typename T>
-void ShaderCache::LoadShaderCache(T& cache, APIType api_type, const char* type, bool include_gameid)
+void ShaderCache::LoadShaderCache(T& cache, api_type_t api_type, const char* type,
+                                  bool include_gameid)
 {
   class CacheReader
   {
@@ -517,7 +523,7 @@ void ShaderCache::ClearShaderCache(T& cache)
 }
 
 template <typename KeyType, typename DiskKeyType, typename T>
-void ShaderCache::LoadPipelineCache(T& cache, disk_cache_t* disk_cache, APIType api_type,
+void ShaderCache::LoadPipelineCache(T& cache, disk_cache_t* disk_cache, api_type_t api_type,
                                     const char* type, bool include_gameid)
 {
   class CacheReader
@@ -998,14 +1004,14 @@ static void ApplyUberDriverBugs(GXUberPipelineUid* out)
     out->ps_uid.GetUidData()->no_dual_src = true;
   }
   else if (!g_backend_info.bSupportsDualSourceBlend ||
-           (DriverDetails::HasBug(DriverDetails::BUG_BROKEN_DUAL_SOURCE_BLENDING) &&
+           (driver_has_bug(DRIVER_BUG_BROKEN_DUAL_SOURCE_BLENDING) &&
             !out->blending_state.RequiresDualSrc()))
   {
     out->blending_state.use_dual_src = false;
     out->ps_uid.GetUidData()->no_dual_src = true;
   }
 
-  if (g_ActiveConfig.UseVSForLinePointExpand())
+  if (video_config_vs_line_point_expand(&g_ActiveConfig))
   {
     // All primitives are expanded to triangles in the vertex shader
     PrimitiveType prim = g_backend_info.bSupportsPrimitiveRestart ? PrimitiveType::TriangleStrip :
@@ -1027,7 +1033,7 @@ static bool DrawStateSet()
  * the driver bugs leave it, without the pixel shader bits the shader does not read, so those built
  * alike are one. Where the backend sets some of its state per draw, the key is without that state
  * too, and draw_state gets the state the draws are in. */
-static void UberPipelineKey(APIType api_type, const ShaderHostConfig& host_config,
+static void UberPipelineKey(api_type_t api_type, const ShaderHostConfig& host_config,
                             const GXUberPipelineUid& uid, GXUberPipelineUid* key,
                             GXDrawState* draw_state)
 {
@@ -1058,7 +1064,7 @@ static void UberPipelineKey(APIType api_type, const ShaderHostConfig& host_confi
 /* The key a specialized pipeline for uid is kept under, as UberPipelineKey: where the backend
  * sets some of its state per draw, the uid as the driver bugs leave it, without that state and
  * the pixel shader bits the shader does not read, and the state the draws are in. */
-static void GXPipelineKey(APIType api_type, const ShaderHostConfig& host_config,
+static void GXPipelineKey(api_type_t api_type, const ShaderHostConfig& host_config,
                           const GXPipelineUid& uid, GXPipelineUid* key, GXDrawState* draw_state)
 {
   if (!DrawStateSet())
@@ -1831,7 +1837,7 @@ void ShaderCache::QueueUberShaderPipelines()
           //  - AMD: Keyed on dual source blend and vertex layout
           //  - Nvidia Kepler: No recompiles for changes to vertex layout or blend
           // So the write masks are not worth a pipeline each there.
-          if (m_api_type != APIType::D3D)
+          if (m_api_type != API_TYPE_D3D)
           {
             blend.alpha_update = false;
             QueueDummyPipeline(vuid, guid, cleared_puid, blend);
@@ -2102,7 +2108,7 @@ const AbstractShader* ShaderCache::BuildTextureDecodingShader(TextureFormat form
     return nullptr;
 
   ShaderCode shader_source =
-      TextureConversionShaderTiled::GenerateDecodingShader(format, palette_format, APIType::OpenGL);
+      TextureConversionShaderTiled::GenerateDecodingShader(format, palette_format, API_TYPE_OPENGL);
   if (shader_source.GetBuffer().empty())
     return nullptr;
 
@@ -2150,7 +2156,7 @@ void ShaderCache::CompileTextureConversionPipelines()
     }
   }
 
-  if (!g_ActiveConfig.UseGPUTextureDecoding())
+  if (!video_config_gpu_texture_decoding(&g_ActiveConfig))
     return;
   for (i = 0; i < sizeof(decodable) / sizeof(decodable[0]); i++)
   {

@@ -12,6 +12,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/StringUtil.h"
 
+#include "VideoCommon/VideoConfigC.h"
 #include "VideoCommon/AbstractShader.h"
 #include "VideoCommon/ShaderBuild.h"
 #include "VideoCommon/ShaderText.h"
@@ -196,7 +197,7 @@ union ShaderHostConfig
 };
 
 // Gets the filename of the specified type of cache object (e.g. vertex shader, pipeline).
-std::string GetDiskShaderCacheFileName(APIType api_type, const char* type, bool include_gameid,
+std::string GetDiskShaderCacheFileName(api_type_t api_type, const char* type, bool include_gameid,
                                        bool include_host_config, bool include_api = true);
 
 /* ---- the same pieces, built by calls ---- */
@@ -262,7 +263,7 @@ struct rslc_var* BuildLineOffset(const struct shader_build* sb, struct rslc_var*
                                  sb_expr_fn pos_a, const void* a_ctx, sb_expr_fn pos_b,
                                  const void* b_ctx, struct rslc_var* sign);
 /* dolphin_isnan: the function Direct3D needs (nullptr elsewhere), and a call of it */
-struct rslc_func* BuildIsNanHeader(const struct shader_build* sb, APIType api_type);
+struct rslc_func* BuildIsNanHeader(const struct shader_build* sb, api_type_t api_type);
 uint32_t sb_isnan(const struct shader_build* sb, const struct rslc_func* isnan_fn, uint32_t e);
 
 /* s_shader_uniforms' members, in order */

@@ -341,9 +341,9 @@ VulkanContext::GPUList VulkanContext::EnumerateGPUs(VkInstance instance)
   return gpus;
 }
 
-void VulkanContext::PopulateBackendInfo(BackendInfo* backend_info)
+void VulkanContext::PopulateBackendInfo(backend_info_t* backend_info)
 {
-  backend_info->api_type = APIType::Vulkan;
+  backend_info->api_type = API_TYPE_VULKAN;
   backend_info->bSupports3DVision = false;                  // D3D-exclusive.
   backend_info->bSupportsEarlyZ = true;                     // Assumed support.
   backend_info->bSupportsPrimitiveRestart = true;           // Assumed support.
@@ -384,19 +384,13 @@ void VulkanContext::PopulateBackendInfo(BackendInfo* backend_info)
   backend_info->bSupportsUnrestrictedDepthRange = false;    // Dependent on features.
 }
 
-void VulkanContext::PopulateBackendInfoAdapters(BackendInfo* backend_info, const GPUList& gpu_list)
+void VulkanContext::PopulateBackendInfoAdapters(backend_info_t* backend_info,
+                                                const GPUList& gpu_list)
 {
-  backend_info->Adapters.clear();
-  for (u32 i = 0; i < gpu_list.count; i++)
-  {
-    VkPhysicalDevice physical_device = gpu_list.devices[i];
-    VkPhysicalDeviceProperties properties;
-    vkGetPhysicalDeviceProperties(physical_device, &properties);
-    backend_info->Adapters.push_back(properties.deviceName);
-  }
+  backend_info->num_adapters = gpu_list.count;
 }
 
-void VulkanContext::PopulateBackendInfoFeatures(BackendInfo* backend_info, VkPhysicalDevice gpu,
+void VulkanContext::PopulateBackendInfoFeatures(backend_info_t* backend_info, VkPhysicalDevice gpu,
                                                 const PhysicalDeviceInfo& info)
 {
   backend_info->MaxTextureSize = info.maxImageDimension2D;
@@ -440,19 +434,19 @@ void VulkanContext::PopulateBackendInfoFeatures(BackendInfo* backend_info, VkPhy
 
   // Our usage of primitive restart appears to be broken on AMD's binary drivers.
   // Seems to be fine on GCN Gen 1-2, unconfirmed on GCN Gen 3, causes driver resets on GCN Gen 4.
-  if (DriverDetails::HasBug(DriverDetails::BUG_PRIMITIVE_RESTART))
+  if (driver_has_bug(DRIVER_BUG_PRIMITIVE_RESTART))
     backend_info->bSupportsPrimitiveRestart = false;
 
   // Reversed depth range is broken on some drivers, or is broken when used in combination
   // with depth clamping. Fall back to inverted depth range for these.
-  if (DriverDetails::HasBug(DriverDetails::BUG_BROKEN_REVERSED_DEPTH_RANGE))
+  if (driver_has_bug(DRIVER_BUG_BROKEN_REVERSED_DEPTH_RANGE))
     backend_info->bSupportsReversedDepthRange = false;
 
   // Dynamic sampler indexing locks up Intel GPUs on MoltenVK/Metal
-  if (DriverDetails::HasBug(DriverDetails::BUG_BROKEN_DYNAMIC_SAMPLER_INDEXING))
+  if (driver_has_bug(DRIVER_BUG_BROKEN_DYNAMIC_SAMPLER_INDEXING))
     backend_info->bSupportsDynamicSamplerIndexing = false;
 
-  if (DriverDetails::HasBug(DriverDetails::BUG_BROKEN_DISCARD_WITH_EARLY_Z))
+  if (driver_has_bug(DRIVER_BUG_BROKEN_DISCARD_WITH_EARLY_Z))
   {
     PanicAlert("You are attempting to use the Vulkan backend on an unsupported operating system. "
                "To prevent visual glitches and artifacts, please use the Metal backend or update "
@@ -460,7 +454,7 @@ void VulkanContext::PopulateBackendInfoFeatures(BackendInfo* backend_info, VkPhy
   }
 }
 
-void VulkanContext::PopulateBackendInfoMultisampleModes(BackendInfo* backend_info,
+void VulkanContext::PopulateBackendInfoMultisampleModes(backend_info_t* backend_info,
                                                         VkPhysicalDevice gpu,
                                                         const PhysicalDeviceInfo& info)
 {
@@ -480,31 +474,31 @@ void VulkanContext::PopulateBackendInfoMultisampleModes(BackendInfo* backend_inf
       efb_color_properties.sampleCounts & efb_depth_properties.sampleCounts;
 
   // No AA
-  backend_info->AAModes = AAModeBit(1);
+  backend_info->AAModes = backend_aa_mode_bit(1);
 
   // 2xMSAA/SSAA
   if (supported_sample_counts & VK_SAMPLE_COUNT_2_BIT)
-    backend_info->AAModes |= AAModeBit(2);
+    backend_info->AAModes |= backend_aa_mode_bit(2);
 
   // 4xMSAA/SSAA
   if (supported_sample_counts & VK_SAMPLE_COUNT_4_BIT)
-    backend_info->AAModes |= AAModeBit(4);
+    backend_info->AAModes |= backend_aa_mode_bit(4);
 
   // 8xMSAA/SSAA
   if (supported_sample_counts & VK_SAMPLE_COUNT_8_BIT)
-    backend_info->AAModes |= AAModeBit(8);
+    backend_info->AAModes |= backend_aa_mode_bit(8);
 
   // 16xMSAA/SSAA
   if (supported_sample_counts & VK_SAMPLE_COUNT_16_BIT)
-    backend_info->AAModes |= AAModeBit(16);
+    backend_info->AAModes |= backend_aa_mode_bit(16);
 
   // 32xMSAA/SSAA
   if (supported_sample_counts & VK_SAMPLE_COUNT_32_BIT)
-    backend_info->AAModes |= AAModeBit(32);
+    backend_info->AAModes |= backend_aa_mode_bit(32);
 
   // 64xMSAA/SSAA
   if (supported_sample_counts & VK_SAMPLE_COUNT_64_BIT)
-    backend_info->AAModes |= AAModeBit(64);
+    backend_info->AAModes |= backend_aa_mode_bit(64);
 }
 
 VulkanContext* VulkanContext::Create(VkInstance instance, VkPhysicalDevice gpu,
@@ -668,7 +662,7 @@ bool VulkanContext::SelectDeviceExtensions(bool enable_surface)
     }
   }
 
-  if (!DriverDetails::HasBug(DriverDetails::BUG_BROKEN_DEPTH_CLAMP_CONTROL))
+  if (!driver_has_bug(DRIVER_BUG_BROKEN_DEPTH_CLAMP_CONTROL))
   {
     // Unrestricted depth range is one of the few extensions that changes the behavior
     // of Vulkan just by being enabled, so we rely on lazy evaluation to ensure it is
@@ -1046,24 +1040,24 @@ static bool DriverIsMesa(VkDriverId driver_id)
   }
 }
 
-static DriverDetails::Driver GetMesaDriver(VkDriverId driver_id)
+static enum driver_name GetMesaDriver(VkDriverId driver_id)
 {
   switch (driver_id)
   {
     // clang-format off
-  case VK_DRIVER_ID_MESA_RADV:              return DriverDetails::DRIVER_R600;
-  case VK_DRIVER_ID_INTEL_OPEN_SOURCE_MESA: return DriverDetails::DRIVER_I965;
-  case VK_DRIVER_ID_MESA_NVK:               return DriverDetails::DRIVER_NOUVEAU;
-  case VK_DRIVER_ID_MESA_TURNIP:            return DriverDetails::DRIVER_FREEDRENO;
-  default:                                  return DriverDetails::DRIVER_UNKNOWN;
+  case VK_DRIVER_ID_MESA_RADV:              return DRIVER_NAME_R600;
+  case VK_DRIVER_ID_INTEL_OPEN_SOURCE_MESA: return DRIVER_NAME_I965;
+  case VK_DRIVER_ID_MESA_NVK:               return DRIVER_NAME_NOUVEAU;
+  case VK_DRIVER_ID_MESA_TURNIP:            return DRIVER_NAME_FREEDRENO;
+  default:                                  return DRIVER_NAME_UNKNOWN;
     // clang-format on
   }
 }
 
 void VulkanContext::InitDriverDetails()
 {
-  DriverDetails::Vendor vendor;
-  DriverDetails::Driver driver;
+  enum driver_vendor vendor;
+  enum driver_name driver;
 
   // String comparisons aren't ideal, but there doesn't seem to be any other way to tell
   // which vendor a driver is for. These names are based on the reports submitted to
@@ -1075,15 +1069,15 @@ void VulkanContext::InitDriverDetails()
 
   if (DriverIsMesa(driver_id))
   {
-    vendor = DriverDetails::VENDOR_MESA;
+    vendor = DRIVER_VENDOR_MESA;
     driver = GetMesaDriver(driver_id);
   }
   else if (vendor_id == 0x10DE)
   {
     // Currently, there is only the official NV binary driver.
     // "NVIDIA" does not appear in the device name.
-    vendor = DriverDetails::VENDOR_NVIDIA;
-    driver = DriverDetails::DRIVER_NVIDIA;
+    vendor = DRIVER_VENDOR_NVIDIA;
+    driver = DRIVER_NAME_NVIDIA;
   }
   else if (vendor_id == 0x1002 || vendor_id == 0x1022 || device_name.contains("AMD"))
   {
@@ -1091,13 +1085,13 @@ void VulkanContext::InitDriverDetails()
     // If not RADV, assume the AMD binary driver.
     if (device_name.contains("RADV"))
     {
-      vendor = DriverDetails::VENDOR_MESA;
-      driver = DriverDetails::DRIVER_R600;
+      vendor = DRIVER_VENDOR_MESA;
+      driver = DRIVER_NAME_R600;
     }
     else
     {
-      vendor = DriverDetails::VENDOR_ATI;
-      driver = DriverDetails::DRIVER_ATI;
+      vendor = DRIVER_VENDOR_ATI;
+      driver = DRIVER_NAME_ATI;
     }
   }
   else if (vendor_id == 0x8086 || vendor_id == 0x8087 || device_name.contains("Intel"))
@@ -1106,59 +1100,58 @@ void VulkanContext::InitDriverDetails()
 // differentiate between anv and the binary driver (Skylake+). Assume to be
 // using anv if we're not running on Windows or macOS.
 #if defined(WIN32) || defined(__APPLE__)
-    vendor = DriverDetails::VENDOR_INTEL;
-    driver = DriverDetails::DRIVER_INTEL;
+    vendor = DRIVER_VENDOR_INTEL;
+    driver = DRIVER_NAME_INTEL;
 #else
-    vendor = DriverDetails::VENDOR_MESA;
-    driver = DriverDetails::DRIVER_I965;
+    vendor = DRIVER_VENDOR_MESA;
+    driver = DRIVER_NAME_I965;
 #endif
   }
   else if (vendor_id == 0x5143 || device_name.contains("Adreno"))
   {
     // Currently only the Qualcomm binary driver exists for Adreno.
-    vendor = DriverDetails::VENDOR_QUALCOMM;
-    driver = DriverDetails::DRIVER_QUALCOMM;
+    vendor = DRIVER_VENDOR_QUALCOMM;
+    driver = DRIVER_NAME_QUALCOMM;
   }
   else if (vendor_id == 0x13B6 || device_name.contains("Mali"))
   {
     // Currently only the ARM binary driver exists for Mali.
-    vendor = DriverDetails::VENDOR_ARM;
-    driver = DriverDetails::DRIVER_ARM;
+    vendor = DRIVER_VENDOR_ARM;
+    driver = DRIVER_NAME_ARM;
   }
   else if (vendor_id == 0x1010 || device_name.contains("PowerVR"))
   {
     // Currently only the binary driver exists for PowerVR.
-    vendor = DriverDetails::VENDOR_IMGTEC;
-    driver = DriverDetails::DRIVER_IMGTEC;
+    vendor = DRIVER_VENDOR_IMGTEC;
+    driver = DRIVER_NAME_IMGTEC;
   }
   else if (vendor_id == 0x14E4 || device_name.find("V3D 4.2") != std::string::npos)
   {
     // Supported by the videocore IV found in the RPI4 and upwards.
-    vendor = DriverDetails::VENDOR_MESA;
-    driver = DriverDetails::DRIVER_V3D;
+    vendor = DRIVER_VENDOR_MESA;
+    driver = DRIVER_NAME_V3D;
   }
   else if (device_name.contains("Apple"))
   {
-    vendor = DriverDetails::VENDOR_APPLE;
-    driver = DriverDetails::DRIVER_PORTABILITY;
+    vendor = DRIVER_VENDOR_APPLE;
+    driver = DRIVER_NAME_PORTABILITY;
   }
   else
   {
     WARN_LOG(VIDEO, "Unknown Vulkan driver vendor, please report it to us.");
     WARN_LOG(VIDEO, "Vendor ID: %#X, Device Name: %s", vendor_id, device_name.c_str());
-    vendor = DriverDetails::VENDOR_UNKNOWN;
-    driver = DriverDetails::DRIVER_UNKNOWN;
+    vendor = DRIVER_VENDOR_UNKNOWN;
+    driver = DRIVER_NAME_UNKNOWN;
   }
 
   // Vulkan on macOS goes through Metal, and is not susceptible to the same bugs
   // as the vendor's native Vulkan drivers. We use a different driver fields to
   // differentiate MoltenVK.
   if (driver_id == VK_DRIVER_ID_MOLTENVK)
-    driver = DriverDetails::DRIVER_PORTABILITY;
+    driver = DRIVER_NAME_PORTABILITY;
 
-  DriverDetails::Init(DriverDetails::API_VULKAN, vendor, driver,
-                      static_cast<double>(m_device_info.driverVersion),
-                      DriverDetails::Family::UNKNOWN, std::move(device_name));
+  driver_details_init(DRIVER_API_VULKAN, vendor, driver,
+                      static_cast<double>(m_device_info.driverVersion), DRIVER_FAMILY_UNKNOWN);
 }
 
 }  // namespace Vulkan

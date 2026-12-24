@@ -55,7 +55,7 @@ GXPipelineUid ApplyDriverBugs(const GXPipelineUid& in)
 
   const bool benefits_from_ps_dual_source_off =
       (!g_backend_info.bSupportsDualSourceBlend && g_backend_info.bSupportsFramebufferFetch) ||
-      DriverDetails::HasBug(DriverDetails::BUG_BROKEN_DUAL_SOURCE_BLENDING);
+      driver_has_bug(DRIVER_BUG_BROKEN_DUAL_SOURCE_BLENDING);
   if (benefits_from_ps_dual_source_off && !blend.RequiresDualSrc())
   {
     // Only use dual-source blending when required on drivers that don't support it very well.
@@ -74,7 +74,7 @@ GXPipelineUid ApplyDriverBugs(const GXPipelineUid& in)
   if (g_backend_info.bSupportsFramebufferFetch)
   {
     bool fbfetch_blend = false;
-    if ((DriverDetails::HasBug(DriverDetails::BUG_BROKEN_DISCARD_WITH_EARLY_Z) ||
+    if ((driver_has_bug(DRIVER_BUG_BROKEN_DISCARD_WITH_EARLY_Z) ||
          !g_backend_info.bSupportsEarlyZ) &&
         ps->ztest == EmulatedZ::ForcedEarly)
     {
@@ -128,7 +128,7 @@ GXPipelineUid ApplyDriverBugs(const GXPipelineUid& in)
     ps->ztest = EmulatedZ::EarlyWithZComplocHack;
   }
 
-  if (g_ActiveConfig.UseVSForLinePointExpand() &&
+  if (video_config_vs_line_point_expand(&g_ActiveConfig) &&
       (out.rasterization_state.primitive == PrimitiveType::Points ||
        out.rasterization_state.primitive == PrimitiveType::Lines))
   {

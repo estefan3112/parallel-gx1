@@ -6,7 +6,7 @@
 #include "Common/CommonTypes.h"
 #include "VideoCommon/ShaderGenCommon.h"
 
-enum class APIType;
+#include "VideoCommon/VideoConfigC.h"
 
 namespace UberShader
 {
@@ -32,7 +32,7 @@ struct PixelShaderBuildArgs
 {
   const ShaderHostConfig* host_config;
   const pixel_ubershader_uid_data* uid_data;
-  APIType api_type;
+  api_type_t api_type;
 };
 /* The stage built by calls: for AbstractGfx::CreateShaderFromBuild. */
 bool BuildPixelShader(struct shader_build* sb, const void* arg);
@@ -43,6 +43,6 @@ enum
   PIXEL_UBERSHADER_UIDS = 108
 };
 u32 EnumeratePixelShaderUids(PixelShaderUid* uids);
-void ClearUnusedPixelShaderUidBits(APIType api_type, const ShaderHostConfig& host_config,
+void ClearUnusedPixelShaderUidBits(api_type_t api_type, const ShaderHostConfig& host_config,
                                    PixelShaderUid* uid);
 }  // namespace UberShader

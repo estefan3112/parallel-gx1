@@ -40,7 +40,7 @@ PixelShaderUid GetPixelShaderUid()
   return out;
 }
 
-void ClearUnusedPixelShaderUidBits(APIType api_type, const ShaderHostConfig& host_config,
+void ClearUnusedPixelShaderUidBits(api_type_t api_type, const ShaderHostConfig& host_config,
                                    PixelShaderUid* uid)
 {
   pixel_ubershader_uid_data* const uid_data = uid->GetUidData();
@@ -49,13 +49,13 @@ void ClearUnusedPixelShaderUidBits(APIType api_type, const ShaderHostConfig& hos
   if (host_config.backend_shader_framebuffer_fetch || !host_config.backend_dual_source_blend)
     uid_data->no_dual_src = 1;
   // Dual source is always enabled in the shader if this bug is not present
-  else if (!DriverDetails::HasBug(DriverDetails::BUG_BROKEN_DUAL_SOURCE_BLENDING))
+  else if (!driver_has_bug(DRIVER_BUG_BROKEN_DUAL_SOURCE_BLENDING))
     uid_data->no_dual_src = 0;
 
   // OpenGL and Vulkan convert implicitly normalized color outputs to their uint representation.
   // Therefore, it is not necessary to use a uint output on these backends. We also disable the
   // uint output when logic op is not supported (i.e. driver/device does not support D3D11.1).
-  if (api_type != APIType::D3D || !host_config.backend_logic_op)
+  if (api_type != API_TYPE_D3D || !host_config.backend_logic_op)
     uid_data->uint_output = 0;
 }
 
@@ -121,7 +121,7 @@ struct up_build
   const struct shader_build* sb;
   const ShaderHostConfig* host_config;
   const pixel_ubershader_uid_data* uid_data;
-  APIType api_type;
+  api_type_t api_type;
   u32 numtexgen;
   struct sb_bitfield bitfield;
   struct ps_common c;
@@ -298,7 +298,7 @@ void up_select_body(const struct up_build* u, const struct rslc_var* index, up_p
                                sb_bin(sb, RSLC_B_GE, up_r(sb, index),
                                       UP_PSU(PSU_NUMTEXGEN)),
                                up_return_block(sb, pick(u, 0, ctx)), 0));
-  if (u->api_type == APIType::D3D)
+  if (u->api_type == API_TYPE_D3D)
   {
     uint32_t body;
     rslc_b_begin_block(sb->b);
@@ -1596,7 +1596,7 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
 #ifdef __APPLE__
   // Framebuffer fetch is only supported by Metal, so ensure that we're running Vulkan (MoltenVK)
   // if we want to use it.
-  if (a->api_type == APIType::Vulkan || a->api_type == APIType::Metal)
+  if (a->api_type == API_TYPE_VULKAN || a->api_type == API_TYPE_METAL)
   {
     if (use_dual_source)
     {
@@ -1844,7 +1844,7 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
                                     sb_swz(sb, UP_PSU(PSU_EFBSCALE), "xy")),
                              false);
     // OpenGL has reversed vertical screenspace coordinates
-    if (a->api_type == APIType::OpenGL)
+    if (a->api_type == API_TYPE_OPENGL)
       sb_set(sb, sb_swz(sb, up_r(sb, screenpos), "y"),
              sb_bin(sb, RSLC_B_SUB, sb_f(sb, 528.0), sb_swz(sb, up_r(sb, screenpos), "y")));
     sb_set(sb, up_r(sb, zcoord),
@@ -1905,7 +1905,7 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
   // Alpha Test
   {
     const bool fetch_discard = early_depth &&
-                               DriverDetails::HasBug(DriverDetails::BUG_BROKEN_DISCARD_WITH_EARLY_Z) &&
+                               driver_has_bug(DRIVER_BUG_BROKEN_DISCARD_WITH_EARLY_Z) &&
                                host_config.backend_shader_framebuffer_fetch;
     static const enum rslc_b_binop logic[4] = {RSLC_B_AND, RSLC_B_OR, RSLC_B_NE, RSLC_B_EQ};
     struct rslc_var *comp0, *comp1;

@@ -146,7 +146,7 @@ AbstractTextureFormat FramebufferManager::GetEFBDepthFormat()
   // 32-bit depth clears are broken in the Adreno Vulkan driver, and have no effect.
   // To work around this, we use a D24_S8 buffer instead, which results in a loss of accuracy.
   // We still resolve this to a R32F texture, as there is no 24-bit format.
-  if (DriverDetails::HasBug(DriverDetails::BUG_BROKEN_D32F_CLEAR))
+  if (driver_has_bug(DRIVER_BUG_BROKEN_D32F_CLEAR))
     return AbstractTextureFormat::D24_S8;
   else
     return AbstractTextureFormat::D32F;
@@ -323,7 +323,7 @@ bool FramebufferManager::CreateEFBFramebuffer(int efb_scale)
     return false;
 
   // Create resolved textures if MSAA is on
-  if (g_ActiveConfig.MultisamplingEnabled())
+  if ((g_ActiveConfig.iMultisamples > 1))
   {
     u32 flags = 0;
     if (!g_backend_info.bSupportsPartialMultisampleResolve)
@@ -346,7 +346,7 @@ bool FramebufferManager::CreateEFBFramebuffer(int efb_scale)
   }
 
   // We also need one to convert the D24S8 to R32F if that is being used (Adreno).
-  if (g_ActiveConfig.MultisamplingEnabled() || GetEFBDepthFormat() != AbstractTextureFormat::R32F)
+  if ((g_ActiveConfig.iMultisamples > 1) || GetEFBDepthFormat() != AbstractTextureFormat::R32F)
   {
     m_efb_depth_resolve_texture = g_gfx->CreateTexture(
         TextureConfig(efb_depth_texture_config.width, efb_depth_texture_config.height, 1,
@@ -447,7 +447,7 @@ bool FramebufferManager::LendEFB(const struct gfx_rect& srcRect, bool depth_clea
 
     /* what is not cleared keeps its depth: everything, or what the copy leaves out, to the
      * right of it, then below; Direct3D copies a depth texture only whole */
-    if (!depth_cleared || g_backend_info.api_type == APIType::D3D)
+    if (!depth_cleared || g_backend_info.api_type == API_TYPE_D3D)
     {
       kept[num_kept++] = gfx_rect_make(0, 0, width, height);
     }

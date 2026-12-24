@@ -44,10 +44,10 @@ struct Viewport
 
 /// Gets the list of Metal devices, ordered so the system default device is first
 std::vector<MRCOwned<id<MTLDevice>>> GetAdapterList();
-void PopulateBackendInfo(BackendInfo* backend_info);
-void PopulateBackendInfoAdapters(BackendInfo* backend_info,
+void PopulateBackendInfo(backend_info_t* backend_info);
+void PopulateBackendInfoAdapters(backend_info_t* backend_info,
                                  const std::vector<MRCOwned<id<MTLDevice>>>& adapters);
-void PopulateBackendInfoFeatures(const VideoConfig& config, BackendInfo* backend_info,
+void PopulateBackendInfoFeatures(const video_config_t& config, backend_info_t* backend_info,
                                  id<MTLDevice> device);
 
 AbstractTextureFormat ToAbstract(MTLPixelFormat format);

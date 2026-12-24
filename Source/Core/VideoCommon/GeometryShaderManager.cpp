@@ -89,7 +89,7 @@ void gsm_set_constants(geometry_shader_manager_t* gsm, PrimitiveType prim)
     gsm->dirty = true;
   }
 
-  if (g_ActiveConfig.UseVSForLinePointExpand())
+  if (video_config_vs_line_point_expand(&g_ActiveConfig))
   {
     if (prim == PrimitiveType::Points)
       gsm_set_vs_expand(gsm, VSExpand::Point);

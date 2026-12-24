@@ -118,16 +118,16 @@ bool StagingTransferDone(const AbstractStagingTexture* staging)
   switch (g_backend_info.api_type)
   {
 #ifdef HAS_VULKAN
-  case APIType::Vulkan:
+  case API_TYPE_VULKAN:
     return Vulkan::FenceCounterDone(staging->m_transfer_fence);
 #endif
 #ifdef _WIN32
-  case APIType::D3D:
+  case API_TYPE_D3D:
     /* only Direct3D 12's upload memory stays mapped */
     return dx12_fence_value_done(staging->m_transfer_fence);
 #endif
 #ifdef HAS_OPENGL
-  case APIType::OpenGL:
+  case API_TYPE_OPENGL:
     return OGL::SyncDone(staging->m_transfer_sync);
 #endif
   default:

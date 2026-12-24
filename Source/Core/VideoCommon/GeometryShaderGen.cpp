@@ -70,7 +70,7 @@ void gs_emit_vertex(struct gs_build* g, struct rslc_var* v, bool first_vertex)
 
   // Vulkan NDC space has Y pointing down (right-handed NDC space).
   pos = g->layout->pos;
-  if (g->a->api_type == APIType::Vulkan)
+  if (g->a->api_type == API_TYPE_VULKAN)
     sb_set(sb, sb_bi(sb, "gl_Position"),
            sb_con(sb, sb->f[4], 4, sb_swz(sb, gs_member(g, v, pos), "x"),
                   sb_un(sb, RSLC_B_NEG, sb_swz(sb, gs_member(g, v, pos), "y")),
@@ -181,7 +181,7 @@ bool BuildGeometryShader(struct shader_build* sb, const void* arg)
 
   /* uniforms; Direct3D binds the stage's block at b0 */
   rslc_b_quals_init(&q);
-  sb_ubo(sb, &q, a->api_type == APIType::D3D ? 1 : 4);
+  sb_ubo(sb, &q, a->api_type == API_TYPE_D3D ? 1 : 4);
   BuildGeometryShaderUniforms(sb, gs_types, gs_names, 0);
   rslc_b_block_q(sb->b, &q, "GSBlock", nullptr, gs_types, gs_names, 4, g.gsblock);
 
@@ -279,8 +279,7 @@ bool BuildGeometryShader(struct shader_build* sb, const void* arg)
     BuildAssignVSOutputMembers(sb, &plain, &f_place, &vi, host_config);
   }
 
-  if (host_config.backend_depth_clamp &&
-      DriverDetails::HasBug(DriverDetails::BUG_BROKEN_CLIP_DISTANCE))
+  if (host_config.backend_depth_clamp && driver_has_bug(DRIVER_BUG_BROKEN_CLIP_DISTANCE))
   {
     // On certain GPUs we have to consume the clip distance from the vertex shader
     // or else the other vertex shader outputs will get corrupted.

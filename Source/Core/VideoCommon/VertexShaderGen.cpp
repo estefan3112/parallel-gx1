@@ -129,7 +129,7 @@ struct vs_build
   const struct shader_build* sb;
   const vertex_shader_uid_data* uid_data;
   const ShaderHostConfig* host_config;
-  APIType api_type;
+  api_type_t api_type;
   bool expand;
   struct rslc_var* u[SU_COUNT];
   struct rslc_var* mv[2];
@@ -192,7 +192,7 @@ void vb_expand_data(struct vs_build* v)
   v->expand_data =
       rslc_b_func(sb->b, "dolphin_primitive_expand_data", v->input_data, 1, types, dirs, names);
   rslc_b_func_begin(sb->b, v->expand_data);
-  if (v->api_type == APIType::D3D)
+  if (v->api_type == API_TYPE_D3D)
   {
     // D3D doesn't include the base vertex in SV_VertexID
     // See comment in UberShaderVertex for details
@@ -594,7 +594,7 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
     n = BuildGeometryShaderUniforms(sb, types, names, 0);
     rslc_b_block_q(sb->b, &q, "GSBlock", nullptr, types, names, n, v.gs);
 
-    if (a->api_type == APIType::D3D)
+    if (a->api_type == API_TYPE_D3D)
     {
       // D3D doesn't include the base vertex in SV_VertexID
       types[0] = sb->u[1];
@@ -1339,7 +1339,7 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
   }
 
   // Vulkan NDC space has Y pointing down (right-handed NDC space).
-  if (a->api_type == APIType::Vulkan)
+  if (a->api_type == API_TYPE_VULKAN)
     sb_set(sb, sb_bi(sb, "gl_Position"),
            sb_con(sb, sb->f[4], 4, OP("x"), sb_un(sb, RSLC_B_NEG, OP("y")), OP("z"), OP("w")));
   else

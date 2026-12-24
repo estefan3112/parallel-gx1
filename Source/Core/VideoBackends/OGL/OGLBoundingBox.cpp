@@ -37,8 +37,8 @@ void OGLBoundingBox::Read(u32 index, u32 length, BBoxType* values)
   // Using glMapBufferRange to read back the contents of the SSBO is extremely slow
   // on nVidia drivers. This is more noticeable at higher internal resolutions.
   // Using glGetBufferSubData instead does not seem to exhibit this slowdown.
-  if (!DriverDetails::HasBug(DriverDetails::BUG_SLOW_GETBUFFERSUBDATA) &&
-      !static_cast<OGLGfx*>(g_gfx)->IsGLES() && g_ogl_config.bSupportsImageLoadStore)
+  if (!driver_has_bug(DRIVER_BUG_SLOW_GETBUFFERSUBDATA) && !static_cast<OGLGfx*>(g_gfx)->IsGLES() &&
+      g_ogl_config.bSupportsImageLoadStore)
   {
     // We also need to ensure the the CPU does not receive stale values which have been updated by
     // the GPU. Apparently the buffer here is not coherent on NVIDIA drivers. Not sure if this is a

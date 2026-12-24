@@ -106,11 +106,11 @@ static size_t GetShaderHeader(char* head, size_t cap, bool compute)
   const char* const parts[4] = {
       compute ? COMPUTE_SHADER_HEADER : SHADER_HEADER,
       g_vulkan_context->SupportsShaderSubgroupOperations() ? SUBGROUP_HELPER_HEADER : "",
-      DriverDetails::HasBug(DriverDetails::BUG_INVERTED_IS_HELPER) ?
+      driver_has_bug(DRIVER_BUG_INVERTED_IS_HELPER) ?
           "#define gl_HelperInvocation !gl_HelperInvocation "
           "// Work around broken AMD Metal driver\n" :
           "",
-      DriverDetails::HasBug(DriverDetails::BUG_BROKEN_SUBGROUP_OPS_WITH_DISCARD) ?
+      driver_has_bug(DRIVER_BUG_BROKEN_SUBGROUP_OPS_WITH_DISCARD) ?
           "#define BROKEN_SUBGROUP_WITH_DISCARD 1\n" :
           ""};
   size_t len = 0;
@@ -206,10 +206,8 @@ bool CompileBuild(ShaderStage stage, shader_build_fn fn, const void* arg, Shader
   /* what the text's header says of the device and its driver's bugs */
   const unsigned flags =
       (g_vulkan_context->SupportsShaderSubgroupOperations() ? SHADER_BUILD_SUBGROUP : 0u) |
-      (DriverDetails::HasBug(DriverDetails::BUG_INVERTED_IS_HELPER) ?
-           SHADER_BUILD_INVERTED_HELPER :
-           0u) |
-      (DriverDetails::HasBug(DriverDetails::BUG_BROKEN_SUBGROUP_OPS_WITH_DISCARD) ?
+      (driver_has_bug(DRIVER_BUG_INVERTED_IS_HELPER) ? SHADER_BUILD_INVERTED_HELPER : 0u) |
+      (driver_has_bug(DRIVER_BUG_BROKEN_SUBGROUP_OPS_WITH_DISCARD) ?
            SHADER_BUILD_SUBGROUP_BROKEN_DISCARD :
            0u);
   ShaderBinaryInit(spirv);

@@ -32,7 +32,7 @@
 
 class NativeVertexFormat;
 enum class AbstractTextureFormat : u32;
-enum class APIType;
+#include "VideoCommon/VideoConfigC.h"
 enum class TextureFormat : u32;
 enum class TLUTFormat : u32;
 
@@ -220,11 +220,11 @@ private:
 
   // Populating various caches.
   template <ShaderStage stage, typename K, typename T>
-  void LoadShaderCache(T& cache, APIType api_type, const char* type, bool include_gameid);
+  void LoadShaderCache(T& cache, api_type_t api_type, const char* type, bool include_gameid);
   template <typename T>
   void ClearShaderCache(T& cache);
   template <typename KeyType, typename DiskKeyType, typename T>
-  void LoadPipelineCache(T& cache, disk_cache_t* disk_cache, APIType api_type, const char* type,
+  void LoadPipelineCache(T& cache, disk_cache_t* disk_cache, api_type_t api_type, const char* type,
                          bool include_gameid);
   void ClearPipelineCache(uid_table* cache, disk_cache_t* disk_cache);
 
@@ -240,7 +240,7 @@ private:
   };
 
   // Configuration bits.
-  APIType m_api_type;
+  api_type_t m_api_type;
   ShaderHostConfig m_host_config = {};
   AsyncShaderCompiler m_async_shader_compiler;
 

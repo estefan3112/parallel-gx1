@@ -8,7 +8,7 @@
 #include "VideoCommon/LightingShaderGen.h"
 #include "VideoCommon/ShaderGenCommon.h"
 
-enum class APIType;
+#include "VideoCommon/VideoConfigC.h"
 enum class TexInputForm : u8;
 enum class TexGenType : u8;
 enum class SourceRow : u8;
@@ -102,7 +102,7 @@ struct VertexShaderBuildArgs
 {
   const ShaderHostConfig* host_config;
   const vertex_shader_uid_data* uid_data;
-  APIType api_type;
+  api_type_t api_type;
 };
 /* The stage built by calls: for AbstractGfx::CreateShaderFromBuild. */
 bool BuildVertexShader(struct shader_build* sb, const void* arg);

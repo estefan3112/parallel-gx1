@@ -54,7 +54,7 @@ ShaderHostConfig ShaderHostConfig::GetCurrent()
   bits.stereo = g_ActiveConfig.stereo_mode != STEREO_MODE_OFF;
   bits.wireframe = g_ActiveConfig.bWireFrame;
   bits.per_pixel_lighting = g_ActiveConfig.bEnablePixelLighting;
-  bits.vertex_rounding = g_ActiveConfig.UseVertexRounding();
+  bits.vertex_rounding = video_config_vertex_rounding(&g_ActiveConfig);
   bits.fast_depth_calc = g_ActiveConfig.bFastDepthCalc;
   bits.bounding_box = g_ActiveConfig.bBBoxEnable;
   bits.backend_dual_source_blend = g_backend_info.bSupportsDualSourceBlend;
@@ -75,10 +75,10 @@ ShaderHostConfig ShaderHostConfig::GetCurrent()
   bits.enable_validation_layer = g_ActiveConfig.bEnableValidationLayer;
   bits.manual_texture_sampling = !g_ActiveConfig.bFastTextureSampling;
   bits.manual_texture_sampling_custom_texture_sizes =
-      g_ActiveConfig.ManualTextureSamplingWithCustomTextureSizes();
+      video_config_custom_texture_sizes(&g_ActiveConfig);
   bits.backend_sampler_lod_bias = g_backend_info.bSupportsLodBiasInSampler;
   bits.backend_dynamic_vertex_loader = g_backend_info.bSupportsDynamicVertexLoader;
-  bits.backend_vs_point_line_expand = g_ActiveConfig.UseVSForLinePointExpand();
+  bits.backend_vs_point_line_expand = video_config_vs_line_point_expand(&g_ActiveConfig);
   bits.backend_gl_layer_in_fs = g_backend_info.bSupportsGLLayerInFS;
   bits.above_native = g_ActiveConfig.iEFBScale != 1;
   /* (the varyings go through the geometry shaders' block) */
@@ -87,7 +87,7 @@ ShaderHostConfig ShaderHostConfig::GetCurrent()
   return bits;
 }
 
-std::string GetDiskShaderCacheFileName(APIType api_type, const char* type, bool include_gameid,
+std::string GetDiskShaderCacheFileName(api_type_t api_type, const char* type, bool include_gameid,
                                        bool include_host_config, bool include_api)
 {
   if (!common_file_exists(common_file_user_path(D_SHADERCACHE_IDX)))
@@ -98,17 +98,17 @@ std::string GetDiskShaderCacheFileName(APIType api_type, const char* type, bool 
   {
     switch (api_type)
     {
-    case APIType::D3D:
+    case API_TYPE_D3D:
       /* DXIL and DXBC binaries are kept apart */
       filename += g_backend_info.bUsesDXIL ? "D3D12" : "D3D";
       break;
-    case APIType::Metal:
+    case API_TYPE_METAL:
       filename += "Metal";
       break;
-    case APIType::OpenGL:
+    case API_TYPE_OPENGL:
       filename += "OpenGL";
       break;
-    case APIType::Vulkan:
+    case API_TYPE_VULKAN:
       filename += "Vulkan";
       break;
     default:
@@ -404,13 +404,13 @@ uint32_t sb_bitfield_extract(const struct shader_build* sb, const struct sb_bitf
   return rslc_b_builtin(sb->b, "bitfieldExtract", a, 3);
 }
 
-struct rslc_func* BuildIsNanHeader(const struct shader_build* sb, APIType api_type)
+struct rslc_func* BuildIsNanHeader(const struct shader_build* sb, api_type_t api_type)
 {
   static const char* const names[1] = {"f"};
   static const unsigned dirs[1] = {RSLC_B_IN};
   const struct rslc_type* types[1];
   struct rslc_func* f;
-  if (api_type != APIType::D3D)
+  if (api_type != API_TYPE_D3D)
     return nullptr;
   // Workaround for the HLSL compiler deciding that isnan can never be true and
   // optimising away the call, even though the value can actually be NaN

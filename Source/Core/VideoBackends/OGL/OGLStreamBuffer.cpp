@@ -297,7 +297,7 @@ void StreamBuffer::Unmap(u32 used_size)
 StreamBuffer* StreamBuffer::CreatePersistentClient(u32 type, u32 size)
 {
   if (!g_ogl_config.bSupportsGLSync || !g_ogl_config.bSupportsGLBufferStorage ||
-      DriverDetails::HasBug(DriverDetails::BUG_BROKEN_BUFFER_STORAGE))
+      driver_has_bug(DRIVER_BUG_BROKEN_BUFFER_STORAGE))
   {
     return nullptr;
   }
@@ -310,7 +310,7 @@ static StreamBuffer::Kind ChooseKind(u32 type)
   // without basevertex support, only streaming methods whith uploads everything to zero works fine:
   if (!g_ogl_config.bSupportsGLBaseVertex)
   {
-    if (!DriverDetails::HasBug(DriverDetails::BUG_BROKEN_BUFFER_STREAM))
+    if (!driver_has_bug(DRIVER_BUG_BROKEN_BUFFER_STREAM))
       return StreamBuffer::BUFFER_SUB_DATA;
 
     // BufferData is by far the worst way, only use it if needed
@@ -321,22 +321,20 @@ static StreamBuffer::Kind ChooseKind(u32 type)
   if (g_ogl_config.bSupportsGLSync)
   {
     // pinned memory is much faster than buffer storage on AMD cards
-    if (g_ogl_config.bSupportsGLPinnedMemory &&
-        !(DriverDetails::HasBug(DriverDetails::BUG_BROKEN_PINNED_MEMORY)))
+    if (g_ogl_config.bSupportsGLPinnedMemory && !(driver_has_bug(DRIVER_BUG_BROKEN_PINNED_MEMORY)))
       return StreamBuffer::PINNED_MEMORY;
 
     // buffer storage works well in most situations
     if (g_ogl_config.bSupportsGLBufferStorage &&
-        !(DriverDetails::HasBug(DriverDetails::BUG_BROKEN_BUFFER_STORAGE) &&
-          type == GL_ARRAY_BUFFER) &&
-        !(DriverDetails::HasBug(DriverDetails::BUG_INTEL_BROKEN_BUFFER_STORAGE) &&
+        !(driver_has_bug(DRIVER_BUG_BROKEN_BUFFER_STORAGE) && type == GL_ARRAY_BUFFER) &&
+        !(driver_has_bug(DRIVER_BUG_INTEL_BROKEN_BUFFER_STORAGE) &&
           type == GL_ELEMENT_ARRAY_BUFFER))
       return StreamBuffer::BUFFER_STORAGE;
 
     // don't fall back to MapAnd* for Nvidia drivers
-    if (DriverDetails::HasBug(DriverDetails::BUG_BROKEN_UNSYNC_MAPPING))
+    if (driver_has_bug(DRIVER_BUG_BROKEN_UNSYNC_MAPPING))
     {
-      if (DriverDetails::HasBug(DriverDetails::BUG_BROKEN_BUFFER_STREAM))
+      if (driver_has_bug(DRIVER_BUG_BROKEN_BUFFER_STREAM))
         return StreamBuffer::BUFFER_DATA;
       else
         return StreamBuffer::BUFFER_SUB_DATA;

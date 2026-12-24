@@ -565,7 +565,7 @@ void VKPipeline::GetDrawState(const RasterizationState& rasterization, const Dep
     *blend |= VK_DYNAMIC_BLEND_LOGIC_USED | (blending.hex & VK_DYNAMIC_BLEND_LOGIC_MASK);
 }
 
-void VKPipeline::PopulateBackendInfoDrawState(BackendInfo* backend_info)
+void VKPipeline::PopulateBackendInfoDrawState(backend_info_t* backend_info)
 {
   RasterizationState cull;
   DepthState depth;

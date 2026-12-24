@@ -54,7 +54,7 @@ void VideoBackend::InitBackendInfo()
 
 void VideoBackend::FillBackendInfo()
 {
-  g_backend_info.api_type = APIType::D3D;
+  g_backend_info.api_type = API_TYPE_D3D;
   g_backend_info.bUsesLowerLeftOrigin = false;
   g_backend_info.bSupportsExclusiveFullscreen = true;
   g_backend_info.bSupportsDualSourceBlend = true;
@@ -89,12 +89,13 @@ void VideoBackend::FillBackendInfo()
   g_backend_info.bSupportsPartialDepthCopies = false;
   // The frontend picks the adapter and hands over its device: until then,
   // the counts every D3D12 device has, narrowed to the device's own after.
-  g_backend_info.Adapters.clear();
+  g_backend_info.num_adapters = 0;
   if (dx12_context_exists())
     g_backend_info.AAModes = dx12_context_aa_modes(
         d3d_texture_format(static_cast<u32>(FramebufferManager::GetEFBColorFormat()), false));
   else
-    g_backend_info.AAModes = AAModeBit(1) | AAModeBit(2) | AAModeBit(4) | AAModeBit(8);
+    g_backend_info.AAModes = backend_aa_mode_bit(1) | backend_aa_mode_bit(2) |
+                             backend_aa_mode_bit(4) | backend_aa_mode_bit(8);
   g_backend_info.bSupportsShaderBinaries = true;
   g_backend_info.bSupportsPipelineCacheData = true;
   g_backend_info.bSupportsCoarseDerivatives = true;

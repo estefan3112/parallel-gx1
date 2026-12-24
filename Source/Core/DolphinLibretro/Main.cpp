@@ -519,7 +519,7 @@ void retro_run(void)
     {
       g_Config.bMotionVectors = false;
       g_Config.iMultisamples = config_get_uint(&GFX_MSAA);
-      g_Config.VerifyValidity();
+      video_config_verify_validity(&g_Config);
     }
     Libretro::Video::SetUpscalerScale(scale);
     upscaler_resized = Libretro::Video::GetEFBScale() != s_announced_scale;

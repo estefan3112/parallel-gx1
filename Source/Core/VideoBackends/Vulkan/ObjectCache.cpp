@@ -255,7 +255,7 @@ bool ObjectCache::CreateDescriptorSetLayouts()
   };
 
   // Don't set the GS bit if geometry shaders aren't available.
-  if (g_ActiveConfig.UseVSForLinePointExpand())
+  if (video_config_vs_line_point_expand(&g_ActiveConfig))
   {
     if (g_backend_info.bSupportsGeometryShaders)
       ubo_bindings[UBO_DESCRIPTOR_SET_BINDING_GS].stageFlags |= VK_SHADER_STAGE_VERTEX_BIT;
@@ -267,7 +267,8 @@ bool ObjectCache::CreateDescriptorSetLayouts()
   // vertex shaders' expansion
   if (!g_backend_info.bSupportsMotionVectors)
     create_infos[DESCRIPTOR_SET_LAYOUT_STANDARD_UNIFORM_BUFFERS].bindingCount--;
-  if (!g_backend_info.bSupportsMotionVectors && !g_ActiveConfig.UseVSForLinePointExpand() &&
+  if (!g_backend_info.bSupportsMotionVectors &&
+      !video_config_vs_line_point_expand(&g_ActiveConfig) &&
       !g_backend_info.bSupportsGeometryShaders)
   {
     create_infos[DESCRIPTOR_SET_LAYOUT_STANDARD_UNIFORM_BUFFERS].bindingCount--;
@@ -380,7 +381,7 @@ bool ObjectCache::CreatePipelineLayouts()
   };
 
   const bool ssbos_in_standard =
-      g_backend_info.bSupportsBBox || g_ActiveConfig.UseVSForLinePointExpand();
+      g_backend_info.bSupportsBBox || video_config_vs_line_point_expand(&g_ActiveConfig);
 
   // If bounding box is unsupported, don't bother with the SSBO descriptor set.
   if (!ssbos_in_standard)
@@ -641,7 +642,7 @@ bool ObjectCache::CreatePipelineCache()
   // Vulkan pipeline caches can be shared between games for shader compile time reduction.
   // This assumes that drivers don't create all pipelines in the cache on load time, only
   // when a lookup occurs that matches a pipeline (or pipeline data) in the cache.
-  m_pipeline_cache_filename = GetDiskShaderCacheFileName(APIType::Vulkan, "Pipeline", false, true);
+  m_pipeline_cache_filename = GetDiskShaderCacheFileName(API_TYPE_VULKAN, "Pipeline", false, true);
 
   VkPipelineCacheCreateInfo info = {
       VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,  // VkStructureType            sType
@@ -697,7 +698,7 @@ bool ObjectCache::LoadPipelineCache()
 
   // We have to keep the pipeline cache file name around since when we save it
   // we delete the old one, by which time the game's unique ID is already cleared.
-  m_pipeline_cache_filename = GetDiskShaderCacheFileName(APIType::Vulkan, "Pipeline", false, true);
+  m_pipeline_cache_filename = GetDiskShaderCacheFileName(API_TYPE_VULKAN, "Pipeline", false, true);
 
   Reader reader(this);
   {

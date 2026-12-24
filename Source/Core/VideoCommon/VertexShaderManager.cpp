@@ -289,7 +289,7 @@ static void vsm_set_viewport(vertex_shader_manager_t* vsm)
   // NOTE: If we ever emulate antialiasing, the sample locations set by
   // BP registers 0x01-0x04 need to be considered here.
   const float pixel_center_correction = 7.0f / 12.0f - 0.5f;
-  const bool bUseVertexRounding = g_ActiveConfig.UseVertexRounding();
+  const bool bUseVertexRounding = video_config_vertex_rounding(&g_ActiveConfig);
   const float viewport_width = bUseVertexRounding ?
                                    (2.f * xfmem.viewport.wd) :
                                    g_framebuffer_manager->EFBToScaledXf(2.f * xfmem.viewport.wd);

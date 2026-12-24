@@ -160,7 +160,7 @@ PixelShaderUid GetPixelShaderUid()
   return out;
 }
 
-void ClearUnusedPixelShaderUidBits(APIType api_type, const ShaderHostConfig& host_config,
+void ClearUnusedPixelShaderUidBits(api_type_t api_type, const ShaderHostConfig& host_config,
                                    PixelShaderUid* uid)
 {
   pixel_shader_uid_data* const uid_data = uid->GetUidData();
@@ -168,7 +168,7 @@ void ClearUnusedPixelShaderUidBits(APIType api_type, const ShaderHostConfig& hos
   // OpenGL and Vulkan convert implicitly normalized color outputs to their uint representation.
   // Therefore, it is not necessary to use a uint output on these backends. We also disable the
   // uint output when logic op is not supported (i.e. driver/device does not support D3D11.1).
-  if (api_type != APIType::D3D || !host_config.backend_logic_op)
+  if (api_type != API_TYPE_D3D || !host_config.backend_logic_op)
     uid_data->uint_output = 0;
 
   // If bounding box is enabled when a UID cache is created, then later disabled, we shouldn't
@@ -1029,7 +1029,7 @@ struct ps_build
   const struct shader_build* sb;
   const pixel_shader_uid_data* uid_data;
   const ShaderHostConfig* host_config;
-  APIType api_type;
+  api_type_t api_type;
   struct sb_bitfield bitfield;
   struct ps_common c;
   /* the fragment body's locals */
@@ -1295,7 +1295,7 @@ void pb_ind_scale(const struct ps_build* p, struct rslc_var* trans, u32 mtxidx, 
   uint32_t else_s;
 #define MW() sb_swz(sb, sb_idx(sb, pb_r(p, p->c.ps[PSU_INDTEXMTX]), sb_i(sb, static_cast<int>(mtxidx))), "w")
   // TODO: should use a shader uid branch for this for better performance
-  if (DriverDetails::HasBug(DriverDetails::BUG_BROKEN_BITWISE_OP_NEGATION))
+  if (driver_has_bug(DRIVER_BUG_BROKEN_BITWISE_OP_NEGATION))
   {
     static const char* const names[16] = {
         "indtexmtx_w_inverse_0",  "indtexmtx_w_inverse_1",  "indtexmtx_w_inverse_2",
@@ -1585,7 +1585,7 @@ bool pb_stage(struct ps_build* p, int n)
     int k;
     for (k = 0; k < 3; k++)
     {
-      if (DriverDetails::HasBug(DriverDetails::BUG_BROKEN_VECTOR_BITWISE_AND))
+      if (driver_has_bug(DRIVER_BUG_BROKEN_VECTOR_BITWISE_AND))
         sb_set(sb, pb_r(p, p->tevin[k]),
                sb_con(sb, sb->i[4], 2, sb_bin(sb, RSLC_B_BAND, pb_c_input(p, ca[k]), sb_i(sb, 255)),
                       sb_bin(sb, RSLC_B_BAND, pb_a_input(p, aa[k]), sb_i(sb, 255))));
@@ -2213,7 +2213,7 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
 #ifdef __APPLE__
   // Framebuffer fetch is only supported by Metal, so ensure that we're running Vulkan (MoltenVK)
   // if we want to use it.
-  if (a->api_type == APIType::Vulkan || a->api_type == APIType::Metal)
+  if (a->api_type == API_TYPE_VULKAN || a->api_type == API_TYPE_METAL)
   {
     out_t = sb->f[4];
     if (!uid_data->no_dual_src)
@@ -2403,7 +2403,7 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
     cond = sb_bin(sb, logic[u32(uid_data->alpha_test_logic)],
                   pb_alpha_func(&p, uid_data->alpha_test_comp0, "r"),
                   pb_alpha_func(&p, uid_data->alpha_test_comp1, "g"));
-    if (DriverDetails::HasBug(DriverDetails::BUG_BROKEN_NEGATED_BOOLEAN))
+    if (driver_has_bug(DRIVER_BUG_BROKEN_NEGATED_BOOLEAN))
       cond = sb_bin(sb, RSLC_B_EQ, cond, rslc_b_bool(sb->b, false));
     else
       cond = sb_un(sb, RSLC_B_NOT, cond);
@@ -2441,7 +2441,7 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
 #endif
       {
         rslc_b_stmt(sb->b, rslc_b_discard(sb->b));
-        if (a->api_type == APIType::D3D)
+        if (a->api_type == API_TYPE_D3D)
           rslc_b_stmt(sb->b, rslc_b_return(sb->b, 0));
       }
     }
@@ -2464,7 +2464,7 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
                sb_swz(sb, PSU(PSU_EFBSCALE), "xy")),
         false);
     // Opengl has reversed vertical screenspace coordinates
-    if (a->api_type == APIType::OpenGL)
+    if (a->api_type == API_TYPE_OPENGL)
       sb_set(sb, sb_swz(sb, sb_ref(sb, screenpos), "y"),
              sb_bin(sb, RSLC_B_SUB, sb_f(sb, EFB_HEIGHT), sb_swz(sb, sb_ref(sb, screenpos), "y")));
     zcoord = rslc_b_local(

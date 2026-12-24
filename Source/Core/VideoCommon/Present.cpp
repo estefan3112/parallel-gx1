@@ -34,6 +34,12 @@ namespace VideoCommon
 {
 bool g_frontend_takes_frames = false;
 
+static float GetCustomAspectRatio()
+{
+  return static_cast<float>(g_ActiveConfig.custom_aspect_width) /
+         g_ActiveConfig.custom_aspect_height;
+}
+
 // Stretches the native/internal analog resolution aspect ratio from ~4:3 to ~16:9
 static float SourceAspectRatioToWidescreen(float source_aspect)
 {
@@ -301,7 +307,7 @@ void Presenter::OnBackbufferSet(bool size_changed, bool is_first_set)
 void Presenter::ConfigChanged(u32 changed_bits)
 {
   // Stereo mode change requires recompiling our post processing pipeline.
-  if (changed_bits & ConfigChangeBits::CONFIG_CHANGE_BIT_STEREO_MODE)
+  if (changed_bits & CONFIG_CHANGE_BIT_STEREO_MODE)
   {
     if (m_post_processor)
       m_post_processor->RecompilePipeline();
@@ -429,14 +435,13 @@ float Presenter::CalculateDrawAspectRatio(aspect_mode_t aspect_mode, bool allow_
     }
     else if (aspect_mode == ASPECT_MODE_CUSTOM)
     {
-      resulting_aspect_ratio =
-          source_aspect_ratio * (g_ActiveConfig.GetCustomAspectRatio() / (4.0f / 3.0f));
+      resulting_aspect_ratio = source_aspect_ratio * (GetCustomAspectRatio() / (4.0f / 3.0f));
     }
     // For the "custom stretch" mode, we force the exact target aspect ratio, without
     // acknowledging the difference between the source aspect ratio and 4:3.
     else if (aspect_mode == ASPECT_MODE_CUSTOM_STRETCH)
     {
-      resulting_aspect_ratio = g_ActiveConfig.GetCustomAspectRatio();
+      resulting_aspect_ratio = GetCustomAspectRatio();
     }
     else if (aspect_mode == ASPECT_MODE_RAW)
     {
@@ -589,7 +594,7 @@ void Presenter::ApplyStandardAspectCrop(float* width, float* height, bool allow_
   // There should be no cropping needed in the custom stretch case,
   // as output should always exactly match the target aspect ratio
   case ASPECT_MODE_CUSTOM_STRETCH:
-    expected_aspect = g_ActiveConfig.GetCustomAspectRatio();
+    expected_aspect = GetCustomAspectRatio();
     break;
   }
 

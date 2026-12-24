@@ -600,7 +600,7 @@ void StateTracker::UpdateGXDescriptorSet()
   u32 num_writes = 0;
 
   const bool needs_gs_ubo =
-      g_backend_info.bSupportsGeometryShaders || g_ActiveConfig.UseVSForLinePointExpand();
+      g_backend_info.bSupportsGeometryShaders || video_config_vs_line_point_expand(&g_ActiveConfig);
   // the dynamic offsets: one a block in the layout (ObjectCache), the motion vector block's last
   // (it needs the geometry shaders', so the GS block is there with it)
   const u32 num_ubo_offsets = g_backend_info.bSupportsMotionVectors ?
@@ -664,7 +664,7 @@ void StateTracker::UpdateGXDescriptorSet()
   const bool needs_bbox_ssbo = g_backend_info.bSupportsBBox;
   const bool needs_vertex_ssbo = (g_backend_info.bSupportsDynamicVertexLoader &&
                                   m_pipeline->GetUsage() == AbstractPipelineUsage::GXUber) ||
-                                 g_ActiveConfig.UseVSForLinePointExpand();
+                                 video_config_vs_line_point_expand(&g_ActiveConfig);
   const bool needs_ssbo = needs_bbox_ssbo || needs_vertex_ssbo;
 
   if (needs_ssbo &&
@@ -678,7 +678,8 @@ void StateTracker::UpdateGXDescriptorSet()
         VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, m_gx_descriptor_sets[2], 0,      0, 1,
         VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,      nullptr, &m_bindings.ssbo,        nullptr};
 
-    if (g_backend_info.bSupportsDynamicVertexLoader || g_ActiveConfig.UseVSForLinePointExpand())
+    if (g_backend_info.bSupportsDynamicVertexLoader ||
+        video_config_vs_line_point_expand(&g_ActiveConfig))
     {
       writes[num_writes++] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
                               nullptr,

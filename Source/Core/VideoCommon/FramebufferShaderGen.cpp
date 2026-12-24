@@ -18,7 +18,7 @@ namespace FramebufferShaderGen
 {
 namespace
 {
-APIType GetAPIType()
+api_type_t GetAPIType()
 {
   return g_backend_info.api_type;
 }
@@ -203,7 +203,7 @@ bool BuildScreenQuadVertexShader(struct shader_build* sb, const void* /* arg */)
   fb_main(sb);
   fb_quad_tex(sb, &vx.out);
   /* We also flip in GL so that (0,0) is in the lower-left. */
-  if (GetAPIType() == APIType::Vulkan || GetAPIType() == APIType::OpenGL)
+  if (GetAPIType() == API_TYPE_VULKAN || GetAPIType() == API_TYPE_OPENGL)
     fb_flip_y(sb);
   return rslc_b_func_end(sb->b);
 }
@@ -301,7 +301,7 @@ bool BuildTextureCopyVertexShader(struct shader_build* sb, const void* /* arg */
                        sb_bin(sb, RSLC_B_MUL, sb_ref(sb, m[1]),
                               sb_swz(sb, fb_vary_ref(sb, &vx.out, 0), "xy"))),
                 sb_f(sb, 0.0)));
-  if (GetAPIType() == APIType::Vulkan || GetAPIType() == APIType::OpenGL)
+  if (GetAPIType() == API_TYPE_VULKAN || GetAPIType() == API_TYPE_OPENGL)
     fb_flip_y(sb);
   return rslc_b_func_end(sb->b);
 }
@@ -414,7 +414,7 @@ bool BuildClearVertexShader(struct shader_build* sb, const void* /* arg */)
          sb_con(sb, sb->f[4], 3, fb_quad_ndc(sb, sb_ref(sb, coord)), sb_ref(sb, m[1]),
                 sb_f(sb, 1.0)));
   sb_set(sb, fb_vary_ref(sb, &vx.out, 0), sb_ref(sb, m[0]));
-  if (GetAPIType() == APIType::Vulkan)
+  if (GetAPIType() == API_TYPE_VULKAN)
     fb_flip_y(sb);
   return rslc_b_func_end(sb->b);
 }
@@ -429,7 +429,7 @@ bool BuildEFBPokeVertexShader(struct shader_build* sb, const void* /* arg */)
          sb_con(sb, sb->f[4], 2, sb_swz(sb, sb_ref(sb, vx.rawpos), "xyz"), sb_f(sb, 1.0)));
   if (g_backend_info.bSupportsLargePoints)
     sb_set(sb, sb_bi(sb, "gl_PointSize"), sb_swz(sb, sb_ref(sb, vx.rawpos), "w"));
-  if (GetAPIType() == APIType::Vulkan)
+  if (GetAPIType() == API_TYPE_VULKAN)
     fb_flip_y(sb);
   return rslc_b_func_end(sb->b);
 }

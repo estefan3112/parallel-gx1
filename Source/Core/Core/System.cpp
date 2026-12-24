@@ -509,6 +509,11 @@ VideoEvents& GetVideoEvents()
   return Core::System::GetInstance().GetVideoEvents();
 }
 
+core_system_t* core_system_instance(void)
+{
+  return &Core::System::GetInstance();
+}
+
 bool core_system_is_wii(void)
 {
   return Core::System::GetInstance().IsWii();

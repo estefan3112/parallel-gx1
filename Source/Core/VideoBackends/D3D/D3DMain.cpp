@@ -44,7 +44,7 @@ void VideoBackend::InitBackendInfo()
 
 void VideoBackend::FillBackendInfo()
 {
-  g_backend_info.api_type = APIType::D3D;
+  g_backend_info.api_type = API_TYPE_D3D;
   g_backend_info.MaxTextureSize = D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION;
   g_backend_info.bUsesLowerLeftOrigin = false;
   g_backend_info.bSupportsExclusiveFullscreen = true;
@@ -88,11 +88,12 @@ void VideoBackend::FillBackendInfo()
 
   // The frontend picks the adapter and hands over its device: until then,
   // the counts every D3D11 device has, narrowed to the device's own after.
-  g_backend_info.Adapters.clear();
+  g_backend_info.num_adapters = 0;
   if (D3D::device)
     g_backend_info.AAModes = D3D::GetAAModes();
   else
-    g_backend_info.AAModes = AAModeBit(1) | AAModeBit(2) | AAModeBit(4) | AAModeBit(8);
+    g_backend_info.AAModes = backend_aa_mode_bit(1) | backend_aa_mode_bit(2) |
+                             backend_aa_mode_bit(4) | backend_aa_mode_bit(8);
 
   // Override optional features if we are actually booting.
   if (D3D::device)

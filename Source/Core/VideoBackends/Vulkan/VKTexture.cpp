@@ -831,7 +831,7 @@ VKStagingTexture* VKStagingTexture::Create(StagingTextureType type, const Textur
   // Linear image
   VkImage linear_image = VK_NULL_HANDLE;
   vk_heap_alloc_t linear_image_alloc = {};
-  if (DriverDetails::HasBug(DriverDetails::BUG_SLOW_OPTIMAL_IMAGE_TO_BUFFER_COPY) &&
+  if (driver_has_bug(DRIVER_BUG_SLOW_OPTIMAL_IMAGE_TO_BUFFER_COPY) &&
       type == StagingTextureType::Readback && config.samples == 1)
   {
     linear_image = CreateLinearImage(type, config, &linear_image_alloc);

@@ -53,9 +53,9 @@ void InitDriverInfo()
   const std::string_view svendor(g_ogl_config.gl_vendor);
   const std::string_view srenderer(g_ogl_config.gl_renderer);
   const std::string_view sversion(g_ogl_config.gl_version);
-  DriverDetails::Vendor vendor = DriverDetails::VENDOR_UNKNOWN;
-  DriverDetails::Driver driver = DriverDetails::DRIVER_UNKNOWN;
-  DriverDetails::Family family = DriverDetails::Family::UNKNOWN;
+  enum driver_vendor vendor = DRIVER_VENDOR_UNKNOWN;
+  enum driver_name driver = DRIVER_NAME_UNKNOWN;
+  enum driver_family family = DRIVER_FAMILY_UNKNOWN;
   double version = 0.0;
 
   // Get the vendor first
@@ -63,58 +63,58 @@ void InitDriverInfo()
   {
     if (srenderer != "NVIDIA Tegra")
     {
-      vendor = DriverDetails::VENDOR_NVIDIA;
+      vendor = DRIVER_VENDOR_NVIDIA;
     }
     else
     {
-      vendor = DriverDetails::VENDOR_TEGRA;
+      vendor = DRIVER_VENDOR_TEGRA;
     }
   }
   else if (svendor == "ATI Technologies Inc." || svendor == "Advanced Micro Devices, Inc.")
   {
-    vendor = DriverDetails::VENDOR_ATI;
+    vendor = DRIVER_VENDOR_ATI;
   }
   else if (sversion.contains("Mesa"))
   {
-    vendor = DriverDetails::VENDOR_MESA;
+    vendor = DRIVER_VENDOR_MESA;
   }
   else if (svendor.contains("Intel"))
   {
-    vendor = DriverDetails::VENDOR_INTEL;
+    vendor = DRIVER_VENDOR_INTEL;
   }
   else if (svendor == "ARM")
   {
-    vendor = DriverDetails::VENDOR_ARM;
+    vendor = DRIVER_VENDOR_ARM;
   }
   else if (svendor == "http://limadriver.org/")
   {
-    vendor = DriverDetails::VENDOR_ARM;
-    driver = DriverDetails::DRIVER_LIMA;
+    vendor = DRIVER_VENDOR_ARM;
+    driver = DRIVER_NAME_LIMA;
   }
   else if (svendor == "Qualcomm")
   {
-    vendor = DriverDetails::VENDOR_QUALCOMM;
+    vendor = DRIVER_VENDOR_QUALCOMM;
   }
   else if (svendor == "Imagination Technologies")
   {
-    vendor = DriverDetails::VENDOR_IMGTEC;
+    vendor = DRIVER_VENDOR_IMGTEC;
   }
   else if (svendor == "Vivante Corporation")
   {
-    vendor = DriverDetails::VENDOR_VIVANTE;
+    vendor = DRIVER_VENDOR_VIVANTE;
   }
 
   // Get device family and driver version...if we care about it
   switch (vendor)
   {
-  case DriverDetails::VENDOR_QUALCOMM:
+  case DRIVER_VENDOR_QUALCOMM:
   {
-    driver = DriverDetails::DRIVER_QUALCOMM;
+    driver = DRIVER_NAME_QUALCOMM;
     double glVersion;
     sscanf(g_ogl_config.gl_version, "OpenGL ES %lg V@%lg", &glVersion, &version);
   }
   break;
-  case DriverDetails::VENDOR_ARM:
+  case DRIVER_VENDOR_ARM:
     // Currently the Mali-T line has two families in it.
     // Mali-T6xx and Mali-T7xx
     // These two families are similar enough that they share bugs in their drivers.
@@ -127,29 +127,29 @@ void InitDriverInfo()
     // r3p0 - OpenGL ES 3.0 support
     // r4p0 - Supports 'GL_EXT_shader_pixel_local_storage' extension.
 
-    driver = DriverDetails::DRIVER_ARM;
+    driver = DRIVER_NAME_ARM;
     if (common_gl_extensions_supports("GL_EXT_shader_pixel_local_storage"))
       version = 400;
     else
       version = 300;
     break;
-  case DriverDetails::VENDOR_MESA:
+  case DRIVER_VENDOR_MESA:
   {
     if (svendor == "nouveau")
     {
-      driver = DriverDetails::DRIVER_NOUVEAU;
+      driver = DRIVER_NAME_NOUVEAU;
     }
     else if (svendor == "Intel Open Source Technology Center")
     {
-      driver = DriverDetails::DRIVER_I965;
+      driver = DRIVER_NAME_I965;
       if (srenderer.contains("Sandybridge"))
-        family = DriverDetails::Family::INTEL_SANDY;
+        family = DRIVER_FAMILY_INTEL_SANDY;
       else if (srenderer.contains("Ivybridge"))
-        family = DriverDetails::Family::INTEL_IVY;
+        family = DRIVER_FAMILY_INTEL_IVY;
     }
     else if (srenderer.contains("AMD") || srenderer.contains("ATI"))
     {
-      driver = DriverDetails::DRIVER_R600;
+      driver = DRIVER_NAME_R600;
     }
 
     int major = 0;
@@ -159,7 +159,7 @@ void InitDriverInfo()
     version = 100 * major + 10 * minor + release;
   }
   break;
-  case DriverDetails::VENDOR_INTEL:  // Happens in OS X/Windows
+  case DRIVER_VENDOR_INTEL:  // Happens in OS X/Windows
   {
     u32 market_name;
     sscanf(g_ogl_config.gl_renderer, "Intel HD Graphics %d", &market_name);
@@ -167,14 +167,14 @@ void InitDriverInfo()
     {
     case 2000:
     case 3000:
-      family = DriverDetails::Family::INTEL_SANDY;
+      family = DRIVER_FAMILY_INTEL_SANDY;
       break;
     case 2500:
     case 4000:
-      family = DriverDetails::Family::INTEL_IVY;
+      family = DRIVER_FAMILY_INTEL_IVY;
       break;
     default:
-      family = DriverDetails::Family::UNKNOWN;
+      family = DRIVER_FAMILY_UNKNOWN;
       break;
     };
 #ifdef _WIN32
@@ -192,7 +192,7 @@ void InitDriverInfo()
 #endif
   }
   break;
-  case DriverDetails::VENDOR_NVIDIA:
+  case DRIVER_VENDOR_NVIDIA:
   {
     int glmajor = 0;
     int glminor = 0;
@@ -207,13 +207,13 @@ void InitDriverInfo()
     version = 100 * major + minor;
   }
   break;
-  case DriverDetails::VENDOR_IMGTEC:
+  case DRIVER_VENDOR_IMGTEC:
   {
     // Example version string:
     // "OpenGL ES 3.2 build 1.9@4850625"
     // Ends up as "109.4850625" - "1.9" being the branch, "4850625" being the build's change ID
     // The change ID only makes sense to compare within a branch
-    driver = DriverDetails::DRIVER_IMGTEC;
+    driver = DRIVER_NAME_IMGTEC;
     double gl_version;
     int major, minor, change;
     constexpr double change_scale = 10000000;
@@ -234,8 +234,7 @@ void InitDriverInfo()
   default:
     break;
   }
-  DriverDetails::Init(DriverDetails::API_OPENGL, vendor, driver, version, family,
-                      std::string(srenderer));
+  driver_details_init(DRIVER_API_OPENGL, vendor, driver, version, family);
 }
 
 bool PopulateConfig(const gl_context_t* m_main_gl_context)
@@ -284,7 +283,7 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
                  "GPU: Does your video card support OpenGL 3.1?");
       bSuccess = false;
     }
-    else if (DriverDetails::HasBug(DriverDetails::BUG_BROKEN_UBO))
+    else if (driver_has_bug(DRIVER_BUG_BROKEN_UBO))
     {
       PanicAlert(
           "Buggy GPU driver detected.\n"
@@ -302,21 +301,19 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
     }
   }
 
-  g_backend_info.AdapterName = g_ogl_config.gl_renderer;
 
   g_backend_info.bSupportsDualSourceBlend =
       (common_gl_extensions_supports("GL_ARB_blend_func_extended") ||
        common_gl_extensions_supports("GL_EXT_blend_func_extended"));
   g_backend_info.bSupportsPrimitiveRestart =
-      !DriverDetails::HasBug(DriverDetails::BUG_PRIMITIVE_RESTART) &&
+      !driver_has_bug(DRIVER_BUG_PRIMITIVE_RESTART) &&
       ((common_gl_extensions_version() >= 310) ||
        common_gl_extensions_supports("GL_NV_primitive_restart"));
   g_backend_info.bSupportsGSInstancing = common_gl_extensions_supports("GL_ARB_gpu_shader5");
   g_backend_info.bSupportsSSAA = common_gl_extensions_supports("GL_ARB_gpu_shader5") &&
                                  common_gl_extensions_supports("GL_ARB_sample_shading");
   g_backend_info.bSupportsGeometryShaders =
-      common_gl_extensions_version() >= 320 &&
-      !DriverDetails::HasBug(DriverDetails::BUG_BROKEN_GEOMETRY_SHADERS);
+      common_gl_extensions_version() >= 320 && !driver_has_bug(DRIVER_BUG_BROKEN_GEOMETRY_SHADERS);
   g_backend_info.bSupportsPaletteConversion =
       common_gl_extensions_supports("GL_ARB_texture_buffer_object") ||
       common_gl_extensions_supports("GL_OES_texture_buffer") ||
@@ -326,7 +323,7 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
                                         common_gl_extensions_supports("GL_NV_copy_image") ||
                                         common_gl_extensions_supports("GL_EXT_copy_image") ||
                                         common_gl_extensions_supports("GL_OES_copy_image")) &&
-                                       !DriverDetails::HasBug(DriverDetails::BUG_BROKEN_COPYIMAGE);
+                                       !driver_has_bug(DRIVER_BUG_BROKEN_COPYIMAGE);
   g_ogl_config.bSupportsTextureSubImage =
       common_gl_extensions_supports("ARB_get_texture_sub_image");
 
@@ -630,7 +627,7 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
       // GL_OES_texture_storage_multisample_2d_array, but both are 0x9102 so it does not matter.
 
       // The sample counts, in descending order; 1 is supported whether listed or not
-      u64 color_aa_modes = AAModeBit(1);
+      u64 color_aa_modes = backend_aa_mode_bit(1);
       {
         GLenum colorInternalFormat = OGLTexture::GetGLInternalFormatForTextureFormat(
             FramebufferManager::GetEFBColorFormat(), true);
@@ -654,7 +651,7 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
           {
             sorted = sorted && (i == 0 || samples[i] <= samples[i - 1]);
             if (samples[i] > 0)
-              color_aa_modes |= AAModeBit(static_cast<u32>(samples[i]));
+              color_aa_modes |= backend_aa_mode_bit(static_cast<u32>(samples[i]));
           }
           ASSERT_MSG(VIDEO, sorted, "GPU driver didn't return sorted color AA modes: [%s]",
                      AAModesText(samples, count).text);
@@ -662,7 +659,7 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
       }
 
       // The sample counts, in descending order; 1 is supported whether listed or not
-      u64 depth_aa_modes = AAModeBit(1);
+      u64 depth_aa_modes = backend_aa_mode_bit(1);
       {
         GLenum depthInternalFormat = OGLTexture::GetGLInternalFormatForTextureFormat(
             FramebufferManager::GetEFBColorFormat(), true);
@@ -686,7 +683,7 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
           {
             sorted = sorted && (i == 0 || samples[i] <= samples[i - 1]);
             if (samples[i] > 0)
-              depth_aa_modes |= AAModeBit(static_cast<u32>(samples[i]));
+              depth_aa_modes |= backend_aa_mode_bit(static_cast<u32>(samples[i]));
           }
           ASSERT_MSG(VIDEO, sorted, "GPU driver didn't return sorted depth AA modes: [%s]",
                      AAModesText(samples, count).text);
@@ -721,15 +718,15 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
 
       while (supported_max_samples > 1)
       {
-        g_backend_info.AAModes |= AAModeBit(supported_max_samples);
+        g_backend_info.AAModes |= backend_aa_mode_bit(supported_max_samples);
         supported_max_samples /= 2;
       }
-      g_backend_info.AAModes |= AAModeBit(1);
+      g_backend_info.AAModes |= backend_aa_mode_bit(1);
     }
   }
   else
   {
-    g_backend_info.AAModes = AAModeBit(1);
+    g_backend_info.AAModes = backend_aa_mode_bit(1);
   }
 
   const bool bSupportsIsHelperInvocation = g_ogl_config.bIsES ?
@@ -787,7 +784,7 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
   if (!bSuccess)
     return false;
 
-  g_Config.VerifyValidity();
+  video_config_verify_validity(&g_Config);
   UpdateActiveConfig();
 
   Core::DisplayMessage("Video Info: %s, %s, %s", g_ogl_config.gl_vendor, g_ogl_config.gl_renderer,

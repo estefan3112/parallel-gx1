@@ -115,7 +115,8 @@ bool VertexManagerBase::BaseInitialize()
             static_cast<const PresentInfo*>(info)->emulated_timestamp;
       },
       this);
-  index_generator_init(&m_index_generator, g_backend_info.bSupportsPrimitiveRestart, g_Config.UseVSForLinePointExpand());
+  index_generator_init(&m_index_generator, g_backend_info.bSupportsPrimitiveRestart,
+                       video_config_vs_line_point_expand(&g_Config));
   m_cpu_cull.Init();
   return true;
 }
@@ -232,7 +233,7 @@ u32 VertexManagerBase::GetRemainingIndices(OpcodeDecoder::Primitive primitive) c
 
   if (primitive >= Primitive::GX_DRAW_LINES)
   {
-    if (g_Config.UseVSForLinePointExpand())
+    if (video_config_vs_line_point_expand(&g_Config))
     {
       if (g_backend_info.bSupportsPrimitiveRestart)
       {
@@ -891,7 +892,8 @@ void VertexManagerBase::UpdatePipelineObject()
 void VertexManagerBase::OnConfigChange()
 {
   // Reload index generator function tables in case VS expand config changed
-  index_generator_init(&m_index_generator, g_backend_info.bSupportsPrimitiveRestart, g_Config.UseVSForLinePointExpand());
+  index_generator_init(&m_index_generator, g_backend_info.bSupportsPrimitiveRestart,
+                       video_config_vs_line_point_expand(&g_Config));
 }
 
 void VertexManagerBase::OnDraw()
@@ -1097,7 +1099,8 @@ void VertexManagerBase::RenderDrawCall(pixel_shader_manager_t& pixel_shader_mana
                VertexLoaderManager::GetCurrentVertexFormat()->GetVertexStride(),
                index_generator_index_len(&m_index_generator), &base_vertex, &base_index);
 
-  if (g_backend_info.api_type != APIType::D3D && g_ActiveConfig.UseVSForLinePointExpand() &&
+  if (g_backend_info.api_type != API_TYPE_D3D &&
+      video_config_vs_line_point_expand(&g_ActiveConfig) &&
       (primitive_type == PrimitiveType::Points || primitive_type == PrimitiveType::Lines))
   {
     // VS point/line expansion puts the vertex id at gl_VertexID << 2

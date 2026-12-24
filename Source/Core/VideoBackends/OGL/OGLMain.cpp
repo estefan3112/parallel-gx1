@@ -129,7 +129,7 @@ bool VideoBackend::FillBackendInfo(const gl_context_t* context)
   if (!InitializeGLExtensions(context))
     return false;
 
-  g_backend_info.api_type = APIType::OpenGL;
+  g_backend_info.api_type = API_TYPE_OPENGL;
   g_backend_info.MaxTextureSize = 16384;
   g_backend_info.bUsesLowerLeftOrigin = true;
   g_backend_info.bSupportsExclusiveFullscreen = false;
@@ -171,10 +171,11 @@ bool VideoBackend::FillBackendInfo(const gl_context_t* context)
 
   g_backend_info.bUsesExplictQuadBuffering = true;
 
-  g_backend_info.Adapters.clear();
+  g_backend_info.num_adapters = 0;
 
   // aamodes - 1 is to stay consistent with D3D (means no AA)
-  g_backend_info.AAModes = AAModeBit(1) | AAModeBit(2) | AAModeBit(4) | AAModeBit(8);
+  g_backend_info.AAModes = backend_aa_mode_bit(1) | backend_aa_mode_bit(2) |
+                           backend_aa_mode_bit(4) | backend_aa_mode_bit(8);
 
   // check for the max vertex attributes
   GLint numvertexattribs = 0;

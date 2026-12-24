@@ -37,6 +37,9 @@ struct system_timers;
 struct usb_scan;
 struct wii_ipc;
 
+/* The one there is */
+core_system_t *core_system_instance(void);
+
 /* Its parts */
 struct memory_manager *core_system_memory(core_system_t *system);
 struct core_timing *core_system_timing(core_system_t *system);

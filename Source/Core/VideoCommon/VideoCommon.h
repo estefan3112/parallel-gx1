@@ -33,15 +33,6 @@ constexpr u32 MAX_XFB_HEIGHT = 576u;
 
 #define PRIM_LOG(...) DEBUG_LOG(VIDEO, __VA_ARGS__)
 
-enum class APIType
-{
-  OpenGL,
-  D3D,
-  Vulkan,
-  Metal,
-  Nothing
-};
-
 inline u32 RGBA8ToRGBA6ToRGBA8(u32 src)
 {
   u32 color = src;

@@ -35,7 +35,7 @@ std::string VideoSoftware::GetDisplayName() const
 
 void VideoSoftware::InitBackendInfo()
 {
-  g_backend_info.api_type = APIType::Nothing;
+  g_backend_info.api_type = API_TYPE_NOTHING;
   g_backend_info.MaxTextureSize = 16384;
   g_backend_info.bUsesLowerLeftOrigin = false;
   g_backend_info.bSupports3DVision = false;
@@ -65,7 +65,7 @@ void VideoSoftware::InitBackendInfo()
   g_backend_info.bSupportsDynamicVertexLoader = false;
 
   // aamodes
-  g_backend_info.AAModes = AAModeBit(1);
+  g_backend_info.AAModes = backend_aa_mode_bit(1);
 }
 
 bool VideoSoftware::Initialize(float backbuffer_scale)

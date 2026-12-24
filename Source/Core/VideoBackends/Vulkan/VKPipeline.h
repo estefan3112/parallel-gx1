@@ -77,7 +77,7 @@ public:
   static void GetDrawState(const RasterizationState& rasterization, const DepthState& depth,
                            const BlendingState& blending, u32* state, u32* blend);
   /* The bits of those states set per draw (BackendInfo::uDrawState*Bits). */
-  static void PopulateBackendInfoDrawState(BackendInfo* backend_info);
+  static void PopulateBackendInfoDrawState(backend_info_t* backend_info);
   static VKPipeline* Create(const AbstractPipelineConfig& config);
   /* Forgets every shared pipeline; only with none alive, as the backend
    * comes up. */

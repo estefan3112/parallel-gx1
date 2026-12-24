@@ -347,18 +347,17 @@ void VideoBackendBase::PopulateBackendInfo()
   if (!Core::IsUninitialized(Core::System::GetInstance()))
     return;
 
-  g_Config.Refresh();
+  video_config_refresh(&g_Config);
   // Reset backend_info so if the backend forgets to initialize something it doesn't end up using
   // a value from the previously used renderer
   g_backend_info = {};
   ActivateBackend();
-  g_backend_info.DisplayName = g_video_backend->GetDisplayName();
   g_video_backend->InitBackendInfo();
-  if (g_backend_info.api_type == APIType::Nothing)
+  if (g_backend_info.api_type == API_TYPE_NOTHING)
     return;
   // We validate the config after initializing the backend info, as system-specific settings
   // such as anti-aliasing, or the selected adapter may be invalid, and should be checked.
-  g_Config.VerifyValidity();
+  video_config_verify_validity(&g_Config);
 }
 
 void VideoBackendBase::DoState(pointer_wrap_t* p)
@@ -431,7 +430,7 @@ bool VideoBackendBase::InitializeShared(AbstractGfx* gfx,
     TMEM::Init();
   }
 
-  g_Config.VerifyValidity();
+  video_config_verify_validity(&g_Config);
   UpdateActiveConfig();
 
   if (g_Config.bDumpTextures)

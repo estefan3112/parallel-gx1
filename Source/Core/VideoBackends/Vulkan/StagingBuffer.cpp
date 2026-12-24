@@ -128,7 +128,7 @@ bool StagingBuffer::AllocateBuffer(STAGING_BUFFER_TYPE type, VkDeviceSize size,
   // Where cached memory is slow to read back, coherent memory is taken
   // whatever else it is, cached if there is such.
   vk_heap_usage heap_usage = type == STAGING_BUFFER_TYPE_UPLOAD ? VK_HEAP_UPLOAD : VK_HEAP_READBACK;
-  if (DriverDetails::HasBug(DriverDetails::BUG_SLOW_CACHED_READBACK_MEMORY)) [[unlikely]]
+  if (driver_has_bug(DRIVER_BUG_SLOW_CACHED_READBACK_MEMORY)) [[unlikely]]
     heap_usage = VK_HEAP_HOST_COHERENT;
 
   VkResult res = vk_heap_create_buffer(g_vulkan_context->GetHeap(), &buffer_create_info,

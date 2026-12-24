@@ -16,6 +16,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/Flag.h"
 
+#include "VideoCommon/VideoConfigC.h"
 #include "VideoCommon/AbstractTexture.h"
 #include "VideoCommon/BPMemory.h"
 #include "VideoCommon/GfxRect.h"
@@ -30,7 +31,6 @@ class AbstractFramebuffer;
 class AbstractStagingTexture;
 struct pointer_wrap;
 struct SamplerState;
-struct VideoConfig;
 
 namespace VideoCommon
 {
@@ -391,7 +391,7 @@ public:
   bool Initialize();
   void Shutdown();
 
-  void OnConfigChanged(const VideoConfig& config);
+  void OnConfigChanged(const video_config_t& config);
 
   // Removes textures which aren't used for more than TEXTURE_KILL_THRESHOLD frames,
   // frameCount is the current frame number.
@@ -499,7 +499,7 @@ private:
 
   bool CreateUtilityTextures();
 
-  void SetBackupConfig(const VideoConfig& config);
+  void SetBackupConfig(const video_config_t& config);
 
   RcTcacheEntry CreateTextureEntry(const TextureCreationInfo& creation_info,
                                    const TextureInfo& texture_info, int safety_color_sample_size,

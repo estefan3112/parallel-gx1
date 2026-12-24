@@ -80,7 +80,7 @@ enum
 struct ec_build
 {
   const struct shader_build* sb;
-  APIType api_type;
+  api_type_t api_type;
   struct rslc_var* ps[EC_COUNT];
   struct rslc_var* samp0;
   struct rslc_var* ocol0;
@@ -239,7 +239,7 @@ void ec_sample_functions(struct ec_build* e)
   xo = rslc_b_param(f, 2);
   yo = rslc_b_param(f, 3);
   // Reverse the direction for OpenGL, since positive numbers are distance from the bottom row.
-  y = sb_bin(sb, e->api_type == APIType::OpenGL ? RSLC_B_SUB : RSLC_B_ADD, ec_swz(sb, uv, "y"),
+  y = sb_bin(sb, e->api_type == API_TYPE_OPENGL ? RSLC_B_SUB : RSLC_B_ADD, ec_swz(sb, uv, "y"),
              sb_bin(sb, RSLC_B_MUL, ec_r(sb, yo), ec_swz(sb, ps, "y")));
   a[0] = ec_r(sb, e->samp0);
   a[1] = sb_con(sb, sb->f[3], 3,
@@ -737,7 +737,7 @@ bool BuildEncodingShader(struct shader_build* sb, const void* arg)
   sb_op_set(sb, RSLC_B_DIV, ec_r(sb, e->uv0),
             sb_con(sb, sb->f[2], 2, sb_i(sb, 1), ec_r(sb, e->ps[EC_Y_SCALE])));
   // OGL has to flip up and down
-  if (a->api_type == APIType::OpenGL)
+  if (a->api_type == API_TYPE_OPENGL)
     sb_set(sb, ec_swz(sb, e->uv0, "y"),
            sb_bin(sb, RSLC_B_SUB, sb_f(sb, 1.0), ec_swz(sb, e->uv0, "y")));
   e->pixel_size = rslc_b_local(
@@ -1359,7 +1359,7 @@ void GetDispatchCount(const DecodingShaderInfo* info, u32 width, u32 height, u32
 }
 
 ShaderCode GenerateDecodingShader(TextureFormat format, const TLUTFormat* palette_format,
-                                  APIType api_type)
+                                  api_type_t api_type)
 {
   const DecodingShaderInfo* info = GetDecodingShaderInfo(format);
   ShaderCode ss;
@@ -1407,7 +1407,7 @@ ShaderCode GenerateDecodingShader(TextureFormat format, const TLUTFormat* palett
   return ss;
 }
 
-ShaderCode GeneratePaletteConversionShader(TLUTFormat palette_format, APIType api_type)
+ShaderCode GeneratePaletteConversionShader(TLUTFormat palette_format, api_type_t api_type)
 {
   ShaderCode ss;
 
@@ -1488,7 +1488,7 @@ float4 DecodePixel(int val)
 
   ss.Puts("\n");
 
-  if (api_type == APIType::Metal)
+  if (api_type == API_TYPE_METAL)
     ss.Puts("SSBO_BINDING(0) readonly buffer Palette { uint palette[]; };\n");
   else
     ss.Puts("TEXEL_BUFFER_BINDING(0) uniform usamplerBuffer samp0;\n");
@@ -1513,7 +1513,7 @@ float4 DecodePixel(int val)
   ss.Puts("void main() {\n");
   ss.Puts("  float3 coords = v_tex0;\n");
   ss.Puts("  int src = int(round(texture(samp1, coords).r * multiplier));\n");
-  if (api_type == APIType::Metal)
+  if (api_type == API_TYPE_METAL)
     ss.Puts("  src = int((palette[uint(src) >> 1] >> ((uint(src) & 1u) << 4)) & 0xFFFFu);\n");
   else
     ss.Puts("  src = int(texelFetch(samp0, src + texel_buffer_offset).r);\n");
