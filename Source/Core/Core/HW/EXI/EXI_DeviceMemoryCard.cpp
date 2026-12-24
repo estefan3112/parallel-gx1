@@ -543,8 +543,6 @@ void CEXIMemoryCard::DoState(pointer_wrap_t* p)
   // has them still decides, to stay aligned with it.
   bool storeContents = false;
   pointer_wrap_do_bool(p, &storeContents);
-  if (p->mode == POINTER_WRAP_WRITE && m_device_type == EXI_DEVICE_MEMORY_CARD)
-    static_cast<MemoryCard*>(m_memory_card)->Keep();
 
   if (storeContents)
   {

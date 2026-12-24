@@ -4,9 +4,14 @@
 #include "Core/HW/EXI/EXI.h"
 
 #include <stddef.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <file/file_path.h>
 
 #include "Common/CommonTypes.h"
 #include "Common/FileUtil.h"
+#include "Common/Hash.h"
 #include "Common/PointerWrap.h"
 #include "Common/RFile.h"
 
@@ -97,6 +102,21 @@ static void exi_add_memory_card(exi_t* exi, exi_slot_t slot)
   exi->channels[SlotToEXIChannel(slot)]->AddDevice(memorycard_device, SlotToEXIDevice(slot));
 }
 
+/* The header a new raw card has: made from its file's name and nothing of this session, so that a
+ * card no game wrote to, which has no file, is the same one in every session, as a state needs */
+static void exi_raw_card_header(Memcard::HeaderData* header_data, exi_slot_t slot, u16 size_mbits,
+                                bool shift_jis)
+{
+  static const CardFlashId no_flash_id = {};
+  char* const path = main_memcard_path(slot, g_core_config.region, 0);
+  const char* const name = path_basename(path);
+  const u32 crc = common_crc32_compute((const u8*)name, strlen(name));
+  free(path);
+  /* as a format time, in ticks of the time base, it is within some fifty years of 2000 */
+  Memcard::InitializeHeaderData(header_data, no_flash_id, size_mbits, shift_jis, 0, 0,
+                                (u64)crc << 24);
+}
+
 static void exi_change_device_callback(Core::System& system, u64 userdata, s64 cycles_late)
 {
   const u8 channel = (u8)(userdata >> 32);
@@ -148,8 +168,16 @@ void exi_init(exi_t* exi, const sram_t* override_sram)
     for (i = 0; i < MAX_EXI_CHANNELS; i++)
     {
       Memcard::HeaderData header_data;
-      Memcard::InitializeHeaderData(&header_data, flash_id, size_mbits, shift_jis, rtc_bias,
-                                    sram_language, format_time + i);
+      if (i < EXI_SLOT_MEMCARD_COUNT &&
+          config_get_int(&MAIN_EXI_DEVICE[i]) == EXI_DEVICE_MEMORY_CARD)
+      {
+        exi_raw_card_header(&header_data, static_cast<exi_slot_t>(i), size_mbits, shift_jis);
+      }
+      else
+      {
+        Memcard::InitializeHeaderData(&header_data, flash_id, size_mbits, shift_jis, rtc_bias,
+                                      sram_language, format_time + i);
+      }
       exi->channels[i] = new CEXIChannel(system, i, header_data);
     }
   }

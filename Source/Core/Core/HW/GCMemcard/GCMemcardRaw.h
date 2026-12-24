@@ -27,9 +27,7 @@ public:
   s32 Write(u32 dest_address, s32 length, const u8* src_address) override;
   void ClearBlock(u32 address) override;
   void ClearAll() override;
-  // A state was made, which remembers the card: it is to be the same one in a later session.
-  void Keep();
-  // Formats the card with this header data, of its size, unless it was written to or kept.
+  // Formats the card with this header data, of its size, unless it was written to.
   void TakeHeader(const Memcard::HeaderData& header_data);
   void DoState(struct pointer_wrap* p) override;
 
@@ -46,7 +44,7 @@ private:
   }
 
   char* m_filename;
-  // A blank card, neither written to nor kept, which makes no file
+  // A blank card, not written to, which makes no file
   bool m_new = false;
   // The card, which the CPU thread writes and the flush thread writes to the file from. A block
   // that changes while it is written is marked again after, so the file has it whole the next time;

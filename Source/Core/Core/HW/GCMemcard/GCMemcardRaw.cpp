@@ -171,7 +171,7 @@ void MemoryCard::FlushThread()
     const bool is_dirty = common_flag_test_and_set(&m_dirty, false);
     if (!is_dirty)
     {
-      // A blank card, neither written to nor kept, makes no file.
+      // A blank card, which was not written to, makes no file.
       if (do_exit)
         return;
       continue;
@@ -221,13 +221,6 @@ void MemoryCard::MakeDirty()
 {
   m_new = false;
   common_flag_set(&m_dirty, true);
-}
-
-void MemoryCard::Keep()
-{
-  if (!m_new)
-    return;
-  MakeDirty();
 }
 
 void MemoryCard::TakeHeader(const Memcard::HeaderData& header_data)

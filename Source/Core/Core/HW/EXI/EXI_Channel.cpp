@@ -347,7 +347,7 @@ void CEXIChannel::DoState(pointer_wrap_t* p)
       // We have loaded a savestate that has a memcard that is different to the virtual card that is
       // currently active. In order to prevent the game from recognizing this card as a 'different'
       // memory card and preventing saving on it, the card takes the loaded header data here, unless
-      // it is a raw card that has a file or is to have one.
+      // it is a raw card that was written to.
       // We're intentionally calling ExpansionInterface::ChangeDevice() here instead of changing it
       // directly so we don't switch immediately but after a delay, as if changed in the GUI. This
       // should prevent games from assuming any stale data about the memory card, such as location
