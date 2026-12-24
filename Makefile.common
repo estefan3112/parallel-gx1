@@ -481,6 +481,13 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/IosSockets.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/IP/HostNetwork.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/IP/IpTopDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/KdConfig.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/KdDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/KdDownloads.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/KdMail.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/KdTimeDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/KdUserId.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/KdVff.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/MacAddress.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/NCD/NcdDevice.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/WD/WdDevice.c \
@@ -803,13 +810,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteReal/WiimoteReal.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/IosDevices.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/MIOS.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/NetKDRequest.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/NetKDTime.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/NWC24Config.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/NWC24DL.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/VFF/VFFUtil.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/Mail/WC24FriendList.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Network/KD/Mail/WC24Send.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTEmu.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTStub.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/WiimoteDevice.cpp \

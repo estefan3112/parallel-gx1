@@ -12,8 +12,8 @@
 #include "Core/IOS/DolphinDevice.h"
 #include "Core/IOS/Network/IP/IpTopDevice.h"
 #include "Core/IOS/Network/IosSockets.h"
-#include "Core/IOS/Network/KD/NetKDRequest.h"
-#include "Core/IOS/Network/KD/NetKDTime.h"
+#include "Core/IOS/Network/KD/KdDevice.h"
+#include "Core/IOS/Network/KD/KdTimeDevice.h"
 #include "Core/IOS/Network/NCD/NcdDevice.h"
 #include "Core/IOS/Network/SslDevice.h"
 #include "Core/IOS/Network/WD/WdDevice.h"
@@ -62,10 +62,10 @@ void ios_kernel_add_devices(ios_kernel_t* ios)
     ios->sockets = ios_sockets_new(ios);
   if (features & IOS_FEATURE_KD)
   {
-    NetKDTimeDevice* const time_device = MakeDevice(new NetKDTimeDevice(ios, "/dev/net/kd/time"));
+    ios_device_t* const time_device = ios_kd_time_device_new(ios);
     ios_kernel_add_device(ios, time_device);
-    ios_kernel_add_device(
-        ios, MakeDevice(new NetKDRequestDevice(ios, "/dev/net/kd/request", time_device)));
+    if (time_device)
+      ios_kernel_add_device(ios, ios_kd_device_new(ios, time_device));
   }
   if (features & IOS_FEATURE_NCD)
     ios_kernel_add_device(ios, ios_ncd_device_new(ios));
