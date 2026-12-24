@@ -466,6 +466,18 @@ static bool FindGBPlayerDisc(char* out, size_t size)
   return false;
 }
 
+/* Slot A holds the game's own card, <save_dir>/<the content's name>.<region>.raw. Set for this run
+ * alone: the shared card is back once the option is. */
+static void InsertGameMemoryCard(const char* save_dir, const char* game_path)
+{
+  char path[PATH_MAX_LENGTH];
+  fill_pathname_join_special(path, save_dir, path_basename(game_path), sizeof(path));
+  path_remove_extension(path);
+  strlcat(path, ".raw", sizeof(path));
+  config_set_string(CONFIG_LAYER_CURRENT_RUN, &MAIN_MEMCARD_PATH[EXI_SLOT_A], path);
+  config_set_int(CONFIG_LAYER_CURRENT_RUN, &MAIN_EXI_DEVICE[EXI_SLOT_A], EXI_DEVICE_MEMORY_CARD);
+}
+
 bool retro_load_game(const struct retro_game_info* game)
 {
   static char gbp_disc[PATH_MAX_LENGTH];
@@ -556,6 +568,9 @@ bool retro_load_game(const struct retro_game_info* game)
 #else
   common_file_set_sys_directory(sys_dir.c_str());
 #endif
+
+  const bool game_memory_card =
+      save_dir && *save_dir && !Libretro::GetOption<bool>(sysconf_gc::SHARED_MEMORY_CARDS, true);
 
   UICommon::SetUserDirectory(user_dir);
   /* Shader caches live in the system directory whatever the save directory is: they belong to
@@ -710,6 +725,8 @@ bool retro_load_game(const struct retro_game_info* game)
                       Libretro::Options::main_bluetooth::BLUETOOTH_PASSTHROUGH, /*def=*/false));
 
   // SYSCONF (GC)
+  if (game_memory_card)
+    InsertGameMemoryCard(save_dir, game->path);
   {
     /* a value that is not a number is no device, as the option's default is */
     const char* const value =

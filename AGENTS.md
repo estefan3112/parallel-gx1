@@ -439,6 +439,12 @@ delivery summary, not in the commit message.
   integer conversions or the AArch64 emitter's vector immediates, on each
   recompiler: an AArch64 core runs under an emulator with `CC` and `RUN`
   set as the script says.
+  `Tools/stutter/memcard.sh <core>` runs `memcard.c`'s program, which
+  reads and writes the memory card in slot A, over several sessions with
+  states saved and loaded between and while the slot is empty, and checks
+  the card's serial number, its contents and its file; it must print PASS.
+  Run it for any change to the memory cards, the EXI channels' savestates
+  or where the core keeps its files.
 
 ### Measuring honestly
 

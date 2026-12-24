@@ -42,6 +42,16 @@ public:
   void DMARead(u32 addr, u32 size);
   void DMAWrite(u32 addr, u32 size);
 
+  // The card leaves its slot, to be put back later: nothing it was doing goes on, and what it holds
+  // stays.
+  void TakeOut();
+  // The card's own header data, or header_data as it is where the card has none of that size
+  void GetHeaderData(Memcard::HeaderData* header_data);
+  // Whether the card, taken out, can stay for a state with this header data, which it takes when
+  // it is still blank. False where the card is to be made anew: a GCI folder, or a card of another
+  // size.
+  bool TakeHeader(const Memcard::HeaderData& header_data);
+
   // CoreTiming events need to be registered during boot since CoreTiming is DoState()-ed
   // before ExpansionInterface so we'll lose the save stated events if the callbacks are
   // not already registered first.
@@ -52,8 +62,10 @@ public:
   static bool GetGCIFolderPath(exi_slot_t card_slot, std::string* path);
 
 private:
+  // What a card that is put in starts with
+  void Reset();
   void SetupGciFolder(const Memcard::HeaderData& header_data);
-  void SetupRawMemcard(u16 size_mb);
+  void SetupRawMemcard(const Memcard::HeaderData& header_data);
   // The memory card in the event's slot, or nullptr when the slot holds something else.
   static CEXIMemoryCard* EventCompleteFindInstance(Core::System& system, u64 userdata);
 

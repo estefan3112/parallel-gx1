@@ -10,9 +10,11 @@
 #include "Common/Logging/Log.h"
 #include "Common/PointerWrap.h"
 
+#include "Core/Config/MainSettings.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/EXI/EXI.h"
 #include "Core/HW/EXI/EXI_Device.h"
+#include "Core/HW/EXI/EXI_DeviceMemoryCard.h"
 #include "Core/HW/MMIO.h"
 #include "Core/System.h"
 
@@ -202,15 +204,35 @@ void CEXIChannel::RemoveDevices()
   }
 }
 
-void CEXIChannel::AddDevice(const exi_device_type_t device_type, const int device_num)
+static bool IsMemoryCard(exi_device_type_t type)
 {
-  IEXIDevice* device = m_ready_devices[device_num];
+  return type == EXI_DEVICE_MEMORY_CARD || type == EXI_DEVICE_MEMORY_CARD_FOLDER;
+}
 
-  if (device && device->m_device_type == device_type)
-    m_ready_devices[device_num] = nullptr;
-  else
-    device = EXIDevice_Create(m_system, device_type, m_channel_id, m_memcard_header_data);
-  AddDevice(device, device_num);
+// A state keeps no card's contents, so a memory card is always of the kind its slot is set to,
+// whichever kind the state was made with: the game saves there.
+static exi_device_type_t SlotMemoryCardType(u32 channel_id, exi_device_type_t type)
+{
+  exi_device_type_t set;
+  if (!IsMemoryCard(type))
+    return type;
+  set = static_cast<exi_device_type_t>(config_get_int(&MAIN_EXI_DEVICE[channel_id]));
+  return IsMemoryCard(set) ? set : type;
+}
+
+void CEXIChannel::AddDevice(exi_device_type_t device_type, const int device_num)
+{
+  AddDevice(TakeDevice(SlotMemoryCardType(m_channel_id, device_type), device_num), device_num);
+}
+
+IEXIDevice* CEXIChannel::TakeDevice(exi_device_type_t device_type, const int device_num)
+{
+  IEXIDevice* const device = m_ready_devices[device_num];
+
+  if (!device || device->m_device_type != device_type)
+    return EXIDevice_Create(m_system, device_type, m_channel_id, m_memcard_header_data);
+  m_ready_devices[device_num] = nullptr;
+  return device;
 }
 
 void CEXIChannel::AddDevice(IEXIDevice* device, const int device_num, bool notify_presence_changed)
@@ -222,8 +244,19 @@ void CEXIChannel::AddDevice(IEXIDevice* device, const int device_num, bool notif
            device_num, static_cast<int>(device->m_device_type),
            notify_presence_changed ? "true" : "false");
 
-  // Replace it with the new one
-  EXIDevice_Destroy(m_devices[device_num]);
+  // Replace it with the new one. A memory card that is taken out is kept, to be put back as it is:
+  // there is never a second one that would read or write the same files.
+  IEXIDevice* const old_device = m_devices[device_num];
+  if (old_device && IsMemoryCard(old_device->m_device_type) && !IsMemoryCard(device->m_device_type))
+  {
+    static_cast<CEXIMemoryCard*>(old_device)->TakeOut();
+    EXIDevice_Destroy(m_ready_devices[device_num]);
+    m_ready_devices[device_num] = old_device;
+  }
+  else
+  {
+    EXIDevice_Destroy(old_device);
+  }
   m_devices[device_num] = device;
 
   if (notify_presence_changed)
@@ -279,6 +312,14 @@ void CEXIChannel::DoState(pointer_wrap_t* p)
   POINTER_WRAP_DO(p, m_control);
   POINTER_WRAP_DO(p, m_imm_data);
 
+  // The header a state has is the one of the card in the slot, or taken out of it for now: a card
+  // that has a file has the file's.
+  IEXIDevice* card = m_devices[0];
+  if (!IsMemoryCard(card->m_device_type))
+    card = m_ready_devices[0];
+  if (card && IsMemoryCard(card->m_device_type))
+    static_cast<CEXIMemoryCard*>(card)->GetHeaderData(&m_memcard_header_data);
+
   Memcard::HeaderData old_header_data = m_memcard_header_data;
   POINTER_WRAP_DO(p, m_memcard_header_data);
 
@@ -287,6 +328,8 @@ void CEXIChannel::DoState(pointer_wrap_t* p)
     IEXIDevice* const device = m_devices[device_index];
     exi_device_type_t type = device->m_device_type;
     POINTER_WRAP_DO(p, type);
+    if (pointer_wrap_is_read(p))
+      type = SlotMemoryCardType(m_channel_id, type);
 
     if (type == device->m_device_type)
     {
@@ -294,18 +337,17 @@ void CEXIChannel::DoState(pointer_wrap_t* p)
     }
     else
     {
-      IEXIDevice* save_device =
-          EXIDevice_Create(m_system, type, m_channel_id, m_memcard_header_data);
+      IEXIDevice* const save_device = TakeDevice(type, device_index);
       save_device->DoState(p);
       AddDevice(save_device, device_index, false);
     }
 
-    if (type == EXI_DEVICE_MEMORY_CARD_FOLDER && old_header_data != m_memcard_header_data)
+    if (IsMemoryCard(type) && old_header_data != m_memcard_header_data)
     {
-      // We have loaded a savestate that has a GCI folder memcard that is different to the virtual
-      // card that is currently active. In order to prevent the game from recognizing this card as a
-      // 'different' memory card and preventing saving on it, we need to reinitialize the GCI folder
-      // card here with the loaded header data.
+      // We have loaded a savestate that has a memcard that is different to the virtual card that is
+      // currently active. In order to prevent the game from recognizing this card as a 'different'
+      // memory card and preventing saving on it, the card takes the loaded header data here, unless
+      // it is a raw card that has a file or is to have one.
       // We're intentionally calling ExpansionInterface::ChangeDevice() here instead of changing it
       // directly so we don't switch immediately but after a delay, as if changed in the GUI. This
       // should prevent games from assuming any stale data about the memory card, such as location
@@ -317,16 +359,33 @@ void CEXIChannel::DoState(pointer_wrap_t* p)
       // the new device type are identical in this case. I assume there is a reason we have this
       // grace period when switching in the GUI.
       AddDevice(EXI_DEVICE_NONE, device_index);
-      // The card is made now, with the state: making it reads its folder from the disk and
-      // builds the whole card, which a second later would be the CPU thread stopping in the
-      // middle of a field for it. The change then only puts it in.
-      EXIDevice_Destroy(m_ready_devices[device_index]);
-      m_ready_devices[device_index] = EXIDevice_Create(m_system, EXI_DEVICE_MEMORY_CARD_FOLDER,
-                                                       m_channel_id, m_memcard_header_data);
-      exi_change_device(&m_system.GetExpansionInterface(), m_channel_id, device_index,
-                        EXI_DEVICE_MEMORY_CARD_FOLDER, CT_FROM_CPU);
+      RenewReadyCard(device_index);
+      exi_change_device(&m_system.GetExpansionInterface(), m_channel_id, device_index, type,
+                        CT_FROM_CPU);
+    }
+    else if (old_header_data != m_memcard_header_data)
+    {
+      // a state made while its card was out puts that one back
+      RenewReadyCard(device_index);
     }
   }
+}
+
+void CEXIChannel::RenewReadyCard(const int device_num)
+{
+  IEXIDevice* const device = m_ready_devices[device_num];
+  if (!device || !IsMemoryCard(device->m_device_type) ||
+      static_cast<CEXIMemoryCard*>(device)->TakeHeader(m_memcard_header_data))
+  {
+    return;
+  }
+  // The card is made now, with the state: making it reads its files from the disk and builds the
+  // whole card, which a second later would be the CPU thread stopping in the middle of a field for
+  // it. The change then only puts it in. The old one is done with its files first.
+  const exi_device_type_t type = device->m_device_type;
+  EXIDevice_Destroy(device);
+  m_ready_devices[device_num] =
+      EXIDevice_Create(m_system, type, m_channel_id, m_memcard_header_data);
 }
 
 void CEXIChannel::SetEXIINT(bool exiint)

@@ -98,6 +98,11 @@ private:
     };
   };
 
+  // The device that waits for the change to this type, or a new one; the caller's to put in
+  IEXIDevice* TakeDevice(exi_device_type_t device_type, int device_num);
+  // The memory card that waits, if one does, becomes the one m_memcard_header_data is of
+  void RenewReadyCard(int device_num);
+
   Core::System& m_system;
 
   // STATE_TO_SAVE
@@ -123,8 +128,8 @@ private:
   };
 
   IEXIDevice* m_devices[NUM_DEVICES] = {};  // owned
-  // owned: a device made ahead of the change that puts it in, where making it then would be
-  // work on the CPU thread in the middle of a field
+  // owned: a device that waits for the change that puts it in: a memory card that was taken out, or
+  // one made ahead, where making it then would be work on the CPU thread in the middle of a field
   IEXIDevice* m_ready_devices[NUM_DEVICES] = {};
 };
 }  // namespace ExpansionInterface

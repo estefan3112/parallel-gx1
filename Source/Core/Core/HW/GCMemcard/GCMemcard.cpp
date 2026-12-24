@@ -5,6 +5,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <new>
 #include <retro_miscellaneous.h>
 #include <type_traits>
 #include <utility>
@@ -504,21 +505,18 @@ bool GCMemcard::ExportFile(u8 index, Savefile* savefile) const
   return GetSaveData(index, savefile) == GCMemcardGetSaveDataRetVal::SUCCESS;
 }
 
-bool GCMemcard::Format(u8* card_data, const CardFlashId& flash_id, u16 size_mbits, bool shift_jis,
-                       u32 rtc_bias, u32 sram_language, u64 format_time)
+bool GCMemcard::Format(u8* card_data, const HeaderData& header_data)
 {
   if (!card_data)
     return false;
 
-  const Header header(flash_id, size_mbits, shift_jis, rtc_bias, sram_language, format_time);
-  const Directory dir;
-  const BlockAlloc bat(size_mbits);
-
-  std::memcpy(&card_data[BLOCK_SIZE * 0], &header, BLOCK_SIZE);
-  std::memcpy(&card_data[BLOCK_SIZE * 1], &dir, BLOCK_SIZE);
-  std::memcpy(&card_data[BLOCK_SIZE * 2], &dir, BLOCK_SIZE);
-  std::memcpy(&card_data[BLOCK_SIZE * 3], &bat, BLOCK_SIZE);
-  std::memcpy(&card_data[BLOCK_SIZE * 4], &bat, BLOCK_SIZE);
+  // Each is a block of the card, made where it stays
+  const u16 size_mbits = common_be16_get(header_data.m_size_mb);
+  new (&card_data[BLOCK_SIZE * 0]) Header(header_data);
+  new (&card_data[BLOCK_SIZE * 1]) Directory;
+  new (&card_data[BLOCK_SIZE * 2]) Directory;
+  new (&card_data[BLOCK_SIZE * 3]) BlockAlloc(size_mbits);
+  new (&card_data[BLOCK_SIZE * 4]) BlockAlloc(size_mbits);
 
   return true;
 }
@@ -705,16 +703,6 @@ bool operator==(const HeaderData& lhs, const HeaderData& rhs)
 {
   static_assert(std::is_trivially_copyable_v<HeaderData>);
   return std::memcmp(&lhs, &rhs, sizeof(HeaderData)) == 0;
-}
-
-Header::Header(const CardFlashId& flash_id, u16 size_mbits, bool shift_jis, u32 rtc_bias,
-               u32 sram_language, u64 format_time)
-{
-  static_assert(std::is_trivially_copyable_v<Header>);
-  std::memset(this, 0xFF, BLOCK_SIZE);
-  InitializeHeaderData(&m_data, flash_id, size_mbits, shift_jis, rtc_bias, sram_language,
-                       format_time);
-  FixChecksums();
 }
 
 Header::Header(const HeaderData& data)

@@ -3,9 +3,7 @@
 
 #pragma once
 
-#include <string>
-
-#include <queues/mpsc_stack.h>
+#include <retro_atomic.h>
 #include <rthreads/rthreads.h>
 
 #include "Common/Event.h"
@@ -19,8 +17,8 @@ struct pointer_wrap;
 class MemoryCard : public MemoryCardBase
 {
 public:
-  MemoryCard(std::string filename, exi_slot_t card_slot,
-             u16 size_mbits = Memcard::MBIT_SIZE_MEMORY_CARD_2043);
+  // filename is on the heap, and the card's from here on
+  MemoryCard(char* filename, exi_slot_t card_slot, const Memcard::HeaderData& header_data);
   ~MemoryCard() override;
   void FlushThread();
   void MakeDirty();
@@ -29,37 +27,15 @@ public:
   s32 Write(u32 dest_address, s32 length, const u8* src_address) override;
   void ClearBlock(u32 address) override;
   void ClearAll() override;
+  // A state was made, which remembers the card: it is to be the same one in a later session.
+  void Keep();
+  // Formats the card with this header data, of its size, unless it was written to or kept.
+  void TakeHeader(const Memcard::HeaderData& header_data);
   void DoState(struct pointer_wrap* p) override;
 
 private:
-  enum
-  {
-    // the most a change carries: a write of more is posted as several
-    CHANGE_DATA_SIZE = 0x200,
-    // changes in flight; when all are, the CPU thread applies them itself
-    NUM_CHANGES = 1024
-  };
-  // A change the flush thread has yet to copy into its own buffer: length bytes at offset,
-  // taken from data, or set to 0xFF when fill.
-  struct Change
-  {
-    mpsc_stack_node_t link;  // first: the drained chain is cast back
-    u32 offset;
-    u32 length;
-    bool fill;
-    u8 data[CHANGE_DATA_SIZE];
-  };
-  // CPU thread: hands a change to the flush thread.
-  void PostChange(u32 offset, u32 length, const u8* data);
-  // CPU thread: a free change, applying the posted ones to have one if none is.
-  Change* TakeChange();
-  // The flush buffer and its marks are the caller's until UnlockFlush; it waits for the other
-  // thread to be done with them.
-  void LockFlush();
-  void UnlockFlush();
-  // Applies what was posted, oldest first, marking the blocks it touched, and frees the
-  // changes. Under LockFlush.
-  void ApplyChanges();
+  // CPU thread: the blocks these bytes are in are to be written, once the bytes are in place.
+  void MarkChanged(u32 offset, u32 length);
   // Flush thread: writes the marked blocks, a run of them at a time, or the whole card.
   bool WriteChanges(RFILE* file, bool whole);
 
@@ -69,24 +45,20 @@ private:
     return end_address <= static_cast<u64>(m_memory_card_size);
   }
 
-  std::string m_filename;
-  // Both halves of one allocation, m_memory_card_size bytes each.
-  // The card as the emulated side sees it; CPU thread only.
+  char* m_filename;
+  // A blank card, neither written to nor kept, which makes no file
+  bool m_new = false;
+  // The card, which the CPU thread writes and the flush thread writes to the file from. A block
+  // that changes while it is written is marked again after, so the file has it whole the next time;
+  // the last time is once the CPU thread is done with the card.
   u8* m_memcard_data = nullptr;
-  // The flush thread's own copy, brought up to date from m_changes before each write.
-  u8* m_flush_buffer = nullptr;
-  mpsc_stack_t m_changes{};
-  // NUM_CHANGES of them, made with the card; the free ones are pushed back to m_free_changes
-  // and taken from there by the CPU thread, a whole chain at a time, to m_cpu_free_changes.
-  Change* m_change_pool = nullptr;
-  mpsc_stack_t m_free_changes{};
-  mpsc_stack_node_t* m_cpu_free_changes = nullptr;
-  retro_atomic_int_t m_flush_lock{};
-  // Flush thread: one bit per block, set where m_flush_buffer differs from the file.
   enum
   {
     MAX_BLOCKS = 2048  // the largest card, 128 Mbit, in 8 KiB blocks
   };
+  // One bit per block: set by the CPU thread after a change, taken by the flush thread
+  retro_atomic_int_t m_changed[MAX_BLOCKS / 32];
+  // Flush thread: the blocks it took and has yet to write
   u32 m_flush_dirty[MAX_BLOCKS / 32] = {};
   u32 m_num_blocks = 0;
   sthread_t* m_flush_thread = nullptr;

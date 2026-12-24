@@ -96,6 +96,7 @@ const char libretro_option_main_interface_log_dsphle[] = "dolphin_log_dsphle_ena
 const char libretro_option_main_interface_log_dsplle[] = "dolphin_log_dsplle_enabled";
 const char libretro_option_main_interface_log_dsp_mail[] = "dolphin_log_dsp_mail_enabled";
 const char libretro_option_main_bluetooth_bluetooth_passthrough[] = "dolphin_bluetooth_passthrough";
+const char libretro_option_sysconf_gc_shared_memory_cards[] = "dolphin_shared_memory_cards";
 const char libretro_option_sysconf_gc_sp1_device[] = "dolphin_gc_sp1";
 const char libretro_option_sysconf_gc_enable_gamecube_mic[] = "dolphin_enable_gamecube_mic";
 const char libretro_option_sysconf_gc_hotkey_activate_microphone[] =
@@ -467,6 +468,16 @@ static struct retro_core_option_v2_definition option_defs[] = {
        "enabled"},
 
       /* ========== SYSCONF (GC) ========== */
+      {libretro_option_sysconf_gc_shared_memory_cards,
+       "System Configuration (GC) > Shared Memory Cards",
+       "Shared Memory Cards",
+       "Enabled - all games share the memory card in the User folder of the save directory. "
+       "Disabled - each game has a memory card file of its own in the save directory, blank at "
+       "first: saves on the shared card stay there. Restart core after changing this option.",
+       NULL,
+       CATEGORY_GC,
+       {{"disabled", NULL}, {"enabled", NULL}, {NULL, NULL}},
+       "enabled"},
       {
             libretro_option_sysconf_gc_sp1_device,
             "System Configuration (GC) > SP1 Device",

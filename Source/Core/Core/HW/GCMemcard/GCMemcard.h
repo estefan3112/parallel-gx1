@@ -208,10 +208,6 @@ struct Header
   explicit Header();
 
   // initialize a formatted header block
-  explicit Header(const CardFlashId& flash_id, u16 size_mbits, bool shift_jis, u32 rtc_bias,
-                  u32 sram_language, u64 format_time);
-
-  // initialize a header block from existing HeaderData
   explicit Header(const HeaderData& data);
 
   // Calculates the card serial numbers used for encrypting some save files.
@@ -414,8 +410,7 @@ public:
   GCMemcardErrorCode Open(const std::string& filename);
 
   bool IsValid() const { return m_valid; }
-  static bool Format(u8* card_data, const CardFlashId& flash_id, u16 size_mbits, bool shift_jis,
-                     u32 rtc_bias, u32 sram_language, u64 format_time);
+  static bool Format(u8* card_data, const HeaderData& header_data);
   static s32 FZEROGX_MakeSaveGameValid(const Header& cardheader, const DEntry& direntry,
                                        GCMBlock* FileBuffer, size_t num_blocks);
   static s32 PSO_MakeSaveGameValid(const Header& cardheader, const DEntry& direntry,

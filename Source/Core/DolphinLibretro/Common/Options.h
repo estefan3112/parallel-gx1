@@ -172,6 +172,7 @@ inline constexpr const char* BLUETOOTH_PASSTHROUGH =
 // System Configuration (SYSCONF) - GC
 // ======================================================
 namespace sysconf_gc {
+inline constexpr const char* SHARED_MEMORY_CARDS = libretro_option_sysconf_gc_shared_memory_cards;
 inline constexpr const char* SP1_DEVICE = libretro_option_sysconf_gc_sp1_device;
 inline constexpr const char* ENABLE_GAMECUBE_MIC = libretro_option_sysconf_gc_enable_gamecube_mic;
 inline constexpr const char* HOTKEY_ACTIVATE_MICROPHONE =

@@ -74,6 +74,7 @@ extern const char libretro_option_main_interface_log_dsphle[];
 extern const char libretro_option_main_interface_log_dsplle[];
 extern const char libretro_option_main_interface_log_dsp_mail[];
 extern const char libretro_option_main_bluetooth_bluetooth_passthrough[];
+extern const char libretro_option_sysconf_gc_shared_memory_cards[];
 extern const char libretro_option_sysconf_gc_sp1_device[];
 extern const char libretro_option_sysconf_gc_enable_gamecube_mic[];
 extern const char libretro_option_sysconf_gc_hotkey_activate_microphone[];
