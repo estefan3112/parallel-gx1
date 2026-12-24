@@ -954,10 +954,11 @@ void EmulationKernel::DoState(pointer_wrap_t* p)
   POINTER_WRAP_DO(p, m_ppc_gid);
 
   m_iosc.DoState(p);
-  nand_fs_do_state(m_fs, p);
-
+  // MIOS has no file system
   if (m_title_id == Titles::MIOS)
     return;
+
+  nand_fs_do_state(m_fs, p);
 
   if (m_socket_manager)
     m_socket_manager->DoState(p);
