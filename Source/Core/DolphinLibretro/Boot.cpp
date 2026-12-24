@@ -22,7 +22,7 @@
 #include "Common/StringUtil.h"
 #include "Common/Thread.h"
 #include "Common/Version.h"
-#include "Core/Boot/Boot.h"
+#include "Core/Boot/BootParameters.h"
 #include "Core/BootManager.h"
 #include "Core/CommonTitles.h"
 #include "Core/Config/GraphicsSettings.h"
@@ -261,17 +261,18 @@ static void generate_cht_from_ini(const char* file_name, size_t file_name_len)
 
 // Offers the disc's built-in patches as core options and takes the ones turned on for this
 // boot; a widescreen one gives the picture out 16:9, and an Auto CPU clock follows them.
-static void SelectGamePatches(const BootParameters& boot_params)
+static void SelectGamePatches(const boot_parameters_t* boot)
 {
-  const auto* disc = std::get_if<BootParameters::Disc>(&boot_params.parameters);
+  char game_id[CORE_GAME_ID_SIZE];
   const patch_manager_game_t* game;
   uint32_t enabled = 0;
   unsigned i;
 
   patch_manager_select(nullptr, 0);
-  if (!disc || !disc->volume)
+  if (boot->kind != BOOT_DISC)
     return;
-  game = patch_manager_find(disc->volume->GetGameID().c_str());
+  disc_volume_game_id(boot->volume, game_id, sizeof(game_id));
+  game = patch_manager_find(game_id);
   if (!game)
     return;
   Libretro::Options::SetPatchOptions(game);
@@ -308,29 +309,24 @@ static void SelectGamePatches(const BootParameters& boot_params)
 // A region-free title runs in the fallback region, which follows the system locale and is PAL
 // when there is none, as for Kodi on LibreELEC. A Japanese title can hang on a PAL console, so a
 // region-free title runs in the region its game ID names.
-static void SetRegionFreeFallback(const BootParameters& boot_params)
+static void SetRegionFreeFallback(const boot_parameters_t* boot)
 {
-  const DiscIO::Volume* volume = nullptr;
-  if (const auto* disc = std::get_if<BootParameters::Disc>(&boot_params.parameters))
-    volume = disc->volume;
-  else if (const auto* wad = std::get_if<DiscIO::VolumeWAD>(&boot_params.parameters))
-    volume = wad;
+  char game_id[CORE_GAME_ID_SIZE];
 
-  if (!volume || volume->GetRegion() != DISC_REGION_UNKNOWN)
+  if (!boot->volume || disc_volume_region(boot->volume) != DISC_REGION_UNKNOWN)
     return;
 
-  const std::string game_id = volume->GetGameID();
-  if (game_id.size() < 4)
+  disc_volume_game_id(boot->volume, game_id, sizeof(game_id));
+  if (strlen(game_id) < 4)
     return;
 
   const disc_region_t region = disc_region_of_country_code(
-      game_id[3], volume->GetVolumeType(),
+      game_id[3], disc_volume_platform(boot->volume),
       static_cast<disc_region_t>(config_get_int(&MAIN_FALLBACK_REGION)), nullptr);
   if (region == DISC_REGION_UNKNOWN)
     return;
 
-  NOTICE_LOG(BOOT, "Region-free title %s: running it as %s", game_id.c_str(),
-             disc_region_name(region));
+  NOTICE_LOG(BOOT, "Region-free title %s: running it as %s", game_id, disc_region_name(region));
   config_set_int(CONFIG_LAYER_CURRENT_RUN, &MAIN_FALLBACK_REGION, static_cast<int>(region));
 }
 
@@ -981,7 +977,7 @@ bool retro_load_game(const struct retro_game_info* game)
       common_string_case_equals(extension.data(), extension.size(), ".m3u8", 5))
   {
     const std::string folder_path(game_path, dir_end);
-    ReadM3UFile(game->path, folder_path.c_str(), &normalized_game_paths);
+    boot_read_m3u(game->path, folder_path.c_str(), &normalized_game_paths);
     if (!normalized_game_paths.count)
     {
       ERROR_LOG(BOOT, "Could not boot %s. M3U contains no paths", game->path);
@@ -1032,23 +1028,19 @@ bool retro_load_game(const struct retro_game_info* game)
   path_list_t boot_paths;
   path_list_init(&boot_paths);
   path_list_copy(&boot_paths, &normalized_game_paths);
-  BootParameters* boot_params = BootParameters::GenerateFromFile(&boot_paths);
+  boot_parameters_t* boot = boot_parameters_new(&boot_paths);
   path_list_free(&boot_paths);
 
   if (disc_based_games_boot_to_wii_menu)
   {
-    bool is_disc_title = false;
-    if (normalized_game_paths.count)
-    {
-      DiscIO::VolumeDisc* volume = DiscIO::CreateDisc(path_list_get(&normalized_game_paths, 0));
-      if (volume && (volume->GetVolumeType() == DISC_PLATFORM_WII_DISC ||
-                     volume->GetVolumeType() == DISC_PLATFORM_GAMECUBE_DISC))
-        is_disc_title = true;
-      else
-        WARN_LOG(BOOT, "'Disc Based Games Boot to Wii System Menu' enabled but content is not a "
-                       "disc based game, ignoring Wii Menu");
-      DiscIO::DestroyVolume(volume);
-    }
+    const disc_platform_t platform = boot && boot->kind == BOOT_DISC ?
+                                         disc_volume_platform(boot->volume) :
+                                         DISC_PLATFORM_ELF_OR_DOL;
+    const bool is_disc_title =
+        platform == DISC_PLATFORM_WII_DISC || platform == DISC_PLATFORM_GAMECUBE_DISC;
+    if (!is_disc_title)
+      WARN_LOG(BOOT, "'Disc Based Games Boot to Wii System Menu' enabled but content is not a "
+                     "disc based game, ignoring Wii Menu");
 
     char wii_menu_tmd_path[COMMON_NAND_PATH_SIZE];
     common_nand_tmd_file_name(Titles::SYSTEM_MENU, wii_menu_tmd_path, sizeof(wii_menu_tmd_path));
@@ -1066,20 +1058,20 @@ bool retro_load_game(const struct retro_game_info* game)
     {
       config_set_string(CONFIG_LAYER_BASE, &MAIN_DEFAULT_ISO,
                         path_list_get(&normalized_game_paths, 0));
-      delete boot_params;
-      boot_params = new BootParameters(BootParameters::NANDTitle{Titles::SYSTEM_MENU});
+      boot_parameters_free(boot);
+      boot = boot_parameters_new_nand_title(Titles::SYSTEM_MENU);
     }
   }
 
   path_list_free(&normalized_game_paths);
 
-  if (boot_params)
+  if (boot)
   {
-    Libretro::SetRegionFreeFallback(*boot_params);
-    Libretro::SelectGamePatches(*boot_params);
+    Libretro::SetRegionFreeFallback(boot);
+    Libretro::SelectGamePatches(boot);
   }
 
-  if (!BootManager::BootCore(Core::System::GetInstance(), boot_params))
+  if (!boot_manager_start(boot))
   {
     ERROR_LOG(BOOT, "Could not boot %s", game->path);
     UndoFailedLoad(true);

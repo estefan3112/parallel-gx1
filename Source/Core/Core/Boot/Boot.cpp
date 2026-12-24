@@ -7,12 +7,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <memory>
-#include <numeric>
-#include <retro_miscellaneous.h>
 #include <string>
-#include <utility>
 #include <vector>
+
+#include <retro_miscellaneous.h>
 
 #include "Common/CommonPaths.h"
 #include "Common/CommonTypes.h"
@@ -51,356 +49,6 @@
 #include "DiscIO/Enums.h"
 #include "DiscIO/VolumeDisc.h"
 #include "DiscIO/VolumeWad.h"
-
-namespace
-{
-/* What reading an M3U file has found so far */
-struct M3UReader
-{
-  const char* m3u_path;
-  const char* folder_path;
-  path_list_t* result;
-  /* the paths not found, a line each, cut when they run past it */
-  char missing[1024];
-  size_t missing_len;
-};
-}  // namespace
-
-/* One line of the file: a path, else a comment or nothing. */
-static void ReadM3ULine(void* ud, const char* text, size_t length)
-{
-  M3UReader* const reader = static_cast<M3UReader*>(ud);
-  /* This is the UTF-8 representation of U+FEFF. */
-  static const char utf8_bom[] = "\xEF\xBB\xBF";
-
-  if (length >= 3 && !memcmp(text, utf8_bom, 3))
-  {
-    WARN_LOG(BOOT, "UTF-8 BOM in file: %s", reader->m3u_path);
-    text += 3;
-    length -= 3;
-  }
-
-  if (!length || text[0] == '#') /* Comments start with # */
-    return;
-
-  /* the line, terminated, and after it the room for it joined to the folder */
-  const size_t joined_size = strlen(reader->folder_path) + 1 + length + 1;
-  char* const line = static_cast<char*>(malloc(length + 1 + joined_size));
-  char* const path_to_add = line + length + 1;
-  if (!line)
-    return;
-  memcpy(line, text, length);
-  line[length] = '\0';
-  common_file_join_path(reader->folder_path, line, path_to_add, joined_size);
-  if (common_file_exists(path_to_add))
-  {
-    path_list_add(reader->result, path_to_add);
-  }
-  else if (reader->missing_len < sizeof(reader->missing))
-  {
-    const int n = snprintf(reader->missing + reader->missing_len,
-                           sizeof(reader->missing) - reader->missing_len, "%s%s",
-                           reader->missing_len ? "\n" : "", path_to_add);
-    reader->missing_len =
-        n < 0 ? sizeof(reader->missing) : reader->missing_len + static_cast<size_t>(n);
-  }
-  free(line);
-}
-
-void ReadM3UFile(const char* m3u_path, const char* folder_path, path_list_t* paths)
-{
-  M3UReader reader;
-
-  path_list_clear(paths);
-  reader.m3u_path = m3u_path;
-  reader.folder_path = folder_path;
-  reader.result = paths;
-  reader.missing_len = 0;
-  common_file_for_each_line(m3u_path, ReadM3ULine, &reader);
-
-  if (reader.missing_len)
-  {
-    PanicAlert("Files specified in the M3U file \"%s\" were not found:\n%s", m3u_path,
-               reader.missing);
-    path_list_clear(paths);
-    return;
-  }
-
-  if (!paths->count)
-    PanicAlert("No paths found in the M3U file \"%s\"", m3u_path);
-}
-
-BootSessionData::BootSessionData()
-{
-}
-
-BootSessionData::BootSessionData(BootSessionData&& other) = default;
-
-BootSessionData& BootSessionData::operator=(BootSessionData&& other) = default;
-
-BootSessionData::~BootSessionData() = default;
-
-BootParameters::BootParameters(Parameters&& parameters_, BootSessionData boot_session_data_)
-    : parameters(std::move(parameters_)), boot_session_data(std::move(boot_session_data_))
-{
-}
-
-// A copy of path on the heap, freed with free(); nullptr when out of memory
-static char* CopyPath(const char* path)
-{
-  const size_t size = std::strlen(path) + 1;
-  char* const copy = static_cast<char*>(std::malloc(size));
-  if (copy)
-    std::memcpy(copy, path, size);
-  return copy;
-}
-
-// The parameters for the file at path, which is the first of paths
-static BootParameters* GenerateFromPath(const char* path, path_list_t* paths,
-                                        BootSessionData&& boot_session_data_)
-{
-  using Disc = BootParameters::Disc;
-  using Executable = BootParameters::Executable;
-  using DFF = BootParameters::DFF;
-
-  // Check if the file exist, we may have gotten it from a --elf command line
-  // that gave an incorrect file name
-  if (!common_file_exists(path))
-  {
-    PanicAlert("The specified file \"%s\" does not exist", path);
-    return nullptr;
-  }
-
-  // The extension, lowercased, from the last '.' in the file name; empty when it has none, or
-  // one longer than any known
-  char extension[8] = "";
-  {
-    const char* name = path;
-    const char* dot = nullptr;
-    const char* c;
-    for (c = path; *c; c++)
-    {
-      if (*c == '/'
-#ifdef _WIN32
-          || *c == ':'
-#endif
-      )
-      {
-        name = c + 1;
-      }
-    }
-    for (c = name; *c; c++)
-    {
-      if (*c == '.')
-        dot = c;
-    }
-    if (dot && std::strlen(dot) < sizeof(extension))
-    {
-      size_t i;
-      for (i = 0; dot[i]; i++)
-        extension[i] = (dot[i] >= 'A' && dot[i] <= 'Z') ? dot[i] + ('a' - 'A') : dot[i];
-      extension[i] = '\0';
-    }
-  }
-
-  if (paths->count == 1)
-    path_list_clear(paths);
-
-  static const char* const disc_image_extensions[] = {".gcm",  ".bin",  ".iso", ".tgc",
-                                                      ".wbfs", ".ciso", ".gcz", ".wia",
-                                                      ".rvz",  ".nfs",  ".dol", ".elf"};
-  bool is_disc_image = false;
-  for (size_t i = 0; i < sizeof(disc_image_extensions) / sizeof(disc_image_extensions[0]); i++)
-  {
-    if (!std::strcmp(extension, disc_image_extensions[i]))
-    {
-      is_disc_image = true;
-      break;
-    }
-  }
-  if (is_disc_image)
-  {
-    DiscIO::VolumeDisc* disc = DiscIO::CreateDiscForCore(path);
-    if (disc)
-      return new BootParameters(Disc{path, disc, paths}, std::move(boot_session_data_));
-
-    if (!std::strcmp(extension, ".elf"))
-      return new BootParameters(Executable{path, EXECUTABLE_ELF}, std::move(boot_session_data_));
-
-    if (!std::strcmp(extension, ".dol"))
-      return new BootParameters(Executable{path, EXECUTABLE_DOL}, std::move(boot_session_data_));
-
-    PanicAlert("\"%s\" is an invalid GCM/ISO file, or is not a GC/Wii ISO.", path);
-    return nullptr;
-  }
-
-  if (!std::strcmp(extension, ".dff"))
-    return new BootParameters(DFF{path}, std::move(boot_session_data_));
-
-  if (!std::strcmp(extension, ".wad"))
-  {
-    DiscIO::VolumeWAD* wad = DiscIO::CreateWAD(path);
-    if (wad)
-    {
-      // the WAD moves into the parameters, its reader with it; what is left of it goes
-      auto parameters = new BootParameters(std::move(*wad), std::move(boot_session_data_));
-      DiscIO::DestroyVolume(wad);
-      return parameters;
-    }
-  }
-
-  PanicAlert("Could not recognize file %s", path);
-  return nullptr;
-}
-
-BootParameters* BootParameters::GenerateFromFile(path_list_t* paths,
-                                                 BootSessionData boot_session_data_)
-{
-  ASSERT(paths->count);
-
-#ifdef _WIN32
-  for (size_t i = 0; i < paths->text_size; i++)
-  {
-    if (paths->text[i] == '\\')
-      paths->text[i] = '/';
-  }
-#endif
-
-  // copied, as the paths can move into the parameters
-  char* const path = CopyPath(path_list_get(paths, 0));
-  if (!path)
-    return nullptr;
-  BootParameters* const parameters = GenerateFromPath(path, paths, std::move(boot_session_data_));
-  std::free(path);
-  return parameters;
-}
-
-BootParameters::Disc::Disc(const char* path_, DiscIO::VolumeDisc* volume_,
-                           path_list_t* auto_disc_change_paths_)
-    : path(CopyPath(path_)), volume(volume_)
-{
-  path_list_init(&auto_disc_change_paths);
-  if (auto_disc_change_paths_)
-    path_list_move(&auto_disc_change_paths, auto_disc_change_paths_);
-}
-
-BootParameters::Disc::Disc(Disc&& other) noexcept : path(other.path), volume(other.volume)
-{
-  other.path = nullptr;
-  other.volume = nullptr;
-  path_list_init(&auto_disc_change_paths);
-  path_list_move(&auto_disc_change_paths, &other.auto_disc_change_paths);
-}
-
-BootParameters::Disc& BootParameters::Disc::operator=(Disc&& other) noexcept
-{
-  if (this != &other)
-  {
-    DiscIO::DestroyVolume(volume);
-    std::free(path);
-    path = other.path;
-    other.path = nullptr;
-    volume = other.volume;
-    other.volume = nullptr;
-    path_list_move(&auto_disc_change_paths, &other.auto_disc_change_paths);
-  }
-  return *this;
-}
-
-BootParameters::Disc::~Disc()
-{
-  DiscIO::DestroyVolume(volume);
-  std::free(path);
-  path_list_free(&auto_disc_change_paths);
-}
-
-BootParameters::Executable::Executable(const char* path_, executable_kind_t kind)
-    : path(CopyPath(path_))
-{
-  executable_open(&program, kind, path_);
-}
-
-BootParameters::Executable::Executable(Executable&& other) noexcept
-    : path(other.path), program(other.program)
-{
-  other.path = nullptr;
-  other.program = {};
-}
-
-BootParameters::Executable& BootParameters::Executable::operator=(Executable&& other) noexcept
-{
-  if (this != &other)
-  {
-    executable_close(&program);
-    std::free(path);
-    path = other.path;
-    other.path = nullptr;
-    program = other.program;
-    other.program = {};
-  }
-  return *this;
-}
-
-BootParameters::Executable::~Executable()
-{
-  executable_close(&program);
-  std::free(path);
-}
-
-BootParameters::IPL::IPL(disc_region_t region_, Disc&& disc_)
-    : region(region_), disc(std::move(disc_))
-{
-  path = main_boot_rom_path(main_region_directory(region, false));
-}
-
-BootParameters::IPL::IPL(IPL&& other) noexcept
-    : path(other.path), region(other.region), disc(std::move(other.disc))
-{
-  other.path = nullptr;
-}
-
-BootParameters::IPL& BootParameters::IPL::operator=(IPL&& other) noexcept
-{
-  if (this != &other)
-  {
-    std::free(path);
-    path = other.path;
-    other.path = nullptr;
-    region = other.region;
-    disc = std::move(other.disc);
-  }
-  return *this;
-}
-
-BootParameters::IPL::~IPL()
-{
-  std::free(path);
-}
-
-BootParameters::DFF::DFF(const char* dff_path_) : dff_path(CopyPath(dff_path_))
-{
-}
-
-BootParameters::DFF::DFF(DFF&& other) noexcept : dff_path(other.dff_path)
-{
-  other.dff_path = nullptr;
-}
-
-BootParameters::DFF& BootParameters::DFF::operator=(DFF&& other) noexcept
-{
-  if (this != &other)
-  {
-    std::free(dff_path);
-    dff_path = other.dff_path;
-    other.dff_path = nullptr;
-  }
-  return *this;
-}
-
-BootParameters::DFF::~DFF()
-{
-  std::free(dff_path);
-}
 
 // Inserts a disc into the emulated disc drive and returns a pointer to it.
 // The returned pointer must only be used while we are still booting,
@@ -623,150 +271,182 @@ void CBoot::SetRunningGame(const IOS::ES::TMDReader& tmd, disc_platform_t platfo
                 tmd.GetTitleVersion(), 0);
 }
 
-// Third boot step after BootManager and Core. See Call schedule in BootManager.cpp
-bool CBoot::BootUp(Core::System& system, BootParameters* boot)
+void boot_set_running_disc(const disc_volume_t* disc)
 {
+  const DiscIO::Volume& volume = *DiscIO::FromC(disc);
+  CBoot::SetRunningGame(volume, volume.GetGamePartition());
+}
+
+static void SetRunningTitle(const IOS::ES::TMDReader& tmd, disc_region_t* region)
+{
+  *region = tmd.GetRegion();
+  Core::System::GetInstance().SetIsWii(true);
+  CBoot::SetRunningGame(tmd, DISC_PLATFORM_WII_WAD);
+}
+
+bool boot_set_running_wad(const disc_volume_t* wad, disc_region_t* region)
+{
+  const IOS::ES::TMDReader& tmd = DiscIO::FromC(wad)->GetTMD(DiscIO::PARTITION_NONE);
+  if (!tmd.IsValid())
+  {
+    PanicAlert("This WAD is not valid.");
+    return false;
+  }
+  if (!IOS::ES::IsChannel(tmd.GetTitleId()))
+  {
+    PanicAlert("This WAD is not bootable.");
+    return false;
+  }
+  SetRunningTitle(tmd, region);
+  return true;
+}
+
+bool boot_set_running_nand_title(uint64_t title_id, disc_region_t* region)
+{
+  // The kernel is too large for the stack
+  IOS::HLE::Kernel* const ios = new IOS::HLE::Kernel;
+  const IOS::ES::TMDReader tmd = ios->GetESCore().FindInstalledTMD(title_id);
+  delete ios;
+  if (!tmd.IsValid() || !IOS::ES::IsChannel(title_id))
+  {
+    PanicAlert("This title cannot be booted.");
+    return false;
+  }
+  SetRunningTitle(tmd, region);
+  return true;
+}
+
+// The disc is the drive's from here on
+static const DiscIO::VolumeDisc* InsertDisc(Core::System& system, boot_parameters_t* boot)
+{
+  auto* const disc = static_cast<DiscIO::VolumeDisc*>(DiscIO::FromC(boot->volume));
+  boot->volume = nullptr;
+  return SetDisc(system.GetDVDInterface(), disc, &boot->auto_disc_change_paths);
+}
+
+bool CBoot::BootDisc(Core::System& system, boot_parameters_t* boot)
+{
+  NOTICE_LOG(BOOT, "Booting from disc: %s", boot->path);
+  return EmulatedBS2(system, system.IsWii(), *InsertDisc(system, boot));
+}
+
+bool CBoot::BootIPL(Core::System& system, boot_parameters_t* boot)
+{
+  const char* const ipl_path = g_core_config.boot_rom_path;
+  NOTICE_LOG(BOOT, "Booting GC IPL: %s", ipl_path);
+  if (!common_file_exists(ipl_path))
+  {
+    PanicAlert("Cannot start the game, because the GC IPL could not be found.");
+    return false;
+  }
+  if (!Load_BS2(system, ipl_path))
+    return false;
+
+  NOTICE_LOG(BOOT, "Inserting disc: %s", boot->path);
+  InsertDisc(system, boot);
+  return true;
+}
+
+bool CBoot::BootExecutable(Core::System& system, const boot_parameters_t* boot)
+{
+  const executable_t* const executable = &boot->executable;
+  auto& ppc_state = system.GetPPCState();
+
+  NOTICE_LOG(BOOT, "Booting from executable: %s", boot->path);
+
+  if (executable->kind == EXECUTABLE_NONE)
+    return false;
+
+  SetDefaultDisc(system.GetDVDInterface());
+
+  SetupMSR(system);
+  SetupHID(ppc_state, system.IsWii());
+  SetupBAT(system, system.IsWii());
+  CopyDefaultExceptionHandlers(system);
+
+  if (system.IsWii())
+  {
+    // Set a value for the SP. It doesn't matter where this points to,
+    // as long as it is a valid location. This value is taken from a homebrew binary.
+    ppc_state.gpr[1] = 0x8004d4bc;
+
+    // Because there is no TMD to get the requested system (IOS) version from,
+    // we default to IOS58, which is the version used by the Homebrew Channel.
+    SetupWiiMemory(system, IOS::HLE::IOSC::ConsoleType::Retail);
+    system.GetIOS()->BootIOS(Titles::IOS(58));
+
+    // The Apploader writes an IOS-like version number into memory.
+    // Older versions of OSInit read it to check IOS compatibility.
+    constexpr u32 ADDR_IOS_VERSION = 0x3140;
+    constexpr u32 ADDR_APPLOADER_VERSION = 0x3188;
+    const u32 ios_version = mem_read_u32(&system.GetMemory(), ADDR_IOS_VERSION);
+    mem_write_u32(&system.GetMemory(), ios_version, ADDR_APPLOADER_VERSION);
+  }
+  else
+  {
+    SetupGCMemory(system);
+  }
+
+  if (!executable_load(executable, &system.GetMemory(), false))
+  {
+    PanicAlert("Failed to load the executable to memory.");
+    return false;
+  }
+
+  // Before its symbols, which take the place of any map's
+  Core::OnTitleDirectlyBooted(system);
+
+  ppc_state.pc = executable->entry_point;
+
+  auto& ppc_symbol_db = system.GetPPCSymbolDB();
+  symbol_db_clear(&ppc_symbol_db);
+  if (executable_load_symbols(executable, &ppc_symbol_db))
+    HLE::PatchFunctions(system);
+
+  return true;
+}
+
+// Third boot step, after boot_manager_start and Core::EmuThread
+bool CBoot::BootUp(Core::System& system, boot_parameters_t* boot)
+{
+  bool booted = false;
+
   // Triforce systems are region free and always must use the NTSC video mode
   if (system.IsTriforce())
-  {
     g_core_config.region = DISC_REGION_NTSC_J;
-  }
 
   // PAL Wii uses NTSC framerate and linecount in 60Hz modes
   vi_preset(&system.GetVideoInterface(), disc_region_is_ntsc(g_core_config.region) ||
                                              (system.IsWii() && config_get_bool(&SYSCONF_PAL60)));
 
-  struct BootTitle
+  switch (boot->kind)
   {
-    explicit BootTitle(Core::System& system_) : system(system_) {}
-    bool operator()(BootParameters::Disc& disc) const
-    {
-      NOTICE_LOG(BOOT, "Booting from disc: %s", disc.path);
-      DiscIO::VolumeDisc* const taken = disc.volume;
-      disc.volume = nullptr;
-      const DiscIO::VolumeDisc* volume =
-          SetDisc(system.GetDVDInterface(), taken, &disc.auto_disc_change_paths);
-
-      if (!volume)
-        return false;
-
-      if (!EmulatedBS2(system, system.IsWii(), *volume))
-        return false;
-
-      Core::OnTitleDirectlyBooted(system);
-      return true;
-    }
-
-    bool operator()(const BootParameters::Executable& executable) const
-    {
-      NOTICE_LOG(BOOT, "Booting from executable: %s", executable.path);
-
-      if (executable.program.kind == EXECUTABLE_NONE)
-        return false;
-
-      SetDefaultDisc(system.GetDVDInterface());
-
-      auto& ppc_state = system.GetPPCState();
-
-      SetupMSR(system);
-      SetupHID(ppc_state, system.IsWii());
-      SetupBAT(system, system.IsWii());
-      CopyDefaultExceptionHandlers(system);
-
-      if (system.IsWii())
-      {
-        // Set a value for the SP. It doesn't matter where this points to,
-        // as long as it is a valid location. This value is taken from a homebrew binary.
-        ppc_state.gpr[1] = 0x8004d4bc;
-
-        // Because there is no TMD to get the requested system (IOS) version from,
-        // we default to IOS58, which is the version used by the Homebrew Channel.
-        SetupWiiMemory(system, IOS::HLE::IOSC::ConsoleType::Retail);
-        system.GetIOS()->BootIOS(Titles::IOS(58));
-
-        // The Apploader writes an IOS-like version number into memory.
-        // Older versions of OSInit read it to check IOS compatibility.
-        constexpr u32 ADDR_IOS_VERSION = 0x3140;
-        constexpr u32 ADDR_APPLOADER_VERSION = 0x3188;
-        const u32 ios_version = mem_read_u32(&system.GetMemory(), ADDR_IOS_VERSION);
-        mem_write_u32(&system.GetMemory(), ios_version, ADDR_APPLOADER_VERSION);
-      }
-      else
-      {
-        SetupGCMemory(system);
-      }
-
-      if (!executable_load(&executable.program, &system.GetMemory(), false))
-      {
-        PanicAlert("Failed to load the executable to memory.");
-        return false;
-      }
-
-      Core::OnTitleDirectlyBooted(system);
-
-      ppc_state.pc = executable.program.entry_point;
-
-      auto& ppc_symbol_db = system.GetPPCSymbolDB();
-      symbol_db_clear(&ppc_symbol_db);
-
-      if (executable_load_symbols(&executable.program, &ppc_symbol_db))
-        HLE::PatchFunctions(system);
-
-      return true;
-    }
-
-    bool operator()(const DiscIO::VolumeWAD& wad) const
-    {
-      SetDefaultDisc(system.GetDVDInterface());
-      if (!Boot_WiiWAD(system, wad))
-        return false;
-
-      Core::OnTitleDirectlyBooted(system);
-      return true;
-    }
-
-    bool operator()(const BootParameters::NANDTitle& nand_title) const
-    {
-      SetDefaultDisc(system.GetDVDInterface());
-      if (!BootNANDTitle(system, nand_title.id))
-        return false;
-
-      Core::OnTitleDirectlyBooted(system);
-      return true;
-    }
-
-    bool operator()(const BootParameters::IPL& ipl) const
-    {
-      NOTICE_LOG(BOOT, "Booting GC IPL: %s", ipl.path);
-      if (!common_file_exists(ipl.path))
-      {
-        PanicAlert("Cannot start the game, because the GC IPL could not be found.");
-        return false;
-      }
-
-      if (!Load_BS2(system, ipl.path))
-        return false;
-
-      NOTICE_LOG(BOOT, "Inserting disc: %s", ipl.disc.path);
-      SetDisc(system.GetDVDInterface(), DiscIO::CreateDiscForCore(ipl.disc.path),
-              &ipl.disc.auto_disc_change_paths);
-
-      Core::OnTitleDirectlyBooted(system);
-      return true;
-    }
-
-    bool operator()(const BootParameters::DFF& dff) const
-    {
-      NOTICE_LOG(BOOT, "Booting DFF: %s", dff.dff_path);
-      return fifop_open(system.GetFifoPlayer(), dff.dff_path);
-    }
-
-  private:
-    Core::System& system;
-  };
-
-  const bool booted = std::visit(BootTitle(system), boot->parameters);
-  delete boot;
+  case BOOT_DISC:
+    booted = BootDisc(system, boot);
+    break;
+  case BOOT_IPL:
+    booted = BootIPL(system, boot);
+    break;
+  case BOOT_EXECUTABLE:
+    booted = BootExecutable(system, boot);
+    break;
+  case BOOT_WAD:
+    SetDefaultDisc(system.GetDVDInterface());
+    booted = Boot_WiiWAD(system, *static_cast<DiscIO::VolumeWAD*>(DiscIO::FromC(boot->volume)));
+    break;
+  case BOOT_NAND_TITLE:
+    SetDefaultDisc(system.GetDVDInterface());
+    booted = BootNANDTitle(system, boot->title_id);
+    break;
+  case BOOT_DFF:
+    NOTICE_LOG(BOOT, "Booting DFF: %s", boot->path);
+    booted = fifop_open(system.GetFifoPlayer(), boot->path);
+    break;
+  }
+  // An executable has done this already, and a DFF is no title
+  if (booted && boot->kind != BOOT_EXECUTABLE && boot->kind != BOOT_DFF)
+    Core::OnTitleDirectlyBooted(system);
+  boot_parameters_free(boot);
   return booted;
 }
 

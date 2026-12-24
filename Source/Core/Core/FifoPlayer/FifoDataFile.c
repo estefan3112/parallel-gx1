@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "Common/MsgHandler.h"
 #include "Common/RFile.h"
 #include "Core/FifoPlayer/FifoDataFile.h"
 
@@ -291,6 +292,47 @@ fifo_data_file_t *fdf_load(const char *path, uint32_t mem1_size, uint32_t mem2_s
    }
    rfile_close(in);
    return file;
+}
+
+static bool fdf_alert(const char *format, unsigned a, unsigned b)
+{
+   return common_msg_alert(false, COMMON_MSG_CRITICAL, COMMON_LOG_MASTER_LOG, __FILE__, __LINE__,
+         format, a, b);
+}
+
+void fdf_alert_load_error(const fdf_status_t *status, uint32_t mem1_size, uint32_t mem2_size)
+{
+   switch (status->error)
+   {
+      case FDF_ERROR_EMPTY:
+         common_msg_alert(false, COMMON_MSG_CRITICAL, COMMON_LOG_MASTER_LOG, __FILE__, __LINE__,
+               "DFF file size is 0; corrupt/incomplete file?");
+         break;
+      case FDF_ERROR_READ:
+         common_msg_alert(false, COMMON_MSG_CRITICAL, COMMON_LOG_MASTER_LOG, __FILE__, __LINE__,
+               "Failed to read DFF file.");
+         break;
+      case FDF_ERROR_MAGIC:
+         fdf_alert("DFF file magic number is incorrect: got %08x, expected %08x", status->got,
+               status->expected);
+         break;
+      case FDF_ERROR_VERSION:
+         fdf_alert("The DFF's minimum loader version (%u) exceeds the version of this FIFO Player"
+               " (%u)", status->got, status->expected);
+         break;
+      case FDF_ERROR_MEMORY_SIZE:
+         common_msg_alert(false, COMMON_MSG_CRITICAL, COMMON_LOG_MASTER_LOG, __FILE__, __LINE__,
+               "Emulated memory size mismatch!\n"
+               "Current: MEM1 %08X (%u MiB), MEM2 %08X (%u MiB)\n"
+               "DFF: MEM1 %08X (%u MiB), MEM2 %08X (%u MiB)",
+               (unsigned)mem1_size, (unsigned)(mem1_size / 0x100000),
+               (unsigned)mem2_size, (unsigned)(mem2_size / 0x100000),
+               (unsigned)status->mem1_size, (unsigned)(status->mem1_size / 0x100000),
+               (unsigned)status->mem2_size, (unsigned)(status->mem2_size / 0x100000));
+         break;
+      default:
+         break;
+   }
 }
 
 void fdf_free(fifo_data_file_t *file)

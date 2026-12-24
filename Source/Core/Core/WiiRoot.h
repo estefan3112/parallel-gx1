@@ -1,27 +1,27 @@
-// Copyright 2016 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2016 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_WII_ROOT_H
+#define CORE_WII_ROOT_H
 
-class BootSessionData;
+#include <boolean.h>
+#include <retro_common_api.h>
 
-namespace Core
-{
-enum class RestoreReason
-{
-  EmulationEnd,
-  CrashRecovery,
-};
+RETRO_BEGIN_DECLS
 
-void InitializeWiiRoot();
-void ShutdownWiiRoot();
+/* The emulated NAND's directory, and the files in it that the emulator changes at boot */
 
-bool WiiRootIsInitialized();
+void wii_root_init(void);
+void wii_root_shutdown(void);
+bool wii_root_is_initialized(void);
 
-void BackupWiiSettings();
-void RestoreWiiSettings(RestoreReason reason);
+void wii_root_backup_settings(void);
+/* crashed: emulation did not end by itself */
+void wii_root_restore_settings(bool crashed);
 
-// Initialize the filesystem contents.
-void InitializeWiiFileSystemContents(const BootSessionData& boot_session_data);
+/* Copies in the files that the system menu would have made. The IOS runs. */
+void wii_root_fill(void);
 
-}  // namespace Core
+RETRO_END_DECLS
+
+#endif

@@ -26,9 +26,6 @@ public:
   ~VolumeWAD();
   VolumeWAD(const VolumeWAD&) = delete;
   VolumeWAD& operator=(const VolumeWAD&) = delete;
-  // the reader goes with it (boot parameters hold a WAD by value)
-  VolumeWAD(VolumeWAD&& other) noexcept;
-  VolumeWAD& operator=(VolumeWAD&&) = delete;
   bool Read(u64 offset, u64 length, u8* buffer, const Partition& partition = PARTITION_NONE) const;
   const FileSystem* GetFileSystem(const Partition& partition = PARTITION_NONE) const;
   bool GetTitleID(const Partition& partition, u64* title_id) const;

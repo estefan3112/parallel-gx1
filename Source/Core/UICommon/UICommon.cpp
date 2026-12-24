@@ -29,6 +29,7 @@
 #include "Core/IOS/IOS.h"
 #include "Core/IOS/STM/STM.h"
 #include "Core/System.h"
+#include "Core/SystemC.h"
 #include "Core/WiiRoot.h"
 
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
@@ -101,7 +102,7 @@ static void RefreshConfig()
 void Init()
 {
   config_set_host_defaults();
-  Core::RestoreWiiSettings(Core::RestoreReason::CrashRecovery);
+  wii_root_restore_settings(true);
 
   common_config_init();
   s_config_changed_callback_id = common_config_add_callback(
@@ -111,8 +112,8 @@ void Init()
       },
       nullptr);
   common_config_add_layer(base_config_loader_new());
-  Core::System::GetInstance().SetIsWii(false);
-  Core::System::GetInstance().SetIsTriforce(false);
+  core_system_set_is_wii(false);
+  core_system_set_is_triforce(false);
   core_config_init();
   g_Config.Init();
   common_log_manager_init();

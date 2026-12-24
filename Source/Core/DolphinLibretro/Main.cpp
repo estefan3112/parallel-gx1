@@ -424,7 +424,7 @@ void retro_run(void)
     }
     else
     {
-      BootParameters* const boot = Core::g_boot_params;
+      boot_parameters_t* const boot = Core::g_boot_params;
       Core::g_boot_params = nullptr;
       Core::EmuThread(system, boot);
     }

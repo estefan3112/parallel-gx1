@@ -293,9 +293,9 @@ Kernel::Kernel(IOSC::ConsoleType console_type) : m_iosc(console_type)
   // using more than one IOS instance at a time is not supported.
   ASSERT(Core::System::GetInstance().GetIOS() == nullptr);
 
-  m_is_responsible_for_nand_root = !Core::WiiRootIsInitialized();
+  m_is_responsible_for_nand_root = !wii_root_is_initialized();
   if (m_is_responsible_for_nand_root)
-    Core::InitializeWiiRoot();
+    wii_root_init();
 
   m_fs = FS::MakeFileSystem(IOS::HLE::FS::Location::Session);
   ASSERT(m_fs);
@@ -310,7 +310,7 @@ Kernel::~Kernel()
   delete m_fs_core;
   delete m_fs;
   if (m_is_responsible_for_nand_root)
-    Core::ShutdownWiiRoot();
+    wii_root_shutdown();
 }
 
 Kernel::Kernel(u64 title_id) : m_title_id(title_id)

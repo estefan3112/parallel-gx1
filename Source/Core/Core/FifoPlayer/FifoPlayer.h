@@ -118,9 +118,6 @@ static inline bool fifop_is_running_with_fake_vi_updates(const fifo_player_t* fp
   return fp->file && fp->file->num_frames != 0;
 }
 
-/* Tells why a log did not load, for emulated RAM of mem1_size and mem2_size */
-void fifop_alert_load_error(const fdf_status_t* status, u32 mem1_size, u32 mem2_size);
-
 /* The CPU core's calls */
 void fifop_core_init(fifo_player_t* fp);
 void fifop_core_shutdown(fifo_player_t* fp);

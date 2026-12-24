@@ -513,3 +513,30 @@ bool core_system_is_wii(void)
 {
   return Core::System::GetInstance().IsWii();
 }
+
+bool core_system_is_triforce(void)
+{
+  return Core::System::GetInstance().IsTriforce();
+}
+
+void core_system_set_is_wii(bool is_wii)
+{
+  Core::System::GetInstance().SetIsWii(is_wii);
+}
+
+void core_system_set_is_triforce(bool is_triforce)
+{
+  Core::System::GetInstance().SetIsTriforce(is_triforce);
+}
+
+void core_system_set_is_mios(bool is_mios)
+{
+  Core::System::GetInstance().SetIsMIOS(is_mios);
+}
+
+void core_system_initialize(void)
+{
+  auto& system = Core::System::GetInstance();
+  system.Initialize();
+  fifo_update_deterministic_gpu_thread(&system.GetFifo());
+}

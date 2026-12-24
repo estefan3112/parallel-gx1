@@ -1,22 +1,24 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_BOOT_MANAGER_H
+#define CORE_BOOT_MANAGER_H
 
-#include <memory>
+#include <boolean.h>
+#include <retro_common_api.h>
 
-namespace Core
-{
-class System;
-}
-struct BootParameters;
+RETRO_BEGIN_DECLS
 
-namespace BootManager
-{
-// takes parameters
-bool BootCore(Core::System& system, BootParameters* parameters);
+struct boot_parameters;
 
-// Synchronise Dolphin's configuration with the SYSCONF (which may have changed during emulation),
-// and restore settings that were overridden by per-game INIs or for some other reason.
-void RestoreConfig();
-}  // namespace BootManager
+/* Boots a game: its settings here, then core_init, and boot_up once the emulation thread runs.
+ * Takes boot; NULL fails. */
+bool boot_manager_start(struct boot_parameters *boot);
+
+/* Takes the SYSCONF back, which may have changed during emulation, and drops the settings that
+ * were the game's */
+void boot_manager_restore_config(void);
+
+RETRO_END_DECLS
+
+#endif

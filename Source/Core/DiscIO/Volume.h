@@ -13,6 +13,7 @@
 #include "Common/Swap.h"
 #include "Core/IOS/ES/Formats.h"
 #include "DiscIO/Enums.h"
+#include "DiscIO/VolumeC.h"
 
 namespace DiscIO
 {
@@ -156,5 +157,19 @@ VolumeDisc* CreateDiscForCore(const char* path);
 VolumeWAD* CreateWAD(BlobReader* reader);
 VolumeWAD* CreateWAD(const char* path);
 Volume* CreateVolume(BlobReader* reader);
+
+// A volume as C (VolumeC.h) has it, and back
+inline disc_volume_t* ToC(Volume* volume)
+{
+  return reinterpret_cast<disc_volume_t*>(volume);
+}
+inline Volume* FromC(disc_volume_t* volume)
+{
+  return reinterpret_cast<Volume*>(volume);
+}
+inline const Volume* FromC(const disc_volume_t* volume)
+{
+  return reinterpret_cast<const Volume*>(volume);
+}
 
 }  // namespace DiscIO

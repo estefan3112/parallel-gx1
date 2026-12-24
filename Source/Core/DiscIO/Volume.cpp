@@ -3,6 +3,7 @@
 
 #include "DiscIO/Volume.h"
 
+#include <cstdio>
 #include <cstring>
 #include <map>
 #include <memory>
@@ -289,3 +290,34 @@ Volume* CreateVolume(BlobReader* reader)
   return nullptr;
 }
 }  // namespace DiscIO
+
+disc_volume_t* disc_volume_open_disc(const char* path)
+{
+  return DiscIO::ToC(DiscIO::CreateDiscForCore(path));
+}
+
+disc_volume_t* disc_volume_open_wad(const char* path)
+{
+  return DiscIO::ToC(DiscIO::CreateWAD(path));
+}
+
+void disc_volume_close(disc_volume_t* volume)
+{
+  DiscIO::DestroyVolume(DiscIO::FromC(volume));
+}
+
+disc_region_t disc_volume_region(const disc_volume_t* volume)
+{
+  return DiscIO::FromC(volume)->GetRegion();
+}
+
+disc_platform_t disc_volume_platform(const disc_volume_t* volume)
+{
+  return DiscIO::FromC(volume)->GetVolumeType();
+}
+
+void disc_volume_game_id(const disc_volume_t* volume, char* out, size_t size)
+{
+  const std::string id = DiscIO::FromC(volume)->GetGameID();
+  std::snprintf(out, size, "%s", id.c_str());
+}

@@ -92,7 +92,7 @@ struct EmuThreadStages
   bool gpu_loop;  // dual core: the GPU loop is told to stop
 };
 static EmuThreadStages s_emu_thread_stages; /* single core, until Shutdown */
-BootParameters* g_boot_params;
+boot_parameters_t* g_boot_params;
 // Declarations and definitions
 sthread_t* s_emu_thread = nullptr;
 
@@ -158,38 +158,6 @@ bool IsRunningOrStarting(Core::System& system)
 bool IsUninitialized(Core::System& system)
 {
   return LoadState() == State::Uninitialized;
-}
-
-// This is called from the GUI thread. See the booting call schedule in
-// BootManager.cpp
-bool Init(Core::System& system, BootParameters* boot)
-{
-  if (s_emu_thread)
-  {
-    if (!IsUninitialized(system))
-    {
-      PanicAlert("Emu Thread already running");
-      delete boot;
-      return false;
-    }
-
-    // The Emu Thread was stopped, synchronize with it.
-    common_join_thread(&s_emu_thread);
-  }
-
-  INFO_LOG(BOOT, "Starting core = %s mode", system.IsWii() ? "Wii" : "GameCube");
-  INFO_LOG(BOOT, "CPU Thread separate = %s", system.IsDualCoreMode() ? "Yes" : "No");
-
-  // Manually reactivate the video backend in case a GameINI overrides the video backend setting.
-
-  // Start the emu thread
-  StoreState(State::Starting);
-
-  // Do not launch EmuThread — Libretro handles it manually
-  delete g_boot_params;
-  g_boot_params = boot;
-
-  return true;
 }
 
 static void ResetRumble()
@@ -362,7 +330,7 @@ static void EmuThreadTeardown(EmuThreadStages* stages)
 
     // The config must be restored only after the whole HW has shut down,
     // not when it is still running.
-    BootManager::RestoreConfig();
+    boot_manager_restore_config();
 
     PatchEngine::Shutdown();
     HLE::Clear();
@@ -396,7 +364,7 @@ constexpr size_t CPU_THREAD_STACK_SIZE = 8 * 1024 * 1024;
 struct EmuThreadArgs
 {
   Core::System* system;
-  BootParameters* boot;  // handed to the thread
+  boot_parameters_t* boot;  // handed to the thread
 };
 
 void EmuThreadEntry(void* data)
@@ -428,7 +396,7 @@ static bool FieldGranted()
          0;
 }
 
-bool StartEmuThread(Core::System& system, BootParameters* boot)
+bool StartEmuThread(Core::System& system, boot_parameters_t* boot)
 {
   if (!s_frame_gate_ready)
     s_frame_gate_ready = retro_eventcount_init(&s_frame_gate);
@@ -441,14 +409,13 @@ bool StartEmuThread(Core::System& system, BootParameters* boot)
   if (s_emu_thread)
     return true;
   delete args;
-  delete boot;
+  boot_parameters_free(boot);
   return false;
 }
 
 // Initialize and create emulation thread
 // Call browser: Init():s_emu_thread().
-// See the BootManager.cpp file description for a complete call schedule.
-void EmuThread(Core::System& system, BootParameters* boot)
+void EmuThread(Core::System& system, boot_parameters_t* boot)
 {
   // taken down on every return but the one single core leaves to Shutdown
   struct Stages
@@ -474,8 +441,6 @@ void EmuThread(Core::System& system, BootParameters* boot)
   pad_load_config();
   pad_load_gba_config();
   keyboard_load_config();
-
-  BootSessionData boot_session_data = std::move(boot->boot_session_data);
 
   bool sync_sd_folder = system.IsWii() && config_get_bool(&MAIN_WII_SD_CARD) &&
                         config_get_bool(&MAIN_WII_SD_CARD_ENABLE_FOLDER_SYNC);
@@ -506,7 +471,7 @@ void EmuThread(Core::System& system, BootParameters* boot)
                           config_get_bool(&MAIN_DSP_THREAD)))
   {
     PanicAlert("Failed to initialize DSP emulation!");
-    delete boot;
+    boot_parameters_free(boot);
     return;
   }
 
@@ -517,8 +482,7 @@ void EmuThread(Core::System& system, BootParameters* boot)
   ppc_set_mode(system.GetPowerPC(), PowerPC::CoreMode::Interpreter);
 
   // Determine the CPU thread function
-  const auto cpu_thread_func =
-      std::holds_alternative<BootParameters::DFF>(boot->parameters) ? FifoPlayerThread : CpuThread;
+  const auto cpu_thread_func = boot->kind == BOOT_DFF ? FifoPlayerThread : CpuThread;
 
   {
     ASSERT(core_is_cpu_thread());
@@ -530,7 +494,7 @@ void EmuThread(Core::System& system, BootParameters* boot)
   // This is done here after Boot and not in BootManager to ensure that we operate
   // with the correct title context since save copying requires title directories to exist.
   if (system.IsWii())
-    Core::InitializeWiiFileSystemContents(boot_session_data);
+    wii_root_fill();
 
   // This adds the SyncGPU handler to CoreTiming, so now CoreTiming::Advance might block.
   fifo_prepare(&system.GetFifo());
@@ -818,4 +782,32 @@ void OnESTitleChanged(Core::System& system)
 bool core_is_cpu_thread(void)
 {
   return Core::tls_is_cpu_thread;
+}
+
+/* The frontend's thread, from boot_manager_start; retro_run starts the emulation thread */
+bool core_init(boot_parameters_t* boot)
+{
+  auto& system = Core::System::GetInstance();
+  if (Core::s_emu_thread)
+  {
+    if (!Core::IsUninitialized(system))
+    {
+      PanicAlert("Emu Thread already running");
+      boot_parameters_free(boot);
+      return false;
+    }
+
+    // The Emu Thread was stopped, synchronize with it.
+    common_join_thread(&Core::s_emu_thread);
+  }
+
+  INFO_LOG(BOOT, "Starting core = %s mode", system.IsWii() ? "Wii" : "GameCube");
+  INFO_LOG(BOOT, "CPU Thread separate = %s", system.IsDualCoreMode() ? "Yes" : "No");
+
+  Core::StoreState(Core::State::Starting);
+
+  boot_parameters_free(Core::g_boot_params);
+  Core::g_boot_params = boot;
+
+  return true;
 }

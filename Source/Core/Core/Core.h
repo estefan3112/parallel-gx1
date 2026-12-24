@@ -17,7 +17,7 @@
 
 #include "Common/CommonTypes.h"
 
-struct BootParameters;
+typedef struct boot_parameters boot_parameters_t;
 
 namespace Core
 {
@@ -90,8 +90,6 @@ enum class ConsoleType : u32
 
 // These three are normally called from the Host thread. However, they can be called from any thread
 // that isn't launched by the emulator core.
-// takes boot
-bool Init(Core::System& system, BootParameters* boot);
 void Stop(Core::System& system);
 void Shutdown(Core::System& system);
 
@@ -142,12 +140,12 @@ void FrameGateKick();
 void UpdateInputGate(bool require_focus, bool require_full_focus = false);
 
 // takes boot
-void EmuThread(Core::System& system, BootParameters* boot);
+void EmuThread(Core::System& system, boot_parameters_t* boot);
 void SingleCorePostRunShutdown();
-extern BootParameters* g_boot_params;  // owned until the emulation thread takes it
+extern boot_parameters_t* g_boot_params;  // owned until the emulation thread takes it
 // Starts EmuThread on its own thread (dual core); s_emu_thread is its handle.
 // takes boot
-bool StartEmuThread(Core::System& system, BootParameters* boot);
+bool StartEmuThread(Core::System& system, boot_parameters_t* boot);
 extern sthread_t* s_emu_thread;
 extern bool s_frame_step;
 

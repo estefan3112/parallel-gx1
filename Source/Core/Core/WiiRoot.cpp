@@ -18,7 +18,6 @@
 #include "Common/NandPaths.h"
 #include "Common/RFile.h"
 #include "Common/StringUtil.h"
-#include "Core/Boot/Boot.h"
 #include "Core/CommonTitles.h"
 #include "Core/IOS/ES/ES.h"
 #include "Core/IOS/FS/FileSystem.h"
@@ -26,8 +25,6 @@
 #include "Core/IOS/Uids.h"
 #include "Core/System.h"
 
-namespace Core
-{
 namespace FS = IOS::HLE::FS;
 
 static bool s_wii_root_initialized = false;
@@ -99,24 +96,24 @@ static void RestoreFile(const char* path_in_nand)
   std::free(original_path);
 }
 
-void InitializeWiiRoot()
+void wii_root_init(void)
 {
   ASSERT(!s_wii_root_initialized);
   common_file_set_user_path(D_SESSION_WIIROOT_IDX, common_file_user_path(D_WIIROOT_IDX));
   s_wii_root_initialized = true;
 }
 
-void ShutdownWiiRoot()
+void wii_root_shutdown(void)
 {
   s_wii_root_initialized = false;
 }
 
-bool WiiRootIsInitialized()
+bool wii_root_is_initialized(void)
 {
   return s_wii_root_initialized;
 }
 
-void BackupWiiSettings()
+void wii_root_backup_settings(void)
 {
   // Back up files which Dolphin can modify at boot, so that we can preserve the original contents.
   // For SYSCONF, the backup is only needed in case Dolphin crashes or otherwise exists unexpectedly
@@ -130,7 +127,7 @@ void BackupWiiSettings()
   BackupFile("/shared2/sys/SYSCONF");
 }
 
-void RestoreWiiSettings(RestoreReason reason)
+void wii_root_restore_settings(bool crashed)
 {
   char settings_file_path[COMMON_NAND_PATH_SIZE];
   common_nand_title_data_file_path(Titles::SYSTEM_MENU, WII_SETTING, settings_file_path,
@@ -139,7 +136,7 @@ void RestoreWiiSettings(RestoreReason reason)
 
   // We must not restore the SYSCONF backup when ending emulation cleanly, since the user may have
   // edited the SYSCONF file in the NAND using the emulated software (e.g. the Wii Menu settings).
-  if (reason == RestoreReason::CrashRecovery)
+  if (crashed)
     RestoreFile("/shared2/sys/SYSCONF");
   else
     DeleteBackupFile("SYSCONF");
@@ -223,7 +220,7 @@ static bool CopySysmenuFilesToFS(FS::FileSystem* fs, char* host_path, size_t hos
   return ok;
 }
 
-void InitializeWiiFileSystemContents(const BootSessionData& boot_session_data)
+void wii_root_fill(void)
 {
   const auto fs = Core::System::GetInstance().GetIOS()->GetFS();
 
@@ -249,5 +246,3 @@ void InitializeWiiFileSystemContents(const BootSessionData& boot_session_data)
   if (!copied)
     WARN_LOG(CORE, "Failed to copy initial System Menu files to the NAND");
 }
-
-}  // namespace Core
