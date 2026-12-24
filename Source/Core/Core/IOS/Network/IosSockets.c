@@ -99,7 +99,6 @@ struct ios_sockets
 {
    ios_kernel_t *kernel;
    ios_socket_t sockets[IOS_MAX_SOCKETS];
-   int32_t last_result;
    /* In the order they came */
    poll_command_t polls[MAX_POLLS];
    uint32_t num_polls;
@@ -153,17 +152,13 @@ static int32_t translate_error(int error, bool transfers)
    return -1;
 }
 
-int32_t ios_sockets_result(ios_sockets_t *sockets, int32_t result, const char *function,
-      bool transfers)
+int32_t ios_sockets_result(int32_t result, const char *function, bool transfers)
 {
    int error = host_last_error();
    int32_t value;
 
    if (result >= 0)
-   {
-      sockets->last_result = result;
       return result;
-   }
 #ifdef _WIN32
    /* Winsock gives this for EALREADY to what links to an old version of it, which other programs
     * in the process can make of this one:
@@ -175,13 +170,12 @@ int32_t ios_sockets_result(ios_sockets_t *sockets, int32_t result, const char *f
    common_log(value == -SO_EAGAIN ? COMMON_LOG_LINFO : COMMON_LOG_LERROR, COMMON_LOG_IOS_NET,
          __FILE__, __LINE__, "%s failed with error %d: %s, ret = %d", function, error,
          common_net_decode_error(error), (int)result);
-   sockets->last_result = value;
    return value;
 }
 
-int32_t ios_sockets_last_result(const ios_sockets_t *sockets)
+int32_t ios_socket_error(int32_t error)
 {
-   return sockets->last_result;
+   return error ? -translate_error(error, false) : 0;
 }
 
 static struct sockaddr_in read_address(const memory_manager_t *memory, uint32_t address)
@@ -249,14 +243,13 @@ static int32_t add_socket(ios_sockets_t *sockets, int32_t host, bool is_accepted
    int32_t fd = 0;
 
    if (host < 0)
-      return ios_sockets_result(sockets, host, function, is_accepted);
+      return ios_sockets_result(host, function, is_accepted);
 
    while (fd < IOS_MAX_SOCKETS && sockets->sockets[fd].host >= 0)
       fd++;
    if (fd == IOS_MAX_SOCKETS)
    {
       host_socket_close(host);
-      sockets->last_result = -SO_EMFILE;
       common_log(COMMON_LOG_LERROR, COMMON_LOG_IOS_NET, __FILE__, __LINE__,
             "%s failed: Too many open sockets, ret=%d", function, -SO_EMFILE);
       return -SO_EMFILE;
@@ -289,7 +282,6 @@ static int32_t add_socket(ios_sockets_t *sockets, int32_t host, bool is_accepted
                "Failed to set SO_BROADCAST on socket");
       common_net_error_state_restore(&state);
    }
-   sockets->last_result = fd;
    return fd;
 }
 
@@ -313,7 +305,7 @@ int32_t ios_socket_open(ios_sockets_t *sockets, int32_t family, int32_t type, in
 static int32_t close_socket(ios_sockets_t *sockets, ios_socket_t *socket)
 {
    const int32_t result =
-         ios_sockets_result(sockets, host_socket_close(socket->host), "CloseFd", false);
+         ios_sockets_result(host_socket_close(socket->host), "CloseFd", false);
    uint32_t i;
 
    socket->host = -1;
@@ -355,7 +347,7 @@ int32_t ios_socket_shut_down(ios_sockets_t *sockets, int32_t fd, uint32_t how)
    if (type == SOCK_DGRAM)
       return SO_SUCCESS;
 
-   result = ios_sockets_result(sockets, shutdown(socket->host, (int)how), "SO_SHUTDOWN", false);
+   result = ios_sockets_result(shutdown(socket->host, (int)how), "SO_SHUTDOWN", false);
    /* What waits fails as in https://dolp.in/pr8758's hardware test
     * TODO: Create hwtest for SSL */
    for (i = 0; i < socket->num_ops; i++)
@@ -512,7 +504,7 @@ static int32_t do_bind(ios_sockets_t *sockets, const ios_socket_t *socket, uint3
 {
    const struct sockaddr_in name = read_address(sockets->kernel->memory, address);
    const int result = bind(socket->host, (const struct sockaddr*)&name, sizeof(name));
-   const int32_t value = ios_sockets_result(sockets, result, "SO_BIND", false);
+   const int32_t value = ios_sockets_result(result, "SO_BIND", false);
 
    common_log(COMMON_LOG_LINFO, COMMON_LOG_IOS_NET, __FILE__, __LINE__,
          "IOCTL_SO_BIND (%08X, %s:%u) = %d", (unsigned)socket->fd, inet_ntoa(name.sin_addr),
@@ -524,7 +516,7 @@ static int32_t do_connect(ios_sockets_t *sockets, ios_socket_t *socket, uint32_t
 {
    const struct sockaddr_in name = read_address(sockets->kernel->memory, address);
    const int result = connect(socket->host, (const struct sockaddr*)&name, sizeof(name));
-   int32_t value    = ios_sockets_result(sockets, result, "SO_CONNECT", false);
+   int32_t value    = ios_sockets_result(result, "SO_CONNECT", false);
 
    common_log(COMMON_LOG_LINFO, COMMON_LOG_IOS_NET, __FILE__, __LINE__,
          "IOCTL_SO_CONNECT (%08x, %s:%u) = %d", (unsigned)socket->fd, inet_ntoa(name.sin_addr),
@@ -613,7 +605,7 @@ static int32_t do_send(ios_sockets_t *sockets, ios_socket_t *socket,
    *non_block = (flags & MESSAGE_NONBLOCK) != 0;
    result     = (int)sendto(socket->host, data, size, (int)(flags & MESSAGE_OOB),
          has_name ? (const struct sockaddr*)&name : NULL, has_name ? sizeof(name) : 0);
-   value      = ios_sockets_result(sockets, result, "SO_SENDTO", true);
+   value      = ios_sockets_result(result, "SO_SENDTO", true);
    if (result > 0)
       network_capture_write(data, (size_t)result, socket->host,
             has_name ? (const struct sockaddr*)&name : NULL);
@@ -659,7 +651,7 @@ static int32_t do_receive(ios_sockets_t *sockets, ios_socket_t *socket,
 #endif
    result = (int)recvfrom(socket->host, data, buffer->size, (int)flags,
          has_name ? (struct sockaddr*)&name : NULL, has_name ? &length : NULL);
-   value  = ios_sockets_result(sockets, result, has_name ? "SO_RECVFROM" : "SO_RECV", true);
+   value  = ios_sockets_result(result, has_name ? "SO_RECVFROM" : "SO_RECV", true);
    if (result > 0)
       network_capture_read(data, (size_t)result, socket->host,
             has_name ? (const struct sockaddr*)&name : NULL);
@@ -898,7 +890,7 @@ static int32_t try_poll(ios_sockets_t *sockets, poll_command_t *command)
 #endif
    }
    if (result < 0)
-      result = ios_sockets_result(sockets, result, "UpdatePollCommands", false);
+      result = ios_sockets_result(result, "UpdatePollCommands", false);
    for (i = 0; i < count; i++)
       command->fds[indices[i]] = fds[i];
    return result;

@@ -100,9 +100,19 @@ static void copy_text(const memory_manager_t *memory, uint32_t address, uint32_t
 
 /* Sockets */
 
+/* An option is a number, but for this one, which is two */
+#define LEVEL_SOCKET 0xffffu
+#define OPTION_LINGER 0x80u
+#define OPTION_ERROR 0x1009u
+
+static bool is_linger(uint32_t level, uint32_t name)
+{
+   return level == LEVEL_SOCKET && name == OPTION_LINGER;
+}
+
 static int host_option_level(uint32_t level)
 {
-   if (level == 0xffff)
+   if (level == LEVEL_SOCKET)
       return SOL_SOCKET;
    common_log(COMMON_LOG_LINFO, COMMON_LOG_IOS_NET, __FILE__, __LINE__,
          "SO_SETSOCKOPT: unknown level %u", (unsigned)level);
@@ -115,8 +125,6 @@ static int host_option_name(uint32_t name)
    {
       case 0x4:
          return SO_REUSEADDR;
-      case 0x80:
-         return SO_LINGER;
       case 0x100:
          return SO_OOBINLINE;
       case 0x1001:
@@ -129,7 +137,7 @@ static int host_option_name(uint32_t name)
          return SO_RCVLOWAT;
       case 0x1008:
          return SO_TYPE;
-      case 0x1009:
+      case OPTION_ERROR:
          return SO_ERROR;
       default:
          break;
@@ -146,18 +154,33 @@ static int32_t get_option(ios_kernel_t *kernel, const ios_ioctl_request_t *reque
    const int32_t fd               = (int32_t)mem_read_u32(memory, arguments);
    const uint32_t level           = mem_read_u32(memory, arguments + 4);
    const uint32_t name            = mem_read_u32(memory, arguments + 8);
-   uint32_t value                 = 0;
-   socklen_t length               = sizeof(value);
-   int32_t result = getsockopt(ios_socket_host(kernel->sockets, fd), host_option_level(level),
-         host_option_name(name), (char*)&value, &length);
+   const int32_t host             = ios_socket_host(kernel->sockets, fd);
+   int32_t result;
 
-   result = ios_sockets_result(kernel->sockets, result, "SO_GETSOCKOPT", false);
-   mem_write_u32(memory, (uint32_t)length, arguments + 0xc);
-   mem_copy_to_emu(memory, arguments + 0x10, &value, (size_t)length);
-   if (name == SO_ERROR)
+   if (is_linger(level, name))
    {
-      mem_write_u32(memory, sizeof(int32_t), arguments + 0xc);
-      mem_write_u32(memory, (uint32_t)ios_sockets_last_result(kernel->sockets), arguments + 0x10);
+      struct linger linger;
+      socklen_t length = sizeof(linger);
+
+      memset(&linger, 0, sizeof(linger));
+      result = getsockopt(host, SOL_SOCKET, SO_LINGER, (char*)&linger, &length);
+      result = ios_sockets_result(result, "SO_GETSOCKOPT", false);
+      mem_write_u32(memory, 8, arguments + 0xc);
+      mem_write_u32(memory, (uint32_t)linger.l_onoff, arguments + 0x10);
+      mem_write_u32(memory, (uint32_t)linger.l_linger, arguments + 0x14);
+   }
+   else
+   {
+      int value        = 0;
+      socklen_t length = sizeof(value);
+
+      result = getsockopt(host, host_option_level(level), host_option_name(name), (char*)&value,
+            &length);
+      result = ios_sockets_result(result, "SO_GETSOCKOPT", false);
+      if (level == LEVEL_SOCKET && name == OPTION_ERROR)
+         value = ios_socket_error(value);
+      mem_write_u32(memory, sizeof(uint32_t), arguments + 0xc);
+      mem_write_u32(memory, (uint32_t)value, arguments + 0x10);
    }
    return result;
 }
@@ -169,13 +192,10 @@ static int32_t set_option(ios_kernel_t *kernel, const ios_ioctl_request_t *reque
    const int32_t fd                     = (int32_t)mem_read_u32(memory, arguments);
    const uint32_t level                 = mem_read_u32(memory, arguments + 4);
    const uint32_t name                  = mem_read_u32(memory, arguments + 8);
-   uint32_t length                      = mem_read_u32(memory, arguments + 0xc);
-   uint32_t value[5];
+   const uint32_t length                = mem_read_u32(memory, arguments + 0xc);
+   const int32_t host                   = ios_socket_host(kernel->sockets, fd);
    int result;
 
-   if (length > sizeof(value))
-      length = sizeof(value);
-   mem_copy_from_emu(memory, value, arguments + 0x10, length);
    common_log(COMMON_LOG_LINFO, COMMON_LOG_IOS_NET, __FILE__, __LINE__,
          "IOCTL_SO_SETSOCKOPT(%08x, %08x, %08x, %08x)", (unsigned)fd, (unsigned)level,
          (unsigned)name, (unsigned)length);
@@ -184,9 +204,24 @@ static int32_t set_option(ios_kernel_t *kernel, const ios_ioctl_request_t *reque
     * 0x2001 is most likely tcpnodelay */
    if (level == 6 && (name == 0x2005 || name == 0x2001))
       return 0;
-   result = setsockopt(ios_socket_host(kernel->sockets, fd), host_option_level(level),
-         host_option_name(name), (const char*)value, (socklen_t)length);
-   return ios_sockets_result(kernel->sockets, result, "SO_SETSOCKOPT", false);
+   if (is_linger(level, name))
+   {
+      struct linger linger;
+      if (length < 8)
+         return -SO_EINVAL;
+      linger.l_onoff  = mem_read_u32(memory, arguments + 0x10) != 0;
+      linger.l_linger = (unsigned short)mem_read_u32(memory, arguments + 0x14);
+      result = setsockopt(host, SOL_SOCKET, SO_LINGER, (const char*)&linger, sizeof(linger));
+   }
+   else
+   {
+      const int value = (int)mem_read_u32(memory, arguments + 0x10);
+      if (length < sizeof(value))
+         return -SO_EINVAL;
+      result = setsockopt(host, host_option_level(level), host_option_name(name),
+            (const char*)&value, sizeof(value));
+   }
+   return ios_sockets_result(result, "SO_SETSOCKOPT", false);
 }
 
 /* The address of the socket, or of its peer */
@@ -221,8 +256,8 @@ static int32_t do_listen(ios_kernel_t *kernel, const ios_ioctl_request_t *reques
 {
    const int32_t fd  = (int32_t)mem_read_u32(kernel->memory, request->buffer_in);
    const int backlog = (int)mem_read_u32(kernel->memory, request->buffer_in + 4);
-   return ios_sockets_result(kernel->sockets,
-         listen(ios_socket_host(kernel->sockets, fd), backlog), "SO_LISTEN", false);
+   return ios_sockets_result(listen(ios_socket_host(kernel->sockets, fd), backlog), "SO_LISTEN",
+         false);
 }
 
 static int32_t shut_down(ios_kernel_t *kernel, const ios_ioctl_request_t *request)

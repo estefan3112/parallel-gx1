@@ -138,10 +138,9 @@ ios_reply_t ios_sockets_poll(ios_sockets_t *sockets, const ios_ioctl_request_t *
 int32_t ios_socket_host(const ios_sockets_t *sockets, int32_t fd);
 /* What to reply for a function of the host's that returned result, with the error it left when that
  * is negative. transfers is for the ones that send, receive or accept. */
-int32_t ios_sockets_result(ios_sockets_t *sockets, int32_t result, const char *function,
-      bool transfers);
-/* The last of those */
-int32_t ios_sockets_last_result(const ios_sockets_t *sockets);
+int32_t ios_sockets_result(int32_t result, const char *function, bool transfers);
+/* The SO_E* that an error of the host's is, 0 for none */
+int32_t ios_socket_error(int32_t error);
 
 RETRO_END_DECLS
 
