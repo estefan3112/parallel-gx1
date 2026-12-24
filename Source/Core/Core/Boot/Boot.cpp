@@ -128,8 +128,8 @@ static bool LoadBS2(Core::System& system, const char* boot_rom_filename)
   // Run the descrambler over the encrypted section containing BS1/BS2
   if (data_size > 0x100)
   {
-    ExpansionInterface::CEXIIPL::Descrambler(
-        data + 0x100, static_cast<u32>(std::min<size_t>(data_size - 0x100, 0x1AFE00)));
+    exi_ipl_descramble(data + 0x100,
+                       static_cast<u32>(std::min<size_t>(data_size - 0x100, 0x1AFE00)));
   }
 
   // TODO: Execution is supposed to start at 0xFFF00000, not 0x81200000;

@@ -749,18 +749,17 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/BuiltIn.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/IPC.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/Modem/TAPServerModem.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_Channel.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_Device.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceAD16.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceAGP.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceBaseboard.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceDummy.cpp \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_Channel.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_Device.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceAD16.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceAGP.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceBaseboard.c \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceEthernet.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceGecko.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceIPL.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceMemoryCard.cpp \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceGecko.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceIPL.c \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceMemoryCard.c \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceModem.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI.cpp \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI.c \
 	$(CORE_DIR)/Source/Core/Core/HW/GBAPad.c \
 	$(CORE_DIR)/Source/Core/Core/HW/GBAPadEmu.c \
 	$(CORE_DIR)/Source/Core/Core/HW/GCKeyboard.c \
@@ -857,7 +856,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/PPCTables.cpp \
 	$(CORE_DIR)/Source/Core/Core/State.cpp \
 	$(CORE_DIR)/Source/Core/Core/System.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceMic.cpp \
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceMic.c \
 	$(CORE_DIR)/Source/Core/Core/HW/GBACore.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_DeviceGBAEmu.cpp \
 	$(CORE_DIR)/Source/Core/UICommon/UICommon.cpp

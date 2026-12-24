@@ -1,22 +1,24 @@
-// Copyright 2009 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2009 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_PROCESSOR_INTERFACE_H
+#define CORE_HW_PROCESSOR_INTERFACE_H
 
 /* The processor interface: the interrupts of the other parts as the CPU sees them, and where
  * the CPU's gather pipe writes into the FIFO. A plain struct and functions on it, as everything
  * here is to be. */
 
+#include <boolean.h>
+#include <retro_common_api.h>
+
 #include "Common/CommonTypes.h"
+#include "Core/SystemC.h"
 
+RETRO_BEGIN_DECLS
+
+struct ct_event_type;
+struct mmio_mapping;
 struct pointer_wrap;
-
-namespace Core
-{
-class System;
-}
-typedef struct ct_event_type ct_event_type_t;
-typedef struct mmio_mapping mmio_mapping_t;
 
 /* Interrupt causes */
 #define PI_INT_CAUSE_PI 0x1          /* YAGCD says: GP runtime error */
@@ -59,7 +61,7 @@ enum
 
 typedef struct processor_interface
 {
-  Core::System* system;
+  core_system_t* system;
 
   u32 interrupt_cause;
   u32 interrupt_mask;
@@ -76,18 +78,18 @@ typedef struct processor_interface
   u32 reset_code;
 
   /* reset button presses and releases, and telling IOS of them */
-  ct_event_type_t* event_type_toggle_reset_button;
-  ct_event_type_t* event_type_ios_notify_reset_button;
-  ct_event_type_t* event_type_ios_notify_power_button;
+  struct ct_event_type* event_type_toggle_reset_button;
+  struct ct_event_type* event_type_ios_notify_reset_button;
+  struct ct_event_type* event_type_ios_notify_power_button;
 } processor_interface_t;
 
 /* Made with the system, before Init */
-void pi_construct(processor_interface_t* pi, Core::System* system);
+void pi_construct(processor_interface_t* pi, core_system_t* system);
 
 void pi_init(processor_interface_t* pi);
 void pi_do_state(processor_interface_t* pi, struct pointer_wrap* p);
 
-void pi_register_mmio(processor_interface_t* pi, mmio_mapping_t* mmio, u32 base);
+void pi_register_mmio(processor_interface_t* pi, struct mmio_mapping* mmio, u32 base);
 
 /* The CPU thread */
 void pi_set_interrupt(processor_interface_t* pi, u32 cause_mask, bool set);
@@ -95,3 +97,7 @@ void pi_set_interrupt(processor_interface_t* pi, u32 cause_mask, bool set);
 /* Any thread: the reset button pressed and released, the power button pressed */
 void pi_reset_button_tap(processor_interface_t* pi);
 void pi_power_button_tap(processor_interface_t* pi);
+
+RETRO_END_DECLS
+
+#endif

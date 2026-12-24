@@ -28,11 +28,11 @@ namespace ExpansionInterface
 // A receive ring this size holds dozens of frames; the guest drains it long before then.
 constexpr size_t MODEM_RECEIVE_RING_SIZE = 256 * 1024;
 
-CEXIModem::CEXIModem(Core::System& system, ModemDeviceType type)
-    : IEXIDevice(system, EXIDeviceClass::Modem)
+CEXIModem::CEXIModem(Core::System& system_, ModemDeviceType modem_type)
+    : exi_device_t{&system_, EXI_CLASS_MODEM, EXI_DEVICE_NONE}, m_system(system_)
 {
   retro_spsc_init(&m_receive_buffer, MODEM_RECEIVE_RING_SIZE);
-  switch (type)
+  switch (modem_type)
   {
   case ModemDeviceType::TAPSERVER:
   {
@@ -56,12 +56,7 @@ CEXIModem::~CEXIModem()
   retro_spsc_free(&m_receive_buffer);
 }
 
-bool CEXIModem::IsPresent() const
-{
-  return true;
-}
-
-void CEXIModem::SetCS(int cs)
+void CEXIModem::SetCS(u32 cs)
 {
   m_transfer_descriptor = INVALID_TRANSFER_DESCRIPTOR;
 }
@@ -439,3 +434,54 @@ void CEXIModem::RunAllPendingATCommands()
 }
 
 }  // namespace ExpansionInterface
+
+static ExpansionInterface::CEXIModem* to_modem(exi_device_t* device)
+{
+  return static_cast<ExpansionInterface::CEXIModem*>(device);
+}
+
+exi_device_t* exi_modem_new(core_system_t* system)
+{
+  return new ExpansionInterface::CEXIModem(*system,
+                                           ExpansionInterface::ModemDeviceType::TAPSERVER);
+}
+
+void exi_modem_free(exi_device_t* device)
+{
+  delete to_modem(device);
+}
+
+void exi_modem_imm_write(exi_device_t* device, u32 data, u32 size)
+{
+  to_modem(device)->ImmWrite(data, size);
+}
+
+u32 exi_modem_imm_read(exi_device_t* device, u32 size)
+{
+  return to_modem(device)->ImmRead(size);
+}
+
+void exi_modem_dma_write(exi_device_t* device, u32 address, u32 size)
+{
+  to_modem(device)->DMAWrite(address, size);
+}
+
+void exi_modem_dma_read(exi_device_t* device, u32 address, u32 size)
+{
+  to_modem(device)->DMARead(address, size);
+}
+
+void exi_modem_set_cs(exi_device_t* device, u32 cs)
+{
+  to_modem(device)->SetCS(cs);
+}
+
+void exi_modem_do_state(exi_device_t* device, pointer_wrap_t* p)
+{
+  to_modem(device)->DoState(p);
+}
+
+bool exi_modem_is_interrupt_set(exi_device_t* device)
+{
+  return to_modem(device)->IsInterruptSet();
+}

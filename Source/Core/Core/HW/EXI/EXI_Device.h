@@ -1,98 +1,92 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_EXI_EXI_DEVICE_H
+#define CORE_HW_EXI_EXI_DEVICE_H
 
-#include <memory>
+#include <boolean.h>
+#include <retro_common_api.h>
 
-#include "Common/Common.h"
 #include "Common/CommonTypes.h"
 #include "Core/HW/EXI/EXI_Types.h"
+#include "Core/SystemC.h"
 
+RETRO_BEGIN_DECLS
+
+struct memcard_header_data;
 struct pointer_wrap;
 
-namespace Core
+/* What a device is, which its calls branch on; an empty slot has one too */
+typedef enum exi_device_class
 {
-class System;
-}
-struct memcard_header_data;
+   EXI_CLASS_EMPTY,
+   EXI_CLASS_DUMMY,
+   EXI_CLASS_MEMORY_CARD,
+   EXI_CLASS_IPL,
+   EXI_CLASS_AD16,
+   EXI_CLASS_MIC,
+   EXI_CLASS_ETHERNET,
+   EXI_CLASS_MODEM,
+   EXI_CLASS_GECKO,
+   EXI_CLASS_AGP,
+   EXI_CLASS_BASEBOARD
+} exi_device_class_t;
 
-namespace ExpansionInterface
+/* First in every device's own struct, which is cast to it and back */
+typedef struct exi_device
 {
+   core_system_t *system;
+   exi_device_class_t device_class;
+   /* As the settings and the states have it: more than one can be of a class */
+   exi_device_type_t type;
+} exi_device_t;
 
-// The class a device is, which its calls branch on; Empty is the base itself, an empty slot
-enum class EXIDeviceClass : u8
-{
-  Empty,
-  Dummy,
-  MemoryCard,
-  IPL,
-  AD16,
-  Mic,
-  Ethernet,
-  Modem,
-  Gecko,
-  AGP,
-  Baseboard,
-};
+/* Made as the type says, for a channel; never NULL */
+exi_device_t *exi_device_new(core_system_t *system, exi_device_type_t type, int channel_num,
+      const struct memcard_header_data *header_data);
+/* NULL is let be */
+void exi_device_free(exi_device_t *device);
 
-class IEXIDevice
-{
-public:
-  explicit IEXIDevice(Core::System& system, EXIDeviceClass device_class = EXIDeviceClass::Empty);
-  ~IEXIDevice() = default;
-  IEXIDevice(const IEXIDevice&) = delete;
-  IEXIDevice& operator=(const IEXIDevice&) = delete;
+/* These branch to the device this is. What it has no call of its own for does nothing, but for
+ * the transfers, which then go a byte at a time. */
 
-  // These branch to the device this is.
+/* Immediate: up to four bytes, the first the highest */
+void exi_device_imm_write(exi_device_t *device, u32 data, u32 size);
+u32 exi_device_imm_read(exi_device_t *device, u32 size);
+void exi_device_imm_read_write(exi_device_t *device, u32 *data, u32 size);
 
-  // Immediate copy functions
-  void ImmWrite(u32 data, u32 size);
-  u32 ImmRead(u32 size);
-  void ImmReadWrite(u32& data, u32 size);
+void exi_device_dma_write(exi_device_t *device, u32 address, u32 size);
+void exi_device_dma_read(exi_device_t *device, u32 address, u32 size);
 
-  // DMA copy functions
-  void DMAWrite(u32 address, u32 size);
-  void DMARead(u32 address, u32 size);
+/* Whether the device itself says when a transfer is complete */
+bool exi_device_delays_completion(const exi_device_t *device);
+bool exi_device_is_present(const exi_device_t *device);
+void exi_device_set_cs(exi_device_t *device, u32 cs);
+void exi_device_do_state(exi_device_t *device, struct pointer_wrap *p);
+/* Whether it raises an interrupt */
+bool exi_device_is_interrupt_set(exi_device_t *device);
 
-  bool UseDelayedTransferCompletion() const;
-  bool IsPresent() const;
-  void SetCS(int cs);
-  void DoState(struct pointer_wrap* p);
+/* The two devices that are C++ still (EXI_DeviceEthernet.h, EXI_DeviceModem.h) */
+exi_device_t *exi_ethernet_new(core_system_t *system, exi_device_type_t type);
+void exi_ethernet_free(exi_device_t *device);
+void exi_ethernet_imm_write(exi_device_t *device, u32 data, u32 size);
+u32 exi_ethernet_imm_read(exi_device_t *device, u32 size);
+void exi_ethernet_dma_write(exi_device_t *device, u32 address, u32 size);
+void exi_ethernet_dma_read(exi_device_t *device, u32 address, u32 size);
+void exi_ethernet_set_cs(exi_device_t *device, u32 cs);
+void exi_ethernet_do_state(exi_device_t *device, struct pointer_wrap *p);
+bool exi_ethernet_is_interrupt_set(exi_device_t *device);
 
-  // Is generating interrupt ?
-  bool IsInterruptSet();
+exi_device_t *exi_modem_new(core_system_t *system);
+void exi_modem_free(exi_device_t *device);
+void exi_modem_imm_write(exi_device_t *device, u32 data, u32 size);
+u32 exi_modem_imm_read(exi_device_t *device, u32 size);
+void exi_modem_dma_write(exi_device_t *device, u32 address, u32 size);
+void exi_modem_dma_read(exi_device_t *device, u32 address, u32 size);
+void exi_modem_set_cs(exi_device_t *device, u32 cs);
+void exi_modem_do_state(exi_device_t *device, struct pointer_wrap *p);
+bool exi_modem_is_interrupt_set(exi_device_t *device);
 
-  const EXIDeviceClass device_class;
+RETRO_END_DECLS
 
-  // For savestates. storing it here seemed cleaner than requiring each implementation to report its
-  // type. I know this class is set up like an interface, but no code requires it to be strictly
-  // such.
-  exi_device_type_t m_device_type = EXI_DEVICE_NONE;
-
-protected:
-  // What a device that has no call of its own does; the copies go a byte at a time
-  void ImmWriteDefault(u32 data, u32 size);
-  u32 ImmReadDefault(u32 size);
-  void ImmReadWriteDefault(u32&, u32) {}
-  void DMAWriteDefault(u32 address, u32 size);
-  void DMAReadDefault(u32 address, u32 size);
-  bool UseDelayedTransferCompletionDefault() const { return false; }
-  bool IsPresentDefault() const { return false; }
-  void SetCSDefault(int) {}
-  void DoStateDefault(struct pointer_wrap*) {}
-  bool IsInterruptSetDefault() { return false; }
-  void TransferByteDefault(u8&) {}
-
-  Core::System& m_system;
-
-private:
-  // Byte transfer function for this device
-  void TransferByte(u8& byte);
-};
-
-// Made with new; freed with EXIDevice_Destroy as the device it is
-IEXIDevice* EXIDevice_Create(Core::System& system, exi_device_type_t device_type, int channel_num,
-                             const memcard_header_data& memcard_header_data);
-void EXIDevice_Destroy(IEXIDevice* device);
-}  // namespace ExpansionInterface
+#endif

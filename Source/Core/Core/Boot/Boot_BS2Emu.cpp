@@ -45,8 +45,7 @@ namespace
 {
 void PresetTimeBaseTicks(Core::System& system)
 {
-  const u64 emulated_time =
-      ExpansionInterface::CEXIIPL::GetEmulatedTime(system, ExpansionInterface::CEXIIPL::GC_EPOCH);
+  const u64 emulated_time = exi_ipl_emulated_time(&system, EXI_IPL_GC_EPOCH);
 
   const u64 time_base_ticks = emulated_time * 40500000ULL;
 
@@ -450,7 +449,7 @@ bool boot_disc_wii(Core::System& system, const DiscIO::VolumeDisc& volume)
   // https://wiibrew.org/wiki//title/00000001/00000002/data/cache.dat for details. If we clear the
   // RTC flags, then the system menu thinks the disc cache is up to date, and will show the wrong
   // disc in the disc channel (and reboot the first time the disc is opened)
-  // ExpansionInterface::g_rtc_flags = 0;
+  // exi_ipl_rtc_flags = 0;
 
   // While reading a disc, the system menu reads the first partition table
   // (0x20 bytes from 0x00040020) and stores a pointer to the data partition entry.

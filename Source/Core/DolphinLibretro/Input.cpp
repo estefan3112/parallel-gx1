@@ -1371,12 +1371,6 @@ void poll_microphone()
   else if (Libretro::Options::GetCached<bool>(Libretro::Options::sysconf_gc::ENABLE_GAMECUBE_MIC))
   {
     // Poll GC mic
-    ExpansionInterface::IEXIDevice* const mic =
-        exi_device(&system.GetExpansionInterface(), EXI_SLOT_B);
-    if (mic && config_get_int(&MAIN_EXI_DEVICE[EXI_SLOT_B]) == EXI_DEVICE_MICROPHONE)
-    {
-      auto* gc_mic = static_cast<ExpansionInterface::CEXIMic*>(mic);
-      gc_mic->PollLibretroMic();
-    }
+    exi_mic_poll(exi_slot_device(&system.GetExpansionInterface(), EXI_SLOT_B));
   }
 }

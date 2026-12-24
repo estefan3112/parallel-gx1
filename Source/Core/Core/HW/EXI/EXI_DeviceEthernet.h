@@ -213,16 +213,13 @@ enum class BBADeviceType
   IPC,
 };
 
-class CEXIETHERNET final : public IEXIDevice
+// EXI_Device.h's calls of it, exi_ethernet_*, are its own
+class CEXIETHERNET final : public exi_device_t
 {
-  // the base branches to its calls, private ones included
-  friend class IEXIDevice;
-
 public:
   CEXIETHERNET(Core::System& system, BBADeviceType type);
   ~CEXIETHERNET();
-  void SetCS(int cs);
-  bool IsPresent() const;
+  void SetCS(u32 cs);
   bool IsInterruptSet();
   void ImmWrite(u32 data, u32 size);
   u32 ImmRead(u32 size);
@@ -231,6 +228,8 @@ public:
   void DoState(struct pointer_wrap* p);
 
 private:
+  Core::System& m_system;
+
   struct
   {
     enum

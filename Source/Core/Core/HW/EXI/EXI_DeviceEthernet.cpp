@@ -39,8 +39,8 @@ static std::string GetText(const config_string_t* setting)
   return text;
 }
 
-CEXIETHERNET::CEXIETHERNET(Core::System& system, BBADeviceType type)
-    : IEXIDevice(system, EXIDeviceClass::Ethernet)
+CEXIETHERNET::CEXIETHERNET(Core::System& system_, BBADeviceType bba_type)
+    : exi_device_t{&system_, EXI_CLASS_ETHERNET, EXI_DEVICE_NONE}, m_system(system_)
 {
   // Parse MAC address from config, and generate a new one if it doesn't
   // exist or can't be parsed.
@@ -60,7 +60,7 @@ CEXIETHERNET::CEXIETHERNET(Core::System& system, BBADeviceType type)
     common_config_save();
   }
 
-  switch (type)
+  switch (bba_type)
   {
   case BBADeviceType::TAP:
     m_network_interface = new TAPNetworkInterface(this);
@@ -119,18 +119,13 @@ CEXIETHERNET::~CEXIETHERNET()
   delete m_network_interface;
 }
 
-void CEXIETHERNET::SetCS(int cs)
+void CEXIETHERNET::SetCS(u32 cs)
 {
   if (cs)
   {
     // Invalidate the previous transfer
     transfer.valid = false;
   }
-}
-
-bool CEXIETHERNET::IsPresent() const
-{
-  return true;
 }
 
 bool CEXIETHERNET::IsInterruptSet()
@@ -679,3 +674,73 @@ wait_for_next:
   return true;
 }
 }  // namespace ExpansionInterface
+
+static ExpansionInterface::CEXIETHERNET* to_ethernet(exi_device_t* device)
+{
+  return static_cast<ExpansionInterface::CEXIETHERNET*>(device);
+}
+
+exi_device_t* exi_ethernet_new(core_system_t* system, exi_device_type_t type)
+{
+  using ExpansionInterface::BBADeviceType;
+  BBADeviceType bba_type = BBADeviceType::TAP;
+
+  switch (type)
+  {
+  case EXI_DEVICE_ETHERNET_TAP_SERVER:
+    bba_type = BBADeviceType::TAPSERVER;
+    break;
+  case EXI_DEVICE_ETHERNET_XLINK:
+    bba_type = BBADeviceType::XLINK;
+    break;
+  case EXI_DEVICE_ETHERNET_BUILT_IN:
+    bba_type = BBADeviceType::BuiltIn;
+    break;
+  case EXI_DEVICE_ETHERNET_IPC:
+    bba_type = BBADeviceType::IPC;
+    break;
+  default:
+    break;
+  }
+  return new ExpansionInterface::CEXIETHERNET(*system, bba_type);
+}
+
+void exi_ethernet_free(exi_device_t* device)
+{
+  delete to_ethernet(device);
+}
+
+void exi_ethernet_imm_write(exi_device_t* device, u32 data, u32 size)
+{
+  to_ethernet(device)->ImmWrite(data, size);
+}
+
+u32 exi_ethernet_imm_read(exi_device_t* device, u32 size)
+{
+  return to_ethernet(device)->ImmRead(size);
+}
+
+void exi_ethernet_dma_write(exi_device_t* device, u32 address, u32 size)
+{
+  to_ethernet(device)->DMAWrite(address, size);
+}
+
+void exi_ethernet_dma_read(exi_device_t* device, u32 address, u32 size)
+{
+  to_ethernet(device)->DMARead(address, size);
+}
+
+void exi_ethernet_set_cs(exi_device_t* device, u32 cs)
+{
+  to_ethernet(device)->SetCS(cs);
+}
+
+void exi_ethernet_do_state(exi_device_t* device, pointer_wrap_t* p)
+{
+  to_ethernet(device)->DoState(p);
+}
+
+bool exi_ethernet_is_interrupt_set(exi_device_t* device)
+{
+  return to_ethernet(device)->IsInterruptSet();
+}

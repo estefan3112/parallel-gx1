@@ -262,8 +262,7 @@ void st_init(system_timers_t* st)
   }
 
   core_timing.globals.fake_TB_start_value = (u64)(st->cpu_core_clock / ST_TIMER_RATIO) *
-                                            (u64)ExpansionInterface::CEXIIPL::GetEmulatedTime(
-                                                system, ExpansionInterface::CEXIIPL::GC_EPOCH);
+                                            (u64)exi_ipl_emulated_time(&system, EXI_IPL_GC_EPOCH);
 
   core_timing.globals.fake_TB_start_ticks = ct_ticks(&core_timing);
 

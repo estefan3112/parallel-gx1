@@ -566,6 +566,21 @@ dvd_thread_t* core_system_dvd_thread(core_system_t* system)
   return &system->GetDVDThread();
 }
 
+exi_t* core_system_exi(core_system_t* system)
+{
+  return &system->GetExpansionInterface();
+}
+
+sram_t* core_system_sram(core_system_t* system)
+{
+  return &system->GetSRAM();
+}
+
+processor_interface_t* core_system_processor_interface(core_system_t* system)
+{
+  return &system->GetProcessorInterface();
+}
+
 wii_ipc_t* core_system_wii_ipc(core_system_t* system)
 {
   return &system->GetWiiIPC();

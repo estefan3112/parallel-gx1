@@ -29,6 +29,7 @@
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
 #include "Core/HLE/HLE.h"
+#include "Core/HW/DVD/AMMediaboardC.h"
 #include "Core/HW/EXI/EXI_DeviceBaseboard.h"
 #include "Core/HW/Memmap.h"
 #include "Core/IOS/Network/HostSockets.h"
@@ -456,7 +457,7 @@ static void TestHwPhase2Callback(Core::System& system, u64 userdata, s64 cycles_
             "GC-AM: TestHardware phase 2 (%s): sending result response "
             "(testStatus=2, checkProgress=100)",
             is_exec2 ? "Execute2" : "Execute1");
-  ExpansionInterface::GenerateInterrupt(is_exec2 ? 0x10 : 0x04);
+  exi_baseboard_raise_interrupt(&Core::System::GetInstance(), is_exec2 ? 0x10 : 0x04);
 }
 
 void Init()
@@ -1917,7 +1918,7 @@ u32 ExecuteCommand(u32* dicmd_buf, u32* diimm_buf, u32 address, u32 length)
 
       mem_memset(&memory, address, 0, length);
 
-      ExpansionInterface::GenerateInterrupt(0x10);
+      exi_baseboard_raise_interrupt(&Core::System::GetInstance(), 0x10);
       return 0;
     }
 
@@ -2139,7 +2140,7 @@ u32 ExecuteCommand(u32* dicmd_buf, u32* diimm_buf, u32 address, u32 length)
         // Save Execute1 response before it gets clobbered by Execute2 operations
         memcpy(s_exec1_last_response, s_media_buffer_32, sizeof(s_exec1_last_response));
 
-        ExpansionInterface::GenerateInterrupt(0x04);
+        exi_baseboard_raise_interrupt(&Core::System::GetInstance(), 0x04);
         return 0;
       }
     }
@@ -2507,3 +2508,9 @@ void DoState(pointer_wrap_t* p)
 }
 
 }  // namespace AMMediaboard
+
+bool am_mediaboard_game_wants_newer_firmware(void)
+{
+  const u32 game_type = AMMediaboard::GetGameType();
+  return game_type == AMMediaboard::VirtuaStriker4 || game_type == AMMediaboard::GekitouProYakyuu;
+}

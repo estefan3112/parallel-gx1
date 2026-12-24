@@ -1,62 +1,28 @@
-// Copyright 2025 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2025 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_EXI_EXI_DEVICE_BASEBOARD_H
+#define CORE_HW_EXI_EXI_DEVICE_BASEBOARD_H
 
-#include "Common/CommonTypes.h"
-#include "Common/RFile.h"
+/* The Triforce's baseboard: its backup memory, a file, and the media board's interrupt */
+
 #include "Core/HW/EXI/EXI_Device.h"
 
-namespace Core
-{
-class System;
-}
+RETRO_BEGIN_DECLS
 
-namespace ExpansionInterface
-{
-void GenerateInterrupt(int flag);
+/* The media board's, with what the status is to be */
+void exi_baseboard_raise_interrupt(core_system_t *system, u32 status);
 
-class CEXIBaseboard final : public IEXIDevice
-{
-  // the base branches to its calls, private ones included
-  friend class IEXIDevice;
+/* The calls of EXI_Device.h */
+exi_device_t *exi_baseboard_new(void);
+void exi_baseboard_free(exi_device_t *device);
+void exi_baseboard_set_cs(exi_device_t *device, u32 cs);
+bool exi_baseboard_is_interrupt_set(exi_device_t *device);
+void exi_baseboard_transfer_byte(exi_device_t *device, u8 *byte);
+void exi_baseboard_dma_write(exi_device_t *device, u32 address, u32 size);
+void exi_baseboard_dma_read(exi_device_t *device, u32 address, u32 size);
+void exi_baseboard_do_state(exi_device_t *device, struct pointer_wrap *p);
 
-public:
-  explicit CEXIBaseboard(Core::System& system);
-  ~CEXIBaseboard();
+RETRO_END_DECLS
 
-  void SetCS(int cs);
-  bool IsInterruptSet();
-  bool IsPresent() const;
-  void DoState(struct pointer_wrap* p);
-  void DMAWrite(u32 addr, u32 size);
-  void DMARead(u32 addr, u32 size);
-
-private:
-  enum Command
-  {
-    BackupOffsetSet = 0x01,
-    BackupWrite = 0x02,
-    BackupRead = 0x03,
-
-    DMAOffsetLengthSet = 0x05,
-
-    ReadISR = 0x82,
-    WriteISR = 0x83,
-    ReadIMR = 0x86,
-    WriteIMR = 0x87,
-
-    WriteLANCNT = 0xFF,
-  };
-
-  u32 m_position = 0;
-  u32 m_backup_dma_offset = 0;
-  u32 m_backup_dma_length = 0;
-  u8 m_command[4]{};
-  u16 m_backup_offset = 0;
-  RFILE* m_backup = nullptr;
-
-protected:
-  void TransferByte(u8& byte);
-};
-}  // namespace ExpansionInterface
+#endif

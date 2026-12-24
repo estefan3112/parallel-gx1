@@ -1,44 +1,21 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_EXI_EXI_DEVICE_AD16_H
+#define CORE_HW_EXI_EXI_DEVICE_AD16_H
+
+/* The AD16 debugging device: a register the program writes how far it got to. The calls are
+ * EXI_Device.h's. */
 
 #include "Core/HW/EXI/EXI_Device.h"
 
-struct pointer_wrap;
+RETRO_BEGIN_DECLS
 
-namespace ExpansionInterface
-{
-class CEXIAD16 final : public IEXIDevice
-{
-  // the base branches to its calls, private ones included
-  friend class IEXIDevice;
+exi_device_t *exi_ad16_new(void);
+void exi_ad16_set_cs(exi_device_t *device, u32 cs);
+void exi_ad16_transfer_byte(exi_device_t *device, u8 *byte);
+void exi_ad16_do_state(exi_device_t *device, struct pointer_wrap *p);
 
-public:
-  explicit CEXIAD16(Core::System& system);
-  void SetCS(int cs);
-  bool IsPresent() const;
-  void DoState(struct pointer_wrap* p);
+RETRO_END_DECLS
 
-private:
-  enum
-  {
-    init = 0x00,
-    write = 0xa0,
-    read = 0xa2
-  };
-
-  union AD16Reg
-  {
-    u32 U32 = 0;
-    u8 U8[4];
-  };
-
-  // STATE_TO_SAVE
-  u32 m_position = 0;
-  u32 m_command = 0;
-  AD16Reg m_ad16_register;
-
-  void TransferByte(u8& byte);
-};
-}  // namespace ExpansionInterface
+#endif

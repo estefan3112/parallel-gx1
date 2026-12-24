@@ -30,16 +30,13 @@ enum class ModemDeviceType
   TAPSERVER,
 };
 
-class CEXIModem final : public IEXIDevice
+// EXI_Device.h's calls of it, exi_modem_*, are its own
+class CEXIModem final : public exi_device_t
 {
-  // the base branches to its calls, private ones included
-  friend class IEXIDevice;
-
 public:
   CEXIModem(Core::System& system, ModemDeviceType type);
   ~CEXIModem();
-  void SetCS(int cs);
-  bool IsPresent() const;
+  void SetCS(u32 cs);
   bool IsInterruptSet();
   void ImmWrite(u32 data, u32 size);
   u32 ImmRead(u32 size);
@@ -48,6 +45,8 @@ public:
   void DoState(struct pointer_wrap* p);
 
 private:
+  Core::System& m_system;
+
   // Note: The names in these enums are based on reverse-engineering of PSO and
   // not on any documentation of the GC modem or its chipset. If official
   // documentation is found, any names in there probably will not match these
