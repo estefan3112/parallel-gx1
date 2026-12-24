@@ -240,7 +240,10 @@ static func_t lib_sym(void *lib, const char *name)
 }
 #endif
 
-/* A microphone whose samples count up, as many as a frame has at its rate */
+/* A microphone whose samples count up, as many as a frame has at its rate: from 1 to this and on
+ * from 1, as the core gives 0 for want of any */
+#define MIC_VALUES 0x7fffu
+
 static int mic_rate;
 static u32 mic_time; /* in 60ths of a sample */
 static u32 mic_ready;
@@ -271,7 +274,7 @@ static int RETRO_CALLCONV mic_read(retro_microphone_t *mic, int16_t *samples, si
    if (count > mic_ready)
       count = mic_ready;
    for (i = 0; i < count; i++)
-      samples[i] = (int16_t)(mic_next++ & 0x7fffu);
+      samples[i] = (int16_t)(mic_next++ % MIC_VALUES + 1u);
    mic_ready -= (u32)count;
    return (int)count;
 }
@@ -827,9 +830,10 @@ static int record(void)
                      /* two pairs a read: the second has two samples */
                      const u32 pair  = mail_get(LIST + (at[i] + k / 2u * 2u + 1u) * 8u + 4u);
                      const u32 value = (k & 1u) ? pair & 0xffffu : pair >> 16;
-                     const u32 step  = (value - last) & 0x7fffu;
-                     if (step >= 0x4000u) /* the last buffer again, for want of another */
+                     u32 step;
+                     if (!value) /* silence, for want of a buffer */
                         break;
+                     step = (value + MIC_VALUES - last) % MIC_VALUES;
                      if (step > 1u)
                         breaks++;
                      total += step;
