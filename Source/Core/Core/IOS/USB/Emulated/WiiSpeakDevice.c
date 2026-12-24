@@ -41,6 +41,7 @@ typedef struct wii_speak
    usb_device_t base;
    usb_microphone_t microphone;
    bool has_descriptor; /* it was asked for since the last reset */
+   bool was_switched;   /* on or off, by the title */
    /* As in the registers, but for the gain's upper bits. The gain and the reset are not
     * emulated. */
    uint8_t rate;
@@ -91,6 +92,7 @@ static void set_register(wii_speak_t *speak, const usb_transfer_t *transfer)
          if (is_on && !retro_atomic_load_acquire_int(&speak->microphone.is_on))
             usb_microphone_drop(&speak->microphone);
          retro_atomic_store_release_int(&speak->microphone.is_on, is_on);
+         speak->was_switched = true;
          break;
       case REGISTER_RATE:
          speak->rate = value < 4 && rates[value] ? (uint8_t)value : 3;
@@ -210,6 +212,13 @@ static int wii_speak_submit(usb_device_t *device, const usb_transfer_t *transfer
    }
    if (transfer->endpoint == AUDIO_IN)
    {
+      /* A state does not have the registers. A title that listens without having switched this one
+       * on is that of a state, and did so before it was saved. */
+      if (!speak->was_switched)
+      {
+         speak->was_switched = true;
+         retro_atomic_store_release_int(&speak->microphone.is_on, 1);
+      }
       if (!usb_microphone_transfer(&speak->microphone, transfer))
          return IPC_EINVAL;
    }
