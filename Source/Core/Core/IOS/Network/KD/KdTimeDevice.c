@@ -67,7 +67,7 @@ static ios_reply_t kd_time_ioctl(ios_device_t *device, const ios_ioctl_request_t
       {
          int64_t dst;
          const int64_t time = clock_utc(kd, &dst);
-         kd->difference     = time - (int64_t)mem_read_u64(memory, request->buffer_in) - dst;
+         kd->difference     = (int64_t)mem_read_u64(memory, request->buffer_in) - (time - dst);
          break;
       }
       case KD_SET_RTC_COUNTER:
