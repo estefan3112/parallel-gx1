@@ -190,6 +190,29 @@ static void exi_mic_set_status(exi_mic_t *mic, u32 shift, u8 byte)
       exi_mic_stream_stop(mic);
 }
 
+static void exi_mic_fill_ring(exi_mic_t *mic)
+{
+   size_t waiting = retro_spsc_read_avail(&mic->stream);
+
+   if (retro_atomic_exchange_int(&mic->overflowed, 0))
+      mic->status |= MIC_STATUS_OVERFLOW;
+
+   /* A tenth of a second at most waits, as the title reads no faster than it is recorded and would
+    * hear all of it late from then on. The hardware has only its small buffer. */
+   if (waiting > mic->sample_rate / 10 * sizeof(s16))
+   {
+      const size_t kept = mic->sample_rate / 40 * sizeof(s16);
+      retro_spsc_skip(&mic->stream, waiting - kept);
+      waiting      = kept;
+      mic->status |= MIC_STATUS_OVERFLOW;
+   }
+
+   if (waiting >= mic->buffer_size)
+      retro_spsc_read(&mic->stream, mic->ring, mic->buffer_size);
+   else /* not the last buffer again */
+      memset(mic->ring, 0, mic->buffer_size);
+}
+
 void exi_mic_transfer_byte(exi_device_t *device, u8 *byte)
 {
    exi_mic_t *const mic = (exi_mic_t*)device;
@@ -233,12 +256,7 @@ void exi_mic_transfer_byte(exi_device_t *device, u8 *byte)
 
       case MIC_GET_BUFFER:
          if (mic->ring_position == 0)
-         {
-            if (retro_atomic_exchange_int(&mic->overflowed, 0))
-               mic->status |= MIC_STATUS_OVERFLOW;
-            if (retro_spsc_read_avail(&mic->stream) >= mic->buffer_size)
-               retro_spsc_read(&mic->stream, mic->ring, mic->buffer_size);
-         }
+            exi_mic_fill_ring(mic);
          *byte              = mic->ring[mic->ring_position ^ 1];
          mic->ring_position = (mic->ring_position + 1) % mic->buffer_size;
          break;
@@ -269,19 +287,23 @@ void exi_mic_poll(exi_device_t *device)
 
       while (left)
       {
+         s16 dropped[64];
          void *room;
-         size_t count = retro_spsc_write_begin(&mic->stream, &room) / sizeof(s16);
+         size_t count       = retro_spsc_write_begin(&mic->stream, &room) / sizeof(s16);
+         const bool is_full = !count;
          int got;
+         /* What there is no room for is still taken from the frontend, which would give it later */
+         if (is_full)
+         {
+            room  = dropped;
+            count = sizeof(dropped) / sizeof(dropped[0]);
+            retro_atomic_store_release_int(&mic->overflowed, 1);
+         }
          if (count > left)
             count = (size_t)left;
-         if (!count)
-         {
-            retro_spsc_write_end(&mic->stream, 0);
-            retro_atomic_store_release_int(&mic->overflowed, 1);
-            break;
-         }
          got = libretro_microphone_interface.read_mic(source, (int16_t*)room, count);
-         retro_spsc_write_end(&mic->stream, got > 0 ? (size_t)got * sizeof(s16) : 0);
+         if (!is_full)
+            retro_spsc_write_end(&mic->stream, got > 0 ? (size_t)got * sizeof(s16) : 0);
          if (got < (int)count)
             break;
          left -= count;
