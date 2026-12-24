@@ -236,6 +236,46 @@ ios_kernel_t *ios_kernel_new_for_nand(void)
    return ios;
 }
 
+/* The others are ios_kernel_add_devices's */
+static void add_first_devices(ios_kernel_t *ios)
+{
+   ios_kernel_add_device(ios, ios_aes_device_new(ios));
+   ios_kernel_add_device(ios, ios_sha_device_new(ios));
+   ios_kernel_add_device(ios, ios_fs_device_new(ios));
+   ios_kernel_add_device(ios, ios_es_device_new(ios));
+}
+
+static void free_devices(ios_kernel_t *ios)
+{
+   uint32_t i;
+
+   /* None outlives a device it uses: the descriptors' own first, then the static ones newest
+    * first */
+   for (i = 0; i < IOS_MAX_DESCRIPTORS; i++)
+      set_descriptor(ios, i, NULL);
+   while (ios->num_devices)
+   {
+      uint32_t newest = 0;
+      ios_device_t *device;
+
+      for (i = 1; i < ios->num_devices; i++)
+      {
+         if (ios->device_ages[i] > ios->device_ages[newest])
+            newest = i;
+      }
+      device = ios->devices[newest];
+      ios->num_devices--;
+      memmove(&ios->devices[newest], &ios->devices[newest + 1],
+            (ios->num_devices - newest) * sizeof(ios->devices[0]));
+      memmove(&ios->device_ages[newest], &ios->device_ages[newest + 1],
+            (ios->num_devices - newest) * sizeof(ios->device_ages[0]));
+      destroy_device(device);
+   }
+   if (ios->sockets)
+      ios_sockets_free(ios->sockets);
+   ios->sockets = NULL;
+}
+
 ios_kernel_t *ios_kernel_new(core_system_t *system, uint64_t title_id)
 {
    ios_kernel_t *const ios = (ios_kernel_t*)calloc(1, sizeof(*ios));
@@ -269,11 +309,8 @@ ios_kernel_t *ios_kernel_new(core_system_t *system, uint64_t title_id)
       ios_kernel_free(ios);
       return NULL;
    }
-   ios_kernel_add_device(ios, ios_aes_device_new(ios));
-   ios_kernel_add_device(ios, ios_sha_device_new(ios));
-   ios_kernel_add_device(ios, ios_fs_device_new(ios));
    es_core_init(&ios->es, ios->nand, &ios->fs, &ios->iosc);
-   ios_kernel_add_device(ios, ios_es_device_new(ios));
+   add_first_devices(ios);
    ios_es_start(ios);
    ios_kernel_add_devices(ios);
    return ios;
@@ -281,37 +318,12 @@ ios_kernel_t *ios_kernel_new(core_system_t *system, uint64_t title_id)
 
 void ios_kernel_free(ios_kernel_t *ios)
 {
-   uint32_t i;
-
    if (!ios)
       return;
    if (ios->timing)
       ct_remove_all_events(ios->timing, s_event_enqueue);
 
-   /* None outlives a device it uses: the descriptors' own first, then the static ones newest
-    * first */
-   for (i = 0; i < IOS_MAX_DESCRIPTORS; i++)
-      set_descriptor(ios, i, NULL);
-   while (ios->num_devices)
-   {
-      uint32_t newest = 0;
-      ios_device_t *device;
-
-      for (i = 1; i < ios->num_devices; i++)
-      {
-         if (ios->device_ages[i] > ios->device_ages[newest])
-            newest = i;
-      }
-      device = ios->devices[newest];
-      ios->num_devices--;
-      memmove(&ios->devices[newest], &ios->devices[newest + 1],
-            (ios->num_devices - newest) * sizeof(ios->devices[0]));
-      memmove(&ios->device_ages[newest], &ios->device_ages[newest + 1],
-            (ios->num_devices - newest) * sizeof(ios->device_ages[0]));
-      destroy_device(device);
-   }
-   if (ios->sockets)
-      ios_sockets_free(ios->sockets);
+   free_devices(ios);
    u32_deque_free(&ios->replies);
    u32_deque_free(&ios->requests);
 
@@ -366,6 +378,7 @@ static void do_descriptor_state(ios_kernel_t *ios, uint32_t fd, pointer_wrap_t *
 
 void ios_kernel_do_state(ios_kernel_t *ios, pointer_wrap_t *p)
 {
+   const uint64_t title_id = ios->title_id;
    uint32_t i;
 
    DO_RETRO_DEQUE(p, u32_deque, &ios->requests);
@@ -382,6 +395,13 @@ void ios_kernel_do_state(ios_kernel_t *ios, pointer_wrap_t *p)
       return;
 
    ios->fs.ios_version = ios_kernel_version(ios);
+   /* A state of another IOS, which a title can have reloaded into, is for that one's devices */
+   if (ios->title_id != title_id && pointer_wrap_is_read(p))
+   {
+      free_devices(ios);
+      add_first_devices(ios);
+      ios_kernel_add_devices(ios);
+   }
    nand_fs_do_state(ios->nand, p);
 
    if (ios->sockets)
