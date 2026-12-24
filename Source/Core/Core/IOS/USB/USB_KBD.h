@@ -9,7 +9,7 @@
 #include <queues/retro_deque.h>
 #include "Common/CommonTypes.h"
 #include "Core/IOS/Device.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 
 namespace IOS::HLE
 {
@@ -20,16 +20,16 @@ struct USBKeyboardMessage
 };
 RETRO_DEQUE_DEFINE(usb_kbd_messages, USBKeyboardMessage);
 
-class USB_KBD : public EmulationDevice
+class USB_KBD : public Device
 {
 public:
-  USB_KBD(EmulationKernel& ios, const char* device_name);
-  ~USB_KBD() override;
+  USB_KBD(ios_kernel_t* ios, const char* device_name);
+  ~USB_KBD();
 
-  IPCReply Open(const OpenRequest& request) override;
-  IPCReply Write(const ReadWriteRequest& request) override;
-  IPCReply IOCtl(const IOCtlRequest& request) override;
-  void Update() override;
+  IPCReply Open(const OpenRequest& request);
+  IPCReply Write(const ReadWriteRequest& request);
+  IPCReply IOCtl(const IOCtlRequest& request);
+  void Update();
 
 private:
   enum class MessageType : u32

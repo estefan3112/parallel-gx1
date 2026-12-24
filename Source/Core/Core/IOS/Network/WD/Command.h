@@ -38,7 +38,7 @@ constexpr bool IsValidMode(Mode mode)
 
 namespace IOS::HLE
 {
-class NetWDCommandDevice : public EmulationDevice
+class NetWDCommandDevice : public Device
 {
 public:
   enum class ResultCode : u32
@@ -49,15 +49,16 @@ public:
     DriverError = 0x80008003,
   };
 
-  NetWDCommandDevice(EmulationKernel& ios, const char* device_name);
-  ~NetWDCommandDevice() override;
+  NetWDCommandDevice(ios_kernel_t* ios, const char* device_name);
+  ~NetWDCommandDevice();
 
-  IPCReply Open(const OpenRequest& request) override;
-  IPCReply Close(u32 fd) override;
-  IPCReply IOCtlV(const IOCtlVRequest& request) override;
-  void Update() override;
-  bool IsOpened() const override { return true; }
-  void DoState(struct pointer_wrap* p) override;
+  IPCReply Open(const OpenRequest& request);
+  IPCReply Close(u32 fd);
+  IPCReply IOCtlV(const IOCtlVRequest& request);
+  void Update();
+  // Even when it is not open
+  static constexpr bool ALWAYS_UPDATE = true;
+  void DoState(struct pointer_wrap* p);
 
 private:
   enum

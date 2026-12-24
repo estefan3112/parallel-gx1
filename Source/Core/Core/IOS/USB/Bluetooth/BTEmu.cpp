@@ -21,7 +21,7 @@
 #include "Core/HW/Wiimote.h"
 #include "Core/HW/WiimoteEmu/DesiredWiimoteState.h"
 #include "Core/IOS/Device.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/IOS/USB/Bluetooth/BTInfo.h"
 #include "Core/IOS/USB/Bluetooth/BTReal.h"
 #include "Core/SysConf.h"
@@ -37,12 +37,12 @@ SQueuedEvent::SQueuedEvent(u32 size_, u16 handle) : size(size_), connection_hand
     PanicAlert("SQueuedEvent: The size is too large.");
 }
 
-BluetoothEmuDevice::BluetoothEmuDevice(EmulationKernel& ios, const char* device_name)
+BluetoothEmuDevice::BluetoothEmuDevice(ios_kernel_t* ios, const char* device_name)
     : BluetoothBaseDevice(ios, device_name)
 {
   queued_events_init(&m_event_queue, 16);
   sysconf_t conf;
-  wii_nand_load_sysconf(ios.GetFS(), &conf);
+  wii_nand_load_sysconf(ios->nand, &conf);
   bt_info_back_up(&conf);
 
   ConfPads bt_dinf{};
@@ -81,7 +81,7 @@ BluetoothEmuDevice::BluetoothEmuDevice(EmulationKernel& ios, const char* device_
     PanicAlert("Failed to write BT.DINF to SYSCONF");
   else
     std::memcpy(section->bytes, &bt_dinf, sizeof(ConfPads));
-  if (!wii_nand_save_sysconf(ios.GetFS(), &conf))
+  if (!wii_nand_save_sysconf(ios->nand, &conf))
     PanicAlert("Failed to write BT.DINF to SYSCONF");
   sysconf_free(&conf);
 }
@@ -98,13 +98,13 @@ BluetoothEmuDevice::~BluetoothEmuDevice()
 void BluetoothEmuDevice::HoldHciEndpoint(const IOCtlVRequest& request)
 {
   ReleaseHciEndpoint();
-  m_hci_endpoint = new (m_hci_storage) USB::V0IntrMessage(GetEmulationKernel(), request);
+  m_hci_endpoint = new (m_hci_storage) USB::V0IntrMessage(kernel, request);
 }
 
 void BluetoothEmuDevice::HoldAclEndpoint(const IOCtlVRequest& request)
 {
   ReleaseAclEndpoint();
-  m_acl_endpoint = new (m_acl_storage) USB::V0BulkMessage(GetEmulationKernel(), request);
+  m_acl_endpoint = new (m_acl_storage) USB::V0BulkMessage(kernel, request);
 }
 
 void BluetoothEmuDevice::ReleaseHciEndpoint()
@@ -138,13 +138,20 @@ void BluetoothEmuDevice::DoState(pointer_wrap_t* p)
   {
     u32 hci_address = m_hci_endpoint ? m_hci_endpoint->ios_request.address : 0;
     u32 acl_address;
+    IOCtlVRequest request;
     POINTER_WRAP_DO(p, hci_address);
     if (hci_address != 0)
-      HoldHciEndpoint(IOCtlVRequest{GetSystem(), hci_address});
+    {
+      ios_read_ioctlv_request(&request, kernel->memory, hci_address);
+      HoldHciEndpoint(request);
+    }
     acl_address = m_acl_endpoint ? m_acl_endpoint->ios_request.address : 0;
     POINTER_WRAP_DO(p, acl_address);
     if (acl_address != 0)
-      HoldAclEndpoint(IOCtlVRequest{GetSystem(), acl_address});
+    {
+      ios_read_ioctlv_request(&request, kernel->memory, acl_address);
+      HoldAclEndpoint(request);
+    }
   }
   POINTER_WRAP_DO(p, m_last_ticks);
   pointer_wrap_do(p, m_packet_count, sizeof(m_packet_count));
@@ -191,14 +198,14 @@ IPCReply BluetoothEmuDevice::IOCtlV(const IOCtlVRequest& request)
   case USB::IOCTLV_USBV0_CTRLMSG:  // HCI command is received from the stack
   {
     // Replies are generated inside
-    ExecuteHCICommandMessage(USB::V0CtrlMessage(GetEmulationKernel(), request));
+    ExecuteHCICommandMessage(USB::V0CtrlMessage(kernel, request));
     send_reply = false;
     break;
   }
 
   case USB::IOCTLV_USBV0_BLKMSG:
   {
-    const USB::V0BulkMessage ctrl{GetEmulationKernel(), request};
+    const USB::V0BulkMessage ctrl{kernel, request};
     switch (ctrl.endpoint)
     {
     case ACL_DATA_OUT:  // ACL data is received from the stack
@@ -231,7 +238,7 @@ IPCReply BluetoothEmuDevice::IOCtlV(const IOCtlVRequest& request)
     case ACL_DATA_IN:  // We are given an ACL buffer to fill
     {
       HoldAclEndpoint(request);
-      DEBUG_LOG(IOS_WIIMOTE, "ACL_DATA_IN: %#010x", request.address);
+      DEBUG_LOG(IOS_WIIMOTE, "ACL_DATA_IN: %#010x", request.base.address);
       send_reply = false;
       break;
     }
@@ -244,11 +251,11 @@ IPCReply BluetoothEmuDevice::IOCtlV(const IOCtlVRequest& request)
 
   case USB::IOCTLV_USBV0_INTRMSG:
   {
-    const USB::V0IntrMessage ctrl{GetEmulationKernel(), request};
+    const USB::V0IntrMessage ctrl{kernel, request};
     if (ctrl.endpoint == HCI_EVENT)  // We are given a HCI buffer to fill
     {
       HoldHciEndpoint(request);
-      DEBUG_LOG(IOS_WIIMOTE, "HCI_EVENT: %#010x", request.address);
+      DEBUG_LOG(IOS_WIIMOTE, "HCI_EVENT: %#010x", request.base.address);
       send_reply = false;
     }
     else
@@ -260,7 +267,8 @@ IPCReply BluetoothEmuDevice::IOCtlV(const IOCtlVRequest& request)
   }
 
   default:
-    request.DumpUnknown(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_WIIMOTE);
+    ios_ioctlv_dump_unknown(&request, kernel->memory, name, COMMON_LOG_IOS_WIIMOTE,
+                            COMMON_LOG_LERROR);
   }
 
   if (!send_reply)
@@ -309,7 +317,7 @@ void BluetoothEmuDevice::SendACLPacket(const bdaddr_t& source, const u8* data, u
     {
       ERROR_LOG(IOS_WIIMOTE, "ACL endpoint buffer at %#010x is not in emulated memory",
                 m_acl_endpoint->data_address);
-      GetEmulationKernel().EnqueueIPCReply(m_acl_endpoint->ios_request, IPC_EINVAL);
+      ios_kernel_reply(kernel, &m_acl_endpoint->ios_request, IPC_EINVAL);
       ReleaseAclEndpoint();
       return;
     }
@@ -319,8 +327,7 @@ void BluetoothEmuDevice::SendACLPacket(const bdaddr_t& source, const u8* data, u
     // Write the packet to the buffer
     memcpy(reinterpret_cast<u8*>(header) + sizeof(hci_acldata_hdr_t), data, header->length);
 
-    GetEmulationKernel().EnqueueIPCReply(m_acl_endpoint->ios_request,
-                                         sizeof(hci_acldata_hdr_t) + size);
+    ios_kernel_reply(kernel, &m_acl_endpoint->ios_request, sizeof(hci_acldata_hdr_t) + size);
     ReleaseAclEndpoint();
   }
   else
@@ -349,7 +356,7 @@ void BluetoothEmuDevice::AddEventToQueue(const SQueuedEvent& event)
       m_hci_endpoint->FillBuffer(event.buffer, event.size);
 
       // Send a reply to indicate HCI buffer is filled
-      GetEmulationKernel().EnqueueIPCReply(m_hci_endpoint->ios_request, event.size);
+      ios_kernel_reply(kernel, &m_hci_endpoint->ios_request, event.size);
       ReleaseHciEndpoint();
     }
     else  // push new one, pop oldest
@@ -366,7 +373,7 @@ void BluetoothEmuDevice::AddEventToQueue(const SQueuedEvent& event)
       m_hci_endpoint->FillBuffer(queued_event.buffer, queued_event.size);
 
       // Send a reply to indicate HCI buffer is filled
-      GetEmulationKernel().EnqueueIPCReply(m_hci_endpoint->ios_request, queued_event.size);
+      ios_kernel_reply(kernel, &m_hci_endpoint->ios_request, queued_event.size);
       ReleaseHciEndpoint();
       queued_events_pop_front(&m_event_queue);
     }
@@ -393,7 +400,7 @@ void BluetoothEmuDevice::Update()
     m_hci_endpoint->FillBuffer(event.buffer, event.size);
 
     // Send a reply to indicate HCI buffer is filled
-    GetEmulationKernel().EnqueueIPCReply(m_hci_endpoint->ios_request, event.size);
+    ios_kernel_reply(kernel, &m_hci_endpoint->ios_request, event.size);
     ReleaseHciEndpoint();
     queued_events_pop_front(&m_event_queue);
   }
@@ -466,7 +473,7 @@ void BluetoothEmuDevice::ACLPool::WriteToEndpoint(const USB::V0BulkMessage& endp
   DEBUG_LOG(IOS_WIIMOTE, "ACL packet being written from queue to %08x",
             endpoint.ios_request.address);
 
-  auto& system = m_ios.GetSystem();
+  auto& system = *m_ios->system;
   auto& memory = system.GetMemory();
 
   // the header and the packet after it, both written into emulated memory
@@ -477,7 +484,7 @@ void BluetoothEmuDevice::ACLPool::WriteToEndpoint(const USB::V0BulkMessage& endp
     ERROR_LOG(IOS_WIIMOTE, "ACL endpoint buffer at %#010x is not in emulated memory",
               endpoint.data_address);
     acl_packets_pop_front(&m_queue);
-    m_ios.EnqueueIPCReply(endpoint.ios_request, IPC_EINVAL);
+    ios_kernel_reply(m_ios, &endpoint.ios_request, IPC_EINVAL);
     return;
   }
   header->con_handle = HCI_MK_CON_HANDLE(conn_handle, HCI_PACKET_START, HCI_POINT2POINT);
@@ -488,7 +495,7 @@ void BluetoothEmuDevice::ACLPool::WriteToEndpoint(const USB::V0BulkMessage& endp
 
   acl_packets_pop_front(&m_queue);
 
-  m_ios.EnqueueIPCReply(endpoint.ios_request, sizeof(hci_acldata_hdr_t) + size);
+  ios_kernel_reply(m_ios, &endpoint.ios_request, sizeof(hci_acldata_hdr_t) + size);
 }
 
 bool BluetoothEmuDevice::SendEventInquiryComplete(u8 num_responses)
@@ -1188,7 +1195,7 @@ void BluetoothEmuDevice::ExecuteHCICommandMessage(const USB::V0CtrlMessage& ctrl
   }
 
   // HCI command is finished, send a reply to command
-  GetEmulationKernel().EnqueueIPCReply(ctrl_message.ios_request, ctrl_message.length);
+  ios_kernel_reply(kernel, &ctrl_message.ios_request, ctrl_message.length);
 }
 
 //
@@ -1958,23 +1965,23 @@ WiimoteDevice* BluetoothEmuDevice::AccessWiimote(u16 connection_handle)
   return nullptr;
 }
 
-static Device* GetBluetoothDevice()
+static ios_device_t* FindBluetoothDevice()
 {
-  auto* const ios = Core::System::GetInstance().GetIOS();
-  return ios ? ios->GetDeviceByName("/dev/usb/oh1/57e/305") : nullptr;
+  ios_kernel_t* const ios = Core::System::GetInstance().GetIOS();
+  return ios ? ios_kernel_find_device(ios, "/dev/usb/oh1/57e/305") : nullptr;
 }
 
 BluetoothEmuDevice* GetBluetoothEmuDevice()
 {
   if (config_get_bool(&MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
     return nullptr;
-  return static_cast<BluetoothEmuDevice*>(GetBluetoothDevice());
+  return static_cast<BluetoothEmuDevice*>(FindBluetoothDevice());
 }
 
 BluetoothRealDevice* GetBluetoothRealDevice()
 {
   if (!config_get_bool(&MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
     return nullptr;
-  return static_cast<BluetoothRealDevice*>(GetBluetoothDevice());
+  return static_cast<BluetoothRealDevice*>(FindBluetoothDevice());
 }
 }  // namespace IOS::HLE

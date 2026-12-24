@@ -9,7 +9,6 @@
 
 namespace IOS::HLE
 {
-struct IOCtlVRequest;
 
 namespace USB
 {
@@ -37,22 +36,22 @@ enum V0Requests
 
 struct V0CtrlMessage final : CtrlMessage
 {
-  V0CtrlMessage(EmulationKernel& ios, const IOCtlVRequest& ioctlv);
+  V0CtrlMessage(ios_kernel_t* ios, const IOCtlVRequest& ioctlv);
 };
 
 struct V0BulkMessage final : BulkMessage
 {
-  V0BulkMessage(EmulationKernel& ios, const IOCtlVRequest& ioctlv, bool long_length = false);
+  V0BulkMessage(ios_kernel_t* ios, const IOCtlVRequest& ioctlv, bool long_length = false);
 };
 
 struct V0IntrMessage final : IntrMessage
 {
-  V0IntrMessage(EmulationKernel& ios, const IOCtlVRequest& ioctlv);
+  V0IntrMessage(ios_kernel_t* ios, const IOCtlVRequest& ioctlv);
 };
 
 struct V0IsoMessage final : IsoMessage
 {
-  V0IsoMessage(EmulationKernel& ios, const IOCtlVRequest& ioctlv);
+  V0IsoMessage(ios_kernel_t* ios, const IOCtlVRequest& ioctlv);
 };
 }  // namespace USB
 }  // namespace IOS::HLE

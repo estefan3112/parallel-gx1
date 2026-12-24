@@ -91,8 +91,8 @@ const char* GaiStrError(s32 error)
 }
 }  // namespace
 
-NetIPTopDevice::NetIPTopDevice(EmulationKernel& ios, const char* device_name)
-    : EmulationDevice(ios, device_name)
+NetIPTopDevice::NetIPTopDevice(ios_kernel_t* ios, const char* device_name)
+    : Device(ios, device_name)
 {
   common_socket_context_init(&m_socket_context);
   work_queue_init(&m_work_queue, sizeof(AsyncTask));
@@ -110,12 +110,14 @@ void NetIPTopDevice::RunAsyncTask(void* user, void* item)
   s32 return_value;
   if (task->ioctl_handler)
   {
-    const IOCtlRequest request(device->GetSystem(), task->request.address);
+    const IOCtlRequest request =
+        ios_ioctl_request_at(device->kernel->memory, task->request.address);
     return_value = (device->*task->ioctl_handler)(request).return_value;
   }
   else
   {
-    const IOCtlVRequest request(device->GetSystem(), task->request.address);
+    IOCtlVRequest request;
+    ios_read_ioctlv_request(&request, device->kernel->memory, task->request.address);
     return_value = (device->*task->ioctlv_handler)(request).return_value;
   }
   auto* async_reply = new AsyncReply{{}, task->request, return_value};
@@ -590,7 +592,7 @@ IPCReply NetIPTopDevice::IOCtl(const IOCtlRequest& request)
   case IOCTL_SO_ICMPCANCEL:
     return HandleICMPCancelRequest(request);
   default:
-    request.DumpUnknown(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_NET);
+    ios_ioctl_dump_unknown(&request, kernel->memory, name, COMMON_LOG_IOS_NET, COMMON_LOG_LERROR);
     break;
   }
 
@@ -612,7 +614,7 @@ IPCReply NetIPTopDevice::IOCtlV(const IOCtlVRequest& request)
   case IOCTLV_SO_ICMPPING:
     return HandleICMPPingRequest(request);
   default:
-    request.DumpUnknown(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_NET);
+    ios_ioctlv_dump_unknown(&request, kernel->memory, name, COMMON_LOG_IOS_NET, COMMON_LOG_LERROR);
     break;
   }
 
@@ -626,15 +628,15 @@ void NetIPTopDevice::Update()
   {
     auto* reply = reinterpret_cast<AsyncReply*>(node);
     node = node->next;
-    GetEmulationKernel().EnqueueIPCReply(reply->request, reply->return_value);
+    ios_kernel_reply(kernel, &reply->request, reply->return_value);
     delete reply;
   }
-  GetEmulationKernel().GetSocketManager()->Update();
+  GetSocketManager(kernel)->Update();
 }
 
 IPCReply NetIPTopDevice::HandleInitInterfaceRequest(const IOCtlRequest& request)
 {
-  request.Log(GetDeviceName(), COMMON_LOG_IOS_WC24);
+  ios_ioctl_log(&request, name, COMMON_LOG_IOS_WC24, COMMON_LOG_LINFO);
   return IPCReply(IPC_SUCCESS);
 }
 
@@ -644,14 +646,14 @@ IPCReply NetIPTopDevice::HandleSocketRequest(const IOCtlRequest& request)
   auto& memory = system.GetMemory();
 
   const u32 af = mem_read_u32(&memory, request.buffer_in);
-  const u32 type = mem_read_u32(&memory, request.buffer_in + 4);
+  const u32 socket_type = mem_read_u32(&memory, request.buffer_in + 4);
   const u32 prot = mem_read_u32(&memory, request.buffer_in + 8);
 
-  const s32 return_value = GetEmulationKernel().GetSocketManager()->NewSocket(af, type, prot);
+  const s32 return_value = GetSocketManager(kernel)->NewSocket(af, socket_type, prot);
   INFO_LOG(IOS_NET,
            "IOCTL_SO_SOCKET "
            "Socket: %08x (%u,%u,%u), BufferIn: (%08x, %u), BufferOut: (%08x, %u)",
-           (unsigned)return_value, af, type, prot, request.buffer_in, request.buffer_in_size,
+           (unsigned)return_value, af, socket_type, prot, request.buffer_in, request.buffer_in_size,
            request.buffer_out, request.buffer_out_size);
 
   return IPCReply(return_value);
@@ -664,8 +666,7 @@ IPCReply NetIPTopDevice::HandleICMPSocketRequest(const IOCtlRequest& request)
 
   const u32 pf = mem_read_u32(&memory, request.buffer_in);
 
-  const s32 return_value =
-      GetEmulationKernel().GetSocketManager()->NewSocket(pf, SOCK_RAW, IPPROTO_ICMP);
+  const s32 return_value = GetSocketManager(kernel)->NewSocket(pf, SOCK_RAW, IPPROTO_ICMP);
   INFO_LOG(IOS_NET, "IOCTL_SO_ICMPSOCKET(%x) %d", pf, return_value);
   return IPCReply(return_value);
 }
@@ -676,7 +677,7 @@ IPCReply NetIPTopDevice::HandleCloseRequest(const IOCtlRequest& request)
   auto& memory = system.GetMemory();
 
   const u32 fd = mem_read_u32(&memory, request.buffer_in);
-  const s32 return_value = GetEmulationKernel().GetSocketManager()->DeleteSocket(fd);
+  const s32 return_value = GetSocketManager(kernel)->DeleteSocket(fd);
   const char* const close_fn =
       request.request == IOCTL_SO_ICMPCLOSE ? "IOCTL_SO_ICMPCLOSE" : "IOCTL_SO_CLOSE";
 
@@ -691,8 +692,7 @@ IPCReply NetIPTopDevice::HandleDoSockRequest(const IOCtlRequest& request)
   auto& memory = system.GetMemory();
 
   const u32 fd = mem_read_u32(&memory, request.buffer_in);
-  GetEmulationKernel().GetSocketManager()->DoSock(fd, request,
-                                                  static_cast<NET_IOCTL>(request.request));
+  GetSocketManager(kernel)->DoSock(fd, request.base, static_cast<NET_IOCTL>(request.request));
   return IPCReply::None();
 }
 
@@ -710,7 +710,7 @@ IPCReply NetIPTopDevice::HandleShutdownRequest(const IOCtlRequest& request)
 
   const u32 fd = mem_read_u32(&memory, request.buffer_in);
   const u32 how = mem_read_u32(&memory, request.buffer_in + 4);
-  const s32 return_value = GetEmulationKernel().GetSocketManager()->ShutdownSocket(fd, how);
+  const s32 return_value = GetSocketManager(kernel)->ShutdownSocket(fd, how);
 
   INFO_LOG(IOS_NET, "IOCTL_SO_SHUTDOWN(fd=%u, how=%u) = %d", fd, how, return_value);
   return IPCReply(return_value);
@@ -723,10 +723,10 @@ IPCReply NetIPTopDevice::HandleListenRequest(const IOCtlRequest& request)
 
   u32 fd = mem_read_u32(&memory, request.buffer_in);
   u32 BACKLOG = mem_read_u32(&memory, request.buffer_in + 0x04);
-  auto socket_manager = GetEmulationKernel().GetSocketManager();
+  auto socket_manager = GetSocketManager(kernel);
   u32 ret = listen(socket_manager->GetHostSocket(fd), BACKLOG);
 
-  request.Log(GetDeviceName(), COMMON_LOG_IOS_WC24);
+  ios_ioctl_log(&request, name, COMMON_LOG_IOS_WC24, COMMON_LOG_LINFO);
   return IPCReply(socket_manager->GetNetErrorCode(ret, "SO_LISTEN", false));
 }
 
@@ -739,7 +739,7 @@ IPCReply NetIPTopDevice::HandleGetSockOptRequest(const IOCtlRequest& request)
   u32 level = mem_read_u32(&memory, request.buffer_out + 4);
   u32 optname = mem_read_u32(&memory, request.buffer_out + 8);
 
-  request.Log(GetDeviceName(), COMMON_LOG_IOS_WC24);
+  ios_ioctl_log(&request, name, COMMON_LOG_IOS_WC24, COMMON_LOG_LINFO);
 
   // Do the level/optname translation
   int nat_level = MapWiiSockOptLevelToNative(level);
@@ -748,7 +748,7 @@ IPCReply NetIPTopDevice::HandleGetSockOptRequest(const IOCtlRequest& request)
   u8 optval[20];
   u32 optlen = 4;
 
-  auto socket_manager = GetEmulationKernel().GetSocketManager();
+  auto socket_manager = GetSocketManager(kernel);
   int ret = getsockopt(socket_manager->GetHostSocket(fd), nat_level, nat_optname, (char*)&optval,
                        (socklen_t*)&optlen);
   const s32 return_value = socket_manager->GetNetErrorCode(ret, "SO_GETSOCKOPT", false);
@@ -802,7 +802,7 @@ IPCReply NetIPTopDevice::HandleSetSockOptRequest(const IOCtlRequest& request)
   const int nat_level = MapWiiSockOptLevelToNative(level);
   const int nat_optname = MapWiiSockOptNameToNative(optname);
 
-  auto socket_manager = GetEmulationKernel().GetSocketManager();
+  auto socket_manager = GetSocketManager(kernel);
   const int ret = setsockopt(socket_manager->GetHostSocket(fd), nat_level, nat_optname,
                              reinterpret_cast<char*>(optval), optlen);
   return IPCReply(socket_manager->GetNetErrorCode(ret, "SO_SETSOCKOPT", false));
@@ -815,12 +815,11 @@ IPCReply NetIPTopDevice::HandleGetSockNameRequest(const IOCtlRequest& request)
 
   u32 fd = mem_read_u32(&memory, request.buffer_in);
 
-  request.Log(GetDeviceName(), COMMON_LOG_IOS_WC24);
+  ios_ioctl_log(&request, name, COMMON_LOG_IOS_WC24, COMMON_LOG_LINFO);
 
   sockaddr sa{};
   socklen_t sa_len = sizeof(sa);
-  const int ret =
-      getsockname(GetEmulationKernel().GetSocketManager()->GetHostSocket(fd), &sa, &sa_len);
+  const int ret = getsockname(GetSocketManager(kernel)->GetHostSocket(fd), &sa, &sa_len);
 
   if (request.buffer_out_size < 2 + sizeof(sa.sa_data))
     WARN_LOG(IOS_NET, "IOCTL_SO_GETSOCKNAME output buffer is too small. Truncating");
@@ -847,8 +846,7 @@ IPCReply NetIPTopDevice::HandleGetPeerNameRequest(const IOCtlRequest& request)
 
   sockaddr sa{};
   socklen_t sa_len = sizeof(sa);
-  const int ret =
-      getpeername(GetEmulationKernel().GetSocketManager()->GetHostSocket(fd), &sa, &sa_len);
+  const int ret = getpeername(GetSocketManager(kernel)->GetHostSocket(fd), &sa, &sa_len);
 
   if (request.buffer_out_size < 2 + sizeof(sa.sa_data))
     WARN_LOG(IOS_NET, "IOCTL_SO_GETPEERNAME output buffer is too small. Truncating");
@@ -947,7 +945,7 @@ IPCReply NetIPTopDevice::HandleInetNToPRequest(const IOCtlRequest& request)
 
 IPCReply NetIPTopDevice::HandlePollRequest(const IOCtlRequest& request)
 {
-  auto sm = GetEmulationKernel().GetSocketManager();
+  auto sm = GetSocketManager(kernel);
 
   if (!request.buffer_in || !request.buffer_out)
     return IPCReply(-SO_EINVAL);
@@ -966,7 +964,7 @@ IPCReply NetIPTopDevice::HandlePollRequest(const IOCtlRequest& request)
   }
 
   WiiSockMan::PollCommand command;
-  command.request_addr = request.address;
+  command.request_addr = request.base.address;
   command.buffer_out = request.buffer_out;
   command.wii_fd_count = nfds;
   command.timeout = timeout;
@@ -1122,9 +1120,8 @@ IPCReply NetIPTopDevice::HandleGetInterfaceOptRequest(const IOCtlVRequest& reque
            "IOCTLV_SO_GETINTERFACEOPT(%08X, %08X, %X, %X, %X) "
            "BufferIn: (%08x, %u), BufferIn2: (%08x, %u) ",
            param, param2, param3, param4, param5, request.in_vectors[0].address,
-           request.in_vectors[0].size,
-           request.in_vectors.size() > 1 ? request.in_vectors[1].address : 0,
-           request.in_vectors.size() > 1 ? request.in_vectors[1].size : 0);
+           request.in_vectors[0].size, request.num_in > 1 ? request.in_vectors[1].address : 0,
+           request.num_in > 1 ? request.in_vectors[1].size : 0);
 
   switch (param2)
   {
@@ -1327,7 +1324,7 @@ IPCReply NetIPTopDevice::HandleSendToRequest(const IOCtlVRequest& request)
   auto& memory = system.GetMemory();
 
   u32 fd = mem_read_u32(&memory, request.in_vectors[1].address);
-  GetEmulationKernel().GetSocketManager()->DoSock(fd, request, IOCTLV_SO_SENDTO);
+  GetSocketManager(kernel)->DoSock(fd, request.base, IOCTLV_SO_SENDTO);
   return IPCReply::None();
 }
 
@@ -1337,7 +1334,7 @@ IPCReply NetIPTopDevice::HandleRecvFromRequest(const IOCtlVRequest& request)
   auto& memory = system.GetMemory();
 
   u32 fd = mem_read_u32(&memory, request.in_vectors[0].address);
-  GetEmulationKernel().GetSocketManager()->DoSock(fd, request, IOCTLV_SO_RECVFROM);
+  GetSocketManager(kernel)->DoSock(fd, request.base, IOCTLV_SO_RECVFROM);
   return IPCReply::None();
 }
 
@@ -1347,7 +1344,7 @@ IPCReply NetIPTopDevice::HandleGetAddressInfoRequest(const IOCtlVRequest& reques
   auto& memory = system.GetMemory();
 
   addrinfo hints;
-  const bool hints_valid = request.in_vectors.size() > 2 && request.in_vectors[2].size;
+  const bool hints_valid = request.num_in > 2 && request.in_vectors[2].size;
 
   if (hints_valid)
   {
@@ -1365,7 +1362,7 @@ IPCReply NetIPTopDevice::HandleGetAddressInfoRequest(const IOCtlVRequest& reques
   // So we have to do a bit of juggling here.
   std::string nodeNameStr;
   const char* pNodeName = nullptr;
-  if (!request.in_vectors.empty() && request.in_vectors[0].size > 0)
+  if (request.num_in != 0 && request.in_vectors[0].size > 0)
   {
     nodeNameStr =
         mem_get_string(&memory, request.in_vectors[0].address, request.in_vectors[0].size);
@@ -1379,7 +1376,7 @@ IPCReply NetIPTopDevice::HandleGetAddressInfoRequest(const IOCtlVRequest& reques
 
   std::string serviceNameStr;
   const char* pServiceName = nullptr;
-  if (request.in_vectors.size() > 1 && request.in_vectors[1].size > 0)
+  if (request.num_in > 1 && request.in_vectors[1].size > 0)
   {
     serviceNameStr =
         mem_get_string(&memory, request.in_vectors[1].address, request.in_vectors[1].size);
@@ -1445,7 +1442,7 @@ IPCReply NetIPTopDevice::HandleGetAddressInfoRequest(const IOCtlVRequest& reques
     ret = SO_ERROR_HOST_NOT_FOUND;
   }
 
-  request.Dump(system, GetDeviceName(), COMMON_LOG_IOS_NET, COMMON_LOG_LINFO);
+  ios_ioctlv_dump(&request, kernel->memory, name, COMMON_LOG_IOS_NET, COMMON_LOG_LINFO);
   return IPCReply(ret);
 }
 
@@ -1495,7 +1492,7 @@ IPCReply NetIPTopDevice::HandleICMPPingRequest(const IOCtlVRequest& request)
   memset(data, 0, sizeof(data));
   s32 icmp_length = sizeof(data);
 
-  if (request.in_vectors.size() > 1 && request.in_vectors[1].size == sizeof(data))
+  if (request.num_in > 1 && request.in_vectors[1].size == sizeof(data))
   {
     mem_copy_from_emu(&memory, data, request.in_vectors[1].address, request.in_vectors[1].size);
   }
@@ -1508,7 +1505,7 @@ IPCReply NetIPTopDevice::HandleICMPPingRequest(const IOCtlVRequest& request)
     icmp_length = 22;
   }
 
-  auto socket_manager = GetEmulationKernel().GetSocketManager();
+  auto socket_manager = GetSocketManager(kernel);
   int ret = icmp_echo_req(socket_manager->GetHostSocket(fd), &addr, data, icmp_length);
   if (ret == icmp_length)
   {

@@ -5,16 +5,16 @@
 
 #include "Common/CommonTypes.h"
 #include "Core/IOS/Device.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 
 struct pointer_wrap;
 
 namespace IOS::HLE
 {
-class BluetoothBaseDevice : public EmulationDevice
+class BluetoothBaseDevice : public Device
 {
 public:
-  using EmulationDevice::EmulationDevice;
+  using Device::Device;
   virtual void TriggerSyncButtonPressedEvent() {}
 
   // the most an ACL packet holds, which the emulated device's queue keeps whole

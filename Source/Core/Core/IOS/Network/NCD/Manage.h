@@ -12,14 +12,14 @@
 namespace IOS::HLE
 {
 // Interface for reading and changing network configuration (probably some other stuff as well)
-class NetNCDManageDevice : public EmulationDevice
+class NetNCDManageDevice : public Device
 {
 public:
-  NetNCDManageDevice(EmulationKernel& ios, const char* device_name);
+  NetNCDManageDevice(ios_kernel_t* ios, const char* device_name);
 
-  IPCReply IOCtlV(const IOCtlVRequest& request) override;
+  IPCReply IOCtlV(const IOCtlVRequest& request);
 
-  void DoState(struct pointer_wrap* p) override;
+  void DoState(struct pointer_wrap* p);
 
 private:
   enum

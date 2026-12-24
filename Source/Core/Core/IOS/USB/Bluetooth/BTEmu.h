@@ -12,7 +12,7 @@
 #include "Common/RetroDeque.h"
 #include "Core/HW/Wiimote.h"
 #include "Core/IOS/Device.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/IOS/USB/Bluetooth/BTBase.h"
 #include "Core/IOS/USB/Bluetooth/WiimoteDevice.h"
 #include "Core/IOS/USB/Bluetooth/hci.h"
@@ -49,14 +49,14 @@ RETRO_DEQUE_DEFINE(acl_packets, ACLQueuedPacket);
 class BluetoothEmuDevice final : public BluetoothBaseDevice
 {
 public:
-  BluetoothEmuDevice(EmulationKernel& ios, const char* device_name);
+  BluetoothEmuDevice(ios_kernel_t* ios, const char* device_name);
 
-  ~BluetoothEmuDevice() override;
+  ~BluetoothEmuDevice();
 
-  IPCReply Close(u32 fd) override;
-  IPCReply IOCtlV(const IOCtlVRequest& request) override;
+  IPCReply Close(u32 fd);
+  IPCReply IOCtlV(const IOCtlVRequest& request);
 
-  void Update() override;
+  void Update();
 
   // Send ACL data back to Bluetooth stack
   void SendACLPacket(const bdaddr_t& source, const u8* data, u32 size);
@@ -67,7 +67,7 @@ public:
 
   WiimoteDevice* AccessWiimoteByIndex(std::size_t index);
 
-  void DoState(struct pointer_wrap* p) override;
+  void DoState(struct pointer_wrap* p);
 
 private:
   WiimoteDevice* m_wiimotes[MAX_BBMOTES] = {};
@@ -94,7 +94,7 @@ private:
   class ACLPool
   {
   public:
-    explicit ACLPool(EmulationKernel& ios) : m_ios(ios) { acl_packets_init(&m_queue, MAX_PACKETS); }
+    explicit ACLPool(ios_kernel_t* ios) : m_ios(ios) { acl_packets_init(&m_queue, MAX_PACKETS); }
     ~ACLPool() { acl_packets_free(&m_queue); }
     ACLPool(const ACLPool&) = delete;
     ACLPool& operator=(const ACLPool&) = delete;
@@ -110,9 +110,9 @@ private:
     // past it, a packet is dropped
     static constexpr size_t MAX_PACKETS = 100;
 
-    EmulationKernel& m_ios;
+    ios_kernel_t* m_ios;
     acl_packets_t m_queue;
-  } m_acl_pool{GetEmulationKernel()};
+  } m_acl_pool{kernel};
 
   u32 m_packet_count[MAX_BBMOTES] = {};
   u64 m_last_ticks = 0;

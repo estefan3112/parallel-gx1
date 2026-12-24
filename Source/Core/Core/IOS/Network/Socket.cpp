@@ -23,7 +23,7 @@
 #include "Core/Config/MainSettings.h"
 #include "Core/Core.h"
 #include "Core/IOS/Device.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/NetworkCaptureLogger.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
@@ -86,7 +86,7 @@ static s32 TranslateErrorCode(s32 native_error, bool is_rw)
   }
 }
 
-WiiSockMan::WiiSockMan(EmulationKernel& ios) : m_ios(ios)
+WiiSockMan::WiiSockMan(ios_kernel_t* ios) : m_ios(ios)
 {
 }
 
@@ -299,7 +299,7 @@ s32 WiiSocket::FCntl(u32 cmd, u32 arg)
 
 void WiiSocket::Update(bool read, bool write, bool except)
 {
-  auto& system = m_socket_manager.m_ios.GetSystem();
+  auto& system = *m_socket_manager.m_ios->system;
   auto& memory = system.GetMemory();
 
   u32 index = 0;
@@ -308,10 +308,10 @@ void WiiSocket::Update(bool read, bool write, bool except)
     sockop* const it = GetSockop(index);
     s32 ReturnValue = 0;
     bool forceNonBlock = false;
-    IPCCommandType ct = it->request.command;
+    const u32 ct = it->request.command;
     if (!it->is_ssl && ct == IPC_CMD_IOCTL)
     {
-      IOCtlRequest ioctl{system, it->request.address};
+      const IOCtlRequest ioctl = ios_ioctl_request_at(&memory, it->request.address);
       switch (it->net_type)
       {
       case IOCTL_SO_FCNTL:
@@ -370,7 +370,7 @@ void WiiSocket::Update(bool read, bool write, bool except)
 
         ReturnValue = m_socket_manager.AddSocket(ret, true);
 
-        ioctl.Log("IOCTL_SO_ACCEPT", COMMON_LOG_IOS_NET);
+        ios_ioctl_log(&ioctl, "IOCTL_SO_ACCEPT", COMMON_LOG_IOS_NET, COMMON_LOG_LINFO);
         break;
       }
       default:
@@ -403,34 +403,35 @@ void WiiSocket::Update(bool read, bool write, bool except)
     }
     else if (ct == IPC_CMD_IOCTLV)
     {
-      IOCtlVRequest ioctlv{system, it->request.address};
+      IOCtlVRequest ioctlv;
+      ios_read_ioctlv_request(&ioctlv, &memory, it->request.address);
       u32 BufferIn = 0, BufferIn2 = 0;
       u32 BufferInSize = 0, BufferInSize2 = 0;
       u32 BufferOut = 0, BufferOut2 = 0;
       u32 BufferOutSize = 0, BufferOutSize2 = 0;
 
-      if (!ioctlv.in_vectors.empty())
+      if (ioctlv.num_in != 0)
       {
-        BufferIn = ioctlv.in_vectors.at(0).address;
-        BufferInSize = ioctlv.in_vectors.at(0).size;
+        BufferIn = ios_in_vector(&ioctlv, 0)->address;
+        BufferInSize = ios_in_vector(&ioctlv, 0)->size;
       }
 
-      if (!ioctlv.io_vectors.empty())
+      if (ioctlv.num_io != 0)
       {
-        BufferOut = ioctlv.io_vectors.at(0).address;
-        BufferOutSize = ioctlv.io_vectors.at(0).size;
+        BufferOut = ios_io_vector(&ioctlv, 0)->address;
+        BufferOutSize = ios_io_vector(&ioctlv, 0)->size;
       }
 
-      if (ioctlv.io_vectors.size() > 1)
+      if (ioctlv.num_io > 1)
       {
-        BufferOut2 = ioctlv.io_vectors.at(1).address;
-        BufferOutSize2 = ioctlv.io_vectors.at(1).size;
+        BufferOut2 = ios_io_vector(&ioctlv, 1)->address;
+        BufferOutSize2 = ios_io_vector(&ioctlv, 1)->size;
       }
 
-      if (ioctlv.in_vectors.size() > 1)
+      if (ioctlv.num_in > 1)
       {
-        BufferIn2 = ioctlv.in_vectors.at(1).address;
-        BufferInSize2 = ioctlv.in_vectors.at(1).size;
+        BufferIn2 = ios_in_vector(&ioctlv, 1)->address;
+        BufferInSize2 = ios_in_vector(&ioctlv, 1)->size;
       }
 
       if (it->is_ssl)
@@ -448,20 +449,20 @@ void WiiSocket::Update(bool read, bool write, bool except)
             connecting_state = GetConnectingState();
             if (connecting_state == ConnectingState::Connecting)
             {
-              WriteReturnValue(memory, SSL_ERR_RAGAIN, BufferIn);
+              mem_write_u32(&memory, SSL_ERR_RAGAIN, BufferIn);
               ReturnValue = SSL_ERR_RAGAIN;
               break;
             }
             else if (connecting_state == ConnectingState::None ||
                      connecting_state == ConnectingState::Error)
             {
-              WriteReturnValue(memory, SSL_ERR_SYSCALL, BufferIn);
+              mem_write_u32(&memory, SSL_ERR_SYSCALL, BufferIn);
               ReturnValue = SSL_ERR_SYSCALL;
               break;
             }
 
             const s32 ret = WiiSSLHandshakeStep(&NetSSLDevice::_SSL[sslID]);
-            WriteReturnValue(memory, ret, BufferIn);
+            mem_write_u32(&memory, ret, BufferIn);
             if (!nonBlock && ret != SSL_OK && ret != SSL_ERR_FAILED)
               ReturnValue = ret;
 
@@ -480,7 +481,7 @@ void WiiSocket::Update(bool read, bool write, bool except)
             const s32 ret = data ? WiiSSLWrite(ssl, data, BufferOutSize2) : SSL_ERR_FAILED;
             if (ret > 0)
               Core::NetworkLogger()->LogSSLWrite(data, ret, ssl->hostfd);
-            WriteReturnValue(memory, ret, BufferIn);
+            mem_write_u32(&memory, ret, BufferIn);
             if (!nonBlock && (ret == SSL_ERR_RAGAIN || ret == SSL_ERR_WAGAIN))
               ReturnValue = ret;
             break;
@@ -492,7 +493,7 @@ void WiiSocket::Update(bool read, bool write, bool except)
             const s32 ret = data ? WiiSSLRead(ssl, data, BufferInSize2) : SSL_ERR_FAILED;
             if (ret > 0)
               Core::NetworkLogger()->LogSSLRead(data, ret, ssl->hostfd);
-            WriteReturnValue(memory, ret, BufferIn);
+            mem_write_u32(&memory, ret, BufferIn);
             if (!nonBlock && (ret == SSL_ERR_RAGAIN || ret == SSL_ERR_WAGAIN))
               ReturnValue = ret;
             break;
@@ -503,7 +504,7 @@ void WiiSocket::Update(bool read, bool write, bool except)
         }
         else
         {
-          WriteReturnValue(memory, SSL_ERR_ID, BufferIn);
+          mem_write_u32(&memory, SSL_ERR_ID, BufferIn);
         }
       }
       else
@@ -948,7 +949,7 @@ s32 WiiSockMan::DeleteSocket(s32 wii_fd)
 
 void WiiSockMan::EnqueueIPCReply(const Request& request, s32 return_value) const
 {
-  m_ios.EnqueueIPCReply(request, return_value);
+  ios_kernel_reply(m_ios, &request, return_value);
 }
 
 void WiiSockMan::Update()
@@ -1021,7 +1022,7 @@ void WiiSockMan::UpdatePollCommands()
       pcmd.timeout = pcmd.timeout > elapsed ? pcmd.timeout - elapsed : 0;
   }
 
-  auto& system = m_ios.GetSystem();
+  auto& system = *m_ios->system;
   auto& memory = system.GetMemory();
 
   // Commands that finish are replied to and removed; the rest keep their order.
@@ -1029,7 +1030,7 @@ void WiiSockMan::UpdatePollCommands()
   for (u32 command = 0; command < pending_poll_count; command++)
   {
     PollCommand& pcmd = pending_polls[command];
-    const auto request = Request(system, pcmd.request_addr);
+    const Request request = ios_request_at(m_ios->memory, pcmd.request_addr);
     pollfd_t* const pfds = pcmd.wii_fds;
     const u32 pfd_count = pcmd.wii_fd_count;
     int ret = 0;
@@ -1220,3 +1221,13 @@ void WiiSocket::Abort(WiiSocket::sockop* op, s32 value) const
 #undef ERRORCODE
 #undef EITHER
 }  // namespace IOS::HLE
+
+void ios_sockets_free(struct ios_sockets* sockets)
+{
+  delete sockets;
+}
+
+void ios_sockets_do_state(struct ios_sockets* sockets, pointer_wrap_t* p)
+{
+  sockets->DoState(p);
+}

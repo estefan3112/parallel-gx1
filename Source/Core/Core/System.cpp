@@ -85,8 +85,8 @@ struct System::Impl
   // SetIOS's kernel, deleted where the other members go, in their order
   struct OwnedIOS
   {
-    IOS::HLE::EmulationKernel* kernel = nullptr;
-    ~OwnedIOS() { delete kernel; }
+    ios_kernel_t* kernel = nullptr;
+    ~OwnedIOS() { ios_kernel_free(kernel); }
   } m_ios;
 
   struct OwnedAudioInterface
@@ -302,17 +302,17 @@ void System::Initialize()
   m_simulated_memory_size = core_config_simulated_memory_size();
 }
 
-IOS::HLE::EmulationKernel* System::GetIOS() const
+ios_kernel_t* System::GetIOS() const
 {
   return m_impl->m_ios.kernel;
 }
 
-void System::SetIOS(IOS::HLE::EmulationKernel* ios)
+void System::SetIOS(ios_kernel_t* ios)
 {
   // the new kernel is in place before the old one goes
-  IOS::HLE::EmulationKernel* const old_ios = m_impl->m_ios.kernel;
+  ios_kernel_t* const old_ios = m_impl->m_ios.kernel;
   m_impl->m_ios.kernel = ios;
-  delete old_ios;
+  ios_kernel_free(old_ios);
 }
 
 audio_interface_t& System::GetAudioInterface() const
@@ -564,4 +564,14 @@ wii_ipc_t* core_system_wii_ipc(core_system_t* system)
 power_pc_t* core_system_ppc(core_system_t* system)
 {
   return system->GetPowerPC();
+}
+
+ios_kernel_t* core_system_ios(const core_system_t* system)
+{
+  return system->GetIOS();
+}
+
+void core_system_set_ios(core_system_t* system, ios_kernel_t* ios)
+{
+  system->SetIOS(ios);
 }

@@ -46,10 +46,10 @@ struct HIDRequest
 };
 #pragma pack(pop)
 
-V4CtrlMessage::V4CtrlMessage(EmulationKernel& ios, const IOCtlRequest& ioctl)
-    : CtrlMessage(ios, ioctl, 0)
+V4CtrlMessage::V4CtrlMessage(ios_kernel_t* ios, const IOCtlRequest& ioctl)
+    : CtrlMessage(ios, ioctl.base, 0)
 {
-  auto& system = ios.GetSystem();
+  auto& system = *ios->system;
   auto& memory = system.GetMemory();
 
   HIDRequest hid_request;
@@ -65,10 +65,10 @@ V4CtrlMessage::V4CtrlMessage(EmulationKernel& ios, const IOCtlRequest& ioctl)
 // Since this is just a standard control request, but with additional requirements
 // (US for the language and replacing non-ASCII characters with '?'),
 // we can simply submit it as a usual control request.
-V4GetUSStringMessage::V4GetUSStringMessage(EmulationKernel& ios, const IOCtlRequest& ioctl)
-    : CtrlMessage(ios, ioctl, 0)
+V4GetUSStringMessage::V4GetUSStringMessage(ios_kernel_t* ios, const IOCtlRequest& ioctl)
+    : CtrlMessage(ios, ioctl.base, 0)
 {
-  auto& system = ios.GetSystem();
+  auto& system = *ios->system;
   auto& memory = system.GetMemory();
 
   HIDRequest hid_request;
@@ -83,7 +83,7 @@ V4GetUSStringMessage::V4GetUSStringMessage(EmulationKernel& ios, const IOCtlRequ
 
 void V4GetUSStringMessage::OnTransferComplete(s32 return_value) const
 {
-  auto& system = m_ios.GetSystem();
+  auto& system = *m_ios->system;
   auto& memory = system.GetMemory();
 
   std::string message = mem_get_string(&memory, data_address, 0);
@@ -96,10 +96,10 @@ void V4GetUSStringMessage::OnTransferComplete(s32 return_value) const
   TransferCommand::OnTransferComplete(return_value);
 }
 
-V4IntrMessage::V4IntrMessage(EmulationKernel& ios, const IOCtlRequest& ioctl)
-    : IntrMessage(ios, ioctl, 0)
+V4IntrMessage::V4IntrMessage(ios_kernel_t* ios, const IOCtlRequest& ioctl)
+    : IntrMessage(ios, ioctl.base, 0)
 {
-  auto& system = ios.GetSystem();
+  auto& system = *ios->system;
   auto& memory = system.GetMemory();
 
   HIDRequest hid_request;

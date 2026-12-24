@@ -18,15 +18,15 @@
 #include "Core/Config/MainSettings.h"
 #include "Core/Core.h"
 #include "Core/HW/Memmap.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/IOS/VersionInfo.h"
 #include "Core/System.h"
 
 namespace IOS::HLE
 {
-SDIOSlot0Device::SDIOSlot0Device(EmulationKernel& ios, const char* device_name)
-    : EmulationDevice(ios, device_name),
-      m_sdhc_supported((ios_version_features(ios.GetVersion()) & IOS_FEATURE_SDV2) != 0)
+SDIOSlot0Device::SDIOSlot0Device(ios_kernel_t* ios, const char* device_name)
+    : Device(ios, device_name),
+      m_sdhc_supported((ios_version_features(ios_kernel_version(ios)) & IOS_FEATURE_SDV2) != 0)
 {
   if (!config_get_bool(&MAIN_ALLOW_SD_WRITES))
     INFO_LOG(IOS_SD, "Writes to SD card disabled by user");
@@ -80,8 +80,7 @@ void SDIOSlot0Device::EventNotify()
     else
       INFO_LOG(IOS_SD, "Notifying PPC of SD card removal");
 
-    GetEmulationKernel().EnqueueIPCReply(Request{GetSystem(), m_event_request_address},
-                                         m_event_type);
+    ios_kernel_reply_at(kernel, m_event_request_address, m_event_type, CT_FROM_CPU);
     m_event_request_address = 0;
   }
 }
@@ -112,7 +111,7 @@ IPCReply SDIOSlot0Device::Open(const OpenRequest& request)
   OpenInternal();
   std::memset(m_registers, 0, sizeof(m_registers));
 
-  m_is_active = true;
+  is_active = true;
 
   return IPCReply(IPC_SUCCESS);
 }
@@ -359,8 +358,7 @@ s32 SDIOSlot0Device::ExecuteCommand(const Request& request, u32 buffer_in, u32 b
     // release returns 0
     // unknown sd int
     // technically we do it out of order, oh well
-    GetEmulationKernel().EnqueueIPCReply(Request{GetSystem(), m_event_request_address},
-                                         EVENT_INVALID);
+    ios_kernel_reply_at(kernel, m_event_request_address, EVENT_INVALID, CT_FROM_CPU);
     m_event_request_address = 0;
     break;
   }
@@ -464,10 +462,10 @@ IPCReply SDIOSlot0Device::SendCommand(const IOCtlRequest& request)
   auto& memory = system.GetMemory();
 
   INFO_LOG(IOS_SD, "IOCTL_SENDCMD %x IPC:%08x", mem_read_u32(&memory, request.buffer_in),
-           request.address);
+           request.base.address);
 
-  const s32 return_value = ExecuteCommand(request, request.buffer_in, request.buffer_in_size, 0, 0,
-                                          request.buffer_out, request.buffer_out_size);
+  const s32 return_value = ExecuteCommand(request.base, request.buffer_in, request.buffer_in_size,
+                                          0, 0, request.buffer_out, request.buffer_out_size);
 
   if (return_value == RET_EVENT_REGISTER)
   {
@@ -540,7 +538,7 @@ IPCReply SDIOSlot0Device::SendCommand(const IOCtlVRequest& request)
   mem_memset(&memory, request.io_vectors[0].address, 0, request.io_vectors[0].size);
 
   const s32 return_value =
-      ExecuteCommand(request, request.in_vectors[0].address, request.in_vectors[0].size,
+      ExecuteCommand(request.base, request.in_vectors[0].address, request.in_vectors[0].size,
                      request.in_vectors[1].address, request.in_vectors[1].size,
                      request.io_vectors[0].address, request.io_vectors[0].size);
 

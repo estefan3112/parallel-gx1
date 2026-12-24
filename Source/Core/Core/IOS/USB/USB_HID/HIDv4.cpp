@@ -20,8 +20,7 @@
 
 namespace IOS::HLE
 {
-USB_HIDv4::USB_HIDv4(EmulationKernel& ios, const char* device_name)
-    : USBHost(ios, device_name)
+USB_HIDv4::USB_HIDv4(ios_kernel_t* ios, const char* device_name) : USBHost(ios, device_name)
 {
 }
 
@@ -32,7 +31,7 @@ IPCReply USB_HIDv4::IOCtl(const IOCtlRequest& request)
   auto& system = GetSystem();
   auto& memory = system.GetMemory();
 
-  request.Log(GetDeviceName(), COMMON_LOG_IOS_USB, COMMON_LOG_LDEBUG);
+  ios_ioctl_log(&request, name, COMMON_LOG_IOS_USB, COMMON_LOG_LDEBUG);
   switch (request.request)
   {
   case USB::IOCTL_USBV4_GETVERSION:
@@ -61,7 +60,7 @@ IPCReply USB_HIDv4::IOCtl(const IOCtlRequest& request)
     return TransferReply(*device, request.request, SubmitTransfer(*device, request));
   }
   default:
-    request.DumpUnknown(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_USB);
+    ios_ioctl_dump_unknown(&request, kernel->memory, name, COMMON_LOG_IOS_USB, COMMON_LOG_LERROR);
     return IPCReply(IPC_SUCCESS);
   }
 }
@@ -86,7 +85,7 @@ IPCReply USB_HIDv4::GetDeviceChange(const IOCtlRequest& request)
   if (request.buffer_out == 0 || request.buffer_out_size != 0x600)
     return IPCReply(IPC_EINVAL);
 
-  m_devicechange_hook_address = request.address;
+  m_devicechange_hook_address = request.base.address;
   // If there are pending changes, the reply is sent immediately (instead of on device
   // insertion/removal).
   if (m_has_pending_changes || m_is_shut_down)
@@ -104,9 +103,9 @@ IPCReply USB_HIDv4::Shutdown(const IOCtlRequest& request)
   {
     auto& system = GetSystem();
     auto& memory = system.GetMemory();
-    const IOCtlRequest hook(system, m_devicechange_hook_address);
+    const IOCtlRequest hook = ios_ioctl_request_at(kernel->memory, m_devicechange_hook_address);
     mem_write_u32(&memory, 0xffffffff, hook.buffer_out);
-    GetEmulationKernel().EnqueueIPCReply(hook, -1);
+    ios_kernel_reply(kernel, &hook.base, -1);
     m_devicechange_hook_address = 0;
     m_is_shut_down = true;
   }
@@ -118,12 +117,12 @@ s32 USB_HIDv4::SubmitTransfer(USB::Device& device, const IOCtlRequest& request)
   switch (request.request)
   {
   case USB::IOCTL_USBV4_CTRLMSG:
-    return device.SubmitTransfer(new USB::V4CtrlMessage(GetEmulationKernel(), request));
+    return device.SubmitTransfer(new USB::V4CtrlMessage(kernel, request));
   case USB::IOCTL_USBV4_GET_US_STRING:
-    return device.SubmitTransfer(new USB::V4GetUSStringMessage(GetEmulationKernel(), request));
+    return device.SubmitTransfer(new USB::V4GetUSStringMessage(kernel, request));
   case USB::IOCTL_USBV4_INTRMSG_IN:
   case USB::IOCTL_USBV4_INTRMSG_OUT:
-    return device.SubmitTransfer(new USB::V4IntrMessage(GetEmulationKernel(), request));
+    return device.SubmitTransfer(new USB::V4IntrMessage(kernel, request));
   default:
     return IPC_EINVAL;
   }
@@ -264,7 +263,7 @@ void USB_HIDv4::TriggerDeviceChangeReply()
 
   auto& system = GetSystem();
   auto& memory = system.GetMemory();
-  const IOCtlRequest hook(system, m_devicechange_hook_address);
+  const IOCtlRequest hook = ios_ioctl_request_at(kernel->memory, m_devicechange_hook_address);
 
   {
     const u32 dest = hook.buffer_out;
@@ -286,7 +285,7 @@ void USB_HIDv4::TriggerDeviceChangeReply()
     mem_write_u32(&memory, 0xffffffff, dest + offset);
   }
 
-  GetEmulationKernel().EnqueueIPCReply(hook, IPC_SUCCESS, 0, CT_FROM_ANY);
+  ios_kernel_reply_in(kernel, &hook.base, IPC_SUCCESS, 0, CT_FROM_ANY);
   m_devicechange_hook_address = 0;
 }
 

@@ -135,7 +135,7 @@ int InfinityUSB::SubmitTransfer(IntrMessage* cmd)
   DEBUG_LOG(IOS_USB, "[%04x:%04x %u] Interrupt: length=%04x endpoint=%02x", (unsigned)m_vid,
             (unsigned)m_pid, (unsigned)m_active_interface, cmd->length, (unsigned)cmd->endpoint);
 
-  auto& system = cmd->GetEmulationKernel().GetSystem();
+  auto& system = *cmd->GetKernel()->system;
   auto& memory = system.GetMemory();
   infinity_base_t* const infinity_base = system.GetInfinityBase();
   u8* buf = mem_get_pointer_for_range(&memory, cmd->data_address, cmd->length);

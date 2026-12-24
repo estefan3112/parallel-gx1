@@ -172,10 +172,10 @@ void CryptOFB(const u8* key, u8* iv, const u8* in, u8* out, size_t size)
 }
 }  // Anonymous namespace
 
-NetKDRequestDevice::NetKDRequestDevice(EmulationKernel& ios, const char* device_name,
+NetKDRequestDevice::NetKDRequestDevice(ios_kernel_t* ios, const char* device_name,
                                        NetKDTimeDevice* time_device)
-    : EmulationDevice(ios, device_name), m_config{ios.GetFS()}, m_dl_list{ios.GetFS()},
-      m_send_list{ios.GetFS()}, m_friend_list{ios.GetFS()}, m_time_device{time_device}
+    : Device(ios, device_name), m_config{ios->nand}, m_dl_list{ios->nand}, m_send_list{ios->nand},
+      m_friend_list{ios->nand}, m_time_device{time_device}
 {
   common_flag_init(&m_scheduler_running, true);
   common_http_request_init(&m_http, 60 * 1000);
@@ -189,7 +189,7 @@ NetKDRequestDevice::NetKDRequestDevice(EmulationKernel& ios, const char* device_
 
   work_queue_start(&m_work_queue, "WiiConnect24 Worker", RunAsyncTask, this);
 
-  m_handle_mail = !iosc_has_default_id(ios.GetIOSC()) && !m_send_list.IsDisabled();
+  m_handle_mail = !iosc_has_default_id(&ios->iosc) && !m_send_list.IsDisabled();
   work_queue_start(&m_scheduler_work_queue, "WiiConnect24 Scheduler Worker", RunSchedulerWork,
                    this);
 
@@ -202,7 +202,7 @@ void NetKDRequestDevice::RunAsyncTask(void* user, void* item)
   auto* const device = static_cast<NetKDRequestDevice*>(user);
   const auto* const task = static_cast<const AsyncTask*>(item);
   const IPCReply reply = (device->*task->handler)(task->request);
-  auto* async_reply = new AsyncReply{{}, task->request, reply.return_value};
+  auto* async_reply = new AsyncReply{{}, task->request.base, reply.return_value};
   mpsc_stack_push(&device->m_async_replies, &async_reply->link);
 }
 
@@ -223,7 +223,7 @@ void NetKDRequestDevice::QueueSchedulerWork(SchedulerEvent event)
 
 NetKDRequestDevice::~NetKDRequestDevice()
 {
-  auto socket_manager = GetEmulationKernel().GetSocketManager();
+  auto socket_manager = GetSocketManager(kernel);
   if (socket_manager)
     socket_manager->Clean();
 
@@ -258,7 +258,7 @@ void NetKDRequestDevice::Update()
   {
     auto* reply = reinterpret_cast<AsyncReply*>(node);
     node = node->next;
-    GetEmulationKernel().EnqueueIPCReply(reply->request, reply->return_value);
+    ios_kernel_reply(kernel, &reply->request, reply->return_value);
     delete reply;
   }
 }
@@ -706,7 +706,7 @@ NWC24::ErrorCode NetKDRequestDevice::KDSendMailExchange()
     m_send_list.GetMailPath(file_index, mail_path, sizeof(mail_path));
     part.data = static_cast<u8*>(std::malloc(mail_size ? mail_size : 1));
     NWC24::ErrorCode res = part.data ? NWC24::ReadFromVFF(NWC24::Mail::SEND_BOX_PATH, mail_path,
-                                                          m_ios.GetFS(), part.data, mail_size) :
+                                                          kernel->nand, part.data, mail_size) :
                                        NWC24::WC24_ERR_FILE_READ;
     if (res != NWC24::WC24_OK)
     {
@@ -924,7 +924,7 @@ NWC24::ErrorCode NetKDRequestDevice::KDDownloadContent(const u16 entry_index, co
   char vff_path[64];
   m_dl_list.GetVFFPath(entry_index, vff_path, sizeof(vff_path));
   NWC24::ErrorCode reply =
-      IOS::HLE::NWC24::WriteToVFF(vff_path, content_name, m_ios.GetFS(), file_data, file_size);
+      IOS::HLE::NWC24::WriteToVFF(vff_path, content_name, kernel->nand, file_data, file_size);
   std::free(decrypted);
 
   if (reply != NWC24::WC24_OK)
@@ -943,7 +943,7 @@ IPCReply NetKDRequestDevice::HandleNWC24CheckMailNow(const IOCtlRequest& request
   if (!m_handle_mail)
   {
     LogError(ErrorType::CheckMail, NWC24::WC24_ERR_BROKEN);
-    WriteReturnValue(memory, NWC24::WC24_ERR_BROKEN, request.buffer_out);
+    mem_write_u32(&memory, NWC24::WC24_ERR_BROKEN, request.buffer_out);
     return IPCReply(IPC_SUCCESS);
   }
 
@@ -951,7 +951,7 @@ IPCReply NetKDRequestDevice::HandleNWC24CheckMailNow(const IOCtlRequest& request
   u32 interval{};
   const NWC24::ErrorCode reply = KDCheckMail(&mail_flag, &interval);
 
-  WriteReturnValue(memory, reply, request.buffer_out);
+  mem_write_u32(&memory, reply, request.buffer_out);
   mem_write_u32(&memory, mail_flag, request.buffer_out + 4);
   mem_write_u32(&memory, interval, request.buffer_out + 8);
   return IPCReply(IPC_SUCCESS);
@@ -962,7 +962,7 @@ IPCReply NetKDRequestDevice::HandleNWC24SendMailNow(const IOCtlRequest& request)
   auto& memory = GetSystem().GetMemory();
 
   const NWC24::ErrorCode reply = KDSendMail();
-  WriteReturnValue(memory, reply, request.buffer_out);
+  mem_write_u32(&memory, reply, request.buffer_out);
   return IPCReply(IPC_SUCCESS);
 }
 
@@ -975,7 +975,7 @@ IPCReply NetKDRequestDevice::HandleNWC24DownloadNowEx(const IOCtlRequest& reques
   {
     // Signal that the DL List is broken.
     LogError(ErrorType::KD_Download, NWC24::WC24_ERR_BROKEN);
-    WriteReturnValue(memory, NWC24::WC24_ERR_BROKEN, request.buffer_out);
+    mem_write_u32(&memory, NWC24::WC24_ERR_BROKEN, request.buffer_out);
     return IPCReply(IPC_SUCCESS);
   }
 
@@ -994,7 +994,7 @@ IPCReply NetKDRequestDevice::HandleNWC24DownloadNowEx(const IOCtlRequest& reques
   {
     ERROR_LOG(IOS_WC24, "NET_KD_REQ: Entry index out of range.");
     LogError(ErrorType::KD_Download, NWC24::WC24_ERR_INVALID_VALUE);
-    WriteReturnValue(memory, NWC24::WC24_ERR_INVALID_VALUE, request.buffer_out);
+    mem_write_u32(&memory, NWC24::WC24_ERR_INVALID_VALUE, request.buffer_out);
     return IPCReply(IPC_SUCCESS);
   }
 
@@ -1002,7 +1002,7 @@ IPCReply NetKDRequestDevice::HandleNWC24DownloadNowEx(const IOCtlRequest& reques
   {
     ERROR_LOG(IOS_WC24, "NET_KD_REQ: Requested entry does not exist in download list!");
     LogError(ErrorType::KD_Download, NWC24::WC24_ERR_NOT_FOUND);
-    WriteReturnValue(memory, NWC24::WC24_ERR_NOT_FOUND, request.buffer_out);
+    mem_write_u32(&memory, NWC24::WC24_ERR_NOT_FOUND, request.buffer_out);
     return IPCReply(IPC_SUCCESS);
   }
 
@@ -1032,7 +1032,7 @@ IPCReply NetKDRequestDevice::HandleNWC24DownloadNowEx(const IOCtlRequest& reques
     reply = KDDownload(entry_index, NWC24::NO_SUBTASK);
   }
 
-  WriteReturnValue(memory, reply, request.buffer_out);
+  mem_write_u32(&memory, reply, request.buffer_out);
   return IPCReply(IPC_SUCCESS);
 }
 
@@ -1045,7 +1045,7 @@ IPCReply NetKDRequestDevice::HandleRequestRegisterUserId(const IOS::HLE::IOCtlRe
   // Always 0 for some reason, never modified anywhere else
   mem_write_u32(&memory, 0, request.buffer_out + 4);
 
-  if (iosc_has_default_id(m_ios.GetIOSC()))
+  if (iosc_has_default_id(&kernel->iosc))
   {
     // If the user is using the default console ID, the below will always throw an error if it needs
     // to be registered. Due to the high likelihood of multiple users having the same Wii Number,
@@ -1055,21 +1055,21 @@ IPCReply NetKDRequestDevice::HandleRequestRegisterUserId(const IOS::HLE::IOCtlRe
     m_config.WriteConfig();
     m_config.WriteCBK();
 
-    WriteReturnValue(memory, NWC24::WC24_OK, request.buffer_out);
+    mem_write_u32(&memory, NWC24::WC24_OK, request.buffer_out);
     return IPCReply{IPC_SUCCESS};
   }
 
   // First check if the message config file is in the correct state to handle this.
   if (m_config.IsRegistered())
   {
-    WriteReturnValue(memory, NWC24::WC24_ERR_ID_REGISTERED, request.buffer_out);
+    mem_write_u32(&memory, NWC24::WC24_ERR_ID_REGISTERED, request.buffer_out);
     LogError(ErrorType::Account, NWC24::WC24_ERR_ID_REGISTERED);
     return IPCReply{IPC_SUCCESS};
   }
 
   if (!m_config.IsGenerated())
   {
-    WriteReturnValue(memory, NWC24::WC24_ERR_ID_NOT_GENERATED, request.buffer_out);
+    mem_write_u32(&memory, NWC24::WC24_ERR_ID_NOT_GENERATED, request.buffer_out);
     LogError(ErrorType::Account, NWC24::WC24_ERR_ID_NOT_GENERATED);
     return IPCReply{IPC_SUCCESS};
   }
@@ -1078,10 +1078,10 @@ IPCReply NetKDRequestDevice::HandleRequestRegisterUserId(const IOS::HLE::IOCtlRe
   char settings_file_path[COMMON_NAND_PATH_SIZE];
   common_nand_title_data_file_path(Titles::SYSTEM_MENU, WII_SETTING, settings_file_path,
                                sizeof(settings_file_path));
-  const auto file = FS::OpenFile(m_ios.GetFS(), settings_file_path, NAND_FS_READ);
+  const auto file = FS::OpenFile(kernel->nand, settings_file_path, NAND_FS_READ);
   if (!file)
   {
-    WriteReturnValue(memory, NWC24::WC24_ERR_FILE_OPEN, request.buffer_out);
+    mem_write_u32(&memory, NWC24::WC24_ERR_FILE_OPEN, request.buffer_out);
     LogError(ErrorType::Account, NWC24::WC24_ERR_FILE_OPEN);
     return IPCReply{IPC_SUCCESS};
   }
@@ -1089,7 +1089,7 @@ IPCReply NetKDRequestDevice::HandleRequestRegisterUserId(const IOS::HLE::IOCtlRe
   settings_buffer_t data;
   if (!file.Read(data, sizeof(data)))
   {
-    WriteReturnValue(memory, NWC24::WC24_ERR_FILE_READ, request.buffer_out);
+    mem_write_u32(&memory, NWC24::WC24_ERR_FILE_READ, request.buffer_out);
     LogError(ErrorType::Account, NWC24::WC24_ERR_FILE_READ);
     return IPCReply{IPC_SUCCESS};
   }
@@ -1103,14 +1103,14 @@ IPCReply NetKDRequestDevice::HandleRequestRegisterUserId(const IOS::HLE::IOCtlRe
   m_config.GetAccountURL(account_url, sizeof(account_url));
   const int form_size =
       std::snprintf(form_data, sizeof(form_data), "mlid=w%016" PRIu64 "&hdid=%u&rgncd=%s",
-                    (u64)m_config.Id(), iosc_device_id(m_ios.GetIOSC()), serno);
+                    (u64)m_config.Id(), iosc_device_id(&kernel->iosc), serno);
   if (form_size < 0 || static_cast<size_t>(form_size) >= sizeof(form_data) ||
       !common_http_request_post(&m_http, account_url, form_data, static_cast<size_t>(form_size)))
   {
     ERROR_LOG(IOS_WC24,
               "NET_KD_REQ: IOCTL_NWC24_REQUEST_REGISTER_USER_ID: Failed to request data at %s.",
               account_url);
-    WriteReturnValue(memory, NWC24::WC24_ERR_SERVER, request.buffer_out);
+    mem_write_u32(&memory, NWC24::WC24_ERR_SERVER, request.buffer_out);
     LogError(ErrorType::Account, NWC24::WC24_ERR_SERVER);
     return IPCReply{IPC_SUCCESS};
   }
@@ -1137,7 +1137,7 @@ IPCReply NetKDRequestDevice::HandleRequestRegisterUserId(const IOS::HLE::IOCtlRe
               "NET_KD_REQ: IOCTL_NWC24_REQUEST_REGISTER_USER_ID: Mail server returned "
               "non-success code: %d",
               cgi_code);
-    WriteReturnValue(memory, NWC24::WC24_ERR_SERVER, request.buffer_out);
+    mem_write_u32(&memory, NWC24::WC24_ERR_SERVER, request.buffer_out);
     LogError(ErrorType::CGI, cgi_code);
     return IPCReply{IPC_SUCCESS};
   }
@@ -1152,7 +1152,7 @@ IPCReply NetKDRequestDevice::HandleRequestRegisterUserId(const IOS::HLE::IOCtlRe
               "NET_KD_REQ: IOCTL_NWC24_REQUEST_REGISTER_USER_ID: Mail server returned invalid "
               "mlchkid: %s",
               mail_check_id);
-    WriteReturnValue(memory, NWC24::WC24_ERR_SERVER, request.buffer_out);
+    mem_write_u32(&memory, NWC24::WC24_ERR_SERVER, request.buffer_out);
     LogError(ErrorType::Account, NWC24::WC24_ERR_SERVER);
     return IPCReply{IPC_SUCCESS};
   }
@@ -1165,7 +1165,7 @@ IPCReply NetKDRequestDevice::HandleRequestRegisterUserId(const IOS::HLE::IOCtlRe
   m_config.WriteConfig();
   m_config.WriteCBK();
 
-  WriteReturnValue(memory, NWC24::WC24_OK, request.buffer_out);
+  mem_write_u32(&memory, NWC24::WC24_OK, request.buffer_out);
 
   return IPCReply{IPC_SUCCESS};
 }
@@ -1206,7 +1206,7 @@ IPCReply NetKDRequestDevice::IOCtl(const IOCtlRequest& request)
   case IOCTL_NWC24_SUSPEND_SCHEDULER:
     // NWC24iResumeForCloseLib  from NWC24SuspendScheduler (Input: none, Output: 32 bytes)
     INFO_LOG(IOS_WC24, "NET_KD_REQ: IOCTL_NWC24_SUSPEND_SCHEDULER - NI");
-    WriteReturnValue(memory, 0, request.buffer_out);  // no error
+    mem_write_u32(&memory, 0, request.buffer_out);  // no error
     break;
 
   case IOCTL_NWC24_EXEC_TRY_SUSPEND_SCHEDULER:  // NWC24iResumeForCloseLib
@@ -1215,11 +1215,11 @@ IPCReply NetKDRequestDevice::IOCtl(const IOCtlRequest& request)
 
   case IOCTL_NWC24_EXEC_RESUME_SCHEDULER:  // NWC24iResumeForCloseLib
     INFO_LOG(IOS_WC24, "NET_KD_REQ: IOCTL_NWC24_EXEC_RESUME_SCHEDULER - NI");
-    WriteReturnValue(memory, 0, request.buffer_out);  // no error
+    mem_write_u32(&memory, 0, request.buffer_out);  // no error
     break;
 
   case IOCTL_NWC24_STARTUP_SOCKET:  // NWC24iStartupSocket
-    WriteReturnValue(memory, 0, request.buffer_out);
+    mem_write_u32(&memory, 0, request.buffer_out);
     mem_write_u32(&memory, 0, request.buffer_out + 4);
     return_value = 0;
     INFO_LOG(IOS_WC24, "NET_KD_REQ: IOCTL_NWC24_STARTUP_SOCKET - NI");
@@ -1227,7 +1227,7 @@ IPCReply NetKDRequestDevice::IOCtl(const IOCtlRequest& request)
 
   case IOCTL_NWC24_CLEANUP_SOCKET:
     INFO_LOG(IOS_WC24, "NET_KD_REQ: IOCTL_NWC24_CLEANUP_SOCKET");
-    GetEmulationKernel().GetSocketManager()->Clean();
+    GetSocketManager(kernel)->Clean();
     break;
 
   case IOCTL_NWC24_LOCK_SOCKET:  // WiiMenu
@@ -1251,7 +1251,7 @@ IPCReply NetKDRequestDevice::IOCtl(const IOCtlRequest& request)
       char area[SETTINGS_VALUE_SIZE] = "";
       char model[SETTINGS_VALUE_SIZE] = "";
 
-      const auto fs = m_ios.GetFS();
+      const auto fs = kernel->nand;
       if (const auto file = FS::OpenFile(fs, settings_file_path, NAND_FS_READ))
       {
         settings_buffer_t data;
@@ -1270,7 +1270,7 @@ IPCReply NetKDRequestDevice::IOCtl(const IOCtlRequest& request)
         const u8 id_ctr = u8(m_config.IdGen());
         const HardwareModel hardware_model = GetHardwareModel(model);
 
-        const u32 hollywood_id = iosc_device_id(m_ios.GetIOSC());
+        const u32 hollywood_id = iosc_device_id(&kernel->iosc);
         u64 user_id = 0;
 
         const s32 ret = NWC24MakeUserID(&user_id, hollywood_id, id_ctr, hardware_model, area_code);
@@ -1281,21 +1281,21 @@ IPCReply NetKDRequestDevice::IOCtl(const IOCtlRequest& request)
         m_config.WriteConfig();
         m_config.WriteCBK();
 
-        WriteReturnValue(memory, ret, request.buffer_out);
+        mem_write_u32(&memory, ret, request.buffer_out);
       }
       else
       {
         LogError(ErrorType::Account, NWC24::WC24_ERR_INVALID_VALUE);
-        WriteReturnValue(memory, NWC24::WC24_ERR_FATAL, request.buffer_out);
+        mem_write_u32(&memory, NWC24::WC24_ERR_FATAL, request.buffer_out);
       }
     }
     else if (m_config.IsGenerated())
     {
-      WriteReturnValue(memory, NWC24::WC24_ERR_ID_GENERATED, request.buffer_out);
+      mem_write_u32(&memory, NWC24::WC24_ERR_ID_GENERATED, request.buffer_out);
     }
     else if (m_config.IsRegistered())
     {
-      WriteReturnValue(memory, NWC24::WC24_ERR_ID_REGISTERED, request.buffer_out);
+      mem_write_u32(&memory, NWC24::WC24_ERR_ID_REGISTERED, request.buffer_out);
     }
     mem_write_u64(&memory, m_config.Id(), request.buffer_out + 4);
     mem_write_u32(&memory, u32(m_config.CreationStage()), request.buffer_out + 0xC);
@@ -1356,7 +1356,7 @@ IPCReply NetKDRequestDevice::IOCtl(const IOCtlRequest& request)
     // SOGetInterfaceOpt(0xfffe,0xc001);  // DHCP lease time remaining?
     // SOGetInterfaceOpt(0xfffe,0x1003);  // Error
     // Call /dev/net/ip/top 0x1b (SOCleanup), it closes all sockets
-    GetEmulationKernel().GetSocketManager()->Clean();
+    GetSocketManager(kernel)->Clean();
     return_value = IPC_SUCCESS;
     break;
   }
@@ -1375,14 +1375,14 @@ IPCReply NetKDRequestDevice::IOCtl(const IOCtlRequest& request)
                   request.buffer_out + 4);
     mem_write_u32(&memory, static_cast<u32>(retro_atomic_load_acquire_int(&m_download_span)),
                   request.buffer_out + 8);
-    WriteReturnValue(memory, NWC24::WC24_OK, request.buffer_out);
+    mem_write_u32(&memory, NWC24::WC24_OK, request.buffer_out);
 
     return_value = IPC_SUCCESS;
     break;
   }
 
   default:
-    request.Log(GetDeviceName(), COMMON_LOG_IOS_WC24);
+    ios_ioctl_log(&request, name, COMMON_LOG_IOS_WC24, COMMON_LOG_LINFO);
   }
 
   return IPCReply(return_value);

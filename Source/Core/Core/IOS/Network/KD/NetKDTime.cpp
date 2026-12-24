@@ -16,8 +16,8 @@
 
 namespace IOS::HLE
 {
-NetKDTimeDevice::NetKDTimeDevice(EmulationKernel& ios, const char* device_name)
-    : EmulationDevice(ios, device_name)
+NetKDTimeDevice::NetKDTimeDevice(ios_kernel_t* ios, const char* device_name)
+    : Device(ios, device_name)
 {
 }
 
@@ -85,7 +85,7 @@ IPCReply NetKDTimeDevice::IOCtl(const IOCtlRequest& request)
     break;
 
   default:
-    request.DumpUnknown(system, GetDeviceName(), COMMON_LOG_IOS_WC24);
+    ios_ioctl_dump_unknown(&request, kernel->memory, name, COMMON_LOG_IOS_WC24, COMMON_LOG_LERROR);
     break;
   }
 

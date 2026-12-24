@@ -201,13 +201,13 @@ int WiiSpeak::HandleTransfer(CtrlMessage* cmd)
     }
     const int ret = SetAltSetting(static_cast<u8>(cmd->value));
     if (ret == 0)
-      cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, cmd->length);
+      ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, cmd->length);
     return ret;
   }
   case USBHDR(DIR_HOST2DEVICE, TYPE_VENDOR, REC_INTERFACE, 0):
   {
     init = false;
-    cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, IPC_SUCCESS);
+    ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, IPC_SUCCESS);
     break;
   }
   case USBHDR(DIR_DEVICE2HOST, TYPE_VENDOR, REC_INTERFACE, REQUEST_GET_DESCRIPTOR):
@@ -216,28 +216,28 @@ int WiiSpeak::HandleTransfer(CtrlMessage* cmd)
     {
       constexpr u8 data{0};
       cmd->FillBuffer(&data, sizeof(data));
-      cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, IPC_SUCCESS);
+      ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, IPC_SUCCESS);
       init = true;
     }
     else
     {
       constexpr u8 data{1};
       cmd->FillBuffer(&data, sizeof(data));
-      cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, IPC_SUCCESS);
+      ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, IPC_SUCCESS);
     }
     break;
   }
   case USBHDR(DIR_HOST2DEVICE, TYPE_VENDOR, REC_INTERFACE, 1):
     SetRegister(cmd);
-    cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, IPC_SUCCESS);
+    ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, IPC_SUCCESS);
     break;
   case USBHDR(DIR_DEVICE2HOST, TYPE_VENDOR, REC_INTERFACE, 2):
     GetRegister(cmd);
-    cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, IPC_SUCCESS);
+    ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, IPC_SUCCESS);
     break;
   default:
     NOTICE_LOG(IOS_USB, "Unknown command");
-    cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, IPC_SUCCESS);
+    ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, IPC_SUCCESS);
   }
 
   return IPC_SUCCESS;
@@ -245,19 +245,19 @@ int WiiSpeak::HandleTransfer(CtrlMessage* cmd)
 
 int WiiSpeak::HandleTransfer(BulkMessage* cmd)
 {
-  cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, IPC_SUCCESS);
+  ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, IPC_SUCCESS);
   return IPC_SUCCESS;
 }
 
 int WiiSpeak::HandleTransfer(IntrMessage* cmd)
 {
-  cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, IPC_SUCCESS);
+  ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, IPC_SUCCESS);
   return IPC_SUCCESS;
 }
 
 int WiiSpeak::HandleTransfer(IsoMessage* cmd)
 {
-  auto& system = cmd->GetEmulationKernel().GetSystem();
+  auto& system = *cmd->GetKernel()->system;
   auto& memory = system.GetMemory();
 
   u8* packets = mem_get_pointer_for_range(&memory, cmd->data_address, cmd->length);
@@ -316,7 +316,7 @@ int WiiSpeak::HandleTransfer(IsoMessage* cmd)
 
 void WiiSpeak::SetRegister(CtrlMessage* cmd)
 {
-  auto& system = cmd->GetEmulationKernel().GetSystem();
+  auto& system = *cmd->GetKernel()->system;
   auto& memory = system.GetMemory();
   const u8 reg = mem_read_u8(&memory, cmd->data_address + 1) & ~1;
   const u16 arg1 = mem_read_u16(&memory, cmd->data_address + 2);
@@ -409,7 +409,7 @@ void WiiSpeak::SetRegister(CtrlMessage* cmd)
 
 void WiiSpeak::GetRegister(CtrlMessage* cmd) const
 {
-  auto& system = cmd->GetEmulationKernel().GetSystem();
+  auto& system = *cmd->GetKernel()->system;
   auto& memory = system.GetMemory();
   const u8 reg = mem_read_u8(&memory, cmd->data_address + 1) & ~1;
   const u32 arg1 = cmd->data_address + 2;

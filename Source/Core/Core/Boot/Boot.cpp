@@ -28,7 +28,7 @@
 #include "Core/HW/Memmap.h"
 #include "Core/HW/VideoInterface.h"
 #include "Core/IOS/ES/ES.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/PowerPC/PPCSymbolDB.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
@@ -265,11 +265,12 @@ bool boot_set_running_wad(const disc_volume_t* wad, disc_region_t* region)
 
 bool boot_set_running_nand_title(uint64_t title_id, disc_region_t* region)
 {
-  // The kernel is too large for the stack
-  IOS::HLE::Kernel* const ios = new IOS::HLE::Kernel;
+  ios_kernel_t* const ios = ios_kernel_new_for_nand();
   IOS::ES::TMDReader tmd;
-  es_find_tmd(ios->GetES(), title_id, tmd.GetBlob(), nullptr);
-  delete ios;
+  if (!ios)
+    return false;
+  es_find_tmd(&ios->es, title_id, tmd.GetBlob(), nullptr);
+  ios_kernel_free(ios);
   if (!tmd.IsValid() || !es_title_is_channel(title_id))
   {
     PanicAlert("This title cannot be booted.");
@@ -337,7 +338,7 @@ static bool BootExecutable(Core::System& system, const boot_parameters_t* boot)
     // Because there is no TMD to get the requested system (IOS) version from,
     // we default to IOS58, which is the version used by the Homebrew Channel.
     boot_setup_wii_memory(system, false);
-    system.GetIOS()->BootIOS(Titles::IOS(58));
+    ios_kernel_boot_ios(system.GetIOS(), Titles::IOS(58), false, NULL);
 
     // The Apploader writes an IOS-like version number into memory.
     // Older versions of OSInit read it to check IOS compatibility.

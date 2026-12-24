@@ -232,8 +232,7 @@ s32 WiiSSLRead(WII_SSL* ssl, u8* data, u32 size)
   return ssl_socket_last_error(ssl->tls) ? SSL_ERR_FAILED : SSL_ERR_ZERO;
 }
 
-NetSSLDevice::NetSSLDevice(EmulationKernel& ios, const char* device_name)
-    : EmulationDevice(ios, device_name)
+NetSSLDevice::NetSSLDevice(ios_kernel_t* ios, const char* device_name) : Device(ios, device_name)
 {
   for (WII_SSL& ssl : _SSL)
   {
@@ -265,7 +264,7 @@ int NetSSLDevice::GetSSLFreeID() const
 
 IPCReply NetSSLDevice::IOCtl(const IOCtlRequest& request)
 {
-  request.Log(GetDeviceName(), COMMON_LOG_IOS_SSL, COMMON_LOG_LINFO);
+  ios_ioctl_log(&request, name, COMMON_LOG_IOS_SSL, COMMON_LOG_LINFO);
   return IPCReply(IPC_SUCCESS);
 }
 
@@ -332,36 +331,36 @@ IPCReply NetSSLDevice::IOCtlV(const IOCtlVRequest& request)
   u32 BufferOut = 0, BufferOut2 = 0, BufferOut3 = 0;
   u32 BufferOutSize = 0, BufferOutSize2 = 0, BufferOutSize3 = 0;
 
-  if (!request.in_vectors.empty())
+  if (request.num_in != 0)
   {
-    BufferIn = request.in_vectors.at(0).address;
-    BufferInSize = request.in_vectors.at(0).size;
+    BufferIn = ios_in_vector(&request, 0)->address;
+    BufferInSize = ios_in_vector(&request, 0)->size;
   }
-  if (request.in_vectors.size() > 1)
+  if (request.num_in > 1)
   {
-    BufferIn2 = request.in_vectors.at(1).address;
-    BufferInSize2 = request.in_vectors.at(1).size;
+    BufferIn2 = ios_in_vector(&request, 1)->address;
+    BufferInSize2 = ios_in_vector(&request, 1)->size;
   }
-  if (request.in_vectors.size() > 2)
+  if (request.num_in > 2)
   {
-    BufferIn3 = request.in_vectors.at(2).address;
-    BufferInSize3 = request.in_vectors.at(2).size;
+    BufferIn3 = ios_in_vector(&request, 2)->address;
+    BufferInSize3 = ios_in_vector(&request, 2)->size;
   }
 
-  if (!request.io_vectors.empty())
+  if (request.num_io != 0)
   {
-    BufferOut = request.io_vectors.at(0).address;
-    BufferOutSize = request.io_vectors.at(0).size;
+    BufferOut = ios_io_vector(&request, 0)->address;
+    BufferOutSize = ios_io_vector(&request, 0)->size;
   }
-  if (request.io_vectors.size() > 1)
+  if (request.num_io > 1)
   {
-    BufferOut2 = request.io_vectors.at(1).address;
-    BufferOutSize2 = request.io_vectors.at(1).size;
+    BufferOut2 = ios_io_vector(&request, 1)->address;
+    BufferOutSize2 = ios_io_vector(&request, 1)->size;
   }
-  if (request.io_vectors.size() > 2)
+  if (request.num_io > 2)
   {
-    BufferOut3 = request.io_vectors.at(2).address;
-    BufferOutSize3 = request.io_vectors.at(2).size;
+    BufferOut3 = ios_io_vector(&request, 2)->address;
+    BufferOutSize3 = ios_io_vector(&request, 2)->size;
   }
 
   auto& system = Core::System::GetInstance();
@@ -383,11 +382,11 @@ IPCReply NetSSLDevice::IOCtlV(const IOCtlVRequest& request)
       ssl->verify = config_get_bool(&MAIN_NETWORK_SSL_VERIFY_CERTIFICATES) && verifyOption;
       std::memcpy(ssl->hostname, hostname.c_str(), hostname.size() + 1);
       ssl->active = true;
-      WriteReturnValue(memory, freeSSL, BufferIn);
+      mem_write_u32(&memory, freeSSL, BufferIn);
     }
     else
     {
-      WriteReturnValue(memory, SSL_ERR_FAILED, BufferIn);
+      mem_write_u32(&memory, SSL_ERR_FAILED, BufferIn);
     }
 
     INFO_LOG(IOS_SSL,
@@ -406,11 +405,11 @@ IPCReply NetSSLDevice::IOCtlV(const IOCtlVRequest& request)
     if (IsSSLIDValid(sslID))
     {
       ResetSSL(&_SSL[sslID]);
-      WriteReturnValue(memory, SSL_OK, BufferIn);
+      mem_write_u32(&memory, SSL_OK, BufferIn);
     }
     else
     {
-      WriteReturnValue(memory, SSL_ERR_ID, BufferIn);
+      mem_write_u32(&memory, SSL_ERR_ID, BufferIn);
     }
     INFO_LOG(IOS_SSL,
              "IOCTLV_NET_SSL_SHUTDOWN "
@@ -448,12 +447,12 @@ IPCReply NetSSLDevice::IOCtlV(const IOCtlVRequest& request)
         filestream_write_file(filename.c_str(), der, BufferOutSize2);
       }
 
-      WriteReturnValue(memory, ok ? SSL_OK : SSL_ERR_FAILED, BufferIn);
+      mem_write_u32(&memory, ok ? SSL_OK : SSL_ERR_FAILED, BufferIn);
       INFO_LOG(IOS_SSL, "IOCTLV_NET_SSL_SETROOTCA = %s", ok ? "true" : "false");
     }
     else
     {
-      WriteReturnValue(memory, SSL_ERR_ID, BufferIn);
+      mem_write_u32(&memory, SSL_ERR_ID, BufferIn);
     }
     break;
   }
@@ -499,14 +498,14 @@ IPCReply NetSSLDevice::IOCtlV(const IOCtlVRequest& request)
           cert_len && key_len && x509_rsa_private_key_parse(&ssl->key, ssl->clikey, key_len) == 0;
       ssl->clicert_ptr = ssl->have_client_cert ? ssl->clicert : nullptr;
       ssl->clicert_len = ssl->have_client_cert ? cert_len : 0;
-      WriteReturnValue(memory, ssl->have_client_cert ? SSL_OK : SSL_ERR_FAILED, BufferIn);
+      mem_write_u32(&memory, ssl->have_client_cert ? SSL_OK : SSL_ERR_FAILED, BufferIn);
 
       INFO_LOG(IOS_SSL, "IOCTLV_NET_SSL_SETBUILTINCLIENTCERT = %s",
                ssl->have_client_cert ? "true" : "false");
     }
     else
     {
-      WriteReturnValue(memory, SSL_ERR_ID, BufferIn);
+      mem_write_u32(&memory, SSL_ERR_ID, BufferIn);
       INFO_LOG(IOS_SSL, "IOCTLV_NET_SSL_SETBUILTINCLIENTCERT invalid sslID = %d", sslID);
     }
     break;
@@ -528,11 +527,11 @@ IPCReply NetSSLDevice::IOCtlV(const IOCtlVRequest& request)
       ssl->have_client_cert = false;
       ssl->clicert_ptr = nullptr;
       ssl->clicert_len = 0;
-      WriteReturnValue(memory, SSL_OK, BufferIn);
+      mem_write_u32(&memory, SSL_OK, BufferIn);
     }
     else
     {
-      WriteReturnValue(memory, SSL_ERR_ID, BufferIn);
+      mem_write_u32(&memory, SSL_ERR_ID, BufferIn);
       INFO_LOG(IOS_SSL, "IOCTLV_NET_SSL_SETBUILTINCLIENTCERT invalid sslID = %d", sslID);
     }
     break;
@@ -550,12 +549,12 @@ IPCReply NetSSLDevice::IOCtlV(const IOCtlVRequest& request)
       else
         ok = AddRootCA(ssl, root_ca.data, size_t(root_ca.size));
       rfile_loan_end(&root_ca);
-      WriteReturnValue(memory, ok ? SSL_OK : SSL_ERR_FAILED, BufferIn);
+      mem_write_u32(&memory, ok ? SSL_OK : SSL_ERR_FAILED, BufferIn);
       INFO_LOG(IOS_SSL, "IOCTLV_NET_SSL_SETBUILTINROOTCA = %s", ok ? "true" : "false");
     }
     else
     {
-      WriteReturnValue(memory, SSL_ERR_ID, BufferIn);
+      mem_write_u32(&memory, SSL_ERR_ID, BufferIn);
     }
     INFO_LOG(IOS_SSL,
              "IOCTLV_NET_SSL_SETBUILTINROOTCA "
@@ -573,13 +572,13 @@ IPCReply NetSSLDevice::IOCtlV(const IOCtlVRequest& request)
     {
       WII_SSL* ssl = &_SSL[sslID];
       ssl->sockfd = mem_read_u32(&memory, BufferOut2);
-      ssl->hostfd = GetEmulationKernel().GetSocketManager()->GetHostSocket(ssl->sockfd);
+      ssl->hostfd = GetSocketManager(kernel)->GetHostSocket(ssl->sockfd);
       INFO_LOG(IOS_SSL, "IOCTLV_NET_SSL_CONNECT socket = %d", ssl->sockfd);
-      WriteReturnValue(memory, SSL_OK, BufferIn);
+      mem_write_u32(&memory, SSL_OK, BufferIn);
     }
     else
     {
-      WriteReturnValue(memory, SSL_ERR_ID, BufferIn);
+      mem_write_u32(&memory, SSL_ERR_ID, BufferIn);
     }
     INFO_LOG(IOS_SSL,
              "IOCTLV_NET_SSL_CONNECT "
@@ -595,13 +594,13 @@ IPCReply NetSSLDevice::IOCtlV(const IOCtlVRequest& request)
     int sslID = mem_read_u32(&memory, BufferOut) - 1;
     if (IsSSLIDValid(sslID))
     {
-      GetEmulationKernel().GetSocketManager()->DoSock(_SSL[sslID].sockfd, request,
-                                                      IOCTLV_NET_SSL_DOHANDSHAKE);
+      GetSocketManager(kernel)->DoSock(_SSL[sslID].sockfd, request.base,
+                                       IOCTLV_NET_SSL_DOHANDSHAKE);
       return IPCReply::None();
     }
     else
     {
-      WriteReturnValue(memory, SSL_ERR_ID, BufferIn);
+      mem_write_u32(&memory, SSL_ERR_ID, BufferIn);
     }
     break;
   }
@@ -610,13 +609,12 @@ IPCReply NetSSLDevice::IOCtlV(const IOCtlVRequest& request)
     const int sslID = mem_read_u32(&memory, BufferOut) - 1;
     if (IsSSLIDValid(sslID))
     {
-      GetEmulationKernel().GetSocketManager()->DoSock(_SSL[sslID].sockfd, request,
-                                                      IOCTLV_NET_SSL_WRITE);
+      GetSocketManager(kernel)->DoSock(_SSL[sslID].sockfd, request.base, IOCTLV_NET_SSL_WRITE);
       return IPCReply::None();
     }
     else
     {
-      WriteReturnValue(memory, SSL_ERR_ID, BufferIn);
+      mem_write_u32(&memory, SSL_ERR_ID, BufferIn);
     }
     INFO_LOG(IOS_SSL,
              "IOCTLV_NET_SSL_WRITE "
@@ -634,13 +632,12 @@ IPCReply NetSSLDevice::IOCtlV(const IOCtlVRequest& request)
     int sslID = mem_read_u32(&memory, BufferOut) - 1;
     if (IsSSLIDValid(sslID))
     {
-      GetEmulationKernel().GetSocketManager()->DoSock(_SSL[sslID].sockfd, request,
-                                                      IOCTLV_NET_SSL_READ);
+      GetSocketManager(kernel)->DoSock(_SSL[sslID].sockfd, request.base, IOCTLV_NET_SSL_READ);
       return IPCReply::None();
     }
     else
     {
-      WriteReturnValue(memory, SSL_ERR_ID, BufferIn);
+      mem_write_u32(&memory, SSL_ERR_ID, BufferIn);
     }
 
     INFO_LOG(IOS_SSL,
@@ -657,11 +654,11 @@ IPCReply NetSSLDevice::IOCtlV(const IOCtlVRequest& request)
     int sslID = mem_read_u32(&memory, BufferOut) - 1;
     if (IsSSLIDValid(sslID))
     {
-      WriteReturnValue(memory, SSL_OK, BufferIn);
+      mem_write_u32(&memory, SSL_OK, BufferIn);
     }
     else
     {
-      WriteReturnValue(memory, SSL_ERR_ID, BufferIn);
+      mem_write_u32(&memory, SSL_ERR_ID, BufferIn);
     }
     INFO_LOG(IOS_SSL,
              "IOCTLV_NET_SSL_SETROOTCADEFAULT "
@@ -685,16 +682,16 @@ IPCReply NetSSLDevice::IOCtlV(const IOCtlVRequest& request)
     int sslID = mem_read_u32(&memory, BufferOut) - 1;
     if (IsSSLIDValid(sslID))
     {
-      WriteReturnValue(memory, SSL_OK, BufferIn);
+      mem_write_u32(&memory, SSL_OK, BufferIn);
     }
     else
     {
-      WriteReturnValue(memory, SSL_ERR_ID, BufferIn);
+      mem_write_u32(&memory, SSL_ERR_ID, BufferIn);
     }
     break;
   }
   default:
-    request.DumpUnknown(system, GetDeviceName(), COMMON_LOG_IOS_SSL);
+    ios_ioctlv_dump_unknown(&request, kernel->memory, name, COMMON_LOG_IOS_SSL, COMMON_LOG_LERROR);
   }
 
   // SSL return codes are written to BufferIn

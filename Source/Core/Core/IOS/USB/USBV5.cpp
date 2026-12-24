@@ -21,44 +21,44 @@ namespace IOS::HLE
 {
 namespace USB
 {
-V5CtrlMessage::V5CtrlMessage(EmulationKernel& ios, const IOCtlVRequest& ioctlv)
-    : CtrlMessage(ios, ioctlv, ioctlv.GetVector(1)->address)
+V5CtrlMessage::V5CtrlMessage(ios_kernel_t* ios, const IOCtlVRequest& ioctlv)
+    : CtrlMessage(ios, ioctlv.base, ios_any_vector(&ioctlv, 1)->address)
 {
-  auto& system = ios.GetSystem();
+  auto& system = *ios->system;
   auto& memory = system.GetMemory();
   request_type = mem_read_u8(&memory, ioctlv.in_vectors[0].address + 8);
   request = mem_read_u8(&memory, ioctlv.in_vectors[0].address + 9);
   value = mem_read_u16(&memory, ioctlv.in_vectors[0].address + 10);
   index = mem_read_u16(&memory, ioctlv.in_vectors[0].address + 12);
-  length = static_cast<u16>(ioctlv.GetVector(1)->size);
+  length = static_cast<u16>(ios_any_vector(&ioctlv, 1)->size);
 }
 
-V5BulkMessage::V5BulkMessage(EmulationKernel& ios, const IOCtlVRequest& ioctlv)
-    : BulkMessage(ios, ioctlv, ioctlv.GetVector(1)->address)
+V5BulkMessage::V5BulkMessage(ios_kernel_t* ios, const IOCtlVRequest& ioctlv)
+    : BulkMessage(ios, ioctlv.base, ios_any_vector(&ioctlv, 1)->address)
 {
-  auto& system = ios.GetSystem();
+  auto& system = *ios->system;
   auto& memory = system.GetMemory();
-  length = ioctlv.GetVector(1)->size;
+  length = ios_any_vector(&ioctlv, 1)->size;
   endpoint = mem_read_u8(&memory, ioctlv.in_vectors[0].address + 18);
 }
 
-V5IntrMessage::V5IntrMessage(EmulationKernel& ios, const IOCtlVRequest& ioctlv)
-    : IntrMessage(ios, ioctlv, ioctlv.GetVector(1)->address)
+V5IntrMessage::V5IntrMessage(ios_kernel_t* ios, const IOCtlVRequest& ioctlv)
+    : IntrMessage(ios, ioctlv.base, ios_any_vector(&ioctlv, 1)->address)
 {
-  auto& system = ios.GetSystem();
+  auto& system = *ios->system;
   auto& memory = system.GetMemory();
-  length = ioctlv.GetVector(1)->size;
+  length = ios_any_vector(&ioctlv, 1)->size;
   endpoint = mem_read_u8(&memory, ioctlv.in_vectors[0].address + 14);
 }
 
-V5IsoMessage::V5IsoMessage(EmulationKernel& ios, const IOCtlVRequest& ioctlv)
-    : IsoMessage(ios, ioctlv, ioctlv.GetVector(2)->address)
+V5IsoMessage::V5IsoMessage(ios_kernel_t* ios, const IOCtlVRequest& ioctlv)
+    : IsoMessage(ios, ioctlv.base, ios_any_vector(&ioctlv, 2)->address)
 {
-  auto& system = ios.GetSystem();
+  auto& system = *ios->system;
   auto& memory = system.GetMemory();
   num_packets = mem_read_u8(&memory, ioctlv.in_vectors[0].address + 16);
   endpoint = mem_read_u8(&memory, ioctlv.in_vectors[0].address + 17);
-  packet_sizes_addr = ioctlv.GetVector(1)->address;
+  packet_sizes_addr = ios_any_vector(&ioctlv, 1)->address;
   u32 total_packet_size = 0;
   for (size_t i = 0; i < num_packets; ++i)
   {
@@ -67,7 +67,7 @@ V5IsoMessage::V5IsoMessage(EmulationKernel& ios, const IOCtlVRequest& ioctlv)
     packet_sizes[i] = static_cast<u16>(packet_size);
     total_packet_size += packet_size;
   }
-  length = ioctlv.GetVector(2)->size;
+  length = ios_any_vector(&ioctlv, 2)->size;
   ASSERT_MSG(IOS_USB, length == total_packet_size, "Wrong buffer size (%#x != %#x)", length,
              total_packet_size);
 }
@@ -125,7 +125,7 @@ IPCReply USBV5ResourceManager::GetDeviceChange(const IOCtlRequest& request)
 {
   if (request.buffer_out_size != 0x180 || m_devicechange_hook_address)
     return IPCReply(IPC_EINVAL);
-  m_devicechange_hook_address = request.address;
+  m_devicechange_hook_address = request.base.address;
   // If there are pending changes, the reply is sent immediately (instead of on device
   // insertion/removal).
   if (m_has_pending_changes)
@@ -159,8 +159,7 @@ IPCReply USBV5ResourceManager::Shutdown(const IOCtlRequest& request)
   }
   if (m_devicechange_hook_address)
   {
-    GetEmulationKernel().EnqueueIPCReply(Request(GetSystem(), m_devicechange_hook_address),
-                                         IPC_SUCCESS);
+    ios_kernel_reply_at(kernel, m_devicechange_hook_address, IPC_SUCCESS, CT_FROM_CPU);
     m_devicechange_hook_address = 0;
   }
   return IPCReply(IPC_SUCCESS);
@@ -264,7 +263,7 @@ void USBV5ResourceManager::TriggerDeviceChangeReply()
 
   auto& system = GetSystem();
   auto& memory = system.GetMemory();
-  const IOCtlRequest hook(system, m_devicechange_hook_address);
+  const IOCtlRequest hook = ios_ioctl_request_at(kernel->memory, m_devicechange_hook_address);
   u8 num_devices = 0;
   for (size_t index = ARRAY_SIZE(m_usbv5_devices); index-- > 0;)
   {
@@ -300,7 +299,7 @@ void USBV5ResourceManager::TriggerDeviceChangeReply()
     ++num_devices;
   }
 
-  GetEmulationKernel().EnqueueIPCReply(hook, num_devices, 0, CT_FROM_ANY);
+  ios_kernel_reply_in(kernel, &hook.base, num_devices, 0, CT_FROM_ANY);
   m_devicechange_hook_address = 0;
   INFO_LOG(IOS_USB, "%u USBv5 device(s), including interfaces", (unsigned)num_devices);
 }

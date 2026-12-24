@@ -11,10 +11,10 @@
 
 namespace IOS::HLE::USB
 {
-V0CtrlMessage::V0CtrlMessage(EmulationKernel& ios, const IOCtlVRequest& ioctlv)
-    : CtrlMessage(ios, ioctlv, ioctlv.io_vectors[0].address)
+V0CtrlMessage::V0CtrlMessage(ios_kernel_t* ios, const IOCtlVRequest& ioctlv)
+    : CtrlMessage(ios, ioctlv.base, ioctlv.io_vectors[0].address)
 {
-  auto& system = ios.GetSystem();
+  auto& system = *ios->system;
   auto& memory = system.GetMemory();
   request_type = mem_read_u8(&memory, ioctlv.in_vectors[0].address);
   request = mem_read_u8(&memory, ioctlv.in_vectors[1].address);
@@ -23,10 +23,10 @@ V0CtrlMessage::V0CtrlMessage(EmulationKernel& ios, const IOCtlVRequest& ioctlv)
   length = common_swap16(mem_read_u16(&memory, ioctlv.in_vectors[4].address));
 }
 
-V0BulkMessage::V0BulkMessage(EmulationKernel& ios, const IOCtlVRequest& ioctlv, bool long_length)
-    : BulkMessage(ios, ioctlv, ioctlv.io_vectors[0].address)
+V0BulkMessage::V0BulkMessage(ios_kernel_t* ios, const IOCtlVRequest& ioctlv, bool long_length)
+    : BulkMessage(ios, ioctlv.base, ioctlv.io_vectors[0].address)
 {
-  auto& system = ios.GetSystem();
+  auto& system = *ios->system;
   auto& memory = system.GetMemory();
   endpoint = mem_read_u8(&memory, ioctlv.in_vectors[0].address);
   if (long_length)
@@ -35,19 +35,19 @@ V0BulkMessage::V0BulkMessage(EmulationKernel& ios, const IOCtlVRequest& ioctlv, 
     length = mem_read_u16(&memory, ioctlv.in_vectors[1].address);
 }
 
-V0IntrMessage::V0IntrMessage(EmulationKernel& ios, const IOCtlVRequest& ioctlv)
-    : IntrMessage(ios, ioctlv, ioctlv.io_vectors[0].address)
+V0IntrMessage::V0IntrMessage(ios_kernel_t* ios, const IOCtlVRequest& ioctlv)
+    : IntrMessage(ios, ioctlv.base, ioctlv.io_vectors[0].address)
 {
-  auto& system = ios.GetSystem();
+  auto& system = *ios->system;
   auto& memory = system.GetMemory();
   endpoint = mem_read_u8(&memory, ioctlv.in_vectors[0].address);
   length = mem_read_u16(&memory, ioctlv.in_vectors[1].address);
 }
 
-V0IsoMessage::V0IsoMessage(EmulationKernel& ios, const IOCtlVRequest& ioctlv)
-    : IsoMessage(ios, ioctlv, ioctlv.io_vectors[1].address)
+V0IsoMessage::V0IsoMessage(ios_kernel_t* ios, const IOCtlVRequest& ioctlv)
+    : IsoMessage(ios, ioctlv.base, ioctlv.io_vectors[1].address)
 {
-  auto& system = ios.GetSystem();
+  auto& system = *ios->system;
   auto& memory = system.GetMemory();
   endpoint = mem_read_u8(&memory, ioctlv.in_vectors[0].address);
   length = mem_read_u16(&memory, ioctlv.in_vectors[1].address);

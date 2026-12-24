@@ -186,8 +186,7 @@ USB_KBD::MessageData::MessageData(MessageType type, u8 modifiers_, const u8* pre
 
 // TODO: support in netplay/movies.
 
-USB_KBD::USB_KBD(EmulationKernel& ios, const char* device_name)
-    : EmulationDevice(ios, device_name)
+USB_KBD::USB_KBD(ios_kernel_t* ios, const char* device_name) : Device(ios, device_name)
 {
   usb_kbd_messages_init(&m_message_queue, 16);
 }
@@ -246,7 +245,7 @@ bool USB_KBD::IsKeyPressed(int key) const
 
 void USB_KBD::Update()
 {
-  if (!config_get_bool(&MAIN_WII_KEYBOARD) || !m_is_active)
+  if (!config_get_bool(&MAIN_WII_KEYBOARD) || !is_active)
     return;
 
   u8 modifiers = 0x00;

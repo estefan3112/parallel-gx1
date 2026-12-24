@@ -14,16 +14,16 @@ struct pointer_wrap;
 namespace IOS::HLE
 {
 class OH0;
-class OH0Device final : public EmulationDevice
+class OH0Device final : public Device
 {
 public:
-  OH0Device(EmulationKernel& ios, const char* device_name);
+  OH0Device(ios_kernel_t* ios, const char* device_name);
 
-  IPCReply Open(const OpenRequest& request) override;
-  IPCReply Close(u32 fd) override;
-  IPCReply IOCtl(const IOCtlRequest& request) override;
-  IPCReply IOCtlV(const IOCtlVRequest& request) override;
-  void DoState(struct pointer_wrap* p) override;
+  IPCReply Open(const OpenRequest& request);
+  IPCReply Close(u32 fd);
+  IPCReply IOCtl(const IOCtlRequest& request);
+  IPCReply IOCtlV(const IOCtlVRequest& request);
+  void DoState(struct pointer_wrap* p);
 
 private:
   OH0* m_oh0 = nullptr;  // a static device, which outlives the descriptors' devices

@@ -10,13 +10,13 @@
 
 namespace IOS::HLE
 {
-class NetKDTimeDevice : public EmulationDevice
+class NetKDTimeDevice : public Device
 {
 public:
-  NetKDTimeDevice(EmulationKernel& ios, const char* device_name);
-  ~NetKDTimeDevice() override;
+  NetKDTimeDevice(ios_kernel_t* ios, const char* device_name);
+  ~NetKDTimeDevice();
 
-  IPCReply IOCtl(const IOCtlRequest& request) override;
+  IPCReply IOCtl(const IOCtlRequest& request);
 
   // Returns seconds since Wii epoch
   // +/- any bias set from IOCTL_NW24_SET_UNIVERSAL_TIME

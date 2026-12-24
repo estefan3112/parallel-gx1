@@ -7,7 +7,7 @@
 #include "Common/NandPaths.h"
 #include "Core/IOS/Device.h"
 #include "Core/IOS/ES/EsCore.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "DiscIO/Enums.h"
 
 struct pointer_wrap;
@@ -18,28 +18,28 @@ namespace IOS::HLE
 {
 // /dev/es: its commands go to EsCore.h, but for those that have the kernel launch a title or
 // change the PPC's user.
-class ESDevice final : public EmulationDevice
+class ESDevice final : public Device
 {
 public:
-  ESDevice(EmulationKernel& ios, const char* device_name);
+  ESDevice(ios_kernel_t* ios, const char* device_name);
   ESDevice(const ESDevice& other) = delete;
   ESDevice(ESDevice&& other) = delete;
   ESDevice& operator=(const ESDevice& other) = delete;
   ESDevice& operator=(ESDevice&& other) = delete;
-  ~ESDevice() override;
+  ~ESDevice();
 
   static void InitializeEmulationState(core_timing_t& core_timing);
   static void FinalizeEmulationState();
 
   // Makes a disc's title the one that runs
   ReturnCode DIVerify(const es_blob_t& tmd, const es_blob_t& ticket);
-  bool LaunchTitle(u64 title_id, HangPPC hang_ppc = HangPPC::No);
+  bool LaunchTitle(u64 title_id, bool hang_ppc = false);
 
-  void DoState(struct pointer_wrap* p) override;
+  void DoState(struct pointer_wrap* p);
 
-  IPCReply Open(const OpenRequest& request) override;
-  IPCReply Close(u32 fd) override;
-  IPCReply IOCtlV(const IOCtlVRequest& request) override;
+  IPCReply Open(const OpenRequest& request);
+  IPCReply Close(u32 fd);
+  IPCReply IOCtlV(const IOCtlVRequest& request);
 
 private:
   IPCReply SetUID(u32 uid, const es_request_t& request);
@@ -50,7 +50,7 @@ private:
   es_context_t* FindActiveContext(s32 fd);
 
   void SetActiveTitle(const es_blob_t& tmd, const es_blob_t& ticket, disc_platform_t platform);
-  bool LaunchIOS(u64 ios_title_id, HangPPC hang_ppc);
+  bool LaunchIOS(u64 ios_title_id, bool hang_ppc);
   bool LaunchPPCTitle(u64 title_id);
 
   void FinishInit();
@@ -64,4 +64,6 @@ private:
   bool m_first_title = true;
   char m_pending_ppc_boot_content_path[COMMON_NAND_PATH_SIZE] = {};
 };
+
+ESDevice* GetESDevice(const ios_kernel_t* ios);
 }  // namespace IOS::HLE

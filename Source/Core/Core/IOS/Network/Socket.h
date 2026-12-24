@@ -39,7 +39,7 @@ typedef struct pollfd pollfd_t;
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Core/HW/Memmap.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/IOS/Network/IP/Top.h"
 #include "Core/IOS/Network/SSL.h"
 
@@ -251,7 +251,7 @@ public:
     s64 timeout = 0;
   };
 
-  explicit WiiSockMan(EmulationKernel& ios);
+  explicit WiiSockMan(ios_kernel_t* ios);
   WiiSockMan(const WiiSockMan&) = delete;
   WiiSockMan& operator=(const WiiSockMan&) = delete;
   WiiSockMan(WiiSockMan&&) = delete;
@@ -304,7 +304,7 @@ private:
 
   friend class WiiSocket;
 
-  EmulationKernel& m_ios;
+  ios_kernel_t* m_ios;
   // The sockets by Wii descriptor, built in their slots, which are in use while built.
   alignas(WiiSocket) unsigned char m_socket_storage[WII_SOCKET_FD_MAX][sizeof(WiiSocket)];
   bool m_socket_used[WII_SOCKET_FD_MAX] = {};
@@ -314,4 +314,18 @@ private:
   u32 pending_poll_count = 0;
   TimePoint last_time = core_clock_now();
 };
+}  // namespace IOS::HLE
+
+// What the kernel has it as
+struct ios_sockets final : IOS::HLE::WiiSockMan
+{
+  using WiiSockMan::WiiSockMan;
+};
+
+namespace IOS::HLE
+{
+inline WiiSockMan* GetSocketManager(const ios_kernel_t* ios)
+{
+  return ios->sockets;
+}
 }  // namespace IOS::HLE

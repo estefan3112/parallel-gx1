@@ -226,7 +226,7 @@ static constexpr u32 USBGETAID(EndpointControlSelector cs, RequestCode request, 
 
 int LogitechMic::GetAudioControl(CtrlMessage* cmd)
 {
-  auto& system = cmd->GetEmulationKernel().GetSystem();
+  auto& system = *cmd->GetKernel()->system;
   auto& memory = system.GetMemory();
   const auto cs = static_cast<FeatureUnitControlSelector>(cmd->value >> 8);
   const auto request = static_cast<RequestCode>(cmd->request);
@@ -300,7 +300,7 @@ int LogitechMic::GetAudioControl(CtrlMessage* cmd)
 
 int LogitechMic::SetAudioControl(CtrlMessage* cmd)
 {
-  auto& system = cmd->GetEmulationKernel().GetSystem();
+  auto& system = *cmd->GetKernel()->system;
   auto& memory = system.GetMemory();
   const auto cs = static_cast<FeatureUnitControlSelector>(cmd->value >> 8);
   const auto request = static_cast<RequestCode>(cmd->request);
@@ -363,7 +363,7 @@ int LogitechMic::SetAudioControl(CtrlMessage* cmd)
 
 int LogitechMic::EndpointAudioControl(CtrlMessage* cmd)
 {
-  auto& system = cmd->GetEmulationKernel().GetSystem();
+  auto& system = *cmd->GetKernel()->system;
   auto& memory = system.GetMemory();
   const auto cs = static_cast<EndpointControlSelector>(cmd->value >> 8);
   const auto request = static_cast<RequestCode>(cmd->request);
@@ -604,7 +604,7 @@ int LogitechMic::HandleTransfer(CtrlMessage* cmd)
               (unsigned)m_vid, (unsigned)m_pid, (unsigned)m_index, (unsigned)m_active_interface,
               (unsigned)cmd->index, (unsigned)cmd->value);
     cmd->FillBuffer(FULL_DESCRIPTOR, std::min<size_t>(cmd->length, ARRAY_SIZE(FULL_DESCRIPTOR)));
-    cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, IPC_SUCCESS);
+    ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, IPC_SUCCESS);
     break;
   }
   case USBHDR(DIR_HOST2DEVICE, TYPE_STANDARD, REC_INTERFACE, REQUEST_SET_INTERFACE):
@@ -625,7 +625,7 @@ int LogitechMic::HandleTransfer(CtrlMessage* cmd)
     }
     const int ret = SetAltSetting(static_cast<u8>(cmd->value));
     if (ret == 0)
-      cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, cmd->length);
+      ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, cmd->length);
     return ret;
   }
   case LogitechUSBHDR(DIR_DEVICE2HOST, TYPE_CLASS, REC_INTERFACE, RequestCode::GetCur):
@@ -642,11 +642,11 @@ int LogitechMic::HandleTransfer(CtrlMessage* cmd)
       ERROR_LOG(IOS_USB, "[%04x:%04x %u:%u] Get Control Failed index=%04x value=%04x ret=%d",
                 (unsigned)m_vid, (unsigned)m_pid, (unsigned)m_index, (unsigned)m_active_interface,
                 (unsigned)cmd->index, (unsigned)cmd->value, ret);
-      cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, IPC_STALL);
+      ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, IPC_STALL);
     }
     else
     {
-      cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, ret);
+      ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, ret);
     }
     break;
   }
@@ -664,11 +664,11 @@ int LogitechMic::HandleTransfer(CtrlMessage* cmd)
       ERROR_LOG(IOS_USB, "[%04x:%04x %u:%u] Set Control Failed index=%04x value=%04x ret=%d",
                 (unsigned)m_vid, (unsigned)m_pid, (unsigned)m_index, (unsigned)m_active_interface,
                 (unsigned)cmd->index, (unsigned)cmd->value, ret);
-      cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, IPC_STALL);
+      ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, IPC_STALL);
     }
     else
     {
-      cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, ret);
+      ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, ret);
     }
     break;
   }
@@ -690,11 +690,11 @@ int LogitechMic::HandleTransfer(CtrlMessage* cmd)
       ERROR_LOG(IOS_USB, "[%04x:%04x %u:%u] Enndpoint Control Failed index=%04x value=%04x ret=%d",
                 (unsigned)m_vid, (unsigned)m_pid, (unsigned)m_index, (unsigned)m_active_interface,
                 (unsigned)cmd->index, (unsigned)cmd->value, ret);
-      cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, IPC_STALL);
+      ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, IPC_STALL);
     }
     else
     {
-      cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, ret);
+      ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, ret);
     }
     break;
   }
@@ -713,17 +713,17 @@ int LogitechMic::HandleTransfer(CtrlMessage* cmd)
                 "[%04x:%04x %u:%u] Set Control HOST2DEVICE Failed index=%04x value=%04x ret=%d",
                 (unsigned)m_vid, (unsigned)m_pid, (unsigned)m_index, (unsigned)m_active_interface,
                 (unsigned)cmd->index, (unsigned)cmd->value, ret);
-      cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, IPC_STALL);
+      ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, IPC_STALL);
     }
     else
     {
-      cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, ret);
+      ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, ret);
     }
     break;
   }
   default:
     NOTICE_LOG(IOS_USB, "Unknown command");
-    cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, IPC_STALL);
+    ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, IPC_STALL);
   }
 
   return IPC_SUCCESS;
@@ -731,19 +731,19 @@ int LogitechMic::HandleTransfer(CtrlMessage* cmd)
 
 int LogitechMic::HandleTransfer(BulkMessage* cmd)
 {
-  cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, IPC_SUCCESS);
+  ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, IPC_SUCCESS);
   return IPC_SUCCESS;
 }
 
 int LogitechMic::HandleTransfer(IntrMessage* cmd)
 {
-  cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, IPC_SUCCESS);
+  ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, IPC_SUCCESS);
   return IPC_SUCCESS;
 }
 
 int LogitechMic::HandleTransfer(IsoMessage* cmd)
 {
-  auto& system = cmd->GetEmulationKernel().GetSystem();
+  auto& system = *cmd->GetKernel()->system;
   auto& memory = system.GetMemory();
 
   u8* packets = mem_get_pointer_for_range(&memory, cmd->data_address, cmd->length);

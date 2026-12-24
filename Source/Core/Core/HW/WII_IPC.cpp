@@ -11,7 +11,7 @@
 #include "Core/HW/DVD/DVDInterface.h"
 #include "Core/HW/MMIO.h"
 #include "Core/HW/ProcessorInterface.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/System.h"
 
 // This is the intercommunication between ARM and PPC. Currently only PPC actually uses it, because
@@ -188,7 +188,7 @@ void wii_ipc_init(wii_ipc_t* ipc)
 /* IOS's state changed: it looks at the queues, and the interrupts are looked at next */
 static void wii_ipc_updated(Core::System& system, wii_ipc_t* ipc)
 {
-  system.GetIOS()->UpdateIPC();
+  ios_kernel_update_ipc(system.GetIOS());
   ct_schedule_event(&system.GetCoreTiming(), 0, ipc->event_type_update_interrupts, 0, CT_FROM_CPU);
 }
 
@@ -207,7 +207,7 @@ static void wii_ipc_ppc_ctrl_write(Core::System* system, uintptr_t ctx, u32 addr
       ((val >> 1 & 1) && (ipc->ctrl & WII_IPC_CTRL_IY2)))
     ipc->ppc_irq_flags |= WII_INT_CAUSE_IPC_BROADWAY;
   if (ipc->ctrl & WII_IPC_CTRL_X1)
-    system->GetIOS()->EnqueueIPCRequest(ipc->ppc_msg);
+    ios_kernel_request(system->GetIOS(), ipc->ppc_msg);
   wii_ipc_updated(*system, ipc);
 }
 

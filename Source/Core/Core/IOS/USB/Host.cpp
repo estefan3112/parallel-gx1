@@ -27,8 +27,7 @@ static void FreePendingDevices(USBDeviceList* list)
   delete list;
 }
 
-USBHost::USBHost(EmulationKernel& ios, const char* device_name)
-    : EmulationDevice(ios, device_name)
+USBHost::USBHost(ios_kernel_t* ios, const char* device_name) : Device(ios, device_name)
 {
 }
 
@@ -57,7 +56,7 @@ IPCReply USBHost::Open(const OpenRequest& request)
 void USBHost::DoState(pointer_wrap_t* p)
 {
   Device::DoState(p);
-  if (IsOpened() && pointer_wrap_is_read(p))
+  if (is_active && pointer_wrap_is_read(p))
   {
     // After a state has loaded, there may be insertion hooks for devices that were
     // already plugged in, and which need to be triggered.
@@ -124,8 +123,8 @@ void USBHost::OnDevicesChangedInternal(const USBDeviceList* new_devices)
       continue;
     }
     USB::Device* const device = usb_device_list_take(&m_devices, i);
-    INFO_LOG(IOS_USB, "%s - Removed device: %04x:%04x", GetDeviceName(),
-             (unsigned)device->GetVid(), (unsigned)device->GetPid());
+    INFO_LOG(IOS_USB, "%s - Removed device: %04x:%04x", name, (unsigned)device->GetVid(),
+             (unsigned)device->GetPid());
 
     changes = true;
     OnDeviceChange(ChangeEvent::Removed, device);
@@ -137,8 +136,8 @@ void USBHost::OnDevicesChangedInternal(const USBDeviceList* new_devices)
     USB::Device* const device = new_devices->devices[i];
     if (!usb_device_list_find(&m_devices, new_devices->ids[i]) && ShouldAddDevice(*device))
     {
-      INFO_LOG(IOS_USB, "%s - New device: %04x:%04x", GetDeviceName(),
-               (unsigned)device->GetVid(), (unsigned)device->GetPid());
+      INFO_LOG(IOS_USB, "%s - New device: %04x:%04x", name, (unsigned)device->GetVid(),
+               (unsigned)device->GetPid());
 
       changes = true;
       device->AddRef();

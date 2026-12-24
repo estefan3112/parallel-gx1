@@ -18,7 +18,7 @@
 
 namespace IOS::HLE
 {
-OH0::OH0(EmulationKernel& ios, const char* device_name) : USBHost(ios, device_name)
+OH0::OH0(ios_kernel_t* ios, const char* device_name) : USBHost(ios, device_name)
 {
 }
 
@@ -26,14 +26,14 @@ OH0::~OH0() = default;
 
 IPCReply OH0::Open(const OpenRequest& request)
 {
-  if (ios_version_features(m_ios.GetVersion()) & IOS_FEATURE_NEW_USB)
+  if (ios_version_features(ios_kernel_version(kernel)) & IOS_FEATURE_NEW_USB)
     return IPCReply(IPC_EACCES);
   return USBHost::Open(request);
 }
 
 IPCReply OH0::IOCtl(const IOCtlRequest& request)
 {
-  request.Log(GetDeviceName(), COMMON_LOG_IOS_USB);
+  ios_ioctl_log(&request, name, COMMON_LOG_IOS_USB, COMMON_LOG_LINFO);
   switch (request.request)
   {
   case USB::IOCTL_USBV0_GETRHDESCA:
@@ -135,7 +135,7 @@ IPCReply OH0::CancelInsertionHook(const IOCtlRequest& request)
 
 IPCReply OH0::GetDeviceList(const IOCtlVRequest& request) const
 {
-  if (!request.HasNumberOfValidVectors(2, 2))
+  if (!ios_ioctlv_has(&request, 2, 2))
     return IPCReply(IPC_EINVAL);
 
   auto& system = GetSystem();
@@ -175,27 +175,27 @@ IPCReply OH0::GetRhDesca(const IOCtlRequest& request) const
 
   // Based on a hardware test, this ioctl seems to return a constant value
   mem_write_u32(&memory, 0x02000302, request.buffer_out);
-  request.Dump(system, GetDeviceName(), COMMON_LOG_IOS_USB, COMMON_LOG_LWARNING);
+  ios_ioctl_dump(&request, kernel->memory, name, COMMON_LOG_IOS_USB, COMMON_LOG_LWARNING);
   return IPCReply(IPC_SUCCESS);
 }
 
 IPCReply OH0::GetRhPortStatus(const IOCtlVRequest& request) const
 {
-  if (!request.HasNumberOfValidVectors(1, 1))
+  if (!ios_ioctlv_has(&request, 1, 1))
     return IPCReply(IPC_EINVAL);
 
   ERROR_LOG(IOS_USB, "Unimplemented IOCtlV: IOCTLV_USBV0_GETRHPORTSTATUS");
-  request.Dump(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_USB, COMMON_LOG_LERROR);
+  ios_ioctlv_dump(&request, kernel->memory, name, COMMON_LOG_IOS_USB, COMMON_LOG_LERROR);
   return IPCReply(IPC_SUCCESS);
 }
 
 IPCReply OH0::SetRhPortStatus(const IOCtlVRequest& request)
 {
-  if (!request.HasNumberOfValidVectors(2, 0))
+  if (!ios_ioctlv_has(&request, 2, 0))
     return IPCReply(IPC_EINVAL);
 
   ERROR_LOG(IOS_USB, "Unimplemented IOCtlV: IOCTLV_USBV0_SETRHPORTSTATUS");
-  request.Dump(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_USB, COMMON_LOG_LERROR);
+  ios_ioctlv_dump(&request, kernel->memory, name, COMMON_LOG_IOS_USB, COMMON_LOG_LERROR);
   return IPCReply(IPC_SUCCESS);
 }
 
@@ -215,14 +215,14 @@ IPCReply OH0::RegisterRemovalHook(const u64 device_id, const IOCtlRequest& reque
   for (u32 i = m_removal_hook_count; i > slot; i--)
     m_removal_hooks[i] = m_removal_hooks[i - 1];
   m_removal_hooks[slot].device_id = device_id;
-  m_removal_hooks[slot].address = request.address;
+  m_removal_hooks[slot].address = request.base.address;
   m_removal_hook_count++;
   return IPCReply::None();
 }
 
 IPCReply OH0::RegisterInsertionHook(const IOCtlVRequest& request)
 {
-  if (!request.HasNumberOfValidVectors(2, 0))
+  if (!ios_ioctlv_has(&request, 2, 0))
     return IPCReply(IPC_EINVAL);
 
   auto& system = GetSystem();
@@ -233,13 +233,13 @@ IPCReply OH0::RegisterInsertionHook(const IOCtlVRequest& request)
   if (HasDeviceWithVidPid(vid, pid))
     return IPCReply(IPC_SUCCESS);
   // TODO: figure out whether IOS allows more than one hook.
-  SetInsertionHook({vid, pid}, request.address, true);
+  SetInsertionHook({vid, pid}, request.base.address, true);
   return IPCReply::None();
 }
 
 IPCReply OH0::RegisterInsertionHookWithID(const IOCtlVRequest& request)
 {
-  if (!request.HasNumberOfValidVectors(3, 1))
+  if (!ios_ioctlv_has(&request, 3, 1))
     return IPCReply(IPC_EINVAL);
 
   auto& system = GetSystem();
@@ -251,7 +251,7 @@ IPCReply OH0::RegisterInsertionHookWithID(const IOCtlVRequest& request)
   if (!trigger_only_for_new_device && HasDeviceWithVidPid(vid, pid))
     return IPCReply(IPC_SUCCESS);
   // TODO: figure out whether IOS allows more than one hook.
-  SetInsertionHook({vid, pid}, request.address, false);
+  SetInsertionHook({vid, pid}, request.base.address, false);
   // The output vector is overwritten with an ID to use with ioctl 31 for cancelling the hook.
   mem_write_u32(&memory, vid << 16 | pid, request.io_vectors[0].address);
   return IPCReply::None();
@@ -259,10 +259,10 @@ IPCReply OH0::RegisterInsertionHookWithID(const IOCtlVRequest& request)
 
 IPCReply OH0::RegisterClassChangeHook(const IOCtlVRequest& request)
 {
-  if (!request.HasNumberOfValidVectors(1, 0))
+  if (!ios_ioctlv_has(&request, 1, 0))
     return IPCReply(IPC_EINVAL);
   WARN_LOG(IOS_USB, "Unimplemented IOCtlV: USB::IOCTLV_USBV0_DEVICECLASSCHANGE (no reply)");
-  request.Dump(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_USB, COMMON_LOG_LWARNING);
+  ios_ioctlv_dump(&request, kernel->memory, name, COMMON_LOG_IOS_USB, COMMON_LOG_LWARNING);
   return IPCReply::None();
 }
 
@@ -294,7 +294,7 @@ void OH0::OnDeviceChange(const ChangeEvent event, USB::Device* device)
 
 void OH0::ReplyToHook(u32 address, ReturnCode return_value)
 {
-  GetEmulationKernel().EnqueueIPCReply(Request{GetSystem(), address}, return_value, 0, CT_FROM_ANY);
+  ios_kernel_reply_at(kernel, address, return_value, CT_FROM_ANY);
 }
 
 // Hooks are keyed by VID alone, as DeviceInfo orders them: a hook for a VID already hooked keeps
@@ -460,7 +460,7 @@ IPCReply OH0::DeviceIOCtlV(const u64 device_id, const IOCtlVRequest& request)
       return IPCReply(IPC_ENOENT);
     return TransferReply(*device, request.request, SubmitTransfer(*device, request));
   case USB::IOCTLV_USBV0_UNKNOWN_32:
-    request.DumpUnknown(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_USB);
+    ios_ioctlv_dump_unknown(&request, kernel->memory, name, COMMON_LOG_IOS_USB, COMMON_LOG_LERROR);
     return IPCReply(IPC_SUCCESS);
   default:
     return IPCReply(IPC_EINVAL);
@@ -475,30 +475,30 @@ s32 OH0::SubmitTransfer(USB::Device& device, const IOCtlVRequest& ioctlv)
   switch (ioctlv.request)
   {
   case USB::IOCTLV_USBV0_CTRLMSG:
-    if (!ioctlv.HasNumberOfValidVectors(6, 1) ||
+    if (!ios_ioctlv_has(&ioctlv, 6, 1) ||
         common_swap16(mem_read_u16(&memory, ioctlv.in_vectors[4].address)) !=
             ioctlv.io_vectors[0].size)
       return IPC_EINVAL;
-    return device.SubmitTransfer(new USB::V0CtrlMessage(GetEmulationKernel(), ioctlv));
+    return device.SubmitTransfer(new USB::V0CtrlMessage(kernel, ioctlv));
 
   case USB::IOCTLV_USBV0_BLKMSG:
   case USB::IOCTLV_USBV0_LBLKMSG:
-    if (!ioctlv.HasNumberOfValidVectors(2, 1) ||
+    if (!ios_ioctlv_has(&ioctlv, 2, 1) ||
         mem_read_u16(&memory, ioctlv.in_vectors[1].address) != ioctlv.io_vectors[0].size)
       return IPC_EINVAL;
-    return device.SubmitTransfer(new USB::V0BulkMessage(
-        GetEmulationKernel(), ioctlv, ioctlv.request == USB::IOCTLV_USBV0_LBLKMSG));
+    return device.SubmitTransfer(
+        new USB::V0BulkMessage(kernel, ioctlv, ioctlv.request == USB::IOCTLV_USBV0_LBLKMSG));
 
   case USB::IOCTLV_USBV0_INTRMSG:
-    if (!ioctlv.HasNumberOfValidVectors(2, 1) ||
+    if (!ios_ioctlv_has(&ioctlv, 2, 1) ||
         mem_read_u16(&memory, ioctlv.in_vectors[1].address) != ioctlv.io_vectors[0].size)
       return IPC_EINVAL;
-    return device.SubmitTransfer(new USB::V0IntrMessage(GetEmulationKernel(), ioctlv));
+    return device.SubmitTransfer(new USB::V0IntrMessage(kernel, ioctlv));
 
   case USB::IOCTLV_USBV0_ISOMSG:
-    if (!ioctlv.HasNumberOfValidVectors(3, 2))
+    if (!ios_ioctlv_has(&ioctlv, 3, 2))
       return IPC_EINVAL;
-    return device.SubmitTransfer(new USB::V0IsoMessage(GetEmulationKernel(), ioctlv));
+    return device.SubmitTransfer(new USB::V0IsoMessage(kernel, ioctlv));
 
   default:
     return IPC_EINVAL;

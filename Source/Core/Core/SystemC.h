@@ -22,6 +22,7 @@ RETRO_BEGIN_DECLS
 
 struct boot_parameters;
 struct core_timing;
+struct ios_kernel;
 struct memory_manager;
 struct power_pc;
 struct system_timers;
@@ -33,6 +34,10 @@ struct core_timing *core_system_timing(core_system_t *system);
 struct system_timers *core_system_timers(core_system_t *system);
 struct wii_ipc *core_system_wii_ipc(core_system_t *system);
 struct power_pc *core_system_ppc(core_system_t *system);
+/* The running IOS, NULL when there is none */
+struct ios_kernel *core_system_ios(const core_system_t *system);
+/* Takes the kernel, NULL for none, and frees the one before after that */
+void core_system_set_ios(core_system_t *system, struct ios_kernel *ios);
 
 /* What the emulated console is */
 bool core_system_is_wii(void);

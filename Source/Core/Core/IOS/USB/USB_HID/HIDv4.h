@@ -7,7 +7,7 @@
 #include <string>
 
 #include "Common/CommonTypes.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/IOS/USB/Host.h"
 
 struct pointer_wrap;
@@ -17,12 +17,12 @@ namespace IOS::HLE
 class USB_HIDv4 final : public USBHost
 {
 public:
-  USB_HIDv4(EmulationKernel& ios, const char* device_name);
-  ~USB_HIDv4() override;
+  USB_HIDv4(ios_kernel_t* ios, const char* device_name);
+  ~USB_HIDv4();
 
-  IPCReply IOCtl(const IOCtlRequest& request) override;
+  IPCReply IOCtl(const IOCtlRequest& request);
 
-  void DoState(struct pointer_wrap* p) override;
+  void DoState(struct pointer_wrap* p);
 
 private:
   USB::Device* GetDeviceByIOSID(s32 ios_id) const;

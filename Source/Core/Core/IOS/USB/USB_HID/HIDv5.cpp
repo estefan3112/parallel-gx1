@@ -18,7 +18,7 @@ USB_HIDv5::~USB_HIDv5() = default;
 
 IPCReply USB_HIDv5::IOCtl(const IOCtlRequest& request)
 {
-  request.Log(GetDeviceName(), COMMON_LOG_IOS_USB);
+  ios_ioctl_log(&request, name, COMMON_LOG_IOS_USB, COMMON_LOG_LINFO);
   switch (request.request)
   {
   case USB::IOCTL_USBV5_GETVERSION:
@@ -45,7 +45,7 @@ IPCReply USB_HIDv5::IOCtl(const IOCtlRequest& request)
     return device ? CancelEndpoint(*device, request) : IPCReply(IPC_EINVAL);
   }
   default:
-    request.DumpUnknown(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_USB, COMMON_LOG_LERROR);
+    ios_ioctl_dump_unknown(&request, kernel->memory, name, COMMON_LOG_IOS_USB, COMMON_LOG_LERROR);
     return IPCReply(IPC_SUCCESS);
   }
 }
@@ -59,7 +59,7 @@ IPCReply USB_HIDv5::IOCtlV(const IOCtlVRequest& request)
   case USB::IOCTLV_USBV5_INTRMSG:
   {
     // IOS does not check the number of vectors, but let's do that to avoid out-of-bounds reads.
-    if (request.in_vectors.size() + request.io_vectors.size() != 2)
+    if (request.num_in + request.num_io != 2)
       return IPCReply(IPC_EINVAL);
     USBV5Device* device = GetUSBV5Device(request.in_vectors[0].address);
     if (!device)
@@ -75,7 +75,7 @@ IPCReply USB_HIDv5::IOCtlV(const IOCtlVRequest& request)
                          SubmitTransfer(*device, *host_device, request));
   }
   default:
-    request.DumpUnknown(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_USB);
+    ios_ioctlv_dump_unknown(&request, kernel->memory, name, COMMON_LOG_IOS_USB, COMMON_LOG_LERROR);
     return IPCReply(IPC_EINVAL);
   }
 }
@@ -86,10 +86,10 @@ s32 USB_HIDv5::SubmitTransfer(USBV5Device& device, USB::Device& host_device,
   switch (ioctlv.request)
   {
   case USB::IOCTLV_USBV5_CTRLMSG:
-    return host_device.SubmitTransfer(new USB::V5CtrlMessage(GetEmulationKernel(), ioctlv));
+    return host_device.SubmitTransfer(new USB::V5CtrlMessage(kernel, ioctlv));
   case USB::IOCTLV_USBV5_INTRMSG:
   {
-    USB::V5IntrMessage* const message = new USB::V5IntrMessage(GetEmulationKernel(), ioctlv);
+    USB::V5IntrMessage* const message = new USB::V5IntrMessage(kernel, ioctlv);
 
     auto& system = GetSystem();
     auto& memory = system.GetMemory();

@@ -65,17 +65,17 @@ enum NET_IOCTL
   IOCTL_SO_ICMPCLOSE
 };
 
-class NetIPTopDevice : public EmulationDevice
+class NetIPTopDevice : public Device
 {
 public:
-  NetIPTopDevice(EmulationKernel& ios, const char* device_name);
-  ~NetIPTopDevice() override;
+  NetIPTopDevice(ios_kernel_t* ios, const char* device_name);
+  ~NetIPTopDevice();
 
-  void DoState(struct pointer_wrap* p) override;
-  IPCReply IOCtl(const IOCtlRequest& request) override;
-  IPCReply IOCtlV(const IOCtlVRequest& request) override;
+  void DoState(struct pointer_wrap* p);
+  IPCReply IOCtl(const IOCtlRequest& request);
+  IPCReply IOCtlV(const IOCtlVRequest& request);
 
-  void Update() override;
+  void Update();
 
 private:
   // A request the worker runs, and the handler of its kind that answers it; the worker reads the
@@ -99,12 +99,12 @@ private:
   IPCReply LaunchAsyncTask(IPCReply (NetIPTopDevice::*handler)(const IOCtlRequest& request),
                            const IOCtlRequest& request)
   {
-    return QueueAsyncTask(AsyncTask{request, handler, nullptr});
+    return QueueAsyncTask(AsyncTask{request.base, handler, nullptr});
   }
   IPCReply LaunchAsyncTask(IPCReply (NetIPTopDevice::*handler)(const IOCtlVRequest& request),
                            const IOCtlVRequest& request)
   {
-    return QueueAsyncTask(AsyncTask{request, nullptr, handler});
+    return QueueAsyncTask(AsyncTask{request.base, nullptr, handler});
   }
 
   IPCReply HandleInitInterfaceRequest(const IOCtlRequest& request);

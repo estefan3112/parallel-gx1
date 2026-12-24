@@ -21,7 +21,7 @@
 #include "Core/HW/Memmap.h"
 #include "Core/IOS/ES/ES.h"
 #include "Core/IOS/ES/Formats.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/IOS/WFS/WFSSRV.h"
 #include "Core/System.h"
 
@@ -163,8 +163,7 @@ void WFSIDevice::ExtractFile(void* user, const char* filename, const u8* bytes, 
   rfile_close(f);
 }
 
-WFSIDevice::WFSIDevice(EmulationKernel& ios, const char* device_name)
-    : EmulationDevice(ios, device_name)
+WFSIDevice::WFSIDevice(ios_kernel_t* ios, const char* device_name) : Device(ios, device_name)
 {
 }
 
@@ -240,7 +239,7 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
       mem_copy_from_emu(&memory, tmd_bytes, tmd_addr, tmd_size);
 
     ES::TicketReader ticket;
-    es_find_ticket(m_ios.GetES(), m_tmd.GetTitleId(), ES_ANY_TICKET_VERSION, ticket.GetBlob());
+    es_find_ticket(&kernel->es, m_tmd.GetTitleId(), ES_ANY_TICKET_VERSION, ticket.GetBlob());
     if (!ticket.IsValid())
     {
       return_error_code = -11028;
@@ -248,7 +247,7 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
     }
 
     u8 title_key[16];
-    ticket.GetTitleKey(m_ios.GetIOSC()->is_devkit, title_key);
+    ticket.GetTitleKey(kernel->iosc.is_devkit, title_key);
     aes_init(&m_aes_ctx, title_key, 16);
 
     SetImportTitleIdAndGroupId(m_tmd.GetTitleId(), m_tmd.GetGroupId());
@@ -439,7 +438,7 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
     return_error_code = -3;
     if (homedir_path_len > 0x1FD)
       break;
-    auto device = GetEmulationKernel().GetDeviceByName("/dev/usb/wfssrv");
+    auto device = ios_kernel_find_device(kernel, "/dev/usb/wfssrv");
     if (!device)
       break;
     static_cast<WFSSRVDevice*>(device)->SetHomeDir(homedir_path);
@@ -471,7 +470,7 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
   case IOCTL_WFSI_INIT:
   {
     INFO_LOG(IOS_WFS, "IOCTL_WFSI_INIT");
-    if (!m_ios.GetES()->active)
+    if (!kernel->es.active)
     {
       ERROR_LOG(IOS_WFS, "IOCTL_WFSI_INIT: Could not get title id.");
       return_error_code = IPC_EINVAL;
@@ -479,7 +478,7 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
     }
 
     ES::TMDReader tmd;
-    es_find_tmd(m_ios.GetES(), es_active_title_id(m_ios.GetES()), tmd.GetBlob(), nullptr);
+    es_find_tmd(&kernel->es, es_active_title_id(&kernel->es), tmd.GetBlob(), nullptr);
     if (!tmd.IsValid())
     {
       ERROR_LOG(IOS_WFS, "IOCTL_WFSI_INIT: The title is not installed.");
@@ -655,7 +654,7 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
     // TODO(wfs): Should be returning an error. However until we have
     // everything properly stubbed it's easier to simulate the methods
     // succeeding.
-    request.DumpUnknown(system, GetDeviceName(), COMMON_LOG_IOS_WFS, COMMON_LOG_LWARNING);
+    ios_ioctl_dump_unknown(&request, kernel->memory, name, COMMON_LOG_IOS_WFS, COMMON_LOG_LWARNING);
     mem_memset(&memory, request.buffer_out, 0, request.buffer_out_size);
     break;
   }

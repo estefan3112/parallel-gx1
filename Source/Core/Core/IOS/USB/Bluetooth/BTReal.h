@@ -10,7 +10,7 @@
 
 #include "Common/CommonTypes.h"
 
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/IOS/USB/Bluetooth/BTBase.h"
 #include "Core/IOS/USB/Bluetooth/LibUSBBluetoothAdapter.h"
 #include "Core/IOS/USB/Bluetooth/hci.h"
@@ -35,15 +35,15 @@ typedef u8 linkkey_t[16];
 class BluetoothRealDevice final : public BluetoothBaseDevice
 {
 public:
-  BluetoothRealDevice(EmulationKernel& ios, const char* device_name);
-  ~BluetoothRealDevice() override;
+  BluetoothRealDevice(ios_kernel_t* ios, const char* device_name);
+  ~BluetoothRealDevice();
 
-  IPCReply Open(const OpenRequest& request) override;
-  IPCReply Close(u32 fd) override;
-  IPCReply IOCtlV(const IOCtlVRequest& request) override;
-  void Update() override;
+  IPCReply Open(const OpenRequest& request);
+  IPCReply Close(u32 fd);
+  IPCReply IOCtlV(const IOCtlVRequest& request);
+  void Update();
 
-  void DoState(struct pointer_wrap* p) override;
+  void DoState(struct pointer_wrap* p);
   void TriggerSyncButtonPressedEvent() override;
 
 private:

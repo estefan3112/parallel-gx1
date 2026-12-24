@@ -18,7 +18,7 @@
 #include "Core/Config/MainSettings.h"
 #include "Core/HW/Memmap.h"
 #include "Core/IOS/Device.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/System.h"
 
 namespace IOS::HLE::USB
@@ -339,7 +339,7 @@ int LibusbDevice::SubmitTransfer(CtrlMessage* cmd)
     }
     const int ret = SetAltSetting(static_cast<u8>(cmd->value));
     if (ret == LIBUSB_SUCCESS)
-      cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, cmd->length);
+      ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, cmd->length);
     delete cmd;
     return ret;
   }
@@ -353,7 +353,7 @@ int LibusbDevice::SubmitTransfer(CtrlMessage* cmd)
     if (ret == LIBUSB_SUCCESS)
     {
       ClaimAllInterfaces(cmd->value);
-      cmd->GetEmulationKernel().EnqueueIPCReply(cmd->ios_request, cmd->length);
+      ios_kernel_reply(cmd->GetKernel(), &cmd->ios_request, cmd->length);
     }
     delete cmd;
     return ret;
@@ -370,7 +370,7 @@ int LibusbDevice::SubmitTransfer(CtrlMessage* cmd)
   libusb_fill_control_setup(buffer, cmd->request_type, cmd->request, cmd->value, cmd->index,
                             cmd->length);
 
-  auto& system = cmd->GetEmulationKernel().GetSystem();
+  auto& system = *cmd->GetKernel()->system;
   auto& memory = system.GetMemory();
   mem_copy_from_emu(&memory, buffer + LIBUSB_CONTROL_SETUP_SIZE, cmd->data_address, cmd->length);
 

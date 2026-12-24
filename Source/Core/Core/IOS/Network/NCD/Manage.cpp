@@ -15,10 +15,10 @@
 
 namespace IOS::HLE
 {
-NetNCDManageDevice::NetNCDManageDevice(EmulationKernel& ios, const char* device_name)
-    : EmulationDevice(ios, device_name)
+NetNCDManageDevice::NetNCDManageDevice(ios_kernel_t* ios, const char* device_name)
+    : Device(ios, device_name)
 {
-  config.ReadConfig(ios.GetFS());
+  config.ReadConfig(ios->nand);
 }
 
 void NetNCDManageDevice::DoState(pointer_wrap_t* p)
@@ -39,7 +39,7 @@ IPCReply NetNCDManageDevice::IOCtlV(const IOCtlVRequest& request)
   switch (request.request)
   {
   case IOCTLV_NCD_LOCKWIRELESSDRIVER:
-    if (!request.HasNumberOfValidVectors(0, 1))
+    if (!ios_ioctlv_has(&request, 0, 1))
       return IPCReply(IPC_EINVAL);
 
     if (request.io_vectors[0].size < 2 * sizeof(u32))
@@ -55,14 +55,14 @@ IPCReply NetNCDManageDevice::IOCtlV(const IOCtlVRequest& request)
       // NCD writes the internal address of the request's file descriptor.
       // We will just write the value of the file descriptor.
       // The value will be positive so this will work fine.
-      m_ipc_fd = request.fd;
-      mem_write_u32(&memory, request.fd, request.io_vectors[0].address + 4);
+      m_ipc_fd = request.base.fd;
+      mem_write_u32(&memory, request.base.fd, request.io_vectors[0].address + 4);
     }
     break;
 
   case IOCTLV_NCD_UNLOCKWIRELESSDRIVER:
   {
-    if (!request.HasNumberOfValidVectors(1, 1))
+    if (!ios_ioctlv_has(&request, 1, 1))
       return IPCReply(IPC_EINVAL);
 
     if (request.in_vectors[0].size < sizeof(u32))
@@ -87,32 +87,32 @@ IPCReply NetNCDManageDevice::IOCtlV(const IOCtlVRequest& request)
 
   case IOCTLV_NCD_GETCONFIG:
     INFO_LOG(IOS_NET, "NET_NCD_MANAGE: IOCTLV_NCD_GETCONFIG");
-    config.WriteToMem(memory, request.io_vectors.at(0).address);
+    config.WriteToMem(memory, ios_io_vector(&request, 0)->address);
     common_vector = 1;
     break;
 
   case IOCTLV_NCD_SETCONFIG:
     INFO_LOG(IOS_NET, "NET_NCD_MANAGE: IOCTLV_NCD_SETCONFIG");
-    config.ReadFromMem(memory, request.in_vectors.at(0).address);
+    config.ReadFromMem(memory, ios_in_vector(&request, 0)->address);
     break;
 
   case IOCTLV_NCD_READCONFIG:
     INFO_LOG(IOS_NET, "NET_NCD_MANAGE: IOCTLV_NCD_READCONFIG");
-    config.ReadConfig(m_ios.GetFS());
-    config.WriteToMem(memory, request.io_vectors.at(0).address);
+    config.ReadConfig(kernel->nand);
+    config.WriteToMem(memory, ios_io_vector(&request, 0)->address);
     break;
 
   case IOCTLV_NCD_WRITECONFIG:
     INFO_LOG(IOS_NET, "NET_NCD_MANAGE: IOCTLV_NCD_WRITECONFIG");
-    config.ReadFromMem(memory, request.in_vectors.at(0).address);
-    config.WriteConfig(m_ios.GetFS());
+    config.ReadFromMem(memory, ios_in_vector(&request, 0)->address);
+    config.WriteConfig(kernel->nand);
     break;
 
   case IOCTLV_NCD_GETLINKSTATUS:
     INFO_LOG(IOS_NET, "NET_NCD_MANAGE: IOCTLV_NCD_GETLINKSTATUS");
     // Always connected
     mem_write_u32(&memory, Net::ConnectionSettings::LINK_WIRED,
-                  request.io_vectors.at(0).address + 4);
+                  ios_io_vector(&request, 0)->address + 4);
     break;
 
   case IOCTLV_NCD_GETWIRELESSMACADDRESS:
@@ -120,7 +120,7 @@ IPCReply NetNCDManageDevice::IOCtlV(const IOCtlVRequest& request)
     INFO_LOG(IOS_NET, "NET_NCD_MANAGE: IOCTLV_NCD_GETWIRELESSMACADDRESS");
 
     const common_mac_address_t address = IOS::Net::GetMACAddress();
-    mem_copy_to_emu(&memory, request.io_vectors.at(1).address, address.bytes,
+    mem_copy_to_emu(&memory, ios_io_vector(&request, 1)->address, address.bytes,
                     sizeof(address.bytes));
     break;
   }
@@ -130,10 +130,10 @@ IPCReply NetNCDManageDevice::IOCtlV(const IOCtlVRequest& request)
     break;
   }
 
-  mem_write_u32(&memory, common_result, request.io_vectors.at(common_vector).address);
+  mem_write_u32(&memory, common_result, ios_io_vector(&request, common_vector)->address);
   if (common_vector == 1)
   {
-    mem_write_u32(&memory, common_result, request.io_vectors.at(common_vector).address + 4);
+    mem_write_u32(&memory, common_result, ios_io_vector(&request, common_vector)->address + 4);
   }
   return IPCReply(return_value);
 }

@@ -26,7 +26,7 @@
 #include "Core/IOS/ES/ES.h"
 #include "Core/IOS/ES/Formats.h"
 #include "Core/IOS/FS/FileSystem.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/IOS/Uids.h"
 #include "Core/IOS/VersionInfo.h"
 #include "Core/PowerPC/MMU.h"
@@ -361,7 +361,7 @@ bool boot_disc_gc(Core::System& system, const DiscIO::VolumeDisc& volume)
 // but we cannot rely on this because we don't require any system titles to be installed.
 static void CreateSystemMenuTitleDirs(Core::System& system)
 {
-  es_create_title_directories(system.GetIOS()->GetES(), Titles::SYSTEM_MENU, IOS::SYSMENU_GID);
+  es_create_title_directories(&system.GetIOS()->es, Titles::SYSTEM_MENU, IOS::SYSMENU_GID);
 }
 
 // A file of the system menu's on the NAND, made when it is not there
@@ -371,8 +371,8 @@ static IOS::HLE::FS::FileHandle OpenSystemMenuFile(Core::System& system, const c
   char path[COMMON_NAND_PATH_SIZE];
   CreateSystemMenuTitleDirs(system);
   common_nand_title_data_file_path(Titles::SYSTEM_MENU, name, path, sizeof(path));
-  return IOS::HLE::FS::CreateAndOpenFile(system.GetIOS()->GetFS(), IOS::SYSMENU_UID,
-                                         IOS::SYSMENU_GID, path, {rw_mode, rw_mode, rw_mode});
+  return IOS::HLE::FS::CreateAndOpenFile(system.GetIOS()->nand, IOS::SYSMENU_UID, IOS::SYSMENU_GID,
+                                         path, {rw_mode, rw_mode, rw_mode});
 }
 
 static void UpdateStateFlags(Core::System& system, bool disc)
@@ -390,7 +390,7 @@ static void UpdateStateFlags(Core::System& system, bool disc)
 
 bool boot_setup_wii_memory(Core::System& system, bool is_devkit)
 {
-  const auto fs = system.GetIOS()->GetFS();
+  const auto fs = system.GetIOS()->nand;
   char path[COMMON_NAND_PATH_SIZE];
   settings_writer_t setting;
 
@@ -466,10 +466,11 @@ bool boot_disc_wii(Core::System& system, const DiscIO::VolumeDisc& volume)
   const u64 ios = ios_override >= 0 ? Titles::IOS(static_cast<u32>(ios_override)) : tmd.GetIOSId();
 
   const bool is_devkit = volume.GetTicket(data_partition).IsDevkit();
-  if (!boot_setup_wii_memory(system, is_devkit) || !system.GetIOS()->BootIOS(ios))
+  if (!boot_setup_wii_memory(system, is_devkit) ||
+      !ios_kernel_boot_ios(system.GetIOS(), ios, false, NULL))
     return false;
 
-  auto di = static_cast<IOS::HLE::DIDevice*>(system.GetIOS()->GetDeviceByName("/dev/di"));
+  auto di = static_cast<IOS::HLE::DIDevice*>(ios_kernel_find_device(system.GetIOS(), "/dev/di"));
 
   di->InitializeIfFirstTime();
   di->ChangePartition(data_partition);
@@ -502,20 +503,20 @@ bool boot_disc_wii(Core::System& system, const DiscIO::VolumeDisc& volume)
 
   // Warning: This call will set incorrect running game metadata if our volume parameter
   // doesn't point to the same disc as the one that's inserted in the emulated disc drive!
-  system.GetIOS()->GetESDevice()->DIVerify(tmd, volume.GetTicket(partition));
+  IOS::HLE::GetESDevice(system.GetIOS())->DIVerify(tmd, volume.GetTicket(partition));
 
   return true;
 }
 
 bool boot_nand_title(Core::System& system, u64 title_id)
 {
-  auto* const es = system.GetIOS()->GetESDevice();
+  auto* const es = IOS::HLE::GetESDevice(system.GetIOS());
   bool is_devkit = false;
 
   UpdateStateFlags(system, false);
 
   IOS::ES::TicketReader ticket;
-  es_find_ticket(system.GetIOS()->GetES(), title_id, ES_ANY_TICKET_VERSION, ticket.GetBlob());
+  es_find_ticket(&system.GetIOS()->es, title_id, ES_ANY_TICKET_VERSION, ticket.GetBlob());
   if (ticket.IsValid())
     is_devkit = ticket.IsDevkit();
   else
@@ -526,7 +527,7 @@ bool boot_nand_title(Core::System& system, u64 title_id)
 
 bool boot_wad(Core::System& system, const disc_volume_t* wad)
 {
-  if (!wii_wad_install(system.GetIOS()->GetES(), wad, true))
+  if (!wii_wad_install(&system.GetIOS()->es, wad, true))
   {
     PanicAlert("Cannot boot this WAD because it could not be installed to the NAND.");
     return false;

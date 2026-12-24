@@ -13,8 +13,8 @@
 #include "Core/HW/GPFifo.h"
 #include "Core/HW/MMIO.h"
 #include "Core/HW/SystemTimers.h"
-#include "Core/IOS/IOS.h"
-#include "Core/IOS/STM/STM.h"
+#include "Core/IOS/IosKernel.h"
+#include "Core/IOS/STM/IosStm.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
 #include "Core/SystemC.h"
@@ -282,26 +282,16 @@ static void pi_toggle_reset_button_event(Core::System& system, u64 userdata, s64
   pi_set_interrupt(&system.GetProcessorInterface(), PI_INT_CAUSE_RST_BUTTON, !userdata);
 }
 
-static IOS::HLE::STMEventHookDevice* pi_stm_event_hook(Core::System& system)
-{
-  IOS::HLE::EmulationKernel* const ios = system.GetIOS();
-  if (!ios)
-    return NULL;
-  return static_cast<IOS::HLE::STMEventHookDevice*>(ios->GetDeviceByName("/dev/stm/eventhook"));
-}
-
 static void pi_ios_notify_reset_button_event(Core::System& system, u64 userdata, s64 cycles_late)
 {
-  IOS::HLE::STMEventHookDevice* const stm = pi_stm_event_hook(system);
-  if (stm)
-    stm->ResetButton();
+  if (system.GetIOS())
+    ios_stm_trigger(system.GetIOS(), STM_EVENT_RESET);
 }
 
 static void pi_ios_notify_power_button_event(Core::System& system, u64 userdata, s64 cycles_late)
 {
-  IOS::HLE::STMEventHookDevice* const stm = pi_stm_event_hook(system);
-  if (stm)
-    stm->PowerButton();
+  if (system.GetIOS())
+    ios_stm_trigger(system.GetIOS(), STM_EVENT_POWER);
 }
 
 void pi_reset_button_tap(processor_interface_t* pi)

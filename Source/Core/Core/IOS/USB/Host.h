@@ -8,7 +8,7 @@
 #include <retro_atomic.h>
 #include "Common/CommonTypes.h"
 #include "Core/IOS/Device.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/IOS/USB/Common.h"
 #include "Core/IOS/USB/USBScanner.h"
 
@@ -17,15 +17,16 @@ struct pointer_wrap;
 namespace IOS::HLE
 {
 // Common base class for USB host devices (such as /dev/usb/oh0 and /dev/usb/ven).
-class USBHost : public EmulationDevice
+class USBHost : public Device
 {
 public:
-  USBHost(EmulationKernel& ios, const char* device_name);
-  ~USBHost() override;
+  USBHost(ios_kernel_t* ios, const char* device_name);
+  ~USBHost();
 
-  IPCReply Open(const OpenRequest& request) override;
+  IPCReply Open(const OpenRequest& request);
 
-  void DoState(struct pointer_wrap* p) override;
+  void DoState(struct pointer_wrap* p);
+  void Update();
 
   void OnDevicesChanged(const USBDeviceList* new_devices);
 
@@ -50,7 +51,6 @@ protected:
   USBDeviceList m_devices{};
 
 private:
-  void Update() override;
   void OnDevicesChangedInternal(const USBDeviceList* new_devices);
   void UpdateFromScanner();
 

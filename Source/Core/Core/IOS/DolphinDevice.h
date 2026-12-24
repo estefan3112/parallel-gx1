@@ -1,23 +1,19 @@
-// Copyright 2019 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2019 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_IOS_DOLPHIN_DEVICE_H
+#define CORE_IOS_DOLPHIN_DEVICE_H
 
-#include "Common/Timer.h"
-#include "Core/IOS/Device.h"
+#include <retro_common_api.h>
 
-namespace IOS::HLE
-{
-class DolphinDevice final : public EmulationDevice
-{
-public:
-  DolphinDevice(EmulationKernel& ios, const char* device_name);
-  IPCReply IOCtlV(const IOCtlVRequest& request) override;
+#include "Core/IOS/IosKernel.h"
 
-private:
-  IPCReply GetElapsedTime(const IOCtlVRequest& request) const;
-  IPCReply GetSystemTime(const IOCtlVRequest& request) const;
+RETRO_BEGIN_DECLS
 
-  common_timer_t m_timer{};
-};
-}  // namespace IOS::HLE
+/* /dev/dolphin, which no console has: it tells homebrew about the emulator; NULL when out of
+ * memory */
+ios_device_t *ios_dolphin_device_new(ios_kernel_t *kernel);
+
+RETRO_END_DECLS
+
+#endif

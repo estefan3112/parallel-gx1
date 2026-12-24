@@ -7,7 +7,7 @@
 
 #include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/IOS/USB/OH0/OH0.h"
 
 namespace IOS::HLE
@@ -39,16 +39,15 @@ static void GetVidPidFromDevicePath(const char* device_path, u16& vid, u16& pid)
   pid = static_cast<u16>(strtoul(parts[4], nullptr, 16));
 }
 
-OH0Device::OH0Device(EmulationKernel& ios, const char* name)
-    : EmulationDevice(ios, name, DeviceType::OH0)
+OH0Device::OH0Device(ios_kernel_t* ios, const char* path) : Device(ios, path, IOS_DEVICE_OH0)
 {
-  if (*name)
-    GetVidPidFromDevicePath(name, m_vid, m_pid);
+  if (*path)
+    GetVidPidFromDevicePath(path, m_vid, m_pid);
 }
 
 void OH0Device::DoState(pointer_wrap_t* p)
 {
-  m_oh0 = static_cast<OH0*>(GetEmulationKernel().GetDeviceByName("/dev/usb/oh0"));
+  m_oh0 = static_cast<OH0*>(ios_kernel_find_device(kernel, "/dev/usb/oh0"));
   Device::DoState(p);
   POINTER_WRAP_DO(p, m_vid);
   POINTER_WRAP_DO(p, m_pid);
@@ -60,7 +59,7 @@ IPCReply OH0Device::Open(const OpenRequest& request)
   if (m_vid == 0 && m_pid == 0)
     return IPCReply(IPC_ENOENT);
 
-  m_oh0 = static_cast<OH0*>(GetEmulationKernel().GetDeviceByName("/dev/usb/oh0"));
+  m_oh0 = static_cast<OH0*>(ios_kernel_find_device(kernel, "/dev/usb/oh0"));
 
   return IPCReply(m_oh0->DeviceOpen(m_vid, m_pid, &m_device_id));
 }
@@ -81,3 +80,8 @@ IPCReply OH0Device::IOCtlV(const IOCtlVRequest& request)
   return m_oh0->DeviceIOCtlV(m_device_id, request);
 }
 }  // namespace IOS::HLE
+
+ios_device_t* ios_oh0_device_new(ios_kernel_t* ios, const char* path)
+{
+  return IOS::HLE::MakeDevice(new IOS::HLE::OH0Device(ios, path ? path : ""));
+}

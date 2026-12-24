@@ -19,7 +19,7 @@ USB_VEN::~USB_VEN() = default;
 
 IPCReply USB_VEN::IOCtl(const IOCtlRequest& request)
 {
-  request.Log(GetDeviceName(), COMMON_LOG_IOS_USB);
+  ios_ioctl_log(&request, name, COMMON_LOG_IOS_USB, COMMON_LOG_LINFO);
   switch (request.request)
   {
   case USB::IOCTL_USBV5_GETVERSION:
@@ -51,7 +51,7 @@ IPCReply USB_VEN::IOCtl(const IOCtlRequest& request)
     return device ? CancelEndpoint(*device, request) : IPCReply(IPC_EINVAL);
   }
   default:
-    request.DumpUnknown(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_USB, COMMON_LOG_LERROR);
+    ios_ioctl_dump_unknown(&request, kernel->memory, name, COMMON_LOG_IOS_USB, COMMON_LOG_LERROR);
     return IPCReply(IPC_SUCCESS);
   }
 }
@@ -67,7 +67,7 @@ IPCReply USB_VEN::IOCtlV(const IOCtlVRequest& request)
   {
     // isochronous messages take four vectors, the others two
     const size_t num_vectors = request.request == USB::IOCTLV_USBV5_ISOMSG ? 4 : 2;
-    if (request.in_vectors.size() + request.io_vectors.size() != num_vectors)
+    if (request.num_in + request.num_io != num_vectors)
       return IPCReply(IPC_EINVAL);
     USBV5Device* device = GetUSBV5Device(request.in_vectors[0].address);
     if (!device)
@@ -91,13 +91,13 @@ s32 USB_VEN::SubmitTransfer(USB::Device& device, const IOCtlVRequest& ioctlv)
   switch (ioctlv.request)
   {
   case USB::IOCTLV_USBV5_CTRLMSG:
-    return device.SubmitTransfer(new USB::V5CtrlMessage(GetEmulationKernel(), ioctlv));
+    return device.SubmitTransfer(new USB::V5CtrlMessage(kernel, ioctlv));
   case USB::IOCTLV_USBV5_INTRMSG:
-    return device.SubmitTransfer(new USB::V5IntrMessage(GetEmulationKernel(), ioctlv));
+    return device.SubmitTransfer(new USB::V5IntrMessage(kernel, ioctlv));
   case USB::IOCTLV_USBV5_BULKMSG:
-    return device.SubmitTransfer(new USB::V5BulkMessage(GetEmulationKernel(), ioctlv));
+    return device.SubmitTransfer(new USB::V5BulkMessage(kernel, ioctlv));
   case USB::IOCTLV_USBV5_ISOMSG:
-    return device.SubmitTransfer(new USB::V5IsoMessage(GetEmulationKernel(), ioctlv));
+    return device.SubmitTransfer(new USB::V5IsoMessage(kernel, ioctlv));
   default:
     return IPC_EINVAL;
   }

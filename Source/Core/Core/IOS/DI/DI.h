@@ -8,7 +8,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/RetroDeque.h"
 #include "Core/IOS/Device.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "DiscIO/Volume.h"
 
 struct pointer_wrap;
@@ -31,20 +31,20 @@ void Init();
 
 namespace IOS::HLE
 {
-class DIDevice : public EmulationDevice
+class DIDevice : public Device
 {
 public:
-  DIDevice(EmulationKernel& ios, const char* device_name);
-  ~DIDevice() override;
+  DIDevice(ios_kernel_t* ios, const char* device_name);
+  ~DIDevice();
 
   static void InterruptFromDVDInterface(DVD::DIInterruptType interrupt_type);
   static DiscIO::Partition GetCurrentPartition();
 
-  void DoState(struct pointer_wrap* p) override;
+  void DoState(struct pointer_wrap* p);
 
-  IPCReply Open(const OpenRequest& request) override;
-  IPCReply IOCtl(const IOCtlRequest& request) override;
-  IPCReply IOCtlV(const IOCtlVRequest& request) override;
+  IPCReply Open(const OpenRequest& request);
+  IPCReply IOCtl(const IOCtlRequest& request);
+  IPCReply IOCtlV(const IOCtlVRequest& request);
 
   enum class DIIoctl : u32
   {
@@ -119,7 +119,7 @@ private:
   };
 
   friend bool ::boot_disc_wii(Core::System&, const DiscIO::VolumeDisc&);
-  friend void ::IOS::HLE::Init(Core::System&);
+  friend void ::ios_register_device_events(core_timing_t* timing);
 
   void ProcessQueuedIOCtl();
   DIResult StartIOCtl(const IOCtlRequest& request);

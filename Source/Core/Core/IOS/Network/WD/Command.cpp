@@ -61,8 +61,8 @@ NetWDCommandDevice::Status NetWDCommandDevice::GetTargetStatusForMode(WD::Mode m
   }
 }
 
-NetWDCommandDevice::NetWDCommandDevice(EmulationKernel& ios, const char* device_name)
-    : EmulationDevice(ios, device_name)
+NetWDCommandDevice::NetWDCommandDevice(ios_kernel_t* ios, const char* device_name)
+    : Device(ios, device_name)
 {
   u32_deque_init(&m_recv_frame_requests, 8);
   u32_deque_init(&m_recv_notification_requests, 8);
@@ -95,8 +95,6 @@ void NetWDCommandDevice::Update()
 
 void NetWDCommandDevice::ProcessRecvRequests()
 {
-  auto& system = GetSystem();
-
   // Because we currently do not actually emulate the wireless driver, we have no frames
   // and no notification data that could be used to reply to requests.
   // Therefore, requests are left pending to simulate the situation where there is nothing to send.
@@ -128,7 +126,7 @@ void NetWDCommandDevice::ProcessRecvRequests()
       }
 
       INFO_LOG(IOS_NET, "Processed request %08x (result %08x)", request, (unsigned)result);
-      GetEmulationKernel().EnqueueIPCReply(Request{system, request}, result);
+      ios_kernel_reply_at(kernel, request, result, CT_FROM_CPU);
       u32_deque_pop_front(queues[i]);
     }
   }
@@ -213,7 +211,7 @@ IPCReply NetWDCommandDevice::Open(const OpenRequest& request)
     if (m_target_status == Status::Idle && mode <= WD::Mode::Unknown6)
     {
       m_mode = mode;
-      m_ipc_owner_fd = request.fd;
+      m_ipc_owner_fd = request.base.fd;
       m_buffer_flags = buffer_flags;
     }
   }
@@ -240,7 +238,7 @@ IPCReply NetWDCommandDevice::Close(u32 fd)
 
 IPCReply NetWDCommandDevice::SetLinkState(const IOCtlVRequest& request)
 {
-  const auto* vector = request.GetVector(0);
+  const auto* vector = ios_any_vector(&request, 0);
   if (!vector || vector->address == 0)
     return IPCReply(u32(ResultCode::IllegalParameter));
 
@@ -292,7 +290,7 @@ IPCReply NetWDCommandDevice::GetLinkState(const IOCtlVRequest& request) const
 
 IPCReply NetWDCommandDevice::Disassociate(const IOCtlVRequest& request)
 {
-  const auto* vector = request.GetVector(0);
+  const auto* vector = ios_any_vector(&request, 0);
   if (!vector || vector->address == 0)
     return IPCReply(u32(ResultCode::IllegalParameter));
 
@@ -326,7 +324,7 @@ IPCReply NetWDCommandDevice::Disassociate(const IOCtlVRequest& request)
 
 IPCReply NetWDCommandDevice::GetInfo(const IOCtlVRequest& request) const
 {
-  const auto* vector = request.GetVector(0);
+  const auto* vector = ios_any_vector(&request, 0);
   if (!vector || vector->address == 0)
     return IPCReply(u32(ResultCode::IllegalParameter));
 
@@ -355,11 +353,11 @@ IPCReply NetWDCommandDevice::IOCtlV(const IOCtlVRequest& request)
   {
     // Gives parameters detailing type of scan and what to match
     // XXX - unused
-    // ScanInfo *scan = (ScanInfo *)memory.GetPointer(request.in_vectors.at(0).m_Address);
+    // ScanInfo *scan = (ScanInfo *)memory.GetPointer(ios_in_vector(&request, 0)->m_Address);
 
     auto& system = GetSystem();
     auto& memory = system.GetMemory();
-    u16* results = (u16*)mem_get_pointer_for_range(&memory, request.io_vectors.at(0).address,
+    u16* results = (u16*)mem_get_pointer_for_range(&memory, ios_io_vector(&request, 0)->address,
                                                    sizeof(u16) + sizeof(BSSInfo));
     // a buffer for the results that is not in the emulated software's memory
     if (!results)
@@ -388,11 +386,11 @@ IPCReply NetWDCommandDevice::IOCtlV(const IOCtlVRequest& request)
     return GetInfo(request);
 
   case IOCTLV_WD_RECV_FRAME:
-    u32_deque_push_back_growing(&m_recv_frame_requests, &request.address);
+    u32_deque_push_back_growing(&m_recv_frame_requests, &request.base.address);
     return IPCReply::None();
 
   case IOCTLV_WD_RECV_NOTIFICATION:
-    u32_deque_push_back_growing(&m_recv_notification_requests, &request.address);
+    u32_deque_push_back_growing(&m_recv_notification_requests, &request.base.address);
     return IPCReply::None();
 
   case IOCTLV_WD_SET_CONFIG:
@@ -406,7 +404,7 @@ IPCReply NetWDCommandDevice::IOCtlV(const IOCtlVRequest& request)
   case IOCTLV_WD_CHANGE_GAMEINFO:
   case IOCTLV_WD_CHANGE_VTSF:
   default:
-    request.Dump(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_NET, COMMON_LOG_LWARNING);
+    ios_ioctlv_dump(&request, kernel->memory, name, COMMON_LOG_IOS_NET, COMMON_LOG_LWARNING);
   }
 
   return IPCReply(IPC_SUCCESS);

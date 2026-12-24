@@ -26,8 +26,8 @@
 #include "Core/Core.h"
 #include "Core/HW/ProcessorInterface.h"
 #include "Core/HW/Wiimote.h"
-#include "Core/IOS/IOS.h"
-#include "Core/IOS/STM/STM.h"
+#include "Core/IOS/IosKernel.h"
+#include "Core/IOS/STM/IosStm.h"
 #include "Core/System.h"
 #include "Core/SystemC.h"
 #include "Core/WiiRoot.h"
@@ -182,15 +182,11 @@ void SetUserDirectory(std::string custom_path)
 bool TriggerSTMPowerEvent()
 {
   const auto ios = Core::System::GetInstance().GetIOS();
-  if (!ios)
-    return false;
-
-  const auto stm = ios->GetDeviceByName("/dev/stm/eventhook");
-  if (!stm || !static_cast<IOS::HLE::STMEventHookDevice*>(stm)->HasHookInstalled())
+  if (!ios || !ios_stm_has_hook(ios))
     return false;
 
   Core::DisplayMessage("Shutting down");
-  pi_power_button_tap(&ios->GetSystem().GetProcessorInterface());
+  pi_power_button_tap(&ios->system->GetProcessorInterface());
 
   return true;
 }

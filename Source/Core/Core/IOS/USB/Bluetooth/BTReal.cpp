@@ -28,7 +28,7 @@
 namespace IOS::HLE
 {
 
-BluetoothRealDevice::BluetoothRealDevice(EmulationKernel& ios, const char* device_name)
+BluetoothRealDevice::BluetoothRealDevice(ios_kernel_t* ios, const char* device_name)
     : BluetoothBaseDevice(ios, device_name)
 {
   LoadLinkKeys();
@@ -44,13 +44,14 @@ BluetoothRealDevice::~BluetoothRealDevice()
 
 // The message waiting on a request, kept as the request's address, 0 for none
 template <typename T>
-static void DoStateForMessage(EmulationKernel& ios, pointer_wrap_t* p, T*& message)
+static void DoStateForMessage(ios_kernel_t* ios, pointer_wrap_t* p, T*& message)
 {
   u32 request_address = (message != nullptr) ? message->ios_request.address : 0;
   POINTER_WRAP_DO(p, request_address);
   if (request_address != 0)
   {
-    IOCtlVRequest request{ios.GetSystem(), request_address};
+    IOCtlVRequest request;
+    ios_read_ioctlv_request(&request, ios->memory, request_address);
     delete message;
     message = new T(ios, request);
   }
@@ -92,7 +93,7 @@ IPCReply BluetoothRealDevice::IOCtlV(const IOCtlVRequest& request)
   {
     auto& memory = GetSystem().GetMemory();
 
-    const USB::V0CtrlMessage ctrl(GetEmulationKernel(), request);
+    const USB::V0CtrlMessage ctrl(kernel, request);
     const USB::V0CtrlMessage* const cmd = &ctrl;
     const u16 opcode = common_swap16(mem_read_u16(&memory, cmd->data_address));
     if (!m_lib_usb_bt_adapter->IsWiiBTModule() && (opcode == 0xFC4C || opcode == 0xFC4F))
@@ -152,7 +153,7 @@ IPCReply BluetoothRealDevice::IOCtlV(const IOCtlVRequest& request)
   // ACL data (incoming or outgoing)
   case USB::IOCTLV_USBV0_BLKMSG:
   {
-    USB::V0BulkMessage* const cmd = new USB::V0BulkMessage(GetEmulationKernel(), request);
+    USB::V0BulkMessage* const cmd = new USB::V0BulkMessage(kernel, request);
     if (cmd->endpoint == ACL_DATA_IN)
     {
       delete m_acl_endpoint;
@@ -171,7 +172,7 @@ IPCReply BluetoothRealDevice::IOCtlV(const IOCtlVRequest& request)
   // Incoming HCI events
   case USB::IOCTLV_USBV0_INTRMSG:
   {
-    USB::V0IntrMessage* const cmd = new USB::V0IntrMessage(GetEmulationKernel(), request);
+    USB::V0IntrMessage* const cmd = new USB::V0IntrMessage(kernel, request);
     if (cmd->endpoint == HCI_EVENT)
     {
       delete m_hci_endpoint;
@@ -232,7 +233,7 @@ void BluetoothRealDevice::TryToFillHCIEndpoint()
     assert(size <= m_hci_endpoint->length);
 
     m_hci_endpoint->FillBuffer(buffer, size);
-    GetEmulationKernel().EnqueueIPCReply(m_hci_endpoint->ios_request, s32(size));
+    ios_kernel_reply(kernel, &m_hci_endpoint->ios_request, s32(size));
     m_lib_usb_bt_adapter->ReleaseHCIEvent();
   }
 
@@ -352,7 +353,7 @@ void BluetoothRealDevice::TryToFillACLEndpoint()
   assert(size <= m_acl_endpoint->length);
 
   m_acl_endpoint->FillBuffer(buffer, size);
-  GetEmulationKernel().EnqueueIPCReply(m_acl_endpoint->ios_request, s32(size));
+  ios_kernel_reply(kernel, &m_acl_endpoint->ios_request, s32(size));
   m_lib_usb_bt_adapter->PopACLData();
 
   delete m_acl_endpoint;
@@ -372,8 +373,8 @@ void BluetoothRealDevice::DoState(pointer_wrap_t* p)
 
   Device::DoState(p);
 
-  DoStateForMessage(GetEmulationKernel(), p, m_hci_endpoint);
-  DoStateForMessage(GetEmulationKernel(), p, m_acl_endpoint);
+  DoStateForMessage(kernel, p, m_hci_endpoint);
+  DoStateForMessage(kernel, p, m_acl_endpoint);
 
   if (pointer_wrap_is_read(p))
   {
@@ -474,7 +475,7 @@ void BluetoothRealDevice::FakeVendorCommandReply(u16 opcode, USB::V0IntrMessage&
   assert(sizeof(payload) <= ctrl.length);
 
   mem_copy_to_emu(&GetSystem().GetMemory(), ctrl.data_address, &payload, sizeof(payload));
-  GetEmulationKernel().EnqueueIPCReply(ctrl.ios_request, s32(sizeof(payload)));
+  ios_kernel_reply(kernel, &ctrl.ios_request, s32(sizeof(payload)));
 }
 
 void BluetoothRealDevice::FakeSyncButtonEvent(USB::V0IntrMessage& ctrl, const u8* payload,
@@ -486,7 +487,7 @@ void BluetoothRealDevice::FakeSyncButtonEvent(USB::V0IntrMessage& ctrl, const u8
 
   mem_copy_to_emu(&memory, ctrl.data_address, &hci_event, sizeof(hci_event));
   mem_copy_to_emu(&memory, ctrl.data_address + sizeof(hci_event), payload, size);
-  GetEmulationKernel().EnqueueIPCReply(ctrl.ios_request, s32(sizeof(hci_event) + size));
+  ios_kernel_reply(kernel, &ctrl.ios_request, s32(sizeof(hci_event) + size));
 }
 
 void BluetoothRealDevice::SetLinkKey(const bdaddr_t& bdaddr, const linkkey_t& linkkey)

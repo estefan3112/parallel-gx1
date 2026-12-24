@@ -22,7 +22,7 @@
 #include "Core/HW/SystemTimers.h"
 #include "Core/HW/VideoInterface.h"
 #include "Core/HW/WII_IPC.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/State.h"
 #include "Core/System.h"
 
@@ -53,7 +53,7 @@ void Init(Core::System& system, const sram_t* override_sram)
   if (system.IsWii())
   {
     wii_ipc_init(&system.GetWiiIPC());
-    IOS::HLE::Init(system);  // Depends on Memory
+    ios_init(&system);  // Depends on Memory
   }
 
   mem_init_mmio(&system.GetMemory(), system);
@@ -62,7 +62,7 @@ void Init(Core::System& system, const sram_t* override_sram)
 void Shutdown(Core::System& system)
 {
   // IOS should always be shut down regardless of IsWii because it can be running in GC mode (MIOS).
-  IOS::HLE::Shutdown(system);  // Depends on Memory
+  ios_shutdown(&system);  // Depends on Memory
 
   st_shutdown(&system.GetSystemTimers());
   cpu_shutdown(&system.GetCPU());
@@ -106,7 +106,7 @@ void DoState(Core::System& system, pointer_wrap_t* p)
   {
     wii_ipc_do_state(&system.GetWiiIPC(), p);
     pointer_wrap_do_marker(p, "IOS");
-    system.GetIOS()->DoState(p);
+    ios_kernel_do_state(system.GetIOS(), p);
     pointer_wrap_do_marker(p, "IOS::HLE");
   }
 

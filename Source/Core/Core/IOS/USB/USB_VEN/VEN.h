@@ -4,7 +4,7 @@
 #pragma once
 
 #include "Core/IOS/Device.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/IOS/USB/Host.h"
 #include "Core/IOS/USB/USBV5.h"
 
@@ -14,10 +14,10 @@ class USB_VEN final : public USBV5ResourceManager
 {
 public:
   using USBV5ResourceManager::USBV5ResourceManager;
-  ~USB_VEN() override;
+  ~USB_VEN();
 
-  IPCReply IOCtl(const IOCtlRequest& request) override;
-  IPCReply IOCtlV(const IOCtlVRequest& request) override;
+  IPCReply IOCtl(const IOCtlRequest& request);
+  IPCReply IOCtlV(const IOCtlVRequest& request);
 
 private:
   IPCReply CancelEndpoint(USBV5Device& device, const IOCtlRequest& request);

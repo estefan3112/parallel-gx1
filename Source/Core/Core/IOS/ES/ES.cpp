@@ -56,18 +56,18 @@ constexpr u64 GetESBootTicks(u32 ios_version)
 }
 }  // namespace
 
-ESDevice::ESDevice(EmulationKernel& ios, const char* device_name)
-    : EmulationDevice(ios, device_name), m_core(*ios.GetES())
+ESDevice::ESDevice(ios_kernel_t* ios, const char* device_name)
+    : Device(ios, device_name), m_core(*&ios->es)
 {
   for (auto& context : m_contexts)
     context.ipc_fd = -1;
 
-  auto& system = ios.GetSystem();
+  auto& system = *ios->system;
   if (Core::IsRunning(system))
   {
     auto& core_timing = system.GetCoreTiming();
     ct_remove_event(&core_timing, s_finish_init_event);
-    ct_schedule_event(&core_timing, GetESBootTicks(ios.GetVersion()), s_finish_init_event, 0,
+    ct_schedule_event(&core_timing, GetESBootTicks(ios_kernel_version(ios)), s_finish_init_event, 0,
                       CT_FROM_CPU);
   }
   else
@@ -86,15 +86,15 @@ void ESDevice::InitializeEmulationState(core_timing_t& core_timing)
 {
   s_finish_init_event =
       ct_register_event(&core_timing, "IOS-ESFinishInit", [](Core::System& system_, u64, s64) {
-        system_.GetIOS()->GetESDevice()->FinishInit();
+        GetESDevice(system_.GetIOS())->FinishInit();
       });
   s_reload_ios_for_ppc_launch_event = ct_register_event(
       &core_timing, "IOS-ESReloadIOSForPPCLaunch", [](Core::System& system_, u64 ios_id, s64) {
-        system_.GetIOS()->GetESDevice()->LaunchTitle(ios_id, HangPPC::Yes);
+        GetESDevice(system_.GetIOS())->LaunchTitle(ios_id, true);
       });
   s_bootstrap_ppc_for_launch_event = ct_register_event(
       &core_timing, "IOS-ESBootstrapPPCForLaunch",
-      [](Core::System& system_, u64, s64) { system_.GetIOS()->GetESDevice()->BootstrapPPC(); });
+      [](Core::System& system_, u64, s64) { GetESDevice(system_.GetIOS())->BootstrapPPC(); });
 }
 
 void ESDevice::FinalizeEmulationState()
@@ -106,14 +106,13 @@ void ESDevice::FinalizeEmulationState()
 
 void ESDevice::FinishInit()
 {
-  GetEmulationKernel().InitIPC();
+  ios_kernel_init_ipc(kernel);
 
   u64 pending_launch_title_id = 0;
   bool has_pending_launch = false;
 
   {
-    const auto launch_file =
-        FS::OpenFile(GetEmulationKernel().GetFS(), LAUNCH_FILE_PATH, NAND_FS_READ);
+    const auto launch_file = FS::OpenFile(kernel->nand, LAUNCH_FILE_PATH, NAND_FS_READ);
     if (launch_file)
       has_pending_launch = launch_file.Read(&pending_launch_title_id, 1);
   }
@@ -121,7 +120,7 @@ void ESDevice::FinishInit()
   if (has_pending_launch)
   {
     NOTICE_LOG(IOS, "Re-launching title %016" PRIx64 " after IOS reload.", pending_launch_title_id);
-    LaunchTitle(pending_launch_title_id, HangPPC::No);
+    LaunchTitle(pending_launch_title_id, false);
   }
 }
 
@@ -139,43 +138,43 @@ void ESDevice::SetActiveTitle(const es_blob_t& tmd, const es_blob_t& ticket,
   }
 }
 
-static bool UpdateUIDAndGID(EmulationKernel& kernel, es_uid_map_t* uid_map, const es_blob_t& tmd)
+static bool UpdateUIDAndGID(ios_kernel_t* kernel, es_uid_map_t* uid_map, const es_blob_t& tmd)
 {
   const u64 title_id = es_tmd_title_id(&tmd);
-  const u32 uid = es_uid_map_get(uid_map, kernel.GetFS(), title_id);
+  const u32 uid = es_uid_map_get(uid_map, kernel->nand, title_id);
   if (uid == 0)
   {
     ERROR_LOG(IOS_ES, "Failed to get UID for title %016" PRIx64, (u64)title_id);
     return false;
   }
-  kernel.SetUidForPPC(uid);
-  kernel.SetGidForPPC(es_tmd_group_id(&tmd));
+  kernel->ppc_uid = uid;
+  kernel->ppc_gid = es_tmd_group_id(&tmd);
   return true;
 }
 
-static bool UpdateUIDAndGID(EmulationKernel& kernel, const es_blob_t& tmd)
+static bool UpdateUIDAndGID(ios_kernel_t* kernel, const es_blob_t& tmd)
 {
   es_uid_map_t uid_map;
-  es_uid_map_load(&uid_map, kernel.GetFSCore(), nullptr);
+  es_uid_map_load(&uid_map, &kernel->fs, nullptr);
   const bool updated = UpdateUIDAndGID(kernel, &uid_map, tmd);
   es_uid_map_free(&uid_map);
   return updated;
 }
 
-static ReturnCode CheckIsAllowedToSetUID(EmulationKernel& kernel, es_uid_map_t* uid_map,
+static ReturnCode CheckIsAllowedToSetUID(ios_kernel_t* kernel, es_uid_map_t* uid_map,
                                          const u32 caller_uid)
 {
-  const u32 system_menu_uid = es_uid_map_get(uid_map, kernel.GetFS(), Titles::SYSTEM_MENU);
+  const u32 system_menu_uid = es_uid_map_get(uid_map, kernel->nand, Titles::SYSTEM_MENU);
   if (!system_menu_uid)
     return ES_SHORT_READ;
 
   if (caller_uid == system_menu_uid)
     return IPC_SUCCESS;
 
-  if (kernel.GetVersion() == 62)
+  if (ios_kernel_version(kernel) == 62)
   {
     // The Wii U Transfer Tool, the Wii System Transfer, and what the latter is in wagoncompat
-    const u64 title_id = es_active_title_id(kernel.GetES()) | 0xff;
+    const u64 title_id = es_active_title_id(&kernel->es) | 0xff;
     if (title_id == 0x00010001'484353ff || title_id == 0x00010001'484354ff ||
         title_id == 0x00010008'48435aff)
     {
@@ -193,9 +192,8 @@ IPCReply ESDevice::SetUID(u32 uid, const es_request_t& request)
 
   const u64 title_id = mem_read_u64(request.memory, request.in[0].address);
 
-  auto& kernel = GetEmulationKernel();
   es_uid_map_t uid_map;
-  es_uid_map_load(&uid_map, kernel.GetFSCore(), nullptr);
+  es_uid_map_load(&uid_map, &kernel->fs, nullptr);
   const s32 ret = CheckIsAllowedToSetUID(kernel, &uid_map, uid);
   if (ret < 0)
   {
@@ -225,14 +223,14 @@ IPCReply ESDevice::SetUID(u32 uid, const es_request_t& request)
   return IPCReply(IPC_SUCCESS, delay_ticks);
 }
 
-bool ESDevice::LaunchTitle(u64 title_id, HangPPC hang_ppc)
+bool ESDevice::LaunchTitle(u64 title_id, bool hang_ppc)
 {
   es_clear_active_title(&m_core);
 
   NOTICE_LOG(IOS_ES, "Launching title %016" PRIx64 "...", (u64)title_id);
 
   if ((title_id == Titles::SHOP || title_id == Titles::KOREAN_SHOP) &&
-      iosc_has_default_id(GetEmulationKernel().GetIOSC()))
+      iosc_has_default_id(&kernel->iosc))
   {
     ERROR_LOG(IOS_ES, "Refusing to launch the shop channel with default device credentials");
     CriticalAlert("You cannot use the Wii Shop Channel without using your own device credentials."
@@ -251,7 +249,7 @@ bool ESDevice::LaunchTitle(u64 title_id, HangPPC hang_ppc)
   return LaunchPPCTitle(title_id);
 }
 
-bool ESDevice::LaunchIOS(u64 ios_title_id, HangPPC hang_ppc)
+bool ESDevice::LaunchIOS(u64 ios_title_id, bool hang_ppc)
 {
   // A real Wii goes through several steps before getting to MIOS.
   //
@@ -288,7 +286,8 @@ bool ESDevice::LaunchIOS(u64 ios_title_id, HangPPC hang_ppc)
       {
         content_path[0] = '\0';
       }
-      launched = GetEmulationKernel().BootIOS(ios_title_id, hang_ppc, content_path);
+      launched = ios_kernel_boot_ios(kernel, ios_title_id, hang_ppc,
+                                     content_path[0] ? content_path : nullptr);
     }
     if (!launched)
     {
@@ -300,12 +299,12 @@ bool ESDevice::LaunchIOS(u64 ios_title_id, HangPPC hang_ppc)
     return true;
   }
 
-  return GetEmulationKernel().BootIOS(ios_title_id, hang_ppc);
+  return ios_kernel_boot_ios(kernel, ios_title_id, hang_ppc, nullptr);
 }
 
 s32 ESDevice::WriteLaunchFile(const es_blob_t& tmd, u64* ticks)
 {
-  fs_core_delete(GetEmulationKernel().GetFSCore(), PID_KERNEL, PID_KERNEL, SPACE_FILE_PATH, ticks);
+  fs_core_delete(&kernel->fs, PID_KERNEL, PID_KERNEL, SPACE_FILE_PATH, ticks);
 
   const size_t launch_size = sizeof(u64) + sizeof(es_ticket_view_t) + tmd.size;
   u8* const launch_data = static_cast<u8*>(std::calloc(1, launch_size));
@@ -360,8 +359,7 @@ bool ESDevice::LaunchPPCTitle(u64 title_id)
   // To keep track of the PPC title launch, a temporary launch file (LAUNCH_FILE_PATH) is used
   // to store the title ID of the title to launch and its TMD.
   // The launch file not existing means an IOS reload is required.
-  auto& kernel = GetEmulationKernel();
-  fs_core_t* const fs_core = kernel.GetFSCore();
+  fs_core_t* const fs_core = &kernel->fs;
   const s64 launch_file_fd =
       fs_core_open(fs_core, PID_KERNEL, PID_KERNEL, LAUNCH_FILE_PATH, NAND_FS_READ, &ticks);
   if (launch_file_fd < 0)
@@ -374,7 +372,7 @@ bool ESDevice::LaunchPPCTitle(u64 title_id)
 
     const u64 required_ios = tmd.GetIOSId();
     if (!Core::IsRunning(system))
-      return LaunchTitle(required_ios, HangPPC::Yes);
+      return LaunchTitle(required_ios, true);
     ct_remove_event(&core_timing, s_reload_ios_for_ppc_launch_event);
     ct_schedule_event(&core_timing, ticks, s_reload_ios_for_ppc_launch_event, required_ios,
                       CT_FROM_CPU);
@@ -422,7 +420,7 @@ bool ESDevice::LaunchPPCTitle(u64 title_id)
 
 bool ESDevice::BootstrapPPC()
 {
-  const bool result = GetEmulationKernel().BootstrapPPC(m_pending_ppc_boot_content_path);
+  const bool result = ios_kernel_bootstrap_ppc(kernel, m_pending_ppc_boot_content_path);
   m_pending_ppc_boot_content_path[0] = '\0';
   return result;
 }
@@ -465,7 +463,7 @@ IPCReply ESDevice::Open(const OpenRequest& request)
     context.active = true;
     context.uid = request.uid;
     context.gid = request.gid;
-    context.ipc_fd = request.fd;
+    context.ipc_fd = request.base.fd;
     return Device::Open(request);
   }
   return IPCReply{ES_FD_EXHAUSTED};
@@ -481,21 +479,20 @@ IPCReply ESDevice::Close(u32 fd)
   context->ipc_fd = -1;
 
   INFO_LOG(IOS_ES, "ES: Close");
-  m_is_active = false;
+  is_active = false;
   return IPCReply(IPC_SUCCESS);
 }
 
 IPCReply ESDevice::IOCtlV(const IOCtlVRequest& request)
 {
-  DEBUG_LOG(IOS_ES, "%s (%#x)", GetDeviceName(), request.request);
-  es_context_t* const context = FindActiveContext(request.fd);
+  DEBUG_LOG(IOS_ES, "%s (%#x)", name, request.request);
+  es_context_t* const context = FindActiveContext(request.base.fd);
   if (!context)
     return IPCReply(ES_EINVAL);
 
   IPCReply reply(IPC_SUCCESS);
-  es_request_t es_request = {&GetSystem().GetMemory(), request.request,
-                             request.in_vectors.items, request.in_vectors.count,
-                             request.io_vectors.items, request.io_vectors.count,
+  es_request_t es_request = {&GetSystem().GetMemory(), request.request,    request.in_vectors,
+                             request.num_in,           request.io_vectors, request.num_io,
                              reply.reply_delay_ticks};
   switch (request.request)
   {
@@ -509,8 +506,8 @@ IPCReply ESDevice::IOCtlV(const IOCtlVRequest& request)
   case 0x41:
   case 0x42:
     PanicAlert("IOS-ES: Unimplemented ioctlv %#x (%u in vectors, %u io vectors)", request.request,
-               request.in_vectors.count, request.io_vectors.count);
-    request.DumpUnknown(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_ES, COMMON_LOG_LERROR);
+               request.num_in, request.num_io);
+    ios_ioctlv_dump_unknown(&request, kernel->memory, name, COMMON_LOG_IOS_ES, COMMON_LOG_LERROR);
     return IPCReply(IPC_EINVAL);
 
   default:
@@ -571,7 +568,7 @@ IPCReply ESDevice::LaunchBC(const es_request_t& request)
 
   // Here, IOS checks the clock speed and prevents ioctlv 0x25 from being used in GC mode.
   // An alternative way to do this is to check whether the current active IOS is MIOS.
-  if (GetEmulationKernel().GetVersion() == IOS_VERSION_MIOS)
+  if (ios_kernel_version(kernel) == IOS_VERSION_MIOS)
     return IPCReply(ES_EINVAL);
 
   if (!LaunchTitle(Titles::BC))
@@ -600,11 +597,20 @@ ReturnCode ESDevice::DIVerify(const es_blob_t& tmd, const es_blob_t& ticket)
   if (ret != IPC_SUCCESS)
     return static_cast<ReturnCode>(ret);
 
-  auto& kernel = GetEmulationKernel();
   if (!UpdateUIDAndGID(kernel, m_core.tmd))
     return ES_SHORT_READ;
 
   return static_cast<ReturnCode>(
-      es_create_data_directory(&m_core, title_id, kernel.GetUidForPPC(), kernel.GetGidForPPC()));
+      es_create_data_directory(&m_core, title_id, kernel->ppc_uid, kernel->ppc_gid));
+}
+
+ESDevice* GetESDevice(const ios_kernel_t* ios)
+{
+  return static_cast<ESDevice*>(ios_kernel_find_device(ios, "/dev/es"));
 }
 }  // namespace IOS::HLE
+
+ios_device_t* ios_es_device_new(ios_kernel_t* ios)
+{
+  return IOS::HLE::MakeDevice(new IOS::HLE::ESDevice(ios, "/dev/es"));
+}

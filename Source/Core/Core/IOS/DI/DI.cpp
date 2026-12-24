@@ -43,8 +43,7 @@ ct_event_type_t* DIDevice::s_finish_executing_di_command;
 // The /dev/di of the running IOS, for the DVD interface's completion callbacks.
 static DIDevice* s_device;
 
-DIDevice::DIDevice(EmulationKernel& ios, const char* device_name)
-    : EmulationDevice(ios, device_name)
+DIDevice::DIDevice(ios_kernel_t* ios, const char* device_name) : Device(ios, device_name)
 {
   u32_deque_init(&m_commands_to_execute, 16);
   // A new IOS is built before the old one goes away, so the newest device wins.
@@ -98,7 +97,7 @@ IPCReply DIDevice::IOCtl(const IOCtlRequest& request)
   }
 
   const bool ready_to_execute = !m_has_executing_command;
-  u32_deque_push_back_growing(&m_commands_to_execute, &request.address);
+  u32_deque_push_back_growing(&m_commands_to_execute, &request.base.address);
 
   if (ready_to_execute)
   {
@@ -123,7 +122,8 @@ void DIDevice::ProcessQueuedIOCtl()
   u32_deque_pop_front(&m_commands_to_execute);
 
   auto& system = GetSystem();
-  IOCtlRequest request{system, m_executing_command.m_request_address};
+  const IOCtlRequest request =
+      ios_ioctl_request_at(kernel->memory, m_executing_command.m_request_address);
   const DIResult finished = StartIOCtl(request);
   if (finished != DIResult::Pending)
   {
@@ -660,11 +660,12 @@ void DIDevice::FinishDICommand(DIResult result)
   auto& memory = system.GetMemory();
   auto* mmio = memory.mmio_mapping;
 
-  IOCtlRequest request{system, m_executing_command.m_request_address};
+  const IOCtlRequest request =
+      ios_ioctl_request_at(kernel->memory, m_executing_command.m_request_address);
   if (m_executing_command.m_copy_diimmbuf)
     mem_write_u32(&memory, mmio_read32(mmio, &system, ADDRESS_DIIMMBUF), request.buffer_out);
 
-  GetEmulationKernel().EnqueueIPCReply(request, static_cast<s32>(result));
+  ios_kernel_reply(kernel, &request.base, static_cast<s32>(result));
 
   m_has_executing_command = false;
 
@@ -707,10 +708,10 @@ IPCReply DIDevice::IOCtlV(const IOCtlVRequest& request)
   {
   case DIIoctl::DVDLowOpenPartition:
   {
-    if (request.in_vectors.size() != 3 || request.io_vectors.size() != 2)
+    if (request.num_in != 3 || request.num_io != 2)
     {
       ERROR_LOG(IOS_DI, "DVDLowOpenPartition: bad vector count %" PRIu64 " in/%" PRIu64 " out",
-                (u64)request.in_vectors.size(), (u64)request.io_vectors.size());
+                (u64)request.num_in, (u64)request.num_io);
       break;
     }
     if (request.in_vectors[1].address != 0)
@@ -737,8 +738,8 @@ IPCReply DIDevice::IOCtlV(const IOCtlVRequest& request)
     const u8* const raw_tmd = tmd.GetBytes(&raw_tmd_size);
     mem_copy_to_emu(&memory, request.io_vectors[0].address, raw_tmd, raw_tmd_size);
 
-    ReturnCode es_result = GetEmulationKernel().GetESDevice()->DIVerify(
-        tmd, dvdt_get_ticket(&dvd_thread, m_current_partition));
+    ReturnCode es_result =
+        GetESDevice(kernel)->DIVerify(tmd, dvdt_get_ticket(&dvd_thread, m_current_partition));
     mem_write_u32(&memory, es_result, request.io_vectors[1].address);
 
     return_value = DIResult::Success;
@@ -746,15 +747,15 @@ IPCReply DIDevice::IOCtlV(const IOCtlVRequest& request)
   }
   case DIIoctl::DVDLowGetNoDiscOpenPartitionParams:
     ERROR_LOG(IOS_DI, "DVDLowGetNoDiscOpenPartitionParams - dummied out");
-    request.DumpUnknown(system, GetDeviceName(), COMMON_LOG_IOS_DI);
+    ios_ioctlv_dump_unknown(&request, kernel->memory, name, COMMON_LOG_IOS_DI, COMMON_LOG_LERROR);
     break;
   case DIIoctl::DVDLowNoDiscOpenPartition:
     ERROR_LOG(IOS_DI, "DVDLowNoDiscOpenPartition - dummied out");
-    request.DumpUnknown(system, GetDeviceName(), COMMON_LOG_IOS_DI);
+    ios_ioctlv_dump_unknown(&request, kernel->memory, name, COMMON_LOG_IOS_DI, COMMON_LOG_LERROR);
     break;
   case DIIoctl::DVDLowGetNoDiscBufferSizes:
     ERROR_LOG(IOS_DI, "DVDLowGetNoDiscBufferSizes - dummied out");
-    request.DumpUnknown(system, GetDeviceName(), COMMON_LOG_IOS_DI);
+    ios_ioctlv_dump_unknown(&request, kernel->memory, name, COMMON_LOG_IOS_DI, COMMON_LOG_LERROR);
     break;
   case DIIoctl::DVDLowOpenPartitionWithTmdAndTicket:
     ERROR_LOG(IOS_DI, "DVDLowOpenPartitionWithTmdAndTicket - not implemented");
@@ -764,7 +765,7 @@ IPCReply DIDevice::IOCtlV(const IOCtlVRequest& request)
     break;
   default:
     ERROR_LOG(IOS_DI, "Unknown ioctlv %#04x", request.request);
-    request.DumpUnknown(system, GetDeviceName(), COMMON_LOG_IOS_DI);
+    ios_ioctlv_dump_unknown(&request, kernel->memory, name, COMMON_LOG_IOS_DI, COMMON_LOG_LERROR);
   }
   return IPCReply{static_cast<s32>(return_value)};
 }

@@ -177,7 +177,7 @@ int SkylanderUSB::HandleTransfer(CtrlMessage* cmd)
   else
   {
     // Skylander Portal Requests
-    auto& system = cmd->GetEmulationKernel().GetSystem();
+    auto& system = *cmd->GetKernel()->system;
     auto& memory = system.GetMemory();
     u8* buf = mem_get_pointer_for_range(&memory, cmd->data_address, cmd->length);
     if (cmd->length == 0 || buf == nullptr)
@@ -466,7 +466,7 @@ int SkylanderUSB::HandleTransfer(IntrMessage* cmd)
   DEBUG_LOG(IOS_USB, "[%04x:%04x %u] Interrupt: length=%u endpoint=%u", (unsigned)m_vid,
             (unsigned)m_pid, (unsigned)m_active_interface, cmd->length, (unsigned)cmd->endpoint);
 
-  auto& system = cmd->GetEmulationKernel().GetSystem();
+  auto& system = *cmd->GetKernel()->system;
   auto& memory = system.GetMemory();
   u8* buf = mem_get_pointer_for_range(&memory, cmd->data_address, cmd->length);
   if (cmd->length == 0 || buf == nullptr)

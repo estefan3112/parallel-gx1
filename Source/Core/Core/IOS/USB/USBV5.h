@@ -7,7 +7,7 @@
 
 #include "Common/CommonTypes.h"
 #include "Core/IOS/Device.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/IOS/USB/Common.h"
 #include "Core/IOS/USB/Host.h"
 
@@ -18,7 +18,6 @@ struct pointer_wrap;
 
 namespace IOS::HLE
 {
-struct IOCtlRequest;
 
 namespace USB
 {
@@ -40,22 +39,22 @@ enum V5Requests
 
 struct V5CtrlMessage final : CtrlMessage
 {
-  V5CtrlMessage(EmulationKernel& ios, const IOCtlVRequest& ioctlv);
+  V5CtrlMessage(ios_kernel_t* ios, const IOCtlVRequest& ioctlv);
 };
 
 struct V5BulkMessage final : BulkMessage
 {
-  V5BulkMessage(EmulationKernel& ios, const IOCtlVRequest& ioctlv);
+  V5BulkMessage(ios_kernel_t* ios, const IOCtlVRequest& ioctlv);
 };
 
 struct V5IntrMessage final : IntrMessage
 {
-  V5IntrMessage(EmulationKernel& ios, const IOCtlVRequest& ioctlv);
+  V5IntrMessage(ios_kernel_t* ios, const IOCtlVRequest& ioctlv);
 };
 
 struct V5IsoMessage final : IsoMessage
 {
-  V5IsoMessage(EmulationKernel& ios, const IOCtlVRequest& cmd_buffer);
+  V5IsoMessage(ios_kernel_t* ios, const IOCtlVRequest& cmd_buffer);
 };
 }  // namespace USB
 
@@ -64,10 +63,7 @@ class USBV5ResourceManager : public USBHost
 public:
   using USBHost::USBHost;
 
-  IPCReply IOCtl(const IOCtlRequest& request) override = 0;
-  IPCReply IOCtlV(const IOCtlVRequest& request) override = 0;
-
-  void DoState(struct pointer_wrap* p) override;
+  void DoState(struct pointer_wrap* p);
 
 protected:
   struct USBV5Device;

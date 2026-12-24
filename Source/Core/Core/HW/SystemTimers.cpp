@@ -55,7 +55,7 @@ IPC_HLE_PERIOD: For the Wii Remote this is the call schedule:
 #include "Core/HW/DSP.h"
 #include "Core/HW/EXI/EXI_DeviceIPL.h"
 #include "Core/HW/VideoInterface.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/PatchEngine.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
@@ -94,7 +94,7 @@ static void st_ipc_hle_update_callback(Core::System& system, u64 userdata, s64 c
   if (system.IsWii())
   {
     system_timers_t* const st = &system.GetSystemTimers();
-    system.GetIOS()->UpdateDevices();
+    ios_kernel_update_devices(system.GetIOS());
     ct_schedule_event(&system.GetCoreTiming(), st->ipc_hle_period - cycles_late,
                       st->event_type_ipc_hle, 0, CT_FROM_CPU);
   }
@@ -261,10 +261,9 @@ void st_init(system_timers_t* st)
     st->ipc_hle_period = st_ticks_per_second(st) / freq;
   }
 
-
-  core_timing.globals.fake_TB_start_value =
-      (u64)(st->cpu_core_clock / ST_TIMER_RATIO) * (u64)ExpansionInterface::CEXIIPL::GetEmulatedTime(
-                                                    system, ExpansionInterface::CEXIIPL::GC_EPOCH);
+  core_timing.globals.fake_TB_start_value = (u64)(st->cpu_core_clock / ST_TIMER_RATIO) *
+                                            (u64)ExpansionInterface::CEXIIPL::GetEmulatedTime(
+                                                system, ExpansionInterface::CEXIIPL::GC_EPOCH);
 
   core_timing.globals.fake_TB_start_ticks = ct_ticks(&core_timing);
 

@@ -26,16 +26,11 @@ size_t CopyDescriptors(void* out, size_t max, const void* src, size_t count, siz
   return count;
 }
 
-EmulationKernel& TransferCommand::GetEmulationKernel() const
-{
-  return m_ios;
-}
-
 u8* TransferCommand::MakeBuffer(const size_t size) const
 {
   ASSERT_MSG(IOS_USB, data_address != 0, "Invalid data_address");
   u8* const buffer = static_cast<u8*>(std::malloc(size ? size : 1));
-  auto& system = m_ios.GetSystem();
+  auto& system = *m_ios->system;
   auto& memory = system.GetMemory();
   mem_copy_from_emu(&memory, buffer, data_address, size);
   return buffer;
@@ -44,26 +39,26 @@ u8* TransferCommand::MakeBuffer(const size_t size) const
 void TransferCommand::FillBuffer(const u8* src, const size_t size) const
 {
   ASSERT_MSG(IOS_USB, size == 0 || data_address != 0, "Invalid data_address");
-  auto& system = m_ios.GetSystem();
+  auto& system = *m_ios->system;
   auto& memory = system.GetMemory();
   mem_copy_to_emu(&memory, data_address, src, size);
 }
 
 void TransferCommand::OnTransferComplete(s32 return_value) const
 {
-  m_ios.EnqueueIPCReply(ios_request, return_value, 0, CT_FROM_NON_CPU);
+  ios_kernel_reply_in(m_ios, &ios_request, return_value, 0, CT_FROM_NON_CPU);
 }
 
 void TransferCommand::ScheduleTransferCompletion(s32 return_value, u32 expected_time_us) const
 {
-  auto ticks = st_ticks_per_second(&m_ios.GetSystem().GetSystemTimers());
+  auto ticks = st_ticks_per_second(&m_ios->system->GetSystemTimers());
   s64 cycles_in_future = static_cast<s64>((static_cast<u64>(ticks) * expected_time_us) / 1'000'000);
-  m_ios.EnqueueIPCReply(ios_request, return_value, cycles_in_future, CT_FROM_ANY);
+  ios_kernel_reply_in(m_ios, &ios_request, return_value, cycles_in_future, CT_FROM_ANY);
 }
 
 void IsoMessage::SetPacketReturnValue(const size_t packet_num, const u16 return_value) const
 {
-  auto& system = m_ios.GetSystem();
+  auto& system = *m_ios->system;
   auto& memory = system.GetMemory();
   SetPacketReturnValue(packet_num, return_value, memory);
 }
@@ -77,7 +72,7 @@ inline void IsoMessage::SetPacketReturnValue(const size_t packet_num, const u16 
 
 u16 IsoMessage::SetPacketsReturnValueFromSize(u16 data_size) const
 {
-  auto& system = m_ios.GetSystem();
+  auto& system = *m_ios->system;
   auto& memory = system.GetMemory();
   for (std::size_t i = 0; i < num_packets; i++)
   {

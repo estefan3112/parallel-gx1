@@ -29,12 +29,12 @@ struct DeviceInfo
 class OH0 final : public USBHost
 {
 public:
-  OH0(EmulationKernel& ios, const char* device_name);
-  ~OH0() override;
+  OH0(ios_kernel_t* ios, const char* device_name);
+  ~OH0();
 
-  IPCReply Open(const OpenRequest& request) override;
-  IPCReply IOCtl(const IOCtlRequest& request) override;
-  IPCReply IOCtlV(const IOCtlVRequest& request) override;
+  IPCReply Open(const OpenRequest& request);
+  IPCReply IOCtl(const IOCtlRequest& request);
+  IPCReply IOCtlV(const IOCtlVRequest& request);
 
   // device_id is 0 unless the device opened
   ReturnCode DeviceOpen(u16 vid, u16 pid, u64* device_id);
@@ -42,7 +42,7 @@ public:
   IPCReply DeviceIOCtl(u64 device_id, const IOCtlRequest& request);
   IPCReply DeviceIOCtlV(u64 device_id, const IOCtlVRequest& request);
 
-  void DoState(struct pointer_wrap* p) override;
+  void DoState(struct pointer_wrap* p);
 
 private:
   IPCReply CancelInsertionHook(const IOCtlRequest& request);

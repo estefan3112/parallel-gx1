@@ -54,7 +54,7 @@
 #include "Core/HW/VideoInterface.h"
 #include "Core/HW/Wiimote.h"
 #include "Core/Host.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/MemTools.h"
 #include "Core/NetworkCaptureLogger.h"
 #include "Core/PatchEngine.h"
@@ -494,7 +494,7 @@ void EmuThread(Core::System& system, boot_parameters_t* boot)
   // This is done here after Boot and not in BootManager to ensure that we operate
   // with the correct title context since save copying requires title directories to exist.
   if (system.IsWii())
-    wii_root_fill(system.GetIOS()->GetFS());
+    wii_root_fill(system.GetIOS()->nand);
 
   // This adds the SyncGPU handler to CoreTiming, so now CoreTiming::Advance might block.
   fifo_prepare(&system.GetFifo());

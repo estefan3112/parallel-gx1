@@ -475,6 +475,12 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/ES/EsCore.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/ES/EsFormats.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/ES/EsIoctl.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/Crypto/IosCrypto.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/DolphinDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/FS/FsDevice.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/IosKernel.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/IosRequest.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/STM/IosStm.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/IOSC.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/VersionInfo.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/FS/FsCore.c \
@@ -783,15 +789,9 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Speaker.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/WiimoteEmu.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteReal/WiimoteReal.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Device.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/DeviceStub.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Crypto/AesDevice.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/Crypto/Sha.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/DI/DI.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/DolphinDevice.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/ES/ES.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/FS/FileSystemProxy.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/IOS.cpp \
+	$(CORE_DIR)/Source/Core/Core/IOS/IosDevices.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/MIOS.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/ICMPLin.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/IP/Top.cpp \
@@ -809,7 +809,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/SSL.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/WD/Command.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/SDIO/SDIOSlot0.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/STM/STM.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTEmu.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/BTStub.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Bluetooth/WiimoteDevice.cpp \

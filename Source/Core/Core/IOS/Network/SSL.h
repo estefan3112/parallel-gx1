@@ -9,7 +9,7 @@
 
 #include "Common/CommonTypes.h"
 #include "Core/IOS/Device.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 
 namespace IOS::HLE
 {
@@ -82,15 +82,15 @@ struct WII_SSL
   bool active;
 };
 
-class NetSSLDevice : public EmulationDevice
+class NetSSLDevice : public Device
 {
 public:
-  NetSSLDevice(EmulationKernel& ios, const char* device_name);
+  NetSSLDevice(ios_kernel_t* ios, const char* device_name);
 
-  ~NetSSLDevice() override;
+  ~NetSSLDevice();
 
-  IPCReply IOCtl(const IOCtlRequest& request) override;
-  IPCReply IOCtlV(const IOCtlVRequest& request) override;
+  IPCReply IOCtl(const IOCtlRequest& request);
+  IPCReply IOCtlV(const IOCtlVRequest& request);
 
   int GetSSLFreeID() const;
 

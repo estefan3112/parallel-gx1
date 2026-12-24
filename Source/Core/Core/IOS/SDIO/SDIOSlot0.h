@@ -11,25 +11,25 @@
 #include "Common/RFile.h"
 #include "Core/CPUThreadConfigCallback.h"
 #include "Core/IOS/Device.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 
 struct pointer_wrap;
 
 namespace IOS::HLE
 {
 // The front SD slot
-class SDIOSlot0Device : public EmulationDevice
+class SDIOSlot0Device : public Device
 {
 public:
-  SDIOSlot0Device(EmulationKernel& ios, const char* device_name);
-  ~SDIOSlot0Device() override;
+  SDIOSlot0Device(ios_kernel_t* ios, const char* device_name);
+  ~SDIOSlot0Device();
 
-  void DoState(struct pointer_wrap* p) override;
+  void DoState(struct pointer_wrap* p);
 
-  IPCReply Open(const OpenRequest& request) override;
-  IPCReply Close(u32 fd) override;
-  IPCReply IOCtl(const IOCtlRequest& request) override;
-  IPCReply IOCtlV(const IOCtlVRequest& request) override;
+  IPCReply Open(const OpenRequest& request);
+  IPCReply Close(u32 fd);
+  IPCReply IOCtl(const IOCtlRequest& request);
+  IPCReply IOCtlV(const IOCtlVRequest& request);
 
 private:
   // SD Host Controller Registers

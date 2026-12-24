@@ -6,7 +6,7 @@
 #include <string>
 
 #include "Common/CommonTypes.h"
-#include "Core/IOS/IOS.h"
+#include "Core/IOS/IosKernel.h"
 #include "Core/IOS/USB/Bluetooth/BTBase.h"
 
 struct pointer_wrap;
@@ -17,7 +17,7 @@ class BluetoothStubDevice final : public BluetoothBaseDevice
 {
 public:
   using BluetoothBaseDevice::BluetoothBaseDevice;
-  IPCReply Open(const OpenRequest& request) override;
-  void DoState(struct pointer_wrap* p) override;
+  IPCReply Open(const OpenRequest& request);
+  void DoState(struct pointer_wrap* p);
 };
 }  // namespace IOS::HLE

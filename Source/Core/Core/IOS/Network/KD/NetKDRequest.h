@@ -29,18 +29,17 @@ namespace IOS::HLE
 // KD is the IOS module responsible for implementing WiiConnect24 functionality.
 // It can perform HTTPS downloads, send and receive mail via SMTP, and execute a
 // JavaScript-like language while the Wii is in standby mode.
-class NetKDRequestDevice : public EmulationDevice
+class NetKDRequestDevice : public Device
 {
 public:
-  NetKDRequestDevice(EmulationKernel& ios, const char* device_name,
-                     NetKDTimeDevice* time_device);
+  NetKDRequestDevice(ios_kernel_t* ios, const char* device_name, NetKDTimeDevice* time_device);
   IPCReply HandleNWC24DownloadNowEx(const IOCtlRequest& request);
   NWC24::ErrorCode KDDownload(const u16 entry_index, s32 subtask_id);
   IPCReply HandleNWC24CheckMailNow(const IOCtlRequest& request);
-  ~NetKDRequestDevice() override;
+  ~NetKDRequestDevice();
 
-  IPCReply IOCtl(const IOCtlRequest& request) override;
-  void Update() override;
+  IPCReply IOCtl(const IOCtlRequest& request);
+  void Update();
 
 private:
   // A request the worker runs: the request, copied, and the handler that answers it

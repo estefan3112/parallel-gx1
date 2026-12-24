@@ -8,6 +8,7 @@
 #include <cinttypes>
 #include <cstdlib>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <cstdio>
@@ -35,8 +36,7 @@ std::string NativePath(const std::string& wfs_path)
 }
 }  // namespace WFS
 
-WFSSRVDevice::WFSSRVDevice(EmulationKernel& ios, const char* device_name)
-    : EmulationDevice(ios, device_name)
+WFSSRVDevice::WFSSRVDevice(ios_kernel_t* ios, const char* device_name) : Device(ios, device_name)
 {
   m_device_name = "msc01";
 }
@@ -76,11 +76,11 @@ IPCReply WFSSRVDevice::IOCtl(const IOCtlRequest& request)
     // Close all hanging attach/detach ioctls with an appropriate error code.
     for (size_t i = 0; i < m_hanging_count; i++)
     {
-      IOCtlRequest hanging_request{system, m_hanging[i]};
+      const IOCtlRequest hanging_request = ios_ioctl_request_at(kernel->memory, m_hanging[i]);
       mem_write_u32(&memory, 0x80000000, hanging_request.buffer_out);
       mem_write_u32(&memory, 0, hanging_request.buffer_out + 4);
       mem_write_u32(&memory, 0, hanging_request.buffer_out + 8);
-      GetEmulationKernel().EnqueueIPCReply(hanging_request, 0);
+      ios_kernel_reply(kernel, &hanging_request.base, 0);
     }
     break;
 
@@ -119,7 +119,7 @@ IPCReply WFSSRVDevice::IOCtl(const IOCtlRequest& request)
       m_hanging = grown;
       m_hanging_capacity = capacity;
     }
-    m_hanging[m_hanging_count++] = request.address;
+    m_hanging[m_hanging_count++] = request.base.address;
     return IPCReply::None();
 
   case IOCTL_WFS_FLUSH:
@@ -409,7 +409,7 @@ IPCReply WFSSRVDevice::IOCtl(const IOCtlRequest& request)
   default:
     // TODO(wfs): Should be returning -3. However until we have everything
     // properly stubbed it's easier to simulate the methods succeeding.
-    request.DumpUnknown(system, GetDeviceName(), COMMON_LOG_IOS_WFS, COMMON_LOG_LWARNING);
+    ios_ioctl_dump_unknown(&request, kernel->memory, name, COMMON_LOG_IOS_WFS, COMMON_LOG_LWARNING);
     mem_memset(&memory, request.buffer_out, 0, request.buffer_out_size);
     break;
   }
