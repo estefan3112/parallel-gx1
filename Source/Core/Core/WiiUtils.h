@@ -19,10 +19,8 @@ class VolumeWAD;
 namespace IOS::HLE
 {
 class BluetoothEmuDevice;
-class ESCore;
 class Kernel;
 }  // namespace IOS::HLE
-
 
 namespace WiiUtils
 {

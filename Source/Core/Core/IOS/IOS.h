@@ -12,6 +12,7 @@
 #include "Common/RetroDeque.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/SystemTimers.h"
+#include "Core/IOS/ES/EsCore.h"
 #include "Core/IOS/FS/FsCore.h"
 #include "Core/IOS/IOSC.h"
 
@@ -26,7 +27,6 @@ namespace IOS::HLE
 {
 
 class Device;
-class ESCore;
 class ESDevice;
 class FSDevice;
 class WiiSockMan;
@@ -125,7 +125,7 @@ public:
   // They are also the only available resource managers even before loading any module.
   nand_fs_t* GetFS();
   fs_core_t* GetFSCore() { return &m_fs_core; }
-  ESCore& GetESCore();
+  es_core_t* GetES() { return &m_es; }
 
   u32 GetVersion() const;
 
@@ -135,7 +135,7 @@ protected:
   explicit Kernel(u64 title_id);
 
   fs_core_t m_fs_core{};
-  ESCore* m_es_core = nullptr;  // owned
+  es_core_t m_es{};
 
   bool m_is_responsible_for_nand_root = false;
   u64 m_title_id = 0;

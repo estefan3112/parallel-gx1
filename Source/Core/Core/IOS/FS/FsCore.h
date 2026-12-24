@@ -91,20 +91,13 @@ nand_fs_result_t fs_core_rename(fs_core_t *core, uint32_t uid, uint16_t gid, con
 uint8_t *fs_core_read_file(fs_core_t *core, const char *path, size_t max_size, size_t *size,
       uint64_t *ticks);
 
-/* Buffers in emulated memory */
-typedef struct fs_core_buffer
-{
-   uint32_t address;
-   uint32_t size;
-} fs_core_buffer_t;
-
 /* The device's commands. *ticks is set to how long it takes, or left alone where that is not
  * known. */
 int32_t fs_core_ioctl(fs_core_t *core, memory_manager_t *memory, uint64_t fd, uint32_t command,
-      fs_core_buffer_t in, fs_core_buffer_t out, uint64_t *ticks);
+      mem_buffer_t in, mem_buffer_t out, uint64_t *ticks);
 /* in and out have in_count and out_count, but no more than 2 are looked at */
 int32_t fs_core_ioctlv(fs_core_t *core, memory_manager_t *memory, uint64_t fd, uint32_t command,
-      const fs_core_buffer_t *in, size_t in_count, const fs_core_buffer_t *out, size_t out_count,
+      const mem_buffer_t *in, size_t in_count, const mem_buffer_t *out, size_t out_count,
       uint64_t *ticks);
 
 RETRO_END_DECLS

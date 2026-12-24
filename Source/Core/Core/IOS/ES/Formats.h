@@ -40,6 +40,8 @@ public:
   ~SignedBlobReader() { es_blob_free(&m_blob); }
 
   operator const es_blob_t&() const { return m_blob; }
+  // For the C functions that fill or take one
+  es_blob_t* GetBlob() { return &m_blob; }
 
   // The bytes, lent; *size gets how many.
   const u8* GetBytes(size_t* size) const

@@ -106,7 +106,7 @@ IOCtlVRequest::IOCtlVRequest(Core::System& system, const u32 address_) : Request
 
 const IOCtlVRequest::IOVector& IOCtlVRequest::IOVectors::at(size_t i) const
 {
-  static const IOVector none;
+  static constexpr IOVector none{};
   if (i < count)
     return items[i];
   ERROR_LOG(IOS, "IOCtlV vector %u asked for, of %u", static_cast<unsigned>(i), count);

@@ -10,6 +10,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
 #include "Common/PointerWrap.h"
+#include "Core/HW/MemmapC.h"
 #include "Core/IOS/IOS.h"
 #include "Core/IOS/ReturnCodes.h"
 
@@ -96,11 +97,7 @@ private:
 
 struct IOCtlVRequest final : Request
 {
-  struct IOVector
-  {
-    u32 address = 0;
-    u32 size = 0;
-  };
+  using IOVector = mem_buffer_t;
 
   /* The most vectors of each kind a request keeps: far more than any IOS call takes */
   static constexpr u32 MAX_VECTORS = 32;
@@ -108,7 +105,7 @@ struct IOCtlVRequest final : Request
   /* A request's vectors of one kind, kept in the request: nothing is allocated for them */
   struct IOVectors
   {
-    IOVector items[MAX_VECTORS];
+    IOVector items[MAX_VECTORS]{};
     u32 count = 0;
 
     size_t size() const { return count; }

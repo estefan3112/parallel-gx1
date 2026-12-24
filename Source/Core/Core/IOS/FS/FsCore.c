@@ -508,7 +508,7 @@ uint8_t *fs_core_read_file(fs_core_t *core, const char *path, size_t max_size, s
 
 /* The commands */
 
-static bool isfs_get_params(const memory_manager_t *memory, fs_core_buffer_t in,
+static bool isfs_get_params(const memory_manager_t *memory, mem_buffer_t in,
       isfs_params_t *out)
 {
    uint8_t raw[ISFS_PARAMS_SIZE];
@@ -527,7 +527,7 @@ static bool isfs_get_params(const memory_manager_t *memory, fs_core_buffer_t in,
 }
 
 static nand_fs_result_t isfs_get_stats(fs_core_t *core, memory_manager_t *memory,
-      fs_core_buffer_t out)
+      mem_buffer_t out)
 {
    nand_fs_stats_t stats;
    const nand_fs_result_t result = nand_fs_get_stats(core->nand, &stats);
@@ -546,7 +546,7 @@ static nand_fs_result_t isfs_get_stats(fs_core_t *core, memory_manager_t *memory
 }
 
 static nand_fs_result_t isfs_get_attribute(fs_core_t *core, const fs_core_handle_t *handle,
-      memory_manager_t *memory, fs_core_buffer_t in, fs_core_buffer_t out, uint64_t *ticks)
+      memory_manager_t *memory, mem_buffer_t in, mem_buffer_t out, uint64_t *ticks)
 {
    char path[ISFS_PATH_SIZE + 1];
    nand_fs_metadata_t metadata;
@@ -572,7 +572,7 @@ static nand_fs_result_t isfs_get_attribute(fs_core_t *core, const fs_core_handle
 }
 
 int32_t fs_core_ioctl(fs_core_t *core, memory_manager_t *memory, uint64_t fd, uint32_t command,
-      fs_core_buffer_t in, fs_core_buffer_t out, uint64_t *ticks)
+      mem_buffer_t in, mem_buffer_t out, uint64_t *ticks)
 {
    const fs_core_handle_t *const handle = fs_find(core, fd);
    nand_fs_result_t result              = NAND_FS_INVALID;
@@ -671,8 +671,8 @@ int32_t fs_core_ioctl(fs_core_t *core, memory_manager_t *memory, uint64_t fd, ui
 
 /* The names in a directory with how many there are, or only that */
 static nand_fs_result_t isfs_read_directory(fs_core_t *core, const fs_core_handle_t *handle,
-      memory_manager_t *memory, const fs_core_buffer_t *in, size_t in_count,
-      const fs_core_buffer_t *out, size_t out_count)
+      memory_manager_t *memory, const mem_buffer_t *in, size_t in_count,
+      const mem_buffer_t *out, size_t out_count)
 {
    const bool has_names = in_count == 2;
    char directory[ISFS_PATH_SIZE + 1];
@@ -727,7 +727,7 @@ static nand_fs_result_t isfs_read_directory(fs_core_t *core, const fs_core_handl
 }
 
 static nand_fs_result_t isfs_get_usage(fs_core_t *core, memory_manager_t *memory,
-      const fs_core_buffer_t *in, size_t in_count, const fs_core_buffer_t *out, size_t out_count)
+      const mem_buffer_t *in, size_t in_count, const mem_buffer_t *out, size_t out_count)
 {
    char directory[ISFS_PATH_SIZE + 1];
    nand_fs_directory_stats_t stats;
@@ -748,7 +748,7 @@ static nand_fs_result_t isfs_get_usage(fs_core_t *core, memory_manager_t *memory
 }
 
 int32_t fs_core_ioctlv(fs_core_t *core, memory_manager_t *memory, uint64_t fd, uint32_t command,
-      const fs_core_buffer_t *in, size_t in_count, const fs_core_buffer_t *out, size_t out_count,
+      const mem_buffer_t *in, size_t in_count, const mem_buffer_t *out, size_t out_count,
       uint64_t *ticks)
 {
    const fs_core_handle_t *const handle = fs_find(core, fd);

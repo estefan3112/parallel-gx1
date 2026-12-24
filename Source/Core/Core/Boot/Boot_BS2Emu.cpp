@@ -362,7 +362,7 @@ bool boot_disc_gc(Core::System& system, const DiscIO::VolumeDisc& volume)
 // but we cannot rely on this because we don't require any system titles to be installed.
 static void CreateSystemMenuTitleDirs(Core::System& system)
 {
-  system.GetIOS()->GetESCore().CreateTitleDirectories(Titles::SYSTEM_MENU, IOS::SYSMENU_GID);
+  es_create_title_directories(system.GetIOS()->GetES(), Titles::SYSTEM_MENU, IOS::SYSMENU_GID);
 }
 
 // A file of the system menu's on the NAND, made when it is not there
@@ -515,7 +515,8 @@ bool boot_nand_title(Core::System& system, u64 title_id)
 
   UpdateStateFlags(system, false);
 
-  const IOS::ES::TicketReader ticket = es->GetCore().FindSignedTicket(title_id);
+  IOS::ES::TicketReader ticket;
+  es_find_ticket(system.GetIOS()->GetES(), title_id, ES_ANY_TICKET_VERSION, ticket.GetBlob());
   if (ticket.IsValid())
     is_devkit = ticket.IsDevkit();
   else

@@ -125,12 +125,12 @@ Kernel::Kernel(bool is_devkit)
   ASSERT(m_fs);
 
   fs_core_init(&m_fs_core, m_fs, GetVersion());
-  m_es_core = new ESCore(*this);
+  es_core_init(&m_es, m_fs, &m_fs_core, &m_iosc);
 }
 
 Kernel::~Kernel()
 {
-  delete m_es_core;
+  es_core_free(&m_es);
   nand_fs_free(m_fs);
   if (m_is_responsible_for_nand_root)
     wii_root_shutdown();
@@ -165,8 +165,8 @@ EmulationKernel::EmulationKernel(Core::System& system, u64 title_id)
 
   fs_core_init(&m_fs_core, m_fs, GetVersion());
   AddDevice(new FSDevice(*this, "/dev/fs"));
-  m_es_core = new ESCore(*this);
-  AddDevice(new ESDevice(*this, *m_es_core, "/dev/es"));
+  es_core_init(&m_es, m_fs, &m_fs_core, &m_iosc);
+  AddDevice(new ESDevice(*this, "/dev/es"));
 
   AddStaticDevices();
 }
@@ -209,11 +209,6 @@ u32 Kernel::GetVersion() const
 nand_fs_t* Kernel::GetFS()
 {
   return m_fs;
-}
-
-ESCore& Kernel::GetESCore()
-{
-  return *m_es_core;
 }
 
 ESDevice* EmulationKernel::GetESDevice()

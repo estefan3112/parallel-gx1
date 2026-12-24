@@ -14,6 +14,13 @@ RETRO_BEGIN_DECLS
 /* The emulated machine's memory (Memmap.h) */
 typedef struct memory_manager memory_manager_t;
 
+/* A part of it, as requests have them */
+typedef struct mem_buffer
+{
+   uint32_t address;
+   uint32_t size;
+} mem_buffer_t;
+
 /* As emulated software is told */
 uint32_t mem_mem1_size_real(const memory_manager_t *mem);
 uint32_t mem_mem2_size_real(const memory_manager_t* mem);

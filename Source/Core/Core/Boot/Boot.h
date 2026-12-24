@@ -18,10 +18,7 @@ class VolumeDisc;
 class VolumeWAD;
 struct Partition;
 }  // namespace DiscIO
-namespace IOS::ES
-{
-class TMDReader;
-}
+typedef struct es_blob es_blob_t;
 
 // The emulation thread's part of a boot: brings the emulated console to where the title starts.
 // Takes boot.
@@ -29,7 +26,7 @@ bool boot_up(Core::System& system, boot_parameters_t* boot);
 
 // Tells the settings (core_game_set) which game runs now
 void boot_set_running_game(const DiscIO::Volume& volume, const DiscIO::Partition& partition);
-void boot_set_running_title(const IOS::ES::TMDReader& tmd, disc_platform_t platform);
+void boot_set_running_title(const es_blob_t& tmd, disc_platform_t platform);
 
 // The steps of it, in Boot_BS2Emu.cpp: the CPU's registers and the start of memory as the console's
 // own software leaves them, and that software's part in starting a disc or a title of the NAND

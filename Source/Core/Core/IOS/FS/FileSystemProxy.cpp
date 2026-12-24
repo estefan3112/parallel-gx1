@@ -72,15 +72,10 @@ IPCReply FSDevice::IOCtl(const IOCtlRequest& request)
 IPCReply FSDevice::IOCtlV(const IOCtlVRequest& request)
 {
   IPCReply reply(0);
-  fs_core_buffer_t in[2] = {};
-  fs_core_buffer_t out[2] = {};
-  for (size_t i = 0; i < 2 && i < request.in_vectors.size(); i++)
-    in[i] = {request.in_vectors[i].address, request.in_vectors[i].size};
-  for (size_t i = 0; i < 2 && i < request.io_vectors.size(); i++)
-    out[i] = {request.io_vectors[i].address, request.io_vectors[i].size};
-  reply.return_value = fs_core_ioctlv(m_ios.GetFSCore(), &GetSystem().GetMemory(), request.fd,
-                                      request.request, in, request.in_vectors.size(), out,
-                                      request.io_vectors.size(), &reply.reply_delay_ticks);
+  reply.return_value =
+      fs_core_ioctlv(m_ios.GetFSCore(), &GetSystem().GetMemory(), request.fd, request.request,
+                     request.in_vectors.items, request.in_vectors.size(), request.io_vectors.items,
+                     request.io_vectors.size(), &reply.reply_delay_ticks);
   return reply;
 }
 }  // namespace IOS::HLE

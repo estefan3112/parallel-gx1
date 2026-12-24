@@ -4,11 +4,9 @@
 #include "Core/IOS/ES/ES.h"
 
 #include <cinttypes>
-#include <cstdio>
+#include <cstdlib>
 #include <cstring>
-#include <memory>
 #include <utility>
-#include <vector>
 
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
@@ -19,14 +17,11 @@
 #include "Core/CommonTitles.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
-#include "Core/HW/Memmap.h"
 #include "Core/IOS/ES/Formats.h"
 #include "Core/IOS/FS/FileSystem.h"
-#include "Core/IOS/IOSC.h"
 #include "Core/IOS/Uids.h"
 #include "Core/IOS/VersionInfo.h"
 #include "Core/System.h"
-#include "Core/WiiNand.h"
 #include "DiscIO/Enums.h"
 
 #include "DolphinLibretro/Common/Globals.h"
@@ -61,17 +56,12 @@ constexpr u64 GetESBootTicks(u32 ios_version)
 }
 }  // namespace
 
-ESCore::ESCore(Kernel& ios) : m_ios(ios)
+ESDevice::ESDevice(EmulationKernel& ios, const char* device_name)
+    : EmulationDevice(ios, device_name), m_core(*ios.GetES())
 {
-  wii_nand_create_directories(m_ios.GetFS());
-  FinishAllStaleImports();
-}
+  for (auto& context : m_contexts)
+    context.ipc_fd = -1;
 
-ESCore::~ESCore() = default;
-
-ESDevice::ESDevice(EmulationKernel& ios, ESCore& core, const char* device_name)
-    : EmulationDevice(ios, device_name), m_core(core)
-{
   auto& system = ios.GetSystem();
   if (Core::IsRunning(system))
   {
@@ -86,7 +76,11 @@ ESDevice::ESDevice(EmulationKernel& ios, ESCore& core, const char* device_name)
   }
 }
 
-ESDevice::~ESDevice() = default;
+ESDevice::~ESDevice()
+{
+  for (auto& context : m_contexts)
+    es_transfer_free(&context.transfer);
+}
 
 void ESDevice::InitializeEmulationState(core_timing_t& core_timing)
 {
@@ -131,94 +125,23 @@ void ESDevice::FinishInit()
   }
 }
 
-void TitleContext::Clear()
+void ESDevice::SetActiveTitle(const es_blob_t& tmd, const es_blob_t& ticket,
+                              disc_platform_t platform)
 {
-  ticket.ResizeBytes(0);
-  tmd.ResizeBytes(0);
-  active = false;
-}
-
-void TitleContext::DoState(pointer_wrap_t* p)
-{
-  ticket.DoState(p);
-  tmd.DoState(p);
-  pointer_wrap_do_bool(p, &active);
-}
-
-void TitleContext::Update(const ES::TMDReader& tmd_, const ES::TicketReader& ticket_,
-                          disc_platform_t platform)
-{
-  if (!tmd_.IsValid() || !ticket_.IsValid())
-  {
-    ERROR_LOG(IOS_ES, "TMD or ticket is not valid -- refusing to update title context");
-    return;
-  }
-
-  ticket = ticket_;
-  tmd = tmd_;
-  active = true;
+  es_set_active_title(&m_core, &tmd, &ticket);
 
   // Interesting title changes (channel or disc game launch) always happen after an IOS reload.
-  if (first_change)
+  if (m_first_title)
   {
-    boot_set_running_title(tmd, platform);
-    Core::OnESTitleChanged(Core::System::GetInstance());
-    first_change = false;
+    boot_set_running_title(m_core.tmd, platform);
+    Core::OnESTitleChanged(GetSystem());
+    m_first_title = false;
   }
 }
 
-IPCReply ESDevice::GetTitleDirectory(const IOCtlVRequest& request)
+static bool UpdateUIDAndGID(EmulationKernel& kernel, es_uid_map_t* uid_map, const es_blob_t& tmd)
 {
-  if (!request.HasNumberOfValidVectors(1, 1))
-    return IPCReply(ES_EINVAL);
-
-  auto& system = GetSystem();
-  auto& memory = system.GetMemory();
-
-  const u64 title_id = mem_read_u64(&memory, request.in_vectors[0].address);
-  char text[64];
-  snprintf(text, sizeof(text), "/title/%08x/%08x/data", static_cast<u32>(title_id >> 32),
-           static_cast<u32>(title_id));
-  const std::string path = text;
-
-  const auto path_dst = request.io_vectors[0].address;
-  mem_copy_to_emu(&memory, path_dst, path.data(), path.size());
-
-  INFO_LOG(IOS_ES, "IOCTL_ES_GETTITLEDIR: %s", path.c_str());
-  return IPCReply(IPC_SUCCESS);
-}
-
-ReturnCode ESCore::GetTitleId(u64* title_id) const
-{
-  if (!m_title_context.active)
-    return ES_EINVAL;
-  *title_id = m_title_context.tmd.GetTitleId();
-  return IPC_SUCCESS;
-}
-
-IPCReply ESDevice::GetTitleId(const IOCtlVRequest& request)
-{
-  if (!request.HasNumberOfValidVectors(0, 1))
-    return IPCReply(ES_EINVAL);
-
-  u64 title_id;
-  const ReturnCode ret = m_core.GetTitleId(&title_id);
-  if (ret != IPC_SUCCESS)
-    return IPCReply(ret);
-
-  auto& system = GetSystem();
-  auto& memory = system.GetMemory();
-
-  mem_write_u64(&memory, title_id, request.io_vectors[0].address);
-  INFO_LOG(IOS_ES, "IOCTL_ES_GETTITLEID: %08x/%08x", static_cast<u32>(title_id >> 32),
-           static_cast<u32>(title_id));
-  return IPCReply(IPC_SUCCESS);
-}
-
-static bool UpdateUIDAndGID(EmulationKernel& kernel, es_uid_map_t* uid_map,
-                            const ES::TMDReader& tmd)
-{
-  const u64 title_id = tmd.GetTitleId();
+  const u64 title_id = es_tmd_title_id(&tmd);
   const u32 uid = es_uid_map_get(uid_map, kernel.GetFS(), title_id);
   if (uid == 0)
   {
@@ -226,11 +149,11 @@ static bool UpdateUIDAndGID(EmulationKernel& kernel, es_uid_map_t* uid_map,
     return false;
   }
   kernel.SetUidForPPC(uid);
-  kernel.SetGidForPPC(tmd.GetGroupId());
+  kernel.SetGidForPPC(es_tmd_group_id(&tmd));
   return true;
 }
 
-static bool UpdateUIDAndGID(EmulationKernel& kernel, const ES::TMDReader& tmd)
+static bool UpdateUIDAndGID(EmulationKernel& kernel, const es_blob_t& tmd)
 {
   es_uid_map_t uid_map;
   es_uid_map_load(&uid_map, kernel.GetFSCore(), nullptr);
@@ -240,7 +163,7 @@ static bool UpdateUIDAndGID(EmulationKernel& kernel, const ES::TMDReader& tmd)
 }
 
 static ReturnCode CheckIsAllowedToSetUID(EmulationKernel& kernel, es_uid_map_t* uid_map,
-                                         const u32 caller_uid, const ES::TMDReader& active_tmd)
+                                         const u32 caller_uid)
 {
   const u32 system_menu_uid = es_uid_map_get(uid_map, kernel.GetFS(), Titles::SYSTEM_MENU);
   if (!system_menu_uid)
@@ -251,33 +174,29 @@ static ReturnCode CheckIsAllowedToSetUID(EmulationKernel& kernel, es_uid_map_t* 
 
   if (kernel.GetVersion() == 62)
   {
-    const bool is_wiiu_transfer_tool =
-        active_tmd.IsValid() && (active_tmd.GetTitleId() | 0xFF) == 0x00010001'484353ff;
-    const bool is_wii_system_transfer =
-        active_tmd.IsValid() && (active_tmd.GetTitleId() | 0xFF) == 0x00010001'484354ff;
-    const bool is_wagoncompat_transfer =
-        active_tmd.IsValid() && (active_tmd.GetTitleId() | 0xFF) == 0x00010008'48435aff;
-    if (is_wiiu_transfer_tool || is_wii_system_transfer || is_wagoncompat_transfer)
+    // The Wii U Transfer Tool, the Wii System Transfer, and what the latter is in wagoncompat
+    const u64 title_id = es_active_title_id(kernel.GetES()) | 0xff;
+    if (title_id == 0x00010001'484353ff || title_id == 0x00010001'484354ff ||
+        title_id == 0x00010008'48435aff)
+    {
       return IPC_SUCCESS;
+    }
   }
 
   return ES_EINVAL;
 }
 
-IPCReply ESDevice::SetUID(u32 uid, const IOCtlVRequest& request)
+IPCReply ESDevice::SetUID(u32 uid, const es_request_t& request)
 {
-  if (!request.HasNumberOfValidVectors(1, 0) || request.in_vectors[0].size != 8)
+  if (!es_request_has(&request, 1, 0) || request.in[0].size != 8)
     return IPCReply(ES_EINVAL);
 
-  auto& system = GetSystem();
-  auto& memory = system.GetMemory();
-
-  const u64 title_id = mem_read_u64(&memory, request.in_vectors[0].address);
+  const u64 title_id = mem_read_u64(request.memory, request.in[0].address);
 
   auto& kernel = GetEmulationKernel();
   es_uid_map_t uid_map;
   es_uid_map_load(&uid_map, kernel.GetFSCore(), nullptr);
-  const s32 ret = CheckIsAllowedToSetUID(kernel, &uid_map, uid, m_core.m_title_context.tmd);
+  const s32 ret = CheckIsAllowedToSetUID(kernel, &uid_map, uid);
   if (ret < 0)
   {
     es_uid_map_free(&uid_map);
@@ -285,12 +204,13 @@ IPCReply ESDevice::SetUID(u32 uid, const IOCtlVRequest& request)
     return IPCReply(ret);
   }
 
-  // The IPCReply delay is calculated within FindInstalledTMD.
+  // The IPCReply delay is what it takes to find the TMD.
   // No clue if this is close to accurate, but our default delay of 4000
   //  isn't enough time to actually do the work and is too hard to emulate at 100% speed.
   u64 delay_ticks = 0;
 
-  const auto tmd = m_core.FindInstalledTMD(title_id, Ticks{&delay_ticks});
+  ES::TMDReader tmd;
+  es_find_tmd(&m_core, title_id, tmd.GetBlob(), &delay_ticks);
   const bool updated = tmd.IsValid() && UpdateUIDAndGID(kernel, &uid_map, tmd);
   es_uid_map_free(&uid_map);
   if (!tmd.IsValid())
@@ -307,8 +227,7 @@ IPCReply ESDevice::SetUID(u32 uid, const IOCtlVRequest& request)
 
 bool ESDevice::LaunchTitle(u64 title_id, HangPPC hang_ppc)
 {
-  m_core.m_title_context.Clear();
-  INFO_LOG(IOS_ES, "ES_Launch: Title context changed: (none)");
+  es_clear_active_title(&m_core);
 
   NOTICE_LOG(IOS_ES, "Launching title %016" PRIx64 "...", (u64)title_id);
 
@@ -353,8 +272,10 @@ bool ESDevice::LaunchIOS(u64 ios_title_id, HangPPC hang_ppc)
   // so only have this check for MIOS (for which having the binary is *required*).
   if (ios_title_id == Titles::MIOS)
   {
-    const ES::TMDReader tmd = m_core.FindInstalledTMD(ios_title_id);
-    const ES::TicketReader ticket = m_core.FindSignedTicket(ios_title_id);
+    ES::TMDReader tmd;
+    ES::TicketReader ticket;
+    es_find_tmd(&m_core, ios_title_id, tmd.GetBlob(), nullptr);
+    es_find_ticket(&m_core, ios_title_id, ES_ANY_TICKET_VERSION, ticket.GetBlob());
     es_content_t content;
     char content_path[COMMON_NAND_PATH_SIZE];
     bool launched =
@@ -362,8 +283,11 @@ bool ESDevice::LaunchIOS(u64 ios_title_id, HangPPC hang_ppc)
     if (launched)
     {
       // A shared content missing from the map boots without a binary, as it always did.
-      if (!m_core.GetContentPath(ios_title_id, content, content_path, sizeof(content_path)))
+      if (!es_content_path(&m_core, ios_title_id, &content, content_path, sizeof(content_path),
+                           nullptr))
+      {
         content_path[0] = '\0';
+      }
       launched = GetEmulationKernel().BootIOS(ios_title_id, hang_ppc, content_path);
     }
     if (!launched)
@@ -379,23 +303,21 @@ bool ESDevice::LaunchIOS(u64 ios_title_id, HangPPC hang_ppc)
   return GetEmulationKernel().BootIOS(ios_title_id, hang_ppc);
 }
 
-s32 ESDevice::WriteLaunchFile(const ES::TMDReader& tmd, Ticks ticks)
+s32 ESDevice::WriteLaunchFile(const es_blob_t& tmd, u64* ticks)
 {
-  fs_core_delete(GetEmulationKernel().GetFSCore(), PID_KERNEL, PID_KERNEL, SPACE_FILE_PATH,
-                 ticks.Get());
+  fs_core_delete(GetEmulationKernel().GetFSCore(), PID_KERNEL, PID_KERNEL, SPACE_FILE_PATH, ticks);
 
-  size_t tmd_size;
-  const u8* const tmd_bytes = tmd.GetBytes(&tmd_size);
-  const size_t launch_size = sizeof(u64) + sizeof(es_ticket_view_t) + tmd_size;
+  const size_t launch_size = sizeof(u64) + sizeof(es_ticket_view_t) + tmd.size;
   u8* const launch_data = static_cast<u8*>(std::calloc(1, launch_size));
   if (!launch_data)
     return ES_EIO;
-  const u64 title_id = tmd.GetTitleId();
+  const u64 title_id = es_tmd_title_id(&tmd);
   std::memcpy(launch_data, &title_id, sizeof(title_id));
   // We're supposed to write a ticket view here, but we don't use it for anything (other than
   // to take up space in the NAND and slow down launches) so don't bother.
-  std::memcpy(launch_data + sizeof(u64) + sizeof(es_ticket_view_t), tmd_bytes, tmd_size);
-  const s32 ret = WriteSystemFile(LAUNCH_FILE_PATH, launch_data, u32(launch_size), ticks);
+  std::memcpy(launch_data + sizeof(u64) + sizeof(es_ticket_view_t), tmd.bytes, tmd.size);
+  const s32 ret =
+      es_write_system_file(&m_core, LAUNCH_FILE_PATH, launch_data, u32(launch_size), ticks);
   std::free(launch_data);
   return ret;
 }
@@ -404,8 +326,10 @@ bool ESDevice::LaunchPPCTitle(u64 title_id)
 {
   u64 ticks = 0;
 
-  const ES::TMDReader tmd = m_core.FindInstalledTMD(title_id, &ticks);
-  const ES::TicketReader ticket = m_core.FindSignedTicket(title_id);
+  ES::TMDReader tmd;
+  ES::TicketReader ticket;
+  es_find_tmd(&m_core, title_id, tmd.GetBlob(), &ticks);
+  es_find_ticket(&m_core, title_id, ES_ANY_TICKET_VERSION, ticket.GetBlob());
 
   if (!tmd.IsValid() || !ticket.IsValid())
   {
@@ -420,8 +344,8 @@ bool ESDevice::LaunchPPCTitle(u64 title_id)
                  "The emulated software will likely hang now.",
                  (u64)title_id);
     }
-    // Only the disc is booted, so leaving it (HOME menu → Wii Menu) would hang on a black screen. Ask the
-    // frontend to close the game instead, as a real Wii returns to its menu.
+    // Only the disc is booted, so leaving it (HOME menu to Wii Menu) would hang on a
+    // black screen. Ask the frontend to close the game instead, as a real Wii returns to its menu.
     Libretro::RequestShutdown();
     return false;
   }
@@ -465,19 +389,17 @@ bool ESDevice::LaunchPPCTitle(u64 title_id)
   {
     u8* const space = static_cast<u8*>(std::calloc(1, SPACE_FILE_SIZE));
     if (space)
-      WriteSystemFile(SPACE_FILE_PATH, space, u32(SPACE_FILE_SIZE), &ticks);
+      es_write_system_file(&m_core, SPACE_FILE_PATH, space, u32(SPACE_FILE_SIZE), &ticks);
     std::free(space);
   }
 
-  m_core.m_title_context.Update(tmd, ticket, DISC_PLATFORM_WII_WAD);
-  INFO_LOG(IOS_ES, "LaunchPPCTitle: Title context changed: %016" PRIx64, (u64)tmd.GetTitleId());
+  SetActiveTitle(tmd, ticket, DISC_PLATFORM_WII_WAD);
 
   // Note: the UID/GID is also updated for IOS titles, but since we have no guarantee IOS titles
   // are installed, we can only do this for PPC titles.
-  if (!UpdateUIDAndGID(kernel, m_core.m_title_context.tmd))
+  if (!UpdateUIDAndGID(kernel, m_core.tmd))
   {
-    m_core.m_title_context.Clear();
-    INFO_LOG(IOS_ES, "LaunchPPCTitle: Title context changed: (none)");
+    es_clear_active_title(&m_core);
     return false;
   }
 
@@ -485,8 +407,8 @@ bool ESDevice::LaunchPPCTitle(u64 title_id)
   if (!tmd.GetContent(tmd.GetBootIndex(), &content))
     return false;
 
-  if (!m_core.GetContentPath(tmd.GetTitleId(), content, m_pending_ppc_boot_content_path,
-                             sizeof(m_pending_ppc_boot_content_path)))
+  if (!es_content_path(&m_core, tmd.GetTitleId(), &content, m_pending_ppc_boot_content_path,
+                       sizeof(m_pending_ppc_boot_content_path), nullptr))
   {
     m_pending_ppc_boot_content_path[0] = '\0';
   }
@@ -505,33 +427,12 @@ bool ESDevice::BootstrapPPC()
   return result;
 }
 
-void ESCore::Context::DoState(pointer_wrap_t* p)
-{
-  POINTER_WRAP_DO(p, uid);
-  POINTER_WRAP_DO(p, gid);
-  title_import_export.DoState(p);
-
-  pointer_wrap_do_bool(p, &active);
-  POINTER_WRAP_DO(p, ipc_fd);
-}
-
 void ESDevice::DoState(pointer_wrap_t* p)
 {
   Device::DoState(p);
-
-  for (auto& entry : m_core.m_content_table)
-  {
-    pointer_wrap_do_bool(p, &entry.m_opened);
-    POINTER_WRAP_DO(p, entry.m_title_id);
-    POINTER_WRAP_DO(p, entry.m_content);
-    POINTER_WRAP_DO(p, entry.m_fd);
-    POINTER_WRAP_DO(p, entry.m_uid);
-  }
-
-  m_core.m_title_context.DoState(p);
-
+  es_core_do_state(&m_core, p);
   for (auto& context : m_contexts)
-    context.DoState(p);
+    es_context_do_state(&context, p);
 
   // As a string was: its length, then its characters.
   u32 path_length = static_cast<u32>(std::strlen(m_pending_ppc_boot_content_path));
@@ -545,42 +446,34 @@ void ESDevice::DoState(pointer_wrap_t* p)
   m_pending_ppc_boot_content_path[path_length] = '\0';
 }
 
-ESDevice::Context* ESDevice::FindActiveContext(s32 fd)
+es_context_t* ESDevice::FindActiveContext(s32 fd)
 {
-  for (int i = 0; i < NUM_CONTEXTS; i++)
+  for (auto& context : m_contexts)
   {
-    if (m_contexts[i].ipc_fd == fd && m_contexts[i].active)
-      return &m_contexts[i];
-  }
-  return nullptr;
-}
-
-ESDevice::Context* ESDevice::FindInactiveContext()
-{
-  for (int i = 0; i < NUM_CONTEXTS; i++)
-  {
-    if (!m_contexts[i].active)
-      return &m_contexts[i];
+    if (context.ipc_fd == fd && context.active)
+      return &context;
   }
   return nullptr;
 }
 
 IPCReply ESDevice::Open(const OpenRequest& request)
 {
-  auto context = FindInactiveContext();
-  if (!context)
-    return IPCReply{ES_FD_EXHAUSTED};
-
-  context->active = true;
-  context->uid = request.uid;
-  context->gid = request.gid;
-  context->ipc_fd = request.fd;
-  return Device::Open(request);
+  for (auto& context : m_contexts)
+  {
+    if (context.active)
+      continue;
+    context.active = true;
+    context.uid = request.uid;
+    context.gid = request.gid;
+    context.ipc_fd = request.fd;
+    return Device::Open(request);
+  }
+  return IPCReply{ES_FD_EXHAUSTED};
 }
 
 IPCReply ESDevice::Close(u32 fd)
 {
-  auto context = FindActiveContext(fd);
+  es_context_t* const context = FindActiveContext(fd);
   if (!context)
     return IPCReply(ES_EINVAL);
 
@@ -595,193 +488,63 @@ IPCReply ESDevice::Close(u32 fd)
 IPCReply ESDevice::IOCtlV(const IOCtlVRequest& request)
 {
   DEBUG_LOG(IOS_ES, "%s (%#x)", GetDeviceName(), request.request);
-  auto context = FindActiveContext(request.fd);
+  es_context_t* const context = FindActiveContext(request.fd);
   if (!context)
     return IPCReply(ES_EINVAL);
 
+  IPCReply reply(IPC_SUCCESS);
+  es_request_t es_request = {&GetSystem().GetMemory(), request.request,
+                             request.in_vectors.items, request.in_vectors.count,
+                             request.io_vectors.items, request.io_vectors.count,
+                             reply.reply_delay_ticks};
   switch (request.request)
   {
-  case IOCTL_ES_ADDTICKET:
-    return ImportTicket(request);
-  case IOCTL_ES_ADDTMD:
-    return ImportTmd(*context, request);
-  case IOCTL_ES_ADDTITLESTART:
-    return ImportTitleInit(*context, request);
-  case IOCTL_ES_ADDCONTENTSTART:
-    return ImportContentBegin(*context, request);
-  case IOCTL_ES_ADDCONTENTDATA:
-    return ImportContentData(*context, request);
-  case IOCTL_ES_ADDCONTENTFINISH:
-    return ImportContentEnd(*context, request);
-  case IOCTL_ES_ADDTITLEFINISH:
-    return ImportTitleDone(*context, request);
-  case IOCTL_ES_ADDTITLECANCEL:
-    return ImportTitleCancel(*context, request);
-  case IOCTL_ES_GETDEVICEID:
-    return GetDeviceId(request);
+  case ES_COMMAND_LAUNCH:
+    return Launch(es_request);
+  case ES_COMMAND_LAUNCH_BC:
+    return LaunchBC(es_request);
+  case ES_COMMAND_SET_UID:
+    return SetUID(context->uid, es_request);
 
-  case IOCTL_ES_OPENCONTENT:
-    return OpenContent(context->uid, request);
-  case IOCTL_ES_OPEN_ACTIVE_TITLE_CONTENT:
-    return OpenActiveTitleContent(context->uid, request);
-  case IOCTL_ES_READCONTENT:
-    return ReadContent(context->uid, request);
-  case IOCTL_ES_CLOSECONTENT:
-    return CloseContent(context->uid, request);
-  case IOCTL_ES_SEEKCONTENT:
-    return SeekContent(context->uid, request);
-
-  case IOCTL_ES_GETTITLEDIR:
-    return GetTitleDirectory(request);
-  case IOCTL_ES_GETTITLEID:
-    return GetTitleId(request);
-  case IOCTL_ES_SETUID:
-    return SetUID(context->uid, request);
-  case IOCTL_ES_DIVERIFY:
-  case IOCTL_ES_DIVERIFY_WITH_VIEW:
-    return DIVerify(request);
-
-  case IOCTL_ES_GETOWNEDTITLECNT:
-    return GetOwnedTitleCount(request);
-  case IOCTL_ES_GETOWNEDTITLES:
-    return GetOwnedTitles(request);
-  case IOCTL_ES_GETTITLECNT:
-    return GetTitleCount(request);
-  case IOCTL_ES_GETTITLES:
-    return GetTitles(request);
-
-  case IOCTL_ES_GETTITLECONTENTSCNT:
-    return GetStoredContentsCount(request);
-  case IOCTL_ES_GETTITLECONTENTS:
-    return GetStoredContents(request);
-  case IOCTL_ES_GETSTOREDCONTENTCNT:
-    return GetTMDStoredContentsCount(request);
-  case IOCTL_ES_GETSTOREDCONTENTS:
-    return GetTMDStoredContents(request);
-
-  case IOCTL_ES_GETSHAREDCONTENTCNT:
-    return GetSharedContentsCount(request);
-  case IOCTL_ES_GETSHAREDCONTENTS:
-    return GetSharedContents(request);
-
-  case IOCTL_ES_GETVIEWCNT:
-    return GetTicketViewCount(request);
-  case IOCTL_ES_GETVIEWS:
-    return GetTicketViews(request);
-  case IOCTL_ES_DIGETTICKETVIEW:
-    return DIGetTicketView(request);
-
-  case IOCTL_ES_GETTMDVIEWCNT:
-    return GetTMDViewSize(request);
-  case IOCTL_ES_GETTMDVIEWS:
-    return GetTMDViews(request);
-
-  case IOCTL_ES_DIGETTMDVIEWSIZE:
-    return DIGetTMDViewSize(request);
-  case IOCTL_ES_DIGETTMDVIEW:
-    return DIGetTMDView(request);
-  case IOCTL_ES_DIGETTMDSIZE:
-    return DIGetTMDSize(request);
-  case IOCTL_ES_DIGETTMD:
-    return DIGetTMD(request);
-
-  case IOCTL_ES_GETCONSUMPTION:
-    return GetConsumption(request);
-  case IOCTL_ES_DELETETITLE:
-    return DeleteTitle(request);
-  case IOCTL_ES_DELETETICKET:
-    return DeleteTicket(request);
-  case IOCTL_ES_DELETETITLECONTENT:
-    return DeleteTitleContent(request);
-  case IOCTL_ES_DELETESHAREDCONTENT:
-    return DeleteSharedContent(request);
-  case IOCTL_ES_DELETE_CONTENT:
-    return DeleteContent(request);
-  case IOCTL_ES_GETSTOREDTMDSIZE:
-    return GetStoredTMDSize(request);
-  case IOCTL_ES_GETSTOREDTMD:
-    return GetStoredTMD(request);
-  case IOCTL_ES_ENCRYPT:
-    return Encrypt(context->uid, request);
-  case IOCTL_ES_DECRYPT:
-    return Decrypt(context->uid, request);
-  case IOCTL_ES_LAUNCH:
-    return Launch(request);
-  case IOCTL_ES_LAUNCHBC:
-    return LaunchBC(request);
-  case IOCTL_ES_EXPORTTITLEINIT:
-    return ExportTitleInit(*context, request);
-  case IOCTL_ES_EXPORTCONTENTBEGIN:
-    return ExportContentBegin(*context, request);
-  case IOCTL_ES_EXPORTCONTENTDATA:
-    return ExportContentData(*context, request);
-  case IOCTL_ES_EXPORTCONTENTEND:
-    return ExportContentEnd(*context, request);
-  case IOCTL_ES_EXPORTTITLEDONE:
-    return ExportTitleDone(*context, request);
-  case IOCTL_ES_CHECKKOREAREGION:
-    return CheckKoreaRegion(request);
-  case IOCTL_ES_GETDEVICECERT:
-    return GetDeviceCertificate(request);
-  case IOCTL_ES_SIGN:
-    return Sign(request);
-  case IOCTL_ES_VERIFYSIGN:
-    return VerifySign(request);
-  case IOCTL_ES_GETBOOT2VERSION:
-    return GetBoot2Version(request);
-
-  case IOCTL_ES_GET_V0_TICKET_FROM_VIEW:
-    return GetV0TicketFromView(request);
-  case IOCTL_ES_GET_TICKET_SIZE_FROM_VIEW:
-    return GetTicketSizeFromView(request);
-  case IOCTL_ES_GET_TICKET_FROM_VIEW:
-    return GetTicketFromView(request);
-
-  case IOCTL_ES_SET_UP_STREAM_KEY:
-    return SetUpStreamKey(*context, request);
-  case IOCTL_ES_DELETE_STREAM_KEY:
-    return DeleteStreamKey(request);
-
-  case IOCTL_ES_UNKNOWN_41:
-  case IOCTL_ES_UNKNOWN_42:
-    PanicAlert("IOS-ES: Unimplemented ioctlv %#x (%" PRIu64 " in vectors, %" PRIu64 " io vectors)",
-               request.request, (u64)request.in_vectors.size(), (u64)request.io_vectors.size());
+  case 0x41:
+  case 0x42:
+    PanicAlert("IOS-ES: Unimplemented ioctlv %#x (%u in vectors, %u io vectors)", request.request,
+               request.in_vectors.count, request.io_vectors.count);
     request.DumpUnknown(GetSystem(), GetDeviceName(), COMMON_LOG_IOS_ES, COMMON_LOG_LERROR);
     return IPCReply(IPC_EINVAL);
 
-  case IOCTL_ES_INVALID_3F:
   default:
-    return IPCReply(IPC_EINVAL);
+    break;
   }
+
+  reply.return_value = es_core_ioctlv(&m_core, context, &es_request);
+  reply.reply_delay_ticks = es_request.ticks;
+  INFO_LOG(IOS_ES, "Command %#x: Result %d", request.request, reply.return_value);
+
+  // Only the disc is booted, so the Wii Menu has no ticket. A game that returns to it (HOME menu to
+  // Wii Menu, OSReturnToMenu) asks for its ticket views first and stalls on none, a black screen.
+  // Ask the frontend to close the game instead, as a real Wii returns to its menu.
+  if (request.request == ES_COMMAND_GET_VIEW_COUNT && reply.return_value == IPC_SUCCESS &&
+      mem_read_u64(es_request.memory, es_request.in[0].address) == Titles::SYSTEM_MENU &&
+      mem_read_u32(es_request.memory, es_request.out[0].address) == 0)
+  {
+    NOTICE_LOG(IOS_ES, "The Wii Menu is not installed; asking the frontend to close the game");
+    Libretro::RequestShutdown();
+  }
+  return reply;
 }
 
-IPCReply ESDevice::GetConsumption(const IOCtlVRequest& request)
+IPCReply ESDevice::Launch(const es_request_t& request)
 {
-  if (!request.HasNumberOfValidVectors(1, 2))
+  if (!es_request_has(&request, 2, 0))
     return IPCReply(ES_EINVAL);
 
-  // This is at least what crediar's ES module does
-  auto& system = GetSystem();
-  auto& memory = system.GetMemory();
-  mem_write_u32(&memory, 0, request.io_vectors[1].address);
-  INFO_LOG(IOS_ES, "IOCTL_ES_GETCONSUMPTION");
-  return IPCReply(IPC_SUCCESS);
-}
-
-IPCReply ESDevice::Launch(const IOCtlVRequest& request)
-{
-  if (!request.HasNumberOfValidVectors(2, 0))
-    return IPCReply(ES_EINVAL);
-
-  auto& system = GetSystem();
-  auto& memory = system.GetMemory();
-
-  const u64 title_id = mem_read_u64(&memory, request.in_vectors[0].address);
-  const u32 view = mem_read_u32(&memory, request.in_vectors[1].address);
-  const u64 ticketid = mem_read_u64(&memory, request.in_vectors[1].address + 4);
-  const u32 devicetype = mem_read_u32(&memory, request.in_vectors[1].address + 12);
-  const u64 titleid = mem_read_u64(&memory, request.in_vectors[1].address + 16);
-  const u16 access = mem_read_u16(&memory, request.in_vectors[1].address + 24);
+  const u64 title_id = mem_read_u64(request.memory, request.in[0].address);
+  const u32 view = mem_read_u32(request.memory, request.in[1].address);
+  const u64 ticketid = mem_read_u64(request.memory, request.in[1].address + 4);
+  const u32 devicetype = mem_read_u32(request.memory, request.in[1].address + 12);
+  const u64 titleid = mem_read_u64(request.memory, request.in[1].address + 16);
+  const u16 access = mem_read_u16(request.memory, request.in[1].address + 24);
 
   INFO_LOG(IOS_ES, "IOCTL_ES_LAUNCH %016" PRIx64 " %08x %016" PRIx64 " %08x %016" PRIx64 " %04x",
            (u64)title_id, view, (u64)ticketid, devicetype, (u64)titleid, (unsigned)access);
@@ -801,457 +564,47 @@ IPCReply ESDevice::Launch(const IOCtlVRequest& request)
   return IPCReply::None();
 }
 
-IPCReply ESDevice::LaunchBC(const IOCtlVRequest& request)
+IPCReply ESDevice::LaunchBC(const es_request_t& request)
 {
-  if (!request.HasNumberOfValidVectors(0, 0))
+  if (!es_request_has(&request, 0, 0))
     return IPCReply(ES_EINVAL);
 
   // Here, IOS checks the clock speed and prevents ioctlv 0x25 from being used in GC mode.
   // An alternative way to do this is to check whether the current active IOS is MIOS.
-  if (GetEmulationKernel().GetVersion() == 0x101)
+  if (GetEmulationKernel().GetVersion() == IOS_VERSION_MIOS)
     return IPCReply(ES_EINVAL);
 
-  if (!LaunchTitle(0x0000000100000100))
+  if (!LaunchTitle(Titles::BC))
     return IPCReply(FS_ENOENT);
 
   return IPCReply::None();
 }
 
-// This is technically an ioctlv in IOS's ES, but it is an internal API which cannot be
-// used from the PowerPC (for unpatched and up-to-date IOSes anyway).
-// So we block access to it from the IPC interface.
-IPCReply ESDevice::DIVerify(const IOCtlVRequest& request)
+ReturnCode ESDevice::DIVerify(const es_blob_t& tmd, const es_blob_t& ticket)
 {
-  return IPCReply(ES_EINVAL);
-}
+  es_clear_active_title(&m_core);
 
-static ReturnCode WriteTmdForDiVerify(nand_fs_t* fs, const ES::TMDReader& tmd)
-{
-  const std::string temp_path = "/tmp/title.tmd";
-  nand_fs_delete(fs, PID_KERNEL, PID_KERNEL, temp_path.c_str());
-  constexpr nand_fs_modes_t internal_modes{NAND_FS_READ_WRITE, NAND_FS_READ_WRITE, NAND_FS_NONE};
-  {
-    const auto file =
-        FS::CreateAndOpenFile(fs, PID_KERNEL, PID_KERNEL, temp_path.c_str(), internal_modes);
-    if (!file)
-      return FS::ConvertResult(file.GetError());
-    size_t tmd_size;
-    const u8* const tmd_bytes = tmd.GetBytes(&tmd_size);
-    if (!file.Write(tmd_bytes, tmd_size))
-      return ES_EIO;
-  }
-
-  char tmd_dir[COMMON_NAND_PATH_SIZE];
-  char tmd_path[COMMON_NAND_PATH_SIZE];
-  common_nand_title_content_path(tmd.GetTitleId(), tmd_dir, sizeof(tmd_dir));
-  common_nand_tmd_file_name(tmd.GetTitleId(), tmd_path, sizeof(tmd_path));
-  constexpr nand_fs_modes_t parent_modes{NAND_FS_READ_WRITE, NAND_FS_READ_WRITE, NAND_FS_READ};
-  const auto result =
-      nand_fs_create_full_path(fs, PID_KERNEL, PID_KERNEL, tmd_path, 0, parent_modes);
-  if (result != NAND_FS_SUCCESS)
-    return FS::ConvertResult(result);
-
-  nand_fs_set_metadata(fs, PID_KERNEL, tmd_dir, PID_KERNEL, PID_KERNEL, 0, internal_modes);
-  return FS::ConvertResult(nand_fs_rename(fs, PID_KERNEL, PID_KERNEL, temp_path.c_str(), tmd_path));
-}
-
-ReturnCode ESDevice::DIVerify(const ES::TMDReader& tmd, const ES::TicketReader& ticket)
-{
-  m_core.m_title_context.Clear();
-  INFO_LOG(IOS_ES, "ES_DIVerify: Title context changed: (none)");
-
-  if (!tmd.IsValid() || !ticket.IsValid())
+  if (!es_tmd_is_valid(&tmd) || !es_ticket_is_valid(&ticket))
     return ES_EINVAL;
 
-  if (tmd.GetTitleId() != ticket.GetTitleId())
+  const u64 title_id = es_tmd_title_id(&tmd);
+  if (title_id != es_ticket_title_id(&ticket))
     return ES_EINVAL;
 
-  m_core.m_title_context.Update(tmd, ticket, DISC_PLATFORM_WII_DISC);
-  INFO_LOG(IOS_ES, "ES_DIVerify: Title context changed: %016" PRIx64, (u64)tmd.GetTitleId());
+  SetActiveTitle(tmd, ticket, DISC_PLATFORM_WII_DISC);
 
   // XXX: We are supposed to verify the TMD and ticket here, but cannot because
   // this may cause issues with custom/patched games.
 
+  const s32 ret = es_install_disc_tmd(&m_core, &tmd);
+  if (ret != IPC_SUCCESS)
+    return static_cast<ReturnCode>(ret);
+
   auto& kernel = GetEmulationKernel();
-  const auto fs = kernel.GetFS();
-  if (!m_core.FindInstalledTMD(tmd.GetTitleId()).IsValid())
-  {
-    if (const ReturnCode ret = WriteTmdForDiVerify(fs, tmd))
-    {
-      ERROR_LOG(IOS_ES, "DiVerify failed to write disc TMD to NAND.");
-      return ret;
-    }
-  }
-
-  if (!UpdateUIDAndGID(kernel, m_core.m_title_context.tmd))
-  {
+  if (!UpdateUIDAndGID(kernel, m_core.tmd))
     return ES_SHORT_READ;
-  }
 
-  char data_dir[COMMON_NAND_PATH_SIZE];
-  common_nand_title_data_path(tmd.GetTitleId(), data_dir, sizeof(data_dir));
-  // Might already exist, so we only need to check whether the second operation succeeded.
-  constexpr nand_fs_modes_t data_dir_modes{NAND_FS_READ_WRITE, NAND_FS_NONE, NAND_FS_NONE};
-  nand_fs_create_directory(fs, PID_KERNEL, PID_KERNEL, data_dir, 0, data_dir_modes);
-  return FS::ConvertResult(nand_fs_set_metadata(fs, 0, data_dir, kernel.GetUidForPPC(),
-                                                kernel.GetGidForPPC(), 0, data_dir_modes));
-}
-
-ReturnCode ESCore::CheckStreamKeyPermissions(const u32 uid, const u8* ticket_view,
-                                             const ES::TMDReader& tmd) const
-{
-  const u32 title_flags = tmd.GetTitleFlags();
-  // Only allow using this function with some titles (WFS titles).
-  // The following is the exact check from IOS. Unfortunately, other than knowing that the
-  // title type is what IOS checks, we don't know much about the constants used here.
-  constexpr u32 WFS_AND_0x4_FLAG = ES_TITLE_FLAG_0x4 | ES_TITLE_FLAG_WFS_MAYBE;
-  if ((!(title_flags & ES_TITLE_FLAG_0x4) && ~(title_flags >> 5) & 1) ||
-      (title_flags & WFS_AND_0x4_FLAG) == WFS_AND_0x4_FLAG)
-  {
-    return ES_EINVAL;
-  }
-
-  // This function can only be used by specific UIDs, depending on the title type.
-  // It cannot be used at all internally, unless the request comes from the WFS process.
-  // It can only be used from the PPC for some title types.
-  // Note: PID 0x19 is used by the WFS modules.
-  if (uid < FIRST_PPC_UID && uid != PID_UNKNOWN)
-    return ES_EINVAL;
-
-  // If the title type is of this specific type, then this function is limited to WFS.
-  if (title_flags & ES_TITLE_FLAG_WFS_MAYBE && uid != PID_UNKNOWN)
-    return ES_EINVAL;
-
-  const u64 view_title_id = common_read_be64(ticket_view + offsetof(es_ticket_view_t, title_id));
-  if (view_title_id != tmd.GetTitleId())
-    return ES_EINVAL;
-
-  // More permission checks.
-  const u32 permitted_title_mask =
-      common_read_be32(ticket_view + offsetof(es_ticket_view_t, permitted_title_mask));
-  const u32 permitted_title_id =
-      common_read_be32(ticket_view + offsetof(es_ticket_view_t, permitted_title_id));
-  if ((uid == PID_UNKNOWN && (~permitted_title_mask & 0x13) != permitted_title_id) ||
-      !IsActiveTitlePermittedByTicket(ticket_view))
-  {
-    return ES_EACCES;
-  }
-
-  return IPC_SUCCESS;
-}
-
-ReturnCode ESCore::SetUpStreamKey(const u32 uid, const u8* ticket_view, const ES::TMDReader& tmd,
-                                  u32* handle)
-{
-  // a view that is not in the emulated software's memory
-  if (!ticket_view)
-    return ES_EINVAL;
-
-  ReturnCode ret = CheckStreamKeyPermissions(uid, ticket_view, tmd);
-  if (ret != IPC_SUCCESS)
-    return ret;
-
-  // TODO (for the future): signature checks.
-
-  // Find a signed ticket from the view.
-  const u64 ticket_id = common_read_be64(&ticket_view[offsetof(es_ticket_view_t, ticket_id)]);
-  const u64 title_id = common_read_be64(&ticket_view[offsetof(es_ticket_view_t, title_id)]);
-  const ES::TicketReader installed_ticket = FindSignedTicket(title_id);
-  // Unlike the other "get ticket from view" function, this returns a FS error, not ES_NO_TICKET.
-  if (!installed_ticket.IsValid())
-    return FS_ENOENT;
-  size_t ticket_size;
-  const u8* const ticket_bytes = installed_ticket.GetRawTicket(ticket_id, &ticket_size);
-  if (!ticket_bytes)
-    return ES_NO_TICKET;
-
-  u8* cert_store;
-  size_t cert_store_size;
-  ret = ReadCertStore(&cert_store, &cert_store_size);
-  if (ret != IPC_SUCCESS)
-    return ret;
-
-  ret = VerifyContainer(VerifyContainerType::TMD, VerifyMode::UpdateCertStore, tmd, cert_store,
-                        cert_store_size);
-  if (ret == IPC_SUCCESS)
-  {
-    ret = VerifyContainer(VerifyContainerType::Ticket, VerifyMode::UpdateCertStore,
-                          installed_ticket, cert_store, cert_store_size);
-  }
-  std::free(cert_store);
-  if (ret != IPC_SUCCESS)
-    return ret;
-
-  // Create the handle and return it.
-  u8 iv[16] = {};
-  std::memcpy(iv, &title_id, sizeof(title_id));
-  ret = iosc_create_object(m_ios.GetIOSC(), handle, IOSC_TYPE_SECRET_KEY, IOSC_SUBTYPE_AES128,
-                           PID_ES);
-  if (ret != IPC_SUCCESS)
-    return ret;
-
-  const u32 owner_uid = uid >= FIRST_PPC_UID ? PID_PPCBOOT : uid;
-  ret = iosc_set_owner(m_ios.GetIOSC(), *handle, 1 << owner_uid, PID_ES);
-  if (ret != IPC_SUCCESS)
-    return ret;
-
-  const u8 index = ticket_bytes[offsetof(es_ticket_t, common_key_index)];
-  if (index >= IOSC_NUM_COMMON_KEYS)
-    return ES_INVALID_TICKET;
-
-  return iosc_import_encrypted_key(m_ios.GetIOSC(), *handle, iosc_common_key_handles[index], iv,
-                                   &ticket_bytes[offsetof(es_ticket_t, title_key)], PID_ES);
-}
-
-IPCReply ESDevice::SetUpStreamKey(const Context& context, const IOCtlVRequest& request)
-{
-  if (!request.HasNumberOfValidVectors(2, 1) ||
-      request.in_vectors[0].size != sizeof(es_ticket_view_t) ||
-      !es_tmd_is_valid_size(request.in_vectors[1].size) ||
-      request.io_vectors[0].size != sizeof(u32))
-  {
-    return IPCReply(ES_EINVAL);
-  }
-
-  auto& system = GetSystem();
-  auto& memory = system.GetMemory();
-
-  // read into the reader straight from guest memory
-  ES::TMDReader tmd;
-  u8* const tmd_bytes = tmd.ResizeBytes(request.in_vectors[1].size);
-  if (tmd_bytes)
-    mem_copy_from_emu(&memory, tmd_bytes, request.in_vectors[1].address,
-                      request.in_vectors[1].size);
-
-  if (!tmd.IsValid())
-    return IPCReply(ES_EINVAL);
-
-  // what the software is given back when no key is set up: 0, not the stack's last contents
-  u32 handle = 0;
-  const ReturnCode ret = m_core.SetUpStreamKey(
-      context.uid,
-      mem_get_pointer_for_range(&memory, request.in_vectors[0].address, sizeof(es_ticket_view_t)),
-      tmd, &handle);
-  mem_write_u32(&memory, handle, request.io_vectors[0].address);
-  return IPCReply(ret);
-}
-
-IPCReply ESDevice::DeleteStreamKey(const IOCtlVRequest& request)
-{
-  if (!request.HasNumberOfValidVectors(1, 0) || request.in_vectors[0].size != sizeof(u32))
-    return IPCReply(ES_EINVAL);
-
-  auto& system = GetSystem();
-  auto& memory = system.GetMemory();
-  const u32 handle = mem_read_u32(&memory, request.in_vectors[0].address);
-  return IPCReply(iosc_delete_object(GetEmulationKernel().GetIOSC(), handle, PID_ES));
-}
-
-bool ESCore::IsActiveTitlePermittedByTicket(const u8* ticket_view) const
-{
-  if (!m_title_context.active)
-    return false;
-
-  const u32 title_identifier = static_cast<u32>(m_title_context.tmd.GetTitleId());
-  const u32 permitted_title_mask =
-      common_read_be32(ticket_view + offsetof(es_ticket_view_t, permitted_title_mask));
-  const u32 permitted_title_id =
-      common_read_be32(ticket_view + offsetof(es_ticket_view_t, permitted_title_id));
-  return title_identifier && (title_identifier & ~permitted_title_mask) == permitted_title_id;
-}
-
-bool ESCore::IsIssuerCorrect(VerifyContainerType type, const char* issuer_name) const
-{
-  switch (type)
-  {
-  case VerifyContainerType::TMD:
-    return !std::strncmp(issuer_name, "CP", 2);
-  case VerifyContainerType::Ticket:
-    return !std::strncmp(issuer_name, "XS", 2);
-  case VerifyContainerType::Device:
-    return !std::strncmp(issuer_name, "MS", 2);
-  default:
-    return false;
-  }
-}
-
-static const std::string CERT_STORE_PATH = "/sys/cert.sys";
-
-ReturnCode ESCore::ReadCertStore(u8** bytes, size_t* size) const
-{
-  *bytes = nullptr;
-  *size = 0;
-  const auto store_file = FS::OpenFile(m_ios.GetFS(), CERT_STORE_PATH.c_str(), NAND_FS_READ);
-  if (!store_file)
-    return FS::ConvertResult(store_file.GetError());
-
-  const u32 store_size = store_file.GetSize();
-  u8* const store = static_cast<u8*>(std::malloc(store_size ? store_size : 1));
-  if (!store)
-    return ES_SHORT_READ;
-  if (store_size && !store_file.Read(store, store_size))
-  {
-    std::free(store);
-    return ES_SHORT_READ;
-  }
-  *bytes = store;
-  *size = store_size;
-  return IPC_SUCCESS;
-}
-
-ReturnCode ESCore::WriteNewCertToStore(const u8* cert, size_t cert_size)
-{
-  // Read the current store to determine if the new cert needs to be written.
-  u8* current_store;
-  size_t current_store_size;
-  const ReturnCode ret = ReadCertStore(&current_store, &current_store_size);
-  if (ret == IPC_SUCCESS)
-  {
-    size_t offset;
-    char name[ES_CERT_NAME_SIZE];
-    es_cert_name(cert, name);
-    const bool present = es_cert_chain_find(current_store, current_store_size, name, &offset);
-    std::free(current_store);
-    // The cert is already present in the store. Nothing to do.
-    if (present)
-      return IPC_SUCCESS;
-  }
-
-  // Otherwise, write the new cert at the end of the store.
-  const auto store_file =
-      FS::CreateAndOpenFile(m_ios.GetFS(), PID_KERNEL, PID_KERNEL, CERT_STORE_PATH.c_str(),
-                            {NAND_FS_READ_WRITE, NAND_FS_READ_WRITE, NAND_FS_READ});
-  if (!store_file || !store_file.Seek(0, NAND_FS_SEEK_END) || !store_file.Write(cert, cert_size))
-  {
-    return ES_EIO;
-  }
-  return IPC_SUCCESS;
-}
-
-ReturnCode ESCore::VerifyContainer(VerifyContainerType type, VerifyMode mode,
-                                   const es_blob_t& signed_blob, const u8* cert_chain,
-                                   size_t cert_chain_size, u32* issuer_handle_out)
-{
-  if (!es_has_signature(signed_blob.bytes, signed_blob.size))
-    return ES_EINVAL;
-
-  // A blob should have exactly 3 parent issuers.
-  // Example for a ticket: "Root-CA00000001-XS00000003" => {"Root", "CA00000001", "XS00000003"}
-  char issuer[ES_ISSUER_SIZE];
-  char* parents[3];
-  es_signature_issuer(signed_blob.bytes, issuer);
-  if (common_string_split_in_place(issuer, std::strlen(issuer), '-', parents, 3) != 3)
-    return ES_EINVAL;
-
-  // Find the direct issuer and the CA certificates for the blob.
-  size_t issuer_cert_offset;
-  size_t ca_cert_offset;
-  if (!es_cert_chain_find(cert_chain, cert_chain_size, parents[2], &issuer_cert_offset) ||
-      !es_cert_chain_find(cert_chain, cert_chain_size, parents[1], &ca_cert_offset))
-  {
-    return ES_UNKNOWN_ISSUER;
-  }
-  const u8* const issuer_cert = cert_chain + issuer_cert_offset;
-  const u8* const ca_cert = cert_chain + ca_cert_offset;
-
-  // Some blobs can only be signed by specific certificates.
-  if (!IsIssuerCorrect(type, parents[2]))
-    return ES_EINVAL;
-
-  // Verify the whole cert chain using IOSC.
-  // IOS assumes that the CA cert will always be signed by the root certificate,
-  // and that the issuer is signed by the CA.
-  iosc_t* const iosc = m_ios.GetIOSC();
-  u32 ca_handle;
-
-  // Create and initialise a handle for the CA cert and the issuer cert.
-  ReturnCode ret =
-      iosc_create_object(iosc, &ca_handle, IOSC_TYPE_PUBLIC_KEY, IOSC_SUBTYPE_RSA2048, PID_ES);
-  if (ret != IPC_SUCCESS)
-    return ret;
-
-  // Both handles are deleted on the way out, unless the issuer's is handed to the caller.
-  u32 issuer_handle;
-  bool have_issuer = false;
-  do
-  {
-    ret = iosc_import_certificate(iosc, ca_cert, IOSC_HANDLE_ROOT_KEY, ca_handle, PID_ES);
-    if (ret != IPC_SUCCESS)
-    {
-      ERROR_LOG(IOS_ES, "VerifyContainer: IOSC_ImportCertificate(ca) failed with error %d",
-                std::to_underlying(ret));
-      break;
-    }
-
-    const u8 subtype =
-        type == VerifyContainerType::Device ? IOSC_SUBTYPE_ECC233 : IOSC_SUBTYPE_RSA2048;
-    ret = iosc_create_object(iosc, &issuer_handle, IOSC_TYPE_PUBLIC_KEY, subtype, PID_ES);
-    if (ret != IPC_SUCCESS)
-      break;
-    have_issuer = true;
-    ret = iosc_import_certificate(iosc, issuer_cert, ca_handle, issuer_handle, PID_ES);
-    if (ret != IPC_SUCCESS)
-    {
-      ERROR_LOG(IOS_ES, "VerifyContainer: IOSC_ImportCertificate(issuer) failed with error %d",
-                std::to_underlying(ret));
-      break;
-    }
-
-    // Verify the signature.
-    size_t signature_size;
-    const u8* const signature = es_signature_bytes(signed_blob.bytes, &signature_size);
-    u8 blob_sha1[20];
-    es_signed_sha1(signed_blob.bytes, signed_blob.size, blob_sha1);
-    ret = iosc_verify(iosc, blob_sha1, issuer_handle, signature, signature_size, PID_ES);
-    if (ret != IPC_SUCCESS)
-    {
-      ERROR_LOG(IOS_ES, "VerifyContainer: IOSC_VerifyPublicKeySign failed with error %d",
-                std::to_underlying(ret));
-      break;
-    }
-
-    if (mode == VerifyMode::UpdateCertStore)
-    {
-      ret = WriteNewCertToStore(issuer_cert,
-                                es_cert_size(issuer_cert, cert_chain_size - issuer_cert_offset));
-      if (ret != IPC_SUCCESS)
-      {
-        ERROR_LOG(IOS_ES, "VerifyContainer: Writing the issuer cert failed with return code %d",
-                  std::to_underlying(ret));
-      }
-
-      ret = WriteNewCertToStore(ca_cert, es_cert_size(ca_cert, cert_chain_size - ca_cert_offset));
-      if (ret != IPC_SUCCESS)
-        ERROR_LOG(IOS_ES, "VerifyContainer: Writing the CA cert failed with return code %d",
-                  std::to_underlying(ret));
-    }
-  } while (0);
-
-  if (have_issuer)
-  {
-    if (ret == IPC_SUCCESS && issuer_handle_out)
-      *issuer_handle_out = issuer_handle;
-    else
-      iosc_delete_object(iosc, issuer_handle, PID_ES);
-  }
-  iosc_delete_object(iosc, ca_handle, PID_ES);
-  return ret;
-}
-
-ReturnCode ESCore::VerifyContainer(VerifyContainerType type, VerifyMode mode, const u8* cert,
-                                   size_t cert_size, const u8* cert_chain, size_t cert_chain_size,
-                                   u32 certificate_iosc_handle)
-{
-  u32 issuer_handle;
-  ReturnCode ret = VerifyContainer(type, mode, es_blob_t{const_cast<u8*>(cert), cert_size},
-                                   cert_chain, cert_chain_size, &issuer_handle);
-  // Import the signed blob.
-  if (ret == IPC_SUCCESS)
-  {
-    ret = iosc_import_certificate(m_ios.GetIOSC(), cert, issuer_handle, certificate_iosc_handle,
-                                  PID_ES);
-    iosc_delete_object(m_ios.GetIOSC(), issuer_handle, PID_ES);
-  }
-  return ret;
+  return static_cast<ReturnCode>(
+      es_create_data_directory(&m_core, title_id, kernel.GetUidForPPC(), kernel.GetGidForPPC()));
 }
 }  // namespace IOS::HLE

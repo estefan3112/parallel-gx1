@@ -239,8 +239,8 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
     if (tmd_bytes)
       mem_copy_from_emu(&memory, tmd_bytes, tmd_addr, tmd_size);
 
-    const ES::TicketReader ticket =
-        GetEmulationKernel().GetESCore().FindSignedTicket(m_tmd.GetTitleId());
+    ES::TicketReader ticket;
+    es_find_ticket(m_ios.GetES(), m_tmd.GetTitleId(), ES_ANY_TICKET_VERSION, ticket.GetBlob());
     if (!ticket.IsValid())
     {
       return_error_code = -11028;
@@ -471,15 +471,21 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
   case IOCTL_WFSI_INIT:
   {
     INFO_LOG(IOS_WFS, "IOCTL_WFSI_INIT");
-    u64 tid;
-    if (GetEmulationKernel().GetESCore().GetTitleId(&tid) < 0)
+    if (!m_ios.GetES()->active)
     {
       ERROR_LOG(IOS_WFS, "IOCTL_WFSI_INIT: Could not get title id.");
       return_error_code = IPC_EINVAL;
       break;
     }
 
-    const ES::TMDReader tmd = GetEmulationKernel().GetESCore().FindInstalledTMD(tid);
+    ES::TMDReader tmd;
+    es_find_tmd(m_ios.GetES(), es_active_title_id(m_ios.GetES()), tmd.GetBlob(), nullptr);
+    if (!tmd.IsValid())
+    {
+      ERROR_LOG(IOS_WFS, "IOCTL_WFSI_INIT: The title is not installed.");
+      return_error_code = IPC_EINVAL;
+      break;
+    }
     SetCurrentTitleIdAndGroupId(tmd.GetTitleId(), tmd.GetGroupId());
     break;
   }

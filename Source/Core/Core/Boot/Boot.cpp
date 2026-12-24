@@ -214,21 +214,24 @@ void boot_set_running_game(const DiscIO::Volume& volume, const DiscIO::Partition
                 volume.GetSimulatedMemorySize());
 }
 
-void boot_set_running_title(const IOS::ES::TMDReader& tmd, disc_platform_t platform)
+void boot_set_running_title(const es_blob_t& tmd, disc_platform_t platform)
 {
-  const u64 title_id = tmd.GetTitleId();
+  const u64 title_id = es_tmd_title_id(&tmd);
+  char game_id[ES_GAME_ID_SIZE];
+  char gametdb_id[ES_GAME_ID_SIZE];
 
   // If we're launching a disc game, we want to read the revision from
   // the disc header instead of the TMD. They can differ.
-  // (IOS HLE ES calls us with a TMDReader rather than a volume when launching
+  // (IOS HLE ES calls us with a TMD rather than a volume when launching
   // a disc game, because ES has no reason to be accessing the disc directly.)
   if (platform != DISC_PLATFORM_WII_WAD &&
       dvdi_update_running_game_metadata(&Core::System::GetInstance().GetDVDInterface(), &title_id))
     return;
 
   // If not launching a disc game, just read everything from the TMD.
-  core_game_set(tmd.GetGameID().c_str(), tmd.GetGameTDBID().c_str(), title_id,
-                tmd.GetTitleVersion(), 0);
+  es_tmd_game_id(&tmd, game_id);
+  es_tmd_gametdb_id(&tmd, gametdb_id);
+  core_game_set(game_id, gametdb_id, title_id, es_tmd_title_version(&tmd), 0);
 }
 
 void boot_set_running_disc(const disc_volume_t* disc)
@@ -265,7 +268,8 @@ bool boot_set_running_nand_title(uint64_t title_id, disc_region_t* region)
 {
   // The kernel is too large for the stack
   IOS::HLE::Kernel* const ios = new IOS::HLE::Kernel;
-  const IOS::ES::TMDReader tmd = ios->GetESCore().FindInstalledTMD(title_id);
+  IOS::ES::TMDReader tmd;
+  es_find_tmd(ios->GetES(), title_id, tmd.GetBlob(), nullptr);
   delete ios;
   if (!tmd.IsValid() || !es_title_is_channel(title_id))
   {

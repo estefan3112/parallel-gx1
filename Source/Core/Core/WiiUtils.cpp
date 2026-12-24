@@ -38,8 +38,64 @@
 
 namespace WiiUtils
 {
-static bool ImportWAD(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& wad,
-                      IOS::HLE::ESCore::VerifySignature verify_signature)
+static bool ImportContent(es_core_t* es, es_title_transfer_t* transfer,
+                          const DiscIO::VolumeWAD& wad, u64 title_id, const es_content_t& content)
+{
+  if (es_import_content_begin(transfer, title_id, content.id) < 0)
+    return false;
+  // read from the WAD straight to where ES decrypts it
+  u64 offset;
+  u64 size;
+  if (wad.GetContentLocation(content.index, &offset, &size) && size)
+  {
+    u8* const data = es_import_content_data(transfer, size);
+    if (!data || !wad.Read(offset, size, data))
+      return false;
+  }
+  return es_import_content_end(es, transfer) >= 0;
+}
+
+// The transfer is left for the caller to end.
+static bool ImportTitle(es_core_t* es, es_title_transfer_t* transfer, const DiscIO::VolumeWAD& wad)
+{
+  const es_blob_t& tmd = wad.GetTMD();
+  // Ensure the common key index is correct, as it's checked by IOS.
+  const IOS::ES::TicketReader fixed_ticket = wad.GetTicketWithFixedCommonKey();
+  const es_blob_t& ticket = fixed_ticket;
+  size_t certs_size;
+  const u8* const certs = wad.GetCertificateChain(DiscIO::PARTITION_NONE, &certs_size);
+
+  // A lot of people use fakesigned WADs, so signatures are not checked.
+  s32 ret = es_import_ticket(es, ticket.bytes, ticket.size, certs, certs_size, false, false);
+  if (ret >= 0)
+    ret = es_import_title(es, transfer, tmd.bytes, tmd.size, certs, certs_size, false);
+  if (ret < 0)
+  {
+    PanicAlert("WAD installation failed: Could not initialise title import (error %d).", ret);
+    return false;
+  }
+
+  es_content_t content;
+  const u16 num_contents = es_tmd_num_contents(&tmd);
+  for (u16 i = 0; i < num_contents; ++i)
+  {
+    if (es_tmd_content(&tmd, i, &content) &&
+        !ImportContent(es, transfer, wad, es_tmd_title_id(&tmd), content))
+    {
+      PanicAlert("WAD installation failed: Could not import content %08x.", content.id);
+      return false;
+    }
+  }
+
+  if (es_import_done(es, transfer) < 0)
+  {
+    PanicAlert("WAD installation failed: Could not finalise title import.");
+    return false;
+  }
+  return true;
+}
+
+static bool ImportWAD(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& wad)
 {
   if (!wad.GetTicket().IsValid() || !wad.GetTMD().IsValid())
   {
@@ -47,71 +103,18 @@ static bool ImportWAD(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& wad,
     return false;
   }
 
-  const IOS::ES::TMDReader& tmd = wad.GetTMD();
-  auto& es = ios.GetESCore();
-
-  IOS::HLE::ESCore::Context context;
-  IOS::HLE::ReturnCode ret;
-
-  // Ensure the common key index is correct, as it's checked by IOS.
-  IOS::ES::TicketReader ticket = wad.GetTicketWithFixedCommonKey();
-  size_t cert_chain_size;
-  const u8* const cert_chain = wad.GetCertificateChain(DiscIO::PARTITION_NONE, &cert_chain_size);
-  size_t ticket_size;
-  const u8* const ticket_bytes = ticket.GetBytes(&ticket_size);
-  size_t tmd_size;
-  const u8* const tmd_bytes = tmd.GetBytes(&tmd_size);
-
-  if ((ret = es.ImportTicket(ticket_bytes, ticket_size, cert_chain, cert_chain_size,
-                             IOS::HLE::ESCore::TicketImportType::Unpersonalised,
-                             verify_signature)) < 0 ||
-      (ret = es.ImportTitleInit(context, tmd_bytes, tmd_size, cert_chain, cert_chain_size,
-                                verify_signature)) < 0)
+  es_core_t* const es = ios.GetES();
+  es_title_transfer_t transfer{};
+  const bool imported = ImportTitle(es, &transfer, wad);
+  // One that failed is removed from the NAND
+  if (!imported)
   {
-    if (ret != IOSC_FAIL_CHECKVALUE)
-    {
-      PanicAlert("WAD installation failed: Could not initialise title import (error %d).",
-                 std::to_underlying(ret));
-    }
+    transfer.content.valid = false;
+    es_import_cancel(es, &transfer);
+  }
+  es_transfer_free(&transfer);
+  if (!imported)
     return false;
-  }
-
-  bool contents_imported = true;
-  const u64 title_id = tmd.GetTitleId();
-  constexpr u64 CHUNK_SIZE = 0x100000;
-  u8* const chunk_buffer = static_cast<u8*>(std::malloc(CHUNK_SIZE));
-  for (u16 i = 0; i < tmd.GetNumContents(); ++i)
-  {
-    es_content_t content;
-    if (!tmd.GetContent(i, &content))
-      continue;
-    // The content goes to ES a chunk at a time, read through one buffer
-    u64 content_offset = 0;
-    u64 content_size = 0;
-    if (!wad.GetContentLocation(content.index, &content_offset, &content_size))
-      content_size = 0;
-    bool imported = es.ImportContentBegin(context, title_id, content.id) >= 0;
-    for (u64 done = 0; imported && done < content_size; done += CHUNK_SIZE)
-    {
-      const u64 chunk = content_size - done < CHUNK_SIZE ? content_size - done : CHUNK_SIZE;
-      imported = chunk_buffer && wad.Read(content_offset + done, chunk, chunk_buffer) &&
-                 es.ImportContentData(context, 0, chunk_buffer, static_cast<u32>(chunk)) >= 0;
-    }
-    if (!imported || es.ImportContentEnd(context, 0) < 0)
-    {
-      PanicAlert("WAD installation failed: Could not import content %08x.", content.id);
-      contents_imported = false;
-      break;
-    }
-  }
-  std::free(chunk_buffer);
-
-  if ((contents_imported && es.ImportTitleDone(context) < 0) ||
-      (!contents_imported && es.ImportTitleCancel(context) < 0))
-  {
-    PanicAlert("WAD installation failed: Could not finalise title import.");
-    return false;
-  }
 
   // Under normal conditions, these two log files are created by the Wii Shop channel at some point
   // during the process of downloading a game, and some games (eg. Mega Man 9) refuse to load DLC if
@@ -133,8 +136,8 @@ static bool InstallWADWith(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& wad,
   const u64 title_id = wad.GetTMD().GetTitleId();
 
   // Skip the install if the WAD is already installed.
-  if (ios.GetESCore().GetStoredContentsCount(
-          wad.GetTMD(), IOS::HLE::ESCore::CheckContentHashes::Yes) == wad.GetTMD().GetNumContents())
+  if (es_stored_content_count(ios.GetES(), &static_cast<const es_blob_t&>(wad.GetTMD()), true) ==
+      wad.GetTMD().GetNumContents())
   {
     // Clear the "temporary title ID" flag in case the user tries to permanently install a title
     // that has already been imported as a temporary title.
@@ -145,7 +148,8 @@ static bool InstallWADWith(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& wad,
 
   // If a different version is currently installed, warn the user to make sure
   // they don't overwrite the current version by mistake.
-  const IOS::ES::TMDReader installed_tmd = ios.GetESCore().FindInstalledTMD(title_id);
+  IOS::ES::TMDReader installed_tmd;
+  es_find_tmd(ios.GetES(), title_id, installed_tmd.GetBlob(), nullptr);
   const bool has_another_version =
       installed_tmd.IsValid() && installed_tmd.GetTitleVersion() != wad.GetTMD().GetTitleVersion();
   if (has_another_version &&
@@ -160,10 +164,9 @@ static bool InstallWADWith(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& wad,
 
   // Delete a previous temporary title, if it exists.
   if (previous_temporary_title_id)
-    ios.GetESCore().DeleteTitleContent(previous_temporary_title_id);
+    es_delete_title_contents(ios.GetES(), previous_temporary_title_id);
 
-  // A lot of people use fakesigned WADs, so disable signature checking when installing a WAD.
-  if (!ImportWAD(ios, wad, IOS::HLE::ESCore::VerifySignature::No))
+  if (!ImportWAD(ios, wad))
     return false;
 
   // Keep track of the title ID so this title can be removed to make room for any future install.

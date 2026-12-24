@@ -472,7 +472,9 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/Boot/WiiBoot.c \
 	$(CORE_DIR)/Source/Core/Core/BootManager.c \
 	$(CORE_DIR)/Source/Core/Core/CPUThreadConfigCallback.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/ES/EsCore.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/ES/EsFormats.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/ES/EsIoctl.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/IOSC.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/VersionInfo.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/FS/FsCore.c \
@@ -787,12 +789,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/DI/DI.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/DolphinDevice.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/ES/ES.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/ES/Identity.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/ES/NandUtils.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/ES/TitleContents.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/ES/TitleInformation.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/ES/TitleManagement.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/ES/Views.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/FS/FileSystemProxy.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/IOS.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/MIOS.cpp \
