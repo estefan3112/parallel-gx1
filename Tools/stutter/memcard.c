@@ -24,7 +24,8 @@
  *    stamp=CODE,N,T   the file's entry again, changed last at T (hex), as a
  *                     game ends saving
  *    delete           take the file out of the directory, then the map
- *    die              end here and now, as a crash does
+ *    die              end here, as a crash does, a second after the last run:
+ *                     frames go by faster here than a file is written
  *    read=ADDR        print the first 16 bytes there
  *    slot             print whether the slot has a card
  *
@@ -37,6 +38,10 @@
  *
  * C89, no dependencies but libretro.h: builds on Linux (with -ldl) and on
  * Windows. */
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200112L
+#endif
+
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,6 +51,7 @@
 #include <windows.h>
 #else
 #include <dlfcn.h>
+#include <unistd.h>
 #endif
 
 #include <libretro.h>
@@ -220,12 +226,14 @@ static int write_program(const char *path)
 /* The frontend */
 
 #ifdef _WIN32
+static void wait_second(void) { Sleep(1000); }
 static void *lib_open(const char *path) { return (void *)LoadLibraryA(path); }
 static func_t lib_sym(void *lib, const char *name)
 {
    return (func_t)GetProcAddress((HMODULE)lib, name);
 }
 #else
+static void wait_second(void) { sleep(1); }
 static void *lib_open(const char *path) { return dlopen(path, RTLD_NOW); }
 static func_t lib_sym(void *lib, const char *name)
 {
@@ -613,6 +621,7 @@ int main(int argc, char **argv)
       else if (!strcmp(a, "die"))
       {
          fflush(stdout);
+         wait_second();
          raise(SIGTERM);
       }
       else if (!strncmp(a, "read=", 5) && sscanf(v, "%x", &x) == 1)
