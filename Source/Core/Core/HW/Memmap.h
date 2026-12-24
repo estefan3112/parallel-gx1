@@ -8,6 +8,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/MemArena.h"
 #include "Common/Swap.h"
+#include "Core/HW/MemmapC.h"
 #include "Core/PowerPC/MMU.h"
 
 // Global declarations
@@ -78,7 +79,7 @@ typedef enum mem_host_page_type
 
 /* The emulated machine's memory and its maps in host memory. A plain struct and functions on
  * it, as everything here is to be. */
-typedef struct memory_manager
+struct memory_manager
 {
   /* Base is a pointer to the base of the memory map. Yes, some MMU tricks are used to set up a
    * full GC or Wii memory map in process memory. In 64-bit, this might point to "high memory"
@@ -187,7 +188,7 @@ typedef struct memory_manager
   u32* large_writeable_pages[MEM_PAGE_BLOCKS];
 
   Core::System* system;
-} memory_manager_t;
+};
 
 void mem_construct(memory_manager_t* mem, Core::System* system);
 void mem_destroy(memory_manager_t* mem);
@@ -210,37 +211,6 @@ void mem_remove_page_table_mappings(memory_manager_t* mem, const u32* logical_ad
 bool mem_is_page_table_mapped(memory_manager_t* mem, u32 logical_address, bool* writeable);
 void mem_remove_all_page_table_mappings(memory_manager_t* mem);
 
-/* Routines to access physically addressed memory, designed for use by emulated hardware outside
- * the CPU. */
+/* A null terminated string where size is 0, else as mem_copy_string_from_emu; the rest that
+ * accesses physically addressed memory is in MemmapC.h */
 std::string mem_get_string(const memory_manager_t* mem, u32 em_address, size_t size);
-/* A fixed size string, potentially null terminated or null padded, into out of size + 1 chars */
-void mem_copy_string_from_emu(const memory_manager_t* mem, char* out, u32 em_address, size_t size);
-
-/* If the specified guest address is within a valid memory region, returns the host address
- * corresponding to it, lent, and stores how many bytes follow it in that region. Otherwise
- * returns NULL and stores 0. */
-u8* mem_get_pointer_and_size(const memory_manager_t* mem, u32 address, size_t* size);
-
-/* If the specified range is within a single valid memory region, returns a pointer to the start
- * of the corresponding range in host memory. Otherwise, returns NULL. */
-u8* mem_get_pointer_for_range(const memory_manager_t* mem, u32 address, size_t size);
-void mem_copy_from_emu(const memory_manager_t* mem, void* data, u32 address, size_t size);
-void mem_copy_to_emu(memory_manager_t* mem, u32 address, const void* data, size_t size);
-void mem_memset(memory_manager_t* mem, u32 address, u8 value, size_t size);
-u8 mem_read_u8(const memory_manager_t* mem, u32 address);
-u16 mem_read_u16(const memory_manager_t* mem, u32 address);
-u32 mem_read_u32(const memory_manager_t* mem, u32 address);
-u64 mem_read_u64(const memory_manager_t* mem, u32 address);
-u32 mem_read_u32_swap(const memory_manager_t* mem, u32 address);
-void mem_write_u8(memory_manager_t* mem, u8 var, u32 address);
-void mem_write_u16(memory_manager_t* mem, u16 var, u32 address);
-void mem_write_u32(memory_manager_t* mem, u32 var, u32 address);
-void mem_write_u64(memory_manager_t* mem, u64 var, u32 address);
-void mem_write_u32_swap(memory_manager_t* mem, u32 var, u32 address);
-void mem_write_u64_swap(memory_manager_t* mem, u64 var, u32 address);
-
-/* Byteswapped copies of 16- and 32-bit words, size in bytes */
-void mem_copy_from_emu_swapped16(const memory_manager_t* mem, void* data, u32 address, size_t size);
-void mem_copy_from_emu_swapped32(const memory_manager_t* mem, void* data, u32 address, size_t size);
-void mem_copy_to_emu_swapped16(memory_manager_t* mem, u32 address, const void* data, size_t size);
-void mem_copy_to_emu_swapped32(memory_manager_t* mem, u32 address, const void* data, size_t size);

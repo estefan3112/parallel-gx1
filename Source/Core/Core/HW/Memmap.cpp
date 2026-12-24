@@ -809,6 +809,11 @@ u8* mem_get_pointer_for_range(const memory_manager_t* mem, u32 address, size_t s
   return pointer;
 }
 
+u32 mem_mem1_size_real(const memory_manager_t* mem)
+{
+  return mem->ram_size_real;
+}
+
 void mem_copy_from_emu(const memory_manager_t* mem, void* data, u32 address, size_t size)
 {
   if (size == 0)

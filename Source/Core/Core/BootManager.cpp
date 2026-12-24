@@ -76,11 +76,11 @@ struct SetGameMetadata
 
   bool operator()(const BootParameters::Executable& executable) const
   {
-    if (!executable.reader->IsValid())
+    if (executable.program.kind == EXECUTABLE_NONE)
       return false;
 
     g_core_config.region = DISC_REGION_UNKNOWN;
-    system.SetIsWii(executable.reader->IsWii());
+    system.SetIsWii(executable_is_wii(&executable.program));
 
     // The game ID of an executable is its file's name, without the directories and the extension
     {

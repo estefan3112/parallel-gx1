@@ -24,8 +24,6 @@
 #include "Common/RFile.h"
 #include "Common/StringUtil.h"
 
-#include "Core/Boot/DolReader.h"
-#include "Core/Boot/ElfReader.h"
 #include "Core/CommonTitles.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/Config/SYSCONFSettings.h"
@@ -227,16 +225,10 @@ static BootParameters* GenerateFromPath(const char* path, path_list_t* paths,
       return new BootParameters(Disc{path, disc, paths}, std::move(boot_session_data_));
 
     if (!std::strcmp(extension, ".elf"))
-    {
-      ElfReader* elf_reader = new ElfReader(path);
-      return new BootParameters(Executable{path, elf_reader}, std::move(boot_session_data_));
-    }
+      return new BootParameters(Executable{path, EXECUTABLE_ELF}, std::move(boot_session_data_));
 
     if (!std::strcmp(extension, ".dol"))
-    {
-      DolReader* dol_reader = new DolReader(path);
-      return new BootParameters(Executable{path, dol_reader}, std::move(boot_session_data_));
-    }
+      return new BootParameters(Executable{path, EXECUTABLE_DOL}, std::move(boot_session_data_));
 
     PanicAlert("\"%s\" is an invalid GCM/ISO file, or is not a GC/Wii ISO.", path);
     return nullptr;
@@ -322,35 +314,36 @@ BootParameters::Disc::~Disc()
   path_list_free(&auto_disc_change_paths);
 }
 
-BootParameters::Executable::Executable(const char* path_, BootExecutableReader* reader_)
-    : path(CopyPath(path_)), reader(reader_)
+BootParameters::Executable::Executable(const char* path_, executable_kind_t kind)
+    : path(CopyPath(path_))
 {
+  executable_open(&program, kind, path_);
 }
 
 BootParameters::Executable::Executable(Executable&& other) noexcept
-    : path(other.path), reader(other.reader)
+    : path(other.path), program(other.program)
 {
   other.path = nullptr;
-  other.reader = nullptr;
+  other.program = {};
 }
 
 BootParameters::Executable& BootParameters::Executable::operator=(Executable&& other) noexcept
 {
   if (this != &other)
   {
-    DestroyBootExecutableReader(reader);
+    executable_close(&program);
     std::free(path);
     path = other.path;
     other.path = nullptr;
-    reader = other.reader;
-    other.reader = nullptr;
+    program = other.program;
+    other.program = {};
   }
   return *this;
 }
 
 BootParameters::Executable::~Executable()
 {
-  DestroyBootExecutableReader(reader);
+  executable_close(&program);
   std::free(path);
 }
 
@@ -668,7 +661,7 @@ bool CBoot::BootUp(Core::System& system, BootParameters* boot)
     {
       NOTICE_LOG(BOOT, "Booting from executable: %s", executable.path);
 
-      if (!executable.reader->IsValid())
+      if (executable.program.kind == EXECUTABLE_NONE)
         return false;
 
       SetDefaultDisc(system.GetDVDInterface());
@@ -703,7 +696,7 @@ bool CBoot::BootUp(Core::System& system, BootParameters* boot)
         SetupGCMemory(system);
       }
 
-      if (!executable.reader->LoadIntoMemory(system))
+      if (!executable_load(&executable.program, &system.GetMemory(), false))
       {
         PanicAlert("Failed to load the executable to memory.");
         return false;
@@ -711,12 +704,12 @@ bool CBoot::BootUp(Core::System& system, BootParameters* boot)
 
       Core::OnTitleDirectlyBooted(system);
 
-      ppc_state.pc = executable.reader->GetEntryPoint();
+      ppc_state.pc = executable.program.entry_point;
 
       auto& ppc_symbol_db = system.GetPPCSymbolDB();
       symbol_db_clear(&ppc_symbol_db);
 
-      if (executable.reader->LoadSymbols(ppc_symbol_db))
+      if (executable_load_symbols(&executable.program, &ppc_symbol_db))
         HLE::PatchFunctions(system);
 
       return true;
@@ -775,109 +768,6 @@ bool CBoot::BootUp(Core::System& system, BootParameters* boot)
   const bool booted = std::visit(BootTitle(system), boot->parameters);
   delete boot;
   return booted;
-}
-
-BootExecutableReader::BootExecutableReader(BootExecutableKind kind, const char* file_name)
-    : executable_kind(kind), m_file(rfile_open(file_name, "rb"))
-{
-  int64_t mapped = 0;
-  u64 size;
-  const u8* map = filestream_get_mapped_ptr(m_file, &mapped);
-  if (map)
-  {
-    m_bytes = map;
-    m_size = size_t(mapped);
-    return;
-  }
-  size = rfile_size(m_file);
-  if (!size || !(m_mutable = static_cast<u8*>(std::malloc(size_t(size)))))
-    return;
-  m_owned = true;
-  if (!rfile_read(m_file, m_mutable, size_t(size)))
-    size = 0;
-  rfile_close(m_file);
-  m_file = nullptr;
-  m_bytes = m_mutable;
-  m_size = size_t(size);
-}
-
-BootExecutableReader::BootExecutableReader(BootExecutableKind kind, u8* data, size_t size,
-                                           bool take_ownership)
-    : executable_kind(kind), m_bytes(data), m_size(data ? size : 0), m_mutable(data),
-      m_owned(take_ownership)
-{
-}
-
-BootExecutableReader::~BootExecutableReader()
-{
-  if (m_owned)
-    std::free(m_mutable);
-  rfile_close(m_file);
-}
-
-u32 BootExecutableReader::GetEntryPoint() const
-{
-  if (executable_kind == BootExecutableKind::Elf)
-    return static_cast<const ElfReader*>(this)->GetEntryPoint();
-  return static_cast<const DolReader*>(this)->GetEntryPoint();
-}
-
-bool BootExecutableReader::IsValid() const
-{
-  if (executable_kind == BootExecutableKind::Elf)
-    return static_cast<const ElfReader*>(this)->IsValid();
-  return static_cast<const DolReader*>(this)->IsValid();
-}
-
-bool BootExecutableReader::IsWii() const
-{
-  if (executable_kind == BootExecutableKind::Elf)
-    return static_cast<const ElfReader*>(this)->IsWii();
-  return static_cast<const DolReader*>(this)->IsWii();
-}
-
-bool BootExecutableReader::LoadIntoMemory(Core::System& system, bool only_in_mem1) const
-{
-  if (executable_kind == BootExecutableKind::Elf)
-    return static_cast<const ElfReader*>(this)->LoadIntoMemory(system, only_in_mem1);
-  return static_cast<const DolReader*>(this)->LoadIntoMemory(system, only_in_mem1);
-}
-
-// A DOL carries no symbols
-bool BootExecutableReader::LoadSymbols(symbol_db_t& ppc_symbol_db) const
-{
-  if (executable_kind == BootExecutableKind::Elf)
-    return static_cast<const ElfReader*>(this)->LoadSymbols(ppc_symbol_db);
-  return false;
-}
-
-void DestroyBootExecutableReader(BootExecutableReader* reader)
-{
-  if (!reader)
-    return;
-  if (reader->executable_kind == BootExecutableKind::Elf)
-    delete static_cast<ElfReader*>(reader);
-  else
-    delete static_cast<DolReader*>(reader);
-}
-
-u8* BootExecutableReader::MutableBytes()
-{
-  if (!m_mutable && m_size)
-  {
-    m_mutable = static_cast<u8*>(std::malloc(m_size));
-    if (!m_mutable)
-    {
-      m_size = 0;
-      return nullptr;
-    }
-    std::memcpy(m_mutable, m_bytes, m_size);
-    m_owned = true;
-    m_bytes = m_mutable;
-    rfile_close(m_file);
-    m_file = nullptr;
-  }
-  return m_mutable;
 }
 
 void StateFlags::UpdateChecksum()

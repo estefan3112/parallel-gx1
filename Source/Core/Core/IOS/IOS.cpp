@@ -17,9 +17,7 @@
 #include "Common/Logging/Log.h"
 #include "Common/PointerWrap.h"
 
-#include "Core/Boot/AncastTypes.h"
-#include "Core/Boot/DolReader.h"
-#include "Core/Boot/ElfReader.h"
+#include "Core/Boot/Executable.h"
 #include "Core/CommonTitles.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/ConfigManager.h"
@@ -226,7 +224,7 @@ static void ReleasePPCAncast(Core::System& system)
   // On a real console the Espresso verifies and decrypts the Ancast image,
   // then jumps to the decrypted ancast body.
   // The Ancast loader already did this, so just jump to the decrypted body.
-  system.GetPPCState().pc = ESPRESSO_ANCAST_LOCATION_VIRT + sizeof(EspressoAncastHeader);
+  system.GetPPCState().pc = EXECUTABLE_ANCAST_ENTRY;
 }
 
 void RAMOverrideForIOSMemoryValues(memory_manager_t& memory, MemorySetupType setup_type)
@@ -470,56 +468,50 @@ bool EmulationKernel::BootstrapPPC(const char* boot_content_path)
 
   size_t dol_size = 0;
   u8* const dol_bytes = ReadBootContent(GetFSCore(), boot_content_path, 0, &dol_size, &ticks);
-  const DolReader dol{dol_bytes, dol_size, true};
+  executable_t dol;
+  bool loaded = false;
 
-  if (!dol.IsValid())
-    return false;
+  if (executable_open_memory(&dol, EXECUTABLE_DOL, dol_bytes, dol_size) &&
+      SetupMemory(m_system.GetMemory(), m_title_id, MemorySetupType::Full))
+  {
+    // Reset the PPC and pause its execution until we're ready.
+    ResetAndPausePPC(m_system);
 
-  if (!SetupMemory(m_system.GetMemory(), m_title_id, MemorySetupType::Full))
-    return false;
+    if (dol.is_ancast)
+      INFO_LOG(IOS, "BootstrapPPC: Loading ancast image");
 
-  // Reset the PPC and pause its execution until we're ready.
-  ResetAndPausePPC(m_system);
-
-  if (dol.IsAncast())
-    INFO_LOG(IOS, "BootstrapPPC: Loading ancast image");
-
-  if (!dol.LoadIntoMemory(m_system))
-    return false;
-
-  INFO_LOG(IOS, "BootstrapPPC: %s", boot_content_path);
-  ct_schedule_event(&m_system.GetCoreTiming(), ticks, s_event_finish_ppc_bootstrap, dol.IsAncast(),
-                    CT_FROM_CPU);
-  return true;
+    loaded = executable_load(&dol, &m_system.GetMemory(), false);
+  }
+  if (loaded)
+  {
+    INFO_LOG(IOS, "BootstrapPPC: %s", boot_content_path);
+    ct_schedule_event(&m_system.GetCoreTiming(), ticks, s_event_finish_ppc_bootstrap, dol.is_ancast,
+                      CT_FROM_CPU);
+  }
+  executable_close(&dol);
+  std::free(dol_bytes);
+  return loaded;
 }
 
-// An ARM boot binary: a header, then the ELF the PPC side loads.
-struct ARMBinary final
+// Loads what of an ARM boot binary goes in MEM1: it is a header, then the ELF the PPC side loads.
+static bool LoadARMBinary(memory_manager_t* memory, const u8* bytes, size_t size)
 {
-  ARMBinary(u8* bytes, size_t size) : m_bytes(bytes), m_size(bytes ? size : 0) {}
-  ~ARMBinary() { std::free(m_bytes); }
-  ARMBinary(const ARMBinary&) = delete;
-  ARMBinary& operator=(const ARMBinary&) = delete;
+  executable_t elf;
+  bool loaded;
 
-  bool IsValid() const
-  {
-    // The header is at least 0x10.
-    if (m_size < 0x10)
-      return false;
-    return m_size >= u64(GetHeaderSize()) + GetElfOffset() + GetElfSize();
-  }
+  // The header is at least 0x10: its own size, then the offset past it and the size of the ELF.
+  if (!bytes || size < 0x10)
+    return false;
+  const u64 elf_offset = u64(common_read_be32(bytes)) + common_read_be32(bytes + 0x4);
+  const u32 elf_size = common_read_be32(bytes + 0x8);
+  if (size < elf_offset + elf_size)
+    return false;
 
-  // The ELF where it lies in the binary, for a reader to rewrite in place.
-  u8* GetElf() { return m_bytes + GetHeaderSize() + GetElfOffset(); }
-
-  u32 GetHeaderSize() const { return common_read_be32(m_bytes); }
-  u32 GetElfOffset() const { return common_read_be32(m_bytes + 0x4); }
-  u32 GetElfSize() const { return common_read_be32(m_bytes + 0x8); }
-
-private:
-  u8* m_bytes;
-  size_t m_size;
-};
+  loaded = executable_open_memory(&elf, EXECUTABLE_ELF, bytes + elf_offset, elf_size) &&
+           executable_load(&elf, memory, true);
+  executable_close(&elf);
+  return loaded;
+}
 
 static void FinishIOSBoot(Core::System& system, u64 ios_title_id)
 {
@@ -556,13 +548,10 @@ bool EmulationKernel::BootIOS(const u64 ios_title_id, HangPPC hang_ppc,
     // Because we do not actually emulate the Starlet, only load the sections that are in MEM1.
 
     size_t binary_size = 0;
-    u8* const binary_bytes = ReadBootContent(GetFSCore(), boot_content_path, 0xB00000, &binary_size);
-    ARMBinary binary{binary_bytes, binary_size};
-    if (!binary.IsValid())
-      return false;
-
-    ElfReader elf{binary.GetElf(), binary.GetElfSize(), false};
-    if (!elf.LoadIntoMemory(m_system, true))
+    u8* const binary = ReadBootContent(GetFSCore(), boot_content_path, 0xB00000, &binary_size);
+    const bool loaded = LoadARMBinary(&m_system.GetMemory(), binary, binary_size);
+    std::free(binary);
+    if (!loaded)
       return false;
   }
 

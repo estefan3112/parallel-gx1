@@ -11,14 +11,12 @@
 
 #include "Common/CommonTypes.h"
 #include "Common/PathList.h"
-#include "Common/RFile.h"
+#include "Core/Boot/Executable.h"
 #include "Core/IOS/IOSC.h"
 #include "DiscIO/Blob.h"
 #include "DiscIO/Enums.h"
 #include "DiscIO/VolumeDisc.h"
 #include "DiscIO/VolumeWad.h"
-
-typedef struct symbol_db symbol_db_t;
 
 namespace Core
 {
@@ -34,8 +32,6 @@ namespace PowerPC
 {
 struct PowerPCState;
 }
-
-class BootExecutableReader;
 
 class BootSessionData
 {
@@ -71,17 +67,16 @@ struct BootParameters
   struct Executable
   {
     Executable() = default;
-    // takes reader
-    Executable(const char* path_, BootExecutableReader* reader_);
-    // the reader goes with it
+    Executable(const char* path_, executable_kind_t kind);
+    // the program goes with it
     Executable(Executable&& other) noexcept;
     Executable& operator=(Executable&& other) noexcept;
     Executable(const Executable&) = delete;
     Executable& operator=(const Executable&) = delete;
     ~Executable();
 
-    char* path = nullptr;                    // owned
-    BootExecutableReader* reader = nullptr;  // owned
+    char* path = nullptr;  // owned
+    executable_t program = {};
   };
 
   struct NANDTitle
@@ -160,50 +155,6 @@ private:
   static void SetupGCMemory(Core::System& system);
   static bool SetupWiiMemory(Core::System& system, IOS::HLE::IOSC::ConsoleType console_type);
 };
-
-enum class BootExecutableKind : u8
-{
-  Dol,
-  Elf,
-};
-
-class BootExecutableReader
-{
-public:
-  BootExecutableReader(const BootExecutableReader&) = delete;
-  BootExecutableReader& operator=(const BootExecutableReader&) = delete;
-
-  // These branch to the reader this is
-  u32 GetEntryPoint() const;
-  bool IsValid() const;
-  bool IsWii() const;
-  bool LoadIntoMemory(Core::System& system, bool only_in_mem1 = false) const;
-  bool LoadSymbols(symbol_db_t& ppc_symbol_db) const;
-
-  const BootExecutableKind executable_kind;
-
-protected:
-  // The executable lent from the file's mapping where it has one, else read into memory.
-  BootExecutableReader(BootExecutableKind kind, const char* file_name);
-  // The executable at data, lent by the caller, who keeps it alive and lets the reader
-  // rewrite it in place; freed with free() by the reader when take_ownership.
-  BootExecutableReader(BootExecutableKind kind, u8* data, size_t size, bool take_ownership);
-  ~BootExecutableReader();
-
-  // The executable's octets, read-only.
-  const u8* m_bytes = nullptr;
-  size_t m_size = 0;
-  // The same octets, writable, copied out of a mapping on first use.
-  u8* MutableBytes();
-
-private:
-  RFILE* m_file = nullptr;
-  u8* m_mutable = nullptr;
-  bool m_owned = false;
-};
-
-// Frees a reader made with new as the DolReader or ElfReader it is
-void DestroyBootExecutableReader(BootExecutableReader* reader);
 
 struct StateFlags
 {
