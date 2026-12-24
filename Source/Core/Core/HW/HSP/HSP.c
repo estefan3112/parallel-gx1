@@ -8,6 +8,8 @@
 #include <string.h>
 
 #include "Common/Logging/LogC.h"
+#include "Common/PointerWrap.h"
+#include "Core/Config/MainSettings.h"
 
 /* The null device reads and writes nothing; the ARAM expansion is memory of a power of two bytes,
  * at the addresses masked. */
@@ -38,7 +40,7 @@ static hsp_device_t *hsp_aram_expansion_new(void)
    if (!exp)
       return NULL;
    exp->base.type = HSP_DEVICE_ARAM_EXPANSION;
-   exp->size      = hsp_next_power_of_2(hsp_host_aram_expansion_size());
+   exp->size      = hsp_next_power_of_2(config_get_uint(&MAIN_ARAM_EXPANSION_SIZE));
    exp->mask      = exp->size - 1;
    exp->ptr       = (uint8_t*)calloc(1, exp->size);
    if (!exp->ptr)
@@ -49,7 +51,7 @@ static hsp_device_t *hsp_aram_expansion_new(void)
    return &exp->base;
 }
 
-static hsp_device_t *hsp_device_new(int type)
+static hsp_device_t *hsp_device_new(const hsp_t *hsp, int type)
 {
    hsp_device_t *device = NULL;
    switch (type)
@@ -58,7 +60,7 @@ static hsp_device_t *hsp_device_new(int type)
          device = hsp_aram_expansion_new();
          break;
       case HSP_DEVICE_GBPLAYER:
-         device = hsp_gbplayer_new();
+         device = hsp_gbplayer_new(hsp->system, hsp->gbplayer_event);
          break;
       default:
          break;
@@ -88,15 +90,25 @@ static void hsp_device_delete(hsp_device_t *device)
    }
 }
 
+/* A new device of type, an HSP_DEVICE_*, made before the old one goes */
+static void hsp_set_device(hsp_t *hsp, int type)
+{
+   hsp_device_t *old_device = hsp->device;
+   hsp->device              = hsp_device_new(hsp, type);
+   hsp_device_delete(old_device);
+}
+
 void hsp_destroy(hsp_t *hsp)
 {
    hsp_device_delete(hsp->device);
    hsp->device = NULL;
 }
 
-void hsp_init(hsp_t *hsp)
+void hsp_init(hsp_t *hsp, core_system_t *system)
 {
-   hsp_set_device(hsp, hsp_host_configured_device());
+   hsp->system         = system;
+   hsp->gbplayer_event = hsp_gbplayer_register_event(system);
+   hsp_set_device(hsp, config_get_int(&MAIN_HSP_DEVICE));
 }
 
 void hsp_shutdown(hsp_t *hsp)
@@ -157,17 +169,26 @@ void hsp_write(hsp_t *hsp, uint32_t address, const uint8_t *data)
    }
 }
 
-void hsp_set_device(hsp_t *hsp, int type)
+void hsp_do_state(hsp_t *hsp, pointer_wrap_t *p)
 {
-   /* the new one is made before the old one goes */
-   hsp_device_t *old_device = hsp->device;
-   hsp->device              = hsp_device_new(type);
-   hsp_device_delete(old_device);
-}
+   int type = hsp->device->type;
+   POINTER_WRAP_DO(p, type);
+   /* The state's device, where it is another */
+   if (type != hsp->device->type)
+      hsp_set_device(hsp, type);
 
-uint8_t *hsp_aram_expansion_memory(hsp_device_t *device, uint32_t *size)
-{
-   hsp_aram_expansion_t *exp = (hsp_aram_expansion_t*)device;
-   *size                     = exp->size;
-   return exp->ptr;
+   switch (hsp->device->type)
+   {
+      case HSP_DEVICE_ARAM_EXPANSION:
+         {
+            const hsp_aram_expansion_t *exp = (const hsp_aram_expansion_t*)hsp->device;
+            pointer_wrap_do(p, exp->ptr, exp->size);
+         }
+         break;
+      case HSP_DEVICE_GBPLAYER:
+         hsp_gbplayer_do_state(hsp->device, p);
+         break;
+      default:
+         break;
+   }
 }

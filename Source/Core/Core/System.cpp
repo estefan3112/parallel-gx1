@@ -576,6 +576,11 @@ exi_t* core_system_exi(core_system_t* system)
   return &system->GetExpansionInterface();
 }
 
+hsp_t* core_system_hsp(core_system_t* system)
+{
+  return &system->GetHSP();
+}
+
 sram_t* core_system_sram(core_system_t* system)
 {
   return &system->GetSRAM();

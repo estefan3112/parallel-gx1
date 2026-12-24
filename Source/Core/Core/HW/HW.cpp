@@ -42,7 +42,7 @@ bool Init(Core::System& system, const sram_t* override_sram)
   si_init(&system.GetSerialInterface());
   pi_init(&system.GetProcessorInterface());
   exi_init(&system.GetExpansionInterface(), override_sram);
-  hsp_init(&system.GetHSP());
+  hsp_init(&system.GetHSP(), &system);
   mi_init(&system.GetMemoryInterface());
   dspi_init(&system.GetDSP(), config_get_bool(&MAIN_DSP_HLE));
   dvdi_init(&system.GetDVDInterface());

@@ -482,6 +482,12 @@ delivery summary, not in the commit message.
   the card's serial number, its contents and its file; it must print PASS.
   Run it for any change to the memory cards, the EXI channels' savestates
   or where the core keeps its files.
+  `Tools/stutter/gbadev.sh <core> [reference core]` runs `gbadev.c`'s two
+  programs, a GameCube's and a GBA's, over the link cable and through the
+  GB Player, with states in between and one loaded while the player is
+  off, and sends a controller every command; it must print PASS. Run it
+  for any change to the serial interface, the high speed port or the
+  emulated GBA.
 
 ### Measuring honestly
 

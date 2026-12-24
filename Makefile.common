@@ -445,7 +445,9 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/DSP/DSPAccelerator.c \
 	$(CORE_DIR)/Source/Core/Core/DSP/DSPAnalyzer.c \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/DSPHLE.c \
+	$(CORE_DIR)/Source/Core/Core/HW/GBACore.c \
 	$(CORE_DIR)/Source/Core/Core/HW/HSP/HSP.c \
+	$(CORE_DIR)/Source/Core/Core/HW/HSP/HSP_DeviceGBPlayer.c \
 	$(CORE_DIR)/Source/Core/Core/HW/MemoryInterface.c \
 	$(CORE_DIR)/Source/Core/Core/HW/MMIO.c \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/MailHandler.c \
@@ -805,8 +807,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDThread.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/FileMonitor.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/GPFifo.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/HSP/HSP_Device.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/HSP/HSP_DeviceGBPlayer.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/HW.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/Memmap.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/ProcessorInterface.cpp \
@@ -853,7 +853,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/PPCTables.cpp \
 	$(CORE_DIR)/Source/Core/Core/State.cpp \
 	$(CORE_DIR)/Source/Core/Core/System.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/GBACore.cpp \
 	$(CORE_DIR)/Source/Core/UICommon/UICommon.cpp
 ifneq (,$(filter 1,$(OS_UNIX) $(OS_APPLE)))
    DOLPHIN_SOURCES_C += \

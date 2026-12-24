@@ -1,185 +1,109 @@
-// Copyright 2021 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2021 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_GBA_CORE_H
+#define CORE_HW_GBA_CORE_H
 
-#include <cstring>
+/* A GBA emulated by mGBA on a thread of its own: on the link cable, or under the console as the
+ * GB Player. */
 
 #ifdef HAS_LIBMGBA
 
-#include <memory>
-#include <string>
-#include <string_view>
-
+#include <boolean.h>
 #include <retro_atomic.h>
+#include <retro_common_api.h>
 #include <rthreads/retro_eventcount.h>
 
 #include <mgba/core/core.h>
 #include <mgba/core/interface.h>
-#if !defined(_WIN32)
-#define USE_PTHREADS  // Required for Mutex/Condition in mCoreSync.
-#endif
-#include <mgba/core/sync.h>
-#undef USE_PTHREADS
+#include <mgba/core/timing.h>
 #include <mgba/gba/interface.h>
 
 #include "Common/CommonTypes.h"
 #include "Common/WorkQueue.h"
+#include "Core/SystemC.h"
+
+RETRO_BEGIN_DECLS
 
 struct pointer_wrap;
 
-namespace Core
+/* The largest screen mGBA draws: a Super Game Boy frame */
+#define GBA_CORE_MAX_PIXELS (256 * 224)
+/* The bytes that a joybus command takes or gives */
+#define GBA_CORE_JOYBUS_SIZE 5
+
+struct gba_core;
+
+/* mGBA's own, with the way back from it */
+typedef struct gba_sio_driver
 {
-class System;
-}
+   struct GBASIODriver base; /* first */
+   struct gba_core *core;
+} gba_sio_driver_t;
 
-namespace HW::GBA
+typedef struct gba_av_stream
 {
+   struct mAVStream base; /* first */
+   struct gba_core *core;
+} gba_av_stream_t;
 
-class Core;
-
-struct SIODriver : GBASIODriver
+typedef struct gba_core
 {
-  Core* core;
-};
+   core_system_t *system;
+   struct mCore *core; /* NULL while it is stopped */
+   work_queue_t queue; /* the thread's, of what it is to do, from the CPU thread */
+   void *detach;       /* what the GPU's thread asks for its screen's buffer back with */
 
-struct AVStream : mAVStream
-{
-  Core* core;
-};
+   gba_sio_driver_t sio_driver;
+   gba_av_stream_t stream;
+   struct mTimingEvent event; /* ends a run */
 
-struct CoreInfo
-{
-  int device_number;
-  bool is_gba;
-  bool has_rom;
-  bool has_ereader;
-  u32 width;
-  u32 height;
-  std::string game_title;
-};
+   u64 last_ticks;      /* it has run up to there, */
+   u64 ticks_remainder; /* and this many of a tick's parts */
+   u8 *state;           /* mGBA's savestate, kept between them */
+   size_t state_size;
 
-class Core final
-{
-public:
-  explicit Core(::Core::System& system, int device_number);
-  Core(const Core&) = delete;
-  Core(Core&&) = delete;
-  Core& operator=(const Core&) = delete;
-  Core& operator=(Core&&) = delete;
-  ~Core();
+   retro_eventcount_t command_done; /* command_pending is 0 again */
+   retro_atomic_int_t command_pending;
 
-  bool Start(u64 gc_ticks);
-  void Stop();
-  void Reset();
-  bool IsStarted() const;
+   int number; /* GBPLAYER_GBA_INDEX for the GB Player's */
+   u32 video_pixels; /* of video, that the screen's size takes */
+   u16 keys;
+   u8 rom_hash[20];
+   char title[17];                  /* as mGBA gives it */
+   u8 joybus[GBA_CORE_JOYBUS_SIZE]; /* the command's bytes, then the response's */
+   u8 response_size;
+   bool started;
+   bool has_rom;
+   bool on_screen; /* it renders into the buffer that its screen lent, not into video */
+   bool waiting;   /* for event */
+   bool link_enabled;
 
-  void SyncJoybus(u64 gc_ticks, u16 keys);
-  void SendJoybusCommand(u64 gc_ticks, int transfer_time, const u8* buffer, u16 keys);
-  int GetJoybusResponse(u8* data_out);
+   u32 video[GBA_CORE_MAX_PIXELS];
+} gba_core_t;
 
-  // Wait for requested GBA emulation to complete.
-  void Flush();
+/* In zeroed memory, which stays where it is */
+void gba_core_init(gba_core_t *core, core_system_t *system, int number);
+void gba_core_deinit(gba_core_t *core);
 
-  mCore* GetCore() { return m_core; }
+/* With the configured ROM. Times are the console's ticks: it runs from there on. Whether it is
+ * started by this. */
+bool gba_core_start(gba_core_t *core, u64 ticks);
+void gba_core_stop(gba_core_t *core);
+void gba_core_reset(gba_core_t *core);
+void gba_core_do_state(gba_core_t *core, struct pointer_wrap *p);
 
-  mAudioBuffer* GetAudioBuffer() { return m_core->getAudioBuffer(m_core); }
-  const u32* GetVideoBuffer() const { return m_video_buffer; }
+/* It runs up to that time with these keys held, on its thread; work_queue_wait(&core->queue)
+ * waits for that */
+void gba_core_sync(gba_core_t *core, u64 ticks, u16 keys);
+/* The same, and is sent the command in buffer, and the bytes with it, at that time */
+void gba_core_send_command(gba_core_t *core, u64 ticks, int transfer_time, const u8 *buffer,
+      u16 keys);
+/* The response, waited for, of at most GBA_CORE_JOYBUS_SIZE bytes; how many they are */
+int gba_core_get_response(gba_core_t *core, u8 *buffer);
 
-  mPlatform GetPlatform() const { return m_core->platform(m_core); }
-  u32 GetAudioSampleRate() const { return m_core->audioSampleRate(m_core); }
-  int GetDeviceNumber() const { return m_device_number; }
+RETRO_END_DECLS
 
-  void DoState(struct pointer_wrap* p);
+#endif /* HAS_LIBMGBA */
 
-  static std::string GetSavePath(std::string_view rom_path, int device_number);
-
-private:
-  bool StartCore(u64 gc_ticks, struct VFile** rom_out);
-  void RunUntil(u64 gc_ticks);
-  void RunFor(u64 gc_ticks);
-
-  enum class SyncEventType : u8
-  {
-    TimeSync,
-    RunCommand,
-    /* let go of the screen buffer the GPU lent */
-    DetachScreen,
-  };
-  struct SyncEvent
-  {
-    SyncEventType event_type{};
-    u16 keys{};
-    u64 run_until_ticks{};
-  };
-  void PushEvent(const SyncEvent& event);
-  static void RunEvent(void* user, void* item);
-  void HandleEvent(const SyncEvent& event);
-
-  bool LoadBIOS(const char* bios_path);
-  bool LoadSave(const char* save_path);
-
-  void SetSIODriver();
-  void SetVideoBuffer();
-  static void ScreenFrameEnded(void* context);
-  static void DetachScreen(void* context);
-  void SetAudioBufferSize();
-  void AddCallbacks();
-  void SetAVStream();
-  void SetupEvent();
-
-  const int m_device_number;
-
-  bool m_started = false;
-  /* mGBA renders into a buffer its screen lent, not m_video_buffer */
-  bool m_screen = false;
-  std::string m_rom_path;
-  std::string m_save_path;
-  u8 m_rom_hash[20] = {};
-  char m_game_title[17] = {};  // as mGameInfo gives it
-
-  mCore* m_core{};
-  mCoreSync m_core_sync{};
-  mTimingEvent m_event{};
-  bool m_waiting_for_event = false;
-  SIODriver m_sio_driver{};
-  AVStream m_stream{};
-  // Big enough for the largest screen mGBA draws: a Super Game Boy frame, 256x224.
-  static constexpr size_t MAX_VIDEO_PIXELS = 256 * 224;
-  u32 m_video_buffer[MAX_VIDEO_PIXELS] = {};
-  u32 m_video_pixels = 0;  // how much of m_video_buffer the current screen size uses
-
-  // mGBA's savestate, grown and kept across DoState calls
-  u8* m_state_buffer = nullptr;
-  size_t m_state_capacity = 0;
-  bool GrowStateBuffer(size_t size);
-
-  u64 m_last_gc_ticks = 0;
-  u64 m_gc_ticks_remainder = 0;
-  u16 m_keys = 0;
-  bool m_link_enabled = false;
-
-  // Set by the GC thread before issuing a SyncEventType::RunCommand.
-  int m_joybus_command_transfer_time{};
-  GBASIOJOYCommand m_joybus_command{};
-
-  // Commands are synchronous. This buffer is used for the command and the response.
-  u8 m_joybus_buffer[5] = {};  // State saved.
-
-  // Set by the GBA thread after filling in the above buffer.
-  u8 m_response_size{};  // State saved.
-  retro_atomic_int_t m_command_pending{};
-  /* Notified when the GBA thread clears m_command_pending. */
-  retro_eventcount_t m_command_done;
-
-  // The entire threaded GBA runs within events pushed to this queue.
-  work_queue_t m_event_queue;  // of SyncEvent, from the CPU thread
-  // The GPU's thread asks for its screen's buffer back with this one
-  SyncEvent* m_detach_event = nullptr;
-
-  ::Core::System& m_system;
-};
-
-}  // namespace HW::GBA
-
-#endif  // HAS_LIBMGBA
+#endif

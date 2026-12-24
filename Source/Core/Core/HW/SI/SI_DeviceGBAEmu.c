@@ -9,7 +9,7 @@
 
 #include "Common/PointerWrap.h"
 #include "Core/CoreTiming.h"
-#include "Core/HW/GBACoreC.h"
+#include "Core/HW/GBACore.h"
 #include "Core/HW/GBAPad.h"
 #include "Core/HW/SI/SI.h"
 #include "Core/HW/SystemTimers.h"
@@ -23,11 +23,11 @@
 typedef struct si_gba_emulated
 {
    si_device_t base; /* first */
-   gba_core_t *core; /* owned */
    u32 next_action;
    u8 last_command;
    u64 sent_ticks;
    u16 keys;
+   gba_core_t core;
 } si_gba_emulated_t;
 
 static u64 now_ticks(const si_device_t *device)
@@ -47,7 +47,8 @@ si_device_t *si_gba_emulated_new(const si_device_t *base)
    if (!gba)
       abort();
    gba->base = *base;
-   gba->core = gba_core_new(base->system, base->number, now_ticks(base));
+   gba_core_init(&gba->core, base->system, base->number);
+   gba_core_start(&gba->core, now_ticks(base));
    si_schedule_event(core_system_serial_interface(base->system), base->number,
          sync_interval(base), 0);
    return &gba->base;
@@ -56,7 +57,7 @@ si_device_t *si_gba_emulated_new(const si_device_t *base)
 void si_gba_emulated_deinit(si_device_t *device)
 {
    si_remove_event(core_system_serial_interface(device->system), device->number);
-   gba_core_free(((si_gba_emulated_t*)device)->core);
+   gba_core_deinit(&((si_gba_emulated_t*)device)->core);
 }
 
 int si_gba_emulated_transfer_interval(si_device_t *device)
@@ -74,7 +75,7 @@ static void send_command(si_gba_emulated_t *gba, const u8 *buffer)
    gba->last_command = buffer[0];
    gba->sent_ticks   = now_ticks(device);
    interval          = si_gba_emulated_transfer_interval(device);
-   gba_core_send_command(gba->core, gba->sent_ticks, interval, buffer, gba->keys);
+   gba_core_send_command(&gba->core, gba->sent_ticks, interval, buffer, gba->keys);
 
    si_remove_event(si, device->number);
    si_schedule_event(si, device->number, interval + sync_interval(device), 0);
@@ -109,7 +110,7 @@ int si_gba_emulated_run_buffer(si_device_t *device, u8 *buffer)
       return 0;
 
    gba->next_action = GBA_SEND_COMMAND;
-   length           = gba_core_get_response(gba->core, buffer);
+   length           = gba_core_get_response(&gba->core, buffer);
    return length ? length : -1;
 }
 
@@ -133,7 +134,7 @@ void si_gba_emulated_poll(si_device_t *device)
 
    /* Use X button as a reset signal for NetPlay/Movies */
    if (status.button & PAD_BUTTON_X)
-      gba_core_reset(gba->core);
+      gba_core_reset(&gba->core);
 }
 
 void si_gba_emulated_do_state(si_device_t *device, struct pointer_wrap *p)
@@ -143,13 +144,13 @@ void si_gba_emulated_do_state(si_device_t *device, struct pointer_wrap *p)
    POINTER_WRAP_DO(p, gba->last_command);
    POINTER_WRAP_DO(p, gba->sent_ticks);
    POINTER_WRAP_DO(p, gba->keys);
-   gba_core_do_state(gba->core, p);
+   gba_core_do_state(&gba->core, p);
 }
 
 void si_gba_emulated_on_event(si_device_t *device, u64 userdata)
 {
    si_gba_emulated_t *const gba = (si_gba_emulated_t*)device;
-   gba_core_sync(gba->core, now_ticks(device) + userdata, gba->keys);
+   gba_core_sync(&gba->core, now_ticks(device) + userdata, gba->keys);
    si_schedule_event(core_system_serial_interface(device->system), device->number,
          (s64)userdata + sync_interval(device), 0);
 }
