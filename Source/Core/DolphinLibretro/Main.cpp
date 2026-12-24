@@ -917,6 +917,13 @@ bool retro_unserialize(const void* data, size_t size)
     /* a state that did not fit, or that something in it refused, ends in another mode */
     complete = p.mode == POINTER_WRAP_READ;
   }
+  {
+    /* run-ahead and netplay load what they ran before, a frame at a time: what is shown goes on */
+    int context = RETRO_SAVESTATE_CONTEXT_NORMAL;
+    if (!Libretro::environ_cb(RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT, &context) ||
+        context == RETRO_SAVESTATE_CONTEXT_NORMAL)
+      upscaler_reset();
+  }
   Libretro::Video::D3D11Unlock();
 
   if (!was_cpu)

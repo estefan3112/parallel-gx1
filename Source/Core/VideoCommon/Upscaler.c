@@ -53,6 +53,8 @@ static struct retro_hw_upscaler_request s_request;
 static bool s_requested;
 static double s_elapsed_ms;
 static bool s_frames_shown;
+/* the resets the picture handed over last was drawn after */
+static int s_handed_resets;
 
 /* ---- crossing: written by the frontend's thread, read by the GPU's */
 static retro_atomic_int_t s_active;
@@ -65,7 +67,7 @@ static retro_atomic_int_t s_resets;
 
 /* ---- the GPU thread */
 static unsigned s_jitter_index;
-/* the resets the picture flags and the matching have taken in */
+/* the resets the jitter and the matching have taken in */
 static int s_resets_seen;
 static int s_resets_matched;
 static struct upscaler_frame s_frames[2];
@@ -76,6 +78,7 @@ static uint32_t s_table_frame = 1;  /* never 0, an empty place's */
 /* the inputs of the pictures in the output queue's slots */
 static struct retro_hw_upscaler_inputs s_slot_inputs[4];
 static bool s_slot_has[4];
+static int s_slot_resets[4];
 /* the picture about to be published */
 static struct retro_hw_upscaler_image s_staged_mv, s_staged_depth;
 static unsigned s_staged_flags;
@@ -85,7 +88,7 @@ static bool s_staged;
 static struct
 {
    float jitter_x, jitter_y;
-   bool reset;
+   int resets;
 } s_lent[UPSCALER_LENDS];
 
 static void upscaler_free(void)
@@ -229,6 +232,11 @@ void upscaler_hand_over(unsigned slot)
    inputs                = &s_slot_inputs[slot];
    inputs->frame_time_ms = s_frames_shown ? (float)s_elapsed_ms : 1000.0f / 60.0f;
    s_elapsed_ms          = 0.0;
+   /* a reset stands until a picture drawn after it is handed over: the
+    * first one drawn after it may never be */
+   if (s_slot_resets[slot] != s_handed_resets)
+      inputs->flags     |= RETRO_HW_UPSCALER_RESET;
+   s_handed_resets       = s_slot_resets[slot];
    s_iface->set_inputs(s_iface->handle, inputs);
 }
 
@@ -411,18 +419,22 @@ void upscaler_end_frame(int lend)
 {
    struct upscaler_frame *kept;
    uint32_t i;
+   const int resets = retro_atomic_load_acquire_int(&s_resets);
    if (!s_frames[0].draws)
       return;
 
    /* what the frame's picture is handed over with, then the next jitter */
    if (lend >= 0 && lend < UPSCALER_LENDS)
    {
-      const int resets = retro_atomic_load_acquire_int(&s_resets);
       upscaler_jitter(&s_lent[lend].jitter_x, &s_lent[lend].jitter_y);
-      s_lent[lend].reset = resets != s_resets_seen;
-      s_resets_seen      = resets;
+      s_lent[lend].resets = resets;
    }
    s_jitter_index++;
+   if (resets != s_resets_seen)
+   {
+      s_resets_seen  = resets;
+      s_jitter_index = 0;
+   }
 
    /* what was drawn becomes the kept frame; a frame after a reset matches
     * nothing */
@@ -485,8 +497,7 @@ void upscaler_publish(unsigned slot)
    inputs = &s_slot_inputs[slot];
    memset(inputs, 0, sizeof(*inputs));
    inputs->flags = s_staged_flags;
-   if (s_lent[s_staged_lend].reset)
-      inputs->flags |= RETRO_HW_UPSCALER_RESET;
+   s_slot_resets[slot]    = s_lent[s_staged_lend].resets;
    inputs->motion_vectors = s_staged_mv;
    inputs->depth          = s_staged_depth;
    inputs->jitter_x       = s_lent[s_staged_lend].jitter_x;
@@ -501,5 +512,4 @@ void upscaler_publish(unsigned slot)
 void upscaler_reset(void)
 {
    retro_atomic_fetch_add_int(&s_resets, 1);
-   s_jitter_index = 0;
 }
