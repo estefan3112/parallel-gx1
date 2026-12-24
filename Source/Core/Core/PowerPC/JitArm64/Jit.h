@@ -66,9 +66,6 @@ public:
   void DynaRunTable59(UGeckoInstruction inst);
   void DynaRunTable63(UGeckoInstruction inst);
 
-  // Force break
-  void Break(UGeckoInstruction inst);
-
   // Branch
   void sc(UGeckoInstruction inst);
   void rfi(UGeckoInstruction inst);

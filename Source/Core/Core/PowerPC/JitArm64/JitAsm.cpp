@@ -190,7 +190,11 @@ void JitArm64::GenerateAsm()
   // If jitting triggered an ISI exception, MSR.DR may have changed
   EmitUpdateMembase();
 
-  common_arm64_b_to(&m_code.emit, dispatcher_no_check);
+  // A block that was interpreted instead took its time from the downcount
+  common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, ARM64_REG_W8, PPC_REG,
+                   PPCSTATE_OFF(downcount));
+  common_arm64_cmp_imm(&m_code.emit, ARM64_REG_W8, 0, false);
+  common_arm64_b_to(&m_code.emit, dispatcher);
 
   common_arm64_set_jump_target(&m_code.emit, bail);
   do_timing = common_arm64_get_code_ptr(&m_code.emit);

@@ -213,6 +213,14 @@ public:
   JitOptions jo{};
   JitState js{};
 
+  // Runs the block at the PC, this address, on the interpreter, for one there is no code space for.
+  // The caller's dispatcher checks the downcount after.
+  void InterpretBlock(u32 em_address);
+
+  // The last block that did not fit in an empty code cache, which is not tried again; no block is
+  // at the initial value.
+  u32 m_no_space_address = 0xffffffff;
+
   Core::System& m_system;
   PowerPC::PowerPCState& m_ppc_state;
   mmu_t& m_mmu;

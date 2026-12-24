@@ -222,7 +222,9 @@ void Jit64AsmRoutineManager::Generate()
   // If jitting triggered an ISI exception, MSR.DR may have changed
   common_x64_mov(&m_code.emit, 64, common_x64_r(RMEM), PPCSTATE(mem_ptr));
 
-  common_x64_jmp(&m_code.emit, dispatcher_no_check, false);
+  // A block that was interpreted instead took its time from the downcount
+  common_x64_cmp(&m_code.emit, 32, PPCSTATE(downcount), common_x64_imm32(0));
+  common_x64_jmp(&m_code.emit, dispatcher, false);
 
   common_x64_set_jump_target(&m_code.emit, bail);
   do_timing = common_x64_get_code_ptr(&m_code.emit);

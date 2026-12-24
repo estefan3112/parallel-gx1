@@ -321,7 +321,10 @@ void CachedInterpreter::ResetFreeMemoryRanges()
 
 void CachedInterpreter::Jit(u32 em_address)
 {
-  Jit(em_address, true);
+  if (em_address == m_no_space_address)
+    InterpretBlock(em_address);
+  else
+    Jit(em_address, true);
 }
 
 void CachedInterpreter::Jit(u32 em_address, bool clear_cache_and_retry_on_failure)
@@ -371,9 +374,8 @@ void CachedInterpreter::Jit(u32 em_address, bool clear_cache_and_retry_on_failur
     return;
   }
 
-  PanicAlert("JIT failed to find code space after a cache clear. This should never happen. "
-             "Please report this incident on the bug tracker. Dolphin will now exit.");
-  std::exit(-1);
+  // With the whole cache free this block does not fit: it runs without being compiled
+  InterpretBlock(em_address);
 }
 
 bool CachedInterpreter::DoJit(u32 em_address, JitBlock* b, u32 nextPC)

@@ -182,6 +182,15 @@ void interp_single_step(interpreter_t* interpreter)
   }
 }
 
+int interp_run_block(interpreter_t* interpreter)
+{
+  int cycles = 0;
+  interpreter->end_block = false;
+  while (!interpreter->end_block)
+    cycles += interp_single_step_inner(interpreter);
+  return cycles;
+}
+
 // FastRun - inspired by GCemu (to imitate the JIT so that they can be compared).
 void interp_run(interpreter_t* interpreter)
 {
@@ -196,13 +205,7 @@ void interp_run(interpreter_t* interpreter)
     ct_advance(&core_timing);
 
     while (ppc_state.downcount > 0)
-    {
-      int cycles = 0;
-      interpreter->end_block = false;
-      while (!interpreter->end_block)
-        cycles += interp_single_step_inner(interpreter);
-      ppc_state.downcount -= cycles;
-    }
+      ppc_state.downcount -= interp_run_block(interpreter);
   }
 }
 

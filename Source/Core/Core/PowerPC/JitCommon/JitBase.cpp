@@ -16,6 +16,7 @@
 #include <utility>
 
 #include "Common/CommonTypes.h"
+#include "Common/Logging/Log.h"
 #include "Common/MemoryUtil.h"
 
 #include "Core/CPUThreadConfigCallback.h"
@@ -24,6 +25,8 @@
 #include "Core/CoreTiming.h"
 #include "Core/HW/CPU.h"
 #include "Core/MemTools.h"
+#include "Core/PowerPC/Interpreter/Interpreter.h"
+#include "Core/PowerPC/JitInterface.h"
 #include "Core/PowerPC/MMU.h"
 #include "Core/PowerPC/PPCAnalyst.h"
 #include "Core/PowerPC/PowerPC.h"
@@ -213,6 +216,17 @@ JitBaseBlockCache* JitBase::GetBlockCache()
 void JitBase::Jit(u32 em_address)
 {
   JIT_CALL(Jit(em_address), void())
+}
+
+void JitBase::InterpretBlock(u32 em_address)
+{
+  if (em_address != m_no_space_address)
+  {
+    m_no_space_address = em_address;
+    ERROR_LOG(DYNA_REC, "No code space for the block at %08x, interpreting it", em_address);
+  }
+  m_ppc_state.downcount -= interp_run_block(m_system.GetInterpreter());
+  jiti_update_membase(m_system.GetJitInterface());
 }
 
 const CommonAsmRoutinesBase* JitBase::GetAsmRoutines()

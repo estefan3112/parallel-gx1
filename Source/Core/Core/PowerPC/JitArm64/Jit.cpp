@@ -343,12 +343,6 @@ void JitArm64::DoNothing(UGeckoInstruction inst)
   // Yup, just don't do anything.
 }
 
-void JitArm64::Break(UGeckoInstruction inst)
-{
-  WARN_LOG(DYNA_REC, "Breaking! %08x - Fix me ;)", inst.hex);
-  std::exit(0);
-}
-
 void JitArm64::Cleanup()
 {
   if (jo.optimizeGatherPipe && js.fifoBytesSinceCheck > 0)
@@ -1030,7 +1024,10 @@ void JitArm64::SingleStep()
 
 void JitArm64::Jit(u32 em_address)
 {
-  Jit(em_address, true);
+  if (em_address == m_no_space_address)
+    InterpretBlock(em_address);
+  else
+    Jit(em_address, true);
 }
 
 void JitArm64::Jit(u32 em_address, bool clear_cache_and_retry_on_failure)
@@ -1118,9 +1115,8 @@ void JitArm64::JitWritingPages(u32 em_address, bool clear_cache_and_retry_on_fai
     return;
   }
 
-  PanicAlert("JIT failed to find code space after a cache clear. This should never happen. "
-             "Please report this incident on the bug tracker. Dolphin will now exit.");
-  exit(-1);
+  // With the whole cache free this block does not fit: it runs without being compiled
+  InterpretBlock(em_address);
 }
 
 int JitArm64::SetEmitterStateToFreeCodeRegion()

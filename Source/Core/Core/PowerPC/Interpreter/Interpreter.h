@@ -39,6 +39,8 @@ void interp_shutdown(interpreter_t* interpreter);
 void interp_single_step(interpreter_t* interpreter);
 /* One instruction; its cycles */
 int interp_single_step_inner(interpreter_t* interpreter);
+/* From the PC to the end of a block: the cycles it took */
+int interp_run_block(interpreter_t* interpreter);
 void interp_run(interpreter_t* interpreter);
 void interp_clear_cache(interpreter_t* interpreter);
 const char* interp_name(const interpreter_t* interpreter);
