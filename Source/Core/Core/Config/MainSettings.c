@@ -298,7 +298,7 @@ config_string_t MAIN_WII_SPEAK_MICROPHONE =
    CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "WiiSpeakMicrophone", "");
 
 config_bool_t MAIN_WII_SPEAK_MUTED =
-   CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "WiiSpeakMuted", true);
+   CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "WiiSpeakMuted", false);
 config_int_t MAIN_WII_SPEAK_VOLUME_MODIFIER =
    CONFIG_SETTING(MAIN, "EmulatedUSBDevices", "WiiSpeakVolumeModifier", 0);
 

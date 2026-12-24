@@ -1033,7 +1033,7 @@ bool retro_load_game(const struct retro_game_info* game)
     config_set_bool(CONFIG_LAYER_CURRENT_RUN, &MAIN_EMULATE_WII_SPEAK,
                     Libretro::GetOption<bool>(sysconf::WII_SPEAK_ENABLE, /*def=*/false));
     config_set_bool(CONFIG_LAYER_CURRENT_RUN, &MAIN_WII_SPEAK_MUTED,
-                    Libretro::GetOption<bool>(sysconf::WII_SPEAK_MUTED, /*def=*/true));
+                    Libretro::GetOption<bool>(sysconf::WII_SPEAK_MUTED, /*def=*/false));
 
     // logitech
     config_set_bool(CONFIG_LAYER_CURRENT_RUN, &MAIN_EMULATE_LOGITECH_MIC[0],

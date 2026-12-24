@@ -614,8 +614,8 @@ static struct retro_core_option_v2_definition option_defs[] = {
       {libretro_option_sysconf_wii_speak_enable,
        "System Configuration > Wii Speak",
        "Wii Speak",
-       "Emulate the Wii Speak microphone. Nothing is heard until Wii Speak Muted is off, and the "
-       "frontend's microphone support has to be on. Restart when changing this option.",
+       "Emulate the Wii Speak microphone, which games then record from unless Wii Speak Muted is on. "
+       "The frontend's microphone support has to be on. Restart when changing this option.",
        NULL,
        CATEGORY_SYSCONF,
        {{"disabled", NULL}, {"enabled", NULL}, {NULL, NULL}},
@@ -627,7 +627,7 @@ static struct retro_core_option_v2_definition option_defs[] = {
        NULL,
        CATEGORY_SYSCONF,
        {{"disabled", NULL}, {"enabled", NULL}, {NULL, NULL}},
-       "enabled"},
+       "disabled"},
       {libretro_option_sysconf_wii_logi_microphone_enable,
        "System Configuration > Logitech USB Microphone",
        "Logitech USB Microphone",
