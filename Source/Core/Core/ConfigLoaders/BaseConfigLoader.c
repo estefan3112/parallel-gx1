@@ -58,7 +58,7 @@ static void sysconf_setting_entry_name(const config_key_t *at,
 
 void sysconf_save_settings(int layer)
 {
-   wii_nand_t *const nand = wii_nand_open();
+   nand_fs_t *const nand = wii_nand_open();
    sysconf_entry_t *entry;
    sysconf_t conf;
    int i;
@@ -87,19 +87,19 @@ void sysconf_save_settings(int layer)
    bt_info_restore(&conf);
    wii_nand_save_sysconf(nand, &conf);
    sysconf_free(&conf);
-   wii_nand_close(nand);
+   nand_fs_free(nand);
 }
 
 static void sysconf_load_settings(config_layer_t *layer)
 {
-   wii_nand_t *const nand = wii_nand_open();
+   nand_fs_t *const nand = wii_nand_open();
    sysconf_t conf;
    int i;
 
    /* the guest is to find one */
    if (!wii_nand_load_sysconf(nand, &conf))
       wii_nand_save_sysconf(nand, &conf);
-   wii_nand_close(nand);
+   nand_fs_free(nand);
 
    for (i = 0; i < SYSCONF_SETTING_COUNT; i++)
    {

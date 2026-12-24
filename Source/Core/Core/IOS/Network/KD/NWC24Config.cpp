@@ -17,14 +17,14 @@ namespace IOS::HLE::NWC24
 constexpr const char CONFIG_PATH[] = "/" WII_WC24CONF_DIR "/nwc24msg.cfg";
 constexpr const char CBK_PATH[] = "/" WII_WC24CONF_DIR "/nwc24msg.cbk";
 
-NWC24Config::NWC24Config(FS::FileSystem* fs) : m_fs{fs}
+NWC24Config::NWC24Config(nand_fs_t* fs) : m_fs{fs}
 {
   ReadConfig();
 }
 
 void NWC24Config::ReadConfig()
 {
-  if (const auto file = m_fs->OpenFile(PID_KD, PID_KD, CONFIG_PATH, FS::Mode::Read))
+  if (const auto file = FS::OpenFile(m_fs, CONFIG_PATH, NAND_FS_READ))
   {
     if (file.Read(&m_data, 1))
     {
@@ -50,16 +50,17 @@ void NWC24Config::WriteConfig() const
 
 void NWC24Config::WriteConfigToPath(const char* path) const
 {
-  constexpr FS::Modes public_modes{FS::Mode::ReadWrite, FS::Mode::ReadWrite, FS::Mode::ReadWrite};
-  m_fs->CreateFullPath(PID_KD, PID_KD, path, 0, public_modes);
-  const auto file = m_fs->CreateAndOpenFile(PID_KD, PID_KD, path, public_modes);
+  constexpr nand_fs_modes_t public_modes{NAND_FS_READ_WRITE, NAND_FS_READ_WRITE,
+                                         NAND_FS_READ_WRITE};
+  nand_fs_create_full_path(m_fs, PID_KD, PID_KD, path, 0, public_modes);
+  const auto file = FS::CreateAndOpenFile(m_fs, PID_KD, PID_KD, path, public_modes);
   if (!file || !file.Write(&m_data, 1))
     ERROR_LOG(IOS_WC24, "Failed to open or write WC24 config file at %s", path);
 }
 
 void NWC24Config::ResetConfig()
 {
-  m_fs->Delete(PID_KD, PID_KD, CONFIG_PATH);
+  nand_fs_delete(m_fs, PID_KD, PID_KD, CONFIG_PATH);
 
   constexpr const char* urls[5] = {
       "https://amw.wc24.wii.com/cgi-bin/account.cgi", "http://rcw.wc24.wii.com/cgi-bin/check.cgi",

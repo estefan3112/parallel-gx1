@@ -368,12 +368,12 @@ static void CreateSystemMenuTitleDirs(Core::System& system)
 // A file of the system menu's on the NAND, made when it is not there
 static IOS::HLE::FS::FileHandle OpenSystemMenuFile(Core::System& system, const char* name)
 {
-  constexpr IOS::HLE::FS::Mode rw_mode = IOS::HLE::FS::Mode::ReadWrite;
+  constexpr u8 rw_mode = NAND_FS_READ_WRITE;
   char path[COMMON_NAND_PATH_SIZE];
   CreateSystemMenuTitleDirs(system);
   common_nand_title_data_file_path(Titles::SYSTEM_MENU, name, path, sizeof(path));
-  return system.GetIOS()->GetFS()->CreateAndOpenFile(IOS::SYSMENU_UID, IOS::SYSMENU_GID, path,
-                                                     {rw_mode, rw_mode, rw_mode});
+  return IOS::HLE::FS::CreateAndOpenFile(system.GetIOS()->GetFS(), IOS::SYSMENU_UID,
+                                         IOS::SYSMENU_GID, path, {rw_mode, rw_mode, rw_mode});
 }
 
 static void UpdateStateFlags(Core::System& system, bool disc)
@@ -385,7 +385,7 @@ static void UpdateStateFlags(Core::System& system, bool disc)
   if (file.GetSize() == sizeof(state))
     (void)file.Read(&state, 1);
   wii_state_flags_set(&state, disc);
-  (void)file.Seek(0, IOS::HLE::FS::SeekMode::Set);
+  (void)file.Seek(0, NAND_FS_SEEK_SET);
   (void)file.Write(&state, 1);
 }
 
@@ -399,13 +399,12 @@ bool boot_setup_wii_memory(Core::System& system, IOS::HLE::IOSC::ConsoleType con
   common_nand_title_data_file_path(Titles::SYSTEM_MENU, WII_SETTING, path, sizeof(path));
   {
     settings_buffer_t old;
-    const auto file =
-        fs->OpenFile(IOS::SYSMENU_UID, IOS::SYSMENU_GID, path, IOS::HLE::FS::Mode::Read);
+    const auto file = IOS::HLE::FS::OpenFile(fs, path, NAND_FS_READ);
     const bool has_old = file && file.Read(old, sizeof(old));
     wii_setting_make(&setting, has_old ? old : nullptr, g_core_config.region,
                      config_get_bool(&MAIN_OVERRIDE_REGION_SETTINGS));
   }
-  fs->Delete(IOS::SYSMENU_UID, IOS::SYSMENU_GID, path);
+  nand_fs_delete(fs, IOS::SYSMENU_UID, IOS::SYSMENU_GID, path);
 
   const auto file = OpenSystemMenuFile(system, WII_SETTING);
   if (!file || !file.Write(setting.buffer, sizeof(setting.buffer)))

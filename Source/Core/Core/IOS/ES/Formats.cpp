@@ -636,8 +636,7 @@ SharedContentMap::SharedContentMap(HLE::FSCore& fs_core) : m_fs{fs_core.GetFS()}
   static_assert(sizeof(Entry) == 28, "SharedContentMap::Entry has the wrong size");
 
   Entry entry;
-  const auto fd =
-      fs_core.Open(PID_KERNEL, PID_KERNEL, CONTENT_MAP_PATH, HLE::FS::Mode::Read, &m_ticks);
+  const auto fd = fs_core.Open(PID_KERNEL, PID_KERNEL, CONTENT_MAP_PATH, NAND_FS_READ, &m_ticks);
   if (fd.Get() < 0)
     return;
   while (fs_core.Read(fd.Get(), &entry, 1, &m_ticks) == sizeof(entry))
@@ -688,8 +687,7 @@ bool SharedContentMap::FindFilename(HLE::FSCore& fs_core, const u8* sha1, char* 
   Entry entry;
   Entry found;
   bool has_found = false;
-  const auto fd =
-      fs_core.Open(PID_KERNEL, PID_KERNEL, CONTENT_MAP_PATH, HLE::FS::Mode::Read, ticks);
+  const auto fd = fs_core.Open(PID_KERNEL, PID_KERNEL, CONTENT_MAP_PATH, NAND_FS_READ, ticks);
   if (fd.Get() < 0)
     return false;
   // Every entry is read, as by the constructor, and the first match is the one used.
@@ -761,14 +759,14 @@ bool SharedContentMap::WriteEntries() const
   const std::string temp_path = "/tmp/content.map";
   // Atomically write the new content map.
   {
-    constexpr HLE::FS::Modes modes{HLE::FS::Mode::ReadWrite, HLE::FS::Mode::ReadWrite,
-                                   HLE::FS::Mode::None};
-    const auto file = m_fs->CreateAndOpenFile(PID_KERNEL, PID_KERNEL, temp_path.c_str(), modes);
+    constexpr nand_fs_modes_t modes{NAND_FS_READ_WRITE, NAND_FS_READ_WRITE, NAND_FS_NONE};
+    const auto file =
+        HLE::FS::CreateAndOpenFile(m_fs, PID_KERNEL, PID_KERNEL, temp_path.c_str(), modes);
     if (!file || (m_entry_count && !file.Write(m_entries, m_entry_count)))
       return false;
   }
-  return m_fs->Rename(PID_KERNEL, PID_KERNEL, temp_path.c_str(), CONTENT_MAP_PATH) ==
-         HLE::FS::ResultCode::Success;
+  return nand_fs_rename(m_fs, PID_KERNEL, PID_KERNEL, temp_path.c_str(), CONTENT_MAP_PATH) ==
+         NAND_FS_SUCCESS;
 }
 
 // False at the end of the file or on an empty entry
@@ -790,8 +788,7 @@ static bool ReadUidSysEntry(HLE::FSCore& fs, u64 fd, u64* ticks, u32* uid, u64* 
 constexpr char UID_MAP_PATH[] = "/sys/uid.sys";
 UIDSys::UIDSys(HLE::FSCore& fs_core) : m_fs{fs_core.GetFS()}
 {
-  if (const auto fd =
-          fs_core.Open(PID_KERNEL, PID_KERNEL, UID_MAP_PATH, HLE::FS::Mode::Read, &m_ticks);
+  if (const auto fd = fs_core.Open(PID_KERNEL, PID_KERNEL, UID_MAP_PATH, NAND_FS_READ, &m_ticks);
       fd.Get() >= 0)
   {
     u32 uid;
@@ -874,10 +871,9 @@ u32 UIDSys::GetOrInsertUIDForTitle(const u64 title_id)
   const u64 swapped_title_id = common_swap64(title_id);
   const u32 swapped_uid = common_swap32(uid);
 
-  constexpr HLE::FS::Modes modes{HLE::FS::Mode::ReadWrite, HLE::FS::Mode::ReadWrite,
-                                 HLE::FS::Mode::None};
-  const auto file = m_fs->CreateAndOpenFile(PID_KERNEL, PID_KERNEL, UID_MAP_PATH, modes);
-  if (!file || !file.Seek(0, HLE::FS::SeekMode::End) || !file.Write(&swapped_title_id, 1) ||
+  constexpr nand_fs_modes_t modes{NAND_FS_READ_WRITE, NAND_FS_READ_WRITE, NAND_FS_NONE};
+  const auto file = HLE::FS::CreateAndOpenFile(m_fs, PID_KERNEL, PID_KERNEL, UID_MAP_PATH, modes);
+  if (!file || !file.Seek(0, NAND_FS_SEEK_END) || !file.Write(&swapped_title_id, 1) ||
       !file.Write(&swapped_uid, 1))
   {
     ERROR_LOG(IOS_ES, "Failed to write to /sys/uid.sys");

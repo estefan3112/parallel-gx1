@@ -15,6 +15,7 @@
 #include "Core/IOS/IOSC.h"
 
 struct pointer_wrap;
+typedef struct nand_fs nand_fs_t;
 
 namespace Core
 {
@@ -24,10 +25,6 @@ typedef struct memory_manager memory_manager_t;
 
 namespace IOS::HLE
 {
-namespace FS
-{
-class FileSystem;
-}
 
 class Device;
 class ESCore;
@@ -133,7 +130,7 @@ public:
 
   // These are *always* part of the IOS kernel and always available.
   // They are also the only available resource managers even before loading any module.
-  FS::FileSystem* GetFS();
+  nand_fs_t* GetFS();
   FSCore& GetFSCore();
   ESCore& GetESCore();
 
@@ -152,7 +149,7 @@ protected:
 
   IOSC m_iosc;
   // Owned; outlives the devices, which are destroyed with the emulation kernel.
-  FS::FileSystem* m_fs = nullptr;
+  nand_fs_t* m_fs = nullptr;
   WiiSockMan* m_socket_manager = nullptr;  // owned
 };
 

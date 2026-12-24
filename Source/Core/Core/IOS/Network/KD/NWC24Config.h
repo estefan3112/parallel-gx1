@@ -7,12 +7,10 @@
 #include <memory>
 #include "Common/CommonTypes.h"
 
+typedef struct nand_fs nand_fs_t;
+
 namespace IOS::HLE
 {
-namespace FS
-{
-class FileSystem;
-}
 namespace NWC24
 {
 enum ErrorCode : s32
@@ -48,7 +46,7 @@ enum class NWC24CreationStage : u32
 class NWC24Config final
 {
 public:
-  explicit NWC24Config(FS::FileSystem* fs);
+  explicit NWC24Config(nand_fs_t* fs);
 
   void ReadConfig();
   void WriteCBK() const;
@@ -128,7 +126,7 @@ private:
   };
 #pragma pack(pop)
 
-  FS::FileSystem* m_fs;  // not owning: the kernel's FS outlives its devices
+  nand_fs_t* m_fs;  // not owning: the kernel's FS outlives its devices
   ConfigData m_data;
 };
 }  // namespace NWC24

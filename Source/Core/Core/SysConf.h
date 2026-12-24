@@ -12,7 +12,7 @@
 
 RETRO_BEGIN_DECLS
 
-/* The SYSCONF file, a Wii's settings, read and written as an image of it (WiiUtils has the file
+/* The SYSCONF file, a Wii's settings, read and written as an image of it (WiiNand.h has the file
  * itself) */
 
 #define SYSCONF_SIZE 0x4000

@@ -32,7 +32,7 @@ s32 ESCore::OpenContent(const ES::TMDReader& tmd, u16 content_index, u32 uid, Ti
     char path[64];
     if (!GetContentPath(title_id, content, path, sizeof(path), ticks))
       path[0] = '\0';
-    auto fd = m_ios.GetFSCore().Open(PID_KERNEL, PID_KERNEL, path, FS::Mode::Read, ticks);
+    auto fd = m_ios.GetFSCore().Open(PID_KERNEL, PID_KERNEL, path, NAND_FS_READ, ticks);
     if (fd.Get() < 0)
       return fd.Get();
 
@@ -171,7 +171,7 @@ s32 ESCore::SeekContent(u32 cfd, u32 offset, SeekMode mode, u32 uid, Ticks ticks
   if (!entry.m_opened)
     return IPC_EINVAL;
 
-  return m_ios.GetFSCore().Seek(entry.m_fd, offset, static_cast<FS::SeekMode>(mode), ticks);
+  return m_ios.GetFSCore().Seek(entry.m_fd, offset, static_cast<u32>(mode), ticks);
 }
 
 IPCReply ESDevice::SeekContent(u32 uid, const IOCtlVRequest& request)

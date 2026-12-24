@@ -17,14 +17,14 @@
 
 namespace IOS::HLE::NWC24::Mail
 {
-WC24FriendList::WC24FriendList(FS::FileSystem* fs) : m_fs{fs}
+WC24FriendList::WC24FriendList(nand_fs_t* fs) : m_fs{fs}
 {
   ReadFriendList();
 }
 
 void WC24FriendList::ReadFriendList()
 {
-  const auto file = m_fs->OpenFile(PID_KD, PID_KD, FRIEND_LIST_PATH, FS::Mode::Read);
+  const auto file = FS::OpenFile(m_fs, FRIEND_LIST_PATH, NAND_FS_READ);
   if (!file || !file.Read(&m_data, 1))
     return;
 

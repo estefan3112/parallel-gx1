@@ -18,6 +18,7 @@
 #include "Core/IOS/FS/FileSystem.h"
 #include "Core/IOS/Uids.h"
 #include "Core/System.h"
+#include "Core/WiiNand.h"
 
 namespace IOS::HLE
 {
@@ -86,11 +87,7 @@ constexpr size_t CLUSTER_DATA_SIZE = 0x4000;
 
 FSCore::FSCore(Kernel& ios) : m_ios(ios)
 {
-  if (ios.GetFS()->Delete(PID_KERNEL, PID_KERNEL, "/tmp") == ResultCode::Success)
-  {
-    ios.GetFS()->CreateDirectory(PID_KERNEL, PID_KERNEL, "/tmp", 0,
-                                 {Mode::ReadWrite, Mode::ReadWrite, Mode::ReadWrite});
-  }
+  wii_nand_clear_tmp(ios.GetFS());
 }
 
 FSCore::~FSCore() = default;
@@ -209,10 +206,10 @@ void FSCore::DoFdState(pointer_wrap_t* p)
 
 // Logs an FS command and its result; the command is formatted, on the stack, only when the
 // message is logged.
-static void LogResult(ResultCode code, const char* format, ...) DOLPHIN_PRINTF_ATTR(2, 3);
-static void LogResult(ResultCode code, const char* format, ...)
+static void LogResult(nand_fs_result_t code, const char* format, ...) DOLPHIN_PRINTF_ATTR(2, 3);
+static void LogResult(nand_fs_result_t code, const char* format, ...)
 {
-  const auto level = code == ResultCode::Success ? COMMON_LOG_LINFO : COMMON_LOG_LERROR;
+  const auto level = code == NAND_FS_SUCCESS ? COMMON_LOG_LINFO : COMMON_LOG_LERROR;
   if (!common_log_is_enabled(COMMON_LOG_IOS_FS, level))
     return;
 
@@ -261,10 +258,10 @@ static u64 EstimateFileLookupTicks(const char* path, FileLookupMode mode)
 ///
 /// A superblock flush takes a very large amount of time, so other delays are ignored
 /// to simplify the implementation as they are insignificant.
-static IPCReply GetReplyForSuperblockOperation(int ios_version, ResultCode result)
+static IPCReply GetReplyForSuperblockOperation(int ios_version, nand_fs_result_t result)
 {
   const auto ticks =
-      result == ResultCode::Success ? GetSuperblockWriteTbTicks(ios_version) : ST_TB_TICKS(0);
+      result == NAND_FS_SUCCESS ? GetSuperblockWriteTbTicks(ios_version) : ST_TB_TICKS(0);
   return GetFSReply(ConvertResult(result), ticks);
 }
 
@@ -272,35 +269,34 @@ IPCReply FSDevice::Open(const OpenRequest& request)
 {
   return MakeIPCReply([&](Ticks t) {
     return m_core
-        .OpenWithFd(request.uid, request.gid, request.path, static_cast<Mode>(request.flags & 3),
+        .OpenWithFd(request.uid, request.gid, request.path, static_cast<u8>(request.flags & 3),
                     request.fd, t)
         .Release();
   });
 }
 
-FSCore::ScopedFd FSCore::Open(FS::Uid uid, FS::Gid gid, const char* path, FS::Mode mode,
-                              Ticks ticks)
+FSCore::ScopedFd FSCore::Open(u32 uid, u16 gid, const char* path, u8 mode, Ticks ticks)
 {
   return DoOpen(uid, gid, path, mode, false, 0, ticks);
 }
 
-FSCore::ScopedFd FSCore::OpenWithFd(FS::Uid uid, FS::Gid gid, const char* path, FS::Mode mode,
-                                    u32 ipc_fd, Ticks ticks)
+FSCore::ScopedFd FSCore::OpenWithFd(u32 uid, u16 gid, const char* path, u8 mode, u32 ipc_fd,
+                                    Ticks ticks)
 {
   return DoOpen(uid, gid, path, mode, true, ipc_fd, ticks);
 }
 
-FSCore::ScopedFd FSCore::DoOpen(FS::Uid uid, FS::Gid gid, const char* path, FS::Mode mode,
-                                bool has_ipc_fd, u32 ipc_fd, Ticks ticks)
+FSCore::ScopedFd FSCore::DoOpen(u32 uid, u16 gid, const char* path, u8 mode, bool has_ipc_fd,
+                                u32 ipc_fd, Ticks ticks)
 {
   ticks.Add(IPC_OVERHEAD_TICKS);
 
   if (m_fd_count >= 16)
-    return {this, ConvertResult(ResultCode::NoFreeHandle), ticks};
+    return {this, ConvertResult(NAND_FS_NO_FREE_HANDLE), ticks};
 
   const size_t path_length = std::strlen(path);
   if (path_length >= 64)
-    return {this, ConvertResult(ResultCode::Invalid), ticks};
+    return {this, ConvertResult(NAND_FS_INVALID), ticks};
 
   const u64 fd = has_ipc_fd ? u64(ipc_fd) : m_next_fd++;
 
@@ -312,7 +308,7 @@ FSCore::ScopedFd FSCore::DoOpen(FS::Uid uid, FS::Gid gid, const char* path, FS::
 
   ticks.Add(EstimateFileLookupTicks(path, FileLookupMode::Normal));
 
-  FS::FileHandle backend_fd = m_ios.GetFS()->OpenFile(uid, gid, path, mode);
+  FS::FileHandle backend_fd = FS::OpenFile(m_ios.GetFS(), path, mode);
   LogResult(backend_fd.GetError(), "OpenFile(%s)", path);
   if (!backend_fd)
     return {this, ConvertResult(backend_fd.GetError()), ticks};
@@ -345,10 +341,10 @@ s32 FSCore::Close(u64 fd, Ticks ticks)
     if (handle.superblock_flush_needed)
       ticks.Add(GetSuperblockWriteTbTicks(m_ios.GetVersion()));
 
-    const ResultCode result = m_ios.GetFS()->Close(handle.fs_fd);
+    const nand_fs_result_t result = nand_fs_close(m_ios.GetFS(), handle.fs_fd);
     LogResult(result, "Close(%s)", handle.name);
     EraseHandle(fd);
-    if (result != ResultCode::Success)
+    if (result != NAND_FS_SUCCESS)
       return ConvertResult(result);
   }
   else
@@ -389,8 +385,8 @@ u64 FSCore::EstimateTicksForReadWrite(const Handle& handle, u64 fd, IPCCommandTy
   u64 ticks = 0;
 
   const bool is_write = command == IPC_CMD_WRITE;
-  FileStatus status{};
-  m_ios.GetFS()->GetFileStatus(handle.fs_fd, &status);
+  nand_fs_file_status_t status{};
+  nand_fs_get_file_status(m_ios.GetFS(), handle.fs_fd, &status);
   u32 offset = status.offset;
   u32 count = size;
   if (!is_write && count + offset > status.size)
@@ -465,20 +461,20 @@ s32 FSCore::DoRead(u64 fd, u8* data, u32 size, bool from_ipc, u32 ipc_buffer_add
 
   const Handle& handle = GetHandle(fd);
   if (handle.fs_fd == INVALID_FD)
-    return ConvertResult(ResultCode::Invalid);
+    return ConvertResult(NAND_FS_INVALID);
   // a buffer that is not in the emulated software's memory, which GetPointerForRange gives as null
   if (size != 0 && data == nullptr)
-    return ConvertResult(ResultCode::Invalid);
+    return ConvertResult(NAND_FS_INVALID);
 
   // Simulate the FS read logic to estimate ticks. Note: this must be done before reading.
   ticks.Add(EstimateTicksForReadWrite(handle, fd, IPC_CMD_READ, size));
 
   u32 bytes = 0;
-  const ResultCode result = m_ios.GetFS()->ReadBytesFromFile(handle.fs_fd, data, size, &bytes);
+  const nand_fs_result_t result = nand_fs_read(m_ios.GetFS(), handle.fs_fd, data, size, &bytes);
   if (from_ipc)
     LogResult(result, "Read(%s, 0x%08x, %u)", handle.name, ipc_buffer_addr, size);
 
-  if (result != ResultCode::Success)
+  if (result != NAND_FS_SUCCESS)
     return ConvertResult(result);
 
   return bytes;
@@ -512,20 +508,20 @@ s32 FSCore::DoWrite(u64 fd, const u8* data, u32 size, bool from_ipc, u32 ipc_buf
 
   const Handle& handle = GetHandle(fd);
   if (handle.fs_fd == INVALID_FD)
-    return ConvertResult(ResultCode::Invalid);
+    return ConvertResult(NAND_FS_INVALID);
   // a buffer that is not in the emulated software's memory, which GetPointerForRange gives as null
   if (size != 0 && data == nullptr)
-    return ConvertResult(ResultCode::Invalid);
+    return ConvertResult(NAND_FS_INVALID);
 
   // Simulate the FS write logic to estimate ticks. Must be done before writing.
   ticks.Add(EstimateTicksForReadWrite(handle, fd, IPC_CMD_WRITE, size));
 
   u32 bytes = 0;
-  const ResultCode result = m_ios.GetFS()->WriteBytesToFile(handle.fs_fd, data, size, &bytes);
+  const nand_fs_result_t result = nand_fs_write(m_ios.GetFS(), handle.fs_fd, data, size, &bytes);
   if (from_ipc)
     LogResult(result, "Write(%s, 0x%08x, %u)", handle.name, ipc_buffer_addr, size);
 
-  if (result != ResultCode::Success)
+  if (result != NAND_FS_SUCCESS)
     return ConvertResult(result);
 
   return bytes;
@@ -533,23 +529,23 @@ s32 FSCore::DoWrite(u64 fd, const u8* data, u32 size, bool from_ipc, u32 ipc_buf
 
 IPCReply FSDevice::Seek(const SeekRequest& request)
 {
-  return MakeIPCReply([&](Ticks t) {
-    return m_core.Seek(request.fd, request.offset, HLE::FS::SeekMode(request.mode), t);
-  });
+  return MakeIPCReply(
+      [&](Ticks t) { return m_core.Seek(request.fd, request.offset, request.mode, t); });
 }
 
-s32 FSCore::Seek(u64 fd, u32 offset, FS::SeekMode mode, Ticks ticks)
+s32 FSCore::Seek(u64 fd, u32 offset, u32 mode, Ticks ticks)
 {
   ticks.Add(IPC_OVERHEAD_TICKS);
 
   const Handle& handle = GetHandle(fd);
   if (handle.fs_fd == INVALID_FD)
-    return ConvertResult(ResultCode::Invalid);
+    return ConvertResult(NAND_FS_INVALID);
 
   u32 new_offset = 0;
-  const ResultCode result = m_ios.GetFS()->SeekFile(handle.fs_fd, offset, mode, &new_offset);
+  const nand_fs_result_t result =
+      nand_fs_seek(m_ios.GetFS(), handle.fs_fd, offset, mode, &new_offset);
   LogResult(result, "Seek(%s, 0x%08x, %d)", handle.name, offset, static_cast<int>(mode));
-  if (result != ResultCode::Success)
+  if (result != NAND_FS_SUCCESS)
     return ConvertResult(result);
   return new_offset;
 }
@@ -560,8 +556,8 @@ struct ISFSParams
   common_be32_t uid;
   common_be16_t gid;
   char path[64];
-  Modes modes;
-  FileAttribute attribute;
+  nand_fs_modes_t modes;
+  u8 attribute;
 };
 
 struct ISFSNandStats
@@ -596,7 +592,7 @@ IPCReply FSDevice::IOCtl(const IOCtlRequest& request)
 {
   FSCore::Handle* const handle = m_core.FindHandle(request.fd);
   if (!handle)
-    return IPCReply(ConvertResult(ResultCode::Invalid));
+    return IPCReply(ConvertResult(NAND_FS_INVALID));
 
   switch (request.request)
   {
@@ -623,7 +619,7 @@ IPCReply FSDevice::IOCtl(const IOCtlRequest& request)
   case ISFS_IOCTL_SHUTDOWN:
     return Shutdown(*handle, request);
   default:
-    return GetFSReply(ConvertResult(ResultCode::Invalid));
+    return GetFSReply(ConvertResult(NAND_FS_INVALID));
   }
 }
 
@@ -631,7 +627,7 @@ IPCReply FSDevice::IOCtlV(const IOCtlVRequest& request)
 {
   FSCore::Handle* const handle = m_core.FindHandle(request.fd);
   if (!handle)
-    return IPCReply(ConvertResult(ResultCode::Invalid));
+    return IPCReply(ConvertResult(NAND_FS_INVALID));
 
   switch (request.request)
   {
@@ -640,28 +636,28 @@ IPCReply FSDevice::IOCtlV(const IOCtlVRequest& request)
   case ISFS_IOCTLV_GETUSAGE:
     return GetUsage(*handle, request);
   default:
-    return GetFSReply(ConvertResult(ResultCode::Invalid));
+    return GetFSReply(ConvertResult(NAND_FS_INVALID));
   }
 }
 
 IPCReply FSDevice::Format(const Handle& handle, const IOCtlRequest& request)
 {
   if (handle.uid != 0)
-    return GetFSReply(ConvertResult(ResultCode::AccessDenied));
+    return GetFSReply(ConvertResult(NAND_FS_ACCESS_DENIED));
 
-  const ResultCode result = m_ios.GetFS()->Format(handle.uid);
+  const nand_fs_result_t result = nand_fs_format(m_ios.GetFS(), handle.uid);
   return GetReplyForSuperblockOperation(m_ios.GetVersion(), result);
 }
 
 IPCReply FSDevice::GetStats(const Handle& handle, const IOCtlRequest& request)
 {
   if (request.buffer_out_size < sizeof(ISFSNandStats))
-    return GetFSReply(ConvertResult(ResultCode::Invalid));
+    return GetFSReply(ConvertResult(NAND_FS_INVALID));
 
-  NandStats stats;
-  const ResultCode result = m_ios.GetFS()->GetNandStats(&stats);
+  nand_fs_stats_t stats;
+  const nand_fs_result_t result = nand_fs_get_stats(m_ios.GetFS(), &stats);
   LogResult(result, "GetNandStats");
-  if (result != ResultCode::Success)
+  if (result != NAND_FS_SUCCESS)
     return IPCReply(ConvertResult(result));
 
   auto& system = GetSystem();
@@ -683,10 +679,10 @@ IPCReply FSDevice::CreateDirectory(const Handle& handle, const IOCtlRequest& req
 {
   ISFSParams params;
   if (!GetParams(GetSystem().GetMemory(), request, &params))
-    return GetFSReply(ConvertResult(ResultCode::Invalid));
+    return GetFSReply(ConvertResult(NAND_FS_INVALID));
 
-  const ResultCode result = m_ios.GetFS()->CreateDirectory(handle.uid, handle.gid, params.path,
-                                                           params.attribute, params.modes);
+  const nand_fs_result_t result = nand_fs_create_directory(
+      m_ios.GetFS(), handle.uid, handle.gid, params.path, params.attribute, params.modes);
   LogResult(result, "CreateDirectory(%s)", params.path);
   return GetReplyForSuperblockOperation(m_ios.GetVersion(), result);
 }
@@ -696,7 +692,7 @@ IPCReply FSDevice::ReadDirectory(const Handle& handle, const IOCtlVRequest& requ
   if (request.in_vectors.empty() || request.in_vectors.size() != request.io_vectors.size() ||
       request.in_vectors.size() > 2 || request.in_vectors[0].size != 64)
   {
-    return GetFSReply(ConvertResult(ResultCode::Invalid));
+    return GetFSReply(ConvertResult(NAND_FS_INVALID));
   }
 
   auto& system = GetSystem();
@@ -706,18 +702,18 @@ IPCReply FSDevice::ReadDirectory(const Handle& handle, const IOCtlVRequest& requ
   if (request.in_vectors.size() == 2)
   {
     if (request.in_vectors[1].size != 4 || request.io_vectors[1].size != 4)
-      return GetFSReply(ConvertResult(ResultCode::Invalid));
+      return GetFSReply(ConvertResult(NAND_FS_INVALID));
     max_count = mem_read_u32(&memory, request.in_vectors[1].address);
     file_count_address = request.io_vectors[1].address;
     file_list_address = request.io_vectors[0].address;
     if (request.io_vectors[0].size != 13 * max_count)
-      return GetFSReply(ConvertResult(ResultCode::Invalid));
+      return GetFSReply(ConvertResult(NAND_FS_INVALID));
     mem_write_u32(&memory, max_count, file_count_address);
   }
   else
   {
     if (request.io_vectors[0].size != 4)
-      return GetFSReply(ConvertResult(ResultCode::Invalid));
+      return GetFSReply(ConvertResult(NAND_FS_INVALID));
     max_count = mem_read_u32(&memory, request.io_vectors[0].address);
     file_count_address = request.io_vectors[0].address;
     file_list_address = 0;
@@ -725,16 +721,17 @@ IPCReply FSDevice::ReadDirectory(const Handle& handle, const IOCtlVRequest& requ
 
   char directory[65];
   mem_copy_string_from_emu(&memory, directory, request.in_vectors[0].address, 64);
-  DirectoryList list;
-  const ResultCode result = m_ios.GetFS()->ReadDirectory(handle.uid, handle.gid, directory, &list);
+  nand_fs_list_t list;
+  const nand_fs_result_t result =
+      nand_fs_read_directory(m_ios.GetFS(), handle.uid, handle.gid, directory, &list);
   LogResult(result, "ReadDirectory(%s)", directory);
-  if (result != ResultCode::Success)
+  if (result != NAND_FS_SUCCESS)
     return GetFSReply(ConvertResult(result));
 
   if (!file_list_address)
   {
     mem_write_u32(&memory, list.count, file_count_address);
-    FreeDirectoryList(&list);
+    nand_fs_list_free(&list);
     return GetFSReply(IPC_SUCCESS);
   }
 
@@ -748,7 +745,7 @@ IPCReply FSDevice::ReadDirectory(const Handle& handle, const IOCtlVRequest& requ
   }
   // Write the actual number of entries in the buffer.
   mem_write_u32(&memory, std::min(max_count, list.count), file_count_address);
-  FreeDirectoryList(&list);
+  nand_fs_list_free(&list);
   return GetFSReply(IPC_SUCCESS);
 }
 
@@ -756,11 +753,11 @@ IPCReply FSDevice::SetAttribute(const Handle& handle, const IOCtlRequest& reques
 {
   ISFSParams params;
   if (!GetParams(GetSystem().GetMemory(), request, &params))
-    return GetFSReply(ConvertResult(ResultCode::Invalid));
+    return GetFSReply(ConvertResult(NAND_FS_INVALID));
 
-  const ResultCode result =
-      m_ios.GetFS()->SetMetadata(handle.uid, params.path, common_be32_get(params.uid),
-                                 common_be16_get(params.gid), params.attribute, params.modes);
+  const nand_fs_result_t result =
+      nand_fs_set_metadata(m_ios.GetFS(), handle.uid, params.path, common_be32_get(params.uid),
+                           common_be16_get(params.gid), params.attribute, params.modes);
   LogResult(result, "SetMetadata(%s)", params.path);
   return GetReplyForSuperblockOperation(m_ios.GetVersion(), result);
 }
@@ -768,7 +765,7 @@ IPCReply FSDevice::SetAttribute(const Handle& handle, const IOCtlRequest& reques
 IPCReply FSDevice::GetAttribute(const Handle& handle, const IOCtlRequest& request)
 {
   if (request.buffer_in_size < 64 || request.buffer_out_size < sizeof(ISFSParams))
-    return GetFSReply(ConvertResult(ResultCode::Invalid));
+    return GetFSReply(ConvertResult(NAND_FS_INVALID));
 
   auto& system = GetSystem();
   auto& memory = system.GetMemory();
@@ -776,10 +773,11 @@ IPCReply FSDevice::GetAttribute(const Handle& handle, const IOCtlRequest& reques
   char path[65];
   mem_copy_string_from_emu(&memory, path, request.buffer_in, 64);
   const auto ticks = EstimateFileLookupTicks(path, FileLookupMode::Split);
-  Metadata metadata;
-  const ResultCode result = m_ios.GetFS()->GetMetadata(handle.uid, handle.gid, path, &metadata);
+  nand_fs_metadata_t metadata;
+  const nand_fs_result_t result =
+      nand_fs_get_metadata(m_ios.GetFS(), handle.uid, handle.gid, path, &metadata);
   LogResult(result, "GetMetadata(%s)", path);
-  if (result != ResultCode::Success)
+  if (result != NAND_FS_SUCCESS)
     return GetFSReply(ConvertResult(result), ticks);
 
   // Yes, the other members aren't copied at all. Actually, IOS does not even memset
@@ -794,11 +792,11 @@ IPCReply FSDevice::GetAttribute(const Handle& handle, const IOCtlRequest& reques
   return GetFSReply(IPC_SUCCESS, ticks);
 }
 
-FS::ResultCode FSCore::DeleteFile(FS::Uid uid, FS::Gid gid, const char* path, Ticks ticks)
+nand_fs_result_t FSCore::DeleteFile(u32 uid, u16 gid, const char* path, Ticks ticks)
 {
   ticks.Add(IPC_OVERHEAD_TICKS);
 
-  const ResultCode result = m_ios.GetFS()->Delete(uid, gid, path);
+  const nand_fs_result_t result = nand_fs_delete(m_ios.GetFS(), uid, gid, path);
   ticks.Add(GetSuperblockWriteTbTicks(m_ios.GetVersion()));
   LogResult(result, "Delete(%s)", path);
   return result;
@@ -807,7 +805,7 @@ FS::ResultCode FSCore::DeleteFile(FS::Uid uid, FS::Gid gid, const char* path, Ti
 IPCReply FSDevice::DeleteFile(const Handle& handle, const IOCtlRequest& request)
 {
   if (request.buffer_in_size < 64)
-    return GetFSReply(ConvertResult(ResultCode::Invalid));
+    return GetFSReply(ConvertResult(NAND_FS_INVALID));
 
   auto& system = GetSystem();
   auto& memory = system.GetMemory();
@@ -819,12 +817,12 @@ IPCReply FSDevice::DeleteFile(const Handle& handle, const IOCtlRequest& request)
   });
 }
 
-FS::ResultCode FSCore::RenameFile(FS::Uid uid, FS::Gid gid, const char* old_path,
-                                  const char* new_path, Ticks ticks)
+nand_fs_result_t FSCore::RenameFile(u32 uid, u16 gid, const char* old_path, const char* new_path,
+                                    Ticks ticks)
 {
   ticks.Add(IPC_OVERHEAD_TICKS);
 
-  const ResultCode result = m_ios.GetFS()->Rename(uid, gid, old_path, new_path);
+  const nand_fs_result_t result = nand_fs_rename(m_ios.GetFS(), uid, gid, old_path, new_path);
   ticks.Add(GetSuperblockWriteTbTicks(m_ios.GetVersion()));
   LogResult(result, "Rename(%s, %s)", old_path, new_path);
   return result;
@@ -833,7 +831,7 @@ FS::ResultCode FSCore::RenameFile(FS::Uid uid, FS::Gid gid, const char* old_path
 IPCReply FSDevice::RenameFile(const Handle& handle, const IOCtlRequest& request)
 {
   if (request.buffer_in_size < 64 * 2)
-    return GetFSReply(ConvertResult(ResultCode::Invalid));
+    return GetFSReply(ConvertResult(NAND_FS_INVALID));
 
   auto& system = GetSystem();
   auto& memory = system.GetMemory();
@@ -847,12 +845,13 @@ IPCReply FSDevice::RenameFile(const Handle& handle, const IOCtlRequest& request)
   });
 }
 
-FS::ResultCode FSCore::CreateFile(FS::Uid uid, FS::Gid gid, const char* path,
-                                  FS::FileAttribute attribute, FS::Modes modes, Ticks ticks)
+nand_fs_result_t FSCore::CreateFile(u32 uid, u16 gid, const char* path, u8 attribute,
+                                    nand_fs_modes_t modes, Ticks ticks)
 {
   ticks.Add(IPC_OVERHEAD_TICKS);
 
-  const ResultCode result = m_ios.GetFS()->CreateFile(uid, gid, path, attribute, modes);
+  const nand_fs_result_t result =
+      nand_fs_create_file(m_ios.GetFS(), uid, gid, path, attribute, modes);
   ticks.Add(GetSuperblockWriteTbTicks(m_ios.GetVersion()));
   LogResult(result, "CreateFile(%s)", path);
   return result;
@@ -862,7 +861,7 @@ IPCReply FSDevice::CreateFile(const Handle& handle, const IOCtlRequest& request)
 {
   ISFSParams params;
   if (!GetParams(GetSystem().GetMemory(), request, &params))
-    return GetFSReply(ConvertResult(ResultCode::Invalid));
+    return GetFSReply(ConvertResult(NAND_FS_INVALID));
   return MakeIPCReply([&](Ticks ticks) {
     return ConvertResult(
         m_core.CreateFile(handle.uid, handle.gid, params.path, params.attribute, params.modes));
@@ -873,7 +872,7 @@ IPCReply FSDevice::SetFileVersionControl(const Handle& handle, const IOCtlReques
 {
   ISFSParams params;
   if (!GetParams(GetSystem().GetMemory(), request, &params))
-    return GetFSReply(ConvertResult(ResultCode::Invalid));
+    return GetFSReply(ConvertResult(NAND_FS_INVALID));
 
   // FS_SetFileVersionControl(ctx->uid, params.path, params.attribute)
   ERROR_LOG(IOS_FS, "SetFileVersionControl(%s, %#x): Stubbed", params.path,
@@ -884,12 +883,12 @@ IPCReply FSDevice::SetFileVersionControl(const Handle& handle, const IOCtlReques
 IPCReply FSDevice::GetFileStats(const Handle& handle, const IOCtlRequest& request)
 {
   if (request.buffer_out_size < 8)
-    return GetFSReply(ConvertResult(ResultCode::Invalid));
+    return GetFSReply(ConvertResult(NAND_FS_INVALID));
 
   return MakeIPCReply([&](Ticks ticks) {
-    FileStatus status;
-    const ResultCode result = m_core.GetFileStatus(request.fd, &status, ticks);
-    if (result != ResultCode::Success)
+    nand_fs_file_status_t status;
+    const nand_fs_result_t result = m_core.GetFileStatus(request.fd, &status, ticks);
+    if (result != NAND_FS_SUCCESS)
       return ConvertResult(result);
 
     auto& system = GetSystem();
@@ -903,14 +902,14 @@ IPCReply FSDevice::GetFileStats(const Handle& handle, const IOCtlRequest& reques
   });
 }
 
-FS::ResultCode FSCore::GetFileStatus(u64 fd, FS::FileStatus* out, Ticks ticks)
+nand_fs_result_t FSCore::GetFileStatus(u64 fd, nand_fs_file_status_t* out, Ticks ticks)
 {
   ticks.Add(IPC_OVERHEAD_TICKS);
   const Handle& handle = GetHandle(fd);
   if (handle.fs_fd == INVALID_FD)
-    return ResultCode::Invalid;
+    return NAND_FS_INVALID;
 
-  const ResultCode result = m_ios.GetFS()->GetFileStatus(handle.fs_fd, out);
+  const nand_fs_result_t result = nand_fs_get_file_status(m_ios.GetFS(), handle.fs_fd, out);
   LogResult(result, "GetFileStatus(%s)", handle.name);
   return result;
 }
@@ -920,7 +919,7 @@ IPCReply FSDevice::GetUsage(const Handle& handle, const IOCtlVRequest& request)
   if (!request.HasNumberOfValidVectors(1, 2) || request.in_vectors[0].size != 64 ||
       request.io_vectors[0].size != 4 || request.io_vectors[1].size != 4)
   {
-    return GetFSReply(ConvertResult(ResultCode::Invalid));
+    return GetFSReply(ConvertResult(NAND_FS_INVALID));
   }
 
   auto& system = GetSystem();
@@ -928,10 +927,10 @@ IPCReply FSDevice::GetUsage(const Handle& handle, const IOCtlVRequest& request)
 
   char directory[65];
   mem_copy_string_from_emu(&memory, directory, request.in_vectors[0].address, 64);
-  DirectoryStats stats;
-  const ResultCode result = m_ios.GetFS()->GetDirectoryStats(directory, &stats);
+  nand_fs_directory_stats_t stats;
+  const nand_fs_result_t result = nand_fs_get_directory_stats(m_ios.GetFS(), directory, &stats);
   LogResult(result, "GetDirectoryStats(%s)", directory);
-  if (result != ResultCode::Success)
+  if (result != NAND_FS_SUCCESS)
     return GetFSReply(ConvertResult(result));
 
   mem_write_u32(&memory, stats.used_clusters, request.io_vectors[0].address);

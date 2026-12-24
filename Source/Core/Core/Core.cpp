@@ -494,7 +494,7 @@ void EmuThread(Core::System& system, boot_parameters_t* boot)
   // This is done here after Boot and not in BootManager to ensure that we operate
   // with the correct title context since save copying requires title directories to exist.
   if (system.IsWii())
-    wii_root_fill();
+    wii_root_fill(system.GetIOS()->GetFS());
 
   // This adds the SyncGPU handler to CoreTiming, so now CoreTiming::Advance might block.
   fifo_prepare(&system.GetFifo());

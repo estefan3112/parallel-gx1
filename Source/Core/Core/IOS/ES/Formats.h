@@ -16,13 +16,10 @@
 #include "DiscIO/Enums.h"
 
 struct pointer_wrap;
+typedef struct nand_fs nand_fs_t;
 
 namespace IOS
 {
-namespace HLE::FS
-{
-class FileSystem;
-}
 
 namespace ES
 {
@@ -333,7 +330,7 @@ private:
   Entry* m_entries = nullptr;
   size_t m_entry_count = 0;
   size_t m_entry_capacity = 0;
-  HLE::FS::FileSystem* m_fs;  // not owning: the kernel's FS
+  nand_fs_t* m_fs;  // not owning: the kernel's FS
   u64 m_ticks = 0;
 };
 
@@ -352,7 +349,7 @@ public:
   u64 GetTicks() const { return m_ticks; }
 
 private:
-  HLE::FS::FileSystem* m_fs;  // not owning: the kernel's FS
+  nand_fs_t* m_fs;  // not owning: the kernel's FS
   // The UIDs and their titles, sorted by UID
   struct Entry
   {

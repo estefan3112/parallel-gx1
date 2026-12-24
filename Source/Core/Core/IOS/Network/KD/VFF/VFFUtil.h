@@ -10,23 +10,20 @@
 #include "Core/IOS/FS/FileSystem.h"
 #include "Core/IOS/Network/KD/NWC24Config.h"
 
+typedef struct nand_fs nand_fs_t;
+
 namespace IOS::HLE
 {
-namespace FS
-{
-class FileSystem;
-}
 namespace NWC24
 {
 constexpr u16 SECTOR_SIZE = 512;
 constexpr u16 VF_LITTLE_ENDIAN = 0xFFFE;
 constexpr u16 VF_BIG_ENDIAN = 0xFEFF;
-ErrorCode WriteToVFF(const char* path, const char* filename, FS::FileSystem* fs, const u8* data,
+ErrorCode WriteToVFF(const char* path, const char* filename, nand_fs_t* fs, const u8* data,
                      size_t size);
 // Reads exactly size bytes of the file into out.
-ErrorCode ReadFromVFF(const char* path, const char* filename, FS::FileSystem* fs, u8* out,
-                      size_t size);
-ErrorCode DeleteFileFromVFF(const char* path, const char* filename, FS::FileSystem* fs);
+ErrorCode ReadFromVFF(const char* path, const char* filename, nand_fs_t* fs, u8* out, size_t size);
+ErrorCode DeleteFileFromVFF(const char* path, const char* filename, nand_fs_t* fs);
 
 #pragma pack(push, 1)
 struct VFFHeader final

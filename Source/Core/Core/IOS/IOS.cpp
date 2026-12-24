@@ -14,6 +14,7 @@
 
 #include "Common/Assert.h"
 #include "Common/CommonTypes.h"
+#include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
 #include "Common/PointerWrap.h"
 
@@ -297,7 +298,7 @@ Kernel::Kernel(IOSC::ConsoleType console_type) : m_iosc(console_type)
   if (m_is_responsible_for_nand_root)
     wii_root_init();
 
-  m_fs = FS::MakeFileSystem(IOS::HLE::FS::Location::Session);
+  m_fs = nand_fs_new(common_file_user_path(D_SESSION_WIIROOT_IDX));
   ASSERT(m_fs);
 
   m_fs_core = new FSCore(*this);
@@ -308,7 +309,7 @@ Kernel::~Kernel()
 {
   delete m_es_core;
   delete m_fs_core;
-  delete m_fs;
+  nand_fs_free(m_fs);
   if (m_is_responsible_for_nand_root)
     wii_root_shutdown();
 }
@@ -333,7 +334,7 @@ EmulationKernel::EmulationKernel(Core::System& system, u64 title_id)
     return;
   }
 
-  m_fs = FS::MakeFileSystem(IOS::HLE::FS::Location::Session);
+  m_fs = nand_fs_new(common_file_user_path(D_SESSION_WIIROOT_IDX));
   ASSERT(m_fs);
 
   AddDevice(new AesDevice(*this, "/dev/aes"));
@@ -382,7 +383,7 @@ u32 Kernel::GetVersion() const
   return static_cast<u32>(m_title_id);
 }
 
-FS::FileSystem* Kernel::GetFS()
+nand_fs_t* Kernel::GetFS()
 {
   return m_fs;
 }
@@ -436,12 +437,12 @@ u16 EmulationKernel::GetGidForPPC() const
 static u8* ReadBootContent(FSCore& fs, const char* path, size_t max_size, size_t* size,
                            Ticks ticks = {})
 {
-  const auto fd = fs.Open(0, 0, path, FS::Mode::Read, ticks);
+  const auto fd = fs.Open(0, 0, path, NAND_FS_READ, ticks);
   u8* buffer;
   if (fd.Get() < 0)
     return nullptr;
 
-  HLE::FS::FileStatus status{};
+  nand_fs_file_status_t status{};
   fs.GetFileStatus(fd.Get(), &status, ticks);
   const size_t file_size = status.size;
   if (!file_size || (max_size != 0 && file_size > max_size))
@@ -953,7 +954,7 @@ void EmulationKernel::DoState(pointer_wrap_t* p)
   POINTER_WRAP_DO(p, m_ppc_gid);
 
   m_iosc.DoState(p);
-  m_fs->DoState(p);
+  nand_fs_do_state(m_fs, p);
 
   if (m_title_id == Titles::MIOS)
     return;

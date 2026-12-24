@@ -472,6 +472,9 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/Boot/WiiBoot.c \
 	$(CORE_DIR)/Source/Core/Core/BootManager.c \
 	$(CORE_DIR)/Source/Core/Core/CPUThreadConfigCallback.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/FS/NandFs.c \
+	$(CORE_DIR)/Source/Core/Core/WiiNand.c \
+	$(CORE_DIR)/Source/Core/Core/WiiRoot.c \
 	$(CORE_DIR)/Source/Core/Core/SysConf.c \
 	$(CORE_DIR)/Source/Core/DiscIO/Enums.c \
 	$(CORE_DIR)/Source/Core/Common/FloatUtils.c \
@@ -787,10 +790,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/ES/TitleInformation.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/ES/TitleManagement.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/ES/Views.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/FS/FileSystemCommon.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/FS/FileSystemProxy.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/FS/HostBackend/File.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/FS/HostBackend/FS.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/IOS.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/IOSC.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/MIOS.cpp \
@@ -868,7 +868,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/State.cpp \
 	$(CORE_DIR)/Source/Core/Core/System.cpp \
 	$(CORE_DIR)/Source/Core/Core/WC24PatchEngine.cpp \
-	$(CORE_DIR)/Source/Core/Core/WiiRoot.cpp \
 	$(CORE_DIR)/Source/Core/Core/WiiUtils.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceMic.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/GBACore.cpp \

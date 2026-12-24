@@ -15,7 +15,7 @@ struct pointer_wrap;
 
 namespace IOS::HLE
 {
-constexpr FS::Fd INVALID_FD = 0xffffffff;
+constexpr u32 INVALID_FD = 0xffffffff;
 
 class FSDevice;
 
@@ -60,23 +60,22 @@ public:
   // These are the equivalent of the IPC command handlers so IPC overhead is included
   // in timing calculations.
   // Open takes the next free descriptor; OpenWithFd uses the one the PPC asked for.
-  ScopedFd Open(FS::Uid uid, FS::Gid gid, const char* path, FS::Mode mode, Ticks ticks = {});
-  ScopedFd OpenWithFd(FS::Uid uid, FS::Gid gid, const char* path, FS::Mode mode, u32 ipc_fd,
-                      Ticks ticks = {});
+  ScopedFd Open(u32 uid, u16 gid, const char* path, u8 mode, Ticks ticks = {});
+  ScopedFd OpenWithFd(u32 uid, u16 gid, const char* path, u8 mode, u32 ipc_fd, Ticks ticks = {});
   s32 Close(u64 fd, Ticks ticks = {});
   // The ForIPC versions also log the PPC buffer address.
   s32 ReadBytes(u64 fd, u8* data, u32 size, Ticks ticks = {});
   s32 ReadForIPC(u64 fd, u8* data, u32 size, u32 ipc_buffer_addr, Ticks ticks = {});
   s32 WriteBytes(u64 fd, const u8* data, u32 size, Ticks ticks = {});
   s32 WriteForIPC(u64 fd, const u8* data, u32 size, u32 ipc_buffer_addr, Ticks ticks = {});
-  s32 Seek(u64 fd, u32 offset, FS::SeekMode mode, Ticks ticks = {});
+  s32 Seek(u64 fd, u32 offset, u32 mode, Ticks ticks = {});
 
-  FS::ResultCode GetFileStatus(u64 fd, FS::FileStatus* out, Ticks ticks = {});
-  FS::ResultCode RenameFile(FS::Uid uid, FS::Gid gid, const char* old_path, const char* new_path,
-                            Ticks ticks = {});
-  FS::ResultCode DeleteFile(FS::Uid uid, FS::Gid gid, const char* path, Ticks ticks = {});
-  FS::ResultCode CreateFile(FS::Uid uid, FS::Gid gid, const char* path, FS::FileAttribute attribute,
-                            FS::Modes modes, Ticks ticks = {});
+  nand_fs_result_t GetFileStatus(u64 fd, nand_fs_file_status_t* out, Ticks ticks = {});
+  nand_fs_result_t RenameFile(u32 uid, u16 gid, const char* old_path, const char* new_path,
+                              Ticks ticks = {});
+  nand_fs_result_t DeleteFile(u32 uid, u16 gid, const char* path, Ticks ticks = {});
+  nand_fs_result_t CreateFile(u32 uid, u16 gid, const char* path, u8 attribute,
+                              nand_fs_modes_t modes, Ticks ticks = {});
 
   template <typename T>
   s32 Read(u64 fd, T* data, size_t count, Ticks ticks = {})
@@ -84,21 +83,21 @@ public:
     return ReadBytes(fd, reinterpret_cast<u8*>(data), static_cast<u32>(sizeof(T) * count), ticks);
   }
 
-  FS::FileSystem* GetFS() const { return m_ios.GetFS(); }
+  nand_fs_t* GetFS() const { return m_ios.GetFS(); }
 
 private:
   struct Handle
   {
     u16 gid = 0;
     u32 uid = 0;
-    FS::Fd fs_fd = INVALID_FD;
+    u32 fs_fd = INVALID_FD;
     // A fixed array keeps this savestate friendly.
     char name[64] = {};
     bool superblock_flush_needed = false;
   };
 
-  ScopedFd DoOpen(FS::Uid uid, FS::Gid gid, const char* path, FS::Mode mode, bool has_ipc_fd,
-                  u32 ipc_fd, Ticks ticks);
+  ScopedFd DoOpen(u32 uid, u16 gid, const char* path, u8 mode, bool has_ipc_fd, u32 ipc_fd,
+                  Ticks ticks);
   s32 DoRead(u64 fd, u8* data, u32 size, bool from_ipc, u32 ipc_buffer_addr, Ticks ticks);
   s32 DoWrite(u64 fd, const u8* data, u32 size, bool from_ipc, u32 ipc_buffer_addr, Ticks ticks);
 

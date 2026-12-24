@@ -28,7 +28,7 @@ namespace IOS::HLE::NWC24::Mail
 constexpr const char SEND_LIST_PATH[] = "/" WII_WC24CONF_DIR "/mbox"
                                         "/wc24send.ctl";
 
-WC24SendList::WC24SendList(FS::FileSystem* fs) : m_fs{fs}
+WC24SendList::WC24SendList(nand_fs_t* fs) : m_fs{fs}
 {
   if (!ReadSendList())
   {
@@ -37,8 +37,8 @@ WC24SendList::WC24SendList(FS::FileSystem* fs) : m_fs{fs}
     m_is_disabled = true;
 
     // If the Send list is corrupted, delete it.
-    const FS::ResultCode result = m_fs->Delete(PID_KD, PID_KD, SEND_LIST_PATH);
-    if (result != FS::ResultCode::Success && result != FS::ResultCode::NotFound)
+    const nand_fs_result_t result = nand_fs_delete(m_fs, PID_KD, PID_KD, SEND_LIST_PATH);
+    if (result != NAND_FS_SUCCESS && result != NAND_FS_NOT_FOUND)
     {
       ERROR_LOG(IOS_WC24, "Failed to delete the Send list.");
     }
@@ -47,7 +47,7 @@ WC24SendList::WC24SendList(FS::FileSystem* fs) : m_fs{fs}
 
 bool WC24SendList::ReadSendList()
 {
-  const auto file = m_fs->OpenFile(PID_KD, PID_KD, SEND_LIST_PATH, FS::Mode::Read);
+  const auto file = FS::OpenFile(m_fs, SEND_LIST_PATH, NAND_FS_READ);
   if (!file || !file.Read(&m_data, 1))
   {
     ERROR_LOG(IOS_WC24, "Failed to read the Send list");
@@ -92,9 +92,10 @@ bool WC24SendList::IsDisabled() const
 void WC24SendList::WriteSendList() const
 {
   ASSERT(!IsDisabled());
-  constexpr FS::Modes public_modes{FS::Mode::ReadWrite, FS::Mode::ReadWrite, FS::Mode::ReadWrite};
-  m_fs->CreateFullPath(PID_KD, PID_KD, SEND_LIST_PATH, 0, public_modes);
-  const auto file = m_fs->CreateAndOpenFile(PID_KD, PID_KD, SEND_LIST_PATH, public_modes);
+  constexpr nand_fs_modes_t public_modes{NAND_FS_READ_WRITE, NAND_FS_READ_WRITE,
+                                         NAND_FS_READ_WRITE};
+  nand_fs_create_full_path(m_fs, PID_KD, PID_KD, SEND_LIST_PATH, 0, public_modes);
+  const auto file = FS::CreateAndOpenFile(m_fs, PID_KD, PID_KD, SEND_LIST_PATH, public_modes);
 
   if (!file || !file.Write(&m_data, 1))
     ERROR_LOG(IOS_WC24, "Failed to open or write WC24 Send list file");

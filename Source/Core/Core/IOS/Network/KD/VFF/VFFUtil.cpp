@@ -125,7 +125,7 @@ static DRESULT vff_read(IOS::HLE::FS::FileHandle* vff, BYTE pdrv, BYTE* buff, LB
   }
 
   const u64 offset = static_cast<u64>(sector) * IOS::HLE::NWC24::SECTOR_SIZE - 480;
-  if (!vff->Seek(offset, IOS::HLE::FS::SeekMode::Set))
+  if (!vff->Seek(offset, NAND_FS_SEEK_SET))
   {
     ERROR_LOG(IOS_WC24, "VFF seek failed (offset=%" PRIu64 ")", (u64)offset);
     return RES_ERROR;
@@ -152,7 +152,7 @@ static DRESULT vff_write(IOS::HLE::FS::FileHandle* vff, BYTE pdrv, const BYTE* b
   }
 
   const u64 offset = static_cast<u64>(sector) * IOS::HLE::NWC24::SECTOR_SIZE - 480;
-  if (!vff->Seek(offset, IOS::HLE::FS::SeekMode::Set))
+  if (!vff->Seek(offset, NAND_FS_SEEK_SET))
   {
     ERROR_LOG(IOS_WC24, "VFF seek failed (offset=%" PRIu64 ")", (u64)offset);
     return RES_ERROR;
@@ -328,7 +328,7 @@ static ErrorCode MountVFF(FS::FileHandle* vff, FATFS* fatfs, const char* path, E
   return WC24_OK;
 }
 
-ErrorCode WriteToVFF(const char* path, const char* filename, FS::FileSystem* fs, const u8* data,
+ErrorCode WriteToVFF(const char* path, const char* filename, nand_fs_t* fs, const u8* data,
                      size_t size)
 {
   VffFatFsCallbacks callbacks;
@@ -337,7 +337,7 @@ ErrorCode WriteToVFF(const char* path, const char* filename, FS::FileSystem* fs,
   {
     const char* path;
     const char* filename;
-    FS::FileSystem* fs;
+    nand_fs_t* fs;
     const u8* data;
     size_t size;
     VffFatFsCallbacks* callbacks;
@@ -349,7 +349,7 @@ ErrorCode WriteToVFF(const char* path, const char* filename, FS::FileSystem* fs,
       &callbacks.fatfs,
       [](void* user) {
         WriteState& state = *static_cast<WriteState*>(user);
-        auto temp = state.fs->OpenFile(PID_KD, PID_KD, state.path, FS::Mode::ReadWrite);
+        auto temp = FS::OpenFile(state.fs, state.path, NAND_FS_READ_WRITE);
         if (!temp)
         {
           ERROR_LOG(IOS_WC24, "Failed to open VFF at: %s", state.path);
@@ -369,7 +369,7 @@ ErrorCode WriteToVFF(const char* path, const char* filename, FS::FileSystem* fs,
 
         // A VFF that could not be written is deleted.
         if (result != WC24_OK)
-          state.fs->Delete(PID_KD, PID_KD, state.path);
+          nand_fs_delete(state.fs, PID_KD, PID_KD, state.path);
         state.return_value = result;
       },
       &vff_state);
@@ -377,8 +377,7 @@ ErrorCode WriteToVFF(const char* path, const char* filename, FS::FileSystem* fs,
   return vff_state.return_value;
 }
 
-ErrorCode ReadFromVFF(const char* path, const char* filename, FS::FileSystem* fs, u8* out,
-                      size_t size)
+ErrorCode ReadFromVFF(const char* path, const char* filename, nand_fs_t* fs, u8* out, size_t size)
 {
   VffFatFsCallbacks callbacks;
   VffFatFsCallbacksInit(&callbacks);
@@ -386,7 +385,7 @@ ErrorCode ReadFromVFF(const char* path, const char* filename, FS::FileSystem* fs
   {
     const char* path;
     const char* filename;
-    FS::FileSystem* fs;
+    nand_fs_t* fs;
     u8* out;
     u32 size;
     VffFatFsCallbacks* callbacks;
@@ -398,7 +397,7 @@ ErrorCode ReadFromVFF(const char* path, const char* filename, FS::FileSystem* fs
       &callbacks.fatfs,
       [](void* user) {
         ReadState& state = *static_cast<ReadState*>(user);
-        auto temp = state.fs->OpenFile(PID_KD, PID_KD, state.path, FS::Mode::ReadWrite);
+        auto temp = FS::OpenFile(state.fs, state.path, NAND_FS_READ_WRITE);
         if (!temp)
         {
           ERROR_LOG(IOS_WC24, "Failed to open VFF at: %s", state.path);
@@ -422,7 +421,7 @@ ErrorCode ReadFromVFF(const char* path, const char* filename, FS::FileSystem* fs
   return vff_state.return_value;
 }
 
-ErrorCode DeleteFileFromVFF(const char* path, const char* filename, FS::FileSystem* fs)
+ErrorCode DeleteFileFromVFF(const char* path, const char* filename, nand_fs_t* fs)
 {
   VffFatFsCallbacks callbacks;
   VffFatFsCallbacksInit(&callbacks);
@@ -430,7 +429,7 @@ ErrorCode DeleteFileFromVFF(const char* path, const char* filename, FS::FileSyst
   {
     const char* path;
     const char* filename;
-    FS::FileSystem* fs;
+    nand_fs_t* fs;
     VffFatFsCallbacks* callbacks;
     ErrorCode return_value;
   };
@@ -440,7 +439,7 @@ ErrorCode DeleteFileFromVFF(const char* path, const char* filename, FS::FileSyst
       &callbacks.fatfs,
       [](void* user) {
         DeleteState& state = *static_cast<DeleteState*>(user);
-        auto temp = state.fs->OpenFile(PID_KD, PID_KD, state.path, FS::Mode::ReadWrite);
+        auto temp = FS::OpenFile(state.fs, state.path, NAND_FS_READ_WRITE);
         if (!temp)
         {
           ERROR_LOG(IOS_WC24, "Failed to open VFF at: %s", state.path);

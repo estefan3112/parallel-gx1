@@ -12,19 +12,17 @@
 #include "Common/CommonTypes.h"
 #include "Core/IOS/Network/KD/NWC24Config.h"
 
+typedef struct nand_fs nand_fs_t;
+
 namespace IOS::HLE
 {
-namespace FS
-{
-class FileSystem;
-}
 namespace NWC24::Mail
 {
 constexpr const char FRIEND_LIST_PATH[] = "/" WII_WC24CONF_DIR "/nwc24fl.bin";
 class WC24FriendList final
 {
 public:
-  explicit WC24FriendList(FS::FileSystem* fs);
+  explicit WC24FriendList(nand_fs_t* fs);
 
   void ReadFriendList();
   bool CheckFriendList() const;
@@ -85,7 +83,7 @@ private:
 #pragma pack(pop)
 
   FriendList m_data;
-  FS::FileSystem* m_fs;  // not owning: the kernel's FS outlives its devices
+  nand_fs_t* m_fs;  // not owning: the kernel's FS outlives its devices
 };
 }  // namespace NWC24::Mail
 }  // namespace IOS::HLE

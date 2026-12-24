@@ -4,12 +4,13 @@
 #pragma once
 
 #include "Common/CommonTypes.h"
+#include "Core/WiiNand.h"
 
 namespace Titles
 {
 constexpr u64 BOOT2 = 0x0000000100000001;
 
-constexpr u64 SYSTEM_MENU = 0x0000000100000002;
+constexpr u64 SYSTEM_MENU = WII_SYSTEM_MENU_TITLE;
 
 constexpr u64 SHOP = 0x0001000248414241;
 

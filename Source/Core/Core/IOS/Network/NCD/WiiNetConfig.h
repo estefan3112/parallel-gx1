@@ -7,12 +7,10 @@
 
 typedef struct memory_manager memory_manager_t;
 
+typedef struct nand_fs nand_fs_t;
+
 namespace IOS::HLE
 {
-namespace FS
-{
-class FileSystem;
-}
 
 namespace Net
 {
@@ -108,9 +106,9 @@ class WiiNetConfig final
 public:
   WiiNetConfig();
 
-  void ReadConfig(FS::FileSystem* fs);
-  void WriteConfig(FS::FileSystem* fs) const;
-  void ResetConfig(FS::FileSystem* fs);
+  void ReadConfig(nand_fs_t* fs);
+  void WriteConfig(nand_fs_t* fs) const;
+  void ResetConfig(nand_fs_t* fs);
 
   void WriteToMem(memory_manager_t& memory, u32 address) const;
   void ReadFromMem(const memory_manager_t& memory, u32 address);

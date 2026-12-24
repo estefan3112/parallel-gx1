@@ -24,7 +24,7 @@
 #include "Core/IOS/USB/Bluetooth/BTInfo.h"
 #include "Core/SysConf.h"
 #include "Core/System.h"
-#include "Core/WiiUtils.h"
+#include "Core/WiiNand.h"
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
 
 namespace IOS::HLE
@@ -40,7 +40,7 @@ BluetoothEmuDevice::BluetoothEmuDevice(EmulationKernel& ios, const char* device_
 {
   queued_events_init(&m_event_queue, 16);
   sysconf_t conf;
-  WiiUtils::LoadSysConf(ios.GetFS(), &conf);
+  wii_nand_load_sysconf(ios.GetFS(), &conf);
   bt_info_back_up(&conf);
 
   ConfPads bt_dinf{};
@@ -79,7 +79,7 @@ BluetoothEmuDevice::BluetoothEmuDevice(EmulationKernel& ios, const char* device_
     PanicAlert("Failed to write BT.DINF to SYSCONF");
   else
     std::memcpy(section->bytes, &bt_dinf, sizeof(ConfPads));
-  if (!WiiUtils::SaveSysConf(ios.GetFS(), &conf))
+  if (!wii_nand_save_sysconf(ios.GetFS(), &conf))
     PanicAlert("Failed to write BT.DINF to SYSCONF");
   sysconf_free(&conf);
 }

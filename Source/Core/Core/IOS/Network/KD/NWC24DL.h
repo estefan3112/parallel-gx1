@@ -8,12 +8,10 @@
 #include "Common/CommonTypes.h"
 #include "Core/IOS/Network/KD/WC24File.h"
 
+typedef struct nand_fs nand_fs_t;
+
 namespace IOS::HLE
 {
-namespace FS
-{
-class FileSystem;
-}
 namespace NWC24
 {
 // A subtask ID, or NO_SUBTASK for a task as a whole
@@ -22,7 +20,7 @@ constexpr s32 NO_SUBTASK = -1;
 class NWC24Dl final
 {
 public:
-  explicit NWC24Dl(FS::FileSystem* fs);
+  explicit NWC24Dl(nand_fs_t* fs);
 
   bool ReadDlList();
   void WriteDlList() const;
@@ -134,7 +132,7 @@ private:
   };
 #pragma pack(pop)
 
-  FS::FileSystem* m_fs;  // not owning: the kernel's FS outlives its devices
+  nand_fs_t* m_fs;  // not owning: the kernel's FS outlives its devices
   DLList m_data;
   bool m_is_disabled = false;
 };

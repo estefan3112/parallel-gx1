@@ -13,12 +13,10 @@
 #include "Core/IOS/Network/KD/Mail/WC24FriendList.h"
 #include "Core/IOS/Network/KD/NWC24Config.h"
 
+typedef struct nand_fs nand_fs_t;
+
 namespace IOS::HLE
 {
-namespace FS
-{
-class FileSystem;
-}
 namespace NWC24::Mail
 {
 
@@ -27,7 +25,7 @@ constexpr const char SEND_BOX_PATH[] = "/" WII_WC24CONF_DIR "/mbox"
 class WC24SendList final
 {
 public:
-  explicit WC24SendList(FS::FileSystem* fs);
+  explicit WC24SendList(nand_fs_t* fs);
 
   bool ReadSendList();
   bool CheckSendList() const;
@@ -98,7 +96,7 @@ private:
 #pragma pack(pop)
 
   SendList m_data;
-  FS::FileSystem* m_fs;  // not owning: the kernel's FS outlives its devices
+  nand_fs_t* m_fs;  // not owning: the kernel's FS outlives its devices
   bool m_is_disabled = false;
 };
 }  // namespace NWC24::Mail

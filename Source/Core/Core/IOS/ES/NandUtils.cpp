@@ -24,12 +24,12 @@ namespace IOS::HLE
 {
 static ES::TMDReader FindTMD(FSCore& fs, const char* tmd_path, Ticks ticks)
 {
-  const auto fd = fs.Open(PID_KERNEL, PID_KERNEL, tmd_path, FS::Mode::Read, ticks);
+  const auto fd = fs.Open(PID_KERNEL, PID_KERNEL, tmd_path, NAND_FS_READ, ticks);
   if (fd.Get() < 0)
     return {};
 
   // read straight into the reader
-  FS::FileStatus status{};
+  nand_fs_file_status_t status{};
   fs.GetFileStatus(fd.Get(), &status, ticks);
   const u32 size = status.size;
   ES::TMDReader tmd;
@@ -62,7 +62,7 @@ ES::TicketReader ESCore::FindSignedTicket(u64 title_id, int desired_version) con
     common_nand_v1_ticket_file_name(title_id, path, sizeof(path));
   else
     common_nand_ticket_file_name(title_id, path, sizeof(path));
-  auto ticket_file = m_ios.GetFS()->OpenFile(PID_KERNEL, PID_KERNEL, path, FS::Mode::Read);
+  auto ticket_file = FS::OpenFile(m_ios.GetFS(), path, NAND_FS_READ);
   if (!ticket_file)
   {
     if (desired_version != ANY_TICKET_VERSION)
@@ -71,7 +71,7 @@ ES::TicketReader ESCore::FindSignedTicket(u64 title_id, int desired_version) con
 
     // Check if we are dealing with a v1 ticket
     common_nand_v1_ticket_file_name(title_id, path, sizeof(path));
-    ticket_file = m_ios.GetFS()->OpenFile(PID_KERNEL, PID_KERNEL, path, FS::Mode::Read);
+    ticket_file = FS::OpenFile(m_ios.GetFS(), path, NAND_FS_READ);
 
     if (!ticket_file)
       return {};
@@ -98,19 +98,19 @@ static bool IsValidPartOfTitleID(const char* string)
   return string[8] == '\0';
 }
 
-static bool IsDirectory(FS::FileSystem* fs, const char* path)
+static bool IsDirectory(nand_fs_t* fs, const char* path)
 {
-  FS::Metadata metadata;
-  return fs->GetMetadata(PID_KERNEL, PID_KERNEL, path, &metadata) == FS::ResultCode::Success &&
+  nand_fs_metadata_t metadata;
+  return nand_fs_get_metadata(fs, PID_KERNEL, PID_KERNEL, path, &metadata) == NAND_FS_SUCCESS &&
          !metadata.is_file;
 }
 
-static void ForEachTitleInTitleOrImport(FS::FileSystem* fs, const std::string& titles_dir,
+static void ForEachTitleInTitleOrImport(nand_fs_t* fs, const std::string& titles_dir,
                                         ESCore::TitleVisitor visit, void* context)
 {
-  FS::DirectoryList entries;
-  if (fs->ReadDirectory(PID_KERNEL, PID_KERNEL, titles_dir.c_str(), &entries) !=
-      FS::ResultCode::Success)
+  nand_fs_list_t entries;
+  if (nand_fs_read_directory(fs, PID_KERNEL, PID_KERNEL, titles_dir.c_str(), &entries) !=
+      NAND_FS_SUCCESS)
   {
     ERROR_LOG(IOS_ES, "%s is not a directory", titles_dir.c_str());
     return;
@@ -128,9 +128,9 @@ static void ForEachTitleInTitleOrImport(FS::FileSystem* fs, const std::string& t
     char text[256];
     snprintf(text, sizeof(text), "%s/%s", titles_dir.c_str(), title_type);
     const std::string title_dir = text;
-    FS::DirectoryList title_entries;
-    if (fs->ReadDirectory(PID_KERNEL, PID_KERNEL, title_dir.c_str(), &title_entries) !=
-        FS::ResultCode::Success)
+    nand_fs_list_t title_entries;
+    if (nand_fs_read_directory(fs, PID_KERNEL, PID_KERNEL, title_dir.c_str(), &title_entries) !=
+        NAND_FS_SUCCESS)
     {
       continue;
     }
@@ -148,9 +148,9 @@ static void ForEachTitleInTitleOrImport(FS::FileSystem* fs, const std::string& t
       const u32 identifier = std::strtoul(title_identifier, nullptr, 16);
       keep_going = visit(static_cast<u64>(type) << 32 | identifier, context);
     }
-    FS::FreeDirectoryList(&title_entries);
+    nand_fs_list_free(&title_entries);
   }
-  FS::FreeDirectoryList(&entries);
+  nand_fs_list_free(&entries);
 }
 
 static bool CountTitle(u64 title_id, void* context)
@@ -187,8 +187,8 @@ u32 ESCore::GetTitleWithTicketCount() const
 void ESCore::ForEachTitleWithTicket(TitleVisitor visit, void* context) const
 {
   const auto fs = m_ios.GetFS();
-  FS::DirectoryList entries;
-  if (fs->ReadDirectory(PID_KERNEL, PID_KERNEL, "/ticket", &entries) != FS::ResultCode::Success)
+  nand_fs_list_t entries;
+  if (nand_fs_read_directory(fs, PID_KERNEL, PID_KERNEL, "/ticket", &entries) != NAND_FS_SUCCESS)
   {
     ERROR_LOG(IOS_ES, "/ticket is not a directory");
     return;
@@ -203,10 +203,11 @@ void ESCore::ForEachTitleWithTicket(TitleVisitor visit, void* context) const
     if (!IsValidPartOfTitleID(title_type))
       continue;
 
-    char sub_dir[sizeof("/ticket/") + FS::MaxFilenameLength];
+    char sub_dir[sizeof("/ticket/") + NAND_FS_MAX_FILE_NAME_LENGTH];
     std::snprintf(sub_dir, sizeof(sub_dir), "/ticket/%s", title_type);
-    FS::DirectoryList sub_entries;
-    if (fs->ReadDirectory(PID_KERNEL, PID_KERNEL, sub_dir, &sub_entries) != FS::ResultCode::Success)
+    nand_fs_list_t sub_entries;
+    if (nand_fs_read_directory(fs, PID_KERNEL, PID_KERNEL, sub_dir, &sub_entries) !=
+        NAND_FS_SUCCESS)
     {
       continue;
     }
@@ -216,7 +217,7 @@ void ESCore::ForEachTitleWithTicket(TitleVisitor visit, void* context) const
       // Tickets are named after the low 32 bits of the title ID with a .tik or .tv1 extension.
       const char* const file_name = sub_entries.names[j];
       char name_without_ext[9];
-      char path[FS::MaxPathLength + 1];
+      char path[NAND_FS_MAX_PATH_LENGTH + 1];
       const size_t prefix_length = strnlen(file_name, 8);
       std::memcpy(name_without_ext, file_name, prefix_length);
       name_without_ext[prefix_length] = '\0';
@@ -232,9 +233,9 @@ void ESCore::ForEachTitleWithTicket(TitleVisitor visit, void* context) const
       const u32 identifier = std::strtoul(name_without_ext, nullptr, 16);
       keep_going = visit(static_cast<u64>(type) << 32 | identifier, context);
     }
-    FS::FreeDirectoryList(&sub_entries);
+    nand_fs_list_free(&sub_entries);
   }
-  FS::FreeDirectoryList(&entries);
+  nand_fs_list_free(&entries);
 }
 
 u16 ESCore::GetStoredContentsCount(const ES::TMDReader& tmd,
@@ -261,7 +262,7 @@ bool ESCore::IsContentStored(const ES::TMDReader& tmd, const ES::Content& conten
     return false;
 
   // Check whether the content file exists.
-  const auto file = fs->OpenFile(PID_KERNEL, PID_KERNEL, path, FS::Mode::Read);
+  const auto file = FS::OpenFile(fs, path, NAND_FS_READ);
   if (!file)
     return false;
 
@@ -294,19 +295,19 @@ bool ESCore::IsContentStored(const ES::TMDReader& tmd, const ES::Content& conten
 
 u32 ESCore::GetSharedContentsCount() const
 {
-  FS::FileSystem* const fs = m_ios.GetFS();
-  FS::DirectoryList entries;
+  nand_fs_t* const fs = m_ios.GetFS();
+  nand_fs_list_t entries;
   u32 count = 0;
-  fs->ReadDirectory(PID_KERNEL, PID_KERNEL, "/shared1", &entries);
+  nand_fs_read_directory(fs, PID_KERNEL, PID_KERNEL, "/shared1", &entries);
   for (u32 i = 0; i < entries.count; i++)
   {
     const char* const entry = entries.names[i];
-    char path[FS::MaxPathLength + 1];
+    char path[NAND_FS_MAX_PATH_LENGTH + 1];
     std::snprintf(path, sizeof(path), "/shared1/%s", entry);
     if (!IsDirectory(fs, path) && std::strlen(entry) == 12 && !std::strcmp(entry + 8, ".app"))
       ++count;
   }
-  FS::FreeDirectoryList(&entries);
+  nand_fs_list_free(&entries);
   return count;
 }
 
@@ -321,22 +322,22 @@ void ESCore::ForEachSharedContent(HashVisitor visit, void* context) const
 }
 
 // Deletes path if it is empty, then each of its parents in turn up to the top-level directory.
-static bool DeleteDirectoriesIfEmpty(FS::FileSystem* fs, const char* path)
+static bool DeleteDirectoriesIfEmpty(nand_fs_t* fs, const char* path)
 {
   char directory_path[COMMON_NAND_PATH_SIZE];
   std::snprintf(directory_path, sizeof(directory_path), "%s", path);
   for (;;)
   {
     char* separator;
-    FS::DirectoryList directory;
-    const FS::ResultCode result =
-        fs->ReadDirectory(PID_KERNEL, PID_KERNEL, directory_path, &directory);
+    nand_fs_list_t directory;
+    const nand_fs_result_t result =
+        nand_fs_read_directory(fs, PID_KERNEL, PID_KERNEL, directory_path, &directory);
     const bool is_empty = directory.count == 0;
-    FS::FreeDirectoryList(&directory);
-    if ((result == FS::ResultCode::Success && is_empty) ||
-        (result != FS::ResultCode::Success && result != FS::ResultCode::NotFound))
+    nand_fs_list_free(&directory);
+    if ((result == NAND_FS_SUCCESS && is_empty) ||
+        (result != NAND_FS_SUCCESS && result != NAND_FS_NOT_FOUND))
     {
-      if (fs->Delete(PID_KERNEL, PID_KERNEL, directory_path) != FS::ResultCode::Success)
+      if (nand_fs_delete(fs, PID_KERNEL, PID_KERNEL, directory_path) != NAND_FS_SUCCESS)
         return false;
     }
     separator = std::strrchr(directory_path, '/');
@@ -346,9 +347,9 @@ static bool DeleteDirectoriesIfEmpty(FS::FileSystem* fs, const char* path)
   }
 }
 
-constexpr FS::Modes title_dir_modes{FS::Mode::ReadWrite, FS::Mode::ReadWrite, FS::Mode::Read};
-constexpr FS::Modes content_dir_modes{FS::Mode::ReadWrite, FS::Mode::ReadWrite, FS::Mode::None};
-constexpr FS::Modes data_dir_modes{FS::Mode::ReadWrite, FS::Mode::None, FS::Mode::None};
+constexpr nand_fs_modes_t title_dir_modes{NAND_FS_READ_WRITE, NAND_FS_READ_WRITE, NAND_FS_READ};
+constexpr nand_fs_modes_t content_dir_modes{NAND_FS_READ_WRITE, NAND_FS_READ_WRITE, NAND_FS_NONE};
+constexpr nand_fs_modes_t data_dir_modes{NAND_FS_READ_WRITE, NAND_FS_NONE, NAND_FS_NONE};
 
 bool ESCore::CreateTitleDirectories(u64 title_id, u16 group_id) const
 {
@@ -359,10 +360,10 @@ bool ESCore::CreateTitleDirectories(u64 title_id, u16 group_id) const
   common_nand_title_content_path(title_id, content_dir, sizeof(content_dir));
   std::snprintf(content_dir_slash, sizeof(content_dir_slash), "%s/", content_dir);
   const auto result1 =
-      fs->CreateFullPath(PID_KERNEL, PID_KERNEL, content_dir_slash, 0, title_dir_modes);
-  const auto result2 =
-      fs->SetMetadata(PID_KERNEL, content_dir, PID_KERNEL, PID_KERNEL, 0, content_dir_modes);
-  if (result1 != FS::ResultCode::Success || result2 != FS::ResultCode::Success)
+      nand_fs_create_full_path(fs, PID_KERNEL, PID_KERNEL, content_dir_slash, 0, title_dir_modes);
+  const auto result2 = nand_fs_set_metadata(fs, PID_KERNEL, content_dir, PID_KERNEL, PID_KERNEL, 0,
+                                            content_dir_modes);
+  if (result1 != NAND_FS_SUCCESS || result2 != NAND_FS_SUCCESS)
   {
     ERROR_LOG(IOS_ES, "Failed to create or set metadata on content dir for %016" PRIx64,
               (u64)title_id);
@@ -371,14 +372,14 @@ bool ESCore::CreateTitleDirectories(u64 title_id, u16 group_id) const
 
   char data_dir[COMMON_NAND_PATH_SIZE];
   common_nand_title_data_path(title_id, data_dir, sizeof(data_dir));
-  FS::Metadata data_dir_metadata;
-  const FS::ResultCode data_dir_result =
-      fs->GetMetadata(PID_KERNEL, PID_KERNEL, data_dir, &data_dir_metadata);
-  if (data_dir_result == FS::ResultCode::Success ?
+  nand_fs_metadata_t data_dir_metadata;
+  const nand_fs_result_t data_dir_result =
+      nand_fs_get_metadata(fs, PID_KERNEL, PID_KERNEL, data_dir, &data_dir_metadata);
+  if (data_dir_result == NAND_FS_SUCCESS ?
           data_dir_metadata.is_file :
-          data_dir_result != FS::ResultCode::NotFound ||
-              fs->CreateDirectory(PID_KERNEL, PID_KERNEL, data_dir, 0, data_dir_modes) !=
-                  FS::ResultCode::Success)
+          data_dir_result != NAND_FS_NOT_FOUND ||
+              nand_fs_create_directory(fs, PID_KERNEL, PID_KERNEL, data_dir, 0, data_dir_modes) !=
+                  NAND_FS_SUCCESS)
   {
     ERROR_LOG(IOS_ES, "Failed to create data dir for %016" PRIx64, (u64)title_id);
     return false;
@@ -386,7 +387,7 @@ bool ESCore::CreateTitleDirectories(u64 title_id, u16 group_id) const
 
   ES::UIDSys uid_sys{m_ios.GetFSCore()};
   const u32 uid = uid_sys.GetOrInsertUIDForTitle(title_id);
-  if (fs->SetMetadata(0, data_dir, uid, group_id, 0, data_dir_modes) != FS::ResultCode::Success)
+  if (nand_fs_set_metadata(fs, 0, data_dir, uid, group_id, 0, data_dir_modes) != NAND_FS_SUCCESS)
   {
     ERROR_LOG(IOS_ES, "Failed to set metadata on data dir for %016" PRIx64, (u64)title_id);
     return false;
@@ -408,9 +409,9 @@ bool ESCore::InitImport(const ES::TMDReader& tmd)
                 static_cast<u32>(title_id >> 32), static_cast<u32>(title_id));
   std::snprintf(import_content_dir_slash, sizeof(import_content_dir_slash), "%s/",
                 import_content_dir);
-  const auto result =
-      fs->CreateFullPath(PID_KERNEL, PID_KERNEL, import_content_dir_slash, 0, content_dir_modes);
-  if (result != FS::ResultCode::Success)
+  const auto result = nand_fs_create_full_path(fs, PID_KERNEL, PID_KERNEL, import_content_dir_slash,
+                                               0, content_dir_modes);
+  if (result != NAND_FS_SUCCESS)
   {
     ERROR_LOG(IOS_ES, "InitImport: Failed to create content dir for %016" PRIx64,
               (u64)tmd.GetTitleId());
@@ -420,8 +421,8 @@ bool ESCore::InitImport(const ES::TMDReader& tmd)
   // IOS moves the title content directory to /import if the TMD exists during an import.
   char tmd_path[COMMON_NAND_PATH_SIZE];
   common_nand_tmd_file_name(title_id, tmd_path, sizeof(tmd_path));
-  FS::Metadata file_info;
-  if (fs->GetMetadata(PID_KERNEL, PID_KERNEL, tmd_path, &file_info) != FS::ResultCode::Success ||
+  nand_fs_metadata_t file_info;
+  if (nand_fs_get_metadata(fs, PID_KERNEL, PID_KERNEL, tmd_path, &file_info) != NAND_FS_SUCCESS ||
       !file_info.is_file)
   {
     return true;
@@ -429,8 +430,9 @@ bool ESCore::InitImport(const ES::TMDReader& tmd)
 
   char content_dir[COMMON_NAND_PATH_SIZE];
   common_nand_title_content_path(title_id, content_dir, sizeof(content_dir));
-  const auto rename_result = fs->Rename(PID_KERNEL, PID_KERNEL, content_dir, import_content_dir);
-  if (rename_result != FS::ResultCode::Success)
+  const auto rename_result =
+      nand_fs_rename(fs, PID_KERNEL, PID_KERNEL, content_dir, import_content_dir);
+  if (rename_result != NAND_FS_SUCCESS)
   {
     ERROR_LOG(IOS_ES, "InitImport: Failed to move content dir for %016" PRIx64,
               (u64)tmd.GetTitleId());
@@ -467,9 +469,9 @@ bool ESCore::FinishImport(const ES::TMDReader& tmd)
                 static_cast<u32>(title_id >> 32), static_cast<u32>(title_id));
 
   // Remove everything not listed in the TMD.
-  FS::DirectoryList entries;
-  if (fs->ReadDirectory(PID_KERNEL, PID_KERNEL, import_content_dir, &entries) !=
-      FS::ResultCode::Success)
+  nand_fs_list_t entries;
+  if (nand_fs_read_directory(fs, PID_KERNEL, PID_KERNEL, import_content_dir, &entries) !=
+      NAND_FS_SUCCESS)
   {
     return false;
   }
@@ -480,16 +482,16 @@ bool ESCore::FinishImport(const ES::TMDReader& tmd)
     std::snprintf(absolute_path, sizeof(absolute_path), "%s/%s", import_content_dir, name);
     // There should not be any directory in there. Remove it.
     if (IsDirectory(fs, absolute_path))
-      fs->Delete(PID_KERNEL, PID_KERNEL, absolute_path);
+      nand_fs_delete(fs, PID_KERNEL, PID_KERNEL, absolute_path);
     else if (!IsExpectedImportEntry(name, tmd))
-      fs->Delete(PID_KERNEL, PID_KERNEL, absolute_path);
+      nand_fs_delete(fs, PID_KERNEL, PID_KERNEL, absolute_path);
   }
-  FS::FreeDirectoryList(&entries);
+  nand_fs_list_free(&entries);
 
   char content_dir[COMMON_NAND_PATH_SIZE];
   common_nand_title_content_path(title_id, content_dir, sizeof(content_dir));
-  if (fs->Rename(PID_KERNEL, PID_KERNEL, import_content_dir, content_dir) !=
-      FS::ResultCode::Success)
+  if (nand_fs_rename(fs, PID_KERNEL, PID_KERNEL, import_content_dir, content_dir) !=
+      NAND_FS_SUCCESS)
   {
     ERROR_LOG(IOS_ES, "FinishImport: Failed to rename import directory to %s", content_dir);
     return false;
@@ -502,7 +504,8 @@ bool ESCore::WriteImportTMD(const ES::TMDReader& tmd)
   const auto fs = m_ios.GetFS();
   const char* const tmd_path = "/tmp/title.tmd";
   {
-    const auto file = fs->CreateAndOpenFile(PID_KERNEL, PID_KERNEL, tmd_path, content_dir_modes);
+    const auto file =
+        FS::CreateAndOpenFile(fs, PID_KERNEL, PID_KERNEL, tmd_path, content_dir_modes);
     size_t tmd_size;
     const u8* const tmd_bytes = tmd.GetBytes(&tmd_size);
     if (!file || !file.Write(tmd_bytes, tmd_size))
@@ -513,7 +516,7 @@ bool ESCore::WriteImportTMD(const ES::TMDReader& tmd)
   char dest[COMMON_NAND_PATH_SIZE];
   std::snprintf(dest, sizeof(dest), "/import/%08x/%08x/content/title.tmd",
                 static_cast<u32>(title_id >> 32), static_cast<u32>(title_id));
-  return fs->Rename(PID_KERNEL, PID_KERNEL, tmd_path, dest) == FS::ResultCode::Success;
+  return nand_fs_rename(fs, PID_KERNEL, PID_KERNEL, tmd_path, dest) == NAND_FS_SUCCESS;
 }
 
 void ESCore::FinishStaleImport(u64 title_id)
@@ -527,7 +530,7 @@ void ESCore::FinishStaleImport(u64 title_id)
     common_nand_import_title_path(title_id, path, sizeof(path));
     std::snprintf(import_content_dir, sizeof(import_content_dir), "/import/%08x/%08x/content",
                   static_cast<u32>(title_id >> 32), static_cast<u32>(title_id));
-    fs->Delete(PID_KERNEL, PID_KERNEL, import_content_dir);
+    nand_fs_delete(fs, PID_KERNEL, PID_KERNEL, import_content_dir);
     DeleteDirectoriesIfEmpty(fs, path);
     common_nand_title_path(title_id, path, sizeof(path));
     DeleteDirectoriesIfEmpty(fs, path);
@@ -575,14 +578,14 @@ s32 ESDevice::WriteSystemFile(const char* path, const u8* data, u32 size, Ticks 
   std::snprintf(tmp_path, sizeof(tmp_path), "/tmp/%s", last_separator ? last_separator + 1 : path);
 
   auto result = fs.CreateFile(PID_KERNEL, PID_KERNEL, tmp_path, {},
-                              {FS::Mode::ReadWrite, FS::Mode::ReadWrite, FS::Mode::None}, ticks);
-  if (result != FS::ResultCode::Success)
+                              {NAND_FS_READ_WRITE, NAND_FS_READ_WRITE, NAND_FS_NONE}, ticks);
+  if (result != NAND_FS_SUCCESS)
   {
     ERROR_LOG(IOS_ES, "Failed to create temporary file %s: %d", tmp_path, static_cast<int>(result));
     return FS::ConvertResult(result);
   }
 
-  auto fd = fs.Open(PID_KERNEL, PID_KERNEL, tmp_path, FS::Mode::ReadWrite, ticks);
+  auto fd = fs.Open(PID_KERNEL, PID_KERNEL, tmp_path, NAND_FS_READ_WRITE, ticks);
   if (fd.Get() < 0)
   {
     ERROR_LOG(IOS_ES, "Failed to open temporary file %s: %" PRId64, tmp_path, (s64)fd.Get());
@@ -602,7 +605,7 @@ s32 ESDevice::WriteSystemFile(const char* path, const u8* data, u32 size, Ticks 
   }
 
   result = fs.RenameFile(PID_KERNEL, PID_KERNEL, tmp_path, path, ticks);
-  if (result != FS::ResultCode::Success)
+  if (result != NAND_FS_SUCCESS)
   {
     ERROR_LOG(IOS_ES, "Failed to move launch file to final destination (%s): %d", path,
               static_cast<int>(result));

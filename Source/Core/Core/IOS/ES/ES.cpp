@@ -28,6 +28,7 @@
 #include "Core/IOS/Uids.h"
 #include "Core/IOS/VersionInfo.h"
 #include "Core/System.h"
+#include "Core/WiiNand.h"
 #include "DiscIO/Enums.h"
 
 #include "DolphinLibretro/Common/Globals.h"
@@ -36,28 +37,6 @@ namespace IOS::HLE
 {
 namespace
 {
-struct DirectoryToCreate
-{
-  const char* path;
-  FS::FileAttribute attribute;
-  FS::Modes modes;
-  FS::Uid uid = PID_KERNEL;
-  FS::Gid gid = PID_KERNEL;
-};
-
-constexpr FS::Modes public_modes{FS::Mode::ReadWrite, FS::Mode::ReadWrite, FS::Mode::ReadWrite};
-constexpr DirectoryToCreate s_directories_to_create[9] = {
-    {"/sys", 0, {FS::Mode::ReadWrite, FS::Mode::ReadWrite, FS::Mode::None}},
-    {"/ticket", 0, {FS::Mode::ReadWrite, FS::Mode::ReadWrite, FS::Mode::None}},
-    {"/title", 0, {FS::Mode::ReadWrite, FS::Mode::ReadWrite, FS::Mode::Read}},
-    {"/shared1", 0, {FS::Mode::ReadWrite, FS::Mode::ReadWrite, FS::Mode::None}},
-    {"/shared2", 0, public_modes},
-    {"/tmp", 0, public_modes},
-    {"/import", 0, {FS::Mode::ReadWrite, FS::Mode::ReadWrite, FS::Mode::None}},
-    {"/meta", 0, public_modes, SYSMENU_UID, SYSMENU_GID},
-    {"/wfs", 0, {FS::Mode::ReadWrite, FS::Mode::None, FS::Mode::None}, PID_UNKNOWN, PID_UNKNOWN},
-};
-
 constexpr const char LAUNCH_FILE_PATH[] = "/sys/launch.sys";
 constexpr const char SPACE_FILE_PATH[] = "/sys/space.sys";
 constexpr size_t SPACE_FILE_SIZE = sizeof(u64) + sizeof(ES::TicketView) + ES::MAX_TMD_SIZE;
@@ -86,23 +65,7 @@ constexpr u64 GetESBootTicks(u32 ios_version)
 
 ESCore::ESCore(Kernel& ios) : m_ios(ios)
 {
-  for (const auto& directory : s_directories_to_create)
-  {
-    // Note: ES sets its own UID and GID to 0/0 at boot, so all filesystem accesses in ES are done
-    // as UID 0 even though its PID is 1.
-    const auto result = m_ios.GetFS()->CreateDirectory(PID_KERNEL, PID_KERNEL, directory.path,
-                                                       directory.attribute, directory.modes);
-    if (result != FS::ResultCode::Success && result != FS::ResultCode::AlreadyExists)
-    {
-      ERROR_LOG(IOS_ES, "Failed to create %s: error %d", directory.path,
-                std::to_underlying(FS::ConvertResult(result)));
-    }
-
-    // Now update the UID/GID and other attributes.
-    m_ios.GetFS()->SetMetadata(0, directory.path, directory.uid, directory.gid, directory.attribute,
-                               directory.modes);
-  }
-
+  wii_nand_create_directories(m_ios.GetFS());
   FinishAllStaleImports();
 }
 
@@ -157,8 +120,8 @@ void ESDevice::FinishInit()
   bool has_pending_launch = false;
 
   {
-    const auto launch_file = GetEmulationKernel().GetFS()->OpenFile(
-        PID_KERNEL, PID_KERNEL, LAUNCH_FILE_PATH, FS::Mode::Read);
+    const auto launch_file =
+        FS::OpenFile(GetEmulationKernel().GetFS(), LAUNCH_FILE_PATH, NAND_FS_READ);
     if (launch_file)
       has_pending_launch = launch_file.Read(&pending_launch_title_id, 1);
   }
@@ -463,7 +426,7 @@ bool ESDevice::LaunchPPCTitle(u64 title_id)
   auto& kernel = GetEmulationKernel();
   auto& fs_core = kernel.GetFSCore();
   if (const auto launch_file_fd =
-          fs_core.Open(PID_KERNEL, PID_KERNEL, LAUNCH_FILE_PATH, FS::Mode::Read, &ticks);
+          fs_core.Open(PID_KERNEL, PID_KERNEL, LAUNCH_FILE_PATH, NAND_FS_READ, &ticks);
       launch_file_fd.Get() < 0)
   {
     if (WriteLaunchFile(tmd, &ticks) != IPC_SUCCESS)
@@ -848,14 +811,14 @@ IPCReply ESDevice::DIVerify(const IOCtlVRequest& request)
   return IPCReply(ES_EINVAL);
 }
 
-static ReturnCode WriteTmdForDiVerify(FS::FileSystem* fs, const ES::TMDReader& tmd)
+static ReturnCode WriteTmdForDiVerify(nand_fs_t* fs, const ES::TMDReader& tmd)
 {
   const std::string temp_path = "/tmp/title.tmd";
-  fs->Delete(PID_KERNEL, PID_KERNEL, temp_path.c_str());
-  constexpr FS::Modes internal_modes{FS::Mode::ReadWrite, FS::Mode::ReadWrite, FS::Mode::None};
+  nand_fs_delete(fs, PID_KERNEL, PID_KERNEL, temp_path.c_str());
+  constexpr nand_fs_modes_t internal_modes{NAND_FS_READ_WRITE, NAND_FS_READ_WRITE, NAND_FS_NONE};
   {
     const auto file =
-        fs->CreateAndOpenFile(PID_KERNEL, PID_KERNEL, temp_path.c_str(), internal_modes);
+        FS::CreateAndOpenFile(fs, PID_KERNEL, PID_KERNEL, temp_path.c_str(), internal_modes);
     if (!file)
       return FS::ConvertResult(file.GetError());
     size_t tmd_size;
@@ -868,13 +831,14 @@ static ReturnCode WriteTmdForDiVerify(FS::FileSystem* fs, const ES::TMDReader& t
   char tmd_path[COMMON_NAND_PATH_SIZE];
   common_nand_title_content_path(tmd.GetTitleId(), tmd_dir, sizeof(tmd_dir));
   common_nand_tmd_file_name(tmd.GetTitleId(), tmd_path, sizeof(tmd_path));
-  constexpr FS::Modes parent_modes{FS::Mode::ReadWrite, FS::Mode::ReadWrite, FS::Mode::Read};
-  const auto result = fs->CreateFullPath(PID_KERNEL, PID_KERNEL, tmd_path, 0, parent_modes);
-  if (result != FS::ResultCode::Success)
+  constexpr nand_fs_modes_t parent_modes{NAND_FS_READ_WRITE, NAND_FS_READ_WRITE, NAND_FS_READ};
+  const auto result =
+      nand_fs_create_full_path(fs, PID_KERNEL, PID_KERNEL, tmd_path, 0, parent_modes);
+  if (result != NAND_FS_SUCCESS)
     return FS::ConvertResult(result);
 
-  fs->SetMetadata(PID_KERNEL, tmd_dir, PID_KERNEL, PID_KERNEL, 0, internal_modes);
-  return FS::ConvertResult(fs->Rename(PID_KERNEL, PID_KERNEL, temp_path.c_str(), tmd_path));
+  nand_fs_set_metadata(fs, PID_KERNEL, tmd_dir, PID_KERNEL, PID_KERNEL, 0, internal_modes);
+  return FS::ConvertResult(nand_fs_rename(fs, PID_KERNEL, PID_KERNEL, temp_path.c_str(), tmd_path));
 }
 
 ReturnCode ESDevice::DIVerify(const ES::TMDReader& tmd, const ES::TicketReader& ticket)
@@ -914,10 +878,10 @@ ReturnCode ESDevice::DIVerify(const ES::TMDReader& tmd, const ES::TicketReader& 
   char data_dir[COMMON_NAND_PATH_SIZE];
   common_nand_title_data_path(tmd.GetTitleId(), data_dir, sizeof(data_dir));
   // Might already exist, so we only need to check whether the second operation succeeded.
-  constexpr FS::Modes data_dir_modes{FS::Mode::ReadWrite, FS::Mode::None, FS::Mode::None};
-  fs->CreateDirectory(PID_KERNEL, PID_KERNEL, data_dir, 0, data_dir_modes);
-  return FS::ConvertResult(fs->SetMetadata(0, data_dir, kernel.GetUidForPPC(),
-                                           kernel.GetGidForPPC(), 0, data_dir_modes));
+  constexpr nand_fs_modes_t data_dir_modes{NAND_FS_READ_WRITE, NAND_FS_NONE, NAND_FS_NONE};
+  nand_fs_create_directory(fs, PID_KERNEL, PID_KERNEL, data_dir, 0, data_dir_modes);
+  return FS::ConvertResult(nand_fs_set_metadata(fs, 0, data_dir, kernel.GetUidForPPC(),
+                                                kernel.GetGidForPPC(), 0, data_dir_modes));
 }
 
 ReturnCode ESCore::CheckStreamKeyPermissions(const u32 uid, const u8* ticket_view,
@@ -1103,8 +1067,7 @@ ReturnCode ESCore::ReadCertStore(u8** bytes, size_t* size) const
 {
   *bytes = nullptr;
   *size = 0;
-  const auto store_file =
-      m_ios.GetFS()->OpenFile(PID_KERNEL, PID_KERNEL, CERT_STORE_PATH.c_str(), FS::Mode::Read);
+  const auto store_file = FS::OpenFile(m_ios.GetFS(), CERT_STORE_PATH.c_str(), NAND_FS_READ);
   if (!store_file)
     return FS::ConvertResult(store_file.GetError());
 
@@ -1142,9 +1105,9 @@ ReturnCode ESCore::WriteNewCertToStore(const ES::CertReader& cert)
   // Otherwise, write the new cert at the end of the store.
   size_t cert_size = 0;
   const auto store_file =
-      m_ios.GetFS()->CreateAndOpenFile(PID_KERNEL, PID_KERNEL, CERT_STORE_PATH.c_str(),
-                                       {FS::Mode::ReadWrite, FS::Mode::ReadWrite, FS::Mode::Read});
-  if (!store_file || !store_file.Seek(0, FS::SeekMode::End) ||
+      FS::CreateAndOpenFile(m_ios.GetFS(), PID_KERNEL, PID_KERNEL, CERT_STORE_PATH.c_str(),
+                            {NAND_FS_READ_WRITE, NAND_FS_READ_WRITE, NAND_FS_READ});
+  if (!store_file || !store_file.Seek(0, NAND_FS_SEEK_END) ||
       !store_file.Write(cert.GetBytes(&cert_size), cert_size))
   {
     return ES_EIO;

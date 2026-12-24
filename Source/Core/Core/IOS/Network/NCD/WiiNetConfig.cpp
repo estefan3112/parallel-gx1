@@ -18,28 +18,29 @@ static const std::string CONFIG_PATH = "/shared2/sys/net/02/config.dat";
 
 WiiNetConfig::WiiNetConfig() = default;
 
-void WiiNetConfig::ReadConfig(FS::FileSystem* fs)
+void WiiNetConfig::ReadConfig(nand_fs_t* fs)
 {
   {
-    const auto file = fs->OpenFile(PID_NCD, PID_NCD, CONFIG_PATH.c_str(), FS::Mode::Read);
+    const auto file = FS::OpenFile(fs, CONFIG_PATH.c_str(), NAND_FS_READ);
     if (file && file.Read(&m_data, 1))
       return;
   }
   ResetConfig(fs);
 }
 
-void WiiNetConfig::WriteConfig(FS::FileSystem* fs) const
+void WiiNetConfig::WriteConfig(nand_fs_t* fs) const
 {
-  constexpr FS::Modes public_modes{FS::Mode::ReadWrite, FS::Mode::ReadWrite, FS::Mode::ReadWrite};
-  fs->CreateFullPath(PID_NCD, PID_NCD, CONFIG_PATH.c_str(), 0, public_modes);
-  const auto file = fs->CreateAndOpenFile(PID_NCD, PID_NCD, CONFIG_PATH.c_str(), public_modes);
+  constexpr nand_fs_modes_t public_modes{NAND_FS_READ_WRITE, NAND_FS_READ_WRITE,
+                                         NAND_FS_READ_WRITE};
+  nand_fs_create_full_path(fs, PID_NCD, PID_NCD, CONFIG_PATH.c_str(), 0, public_modes);
+  const auto file = FS::CreateAndOpenFile(fs, PID_NCD, PID_NCD, CONFIG_PATH.c_str(), public_modes);
   if (!file || !file.Write(&m_data, 1))
     ERROR_LOG(IOS_NET, "Failed to write config");
 }
 
-void WiiNetConfig::ResetConfig(FS::FileSystem* fs)
+void WiiNetConfig::ResetConfig(nand_fs_t* fs)
 {
-  fs->Delete(PID_NCD, PID_NCD, CONFIG_PATH.c_str());
+  nand_fs_delete(fs, PID_NCD, PID_NCD, CONFIG_PATH.c_str());
 
   memset(&m_data, 0, sizeof(m_data));
   m_data.connType = ConfigData::IF_WIRED;

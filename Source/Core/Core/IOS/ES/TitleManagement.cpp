@@ -28,7 +28,7 @@
 
 namespace IOS::HLE
 {
-static ReturnCode WriteTicket(FS::FileSystem* fs, const ES::TicketReader& ticket)
+static ReturnCode WriteTicket(nand_fs_t* fs, const ES::TicketReader& ticket)
 {
   const u64 title_id = ticket.GetTitleId();
   char path[COMMON_NAND_PATH_SIZE];
@@ -37,9 +37,9 @@ static ReturnCode WriteTicket(FS::FileSystem* fs, const ES::TicketReader& ticket
   else
     common_nand_ticket_file_name(title_id, path, sizeof(path));
 
-  constexpr FS::Modes ticket_modes{FS::Mode::ReadWrite, FS::Mode::ReadWrite, FS::Mode::None};
-  fs->CreateFullPath(PID_KERNEL, PID_KERNEL, path, 0, ticket_modes);
-  const auto file = fs->CreateAndOpenFile(PID_KERNEL, PID_KERNEL, path, ticket_modes);
+  constexpr nand_fs_modes_t ticket_modes{NAND_FS_READ_WRITE, NAND_FS_READ_WRITE, NAND_FS_NONE};
+  nand_fs_create_full_path(fs, PID_KERNEL, PID_KERNEL, path, 0, ticket_modes);
+  const auto file = FS::CreateAndOpenFile(fs, PID_KERNEL, PID_KERNEL, path, ticket_modes);
   if (!file)
     return FS::ConvertResult(file.GetError());
 
@@ -532,8 +532,8 @@ ReturnCode ESCore::ImportContentEnd(Context& context, u32 content_fd)
                 last_separator ? last_separator + 1 : content_path);
 
   {
-    constexpr FS::Modes content_modes{FS::Mode::ReadWrite, FS::Mode::ReadWrite, FS::Mode::None};
-    const auto file = fs->CreateAndOpenFile(PID_KERNEL, PID_KERNEL, temp_path, content_modes);
+    constexpr nand_fs_modes_t content_modes{NAND_FS_READ_WRITE, NAND_FS_READ_WRITE, NAND_FS_NONE};
+    const auto file = FS::CreateAndOpenFile(fs, PID_KERNEL, PID_KERNEL, temp_path, content_modes);
     if (!file || !file.Write(decrypted_data, content_info.size))
     {
       ERROR_LOG(IOS_ES, "ImportContentEnd: Failed to write to %s", temp_path);
@@ -541,10 +541,11 @@ ReturnCode ESCore::ImportContentEnd(Context& context, u32 content_fd)
     }
   }
 
-  const FS::ResultCode rename_result = fs->Rename(PID_KERNEL, PID_KERNEL, temp_path, content_path);
-  if (rename_result != FS::ResultCode::Success)
+  const nand_fs_result_t rename_result =
+      nand_fs_rename(fs, PID_KERNEL, PID_KERNEL, temp_path, content_path);
+  if (rename_result != NAND_FS_SUCCESS)
   {
-    fs->Delete(PID_KERNEL, PID_KERNEL, temp_path);
+    nand_fs_delete(fs, PID_KERNEL, PID_KERNEL, temp_path);
     ERROR_LOG(IOS_ES, "ImportContentEnd: Failed to move content to %s", content_path);
     return FS::ConvertResult(rename_result);
   }
@@ -589,9 +590,9 @@ static bool HasAllRequiredContents(Kernel& ios, const ES::TMDReader& tmd)
     // is still in /import, not /title.
     char path[COMMON_NAND_PATH_SIZE];
     GetImportContentPath(title_id, content.id, path, sizeof(path));
-    FS::Metadata metadata;
-    if (ios.GetFS()->GetMetadata(PID_KERNEL, PID_KERNEL, path, &metadata) !=
-        FS::ResultCode::Success)
+    nand_fs_metadata_t metadata;
+    if (nand_fs_get_metadata(ios.GetFS(), PID_KERNEL, PID_KERNEL, path, &metadata) !=
+        NAND_FS_SUCCESS)
       return false;
   }
   return true;
@@ -680,7 +681,7 @@ ReturnCode ESCore::DeleteTitle(u64 title_id)
 
   char title_dir[COMMON_NAND_PATH_SIZE];
   common_nand_title_path(title_id, title_dir, sizeof(title_dir));
-  return FS::ConvertResult(m_ios.GetFS()->Delete(PID_KERNEL, PID_KERNEL, title_dir));
+  return FS::ConvertResult(nand_fs_delete(m_ios.GetFS(), PID_KERNEL, PID_KERNEL, title_dir));
 }
 
 IPCReply ESDevice::DeleteTitle(const IOCtlVRequest& request)
@@ -728,28 +729,28 @@ ReturnCode ESCore::DeleteTicket(const u8* ticket_view)
   {
     ASSERT(ticket.IsValid());
     ASSERT(ticket.IsV1Ticket() == was_v1_ticket);
-    const auto file = fs->OpenFile(PID_KERNEL, PID_KERNEL, ticket_path, FS::Mode::ReadWrite);
+    const auto file = FS::OpenFile(fs, ticket_path, NAND_FS_READ_WRITE);
     if (!file || !file.Write(new_ticket, new_ticket_size))
       return ES_EIO;
   }
   else
   {
     // Delete the ticket file if it is now empty.
-    fs->Delete(PID_KERNEL, PID_KERNEL, ticket_path);
+    nand_fs_delete(fs, PID_KERNEL, PID_KERNEL, ticket_path);
   }
 
   // Delete the ticket directory if it is now empty.
   char text[64];
   snprintf(text, sizeof(text), "/ticket/%08x", static_cast<u32>(title_id >> 32));
   const std::string ticket_parent_dir = text;
-  FS::DirectoryList ticket_parent_dir_entries;
-  if (fs->ReadDirectory(PID_KERNEL, PID_KERNEL, ticket_parent_dir.c_str(),
-                        &ticket_parent_dir_entries) == FS::ResultCode::Success &&
+  nand_fs_list_t ticket_parent_dir_entries;
+  if (nand_fs_read_directory(fs, PID_KERNEL, PID_KERNEL, ticket_parent_dir.c_str(),
+                             &ticket_parent_dir_entries) == NAND_FS_SUCCESS &&
       ticket_parent_dir_entries.count == 0)
   {
-    fs->Delete(PID_KERNEL, PID_KERNEL, ticket_parent_dir.c_str());
+    nand_fs_delete(fs, PID_KERNEL, PID_KERNEL, ticket_parent_dir.c_str());
   }
-  FS::FreeDirectoryList(&ticket_parent_dir_entries);
+  nand_fs_list_free(&ticket_parent_dir_entries);
 
   return IPC_SUCCESS;
 }
@@ -775,10 +776,10 @@ ReturnCode ESCore::DeleteTitleContent(u64 title_id) const
 
   char content_dir[COMMON_NAND_PATH_SIZE];
   common_nand_title_content_path(title_id, content_dir, sizeof(content_dir));
-  FS::DirectoryList files;
-  const FS::ResultCode result =
-      m_ios.GetFS()->ReadDirectory(PID_KERNEL, PID_KERNEL, content_dir, &files);
-  if (result != FS::ResultCode::Success)
+  nand_fs_list_t files;
+  const nand_fs_result_t result =
+      nand_fs_read_directory(m_ios.GetFS(), PID_KERNEL, PID_KERNEL, content_dir, &files);
+  if (result != NAND_FS_SUCCESS)
     return FS::ConvertResult(result);
 
   for (u32 i = 0; i < files.count; i++)
@@ -788,10 +789,10 @@ ReturnCode ESCore::DeleteTitleContent(u64 title_id) const
     {
       char path[COMMON_NAND_PATH_SIZE];
       common_nand_title_content_file_path(title_id, file_name, path, sizeof(path));
-      m_ios.GetFS()->Delete(PID_KERNEL, PID_KERNEL, path);
+      nand_fs_delete(m_ios.GetFS(), PID_KERNEL, PID_KERNEL, path);
     }
   }
-  FS::FreeDirectoryList(&files);
+  nand_fs_list_free(&files);
 
   return IPC_SUCCESS;
 }
@@ -823,7 +824,7 @@ ReturnCode ESCore::DeleteContent(u64 title_id, u32 content_id) const
   char path[COMMON_NAND_PATH_SIZE];
   std::snprintf(content_name, sizeof(content_name), "%08x.app", content_id);
   common_nand_title_content_file_path(title_id, content_name, path, sizeof(path));
-  return FS::ConvertResult(m_ios.GetFS()->Delete(PID_KERNEL, PID_KERNEL, path));
+  return FS::ConvertResult(nand_fs_delete(m_ios.GetFS(), PID_KERNEL, PID_KERNEL, path));
 }
 
 IPCReply ESDevice::DeleteContent(const IOCtlVRequest& request)
@@ -1062,8 +1063,8 @@ ReturnCode ESCore::DeleteSharedContent(const u8* sha1) const
     return ES_EINVAL;
 
   // Delete the shared content and update the content map.
-  const auto delete_result = m_ios.GetFS()->Delete(PID_KERNEL, PID_KERNEL, content_path);
-  if (delete_result != FS::ResultCode::Success)
+  const auto delete_result = nand_fs_delete(m_ios.GetFS(), PID_KERNEL, PID_KERNEL, content_path);
+  if (delete_result != NAND_FS_SUCCESS)
     return FS::ConvertResult(delete_result);
 
   if (!map.DeleteSharedContent(sha1))

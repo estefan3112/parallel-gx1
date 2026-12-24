@@ -1078,7 +1078,7 @@ IPCReply NetKDRequestDevice::HandleRequestRegisterUserId(const IOS::HLE::IOCtlRe
   char settings_file_path[COMMON_NAND_PATH_SIZE];
   common_nand_title_data_file_path(Titles::SYSTEM_MENU, WII_SETTING, settings_file_path,
                                sizeof(settings_file_path));
-  const auto file = m_ios.GetFS()->OpenFile(PID_KD, PID_KD, settings_file_path, FS::Mode::Read);
+  const auto file = FS::OpenFile(m_ios.GetFS(), settings_file_path, NAND_FS_READ);
   if (!file)
   {
     WriteReturnValue(memory, NWC24::WC24_ERR_FILE_OPEN, request.buffer_out);
@@ -1252,7 +1252,7 @@ IPCReply NetKDRequestDevice::IOCtl(const IOCtlRequest& request)
       char model[SETTINGS_VALUE_SIZE] = "";
 
       const auto fs = m_ios.GetFS();
-      if (const auto file = fs->OpenFile(PID_KD, PID_KD, settings_file_path, FS::Mode::Read))
+      if (const auto file = FS::OpenFile(fs, settings_file_path, NAND_FS_READ))
       {
         settings_buffer_t data;
         if (file.Read(data, sizeof(data)))

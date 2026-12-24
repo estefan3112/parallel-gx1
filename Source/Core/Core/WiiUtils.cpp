@@ -38,31 +38,6 @@
 
 namespace WiiUtils
 {
-static bool CreateShopLogs(IOS::HLE::FS::FileSystem* fs)
-{
-  static const char* const paths[] = {"/shared2/ec/shopsetu.log", "/shared2/succession/shop.log"};
-  static const u8 dummy_data[32] = {};
-  constexpr IOS::HLE::FS::Mode rw_mode = IOS::HLE::FS::Mode::ReadWrite;
-  size_t i;
-  for (i = 0; i < sizeof(paths) / sizeof(paths[0]); i++)
-  {
-    if (fs->CreateFullPath(IOS::SYSMENU_UID, IOS::SYSMENU_GID, paths[i], 0,
-                           {rw_mode, rw_mode, rw_mode}) != IOS::HLE::FS::ResultCode::Success)
-    {
-      return false;
-    }
-
-    if (fs->OpenFile(IOS::SYSMENU_UID, IOS::SYSMENU_GID, paths[i], rw_mode))
-      continue;
-
-    const auto new_handle = fs->CreateAndOpenFile(IOS::SYSMENU_UID, IOS::SYSMENU_GID, paths[i],
-                                                  {rw_mode, rw_mode, rw_mode});
-    if (!new_handle || !new_handle.Write(dummy_data, sizeof(dummy_data)))
-      return false;
-  }
-  return true;
-}
-
 static bool ImportWAD(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& wad,
                       IOS::HLE::ESCore::VerifySignature verify_signature)
 {
@@ -74,7 +49,6 @@ static bool ImportWAD(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& wad,
 
   const IOS::ES::TMDReader& tmd = wad.GetTMD();
   auto& es = ios.GetESCore();
-  const auto fs = ios.GetFS();
 
   IOS::HLE::ESCore::Context context;
   IOS::HLE::ReturnCode ret;
@@ -142,7 +116,7 @@ static bool ImportWAD(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& wad,
   // Under normal conditions, these two log files are created by the Wii Shop channel at some point
   // during the process of downloading a game, and some games (eg. Mega Man 9) refuse to load DLC if
   // they are not present. So ensure they exist and create them if they don't.
-  if (!CreateShopLogs(fs))
+  if (!wii_nand_create_shop_logs(ios.GetFS()))
   {
     PanicAlert("WAD installation failed: Could not create Wii Shop log files.");
     return false;
@@ -208,60 +182,12 @@ bool InstallWAD(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& wad, InstallType
     return false;
 
   sysconf_t conf;
-  LoadSysConf(ios.GetFS(), &conf);
+  wii_nand_load_sysconf(ios.GetFS(), &conf);
   sysconf_entry_t* const tid_entry = sysconf_find_or_add(&conf, "IPL.TID", SYSCONF_ENTRY_LONG_LONG);
   const bool installed = tid_entry && InstallWADWith(ios, wad, install_type, tid_entry);
-  SaveSysConf(ios.GetFS(), &conf);
+  wii_nand_save_sysconf(ios.GetFS(), &conf);
   sysconf_free(&conf);
   return installed;
-}
-
-static constexpr char SYSCONF_PATH[] = "/shared2/sys/SYSCONF";
-
-bool LoadSysConf(IOS::HLE::FS::FileSystem* fs, sysconf_t* conf)
-{
-  sysconf_init(conf);
-  const auto file = fs->OpenFile(IOS::HLE::FS::Uid{0}, IOS::HLE::FS::Gid{0}, SYSCONF_PATH,
-                                 IOS::HLE::FS::Mode::Read);
-  if (file && file.GetSize() == SYSCONF_SIZE)
-  {
-    u8* const image = static_cast<u8*>(std::malloc(SYSCONF_SIZE));
-    if (image && file.Read(image, SYSCONF_SIZE))
-    {
-      if (sysconf_parse(conf, image))
-        return true;
-    }
-    else
-    {
-      std::free(image);
-    }
-  }
-  WARN_LOG(CORE, "No valid SYSCONF detected. Creating a new one.");
-  sysconf_add_defaults(conf);
-  return false;
-}
-
-bool SaveSysConf(IOS::HLE::FS::FileSystem* fs, const sysconf_t* conf)
-{
-  static constexpr char temp_file[] = "/tmp/SYSCONF";
-  constexpr auto rw_mode = IOS::HLE::FS::Mode::ReadWrite;
-  u8* const image = static_cast<u8*>(std::malloc(SYSCONF_SIZE));
-  bool written;
-  if (!image)
-    return false;
-  sysconf_write(conf, image);
-  {
-    auto file = fs->CreateAndOpenFile(IOS::SYSMENU_UID, IOS::SYSMENU_GID, temp_file,
-                                      {rw_mode, rw_mode, rw_mode});
-    written = file && file.Write(image, SYSCONF_SIZE);
-  }
-  std::free(image);
-  if (!written)
-    return false;
-  fs->CreateDirectory(IOS::SYSMENU_UID, IOS::SYSMENU_GID, "/shared2/sys", 0,
-                      {rw_mode, rw_mode, rw_mode});
-  return fs->Rename(IOS::SYSMENU_UID, IOS::SYSMENU_GID, temp_file, SYSCONF_PATH) ==
-         IOS::HLE::FS::ResultCode::Success;
 }
 
 static IOS::HLE::Device* GetBluetoothDevice()
@@ -284,23 +210,3 @@ IOS::HLE::BluetoothRealDevice* GetBluetoothRealDevice()
   return static_cast<IOS::HLE::BluetoothRealDevice*>(GetBluetoothDevice());
 }
 }  // namespace WiiUtils
-
-wii_nand_t* wii_nand_open(void)
-{
-  return reinterpret_cast<wii_nand_t*>(new IOS::HLE::Kernel);
-}
-
-void wii_nand_close(wii_nand_t* nand)
-{
-  delete reinterpret_cast<IOS::HLE::Kernel*>(nand);
-}
-
-bool wii_nand_load_sysconf(wii_nand_t* nand, sysconf_t* conf)
-{
-  return WiiUtils::LoadSysConf(reinterpret_cast<IOS::HLE::Kernel*>(nand)->GetFS(), conf);
-}
-
-bool wii_nand_save_sysconf(wii_nand_t* nand, const sysconf_t* conf)
-{
-  return WiiUtils::SaveSysConf(reinterpret_cast<IOS::HLE::Kernel*>(nand)->GetFS(), conf);
-}

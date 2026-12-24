@@ -4,6 +4,7 @@
 #pragma once
 
 #include "Common/CommonTypes.h"
+#include "Core/WiiNand.h"
 
 namespace IOS
 {
@@ -34,7 +35,7 @@ enum IOSUid : u32
 
 constexpr u32 FIRST_PPC_UID = 0x1000;
 
-constexpr u32 SYSMENU_UID = FIRST_PPC_UID;
-constexpr u16 SYSMENU_GID = 1;
+constexpr u32 SYSMENU_UID = WII_SYSTEM_MENU_UID;
+constexpr u16 SYSMENU_GID = WII_SYSTEM_MENU_GID;
 
 }  // namespace IOS

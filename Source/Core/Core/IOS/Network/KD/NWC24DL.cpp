@@ -16,7 +16,7 @@ namespace IOS::HLE::NWC24
 {
 constexpr const char DL_LIST_PATH[] = "/" WII_WC24CONF_DIR "/nwc24dl.bin";
 
-NWC24Dl::NWC24Dl(FS::FileSystem* fs) : m_fs{fs}
+NWC24Dl::NWC24Dl(nand_fs_t* fs) : m_fs{fs}
 {
   if (!ReadDlList())
   {
@@ -28,11 +28,11 @@ NWC24Dl::NWC24Dl(FS::FileSystem* fs) : m_fs{fs}
     // If the DL list is corrupted, delete it.
     // Dolphin should regenerate the file if it is missing, however this is after IOS is loaded
     // meaning we will not have access to it.
-    const FS::ResultCode result = m_fs->Delete(PID_KD, PID_KD, DL_LIST_PATH);
+    const nand_fs_result_t result = nand_fs_delete(m_fs, PID_KD, PID_KD, DL_LIST_PATH);
 
     // The file may not exist due to the fact that the Wii Menu reloads IOS twice, meaning
     // the first load may have deleted the file.
-    if (result != FS::ResultCode::Success && result != FS::ResultCode::NotFound)
+    if (result != NAND_FS_SUCCESS && result != NAND_FS_NOT_FOUND)
     {
       ERROR_LOG(IOS_WC24, "Failed to delete the DL list.");
     }
@@ -41,7 +41,7 @@ NWC24Dl::NWC24Dl(FS::FileSystem* fs) : m_fs{fs}
 
 bool NWC24Dl::ReadDlList()
 {
-  const auto file = m_fs->OpenFile(PID_KD, PID_KD, DL_LIST_PATH, FS::Mode::Read);
+  const auto file = FS::OpenFile(m_fs, DL_LIST_PATH, NAND_FS_READ);
   if (!file || !file.Read(&m_data, 1))
   {
     ERROR_LOG(IOS_WC24, "Failed to read the DL list");
@@ -77,9 +77,10 @@ bool NWC24Dl::IsDisabled() const
 void NWC24Dl::WriteDlList() const
 {
   ASSERT(!IsDisabled());
-  constexpr FS::Modes public_modes{FS::Mode::ReadWrite, FS::Mode::ReadWrite, FS::Mode::ReadWrite};
-  m_fs->CreateFullPath(PID_KD, PID_KD, DL_LIST_PATH, 0, public_modes);
-  const auto file = m_fs->CreateAndOpenFile(PID_KD, PID_KD, DL_LIST_PATH, public_modes);
+  constexpr nand_fs_modes_t public_modes{NAND_FS_READ_WRITE, NAND_FS_READ_WRITE,
+                                         NAND_FS_READ_WRITE};
+  nand_fs_create_full_path(m_fs, PID_KD, PID_KD, DL_LIST_PATH, 0, public_modes);
+  const auto file = FS::CreateAndOpenFile(m_fs, PID_KD, PID_KD, DL_LIST_PATH, public_modes);
 
   if (!file || !file.Write(&m_data, 1))
     ERROR_LOG(IOS_WC24, "Failed to open or write WC24 DL list file");
@@ -142,7 +143,7 @@ bool NWC24Dl::GetWC24PubkMod(u16 entry_index, WC24PubkMod* pubk_mod) const
   char path[64];
   snprintf(path, sizeof(path), "/title/%08x/%08x/data/wc24pubk.mod", lower_title_id, high_title_id);
 
-  const auto file = m_fs->OpenFile(PID_KD, PID_KD, path, IOS::HLE::FS::Mode::Read);
+  const auto file = FS::OpenFile(m_fs, path, NAND_FS_READ);
   if (!file)
     return false;
 
