@@ -354,6 +354,9 @@ void exi_device_do_state(exi_device_t *device, struct pointer_wrap *p)
       case EXI_CLASS_IPL:
          exi_ipl_do_state(device, p);
          break;
+      case EXI_CLASS_MIC:
+         exi_mic_do_state(device, p);
+         break;
       case EXI_CLASS_AD16:
          exi_ad16_do_state(device, p);
          break;

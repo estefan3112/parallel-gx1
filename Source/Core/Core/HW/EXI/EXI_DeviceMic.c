@@ -14,6 +14,7 @@
 #include "Common/CallGate.h"
 #include "Common/FrameClock.h"
 #include "Common/Logging/LogC.h"
+#include "Common/PointerWrap.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/EXI/EXI.h"
 #include "Core/HW/GCPad.h"
@@ -147,6 +148,14 @@ static void exi_mic_schedule_interrupt(exi_mic_t *mic)
          * (mic->buffer_size / sizeof(s16)));
    mic->next_int_ticks = ct_ticks(core_system_timing(system)) + ticks;
    exi_schedule_update_interrupts(core_system_exi(system), CT_FROM_CPU, ticks);
+}
+
+void exi_mic_do_state(exi_device_t *device, struct pointer_wrap *p)
+{
+   exi_mic_t *const mic = (exi_mic_t*)device;
+   /* The time of the next one is from before the state was loaded, and can be far off now */
+   if (pointer_wrap_is_read(p) && (mic->status & MIC_STATUS_ACTIVE))
+      exi_mic_schedule_interrupt(mic);
 }
 
 bool exi_mic_is_interrupt_set(exi_device_t *device)

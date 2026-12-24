@@ -13,6 +13,8 @@ RETRO_BEGIN_DECLS
 exi_device_t *exi_mic_new(int slot);
 void exi_mic_free(exi_device_t *device);
 void exi_mic_set_cs(exi_device_t *device, u32 cs);
+/* Writes nothing to the state; the interrupt goes on from the time a loaded one has */
+void exi_mic_do_state(exi_device_t *device, struct pointer_wrap *p);
 bool exi_mic_is_interrupt_set(exi_device_t *device);
 void exi_mic_transfer_byte(exi_device_t *device, u8 *byte);
 
