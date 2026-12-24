@@ -4,7 +4,7 @@
  *
  *    stutter <core> <content> [options]
  *
- *    --backend vulkan|software   renderer (vulkan)
+ *    --backend vulkan|software|deko3d  renderer (vulkan)
  *    --frames N                  retro_run calls at most (300)
  *    --new N                     stop once N new pictures were presented
  *    --boot N                    the first N runs are boot, reported apart (1)
@@ -15,6 +15,9 @@
  *    --probe                     with --check: also give each new picture's
  *                                colour at the middle of its top and bottom
  *                                halves (a quarter and three quarters down)
+ *    --pictures DIR              with --check: also write each new picture to
+ *                                DIR, by corpus frame, as it is in memory
+ *                                (4 bytes a pixel, no header)
  *    --allocs                    count the core's heap allocations after boot
  *                                (allocs.c), and report where they were made
  *    --state-out FILE            save a state after run --state-frame
@@ -36,7 +39,9 @@
  * C89. Linux: cc -O2 -I<core>/Externals/libretro-common/include
  *   -I<core>/Externals/Vulkan-Headers/include stutter.c allocs.c -ldl -lpthread
  * Windows (MSYS2 MINGW64): the same, without -ldl -lpthread. The Vulkan
- * loader is opened at run time. */
+ * loader is opened at run time. The deko3d renderer runs without its console
+ * on a stand-in for the library (Tools/deko3d/mock.h), built in with
+ * -DHAVE_DEKO3D (Tools/deko3d/pictures.sh). */
 #ifndef _WIN32
 #define _POSIX_C_SOURCE 200112L
 #endif
@@ -60,6 +65,11 @@
 #include <libretro_vulkan.h>
 
 #include "allocs.h"
+
+#ifdef HAVE_DEKO3D
+#include <libretro_deko3d.h>
+#include "mock.h"
+#endif
 
 #define SYNC_COUNT 3
 #define MAX_OPTS 64
@@ -120,6 +130,7 @@ static const char *sysdir = ".", *savedir = ".";
 static const char *opt_key[MAX_OPTS], *opt_val[MAX_OPTS];
 static unsigned n_opts;
 static int check, probe;
+static const char *picture_dir;
 
 /* The frontend's state */
 
@@ -321,6 +332,116 @@ static unsigned char *read_image(VkImage image, VkImageLayout layout, VkImageAsp
    return out;
 }
 
+static void write_picture(const unsigned char *px, unsigned w, unsigned h, size_t pitch)
+{
+   char path[1024];
+   unsigned y;
+   FILE *f;
+   if (!picture_dir)
+      return;
+   sprintf(path, "%.900s/%05u-%ux%u.rgba", picture_dir,
+         picture_corpus_frame(px, w, h, pitch), w, h);
+   f = fopen(path, "wb");
+   if (!f)
+      return;
+   for (y = 0; y < h; y++)
+      fwrite(px + y * pitch, 4, w, f);
+   fclose(f);
+}
+
+#ifdef HAVE_DEKO3D
+/* The frontend's side of deko3d: what it is handed is read as late as it may
+ * be, when the sync index it came under is waited for again */
+
+static struct retro_hw_render_interface_deko3d dk_iface;
+
+static struct
+{
+   DkImage  image;
+   DkFence  fence;
+   int      set, shown, fenced;
+   unsigned frame, w, h;
+} dk_images[SYNC_COUNT];
+
+static void dk_debug(void *ud, const char *context, DkResult result, const char *message)
+{
+   (void)ud;
+   fprintf(stderr, "deko3d: %s: %d %s\n", context, (int)result, message);
+   failed = 1;
+}
+
+static void dk_read(unsigned index)
+{
+   const unsigned w = dk_images[index].w, h = dk_images[index].h;
+   unsigned char *px;
+   if (!dk_images[index].shown)
+      return;
+   dk_images[index].shown = 0;
+   px = (unsigned char *)malloc((size_t)w * h * 4);
+   if (!px)
+      return;
+   if (mock_read_image(&dk_images[index].image,
+            dk_images[index].fenced ? &dk_images[index].fence : NULL, w, h, px))
+   {
+      fprintf(stderr, "frame %u: the picture is no image\n", dk_images[index].frame);
+      failed = 1;
+   }
+   else if (check)
+   {
+      printf("picture frame=%u corpus=%u size=%ux%u hash=%016llx\n", dk_images[index].frame,
+            picture_corpus_frame(px, w, h, (size_t)w * 4), w, h,
+            hash_bytes(px, (size_t)w * h * 4));
+      if (probe)
+         print_probe(px, w, h, (size_t)w * 4, 0);
+      write_picture(px, w, h, (size_t)w * 4);
+   }
+   free(px);
+}
+
+static void dk_set_image(void *h, const struct retro_deko3d_image *image, const DkFence *fence)
+{
+   (void)h;
+   dk_images[sync_index].set = image != NULL;
+   if (!image)
+      return;
+   dk_images[sync_index].image  = *image->image;
+   dk_images[sync_index].fenced = fence != NULL;
+   if (fence)
+      dk_images[sync_index].fence = *fence;
+}
+
+static void dk_wait_sync_index(void *h)
+{
+   (void)h;
+   dk_read(sync_index);
+}
+
+static int dk_bring_up(void)
+{
+   DkDeviceMaker maker;
+   dkDeviceMakerDefaults(&maker);
+   maker.cbDebug              = dk_debug;
+   maker.flags                = DkDeviceFlags_DepthZeroToOne | DkDeviceFlags_OriginLowerLeft;
+   dk_iface.interface_type    = RETRO_HW_RENDER_INTERFACE_DEKO3D;
+   dk_iface.interface_version = RETRO_HW_RENDER_INTERFACE_DEKO3D_VERSION;
+   dk_iface.device            = dkDeviceCreate(&maker);
+   dk_iface.set_image           = dk_set_image;
+   dk_iface.get_sync_index      = get_sync_index;
+   dk_iface.get_sync_index_mask = get_sync_index_mask;
+   dk_iface.wait_sync_index     = dk_wait_sync_index;
+   return dk_iface.device && hw.context_type == RETRO_HW_CONTEXT_DEKO3D &&
+         !hw.bottom_left_origin;
+}
+
+/* What is still to be read, then the device */
+static void dk_finish(void)
+{
+   unsigned i;
+   for (i = 0; i < SYNC_COUNT; i++)
+      dk_read((sync_index + i) % SYNC_COUNT);
+}
+#endif
+
 static void check_image(const struct retro_vulkan_image *img, unsigned w, unsigned h)
 {
    unsigned char *px = read_image(img->create_info.image, img->image_layout,
@@ -333,6 +454,7 @@ static void check_image(const struct retro_vulkan_image *img, unsigned w, unsign
       print_probe(px, w, h, (size_t)w * 4,
             img->create_info.format == VK_FORMAT_B8G8R8A8_UNORM ||
                   img->create_info.format == VK_FORMAT_B8G8R8A8_SRGB);
+   write_picture(px, w, h, (size_t)w * 4);
    free(px);
 }
 
@@ -508,16 +630,37 @@ static void video_cb(const void *data, unsigned w, unsigned h, size_t pitch)
                picture_corpus_frame((const unsigned char *)data, w, h, pitch), w, h, hsh);
          if (probe)
             print_probe((const unsigned char *)data, w, h, pitch, 1); /* XRGB8888 */
+         write_picture((const unsigned char *)data, w, h, pitch);
       }
       return;
    }
    if (data != RETRO_HW_FRAME_BUFFER_VALID)
    {
       frames_repeat++;
-      sync_index = (sync_index + 1) % SYNC_COUNT;
+      if (!strcmp(backend, "vulkan"))
+         sync_index = (sync_index + 1) % SYNC_COUNT;
       return;
    }
    frames_new++;
+#ifdef HAVE_DEKO3D
+   if (!strcmp(backend, "deko3d"))
+   {
+      if (!dk_images[sync_index].set)
+      {
+         fprintf(stderr, "frame %u: a new picture with no image\n", frame_no);
+         failed = 1;
+         return;
+      }
+      dk_images[sync_index].shown = 1;
+      dk_images[sync_index].frame = frame_no;
+      dk_images[sync_index].w     = w;
+      dk_images[sync_index].h     = h;
+      sync_index                  = (sync_index + 1) % SYNC_COUNT;
+      /* waited for ahead of the next run */
+      dk_read(sync_index);
+      return;
+   }
+#endif
    if (!last_image)
    {
       fprintf(stderr, "frame %u: a new picture with no image\n", frame_no);
@@ -545,9 +688,15 @@ static bool env_cb(unsigned cmd, void *data)
          *(const char **)data = savedir;
          return true;
       case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:
-         *(unsigned *)data = RETRO_HW_CONTEXT_VULKAN;
-         return !strcmp(backend, "vulkan");
+         *(unsigned *)data = strcmp(backend, "deko3d") ? RETRO_HW_CONTEXT_VULKAN :
+               RETRO_HW_CONTEXT_DEKO3D;
+         return strcmp(backend, "software") != 0;
       case RETRO_ENVIRONMENT_SET_HW_RENDER:
+         if (!strcmp(backend, "deko3d"))
+         {
+            hw = *(struct retro_hw_render_callback *)data;
+            return hw.context_type == RETRO_HW_CONTEXT_DEKO3D;
+         }
          if (strcmp(backend, "vulkan"))
             return false;
          hw = *(struct retro_hw_render_callback *)data;
@@ -563,6 +712,11 @@ static bool env_cb(unsigned cmd, void *data)
       case RETRO_ENVIRONMENT_GET_HW_RENDER_INTERFACE:
          *(const struct retro_hw_render_interface **)data =
                (const struct retro_hw_render_interface *)&iface;
+#ifdef HAVE_DEKO3D
+         if (!strcmp(backend, "deko3d"))
+            *(const struct retro_hw_render_interface **)data =
+                  (const struct retro_hw_render_interface *)&dk_iface;
+#endif
          return true;
       case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
          *(bool *)data = false;
@@ -779,6 +933,8 @@ int main(int argc, char **argv)
          state_new = (unsigned)atoi(v);
       else if (!strcmp(a, "--ram"))
          ram_out = v;
+      else if (!strcmp(a, "--pictures"))
+         picture_dir = v;
       else if (!strcmp(a, "--upscaler"))
       {
          if (sscanf(v, "%ux%u", &up_width, &up_height) != 2)
@@ -799,7 +955,11 @@ int main(int argc, char **argv)
          return 2;
       }
    }
-   if (strcmp(backend, "vulkan") && strcmp(backend, "software"))
+   if (strcmp(backend, "vulkan") && strcmp(backend, "software")
+#ifdef HAVE_DEKO3D
+         && strcmp(backend, "deko3d")
+#endif
+      )
    {
       fprintf(stderr, "backend %s: vulkan or software\n", backend);
       return 2;
@@ -871,6 +1031,17 @@ int main(int argc, char **argv)
       }
       hw.context_reset();
    }
+#ifdef HAVE_DEKO3D
+   if (!strcmp(backend, "deko3d"))
+   {
+      if (!dk_bring_up())
+      {
+         fprintf(stderr, "no deko3d context\n");
+         return 1;
+      }
+      hw.context_reset();
+   }
+#endif
    t_load = now_ms() - t0;
 
    for (frame_no = 0; frame_no < frames; frame_no++)
@@ -974,8 +1145,20 @@ int main(int argc, char **argv)
          fclose(f);
    }
 
+#ifdef HAVE_DEKO3D
+   if (!strcmp(backend, "deko3d"))
+      dk_finish();
+#endif
    if (hw.context_destroy)
       hw.context_destroy();
+#ifdef HAVE_DEKO3D
+   if (!strcmp(backend, "deko3d"))
+   {
+      dkDeviceDestroy(dk_iface.device);
+      mock_print_counts();
+      failed |= mock_errors() != 0;
+   }
+#endif
    p_unload_game();
    p_deinit();
    free(run_ms);

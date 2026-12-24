@@ -278,6 +278,41 @@ back at any point of a game: after losing its device
   memory often still reads as it was, so a run that survives proves
   little: look for every pointer the teardown leaves behind.
 
+## The deko3d renderer
+
+`VideoBackends/Deko3D`, built with `HAVE_DEKO3D=1` (`platform=libnx` sets
+it), draws on the Nintendo Switch through deko3d. It is C: `DKContext.c`
+is the queue, the command lists and memory, `DKObjects.c` textures,
+shaders and pipelines, `DKGfx.c` the state, draws and pictures, and
+`Maxwell*.c` the compiler.
+
+- **Shaders are Vulkan's.** The generators build them for Vulkan's
+  bindings and clip space, rslc makes SPIR-V, and the compiler makes that
+  a DKSH module. A SPIR-V instruction the generators start to use has to
+  be added to `MaxwellFront.c`; a stage it does not know is refused with
+  a message, never compiled wrong.
+- **No instruction goes in unchecked.** An encoding comes from envytools'
+  tables, is read back by the interpreter's own (`Tools/deko3d/gm20b.c`),
+  and is run against uam's code by `Tools/deko3d/maxwell_test.sh`.
+- **The queue keeps its state.** What one command list bound is bound in
+  the next, so only what changes is recorded. Constants go up again after
+  a submission, as the ring they are in moves on.
+- **Barriers go by stamps.** A texture notes the count of barriers when it
+  is drawn into, sampled or copied; one is recorded only if none was since.
+  Uploads go in a list of their own ahead of the draws, unless the
+  texture was used in the list being recorded.
+- **The CPU's cache is by hand.** What the CPU reads back is cached:
+  `dkMemBlockFlushCpuCache` comes after the GPU's write and before the
+  read, and as the memory is given out.
+- **A picture is the frontend's until its sync index comes round.** What
+  was handed on is given back only then (`deko_free`'s `held`).
+- **It is tested without a console.** `Tools/deko3d/pictures.sh` compares
+  pictures with the Vulkan renderer's and `renderer_test.sh` drives what
+  pictures do not show, on a stand-in for deko3d (`mock.h`) that draws in
+  software, as late as a GPU might, and reports each missing barrier,
+  alignment and overrun. A change here passes both; what they cannot show
+  is speed, and whether the console agrees.
+
 ## Quantization outside emulation
 
 What the console computes is emulated as it computes it: TEV math, EFB
