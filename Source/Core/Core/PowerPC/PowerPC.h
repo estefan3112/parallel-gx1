@@ -292,9 +292,6 @@ void ppc_construct(power_pc_t* ppc, Core::System* system);
 /* the caches' tables and the symbols freed */
 void ppc_destroy(power_pc_t* ppc);
 
-void ppc_init(power_pc_t* ppc, enum cpu_core_kind cpu_core);
-void ppc_shutdown(power_pc_t* ppc);
-void ppc_do_state(power_pc_t* ppc, struct pointer_wrap* p);
 void ppc_schedule_invalidate_cache_thread_safe(power_pc_t* ppc, u32 address);
 
 PowerPC::CoreMode ppc_mode(const power_pc_t* ppc);
@@ -312,7 +309,6 @@ void ppc_inject_external_cpu_core(power_pc_t* ppc, cpu_core_t* core);
 /* CPU Thread only. It's not threadsafe otherwise. The JITs call the two exception checks. */
 void ppc_single_step(power_pc_t* ppc);
 void ppc_check_exceptions(power_pc_t* ppc);
-void ppc_run_loop(power_pc_t* ppc);
 
 void ppc_write_full_time_base_value(power_pc_t* ppc, u64 value);
 

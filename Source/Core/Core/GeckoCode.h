@@ -64,6 +64,5 @@ void SetActiveCodes(const GeckoCode* gcodes, size_t count);
 void SetCodeHandlerEnabled(bool enabled);
 void RunCodeHandler();
 void Shutdown();
-void DoState(struct pointer_wrap*);
 
 }  // namespace Gecko

@@ -431,6 +431,10 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoCommon/CommandProcessor.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/Fifo.c \
 	$(CORE_DIR)/Source/Core/Core/CoreTiming.c \
+	$(CORE_DIR)/Source/Core/Core/State.c \
+	$(CORE_DIR)/Source/Core/Core/HW/Memmap.c \
+	$(CORE_DIR)/Source/Core/Core/HW/CPU.c \
+	$(CORE_DIR)/Source/Core/Core/HW/HW.c \
 	$(CORE_DIR)/Source/Core/Core/HW/VideoInterface.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/IndexGenerator.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/ShaderArena.c \
@@ -795,7 +799,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HLE/HLE_OS.cpp \
 	$(CORE_DIR)/Source/Core/Core/HLE/HLE_VarArgs.cpp \
 	$(CORE_DIR)/Source/Core/Core/HLE/HLE.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/CPU.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DSP.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/ASnd.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/AESnd.cpp \
@@ -812,8 +815,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDMath.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDThread.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/FileMonitor.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/HW.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/Memmap.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/Wiimote.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteCommon/DataReport.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Camera.cpp \
@@ -852,7 +853,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/PPCCache.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/PPCSymbolDB.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/PPCTables.cpp \
-	$(CORE_DIR)/Source/Core/Core/State.cpp \
 	$(CORE_DIR)/Source/Core/Core/System.cpp \
 	$(CORE_DIR)/Source/Core/UICommon/UICommon.cpp
 ifneq (,$(filter 1,$(OS_UNIX) $(OS_APPLE)))

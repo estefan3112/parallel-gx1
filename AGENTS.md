@@ -506,6 +506,10 @@ delivery summary, not in the commit message.
   change to those, to the command processor or to the timing, and for the
   FIFO and the video interface the `fifo-dual` and `vi-dual` modes on a
   core built with `-fsanitize=thread` too.
+  `Tools/stutter/memmap.sh` changes the BATs and the page table at random
+  in `Core/HW/Memmap.c` on its own, and looks at what the host has mapped,
+  with its pages and as with larger ones; it must print PASS. Run it for
+  any change to that file or to `Common/MemArena*.c`.
 
 ### Measuring honestly
 

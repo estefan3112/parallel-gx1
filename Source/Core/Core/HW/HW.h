@@ -1,19 +1,25 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_HW_H
+#define CORE_HW_HW_H
+
+#include <boolean.h>
+#include <retro_common_api.h>
+
+#include "Core/SystemC.h"
+
+RETRO_BEGIN_DECLS
 
 struct pointer_wrap;
-typedef struct sram sram_t;
-namespace Core
-{
-class System;
-}
+struct sram;
 
-namespace HW
-{
-// false, with nothing to shut down, when there is no memory for the console's
-bool Init(Core::System& system, const sram_t* override_sram);
-void Shutdown(Core::System& system);
-void DoState(Core::System& system, struct pointer_wrap* p);
-}  // namespace HW
+/* All of the console's hardware. False, with nothing to shut down, when there is no memory for it;
+ * @override_sram is NULL for the SRAM on file. */
+bool hw_init(core_system_t *system, const struct sram *override_sram);
+void hw_shutdown(core_system_t *system);
+void hw_do_state(core_system_t *system, struct pointer_wrap *p);
+
+RETRO_END_DECLS
+
+#endif

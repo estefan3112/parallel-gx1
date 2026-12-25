@@ -4,8 +4,15 @@
 #ifndef CORE_SYSTEM_C_H
 #define CORE_SYSTEM_C_H
 
+#if defined(__MINGW32__)
+/* __MINGW_PRINTF_FORMAT */
+#include <stdio.h>
+#endif
+
 #include <boolean.h>
 #include <retro_common_api.h>
+
+#include "Common/CommonTypes.h"
 
 #ifdef __cplusplus
 namespace Core
@@ -24,6 +31,7 @@ struct audio_interface;
 struct boot_parameters;
 struct command_processor;
 struct core_timing;
+struct cpu_manager;
 struct dsp_interface;
 struct dvd_interface;
 struct dvd_thread;
@@ -33,7 +41,9 @@ struct gp_fifo;
 struct hsp;
 struct infinity_base;
 struct ios_kernel;
+struct memory_interface;
 struct memory_manager;
+struct pixel_engine;
 struct power_pc;
 struct processor_interface;
 struct serial_interface;
@@ -49,7 +59,9 @@ core_system_t *core_system_instance(void);
 
 /* Its parts */
 struct memory_manager *core_system_memory(core_system_t *system);
+struct memory_interface *core_system_memory_interface(core_system_t *system);
 struct core_timing *core_system_timing(core_system_t *system);
+struct cpu_manager *core_system_cpu(core_system_t *system);
 struct system_timers *core_system_timers(core_system_t *system);
 struct dvd_interface *core_system_dvd_interface(core_system_t *system);
 struct dvd_thread *core_system_dvd_thread(core_system_t *system);
@@ -62,6 +74,7 @@ struct command_processor *core_system_command_processor(core_system_t *system);
 struct dsp_interface *core_system_dsp(core_system_t *system);
 struct fifo_manager *core_system_fifo(core_system_t *system);
 struct gp_fifo *core_system_gp_fifo(core_system_t *system);
+struct pixel_engine *core_system_pixel_engine(core_system_t *system);
 struct video_interface *core_system_video_interface(core_system_t *system);
 struct serial_interface *core_system_serial_interface(core_system_t *system);
 struct wii_ipc *core_system_wii_ipc(core_system_t *system);
@@ -77,11 +90,15 @@ void core_system_set_ios(core_system_t *system, struct ios_kernel *ios);
 /* What the emulated console is */
 bool core_system_is_wii(void);
 bool core_system_is_triforce(void);
+bool core_system_is_mios(void);
 void core_system_set_is_wii(bool is_wii);
 void core_system_set_is_triforce(bool is_triforce);
 void core_system_set_is_mios(bool is_mios);
 /* The settings a system takes when it starts */
 void core_system_initialize(void);
+/* Of those, whether the MMU is emulated, and the MEM1 size the game asks for */
+bool core_system_is_mmu_enabled(const core_system_t *system);
+u32 core_system_simulated_memory_size(const core_system_t *system);
 
 /* Gets the core ready to run boot, which it takes, on the emulation thread */
 bool core_init(struct boot_parameters *boot);
@@ -98,11 +115,22 @@ void core_on_es_title_changed(core_system_t *system);
 /* The CPU thread, at a field's boundary: its audio is sealed, and in dual core the CPU waits until
  * the frontend wants the next */
 void core_on_new_field(core_system_t *system);
+/* The frame gate (dual core), where the CPU thread parks until the frontend wants the next field,
+ * or it is asked to stop. Whether it left the gate without, and owes a wait. */
+void core_frame_gate_wait(core_system_t *system, bool leave_for_jobs);
+bool core_frame_gate_owed(void);
+/* Any thread that asks the CPU thread to stop: wakes it from the gate */
+void core_frame_gate_kick(void);
+/* Single core: running, for one field */
+void core_step_frame(core_system_t *system);
 /* The CPU thread, before the controllers are polled: whether they are, as the frontend's window has
  * the focus */
 void core_update_input_gate(bool require_focus, bool require_full_focus);
 /* Any thread: whether a FIFO log plays, whose video mode is made up (vi_fake_update) */
 bool core_has_fake_video_mode(core_system_t *system);
+
+/* Logs a message meant for the user; the core draws nothing over the game */
+void core_display_message(const char *format, ...) DOLPHIN_PRINTF_ATTR(1, 2);
 
 RETRO_END_DECLS
 

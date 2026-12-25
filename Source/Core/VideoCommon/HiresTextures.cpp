@@ -245,12 +245,12 @@ void HiresTexture::Update()
 
   if (g_ActiveConfig.bCacheHiresTextures)
   {
-    Core::DisplayMessage("Preloading '%u' custom textures for '%s%s%s'",
+    core_display_message("Preloading '%u' custom textures for '%s%s%s'",
                          static_cast<unsigned>(s_num_preloaded), game_ids[0], between, second_id);
   }
   else
   {
-    Core::DisplayMessage("Found '%u' custom textures for '%s%s%s'",
+    core_display_message("Found '%u' custom textures for '%s%s%s'",
                          static_cast<unsigned>(s_num_entries), game_ids[0], between, second_id);
   }
 }

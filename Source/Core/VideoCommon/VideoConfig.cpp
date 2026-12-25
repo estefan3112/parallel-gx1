@@ -136,7 +136,7 @@ void CheckForConfigChanges()
   // Reload shaders if host config has changed.
   if (changed_bits & (CONFIG_CHANGE_BIT_HOST_CONFIG | CONFIG_CHANGE_BIT_MULTISAMPLES))
   {
-    Core::DisplayMessage("Video config changed, reloading shaders.");
+    core_display_message("Video config changed, reloading shaders.");
     g_gfx->WaitForGPUIdle();
     g_vertex_manager->InvalidatePipelineObject();
     g_shader_cache->SetHostConfig(new_host_config);

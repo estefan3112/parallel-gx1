@@ -16,6 +16,7 @@
 #include "Core/HW/WiimoteReal/WiimoteReal.h"
 #include "Core/IOS/IosKernel.h"
 #include "Core/IOS/USB/Bluetooth/BluetoothEmu.h"
+#include "Core/State.h"
 #include "Core/System.h"
 #include "Core/SystemC.h"
 
@@ -199,7 +200,9 @@ void Pause()
   WiimoteReal::Pause();
 }
 
-void DoState(pointer_wrap_t* p)
+}  // namespace Wiimote
+
+void wiimotes_do_state(pointer_wrap_t* p)
 {
   for (int i = 0; i < MAX_BBMOTES; ++i)
   {
@@ -210,7 +213,7 @@ void DoState(pointer_wrap_t* p)
     if (wiimote_source_t(state_wiimote_source) == WIIMOTE_SOURCE_EMULATED)
     {
       // Sync complete state of emulated wiimotes.
-      GetEmulated(i)->DoState(p);
+      Wiimote::GetEmulated(i)->DoState(p);
     }
 
     if (pointer_wrap_is_read(p))
@@ -222,4 +225,3 @@ void DoState(pointer_wrap_t* p)
     }
   }
 }
-}  // namespace Wiimote

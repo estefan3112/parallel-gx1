@@ -16,6 +16,8 @@ namespace IOS::HLE
 namespace WFS
 {
 std::string NativePath(const std::string& wfs_path);
+/* A string in the console's memory: null terminated where size is 0, else at most that long */
+std::string GuestString(const memory_manager_t* mem, u32 em_address, size_t size);
 }
 
 enum

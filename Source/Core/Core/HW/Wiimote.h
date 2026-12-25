@@ -53,7 +53,6 @@ void GenerateDynamicInputTextures();
 void Resume();
 void Pause();
 
-void DoState(struct pointer_wrap* p);
 input_config_t* GetConfig();
 }  // namespace Wiimote
 

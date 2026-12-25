@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Core/System.h"
+#include "Core/PowerPC/MMU.h"
 #include "Core/SystemC.h"
 
 #include <memory>
@@ -48,7 +49,7 @@ struct System::Impl
 {
   explicit Impl(System& system)
       : m_audio_interface(system), m_core_timing(system), m_command_processor(system, this),
-        m_cpu(system), m_dsp(system), m_dvd_interface(system), m_dvd_thread(system),
+        m_cpu(system, this), m_dsp(system), m_dvd_interface(system), m_dvd_thread(system),
         m_expansion_interface(system), m_fifo(this), m_gp_fifo(this),
         m_wii_ipc(system), m_memory(system), m_pixel_engine{system}, m_power_pc(system),
         m_mmu(system, &m_memory.mem, &m_power_pc.ppc),
@@ -119,7 +120,10 @@ struct System::Impl
   struct OwnedCPU
   {
     cpu_manager_t cpu;
-    explicit OwnedCPU(System& system) { cpu_construct(&cpu, &system); }
+    OwnedCPU(System& system, Impl* impl)
+    {
+      cpu_construct(&cpu, &system, &impl->m_power_pc.ppc, &impl->m_fifo.fifo);
+    }
     ~OwnedCPU() { cpu_destroy(&cpu); }
     OwnedCPU(const OwnedCPU&) = delete;
     OwnedCPU& operator=(const OwnedCPU&) = delete;
@@ -554,6 +558,21 @@ bool core_system_is_triforce(void)
   return Core::System::GetInstance().IsTriforce();
 }
 
+bool core_system_is_mios(void)
+{
+  return Core::System::GetInstance().IsMIOS();
+}
+
+bool core_system_is_mmu_enabled(const core_system_t* system)
+{
+  return system->IsMMUMode();
+}
+
+u32 core_system_simulated_memory_size(const core_system_t* system)
+{
+  return system->GetSimulatedMemorySize();
+}
+
 void core_system_set_is_wii(bool is_wii)
 {
   Core::System::GetInstance().SetIsWii(is_wii);
@@ -579,6 +598,21 @@ void core_system_initialize(void)
 memory_manager_t* core_system_memory(core_system_t* system)
 {
   return &system->GetMemory();
+}
+
+memory_interface_t* core_system_memory_interface(core_system_t* system)
+{
+  return &system->GetMemoryInterface();
+}
+
+cpu_manager_t* core_system_cpu(core_system_t* system)
+{
+  return &system->GetCPU();
+}
+
+pixel_engine_t* core_system_pixel_engine(core_system_t* system)
+{
+  return &system->GetPixelEngine();
 }
 
 core_timing_t* core_system_timing(core_system_t* system)

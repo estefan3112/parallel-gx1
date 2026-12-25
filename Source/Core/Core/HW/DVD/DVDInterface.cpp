@@ -496,9 +496,9 @@ void dvdi_set_disc(dvd_interface_t* dvdi, DiscIO::VolumeDisc* disc,
 
     if (!blob.HasFastRandomAccessInBlock() && blob.GetBlockSize() > 0x200000)
     {
-      Core::DisplayMessage("You are running a disc image with a very large block size.");
-      Core::DisplayMessage("This will likely lead to performance problems.");
-      Core::DisplayMessage("You can use Dolphin's convert feature to reduce the block size.");
+      core_display_message("You are running a disc image with a very large block size.");
+      core_display_message("This will likely lead to performance problems.");
+      core_display_message("You can use Dolphin's convert feature to reduce the block size.");
     }
   }
 
@@ -1227,7 +1227,7 @@ void dvdi_execute_command(dvd_interface_t* dvdi, dvd_reply_t reply_type)
       ct_schedule_event(&dvdi->system->GetCoreTiming(),
                         force_eject ? 0 : st_ticks_per_second(&dvdi->system->GetSystemTimers()) / 2,
                         dvdi->event_auto_change_disc, 0, CT_FROM_CPU);
-      Core::DisplayMessage("Changing discs automatically...");
+      core_display_message("Changing discs automatically...");
     }
     else if (force_eject)
     {

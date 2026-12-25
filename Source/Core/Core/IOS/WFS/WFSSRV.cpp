@@ -34,6 +34,33 @@ std::string NativePath(const std::string& wfs_path)
   escaped.resize(std::strlen(escaped.c_str()));
   return std::string(common_file_user_path(D_WFSROOT_IDX)) + escaped;
 }
+
+std::string GuestString(const memory_manager_t* mem, u32 em_address, size_t size)
+{
+  std::string result;
+
+  if (size == 0)  // Null terminated string.
+  {
+    while (true)
+    {
+      const u8 value = mem_read_u8(mem, em_address);
+      if (value == 0)
+        break;
+
+      result.push_back(value);
+      ++em_address;
+    }
+    return result;
+  }
+  else  // Fixed size string, potentially null terminated or null padded.
+  {
+    result.resize(size);
+    mem_copy_from_emu(mem, result.data(), em_address, size);
+    size_t length = strnlen(result.data(), size);
+    result.resize(length);
+    return result;
+  }
+}
 }  // namespace WFS
 
 WFSSRVDevice::WFSSRVDevice(ios_kernel_t* ios, const char* device_name) : Device(ios, device_name)
@@ -129,7 +156,7 @@ IPCReply WFSSRVDevice::IOCtl(const IOCtlRequest& request)
 
   case IOCTL_WFS_MKDIR:
   {
-    const std::string path = NormalizePath(mem_get_string(
+    const std::string path = NormalizePath(WFS::GuestString(
         &memory, request.buffer_in + 34, mem_read_u16(&memory, request.buffer_in + 32)));
     const std::string native_path = WFS::NativePath(path);
 
@@ -170,13 +197,13 @@ IPCReply WFSSRVDevice::IOCtl(const IOCtlRequest& request)
 
   case IOCTL_WFS_SET_HOMEDIR:
     m_home_directory =
-        mem_get_string(&memory, request.buffer_in + 2, mem_read_u16(&memory, request.buffer_in));
+        WFS::GuestString(&memory, request.buffer_in + 2, mem_read_u16(&memory, request.buffer_in));
     INFO_LOG(IOS_WFS, "IOCTL_WFS_SET_HOMEDIR: %s", m_home_directory.c_str());
     break;
 
   case IOCTL_WFS_CHDIR:
     m_current_directory =
-        mem_get_string(&memory, request.buffer_in + 2, mem_read_u16(&memory, request.buffer_in));
+        WFS::GuestString(&memory, request.buffer_in + 2, mem_read_u16(&memory, request.buffer_in));
     INFO_LOG(IOS_WFS, "IOCTL_WFS_CHDIR: %s", m_current_directory.c_str());
     break;
 
@@ -190,10 +217,10 @@ IPCReply WFSSRVDevice::IOCtl(const IOCtlRequest& request)
   case IOCTL_WFS_GET_ATTRIBUTES:
   {
     const std::string path = NormalizePath(
-        mem_get_string(&memory, request.buffer_in + 2, mem_read_u16(&memory, request.buffer_in)));
+        WFS::GuestString(&memory, request.buffer_in + 2, mem_read_u16(&memory, request.buffer_in)));
     const std::string native_path = WFS::NativePath(path);
 
-    mem_memset(&memory, 0, request.buffer_out, request.buffer_out_size);
+    mem_memset(&memory, request.buffer_out, 0, request.buffer_out_size);
     if (!common_file_exists(native_path.c_str()))
     {
       INFO_LOG(IOS_WFS, "IOCTL_WFS_GET_ATTRIBUTES(%s): no such file or directory", path.c_str());
@@ -217,8 +244,8 @@ IPCReply WFSSRVDevice::IOCtl(const IOCtlRequest& request)
   case IOCTL_WFS_RENAME_2:
   {
     const std::string source_path =
-        mem_get_string(&memory, request.buffer_in + 2, mem_read_u16(&memory, request.buffer_in));
-    const std::string dest_path = mem_get_string(&memory, request.buffer_in + 512 + 2,
+        WFS::GuestString(&memory, request.buffer_in + 2, mem_read_u16(&memory, request.buffer_in));
+    const std::string dest_path = WFS::GuestString(&memory, request.buffer_in + 512 + 2,
                                                  mem_read_u16(&memory, request.buffer_in + 512));
     return_error_code = Rename(source_path, dest_path);
     break;
@@ -232,7 +259,7 @@ IPCReply WFSSRVDevice::IOCtl(const IOCtlRequest& request)
     const u32 mode =
         request.request == IOCTL_WFS_OPEN ? mem_read_u32(&memory, request.buffer_in) : 2;
     const u16 path_len = mem_read_u16(&memory, request.buffer_in + 0x20);
-    std::string path = mem_get_string(&memory, request.buffer_in + 0x22, path_len);
+    std::string path = WFS::GuestString(&memory, request.buffer_in + 0x22, path_len);
 
     path = NormalizePath(path);
 

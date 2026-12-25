@@ -18,6 +18,7 @@
 #include "Core/Host.h"
 #include "Core/PowerPC/MMU.h"
 #include "Core/PowerPC/PowerPC.h"
+#include "Core/State.h"
 #include "Core/System.h"
 #include "DolphinLibretro/Common/PatchManager.h"
 
@@ -236,12 +237,6 @@ static Installation InstallCodeHandlerLocked()
 // into another core build may be different resulting in the PC pointing at a different instruction
 // and then the game malfunctions or crashes. [Also, self-modifying codes will break since the
 // modifications will be reset]
-void DoState(pointer_wrap_t* p)
-{
-  POINTER_WRAP_DO(p, s_code_handler_installed);
-  // FIXME: The active codes list will disagree with the embedded GCT
-}
-
 void Shutdown()
 {
   FreeActiveCodes();
@@ -310,3 +305,9 @@ void RunCodeHandler()
 }
 
 }  // namespace Gecko
+
+void gecko_do_state(pointer_wrap_t* p)
+{
+  POINTER_WRAP_DO(p, Gecko::s_code_handler_installed);
+  // FIXME: The active codes list will disagree with the embedded GCT
+}

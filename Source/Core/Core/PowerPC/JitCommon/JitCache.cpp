@@ -383,7 +383,7 @@ void JitBaseBlockCache::Shutdown()
 void JitBaseBlockCache::Clear()
 {
 #if defined(_DEBUG) || defined(DEBUGFAST)
-  Core::DisplayMessage("Clearing code cache.");
+  core_display_message("Clearing code cache.");
 #endif
   address_set_clear(&m_jit.js.fifoWriteAddresses);
   address_set_clear(&m_jit.js.pairedQuantizeAddresses);

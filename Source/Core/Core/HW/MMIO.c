@@ -200,6 +200,12 @@ mmio_mapping_t *mmio_mapping_new(void)
    mmio->write8 = (mmio_write8_t *)calloc(1, MMIO_NUM_MMIOS * sizeof(mmio_write8_t));
    mmio->write16 = (mmio_write16_t *)calloc(1, MMIO_NUM_MMIOS / 2 * sizeof(mmio_write16_t));
    mmio->write32 = (mmio_write32_t *)calloc(1, MMIO_NUM_MMIOS / 4 * sizeof(mmio_write32_t));
+   if (!mmio->read8 || !mmio->read16 || !mmio->read32 || !mmio->write8 || !mmio->write16
+         || !mmio->write32)
+   {
+      mmio_mapping_free(mmio);
+      return NULL;
+   }
    return mmio;
 }
 

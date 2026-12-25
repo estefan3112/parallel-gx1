@@ -787,15 +787,15 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
   video_config_verify_validity(&g_Config);
   UpdateActiveConfig();
 
-  Core::DisplayMessage("Video Info: %s, %s, %s", g_ogl_config.gl_vendor, g_ogl_config.gl_renderer,
+  core_display_message("Video Info: %s, %s, %s", g_ogl_config.gl_vendor, g_ogl_config.gl_renderer,
                        g_ogl_config.gl_version);
 
   if (!g_ogl_config.bSupportsGLBufferStorage && !g_ogl_config.bSupportsGLPinnedMemory)
   {
-    Core::DisplayMessage("%s", m_main_gl_context->is_gles ?
+    core_display_message("%s", m_main_gl_context->is_gles ?
                                    "Your OpenGL driver does not support EXT_buffer_storage." :
                                    "Your OpenGL driver does not support ARB_buffer_storage.");
-    Core::DisplayMessage("This device's performance may be poor.");
+    core_display_message("This device's performance may be poor.");
   }
 
   INFO_LOG(VIDEO, "Video Info: %s, %s, %s", g_ogl_config.gl_vendor, g_ogl_config.gl_renderer,

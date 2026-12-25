@@ -929,7 +929,7 @@ bool retro_load_game(const struct retro_game_info* game)
 
     config_set_int(CONFIG_LAYER_BASE, &GFX_VERTEX_LOADER_TYPE, VERTEX_LOADER_SOFTWARE);
 
-    Core::DisplayMessage("CPU: Just in time compiler disabled as unavailable on your system");
+    core_display_message("CPU: Just in time compiler disabled as unavailable on your system");
   }
 #endif
   NOTICE_LOG(BOOT, "CPU Core: %s",

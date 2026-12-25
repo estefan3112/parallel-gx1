@@ -16,6 +16,7 @@
 #include <string_view>
 
 #include "Common/CommonTypes.h"
+#include "Core/SystemC.h"
 
 typedef struct boot_parameters boot_parameters_t;
 
@@ -111,10 +112,6 @@ void SetState(Core::System& system, State state, bool report_state_change = true
               bool override_achievement_restrictions = false);
 State GetState(Core::System& system);
 
-// Logs a message meant for the user, formatted as printf does; the core draws nothing over the
-// game.
-void DisplayMessage(const char* format, ...) DOLPHIN_PRINTF_ATTR(1, 2);
-
 // Emulation reached a title the emulator boots itself: its symbol map, patches and textures
 void OnTitleDirectlyBooted(Core::System& system);
 // ES changed the title: its controller profiles and textures. A GameCube's never comes here; a
@@ -129,12 +126,6 @@ void RunOnCPUThread(Core::System& system, void (*run)(void* context), void* cont
  * run the next field; whether one is granted and not yet ended. */
 void RunField(Core::System& system);
 bool IsFieldInFlight();
-/* The CPU thread: parks at the gate until a field is granted or it is
- * asked to stop; whether it left the gate ungranted and owes a wait. */
-void FrameGateWait(Core::System& system, bool leave_for_jobs = false);
-bool FrameGateOwed();
-/* Any thread that asks the CPU thread to stop: wakes it from the gate. */
-void FrameGateKick();
 
 // takes boot
 void EmuThread(Core::System& system, boot_parameters_t* boot);
@@ -144,6 +135,5 @@ extern boot_parameters_t* g_boot_params;  // owned until the emulation thread ta
 // takes boot
 bool StartEmuThread(Core::System& system, boot_parameters_t* boot);
 extern sthread_t* s_emu_thread;
-extern bool s_frame_step;
 
 }  // namespace Core

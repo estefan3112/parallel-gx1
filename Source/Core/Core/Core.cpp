@@ -97,7 +97,7 @@ boot_parameters_t* g_boot_params;
 // Declarations and definitions
 sthread_t* s_emu_thread = nullptr;
 
-bool s_frame_step = false;
+static bool s_frame_step = false;
 
 // The value Paused is never stored in this variable. The core is considered to be in
 // the Paused state if this variable is Running and the CPU reports that it's stepping.
@@ -132,17 +132,6 @@ std::string StopMessage(bool main_thread, std::string_view message)
   snprintf(text, sizeof(text), "Stop [%s %d]\t%.*s", main_thread ? "Main Thread" : "Video Thread",
            common_current_thread_id(), static_cast<int>(message.size()), message.data());
   return text;
-}
-
-void DisplayMessage(const char* format, ...)
-{
-  // Nothing is drawn over the game: the message goes to the log.
-  char message[1024];
-  va_list args;
-  va_start(args, format);
-  vsnprintf(message, sizeof(message), format, args);
-  va_end(args);
-  NOTICE_LOG(CORE, "%s", message);
 }
 
 bool IsRunning(Core::System& system)
@@ -326,7 +315,7 @@ static void EmuThreadTeardown(EmuThreadStages* stages)
   if (stages->hw)
   {
     INFO_LOG(CONSOLE, "%s", StopMessage(false, "Shutting down HW").c_str());
-    HW::Shutdown(*system);
+    hw_shutdown(system);
     INFO_LOG(CONSOLE, "%s", StopMessage(false, "HW shutdown").c_str());
   }
   if (stages->config)
@@ -458,7 +447,7 @@ void EmuThread(Core::System& system, boot_parameters_t* boot)
 
   // Wiimote input config is loaded in OnESTitleChanged
 
-  if (!HW::Init(system, nullptr))
+  if (!hw_init(&system, nullptr))
   {
     PanicAlert("There is no memory for the console's");
     boot_parameters_free(boot);
@@ -626,51 +615,6 @@ static void SealFieldAudio(Core::System& system)
   field_audio_seal((unsigned)frames);
 }
 
-/* The CPU thread, at a field's end or resumed with a field owed: parks
- * until the next field is granted or the thread is asked to stop. Resumed,
- * outside the run loop, it also leaves for a job queued for it: a pause
- * that comes and goes before the parked thread wakes leaves a running
- * state behind and a job only this thread can run. */
-void FrameGateWait(Core::System& system, bool leave_for_jobs)
-{
-  cpu_manager_t* const cpu = &system.GetCPU();
-  if (!s_frame_gate_ready)
-    return;
-  for (;;)
-  {
-    int key;
-    if (FieldGranted())
-    {
-      s_frame_gate_owed = false;
-      return;
-    }
-    if (cpu_state(cpu) != CPU_STATE_RUNNING || (leave_for_jobs && cpu_has_pending_jobs(cpu)))
-    {
-      s_frame_gate_owed = true;
-      return;
-    }
-    key = retro_eventcount_prepare_wait(&s_frame_gate);
-    if (FieldGranted() || cpu_state(cpu) != CPU_STATE_RUNNING ||
-        (leave_for_jobs && cpu_has_pending_jobs(cpu)))
-    {
-      retro_eventcount_cancel_wait(&s_frame_gate);
-      continue;
-    }
-    retro_eventcount_commit_wait(&s_frame_gate, key);
-  }
-}
-
-bool FrameGateOwed()
-{
-  return s_frame_gate_owed;
-}
-
-void FrameGateKick()
-{
-  if (s_frame_gate_ready)
-    retro_eventcount_notify(&s_frame_gate);
-}
-
 void Shutdown(Core::System& system)
 {
   // During shutdown DXGI expects us to handle some messages on the UI thread.
@@ -698,7 +642,7 @@ void RunField(Core::System& system)
   if (!FieldGranted())
   {
     retro_atomic_fetch_add_int(&s_fields_granted, 1);
-    FrameGateKick();
+    core_frame_gate_kick();
   }
   if (GetState(system) == State::Paused)
     SetState(system, State::Running, false);
@@ -800,6 +744,57 @@ void core_on_es_title_changed(core_system_t* system)
   Core::OnESTitleChanged(*system);
 }
 
+/* The CPU thread, at a field's end or resumed with a field owed: parks
+ * until the next field is granted or the thread is asked to stop. Resumed,
+ * outside the run loop, it also leaves for a job queued for it: a pause
+ * that comes and goes before the parked thread wakes leaves a running
+ * state behind and a job only this thread can run. */
+void core_frame_gate_wait(core_system_t* system, bool leave_for_jobs)
+{
+  cpu_manager_t* const cpu = &system->GetCPU();
+  if (!Core::s_frame_gate_ready)
+    return;
+  for (;;)
+  {
+    int key;
+    if (Core::FieldGranted())
+    {
+      Core::s_frame_gate_owed = false;
+      return;
+    }
+    if (cpu_state(cpu) != CPU_STATE_RUNNING || (leave_for_jobs && cpu_has_pending_jobs(cpu)))
+    {
+      Core::s_frame_gate_owed = true;
+      return;
+    }
+    key = retro_eventcount_prepare_wait(&Core::s_frame_gate);
+    if (Core::FieldGranted() || cpu_state(cpu) != CPU_STATE_RUNNING ||
+        (leave_for_jobs && cpu_has_pending_jobs(cpu)))
+    {
+      retro_eventcount_cancel_wait(&Core::s_frame_gate);
+      continue;
+    }
+    retro_eventcount_commit_wait(&Core::s_frame_gate, key);
+  }
+}
+
+bool core_frame_gate_owed(void)
+{
+  return Core::s_frame_gate_owed;
+}
+
+void core_frame_gate_kick(void)
+{
+  if (Core::s_frame_gate_ready)
+    retro_eventcount_notify(&Core::s_frame_gate);
+}
+
+void core_step_frame(core_system_t* system)
+{
+  Core::s_frame_step = true;
+  Core::SetState(*system, Core::State::Running, false, true);
+}
+
 void core_on_new_field(core_system_t* system)
 {
   if (Core::s_frame_step)
@@ -824,7 +819,7 @@ void core_on_new_field(core_system_t* system)
       retro_atomic_fetch_add_int(&Core::s_fields_ended, 1);
     fifo_stop_gpu_loop(&system->GetFifo());
     if (gated)
-      Core::FrameGateWait(*system);
+      core_frame_gate_wait(system, false);
   }
 }
 
@@ -843,4 +838,15 @@ void core_update_input_gate(bool require_focus, bool require_full_focus)
 bool core_has_fake_video_mode(core_system_t* system)
 {
   return fifop_is_running_with_fake_vi_updates(system->GetFifoPlayer());
+}
+
+void core_display_message(const char* format, ...)
+{
+  // Nothing is drawn over the game: the message goes to the log.
+  char message[1024];
+  va_list args;
+  va_start(args, format);
+  vsnprintf(message, sizeof(message), format, args);
+  va_end(args);
+  NOTICE_LOG(CORE, "%s", message);
 }

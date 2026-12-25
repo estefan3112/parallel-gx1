@@ -848,7 +848,7 @@ void AXUCode::DoAXState(pointer_wrap_t* p)
   {
     if (!LoadResamplingCoefficients(true, m_coeffs_checksum))
     {
-      Core::DisplayMessage("Could not find the DSP polyphase resampling coefficients used by the "
+      core_display_message("Could not find the DSP polyphase resampling coefficients used by the "
                            "savestate. Aborting load state.");
       p->mode = POINTER_WRAP_VERIFY;
       return;

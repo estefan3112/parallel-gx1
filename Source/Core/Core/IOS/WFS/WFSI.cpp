@@ -490,7 +490,7 @@ IPCReply WFSIDevice::IOCtl(const IOCtlRequest& request)
 
   case IOCTL_WFSI_SET_DEVICE_NAME:
     INFO_LOG(IOS_WFS, "IOCTL_WFSI_SET_DEVICE_NAME");
-    m_device_name = mem_get_string(&memory, request.buffer_in, 0);
+    m_device_name = WFS::GuestString(&memory, request.buffer_in, 0);
     break;
 
   case IOCTL_WFSI_APPLY_TITLE_PROFILE:

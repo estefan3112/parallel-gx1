@@ -1,24 +1,26 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef VIDEOCOMMON_PIXEL_ENGINE_H
+#define VIDEOCOMMON_PIXEL_ENGINE_H
 
 /* The pixel engine's registers, as the CPU sees them: the configuration the GPU keeps in BP
  * memory read back, the token and finish interrupts the GPU raises, and the bounding box and
  * performance counters. A plain struct and functions on it, as everything here is to be. */
 
+#include <boolean.h>
 #include <retro_atomic.h>
+#include <retro_common_api.h>
+#include <retro_inline.h>
 
 #include "Common/CommonTypes.h"
+#include "Core/SystemC.h"
 
+RETRO_BEGIN_DECLS
+
+struct ct_event_type;
+struct mmio_mapping;
 struct pointer_wrap;
-
-namespace Core
-{
-class System;
-}
-typedef struct ct_event_type ct_event_type_t;
-typedef struct mmio_mapping mmio_mapping_t;
 
 /* Register addresses */
 enum
@@ -65,7 +67,7 @@ enum pe_alpha_read_mode
 
 typedef struct pixel_engine
 {
-  Core::System* system;
+  core_system_t* system;
 
   /* the registers as the CPU wrote them: only the control register and the alpha read mode
    * matter here */
@@ -84,22 +86,26 @@ typedef struct pixel_engine
   bool signal_token_interrupt;
   bool signal_finish_interrupt;
 
-  ct_event_type_t* event_type_set_token_finish;
+  struct ct_event_type* event_type_set_token_finish;
 } pixel_engine_t;
 
 /* Made with the system, before Init */
-void pe_construct(pixel_engine_t* pe, Core::System* system);
+void pe_construct(pixel_engine_t* pe, core_system_t* system);
 
 void pe_init(pixel_engine_t* pe);
 void pe_do_state(pixel_engine_t* pe, struct pointer_wrap* p);
 
-void pe_register_mmio(pixel_engine_t* pe, mmio_mapping_t* mmio, u32 base);
+void pe_register_mmio(pixel_engine_t* pe, struct mmio_mapping* mmio, u32 base);
 
 /* The video thread */
 void pe_set_token(pixel_engine_t* pe, u16 token, bool interrupt, int cycles_into_future);
 void pe_set_finish(pixel_engine_t* pe, int cycles_into_future);
 
-static inline enum pe_alpha_read_mode pe_alpha_read_mode(const pixel_engine_t* pe)
+static INLINE enum pe_alpha_read_mode pe_alpha_read_mode(const pixel_engine_t* pe)
 {
   return (enum pe_alpha_read_mode)(pe->alpha_read & 3);
 }
+
+RETRO_END_DECLS
+
+#endif

@@ -1,36 +1,22 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_MEMMAP_H
+#define CORE_HW_MEMMAP_H
 
-#include <string>
+#include <boolean.h>
+#include <retro_common_api.h>
 
 #include "Common/CommonTypes.h"
 #include "Common/MemArena.h"
-#include "Common/Swap.h"
 #include "Core/HW/MemmapC.h"
-#include "Core/PowerPC/MMU.h"
+#include "Core/PowerPC/PowerPCC.h"
+#include "Core/SystemC.h"
 
-// Global declarations
+RETRO_BEGIN_DECLS
+
+struct mmio_mapping;
 struct pointer_wrap;
-namespace Core
-{
-class System;
-}
-typedef struct mmio_mapping mmio_mapping_t;
-
-namespace Memory
-{
-constexpr u32 MEM1_BASE_ADDR = 0x80000000U;
-constexpr u32 MEM2_BASE_ADDR = 0x90000000U;
-constexpr u32 MEM1_SIZE_RETAIL = 0x01800000U;
-constexpr u32 MEM1_SIZE_GDEV = 0x04000000U;
-constexpr u32 MEM1_SIZE_MAX = 0x04000000U;
-constexpr u32 MEM2_SIZE_RETAIL = 0x04000000U;
-constexpr u32 MEM2_SIZE_NDEV = 0x08000000U;
-constexpr u32 MEM2_SIZE_MAX = 0x08000000U;
-
-}  // namespace Memory
 
 /* A region of the emulated machine's physical memory, and the view of it backing it */
 typedef struct mem_physical_region
@@ -67,15 +53,21 @@ typedef enum mem_host_page_type
 /* Views mapped for the DBATs: a handful of runs, one per BAT range and region */
 #define MEM_MAX_DBAT_VIEWS 256
 
-/* Per logical guest page (4 KiB), in a two-level table: a block covers MEM_PAGE_BLOCK_SIZE
- * pages. The blocks are one allocation made with the fastmem arena, taking memory as their pages
- * are used, and kept until shutdown. */
+/* The logical pages of 4 KiB, a table entry each in one allocation for them all, which takes memory
+ * only where pages are used. What is counted for a block of them at a time says where the entries
+ * in use are, for when all of them go. */
+#define MEM_LOGICAL_PAGES (1u << (32 - PPC_HW_PAGE_INDEX_SHIFT))
 #define MEM_PAGE_BLOCK_SHIFT 10
 #define MEM_PAGE_BLOCK_SIZE (1u << MEM_PAGE_BLOCK_SHIFT)
-#define MEM_PAGE_BLOCKS (1u << (32 - 12 - MEM_PAGE_BLOCK_SHIFT))
+#define MEM_PAGE_BLOCKS (MEM_LOGICAL_PAGES >> MEM_PAGE_BLOCK_SHIFT)
 
-/* A guest page with no translation, in the large page tables */
-#define MEM_INVALID_MAPPING 0xFFFFFFFFu
+/* What the page table has for the guest pages, by what can be done with them */
+enum
+{
+  MEM_PAGES_READABLE,
+  MEM_PAGES_WRITEABLE,
+  MEM_NUM_PAGE_KINDS
+};
 
 /* The emulated machine's memory and its maps in host memory. A plain struct and functions on
  * it, as everything here is to be. */
@@ -122,7 +114,7 @@ struct memory_manager
   bool is_initialized;
 
   /* made at Init, deleted at Shutdown */
-  mmio_mapping_t* mmio_mapping;
+  struct mmio_mapping* mmio_mapping;
 
   mem_arena_t arena;
 
@@ -173,38 +165,41 @@ struct memory_manager
   mem_logical_view_t dbat_views[MEM_MAX_DBAT_VIEWS];
   u32 dbat_view_count;
 
-  /* the view mapped for a page table entry, mapped_pointer NULL when none */
-  mem_logical_view_t* page_table_views[MEM_PAGE_BLOCKS];
-  mem_logical_view_t* page_table_view_pool;
+  /* the view mapped for each logical page, mapped_pointer NULL where none, and how many there are;
+   * without the table, no page is mapped */
+  mem_logical_view_t* page_table_views;
   u32 page_table_view_counts[MEM_PAGE_BLOCKS];
+  u32 num_page_table_views;
 
-  void* physical_page_mappings[PowerPC::BAT_PAGE_COUNT];
-  void* logical_page_mappings[PowerPC::BAT_PAGE_COUNT];
+  void* physical_page_mappings[PPC_BAT_PAGE_COUNT];
+  void* logical_page_mappings[PPC_BAT_PAGE_COUNT];
 
-  /* If the host page size is larger than the guest page size, these two tables keep the
-   * translation of each guest page, MEM_INVALID_MAPPING when none, to tell which guest pages can
-   * be combined and mapped as one host page; same blocks as above, one u32 per guest page. */
-  u32* large_readable_pages[MEM_PAGE_BLOCKS];
-  u32* large_writeable_pages[MEM_PAGE_BLOCKS];
+  /* Where the host page size is larger than the guest page size, the translation of each guest
+   * page, to tell which can be combined and mapped as one host page: 0 for none, else the address
+   * with bit 0 set */
+  u32* large_pages[MEM_NUM_PAGE_KINDS];
+  bool has_large_pages[MEM_NUM_PAGE_KINDS][MEM_PAGE_BLOCKS];
 
-  Core::System* system;
+  core_system_t* system;
 };
 
-void mem_construct(memory_manager_t* mem, Core::System* system);
+void mem_construct(memory_manager_t* mem, core_system_t* system);
 void mem_destroy(memory_manager_t* mem);
 
 bool mem_is_address_in_fastmem_area(const memory_manager_t* mem, const u8* address);
 
 /* Init and Shutdown */
-void mem_init_mmio(memory_manager_t* mem, Core::System& system);
-/* false, and nothing is mapped, where the host has no memory for it */
+/* The memory and the registers' map, empty. False, and nothing is mapped, where the host has no
+ * memory for it. */
 bool mem_init(memory_manager_t* mem);
 void mem_shutdown(memory_manager_t* mem);
+/* False, with nothing left mapped, where the host cannot */
 bool mem_init_fastmem_arena(memory_manager_t* mem);
 void mem_shutdown_fastmem_arena(memory_manager_t* mem);
 void mem_do_state(memory_manager_t* mem, struct pointer_wrap* p);
 
-void mem_update_dbat_mappings(memory_manager_t* mem, const PowerPC::BatTable& dbat_table);
+/* @dbat_table: PPC_BAT_PAGE_COUNT entries */
+void mem_update_dbat_mappings(memory_manager_t* mem, const u32* dbat_table);
 void mem_add_page_table_mapping(memory_manager_t* mem, u32 logical_address, u32 translated_address,
                                 bool writeable);
 void mem_remove_page_table_mappings(memory_manager_t* mem, const u32* logical_addresses,
@@ -212,6 +207,6 @@ void mem_remove_page_table_mappings(memory_manager_t* mem, const u32* logical_ad
 bool mem_is_page_table_mapped(memory_manager_t* mem, u32 logical_address, bool* writeable);
 void mem_remove_all_page_table_mappings(memory_manager_t* mem);
 
-/* A null terminated string where size is 0, else as mem_copy_string_from_emu; the rest that
- * accesses physically addressed memory is in MemmapC.h */
-std::string mem_get_string(const memory_manager_t* mem, u32 em_address, size_t size);
+RETRO_END_DECLS
+
+#endif

@@ -1,25 +1,22 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
 #include "Core/HW/CPU.h"
 
-#include "Common/Thread.h"
-#include "Common/Timer.h"
 #include "Core/CPUThreadConfigCallback.h"
-#include "Core/Config/MainSettings.h"
-#include "Core/Core.h"
-#include "Core/Host.h"
-#include "Core/PowerPC/PowerPC.h"
-#include "Core/System.h"
-#include "Core/SystemC.h"
+#include "Core/PowerPC/PowerPCC.h"
 #include "VideoCommon/AsyncRequests.h"
 #include "VideoCommon/Fifo.h"
 
-static_assert(sizeof(retro_atomic_int_t) == sizeof(cpu_state_t), "the JITs read the state");
+/* the JITs read the one as the other */
+typedef char cpu_state_is_atomic_sized[sizeof(retro_atomic_int_t) == sizeof(cpu_state_t) ? 1 : -1];
 
-void cpu_construct(cpu_manager_t* cpu, Core::System* system)
+void cpu_construct(cpu_manager_t* cpu, core_system_t* system, struct power_pc* ppc,
+                   struct fifo_manager* fifo)
 {
   cpu->system = system;
+  cpu->ppc = ppc;
+  cpu->fifo = fifo;
   retro_atomic_int_init(&cpu->state, CPU_STATE_POWER_DOWN);
   retro_atomic_int_init(&cpu->stepping_claimed, 0);
   retro_atomic_int_init(&cpu->cpu_thread_active, 0);
@@ -63,7 +60,7 @@ void cpu_destroy(cpu_manager_t* cpu)
 
 void cpu_init(cpu_manager_t* cpu, enum cpu_core_kind cpu_core)
 {
-  ppc_init(cpu->system->GetPowerPC(), cpu_core);
+  ppc_init(cpu->ppc, cpu_core);
   retro_atomic_store_release_int(&cpu->state, CPU_STATE_STEPPING);
 }
 
@@ -72,7 +69,7 @@ void cpu_shutdown(cpu_manager_t* cpu)
   cpu_stop(cpu);
   cpu_drop_pending_jobs(cpu);
   retro_atomic_store_release_int(&cpu->cpu_run_state_reached, 0);
-  ppc_shutdown(cpu->system->GetPowerPC());
+  ppc_shutdown(cpu->ppc);
 }
 
 static void cpu_execute_pending_jobs(cpu_manager_t* cpu)
@@ -158,11 +155,8 @@ static void cpu_wake_cpu(cpu_manager_t* cpu)
 
 void cpu_run(cpu_manager_t* cpu)
 {
-  Core::System& system = *cpu->system;
-  power_pc_t* const power_pc = system.GetPowerPC();
-
   retro_atomic_store_release_int(&cpu->cpu_run_state_reached, 1);
-  fifo_interrupt_gpu_loop(&system.GetFifo());
+  fifo_interrupt_gpu_loop(cpu->fifo);
   while (cpu_state(cpu) != CPU_STATE_POWER_DOWN)
   {
     cpu_execute_pending_jobs(cpu);
@@ -174,16 +168,16 @@ void cpu_run(cpu_manager_t* cpu)
       break;
 
     case CPU_STATE_RUNNING:
-      if (Core::FrameGateOwed())
+      if (core_frame_gate_owed())
       {
-        Core::FrameGateWait(system, true);
-        if (Core::FrameGateOwed())
+        core_frame_gate_wait(cpu->system, true);
+        if (core_frame_gate_owed())
           break;
       }
       if (!cpu_try_enter_active(cpu, CPU_STATE_RUNNING))
         break;
 
-      ppc_run_loop(power_pc);
+      ppc_run_loop(cpu->ppc);
 
       cpu_leave_active(cpu);
       break;
@@ -214,15 +208,11 @@ void cpu_run(cpu_manager_t* cpu)
 
 void cpu_run_single_frame(cpu_manager_t* cpu)
 {
-  Core::System& system = *cpu->system;
-
   cpu_execute_pending_jobs(cpu);
 
-  Core::s_frame_step = true;
+  core_step_frame(cpu->system);
 
-  Core::SetState(system, Core::State::Running, false, true);
-
-  ppc_run_loop(system.GetPowerPC());
+  ppc_run_loop(cpu->ppc);
 
   async_requests_pull();
 }
@@ -230,11 +220,11 @@ void cpu_run_single_frame(cpu_manager_t* cpu)
 void cpu_stop(cpu_manager_t* cpu)
 {
   retro_atomic_exchange_int(&cpu->state, CPU_STATE_POWER_DOWN);
-  Core::FrameGateKick();
+  core_frame_gate_kick();
   cpu_wake_cpu(cpu);
   cpu_wait_for_idle(cpu);
 
-  fifo_emulator_state(&cpu->system->GetFifo(), false);
+  fifo_emulator_state(cpu->fifo, false);
 }
 
 /* @s, unless powered down */
@@ -259,18 +249,18 @@ void cpu_set_stepping(cpu_manager_t* cpu, bool stepping)
   if (stepping)
   {
     cpu_set_state_checked(cpu, CPU_STATE_STEPPING);
-    Core::FrameGateKick();
+    core_frame_gate_kick();
 
     if (!core_is_cpu_thread())
       cpu_wait_for_idle(cpu);
 
-    fifo_emulator_state(&cpu->system->GetFifo(), false);
+    fifo_emulator_state(cpu->fifo, false);
   }
   else if (cpu_set_state_checked(cpu, CPU_STATE_RUNNING))
   {
     if (!core_is_cpu_thread())
       cpu_wake_cpu(cpu);
-    fifo_emulator_state(&cpu->system->GetFifo(), true);
+    fifo_emulator_state(cpu->fifo, true);
   }
 
   cpu_release_stepping(cpu);
@@ -279,7 +269,7 @@ void cpu_set_stepping(cpu_manager_t* cpu, bool stepping)
 void cpu_break(cpu_manager_t* cpu)
 {
   cpu_set_state_checked(cpu, CPU_STATE_STEPPING);
-  fifo_emulator_state(&cpu->system->GetFifo(), false);
+  fifo_emulator_state(cpu->fifo, false);
 }
 
 void cpu_add_job(cpu_manager_t* cpu, cpu_job_t* job)
@@ -287,9 +277,9 @@ void cpu_add_job(cpu_manager_t* cpu, cpu_job_t* job)
   mpsc_stack_push(&cpu->pending_jobs, &job->link);
   /* Out of the run loop at the slice's end, or off the frame gate, for it. In single core the
    * thread runs the CPU only inside its frames, and takes the jobs as the next one starts. */
-  if (cpu->system->IsDualCoreMode())
+  if (cpu->fifo->is_dual_core)
     retro_atomic_cas_int(&cpu->state, CPU_STATE_RUNNING, CPU_STATE_RUN_JOBS);
-  Core::FrameGateKick();
+  core_frame_gate_kick();
   cpu_wake_cpu(cpu);
 }
 

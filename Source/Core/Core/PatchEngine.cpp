@@ -355,11 +355,11 @@ void LoadPatches()
   for (i = 0; i < s_num_on_frame; i++)
     enabled_patch_count += s_on_frame[i].enabled ? 1 : 0;
   if (enabled_patch_count > 0)
-    Core::DisplayMessage("%u game patch(es) enabled", enabled_patch_count);
+    core_display_message("%u game patch(es) enabled", enabled_patch_count);
 
   const size_t enabled_cheat_count = ActionReplay::CountEnabledCodes() + Gecko::CountEnabledCodes();
   if (enabled_cheat_count > 0)
-    Core::DisplayMessage("%" PRIu64 " cheat(s) enabled", (u64)enabled_cheat_count);
+    core_display_message("%" PRIu64 " cheat(s) enabled", (u64)enabled_cheat_count);
 }
 
 /* Whether a function with its stack frame at sp, or one that called it, returns below the

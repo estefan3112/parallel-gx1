@@ -47,6 +47,7 @@
 #include "Common/Logging/Log.h"
 #include "Common/MemoryUtil.h"
 #include "Common/PointerWrap.h"
+#include "Common/Swap.h"
 
 #include "Core/Core.h"
 #include "Core/HW/CPU.h"

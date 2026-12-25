@@ -386,7 +386,7 @@ void dsp_hle_do_state(dsp_hle_t* hle, pointer_wrap_t* p)
   pointer_wrap_do_bool(p, &is_hle);
   if (!is_hle && pointer_wrap_is_read(p))
   {
-    Core::DisplayMessage("State is incompatible with current DSP engine. Aborting load state.");
+    core_display_message("State is incompatible with current DSP engine. Aborting load state.");
     p->mode = POINTER_WRAP_VERIFY;
     return;
   }

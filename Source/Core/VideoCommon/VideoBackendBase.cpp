@@ -169,6 +169,11 @@ void VideoBackendBase::Video_OutputXFB(u32 xfb_addr, u32 fb_width, u32 fb_stride
                                           sizeof(next_swap_estimated_ticks));
 }
 
+void video_do_state(pointer_wrap_t* p)
+{
+  g_video_backend->DoState(p);
+}
+
 void video_output_xfb(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height, u64 ticks)
 {
   g_video_backend->Video_OutputXFB(xfb_addr, fb_width, fb_stride, fb_height, ticks);
@@ -512,7 +517,7 @@ bool VideoBackendBase::InitializeShared(AbstractGfx* gfx,
 
   if (g_Config.bDumpTextures)
   {
-    Core::DisplayMessage("Texture Dumping is enabled. This will reduce performance.");
+    core_display_message("Texture Dumping is enabled. This will reduce performance.");
   }
 
   g_shader_cache->InitializeShaderCache();

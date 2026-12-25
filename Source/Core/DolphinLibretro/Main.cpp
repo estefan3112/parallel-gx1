@@ -829,7 +829,7 @@ static void MeasureState(void* context)
 {
   pointer_wrap_t p;
   pointer_wrap_init(&p, (u8**)context, sizeof(size_t), POINTER_WRAP_MEASURE);
-  State::DoState(Core::System::GetInstance(), &p);
+  core_do_state(&Core::System::GetInstance(), &p);
 }
 
 size_t retro_serialize_size(void)
@@ -882,7 +882,7 @@ bool retro_serialize(void* data, size_t size)
     /* this thread is the CPU thread here: the state is written in place */
     pointer_wrap_t p;
     pointer_wrap_init(&p, (u8**)&data, size, POINTER_WRAP_WRITE);
-    State::DoState(system, &p);
+    core_do_state(&system, &p);
     /* a state that did not fit, or that something in it refused, ends in another mode */
     complete = p.mode == POINTER_WRAP_WRITE;
   }
@@ -921,7 +921,7 @@ bool retro_unserialize(const void* data, size_t size)
     /* this thread is the CPU thread here: the state is read in place */
     pointer_wrap_t p;
     pointer_wrap_init(&p, (u8**)&data, size, POINTER_WRAP_READ);
-    State::DoState(system, &p);
+    core_do_state(&system, &p);
     /* a state that did not fit, or that something in it refused, ends in another mode */
     complete = p.mode == POINTER_WRAP_READ;
   }
@@ -1087,7 +1087,7 @@ void retro_cheat_set(unsigned index, bool enabled, const char *code)
   }
   if (!config_get_bool(&MAIN_ENABLE_CHEATS))
   {
-    Core::DisplayMessage("You cannot apply any cheats until you have enabled the following option:\n"
+    core_display_message("You cannot apply any cheats until you have enabled the following option:\n"
       "Core > Internal Cheats - set this to ON");
     return;
   }
@@ -1095,7 +1095,7 @@ void retro_cheat_set(unsigned index, bool enabled, const char *code)
   const bool importCheats = Libretro::GetOption<bool>(Libretro::Options::retroarch_core::CHEATS_IMPORT, true);
   if (!importCheats)
   {
-    Core::DisplayMessage("You cannot apply any cheats until you enabled the following option:\n"
+    core_display_message("You cannot apply any cheats until you enabled the following option:\n"
       "Core > Automatically Import Cheats into RetroArch - set this to ON");
     return;
   }

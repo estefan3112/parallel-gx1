@@ -218,11 +218,6 @@ typedef struct dvd_interface
 void dvdi_construct(dvd_interface_t* dvdi, Core::System* system);
 void dvdi_destroy(dvd_interface_t* dvdi);
 
-void dvdi_init(dvd_interface_t* dvdi);
-void dvdi_shutdown(dvd_interface_t* dvdi);
-void dvdi_do_state(dvd_interface_t* dvdi, struct pointer_wrap* p);
-
-void dvdi_register_mmio(dvd_interface_t* dvdi, mmio_mapping_t* mmio, u32 base, bool is_wii);
 
 /* takes disc; the auto disc change paths are kept when NULL */
 void dvdi_set_disc(dvd_interface_t* dvdi, DiscIO::VolumeDisc* disc,

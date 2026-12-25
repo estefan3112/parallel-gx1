@@ -9,6 +9,7 @@
 
 #include "Common/AddressMap.h"
 #include "Common/CommonTypes.h"
+#include "Core/PowerPC/PowerPCC.h"
 
 struct pointer_wrap;
 
@@ -24,18 +25,18 @@ namespace PowerPC
 {
 struct PowerPCState;
 
-constexpr int BAT_INDEX_SHIFT = 17;
-constexpr u32 BAT_PAGE_SIZE = 1 << BAT_INDEX_SHIFT;
-constexpr u32 BAT_PAGE_COUNT = 1 << (32 - BAT_INDEX_SHIFT);
-constexpr u32 BAT_MAPPED_BIT = 0x1;
-constexpr u32 BAT_PHYSICAL_BIT = 0x2;
-constexpr u32 BAT_WI_BIT = 0x4;
-constexpr u32 BAT_RESULT_MASK = UINT32_C(~0x7);
+constexpr int BAT_INDEX_SHIFT = PPC_BAT_INDEX_SHIFT;
+constexpr u32 BAT_PAGE_SIZE = PPC_BAT_PAGE_SIZE;
+constexpr u32 BAT_PAGE_COUNT = PPC_BAT_PAGE_COUNT;
+constexpr u32 BAT_MAPPED_BIT = PPC_BAT_MAPPED_BIT;
+constexpr u32 BAT_PHYSICAL_BIT = PPC_BAT_PHYSICAL_BIT;
+constexpr u32 BAT_WI_BIT = PPC_BAT_WI_BIT;
+constexpr u32 BAT_RESULT_MASK = PPC_BAT_RESULT_MASK;
 typedef u32 BatTable[BAT_PAGE_COUNT];  // 128 KB
 
-constexpr size_t HW_PAGE_SIZE = 4096;
+constexpr size_t HW_PAGE_SIZE = PPC_HW_PAGE_SIZE;
 constexpr size_t HW_PAGE_MASK = HW_PAGE_SIZE - 1;
-constexpr u32 HW_PAGE_INDEX_SHIFT = 12;
+constexpr u32 HW_PAGE_INDEX_SHIFT = PPC_HW_PAGE_INDEX_SHIFT;
 constexpr u32 HW_PAGE_INDEX_MASK = 0x3f;
 
 constexpr u32 PAGE_TABLE_MIN_SIZE = 0x10000;

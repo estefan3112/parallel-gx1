@@ -185,7 +185,7 @@ bool TriggerSTMPowerEvent()
   if (!ios || !ios_stm_has_hook(ios))
     return false;
 
-  Core::DisplayMessage("Shutting down");
+  core_display_message("Shutting down");
   pi_power_button_tap(&ios->system->GetProcessorInterface());
 
   return true;

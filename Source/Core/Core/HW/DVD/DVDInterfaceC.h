@@ -16,6 +16,8 @@ struct es_blob;
 /* The disc interface (DVDInterface.h) and the thread that reads the disc (DVDThread.h), for C: what
  * IOS and the registers use of them */
 typedef struct dvd_interface dvd_interface_t;
+struct mmio_mapping;
+struct pointer_wrap;
 typedef struct dvd_thread dvd_thread_t;
 
 /* What the interface interrupts for */
@@ -41,6 +43,12 @@ typedef enum dvd_eject_cause
    DVD_EJECT_USER,
    DVD_EJECT_SOFTWARE
 } dvd_eject_cause_t;
+
+void dvdi_init(dvd_interface_t *dvdi);
+void dvdi_shutdown(dvd_interface_t *dvdi);
+void dvdi_do_state(dvd_interface_t *dvdi, struct pointer_wrap *p);
+void dvdi_register_mmio(dvd_interface_t *dvdi, struct mmio_mapping *mmio, uint32_t base,
+      bool is_wii);
 
 void dvdi_reset_drive(dvd_interface_t *dvdi, bool spinup);
 void dvdi_eject_disc(dvd_interface_t *dvdi, dvd_eject_cause_t cause);
