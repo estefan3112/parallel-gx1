@@ -485,6 +485,7 @@ void dx11_framebuffer_delete(struct gfx_framebuffer *framebuffer)
    dx11_framebuffer_t *fb = (dx11_framebuffer_t*)framebuffer;
    if (!fb)
       return;
+   dx11_state_forget_framebuffer(fb);
    DX11_RELEASE(fb->dsv);
    DX11_RELEASE(fb->integer_rtv);
    DX11_RELEASE(fb->rtv);

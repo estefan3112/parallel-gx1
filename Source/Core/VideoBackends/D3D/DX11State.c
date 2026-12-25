@@ -37,6 +37,14 @@ void dx11_state_shutdown(void)
    memset(&g_dx11_state, 0, sizeof(g_dx11_state));
 }
 
+void dx11_state_forget_framebuffer(const dx11_framebuffer_t *framebuffer)
+{
+   if (g_dx11_state.current.framebuffer == framebuffer)
+      g_dx11_state.current.framebuffer = NULL;
+   if (g_dx11_state.pending.framebuffer == framebuffer)
+      g_dx11_state.pending.framebuffer = NULL;
+}
+
 void dx11_state_unbind_input_buffers(void)
 {
    struct dx11_resources *current = &g_dx11_state.current;
@@ -107,7 +115,7 @@ void dx11_state_apply(void)
 
    /* The framebuffer before the textures: the runtime unbinds a texture that would be read and
     * drawn into. */
-   if (dirty & DX11_DIRTY_FRAMEBUFFER)
+   if ((dirty & DX11_DIRTY_FRAMEBUFFER) && pending->framebuffer)
    {
       framebuffer_bind(pending);
       current->framebuffer = pending->framebuffer;

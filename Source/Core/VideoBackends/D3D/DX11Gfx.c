@@ -162,7 +162,8 @@ static void dx11_set_framebuffer(struct gfx_device *self, struct gfx_framebuffer
 {
    const dx11_framebuffer_t *fb = (const dx11_framebuffer_t*)framebuffer;
    (void)self;
-   if (*s_gfx.framebuffer == framebuffer)
+   /* by what is bound too: one made at the address of the one that went is not it */
+   if (*s_gfx.framebuffer == framebuffer && g_dx11_state.pending.framebuffer == fb)
       return;
    /* not left bound as a texture and as a render target */
    dx11_framebuffer_unbind(fb);
