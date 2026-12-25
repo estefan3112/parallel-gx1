@@ -62,6 +62,21 @@ struct deko_ring
    uint64_t          tail;
 };
 
+/* The Switch 2's drako3d: its GPU runs other code (Tools/deko3d defines it by
+ * hand to have the pieces for it) */
+#if defined(__SWITCH2__) && !defined(DEKO_SWITCH2)
+#define DEKO_SWITCH2
+#endif
+
+/* The scratch memory a warp has, in bytes: deko3d's default on the Switch, as
+ * none of what MaxwellCompiler makes needs any, and more for what uam2 makes.
+ * In steps of 2 KB, as drako3d rounds what is between down. */
+#ifdef DEKO_SWITCH2
+#define DEKO_WARP_SCRATCH (32u * 1024)
+#else
+#define DEKO_WARP_SCRATCH (2u * 1024)
+#endif
+
 /* How far a barrier goes: each covers the ones before it */
 enum deko_barrier
 {

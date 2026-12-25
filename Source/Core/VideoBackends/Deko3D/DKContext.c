@@ -764,6 +764,7 @@ bool deko_context_create(DkDevice device)
       deko.barriers[i] = 1;
    dkQueueMakerDefaults(&maker, device);
    maker.flags = DkQueueFlags_Graphics;
+   maker.perWarpScratchMemorySize = DEKO_WARP_SCRATCH;
    deko.queue  = dkQueueCreate(&maker);
    if (!deko.queue)
       return false;

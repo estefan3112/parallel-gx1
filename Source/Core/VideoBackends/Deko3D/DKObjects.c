@@ -9,7 +9,11 @@
 
 #include "Common/Logging/LogC.h"
 #include "Common/ObjectPool.h"
+#ifdef DEKO_SWITCH2
+#include "VideoBackends/Deko3D/spv_drako3d.h"
+#else
 #include "VideoBackends/Deko3D/MaxwellCompiler.h"
+#endif
 #include "VideoCommon/GfxFormat.h"
 #include "VideoCommon/ShaderArena.h"
 #include "VideoCommon/ShaderText.h"
@@ -495,6 +499,16 @@ enum
    DKSH_HEADER_SIZE = 24
 };
 
+/* The scratch memory a warp needs, the sixth word of the program's header */
+static uint32_t deko_module_scratch(const uint8_t *module, uint32_t program, uint32_t control)
+{
+   uint32_t scratch;
+   if (control < 24 || program > control - 24)
+      return ~0u;
+   memcpy(&scratch, module + program + 20, sizeof(scratch));
+   return scratch;
+}
+
 static bool deko_module_sizes(const uint8_t *module, size_t size, uint32_t *control,
       uint32_t *code)
 {
@@ -507,7 +521,8 @@ static bool deko_module_sizes(const uint8_t *module, size_t size, uint32_t *cont
    return words[0] == DKSH_MAGIC_WORD && words[1] == DKSH_HEADER_SIZE && words[5] == 1
       && *control % DK_SHADER_CODE_ALIGNMENT == 0 && *code % DK_SHADER_CODE_ALIGNMENT == 0
       && words[4] >= DKSH_HEADER_SIZE && words[4] <= *control && *control <= size
-      && *code <= size - *control && *code != 0;
+      && *code <= size - *control && *code != 0
+      && deko_module_scratch(module, words[4], *control) <= DEKO_WARP_SCRATCH;
 }
 
 /* A shader keeping its own copy of the module, for its first draw and
@@ -534,6 +549,35 @@ static struct gfx_shader *deko_shader_from_module(uint32_t stage, const void *mo
    return &shader->base;
 }
 
+#ifdef DEKO_SWITCH2
+/* The descriptor sets are as MaxwellCompiler.h has them: each holds one kind
+ * of binding, whose numbers are drako3d's slots already */
+static uint32_t deko_slot(const void *user, enum dk2_kind kind, uint32_t set, uint32_t binding)
+{
+   (void)user;
+   (void)kind;
+   (void)set;
+   return binding;
+}
+
+/* The stage of the SPIR-V rslc made, by uam2 */
+static struct gfx_shader *deko_shader_from_spirv(uint32_t stage, const uint32_t *words, size_t n)
+{
+   char err[256];
+   dk2_shader module;
+   struct gfx_shader *shader;
+   if (!dk2_from_spirv(words, n, deko_slot, NULL, &module, err, sizeof(err)))
+   {
+      common_log(COMMON_LOG_LERROR, COMMON_LOG_VIDEO, __FILE__, __LINE__,
+            "Could not compile a stage for the Switch 2: %s", err);
+      return NULL;
+   }
+   shader = deko_shader_from_module(stage, module.dk2_dksh,
+         (size_t)module.dk2_control_size + module.dk2_code_size);
+   dk2_free(&module);
+   return shader;
+}
+#else
 /* The stage of the SPIR-V rslc made. The work block is this thread's,
  * kept between compiles. */
 static struct gfx_shader *deko_shader_from_spirv(uint32_t stage, const uint32_t *words, size_t n)
@@ -563,6 +607,7 @@ static struct gfx_shader *deko_shader_from_spirv(uint32_t stage, const uint32_t 
       shader_arena_blob_release(work);
    return shader;
 }
+#endif
 
 static bool deko_rslc_stage(uint32_t stage, enum rslc_stage *out)
 {

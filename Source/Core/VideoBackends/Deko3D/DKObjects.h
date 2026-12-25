@@ -10,7 +10,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <deko3d.h>
+#include <libretro_deko3d.h>
 
 #include <boolean.h>
 #include <retro_atomic.h>

@@ -265,6 +265,7 @@ static void deko_bind_fixed(void)
             s_gfx.bbox.size);
 }
 
+#ifndef DEKO_SWITCH2
 /* deko3d (0.5.0 and before) gives the GPU the colour's destination factor
  * for the alpha as well (dkCmdBufBindBlendStates, gpu_3d_state.cpp). Where
  * they differ the register is written again: the 3D engine's
@@ -280,6 +281,7 @@ static void deko_fix_alpha_factor(DkCmdBuf cmd, uint32_t target, const DkBlendSt
    words[1] = (factor & 0x1fu) | ((factor & 0x20u) ? 0xc000u : 0u);
    dkCmdBufReplayCmds(cmd, words, 2);
 }
+#endif
 
 /* The render states that are not the ones bound */
 static void deko_bind_state(bool all)
@@ -295,7 +297,9 @@ static void deko_bind_state(bool all)
    if (all || memcmp(&b->blend, &w->blend, sizeof(w->blend)))
    {
       dkCmdBufBindBlendState(deko.cmd, 0, &w->blend);
+#ifndef DEKO_SWITCH2
       deko_fix_alpha_factor(deko.cmd, 0, &w->blend);
+#endif
    }
    if (all || memcmp(&b->depth, &w->depth, sizeof(w->depth)))
       dkCmdBufBindDepthStencilState(deko.cmd, &w->depth);

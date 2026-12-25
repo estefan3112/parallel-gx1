@@ -15,7 +15,7 @@ flags="$flags -DRSLC_BUILD -DRSLC_NO_DXBC"
 [ -n "$SANITIZE" ] && flags="$flags -g -O1 -fsanitize=address,undefined"
 ${CC:-cc} $flags -I"$work" -I"$here" -I"$core" -I"$common/include" -o "$work/renderer_test" \
    "$here/renderer_test.c" "$here/mock_api.c" "$here/mock_draw.c" "$here/gm20b.c" \
-   "$core"/VideoBackends/Deko3D/*.c "$core/Common/ObjectPool.c" "$core/VideoCommon/GfxBackend.c" \
+   "$core"/VideoBackends/Deko3D/DK*.c "$core"/VideoBackends/Deko3D/Maxwell*.c "$core/Common/ObjectPool.c" "$core/VideoCommon/GfxBackend.c" \
    "$core/VideoCommon/ShaderArena.c" "$core/VideoCommon/ShaderBuild.c" \
    "$core/VideoCommon/ShaderText.c" "$common"/gfx/shaders/rslc_*.c \
    "$common/rthreads/rthreads.c" "$common/compat/compat_strl.c" -lm -lpthread || exit 1
