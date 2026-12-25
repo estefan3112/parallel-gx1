@@ -5,7 +5,7 @@
 
 #include "VideoCommon/Gfx.h"
 #include "VideoCommon/GfxRect.h"
-#include "VideoCommon/TextureCacheBase.h"
+#include "VideoCommon/TextureCache.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfigC.h"
 
@@ -134,7 +134,7 @@ private:
 
   u32 m_auto_resolution_scale = 1;
 
-  RcTcacheEntry m_xfb_entry;
+  struct tcache_entry* m_xfb_entry = nullptr;
   // Internal resolution multiplier scaled XFB size
   struct gfx_rect m_xfb_rect
   {
@@ -145,7 +145,7 @@ private:
    * Fields that repeat it keep it as m_xfb_entry, locked; fields that
    * blank the screen present nothing, so it is locked here until a
    * picture replaces it. */
-  RcTcacheEntry m_handed_entry;
+  struct tcache_entry* m_handed_entry = nullptr;
   bool m_handed_locked = false;
 
   void ReleaseHandedEntry();
@@ -157,7 +157,7 @@ private:
   {
     HELD_ENTRIES = 4
   };
-  RcTcacheEntry m_held_entries[HELD_ENTRIES];
+  struct tcache_entry* m_held_entries[HELD_ENTRIES] = {};
 
   /* Lets go of those the output no longer holds; the index of a free
    * place, or -1. */

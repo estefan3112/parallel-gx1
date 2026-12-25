@@ -138,7 +138,7 @@ GraphicsModManager::GetProjectionTextureActions(ProjectionType projection_type,
 {
   if (!m_num_targets)
     return {nullptr, 0};
-  char key[TextureInfo::NAME_SIZE + 16];
+  char key[TEXTURE_NAME_SIZE + 16];
   snprintf(key, sizeof(key), "t%s_%d", texture_name, static_cast<int>(projection_type));
   return Find(key);
 }
@@ -147,7 +147,7 @@ GraphicsModActionList GraphicsModManager::GetDrawStartedActions(const char* text
 {
   if (!m_num_targets)
     return {nullptr, 0};
-  char key[TextureInfo::NAME_SIZE + 16];
+  char key[TEXTURE_NAME_SIZE + 16];
   snprintf(key, sizeof(key), "d%s", texture_name);
   return Find(key);
 }
@@ -156,7 +156,7 @@ GraphicsModActionList GraphicsModManager::GetTextureLoadActions(const char* text
 {
   if (!m_num_targets)
     return {nullptr, 0};
-  char key[TextureInfo::NAME_SIZE + 16];
+  char key[TEXTURE_NAME_SIZE + 16];
   snprintf(key, sizeof(key), "l%s", texture_name);
   return Find(key);
 }
@@ -526,4 +526,27 @@ void graphics_mods_on_projection(const char* const* textures, u32 num_textures,
     for (a = 0; a < lists[i].count; a++)
       lists[i].actions[a]->OnProjection(&projection);
   }
+}
+
+bool graphics_mods_before_efb(u32 width, u32 height, TextureFormat format, u32* scaled_width,
+                              u32* scaled_height)
+{
+  bool skip = false;
+  GraphicsModActionData::PreEFB efb{width, height, &skip, scaled_width, scaled_height};
+  FBInfo info;
+  info.m_width = width;
+  info.m_height = height;
+  info.m_texture_format = format;
+  const GraphicsModActionList list = g_graphics_mod_manager->GetEFBActions(info);
+  for (u32 i = 0; i < list.count; i++)
+    list.actions[i]->BeforeEFB(&efb);
+  return skip;
+}
+
+void graphics_mods_on_texture_load(const char* name)
+{
+  GraphicsModActionData::TextureLoad load{name};
+  const GraphicsModActionList list = g_graphics_mod_manager->GetTextureLoadActions(name);
+  for (u32 i = 0; i < list.count; i++)
+    list.actions[i]->OnTextureLoad(&load);
 }

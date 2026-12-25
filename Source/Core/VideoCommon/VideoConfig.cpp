@@ -18,7 +18,7 @@
 #include "VideoCommon/GraphicsModSystem/Runtime/GraphicsModManager.h"
 #include "VideoCommon/PixelShaderManager.h"
 #include "VideoCommon/ShaderGenCommon.h"
-#include "VideoCommon/TextureCacheBase.h"
+#include "VideoCommon/TextureCache.h"
 #include "VideoCommon/VertexManagerBase.h"
 #include "VideoCommon/XFMemory.h"
 
@@ -73,7 +73,7 @@ void CheckForConfigChanges()
     g_graphics_mod_manager->LoadGameMods();
 
   // Update texture cache settings with any changed options.
-  g_texture_cache->OnConfigChanged(g_ActiveConfig);
+  texture_cache_on_config_changed(&g_ActiveConfig);
 
   // EFB tile cache doesn't need to notify the backend.
   if (old_efb_access_tile_size != g_ActiveConfig.iEFBAccessTileSize)

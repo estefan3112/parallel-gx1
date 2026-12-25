@@ -19,6 +19,7 @@
 #include "VideoCommon/FramebufferShaderGen.h"
 #include "VideoCommon/PixelShaderManager.h"
 #include "VideoCommon/ShaderGenCommon.h"
+#include "VideoCommon/TextureCache.h"
 #include "VideoCommon/VideoC.h"
 #include "VideoCommon/VideoConfigC.h"
 #include "VideoCommon/VideoEvents.h"

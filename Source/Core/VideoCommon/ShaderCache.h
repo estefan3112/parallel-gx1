@@ -20,7 +20,6 @@
 #include "VideoCommon/Gfx.h"
 #include "VideoCommon/RenderState.h"
 #include "VideoCommon/ShaderText.h"
-#include "VideoCommon/TextureCacheBase.h"
 #include "VideoCommon/TextureConversionShader.h"
 #include "VideoCommon/TextureConverterShaderGen.h"
 #include "VideoCommon/UidTable.h"

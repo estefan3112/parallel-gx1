@@ -23,6 +23,7 @@
 #include "VideoCommon/Gfx.h"
 #include "VideoCommon/Present.h"
 #include "VideoCommon/StutterStats.h"
+#include "VideoCommon/TextureFormats.h"
 #include "VideoCommon/VertexLoaderManager.h"
 #include "VideoCommon/VertexManagerBase.h"
 #include "VideoCommon/VideoCommon.h"
@@ -2206,4 +2207,31 @@ const struct gfx_pipeline* shader_cache_copy_rgba8_pipeline(bool stereo)
 {
   return stereo ? g_shader_cache->GetRGBA8StereoCopyPipeline() :
                   g_shader_cache->GetRGBA8CopyPipeline();
+}
+
+const struct gfx_pipeline* shader_cache_efb_copy_to_vram_pipeline(EFBCopyFormat format)
+{
+  return g_shader_cache->GetEFBCopyToVRAMPipeline(format);
+}
+
+const struct gfx_pipeline* shader_cache_efb_copy_to_ram_pipeline(EFBCopyFormat format)
+{
+  return g_shader_cache->GetEFBCopyToRAMPipeline(format);
+}
+
+const struct gfx_pipeline* shader_cache_palette_conversion_pipeline(TLUTFormat format)
+{
+  return g_shader_cache->GetPaletteConversionPipeline(format);
+}
+
+const struct gfx_pipeline* shader_cache_texture_reinterpret_pipeline(TextureFormat from,
+                                                                     TextureFormat to)
+{
+  return g_shader_cache->GetTextureReinterpretPipeline(from, to);
+}
+
+const struct gfx_shader* shader_cache_texture_decoding_shader(TextureFormat format,
+                                                              const TLUTFormat* palette_format)
+{
+  return g_shader_cache->GetTextureDecodingShader(format, palette_format);
 }

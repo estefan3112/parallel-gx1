@@ -10,6 +10,7 @@
 #include <retro_common_api.h>
 
 #include "Common/CommonTypes.h"
+#include "VideoCommon/GXEnums.h"
 
 RETRO_BEGIN_DECLS
 
@@ -18,8 +19,6 @@ struct gfx_data_reader;
 struct gfx_framebuffer;
 struct gfx_pipeline;
 struct gfx_shader;
-struct gfx_texture;
-struct gfx_texture_config;
 struct gfx_vertex_format;
 struct gfx_vertex_manager;
 struct pointer_wrap;
@@ -50,6 +49,16 @@ void vertex_manager_on_cpu_efb_access(void);
 void vertex_manager_upload_utility_uniforms(const void *uniforms, u32 size);
 void vertex_manager_upload_utility_vertices(const void *vertices, u32 stride, u32 num_vertices,
       const u16 *indices, u32 num_indices, u32 *out_base_vertex, u32 *out_base_index);
+/* Data for shaders to read, in elements of a TexelBufferFormat, where it starts in *out_offset;
+ * with a palette behind it. False where there is no room. */
+bool vertex_manager_upload_texel_buffer(const void *data, u32 size, u32 format, u32 *out_offset);
+bool vertex_manager_upload_texel_buffer_palette(const void *data, u32 size, u32 format,
+      u32 *out_offset, const void *palette, u32 palette_size, u32 palette_format,
+      u32 *out_palette_offset);
+/* Whether an upload waits for the GPU to make room, or fails */
+void vertex_manager_set_texel_upload_waits(bool waits);
+/* A copy of the EFB is on its way to RAM */
+void vertex_manager_on_efb_copy_to_ram(void);
 /* The most a batch is */
 #define VERTEX_MANAGER_MAX_VERTEX_BYTES (1u << 24)
 #define VERTEX_MANAGER_MAX_INDICES (1u << 18)
@@ -76,13 +85,17 @@ const struct gfx_shader *shader_cache_texcoord_geometry_shader(void);
 const struct gfx_shader *shader_cache_color_geometry_shader(void);
 /* Copies a texture to an RGBA8 one, both layers of it when stereo */
 const struct gfx_pipeline *shader_cache_copy_rgba8_pipeline(bool stereo);
-
-/* A texture in a savestate, as config has it. Loaded, it comes with a framebuffer where it is a
- * render target, both the caller's; NULL where it could not be. */
-void texture_cache_serialize_texture(struct gfx_texture *texture,
-      const struct gfx_texture_config *config, struct pointer_wrap *p);
-struct gfx_texture *texture_cache_deserialize_texture(struct pointer_wrap *p,
-      struct gfx_framebuffer **framebuffer);
+/* For copies of the EFB to a texture and to RAM; NULL, as with the ones below, where it failed to
+ * build */
+const struct gfx_pipeline *shader_cache_efb_copy_to_vram_pipeline(EFBCopyFormat format);
+const struct gfx_pipeline *shader_cache_efb_copy_to_ram_pipeline(EFBCopyFormat format);
+/* Look a texture up in a palette, and take the texels of one format for those of another */
+const struct gfx_pipeline *shader_cache_palette_conversion_pipeline(TLUTFormat format);
+const struct gfx_pipeline *shader_cache_texture_reinterpret_pipeline(TextureFormat from,
+      TextureFormat to);
+/* Decodes a texture, with a palette of the format given, or NULL for none */
+const struct gfx_shader *shader_cache_texture_decoding_shader(TextureFormat format,
+      const TLUTFormat *palette_format);
 
 /* The graphics mods' changes to XF's projection, for what draws with textures (their names):
  * whether there are any, and made to matrix */
@@ -90,6 +103,15 @@ bool graphics_mods_have_projection(const char *const *textures, u32 num_textures
 void graphics_mods_on_projection(const char *const *textures, u32 num_textures,
       struct common_mat44 *matrix);
 
+/* Those changes to a copy of the EFB that is about to be made, as large as the console sees it:
+ * whether it is left out, and the size it is drawn in */
+bool graphics_mods_before_efb(u32 width, u32 height, TextureFormat format, u32 *scaled_width,
+      u32 *scaled_height);
+/* A texture of a name is loaded */
+void graphics_mods_on_texture_load(const char *name);
+
+/* The frames the game showed */
+int presenter_frame_count(void);
 /* How many times the native EFB's size fits the picture's */
 u32 presenter_auto_integral_scale(void);
 

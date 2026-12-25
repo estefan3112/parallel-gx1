@@ -17,7 +17,7 @@
 #include "VideoCommon/PixelShaderManager.h"
 #include "VideoCommon/Present.h"
 #include "VideoCommon/TMEM.h"
-#include "VideoCommon/TextureCacheBase.h"
+#include "VideoCommon/TextureCache.h"
 #include "VideoCommon/TextureDecoder.h"
 #include "VideoCommon/VertexLoaderManager.h"
 #include "VideoCommon/VertexManagerBase.h"
@@ -58,7 +58,7 @@ void VideoCommon_DoState(pointer_wrap_t* p)
   pointer_wrap_do_marker(p, "texMem");
 
   // TMEM
-  TMEM::DoState(p);
+  tmem_do_state(p);
   pointer_wrap_do_marker(p, "TMEM");
 
   // FIFO
@@ -89,7 +89,7 @@ void VideoCommon_DoState(pointer_wrap_t* p)
   fbm_do_state(p);
   pointer_wrap_do_marker(p, "FramebufferManager");
 
-  g_texture_cache->DoState(p);
+  texture_cache_do_state(p);
   pointer_wrap_do_marker(p, "TextureCache");
 
   g_presenter->DoState(p);

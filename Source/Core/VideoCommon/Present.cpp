@@ -132,6 +132,10 @@ Presenter::~Presenter()
 {
   event_hook_remove(&m_end_field_hook);
   event_hook_remove(&m_config_changed);
+  tcache_entry_set(&m_xfb_entry, nullptr);
+  tcache_entry_set(&m_handed_entry, nullptr);
+  for (int i = 0; i < HELD_ENTRIES; i++)
+    tcache_entry_set(&m_held_entries[i], nullptr);
   delete m_post_processor;
 }
 
@@ -162,10 +166,10 @@ bool Presenter::FetchXFB(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_heigh
   if (fb_width == 0 || fb_height == 0)
   {
     // Game is blanking the screen
-    m_xfb_entry.reset();
+    tcache_entry_set(&m_xfb_entry, nullptr);
     if (m_handed_entry && !m_handed_locked)
     {
-      m_handed_entry->AcquireContentLock();
+      m_handed_entry->locks++;
       m_handed_locked = true;
     }
     m_xfb_rect = gfx_rect_make(0, 0, 0, 0);
@@ -173,13 +177,13 @@ bool Presenter::FetchXFB(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_heigh
   }
   else
   {
-    m_xfb_entry =
-        g_texture_cache->GetXFBTexture(xfb_addr, fb_width, fb_height, fb_stride, &m_xfb_rect);
+    tcache_entry_set(&m_xfb_entry,
+                     texture_cache_get_xfb(xfb_addr, fb_width, fb_height, fb_stride, &m_xfb_rect));
     /* no picture to show: the frontend keeps the one it has */
     if (m_xfb_entry)
     {
       m_last_xfb_id = m_xfb_entry->id;
-      m_xfb_entry->AcquireContentLock();
+      m_xfb_entry->locks++;
     }
   }
   m_last_xfb_addr = xfb_addr;
@@ -507,7 +511,7 @@ void Presenter::AdjustRectanglesToFitBounds(struct gfx_rect* target_rect,
 void Presenter::ReleaseXFBContentLock()
 {
   if (m_xfb_entry)
-    m_xfb_entry->ReleaseContentLock();
+    m_xfb_entry->locks--;
 }
 
 u32 Presenter::AutoIntegralScale() const
@@ -941,11 +945,11 @@ bool Presenter::PresentXFBInPlace()
     {
     }
     if (i == HELD_ENTRIES)
-      m_held_entries[free_place] = m_xfb_entry;
+      tcache_entry_set(&m_held_entries[free_place], m_xfb_entry);
   }
 
   ReleaseHandedEntry();
-  m_handed_entry = m_xfb_entry;
+  tcache_entry_set(&m_handed_entry, m_xfb_entry);
   return true;
 }
 
@@ -974,7 +978,7 @@ int Presenter::PruneHeldEntries()
   for (i = 0; i < HELD_ENTRIES; i++)
   {
     if (m_held_entries[i] && !gfx_is_texture_held(m_held_entries[i]->texture))
-      m_held_entries[i].reset();
+      tcache_entry_set(&m_held_entries[i], nullptr);
     if (!m_held_entries[i])
       free_place = i;
   }
@@ -984,9 +988,9 @@ int Presenter::PruneHeldEntries()
 void Presenter::ReleaseHandedEntry()
 {
   if (m_handed_locked)
-    m_handed_entry->ReleaseContentLock();
+    m_handed_entry->locks--;
   m_handed_locked = false;
-  m_handed_entry.reset();
+  tcache_entry_set(&m_handed_entry, nullptr);
 }
 
 void Presenter::DoState(pointer_wrap_t* p)
@@ -1024,6 +1028,11 @@ void video_present_backbuffer_size(unsigned* width, unsigned* height)
 }
 
 /* For C (VideoCommon/VideoC.h) */
+int presenter_frame_count(void)
+{
+  return g_presenter->FrameCount();
+}
+
 u32 presenter_auto_integral_scale(void)
 {
   return g_presenter->AutoIntegralScale();

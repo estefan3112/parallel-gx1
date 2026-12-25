@@ -1,194 +1,95 @@
-// Copyright 2021 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2021 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+/* A texture as the game set a texture unit up for it, and its name in a texture pack */
+#ifndef VIDEOCOMMON_TEXTURE_INFO_H
+#define VIDEOCOMMON_TEXTURE_INFO_H
 
-#pragma once
+#include <stddef.h>
 
-#include <cstring>
-#include <string>
-#include <string_view>
+#include <boolean.h>
+#include <retro_common_api.h>
 
 #include "Common/CommonTypes.h"
 #include "VideoCommon/GXEnums.h"
 #include "VideoCommon/TexBytes.h"
 
+RETRO_BEGIN_DECLS
 
-class TextureInfo final
+struct texture_info
 {
-public:
-  static TextureInfo FromStage(u32 stage);
-  TextureInfo(u32 stage, tex_bytes data, tex_bytes tlut_data, u32 address,
-              TextureFormat texture_format, TLUTFormat tlut_format, u32 width, u32 height,
-              bool from_tmem, tex_bytes tmem_odd, tex_bytes tmem_even, bool has_mipmaps,
-              u32 mip_count);
+   /* the first level's bytes from its address on, and the palette's; their ends are the memory's */
+   struct tex_bytes data;
+   struct tex_bytes tlut;
+   /* the two banks, where the game loaded it into texture memory itself */
+   struct tex_bytes tmem_even;
+   struct tex_bytes tmem_odd;
 
-  // A texture's name in a texture pack, in its parts:
-  // <base_name>_<texture_name><tlut_name>_<format_name>, tex1_64x64_m_0123456789abcdef_14 say.
-  // Each part is empty for a texture whose data is not valid.
-  enum
-  {
-    NAME_SIZE = 96  // the longest full name and its terminator
-  };
-  struct NameDetails
-  {
-    char base_name[32];
-    char texture_name[20];
-    char tlut_name[20];
-    char format_name[8];
+   u32           stage;
+   u32           address;
+   TextureFormat format;
+   TLUTFormat    tlut_format;
 
-    // The full name into out, size bytes long; out[0] is 0 for no name.
-    void GetFullName(char* out, size_t size) const;
-  };
-  NameDetails CalculateTextureName() const;
+   /* of the first level, in texels: as the game set it, and in whole blocks */
+   u32 width;
+   u32 height;
+   u32 expanded_width;
+   u32 expanded_height;
+   u32 block_width;
+   u32 block_height;
+   /* its bytes, and the palette's: 0 without one */
+   u32 size;
+   u32 palette_size;
+   /* the levels past the first that a GPU takes, none after 1x1 */
+   u32 mip_count;
 
-  bool IsDataValid() const { return m_data_valid; }
-
-  const u8* GetData() const { return m_data.data; }
-  const u8* GetTlutAddress() const { return m_tlut_data.data; }
-
-  u32 GetRawAddress() const { return m_address; }
-
-  bool IsFromTmem() const { return m_from_tmem; }
-  const u8* GetTmemOddAddress() const { return m_tmem_odd.data; }
-
-  TextureFormat GetTextureFormat() const { return m_texture_format; }
-  TLUTFormat GetTlutFormat() const { return m_tlut_format; }
-
-  // 0 for a texture without a palette
-  u32 GetPaletteSize() const { return m_palette_size; }
-  u32 GetTextureSize() const { return m_texture_size; }
-
-  u32 GetBlockWidth() const { return m_block_width; }
-  u32 GetBlockHeight() const { return m_block_height; }
-
-  u32 GetExpandedWidth() const { return m_expanded_width; }
-  u32 GetExpandedHeight() const { return m_expanded_height; }
-
-  u32 GetRawWidth() const { return m_raw_width; }
-  u32 GetRawHeight() const { return m_raw_height; }
-
-  u32 GetStage() const { return m_stage; }
-
-  class MipLevel final
-  {
-  public:
-    MipLevel() = default;
-    MipLevel(u32 level, const TextureInfo& parent, tex_bytes* data);
-
-    bool IsDataValid() const { return m_data_valid; }
-
-    const u8* GetData() const { return m_ptr; }
-    u32 GetTextureSize() const { return m_texture_size; }
-
-    u32 GetExpandedWidth() const { return m_expanded_width; }
-    u32 GetExpandedHeight() const { return m_expanded_height; }
-
-    u32 GetRawWidth() const { return m_raw_width; }
-    u32 GetRawHeight() const { return m_raw_height; }
-
-    u32 GetLevel() const { return m_level; }
-
-  private:
-    bool m_data_valid = false;
-
-    const u8* m_ptr = nullptr;
-
-    u32 m_texture_size = 0;
-
-    u32 m_expanded_width = 0;
-    u32 m_raw_width = 0;
-
-    u32 m_expanded_height = 0;
-    u32 m_raw_height = 0;
-
-    u32 m_level = 0;
-  };
-
-  class MipLevelIterator final
-  {
-    friend TextureInfo;
-
-  public:
-    using difference_type = u32;
-    using value_type = MipLevel;
-
-    MipLevel& operator*() { return m_mip_level; }
-
-    const MipLevel& operator*() const { return m_mip_level; }
-
-    MipLevelIterator& operator++();
-
-    MipLevelIterator operator++(int)
-    {
-      auto tmp = *this;
-      ++*this;
-      return tmp;
-    }
-
-    bool operator==(const MipLevelIterator& other) const
-    {
-      return m_level_index == other.m_level_index;
-    }
-
-  private:
-    void CreateMipLevel();
-
-    MipLevel m_mip_level;
-
-    const TextureInfo* m_parent = nullptr;
-    u32 m_level_index = 0;
-    bool m_from_tmem = false;
-    tex_bytes m_data = {};
-    tex_bytes m_tmem_even = {};
-    tex_bytes m_tmem_odd = {};
-  };
-
-  class MipLevels final
-  {
-  public:
-    MipLevels(MipLevelIterator begin, MipLevelIterator end) : m_begin(begin), m_end(end) {}
-
-    MipLevelIterator begin() const { return m_begin; }
-    MipLevelIterator end() const { return m_end; }
-
-  private:
-    MipLevelIterator m_begin;
-    MipLevelIterator m_end;
-  };
-
-  bool HasMipMaps() const { return m_limited_mip_count != 0; }
-  u32 GetLevelCount() const { return m_limited_mip_count + 1; }
-  MipLevels GetMipMapLevels() const;
-
-  static constexpr std::string_view format_prefix{"tex1_"};
-
-private:
-  tex_bytes m_data;
-  tex_bytes m_tlut_data;
-
-  u32 m_address;
-
-  bool m_data_valid;
-
-  bool m_from_tmem;
-  tex_bytes m_tmem_even;
-  tex_bytes m_tmem_odd;
-
-  TextureFormat m_texture_format;
-  TLUTFormat m_tlut_format;
-
-  bool m_mipmaps_enabled = false;
-  u32 m_limited_mip_count = 0;
-
-  u32 m_texture_size = 0;
-  u32 m_palette_size = 0;
-
-  u32 m_block_width;
-  u32 m_expanded_width;
-  u32 m_raw_width;
-
-  u32 m_block_height;
-  u32 m_expanded_height;
-  u32 m_raw_height;
-
-  u32 m_stage;
+   bool from_tmem;
+   bool has_mipmaps;
+   /* whether the first level and the palette are all in memory */
+   bool valid;
 };
+
+void texture_info_from_stage(struct texture_info *info, u32 stage);
+
+/* The name in its parts, <base>_<texture><tlut>_<format>, tex1_64x64_m_0123456789abcdef_14 say.
+ * Each is empty for a texture that is not valid. */
+#define TEXTURE_NAME_PREFIX "tex1_"
+struct texture_name
+{
+   char base[32];
+   char texture[20];
+   char tlut[20];
+   char format[8];
+};
+/* The longest full name and its terminator */
+#define TEXTURE_NAME_SIZE 96
+
+/* Hashes the whole texture */
+void texture_info_name(const struct texture_info *info, struct texture_name *name);
+/* The whole name into out, of size bytes; empty for none */
+void texture_info_full_name(const struct texture_info *info, char *out, size_t size);
+void texture_name_join(const struct texture_name *name, char *out, size_t size);
+
+/* The levels past the first, one after the other */
+struct texture_mip
+{
+   const u8 *data;
+   u32       level;
+   u32       size;
+   u32       width;
+   u32       height;
+   u32       expanded_width;
+   u32       expanded_height;
+   /* whether it is all in memory */
+   bool valid;
+
+   /* what is left behind it: one run, or the banks the levels alternate between */
+   struct tex_bytes rest[2];
+};
+
+/* The first of them; there are info->mip_count */
+void texture_mip_first(struct texture_mip *mip, const struct texture_info *info);
+void texture_mip_next(struct texture_mip *mip, const struct texture_info *info);
+
+RETRO_END_DECLS
+
+#endif

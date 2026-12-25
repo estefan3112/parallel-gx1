@@ -9,7 +9,7 @@
 
 #include "Common/Logging/Log.h"
 #include "Common/StringUtil.h"
-#include "VideoCommon/TextureCacheBase.h"
+#include "VideoCommon/TextureCache.h"
 
 void FreeGraphicsTarget(GraphicsTargetConfig* target)
 {
@@ -26,9 +26,10 @@ void FreeGraphicsTargetField(GraphicsTargetField* field)
 
 namespace
 {
-bool HasPrefix(const char* text, std::string_view prefix)
+bool HasPrefix(const char* text, const char* prefix)
 {
-  return !std::strncmp(text, prefix.data(), prefix.size()) && std::strlen(text) >= prefix.size();
+  return !std::strncmp(text, prefix, std::strlen(prefix)) &&
+         std::strlen(text) >= std::strlen(prefix);
 }
 
 // The number in the size bytes at text, as a setting's number is read from a whole string
@@ -80,7 +81,7 @@ const char* FindLastChar(const char* text, size_t size, char c)
   return nullptr;
 }
 
-bool MakeFBTarget(const GraphicsTargetField& texture_filename_field, std::string_view prefix,
+bool MakeFBTarget(const GraphicsTargetField& texture_filename_field, const char* prefix,
                   GraphicsTargetConfig* fb)
 {
   if (texture_filename_field.kind == GraphicsTargetField::Kind::Absent)
@@ -98,14 +99,14 @@ bool MakeFBTarget(const GraphicsTargetField& texture_filename_field, std::string
   const char* const texture_filename = texture_filename_field.text;
   const size_t texture_filename_size = std::strlen(texture_filename);
   // the prefix and the character after it, whatever they are, are not looked at
-  if (texture_filename_size < prefix.size() + 1)
+  if (texture_filename_size < std::strlen(prefix) + 1)
   {
     ERROR_LOG(VIDEO,
               "Failed to load mod configuration file, value in 'texture_filename' is not valid");
     return false;
   }
-  const char* const name = texture_filename + prefix.size() + 1;
-  const size_t name_size = texture_filename_size - prefix.size() - 1;
+  const char* const name = texture_filename + std::strlen(prefix) + 1;
+  const size_t name_size = texture_filename_size - std::strlen(prefix) - 1;
   if (CountPieces(name, name_size, '_') == 1)
   {
     ERROR_LOG(VIDEO,
@@ -196,9 +197,9 @@ bool ExtractTextureFilename(const GraphicsTargetField& texture_filename, char** 
     return false;
 
   const char* type;
-  if (HasPrefix(texture_info, EFB_DUMP_PREFIX))
+  if (HasPrefix(texture_info, EFB_COPY_NAME_PREFIX))
     type = "an efb";
-  else if (HasPrefix(texture_info, XFB_DUMP_PREFIX))
+  else if (HasPrefix(texture_info, XFB_COPY_NAME_PREFIX))
     type = "a xfb";
   else
     return true;
@@ -249,12 +250,12 @@ bool MakeTarget(const GraphicsTargetField& type_field, const GraphicsTargetField
   else if (!std::strcmp(type, "efb"))
   {
     target->kind = GraphicsTargetKind::EFB;
-    return MakeFBTarget(texture_filename, EFB_DUMP_PREFIX, target);
+    return MakeFBTarget(texture_filename, EFB_COPY_NAME_PREFIX, target);
   }
   else if (!std::strcmp(type, "xfb"))
   {
     target->kind = GraphicsTargetKind::XFB;
-    return MakeFBTarget(texture_filename, EFB_DUMP_PREFIX, target);
+    return MakeFBTarget(texture_filename, EFB_COPY_NAME_PREFIX, target);
   }
   else if (!std::strcmp(type, "projection"))
   {

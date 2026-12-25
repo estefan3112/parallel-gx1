@@ -14,7 +14,7 @@
 
 #include "VideoCommon/BPMemory.h"
 #include "VideoCommon/LookUpTables.h"
-#include "VideoCommon/TextureCacheBase.h"
+#include "VideoCommon/TextureConversionShader.h"
 #include "VideoCommon/TextureDecoder.h"
 
 namespace TextureEncoder
@@ -1474,9 +1474,12 @@ void EncodeEfbCopy(u8* dst, const efb_copy_params& params, u32 native_width, u32
 }
 }  // namespace
 
-void Encode(struct gfx_staging_texture* dst, const efb_copy_params& params, u32 native_width,
-            u32 bytes_per_row, u32 num_blocks_y, u32 memory_stride, const struct gfx_rect& src_rect,
-            bool scale_by_half, float y_scale, float gamma)
+}  // namespace TextureEncoder
+
+void sw_texture_encoder_encode(struct gfx_staging_texture* dst, const efb_copy_params* params,
+                               u32 native_width, u32 bytes_per_row, u32 num_blocks_y,
+                               u32 memory_stride, const struct gfx_rect* src_rect,
+                               bool scale_by_half, float y_scale, float gamma)
 {
   // HACK: Override the memory stride for this staging texture with new copy stride.
   // This is required because the texture encoder assumes that we're writing directly to memory,
@@ -1485,15 +1488,14 @@ void Encode(struct gfx_staging_texture* dst, const efb_copy_params& params, u32 
   ASSERT(memory_stride <= (dst->config.width * dst->texel_size));
   dst->map_stride = memory_stride;
 
-  if (params.copy_format == EFB_COPY_FORMAT_XFB)
+  u8* const out = reinterpret_cast<u8*>(dst->map_pointer);
+  if (params->copy_format == EFB_COPY_FORMAT_XFB)
   {
-    EfbInterface::EncodeXFB(reinterpret_cast<u8*>(dst->map_pointer), native_width, src_rect,
-                            y_scale, gamma);
+    EfbInterface::EncodeXFB(out, native_width, *src_rect, y_scale, gamma);
   }
   else
   {
-    EncodeEfbCopy(reinterpret_cast<u8*>(dst->map_pointer), params, native_width, bytes_per_row,
-                  num_blocks_y, memory_stride, src_rect, scale_by_half);
+    TextureEncoder::EncodeEfbCopy(out, *params, native_width, bytes_per_row, num_blocks_y,
+                                  memory_stride, *src_rect, scale_by_half);
   }
 }
-}  // namespace TextureEncoder

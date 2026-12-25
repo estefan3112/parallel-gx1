@@ -58,7 +58,7 @@
 #include "VideoCommon/PixelShaderManager.h"
 #include "VideoCommon/Present.h"
 #include "VideoCommon/TMEM.h"
-#include "VideoCommon/TextureCacheBase.h"
+#include "VideoCommon/TextureCache.h"
 #include "VideoCommon/VertexLoaderManager.h"
 #include "VideoCommon/VertexManagerBase.h"
 #include "VideoCommon/VertexShaderManager.h"
@@ -483,7 +483,7 @@ bool VideoBackendBase::InitializeShared(struct gfx_device* gfx, VertexManagerBas
   g_perf_query = perf_query;
   g_bounding_box = bounding_box;
 
-  g_texture_cache = new TextureCacheBase();
+  const bool has_texture_cache = texture_cache_init();
 
   g_presenter = new VideoCommon::Presenter();
   g_shader_cache = new VideoCommon::ShaderCache();
@@ -493,7 +493,7 @@ bool VideoBackendBase::InitializeShared(struct gfx_device* gfx, VertexManagerBas
 
   if (!g_vertex_manager->Initialize() || !g_shader_cache->Initialize() ||
       !g_gfx_ops->perf_query_initialize(g_perf_query) || !g_presenter->Initialize() ||
-      !fbm_init(g_ActiveConfig.iEFBScale) || !g_texture_cache->Initialize() ||
+      !fbm_init(g_ActiveConfig.iEFBScale) || !has_texture_cache ||
       (g_backend_info.bSupportsBBox && !bounding_box_initialize(g_bounding_box)) ||
       !g_graphics_mod_manager->Initialize())
   {
@@ -515,7 +515,7 @@ bool VideoBackendBase::InitializeShared(struct gfx_device* gfx, VertexManagerBas
     gsm_init(&system.GetGeometryShaderManager());
     psm_init(&system.GetPixelShaderManager());
     xf_state_init(&system.GetXFState());
-    TMEM::Init();
+    tmem_init();
   }
 
   video_config_verify_validity(&g_Config);
@@ -545,8 +545,7 @@ void VideoBackendBase::ShutdownShared()
 
   if (g_shader_cache)
     g_shader_cache->Shutdown();
-  if (g_texture_cache)
-    g_texture_cache->Shutdown();
+  texture_cache_shutdown();
 
   bounding_box_delete(g_bounding_box);
   g_bounding_box = nullptr;
@@ -554,9 +553,7 @@ void VideoBackendBase::ShutdownShared()
   g_perf_query = nullptr;
   delete g_graphics_mod_manager;
   g_graphics_mod_manager = nullptr;
-  delete g_texture_cache;
-  g_texture_cache = nullptr;
-  TCacheEntryPoolFree();
+  texture_cache_free();
   fbm_free();
   delete g_shader_cache;
   g_shader_cache = nullptr;

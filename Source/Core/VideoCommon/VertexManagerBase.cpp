@@ -31,7 +31,7 @@
 #include "VideoCommon/PixelShaderGen.h"
 #include "VideoCommon/PixelShaderManager.h"
 #include "VideoCommon/ShaderGenCommon.h"
-#include "VideoCommon/TextureCacheBase.h"
+#include "VideoCommon/TextureCache.h"
 #include "VideoCommon/Upscaler.h"
 #include "VideoCommon/VertexLoaderManager.h"
 #include "VideoCommon/VertexShaderManager.h"
@@ -520,14 +520,12 @@ void VertexManagerBase::Flush()
       for (u32 left = used_textures; left != 0; left &= left - 1)
       {
         const u32 i = compat_ctz(left);
-        const auto cache_entry = g_texture_cache->Load(i);
+        const struct tcache_entry* const cache_entry = texture_cache_load(i);
         if (!cache_entry)
           continue;
         vr_textured = true;
-        vr_samples_copy |= cache_entry->IsCopy();
-        const float custom_tex_scale = cache_entry->GetWidth() / float(cache_entry->native_width);
-        samplers[i] = TextureCacheBase::GetSamplerState(
-            i, custom_tex_scale, cache_entry->is_custom_tex, cache_entry->has_arbitrary_mips);
+        vr_samples_copy |= tcache_entry_is_copy(cache_entry);
+        samplers[i] = texture_cache_sampler_state(i, cache_entry);
       }
     }
     else
@@ -535,20 +533,18 @@ void VertexManagerBase::Flush()
       for (u32 left = used_textures; left != 0; left &= left - 1)
       {
         const u32 i = compat_ctz(left);
-        const auto cache_entry = g_texture_cache->Load(i);
+        const struct tcache_entry* const cache_entry = texture_cache_load(i);
         if (cache_entry)
         {
           vr_textured = true;
-          vr_samples_copy |= cache_entry->IsCopy();
+          vr_samples_copy |= tcache_entry_is_copy(cache_entry);
           bool named = false;
           for (u32 n = 0; n < num_texture_names; n++)
-            named = named || !strcmp(texture_names[n], cache_entry->texture_info_name);
+            named = named || !strcmp(texture_names[n], cache_entry->name);
           if (!named)
-            texture_names[num_texture_names++] = cache_entry->texture_info_name;
+            texture_names[num_texture_names++] = cache_entry->name;
 
-          const float custom_tex_scale = cache_entry->GetWidth() / float(cache_entry->native_width);
-          samplers[i] = TextureCacheBase::GetSamplerState(
-              i, custom_tex_scale, cache_entry->is_custom_tex, cache_entry->has_arbitrary_mips);
+          samplers[i] = texture_cache_sampler_state(i, cache_entry);
         }
       }
     }
@@ -588,7 +584,7 @@ void VertexManagerBase::Flush()
     // Texture loading can cause palettes to be applied (-> uniforms -> draws).
     // Palette application does not use vertices, only a full-screen quad, so this is okay.
     // Same with GPU texture decoding, which uses compute shaders.
-    g_texture_cache->BindTextures(used_textures, samplers);
+    texture_cache_bind(used_textures, samplers);
 
     if (!skip)
     {
@@ -1173,6 +1169,30 @@ void vertex_manager_upload_utility_vertices(const void* vertices, u32 stride, u3
 {
   g_vertex_manager->UploadUtilityVertices(vertices, stride, num_vertices, indices, num_indices,
                                           out_base_vertex, out_base_index);
+}
+
+bool vertex_manager_upload_texel_buffer(const void* data, u32 size, u32 format, u32* out_offset)
+{
+  return g_vertex_manager->UploadTexelBuffer(data, size, format, out_offset);
+}
+
+bool vertex_manager_upload_texel_buffer_palette(const void* data, u32 size, u32 format,
+                                                u32* out_offset, const void* palette,
+                                                u32 palette_size, u32 palette_format,
+                                                u32* out_palette_offset)
+{
+  return g_vertex_manager->UploadTexelBuffer(data, size, format, out_offset, palette, palette_size,
+                                             palette_format, out_palette_offset);
+}
+
+void vertex_manager_set_texel_upload_waits(bool waits)
+{
+  g_vertex_manager->SetTexelUploadWaits(waits);
+}
+
+void vertex_manager_on_efb_copy_to_ram(void)
+{
+  g_vertex_manager->OnEFBCopyToRAM();
 }
 
 static_assert(VERTEX_MANAGER_MAX_VERTEX_BYTES == VertexManagerBase::MAXVBUFFERSIZE);

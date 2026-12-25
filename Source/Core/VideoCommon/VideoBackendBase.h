@@ -14,7 +14,6 @@ struct pointer_wrap;
 
 struct gfx_device;
 struct gfx_bounding_box;
-class TextureCacheBase;
 class VertexManagerBase;
 
 class VideoBackendBase

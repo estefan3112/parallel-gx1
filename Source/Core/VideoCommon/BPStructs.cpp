@@ -29,7 +29,7 @@
 #include "VideoCommon/PixelShaderManager.h"
 #include "VideoCommon/Present.h"
 #include "VideoCommon/TMEM.h"
-#include "VideoCommon/TextureCacheBase.h"
+#include "VideoCommon/TextureCache.h"
 #include "VideoCommon/TextureDecoder.h"
 #include "VideoCommon/Upscaler.h"
 #include "VideoCommon/VertexManagerBase.h"
@@ -189,8 +189,8 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     {
     case 0x02:
     {
-      g_texture_cache->FlushEFBCopies();
-      g_texture_cache->FlushStaleBinds();
+      texture_cache_flush_efb_copies();
+      texture_cache_flush_stale_binds();
       fbm_invalidate_peeks(false);
       fbm_refresh_peeks();
       auto& system = Core::System::GetInstance();
@@ -208,8 +208,8 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     return;
   case BPMEM_PE_TOKEN_ID:  // Pixel Engine Token ID
   {
-    g_texture_cache->FlushEFBCopies();
-    g_texture_cache->FlushStaleBinds();
+    texture_cache_flush_efb_copies();
+    texture_cache_flush_stale_binds();
     fbm_invalidate_peeks(false);
     fbm_refresh_peeks();
     auto& system = Core::System::GetInstance();
@@ -223,8 +223,8 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
   }
   case BPMEM_PE_TOKEN_INT_ID:  // Pixel Engine Interrupt Token ID
   {
-    g_texture_cache->FlushEFBCopies();
-    g_texture_cache->FlushStaleBinds();
+    texture_cache_flush_efb_copies();
+    texture_cache_flush_stale_binds();
     fbm_invalidate_peeks(false);
     fbm_refresh_peeks();
     auto& system = Core::System::GetInstance();
@@ -304,19 +304,30 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     const u32 copy_width = gfx_rect_width(&srcRect);
     const u32 copy_height = gfx_rect_height(&srcRect);
 
+    struct efb_copy copy;
+    copy.address = destAddr;
+    copy.width = copy_width;
+    copy.height = copy_height;
+    copy.stride = destStride;
+    copy.rect = srcRect;
+    copy.format = efb_copy_format(PE_copy);
+    // bpmem.zcontrol.pixel_format to PIXEL_FORMAT_Z24 is when the game wants to copy from
+    // ZBuffer (Zbuffer uses 24-bit Format)
+    copy.is_depth = bpmem.zcontrol.pixel_format == PIXEL_FORMAT_Z24;
+    copy.is_intensity = PE_copy.intensity_fmt && PE_copy.auto_conv;
+    copy.scale_by_half = PE_copy.half_scale;
+    copy.clamp_top = PE_copy.clamp_top;
+    copy.clamp_bottom = PE_copy.clamp_bottom;
+    copy.y_scale = 1.0f;
+    copy.gamma = s_gammaLUT[u32(PE_copy.gamma)];
+    copy.filter = copy_filter_weights(bpmem.copyfilter);
+
     if (destStride != 0)
     {
       // Check if we are to copy from the EFB or draw to the XFB
       if (PE_copy.copy_to_xfb == 0)
       {
-        // bpmem.zcontrol.pixel_format to PIXEL_FORMAT_Z24 is when the game wants to copy from
-        // ZBuffer (Zbuffer uses 24-bit Format)
-        bool is_depth_copy = bpmem.zcontrol.pixel_format == PIXEL_FORMAT_Z24;
-        g_texture_cache->CopyRenderTargetToTexture(
-            destAddr, efb_copy_format(PE_copy), copy_width, copy_height, destStride, is_depth_copy,
-            srcRect, PE_copy.intensity_fmt && PE_copy.auto_conv, PE_copy.half_scale, 1.0f,
-            s_gammaLUT[u32(PE_copy.gamma)], bpmem.triggerEFBCopy.clamp_top,
-            bpmem.triggerEFBCopy.clamp_bottom, copy_filter_weights(bpmem.copyfilter));
+        texture_cache_copy_efb(&copy);
       }
       else
       {
@@ -341,18 +352,19 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
                   destAddr, srcRect.left, srcRect.top, srcRect.right, srcRect.bottom,
                   bpmem.copyTexSrcWH.x + 1, destStride, height, (double)yScale);
 
-        bool is_depth_copy = bpmem.zcontrol.pixel_format == PIXEL_FORMAT_Z24;
-        g_texture_cache->CopyRenderTargetToTexture(
-            destAddr, EFB_COPY_FORMAT_XFB, copy_width, height, destStride, is_depth_copy, srcRect,
-            false, false, yScale, s_gammaLUT[u32(PE_copy.gamma)], bpmem.triggerEFBCopy.clamp_top,
-            bpmem.triggerEFBCopy.clamp_bottom, copy_filter_weights(bpmem.copyfilter));
+        copy.height = height;
+        copy.format = EFB_COPY_FORMAT_XFB;
+        copy.is_intensity = false;
+        copy.scale_by_half = false;
+        copy.y_scale = yScale;
+        texture_cache_copy_efb(&copy);
 
         // The frame's draws end. A picture from the top-left corner, as tall as drawn, whose
         // motion the clear after clears (with the colour, alpha forced where the format has
         // none, or with the depth): its depth and motion vectors are lent with it, and the EFB
         // goes on drawing over others
         {
-          TCacheEntry* const xfb_copy = g_texture_cache->TakeXFBCopy();
+          struct tcache_entry* const xfb_copy = texture_cache_take_xfb_copy();
           const PixelFormat format = bpmem.zcontrol.pixel_format;
           const bool alpha = bpmem.blendmode.alpha_update != 0 ||
                              format == PIXEL_FORMAT_RGB565_Z16 || format == PIXEL_FORMAT_RGB8_Z24 ||
@@ -361,7 +373,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
           const bool motion_cleared =
               depth_cleared || (PE_copy.clear && bpmem.blendmode.color_update && alpha);
           int lend = -1;
-          if (xfb_copy && motion_cleared && !is_depth_copy && srcRect.left == 0 &&
+          if (xfb_copy && motion_cleared && !copy.is_depth && srcRect.left == 0 &&
               srcRect.top == 0 && yScale == 1.0f && g_fbm.motion_vectors &&
               fbm_lend(&srcRect, depth_cleared, g_presenter->GetLentBusy(), &xfb_copy->lend_slot,
                        &xfb_copy->lend_generation))
@@ -445,7 +457,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     auto& memory = system.GetMemory();
     mem_copy_from_emu(&memory, s_tex_mem + tmem_addr, addr, tmem_transfer_count);
 
-    TMEM::InvalidateAll();
+    tmem_invalidate();
 
     return;
   }
@@ -554,7 +566,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
   }
     return;
   case BPMEM_TEXINVALIDATE:
-    TMEM::Invalidate(bp.newvalue);
+    tmem_invalidate();
     return;
 
   case BPMEM_ZCOMPARE:  // Set the Z-Compare and EFB pixel format
@@ -671,7 +683,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
         }
       }
 
-      TMEM::InvalidateAll();
+      tmem_invalidate();
     }
     return;
 
@@ -762,7 +774,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     // ------------------------
     case TEX_UNIT_SETMODE0:
     case TEX_UNIT_SETMODE1:
-      TMEM::ConfigurationChanged(bp.address, bp.newvalue);
+      tmem_configuration_changed(bp.address, bp.newvalue);
       return;
 
     // --------------------------------------------
@@ -776,7 +788,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     case TEX_UNIT_SETIMAGE1:
     case TEX_UNIT_SETIMAGE2:
     case TEX_UNIT_SETIMAGE3:
-      TMEM::ConfigurationChanged(bp.address, bp.newvalue);
+      tmem_configuration_changed(bp.address, bp.newvalue);
       return;
 
     // -------------------------------
@@ -784,7 +796,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     // BPMEM_TX_SETTLUT - Format, TMEM Offset (offset of TLUT from start of TMEM high bank > > 5)
     // -------------------------------
     case TEX_UNIT_SETTLUT:
-      TMEM::ConfigurationChanged(bp.address, bp.newvalue);
+      tmem_configuration_changed(bp.address, bp.newvalue);
       return;
     case TEX_UNIT_UNKNOWN:
       break;  // Not handled
