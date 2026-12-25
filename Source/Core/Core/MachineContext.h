@@ -1,16 +1,20 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_MACHINE_CONTEXT_H
+#define CORE_MACHINE_CONTEXT_H
+
+#include <stddef.h>
+
+#include <retro_inline.h>
 
 #include "Common/CommonTypes.h"
 
-// meh.
+/* meh. */
 #if defined(_M_GENERIC)
-// JitBase uses SContext; it should have no concrete implementations in a
-// generic build.
-struct FakeGenericContext;
-typedef FakeGenericContext SContext;
+/* JitBase uses SContext; it should have no concrete implementations in a
+ * generic build. */
+typedef struct FakeGenericContext SContext;
 #elif defined(_WIN32)
 #include <windows.h>
 typedef CONTEXT SContext;
@@ -41,7 +45,7 @@ typedef CONTEXT SContext;
 #error No context definition for architecture
 #endif
 #elif defined(__APPLE__) && !defined(USE_SIGACTION_ON_APPLE)
-// for modules:
+/* for modules: */
 #define _XOPEN_SOURCE
 #include <ucontext.h>
 
@@ -261,15 +265,17 @@ typedef struct
 #if _M_X86_64
 #include <stddef.h>
 #define CTX_PC CTX_RIP
-static inline u64* ContextRN(SContext* ctx, int n)
+static INLINE u64 *ContextRN(SContext *ctx, int n)
 {
-  static const u8 offsets[] = {
+   static const u8 offsets[] = {
       offsetof(SContext, CTX_RAX), offsetof(SContext, CTX_RCX), offsetof(SContext, CTX_RDX),
       offsetof(SContext, CTX_RBX), offsetof(SContext, CTX_RSP), offsetof(SContext, CTX_RBP),
       offsetof(SContext, CTX_RSI), offsetof(SContext, CTX_RDI), offsetof(SContext, CTX_R8),
-      offsetof(SContext, CTX_R9),  offsetof(SContext, CTX_R10), offsetof(SContext, CTX_R11),
+      offsetof(SContext, CTX_R9), offsetof(SContext, CTX_R10), offsetof(SContext, CTX_R11),
       offsetof(SContext, CTX_R12), offsetof(SContext, CTX_R13), offsetof(SContext, CTX_R14),
       offsetof(SContext, CTX_R15)};
-  return (u64*)((char*)ctx + offsets[n]);
+   return (u64 *)((char *)ctx + offsets[n]);
 }
+#endif
+
 #endif

@@ -1,291 +1,252 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-// ========================
-// See comments in Jit.cpp.
-// ========================
+/* ========================
+ * See comments in Jit.c.
+ * ======================== */
 
-// Mystery: Capcom vs SNK 800aa278
+/* CR flags approach:
+ *   * Store that "N+Z flag contains CR0" or "S+Z flag contains CR3".
+ *   * All flag altering instructions flush this
+ *   * A flush simply does a conditional write to the appropriate CRx.
+ *   * If flag available, branch code can become absolutely trivial. */
 
-// CR flags approach:
-//   * Store that "N+Z flag contains CR0" or "S+Z flag contains CR3".
-//   * All flag altering instructions flush this
-//   * A flush simply does a conditional write to the appropriate CRx.
-//   * If flag available, branch code can become absolutely trivial.
+#ifndef CORE_POWERPC_JIT64_JIT_H
+#define CORE_POWERPC_JIT64_JIT_H
 
-// Settings
-// ----------
-#pragma once
+#include <stddef.h>
 
+#include <boolean.h>
+#include <compat/intrinsics.h>
+#include <retro_common_api.h>
+
+#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/FreeRangeSet.h"
 #include "Common/x64Emitter.h"
-#include "Core/PowerPC/Jit64/JitAsm.h"
-#include "Core/PowerPC/Jit64/RegCache/FPURegCache.h"
-#include "Core/PowerPC/Jit64/RegCache/GPRRegCache.h"
+#include "Core/PowerPC/Gekko.h"
 #include "Core/PowerPC/Jit64/RegCache/JitRegCache.h"
-#include "Core/PowerPC/Jit64Common/Jit64AsmCommon.h"
-#include "Core/PowerPC/Jit64Common/TrampolineCache.h"
+#include "Core/PowerPC/Jit64Common/EmuCodeBlock.h"
+#include "Core/PowerPC/Jit64Common/Jit64PowerPCState.h"
 #include "Core/PowerPC/JitCommon/ConstantPropagation.h"
-#include "Core/MachineContext.h"
+#include "Core/PowerPC/JitCommon/JitAsmCommon.h"
 #include "Core/PowerPC/JitCommon/JitBase.h"
 #include "Core/PowerPC/JitCommon/JitCache.h"
+#include "Core/SystemC.h"
 
-class Jit64 final : public jit_base_t, public emu_code_block_t
+RETRO_BEGIN_DECLS
+
+#define JIT64_FREE_RANGES_RESERVED 4096
+#define JIT64_MAX_FASTMEM_SITES 256
+
+/* A fastmem access backpatched for a page the game had yet to map, with the code it had */
+typedef struct jit64_fastmem_site
 {
-public:
-  explicit Jit64(Core::System& system);
-  Jit64(const Jit64&) = delete;
-  Jit64(Jit64&&) = delete;
-  Jit64& operator=(const Jit64&) = delete;
-  Jit64& operator=(Jit64&&) = delete;
-  ~Jit64();
+   u8 *start;
+   u8 len;
+   u8 code[31];
+} jit64_fastmem_site_t;
 
-  void Init();
-  void Shutdown();
+typedef struct jit64
+{
+   jit_base_t base;
 
-  bool HandleFault(uintptr_t access_address, SContext* ctx);
-  bool BackPatch(SContext* ctx, bool restorable);
-  // The game mapped pages: the accesses sent to their slow path by a page it had yet to map are
-  // fast again (one that faults again goes back to the slow path)
-  void RestoreFastmemAccesses();
+   /* The code of the blocks; the slow paths of the fastmem accesses that faulted; the dispatcher
+    * and the common routines, and where each is */
+   emu_code_block_t block;
+   emu_code_block_t trampolines;
+   emu_code_block_t asm_block;
+   CommonAsmRoutinesBase routines;
 
-  void EnableOptimization();
-  void EnableBlockLink();
+   reg_cache_t gpr;
+   reg_cache_t fpr;
+   /* the values of the GPRs that are known, gpr's constants */
+   const_prop_t constants;
 
-  // Jit!
+   free_range_set_t free_ranges_near;
+   free_range_set_t free_ranges_far;
 
-  void Jit(u32 em_address);
-  void Jit(u32 em_address, bool clear_cache_and_retry_on_failure);
-  bool DoJit(u32 em_address, jit_block_t* b, u32 nextPC);
+   /* Fastmem accesses backpatched for a page the game had yet to map: a game that swaps its pages
+    * in and out faults once on each, and would run the rest of its accesses there through the slow
+    * path. Dropped with the code they are in. */
+   jit64_fastmem_site_t fastmem_sites[JIT64_MAX_FASTMEM_SITES];
+   u32 num_fastmem_sites;
+} jit64_t;
 
-  // Finds a free memory region and sets the near and far code emitters to point at that region.
-  // Returns false if no free memory region can be found for either of the two.
-  bool SetEmitterStateToFreeCodeRegion();
+/* The recompiler reached what it should not: says so, once told to go on carries on */
+void jit64_report(const char *what, u32 value, const char *file, int line);
+#define JIT64_REPORT(what, value) jit64_report((what), (value), __FILE__, __LINE__)
+#define JIT64_ASSERT(condition) \
+   do \
+   { \
+      if (!(condition)) \
+         JIT64_REPORT(#condition, 0); \
+   } while (0)
+#ifdef _DEBUG
+#define JIT64_DEBUG_ASSERT(condition) JIT64_ASSERT(condition)
+#else
+#define JIT64_DEBUG_ASSERT(condition) ((void)0)
+#endif
 
-  u32 CallerSavedRegistersInUse(u32 additional_registers = 0) const;
-  u8 ComputeStaticGQRs(const ppc_code_block_t&) const;
+/* An instruction, or a form of one, that is left to the interpreter; for use where the function
+ * holds no register handles */
+#define JIT64_FALLBACK_IF(condition) \
+   do \
+   { \
+      if (condition) \
+      { \
+         jit64_fallback_to_interpreter(jit, inst); \
+         return; \
+      } \
+   } while (0)
+/* The same for a kind of them turned off for debugging: the name of one of jit_base_t's */
+#define JIT64_DISABLE(setting) JIT64_FALLBACK_IF(jit->base.bJITOff || jit->base.setting)
 
-  void IntializeSpeculativeConstants();
+/* ---- The compiler of blocks: Jit.c */
 
+/* Calls the interpreter's function for the instruction, with every register written back */
+void jit64_fallback_to_interpreter(jit64_t *jit, UGeckoInstruction inst);
+void jit64_do_nothing(jit64_t *jit, UGeckoInstruction inst);
+/* The BLR optimization's frame for a call that is compiled into the block */
+void jit64_fake_bl_call(jit64_t *jit, u32 after);
+/* After the MSR is written: what depends on it. scratch_reg is not msr's own. */
+void jit64_msr_updated(jit64_t *jit, x64_oparg_t msr, X64Reg scratch_reg);
+/* The end of a block, or of a path in one. bl: the exit is a call, which comes back to after. */
+void jit64_write_exit(jit64_t *jit, u32 destination, bool bl, u32 after);
+void jit64_write_exit_dest_in_rscratch(jit64_t *jit, bool bl, u32 after);
+/* The return address is in RSCRATCH */
+void jit64_write_blr_exit(jit64_t *jit);
+void jit64_write_rfi_exit_dest_in_rscratch(jit64_t *jit);
+void jit64_write_idle_exit(jit64_t *jit, u32 destination);
+void jit64_write_exception_exit(jit64_t *jit);
+void jit64_write_external_exception_exit(jit64_t *jit);
+/* What a call to C has to save, and the additional ones */
+u32 jit64_caller_saved_registers_in_use(const jit64_t *jit, u32 additional_registers);
 
-  const_prop_t& GetConstantPropagation() { return m_constant_propagation; }
+/* ---- The instructions: Jit64_Tables.c */
 
+/* Before the first instruction is compiled */
+void jit64_tables_init(void);
+void jit64_compile_instruction(jit64_t *jit, UGeckoInstruction inst);
 
-  void ClearCache();
+/* ---- Branches: Jit_Branch.c */
 
-  // Run!
-  void Run();
-  void SingleStep();
+void jit64_sc(jit64_t *jit, UGeckoInstruction inst);
+void jit64_rfi(jit64_t *jit, UGeckoInstruction inst);
+void jit64_bx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_bcx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_bcctrx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_bclrx(jit64_t *jit, UGeckoInstruction inst);
 
-  // Utilities for use by opcodes
+/* ---- Integers: Jit_Integer.c */
 
-  void EmitUpdateMembase();
-  void MSRUpdated(const x64_oparg_t& msr, X64Reg scratch_reg);
-  void FakeBLCall(u32 after);
-  x64_fixup_branch_t CheckBLRStack();
-  void WriteDeepCallExit(const u32* destination);
-  void WriteExit(u32 destination, bool bl = false, u32 after = 0);
-  void JustWriteExit(u32 destination, bool bl, u32 after);
-  void WriteExitDestInRSCRATCH(bool bl = false, u32 after = 0);
-  void WriteBLRExit();
-  void WriteExceptionExit();
-  void WriteExternalExceptionExit();
-  void WriteRfiExitDestInRSCRATCH();
-  void WriteIdleExit(u32 destination);
+/* XER.OV and SO for an overflow that is known now */
+void jit64_generate_constant_overflow(jit64_t *jit, bool overflow);
+/* The carry of an instruction, known now, where the next one or XER wants it */
+void jit64_finalize_carry(jit64_t *jit, bool ca);
+/* The carry goes to XER if a host flag has it */
+void jit64_flush_carry(jit64_t *jit);
+/* CR0 for a result that is known now; may compile the branch after it too */
+void jit64_finalize_immediate_rc(jit64_t *jit, s32 value);
+void jit64_reg_imm(jit64_t *jit, UGeckoInstruction inst);
+void jit64_cmpxx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_boolx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_extsxx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_subfic(jit64_t *jit, UGeckoInstruction inst);
+void jit64_subfx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_mulli(jit64_t *jit, UGeckoInstruction inst);
+void jit64_mullwx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_mulhwxx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_divwux(jit64_t *jit, UGeckoInstruction inst);
+void jit64_divwx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_addx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_arithxex(jit64_t *jit, UGeckoInstruction inst);
+void jit64_rlwinmx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_rlwimix(jit64_t *jit, UGeckoInstruction inst);
+void jit64_rlwnmx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_negx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_srwx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_slwx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_srawx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_srawix(jit64_t *jit, UGeckoInstruction inst);
+void jit64_cntlzwx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_twx(jit64_t *jit, UGeckoInstruction inst);
 
-  bool Cleanup();
+/* ---- Loads and stores: Jit_LoadStore.c */
 
-  void GenerateConstantOverflow(bool overflow);
-  void GenerateConstantOverflow(s64 val);
-  void GenerateOverflow(CCFlags cond = CCFlags::CC_NO);
-  void FinalizeCarryOverflow(bool oe, bool inv = false);
-  void FinalizeCarry(CCFlags cond);
-  void FinalizeCarry(bool ca);
-  void FlushCarry();
-  void ComputeRC(preg_t preg, bool needs_test = true, bool needs_sext = true);
-  void FinalizeImmediateRC(s32 value);
+void jit64_lxxx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_dcbx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_dcbt(jit64_t *jit, UGeckoInstruction inst);
+void jit64_dcbz(jit64_t *jit, UGeckoInstruction inst);
+void jit64_stx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_stxx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_lmw(jit64_t *jit, UGeckoInstruction inst);
+void jit64_stmw(jit64_t *jit, UGeckoInstruction inst);
+void jit64_eieio(jit64_t *jit, UGeckoInstruction inst);
 
-  void AndWithMask(X64Reg reg, u32 mask);
-  void RotateLeft(int bits, X64Reg regOp, const x64_oparg_t& arg, u8 rotate);
+/* ---- Floating point loads and stores: Jit_LoadStoreFloating.c */
 
-  bool CheckMergedBranch(u32 crf) const;
-  void DoMergedBranch();
-  void DoMergedBranchCondition();
-  void DoMergedBranchImmediate(s64 val);
+void jit64_lfxxx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_stfxxx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_stfiwx(jit64_t *jit, UGeckoInstruction inst);
 
-  // Reads a given bit of a given CR register part.
-  void GetCRFieldBit(int field, int bit, X64Reg out, bool negate = false);
-  // Clobbers RDX.
-  void SetCRFieldBit(int field, int bit, X64Reg in);
-  void ClearCRFieldBit(int field, int bit);
-  void SetCRFieldBit(int field, int bit);
-  void FixGTBeforeSettingCRFieldBit(X64Reg reg);
-  // Generates a branch that will check if a given bit of a CR register part
-  // is set or not.
-  x64_fixup_branch_t JumpIfCRFieldBit(int field, int bit, bool jump_if_set = true);
+/* ---- Paired single loads and stores: Jit_LoadStorePaired.c */
 
-  void UpdateFPExceptionSummary(X64Reg fpscr, X64Reg tmp1, X64Reg tmp2);
+void jit64_psq_stxx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_psq_lxx(jit64_t *jit, UGeckoInstruction inst);
 
-  void SetFPRFIfNeeded(const x64_oparg_t& xmm, bool single);
-  void FinalizeSingleResult(X64Reg output, const x64_oparg_t& input, bool packed = true,
-                            bool duplicate = false);
-  void FinalizeDoubleResult(X64Reg output, const x64_oparg_t& input);
-  // Ra, Rb and Rc may each be null for an input the instruction does not have
-  [[nodiscard]] x64_fixup_branch_t HandleNaNs(UGeckoInstruction inst, X64Reg xmm, X64Reg clobber,
-                                              const x64_oparg_t* Ra, const x64_oparg_t* Rb,
-                                              const x64_oparg_t* Rc);
+/* ---- Floating point: Jit_FloatingPoint.c */
 
-  void MultiplyImmediate(u32 imm, int a, int d, bool overflow);
+/* Rounds input to single precision into output, and sets FPRF where it is wanted */
+void jit64_finalize_single_result(
+      jit64_t *jit, X64Reg output, x64_oparg_t input, bool packed, bool duplicate);
+/* Has a result that is a NaN be the one the PowerPC gives, in the far code; the caller sets the
+ * branch's target. Ra, Rb and Rc may each be NULL for an input the instruction does not have. */
+x64_fixup_branch_t jit64_handle_nans(jit64_t *jit, UGeckoInstruction inst, X64Reg xmm,
+      X64Reg clobber, const x64_oparg_t *Ra, const x64_oparg_t *Rb, const x64_oparg_t *Rc);
+void jit64_fp_arith(jit64_t *jit, UGeckoInstruction inst);
+void jit64_fmaddxx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_fsign(jit64_t *jit, UGeckoInstruction inst);
+void jit64_fselx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_fmrx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_float_compare(jit64_t *jit, UGeckoInstruction inst, bool upper);
+void jit64_fcmpx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_fctiwx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_frspx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_frsqrtex(jit64_t *jit, UGeckoInstruction inst);
+void jit64_fresx(jit64_t *jit, UGeckoInstruction inst);
 
-  typedef u32 (*Operation)(u32 a, u32 b);
-  void regimmop(int d, int a, bool binary, u32 value, Operation doop, enum x64_normal_op op,
-                bool Rc = false, bool carry = false);
-  void FloatCompare(UGeckoInstruction inst, bool upper = false);
-  void UpdateMXCSR();
+/* ---- Paired singles: Jit_Paired.c */
 
-  // OPCODES
-  using Instruction = void (Jit64::*)(UGeckoInstruction instCode);
-  void FallBackToInterpreter(UGeckoInstruction _inst);
-  void DoNothing(UGeckoInstruction _inst);
-  void HLEFunction(u32 hook_index);
+void jit64_ps_mr(jit64_t *jit, UGeckoInstruction inst);
+void jit64_ps_sum(jit64_t *jit, UGeckoInstruction inst);
+void jit64_ps_muls(jit64_t *jit, UGeckoInstruction inst);
+void jit64_ps_mergexx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_ps_rsqrte(jit64_t *jit, UGeckoInstruction inst);
+void jit64_ps_res(jit64_t *jit, UGeckoInstruction inst);
+void jit64_ps_cmpxx(jit64_t *jit, UGeckoInstruction inst);
 
-  void DynaRunTable4(UGeckoInstruction inst);
-  void DynaRunTable19(UGeckoInstruction inst);
-  void DynaRunTable31(UGeckoInstruction inst);
-  void DynaRunTable59(UGeckoInstruction inst);
-  void DynaRunTable63(UGeckoInstruction inst);
+/* ---- System registers: Jit_SystemRegisters.c */
 
-  void addx(UGeckoInstruction inst);
-  void mulli(UGeckoInstruction inst);
-  void mulhwXx(UGeckoInstruction inst);
-  void mullwx(UGeckoInstruction inst);
-  void divwux(UGeckoInstruction inst);
-  void divwx(UGeckoInstruction inst);
-  void srawix(UGeckoInstruction inst);
-  void srawx(UGeckoInstruction inst);
-  void arithXex(UGeckoInstruction inst);
+/* Generates a branch that will check if a given bit of a CR register part is set or not */
+x64_fixup_branch_t jit64_jump_if_cr_field_bit(jit64_t *jit, int field, int bit, bool jump_if_set);
+void jit64_mtspr(jit64_t *jit, UGeckoInstruction inst);
+void jit64_mfspr(jit64_t *jit, UGeckoInstruction inst);
+void jit64_mtmsr(jit64_t *jit, UGeckoInstruction inst);
+void jit64_mfmsr(jit64_t *jit, UGeckoInstruction inst);
+void jit64_mftb(jit64_t *jit, UGeckoInstruction inst);
+void jit64_mfcr(jit64_t *jit, UGeckoInstruction inst);
+void jit64_mtcrf(jit64_t *jit, UGeckoInstruction inst);
+void jit64_mcrf(jit64_t *jit, UGeckoInstruction inst);
+void jit64_mcrxr(jit64_t *jit, UGeckoInstruction inst);
+void jit64_crxxx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_mcrfs(jit64_t *jit, UGeckoInstruction inst);
+void jit64_mffsx(jit64_t *jit, UGeckoInstruction inst);
+void jit64_mtfsb0x(jit64_t *jit, UGeckoInstruction inst);
+void jit64_mtfsb1x(jit64_t *jit, UGeckoInstruction inst);
+void jit64_mtfsfix(jit64_t *jit, UGeckoInstruction inst);
+void jit64_mtfsfx(jit64_t *jit, UGeckoInstruction inst);
 
-  void extsXx(UGeckoInstruction inst);
+RETRO_END_DECLS
 
-  void sc(UGeckoInstruction _inst);
-  void rfi(UGeckoInstruction _inst);
-
-  void bx(UGeckoInstruction inst);
-  void bclrx(UGeckoInstruction _inst);
-  void bcctrx(UGeckoInstruction _inst);
-  void bcx(UGeckoInstruction inst);
-
-  void mtspr(UGeckoInstruction inst);
-  void mfspr(UGeckoInstruction inst);
-  void mtmsr(UGeckoInstruction inst);
-  void mfmsr(UGeckoInstruction inst);
-  void mftb(UGeckoInstruction inst);
-  void mtcrf(UGeckoInstruction inst);
-  void mfcr(UGeckoInstruction inst);
-  void mcrf(UGeckoInstruction inst);
-  void mcrxr(UGeckoInstruction inst);
-  void mcrfs(UGeckoInstruction inst);
-  void mffsx(UGeckoInstruction inst);
-  void mtfsb0x(UGeckoInstruction inst);
-  void mtfsb1x(UGeckoInstruction inst);
-  void mtfsfix(UGeckoInstruction inst);
-  void mtfsfx(UGeckoInstruction inst);
-
-  void boolX(UGeckoInstruction inst);
-  void crXXX(UGeckoInstruction inst);
-
-  void reg_imm(UGeckoInstruction inst);
-
-  void ps_mr(UGeckoInstruction inst);
-  void ps_mergeXX(UGeckoInstruction inst);
-  void ps_res(UGeckoInstruction inst);
-  void ps_rsqrte(UGeckoInstruction inst);
-  void ps_sum(UGeckoInstruction inst);
-  void ps_muls(UGeckoInstruction inst);
-  void ps_cmpXX(UGeckoInstruction inst);
-
-  void fp_arith(UGeckoInstruction inst);
-
-  void fcmpX(UGeckoInstruction inst);
-  void fctiwx(UGeckoInstruction inst);
-  void fmrx(UGeckoInstruction inst);
-  void frspx(UGeckoInstruction inst);
-  void frsqrtex(UGeckoInstruction inst);
-  void fresx(UGeckoInstruction inst);
-
-  void cmpXX(UGeckoInstruction inst);
-
-  void cntlzwx(UGeckoInstruction inst);
-
-  void lfXXX(UGeckoInstruction inst);
-  void stfXXX(UGeckoInstruction inst);
-  void stfiwx(UGeckoInstruction inst);
-  void psq_lXX(UGeckoInstruction inst);
-  void psq_stXX(UGeckoInstruction inst);
-
-  void fmaddXX(UGeckoInstruction inst);
-  void fsign(UGeckoInstruction inst);
-  void fselx(UGeckoInstruction inst);
-  void stX(UGeckoInstruction inst);  // stw sth stb
-  void rlwinmx(UGeckoInstruction inst);
-  void rlwimix(UGeckoInstruction inst);
-  void rlwnmx(UGeckoInstruction inst);
-  void negx(UGeckoInstruction inst);
-  void slwx(UGeckoInstruction inst);
-  void srwx(UGeckoInstruction inst);
-  void dcbt(UGeckoInstruction inst);
-  void dcbz(UGeckoInstruction inst);
-
-  void subfic(UGeckoInstruction inst);
-  void subfx(UGeckoInstruction inst);
-
-  void twX(UGeckoInstruction inst);
-
-  void lXXx(UGeckoInstruction inst);
-
-  void stXx(UGeckoInstruction inst);
-
-  void lmw(UGeckoInstruction inst);
-  void stmw(UGeckoInstruction inst);
-
-  void dcbx(UGeckoInstruction inst);
-
-  void eieio(UGeckoInstruction inst);
-
-private:
-  void CompileInstruction(ppc_code_op_t& op);
-
-  bool HandleFunctionHooking(u32 address);
-
-  void FreeRanges();
-  void ResetFreeMemoryRanges();
-
-  emu_code_block_t m_trampolines{};
-
-  GPRRegCache gpr{*this};
-  FPURegCache fpr{*this};
-
-  const_prop_t m_constant_propagation = {};
-
-  // The dispatcher and the common routines, and where each is
-  emu_code_block_t m_asm{};
-  CommonAsmRoutinesBase m_routines{};
-
-  static constexpr size_t FREE_RANGES_RESERVED = 4096;
-  free_range_set_t m_free_ranges_near = {};
-  free_range_set_t m_free_ranges_far = {};
-
-  // Fastmem accesses backpatched for a page the game had yet to map, with the code they had: a
-  // game that swaps its pages in and out faults once on each, and would run the rest of its
-  // accesses there through the slow path. Dropped with the code they are in.
-  struct FastmemSite
-  {
-    u8* start;
-    u8 len;
-    u8 code[31];
-  };
-  static constexpr u32 MAX_FASTMEM_SITES = 256;
-  FastmemSite m_fastmem_sites[MAX_FASTMEM_SITES];
-  u32 m_num_fastmem_sites = 0;
-};
+#endif

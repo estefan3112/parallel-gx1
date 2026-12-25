@@ -847,7 +847,18 @@ ifeq ($(OS_UNIX),1)
 endif
 ifeq ($(ARCH_X86_64),1)
    DOLPHIN_SOURCES_C += \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit64_Tables.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/JitAsm.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit_Branch.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit_FloatingPoint.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit_Integer.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit_LoadStore.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit_LoadStoreFloating.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit_LoadStorePaired.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit_Paired.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit_SystemRegisters.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/RegCache/JitRegCache.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64Common/BlockCache.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64Common/ConstantPool.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64Common/EmuCodeBlock.c \
@@ -869,20 +880,7 @@ ifeq ($(ARCH_X86_64),1)
 	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitMultiplier.cpp \
 	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitRegCache.cpp \
 	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitTables.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitUtil.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit64_Tables.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit_Branch.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit_FloatingPoint.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit_Integer.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit_LoadStore.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit_LoadStoreFloating.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit_LoadStorePaired.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit_Paired.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit_SystemRegisters.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/RegCache/FPURegCache.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/RegCache/GPRRegCache.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/RegCache/JitRegCache.cpp
+	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitUtil.cpp
 endif
 ifeq ($(HAVE_VULKAN),1)
    DOLPHIN_SOURCES_C += \

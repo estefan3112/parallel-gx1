@@ -538,6 +538,11 @@ delivery summary, not in the commit message.
   blocks at random in `Core/PowerPC/JitCommon/JitCache.c` on its own, and
   checks what is looked up and where the exits go; it must print PASS. Run
   it for any change to that file.
+  `Tools/stutter/jit64.sh` compiles made-up blocks of every instruction with
+  Jit64, for CPUs with and without each feature and with each setting, and
+  checks that nothing complains, that no register is left locked, and that a
+  block compiled again is the same code; it must print PASS. Run it for any
+  change to `Core/PowerPC/Jit64` or `Jit64Common`, on x86-64.
   `Tools/stutter/interp.sh` runs the interpreter's instructions on made-up
   registers, and checks that a DSI leaves them as they were, the quantized
   loads and stores, the sums with their flags, and that the recompilers'
