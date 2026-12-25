@@ -108,7 +108,7 @@ static float HigherOf(float a, float b)
 }
 
 ScissorResult::ScissorResult(ScissorPos scissor_top_left, ScissorPos scissor_bottom_right,
-                             ScissorOffset scissor_offset, const Viewport& viewport)
+                             ScissorOffset scissor_offset, const XFViewport& viewport)
     : scissor_tl{.hex = scissor_top_left.hex}, scissor_br{.hex = scissor_bottom_right.hex},
       scissor_off{.hex = scissor_offset.hex},
       viewport_left(LowerOf(viewport.xOrig - viewport.wd, viewport.xOrig + viewport.wd)),
@@ -185,14 +185,14 @@ ScissorRect ScissorResult::Best() const
 }
 
 ScissorResult ComputeScissorRects(ScissorPos scissor_top_left, ScissorPos scissor_bottom_right,
-                                  ScissorOffset scissor_offset, const Viewport& viewport)
+                                  ScissorOffset scissor_offset, const XFViewport& viewport)
 {
   return ScissorResult{scissor_top_left, scissor_bottom_right, scissor_offset, viewport};
 }
 
 void SetScissorAndViewport(FramebufferManager* frame_buffer_manager, ScissorPos scissor_top_left,
                            ScissorPos scissor_bottom_right, ScissorOffset scissor_offset,
-                           Viewport viewport)
+                           XFViewport viewport)
 {
   const auto result = BPFunctions::ComputeScissorRects(scissor_top_left, scissor_bottom_right,
                                                        scissor_offset, viewport);
@@ -321,8 +321,8 @@ bool ClearScreen(FramebufferManager* frame_buffer_manager, const struct gfx_rect
                  u32 clear_color_ar, u32 clear_color_gb, u32 clear_z_value)
 {
   // (1): Disable unused color channels
-  if (pixel_format == PixelFormat::RGB8_Z24 || pixel_format == PixelFormat::RGB565_Z16 ||
-      pixel_format == PixelFormat::Z24)
+  if (pixel_format == PIXEL_FORMAT_RGB8_Z24 || pixel_format == PIXEL_FORMAT_RGB565_Z16 ||
+      pixel_format == PIXEL_FORMAT_Z24)
   {
     alpha_enable = false;
   }
@@ -333,11 +333,11 @@ bool ClearScreen(FramebufferManager* frame_buffer_manager, const struct gfx_rect
     u32 z = clear_z_value;
 
     // (2) drop additional accuracy
-    if (pixel_format == PixelFormat::RGBA6_Z24)
+    if (pixel_format == PIXEL_FORMAT_RGBA6_Z24)
     {
       color = RGBA8ToRGBA6ToRGBA8(color);
     }
-    else if (pixel_format == PixelFormat::RGB565_Z16)
+    else if (pixel_format == PIXEL_FORMAT_RGB565_Z16)
     {
       color = RGBA8ToRGB565ToRGBA8(color);
       z = Z24ToZ16ToZ24(z);
@@ -383,51 +383,51 @@ void OnPixelFormatChange(FramebufferManager* frame_buffer_manager, PixelFormat p
   // Check for pixel format changes
   switch (old_format)
   {
-  case PixelFormat::RGB8_Z24:
-  case PixelFormat::Z24:
+  case PIXEL_FORMAT_RGB8_Z24:
+  case PIXEL_FORMAT_Z24:
   {
     // Z24 and RGB8_Z24 are treated equal, so just return in this case
-    if (new_format == PixelFormat::RGB8_Z24 || new_format == PixelFormat::Z24)
+    if (new_format == PIXEL_FORMAT_RGB8_Z24 || new_format == PIXEL_FORMAT_Z24)
       return;
 
-    if (new_format == PixelFormat::RGBA6_Z24)
+    if (new_format == PIXEL_FORMAT_RGBA6_Z24)
     {
-      EFBReinterpretPixelData(EFBReinterpretType::RGB8ToRGBA6);
+      EFBReinterpretPixelData(EFB_REINTERPRET_RGB8_TO_RGBA6);
       return;
     }
-    else if (new_format == PixelFormat::RGB565_Z16)
+    else if (new_format == PIXEL_FORMAT_RGB565_Z16)
     {
-      EFBReinterpretPixelData(EFBReinterpretType::RGB8ToRGB565);
+      EFBReinterpretPixelData(EFB_REINTERPRET_RGB8_TO_RGB565);
       return;
     }
   }
   break;
 
-  case PixelFormat::RGBA6_Z24:
+  case PIXEL_FORMAT_RGBA6_Z24:
   {
-    if (new_format == PixelFormat::RGB8_Z24 || new_format == PixelFormat::Z24)
+    if (new_format == PIXEL_FORMAT_RGB8_Z24 || new_format == PIXEL_FORMAT_Z24)
     {
-      EFBReinterpretPixelData(EFBReinterpretType::RGBA6ToRGB8);
+      EFBReinterpretPixelData(EFB_REINTERPRET_RGBA6_TO_RGB8);
       return;
     }
-    else if (new_format == PixelFormat::RGB565_Z16)
+    else if (new_format == PIXEL_FORMAT_RGB565_Z16)
     {
-      EFBReinterpretPixelData(EFBReinterpretType::RGBA6ToRGB565);
+      EFBReinterpretPixelData(EFB_REINTERPRET_RGBA6_TO_RGB565);
       return;
     }
   }
   break;
 
-  case PixelFormat::RGB565_Z16:
+  case PIXEL_FORMAT_RGB565_Z16:
   {
-    if (new_format == PixelFormat::RGB8_Z24 || new_format == PixelFormat::Z24)
+    if (new_format == PIXEL_FORMAT_RGB8_Z24 || new_format == PIXEL_FORMAT_Z24)
     {
-      EFBReinterpretPixelData(EFBReinterpretType::RGB565ToRGB8);
+      EFBReinterpretPixelData(EFB_REINTERPRET_RGB565_TO_RGB8);
       return;
     }
-    else if (new_format == PixelFormat::RGBA6_Z24)
+    else if (new_format == PIXEL_FORMAT_RGBA6_Z24)
     {
-      EFBReinterpretPixelData(EFBReinterpretType::RGB565ToRGBA6);
+      EFBReinterpretPixelData(EFB_REINTERPRET_RGB565_TO_RGBA6);
       return;
     }
   }

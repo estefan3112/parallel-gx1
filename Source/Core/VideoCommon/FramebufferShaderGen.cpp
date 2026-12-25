@@ -97,12 +97,12 @@ void fb_vertex_decl(struct shader_build* sb, u32 num_color_inputs, bool position
   vx->rawpos = NULL;
   if (num_color_inputs)
   {
-    q.location = sb_attribute_location(sb, ShaderEnumValue(ShaderAttrib::Color0));
+    q.location = sb_attribute_location(sb, GFX_ATTRIB_COLOR0);
     vx->rawcolor0 = rslc_b_declare(sb->b, &q, "rawcolor0", sb->f[4], 0);
   }
   if (position_input)
   {
-    q.location = sb_attribute_location(sb, ShaderEnumValue(ShaderAttrib::Position));
+    q.location = sb_attribute_location(sb, GFX_ATTRIB_POSITION);
     vx->rawpos = rslc_b_declare(sb->b, &q, "rawpos", sb->f[4], 0);
   }
   fb_varyings(sb, RSLC_B_ST_OUT, num_tex_outputs, num_color_outputs, 0, &vx->out);
@@ -524,7 +524,7 @@ bool BuildFormatConversionShader(struct shader_build* sb, const void* arg)
 
   switch (a->convtype)
   {
-  case EFBReinterpretType::RGB8ToRGBA6:
+  case EFB_REINTERPRET_RGB8_TO_RGBA6:
     src = rslc_b_local(sb->b, "src8", sb->i[4], fb_scaled_int4(sb, val, 255.0), false);
     dst = rslc_b_local(sb->b, "dst6", sb->i[4], 0, false);
     fb_set_c(sb, dst, "r", fb_shr(sb, fb_c(sb, src, "r"), 2));
@@ -539,7 +539,7 @@ bool BuildFormatConversionShader(struct shader_build* sb, const void* arg)
            sb_bin(sb, RSLC_B_DIV, sb_con(sb, sb->f[4], 1, sb_ref(sb, dst)), sb_f(sb, 63.0)));
     break;
 
-  case EFBReinterpretType::RGBA6ToRGB8:
+  case EFB_REINTERPRET_RGBA6_TO_RGB8:
     src = rslc_b_local(sb->b, "src6", sb->i[4], fb_scaled_int4(sb, val, 63.0), false);
     dst = rslc_b_local(sb->b, "dst8", sb->i[4], 0, false);
     fb_set_c(sb, dst, "r",
@@ -594,13 +594,13 @@ bool BuildTextureReinterpretShader(struct shader_build* sb, const void* arg)
 
   switch (from_format)
   {
-  case TextureFormat::I8:
-  case TextureFormat::C8:
-  case TextureFormat::IA8:
-  case TextureFormat::I4:
-  case TextureFormat::IA4:
-  case TextureFormat::RGB565:
-  case TextureFormat::RGB5A3:
+  case TEXTURE_FORMAT_I8:
+  case TEXTURE_FORMAT_C8:
+  case TEXTURE_FORMAT_IA8:
+  case TEXTURE_FORMAT_I4:
+  case TEXTURE_FORMAT_IA4:
+  case TEXTURE_FORMAT_RGB565:
+  case TEXTURE_FORMAT_RGB5A3:
     break;
   default:
     WARN_LOG(VIDEO, "From format %u is not supported", static_cast<unsigned>(from_format));
@@ -608,12 +608,12 @@ bool BuildTextureReinterpretShader(struct shader_build* sb, const void* arg)
   }
   switch (to_format)
   {
-  case TextureFormat::I8:
-  case TextureFormat::C8:
-  case TextureFormat::IA8:
-  case TextureFormat::IA4:
-  case TextureFormat::RGB565:
-  case TextureFormat::RGB5A3:
+  case TEXTURE_FORMAT_I8:
+  case TEXTURE_FORMAT_C8:
+  case TEXTURE_FORMAT_IA8:
+  case TEXTURE_FORMAT_IA4:
+  case TEXTURE_FORMAT_RGB565:
+  case TEXTURE_FORMAT_RGB5A3:
     break;
   default:
     WARN_LOG(VIDEO, "To format %u is not supported", static_cast<unsigned>(to_format));
@@ -638,22 +638,22 @@ bool BuildTextureReinterpretShader(struct shader_build* sb, const void* arg)
                    false);
   switch (from_format)
   {
-  case TextureFormat::I8:
-  case TextureFormat::C8:
+  case TEXTURE_FORMAT_I8:
+  case TEXTURE_FORMAT_C8:
     sb_set(sb, sb_ref(sb, raw), fb_uq(sb, t, "r", 255.0));
     break;
-  case TextureFormat::IA8:
+  case TEXTURE_FORMAT_IA8:
     sb_set(sb, sb_ref(sb, raw),
            fb_or(sb, fb_uq(sb, t, "r", 255.0), fb_shl(sb, fb_uq(sb, t, "a", 255.0), 8)));
     break;
-  case TextureFormat::I4:
+  case TEXTURE_FORMAT_I4:
     sb_set(sb, sb_ref(sb, raw), fb_uq(sb, t, "r", 15.0));
     break;
-  case TextureFormat::IA4:
+  case TEXTURE_FORMAT_IA4:
     sb_set(sb, sb_ref(sb, raw),
            fb_or(sb, fb_uq(sb, t, "r", 15.0), fb_shl(sb, fb_uq(sb, t, "a", 15.0), 4)));
     break;
-  case TextureFormat::RGB565:
+  case TEXTURE_FORMAT_RGB565:
     sb_set(sb, sb_ref(sb, raw),
            fb_or(sb,
                  fb_or(sb, fb_uq(sb, t, "b", 31.0), fb_shl(sb, fb_uq(sb, t, "g", 63.0), 5)),
@@ -686,25 +686,25 @@ bool BuildTextureReinterpretShader(struct shader_build* sb, const void* arg)
   // Now convert it to its new representation.
   switch (to_format)
   {
-  case TextureFormat::I8:
-  case TextureFormat::C8:
+  case TEXTURE_FORMAT_I8:
+  case TEXTURE_FORMAT_C8:
     o = rslc_b_local(sb->b, "orgba", sb->f[1], fb_field(sb, raw, 0, 0xFFu, 255.0), false);
     sb_set(sb, sb_ref(sb, ocol0),
            sb_con(sb, sb->f[4], 4, sb_ref(sb, o), sb_ref(sb, o), sb_ref(sb, o), sb_ref(sb, o)));
     break;
-  case TextureFormat::IA8:
+  case TEXTURE_FORMAT_IA8:
     o = rslc_b_local(sb->b, "orgb", sb->f[1], fb_field(sb, raw, 0, 0xFFu, 255.0), false);
     sb_set(sb, sb_ref(sb, ocol0),
            sb_con(sb, sb->f[4], 4, sb_ref(sb, o), sb_ref(sb, o), sb_ref(sb, o),
                   fb_field(sb, raw, 8, 0xFFu, 255.0)));
     break;
-  case TextureFormat::IA4:
+  case TEXTURE_FORMAT_IA4:
     o = rslc_b_local(sb->b, "orgb", sb->f[1], fb_field(sb, raw, 0, 0xFu, 15.0), false);
     sb_set(sb, sb_ref(sb, ocol0),
            sb_con(sb, sb->f[4], 4, sb_ref(sb, o), sb_ref(sb, o), sb_ref(sb, o),
                   fb_field(sb, raw, 4, 0xFu, 15.0)));
     break;
-  case TextureFormat::RGB565:
+  case TEXTURE_FORMAT_RGB565:
     sb_set(sb, sb_ref(sb, ocol0),
            sb_con(sb, sb->f[4], 4, fb_field(sb, raw, 10, 0x1Fu, 31.0),
                   fb_field(sb, raw, 5, 0x1Fu, 31.0), fb_field(sb, raw, 0, 0x1Fu, 31.0),

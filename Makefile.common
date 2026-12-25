@@ -428,7 +428,9 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoCommon/GfxBackend.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullGfx.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/GpuLoop.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/BPMemory.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/CommandProcessor.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/CPMemory.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/Fifo.c \
 	$(CORE_DIR)/Source/Core/Core/CoreTiming.c \
 	$(CORE_DIR)/Source/Core/Core/State.c \
@@ -451,6 +453,7 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoCommon/Upscaler.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/UidTable.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/VideoConfig.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/XFMemory.c \
 	$(CORE_DIR)/Source/Core/Core/HW/GBAVFile.c \
 	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCMemcard.c \
 	$(CORE_DIR)/Source/Core/Core/HW/GCMemcard/GCMemcardDirectory.c \
@@ -699,9 +702,7 @@ DOLPHIN_SOURCES_CXX += \
 		$(CORE_DIR)/Source/Core/VideoCommon/AsyncShaderCompiler.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/BoundingBox.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPFunctions.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/BPMemory.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPStructs.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/CPMemory.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/CPUCull.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/EFBInterface.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/FramebufferManager.cpp \
@@ -758,7 +759,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoCommon/VideoConfig.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/VideoState.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/Widescreen.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/XFMemory.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/XFStateManager.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/XFStructs.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/OGL/OGLMain.cpp \

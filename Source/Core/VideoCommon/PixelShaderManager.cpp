@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "Common/CommonTypes.h"
+#include "Common/MsgHandler.h"
 #include "Common/PointerWrap.h"
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/VideoCommon.h"
@@ -118,9 +119,9 @@ void psm_set_constants(pixel_shader_manager_t* psm)
       for (i = 0; i < sizeof(bpmem.fogRange.K) / sizeof(bpmem.fogRange.K[0]); i++)
       {
         float4* const range = psm->constants.fogrange;
-        range[vec_index / 4][vec_index % 4] = bpmem.fogRange.K[i].GetValue(0) * scale;
+        range[vec_index / 4][vec_index % 4] = fog_range_k(bpmem.fogRange.K[i], 0) * scale;
         vec_index++;
-        range[vec_index / 4][vec_index % 4] = bpmem.fogRange.K[i].GetValue(1) * scale;
+        range[vec_index / 4][vec_index % 4] = fog_range_k(bpmem.fogRange.K[i], 1) * scale;
         vec_index++;
       }
     }
@@ -159,9 +160,9 @@ void psm_set_constants(pixel_shader_manager_t* psm)
 
       // We use an extra bit (1 << 16) to provide a fast way of testing if this feature is in use.
       // Note also that this is indexed by indirect stage, not by TEV stage.
-      if (bpmem.tevind[i].IsActive() && stage < bpmem.genMode.numindstages)
-        psm->constants.pack1[stage][3] =
-            bpmem.tevindref.getTexCoord(stage) | bpmem.tevindref.getTexMap(stage) << 8 | 1 << 16;
+      if (tev_indirect_is_active(bpmem.tevind[i]) && stage < bpmem.genMode.numindstages)
+        psm->constants.pack1[stage][3] = iref_texcoord(bpmem.tevindref, stage) |
+                                         iref_texmap(bpmem.tevindref, stage) << 8 | 1 << 16;
     }
 
     psm->dirty = true;
@@ -173,7 +174,7 @@ void psm_set_constants(pixel_shader_manager_t* psm)
     // Destination alpha is only enabled if alpha writes are enabled. Force entire uniform to zero
     // when disabled.
     u32 dstalpha = bpmem.blendmode.alpha_update && bpmem.dstalpha.enable &&
-                           bpmem.zcontrol.pixel_format == PixelFormat::RGBA6_Z24 ?
+                           bpmem.zcontrol.pixel_format == PIXEL_FORMAT_RGBA6_Z24 ?
                        bpmem.dstalpha.hex :
                        0;
 
@@ -256,7 +257,7 @@ void psm_set_alpha_test_changed(pixel_shader_manager_t* psm)
   // TODO: we could optimize this further and check the actual constants,
   // i.e. "a <= 0" and "a >= 255" will always pass.
   u32 alpha_test =
-      bpmem.alpha_test.TestResult() != AlphaTestResult::Pass ? bpmem.alpha_test.hex | 1 << 31 : 0;
+      alpha_test_result(bpmem.alpha_test) != ALPHA_TEST_PASS ? bpmem.alpha_test.hex | 1 << 31 : 0;
   if (psm->constants.alphaTest != alpha_test)
   {
     psm->constants.alphaTest = alpha_test;
@@ -323,7 +324,7 @@ void psm_set_ind_tex_scale_changed(pixel_shader_manager_t* psm, bool high)
 
 void psm_set_ind_matrix_changed(pixel_shader_manager_t* psm, int matrixidx)
 {
-  const u8 scale = bpmem.indmtx[matrixidx].GetScale();
+  const u8 scale = ind_mtx_scale(&bpmem.indmtx[matrixidx]);
 
   // xyz - static matrix
   // w - dynamic matrix scale / 128
@@ -347,19 +348,19 @@ void psm_set_ztexture_type_changed(pixel_shader_manager_t* psm)
 {
   switch (bpmem.ztex2.type)
   {
-  case ZTexFormat::U8:
+  case ZTEX_FORMAT_U8:
     psm->constants.zbias[0][0] = 0;
     psm->constants.zbias[0][1] = 0;
     psm->constants.zbias[0][2] = 0;
     psm->constants.zbias[0][3] = 1;
     break;
-  case ZTexFormat::U16:
+  case ZTEX_FORMAT_U16:
     psm->constants.zbias[0][0] = 1;
     psm->constants.zbias[0][1] = 0;
     psm->constants.zbias[0][2] = 0;
     psm->constants.zbias[0][3] = 256;
     break;
-  case ZTexFormat::U24:
+  case ZTEX_FORMAT_U24:
     psm->constants.zbias[0][0] = 65536;
     psm->constants.zbias[0][1] = 256;
     psm->constants.zbias[0][2] = 1;
@@ -396,8 +397,8 @@ void psm_set_fog_color_changed(pixel_shader_manager_t* psm)
 
 void psm_set_fog_param_changed(pixel_shader_manager_t* psm)
 {
-  psm->constants.fogf[0] = bpmem.fog.GetA();
-  psm->constants.fogf[1] = bpmem.fog.GetC();
+  psm->constants.fogf[0] = fog_params_a(&bpmem.fog);
+  psm->constants.fogf[1] = fog_params_c(&bpmem.fog);
   psm->constants.fogi[1] = bpmem.fog.b_magnitude;
   psm->constants.fogi[3] = bpmem.fog.b_shift;
   psm->constants.fogParam3 = bpmem.fog.c_proj_fsel.hex;
@@ -424,9 +425,9 @@ void psm_set_gen_mode_changed(pixel_shader_manager_t* psm)
 
 void psm_set_zmode_control(pixel_shader_manager_t* psm)
 {
-  u32 late_ztest = bpmem.GetEmulatedZ() == EmulatedZ::Late;
+  u32 late_ztest = bp_emulated_z(&bpmem) == EMULATED_Z_LATE;
   u32 rgba6_format =
-      (bpmem.zcontrol.pixel_format == PixelFormat::RGBA6_Z24 && !g_ActiveConfig.bForceTrueColor) ?
+      (bpmem.zcontrol.pixel_format == PIXEL_FORMAT_RGBA6_Z24 && !g_ActiveConfig.bForceTrueColor) ?
           1 :
           0;
   u32 dither = rgba6_format && bpmem.blendmode.dither;

@@ -110,10 +110,10 @@ static CPUCull::CullFunction GetCullFunction0()
 template <OpcodeDecoder::Primitive Primitive>
 static void SetCullFunctions(CPUCull::CullFunction* by_cull_mode)
 {
-  by_cull_mode[u32(CullMode::None)] = GetCullFunction0<Primitive, CullMode::None>();
-  by_cull_mode[u32(CullMode::Back)] = GetCullFunction0<Primitive, CullMode::Back>();
-  by_cull_mode[u32(CullMode::Front)] = GetCullFunction0<Primitive, CullMode::Front>();
-  by_cull_mode[u32(CullMode::All)] = GetCullFunction0<Primitive, CullMode::All>();
+  by_cull_mode[u32(CULL_MODE_NONE)] = GetCullFunction0<Primitive, CULL_MODE_NONE>();
+  by_cull_mode[u32(CULL_MODE_BACK)] = GetCullFunction0<Primitive, CULL_MODE_BACK>();
+  by_cull_mode[u32(CULL_MODE_FRONT)] = GetCullFunction0<Primitive, CULL_MODE_FRONT>();
+  by_cull_mode[u32(CULL_MODE_ALL)] = GetCullFunction0<Primitive, CULL_MODE_ALL>();
 }
 
 CPUCull::~CPUCull()
@@ -155,8 +155,8 @@ bool CPUCull::AreAllVerticesCulled(VertexLoaderBase* loader, OpcodeDecoder::Prim
   auto& system = Core::System::GetInstance();
   vsm_set_projection_matrix(&system.GetVertexShaderManager(), &system.GetXFState());
 
-  static constexpr CullMode cullmode_invert[4] = {CullMode::None, CullMode::Front, CullMode::Back,
-                                                  CullMode::All};
+  static constexpr CullMode cullmode_invert[4] = {CULL_MODE_NONE, CULL_MODE_FRONT, CULL_MODE_BACK,
+                                                  CULL_MODE_ALL};
 
   CullMode cull_mode = bpmem.genMode.cull_mode;
   if (xfmem.viewport.ht > 0)  // See videosoftware Clipper.cpp:IsBackface

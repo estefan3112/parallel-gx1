@@ -151,7 +151,7 @@ static void Draw(s32 x, s32 y, s32 xi, s32 yi)
 {
   s32 z = (s32)std::clamp<float>(ZSlope.GetValue(x, y), 0.0f, 16777215.0f);
 
-  if (bpmem.GetEmulatedZ() == EmulatedZ::Early)
+  if (bp_emulated_z(&bpmem) == EMULATED_Z_EARLY)
   {
     // TODO: Test if perf regs are incremented even if test is disabled
     EfbInterface::IncPerfCounterQuadCount(PQ_ZCOMP_INPUT_ZCOMPLOC);
@@ -205,7 +205,7 @@ static void Draw(s32 x, s32 y, s32 xi, s32 yi)
 
 static inline void CalculateLOD(s32* lodp, bool* linear, u32 texmap, u32 texcoord)
 {
-  const auto& texUnit = bpmem.tex.GetUnit(texmap);
+  const auto& texUnit = *tex_unit(&bpmem.tex, texmap);
 
   // LOD calculation requires data from the texture mode for bias, etc.
   // it does not seem to use the actual texture size
@@ -223,7 +223,7 @@ static inline void CalculateLOD(s32* lodp, bool* linear, u32 texmap, u32 texcoor
   float dudy = fabsf(uv00[0] - uv01[0]);
   float dvdy = fabsf(uv00[1] - uv01[1]);
 
-  if (tm0.diag_lod == LODType::Diagonal)
+  if (tm0.diag_lod == LOD_TYPE_DIAGONAL)
   {
     sDelta = dudx + dudy;
     tDelta = dvdx + dvdy;
@@ -242,8 +242,8 @@ static inline void CalculateLOD(s32* lodp, bool* linear, u32 texmap, u32 texcoor
   bias >>= 1;
   lod += bias;
 
-  *linear = ((lod > 0 && tm0.min_filter == FilterMode::Linear) ||
-             (lod <= 0 && tm0.mag_filter == FilterMode::Linear));
+  *linear = ((lod > 0 && tm0.min_filter == FILTER_MODE_LINEAR) ||
+             (lod <= 0 && tm0.mag_filter == FILTER_MODE_LINEAR));
 
   // NOTE: The order of comparisons for this clamp check matters.
   if (lod > static_cast<s32>(tm1.max_lod))
@@ -284,8 +284,8 @@ static void BuildBlock(s32 blockX, s32 blockY)
 
   for (unsigned int i = 0; i < bpmem.genMode.numindstages; i++)
   {
-    u32 texmap = bpmem.tevindref.getTexMap(i);
-    u32 texcoord = bpmem.tevindref.getTexCoord(i);
+    u32 texmap = iref_texmap(bpmem.tevindref, i);
+    u32 texcoord = iref_texcoord(bpmem.tevindref, i);
 
     CalculateLOD(&rasterBlock.IndirectLod[i], &rasterBlock.IndirectLinear[i], texmap, texcoord);
   }
@@ -294,10 +294,10 @@ static void BuildBlock(s32 blockX, s32 blockY)
   {
     int stageOdd = i & 1;
     const TwoTevStageOrders& order = bpmem.tevorders[i >> 1];
-    if (order.getEnable(stageOdd))
+    if (tev_order_enable(order, stageOdd))
     {
-      u32 texmap = order.getTexMap(stageOdd);
-      u32 texcoord = order.getTexCoord(stageOdd);
+      u32 texmap = tev_order_texmap(order, stageOdd);
+      u32 texcoord = tev_order_texcoord(order, stageOdd);
 
       CalculateLOD(&rasterBlock.TextureLod[i], &rasterBlock.TextureLinear[i], texmap, texcoord);
     }

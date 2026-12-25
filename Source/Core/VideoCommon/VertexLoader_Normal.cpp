@@ -67,8 +67,8 @@ void Normal_ReadIndex_Offset(VertexLoader* loader)
   static_assert(std::is_unsigned_v<I>, "Only unsigned I is sane!");
 
   const auto index = DataRead<I>();
-  const u8* const data = VertexLoaderManager::cached_arraybases[u8(CPArray::Normal)] +
-                         (index * g_main_cp_state.array_strides[u8(CPArray::Normal)]);
+  const u8* const data = VertexLoaderManager::cached_arraybases[u8(CP_ARRAY_NORMAL)] +
+                         (index * g_main_cp_state.array_strides[u8(CP_ARRAY_NORMAL)]);
   ReadIndirect<T, N * 3, Offset * 3>(loader, data);
 }
 

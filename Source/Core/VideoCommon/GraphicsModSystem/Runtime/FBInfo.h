@@ -10,5 +10,5 @@ struct FBInfo
 {
   u32 m_height = 0;
   u32 m_width = 0;
-  TextureFormat m_texture_format = TextureFormat::I4;
+  TextureFormat m_texture_format = TEXTURE_FORMAT_I4;
 };

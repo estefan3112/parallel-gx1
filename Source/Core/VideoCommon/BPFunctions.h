@@ -11,9 +11,9 @@
 
 #include "VideoCommon/BPMemory.h"
 #include "VideoCommon/GfxRect.h"
+#include "VideoCommon/XFMemory.h"
 
 class FramebufferManager;
-struct Viewport;
 
 namespace BPFunctions
 {
@@ -65,7 +65,7 @@ struct ScissorRect
 struct ScissorResult
 {
   ScissorResult(ScissorPos scissor_top_left, ScissorPos scissor_bottom_right,
-                ScissorOffset scissor_offset, const Viewport& viewport);
+                ScissorOffset scissor_offset, const XFViewport& viewport);
   ~ScissorResult() = default;
   ScissorResult(const ScissorResult& other)
       : scissor_tl{.hex = other.scissor_tl.hex}, scissor_br{.hex = other.scissor_br.hex},
@@ -160,13 +160,13 @@ private:
 };
 
 ScissorResult ComputeScissorRects(ScissorPos scissor_top_left, ScissorPos scissor_bottom_right,
-                                  ScissorOffset scissor_offset, const Viewport& viewport);
+                                  ScissorOffset scissor_offset, const XFViewport& viewport);
 
 void FlushPipeline();
 void SetGenerationMode();
 void SetScissorAndViewport(FramebufferManager* frame_buffer_manager, ScissorPos scissor_top_left,
                            ScissorPos scissor_bottom_right, ScissorOffset scissor_offset,
-                           Viewport viewport);
+                           XFViewport viewport);
 void SetDepthMode();
 void SetBlendMode();
 

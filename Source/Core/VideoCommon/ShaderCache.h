@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "Common/CommonTypes.h"
+#include "VideoCommon/GXEnums.h"
 #include "Common/DiskCache.h"
 #include "Common/RFile.h"
 
@@ -33,8 +34,6 @@
 class NativeVertexFormat;
 enum class AbstractTextureFormat : u32;
 #include "VideoCommon/VideoConfigC.h"
-enum class TextureFormat : u32;
-enum class TLUTFormat : u32;
 
 namespace VideoCommon
 {

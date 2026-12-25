@@ -20,15 +20,6 @@
 class NativeVertexFormat;
 struct pointer_wrap;
 
-enum class EFBReinterpretType
-{
-  RGB8ToRGB565 = 0,
-  RGB8ToRGBA6 = 1,
-  RGBA6ToRGB8 = 2,
-  RGBA6ToRGB565 = 3,
-  RGB565ToRGB8 = 4,
-  RGB565ToRGBA6 = 5
-};
 constexpr u32 NUM_EFB_REINTERPRET_TYPES = 6;
 
 class FramebufferManager final

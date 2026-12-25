@@ -6,12 +6,10 @@
 #include <utility>
 
 #include "Common/CommonTypes.h"
+#include "VideoCommon/GXEnums.h"
 #include "VideoCommon/ShaderGenCommon.h"
 
 #include "VideoCommon/VideoConfigC.h"
-enum class TextureFormat : u32;
-enum class EFBCopyFormat;
-enum class TLUTFormat : u32;
 enum TexelBufferFormat : u32;
 struct EFBCopyParams;
 

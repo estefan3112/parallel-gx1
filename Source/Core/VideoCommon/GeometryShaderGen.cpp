@@ -21,7 +21,7 @@ bool geometry_shader_uid_data::IsPassthrough() const
 {
   const bool stereo = g_ActiveConfig.stereo_mode != STEREO_MODE_OFF;
   const bool wireframe = g_ActiveConfig.bWireFrame;
-  return primitive_type >= static_cast<u32>(PrimitiveType::Triangles) && !stereo && !wireframe;
+  return primitive_type >= static_cast<u32>(PRIMITIVE_TYPE_TRIANGLES) && !stereo && !wireframe;
 }
 
 GeometryShaderUid GetGeometryShaderUid(PrimitiveType primitive_type)
@@ -212,7 +212,7 @@ bool BuildGeometryShader(struct shader_build* sb, const void* arg)
   fmain = rslc_b_func(sb->b, "main", sb->v, 0, nullptr, nullptr, nullptr);
   rslc_b_func_begin(sb->b, fmain);
 
-  if (primitive_type == PrimitiveType::Lines)
+  if (primitive_type == PRIMITIVE_TYPE_LINES)
   {
     struct rslc_var* start = rslc_b_local(sb->b, "start", vs_output, 0, false);
     struct rslc_var* end = rslc_b_local(sb->b, "end", vs_output, 0, false);
@@ -223,7 +223,7 @@ bool BuildGeometryShader(struct shader_build* sb, const void* arg)
     BuildAssignVSOutputMembers(sb, &plain, &e_place, &v1, host_config);
     offset = BuildLineOffset(sb, g.gsblock[1], gs_pos_of, &pa, gs_pos_of, &pb, nullptr);
   }
-  else if (primitive_type == PrimitiveType::Points)
+  else if (primitive_type == PRIMITIVE_TYPE_POINTS)
   {
     struct sb_place c_place, v0 = {vs, nullptr, 0};
     center = rslc_b_local(sb->b, "center", vs_output, 0, false);
@@ -312,7 +312,7 @@ bool BuildGeometryShader(struct shader_build* sb, const void* arg)
   }
 
 #define TO(k) sb_idx(sb, sb_ref(sb, g.gsblock[2]), sb_i(sb, k))
-  if (primitive_type == PrimitiveType::Lines)
+  if (primitive_type == PRIMITIVE_TYPE_LINES)
   {
     struct rslc_var* l = rslc_b_local(sb->b, "l", vs_output, sb_ref(sb, f), false);
     struct rslc_var* r = rslc_b_local(sb->b, "r", vs_output, sb_ref(sb, f), false);
@@ -351,7 +351,7 @@ bool BuildGeometryShader(struct shader_build* sb, const void* arg)
     gs_emit_vertex(&g, l, true);
     gs_emit_vertex(&g, r, false);
   }
-  else if (primitive_type == PrimitiveType::Points)
+  else if (primitive_type == PRIMITIVE_TYPE_POINTS)
   {
     struct rslc_var* ll = rslc_b_local(sb->b, "ll", vs_output, sb_ref(sb, f), false);
     struct rslc_var* lr = rslc_b_local(sb->b, "lr", vs_output, sb_ref(sb, f), false);
@@ -433,9 +433,9 @@ bool BuildGeometryShader(struct shader_build* sb, const void* arg)
 u32 EnumerateGeometryShaderUids(GeometryShaderUid* uids)
 {
   const PrimitiveType primitives[3] = {g_backend_info.bSupportsPrimitiveRestart ?
-                                           PrimitiveType::TriangleStrip :
-                                           PrimitiveType::Triangles,
-                                       PrimitiveType::Lines, PrimitiveType::Points};
+                                           PRIMITIVE_TYPE_TRIANGLE_STRIP :
+                                           PRIMITIVE_TYPE_TRIANGLES,
+                                       PRIMITIVE_TYPE_LINES, PRIMITIVE_TYPE_POINTS};
   u32 count = 0;
   u32 p, texgens;
 

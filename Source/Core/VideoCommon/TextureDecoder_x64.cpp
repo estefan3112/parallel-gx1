@@ -218,7 +218,7 @@ static void TexDecoder_DecodeImpl_C4(u32* dst, const u8* src, int width, int hei
 {
   switch (tlutfmt)
   {
-  case TLUTFormat::RGB5A3:
+  case TLUT_FORMAT_RGB5A3:
   {
     for (int y = 0; y < height; y += 8)
       for (int x = 0, yStep = (y / 8) * Wsteps8; x < width; x += 8, yStep++)
@@ -227,7 +227,7 @@ static void TexDecoder_DecodeImpl_C4(u32* dst, const u8* src, int width, int hei
   }
   break;
 
-  case TLUTFormat::IA8:
+  case TLUT_FORMAT_IA8:
   {
     for (int y = 0; y < height; y += 8)
       for (int x = 0, yStep = (y / 8) * Wsteps8; x < width; x += 8, yStep++)
@@ -236,7 +236,7 @@ static void TexDecoder_DecodeImpl_C4(u32* dst, const u8* src, int width, int hei
   }
   break;
 
-  case TLUTFormat::RGB565:
+  case TLUT_FORMAT_RGB565:
   {
     for (int y = 0; y < height; y += 8)
       for (int x = 0, yStep = (y / 8) * Wsteps8; x < width; x += 8, yStep++)
@@ -527,7 +527,7 @@ static void TexDecoder_DecodeImpl_C8(u32* dst, const u8* src, int width, int hei
 {
   switch (tlutfmt)
   {
-  case TLUTFormat::RGB5A3:
+  case TLUT_FORMAT_RGB5A3:
   {
     for (int y = 0; y < height; y += 4)
       for (int x = 0, yStep = (y / 4) * Wsteps8; x < width; x += 8, yStep++)
@@ -536,7 +536,7 @@ static void TexDecoder_DecodeImpl_C8(u32* dst, const u8* src, int width, int hei
   }
   break;
 
-  case TLUTFormat::IA8:
+  case TLUT_FORMAT_IA8:
   {
     for (int y = 0; y < height; y += 4)
       for (int x = 0, yStep = (y / 4) * Wsteps8; x < width; x += 8, yStep++)
@@ -545,7 +545,7 @@ static void TexDecoder_DecodeImpl_C8(u32* dst, const u8* src, int width, int hei
   }
   break;
 
-  case TLUTFormat::RGB565:
+  case TLUT_FORMAT_RGB565:
   {
     for (int y = 0; y < height; y += 4)
       for (int x = 0, yStep = (y / 4) * Wsteps8; x < width; x += 8, yStep++)
@@ -667,7 +667,7 @@ static void TexDecoder_DecodeImpl_C14X2(u32* dst, const u8* src, int width, int 
 {
   switch (tlutfmt)
   {
-  case TLUTFormat::RGB5A3:
+  case TLUT_FORMAT_RGB5A3:
   {
     for (int y = 0; y < height; y += 4)
       for (int x = 0, yStep = (y / 4) * Wsteps4; x < width; x += 4, yStep++)
@@ -676,7 +676,7 @@ static void TexDecoder_DecodeImpl_C14X2(u32* dst, const u8* src, int width, int 
   }
   break;
 
-  case TLUTFormat::IA8:
+  case TLUT_FORMAT_IA8:
   {
     for (int y = 0; y < height; y += 4)
       for (int x = 0, yStep = (y / 4) * Wsteps4; x < width; x += 4, yStep++)
@@ -685,7 +685,7 @@ static void TexDecoder_DecodeImpl_C14X2(u32* dst, const u8* src, int width, int 
   }
   break;
 
-  case TLUTFormat::RGB565:
+  case TLUT_FORMAT_RGB565:
   {
     for (int y = 0; y < height; y += 4)
       for (int x = 0, yStep = (y / 4) * Wsteps4; x < width; x += 4, yStep++)
@@ -1417,11 +1417,11 @@ void _TexDecoder_DecodeImpl(u32* dst, const u8* src, int width, int height, Text
 
   switch (texformat)
   {
-  case TextureFormat::C4:
+  case TEXTURE_FORMAT_C4:
     TexDecoder_DecodeImpl_C4(dst, src, width, height, texformat, tlut, tlutfmt, Wsteps4, Wsteps8);
     break;
 
-  case TextureFormat::I4:
+  case TEXTURE_FORMAT_I4:
     if (cpu_info.bSSSE3)
       TexDecoder_DecodeImpl_I4_SSSE3(dst, src, width, height, texformat, tlut, tlutfmt, Wsteps4,
                                      Wsteps8);
@@ -1429,7 +1429,7 @@ void _TexDecoder_DecodeImpl(u32* dst, const u8* src, int width, int height, Text
       TexDecoder_DecodeImpl_I4(dst, src, width, height, texformat, tlut, tlutfmt, Wsteps4, Wsteps8);
     break;
 
-  case TextureFormat::I8:
+  case TEXTURE_FORMAT_I8:
     if (cpu_info.bSSSE3)
       TexDecoder_DecodeImpl_I8_SSSE3(dst, src, width, height, texformat, tlut, tlutfmt, Wsteps4,
                                      Wsteps8);
@@ -1437,15 +1437,15 @@ void _TexDecoder_DecodeImpl(u32* dst, const u8* src, int width, int height, Text
       TexDecoder_DecodeImpl_I8(dst, src, width, height, texformat, tlut, tlutfmt, Wsteps4, Wsteps8);
     break;
 
-  case TextureFormat::C8:
+  case TEXTURE_FORMAT_C8:
     TexDecoder_DecodeImpl_C8(dst, src, width, height, texformat, tlut, tlutfmt, Wsteps4, Wsteps8);
     break;
 
-  case TextureFormat::IA4:
+  case TEXTURE_FORMAT_IA4:
     TexDecoder_DecodeImpl_IA4(dst, src, width, height, texformat, tlut, tlutfmt, Wsteps4, Wsteps8);
     break;
 
-  case TextureFormat::IA8:
+  case TEXTURE_FORMAT_IA8:
     if (cpu_info.bSSSE3)
       TexDecoder_DecodeImpl_IA8_SSSE3(dst, src, width, height, texformat, tlut, tlutfmt, Wsteps4,
                                       Wsteps8);
@@ -1454,17 +1454,17 @@ void _TexDecoder_DecodeImpl(u32* dst, const u8* src, int width, int height, Text
                                 Wsteps8);
     break;
 
-  case TextureFormat::C14X2:
+  case TEXTURE_FORMAT_C14X2:
     TexDecoder_DecodeImpl_C14X2(dst, src, width, height, texformat, tlut, tlutfmt, Wsteps4,
                                 Wsteps8);
     break;
 
-  case TextureFormat::RGB565:
+  case TEXTURE_FORMAT_RGB565:
     TexDecoder_DecodeImpl_RGB565(dst, src, width, height, texformat, tlut, tlutfmt, Wsteps4,
                                  Wsteps8);
     break;
 
-  case TextureFormat::RGB5A3:
+  case TEXTURE_FORMAT_RGB5A3:
     if (cpu_info.bSSSE3)
       TexDecoder_DecodeImpl_RGB5A3_SSSE3(dst, src, width, height, texformat, tlut, tlutfmt, Wsteps4,
                                          Wsteps8);
@@ -1473,7 +1473,7 @@ void _TexDecoder_DecodeImpl(u32* dst, const u8* src, int width, int height, Text
                                    Wsteps8);
     break;
 
-  case TextureFormat::RGBA8:
+  case TEXTURE_FORMAT_RGBA8:
     if (cpu_info.bSSSE3)
       TexDecoder_DecodeImpl_RGBA8_SSSE3(dst, src, width, height, texformat, tlut, tlutfmt, Wsteps4,
                                         Wsteps8);
@@ -1482,11 +1482,11 @@ void _TexDecoder_DecodeImpl(u32* dst, const u8* src, int width, int height, Text
                                   Wsteps8);
     break;
 
-  case TextureFormat::CMPR:
+  case TEXTURE_FORMAT_CMPR:
     TexDecoder_DecodeImpl_CMPR(dst, src, width, height, texformat, tlut, tlutfmt, Wsteps4, Wsteps8);
     break;
 
-  case TextureFormat::XFB:
+  case TEXTURE_FORMAT_XFB:
     TexDecoder_DecodeXFB(reinterpret_cast<u8*>(dst), src, width, height, width * 2);
     break;
 

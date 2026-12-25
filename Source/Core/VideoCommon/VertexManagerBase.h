@@ -217,7 +217,7 @@ protected:
   // state (BackendInfo::uDrawState*Bits)
   VideoCommon::GXDrawState m_current_draw_state = {};
   bool m_current_draw_state_set = false;
-  PrimitiveType m_current_primitive_type = PrimitiveType::Points;
+  PrimitiveType m_current_primitive_type = PRIMITIVE_TYPE_POINTS;
   bool m_pipeline_config_changed = true;
   bool m_rasterization_state_changed = true;
   bool m_depth_state_changed = true;

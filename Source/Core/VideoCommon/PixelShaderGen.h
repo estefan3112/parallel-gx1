@@ -4,21 +4,11 @@
 #pragma once
 
 #include "Common/CommonTypes.h"
+#include "VideoCommon/GXEnums.h"
 #include "VideoCommon/LightingShaderGen.h"
 #include "VideoCommon/ShaderGenCommon.h"
 
 #include "VideoCommon/VideoConfigC.h"
-enum class AlphaTestOp : u32;
-enum class AlphaTestResult;
-enum class CompareMode : u32;
-enum class DstBlendFactor : u32;
-enum class EmulatedZ : u32;
-enum class FogProjection : u32;
-enum class FogType : u32;
-enum class KonstSel : u32;
-enum class RasColorChan : u32;
-enum class SrcBlendFactor : u32;
-enum class ZTexOp : u32;
 
 #pragma pack(1)
 struct pixel_shader_uid_data

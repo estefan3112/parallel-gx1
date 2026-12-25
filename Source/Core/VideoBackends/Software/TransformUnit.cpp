@@ -82,7 +82,7 @@ void TransformPosition(const InputVertexData* src, OutputVertexData* dst)
   const float* mat = &xfmem.posMatrices[src->posMtx * 4];
   MultiplyVec3Mat34(src->position, mat, dst->mvPosition);
 
-  if (xfmem.projection.type == ProjectionType::Perspective)
+  if (xfmem.projection.type == PROJECTION_TYPE_PERSPECTIVE)
   {
     MultipleVec3Perspective(dst->mvPosition, xfmem.projection.rawProjection,
                             dst->projectedPosition);
@@ -114,22 +114,22 @@ static void TransformTexCoordRegular(const TexMtxInfo& texinfo, int coordNum,
   Vec3 src;
   switch ((SourceRow)texinfo.sourcerow)
   {
-  case SourceRow::Geom:
+  case SOURCE_ROW_GEOM:
     src = srcVertex->position;
     break;
-  case SourceRow::Normal:
+  case SOURCE_ROW_NORMAL:
     src = srcVertex->normal[0];
     break;
-  case SourceRow::BinormalT:
+  case SOURCE_ROW_BINORMAL_T:
     src = srcVertex->normal[1];
     break;
-  case SourceRow::BinormalB:
+  case SOURCE_ROW_BINORMAL_B:
     src = srcVertex->normal[2];
     break;
   default:
   {
-    ASSERT(texinfo.sourcerow >= (u32)SourceRow::Tex0 && texinfo.sourcerow <= (u32)SourceRow::Tex7);
-    u32 texnum = texinfo.sourcerow - (u32)SourceRow::Tex0;
+    ASSERT(texinfo.sourcerow >= (u32)SOURCE_ROW_TEX0 && texinfo.sourcerow <= (u32)SOURCE_ROW_TEX7);
+    u32 texnum = texinfo.sourcerow - (u32)SOURCE_ROW_TEX0;
     src.x = srcVertex->texCoords[texnum].x;
     src.y = srcVertex->texCoords[texnum].y;
     src.z = 1.0f;
@@ -149,16 +149,16 @@ static void TransformTexCoordRegular(const TexMtxInfo& texinfo, int coordNum,
   const float* mat = &xfmem.posMatrices[srcVertex->texMtx[coordNum] * 4];
   Vec3* dst = &dstVertex->texCoords[coordNum];
 
-  if ((TexSize)texinfo.projection == TexSize::ST)
+  if ((TexSize)texinfo.projection == TEX_SIZE_ST)
   {
-    if ((TexInputForm)texinfo.inputform == TexInputForm::AB11)
+    if ((TexInputForm)texinfo.inputform == TEX_INPUT_FORM_AB11)
       MultiplyVec2Mat24(src, mat, *dst);
     else
       MultiplyVec3Mat24(src, mat, *dst);
   }
-  else  // texinfo.projection == TexSize::STQ
+  else  // texinfo.projection == TEX_SIZE_STQ
   {
-    if ((TexInputForm)texinfo.inputform == TexInputForm::AB11)
+    if ((TexInputForm)texinfo.inputform == TEX_INPUT_FORM_AB11)
       MultiplyVec2Mat34(src, mat, *dst);
     else
       MultiplyVec3Mat34(src, mat, *dst);
@@ -220,15 +220,15 @@ static float CalculateLightAttn(const LightPointer* light, Vec3* _ldir, const Ve
 
   switch (chan.attnfunc)
   {
-  case AttenuationFunc::None:
-  case AttenuationFunc::Dir:
+  case ATTENUATION_FUNC_NONE:
+  case ATTENUATION_FUNC_DIR:
   {
     ldir = common_vec3_normalized(ldir);
     if (ldir.x == 0.0f && ldir.y == 0.0f && ldir.z == 0.0f)
       ldir = normal;
     break;
   }
-  case AttenuationFunc::Spec:
+  case ATTENUATION_FUNC_SPEC:
   {
     ldir = common_vec3_normalized(ldir);
     attn = common_vec3_dot(ldir, normal) >= 0.0 ?
@@ -237,14 +237,14 @@ static float CalculateLightAttn(const LightPointer* light, Vec3* _ldir, const Ve
     Vec3 attLen = common_vec3_make(1.0, attn, attn * attn);
     Vec3 cosAttn = light->cosatt;
     Vec3 distAttn = light->distatt;
-    if (chan.diffusefunc != DiffuseFunc::None)
+    if (chan.diffusefunc != DIFFUSE_FUNC_NONE)
       distAttn = common_vec3_normalized(distAttn);
 
     attn = SafeDivide(std::max(0.0f, common_vec3_dot(attLen, cosAttn)),
                       common_vec3_dot(attLen, distAttn));
     break;
   }
-  case AttenuationFunc::Spot:
+  case ATTENUATION_FUNC_SPOT:
   {
     float dist2 = common_vec3_length_squared(ldir);
     float dist = sqrtf(dist2);
@@ -274,13 +274,13 @@ static void LightColor(const Vec3& pos, const Vec3& normal, u8 lightNum, const L
   float difAttn = common_vec3_dot(ldir, normal);
   switch (chan.diffusefunc)
   {
-  case DiffuseFunc::None:
+  case DIFFUSE_FUNC_NONE:
     AddScaledIntegerColor(light->color, attn, lightCol);
     break;
-  case DiffuseFunc::Sign:
+  case DIFFUSE_FUNC_SIGN:
     AddScaledIntegerColor(light->color, attn * difAttn, lightCol);
     break;
-  case DiffuseFunc::Clamp:
+  case DIFFUSE_FUNC_CLAMP:
     difAttn = std::max(0.0f, difAttn);
     AddScaledIntegerColor(light->color, attn * difAttn, lightCol);
     break;
@@ -300,13 +300,13 @@ static void LightAlpha(const Vec3& pos, const Vec3& normal, u8 lightNum, const L
   float difAttn = common_vec3_dot(ldir, normal);
   switch (chan.diffusefunc)
   {
-  case DiffuseFunc::None:
+  case DIFFUSE_FUNC_NONE:
     lightCol += light->color[0] * attn;
     break;
-  case DiffuseFunc::Sign:
+  case DIFFUSE_FUNC_SIGN:
     lightCol += light->color[0] * attn * difAttn;
     break;
-  case DiffuseFunc::Clamp:
+  case DIFFUSE_FUNC_CLAMP:
     difAttn = std::max(0.0f, difAttn);
     lightCol += light->color[0] * attn * difAttn;
     break;
@@ -325,7 +325,7 @@ void TransformColor(const InputVertexData* src, OutputVertexData* dst)
 
     // color
     const LitChannel& colorchan = xfmem.color[chan];
-    if (colorchan.matsource == MatSource::Vertex)
+    if (colorchan.matsource == MAT_SOURCE_VERTEX)
       std::memcpy(matcolor, src->color[chan], sizeof(matcolor));
     else
       std::memcpy(matcolor, &xfmem.matColor[chan], sizeof(u32));
@@ -333,7 +333,7 @@ void TransformColor(const InputVertexData* src, OutputVertexData* dst)
     if (colorchan.enablelighting)
     {
       Vec3 lightCol;
-      if (colorchan.ambsource == AmbSource::Vertex)
+      if (colorchan.ambsource == AMB_SOURCE_VERTEX)
       {
         lightCol.x = src->color[chan][1];
         lightCol.y = src->color[chan][2];
@@ -347,7 +347,7 @@ void TransformColor(const InputVertexData* src, OutputVertexData* dst)
         lightCol.z = ambColor[3];
       }
 
-      u8 mask = colorchan.GetFullLightMask();
+      u8 mask = lit_channel_light_mask(colorchan);
       for (int i = 0; i < 8; ++i)
       {
         if (mask & (1 << i))
@@ -368,7 +368,7 @@ void TransformColor(const InputVertexData* src, OutputVertexData* dst)
 
     // alpha
     const LitChannel& alphachan = xfmem.alpha[chan];
-    if (alphachan.matsource == MatSource::Vertex)
+    if (alphachan.matsource == MAT_SOURCE_VERTEX)
       matcolor[0] = src->color[chan][0];
     else
       matcolor[0] = xfmem.matColor[chan] & 0xff;
@@ -376,12 +376,12 @@ void TransformColor(const InputVertexData* src, OutputVertexData* dst)
     if (xfmem.alpha[chan].enablelighting)
     {
       float lightCol;
-      if (alphachan.ambsource == AmbSource::Vertex)
+      if (alphachan.ambsource == AMB_SOURCE_VERTEX)
         lightCol = src->color[chan][0];
       else
         lightCol = static_cast<float>(xfmem.ambColor[chan] & 0xff);
 
-      u8 mask = alphachan.GetFullLightMask();
+      u8 mask = lit_channel_light_mask(alphachan);
       for (int i = 0; i < 8; ++i)
       {
         if (mask & (1 << i))
@@ -410,10 +410,10 @@ void TransformTexCoord(const InputVertexData* src, OutputVertexData* dst)
 
     switch ((TexGenType)texinfo.texgentype)
     {
-    case TexGenType::Regular:
+    case TEX_GEN_TYPE_REGULAR:
       TransformTexCoordRegular(texinfo, coordNum, src, dst);
       break;
-    case TexGenType::EmbossMap:
+    case TEX_GEN_TYPE_EMBOSS_MAP:
     {
       const LightPointer* light = (const LightPointer*)&xfmem.lights[texinfo.embosslightshift];
 
@@ -426,14 +426,14 @@ void TransformTexCoord(const InputVertexData* src, OutputVertexData* dst)
       dst->texCoords[coordNum].z = dst->texCoords[texinfo.embosssourceshift].z;
     }
     break;
-    case TexGenType::Color0:
-      ASSERT((TexInputForm)texinfo.inputform == TexInputForm::AB11);
+    case TEX_GEN_TYPE_COLOR0:
+      ASSERT((TexInputForm)texinfo.inputform == TEX_INPUT_FORM_AB11);
       dst->texCoords[coordNum].x = (float)dst->color[0][0] / 255.0f;
       dst->texCoords[coordNum].y = (float)dst->color[0][1] / 255.0f;
       dst->texCoords[coordNum].z = 1.0f;
       break;
-    case TexGenType::Color1:
-      ASSERT((TexInputForm)texinfo.inputform == TexInputForm::AB11);
+    case TEX_GEN_TYPE_COLOR1:
+      ASSERT((TexInputForm)texinfo.inputform == TEX_INPUT_FORM_AB11);
       dst->texCoords[coordNum].x = (float)dst->color[1][0] / 255.0f;
       dst->texCoords[coordNum].y = (float)dst->color[1][1] / 255.0f;
       dst->texCoords[coordNum].z = 1.0f;

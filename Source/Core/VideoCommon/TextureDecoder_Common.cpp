@@ -26,28 +26,28 @@ int TexDecoder_GetTexelSizeInNibbles(TextureFormat format)
   switch (format)
   {
   // 4-bit formats
-  case TextureFormat::I4:
-  case TextureFormat::C4:
+  case TEXTURE_FORMAT_I4:
+  case TEXTURE_FORMAT_C4:
     return 1;
   // 8-bit formats
-  case TextureFormat::I8:
-  case TextureFormat::IA4:
-  case TextureFormat::C8:
+  case TEXTURE_FORMAT_I8:
+  case TEXTURE_FORMAT_IA4:
+  case TEXTURE_FORMAT_C8:
     return 2;
   // 16-bit formats
-  case TextureFormat::IA8:
-  case TextureFormat::RGB565:
-  case TextureFormat::RGB5A3:
-  case TextureFormat::C14X2:
+  case TEXTURE_FORMAT_IA8:
+  case TEXTURE_FORMAT_RGB565:
+  case TEXTURE_FORMAT_RGB5A3:
+  case TEXTURE_FORMAT_C14X2:
     return 4;
   // 32-bit formats
-  case TextureFormat::RGBA8:
+  case TEXTURE_FORMAT_RGBA8:
     return 8;
   // Compressed format
-  case TextureFormat::CMPR:
+  case TEXTURE_FORMAT_CMPR:
     return 1;
   // Special formats
-  case TextureFormat::XFB:
+  case TEXTURE_FORMAT_XFB:
     return 4;
   default:
     PanicAlert("Invalid Texture Format %u! (GetTexelSizeInNibbles)", static_cast<unsigned>(format));
@@ -65,28 +65,28 @@ int TexDecoder_GetBlockWidthInTexels(TextureFormat format)
   switch (format)
   {
   // 4-bit formats
-  case TextureFormat::I4:
-  case TextureFormat::C4:
+  case TEXTURE_FORMAT_I4:
+  case TEXTURE_FORMAT_C4:
     return 8;
   // 8-bit formats
-  case TextureFormat::I8:
-  case TextureFormat::IA4:
-  case TextureFormat::C8:
+  case TEXTURE_FORMAT_I8:
+  case TEXTURE_FORMAT_IA4:
+  case TEXTURE_FORMAT_C8:
     return 8;
   // 16-bit formats
-  case TextureFormat::IA8:
-  case TextureFormat::RGB565:
-  case TextureFormat::RGB5A3:
-  case TextureFormat::C14X2:
+  case TEXTURE_FORMAT_IA8:
+  case TEXTURE_FORMAT_RGB565:
+  case TEXTURE_FORMAT_RGB5A3:
+  case TEXTURE_FORMAT_C14X2:
     return 4;
   // 32-bit formats
-  case TextureFormat::RGBA8:
+  case TEXTURE_FORMAT_RGBA8:
     return 4;
   // Compressed format
-  case TextureFormat::CMPR:
+  case TEXTURE_FORMAT_CMPR:
     return 8;
   // Special formats
-  case TextureFormat::XFB:
+  case TEXTURE_FORMAT_XFB:
     return 16;
   default:
     PanicAlert("Invalid Texture Format %u! (GetBlockWidthInTexels)", static_cast<unsigned>(format));
@@ -99,28 +99,28 @@ int TexDecoder_GetBlockHeightInTexels(TextureFormat format)
   switch (format)
   {
   // 4-bit formats
-  case TextureFormat::I4:
-  case TextureFormat::C4:
+  case TEXTURE_FORMAT_I4:
+  case TEXTURE_FORMAT_C4:
     return 8;
   // 8-bit formats
-  case TextureFormat::I8:
-  case TextureFormat::IA4:
-  case TextureFormat::C8:
+  case TEXTURE_FORMAT_I8:
+  case TEXTURE_FORMAT_IA4:
+  case TEXTURE_FORMAT_C8:
     return 4;
   // 16-bit formats
-  case TextureFormat::IA8:
-  case TextureFormat::RGB565:
-  case TextureFormat::RGB5A3:
-  case TextureFormat::C14X2:
+  case TEXTURE_FORMAT_IA8:
+  case TEXTURE_FORMAT_RGB565:
+  case TEXTURE_FORMAT_RGB5A3:
+  case TEXTURE_FORMAT_C14X2:
     return 4;
   // 32-bit formats
-  case TextureFormat::RGBA8:
+  case TEXTURE_FORMAT_RGBA8:
     return 4;
   // Compressed format
-  case TextureFormat::CMPR:
+  case TEXTURE_FORMAT_CMPR:
     return 8;
   // Special formats
-  case TextureFormat::XFB:
+  case TEXTURE_FORMAT_XFB:
     return 1;
   default:
     PanicAlert("Invalid Texture Format %u! (GetBlockHeightInTexels)",
@@ -134,28 +134,28 @@ int TexDecoder_GetEFBCopyBlockWidthInTexels(EFBCopyFormat format)
   switch (format)
   {
   // 4-bit formats
-  case EFBCopyFormat::R4:
+  case EFB_COPY_FORMAT_R4:
     return 8;
   // 8-bit formats
-  case EFBCopyFormat::RA4:
-  case EFBCopyFormat::A8:
-  case EFBCopyFormat::R8_0x1:
-  case EFBCopyFormat::R8:
-  case EFBCopyFormat::G8:
-  case EFBCopyFormat::B8:
+  case EFB_COPY_FORMAT_RA4:
+  case EFB_COPY_FORMAT_A8:
+  case EFB_COPY_FORMAT_R8_0X1:
+  case EFB_COPY_FORMAT_R8:
+  case EFB_COPY_FORMAT_G8:
+  case EFB_COPY_FORMAT_B8:
     return 8;
   // 16-bit formats
-  case EFBCopyFormat::RA8:
-  case EFBCopyFormat::RGB565:
-  case EFBCopyFormat::RGB5A3:
-  case EFBCopyFormat::RG8:
-  case EFBCopyFormat::GB8:
+  case EFB_COPY_FORMAT_RA8:
+  case EFB_COPY_FORMAT_RGB565:
+  case EFB_COPY_FORMAT_RGB5A3:
+  case EFB_COPY_FORMAT_RG8:
+  case EFB_COPY_FORMAT_GB8:
     return 4;
   // 32-bit formats
-  case EFBCopyFormat::RGBA8:
+  case EFB_COPY_FORMAT_RGBA8:
     return 4;
   // Special formats
-  case EFBCopyFormat::XFB:
+  case EFB_COPY_FORMAT_XFB:
     return 16;
   default:
     PanicAlert("Invalid EFB Copy Format %u! (GetEFBCopyBlockWidthInTexels)",
@@ -169,28 +169,28 @@ int TexDecoder_GetEFBCopyBlockHeightInTexels(EFBCopyFormat format)
   switch (format)
   {
   // 4-bit formats
-  case EFBCopyFormat::R4:
+  case EFB_COPY_FORMAT_R4:
     return 8;
   // 8-bit formats
-  case EFBCopyFormat::RA4:
-  case EFBCopyFormat::A8:
-  case EFBCopyFormat::R8_0x1:
-  case EFBCopyFormat::R8:
-  case EFBCopyFormat::G8:
-  case EFBCopyFormat::B8:
+  case EFB_COPY_FORMAT_RA4:
+  case EFB_COPY_FORMAT_A8:
+  case EFB_COPY_FORMAT_R8_0X1:
+  case EFB_COPY_FORMAT_R8:
+  case EFB_COPY_FORMAT_G8:
+  case EFB_COPY_FORMAT_B8:
     return 4;
   // 16-bit formats
-  case EFBCopyFormat::RA8:
-  case EFBCopyFormat::RGB565:
-  case EFBCopyFormat::RGB5A3:
-  case EFBCopyFormat::RG8:
-  case EFBCopyFormat::GB8:
+  case EFB_COPY_FORMAT_RA8:
+  case EFB_COPY_FORMAT_RGB565:
+  case EFB_COPY_FORMAT_RGB5A3:
+  case EFB_COPY_FORMAT_RG8:
+  case EFB_COPY_FORMAT_GB8:
     return 4;
   // 32-bit formats
-  case EFBCopyFormat::RGBA8:
+  case EFB_COPY_FORMAT_RGBA8:
     return 4;
   // Special formats
-  case EFBCopyFormat::XFB:
+  case EFB_COPY_FORMAT_XFB:
     return 1;
   default:
     PanicAlert("Invalid EFB Copy Format %u! (GetEFBCopyBlockHeightInTexels)",
@@ -204,11 +204,11 @@ int TexDecoder_GetPaletteSize(TextureFormat format)
 {
   switch (format)
   {
-  case TextureFormat::C4:
+  case TEXTURE_FORMAT_C4:
     return 16 * 2;
-  case TextureFormat::C8:
+  case TEXTURE_FORMAT_C8:
     return 256 * 2;
-  case TextureFormat::C14X2:
+  case TEXTURE_FORMAT_C14X2:
     return 16384 * 2;
   default:
     return 0;
@@ -222,28 +222,28 @@ TextureFormat TexDecoder_GetEFBCopyBaseFormat(EFBCopyFormat format)
 {
   switch (format)
   {
-  case EFBCopyFormat::R4:
-    return TextureFormat::I4;
-  case EFBCopyFormat::A8:
-  case EFBCopyFormat::R8_0x1:
-  case EFBCopyFormat::R8:
-  case EFBCopyFormat::G8:
-  case EFBCopyFormat::B8:
-    return TextureFormat::I8;
-  case EFBCopyFormat::RA4:
-    return TextureFormat::IA4;
-  case EFBCopyFormat::RA8:
-  case EFBCopyFormat::RG8:
-  case EFBCopyFormat::GB8:
-    return TextureFormat::IA8;
-  case EFBCopyFormat::RGB565:
-    return TextureFormat::RGB565;
-  case EFBCopyFormat::RGB5A3:
-    return TextureFormat::RGB5A3;
-  case EFBCopyFormat::RGBA8:
-    return TextureFormat::RGBA8;
-  case EFBCopyFormat::XFB:
-    return TextureFormat::XFB;
+  case EFB_COPY_FORMAT_R4:
+    return TEXTURE_FORMAT_I4;
+  case EFB_COPY_FORMAT_A8:
+  case EFB_COPY_FORMAT_R8_0X1:
+  case EFB_COPY_FORMAT_R8:
+  case EFB_COPY_FORMAT_G8:
+  case EFB_COPY_FORMAT_B8:
+    return TEXTURE_FORMAT_I8;
+  case EFB_COPY_FORMAT_RA4:
+    return TEXTURE_FORMAT_IA4;
+  case EFB_COPY_FORMAT_RA8:
+  case EFB_COPY_FORMAT_RG8:
+  case EFB_COPY_FORMAT_GB8:
+    return TEXTURE_FORMAT_IA8;
+  case EFB_COPY_FORMAT_RGB565:
+    return TEXTURE_FORMAT_RGB565;
+  case EFB_COPY_FORMAT_RGB5A3:
+    return TEXTURE_FORMAT_RGB5A3;
+  case EFB_COPY_FORMAT_RGBA8:
+    return TEXTURE_FORMAT_RGBA8;
+  case EFB_COPY_FORMAT_XFB:
+    return TEXTURE_FORMAT_XFB;
   default:
     PanicAlert("Invalid EFB Copy Format %u! (GetEFBCopyBaseFormat)", static_cast<unsigned>(format));
     return static_cast<TextureFormat>(format);
@@ -348,11 +348,11 @@ static inline u32 DecodePixel_Paletted(u16 pixel, TLUTFormat tlutfmt)
 {
   switch (tlutfmt)
   {
-  case TLUTFormat::IA8:
+  case TLUT_FORMAT_IA8:
     return DecodePixel_IA8(pixel);
-  case TLUTFormat::RGB565:
+  case TLUT_FORMAT_RGB565:
     return DecodePixel_RGB565(common_swap16(pixel));
-  case TLUTFormat::RGB5A3:
+  case TLUT_FORMAT_RGB5A3:
     return DecodePixel_RGB5A3(common_swap16(pixel));
   default:
     return 0;
@@ -398,7 +398,7 @@ void TexDecoder_DecodeTexel(u8* dst, TexBytes src, int s, int t, int imageWidth,
 
   switch (texformat)
   {
-  case TextureFormat::C4:
+  case TEXTURE_FORMAT_C4:
   {
     u16 sBlk = s >> 3;
     u16 tBlk = t >> 3;
@@ -417,7 +417,7 @@ void TexDecoder_DecodeTexel(u8* dst, TexBytes src, int s, int t, int imageWidth,
     *((u32*)dst) = DecodePixel_Paletted(pixel, tlutfmt);
   }
   break;
-  case TextureFormat::I4:
+  case TEXTURE_FORMAT_I4:
   {
     u16 sBlk = s >> 3;
     u16 tBlk = t >> 3;
@@ -438,7 +438,7 @@ void TexDecoder_DecodeTexel(u8* dst, TexBytes src, int s, int t, int imageWidth,
     dst[3] = val;
   }
   break;
-  case TextureFormat::I8:
+  case TEXTURE_FORMAT_I8:
   {
     u16 sBlk = s >> 3;
     u16 tBlk = t >> 2;
@@ -455,7 +455,7 @@ void TexDecoder_DecodeTexel(u8* dst, TexBytes src, int s, int t, int imageWidth,
     dst[3] = val;
   }
   break;
-  case TextureFormat::C8:
+  case TEXTURE_FORMAT_C8:
   {
     u16 sBlk = s >> 3;
     u16 tBlk = t >> 2;
@@ -471,7 +471,7 @@ void TexDecoder_DecodeTexel(u8* dst, TexBytes src, int s, int t, int imageWidth,
     *((u32*)dst) = DecodePixel_Paletted(pixel, tlutfmt);
   }
   break;
-  case TextureFormat::IA4:
+  case TEXTURE_FORMAT_IA4:
   {
     u16 sBlk = s >> 3;
     u16 tBlk = t >> 2;
@@ -490,7 +490,7 @@ void TexDecoder_DecodeTexel(u8* dst, TexBytes src, int s, int t, int imageWidth,
     dst[3] = a;
   }
   break;
-  case TextureFormat::IA8:
+  case TEXTURE_FORMAT_IA8:
   {
     u16 sBlk = s >> 2;
     u16 tBlk = t >> 2;
@@ -506,7 +506,7 @@ void TexDecoder_DecodeTexel(u8* dst, TexBytes src, int s, int t, int imageWidth,
     *((u32*)dst) = DecodePixel_IA8(val);
   }
   break;
-  case TextureFormat::C14X2:
+  case TEXTURE_FORMAT_C14X2:
   {
     u16 sBlk = s >> 2;
     u16 tBlk = t >> 2;
@@ -523,7 +523,7 @@ void TexDecoder_DecodeTexel(u8* dst, TexBytes src, int s, int t, int imageWidth,
     *((u32*)dst) = DecodePixel_Paletted(pixel, tlutfmt);
   }
   break;
-  case TextureFormat::RGB565:
+  case TEXTURE_FORMAT_RGB565:
   {
     u16 sBlk = s >> 2;
     u16 tBlk = t >> 2;
@@ -539,7 +539,7 @@ void TexDecoder_DecodeTexel(u8* dst, TexBytes src, int s, int t, int imageWidth,
     *((u32*)dst) = DecodePixel_RGB565(common_swap16(val));
   }
   break;
-  case TextureFormat::RGB5A3:
+  case TEXTURE_FORMAT_RGB5A3:
   {
     u16 sBlk = s >> 2;
     u16 tBlk = t >> 2;
@@ -555,7 +555,7 @@ void TexDecoder_DecodeTexel(u8* dst, TexBytes src, int s, int t, int imageWidth,
     *((u32*)dst) = DecodePixel_RGB5A3(common_swap16(val));
   }
   break;
-  case TextureFormat::RGBA8:
+  case TEXTURE_FORMAT_RGBA8:
   {
     u16 sBlk = s >> 2;
     u16 tBlk = t >> 2;
@@ -573,7 +573,7 @@ void TexDecoder_DecodeTexel(u8* dst, TexBytes src, int s, int t, int imageWidth,
     dst[2] = TexelRead8(src, offset + 33);
   }
   break;
-  case TextureFormat::CMPR:
+  case TEXTURE_FORMAT_CMPR:
   {
     u16 sDxt = s >> 2;
     u16 tDxt = t >> 2;
@@ -642,7 +642,7 @@ void TexDecoder_DecodeTexel(u8* dst, TexBytes src, int s, int t, int imageWidth,
     *((u32*)dst) = color;
   }
   break;
-  case TextureFormat::XFB:
+  case TEXTURE_FORMAT_XFB:
   {
     size_t offset = (t * imageWidth + (s & (~1))) * 2;
 

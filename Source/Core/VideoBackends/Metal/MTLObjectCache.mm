@@ -58,18 +58,18 @@ static MTLCompareFunction Convert(CompareMode mode)
   const bool invert_depth = !g_backend_info.bSupportsReversedDepthRange;
   switch (mode)
   {
-  case CompareMode::Never:   return MTLCompareFunctionNever;
-  case CompareMode::Less:    return invert_depth ? MTLCompareFunctionGreater
+  case COMPARE_MODE_NEVER:   return MTLCompareFunctionNever;
+  case COMPARE_MODE_LESS:    return invert_depth ? MTLCompareFunctionGreater
                                                  : MTLCompareFunctionLess;
-  case CompareMode::Equal:   return MTLCompareFunctionEqual;
-  case CompareMode::LEqual:  return invert_depth ? MTLCompareFunctionGreaterEqual
+  case COMPARE_MODE_EQUAL:   return MTLCompareFunctionEqual;
+  case COMPARE_MODE_LEQUAL:  return invert_depth ? MTLCompareFunctionGreaterEqual
                                                  : MTLCompareFunctionLessEqual;
-  case CompareMode::Greater: return invert_depth ? MTLCompareFunctionLess
+  case COMPARE_MODE_GREATER: return invert_depth ? MTLCompareFunctionLess
                                                  : MTLCompareFunctionGreater;
-  case CompareMode::NEqual:  return MTLCompareFunctionNotEqual;
-  case CompareMode::GEqual:  return invert_depth ? MTLCompareFunctionLessEqual
+  case COMPARE_MODE_NEQUAL:  return MTLCompareFunctionNotEqual;
+  case COMPARE_MODE_GEQUAL:  return invert_depth ? MTLCompareFunctionLessEqual
                                                  : MTLCompareFunctionGreaterEqual;
-  case CompareMode::Always:  return MTLCompareFunctionAlways;
+  case COMPARE_MODE_ALWAYS:  return MTLCompareFunctionAlways;
   }
 }
 
@@ -115,8 +115,8 @@ static MTLSamplerMinMagFilter ConvertMinMag(FilterMode filter)
 {
   switch (filter)
   {
-  case FilterMode::Linear: return MTLSamplerMinMagFilterLinear;
-  case FilterMode::Near:   return MTLSamplerMinMagFilterNearest;
+  case FILTER_MODE_LINEAR: return MTLSamplerMinMagFilterLinear;
+  case FILTER_MODE_NEAR:   return MTLSamplerMinMagFilterNearest;
   }
 }
 
@@ -124,8 +124,8 @@ static MTLSamplerMipFilter ConvertMip(FilterMode filter)
 {
   switch (filter)
   {
-  case FilterMode::Linear: return MTLSamplerMipFilterLinear;
-  case FilterMode::Near:   return MTLSamplerMipFilterNearest;
+  case FILTER_MODE_LINEAR: return MTLSamplerMipFilterLinear;
+  case FILTER_MODE_NEAR:   return MTLSamplerMipFilterNearest;
   }
 }
 
@@ -133,9 +133,9 @@ static MTLSamplerAddressMode Convert(WrapMode wrap)
 {
   switch (wrap)
   {
-  case WrapMode::Clamp:  return MTLSamplerAddressModeClampToEdge;
-  case WrapMode::Mirror: return MTLSamplerAddressModeMirrorRepeat;
-  case WrapMode::Repeat: return MTLSamplerAddressModeRepeat;
+  case WRAP_MODE_CLAMP:  return MTLSamplerAddressModeClampToEdge;
+  case WRAP_MODE_MIRROR: return MTLSamplerAddressModeMirrorRepeat;
+  case WRAP_MODE_REPEAT: return MTLSamplerAddressModeRepeat;
   }
 }
 
@@ -143,17 +143,17 @@ static const char* to_string(FilterMode filter)
 {
   switch (filter)
   {
-  case FilterMode::Linear: return "Ln";
-  case FilterMode::Near:   return "Pt";
+  case FILTER_MODE_LINEAR: return "Ln";
+  case FILTER_MODE_NEAR:   return "Pt";
   }
 }
 static const char* to_string(WrapMode wrap)
 {
   switch (wrap)
   {
-  case WrapMode::Clamp:  return "C";
-  case WrapMode::Mirror: return "M";
-  case WrapMode::Repeat: return "R";
+  case WRAP_MODE_CLAMP:  return "C";
+  case WRAP_MODE_MIRROR: return "M";
+  case WRAP_MODE_REPEAT: return "R";
   }
 }
 
@@ -191,12 +191,12 @@ static MTLPrimitiveTopologyClass GetClass(PrimitiveType prim)
 {
   switch (prim)
   {
-  case PrimitiveType::Points:
+  case PRIMITIVE_TYPE_POINTS:
     return MTLPrimitiveTopologyClassPoint;
-  case PrimitiveType::Lines:
+  case PRIMITIVE_TYPE_LINES:
     return MTLPrimitiveTopologyClassLine;
-  case PrimitiveType::Triangles:
-  case PrimitiveType::TriangleStrip:
+  case PRIMITIVE_TYPE_TRIANGLES:
+  case PRIMITIVE_TYPE_TRIANGLE_STRIP:
     return MTLPrimitiveTopologyClassTriangle;
   }
 }
@@ -206,10 +206,10 @@ static MTLPrimitiveType Convert(PrimitiveType prim)
   // clang-format off
   switch (prim)
   {
-  case PrimitiveType::Points:        return MTLPrimitiveTypePoint;
-  case PrimitiveType::Lines:         return MTLPrimitiveTypeLine;
-  case PrimitiveType::Triangles:     return MTLPrimitiveTypeTriangle;
-  case PrimitiveType::TriangleStrip: return MTLPrimitiveTypeTriangleStrip;
+  case PRIMITIVE_TYPE_POINTS:        return MTLPrimitiveTypePoint;
+  case PRIMITIVE_TYPE_LINES:         return MTLPrimitiveTypeLine;
+  case PRIMITIVE_TYPE_TRIANGLES:     return MTLPrimitiveTypeTriangle;
+  case PRIMITIVE_TYPE_TRIANGLE_STRIP: return MTLPrimitiveTypeTriangleStrip;
   }
   // clang-format on
 }
@@ -218,12 +218,12 @@ static MTLCullMode Convert(CullMode cull)
 {
   switch (cull)
   {
-  case CullMode::None:
-  case CullMode::All:  // Handled by VertexLoaderManager::RunVertices
+  case CULL_MODE_NONE:
+  case CULL_MODE_ALL:  // Handled by VertexLoaderManager::RunVertices
     return MTLCullModeNone;
-  case CullMode::Front:
+  case CULL_MODE_FRONT:
     return MTLCullModeFront;
-  case CullMode::Back:
+  case CULL_MODE_BACK:
     return MTLCullModeBack;
   }
 }
@@ -233,16 +233,16 @@ static MTLBlendFactor Convert(DstBlendFactor factor, bool use_dual_src)
   // clang-format off
   switch (factor)
   {
-  case DstBlendFactor::Zero:        return MTLBlendFactorZero;
-  case DstBlendFactor::One:         return MTLBlendFactorOne;
-  case DstBlendFactor::SrcClr:      return MTLBlendFactorSourceColor;
-  case DstBlendFactor::InvSrcClr:   return MTLBlendFactorOneMinusSourceColor;
-  case DstBlendFactor::SrcAlpha:    return use_dual_src ? MTLBlendFactorSource1Alpha
+  case DST_BLEND_FACTOR_ZERO:        return MTLBlendFactorZero;
+  case DST_BLEND_FACTOR_ONE:         return MTLBlendFactorOne;
+  case DST_BLEND_FACTOR_SRC_CLR:      return MTLBlendFactorSourceColor;
+  case DST_BLEND_FACTOR_INV_SRC_CLR:   return MTLBlendFactorOneMinusSourceColor;
+  case DST_BLEND_FACTOR_SRC_ALPHA:    return use_dual_src ? MTLBlendFactorSource1Alpha
                                                       : MTLBlendFactorSourceAlpha;
-  case DstBlendFactor::InvSrcAlpha: return use_dual_src ? MTLBlendFactorOneMinusSource1Alpha
+  case DST_BLEND_FACTOR_INV_SRC_ALPHA: return use_dual_src ? MTLBlendFactorOneMinusSource1Alpha
                                                       : MTLBlendFactorOneMinusSourceAlpha;
-  case DstBlendFactor::DstAlpha:    return MTLBlendFactorDestinationAlpha;
-  case DstBlendFactor::InvDstAlpha: return MTLBlendFactorOneMinusDestinationAlpha;
+  case DST_BLEND_FACTOR_DST_ALPHA:    return MTLBlendFactorDestinationAlpha;
+  case DST_BLEND_FACTOR_INV_DST_ALPHA: return MTLBlendFactorOneMinusDestinationAlpha;
   }
   // clang-format on
 }
@@ -252,16 +252,16 @@ static MTLBlendFactor Convert(SrcBlendFactor factor, bool use_dual_src)
   // clang-format off
   switch (factor)
   {
-  case SrcBlendFactor::Zero:        return MTLBlendFactorZero;
-  case SrcBlendFactor::One:         return MTLBlendFactorOne;
-  case SrcBlendFactor::DstClr:      return MTLBlendFactorDestinationColor;
-  case SrcBlendFactor::InvDstClr:   return MTLBlendFactorOneMinusDestinationColor;
-  case SrcBlendFactor::SrcAlpha:    return use_dual_src ? MTLBlendFactorSource1Alpha
+  case SRC_BLEND_FACTOR_ZERO:        return MTLBlendFactorZero;
+  case SRC_BLEND_FACTOR_ONE:         return MTLBlendFactorOne;
+  case SRC_BLEND_FACTOR_DST_CLR:      return MTLBlendFactorDestinationColor;
+  case SRC_BLEND_FACTOR_INV_DST_CLR:   return MTLBlendFactorOneMinusDestinationColor;
+  case SRC_BLEND_FACTOR_SRC_ALPHA:    return use_dual_src ? MTLBlendFactorSource1Alpha
                                                       : MTLBlendFactorSourceAlpha;
-  case SrcBlendFactor::InvSrcAlpha: return use_dual_src ? MTLBlendFactorOneMinusSource1Alpha
+  case SRC_BLEND_FACTOR_INV_SRC_ALPHA: return use_dual_src ? MTLBlendFactorOneMinusSource1Alpha
                                                       : MTLBlendFactorOneMinusSourceAlpha;
-  case SrcBlendFactor::DstAlpha:    return MTLBlendFactorDestinationAlpha;
-  case SrcBlendFactor::InvDstAlpha: return MTLBlendFactorOneMinusDestinationAlpha;
+  case SRC_BLEND_FACTOR_DST_ALPHA:    return MTLBlendFactorDestinationAlpha;
+  case SRC_BLEND_FACTOR_INV_DST_ALPHA: return MTLBlendFactorOneMinusDestinationAlpha;
   }
   // clang-format on
 }
@@ -343,9 +343,9 @@ public:
 
       if (cfg.usage != AbstractPipelineUsage::GXUber)
       {
-        if (cfg.rasterization_state.primitive == PrimitiveType::Points)
+        if (cfg.rasterization_state.primitive == PRIMITIVE_TYPE_POINTS)
           is_points = true;
-        else if (cfg.rasterization_state.primitive == PrimitiveType::Lines)
+        else if (cfg.rasterization_state.primitive == PRIMITIVE_TYPE_LINES)
           is_lines = true;
       }
     }

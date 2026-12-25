@@ -69,7 +69,7 @@ static DOLPHIN_FORCE_INLINE void opcode_cp(u8 command, u32 value, bool preproces
     {
       VertexLoaderManager::g_bases_dirty = true;
     }
-    g_main_cp_state.LoadCPReg(command, value);
+    cp_state_load(&g_main_cp_state, command, value);
   }
   else
   {
@@ -82,7 +82,7 @@ static DOLPHIN_FORCE_INLINE void opcode_cp(u8 command, u32 value, bool preproces
     {
       VertexLoaderManager::g_preprocess_vat_dirty |= COMMON_BIT(command & CP_VAT_MASK);
     }
-    g_preprocess_cp_state.LoadCPReg(command, value);
+    cp_state_load(&g_preprocess_cp_state, command, value);
   }
 }
 
@@ -263,7 +263,7 @@ u8* opcode_decoder_preprocess_fifo(u8* src, u8* end)
 
 void opcode_decoder_start_preprocessing(void)
 {
-  CopyPreprocessCPStateFromMain();
+  g_preprocess_cp_state = g_main_cp_state;
   VertexLoaderManager::MarkAllDirty();
 }
 

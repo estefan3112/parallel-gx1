@@ -48,18 +48,18 @@ VertexShaderUid GetVertexShaderUid()
 
     // sourcerow, inputform and texgentype each have an extra bit that gets ignored later.
     // Validate and eliminate them now to save space in the UID.
-    ASSERT(xfmem.texMtxInfo[i].sourcerow <= (u32)SourceRow::Tex7);
+    ASSERT(xfmem.texMtxInfo[i].sourcerow <= (u32)SOURCE_ROW_TEX7);
     texinfo.sourcerow = (SourceRow)xfmem.texMtxInfo[i].sourcerow;
 
-    texinfo.inputform = (TexInputForm)xfmem.texMtxInfo[i].inputform == TexInputForm::ABC1 ?
-                            TexInputForm::ABC1 :
-                            TexInputForm::AB11;
+    texinfo.inputform = (TexInputForm)xfmem.texMtxInfo[i].inputform == TEX_INPUT_FORM_ABC1 ?
+                            TEX_INPUT_FORM_ABC1 :
+                            TEX_INPUT_FORM_AB11;
     const TexGenType texgentype = (TexGenType)xfmem.texMtxInfo[i].texgentype;
     // first transformation
     switch (texgentype)
     {
     default:
-    case TexGenType::Regular:
+    case TEX_GEN_TYPE_REGULAR:
       texinfo.is_regular_texgen = true;
       texinfo.regular.projection = (TexSize)xfmem.texMtxInfo[i].projection;
 
@@ -73,7 +73,7 @@ VertexShaderUid GetVertexShaderUid()
         texinfo.regular.postmtx_normalize = xfmem.postMtxInfo[i].normalize;
       }
       break;
-    case TexGenType::EmbossMap:  // calculate tex coords into bump map
+    case TEX_GEN_TYPE_EMBOSS_MAP:  // calculate tex coords into bump map
       texinfo.is_regular_texgen = false;
       texinfo.other.texgentype = texgentype;
 
@@ -82,8 +82,8 @@ VertexShaderUid GetVertexShaderUid()
       if ((uid_data->components & (VB_HAS_TANGENT | VB_HAS_BINORMAL)) != 0)
         texinfo.other.emboss_lightshift = xfmem.texMtxInfo[i].embosslightshift;
       break;
-    case TexGenType::Color0:
-    case TexGenType::Color1:
+    case TEX_GEN_TYPE_COLOR0:
+    case TEX_GEN_TYPE_COLOR1:
       texinfo.is_regular_texgen = false;
       texinfo.other.texgentype = texgentype;
       break;
@@ -344,7 +344,7 @@ bool vb_texcoord_transforms(struct vs_build* v)
     }
     else
     {
-      const bool stq = texinfo.regular.projection == TexSize::STQ;
+      const bool stq = texinfo.regular.projection == TEX_SIZE_STQ;
       struct rslc_var* result = rslc_b_local(sb->b, "result", sb->f[3], 0, false);
       if ((uid_data->components & (VB_HAS_TEXMTXIDX0 << i)) != 0)
       {
@@ -476,11 +476,11 @@ void vb_vertex_body(const struct vs_build* v, struct rslc_var* vin, struct rslc_
     auto& texinfo = uid_data->texGenInfo[i];
     const int tc = VOUT_TEXTURE_COORD_0 + static_cast<int>(i);
     const auto texgentype =
-        texinfo.is_regular_texgen ? TexGenType::Regular : texinfo.other.texgentype;
+        texinfo.is_regular_texgen ? TEX_GEN_TYPE_REGULAR : texinfo.other.texgentype;
 
     switch (texgentype)
     {
-    case TexGenType::EmbossMap:  // calculate tex coords into bump map
+    case TEX_GEN_TYPE_EMBOSS_MAP:  // calculate tex coords into bump map
     {
       struct rslc_var *ldir, *tangent, *binormal;
       uint32_t body;
@@ -518,16 +518,16 @@ void vb_vertex_body(const struct vs_build* v, struct rslc_var* vin, struct rslc_
       rslc_b_stmt(sb->b, body);
       break;
     }
-    case TexGenType::Color0:
-    case TexGenType::Color1:
+    case TEX_GEN_TYPE_COLOR0:
+    case TEX_GEN_TYPE_COLOR1:
     {
-      struct rslc_var* l = lighting[texgentype == TexGenType::Color0 ? 0 : 1];
+      struct rslc_var* l = lighting[texgentype == TEX_GEN_TYPE_COLOR0 ? 0 : 1];
       sb_set(sb, sb_swz(sb, VOUT(tc), "xyz"),
              sb_con(sb, sb->f[3], 3, sb_swz(sb, sb_ref(sb, l), "x"),
                     sb_swz(sb, sb_ref(sb, l), "y"), sb_i(sb, 1)));
       break;
     }
-    case TexGenType::Regular:
+    case TEX_GEN_TYPE_REGULAR:
     {
       uint32_t arg = VIN(VIN_TEXTURE_COORD_0 + static_cast<int>(i));
       sb_set(sb, VOUT(tc), rslc_b_call(sb->b, v->transform_texcoord[i], &arg, 1));
@@ -573,7 +573,7 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
   v.uid_data = uid_data;
   v.host_config = &host_config;
   v.api_type = a->api_type;
-  v.expand = uid_data->vs_expand != VSExpand::None;
+  v.expand = uid_data->vs_expand != VS_EXPAND_NONE;
   memset(varying, 0, sizeof(varying));
 
   light = BuildLightStruct(sb);
@@ -619,18 +619,18 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
                                                 "rawtex4", "rawtex5", "rawtex6", "rawtex7"};
     rslc_b_quals_init(&q);
     q.storage = RSLC_B_ST_IN;
-    q.location = sb_attribute_location(sb, ShaderEnumValue(ShaderAttrib::Position));
+    q.location = sb_attribute_location(sb, GFX_ATTRIB_POSITION);
     v.rawpos = rslc_b_declare(sb->b, &q, "rawpos", sb->f[4], 0);
     if ((components & VB_HAS_POSMTXIDX) != 0)
     {
-      q.location = sb_attribute_location(sb, ShaderEnumValue(ShaderAttrib::PositionMatrix));
+      q.location = sb_attribute_location(sb, GFX_ATTRIB_POSITION_MATRIX);
       v.posmtx = rslc_b_declare(sb->b, &q, "posmtx", sb->u[4], 0);
     }
     for (k = 0; k < 3; k++)
     {
       if ((components & (VB_HAS_NORMAL << k)) != 0)
       {
-        q.location = sb_attribute_location(sb, ShaderEnumValue(ShaderAttrib::Normal + k));
+        q.location = sb_attribute_location(sb, GFX_ATTRIB_NORMAL + k);
         v.raw[k] = rslc_b_declare(sb->b, &q, raw_names[k], sb->f[3], 0);
       }
     }
@@ -639,7 +639,7 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
       static const char* const color_names[2] = {"rawcolor0", "rawcolor1"};
       if ((components & (VB_HAS_COL0 << k)) != 0)
       {
-        q.location = sb_attribute_location(sb, ShaderEnumValue(ShaderAttrib::Color0 + k));
+        q.location = sb_attribute_location(sb, GFX_ATTRIB_COLOR0 + k);
         v.rawcolor[k] = rslc_b_declare(sb->b, &q, color_names[k], sb->f[4], 0);
       }
     }
@@ -648,7 +648,7 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
       const u32 has_texmtx = (components & (VB_HAS_TEXMTXIDX0 << i));
       if (uid_data->texGenInfo[i].texcoord_elem_count != 0 || has_texmtx != 0)
       {
-        q.location = sb_attribute_location(sb, ShaderEnumValue(ShaderAttrib::TexCoord0 + i));
+        q.location = sb_attribute_location(sb, GFX_ATTRIB_TEXCOORD0 + i);
         v.rawtex[i] = rslc_b_declare(sb->b, &q, rawtex_names[i], sb->f[has_texmtx != 0 ? 3 : 2],
                                      0);
       }
@@ -960,29 +960,29 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
         false);
     switch (texinfo.sourcerow)
     {
-    case SourceRow::Geom:
+    case SOURCE_ROW_GEOM:
       raw = v.rawpos;
       break;
-    case SourceRow::Normal:
+    case SOURCE_ROW_NORMAL:
       if ((components & VB_HAS_NORMAL) != 0)
         raw = v.raw[RAW_NORMAL];
       break;
-    case SourceRow::Colors:
+    case SOURCE_ROW_COLORS:
       ASSERT(!texinfo.is_regular_texgen);
-      ASSERT(texinfo.other.texgentype == TexGenType::Color0 ||
-             texinfo.other.texgentype == TexGenType::Color1);
+      ASSERT(texinfo.other.texgentype == TEX_GEN_TYPE_COLOR0 ||
+             texinfo.other.texgentype == TEX_GEN_TYPE_COLOR1);
       break;
-    case SourceRow::BinormalT:
+    case SOURCE_ROW_BINORMAL_T:
       if ((components & VB_HAS_TANGENT) != 0)
         raw = v.raw[RAW_TANGENT];
       break;
-    case SourceRow::BinormalB:
+    case SOURCE_ROW_BINORMAL_B:
       if ((components & VB_HAS_BINORMAL) != 0)
         raw = v.raw[RAW_BINORMAL];
       break;
     default:
     {
-      const u32 texnum = static_cast<u32>(texinfo.sourcerow) - static_cast<u32>(SourceRow::Tex0);
+      const u32 texnum = static_cast<u32>(texinfo.sourcerow) - static_cast<u32>(SOURCE_ROW_TEX0);
       if (uid_data->texGenInfo[texnum].texcoord_elem_count != 0)
       {
         sb_set(sb, sb_ref(sb, coord),
@@ -996,7 +996,7 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
     if (raw)
       sb_set(sb, sb_swz(sb, sb_ref(sb, coord), "xyz"), sb_swz(sb, sb_ref(sb, raw), "xyz"));
     // Input form of AB11 sets z element to 1.0
-    if (texinfo.inputform == TexInputForm::AB11)
+    if (texinfo.inputform == TEX_INPUT_FORM_AB11)
       sb_set(sb, sb_swz(sb, sb_ref(sb, coord), "z"), sb_f(sb, 1.0));
 
     // Convert NaNs to 1 - needed to fix eyelids in Shadow the Hedgehog during cutscenes
@@ -1101,7 +1101,7 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
     x.clinept = v.gs[1];
     x.texoffset = v.gs[2];
     x.is_bottom = rslc_b_local(sb->b, "is_bottom", sb->bl, VID_BIT(2), false);
-    if (uid_data->vs_expand == VSExpand::Line)
+    if (uid_data->vs_expand == VS_EXPAND_LINE)
     {
       struct rslc_var *id_offset, *other;
       uint32_t then_s, else_s, other_arg;
@@ -1154,7 +1154,7 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
       x.is_right = rslc_b_local(sb->b, "is_right", sb->bl, VID_BIT(1), false);
       BuildVSLineExpansion(sb, &x);
     }
-    else if (uid_data->vs_expand == VSExpand::Point)
+    else if (uid_data->vs_expand == VS_EXPAND_POINT)
     {
       // Point expansion
       x.is_right = rslc_b_local(sb->b, "is_right", sb->bl, VID_BIT(1), false);

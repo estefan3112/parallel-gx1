@@ -21,7 +21,7 @@
 
 TextureInfo TextureInfo::FromStage(u32 stage)
 {
-  const auto& tex = bpmem.tex.GetUnit(stage);
+  const auto& tex = *tex_unit(&bpmem.tex, stage);
 
   const auto texture_format = tex.texImage0.format;
   const auto tlut_format = tex.texTlut.tlut_format;
@@ -34,7 +34,7 @@ TextureInfo TextureInfo::FromStage(u32 stage)
   const u32 tlutaddr = tex.texTlut.tmem_offset << 9;
   const TexBytes tlut_data = TexDecoder_GetTmem(tlutaddr);
 
-  const bool has_mipmaps = tex.texMode0.mipmap_filter != MipMode::None;
+  const bool has_mipmaps = tex.texMode0.mipmap_filter != MIP_MODE_NONE;
   const u32 mip_count = has_mipmaps ? (tex.texMode1.max_lod + 0xf) / 0x10 : 0;
 
   const bool from_tmem = tex.texImage1.cache_manually_managed != 0;

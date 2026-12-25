@@ -4,8 +4,7 @@
 #pragma once
 
 #include "Common/CommonTypes.h"
-
-enum class EFBReinterpretType;
+#include "VideoCommon/GXEnums.h"
 
 /* CPU access to the EFB, for the backend in use (g_video_backend_kind):
  * the hardware backends go through the framebuffer manager, the software

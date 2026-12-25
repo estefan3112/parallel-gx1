@@ -4,16 +4,13 @@
 #pragma once
 
 #include "Common/CommonTypes.h"
+#include "VideoCommon/GXEnums.h"
 
 // all constant buffer attributes must be 16 bytes aligned, so this are the only allowed components:
 typedef float float4[4];
 typedef u32 uint4[4];
 typedef s32 int4[4];
 
-enum class DstBlendFactor : u32;
-enum class SrcBlendFactor : u32;
-enum class ZTexOp : u32;
-enum class LogicOp : u32;
 
 struct alignas(16) PixelShaderConstants
 {
@@ -106,12 +103,6 @@ struct alignas(16) VertexShaderConstants
   u32 vertex_offset_texcoords[8];
 };
 
-enum class VSExpand : u32
-{
-  None = 0,
-  Point,
-  Line,
-};
 
 struct alignas(16) GeometryShaderConstants
 {

@@ -8,9 +8,9 @@
 
 #include "Common/CommonTypes.h"
 #include "VideoCommon/ConstantManager.h"
+#include "VideoCommon/GXEnums.h"
 
 struct pointer_wrap;
-enum class PrimitiveType : u32;
 
 typedef struct geometry_shader_manager
 {

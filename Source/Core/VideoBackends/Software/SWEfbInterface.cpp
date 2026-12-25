@@ -39,12 +39,12 @@ static void SetPixelAlphaOnly(u32 offset, u8 a)
 {
   switch (bpmem.zcontrol.pixel_format)
   {
-  case PixelFormat::RGB8_Z24:
-  case PixelFormat::Z24:
-  case PixelFormat::RGB565_Z16:
+  case PIXEL_FORMAT_RGB8_Z24:
+  case PIXEL_FORMAT_Z24:
+  case PIXEL_FORMAT_RGB565_Z16:
     // do nothing
     break;
-  case PixelFormat::RGBA6_Z24:
+  case PIXEL_FORMAT_RGBA6_Z24:
   {
     u32 a32 = a;
     u32* dst = (u32*)&efb[offset];
@@ -64,8 +64,8 @@ static void SetPixelColorOnly(u32 offset, u8* rgb)
 {
   switch (bpmem.zcontrol.pixel_format)
   {
-  case PixelFormat::RGB8_Z24:
-  case PixelFormat::Z24:
+  case PIXEL_FORMAT_RGB8_Z24:
+  case PIXEL_FORMAT_Z24:
   {
     u32 src = *(u32*)rgb;
     u32* dst = (u32*)&efb[offset];
@@ -74,7 +74,7 @@ static void SetPixelColorOnly(u32 offset, u8* rgb)
     *dst = val;
   }
   break;
-  case PixelFormat::RGBA6_Z24:
+  case PIXEL_FORMAT_RGBA6_Z24:
   {
     u32 src = *(u32*)rgb;
     u32* dst = (u32*)&efb[offset];
@@ -85,7 +85,7 @@ static void SetPixelColorOnly(u32 offset, u8* rgb)
     *dst = val;
   }
   break;
-  case PixelFormat::RGB565_Z16:
+  case PIXEL_FORMAT_RGB565_Z16:
   {
     // TODO: RGB565_Z16 is not supported correctly yet
     u32 src = *(u32*)rgb;
@@ -106,8 +106,8 @@ static void SetPixelAlphaColor(u32 offset, u8* color)
 {
   switch (bpmem.zcontrol.pixel_format)
   {
-  case PixelFormat::RGB8_Z24:
-  case PixelFormat::Z24:
+  case PIXEL_FORMAT_RGB8_Z24:
+  case PIXEL_FORMAT_Z24:
   {
     u32 src = *(u32*)color;
     u32* dst = (u32*)&efb[offset];
@@ -116,7 +116,7 @@ static void SetPixelAlphaColor(u32 offset, u8* color)
     *dst = val;
   }
   break;
-  case PixelFormat::RGBA6_Z24:
+  case PIXEL_FORMAT_RGBA6_Z24:
   {
     u32 src = *(u32*)color;
     u32* dst = (u32*)&efb[offset];
@@ -128,7 +128,7 @@ static void SetPixelAlphaColor(u32 offset, u8* color)
     *dst = val;
   }
   break;
-  case PixelFormat::RGB565_Z16:
+  case PIXEL_FORMAT_RGB565_Z16:
   {
     // TODO: RGB565_Z16 is not supported correctly yet
     u32 src = *(u32*)color;
@@ -152,17 +152,17 @@ static u32 GetPixelColor(u32 offset)
 
   switch (bpmem.zcontrol.pixel_format)
   {
-  case PixelFormat::RGB8_Z24:
-  case PixelFormat::Z24:
+  case PIXEL_FORMAT_RGB8_Z24:
+  case PIXEL_FORMAT_Z24:
     return 0xff | ((src & 0x00ffffff) << 8);
 
-  case PixelFormat::RGBA6_Z24:
+  case PIXEL_FORMAT_RGBA6_Z24:
     return Convert6To8(src & 0x3f) |                // Alpha
            Convert6To8((src >> 6) & 0x3f) << 8 |    // Blue
            Convert6To8((src >> 12) & 0x3f) << 16 |  // Green
            Convert6To8((src >> 18) & 0x3f) << 24;   // Red
 
-  case PixelFormat::RGB565_Z16:
+  case PIXEL_FORMAT_RGB565_Z16:
     // TODO: RGB565_Z16 is not supported correctly yet
     return 0xff | ((src & 0x00ffffff) << 8);
 
@@ -177,9 +177,9 @@ static void SetPixelDepth(u32 offset, u32 depth)
 {
   switch (bpmem.zcontrol.pixel_format)
   {
-  case PixelFormat::RGB8_Z24:
-  case PixelFormat::RGBA6_Z24:
-  case PixelFormat::Z24:
+  case PIXEL_FORMAT_RGB8_Z24:
+  case PIXEL_FORMAT_RGBA6_Z24:
+  case PIXEL_FORMAT_Z24:
   {
     u32* dst = (u32*)&efb[offset];
     u32 val = *dst & 0xff000000;
@@ -187,7 +187,7 @@ static void SetPixelDepth(u32 offset, u32 depth)
     *dst = val;
   }
   break;
-  case PixelFormat::RGB565_Z16:
+  case PIXEL_FORMAT_RGB565_Z16:
   {
     // TODO: RGB565_Z16 is not supported correctly yet
     u32* dst = (u32*)&efb[offset];
@@ -209,14 +209,14 @@ static u32 GetPixelDepth(u32 offset)
 
   switch (bpmem.zcontrol.pixel_format)
   {
-  case PixelFormat::RGB8_Z24:
-  case PixelFormat::RGBA6_Z24:
-  case PixelFormat::Z24:
+  case PIXEL_FORMAT_RGB8_Z24:
+  case PIXEL_FORMAT_RGBA6_Z24:
+  case PIXEL_FORMAT_Z24:
   {
     depth = (*(u32*)&efb[offset]) & 0x00ffffff;
   }
   break;
-  case PixelFormat::RGB565_Z16:
+  case PIXEL_FORMAT_RGB565_Z16:
   {
     // TODO: RGB565_Z16 is not supported correctly yet
     depth = (*(u32*)&efb[offset]) & 0x00ffffff;
@@ -235,33 +235,33 @@ static u32 GetSourceFactor(u8* srcClr, u8* dstClr, SrcBlendFactor mode)
 {
   switch (mode)
   {
-  case SrcBlendFactor::Zero:
+  case SRC_BLEND_FACTOR_ZERO:
     return 0;
-  case SrcBlendFactor::One:
+  case SRC_BLEND_FACTOR_ONE:
     return 0xffffffff;
-  case SrcBlendFactor::DstClr:
+  case SRC_BLEND_FACTOR_DST_CLR:
     return *(u32*)dstClr;
-  case SrcBlendFactor::InvDstClr:
+  case SRC_BLEND_FACTOR_INV_DST_CLR:
     return 0xffffffff - *(u32*)dstClr;
-  case SrcBlendFactor::SrcAlpha:
+  case SRC_BLEND_FACTOR_SRC_ALPHA:
   {
     u8 alpha = srcClr[ALP_C];
     u32 factor = alpha << 24 | alpha << 16 | alpha << 8 | alpha;
     return factor;
   }
-  case SrcBlendFactor::InvSrcAlpha:
+  case SRC_BLEND_FACTOR_INV_SRC_ALPHA:
   {
     u8 alpha = 0xff - srcClr[ALP_C];
     u32 factor = alpha << 24 | alpha << 16 | alpha << 8 | alpha;
     return factor;
   }
-  case SrcBlendFactor::DstAlpha:
+  case SRC_BLEND_FACTOR_DST_ALPHA:
   {
     u8 alpha = dstClr[ALP_C];
     u32 factor = alpha << 24 | alpha << 16 | alpha << 8 | alpha;
     return factor;
   }
-  case SrcBlendFactor::InvDstAlpha:
+  case SRC_BLEND_FACTOR_INV_DST_ALPHA:
   {
     u8 alpha = 0xff - dstClr[ALP_C];
     u32 factor = alpha << 24 | alpha << 16 | alpha << 8 | alpha;
@@ -276,33 +276,33 @@ static u32 GetDestinationFactor(u8* srcClr, u8* dstClr, DstBlendFactor mode)
 {
   switch (mode)
   {
-  case DstBlendFactor::Zero:
+  case DST_BLEND_FACTOR_ZERO:
     return 0;
-  case DstBlendFactor::One:
+  case DST_BLEND_FACTOR_ONE:
     return 0xffffffff;
-  case DstBlendFactor::SrcClr:
+  case DST_BLEND_FACTOR_SRC_CLR:
     return *(u32*)srcClr;
-  case DstBlendFactor::InvSrcClr:
+  case DST_BLEND_FACTOR_INV_SRC_CLR:
     return 0xffffffff - *(u32*)srcClr;
-  case DstBlendFactor::SrcAlpha:
+  case DST_BLEND_FACTOR_SRC_ALPHA:
   {
     u8 alpha = srcClr[ALP_C];
     u32 factor = alpha << 24 | alpha << 16 | alpha << 8 | alpha;
     return factor;
   }
-  case DstBlendFactor::InvSrcAlpha:
+  case DST_BLEND_FACTOR_INV_SRC_ALPHA:
   {
     u8 alpha = 0xff - srcClr[ALP_C];
     u32 factor = alpha << 24 | alpha << 16 | alpha << 8 | alpha;
     return factor;
   }
-  case DstBlendFactor::DstAlpha:
+  case DST_BLEND_FACTOR_DST_ALPHA:
   {
     u8 alpha = dstClr[ALP_C] & 0xff;
     u32 factor = alpha << 24 | alpha << 16 | alpha << 8 | alpha;
     return factor;
   }
-  case DstBlendFactor::InvDstAlpha:
+  case DST_BLEND_FACTOR_INV_DST_ALPHA:
   {
     u8 alpha = 0xff - dstClr[ALP_C];
     u32 factor = alpha << 24 | alpha << 16 | alpha << 8 | alpha;
@@ -339,52 +339,52 @@ static void LogicBlend(u32 srcClr, u32* dstClr, LogicOp op)
 {
   switch (op)
   {
-  case LogicOp::Clear:
+  case LOGIC_OP_CLEAR:
     *dstClr = 0;
     break;
-  case LogicOp::And:
+  case LOGIC_OP_AND:
     *dstClr = srcClr & *dstClr;
     break;
-  case LogicOp::AndReverse:
+  case LOGIC_OP_AND_REVERSE:
     *dstClr = srcClr & (~*dstClr);
     break;
-  case LogicOp::Copy:
+  case LOGIC_OP_COPY:
     *dstClr = srcClr;
     break;
-  case LogicOp::AndInverted:
+  case LOGIC_OP_AND_INVERTED:
     *dstClr = (~srcClr) & *dstClr;
     break;
-  case LogicOp::NoOp:
+  case LOGIC_OP_NOOP:
     // Do nothing
     break;
-  case LogicOp::Xor:
+  case LOGIC_OP_XOR:
     *dstClr = srcClr ^ *dstClr;
     break;
-  case LogicOp::Or:
+  case LOGIC_OP_OR:
     *dstClr = srcClr | *dstClr;
     break;
-  case LogicOp::Nor:
+  case LOGIC_OP_NOR:
     *dstClr = ~(srcClr | *dstClr);
     break;
-  case LogicOp::Equiv:
+  case LOGIC_OP_EQUIV:
     *dstClr = ~(srcClr ^ *dstClr);
     break;
-  case LogicOp::Invert:
+  case LOGIC_OP_INVERT:
     *dstClr = ~*dstClr;
     break;
-  case LogicOp::OrReverse:
+  case LOGIC_OP_OR_REVERSE:
     *dstClr = srcClr | (~*dstClr);
     break;
-  case LogicOp::CopyInverted:
+  case LOGIC_OP_COPY_INVERTED:
     *dstClr = ~srcClr;
     break;
-  case LogicOp::OrInverted:
+  case LOGIC_OP_OR_INVERTED:
     *dstClr = (~srcClr) | *dstClr;
     break;
-  case LogicOp::Nand:
+  case LOGIC_OP_NAND:
     *dstClr = ~(srcClr & *dstClr);
     break;
-  case LogicOp::Set:
+  case LOGIC_OP_SET:
     *dstClr = 0xffffffff;
     break;
   }
@@ -402,7 +402,7 @@ static void SubtractBlend(u8* srcClr, u8* dstClr)
 static void Dither(u16 x, u16 y, u8* color)
 {
   // No dithering for RGB8 mode
-  if (!bpmem.blendmode.dither || bpmem.zcontrol.pixel_format != PixelFormat::RGBA6_Z24)
+  if (!bpmem.blendmode.dither || bpmem.zcontrol.pixel_format != PIXEL_FORMAT_RGBA6_Z24)
     return;
 
   // Flipper uses a standard 2x2 Bayer Matrix for 6 bit dithering
@@ -481,7 +481,7 @@ static u32 GetColor(u16 x, u16 y)
   return GetPixelColor(offset);
 }
 
-static u32 VerticalFilter(const u32* colors, const CopyFilterCoefficients::Values& coefficients)
+static u32 VerticalFilter(const u32* colors, const CopyFilterWeights& coefficients)
 {
   const u8* const filterCoefficients = coefficients.w;
   u8 in_colors[3][4];
@@ -592,7 +592,7 @@ void EncodeXFB(u8* xfb_in_ram, u32 memory_stride, const struct gfx_rect& source_
   const bool clamp_top = bpmem.triggerEFBCopy.clamp_top;
   const bool clamp_bottom = bpmem.triggerEFBCopy.clamp_bottom;
   const float gamma_rcp = 1.0f / gamma;
-  const auto filter_coefficients = bpmem.copyfilter.GetCoefficients();
+  const auto filter_coefficients = copy_filter_weights(bpmem.copyfilter);
 
   // this assumes copies will always start on an even (YU) pixel and the
   // copy always has an even width, which might not be true.
@@ -676,28 +676,28 @@ bool ZCompare(u16 x, u16 y, u32 z)
 
   switch (bpmem.zmode.func)
   {
-  case CompareMode::Never:
+  case COMPARE_MODE_NEVER:
     pass = false;
     break;
-  case CompareMode::Less:
+  case COMPARE_MODE_LESS:
     pass = z < depth;
     break;
-  case CompareMode::Equal:
+  case COMPARE_MODE_EQUAL:
     pass = z == depth;
     break;
-  case CompareMode::LEqual:
+  case COMPARE_MODE_LEQUAL:
     pass = z <= depth;
     break;
-  case CompareMode::Greater:
+  case COMPARE_MODE_GREATER:
     pass = z > depth;
     break;
-  case CompareMode::NEqual:
+  case COMPARE_MODE_NEQUAL:
     pass = z != depth;
     break;
-  case CompareMode::GEqual:
+  case COMPARE_MODE_GEQUAL:
     pass = z >= depth;
     break;
-  case CompareMode::Always:
+  case COMPARE_MODE_ALWAYS:
     pass = true;
     break;
   default:

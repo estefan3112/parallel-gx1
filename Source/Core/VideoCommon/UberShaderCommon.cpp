@@ -193,8 +193,8 @@ struct rslc_func* BuildLightingFunction(const struct shader_build* sb, struct rs
 
 #define UL(field) ul_light(sb, lights, index, field)
   rslc_b_begin_block(sb->b);
-  ul_case(sb, ShaderEnumValue(AttenuationFunc::None));
-  ul_case(sb, ShaderEnumValue(AttenuationFunc::Dir));
+  ul_case(sb, ATTENUATION_FUNC_NONE);
+  ul_case(sb, ATTENUATION_FUNC_DIR);
   sb_set(sb, sb_ref(sb, ldir),
          sb_call(sb, "normalize", 1,
                  sb_bin(sb, RSLC_B_SUB, sb_swz(sb, UL(LIGHT_POS), "xyz"),
@@ -207,7 +207,7 @@ struct rslc_func* BuildLightingFunction(const struct shader_build* sb, struct rs
                         sb_ref(sb, ldir), sb_ref(sb, normal), 0));
   ul_break(sb);
 
-  ul_case(sb, ShaderEnumValue(AttenuationFunc::Spec));
+  ul_case(sb, ATTENUATION_FUNC_SPEC);
   sb_set(sb, sb_ref(sb, ldir),
          sb_call(sb, "normalize", 1,
                  sb_bin(sb, RSLC_B_SUB, sb_swz(sb, UL(LIGHT_POS), "xyz"),
@@ -222,14 +222,12 @@ struct rslc_func* BuildLightingFunction(const struct shader_build* sb, struct rs
                                        sb_swz(sb, UL(LIGHT_DIR), "xyz"))),
                        sb_f(sb, 0.0)));
   sb_set(sb, sb_ref(sb, cos_attn), sb_swz(sb, UL(LIGHT_COSATT), "xyz"));
-  rslc_b_stmt(sb->b,
-              ul_if_set(sb,
-                        sb_bin(sb, RSLC_B_EQ, sb_ref(sb, diffusefunc),
-                               sb_u(sb, ShaderEnumValue(DiffuseFunc::None))),
-                        sb_ref(sb, dist_attn), sb_swz(sb, UL(LIGHT_DISTATT), "xyz"),
-                        ul_set_stmt(sb, sb_ref(sb, dist_attn),
-                                    sb_call(sb, "normalize", 1,
-                                            sb_swz(sb, UL(LIGHT_DISTATT), "xyz")))));
+  rslc_b_stmt(
+      sb->b,
+      ul_if_set(sb, sb_bin(sb, RSLC_B_EQ, sb_ref(sb, diffusefunc), sb_u(sb, DIFFUSE_FUNC_NONE)),
+                sb_ref(sb, dist_attn), sb_swz(sb, UL(LIGHT_DISTATT), "xyz"),
+                ul_set_stmt(sb, sb_ref(sb, dist_attn),
+                            sb_call(sb, "normalize", 1, sb_swz(sb, UL(LIGHT_DISTATT), "xyz")))));
   sb_set(sb, sb_ref(sb, attn),
          sb_bin(sb, RSLC_B_DIV,
                 sb_call(sb, "max", 2, sb_f(sb, 0.0),
@@ -237,7 +235,7 @@ struct rslc_func* BuildLightingFunction(const struct shader_build* sb, struct rs
                 sb_call(sb, "dot", 2, sb_ref(sb, dist_attn), ul_poly(sb, attn))));
   ul_break(sb);
 
-  ul_case(sb, ShaderEnumValue(AttenuationFunc::Spot));
+  ul_case(sb, ATTENUATION_FUNC_SPOT);
   sb_set(sb, sb_ref(sb, ldir),
          sb_bin(sb, RSLC_B_SUB, sb_swz(sb, UL(LIGHT_POS), "xyz"),
                 sb_swz(sb, sb_ref(sb, pos), "xyz")));
@@ -268,15 +266,15 @@ struct rslc_func* BuildLightingFunction(const struct shader_build* sb, struct rs
   rslc_b_stmt(sb->b, rslc_b_switch(sb->b, sb_ref(sb, attnfunc), body));
 
   rslc_b_begin_block(sb->b);
-  ul_case(sb, ShaderEnumValue(DiffuseFunc::None));
+  ul_case(sb, DIFFUSE_FUNC_NONE);
   ul_return_round(sb, sb_bin(sb, RSLC_B_MUL, sb_ref(sb, attn),
                              sb_con(sb, sb->f[4], 1, UL(LIGHT_COLOR))));
-  ul_case(sb, ShaderEnumValue(DiffuseFunc::Sign));
+  ul_case(sb, DIFFUSE_FUNC_SIGN);
   ul_return_round(sb, sb_bin(sb, RSLC_B_MUL,
                              sb_bin(sb, RSLC_B_MUL, sb_ref(sb, attn),
                                     sb_call(sb, "dot", 2, sb_ref(sb, ldir), sb_ref(sb, normal))),
                              sb_con(sb, sb->f[4], 1, UL(LIGHT_COLOR))));
-  ul_case(sb, ShaderEnumValue(DiffuseFunc::Clamp));
+  ul_case(sb, DIFFUSE_FUNC_CLAMP);
   ul_return_round(sb, sb_bin(sb, RSLC_B_MUL,
                              sb_bin(sb, RSLC_B_MUL, sb_ref(sb, attn),
                                     sb_call(sb, "max", 2, sb_f(sb, 0.0),
@@ -336,22 +334,20 @@ void BuildVertexLighting(const struct shader_build* sb, const struct VertexLight
 
   rslc_b_begin_block(sb->b);
   rslc_b_begin_block(sb->b);
-  inner = ul_if_set(
-      sb,
-      ul_nonzero(sb, sb_bin(sb, RSLC_B_BAND, sb_ref(sb, l->uniforms[SU_COMPONENTS]),
-                            sb_u(sb, std::to_underlying(VB_HAS_COL0)))),
-      sb_swz(sb, sb_ref(sb, lacc), "w"),
-      ul_round255(sb, 1, sb_swz(sb, sb_access_ref(sb, &l->in_color[0]), "w")),
-      ul_set_stmt(sb, sb_swz(sb, sb_ref(sb, lacc), "w"), sb_i(sb, 255)));
-  rslc_b_stmt(sb->b,
-              ul_if_set(sb,
-                        ul_nonzero(sb, sb_bin(sb, RSLC_B_BAND,
-                                              sb_ref(sb, l->uniforms[SU_COMPONENTS]),
-                                              sb_bin(sb, RSLC_B_SHL,
-                                                     sb_u(sb, std::to_underlying(VB_HAS_COL0)),
-                                                     sb_ref(sb, chan)))),
-                        sb_swz(sb, sb_ref(sb, lacc), "w"),
-                        ul_round255(sb, 1, ul_pick_color(sb, l, chan, "w")), inner));
+  inner = ul_if_set(sb,
+                    ul_nonzero(sb, sb_bin(sb, RSLC_B_BAND, sb_ref(sb, l->uniforms[SU_COMPONENTS]),
+                                          sb_u(sb, VB_HAS_COL0))),
+                    sb_swz(sb, sb_ref(sb, lacc), "w"),
+                    ul_round255(sb, 1, sb_swz(sb, sb_access_ref(sb, &l->in_color[0]), "w")),
+                    ul_set_stmt(sb, sb_swz(sb, sb_ref(sb, lacc), "w"), sb_i(sb, 255)));
+  rslc_b_stmt(
+      sb->b,
+      ul_if_set(
+          sb,
+          ul_nonzero(sb, sb_bin(sb, RSLC_B_BAND, sb_ref(sb, l->uniforms[SU_COMPONENTS]),
+                                sb_bin(sb, RSLC_B_SHL, sb_u(sb, VB_HAS_COL0), sb_ref(sb, chan)))),
+          sb_swz(sb, sb_ref(sb, lacc), "w"), ul_round255(sb, 1, ul_pick_color(sb, l, chan, "w")),
+          inner));
   then_s = rslc_b_end_block(sb->b);
   rslc_b_begin_block(sb->b);
   sb_set(sb, sb_swz(sb, sb_ref(sb, lacc), "w"), sb_swz(sb, ul_material(sb, l, chan, 0), "w"));

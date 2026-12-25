@@ -12,7 +12,7 @@ static MTLVertexFormat ConvertFormat(ComponentFormat format, int count, bool int
   {
     switch (format)
     {
-    case ComponentFormat::UByte:
+    case COMPONENT_FORMAT_UBYTE:
       switch (count)
       {
       case 1: return MTLVertexFormatUChar;
@@ -21,7 +21,7 @@ static MTLVertexFormat ConvertFormat(ComponentFormat format, int count, bool int
       case 4: return MTLVertexFormatUChar4;
       default: return MTLVertexFormatInvalid;
       }
-    case ComponentFormat::Byte:
+    case COMPONENT_FORMAT_BYTE:
       switch (count)
       {
       case 1: return MTLVertexFormatChar;
@@ -30,7 +30,7 @@ static MTLVertexFormat ConvertFormat(ComponentFormat format, int count, bool int
       case 4: return MTLVertexFormatChar4;
       default: return MTLVertexFormatInvalid;
       }
-    case ComponentFormat::UShort:
+    case COMPONENT_FORMAT_USHORT:
       switch (count)
       {
       case 1: return MTLVertexFormatUShort;
@@ -39,7 +39,7 @@ static MTLVertexFormat ConvertFormat(ComponentFormat format, int count, bool int
       case 4: return MTLVertexFormatUShort4;
       default: return MTLVertexFormatInvalid;
       }
-    case ComponentFormat::Short:
+    case COMPONENT_FORMAT_SHORT:
       switch (count)
       {
       case 1: return MTLVertexFormatShort;
@@ -48,10 +48,10 @@ static MTLVertexFormat ConvertFormat(ComponentFormat format, int count, bool int
       case 4: return MTLVertexFormatShort4;
       default: return MTLVertexFormatInvalid;
       }
-    case ComponentFormat::Float:
-    case ComponentFormat::InvalidFloat5:
-    case ComponentFormat::InvalidFloat6:
-    case ComponentFormat::InvalidFloat7:
+    case COMPONENT_FORMAT_FLOAT:
+    case COMPONENT_FORMAT_INVALID_FLOAT5:
+    case COMPONENT_FORMAT_INVALID_FLOAT6:
+    case COMPONENT_FORMAT_INVALID_FLOAT7:
       switch (count)
       {
       case 1: return MTLVertexFormatFloat;
@@ -66,7 +66,7 @@ static MTLVertexFormat ConvertFormat(ComponentFormat format, int count, bool int
   {
     switch (format)
     {
-    case ComponentFormat::UByte:
+    case COMPONENT_FORMAT_UBYTE:
       switch (count)
       {
       case 1: return MTLVertexFormatUCharNormalized;
@@ -75,7 +75,7 @@ static MTLVertexFormat ConvertFormat(ComponentFormat format, int count, bool int
       case 4: return MTLVertexFormatUChar4Normalized;
       default: return MTLVertexFormatInvalid;
       }
-    case ComponentFormat::Byte:
+    case COMPONENT_FORMAT_BYTE:
       switch (count)
       {
       case 1: return MTLVertexFormatCharNormalized;
@@ -84,7 +84,7 @@ static MTLVertexFormat ConvertFormat(ComponentFormat format, int count, bool int
       case 4: return MTLVertexFormatChar4Normalized;
       default: return MTLVertexFormatInvalid;
       }
-    case ComponentFormat::UShort:
+    case COMPONENT_FORMAT_USHORT:
       switch (count)
       {
       case 1: return MTLVertexFormatUShortNormalized;
@@ -93,7 +93,7 @@ static MTLVertexFormat ConvertFormat(ComponentFormat format, int count, bool int
       case 4: return MTLVertexFormatUShort4Normalized;
       default: return MTLVertexFormatInvalid;
       }
-    case ComponentFormat::Short:
+    case COMPONENT_FORMAT_SHORT:
       switch (count)
       {
       case 1: return MTLVertexFormatShortNormalized;
@@ -102,10 +102,10 @@ static MTLVertexFormat ConvertFormat(ComponentFormat format, int count, bool int
       case 4: return MTLVertexFormatShort4Normalized;
       default: return MTLVertexFormatInvalid;
       }
-    case ComponentFormat::Float:
-    case ComponentFormat::InvalidFloat5:
-    case ComponentFormat::InvalidFloat6:
-    case ComponentFormat::InvalidFloat7:
+    case COMPONENT_FORMAT_FLOAT:
+    case COMPONENT_FORMAT_INVALID_FLOAT5:
+    case COMPONENT_FORMAT_INVALID_FLOAT6:
+    case COMPONENT_FORMAT_INVALID_FLOAT7:
       switch (count)
       {
       case 1: return MTLVertexFormatFloat;
@@ -143,9 +143,9 @@ Metal::VertexFormat::VertexFormat(const PortableVertexDeclaration& vtx_decl)
     : NativeVertexFormat(vtx_decl), m_desc(MRCTransfer([MTLVertexDescriptor new]))
 {
   [[[m_desc layouts] objectAtIndexedSubscript:0] setStride:vtx_decl.stride];
-  SetAttribute(m_desc, ShaderAttrib::Position, vtx_decl.position);
-  SetAttributes(m_desc, ShaderAttrib::Normal, vtx_decl.normals);
-  SetAttributes(m_desc, ShaderAttrib::Color0, vtx_decl.colors);
-  SetAttributes(m_desc, ShaderAttrib::TexCoord0, vtx_decl.texcoords);
-  SetAttribute(m_desc, ShaderAttrib::PositionMatrix, vtx_decl.posmtx);
+  SetAttribute(m_desc, GFX_ATTRIB_POSITION, vtx_decl.position);
+  SetAttributes(m_desc, GFX_ATTRIB_NORMAL, vtx_decl.normals);
+  SetAttributes(m_desc, GFX_ATTRIB_COLOR0, vtx_decl.colors);
+  SetAttributes(m_desc, GFX_ATTRIB_TEXCOORD0, vtx_decl.texcoords);
+  SetAttribute(m_desc, GFX_ATTRIB_POSITION_MATRIX, vtx_decl.posmtx);
 }

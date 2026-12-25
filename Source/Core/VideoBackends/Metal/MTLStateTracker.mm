@@ -382,7 +382,7 @@ void Metal::StateTracker::BeginRenderPass(MTLRenderPassDescriptor* descriptor)
   m_current.viewport = {
       0.f, 0.f, static_cast<float>(m_current.width), static_cast<float>(m_current.height),
       0.f, 1.f};
-  m_current.depth_stencil = DepthStencilSelector(false, CompareMode::Always);
+  m_current.depth_stencil = DepthStencilSelector(false, COMPARE_MODE_ALWAYS);
   m_current.depth_clip_mode = MTLDepthClipModeClip;
   m_current.cull_mode = MTLCullModeNone;
   m_current.perf_query_group = static_cast<PerfQueryGroup>(-1);

@@ -22,16 +22,16 @@ static inline void WrapCoord(int* coordp, WrapMode wrap_mode, int image_size)
   int coord = *coordp;
   switch (wrap_mode)
   {
-  case WrapMode::Clamp:
+  case WRAP_MODE_CLAMP:
     coord = std::clamp(coord, 0, image_size - 1);
     break;
-  case WrapMode::Repeat:
+  case WRAP_MODE_REPEAT:
     // Per YAGCD's info on TX_SETMODE1_I0 (et al.), mirror "requires the texture size to be a power
     // of two. (wrapping is implemented by a logical AND (SIZE-1))".  So though this doesn't wrap
     // nicely for non-power-of-2 sizes, that's how hardware does it.
     coord = coord & (image_size - 1);
     break;
-  case WrapMode::Mirror:
+  case WRAP_MODE_MIRROR:
   {
     // YAGCD doesn't mention this, but this seems to be the check used to implement mirroring.
     // With power-of-2 sizes, this correctly checks if it's an even-numbered repeat or an
@@ -73,19 +73,19 @@ void Sample(s32 s, s32 t, s32 lod, bool linear, u8 texmap, u8* sample)
   bool mipLinear = false;
 
 #if (ALLOW_MIPMAP)
-  const auto& texUnit = bpmem.tex.GetUnit(texmap);
+  const auto& texUnit = *tex_unit(&bpmem.tex, texmap);
   const TexMode0& tm0 = texUnit.texMode0;
 
   const s32 lodFract = lod & 0xf;
 
-  if (lod > 0 && tm0.mipmap_filter != MipMode::None)
+  if (lod > 0 && tm0.mipmap_filter != MIP_MODE_NONE)
   {
     // use mipmap
     baseMip = lod >> 4;
-    mipLinear = (lodFract && tm0.mipmap_filter == MipMode::Linear);
+    mipLinear = (lodFract && tm0.mipmap_filter == MIP_MODE_LINEAR);
 
     // if using nearest mip filter and lodFract >= 0.5 round up to next mip
-    if (tm0.mipmap_filter == MipMode::Point && lodFract >= 8)
+    if (tm0.mipmap_filter == MIP_MODE_POINT && lodFract >= 8)
       baseMip++;
   }
 
@@ -114,7 +114,7 @@ void Sample(s32 s, s32 t, s32 lod, bool linear, u8 texmap, u8* sample)
 
 void SampleMip(s32 s, s32 t, s32 mip, bool linear, u8 texmap, u8* sample)
 {
-  const auto& texUnit = bpmem.tex.GetUnit(texmap);
+  const auto& texUnit = *tex_unit(&bpmem.tex, texmap);
 
   const TexMode0& tm0 = texUnit.texMode0;
   const TexImage0& ti0 = texUnit.texImage0;
@@ -127,7 +127,7 @@ void SampleMip(s32 s, s32 t, s32 mip, bool linear, u8 texmap, u8* sample)
   if (texUnit.texImage1.cache_manually_managed)
   {
     image_src = TexDecoder_GetTmem(texUnit.texImage1.tmem_even * TMEM_LINE_SIZE);
-    if (texfmt == TextureFormat::RGBA8)
+    if (texfmt == TEXTURE_FORMAT_RGBA8)
       image_src_odd = TexDecoder_GetTmem(texUnit.texImage2.tmem_odd * TMEM_LINE_SIZE);
   }
   else
@@ -199,7 +199,7 @@ void SampleMip(s32 s, s32 t, s32 mip, bool linear, u8 texmap, u8* sample)
     WrapCoord(&imageSPlus1, tm0.wrap_s, image_width_minus_1 + 1);
     WrapCoord(&imageTPlus1, tm0.wrap_t, image_height_minus_1 + 1);
 
-    if (!(texfmt == TextureFormat::RGBA8 && texUnit.texImage1.cache_manually_managed))
+    if (!(texfmt == TEXTURE_FORMAT_RGBA8 && texUnit.texImage1.cache_manually_managed))
     {
       TexDecoder_DecodeTexel(sampledTex, image_src, imageS, imageT, image_width_minus_1, texfmt,
                              tlut, tlutfmt);
@@ -251,7 +251,7 @@ void SampleMip(s32 s, s32 t, s32 mip, bool linear, u8 texmap, u8* sample)
     WrapCoord(&imageS, tm0.wrap_s, image_width_minus_1 + 1);
     WrapCoord(&imageT, tm0.wrap_t, image_height_minus_1 + 1);
 
-    if (!(texfmt == TextureFormat::RGBA8 && texUnit.texImage1.cache_manually_managed))
+    if (!(texfmt == TEXTURE_FORMAT_RGBA8 && texUnit.texImage1.cache_manually_managed))
     {
       TexDecoder_DecodeTexel(sample, image_src, imageS, imageT, image_width_minus_1, texfmt, tlut,
                              tlutfmt);

@@ -93,15 +93,15 @@ static u32 PeekColorInternal(u16 x, u16 y)
   // a little-endian value is expected to be returned
   color = ((color & 0xFF00FF00) | ((color >> 16) & 0xFF) | ((color << 16) & 0xFF0000));
 
-  if (bpmem.zcontrol.pixel_format == PixelFormat::RGBA6_Z24)
+  if (bpmem.zcontrol.pixel_format == PIXEL_FORMAT_RGBA6_Z24)
   {
     color = RGBA8ToRGBA6ToRGBA8(color);
   }
-  else if (bpmem.zcontrol.pixel_format == PixelFormat::RGB565_Z16)
+  else if (bpmem.zcontrol.pixel_format == PIXEL_FORMAT_RGB565_Z16)
   {
     color = RGBA8ToRGB565ToRGBA8(color);
   }
-  if (bpmem.zcontrol.pixel_format != PixelFormat::RGBA6_Z24)
+  if (bpmem.zcontrol.pixel_format != PIXEL_FORMAT_RGBA6_Z24)
   {
     color |= 0xFF000000;
   }
@@ -158,7 +158,7 @@ static u32 PeekDepthInternal(u16 x, u16 y)
   // Convert to 24bit depth
   u32 z24depth = std::clamp<u32>(static_cast<u32>(depth * 16777216.0f), 0, 0xFFFFFF);
 
-  if (bpmem.zcontrol.pixel_format == PixelFormat::RGB565_Z16)
+  if (bpmem.zcontrol.pixel_format == PIXEL_FORMAT_RGB565_Z16)
   {
     // When in RGB565_Z16 mode, EFB Z peeks return a 16bit value, which is presumably a
     // resolved sample from the MSAA buffer.

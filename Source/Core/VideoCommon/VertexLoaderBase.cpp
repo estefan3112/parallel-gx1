@@ -37,13 +37,14 @@ u32 VertexLoaderBase::GetVertexSize(const TVtxDesc& vtx_desc, const VAT& vtx_att
   for (u32 i = 0; i < VTX_DESC_COLORS; i++)
   {
     const u32 color_size =
-        VertexLoader_Color::GetSize(VtxDescColor(vtx_desc, i), vtx_attr.GetColorFormat(i));
+        VertexLoader_Color::GetSize(vtx_desc_color(vtx_desc, i), vat_color_format(&vtx_attr, i));
     size += color_size;
   }
   for (u32 i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
-    const u32 tc_size = VertexLoader_TextCoord::GetSize(
-        VtxDescTexCoord(vtx_desc, i), vtx_attr.GetTexFormat(i), vtx_attr.GetTexElements(i));
+    const u32 tc_size = VertexLoader_TextCoord::GetSize(vtx_desc_tex_coord(vtx_desc, i),
+                                                        vat_tex_format(&vtx_attr, i),
+                                                        vat_tex_elements(&vtx_attr, i));
     size += tc_size;
   }
 
@@ -57,24 +58,24 @@ u32 VertexLoaderBase::GetVertexComponents(const TVtxDesc& vtx_desc, const VAT& v
     components |= VB_HAS_POSMTXIDX;
   for (u32 i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
-    if (VtxDescTexMatIdx(vtx_desc, i))
+    if (vtx_desc_tex_matrix_index(vtx_desc, i))
       components |= VB_HAS_TEXMTXIDX0 << i;
   }
   // Vertices always have positions; thus there is no VB_HAS_POS as it would always be set
-  if (vtx_desc.low.Normal != VertexComponentFormat::NotPresent)
+  if (vtx_desc.low.Normal != VERTEX_COMPONENT_FORMAT_NOT_PRESENT)
   {
     components |= VB_HAS_NORMAL;
-    if (vtx_attr.g0.NormalElements == NormalComponentCount::NTB)
+    if (vtx_attr.g0.NormalElements == NORMAL_COMPONENT_COUNT_NTB)
       components |= VB_HAS_TANGENT | VB_HAS_BINORMAL;
   }
   for (u32 i = 0; i < VTX_DESC_COLORS; i++)
   {
-    if (VtxDescColor(vtx_desc, i) != VertexComponentFormat::NotPresent)
+    if (vtx_desc_color(vtx_desc, i) != VERTEX_COMPONENT_FORMAT_NOT_PRESENT)
       components |= VB_HAS_COL0 << i;
   }
   for (u32 i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
-    if (VtxDescTexCoord(vtx_desc, i) != VertexComponentFormat::NotPresent)
+    if (vtx_desc_tex_coord(vtx_desc, i) != VERTEX_COMPONENT_FORMAT_NOT_PRESENT)
       components |= VB_HAS_UV0 << i;
   }
   return components;

@@ -83,8 +83,8 @@ void Color_ReadIndex_16b_565(VertexLoader* loader)
 {
   const auto index = DataRead<I>();
   const u8* const address =
-      VertexLoaderManager::cached_arraybases[u8(CPArray::Color0 + loader->m_colIndex)] +
-      (index * g_main_cp_state.array_strides[u8(CPArray::Color0 + loader->m_colIndex)]);
+      VertexLoaderManager::cached_arraybases[u8(CP_ARRAY_COLOR0 + loader->m_colIndex)] +
+      (index * g_main_cp_state.array_strides[u8(CP_ARRAY_COLOR0 + loader->m_colIndex)]);
 
   u16 value;
   std::memcpy(&value, address, sizeof(u16));
@@ -97,8 +97,8 @@ void Color_ReadIndex_24b_888(VertexLoader* loader)
 {
   const auto index = DataRead<I>();
   const u8* address =
-      VertexLoaderManager::cached_arraybases[u8(CPArray::Color0 + loader->m_colIndex)] +
-      (index * g_main_cp_state.array_strides[u8(CPArray::Color0 + loader->m_colIndex)]);
+      VertexLoaderManager::cached_arraybases[u8(CP_ARRAY_COLOR0 + loader->m_colIndex)] +
+      (index * g_main_cp_state.array_strides[u8(CP_ARRAY_COLOR0 + loader->m_colIndex)]);
   SetCol(loader, Read24(address));
 }
 
@@ -107,8 +107,8 @@ void Color_ReadIndex_32b_888x(VertexLoader* loader)
 {
   const auto index = DataRead<I>();
   const u8* address =
-      VertexLoaderManager::cached_arraybases[u8(CPArray::Color0 + loader->m_colIndex)] +
-      (index * g_main_cp_state.array_strides[u8(CPArray::Color0 + loader->m_colIndex)]);
+      VertexLoaderManager::cached_arraybases[u8(CP_ARRAY_COLOR0 + loader->m_colIndex)] +
+      (index * g_main_cp_state.array_strides[u8(CP_ARRAY_COLOR0 + loader->m_colIndex)]);
   SetCol(loader, Read24(address));
 }
 
@@ -117,8 +117,8 @@ void Color_ReadIndex_16b_4444(VertexLoader* loader)
 {
   const auto index = DataRead<I>();
   const u8* const address =
-      VertexLoaderManager::cached_arraybases[u8(CPArray::Color0 + loader->m_colIndex)] +
-      (index * g_main_cp_state.array_strides[u8(CPArray::Color0 + loader->m_colIndex)]);
+      VertexLoaderManager::cached_arraybases[u8(CP_ARRAY_COLOR0 + loader->m_colIndex)] +
+      (index * g_main_cp_state.array_strides[u8(CP_ARRAY_COLOR0 + loader->m_colIndex)]);
 
   u16 value;
   std::memcpy(&value, address, sizeof(u16));
@@ -131,8 +131,8 @@ void Color_ReadIndex_24b_6666(VertexLoader* loader)
 {
   const auto index = DataRead<I>();
   const u8* data =
-      VertexLoaderManager::cached_arraybases[u8(CPArray::Color0 + loader->m_colIndex)] +
-      (index * g_main_cp_state.array_strides[u8(CPArray::Color0 + loader->m_colIndex)]);
+      VertexLoaderManager::cached_arraybases[u8(CP_ARRAY_COLOR0 + loader->m_colIndex)] +
+      (index * g_main_cp_state.array_strides[u8(CP_ARRAY_COLOR0 + loader->m_colIndex)]);
   const u32 val = common_read_be24(data);
   SetCol6666(loader, val);
 }
@@ -142,8 +142,8 @@ void Color_ReadIndex_32b_8888(VertexLoader* loader)
 {
   const auto index = DataRead<I>();
   const u8* address =
-      VertexLoaderManager::cached_arraybases[u8(CPArray::Color0 + loader->m_colIndex)] +
-      (index * g_main_cp_state.array_strides[u8(CPArray::Color0 + loader->m_colIndex)]);
+      VertexLoaderManager::cached_arraybases[u8(CP_ARRAY_COLOR0 + loader->m_colIndex)] +
+      (index * g_main_cp_state.array_strides[u8(CP_ARRAY_COLOR0 + loader->m_colIndex)]);
   SetCol(loader, Read32(address));
 }
 
@@ -199,7 +199,7 @@ constexpr TPipelineFunction s_table_read_color[4][6] = {
 
 TPipelineFunction VertexLoader_Color::GetFunction(VertexComponentFormat type, ColorFormat format)
 {
-  if (format > ColorFormat::RGBA8888)
+  if (format > COLOR_FORMAT_RGBA8888)
   {
     PanicAlert("Invalid color format %u", static_cast<unsigned>(format));
     return nullptr;

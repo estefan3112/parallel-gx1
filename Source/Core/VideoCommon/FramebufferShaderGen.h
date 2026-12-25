@@ -4,9 +4,7 @@
 #pragma once
 
 #include "Common/CommonTypes.h"
-
-enum class EFBReinterpretType;
-enum class TextureFormat : u32;
+#include "VideoCommon/GXEnums.h"
 
 struct shader_build;
 

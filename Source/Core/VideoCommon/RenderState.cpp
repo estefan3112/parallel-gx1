@@ -14,8 +14,8 @@ void RasterizationState::Generate(const BPMemory& bp, PrimitiveType primitive_ty
   primitive = primitive_type;
 
   // Back-face culling should be disabled for points/lines.
-  if (primitive_type != PrimitiveType::Triangles && primitive_type != PrimitiveType::TriangleStrip)
-    cull_mode = CullMode::None;
+  if (primitive_type != PRIMITIVE_TYPE_TRIANGLES && primitive_type != PRIMITIVE_TYPE_TRIANGLE_STRIP)
+    cull_mode = CULL_MODE_NONE;
 }
 
 void DepthState::Generate(const BPMemory& bp)
@@ -25,14 +25,10 @@ void DepthState::Generate(const BPMemory& bp)
   func = bp.zmode.func;
 }
 
-static bool IsDualSrc(SrcBlendFactor factor)
+// (the source's factors and the destination's have the alphas' values in common)
+static bool IsDualSrc(u32 factor)
 {
-  return factor == SrcBlendFactor::SrcAlpha || factor == SrcBlendFactor::InvSrcAlpha;
-}
-
-static bool IsDualSrc(DstBlendFactor factor)
-{
-  return factor == DstBlendFactor::SrcAlpha || factor == DstBlendFactor::InvSrcAlpha;
+  return factor == SRC_BLEND_FACTOR_SRC_ALPHA || factor == SRC_BLEND_FACTOR_INV_SRC_ALPHA;
 }
 
 bool BlendingState::RequiresDualSrc() const
@@ -48,27 +44,14 @@ bool BlendingState::RequiresDualSrc() const
 // ONE on blending. As the backends may emulate this framebuffer
 // configuration with an alpha channel, we just drop all references
 // to the destination alpha channel.
-static SrcBlendFactor RemoveDstAlphaUsage(SrcBlendFactor factor)
+static u32 RemoveDstAlphaUsage(u32 factor)
 {
   switch (factor)
   {
-  case SrcBlendFactor::DstAlpha:
-    return SrcBlendFactor::One;
-  case SrcBlendFactor::InvDstAlpha:
-    return SrcBlendFactor::Zero;
-  default:
-    return factor;
-  }
-}
-
-static DstBlendFactor RemoveDstAlphaUsage(DstBlendFactor factor)
-{
-  switch (factor)
-  {
-  case DstBlendFactor::DstAlpha:
-    return DstBlendFactor::One;
-  case DstBlendFactor::InvDstAlpha:
-    return DstBlendFactor::Zero;
+  case SRC_BLEND_FACTOR_DST_ALPHA:
+    return SRC_BLEND_FACTOR_ONE;
+  case SRC_BLEND_FACTOR_INV_DST_ALPHA:
+    return SRC_BLEND_FACTOR_ZERO;
   default:
     return factor;
   }
@@ -82,10 +65,10 @@ static DstBlendFactor RemoveSrcColorUsage(DstBlendFactor factor)
 {
   switch (factor)
   {
-  case DstBlendFactor::SrcClr:
-    return DstBlendFactor::SrcAlpha;
-  case DstBlendFactor::InvSrcClr:
-    return DstBlendFactor::InvSrcAlpha;
+  case DST_BLEND_FACTOR_SRC_CLR:
+    return DST_BLEND_FACTOR_SRC_ALPHA;
+  case DST_BLEND_FACTOR_INV_SRC_CLR:
+    return DST_BLEND_FACTOR_INV_SRC_ALPHA;
   default:
     return factor;
   }
@@ -97,10 +80,10 @@ static SrcBlendFactor RemoveDstColorUsage(SrcBlendFactor factor)
 {
   switch (factor)
   {
-  case SrcBlendFactor::DstClr:
-    return SrcBlendFactor::DstAlpha;
-  case SrcBlendFactor::InvDstClr:
-    return SrcBlendFactor::InvDstAlpha;
+  case SRC_BLEND_FACTOR_DST_CLR:
+    return SRC_BLEND_FACTOR_DST_ALPHA;
+  case SRC_BLEND_FACTOR_INV_DST_CLR:
+    return SRC_BLEND_FACTOR_INV_DST_ALPHA;
   default:
     return factor;
   }
@@ -111,8 +94,8 @@ void BlendingState::Generate(const BPMemory& bp)
   // Start with everything disabled.
   hex = 0;
 
-  const bool target_has_alpha = bp.zcontrol.pixel_format == PixelFormat::RGBA6_Z24;
-  const bool alpha_test_may_succeed = bp.alpha_test.TestResult() != AlphaTestResult::Fail;
+  const bool target_has_alpha = bp.zcontrol.pixel_format == PIXEL_FORMAT_RGBA6_Z24;
+  const bool alpha_test_may_succeed = alpha_test_result(bp.alpha_test) != ALPHA_TEST_FAIL;
 
   color_update = bp.blendmode.color_update && alpha_test_may_succeed;
   alpha_update = bp.blendmode.alpha_update && target_has_alpha && alpha_test_may_succeed;
@@ -125,14 +108,14 @@ void BlendingState::Generate(const BPMemory& bp)
     {
       blend_enable = true;
       subtract_alpha = subtract = true;
-      src_factor_alpha = src_factor = SrcBlendFactor::One;
-      dst_factor_alpha = dst_factor = DstBlendFactor::One;
+      src_factor_alpha = src_factor = SRC_BLEND_FACTOR_ONE;
+      dst_factor_alpha = dst_factor = DST_BLEND_FACTOR_ONE;
 
       if (dst_alpha)
       {
         subtract_alpha = false;
-        src_factor_alpha = SrcBlendFactor::One;
-        dst_factor_alpha = DstBlendFactor::Zero;
+        src_factor_alpha = SRC_BLEND_FACTOR_ONE;
+        dst_factor_alpha = DST_BLEND_FACTOR_ZERO;
       }
     }
     else
@@ -153,14 +136,14 @@ void BlendingState::Generate(const BPMemory& bp)
 
       if (dst_alpha)
       {
-        src_factor_alpha = SrcBlendFactor::One;
-        dst_factor_alpha = DstBlendFactor::Zero;
+        src_factor_alpha = SRC_BLEND_FACTOR_ONE;
+        dst_factor_alpha = DST_BLEND_FACTOR_ZERO;
       }
     }
   }
   else if (bp.blendmode.logic_op_enable)
   {
-    if (bp.blendmode.logic_mode == LogicOp::NoOp)
+    if (bp.blendmode.logic_mode == LOGIC_OP_NOOP)
     {
       // Fast path for Kirby's Return to Dreamland, they use it with dst_alpha.
       color_update = false;
@@ -185,13 +168,13 @@ void BlendingState::Generate(const BPMemory& bp)
   // factor. Note that in theory, disabling writing should render these irrelevant.
   if (!color_update)
   {
-    src_factor = SrcBlendFactor::Zero;
-    dst_factor = DstBlendFactor::One;
+    src_factor = SRC_BLEND_FACTOR_ZERO;
+    dst_factor = DST_BLEND_FACTOR_ONE;
   }
   if (!alpha_update)
   {
-    src_factor_alpha = SrcBlendFactor::Zero;
-    dst_factor_alpha = DstBlendFactor::One;
+    src_factor_alpha = SRC_BLEND_FACTOR_ZERO;
+    dst_factor_alpha = DST_BLEND_FACTOR_ONE;
   }
 }
 
@@ -209,22 +192,22 @@ void BlendingState::ApproximateLogicOpWithBlending()
   // Thus, NOR, EQUIV, INVERT, COPY_INVERTED, and OR_INVERTED duplicate(d) other values.
   static constexpr LogicOpApproximation approximations[16] = {
       // clang-format off
-      {false, false, SrcBlendFactor::One,       DstBlendFactor::Zero},        // CLEAR (Shader outputs 0)
-      {true,  false, SrcBlendFactor::DstClr,    DstBlendFactor::Zero},        // AND
-      {true,  true,  SrcBlendFactor::One,       DstBlendFactor::InvSrcClr},   // AND_REVERSE
-      {false, false, SrcBlendFactor::One,       DstBlendFactor::Zero},        // COPY
-      {true,  true,  SrcBlendFactor::DstClr,    DstBlendFactor::One},         // AND_INVERTED
-      {true,  false, SrcBlendFactor::Zero,      DstBlendFactor::One},         // NOOP
-      {true,  false, SrcBlendFactor::InvDstClr, DstBlendFactor::InvSrcClr},   // XOR
-      {true,  false, SrcBlendFactor::InvDstClr, DstBlendFactor::One},         // OR
-      {true,  false, SrcBlendFactor::InvDstClr, DstBlendFactor::InvSrcClr},   // NOR
-      {true,  false, SrcBlendFactor::InvDstClr, DstBlendFactor::Zero},        // EQUIV
-      {true,  false, SrcBlendFactor::InvDstClr, DstBlendFactor::Zero},        // INVERT (Shader outputs 255)
-      {true,  false, SrcBlendFactor::One,       DstBlendFactor::InvDstAlpha}, // OR_REVERSE
-      {false, false, SrcBlendFactor::One,       DstBlendFactor::Zero},        // COPY_INVERTED (Shader inverts)
-      {true,  false, SrcBlendFactor::InvDstClr, DstBlendFactor::One},         // OR_INVERTED
-      {true,  false, SrcBlendFactor::InvDstClr, DstBlendFactor::InvSrcClr},   // NAND
-      {false, false, SrcBlendFactor::One,       DstBlendFactor::Zero},        // SET (Shader outputs 255)
+      {false, false, SRC_BLEND_FACTOR_ONE,         DST_BLEND_FACTOR_ZERO},        // CLEAR: 0
+      {true,  false, SRC_BLEND_FACTOR_DST_CLR,     DST_BLEND_FACTOR_ZERO},        // AND
+      {true,  true,  SRC_BLEND_FACTOR_ONE,         DST_BLEND_FACTOR_INV_SRC_CLR}, // AND_REVERSE
+      {false, false, SRC_BLEND_FACTOR_ONE,         DST_BLEND_FACTOR_ZERO},        // COPY
+      {true,  true,  SRC_BLEND_FACTOR_DST_CLR,     DST_BLEND_FACTOR_ONE},         // AND_INVERTED
+      {true,  false, SRC_BLEND_FACTOR_ZERO,        DST_BLEND_FACTOR_ONE},         // NOOP
+      {true,  false, SRC_BLEND_FACTOR_INV_DST_CLR, DST_BLEND_FACTOR_INV_SRC_CLR}, // XOR
+      {true,  false, SRC_BLEND_FACTOR_INV_DST_CLR, DST_BLEND_FACTOR_ONE},         // OR
+      {true,  false, SRC_BLEND_FACTOR_INV_DST_CLR, DST_BLEND_FACTOR_INV_SRC_CLR}, // NOR
+      {true,  false, SRC_BLEND_FACTOR_INV_DST_CLR, DST_BLEND_FACTOR_ZERO},        // EQUIV
+      {true,  false, SRC_BLEND_FACTOR_INV_DST_CLR, DST_BLEND_FACTOR_ZERO},        // INVERT: 255
+      {true,  false, SRC_BLEND_FACTOR_ONE,         DST_BLEND_FACTOR_INV_DST_ALPHA}, // OR_REVERSE
+      {false, false, SRC_BLEND_FACTOR_ONE,         DST_BLEND_FACTOR_ZERO},        // COPY_INVERTED
+      {true,  false, SRC_BLEND_FACTOR_INV_DST_CLR, DST_BLEND_FACTOR_ONE},         // OR_INVERTED
+      {true,  false, SRC_BLEND_FACTOR_INV_DST_CLR, DST_BLEND_FACTOR_INV_SRC_CLR}, // NAND
+      {false, false, SRC_BLEND_FACTOR_ONE,         DST_BLEND_FACTOR_ZERO},        // SET: 255
       // clang-format on
   };
 
@@ -246,12 +229,12 @@ bool BlendingState::LogicOpApproximationIsExact()
 {
   switch (logic_mode)
   {
-  case LogicOp::Clear:
-  case LogicOp::Set:
-  case LogicOp::NoOp:
-  case LogicOp::Invert:
-  case LogicOp::CopyInverted:
-  case LogicOp::Copy:
+  case LOGIC_OP_CLEAR:
+  case LOGIC_OP_SET:
+  case LOGIC_OP_NOOP:
+  case LOGIC_OP_INVERT:
+  case LOGIC_OP_COPY_INVERTED:
+  case LOGIC_OP_COPY:
     return true;
   default:
     return false;
@@ -262,11 +245,11 @@ bool BlendingState::LogicOpApproximationWantsShaderHelp()
 {
   switch (logic_mode)
   {
-  case LogicOp::Clear:
-  case LogicOp::Set:
-  case LogicOp::NoOp:
-  case LogicOp::Invert:
-  case LogicOp::CopyInverted:
+  case LOGIC_OP_CLEAR:
+  case LOGIC_OP_SET:
+  case LOGIC_OP_NOOP:
+  case LOGIC_OP_INVERT:
+  case LOGIC_OP_COPY_INVERTED:
     return true;
   default:
     return false;
@@ -275,7 +258,7 @@ bool BlendingState::LogicOpApproximationWantsShaderHelp()
 
 void SamplerState::Generate(const BPMemory& bp, u32 index)
 {
-  const auto& tex = bp.tex.GetUnit(index);
+  const auto& tex = *tex_unit(&bp.tex, index);
   const TexMode0& bp_tm0 = tex.texMode0;
   const TexMode1& bp_tm1 = tex.texMode1;
 
@@ -283,11 +266,11 @@ void SamplerState::Generate(const BPMemory& bp, u32 index)
   // sampler states. Therefore, we set the min/max LOD to zero if this option is used.
   tm0.min_filter = bp_tm0.min_filter;
   tm0.mipmap_filter =
-      bp_tm0.mipmap_filter == MipMode::Linear ? FilterMode::Linear : FilterMode::Near;
+      bp_tm0.mipmap_filter == MIP_MODE_LINEAR ? FILTER_MODE_LINEAR : FILTER_MODE_NEAR;
   tm0.mag_filter = bp_tm0.mag_filter;
 
   // If mipmaps are disabled, clamp min/max lod
-  if (bp_tm0.mipmap_filter == MipMode::None)
+  if (bp_tm0.mipmap_filter == MIP_MODE_NONE)
   {
     tm1.max_lod = 0;
     tm1.min_lod = 0;
@@ -304,13 +287,13 @@ void SamplerState::Generate(const BPMemory& bp, u32 index)
   // Wrap modes
   // Hardware testing indicates that wrap_mode set to 3 behaves the same as clamp.
   auto filter_invalid_wrap = [](WrapMode mode) {
-    return (mode <= WrapMode::Mirror) ? mode : WrapMode::Clamp;
+    return (mode <= WRAP_MODE_MIRROR) ? mode : WRAP_MODE_CLAMP;
   };
   tm0.wrap_u = filter_invalid_wrap(bp_tm0.wrap_s);
   tm0.wrap_v = filter_invalid_wrap(bp_tm0.wrap_t);
-  if (bp_tm0.max_aniso == MaxAniso::Two)
+  if (bp_tm0.max_aniso == MAX_ANISO_TWO)
     tm0.anisotropic_filtering = 1;
-  else if (bp_tm0.max_aniso == MaxAniso::Four)
+  else if (bp_tm0.max_aniso == MAX_ANISO_FOUR)
     tm0.anisotropic_filtering = 2;
   else
     tm0.anisotropic_filtering = 0;
@@ -331,7 +314,7 @@ RasterizationState GetInvalidRasterizationState()
 RasterizationState GetNoCullRasterizationState(PrimitiveType primitive)
 {
   RasterizationState state = {};
-  state.cull_mode = CullMode::None;
+  state.cull_mode = CULL_MODE_NONE;
   state.primitive = primitive;
   return state;
 }
@@ -339,7 +322,7 @@ RasterizationState GetNoCullRasterizationState(PrimitiveType primitive)
 RasterizationState GetCullBackFaceRasterizationState(PrimitiveType primitive)
 {
   RasterizationState state = {};
-  state.cull_mode = CullMode::Back;
+  state.cull_mode = CULL_MODE_BACK;
   state.primitive = primitive;
   return state;
 }
@@ -356,7 +339,7 @@ DepthState GetNoDepthTestingDepthState()
   DepthState state = {};
   state.test_enable = false;
   state.update_enable = false;
-  state.func = CompareMode::Always;
+  state.func = COMPARE_MODE_ALWAYS;
   return state;
 }
 
@@ -365,7 +348,7 @@ DepthState GetAlwaysWriteDepthState()
   DepthState state = {};
   state.test_enable = true;
   state.update_enable = true;
-  state.func = CompareMode::Always;
+  state.func = COMPARE_MODE_ALWAYS;
   return state;
 }
 
@@ -381,10 +364,10 @@ BlendingState GetNoBlendingBlendState()
   BlendingState state = {};
   state.use_dual_src = false;
   state.blend_enable = false;
-  state.src_factor = SrcBlendFactor::One;
-  state.src_factor_alpha = SrcBlendFactor::One;
-  state.dst_factor = DstBlendFactor::Zero;
-  state.dst_factor_alpha = DstBlendFactor::Zero;
+  state.src_factor = SRC_BLEND_FACTOR_ONE;
+  state.src_factor_alpha = SRC_BLEND_FACTOR_ONE;
+  state.dst_factor = DST_BLEND_FACTOR_ZERO;
+  state.dst_factor_alpha = DST_BLEND_FACTOR_ZERO;
   state.logic_op_enable = false;
   state.color_update = true;
   state.alpha_update = true;
@@ -396,10 +379,10 @@ BlendingState GetNoColorWriteBlendState()
   BlendingState state = {};
   state.use_dual_src = false;
   state.blend_enable = false;
-  state.src_factor = SrcBlendFactor::One;
-  state.src_factor_alpha = SrcBlendFactor::One;
-  state.dst_factor = DstBlendFactor::Zero;
-  state.dst_factor_alpha = DstBlendFactor::Zero;
+  state.src_factor = SRC_BLEND_FACTOR_ONE;
+  state.src_factor_alpha = SRC_BLEND_FACTOR_ONE;
+  state.dst_factor = DST_BLEND_FACTOR_ZERO;
+  state.dst_factor_alpha = DST_BLEND_FACTOR_ZERO;
   state.logic_op_enable = false;
   state.color_update = false;
   state.alpha_update = false;
@@ -409,16 +392,16 @@ BlendingState GetNoColorWriteBlendState()
 SamplerState GetPointSamplerState()
 {
   SamplerState state = {};
-  state.tm0.min_filter = FilterMode::Near;
-  state.tm0.mag_filter = FilterMode::Near;
-  state.tm0.mipmap_filter = FilterMode::Near;
-  state.tm0.wrap_u = WrapMode::Clamp;
-  state.tm0.wrap_v = WrapMode::Clamp;
+  state.tm0.min_filter = FILTER_MODE_NEAR;
+  state.tm0.mag_filter = FILTER_MODE_NEAR;
+  state.tm0.mipmap_filter = FILTER_MODE_NEAR;
+  state.tm0.wrap_u = WRAP_MODE_CLAMP;
+  state.tm0.wrap_v = WRAP_MODE_CLAMP;
   state.tm1.min_lod = 0;
   state.tm1.max_lod = 255;
   state.tm0.lod_bias = 0;
   state.tm0.anisotropic_filtering = false;
-  state.tm0.diag_lod = LODType::Edge;
+  state.tm0.diag_lod = LOD_TYPE_EDGE;
   state.tm0.lod_clamp = false;
   return state;
 }
@@ -426,16 +409,16 @@ SamplerState GetPointSamplerState()
 SamplerState GetLinearSamplerState()
 {
   SamplerState state = {};
-  state.tm0.min_filter = FilterMode::Linear;
-  state.tm0.mag_filter = FilterMode::Linear;
-  state.tm0.mipmap_filter = FilterMode::Linear;
-  state.tm0.wrap_u = WrapMode::Clamp;
-  state.tm0.wrap_v = WrapMode::Clamp;
+  state.tm0.min_filter = FILTER_MODE_LINEAR;
+  state.tm0.mag_filter = FILTER_MODE_LINEAR;
+  state.tm0.mipmap_filter = FILTER_MODE_LINEAR;
+  state.tm0.wrap_u = WRAP_MODE_CLAMP;
+  state.tm0.wrap_v = WRAP_MODE_CLAMP;
   state.tm1.min_lod = 0;
   state.tm1.max_lod = 255;
   state.tm0.lod_bias = 0;
   state.tm0.anisotropic_filtering = false;
-  state.tm0.diag_lod = LODType::Edge;
+  state.tm0.diag_lod = LOD_TYPE_EDGE;
   state.tm0.lod_clamp = false;
   return state;
 }

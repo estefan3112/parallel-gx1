@@ -45,16 +45,16 @@ void SWVertexLoader::DrawCurrentBatch(u32 base_index, u32 num_indices, u32 base_
   Primitive primitive_type = Primitive::GX_DRAW_QUADS;
   switch (m_current_primitive_type)
   {
-  case PrimitiveType::Points:
+  case PRIMITIVE_TYPE_POINTS:
     primitive_type = Primitive::GX_DRAW_POINTS;
     break;
-  case PrimitiveType::Lines:
+  case PRIMITIVE_TYPE_LINES:
     primitive_type = Primitive::GX_DRAW_LINES;
     break;
-  case PrimitiveType::Triangles:
+  case PRIMITIVE_TYPE_TRIANGLES:
     primitive_type = Primitive::GX_DRAW_TRIANGLES;
     break;
-  case PrimitiveType::TriangleStrip:
+  case PRIMITIVE_TYPE_TRIANGLE_STRIP:
     primitive_type = Primitive::GX_DRAW_TRIANGLE_STRIP;
     break;
   }
@@ -119,7 +119,7 @@ static void ReadVertexAttribute(T* dst, DataReader src, const AttributeFormat& f
   if (format.enable)
   {
     src.Skip(format.offset);
-    src.Skip(base_component * GetElementSize(format.type));
+    src.Skip(base_component * component_format_size(format.type));
 
     int i;
     for (i = 0; i < MIN(format.components - base_component, components); i++)
@@ -127,27 +127,27 @@ static void ReadVertexAttribute(T* dst, DataReader src, const AttributeFormat& f
       int i_dst = reverse ? components - i - 1 : i;
       switch (format.type)
       {
-      case ComponentFormat::UByte:
+      case COMPONENT_FORMAT_UBYTE:
         dst[i_dst] = ReadNormalized<T, u8>(src.Read<u8, swap>());
         break;
-      case ComponentFormat::Byte:
+      case COMPONENT_FORMAT_BYTE:
         dst[i_dst] = ReadNormalized<T, s8>(src.Read<s8, swap>());
         break;
-      case ComponentFormat::UShort:
+      case COMPONENT_FORMAT_USHORT:
         dst[i_dst] = ReadNormalized<T, u16>(src.Read<u16, swap>());
         break;
-      case ComponentFormat::Short:
+      case COMPONENT_FORMAT_SHORT:
         dst[i_dst] = ReadNormalized<T, s16>(src.Read<s16, swap>());
         break;
-      case ComponentFormat::Float:
-      case ComponentFormat::InvalidFloat5:
-      case ComponentFormat::InvalidFloat6:
-      case ComponentFormat::InvalidFloat7:
+      case COMPONENT_FORMAT_FLOAT:
+      case COMPONENT_FORMAT_INVALID_FLOAT5:
+      case COMPONENT_FORMAT_INVALID_FLOAT6:
+      case COMPONENT_FORMAT_INVALID_FLOAT7:
         dst[i_dst] = ReadNormalized<T, float>(src.Read<float, swap>());
         break;
       }
 
-      ASSERT_MSG(VIDEO, !format.integer || (format.type < ComponentFormat::Float),
+      ASSERT_MSG(VIDEO, !format.integer || (format.type < COMPONENT_FORMAT_FLOAT),
                  "only non-float values are allowed to be streamed as integer");
     }
     for (; i < components; i++)

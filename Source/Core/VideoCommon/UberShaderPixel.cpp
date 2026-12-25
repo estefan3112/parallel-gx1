@@ -27,15 +27,15 @@ PixelShaderUid GetPixelShaderUid()
 
   pixel_ubershader_uid_data* const uid_data = out.GetUidData();
   uid_data->num_texgens = xfmem.numTexGen.numTexGens;
-  uid_data->early_depth = bpmem.GetEmulatedZ() == EmulatedZ::Early &&
+  uid_data->early_depth = bp_emulated_z(&bpmem) == EMULATED_Z_EARLY &&
                           (g_ActiveConfig.bFastDepthCalc ||
-                           bpmem.alpha_test.TestResult() == AlphaTestResult::Undetermined) &&
+                           alpha_test_result(bpmem.alpha_test) == ALPHA_TEST_UNDETERMINED) &&
                           !(bpmem.zmode.test_enable && bpmem.genMode.zfreeze);
   uid_data->per_pixel_depth =
-      (bpmem.ztex2.op != ZTexOp::Disabled && bpmem.GetEmulatedZ() == EmulatedZ::Late) ||
+      (bpmem.ztex2.op != ZTEX_OP_DISABLED && bp_emulated_z(&bpmem) == EMULATED_Z_LATE) ||
       (!g_ActiveConfig.bFastDepthCalc && bpmem.zmode.test_enable && !uid_data->early_depth) ||
       (bpmem.zmode.test_enable && bpmem.genMode.zfreeze);
-  uid_data->uint_output = bpmem.blendmode.UseLogicOp();
+  uid_data->uint_output = blend_mode_uses_logic_op(bpmem.blendmode);
 
   return out;
 }
@@ -592,11 +592,11 @@ void up_tev_compare(struct up_build* u)
   ca = rslc_b_param(f, 1);
   cb = rslc_b_param(f, 2);
   rslc_b_begin_block(sb->b);
-  rslc_b_stmt(sb->b, rslc_b_case(sb->b, 0));  // TevCompareMode::R8, TevComparison::GT
+  rslc_b_stmt(sb->b, rslc_b_case(sb->b, 0));  // TEV_COMPARE_MODE_R8, TEV_COMPARISON_GT
   up_return(sb, sb_bin(sb, RSLC_B_GT, CA("r"), CB("r")));
-  rslc_b_stmt(sb->b, rslc_b_case(sb->b, 1));  // TevCompareMode::R8, TevComparison::EQ
+  rslc_b_stmt(sb->b, rslc_b_case(sb->b, 1));  // TEV_COMPARE_MODE_R8, TEV_COMPARISON_EQ
   up_return(sb, sb_bin(sb, RSLC_B_EQ, CA("r"), CB("r")));
-  rslc_b_stmt(sb->b, rslc_b_case(sb->b, 2));  // TevCompareMode::GR16, TevComparison::GT
+  rslc_b_stmt(sb->b, rslc_b_case(sb->b, 2));  // TEV_COMPARE_MODE_GR16, TEV_COMPARISON_GT
   a16 = rslc_b_local(sb->b, "A_16", sb->i[1],
                      sb_bin(sb, RSLC_B_BOR, CA("r"), sb_bin(sb, RSLC_B_SHL, CA("g"), sb_i(sb, 8))),
                      false);
@@ -604,10 +604,10 @@ void up_tev_compare(struct up_build* u)
                      sb_bin(sb, RSLC_B_BOR, CB("r"), sb_bin(sb, RSLC_B_SHL, CB("g"), sb_i(sb, 8))),
                      false);
   up_return(sb, sb_bin(sb, RSLC_B_GT, up_r(sb, a16), up_r(sb, b16)));
-  rslc_b_stmt(sb->b, rslc_b_case(sb->b, 3));  // TevCompareMode::GR16, TevComparison::EQ
+  rslc_b_stmt(sb->b, rslc_b_case(sb->b, 3));  // TEV_COMPARE_MODE_GR16, TEV_COMPARISON_EQ
   up_return(sb, sb_bin(sb, RSLC_B_AND, sb_bin(sb, RSLC_B_EQ, CA("r"), CB("r")),
                        sb_bin(sb, RSLC_B_EQ, CA("g"), CB("g"))));
-  rslc_b_stmt(sb->b, rslc_b_case(sb->b, 4));  // TevCompareMode::BGR24, TevComparison::GT
+  rslc_b_stmt(sb->b, rslc_b_case(sb->b, 4));  // TEV_COMPARE_MODE_BGR24, TEV_COMPARISON_GT
   a24 = rslc_b_local(sb->b, "A_24", sb->i[1],
                      sb_bin(sb, RSLC_B_BOR,
                             sb_bin(sb, RSLC_B_BOR, CA("r"),
@@ -621,7 +621,7 @@ void up_tev_compare(struct up_build* u)
                             sb_bin(sb, RSLC_B_SHL, CB("b"), sb_i(sb, 16))),
                      false);
   up_return(sb, sb_bin(sb, RSLC_B_GT, up_r(sb, a24), up_r(sb, b24)));
-  rslc_b_stmt(sb->b, rslc_b_case(sb->b, 5));  // TevCompareMode::BGR24, TevComparison::EQ
+  rslc_b_stmt(sb->b, rslc_b_case(sb->b, 5));  // TEV_COMPARE_MODE_BGR24, TEV_COMPARISON_EQ
   up_return(sb, sb_bin(sb, RSLC_B_AND,
                        sb_bin(sb, RSLC_B_AND, sb_bin(sb, RSLC_B_EQ, CA("r"), CB("r")),
                               sb_bin(sb, RSLC_B_EQ, CA("g"), CB("g"))),
@@ -1099,13 +1099,13 @@ void up_texturing(const struct up_build* u, struct rslc_var* s, struct rslc_var*
                                              sb_bin(sb, RSLC_B_SUB, up_r(sb, bs), sb_u(sb, 1)))),
                           0));
     rslc_b_begin_block(sb->b);
-    rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(ShaderEnumValue(IndTexFormat::ITF_8))));
+    rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(IND_TEX_FORMAT_8)));
     up_ind_format(u, indcoord, bias, s, 0, -128, RSLC_B_BAND, 0xf8);
-    rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(ShaderEnumValue(IndTexFormat::ITF_5))));
+    rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(IND_TEX_FORMAT_5)));
     up_ind_format(u, indcoord, bias, s, 3, 1, RSLC_B_SHL, 5);
-    rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(ShaderEnumValue(IndTexFormat::ITF_4))));
+    rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(IND_TEX_FORMAT_4)));
     up_ind_format(u, indcoord, bias, s, 4, 1, RSLC_B_SHL, 4);
-    rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(ShaderEnumValue(IndTexFormat::ITF_3))));
+    rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(IND_TEX_FORMAT_3)));
     up_ind_format(u, indcoord, bias, s, 5, 1, RSLC_B_SHL, 3);
     body = rslc_b_end_block(sb->b);
     rslc_b_stmt(sb->b, rslc_b_switch(sb->b, up_r(sb, fmt), body));
@@ -1494,27 +1494,25 @@ void up_fog(const struct up_build* u, struct rslc_var* rawpos, struct rslc_var* 
 #define NEG8() sb_un(sb, RSLC_B_NEG, sb_f(sb, 8.0))
   rslc_b_begin_block(sb->b);
   rslc_b_begin_block(sb->b);
-  rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(ShaderEnumValue(FogType::Exp))));
+  rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(FOG_TYPE_EXP)));
   sb_set(sb, up_r(sb, fog),
          sb_bin(sb, RSLC_B_SUB, sb_f(sb, 1.0),
                 sb_call(sb, "exp2", 1, sb_bin(sb, RSLC_B_MUL, NEG8(), up_r(sb, fog)))));
   rslc_b_stmt(sb->b, rslc_b_break(sb->b));
-  rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(ShaderEnumValue(FogType::ExpSq))));
+  rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(FOG_TYPE_EXP_SQ)));
   sb_set(sb, up_r(sb, fog),
          sb_bin(sb, RSLC_B_SUB, sb_f(sb, 1.0),
                 sb_call(sb, "exp2", 1,
                         sb_bin(sb, RSLC_B_MUL, sb_bin(sb, RSLC_B_MUL, NEG8(), up_r(sb, fog)),
                                up_r(sb, fog)))));
   rslc_b_stmt(sb->b, rslc_b_break(sb->b));
-  rslc_b_stmt(sb->b,
-              rslc_b_case(sb->b, static_cast<int32_t>(ShaderEnumValue(FogType::BackwardsExp))));
+  rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(FOG_TYPE_BACKWARDS_EXP)));
   sb_set(sb, up_r(sb, fog),
          sb_call(sb, "exp2", 1,
                  sb_bin(sb, RSLC_B_MUL, NEG8(),
                         sb_bin(sb, RSLC_B_SUB, sb_f(sb, 1.0), up_r(sb, fog)))));
   rslc_b_stmt(sb->b, rslc_b_break(sb->b));
-  rslc_b_stmt(sb->b,
-              rslc_b_case(sb->b, static_cast<int32_t>(ShaderEnumValue(FogType::BackwardsExpSq))));
+  rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(FOG_TYPE_BACKWARDS_EXP_SQ)));
   sb_set(sb, up_r(sb, fog), sb_bin(sb, RSLC_B_SUB, sb_f(sb, 1.0), up_r(sb, fog)));
   sb_set(sb, up_r(sb, fog),
          sb_call(sb, "exp2", 1,
@@ -1525,10 +1523,9 @@ void up_fog(const struct up_build* u, struct rslc_var* rawpos, struct rslc_var* 
   rslc_b_stmt(sb->b, rslc_b_switch(sb->b, up_r(sb, fog_function), body));
   then_s = rslc_b_end_block(sb->b);
 #undef NEG8
-  rslc_b_stmt(sb->b, rslc_b_if(sb->b,
-                               sb_bin(sb, RSLC_B_GE, up_r(sb, fog_function),
-                                      sb_u(sb, ShaderEnumValue(FogType::Exp))),
-                               then_s, 0));
+  rslc_b_stmt(
+      sb->b, rslc_b_if(sb->b, sb_bin(sb, RSLC_B_GE, up_r(sb, fog_function), sb_u(sb, FOG_TYPE_EXP)),
+                       then_s, 0));
   {
     uint32_t e = sb_bin(sb, RSLC_B_MUL, up_r(sb, fog), sb_f(sb, 256.0));
     ifog = rslc_b_local(sb->b, "ifog", sb->i[1], rslc_b_call(sb->b, u->c.iround[1], &e, 1),
@@ -1543,10 +1540,9 @@ void up_fog(const struct up_build* u, struct rslc_var* rawpos, struct rslc_var* 
                               up_r(sb, ifog))),
                 sb_i(sb, 8)));
   then_s = rslc_b_end_block(sb->b);
-  rslc_b_stmt(sb->b, rslc_b_if(sb->b,
-                               sb_bin(sb, RSLC_B_NE, up_r(sb, fog_function),
-                                      sb_u(sb, ShaderEnumValue(FogType::Off))),
-                               then_s, 0));
+  rslc_b_stmt(
+      sb->b, rslc_b_if(sb->b, sb_bin(sb, RSLC_B_NE, up_r(sb, fog_function), sb_u(sb, FOG_TYPE_OFF)),
+                       then_s, 0));
 #undef FOGF
 #undef FOGI
 }
@@ -2029,14 +2025,14 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
     // Helpers for logic op blending approximations
     rslc_b_begin_block(sb->b);
     rslc_b_begin_block(sb->b);
-    rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(LogicOp::Clear)));
+    rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(LOGIC_OP_CLEAR)));
     sb_set(sb, up_r(sb, tev_result), up_ivec(sb, 4, 0));
     rslc_b_stmt(sb->b, rslc_b_break(sb->b));
-    rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(LogicOp::CopyInverted)));
+    rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(LOGIC_OP_COPY_INVERTED)));
     sb_op_set(sb, RSLC_B_BXOR, up_r(sb, tev_result), sb_i(sb, 0xff));
     rslc_b_stmt(sb->b, rslc_b_break(sb->b));
-    rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(LogicOp::Set)));
-    rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(LogicOp::Invert)));
+    rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(LOGIC_OP_SET)));
+    rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(LOGIC_OP_INVERT)));
     sb_set(sb, up_r(sb, tev_result), up_ivec(sb, 4, 255));
     rslc_b_stmt(sb->b, rslc_b_break(sb->b));
     rslc_b_stmt(sb->b, rslc_b_default(sb->b));

@@ -60,7 +60,7 @@ inline u32 CompressZ16(u32 z24depth, DepthFormat format)
   // Flipper offers a number of choices for 16bit Z formats that adjust
   // where the bulk of the precision lies.
 
-  if (format == DepthFormat::ZLINEAR)
+  if (format == DEPTH_FORMAT_ZLINEAR)
   {
     // This is just a linear depth buffer with 16 bits of precision
     return z24depth >> 8;
@@ -78,7 +78,7 @@ inline u32 CompressZ16(u32 z24depth, DepthFormat format)
 
   switch (format)
   {
-  case DepthFormat::ZNEAR:
+  case DEPTH_FORMAT_ZNEAR:
     exp_bits = 2;
     if (leading_ones >= 3u)
     {
@@ -86,7 +86,7 @@ inline u32 CompressZ16(u32 z24depth, DepthFormat format)
       next_bit_is_one = true;
     }
     break;
-  case DepthFormat::ZMID:
+  case DEPTH_FORMAT_ZMID:
     exp_bits = 3;
     if (leading_ones >= 7u)
     {
@@ -94,7 +94,7 @@ inline u32 CompressZ16(u32 z24depth, DepthFormat format)
       next_bit_is_one = true;
     }
     break;
-  case DepthFormat::ZFAR:
+  case DEPTH_FORMAT_ZFAR:
     exp_bits = 4;
     if (leading_ones >= 12u)
     {

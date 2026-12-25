@@ -31,7 +31,7 @@ struct DepthStencilSelector
   }
   DepthStencilSelector(DepthState state)
       : DepthStencilSelector(state.test_enable ? state.update_enable : false,
-                             state.test_enable ? state.func : CompareMode::Always)
+                             state.test_enable ? state.func : COMPARE_MODE_ALWAYS)
   {
   }
 

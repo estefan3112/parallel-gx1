@@ -49,34 +49,34 @@ static u32 GetFormatLayout(EFBCopyFormat dst_format)
   };
   switch (dst_format)
   {
-  case EFBCopyFormat::R4:  // R4: float(r & 0xF0) / 240, in all four
+  case EFB_COPY_FORMAT_R4:  // R4: float(r & 0xF0) / 240, in all four
     return FormatLayout(R, R, R, R, COPY_MASK_F0, COPY_MASK_F0, COPY_MASK_F0, COPY_MASK_F0, 0);
-  case EFBCopyFormat::R8_0x1:  // R8
-  case EFBCopyFormat::R8:      // R8
+  case EFB_COPY_FORMAT_R8_0X1:  // R8
+  case EFB_COPY_FORMAT_R8:      // R8
     return FormatLayout(R, R, R, R, COPY_MASK_FF, COPY_MASK_FF, COPY_MASK_FF, COPY_MASK_FF, 0);
-  case EFBCopyFormat::RA4:  // RA4: (r, a) & 0xF0 / 240, as rrra
+  case EFB_COPY_FORMAT_RA4:  // RA4: (r, a) & 0xF0 / 240, as rrra
     return FormatLayout(R, R, R, A, COPY_MASK_F0, COPY_MASK_F0, COPY_MASK_F0, COPY_MASK_F0, 0);
-  case EFBCopyFormat::RA8:
+  case EFB_COPY_FORMAT_RA8:
     return FormatLayout(R, R, R, A, COPY_MASK_FF, COPY_MASK_FF, COPY_MASK_FF, COPY_MASK_FF, 0);
-  case EFBCopyFormat::A8:
+  case EFB_COPY_FORMAT_A8:
     return FormatLayout(A, A, A, A, COPY_MASK_FF, COPY_MASK_FF, COPY_MASK_FF, COPY_MASK_FF, 0);
-  case EFBCopyFormat::G8:
+  case EFB_COPY_FORMAT_G8:
     return FormatLayout(G, G, G, G, COPY_MASK_FF, COPY_MASK_FF, COPY_MASK_FF, COPY_MASK_FF, 0);
-  case EFBCopyFormat::B8:
+  case EFB_COPY_FORMAT_B8:
     return FormatLayout(B, B, B, B, COPY_MASK_FF, COPY_MASK_FF, COPY_MASK_FF, COPY_MASK_FF, 0);
-  case EFBCopyFormat::RG8:
+  case EFB_COPY_FORMAT_RG8:
     return FormatLayout(R, R, R, G, COPY_MASK_FF, COPY_MASK_FF, COPY_MASK_FF, COPY_MASK_FF, 0);
-  case EFBCopyFormat::GB8:
+  case EFB_COPY_FORMAT_GB8:
     return FormatLayout(G, G, G, B, COPY_MASK_FF, COPY_MASK_FF, COPY_MASK_FF, COPY_MASK_FF, 0);
-  case EFBCopyFormat::RGB565:  // r and b & 0xF8 / 248, g & 0xFC / 252, alpha 1
+  case EFB_COPY_FORMAT_RGB565:  // r and b & 0xF8 / 248, g & 0xFC / 252, alpha 1
     return FormatLayout(R, G, B, A, COPY_MASK_F8, COPY_MASK_FC, COPY_MASK_F8, COPY_MASK_FF, 8);
-  case EFBCopyFormat::RGB5A3:
+  case EFB_COPY_FORMAT_RGB5A3:
     // TODO: The MSB controls whether we have RGB5 or RGB4A3, this selection
     // will need to be implemented once we move away from floats.
     return FormatLayout(R, G, B, A, COPY_MASK_F8, COPY_MASK_F8, COPY_MASK_F8, COPY_MASK_E0, 0);
-  case EFBCopyFormat::XFB:  // rgb / 255, alpha 1
+  case EFB_COPY_FORMAT_XFB:  // rgb / 255, alpha 1
     return FormatLayout(R, G, B, A, COPY_MASK_FF, COPY_MASK_FF, COPY_MASK_FF, COPY_MASK_FF, 8);
-  case EFBCopyFormat::RGBA8:
+  case EFB_COPY_FORMAT_RGBA8:
   default:
     return FormatLayout(R, G, B, A, COPY_MASK_FF, COPY_MASK_FF, COPY_MASK_FF, COPY_MASK_FF, 0);
   }
@@ -89,14 +89,14 @@ EFBCopyFormat GetDrawnFormat(EFBCopyFormat dst_format)
   // Increase the precision of EFB copies where it's likely to be safe.
   switch (dst_format)
   {
-  case EFBCopyFormat::RGB565:
+  case EFB_COPY_FORMAT_RGB565:
     // HACK: XFB is RGB8.
     // Don't blindly do this in other places though,
     // the enum value is used to identify XFB copies.
     // The important thing here is that we need alpha = 1.
-    return EFBCopyFormat::XFB;
-  case EFBCopyFormat::RGB5A3:
-    return EFBCopyFormat::RGBA8;
+    return EFB_COPY_FORMAT_XFB;
+  case EFB_COPY_FORMAT_RGB5A3:
+    return EFB_COPY_FORMAT_RGBA8;
   default:
     // Let's not touch the other formats for now, seems risky.
     return dst_format;
@@ -109,14 +109,13 @@ u32 GetCopyFlags(EFBCopyFormat dst_format, bool is_depth_copy, bool is_intensity
   return (TextureCacheBase::AllCopyFilterCoefsNeeded(filter_coefficients) ?
               COPY_FLAG_ALL_FILTER_COEFS :
               0u) |
-         (bpmem.zcontrol.pixel_format == PixelFormat::RGBA6_Z24 ? COPY_FLAG_EFB_HAS_ALPHA : 0u) |
+         (bpmem.zcontrol.pixel_format == PIXEL_FORMAT_RGBA6_Z24 ? COPY_FLAG_EFB_HAS_ALPHA : 0u) |
          (TextureCacheBase::CopyFilterCanOverflow(filter_coefficients) ?
               COPY_FLAG_FILTER_CAN_OVERFLOW :
               0u) |
          // If the gamma is needed, then include that too.
-         (gamma_rcp != 1.0f ? COPY_FLAG_APPLY_GAMMA : 0u) |
-         (is_depth_copy ? COPY_FLAG_DEPTH : 0u) | (is_intensity ? COPY_FLAG_INTENSITY : 0u) |
-         GetFormatLayout(GetDrawnFormat(dst_format));
+         (gamma_rcp != 1.0f ? COPY_FLAG_APPLY_GAMMA : 0u) | (is_depth_copy ? COPY_FLAG_DEPTH : 0u) |
+         (is_intensity ? COPY_FLAG_INTENSITY : 0u) | GetFormatLayout(GetDrawnFormat(dst_format));
 }
 
 /* ---- stages built by calls ---- */
@@ -201,39 +200,39 @@ void copy_format_body(struct shader_build* sb, struct rslc_var* raw, struct rslc
   const char* splat = nullptr;
   switch (format)
   {
-  case EFBCopyFormat::R4:
+  case EFB_COPY_FORMAT_R4:
     a = rslc_b_local(sb->b, "red", sb->f[1], copy_masked(sb, raw, "r", 0xF0u, 240.0), false);
     sb_set(sb, sb_ref(sb, ocol0),
            sb_con(sb, sb->f[4], 4, sb_ref(sb, a), sb_ref(sb, a), sb_ref(sb, a), sb_ref(sb, a)));
     return;
-  case EFBCopyFormat::R8_0x1:
-  case EFBCopyFormat::R8:
+  case EFB_COPY_FORMAT_R8_0X1:
+  case EFB_COPY_FORMAT_R8:
     splat = swz[0];
     break;
-  case EFBCopyFormat::RA4:
+  case EFB_COPY_FORMAT_RA4:
     a = rslc_b_local(sb->b, "red_alpha", sb->f[2], copy_masked(sb, raw, "ra", 0xF0u, 240.0),
                      false);
     sb_set(sb, sb_ref(sb, ocol0), sb_swz(sb, sb_ref(sb, a), "rrrg"));
     return;
-  case EFBCopyFormat::RA8:
+  case EFB_COPY_FORMAT_RA8:
     splat = swz[1];
     break;
-  case EFBCopyFormat::A8:
+  case EFB_COPY_FORMAT_A8:
     splat = swz[2];
     break;
-  case EFBCopyFormat::G8:
+  case EFB_COPY_FORMAT_G8:
     splat = swz[3];
     break;
-  case EFBCopyFormat::B8:
+  case EFB_COPY_FORMAT_B8:
     splat = swz[4];
     break;
-  case EFBCopyFormat::RG8:
+  case EFB_COPY_FORMAT_RG8:
     splat = swz[5];
     break;
-  case EFBCopyFormat::GB8:
+  case EFB_COPY_FORMAT_GB8:
     splat = swz[6];
     break;
-  case EFBCopyFormat::RGB565:
+  case EFB_COPY_FORMAT_RGB565:
     a = rslc_b_local(sb->b, "red_blue", sb->f[2], copy_masked(sb, raw, "rb", 0xF8u, 248.0),
                      false);
     b = rslc_b_local(sb->b, "green", sb->f[1], copy_masked(sb, raw, "g", 0xFCu, 252.0), false);
@@ -241,21 +240,21 @@ void copy_format_body(struct shader_build* sb, struct rslc_var* raw, struct rslc
            sb_con(sb, sb->f[4], 4, sb_swz(sb, sb_ref(sb, a), "r"), sb_ref(sb, b),
                   sb_swz(sb, sb_ref(sb, a), "g"), sb_f(sb, 1.0)));
     return;
-  case EFBCopyFormat::RGB5A3:
+  case EFB_COPY_FORMAT_RGB5A3:
     // TODO: The MSB controls whether we have RGB5 or RGB4A3, this selection
     // will need to be implemented once we move away from floats.
     a = rslc_b_local(sb->b, "color", sb->f[3], copy_masked(sb, raw, "rgb", 0xF8u, 248.0), false);
     b = rslc_b_local(sb->b, "alpha", sb->f[1], copy_masked(sb, raw, "a", 0xE0u, 224.0), false);
     sb_set(sb, sb_ref(sb, ocol0), sb_con(sb, sb->f[4], 2, sb_ref(sb, a), sb_ref(sb, b)));
     return;
-  case EFBCopyFormat::XFB:
+  case EFB_COPY_FORMAT_XFB:
     sb_set(sb, sb_ref(sb, ocol0),
            sb_con(sb, sb->f[4], 2,
                   sb_bin(sb, RSLC_B_DIV, sb_con(sb, sb->f[3], 1, copy_raw(sb, raw, "rgb")),
                          sb_f(sb, 255.0)),
                   sb_f(sb, 1.0)));
     return;
-  case EFBCopyFormat::RGBA8:
+  case EFB_COPY_FORMAT_RGBA8:
   default:
     sb_set(sb, sb_ref(sb, ocol0),
            sb_bin(sb, RSLC_B_DIV, sb_con(sb, sb->f[4], 1, copy_raw(sb, raw, "rgba")),

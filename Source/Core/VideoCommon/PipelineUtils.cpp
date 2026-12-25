@@ -31,10 +31,10 @@ GXPipelineUid ApplyDriverBugs(const GXPipelineUid& in)
   pixel_shader_uid_data* ps = out.ps_uid.GetUidData();
   BlendingState& blend = out.blending_state;
 
-  if (ps->ztest == EmulatedZ::ForcedEarly && !out.depth_state.update_enable)
+  if (ps->ztest == EMULATED_Z_FORCED_EARLY && !out.depth_state.update_enable)
   {
     // No need to force early depth test if you're not writing z
-    ps->ztest = EmulatedZ::Early;
+    ps->ztest = EMULATED_Z_EARLY;
   }
 
   // If framebuffer fetch is available, we can emulate logic ops in the fragment shader
@@ -76,9 +76,9 @@ GXPipelineUid ApplyDriverBugs(const GXPipelineUid& in)
     bool fbfetch_blend = false;
     if ((driver_has_bug(DRIVER_BUG_BROKEN_DISCARD_WITH_EARLY_Z) ||
          !g_backend_info.bSupportsEarlyZ) &&
-        ps->ztest == EmulatedZ::ForcedEarly)
+        ps->ztest == EMULATED_Z_FORCED_EARLY)
     {
-      ps->ztest = EmulatedZ::EarlyWithFBFetch;
+      ps->ztest = EMULATED_Z_EARLY_WITH_FB_FETCH;
       fbfetch_blend |= static_cast<bool>(out.blending_state.blend_enable);
       ps->no_dual_src = true;
     }
@@ -114,7 +114,7 @@ GXPipelineUid ApplyDriverBugs(const GXPipelineUid& in)
     blend.use_dual_src = false;
   }
 
-  if (ps->ztest == EmulatedZ::ForcedEarly && !g_backend_info.bSupportsEarlyZ)
+  if (ps->ztest == EMULATED_Z_FORCED_EARLY && !g_backend_info.bSupportsEarlyZ)
   {
     // These things should be false
     ASSERT(!ps->zfreeze);
@@ -125,12 +125,12 @@ GXPipelineUid ApplyDriverBugs(const GXPipelineUid& in)
     // Tests seem to have proven that writing depth even when the alpha test fails is more
     // important that a reliable alpha test, so we just force the alpha test to always succeed.
     // At least this seems to be less buggy.
-    ps->ztest = EmulatedZ::EarlyWithZComplocHack;
+    ps->ztest = EMULATED_Z_EARLY_WITH_Z_COMPLOC_HACK;
   }
 
   if (video_config_vs_line_point_expand(&g_ActiveConfig) &&
-      (out.rasterization_state.primitive == PrimitiveType::Points ||
-       out.rasterization_state.primitive == PrimitiveType::Lines))
+      (out.rasterization_state.primitive == PRIMITIVE_TYPE_POINTS ||
+       out.rasterization_state.primitive == PRIMITIVE_TYPE_LINES))
   {
     // All primitives are expanded to triangles in the vertex shader
     vertex_shader_uid_data* vs = out.vs_uid.GetUidData();
@@ -145,12 +145,12 @@ GXPipelineUid ApplyDriverBugs(const GXPipelineUid& in)
       }
     }
     out.vertex_format = nullptr;
-    if (out.rasterization_state.primitive == PrimitiveType::Points)
-      vs->vs_expand = VSExpand::Point;
+    if (out.rasterization_state.primitive == PRIMITIVE_TYPE_POINTS)
+      vs->vs_expand = VS_EXPAND_POINT;
     else
-      vs->vs_expand = VSExpand::Line;
-    PrimitiveType prim = g_backend_info.bSupportsPrimitiveRestart ? PrimitiveType::TriangleStrip :
-                                                                    PrimitiveType::Triangles;
+      vs->vs_expand = VS_EXPAND_LINE;
+    PrimitiveType prim = g_backend_info.bSupportsPrimitiveRestart ? PRIMITIVE_TYPE_TRIANGLE_STRIP :
+                                                                    PRIMITIVE_TYPE_TRIANGLES;
     out.rasterization_state.primitive = prim;
     out.gs_uid.GetUidData()->primitive_type = static_cast<u32>(prim);
   }

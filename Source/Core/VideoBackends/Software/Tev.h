@@ -206,9 +206,9 @@ class Tev
   void SetRasColor(RasColorChan colorChan, u32 swaptable);
 
   void DrawColorRegular(u32 cc, const InputRegType inputs[4]);
-  void DrawColorCompare(const TevStageCombiner::ColorCombiner& cc, const InputRegType inputs[4]);
+  void DrawColorCompare(const ColorCombiner& cc, const InputRegType inputs[4]);
   void DrawAlphaRegular(u32 ac, const InputRegType inputs[4]);
-  void DrawAlphaCompare(const TevStageCombiner::AlphaCombiner& ac, const InputRegType inputs[4]);
+  void DrawAlphaCompare(const AlphaCombiner& ac, const InputRegType inputs[4]);
 
   void Indirect(unsigned int stageNum, s32 s, s32 t);
 

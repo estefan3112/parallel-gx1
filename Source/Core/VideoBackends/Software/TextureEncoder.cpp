@@ -274,7 +274,7 @@ static void EncodeRGBA6(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
 
   switch (format)
   {
-  case EFBCopyFormat::R4:
+  case EFB_COPY_FORMAT_R4:
     SetBlockDimensions(3, 3, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     sBlkSize /= 2;
@@ -310,8 +310,8 @@ static void EncodeRGBA6(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     }
     break;
 
-  case EFBCopyFormat::R8_0x1:
-  case EFBCopyFormat::R8:
+  case EFB_COPY_FORMAT_R8_0X1:
+  case EFB_COPY_FORMAT_R8:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     if (yuv)
@@ -336,7 +336,7 @@ static void EncodeRGBA6(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     }
     break;
 
-  case EFBCopyFormat::RA4:
+  case EFB_COPY_FORMAT_RA4:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     if (yuv)
@@ -361,7 +361,7 @@ static void EncodeRGBA6(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     }
     break;
 
-  case EFBCopyFormat::RA8:
+  case EFB_COPY_FORMAT_RA8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     if (yuv)
@@ -388,7 +388,7 @@ static void EncodeRGBA6(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     }
     break;
 
-  case EFBCopyFormat::RGB565:
+  case EFB_COPY_FORMAT_RGB565:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -404,7 +404,7 @@ static void EncodeRGBA6(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::RGB5A3:
+  case EFB_COPY_FORMAT_RGB5A3:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -427,7 +427,7 @@ static void EncodeRGBA6(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::RGBA8:
+  case EFB_COPY_FORMAT_RGBA8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -439,7 +439,7 @@ static void EncodeRGBA6(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     ENCODE_LOOP_SPANS2
     break;
 
-  case EFBCopyFormat::A8:
+  case EFB_COPY_FORMAT_A8:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -451,7 +451,7 @@ static void EncodeRGBA6(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::G8:
+  case EFB_COPY_FORMAT_G8:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -463,7 +463,7 @@ static void EncodeRGBA6(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::B8:
+  case EFB_COPY_FORMAT_B8:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -475,7 +475,7 @@ static void EncodeRGBA6(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::RG8:
+  case EFB_COPY_FORMAT_RG8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -488,7 +488,7 @@ static void EncodeRGBA6(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::GB8:
+  case EFB_COPY_FORMAT_GB8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -517,7 +517,7 @@ static void EncodeRGBA6halfscale(u8* dst, const u8* src, EFBCopyFormat format, b
 
   switch (format)
   {
-  case EFBCopyFormat::R4:
+  case EFB_COPY_FORMAT_R4:
     SetBlockDimensions(3, 3, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     sBlkSize /= 2;
@@ -553,8 +553,8 @@ static void EncodeRGBA6halfscale(u8* dst, const u8* src, EFBCopyFormat format, b
     }
     break;
 
-  case EFBCopyFormat::R8_0x1:
-  case EFBCopyFormat::R8:
+  case EFB_COPY_FORMAT_R8_0X1:
+  case EFB_COPY_FORMAT_R8:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     if (yuv)
@@ -579,7 +579,7 @@ static void EncodeRGBA6halfscale(u8* dst, const u8* src, EFBCopyFormat format, b
     }
     break;
 
-  case EFBCopyFormat::RA4:
+  case EFB_COPY_FORMAT_RA4:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     if (yuv)
@@ -604,7 +604,7 @@ static void EncodeRGBA6halfscale(u8* dst, const u8* src, EFBCopyFormat format, b
     }
     break;
 
-  case EFBCopyFormat::RA8:
+  case EFB_COPY_FORMAT_RA8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     if (yuv)
@@ -631,7 +631,7 @@ static void EncodeRGBA6halfscale(u8* dst, const u8* src, EFBCopyFormat format, b
     }
     break;
 
-  case EFBCopyFormat::RGB565:
+  case EFB_COPY_FORMAT_RGB565:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -646,7 +646,7 @@ static void EncodeRGBA6halfscale(u8* dst, const u8* src, EFBCopyFormat format, b
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::RGB5A3:
+  case EFB_COPY_FORMAT_RGB5A3:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -666,7 +666,7 @@ static void EncodeRGBA6halfscale(u8* dst, const u8* src, EFBCopyFormat format, b
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::RGBA8:
+  case EFB_COPY_FORMAT_RGBA8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -678,7 +678,7 @@ static void EncodeRGBA6halfscale(u8* dst, const u8* src, EFBCopyFormat format, b
     ENCODE_LOOP_SPANS2
     break;
 
-  case EFBCopyFormat::A8:
+  case EFB_COPY_FORMAT_A8:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -690,7 +690,7 @@ static void EncodeRGBA6halfscale(u8* dst, const u8* src, EFBCopyFormat format, b
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::G8:
+  case EFB_COPY_FORMAT_G8:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -702,7 +702,7 @@ static void EncodeRGBA6halfscale(u8* dst, const u8* src, EFBCopyFormat format, b
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::B8:
+  case EFB_COPY_FORMAT_B8:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -714,7 +714,7 @@ static void EncodeRGBA6halfscale(u8* dst, const u8* src, EFBCopyFormat format, b
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::RG8:
+  case EFB_COPY_FORMAT_RG8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -727,7 +727,7 @@ static void EncodeRGBA6halfscale(u8* dst, const u8* src, EFBCopyFormat format, b
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::GB8:
+  case EFB_COPY_FORMAT_GB8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -755,7 +755,7 @@ static void EncodeRGB8(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
 
   switch (format)
   {
-  case EFBCopyFormat::R4:
+  case EFB_COPY_FORMAT_R4:
     SetBlockDimensions(3, 3, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     sBlkSize /= 2;
@@ -788,8 +788,8 @@ static void EncodeRGB8(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     }
     break;
 
-  case EFBCopyFormat::R8_0x1:
-  case EFBCopyFormat::R8:
+  case EFB_COPY_FORMAT_R8_0X1:
+  case EFB_COPY_FORMAT_R8:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     if (yuv)
@@ -812,7 +812,7 @@ static void EncodeRGB8(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     }
     break;
 
-  case EFBCopyFormat::RA4:
+  case EFB_COPY_FORMAT_RA4:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     if (yuv)
@@ -835,7 +835,7 @@ static void EncodeRGB8(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     }
     break;
 
-  case EFBCopyFormat::RA8:
+  case EFB_COPY_FORMAT_RA8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     if (yuv)
@@ -861,7 +861,7 @@ static void EncodeRGB8(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     }
     break;
 
-  case EFBCopyFormat::RGB565:
+  case EFB_COPY_FORMAT_RGB565:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -874,7 +874,7 @@ static void EncodeRGB8(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::RGB5A3:
+  case EFB_COPY_FORMAT_RGB5A3:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -888,7 +888,7 @@ static void EncodeRGB8(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::RGBA8:
+  case EFB_COPY_FORMAT_RGBA8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -903,7 +903,7 @@ static void EncodeRGB8(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     ENCODE_LOOP_SPANS2
     break;
 
-  case EFBCopyFormat::A8:
+  case EFB_COPY_FORMAT_A8:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -913,7 +913,7 @@ static void EncodeRGB8(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::G8:
+  case EFB_COPY_FORMAT_G8:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -924,7 +924,7 @@ static void EncodeRGB8(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::B8:
+  case EFB_COPY_FORMAT_B8:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -935,7 +935,7 @@ static void EncodeRGB8(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::RG8:
+  case EFB_COPY_FORMAT_RG8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -948,7 +948,7 @@ static void EncodeRGB8(u8* dst, const u8* src, EFBCopyFormat format, bool yuv)
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::GB8:
+  case EFB_COPY_FORMAT_GB8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -976,7 +976,7 @@ static void EncodeRGB8halfscale(u8* dst, const u8* src, EFBCopyFormat format, bo
 
   switch (format)
   {
-  case EFBCopyFormat::R4:
+  case EFB_COPY_FORMAT_R4:
     SetBlockDimensions(3, 3, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     sBlkSize /= 2;
@@ -1013,8 +1013,8 @@ static void EncodeRGB8halfscale(u8* dst, const u8* src, EFBCopyFormat format, bo
     }
     break;
 
-  case EFBCopyFormat::R8_0x1:
-  case EFBCopyFormat::R8:
+  case EFB_COPY_FORMAT_R8_0X1:
+  case EFB_COPY_FORMAT_R8:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     if (yuv)
@@ -1039,7 +1039,7 @@ static void EncodeRGB8halfscale(u8* dst, const u8* src, EFBCopyFormat format, bo
     }
     break;
 
-  case EFBCopyFormat::RA4:
+  case EFB_COPY_FORMAT_RA4:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     if (yuv)
@@ -1064,7 +1064,7 @@ static void EncodeRGB8halfscale(u8* dst, const u8* src, EFBCopyFormat format, bo
     }
     break;
 
-  case EFBCopyFormat::RA8:
+  case EFB_COPY_FORMAT_RA8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     if (yuv)
@@ -1091,7 +1091,7 @@ static void EncodeRGB8halfscale(u8* dst, const u8* src, EFBCopyFormat format, bo
     }
     break;
 
-  case EFBCopyFormat::RGB565:
+  case EFB_COPY_FORMAT_RGB565:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -1105,7 +1105,7 @@ static void EncodeRGB8halfscale(u8* dst, const u8* src, EFBCopyFormat format, bo
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::RGB5A3:
+  case EFB_COPY_FORMAT_RGB5A3:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -1119,7 +1119,7 @@ static void EncodeRGB8halfscale(u8* dst, const u8* src, EFBCopyFormat format, bo
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::RGBA8:
+  case EFB_COPY_FORMAT_RGBA8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -1135,7 +1135,7 @@ static void EncodeRGB8halfscale(u8* dst, const u8* src, EFBCopyFormat format, bo
     ENCODE_LOOP_SPANS2
     break;
 
-  case EFBCopyFormat::A8:
+  case EFB_COPY_FORMAT_A8:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -1145,7 +1145,7 @@ static void EncodeRGB8halfscale(u8* dst, const u8* src, EFBCopyFormat format, bo
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::G8:
+  case EFB_COPY_FORMAT_G8:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -1157,7 +1157,7 @@ static void EncodeRGB8halfscale(u8* dst, const u8* src, EFBCopyFormat format, bo
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::B8:
+  case EFB_COPY_FORMAT_B8:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -1169,7 +1169,7 @@ static void EncodeRGB8halfscale(u8* dst, const u8* src, EFBCopyFormat format, bo
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::RG8:
+  case EFB_COPY_FORMAT_RG8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -1182,7 +1182,7 @@ static void EncodeRGB8halfscale(u8* dst, const u8* src, EFBCopyFormat format, bo
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::GB8:
+  case EFB_COPY_FORMAT_GB8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -1210,8 +1210,8 @@ static void EncodeZ24(u8* dst, const u8* src, EFBCopyFormat format)
 
   switch (format)
   {
-  case EFBCopyFormat::R8_0x1:
-  case EFBCopyFormat::R8:
+  case EFB_COPY_FORMAT_R8_0X1:
+  case EFB_COPY_FORMAT_R8:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -1224,7 +1224,7 @@ static void EncodeZ24(u8* dst, const u8* src, EFBCopyFormat format)
 
     // FIXME: handle RA8?
 
-  case EFBCopyFormat::RGBA8:
+  case EFB_COPY_FORMAT_RGBA8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -1239,7 +1239,7 @@ static void EncodeZ24(u8* dst, const u8* src, EFBCopyFormat format)
     ENCODE_LOOP_SPANS2
     break;
 
-  case EFBCopyFormat::R4:
+  case EFB_COPY_FORMAT_R4:
     SetBlockDimensions(3, 3, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     sBlkSize /= 2;
@@ -1256,7 +1256,7 @@ static void EncodeZ24(u8* dst, const u8* src, EFBCopyFormat format)
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::G8:
+  case EFB_COPY_FORMAT_G8:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -1267,7 +1267,7 @@ static void EncodeZ24(u8* dst, const u8* src, EFBCopyFormat format)
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::B8:
+  case EFB_COPY_FORMAT_B8:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -1278,7 +1278,7 @@ static void EncodeZ24(u8* dst, const u8* src, EFBCopyFormat format)
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::RG8:
+  case EFB_COPY_FORMAT_RG8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -1291,7 +1291,7 @@ static void EncodeZ24(u8* dst, const u8* src, EFBCopyFormat format)
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::GB8:
+  case EFB_COPY_FORMAT_GB8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -1319,8 +1319,8 @@ static void EncodeZ24halfscale(u8* dst, const u8* src, EFBCopyFormat format)
 
   switch (format)
   {
-  case EFBCopyFormat::R8_0x1:
-  case EFBCopyFormat::R8:
+  case EFB_COPY_FORMAT_R8_0X1:
+  case EFB_COPY_FORMAT_R8:
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -1334,7 +1334,7 @@ static void EncodeZ24halfscale(u8* dst, const u8* src, EFBCopyFormat format)
 
     // FIXME: handle RA8?
 
-  case EFBCopyFormat::RGBA8:
+  case EFB_COPY_FORMAT_RGBA8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -1347,7 +1347,7 @@ static void EncodeZ24halfscale(u8* dst, const u8* src, EFBCopyFormat format)
     ENCODE_LOOP_SPANS2
     break;
 
-  case EFBCopyFormat::R4:  // Z4
+  case EFB_COPY_FORMAT_R4:  // Z4
     SetBlockDimensions(3, 3, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     sBlkSize /= 2;
@@ -1366,7 +1366,7 @@ static void EncodeZ24halfscale(u8* dst, const u8* src, EFBCopyFormat format)
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::G8:  // Z8M
+  case EFB_COPY_FORMAT_G8:  // Z8M
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -1378,7 +1378,7 @@ static void EncodeZ24halfscale(u8* dst, const u8* src, EFBCopyFormat format)
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::B8:  // Z8L
+  case EFB_COPY_FORMAT_B8:  // Z8L
     SetBlockDimensions(3, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -1390,7 +1390,7 @@ static void EncodeZ24halfscale(u8* dst, const u8* src, EFBCopyFormat format)
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::RG8:  // RG8
+  case EFB_COPY_FORMAT_RG8:  // RG8
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -1403,7 +1403,7 @@ static void EncodeZ24halfscale(u8* dst, const u8* src, EFBCopyFormat format)
     ENCODE_LOOP_SPANS
     break;
 
-  case EFBCopyFormat::GB8:
+  case EFB_COPY_FORMAT_GB8:
     SetBlockDimensions(2, 2, &sBlkCount, &tBlkCount, &sBlkSize, &tBlkSize);
     SetSpans(sBlkSize, tBlkSize, &tSpan, &sBlkSpan, &tBlkSpan, &writeStride);
     ENCODE_LOOP_BLOCKS
@@ -1435,16 +1435,16 @@ void EncodeEfbCopy(u8* dst, const EFBCopyParams& params, u32 native_width, u32 b
   {
     switch (params.efb_format)
     {
-    case PixelFormat::RGBA6_Z24:
+    case PIXEL_FORMAT_RGBA6_Z24:
       EncodeRGBA6halfscale(dst, src, params.copy_format, params.yuv);
       break;
-    case PixelFormat::RGB8_Z24:
+    case PIXEL_FORMAT_RGB8_Z24:
       EncodeRGB8halfscale(dst, src, params.copy_format, params.yuv);
       break;
-    case PixelFormat::RGB565_Z16:
+    case PIXEL_FORMAT_RGB565_Z16:
       EncodeRGB8halfscale(dst, src, params.copy_format, params.yuv);
       break;
-    case PixelFormat::Z24:
+    case PIXEL_FORMAT_Z24:
       EncodeZ24halfscale(dst, src, params.copy_format);
       break;
     default:
@@ -1455,16 +1455,16 @@ void EncodeEfbCopy(u8* dst, const EFBCopyParams& params, u32 native_width, u32 b
   {
     switch (params.efb_format)
     {
-    case PixelFormat::RGBA6_Z24:
+    case PIXEL_FORMAT_RGBA6_Z24:
       EncodeRGBA6(dst, src, params.copy_format, params.yuv);
       break;
-    case PixelFormat::RGB8_Z24:
+    case PIXEL_FORMAT_RGB8_Z24:
       EncodeRGB8(dst, src, params.copy_format, params.yuv);
       break;
-    case PixelFormat::RGB565_Z16:
+    case PIXEL_FORMAT_RGB565_Z16:
       EncodeRGB8(dst, src, params.copy_format, params.yuv);
       break;
-    case PixelFormat::Z24:
+    case PIXEL_FORMAT_Z24:
       EncodeZ24(dst, src, params.copy_format);
       break;
     default:
@@ -1485,7 +1485,7 @@ void Encode(AbstractStagingTexture* dst, const EFBCopyParams& params, u32 native
   ASSERT(memory_stride <= (dst->GetConfig().width * dst->GetTexelSize()));
   static_cast<SW::SWStagingTexture*>(dst)->SetMapStride(memory_stride);
 
-  if (params.copy_format == EFBCopyFormat::XFB)
+  if (params.copy_format == EFB_COPY_FORMAT_XFB)
   {
     EfbInterface::EncodeXFB(reinterpret_cast<u8*>(dst->GetMappedPointer()), native_width, src_rect,
                             y_scale, gamma);

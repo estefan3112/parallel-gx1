@@ -22,28 +22,28 @@ u16 GetEncodedSampleCount(EFBCopyFormat format)
 {
   switch (format)
   {
-  case EFBCopyFormat::R4:
+  case EFB_COPY_FORMAT_R4:
     return 8;
-  case EFBCopyFormat::RA4:
+  case EFB_COPY_FORMAT_RA4:
     return 4;
-  case EFBCopyFormat::RA8:
+  case EFB_COPY_FORMAT_RA8:
     return 2;
-  case EFBCopyFormat::RGB565:
+  case EFB_COPY_FORMAT_RGB565:
     return 2;
-  case EFBCopyFormat::RGB5A3:
+  case EFB_COPY_FORMAT_RGB5A3:
     return 2;
-  case EFBCopyFormat::RGBA8:
+  case EFB_COPY_FORMAT_RGBA8:
     return 1;
-  case EFBCopyFormat::A8:
-  case EFBCopyFormat::R8_0x1:
-  case EFBCopyFormat::R8:
-  case EFBCopyFormat::G8:
-  case EFBCopyFormat::B8:
+  case EFB_COPY_FORMAT_A8:
+  case EFB_COPY_FORMAT_R8_0X1:
+  case EFB_COPY_FORMAT_R8:
+  case EFB_COPY_FORMAT_G8:
+  case EFB_COPY_FORMAT_B8:
     return 4;
-  case EFBCopyFormat::RG8:
-  case EFBCopyFormat::GB8:
+  case EFB_COPY_FORMAT_RG8:
+  case EFB_COPY_FORMAT_GB8:
     return 2;
-  case EFBCopyFormat::XFB:
+  case EFB_COPY_FORMAT_XFB:
     return 2;
   default:
     PanicAlert("Invalid EFB Copy Format %u! (GetEncodedSampleCount)",
@@ -253,8 +253,8 @@ void ec_sample_functions(struct ec_build* e)
   efb_format = rslc_b_local(sb->b, "efb_format", sb->u[1],
                             sb_bin(sb, RSLC_B_BAND, ec_r(sb, e->ps[EC_COPY_FLAGS]), sb_u(sb, 7)),
                             false);
-#define EC_FMT(fmt, fn)                                                                           \
-  sb_bin(sb, RSLC_B_EQ, ec_r(sb, efb_format), sb_u(sb, static_cast<u32>(PixelFormat::fmt))),     \
+#define EC_FMT(fmt, fn)                                                                            \
+  sb_bin(sb, RSLC_B_EQ, ec_r(sb, efb_format), sb_u(sb, PIXEL_FORMAT_##fmt)),                       \
       ec_set_stmt(sb, ec_r(sb, tex_sample), ec_call1(sb, e->fn, ec_r(sb, tex_sample)))
   {
     uint32_t c565 = rslc_b_if(sb->b, EC_FMT(RGB565_Z16, to_rgb565), 0);
@@ -750,44 +750,44 @@ bool BuildEncodingShader(struct shader_build* sb, const void* arg)
 
   switch (format)
   {
-  case EFBCopyFormat::R4:
+  case EFB_COPY_FORMAT_R4:
     ec_c4(e, "r");
     break;
-  case EFBCopyFormat::RA4:
+  case EFB_COPY_FORMAT_RA4:
     ec_cc4(e, "ar");
     break;
-  case EFBCopyFormat::RA8:
+  case EFB_COPY_FORMAT_RA8:
     ec_cc8(e, "ar");
     break;
-  case EFBCopyFormat::RGB565:
+  case EFB_COPY_FORMAT_RGB565:
     ec_rgb565(e);
     break;
-  case EFBCopyFormat::RGB5A3:
+  case EFB_COPY_FORMAT_RGB5A3:
     ec_rgb5a3(e);
     break;
-  case EFBCopyFormat::RGBA8:
+  case EFB_COPY_FORMAT_RGBA8:
     ec_rgba8(e, first);
     break;
-  case EFBCopyFormat::A8:
+  case EFB_COPY_FORMAT_A8:
     ec_c8(e, "a");
     break;
-  case EFBCopyFormat::R8_0x1:
-  case EFBCopyFormat::R8:
+  case EFB_COPY_FORMAT_R8_0X1:
+  case EFB_COPY_FORMAT_R8:
     ec_c8(e, "r");
     break;
-  case EFBCopyFormat::G8:
+  case EFB_COPY_FORMAT_G8:
     ec_c8(e, "g");
     break;
-  case EFBCopyFormat::B8:
+  case EFB_COPY_FORMAT_B8:
     ec_c8(e, "b");
     break;
-  case EFBCopyFormat::RG8:
+  case EFB_COPY_FORMAT_RG8:
     ec_cc8(e, "gr");
     break;
-  case EFBCopyFormat::GB8:
+  case EFB_COPY_FORMAT_GB8:
     ec_cc8(e, "bg");
     break;
-  case EFBCopyFormat::XFB:
+  case EFB_COPY_FORMAT_XFB:
     ec_xfb(e);
     break;
   default:
@@ -960,7 +960,7 @@ struct DecodingShaderEntry
 };
 
 static const DecodingShaderEntry s_decoding_shader_info[] = {
-    {TextureFormat::I4,
+    {TEXTURE_FORMAT_I4,
      {TEXEL_BUFFER_FORMAT_R8_UINT, 0, 8, 8, false,
       R"(
       DEFINE_MAIN(8, 8)
@@ -993,7 +993,7 @@ static const DecodingShaderEntry s_decoding_shader_info[] = {
       }
 
       )"}},
-    {TextureFormat::IA4,
+    {TEXTURE_FORMAT_IA4,
      {TEXEL_BUFFER_FORMAT_R8_UINT, 0, 8, 8, false,
       R"(
       DEFINE_MAIN(8, 8)
@@ -1011,7 +1011,7 @@ static const DecodingShaderEntry s_decoding_shader_info[] = {
         imageStore(output_image, int3(int2(coords), 0), norm_color);
       }
       )"}},
-    {TextureFormat::I8,
+    {TEXTURE_FORMAT_I8,
      {TEXEL_BUFFER_FORMAT_R8_UINT, 0, 8, 8, false,
       R"(
       DEFINE_MAIN(8, 8)
@@ -1027,7 +1027,7 @@ static const DecodingShaderEntry s_decoding_shader_info[] = {
         imageStore(output_image, int3(int2(coords), 0), norm_color);
       }
       )"}},
-    {TextureFormat::IA8,
+    {TEXTURE_FORMAT_IA8,
      {TEXEL_BUFFER_FORMAT_R16_UINT, 0, 8, 8, false,
       R"(
       DEFINE_MAIN(8, 8)
@@ -1044,7 +1044,7 @@ static const DecodingShaderEntry s_decoding_shader_info[] = {
         imageStore(output_image, int3(int2(coords), 0), norm_color);
       }
       )"}},
-    {TextureFormat::RGB565,
+    {TEXTURE_FORMAT_RGB565,
      {TEXEL_BUFFER_FORMAT_R16_UINT, 0, 8, 8, false,
       R"(
       DEFINE_MAIN(8, 8)
@@ -1066,7 +1066,7 @@ static const DecodingShaderEntry s_decoding_shader_info[] = {
       }
 
       )"}},
-    {TextureFormat::RGB5A3,
+    {TEXTURE_FORMAT_RGB5A3,
      {TEXEL_BUFFER_FORMAT_R16_UINT, 0, 8, 8, false,
       R"(
       DEFINE_MAIN(8, 8)
@@ -1098,7 +1098,7 @@ static const DecodingShaderEntry s_decoding_shader_info[] = {
       }
 
       )"}},
-    {TextureFormat::RGBA8,
+    {TEXTURE_FORMAT_RGBA8,
      {TEXEL_BUFFER_FORMAT_R16_UINT, 0, 8, 8, false,
       R"(
       DEFINE_MAIN(8, 8)
@@ -1132,7 +1132,7 @@ static const DecodingShaderEntry s_decoding_shader_info[] = {
         imageStore(output_image, int3(int2(coords), 0), norm_color);
       }
       )"}},
-    {TextureFormat::CMPR,
+    {TEXTURE_FORMAT_CMPR,
      {TEXEL_BUFFER_FORMAT_R32G32_UINT, 0, 64, 1, true,
       R"(
       // In the compute version of this decoder, we flatten the blocks to a one-dimension array.
@@ -1247,8 +1247,8 @@ static const DecodingShaderEntry s_decoding_shader_info[] = {
         imageStore(output_image, int3(int2(uint2(global_x, global_y)), 0), norm_color);
       }
       )"}},
-    {TextureFormat::C4,
-     {TEXEL_BUFFER_FORMAT_R8_UINT, static_cast<u32>(TexDecoder_GetPaletteSize(TextureFormat::C4)),
+    {TEXTURE_FORMAT_C4,
+     {TEXEL_BUFFER_FORMAT_R8_UINT, static_cast<u32>(TexDecoder_GetPaletteSize(TEXTURE_FORMAT_C4)),
       8, 8, false,
       R"(
       DEFINE_MAIN(8, 8)
@@ -1274,8 +1274,8 @@ static const DecodingShaderEntry s_decoding_shader_info[] = {
       }
 
       )"}},
-    {TextureFormat::C8,
-     {TEXEL_BUFFER_FORMAT_R8_UINT, static_cast<u32>(TexDecoder_GetPaletteSize(TextureFormat::C8)),
+    {TEXTURE_FORMAT_C8,
+     {TEXEL_BUFFER_FORMAT_R8_UINT, static_cast<u32>(TexDecoder_GetPaletteSize(TEXTURE_FORMAT_C8)),
       8, 8, false,
       R"(
       DEFINE_MAIN(8, 8)
@@ -1289,9 +1289,9 @@ static const DecodingShaderEntry s_decoding_shader_info[] = {
         imageStore(output_image, int3(int2(coords), 0), norm_color);
       }
       )"}},
-    {TextureFormat::C14X2,
+    {TEXTURE_FORMAT_C14X2,
      {TEXEL_BUFFER_FORMAT_R16_UINT,
-      static_cast<u32>(TexDecoder_GetPaletteSize(TextureFormat::C14X2)), 8, 8, false,
+      static_cast<u32>(TexDecoder_GetPaletteSize(TEXTURE_FORMAT_C14X2)), 8, 8, false,
       R"(
       DEFINE_MAIN(8, 8)
       {
@@ -1309,7 +1309,7 @@ static const DecodingShaderEntry s_decoding_shader_info[] = {
     // http://www.equasys.de/colorconversion.html#YCbCr-RGBColorFormatConversion
     // TODO: Use more precise numbers for this conversion (although on real hardware, the XFB isn't
     // in a real texture format, so does this conversion actually ever happen?)
-    {TextureFormat::XFB,
+    {TEXTURE_FORMAT_XFB,
      {TEXEL_BUFFER_FORMAT_RGBA8_UINT, 0, 8, 8, false,
       R"(
       DEFINE_MAIN(8, 8)
@@ -1370,13 +1370,13 @@ ShaderCode GenerateDecodingShader(TextureFormat format, const TLUTFormat* palett
   {
     switch (*palette_format)
     {
-    case TLUTFormat::IA8:
+    case TLUT_FORMAT_IA8:
       ss.Puts("#define PALETTE_FORMAT_IA8 1\n");
       break;
-    case TLUTFormat::RGB565:
+    case TLUT_FORMAT_RGB565:
       ss.Puts("#define PALETTE_FORMAT_RGB565 1\n");
       break;
-    case TLUTFormat::RGB5A3:
+    case TLUT_FORMAT_RGB5A3:
       ss.Puts("#define PALETTE_FORMAT_RGB5A3 1\n");
       break;
     }
@@ -1435,7 +1435,7 @@ int Convert6To8(int v)
 
   switch (palette_format)
   {
-  case TLUTFormat::IA8:
+  case TLUT_FORMAT_IA8:
     ss.Puts(R"(
 float4 DecodePixel(int val)
 {
@@ -1445,7 +1445,7 @@ float4 DecodePixel(int val)
 })");
     break;
 
-  case TLUTFormat::RGB565:
+  case TLUT_FORMAT_RGB565:
     ss.Puts(R"(
 float4 DecodePixel(int val)
 {
@@ -1458,7 +1458,7 @@ float4 DecodePixel(int val)
 })");
     break;
 
-  case TLUTFormat::RGB5A3:
+  case TLUT_FORMAT_RGB5A3:
     ss.Puts(R"(
 float4 DecodePixel(int val)
 {

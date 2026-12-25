@@ -556,7 +556,7 @@ ATTR_TARGET DOLPHIN_FORCE_INLINE static bool CullTriangle(const CPUCull::Transfo
                                                           const CPUCull::TransformedVertex& b,
                                                           const CPUCull::TransformedVertex& c)
 {
-  if (Mode == CullMode::All)
+  if (Mode == CULL_MODE_ALL)
     return true;
 
   Vector va = reinterpret_cast<const Vector&>(a);
@@ -598,16 +598,16 @@ ATTR_TARGET DOLPHIN_FORCE_INLINE static bool CullTriangle(const CPUCull::Transfo
   bool cull = false;
   switch (Mode)
   {
-  case CullMode::None:
+  case CULL_MODE_NONE:
     cull = normal_z_dir == 0;
     break;
-  case CullMode::Front:
+  case CULL_MODE_FRONT:
     cull = normal_z_dir <= 0;
     break;
-  case CullMode::Back:
+  case CULL_MODE_BACK:
     cull = normal_z_dir >= 0;
     break;
-  case CullMode::All:
+  case CULL_MODE_ALL:
     cull = true;
     break;
   }

@@ -19,6 +19,7 @@
 #include "Common/FileUtil.h"
 #include "Common/IniData.h"
 #include "Common/MemoryUtil.h"
+#include "Common/MsgHandler.h"
 #include "Common/NandPaths.h"
 #include "Common/StringUtil.h"
 #include "Common/Thread.h"

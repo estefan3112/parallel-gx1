@@ -44,15 +44,14 @@ static bool IsLibretroVRScreenViewport()
 
 static bool UseLibretroVRCamera()
 {
-  return IsLibretroVRScreenViewport() && xfmem.projection.type == ProjectionType::Perspective;
+  return IsLibretroVRScreenViewport() && xfmem.projection.type == PROJECTION_TYPE_PERSPECTIVE;
 }
 
 // Textured 2D such as menus and HUD. Untextured 2D (fades) and 2D drawn from a copy of the frame
 // (bloom, blur) cover the scene, which fills the headset's view, so they stay full size.
 static bool UseLibretroVRScreen()
 {
-  return IsLibretroVRScreenViewport() &&
-         xfmem.projection.type == ProjectionType::Orthographic &&
+  return IsLibretroVRScreenViewport() && xfmem.projection.type == PROJECTION_TYPE_ORTHOGRAPHIC &&
          g_libretro_vr_camera.draw_textured && !g_libretro_vr_camera.draw_samples_copy;
 }
 
@@ -87,7 +86,7 @@ static void vsm_load_projection(vertex_shader_manager_t* vsm, common_mat44_t* ou
 
   switch (xfmem.projection.type)
   {
-  case ProjectionType::Perspective:
+  case PROJECTION_TYPE_PERSPECTIVE:
   {
     proj[0] = rawProjection[0] * g_ActiveConfig.fAspectRatioHackW;
     proj[1] = 0.0f;
@@ -112,7 +111,7 @@ static void vsm_load_projection(vertex_shader_manager_t* vsm, common_mat44_t* ou
   }
   break;
 
-  case ProjectionType::Orthographic:
+  case PROJECTION_TYPE_ORTHOGRAPHIC:
   {
     proj[0] = rawProjection[0];
     proj[1] = 0.0f;
@@ -209,7 +208,7 @@ bool vsm_use_vertex_depth_range(void)
     return false;
 
   // We need a full depth range if a ztexture is used.
-  if (bpmem.ztex2.op != ZTexOp::Disabled && !bpmem.zcontrol.early_ztest)
+  if (bpmem.ztex2.op != ZTEX_OP_DISABLED && !bpmem.zcontrol.early_ztest)
     return true;
 
   // If an inverted depth range is unsupported, we also need to check if the range is inverted.
@@ -240,7 +239,7 @@ static float vsm_sanitize(float f)
   return f;
 }
 
-static void vsm_set_light(VertexShaderConstants::Light* dstlight, const Light* light)
+static void vsm_set_light(VertexShaderConstants::Light* dstlight, const XFLight* light)
 {
   double norm;
 

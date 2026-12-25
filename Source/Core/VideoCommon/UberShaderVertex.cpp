@@ -299,7 +299,7 @@ void uv_projection(const struct uv_build* v, struct rslc_var* tex_mtx_info,
                        sb_bin(sb, RSLC_B_EQ,
                               sb_bitfield_extract(sb, &v->bitfield, false, sb_ref(sb, tex_mtx_info),
                                                   TexMtxInfo_projection_BITS),
-                              sb_u(sb, ShaderEnumValue(TexSize::STQ))),
+                              sb_u(sb, TEX_SIZE_STQ)),
                        then_s, else_s));
 }
 
@@ -323,12 +323,12 @@ void uv_texgen_body(const struct uv_build* v, struct rslc_var* texgen)
       sb_swz(sb, sb_idx(sb, uv_u(v, SU_PACK1), sb_ref(sb, texgen)), "x"), false);
 
   rslc_b_begin_block(sb->b);
-  uv_case(sb, ShaderEnumValue(SourceRow::Geom));
+  uv_case(sb, SOURCE_ROW_GEOM);
   sb_set(sb, sb_swz(sb, sb_ref(sb, coord), "xyz"), sb_swz(sb, sb_ref(sb, v->rawpos), "xyz"));
   uv_break(sb);
   {
-    static const SourceRow rows[3] = {SourceRow::Normal, SourceRow::BinormalT,
-                                      SourceRow::BinormalB};
+    static const SourceRow rows[3] = {SOURCE_ROW_NORMAL, SOURCE_ROW_BINORMAL_T,
+                                      SOURCE_ROW_BINORMAL_B};
     static const u32 bits[3] = {VB_HAS_NORMAL, VB_HAS_TANGENT, VB_HAS_BINORMAL};
     static const char* const names[3] = {"rawnormal", "rawtangent", "rawbinormal"};
     static const int offsets[3] = {SU_OFFSET_RAWNORMAL, SU_OFFSET_RAWTANGENT,
@@ -338,7 +338,7 @@ void uv_texgen_body(const struct uv_build* v, struct rslc_var* texgen)
     for (k = 0; k < 3; k++)
     {
       struct rslc_var* raw;
-      uv_case(sb, ShaderEnumValue(rows[k]));
+      uv_case(sb, rows[k]);
       rslc_b_begin_block(sb->b);
       raw = uv_load(v, names[k], sb->f[3], v->load_float3_float3, uv_u(v, offsets[k]),
                     attributes[k]);
@@ -353,7 +353,7 @@ void uv_texgen_body(const struct uv_build* v, struct rslc_var* texgen)
     static const char* const names[8] = {"rawtex0", "rawtex1", "rawtex2", "rawtex3",
                                          "rawtex4", "rawtex5", "rawtex6", "rawtex7"};
     struct rslc_var* raw;
-    uv_case(sb, ShaderEnumValue(static_cast<SourceRow>(std::to_underlying(SourceRow::Tex0) + i)));
+    uv_case(sb, static_cast<SourceRow>(std::to_underlying(SOURCE_ROW_TEX0) + i));
     rslc_b_begin_block(sb->b);
     raw = uv_load(v, names[i], sb->f[3], v->load_float3_rawtex,
                   uv_rawtex_offset(v, sb_i(sb, static_cast<int32_t>(i / 4)),
@@ -370,11 +370,11 @@ void uv_texgen_body(const struct uv_build* v, struct rslc_var* texgen)
   rslc_b_stmt(sb->b, rslc_b_switch(sb->b, BFE(sourcerow, tex_mtx_info), body));
 
   // Input form of AB11 sets z element to 1.0
-  rslc_b_stmt(sb->b,
-              rslc_b_if(sb->b,
-                        sb_bin(sb, RSLC_B_EQ, BFE(inputform, tex_mtx_info),
-                               sb_u(sb, ShaderEnumValue(TexInputForm::AB11))),
-                        uv_stmt_set(sb, sb_swz(sb, sb_ref(sb, coord), "z"), sb_f(sb, 1.0)), 0));
+  rslc_b_stmt(
+      sb->b,
+      rslc_b_if(sb->b,
+                sb_bin(sb, RSLC_B_EQ, BFE(inputform, tex_mtx_info), sb_u(sb, TEX_INPUT_FORM_AB11)),
+                uv_stmt_set(sb, sb_swz(sb, sb_ref(sb, coord), "z"), sb_f(sb, 1.0)), 0));
 
   // Convert NaNs to 1 - needed to fix eyelids in Shadow the Hedgehog during cutscenes
   // See https://bugs.dolphin-emu.org/issues/11458
@@ -394,7 +394,7 @@ void uv_texgen_body(const struct uv_build* v, struct rslc_var* texgen)
   output_tex = rslc_b_local(sb->b, "output_tex", sb->f[3], 0, false);
 
   rslc_b_begin_block(sb->b);
-  uv_case(sb, ShaderEnumValue(TexGenType::EmbossMap));
+  uv_case(sb, TEX_GEN_TYPE_EMBOSS_MAP);
   rslc_b_begin_block(sb->b);
   {
     struct rslc_var *light, *source, *ldir;
@@ -433,19 +433,19 @@ void uv_texgen_body(const struct uv_build* v, struct rslc_var* texgen)
   rslc_b_stmt(sb->b, rslc_b_end_block(sb->b));
   uv_break(sb);
   {
-    static const TexGenType types[2] = {TexGenType::Color0, TexGenType::Color1};
+    static const TexGenType types[2] = {TEX_GEN_TYPE_COLOR0, TEX_GEN_TYPE_COLOR1};
     int k;
     for (k = 0; k < 2; k++)
     {
       const int c = k ? v->layout->colors_1 : v->layout->colors_0;
-      uv_case(sb, ShaderEnumValue(types[k]));
+      uv_case(sb, types[k]);
       sb_set(sb, sb_swz(sb, sb_ref(sb, output_tex), "xyz"),
              sb_con(sb, sb->f[3], 3, sb_swz(sb, uv_o(v, c), "x"), sb_swz(sb, uv_o(v, c), "y"),
                     sb_f(sb, 1.0)));
       uv_break(sb);
     }
   }
-  uv_case(sb, ShaderEnumValue(TexGenType::Regular));
+  uv_case(sb, TEX_GEN_TYPE_REGULAR);
   rslc_b_stmt(sb->b, rslc_b_default(sb->b));
   rslc_b_begin_block(sb->b);
   {
@@ -484,15 +484,13 @@ void uv_texgen_body(const struct uv_build* v, struct rslc_var* texgen)
     rslc_b_begin_block(sb->b);
     uv_projection(v, tex_mtx_info, output_tex, coord, SU_TEXMATRICES, uv_texgen_index, texgen);
     else_s = rslc_b_end_block(sb->b);
-    rslc_b_stmt(sb->b,
-                rslc_b_if(sb->b,
-                          sb_bin(sb, RSLC_B_NE,
-                                 sb_bin(sb, RSLC_B_BAND, uv_u(v, SU_COMPONENTS),
-                                        sb_bin(sb, RSLC_B_SHL,
-                                               sb_u(sb, std::to_underlying(VB_HAS_TEXMTXIDX0)),
-                                               sb_ref(sb, texgen))),
-                                 sb_u(sb, 0u)),
-                          then_s, else_s));
+    rslc_b_stmt(sb->b, rslc_b_if(sb->b,
+                                 sb_bin(sb, RSLC_B_NE,
+                                        sb_bin(sb, RSLC_B_BAND, uv_u(v, SU_COMPONENTS),
+                                               sb_bin(sb, RSLC_B_SHL, sb_u(sb, VB_HAS_TEXMTXIDX0),
+                                                      sb_ref(sb, texgen))),
+                                        sb_u(sb, 0u)),
+                                 then_s, else_s));
   }
   rslc_b_stmt(sb->b, rslc_b_end_block(sb->b));
   uv_break(sb);
@@ -554,20 +552,19 @@ void uv_texgen_body(const struct uv_build* v, struct rslc_var* texgen)
   // Makes differences in Rogue Squadron 3 (Hoth sky) and The Last Story (shadow culling)
   rslc_b_stmt(
       sb->b,
-      rslc_b_if(sb->b,
-                sb_bin(sb, RSLC_B_AND,
-                       sb_bin(sb, RSLC_B_EQ, sb_ref(sb, texgentype),
-                              sb_u(sb, ShaderEnumValue(TexGenType::Regular))),
-                       sb_bin(sb, RSLC_B_EQ, sb_swz(sb, sb_ref(sb, output_tex), "z"),
-                              sb_f(sb, 0.0))),
-                uv_stmt_set(sb, sb_swz(sb, sb_ref(sb, output_tex), "xy"),
-                            sb_call(sb, "clamp", 3,
-                                    sb_bin(sb, RSLC_B_DIV, sb_swz(sb, sb_ref(sb, output_tex), "xy"),
-                                           sb_f(sb, 2.0)),
-                                    sb_con(sb, sb->f[2], 2, sb_un(sb, RSLC_B_NEG, sb_f(sb, 1.0)),
-                                           sb_un(sb, RSLC_B_NEG, sb_f(sb, 1.0))),
-                                    sb_con(sb, sb->f[2], 2, sb_f(sb, 1.0), sb_f(sb, 1.0)))),
-                0));
+      rslc_b_if(
+          sb->b,
+          sb_bin(sb, RSLC_B_AND,
+                 sb_bin(sb, RSLC_B_EQ, sb_ref(sb, texgentype), sb_u(sb, TEX_GEN_TYPE_REGULAR)),
+                 sb_bin(sb, RSLC_B_EQ, sb_swz(sb, sb_ref(sb, output_tex), "z"), sb_f(sb, 0.0))),
+          uv_stmt_set(sb, sb_swz(sb, sb_ref(sb, output_tex), "xy"),
+                      sb_call(sb, "clamp", 3,
+                              sb_bin(sb, RSLC_B_DIV, sb_swz(sb, sb_ref(sb, output_tex), "xy"),
+                                     sb_f(sb, 2.0)),
+                              sb_con(sb, sb->f[2], 2, sb_un(sb, RSLC_B_NEG, sb_f(sb, 1.0)),
+                                     sb_un(sb, RSLC_B_NEG, sb_f(sb, 1.0))),
+                              sb_con(sb, sb->f[2], 2, sb_f(sb, 1.0), sb_f(sb, 1.0)))),
+          0));
 
   // Hopefully GPUs that can support dynamic indexing will optimize this.
   rslc_b_begin_block(sb->b);
@@ -735,18 +732,18 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
 #define UV_ATTR(var, attr, name, type)                                                             \
   do                                                                                               \
   {                                                                                                \
-    q.location = sb_attribute_location(sb, ShaderEnumValue(attr));                                \
-    var = rslc_b_declare(sb->b, &q, name, type, 0);                                               \
+    q.location = sb_attribute_location(sb, attr);                                                  \
+    var = rslc_b_declare(sb->b, &q, name, type, 0);                                                \
   } while (0)
-    UV_ATTR(v.rawpos, ShaderAttrib::Position, "rawpos", sb->f[4]);
-    UV_ATTR(v.posmtx, ShaderAttrib::PositionMatrix, "posmtx", sb->u[4]);
-    UV_ATTR(v.rawnormal, ShaderAttrib::Normal, "rawnormal", sb->f[3]);
-    UV_ATTR(v.rawtangent, ShaderAttrib::Tangent, "rawtangent", sb->f[3]);
-    UV_ATTR(v.rawbinormal, ShaderAttrib::Binormal, "rawbinormal", sb->f[3]);
-    UV_ATTR(v.rawcolor[0], ShaderAttrib::Color0, "rawcolor0", sb->f[4]);
-    UV_ATTR(v.rawcolor[1], ShaderAttrib::Color1, "rawcolor1", sb->f[4]);
+    UV_ATTR(v.rawpos, GFX_ATTRIB_POSITION, "rawpos", sb->f[4]);
+    UV_ATTR(v.posmtx, GFX_ATTRIB_POSITION_MATRIX, "posmtx", sb->u[4]);
+    UV_ATTR(v.rawnormal, GFX_ATTRIB_NORMAL, "rawnormal", sb->f[3]);
+    UV_ATTR(v.rawtangent, GFX_ATTRIB_TANGENT, "rawtangent", sb->f[3]);
+    UV_ATTR(v.rawbinormal, GFX_ATTRIB_BINORMAL, "rawbinormal", sb->f[3]);
+    UV_ATTR(v.rawcolor[0], GFX_ATTRIB_COLOR0, "rawcolor0", sb->f[4]);
+    UV_ATTR(v.rawcolor[1], GFX_ATTRIB_COLOR1, "rawcolor1", sb->f[4]);
     for (i = 0; i < VTX_DESC_TEX_COORDS; ++i)
-      UV_ATTR(v.rawtex[i], ShaderAttrib::TexCoord0 + i, rawtex_names[i], sb->f[3]);
+      UV_ATTR(v.rawtex[i], GFX_ATTRIB_TEXCOORD0 + i, rawtex_names[i], sb->f[3]);
 #undef UV_ATTR
   }
 
@@ -1045,14 +1042,10 @@ bool BuildVertexShader(struct shader_build* sb, const void* arg)
     point_s = rslc_b_end_block(sb->b);
     rslc_b_stmt(
         sb->b,
-        rslc_b_if(sb->b,
-                  sb_bin(sb, RSLC_B_EQ, sb_ref(sb, v.gs[3]),
-                         sb_u(sb, std::to_underlying(VSExpand::Line))),
-                  line_s,
-                  rslc_b_if(sb->b,
-                            sb_bin(sb, RSLC_B_EQ, sb_ref(sb, v.gs[3]),
-                                   sb_u(sb, std::to_underlying(VSExpand::Point))),
-                            point_s, 0)));
+        rslc_b_if(
+            sb->b, sb_bin(sb, RSLC_B_EQ, sb_ref(sb, v.gs[3]), sb_u(sb, VS_EXPAND_LINE)), line_s,
+            rslc_b_if(sb->b, sb_bin(sb, RSLC_B_EQ, sb_ref(sb, v.gs[3]), sb_u(sb, VS_EXPAND_POINT)),
+                      point_s, 0)));
   }
 
   if (per_pixel_lighting)

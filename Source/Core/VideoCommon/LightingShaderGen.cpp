@@ -25,14 +25,14 @@ void GetLightingShaderUid(LightingUidData& uid_data)
       uid_data.ambsource |= static_cast<u32>(xfmem.color[j].ambsource) << j;
       uid_data.attnfunc |= static_cast<u32>(xfmem.color[j].attnfunc) << (2 * j);
       uid_data.diffusefunc |= static_cast<u32>(xfmem.color[j].diffusefunc) << (2 * j);
-      uid_data.light_mask |= xfmem.color[j].GetFullLightMask() << (8 * j);
+      uid_data.light_mask |= lit_channel_light_mask(xfmem.color[j]) << (8 * j);
     }
     if ((uid_data.enablelighting & (1 << (j + 2))) != 0)  // Alpha lights
     {
       uid_data.ambsource |= static_cast<u32>(xfmem.alpha[j].ambsource) << (j + 2);
       uid_data.attnfunc |= static_cast<u32>(xfmem.alpha[j].attnfunc) << (2 * (j + 2));
       uid_data.diffusefunc |= static_cast<u32>(xfmem.alpha[j].diffusefunc) << (2 * (j + 2));
-      uid_data.light_mask |= xfmem.alpha[j].GetFullLightMask() << (8 * (j + 2));
+      uid_data.light_mask |= lit_channel_light_mask(xfmem.alpha[j]) << (8 * (j + 2));
     }
   }
 }
@@ -104,8 +104,8 @@ void BuildLightShader(const struct light_build* l, int index, int litchan_index,
 #define LB(v) sb_ref(sb, l->v)
   switch (attnfunc)
   {
-  case AttenuationFunc::None:
-  case AttenuationFunc::Dir:
+  case ATTENUATION_FUNC_NONE:
+  case ATTENUATION_FUNC_DIR:
     sb_set(sb, LB(ldir),
            sb_call(sb, "normalize", 1,
                    sb_bin(sb, RSLC_B_SUB, sb_swz(sb, lb_light(l, index, LIGHT_POS), "xyz"),
@@ -118,7 +118,7 @@ void BuildLightShader(const struct light_build* l, int index, int litchan_index,
                                                                   LB(normal))),
                                  0));
     break;
-  case AttenuationFunc::Spec:
+  case ATTENUATION_FUNC_SPEC:
     sb_set(sb, LB(ldir),
            sb_call(sb, "normalize", 1,
                    sb_bin(sb, RSLC_B_SUB, sb_swz(sb, lb_light(l, index, LIGHT_POS), "xyz"),
@@ -133,7 +133,7 @@ void BuildLightShader(const struct light_build* l, int index, int litchan_index,
                          sb_f(sb, 0.0)));
     sb_set(sb, LB(cos_attn), sb_swz(sb, lb_light(l, index, LIGHT_COSATT), "xyz"));
     e = sb_swz(sb, lb_light(l, index, LIGHT_DISTATT), "xyz");
-    if (diffusefunc != DiffuseFunc::None)
+    if (diffusefunc != DIFFUSE_FUNC_NONE)
       e = sb_call(sb, "normalize", 1, e);
     sb_set(sb, LB(dist_attn), e);
     sb_set(sb, LB(attn),
@@ -143,7 +143,7 @@ void BuildLightShader(const struct light_build* l, int index, int litchan_index,
                                   lb_poly(l, LB(attn), LB(attn), LB(attn)))),
                   sb_call(sb, "dot", 2, LB(dist_attn), lb_poly(l, LB(attn), LB(attn), LB(attn)))));
     break;
-  case AttenuationFunc::Spot:
+  case ATTENUATION_FUNC_SPOT:
     sb_set(sb, LB(ldir),
            sb_bin(sb, RSLC_B_SUB, sb_swz(sb, lb_light(l, index, LIGHT_POS), "xyz"),
                   sb_swz(sb, LB(pos), "xyz")));
@@ -174,14 +174,14 @@ void BuildLightShader(const struct light_build* l, int index, int litchan_index,
   e = sb_con(sb, sb->f[n], 1, sb_swz(sb, lb_light(l, index, LIGHT_COLOR), swizzle));
   switch (diffusefunc)
   {
-  case DiffuseFunc::None:
+  case DIFFUSE_FUNC_NONE:
     e = sb_bin(sb, RSLC_B_MUL, LB(attn), e);
     break;
-  case DiffuseFunc::Sign:
+  case DIFFUSE_FUNC_SIGN:
     e = sb_bin(sb, RSLC_B_MUL,
                sb_bin(sb, RSLC_B_MUL, LB(attn), sb_call(sb, "dot", 2, LB(ldir), LB(normal))), e);
     break;
-  case DiffuseFunc::Clamp:
+  case DIFFUSE_FUNC_CLAMP:
     e = sb_bin(sb, RSLC_B_MUL,
                sb_bin(sb, RSLC_B_MUL, LB(attn),
                       sb_call(sb, "max", 2, sb_f(sb, 0.0),

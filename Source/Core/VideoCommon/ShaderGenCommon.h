@@ -142,14 +142,6 @@ protected:
   shader_text m_text;
 };
 
-// An enum's value as a shader compares it.
-template <typename T>
-unsigned ShaderEnumValue(T e)
-{
-  return static_cast<unsigned>(static_cast<std::make_unsigned_t<std::underlying_type_t<T>>>(
-      static_cast<std::underlying_type_t<T>>(e)));
-}
-
 // Host config contains the settings which can influence generated shaders.
 union ShaderHostConfig
 {

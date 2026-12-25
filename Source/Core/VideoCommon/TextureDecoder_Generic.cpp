@@ -60,11 +60,11 @@ static inline u32 DecodePixel_Paletted(u16 pixel, TLUTFormat tlutfmt)
 {
   switch (tlutfmt)
   {
-  case TLUTFormat::IA8:
+  case TLUT_FORMAT_IA8:
     return DecodePixel_IA8(pixel);
-  case TLUTFormat::RGB565:
+  case TLUT_FORMAT_RGB565:
     return DecodePixel_RGB565(common_swap16(pixel));
-  case TLUTFormat::RGB5A3:
+  case TLUT_FORMAT_RGB5A3:
     return DecodePixel_RGB5A3(common_swap16(pixel));
   default:
     return 0;
@@ -186,13 +186,13 @@ void _TexDecoder_DecodeImpl(u32* dst, const u8* src, int width, int height, Text
 
   switch (texformat)
   {
-  case TextureFormat::C4:
+  case TEXTURE_FORMAT_C4:
     for (int y = 0; y < height; y += 8)
       for (int x = 0, yStep = (y / 8) * Wsteps8; x < width; x += 8, yStep++)
         for (int iy = 0, xStep = 8 * yStep; iy < 8; iy++, xStep++)
           DecodeBytes_C4(dst + (y + iy) * width + x, src + 4 * xStep, tlut, tlutfmt);
     break;
-  case TextureFormat::I4:
+  case TEXTURE_FORMAT_I4:
   {
     // Reference C implementation:
     for (int y = 0; y < height; y += 8)
@@ -208,7 +208,7 @@ void _TexDecoder_DecodeImpl(u32* dst, const u8* src, int width, int height, Text
           }
   }
   break;
-  case TextureFormat::I8:  // speed critical
+  case TEXTURE_FORMAT_I8:  // speed critical
   {
     // Reference C implementation
     for (int y = 0; y < height; y += 4)
@@ -238,13 +238,13 @@ void _TexDecoder_DecodeImpl(u32* dst, const u8* src, int width, int height, Text
         }
   }
   break;
-  case TextureFormat::C8:
+  case TEXTURE_FORMAT_C8:
     for (int y = 0; y < height; y += 4)
       for (int x = 0, yStep = (y / 4) * Wsteps8; x < width; x += 8, yStep++)
         for (int iy = 0, xStep = 4 * yStep; iy < 4; iy++, xStep++)
           DecodeBytes_C8((u32*)dst + (y + iy) * width + x, src + 8 * xStep, tlut, tlutfmt);
     break;
-  case TextureFormat::IA4:
+  case TEXTURE_FORMAT_IA4:
   {
     for (int y = 0; y < height; y += 4)
       for (int x = 0, yStep = (y / 4) * Wsteps8; x < width; x += 8, yStep++)
@@ -252,7 +252,7 @@ void _TexDecoder_DecodeImpl(u32* dst, const u8* src, int width, int height, Text
           DecodeBytes_IA4(dst + (y + iy) * width + x, src + 8 * xStep);
   }
   break;
-  case TextureFormat::IA8:
+  case TEXTURE_FORMAT_IA8:
   {
     // Reference C implementation:
     for (int y = 0; y < height; y += 4)
@@ -268,13 +268,13 @@ void _TexDecoder_DecodeImpl(u32* dst, const u8* src, int width, int height, Text
         }
   }
   break;
-  case TextureFormat::C14X2:
+  case TEXTURE_FORMAT_C14X2:
     for (int y = 0; y < height; y += 4)
       for (int x = 0, yStep = (y / 4) * Wsteps4; x < width; x += 4, yStep++)
         for (int iy = 0, xStep = 4 * yStep; iy < 4; iy++, xStep++)
           DecodeBytes_C14X2(dst + (y + iy) * width + x, (u16*)(src + 8 * xStep), tlut, tlutfmt);
     break;
-  case TextureFormat::RGB565:
+  case TEXTURE_FORMAT_RGB565:
   {
     // Reference C implementation.
     for (int y = 0; y < height; y += 4)
@@ -288,7 +288,7 @@ void _TexDecoder_DecodeImpl(u32* dst, const u8* src, int width, int height, Text
         }
   }
   break;
-  case TextureFormat::RGB5A3:
+  case TEXTURE_FORMAT_RGB5A3:
   {
     // Reference C implementation:
     for (int y = 0; y < height; y += 4)
@@ -297,7 +297,7 @@ void _TexDecoder_DecodeImpl(u32* dst, const u8* src, int width, int height, Text
           DecodeBytes_RGB5A3(dst + (y + iy) * width + x, (u16*)src);
   }
   break;
-  case TextureFormat::RGBA8:  // speed critical
+  case TEXTURE_FORMAT_RGBA8:  // speed critical
   {
     // Reference C implementation.
     for (int y = 0; y < height; y += 4)
@@ -310,7 +310,7 @@ void _TexDecoder_DecodeImpl(u32* dst, const u8* src, int width, int height, Text
       }
   }
   break;
-  case TextureFormat::CMPR:  // speed critical
+  case TEXTURE_FORMAT_CMPR:  // speed critical
     // The metroid games use this format almost exclusively.
     {
       for (int y = 0; y < height; y += 8)
@@ -329,7 +329,7 @@ void _TexDecoder_DecodeImpl(u32* dst, const u8* src, int width, int height, Text
       }
       break;
     }
-  case TextureFormat::XFB:
+  case TEXTURE_FORMAT_XFB:
     TexDecoder_DecodeXFB(reinterpret_cast<u8*>(dst), src, width, height, width * 2);
     break;
   }

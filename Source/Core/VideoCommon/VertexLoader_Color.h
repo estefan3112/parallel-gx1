@@ -5,6 +5,7 @@
 
 #include "Common/CommonTypes.h"
 #include "Common/Inline.h"
+#include "Common/MsgHandler.h"
 
 #include "VideoCommon/CPMemory.h"
 #include "VideoCommon/VertexLoader.h"
@@ -14,7 +15,7 @@ class VertexLoader_Color
 public:
   static DOLPHIN_FORCE_INLINE u32 GetSize(VertexComponentFormat type, ColorFormat format)
   {
-    if (format > ColorFormat::RGBA8888)
+    if (format > COLOR_FORMAT_RGBA8888)
     {
       PanicAlert("Invalid color format %u", static_cast<unsigned>(format));
       return 0;

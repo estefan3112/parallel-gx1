@@ -1014,8 +1014,8 @@ static void ApplyUberDriverBugs(GXUberPipelineUid* out)
   if (video_config_vs_line_point_expand(&g_ActiveConfig))
   {
     // All primitives are expanded to triangles in the vertex shader
-    PrimitiveType prim = g_backend_info.bSupportsPrimitiveRestart ? PrimitiveType::TriangleStrip :
-                                                                    PrimitiveType::Triangles;
+    PrimitiveType prim = g_backend_info.bSupportsPrimitiveRestart ? PRIMITIVE_TYPE_TRIANGLE_STRIP :
+                                                                    PRIMITIVE_TYPE_TRIANGLES;
     out->rasterization_state.primitive = prim;
     out->gs_uid.GetUidData()->primitive_type = static_cast<u32>(prim);
   }
@@ -1748,7 +1748,7 @@ void ShaderCache::QueueUberShaderPipelines()
   // All attributes will be enabled in GetUberVertexFormat.
   PortableVertexDeclaration dummy_vertex_decl = {};
   dummy_vertex_decl.position.components = 4;
-  dummy_vertex_decl.position.type = ComponentFormat::Float;
+  dummy_vertex_decl.position.type = COMPONENT_FORMAT_FLOAT;
   dummy_vertex_decl.position.enable = true;
   dummy_vertex_decl.stride = sizeof(float) * 4;
   NativeVertexFormat* dummy_vertex_format =
@@ -1769,7 +1769,7 @@ void ShaderCache::QueueUberShaderPipelines()
         {
           // uint_output is only ever enabled when logic ops are enabled.
           config.blending_state.logic_op_enable = true;
-          config.blending_state.logic_mode = LogicOp::And;
+          config.blending_state.logic_mode = LOGIC_OP_AND;
         }
 
         // an empty entry, compiled afterwards, if it is new
@@ -1850,8 +1850,8 @@ void ShaderCache::QueueUberShaderPipelines()
           {
             blend.blend_enable = true;
             blend.use_dual_src = true;
-            blend.src_factor = SrcBlendFactor::SrcAlpha;
-            blend.dst_factor = DstBlendFactor::InvSrcAlpha;
+            blend.src_factor = SRC_BLEND_FACTOR_SRC_ALPHA;
+            blend.dst_factor = DST_BLEND_FACTOR_INV_SRC_ALPHA;
             QueueDummyPipeline(vuid, guid, cleared_puid, blend);
           }
         }
@@ -1873,7 +1873,7 @@ AbstractPipeline* ShaderCache::CompileEFBCopyToVRAMPipeline(const EFBCopyFormat*
   config.geometry_shader =
       UseGeometryShaderForEFBCopies() ? m_texcoord_geometry_shader : nullptr;
   config.pixel_shader = shader;
-  config.rasterization_state = RenderState::GetNoCullRasterizationState(PrimitiveType::Triangles);
+  config.rasterization_state = RenderState::GetNoCullRasterizationState(PRIMITIVE_TYPE_TRIANGLES);
   config.depth_state = RenderState::GetNoDepthTestingDepthState();
   config.blending_state = RenderState::GetNoBlendingBlendState();
   config.framebuffer_state = RenderState::GetRGBA8FramebufferState();
@@ -1911,7 +1911,7 @@ AbstractPipeline* ShaderCache::CompileEFBCopyToRAMPipeline(EFBCopyFormat format)
     return nullptr;
   config.vertex_shader = m_screen_quad_vertex_shader;
   config.pixel_shader = shader;
-  config.rasterization_state = RenderState::GetNoCullRasterizationState(PrimitiveType::Triangles);
+  config.rasterization_state = RenderState::GetNoCullRasterizationState(PRIMITIVE_TYPE_TRIANGLES);
   config.depth_state = RenderState::GetNoDepthTestingDepthState();
   config.blending_state = RenderState::GetNoBlendingBlendState();
   config.framebuffer_state = RenderState::GetColorFramebufferState(AbstractTextureFormat::BGRA8);
@@ -1926,10 +1926,10 @@ bool ShaderCache::QueueEFBCopyToRAMPipelines()
 {
   bool queued = false;
   static const EFBCopyFormat formats[] = {
-      EFBCopyFormat::R4,     EFBCopyFormat::R8_0x1, EFBCopyFormat::RA4, EFBCopyFormat::RA8,
-      EFBCopyFormat::RGB565, EFBCopyFormat::RGB5A3, EFBCopyFormat::RGBA8, EFBCopyFormat::A8,
-      EFBCopyFormat::R8,     EFBCopyFormat::G8,     EFBCopyFormat::B8,  EFBCopyFormat::RG8,
-      EFBCopyFormat::GB8,    EFBCopyFormat::XFB};
+      EFB_COPY_FORMAT_R4,     EFB_COPY_FORMAT_R8_0X1, EFB_COPY_FORMAT_RA4,   EFB_COPY_FORMAT_RA8,
+      EFB_COPY_FORMAT_RGB565, EFB_COPY_FORMAT_RGB5A3, EFB_COPY_FORMAT_RGBA8, EFB_COPY_FORMAT_A8,
+      EFB_COPY_FORMAT_R8,     EFB_COPY_FORMAT_G8,     EFB_COPY_FORMAT_B8,    EFB_COPY_FORMAT_RG8,
+      EFB_COPY_FORMAT_GB8,    EFB_COPY_FORMAT_XFB};
   size_t i;
 
   if ((g_ActiveConfig.bSkipEFBCopyToRam && g_ActiveConfig.bSkipXFBCopyToRam) ||
@@ -2004,7 +2004,7 @@ bool ShaderCache::CompileSharedPipelines()
   config.vertex_shader = m_texture_copy_vertex_shader;
   config.geometry_shader = nullptr;
   config.pixel_shader = m_texture_copy_pixel_shader;
-  config.rasterization_state = RenderState::GetNoCullRasterizationState(PrimitiveType::Triangles);
+  config.rasterization_state = RenderState::GetNoCullRasterizationState(PRIMITIVE_TYPE_TRIANGLES);
   config.depth_state = RenderState::GetNoDepthTestingDepthState();
   config.blending_state = RenderState::GetNoBlendingBlendState();
   config.framebuffer_state = RenderState::GetRGBA8FramebufferState();
@@ -2075,7 +2075,7 @@ const AbstractPipeline* ShaderCache::BuildTextureReinterpretPipeline(TextureForm
   config.vertex_shader = m_screen_quad_vertex_shader;
   config.geometry_shader = nullptr;
   config.pixel_shader = shader;
-  config.rasterization_state = RenderState::GetNoCullRasterizationState(PrimitiveType::Triangles);
+  config.rasterization_state = RenderState::GetNoCullRasterizationState(PRIMITIVE_TYPE_TRIANGLES);
   config.depth_state = RenderState::GetNoDepthTestingDepthState();
   config.blending_state = RenderState::GetNoBlendingBlendState();
   config.framebuffer_state = RenderState::GetRGBA8FramebufferState();
@@ -2102,7 +2102,7 @@ const AbstractShader* ShaderCache::BuildTextureDecodingShader(TextureFormat form
                                                               const TLUTFormat* palette_format)
 {
   const u32 key[2] = {static_cast<u32>(format),
-                      static_cast<u32>(palette_format ? *palette_format : TLUTFormat::IA8)};
+                      static_cast<u32>(palette_format ? *palette_format : TLUT_FORMAT_IA8)};
   uid_table_value* const value = uid_table_get(&m_texture_decoding_shaders, key);
   if (!value)
     return nullptr;
@@ -2121,7 +2121,7 @@ const AbstractShader* ShaderCache::GetTextureDecodingShader(TextureFormat format
                                                             const TLUTFormat* palette_format)
 {
   const u32 key[2] = {static_cast<u32>(format),
-                      static_cast<u32>(palette_format ? *palette_format : TLUTFormat::IA8)};
+                      static_cast<u32>(palette_format ? *palette_format : TLUT_FORMAT_IA8)};
   const uid_table_value* found = uid_table_find(&m_texture_decoding_shaders, key);
   if (found)
     return ShaderOf(found);
@@ -2136,14 +2136,14 @@ const AbstractShader* ShaderCache::GetTextureDecodingShader(TextureFormat format
  * decoding every decoding shader, built with the shared pipelines. */
 void ShaderCache::CompileTextureConversionPipelines()
 {
-  static const TextureFormat reinterpretable[] = {TextureFormat::I8, TextureFormat::IA4,
-                                                  TextureFormat::IA8, TextureFormat::RGB565,
-                                                  TextureFormat::RGB5A3};
+  static const TextureFormat reinterpretable[] = {TEXTURE_FORMAT_I8, TEXTURE_FORMAT_IA4,
+                                                  TEXTURE_FORMAT_IA8, TEXTURE_FORMAT_RGB565,
+                                                  TEXTURE_FORMAT_RGB5A3};
   static const TextureFormat decodable[] = {
-      TextureFormat::I4,     TextureFormat::I8,     TextureFormat::IA4,   TextureFormat::IA8,
-      TextureFormat::RGB565, TextureFormat::RGB5A3, TextureFormat::RGBA8, TextureFormat::C4,
-      TextureFormat::C8,     TextureFormat::C14X2,  TextureFormat::CMPR,  TextureFormat::XFB};
-  static const TLUTFormat palettes[] = {TLUTFormat::IA8, TLUTFormat::RGB565, TLUTFormat::RGB5A3};
+      TEXTURE_FORMAT_I4,     TEXTURE_FORMAT_I8,     TEXTURE_FORMAT_IA4,   TEXTURE_FORMAT_IA8,
+      TEXTURE_FORMAT_RGB565, TEXTURE_FORMAT_RGB5A3, TEXTURE_FORMAT_RGBA8, TEXTURE_FORMAT_C4,
+      TEXTURE_FORMAT_C8,     TEXTURE_FORMAT_C14X2,  TEXTURE_FORMAT_CMPR,  TEXTURE_FORMAT_XFB};
+  static const TLUTFormat palettes[] = {TLUT_FORMAT_IA8, TLUT_FORMAT_RGB565, TLUT_FORMAT_RGB5A3};
   size_t i, j;
 
   for (i = 0; i < sizeof(reinterpretable) / sizeof(reinterpretable[0]); i++)

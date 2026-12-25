@@ -164,41 +164,41 @@ void UpdateVertexArrayPointers()
   // Note: Only array bases 0 through 11 are used by the Vertex loaders.
   //       12 through 15 are used for loading data into xfmem.
   // We also only update the array base if the vertex description states we are going to use it.
-  if (IsIndexed(g_main_cp_state.vtx_desc.low.Position))
+  if (vertex_component_is_indexed(g_main_cp_state.vtx_desc.low.Position))
   {
     u8* const base_pointer = mem_get_pointer_for_range(
-        &memory, g_main_cp_state.array_bases[u8(CPArray::Position)], sizeof(u32));
+        &memory, g_main_cp_state.array_bases[u8(CP_ARRAY_POSITION)], sizeof(u32));
     if (base_pointer != nullptr)
-      cached_arraybases[u8(CPArray::Position)] = base_pointer;
+      cached_arraybases[u8(CP_ARRAY_POSITION)] = base_pointer;
   }
 
-  if (IsIndexed(g_main_cp_state.vtx_desc.low.Normal))
+  if (vertex_component_is_indexed(g_main_cp_state.vtx_desc.low.Normal))
   {
     u8* const base_pointer = mem_get_pointer_for_range(
-        &memory, g_main_cp_state.array_bases[u8(CPArray::Normal)], sizeof(u32));
+        &memory, g_main_cp_state.array_bases[u8(CP_ARRAY_NORMAL)], sizeof(u32));
     if (base_pointer != nullptr)
-      cached_arraybases[u8(CPArray::Normal)] = base_pointer;
+      cached_arraybases[u8(CP_ARRAY_NORMAL)] = base_pointer;
   }
 
   for (u8 i = 0; i < VTX_DESC_COLORS; i++)
   {
-    if (IsIndexed(VtxDescColor(g_main_cp_state.vtx_desc, i)))
+    if (vertex_component_is_indexed(vtx_desc_color(g_main_cp_state.vtx_desc, i)))
     {
       u8* const base_pointer = mem_get_pointer_for_range(
-          &memory, g_main_cp_state.array_bases[u8(CPArray::Color0 + i)], sizeof(u32));
+          &memory, g_main_cp_state.array_bases[u8(CP_ARRAY_COLOR0 + i)], sizeof(u32));
       if (base_pointer != nullptr)
-        cached_arraybases[u8(CPArray::Color0 + i)] = base_pointer;
+        cached_arraybases[u8(CP_ARRAY_COLOR0 + i)] = base_pointer;
     }
   }
 
   for (u8 i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
-    if (IsIndexed(VtxDescTexCoord(g_main_cp_state.vtx_desc, i)))
+    if (vertex_component_is_indexed(vtx_desc_tex_coord(g_main_cp_state.vtx_desc, i)))
     {
       u8* const base_pointer = mem_get_pointer_for_range(
-          &memory, g_main_cp_state.array_bases[u8(CPArray::TexCoord0 + i)], sizeof(u32));
+          &memory, g_main_cp_state.array_bases[u8(CP_ARRAY_TEXCOORD0 + i)], sizeof(u32));
       if (base_pointer != nullptr)
-        cached_arraybases[u8(CPArray::TexCoord0 + i)] = base_pointer;
+        cached_arraybases[u8(CP_ARRAY_TEXCOORD0 + i)] = base_pointer;
     }
   }
 
@@ -258,32 +258,32 @@ NativeVertexFormat* GetUberVertexFormat(const PortableVertexDeclaration& decl)
   if (decl.position.enable)
     CopyAttribute(new_decl.position, decl.position);
   else
-    MakeDummyAttribute(new_decl.position, ComponentFormat::Float, 1, false);
+    MakeDummyAttribute(new_decl.position, COMPONENT_FORMAT_FLOAT, 1, false);
   for (size_t i = 0; i < std::size(new_decl.normals); i++)
   {
     if (decl.normals[i].enable)
       CopyAttribute(new_decl.normals[i], decl.normals[i]);
     else
-      MakeDummyAttribute(new_decl.normals[i], ComponentFormat::Float, 1, false);
+      MakeDummyAttribute(new_decl.normals[i], COMPONENT_FORMAT_FLOAT, 1, false);
   }
   for (size_t i = 0; i < std::size(new_decl.colors); i++)
   {
     if (decl.colors[i].enable)
       CopyAttribute(new_decl.colors[i], decl.colors[i]);
     else
-      MakeDummyAttribute(new_decl.colors[i], ComponentFormat::UByte, 4, false);
+      MakeDummyAttribute(new_decl.colors[i], COMPONENT_FORMAT_UBYTE, 4, false);
   }
   for (size_t i = 0; i < std::size(new_decl.texcoords); i++)
   {
     if (decl.texcoords[i].enable)
       CopyAttribute(new_decl.texcoords[i], decl.texcoords[i]);
     else
-      MakeDummyAttribute(new_decl.texcoords[i], ComponentFormat::Float, 1, false);
+      MakeDummyAttribute(new_decl.texcoords[i], COMPONENT_FORMAT_FLOAT, 1, false);
   }
   if (decl.posmtx.enable)
     CopyAttribute(new_decl.posmtx, decl.posmtx);
   else
-    MakeDummyAttribute(new_decl.posmtx, ComponentFormat::UByte, 1, true);
+    MakeDummyAttribute(new_decl.posmtx, COMPONENT_FORMAT_UBYTE, 1, true);
 
   return GetOrCreateMatchingFormat(new_decl);
 }
@@ -328,18 +328,19 @@ static void CheckCPConfiguration(int vtx_attr_group)
   // Validate that the XF input configuration matches the CP configuration
   u32 num_cp_colors = 0;
   for (u32 i = 0; i < VTX_DESC_COLORS; i++)
-    num_cp_colors += VtxDescColor(g_main_cp_state.vtx_desc, i) != VertexComponentFormat::NotPresent;
+    num_cp_colors +=
+        vtx_desc_color(g_main_cp_state.vtx_desc, i) != VERTEX_COMPONENT_FORMAT_NOT_PRESENT;
   u32 num_cp_tex_coords = 0;
   for (u32 i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
     num_cp_tex_coords +=
-        VtxDescTexCoord(g_main_cp_state.vtx_desc, i) != VertexComponentFormat::NotPresent;
+        vtx_desc_tex_coord(g_main_cp_state.vtx_desc, i) != VERTEX_COMPONENT_FORMAT_NOT_PRESENT;
   }
 
   u32 num_cp_normals;
-  if (g_main_cp_state.vtx_desc.low.Normal == VertexComponentFormat::NotPresent)
+  if (g_main_cp_state.vtx_desc.low.Normal == VERTEX_COMPONENT_FORMAT_NOT_PRESENT)
     num_cp_normals = 0;
-  else if (g_main_cp_state.vtx_attr[vtx_attr_group].g0.NormalElements == NormalComponentCount::NTB)
+  else if (g_main_cp_state.vtx_attr[vtx_attr_group].g0.NormalElements == NORMAL_COMPONENT_COUNT_NTB)
     num_cp_normals = 3;
   else
     num_cp_normals = 1;
@@ -349,14 +350,14 @@ static void CheckCPConfiguration(int vtx_attr_group)
   u32 num_xf_normals = NO_NORMAL_COUNT;
   switch (xfmem.invtxspec.numnormals)
   {
-  case NormalCount::None:
+  case NORMAL_COUNT_NONE:
     num_xf_normals = 0;
     break;
-  case NormalCount::Normal:
+  case NORMAL_COUNT_NORMAL:
     num_xf_normals = 1;
     break;
-  case NormalCount::NormalTangentBinormal:
-  case NormalCount::Invalid:  // see https://bugs.dolphin-emu.org/issues/13070
+  case NORMAL_COUNT_NORMAL_TANGENT_BINORMAL:
+  case NORMAL_COUNT_INVALID:  // see https://bugs.dolphin-emu.org/issues/13070
     num_xf_normals = 3;
     break;
   }
@@ -393,7 +394,7 @@ static void CheckCPConfiguration(int vtx_attr_group)
              g_main_cp_state.matrix_index_b.Hex, xfmem.MatrixIndexB.Hex);
   }
 
-  if (g_main_cp_state.vtx_attr[vtx_attr_group].g0.PosFormat >= ComponentFormat::InvalidFloat5)
+  if (g_main_cp_state.vtx_attr[vtx_attr_group].g0.PosFormat >= COMPONENT_FORMAT_INVALID_FLOAT5)
   {
     WARN_LOG(VIDEO, "Invalid position format %u for VAT %d - %08x %08x %08x",
              static_cast<unsigned>(g_main_cp_state.vtx_attr[vtx_attr_group].g0.PosFormat),
@@ -401,7 +402,7 @@ static void CheckCPConfiguration(int vtx_attr_group)
              g_main_cp_state.vtx_attr[vtx_attr_group].g1.Hex,
              g_main_cp_state.vtx_attr[vtx_attr_group].g2.Hex);
   }
-  if (g_main_cp_state.vtx_attr[vtx_attr_group].g0.NormalFormat >= ComponentFormat::InvalidFloat5)
+  if (g_main_cp_state.vtx_attr[vtx_attr_group].g0.NormalFormat >= COMPONENT_FORMAT_INVALID_FLOAT5)
   {
     WARN_LOG(VIDEO, "Invalid normal format %u for VAT %d - %08x %08x %08x",
              static_cast<unsigned>(g_main_cp_state.vtx_attr[vtx_attr_group].g0.NormalFormat),
@@ -411,25 +412,28 @@ static void CheckCPConfiguration(int vtx_attr_group)
   }
   for (size_t i = 0; i < VTX_DESC_TEX_COORDS; i++)
   {
-    if (g_main_cp_state.vtx_attr[vtx_attr_group].GetTexFormat(i) >= ComponentFormat::InvalidFloat5)
+    if (vat_tex_format(&g_main_cp_state.vtx_attr[vtx_attr_group], i) >=
+        COMPONENT_FORMAT_INVALID_FLOAT5)
     {
-      WARN_LOG(
-          VIDEO, "Invalid texture coordinate %" PRIu64 " format %u for VAT %d - %08x %08x %08x",
-          (u64)i, static_cast<unsigned>(g_main_cp_state.vtx_attr[vtx_attr_group].GetTexFormat(i)),
-          vtx_attr_group, g_main_cp_state.vtx_attr[vtx_attr_group].g0.Hex,
-          g_main_cp_state.vtx_attr[vtx_attr_group].g1.Hex,
-          g_main_cp_state.vtx_attr[vtx_attr_group].g2.Hex);
+      WARN_LOG(VIDEO,
+               "Invalid texture coordinate %" PRIu64 " format %u for VAT %d - %08x %08x %08x",
+               (u64)i,
+               static_cast<unsigned>(vat_tex_format(&g_main_cp_state.vtx_attr[vtx_attr_group], i)),
+               vtx_attr_group, g_main_cp_state.vtx_attr[vtx_attr_group].g0.Hex,
+               g_main_cp_state.vtx_attr[vtx_attr_group].g1.Hex,
+               g_main_cp_state.vtx_attr[vtx_attr_group].g2.Hex);
     }
   }
   for (size_t i = 0; i < VTX_DESC_COLORS; i++)
   {
-    if (g_main_cp_state.vtx_attr[vtx_attr_group].GetColorFormat(i) > ColorFormat::RGBA8888)
+    if (vat_color_format(&g_main_cp_state.vtx_attr[vtx_attr_group], i) > COLOR_FORMAT_RGBA8888)
     {
-      WARN_LOG(VIDEO, "Invalid color %" PRIu64 " format %u for VAT %d - %08x %08x %08x", (u64)i,
-               static_cast<unsigned>(g_main_cp_state.vtx_attr[vtx_attr_group].GetColorFormat(i)),
-               vtx_attr_group, g_main_cp_state.vtx_attr[vtx_attr_group].g0.Hex,
-               g_main_cp_state.vtx_attr[vtx_attr_group].g1.Hex,
-               g_main_cp_state.vtx_attr[vtx_attr_group].g2.Hex);
+      WARN_LOG(
+          VIDEO, "Invalid color %" PRIu64 " format %u for VAT %d - %08x %08x %08x", (u64)i,
+          static_cast<unsigned>(vat_color_format(&g_main_cp_state.vtx_attr[vtx_attr_group], i)),
+          vtx_attr_group, g_main_cp_state.vtx_attr[vtx_attr_group].g0.Hex,
+          g_main_cp_state.vtx_attr[vtx_attr_group].g1.Hex,
+          g_main_cp_state.vtx_attr[vtx_attr_group].g2.Hex);
     }
   }
 }
@@ -495,7 +499,7 @@ int RunVertices(int vtx_attr_group, OpcodeDecoder::Primitive primitive, int coun
     // if cull mode is CULL_ALL, tell VertexManager to skip triangles and quads.
     // They still need to go through vertex loading, because we need to calculate a zfreeze
     // reference slope.
-    const bool cullall = (bpmem.genMode.cull_mode == CullMode::All &&
+    const bool cullall = (bpmem.genMode.cull_mode == CULL_MODE_ALL &&
                           primitive < OpcodeDecoder::Primitive::GX_DRAW_LINES);
 
     const int stride = loader->m_native_vtx_decl.stride;

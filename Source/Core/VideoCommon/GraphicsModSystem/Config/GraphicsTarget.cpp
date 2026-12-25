@@ -278,11 +278,11 @@ bool MakeTarget(const GraphicsTargetField& type_field, const GraphicsTargetField
     }
     if (!std::strcmp(value.text, "2d"))
     {
-      target->projection_type = ProjectionType::Orthographic;
+      target->projection_type = PROJECTION_TYPE_ORTHOGRAPHIC;
     }
     else if (!std::strcmp(value.text, "3d"))
     {
-      target->projection_type = ProjectionType::Perspective;
+      target->projection_type = PROJECTION_TYPE_PERSPECTIVE;
     }
     else
     {

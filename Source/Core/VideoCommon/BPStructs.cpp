@@ -305,14 +305,14 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
       // Check if we are to copy from the EFB or draw to the XFB
       if (PE_copy.copy_to_xfb == 0)
       {
-        // bpmem.zcontrol.pixel_format to PixelFormat::Z24 is when the game wants to copy from
+        // bpmem.zcontrol.pixel_format to PIXEL_FORMAT_Z24 is when the game wants to copy from
         // ZBuffer (Zbuffer uses 24-bit Format)
-        bool is_depth_copy = bpmem.zcontrol.pixel_format == PixelFormat::Z24;
+        bool is_depth_copy = bpmem.zcontrol.pixel_format == PIXEL_FORMAT_Z24;
         g_texture_cache->CopyRenderTargetToTexture(
-            destAddr, PE_copy.tp_realFormat(), copy_width, copy_height, destStride, is_depth_copy,
+            destAddr, efb_copy_format(PE_copy), copy_width, copy_height, destStride, is_depth_copy,
             srcRect, PE_copy.intensity_fmt && PE_copy.auto_conv, PE_copy.half_scale, 1.0f,
             s_gammaLUT[u32(PE_copy.gamma)], bpmem.triggerEFBCopy.clamp_top,
-            bpmem.triggerEFBCopy.clamp_bottom, bpmem.copyfilter.GetCoefficients());
+            bpmem.triggerEFBCopy.clamp_bottom, copy_filter_weights(bpmem.copyfilter));
       }
       else
       {
@@ -337,11 +337,11 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
                   destAddr, srcRect.left, srcRect.top, srcRect.right, srcRect.bottom,
                   bpmem.copyTexSrcWH.x + 1, destStride, height, (double)yScale);
 
-        bool is_depth_copy = bpmem.zcontrol.pixel_format == PixelFormat::Z24;
+        bool is_depth_copy = bpmem.zcontrol.pixel_format == PIXEL_FORMAT_Z24;
         g_texture_cache->CopyRenderTargetToTexture(
-            destAddr, EFBCopyFormat::XFB, copy_width, height, destStride, is_depth_copy, srcRect,
+            destAddr, EFB_COPY_FORMAT_XFB, copy_width, height, destStride, is_depth_copy, srcRect,
             false, false, yScale, s_gammaLUT[u32(PE_copy.gamma)], bpmem.triggerEFBCopy.clamp_top,
-            bpmem.triggerEFBCopy.clamp_bottom, bpmem.copyfilter.GetCoefficients());
+            bpmem.triggerEFBCopy.clamp_bottom, copy_filter_weights(bpmem.copyfilter));
 
         // The frame's draws end. A picture from the top-left corner, as tall as drawn, whose
         // motion the clear after clears (with the colour, alpha forced where the format has
@@ -351,8 +351,8 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
           TCacheEntry* const xfb_copy = g_texture_cache->TakeXFBCopy();
           const PixelFormat format = bpmem.zcontrol.pixel_format;
           const bool alpha = bpmem.blendmode.alpha_update != 0 ||
-                             format == PixelFormat::RGB565_Z16 || format == PixelFormat::RGB8_Z24 ||
-                             format == PixelFormat::Z24;
+                             format == PIXEL_FORMAT_RGB565_Z16 || format == PIXEL_FORMAT_RGB8_Z24 ||
+                             format == PIXEL_FORMAT_Z24;
           const bool depth_cleared = PE_copy.clear && bpmem.zmode.update_enable;
           const bool motion_cleared =
               depth_cleared || (PE_copy.clear && bpmem.blendmode.color_update && alpha);
@@ -688,7 +688,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
   case BPMEM_TEV_COLOR_RA + 6:
   {
     int num = (bp.address >> 1) & 0x3;
-    if (bpmem.tevregs[num].ra.type == TevRegType::Constant)
+    if (bpmem.tevregs[num].ra.type == TEV_REG_TYPE_CONSTANT)
     {
       psm_set_tev_konst_color(&pixel_shader_manager, num, 0, bpmem.tevregs[num].ra.red);
       psm_set_tev_konst_color(&pixel_shader_manager, num, 3, bpmem.tevregs[num].ra.alpha);
@@ -707,7 +707,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
   case BPMEM_TEV_COLOR_BG + 6:
   {
     int num = (bp.address >> 1) & 0x3;
-    if (bpmem.tevregs[num].bg.type == TevRegType::Constant)
+    if (bpmem.tevregs[num].bg.type == TEV_REG_TYPE_CONSTANT)
     {
       psm_set_tev_konst_color(&pixel_shader_manager, num, 1, bpmem.tevregs[num].bg.green);
       psm_set_tev_konst_color(&pixel_shader_manager, num, 2, bpmem.tevregs[num].bg.blue);
@@ -750,18 +750,16 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
 
   if ((bp.address & 0xc0) == 0x80)
   {
-    auto tex_address = TexUnitAddress::FromBPAddress(bp.address);
-
-    switch (tex_address.Reg)
+    switch (TEX_UNIT_REGISTER(bp.address))
     {
     // ------------------------
     // BPMEM_TX_SETMODE0 - (Texture lookup and filtering mode) LOD/BIAS Clamp, MaxAnsio, LODBIAS,
     // DiagLoad, Min Filter, Mag Filter, Wrap T, S
     // BPMEM_TX_SETMODE1 - (LOD Stuff) - Max LOD, Min LOD
     // ------------------------
-    case TexUnitAddress::Register::SETMODE0:
-    case TexUnitAddress::Register::SETMODE1:
-      TMEM::ConfigurationChanged(tex_address, bp.newvalue);
+    case TEX_UNIT_SETMODE0:
+    case TEX_UNIT_SETMODE1:
+      TMEM::ConfigurationChanged(bp.address, bp.newvalue);
       return;
 
     // --------------------------------------------
@@ -771,21 +769,21 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     // BPMEM_TX_SETIMAGE2 - odd LOD address in TMEM - Cache Height, Cache Width, TMEM Offset
     // BPMEM_TX_SETIMAGE3 - Address of Texture in main memory
     // --------------------------------------------
-    case TexUnitAddress::Register::SETIMAGE0:
-    case TexUnitAddress::Register::SETIMAGE1:
-    case TexUnitAddress::Register::SETIMAGE2:
-    case TexUnitAddress::Register::SETIMAGE3:
-      TMEM::ConfigurationChanged(tex_address, bp.newvalue);
+    case TEX_UNIT_SETIMAGE0:
+    case TEX_UNIT_SETIMAGE1:
+    case TEX_UNIT_SETIMAGE2:
+    case TEX_UNIT_SETIMAGE3:
+      TMEM::ConfigurationChanged(bp.address, bp.newvalue);
       return;
 
     // -------------------------------
     // Set a TLUT
     // BPMEM_TX_SETTLUT - Format, TMEM Offset (offset of TLUT from start of TMEM high bank > > 5)
     // -------------------------------
-    case TexUnitAddress::Register::SETTLUT:
-      TMEM::ConfigurationChanged(tex_address, bp.newvalue);
+    case TEX_UNIT_SETTLUT:
+      TMEM::ConfigurationChanged(bp.address, bp.newvalue);
       return;
-    case TexUnitAddress::Register::UNKNOWN:
+    case TEX_UNIT_UNKNOWN:
       break;  // Not handled
     }
   }

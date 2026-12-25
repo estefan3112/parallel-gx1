@@ -35,34 +35,34 @@ void Tev::SetRasColor(RasColorChan colorChan, u32 swaptable)
 {
   switch (colorChan)
   {
-  case RasColorChan::Color0:
+  case RAS_COLOR_CHAN_COLOR0:
   {
     const u8* color = Color[0];
     ColorChannel swap[4];
-    bpmem.tevksel.GetSwapTable(swaptable, swap);
+    tev_swap_table(&bpmem.tevksel, swaptable, swap);
     RasColor.r = color[u32(swap[0])];
     RasColor.g = color[u32(swap[1])];
     RasColor.b = color[u32(swap[2])];
     RasColor.a = color[u32(swap[3])];
   }
   break;
-  case RasColorChan::Color1:
+  case RAS_COLOR_CHAN_COLOR1:
   {
     const u8* color = Color[1];
     ColorChannel swap[4];
-    bpmem.tevksel.GetSwapTable(swaptable, swap);
+    tev_swap_table(&bpmem.tevksel, swaptable, swap);
     RasColor.r = color[u32(swap[0])];
     RasColor.g = color[u32(swap[1])];
     RasColor.b = color[u32(swap[2])];
     RasColor.a = color[u32(swap[3])];
   }
   break;
-  case RasColorChan::AlphaBump:
+  case RAS_COLOR_CHAN_ALPHA_BUMP:
   {
     RasColor = TevColor::All(AlphaBump);
   }
   break;
-  case RasColorChan::NormalizedAlphaBump:
+  case RAS_COLOR_CHAN_NORMALIZED_ALPHA_BUMP:
   {
     const u8 normalized = AlphaBump | AlphaBump >> 5;
     RasColor = TevColor::All(normalized);
@@ -70,7 +70,7 @@ void Tev::SetRasColor(RasColorChan colorChan, u32 swaptable)
   break;
   default:
   {
-    if (colorChan != RasColorChan::Zero)
+    if (colorChan != RAS_COLOR_CHAN_ZERO)
       PanicAlert("Invalid ras color channel: %u", static_cast<unsigned>(colorChan));
 
     RasColor = TevColor::All(0);
@@ -86,8 +86,8 @@ void Tev::DrawColorRegular(u32 cc, const InputRegType inputs[4])
   const u32 lshift = s_ScaleLShiftLUT[scale];
   const u32 rshift = s_ScaleRShiftLUT[scale];
   const s32 bias = s_BiasLUT[common_bits(cc, ColorCombiner_bias_BITS)];
-  const bool sub = common_bits(cc, ColorCombiner_op_BITS) == (u32)TevOp::Sub;
-  const s32 round = scale == (u32)TevScale::Divide2 ? 0 : sub ? 127 : 128;
+  const bool sub = common_bits(cc, ColorCombiner_op_BITS) == (u32)TEV_OP_SUB;
+  const s32 round = scale == (u32)TEV_SCALE_DIVIDE2 ? 0 : sub ? 127 : 128;
   TevColor& dest = Reg[common_bits(cc, ColorCombiner_dest_BITS)];
 
   for (int i = BLU_C; i <= RED_C; i++)
@@ -109,29 +109,29 @@ void Tev::DrawColorRegular(u32 cc, const InputRegType inputs[4])
   }
 }
 
-void Tev::DrawColorCompare(const TevStageCombiner::ColorCombiner& cc, const InputRegType inputs[4])
+void Tev::DrawColorCompare(const ColorCombiner& cc, const InputRegType inputs[4])
 {
   for (int i = BLU_C; i <= RED_C; i++)
   {
     u32 a, b;
     switch (cc.compare_mode)
     {
-    case TevCompareMode::R8:
+    case TEV_COMPARE_MODE_R8:
       a = inputs[RED_C].a;
       b = inputs[RED_C].b;
       break;
 
-    case TevCompareMode::GR16:
+    case TEV_COMPARE_MODE_GR16:
       a = (inputs[GRN_C].a << 8) | inputs[RED_C].a;
       b = (inputs[GRN_C].b << 8) | inputs[RED_C].b;
       break;
 
-    case TevCompareMode::BGR24:
+    case TEV_COMPARE_MODE_BGR24:
       a = (inputs[BLU_C].a << 16) | (inputs[GRN_C].a << 8) | inputs[RED_C].a;
       b = (inputs[BLU_C].b << 16) | (inputs[GRN_C].b << 8) | inputs[RED_C].b;
       break;
 
-    case TevCompareMode::RGB8:
+    case TEV_COMPARE_MODE_RGB8:
       a = inputs[i].a;
       b = inputs[i].b;
       break;
@@ -141,7 +141,7 @@ void Tev::DrawColorCompare(const TevStageCombiner::ColorCombiner& cc, const Inpu
       continue;
     }
 
-    if (cc.comparison == TevComparison::GT)
+    if (cc.comparison == TEV_COMPARISON_GT)
       Reg[u32(cc.dest)][i] = inputs[i].d + ((a > b) ? inputs[i].c : 0);
     else
       Reg[u32(cc.dest)][i] = inputs[i].d + ((a == b) ? inputs[i].c : 0);
@@ -153,14 +153,14 @@ void Tev::DrawAlphaRegular(u32 ac, const InputRegType inputs[4])
   const u32 scale = common_bits(ac, AlphaCombiner_scale_BITS);
   const u32 lshift = s_ScaleLShiftLUT[scale];
   const s32 bias = s_BiasLUT[common_bits(ac, AlphaCombiner_bias_BITS)];
-  const bool sub = common_bits(ac, AlphaCombiner_op_BITS) == (u32)TevOp::Sub;
+  const bool sub = common_bits(ac, AlphaCombiner_op_BITS) == (u32)TEV_OP_SUB;
   const InputRegType& InputReg = inputs[ALP_C];
 
   const u16 c = InputReg.c + (InputReg.c >> 7);
 
   s32 temp = InputReg.a * (256 - c) + (InputReg.b * c);
   temp <<= lshift;
-  temp += (scale == (u32)TevScale::Divide2) ? 0 : sub ? 127 : 128;
+  temp += (scale == (u32)TEV_SCALE_DIVIDE2) ? 0 : sub ? 127 : 128;
   temp = sub ? (-temp >> 8) : (temp >> 8);
 
   s32 result = ((InputReg.d + bias) << lshift) + temp;
@@ -169,27 +169,27 @@ void Tev::DrawAlphaRegular(u32 ac, const InputRegType inputs[4])
   Reg[common_bits(ac, AlphaCombiner_dest_BITS)].a = result;
 }
 
-void Tev::DrawAlphaCompare(const TevStageCombiner::AlphaCombiner& ac, const InputRegType inputs[4])
+void Tev::DrawAlphaCompare(const AlphaCombiner& ac, const InputRegType inputs[4])
 {
   u32 a, b;
   switch (ac.compare_mode)
   {
-  case TevCompareMode::R8:
+  case TEV_COMPARE_MODE_R8:
     a = inputs[RED_C].a;
     b = inputs[RED_C].b;
     break;
 
-  case TevCompareMode::GR16:
+  case TEV_COMPARE_MODE_GR16:
     a = (inputs[GRN_C].a << 8) | inputs[RED_C].a;
     b = (inputs[GRN_C].b << 8) | inputs[RED_C].b;
     break;
 
-  case TevCompareMode::BGR24:
+  case TEV_COMPARE_MODE_BGR24:
     a = (inputs[BLU_C].a << 16) | (inputs[GRN_C].a << 8) | inputs[RED_C].a;
     b = (inputs[BLU_C].b << 16) | (inputs[GRN_C].b << 8) | inputs[RED_C].b;
     break;
 
-  case TevCompareMode::A8:
+  case TEV_COMPARE_MODE_A8:
     a = inputs[ALP_C].a;
     b = inputs[ALP_C].b;
     break;
@@ -199,7 +199,7 @@ void Tev::DrawAlphaCompare(const TevStageCombiner::AlphaCombiner& ac, const Inpu
     return;
   }
 
-  if (ac.comparison == TevComparison::GT)
+  if (ac.comparison == TEV_COMPARISON_GT)
     Reg[u32(ac.dest)].a = inputs[ALP_C].d + ((a > b) ? inputs[ALP_C].c : 0);
   else
     Reg[u32(ac.dest)].a = inputs[ALP_C].d + ((a == b) ? inputs[ALP_C].c : 0);
@@ -209,21 +209,21 @@ static bool AlphaCompare(int alpha, int ref, CompareMode comp)
 {
   switch (comp)
   {
-  case CompareMode::Always:
+  case COMPARE_MODE_ALWAYS:
     return true;
-  case CompareMode::Never:
+  case COMPARE_MODE_NEVER:
     return false;
-  case CompareMode::LEqual:
+  case COMPARE_MODE_LEQUAL:
     return alpha <= ref;
-  case CompareMode::Less:
+  case COMPARE_MODE_LESS:
     return alpha < ref;
-  case CompareMode::GEqual:
+  case COMPARE_MODE_GEQUAL:
     return alpha >= ref;
-  case CompareMode::Greater:
+  case COMPARE_MODE_GREATER:
     return alpha > ref;
-  case CompareMode::Equal:
+  case COMPARE_MODE_EQUAL:
     return alpha == ref;
-  case CompareMode::NEqual:
+  case COMPARE_MODE_NEQUAL:
     return alpha != ref;
   default:
     PanicAlert("Invalid compare mode %u", static_cast<unsigned>(comp));
@@ -238,13 +238,13 @@ static bool TevAlphaTest(int alpha)
 
   switch (bpmem.alpha_test.logic)
   {
-  case AlphaTestOp::And:
+  case ALPHA_TEST_OP_AND:
     return comp0 && comp1;
-  case AlphaTestOp::Or:
+  case ALPHA_TEST_OP_OR:
     return comp0 || comp1;
-  case AlphaTestOp::Xor:
+  case ALPHA_TEST_OP_XOR:
     return comp0 ^ comp1;
-  case AlphaTestOp::Xnor:
+  case ALPHA_TEST_OP_XNOR:
     return !(comp0 ^ comp1);
   default:
     PanicAlert("Invalid AlphaTestOp %u", static_cast<unsigned>(bpmem.alpha_test.logic));
@@ -256,19 +256,19 @@ static inline s32 WrapIndirectCoord(s32 coord, IndTexWrap wrapMode)
 {
   switch (wrapMode)
   {
-  case IndTexWrap::ITW_OFF:
+  case IND_TEX_WRAP_OFF:
     return coord;
-  case IndTexWrap::ITW_256:
+  case IND_TEX_WRAP_256:
     return (coord & ((256 << 7) - 1));
-  case IndTexWrap::ITW_128:
+  case IND_TEX_WRAP_128:
     return (coord & ((128 << 7) - 1));
-  case IndTexWrap::ITW_64:
+  case IND_TEX_WRAP_64:
     return (coord & ((64 << 7) - 1));
-  case IndTexWrap::ITW_32:
+  case IND_TEX_WRAP_32:
     return (coord & ((32 << 7) - 1));
-  case IndTexWrap::ITW_16:
+  case IND_TEX_WRAP_16:
     return (coord & ((16 << 7) - 1));
-  case IndTexWrap::ITW_0:
+  case IND_TEX_WRAP_0:
     return 0;
   default:
     PanicAlert("Invalid indirect wrap mode %u", static_cast<unsigned>(wrapMode));
@@ -287,16 +287,16 @@ void Tev::Indirect(unsigned int stageNum, s32 s, s32 t)
   // alpha bump select
   switch ((IndTexBumpAlpha)common_bits(indirect, TevStageIndirect_bs_BITS))
   {
-  case IndTexBumpAlpha::Off:
+  case IND_TEX_BUMP_ALPHA_OFF:
     AlphaBump = 0;
     break;
-  case IndTexBumpAlpha::S:
+  case IND_TEX_BUMP_ALPHA_S:
     AlphaBump = indmap[TextureSampler::ALP_SMP];
     break;
-  case IndTexBumpAlpha::T:
+  case IND_TEX_BUMP_ALPHA_T:
     AlphaBump = indmap[TextureSampler::BLU_SMP];
     break;
-  case IndTexBumpAlpha::U:
+  case IND_TEX_BUMP_ALPHA_U:
     AlphaBump = indmap[TextureSampler::GRN_SMP];
     break;
   default:
@@ -306,7 +306,7 @@ void Tev::Indirect(unsigned int stageNum, s32 s, s32 t)
 
   // bias select
   const s16 biasValue =
-      common_bits(indirect, TevStageIndirect_fmt_BITS) == (u32)IndTexFormat::ITF_8 ? -128 : 1;
+      common_bits(indirect, TevStageIndirect_fmt_BITS) == (u32)IND_TEX_FORMAT_8 ? -128 : 1;
   s16 bias[3];
   bias[0] = (indirect & COMMON_BIT(4)) ? biasValue : 0;
   bias[1] = (indirect & COMMON_BIT(5)) ? biasValue : 0;
@@ -315,25 +315,25 @@ void Tev::Indirect(unsigned int stageNum, s32 s, s32 t)
   // format
   switch ((IndTexFormat)common_bits(indirect, TevStageIndirect_fmt_BITS))
   {
-  case IndTexFormat::ITF_8:
+  case IND_TEX_FORMAT_8:
     indcoord[0] = indmap[TextureSampler::ALP_SMP] + bias[0];
     indcoord[1] = indmap[TextureSampler::BLU_SMP] + bias[1];
     indcoord[2] = indmap[TextureSampler::GRN_SMP] + bias[2];
     AlphaBump = AlphaBump & 0xf8;
     break;
-  case IndTexFormat::ITF_5:
+  case IND_TEX_FORMAT_5:
     indcoord[0] = (indmap[TextureSampler::ALP_SMP] >> 3) + bias[0];
     indcoord[1] = (indmap[TextureSampler::BLU_SMP] >> 3) + bias[1];
     indcoord[2] = (indmap[TextureSampler::GRN_SMP] >> 3) + bias[2];
     AlphaBump = AlphaBump << 5;
     break;
-  case IndTexFormat::ITF_4:
+  case IND_TEX_FORMAT_4:
     indcoord[0] = (indmap[TextureSampler::ALP_SMP] >> 4) + bias[0];
     indcoord[1] = (indmap[TextureSampler::BLU_SMP] >> 4) + bias[1];
     indcoord[2] = (indmap[TextureSampler::GRN_SMP] >> 4) + bias[2];
     AlphaBump = AlphaBump << 4;
     break;
-  case IndTexFormat::ITF_3:
+  case IND_TEX_FORMAT_3:
     indcoord[0] = (indmap[TextureSampler::ALP_SMP] >> 5) + bias[0];
     indcoord[1] = (indmap[TextureSampler::BLU_SMP] >> 5) + bias[1];
     indcoord[2] = (indmap[TextureSampler::GRN_SMP] >> 5) + bias[2];
@@ -350,15 +350,15 @@ void Tev::Indirect(unsigned int stageNum, s32 s, s32 t)
 
   // matrix multiply - results might overflow, but we don't care since we only use the lower 24 bits
   // of the result.
-  if (matrix_index != (u32)IndMtxIndex::Off)
+  if (matrix_index != (u32)IND_MTX_INDEX_OFF)
   {
     const IND_MTX& indmtx = bpmem.indmtx[matrix_index - 1];
 
-    const int shift = 17 - indmtx.GetScale();
+    const int shift = 17 - ind_mtx_scale(&indmtx);
 
     switch ((IndMtxId)common_bits(indirect, TevStageIndirect_matrix_id_BITS))
     {
-    case IndMtxId::Indirect:
+    case IND_MTX_ID_INDIRECT:
       // matrix values are S0.10, output format is S17.7, so divide by 8
       indtevtrans[0] = (indmtx.col0.ma * indcoord[0] + indmtx.col1.mc * indcoord[1] +
                         indmtx.col2.me * indcoord[2]) >>
@@ -367,13 +367,13 @@ void Tev::Indirect(unsigned int stageNum, s32 s, s32 t)
                         indmtx.col2.mf * indcoord[2]) >>
                        3;
       break;
-    case IndMtxId::S:
+    case IND_MTX_ID_S:
       // s is S17.7, matrix elements are divided by 256, output is S17.7, so divide by 256. - TODO:
       // Maybe, since s is actually stored as S24, we should divide by 256*64?
       indtevtrans[0] = s * indcoord[0] / 256;
       indtevtrans[1] = t * indcoord[0] / 256;
       break;
-    case IndMtxId::T:
+    case IND_MTX_ID_T:
       indtevtrans[0] = s * indcoord[1] / 256;
       indtevtrans[1] = t * indcoord[1] / 256;
       break;
@@ -389,7 +389,7 @@ void Tev::Indirect(unsigned int stageNum, s32 s, s32 t)
   else
   {
     // If matrix_index is Off (0), matrix_id should be Indirect (0)
-    ASSERT(common_bits(indirect, TevStageIndirect_matrix_id_BITS) == (u32)IndMtxId::Indirect);
+    ASSERT(common_bits(indirect, TevStageIndirect_matrix_id_BITS) == (u32)IND_MTX_ID_INDIRECT);
   }
 
   if (indirect & COMMON_BIT(TevStageIndirect_fb_addprev_SHIFT))
@@ -430,8 +430,8 @@ void Tev::Draw()
     const int stageNum2 = stageNum >> 1;
     const int stageOdd = stageNum & 1;
 
-    u32 texcoordSel = bpmem.tevindref.getTexCoord(stageNum);
-    const u32 texmap = bpmem.tevindref.getTexMap(stageNum);
+    u32 texcoordSel = iref_texcoord(bpmem.tevindref, stageNum);
+    const u32 texmap = iref_texmap(bpmem.tevindref, stageNum);
 
     // Quirk: when the tex coord is not less than the number of tex gens (i.e. the tex coord does
     // not exist), then tex coord 0 is used (though sometimes glitchy effects happen on console).
@@ -490,13 +490,13 @@ void Tev::Draw()
         std::memset(texel, 0, 4);
       }
 
-      RawTexColor.r = texel[u32(ColorChannel::Red)];
-      RawTexColor.g = texel[u32(ColorChannel::Green)];
-      RawTexColor.b = texel[u32(ColorChannel::Blue)];
-      RawTexColor.a = texel[u32(ColorChannel::Alpha)];
+      RawTexColor.r = texel[u32(COLOR_CHANNEL_RED)];
+      RawTexColor.g = texel[u32(COLOR_CHANNEL_GREEN)];
+      RawTexColor.b = texel[u32(COLOR_CHANNEL_BLUE)];
+      RawTexColor.a = texel[u32(COLOR_CHANNEL_ALPHA)];
 
       ColorChannel swap[4];
-      bpmem.tevksel.GetSwapTable(common_bits(ac, AlphaCombiner_tswap_BITS), swap);
+      tev_swap_table(&bpmem.tevksel, common_bits(ac, AlphaCombiner_tswap_BITS), swap);
       TexColor.r = texel[u32(swap[0])];
       TexColor.g = texel[u32(swap[1])];
       TexColor.b = texel[u32(swap[2])];
@@ -540,7 +540,7 @@ void Tev::Draw()
     TevColor& color_dest = Reg[common_bits(cc, ColorCombiner_dest_BITS)];
     TevColor& alpha_dest = Reg[common_bits(ac, AlphaCombiner_dest_BITS)];
 
-    if (common_bits(cc, ColorCombiner_bias_BITS) != (u32)TevBias::Compare)
+    if (common_bits(cc, ColorCombiner_bias_BITS) != (u32)TEV_BIAS_COMPARE)
       DrawColorRegular(cc, inputs);
     else
       DrawColorCompare(combiner.colorC, inputs);
@@ -558,7 +558,7 @@ void Tev::Draw()
       color_dest.b = Clamp1024(color_dest.b);
     }
 
-    if (common_bits(ac, AlphaCombiner_bias_BITS) != (u32)TevBias::Compare)
+    if (common_bits(ac, AlphaCombiner_bias_BITS) != (u32)TEV_BIAS_COMPARE)
       DrawAlphaRegular(ac, inputs);
     else
       DrawAlphaCompare(combiner.alphaC, inputs);
@@ -581,49 +581,49 @@ void Tev::Draw()
     return;
 
   // z texture
-  if (bpmem.ztex2.op != ZTexOp::Disabled)
+  if (bpmem.ztex2.op != ZTEX_OP_DISABLED)
   {
     u32 ztex = bpmem.ztex1.bias;
     switch (bpmem.ztex2.type)
     {
-    case ZTexFormat::U8:
+    case ZTEX_FORMAT_U8:
       ztex += RawTexColor[ALP_C];
       break;
-    case ZTexFormat::U16:
+    case ZTEX_FORMAT_U16:
       ztex += RawTexColor[ALP_C] << 8 | RawTexColor[RED_C];
       break;
-    case ZTexFormat::U24:
+    case ZTEX_FORMAT_U24:
       ztex += RawTexColor[RED_C] << 16 | RawTexColor[GRN_C] << 8 | RawTexColor[BLU_C];
       break;
     default:
       PanicAlert("Invalid ztex format %u", static_cast<unsigned>(bpmem.ztex2.type));
     }
 
-    if (bpmem.ztex2.op == ZTexOp::Add)
+    if (bpmem.ztex2.op == ZTEX_OP_ADD)
       ztex += Position[2];
 
     Position[2] = ztex & 0x00ffffff;
   }
 
   // fog
-  if (bpmem.fog.c_proj_fsel.fsel != FogType::Off)
+  if (bpmem.fog.c_proj_fsel.fsel != FOG_TYPE_OFF)
   {
     float ze;
 
-    if (bpmem.fog.c_proj_fsel.proj == FogProjection::Perspective)
+    if (bpmem.fog.c_proj_fsel.proj == FOG_PROJECTION_PERSPECTIVE)
     {
       // perspective
       // ze = A/(B - (Zs >> B_SHF))
       const s32 denom = bpmem.fog.b_magnitude - (Position[2] >> bpmem.fog.b_shift);
       // in addition downscale magnitude and zs to 0.24 bits
-      ze = (bpmem.fog.GetA() * 16777215.0f) / static_cast<float>(denom);
+      ze = (fog_params_a(&bpmem.fog) * 16777215.0f) / static_cast<float>(denom);
     }
     else
     {
       // orthographic
       // ze = a*Zs
       // in addition downscale zs to 0.24 bits
-      ze = bpmem.fog.GetA() * (static_cast<float>(Position[2]) / 16777215.0f);
+      ze = fog_params_a(&bpmem.fog) * (static_cast<float>(Position[2]) / 16777215.0f);
     }
 
     if (bpmem.fogRange.Base.Enabled)
@@ -648,8 +648,8 @@ void Tev::Draw()
       const int indexupper = indexlower + 1;
       // Look up coefficient... Seems like multiplying by 4 makes Fortune Street work properly (fog
       // is too strong without the factor)
-      const float klower = bpmem.fogRange.K[indexlower / 2].GetValue(indexlower % 2) * 4.f;
-      const float kupper = bpmem.fogRange.K[indexupper / 2].GetValue(indexupper % 2) * 4.f;
+      const float klower = fog_range_k(bpmem.fogRange.K[indexlower / 2], indexlower % 2) * 4.f;
+      const float kupper = fog_range_k(bpmem.fogRange.K[indexupper / 2], indexupper % 2) * 4.f;
 
       // linearly interpolate the samples and multiple ze by the resulting adjustment factor
       const float factor = indexupper - floatindex;
@@ -659,24 +659,24 @@ void Tev::Draw()
                        // GXInitFogAdjTable): 1/cos = c/b = sqrt(a^2+b^2)/b
     }
 
-    ze -= bpmem.fog.GetC();
+    ze -= fog_params_c(&bpmem.fog);
 
     // clamp 0 to 1, and no fog where there is no depth to go by (0/0)
     float fog = ze > 0.f ? std::min(ze, 1.f) : 0.f;
 
     switch (bpmem.fog.c_proj_fsel.fsel)
     {
-    case FogType::Exp:
+    case FOG_TYPE_EXP:
       fog = 1.0f - pow(2.0f, -8.0f * fog);
       break;
-    case FogType::ExpSq:
+    case FOG_TYPE_EXP_SQ:
       fog = 1.0f - pow(2.0f, -8.0f * fog * fog);
       break;
-    case FogType::BackwardsExp:
+    case FOG_TYPE_BACKWARDS_EXP:
       fog = 1.0f - fog;
       fog = pow(2.0f, -8.0f * fog);
       break;
-    case FogType::BackwardsExpSq:
+    case FOG_TYPE_BACKWARDS_EXP_SQ:
       fog = 1.0f - fog;
       fog = pow(2.0f, -8.0f * fog * fog);
       break;
@@ -693,7 +693,7 @@ void Tev::Draw()
     output[BLU_C] = (output[BLU_C] * invFog + fogInt * bpmem.fog.color.b) >> 8;
   }
 
-  if (bpmem.GetEmulatedZ() == EmulatedZ::Late)
+  if (bp_emulated_z(&bpmem) == EMULATED_Z_LATE)
   {
     // TODO: Check against hw if these values get incremented even if depth testing is disabled
     EfbInterface::IncPerfCounterQuadCount(PQ_ZCOMP_INPUT);

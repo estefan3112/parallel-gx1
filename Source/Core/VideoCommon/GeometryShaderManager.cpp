@@ -52,7 +52,7 @@ void gsm_set_constants(geometry_shader_manager_t* gsm, PrimitiveType prim)
   {
     gsm->projection_changed = false;
 
-    if (xfmem.projection.type == ProjectionType::Perspective)
+    if (xfmem.projection.type == PROJECTION_TYPE_PERSPECTIVE)
     {
       const float offset = g_ActiveConfig.stereo_depth;
       constants->stereoparams[0] = g_ActiveConfig.bStereoSwapEyes ? offset : -offset;
@@ -91,12 +91,12 @@ void gsm_set_constants(geometry_shader_manager_t* gsm, PrimitiveType prim)
 
   if (video_config_vs_line_point_expand(&g_ActiveConfig))
   {
-    if (prim == PrimitiveType::Points)
-      gsm_set_vs_expand(gsm, VSExpand::Point);
-    else if (prim == PrimitiveType::Lines)
-      gsm_set_vs_expand(gsm, VSExpand::Line);
+    if (prim == PRIMITIVE_TYPE_POINTS)
+      gsm_set_vs_expand(gsm, VS_EXPAND_POINT);
+    else if (prim == PRIMITIVE_TYPE_LINES)
+      gsm_set_vs_expand(gsm, VS_EXPAND_LINE);
     else
-      gsm_set_vs_expand(gsm, VSExpand::None);
+      gsm_set_vs_expand(gsm, VS_EXPAND_NONE);
   }
 
   if (gsm->viewport_changed)

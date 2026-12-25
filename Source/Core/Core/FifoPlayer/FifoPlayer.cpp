@@ -56,7 +56,7 @@ static bool AddPart(analyzed_frame_info_t* info, enum frame_part_type type, u32 
   part.m_type = type;
   part.m_start = start;
   part.m_end = end;
-  new (&part.m_cpmem) CPState(cpmem);
+  part.m_cpmem = cpmem;
   return true;
 }
 
@@ -83,7 +83,7 @@ static u32 AnalyzeCommand(fifo_playback_analyzer_t* analyzer, const u8* data, u3
   switch (cmd.kind)
   {
   case OPCODE_CP:
-    analyzer->cpmem.LoadCPReg(cmd.sub_command, cmd.value);
+    cp_state_load(&analyzer->cpmem, cmd.sub_command, cmd.value);
     break;
   case OPCODE_BP:
     is_copy = cmd.sub_command == BPMEM_TRIGGER_EFB_COPY;
@@ -132,7 +132,7 @@ static void AnalyzeFrames(fifo_data_file_t* file, analyzed_frame_info_t* frame_i
   analyzer.end_of_primitives = false;
   analyzer.efb_copy = false;
   analyzer.was_primitive = false;
-  new (&analyzer.cpmem) CPState(file->cp_mem);
+  cp_state_from_registers(&analyzer.cpmem, file->cp_mem);
 
   for (frame_no = 0; frame_no < file->num_frames; frame_no++)
   {
@@ -585,12 +585,12 @@ static void fifop_clear_efb(fifo_player_t* fp)
   copy.clamp_top = false;
   copy.clamp_bottom = false;
   copy.unknown_bit = false;
-  copy.target_pixel_format = static_cast<u32>(EFBCopyFormat::RGBA8) << 1;
-  copy.gamma = GammaCorrection::Gamma1_0;
+  copy.target_pixel_format = static_cast<u32>(EFB_COPY_FORMAT_RGBA8) << 1;
+  copy.gamma = GAMMA_CORRECTION_1_0;
   copy.half_scale = false;
   copy.scale_invert = false;
   copy.clear = true;
-  copy.frame_to_field = FrameToField::Progressive;
+  copy.frame_to_field = FRAME_TO_FIELD_PROGRESSIVE;
   copy.copy_to_xfb = false;
   copy.intensity_fmt = false;
   copy.auto_conv = false;

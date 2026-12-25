@@ -3,10 +3,12 @@
 
 #pragma once
 
+#include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "VideoCommon/CPMemory.h"
 
 class NativeVertexFormat;
+class VertexLoaderBase;
 struct PortableVertexDeclaration;
 
 namespace OpcodeDecoder

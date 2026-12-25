@@ -713,7 +713,7 @@ RcTcacheEntry TextureCacheBase::CreatePaletteEntryWithOffset(const RcTcacheEntry
   decoded_entry->SetNotCopy();
   decoded_entry->may_have_overlapping_textures = entry->may_have_overlapping_textures;
 
-  const u32 palette_size = entry->format == TextureFormat::I4 ? 32 : 512;
+  const u32 palette_size = entry->format == TEXTURE_FORMAT_I4 ? 32 : 512;
   if (!g_vertex_manager->UploadTexelBuffer(palette, palette_size,
                                            TexelBufferFormat::TEXEL_BUFFER_FORMAT_R16_UINT,
                                            texel_buffer_offset))
@@ -745,7 +745,7 @@ void TextureCacheBase::RenderPaletteEntry(u32 texel_buffer_offset, const RcTcach
   };
   static_assert(std::is_standard_layout<Uniforms>::value);
   Uniforms uniforms = {};
-  uniforms.multiplier = entry->format == TextureFormat::I4 ? 15.0f : 255.0f;
+  uniforms.multiplier = entry->format == TEXTURE_FORMAT_I4 ? 15.0f : 255.0f;
   uniforms.texel_buffer_offset = texel_buffer_offset;
   g_vertex_manager->UploadUtilityUniforms(&uniforms, sizeof(uniforms));
 
@@ -1505,13 +1505,13 @@ RcTcacheEntry TextureCacheBase::DoPartialTextureUpdates(RcTcacheEntry& entry_to_
 // misaligned from the correct pixels when filtered anisotropically.
 static bool IsAnisotropicEnhancementSafe(const TexMode0& tm0)
 {
-  return !(tm0.min_filter == FilterMode::Near && tm0.mag_filter == FilterMode::Near);
+  return !(tm0.min_filter == FILTER_MODE_NEAR && tm0.mag_filter == FILTER_MODE_NEAR);
 }
 
 SamplerState TextureCacheBase::GetSamplerState(u32 index, float custom_tex_scale, bool custom_tex,
                                                bool has_arbitrary_mips)
 {
-  const TexMode0& tm0 = bpmem.tex.GetUnit(index).texMode0;
+  const TexMode0& tm0 = tex_unit(&bpmem.tex, index)->texMode0;
 
   SamplerState state = {};
   state.Generate(bpmem, index);
@@ -1519,16 +1519,16 @@ SamplerState TextureCacheBase::GetSamplerState(u32 index, float custom_tex_scale
   // Force texture filtering config option.
   if (g_ActiveConfig.texture_filtering_mode == TEXTURE_FILTERING_NEAREST)
   {
-    state.tm0.min_filter = FilterMode::Near;
-    state.tm0.mag_filter = FilterMode::Near;
-    state.tm0.mipmap_filter = FilterMode::Near;
+    state.tm0.min_filter = FILTER_MODE_NEAR;
+    state.tm0.mag_filter = FILTER_MODE_NEAR;
+    state.tm0.mipmap_filter = FILTER_MODE_NEAR;
   }
   else if (g_ActiveConfig.texture_filtering_mode == TEXTURE_FILTERING_LINEAR)
   {
-    state.tm0.min_filter = FilterMode::Linear;
-    state.tm0.mag_filter = FilterMode::Linear;
+    state.tm0.min_filter = FILTER_MODE_LINEAR;
+    state.tm0.mag_filter = FILTER_MODE_LINEAR;
     state.tm0.mipmap_filter =
-        tm0.mipmap_filter != MipMode::None ? FilterMode::Linear : FilterMode::Near;
+        tm0.mipmap_filter != MIP_MODE_NONE ? FILTER_MODE_LINEAR : FILTER_MODE_NEAR;
   }
 
   // Custom textures may have a greater number of mips
@@ -1551,13 +1551,13 @@ SamplerState TextureCacheBase::GetSamplerState(u32 index, float custom_tex_scale
     // Letting the game set other combinations will have varying arbitrary results;
     // possibly being interpreted as equal to bilinear/trilinear, implicitly
     // disabling anisotropy, or changing the anisotropic algorithm employed.
-    state.tm0.min_filter = FilterMode::Linear;
-    state.tm0.mag_filter = FilterMode::Linear;
-    if (tm0.mipmap_filter != MipMode::None)
-      state.tm0.mipmap_filter = FilterMode::Linear;
+    state.tm0.min_filter = FILTER_MODE_LINEAR;
+    state.tm0.mag_filter = FILTER_MODE_LINEAR;
+    if (tm0.mipmap_filter != MIP_MODE_NONE)
+      state.tm0.mipmap_filter = FILTER_MODE_LINEAR;
   }
 
-  if (has_arbitrary_mips && tm0.mipmap_filter != MipMode::None)
+  if (has_arbitrary_mips && tm0.mipmap_filter != MIP_MODE_NONE)
   {
     // Apply a secondary bias calculated from the IR scale to pull inwards mipmaps
     // that have arbitrary contents, eg. are used for fog effects where the
@@ -1569,7 +1569,7 @@ SamplerState TextureCacheBase::GetSamplerState(u32 index, float custom_tex_scale
     // Anisotropic also pushes mips farther away so it cannot be used either
     state.tm0.anisotropic_filtering = 0;
   }
-  else if (tm0.mipmap_filter != MipMode::None)
+  else if (tm0.mipmap_filter != MIP_MODE_NONE)
   {
     // Drawn at the temporal upscaler's render size, sampled as sharp as at the size it shows:
     // its mip bias (0 when not)
@@ -1813,7 +1813,7 @@ TCacheEntry* TextureCacheBase::LoadImpl(u32 stage, bool force_reload)
   // We need to keep track of invalided textures until they have actually been replaced or
   // re-loaded
   TMEM::Bind(texture_info.GetStage(), entry->NumBlocksX(), entry->NumBlocksY(),
-             entry->GetNumLevels() > 1, entry->format == TextureFormat::RGBA8);
+             entry->GetNumLevels() > 1, entry->format == TEXTURE_FORMAT_RGBA8);
 
   return entry.get();
 }
@@ -2176,7 +2176,7 @@ RcTcacheEntry TextureCacheBase::CreateTextureEntry(
     // shader, however.
     const bool decode_on_gpu =
         video_config_gpu_texture_decoding(&g_ActiveConfig) &&
-        !(texture_info.IsFromTmem() && texture_info.GetTextureFormat() == TextureFormat::RGBA8);
+        !(texture_info.IsFromTmem() && texture_info.GetTextureFormat() == TEXTURE_FORMAT_RGBA8);
 
     ArbitraryMipmapDetector arbitrary_mip_detector;
     // nothing reads the decoded levels back without the mipmap detection
@@ -2218,7 +2218,7 @@ RcTcacheEntry TextureCacheBase::CreateTextureEntry(
                                                              decoded_texture_size) :
                                     nullptr;
       u8* const decoded = lent ? lent : dst_buffer;
-      if (!(texture_info.GetTextureFormat() == TextureFormat::RGBA8 && texture_info.IsFromTmem()))
+      if (!(texture_info.GetTextureFormat() == TEXTURE_FORMAT_RGBA8 && texture_info.IsFromTmem()))
       {
         TexDecoder_Decode(decoded, texture_info.GetData(), expanded_width, expanded_height,
                           texture_info.GetTextureFormat(), texture_info.GetTlutAddress(),
@@ -2432,7 +2432,7 @@ RcTcacheEntry TextureCacheBase::GetXFBTexture(u32 address, u32 width, u32 height
                                            AbstractTextureType::Texture_2DArray));
 
   entry->SetGeneralParameters(address, total_size,
-                              TextureAndTLUTFormat(TextureFormat::XFB, TLUTFormat::IA8), true);
+                              TextureAndTLUTFormat(TEXTURE_FORMAT_XFB, TLUT_FORMAT_IA8), true);
   entry->SetDimensions(width, height, 1);
   entry->SetXfbCopy(stride);
 
@@ -2703,8 +2703,7 @@ void TextureCacheBase::StitchXFBCopy(RcTcacheEntry& stitched_entry)
   }
 }
 
-CopyFilterSums
-TextureCacheBase::GetRAMCopyFilterCoefficients(const CopyFilterCoefficients::Values& coefficients)
+CopyFilterSums TextureCacheBase::GetRAMCopyFilterCoefficients(const CopyFilterWeights& coefficients)
 {
   // To simplify the backend, we precalculate the three coefficients in common. Coefficients 0, 1
   // are for the row above, 2, 3, 4 are for the current pixel, and 5, 6 are for the row below.
@@ -2717,7 +2716,7 @@ TextureCacheBase::GetRAMCopyFilterCoefficients(const CopyFilterCoefficients::Val
 }
 
 CopyFilterSums
-TextureCacheBase::GetVRAMCopyFilterCoefficients(const CopyFilterCoefficients::Values& coefficients)
+TextureCacheBase::GetVRAMCopyFilterCoefficients(const CopyFilterWeights& coefficients)
 {
   // If the user disables the copy filter, only apply it to the VRAM copy.
   // This way games which are sensitive to changes to the RAM copy of the XFB will be unaffected.
@@ -2748,10 +2747,12 @@ bool TextureCacheBase::CopyFilterCanOverflow(const CopyFilterSums& coefficients)
   return coefficients.w[0] + coefficients.w[1] + coefficients.w[2] >= 128;
 }
 
-void TextureCacheBase::CopyRenderTargetToTexture(
-    u32 dstAddr, EFBCopyFormat dstFormat, u32 width, u32 height, u32 dstStride, bool is_depth_copy,
-    const struct gfx_rect& srcRect, bool isIntensity, bool scaleByHalf, float y_scale, float gamma,
-    bool clamp_top, bool clamp_bottom, const CopyFilterCoefficients::Values& filter_coefficients)
+void TextureCacheBase::CopyRenderTargetToTexture(u32 dstAddr, EFBCopyFormat dstFormat, u32 width,
+                                                 u32 height, u32 dstStride, bool is_depth_copy,
+                                                 const struct gfx_rect& srcRect, bool isIntensity,
+                                                 bool scaleByHalf, float y_scale, float gamma,
+                                                 bool clamp_top, bool clamp_bottom,
+                                                 const CopyFilterWeights& filter_coefficients)
 {
   // Emulation methods:
   //
@@ -2811,7 +2812,7 @@ void TextureCacheBase::CopyRenderTargetToTexture(
   //
   // Disadvantage of all methods: Calling this function requires the GPU to perform a pipeline flush
   // which stalls any further CPU processing.
-  const bool is_xfb_copy = !is_depth_copy && !isIntensity && dstFormat == EFBCopyFormat::XFB;
+  const bool is_xfb_copy = !is_depth_copy && !isIntensity && dstFormat == EFB_COPY_FORMAT_XFB;
   m_xfb_copy = nullptr;
   bool copy_to_vram = g_backend_info.bSupportsCopyToVram && !g_ActiveConfig.bDisableCopyToVRAM;
   bool copy_to_ram =
@@ -2856,7 +2857,7 @@ void TextureCacheBase::CopyRenderTargetToTexture(
   const u32 num_blocks_x = actualWidth / blockW;
 
   // RGBA takes two cache lines per block; all others take one
-  const u32 bytes_per_block = baseFormat == TextureFormat::RGBA8 ? 64 : 32;
+  const u32 bytes_per_block = baseFormat == TEXTURE_FORMAT_RGBA8 ? 64 : 32;
 
   const u32 bytes_per_row = num_blocks_x * bytes_per_block;
   const u32 covered_range = num_blocks_y * dstStride;
@@ -3803,7 +3804,7 @@ bool TextureCacheBase::DecodeTextureOnGPU(RcTcacheEntry& entry, u32 dst_level, c
 u32 TCacheEntry::BytesPerRow() const
 {
   // RGBA takes two cache lines per block; all others take one
-  const u32 bytes_per_block = format == TextureFormat::RGBA8 ? 64 : 32;
+  const u32 bytes_per_block = format == TEXTURE_FORMAT_RGBA8 ? 64 : 32;
 
   return NumBlocksX() * bytes_per_block;
 }

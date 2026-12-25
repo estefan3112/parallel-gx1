@@ -48,26 +48,26 @@ using OpcodeDecoder::Primitive;
 
 // GX primitive -> RenderState primitive, no primitive restart
 constexpr PrimitiveType primitive_from_gx[8] = {
-    PrimitiveType::Triangles,  // GX_DRAW_QUADS
-    PrimitiveType::Triangles,  // GX_DRAW_QUADS_2
-    PrimitiveType::Triangles,  // GX_DRAW_TRIANGLES
-    PrimitiveType::Triangles,  // GX_DRAW_TRIANGLE_STRIP
-    PrimitiveType::Triangles,  // GX_DRAW_TRIANGLE_FAN
-    PrimitiveType::Lines,      // GX_DRAW_LINES
-    PrimitiveType::Lines,      // GX_DRAW_LINE_STRIP
-    PrimitiveType::Points,     // GX_DRAW_POINTS
+    PRIMITIVE_TYPE_TRIANGLES,  // GX_DRAW_QUADS
+    PRIMITIVE_TYPE_TRIANGLES,  // GX_DRAW_QUADS_2
+    PRIMITIVE_TYPE_TRIANGLES,  // GX_DRAW_TRIANGLES
+    PRIMITIVE_TYPE_TRIANGLES,  // GX_DRAW_TRIANGLE_STRIP
+    PRIMITIVE_TYPE_TRIANGLES,  // GX_DRAW_TRIANGLE_FAN
+    PRIMITIVE_TYPE_LINES,      // GX_DRAW_LINES
+    PRIMITIVE_TYPE_LINES,      // GX_DRAW_LINE_STRIP
+    PRIMITIVE_TYPE_POINTS,     // GX_DRAW_POINTS
 };
 
 // GX primitive -> RenderState primitive, using primitive restart
 constexpr PrimitiveType primitive_from_gx_pr[8] = {
-    PrimitiveType::TriangleStrip,  // GX_DRAW_QUADS
-    PrimitiveType::TriangleStrip,  // GX_DRAW_QUADS_2
-    PrimitiveType::TriangleStrip,  // GX_DRAW_TRIANGLES
-    PrimitiveType::TriangleStrip,  // GX_DRAW_TRIANGLE_STRIP
-    PrimitiveType::TriangleStrip,  // GX_DRAW_TRIANGLE_FAN
-    PrimitiveType::Lines,          // GX_DRAW_LINES
-    PrimitiveType::Lines,          // GX_DRAW_LINE_STRIP
-    PrimitiveType::Points,         // GX_DRAW_POINTS
+    PRIMITIVE_TYPE_TRIANGLE_STRIP,  // GX_DRAW_QUADS
+    PRIMITIVE_TYPE_TRIANGLE_STRIP,  // GX_DRAW_QUADS_2
+    PRIMITIVE_TYPE_TRIANGLE_STRIP,  // GX_DRAW_TRIANGLES
+    PRIMITIVE_TYPE_TRIANGLE_STRIP,  // GX_DRAW_TRIANGLE_STRIP
+    PRIMITIVE_TYPE_TRIANGLE_STRIP,  // GX_DRAW_TRIANGLE_FAN
+    PRIMITIVE_TYPE_LINES,           // GX_DRAW_LINES
+    PRIMITIVE_TYPE_LINES,           // GX_DRAW_LINE_STRIP
+    PRIMITIVE_TYPE_POINTS,          // GX_DRAW_POINTS
 };
 
 // Due to the BT.601 standard which the GameCube is based on being a compromise
@@ -76,7 +76,7 @@ constexpr PrimitiveType primitive_from_gx_pr[8] = {
 // Just in case any game decides to take this into account, we do both these
 // tests with a large amount of slop.
 
-static float CalculateProjectionViewportRatio(const float* projection, const Viewport& viewport)
+static float CalculateProjectionViewportRatio(const float* projection, const XFViewport& viewport)
 {
   const float projection_ar = projection[2] / projection[0];
   const float viewport_ar = viewport.wd / viewport.ht;
@@ -384,13 +384,14 @@ u32 VertexManagerBase::UsedTextures() const
 {
   u32 usedtextures = 0;
   for (u32 i = 0; i < bpmem.genMode.numtevstages + 1u; ++i)
-    if (bpmem.tevorders[i / 2].getEnable(i & 1))
-      usedtextures |= COMMON_BIT(bpmem.tevorders[i / 2].getTexMap(i & 1));
+    if (tev_order_enable(bpmem.tevorders[i / 2], i & 1))
+      usedtextures |= COMMON_BIT(tev_order_texmap(bpmem.tevorders[i / 2], i & 1));
 
   if (bpmem.genMode.numindstages > 0)
     for (unsigned int i = 0; i < bpmem.genMode.numtevstages + 1u; ++i)
-      if (bpmem.tevind[i].IsActive() && bpmem.tevind[i].bt < bpmem.genMode.numindstages)
-        usedtextures |= COMMON_BIT(bpmem.tevindref.getTexMap(bpmem.tevind[i].bt));
+      if (tev_indirect_is_active(bpmem.tevind[i]) &&
+          bpmem.tevind[i].bt < bpmem.genMode.numindstages)
+        usedtextures |= COMMON_BIT(iref_texmap(bpmem.tevindref, bpmem.tevind[i].bt));
 
   return usedtextures;
 }
@@ -440,10 +441,10 @@ void VertexManagerBase::Flush()
   for (u32 i = 0; i < xfmem.numTexGen.numTexGens; ++i)
   {
     TexMtxInfo tinfo = xfmem.texMtxInfo[i];
-    if (tinfo.texgentype != TexGenType::EmbossMap)
+    if (tinfo.texgentype != TEX_GEN_TYPE_EMBOSS_MAP)
       tinfo.hex &= 0x7ff;
-    if (tinfo.texgentype != TexGenType::Regular)
-      tinfo.projection = TexSize::ST;
+    if (tinfo.texgentype != TEX_GEN_TYPE_REGULAR)
+      tinfo.projection = TEX_SIZE_ST;
 
     PRIM_LOG("txgen%u: proj=%u, input=%u, gentype=%u, srcrow=%u, embsrc=%u, emblght=%u, "
              "postmtx=%u, postnorm=%u",
@@ -466,7 +467,7 @@ void VertexManagerBase::Flush()
   auto& system = Core::System::GetInstance();
   if (!system.IsWii())
   {
-    const bool is_perspective = xfmem.projection.type == ProjectionType::Perspective;
+    const bool is_perspective = xfmem.projection.type == PROJECTION_TYPE_PERSPECTIVE;
 
     auto& counts =
         is_perspective ? m_flush_statistics.perspective : m_flush_statistics.orthographic;
@@ -632,8 +633,8 @@ void VertexManagerBase::CalculateZSlope(NativeVertexFormat* format)
   float viewOffset[2] = {xfmem.viewport.xOrig - bpmem.scissorOffset.x * 2,
                          xfmem.viewport.yOrig - bpmem.scissorOffset.y * 2};
 
-  if (m_current_primitive_type != PrimitiveType::Triangles &&
-      m_current_primitive_type != PrimitiveType::TriangleStrip)
+  if (m_current_primitive_type != PRIMITIVE_TYPE_TRIANGLES &&
+      m_current_primitive_type != PRIMITIVE_TYPE_TRIANGLE_STRIP)
   {
     return;
   }
@@ -1059,7 +1060,7 @@ void VertexManagerBase::UploadMotionVectors(PrimitiveType primitive_type, bool g
                           index_generator_index_len(&m_index_generator),
                           g_main_cp_state.matrix_index_a.PosNormalMtxIdx,
                           bpmem.genMode.numtexgens != 0 ?
-                              static_cast<u32>(bpmem.tex.GetUnit(0).texImage3.image_base) :
+                              static_cast<u32>(tex_unit(&bpmem.tex, 0)->texImage3.image_base) :
                               0u,
                           bpmem.genMode.numtevstages};
     upscaler_match(upscaler_signature(words, 7), &c.projection[0][0], &c.posnormalmatrix[0][0],
@@ -1101,7 +1102,7 @@ void VertexManagerBase::RenderDrawCall(pixel_shader_manager_t& pixel_shader_mana
 
   if (g_backend_info.api_type != API_TYPE_D3D &&
       video_config_vs_line_point_expand(&g_ActiveConfig) &&
-      (primitive_type == PrimitiveType::Points || primitive_type == PrimitiveType::Lines))
+      (primitive_type == PRIMITIVE_TYPE_POINTS || primitive_type == PRIMITIVE_TYPE_LINES))
   {
     // VS point/line expansion puts the vertex id at gl_VertexID << 2
     // That means the base vertex has to be adjusted to match

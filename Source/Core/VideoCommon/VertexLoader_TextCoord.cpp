@@ -49,8 +49,8 @@ void TexCoord_ReadIndex(VertexLoader* loader)
 
   const auto index = DataRead<I>();
   const u8* const data =
-      VertexLoaderManager::cached_arraybases[u8(CPArray::TexCoord0 + loader->m_tcIndex)] +
-      (index * g_main_cp_state.array_strides[u8(CPArray::TexCoord0 + loader->m_tcIndex)]);
+      VertexLoaderManager::cached_arraybases[u8(CP_ARRAY_TEXCOORD0 + loader->m_tcIndex)] +
+      (index * g_main_cp_state.array_strides[u8(CP_ARRAY_TEXCOORD0 + loader->m_tcIndex)]);
   const auto scale = loader->m_tcScale[loader->m_tcIndex];
 
   for (int i = 0; i != N; ++i)

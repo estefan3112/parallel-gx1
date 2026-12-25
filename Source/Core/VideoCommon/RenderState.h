@@ -7,28 +7,11 @@
 #include <functional>
 
 #include "Common/CommonTypes.h"
+#include "VideoCommon/GXEnums.h"
 
 struct BPMemory;
 
 enum class AbstractTextureFormat : u32;
-
-enum class CompareMode : u32;
-enum class CullMode : u32;
-enum class DstBlendFactor : u32;
-enum class FilterMode : u32;
-enum class LODType : u32;
-enum class LogicOp : u32;
-enum class PixelFormat : u32;
-enum class SrcBlendFactor : u32;
-enum class WrapMode : u32;
-
-enum class PrimitiveType : u32
-{
-  Points,
-  Lines,
-  Triangles,
-  TriangleStrip,
-};
 
 union RasterizationState
 {

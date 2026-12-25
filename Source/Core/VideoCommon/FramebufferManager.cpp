@@ -612,7 +612,7 @@ bool FramebufferManager::CompileConversionPipelines()
     config.vertex_shader = g_shader_cache->GetScreenQuadVertexShader();
     config.geometry_shader = IsEFBStereo() ? g_shader_cache->GetTexcoordGeometryShader() : nullptr;
     config.pixel_shader = pixel_shader;
-    config.rasterization_state = RenderState::GetNoCullRasterizationState(PrimitiveType::Triangles);
+    config.rasterization_state = RenderState::GetNoCullRasterizationState(PRIMITIVE_TYPE_TRIANGLES);
     config.depth_state = RenderState::GetNoDepthTestingDepthState();
     config.blending_state = RenderState::GetNoBlendingBlendState();
     config.framebuffer_state = GetEFBFramebufferState();
@@ -820,7 +820,7 @@ bool FramebufferManager::CompileReadbackPipelines()
   config.vertex_shader = g_shader_cache->GetTextureCopyVertexShader();
   config.geometry_shader = IsEFBStereo() ? g_shader_cache->GetTexcoordGeometryShader() : nullptr;
   config.pixel_shader = g_shader_cache->GetTextureCopyPixelShader();
-  config.rasterization_state = RenderState::GetNoCullRasterizationState(PrimitiveType::Triangles);
+  config.rasterization_state = RenderState::GetNoCullRasterizationState(PRIMITIVE_TYPE_TRIANGLES);
   config.depth_state = RenderState::GetNoDepthTestingDepthState();
   config.blending_state = RenderState::GetNoBlendingBlendState();
   config.framebuffer_state = RenderState::GetColorFramebufferState(GetEFBColorFormat());
@@ -1090,8 +1090,8 @@ void FramebufferManager::ClearEFB(const struct gfx_rect& rc, bool color_enable, 
   // channel to 0xFF.
   // On backends that don't allow masking Alpha clears, this allows us to use the fast path
   // almost all the time
-  if (pixel_format == PixelFormat::RGB565_Z16 || pixel_format == PixelFormat::RGB8_Z24 ||
-      pixel_format == PixelFormat::Z24)
+  if (pixel_format == PIXEL_FORMAT_RGB565_Z16 || pixel_format == PIXEL_FORMAT_RGB8_Z24 ||
+      pixel_format == PIXEL_FORMAT_Z24)
   {
     // Force alpha writes, and clear the alpha channel.
     alpha_enable = true;
@@ -1114,7 +1114,7 @@ bool FramebufferManager::CompileClearPipelines()
   config.vertex_shader = vertex_shader;
   config.geometry_shader = IsEFBStereo() ? g_shader_cache->GetColorGeometryShader() : nullptr;
   config.pixel_shader = g_shader_cache->GetColorPixelShader();
-  config.rasterization_state = RenderState::GetNoCullRasterizationState(PrimitiveType::Triangles);
+  config.rasterization_state = RenderState::GetNoCullRasterizationState(PRIMITIVE_TYPE_TRIANGLES);
   config.depth_state = RenderState::GetAlwaysWriteDepthState();
   config.blending_state = RenderState::GetNoBlendingBlendState();
   config.framebuffer_state = GetEFBFramebufferState();
@@ -1279,12 +1279,12 @@ bool FramebufferManager::CompilePokePipelines()
 {
   PortableVertexDeclaration vtx_decl = {};
   vtx_decl.position.enable = true;
-  vtx_decl.position.type = ComponentFormat::Float;
+  vtx_decl.position.type = COMPONENT_FORMAT_FLOAT;
   vtx_decl.position.components = 4;
   vtx_decl.position.integer = false;
   vtx_decl.position.offset = offsetof(EFBPokeVertex, position);
   vtx_decl.colors[0].enable = true;
-  vtx_decl.colors[0].type = ComponentFormat::UByte;
+  vtx_decl.colors[0].type = COMPONENT_FORMAT_UBYTE;
   vtx_decl.colors[0].components = 4;
   vtx_decl.colors[0].integer = false;
   vtx_decl.colors[0].offset = offsetof(EFBPokeVertex, color);
@@ -1306,7 +1306,7 @@ bool FramebufferManager::CompilePokePipelines()
   config.geometry_shader = IsEFBStereo() ? g_shader_cache->GetColorGeometryShader() : nullptr;
   config.pixel_shader = g_shader_cache->GetColorPixelShader();
   config.rasterization_state = RenderState::GetNoCullRasterizationState(
-      g_backend_info.bSupportsLargePoints ? PrimitiveType::Points : PrimitiveType::Triangles);
+      g_backend_info.bSupportsLargePoints ? PRIMITIVE_TYPE_POINTS : PRIMITIVE_TYPE_TRIANGLES);
   config.depth_state = RenderState::GetNoDepthTestingDepthState();
   config.blending_state = RenderState::GetNoBlendingBlendState();
   config.framebuffer_state = GetEFBFramebufferState();

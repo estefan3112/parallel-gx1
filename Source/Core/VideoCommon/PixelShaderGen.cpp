@@ -24,34 +24,34 @@ PixelShaderUid GetPixelShaderUid()
 
   pixel_shader_uid_data* const uid_data = out.GetUidData();
   uid_data->useDstAlpha = bpmem.dstalpha.enable && bpmem.blendmode.alpha_update &&
-                          bpmem.zcontrol.pixel_format == PixelFormat::RGBA6_Z24;
+                          bpmem.zcontrol.pixel_format == PIXEL_FORMAT_RGBA6_Z24;
 
   uid_data->genMode_numindstages = bpmem.genMode.numindstages;
   uid_data->genMode_numtevstages = bpmem.genMode.numtevstages;
   uid_data->genMode_numtexgens = bpmem.genMode.numtexgens;
   uid_data->bounding_box = g_ActiveConfig.bBBoxEnable && g_bounding_box->IsEnabled();
   uid_data->rgba6_format =
-      bpmem.zcontrol.pixel_format == PixelFormat::RGBA6_Z24 && !g_ActiveConfig.bForceTrueColor;
+      bpmem.zcontrol.pixel_format == PIXEL_FORMAT_RGBA6_Z24 && !g_ActiveConfig.bForceTrueColor;
   uid_data->dither = bpmem.blendmode.dither && uid_data->rgba6_format;
-  uid_data->uint_output = bpmem.blendmode.UseLogicOp();
+  uid_data->uint_output = blend_mode_uses_logic_op(bpmem.blendmode);
 
   u32 numStages = uid_data->genMode_numtevstages + 1;
 
-  uid_data->Pretest = bpmem.alpha_test.TestResult();
-  uid_data->ztest = bpmem.GetEmulatedZ();
-  if (uid_data->ztest == EmulatedZ::Early &&
+  uid_data->Pretest = alpha_test_result(bpmem.alpha_test);
+  uid_data->ztest = bp_emulated_z(&bpmem);
+  if (uid_data->ztest == EMULATED_Z_EARLY &&
       (g_ActiveConfig.bFastDepthCalc ||
-       bpmem.alpha_test.TestResult() == AlphaTestResult::Undetermined)
+       alpha_test_result(bpmem.alpha_test) == ALPHA_TEST_UNDETERMINED)
       // We can't allow early_ztest for zfreeze because depth is overridden per-pixel.
       // This means it's impossible for zcomploc to be emulated on a zfrozen polygon.
       && !bpmem.genMode.zfreeze)
   {
-    uid_data->ztest = EmulatedZ::ForcedEarly;
+    uid_data->ztest = EMULATED_Z_FORCED_EARLY;
   }
 
-  const bool forced_early_z = uid_data->ztest == EmulatedZ::ForcedEarly;
+  const bool forced_early_z = uid_data->ztest == EMULATED_Z_FORCED_EARLY;
   const bool per_pixel_depth =
-      (bpmem.ztex2.op != ZTexOp::Disabled && uid_data->ztest == EmulatedZ::Late) ||
+      (bpmem.ztex2.op != ZTEX_OP_DISABLED && uid_data->ztest == EMULATED_Z_LATE) ||
       (!g_ActiveConfig.bFastDepthCalc && bpmem.zmode.test_enable && !forced_early_z) ||
       (bpmem.zmode.test_enable && bpmem.genMode.zfreeze);
 
@@ -76,7 +76,7 @@ PixelShaderUid GetPixelShaderUid()
   int nIndirectStagesUsed = 0;
   for (unsigned int i = 0; i < numStages; ++i)
   {
-    if (bpmem.tevind[i].IsActive())
+    if (tev_indirect_is_active(bpmem.tevind[i]))
       nIndirectStagesUsed |= 1 << bpmem.tevind[i].bt;
   }
 
@@ -84,53 +84,55 @@ PixelShaderUid GetPixelShaderUid()
   for (u32 i = 0; i < uid_data->genMode_numindstages; ++i)
   {
     if (uid_data->nIndirectStagesUsed & (1 << i))
-      uid_data->SetTevindrefValues(i, bpmem.tevindref.getTexCoord(i), bpmem.tevindref.getTexMap(i));
+      uid_data->SetTevindrefValues(i, iref_texcoord(bpmem.tevindref, i),
+                                   iref_texmap(bpmem.tevindref, i));
   }
 
   for (unsigned int n = 0; n < numStages; n++)
   {
-    uid_data->stagehash[n].tevorders_texcoord = bpmem.tevorders[n / 2].getTexCoord(n & 1);
+    uid_data->stagehash[n].tevorders_texcoord = tev_order_texcoord(bpmem.tevorders[n / 2], n & 1);
     uid_data->stagehash[n].tevind = bpmem.tevind[n].hex;
 
-    TevStageCombiner::ColorCombiner& cc = bpmem.combiners[n].colorC;
-    TevStageCombiner::AlphaCombiner& ac = bpmem.combiners[n].alphaC;
+    ColorCombiner& cc = bpmem.combiners[n].colorC;
+    AlphaCombiner& ac = bpmem.combiners[n].alphaC;
     uid_data->stagehash[n].cc = cc.hex & 0xFFFFFF;
     uid_data->stagehash[n].ac = ac.hex & 0xFFFFF0;  // Storing rswap and tswap later
 
-    if (cc.a == TevColorArg::RasAlpha || cc.a == TevColorArg::RasColor ||
-        cc.b == TevColorArg::RasAlpha || cc.b == TevColorArg::RasColor ||
-        cc.c == TevColorArg::RasAlpha || cc.c == TevColorArg::RasColor ||
-        cc.d == TevColorArg::RasAlpha || cc.d == TevColorArg::RasColor ||
-        ac.a == TevAlphaArg::RasAlpha || ac.b == TevAlphaArg::RasAlpha ||
-        ac.c == TevAlphaArg::RasAlpha || ac.d == TevAlphaArg::RasAlpha)
+    if (cc.a == TEV_COLOR_ARG_RAS_ALPHA || cc.a == TEV_COLOR_ARG_RAS_COLOR ||
+        cc.b == TEV_COLOR_ARG_RAS_ALPHA || cc.b == TEV_COLOR_ARG_RAS_COLOR ||
+        cc.c == TEV_COLOR_ARG_RAS_ALPHA || cc.c == TEV_COLOR_ARG_RAS_COLOR ||
+        cc.d == TEV_COLOR_ARG_RAS_ALPHA || cc.d == TEV_COLOR_ARG_RAS_COLOR ||
+        ac.a == TEV_ALPHA_ARG_RAS_ALPHA || ac.b == TEV_ALPHA_ARG_RAS_ALPHA ||
+        ac.c == TEV_ALPHA_ARG_RAS_ALPHA || ac.d == TEV_ALPHA_ARG_RAS_ALPHA)
     {
       ColorChannel ras_swap_table[4];
-      bpmem.tevksel.GetSwapTable(bpmem.combiners[n].alphaC.rswap, ras_swap_table);
+      tev_swap_table(&bpmem.tevksel, bpmem.combiners[n].alphaC.rswap, ras_swap_table);
       uid_data->stagehash[n].ras_swap_r = ras_swap_table[0];
       uid_data->stagehash[n].ras_swap_g = ras_swap_table[1];
       uid_data->stagehash[n].ras_swap_b = ras_swap_table[2];
       uid_data->stagehash[n].ras_swap_a = ras_swap_table[3];
-      uid_data->stagehash[n].tevorders_colorchan = bpmem.tevorders[n / 2].getColorChan(n & 1);
+      uid_data->stagehash[n].tevorders_colorchan =
+          tev_order_colorchan(bpmem.tevorders[n / 2], n & 1);
     }
 
-    uid_data->stagehash[n].tevorders_enable = bpmem.tevorders[n / 2].getEnable(n & 1);
+    uid_data->stagehash[n].tevorders_enable = tev_order_enable(bpmem.tevorders[n / 2], n & 1);
     if (uid_data->stagehash[n].tevorders_enable)
     {
       ColorChannel tex_swap_table[4];
-      bpmem.tevksel.GetSwapTable(bpmem.combiners[n].alphaC.tswap, tex_swap_table);
+      tev_swap_table(&bpmem.tevksel, bpmem.combiners[n].alphaC.tswap, tex_swap_table);
       uid_data->stagehash[n].tex_swap_r = tex_swap_table[0];
       uid_data->stagehash[n].tex_swap_g = tex_swap_table[1];
       uid_data->stagehash[n].tex_swap_b = tex_swap_table[2];
       uid_data->stagehash[n].tex_swap_a = tex_swap_table[3];
-      uid_data->stagehash[n].tevorders_texmap = bpmem.tevorders[n / 2].getTexMap(n & 1);
+      uid_data->stagehash[n].tevorders_texmap = tev_order_texmap(bpmem.tevorders[n / 2], n & 1);
     }
 
-    if (cc.a == TevColorArg::Konst || cc.b == TevColorArg::Konst || cc.c == TevColorArg::Konst ||
-        cc.d == TevColorArg::Konst || ac.a == TevAlphaArg::Konst || ac.b == TevAlphaArg::Konst ||
-        ac.c == TevAlphaArg::Konst || ac.d == TevAlphaArg::Konst)
+    if (cc.a == TEV_COLOR_ARG_KONST || cc.b == TEV_COLOR_ARG_KONST || cc.c == TEV_COLOR_ARG_KONST ||
+        cc.d == TEV_COLOR_ARG_KONST || ac.a == TEV_ALPHA_ARG_KONST || ac.b == TEV_ALPHA_ARG_KONST ||
+        ac.c == TEV_ALPHA_ARG_KONST || ac.d == TEV_ALPHA_ARG_KONST)
     {
-      uid_data->stagehash[n].tevksel_kc = bpmem.tevksel.GetKonstColor(n);
-      uid_data->stagehash[n].tevksel_ka = bpmem.tevksel.GetKonstAlpha(n);
+      uid_data->stagehash[n].tevksel_kc = tev_konst_color(&bpmem.tevksel, n);
+      uid_data->stagehash[n].tevksel_ka = tev_konst_alpha(&bpmem.tevksel, n);
     }
   }
 
@@ -142,8 +144,8 @@ PixelShaderUid GetPixelShaderUid()
   // NOTE: Fragment may not be discarded if alpha test always fails and early depth test is enabled
   // (in this case we need to write a depth value if depth test passes regardless of the alpha
   // testing result)
-  if (uid_data->Pretest == AlphaTestResult::Undetermined ||
-      (uid_data->Pretest == AlphaTestResult::Fail && uid_data->ztest == EmulatedZ::Late))
+  if (uid_data->Pretest == ALPHA_TEST_UNDETERMINED ||
+      (uid_data->Pretest == ALPHA_TEST_FAIL && uid_data->ztest == EMULATED_Z_LATE))
   {
     uid_data->alpha_test_comp0 = bpmem.alpha_test.comp0;
     uid_data->alpha_test_comp1 = bpmem.alpha_test.comp1;
@@ -839,14 +841,13 @@ void pc_manual_functions(const struct shader_build* sb, const ShaderHostConfig& 
   wrap = rslc_b_param(f, 1);
   size = rslc_b_param(f, 2);
   rslc_b_begin_block(sb->b);
-  rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(ShaderEnumValue(WrapMode::Clamp))));
+  rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(WRAP_MODE_CLAMP)));
   // confirmed that clamp is used for invalid (3) via hardware test
   rslc_b_stmt(sb->b, rslc_b_default(sb->b));
   pc_return(sb, sb_con(sb, sb->u[1], 1,
                        sb_call(sb, "clamp", 3, sb_ref(sb, coord), sb_i(sb, 0),
                                sb_bin(sb, RSLC_B_SUB, sb_ref(sb, size), sb_i(sb, 1)))));
-  rslc_b_stmt(sb->b,
-              rslc_b_case(sb->b, static_cast<int32_t>(ShaderEnumValue(WrapMode::Repeat))));
+  rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(WRAP_MODE_REPEAT)));
   if (c->safe_modulo)
   {
     pc_return(sb, sb_con(sb, sb->u[1], 1,
@@ -858,8 +859,7 @@ void pc_manual_functions(const struct shader_build* sb, const ShaderHostConfig& 
                          sb_bin(sb, RSLC_B_BAND, sb_ref(sb, coord),
                                 sb_bin(sb, RSLC_B_SUB, sb_ref(sb, size), sb_i(sb, 1)))));
   }
-  rslc_b_stmt(sb->b,
-              rslc_b_case(sb->b, static_cast<int32_t>(ShaderEnumValue(WrapMode::Mirror))));
+  rslc_b_stmt(sb->b, rslc_b_case(sb->b, static_cast<int32_t>(WRAP_MODE_MIRROR)));
   rslc_b_begin_block(sb->b);
   sb_set(sb, sb_ref(sb, coord), sb_un(sb, RSLC_B_BITNOT, sb_ref(sb, coord)));
   then_s = rslc_b_end_block(sb->b);
@@ -1084,37 +1084,37 @@ uint32_t pb_c_input(const struct ps_build* p, TevColorArg arg)
   const struct shader_build* sb = p->sb;
   switch (arg)
   {
-  case TevColorArg::PrevColor:
+  case TEV_COLOR_ARG_PREV_COLOR:
     return pb_swz(p, p->prev, "rgb");
-  case TevColorArg::PrevAlpha:
+  case TEV_COLOR_ARG_PREV_ALPHA:
     return pb_swz(p, p->prev, "aaa");
-  case TevColorArg::Color0:
+  case TEV_COLOR_ARG_COLOR0:
     return pb_swz(p, p->c0, "rgb");
-  case TevColorArg::Alpha0:
+  case TEV_COLOR_ARG_ALPHA0:
     return pb_swz(p, p->c0, "aaa");
-  case TevColorArg::Color1:
+  case TEV_COLOR_ARG_COLOR1:
     return pb_swz(p, p->c1, "rgb");
-  case TevColorArg::Alpha1:
+  case TEV_COLOR_ARG_ALPHA1:
     return pb_swz(p, p->c1, "aaa");
-  case TevColorArg::Color2:
+  case TEV_COLOR_ARG_COLOR2:
     return pb_swz(p, p->c2, "rgb");
-  case TevColorArg::Alpha2:
+  case TEV_COLOR_ARG_ALPHA2:
     return pb_swz(p, p->c2, "aaa");
-  case TevColorArg::TexColor:
+  case TEV_COLOR_ARG_TEX_COLOR:
     return pb_swz(p, p->textemp, "rgb");
-  case TevColorArg::TexAlpha:
+  case TEV_COLOR_ARG_TEX_ALPHA:
     return pb_swz(p, p->textemp, "aaa");
-  case TevColorArg::RasColor:
+  case TEV_COLOR_ARG_RAS_COLOR:
     return pb_swz(p, p->rastemp, "rgb");
-  case TevColorArg::RasAlpha:
+  case TEV_COLOR_ARG_RAS_ALPHA:
     return pb_swz(p, p->rastemp, "aaa");
-  case TevColorArg::One:
+  case TEV_COLOR_ARG_ONE:
     return pb_ivec(sb, 3, 255);
-  case TevColorArg::Half:
+  case TEV_COLOR_ARG_HALF:
     return pb_ivec(sb, 3, 128);
-  case TevColorArg::Konst:
+  case TEV_COLOR_ARG_KONST:
     return pb_swz(p, p->konsttemp, "rgb");
-  case TevColorArg::Zero:
+  case TEV_COLOR_ARG_ZERO:
   default:
     return pb_ivec(sb, 3, 0);
   }
@@ -1125,21 +1125,21 @@ uint32_t pb_a_input(const struct ps_build* p, TevAlphaArg arg)
 {
   switch (arg)
   {
-  case TevAlphaArg::PrevAlpha:
+  case TEV_ALPHA_ARG_PREV_ALPHA:
     return pb_swz(p, p->prev, "a");
-  case TevAlphaArg::Alpha0:
+  case TEV_ALPHA_ARG_ALPHA0:
     return pb_swz(p, p->c0, "a");
-  case TevAlphaArg::Alpha1:
+  case TEV_ALPHA_ARG_ALPHA1:
     return pb_swz(p, p->c1, "a");
-  case TevAlphaArg::Alpha2:
+  case TEV_ALPHA_ARG_ALPHA2:
     return pb_swz(p, p->c2, "a");
-  case TevAlphaArg::TexAlpha:
+  case TEV_ALPHA_ARG_TEX_ALPHA:
     return pb_swz(p, p->textemp, "a");
-  case TevAlphaArg::RasAlpha:
+  case TEV_ALPHA_ARG_RAS_ALPHA:
     return pb_swz(p, p->rastemp, "a");
-  case TevAlphaArg::Konst:
+  case TEV_ALPHA_ARG_KONST:
     return pb_swz(p, p->konsttemp, "a");
-  case TevAlphaArg::Zero:
+  case TEV_ALPHA_ARG_ZERO:
   default:
     return sb_i(p->sb, 0);
   }
@@ -1150,13 +1150,13 @@ struct rslc_var* pb_output(const struct ps_build* p, TevOutput dest)
 {
   switch (dest)
   {
-  case TevOutput::Color0:
+  case TEV_OUTPUT_COLOR0:
     return p->c0;
-  case TevOutput::Color1:
+  case TEV_OUTPUT_COLOR1:
     return p->c1;
-  case TevOutput::Color2:
+  case TEV_OUTPUT_COLOR2:
     return p->c2;
-  case TevOutput::Prev:
+  case TEV_OUTPUT_PREV:
   default:
     return p->prev;
   }
@@ -1177,28 +1177,28 @@ uint32_t pb_tev_regular(const struct ps_build* p, const char* s, TevBias bias, T
   // apply it.
 #define TI(k) pb_swz(p, p->tevin[k], s)
   d = TI(3);
-  if (bias == TevBias::AddHalf)
+  if (bias == TEV_BIAS_ADD_HALF)
     d = sb_bin(sb, RSLC_B_ADD, d, sb_i(sb, 128));
-  else if (bias == TevBias::SubHalf)
+  else if (bias == TEV_BIAS_SUB_HALF)
     d = sb_bin(sb, RSLC_B_SUB, d, sb_i(sb, 128));
-  if (scale == TevScale::Scale2)
+  if (scale == TEV_SCALE_2)
     d = sb_bin(sb, RSLC_B_SHL, d, sb_i(sb, 1));
-  else if (scale == TevScale::Scale4)
+  else if (scale == TEV_SCALE_4)
     d = sb_bin(sb, RSLC_B_SHL, d, sb_i(sb, 2));
 
   a = sb_bin(sb, RSLC_B_ADD, sb_bin(sb, RSLC_B_SHL, TI(0), sb_i(sb, 8)),
              sb_bin(sb, RSLC_B_MUL, sb_bin(sb, RSLC_B_SUB, TI(1), TI(0)),
                     sb_bin(sb, RSLC_B_ADD, TI(2), sb_bin(sb, RSLC_B_SHR, TI(2), sb_i(sb, 7)))));
 #undef TI
-  if (scale == TevScale::Scale2)
+  if (scale == TEV_SCALE_2)
     a = sb_bin(sb, RSLC_B_SHL, a, sb_i(sb, 1));
-  else if (scale == TevScale::Scale4)
+  else if (scale == TEV_SCALE_4)
     a = sb_bin(sb, RSLC_B_SHL, a, sb_i(sb, 2));
-  if (scale != TevScale::Divide2)
-    a = sb_bin(sb, RSLC_B_ADD, a, sb_i(sb, op == TevOp::Sub ? 127 : 128));
+  if (scale != TEV_SCALE_DIVIDE2)
+    a = sb_bin(sb, RSLC_B_ADD, a, sb_i(sb, op == TEV_OP_SUB ? 127 : 128));
   l = sb_bin(sb, RSLC_B_SHR, a, sb_i(sb, 8));
-  d = sb_bin(sb, op == TevOp::Sub ? RSLC_B_SUB : RSLC_B_ADD, d, l);
-  if (scale == TevScale::Divide2)
+  d = sb_bin(sb, op == TEV_OP_SUB ? RSLC_B_SUB : RSLC_B_ADD, d, l);
+  if (scale == TEV_SCALE_DIVIDE2)
     d = sb_bin(sb, RSLC_B_SHR, d, sb_i(sb, 1));
   return d;
 }
@@ -1222,16 +1222,16 @@ uint32_t pb_compare(const struct ps_build* p, TevCompareMode mode, bool eq, bool
   uint32_t cond;
   switch (mode)
   {
-  case TevCompareMode::R8:
+  case TEV_COMPARE_MODE_R8:
     cond = sb_bin(sb, op, pb_swz(p, p->tevin[0], "r"), pb_swz(p, p->tevin[1], "r"));
     break;
-  case TevCompareMode::GR16:
+  case TEV_COMPARE_MODE_GR16:
     cond = sb_bin(sb, op, pb_comp(p, 0, p->comp16), pb_comp(p, 1, p->comp16));
     break;
-  case TevCompareMode::BGR24:
+  case TEV_COMPARE_MODE_BGR24:
     cond = sb_bin(sb, op, pb_comp(p, 0, p->comp24), pb_comp(p, 1, p->comp24));
     break;
-  case TevCompareMode::RGB8:
+  case TEV_COMPARE_MODE_RGB8:
   default:
     if (alpha)
     {
@@ -1363,7 +1363,7 @@ bool pb_stage(struct ps_build* p, int n)
 
     // Perform the indirect op on the incoming regular coordinates
     // using iindtex{} as the offset coords
-    if (has_ind_stage && tevind.bs != IndTexBumpAlpha::Off)
+    if (has_ind_stage && tevind.bs != IND_TEX_BUMP_ALPHA_OFF)
     {
       static const char* const sel[4] = {"", "x", "y", "z"};
       // According to libogc, the bump alpha value is 5 bits, and comes from the bottom bits of
@@ -1381,7 +1381,7 @@ bool pb_stage(struct ps_build* p, int n)
                     sb_i(sb, 248)));
     }
 
-    if (has_ind_stage && tevind.matrix_index != IndMtxIndex::Off)
+    if (has_ind_stage && tevind.matrix_index != IND_MTX_INDEX_OFF)
     {
       // format
       static const int fmt_shift[4] = {0, 3, 4, 5};
@@ -1394,10 +1394,10 @@ bool pb_stage(struct ps_build* p, int n)
       crd = rslc_b_local(
           sb->b, names_iindtevcrd[n], sb->i[3],
           sb_bin(sb, RSLC_B_SHR, pb_r(p, iindtex), sb_i(sb, fmt_shift[u32(tevind.fmt)])), false);
-      if (tevind.bias != IndTexBias::None)
+      if (tevind.bias != IND_TEX_BIAS_NONE)
       {
         const unsigned bn = bias_n[u32(tevind.bias)];
-        const int add = tevind.fmt == IndTexFormat::ITF_8 ? -128 : 1;
+        const int add = tevind.fmt == IND_TEX_FORMAT_8 ? -128 : 1;
         uint32_t e;
         if (bn == 1)
           e = sb_con(sb, sb->i[1], 1, pb_int(sb, add));
@@ -1412,7 +1412,7 @@ bool pb_stage(struct ps_build* p, int n)
 
       // multiply by offset matrix and scale - calculations are likely to overflow badly,
       // yet it works out since we only care about the lower 23 bits (+1 sign bit) of the result
-      if (tevind.matrix_id == IndMtxId::Indirect)
+      if (tevind.matrix_id == IND_MTX_ID_INDIRECT)
       {
         uint32_t a[2], b[2];
         a[0] = sb_swz(sb, sb_idx(sb, pb_r(p, p->c.ps[PSU_INDTEXMTX]), sb_i(sb, static_cast<int>(mtxidx))), "xyz");
@@ -1429,7 +1429,7 @@ bool pb_stage(struct ps_build* p, int n)
             false);
         pb_ind_scale(p, indtevtrans, mtxidx, n);
       }
-      else if (tevind.matrix_id == IndMtxId::S || tevind.matrix_id == IndMtxId::T)
+      else if (tevind.matrix_id == IND_MTX_ID_S || tevind.matrix_id == IND_MTX_ID_T)
       {
         ASSERT(has_tex_coord);
         indtevtrans = rslc_b_local(
@@ -1437,7 +1437,7 @@ bool pb_stage(struct ps_build* p, int n)
             sb_bin(sb, RSLC_B_SHR,
                    sb_con(sb, sb->i[2], 1,
                           sb_bin(sb, RSLC_B_MUL, pb_r(p, fixpoint),
-                                 pb_swz(p, crd, tevind.matrix_id == IndMtxId::S ? "xx" : "yy"))),
+                                 pb_swz(p, crd, tevind.matrix_id == IND_MTX_ID_S ? "xx" : "yy"))),
                    sb_i(sb, 8)),
             false);
         pb_ind_scale(p, indtevtrans, mtxidx, n);
@@ -1453,10 +1453,10 @@ bool pb_stage(struct ps_build* p, int n)
     {
       indtevtrans =
           rslc_b_local(sb->b, names_indtevtrans[n], sb->i[2], pb_ivec(sb, 2, 0), false);
-      if (tevind.matrix_index == IndMtxIndex::Off)
+      if (tevind.matrix_index == IND_MTX_INDEX_OFF)
       {
         // If matrix_index is Off (0), matrix_id should be Indirect (0)
-        ASSERT(tevind.matrix_id == IndMtxId::Indirect);
+        ASSERT(tevind.matrix_id == IND_MTX_ID_INDIRECT);
       }
     }
 
@@ -1471,15 +1471,15 @@ bool pb_stage(struct ps_build* p, int n)
       {
         const char* c = k ? "y" : "x";
         uint32_t e;
-        if (wraps[k] == IndTexWrap::ITW_OFF)
+        if (wraps[k] == IND_TEX_WRAP_OFF)
           e = pb_swz(p, fixpoint, c);
-        else if (wraps[k] >= IndTexWrap::ITW_0)  // 7 (Invalid) appears to behave as 6 (ITW_0)
+        else if (wraps[k] >= IND_TEX_WRAP_0)  // 7 (Invalid) appears to behave as 6 (ITW_0)
           e = sb_i(sb, 0);
         else
           e = sb_bin(sb, RSLC_B_BAND, pb_swz(p, fixpoint, c),
                      sb_bin(sb, RSLC_B_SUB,
                             sb_bin(sb, RSLC_B_SHL,
-                                   sb_i(sb, wrap_start[u32(wraps[k]) - u32(IndTexWrap::ITW_256)]),
+                                   sb_i(sb, wrap_start[u32(wraps[k]) - u32(IND_TEX_WRAP_256)]),
                                    sb_i(sb, 7)),
                             sb_i(sb, 1)));
         sb_set(sb, pb_swz(p, p->wrappedcoord, c), e);
@@ -1496,17 +1496,17 @@ bool pb_stage(struct ps_build* p, int n)
                   sb_i(sb, 8)));
   }
 
-  TevStageCombiner::ColorCombiner cc;
-  TevStageCombiner::AlphaCombiner ac;
+  ColorCombiner cc;
+  AlphaCombiner ac;
   cc.hex = stage.cc;
   ac.hex = stage.ac;
 
-  if (cc.a == TevColorArg::RasAlpha || cc.a == TevColorArg::RasColor ||
-      cc.b == TevColorArg::RasAlpha || cc.b == TevColorArg::RasColor ||
-      cc.c == TevColorArg::RasAlpha || cc.c == TevColorArg::RasColor ||
-      cc.d == TevColorArg::RasAlpha || cc.d == TevColorArg::RasColor ||
-      ac.a == TevAlphaArg::RasAlpha || ac.b == TevAlphaArg::RasAlpha ||
-      ac.c == TevAlphaArg::RasAlpha || ac.d == TevAlphaArg::RasAlpha)
+  if (cc.a == TEV_COLOR_ARG_RAS_ALPHA || cc.a == TEV_COLOR_ARG_RAS_COLOR ||
+      cc.b == TEV_COLOR_ARG_RAS_ALPHA || cc.b == TEV_COLOR_ARG_RAS_COLOR ||
+      cc.c == TEV_COLOR_ARG_RAS_ALPHA || cc.c == TEV_COLOR_ARG_RAS_COLOR ||
+      cc.d == TEV_COLOR_ARG_RAS_ALPHA || cc.d == TEV_COLOR_ARG_RAS_COLOR ||
+      ac.a == TEV_ALPHA_ARG_RAS_ALPHA || ac.b == TEV_ALPHA_ARG_RAS_ALPHA ||
+      ac.c == TEV_ALPHA_ARG_RAS_ALPHA || ac.d == TEV_ALPHA_ARG_RAS_ALPHA)
   {
     // Generate swizzle string to represent the Ras color channel swapping
     char swz[5];
@@ -1518,25 +1518,25 @@ bool pb_stage(struct ps_build* p, int n)
     swz[4] = '\0';
     switch (stage.tevorders_colorchan)
     {
-    case RasColorChan::Color0:
-    case RasColorChan::Color1:
+    case RAS_COLOR_CHAN_COLOR0:
+    case RAS_COLOR_CHAN_COLOR1:
     {
-      uint32_t x = sb_bin(sb, RSLC_B_MUL,
-                          pb_r(p, stage.tevorders_colorchan == RasColorChan::Color0 ? p->col0 :
-                                                                                      p->col1),
-                          sb_f(sb, 255.0));
+      uint32_t x =
+          sb_bin(sb, RSLC_B_MUL,
+                 pb_r(p, stage.tevorders_colorchan == RAS_COLOR_CHAN_COLOR0 ? p->col0 : p->col1),
+                 sb_f(sb, 255.0));
       e = rslc_b_call(sb->b, p->c.iround[4], &x, 1);
       break;
     }
-    case RasColorChan::AlphaBump:
+    case RAS_COLOR_CHAN_ALPHA_BUMP:
       e = sb_bin(sb, RSLC_B_MUL, pb_ivec(sb, 4, 1), pb_r(p, p->alphabump));
       break;
-    case RasColorChan::NormalizedAlphaBump:
+    case RAS_COLOR_CHAN_NORMALIZED_ALPHA_BUMP:
       e = sb_bin(sb, RSLC_B_MUL, pb_ivec(sb, 4, 1),
                  sb_bin(sb, RSLC_B_BOR, pb_r(p, p->alphabump),
                         sb_bin(sb, RSLC_B_SHR, pb_r(p, p->alphabump), sb_i(sb, 5))));
       break;
-    case RasColorChan::Zero:
+    case RAS_COLOR_CHAN_ZERO:
       e = pb_ivec(sb, 4, 0);
       break;
     default:
@@ -1570,9 +1570,9 @@ bool pb_stage(struct ps_build* p, int n)
     sb_set(sb, pb_r(p, p->textemp), pb_ivec(sb, 4, 255));
   }
 
-  if (cc.a == TevColorArg::Konst || cc.b == TevColorArg::Konst || cc.c == TevColorArg::Konst ||
-      cc.d == TevColorArg::Konst || ac.a == TevAlphaArg::Konst || ac.b == TevAlphaArg::Konst ||
-      ac.c == TevAlphaArg::Konst || ac.d == TevAlphaArg::Konst)
+  if (cc.a == TEV_COLOR_ARG_KONST || cc.b == TEV_COLOR_ARG_KONST || cc.c == TEV_COLOR_ARG_KONST ||
+      cc.d == TEV_COLOR_ARG_KONST || ac.a == TEV_ALPHA_ARG_KONST || ac.b == TEV_ALPHA_ARG_KONST ||
+      ac.c == TEV_ALPHA_ARG_KONST || ac.d == TEV_ALPHA_ARG_KONST)
   {
     uint32_t args[4];
     const unsigned na = pb_konst(p, stage.tevksel_kc, stage.tevksel_ka, args);
@@ -1602,11 +1602,11 @@ bool pb_stage(struct ps_build* p, int n)
   // color combine
   {
     uint32_t e;
-    if (cc.bias != TevBias::Compare)
+    if (cc.bias != TEV_BIAS_COMPARE)
       e = pb_tev_regular(p, "rgb", cc.bias, cc.op, cc.scale);
     else
       e = sb_bin(sb, RSLC_B_ADD, pb_swz(p, p->tevin[3], "rgb"),
-                 pb_compare(p, cc.compare_mode, cc.comparison == TevComparison::EQ, false));
+                 pb_compare(p, cc.compare_mode, cc.comparison == TEV_COMPARISON_EQ, false));
     sb_set(sb, pb_swz(p, pb_output(p, cc.dest), "rgb"),
            sb_call(sb, "clamp", 3, e, pb_ivec(sb, 3, cc.clamp ? 0 : -1024),
                    pb_ivec(sb, 3, cc.clamp ? 255 : 1023)));
@@ -1615,11 +1615,11 @@ bool pb_stage(struct ps_build* p, int n)
   // alpha combine
   {
     uint32_t e;
-    if (ac.bias != TevBias::Compare)
+    if (ac.bias != TEV_BIAS_COMPARE)
       e = pb_tev_regular(p, "a", ac.bias, ac.op, ac.scale);
     else
       e = sb_bin(sb, RSLC_B_ADD, pb_swz(p, p->tevin[3], "a"),
-                 pb_compare(p, ac.compare_mode, ac.comparison == TevComparison::EQ, true));
+                 pb_compare(p, ac.compare_mode, ac.comparison == TEV_COMPARISON_EQ, true));
     sb_set(sb, pb_swz(p, pb_output(p, ac.dest), "a"),
            sb_call(sb, "clamp", 3, e, pb_int(sb, ac.clamp ? 0 : -1024),
                    pb_int(sb, ac.clamp ? 255 : 1023)));
@@ -1759,7 +1759,7 @@ bool pb_fragment_body(struct ps_build* p, struct rslc_var* fin, struct rslc_var*
       for (n = 0; n < num_stages; n++)
       {
         const TevStageIndirect ti{.hex = uid_data->stagehash[n].tevind};
-        if (ti.IsActive() && ti.bt == i && ti.bias != IndTexBias::STU)
+        if (tev_indirect_is_active(ti) && ti.bt == i && ti.bias != IND_TEX_BIAS_STU)
           surface = false;
       }
       if (p->host_config->above_native && !surface)
@@ -1802,13 +1802,13 @@ bool pb_fragment_body(struct ps_build* p, struct rslc_var* fin, struct rslc_var*
   {
     // The results of the last texenv stage are put onto the screen,
     // regardless of the used destination register
-    TevStageCombiner::ColorCombiner last_cc;
-    TevStageCombiner::AlphaCombiner last_ac;
+    ColorCombiner last_cc;
+    AlphaCombiner last_ac;
     last_cc.hex = uid_data->stagehash[uid_data->genMode_numtevstages].cc;
     last_ac.hex = uid_data->stagehash[uid_data->genMode_numtevstages].ac;
-    if (last_cc.dest != TevOutput::Prev)
+    if (last_cc.dest != TEV_OUTPUT_PREV)
       sb_set(sb, pb_swz(p, p->prev, "rgb"), pb_swz(p, pb_output(p, last_cc.dest), "rgb"));
-    if (last_ac.dest != TevOutput::Prev)
+    if (last_ac.dest != TEV_OUTPUT_PREV)
       sb_set(sb, pb_swz(p, p->prev, "a"), pb_swz(p, pb_output(p, last_ac.dest), "a"));
   }
 
@@ -1825,27 +1825,27 @@ uint32_t pb_alpha_func(const struct ps_build* p, CompareMode mode, const char* r
   enum rslc_b_binop op;
   switch (mode)
   {
-  case CompareMode::Never:
+  case COMPARE_MODE_NEVER:
     return rslc_b_bool(sb->b, false);
-  case CompareMode::Less:
+  case COMPARE_MODE_LESS:
     op = RSLC_B_LT;
     break;
-  case CompareMode::Equal:
+  case COMPARE_MODE_EQUAL:
     op = RSLC_B_EQ;
     break;
-  case CompareMode::LEqual:
+  case COMPARE_MODE_LEQUAL:
     op = RSLC_B_LE;
     break;
-  case CompareMode::Greater:
+  case COMPARE_MODE_GREATER:
     op = RSLC_B_GT;
     break;
-  case CompareMode::NEqual:
+  case COMPARE_MODE_NEQUAL:
     op = RSLC_B_NE;
     break;
-  case CompareMode::GEqual:
+  case COMPARE_MODE_GEQUAL:
     op = RSLC_B_GE;
     break;
-  case CompareMode::Always:
+  case COMPARE_MODE_ALWAYS:
   default:
     return rslc_b_bool(sb->b, true);
   }
@@ -1873,12 +1873,12 @@ void pb_fog(const struct ps_build* p, struct rslc_var* rawpos, struct rslc_var* 
   const pixel_shader_uid_data* uid_data = p->uid_data;
   struct rslc_var *ze, *fog, *ifog;
   uint32_t e;
-  if (uid_data->fog_fsel == FogType::Off)
+  if (uid_data->fog_fsel == FOG_TYPE_OFF)
     return;  // no Fog
 
 #define FOGF(c_) sb_swz(sb, pb_r(p, p->c.ps[PSU_FOGF]), c_)
 #define FOGI(c_) sb_swz(sb, pb_r(p, p->c.ps[PSU_FOGI]), c_)
-  if (uid_data->fog_proj == FogProjection::Perspective)
+  if (uid_data->fog_proj == FOG_PROJECTION_PERSPECTIVE)
   {
     // perspective
     // ze = A/(B - (Zs >> B_SHF)
@@ -1962,25 +1962,25 @@ void pb_fog(const struct ps_build* p, struct rslc_var* rawpos, struct rslc_var* 
 #define NEG8() sb_un(sb, RSLC_B_NEG, sb_f(sb, 8.0))
   switch (uid_data->fog_fsel)
   {
-  case FogType::Exp:
+  case FOG_TYPE_EXP:
     sb_set(sb, pb_r(p, fog),
            sb_bin(sb, RSLC_B_SUB, sb_f(sb, 1.0),
                   sb_call(sb, "exp2", 1, sb_bin(sb, RSLC_B_MUL, NEG8(), pb_r(p, fog)))));
     break;
-  case FogType::ExpSq:
+  case FOG_TYPE_EXP_SQ:
     sb_set(sb, pb_r(p, fog),
            sb_bin(sb, RSLC_B_SUB, sb_f(sb, 1.0),
                   sb_call(sb, "exp2", 1,
                           sb_bin(sb, RSLC_B_MUL, sb_bin(sb, RSLC_B_MUL, NEG8(), pb_r(p, fog)),
                                  pb_r(p, fog)))));
     break;
-  case FogType::BackwardsExp:
+  case FOG_TYPE_BACKWARDS_EXP:
     sb_set(sb, pb_r(p, fog),
            sb_call(sb, "exp2", 1,
                    sb_bin(sb, RSLC_B_MUL, NEG8(),
                           sb_bin(sb, RSLC_B_SUB, sb_f(sb, 1.0), pb_r(p, fog)))));
     break;
-  case FogType::BackwardsExpSq:
+  case FOG_TYPE_BACKWARDS_EXP_SQ:
     sb_set(sb, pb_r(p, fog), sb_bin(sb, RSLC_B_SUB, sb_f(sb, 1.0), pb_r(p, fog)));
     sb_set(sb, pb_r(p, fog),
            sb_call(sb, "exp2", 1,
@@ -1988,7 +1988,7 @@ void pb_fog(const struct ps_build* p, struct rslc_var* rawpos, struct rslc_var* 
                           pb_r(p, fog))));
     break;
   default:
-    if (uid_data->fog_fsel != FogType::Linear)
+    if (uid_data->fog_fsel != FOG_TYPE_LINEAR)
       WARN_LOG(VIDEO, "Unknown Fog Type! %u", static_cast<unsigned>(uid_data->fog_fsel));
     break;
   }
@@ -2192,7 +2192,7 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
   BuildBitfieldExtractHeader(sb, host_config, &p.bitfield);
   BuildPixelShaderCommonHeader(sb, host_config, uid_data->bounding_box, &p.bitfield, &p.c);
 
-  if (uid_data->ztest == EmulatedZ::ForcedEarly)
+  if (uid_data->ztest == EMULATED_Z_FORCED_EARLY)
   {
     // Zcomploc (aka early_ztest) is a way to control whether depth test is done before or after
     // texturing and alpha test. early_fragment_tests forces the driver to do z and stencil tests
@@ -2205,7 +2205,7 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
   }
 
   const bool use_framebuffer_fetch = uid_data->blend_enable || uid_data->logic_op_enable ||
-                                     uid_data->ztest == EmulatedZ::EarlyWithFBFetch;
+                                     uid_data->ztest == EMULATED_Z_EARLY_WITH_FB_FETCH;
   out_t = uid_data->uint_output ? sb->u[4] : sb->f[4];
   rslc_b_quals_init(&q);
   q.storage = RSLC_B_ST_OUT;
@@ -2395,8 +2395,8 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
   // NOTE: Fragment may not be discarded if alpha test always fails and early depth test is enabled
   // (in this case we need to write a depth value if depth test passes regardless of the alpha
   // testing result)
-  if (uid_data->Pretest == AlphaTestResult::Undetermined ||
-      (uid_data->Pretest == AlphaTestResult::Fail && uid_data->ztest == EmulatedZ::Late))
+  if (uid_data->Pretest == ALPHA_TEST_UNDETERMINED ||
+      (uid_data->Pretest == ALPHA_TEST_FAIL && uid_data->ztest == EMULATED_Z_LATE))
   {
     static const enum rslc_b_binop logic[4] = {RSLC_B_AND, RSLC_B_OR, RSLC_B_NE, RSLC_B_EQ};
     uint32_t cond, then_s;
@@ -2426,10 +2426,10 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
              sb_f(sb, !g_backend_info.bSupportsReversedDepthRange ? 0.0 : 1.0));
 
     // ZCOMPLOC HACK:
-    if (uid_data->ztest != EmulatedZ::EarlyWithZComplocHack)
+    if (uid_data->ztest != EMULATED_Z_EARLY_WITH_Z_COMPLOC_HACK)
     {
 #ifdef __APPLE__
-      if (uid_data->ztest == EmulatedZ::EarlyWithFBFetch)
+      if (uid_data->ztest == EMULATED_Z_EARLY_WITH_FB_FETCH)
       {
         // Instead of using discard, fetch the framebuffer's color value and use it as the output
         // for this fragment.
@@ -2512,7 +2512,7 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
 
   // depth texture can safely be ignored if the result won't be written to the depth buffer
   // (early_ztest) and isn't used for fog either
-  const bool skip_ztexture = !uid_data->per_pixel_depth && uid_data->fog_fsel == FogType::Off;
+  const bool skip_ztexture = !uid_data->per_pixel_depth && uid_data->fog_fsel == FOG_TYPE_OFF;
 
   /* depth = 1.0 - float(zCoord) / 16777216.0, or float(zCoord) / 16777216.0 */
 #define PS_WRITE_DEPTH()                                                                           \
@@ -2525,16 +2525,16 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
     sb_set(sb, sb_bi(sb, "gl_FragDepth"), d);                                                      \
   } while (0)
   // Note: z-textures are not written to depth buffer if early depth test is used
-  const bool early_ztest = uid_data->ztest == EmulatedZ::Early ||
-                           uid_data->ztest == EmulatedZ::EarlyWithFBFetch ||
-                           uid_data->ztest == EmulatedZ::EarlyWithZComplocHack;
+  const bool early_ztest = uid_data->ztest == EMULATED_Z_EARLY ||
+                           uid_data->ztest == EMULATED_Z_EARLY_WITH_FB_FETCH ||
+                           uid_data->ztest == EMULATED_Z_EARLY_WITH_Z_COMPLOC_HACK;
   if (uid_data->per_pixel_depth && early_ztest)
     PS_WRITE_DEPTH();
 
   // Note: depth texture output is only written to depth buffer if late depth test is used
   // theoretical final depth value is used for fog calculation, though, so we have to emulate
   // ztextures anyway
-  if (uid_data->ztex_op != ZTexOp::Disabled && !skip_ztexture)
+  if (uid_data->ztex_op != ZTEX_OP_DISABLED && !skip_ztexture)
   {
     // use the texture input of the last texture stage, hopefully this has been read and
     // is in correct format...
@@ -2543,14 +2543,14 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
     dot[1] = sb_swz(sb, sb_mem(sb, sb_ref(sb, fout), FOUT_LAST_TEXTURE), "xyzw");
     e = sb_bin(sb, RSLC_B_ADD, rslc_b_call(sb->b, p.c.idot4, dot, 2),
                sb_swz(sb, sb_idx(sb, PSU(PSU_ZBIAS), sb_i(sb, 1)), "w"));
-    if (uid_data->ztex_op == ZTexOp::Add)
+    if (uid_data->ztex_op == ZTEX_OP_ADD)
       e = sb_bin(sb, RSLC_B_ADD, e, sb_ref(sb, zcoord));
     sb_set(sb, sb_ref(sb, zcoord), e);
     sb_set(sb, sb_ref(sb, zcoord),
            sb_bin(sb, RSLC_B_BAND, sb_ref(sb, zcoord), sb_i(sb, 0xFFFFFF)));
   }
 
-  if (uid_data->per_pixel_depth && uid_data->ztest == EmulatedZ::Late)
+  if (uid_data->per_pixel_depth && uid_data->ztest == EMULATED_Z_LATE)
     PS_WRITE_DEPTH();
 #undef PS_WRITE_DEPTH
 
@@ -2589,18 +2589,18 @@ bool BuildPixelShader(struct shader_build* sb, const void* arg)
   {
     switch (static_cast<LogicOp>(uid_data->logic_op_mode))
     {
-    case LogicOp::Clear:
-    case LogicOp::NoOp:
+    case LOGIC_OP_CLEAR:
+    case LOGIC_OP_NOOP:
       sb_set(sb, sb_ref(sb, p.prev), pb_ivec(sb, 4, 0));
       break;
-    case LogicOp::Copy:
+    case LOGIC_OP_COPY:
       // Do nothing!
       break;
-    case LogicOp::CopyInverted:
+    case LOGIC_OP_COPY_INVERTED:
       sb_op_set(sb, RSLC_B_BXOR, sb_ref(sb, p.prev), sb_i(sb, 255));
       break;
-    case LogicOp::Set:
-    case LogicOp::Invert:  // In cooperation with blend
+    case LOGIC_OP_SET:
+    case LOGIC_OP_INVERT:  // In cooperation with blend
       sb_set(sb, sb_ref(sb, p.prev), pb_ivec(sb, 4, 255));
       break;
     default:

@@ -100,24 +100,24 @@ static TextureUnitState s_unit[8];
 // On TMEM configuration changed:
 // 1. invalidate stage.
 
-void ConfigurationChanged(TexUnitAddress bp_addr, u32 config)
+void ConfigurationChanged(u32 bp_address, u32 config)
 {
-  TextureUnitState& unit_state = s_unit[bp_addr.GetUnitID()];
+  TextureUnitState& unit_state = s_unit[TEX_UNIT_OF_ADDRESS(bp_address)];
 
   // If anything has changed, we can't assume existing state is still valid.
   unit_state.state = TextureUnitState::State::INVALID;
 
   // Note: BPStructs has already filtered out NOP changes before calling us
-  switch (bp_addr.Reg)
+  switch (TEX_UNIT_REGISTER(bp_address))
   {
-  case TexUnitAddress::Register::SETIMAGE1:
+  case TEX_UNIT_SETIMAGE1:
   {
     // Image Type and Even bank's Cache Height, Cache Width, TMEM Offset
     TexImage1 even = {.hex = config};
     unit_state.even = {even.cache_width, even.cache_height, (u32)even.tmem_even << 5, 0};
     break;
   }
-  case TexUnitAddress::Register::SETIMAGE2:
+  case TEX_UNIT_SETIMAGE2:
   {
     // Odd bank's Cache Height, Cache Width, TMEM Offset
     TexImage2 odd = {.hex = config};

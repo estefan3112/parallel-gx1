@@ -52,8 +52,8 @@ static constexpr int FRAMECOUNT_INVALID = 0;
 
 struct TextureAndTLUTFormat
 {
-  TextureAndTLUTFormat(TextureFormat texfmt_ = TextureFormat::I4,
-                       TLUTFormat tlutfmt_ = TLUTFormat::IA8)
+  TextureAndTLUTFormat(TextureFormat texfmt_ = TEXTURE_FORMAT_I4,
+                       TLUTFormat tlutfmt_ = TLUT_FORMAT_IA8)
       : texfmt(texfmt_), tlutfmt(tlutfmt_)
   {
   }
@@ -412,7 +412,7 @@ public:
                                  u32 dstStride, bool is_depth_copy, const struct gfx_rect& srcRect,
                                  bool isIntensity, bool scaleByHalf, float y_scale, float gamma,
                                  bool clamp_top, bool clamp_bottom,
-                                 const CopyFilterCoefficients::Values& filter_coefficients);
+                                 const CopyFilterWeights& filter_coefficients);
 
   // The XFB copy in VRAM CopyRenderTargetToTexture just made, kept in the cache; once, then
   // nullptr until the next one
@@ -563,9 +563,9 @@ private:
 
   // Precomputing the coefficients for the previous, current, and next lines for the copy filter.
   static CopyFilterSums
-  GetRAMCopyFilterCoefficients(const CopyFilterCoefficients::Values& coefficients);
+  GetRAMCopyFilterCoefficients(const CopyFilterWeights& coefficients);
   static CopyFilterSums
-  GetVRAMCopyFilterCoefficients(const CopyFilterCoefficients::Values& coefficients);
+  GetVRAMCopyFilterCoefficients(const CopyFilterWeights& coefficients);
 
   // Flushes a pending EFB copy to RAM from the host to the guest RAM.
   void WriteEFBCopyToRAM(u8* dst_ptr, u32 width, u32 height, u32 stride,

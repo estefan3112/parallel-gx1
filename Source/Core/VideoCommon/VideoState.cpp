@@ -47,7 +47,7 @@ void VideoCommon_DoState(pointer_wrap_t* p)
   POINTER_WRAP_DO(p, g_main_cp_state);
   pointer_wrap_do_marker(p, "CP Memory");
   if (pointer_wrap_is_read(p))
-    CopyPreprocessCPStateFromMain();
+    g_preprocess_cp_state = g_main_cp_state;
 
   // XF Memory
   POINTER_WRAP_DO(p, xfmem);

@@ -145,7 +145,7 @@ static DOLPHIN_FORCE_INLINE u32 opcode_parse(const u8* data, u32 available,
       return 0;
     value = common_read_be32(&data[1]);
     cmd->kind = OPCODE_INDEXED;
-    /* GX_LOAD_INDX_A (8*4) is CPArray::XF_A (4+8), and so on */
+    /* GX_LOAD_INDX_A (8*4) is CP_ARRAY_XF_A (4+8), and so on */
     cmd->array = (u8)(op / 8 + 8);
     cmd->index = value >> 16;
     cmd->address = (u16)(value & 0xFFF);

@@ -8,12 +8,8 @@
 #include "Common/Arm64Emitter.h"
 #include "Common/CommonTypes.h"
 #include "Common/ObjectPool.h"
+#include "VideoCommon/GXEnums.h"
 #include "VideoCommon/VertexLoaderBase.h"
-
-enum class VertexComponentFormat : u32;
-enum class ComponentFormat : u32;
-enum class ColorFormat : u32;
-enum class CPArray : u8;
 
 class VertexLoaderARM64 : public VertexLoaderBase
 {
