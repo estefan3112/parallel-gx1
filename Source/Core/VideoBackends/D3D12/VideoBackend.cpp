@@ -55,6 +55,7 @@ void VideoBackend::InitBackendInfo()
 void VideoBackend::FillBackendInfo()
 {
   g_backend_info.api_type = API_TYPE_D3D;
+  g_backend_info.MaxTextureSize = D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION;
   g_backend_info.bUsesLowerLeftOrigin = false;
   g_backend_info.bSupportsExclusiveFullscreen = true;
   g_backend_info.bSupportsDualSourceBlend = true;
