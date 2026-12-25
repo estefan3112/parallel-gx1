@@ -181,7 +181,7 @@ enum class StackRegister
 };
 
 // cr (Not g_dsp.r[CR]) bits
-// See HW/DSP.cpp.
+// See HW/DSP.c.
 enum : u32
 {
   CR_RESET = 0x0001,
@@ -414,9 +414,9 @@ struct SDSP
   u16 pc = 0;
 
   // This is NOT the same as r.cr.
-  // This register is shared with the main emulation, see DSP.cpp
+  // This register is shared with the main emulation, see DSP.c
   // The engine has control over 0x0C07 of this reg.
-  // Bits are defined in a struct in DSP.cpp.
+  // Bits are defined in a struct in DSP.c.
   u16 control_reg = 0;
   u64 control_reg_init_code_clear_time = 0;
 

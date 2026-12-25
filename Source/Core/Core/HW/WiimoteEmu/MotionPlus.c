@@ -10,6 +10,7 @@
 #include "Common/Hash.h"
 #include "Common/Logging/LogC.h"
 #include "Common/StringUtil.h"
+#include "Core/HW/Wiimote.h"
 #include "Core/HW/WiimoteEmu/Extension/DesiredExtensionState.h"
 
 /* The M+ challenge parameters, little endian. A real M+ uses random values each run (any m with
@@ -66,8 +67,6 @@ static const uint8_t s_challenge_y1[0x40] = {
 #define SENSOR_RANGE (1 << (BITS_OF_PRECISION - 1))
 #define SLOW_MAX_RAD_PER_SEC (SENSOR_RANGE / SLOW_SCALE)
 
-/* The Wii Remote's update rate, as ::Wiimote::UPDATE_FREQ has it */
-#define UPDATE_FREQ 200
 
 /* Bits of the 6 bytes of M+ data: bytes 0-2 are yaw, roll and pitch's bits 0-7 */
 #define DATA_PITCH_SLOW 0x01          /* byte 3 */
@@ -184,7 +183,7 @@ static void activate(wm_motion_plus_t *mp)
 
    /* M+ takes a bit of time to activate. During which it is completely unresponsive.
     * This also affects the device detect pin which results in wiimote status reports. */
-   mp->progress_timer = UPDATE_FREQ * 20 / 1000;
+   mp->progress_timer = WIIMOTE_UPDATE_FREQ * 20 / 1000;
 }
 
 static void deactivate(wm_motion_plus_t *mp)
@@ -198,7 +197,7 @@ static void deactivate(wm_motion_plus_t *mp)
 
    /* M+ takes a bit of time to deactivate. During which it is completely unresponsive.
     * This also affects the device detect pin which results in wiimote status reports. */
-   mp->progress_timer = UPDATE_FREQ * 20 / 1000;
+   mp->progress_timer = WIIMOTE_UPDATE_FREQ * 20 / 1000;
 }
 
 static void on_passthrough_mode_write(wm_motion_plus_t *mp)
@@ -326,13 +325,13 @@ static int motion_plus_bus_write(wm_i2c_slave_t *slave, uint8_t slave_addr, uint
                   if (0 == mp->reg.challenge_type)
                   {
                      /* Preparing y0 on the real M+ is almost instant (30ms maybe). */
-                     mp->progress_timer = UPDATE_FREQ * 30 / 1000;
+                     mp->progress_timer = WIIMOTE_UPDATE_FREQ * 30 / 1000;
                   }
                   else
                   {
                      /* A real M+ takes about 1200ms to prepare y1.
                       * Games seem to not care that we don't take that long. */
-                     mp->progress_timer = UPDATE_FREQ * 500 / 1000;
+                     mp->progress_timer = WIIMOTE_UPDATE_FREQ * 500 / 1000;
                   }
 
                   /* Games give the M+ a bit of time to compute the value.
@@ -416,7 +415,7 @@ static void motion_plus_update(wm_extension_t *extension,
        * A necessary delay preventing challenge failure is not inserted if x is immediately
        * ready. So we must use at least a small delay.
        * Note: This does not delay game start. The challenge takes place in the background. */
-      mp->progress_timer = UPDATE_FREQ * 500 / 1000;
+      mp->progress_timer = WIIMOTE_UPDATE_FREQ * 500 / 1000;
    }
 
    if (ACTIVATION_ACTIVE != activation_status(mp))

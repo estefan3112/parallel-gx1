@@ -1,7 +1,8 @@
 #!/bin/sh
 # The processor and audio interfaces, the gather pipe, the GPU's FIFO, the IPC
-# with IOS, the video interface and the decrementer: hwregs.c writes a
-# GameCube and a Wii program that use them and runs them on the core.
+# with IOS, the video interface, the DSP interface and the decrementer:
+# hwregs.c writes a GameCube and a Wii program that use them and runs them on
+# the core.
 #
 #    Tools/stutter/hwregs.sh <core> [reference core] [seeds]
 #
@@ -72,7 +73,7 @@ play vi-modes "$CORE" gc.dol vi-modes
 seed=1
 while [ "$seed" -le "$SEEDS" ]; do
    for set in "gc fuzz" "wii fuzz-wii" "gc fifo" "wii fifo-wii" "gc fifo-dual" \
-         "gc vi" "wii vi-wii" "gc vi-dual"; do
+         "gc vi" "wii vi-wii" "gc vi-dual" "gc dsp" "wii dsp-wii"; do
       console=${set% *}
       mode=${set#* }
       play "$mode-$seed" "$CORE" "$console.dol" "$mode" "$seed"

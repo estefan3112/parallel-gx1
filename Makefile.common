@@ -434,6 +434,8 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/State.c \
 	$(CORE_DIR)/Source/Core/Core/HW/Memmap.c \
 	$(CORE_DIR)/Source/Core/Core/HW/CPU.c \
+	$(CORE_DIR)/Source/Core/Core/HW/Wiimote.c \
+	$(CORE_DIR)/Source/Core/Core/HW/DSP.c \
 	$(CORE_DIR)/Source/Core/Core/HW/HW.c \
 	$(CORE_DIR)/Source/Core/Core/HW/VideoInterface.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/IndexGenerator.c \
@@ -794,7 +796,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HLE/HLE_OS.cpp \
 	$(CORE_DIR)/Source/Core/Core/HLE/HLE_VarArgs.cpp \
 	$(CORE_DIR)/Source/Core/Core/HLE/HLE.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/DSP.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/ASnd.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/AESnd.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/AX.cpp \
@@ -810,7 +811,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDMath.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDThread.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/FileMonitor.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/Wiimote.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteCommon/DataReport.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Camera.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/EmuSubroutines.cpp \

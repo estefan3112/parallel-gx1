@@ -31,7 +31,7 @@
  * This file mainly deals with the [Drive I/F], however [AIDFR] controls
  *   the rate at which the audio data is DMA'd from RAM into the [AI FIFO]
  *   (and the speed at which the FIFO is read by its SRC). Everything else
- *   relating to AID happens in DSP.cpp. It's kinda just bad hardware design.
+ *   relating to AID happens in DSP.c. It's kinda just bad hardware design.
  *   TODO maybe the files should be merged? */
 
 #include "Core/HW/AudioInterface.h"

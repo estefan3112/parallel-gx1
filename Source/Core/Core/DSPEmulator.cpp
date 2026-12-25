@@ -21,10 +21,10 @@ static dsp_lle_t* dsp_emu_lle(dsp_emulator_t* emulator)
   return reinterpret_cast<dsp_lle_t*>(emulator);
 }
 
-dsp_emulator_t* dsp_emu_create(Core::System& system, bool hle)
+dsp_emulator_t* dsp_emu_create(core_system_t* system, bool hle)
 {
   if (hle)
-    return reinterpret_cast<dsp_emulator_t*>(dsp_hle_new(&system, &system.GetDSP()));
+    return reinterpret_cast<dsp_emulator_t*>(dsp_hle_new(system, &system->GetDSP()));
   return reinterpret_cast<dsp_emulator_t*>(dsp_lle_new());
 }
 

@@ -746,7 +746,7 @@ void retro_run(void)
                         !strcmp(Libretro::Options::GetCached<const char*>(
                                     Libretro::Options::wiimote::DEFAULT_DEVICE, ""),
                                 "real"));
-    WiimoteReal::Initialize(Wiimote::InitializeMode::DO_NOT_WAIT_FOR_WIIMOTES);
+    wiimote_real_init();
   }
 
   if (wiimoteDeviceUpdated)

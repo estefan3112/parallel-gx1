@@ -53,6 +53,7 @@
 #include "Core/HW/SystemTimers.h"
 #include "Core/HW/VideoInterface.h"
 #include "Core/HW/Wiimote.h"
+#include "Core/HW/WiimoteReal/WiimoteRealC.h"
 #include "Core/Host.h"
 #include "Core/IOS/IosKernel.h"
 #include "Core/MemTools.h"
@@ -534,7 +535,7 @@ void SetState(Core::System& system, State state, bool report_state_change,
       // NOTE: GetState() will return State::Paused immediately, even before anything has
       //   stopped (including the CPU).
       cpu_set_stepping(&system.GetCPU(), true);  // Break
-      Wiimote::Pause();
+      wiimote_real_pause();
       ResetRumble();
       break;
     case State::Running:
@@ -543,7 +544,7 @@ void SetState(Core::System& system, State state, bool report_state_change,
       /* a frame step runs for one frame only: nothing for the remotes to
        * resume, and nothing posted to their manager every frame */
       if (report_state_change)
-        Wiimote::Resume();
+        wiimote_real_resume();
       break;
     }
     default:
@@ -659,7 +660,7 @@ static void ReloadTextures(Core::System& system)
   pad_generate_dynamic_input_textures();
   keyboard_generate_dynamic_input_textures();
   if (system.IsWii() && !config_get_bool(&MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
-    Wiimote::GenerateDynamicInputTextures();
+    wiimotes_generate_textures();
 
   HiresTexture::Update();
 }
@@ -684,7 +685,7 @@ void OnESTitleChanged(Core::System& system)
   pad_load_config();
   keyboard_load_config();
   if (system.IsWii() && !config_get_bool(&MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
-    Wiimote::LoadConfig();
+    wiimotes_load_config();
 
   ReloadTextures(system);
 }

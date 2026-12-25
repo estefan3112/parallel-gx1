@@ -1,68 +1,53 @@
-// Copyright 2010 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2010 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_WIIMOTE_H
+#define CORE_HW_WIIMOTE_H
 
-#include "Common/Common.h"
-#include "Common/CommonTypes.h"
+/* The slots of the Wii Remotes and the Balance Board: what is in each, an emulated one or a real
+ * one, and the emulated ones' controls */
+
+#include <retro_common_api.h>
+
 #include "Core/Config/WiimoteSettings.h"
 
-typedef struct input_config input_config_t;
-struct pointer_wrap;
+RETRO_BEGIN_DECLS
+
+struct input_config;
 
 enum
 {
-  WIIMOTE_CHAN_0 = 0,
-  WIIMOTE_CHAN_1,
-  WIIMOTE_CHAN_2,
-  WIIMOTE_CHAN_3,
-  WIIMOTE_BALANCE_BOARD,
-  MAX_WIIMOTES = WIIMOTE_BALANCE_BOARD,
-  MAX_BBMOTES = 5,
+   WIIMOTE_CHAN_0 = 0,
+   WIIMOTE_CHAN_1,
+   WIIMOTE_CHAN_2,
+   WIIMOTE_CHAN_3,
+   WIIMOTE_BALANCE_BOARD,
+   MAX_WIIMOTES = WIIMOTE_BALANCE_BOARD,
+   MAX_BBMOTES  = 5
 };
 
 #define WIIMOTE_INI_NAME "WiimoteNew"
 
+/* A remote sends a report every 5 ms or so */
+#define WIIMOTE_UPDATE_FREQ 200
 
-namespace WiimoteCommon
-{
-// Connects the emulated Bluetooth's Wii Remote to what is in the slot.
-// Must be run from CPU thread.
-void UpdateSource(unsigned int index);
+/* The frontend's thread. The emulated remotes are made the first time and kept until shutdown. */
+void wiimotes_init(void);
+void wiimotes_shutdown(void);
+/* The emulated ones as if just switched on */
+void wiimotes_reset(void);
 
-wiimote_source_t GetSource(unsigned int index);
-void OnSourceChanged(unsigned int index, wiimote_source_t source);
-void RefreshConfig();
-}  // namespace WiimoteCommon
+/* The emulated ones' controls */
+struct input_config *wiimotes_config(void);
+void wiimotes_load_config(void);
+void wiimotes_generate_textures(void);
 
-namespace Wiimote
-{
-enum class InitializeMode
-{
-  DO_NOT_WAIT_FOR_WIIMOTES,
-};
+/* What is in a slot; any thread */
+wiimote_source_t wiimote_source(unsigned index);
+void wiimote_set_source(unsigned index, wiimote_source_t source);
+/* The CPU thread: connects the emulated Bluetooth's remote to what is in the slot */
+void wiimote_update_source(unsigned index);
 
-// The Real Wii Remote sends report every ~5ms (200 Hz).
-constexpr int UPDATE_FREQ = 200;
+RETRO_END_DECLS
 
-void Shutdown();
-void Initialize(InitializeMode init_mode);
-void ResetAllWiimotes();
-void LoadConfig();
-void GenerateDynamicInputTextures();
-void Resume();
-void Pause();
-
-input_config_t* GetConfig();
-}  // namespace Wiimote
-
-namespace WiimoteReal
-{
-void Initialize(::Wiimote::InitializeMode init_mode);
-void Stop();
-void Shutdown();
-void Resume();
-void Pause();
-void Refresh();
-
-}  // namespace WiimoteReal
+#endif

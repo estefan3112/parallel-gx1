@@ -23,6 +23,10 @@
  *                 on its own thread, where only the end is checked.
  *    vi-modes     video modes that end a frame before where the beam is, or
  *                 have no width or no lines, after which fields go on.
+ *    dsp          random accesses of the DSP interface: ARAM's DMA, up to and
+ *                 past the ends of both memories, the audio DMA and the
+ *                 control register, with states, the same way, and the sound
+ *                 hashed too. dsp-wii is for a Wii.
  *    decrementer  is given values, and has to count each down to 0 in the
  *                 time that takes, however large it is.
  *
@@ -74,6 +78,23 @@
 #define VI_INTERRUPT 0x30u
 #define VI_CLOCK 0x6cu
 #define VI_END 0x78u
+
+#define DSP_BASE 0xcc005000u
+#define DSP_MAILS 0x00u
+#define DSP_CONTROL 0x08u
+#define DSP_AR_INFO 0x10u
+#define DSP_AR_REFRESH 0x18u
+#define DSP_AR_MAIN 0x20u
+#define DSP_AR_ADDRESS 0x24u
+#define DSP_AR_COUNT 0x28u /* bit 31: from ARAM; written, the DMA starts */
+#define DSP_AUDIO_START 0x30u
+#define DSP_AUDIO_CONTROL 0x34u
+#define DSP_END 0x3cu
+/* the control register */
+#define DSP_RESET 0x001u
+#define DSP_HALT 0x004u
+#define DSP_INTERRUPTS 0x0a8u
+#define DSP_MASKS 0x150u
 
 #define PI_BASE 0xcc003000u
 #define PI_FIFO_START 0x0cu
@@ -756,6 +777,116 @@ static int vi_modes(void)
    return 0;
 }
 
+/* The DSP interface */
+
+#define MAIN_SIZE 0x01800000u
+#define ARAM_SIZE 0x01000000u
+
+static u32 sound = 0x811c9dc5u;
+
+static size_t dsp_audio_cb(const int16_t *samples, size_t frames)
+{
+   sound = hash(sound, (const unsigned char *)samples, frames * 4u);
+   return frames;
+}
+
+static void aram_dma(u32 main_address, u32 aram_address, u32 size, u32 from_aram)
+{
+   list_add(DSP_BASE + DSP_AR_MAIN, main_address);
+   list_add(DSP_BASE + DSP_AR_ADDRESS, aram_address);
+   list_add(DSP_BASE + DSP_AR_COUNT, from_aram << 31 | size);
+}
+
+static void random_aram(int is_wii)
+{
+   /* few places, for what was written to be read */
+   static const u32 places[] = { 0x000000u, 0x004000u, 0x3ff000u, 0x400000u, 0x404000u, 0x7ff000u,
+      0xfff000u, 0xabc000u };
+   const u32 size  = (rnd(8) ? rnd(0x80) : rnd(0x400)) * 32u;
+   u32 aram        = places[rnd(8)] + rnd(0x80) * 32u;
+   u32 main_memory = BUFFER + rnd((BUFFER_SIZE - 0x8000u) / 32u) * 32u;
+   const u32 other = rnd(12);
+   if (other == 0) /* over the end of the main memory */
+      main_memory = MAIN_SIZE - rnd(0x40) * 32u;
+   else if (other == 1)
+      main_memory = MAIN_SIZE + rnd(0x1000) * 32u;
+   else if (other == 2 && !is_wii) /* the high speed port */
+   {
+      aram += ARAM_SIZE;
+      if (rnd(3) == 0)
+         main_memory = MAIN_SIZE + rnd(0x1000) * 32u;
+   }
+   else if (other == 3) /* the same place again */
+      aram += 0x04000000u;
+   aram_dma(main_memory, aram, main_memory >= MAIN_SIZE ? size & 0x3ffu : size, rnd(2));
+}
+
+static void random_dsp(int is_wii)
+{
+   u32 i;
+   switch (rnd(10))
+   {
+      case 0:
+         for (i = 0; i < DSP_END; i += 4)
+            if (i != 0x0cu && i != 0x1cu && i != 0x2cu && i != 0x38u)
+               list_add(DSP_BASE + i + 1u, 0);
+         break;
+      case 1: /* the memory map of ARAM */
+         list_add(DSP_BASE + DSP_AR_INFO, rnd(3) ? 3u + rnd(2) : rnd(0x10000));
+         list_add(DSP_BASE + DSP_AR_REFRESH, rnd(0x10000));
+         break;
+      case 2:
+         list_add(DSP_BASE + DSP_AUDIO_START, rnd(8) ? BUFFER + rnd(BUFFER_SIZE / 32u) * 32u
+               : rnd(0));
+         break;
+      case 3:
+         list_add(DSP_BASE + DSP_AUDIO_CONTROL, (rnd(4) ? 0x8000u : 0) | rnd(16));
+         break;
+      case 4:
+      case 5:
+         i = (rnd(0x200) & (DSP_MASKS | DSP_INTERRUPTS)) | (rnd(4) ? DSP_HALT : 0);
+         if (rnd(16) == 0)
+            i |= DSP_RESET;
+         list_add(DSP_BASE + DSP_CONTROL, i);
+         break;
+      default:
+         random_aram(is_wii);
+         break;
+   }
+   list_add(DSP_BASE + DSP_CONTROL + 1u, 0);
+   list_add(DSP_BASE + DSP_AR_MAIN + rnd(8) * 4u + 1u, 0);
+   list_add(PI_BASE + 1u, 0);
+}
+
+static int fuzz_dsp(u32 rounds, int is_wii)
+{
+   saved_state_t state;
+   int failed = 0;
+   u32 round, i;
+   memset(&state, 0, sizeof(state));
+   for (i = 0; i < BUFFER_SIZE; i += 4)
+      put_ram(BUFFER + i, rnd(0));
+   for (round = 0; round < rounds; round++)
+   {
+      u32 h;
+      list_length = 0;
+      for (i = rnd(24) + 1u; i; i--)
+         random_dsp(is_wii);
+      if (!list_run())
+         break;
+      h = hash(0x811c9dc5u, ram + MAILBOX + LIST, list_length * 8u);
+      printf("%u %08x memory %08x sound %08x", round, h, hash(0x811c9dc5u, ram + BUFFER,
+               BUFFER_SIZE), sound);
+      if (rnd(8) == 0)
+         failed |= !state_save(&state, !is_wii);
+      else if (state.is_saved && rnd(12) == 0)
+         failed |= !state_load(&state);
+      printf("\n");
+   }
+   free(state.data);
+   return failed || round != rounds;
+}
+
 static int decrementer(void)
 {
    /* past 2^32 cycles, of which there are 12 for each of its ticks */
@@ -859,7 +990,7 @@ int main(int argc, char **argv)
       fprintf(stderr, "usage: hwregs <out.dol> gc|wii\n"
             "       hwregs <core> <dol> <system dir> <save dir> <mode> [seed] [rounds]\n"
             "modes: fuzz, fuzz-wii, fifo, fifo-wii, fifo-dual, vi, vi-wii,"
-            " vi-dual, vi-modes, decrementer\n");
+            " vi-dual, vi-modes, dsp, dsp-wii, decrementer\n");
       return 2;
    }
    system_dir   = argv[3];
@@ -900,7 +1031,7 @@ int main(int argc, char **argv)
    p_set_environment(env_cb);
    p_set_video_refresh(!strncmp(mode, "vi", 2) ? vi_video_cb : video_cb);
    p_set_audio_sample(audio_cb);
-   p_set_audio_sample_batch(audio_batch_cb);
+   p_set_audio_sample_batch(!strncmp(mode, "dsp", 3) ? dsp_audio_cb : audio_batch_cb);
    p_set_input_poll(input_poll_cb);
    p_set_input_state(input_state_cb);
    signals_set();
@@ -925,6 +1056,8 @@ int main(int argc, char **argv)
       failed = decrementer();
    else if (!strcmp(mode, "vi-modes"))
       failed = vi_modes();
+   else if (!strncmp(mode, "dsp", 3))
+      failed = fuzz_dsp(rounds, !strcmp(mode, "dsp-wii"));
    else if (!strncmp(mode, "vi", 2))
       failed = fuzz_vi(rounds, !strcmp(mode, "vi-wii"), !strcmp(mode, "vi-dual"));
    else if (!strncmp(mode, "fifo", 4))

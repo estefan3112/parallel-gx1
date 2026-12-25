@@ -13,17 +13,20 @@
 
 RETRO_BEGIN_DECLS
 
-struct pointer_wrap;
-struct dsp_emulator;
+struct core_timing;
 struct ct_event_type;
+struct dsp_emulator;
+struct hsp;
+struct memory_manager;
 struct mmio_mapping;
+struct pointer_wrap;
+struct processor_interface;
 
 #define DSPI_ARAM_SIZE 0x01000000u /* 16 MB */
 #define DSPI_ARAM_MASK 0x00FFFFFFu
 
 /* The DSP interface: the mailboxes and control register in front of the DSP emulator, ARAM and
- * its DMA, and the audio DMA. A plain struct and functions on it, as everything here is to be;
- * the DSP emulators stay C++. */
+ * its DMA, and the audio DMA. A plain struct and functions on it, as everything here is to be. */
 
 /* The control register: an interrupt's mask is the bit above it (DSP_INT_*) */
 #define DSPI_CR_RESET 0x0001u /* write 1 to reset and waits for 0 */
@@ -78,6 +81,10 @@ typedef struct dspi_aram
 struct dsp_interface
 {
   core_system_t* system;
+  struct core_timing* timing;
+  struct memory_manager* memory;
+  struct processor_interface* pi;
+  struct hsp* hsp;
 
   dspi_aram_t aram;
   dspi_audio_dma_t audio_dma;
@@ -95,8 +102,10 @@ struct dsp_interface
   struct ct_event_type* event_type_complete_aram;
 };
 
-/* Made with the system; gone with it, the emulator too */
-void dspi_construct(dsp_interface_t* dspi, core_system_t* system);
+/* Made with the system, whose parts it uses; gone with it, the emulator too */
+void dspi_construct(dsp_interface_t* dspi, core_system_t* system, struct core_timing* timing,
+                    struct memory_manager* memory, struct processor_interface* pi,
+                    struct hsp* hsp);
 void dspi_destroy(dsp_interface_t* dspi);
 
 void dspi_init(dsp_interface_t* dspi, bool hle);

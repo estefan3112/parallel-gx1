@@ -223,7 +223,7 @@ static void TakeFromSlotOnCPU(void* context)
 {
   SlotChange* const change = static_cast<SlotChange*>(context);
   change->wiimote = TakeWiimoteFromSlot(change->index);
-  WiimoteCommon::UpdateSource(change->index);
+  wiimote_update_source(change->index);
 }
 
 // CPU thread: the change's remote put in the slot, the emulated device told
@@ -232,7 +232,7 @@ static void PutInSlotOnCPU(void* context)
   SlotChange* const change = static_cast<SlotChange*>(context);
   PutWiimoteInSlot(change->index, change->wiimote);
   change->wiimote = nullptr;
-  WiimoteCommon::UpdateSource(change->index);
+  wiimote_update_source(change->index);
 }
 
 // Attempt to fill a real wiimote slot from the pool. Manager only.
@@ -1214,69 +1214,6 @@ void Wiimote::RefreshConfig()
   m_balance_board_dump_port = config_get_int(&MAIN_BB_DUMP_PORT);
 }
 
-// config dialog calls this when some settings change
-void Initialize(::Wiimote::InitializeMode init_mode)
-{
-  if (!s_real_wiimotes_initialized)
-  {
-    s_wiimote_scanner.StartThread();
-  }
-
-  if (config_get_bool(&MAIN_WIIMOTE_CONTINUOUS_SCANNING))
-    s_wiimote_scanner.SetScanMode(WiimoteScanMode::CONTINUOUSLY_SCAN);
-  else
-    s_wiimote_scanner.SetScanMode(WiimoteScanMode::DO_NOT_SCAN);
-
-  if (s_real_wiimotes_initialized)
-    return;
-
-  NOTICE_LOG(WIIMOTE, "WiimoteReal::Initialize");
-
-  s_real_wiimotes_initialized = true;
-}
-
-// called on emulation shutdown
-void Stop()
-{
-  PostToManager(ManagerCommand::Kind::EmuStop);
-}
-
-// called when the Dolphin app exits
-void Shutdown()
-{
-  s_real_wiimotes_initialized = false;
-  s_wiimote_scanner.StopThread();
-
-  NOTICE_LOG(WIIMOTE, "WiimoteReal::Shutdown");
-
-  // The manager has stopped, so this thread now owns the slots and the pool.
-  for (unsigned int i = 0; i < MAX_BBMOTES; ++i)
-    HandleWiimoteDisconnect(i);
-
-  // Empty the pool.
-  while (s_wiimote_pool_count)
-    RemoveFromPool(s_wiimote_pool_count - 1);
-
-  // Commands nobody will run now.
-  for (mpsc_stack_node_t* node = mpsc_stack_drain(&s_manager_commands); node;)
-  {
-    auto* command = reinterpret_cast<ManagerCommand*>(node);
-    node = node->next;
-    delete command->wiimote;
-    delete command;
-  }
-}
-
-void Resume()
-{
-  PostToManager(ManagerCommand::Kind::EmuResume);
-}
-
-void Pause()
-{
-  PostToManager(ManagerCommand::Kind::EmuPause);
-}
-
 // Manager only.
 // On success *wm is taken, left null unless the CPU thread had gone, which leaves it to the caller.
 static bool TryToConnectWiimoteToSlot(Wiimote** wm_slot, unsigned int i)
@@ -1365,9 +1302,80 @@ bool IsKnownDeviceId(const usb_device_id_t& device_info)
   return device_info.vid == 0x057e && (device_info.pid == 0x0306 || device_info.pid == 0x0330);
 }
 
-void HandleWiimoteSourceChange(unsigned int index)
+}  // namespace WiimoteReal
+
+void wiimote_real_init(void)
 {
+  using namespace WiimoteReal;
+  if (!s_real_wiimotes_initialized)
+  {
+    s_wiimote_scanner.StartThread();
+  }
+
+  if (config_get_bool(&MAIN_WIIMOTE_CONTINUOUS_SCANNING))
+    s_wiimote_scanner.SetScanMode(WiimoteScanMode::CONTINUOUSLY_SCAN);
+  else
+    s_wiimote_scanner.SetScanMode(WiimoteScanMode::DO_NOT_SCAN);
+
+  if (s_real_wiimotes_initialized)
+    return;
+
+  NOTICE_LOG(WIIMOTE, "WiimoteReal::Initialize");
+
+  s_real_wiimotes_initialized = true;
+}
+
+void wiimote_real_stop(void)
+{
+  using namespace WiimoteReal;
+  PostToManager(ManagerCommand::Kind::EmuStop);
+}
+
+void wiimote_real_shutdown(void)
+{
+  using namespace WiimoteReal;
+  s_real_wiimotes_initialized = false;
+  s_wiimote_scanner.StopThread();
+
+  NOTICE_LOG(WIIMOTE, "WiimoteReal::Shutdown");
+
+  // The manager has stopped, so this thread now owns the slots and the pool.
+  for (unsigned int i = 0; i < MAX_BBMOTES; ++i)
+    HandleWiimoteDisconnect(i);
+
+  // Empty the pool.
+  while (s_wiimote_pool_count)
+    RemoveFromPool(s_wiimote_pool_count - 1);
+
+  // Commands nobody will run now.
+  for (mpsc_stack_node_t* node = mpsc_stack_drain(&s_manager_commands); node;)
+  {
+    auto* command = reinterpret_cast<ManagerCommand*>(node);
+    node = node->next;
+    delete command->wiimote;
+    delete command;
+  }
+}
+
+void wiimote_real_resume(void)
+{
+  using namespace WiimoteReal;
+  PostToManager(ManagerCommand::Kind::EmuResume);
+}
+
+void wiimote_real_pause(void)
+{
+  using namespace WiimoteReal;
+  PostToManager(ManagerCommand::Kind::EmuPause);
+}
+
+void wiimote_real_source_changed(unsigned index)
+{
+  using namespace WiimoteReal;
   PostToManager(ManagerCommand::Kind::SourceChange, {}, index);
 }
 
-}  // namespace WiimoteReal
+hid_source_t* wiimote_real_hid_source(unsigned index)
+{
+  return WiimoteReal::GetWiimote(index);
+}

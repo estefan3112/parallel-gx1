@@ -32,6 +32,7 @@
 #include "Core/HW/WiimoteCommon/WiimoteConstants.h"
 #include "Core/HW/WiimoteCommon/WiimoteHid.h"
 #include "Core/HW/WiimoteEmu/DesiredWiimoteState.h"
+#include "Core/HW/WiimoteEmu/WiimoteEmuC.h"
 #include "Core/HW/WiimoteEmu/Extension/DesiredExtensionState.h"
 #include "Core/IOS/USB/Bluetooth/WiimoteDevice.h"
 
@@ -497,7 +498,7 @@ void Wiimote::SetWiimoteDeviceIndex(u8 index)
   m_bt_device_index = index;
 }
 
-// This is called every ::Wiimote::UPDATE_FREQ (200hz)
+// This is called every WIIMOTE_UPDATE_FREQ (200hz)
 void Wiimote::PrepareInput(bool is_sensor_bar_on)
 {
   DesiredWiimoteState* const target_state = &s_desired_states[m_index];
@@ -804,12 +805,12 @@ void Wiimote::StepDynamics()
   // When the sensor bar position is on bottom, the cursor's vertical offset goes the other way.
   const bool sensor_bar_on_top = config_get_uint(&SYSCONF_SENSOR_BAR_POSITION) != 0;
 
-  wm_emulate_swing(&m_swing_state, m_swing, 1.f / ::Wiimote::UPDATE_FREQ);
-  wm_emulate_tilt(&m_tilt_state, m_tilt, 1.f / ::Wiimote::UPDATE_FREQ);
-  wm_emulate_point(&m_point_state, m_ir, 1.f / ::Wiimote::UPDATE_FREQ, sensor_bar_on_top);
-  wm_emulate_shake(&m_shake_state, m_shake, 1.f / ::Wiimote::UPDATE_FREQ);
+  wm_emulate_swing(&m_swing_state, m_swing, 1.f / WIIMOTE_UPDATE_FREQ);
+  wm_emulate_tilt(&m_tilt_state, m_tilt, 1.f / WIIMOTE_UPDATE_FREQ);
+  wm_emulate_point(&m_point_state, m_ir, 1.f / WIIMOTE_UPDATE_FREQ, sensor_bar_on_top);
+  wm_emulate_shake(&m_shake_state, m_shake, 1.f / WIIMOTE_UPDATE_FREQ);
   wm_emulate_imu_cursor(&m_imu_cursor_state, m_imu_ir, m_imu_accelerometer, m_imu_gyroscope,
-                        1.f / ::Wiimote::UPDATE_FREQ);
+                        1.f / WIIMOTE_UPDATE_FREQ);
 }
 
 common_vec3_t Wiimote::GetAcceleration(common_vec3_t extra_acceleration) const
@@ -893,3 +894,28 @@ common_mat44_t Wiimote::GetTotalTransformation() const
 }
 
 }  // namespace WiimoteEmu
+
+static WiimoteEmu::Wiimote* wiimote_emu(cemu_container_t* remote)
+{
+  return static_cast<WiimoteEmu::Wiimote*>(remote);
+}
+
+cemu_container_t* wiimote_emu_new(unsigned index)
+{
+  return new WiimoteEmu::Wiimote(index);
+}
+
+void wiimote_emu_reset(cemu_container_t* remote)
+{
+  wiimote_emu(remote)->Reset();
+}
+
+void wiimote_emu_do_state(cemu_container_t* remote, pointer_wrap_t* p)
+{
+  wiimote_emu(remote)->DoState(p);
+}
+
+hid_source_t* wiimote_emu_hid_source(cemu_container_t* remote)
+{
+  return wiimote_emu(remote);
+}

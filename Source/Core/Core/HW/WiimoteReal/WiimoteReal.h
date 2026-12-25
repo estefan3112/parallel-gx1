@@ -15,6 +15,7 @@
 #include "Core/HW/WiimoteCommon/WiimoteConstants.h"
 #include "Core/HW/WiimoteCommon/WiimoteHid.h"
 #include "Core/HW/WiimoteCommon/WiimoteReport.h"
+#include "Core/HW/WiimoteReal/WiimoteRealC.h"
 #include "Core/USBUtils.h"
 
 #include <retro_atomic.h>
@@ -263,7 +264,6 @@ bool IsNewWiimote(const std::string& identifier);
 
 bool IsKnownDeviceId(const usb_device_id_t&);
 
-void HandleWiimoteSourceChange(unsigned int wiimote_number);
-
 void PopulateDevices();
+void Refresh();
 }  // namespace WiimoteReal

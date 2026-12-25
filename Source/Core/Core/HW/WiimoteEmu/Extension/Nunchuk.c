@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "Core/HW/Wiimote.h"
 #include "Core/HW/WiimoteEmu/Dynamics.h"
 #include "Core/HW/WiimoteEmu/Extension/DesiredExtensionState.h"
 
@@ -17,8 +18,6 @@
 #define STICK_RADIUS 0x7F
 #define STICK_RANGE 0xFF
 
-/* The Wii Remote's update rate, as ::Wiimote::UPDATE_FREQ has it */
-#define UPDATE_FREQ 200
 
 typedef struct wm_nunchuk
 {
@@ -48,7 +47,7 @@ static void nunchuk_build_desired_state(wm_extension_t *extension,
 {
    wm_nunchuk_t *const nc = (wm_nunchuk_t *)extension;
    const uint8_t button_mask = WM_NUNCHUK_BUTTON_C | WM_NUNCHUK_BUTTON_Z;
-   const float time_elapsed = 1.f / UPDATE_FREQ;
+   const float time_elapsed = 1.f / WIIMOTE_UPDATE_FREQ;
    wm_nunchuk_data_t nc_data;
    common_dvec2_t stick_state;
    uint8_t buttons = 0;

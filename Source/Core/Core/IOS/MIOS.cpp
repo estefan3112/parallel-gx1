@@ -40,7 +40,7 @@ static void ReinitHardware(Core::System& system)
   // reset DI fully, in such a way that the DTK config isn't cleared?
   // dvdi_reset_drive(&system.GetDVDInterface(), true);
   ppc_reset(system.GetPowerPC());
-  Wiimote::ResetAllWiimotes();
+  wiimotes_reset();
   // Note: this is specific to Dolphin and is required because we initialised it in Wii mode.
   dsp_interface_t* const dsp = &system.GetDSP();
   dspi_reinit(dsp, config_get_bool(&MAIN_DSP_HLE));

@@ -50,7 +50,7 @@ struct hid_source
    struct wiimote_device *target; /* where its reports go; NULL for nowhere */
 };
 
-/* The one in the slot; NULL for an empty one (HW/Wiimote.cpp) */
+/* The one in the slot; NULL for an empty one (HW/Wiimote.c) */
 hid_source_t *wiimote_hid_source(unsigned index);
 
 RETRO_END_DECLS

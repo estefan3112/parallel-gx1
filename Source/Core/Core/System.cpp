@@ -49,7 +49,7 @@ struct System::Impl
 {
   explicit Impl(System& system)
       : m_audio_interface(system), m_core_timing(system), m_command_processor(system, this),
-        m_cpu(system, this), m_dsp(system), m_dvd_interface(system), m_dvd_thread(system),
+        m_cpu(system, this), m_dsp(system, this), m_dvd_interface(system), m_dvd_thread(system),
         m_expansion_interface(system), m_fifo(this), m_gp_fifo(this),
         m_wii_ipc(system), m_memory(system), m_pixel_engine{system}, m_power_pc(system),
         m_mmu(system, &m_memory.mem, &m_power_pc.ppc),
@@ -131,7 +131,11 @@ struct System::Impl
   struct OwnedDSP
   {
     dsp_interface_t dspi;
-    explicit OwnedDSP(System& system) { dspi_construct(&dspi, &system); }
+    OwnedDSP(System& system, Impl* impl)
+    {
+      dspi_construct(&dspi, &system, &impl->m_core_timing.ct, &impl->m_memory.mem,
+                     &impl->m_processor_interface.pi, &impl->m_hsp.hsp);
+    }
     ~OwnedDSP() { dspi_destroy(&dspi); }
     OwnedDSP(const OwnedDSP&) = delete;
     OwnedDSP& operator=(const OwnedDSP&) = delete;

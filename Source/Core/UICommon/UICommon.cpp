@@ -25,7 +25,7 @@
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/HW/ProcessorInterface.h"
-#include "Core/HW/Wiimote.h"
+#include "Core/HW/WiimoteReal/WiimoteRealC.h"
 #include "Core/IOS/IosKernel.h"
 #include "Core/IOS/STM/IosStm.h"
 #include "Core/System.h"
@@ -127,7 +127,7 @@ void Shutdown()
   common_config_remove_callback(s_config_changed_callback_id);
 
   gc_adapter_shutdown();
-  WiimoteReal::Shutdown();
+  wiimote_real_shutdown();
   common_log_manager_shutdown();
   VideoConfigShutdown();
   core_config_shutdown();

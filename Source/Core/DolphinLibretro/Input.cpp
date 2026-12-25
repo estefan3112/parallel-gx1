@@ -162,7 +162,7 @@ void Init()
   g_init_wiimotes = true;
   s_sensor_init_pending = true;
 
-  Wiimote::Initialize(Wiimote::InitializeMode::DO_NOT_WAIT_FOR_WIIMOTES);
+  wiimotes_init();
 }
 
 void InitStage2()
@@ -340,8 +340,8 @@ void Shutdown()
 {
   if (g_init_wiimotes)
   {
-    Wiimote::ResetAllWiimotes();
-    Wiimote::Shutdown();
+    wiimotes_reset();
+    wiimotes_shutdown();
     g_init_wiimotes = false;
   }
 
@@ -486,7 +486,7 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
     return;
 
   WiimoteEmu::Wiimote* wm =
-      static_cast<WiimoteEmu::Wiimote*>(input_config_controller(Wiimote::GetConfig(), port));
+      static_cast<WiimoteEmu::Wiimote*>(input_config_controller(wiimotes_config(), port));
 
   // IR‑related updates
   if (f.irModifier ||
@@ -693,7 +693,7 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
 
     bool saveOrLoad = Libretro::Options::GetCached<bool>(Libretro::Options::retroarch_core::SAVE_LOAD_SETTINGS);
     if (!saveOrLoad)
-      input_config_save(::Wiimote::GetConfig());
+      input_config_save(wiimotes_config());
   }
 }
 
@@ -757,7 +757,7 @@ void retro_set_controller_port_device(unsigned port, unsigned device)
     {
       config_set_int(config_base_or_current(&WIIMOTE_SOURCES[port].at), &WIIMOTE_SOURCES[port],
                      WIIMOTE_SOURCE_NONE);
-      WiimoteCommon::OnSourceChanged(port, WIIMOTE_SOURCE_NONE);
+      wiimote_set_source(port, WIIMOTE_SOURCE_NONE);
     }
 
     if (!system.IsWii() || !altGCPorts)
@@ -817,7 +817,7 @@ static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned
     return nullptr;
 
   WiimoteEmu::Wiimote* wm =
-      static_cast<WiimoteEmu::Wiimote*>(input_config_controller(Wiimote::GetConfig(), port));
+      static_cast<WiimoteEmu::Wiimote*>(input_config_controller(wiimotes_config(), port));
 
   // Rebuild devJoypad here so SetDefaultDevice is always called inside this
   // function, before UpdateReferences, regardless of which load path fires.
@@ -825,7 +825,7 @@ static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned
   Libretro::Input::QualifiedName(devJoypad, port, "Joypad");
 
   char profile_key[64];
-  snprintf(profile_key, sizeof(profile_key), "%sProfile%u", ::Wiimote::GetConfig()->profile_key,
+  snprintf(profile_key, sizeof(profile_key), "%sProfile%u", wiimotes_config()->profile_key,
            static_cast<unsigned>(port + 1));
 
   // Step 1: game ini [Controls] WiimoteProfile{n} -> Profiles/Wiimote/<name>.ini [Profile]
@@ -843,7 +843,7 @@ static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned
     path_list_t profiles;
     path_list_init(&profiles);
     char* const profile_directory =
-        input_config_user_profile_directory_path(::Wiimote::GetConfig());
+        input_config_user_profile_directory_path(wiimotes_config());
     input_profile_list_from_setting(profile_setting, profile_directory, &profiles);
     free(profile_directory);
     ini_data_free(&game_ini);
@@ -860,7 +860,7 @@ static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned
         wm->SetDefaultDevice(devJoypad);
         wm->UpdateReferences();
         refresh_all_wiimote_flags(port, device);
-        input_config_save(::Wiimote::GetConfig());
+        input_config_save(wiimotes_config());
         return wm;  // Per-game profile loaded
       }
       ini_data_free(&profile_ini);
@@ -888,7 +888,7 @@ static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned
       wm->SetDefaultDevice(devJoypad);
       wm->UpdateReferences();
       refresh_all_wiimote_flags(port, device);
-      input_config_save(::Wiimote::GetConfig());
+      input_config_save(wiimotes_config());
       return wm;  // WiimoteNew.ini loaded
     }
   }
@@ -920,7 +920,7 @@ void retro_set_controller_port_device_gc(unsigned port, unsigned device)
   Libretro::Input::QualifiedName(devAnalog, port, "Analog");
 
   if (device == RETRO_DEVICE_GC_ON_WII) // Disconnect Wii device if we're using GC controller as device type to avoid conflict
-    WiimoteCommon::OnSourceChanged(port, WIIMOTE_SOURCE_NONE);
+    wiimote_set_source(port, WIIMOTE_SOURCE_NONE);
 
   Core::System& system = Core::System::GetInstance();
 
@@ -1050,7 +1050,7 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
   const bool wantMotionPlus = libretro_input_wiimote_has_motion_plus(device);
   device = libretro_input_wiimote_base_device(device);
 
-  if (input_config_needs_controllers(Wiimote::GetConfig()))
+  if (input_config_needs_controllers(wiimotes_config()))
   {
     WARN_LOG(COMMON, "No controllers have been created yet");
     return;
@@ -1074,7 +1074,7 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
     return;
 
   // nothing found — start fresh and apply hard-coded defaults
-  wm = static_cast<WiimoteEmu::Wiimote*>(input_config_controller(Wiimote::GetConfig(), port));
+  wm = static_cast<WiimoteEmu::Wiimote*>(input_config_controller(wiimotes_config(), port));
 
   // load an empty inifile section, clears everything
   {
@@ -1310,7 +1310,7 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
     wmExtension->SetSelectedAttachment(WM_EXTENSION_NONE);
     config_set_int(config_base_or_current(&WIIMOTE_SOURCES[port].at), &WIIMOTE_SOURCES[port],
                    WIIMOTE_SOURCE_EMULATED);
-    WiimoteCommon::OnSourceChanged(port, WIIMOTE_SOURCE_EMULATED);
+    wiimote_set_source(port, WIIMOTE_SOURCE_EMULATED);
     break;
 
   case RETRO_DEVICE_WIIMOTE_SW:
@@ -1318,14 +1318,14 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
     cemu_numeric_setting_set_value(wmOptions->numeric_settings[3], true);  // Sideways Wiimote
     config_set_int(config_base_or_current(&WIIMOTE_SOURCES[port].at), &WIIMOTE_SOURCES[port],
                    WIIMOTE_SOURCE_EMULATED);
-    WiimoteCommon::OnSourceChanged(port, WIIMOTE_SOURCE_EMULATED);
+    wiimote_set_source(port, WIIMOTE_SOURCE_EMULATED);
     break;
 
   case RETRO_DEVICE_WIIMOTE_NC:
     wmExtension->SetSelectedAttachment(WM_EXTENSION_NUNCHUK);
     config_set_int(config_base_or_current(&WIIMOTE_SOURCES[port].at), &WIIMOTE_SOURCES[port],
                    WIIMOTE_SOURCE_EMULATED);
-    WiimoteCommon::OnSourceChanged(port, WIIMOTE_SOURCE_EMULATED);
+    wiimote_set_source(port, WIIMOTE_SOURCE_EMULATED);
     break;
 
   case RETRO_DEVICE_WIIMOTE_CC:
@@ -1333,20 +1333,20 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
     wmExtension->SetSelectedAttachment(WM_EXTENSION_CLASSIC);
     config_set_int(config_base_or_current(&WIIMOTE_SOURCES[port].at), &WIIMOTE_SOURCES[port],
                    WIIMOTE_SOURCE_EMULATED);
-    WiimoteCommon::OnSourceChanged(port, WIIMOTE_SOURCE_EMULATED);
+    wiimote_set_source(port, WIIMOTE_SOURCE_EMULATED);
     break;
 
   case RETRO_DEVICE_REAL_WIIMOTE:
     config_set_int(config_base_or_current(&WIIMOTE_SOURCES[port].at), &WIIMOTE_SOURCES[port],
                    WIIMOTE_SOURCE_REAL);
-    WiimoteCommon::OnSourceChanged(port, WIIMOTE_SOURCE_REAL);
+    wiimote_set_source(port, WIIMOTE_SOURCE_REAL);
     break;
   }
 
   wm->UpdateReferences();
   bool saveOrLoad = Libretro::Options::GetCached<bool>(Libretro::Options::retroarch_core::SAVE_LOAD_SETTINGS);
   if (!saveOrLoad)
-    input_config_save(::Wiimote::GetConfig());
+    input_config_save(wiimotes_config());
 }
 
 void poll_microphone(double field_rate)
