@@ -280,8 +280,9 @@ back at any point of a game: after losing its device
 
 ## The deko3d renderer
 
-`VideoBackends/Deko3D`, built with `HAVE_DEKO3D=1` (`platform=libnx` sets
-it), draws on the Nintendo Switch through deko3d. It is C: `DKContext.c`
+`VideoBackends/Deko3D`, built with `HAVE_DEKO3D=1` (`platform=libnx` and
+`platform=libounce`, the Switch 2, set it), draws on the Nintendo Switch
+through deko3d. It is C: `DKContext.c`
 is the queue, the command lists and memory, `DKObjects.c` textures,
 shaders and pipelines, `DKGfx.c` the state, draws and pictures, and
 `Maxwell*.c` the compiler.
@@ -301,6 +302,12 @@ shaders and pipelines, `DKGfx.c` the state, draws and pictures, and
   is drawn into, sampled or copied; one is recorded only if none was since.
   Uploads go in a list of their own ahead of the draws, unless the
   texture was used in the list being recorded.
+- **The Switch 2 has another compiler.** Its GPU runs other code, which
+  uam2's runtime library makes of the same SPIR-V (`spv_drako3d.c`).
+- **Its code cache is published.** There the loader may own the mapping
+  code runs in. `common_arm64_flush_icache` hands over what was written, so
+  code that is written and not flushed never gets there
+  (`Tools/switch2jit/switch2jit_test.sh`).
 - **The library is the frontend's.** A function of deko3d's that is called
   anew goes in `DKLibrary.h`'s list, weak: without all of them there no
   deko3d context is asked for. The device's origin is the upper left, and

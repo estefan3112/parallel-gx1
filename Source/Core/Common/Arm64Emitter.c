@@ -330,6 +330,8 @@ void common_arm64_flush_icache_section(arm64_emitter_t *e, uint8_t *start, uint8
    sys_cache_control(kCacheFunctionPrepareForExecution, start, end - start);
 #elif defined(WIN32)
    FlushInstructionCache(GetCurrentProcess(), start, end - start);
+#elif defined(__SWITCH2__)
+   common_publish_code(start, end);
 #else
    /* Don't rely on GCC's __clear_cache implementation, as it caches */
    /* icache/dcache cache line sizes, that can vary between cores on */

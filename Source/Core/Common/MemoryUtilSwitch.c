@@ -3,7 +3,11 @@
  *
  * Code is made in memory that is mapped twice, once to write and once to
  * run: the kernel has no memory that is both. A system without the calls
- * for it has no code memory at all, and its allocations give NULL. */
+ * for it has no code memory at all, and its allocations give NULL.
+ *
+ * On the Switch 2 the loader may own the mapping that is run. What is
+ * written then lies in memory of its own, until common_publish_code hands
+ * the changed bytes over. */
 
 #include "Common/MemoryUtil.h"
 
@@ -12,6 +16,9 @@
 #include <string.h>
 
 #include <switch.h>
+#ifdef __SWITCH2__
+#include <kaihen.h>
+#endif
 
 #include <retro_atomic.h>
 
@@ -32,11 +39,17 @@ static int s_available = -1;
 
 static bool code_region_make(Jit *jit, size_t size)
 {
+   memset(jit, 0, sizeof(*jit));
    if (R_FAILED(jitCreate(jit, size)))
       return false;
    /* the other kind is only ever writable or executable */
    if (jit->type == JitType_CodeMemory)
       return true;
+#ifdef __SWITCH2__
+   /* but for the loader's, which stays executable */
+   if (jit->rw_addr != jit->src_addr)
+      return true;
+#endif
    jitClose(jit);
    return false;
 }
@@ -46,6 +59,21 @@ bool common_executable_memory_available(void)
    if (s_available < 0)
       s_available = code_region_make(&s_pages, CODE_PAGES * SWITCH_PAGE);
    return s_available != 0;
+}
+
+void common_executable_memory_release(void)
+{
+   unsigned i;
+   if (s_available <= 0)
+   {
+      s_available = -1;
+      return;
+   }
+   for (i = 0; i < CODE_PAGES / 32; i++)
+      if (retro_atomic_load_acquire_int(&s_pages_used[i]))
+         return;
+   if (R_SUCCEEDED(jitClose(&s_pages)))
+      s_available = -1;
 }
 
 static void *code_page_take(void)
@@ -153,9 +181,38 @@ void common_free_executable_memory(void *ptr, size_t size)
    if (i < 0)
       return;
    retro_atomic_store_release_int(&s_region_state[i], 1);
-   jitClose(&s_regions[i]);
-   retro_atomic_store_release_int(&s_region_state[i], 0);
+   /* one that stays mapped is not made again */
+   if (R_SUCCEEDED(jitClose(&s_regions[i])))
+      retro_atomic_store_release_int(&s_region_state[i], 0);
 }
+
+#ifdef __SWITCH2__
+void common_publish_code(const void *start, const void *end)
+{
+   const uintptr_t first = (uintptr_t)start;
+   const size_t size     = (size_t)((uintptr_t)end - first);
+   Jit *jit              = code_page_is(start) ? &s_pages : NULL;
+   size_t offset;
+   int i;
+   for (i = 0; i < CODE_REGIONS && !jit; i++)
+   {
+      if (retro_atomic_load_acquire_int(&s_region_state[i]) == 2
+            && first - (uintptr_t)jitGetRxAddr(&s_regions[i]) < s_regions[i].size)
+         jit = &s_regions[i];
+   }
+   /* running what was there before would do worse than stop */
+   if (!jit)
+      abort();
+   offset = first - (uintptr_t)jitGetRxAddr(jit);
+   if (size > jit->size - offset)
+      abort();
+   if (jit->type == JitType_CodeMemory)
+      armDCacheFlush((char*)jitGetRwAddr(jit) + offset, size);
+   else if (R_FAILED(kaihenPublishJitAlias(jit, offset, (char*)jitGetRwAddr(jit) + offset, size)))
+      abort();
+   armICacheInvalidate((void*)start, size);
+}
+#endif
 
 /* Both mappings stay as they are */
 void common_jit_page_write_enable_execute_disable(void *ptr)

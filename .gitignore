@@ -41,5 +41,7 @@ Source/Core/Common/scmrev.h
 .cache/clangd
 # Ignore the libretro core built by the static Makefile
 /parallel_gx1_libretro*.so
+/parallel_gx1_libretro_libounce.elf
+/parallel_gx1_libretro_libounce.nro
 /parallel_gx1_libretro*.dll
 /parallel_gx1_libretro*.dylib

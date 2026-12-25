@@ -238,6 +238,9 @@ void retro_deinit(void)
   http_service_deinit();
   Libretro::Options::FreePatchOptions();
   async_requests_free();
+#ifdef __SWITCH__
+  common_executable_memory_release();
+#endif
 #ifdef PERF_TEST
   if (perf_cb.perf_log)
     perf_cb.perf_log();

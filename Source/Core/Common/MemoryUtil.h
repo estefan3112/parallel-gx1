@@ -33,6 +33,13 @@ void common_memory_set_environment(retro_environment_t cb);
 #ifdef __SWITCH__
 /* Whether the system lets the process make code; asked at boot, first */
 bool common_executable_memory_available(void);
+/* Gives the system back what that took, once all of it has been freed */
+void common_executable_memory_release(void);
+#endif
+
+#ifdef __SWITCH2__
+/* Makes what was written to [start, end), addresses to run it at, what runs there */
+void common_publish_code(const void *start, const void *end);
 #endif
 
 #if defined(IPHONEOS) || defined(__SWITCH__) || \
