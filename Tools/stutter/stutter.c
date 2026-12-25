@@ -4,7 +4,7 @@
  *
  *    stutter <core> <content> [options]
  *
- *    --backend vulkan|software|deko3d|gl|d3d11  renderer (vulkan)
+ *    --backend vulkan|software|deko3d|gl|d3d11|d3d12  renderer (vulkan)
  *    --frames N                  retro_run calls at most (300)
  *    --new N                     stop once N new pictures were presented
  *    --boot N                    the first N runs are boot, reported apart (1)
@@ -49,7 +49,11 @@
  * with a device made here, built in on Windows with -DHAVE_D3D11 and linked
  * with -ld3d11: on version 2 of the interface, or version 1 where
  * STUTTER_D3D11 is v1; where it is clear, the context is cleared after each
- * picture as a frontend that drew with it leaves it. */
+ * picture as a frontend that drew with it leaves it. The Direct3D 12 renderer
+ * draws with a device and a queue made here, built in on Windows with
+ * -DHAVE_D3D12 and linked with -ld3d12: on version 2 of the interface, the
+ * picture read once its fence is reached, or on version 1 where STUTTER_D3D12
+ * is v1. */
 #ifndef _WIN32
 #define _POSIX_C_SOURCE 200112L
 #endif
@@ -85,6 +89,10 @@
 
 #ifdef HAVE_D3D11
 #include <libretro_d3d11.h>
+#endif
+
+#ifdef HAVE_D3D12
+#include <libretro_d3d12.h>
 #endif
 
 #define SYNC_COUNT 3
@@ -596,6 +604,232 @@ static void d3d11_check_image(unsigned w, unsigned h)
 }
 #endif
 
+#ifdef HAVE_D3D12
+/* Direct3D 12: a device and a queue with no window, and the picture copied out of the texture
+ * the core hands over, once the fence it came with is reached */
+
+/* IIDs, without dxguid */
+static const GUID d3d12_iid_device =
+   {0x189819f1, 0x1db6, 0x4b57, {0xbe, 0x54, 0x18, 0x21, 0x33, 0x9b, 0x85, 0xf7}};
+static const GUID d3d12_iid_queue =
+   {0x0ec870a6, 0x5d7e, 0x4c22, {0x8c, 0xfc, 0x5b, 0xaa, 0xe0, 0x76, 0x16, 0xed}};
+static const GUID d3d12_iid_allocator =
+   {0x6102dee4, 0xaf59, 0x4b09, {0xb9, 0x99, 0xb4, 0x4d, 0x73, 0xf0, 0x9b, 0x24}};
+static const GUID d3d12_iid_list =
+   {0x5b160d0f, 0xac1b, 0x4185, {0x8b, 0xa8, 0xb3, 0xae, 0x42, 0xa5, 0xa4, 0x55}};
+static const GUID d3d12_iid_fence =
+   {0x0a753dcf, 0xc4d8, 0x4b91, {0xad, 0xf6, 0xbe, 0x5a, 0x60, 0xd9, 0x5a, 0x76}};
+static const GUID d3d12_iid_resource =
+   {0x696442be, 0xa72e, 0x4059, {0xbc, 0x79, 0x5b, 0x5c, 0x98, 0x04, 0x0f, 0xad}};
+
+typedef void (*d3d12_any_fn)(void);
+typedef D3D12_RESOURCE_DESC *(STDMETHODCALLTYPE *d3d12_get_desc_fn)(ID3D12Resource *,
+      D3D12_RESOURCE_DESC *);
+
+static struct retro_hw_render_interface_d3d12 d3d12_iface;
+static unsigned d3d12_max_version = RETRO_HW_RENDER_INTERFACE_D3D12_VERSION;
+static ID3D12CommandAllocator *d3d12_allocator;
+static ID3D12GraphicsCommandList *d3d12_list;
+static ID3D12Fence *d3d12_fence;
+static UINT64 d3d12_fence_value;
+static HANDLE d3d12_event;
+/* the frame handed over, and what it is complete at */
+static ID3D12Resource *d3d12_frame;
+static ID3D12Fence *d3d12_frame_fence;
+static UINT64 d3d12_frame_value;
+static unsigned d3d12_sync;
+
+static void d3d12_wait(ID3D12Fence *fence, UINT64 value)
+{
+   if (!fence || fence->lpVtbl->GetCompletedValue(fence) >= value)
+      return;
+   fence->lpVtbl->SetEventOnCompletion(fence, value, d3d12_event);
+   WaitForSingleObject(d3d12_event, INFINITE);
+}
+
+static void d3d12_set_texture(void *h, ID3D12Resource *texture, DXGI_FORMAT format)
+{
+   (void)h;
+   (void)format;
+   d3d12_frame       = texture;
+   d3d12_frame_fence = NULL;
+   d3d12_frame_value = 0;
+}
+
+static void d3d12_set_texture_fenced(void *h, ID3D12Resource *texture, DXGI_FORMAT format,
+      ID3D12Fence *fence, UINT64 value)
+{
+   (void)h;
+   (void)format;
+   d3d12_frame       = texture;
+   d3d12_frame_fence = fence;
+   d3d12_frame_value = value;
+}
+
+static unsigned d3d12_get_sync_index(void *h) { (void)h; return d3d12_sync; }
+static unsigned d3d12_get_sync_index_mask(void *h) { (void)h; return (1u << SYNC_COUNT) - 1; }
+/* every picture is read before video_refresh returns */
+static void d3d12_wait_sync_index(void *h) { (void)h; }
+
+static int d3d12_bring_up(void)
+{
+   const char *mode = getenv("STUTTER_D3D12");
+   const int v2 = d3d12_max_version >= RETRO_HW_RENDER_INTERFACE_D3D12_VERSION_2
+         && !(mode && !strcmp(mode, "v1"));
+   D3D12_COMMAND_QUEUE_DESC queue_desc;
+   void *out = NULL;
+   memset(&d3d12_iface, 0, sizeof(d3d12_iface));
+   if (FAILED(D3D12CreateDevice(NULL, D3D_FEATURE_LEVEL_11_0, &d3d12_iid_device, &out)))
+      return 0;
+   d3d12_iface.device = (ID3D12Device *)out;
+
+   memset(&queue_desc, 0, sizeof(queue_desc));
+   queue_desc.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+   if (FAILED(d3d12_iface.device->lpVtbl->CreateCommandQueue(d3d12_iface.device, &queue_desc,
+               &d3d12_iid_queue, &out)))
+      return 0;
+   d3d12_iface.queue = (ID3D12CommandQueue *)out;
+   if (FAILED(d3d12_iface.device->lpVtbl->CreateCommandAllocator(d3d12_iface.device,
+               D3D12_COMMAND_LIST_TYPE_DIRECT, &d3d12_iid_allocator, &out)))
+      return 0;
+   d3d12_allocator = (ID3D12CommandAllocator *)out;
+   if (FAILED(d3d12_iface.device->lpVtbl->CreateCommandList(d3d12_iface.device, 0,
+               D3D12_COMMAND_LIST_TYPE_DIRECT, d3d12_allocator, NULL, &d3d12_iid_list, &out)))
+      return 0;
+   d3d12_list = (ID3D12GraphicsCommandList *)out;
+   d3d12_list->lpVtbl->Close(d3d12_list);
+   if (FAILED(d3d12_iface.device->lpVtbl->CreateFence(d3d12_iface.device, 0,
+               D3D12_FENCE_FLAG_NONE, &d3d12_iid_fence, &out)))
+      return 0;
+   d3d12_fence = (ID3D12Fence *)out;
+   d3d12_event = CreateEventA(NULL, FALSE, FALSE, NULL);
+
+   d3d12_iface.interface_type    = RETRO_HW_RENDER_INTERFACE_D3D12;
+   d3d12_iface.interface_version = v2 ? RETRO_HW_RENDER_INTERFACE_D3D12_VERSION_2 :
+         RETRO_HW_RENDER_INTERFACE_D3D12_VERSION;
+   d3d12_iface.handle            = &d3d12_iface;
+   d3d12_iface.required_state    = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+   d3d12_iface.set_texture       = d3d12_set_texture;
+   if (v2)
+   {
+      d3d12_iface.get_sync_index      = d3d12_get_sync_index;
+      d3d12_iface.get_sync_index_mask = d3d12_get_sync_index_mask;
+      d3d12_iface.wait_sync_index     = d3d12_wait_sync_index;
+      d3d12_iface.set_texture_fenced  = d3d12_set_texture_fenced;
+   }
+   return 1;
+}
+
+static void d3d12_transition(ID3D12Resource *resource, D3D12_RESOURCE_STATES before,
+      D3D12_RESOURCE_STATES after)
+{
+   D3D12_RESOURCE_BARRIER barrier;
+   memset(&barrier, 0, sizeof(barrier));
+   barrier.Type                   = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+   barrier.Transition.pResource   = resource;
+   barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+   barrier.Transition.StateBefore = before;
+   barrier.Transition.StateAfter  = after;
+   d3d12_list->lpVtbl->ResourceBarrier(d3d12_list, 1, &barrier);
+}
+
+/* The picture, copied on the core's queue into a buffer read here */
+static void d3d12_check_image(unsigned w, unsigned h)
+{
+   ID3D12Device *device     = d3d12_iface.device;
+   ID3D12Resource *texture  = d3d12_frame;
+   ID3D12Resource *readback = NULL;
+   ID3D12CommandList *lists[1];
+   D3D12_RESOURCE_DESC desc;
+   D3D12_RESOURCE_DESC buffer_desc;
+   D3D12_HEAP_PROPERTIES heap;
+   D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint;
+   D3D12_TEXTURE_COPY_LOCATION src, dst;
+   UINT64 total = 0;
+   void *out    = NULL;
+   void *mapped = NULL;
+   unsigned char *px;
+   unsigned y;
+
+   d3d12_sync = (d3d12_sync + 1) % SYNC_COUNT;
+   if (!texture)
+   {
+      fprintf(stderr, "frame %u: a new picture with no texture\n", frame_no);
+      failed = 1;
+      return;
+   }
+   d3d12_wait(d3d12_frame_fence, d3d12_frame_value);
+
+   /* by what the method is, whichever of its two forms the header declares in C */
+   ((d3d12_get_desc_fn)(d3d12_any_fn)texture->lpVtbl->GetDesc)(texture, &desc);
+   if (w > desc.Width || h > desc.Height)
+   {
+      fprintf(stderr, "frame %u: a picture of %ux%u in a texture of %ux%u\n", frame_no, w, h,
+            (unsigned)desc.Width, (unsigned)desc.Height);
+      failed = 1;
+      return;
+   }
+   device->lpVtbl->GetCopyableFootprints(device, &desc, 0, 1, 0, &footprint, NULL, NULL,
+         &total);
+
+   memset(&heap, 0, sizeof(heap));
+   heap.Type = D3D12_HEAP_TYPE_READBACK;
+   memset(&buffer_desc, 0, sizeof(buffer_desc));
+   buffer_desc.Dimension        = D3D12_RESOURCE_DIMENSION_BUFFER;
+   buffer_desc.Width            = total;
+   buffer_desc.Height           = 1;
+   buffer_desc.DepthOrArraySize = 1;
+   buffer_desc.MipLevels        = 1;
+   buffer_desc.SampleDesc.Count = 1;
+   buffer_desc.Layout           = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+   if (FAILED(device->lpVtbl->CreateCommittedResource(device, &heap, D3D12_HEAP_FLAG_NONE,
+               &buffer_desc, D3D12_RESOURCE_STATE_COPY_DEST, NULL, &d3d12_iid_resource, &out)))
+   {
+      fprintf(stderr, "frame %u: no buffer to read the picture into\n", frame_no);
+      failed = 1;
+      return;
+   }
+   readback = (ID3D12Resource *)out;
+
+   memset(&src, 0, sizeof(src));
+   src.pResource        = texture;
+   src.Type             = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+   src.SubresourceIndex = 0;
+   memset(&dst, 0, sizeof(dst));
+   dst.pResource       = readback;
+   dst.Type            = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+   dst.PlacedFootprint = footprint;
+
+   d3d12_allocator->lpVtbl->Reset(d3d12_allocator);
+   d3d12_list->lpVtbl->Reset(d3d12_list, d3d12_allocator, NULL);
+   d3d12_transition(texture, d3d12_iface.required_state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+   d3d12_list->lpVtbl->CopyTextureRegion(d3d12_list, &dst, 0, 0, 0, &src, NULL);
+   d3d12_transition(texture, D3D12_RESOURCE_STATE_COPY_SOURCE, d3d12_iface.required_state);
+   d3d12_list->lpVtbl->Close(d3d12_list);
+   lists[0] = (ID3D12CommandList *)d3d12_list;
+   d3d12_iface.queue->lpVtbl->ExecuteCommandLists(d3d12_iface.queue, 1, lists);
+   d3d12_iface.queue->lpVtbl->Signal(d3d12_iface.queue, d3d12_fence, ++d3d12_fence_value);
+   d3d12_wait(d3d12_fence, d3d12_fence_value);
+
+   px = (unsigned char *)malloc((size_t)w * h * 4);
+   if (px && SUCCEEDED(readback->lpVtbl->Map(readback, 0, NULL, &mapped)))
+   {
+      for (y = 0; y < h; y++)
+         memcpy(px + (size_t)y * w * 4, (const unsigned char *)mapped + footprint.Offset
+               + (size_t)y * footprint.Footprint.RowPitch, (size_t)w * 4);
+      readback->lpVtbl->Unmap(readback, 0, NULL);
+      printf("picture frame=%u corpus=%u size=%ux%u hash=%016llx\n", frame_no,
+            picture_corpus_frame(px, w, h, (size_t)w * 4), w, h,
+            hash_bytes(px, (size_t)w * h * 4));
+      if (probe)
+         print_probe(px, w, h, (size_t)w * 4, 0);
+      write_picture(px, w, h, (size_t)w * 4);
+   }
+   free(px);
+   readback->lpVtbl->Release(readback);
+}
+#endif
+
 #ifdef HAVE_EGL
 /* OpenGL: a context with no window, and the framebuffer the core is told is the frontend's */
 
@@ -990,6 +1224,14 @@ static void video_cb(const void *data, unsigned w, unsigned h, size_t pitch)
       return;
    }
 #endif
+#ifdef HAVE_D3D12
+   if (!strcmp(backend, "d3d12"))
+   {
+      /* read either way: the next sync index is this picture's */
+      d3d12_check_image(w, h);
+      return;
+   }
+#endif
 #ifdef HAVE_EGL
    if (!strcmp(backend, "gl"))
    {
@@ -1056,17 +1298,35 @@ static bool env_cb(unsigned cmd, void *data)
          if (!strcmp(backend, "d3d11"))
             *(unsigned *)data = RETRO_HW_CONTEXT_D3D11;
 #endif
+#ifdef HAVE_D3D12
+         if (!strcmp(backend, "d3d12"))
+            *(unsigned *)data = RETRO_HW_CONTEXT_D3D12;
+#endif
          return strcmp(backend, "software") != 0;
-#ifdef HAVE_D3D11
+#if defined(HAVE_D3D11) || defined(HAVE_D3D12)
       case RETRO_ENVIRONMENT_GET_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE_SUPPORT:
       {
          struct retro_hw_render_context_negotiation_interface *probed =
                (struct retro_hw_render_context_negotiation_interface *)data;
-         if (strcmp(backend, "d3d11")
-               || probed->interface_type != RETRO_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE_D3D11)
-            return false;
-         probed->interface_version = RETRO_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE_D3D11_VERSION;
-         return true;
+#ifdef HAVE_D3D11
+         if (!strcmp(backend, "d3d11")
+               && probed->interface_type == RETRO_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE_D3D11)
+         {
+            probed->interface_version =
+                  RETRO_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE_D3D11_VERSION;
+            return true;
+         }
+#endif
+#ifdef HAVE_D3D12
+         if (!strcmp(backend, "d3d12")
+               && probed->interface_type == RETRO_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE_D3D12)
+         {
+            probed->interface_version =
+                  RETRO_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE_D3D12_VERSION;
+            return true;
+         }
+#endif
+         return false;
       }
 #endif
       case RETRO_ENVIRONMENT_SET_HW_RENDER:
@@ -1075,6 +1335,13 @@ static bool env_cb(unsigned cmd, void *data)
          {
             hw = *(struct retro_hw_render_callback *)data;
             return hw.context_type == RETRO_HW_CONTEXT_D3D11;
+         }
+#endif
+#ifdef HAVE_D3D12
+         if (!strcmp(backend, "d3d12"))
+         {
+            hw = *(struct retro_hw_render_callback *)data;
+            return hw.context_type == RETRO_HW_CONTEXT_D3D12;
          }
 #endif
 #ifdef HAVE_EGL
@@ -1109,6 +1376,15 @@ static bool env_cb(unsigned cmd, void *data)
             return true;
          }
 #endif
+#ifdef HAVE_D3D12
+         if (!strcmp(backend, "d3d12"))
+         {
+            const struct retro_hw_render_context_negotiation_interface_d3d12 *wanted =
+                  (const struct retro_hw_render_context_negotiation_interface_d3d12 *)data;
+            d3d12_max_version = wanted->max_render_interface_version;
+            return true;
+         }
+#endif
          neg = (const struct retro_hw_render_context_negotiation_interface_vulkan *)data;
          return true;
       case RETRO_ENVIRONMENT_GET_HW_RENDER_UPSCALER_INTERFACE:
@@ -1128,6 +1404,11 @@ static bool env_cb(unsigned cmd, void *data)
          if (!strcmp(backend, "d3d11"))
             *(const struct retro_hw_render_interface **)data =
                   (const struct retro_hw_render_interface *)&d3d11_iface;
+#endif
+#ifdef HAVE_D3D12
+         if (!strcmp(backend, "d3d12"))
+            *(const struct retro_hw_render_interface **)data =
+                  (const struct retro_hw_render_interface *)&d3d12_iface;
 #endif
          return true;
       case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
@@ -1377,6 +1658,9 @@ int main(int argc, char **argv)
 #ifdef HAVE_D3D11
          && strcmp(backend, "d3d11")
 #endif
+#ifdef HAVE_D3D12
+         && strcmp(backend, "d3d12")
+#endif
       )
    {
       fprintf(stderr, "backend %s: vulkan or software\n", backend);
@@ -1455,6 +1739,17 @@ int main(int argc, char **argv)
       if (hw.context_type != RETRO_HW_CONTEXT_D3D11 || !d3d11_bring_up())
       {
          fprintf(stderr, "no Direct3D 11 device\n");
+         return 1;
+      }
+      hw.context_reset();
+   }
+#endif
+#ifdef HAVE_D3D12
+   if (!strcmp(backend, "d3d12"))
+   {
+      if (hw.context_type != RETRO_HW_CONTEXT_D3D12 || !d3d12_bring_up())
+      {
+         fprintf(stderr, "no Direct3D 12 device\n");
          return 1;
       }
       hw.context_reset();
