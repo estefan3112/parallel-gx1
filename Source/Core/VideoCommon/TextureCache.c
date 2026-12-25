@@ -1392,23 +1392,24 @@ static void add_level(
 }
 
 /* A level (its shape is from's, its texels in src) scaled down by a box filter, in the next one's
- * shape */
+ * shape. A level one texel wide or high has that one twice. */
 static void downsample(
       const u8 *src, const struct decoded_level *from, u8 *dst, const struct decoded_level *to)
 {
-   const u32 src_row = from->row_length * 4;
+   const u32 below = from->height > 1 ? from->row_length * 4 : 0;
+   const u32 right = from->width > 1 ? 4 : 0;
    u32 x, y, channel;
    for (y = 0; y < to->height; y++)
    {
-      const u8 *top = src + y * 2 * src_row;
-      const u8 *bottom = top + src_row;
+      const u8 *top = src + y * 2 * from->row_length * 4;
       u8 *out = dst + y * to->row_length * 4;
-      for (x = 0; x < to->width; x++, top += 8, bottom += 8, out += 4)
+      for (x = 0; x < to->width; x++, top += 8, out += 4)
       {
+         const u8 *bottom = top + below;
          for (channel = 0; channel < 4; channel++)
-            out[channel] =
-                  (u8)((top[channel] + top[channel + 4] + bottom[channel] + bottom[channel + 4] + 2)
-                        / 4);
+            out[channel] = (u8)((top[channel] + top[channel + right] + bottom[channel]
+                                      + bottom[channel + right] + 2)
+                  / 4);
       }
    }
 }
@@ -1420,8 +1421,8 @@ static float level_difference(const struct decoded_level *level, const u8 *other
    u32 x, y;
    for (y = 0; y < level->height; y++)
    {
-      const u8 *a = level->texels + y * level->row_length;
-      const u8 *b = other + y * level->row_length;
+      const u8 *a = level->texels + y * level->row_length * 4;
+      const u8 *b = other + y * level->row_length * 4;
       /* a row of 1024 texels adds up to no more than fits */
       u32 row_sum = 0;
       for (x = 0; x < level->width * 4; x++)
