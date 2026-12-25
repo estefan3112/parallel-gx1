@@ -10,10 +10,6 @@
 #define HAVE_D3D11
 #define HAVE_D3D12
 #include <libretro_d3d.h>
-#include "VideoBackends/D3D/D3DBase.h"
-#include "VideoBackends/D3D/D3DState.h"
-#include "VideoBackends/D3D/DXShader.h"
-#include "VideoBackends/D3D/DXTexture.h"
 #include "VideoBackends/D3D12/DX12Context.h"
 #include "VideoBackends/D3D12/DX12Textures.h"
 #endif

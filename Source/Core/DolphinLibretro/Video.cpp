@@ -15,11 +15,10 @@
 #include <vector>
 
 #ifdef _WIN32
+#include "VideoBackends/D3D/DX11Context.h"
+#include "VideoBackends/D3D/DX11Gfx.h"
+#include "VideoBackends/D3D/DX11State.h"
 #include "VideoBackends/D3D/VideoBackend.h"
-#include "VideoBackends/D3D/D3DGfx.h"
-#include "VideoBackends/D3D/D3DVertexManager.h"
-#include "VideoBackends/D3D/D3DPerfQuery.h"
-#include "VideoBackends/D3D/D3DBoundingBox.h"
 #include "VideoBackends/D3D12/Common.h"
 #include "VideoBackends/D3D12/VideoBackend.h"
 #endif
@@ -213,8 +212,8 @@ void D3D11Lock(void)
     return;
   used = s_d3d11_v2->lock_context(s_d3d11_v2->handle);
   /* the frontend had the context: everything bound goes back */
-  if (s_d3d11_depth++ == 0 && used && g_gfx && DX11::D3D::stateman)
-    static_cast<DX11::Gfx*>(g_gfx)->RestoreContext();
+  if (s_d3d11_depth++ == 0 && used && g_gfx && g_dx11_state.active)
+    dx11_gfx_restore_context();
 #endif
 }
 
@@ -454,17 +453,8 @@ static bool ContextResetDeko3D()
  * lock held. */
 static void ContextResetD3D11(retro_hw_render_interface_d3d11* d3d, int efbScale)
 {
-  DX11::D3D::device = d3d->device;
-  DX11::D3D::context = d3d->context;
-  DX11::D3D::feature_level = d3d->featureLevel;
-
-  if (FAILED(DX11::D3D::device.As(&DX11::D3D::device1)))
-  {
+  if (!dx11_context_set(d3d->device, d3d->context, d3d->featureLevel))
     WARN_LOG(VIDEO, "Missing Direct3D 11.1 support. Logical operations will not be supported.");
-    g_backend_info.bSupportsLogicOp = false;
-  }
-
-  DX11::D3D::stateman = new DX11::D3D::StateManager();
 
   DX11::VideoBackend* d3d11 = static_cast<DX11::VideoBackend*>(g_video_backend);
 
@@ -474,7 +464,7 @@ static void ContextResetD3D11(retro_hw_render_interface_d3d11* d3d, int efbScale
     return;
   }
 
-  d3d11->FillD3DBackendInfo();
+  dx11_fill_backend_info();
   video_config_verify_validity(&g_Config);
   UpdateActiveConfig();
 
@@ -487,10 +477,17 @@ static void ContextResetD3D11(retro_hw_render_interface_d3d11* d3d, int efbScale
   }
 
   /* made in this order, each taken by InitializeShared */
-  AbstractGfx* const gfx = new DX11::Gfx(output, static_cast<float>(efbScale));
-  VertexManagerBase* const vertex_manager = new DX11::VertexManager();
-  PerfQueryBase* const perf_query = new DX11::PerfQuery();
-  BoundingBox* const bounding_box = new DX11::D3DBoundingBox();
+  AbstractGfx* const gfx = new AbstractGfx();
+  if (!dx11_gfx_install(reinterpret_cast<struct gfx_device*>(gfx), output,
+                        static_cast<float>(efbScale)))
+  {
+    /* which takes the output with it */
+    g_gfx_ops->device_delete(reinterpret_cast<struct gfx_device*>(gfx));
+    return;
+  }
+  VertexManagerBase* const vertex_manager = new VertexManagerBase();
+  PerfQueryBase* const perf_query = new PerfQueryBase();
+  BoundingBox* const bounding_box = new BoundingBox();
 
   if (d3d11->InitializeShared(gfx, vertex_manager, perf_query, bounding_box))
     libretro_context_mark_initialized(true);
@@ -762,20 +759,7 @@ void ContextDestroy(void)
     break;
   case RETRO_HW_CONTEXT_D3D11:
 #ifdef _WIN32
-    if (DX11::D3D::context)
-    {
-      DX11::D3D::context->ClearState();
-      DX11::D3D::context->Flush();
-    }
-
-    DX11::D3D::context.Reset();
-    DX11::D3D::device1.Reset();
-
-    DX11::D3D::device = nullptr;
-    DX11::D3D::device1 = nullptr;
-    DX11::D3D::context = nullptr;
-    delete DX11::D3D::stateman;
-    DX11::D3D::stateman = nullptr;
+    dx11_context_clear();
 #endif
     break;
   case RETRO_HW_CONTEXT_VULKAN:

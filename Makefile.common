@@ -960,22 +960,16 @@ ifeq ($(OS_WIN),1)
 endif
 ifeq ($(HAVE_D3D),1)
    DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3DCommon/D3DCommon.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3DCommon/Shader.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D/D3DBase.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D/D3DBoundingBox.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D/D3DMain.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D/D3DNativeVertexFormat.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D/D3DPerfQuery.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D/D3DGfx.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D/D3DState.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D/D3DVertexManager.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D/DXPipeline.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D/DXShader.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D/DXTexture.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/VideoBackend.cpp
    DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3DCommon/D3DFormat.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/D3DCommon/D3DShader.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/D3D/DX11Context.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/D3D/DX11Gfx.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/D3D/DX11Objects.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/D3D/DX11State.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/D3D/DX11Texture.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Context.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Gfx.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Heaps.c \

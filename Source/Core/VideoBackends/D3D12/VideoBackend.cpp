@@ -17,7 +17,7 @@
 #include "VideoBackends/D3D12/DX12Queries.h"
 #include "VideoBackends/D3D12/DX12Textures.h"
 #include "VideoBackends/D3DCommon/D3DFormat.h"
-#include "VideoBackends/D3DCommon/Shader.h"
+#include "VideoBackends/D3DCommon/D3DShader.h"
 #include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/BoundingBox.h"
 #include "VideoCommon/ConstantManager.h"
@@ -148,8 +148,8 @@ static struct gfx_shader* dx12_create_shader_from_source(struct gfx_device* self
 {
   shader_binary_t bytecode;
   (void)self;
-  if (!D3DCommon::Shader::CompileShader(dx12_shader_model(), static_cast<ShaderStage>(stage),
-                                        reinterpret_cast<ShaderCode*>(source), &bytecode))
+  if (!d3d_shader_compile(dx12_shader_model(), stage, reinterpret_cast<shader_text*>(source),
+                          &bytecode))
     return nullptr;
   return dx12_shader_from_bytecode(stage, &bytecode, name, name_len);
 }
@@ -160,8 +160,7 @@ static struct gfx_shader* dx12_create_shader_from_build(struct gfx_device* self,
 {
   shader_binary_t bytecode;
   (void)self;
-  if (!D3DCommon::Shader::CompileBuild(dx12_shader_model(), static_cast<ShaderStage>(stage), fn,
-                                       arg, &bytecode))
+  if (!d3d_shader_compile_build(dx12_shader_model(), stage, fn, arg, &bytecode))
     return nullptr;
   return dx12_shader_from_bytecode(stage, &bytecode, name, name_len);
 }

@@ -129,8 +129,8 @@ public:
   u32 GetHeight() const { return m_height; }
 
 private:
-  DX11::DXTexture* m_textures[OUTPUT_MAX_SLOTS] = {};
-  DX11::DXFramebuffer* m_framebuffers[OUTPUT_MAX_SLOTS] = {};
+  struct gfx_texture* m_textures[OUTPUT_MAX_SLOTS] = {};
+  struct gfx_framebuffer* m_framebuffers[OUTPUT_MAX_SLOTS] = {};
   retro_hw_render_interface_d3d11* m_v2;   /* NULL on version 1 */
   u32 m_width;
   u32 m_height;

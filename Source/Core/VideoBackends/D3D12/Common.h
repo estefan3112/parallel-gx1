@@ -15,7 +15,6 @@
 #endif
 
 #include "Common/MsgHandler.h"
-#include "VideoBackends/D3DCommon/D3DCommon.h"
 
 namespace DX12
 {

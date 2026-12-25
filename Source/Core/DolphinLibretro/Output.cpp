@@ -10,7 +10,8 @@
 #include "VideoCommon/VideoBackendKind.h"
 #include "VideoCommon/VideoConfig.h"
 #ifdef _WIN32
-#include "VideoBackends/D3D/D3DGfx.h"
+#include "VideoBackends/D3D/DX11Gfx.h"
+#include "VideoBackends/D3D/DX11Texture.h"
 #include "VideoBackends/D3DCommon/D3DFormat.h"
 #endif
 #ifdef HAS_VULKAN
@@ -479,8 +480,8 @@ DX11Output::~DX11Output()
 {
   for (u32 i = 0; i < OUTPUT_MAX_SLOTS; i++)
   {
-    delete m_framebuffers[i];
-    delete m_textures[i];
+    dx11_framebuffer_delete(m_framebuffers[i]);
+    dx11_texture_delete(m_textures[i]);
   }
 }
 
@@ -488,19 +489,21 @@ bool DX11Output::Create()
 {
   const unsigned mask = m_v2 ? m_v2->get_sync_index_mask(m_v2->handle) : 1u;
   const u32 count = SlotCount(mask);
+  const TextureConfig config = OutputConfig(m_width, m_height);
   u32 i;
 
   for (i = 0; i < count; i++)
   {
     if (!(mask & (1u << i)))
       continue;
-    m_textures[i] = DX11::DXTexture::Create(OutputConfig(m_width, m_height), "LibretroOutput");
+    m_textures[i] = dx11_texture_create(reinterpret_cast<const struct gfx_texture_config*>(&config),
+                                        "LibretroOutput", 14);
     if (!m_textures[i])
     {
       ERROR_LOG(VIDEO, "Failed to create output texture %u", i);
       return false;
     }
-    m_framebuffers[i] = DX11::DXFramebuffer::Create(m_textures[i], nullptr);
+    m_framebuffers[i] = dx11_framebuffer_create(m_textures[i], nullptr);
     if (!m_framebuffers[i])
     {
       ERROR_LOG(VIDEO, "Failed to create output framebuffer %u", i);
@@ -517,12 +520,12 @@ AbstractFramebuffer* DX11Output::Acquire()
    * version 2: it is done with this index's texture once the wait
    * returns, which needs the context lock released */
   if (!m_v2)
-    return m_framebuffers[0];
+    return reinterpret_cast<AbstractFramebuffer*>(m_framebuffers[0]);
   m_current = m_v2->get_sync_index(m_v2->handle);
   depth = D3D11Suspend();
   m_v2->wait_sync_index(m_v2->handle);
   D3D11Resume(depth);
-  return m_framebuffers[m_current];
+  return reinterpret_cast<AbstractFramebuffer*>(m_framebuffers[m_current]);
 }
 
 void DX11Output::Present()
@@ -531,7 +534,8 @@ void DX11Output::Present()
 
   if (m_v2)
   {
-    m_v2->set_texture(m_v2->handle, m_textures[m_current]->GetD3DTexture());
+    m_v2->set_texture(m_v2->handle,
+                      reinterpret_cast<dx11_texture_t*>(m_textures[m_current])->texture);
     depth = D3D11Suspend();
     video_cb(RETRO_HW_FRAME_BUFFER_VALID, m_width, m_height, 0);
     /* rebinds everything if the frontend drew meanwhile */
@@ -540,22 +544,23 @@ void DX11Output::Present()
   }
 
   {
-    ID3D11ShaderResourceView* srv = m_textures[0]->GetD3DSRV();
+    ID3D11DeviceContext* const context = g_dx11.context;
+    ID3D11ShaderResourceView* srv = reinterpret_cast<dx11_texture_t*>(m_textures[0])->srv;
     ID3D11RenderTargetView* null_view = nullptr;
     /* none of the core's constant buffers left for the frontend's
      * shader passes, which bind theirs only for the stages that use
      * them */
     ID3D11Buffer* null_buffers[3] = {nullptr, nullptr, nullptr};
 
-    DX11::D3D::context->OMSetRenderTargets(1, &null_view, nullptr);
-    DX11::D3D::context->PSSetShaderResources(0, 1, &srv);
-    DX11::D3D::context->VSSetConstantBuffers(0, 3, null_buffers);
-    DX11::D3D::context->PSSetConstantBuffers(0, 3, null_buffers);
-    DX11::D3D::context->GSSetConstantBuffers(0, 1, null_buffers);
+    context->OMSetRenderTargets(1, &null_view, nullptr);
+    context->PSSetShaderResources(0, 1, &srv);
+    context->VSSetConstantBuffers(0, 3, null_buffers);
+    context->PSSetConstantBuffers(0, 3, null_buffers);
+    context->GSSetConstantBuffers(0, 1, null_buffers);
 
     RefreshNow(m_width, m_height);
 
-    static_cast<DX11::Gfx*>(g_gfx)->RestoreContext();
+    dx11_gfx_restore_context();
   }
 }
 
@@ -569,8 +574,7 @@ bool DX11Output::PresentTexture(const AbstractTexture* texture, u32 width, u32 h
    * is waited on, as none of the output's targets is drawn into. */
   if (!m_v2)
     return false;
-  m_v2->set_texture(m_v2->handle,
-                    static_cast<const DX11::DXTexture*>(texture)->GetD3DTexture());
+  m_v2->set_texture(m_v2->handle, reinterpret_cast<const dx11_texture_t*>(texture)->texture);
   depth = D3D11Suspend();
   video_cb(RETRO_HW_FRAME_BUFFER_VALID, width, height, 0);
   D3D11Resume(depth);
