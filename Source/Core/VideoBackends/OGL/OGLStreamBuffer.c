@@ -184,6 +184,8 @@ void ogl_stream_buffer_destroy(ogl_stream_buffer_t *stream)
          break;
       case OGL_STREAM_BUFFER_STORAGE:
          fences_delete(stream);
+         /* whichever buffer the last use of its kind left bound */
+         glBindBuffer(stream->type, stream->buffer);
          glUnmapBuffer(stream->type);
          glBindBuffer(stream->type, 0);
          break;
