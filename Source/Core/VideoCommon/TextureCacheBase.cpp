@@ -979,7 +979,7 @@ TextureCacheBase::TexPoolEntry TextureCacheBase::DeserializeTexture(pointer_wrap
       }
 
       gfx_texture_load(tex.texture, level, level_width, level_height, level_width,
-                       &texture_data[start], size, 0);
+                       &texture_data[start], size, layer);
       start += size;
     }
   }
