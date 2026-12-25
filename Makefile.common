@@ -766,7 +766,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/TextureSampler.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/TransformUnit.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Boot.cpp \
-	$(CORE_DIR)/Source/Core/DolphinLibretro/Input.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Main.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Video.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Output.cpp \

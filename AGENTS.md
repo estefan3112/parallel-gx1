@@ -528,6 +528,11 @@ delivery summary, not in the commit message.
   savestates; it must print PASS. Run it for any change to
   `Core/HW/WiimoteEmu`, `Core/HW/WiimoteCommon` or
   `InputCommon/ControllerEmu`.
+  `Tools/stutter/inputmap.sh` sets ports and controller options as a
+  frontend does, in one game and the next, and checks what the core maps,
+  offers and reads; it must print PASS. Run it for any change to
+  `DolphinLibretro/Input.c` or `InputCommon`, with the core from before it
+  as a second argument when the mappings are to stay as they are.
 
 ### Measuring honestly
 

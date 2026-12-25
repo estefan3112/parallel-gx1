@@ -428,7 +428,7 @@ static const char* RebuildGBPlayerSaveDir(const char* gba_save_dir, const char* 
 static void UndoFailedLoad(bool input_up)
 {
   if (input_up)
-    Libretro::Input::Shutdown();
+    libretro_input_shutdown();
   UICommon::ShutdownControllers();
   UICommon::Shutdown();
   Libretro::ResetDiskControlState();
@@ -1030,7 +1030,7 @@ bool retro_load_game(const struct retro_game_info* game)
                path_list_get(&normalized_game_paths, 0));
   }
 
-  Libretro::Input::Init();
+  libretro_input_init();
 
   // for Wii
   if (Libretro::Input::g_has_microphone_support)
@@ -1100,7 +1100,7 @@ bool retro_load_game(const struct retro_game_info* game)
     return false;
   }
 
-  Libretro::Input::InitStage2();
+  libretro_input_init_ports();
 
   const bool importCheats = Libretro::GetOption<bool>(retroarch_core::CHEATS_IMPORT, true);
 
@@ -1194,7 +1194,7 @@ void retro_unload_game(void)
   libretro_context_mark_initialized(false);
   /* the next game launches its own, with or without a retro_deinit before it */
   Libretro::g_emuthread_launched = false;
-  Libretro::Input::Shutdown();
+  libretro_input_shutdown();
   libretro_vr_shutdown();
   UICommon::ShutdownControllers();
   UICommon::Shutdown();

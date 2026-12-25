@@ -15,7 +15,7 @@
 #include "Core/Config/GraphicsSettings.h"
 #include "DolphinLibretro/Common/GlobalsC.h"
 #include "DolphinLibretro/Common/OptionsC.h"
-#include "DolphinLibretro/InputC.h"
+#include "DolphinLibretro/Input.h"
 #include "VideoCommon/PresentC.h"
 #include "VideoCommon/VRCamera.h"
 #include "VideoCommon/VideoConfigC.h"

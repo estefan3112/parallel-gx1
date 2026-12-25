@@ -357,7 +357,7 @@ void retro_run(void)
   if (Libretro::TakeShutdownRequest())
     Libretro::environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
 
-  Libretro::Input::InitSensors();
+  libretro_input_init_sensors();
   Libretro::Options::CheckForUpdatedVariables();
   if (Libretro::Options::IsUpdated(Libretro::Options::main_interface::LOG_LEVEL))
   {
@@ -392,7 +392,7 @@ void retro_run(void)
   // Crop to 4:3 when advertising 480-line geometry (NTSC / PAL60), tracked per frame.
   g_Config.bCropToAspectRatio = (Libretro::Video::GetAdjustedBaseHeight() == 480);
 
-  Libretro::Input::Update();
+  libretro_input_update();
 
   Core::System& system = Core::System::GetInstance();
 
@@ -588,28 +588,7 @@ void retro_run(void)
     Libretro::environ_cb(RETRO_ENVIRONMENT_SET_GEOMETRY, &info);
   }
 
-  WiimoteUpdateFlags flags;
-
-  if (system.IsWii())
-  {
-    flags.irMode  = Libretro::Options::IsUpdated(Libretro::Options::wiimote::IR_MODE);
-    flags.irOffset = Libretro::Options::IsUpdated(Libretro::Options::wiimote::IR_OFFSET);
-    flags.irYaw = Libretro::Options::IsUpdated(Libretro::Options::wiimote::IR_YAW);
-    flags.irPitch = Libretro::Options::IsUpdated(Libretro::Options::wiimote::IR_PITCH);
-    flags.irDeadzone = Libretro::Options::IsUpdated(Libretro::Options::wiimote::IR_DEADZONE);
-    flags.irModifier = Libretro::Options::IsUpdated(Libretro::Options::wiimote::IR_MODIFIER);
-    flags.swingModifier = Libretro::Options::IsUpdated(Libretro::Options::wiimote::SWING_MODIFIER);
-    flags.swingAngle = Libretro::Options::IsUpdated(Libretro::Options::wiimote::SWING_ANGLE);
-    flags.sideways = Libretro::Options::IsUpdated(Libretro::Options::wiimote::HOTKEY_SIDEWAYS_TOGGLE);
-    flags.upright = Libretro::Options::IsUpdated(Libretro::Options::wiimote::HOTKEY_UPRIGHT_TOGGLE);
-    flags.irPassthrough = Libretro::Options::IsUpdated(Libretro::Options::wiimote::IR_PASSTHROUGH);
-  }
-
-  flags.rumble = Libretro::Options::IsUpdated(Libretro::Options::sysconf::ENABLE_RUMBLE);
-  flags.gcMicBtn = Libretro::Options::IsUpdated(Libretro::Options::sysconf_gc::HOTKEY_ACTIVATE_MICROPHONE);
-
-  if (flags.any())
-    Libretro::Input::ResetControllers(flags);
+  libretro_input_apply_options();
 
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_settings::ASPECT_RATIO))
   {
@@ -750,10 +729,10 @@ void retro_run(void)
   }
 
   if (wiimoteDeviceUpdated)
-    Libretro::Input::ResetControllers(WiimoteUpdateFlags{});
+    libretro_input_reset_ports();
 
   if (config_get_bool(&MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
-    Libretro::Input::BluetoothPassthroughBind();
+    libretro_input_poll_sync_button();
 
   libretro_vr_update(Libretro::widescreen ? 16.0f / 9.0f : 4.0f / 3.0f);
 
@@ -814,12 +793,12 @@ void retro_run(void)
   {
     // As the field was run, which can have changed the rate
     const double field_rate = vi_target_refresh_rate(&system.GetVideoInterface());
-    poll_microphone(field_rate > 1.0 ? field_rate : 60.0);
+    libretro_input_poll_microphones(field_rate > 1.0 ? field_rate : 60.0);
   }
 
   // What the frame produced for the frontend, handed over from its own thread: the rumble
   // asked for and the field's audio.
-  Libretro::Input::FlushOutputs();
+  libretro_input_flush_devices();
   libretro_audio_push_fields();
 }
 

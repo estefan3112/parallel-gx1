@@ -6,7 +6,7 @@
 
 #include <retro_atomic.h>
 
-#include "DolphinLibretro/InputC.h"
+#include "DolphinLibretro/Input.h"
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
 
 /* The frontend's devices: each port's joypad, analog sticks, mouse and pointer, a keyboard, and
@@ -364,4 +364,19 @@ void libretro_input_poll_devices(void)
 void libretro_input_flush_devices(void)
 {
    ciface_for_each_device(flush_device, NULL);
+}
+
+static void stop_device_rumble(ciface_device_t *device, void *ctx)
+{
+   libretro_device_t *const d = (libretro_device_t *)device;
+   unsigned i;
+   if (device->ops != &s_libretro_device_ops || d->port != *(const unsigned *)ctx)
+      return;
+   for (i = 0; i < d->num_motors; i++)
+      retro_atomic_store_release_int(&d->motors[i].wanted, 0);
+}
+
+void libretro_input_stop_rumble(unsigned port)
+{
+   ciface_for_each_device(stop_device_rumble, &port);
 }
