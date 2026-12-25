@@ -58,14 +58,17 @@ enum
 #define DSP_ACCEL_START_END_ADDRESS_MASK 0x3fffffff
 #define DSP_ACCEL_CURRENT_ADDRESS_MASK 0xbfffffff
 
+struct pointer_wrap;
+struct sdsp;
+
 /* The DSP accelerator: its registers, read and written as fields but for the setters below.
  * @aram: where every accelerator reads and writes, LLE's and the HLE microcodes' alike; @dsp: the
- * LLE DSP (its DSP::SDSP) an exception is raised in; @pb: the AX parameter block of the voice it
+ * LLE DSP (DSPCore.h) an exception is raised in; @pb: the AX parameter block of the voice it
  * reads for. */
 typedef struct dsp_accelerator
 {
   dsp_interface_t* aram;
-  void* dsp;
+  struct sdsp* dsp;
   void* pb;
 
   uint32_t start_address;
@@ -86,7 +89,8 @@ typedef struct dsp_accelerator
 } dsp_accelerator_t;
 
 /* As made anew: its registers cleared */
-void dsp_accel_init(dsp_accelerator_t* acc, dsp_interface_t* aram, uint8_t kind, void* dsp);
+void dsp_accel_init(dsp_accelerator_t* acc, dsp_interface_t* aram, uint8_t kind,
+                    struct sdsp* dsp);
 
 uint16_t dsp_accel_read_sample(dsp_accelerator_t* acc, const int16_t* coefs);
 /* Zelda ucode reads ARAM through 0xffd3. */
@@ -122,12 +126,11 @@ static INLINE void dsp_accel_set_pred_scale(dsp_accelerator_t* acc, uint16_t pre
 void dsp_hle_axgc_sample_read_end(dsp_accelerator_t* acc);
 void dsp_hle_axwii_sample_read_end(dsp_accelerator_t* acc);
 
+/* DSPCore.c */
+void dsp_accel_do_state(dsp_accelerator_t* acc, struct pointer_wrap* p);
+
 #ifdef __cplusplus
 }
-
-struct pointer_wrap;
-/* DSPCore.cpp */
-void dsp_accel_do_state(dsp_accelerator_t* acc, struct pointer_wrap* p);
 #endif
 
 #endif

@@ -6,9 +6,10 @@
 #include <stddef.h>
 
 #include "Common/Logging/LogC.h"
-#include "Core/DSP/DSPCoreAPI.h"
+#include "Core/DSP/DSPCore.h"
 
-void dsp_accel_init(dsp_accelerator_t *acc, dsp_interface_t *aram, uint8_t kind, void *dsp)
+void dsp_accel_init(dsp_accelerator_t *acc, dsp_interface_t *aram, uint8_t kind,
+      struct sdsp *dsp)
 {
    acc->pb              = NULL;
    acc->aram            = aram;
@@ -29,13 +30,13 @@ void dsp_accel_init(dsp_accelerator_t *acc, dsp_interface_t *aram, uint8_t kind,
 static void dsp_accel_on_raw_read_end_exception(dsp_accelerator_t *acc)
 {
    if (acc->kind == DSP_ACCEL_LLE)
-      dsp_sdsp_set_exception(acc->dsp, DSP_EXCEPTION_ACCELERATOR_RAW_READ_OVERFLOW);
+      sdsp_set_exception(acc->dsp, DSP_EXCEPTION_ACCELERATOR_RAW_READ_OVERFLOW);
 }
 
 static void dsp_accel_on_raw_write_end_exception(dsp_accelerator_t *acc)
 {
    if (acc->kind == DSP_ACCEL_LLE)
-      dsp_sdsp_set_exception(acc->dsp, DSP_EXCEPTION_ACCELERATOR_RAW_WRITE_OVERFLOW);
+      sdsp_set_exception(acc->dsp, DSP_EXCEPTION_ACCELERATOR_RAW_WRITE_OVERFLOW);
 }
 
 static void dsp_accel_on_sample_read_end_exception(dsp_accelerator_t *acc)
@@ -43,7 +44,7 @@ static void dsp_accel_on_sample_read_end_exception(dsp_accelerator_t *acc)
    switch (acc->kind)
    {
       case DSP_ACCEL_LLE:
-         dsp_sdsp_set_exception(acc->dsp, DSP_EXCEPTION_ACCELERATOR_SAMPLE_READ_OVERFLOW);
+         sdsp_set_exception(acc->dsp, DSP_EXCEPTION_ACCELERATOR_SAMPLE_READ_OVERFLOW);
          break;
       case DSP_ACCEL_AESND:
          /* exception5 - this updates internal state */

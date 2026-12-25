@@ -508,6 +508,19 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/MailHandler.c \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPLLE/DSPLLE.c \
 	$(CORE_DIR)/Source/Core/Core/DSP/DSPCaptureLogger.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/DSPCore.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/DSPDisassembler.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/DSPHWInterface.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/DSPTables.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPIntArithmetic.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPIntBranch.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPInterpreter.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPIntExtOps.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPIntLoadStore.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPIntMisc.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPIntMultiplier.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPIntTables.c \
+	$(CORE_DIR)/Source/Core/Core/HW/DSPLLE/DSPHost.c \
 	$(CORE_DIR)/Source/Core/Core/FifoPlayer/FifoDataFile.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/HidV4Device.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Oh0Device.c \
@@ -794,21 +807,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/Boot/Boot_BS2Emu.cpp \
 	$(CORE_DIR)/Source/Core/Core/Boot/Boot.cpp \
 	$(CORE_DIR)/Source/Core/Core/Core.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/DSPCodeUtil.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/DSPCore.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/DSPDisassembler.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/DSPHWInterface.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/DSPMemoryMap.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/DSPStacks.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/DSPTables.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPIntArithmetic.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPIntBranch.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPInterpreter.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPIntExtOps.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPIntLoadStore.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPIntMisc.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPIntMultiplier.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPIntTables.cpp \
 	$(CORE_DIR)/Source/Core/Core/FifoPlayer/FifoPlayer.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/ASnd.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/AESnd.cpp \
@@ -820,7 +818,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/ROM.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/UCodes.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/Zelda.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/DSPLLE/DSPHost.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDInterface.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDMath.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDThread.cpp \
@@ -841,6 +838,17 @@ ifeq ($(OS_UNIX),1)
 endif
 ifeq ($(ARCH_X86_64),1)
    DOLPHIN_SOURCES_C += \
+	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPEmitter.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitArithmetic.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitBranch.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitCCUtil.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitExtOps.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitLoadStore.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitMisc.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitMultiplier.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitRegCache.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitTables.c \
+	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitUtil.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit64_Tables.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/JitAsm.c \
@@ -863,18 +871,7 @@ ifeq ($(ARCH_X86_64),1)
 	$(CORE_DIR)/Source/Core/Common/x64ABI.c \
 	$(CORE_DIR)/Source/Core/Common/x64Emitter.c
    DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoaderX64.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPEmitter.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitArithmetic.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitBranch.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitCCUtil.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitExtOps.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitLoadStore.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitMisc.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitMultiplier.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitRegCache.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitTables.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitUtil.cpp
+	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoaderX64.cpp
 endif
 ifeq ($(HAVE_VULKAN),1)
    DOLPHIN_SOURCES_C += \

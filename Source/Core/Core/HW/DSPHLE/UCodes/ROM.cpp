@@ -12,7 +12,7 @@
 #include "Common/Logging/Log.h"
 #include "Common/PointerWrap.h"
 #include "Core/Config/MainSettings.h"
-#include "Core/DSP/DSPCodeUtil.h"
+#include "Core/DSP/DSPDisassembler.h"
 #include "Core/HW/DSPHLE/DSPHLE.h"
 #include "Core/HW/DSPHLE/MailHandler.h"
 #include "Core/HW/DSPHLE/UCodes/UCodes.h"
@@ -104,7 +104,7 @@ void ROMUCode::BootUCode()
   const u32 ector_crc = common_hash_ector(pointer, m_current_ucode.m_length);
 
   if (config_get_bool(&MAIN_DUMP_UCODE))
-    DumpDSPCode(pointer, m_current_ucode.m_length, ector_crc);
+    dsp_dump_code(pointer, m_current_ucode.m_length, ector_crc);
 
   INFO_LOG(DSPHLE, "CurrentUCode SOURCE Addr: %#010x", m_current_ucode.m_ram_address);
   INFO_LOG(DSPHLE, "CurrentUCode Length:      %#010x", m_current_ucode.m_length);

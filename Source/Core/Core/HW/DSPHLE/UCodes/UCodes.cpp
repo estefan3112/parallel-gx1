@@ -20,7 +20,7 @@
 #include "Core/Config/MainSettings.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
-#include "Core/DSP/DSPCodeUtil.h"
+#include "Core/DSP/DSPDisassembler.h"
 #include "Core/HW/DSPHLE/DSPHLE.h"
 #include "Core/HW/DSPHLE/MailHandler.h"
 #include "Core/HW/DSPHLE/UCodes/AESnd.h"
@@ -111,7 +111,7 @@ void UCodeInterface::PrepareBootUCode(u32 mail)
     const u32 ector_crc = common_hash_ector(pointer, m_next_ucode.iram_size);
 
     if (config_get_bool(&MAIN_DUMP_UCODE))
-      DumpDSPCode(pointer, m_next_ucode.iram_size, ector_crc);
+      dsp_dump_code(pointer, m_next_ucode.iram_size, ector_crc);
 
     DEBUG_LOG(DSPHLE, "PrepareBootUCode %#010x", ector_crc);
     DEBUG_LOG(DSPHLE, "DRAM -> MRAM: src %04x dst %08x size %04x",

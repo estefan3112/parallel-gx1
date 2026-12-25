@@ -10,6 +10,7 @@
 #include <rthreads/rthreads.h>
 
 #include "Common/Logging/LogC.h"
+#include "Core/DSP/DSPCore.h"
 
 /* An event: set by one thread, waited for and taken by another */
 typedef struct dsp_lle_event
@@ -138,8 +139,6 @@ bool dsp_lle_initialize(dsp_lle_t *lle, bool is_wii, bool dsp_thread)
    lle->is_dsp_on_thread = dsp_thread;
 
    dsp_core_reset(lle->core);
-
-   dsp_lle_host_init_instruction_table();
 
    if (dsp_thread)
    {

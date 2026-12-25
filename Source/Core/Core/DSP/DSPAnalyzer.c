@@ -7,7 +7,7 @@
 #include <string.h>
 
 #include "Common/Logging/LogC.h"
-#include "Core/DSP/DSPCoreAPI.h"
+#include "Core/DSP/DSPTables.h"
 
 /* The DSP's code as the analysis reads it: IRAM, IROM, and the DSP's pc for the log of a read of
  * neither (as SDSP::ReadIMEM) */
@@ -95,13 +95,8 @@ static void dsp_analyzer_find_instruction_starts(dsp_analyzer_t *analyzer,
 #endif
    for (addr = start_addr; addr < end_addr;)
    {
-      dsp_opcode_info_t opcode;
-      const uint16_t inst = dsp_analyzer_read(code, addr);
-      if (!dsp_opcode_lookup(inst, &opcode))
-      {
-         addr++;
-         continue;
-      }
+      const uint16_t inst        = dsp_analyzer_read(code, addr);
+      const dsp_opcode_t *opcode = dsp_opcode(inst);
       analyzer->code_flags[addr] |= DSP_CODE_START_OF_INST;
       /* Look for loops. */
       if ((inst & 0xffe0) == 0x0060 || (inst & 0xff00) == 0x1100)
@@ -121,24 +116,28 @@ static void dsp_analyzer_find_instruction_starts(dsp_analyzer_t *analyzer,
 #ifndef DISABLE_UPDATE_SR_ANALYSIS
       /* Mark the last arithmetic/multiplier instruction before a branch.
        * We must update the SR reg at these instructions */
-      if (opcode.updates_sr)
+      if (opcode->flags & DSP_OP_UPDATES_SR)
          last_arithmetic = addr;
 
-      if (opcode.branch && !opcode.uncond_branch)
+      if ((opcode->flags & (DSP_OP_BRANCH | DSP_OP_UNCOND_BRANCH)) == DSP_OP_BRANCH)
          analyzer->code_flags[last_arithmetic] |= DSP_CODE_UPDATE_SR;
 #endif
 
       /* If an instruction potentially raises exceptions, mark the following
        * instruction as needing to check for exceptions */
-      if (     opcode.opcode == 0x00c0 || opcode.opcode == 0x00e0 || opcode.opcode == 0x1600
-            || opcode.opcode == 0x1800 || opcode.opcode == 0x1880 || opcode.opcode == 0x1900
-            || opcode.opcode == 0x1980 || opcode.opcode == 0x1a00 || opcode.opcode == 0x1a80
-            || opcode.opcode == 0x1b00 || opcode.opcode == 0x1b80 || opcode.opcode == 0x2000
-            || opcode.opcode == 0x2800 || opcode.opcode == 0x2c00 || opcode.extended
-            || inst == 0x1305) /* SBSET #5, which unmasks the external interrupt */
-         analyzer->code_flags[(uint16_t)(addr + opcode.size)] |= DSP_CODE_CHECK_EXC;
+      if (     opcode->opcode == 0x00c0 || opcode->opcode == 0x00e0 || opcode->opcode == 0x1600
+            || opcode->opcode == 0x1800 || opcode->opcode == 0x1880 || opcode->opcode == 0x1900
+            || opcode->opcode == 0x1980 || opcode->opcode == 0x1a00 || opcode->opcode == 0x1a80
+            || opcode->opcode == 0x1b00 || opcode->opcode == 0x1b80 || opcode->opcode == 0x2000
+            || opcode->opcode == 0x2800 || opcode->opcode == 0x2c00
+            || (opcode->flags & DSP_OP_EXTENDED)
+            /* what may unmask the exceptions or the external interrupt: SBSET #3 and #5, and LRI
+             * and MRR to $sr */
+            || (inst & 0xff07) == 0x1303 || (inst & 0xff07) == 0x1305 || inst == 0x0093
+            || (inst & 0xffe0) == 0x1e60)
+         analyzer->code_flags[(uint16_t)(addr + opcode->size)] |= DSP_CODE_CHECK_EXC;
 
-      addr += opcode.size;
+      addr += opcode->size;
    }
 }
 

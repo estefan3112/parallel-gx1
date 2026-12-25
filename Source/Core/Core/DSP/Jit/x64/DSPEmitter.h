@@ -1,356 +1,304 @@
-// Copyright 2010 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2010 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_DSP_JIT_X64_DSPEMITTER_H
+#define CORE_DSP_JIT_X64_DSPEMITTER_H
 
-#include <cstddef>
+#include <stddef.h>
+
+#include <boolean.h>
+#include <retro_common_api.h>
 
 #include "Common/CommonTypes.h"
 #include "Common/x64ABI.h"
 #include "Common/x64Emitter.h"
 
-#include "Core/DSP/DSPCommon.h"
+#include "Core/DSP/DSPCore.h"
 #include "Core/DSP/Jit/x64/DSPJitRegCache.h"
+
+RETRO_BEGIN_DECLS
 
 struct pointer_wrap;
 
-namespace DSP
+/* The DSP recompiler for x86-64. R15 holds the sdsp_t as its code runs. */
+
+#define DSPJIT_IDLE_SKIP_CYCLES 0x1000
+#define DSPJIT_MAX_BLOCKS 0x10000
+#define DSPJIT_MAX_UNRESOLVED_JUMPS 0x10000
+
+typedef struct dspjit_jump
 {
-class DSPCore;
-enum class StackRegister;
+   u16 dest;
+   u32 next;
+} dspjit_jump_t;
 
-namespace JIT::x64
+typedef struct dsp_emitter
 {
-class DSPEmitter final
-{
-public:
-  x64_code_block_t m_code{};
+   x64_code_block_t code;
+   dsp_reg_cache_t gpr;
+   sdsp_t *dsp;
+   dsp_interpreter_t *interpreter;
 
-  explicit DSPEmitter(DSPCore& dsp);
-  ~DSPEmitter();
+   /* As a block is compiled: the address it is at and its start */
+   u16 compile_pc;
+   u16 last_pc; /* the instruction's before that */
+   u16 start_address;
+   /* The index of the last stored ext value, -1 when there is none */
+   int store_index;
+   int store_index2;
 
-  u16 RunCycles(u16 cycles);
-  void DoState(struct pointer_wrap* p);
-  void ClearIRAM();
+   u16 cycles_left; /* the running code's */
+   u16 cycles_owed; /* those that wait until the code is made anew */
+   bool running;
 
-  // Ext commands
-  void l(UDSPInstruction opc);
-  void ln(UDSPInstruction opc);
-  void ls(UDSPInstruction opc);
-  void lsn(UDSPInstruction opc);
-  void lsm(UDSPInstruction opc);
-  void lsnm(UDSPInstruction opc);
-  void sl(UDSPInstruction opc);
-  void sln(UDSPInstruction opc);
-  void slm(UDSPInstruction opc);
-  void slnm(UDSPInstruction opc);
-  void s(UDSPInstruction opc);
-  void sn(UDSPInstruction opc);
-  void ld(UDSPInstruction opc);
-  void ldax(UDSPInstruction opc);
-  void ldn(UDSPInstruction opc);
-  void ldaxn(UDSPInstruction opc);
-  void ldm(UDSPInstruction opc);
-  void ldaxm(UDSPInstruction opc);
-  void ldnm(UDSPInstruction opc);
-  void ldaxnm(UDSPInstruction opc);
-  void mv(UDSPInstruction opc);
-  void dr(UDSPInstruction opc);
-  void ir(UDSPInstruction opc);
-  void nr(UDSPInstruction opc);
-  void nop(const UDSPInstruction opc) {}
-  // Commands
-  void dar(UDSPInstruction opc);
-  void iar(UDSPInstruction opc);
-  void subarn(UDSPInstruction opc);
-  void addarn(UDSPInstruction opc);
-  void sbclr(UDSPInstruction opc);
-  void sbset(UDSPInstruction opc);
-  void srbith(UDSPInstruction opc);
-  void lri(UDSPInstruction opc);
-  void lris(UDSPInstruction opc);
-  void mrr(UDSPInstruction opc);
-  void nx(UDSPInstruction opc);
+   /* What runs from each address: a block, or the stub that compiles it */
+   const u8 *blocks[DSPJIT_MAX_BLOCKS];
+   u16 block_size[DSPJIT_MAX_BLOCKS];
+   /* Where another block jumps to each, NULL when it can't */
+   const u8 *block_links[DSPJIT_MAX_BLOCKS];
 
-  // Branch
-  void jcc(UDSPInstruction opc);
-  void jmprcc(UDSPInstruction opc);
-  void call(UDSPInstruction opc);
-  void callr(UDSPInstruction opc);
-  void ifcc(UDSPInstruction opc);
-  void ret(UDSPInstruction opc);
-  void rti(UDSPInstruction opc);
-  void halt(UDSPInstruction opc);
-  void loop(UDSPInstruction opc);
-  void loopi(UDSPInstruction opc);
-  void bloop(UDSPInstruction opc);
-  void bloopi(UDSPInstruction opc);
+   /* The not-yet-compiled blocks each block jumps to, as one singly linked list per block
+    * (in the order the jumps were found) over a shared pool of entries. */
+   dspjit_jump_t jump_pool[DSPJIT_MAX_UNRESOLVED_JUMPS];
+   u32 unresolved_jumps[DSPJIT_MAX_BLOCKS];
+   u32 free_jump;
+   u32 waiting_jumps; /* of the pool, in a list */
 
-  // Load/Store
-  void srsh(UDSPInstruction opc);
-  void srs(UDSPInstruction opc);
-  void lrs(UDSPInstruction opc);
-  void lr(UDSPInstruction opc);
-  void sr(UDSPInstruction opc);
-  void si(UDSPInstruction opc);
-  void lrr(UDSPInstruction opc);
-  void lrrd(UDSPInstruction opc);
-  void lrri(UDSPInstruction opc);
-  void lrrn(UDSPInstruction opc);
-  void srr(UDSPInstruction opc);
-  void srrd(UDSPInstruction opc);
-  void srri(UDSPInstruction opc);
-  void srrn(UDSPInstruction opc);
-  void ilrr(UDSPInstruction opc);
-  void ilrrd(UDSPInstruction opc);
-  void ilrri(UDSPInstruction opc);
-  void ilrrn(UDSPInstruction opc);
+   /* Code to start the dispatcher, to get back to it with the cycles run in EAX, and to compile
+    * the block at the PC */
+   const u8 *enter_dispatcher;
+   const u8 *return_dispatcher;
+   const u8 *stub_entry_point;
+} dsp_emitter_t;
 
-  // Arithmetic
-  void clr(UDSPInstruction opc);
-  void clrl(UDSPInstruction opc);
-  void andcf(UDSPInstruction opc);
-  void andf(UDSPInstruction opc);
-  void tst(UDSPInstruction opc);
-  void tstaxh(UDSPInstruction opc);
-  void cmp(UDSPInstruction opc);
-  void cmpaxh(UDSPInstruction opc);
-  void cmpi(UDSPInstruction opc);
-  void cmpis(UDSPInstruction opc);
-  void xorr(UDSPInstruction opc);
-  void andr(UDSPInstruction opc);
-  void orr(UDSPInstruction opc);
-  void andc(UDSPInstruction opc);
-  void orc(UDSPInstruction opc);
-  void xorc(UDSPInstruction opc);
-  void notc(UDSPInstruction opc);
-  void xori(UDSPInstruction opc);
-  void andi(UDSPInstruction opc);
-  void ori(UDSPInstruction opc);
-  void addr(UDSPInstruction opc);
-  void addax(UDSPInstruction opc);
-  void add(UDSPInstruction opc);
-  void addp(UDSPInstruction opc);
-  void addaxl(UDSPInstruction opc);
-  void addi(UDSPInstruction opc);
-  void addis(UDSPInstruction opc);
-  void incm(UDSPInstruction opc);
-  void inc(UDSPInstruction opc);
-  void subr(UDSPInstruction opc);
-  void subax(UDSPInstruction opc);
-  void sub(UDSPInstruction opc);
-  void subp(UDSPInstruction opc);
-  void decm(UDSPInstruction opc);
-  void dec(UDSPInstruction opc);
-  void neg(UDSPInstruction opc);
-  void abs(UDSPInstruction opc);
-  void movr(UDSPInstruction opc);
-  void movax(UDSPInstruction opc);
-  void mov(UDSPInstruction opc);
-  void lsl16(UDSPInstruction opc);
-  void lsr16(UDSPInstruction opc);
-  void asr16(UDSPInstruction opc);
-  void lsl(UDSPInstruction opc);
-  void lsr(UDSPInstruction opc);
-  void asl(UDSPInstruction opc);
-  void asr(UDSPInstruction opc);
-  void lsrn(UDSPInstruction opc);
-  void asrn(UDSPInstruction opc);
-  void lsrnrx(UDSPInstruction opc);
-  void asrnrx(UDSPInstruction opc);
-  void lsrnr(UDSPInstruction opc);
-  void asrnr(UDSPInstruction opc);
+typedef void (*dspjit_fn_t)(dsp_emitter_t *jit, u16 opc);
 
-  // Multipliers
-  void clrp(UDSPInstruction opc);
-  void tstprod(UDSPInstruction opc);
-  void movp(UDSPInstruction opc);
-  void movnp(UDSPInstruction opc);
-  void movpz(UDSPInstruction opc);
-  void addpaxz(UDSPInstruction opc);
-  void mulaxh(UDSPInstruction opc);
-  void mul(UDSPInstruction opc);
-  void mulac(UDSPInstruction opc);
-  void mulmv(UDSPInstruction opc);
-  void mulmvz(UDSPInstruction opc);
-  void mulx(UDSPInstruction opc);
-  void mulxac(UDSPInstruction opc);
-  void mulxmv(UDSPInstruction opc);
-  void mulxmvz(UDSPInstruction opc);
-  void mulc(UDSPInstruction opc);
-  void mulcac(UDSPInstruction opc);
-  void mulcmv(UDSPInstruction opc);
-  void mulcmvz(UDSPInstruction opc);
-  void maddx(UDSPInstruction opc);
-  void msubx(UDSPInstruction opc);
-  void maddc(UDSPInstruction opc);
-  void msubc(UDSPInstruction opc);
-  void madd(UDSPInstruction opc);
-  void msub(UDSPInstruction opc);
+/* NULL when out of memory */
+dsp_emitter_t *dspjit_new(dsp_core_t *core);
+void dspjit_delete(dsp_emitter_t *jit);
 
-private:
-  using DSPCompiledCode = u32 (*)();
-  using Block = const u8*;
+/* The cycles left of so many */
+u16 dspjit_run_cycles(dsp_emitter_t *jit, u16 cycles);
+void dspjit_do_state(dsp_emitter_t *jit, struct pointer_wrap *p);
+/* The instruction RAM changed */
+void dspjit_clear_iram(dsp_emitter_t *jit);
 
-  // The emitter emits calls to this function. It's present here
-  // within the class itself to allow access to member variables.
-  static void CompileCurrent(DSPEmitter& emitter);
+/* The functions of an opcode and an extended opcode, NULL for one the interpreter runs
+ * (DSPJitTables.c) */
+void dspjit_init_instruction_tables(void);
+dspjit_fn_t dspjit_get_op(u16 inst);
+dspjit_fn_t dspjit_get_ext_op(u16 inst);
 
-  static u16 ReadIFXRegisterHelper(DSPEmitter& emitter, u16 address);
-  static void WriteIFXRegisterHelper(DSPEmitter& emitter, u16 address, u16 value);
+/* ---- The rest is for the recompiler's own files ---- */
 
-  void EmitInstruction(UDSPInstruction inst);
-  void ClearIRAMandDSPJITCodespaceReset();
+/* The state's fields, by R15 */
+#define M_DSP(field) common_x64_mdisp(R15, (int)offsetof(sdsp_t, field))
+#define M_DSP_PC M_DSP(pc)
+#define M_DSP_EXCEPTIONS M_DSP(exceptions)
+#define M_DSP_CONTROL_REG M_DSP(control_reg)
+#define M_DSP_EXTERNAL_INTERRUPT M_DSP(external_interrupt_waiting)
+#define M_DSP_STACK_TOP(stack) \
+   common_x64_mdisp(R15, (int)(offsetof(sdsp_t, r.st) + sizeof(u16) * (stack)))
+#define M_DSP_STACK_PTR(stack) \
+   common_x64_mdisp(R15, (int)(offsetof(sdsp_t, reg_stack_ptrs) + (stack)))
 
-  void CompileDispatcher();
-  Block CompileStub();
-  void Compile(u16 start_addr);
+/* Whether an instruction's flags are ever read */
+bool dspjit_flags_needed(const dsp_emitter_t *jit);
 
-  bool FlagsNeeded() const;
+/* Leaves the block with so many cycles run; what is compiled after is only reached around this */
+void dspjit_emit_exit(dsp_emitter_t *jit, u16 cycles);
 
-  void FallBackToInterpreter(UDSPInstruction inst);
+/* Has the block at dest jumped to once it is compiled */
+void dspjit_add_unresolved_jump(dsp_emitter_t *jit, u16 block, u16 dest);
 
-  void WriteBranchExit();
-  void WriteBlockLink(u16 dest);
+/* ---- Extended opcodes (DSPJitExtOps.c) ---- */
+void dspjit_pop_ext_value(dsp_emitter_t *jit);
+void dspjit_dr(dsp_emitter_t *jit, u16 opc);
+void dspjit_ir(dsp_emitter_t *jit, u16 opc);
+void dspjit_nr(dsp_emitter_t *jit, u16 opc);
+void dspjit_mv(dsp_emitter_t *jit, u16 opc);
+void dspjit_s(dsp_emitter_t *jit, u16 opc);
+void dspjit_l(dsp_emitter_t *jit, u16 opc);
+void dspjit_ls(dsp_emitter_t *jit, u16 opc);
+void dspjit_sl(dsp_emitter_t *jit, u16 opc);
+void dspjit_ld(dsp_emitter_t *jit, u16 opc);
+void dspjit_ldax(dsp_emitter_t *jit, u16 opc);
 
-  void ReJitConditional(UDSPInstruction opc, void (DSPEmitter::*conditional_fn)(UDSPInstruction));
-  void r_jcc(UDSPInstruction opc);
-  void r_jmprcc(UDSPInstruction opc);
-  void r_call(UDSPInstruction opc);
-  void r_callr(UDSPInstruction opc);
-  void r_ifcc(UDSPInstruction opc);
-  void r_ret(UDSPInstruction opc);
-  void r_rti(UDSPInstruction opc);
+/* ---- Moves and modes (DSPJitMisc.c) ---- */
+void dspjit_mrr(dsp_emitter_t *jit, u16 opc);
+void dspjit_lri(dsp_emitter_t *jit, u16 opc);
+void dspjit_lris(dsp_emitter_t *jit, u16 opc);
+void dspjit_nop(dsp_emitter_t *jit, u16 opc);
+void dspjit_nx(dsp_emitter_t *jit, u16 opc);
+void dspjit_dar(dsp_emitter_t *jit, u16 opc);
+void dspjit_iar(dsp_emitter_t *jit, u16 opc);
+void dspjit_subarn(dsp_emitter_t *jit, u16 opc);
+void dspjit_addarn(dsp_emitter_t *jit, u16 opc);
+void dspjit_sbclr(dsp_emitter_t *jit, u16 opc);
+void dspjit_sbset(dsp_emitter_t *jit, u16 opc);
+void dspjit_srbith(dsp_emitter_t *jit, u16 opc);
 
-  void Update_SR_Register(X64Reg val = EAX, X64Reg scratch = EDX);
+/* ---- Branches (DSPJitBranch.c) ---- */
+void dspjit_write_branch_exit(dsp_emitter_t *jit);
+void dspjit_jcc(dsp_emitter_t *jit, u16 opc);
+void dspjit_jmprcc(dsp_emitter_t *jit, u16 opc);
+void dspjit_call(dsp_emitter_t *jit, u16 opc);
+void dspjit_callr(dsp_emitter_t *jit, u16 opc);
+void dspjit_ifcc(dsp_emitter_t *jit, u16 opc);
+void dspjit_ret(dsp_emitter_t *jit, u16 opc);
+void dspjit_rti(dsp_emitter_t *jit, u16 opc);
+void dspjit_halt(dsp_emitter_t *jit, u16 opc);
+void dspjit_handle_loop(dsp_emitter_t *jit);
+void dspjit_loop(dsp_emitter_t *jit, u16 opc);
+void dspjit_loopi(dsp_emitter_t *jit, u16 opc);
+void dspjit_bloop(dsp_emitter_t *jit, u16 opc);
+void dspjit_bloopi(dsp_emitter_t *jit, u16 opc);
 
-  void get_long_prod(X64Reg long_prod = RAX);
-  void get_long_prod_round_prodl(X64Reg long_prod = RAX);
-  void set_long_prod();
-  void dsp_convert_long_acc(X64Reg long_acc);  // s64 -> s40
-  void round_long_acc(X64Reg long_acc = EAX);
-  void set_long_acc(int _reg, X64Reg acc = EAX);
-  void set_acc_h(int _reg, const x64_oparg_t& arg = common_x64_r(EAX));
-  void get_acc_m(int _reg, X64Reg acc = EAX, bool sign = true);
-  void set_acc_m(int _reg, const x64_oparg_t& arg = common_x64_r(EAX));
-  void set_acc_l(int _reg, const x64_oparg_t& arg = common_x64_r(EAX));
-  void get_long_acx(int _reg, X64Reg acx = EAX);
-  void get_ax_l(int _reg, X64Reg acx = EAX);
-  void get_ax_h(int _reg, X64Reg acc = EAX);
-  void get_long_acc(int _reg, X64Reg acc = EAX);
+/* ---- Loads and stores (DSPJitLoadStore.c) ---- */
+void dspjit_srsh(dsp_emitter_t *jit, u16 opc);
+void dspjit_srs(dsp_emitter_t *jit, u16 opc);
+void dspjit_lrs(dsp_emitter_t *jit, u16 opc);
+void dspjit_lr(dsp_emitter_t *jit, u16 opc);
+void dspjit_sr(dsp_emitter_t *jit, u16 opc);
+void dspjit_si(dsp_emitter_t *jit, u16 opc);
+void dspjit_lrr(dsp_emitter_t *jit, u16 opc);
+void dspjit_srr(dsp_emitter_t *jit, u16 opc);
+void dspjit_ilrr(dsp_emitter_t *jit, u16 opc);
 
-  // Branch helpers
-  void HandleLoop();
+/* ---- Arithmetic (DSPJitArithmetic.c) ---- */
+void dspjit_clr(dsp_emitter_t *jit, u16 opc);
+void dspjit_clrl(dsp_emitter_t *jit, u16 opc);
+void dspjit_andcf(dsp_emitter_t *jit, u16 opc);
+void dspjit_andf(dsp_emitter_t *jit, u16 opc);
+void dspjit_tst(dsp_emitter_t *jit, u16 opc);
+void dspjit_tstaxh(dsp_emitter_t *jit, u16 opc);
+void dspjit_cmp(dsp_emitter_t *jit, u16 opc);
+void dspjit_cmpaxh(dsp_emitter_t *jit, u16 opc);
+void dspjit_cmpi(dsp_emitter_t *jit, u16 opc);
+void dspjit_cmpis(dsp_emitter_t *jit, u16 opc);
+void dspjit_xorr(dsp_emitter_t *jit, u16 opc);
+void dspjit_andr(dsp_emitter_t *jit, u16 opc);
+void dspjit_orr(dsp_emitter_t *jit, u16 opc);
+void dspjit_andc(dsp_emitter_t *jit, u16 opc);
+void dspjit_orc(dsp_emitter_t *jit, u16 opc);
+void dspjit_xorc(dsp_emitter_t *jit, u16 opc);
+void dspjit_notc(dsp_emitter_t *jit, u16 opc);
+void dspjit_xori(dsp_emitter_t *jit, u16 opc);
+void dspjit_andi(dsp_emitter_t *jit, u16 opc);
+void dspjit_ori(dsp_emitter_t *jit, u16 opc);
+void dspjit_addr(dsp_emitter_t *jit, u16 opc);
+void dspjit_addax(dsp_emitter_t *jit, u16 opc);
+void dspjit_add(dsp_emitter_t *jit, u16 opc);
+void dspjit_addp(dsp_emitter_t *jit, u16 opc);
+void dspjit_addaxl(dsp_emitter_t *jit, u16 opc);
+void dspjit_addi(dsp_emitter_t *jit, u16 opc);
+void dspjit_addis(dsp_emitter_t *jit, u16 opc);
+void dspjit_incm(dsp_emitter_t *jit, u16 opc);
+void dspjit_inc(dsp_emitter_t *jit, u16 opc);
+void dspjit_subr(dsp_emitter_t *jit, u16 opc);
+void dspjit_subax(dsp_emitter_t *jit, u16 opc);
+void dspjit_sub(dsp_emitter_t *jit, u16 opc);
+void dspjit_subp(dsp_emitter_t *jit, u16 opc);
+void dspjit_decm(dsp_emitter_t *jit, u16 opc);
+void dspjit_dec(dsp_emitter_t *jit, u16 opc);
+void dspjit_neg(dsp_emitter_t *jit, u16 opc);
+void dspjit_abs(dsp_emitter_t *jit, u16 opc);
+void dspjit_movr(dsp_emitter_t *jit, u16 opc);
+void dspjit_movax(dsp_emitter_t *jit, u16 opc);
+void dspjit_mov(dsp_emitter_t *jit, u16 opc);
+void dspjit_lsl16(dsp_emitter_t *jit, u16 opc);
+void dspjit_lsr16(dsp_emitter_t *jit, u16 opc);
+void dspjit_asr16(dsp_emitter_t *jit, u16 opc);
+void dspjit_lsl(dsp_emitter_t *jit, u16 opc);
+void dspjit_lsr(dsp_emitter_t *jit, u16 opc);
+void dspjit_asl(dsp_emitter_t *jit, u16 opc);
+void dspjit_asr(dsp_emitter_t *jit, u16 opc);
+void dspjit_lsrn(dsp_emitter_t *jit, u16 opc);
+void dspjit_asrn(dsp_emitter_t *jit, u16 opc);
+void dspjit_lsrnrx(dsp_emitter_t *jit, u16 opc);
+void dspjit_asrnrx(dsp_emitter_t *jit, u16 opc);
+void dspjit_lsrnr(dsp_emitter_t *jit, u16 opc);
+void dspjit_asrnr(dsp_emitter_t *jit, u16 opc);
 
-  // CC helpers
-  void Update_SR_Register64(X64Reg val = EAX, X64Reg scratch = EDX);
-  void UpdateSR64AddSub(X64Reg val1, X64Reg val2, X64Reg result, X64Reg scratch, bool subtract);
-  void UpdateSR64Add(X64Reg val1, X64Reg val2, X64Reg result, X64Reg scratch)
-  {
-    UpdateSR64AddSub(val1, val2, result, scratch, false);
-  }
-  void UpdateSR64Sub(X64Reg val1, X64Reg val2, X64Reg result, X64Reg scratch)
-  {
-    UpdateSR64AddSub(val1, val2, result, scratch, true);
-  }
-  void Update_SR_Register16(X64Reg val);
-  void Update_SR_Register16_OverS32(X64Reg val, X64Reg full_val, X64Reg scratch);
+/* ---- The multiplier (DSPJitMultiplier.c) ---- */
+void dspjit_multiply(dsp_emitter_t *jit);
+void dspjit_multiply_add(dsp_emitter_t *jit);
+void dspjit_multiply_sub(dsp_emitter_t *jit);
+void dspjit_multiply_mulx(dsp_emitter_t *jit, u8 axh0, u8 axh1);
+void dspjit_clrp(dsp_emitter_t *jit, u16 opc);
+void dspjit_tstprod(dsp_emitter_t *jit, u16 opc);
+void dspjit_movp(dsp_emitter_t *jit, u16 opc);
+void dspjit_movnp(dsp_emitter_t *jit, u16 opc);
+void dspjit_movpz(dsp_emitter_t *jit, u16 opc);
+void dspjit_addpaxz(dsp_emitter_t *jit, u16 opc);
+void dspjit_mulaxh(dsp_emitter_t *jit, u16 opc);
+void dspjit_mul(dsp_emitter_t *jit, u16 opc);
+void dspjit_mulac(dsp_emitter_t *jit, u16 opc);
+void dspjit_mulmv(dsp_emitter_t *jit, u16 opc);
+void dspjit_mulmvz(dsp_emitter_t *jit, u16 opc);
+void dspjit_mulx(dsp_emitter_t *jit, u16 opc);
+void dspjit_mulxac(dsp_emitter_t *jit, u16 opc);
+void dspjit_mulxmv(dsp_emitter_t *jit, u16 opc);
+void dspjit_mulxmvz(dsp_emitter_t *jit, u16 opc);
+void dspjit_mulc(dsp_emitter_t *jit, u16 opc);
+void dspjit_mulcac(dsp_emitter_t *jit, u16 opc);
+void dspjit_mulcmv(dsp_emitter_t *jit, u16 opc);
+void dspjit_mulcmvz(dsp_emitter_t *jit, u16 opc);
+void dspjit_maddx(dsp_emitter_t *jit, u16 opc);
+void dspjit_msubx(dsp_emitter_t *jit, u16 opc);
+void dspjit_maddc(dsp_emitter_t *jit, u16 opc);
+void dspjit_msubc(dsp_emitter_t *jit, u16 opc);
+void dspjit_madd(dsp_emitter_t *jit, u16 opc);
+void dspjit_msub(dsp_emitter_t *jit, u16 opc);
 
-  // Register helpers
-  void setCompileSR(u16 bit);
-  void clrCompileSR(u16 bit);
-  void checkExceptions(u32 retval);
+/* ---- The status register (DSPJitCCUtil.c) ---- */
+#define dspjit_update_sr64_add(jit, val1, val2, result, scratch) \
+   dspjit_update_sr64_add_sub(jit, val1, val2, result, scratch, false)
+#define dspjit_update_sr64_sub(jit, val1, val2, result, scratch) \
+   dspjit_update_sr64_add_sub(jit, val1, val2, result, scratch, true)
+void dspjit_update_sr64(dsp_emitter_t *jit, X64Reg val, X64Reg scratch);
+void dspjit_update_sr64_add_sub(
+      dsp_emitter_t *jit, X64Reg val1, X64Reg val2, X64Reg result, X64Reg scratch, bool subtract);
+void dspjit_update_sr64_carry(
+      dsp_emitter_t *jit, X64Reg val, X64Reg carry_from, bool or_equal, X64Reg scratch);
+void dspjit_update_sr16(dsp_emitter_t *jit, X64Reg val, X64Reg scratch);
+void dspjit_update_sr16_over_s32(dsp_emitter_t *jit, X64Reg val, X64Reg full_val, X64Reg scratch);
 
-  // Memory helper functions
-  void increment_addr_reg(int reg);
-  void decrement_addr_reg(int reg);
-  void increase_addr_reg(int reg, int ix_reg);
-  void decrease_addr_reg(int reg);
-  void imem_read(X64Reg address);
-  void dmem_read(X64Reg address);
-  void dmem_read_imm(u16 addr);
-  void dmem_write(X64Reg value);
-  void dmem_write_imm(u16 addr, X64Reg value);
+/* ---- What the opcodes are made of (DSPJitUtil.c) ---- */
+void dspjit_reg_stack_push(dsp_emitter_t *jit, int stack_reg);
+void dspjit_reg_stack_pop(dsp_emitter_t *jit, int stack_reg);
+void dspjit_reg_store_stack(dsp_emitter_t *jit, int stack_reg, X64Reg host_sreg);
+void dspjit_reg_load_stack(dsp_emitter_t *jit, int stack_reg, X64Reg host_dreg);
+void dspjit_reg_store_stack_imm(dsp_emitter_t *jit, int stack_reg, u16 val);
+void dspjit_op_write_reg(dsp_emitter_t *jit, int reg, X64Reg host_sreg);
+void dspjit_op_write_reg_imm(dsp_emitter_t *jit, int reg, u16 val);
+void dspjit_conditional_extend_accum(dsp_emitter_t *jit, int reg);
+void dspjit_conditional_extend_accum_imm(dsp_emitter_t *jit, int reg, u16 val);
+void dspjit_op_read_reg(dsp_emitter_t *jit, int reg, X64Reg host_dreg, int extend);
+void dspjit_increment_addr_reg(dsp_emitter_t *jit, int reg);
+void dspjit_decrement_addr_reg(dsp_emitter_t *jit, int reg);
+void dspjit_increase_addr_reg(dsp_emitter_t *jit, int reg, int ix);
+void dspjit_decrease_addr_reg(dsp_emitter_t *jit, int reg);
+void dspjit_dmem_write(dsp_emitter_t *jit, X64Reg value);
+void dspjit_dmem_write_imm(dsp_emitter_t *jit, u16 address, X64Reg value);
+void dspjit_imem_read(dsp_emitter_t *jit, X64Reg address);
+void dspjit_dmem_read(dsp_emitter_t *jit, X64Reg address);
+void dspjit_dmem_read_imm(dsp_emitter_t *jit, u16 address);
+void dspjit_get_long_prod(dsp_emitter_t *jit, X64Reg long_prod);
+void dspjit_get_long_prod_round_prodl(dsp_emitter_t *jit, X64Reg long_prod);
+void dspjit_set_long_prod(dsp_emitter_t *jit);
+void dspjit_convert_long_acc(dsp_emitter_t *jit, X64Reg long_acc);
+void dspjit_round_long_acc(dsp_emitter_t *jit, X64Reg long_acc);
+void dspjit_get_long_acc(dsp_emitter_t *jit, int _reg, X64Reg acc);
+void dspjit_set_long_acc(dsp_emitter_t *jit, int _reg, X64Reg acc);
+void dspjit_set_acc_l(dsp_emitter_t *jit, int _reg, x64_oparg_t arg);
+void dspjit_get_acc_m(dsp_emitter_t *jit, int _reg, X64Reg acm, bool sign);
+void dspjit_set_acc_m(dsp_emitter_t *jit, int _reg, x64_oparg_t arg);
+void dspjit_set_acc_h(dsp_emitter_t *jit, int _reg, x64_oparg_t arg);
+void dspjit_get_long_acx(dsp_emitter_t *jit, int _reg, X64Reg acx);
+void dspjit_get_ax_l(dsp_emitter_t *jit, int _reg, X64Reg axl);
+void dspjit_get_ax_h(dsp_emitter_t *jit, int _reg, X64Reg axh);
 
-  // Command helpers
-  void dsp_reg_stack_push(StackRegister stack_reg);
-  void dsp_reg_stack_pop(StackRegister stack_reg);
-  void dsp_reg_store_stack(StackRegister stack_reg, X64Reg host_sreg = EDX);
-  void dsp_reg_load_stack(StackRegister stack_reg, X64Reg host_dreg = EDX);
-  void dsp_reg_store_stack_imm(StackRegister stack_reg, u16 val);
-  void dsp_op_write_reg(int reg, X64Reg host_sreg);
-  void dsp_op_write_reg_imm(int reg, u16 val);
-  void dsp_conditional_extend_accum(int reg);
-  void dsp_conditional_extend_accum_imm(int reg, u16 val);
-  void dsp_op_read_reg(int reg, X64Reg host_dreg,
-                       RegisterExtension extend = RegisterExtension::None);
+RETRO_END_DECLS
 
-  // SDSP memory offset helpers
-  x64_oparg_t M_SDSP_pc();
-  x64_oparg_t M_SDSP_exceptions();
-  x64_oparg_t M_SDSP_control_reg();
-  x64_oparg_t M_SDSP_external_interrupt_waiting();
-  x64_oparg_t M_SDSP_r_st(size_t index);
-  x64_oparg_t M_SDSP_reg_stack_ptrs(size_t index);
-
-  // Ext command helpers
-  void popExtValueToReg();
-  void pushExtValueFromMem(u16 dreg, u16 sreg);
-  void pushExtValueFromMem2(u16 dreg, u16 sreg);
-
-  // Multiplier helpers
-  void multiply();
-  void multiply_add();
-  void multiply_sub();
-  void multiply_mulx(u8 axh0, u8 axh1);
-
-  static constexpr size_t MAX_BLOCKS = 0x10000;
-
-  DSPJitRegCache m_gpr{*this};
-
-  u16 m_compile_pc;
-  u16 m_compile_status_register;
-  u16 m_start_address;
-
-  DSPCompiledCode m_blocks[MAX_BLOCKS] = {};
-  u16 m_block_size[MAX_BLOCKS] = {};
-  Block m_block_links[MAX_BLOCKS] = {};
-  Block m_block_link_entry;
-
-  // The not-yet-compiled blocks each block jumps to, as one singly linked list per block
-  // (in the order the jumps were found) over a shared pool of entries.
-  static constexpr u32 MAX_UNRESOLVED_JUMPS = 0x10000;
-  static constexpr u32 NO_JUMP = 0xffffffff;
-  struct UnresolvedJump
-  {
-    u16 dest;
-    u32 next;
-  };
-  UnresolvedJump m_jump_pool[MAX_UNRESOLVED_JUMPS];
-  u32 m_free_jump = NO_JUMP;
-  u32 m_waiting_jumps = 0; /* of the pool, in a list */
-  u32 m_unresolved_jumps[MAX_BLOCKS];
-
-  void ResetUnresolvedJumps();
-  void ClearUnresolvedJumps(u16 block);
-  void AddUnresolvedJump(u16 block, u16 dest);
-  // Returns how many jumps to "dest" were removed.
-  u32 RemoveUnresolvedJumps(u16 block, u16 dest);
-  bool HasUnresolvedJumps(u16 block) const { return m_unresolved_jumps[block] != NO_JUMP; }
-
-  u16 m_cycles_left = 0;
-
-  // The index of the last stored ext value (compile time).
-  int m_store_index = -1;
-  int m_store_index2 = -1;
-
-  // CALL this to start the dispatcher
-  const u8* m_enter_dispatcher;
-  const u8* m_return_dispatcher;
-  const u8* m_stub_entry_point;
-
-  DSPCore& m_dsp_core;
-};
-
-}  // namespace JIT::x64
-}  // namespace DSP
+#endif
