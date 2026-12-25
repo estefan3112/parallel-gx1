@@ -122,13 +122,13 @@ void SampleMip(s32 s, s32 t, s32 mip, bool linear, u8 texmap, u8* sample)
   const TextureFormat texfmt = ti0.format;
   const TLUTFormat tlutfmt = texTlut.tlut_format;
 
-  TexBytes image_src = {};
-  TexBytes image_src_odd = {};
+  tex_bytes image_src = {};
+  tex_bytes image_src_odd = {};
   if (texUnit.texImage1.cache_manually_managed)
   {
-    image_src = TexDecoder_GetTmem(texUnit.texImage1.tmem_even * TMEM_LINE_SIZE);
+    image_src = texture_memory_at(texUnit.texImage1.tmem_even * TMEM_LINE_SIZE);
     if (texfmt == TEXTURE_FORMAT_RGBA8)
-      image_src_odd = TexDecoder_GetTmem(texUnit.texImage2.tmem_odd * TMEM_LINE_SIZE);
+      image_src_odd = texture_memory_at(texUnit.texImage2.tmem_odd * TMEM_LINE_SIZE);
   }
   else
   {
@@ -143,7 +143,7 @@ void SampleMip(s32 s, s32 t, s32 mip, bool linear, u8 texmap, u8* sample)
   int image_height_minus_1 = ti0.height;
 
   const int tlutAddress = texTlut.tmem_offset << 9;
-  const TexBytes tlut = TexDecoder_GetTmem(tlutAddress);
+  const tex_bytes tlut = texture_memory_at(tlutAddress);
 
   // reduce sample location and texture size to mip level
   // move texture pointer to mip location
@@ -167,7 +167,7 @@ void SampleMip(s32 s, s32 t, s32 mip, bool linear, u8 texmap, u8* sample)
       mipHeight = std::max(mipHeight, fmtHeight);
       const u32 size = (mipWidth * mipHeight * fmtDepth) >> 1;
 
-      image_src = TexBytesSkip(image_src, size);
+      image_src = tex_bytes_skip(image_src, size);
       mipWidth >>= 1;
       mipHeight >>= 1;
       mip--;
@@ -201,38 +201,38 @@ void SampleMip(s32 s, s32 t, s32 mip, bool linear, u8 texmap, u8* sample)
 
     if (!(texfmt == TEXTURE_FORMAT_RGBA8 && texUnit.texImage1.cache_manually_managed))
     {
-      TexDecoder_DecodeTexel(sampledTex, image_src, imageS, imageT, image_width_minus_1, texfmt,
-                             tlut, tlutfmt);
+      texture_decode_texel(sampledTex, image_src, imageS, imageT, image_width_minus_1, texfmt, tlut,
+                           tlutfmt);
       SetTexel(sampledTex, texel, (128 - fractS) * (128 - fractT));
 
-      TexDecoder_DecodeTexel(sampledTex, image_src, imageSPlus1, imageT, image_width_minus_1,
-                             texfmt, tlut, tlutfmt);
+      texture_decode_texel(sampledTex, image_src, imageSPlus1, imageT, image_width_minus_1, texfmt,
+                           tlut, tlutfmt);
       AddTexel(sampledTex, texel, (fractS) * (128 - fractT));
 
-      TexDecoder_DecodeTexel(sampledTex, image_src, imageS, imageTPlus1, image_width_minus_1,
-                             texfmt, tlut, tlutfmt);
+      texture_decode_texel(sampledTex, image_src, imageS, imageTPlus1, image_width_minus_1, texfmt,
+                           tlut, tlutfmt);
       AddTexel(sampledTex, texel, (128 - fractS) * (fractT));
 
-      TexDecoder_DecodeTexel(sampledTex, image_src, imageSPlus1, imageTPlus1, image_width_minus_1,
-                             texfmt, tlut, tlutfmt);
+      texture_decode_texel(sampledTex, image_src, imageSPlus1, imageTPlus1, image_width_minus_1,
+                           texfmt, tlut, tlutfmt);
       AddTexel(sampledTex, texel, (fractS) * (fractT));
     }
     else
     {
-      TexDecoder_DecodeTexelRGBA8FromTmem(sampledTex, image_src, image_src_odd, imageS, imageT,
-                                          image_width_minus_1);
+      texture_decode_texel_rgba8_tmem(sampledTex, image_src, image_src_odd, imageS, imageT,
+                                      image_width_minus_1);
       SetTexel(sampledTex, texel, (128 - fractS) * (128 - fractT));
 
-      TexDecoder_DecodeTexelRGBA8FromTmem(sampledTex, image_src, image_src_odd, imageSPlus1, imageT,
-                                          image_width_minus_1);
+      texture_decode_texel_rgba8_tmem(sampledTex, image_src, image_src_odd, imageSPlus1, imageT,
+                                      image_width_minus_1);
       AddTexel(sampledTex, texel, (fractS) * (128 - fractT));
 
-      TexDecoder_DecodeTexelRGBA8FromTmem(sampledTex, image_src, image_src_odd, imageS, imageTPlus1,
-                                          image_width_minus_1);
+      texture_decode_texel_rgba8_tmem(sampledTex, image_src, image_src_odd, imageS, imageTPlus1,
+                                      image_width_minus_1);
       AddTexel(sampledTex, texel, (128 - fractS) * (fractT));
 
-      TexDecoder_DecodeTexelRGBA8FromTmem(sampledTex, image_src, image_src_odd, imageSPlus1,
-                                          imageTPlus1, image_width_minus_1);
+      texture_decode_texel_rgba8_tmem(sampledTex, image_src, image_src_odd, imageSPlus1,
+                                      imageTPlus1, image_width_minus_1);
       AddTexel(sampledTex, texel, (fractS) * (fractT));
     }
 
@@ -253,13 +253,13 @@ void SampleMip(s32 s, s32 t, s32 mip, bool linear, u8 texmap, u8* sample)
 
     if (!(texfmt == TEXTURE_FORMAT_RGBA8 && texUnit.texImage1.cache_manually_managed))
     {
-      TexDecoder_DecodeTexel(sample, image_src, imageS, imageT, image_width_minus_1, texfmt, tlut,
-                             tlutfmt);
+      texture_decode_texel(sample, image_src, imageS, imageT, image_width_minus_1, texfmt, tlut,
+                           tlutfmt);
     }
     else
     {
-      TexDecoder_DecodeTexelRGBA8FromTmem(sample, image_src, image_src_odd, imageS, imageT,
-                                          image_width_minus_1);
+      texture_decode_texel_rgba8_tmem(sample, image_src, image_src_odd, imageS, imageT,
+                                      image_width_minus_1);
     }
   }
 }

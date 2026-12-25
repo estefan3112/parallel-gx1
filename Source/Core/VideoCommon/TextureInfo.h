@@ -16,9 +16,9 @@ class TextureInfo final
 {
 public:
   static TextureInfo FromStage(u32 stage);
-  TextureInfo(u32 stage, TexBytes data, TexBytes tlut_data, u32 address,
+  TextureInfo(u32 stage, tex_bytes data, tex_bytes tlut_data, u32 address,
               TextureFormat texture_format, TLUTFormat tlut_format, u32 width, u32 height,
-              bool from_tmem, TexBytes tmem_odd, TexBytes tmem_even, bool has_mipmaps,
+              bool from_tmem, tex_bytes tmem_odd, tex_bytes tmem_even, bool has_mipmaps,
               u32 mip_count);
 
   // A texture's name in a texture pack, in its parts:
@@ -72,7 +72,7 @@ public:
   {
   public:
     MipLevel() = default;
-    MipLevel(u32 level, const TextureInfo& parent, TexBytes* data);
+    MipLevel(u32 level, const TextureInfo& parent, tex_bytes* data);
 
     bool IsDataValid() const { return m_data_valid; }
 
@@ -137,9 +137,9 @@ public:
     const TextureInfo* m_parent = nullptr;
     u32 m_level_index = 0;
     bool m_from_tmem = false;
-    TexBytes m_data = {};
-    TexBytes m_tmem_even = {};
-    TexBytes m_tmem_odd = {};
+    tex_bytes m_data = {};
+    tex_bytes m_tmem_even = {};
+    tex_bytes m_tmem_odd = {};
   };
 
   class MipLevels final
@@ -162,16 +162,16 @@ public:
   static constexpr std::string_view format_prefix{"tex1_"};
 
 private:
-  TexBytes m_data;
-  TexBytes m_tlut_data;
+  tex_bytes m_data;
+  tex_bytes m_tlut_data;
 
   u32 m_address;
 
   bool m_data_valid;
 
   bool m_from_tmem;
-  TexBytes m_tmem_even;
-  TexBytes m_tmem_odd;
+  tex_bytes m_tmem_even;
+  tex_bytes m_tmem_odd;
 
   TextureFormat m_texture_format;
   TLUTFormat m_tlut_format;

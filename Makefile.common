@@ -457,6 +457,7 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoCommon/StutterStats.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/TextureConversionShader.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/TextureConverterShaderGen.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/TextureDecoder.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/TextureFormats.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/UberShaderCommon.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/UberShaderPixel.c \
@@ -743,7 +744,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoCommon/ShaderCache.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/TextureCacheBase.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/TextureConfig.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/TextureDecoder_Common.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/TextureInfo.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/TextureUtils.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/TMEM.cpp \
@@ -860,7 +860,6 @@ ifeq ($(ARCH_X86_64),1)
 	$(CORE_DIR)/Source/Core/Common/x64ABI.c \
 	$(CORE_DIR)/Source/Core/Common/x64Emitter.c
    DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/VideoCommon/TextureDecoder_x64.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoaderX64.cpp \
 	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPEmitter.cpp \
 	$(CORE_DIR)/Source/Core/Core/DSP/Jit/x64/DSPJitArithmetic.cpp \
@@ -984,7 +983,6 @@ ifeq ($(ARCH_ARM64),1)
 	$(CORE_DIR)/Source/Core/Common/ArmFPURoundMode.c
    DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoaderARM64.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/TextureDecoder_Generic.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/Jit.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitAsm.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64Cache.cpp \

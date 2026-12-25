@@ -32,7 +32,7 @@ TextureInfo TextureInfo::FromStage(u32 stage)
   const u32 address = (tex.texImage3.image_base /* & 0x1FFFFF*/) << 5;
 
   const u32 tlutaddr = tex.texTlut.tmem_offset << 9;
-  const TexBytes tlut_data = TexDecoder_GetTmem(tlutaddr);
+  const tex_bytes tlut_data = texture_memory_at(tlutaddr);
 
   const bool has_mipmaps = tex.texMode0.mipmap_filter != MIP_MODE_NONE;
   const u32 mip_count = has_mipmaps ? (tex.texMode1.max_lod + 0xf) / 0x10 : 0;
@@ -43,24 +43,24 @@ TextureInfo TextureInfo::FromStage(u32 stage)
 
   if (from_tmem)
   {
-    return TextureInfo(stage, TexDecoder_GetTmem(tmem_address_even), tlut_data, address,
+    return TextureInfo(stage, texture_memory_at(tmem_address_even), tlut_data, address,
                        texture_format, tlut_format, width, height, true,
-                       TexDecoder_GetTmem(tmem_address_odd), TexDecoder_GetTmem(tmem_address_even),
+                       texture_memory_at(tmem_address_odd), texture_memory_at(tmem_address_even),
                        has_mipmaps, mip_count);
   }
 
   auto& system = Core::System::GetInstance();
   auto& memory = system.GetMemory();
-  TexBytes data;
+  tex_bytes data;
   data.data = mem_get_pointer_and_size(&memory, address, &data.size);
-  const TexBytes none = {};
+  const tex_bytes none = {};
   return TextureInfo(stage, data, tlut_data, address, texture_format, tlut_format, width, height,
                      false, none, none, has_mipmaps, mip_count);
 }
 
-TextureInfo::TextureInfo(u32 stage, TexBytes data, TexBytes tlut_data, u32 address,
+TextureInfo::TextureInfo(u32 stage, tex_bytes data, tex_bytes tlut_data, u32 address,
                          TextureFormat texture_format, TLUTFormat tlut_format, u32 width,
-                         u32 height, bool from_tmem, TexBytes tmem_odd, TexBytes tmem_even,
+                         u32 height, bool from_tmem, tex_bytes tmem_odd, tex_bytes tmem_even,
                          bool has_mipmaps, u32 mip_count)
     : m_data(data), m_tlut_data(tlut_data), m_address(address), m_from_tmem(from_tmem),
       m_tmem_even(tmem_even), m_tmem_odd(tmem_odd), m_texture_format(texture_format),
@@ -192,8 +192,8 @@ TextureInfo::MipLevels TextureInfo::GetMipMapLevels() const
   MipLevelIterator begin;
   begin.m_parent = this;
   begin.m_from_tmem = m_from_tmem;
-  begin.m_data = TexBytesSkip(m_data, GetTextureSize());
-  begin.m_tmem_even = TexBytesSkip(m_tmem_even, GetTextureSize());
+  begin.m_data = tex_bytes_skip(m_data, GetTextureSize());
+  begin.m_tmem_even = tex_bytes_skip(m_tmem_even, GetTextureSize());
   begin.m_tmem_odd = m_tmem_odd;
   begin.CreateMipLevel();
 
@@ -203,7 +203,7 @@ TextureInfo::MipLevels TextureInfo::GetMipMapLevels() const
   return MipLevels(begin, end);
 }
 
-TextureInfo::MipLevel::MipLevel(u32 level, const TextureInfo& parent, TexBytes* data)
+TextureInfo::MipLevel::MipLevel(u32 level, const TextureInfo& parent, tex_bytes* data)
     : m_level(level)
 {
   m_raw_width = std::max(parent.GetRawWidth() >> level, 1u);
@@ -217,7 +217,7 @@ TextureInfo::MipLevel::MipLevel(u32 level, const TextureInfo& parent, TexBytes* 
   m_ptr = data->data;
   m_data_valid = data->size >= m_texture_size;
 
-  *data = TexBytesSkip(*data, m_texture_size);
+  *data = tex_bytes_skip(*data, m_texture_size);
 }
 
 TextureInfo::MipLevelIterator& TextureInfo::MipLevelIterator::operator++()
@@ -230,7 +230,7 @@ TextureInfo::MipLevelIterator& TextureInfo::MipLevelIterator::operator++()
 void TextureInfo::MipLevelIterator::CreateMipLevel()
 {
   const u32 level = m_level_index + 1;
-  TexBytes* data = m_from_tmem ? ((level % 2) ? &m_tmem_odd : &m_tmem_even) : &m_data;
+  tex_bytes* data = m_from_tmem ? ((level % 2) ? &m_tmem_odd : &m_tmem_even) : &m_data;
 
   // The MipLevel constructor mutates the data argument so the next MipLevel gets the right data
   m_mip_level = MipLevel(level, *m_parent, data);

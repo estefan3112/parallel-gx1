@@ -503,8 +503,8 @@ TextureCacheBase::TextureCacheBase()
     }
   }
 
-  TexDecoder_SetTexFmtOverlayOptions(m_backup_config.texfmt_overlay,
-                                     m_backup_config.texfmt_overlay_center);
+  texture_decoder_set_overlay(m_backup_config.texfmt_overlay,
+                              m_backup_config.texfmt_overlay_center);
 
   TMEM::InvalidateAll();
 }
@@ -586,7 +586,7 @@ void TextureCacheBase::OnConfigChanged(const video_config_t& config)
       config.bGraphicMods != m_backup_config.graphics_mods)
   {
     Invalidate();
-    TexDecoder_SetTexFmtOverlayOptions(config.bTexFmtOverlayEnable, config.bTexFmtOverlayCenter);
+    texture_decoder_set_overlay(config.bTexFmtOverlayEnable, config.bTexFmtOverlayCenter);
   }
 
   SetBackupConfig(config);
@@ -2219,15 +2219,14 @@ RcTcacheEntry TextureCacheBase::CreateTextureEntry(
       u8* const decoded = lent ? lent : dst_buffer;
       if (!(texture_info.GetTextureFormat() == TEXTURE_FORMAT_RGBA8 && texture_info.IsFromTmem()))
       {
-        TexDecoder_Decode(decoded, texture_info.GetData(), expanded_width, expanded_height,
-                          texture_info.GetTextureFormat(), texture_info.GetTlutAddress(),
-                          texture_info.GetTlutFormat());
+        texture_decode(decoded, texture_info.GetData(), expanded_width, expanded_height,
+                       texture_info.GetTextureFormat(), texture_info.GetTlutAddress(),
+                       texture_info.GetTlutFormat());
       }
       else
       {
-        TexDecoder_DecodeRGBA8FromTmem(decoded, texture_info.GetData(),
-                                       texture_info.GetTmemOddAddress(), expanded_width,
-                                       expanded_height);
+        texture_decode_rgba8_tmem(decoded, texture_info.GetData(), texture_info.GetTmemOddAddress(),
+                                  expanded_width, expanded_height);
       }
 
       if (lent)
@@ -2271,10 +2270,9 @@ RcTcacheEntry TextureCacheBase::CreateTextureEntry(
                                                   mip_level.GetRawHeight(),
                                                   mip_level.GetExpandedWidth(), decoded_mip_size) :
                          nullptr;
-        TexDecoder_Decode(lent ? lent : dst_buffer, mip_level.GetData(),
-                          mip_level.GetExpandedWidth(), mip_level.GetExpandedHeight(),
-                          texture_info.GetTextureFormat(), texture_info.GetTlutAddress(),
-                          texture_info.GetTlutFormat());
+        texture_decode(lent ? lent : dst_buffer, mip_level.GetData(), mip_level.GetExpandedWidth(),
+                       mip_level.GetExpandedHeight(), texture_info.GetTextureFormat(),
+                       texture_info.GetTlutAddress(), texture_info.GetTlutFormat());
         if (lent)
         {
           entry->texture->CommitLoad();
@@ -2450,13 +2448,13 @@ RcTcacheEntry TextureCacheBase::GetXFBTexture(u32 address, u32 width, u32 height
     u8* const lent = entry->texture->LendLoad(0, width, height, width, decoded_size);
     if (lent)
     {
-      TexDecoder_DecodeXFB(lent, src_data, width, height, stride);
+      texture_decode_xfb(lent, src_data, width, height, stride);
       entry->texture->CommitLoad();
     }
     else
     {
       CheckTempSize(decoded_size);
-      TexDecoder_DecodeXFB(m_temp, src_data, width, height, stride);
+      texture_decode_xfb(m_temp, src_data, width, height, stride);
       entry->texture->Load(0, width, height, width, m_temp, decoded_size);
     }
   }
