@@ -18,6 +18,7 @@ ${CC:-cc} $flags -I"$work" -I"$here" -I"$core" -I"$common/include" -o "$work/ren
    "$core"/VideoBackends/Deko3D/DK*.c "$core"/VideoBackends/Deko3D/Maxwell*.c "$core/Common/ObjectPool.c" "$core/VideoCommon/GfxBackend.c" \
    "$core/VideoCommon/ShaderArena.c" "$core/VideoCommon/ShaderBuild.c" \
    "$core/VideoCommon/ShaderText.c" "$common"/gfx/shaders/rslc_*.c \
+   "$common/encodings/encoding_rzstd.c" "$common/encodings/encoding_xxh64.c" \
    "$common/rthreads/rthreads.c" "$common/compat/compat_strl.c" -lm -lpthread || exit 1
 for seed in ${*:-1 2 3}; do
    "$work/renderer_test" "$seed" || exit 1

@@ -33,6 +33,7 @@ struct deko_range
 struct deko_chunk
 {
    DkMemBlock         block;
+   void              *storage; /* what it is on, from malloc() */
    uint32_t           size;
    uint32_t           usable;
    uint32_t           largest; /* no free range is larger */
@@ -153,12 +154,28 @@ static bool deko_grow(void **items, uint32_t count, uint32_t *cap, size_t size)
 
 /* ---- memory */
 
-static DkMemBlock deko_block_create(enum deko_pool_kind pool, uint32_t size)
+/* On storage of our own: deko3d ends the process where it can't allocate any */
+static bool deko_block_create(struct deko_chunk *chunk, enum deko_pool_kind pool, uint32_t size)
 {
+   const size_t page = DK_MEMBLOCK_ALIGNMENT;
    DkMemBlockMaker maker;
+   chunk->storage = malloc((size_t)size + page - 1);
+   if (!chunk->storage)
+      return false;
    dkMemBlockMakerDefaults(&maker, deko.device, size);
-   maker.flags = s_pool_info[pool].flags;
-   return dkMemBlockCreate(&maker);
+   maker.flags   = s_pool_info[pool].flags;
+   maker.storage = (void*)(((size_t)chunk->storage + page - 1) & ~(page - 1));
+   chunk->block  = dkMemBlockCreate(&maker);
+   if (!chunk->block)
+      free(chunk->storage);
+   return chunk->block != NULL;
+}
+
+static void deko_chunk_destroy(const struct deko_chunk *chunk)
+{
+   dkMemBlockDestroy(chunk->block);
+   free(chunk->storage);
+   free(chunk->free);
 }
 
 static struct deko_chunk *deko_chunk_add(enum deko_pool_kind kind, uint32_t size)
@@ -175,8 +192,7 @@ static struct deko_chunk *deko_chunk_add(enum deko_pool_kind kind, uint32_t size
    memset(chunk, 0, sizeof(*chunk));
    if (!deko_grow((void**)&chunk->free, 0, &chunk->cap, sizeof(*chunk->free)))
       return NULL;
-   chunk->block = deko_block_create(kind, block_size);
-   if (!chunk->block)
+   if (!deko_block_create(chunk, kind, block_size))
    {
       free(chunk->free);
       common_log(COMMON_LOG_LERROR, COMMON_LOG_VIDEO, __FILE__, __LINE__,
@@ -324,8 +340,7 @@ static void deko_alloc_release(const struct deko_alloc *mem)
       deko_chunk_give(chunk, mem->offset, mem->offset + mem->size);
       if (chunk->size > s_pool_info[mem->pool].chunk && chunk->largest == chunk->usable)
       {
-         dkMemBlockDestroy(chunk->block);
-         free(chunk->free);
+         deko_chunk_destroy(chunk);
          *chunk = pool->chunks[--pool->count];
       }
       return;
@@ -336,10 +351,7 @@ static void deko_pool_destroy(struct deko_pool *pool)
 {
    uint32_t i;
    for (i = 0; i < pool->count; i++)
-   {
-      dkMemBlockDestroy(pool->chunks[i].block);
-      free(pool->chunks[i].free);
-   }
+      deko_chunk_destroy(&pool->chunks[i]);
    free(pool->chunks);
 }
 

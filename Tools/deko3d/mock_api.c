@@ -66,6 +66,9 @@ DkMemBlock dkMemBlockCreate(DkMemBlockMaker const *maker)
    unsigned i;
    MOCK_CHECK(maker->size && !(maker->size & (DK_MEMBLOCK_ALIGNMENT - 1)), ("block size %x",
          maker->size));
+   /* deko3d ends the process where it can't allocate */
+   MOCK_CHECK(maker->storage && !((uintptr_t)maker->storage & (DK_MEMBLOCK_ALIGNMENT - 1)),
+         ("a block of %x without storage", maker->size));
    for (i = 0; i < MOCK_BLOCKS && mock.blocks[i]; i++)
    {
    }
