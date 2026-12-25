@@ -4,7 +4,7 @@
  *
  *    stutter <core> <content> [options]
  *
- *    --backend vulkan|software|deko3d|gl  renderer (vulkan)
+ *    --backend vulkan|software|deko3d|gl|d3d11  renderer (vulkan)
  *    --frames N                  retro_run calls at most (300)
  *    --new N                     stop once N new pictures were presented
  *    --boot N                    the first N runs are boot, reported apart (1)
@@ -45,7 +45,11 @@
  * context of EGL's with no window, built in with -DHAVE_EGL and linked with
  * -lEGL, at the highest version the driver has, at the one STUTTER_GL_VERSION
  * names (3.3) or on OpenGL ES (es); with --check, the errors GL keeps of the
- * core's calls are counted and fail the run. */
+ * core's calls are counted and fail the run. The Direct3D 11 renderer draws
+ * with a device made here, built in on Windows with -DHAVE_D3D11 and linked
+ * with -ld3d11: on version 2 of the interface, or version 1 where
+ * STUTTER_D3D11 is v1; where it is clear, the context is cleared after each
+ * picture as a frontend that drew with it leaves it. */
 #ifndef _WIN32
 #define _POSIX_C_SOURCE 200112L
 #endif
@@ -77,6 +81,10 @@
 
 #ifdef HAVE_EGL
 #include <EGL/egl.h>
+#endif
+
+#ifdef HAVE_D3D11
+#include <libretro_d3d11.h>
 #endif
 
 #define SYNC_COUNT 3
@@ -447,6 +455,144 @@ static void dk_finish(void)
    unsigned i;
    for (i = 0; i < SYNC_COUNT; i++)
       dk_read((sync_index + i) % SYNC_COUNT);
+}
+#endif
+
+#ifdef HAVE_D3D11
+/* Direct3D 11: a device with no window, and the picture read where the core leaves it */
+
+static struct retro_hw_render_interface_d3d11 d3d11_iface;
+static ID3D11Texture2D *d3d11_frame;
+static unsigned d3d11_max_version = RETRO_HW_RENDER_INTERFACE_D3D11_VERSION;
+static int d3d11_used;
+
+static int d3d11_mode(const char *mode)
+{
+   const char *value = getenv("STUTTER_D3D11");
+   return value && !strcmp(value, mode);
+}
+
+/* The context is the core's whenever it asks: true once after the frontend used it */
+static bool d3d11_lock_context(void *h)
+{
+   const int used = d3d11_used;
+   (void)h;
+   d3d11_used = 0;
+   return used != 0;
+}
+static void d3d11_unlock_context(void *h) { (void)h; }
+static void d3d11_set_texture(void *h, ID3D11Texture2D *texture)
+{
+   (void)h;
+   d3d11_frame = texture;
+}
+static unsigned d3d11_get_sync_index(void *h) { (void)h; return 0; }
+static unsigned d3d11_get_sync_index_mask(void *h) { (void)h; return 1; }
+static void d3d11_wait_sync_index(void *h) { (void)h; }
+
+static int d3d11_bring_up(void)
+{
+   static const D3D_FEATURE_LEVEL levels[3] = {
+      D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0
+   };
+   const int v2 = d3d11_max_version >= RETRO_HW_RENDER_INTERFACE_D3D11_VERSION_2
+         && !d3d11_mode("v1");
+   memset(&d3d11_iface, 0, sizeof(d3d11_iface));
+   if (FAILED(D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, 0, levels, 3,
+               D3D11_SDK_VERSION, &d3d11_iface.device, &d3d11_iface.featureLevel,
+               &d3d11_iface.context)))
+      return 0;
+   d3d11_iface.interface_type    = RETRO_HW_RENDER_INTERFACE_D3D11;
+   d3d11_iface.interface_version = v2 ? RETRO_HW_RENDER_INTERFACE_D3D11_VERSION_2 :
+         RETRO_HW_RENDER_INTERFACE_D3D11_VERSION;
+   d3d11_iface.handle            = &d3d11_iface;
+   if (v2)
+   {
+      d3d11_iface.lock_context        = d3d11_lock_context;
+      d3d11_iface.unlock_context      = d3d11_unlock_context;
+      d3d11_iface.set_texture         = d3d11_set_texture;
+      d3d11_iface.get_sync_index      = d3d11_get_sync_index;
+      d3d11_iface.get_sync_index_mask = d3d11_get_sync_index_mask;
+      d3d11_iface.wait_sync_index     = d3d11_wait_sync_index;
+   }
+   return 1;
+}
+
+/* The picture: the texture handed over, or on version 1 the one whose view is bound at pixel
+ * shader slot 0 */
+static void d3d11_check_image(unsigned w, unsigned h)
+{
+   ID3D11Device *device         = d3d11_iface.device;
+   ID3D11DeviceContext *context = d3d11_iface.context;
+   ID3D11Texture2D *texture     = d3d11_frame;
+   ID3D11Texture2D *staging     = NULL;
+   ID3D11ShaderResourceView *view = NULL;
+   ID3D11Resource *resource     = NULL;
+   D3D11_TEXTURE2D_DESC desc;
+   D3D11_MAPPED_SUBRESOURCE map;
+   unsigned char *px;
+   unsigned y;
+
+   if (d3d11_iface.interface_version < RETRO_HW_RENDER_INTERFACE_D3D11_VERSION_2)
+   {
+      context->lpVtbl->PSGetShaderResources(context, 0, 1, &view);
+      if (view)
+      {
+         view->lpVtbl->GetResource(view, &resource);
+         view->lpVtbl->Release(view);
+      }
+      texture = (ID3D11Texture2D *)resource;
+   }
+   if (!texture)
+   {
+      fprintf(stderr, "frame %u: a new picture with no texture\n", frame_no);
+      failed = 1;
+      return;
+   }
+   texture->lpVtbl->GetDesc(texture, &desc);
+   px = (unsigned char *)malloc((size_t)w * h * 4);
+   if (w > desc.Width || h > desc.Height || !px)
+   {
+      fprintf(stderr, "frame %u: a picture of %ux%u in a texture of %ux%u\n", frame_no, w, h,
+            desc.Width, desc.Height);
+      failed = 1;
+   }
+   else
+   {
+      desc.Usage          = D3D11_USAGE_STAGING;
+      desc.BindFlags      = 0;
+      desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+      desc.MiscFlags      = 0;
+      if (SUCCEEDED(device->lpVtbl->CreateTexture2D(device, &desc, NULL, &staging)))
+      {
+         context->lpVtbl->CopyResource(context, (ID3D11Resource *)staging,
+               (ID3D11Resource *)texture);
+         if (SUCCEEDED(context->lpVtbl->Map(context, (ID3D11Resource *)staging, 0,
+                     D3D11_MAP_READ, 0, &map)))
+         {
+            for (y = 0; y < h; y++)
+               memcpy(px + (size_t)y * w * 4, (const unsigned char *)map.pData + y * map.RowPitch,
+                     (size_t)w * 4);
+            context->lpVtbl->Unmap(context, (ID3D11Resource *)staging, 0);
+            printf("picture frame=%u corpus=%u size=%ux%u hash=%016llx\n", frame_no,
+                  picture_corpus_frame(px, w, h, (size_t)w * 4), w, h,
+                  hash_bytes(px, (size_t)w * h * 4));
+            if (probe)
+               print_probe(px, w, h, (size_t)w * 4, 0);
+            write_picture(px, w, h, (size_t)w * 4);
+         }
+         staging->lpVtbl->Release(staging);
+      }
+   }
+   free(px);
+   if (resource)
+      resource->lpVtbl->Release(resource);
+   if (d3d11_mode("clear") || d3d11_mode("v1"))
+   {
+      /* as a frontend that drew with the context leaves it */
+      context->lpVtbl->ClearState(context);
+      d3d11_used = 1;
+   }
 }
 #endif
 
@@ -836,6 +982,14 @@ static void video_cb(const void *data, unsigned w, unsigned h, size_t pitch)
       return;
    }
    frames_new++;
+#ifdef HAVE_D3D11
+   if (!strcmp(backend, "d3d11"))
+   {
+      if (check)
+         d3d11_check_image(w, h);
+      return;
+   }
+#endif
 #ifdef HAVE_EGL
    if (!strcmp(backend, "gl"))
    {
@@ -898,8 +1052,31 @@ static bool env_cb(unsigned cmd, void *data)
          if (!strcmp(backend, "gl") && gl_wants_es())
             *(unsigned *)data = RETRO_HW_CONTEXT_OPENGLES_VERSION;
 #endif
+#ifdef HAVE_D3D11
+         if (!strcmp(backend, "d3d11"))
+            *(unsigned *)data = RETRO_HW_CONTEXT_D3D11;
+#endif
          return strcmp(backend, "software") != 0;
+#ifdef HAVE_D3D11
+      case RETRO_ENVIRONMENT_GET_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE_SUPPORT:
+      {
+         struct retro_hw_render_context_negotiation_interface *probed =
+               (struct retro_hw_render_context_negotiation_interface *)data;
+         if (strcmp(backend, "d3d11")
+               || probed->interface_type != RETRO_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE_D3D11)
+            return false;
+         probed->interface_version = RETRO_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE_D3D11_VERSION;
+         return true;
+      }
+#endif
       case RETRO_ENVIRONMENT_SET_HW_RENDER:
+#ifdef HAVE_D3D11
+         if (!strcmp(backend, "d3d11"))
+         {
+            hw = *(struct retro_hw_render_callback *)data;
+            return hw.context_type == RETRO_HW_CONTEXT_D3D11;
+         }
+#endif
 #ifdef HAVE_EGL
          if (!strcmp(backend, "gl"))
          {
@@ -923,6 +1100,15 @@ static bool env_cb(unsigned cmd, void *data)
          hw = *(struct retro_hw_render_callback *)data;
          return hw.context_type == RETRO_HW_CONTEXT_VULKAN;
       case RETRO_ENVIRONMENT_SET_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE:
+#ifdef HAVE_D3D11
+         if (!strcmp(backend, "d3d11"))
+         {
+            const struct retro_hw_render_context_negotiation_interface_d3d11 *wanted =
+                  (const struct retro_hw_render_context_negotiation_interface_d3d11 *)data;
+            d3d11_max_version = wanted->max_render_interface_version;
+            return true;
+         }
+#endif
          neg = (const struct retro_hw_render_context_negotiation_interface_vulkan *)data;
          return true;
       case RETRO_ENVIRONMENT_GET_HW_RENDER_UPSCALER_INTERFACE:
@@ -937,6 +1123,11 @@ static bool env_cb(unsigned cmd, void *data)
          if (!strcmp(backend, "deko3d"))
             *(const struct retro_hw_render_interface **)data =
                   (const struct retro_hw_render_interface *)&dk_iface;
+#endif
+#ifdef HAVE_D3D11
+         if (!strcmp(backend, "d3d11"))
+            *(const struct retro_hw_render_interface **)data =
+                  (const struct retro_hw_render_interface *)&d3d11_iface;
 #endif
          return true;
       case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
@@ -1183,6 +1374,9 @@ int main(int argc, char **argv)
 #ifdef HAVE_EGL
          && strcmp(backend, "gl")
 #endif
+#ifdef HAVE_D3D11
+         && strcmp(backend, "d3d11")
+#endif
       )
    {
       fprintf(stderr, "backend %s: vulkan or software\n", backend);
@@ -1255,6 +1449,17 @@ int main(int argc, char **argv)
       }
       hw.context_reset();
    }
+#ifdef HAVE_D3D11
+   if (!strcmp(backend, "d3d11"))
+   {
+      if (hw.context_type != RETRO_HW_CONTEXT_D3D11 || !d3d11_bring_up())
+      {
+         fprintf(stderr, "no Direct3D 11 device\n");
+         return 1;
+      }
+      hw.context_reset();
+   }
+#endif
 #ifdef HAVE_EGL
    if (!strcmp(backend, "gl"))
    {
