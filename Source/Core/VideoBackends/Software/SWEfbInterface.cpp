@@ -3,6 +3,7 @@
 
 #include "VideoBackends/Software/SWEfbInterface.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 

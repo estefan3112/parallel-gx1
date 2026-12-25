@@ -419,26 +419,27 @@ void VertexManagerBase::Flush()
   }
 
 #if defined(_DEBUG) || defined(DEBUGFAST)
-  PRIM_LOG("frame%d:\n texgen=%u, numchan=%u, dualtex=%u, ztex=%u, cole=%u, alpe=%u, ze=%u",
-           g_ActiveConfig.iSaveTargetId, static_cast<unsigned>(xfmem.numTexGen.numTexGens),
-           static_cast<unsigned>(xfmem.numChan.numColorChans),
-           static_cast<unsigned>(xfmem.dualTexTrans.enabled), static_cast<unsigned>(bpmem.ztex2.op),
-           static_cast<unsigned>(bpmem.blendmode.color_update),
-           static_cast<unsigned>(bpmem.blendmode.alpha_update),
-           static_cast<unsigned>(bpmem.zmode.update_enable));
+  DEBUG_LOG(VIDEO, "frame%d:\n texgen=%u, numchan=%u, dualtex=%u, ztex=%u, cole=%u, alpe=%u, ze=%u",
+            g_ActiveConfig.iSaveTargetId, static_cast<unsigned>(xfmem.numTexGen.numTexGens),
+            static_cast<unsigned>(xfmem.numChan.numColorChans),
+            static_cast<unsigned>(xfmem.dualTexTrans.enabled),
+            static_cast<unsigned>(bpmem.ztex2.op),
+            static_cast<unsigned>(bpmem.blendmode.color_update),
+            static_cast<unsigned>(bpmem.blendmode.alpha_update),
+            static_cast<unsigned>(bpmem.zmode.update_enable));
 
   for (u32 i = 0; i < xfmem.numChan.numColorChans; ++i)
   {
     LitChannel* ch = &xfmem.color[i];
-    PRIM_LOG("colchan%u: matsrc=%u, light=%#x, ambsrc=%u, diffunc=%u, attfunc=%u", i,
-             static_cast<unsigned>(ch->matsource), ch->GetFullLightMask(),
-             static_cast<unsigned>(ch->ambsource), static_cast<unsigned>(ch->diffusefunc),
-             static_cast<unsigned>(ch->attnfunc));
+    DEBUG_LOG(VIDEO, "colchan%u: matsrc=%u, light=%#x, ambsrc=%u, diffunc=%u, attfunc=%u", i,
+              static_cast<unsigned>(ch->matsource), ch->GetFullLightMask(),
+              static_cast<unsigned>(ch->ambsource), static_cast<unsigned>(ch->diffusefunc),
+              static_cast<unsigned>(ch->attnfunc));
     ch = &xfmem.alpha[i];
-    PRIM_LOG("alpchan%u: matsrc=%u, light=%#x, ambsrc=%u, diffunc=%u, attfunc=%u", i,
-             static_cast<unsigned>(ch->matsource), ch->GetFullLightMask(),
-             static_cast<unsigned>(ch->ambsource), static_cast<unsigned>(ch->diffusefunc),
-             static_cast<unsigned>(ch->attnfunc));
+    DEBUG_LOG(VIDEO, "alpchan%u: matsrc=%u, light=%#x, ambsrc=%u, diffunc=%u, attfunc=%u", i,
+              static_cast<unsigned>(ch->matsource), ch->GetFullLightMask(),
+              static_cast<unsigned>(ch->ambsource), static_cast<unsigned>(ch->diffusefunc),
+              static_cast<unsigned>(ch->attnfunc));
   }
 
   for (u32 i = 0; i < xfmem.numTexGen.numTexGens; ++i)
@@ -449,21 +450,22 @@ void VertexManagerBase::Flush()
     if (tinfo.texgentype != TEX_GEN_TYPE_REGULAR)
       tinfo.projection = TEX_SIZE_ST;
 
-    PRIM_LOG("txgen%u: proj=%u, input=%u, gentype=%u, srcrow=%u, embsrc=%u, emblght=%u, "
-             "postmtx=%u, postnorm=%u",
-             i, static_cast<unsigned>(tinfo.projection), static_cast<unsigned>(tinfo.inputform),
-             static_cast<unsigned>(tinfo.texgentype), static_cast<unsigned>(tinfo.sourcerow),
-             static_cast<unsigned>(tinfo.embosssourceshift),
-             static_cast<unsigned>(tinfo.embosslightshift),
-             static_cast<unsigned>(xfmem.postMtxInfo[i].index),
-             static_cast<unsigned>(xfmem.postMtxInfo[i].normalize));
+    DEBUG_LOG(VIDEO,
+              "txgen%u: proj=%u, input=%u, gentype=%u, srcrow=%u, embsrc=%u, emblght=%u, "
+              "postmtx=%u, postnorm=%u",
+              i, static_cast<unsigned>(tinfo.projection), static_cast<unsigned>(tinfo.inputform),
+              static_cast<unsigned>(tinfo.texgentype), static_cast<unsigned>(tinfo.sourcerow),
+              static_cast<unsigned>(tinfo.embosssourceshift),
+              static_cast<unsigned>(tinfo.embosslightshift),
+              static_cast<unsigned>(xfmem.postMtxInfo[i].index),
+              static_cast<unsigned>(xfmem.postMtxInfo[i].normalize));
   }
 
-  PRIM_LOG("pixel: tev=%u, ind=%u, texgen=%u, dstalpha=%u, alphatest=%#x",
-           static_cast<unsigned>(bpmem.genMode.numtevstages) + 1,
-           static_cast<unsigned>(bpmem.genMode.numindstages),
-           static_cast<unsigned>(bpmem.genMode.numtexgens),
-           static_cast<unsigned>(bpmem.dstalpha.enable), (bpmem.alpha_test.hex >> 16) & 0xff);
+  DEBUG_LOG(VIDEO, "pixel: tev=%u, ind=%u, texgen=%u, dstalpha=%u, alphatest=%#x",
+            static_cast<unsigned>(bpmem.genMode.numtevstages) + 1,
+            static_cast<unsigned>(bpmem.genMode.numindstages),
+            static_cast<unsigned>(bpmem.genMode.numtexgens),
+            static_cast<unsigned>(bpmem.dstalpha.enable), (bpmem.alpha_test.hex >> 16) & 0xff);
 #endif
 
   // Track some stats used elsewhere by the anamorphic widescreen heuristic.

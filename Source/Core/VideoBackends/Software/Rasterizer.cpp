@@ -101,7 +101,7 @@ static Slope TexSlopes[8][3];
 static Tev tev;
 static RasterBlock rasterBlock;
 
-static BPFunctions::ScissorRect scissors[9 * 9];
+static struct bp_scissor_rect scissors[BP_MAX_SCISSORS];
 static u32 num_scissors;
 
 void Init()
@@ -113,11 +113,7 @@ void Init()
 
 void ScissorChanged()
 {
-  auto scissor_result = BPFunctions::ComputeScissorRects(bpmem.scissorTL, bpmem.scissorBR,
-                                                         bpmem.scissorOffset, xfmem.viewport);
-  num_scissors = scissor_result.num_rectangles;
-  for (u32 i = 0; i < num_scissors; i++)
-    scissors[i] = scissor_result.rectangles[i];
+  num_scissors = bp_scissor_rects(scissors);
 }
 
 // Returns approximation of log2(f) in s28.4
@@ -317,8 +313,7 @@ void UpdateZSlope(const OutputVertexData* v0, const OutputVertexData* v1,
 }
 
 static void DrawTriangleFrontFace(const OutputVertexData* v0, const OutputVertexData* v1,
-                                  const OutputVertexData* v2,
-                                  const BPFunctions::ScissorRect& scissor)
+                                  const OutputVertexData* v2, const struct bp_scissor_rect& scissor)
 {
   // The zslope should be updated now, even if the triangle is rejected by the scissor test, as
   // zfreeze depends on it

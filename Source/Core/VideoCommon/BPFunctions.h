@@ -1,178 +1,60 @@
-// Copyright 2009 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2009 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+/* What the BP's registers have done to the EFB: where the scissor and the viewport put the
+ * draws, its clears and its format */
+#ifndef VIDEOCOMMON_BP_FUNCTIONS_H
+#define VIDEOCOMMON_BP_FUNCTIONS_H
 
-// ------------------------------------------
-// Video backend must define these functions
-// ------------------------------------------
+#include <boolean.h>
+#include <retro_common_api.h>
 
-#pragma once
-
-#include <utility>
-
+#include "Common/CommonTypes.h"
 #include "VideoCommon/BPMemory.h"
 #include "VideoCommon/GfxRect.h"
-#include "VideoCommon/XFMemory.h"
 
-namespace BPFunctions
+RETRO_BEGIN_DECLS
+
+/* Although the GameCube/Wii have only one scissor configuration and only one viewport
+ * configuration, some values can result in multiple parts of the screen being updated. This can
+ * happen if the scissor offset combined with the bottom or right coordinate ends up exceeding
+ * 1024; then, both sides of the screen will be drawn to, while the middle is not. A few games do
+ * it during scrolling effects. This can also happen if the scissor rectangle is particularly
+ * large, but this will usually involve drawing content outside of the viewport, which Dolphin
+ * does not currently handle.
+ *
+ * The hardware backends can currently only use one viewport and scissor rectangle, so we need to
+ * pick the "best" rectangle based on how much of the viewport would be rendered to the screen. If
+ * we choose the wrong one, then content might not actually show up when the game is expecting it
+ * to; that is seen for the final few frames of a scrolling animation, but it isn't that
+ * important. Note that the assumption that a "best" rectangle exists is based on games only
+ * wanting to draw one rectangle, and accidentally configuring the scissor offset and size of the
+ * scissor rectangle such that multiple show up; there are no known games where this is not the
+ * case. */
+struct bp_scissor_rect
 {
-struct ScissorRange
-{
-  constexpr ScissorRange() = default;
-  constexpr ScissorRange(int offset_, int start_, int end_)
-      : offset(offset_), start(start_), end(end_)
-  {
-  }
-  int offset = 0;
-  int start = 0;
-  int end = 0;
+   struct gfx_rect rect; /* in the EFB */
+   int             x_off;
+   int             y_off;
 };
 
-struct ScissorRect
-{
-  constexpr ScissorRect() : rect{0, 0, 0, 0}, x_off(0), y_off(0) {}
-  constexpr ScissorRect(ScissorRange x_range, ScissorRange y_range)
-      : rect{x_range.start, y_range.start, x_range.end, y_range.end}, x_off(x_range.offset),
-        y_off(y_range.offset)
-  {
-  }
+/* A range for each multiple of 1024 from -4096 to 4096, across and down */
+#define BP_MAX_SCISSORS (9 * 9)
 
-  struct gfx_rect rect;
-  int x_off;
-  int y_off;
+/* The rectangles the registers draw to, the best one last, so that drawn in order it is over the
+ * rest; how many */
+u32 bp_scissor_rects(struct bp_scissor_rect rects[BP_MAX_SCISSORS]);
 
-  int GetArea() const;
-};
+/* The backend draws where the registers say now */
+void bp_set_scissor_and_viewport(void);
 
-// Although the GameCube/Wii have only one scissor configuration and only one viewport
-// configuration, some values can result in multiple parts of the screen being updated.
-// This can happen if the scissor offset combined with the bottom or right coordinate ends up
-// exceeding 1024; then, both sides of the screen will be drawn to, while the middle is not.
-// Major Minor's Majestic March causes this to happen during loading screens and other scrolling
-// effects, though it draws on top of one of them.
-// This can also happen if the scissor rectangle is particularly large, but this will usually
-// involve drawing content outside of the viewport, which Dolphin does not currently handle.
-//
-// The hardware backends can currently only use one viewport and scissor rectangle, so we need to
-// pick the "best" rectangle based on how much of the viewport would be rendered to the screen.
-// If we choose the wrong one, then content might not actually show up when the game is expecting it
-// to.  This does happen on Major Minor's Majestic March for the final few frames of the horizontal
-// scrolling animation, but it isn't that important.  Note that the assumption that a "best"
-// rectangle exists is based on games only wanting to draw one rectangle, and accidentally
-// configuring the scissor offset and size of the scissor rectangle such that multiple show up;
-// there are no known games where this is not the case.
-struct ScissorResult
-{
-  ScissorResult(ScissorPos scissor_top_left, ScissorPos scissor_bottom_right,
-                ScissorOffset scissor_offset, const XFViewport& viewport);
-  ~ScissorResult() = default;
-  ScissorResult(const ScissorResult& other)
-      : scissor_tl{.hex = other.scissor_tl.hex}, scissor_br{.hex = other.scissor_br.hex},
-        scissor_off{.hex = other.scissor_off.hex}, viewport_left{other.viewport_left},
-        viewport_right{other.viewport_right}, viewport_top{other.viewport_top},
-        viewport_bottom{other.viewport_bottom}
-  {
-    CopyRectangles(other);
-  }
-  ScissorResult& operator=(const ScissorResult& other)
-  {
-    if (this == &other)
-      return *this;
-    scissor_tl.hex = other.scissor_tl.hex;
-    scissor_br.hex = other.scissor_br.hex;
-    scissor_off.hex = other.scissor_off.hex;
-    viewport_left = other.viewport_left;
-    viewport_right = other.viewport_right;
-    viewport_top = other.viewport_top;
-    viewport_bottom = other.viewport_bottom;
-    CopyRectangles(other);
-    return *this;
-  }
-  ScissorResult(ScissorResult&& other)
-      : scissor_tl{.hex = other.scissor_tl.hex}, scissor_br{.hex = other.scissor_br.hex},
-        scissor_off{.hex = other.scissor_off.hex}, viewport_left{other.viewport_left},
-        viewport_right{other.viewport_right}, viewport_top{other.viewport_top},
-        viewport_bottom{other.viewport_bottom}
-  {
-    CopyRectangles(other);
-  }
-  ScissorResult& operator=(ScissorResult&& other)
-  {
-    if (this == &other)
-      return *this;
-    scissor_tl.hex = other.scissor_tl.hex;
-    scissor_br.hex = other.scissor_br.hex;
-    scissor_off.hex = other.scissor_off.hex;
-    viewport_left = other.viewport_left;
-    viewport_right = other.viewport_right;
-    viewport_top = other.viewport_top;
-    viewport_bottom = other.viewport_bottom;
-    CopyRectangles(other);
-    return *this;
-  }
+/* A copy's clear after it; whether it cleared anything */
+bool bp_clear_screen(const struct gfx_rect *rect, bool color_enable, bool alpha_enable,
+      bool z_enable, PixelFormat pixel_format, u32 clear_color_ar, u32 clear_color_gb,
+      u32 clear_z_value);
 
-  // Input values, for use in statistics
-  ScissorPos scissor_tl;
-  ScissorPos scissor_br;
-  ScissorOffset scissor_off;
-  float viewport_left;
-  float viewport_right;
-  float viewport_top;
-  float viewport_bottom;
+/* The EFB's format was written: its pixels are made what their bits mean in it */
+void bp_on_pixel_format_change(void);
 
-  /* every x range by every y range (ComputeScissorRanges: 9 each at most), in place: computed
-   * where the scissor or viewport changes */
-  ScissorRect rectangles[9 * 9];
-  u32 num_rectangles = 0;
+RETRO_END_DECLS
 
-  ScissorRect Best() const;
-
-  bool ScissorMatches(const ScissorResult& other) const
-  {
-    return scissor_tl.hex == other.scissor_tl.hex && scissor_br.hex == other.scissor_br.hex &&
-           scissor_off.hex == other.scissor_off.hex;
-  }
-  bool ViewportMatches(const ScissorResult& other) const
-  {
-    return viewport_left == other.viewport_left && viewport_right == other.viewport_right &&
-           viewport_top == other.viewport_top && viewport_bottom == other.viewport_bottom;
-  }
-  bool Matches(const ScissorResult& other, bool compare_scissor, bool compare_viewport) const
-  {
-    if (compare_scissor && !ScissorMatches(other))
-      return false;
-    if (compare_viewport && !ViewportMatches(other))
-      return false;
-    return true;
-  }
-
-private:
-  void CopyRectangles(const ScissorResult& other)
-  {
-    u32 i;
-    num_rectangles = other.num_rectangles;
-    for (i = 0; i < num_rectangles; i++)
-      rectangles[i] = other.rectangles[i];
-  }
-  int GetViewportArea(const ScissorRect& rect) const;
-  bool IsWorse(const ScissorRect& lhs, const ScissorRect& rhs) const;
-};
-
-ScissorResult ComputeScissorRects(ScissorPos scissor_top_left, ScissorPos scissor_bottom_right,
-                                  ScissorOffset scissor_offset, const XFViewport& viewport);
-
-void FlushPipeline();
-void SetGenerationMode();
-void SetScissorAndViewport(ScissorPos scissor_top_left,
-                           ScissorPos scissor_bottom_right, ScissorOffset scissor_offset,
-                           XFViewport viewport);
-void SetDepthMode();
-void SetBlendMode();
-
-// Returns true if the EFB was triggered to clear
-bool ClearScreen(const struct gfx_rect& rc,
-                 bool color_enable, bool alpha_enable, bool z_enable, PixelFormat pixel_format,
-                 u32 clear_color_ar, u32 clear_color_gb, u32 clear_z_value);
-
-void OnPixelFormatChange(PixelFormat pixel_format,
-                         DepthFormat z_format);
-}  // namespace BPFunctions
+#endif

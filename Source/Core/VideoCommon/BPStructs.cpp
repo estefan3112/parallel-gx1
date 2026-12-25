@@ -32,6 +32,7 @@
 #include "VideoCommon/TextureCacheBase.h"
 #include "VideoCommon/TextureDecoder.h"
 #include "VideoCommon/Upscaler.h"
+#include "VideoCommon/VertexManagerBase.h"
 #include "VideoCommon/VideoBackendBase.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
@@ -39,7 +40,6 @@
 #include "VideoCommon/XFMemory.h"
 #include "VideoCommon/XFStateManager.h"
 
-using namespace BPFunctions;
 
 static constexpr float s_gammaLUT[4] = {1.0f, 1.7f, 2.2f, 2.2f};  // by GammaCorrection
 
@@ -87,14 +87,15 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     }
   }
 
-  FlushPipeline();
+  g_vertex_manager->Flush();
 
   ((u32*)&bpmem)[bp.address] = bp.newvalue;
 
   switch (bp.address)
   {
   case BPMEM_GENMODE:  // Set the Generation Mode
-    PRIM_LOG(
+    DEBUG_LOG(
+        VIDEO,
         "genmode: texgen=%u, col=%u, multisampling=%s, tev=%u, cull_mode=%u, ind=%u, zfeeze=%s",
         bpmem.genMode.numtexgens, bpmem.genMode.numcolchans,
         bpmem.genMode.multisampling ? "true" : "false", bpmem.genMode.numtevstages + 1,
@@ -104,9 +105,9 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     if (bp.changes)
       psm_set_gen_mode_changed(&pixel_shader_manager);
 
-    // Only call SetGenerationMode when cull mode changes.
+    // Only when cull mode changes.
     if (bp.changes & 0xC000)
-      SetGenerationMode();
+      g_vertex_manager->SetRasterizationStateChanged();
     return;
   case BPMEM_IND_MTXA:  // Index Matrix Changed
   case BPMEM_IND_MTXB:
@@ -141,39 +142,42 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     gsm_set_line_pt_width_changed(&geometry_shader_manager);
     return;
   case BPMEM_ZMODE:  // Depth Control
-    PRIM_LOG("zmode: test=%s, func=%u, upd=%s", bpmem.zmode.test_enable ? "true" : "false",
-             static_cast<unsigned>(bpmem.zmode.func), bpmem.zmode.update_enable ? "true" : "false");
-    SetDepthMode();
+    DEBUG_LOG(VIDEO, "zmode: test=%s, func=%u, upd=%s", bpmem.zmode.test_enable ? "true" : "false",
+              static_cast<unsigned>(bpmem.zmode.func),
+              bpmem.zmode.update_enable ? "true" : "false");
+    g_vertex_manager->SetDepthStateChanged();
     psm_set_zmode_control(&pixel_shader_manager);
     return;
   case BPMEM_BLENDMODE:  // Blending Control
     if (bp.changes & 0xFFFF)
     {
-      PRIM_LOG("blendmode: en=%s, open=%s, colupd=%s, alphaupd=%s, dst=%u, src=%u, sub=%s, mode=%u",
-               bpmem.blendmode.blend_enable ? "true" : "false",
-               bpmem.blendmode.logic_op_enable ? "true" : "false",
-               bpmem.blendmode.color_update ? "true" : "false",
-               bpmem.blendmode.alpha_update ? "true" : "false",
-               static_cast<unsigned>(bpmem.blendmode.dst_factor),
-               static_cast<unsigned>(bpmem.blendmode.src_factor),
-               bpmem.blendmode.subtract ? "true" : "false",
-               static_cast<unsigned>(bpmem.blendmode.logic_mode));
+      DEBUG_LOG(
+          VIDEO,
+          "blendmode: en=%s, open=%s, colupd=%s, alphaupd=%s, dst=%u, src=%u, sub=%s, mode=%u",
+          bpmem.blendmode.blend_enable ? "true" : "false",
+          bpmem.blendmode.logic_op_enable ? "true" : "false",
+          bpmem.blendmode.color_update ? "true" : "false",
+          bpmem.blendmode.alpha_update ? "true" : "false",
+          static_cast<unsigned>(bpmem.blendmode.dst_factor),
+          static_cast<unsigned>(bpmem.blendmode.src_factor),
+          bpmem.blendmode.subtract ? "true" : "false",
+          static_cast<unsigned>(bpmem.blendmode.logic_mode));
 
-      SetBlendMode();
+      g_vertex_manager->SetBlendingStateChanged();
 
       psm_set_blend_mode_changed(&pixel_shader_manager);
     }
     return;
   case BPMEM_CONSTANTALPHA:  // Set Destination Alpha
-    PRIM_LOG("constalpha: alp=%u, en=%s", bpmem.dstalpha.alpha,
-             bpmem.dstalpha.enable ? "true" : "false");
+    DEBUG_LOG(VIDEO, "constalpha: alp=%u, en=%s", bpmem.dstalpha.alpha,
+              bpmem.dstalpha.enable ? "true" : "false");
     if (bp.changes)
     {
       psm_set_alpha(&pixel_shader_manager);
       pixel_shader_manager.dest_alpha_dirty = true;
     }
     if (bp.changes & 0x100)
-      SetBlendMode();
+      g_vertex_manager->SetBlendingStateChanged();
     return;
 
   // This is called when the game is done drawing the new frame (eg: like in DX: Begin(); Draw();
@@ -410,12 +414,11 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
       const auto color_ar = bpmem.clearcolorAR;
       const auto color_gb = bpmem.clearcolorGB;
       const auto z_value = bpmem.clearZValue;
-      ClearScreen(srcRect, color_enable, alpha_enable, z_enable, pixel_format, color_ar, color_gb,
-                  z_value);
+      bp_clear_screen(&srcRect, color_enable, alpha_enable, z_enable, pixel_format, color_ar,
+                      color_gb, z_value);
 
       // Scissor rect must be restored.
-      BPFunctions::SetScissorAndViewport(bpmem.scissorTL, bpmem.scissorBR, bpmem.scissorOffset,
-                                         xfmem.viewport);
+      bp_set_scissor_and_viewport();
     }
 
     return;
@@ -467,20 +470,21 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
       psm_set_fog_color_changed(&pixel_shader_manager);
     return;
   case BPMEM_ALPHACOMPARE:  // Compare Alpha Values
-    PRIM_LOG("alphacmp: ref0=%u, ref1=%u, comp0=%u, comp1=%u, logic=%u", bpmem.alpha_test.ref0,
-             bpmem.alpha_test.ref1, static_cast<unsigned>(bpmem.alpha_test.comp0),
-             static_cast<unsigned>(bpmem.alpha_test.comp1),
-             static_cast<unsigned>(bpmem.alpha_test.logic));
+    DEBUG_LOG(VIDEO, "alphacmp: ref0=%u, ref1=%u, comp0=%u, comp1=%u, logic=%u",
+              bpmem.alpha_test.ref0, bpmem.alpha_test.ref1,
+              static_cast<unsigned>(bpmem.alpha_test.comp0),
+              static_cast<unsigned>(bpmem.alpha_test.comp1),
+              static_cast<unsigned>(bpmem.alpha_test.logic));
     if (bp.changes & 0xFFFF)
       psm_set_alpha(&pixel_shader_manager);
     if (bp.changes)
     {
       psm_set_alpha_test_changed(&pixel_shader_manager);
-      SetBlendMode();
+      g_vertex_manager->SetBlendingStateChanged();
     }
     return;
   case BPMEM_BIAS:  // BIAS
-    PRIM_LOG("ztex bias=%#x", bpmem.ztex1.bias);
+    DEBUG_LOG(VIDEO, "ztex bias=%#x", bpmem.ztex1.bias);
     if (bp.changes)
       psm_set_ztexture_bias(&pixel_shader_manager);
     return;
@@ -490,8 +494,8 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
       psm_set_ztexture_type_changed(&pixel_shader_manager);
     if (bp.changes & 12)
       psm_set_ztexture_op_changed(&pixel_shader_manager);
-    PRIM_LOG("ztex op=%u, type=%u", static_cast<unsigned>(bpmem.ztex2.op),
-             static_cast<unsigned>(bpmem.ztex2.type));
+    DEBUG_LOG(VIDEO, "ztex op=%u, type=%u", static_cast<unsigned>(bpmem.ztex2.op),
+              static_cast<unsigned>(bpmem.ztex2.type));
   }
     return;
   // ----------------------------------
@@ -554,9 +558,10 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     return;
 
   case BPMEM_ZCOMPARE:  // Set the Z-Compare and EFB pixel format
-    OnPixelFormatChange(bpmem.zcontrol.pixel_format, bpmem.zcontrol.zformat);
+    bp_on_pixel_format_change();
     if (bp.changes & 7)
-      SetBlendMode();  // dual source could be activated by changing to PIXELFMT_RGBA6_Z24
+      g_vertex_manager->SetBlendingStateChanged();  // dual source could be activated by changing to
+                                                    // PIXELFMT_RGBA6_Z24
     psm_set_zmode_control(&pixel_shader_manager);
     return;
 
@@ -858,10 +863,9 @@ void BPReload()
   // restore anything that goes straight to the renderer.
   // let's not risk actually replaying any writes.
   // note that PixelShaderManager is already covered since it has its own DoState.
-  SetGenerationMode();
-  BPFunctions::SetScissorAndViewport(bpmem.scissorTL, bpmem.scissorBR, bpmem.scissorOffset,
-                                     xfmem.viewport);
-  SetDepthMode();
-  SetBlendMode();
-  OnPixelFormatChange(bpmem.zcontrol.pixel_format, bpmem.zcontrol.zformat);
+  g_vertex_manager->SetRasterizationStateChanged();
+  bp_set_scissor_and_viewport();
+  g_vertex_manager->SetDepthStateChanged();
+  g_vertex_manager->SetBlendingStateChanged();
+  bp_on_pixel_format_change();
 }

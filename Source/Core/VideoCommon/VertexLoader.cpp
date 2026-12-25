@@ -24,15 +24,15 @@ static void PosMtx_ReadDirect_UByte(VertexLoader* loader)
   if (loader->m_remaining < 3)
     VertexLoaderManager::position_matrix_index_cache[loader->m_remaining] = posmtx;
   DataWrite<u32>(posmtx);
-  PRIM_LOG("posmtx: %u, ", posmtx);
+  DEBUG_LOG(VIDEO, "posmtx: %u, ", posmtx);
 }
 
 static void TexMtx_ReadDirect_UByte(VertexLoader* loader)
 {
   loader->m_curtexmtx[loader->m_texmtxread] = DataRead<u8>() & 0x3f;
 
-  PRIM_LOG("texmtx%d: %u, ", loader->m_texmtxread,
-           (unsigned)loader->m_curtexmtx[loader->m_texmtxread]);
+  DEBUG_LOG(VIDEO, "texmtx%d: %u, ", loader->m_texmtxread,
+            (unsigned)loader->m_curtexmtx[loader->m_texmtxread]);
   loader->m_texmtxread++;
 }
 
@@ -278,7 +278,7 @@ int VertexLoader::RunVertices(const u8* src, u8* dst, int count)
     m_texmtxwrite = m_texmtxread = 0;
     for (const TPipelineFunction* func = m_PipelineStages; func != stages_end; func++)
       (*func)(this);
-    PRIM_LOG("\n");
+    DEBUG_LOG(VIDEO, "\n");
   }
 
   return count - m_skippedVertices;

@@ -22,7 +22,9 @@
 #include "VideoCommon/GraphicsModSystem/Constants.h"
 #include "VideoCommon/GraphicsModSystem/Runtime/GraphicsModActionFactory.h"
 #include "VideoCommon/TextureInfo.h"
+#include "VideoCommon/VideoC.h"
 #include "VideoCommon/VideoConfig.h"
+#include "VideoCommon/XFMemory.h"
 
 GraphicsModManager* g_graphics_mod_manager;
 
@@ -480,4 +482,48 @@ void GraphicsModManager::Reset()
   m_num_links = m_links_capacity = 0;
   m_num_targets = 0;
   m_index_capacity = 0;
+}
+
+/* For C (VideoCommon/VideoC.h): the action lists of a projection, lent: the projection's, then
+ * each texture's */
+static u32 ProjectionLists(GraphicsModActionList lists[1 + 8], const char* const* textures,
+                           u32 num_textures)
+{
+  u32 count = 0;
+  u32 i;
+  lists[count++] = g_graphics_mod_manager->GetProjectionActions(xfmem.projection.type);
+  for (i = 0; i < num_textures && i < 8; i++)
+  {
+    lists[count++] =
+        g_graphics_mod_manager->GetProjectionTextureActions(xfmem.projection.type, textures[i]);
+  }
+  return count;
+}
+
+bool graphics_mods_have_projection(const char* const* textures, u32 num_textures)
+{
+  GraphicsModActionList lists[1 + 8];
+  const u32 count = ProjectionLists(lists, textures, num_textures);
+  u32 i;
+  for (i = 0; i < count; i++)
+  {
+    if (lists[i].count)
+      return true;
+  }
+  return false;
+}
+
+void graphics_mods_on_projection(const char* const* textures, u32 num_textures,
+                                 common_mat44_t* matrix)
+{
+  GraphicsModActionList lists[1 + 8];
+  const u32 count = ProjectionLists(lists, textures, num_textures);
+  GraphicsModActionData::Projection projection;
+  u32 i, a;
+  projection.matrix = matrix;
+  for (i = 0; i < count; i++)
+  {
+    for (a = 0; a < lists[i].count; a++)
+      lists[i].actions[a]->OnProjection(&projection);
+  }
 }

@@ -24,13 +24,6 @@ static bool ShouldSkipAccess(u16 x, u16 y)
   return !g_ActiveConfig.bEFBAccessEnable || x >= EFB_WIDTH || y >= EFB_HEIGHT;
 }
 
-void EFBReinterpretPixelData(EFBReinterpretType convtype)
-{
-  if (g_video_backend_kind == VIDEO_BACKEND_NULL || g_video_backend_kind == VIDEO_BACKEND_SOFTWARE)
-    return;
-  fbm_reinterpret_pixels(convtype);
-}
-
 struct EFBPeek
 {
   u32 x;

@@ -147,8 +147,7 @@ void CheckForConfigChanges()
   // Viewport and scissor rect have to be reset since they will be scaled differently.
   if (changed_bits & CONFIG_CHANGE_BIT_TARGET_SIZE)
   {
-    BPFunctions::SetScissorAndViewport(bpmem.scissorTL, bpmem.scissorBR, bpmem.scissorOffset,
-                                       xfmem.viewport);
+    bp_set_scissor_and_viewport();
   }
 
   // Notify all listeners

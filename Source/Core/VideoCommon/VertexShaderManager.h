@@ -13,11 +13,11 @@
 #include "VideoCommon/ConstantManager.h"
 #include "VideoCommon/GfxBackend.h"
 #include "VideoCommon/VRCamera.h"
+#include "VideoCommon/XFStateManager.h"
 
 RETRO_BEGIN_DECLS
 
 struct pointer_wrap;
-typedef struct xf_state xf_state_t;
 
 /* The vertex shader's constants, made from XF and CP as they change; dirty while the backend has
  * yet to upload them. A plain struct and functions on it, as everything here is to be. */

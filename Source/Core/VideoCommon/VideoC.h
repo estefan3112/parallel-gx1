@@ -13,6 +13,7 @@
 
 RETRO_BEGIN_DECLS
 
+struct common_mat44;
 struct gfx_data_reader;
 struct gfx_framebuffer;
 struct gfx_pipeline;
@@ -82,6 +83,12 @@ void texture_cache_serialize_texture(struct gfx_texture *texture,
       const struct gfx_texture_config *config, struct pointer_wrap *p);
 struct gfx_texture *texture_cache_deserialize_texture(struct pointer_wrap *p,
       struct gfx_framebuffer **framebuffer);
+
+/* The graphics mods' changes to XF's projection, for what draws with textures (their names):
+ * whether there are any, and made to matrix */
+bool graphics_mods_have_projection(const char *const *textures, u32 num_textures);
+void graphics_mods_on_projection(const char *const *textures, u32 num_textures,
+      struct common_mat44 *matrix);
 
 /* How many times the native EFB's size fits the picture's */
 u32 presenter_auto_integral_scale(void);
