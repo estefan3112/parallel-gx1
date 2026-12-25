@@ -401,6 +401,23 @@ static void test_large(void)
 }
 
 /* s_vs's triangle is clockwise with y down, the front as Vulkan has it */
+/* The alpha blends with a destination factor of its own */
+static void test_alpha_factor(void)
+{
+   static const uint8_t want[4] = {255, 0, 255, 0};
+   static const float blue[4]   = {0.0f, 0.0f, 1.0f, 1.0f};
+   const struct gfx_rect one    = gfx_rect_make(7, 9, 8, 10);
+   struct gfx_pipeline_config c = s_red->config;
+   struct gfx_pipeline *p;
+   /* the colours added; of the alphas nothing is left */
+   c.blending = BLEND_OFF | 1u | (1u << 8) | (1u << 11);
+   p          = g_gfx_ops->create_pipeline(s_self, &c, NULL, 0);
+   g_gfx_ops->set_and_clear_framebuffer(s_self, s_target, blue, 0.0f);
+   draw_all(p, s_target, &one);
+   check_texture(s_target_color, &one, 0, 0, want, 4, "an alpha blended");
+   g_gfx_ops->pipeline_delete(p);
+}
+
 static void test_culling(void)
 {
    static const uint8_t texels[2][4] = {{255, 0, 0, 255}, {0, 0, 0, 0}};
@@ -742,6 +759,7 @@ int main(int argc, char **argv)
       test_textures();
       test_large();
       test_culling();
+      test_alpha_factor();
       test_bounding_box();
       test_queries();
       test_texel_buffers();

@@ -658,10 +658,22 @@ void dkCmdBufBindColorWriteState(DkCmdBuf c, DkColorWriteState const *s)
    record_struct(c, MOCK_WRITE, s, sizeof(*s), 0);
 }
 
+static DkBlendState blend_given;
 void dkCmdBufBindBlendStates(DkCmdBuf c, uint32_t first, DkBlendState const states[], uint32_t n)
 {
    MOCK_CHECK(!first && n == 1, ("blend states"));
-   record_struct(c, MOCK_BLEND, states, sizeof(*states), 0);
+   /* deko3d 0.5.0's fault: the alpha gets the colour's destination factor */
+   blend_given = states[0];
+   blend_given.dstAlphaBlendFactor = states[0].dstColorBlendFactor;
+   record_struct(c, MOCK_BLEND, &blend_given, sizeof(blend_given), 0);
+}
+
+/* Only what puts that right: the 3D engine's IndependentBlend[0].FuncAlphaDst */
+void dkCmdBufReplayCmds(DkCmdBuf c, const uint32_t *words, uint32_t n)
+{
+   MOCK_CHECK(n == 2 && words[0] == 0x20010786u, ("commands replayed"));
+   blend_given.dstAlphaBlendFactor = (DkBlendFactor)((words[1] & 0x1fu) | ((words[1] & 0xc000u) ? 0x20u : 0u));
+   record_struct(c, MOCK_BLEND, &blend_given, sizeof(blend_given), 0);
 }
 
 void dkCmdBufBindDepthStencilState(DkCmdBuf c, DkDepthStencilState const *s)
