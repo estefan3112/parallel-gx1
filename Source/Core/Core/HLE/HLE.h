@@ -8,7 +8,7 @@
 
 #include <retro_common_api.h>
 
-#include "Core/PowerPC/PowerPCC.h"
+#include "Core/PowerPC/PowerPC.h"
 #include "Core/SystemC.h"
 
 RETRO_BEGIN_DECLS

@@ -19,7 +19,7 @@
 #include "Core/IOS/ES/EsDevice.h"
 #include "Core/IOS/FS/FsDevice.h"
 #include "Core/IOS/VersionInfo.h"
-#include "Core/PowerPC/PowerPCC.h"
+#include "Core/PowerPC/PowerPC.h"
 #include "Core/WiiRoot.h"
 
 #define SYSTEM_MENU_IOS IOS_TITLE(80)
@@ -662,7 +662,7 @@ static void hang_ppc_until_released(ios_kernel_t *ios)
 
    mem_write_u32(ios->memory, 0x48000000, 0); /* b 0x0 */
    ppc_reset(ppc);
-   ppc_set_pc(ppc, 0);
+   ppc->ppc_state.pc = 0;
 }
 
 bool ios_kernel_bootstrap_ppc(ios_kernel_t *ios, const char *path)
@@ -701,7 +701,7 @@ static void finish_ppc_bootstrap(core_system_t *system, uint64_t is_ancast, int6
    /* An ancast image starts where the Espresso has decrypted it to, which its loader did. Others
     * start with address translation off, by the PPC's bootstub; the rest of the CPU's state does
     * not matter much as the code there sets all of it. */
-   ppc_set_pc(core_system_ppc(system), is_ancast == 1 ? EXECUTABLE_ANCAST_ENTRY : 0x3400);
+   core_system_ppc(system)->ppc_state.pc = is_ancast == 1 ? EXECUTABLE_ANCAST_ENTRY : 0x3400;
    core_on_title_directly_booted(system);
    common_log(COMMON_LOG_LINFO, COMMON_LOG_IOS, __FILE__, __LINE__, "Bootstrapping done.");
 }

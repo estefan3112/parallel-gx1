@@ -14,7 +14,7 @@
 
 void interp_bx(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
 
   if (inst.LK)
     LR(ppc_state) = ppc_state.pc + 4;
@@ -30,7 +30,7 @@ void interp_bx(interpreter_t* interpreter, UGeckoInstruction inst)
 // bcx - ugly, straight from PPC manual equations :)
 void interp_bcx(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
 
   if ((inst.BO & BO_DONT_DECREMENT_FLAG) == 0)
     CTR(ppc_state)--;
@@ -40,7 +40,7 @@ void interp_bcx(interpreter_t* interpreter, UGeckoInstruction inst)
   const bool only_condition_check = ((inst.BO >> 2) & 1) != 0;
   const u32 ctr_check = ((CTR(ppc_state) != 0) ^ (inst.BO >> 1)) & 1;
   const bool counter = only_condition_check || ctr_check != 0;
-  const bool condition = only_counter_check || (ppc_state.cr.GetBit(inst.BI) == u32(true_false));
+  const bool condition = only_counter_check || (ppc_cr_bit(&ppc_state, inst.BI) == u32(true_false));
 
   if (counter && condition)
   {
@@ -58,13 +58,13 @@ void interp_bcx(interpreter_t* interpreter, UGeckoInstruction inst)
 
 void interp_bcctrx(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
 
   DEBUG_ASSERT_MSG(POWERPC, (inst.BO_2 & BO_DONT_DECREMENT_FLAG) != 0,
                    "bcctrx with decrement and test CTR option is invalid!");
 
   const u32 condition =
-      ((inst.BO_2 >> 4) | (ppc_state.cr.GetBit(inst.BI_2) == ((inst.BO_2 >> 3) & 1))) & 1;
+      ((inst.BO_2 >> 4) | (ppc_cr_bit(&ppc_state, inst.BI_2) == ((inst.BO_2 >> 3) & 1))) & 1;
 
   if (condition != 0)
   {
@@ -79,14 +79,14 @@ void interp_bcctrx(interpreter_t* interpreter, UGeckoInstruction inst)
 
 void interp_bclrx(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
 
   if ((inst.BO_2 & BO_DONT_DECREMENT_FLAG) == 0)
     CTR(ppc_state)--;
 
   const u32 counter = ((inst.BO_2 >> 2) | ((CTR(ppc_state) != 0) ^ (inst.BO_2 >> 1))) & 1;
   const u32 condition =
-      ((inst.BO_2 >> 4) | (ppc_state.cr.GetBit(inst.BI_2) == ((inst.BO_2 >> 3) & 1))) & 1;
+      ((inst.BO_2 >> 4) | (ppc_cr_bit(&ppc_state, inst.BI_2) == ((inst.BO_2 >> 3) & 1))) & 1;
 
   if ((counter & condition) != 0)
   {
@@ -110,7 +110,7 @@ void interp_hle_function(interpreter_t* interpreter, UGeckoInstruction inst)
 
 void interp_rfi(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
 
   if (ppc_state.msr.PR)
   {
@@ -142,7 +142,7 @@ void interp_rfi(interpreter_t* interpreter, UGeckoInstruction inst)
 // We do it anyway, though :P
 void interp_sc(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
 
   ppc_state.Exceptions |= EXCEPTION_SYSCALL;
   ppc_check_exceptions(interpreter->system->GetPowerPC());

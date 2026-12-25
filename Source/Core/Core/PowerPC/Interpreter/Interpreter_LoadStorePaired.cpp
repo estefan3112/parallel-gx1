@@ -158,15 +158,15 @@ void QuantizeAndStore(mmu_t& mmu, double ps0, double ps1, u32 addr, u32 instW, u
   }
 }
 
-static void Helper_Quantize(mmu_t& mmu, const PowerPC::PowerPCState* ppcs, u32 addr, u32 instI,
-                            u32 instRS, u32 instW)
+static void Helper_Quantize(mmu_t& mmu, const ppc_state_t* ppcs, u32 addr, u32 instI, u32 instRS,
+                            u32 instW)
 {
-  const UGQR gqr(ppcs->spr[SPR_GQR0 + instI]);
-  const EQuantizeType st_type = gqr.st_type;
+  const UGQR gqr{ppcs->spr[SPR_GQR0 + instI]};
+  const EQuantizeType st_type = static_cast<EQuantizeType>(gqr.st_type);
   const u32 st_scale = gqr.st_scale;
 
-  const double ps0 = ppcs->ps[instRS].PS0AsDouble();
-  const double ps1 = ppcs->ps[instRS].PS1AsDouble();
+  const double ps0 = ppc_bits_double(ppcs->ps[instRS].ps0);
+  const double ps1 = ppc_bits_double(ppcs->ps[instRS].ps1);
 
   switch (st_type)
   {
@@ -238,11 +238,11 @@ static void LoadAndDequantize(mmu_t& mmu, u32 addr, u32 instW, u32 ld_scale, dou
   *out1 = static_cast<double>(ps1);
 }
 
-static void Helper_Dequantize(mmu_t& mmu, PowerPC::PowerPCState* ppcs, u32 addr, u32 instI,
-                              u32 instRD, u32 instW)
+static void Helper_Dequantize(mmu_t& mmu, ppc_state_t* ppcs, u32 addr, u32 instI, u32 instRD,
+                              u32 instW)
 {
-  const UGQR gqr(ppcs->spr[SPR_GQR0 + instI]);
-  const EQuantizeType ld_type = gqr.ld_type;
+  const UGQR gqr{ppcs->spr[SPR_GQR0 + instI]};
+  const EQuantizeType ld_type = static_cast<EQuantizeType>(gqr.ld_type);
   const u32 ld_scale = gqr.ld_scale;
 
   double ps0 = 0.0;
@@ -296,12 +296,12 @@ static void Helper_Dequantize(mmu_t& mmu, PowerPC::PowerPCState* ppcs, u32 addr,
     return;
   }
 
-  ppcs->ps[instRD].SetBoth(ps0, ps1);
+  ppc_set_ps(&ppcs->ps[instRD], ps0, ps1);
 }
 
 void interp_psq_l(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   if (HID2(ppc_state).LSQE == 0)
   {
     GenerateProgramException(ppc_state, ProgramExceptionCause::IllegalInstruction);
@@ -314,7 +314,7 @@ void interp_psq_l(interpreter_t* interpreter, UGeckoInstruction inst)
 
 void interp_psq_lu(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   if (HID2(ppc_state).LSQE == 0)
   {
     GenerateProgramException(ppc_state, ProgramExceptionCause::IllegalInstruction);
@@ -334,7 +334,7 @@ void interp_psq_lu(interpreter_t* interpreter, UGeckoInstruction inst)
 
 void interp_psq_st(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   if (HID2(ppc_state).LSQE == 0)
   {
     GenerateProgramException(ppc_state, ProgramExceptionCause::IllegalInstruction);
@@ -347,7 +347,7 @@ void interp_psq_st(interpreter_t* interpreter, UGeckoInstruction inst)
 
 void interp_psq_stu(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   if (HID2(ppc_state).LSQE == 0)
   {
     GenerateProgramException(ppc_state, ProgramExceptionCause::IllegalInstruction);
@@ -367,7 +367,7 @@ void interp_psq_stu(interpreter_t* interpreter, UGeckoInstruction inst)
 
 void interp_psq_lx(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   const u32 EA =
       inst.RA ? (ppc_state.gpr[inst.RA] + ppc_state.gpr[inst.RB]) : ppc_state.gpr[inst.RB];
   Helper_Dequantize((*interpreter->mmu), &ppc_state, EA, inst.Ix, inst.RD, inst.Wx);
@@ -375,7 +375,7 @@ void interp_psq_lx(interpreter_t* interpreter, UGeckoInstruction inst)
 
 void interp_psq_stx(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   const u32 EA =
       inst.RA ? (ppc_state.gpr[inst.RA] + ppc_state.gpr[inst.RB]) : ppc_state.gpr[inst.RB];
   Helper_Quantize((*interpreter->mmu), &ppc_state, EA, inst.Ix, inst.RS, inst.Wx);
@@ -383,7 +383,7 @@ void interp_psq_stx(interpreter_t* interpreter, UGeckoInstruction inst)
 
 void interp_psq_lux(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   const u32 EA = ppc_state.gpr[inst.RA] + ppc_state.gpr[inst.RB];
   Helper_Dequantize((*interpreter->mmu), &ppc_state, EA, inst.Ix, inst.RD, inst.Wx);
 
@@ -397,7 +397,7 @@ void interp_psq_lux(interpreter_t* interpreter, UGeckoInstruction inst)
 
 void interp_psq_stux(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   const u32 EA = ppc_state.gpr[inst.RA] + ppc_state.gpr[inst.RB];
   Helper_Quantize((*interpreter->mmu), &ppc_state, EA, inst.Ix, inst.RS, inst.Wx);
 

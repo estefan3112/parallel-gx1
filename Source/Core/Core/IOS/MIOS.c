@@ -19,7 +19,7 @@
 #include "Core/HW/SystemTimers.h"
 #include "Core/HW/Wiimote.h"
 #include "Core/PowerPC/PPCSymbolDB.h"
-#include "Core/PowerPC/PowerPCC.h"
+#include "Core/PowerPC/PowerPC.h"
 
 #define ADDRESS_INIT_SEMAPHORE 0x30f8
 
@@ -48,7 +48,7 @@ static void reinit_hardware(core_system_t *system)
 /* Symbols for the IPL, if there are any */
 static void load_symbols(core_system_t *system)
 {
-   symbol_db_t *const symbols       = ppc_symbols(core_system_ppc(system));
+   symbol_db_t *const symbols       = &core_system_ppc(system)->symbol_db;
    const char *const maps_directory = common_file_user_path(D_MAPS_IDX);
    const size_t size                = strlen(maps_directory) + sizeof("mios-ipl.map");
    char *const path                 = (char*)malloc(size);
@@ -82,8 +82,9 @@ void ios_load_mios(core_system_t *system)
    core_mode = ppc_mode(ppc);
    ppc_set_mode(ppc, PPC_CORE_MODE_INTERPRETER);
 
-   ppc_set_pc(ppc, 0x3400);
-   ppc_set_msr(ppc, 0);
+   ppc->ppc_state.pc      = 0x3400;
+   ppc->ppc_state.msr.Hex = 0;
+   ppc_msr_updated(ppc);
 
    common_log(COMMON_LOG_LNOTICE, COMMON_LOG_IOS, __FILE__, __LINE__,
          "Loaded MIOS and bootstrapped PPC.");

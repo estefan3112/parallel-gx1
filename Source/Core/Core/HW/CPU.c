@@ -4,7 +4,7 @@
 #include "Core/HW/CPU.h"
 
 #include "Core/CPUThreadConfigCallback.h"
-#include "Core/PowerPC/PowerPCC.h"
+#include "Core/PowerPC/PowerPC.h"
 #include "VideoCommon/AsyncRequests.h"
 #include "VideoCommon/Fifo.h"
 

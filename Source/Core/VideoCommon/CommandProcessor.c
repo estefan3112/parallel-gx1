@@ -11,7 +11,7 @@
 #include "Core/HW/GPFifo.h"
 #include "Core/HW/MMIO.h"
 #include "Core/HW/ProcessorInterface.h"
-#include "Core/PowerPC/PowerPCC.h"
+#include "Core/PowerPC/PowerPC.h"
 #include "VideoCommon/Fifo.h"
 
 #define CP_LOG(level) level, COMMON_LOG_COMMANDPROCESSOR, __FILE__, __LINE__
@@ -599,8 +599,8 @@ void cp_handle_unknown_opcode(command_processor_t *cp, u8 cmd_byte, const u8 *bu
          CP_YES_NO(cp_load_reg(&fifo->bFF_Breakpoint)),
          CP_YES_NO(cp_load_reg(&fifo->bFF_GPLinkEnable)),
          CP_YES_NO(cp_load_reg(&fifo->bFF_HiWatermarkInt)),
-         CP_YES_NO(cp_load_reg(&fifo->bFF_LoWatermarkInt)), (unsigned)ppc_get_pc(pc),
-         (unsigned)ppc_get_lr(pc));
+         CP_YES_NO(cp_load_reg(&fifo->bFF_LoWatermarkInt)), (unsigned)pc->ppc_state.pc,
+         (unsigned)LR(pc->ppc_state));
 
    if (cp->is_fifo_error_seen || is_harmless)
       return;

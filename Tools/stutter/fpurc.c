@@ -4,13 +4,16 @@
  * interpreter and then writes back a register it holds in no host
  * register. Then it converts NaNs and ordinary values to integers with
  * fctiw and fctiwz, with the record bit clear so the recompiler converts
- * them itself, from a double and from a single, storing each result. The
+ * them itself, from a double and from a single, storing each result. Then
+ * four compares, one of each result, with the FPSCR stored after each. The
  * program saves CR and every FPR to RAM after, with a marker, and loops.
  *
  *    fpurc <out.dol>
  *
  * fpurc.sh runs it on the recompiler and on the interpreter and compares
- * what each saved: the core must not stop, and both must agree.
+ * what each saved: the core must not stop, and both must agree. The FPSCR
+ * after the compares is looked at for the interpreter alone: the recompiler
+ * leaves its result flags out unless a game's settings ask for them.
  *
  * Each case loads its inputs, runs one instruction into a register of
  * its own (f8 up) and ends the block with a system call, which returns
@@ -138,6 +141,9 @@ int main(int argc, char **argv)
       {14, 7},  /* fctiw 1.5, single */
    };
    const u32 nconversions = sizeof(conversions) / sizeof(conversions[0]);
+   /* less, greater, equal, unordered */
+   const u32 compares[][2] = {{1, 0}, {0, 1}, {0, 0}, {5, 0}};
+   const u32 ncompares = sizeof(compares) / sizeof(compares[0]);
    FILE *f;
    u32 i, k, text_size, data_size;
 
@@ -182,6 +188,15 @@ int main(int argc, char **argv)
       emit(d_form(54, 31, 30, 0x200 + k * 8));                          /* stfd f31 */
       emit((17u << 26) | 2u);                                           /* sc */
    }
+
+   /* a compare of each result into cr7, the FPSCR after it at +0x400 on */
+   for (k = 0; k < ncompares; k++)
+   {
+      emit((63u << 26) | (28u << 21) | (compares[k][0] << 16) | (compares[k][1] << 11)); /* fcmpu */
+      emit((63u << 26) | (31u << 21) | (583u << 1));                    /* mffs f31 */
+      emit(d_form(54, 31, 30, 0x400 + k * 8));                          /* stfd f31 */
+   }
+   emit(d_form(50, 31, 31, 0));                                         /* lfd f31 */
 
    /* save CR at +0x80, FPRs at +0x100, then the marker at +0x300 */
    li32(3, SAVE_ADDRESS);

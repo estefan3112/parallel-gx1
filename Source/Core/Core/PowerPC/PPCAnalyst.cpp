@@ -99,8 +99,8 @@ bool AnalyzeFunction(u32 startAddr, symbol_t& func, u32 max_size)
       func.size -= 4;
       return true;
     }
-    const PowerPC::TryReadInstResult read_result = mmu_try_read_instruction(&mmu, addr);
-    const UGeckoInstruction instr = read_result.hex;
+    const mmu_read_instruction_t read_result = mmu_try_read_instruction(&mmu, addr);
+    const UGeckoInstruction instr{read_result.hex};
     if (read_result.valid && PPCTables::IsValidInstruction(instr, addr))
     {
       // BLR or RFI
@@ -625,7 +625,7 @@ u32 PPCAnalyzer::Analyze(u32 address, CodeBlock* block, CodeOp* buffer,
       }
     }
 
-    const UGeckoInstruction inst = result.hex;
+    const UGeckoInstruction inst{result.hex};
     const GekkoOPInfo* opinfo = PPCTables::GetOpInfo(inst, address);
     code[i] = {};
     code[i].opinfo = opinfo;

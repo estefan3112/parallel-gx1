@@ -29,26 +29,24 @@ constexpr ARM64Reg DISPATCHER_PC = ARM64_REG_W26;
 #ifdef __GNUC__
 #define PPCSTATE_OFF(elem)                                                                         \
   ([]() consteval {                                                                                \
-    _Pragma("GCC diagnostic push")                                                                 \
-        _Pragma("GCC diagnostic ignored \"-Winvalid-offsetof\"") return offsetof(                  \
-            PowerPC::PowerPCState, elem);                                                          \
+    _Pragma("GCC diagnostic push") _Pragma(                                                        \
+        "GCC diagnostic ignored \"-Winvalid-offsetof\"") return offsetof(ppc_state_t, elem);       \
     _Pragma("GCC diagnostic pop")                                                                  \
   }())
 #else
-#define PPCSTATE_OFF(elem) (offsetof(PowerPC::PowerPCState, elem))
+#define PPCSTATE_OFF(elem) (offsetof(ppc_state_t, elem))
 #endif
 
-#define PPCSTATE_OFF_ARRAY(elem, i)                                                                \
-  (PPCSTATE_OFF(elem[0]) + sizeof(PowerPC::PowerPCState::elem[0]) * (i))
+#define PPCSTATE_OFF_ARRAY(elem, i) (PPCSTATE_OFF(elem[0]) + sizeof(ppc_state_t::elem[0]) * (i))
 
 #define PPCSTATE_OFF_GPR(i) PPCSTATE_OFF_ARRAY(gpr, i)
-#define PPCSTATE_OFF_CR(i) PPCSTATE_OFF_ARRAY(cr.fields, i)
+#define PPCSTATE_OFF_CR(i) PPCSTATE_OFF_ARRAY(cr, i)
 #define PPCSTATE_OFF_SR(i) PPCSTATE_OFF_ARRAY(sr, i)
 #define PPCSTATE_OFF_SPR(i) PPCSTATE_OFF_ARRAY(spr, i)
 
-static_assert(std::is_same_v<decltype(PowerPC::PowerPCState::ps[0]), PowerPC::PairedSingle&>);
-#define PPCSTATE_OFF_PS0(i) (PPCSTATE_OFF_ARRAY(ps, i) + offsetof(PowerPC::PairedSingle, ps0))
-#define PPCSTATE_OFF_PS1(i) (PPCSTATE_OFF_ARRAY(ps, i) + offsetof(PowerPC::PairedSingle, ps1))
+static_assert(std::is_same_v<decltype(ppc_state_t::ps[0]), ppc_ps_t&>);
+#define PPCSTATE_OFF_PS0(i) (PPCSTATE_OFF_ARRAY(ps, i) + offsetof(ppc_ps_t, ps0))
+#define PPCSTATE_OFF_PS1(i) (PPCSTATE_OFF_ARRAY(ps, i) + offsetof(ppc_ps_t, ps1))
 
 // Some asserts to make sure we will be able to load everything
 static_assert(PPCSTATE_OFF_SPR(1023) <= 16380, "LDR(32bit) can't reach the last SPR");

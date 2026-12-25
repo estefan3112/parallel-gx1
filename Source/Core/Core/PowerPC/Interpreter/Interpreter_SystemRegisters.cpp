@@ -26,61 +26,61 @@ mffsx: 80036650 (huh?)
 
 */
 
-static void FPSCRUpdated(PowerPC::PowerPCState& ppc_state)
+static void FPSCRUpdated(ppc_state_t& ppc_state)
 {
   UpdateFPExceptionSummary(ppc_state);
-  PowerPC::RoundingModeUpdated(ppc_state);
+  ppc_rounding_mode_updated(&ppc_state);
 }
 
 void interp_mtfsb0x(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   u32 b = 0x80000000 >> inst.CRBD;
 
   ppc_state.fpscr.Hex &= ~b;
   FPSCRUpdated(ppc_state);
 
   if (inst.Rc)
-    ppc_state.UpdateCR1();
+    ppc_update_cr1(&ppc_state);
 }
 
 // This instruction can affect FX
 void interp_mtfsb1x(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   const u32 bit = inst.CRBD;
   const u32 b = 0x80000000 >> bit;
 
   if ((b & FPSCR_ANY_X) != 0)
     SetFPException(ppc_state, b);
   else
-    ppc_state.fpscr |= b;
+    ppc_state.fpscr.Hex |= b & FPSCR_WRITE_MASK;
 
   FPSCRUpdated(ppc_state);
 
   if (inst.Rc)
-    ppc_state.UpdateCR1();
+    ppc_update_cr1(&ppc_state);
 }
 
 void interp_mtfsfix(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   const u32 field = inst.CRFD;
   const u32 pre_shifted_mask = 0xF0000000;
   const u32 mask = (pre_shifted_mask >> (4 * field));
   const u32 imm = (inst.hex << 16) & pre_shifted_mask;
 
-  ppc_state.fpscr = (ppc_state.fpscr.Hex & ~mask) | (imm >> (4 * field));
+  ppc_state.fpscr.Hex = ((ppc_state.fpscr.Hex & ~mask) | (imm >> (4 * field))) & FPSCR_WRITE_MASK;
 
   FPSCRUpdated(ppc_state);
 
   if (inst.Rc)
-    ppc_state.UpdateCR1();
+    ppc_update_cr1(&ppc_state);
 }
 
 void interp_mtfsfx(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   const u32 fm = inst.FM;
   u32 m = 0;
   for (u32 i = 0; i < 8; i++)
@@ -89,35 +89,36 @@ void interp_mtfsfx(interpreter_t* interpreter, UGeckoInstruction inst)
       m |= (0xFU << (i * 4));
   }
 
-  ppc_state.fpscr =
-      (ppc_state.fpscr.Hex & ~m) | (static_cast<u32>(ppc_state.ps[inst.FB].PS0AsU64()) & m);
+  ppc_state.fpscr.Hex =
+      ((ppc_state.fpscr.Hex & ~m) | (static_cast<u32>(ppc_state.ps[inst.FB].ps0) & m)) &
+      FPSCR_WRITE_MASK;
   FPSCRUpdated(ppc_state);
 
   if (inst.Rc)
-    ppc_state.UpdateCR1();
+    ppc_update_cr1(&ppc_state);
 }
 
 void interp_mcrxr(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
-  ppc_state.cr.SetField(inst.CRFD, ppc_state.GetXER().Hex >> 28);
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
+  ppc_set_cr_field(&ppc_state, inst.CRFD, ppc_xer(&ppc_state) >> 28);
   ppc_state.xer_ca = 0;
   ppc_state.xer_so_ov = 0;
 }
 
 void interp_mfcr(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
-  ppc_state.gpr[inst.RD] = ppc_state.cr.Get();
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
+  ppc_state.gpr[inst.RD] = ppc_cr(&ppc_state);
 }
 
 void interp_mtcrf(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   const u32 crm = inst.CRM;
   if (crm == 0xFF)
   {
-    ppc_state.cr.Set(ppc_state.gpr[inst.RS]);
+    ppc_set_cr(&ppc_state, ppc_state.gpr[inst.RS]);
   }
   else
   {
@@ -129,13 +130,13 @@ void interp_mtcrf(interpreter_t* interpreter, UGeckoInstruction inst)
         mask |= 0xFU << (i * 4);
     }
 
-    ppc_state.cr.Set((ppc_state.cr.Get() & ~mask) | (ppc_state.gpr[inst.RS] & mask));
+    ppc_set_cr(&ppc_state, (ppc_cr(&ppc_state) & ~mask) | (ppc_state.gpr[inst.RS] & mask));
   }
 }
 
 void interp_mfmsr(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   if (ppc_state.msr.PR)
   {
     GenerateProgramException(ppc_state, ProgramExceptionCause::PrivilegedInstruction);
@@ -147,7 +148,7 @@ void interp_mfmsr(interpreter_t* interpreter, UGeckoInstruction inst)
 
 void interp_mfsr(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   if (ppc_state.msr.PR)
   {
     GenerateProgramException(ppc_state, ProgramExceptionCause::PrivilegedInstruction);
@@ -159,7 +160,7 @@ void interp_mfsr(interpreter_t* interpreter, UGeckoInstruction inst)
 
 void interp_mfsrin(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   if (ppc_state.msr.PR)
   {
     GenerateProgramException(ppc_state, ProgramExceptionCause::PrivilegedInstruction);
@@ -172,7 +173,7 @@ void interp_mfsrin(interpreter_t* interpreter, UGeckoInstruction inst)
 
 void interp_mtmsr(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   if (ppc_state.msr.PR)
   {
     GenerateProgramException(ppc_state, ProgramExceptionCause::PrivilegedInstruction);
@@ -194,7 +195,7 @@ void interp_mtmsr(interpreter_t* interpreter, UGeckoInstruction inst)
 
 void interp_mtsr(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   if (ppc_state.msr.PR)
   {
     GenerateProgramException(ppc_state, ProgramExceptionCause::PrivilegedInstruction);
@@ -209,7 +210,7 @@ void interp_mtsr(interpreter_t* interpreter, UGeckoInstruction inst)
 
 void interp_mtsrin(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   if (ppc_state.msr.PR)
   {
     GenerateProgramException(ppc_state, ProgramExceptionCause::PrivilegedInstruction);
@@ -231,7 +232,7 @@ void interp_mftb(interpreter_t* interpreter, UGeckoInstruction inst)
 
 void interp_mfspr(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   const u32 index = ((inst.SPR & 0x1F) << 5) + ((inst.SPR >> 5) & 0x1F);
 
   // XER, LR, CTR, and timebase halves are the only ones available in user mode.
@@ -273,7 +274,7 @@ void interp_mfspr(interpreter_t* interpreter, UGeckoInstruction inst)
   break;
 
   case SPR_XER:
-    ppc_state.spr[index] = ppc_state.GetXER().Hex;
+    ppc_state.spr[index] = ppc_xer(&ppc_state);
     break;
 
   case SPR_UPMC1:
@@ -304,7 +305,7 @@ void interp_mfspr(interpreter_t* interpreter, UGeckoInstruction inst)
 
 void interp_mtspr(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   const u32 index = (inst.SPRU << 5) | (inst.SPRL & 0x1F);
 
   // XER, LR, and CTR are the only ones available to be written to in user mode
@@ -360,8 +361,7 @@ void interp_mtspr(interpreter_t* interpreter, UGeckoInstruction inst)
       INFO_LOG(POWERPC, "Flush Instruction Cache! ICE=%u", HID0(ppc_state).ICE);
       // this is rather slow
       // most games do it only once during initialization
-      jit_interface_t* const jit_interface = interpreter->system->GetJitInterface();
-      ppc_icache_reset(&ppc_state.iCache, jit_interface);
+      ppc_invalidate_instructions(core_system_ppc(interpreter->system));
     }
   }
   break;
@@ -446,7 +446,7 @@ void interp_mtspr(interpreter_t* interpreter, UGeckoInstruction inst)
     break;
 
   case SPR_XER:
-    ppc_state.SetXER(UReg_XER{ppc_state.spr[index]});
+    ppc_set_xer(&ppc_state, ppc_state.spr[index]);
     break;
 
   case SPR_DBAT0L:
@@ -497,7 +497,7 @@ void interp_mtspr(interpreter_t* interpreter, UGeckoInstruction inst)
 
   case SPR_MMCR0:
   case SPR_MMCR1:
-    MMCRUpdated(ppc_state);
+    ppc_mmcr_updated(&ppc_state);
     break;
 
   case SPR_THRM1:
@@ -535,81 +535,81 @@ void interp_mtspr(interpreter_t* interpreter, UGeckoInstruction inst)
 
 void interp_crand(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
-  const u32 a = ppc_state.cr.GetBit(inst.CRBA);
-  const u32 b = ppc_state.cr.GetBit(inst.CRBB);
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
+  const u32 a = ppc_cr_bit(&ppc_state, inst.CRBA);
+  const u32 b = ppc_cr_bit(&ppc_state, inst.CRBB);
 
-  ppc_state.cr.SetBit(inst.CRBD, a & b);
+  ppc_set_cr_bit(&ppc_state, inst.CRBD, a & b);
 }
 
 void interp_crandc(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
-  const u32 a = ppc_state.cr.GetBit(inst.CRBA);
-  const u32 b = ppc_state.cr.GetBit(inst.CRBB);
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
+  const u32 a = ppc_cr_bit(&ppc_state, inst.CRBA);
+  const u32 b = ppc_cr_bit(&ppc_state, inst.CRBB);
 
-  ppc_state.cr.SetBit(inst.CRBD, a & (1 ^ b));
+  ppc_set_cr_bit(&ppc_state, inst.CRBD, a & (1 ^ b));
 }
 
 void interp_creqv(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
-  const u32 a = ppc_state.cr.GetBit(inst.CRBA);
-  const u32 b = ppc_state.cr.GetBit(inst.CRBB);
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
+  const u32 a = ppc_cr_bit(&ppc_state, inst.CRBA);
+  const u32 b = ppc_cr_bit(&ppc_state, inst.CRBB);
 
-  ppc_state.cr.SetBit(inst.CRBD, 1 ^ (a ^ b));
+  ppc_set_cr_bit(&ppc_state, inst.CRBD, 1 ^ (a ^ b));
 }
 
 void interp_crnand(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
-  const u32 a = ppc_state.cr.GetBit(inst.CRBA);
-  const u32 b = ppc_state.cr.GetBit(inst.CRBB);
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
+  const u32 a = ppc_cr_bit(&ppc_state, inst.CRBA);
+  const u32 b = ppc_cr_bit(&ppc_state, inst.CRBB);
 
-  ppc_state.cr.SetBit(inst.CRBD, 1 ^ (a & b));
+  ppc_set_cr_bit(&ppc_state, inst.CRBD, 1 ^ (a & b));
 }
 
 void interp_crnor(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
-  const u32 a = ppc_state.cr.GetBit(inst.CRBA);
-  const u32 b = ppc_state.cr.GetBit(inst.CRBB);
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
+  const u32 a = ppc_cr_bit(&ppc_state, inst.CRBA);
+  const u32 b = ppc_cr_bit(&ppc_state, inst.CRBB);
 
-  ppc_state.cr.SetBit(inst.CRBD, 1 ^ (a | b));
+  ppc_set_cr_bit(&ppc_state, inst.CRBD, 1 ^ (a | b));
 }
 
 void interp_cror(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
-  const u32 a = ppc_state.cr.GetBit(inst.CRBA);
-  const u32 b = ppc_state.cr.GetBit(inst.CRBB);
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
+  const u32 a = ppc_cr_bit(&ppc_state, inst.CRBA);
+  const u32 b = ppc_cr_bit(&ppc_state, inst.CRBB);
 
-  ppc_state.cr.SetBit(inst.CRBD, a | b);
+  ppc_set_cr_bit(&ppc_state, inst.CRBD, a | b);
 }
 
 void interp_crorc(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
-  const u32 a = ppc_state.cr.GetBit(inst.CRBA);
-  const u32 b = ppc_state.cr.GetBit(inst.CRBB);
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
+  const u32 a = ppc_cr_bit(&ppc_state, inst.CRBA);
+  const u32 b = ppc_cr_bit(&ppc_state, inst.CRBB);
 
-  ppc_state.cr.SetBit(inst.CRBD, a | (1 ^ b));
+  ppc_set_cr_bit(&ppc_state, inst.CRBD, a | (1 ^ b));
 }
 
 void interp_crxor(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
-  const u32 a = ppc_state.cr.GetBit(inst.CRBA);
-  const u32 b = ppc_state.cr.GetBit(inst.CRBB);
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
+  const u32 a = ppc_cr_bit(&ppc_state, inst.CRBA);
+  const u32 b = ppc_cr_bit(&ppc_state, inst.CRBB);
 
-  ppc_state.cr.SetBit(inst.CRBD, a ^ b);
+  ppc_set_cr_bit(&ppc_state, inst.CRBD, a ^ b);
 }
 
 void interp_mcrf(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
-  const u32 cr_f = ppc_state.cr.GetField(inst.CRFS);
-  ppc_state.cr.SetField(inst.CRFD, cr_f);
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
+  const u32 cr_f = ppc_cr_field(&ppc_state, inst.CRFS);
+  ppc_set_cr_field(&ppc_state, inst.CRFD, cr_f);
 }
 
 void interp_isync(interpreter_t* interpreter, UGeckoInstruction inst)
@@ -621,7 +621,7 @@ void interp_isync(interpreter_t* interpreter, UGeckoInstruction inst)
 
 void interp_mcrfs(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   const u32 shift = 4 * (7 - inst.CRFS);
   const u32 fpflags = (ppc_state.fpscr.Hex >> shift) & 0xF;
 
@@ -629,14 +629,14 @@ void interp_mcrfs(interpreter_t* interpreter, UGeckoInstruction inst)
   ppc_state.fpscr.Hex &= ~((0xF << shift) & (FPSCR_FX | FPSCR_ANY_X));
   FPSCRUpdated(ppc_state);
 
-  ppc_state.cr.SetField(inst.CRFD, fpflags);
+  ppc_set_cr_field(&ppc_state, inst.CRFD, fpflags);
 }
 
 void interp_mffsx(interpreter_t* interpreter, UGeckoInstruction inst)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
-  ppc_state.ps[inst.FD].SetPS0(UINT64_C(0xFFF8000000000000) | ppc_state.fpscr.Hex);
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
+  ppc_state.ps[inst.FD].ps0 = UINT64_C(0xFFF8000000000000) | ppc_state.fpscr.Hex;
 
   if (inst.Rc)
-    ppc_state.UpdateCR1();
+    ppc_update_cr1(&ppc_state);
 }

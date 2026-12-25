@@ -36,10 +36,7 @@ typedef struct memory_interface memory_interface_t;
 typedef struct memory_manager memory_manager_t;
 typedef struct mmu mmu_t;
 typedef struct pixel_engine pixel_engine_t;
-namespace PowerPC
-{
-struct PowerPCState;
-}  // namespace PowerPC
+typedef struct ppc_state ppc_state_t;
 typedef struct power_pc power_pc_t;
 typedef struct symbol_db symbol_db_t;
 typedef struct processor_interface processor_interface_t;
@@ -115,7 +112,7 @@ public:
   pixel_engine_t& GetPixelEngine() const;
   pixel_shader_manager_t& GetPixelShaderManager() const;
   power_pc_t* GetPowerPC() const;
-  PowerPC::PowerPCState& GetPPCState() const;
+  ppc_state_t& GetPPCState() const;
   symbol_db_t& GetPPCSymbolDB() const;
   processor_interface_t& GetProcessorInterface() const;
   serial_interface_t& GetSerialInterface() const;

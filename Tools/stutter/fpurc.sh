@@ -46,6 +46,12 @@ saved() {
    od -A n -t x1 -v -j $((0x500080)) -N $((0x284)) "$1" | tr -d ' \n'
 }
 
+# the FPSCR's condition after each compare: the digit above its low 12 bits
+conditions() {
+   od -A n -t x1 -v -j $((0x500400)) -N 32 "$1" | tr -d ' \n' | sed 's/.\{12\}\(.\{4\}\)/\1/g' \
+      | sed 's/\(.\).../\1/g'
+}
+
 status=0
 for cpu in jit interpreter; do
    dir="$OUT/fpurc-$cpu"
@@ -66,6 +72,10 @@ for cpu in jit interpreter; do
       *600df00d) echo "$s" > "$dir/saved.txt" ;;
       *) echo "fpurc $cpu: FAIL (the program did not finish; see $dir)"; status=1 ;;
    esac
+   if [ $cpu = interpreter ] && [ "$(conditions "$dir/ram.bin")" != 8421 ]; then
+      echo "fpurc $cpu: FAIL (compares left $(conditions "$dir/ram.bin") in the FPSCR, not 8421)"
+      status=1
+   fi
 done
 
 if [ $status -eq 0 ]; then

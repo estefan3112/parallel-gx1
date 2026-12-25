@@ -303,8 +303,7 @@ struct System::Impl
   struct OwnedInterpreter
   {
     interpreter_t interpreter;
-    OwnedInterpreter(System& system, PowerPC::PowerPCState* ppc_state, mmu_t* mmu,
-                     symbol_db_t* ppc_symbol_db)
+    OwnedInterpreter(System& system, ppc_state_t* ppc_state, mmu_t* mmu, symbol_db_t* ppc_symbol_db)
     {
       interp_construct(&interpreter, &system, ppc_state, mmu, ppc_symbol_db);
     }
@@ -481,7 +480,7 @@ power_pc_t* System::GetPowerPC() const
   return &m_impl->m_power_pc.ppc;
 }
 
-PowerPC::PowerPCState& System::GetPPCState() const
+ppc_state_t& System::GetPPCState() const
 {
   return m_impl->m_power_pc.ppc.ppc_state;
 }
@@ -707,6 +706,16 @@ power_pc_t* core_system_ppc(core_system_t* system)
 mmu_t* core_system_mmu(core_system_t* system)
 {
   return &system->GetMMU();
+}
+
+interpreter_t* core_system_interpreter(core_system_t* system)
+{
+  return system->GetInterpreter();
+}
+
+jit_interface_t* core_system_jit_interface(core_system_t* system)
+{
+  return system->GetJitInterface();
 }
 
 usb_scan_t* core_system_usb_scan(core_system_t* system)

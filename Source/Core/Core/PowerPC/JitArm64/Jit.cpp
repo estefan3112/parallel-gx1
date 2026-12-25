@@ -368,7 +368,7 @@ void JitArm64::Cleanup()
   if (m_ppc_state.feature_flags & FEATURE_FLAG_PERFMON)
   {
     common_arm64_abi_call_function4(
-        &m_code.emit, (const void*)(&PowerPC::UpdatePerformanceMonitor),
+        &m_code.emit, (const void*)(&ppc_update_performance_monitor),
         common_arm64_arg_imm32(js.downcountAmount), common_arm64_arg_imm32(js.numLoadStoreInst),
         common_arm64_arg_imm32(js.numFloatingPointInst), common_arm64_arg_ptr(&m_ppc_state));
   }
@@ -483,7 +483,7 @@ void JitArm64::MSRUpdated(u32 msr)
   // Update mem_ptr
   auto& memory = m_system.GetMemory();
   common_arm64_movp2r(&m_code.emit, MEM_REG,
-                      UReg_MSR(msr).DR ?
+                      (msr >> MSR_DR_SHIFT & 1) ?
                           (jo.fastmem ? memory.logical_base : memory.logical_page_mappings_base) :
                           (jo.fastmem ? memory.physical_base : memory.physical_page_mappings_base));
   common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, MEM_REG, PPC_REG, PPCSTATE_OFF(mem_ptr));
@@ -508,7 +508,7 @@ void JitArm64::MSRUpdated(u32 msr)
   }
 
   // Call PageTableUpdatedFromJit if needed
-  if (UReg_MSR(msr).DR)
+  if (msr >> MSR_DR_SHIFT & 1)
   {
     gpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);
     fpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);

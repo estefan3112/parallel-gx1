@@ -16,7 +16,7 @@
 
 RETRO_BEGIN_DECLS
 
-/* ppc_state is the PowerPC::PowerPCState. The return value of most
+/* ppc_state is the ppc_state_t. The return value of most
  * callbacks is the distance in memory to the next callback; one that
  * returns 0 exits the block. 32-bit return values seem to perform better
  * than 64-bit ones. */

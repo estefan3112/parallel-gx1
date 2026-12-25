@@ -193,7 +193,7 @@ static void patch_fixed_functions(core_system_t *system)
 void hle_patch_functions(core_system_t *system)
 {
    power_pc_t *const ppc           = core_system_ppc(system);
-   const symbol_db_t *const symbols = ppc_symbols(ppc);
+   const symbol_db_t *const symbols = &ppc->symbol_db;
    uint32_t kept                   = 0;
    uint32_t i;
 

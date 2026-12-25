@@ -44,7 +44,6 @@
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
 
-using namespace PowerPC;
 
 // Dolphin's PowerPC->x86_64 JIT dynamic recompiler
 // Written mostly by ector (hrydgard)
@@ -527,9 +526,9 @@ bool Jit64::Cleanup()
   if (m_ppc_state.feature_flags & FEATURE_FLAG_PERFMON)
   {
     common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
-    common_x64_abi_call_function_cccp(
-        &m_code.emit, (const void*)(PowerPC::UpdatePerformanceMonitor), js.downcountAmount,
-        js.numLoadStoreInst, js.numFloatingPointInst, &m_ppc_state);
+    common_x64_abi_call_function_cccp(&m_code.emit, (const void*)(ppc_update_performance_monitor),
+                                      js.downcountAmount, js.numLoadStoreInst,
+                                      js.numFloatingPointInst, &m_ppc_state);
     common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
     did_something = true;
   }
@@ -598,7 +597,7 @@ void Jit64::MSRUpdated(const x64_oparg_t& msr, X64Reg scratch_reg)
   if (common_x64_oparg_is_imm(msr))
   {
     common_x64_mov(&m_code.emit, 64, common_x64_r(RMEM),
-                   common_x64_imm_ptr(UReg_MSR(common_x64_oparg_imm32(msr)).DR ?
+                   common_x64_imm_ptr((common_x64_oparg_imm32(msr) >> MSR_DR_SHIFT & 1) ?
                                           memory.logical_base :
                                           memory.physical_base));
   }
@@ -636,7 +635,7 @@ void Jit64::MSRUpdated(const x64_oparg_t& msr, X64Reg scratch_reg)
   }
 
   // Call PageTableUpdatedFromJit if needed
-  if (!common_x64_oparg_is_imm(msr) || UReg_MSR(common_x64_oparg_imm32(msr)).DR)
+  if (!common_x64_oparg_is_imm(msr) || (common_x64_oparg_imm32(msr) >> MSR_DR_SHIFT & 1))
   {
     gpr.Flush();
     fpr.Flush();

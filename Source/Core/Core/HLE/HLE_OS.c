@@ -13,8 +13,8 @@
 #include "Common/Logging/LogManager.h"
 #include "Common/MsgHandler.h"
 #include "Common/StringUtil.h"
-#include "Core/PowerPC/MMUC.h"
-#include "Core/PowerPC/PowerPCC.h"
+#include "Core/PowerPC/MMU.h"
+#include "Core/PowerPC/PowerPC.h"
 #include "Core/SystemC.h"
 
 /* A wider field, or more precision, than any message shows */
@@ -118,7 +118,7 @@ static uint32_t get_gpr(const arguments_t *args, uint32_t gpr)
 static double get_fpr(const arguments_t *args, uint32_t fpr)
 {
    if (!args->is_va_list)
-      return ppc_get_ps0(args->ppc, fpr);
+      return ppc_bits_double(args->ppc->ppc_state.ps[fpr].ps0);
    if (!args->has_fpr_area || fpr < 1 || fpr > LAST_FPR)
    {
       common_log(COMMON_LOG_LERROR, COMMON_LOG_OSHLE, __FILE__, __LINE__,
@@ -173,14 +173,14 @@ static void init_arguments(arguments_t *args, unsigned last, bool is_va_list)
 
    memset(args, 0, sizeof(*args));
    args->ppc  = ppc;
-   args->gprs = ppc_gprs(ppc);
+   args->gprs = ppc->ppc_state.gpr;
    if (is_va_list)
    {
       /* svr4_va_list: u8 gpr, u8 fpr, u32 overflow_arg_area, u32 reg_save_area */
       const uint32_t address = args->gprs[last + 1];
       args->is_va_list       = true;
       args->va_list_address  = address;
-      args->has_fpr_area     = (ppc_get_cr(ppc) >> (31 - 6)) & 1;
+      args->has_fpr_area     = ppc_cr_bit(&ppc->ppc_state, 6);
       args->gpr              = 3 + (uint32_t)mmu_host_read_u8(address);
       args->fpr              = 1 + (uint32_t)mmu_host_read_u8(address + 1);
       args->stack            = mmu_host_read_u32(address + 4);
@@ -518,7 +518,7 @@ static void log_message(message_t *message)
    finish_message(message);
    text = common_sjis_to_utf8_text(message->text, message->length);
    common_log(COMMON_LOG_LNOTICE, COMMON_LOG_OSREPORT_HLE, __FILE__, __LINE__, "%08x->%08x| %s",
-         (unsigned)ppc_get_lr(ppc), (unsigned)ppc_get_pc(ppc), text.str);
+         (unsigned)LR(ppc->ppc_state), (unsigned)ppc->ppc_state.pc, text.str);
 }
 
 void hle_os_panic(void)
@@ -534,15 +534,15 @@ void hle_os_panic(void)
    common_msg_alert(false, COMMON_MSG_WARNING, COMMON_LOG_MASTER_LOG, __FILE__, __LINE__,
          "OSPanic: %s: %s", error.text, message.text);
    common_log(COMMON_LOG_LERROR, COMMON_LOG_OSREPORT_HLE, __FILE__, __LINE__,
-         "%08x->%08x| OSPanic: %s: %s", (unsigned)ppc_get_lr(ppc), (unsigned)ppc_get_pc(ppc),
+         "%08x->%08x| OSPanic: %s: %s", (unsigned)LR(ppc->ppc_state), (unsigned)ppc->ppc_state.pc,
          error.text, message.text);
 
-   ppc_set_npc(ppc, ppc_get_lr(ppc));
+   ppc->ppc_state.npc = LR(ppc->ppc_state);
 }
 
 static void debug_print(bool is_va_list)
 {
-   const uint32_t *const gprs = ppc_gprs(core_system_ppc(core_system_instance()));
+   const uint32_t *const gprs = core_system_ppc(core_system_instance())->ppc_state.gpr;
    message_t message;
    unsigned reg = 3;
 
@@ -579,7 +579,7 @@ void hle_debug_vprint(void)
 
 void hle_write_console(void)
 {
-   const uint32_t *const gprs = ppc_gprs(core_system_ppc(core_system_instance()));
+   const uint32_t *const gprs = core_system_ppc(core_system_instance())->ppc_state.gpr;
    message_t message;
 
    if (!is_logged())
@@ -614,12 +614,12 @@ static void print_to(int fd, bool is_va_list)
 
 void hle_dprintf(void)
 {
-   print_to((int32_t)ppc_gprs(core_system_ppc(core_system_instance()))[3], false);
+   print_to((int32_t)core_system_ppc(core_system_instance())->ppc_state.gpr[3], false);
 }
 
 void hle_vdprintf(void)
 {
-   print_to((int32_t)ppc_gprs(core_system_ppc(core_system_instance()))[3], true);
+   print_to((int32_t)core_system_ppc(core_system_instance())->ppc_state.gpr[3], true);
 }
 
 /* The structure FILE is implementation defined.
@@ -627,7 +627,7 @@ void hle_vdprintf(void)
  * stored at FILE+0x2. */
 static int file_fd(void)
 {
-   const uint32_t file = ppc_gprs(core_system_ppc(core_system_instance()))[3];
+   const uint32_t file = core_system_ppc(core_system_instance())->ppc_state.gpr[3];
    int fd;
    if (!mmu_host_is_ram_address(file) || !mmu_host_is_ram_address(file + 0xf))
       return -1;

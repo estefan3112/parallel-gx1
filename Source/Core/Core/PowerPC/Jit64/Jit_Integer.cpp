@@ -12,7 +12,6 @@
 #include "Common/MathUtil.h"
 #include "Common/x64Emitter.h"
 
-#include "Core/PowerPC/ConditionRegister.h"
 #include "Core/PowerPC/Interpreter/ExceptionUtils.h"
 #include "Core/PowerPC/Jit64/RegCache/JitRegCache.h"
 #include "Core/PowerPC/Jit64Common/Jit64PowerPCState.h"
@@ -428,19 +427,19 @@ void Jit64::DoMergedBranchCondition()
   x64_fixup_branch_t pDontBranch;
   switch (test_bit)
   {
-  case PowerPC::CR_LT_BIT:
+  case PPC_CR_LT_BIT:
     // Test < 0, so jump over if >= 0.
     pDontBranch = common_x64_j_cc(&m_code.emit, condition ? CC_GE : CC_L, X64_JUMP_NEAR);
     break;
-  case PowerPC::CR_GT_BIT:
+  case PPC_CR_GT_BIT:
     // Test > 0, so jump over if <= 0.
     pDontBranch = common_x64_j_cc(&m_code.emit, condition ? CC_LE : CC_G, X64_JUMP_NEAR);
     break;
-  case PowerPC::CR_EQ_BIT:
+  case PPC_CR_EQ_BIT:
     // Test = 0, so jump over if != 0.
     pDontBranch = common_x64_j_cc(&m_code.emit, condition ? CC_NE : CC_E, X64_JUMP_NEAR);
     break;
-  case PowerPC::CR_SO_BIT:
+  case PPC_CR_SO_BIT:
     // SO bit, do not branch (we don't emulate SO for cmp).
     pDontBranch = common_x64_j(&m_code.emit, X64_JUMP_NEAR);
     break;
@@ -480,16 +479,16 @@ void Jit64::DoMergedBranchImmediate(s64 val)
   bool branch = false;
   switch (test_bit)
   {
-  case PowerPC::CR_LT_BIT:
+  case PPC_CR_LT_BIT:
     branch = condition ? val < 0 : val >= 0;
     break;
-  case PowerPC::CR_GT_BIT:
+  case PPC_CR_GT_BIT:
     branch = condition ? val > 0 : val <= 0;
     break;
-  case PowerPC::CR_EQ_BIT:
+  case PPC_CR_EQ_BIT:
     branch = condition ? val == 0 : val != 0;
     break;
-  case PowerPC::CR_SO_BIT:
+  case PPC_CR_SO_BIT:
     // SO bit, do not branch (we don't emulate SO for cmp).
     break;
   }

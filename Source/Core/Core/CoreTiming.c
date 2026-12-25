@@ -12,7 +12,7 @@
 #include "Common/PointerWrap.h"
 #include "Core/CPUThreadConfigCallback.h"
 #include "Core/Config/MainSettings.h"
-#include "Core/PowerPC/PowerPCC.h"
+#include "Core/PowerPC/PowerPC.h"
 #include "VideoCommon/Fifo.h"
 
 #define CT_LOG(level) level, COMMON_LOG_POWERPC, __FILE__, __LINE__
@@ -480,7 +480,7 @@ void ct_idle(core_timing_t* ct)
   if (ct->config_sync_on_skip_idle)
     fifo_flush_gpu(ct->fifo);
 
-  ppc_count_idle_cycles(ct->ppc, (u32)*ct->downcount);
+  ppc_update_performance_monitor((u32)*ct->downcount, 0, 0, &ct->ppc->ppc_state);
   ct->idled_cycles += ct_downcount_to_cycles(ct, *ct->downcount);
   *ct->downcount = 0;
 }

@@ -25,23 +25,23 @@ void Jit64::GetCRFieldBit(int field, int bit, X64Reg out, bool negate)
 {
   switch (bit)
   {
-  case PowerPC::CR_SO_BIT:  // check bit 59 set
-    common_x64_bt(&m_code.emit, 64, CROffset(field), common_x64_imm8(PowerPC::CR_EMU_SO_BIT));
+  case PPC_CR_SO_BIT:  // check bit 59 set
+    common_x64_bt(&m_code.emit, 64, CROffset(field), common_x64_imm8(PPC_CR_EMU_SO_BIT));
     common_x64_setcc(&m_code.emit, negate ? CC_NC : CC_C, common_x64_r(out));
     break;
 
-  case PowerPC::CR_EQ_BIT:  // check bits 31-0 == 0
+  case PPC_CR_EQ_BIT:  // check bits 31-0 == 0
     common_x64_cmp(&m_code.emit, 32, CROffset(field), common_x64_imm8(0));
     common_x64_setcc(&m_code.emit, negate ? CC_NZ : CC_Z, common_x64_r(out));
     break;
 
-  case PowerPC::CR_GT_BIT:  // check val > 0
+  case PPC_CR_GT_BIT:  // check val > 0
     common_x64_cmp(&m_code.emit, 64, CROffset(field), common_x64_imm8(0));
     common_x64_setcc(&m_code.emit, negate ? CC_NG : CC_G, common_x64_r(out));
     break;
 
-  case PowerPC::CR_LT_BIT:  // check bit 62 set
-    common_x64_bt(&m_code.emit, 64, CROffset(field), common_x64_imm8(PowerPC::CR_EMU_LT_BIT));
+  case PPC_CR_LT_BIT:  // check bit 62 set
+    common_x64_bt(&m_code.emit, 64, CROffset(field), common_x64_imm8(PPC_CR_EMU_LT_BIT));
     common_x64_setcc(&m_code.emit, negate ? CC_NC : CC_C, common_x64_r(out));
     break;
 
@@ -55,36 +55,34 @@ void Jit64::SetCRFieldBit(int field, int bit, X64Reg in)
   common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2), CROffset(field));
   common_x64_movzx(&m_code.emit, 32, 8, in, common_x64_r(in));
 
-  if (bit != PowerPC::CR_GT_BIT)
+  if (bit != PPC_CR_GT_BIT)
     FixGTBeforeSettingCRFieldBit(RSCRATCH2);
 
   switch (bit)
   {
-  case PowerPC::CR_SO_BIT:  // set bit 59 to input
-    common_x64_btr(&m_code.emit, 64, common_x64_r(RSCRATCH2),
-                   common_x64_imm8(PowerPC::CR_EMU_SO_BIT));
-    common_x64_shl(&m_code.emit, 64, common_x64_r(in), common_x64_imm8(PowerPC::CR_EMU_SO_BIT));
+  case PPC_CR_SO_BIT:  // set bit 59 to input
+    common_x64_btr(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm8(PPC_CR_EMU_SO_BIT));
+    common_x64_shl(&m_code.emit, 64, common_x64_r(in), common_x64_imm8(PPC_CR_EMU_SO_BIT));
     common_x64_or(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_r(in));
     break;
 
-  case PowerPC::CR_EQ_BIT:  // clear low 32 bits, set bit 0 to !input
+  case PPC_CR_EQ_BIT:  // clear low 32 bits, set bit 0 to !input
     common_x64_shr(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm8(32));
     common_x64_shl(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm8(32));
     common_x64_xor(&m_code.emit, 32, common_x64_r(in), common_x64_imm8(1));
     common_x64_or(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_r(in));
     break;
 
-  case PowerPC::CR_GT_BIT:  // set bit 63 to !input
+  case PPC_CR_GT_BIT:  // set bit 63 to !input
     common_x64_btr(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm8(63));
     common_x64_not(&m_code.emit, 32, common_x64_r(in));
     common_x64_shl(&m_code.emit, 64, common_x64_r(in), common_x64_imm8(63));
     common_x64_or(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_r(in));
     break;
 
-  case PowerPC::CR_LT_BIT:  // set bit 62 to input
-    common_x64_btr(&m_code.emit, 64, common_x64_r(RSCRATCH2),
-                   common_x64_imm8(PowerPC::CR_EMU_LT_BIT));
-    common_x64_shl(&m_code.emit, 64, common_x64_r(in), common_x64_imm8(PowerPC::CR_EMU_LT_BIT));
+  case PPC_CR_LT_BIT:  // set bit 62 to input
+    common_x64_btr(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm8(PPC_CR_EMU_LT_BIT));
+    common_x64_shl(&m_code.emit, 64, common_x64_r(in), common_x64_imm8(PPC_CR_EMU_LT_BIT));
     common_x64_or(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_r(in));
     break;
   }
@@ -97,23 +95,23 @@ void Jit64::ClearCRFieldBit(int field, int bit)
 {
   switch (bit)
   {
-  case PowerPC::CR_SO_BIT:
-    common_x64_btr(&m_code.emit, 64, CROffset(field), common_x64_imm8(PowerPC::CR_EMU_SO_BIT));
+  case PPC_CR_SO_BIT:
+    common_x64_btr(&m_code.emit, 64, CROffset(field), common_x64_imm8(PPC_CR_EMU_SO_BIT));
     break;
 
-  case PowerPC::CR_EQ_BIT:
+  case PPC_CR_EQ_BIT:
     common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH), CROffset(field));
     FixGTBeforeSettingCRFieldBit(RSCRATCH);
     common_x64_or(&m_code.emit, 64, common_x64_r(RSCRATCH), common_x64_imm8(1));
     common_x64_mov(&m_code.emit, 64, CROffset(field), common_x64_r(RSCRATCH));
     break;
 
-  case PowerPC::CR_GT_BIT:
+  case PPC_CR_GT_BIT:
     common_x64_bts(&m_code.emit, 64, CROffset(field), common_x64_imm8(63));
     break;
 
-  case PowerPC::CR_LT_BIT:
-    common_x64_btr(&m_code.emit, 64, CROffset(field), common_x64_imm8(PowerPC::CR_EMU_LT_BIT));
+  case PPC_CR_LT_BIT:
+    common_x64_btr(&m_code.emit, 64, CROffset(field), common_x64_imm8(PPC_CR_EMU_LT_BIT));
     break;
   }
   // We don't need to set bit 32; the cases where that's needed only come up when setting bits, not
@@ -123,28 +121,26 @@ void Jit64::ClearCRFieldBit(int field, int bit)
 void Jit64::SetCRFieldBit(int field, int bit)
 {
   common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH), CROffset(field));
-  if (bit != PowerPC::CR_GT_BIT)
+  if (bit != PPC_CR_GT_BIT)
     FixGTBeforeSettingCRFieldBit(RSCRATCH);
 
   switch (bit)
   {
-  case PowerPC::CR_SO_BIT:
-    common_x64_bts(&m_code.emit, 64, common_x64_r(RSCRATCH),
-                   common_x64_imm8(PowerPC::CR_EMU_SO_BIT));
+  case PPC_CR_SO_BIT:
+    common_x64_bts(&m_code.emit, 64, common_x64_r(RSCRATCH), common_x64_imm8(PPC_CR_EMU_SO_BIT));
     break;
 
-  case PowerPC::CR_EQ_BIT:
+  case PPC_CR_EQ_BIT:
     common_x64_shr(&m_code.emit, 64, common_x64_r(RSCRATCH), common_x64_imm8(32));
     common_x64_shl(&m_code.emit, 64, common_x64_r(RSCRATCH), common_x64_imm8(32));
     break;
 
-  case PowerPC::CR_GT_BIT:
+  case PPC_CR_GT_BIT:
     common_x64_btr(&m_code.emit, 64, common_x64_r(RSCRATCH), common_x64_imm8(63));
     break;
 
-  case PowerPC::CR_LT_BIT:
-    common_x64_bts(&m_code.emit, 64, common_x64_r(RSCRATCH),
-                   common_x64_imm8(PowerPC::CR_EMU_LT_BIT));
+  case PPC_CR_LT_BIT:
+    common_x64_bts(&m_code.emit, 64, common_x64_r(RSCRATCH), common_x64_imm8(PPC_CR_EMU_LT_BIT));
     break;
   }
 
@@ -168,20 +164,20 @@ x64_fixup_branch_t Jit64::JumpIfCRFieldBit(int field, int bit, bool jump_if_set)
 {
   switch (bit)
   {
-  case PowerPC::CR_SO_BIT:  // check bit 59 set
-    common_x64_bt(&m_code.emit, 64, CROffset(field), common_x64_imm8(PowerPC::CR_EMU_SO_BIT));
+  case PPC_CR_SO_BIT:  // check bit 59 set
+    common_x64_bt(&m_code.emit, 64, CROffset(field), common_x64_imm8(PPC_CR_EMU_SO_BIT));
     return common_x64_j_cc(&m_code.emit, jump_if_set ? CC_C : CC_NC, X64_JUMP_NEAR);
 
-  case PowerPC::CR_EQ_BIT:  // check bits 31-0 == 0
+  case PPC_CR_EQ_BIT:  // check bits 31-0 == 0
     common_x64_cmp(&m_code.emit, 32, CROffset(field), common_x64_imm8(0));
     return common_x64_j_cc(&m_code.emit, jump_if_set ? CC_Z : CC_NZ, X64_JUMP_NEAR);
 
-  case PowerPC::CR_GT_BIT:  // check val > 0
+  case PPC_CR_GT_BIT:  // check val > 0
     common_x64_cmp(&m_code.emit, 64, CROffset(field), common_x64_imm8(0));
     return common_x64_j_cc(&m_code.emit, jump_if_set ? CC_G : CC_LE, X64_JUMP_NEAR);
 
-  case PowerPC::CR_LT_BIT:  // check bit 62 set
-    common_x64_bt(&m_code.emit, 64, CROffset(field), common_x64_imm8(PowerPC::CR_EMU_LT_BIT));
+  case PPC_CR_LT_BIT:  // check bit 62 set
+    common_x64_bt(&m_code.emit, 64, CROffset(field), common_x64_imm8(PPC_CR_EMU_LT_BIT));
     return common_x64_j_cc(&m_code.emit, jump_if_set ? CC_C : CC_NC, X64_JUMP_NEAR);
 
   default:
@@ -217,11 +213,6 @@ void Jit64::UpdateFPExceptionSummary(X64Reg fpscr, X64Reg tmp1, X64Reg tmp2)
   common_x64_setcc(&m_code.emit, CC_NZ, common_x64_r(tmp1));
   common_x64_shl(&m_code.emit, 32, common_x64_r(tmp1), common_x64_imm8(common_int_log2(FPSCR_FEX)));
   common_x64_or(&m_code.emit, 32, common_x64_r(fpscr), common_x64_r(tmp1));
-}
-
-static void DoICacheReset(PowerPC::PowerPCState& ppc_state, jit_interface_t* jit_interface)
-{
-  ppc_icache_reset(&ppc_state.iCache, jit_interface);
 }
 
 void Jit64::mtspr(UGeckoInstruction inst)
@@ -289,8 +280,8 @@ void Jit64::mtspr(UGeckoInstruction inst)
     x64_fixup_branch_t dont_reset_icache = common_x64_j_cc(&m_code.emit, CC_NC, X64_JUMP_SHORT);
     u32 regs = CallerSavedRegistersInUse();
     common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, regs, 0, 0);
-    common_x64_abi_call_function_pp(&m_code.emit, (const void*)DoICacheReset, &m_ppc_state,
-                                    m_system.GetJitInterface());
+    common_x64_abi_call_function_p(&m_code.emit, (const void*)ppc_invalidate_instructions,
+                                   m_system.GetPowerPC());
     common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, regs, 0, 0);
     common_x64_set_jump_target(&m_code.emit, dont_reset_icache);
     return;
@@ -533,7 +524,7 @@ void Jit64::mtcrf(UGeckoInstruction inst)
         if ((crm & (0x80 >> i)) != 0)
         {
           u8 newcr = (gpr.Imm32(inst.RS) >> (28 - (i * 4))) & 0xF;
-          u64 newcrval = PowerPC::ConditionRegister::PPCToInternal(newcr);
+          u64 newcrval = ppc_cr_table[newcr];
           if ((s64)newcrval == (s32)newcrval)
           {
             common_x64_mov(&m_code.emit, 64, CROffset(i), common_x64_imm32((s32)newcrval));
@@ -548,8 +539,7 @@ void Jit64::mtcrf(UGeckoInstruction inst)
     }
     else
     {
-      common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2),
-                     common_x64_imm_ptr(PowerPC::ConditionRegister::s_crTable));
+      common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm_ptr(ppc_cr_table));
       RCX64Reg Rs = gpr.Bind(inst.RS, RCMode::Read);
       RegCache::Realize(Rs);
       for (int i = 0; i < 8; i++)
@@ -596,8 +586,7 @@ void Jit64::mcrxr(UGeckoInstruction inst)
   // [SO OV CA 0] << 3
   common_x64_shl(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm8(4));
 
-  common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2),
-                 common_x64_imm_ptr(PowerPC::ConditionRegister::s_crTable));
+  common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm_ptr(ppc_cr_table));
   common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH),
                  common_x64_mreg_sum(RSCRATCH, RSCRATCH2));
   common_x64_mov(&m_code.emit, 64, CROffset(inst.CRFD), common_x64_r(RSCRATCH));
@@ -722,7 +711,7 @@ void Jit64::mcrfs(UGeckoInstruction inst)
     common_x64_and(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_imm32(0xF));
   }
 
-  common_x64_lea(&m_code.emit, 64, scratch, MConst(PowerPC::ConditionRegister::s_crTable));
+  common_x64_lea(&m_code.emit, 64, scratch, MConst(ppc_cr_table));
   common_x64_mov(&m_code.emit, 64, common_x64_r(scratch),
                  common_x64_mcomplex(scratch, RSCRATCH2, SCALE_8, 0));
   common_x64_mov(&m_code.emit, 64, CROffset(inst.CRFD), common_x64_r(scratch));

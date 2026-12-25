@@ -23,22 +23,22 @@ void JitArm64::GetCRFieldBit(int field, int bit, ARM64Reg out)
 
   switch (bit)
   {
-  case PowerPC::CR_SO_BIT:  // check bit 59 set
-    common_arm64_ubfx(&m_code.emit, out, CR, PowerPC::CR_EMU_SO_BIT, 1);
+  case PPC_CR_SO_BIT:  // check bit 59 set
+    common_arm64_ubfx(&m_code.emit, out, CR, PPC_CR_EMU_SO_BIT, 1);
     break;
 
-  case PowerPC::CR_EQ_BIT:  // check bits 31-0 == 0
+  case PPC_CR_EQ_BIT:  // check bits 31-0 == 0
     common_arm64_cmp(&m_code.emit, WCR, ARM64_REG_WZR);
     common_arm64_cset(&m_code.emit, out, CC_EQ);
     break;
 
-  case PowerPC::CR_GT_BIT:  // check val > 0
+  case PPC_CR_GT_BIT:  // check val > 0
     common_arm64_cmp(&m_code.emit, CR, ARM64_REG_ZR);
     common_arm64_cset(&m_code.emit, out, CC_GT);
     break;
 
-  case PowerPC::CR_LT_BIT:  // check bit 62 set
-    common_arm64_ubfx(&m_code.emit, out, CR, PowerPC::CR_EMU_LT_BIT, 1);
+  case PPC_CR_LT_BIT:  // check bit 62 set
+    common_arm64_ubfx(&m_code.emit, out, CR, PPC_CR_EMU_LT_BIT, 1);
     break;
 
   default:
@@ -52,19 +52,19 @@ void JitArm64::SetCRFieldBit(int field, int bit, ARM64Reg in, bool negate,
   gpr.BindCRToRegister(field, true);
   ARM64Reg CR = gpr.CR(field);
 
-  if (bit != PowerPC::CR_GT_BIT)
+  if (bit != PPC_CR_GT_BIT)
     FixGTBeforeSettingCRFieldBit(CR);
 
   switch (bit)
   {
-  case PowerPC::CR_SO_BIT:  // set bit 59 to input
-    common_arm64_bfi(&m_code.emit, CR, in, PowerPC::CR_EMU_SO_BIT, 1);
+  case PPC_CR_SO_BIT:  // set bit 59 to input
+    common_arm64_bfi(&m_code.emit, CR, in, PPC_CR_EMU_SO_BIT, 1);
     if (negate)
       common_arm64_eor_imm(&m_code.emit, CR, CR,
-                           common_arm64_logical_imm(1ULL << PowerPC::CR_EMU_SO_BIT, ARM64_GPR_B64));
+                           common_arm64_logical_imm(1ULL << PPC_CR_EMU_SO_BIT, ARM64_GPR_B64));
     break;
 
-  case PowerPC::CR_EQ_BIT:  // clear low 32 bits, set bit 0 to !input
+  case PPC_CR_EQ_BIT:  // clear low 32 bits, set bit 0 to !input
     common_arm64_and_imm(&m_code.emit, CR, CR,
                          common_arm64_logical_imm(0xFFFF'FFFF'0000'0000, ARM64_GPR_B64));
     common_arm64_orr(&m_code.emit, CR, CR, in);
@@ -77,18 +77,18 @@ void JitArm64::SetCRFieldBit(int field, int bit, ARM64Reg in, bool negate,
                            common_arm64_logical_imm(0xFFFF'FFFF'0000'0001ULL, ARM64_GPR_B64));
     break;
 
-  case PowerPC::CR_GT_BIT:  // set bit 63 to !input
+  case PPC_CR_GT_BIT:  // set bit 63 to !input
     common_arm64_bfi(&m_code.emit, CR, in, 63, 1);
     if (!negate)
       common_arm64_eor_imm(&m_code.emit, CR, CR,
                            common_arm64_logical_imm(1ULL << 63, ARM64_GPR_B64));
     break;
 
-  case PowerPC::CR_LT_BIT:  // set bit 62 to input
-    common_arm64_bfi(&m_code.emit, CR, in, PowerPC::CR_EMU_LT_BIT, 1);
+  case PPC_CR_LT_BIT:  // set bit 62 to input
+    common_arm64_bfi(&m_code.emit, CR, in, PPC_CR_EMU_LT_BIT, 1);
     if (negate)
       common_arm64_eor_imm(&m_code.emit, CR, CR,
-                           common_arm64_logical_imm(1ULL << PowerPC::CR_EMU_LT_BIT, ARM64_GPR_B64));
+                           common_arm64_logical_imm(1ULL << PPC_CR_EMU_LT_BIT, ARM64_GPR_B64));
     break;
   }
 
@@ -102,26 +102,24 @@ void JitArm64::ClearCRFieldBit(int field, int bit)
 
   switch (bit)
   {
-  case PowerPC::CR_SO_BIT:
-    common_arm64_and_imm(
-        &m_code.emit, XA, XA,
-        common_arm64_logical_imm(~(u64(1) << PowerPC::CR_EMU_SO_BIT), ARM64_GPR_B64));
+  case PPC_CR_SO_BIT:
+    common_arm64_and_imm(&m_code.emit, XA, XA,
+                         common_arm64_logical_imm(~(u64(1) << PPC_CR_EMU_SO_BIT), ARM64_GPR_B64));
     break;
 
-  case PowerPC::CR_EQ_BIT:
+  case PPC_CR_EQ_BIT:
     FixGTBeforeSettingCRFieldBit(XA);
     common_arm64_orr_imm(&m_code.emit, XA, XA, common_arm64_logical_imm(1, ARM64_GPR_B64));
     break;
 
-  case PowerPC::CR_GT_BIT:
+  case PPC_CR_GT_BIT:
     common_arm64_orr_imm(&m_code.emit, XA, XA,
                          common_arm64_logical_imm(u64(1) << 63, ARM64_GPR_B64));
     break;
 
-  case PowerPC::CR_LT_BIT:
-    common_arm64_and_imm(
-        &m_code.emit, XA, XA,
-        common_arm64_logical_imm(~(u64(1) << PowerPC::CR_EMU_LT_BIT), ARM64_GPR_B64));
+  case PPC_CR_LT_BIT:
+    common_arm64_and_imm(&m_code.emit, XA, XA,
+                         common_arm64_logical_imm(~(u64(1) << PPC_CR_EMU_LT_BIT), ARM64_GPR_B64));
     break;
   }
 }
@@ -131,29 +129,29 @@ void JitArm64::SetCRFieldBit(int field, int bit)
   gpr.BindCRToRegister(field, true);
   ARM64Reg XA = gpr.CR(field);
 
-  if (bit != PowerPC::CR_GT_BIT)
+  if (bit != PPC_CR_GT_BIT)
     FixGTBeforeSettingCRFieldBit(XA);
 
   switch (bit)
   {
-  case PowerPC::CR_SO_BIT:
+  case PPC_CR_SO_BIT:
     common_arm64_orr_imm(&m_code.emit, XA, XA,
-                         common_arm64_logical_imm(u64(1) << PowerPC::CR_EMU_SO_BIT, ARM64_GPR_B64));
+                         common_arm64_logical_imm(u64(1) << PPC_CR_EMU_SO_BIT, ARM64_GPR_B64));
     break;
 
-  case PowerPC::CR_EQ_BIT:
+  case PPC_CR_EQ_BIT:
     common_arm64_and_imm(&m_code.emit, XA, XA,
                          common_arm64_logical_imm(0xFFFF'FFFF'0000'0000, ARM64_GPR_B64));
     break;
 
-  case PowerPC::CR_GT_BIT:
+  case PPC_CR_GT_BIT:
     common_arm64_and_imm(&m_code.emit, XA, XA,
                          common_arm64_logical_imm(~(u64(1) << 63), ARM64_GPR_B64));
     break;
 
-  case PowerPC::CR_LT_BIT:
+  case PPC_CR_LT_BIT:
     common_arm64_orr_imm(&m_code.emit, XA, XA,
-                         common_arm64_logical_imm(u64(1) << PowerPC::CR_EMU_LT_BIT, ARM64_GPR_B64));
+                         common_arm64_logical_imm(u64(1) << PPC_CR_EMU_LT_BIT, ARM64_GPR_B64));
     break;
   }
 
@@ -180,17 +178,17 @@ arm64_fixup_branch_t JitArm64::JumpIfCRFieldBit(int field, int bit, bool jump_if
 
   switch (bit)
   {
-  case PowerPC::CR_SO_BIT:  // check bit 59 set
-    return jump_if_set ? common_arm64_tbnz(&m_code.emit, XA, PowerPC::CR_EMU_SO_BIT) :
-                         common_arm64_tbz(&m_code.emit, XA, PowerPC::CR_EMU_SO_BIT);
-  case PowerPC::CR_EQ_BIT:  // check bits 31-0 == 0
+  case PPC_CR_SO_BIT:  // check bit 59 set
+    return jump_if_set ? common_arm64_tbnz(&m_code.emit, XA, PPC_CR_EMU_SO_BIT) :
+                         common_arm64_tbz(&m_code.emit, XA, PPC_CR_EMU_SO_BIT);
+  case PPC_CR_EQ_BIT:  // check bits 31-0 == 0
     return jump_if_set ? common_arm64_cbz(&m_code.emit, WA) : common_arm64_cbnz(&m_code.emit, WA);
-  case PowerPC::CR_GT_BIT:  // check val > 0
+  case PPC_CR_GT_BIT:  // check val > 0
     common_arm64_cmp_imm(&m_code.emit, XA, 0, false);
     return common_arm64_b_cc(&m_code.emit, jump_if_set ? CC_GT : CC_LE);
-  case PowerPC::CR_LT_BIT:  // check bit 62 set
-    return jump_if_set ? common_arm64_tbnz(&m_code.emit, XA, PowerPC::CR_EMU_LT_BIT) :
-                         common_arm64_tbz(&m_code.emit, XA, PowerPC::CR_EMU_LT_BIT);
+  case PPC_CR_LT_BIT:  // check bit 62 set
+    return jump_if_set ? common_arm64_tbnz(&m_code.emit, XA, PPC_CR_EMU_LT_BIT) :
+                         common_arm64_tbz(&m_code.emit, XA, PPC_CR_EMU_LT_BIT);
   default:
     ASSERT_MSG(DYNA_REC, false, "Invalid CR bit");
     return {};
@@ -223,7 +221,7 @@ void JitArm64::UpdateRoundingMode()
 
   common_arm64_abi_push_registers(&m_code.emit, gprs_to_save);
   common_arm64_fp_abi_push_registers(&m_code.emit, fprs_to_save, ARM64_REG_X8);
-  common_arm64_abi_call_function1(&m_code.emit, (const void*)(&PowerPC::RoundingModeUpdated),
+  common_arm64_abi_call_function1(&m_code.emit, (const void*)(&ppc_rounding_mode_updated),
                                   common_arm64_arg_ptr(&m_ppc_state));
   common_arm64_fp_abi_pop_registers(&m_code.emit, fprs_to_save, ARM64_REG_X8);
   common_arm64_abi_pop_registers(&m_code.emit, gprs_to_save, 0);
@@ -291,7 +289,7 @@ void JitArm64::mcrxr(UGeckoInstruction inst)
   // [SO OV CA 0] << 3
   common_arm64_lsl(&m_code.emit, WA, WA, 4);
 
-  common_arm64_movp2r(&m_code.emit, XB, PowerPC::ConditionRegister::s_crTable);
+  common_arm64_movp2r(&m_code.emit, XB, ppc_cr_table);
   common_arm64_ldr_reg(&m_code.emit, XB, XB, common_arm64_arith_option(XA, false));
 
   // Clear XER[0-3]
@@ -639,7 +637,7 @@ void JitArm64::crXXX(UGeckoInstruction inst)
   // crnor, crnand and sometimes creqv
   const bool negate_result =
       inst.SUBOP10 == 33 || inst.SUBOP10 == 225 ||
-      (inst.SUBOP10 == 289 && (crbd_bit == PowerPC::CR_EQ_BIT || crbd_bit == PowerPC::CR_GT_BIT));
+      (inst.SUBOP10 == 289 && (crbd_bit == PPC_CR_EQ_BIT || crbd_bit == PPC_CR_GT_BIT));
   bool bits_1_to_31_are_set = false;
 
   auto WA = gpr.GetScopedReg();
@@ -716,34 +714,32 @@ void JitArm64::mfcr(UGeckoInstruction inst)
     ARM64Reg WCR = common_arm64_encode_reg_to_32(CR);
 
     // SO and LT
-    static_assert(PowerPC::CR_SO_BIT == 0);
-    static_assert(PowerPC::CR_LT_BIT == 3);
-    static_assert(PowerPC::CR_EMU_LT_BIT - PowerPC::CR_EMU_SO_BIT == 3);
+    static_assert(PPC_CR_SO_BIT == 0);
+    static_assert(PPC_CR_LT_BIT == 3);
+    static_assert(PPC_CR_EMU_LT_BIT - PPC_CR_EMU_SO_BIT == 3);
     if (i == 0)
     {
-      common_arm64_movi2r(&m_code.emit, XB, PowerPC::CR_SO | PowerPC::CR_LT);
-      common_arm64_and_opt(
-          &m_code.emit, XA, XB, CR,
-          common_arm64_arith_option_shift(CR, ARM64_SHIFT_LSR, PowerPC::CR_EMU_SO_BIT));
+      common_arm64_movi2r(&m_code.emit, XB, PPC_CR_SO | PPC_CR_LT);
+      common_arm64_and_opt(&m_code.emit, XA, XB, CR,
+                           common_arm64_arith_option_shift(CR, ARM64_SHIFT_LSR, PPC_CR_EMU_SO_BIT));
     }
     else
     {
-      common_arm64_and_opt(
-          &m_code.emit, XC, XB, CR,
-          common_arm64_arith_option_shift(CR, ARM64_SHIFT_LSR, PowerPC::CR_EMU_SO_BIT));
+      common_arm64_and_opt(&m_code.emit, XC, XB, CR,
+                           common_arm64_arith_option_shift(CR, ARM64_SHIFT_LSR, PPC_CR_EMU_SO_BIT));
       common_arm64_orr_opt(&m_code.emit, XA, XC, XA,
                            common_arm64_arith_option_shift(XA, ARM64_SHIFT_LSL, 4));
     }
 
     // EQ
     common_arm64_orr_imm(&m_code.emit, WC, WA,
-                         common_arm64_logical_imm(1 << PowerPC::CR_EQ_BIT, ARM64_GPR_B32));
+                         common_arm64_logical_imm(1 << PPC_CR_EQ_BIT, ARM64_GPR_B32));
     common_arm64_cmp(&m_code.emit, WCR, ARM64_REG_WZR);
     common_arm64_csel(&m_code.emit, WA, WC, WA, CC_EQ);
 
     // GT
     common_arm64_orr_imm(&m_code.emit, WC, WA,
-                         common_arm64_logical_imm(1 << PowerPC::CR_GT_BIT, ARM64_GPR_B32));
+                         common_arm64_logical_imm(1 << PPC_CR_GT_BIT, ARM64_GPR_B32));
     common_arm64_cmp(&m_code.emit, CR, ARM64_REG_ZR);
     common_arm64_csel(&m_code.emit, WA, WC, WA, CC_GT);
 
@@ -767,7 +763,7 @@ void JitArm64::mtcrf(UGeckoInstruction inst)
     ARM64Reg RS = gpr.R(inst.RS);
     auto WB = gpr.GetScopedReg();
     ARM64Reg XB = common_arm64_encode_reg_to_64(WB);
-    common_arm64_movp2r(&m_code.emit, XB, PowerPC::ConditionRegister::s_crTable);
+    common_arm64_movp2r(&m_code.emit, XB, ppc_cr_table);
     for (int i = 0; i < 8; ++i)
     {
       if ((crm & (0x80 >> i)) != 0)
@@ -823,7 +819,7 @@ void JitArm64::mcrfs(UGeckoInstruction inst)
     common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF(fpscr));
   }
 
-  common_arm64_movp2r(&m_code.emit, XA, PowerPC::ConditionRegister::s_crTable);
+  common_arm64_movp2r(&m_code.emit, XA, ppc_cr_table);
   common_arm64_ldr_reg(&m_code.emit, CR, XA, common_arm64_arith_option(CR, true));
 }
 

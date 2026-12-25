@@ -402,7 +402,7 @@ bool ppc_symbols_load_map(symbol_db_t* db, const char* filename, bool bad)
         if (!good)
         {
           // check for BLR before function
-          PowerPC::TryReadInstResult read_result =
+          mmu_read_instruction_t read_result =
               mmu_try_read_instruction(&Core::System::GetInstance().GetMMU(), vaddress - 4);
           if (read_result.valid && read_result.hex == 0x4e800020)
           {

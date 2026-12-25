@@ -25,13 +25,13 @@ enum class FPCC
   FU = 1,  // ?
 };
 
-inline void CheckFPExceptions(PowerPC::PowerPCState& ppc_state)
+inline void CheckFPExceptions(ppc_state_t& ppc_state)
 {
   if (ppc_state.fpscr.FEX && (ppc_state.msr.FE0 || ppc_state.msr.FE1))
     GenerateProgramException(ppc_state, ProgramExceptionCause::FloatingPoint);
 }
 
-inline void UpdateFPExceptionSummary(PowerPC::PowerPCState& ppc_state)
+inline void UpdateFPExceptionSummary(ppc_state_t& ppc_state)
 {
   ppc_state.fpscr.VX = (ppc_state.fpscr.Hex & FPSCR_VX_ANY) != 0;
   ppc_state.fpscr.FEX = ((ppc_state.fpscr.Hex >> 22) & (ppc_state.fpscr.Hex & FPSCR_ANY_E)) != 0;
@@ -39,7 +39,7 @@ inline void UpdateFPExceptionSummary(PowerPC::PowerPCState& ppc_state)
   CheckFPExceptions(ppc_state);
 }
 
-inline void SetFPException(PowerPC::PowerPCState& ppc_state, u32 mask)
+inline void SetFPException(ppc_state_t& ppc_state, u32 mask)
 {
   if ((ppc_state.fpscr.Hex & mask) != mask)
   {
@@ -130,17 +130,17 @@ struct FPResult
 {
   bool HasNoInvalidExceptions() const { return (exception & FPSCR_VX_ANY) == 0; }
 
-  void SetException(PowerPC::PowerPCState& ppc_state, FPSCRExceptionFlag flag)
+  void SetException(ppc_state_t& ppc_state, u32 flag)
   {
     exception = flag;
     SetFPException(ppc_state, flag);
   }
 
   double value = 0.0;
-  FPSCRExceptionFlag exception{};
+  u32 exception = 0;
 };
 
-inline FPResult NI_mul(PowerPC::PowerPCState& ppc_state, double a, double b)
+inline FPResult NI_mul(ppc_state_t& ppc_state, double a, double b)
 {
   FPResult result{a * b};
 
@@ -151,7 +151,7 @@ inline FPResult NI_mul(PowerPC::PowerPCState& ppc_state, double a, double b)
       result.SetException(ppc_state, FPSCR_VXSNAN);
     }
 
-    ppc_state.fpscr.ClearFIFR();
+    ppc_state.fpscr.Hex &= ~(FPSCR_FI | FPSCR_FR);
 
     if (std::isnan(a))
     {
@@ -172,7 +172,7 @@ inline FPResult NI_mul(PowerPC::PowerPCState& ppc_state, double a, double b)
   return result;
 }
 
-inline FPResult NI_div(PowerPC::PowerPCState& ppc_state, double a, double b)
+inline FPResult NI_div(ppc_state_t& ppc_state, double a, double b)
 {
   FPResult result{a / b};
 
@@ -189,7 +189,7 @@ inline FPResult NI_div(PowerPC::PowerPCState& ppc_state, double a, double b)
     if (common_is_snan(a) || common_is_snan(b))
       result.SetException(ppc_state, FPSCR_VXSNAN);
 
-    ppc_state.fpscr.ClearFIFR();
+    ppc_state.fpscr.Hex &= ~(FPSCR_FI | FPSCR_FR);
 
     if (std::isnan(a))
     {
@@ -214,7 +214,7 @@ inline FPResult NI_div(PowerPC::PowerPCState& ppc_state, double a, double b)
   return result;
 }
 
-inline FPResult NI_add(PowerPC::PowerPCState& ppc_state, double a, double b)
+inline FPResult NI_add(ppc_state_t& ppc_state, double a, double b)
 {
   FPResult result{a + b};
 
@@ -223,7 +223,7 @@ inline FPResult NI_add(PowerPC::PowerPCState& ppc_state, double a, double b)
     if (common_is_snan(a) || common_is_snan(b))
       result.SetException(ppc_state, FPSCR_VXSNAN);
 
-    ppc_state.fpscr.ClearFIFR();
+    ppc_state.fpscr.Hex &= ~(FPSCR_FI | FPSCR_FR);
 
     if (std::isnan(a))
     {
@@ -242,12 +242,12 @@ inline FPResult NI_add(PowerPC::PowerPCState& ppc_state, double a, double b)
   }
 
   if (std::isinf(a) || std::isinf(b))
-    ppc_state.fpscr.ClearFIFR();
+    ppc_state.fpscr.Hex &= ~(FPSCR_FI | FPSCR_FR);
 
   return result;
 }
 
-inline FPResult NI_sub(PowerPC::PowerPCState& ppc_state, double a, double b)
+inline FPResult NI_sub(ppc_state_t& ppc_state, double a, double b)
 {
   FPResult result{a - b};
 
@@ -256,7 +256,7 @@ inline FPResult NI_sub(PowerPC::PowerPCState& ppc_state, double a, double b)
     if (common_is_snan(a) || common_is_snan(b))
       result.SetException(ppc_state, FPSCR_VXSNAN);
 
-    ppc_state.fpscr.ClearFIFR();
+    ppc_state.fpscr.Hex &= ~(FPSCR_FI | FPSCR_FR);
 
     if (std::isnan(a))
     {
@@ -275,14 +275,14 @@ inline FPResult NI_sub(PowerPC::PowerPCState& ppc_state, double a, double b)
   }
 
   if (std::isinf(a) || std::isinf(b))
-    ppc_state.fpscr.ClearFIFR();
+    ppc_state.fpscr.Hex &= ~(FPSCR_FI | FPSCR_FR);
 
   return result;
 }
 
 // The bulk work for fm(add/sub)(s)x operations
 template <bool sub, bool single>
-inline FPResult NI_madd_msub(PowerPC::PowerPCState& ppc_state, double a, double c, double b)
+inline FPResult NI_madd_msub(ppc_state_t& ppc_state, double a, double c, double b)
 {
   // The FMA instructions on PowerPC are incredibly weird, and the single precision variations are
   // the only ones with the unfortunate side effect of completely accurately emulating them
@@ -496,7 +496,7 @@ inline FPResult NI_madd_msub(PowerPC::PowerPCState& ppc_state, double a, double 
     if (common_is_snan(a) || common_is_snan(b) || common_is_snan(c))
       result.SetException(ppc_state, FPSCR_VXSNAN);
 
-    ppc_state.fpscr.ClearFIFR();
+    ppc_state.fpscr.Hex &= ~(FPSCR_FI | FPSCR_FR);
 
     if (std::isnan(a))
     {
@@ -520,19 +520,19 @@ inline FPResult NI_madd_msub(PowerPC::PowerPCState& ppc_state, double a, double 
   }
 
   if (std::isinf(a) || std::isinf(b) || std::isinf(c))
-    ppc_state.fpscr.ClearFIFR();
+    ppc_state.fpscr.Hex &= ~(FPSCR_FI | FPSCR_FR);
 
   return result;
 }
 
 template <bool single>
-inline FPResult NI_madd(PowerPC::PowerPCState& ppc_state, double a, double c, double b)
+inline FPResult NI_madd(ppc_state_t& ppc_state, double a, double c, double b)
 {
   return NI_madd_msub<false, single>(ppc_state, a, c, b);
 }
 
 template <bool single>
-inline FPResult NI_msub(PowerPC::PowerPCState& ppc_state, double a, double c, double b)
+inline FPResult NI_msub(ppc_state_t& ppc_state, double a, double c, double b)
 {
   return NI_madd_msub<true, single>(ppc_state, a, c, b);
 }

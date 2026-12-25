@@ -10,7 +10,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/MemArena.h"
 #include "Core/HW/MemmapC.h"
-#include "Core/PowerPC/PowerPCC.h"
+#include "Core/PowerPC/PowerPC.h"
 #include "Core/SystemC.h"
 
 RETRO_BEGIN_DECLS

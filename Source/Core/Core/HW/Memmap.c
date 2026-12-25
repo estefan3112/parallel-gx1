@@ -677,7 +677,7 @@ u8 *mem_get_pointer_and_size(const memory_manager_t *mem, u32 address, size_t *s
 
    ppc = core_system_ppc(mem->system);
    common_msg_alert(MEM_ALERT, "Unknown Pointer %#010x PC %#010x LR %#010x", (unsigned)address,
-         (unsigned)ppc_get_pc(ppc), (unsigned)ppc_get_lr(ppc));
+         (unsigned)ppc->ppc_state.pc, (unsigned)LR(ppc->ppc_state));
    *size = 0;
    return NULL;
 }

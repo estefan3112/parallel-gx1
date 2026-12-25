@@ -11,8 +11,8 @@
 #include "Core/HW/DVD/DVDInterfaceC.h"
 #include "Core/HW/Memmap.h"
 #include "Core/Host.h"
-#include "Core/PowerPC/MMUC.h"
-#include "Core/PowerPC/PowerPCC.h"
+#include "Core/PowerPC/MMU.h"
+#include "Core/PowerPC/PowerPC.h"
 #include "Core/SystemC.h"
 #include "DolphinLibretro/Common/PatchManager.h"
 
@@ -21,7 +21,7 @@
 void hle_unimplemented_function(void)
 {
    power_pc_t *const ppc = core_system_ppc(core_system_instance());
-   ppc_set_npc(ppc, ppc_get_lr(ppc));
+   ppc->ppc_state.npc = LR(ppc->ppc_state);
 }
 
 void hle_hb_reload(void)
@@ -56,27 +56,26 @@ void hle_gecko_code_handler(void)
 void hle_gecko_return(void)
 {
    /* Stack frame is built in GeckoCode.c, gecko_run_code_handler. */
-   power_pc_t *const ppc = core_system_ppc(core_system_instance());
-   uint32_t *const gprs  = ppc_gprs(ppc);
-   const uint32_t sp     = gprs[1];
+   ppc_state_t *const state = &core_system_ppc(core_system_instance())->ppc_state;
+   const uint32_t sp        = state->gpr[1];
    unsigned i;
 
-   gprs[1] = mmu_host_read_u32(sp + 8);
-   ppc_set_npc(ppc, mmu_host_read_u32(sp + 12));
-   ppc_set_lr(ppc, mmu_host_read_u32(sp + 16));
-   ppc_set_cr(ppc, mmu_host_read_u32(sp + 20));
+   state->gpr[1] = mmu_host_read_u32(sp + 8);
+   state->npc    = mmu_host_read_u32(sp + 12);
+   LR(*state)    = mmu_host_read_u32(sp + 16);
+   ppc_set_cr(state, mmu_host_read_u32(sp + 20));
    for (i = 0; i < 14; i++)
    {
       const uint32_t pair = sp + 24 + i * 16;
-      const uint64_t ps0  = mmu_host_read_u64(pair);
-      ppc_set_ps(ppc, i, ps0, mmu_host_read_u64(pair + 8));
+      state->ps[i].ps0    = mmu_host_read_u64(pair);
+      state->ps[i].ps1    = mmu_host_read_u64(pair + 8);
    }
 }
 
 void hle_patch_manager_trap(void)
 {
-   power_pc_t *const ppc = core_system_ppc(core_system_instance());
-   ppc_set_npc(ppc, patch_manager_trap(ppc_gprs(ppc), ppc_get_lr(ppc)));
+   ppc_state_t *const state = &core_system_ppc(core_system_instance())->ppc_state;
+   state->npc = patch_manager_trap(state->gpr, LR(*state));
 }
 
 /* The Patch Manager trap's view of the machine */
@@ -118,7 +117,7 @@ void patch_manager_main_ram_written(uint32_t address, uint32_t length)
    const uint32_t first        = address & ~31u;
    uint32_t line;
 
-   if (!length || !ppc_is_dcache_enabled(core_system_ppc(system)))
+   if (!length || !core_system_ppc(system)->ppc_state.m_enable_dcache)
       return;
    for (line = first; line - first < length + (address & 31u); line += 32)
       mmu_invalidate_dcache_line(core_system_mmu(system), line);

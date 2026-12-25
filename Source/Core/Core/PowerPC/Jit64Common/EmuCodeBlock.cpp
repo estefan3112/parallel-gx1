@@ -105,10 +105,10 @@ void EmuCodeBlock::FlushPCBeforeSlowAccess()
 x64_fixup_branch_t EmuCodeBlock::BATAddressLookup(X64Reg addr, X64Reg tmp, const void* bat_table)
 {
   common_x64_mov(&m_code.emit, 64, common_x64_r(tmp), common_x64_imm_ptr(bat_table));
-  common_x64_shr(&m_code.emit, 32, common_x64_r(addr), common_x64_imm8(PowerPC::BAT_INDEX_SHIFT));
+  common_x64_shr(&m_code.emit, 32, common_x64_r(addr), common_x64_imm8(PPC_BAT_INDEX_SHIFT));
   common_x64_mov(&m_code.emit, 32, common_x64_r(addr), common_x64_mcomplex(tmp, addr, SCALE_4, 0));
   common_x64_bt(&m_code.emit, 32, common_x64_r(addr),
-                common_x64_imm8(common_int_log2(PowerPC::BAT_MAPPED_BIT)));
+                common_x64_imm8(common_int_log2(PPC_BAT_MAPPED_BIT)));
 
   return common_x64_j_cc(&m_code.emit, CC_NC,
                          m_far_code.Enabled() ? X64_JUMP_NEAR : X64_JUMP_SHORT);
@@ -134,9 +134,9 @@ x64_fixup_branch_t EmuCodeBlock::CheckIfSafeAddress(const x64_oparg_t& reg_value
   common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH),
                  common_x64_imm_ptr(m_jit.m_mmu.dbat_table));
   common_x64_shr(&m_code.emit, 32, common_x64_r(RSCRATCH_EXTRA),
-                 common_x64_imm8(PowerPC::BAT_INDEX_SHIFT));
+                 common_x64_imm8(PPC_BAT_INDEX_SHIFT));
   common_x64_test(&m_code.emit, 32, common_x64_mcomplex(RSCRATCH, RSCRATCH_EXTRA, SCALE_4, 0),
-                  common_x64_imm32(PowerPC::BAT_PHYSICAL_BIT));
+                  common_x64_imm32(PPC_BAT_PHYSICAL_BIT));
 
   if (registers_in_use & COMMON_BIT(RSCRATCH_EXTRA))
     common_x64_pop_r(&m_code.emit, RSCRATCH_EXTRA);
@@ -655,7 +655,7 @@ bool EmuCodeBlock::WriteToConstAddress(int accessSize, x64_oparg_t arg, u32 addr
     return false;
   }
   else if (!update && m_jit.jo.fastmem && (m_jit.m_ppc_state.feature_flags & FEATURE_FLAG_MSR_DR) &&
-           !(m_jit.m_mmu.dbat_table[address >> PowerPC::BAT_INDEX_SHIFT] & PowerPC::BAT_MAPPED_BIT))
+           !(m_jit.m_mmu.dbat_table[address >> PPC_BAT_INDEX_SHIFT] & PPC_BAT_MAPPED_BIT))
   {
     // An address the page table translates: fastmem, as for one in a register, the fault
     // handler mapping its page or sending the access to its slow path.

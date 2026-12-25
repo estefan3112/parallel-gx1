@@ -78,12 +78,12 @@ struct CheckIdleOperands
 
 static s32 EndBlock(void* state, const void* data)
 {
-  auto* const ppc_state = static_cast<PowerPC::PowerPCState*>(state);
+  auto* const ppc_state = static_cast<ppc_state_t*>(state);
   const auto* const operands = static_cast<const EndBlockOperands*>(data);
   ppc_state->pc = ppc_state->npc;
   ppc_state->downcount -= operands->downcount;
-  PowerPC::UpdatePerformanceMonitor(operands->downcount, operands->num_load_stores,
-                                    operands->num_fp_inst, *ppc_state);
+  ppc_update_performance_monitor(operands->downcount, operands->num_load_stores,
+                                 operands->num_fp_inst, ppc_state);
   return 0;
 }
 
@@ -96,7 +96,7 @@ static s32 Interpret(void*, const void* data)
 
 static s32 InterpretWritePC(void* state, const void* data)
 {
-  auto* const ppc_state = static_cast<PowerPC::PowerPCState*>(state);
+  auto* const ppc_state = static_cast<ppc_state_t*>(state);
   const auto* const operands = static_cast<const InterpretOperands*>(data);
   ppc_state->pc = operands->current_pc;
   ppc_state->npc = operands->current_pc + 4;
@@ -106,7 +106,7 @@ static s32 InterpretWritePC(void* state, const void* data)
 
 static s32 InterpretAndCheckExceptions(void* state, const void* data)
 {
-  auto* const ppc_state = static_cast<PowerPC::PowerPCState*>(state);
+  auto* const ppc_state = static_cast<ppc_state_t*>(state);
   const auto* const operands = static_cast<const InterpretAndCheckExceptionsOperands*>(data);
   operands->interpret.func(operands->interpret.interpreter, operands->interpret.inst);
 
@@ -122,7 +122,7 @@ static s32 InterpretAndCheckExceptions(void* state, const void* data)
 
 static s32 InterpretAndCheckExceptionsWritePC(void* state, const void* data)
 {
-  auto* const ppc_state = static_cast<PowerPC::PowerPCState*>(state);
+  auto* const ppc_state = static_cast<ppc_state_t*>(state);
   const auto* const operands = static_cast<const InterpretAndCheckExceptionsOperands*>(data);
   ppc_state->pc = operands->interpret.current_pc;
   ppc_state->npc = operands->interpret.current_pc + 4;
@@ -131,7 +131,7 @@ static s32 InterpretAndCheckExceptionsWritePC(void* state, const void* data)
 
 static s32 HLEFunction(void* state, const void* data)
 {
-  auto* const ppc_state = static_cast<PowerPC::PowerPCState*>(state);
+  auto* const ppc_state = static_cast<ppc_state_t*>(state);
   const auto* const operands = static_cast<const HLEFunctionOperands*>(data);
   ppc_state->pc = operands->current_pc;
   hle_execute(operands->hook_index);
@@ -140,7 +140,7 @@ static s32 HLEFunction(void* state, const void* data)
 
 static s32 WriteBrokenBlockNPC(void* state, const void* data)
 {
-  auto* const ppc_state = static_cast<PowerPC::PowerPCState*>(state);
+  auto* const ppc_state = static_cast<ppc_state_t*>(state);
   const auto* const operands = static_cast<const WriteBrokenBlockNPCOperands*>(data);
   ppc_state->npc = operands->current_pc;
   return NEXT_CALLBACK(operands);
@@ -148,7 +148,7 @@ static s32 WriteBrokenBlockNPC(void* state, const void* data)
 
 static s32 CheckFPU(void* state, const void* data)
 {
-  auto* const ppc_state = static_cast<PowerPC::PowerPCState*>(state);
+  auto* const ppc_state = static_cast<ppc_state_t*>(state);
   const auto* const operands = static_cast<const CheckFPUOperands*>(data);
   if (!ppc_state->msr.FP)
   {
@@ -163,7 +163,7 @@ static s32 CheckFPU(void* state, const void* data)
 
 static s32 CheckIdle(void* state, const void* data)
 {
-  const auto* const ppc_state = static_cast<const PowerPC::PowerPCState*>(state);
+  const auto* const ppc_state = static_cast<const ppc_state_t*>(state);
   const auto* const operands = static_cast<const CheckIdleOperands*>(data);
   if (ppc_state->npc == operands->idle_pc)
     ct_idle(operands->core_timing);
@@ -211,7 +211,7 @@ void CachedInterpreter::ExecuteOneBlock()
     return;
   }
 
-  PowerPC::PowerPCState* const ppc_state = &m_ppc_state;
+  ppc_state_t* const ppc_state = &m_ppc_state;
   while (true)
   {
     const cached_callback_t callback = *reinterpret_cast<const cached_callback_t*>(normal_entry);

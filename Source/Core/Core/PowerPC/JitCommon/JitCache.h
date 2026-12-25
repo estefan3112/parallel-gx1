@@ -91,7 +91,7 @@ struct JitBlockData
   u8* normalEntry;
 
   // The features that this block was compiled with support for.
-  CPUEmuFeatureFlags feature_flags;
+  u32 feature_flags;
   // The effective address (PC) for the beginning of the block.
   u32 effectiveAddress;
   // The physical address of the code represented by this block.
@@ -304,7 +304,7 @@ public:
   // Look for the block in the slow but accurate way.
   // This function shall be used if FastLookupIndexForAddress() failed.
   // This might return nullptr if there is no such block.
-  JitBlock* GetBlockFromStartAddress(u32 em_address, CPUEmuFeatureFlags feature_flags);
+  JitBlock* GetBlockFromStartAddress(u32 em_address, u32 feature_flags);
 
   // Get the normal entry for the block associated with the current program
   // counter. This will JIT code if necessary. (This is the reference
@@ -314,7 +314,7 @@ public:
 
   // The block suspended at the address whose code is there again, back in the lookups and
   // linked: what Jit tries before it compiles
-  bool ResumeBlock(u32 em_address, CPUEmuFeatureFlags feature_flags);
+  bool ResumeBlock(u32 em_address, u32 feature_flags);
 
   void InvalidateICache(u32 address, u32 length, bool forced);
   void InvalidateICacheLine(u32 address);
@@ -338,14 +338,13 @@ private:
   void LinkBlockExits(JitBlock& block);
   void LinkIncoming(JitBlock& block);
   void LinkBlock(JitBlock& block);
-  void NoteUnlinkedExits(u32 address, CPUEmuFeatureFlags feature_flags);
+  void NoteUnlinkedExits(u32 address, u32 feature_flags);
   bool UnlinkBlock(const JitBlock& block);
   void InvalidateICacheInternal(u32 physical_address, u32 address, u32 length, bool forced);
 
-  JitBlock* MoveBlockIntoFastCache(u32 em_address, CPUEmuFeatureFlags feature_flags);
-  bool TranslateCodeAddress(u32 em_address, CPUEmuFeatureFlags feature_flags,
-                            u32* physical_address);
-  JitBlock* FindBlock(u32 em_address, u32 physical_address, CPUEmuFeatureFlags feature_flags);
+  JitBlock* MoveBlockIntoFastCache(u32 em_address, u32 feature_flags);
+  bool TranslateCodeAddress(u32 em_address, u32 feature_flags, u32* physical_address);
+  JitBlock* FindBlock(u32 em_address, u32 physical_address, u32 feature_flags);
   void NoteFetches(JitBlock& block, const PPCAnalyst::CodeBlock& code_block,
                    const PPCAnalyst::CodeOp* code_buffer);
   void NoteFetchesInOrder(JitBlock& block, const PPCAnalyst::CodeBlock& code_block,
@@ -424,8 +423,7 @@ private:
   void EraseBlock(JitBlock* block);
   void LeavePhysicalLists(JitBlock* block);
   void PlaceBlock(JitBlock* block, u32 first_page, u32 second_page);
-  JitBlock* ResumeSuspendedBlock(u32 em_address, u32 physical_address,
-                                 CPUEmuFeatureFlags feature_flags);
+  JitBlock* ResumeSuspendedBlock(u32 em_address, u32 physical_address, u32 feature_flags);
 
   // The nodes, in chunks of RANGE_NODE_CHUNK the cache keeps, the free ones in a list; the first
   // RANGE_NODE_CHUNKS_START are one allocation made with the cache, its nodes handed out in

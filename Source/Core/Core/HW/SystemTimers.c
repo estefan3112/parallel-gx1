@@ -54,7 +54,7 @@
 #include "Core/HW/VideoInterface.h"
 #include "Core/IOS/IosKernel.h"
 #include "Core/PatchEngine.h"
-#include "Core/PowerPC/PowerPCC.h"
+#include "Core/PowerPC/PowerPC.h"
 
 #define ST_CLOCK_GC 486000000u  /* 486 MHz */
 #define ST_CLOCK_WII 729000000u /* 729 MHz */

@@ -84,7 +84,7 @@ void JitArm64::EmitBackpatchRoutine(u32 flags, MemAccessMode mode, ARM64Reg RS, 
       memory_base = common_arm64_encode_reg_to_64(temp);
       memory_offset = ARM64_REG_W0;
 
-      common_arm64_lsr(&m_code.emit, temp, addr, PowerPC::BAT_INDEX_SHIFT);
+      common_arm64_lsr(&m_code.emit, temp, addr, PPC_BAT_INDEX_SHIFT);
       common_arm64_ldr_reg(&m_code.emit, memory_base, MEM_REG,
                            common_arm64_arith_option(temp, true));
 
@@ -97,7 +97,7 @@ void JitArm64::EmitBackpatchRoutine(u32 flags, MemAccessMode mode, ARM64Reg RS, 
       }
 
       common_arm64_and_imm(&m_code.emit, memory_offset, addr,
-                           common_arm64_logical_imm(PowerPC::BAT_PAGE_SIZE - 1, ARM64_GPR_B64));
+                           common_arm64_logical_imm(PPC_BAT_PAGE_SIZE - 1, ARM64_GPR_B64));
     }
     else if (emit_slow_access && emitting_routine)
     {

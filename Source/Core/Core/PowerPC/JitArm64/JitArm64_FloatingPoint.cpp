@@ -583,15 +583,15 @@ void JitArm64::FloatCompare(UGeckoInstruction inst, bool upper)
   common_arm64_movi2r(&m_code.emit, XA, 0);
   if (fprf)
     common_arm64_orr_imm(&m_code.emit, fpscr_reg, fpscr_reg,
-                         common_arm64_logical_imm(PowerPC::CR_EQ << FPRF_SHIFT, ARM64_GPR_B32));
+                         common_arm64_logical_imm(PPC_CR_EQ << FPRF_SHIFT, ARM64_GPR_B32));
 
   continue1 = common_arm64_b(&m_code.emit);
 
   common_arm64_set_jump_target(&m_code.emit, pNaN);
-  common_arm64_movi2r(&m_code.emit, XA, ~(1ULL << PowerPC::CR_EMU_LT_BIT));
+  common_arm64_movi2r(&m_code.emit, XA, ~(1ULL << PPC_CR_EMU_LT_BIT));
   if (fprf)
     common_arm64_orr_imm(&m_code.emit, fpscr_reg, fpscr_reg,
-                         common_arm64_logical_imm(PowerPC::CR_SO << FPRF_SHIFT, ARM64_GPR_B32));
+                         common_arm64_logical_imm(PPC_CR_SO << FPRF_SHIFT, ARM64_GPR_B32));
 
   if (a != b)
   {
@@ -601,15 +601,15 @@ void JitArm64::FloatCompare(UGeckoInstruction inst, bool upper)
     common_arm64_movi2r(&m_code.emit, XA, 1);
     if (fprf)
       common_arm64_orr_imm(&m_code.emit, fpscr_reg, fpscr_reg,
-                           common_arm64_logical_imm(PowerPC::CR_GT << FPRF_SHIFT, ARM64_GPR_B32));
+                           common_arm64_logical_imm(PPC_CR_GT << FPRF_SHIFT, ARM64_GPR_B32));
 
     continue3 = common_arm64_b(&m_code.emit);
 
     common_arm64_set_jump_target(&m_code.emit, pLesser);
-    common_arm64_movi2r(&m_code.emit, XA, ~(1ULL << PowerPC::CR_EMU_SO_BIT));
+    common_arm64_movi2r(&m_code.emit, XA, ~(1ULL << PPC_CR_EMU_SO_BIT));
     if (fprf)
       common_arm64_orr_imm(&m_code.emit, fpscr_reg, fpscr_reg,
-                           common_arm64_logical_imm(PowerPC::CR_LT << FPRF_SHIFT, ARM64_GPR_B32));
+                           common_arm64_logical_imm(PPC_CR_LT << FPRF_SHIFT, ARM64_GPR_B32));
 
     common_arm64_set_jump_target(&m_code.emit, continue2);
     common_arm64_set_jump_target(&m_code.emit, continue3);

@@ -30,10 +30,7 @@ namespace Core
 class System;
 }  // namespace Core
 typedef struct mmu mmu_t;
-namespace PowerPC
-{
-struct PowerPCState;
-}  // namespace PowerPC
+typedef struct ppc_state ppc_state_t;
 typedef struct symbol_db symbol_db_t;
 
 // Use these to control the instruction selection
@@ -222,7 +219,7 @@ public:
   u32 m_no_space_address = 0xffffffff;
 
   Core::System& m_system;
-  PowerPC::PowerPCState& m_ppc_state;
+  ppc_state_t& m_ppc_state;
   mmu_t& m_mmu;
   symbol_db_t& m_ppc_symbol_db;
 };

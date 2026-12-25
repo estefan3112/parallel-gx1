@@ -36,7 +36,7 @@
 
 
 /* A page's offset bits */
-static const u32 PAGE_OFFSET_MASK = PowerPC::HW_PAGE_MASK;
+static const u32 PAGE_OFFSET_MASK = PPC_HW_PAGE_MASK;
 
 /* An address as the key of a code address map */
 static const void* AddressKey(u32 address)
@@ -785,8 +785,7 @@ void JitBaseBlockCache::FetchAgain(const JitBlock& block)
   }
 }
 
-bool JitBaseBlockCache::TranslateCodeAddress(u32 addr, CPUEmuFeatureFlags feature_flags,
-                                             u32* physical_address)
+bool JitBaseBlockCache::TranslateCodeAddress(u32 addr, u32 feature_flags, u32* physical_address)
 {
   if (feature_flags & FEATURE_FLAG_MSR_IR)
   {
@@ -801,8 +800,7 @@ bool JitBaseBlockCache::TranslateCodeAddress(u32 addr, CPUEmuFeatureFlags featur
 }
 
 /* The block that runs at the effective address, its code at the physical address */
-JitBlock* JitBaseBlockCache::FindBlock(u32 addr, u32 physical_address,
-                                       CPUEmuFeatureFlags feature_flags)
+JitBlock* JitBaseBlockCache::FindBlock(u32 addr, u32 physical_address, u32 feature_flags)
 {
   JitBlock* const* const head = jit_block_lists_find(&block_map, AddressKey(physical_address));
   for (JitBlock* b = head ? *head : nullptr; b; b = b->next_at_address)
@@ -813,7 +811,7 @@ JitBlock* JitBaseBlockCache::FindBlock(u32 addr, u32 physical_address,
   return nullptr;
 }
 
-JitBlock* JitBaseBlockCache::GetBlockFromStartAddress(u32 addr, CPUEmuFeatureFlags feature_flags)
+JitBlock* JitBaseBlockCache::GetBlockFromStartAddress(u32 addr, u32 feature_flags)
 {
   u32 physical_address;
   if (!TranslateCodeAddress(addr, feature_flags, &physical_address))
@@ -994,8 +992,7 @@ void JitBaseBlockCache::PlaceBlock(JitBlock* block, u32 first_page, u32 second_p
  * its own can move. A game can load one of a few pieces of code into the same place in turn, so
  * the others stay suspended for when theirs is back, the newest few: older ones are destroyed, as
  * the invalidation would have done. */
-JitBlock* JitBaseBlockCache::ResumeSuspendedBlock(u32 addr, u32 physical_address,
-                                                  CPUEmuFeatureFlags feature_flags)
+JitBlock* JitBaseBlockCache::ResumeSuspendedBlock(u32 addr, u32 physical_address, u32 feature_flags)
 {
   u32 others = 0, second_ea = 0, second_pa = 0;
   bool second_valid = false;
@@ -1063,7 +1060,7 @@ JitBlock* JitBaseBlockCache::ResumeSuspendedBlock(u32 addr, u32 physical_address
   return nullptr;
 }
 
-bool JitBaseBlockCache::ResumeBlock(u32 em_address, CPUEmuFeatureFlags feature_flags)
+bool JitBaseBlockCache::ResumeBlock(u32 em_address, u32 feature_flags)
 {
   // here, before a compile, nothing is walking the cache's lists: the oldest suspended past the
   // limit go
@@ -1126,7 +1123,7 @@ void JitBaseBlockCache::InvalidateICache(u32 initial_address, u32 initial_length
     const auto translated = mmu_jit_cache_translate_address(&m_jit.m_mmu, address);
 
     const bool address_from_bat = translated.valid && translated.translated && translated.from_bat;
-    const int shift = address_from_bat ? PowerPC::BAT_INDEX_SHIFT : PowerPC::HW_PAGE_INDEX_SHIFT;
+    const int shift = address_from_bat ? PPC_BAT_INDEX_SHIFT : PPC_HW_PAGE_INDEX_SHIFT;
     const u32 mask = ~((1u << shift) - 1u);
     const u32 first_address = address;
     const u32 last_address = address + (length - 1u);
@@ -1434,7 +1431,7 @@ void JitBaseBlockCache::LinkBlock(JitBlock& block)
 
 /* An exit to the effective address left unlinked: the blocks suspended there link those coming in
  * when they are taken back */
-void JitBaseBlockCache::NoteUnlinkedExits(u32 address, CPUEmuFeatureFlags feature_flags)
+void JitBaseBlockCache::NoteUnlinkedExits(u32 address, u32 feature_flags)
 {
   JitBlock* const* const head = jit_block_lists_find(&suspended_map, AddressKey(address));
   JitBlock* b;
@@ -1540,7 +1537,7 @@ void JitBaseBlockCache::DestroyBlockCommon(JitBlock& block)
   WriteDestroyBlock(block);
 }
 
-JitBlock* JitBaseBlockCache::MoveBlockIntoFastCache(u32 addr, CPUEmuFeatureFlags feature_flags)
+JitBlock* JitBaseBlockCache::MoveBlockIntoFastCache(u32 addr, u32 feature_flags)
 {
   u32 physical_address;
   JitBlock* block;

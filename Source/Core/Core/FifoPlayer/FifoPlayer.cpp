@@ -612,7 +612,7 @@ static void fifop_load_memory(fifo_player_t* fp)
 {
   auto& ppc_state = fp->system->GetPPCState();
 
-  UReg_MSR newMSR;
+  UReg_MSR newMSR{};
   newMSR.DR = 1;
   newMSR.IR = 1;
   ppc_state.msr.Hex = newMSR.Hex;

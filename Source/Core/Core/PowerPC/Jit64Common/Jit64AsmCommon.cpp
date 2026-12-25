@@ -329,9 +329,8 @@ void CommonAsmRoutines::GenMfcr()
 
     // SO: Bit 59 set; set flag bit 0
     // LT: Bit 62 set; set flag bit 3
-    common_x64_shr(&m_code.emit, 64, common_x64_r(cr_val), common_x64_imm8(PowerPC::CR_EMU_SO_BIT));
-    common_x64_and(&m_code.emit, 32, common_x64_r(cr_val),
-                   common_x64_imm8(PowerPC::CR_LT | PowerPC::CR_SO));
+    common_x64_shr(&m_code.emit, 64, common_x64_r(cr_val), common_x64_imm8(PPC_CR_EMU_SO_BIT));
+    common_x64_and(&m_code.emit, 32, common_x64_r(cr_val), common_x64_imm8(PPC_CR_LT | PPC_CR_SO));
     common_x64_or(&m_code.emit, 32, common_x64_r(dst), common_x64_r(cr_val));
   }
   common_x64_ret(&m_code.emit);

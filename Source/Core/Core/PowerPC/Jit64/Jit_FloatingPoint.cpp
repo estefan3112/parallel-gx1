@@ -1008,7 +1008,7 @@ void Jit64::FloatCompare(UGeckoInstruction inst, bool upper)
   int a = inst.FA;
   int b = inst.FB;
   u32 crf = inst.CRFD;
-  int output[4] = {PowerPC::CR_SO, PowerPC::CR_EQ, PowerPC::CR_GT, PowerPC::CR_LT};
+  int output[4] = {PPC_CR_SO, PPC_CR_EQ, PPC_CR_GT, PPC_CR_LT};
 
   // Merge neighboring fcmp and cror (the primary use of cror).
   UGeckoInstruction next = js.op[1].inst;
@@ -1062,43 +1062,35 @@ void Jit64::FloatCompare(UGeckoInstruction inst, bool upper)
     pGreater = common_x64_j_cc(&m_code.emit, CC_B, X64_JUMP_SHORT);
   }
 
-  common_x64_mov(
-      &m_code.emit, 64, common_x64_r(RSCRATCH),
-      common_x64_imm64(PowerPC::ConditionRegister::PPCToInternal(output[PowerPC::CR_EQ_BIT])));
+  common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH),
+                 common_x64_imm64(ppc_cr_table[output[PPC_CR_EQ_BIT]]));
   if (fprf)
-    common_x64_or(&m_code.emit, 32, PPCSTATE(fpscr),
-                  common_x64_imm32(PowerPC::CR_EQ << FPRF_SHIFT));
+    common_x64_or(&m_code.emit, 32, PPCSTATE(fpscr), common_x64_imm32(PPC_CR_EQ << FPRF_SHIFT));
 
   continue1 = common_x64_j(&m_code.emit, X64_JUMP_SHORT);
 
   common_x64_set_jump_target(&m_code.emit, pNaN);
-  common_x64_mov(
-      &m_code.emit, 64, common_x64_r(RSCRATCH),
-      common_x64_imm64(PowerPC::ConditionRegister::PPCToInternal(output[PowerPC::CR_SO_BIT])));
+  common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH),
+                 common_x64_imm64(ppc_cr_table[output[PPC_CR_SO_BIT]]));
   if (fprf)
-    common_x64_or(&m_code.emit, 32, PPCSTATE(fpscr),
-                  common_x64_imm32(PowerPC::CR_SO << FPRF_SHIFT));
+    common_x64_or(&m_code.emit, 32, PPCSTATE(fpscr), common_x64_imm32(PPC_CR_SO << FPRF_SHIFT));
 
   if (a != b)
   {
     continue2 = common_x64_j(&m_code.emit, X64_JUMP_SHORT);
 
     common_x64_set_jump_target(&m_code.emit, pGreater);
-    common_x64_mov(
-        &m_code.emit, 64, common_x64_r(RSCRATCH),
-        common_x64_imm64(PowerPC::ConditionRegister::PPCToInternal(output[PowerPC::CR_GT_BIT])));
+    common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH),
+                   common_x64_imm64(ppc_cr_table[output[PPC_CR_GT_BIT]]));
     if (fprf)
-      common_x64_or(&m_code.emit, 32, PPCSTATE(fpscr),
-                    common_x64_imm32(PowerPC::CR_GT << FPRF_SHIFT));
+      common_x64_or(&m_code.emit, 32, PPCSTATE(fpscr), common_x64_imm32(PPC_CR_GT << FPRF_SHIFT));
     continue3 = common_x64_j(&m_code.emit, X64_JUMP_SHORT);
 
     common_x64_set_jump_target(&m_code.emit, pLesser);
-    common_x64_mov(
-        &m_code.emit, 64, common_x64_r(RSCRATCH),
-        common_x64_imm64(PowerPC::ConditionRegister::PPCToInternal(output[PowerPC::CR_LT_BIT])));
+    common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH),
+                   common_x64_imm64(ppc_cr_table[output[PPC_CR_LT_BIT]]));
     if (fprf)
-      common_x64_or(&m_code.emit, 32, PPCSTATE(fpscr),
-                    common_x64_imm32(PowerPC::CR_LT << FPRF_SHIFT));
+      common_x64_or(&m_code.emit, 32, PPCSTATE(fpscr), common_x64_imm32(PPC_CR_LT << FPRF_SHIFT));
   }
 
   common_x64_set_jump_target(&m_code.emit, continue1);

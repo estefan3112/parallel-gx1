@@ -21,7 +21,6 @@
 #include "Core/PowerPC/Jit64/RegCache/GPRRegCache.h"
 #include "Core/PowerPC/Jit64/RegCache/RCMode.h"
 
-using namespace PowerPC;
 
 RCOpArg RCOpArg::Imm32(u32 imm)
 {

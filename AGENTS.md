@@ -480,7 +480,8 @@ delivery summary, not in the commit message.
   `Tools/stutter/fpurc.sh <core>` builds `fpurc.c`'s program (floating
   point and paired single instructions with the record bit set, each the
   last use of its result in its block, then fctiw and fctiwz of NaNs and
-  ordinary values from doubles and singles), runs it on the recompiler
+  ordinary values from doubles and singles, then a compare of each result
+  with the FPSCR it leaves), runs it on the recompiler
   and on the interpreter and compares the CR, FPRs and conversions each
   saved (`--ram`); it must print PASS. Run it for any change to a
   recompiler's register cache, its interpreter fallback, its float to

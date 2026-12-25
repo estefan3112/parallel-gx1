@@ -46,8 +46,7 @@ bool IsPairedSingleInstruction(UGeckoInstruction inst)
 // Paired single instructions are illegal to execute if HID2.PSE is not set.
 // It's also illegal to execute psq_l, psq_lu, psq_st, and psq_stu if HID2.PSE is enabled,
 // but HID2.LSQE is not set.
-static bool IsInvalidPairedSingleExecution(const PowerPC::PowerPCState& ppc_state,
-                                           UGeckoInstruction inst)
+static bool IsInvalidPairedSingleExecution(const ppc_state_t& ppc_state, UGeckoInstruction inst)
 {
   if (!HID2(ppc_state).PSE && IsPairedSingleInstruction(inst))
     return true;
@@ -58,13 +57,13 @@ static bool IsInvalidPairedSingleExecution(const PowerPC::PowerPCState& ppc_stat
 
 static void interp_update_pc(interpreter_t* interpreter)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   interpreter->last_pc = ppc_state.pc;
   ppc_state.pc = ppc_state.npc;
 }
 
-void interp_construct(interpreter_t* interpreter, Core::System* system,
-                      PowerPC::PowerPCState* ppc_state, mmu_t* mmu, symbol_db_t* ppc_symbol_db)
+void interp_construct(interpreter_t* interpreter, Core::System* system, ppc_state_t* ppc_state,
+                      mmu_t* mmu, symbol_db_t* ppc_symbol_db)
 {
   interpreter->base.kind = CPU_CORE_INTERPRETER;
   interpreter->system = system;
@@ -93,7 +92,7 @@ static bool interp_handle_function_hooking(interpreter_t* interpreter, u32 addre
   if (type == HLE_HOOK_NONE)
     return false;
 
-  interp_hle_function(interpreter, hook_index);
+  interp_hle_function(interpreter, UGeckoInstruction{hook_index});
 
   return type != HLE_HOOK_START;
 }
@@ -156,14 +155,14 @@ int interp_single_step_inner(interpreter_t* interpreter)
 
   interp_update_pc(interpreter);
 
-  PowerPC::UpdatePerformanceMonitor(opinfo->num_cycles, (opinfo->flags & FL_LOADSTORE) != 0,
-                                    (opinfo->flags & FL_USE_FPU) != 0, *interpreter->ppc_state);
+  ppc_update_performance_monitor(opinfo->num_cycles, (opinfo->flags & FL_LOADSTORE) != 0,
+                                 (opinfo->flags & FL_USE_FPU) != 0, interpreter->ppc_state);
   return opinfo->num_cycles;
 }
 
 void interp_single_step(interpreter_t* interpreter)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   auto& core_timing = interpreter->system->GetCoreTiming();
   auto& core_timing_globals = core_timing.globals;
 
@@ -195,7 +194,7 @@ int interp_run_block(interpreter_t* interpreter)
 // FastRun - inspired by GCemu (to imitate the JIT so that they can be compared).
 void interp_run(interpreter_t* interpreter)
 {
-  PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  ppc_state_t& ppc_state = *interpreter->ppc_state;
   auto& core_timing = interpreter->system->GetCoreTiming();
   cpu_manager_t* const cpu = &interpreter->system->GetCPU();
   while (cpu_state(cpu) == CPU_STATE_RUNNING)
@@ -220,7 +219,7 @@ void interp_unknown_instruction(interpreter_t* interpreter, UGeckoInstruction in
   NOTICE_LOG(POWERPC, "Last PC = %08x : %08x", last_pc, opcode);
   Dolphin_Debugger::PrintCallstack(COMMON_LOG_POWERPC, COMMON_LOG_LNOTICE);
 
-  const PowerPC::PowerPCState& ppc_state = *interpreter->ppc_state;
+  const ppc_state_t& ppc_state = *interpreter->ppc_state;
   NOTICE_LOG(POWERPC,
              "\nIntCPU: Unknown instruction %08x at PC = %08x  last_PC = %08x  LR = %08x\n",
              inst.hex, ppc_state.pc, last_pc, LR(ppc_state));

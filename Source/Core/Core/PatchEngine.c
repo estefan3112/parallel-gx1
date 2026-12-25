@@ -18,8 +18,8 @@
 #include "Core/ConfigManager.h"
 #include "Core/GeckoCode.h"
 #include "Core/HW/Memmap.h"
-#include "Core/PowerPC/MMUC.h"
-#include "Core/PowerPC/PowerPCC.h"
+#include "Core/PowerPC/MMU.h"
+#include "Core/PowerPC/PowerPC.h"
 #include "DolphinLibretro/Cheats.h"
 #include "DolphinLibretro/Common/PatchManager.h"
 
@@ -351,8 +351,8 @@ static bool is_in_low_memory(power_pc_t *ppc)
    uint32_t thread;
    unsigned count;
 
-   if (       is_low_memory(ppc_get_pc(ppc)) || is_low_memory(ppc_get_lr(ppc))
-         || is_stack_in_low_memory(ppc_gprs(ppc)[1])
+   if (       is_low_memory(ppc->ppc_state.pc) || is_low_memory(LR(ppc->ppc_state))
+         || is_stack_in_low_memory(ppc->ppc_state.gpr[1])
          || is_context_in_low_memory(mmu_host_read_u32(0x800000d4)))
       return true;
    thread = mmu_host_read_u32(0x800000dc);
@@ -374,7 +374,7 @@ static patch_view_t get_view(core_system_t *system)
 
    view.ram  = NULL;
    view.size = 0;
-   if (       !ppc_is_dcache_enabled(core_system_ppc(system)) && memory->ram
+   if (       !core_system_ppc(system)->ppc_state.m_enable_dcache && memory->ram
          && memory->ram_size >= 4
          && common_read_be32(memory->ram) == mmu_host_read_u32(0x80000000u))
    {
@@ -458,7 +458,7 @@ static void apply_patches(core_system_t *system)
  * We require at least 2 stack frames, if the stack is shallower than that then it won't work. */
 static bool is_stack_valid(power_pc_t *ppc)
 {
-   const uint32_t sp = ppc_gprs(ppc)[1];
+   const uint32_t sp = ppc->ppc_state.gpr[1];
    uint32_t above, address;
 
    if (!mmu_host_is_ram_address(sp))
@@ -484,11 +484,18 @@ static bool has_frame_patches(void)
    return gecko_num_active_codes() || ar_num_active_codes();
 }
 
+/* Whether both its data and its instructions are at translated addresses, as the game's are but in
+ * an exception's first instructions */
+static bool is_translating(const power_pc_t *ppc)
+{
+   return ppc->ppc_state.msr.DR && ppc->ppc_state.msr.IR;
+}
+
 void patch_engine_reload(core_system_t *system)
 {
    patch_engine_shutdown();
    load_patches();
-   if (ppc_is_translating(core_system_ppc(system)))
+   if (is_translating(core_system_ppc(system)))
       apply_patches(system);
 }
 
@@ -505,7 +512,7 @@ bool patch_engine_apply_frame_patches(core_system_t *system)
     * callback hook we can end up catching the game in an exception vector.
     * We deal with this by returning false so that SystemTimers will reschedule us in a few cycles
     * where we can try again after the CPU hopefully returns back to the normal instruction flow. */
-   if (!ppc_is_translating(ppc) || !is_stack_valid(ppc))
+   if (!is_translating(ppc) || !is_stack_valid(ppc))
       return false;
 
    apply_patches(system);

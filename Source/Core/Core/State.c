@@ -8,7 +8,7 @@
 #include "Core/HW/HW.h"
 #include "Core/HW/MemmapC.h"
 #include "Core/HW/VideoInterface.h"
-#include "Core/PowerPC/PowerPCC.h"
+#include "Core/PowerPC/PowerPC.h"
 #include "VideoCommon/VideoC.h"
 
 #define STATE_MIB 0x100000u

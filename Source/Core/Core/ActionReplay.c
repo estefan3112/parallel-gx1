@@ -29,7 +29,7 @@
 #include "Core/CheatCodes.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/PatchEngine.h"
-#include "Core/PowerPC/MMUC.h"
+#include "Core/PowerPC/MMU.h"
 
 /* A command: the address's low bits, the size of the data, and what is done */
 #define COMMAND_ADDRESS(command) (((command) & 0x01ffffffu) | 0x80000000u)

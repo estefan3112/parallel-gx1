@@ -331,10 +331,9 @@ void Jit64::dcbx(UGeckoInstruction inst)
     // Translate effective address to physical address.
     bat_lookup_failed = BATAddressLookup(addr, tmp, m_jit.m_mmu.ibat_table);
     common_x64_mov(&m_code.emit, 32, common_x64_r(tmp), common_x64_r(effective_address));
-    common_x64_and(&m_code.emit, 32, common_x64_r(tmp),
-                   common_x64_imm32(PowerPC::BAT_PAGE_SIZE - 1));
+    common_x64_and(&m_code.emit, 32, common_x64_r(tmp), common_x64_imm32(PPC_BAT_PAGE_SIZE - 1));
     common_x64_and(&m_code.emit, 32, common_x64_r(addr),
-                   common_x64_imm32(~(PowerPC::BAT_PAGE_SIZE - 1)));
+                   common_x64_imm32(~(PPC_BAT_PAGE_SIZE - 1)));
     common_x64_or(&m_code.emit, 32, common_x64_r(addr), common_x64_r(tmp));
   }
 
@@ -439,10 +438,9 @@ void Jit64::dcbz(UGeckoInstruction inst)
     // Perform lookup to see if we can use fast path.
     common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm_ptr(m_mmu.dbat_table));
     common_x64_push_r(&m_code.emit, RSCRATCH);
-    common_x64_shr(&m_code.emit, 32, common_x64_r(RSCRATCH),
-                   common_x64_imm8(PowerPC::BAT_INDEX_SHIFT));
+    common_x64_shr(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm8(PPC_BAT_INDEX_SHIFT));
     common_x64_test(&m_code.emit, 32, common_x64_mcomplex(RSCRATCH2, RSCRATCH, SCALE_4, 0),
-                    common_x64_imm32(PowerPC::BAT_PHYSICAL_BIT));
+                    common_x64_imm32(PPC_BAT_PHYSICAL_BIT));
     common_x64_pop_r(&m_code.emit, RSCRATCH);
     x64_fixup_branch_t slow = common_x64_j_cc(&m_code.emit, CC_Z, X64_JUMP_NEAR);
 

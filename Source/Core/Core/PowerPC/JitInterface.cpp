@@ -240,7 +240,8 @@ void jiti_compile_exception_check(jit_interface_t* jiti, enum jiti_exception_typ
 
       // Check in case the code has been replaced since: do we need to do this?
       const OpType optype =
-          PPCTables::GetOpInfo(mmu_host_read_u32(ppc_state.pc), ppc_state.pc)->type;
+          PPCTables::GetOpInfo(UGeckoInstruction{mmu_host_read_u32(ppc_state.pc)}, ppc_state.pc)
+              ->type;
       if (optype != OpType::Store && optype != OpType::StoreFP && optype != OpType::StorePS)
         return;
     }

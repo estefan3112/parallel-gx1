@@ -60,12 +60,22 @@
 
 #include "VideoCommon/EFBInterface.h"
 
-using namespace PowerPC;
 
 static constexpr u32 PAGE_MAPPING_CHANGES_START = 16384;
+static constexpr u32 PAGE_TABLE_MIN_SIZE = 0x10000;
 
 namespace
 {
+// What an access is checked and refused as
+enum class XCheckTLBFlag
+{
+  NoException,
+  Read,
+  Write,
+  Opcode,
+  OpcodeNoException
+};
+
 enum class TranslateAddressResultEnum : u8
 {
   BAT_TRANSLATED,
@@ -150,8 +160,8 @@ static void mmu_apply_mapping_changes(mmu_t* mmu);
 template <const XCheckTLBFlag flag>
 static TranslateAddressResult mmu_translate_page_address(mmu_t* mmu, const EffectiveAddress address,
                                                          bool* wi);
-static void mmu_update_bats(mmu_t* mmu, BatTable& bat_table, u32 base_spr);
-static void mmu_update_fake_mmu_bat(mmu_t* mmu, BatTable& bat_table, u32 start_addr);
+static void mmu_update_bats(mmu_t* mmu, u32* bat_table, u32 base_spr);
+static void mmu_update_fake_mmu_bat(mmu_t* mmu, u32* bat_table, u32 start_addr);
 template <const XCheckTLBFlag flag>
 static TranslateAddressResult mmu_translate_address(mmu_t* mmu, u32 address);
 
@@ -345,8 +355,8 @@ static T mmu_read_from_hardware(mmu_t* mmu, u32 em_address)
   static_assert(flag == XCheckTLBFlag::NoException || flag == XCheckTLBFlag::Read ||
                 flag == XCheckTLBFlag::OpcodeNoException);
 
-  const u32 em_address_start_page = em_address & ~HW_PAGE_MASK;
-  const u32 em_address_end_page = (em_address + sizeof(T) - 1) & ~HW_PAGE_MASK;
+  const u32 em_address_start_page = em_address & ~PPC_HW_PAGE_MASK;
+  const u32 em_address_end_page = (em_address + sizeof(T) - 1) & ~PPC_HW_PAGE_MASK;
   if (em_address_start_page != em_address_end_page)
   {
     // This could be unaligned down to the byte level... hopefully this is rare, so doing it this
@@ -419,7 +429,7 @@ static T mmu_read_from_hardware(mmu_t* mmu, u32 em_address)
     }
     else
     {
-      ppc_cache_read(&mmu->ppc_state->dCache, (*mmu->memory), em_address, &value, sizeof(T),
+      ppc_cache_read(&mmu->ppc_state->dCache, mmu->memory, em_address, &value, sizeof(T),
                      HID0((*mmu->ppc_state)).DLOCK || flag != XCheckTLBFlag::Read);
     }
 
@@ -438,7 +448,7 @@ static T mmu_read_from_hardware(mmu_t* mmu, u32 em_address)
     }
     else
     {
-      ppc_cache_read(&mmu->ppc_state->dCache, (*mmu->memory), em_address + 0x10000000, &value,
+      ppc_cache_read(&mmu->ppc_state->dCache, mmu->memory, em_address + 0x10000000, &value,
                      sizeof(T), HID0((*mmu->ppc_state)).DLOCK || flag != XCheckTLBFlag::Read);
     }
 
@@ -481,8 +491,8 @@ static void mmu_write_to_hardware(mmu_t* mmu, u32 em_address, const u32 data, co
 
   DEBUG_ASSERT(size <= 4);
 
-  const u32 em_address_start_page = em_address & ~HW_PAGE_MASK;
-  const u32 em_address_end_page = (em_address + size - 1) & ~HW_PAGE_MASK;
+  const u32 em_address_start_page = em_address & ~PPC_HW_PAGE_MASK;
+  const u32 em_address_end_page = (em_address + size - 1) & ~PPC_HW_PAGE_MASK;
   if (em_address_start_page != em_address_end_page)
   {
     // The write crosses a page boundary. Break it up into two writes.
@@ -620,7 +630,7 @@ static void mmu_write_to_hardware(mmu_t* mmu, u32 em_address, const u32 data, co
     em_address &= mmu->memory->ram_mask;
 
     if (mmu->ppc_state->m_enable_dcache && !wi)
-      ppc_cache_write(&mmu->ppc_state->dCache, (*mmu->memory), em_address, &swapped_data, size,
+      ppc_cache_write(&mmu->ppc_state->dCache, mmu->memory, em_address, &swapped_data, size,
                       HID0((*mmu->ppc_state)).DLOCK);
 
     if (!mmu->ppc_state->m_enable_dcache || wi || flag != XCheckTLBFlag::Write)
@@ -636,8 +646,8 @@ static void mmu_write_to_hardware(mmu_t* mmu, u32 em_address, const u32 data, co
 
     if (mmu->ppc_state->m_enable_dcache && !wi)
     {
-      ppc_cache_write(&mmu->ppc_state->dCache, (*mmu->memory), em_address + 0x10000000,
-                      &swapped_data, size, HID0((*mmu->ppc_state)).DLOCK);
+      ppc_cache_write(&mmu->ppc_state->dCache, mmu->memory, em_address + 0x10000000, &swapped_data,
+                      size, HID0((*mmu->ppc_state)).DLOCK);
     }
 
     if (!mmu->ppc_state->m_enable_dcache || wi || flag != XCheckTLBFlag::Write)
@@ -676,7 +686,7 @@ static void mmu_write_to_hardware(mmu_t* mmu, u32 em_address, const u32 data, co
 
 u32 mmu_read_opcode(mmu_t* mmu, u32 address)
 {
-  TryReadInstResult result = mmu_try_read_instruction(mmu, address);
+  mmu_read_instruction_t result = mmu_try_read_instruction(mmu, address);
   if (!result.valid)
   {
     mmu_generate_isi_exception(mmu, address);
@@ -685,7 +695,7 @@ u32 mmu_read_opcode(mmu_t* mmu, u32 address)
   return result.hex;
 }
 
-TryReadInstResult mmu_try_read_instruction(mmu_t* mmu, u32 address)
+mmu_read_instruction_t mmu_try_read_instruction(mmu_t* mmu, u32 address)
 {
   bool from_bat = true;
   if (mmu->ppc_state->msr.IR)
@@ -693,7 +703,7 @@ TryReadInstResult mmu_try_read_instruction(mmu_t* mmu, u32 address)
     auto tlb_addr = mmu_translate_address<XCheckTLBFlag::Opcode>(mmu, address);
     if (!tlb_addr.Success())
     {
-      return TryReadInstResult{false, false, 0, 0};
+      return mmu_read_instruction_t{false, false, 0, 0};
     }
     else
     {
@@ -710,10 +720,10 @@ TryReadInstResult mmu_try_read_instruction(mmu_t* mmu, u32 address)
   }
   else
   {
-    hex = ppc_icache_read_instruction(&mmu->ppc_state->iCache, (*mmu->memory), (*mmu->ppc_state),
-                                      address);
+    hex =
+        ppc_icache_read_instruction(&mmu->ppc_state->iCache, mmu->memory, mmu->ppc_state, address);
   }
-  return TryReadInstResult{true, from_bat, hex, address};
+  return mmu_read_instruction_t{true, from_bat, hex, address};
 }
 
 bool mmu_peek_instruction(mmu_t* mmu, u32 address, u32* hex, u32* in_memory)
@@ -733,8 +743,8 @@ bool mmu_peek_instruction(mmu_t* mmu, u32 address, u32* hex, u32* in_memory)
   }
   else
   {
-    *hex = ppc_icache_peek_instruction(&mmu->ppc_state->iCache, (*mmu->memory), (*mmu->ppc_state),
-                                       address);
+    *hex =
+        ppc_icache_peek_instruction(&mmu->ppc_state->iCache, mmu->memory, mmu->ppc_state, address);
     if (in_memory)
       *in_memory = mem_read_u32(mmu->memory, address);
   }
@@ -870,9 +880,9 @@ bool mmu_is_optimizable_ram_address(const mmu_t* mmu, const u32 address, const u
   // We store whether an access can be optimized to an unchecked access
   // in dbat_table.
   const u32 last_byte_address = address + (access_size >> 3) - 1;
-  const u32 bat_result_1 = mmu->dbat_table[address >> BAT_INDEX_SHIFT];
-  const u32 bat_result_2 = mmu->dbat_table[last_byte_address >> BAT_INDEX_SHIFT];
-  return (bat_result_1 & bat_result_2 & BAT_PHYSICAL_BIT) != 0;
+  const u32 bat_result_1 = mmu->dbat_table[address >> PPC_BAT_INDEX_SHIFT];
+  const u32 bat_result_2 = mmu->dbat_table[last_byte_address >> PPC_BAT_INDEX_SHIFT];
+  return (bat_result_1 & bat_result_2 & PPC_BAT_PHYSICAL_BIT) != 0;
 }
 
 static bool mmu_is_physical_ram_address(const mmu_t* mmu, const u32 address)
@@ -990,13 +1000,13 @@ void mmu_dma_memory_to_lc(mmu_t* mmu, const u32 cache_address, const u32 mem_add
   mem_copy_from_emu(mmu->memory, dst, mem_address, 32 * num_blocks);
 }
 
-static bool TranslateBatAddress(const BatTable& bat_table, u32* address, bool* wi)
+static bool TranslateBatAddress(const u32* bat_table, u32* address, bool* wi)
 {
-  u32 bat_result = bat_table[*address >> BAT_INDEX_SHIFT];
-  if ((bat_result & BAT_MAPPED_BIT) == 0)
+  u32 bat_result = bat_table[*address >> PPC_BAT_INDEX_SHIFT];
+  if ((bat_result & PPC_BAT_MAPPED_BIT) == 0)
     return false;
-  *address = (bat_result & BAT_RESULT_MASK) | (*address & (BAT_PAGE_SIZE - 1));
-  *wi = (bat_result & BAT_WI_BIT) != 0;
+  *address = (bat_result & PPC_BAT_RESULT_MASK) | (*address & (PPC_BAT_PAGE_SIZE - 1));
+  *wi = (bat_result & PPC_BAT_WI_BIT) != 0;
   return true;
 }
 
@@ -1049,7 +1059,7 @@ void mmu_store_dcache_line(mmu_t* mmu, u32 address)
   }
 
   if (mmu->ppc_state->m_enable_dcache)
-    ppc_cache_store(&mmu->ppc_state->dCache, (*mmu->memory), address);
+    ppc_cache_store(&mmu->ppc_state->dCache, mmu->memory, address);
 }
 
 void mmu_invalidate_dcache_line(mmu_t* mmu, u32 address)
@@ -1071,7 +1081,7 @@ void mmu_invalidate_dcache_line(mmu_t* mmu, u32 address)
   }
 
   if (mmu->ppc_state->m_enable_dcache)
-    ppc_cache_invalidate(&mmu->ppc_state->dCache, (*mmu->memory), address);
+    ppc_cache_invalidate(&mmu->ppc_state->dCache, mmu->memory, address);
 }
 
 void mmu_flush_dcache_line(mmu_t* mmu, u32 address)
@@ -1095,7 +1105,7 @@ void mmu_flush_dcache_line(mmu_t* mmu, u32 address)
   }
 
   if (mmu->ppc_state->m_enable_dcache)
-    ppc_cache_flush(&mmu->ppc_state->dCache, (*mmu->memory), address);
+    ppc_cache_flush(&mmu->ppc_state->dCache, mmu->memory, address);
 }
 
 u32 mmu_is_optimizable_mmio_access(const mmu_t* mmu, u32 address, u32 access_size)
@@ -1137,18 +1147,18 @@ bool mmu_is_optimizable_gather_pipe_write(const mmu_t* mmu, u32 address)
   return address == GATHER_PIPE_PHYSICAL_ADDRESS;
 }
 
-TranslateResult mmu_jit_cache_translate_address(mmu_t* mmu, u32 address)
+mmu_translation_t mmu_jit_cache_translate_address(mmu_t* mmu, u32 address)
 {
   if (!mmu->ppc_state->msr.IR)
-    return TranslateResult{address};
+    return mmu_translation_t{true, false, false, address};
 
   // TODO: We shouldn't use FLAG_OPCODE if the caller is the debugger.
   const auto tlb_addr = mmu_translate_address<XCheckTLBFlag::Opcode>(mmu, address);
   if (!tlb_addr.Success())
-    return TranslateResult{};
+    return mmu_translation_t{};
 
   const bool from_bat = tlb_addr.result == TranslateAddressResultEnum::BAT_TRANSLATED;
-  return TranslateResult{from_bat, tlb_addr.address};
+  return mmu_translation_t{true, true, from_bat, tlb_addr.address};
 }
 
 static void mmu_generate_dsi_exception(mmu_t* mmu, u32 effective_address, bool write)
@@ -1237,17 +1247,16 @@ enum class TLBLookupResult
   UpdateC
 };
 
-static TLBLookupResult LookupTLBPageAddress(PowerPC::PowerPCState& ppc_state,
-                                            const XCheckTLBFlag flag, const u32 vpa, const u32 vsid,
-                                            u32* paddr, bool* wi)
+static TLBLookupResult LookupTLBPageAddress(ppc_state_t& ppc_state, const XCheckTLBFlag flag,
+                                            const u32 vpa, const u32 vsid, u32* paddr, bool* wi)
 {
-  const u32 tag = vpa >> HW_PAGE_INDEX_SHIFT;
-  const size_t tlb_index = IsOpcodeFlag(flag) ? PowerPC::INST_TLB_INDEX : PowerPC::DATA_TLB_INDEX;
-  TLBEntry& tlbe = ppc_state.tlb[tlb_index][tag & HW_PAGE_INDEX_MASK];
+  const u32 tag = vpa >> PPC_HW_PAGE_INDEX_SHIFT;
+  const size_t tlb_index = IsOpcodeFlag(flag) ? PPC_TLB_INSTRUCTION : PPC_TLB_DATA;
+  ppc_tlb_entry_t& tlbe = ppc_state.tlb[tlb_index][tag & PPC_HW_PAGE_INDEX_MASK];
 
   if (tlbe.tag[0] == tag && tlbe.vsid[0] == vsid)
   {
-    UPTE_Hi pte2(tlbe.pte[0]);
+    UPTE_Hi pte2{tlbe.pte[0]};
 
     // Check if C bit requires updating
     if (flag == XCheckTLBFlag::Write)
@@ -1270,7 +1279,7 @@ static TLBLookupResult LookupTLBPageAddress(PowerPC::PowerPCState& ppc_state,
   }
   if (tlbe.tag[1] == tag && tlbe.vsid[1] == vsid)
   {
-    UPTE_Hi pte2(tlbe.pte[1]);
+    UPTE_Hi pte2{tlbe.pte[1]};
 
     // Check if C bit requires updating
     if (flag == XCheckTLBFlag::Write)
@@ -1294,18 +1303,18 @@ static TLBLookupResult LookupTLBPageAddress(PowerPC::PowerPCState& ppc_state,
   return TLBLookupResult::NotFound;
 }
 
-static void UpdateTLBEntry(PowerPC::PowerPCState& ppc_state, const XCheckTLBFlag flag, UPTE_Hi pte2,
+static void UpdateTLBEntry(ppc_state_t& ppc_state, const XCheckTLBFlag flag, UPTE_Hi pte2,
                            const u32 address, const u32 vsid)
 {
   if (IsNoExceptionFlag(flag))
     return;
 
-  const u32 tag = address >> HW_PAGE_INDEX_SHIFT;
-  const size_t tlb_index = IsOpcodeFlag(flag) ? PowerPC::INST_TLB_INDEX : PowerPC::DATA_TLB_INDEX;
-  TLBEntry& tlbe = ppc_state.tlb[tlb_index][tag & HW_PAGE_INDEX_MASK];
-  const u32 index = tlbe.recent == 0 && tlbe.tag[0] != TLBEntry::INVALID_TAG;
+  const u32 tag = address >> PPC_HW_PAGE_INDEX_SHIFT;
+  const size_t tlb_index = IsOpcodeFlag(flag) ? PPC_TLB_INSTRUCTION : PPC_TLB_DATA;
+  ppc_tlb_entry_t& tlbe = ppc_state.tlb[tlb_index][tag & PPC_HW_PAGE_INDEX_MASK];
+  const u32 index = tlbe.recent == 0 && tlbe.tag[0] != PPC_TLB_INVALID_TAG;
   tlbe.recent = index;
-  tlbe.paddr[index] = pte2.RPN << HW_PAGE_INDEX_SHIFT;
+  tlbe.paddr[index] = pte2.RPN << PPC_HW_PAGE_INDEX_SHIFT;
   tlbe.pte[index] = pte2.Hex;
   tlbe.tag[index] = tag;
   tlbe.vsid[index] = vsid;
@@ -1313,10 +1322,10 @@ static void UpdateTLBEntry(PowerPC::PowerPCState& ppc_state, const XCheckTLBFlag
 
 void mmu_invalidate_tlb_entry(mmu_t* mmu, u32 address)
 {
-  const u32 entry_index = (address >> HW_PAGE_INDEX_SHIFT) & HW_PAGE_INDEX_MASK;
+  const u32 entry_index = (address >> PPC_HW_PAGE_INDEX_SHIFT) & PPC_HW_PAGE_INDEX_MASK;
 
-  mmu->ppc_state->tlb[PowerPC::DATA_TLB_INDEX][entry_index].Invalidate();
-  mmu->ppc_state->tlb[PowerPC::INST_TLB_INDEX][entry_index].Invalidate();
+  for (auto& tlb : mmu->ppc_state->tlb)
+    memset(tlb[entry_index].tag, 0xff, sizeof(tlb[entry_index].tag));
 
   if (mmu->ppc_state->msr.DR)
     mmu_page_table_updated(mmu);
@@ -1486,7 +1495,7 @@ static void mmu_page_table_updated_from(mmu_t* mmu, const u8* page_table, size_t
               // Therefore, if the PTE currently compares equal, change an unused bit in the PTE.
               if (std::memcmp(old_page_table + i, new_page_table + i, 8) == 0)
               {
-                UPTE_Hi pte2(common_read_be32(old_page_table + i + 4));
+                UPTE_Hi pte2{common_read_be32(old_page_table + i + 4)};
                 pte2.reserved_1 = pte2.reserved_1 ^ 1;
                 const u32 big_endian_pte2 = common_swap32(pte2.Hex);
                 std::memcpy(old_page_table + i + 4, &big_endian_pte2, sizeof(big_endian_pte2));
@@ -1542,8 +1551,7 @@ static void mmu_page_table_updated_from(mmu_t* mmu, const u8* page_table, size_t
         // translation.)
         host_mapping = false;
       }
-      else if (mmu->dbat_table[logical_address.Hex >> PowerPC::BAT_INDEX_SHIFT] &
-               PowerPC::BAT_MAPPED_BIT)
+      else if (mmu->dbat_table[logical_address.Hex >> PPC_BAT_INDEX_SHIFT] & PPC_BAT_MAPPED_BIT)
       {
         // Block address translation takes priority over page address translation.
         host_mapping = false;
@@ -1600,7 +1608,7 @@ static void mmu_page_table_updated_from(mmu_t* mmu, const u8* page_table, size_t
           continue;
 
         // Remove old mappings.
-        UPTE_Lo old_pte1(common_read_be32(old_page_table + i + j + k));
+        UPTE_Lo old_pte1{common_read_be32(old_page_table + i + j + k)};
         if (old_pte1.V)
         {
           const u32 priority = (k / 8) | (old_pte1.H << 3);
@@ -1635,8 +1643,8 @@ static void mmu_page_table_updated_from(mmu_t* mmu, const u8* page_table, size_t
         }
 
         // Add new primary (H=0) mappings.
-        UPTE_Lo new_pte1(common_read_be32(new_page_table + i + j + k));
-        UPTE_Hi new_pte2(common_read_be32(new_page_table + i + j + k + 4));
+        UPTE_Lo new_pte1{common_read_be32(new_page_table + i + j + k)};
+        UPTE_Hi new_pte2{common_read_be32(new_page_table + i + j + k + 4)};
         if (new_pte1.V)
         {
           if (new_pte1.H)
@@ -1681,8 +1689,8 @@ static void mmu_page_table_updated_from(mmu_t* mmu, const u8* page_table, size_t
             continue;
           }
 
-          UPTE_Lo new_pte1(common_read_be32(new_page_table + i + j + k));
-          UPTE_Hi new_pte2(common_read_be32(new_page_table + i + j + k + 4));
+          UPTE_Lo new_pte1{common_read_be32(new_page_table + i + j + k)};
+          UPTE_Hi new_pte2{common_read_be32(new_page_table + i + j + k + 4)};
 
           // We don't need to check new_pte1.V and new_pte1.H. If the memcmp above returned nonzero,
           // pass 1 must have skipped running memcpy, which only happens if V and H are both set.
@@ -1745,15 +1753,15 @@ void mmu_page_table_updated_from_jit(mmu_t* mmu)
 }
 
 /* Whether the data TLB's entry for the address, just translated, has C set */
-static bool DataTLBChanged(const PowerPC::PowerPCState& ppc_state, u32 vpa, u32 vsid)
+static bool DataTLBChanged(const ppc_state_t& ppc_state, u32 vpa, u32 vsid)
 {
-  const u32 tag = vpa >> HW_PAGE_INDEX_SHIFT;
-  const TLBEntry& tlbe = ppc_state.tlb[PowerPC::DATA_TLB_INDEX][tag & HW_PAGE_INDEX_MASK];
+  const u32 tag = vpa >> PPC_HW_PAGE_INDEX_SHIFT;
+  const ppc_tlb_entry_t& tlbe = ppc_state.tlb[PPC_TLB_DATA][tag & PPC_HW_PAGE_INDEX_MASK];
   int way;
   for (way = 0; way < 2; way++)
   {
     if (tlbe.tag[way] == tag && tlbe.vsid[way] == vsid)
-      return UPTE_Hi(tlbe.pte[way]).C != 0;
+      return UPTE_Hi{tlbe.pte[way]}.C != 0;
   }
   return false;
 }
@@ -1766,14 +1774,14 @@ static bool DataTLBChanged(const PowerPC::PowerPCState& ppc_state, u32 vpa, u32 
  * access can be fast. */
 bool mmu_map_page_for_fastmem_fault(mmu_t* mmu, u32 address, bool* missing)
 {
-  const u32 page = address & ~static_cast<u32>(HW_PAGE_MASK);
+  const u32 page = address & ~static_cast<u32>(PPC_HW_PAGE_MASK);
   const u32* mapping;
   PageMapping page_mapping;
   bool mapped, writeable = false, wi = false;
 
   *missing = false;
   if (!mmu->ppc_state->msr.DR || mmu->ppc_state->pagetable_update_pending ||
-      (mmu->dbat_table[address >> PowerPC::BAT_INDEX_SHIFT] & PowerPC::BAT_MAPPED_BIT))
+      (mmu->dbat_table[address >> PPC_BAT_INDEX_SHIFT] & PPC_BAT_MAPPED_BIT))
     return false;
   mapping = address_map_find(&mmu->page_mappings, page);
   if (!mapping)
@@ -1797,7 +1805,7 @@ bool mmu_map_page_for_fastmem_fault(mmu_t* mmu, u32 address, bool* missing)
     return false;
   /* each time, a mapping or a writeable one more: never the same fault again */
   mem_add_page_table_mapping(
-      mmu->memory, page, result.address & ~static_cast<u32>(HW_PAGE_MASK),
+      mmu->memory, page, result.address & ~static_cast<u32>(PPC_HW_PAGE_MASK),
       mapped || DataTLBChanged((*mmu->ppc_state), address,
                                UReg_SR{mmu->ppc_state->sr[EffectiveAddress{address}.SR]}.VSID));
   return mem_is_page_table_mapped(mmu->memory, page, &writeable) && (!mapped || writeable);
@@ -1841,7 +1849,7 @@ static TranslateAddressResult mmu_translate_page_address(mmu_t* mmu, const Effec
   // hash function no 1 "xor" .360
   u32 hash = (VSID ^ page_index);
 
-  UPTE_Lo pte1;
+  UPTE_Lo pte1{};
   pte1.VSID = VSID;
   pte1.API = api;
   pte1.V = 1;
@@ -1865,7 +1873,7 @@ static TranslateAddressResult mmu_translate_page_address(mmu_t* mmu, const Effec
 
       if (pte1.Hex == pteg)
       {
-        UPTE_Hi pte2(mmu_read_from_hardware<pte_read_flag, u32, true>(mmu, pteg_addr + 4));
+        UPTE_Hi pte2{mmu_read_from_hardware<pte_read_flag, u32, true>(mmu, pteg_addr + 4)};
         const UPTE_Hi old_pte2 = pte2;
 
         // set the access bits
@@ -1890,7 +1898,7 @@ static TranslateAddressResult mmu_translate_page_address(mmu_t* mmu, const Effec
         {
           mem_write_u32(mmu->memory, pte2.Hex, pteg_addr + 4);
 
-          const u32 page_logical_address = address.Hex & ~HW_PAGE_MASK;
+          const u32 page_logical_address = address.Hex & ~PPC_HW_PAGE_MASK;
           const u32* const mapping = address_map_find(&mmu->page_mappings, page_logical_address);
           if (mapping)
           {
@@ -1932,7 +1940,7 @@ static TranslateAddressResult mmu_translate_page_address(mmu_t* mmu, const Effec
   return TranslateAddressResult{TranslateAddressResultEnum::PAGE_FAULT, 0};
 }
 
-static void mmu_update_bats(mmu_t* mmu, BatTable& bat_table, u32 base_spr)
+static void mmu_update_bats(mmu_t* mmu, u32* bat_table, u32 base_spr)
 {
   // TODO: Separate BATs for MSR.PR==0 and MSR.PR==1
   // TODO: Handle PP settings.
@@ -1976,17 +1984,17 @@ static void mmu_update_bats(mmu_t* mmu, BatTable& bat_table, u32 base_spr)
       {
         // This bit is a little weird: if BRPN & j != 0, we end up with
         // a strange mapping. Need to check on hardware.
-        u32 physical_address = (batl.BRPN | j) << BAT_INDEX_SHIFT;
-        u32 virtual_address = (batu.BEPI | j) << BAT_INDEX_SHIFT;
+        u32 physical_address = (batl.BRPN | j) << PPC_BAT_INDEX_SHIFT;
+        u32 virtual_address = (batu.BEPI | j) << PPC_BAT_INDEX_SHIFT;
 
-        // BAT_MAPPED_BIT is whether the translation is valid
-        // BAT_PHYSICAL_BIT is whether we can use the fastmem arena
-        // BAT_WI_BIT is whether either W or I (of WIMG) is set
-        u32 valid_bit = BAT_MAPPED_BIT;
+        // PPC_BAT_MAPPED_BIT is whether the translation is valid
+        // PPC_BAT_PHYSICAL_BIT is whether we can use the fastmem arena
+        // PPC_BAT_WI_BIT is whether either W or I (of WIMG) is set
+        u32 valid_bit = PPC_BAT_MAPPED_BIT;
 
         const bool wi = (batl.WIMG & 0b1100) != 0;
         if (wi)
-          valid_bit |= BAT_WI_BIT;
+          valid_bit |= PPC_BAT_WI_BIT;
 
         // Enable fastmem mappings for cached memory. There are quirks related to uncached memory
         // that can't be correctly emulated by fast accesses, so we don't map uncached memory.
@@ -1995,40 +2003,40 @@ static void mmu_update_bats(mmu_t* mmu, BatTable& bat_table, u32 base_spr)
         {
           if (mmu->memory->fake_vmem && (physical_address & 0xFE000000) == 0x7E000000)
           {
-            valid_bit |= BAT_PHYSICAL_BIT;
+            valid_bit |= PPC_BAT_PHYSICAL_BIT;
           }
           else if (physical_address < mmu->memory->ram_size_real)
           {
-            valid_bit |= BAT_PHYSICAL_BIT;
+            valid_bit |= PPC_BAT_PHYSICAL_BIT;
           }
           else if (mmu->memory->exram && physical_address >> 28 == 0x1 &&
                    (physical_address & 0x0FFFFFFF) < mmu->memory->exram_size_real)
           {
-            valid_bit |= BAT_PHYSICAL_BIT;
+            valid_bit |= PPC_BAT_PHYSICAL_BIT;
           }
           else if (physical_address >> 28 == 0xE &&
                    physical_address < 0xE0000000 + mmu->memory->l1_cache_size)
           {
-            valid_bit |= BAT_PHYSICAL_BIT;
+            valid_bit |= PPC_BAT_PHYSICAL_BIT;
           }
         }
 
         // (BEPI | j) == (BEPI & ~BL) | (j & BL).
-        bat_table[virtual_address >> BAT_INDEX_SHIFT] = physical_address | valid_bit;
+        bat_table[virtual_address >> PPC_BAT_INDEX_SHIFT] = physical_address | valid_bit;
       }
     }
   }
 }
 
-static void mmu_update_fake_mmu_bat(mmu_t* mmu, BatTable& bat_table, u32 start_addr)
+static void mmu_update_fake_mmu_bat(mmu_t* mmu, u32* bat_table, u32 start_addr)
 {
-  for (u32 i = 0; i < (0x10000000 >> BAT_INDEX_SHIFT); ++i)
+  for (u32 i = 0; i < (0x10000000 >> PPC_BAT_INDEX_SHIFT); ++i)
   {
     // Map from 0x4XXXXXXX or 0x7XXXXXXX to the range
     // [0x7E000000,0x80000000).
-    u32 e_address = i + (start_addr >> BAT_INDEX_SHIFT);
-    u32 p_address = 0x7E000000 | (i << BAT_INDEX_SHIFT & mmu->memory->fakevmem_mask);
-    bat_table[e_address] = p_address | BAT_MAPPED_BIT | BAT_PHYSICAL_BIT;
+    u32 e_address = i + (start_addr >> PPC_BAT_INDEX_SHIFT);
+    u32 p_address = 0x7E000000 | (i << PPC_BAT_INDEX_SHIFT & mmu->memory->fakevmem_mask);
+    bat_table[e_address] = p_address | PPC_BAT_MAPPED_BIT | PPC_BAT_PHYSICAL_BIT;
   }
 }
 

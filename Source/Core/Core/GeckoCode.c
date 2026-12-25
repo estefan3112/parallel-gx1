@@ -15,8 +15,8 @@
 #include "Core/Config/MainSettings.h"
 #include "Core/ConfigManager.h"
 #include "Core/GeckoCodeHandler.h"
-#include "Core/PowerPC/MMUC.h"
-#include "Core/PowerPC/PowerPCC.h"
+#include "Core/PowerPC/MMU.h"
+#include "Core/PowerPC/PowerPC.h"
 #include "Core/State.h"
 #include "Core/SystemC.h"
 #include "DolphinLibretro/Common/PatchManager.h"
@@ -270,9 +270,9 @@ static uint32_t install_handler(power_pc_t *ppc)
 
 void gecko_run_code_handler(void)
 {
-   power_pc_t *const ppc = core_system_ppc(core_system_instance());
-   uint32_t *const gprs  = ppc_gprs(ppc);
-   const uint32_t above  = gprs[1];
+   power_pc_t *const ppc    = core_system_ppc(core_system_instance());
+   ppc_state_t *const state = &ppc->ppc_state;
+   const uint32_t above     = state->gpr[1];
    uint32_t sp;
    unsigned i;
 
@@ -291,25 +291,23 @@ void gecko_run_code_handler(void)
     * Zone, the LR, PC (return address) and the volatile floating point registers.
     * Build a function call stack frame: past the red zone, ours, which hle_gecko_return reads, and
     * a fake one for the code handler, on 16 bytes. */
-   sp      = (above - 256 - (16 + 14 * 16) - 8) & ~15u;
-   gprs[1] = sp;
+   sp            = (above - 256 - (16 + 14 * 16) - 8) & ~15u;
+   state->gpr[1] = sp;
    mmu_host_write_u32(sp + 8, sp);
    /* sp + 4 is reserved for the codehandler to save LR to the stack. */
    mmu_host_write_u32(above, sp + 8); /* Real stack frame */
-   mmu_host_write_u32(ppc_get_pc(ppc), sp + 12);
-   mmu_host_write_u32(ppc_get_lr(ppc), sp + 16);
-   mmu_host_write_u32(ppc_get_cr(ppc), sp + 20);
+   mmu_host_write_u32(state->pc, sp + 12);
+   mmu_host_write_u32(LR(*state), sp + 16);
+   mmu_host_write_u32(ppc_cr(state), sp + 20);
    /* Registers FPR0->13 are volatile */
    for (i = 0; i < 14; i++)
    {
-      uint64_t ps[2];
-      ppc_get_ps(ppc, i, ps);
-      mmu_host_write_u64(ps[0], sp + 24 + i * 16);
-      mmu_host_write_u64(ps[1], sp + 32 + i * 16);
+      mmu_host_write_u64(state->ps[i].ps0, sp + 24 + i * 16);
+      mmu_host_write_u64(state->ps[i].ps1, sp + 32 + i * 16);
    }
-   ppc_set_lr(ppc, GECKO_HLE_TRAMPOLINE_ADDRESS);
-   ppc_set_pc(ppc, GECKO_ENTRY_POINT);
-   ppc_set_npc(ppc, GECKO_ENTRY_POINT);
+   LR(*state) = GECKO_HLE_TRAMPOLINE_ADDRESS;
+   state->pc  = GECKO_ENTRY_POINT;
+   state->npc = GECKO_ENTRY_POINT;
 }
 
 /* Gecko needs to participate in the savestate system because the handler is embedded within the
