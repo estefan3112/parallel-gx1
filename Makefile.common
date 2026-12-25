@@ -918,6 +918,7 @@ ifeq ($(HAVE_DEKO3D),1)
    DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoBackends/Deko3D/DKContext.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Deko3D/DKGfx.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Deko3D/DKBaked.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Deko3D/DKObjects.c
 # the shaders' machine code: the Switch's by the core's own compiler, the
 # Switch 2's (DEKO3D_SWITCH2=1) by uam2's runtime library, which the frontend

@@ -2,9 +2,13 @@
 /* The deko3d backend's textures, framebuffers, staging textures, shaders,
  * pipelines and vertex formats (DKObjects.h). */
 
+#ifdef DEKO_BAKE
+#include <stdio.h>
+#endif
 #include <stdlib.h>
 #include <string.h>
 
+#include "VideoBackends/Deko3D/DKBaked.h"
 #include "VideoBackends/Deko3D/DKObjects.h"
 
 #include "Common/Logging/LogC.h"
@@ -76,6 +80,7 @@ void deko_objects_shutdown(void)
       object_pool_destroy(s_pools[i]);
       s_pools[i] = NULL;
    }
+   deko_baked_free();
 }
 
 /* An object, zeroed */
@@ -550,6 +555,25 @@ static struct gfx_shader *deko_shader_from_module(uint32_t stage, const void *mo
    return &shader->base;
 }
 
+#ifdef DEKO_BAKE
+/* For Tools/deko3d/bake.sh: every stage's SPIR-V into the directory
+ * DEKO_BAKE_DIR names, by its key */
+static void deko_bake(const uint32_t *words, size_t n)
+{
+   char path[1024];
+   FILE *f;
+   const char *dir    = getenv("DEKO_BAKE_DIR");
+   const uint64_t key = deko_baked_key(words, n);
+   if (!dir)
+      return;
+   snprintf(path, sizeof(path), "%s/%08x%08x.spv", dir, (unsigned)(key >> 32), (unsigned)key);
+   if (!(f = fopen(path, "wb")))
+      return;
+   fwrite(words, 4, n, f);
+   fclose(f);
+}
+#endif
+
 #ifdef DEKO_SWITCH2
 /* The descriptor sets are as MaxwellCompiler.h has them: each holds one kind
  * of binding, whose numbers are drako3d's slots already */
@@ -562,7 +586,7 @@ static uint32_t deko_slot(const void *user, enum dk2_kind kind, uint32_t set, ui
 }
 
 /* The stage of the SPIR-V rslc made, by uam2 */
-static struct gfx_shader *deko_shader_from_spirv(uint32_t stage, const uint32_t *words, size_t n)
+static struct gfx_shader *deko_shader_compiled(uint32_t stage, const uint32_t *words, size_t n)
 {
    char err[256];
    dk2_shader module;
@@ -581,7 +605,7 @@ static struct gfx_shader *deko_shader_from_spirv(uint32_t stage, const uint32_t 
 #else
 /* The stage of the SPIR-V rslc made. The work block is this thread's,
  * kept between compiles. */
-static struct gfx_shader *deko_shader_from_spirv(uint32_t stage, const uint32_t *words, size_t n)
+static struct gfx_shader *deko_shader_compiled(uint32_t stage, const uint32_t *words, size_t n)
 {
    char err[256];
    struct mxw_module module;
@@ -609,6 +633,18 @@ static struct gfx_shader *deko_shader_from_spirv(uint32_t stage, const uint32_t 
    return shader;
 }
 #endif
+
+/* The stage made ahead, where it is one of those; compiled otherwise */
+static struct gfx_shader *deko_shader_from_spirv(uint32_t stage, const uint32_t *words, size_t n)
+{
+   size_t size;
+   const uint8_t *module;
+#ifdef DEKO_BAKE
+   deko_bake(words, n);
+#endif
+   module = deko_baked_find(words, n, &size);
+   return module ? deko_shader_from_module(stage, module, size) : deko_shader_compiled(stage, words, n);
+}
 
 static bool deko_rslc_stage(uint32_t stage, enum rslc_stage *out)
 {

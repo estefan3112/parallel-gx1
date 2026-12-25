@@ -294,6 +294,10 @@ ifeq ($(HAVE_DEKO3D),1)
       FLAGS += -I$(DEKO3D_DIR)/include
       LIBS  += -L$(DEKO3D_DIR)/lib -Wl,-rpath,$(DEKO3D_DIR)/lib -ldeko3d
    endif
+   # writes every stage's SPIR-V out, for Tools/deko3d/bake.sh
+   ifeq ($(DEKO_BAKE),1)
+      FLAGS += -DDEKO_BAKE
+   endif
 endif
 
 FLAGS += -fno-strict-aliasing -fno-exceptions -fomit-frame-pointer
