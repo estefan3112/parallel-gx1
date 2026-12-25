@@ -43,16 +43,16 @@ $CC -std=c89 -pedantic -Wall -Wextra -Wno-long-long -O2 $INC -DHAVE_EGL -o "$OUT
 # run <core> <name> <GL version, or none> <options>: its pictures in <dir>/pictures.txt
 run() {
    core=$1
-   dir="$OUT/gl-$2"
+   rdir="$OUT/gl-$2"
    version=$3
    shift 3
-   rm -rf "$dir"
-   mkdir -p "$dir/system/parallel-gx1" "$dir/save"
-   cp -r "$ROOT/Data/Sys" "$dir/system/parallel-gx1/Sys"
+   rm -rf "$rdir"
+   mkdir -p "$rdir/system/parallel-gx1" "$rdir/save"
+   cp -r "$ROOT/Data/Sys" "$rdir/system/parallel-gx1/Sys"
    STUTTER_GL_VERSION=$version "$OUT/stutter-gl" "$core" "$OUT/corpus.dff" --backend gl \
-      --frames "$FRAMES" --check --system "$dir/system" --save "$dir/save" \
-      --opt dolphin_main_cpu_thread=disabled "$@" > "$dir/run.txt" 2> "$dir/log.txt" || true
-   grep '^picture ' "$dir/run.txt" | sed 's/^picture frame=[0-9]* //' > "$dir/pictures.txt"
+      --frames "$FRAMES" --check --system "$rdir/system" --save "$rdir/save" \
+      --opt dolphin_main_cpu_thread=disabled "$@" > "$rdir/run.txt" 2> "$rdir/log.txt" || true
+   grep '^picture ' "$rdir/run.txt" | sed 's/^picture frame=[0-9]* //' > "$rdir/pictures.txt"
 }
 
 # a GL version, highest or es, and the core options of each run
