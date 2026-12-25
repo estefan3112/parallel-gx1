@@ -13,7 +13,7 @@ typedef struct jit_interface jit_interface_t;
 typedef struct pixel_shader_manager pixel_shader_manager_t;
 typedef struct sram sram_t;
 typedef struct vertex_shader_manager vertex_shader_manager_t;
-struct VideoEvents;
+struct video_events;
 typedef struct xf_state xf_state_t;
 
 typedef struct audio_interface audio_interface_t;
@@ -123,7 +123,7 @@ public:
   xf_state_t& GetXFState() const;
   video_interface_t& GetVideoInterface() const;
   VideoCommon::CustomResourceManager& GetCustomResourceManager() const;
-  VideoEvents& GetVideoEvents() const;
+  struct video_events& GetVideoEvents() const;
 
 private:
   System();

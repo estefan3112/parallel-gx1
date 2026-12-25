@@ -11,7 +11,7 @@
 
 #include "Common/Buffer.h"
 #include "Common/CommonTypes.h"
-#include "VideoCommon/TextureConfig.h"
+#include "VideoCommon/Gfx.h"
 
 namespace VideoCommon
 {
@@ -37,7 +37,7 @@ public:
     {
       // Owned
       common_buffer_t data;
-      AbstractTextureFormat format = AbstractTextureFormat::RGBA8;
+      u32 format = GFX_TEXFMT_RGBA8;
       u32 width = 0;
       u32 height = 0;
       u32 row_length = 0;

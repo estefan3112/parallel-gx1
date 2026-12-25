@@ -10,7 +10,7 @@
 #include "Common/Swap.h"
 
 #include "VideoBackends/Software/SWEfbInterface.h"
-#include "VideoBackends/Software/SWTexture.h"
+#include "VideoCommon/GfxBackend.h"
 
 #include "VideoCommon/BPMemory.h"
 #include "VideoCommon/LookUpTables.h"
@@ -1474,7 +1474,7 @@ void EncodeEfbCopy(u8* dst, const efb_copy_params& params, u32 native_width, u32
 }
 }  // namespace
 
-void Encode(AbstractStagingTexture* dst, const efb_copy_params& params, u32 native_width,
+void Encode(struct gfx_staging_texture* dst, const efb_copy_params& params, u32 native_width,
             u32 bytes_per_row, u32 num_blocks_y, u32 memory_stride, const struct gfx_rect& src_rect,
             bool scale_by_half, float y_scale, float gamma)
 {
@@ -1482,18 +1482,18 @@ void Encode(AbstractStagingTexture* dst, const efb_copy_params& params, u32 nati
   // This is required because the texture encoder assumes that we're writing directly to memory,
   // and each row is tightly packed with no padding, whereas our encoding abstract texture has
   // a width of 2560. When we copy the texture back later on, it'll use the tightly packed stride.
-  ASSERT(memory_stride <= (dst->GetConfig().width * dst->GetTexelSize()));
-  static_cast<SW::SWStagingTexture*>(dst)->SetMapStride(memory_stride);
+  ASSERT(memory_stride <= (dst->config.width * dst->texel_size));
+  dst->map_stride = memory_stride;
 
   if (params.copy_format == EFB_COPY_FORMAT_XFB)
   {
-    EfbInterface::EncodeXFB(reinterpret_cast<u8*>(dst->GetMappedPointer()), native_width, src_rect,
+    EfbInterface::EncodeXFB(reinterpret_cast<u8*>(dst->map_pointer), native_width, src_rect,
                             y_scale, gamma);
   }
   else
   {
-    EncodeEfbCopy(reinterpret_cast<u8*>(dst->GetMappedPointer()), params, native_width,
-                  bytes_per_row, num_blocks_y, memory_stride, src_rect, scale_by_half);
+    EncodeEfbCopy(reinterpret_cast<u8*>(dst->map_pointer), params, native_width, bytes_per_row,
+                  num_blocks_y, memory_stride, src_rect, scale_by_half);
   }
 }
 }  // namespace TextureEncoder

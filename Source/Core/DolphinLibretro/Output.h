@@ -122,9 +122,9 @@ public:
   ~DX11Output();
   bool Create();
 
-  AbstractFramebuffer* Acquire();
+  struct gfx_framebuffer* Acquire();
   void Present();
-  bool PresentTexture(const AbstractTexture* texture, u32 width, u32 height);
+  bool PresentTexture(const struct gfx_texture* texture, u32 width, u32 height);
   u32 GetWidth() const { return m_width; }
   u32 GetHeight() const { return m_height; }
 
@@ -151,11 +151,11 @@ public:
   ~DX12Output();
   bool Create();
 
-  AbstractFramebuffer* Acquire();
+  struct gfx_framebuffer* Acquire();
   void Present();
-  bool PresentTexture(const AbstractTexture* texture, u32 width, u32 height);
+  bool PresentTexture(const struct gfx_texture* texture, u32 width, u32 height);
   void KeepReadable();
-  bool IsTextureHeld(const AbstractTexture* texture);
+  bool IsTextureHeld(const struct gfx_texture* texture);
   bool HandOver();
   u32 GetWidth() const { return m_width; }
   u32 GetHeight() const { return m_height; }
@@ -197,11 +197,11 @@ public:
   ~VKOutput();
   bool Create();
 
-  AbstractFramebuffer* Acquire();
+  struct gfx_framebuffer* Acquire();
   void Present();
-  bool PresentTexture(const AbstractTexture* texture, u32 width, u32 height);
+  bool PresentTexture(const struct gfx_texture* texture, u32 width, u32 height);
   void KeepReadable();
-  bool IsTextureHeld(const AbstractTexture* texture);
+  bool IsTextureHeld(const struct gfx_texture* texture);
   bool HandOver();
   u32 GetWidth() const { return m_width; }
   u32 GetHeight() const { return m_height; }

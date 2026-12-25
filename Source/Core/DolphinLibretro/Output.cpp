@@ -4,8 +4,8 @@
 
 #include "Common/Logging/Log.h"
 #include "DolphinLibretro/Common/Globals.h"
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/GfxBackend.h"
-#include "VideoCommon/TextureConfig.h"
 #include "VideoCommon/Upscaler.h"
 #include "VideoCommon/VideoBackendKind.h"
 #include "VideoCommon/VideoConfig.h"
@@ -41,11 +41,11 @@
 
 /* The temporal upscaler's: what the texture handed on next was drawn
  * with, given by the GPU thread just before (FrameOutputLendNext) */
-static const AbstractTexture* s_lend_depth;
-static const AbstractTexture* s_lend_motion_vectors;
+static const struct gfx_texture* s_lend_depth;
+static const struct gfx_texture* s_lend_motion_vectors;
 static int s_lend = -1;
 
-void FrameOutputLendNext(const AbstractTexture* depth, const AbstractTexture* motion_vectors,
+void FrameOutputLendNext(const struct gfx_texture* depth, const struct gfx_texture* motion_vectors,
                          int lend)
 {
   s_lend_depth = depth;
@@ -55,7 +55,7 @@ void FrameOutputLendNext(const AbstractTexture* depth, const AbstractTexture* mo
 
 #if defined(_WIN32) || defined(HAS_VULKAN)
 /* what was lent for this picture, once: -1 when nothing */
-static int TakeLend(const AbstractTexture** depth, const AbstractTexture** motion_vectors)
+static int TakeLend(const struct gfx_texture** depth, const struct gfx_texture** motion_vectors)
 {
   const int lend = s_lend;
   *depth = s_lend_depth;
@@ -104,14 +104,12 @@ void gfx_output_present(void* output)
 bool gfx_output_present_texture(void* output, const struct gfx_texture* texture, uint32_t width,
                                 uint32_t height)
 {
-  return static_cast<FrameOutput*>(output)->PresentTexture(
-      reinterpret_cast<const AbstractTexture*>(texture), width, height);
+  return static_cast<FrameOutput*>(output)->PresentTexture(texture, width, height);
 }
 
 bool gfx_output_is_texture_held(void* output, const struct gfx_texture* texture)
 {
-  return static_cast<FrameOutput*>(output)->IsTextureHeld(
-      reinterpret_cast<const AbstractTexture*>(texture));
+  return static_cast<FrameOutput*>(output)->IsTextureHeld(texture);
 }
 
 void gfx_output_delete(void* output)
@@ -133,7 +131,7 @@ struct gfx_surface_info gfx_output_surface_info(const void* output, float scale)
 }
 }
 
-AbstractFramebuffer* FrameOutput::Acquire()
+struct gfx_framebuffer* FrameOutput::Acquire()
 {
   switch (g_video_backend_kind)
   {
@@ -157,7 +155,7 @@ void FrameOutput::Present()
   }
 }
 
-bool FrameOutput::PresentTexture(const AbstractTexture* texture, u32 width, u32 height)
+bool FrameOutput::PresentTexture(const struct gfx_texture* texture, u32 width, u32 height)
 {
   switch (g_video_backend_kind)
   {
@@ -180,7 +178,7 @@ void FrameOutput::KeepReadable()
   }
 }
 
-bool FrameOutput::IsTextureHeld(const AbstractTexture* texture)
+bool FrameOutput::IsTextureHeld(const struct gfx_texture* texture)
 {
   switch (g_video_backend_kind)
   {
@@ -463,10 +461,10 @@ static u32 SlotCount(unsigned mask)
   return n;
 }
 
-static TextureConfig OutputConfig(u32 width, u32 height)
+static struct gfx_texture_config OutputConfig(u32 width, u32 height)
 {
-  return TextureConfig(width, height, 1, 1, 1, AbstractTextureFormat::RGBA8,
-                       AbstractTextureFlag_RenderTarget, AbstractTextureType::Texture_2D);
+  return gfx_texture_config_make(width, height, 1, 1, 1, GFX_TEXFMT_RGBA8,
+                                 GFX_TEXFLAG_RENDER_TARGET, GFX_TEXTYPE_2D);
 }
 #endif
 
@@ -489,15 +487,14 @@ bool DX11Output::Create()
 {
   const unsigned mask = m_v2 ? m_v2->get_sync_index_mask(m_v2->handle) : 1u;
   const u32 count = SlotCount(mask);
-  const TextureConfig config = OutputConfig(m_width, m_height);
+  const struct gfx_texture_config config = OutputConfig(m_width, m_height);
   u32 i;
 
   for (i = 0; i < count; i++)
   {
     if (!(mask & (1u << i)))
       continue;
-    m_textures[i] = dx11_texture_create(reinterpret_cast<const struct gfx_texture_config*>(&config),
-                                        "LibretroOutput", 14);
+    m_textures[i] = dx11_texture_create(&config, "LibretroOutput", 14);
     if (!m_textures[i])
     {
       ERROR_LOG(VIDEO, "Failed to create output texture %u", i);
@@ -513,19 +510,19 @@ bool DX11Output::Create()
   return true;
 }
 
-AbstractFramebuffer* DX11Output::Acquire()
+struct gfx_framebuffer* DX11Output::Acquire()
 {
   unsigned depth;
   /* version 1: the frontend read the last picture inside video_refresh;
    * version 2: it is done with this index's texture once the wait
    * returns, which needs the context lock released */
   if (!m_v2)
-    return reinterpret_cast<AbstractFramebuffer*>(m_framebuffers[0]);
+    return reinterpret_cast<struct gfx_framebuffer*>(m_framebuffers[0]);
   m_current = m_v2->get_sync_index(m_v2->handle);
   depth = D3D11Suspend();
   m_v2->wait_sync_index(m_v2->handle);
   D3D11Resume(depth);
-  return reinterpret_cast<AbstractFramebuffer*>(m_framebuffers[m_current]);
+  return reinterpret_cast<struct gfx_framebuffer*>(m_framebuffers[m_current]);
 }
 
 void DX11Output::Present()
@@ -564,7 +561,7 @@ void DX11Output::Present()
   }
 }
 
-bool DX11Output::PresentTexture(const AbstractTexture* texture, u32 width, u32 height)
+bool DX11Output::PresentTexture(const struct gfx_texture* texture, u32 width, u32 height)
 {
   unsigned depth;
 
@@ -617,7 +614,7 @@ bool DX12Output::Create()
   {
     if (!(mask & (1u << i)))
       continue;
-    const TextureConfig config = OutputConfig(m_width, m_height);
+    const struct gfx_texture_config config = OutputConfig(m_width, m_height);
     m_textures[i] = reinterpret_cast<dx12_texture*>(dx12_create_texture(
         nullptr, reinterpret_cast<const gfx_texture_config*>(&config), "LibretroOutput", 14));
     if (!m_textures[i])
@@ -638,13 +635,13 @@ bool DX12Output::Create()
   return true;
 }
 
-AbstractFramebuffer* DX12Output::Acquire()
+struct gfx_framebuffer* DX12Output::Acquire()
 {
   if (m_threaded)
   {
     /* a target the frontend does not read */
     m_current = QueueAcquireTarget(&m_queue);
-    return reinterpret_cast<AbstractFramebuffer*>(m_framebuffers[m_current]);
+    return reinterpret_cast<struct gfx_framebuffer*>(m_framebuffers[m_current]);
   }
   if (m_v2)
   {
@@ -653,7 +650,7 @@ AbstractFramebuffer* DX12Output::Acquire()
     m_current = m_iface->get_sync_index(m_iface->handle);
     m_iface->wait_sync_index(m_iface->handle);
   }
-  return reinterpret_cast<AbstractFramebuffer*>(m_framebuffers[m_current]);
+  return reinterpret_cast<struct gfx_framebuffer*>(m_framebuffers[m_current]);
 }
 
 void DX12Output::Present()
@@ -669,9 +666,9 @@ void DX12Output::Present()
 
 /* A lent texture as the temporal upscaler takes it: left in the state
  * shaders read it in, its format a depth one where it is depth */
-static void DX12UpscalerImage(const AbstractTexture* texture, retro_hw_upscaler_image* out)
+static void DX12UpscalerImage(const struct gfx_texture* texture, retro_hw_upscaler_image* out)
 {
-  dx12_texture* tex = reinterpret_cast<dx12_texture*>(const_cast<AbstractTexture*>(texture));
+  dx12_texture* tex = reinterpret_cast<dx12_texture*>(const_cast<struct gfx_texture*>(texture));
   const u32 format = tex->base.config.format;
   const bool depth = format == GFX_TEXFMT_D16 || format == GFX_TEXFMT_D24_S8 ||
                      format == GFX_TEXFMT_D32F || format == GFX_TEXFMT_D32F_S8;
@@ -685,10 +682,10 @@ static void DX12UpscalerImage(const AbstractTexture* texture, retro_hw_upscaler_
   out->height = tex->base.config.height;
 }
 
-bool DX12Output::PresentTexture(const AbstractTexture* texture, u32 width, u32 height)
+bool DX12Output::PresentTexture(const struct gfx_texture* texture, u32 width, u32 height)
 {
-  const AbstractTexture* lent_depth;
-  const AbstractTexture* lent_motion_vectors;
+  const struct gfx_texture* lent_depth;
+  const struct gfx_texture* lent_motion_vectors;
   const int lend = TakeLend(&lent_depth, &lent_motion_vectors);
 
   /* the depth and motion vectors drawn with it, where they were drawn,
@@ -704,7 +701,7 @@ bool DX12Output::PresentTexture(const AbstractTexture* texture, u32 width, u32 h
   /* version 1 copies it inside video_refresh, version 2 reads it where it
    * is; neither waits on a sync index, as none of the output's textures
    * is drawn into */
-  m_direct = reinterpret_cast<dx12_texture*>(const_cast<AbstractTexture*>(texture));
+  m_direct = reinterpret_cast<dx12_texture*>(const_cast<struct gfx_texture*>(texture));
   if (m_threaded)
   {
     Publish(PUB_DIRECT, QueueFreeDirect(&m_queue), m_direct, width, height);
@@ -743,10 +740,10 @@ void DX12Output::BeforeExecute(void* opaque)
   }
 }
 
-bool DX12Output::IsTextureHeld(const AbstractTexture* texture)
+bool DX12Output::IsTextureHeld(const struct gfx_texture* texture)
 {
   if (!m_threaded)
-    return texture == reinterpret_cast<const AbstractTexture*>(m_direct);
+    return texture == reinterpret_cast<const struct gfx_texture*>(m_direct);
   return QueueHolds(&m_queue, texture);
 }
 
@@ -850,7 +847,7 @@ bool VKOutput::Create()
   const unsigned mask = m_threaded ? (1u << QUEUE_IMAGES) - 1 :
                                      m_iface->get_sync_index_mask(m_iface->handle);
   const u32 count = SlotCount(mask);
-  const TextureConfig config = OutputConfig(m_width, m_height);
+  const struct gfx_texture_config config = OutputConfig(m_width, m_height);
   u32 i;
 
   for (i = 0; i < count; i++)
@@ -858,8 +855,7 @@ bool VKOutput::Create()
     retro_vulkan_image* image = &m_images[i];
     if (!(mask & (1u << i)))
       continue;
-    m_textures[i] = vulkan_texture_create(
-        reinterpret_cast<const struct gfx_texture_config*>(&config), "LibretroOutput", 14);
+    m_textures[i] = vulkan_texture_create(&config, "LibretroOutput", 14);
     if (!m_textures[i])
     {
       ERROR_LOG(VIDEO, "Failed to create output image %u", i);
@@ -911,10 +907,10 @@ void VKOutput::BeforeSubmit(void* opaque, VkCommandBuffer command_buffer)
   }
 }
 
-bool VKOutput::IsTextureHeld(const AbstractTexture* texture)
+bool VKOutput::IsTextureHeld(const struct gfx_texture* texture)
 {
   if (!m_threaded)
-    return texture == reinterpret_cast<const AbstractTexture*>(m_direct);
+    return texture == reinterpret_cast<const struct gfx_texture*>(m_direct);
   return QueueHolds(&m_queue, texture);
 }
 
@@ -936,7 +932,7 @@ bool VKOutput::HandOver()
   return true;
 }
 
-AbstractFramebuffer* VKOutput::Acquire()
+struct gfx_framebuffer* VKOutput::Acquire()
 {
   vulkan_texture_t* texture;
 
@@ -960,7 +956,7 @@ AbstractFramebuffer* VKOutput::Acquire()
   texture->layout = VK_IMAGE_LAYOUT_UNDEFINED;
   vulkan_texture_transition(texture, vulkan_command_buffer(),
                             VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-  return reinterpret_cast<AbstractFramebuffer*>(m_framebuffers[m_current]);
+  return reinterpret_cast<struct gfx_framebuffer*>(m_framebuffers[m_current]);
 }
 
 void VKOutput::Present()
@@ -994,10 +990,10 @@ void VKOutput::Present()
 /* A lent texture as the temporal upscaler takes it, left in shader-read
  * layout ahead of the submission that hands its picture on: false when it
  * has no 2D view */
-static bool UpscalerImage(const AbstractTexture* texture, retro_hw_upscaler_image* out)
+static bool UpscalerImage(const struct gfx_texture* texture, retro_hw_upscaler_image* out)
 {
   vulkan_texture_t* vk_texture =
-      reinterpret_cast<vulkan_texture_t*>(const_cast<AbstractTexture*>(texture));
+      reinterpret_cast<vulkan_texture_t*>(const_cast<struct gfx_texture*>(texture));
   VkImage image = vk_texture->image;
   VkImageView view = vk_texture->view_2d;
 
@@ -1016,13 +1012,13 @@ static bool UpscalerImage(const AbstractTexture* texture, retro_hw_upscaler_imag
   return true;
 }
 
-bool VKOutput::PresentTexture(const AbstractTexture* texture, u32 width, u32 height)
+bool VKOutput::PresentTexture(const struct gfx_texture* texture, u32 width, u32 height)
 {
   vulkan_texture_t* vk_texture =
-      reinterpret_cast<vulkan_texture_t*>(const_cast<AbstractTexture*>(texture));
+      reinterpret_cast<vulkan_texture_t*>(const_cast<struct gfx_texture*>(texture));
   retro_vulkan_image image;
-  const AbstractTexture* lent_depth;
-  const AbstractTexture* lent_motion_vectors;
+  const struct gfx_texture* lent_depth;
+  const struct gfx_texture* lent_motion_vectors;
   const int lend = TakeLend(&lent_depth, &lent_motion_vectors);
 
   /* the texture's own 2D view of its one layer: the frontend's shaders

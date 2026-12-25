@@ -6,12 +6,18 @@
 
 /* The video code that is C++ still, for C */
 
+#include <boolean.h>
 #include <retro_common_api.h>
 
 #include "Common/CommonTypes.h"
 
 RETRO_BEGIN_DECLS
 
+struct gfx_data_reader;
+struct gfx_pipeline;
+struct gfx_shader;
+struct gfx_vertex_format;
+struct gfx_vertex_manager;
 struct pointer_wrap;
 
 /* Runs the commands from @src up to @end, as far as whole ones go; @cycles, where given, the
@@ -31,6 +37,44 @@ void video_output_xfb(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height, 
 
 /* The CPU thread, or with it parked: in dual core the GPU's thread does it, and this waits */
 void video_do_state(struct pointer_wrap *p);
+
+/* The vertex manager: what it gathered of the game's is drawn */
+void vertex_manager_flush(void);
+/* The CPU is about to wait for what was drawn */
+void vertex_manager_on_cpu_efb_access(void);
+/* Utility drawing's constants, and its vertices, with indices or NULL */
+void vertex_manager_upload_utility_uniforms(const void *uniforms, u32 size);
+void vertex_manager_upload_utility_vertices(const void *vertices, u32 stride, u32 num_vertices,
+      const u16 *indices, u32 num_indices, u32 *out_base_vertex, u32 *out_base_index);
+/* The most a batch is */
+#define VERTEX_MANAGER_MAX_VERTEX_BYTES (1u << 24)
+#define VERTEX_MANAGER_MAX_INDICES (1u << 18)
+/* What a backend that does not do it itself gets (GfxBackend.h) */
+void vertex_manager_default_draw_current_batch(struct gfx_vertex_manager *self, uint32_t base_index,
+      uint32_t num_indices, uint32_t base_vertex);
+void vertex_manager_default_reset_buffer(struct gfx_vertex_manager *self, uint32_t vertex_stride);
+struct gfx_data_reader vertex_manager_default_prepare_for_additional_data(
+      struct gfx_vertex_manager *self, uint32_t primitive, uint32_t count, uint32_t stride,
+      bool cullall);
+void vertex_manager_default_delete(struct gfx_vertex_manager *self);
+bool vertex_manager_default_initialize(struct gfx_vertex_manager *self);
+
+/* The format of the vertices being loaded, NULL before any */
+const struct gfx_vertex_format *vertex_loader_current_format(void);
+
+/* The shader cache's shaders for utility drawing: its own, lent */
+const struct gfx_shader *shader_cache_screen_quad_vertex_shader(void);
+const struct gfx_shader *shader_cache_texture_copy_vertex_shader(void);
+const struct gfx_shader *shader_cache_texture_copy_pixel_shader(void);
+const struct gfx_shader *shader_cache_color_pixel_shader(void);
+/* For drawing both eyes' layers, passing on a texture coordinate or a color */
+const struct gfx_shader *shader_cache_texcoord_geometry_shader(void);
+const struct gfx_shader *shader_cache_color_geometry_shader(void);
+/* Copies a texture to an RGBA8 one, both layers of it when stereo */
+const struct gfx_pipeline *shader_cache_copy_rgba8_pipeline(bool stereo);
+
+/* How many times the native EFB's size fits the picture's */
+u32 presenter_auto_integral_scale(void);
 
 RETRO_END_DECLS
 

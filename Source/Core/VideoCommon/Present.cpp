@@ -17,10 +17,10 @@
 #include "Core/System.h"
 
 #include "Present.h"
-#include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/FrameOutput.h"
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/GBAScreens.h"
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/PostProcessing.h"
 #include "VideoCommon/Upscaler.h"
 #include "VideoCommon/VertexManagerBase.h"
@@ -110,7 +110,7 @@ static void TryToSnapToXFBSize(int& width, int& height, int xfb_width, int xfb_h
 
 Presenter::Presenter()
 {
-  auto& video_events = GetVideoEvents();
+  video_events_t& video_events = *video_events_get();
 
   event_hook_register(
       &m_config_changed, &video_events.config_changed_event,
@@ -141,9 +141,9 @@ bool Presenter::Initialize()
 
   retro_atomic_store_relaxed_int(&m_immediate_swap_happened_this_field, 0);
 
-  if (!g_gfx->IsHeadless())
+  if (!gfx_is_headless())
   {
-    SetBackbuffer(g_gfx->GetSurfaceInfo());
+    SetBackbuffer(gfx_get_surface_info());
 
     delete m_post_processor;
     m_post_processor = new VideoCommon::PostProcessing();
@@ -195,25 +195,24 @@ void Presenter::ViSwap(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height,
 {
   bool is_duplicate = FetchXFB(xfb_addr, fb_width, fb_stride, fb_height, ticks);
 
-  PresentInfo present_info{
-      .present_count = m_present_count++,
-      .emulated_timestamp = ticks,
-      .frame_buffer_width = fb_width,
-      .frame_buffer_height = fb_height,
+  struct present_info info
+  {
+    .present_count = m_present_count++, .emulated_timestamp = ticks, .frame_buffer_width = fb_width,
+    .frame_buffer_height = fb_height,
   };
 
   if (is_duplicate)
   {
-    present_info.frame_count = m_frame_count - 1;  // Previous frame
-    present_info.reason = PresentInfo::PresentReason::VideoInterfaceDuplicate;
+    info.frame_count = m_frame_count - 1;  // Previous frame
+    info.reason = PRESENT_REASON_VIDEO_INTERFACE_DUPLICATE;
   }
   else
   {
-    present_info.frame_count = m_frame_count++;
-    present_info.reason = PresentInfo::PresentReason::VideoInterface;
+    info.frame_count = m_frame_count++;
+    info.reason = PRESENT_REASON_VIDEO_INTERFACE;
   }
 
-  auto& video_events = GetVideoEvents();
+  video_events_t& video_events = *video_events_get();
 
   if (!g_frontend_takes_frames)
   {
@@ -225,7 +224,7 @@ void Presenter::ViSwap(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height,
   {
     Present();
 
-    hookable_event_trigger(&video_events.after_present_event, &present_info);
+    hookable_event_trigger(&video_events.after_present_event, &info);
   }
 }
 
@@ -241,20 +240,18 @@ void Presenter::ImmediateSwap(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_
 
   FetchXFB(xfb_addr, fb_width, fb_stride, fb_height, ticks);
 
-  PresentInfo present_info{
-      .frame_count = m_frame_count++,
-      .present_count = m_present_count++,
-      .emulated_timestamp = ticks,
-      .reason = PresentInfo::PresentReason::Immediate,
-      .frame_buffer_width = fb_width,
-      .frame_buffer_height = fb_height,
+  struct present_info info
+  {
+    .frame_count = m_frame_count++, .present_count = m_present_count++, .emulated_timestamp = ticks,
+    .reason = PRESENT_REASON_IMMEDIATE, .frame_buffer_width = fb_width,
+    .frame_buffer_height = fb_height,
   };
 
-  auto& video_events = GetVideoEvents();
+  video_events_t& video_events = *video_events_get();
 
   Present();
 
-  hookable_event_trigger(&video_events.after_present_event, &present_info);
+  hookable_event_trigger(&video_events.after_present_event, &info);
 }
 
 void Presenter::SetNextSwapEstimatedTicks(u64 ticks)
@@ -274,7 +271,7 @@ void Presenter::SetBackbuffer(int backbuffer_width, int backbuffer_height)
   OnBackbufferSet(size_changed, is_first);
 }
 
-void Presenter::SetBackbuffer(SurfaceInfo info)
+void Presenter::SetBackbuffer(struct gfx_surface_info info)
 {
   const bool is_first = m_backbuffer_width == 0 && m_backbuffer_height == 0;
   const bool size_changed =
@@ -778,20 +775,20 @@ void Presenter::CalculateOutputDimensions(int width, int height, int* out_width,
 }
 
 void Presenter::RenderXFBToScreen(const struct gfx_rect& target_rc,
-                                  const AbstractTexture* source_texture,
+                                  const struct gfx_texture* source_texture,
                                   const struct gfx_rect& source_rc)
 {
   if (g_ActiveConfig.stereo_mode == STEREO_MODE_QUAD_BUFFER &&
       g_backend_info.bUsesExplictQuadBuffering)
   {
     // Quad-buffered stereo is annoying on GL.
-    g_gfx->SelectLeftBuffer();
+    gfx_select_left_buffer();
     m_post_processor->BlitFromTexture(target_rc, source_rc, source_texture, 0);
 
-    g_gfx->SelectRightBuffer();
+    gfx_select_right_buffer();
     m_post_processor->BlitFromTexture(target_rc, source_rc, source_texture, 1);
 
-    g_gfx->SelectMainBuffer();
+    gfx_select_main_buffer();
   }
   else if (g_ActiveConfig.stereo_mode == STEREO_MODE_SIDE_BY_SIDE ||
            g_ActiveConfig.stereo_mode == STEREO_MODE_TOP_AND_BOTTOM)
@@ -815,17 +812,17 @@ void Presenter::Present()
 {
   m_present_count++;
 
-  if (g_gfx->IsHeadless() || !m_xfb_entry)
+  if (gfx_is_headless() || !m_xfb_entry)
     return;
 
-  if (!g_gfx->SupportsUtilityDrawing())
+  if (!gfx_supports_utility_drawing())
   {
     // Video Software doesn't support drawing a UI or doing post-processing
     // So just show the XFB
     if (m_xfb_entry)
     {
       const struct gfx_rect rect = AdjustForCustomCrop(m_xfb_rect);
-      g_gfx->ShowImage(m_xfb_entry->texture, rect);
+      gfx_show_image(m_xfb_entry->texture, &rect);
 
       // Update the window size based on the frame that was just rendered.
       // Due to depending on guest state, we need to call this every frame.
@@ -850,8 +847,8 @@ void Presenter::Present()
     return;
   }
 
-  g_gfx->BeginUtilityDrawing();
-  const bool backbuffer_bound = g_gfx->BindBackbuffer({0.0f, 0.0f, 0.0f, 1.0f});
+  gfx_begin_utility_drawing();
+  const bool backbuffer_bound = gfx_bind_backbuffer();
 
   // Render the XFB to the screen.
   if (backbuffer_bound && m_xfb_entry)
@@ -867,7 +864,7 @@ void Presenter::Present()
   }
 
   // Present to the window system.
-  g_gfx->PresentBackbuffer();
+  gfx_present_backbuffer();
 
   /* what the frontend shows now was drawn */
   ReleaseHandedEntry();
@@ -881,13 +878,13 @@ void Presenter::Present()
     SetSuggestedWindowSize(gfx_rect_width(&rect), gfx_rect_height(&rect));
   }
 
-  g_gfx->EndUtilityDrawing();
+  gfx_end_utility_drawing();
 }
 
 bool Presenter::PresentXFBInPlace()
 {
-  const AbstractTexture* texture = m_xfb_entry->texture;
-  const TextureConfig& config = texture->GetConfig();
+  const struct gfx_texture* texture = m_xfb_entry->texture;
+  const struct gfx_texture_config& config = texture->config;
   struct gfx_rect target_rc = GetTargetRectangle();
   struct gfx_rect source_rc = AdjustForCustomCrop(m_xfb_rect);
   int width;
@@ -902,9 +899,8 @@ bool Presenter::PresentXFBInPlace()
    * at the same size */
   if (g_ActiveConfig.stereo_mode != STEREO_MODE_OFF ||
       g_ActiveConfig.color_correction.bCorrectColorSpace ||
-      g_ActiveConfig.color_correction.bCorrectGamma ||
-      m_backbuffer_format != AbstractTextureFormat::RGBA8 ||
-      config.format != AbstractTextureFormat::RGBA8 || config.layers != 1 || config.levels != 1)
+      g_ActiveConfig.color_correction.bCorrectGamma || m_backbuffer_format != GFX_TEXFMT_RGBA8 ||
+      config.format != GFX_TEXFMT_RGBA8 || config.layers != 1 || config.levels != 1)
   {
     return false;
   }
@@ -933,13 +929,13 @@ bool Presenter::PresentXFBInPlace()
       return false;
     /* the depth and motion vectors drawn with it, lent with it, or none */
     {
-      AbstractTexture* depth = nullptr;
-      AbstractTexture* motion_vectors = nullptr;
+      struct gfx_texture* depth = nullptr;
+      struct gfx_texture* motion_vectors = nullptr;
       const bool lent = g_framebuffer_manager->GetLent(
           m_xfb_entry->lend_slot, m_xfb_entry->lend_generation, &depth, &motion_vectors);
       FrameOutputLendNext(depth, motion_vectors, lent ? m_xfb_entry->lend_slot : -1);
     }
-    if (!g_gfx->PresentTexture(texture, static_cast<u32>(width), static_cast<u32>(height)))
+    if (!gfx_present_texture(texture, static_cast<u32>(width), static_cast<u32>(height)))
       return false;
     for (i = 0; i < HELD_ENTRIES && m_held_entries[i] != m_xfb_entry; i++)
     {
@@ -977,7 +973,7 @@ int Presenter::PruneHeldEntries()
 
   for (i = 0; i < HELD_ENTRIES; i++)
   {
-    if (m_held_entries[i] && !g_gfx->IsTextureHeld(m_held_entries[i]->texture))
+    if (m_held_entries[i] && !gfx_is_texture_held(m_held_entries[i]->texture))
       m_held_entries[i].reset();
     if (!m_held_entries[i])
       free_place = i;
@@ -1006,7 +1002,7 @@ void Presenter::DoState(pointer_wrap_t* p)
   if (pointer_wrap_is_read(p) && m_last_xfb_stride != 0)
   {
     // This technically counts as the end of the frame
-    hookable_event_trigger(&GetVideoEvents().after_frame_event, nullptr);
+    hookable_event_trigger(&video_events_get()->after_frame_event, nullptr);
 
     m_next_swap_estimated_ticks = m_last_xfb_ticks;
 
@@ -1025,4 +1021,10 @@ void video_present_backbuffer_size(unsigned* width, unsigned* height)
 {
   *width = g_presenter ? (unsigned)g_presenter->GetBackbufferWidth() : 0;
   *height = g_presenter ? (unsigned)g_presenter->GetBackbufferHeight() : 0;
+}
+
+/* For C (VideoCommon/VideoC.h) */
+u32 presenter_auto_integral_scale(void)
+{
+  return g_presenter->AutoIntegralScale();
 }

@@ -2,7 +2,7 @@
 /* The Direct3D 12 backend's device and vertex manager: the state it
  * binds and draws with, and the stream buffers vertices, indices,
  * constants and texels go into. VideoCommon makes the objects
- * (AbstractGfx, VertexManagerBase); the backend's part of them is here,
+ * (struct gfx_device, VertexManagerBase); the backend's part of them is here,
  * one of each. */
 
 #ifndef VIDEOBACKENDS_D3D12_DX12GFX_H

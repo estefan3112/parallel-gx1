@@ -451,7 +451,7 @@ void psm_set_blend_mode_changed(pixel_shader_manager_t* psm)
     psm->constants.dither = dither;
     psm->dirty = true;
   }
-  state.Generate(bpmem);
+  state = blending_state_from_bp(&bpmem);
   if (psm->constants.blend_enable != state.blend_enable)
   {
     psm->constants.blend_enable = state.blend_enable;

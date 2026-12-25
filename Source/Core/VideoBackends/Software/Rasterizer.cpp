@@ -14,7 +14,7 @@
 #include "VideoBackends/Software/Tev.h"
 #include "VideoCommon/BPFunctions.h"
 #include "VideoCommon/BPMemory.h"
-#include "VideoCommon/PerfQueryBase.h"
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/XFMemory.h"
 
@@ -154,14 +154,14 @@ static void Draw(s32 x, s32 y, s32 xi, s32 yi)
   if (bp_emulated_z(&bpmem) == EMULATED_Z_EARLY)
   {
     // TODO: Test if perf regs are incremented even if test is disabled
-    EfbInterface::IncPerfCounterQuadCount(PQ_ZCOMP_INPUT_ZCOMPLOC);
+    EfbInterface::IncPerfCounterQuadCount(GFX_QUERY_ZCOMP_INPUT_ZCOMPLOC);
     if (bpmem.zmode.test_enable)
     {
       // early z
       if (!EfbInterface::ZCompare(x, y, z))
         return;
     }
-    EfbInterface::IncPerfCounterQuadCount(PQ_ZCOMP_OUTPUT_ZCOMPLOC);
+    EfbInterface::IncPerfCounterQuadCount(GFX_QUERY_ZCOMP_OUTPUT_ZCOMPLOC);
   }
 
   RasterBlockPixel& pixel = rasterBlock.Pixel[xi][yi];

@@ -1,67 +1,37 @@
-// Copyright 2023 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2015 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+/* The software backend: textures in memory, which the rasterizer's EFB is copied into, and the
+ * picture handed to the frontend */
+#ifndef VIDEOBACKENDS_SOFTWARE_SWGFX_H
+#define VIDEOBACKENDS_SOFTWARE_SWGFX_H
 
-#pragma once
+#include <stdint.h>
 
-#include <cstring>
-#include <string_view>
-#include <vector>
+#include <boolean.h>
+#include <retro_common_api.h>
 
-#include "VideoCommon/AbstractGfx.h"
-#include "VideoCommon/GfxRect.h"
+#include "VideoCommon/GfxBackend.h"
 
-namespace SW
-{
-class SWGfx final : public AbstractGfx
-{
-public:
-  SWGfx();
-  ~SWGfx();
+RETRO_BEGIN_DECLS
 
-  bool IsHeadless() const;
-  bool SupportsUtilityDrawing() const;
+/* Makes the backend interface the software backend's (g_gfx_ops) */
+void sw_gfx_install(void);
 
-  AbstractTexture* CreateTexture(const TextureConfig& config,
-                                                 std::string_view name);
-  AbstractStagingTexture*
-  CreateStagingTexture(StagingTextureType type, const TextureConfig& config);
-  AbstractFramebuffer*
-  CreateFramebuffer(AbstractTexture* color_attachment, AbstractTexture* depth_attachment);
+/* A layer's level, in RGBA8; lent */
+uint8_t *sw_texture_data(const struct gfx_texture *texture, uint32_t layer, uint32_t level);
 
-  bool BindBackbuffer(const ClearColor& clear_color = {});
+/* The renderer, which is C++ still (SWmain.cpp, SWVertexLoader.cpp) */
+void sw_draw_current_batch(struct gfx_vertex_manager *self, uint32_t base_index,
+      uint32_t num_indices, uint32_t base_vertex);
+struct gfx_data_reader sw_prepare_for_additional_data(struct gfx_vertex_manager *self,
+      uint32_t primitive, uint32_t count, uint32_t stride, bool cullall);
+void sw_vertex_manager_delete(struct gfx_vertex_manager *self);
+void sw_scissor_changed(void);
+void sw_clear_efb(void);
+void sw_reset_queries(void);
+uint32_t sw_query_result(uint32_t type);
+void sw_video_refresh(const void *data, unsigned width, unsigned height, size_t pitch);
 
-  AbstractShader* CreateShaderFromSource(ShaderStage stage, shader_text* source,
-                                         std::string_view name);
-  AbstractShader* CreateShaderFromBuild(ShaderStage stage, shader_build_fn fn, const void* arg,
-                                        std::string_view name);
-  AbstractShader* CreateShaderFromBinary(ShaderStage stage, const void* data,
-                                                         size_t length,
-                                                         std::string_view name);
-  NativeVertexFormat*
-  CreateNativeVertexFormat(const PortableVertexDeclaration& vtx_decl);
-  AbstractPipeline* CreatePipeline(const AbstractPipelineConfig& config,
-                                                   const void* cache_data = nullptr,
-                                                   size_t cache_data_length = 0);
+RETRO_END_DECLS
 
-  void ShowImage(const AbstractTexture* source_texture, const struct gfx_rect& source_rc);
-
-  void ScaleTexture(AbstractFramebuffer* dst_framebuffer, const struct gfx_rect& dst_rect,
-                    const AbstractTexture* src_texture, const struct gfx_rect& src_rect);
-
-  void SetScissorRect(const struct gfx_rect& rc);
-
-  void ClearRegion(const struct gfx_rect& target_rc, bool colorEnable, bool alphaEnable,
-                   bool zEnable, u32 color, u32 z);
-
-  SurfaceInfo GetSurfaceInfo() const;
-
-private:
-  // The frame handed to the frontend; grown, never shrunk
-  u32* m_picture = nullptr;
-  size_t m_picture_capacity = 0;
-};
-
-/* Makes this backend the one VideoCommon calls (VideoCommon/GfxBackend.h) */
-void InstallGfxOps();
-
-}  // namespace SW
+#endif

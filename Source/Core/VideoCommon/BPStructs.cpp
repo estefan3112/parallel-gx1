@@ -23,8 +23,8 @@
 #include "VideoCommon/Fifo.h"
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/GeometryShaderManager.h"
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/OpcodeDecoding.h"
-#include "VideoCommon/PerfQueryBase.h"
 #include "VideoCommon/PixelEngine.h"
 #include "VideoCommon/PixelShaderManager.h"
 #include "VideoCommon/Present.h"
@@ -286,7 +286,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
         if (PE_copy.copy_to_xfb == 1)
         {
           // Make sure we disable Bounding box to match the side effects of the non-failure path
-          g_bounding_box->Disable(pixel_shader_manager);
+          bounding_box_set_active(&pixel_shader_manager, false);
         }
 
         return;
@@ -319,7 +319,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
         // We should be able to get away with deactivating the current bbox tracking
         // here. Not sure if there's a better spot to put this.
         // the number of lines copied is determined by the y scale * source efb height
-        g_bounding_box->Disable(pixel_shader_manager);
+        bounding_box_set_active(&pixel_shader_manager, false);
 
         float yScale;
         if (PE_copy.scale_invert)
@@ -544,10 +544,10 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
   case BPMEM_CLEARBBOX2:
   {
     const u8 offset = bp.address & 2;
-    g_bounding_box->Enable(pixel_shader_manager);
+    bounding_box_set_active(&pixel_shader_manager, true);
 
-    g_bounding_box->Set(offset, bp.newvalue & 0x3ff);
-    g_bounding_box->Set(offset + 1, bp.newvalue >> 10);
+    bounding_box_set(offset, bp.newvalue & 0x3ff);
+    bounding_box_set(offset + 1, bp.newvalue >> 10);
   }
     return;
   case BPMEM_TEXINVALIDATE:
@@ -606,8 +606,8 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
   case BPMEM_CLEAR_PIXEL_PERF:
     // GXClearPixMetric writes 0xAAA here, Sunshine alternates this register between values 0x000
     // and 0xAAA
-    if (PerfQueryBase::ShouldEmulate())
-      g_perf_query->ResetQuery();
+    if (g_ActiveConfig.bPerfQueriesEnable)
+      gfx_reset_query();
     return;
 
   case BPMEM_PRELOAD_ADDR:

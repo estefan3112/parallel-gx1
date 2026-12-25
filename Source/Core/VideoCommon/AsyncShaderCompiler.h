@@ -56,7 +56,7 @@ public:
   bool StartWorkerThreads(u32 num_worker_threads);
   // Without worker threads, queued items wait and RetrieveWorkItems compiles a few of them each
   // time it is called, for a backend whose compiles only start work the driver does on threads
-  // of its own (its pipelines then tell when they are ready, AbstractPipeline::IsReady).
+  // of its own (its pipelines then tell when they are ready, gfx_pipeline_is_ready).
   void SetDeferred(bool deferred) { m_deferred = deferred; }
   bool IsDeferred() const { return m_deferred && !HasWorkerThreads(); }
   bool ResizeWorkerThreads(u32 num_worker_threads);

@@ -31,7 +31,7 @@ private:
   x64_oparg_t GetVertexAddr(CPArray array, VertexComponentFormat attribute);
   void ReadVertex(x64_oparg_t data, VertexComponentFormat attribute, ComponentFormat format,
                   int count_in, int count_out, bool dequantize, u8 scaling_exponent,
-                  AttributeFormat* native_format);
+                  struct gfx_attribute* native_format);
   void ReadColor(x64_oparg_t data, VertexComponentFormat attribute, ColorFormat format);
   void GenerateVertexLoader();
 };

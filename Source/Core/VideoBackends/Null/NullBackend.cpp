@@ -11,9 +11,8 @@
 #include "Common/Common.h"
 
 #include "VideoBackends/Null/NullGfx.h"
-#include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/BoundingBox.h"
-#include "VideoCommon/PerfQueryBase.h"
+#include "VideoCommon/Gfx.h"
 
 #include "VideoCommon/VertexManagerBase.h"
 #include "VideoCommon/VideoBackendKind.h"
@@ -71,10 +70,10 @@ bool VideoBackend::Initialize(float backbuffer_scale)
   g_video_backend_kind = VIDEO_BACKEND_NULL;
   UpdateActiveConfig();
 
-  AbstractGfx* const gfx = new AbstractGfx();
+  struct gfx_device* const gfx = gfx_device_new();
   VertexManagerBase* const vertex_manager = new VertexManagerBase();
-  PerfQueryBase* const perf_query = new PerfQueryBase();
-  BoundingBox* const bounding_box = new BoundingBox();
+  struct gfx_perf_query* const perf_query = gfx_perf_query_new();
+  struct gfx_bounding_box* const bounding_box = bounding_box_new();
 
   return InitializeShared(gfx, vertex_manager, perf_query, bounding_box);
 }

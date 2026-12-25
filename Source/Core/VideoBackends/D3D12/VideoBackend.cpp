@@ -8,7 +8,6 @@
 #include "Common/CommonTypes.h"
 #include "Common/StringUtil.h"
 
-
 #include "Core/System.h"
 #include "VideoBackends/D3D12/Common.h"
 #include "VideoBackends/D3D12/DX12Context.h"
@@ -18,12 +17,11 @@
 #include "VideoBackends/D3D12/DX12Textures.h"
 #include "VideoBackends/D3DCommon/D3DFormat.h"
 #include "VideoBackends/D3DCommon/D3DShader.h"
-#include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/BoundingBox.h"
 #include "VideoCommon/ConstantManager.h"
 #include "VideoCommon/FrameOutput.h"
 #include "VideoCommon/GeometryShaderManager.h"
-#include "VideoCommon/PerfQueryBase.h"
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/PixelShaderManager.h"
 #include "VideoCommon/RenderState.h"
 #include "VideoCommon/VertexManagerBase.h"
@@ -180,13 +178,13 @@ bool CreateContext(ID3D12Device* device, ID3D12CommandQueue* queue)
   return dx12_context_create(device, queue, &config);
 }
 
-void InstallGfx(AbstractGfx* gfx, FrameOutput* output, float backbuffer_scale)
+void InstallGfx(struct gfx_device* gfx, FrameOutput* output, float backbuffer_scale)
 {
   struct gfx_links links;
   struct gfx_backend_ops ops = gfx_default_ops;
 
   gfx_links_fill(&links);
-  dx12_gfx_init(reinterpret_cast<struct gfx_device*>(gfx), output, backbuffer_scale, &links);
+  dx12_gfx_init(gfx, output, backbuffer_scale, &links);
 
   dx12_gfx_fill_ops(&ops);
   ops.create_shader_from_source = dx12_create_shader_from_source;

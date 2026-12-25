@@ -27,7 +27,7 @@
 #include "Common/GL/GLContext.h"
 #include "Common/GL/GLUtil.h"
 #include "VideoBackends/OGL/OGLGfx.h"
-#include "VideoCommon/AbstractGfx.h"
+#include "VideoCommon/Gfx.h"
 #endif
 
 #include "Common/Logging/Log.h"
@@ -44,7 +44,6 @@
 #include "VideoCommon/AsyncRequests.h"
 #include "VideoCommon/BoundingBox.h"
 #include "VideoCommon/Fifo.h"
-#include "VideoCommon/PerfQueryBase.h"
 #include "VideoCommon/Present.h"
 #include "VideoCommon/Upscaler.h"
 #include "VideoCommon/VertexLoaderManager.h"
@@ -435,16 +434,15 @@ static bool ContextResetDeko3D()
   links.video_refresh = video_cb;
   links.shader_cache = &g_ActiveConfig.bShaderCache;
 
-  AbstractGfx* const gfx = new AbstractGfx();
-  if (!deko_gfx_create(reinterpret_cast<struct gfx_device*>(gfx), iface,
-                       GetAdjustedBaseWidth() * scale, GetAdjustedBaseHeight() * scale,
+  struct gfx_device* const gfx = gfx_device_new();
+  if (!deko_gfx_create(gfx, iface, GetAdjustedBaseWidth() * scale, GetAdjustedBaseHeight() * scale,
                        static_cast<float>(scale), &links))
   {
-    AbstractGfxDelete(gfx);
+    gfx_device_delete(gfx);
     return false;
   }
-  return g_video_backend->InitializeShared(gfx, new VertexManagerBase(), new PerfQueryBase(),
-                                           new BoundingBox());
+  return g_video_backend->InitializeShared(gfx, new VertexManagerBase(), gfx_perf_query_new(),
+                                           bounding_box_new());
 }
 #endif
 
@@ -477,17 +475,16 @@ static void ContextResetD3D11(retro_hw_render_interface_d3d11* d3d, int efbScale
   }
 
   /* made in this order, each taken by InitializeShared */
-  AbstractGfx* const gfx = new AbstractGfx();
-  if (!dx11_gfx_install(reinterpret_cast<struct gfx_device*>(gfx), output,
-                        static_cast<float>(efbScale)))
+  struct gfx_device* const gfx = gfx_device_new();
+  if (!dx11_gfx_install(gfx, output, static_cast<float>(efbScale)))
   {
     /* which takes the output with it */
-    g_gfx_ops->device_delete(reinterpret_cast<struct gfx_device*>(gfx));
+    g_gfx_ops->device_delete(gfx);
     return;
   }
   VertexManagerBase* const vertex_manager = new VertexManagerBase();
-  PerfQueryBase* const perf_query = new PerfQueryBase();
-  BoundingBox* const bounding_box = new BoundingBox();
+  struct gfx_perf_query* const perf_query = gfx_perf_query_new();
+  struct gfx_bounding_box* const bounding_box = bounding_box_new();
 
   if (d3d11->InitializeShared(gfx, vertex_manager, perf_query, bounding_box))
     libretro_context_mark_initialized(true);
@@ -631,12 +628,12 @@ void ContextReset(void)
     }
 
     /* VideoCommon's objects; the backend's part of them is its own (DX12Gfx.c) */
-    AbstractGfx* const gfx = new AbstractGfx();
+    struct gfx_device* const gfx = gfx_device_new();
     DX12::InstallGfx(gfx, output, static_cast<float>(efbScale));
     VertexManagerBase* const vertex_manager = new VertexManagerBase();
     /* the backend's part of these is its own (DX12Queries.c) */
-    PerfQueryBase* const perf_query = new PerfQueryBase();
-    BoundingBox* const bounding_box = new BoundingBox();
+    struct gfx_perf_query* const perf_query = gfx_perf_query_new();
+    struct gfx_bounding_box* const bounding_box = bounding_box_new();
 
     if (!g_video_backend->InitializeShared(gfx, vertex_manager, perf_query, bounding_box))
     {
@@ -708,11 +705,11 @@ bool Video_InitializeBackend()
       return false;
     }
 
-    AbstractGfx* const gfx = new AbstractGfx();
-    vulkan_gfx_install(reinterpret_cast<struct gfx_device*>(gfx), output, efbScale);
+    struct gfx_device* const gfx = gfx_device_new();
+    vulkan_gfx_install(gfx, output, efbScale);
     UpdateActiveConfig();
-    return g_video_backend->InitializeShared(gfx, new VertexManagerBase(), new PerfQueryBase(),
-                                             new BoundingBox());
+    return g_video_backend->InitializeShared(gfx, new VertexManagerBase(), gfx_perf_query_new(),
+                                             bounding_box_new());
   }
 #endif
 

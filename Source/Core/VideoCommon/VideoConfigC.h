@@ -163,7 +163,7 @@ typedef struct backend_info
    bool bUsesDXIL;
    bool bSupportsUnrestrictedDepthRange;
    /* The bits of an ubershader pipeline's RasterizationState, DepthState and BlendingState the
-    * backend sets per draw (AbstractGfx::SetDrawState): pipelines that differ only in them are
+    * backend sets per draw (gfx_set_draw_state): pipelines that differ only in them are
     * one. */
    uint32_t uDrawStateRasterizationBits;
    uint32_t uDrawStateDepthBits;

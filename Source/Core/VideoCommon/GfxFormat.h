@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* What a texture's format is (enum gfx_texture_format), and whether two
  * textures make a framebuffer: one answer for every backend and for
- * VideoCommon's own classes (AbstractTexture, AbstractFramebuffer). */
+ * VideoCommon. */
 
 #ifndef VIDEOCOMMON_GFX_FORMAT_H
 #define VIDEOCOMMON_GFX_FORMAT_H

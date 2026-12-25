@@ -95,7 +95,7 @@ void VideoCommon_DoState(pointer_wrap_t* p)
   g_presenter->DoState(p);
   pointer_wrap_do_marker(p, "Presenter");
 
-  g_bounding_box->DoState(p);
+  bounding_box_do_state(p);
   pointer_wrap_do_marker(p, "Bounding Box");
 
   g_widescreen->DoState(p);

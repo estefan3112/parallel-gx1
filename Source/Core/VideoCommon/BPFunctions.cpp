@@ -12,10 +12,10 @@
 #include "Common/Logging/Log.h"
 #include "Core/System.h"
 
-#include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/BPMemory.h"
 #include "VideoCommon/EFBInterface.h"
 #include "VideoCommon/FramebufferManager.h"
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/VertexManagerBase.h"
 #include "VideoCommon/VertexShaderManager.h"
 #include "VideoCommon/VideoCommon.h"
@@ -199,8 +199,8 @@ void SetScissorAndViewport(FramebufferManager* frame_buffer_manager, ScissorPos 
   auto native_rc = result.Best();
 
   auto target_rc = frame_buffer_manager->ConvertEFBRectangle(native_rc.rect);
-  auto converted_rc = g_gfx->ConvertFramebufferRectangle(target_rc, g_gfx->GetCurrentFramebuffer());
-  g_gfx->SetScissorRect(converted_rc);
+  auto converted_rc = gfx_framebuffer_rect_native(&target_rc, g_gfx->framebuffer->height);
+  gfx_set_scissor_rect(&converted_rc);
 
   float raw_x = (viewport.xOrig - native_rc.x_off) - viewport.wd;
   float raw_y = (viewport.yOrig - native_rc.y_off) + viewport.ht;
@@ -275,17 +275,17 @@ void SetScissorAndViewport(FramebufferManager* frame_buffer_manager, ScissorPos 
 
   // Lower-left flip.
   if (g_backend_info.bUsesLowerLeftOrigin)
-    y = static_cast<float>(g_gfx->GetCurrentFramebuffer()->GetHeight()) - y - height;
+    y = static_cast<float>(g_gfx->framebuffer->height) - y - height;
 
-  g_gfx->SetViewport(x, y, width, height, near_depth, far_depth);
+  gfx_set_viewport(x, y, width, height, near_depth, far_depth);
 
-  g_gfx->StoreViewportAndScissor(AbstractGfx::ViewportAndScissor{.scissor_rect = converted_rc,
-                                                                 .viewport_x = x,
-                                                                 .viewport_y = y,
-                                                                 .viewport_width = width,
-                                                                 .viewport_height = height,
-                                                                 .viewport_near_depth = near_depth,
-                                                                 .viewport_far_depth = far_depth});
+  g_gfx->viewport.scissor = converted_rc;
+  g_gfx->viewport.x = x;
+  g_gfx->viewport.y = y;
+  g_gfx->viewport.width = width;
+  g_gfx->viewport.height = height;
+  g_gfx->viewport.near_depth = near_depth;
+  g_gfx->viewport.far_depth = far_depth;
 }
 
 void SetDepthMode()

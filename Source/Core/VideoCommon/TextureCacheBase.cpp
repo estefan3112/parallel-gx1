@@ -37,13 +37,11 @@
 
 #include "VideoBackends/Software/TextureEncoder.h"
 
-#include "VideoCommon/AbstractFramebuffer.h"
-#include "VideoCommon/AbstractGfx.h"
-#include "VideoCommon/AbstractStagingTexture.h"
 #include "VideoCommon/Assets/CustomTextureData.h"
 #include "VideoCommon/Assets/TextureAssetUtils.h"
 #include "VideoCommon/BPMemory.h"
 #include "VideoCommon/FramebufferManager.h"
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/GraphicsModSystem/Runtime/FBInfo.h"
 #include "VideoCommon/GraphicsModSystem/Runtime/GraphicsModActionData.h"
 #include "VideoCommon/GraphicsModSystem/Runtime/GraphicsModManager.h"
@@ -74,17 +72,17 @@ static int xfb_count = 0;
 
 TextureCacheBase* g_texture_cache = nullptr;
 
-TCacheEntry::TCacheEntry(AbstractTexture* tex, AbstractFramebuffer* fb)
+TCacheEntry::TCacheEntry(struct gfx_texture* tex, struct gfx_framebuffer* fb)
     : texture(tex), framebuffer(fb)
 {
 }
 
 TCacheEntry::~TCacheEntry()
 {
-  AbstractStagingTextureDelete(pending_efb_copy);
+  gfx_staging_delete(pending_efb_copy);
   /* the framebuffer before the texture it draws into */
-  AbstractFramebufferDelete(framebuffer);
-  AbstractTextureDelete(texture);
+  gfx_framebuffer_delete(framebuffer);
+  gfx_texture_delete(texture);
   if (references != inline_references)
     free(references);
 }
@@ -178,13 +176,13 @@ static bool TCacheEntryPoolGrow()
   return true;
 }
 
-TCacheEntry* TCacheEntryNew(AbstractTexture* tex, AbstractFramebuffer* fb)
+TCacheEntry* TCacheEntryNew(struct gfx_texture* tex, struct gfx_framebuffer* fb)
 {
   TCacheEntrySlot* slot;
   if (!s_entry_free && !TCacheEntryPoolGrow())
   {
-    AbstractFramebufferDelete(fb);
-    AbstractTextureDelete(tex);
+    gfx_framebuffer_delete(fb);
+    gfx_texture_delete(tex);
     return nullptr;
   }
   slot = s_entry_free;
@@ -475,7 +473,7 @@ void TextureCacheBase::CheckTempSize(size_t required_size)
 TextureCacheBase::TextureCacheBase()
 {
   event_hook_register(
-      &m_frame_event, &GetVideoEvents().after_frame_event,
+      &m_frame_event, &video_events_get()->after_frame_event,
       [](void* user, void*) { static_cast<TextureCacheBase*>(user)->OnFrameEnd(); }, this);
 
   SetBackupConfig(g_ActiveConfig);
@@ -535,11 +533,11 @@ TextureCacheBase::~TextureCacheBase()
   m_temp = nullptr;
   FreeReadbackTextures();
   while (m_num_efb_copy_staging_textures)
-    AbstractStagingTextureDelete(m_efb_copy_staging_texture_pool[--m_num_efb_copy_staging_textures]);
+    gfx_staging_delete(m_efb_copy_staging_texture_pool[--m_num_efb_copy_staging_textures]);
   free(m_efb_copy_staging_texture_pool);
-  AbstractTextureDelete(m_decoding_texture);
-  AbstractFramebufferDelete(m_efb_encoding_framebuffer);
-  AbstractTextureDelete(m_efb_encoding_texture);
+  gfx_texture_delete(m_decoding_texture);
+  gfx_framebuffer_delete(m_efb_encoding_framebuffer);
+  gfx_texture_delete(m_efb_encoding_texture);
 }
 
 bool TextureCacheBase::Initialize()
@@ -695,9 +693,9 @@ RcTcacheEntry TextureCacheBase::CreatePaletteEntryWithOffset(const RcTcacheEntry
 {
   DEBUG_ASSERT(g_backend_info.bSupportsPaletteConversion);
 
-  TextureConfig new_config = entry->texture->GetConfig();
+  struct gfx_texture_config new_config = entry->texture->config;
   new_config.levels = 1;
-  new_config.flags |= AbstractTextureFlag_RenderTarget;
+  new_config.flags |= GFX_TEXFLAG_RENDER_TARGET;
 
   *texel_buffer_offset = 0;
   RcTcacheEntry decoded_entry = AllocateCacheEntry(new_config);
@@ -726,9 +724,9 @@ RcTcacheEntry TextureCacheBase::CreatePaletteEntryWithOffset(const RcTcacheEntry
 }
 
 void TextureCacheBase::RenderPaletteEntry(u32 texel_buffer_offset, const RcTcacheEntry& entry,
-                                          AbstractTexture* texture, TLUTFormat tlutfmt)
+                                          struct gfx_texture* texture, TLUTFormat tlutfmt)
 {
-  const AbstractPipeline* pipeline = g_shader_cache->GetPaletteConversionPipeline(tlutfmt);
+  const struct gfx_pipeline* pipeline = g_shader_cache->GetPaletteConversionPipeline(tlutfmt);
   if (!pipeline)
   {
     ERROR_LOG(VIDEO, "Failed to get conversion pipeline for format %u",
@@ -748,23 +746,23 @@ void TextureCacheBase::RenderPaletteEntry(u32 texel_buffer_offset, const RcTcach
   uniforms.texel_buffer_offset = texel_buffer_offset;
   g_vertex_manager->UploadUtilityUniforms(&uniforms, sizeof(uniforms));
 
-  g_gfx->BeginUtilityDrawing();
-  g_gfx->SetAndDiscardFramebuffer(entry->framebuffer);
-  g_gfx->SetViewportAndScissor(entry->texture->GetRect());
-  g_gfx->SetPipeline(pipeline);
-  g_gfx->SetTexture(1, texture);
-  g_gfx->SetSamplerState(1, RenderState::GetPointSamplerState());
-  g_gfx->Draw(0, 3);
-  g_gfx->EndUtilityDrawing();
-  entry->texture->FinishedRendering();
+  gfx_begin_utility_drawing();
+  gfx_set_and_discard_framebuffer(entry->framebuffer);
+  gfx_set_viewport_and_scissor(gfx_texture_config_rect(&entry->texture->config, 0));
+  gfx_set_pipeline(pipeline);
+  gfx_set_texture(1, texture);
+  gfx_set_sampler_state(1, sampler_state_point());
+  gfx_draw(0, 3);
+  gfx_end_utility_drawing();
+  gfx_texture_finished_rendering(entry->texture);
 }
 
 RcTcacheEntry TextureCacheBase::CreateReinterpretEntry(const RcTcacheEntry& existing_entry,
                                                        TextureFormat new_format)
 {
-  TextureConfig new_config = existing_entry->texture->GetConfig();
+  struct gfx_texture_config new_config = existing_entry->texture->config;
   new_config.levels = 1;
-  new_config.flags |= AbstractTextureFlag_RenderTarget;
+  new_config.flags |= GFX_TEXFLAG_RENDER_TARGET;
 
   RcTcacheEntry reinterpreted_entry = AllocateCacheEntry(new_config);
   if (!reinterpreted_entry)
@@ -786,10 +784,11 @@ RcTcacheEntry TextureCacheBase::CreateReinterpretEntry(const RcTcacheEntry& exis
   return reinterpreted_entry;
 }
 
-void TextureCacheBase::RenderReinterpretEntry(const RcTcacheEntry& entry, AbstractTexture* texture,
-                                              TextureFormat old_format, TextureFormat new_format)
+void TextureCacheBase::RenderReinterpretEntry(const RcTcacheEntry& entry,
+                                              struct gfx_texture* texture, TextureFormat old_format,
+                                              TextureFormat new_format)
 {
-  const AbstractPipeline* pipeline =
+  const struct gfx_pipeline* pipeline =
       g_shader_cache->GetTextureReinterpretPipeline(old_format, new_format);
   if (!pipeline)
   {
@@ -798,15 +797,15 @@ void TextureCacheBase::RenderReinterpretEntry(const RcTcacheEntry& entry, Abstra
     return;
   }
 
-  g_gfx->BeginUtilityDrawing();
-  g_gfx->SetAndDiscardFramebuffer(entry->framebuffer);
-  g_gfx->SetViewportAndScissor(entry->texture->GetRect());
-  g_gfx->SetPipeline(pipeline);
-  g_gfx->SetTexture(0, texture);
-  g_gfx->SetSamplerState(1, RenderState::GetPointSamplerState());
-  g_gfx->Draw(0, 3);
-  g_gfx->EndUtilityDrawing();
-  entry->texture->FinishedRendering();
+  gfx_begin_utility_drawing();
+  gfx_set_and_discard_framebuffer(entry->framebuffer);
+  gfx_set_viewport_and_scissor(gfx_texture_config_rect(&entry->texture->config, 0));
+  gfx_set_pipeline(pipeline);
+  gfx_set_texture(0, texture);
+  gfx_set_sampler_state(1, sampler_state_point());
+  gfx_draw(0, 3);
+  gfx_end_utility_drawing();
+  gfx_texture_finished_rendering(entry->texture);
 }
 
 void TextureCacheBase::ScaleTextureCacheEntryTo(RcTcacheEntry& entry, u32 new_width, u32 new_height)
@@ -823,9 +822,9 @@ void TextureCacheBase::ScaleTextureCacheEntryTo(RcTcacheEntry& entry, u32 new_wi
     return;
   }
 
-  const TextureConfig newconfig(new_width, new_height, 1, entry->GetNumLayers(), 1,
-                                AbstractTextureFormat::RGBA8, AbstractTextureFlag_RenderTarget,
-                                AbstractTextureType::Texture_2DArray);
+  const struct gfx_texture_config newconfig =
+      gfx_texture_config_make(new_width, new_height, 1, entry->GetNumLayers(), 1, GFX_TEXFMT_RGBA8,
+                              GFX_TEXFLAG_RENDER_TARGET, GFX_TEXTYPE_2D_ARRAY);
   TexPoolEntry new_texture = AllocateTexture(newconfig);
   if (!new_texture.texture)
   {
@@ -834,8 +833,9 @@ void TextureCacheBase::ScaleTextureCacheEntryTo(RcTcacheEntry& entry, u32 new_wi
   }
 
   // No need to convert the coordinates here since they'll be the same.
-  g_gfx->ScaleTexture(new_texture.framebuffer, new_texture.texture->GetConfig().GetRect(),
-                      entry->texture, entry->texture->GetConfig().GetRect());
+  const struct gfx_rect new_rect = gfx_texture_config_rect(&new_texture.texture->config, 0);
+  const struct gfx_rect old_rect = gfx_texture_config_rect(&entry->texture->config, 0);
+  gfx_scale_texture(new_texture.framebuffer, &new_rect, entry->texture, &old_rect);
   std::swap(entry->texture, new_texture.texture);
   std::swap(entry->framebuffer, new_texture.framebuffer);
 
@@ -844,7 +844,7 @@ void TextureCacheBase::ScaleTextureCacheEntryTo(RcTcacheEntry& entry, u32 new_wi
   PoolTexture(new_texture.texture, new_texture.framebuffer);
 }
 
-bool TextureCacheBase::CheckReadbackTexture(u32 width, u32 height, AbstractTextureFormat format)
+bool TextureCacheBase::CheckReadbackTexture(u32 width, u32 height, u32 format)
 {
   // One per format: a save reads the EFB's colour and depth and the cache's entries in turn
   const u32 slot = static_cast<u32>(format);
@@ -852,16 +852,16 @@ bool TextureCacheBase::CheckReadbackTexture(u32 width, u32 height, AbstractTextu
     return false;
   m_readback_idle_frames = 0;
   m_readback_texture = m_readback_textures[slot];
-  if (m_readback_texture && m_readback_texture->GetConfig().width >= width &&
-      m_readback_texture->GetConfig().height >= height)
+  if (m_readback_texture && m_readback_texture->config.width >= width &&
+      m_readback_texture->config.height >= height)
   {
     return true;
   }
 
-  TextureConfig staging_config(std::max(width, 128u), std::max(height, 128u), 1, 1, 1, format, 0,
-                               AbstractTextureType::Texture_2DArray);
-  AbstractStagingTextureDelete(m_readback_texture);
-  m_readback_texture = g_gfx->CreateStagingTexture(StagingTextureType::Readback, staging_config);
+  struct gfx_texture_config staging_config = gfx_texture_config_make(
+      std::max(width, 128u), std::max(height, 128u), 1, 1, 1, format, 0, GFX_TEXTYPE_2D_ARRAY);
+  gfx_staging_delete(m_readback_texture);
+  m_readback_texture = gfx_create_staging_texture(GFX_STAGING_READBACK, &staging_config);
   m_readback_textures[slot] = m_readback_texture;
   return m_readback_texture != nullptr;
 }
@@ -871,18 +871,18 @@ void TextureCacheBase::FreeReadbackTextures()
   u32 i;
   for (i = 0; i < READBACK_FORMATS; i++)
   {
-    AbstractStagingTextureDelete(m_readback_textures[i]);
+    gfx_staging_delete(m_readback_textures[i]);
     m_readback_textures[i] = nullptr;
   }
   m_readback_texture = nullptr;
 }
 
-void TextureCacheBase::SerializeTexture(AbstractTexture* tex, const TextureConfig& config,
-                                        pointer_wrap_t* p)
+void TextureCacheBase::SerializeTexture(struct gfx_texture* tex,
+                                        const struct gfx_texture_config& config, pointer_wrap_t* p)
 {
   // If we're in measure mode, skip the actual readback to save some time.
   const bool skip_readback = p->mode == POINTER_WRAP_MEASURE;
-  TextureConfig saved_config = config;
+  struct gfx_texture_config saved_config = config;
   POINTER_WRAP_DO(p, saved_config);
 
   if (skip_readback || CheckReadbackTexture(config.width, config.height, config.format))
@@ -896,7 +896,7 @@ void TextureCacheBase::SerializeTexture(AbstractTexture* tex, const TextureConfi
         u32 level_width = std::max(config.width >> level, 1u);
         u32 level_height = std::max(config.height >> level, 1u);
 
-        u32 stride = AbstractTexture::CalculateStrideForFormat(config.format, level_width);
+        u32 stride = gfx_format_stride(config.format, level_width);
         u32 size = stride * level_height;
 
         total_size += size;
@@ -924,12 +924,12 @@ void TextureCacheBase::SerializeTexture(AbstractTexture* tex, const TextureConfi
         {
           u32 level_width = std::max(config.width >> level, 1u);
           u32 level_height = std::max(config.height >> level, 1u);
-          auto rect = tex->GetConfig().GetMipRect(level);
-          m_readback_texture->CopyFromTexture(tex, rect, layer, level, rect);
+          auto rect = gfx_texture_config_rect(&tex->config, level);
+          gfx_staging_copy_from_texture(m_readback_texture, tex, &rect, layer, level, &rect);
 
-          u32 stride = AbstractTexture::CalculateStrideForFormat(config.format, level_width);
+          u32 stride = gfx_format_stride(config.format, level_width);
           u32 size = stride * level_height;
-          m_readback_texture->ReadTexels(rect, texture_data, stride);
+          gfx_staging_read_texels(m_readback_texture, &rect, texture_data, stride);
 
           texture_data += size;
         }
@@ -945,7 +945,7 @@ void TextureCacheBase::SerializeTexture(AbstractTexture* tex, const TextureConfi
 TextureCacheBase::TexPoolEntry TextureCacheBase::DeserializeTexture(pointer_wrap_t* p)
 {
   const TexPoolEntry none = {nullptr, nullptr, FRAMECOUNT_INVALID};
-  TextureConfig config;
+  struct gfx_texture_config config;
   POINTER_WRAP_DO(p, config);
 
   // Read in the size from the save state, then texture data will point to
@@ -970,7 +970,7 @@ TextureCacheBase::TexPoolEntry TextureCacheBase::DeserializeTexture(pointer_wrap
     {
       const u32 level_width = std::max(config.width >> level, 1u);
       const u32 level_height = std::max(config.height >> level, 1u);
-      const size_t stride = AbstractTexture::CalculateStrideForFormat(config.format, level_width);
+      const size_t stride = gfx_format_stride(config.format, level_width);
       const size_t size = stride * level_height;
       if ((start + size) > total_size)
       {
@@ -978,7 +978,8 @@ TextureCacheBase::TexPoolEntry TextureCacheBase::DeserializeTexture(pointer_wrap
         return tex;
       }
 
-      tex.texture->Load(level, level_width, level_height, level_width, &texture_data[start], size);
+      gfx_texture_load(tex.texture, level, level_width, level_height, level_width,
+                       &texture_data[start], size, 0);
       start += size;
     }
   }
@@ -1070,7 +1071,7 @@ void TextureCacheBase::DoSaveState(pointer_wrap_t* p)
   POINTER_WRAP_DO(p, num_saved);
   for (entry = first_saved; entry; entry = entry->save_next)
   {
-    SerializeTexture(entry->texture, entry->texture->GetConfig(), p);
+    SerializeTexture(entry->texture, entry->texture->config, p);
     entry->DoState(p);
   }
   pointer_wrap_do_marker(p, "TextureCacheEntries");
@@ -1463,8 +1464,8 @@ RcTcacheEntry TextureCacheBase::DoPartialTextureUpdates(RcTcacheEntry& entry_to_
         const u32 layers_to_copy = std::min(entry->GetNumLayers(), entry_to_update->GetNumLayers());
         for (u32 layer = 0; layer < layers_to_copy; layer++)
         {
-          entry_to_update->texture->CopyRectangleFromTexture(entry->texture, srcrect, layer,
-                                                             0, dstrect, layer, 0);
+          gfx_texture_copy_rectangle(entry_to_update->texture, entry->texture, &srcrect, layer, 0,
+                                     &dstrect, layer, 0);
         }
 
         if (isPaletteTexture)
@@ -1513,7 +1514,7 @@ SamplerState TextureCacheBase::GetSamplerState(u32 index, float custom_tex_scale
   const TexMode0& tm0 = tex_unit(&bpmem.tex, index)->texMode0;
 
   SamplerState state = {};
-  state.Generate(bpmem, index);
+  state = sampler_state_from_bp(&bpmem, index);
 
   // Force texture filtering config option.
   if (g_ActiveConfig.texture_filtering_mode == TEXTURE_FILTERING_NEAREST)
@@ -1588,11 +1589,11 @@ void TextureCacheBase::BindTextures(u32 used_textures, const SamplerState* sampl
     const RcTcacheEntry& tentry = m_bound_textures[i];
     if ((used_textures & COMMON_BIT(i)) && tentry)
     {
-      g_gfx->SetTexture(i, tentry->texture);
+      gfx_set_texture(i, tentry->texture);
       psm_set_tex_dims(&pixel_shader_manager, i, tentry->native_width, tentry->native_height);
 
       auto& state = samplers[i];
-      g_gfx->SetSamplerState(i, state);
+      gfx_set_sampler_state(i, state);
       psm_set_sampler_state(&pixel_shader_manager, i, state.tm0.hex, state.tm1.hex);
     }
   }
@@ -1980,7 +1981,7 @@ RcTcacheEntry TextureCacheBase::GetTexture(const int textureCacheSafetyColorSamp
                                         texture_info.GetTlutFormat());
         if (entry)
         {
-          entry->texture->FinishedRendering();
+          gfx_texture_finished_rendering(entry->texture);
           return entry;
         }
       }
@@ -2063,7 +2064,7 @@ RcTcacheEntry TextureCacheBase::GetTexture(const int textureCacheSafetyColorSamp
                                         texture_info.GetTlutFormat());
         if (entry)
         {
-          entry->texture->FinishedRendering();
+          gfx_texture_finished_rendering(entry->texture);
           return entry;
         }
       }
@@ -2137,8 +2138,9 @@ RcTcacheEntry TextureCacheBase::CreateTextureEntry(
   {
     const u32 texLevels = no_mips ? 1 : custom_texture_data->m_slices[0].m_level_count;
     const auto& first_level = custom_texture_data->m_slices[0].m_levels[0];
-    const TextureConfig config(first_level.width, first_level.height, texLevels, 1, 1,
-                               first_level.format, 0, AbstractTextureType::Texture_2DArray);
+    const struct gfx_texture_config config =
+        gfx_texture_config_make(first_level.width, first_level.height, texLevels, 1, 1,
+                                first_level.format, 0, GFX_TEXTYPE_2D_ARRAY);
     entry = AllocateCacheEntry(config);
     if (!entry) [[unlikely]]
       return entry;
@@ -2146,8 +2148,8 @@ RcTcacheEntry TextureCacheBase::CreateTextureEntry(
     for (u32 level_index = 0; level_index < std::min(texLevels, slice.m_level_count); ++level_index)
     {
       const auto& level = slice.m_levels[level_index];
-      entry->texture->Load(level_index, level.width, level.height, level.row_length,
-                           level.data.data, level.data.size);
+      gfx_texture_load(entry->texture, level_index, level.width, level.height, level.row_length,
+                       level.data.data, level.data.size, 0);
     }
 
     entry->has_arbitrary_mips = custom_arbitrary_mipmaps;
@@ -2162,8 +2164,8 @@ RcTcacheEntry TextureCacheBase::CreateTextureEntry(
     const u32 width = texture_info.GetRawWidth();
     const u32 height = texture_info.GetRawHeight();
 
-    const TextureConfig config(width, height, texLevels, 1, 1, AbstractTextureFormat::RGBA8, 0,
-                               AbstractTextureType::Texture_2DArray);
+    const struct gfx_texture_config config = gfx_texture_config_make(
+        width, height, texLevels, 1, 1, GFX_TEXFMT_RGBA8, 0, GFX_TEXTYPE_2D_ARRAY);
     entry = AllocateCacheEntry(config);
     if (!entry) [[unlikely]]
       return entry;
@@ -2213,8 +2215,8 @@ RcTcacheEntry TextureCacheBase::CreateTextureEntry(
       dst_buffer = m_temp;
       /* decoded straight into the backend's upload memory, unless the mipmap detection reads
        * the levels back */
-      u8* const lent = lend_loads ? entry->texture->LendLoad(0, width, height, expanded_width,
-                                                             decoded_texture_size) :
+      u8* const lent = lend_loads ? gfx_texture_lend_load(entry->texture, 0, width, height,
+                                                          expanded_width, decoded_texture_size, 0) :
                                     nullptr;
       u8* const decoded = lent ? lent : dst_buffer;
       if (!(texture_info.GetTextureFormat() == TEXTURE_FORMAT_RGBA8 && texture_info.IsFromTmem()))
@@ -2231,11 +2233,12 @@ RcTcacheEntry TextureCacheBase::CreateTextureEntry(
 
       if (lent)
       {
-        entry->texture->CommitLoad();
+        gfx_texture_commit_load(entry->texture);
       }
       else
       {
-        entry->texture->Load(0, width, height, expanded_width, dst_buffer, decoded_texture_size);
+        gfx_texture_load(entry->texture, 0, width, height, expanded_width, dst_buffer,
+                         decoded_texture_size, 0);
         arbitrary_mip_detector.AddLevel(width, height, expanded_width, dst_buffer);
       }
 
@@ -2266,22 +2269,22 @@ RcTcacheEntry TextureCacheBase::CreateTextureEntry(
         const u32 decoded_mip_size =
             mip_level.GetExpandedWidth() * sizeof(u32) * mip_level.GetExpandedHeight();
         u8* const lent =
-            lend_loads ? entry->texture->LendLoad(mip_level.GetLevel(), mip_level.GetRawWidth(),
-                                                  mip_level.GetRawHeight(),
-                                                  mip_level.GetExpandedWidth(), decoded_mip_size) :
+            lend_loads ? gfx_texture_lend_load(entry->texture, mip_level.GetLevel(),
+                                               mip_level.GetRawWidth(), mip_level.GetRawHeight(),
+                                               mip_level.GetExpandedWidth(), decoded_mip_size, 0) :
                          nullptr;
         texture_decode(lent ? lent : dst_buffer, mip_level.GetData(), mip_level.GetExpandedWidth(),
                        mip_level.GetExpandedHeight(), texture_info.GetTextureFormat(),
                        texture_info.GetTlutAddress(), texture_info.GetTlutFormat());
         if (lent)
         {
-          entry->texture->CommitLoad();
+          gfx_texture_commit_load(entry->texture);
         }
         else
         {
-          entry->texture->Load(mip_level.GetLevel(), mip_level.GetRawWidth(),
-                               mip_level.GetRawHeight(), mip_level.GetExpandedWidth(), dst_buffer,
-                               decoded_mip_size);
+          gfx_texture_load(entry->texture, mip_level.GetLevel(), mip_level.GetRawWidth(),
+                           mip_level.GetRawHeight(), mip_level.GetExpandedWidth(), dst_buffer,
+                           decoded_mip_size, 0);
           arbitrary_mip_detector.AddLevel(mip_level.GetRawWidth(), mip_level.GetRawHeight(),
                                           mip_level.GetExpandedWidth(), dst_buffer);
         }
@@ -2336,7 +2339,7 @@ RcTcacheEntry TextureCacheBase::CreateTextureEntry(
                                   texture_info.GetTlutFormat());
 
   // This should only be needed if the texture was updated, or used GPU decoding.
-  entry->texture->FinishedRendering();
+  gfx_texture_finished_rendering(entry->texture);
 
   return entry;
 }
@@ -2352,10 +2355,10 @@ static void NameAndDumpCopy(TCacheEntry* entry, std::string_view prefix, const c
   }
   if (dump)
   {
-    char tail[96];
-    snprintf(tail, sizeof(tail), "%.*s_n%06d_%s.png", static_cast<int>(prefix.size()),
-             prefix.data(), (*dump_count)++, id);
-    entry->texture->Save(std::string(common_file_user_path(D_DUMPTEXTURES_IDX)) + tail, 0);
+    char path[PATH_MAX_LENGTH];
+    snprintf(path, sizeof(path), "%s%.*s_n%06d_%s.png", common_file_user_path(D_DUMPTEXTURES_IDX),
+             static_cast<int>(prefix.size()), prefix.data(), (*dump_count)++, id);
+    gfx_texture_save(entry->texture, path, 0);
   }
 }
 
@@ -2413,7 +2416,7 @@ RcTcacheEntry TextureCacheBase::GetXFBTexture(u32 address, u32 width, u32 height
     if (entry->is_xfb_container)
     {
       StitchXFBCopy(entry);
-      entry->texture->FinishedRendering();
+      gfx_texture_finished_rendering(entry->texture);
     }
 
     GetDisplayRectForXFBEntry(entry.get(), width, height, display_rect);
@@ -2424,9 +2427,8 @@ RcTcacheEntry TextureCacheBase::GetXFBTexture(u32 address, u32 width, u32 height
     return {};
 
   // Create a new VRAM texture, and fill it with the data from guest RAM.
-  entry = AllocateCacheEntry(TextureConfig(width, height, 1, 1, 1, AbstractTextureFormat::RGBA8,
-                                           AbstractTextureFlag_RenderTarget,
-                                           AbstractTextureType::Texture_2DArray));
+  entry = AllocateCacheEntry(gfx_texture_config_make(
+      width, height, 1, 1, 1, GFX_TEXFMT_RGBA8, GFX_TEXFLAG_RENDER_TARGET, GFX_TEXTYPE_2D_ARRAY));
 
   entry->SetGeneralParameters(address, total_size,
                               TextureAndTLUTFormat(TEXTURE_FORMAT_XFB, TLUT_FORMAT_IA8), true);
@@ -2445,23 +2447,24 @@ RcTcacheEntry TextureCacheBase::GetXFBTexture(u32 address, u32 width, u32 height
   {
     const u32 decoded_size = width * height * sizeof(u32);
     /* decoded straight into the backend's upload memory where it lends some */
-    u8* const lent = entry->texture->LendLoad(0, width, height, width, decoded_size);
+    u8* const lent =
+        gfx_texture_lend_load(entry->texture, 0, width, height, width, decoded_size, 0);
     if (lent)
     {
       texture_decode_xfb(lent, src_data, width, height, stride);
-      entry->texture->CommitLoad();
+      gfx_texture_commit_load(entry->texture);
     }
     else
     {
       CheckTempSize(decoded_size);
       texture_decode_xfb(m_temp, src_data, width, height, stride);
-      entry->texture->Load(0, width, height, width, m_temp, decoded_size);
+      gfx_texture_load(entry->texture, 0, width, height, width, m_temp, decoded_size, 0);
     }
   }
 
   // Stitch any VRAM copies into the new RAM copy.
   StitchXFBCopy(entry);
-  entry->texture->FinishedRendering();
+  gfx_texture_finished_rendering(entry->texture);
 
   // Insert into the texture cache so we can re-use it next frame, if needed.
   TexIndexInsert(&m_textures_by_address, entry->addr, entry);
@@ -2678,8 +2681,7 @@ void TextureCacheBase::StitchXFBCopy(RcTcacheEntry& stitched_entry)
     if (gfx_rect_width(&srcrect) != gfx_rect_width(&dstrect) ||
         gfx_rect_height(&srcrect) != gfx_rect_height(&dstrect))
     {
-      g_gfx->ScaleTexture(stitched_entry->framebuffer, dstrect, entry->texture,
-                          srcrect);
+      gfx_scale_texture(stitched_entry->framebuffer, &dstrect, entry->texture, &srcrect);
     }
     else
     {
@@ -2687,8 +2689,8 @@ void TextureCacheBase::StitchXFBCopy(RcTcacheEntry& stitched_entry)
       const u32 layers_to_copy = std::min(entry->GetNumLayers(), stitched_entry->GetNumLayers());
       for (u32 layer = 0; layer < layers_to_copy; layer++)
       {
-        stitched_entry->texture->CopyRectangleFromTexture(entry->texture, srcrect, layer, 0,
-                                                          dstrect, layer, 0);
+        gfx_texture_copy_rectangle(stitched_entry->texture, entry->texture, &srcrect, layer, 0,
+                                   &dstrect, layer, 0);
       }
     }
 
@@ -2900,9 +2902,9 @@ void TextureCacheBase::CopyRenderTargetToTexture(u32 dstAddr, EFBCopyFormat dstF
   if (copy_to_vram)
   {
     // create the texture
-    const TextureConfig config(scaled_tex_w, scaled_tex_h, 1, g_framebuffer_manager->GetEFBLayers(),
-                               1, AbstractTextureFormat::RGBA8, AbstractTextureFlag_RenderTarget,
-                               AbstractTextureType::Texture_2DArray);
+    const struct gfx_texture_config config = gfx_texture_config_make(
+        scaled_tex_w, scaled_tex_h, 1, g_framebuffer_manager->GetEFBLayers(), 1, GFX_TEXFMT_RGBA8,
+        GFX_TEXFLAG_RENDER_TARGET, GFX_TEXTYPE_2D_ARRAY);
     entry = AllocateCacheEntry(config);
     if (entry)
     {
@@ -2955,7 +2957,7 @@ void TextureCacheBase::CopyRenderTargetToTexture(u32 dstAddr, EFBCopyFormat dstF
                                     copy_filter_can_overflow(&coefficients),
                                     gamma != 1.0};
 
-    AbstractStagingTexture* const staging_texture = GetEFBCopyStagingTexture();
+    struct gfx_staging_texture* const staging_texture = GetEFBCopyStagingTexture();
     if (staging_texture)
     {
       CopyEFB(staging_texture, format, tex_w, bytes_per_row, num_blocks_y, dstStride, srcRect,
@@ -3120,11 +3122,11 @@ void TextureCacheBase::FlushStaleBinds()
 }
 
 void TextureCacheBase::WriteEFBCopyToRAM(u8* dst_ptr, u32 width, u32 height, u32 stride,
-                                         AbstractStagingTexture* staging_texture)
+                                         struct gfx_staging_texture* staging_texture)
 {
   struct gfx_rect copy_rect =
       gfx_rect_make(0, 0, static_cast<int>(width), static_cast<int>(height));
-  staging_texture->ReadTexels(copy_rect, dst_ptr, stride);
+  gfx_staging_read_texels(staging_texture, &copy_rect, dst_ptr, stride);
   ReleaseEFBCopyStagingTexture(staging_texture);
 }
 
@@ -3168,31 +3170,31 @@ void TextureCacheBase::FlushEFBCopy(TCacheEntry* entry)
   }
 }
 
-AbstractStagingTexture* TextureCacheBase::GetEFBCopyStagingTexture()
+struct gfx_staging_texture* TextureCacheBase::GetEFBCopyStagingTexture()
 {
   // Pull off the back first to re-use the most frequently used textures.
   if (m_num_efb_copy_staging_textures)
     return m_efb_copy_staging_texture_pool[--m_num_efb_copy_staging_textures];
 
-  AbstractStagingTexture* const tex = g_gfx->CreateStagingTexture(
-      StagingTextureType::Readback, m_efb_encoding_texture->GetConfig());
+  struct gfx_staging_texture* const tex =
+      gfx_create_staging_texture(GFX_STAGING_READBACK, &m_efb_encoding_texture->config);
   if (!tex)
     WARN_LOG(VIDEO, "Failed to create EFB copy staging texture");
 
   return tex;
 }
 
-void TextureCacheBase::ReleaseEFBCopyStagingTexture(AbstractStagingTexture* tex)
+void TextureCacheBase::ReleaseEFBCopyStagingTexture(struct gfx_staging_texture* tex)
 {
   if (m_num_efb_copy_staging_textures == m_efb_copy_staging_texture_pool_cap)
   {
     const size_t cap =
         m_efb_copy_staging_texture_pool_cap ? m_efb_copy_staging_texture_pool_cap * 2 : 16;
-    AbstractStagingTexture** const grown = static_cast<AbstractStagingTexture**>(
+    struct gfx_staging_texture** const grown = static_cast<struct gfx_staging_texture**>(
         realloc(m_efb_copy_staging_texture_pool, cap * sizeof(*grown)));
     if (!grown)
     {
-      AbstractStagingTextureDelete(tex);
+      gfx_staging_delete(tex);
       return;
     }
     m_efb_copy_staging_texture_pool = grown;
@@ -3289,7 +3291,7 @@ void TextureCacheBase::UninitializeXFBMemory(u8* dst, u32 stride, u32 bytes_per_
   }
 }
 
-RcTcacheEntry TextureCacheBase::AllocateCacheEntry(const TextureConfig& config)
+RcTcacheEntry TextureCacheBase::AllocateCacheEntry(const struct gfx_texture_config& config)
 {
   const TexPoolEntry alloc = AllocateTexture(config);
   if (!alloc.texture)
@@ -3302,7 +3304,8 @@ RcTcacheEntry TextureCacheBase::AllocateCacheEntry(const TextureConfig& config)
   return cacheEntry;
 }
 
-TextureCacheBase::TexPoolEntry TextureCacheBase::AllocateTexture(const TextureConfig& config)
+TextureCacheBase::TexPoolEntry
+TextureCacheBase::AllocateTexture(const struct gfx_texture_config& config)
 {
   TexPoolEntry entry = {nullptr, nullptr, FRAMECOUNT_INVALID};
   const size_t slot = FindMatchingTextureFromPool(config);
@@ -3317,7 +3320,7 @@ TextureCacheBase::TexPoolEntry TextureCacheBase::AllocateTexture(const TextureCo
     return entry;
   }
 
-  entry.texture = g_gfx->CreateTexture(config);
+  entry.texture = gfx_create_texture(&config, nullptr);
   if (!entry.texture)
   {
     WARN_LOG(VIDEO, "Failed to allocate a %ux%ux%u texture", config.width, config.height,
@@ -3325,14 +3328,14 @@ TextureCacheBase::TexPoolEntry TextureCacheBase::AllocateTexture(const TextureCo
     return entry;
   }
 
-  if (config.IsRenderTarget())
+  if ((config.flags & GFX_TEXFLAG_RENDER_TARGET))
   {
-    entry.framebuffer = g_gfx->CreateFramebuffer(entry.texture, nullptr);
+    entry.framebuffer = gfx_create_framebuffer(entry.texture, nullptr);
     if (!entry.framebuffer)
     {
       WARN_LOG(VIDEO, "Failed to allocate a %ux%ux%u framebuffer", config.width, config.height,
                config.layers);
-      AbstractTextureDelete(entry.texture);
+      gfx_texture_delete(entry.texture);
       entry.texture = nullptr;
       return entry;
     }
@@ -3342,10 +3345,10 @@ TextureCacheBase::TexPoolEntry TextureCacheBase::AllocateTexture(const TextureCo
 }
 
 /* the bytes a texture of config holds, every level, layer and sample */
-static size_t PoolBytes(const TextureConfig& c)
+static size_t PoolBytes(const struct gfx_texture_config& c)
 {
-  const u32 block = AbstractTexture::GetBlockSizeForFormat(c.format);
-  const size_t texel = AbstractTexture::GetTexelSizeForFormat(c.format);
+  const u32 block = gfx_format_block_size(c.format);
+  const size_t texel = gfx_format_texel_size(c.format);
   size_t bytes = 0;
   u32 level;
   for (level = 0; level < c.levels; level++)
@@ -3358,14 +3361,14 @@ static size_t PoolBytes(const TextureConfig& c)
 }
 
 /* the config packed as its hash packs it */
-static u64 PoolId(const TextureConfig& c)
+static u64 PoolId(const struct gfx_texture_config& c)
 {
   return static_cast<u64>(c.flags) << 58 | static_cast<u64>(c.format) << 50 |
          static_cast<u64>(c.layers) << 48 | static_cast<u64>(c.levels) << 32 |
          static_cast<u64>(c.height) << 16 | static_cast<u64>(c.width);
 }
 
-void TextureCacheBase::PoolTexture(AbstractTexture* texture, AbstractFramebuffer* framebuffer)
+void TextureCacheBase::PoolTexture(struct gfx_texture* texture, struct gfx_framebuffer* framebuffer)
 {
   TexPoolSlot* pooled;
   if (m_texture_pool_count == m_texture_pool_cap)
@@ -3376,15 +3379,15 @@ void TextureCacheBase::PoolTexture(AbstractTexture* texture, AbstractFramebuffer
     if (!grown)
     {
       // the texture goes
-      AbstractFramebufferDelete(framebuffer);
-      AbstractTextureDelete(texture);
+      gfx_framebuffer_delete(framebuffer);
+      gfx_texture_delete(texture);
       return;
     }
     m_texture_pool = grown;
     m_texture_pool_cap = cap;
   }
   pooled = &m_texture_pool[m_texture_pool_count++];
-  pooled->config = texture->GetConfig();
+  pooled->config = texture->config;
   pooled->id = PoolId(pooled->config);
   pooled->bytes = PoolBytes(pooled->config);
   m_texture_pool_bytes += pooled->bytes;
@@ -3398,12 +3401,12 @@ void TextureCacheBase::DropPooledTexture(size_t slot)
   TexPoolSlot* const pooled = &m_texture_pool[slot];
   m_texture_pool_bytes -= pooled->bytes;
   /* the framebuffer before the texture it draws into */
-  AbstractFramebufferDelete(pooled->framebuffer);
-  AbstractTextureDelete(pooled->texture);
+  gfx_framebuffer_delete(pooled->framebuffer);
+  gfx_texture_delete(pooled->texture);
   *pooled = m_texture_pool[--m_texture_pool_count];
 }
 
-size_t TextureCacheBase::FindMatchingTextureFromPool(const TextureConfig& config) const
+size_t TextureCacheBase::FindMatchingTextureFromPool(const struct gfx_texture_config& config) const
 {
   // Find a texture from the pool that does not have a frameCount of FRAMECOUNT_INVALID.
   // This prevents a texture from being used twice in a single frame with different data,
@@ -3415,8 +3418,8 @@ size_t TextureCacheBase::FindMatchingTextureFromPool(const TextureConfig& config
   for (slot = 0; slot < m_texture_pool_count; slot++)
   {
     const TexPoolSlot* const pooled = &m_texture_pool[slot];
-    if (pooled->id == id && pooled->config == config &&
-        (config.IsRenderTarget() || pooled->frameCount != FRAMECOUNT_INVALID))
+    if (pooled->id == id && gfx_texture_config_equal(&pooled->config, &config) &&
+        ((config.flags & GFX_TEXFLAG_RENDER_TARGET) || pooled->frameCount != FRAMECOUNT_INVALID))
       break;
   }
   return slot;
@@ -3524,24 +3527,23 @@ void TextureCacheBase::ReleaseToPool(TCacheEntry* entry)
 
 bool TextureCacheBase::CreateUtilityTextures()
 {
-  constexpr TextureConfig encoding_texture_config(
-      EFB_WIDTH * 4, 1024, 1, 1, 1, AbstractTextureFormat::BGRA8, AbstractTextureFlag_RenderTarget,
-      AbstractTextureType::Texture_2DArray);
-  m_efb_encoding_texture = g_gfx->CreateTexture(encoding_texture_config, "EFB encoding texture");
+  const struct gfx_texture_config encoding_texture_config =
+      gfx_texture_config_make(EFB_WIDTH * 4, 1024, 1, 1, 1, GFX_TEXFMT_BGRA8,
+                              GFX_TEXFLAG_RENDER_TARGET, GFX_TEXTYPE_2D_ARRAY);
+  m_efb_encoding_texture = gfx_create_texture(&encoding_texture_config, "EFB encoding texture");
   if (!m_efb_encoding_texture)
     return false;
 
-  m_efb_encoding_framebuffer = g_gfx->CreateFramebuffer(m_efb_encoding_texture, nullptr);
+  m_efb_encoding_framebuffer = gfx_create_framebuffer(m_efb_encoding_texture, nullptr);
   if (!m_efb_encoding_framebuffer)
     return false;
 
   if (g_backend_info.bSupportsGPUTextureDecoding)
   {
-    constexpr TextureConfig decoding_texture_config(
-        1024, 1024, 1, 1, 1, AbstractTextureFormat::RGBA8, AbstractTextureFlag_ComputeImage,
-        AbstractTextureType::Texture_2DArray);
+    const struct gfx_texture_config decoding_texture_config = gfx_texture_config_make(
+        1024, 1024, 1, 1, 1, GFX_TEXFMT_RGBA8, GFX_TEXFLAG_COMPUTE_IMAGE, GFX_TEXTYPE_2D_ARRAY);
     m_decoding_texture =
-        g_gfx->CreateTexture(decoding_texture_config, "GPU texture decoding texture");
+        gfx_create_texture(&decoding_texture_config, "GPU texture decoding texture");
     if (!m_decoding_texture)
       return false;
   }
@@ -3563,18 +3565,18 @@ void TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_c
   // Flush EFB pokes first, as they're expected to be included.
   g_framebuffer_manager->FlushEFBPokes();
 
-  const AbstractPipeline* copy_pipeline =
+  const struct gfx_pipeline* copy_pipeline =
       g_shader_cache->GetEFBCopyToVRAMPipeline(efb_copy_drawn_format(dst_format));
 
   const auto scaled_src_rect = g_framebuffer_manager->ConvertEFBRectangle(src_rect);
-  const auto framebuffer_rect = g_gfx->ConvertFramebufferRectangle(
-      scaled_src_rect, g_framebuffer_manager->GetEFBFramebuffer());
-  AbstractTexture* src_texture =
+  const auto framebuffer_rect = gfx_framebuffer_rect_native(
+      &scaled_src_rect, g_framebuffer_manager->GetEFBFramebuffer()->height);
+  struct gfx_texture* src_texture =
       is_depth_copy ? g_framebuffer_manager->ResolveEFBDepthTexture(framebuffer_rect) :
                       g_framebuffer_manager->ResolveEFBColorTexture(framebuffer_rect);
 
-  g_gfx->BeginUtilityDrawing();
-  src_texture->FinishedRendering();
+  gfx_begin_utility_drawing();
+  gfx_texture_finished_rendering(src_texture);
 
   // Fill uniform buffer.
   struct Uniforms
@@ -3612,18 +3614,17 @@ void TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_c
   g_vertex_manager->UploadUtilityUniforms(&uniforms, sizeof(uniforms));
 
   // Use the copy pipeline to render the VRAM copy.
-  g_gfx->SetAndDiscardFramebuffer(entry->framebuffer);
-  g_gfx->SetViewportAndScissor(entry->framebuffer->GetRect());
-  g_gfx->SetPipeline(copy_pipeline);
-  g_gfx->SetTexture(0, src_texture);
-  g_gfx->SetSamplerState(0, linear_filter ? RenderState::GetLinearSamplerState() :
-                                            RenderState::GetPointSamplerState());
-  g_gfx->Draw(0, 3);
-  g_gfx->EndUtilityDrawing();
-  entry->texture->FinishedRendering();
+  gfx_set_and_discard_framebuffer(entry->framebuffer);
+  gfx_set_viewport_and_scissor(gfx_framebuffer_rect(entry->framebuffer));
+  gfx_set_pipeline(copy_pipeline);
+  gfx_set_texture(0, src_texture);
+  gfx_set_sampler_state(0, linear_filter ? sampler_state_linear() : sampler_state_point());
+  gfx_draw(0, 3);
+  gfx_end_utility_drawing();
+  gfx_texture_finished_rendering(entry->texture);
 }
 
-void TextureCacheBase::CopyEFB(AbstractStagingTexture* dst, const efb_copy_params& params,
+void TextureCacheBase::CopyEFB(struct gfx_staging_texture* dst, const efb_copy_params& params,
                                u32 native_width, u32 bytes_per_row, u32 num_blocks_y,
                                u32 memory_stride, const struct gfx_rect& src_rect,
                                bool scale_by_half, bool linear_filter, float y_scale, float gamma,
@@ -3644,7 +3645,8 @@ void TextureCacheBase::CopyEFB(AbstractStagingTexture* dst, const efb_copy_param
   g_framebuffer_manager->FlushEFBPokes();
 
   // Get the pipeline which we will be using. If the compilation failed, this will be null.
-  const AbstractPipeline* copy_pipeline = g_shader_cache->GetEFBCopyToRAMPipeline(params.copy_format);
+  const struct gfx_pipeline* copy_pipeline =
+      g_shader_cache->GetEFBCopyToRAMPipeline(params.copy_format);
   if (!copy_pipeline)
   {
     WARN_LOG(VIDEO, "Skipping EFB copy to VRAM due to missing pipeline.");
@@ -3652,14 +3654,14 @@ void TextureCacheBase::CopyEFB(AbstractStagingTexture* dst, const efb_copy_param
   }
 
   const auto scaled_src_rect = g_framebuffer_manager->ConvertEFBRectangle(src_rect);
-  const auto framebuffer_rect = g_gfx->ConvertFramebufferRectangle(
-      scaled_src_rect, g_framebuffer_manager->GetEFBFramebuffer());
-  AbstractTexture* src_texture =
+  const auto framebuffer_rect = gfx_framebuffer_rect_native(
+      &scaled_src_rect, g_framebuffer_manager->GetEFBFramebuffer()->height);
+  struct gfx_texture* src_texture =
       params.depth ? g_framebuffer_manager->ResolveEFBDepthTexture(framebuffer_rect) :
                      g_framebuffer_manager->ResolveEFBColorTexture(framebuffer_rect);
 
-  g_gfx->BeginUtilityDrawing();
-  src_texture->FinishedRendering();
+  gfx_begin_utility_drawing();
+  gfx_texture_finished_rendering(src_texture);
 
   // Fill uniform buffer.
   struct Uniforms
@@ -3700,15 +3702,14 @@ void TextureCacheBase::CopyEFB(AbstractStagingTexture* dst, const efb_copy_param
   const auto encode_rect = gfx_rect_make(0, 0, render_width, render_height);
 
   // Render to GPU texture, and then copy to CPU-accessible texture.
-  g_gfx->SetAndDiscardFramebuffer(m_efb_encoding_framebuffer);
-  g_gfx->SetViewportAndScissor(encode_rect);
-  g_gfx->SetPipeline(copy_pipeline);
-  g_gfx->SetTexture(0, src_texture);
-  g_gfx->SetSamplerState(0, linear_filter ? RenderState::GetLinearSamplerState() :
-                                            RenderState::GetPointSamplerState());
-  g_gfx->Draw(0, 3);
-  dst->CopyFromTexture(m_efb_encoding_texture, encode_rect, 0, 0, encode_rect);
-  g_gfx->EndUtilityDrawing();
+  gfx_set_and_discard_framebuffer(m_efb_encoding_framebuffer);
+  gfx_set_viewport_and_scissor(encode_rect);
+  gfx_set_pipeline(copy_pipeline);
+  gfx_set_texture(0, src_texture);
+  gfx_set_sampler_state(0, linear_filter ? sampler_state_linear() : sampler_state_point());
+  gfx_draw(0, 3);
+  gfx_staging_copy_from_texture(dst, m_efb_encoding_texture, &encode_rect, 0, 0, &encode_rect);
+  gfx_end_utility_drawing();
 
   // Flush if there's sufficient draws between this copy and the last.
   g_vertex_manager->OnEFBCopyToRAM();
@@ -3724,7 +3725,7 @@ bool TextureCacheBase::DecodeTextureOnGPU(RcTcacheEntry& entry, u32 dst_level, c
   if (!info)
     return false;
 
-  const AbstractShader* shader = g_shader_cache->GetTextureDecodingShader(
+  const struct gfx_shader* shader = g_shader_cache->GetTextureDecodingShader(
       format, info->palette_size != 0 ? &palette_format : nullptr);
   if (!shader)
     return false;
@@ -3768,23 +3769,23 @@ bool TextureCacheBase::DecodeTextureOnGPU(RcTcacheEntry& entry, u32 dst_level, c
 
   u32 groups_x, groups_y;
   decoding_shader_groups(info, aligned_width, aligned_height, &groups_x, &groups_y);
-  const auto copy_rect = entry->texture->GetConfig().GetMipRect(dst_level);
+  const auto copy_rect = gfx_texture_config_rect(&entry->texture->config, dst_level);
   /* ahead of the draws where the backend can, so no render pass ends for it */
-  if (g_gfx->DecodeTextureAhead(shader, info->group_size_x, info->group_size_y, groups_x, groups_y,
-                                m_decoding_texture, entry->texture, copy_rect, dst_level))
+  if (gfx_decode_texture_ahead(shader, info->group_size_x, info->group_size_y, groups_x, groups_y,
+                               m_decoding_texture, entry->texture, &copy_rect, dst_level))
   {
     return true;
   }
 
-  g_gfx->SetComputeImageTexture(0, m_decoding_texture, false, true);
-  g_gfx->DispatchComputeShader(shader, info->group_size_x, info->group_size_y, 1, groups_x,
-                               groups_y, 1);
+  gfx_set_compute_image_texture(0, m_decoding_texture, false, true);
+  gfx_dispatch_compute_shader(shader, info->group_size_x, info->group_size_y, 1, groups_x, groups_y,
+                              1);
 
   // Copy from decoding texture -> final texture
   // This is because we don't want to have to create compute view for every layer
-  entry->texture->CopyRectangleFromTexture(m_decoding_texture, copy_rect, 0, 0, copy_rect, 0,
-                                           dst_level);
-  entry->texture->FinishedRendering();
+  gfx_texture_copy_rectangle(entry->texture, m_decoding_texture, &copy_rect, 0, 0, &copy_rect, 0,
+                             dst_level);
+  gfx_texture_finished_rendering(entry->texture);
   return true;
 }
 

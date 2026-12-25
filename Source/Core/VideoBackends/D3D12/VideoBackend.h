@@ -8,7 +8,7 @@
 
 #include "VideoCommon/VideoBackendBase.h"
 
-class AbstractGfx;
+struct gfx_device;
 class FrameOutput;
 struct ID3D12CommandQueue;
 struct ID3D12Device;
@@ -21,7 +21,7 @@ bool CreateContext(ID3D12Device* device, ID3D12CommandQueue* queue);
 
 /* Makes gfx (VideoCommon's) this backend's, drawing into output, and this backend the one
  * VideoCommon calls */
-void InstallGfx(AbstractGfx* gfx, FrameOutput* output, float backbuffer_scale);
+void InstallGfx(struct gfx_device* gfx, FrameOutput* output, float backbuffer_scale);
 
 class VideoBackend final : public VideoBackendBase
 {

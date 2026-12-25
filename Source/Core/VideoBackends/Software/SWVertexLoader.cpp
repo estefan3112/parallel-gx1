@@ -15,6 +15,7 @@
 
 #include "VideoBackends/Software/NativeVertexFormat.h"
 #include "VideoBackends/Software/Rasterizer.h"
+#include "VideoBackends/Software/SWGfx.h"
 #include "VideoBackends/Software/Tev.h"
 #include "VideoBackends/Software/TransformUnit.h"
 
@@ -25,19 +26,13 @@
 #include "VideoCommon/OpcodeDecoding.h"
 #include "VideoCommon/VertexLoaderManager.h"
 #include "VideoCommon/VertexShaderManager.h"
+#include "VideoCommon/VideoC.h"
 #include "VideoCommon/VideoConfig.h"
 #include "VideoCommon/XFMemory.h"
 
 SWVertexLoader::SWVertexLoader() = default;
 
 SWVertexLoader::~SWVertexLoader() = default;
-
-DataReader SWVertexLoader::PrepareForAdditionalData(OpcodeDecoder::Primitive primitive, u32 count,
-                                                    u32 stride, bool cullall)
-{
-  // The software renderer needs cullall to be false for zfreeze to work
-  return BasePrepareForAdditionalData(primitive, count, stride, false);
-}
 
 void SWVertexLoader::DrawCurrentBatch(u32 base_index, u32 num_indices, u32 base_vertex)
 {
@@ -60,8 +55,8 @@ void SWVertexLoader::DrawCurrentBatch(u32 base_index, u32 num_indices, u32 base_
   }
 
   // Flush bounding box here because software overrides the base function
-  if (g_bounding_box->IsEnabled())
-    g_bounding_box->Flush();
+  if (g_bounding_box->active)
+    bounding_box_flush();
 
   m_setup_unit.Init(primitive_type);
   Rasterizer::SetTevKonstColors();
@@ -73,7 +68,7 @@ void SWVertexLoader::DrawCurrentBatch(u32 base_index, u32 num_indices, u32 base_
 
     // parse the videocommon format to our own struct format (m_vertex)
     SetFormat();
-    ParseVertex(VertexLoaderManager::GetCurrentVertexFormat()->GetVertexDeclaration(), index);
+    ParseVertex(VertexLoaderManager::GetCurrentVertexFormat()->decl, index);
 
     // transform this vertex so that it can be used for rasterization (outVertex)
     OutputVertexData* outVertex = m_setup_unit.GetVertex();
@@ -113,7 +108,7 @@ static T ReadNormalized(I value)
 }
 
 template <typename T, bool swap = false>
-static void ReadVertexAttribute(T* dst, DataReader src, const AttributeFormat& format,
+static void ReadVertexAttribute(T* dst, DataReader src, const struct gfx_attribute& format,
                                 int base_component, int components, bool reverse)
 {
   if (format.enable)
@@ -167,7 +162,7 @@ static void SetDefaultColor(u8* color)
 }
 
 static void ParseColorAttributes(InputVertexData* dst, DataReader& src,
-                                 const PortableVertexDeclaration& vdec)
+                                 const struct gfx_vertex_decl& vdec)
 {
   if (vdec.colors[0].enable)
   {
@@ -189,7 +184,7 @@ static void ParseColorAttributes(InputVertexData* dst, DataReader& src,
   }
 }
 
-void SWVertexLoader::ParseVertex(const PortableVertexDeclaration& vdec, int index)
+void SWVertexLoader::ParseVertex(const struct gfx_vertex_decl& vdec, int index)
 {
   DataReader src(m_cpu_vertex_buffer, m_cpu_vertex_buffer + MAXVBUFFERSIZE);
   src.Skip(index * vdec.stride);
@@ -239,4 +234,25 @@ void SWVertexLoader::ParseVertex(const PortableVertexDeclaration& vdec, int inde
   }
 
   ReadVertexAttribute<u8>(&m_vertex.posMtx, src, vdec.posmtx, 0, 1, false);
+}
+
+/* What the backend interface calls (VideoBackends/Software/SWGfx.h) */
+void sw_draw_current_batch(struct gfx_vertex_manager* self, uint32_t base_index,
+                           uint32_t num_indices, uint32_t base_vertex)
+{
+  static_cast<SWVertexLoader*>(reinterpret_cast<VertexManagerBase*>(self))
+      ->DrawCurrentBatch(base_index, num_indices, base_vertex);
+}
+
+struct gfx_data_reader sw_prepare_for_additional_data(struct gfx_vertex_manager* self,
+                                                      uint32_t primitive, uint32_t count,
+                                                      uint32_t stride, bool /* cullall */)
+{
+  // The software renderer needs cullall to be false for zfreeze to work
+  return vertex_manager_default_prepare_for_additional_data(self, primitive, count, stride, false);
+}
+
+void sw_vertex_manager_delete(struct gfx_vertex_manager* self)
+{
+  delete static_cast<SWVertexLoader*>(reinterpret_cast<VertexManagerBase*>(self));
 }

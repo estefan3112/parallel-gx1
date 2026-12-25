@@ -9,15 +9,17 @@
 
 #include "Common/Common.h"
 #include "Common/CommonTypes.h"
+#include "DolphinLibretro/Common/Globals.h"
 
 #include "VideoBackends/Software/Clipper.h"
+#include "VideoBackends/Software/EfbCopy.h"
 #include "VideoBackends/Software/Rasterizer.h"
-#include "VideoBackends/Software/SWBoundingBox.h"
 #include "VideoBackends/Software/SWEfbInterface.h"
 #include "VideoBackends/Software/SWGfx.h"
-#include "VideoBackends/Software/SWPerfQuery.h"
 #include "VideoBackends/Software/SWVertexLoader.h"
 
+#include "VideoCommon/BoundingBox.h"
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
 
@@ -73,10 +75,11 @@ bool VideoSoftware::Initialize(float backbuffer_scale)
   Clipper::Init();
   Rasterizer::Init();
 
-  AbstractGfx* const gfx = new SWGfx();
+  sw_gfx_install();
+  struct gfx_device* const gfx = gfx_device_new();
   VertexManagerBase* const vertex_manager = new SWVertexLoader();
-  PerfQueryBase* const perf_query = new PerfQuery();
-  BoundingBox* const bounding_box = new SWBoundingBox();
+  struct gfx_perf_query* const perf_query = gfx_perf_query_new();
+  struct gfx_bounding_box* const bounding_box = bounding_box_new();
 
   return InitializeShared(gfx, vertex_manager, perf_query, bounding_box);
 }
@@ -86,3 +89,29 @@ void VideoSoftware::Shutdown()
   ShutdownShared();
 }
 }  // namespace SW
+
+/* What the renderer does, for SWGfx.c */
+void sw_scissor_changed(void)
+{
+  Rasterizer::ScissorChanged();
+}
+
+void sw_clear_efb(void)
+{
+  EfbCopy::ClearEfb();
+}
+
+void sw_reset_queries(void)
+{
+  EfbInterface::ResetPerfQuery();
+}
+
+uint32_t sw_query_result(uint32_t type)
+{
+  return EfbInterface::GetPerfQueryResult(type);
+}
+
+void sw_video_refresh(const void* data, unsigned width, unsigned height, size_t pitch)
+{
+  Libretro::Video::video_cb(data, width, height, pitch);
+}

@@ -69,7 +69,7 @@ struct System::Impl
   // Built first since other constructors may register hooks right away.
   struct OwnedVideoEvents
   {
-    VideoEvents events;
+    video_events_t events;
     OwnedVideoEvents()
     {
       hookable_event_init(&events.config_changed_event);
@@ -535,15 +535,15 @@ VideoCommon::CustomResourceManager& System::GetCustomResourceManager() const
   return m_impl->m_custom_resource_manager;
 }
 
-VideoEvents& System::GetVideoEvents() const
+video_events_t& System::GetVideoEvents() const
 {
   return m_impl->m_video_events.events;
 }
 }  // namespace Core
 
-VideoEvents& GetVideoEvents()
+video_events_t* video_events_get(void)
 {
-  return Core::System::GetInstance().GetVideoEvents();
+  return &Core::System::GetInstance().GetVideoEvents();
 }
 
 core_system_t* core_system_instance(void)
@@ -616,6 +616,26 @@ cpu_manager_t* core_system_cpu(core_system_t* system)
 pixel_engine_t* core_system_pixel_engine(core_system_t* system)
 {
   return &system->GetPixelEngine();
+}
+
+pixel_shader_manager_t* core_system_pixel_shader_manager(core_system_t* system)
+{
+  return &system->GetPixelShaderManager();
+}
+
+vertex_shader_manager_t* core_system_vertex_shader_manager(core_system_t* system)
+{
+  return &system->GetVertexShaderManager();
+}
+
+geometry_shader_manager_t* core_system_geometry_shader_manager(core_system_t* system)
+{
+  return &system->GetGeometryShaderManager();
+}
+
+xf_state_t* core_system_xf_state(core_system_t* system)
+{
+  return &system->GetXFState();
 }
 
 core_timing_t* core_system_timing(core_system_t* system)

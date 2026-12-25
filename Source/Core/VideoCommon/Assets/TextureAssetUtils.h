@@ -7,13 +7,12 @@
 
 #include "VideoCommon/Assets/CustomAssetLibrary.h"
 #include "VideoCommon/Assets/TextureAsset.h"
-#include "VideoCommon/TextureConfig.h"
+#include "VideoCommon/Gfx.h"
 
 namespace VideoCommon
 {
 bool LoadTextureDataFromFile(const CustomAssetLibrary::AssetID& asset_id,
-                             const std::string& asset_path, AbstractTextureType type,
-                             CustomTextureData* data);
+                             const std::string& asset_path, u32 type, CustomTextureData* data);
 
 bool ValidateTextureData(const CustomAssetLibrary::AssetID& asset_id, const CustomTextureData& data,
                          u32 native_width, u32 native_height);

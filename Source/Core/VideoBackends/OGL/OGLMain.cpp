@@ -20,9 +20,8 @@
 
 #include "VideoBackends/OGL/OGLConfig.h"
 #include "VideoBackends/OGL/OGLGfx.h"
-#include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/BoundingBox.h"
-#include "VideoCommon/PerfQueryBase.h"
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/VertexManagerBase.h"
 
 #include "VideoCommon/TextureCacheBase.h"
@@ -78,12 +77,12 @@ bool VideoBackend::Initialize(float backbuffer_scale)
   if (!ogl_fill_backend_info(&main_gl_context))
     return false;
 
-  AbstractGfx* const gfx = new AbstractGfx();
-  ogl_gfx_install(reinterpret_cast<struct gfx_device*>(gfx), &main_gl_context, backbuffer_scale);
+  struct gfx_device* const gfx = gfx_device_new();
+  ogl_gfx_install(gfx, &main_gl_context, backbuffer_scale);
   UpdateActiveConfig();
   ogl_gfx_create_caches();
 
-  return InitializeShared(gfx, new VertexManagerBase(), new PerfQueryBase(), new BoundingBox());
+  return InitializeShared(gfx, new VertexManagerBase(), gfx_perf_query_new(), bounding_box_new());
 }
 
 void VideoBackend::Shutdown()

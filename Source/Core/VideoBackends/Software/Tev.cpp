@@ -696,20 +696,20 @@ void Tev::Draw()
   if (bp_emulated_z(&bpmem) == EMULATED_Z_LATE)
   {
     // TODO: Check against hw if these values get incremented even if depth testing is disabled
-    EfbInterface::IncPerfCounterQuadCount(PQ_ZCOMP_INPUT);
+    EfbInterface::IncPerfCounterQuadCount(GFX_QUERY_ZCOMP_INPUT);
 
     if (!EfbInterface::ZCompare(Position[0], Position[1], Position[2]))
       return;
 
-    EfbInterface::IncPerfCounterQuadCount(PQ_ZCOMP_OUTPUT);
+    EfbInterface::IncPerfCounterQuadCount(GFX_QUERY_ZCOMP_OUTPUT);
   }
 
   // The GC/Wii GPU rasterizes in 2x2 pixel groups, so bounding box values will be rounded to the
   // extents of these groups, rather than the exact pixel.
-  BBoxManager::Update(static_cast<u16>(Position[0] & ~1), static_cast<u16>(Position[0] | 1),
-                      static_cast<u16>(Position[1] & ~1), static_cast<u16>(Position[1] | 1));
+  sw_bounding_box_update(static_cast<u16>(Position[0] & ~1), static_cast<u16>(Position[0] | 1),
+                         static_cast<u16>(Position[1] & ~1), static_cast<u16>(Position[1] | 1));
 
-  EfbInterface::IncPerfCounterQuadCount(PQ_BLEND_INPUT);
+  EfbInterface::IncPerfCounterQuadCount(GFX_QUERY_BLEND_INPUT);
 
   EfbInterface::BlendTev(Position[0], Position[1], output);
 }

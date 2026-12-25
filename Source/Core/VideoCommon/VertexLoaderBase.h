@@ -9,7 +9,8 @@
 
 #include "Common/CommonTypes.h"
 #include "VideoCommon/CPMemory.h"
-#include "VideoCommon/NativeVertexFormat.h"
+#include "VideoCommon/GfxBackend.h"
+#include "VideoCommon/VertexComponents.h"
 
 class VertexLoaderUID
 {
@@ -65,7 +66,9 @@ public:
   int RunVertices(const u8* src, u8* dst, int count);
 
   // per loader public state
-  PortableVertexDeclaration m_native_vtx_decl{};
+  struct gfx_vertex_decl m_native_vtx_decl
+  {
+  };
   const u32 m_vertex_size;  // number of bytes of a raw GC vertex
   const u32 m_native_components;
 
@@ -73,7 +76,7 @@ public:
   /* the next loader of its bucket (VertexLoaderManager), fixed once published, and its uid */
   VertexLoaderBase* m_next_loader = nullptr;
   VertexLoaderUID m_uid;
-  NativeVertexFormat* m_native_vertex_format = nullptr;
+  struct gfx_vertex_format* m_native_vertex_format = nullptr;
   int m_numLoadedVertices = 0;
 
   // the generated loader of the host's CPU, or the C one (VertexLoader)

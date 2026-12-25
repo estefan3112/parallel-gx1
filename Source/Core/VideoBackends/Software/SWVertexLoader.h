@@ -19,15 +19,12 @@ public:
   SWVertexLoader();
   ~SWVertexLoader();
 
-  DataReader PrepareForAdditionalData(OpcodeDecoder::Primitive primitive, u32 count, u32 stride,
-                                      bool cullall);
-
   /* what the backend interface calls (VideoCommon/GfxBackend.h) */
 public:
   void DrawCurrentBatch(u32 base_index, u32 num_indices, u32 base_vertex);
 
   void SetFormat();
-  void ParseVertex(const PortableVertexDeclaration& vdec, int index);
+  void ParseVertex(const struct gfx_vertex_decl& vdec, int index);
 
   InputVertexData m_vertex{};
   SetupUnit m_setup_unit;

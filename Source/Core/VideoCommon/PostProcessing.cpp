@@ -11,11 +11,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/MsgHandler.h"
 
-#include "VideoCommon/AbstractFramebuffer.h"
-#include "VideoCommon/AbstractGfx.h"
-#include "VideoCommon/AbstractPipeline.h"
-#include "VideoCommon/AbstractShader.h"
-#include "VideoCommon/AbstractTexture.h"
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/Present.h"
 #include "VideoCommon/RenderState.h"
 #include "VideoCommon/ShaderGenCommon.h"
@@ -313,9 +309,9 @@ void SetOutput(float4 color) { ocol0 = color; }
 
 )";
 
-AbstractShader* CreatePixelShader(const char* body, std::string_view name)
+struct gfx_shader* CreatePixelShader(const char* body, const char* name)
 {
-  AbstractShader* shader;
+  struct gfx_shader* shader;
   shader_text text;
   shader_text* const source = &text;
   shader_text_init(source, SHADER_TEXT_FIRST_CAP);
@@ -326,14 +322,14 @@ AbstractShader* CreatePixelShader(const char* body, std::string_view name)
     shader_text_puts(source, "VARYING_LOCATION(0) in float3 v_tex0;\n");
   shader_text_puts(source, s_pixel_header);
   shader_text_puts(source, body);
-  shader = g_gfx->CreateShaderFromSource(ShaderStage::Pixel, source, name);
+  shader = gfx_create_shader_from_source(GFX_STAGE_PIXEL, source, name);
   shader_text_free(source);
   return shader;
 }
 
-AbstractShader* CreateVertexShader(std::string_view name)
+struct gfx_shader* CreateVertexShader(const char* name)
 {
-  AbstractShader* shader;
+  struct gfx_shader* shader;
   shader_text text;
   shader_text* const source = &text;
   shader_text_init(source, SHADER_TEXT_FIRST_CAP);
@@ -352,7 +348,7 @@ AbstractShader* CreateVertexShader(std::string_view name)
   if (g_backend_info.api_type == API_TYPE_VULKAN)
     shader_text_puts(source, "  gl_Position.y = -gl_Position.y;\n");
   shader_text_puts(source, "}\n");
-  shader = g_gfx->CreateShaderFromSource(ShaderStage::Vertex, source, name);
+  shader = gfx_create_shader_from_source(GFX_STAGE_VERTEX, source, name);
   shader_text_free(source);
   return shader;
 }
@@ -362,22 +358,22 @@ PostProcessing::PostProcessing() = default;
 PostProcessing::~PostProcessing()
 {
   DestroyPipelines();
-  AbstractShaderDelete(m_correction_pixel_shader);
-  AbstractShaderDelete(m_copy_pixel_shader);
-  AbstractShaderDelete(m_vertex_shader);
+  gfx_shader_delete(m_correction_pixel_shader);
+  gfx_shader_delete(m_copy_pixel_shader);
+  gfx_shader_delete(m_vertex_shader);
 }
 
 void PostProcessing::DestroyPipelines()
 {
-  AbstractPipelineDelete(m_copy_pipeline);
+  gfx_pipeline_delete(m_copy_pipeline);
   m_copy_pipeline = nullptr;
-  AbstractPipelineDelete(m_correction_pipeline);
+  gfx_pipeline_delete(m_correction_pipeline);
   m_correction_pipeline = nullptr;
-  AbstractPipelineDelete(m_screen_pipeline);
+  gfx_pipeline_delete(m_screen_pipeline);
   m_screen_pipeline = nullptr;
 }
 
-bool PostProcessing::Initialize(AbstractTextureFormat format)
+bool PostProcessing::Initialize(u32 format)
 {
   m_framebuffer_format = format;
   return CompileShaders() && CompilePipelines();
@@ -393,15 +389,15 @@ bool PostProcessing::IsColorCorrectionActive() const
 {
   return g_ActiveConfig.color_correction.bCorrectColorSpace ||
          g_ActiveConfig.color_correction.bCorrectGamma ||
-         m_framebuffer_format == AbstractTextureFormat::RGBA16F;
+         m_framebuffer_format == GFX_TEXFMT_RGBA16F;
 }
 
 void PostProcessing::BlitFromTexture(const struct gfx_rect& dst, const struct gfx_rect& src,
-                                     const AbstractTexture* src_tex, int src_layer)
+                                     const struct gfx_texture* src_tex, int src_layer)
 {
-  if (g_gfx->GetCurrentFramebuffer()->GetColorFormat() != m_framebuffer_format)
+  if (g_gfx->framebuffer->color_format != m_framebuffer_format)
   {
-    m_framebuffer_format = g_gfx->GetCurrentFramebuffer()->GetColorFormat();
+    m_framebuffer_format = g_gfx->framebuffer->color_format;
     RecompilePipeline();
   }
 
@@ -413,46 +409,43 @@ void PostProcessing::BlitFromTexture(const struct gfx_rect& dst, const struct gf
     CompileCorrectionShader();
     RecompilePipeline();
   }
-  const AbstractPipeline* pipeline =
-      needs_correction && m_correction_pipeline ? m_correction_pipeline :
-                                                  m_copy_pipeline;
+  const struct gfx_pipeline* pipeline =
+      needs_correction && m_correction_pipeline ? m_correction_pipeline : m_copy_pipeline;
   if (!pipeline)
     return;
 
-  g_gfx->SetSamplerState(0, RenderState::GetLinearSamplerState());
-  g_gfx->SetSamplerState(1, RenderState::GetPointSamplerState());
-  g_gfx->SetTexture(0, src_tex);
-  g_gfx->SetTexture(1, src_tex);
+  gfx_set_sampler_state(0, sampler_state_linear());
+  gfx_set_sampler_state(1, sampler_state_point());
+  gfx_set_texture(0, src_tex);
+  gfx_set_texture(1, src_tex);
 
-  FillUniformBuffer(src, src_tex, MAX(src_layer, 0), g_gfx->GetCurrentFramebuffer()->GetRect(),
+  FillUniformBuffer(src, src_tex, MAX(src_layer, 0), gfx_framebuffer_rect(g_gfx->framebuffer),
                     g_presenter->GetTargetRectangle());
   g_vertex_manager->UploadUtilityUniforms(m_uniform_staging_buffer, UNIFORM_STAGING_SIZE);
 
-  g_gfx->SetViewportAndScissor(
-      g_gfx->ConvertFramebufferRectangle(dst, g_gfx->GetCurrentFramebuffer()));
-  g_gfx->SetPipeline(pipeline);
-  g_gfx->Draw(0, 3);
+  gfx_set_viewport_and_scissor(gfx_framebuffer_rect_native(&dst, g_gfx->framebuffer->height));
+  gfx_set_pipeline(pipeline);
+  gfx_draw(0, 3);
 }
 
 void PostProcessing::BlitScreen(const struct gfx_rect& dst, const struct gfx_rect& src,
-                                const AbstractTexture* src_tex)
+                                const struct gfx_texture* src_tex)
 {
-  if (g_gfx->GetCurrentFramebuffer()->GetColorFormat() != m_framebuffer_format)
+  if (g_gfx->framebuffer->color_format != m_framebuffer_format)
   {
-    m_framebuffer_format = g_gfx->GetCurrentFramebuffer()->GetColorFormat();
+    m_framebuffer_format = g_gfx->framebuffer->color_format;
     RecompilePipeline();
   }
   if (!m_screen_pipeline)
     return;
 
-  g_gfx->SetSamplerState(0, RenderState::GetPointSamplerState());
-  g_gfx->SetTexture(0, src_tex);
+  gfx_set_sampler_state(0, sampler_state_point());
+  gfx_set_texture(0, src_tex);
   FillUniformBuffer(src, src_tex, 0, dst, dst);
   g_vertex_manager->UploadUtilityUniforms(m_uniform_staging_buffer, UNIFORM_STAGING_SIZE);
-  g_gfx->SetViewportAndScissor(
-      g_gfx->ConvertFramebufferRectangle(dst, g_gfx->GetCurrentFramebuffer()));
-  g_gfx->SetPipeline(m_screen_pipeline);
-  g_gfx->Draw(0, 3);
+  gfx_set_viewport_and_scissor(gfx_framebuffer_rect_native(&dst, g_gfx->framebuffer->height));
+  gfx_set_pipeline(m_screen_pipeline);
+  gfx_draw(0, 3);
 }
 
 bool PostProcessing::CompileShaders()
@@ -482,43 +475,45 @@ void PostProcessing::CompileCorrectionShader()
 bool PostProcessing::CompilePipelines()
 {
   // Some backends refuse pipelines with no targets; nothing is drawn then anyway.
-  if (m_framebuffer_format == AbstractTextureFormat::Undefined)
+  if (m_framebuffer_format == GFX_TEXFMT_UNDEFINED)
     return true;
 
-  AbstractPipelineConfig config = {};
+  struct gfx_pipeline_config config = {};
   config.vertex_shader = m_vertex_shader;
-  config.rasterization_state = RenderState::GetNoCullRasterizationState(PRIMITIVE_TYPE_TRIANGLES);
-  config.depth_state = RenderState::GetNoDepthTestingDepthState();
-  config.blending_state = RenderState::GetNoBlendingBlendState();
-  config.framebuffer_state = RenderState::GetColorFramebufferState(m_framebuffer_format);
-  config.usage = AbstractPipelineUsage::Utility;
+  config.rasterization = rasterization_state_no_cull(PRIMITIVE_TYPE_TRIANGLES).hex;
+  config.depth = depth_state_no_test().hex;
+  config.blending = blending_state_no_blend().hex;
+  config.framebuffer = framebuffer_state_color(m_framebuffer_format).hex;
+  config.usage = GFX_PIPELINE_UTILITY;
 
   if (m_correction_pixel_shader)
   {
     config.pixel_shader = m_correction_pixel_shader;
-    m_correction_pipeline = g_gfx->CreatePipeline(config);
+    m_correction_pipeline = gfx_create_pipeline(&config, nullptr, 0);
   }
 
   config.pixel_shader = m_copy_pixel_shader;
-  m_copy_pipeline = g_gfx->CreatePipeline(config);
+  m_copy_pipeline = gfx_create_pipeline(&config, nullptr, 0);
 
-  config.blending_state.alpha_update = false;
-  m_screen_pipeline = g_gfx->CreatePipeline(config);
+  BlendingState blending = blending_state_no_blend();
+  blending.alpha_update = false;
+  config.blending = blending.hex;
+  m_screen_pipeline = gfx_create_pipeline(&config, nullptr, 0);
   return m_copy_pipeline != nullptr;
 }
 
-void PostProcessing::FillUniformBuffer(const struct gfx_rect& src, const AbstractTexture* src_tex,
-                                       int src_layer, const struct gfx_rect& dst,
-                                       const struct gfx_rect& wnd)
+void PostProcessing::FillUniformBuffer(const struct gfx_rect& src,
+                                       const struct gfx_texture* src_tex, int src_layer,
+                                       const struct gfx_rect& dst, const struct gfx_rect& wnd)
 {
-  const float rcp_src_width = 1.0f / src_tex->GetWidth();
-  const float rcp_src_height = 1.0f / src_tex->GetHeight();
+  const float rcp_src_width = 1.0f / src_tex->config.width;
+  const float rcp_src_height = 1.0f / src_tex->config.height;
   const auto& cc = g_ActiveConfig.color_correction;
-  const bool hdr = m_framebuffer_format == AbstractTextureFormat::RGBA16F;
+  const bool hdr = m_framebuffer_format == GFX_TEXFMT_RGBA16F;
 
   Uniforms u = {};
-  SetFloat4(u.source_resolution, static_cast<float>(src_tex->GetWidth()),
-            static_cast<float>(src_tex->GetHeight()), rcp_src_width, rcp_src_height);
+  SetFloat4(u.source_resolution, static_cast<float>(src_tex->config.width),
+            static_cast<float>(src_tex->config.height), rcp_src_width, rcp_src_height);
   SetFloat4(u.target_resolution, static_cast<float>(gfx_rect_width(&dst)),
             static_cast<float>(gfx_rect_height(&dst)),
             1.0f / static_cast<float>(gfx_rect_width(&dst)),

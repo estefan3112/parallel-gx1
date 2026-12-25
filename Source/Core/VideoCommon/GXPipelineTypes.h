@@ -1,91 +1,82 @@
-// Copyright 2018 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2018 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+/* What tells the pipelines the game is drawn with apart: the uid of each shader and the states,
+ * as keys compared by their bytes, padding and all. One is zeroed to begin with, and copied
+ * whole. */
+#ifndef VIDEOCOMMON_GX_PIPELINE_TYPES_H
+#define VIDEOCOMMON_GX_PIPELINE_TYPES_H
 
-#pragma once
+#include <retro_common_api.h>
 
-#include <cstring>
-
-#include "VideoCommon/NativeVertexFormat.h"
+#include "Common/CommonTypes.h"
+#include "VideoCommon/GeometryShaderGen.h"
+#include "VideoCommon/GfxBackend.h"
+#include "VideoCommon/PixelShaderGen.h"
 #include "VideoCommon/RenderState.h"
-#include "VideoCommon/ShaderUid.h"
+#include "VideoCommon/UberShaderPixel.h"
+#include "VideoCommon/UberShaderVertex.h"
+#include "VideoCommon/VertexShaderGen.h"
 
-class NativeVertexFormat;
+RETRO_BEGIN_DECLS
 
-namespace VideoCommon
+/* This version number must be incremented whenever any of the shader UID structures change.
+ * As pipelines encompass both shader UIDs and render states, changes to either of these should
+ * also increment the pipeline UID version. Incrementing the UID version will cause all UID
+ * caches to be invalidated. */
+#define GX_PIPELINE_UID_VERSION 9 /* Last changed in PR 14789 */
+
+struct gx_pipeline_uid
 {
-// This version number must be incremented whenever any of the shader UID structures change.
-// As pipelines encompass both shader UIDs and render states, changes to either of these should
-// also increment the pipeline UID version. Incrementing the UID version will cause all UID
-// caches to be invalidated.
-constexpr u32 GX_PIPELINE_UID_VERSION = 9;  // Last changed in PR 14789
-
-struct GXPipelineUid
-{
-  const NativeVertexFormat* vertex_format;
-  VertexShaderUid vs_uid;
-  GeometryShaderUid gs_uid;
-  PixelShaderUid ps_uid;
-  RasterizationState rasterization_state;
-  DepthState depth_state;
-  BlendingState blending_state;
-
-  // We use memcmp() for comparing pipelines as std::tie generates a large number of instructions,
-  // and this map lookup can happen every draw call. However, as using memcmp() will also compare
-  // any padding bytes, we have to ensure these are zeroed out.
-  GXPipelineUid() { std::memset(static_cast<void*>(this), 0, sizeof(*this)); }
-  bool operator<(const GXPipelineUid& rhs) const
-  {
-    return std::memcmp(this, &rhs, sizeof(*this)) < 0;
-  }
-  bool operator==(const GXPipelineUid& rhs) const
-  {
-    return std::memcmp(this, &rhs, sizeof(*this)) == 0;
-  }
-};
-struct GXUberPipelineUid
-{
-  const NativeVertexFormat* vertex_format;
-  UberShader::VertexShaderUid vs_uid;
-  GeometryShaderUid gs_uid;
-  UberShader::PixelShaderUid ps_uid;
-  RasterizationState rasterization_state;
-  DepthState depth_state;
-  BlendingState blending_state;
-
-  GXUberPipelineUid() { std::memset(static_cast<void*>(this), 0, sizeof(*this)); }
-  bool operator<(const GXUberPipelineUid& rhs) const
-  {
-    return std::memcmp(this, &rhs, sizeof(*this)) < 0;
-  }
-  bool operator==(const GXUberPipelineUid& rhs) const
-  {
-    return std::memcmp(this, &rhs, sizeof(*this)) == 0;
-  }
+   const struct gfx_vertex_format *vertex_format;
+   struct vertex_shader_uid_data   vs_uid;
+   struct geometry_shader_uid_data gs_uid;
+   struct pixel_shader_uid_data    ps_uid;
+   RasterizationState              rasterization_state;
+   DepthState                      depth_state;
+   BlendingState                   blending_state;
 };
 
-// Disk cache of pipeline UIDs. We can't use the whole UID as a type as it contains pointers.
-// This structure is safe to save to disk, and should be compiler/platform independent.
+struct gx_uber_pipeline_uid
+{
+   const struct gfx_vertex_format   *vertex_format;
+   struct vertex_ubershader_uid_data vs_uid;
+   struct geometry_shader_uid_data   gs_uid;
+   struct pixel_ubershader_uid_data  ps_uid;
+   RasterizationState                rasterization_state;
+   DepthState                        depth_state;
+   BlendingState                     blending_state;
+};
+
+/* The same as the disk cache keeps them, the vertex format by what it is: compiler and platform
+ * independent */
 #pragma pack(push, 1)
-struct SerializedGXPipelineUid
+struct gx_pipeline_uid_serialized
 {
-  PortableVertexDeclaration vertex_decl{};
-  VertexShaderUid vs_uid;
-  GeometryShaderUid gs_uid;
-  PixelShaderUid ps_uid;
-  u32 rasterization_state_bits = 0;
-  u32 depth_state_bits = 0;
-  u32 blending_state_bits = 0;
+   struct gfx_vertex_decl          vertex_decl;
+   struct vertex_shader_uid_data   vs_uid;
+   struct geometry_shader_uid_data gs_uid;
+   struct pixel_shader_uid_data    ps_uid;
+   u32                             rasterization_state_bits;
+   u32                             depth_state_bits;
+   u32                             blending_state_bits;
 };
-struct SerializedGXUberPipelineUid
+
+struct gx_uber_pipeline_uid_serialized
 {
-  PortableVertexDeclaration vertex_decl{};
-  UberShader::VertexShaderUid vs_uid;
-  GeometryShaderUid gs_uid;
-  UberShader::PixelShaderUid ps_uid;
-  u32 rasterization_state_bits = 0;
-  u32 depth_state_bits = 0;
-  u32 blending_state_bits = 0;
+   struct gfx_vertex_decl            vertex_decl;
+   struct vertex_ubershader_uid_data vs_uid;
+   struct geometry_shader_uid_data   gs_uid;
+   struct pixel_ubershader_uid_data  ps_uid;
+   u32                               rasterization_state_bits;
+   u32                               depth_state_bits;
+   u32                               blending_state_bits;
 };
 #pragma pack(pop)
 
-}  // namespace VideoCommon
+/* uid as the pipeline is made for the backend and driver in use: what they cannot do, done by
+ * the shaders */
+void gx_pipeline_uid_apply_driver_bugs(struct gx_pipeline_uid *uid);
+
+RETRO_END_DECLS
+
+#endif

@@ -29,7 +29,7 @@ WidescreenManager::WidescreenManager()
   }
 
   auto& system = Core::System::GetInstance();
-  auto& video_events = system.GetVideoEvents();
+  video_events_t& video_events = system.GetVideoEvents();
 
   event_hook_register(
       &m_config_changed, &video_events.config_changed_event,

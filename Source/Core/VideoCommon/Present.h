@@ -3,9 +3,9 @@
 
 #pragma once
 
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/GfxRect.h"
 #include "VideoCommon/TextureCacheBase.h"
-#include "VideoCommon/TextureConfig.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfigC.h"
 
@@ -14,8 +14,8 @@
 
 #include <retro_atomic.h>
 
-class AbstractTexture;
-struct SurfaceInfo;
+struct gfx_texture;
+struct gfx_surface_info;
 
 namespace VideoCommon
 {
@@ -51,10 +51,10 @@ public:
   int GetBackbufferHeight() const { return m_backbuffer_height; }
   float GetBackbufferScale() const { return m_backbuffer_scale; }
   u32 AutoIntegralScale() const;
-  AbstractTextureFormat GetBackbufferFormat() const { return m_backbuffer_format; }
+  u32 GetBackbufferFormat() const { return m_backbuffer_format; }
   void SetSuggestedWindowSize(int width, int height);
   void SetBackbuffer(int backbuffer_width, int backbuffer_height);
-  void SetBackbuffer(SurfaceInfo info);
+  void SetBackbuffer(struct gfx_surface_info info);
   void OnBackbufferSet(bool size_changed, bool is_first_set);
 
   void UpdateDrawRectangle();
@@ -88,7 +88,7 @@ public:
 
   // Draws the specified XFB buffer to the screen, performing any post-processing.
   // Assumes that the backbuffer has already been bound and cleared.
-  void RenderXFBToScreen(const struct gfx_rect& target_rc, const AbstractTexture* source_texture,
+  void RenderXFBToScreen(const struct gfx_rect& target_rc, const struct gfx_texture* source_texture,
                          const struct gfx_rect& source_rc);
 
   VideoCommon::PostProcessing* GetPostProcessor() const { return m_post_processor; }
@@ -125,8 +125,7 @@ private:
   int m_backbuffer_width = 0;
   int m_backbuffer_height = 0;
   float m_backbuffer_scale = 1.0f;
-  AbstractTextureFormat m_backbuffer_format = AbstractTextureFormat::Undefined;
-
+  u32 m_backbuffer_format = GFX_TEXFMT_UNDEFINED;
 
   // The presentation rectangle.
   // Width and height correspond to the final output resolution.

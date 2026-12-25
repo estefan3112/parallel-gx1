@@ -16,21 +16,20 @@
 #include "Common/CommonTypes.h"
 #include "Common/Flag.h"
 
-#include "VideoCommon/VideoConfigC.h"
-#include "VideoCommon/AbstractTexture.h"
 #include "VideoCommon/BPMemory.h"
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/GfxRect.h"
 #include "VideoCommon/HiresTextures.h"
-#include "VideoCommon/TextureConfig.h"
 #include "VideoCommon/TextureConversionShader.h"
 #include "VideoCommon/TextureConverterShaderGen.h"
 #include "VideoCommon/TextureDecoder.h"
 #include "VideoCommon/TextureInfo.h"
 #include "VideoCommon/TextureUtils.h"
+#include "VideoCommon/VideoConfigC.h"
 #include "VideoCommon/VideoEvents.h"
 
-class AbstractFramebuffer;
-class AbstractStagingTexture;
+struct gfx_framebuffer;
+struct gfx_staging_texture;
 struct pointer_wrap;
 struct SamplerState;
 
@@ -74,8 +73,8 @@ struct TCacheEntry
 {
   // common members
   /* owned: deleted with the entry unless handed back to the pool */
-  AbstractTexture* texture = nullptr;
-  AbstractFramebuffer* framebuffer = nullptr;
+  struct gfx_texture* texture = nullptr;
+  struct gfx_framebuffer* framebuffer = nullptr;
   u32 addr = 0;
   u32 size_in_bytes = 0;
   u64 base_hash = 0;
@@ -138,7 +137,7 @@ struct TCacheEntry
   TCacheEntry* save_next = nullptr;
 
   // Pending EFB copy
-  AbstractStagingTexture* pending_efb_copy = nullptr;  // owned
+  struct gfx_staging_texture* pending_efb_copy = nullptr;  // owned
   u32 pending_efb_copy_width = 0;
   u32 pending_efb_copy_height = 0;
 
@@ -148,7 +147,7 @@ struct TCacheEntry
   TimePoint last_load_time;
   HiresTexture* hires_texture = nullptr;  // the pack keeps it
 
-  TCacheEntry(AbstractTexture* tex, AbstractFramebuffer* fb);
+  TCacheEntry(struct gfx_texture* tex, struct gfx_framebuffer* fb);
 
   ~TCacheEntry();
 
@@ -214,11 +213,11 @@ struct TCacheEntry
   bool MemoryUnchanged(bool base);
 
   int HashSampleSize() const;
-  u32 GetWidth() const { return texture->GetConfig().width; }
-  u32 GetHeight() const { return texture->GetConfig().height; }
-  u32 GetNumLevels() const { return texture->GetConfig().levels; }
-  u32 GetNumLayers() const { return texture->GetConfig().layers; }
-  AbstractTextureFormat GetFormat() const { return texture->GetConfig().format; }
+  u32 GetWidth() const { return texture->config.width; }
+  u32 GetHeight() const { return texture->config.height; }
+  u32 GetNumLevels() const { return texture->config.levels; }
+  u32 GetNumLayers() const { return texture->config.layers; }
+  u32 GetFormat() const { return texture->config.format; }
   void DoState(struct pointer_wrap* p);
 };
 
@@ -226,7 +225,7 @@ struct TCacheEntry
  * back to it when the last handle goes: none is allocated once the pool
  * has grown to what a game keeps. Video thread only. */
 /* Takes tex and fb, deleting them when out of memory. */
-TCacheEntry* TCacheEntryNew(AbstractTexture* tex, AbstractFramebuffer* fb);
+TCacheEntry* TCacheEntryNew(struct gfx_texture* tex, struct gfx_framebuffer* fb);
 void TCacheEntryRelease(TCacheEntry* entry);
 /* Frees the pool's memory when no entry is alive. */
 void TCacheEntryPoolFree();
@@ -332,8 +331,8 @@ public:
   // texture for none.
   struct TexPoolEntry
   {
-    AbstractTexture* texture;
-    AbstractFramebuffer* framebuffer;
+    struct gfx_texture* texture;
+    struct gfx_framebuffer* framebuffer;
     int frameCount;
   };
 
@@ -392,7 +391,8 @@ public:
   void FlushStaleBinds();
 
   // Texture Serialization
-  void SerializeTexture(AbstractTexture* tex, const TextureConfig& config, struct pointer_wrap* p);
+  void SerializeTexture(struct gfx_texture* tex, const struct gfx_texture_config& config,
+                        struct pointer_wrap* p);
   TexPoolEntry DeserializeTexture(struct pointer_wrap* p);
 
   // Save States
@@ -404,8 +404,8 @@ public:
                                       bool has_arbitrary_mips);
 
   static void RenderPaletteEntry(u32 texel_buffer_offset, const RcTcacheEntry& entry,
-                                 AbstractTexture* texture, TLUTFormat tlutfmt);
-  static void RenderReinterpretEntry(const RcTcacheEntry& entry, AbstractTexture* texture,
+                                 struct gfx_texture* texture, TLUTFormat tlutfmt);
+  static void RenderReinterpretEntry(const RcTcacheEntry& entry, struct gfx_texture* texture,
                                      TextureFormat old_format, TextureFormat new_format);
 
 protected:
@@ -419,7 +419,7 @@ protected:
                           u32 aligned_height, u32 row_stride, const u8* palette,
                           TLUTFormat palette_format);
 
-  void CopyEFB(AbstractStagingTexture* dst, const efb_copy_params& params, u32 native_width,
+  void CopyEFB(struct gfx_staging_texture* dst, const efb_copy_params& params, u32 native_width,
                u32 bytes_per_row, u32 num_blocks_y, u32 memory_stride,
                const struct gfx_rect& src_rect, bool scale_by_half, bool linear_filter,
                float y_scale, float gamma, bool clamp_top, bool clamp_bottom,
@@ -444,9 +444,9 @@ private:
   struct TexPoolSlot
   {
     u64 id;
-    TextureConfig config;
-    AbstractTexture* texture;
-    AbstractFramebuffer* framebuffer;
+    struct gfx_texture_config config;
+    struct gfx_texture* texture;
+    struct gfx_framebuffer* framebuffer;
     size_t bytes; /* what the texture holds, roughly: what the pool's budget counts */
     int frameCount;
   };
@@ -480,12 +480,12 @@ private:
 
   void CheckTempSize(size_t required_size);
 
-  RcTcacheEntry AllocateCacheEntry(const TextureConfig& config);
-  TexPoolEntry AllocateTexture(const TextureConfig& config);
+  RcTcacheEntry AllocateCacheEntry(const struct gfx_texture_config& config);
+  TexPoolEntry AllocateTexture(const struct gfx_texture_config& config);
   // The slot of a pooled texture to reuse for config, or m_texture_pool_count.
-  size_t FindMatchingTextureFromPool(const TextureConfig& config) const;
+  size_t FindMatchingTextureFromPool(const struct gfx_texture_config& config) const;
   // Takes the texture and framebuffer.
-  void PoolTexture(AbstractTexture* texture, AbstractFramebuffer* framebuffer);
+  void PoolTexture(struct gfx_texture* texture, struct gfx_framebuffer* framebuffer);
   // Deletes the slot's texture; the last slot takes its place.
   void DropPooledTexture(size_t slot);
   TexIndexNode* GetTexCacheIter(TCacheEntry* entry);
@@ -527,16 +527,16 @@ private:
 
   // Flushes a pending EFB copy to RAM from the host to the guest RAM.
   void WriteEFBCopyToRAM(u8* dst_ptr, u32 width, u32 height, u32 stride,
-                         AbstractStagingTexture* staging_texture);
+                         struct gfx_staging_texture* staging_texture);
   void FlushEFBCopy(TCacheEntry* entry);
 
   // Returns a staging texture of the maximum EFB copy size.
-  AbstractStagingTexture* GetEFBCopyStagingTexture();
+  struct gfx_staging_texture* GetEFBCopyStagingTexture();
 
   // Returns an EFB copy staging texture to the pool, so it can be re-used.
-  void ReleaseEFBCopyStagingTexture(AbstractStagingTexture* tex);
+  void ReleaseEFBCopyStagingTexture(struct gfx_staging_texture* tex);
 
-  bool CheckReadbackTexture(u32 width, u32 height, AbstractTextureFormat format);
+  bool CheckReadbackTexture(u32 width, u32 height, u32 format);
   void DoSaveState(struct pointer_wrap* p);
   void DoLoadState(struct pointer_wrap* p);
 
@@ -584,14 +584,14 @@ private:
   BackupConfig m_backup_config = {};
 
   // Encoding texture used for EFB copies to RAM.
-  AbstractTexture* m_efb_encoding_texture = nullptr;
-  AbstractFramebuffer* m_efb_encoding_framebuffer = nullptr;
+  struct gfx_texture* m_efb_encoding_texture = nullptr;
+  struct gfx_framebuffer* m_efb_encoding_framebuffer = nullptr;
 
   // Decoding texture used for GPU texture decoding.
-  AbstractTexture* m_decoding_texture = nullptr;
+  struct gfx_texture* m_decoding_texture = nullptr;
 
   // Pool of readback textures used for deferred EFB copies.
-  AbstractStagingTexture** m_efb_copy_staging_texture_pool = nullptr;
+  struct gfx_staging_texture** m_efb_copy_staging_texture_pool = nullptr;
   size_t m_num_efb_copy_staging_textures = 0;
   size_t m_efb_copy_staging_texture_pool_cap = 0;
 
@@ -608,10 +608,10 @@ private:
   // Staging textures used for readbacks, one per texture format, kept so that saves that
   // follow each other allocate no new buffer; m_readback_texture is the one in use.
   // Freed after READBACK_IDLE_FRAMES frames without a save.
-  static constexpr u32 READBACK_FORMATS = static_cast<u32>(AbstractTextureFormat::Undefined);
+  static constexpr u32 READBACK_FORMATS = GFX_TEXFMT_UNDEFINED;
   static constexpr u32 READBACK_IDLE_FRAMES = 60;
-  AbstractStagingTexture* m_readback_textures[READBACK_FORMATS] = {};
-  AbstractStagingTexture* m_readback_texture = nullptr;
+  struct gfx_staging_texture* m_readback_textures[READBACK_FORMATS] = {};
+  struct gfx_staging_texture* m_readback_texture = nullptr;
   u32 m_readback_idle_frames = READBACK_IDLE_FRAMES;
   void FreeReadbackTextures();
 

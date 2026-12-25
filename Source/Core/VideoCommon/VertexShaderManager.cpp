@@ -80,7 +80,7 @@ static void vsm_load_projection(vertex_shader_manager_t* vsm, common_mat44_t* ou
 {
   const float* const rawProjection = xfmem.projection.rawProjection;
   float* const proj = vsm->projection_matrix;
-  LibretroVRCamera* const vr = &g_libretro_vr_camera;
+  libretro_vr_camera_t* const vr = &g_libretro_vr_camera;
   const bool use_vr_camera = UseLibretroVRCamera();
   const bool use_vr_screen = UseLibretroVRScreen();
 
@@ -239,7 +239,7 @@ static float vsm_sanitize(float f)
   return f;
 }
 
-static void vsm_set_light(VertexShaderConstants::Light* dstlight, const XFLight* light)
+static void vsm_set_light(LightConstants* dstlight, const XFLight* light)
 {
   double norm;
 

@@ -8,16 +8,12 @@
 
 #include "Common/CommonTypes.h"
 
-#include "VideoCommon/AbstractFramebuffer.h"
-#include "VideoCommon/AbstractPipeline.h"
-#include "VideoCommon/AbstractStagingTexture.h"
-#include "VideoCommon/AbstractTexture.h"
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/GfxRect.h"
 #include "VideoCommon/RenderState.h"
-#include "VideoCommon/TextureConfig.h"
 #include "VideoCommon/VideoEvents.h"
 
-class NativeVertexFormat;
+struct gfx_vertex_format;
 struct pointer_wrap;
 
 constexpr u32 NUM_EFB_REINTERPRET_TYPES = 6;
@@ -29,24 +25,24 @@ public:
   ~FramebufferManager();
 
   // Does not require the framebuffer to be created. Slower than direct queries.
-  static AbstractTextureFormat GetEFBColorFormat();
-  static AbstractTextureFormat GetEFBDepthFormat();
-  static AbstractTextureFormat GetEFBDepthCopyFormat();
-  static TextureConfig GetEFBColorTextureConfig(u32 width, u32 height);
-  static TextureConfig GetEFBDepthTextureConfig(u32 width, u32 height);
+  static u32 GetEFBColorFormat();
+  static u32 GetEFBDepthFormat();
+  static u32 GetEFBDepthCopyFormat();
+  static struct gfx_texture_config GetEFBColorTextureConfig(u32 width, u32 height);
+  static struct gfx_texture_config GetEFBDepthTextureConfig(u32 width, u32 height);
 
   // Accessors.
-  AbstractTexture* GetEFBColorTexture() const { return m_efb_color_texture; }
-  AbstractTexture* GetEFBDepthTexture() const { return m_efb_depth_texture; }
+  struct gfx_texture* GetEFBColorTexture() const { return m_efb_color_texture; }
+  struct gfx_texture* GetEFBDepthTexture() const { return m_efb_depth_texture; }
   // The temporal upscaler's motion vectors, beside the colour; nullptr when not drawn
-  AbstractTexture* GetEFBMotionVectorTexture() const { return m_efb_mv_texture; }
-  AbstractFramebuffer* GetEFBFramebuffer() const { return m_efb_framebuffer; }
-  u32 GetEFBWidth() const { return m_efb_color_texture->GetWidth(); }
-  u32 GetEFBHeight() const { return m_efb_color_texture->GetHeight(); }
-  u32 GetEFBLayers() const { return m_efb_color_texture->GetLayers(); }
-  u32 GetEFBSamples() const { return m_efb_color_texture->GetSamples(); }
-  bool IsEFBMultisampled() const { return m_efb_color_texture->IsMultisampled(); }
-  bool IsEFBStereo() const { return m_efb_color_texture->GetLayers() > 1; }
+  struct gfx_texture* GetEFBMotionVectorTexture() const { return m_efb_mv_texture; }
+  struct gfx_framebuffer* GetEFBFramebuffer() const { return m_efb_framebuffer; }
+  u32 GetEFBWidth() const { return m_efb_color_texture->config.width; }
+  u32 GetEFBHeight() const { return m_efb_color_texture->config.height; }
+  u32 GetEFBLayers() const { return m_efb_color_texture->config.layers; }
+  u32 GetEFBSamples() const { return m_efb_color_texture->config.samples; }
+  bool IsEFBMultisampled() const { return (m_efb_color_texture->config.samples > 1); }
+  bool IsEFBStereo() const { return m_efb_color_texture->config.layers > 1; }
   FramebufferState GetEFBFramebufferState() const;
 
   // The temporal upscaler's depth and motion vectors are lent with the picture drawn over them,
@@ -65,8 +61,8 @@ public:
   bool LendEFB(const struct gfx_rect& srcRect, bool depth_cleared, u32 busy, s8* slot,
                u32* generation);
   // What was lent in the slot of that generation; false when it is drawn over again since
-  bool GetLent(s8 slot, u32 generation, AbstractTexture** depth,
-               AbstractTexture** motion_vectors) const;
+  bool GetLent(s8 slot, u32 generation, struct gfx_texture** depth,
+               struct gfx_texture** motion_vectors) const;
 
   // EFB coordinate conversion functions
   // Use this to convert a whole native EFB rect to backbuffer coordinates
@@ -94,8 +90,9 @@ public:
   void BindEFBFramebuffer();
 
   // Resolve color/depth textures to a non-msaa texture, and return it.
-  AbstractTexture* ResolveEFBColorTexture(const struct gfx_rect& region);
-  AbstractTexture* ResolveEFBDepthTexture(const struct gfx_rect& region, bool force_r32f = false);
+  struct gfx_texture* ResolveEFBColorTexture(const struct gfx_rect& region);
+  struct gfx_texture* ResolveEFBDepthTexture(const struct gfx_rect& region,
+                                             bool force_r32f = false);
 
   // Reinterpret pixel format of EFB color texture.
   // Assumes no render pass is currently in progress.
@@ -108,7 +105,7 @@ public:
   void ClearEFB(const struct gfx_rect& rc, bool clear_color, bool clear_alpha, bool clear_z,
                 u32 color, u32 z, PixelFormat pixel_format);
 
-  AbstractPipeline* GetClearPipeline(bool clear_color, bool clear_alpha, bool clear_z) const;
+  struct gfx_pipeline* GetClearPipeline(bool clear_color, bool clear_alpha, bool clear_z) const;
 
   // Reads a framebuffer value back from the GPU. This may block if the cache is not current.
   u32 PeekEFBColor(u32 x, u32 y);
@@ -145,10 +142,10 @@ protected:
   // Tiles are ordered left-to-right, then top-to-bottom
   struct EFBCacheData
   {
-    AbstractTexture* texture;
-    AbstractFramebuffer* framebuffer;
-    AbstractStagingTexture* readback_texture;
-    AbstractPipeline* copy_pipeline;
+    struct gfx_texture* texture;
+    struct gfx_framebuffer* framebuffer;
+    struct gfx_staging_texture* readback_texture;
+    struct gfx_pipeline* copy_pipeline;
     // num_tiles of them, kept as they grow
     EFBCacheTile* tiles;
     u32 num_tiles;
@@ -186,7 +183,7 @@ protected:
                           u32 color);
 
   void DrawPokeVertices(const EFBPokeVertex* vertices, u32 vertex_count,
-                        const AbstractPipeline* pipeline);
+                        const struct gfx_pipeline* pipeline);
 
   void CalculateTargetSize(int efb_scale, u32* width, u32* height);
 
@@ -196,23 +193,23 @@ protected:
   float m_efb_scale = 1.0f;
   PixelFormat m_prev_efb_format;
 
-  AbstractTexture* m_efb_color_texture = nullptr;
-  AbstractTexture* m_efb_convert_color_texture = nullptr;
-  AbstractTexture* m_efb_depth_texture = nullptr;
-  AbstractTexture* m_efb_mv_texture = nullptr;
-  AbstractTexture* m_efb_resolve_color_texture = nullptr;
-  AbstractTexture* m_efb_depth_resolve_texture = nullptr;
+  struct gfx_texture* m_efb_color_texture = nullptr;
+  struct gfx_texture* m_efb_convert_color_texture = nullptr;
+  struct gfx_texture* m_efb_depth_texture = nullptr;
+  struct gfx_texture* m_efb_mv_texture = nullptr;
+  struct gfx_texture* m_efb_resolve_color_texture = nullptr;
+  struct gfx_texture* m_efb_depth_resolve_texture = nullptr;
 
-  AbstractFramebuffer* m_efb_framebuffer = nullptr;
-  AbstractFramebuffer* m_efb_convert_framebuffer = nullptr;
+  struct gfx_framebuffer* m_efb_framebuffer = nullptr;
+  struct gfx_framebuffer* m_efb_convert_framebuffer = nullptr;
 
   // The ring of lent depth and motion vectors; slot 0 is the EFB's first. framebuffers[0] draws
   // to the colour texture the EFB was made with, [1] to the one it swaps with to convert.
   struct LendSlot
   {
-    AbstractTexture* depth;
-    AbstractTexture* motion_vectors;
-    AbstractFramebuffer* framebuffers[2];
+    struct gfx_texture* depth;
+    struct gfx_texture* motion_vectors;
+    struct gfx_framebuffer* framebuffers[2];
     u32 generation;
   };
   LendSlot m_lend[LEND_SLOTS] = {};
@@ -220,16 +217,16 @@ protected:
   u32 m_lend_current = 0;
   // the EFB's colour is the one it swapped to (framebuffers[1])
   bool m_efb_color_swapped = false;
-  AbstractFramebuffer* m_efb_color_resolve_framebuffer = nullptr;
-  AbstractFramebuffer* m_efb_depth_resolve_framebuffer = nullptr;
-  AbstractPipeline* m_efb_color_resolve_pipeline = nullptr;
-  AbstractPipeline* m_efb_depth_resolve_pipeline = nullptr;
+  struct gfx_framebuffer* m_efb_color_resolve_framebuffer = nullptr;
+  struct gfx_framebuffer* m_efb_depth_resolve_framebuffer = nullptr;
+  struct gfx_pipeline* m_efb_color_resolve_pipeline = nullptr;
+  struct gfx_pipeline* m_efb_depth_resolve_pipeline = nullptr;
 
   // Pipeline for restoring the contents of the EFB from a save state
-  AbstractPipeline* m_efb_restore_pipeline = nullptr;
+  struct gfx_pipeline* m_efb_restore_pipeline = nullptr;
 
   // Format conversion shaders
-  AbstractPipeline* m_format_conversion_pipelines[6] = {};
+  struct gfx_pipeline* m_format_conversion_pipelines[6] = {};
 
   // EFB cache - for CPU EFB access (EFB peeks/pokes), not for EFB copies
 
@@ -244,12 +241,12 @@ protected:
 
   // EFB clear pipelines
   // Indexed by [color_write_enabled][alpha_write_enabled][depth_write_enabled]
-  AbstractPipeline* m_clear_pipelines[2][2][2] = {};
+  struct gfx_pipeline* m_clear_pipelines[2][2][2] = {};
 
   // EFB poke drawing setup
-  NativeVertexFormat* m_poke_vertex_format = nullptr;
-  AbstractPipeline* m_color_poke_pipeline = nullptr;
-  AbstractPipeline* m_depth_poke_pipeline = nullptr;
+  struct gfx_vertex_format* m_poke_vertex_format = nullptr;
+  struct gfx_pipeline* m_color_poke_pipeline = nullptr;
+  struct gfx_pipeline* m_depth_poke_pipeline = nullptr;
   // the pokes batched to draw, room for MAX_POKE_VERTICES once the game pokes
   EFBPokeVertex* m_color_poke_vertices = nullptr;
   EFBPokeVertex* m_depth_poke_vertices = nullptr;

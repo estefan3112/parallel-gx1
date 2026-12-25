@@ -17,10 +17,10 @@
 
 class DataReader;
 typedef struct geometry_shader_manager geometry_shader_manager_t;
-class NativeVertexFormat;
+struct gfx_vertex_format;
 typedef struct pixel_shader_manager pixel_shader_manager_t;
 struct pointer_wrap;
-struct PortableVertexDeclaration;
+struct gfx_vertex_decl;
 
 struct Slope
 {
@@ -184,8 +184,8 @@ protected:
   u32 GetRemainingSize() const;
   u32 GetRemainingIndices(OpcodeDecoder::Primitive primitive) const;
 
-  void CalculateZSlope(NativeVertexFormat* format);
-  void CalculateNormals(NativeVertexFormat* format);
+  void CalculateZSlope(struct gfx_vertex_format* format);
+  void CalculateNormals(struct gfx_vertex_format* format);
 
   u32 UsedTextures() const;
 
@@ -200,9 +200,9 @@ protected:
 
   Slope m_zslope = {};
 
-  VideoCommon::GXPipelineUid m_current_pipeline_config;
-  VideoCommon::GXUberPipelineUid m_current_uber_pipeline_config;
-  const AbstractPipeline* m_current_pipeline_object = nullptr;
+  struct gx_pipeline_uid m_current_pipeline_config;
+  struct gx_uber_pipeline_uid m_current_uber_pipeline_config;
+  const struct gfx_pipeline* m_current_pipeline_object = nullptr;
   // the state of the draws with it, set per draw where the backend sets some of a GX pipeline's
   // state (BackendInfo::uDrawState*Bits)
   VideoCommon::GXDrawState m_current_draw_state = {};
@@ -226,7 +226,7 @@ private:
   void UploadMotionVectors(PrimitiveType primitive_type, bool gx);
   void RenderDrawCall(pixel_shader_manager_t& pixel_shader_manager,
                       geometry_shader_manager_t& geometry_shader_manager,
-                      PrimitiveType primitive_type, const AbstractPipeline* current_pipeline);
+                      PrimitiveType primitive_type, const struct gfx_pipeline* current_pipeline);
   void UpdatePipelineConfig();
   void UpdatePipelineObject();
 

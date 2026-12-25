@@ -83,7 +83,7 @@ x64_oparg_t VertexLoaderX64::GetVertexAddr(CPArray array, VertexComponentFormat 
 void VertexLoaderX64::ReadVertex(x64_oparg_t data, VertexComponentFormat attribute,
                                  ComponentFormat format, int count_in, int count_out,
                                  bool dequantize, u8 scaling_exponent,
-                                 AttributeFormat* native_format)
+                                 struct gfx_attribute* native_format)
 {
   // by format, then by count
   static const __m128i shuffle_lut[8][3] = {

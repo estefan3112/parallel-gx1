@@ -21,11 +21,10 @@
 #include "Core/HW/Memmap.h"
 #include "Core/System.h"
 
-#include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/BPMemory.h"
 #include "VideoCommon/CPMemory.h"
 #include "VideoCommon/DataReader.h"
-#include "VideoCommon/NativeVertexFormat.h"
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/UidTable.h"
 #include "VideoCommon/VertexLoaderBase.h"
 #include "VideoCommon/VertexManagerBase.h"
@@ -43,9 +42,9 @@ alignas(16) float normal_cache[4];
 alignas(16) float tangent_cache[4];
 alignas(16) float binormal_cache[4];
 
-/* each PortableVertexDeclaration's NativeVertexFormat, owned here */
+/* each struct gfx_vertex_decl's struct gfx_vertex_format, owned here */
 static uid_table s_native_vertex_map;
-static NativeVertexFormat* s_current_vtx_fmt;
+static struct gfx_vertex_format* s_current_vtx_fmt;
 u32 g_current_components;
 
 // Every loader made so far, shared by the main and the preprocessing thread. Entries are only
@@ -123,7 +122,7 @@ void ClearNativeFormats()
       loader->m_native_vertex_format = nullptr;
   }
   while ((value = uid_table_next(&s_native_vertex_map, &cursor, &key)))
-    NativeVertexFormatDelete(static_cast<NativeVertexFormat*>(value->object));
+    gfx_vertex_format_delete(static_cast<struct gfx_vertex_format*>(value->object));
   uid_table_clear(&s_native_vertex_map);
   s_current_vtx_fmt = nullptr;
   /* each VAT's loader looked up again on its next draw, and given a format there */
@@ -213,33 +212,33 @@ void MarkAllDirty()
   g_needs_cp_xf_consistency_check = true;
 }
 
-NativeVertexFormat* GetOrCreateMatchingFormat(const PortableVertexDeclaration& decl)
+struct gfx_vertex_format* GetOrCreateMatchingFormat(const struct gfx_vertex_decl& decl)
 {
   uid_table_value* value;
   if (!s_native_vertex_map.key_size)
-    uid_table_init(&s_native_vertex_map, sizeof(PortableVertexDeclaration));
+    uid_table_init(&s_native_vertex_map, sizeof(struct gfx_vertex_decl));
   value = uid_table_get(&s_native_vertex_map, &decl);
   if (!value)
     return nullptr;
   /* made once: one that failed stays without */
   if (!value->object && !value->pending)
   {
-    value->object = g_gfx->CreateNativeVertexFormat(decl);
+    value->object = gfx_create_vertex_format(&decl);
     value->pending = 1;
   }
-  return static_cast<NativeVertexFormat*>(value->object);
+  return static_cast<struct gfx_vertex_format*>(value->object);
 }
 
-NativeVertexFormat* GetUberVertexFormat(const PortableVertexDeclaration& decl)
+struct gfx_vertex_format* GetUberVertexFormat(const struct gfx_vertex_decl& decl)
 {
   // The padding in the structs can cause the memcmp() in the map to create duplicates.
   // Avoid this by initializing the padding to zero.
-  PortableVertexDeclaration new_decl;
-  static_assert(std::is_trivially_copyable_v<PortableVertexDeclaration>);
+  struct gfx_vertex_decl new_decl;
+  static_assert(std::is_trivially_copyable_v<struct gfx_vertex_decl>);
   std::memset(static_cast<void*>(&new_decl), 0, sizeof(new_decl));
   new_decl.stride = decl.stride;
 
-  auto MakeDummyAttribute = [](AttributeFormat& attr, ComponentFormat type, int components,
+  auto MakeDummyAttribute = [](struct gfx_attribute& attr, ComponentFormat type, int components,
                                bool integer) {
     attr.type = type;
     attr.components = components;
@@ -247,7 +246,7 @@ NativeVertexFormat* GetUberVertexFormat(const PortableVertexDeclaration& decl)
     attr.enable = true;
     attr.integer = integer;
   };
-  auto CopyAttribute = [](AttributeFormat& attr, const AttributeFormat& src) {
+  auto CopyAttribute = [](struct gfx_attribute& attr, const struct gfx_attribute& src) {
     attr.type = src.type;
     attr.components = src.components;
     attr.offset = src.offset;
@@ -487,7 +486,7 @@ int RunVertices(int vtx_attr_group, OpcodeDecoder::Primitive primitive, int coun
       auto& system = Core::System::GetInstance();
       auto& vertex_shader_manager = system.GetVertexShaderManager();
       vsm_set_vertex_format(&vertex_shader_manager, loader->m_native_components,
-                            &loader->m_native_vertex_format->GetVertexDeclaration());
+                            &loader->m_native_vertex_format->decl);
     }
 
     // CPUCull's performance increase comes from encoding fewer GPU commands, not sending less data
@@ -538,8 +537,14 @@ template int RunVertices<false>(int vtx_attr_group, OpcodeDecoder::Primitive pri
 template int RunVertices<true>(int vtx_attr_group, OpcodeDecoder::Primitive primitive, int count,
                                const u8* src);
 
-NativeVertexFormat* GetCurrentVertexFormat()
+struct gfx_vertex_format* GetCurrentVertexFormat()
 {
   return s_current_vtx_fmt;
 }
 }  // namespace VertexLoaderManager
+
+/* For C (VideoCommon/VideoC.h) */
+const struct gfx_vertex_format* vertex_loader_current_format(void)
+{
+  return VertexLoaderManager::GetCurrentVertexFormat();
+}

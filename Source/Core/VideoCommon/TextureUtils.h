@@ -9,7 +9,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/StringSet.h"
 
-class AbstractTexture;
+struct gfx_texture;
 
 namespace VideoCommon::TextureUtils
 {
@@ -22,7 +22,7 @@ public:
   TextureDumper& operator=(const TextureDumper&) = delete;
 
   // Only dumps if texture did not already exist anywhere within the dump-textures path.
-  void DumpTexture(const ::AbstractTexture& texture, std::string basename, u32 level,
+  void DumpTexture(const struct gfx_texture& texture, std::string basename, u32 level,
                    bool is_arbitrary);
 
 private:
@@ -30,7 +30,7 @@ private:
   string_set_t m_dumped_textures;
 };
 
-void DumpTexture(const ::AbstractTexture& texture, std::string basename, u32 level,
+void DumpTexture(const struct gfx_texture& texture, std::string basename, u32 level,
                  bool is_arbitrary);
 
 }  // namespace VideoCommon::TextureUtils

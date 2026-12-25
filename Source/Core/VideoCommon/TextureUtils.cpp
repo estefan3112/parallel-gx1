@@ -15,7 +15,7 @@
 
 #include "Core/ConfigManager.h"
 
-#include "VideoCommon/AbstractTexture.h"
+#include "VideoCommon/Gfx.h"
 
 namespace
 {
@@ -36,7 +36,7 @@ std::string BuildDumpTextureFilename(std::string basename, u32 level, bool is_ar
 }  // namespace
 namespace VideoCommon::TextureUtils
 {
-void DumpTexture(const ::AbstractTexture& texture, std::string basename, u32 level,
+void DumpTexture(const struct gfx_texture& texture, std::string basename, u32 level,
                  bool is_arbitrary)
 {
   char game_id[CORE_GAME_ID_SIZE];
@@ -52,10 +52,10 @@ void DumpTexture(const ::AbstractTexture& texture, std::string basename, u32 lev
   if (common_file_exists(filename.c_str()))
     return;
 
-  texture.Save(filename, level);
+  gfx_texture_save(&texture, filename.c_str(), level);
 }
 
-void TextureDumper::DumpTexture(const ::AbstractTexture& texture, std::string basename, u32 level,
+void TextureDumper::DumpTexture(const struct gfx_texture& texture, std::string basename, u32 level,
                                 bool is_arbitrary)
 {
   char game_id[CORE_GAME_ID_SIZE];
@@ -89,6 +89,6 @@ void TextureDumper::DumpTexture(const ::AbstractTexture& texture, std::string ba
   if (!string_set_add(&m_dumped_textures, name.c_str(), name.size()))
     return;
 
-  texture.Save(dump_dir + "/" + name + ".png", level);
+  gfx_texture_save(&texture, (dump_dir + "/" + name + ".png").c_str(), level);
 }
 }  // namespace VideoCommon::TextureUtils

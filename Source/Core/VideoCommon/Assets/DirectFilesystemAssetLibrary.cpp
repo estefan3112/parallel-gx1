@@ -73,8 +73,7 @@ CustomAssetLibrary::LoadInfo DirectFilesystemAssetLibrary::LoadTexture(const Ass
     return {};
   }
 
-  if (!LoadTextureDataFromFile(asset_id, texture_path->second, AbstractTextureType::Texture_2D,
-                               data))
+  if (!LoadTextureDataFromFile(asset_id, texture_path->second, GFX_TEXTYPE_2D, data))
   {
     return {};
   }

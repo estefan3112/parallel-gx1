@@ -20,7 +20,7 @@ void CustomResourceManager::Initialize()
   m_asset_cache.Initialize();
 
   event_hook_register(
-      &m_xfb_event, &GetVideoEvents().after_frame_event,
+      &m_xfb_event, &video_events_get()->after_frame_event,
       [](void* user, void*) { static_cast<CustomResourceManager*>(user)->XFBTriggered(); }, this);
 }
 

@@ -8,11 +8,8 @@
 #include <retro_atomic.h>
 #include <rthreads/retro_eventcount.h>
 
-#include "VideoCommon/AbstractGfx.h"
-#include "VideoCommon/AbstractStagingTexture.h"
-#include "VideoCommon/AbstractTexture.h"
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/PostProcessing.h"
-#include "VideoCommon/TextureConfig.h"
 
 enum
 {
@@ -57,8 +54,8 @@ struct GBAScreen
 /* The GPU thread's side of a screen. */
 struct GBAScreenView
 {
-  AbstractTexture* texture;
-  AbstractStagingTexture* staging[SCREEN_BUFFERS];
+  struct gfx_texture* texture;
+  struct gfx_staging_texture* staging[SCREEN_BUFFERS];
   /* without upload memory that stays mapped: the three buffers */
   u32* memory;
   /* the buffer the texture was last filled from, given back to the GBA
@@ -214,10 +211,10 @@ static void ViewFree(GBAScreenView* view)
 
   for (i = 0; i < SCREEN_BUFFERS; i++)
   {
-    AbstractStagingTextureDelete(view->staging[i]);
+    gfx_staging_delete(view->staging[i]);
     view->staging[i] = nullptr;
   }
-  AbstractTextureDelete(view->texture);
+  gfx_texture_delete(view->texture);
   view->texture = nullptr;
   std::free(view->memory);
   view->memory = nullptr;
@@ -231,13 +228,14 @@ static bool ScreenLend(unsigned gba)
 {
   GBAScreen* const screen = &s_screens[gba];
   GBAScreenView* const view = &s_views[gba];
-  const TextureConfig config(GBA_SCREEN_MAX_WIDTH, GBA_SCREEN_MAX_HEIGHT, 1, 1, 1,
-                             AbstractTextureFormat::RGBA8, 0, AbstractTextureType::Texture_2DArray);
+  const struct gfx_texture_config config =
+      gfx_texture_config_make(GBA_SCREEN_MAX_WIDTH, GBA_SCREEN_MAX_HEIGHT, 1, 1, 1,
+                              GFX_TEXFMT_RGBA8, 0, GFX_TEXTYPE_2D_ARRAY);
   int i;
 
   if (view->lend_failed)
     return false;
-  view->texture = g_gfx->CreateTexture(config, "GBA screen");
+  view->texture = gfx_create_texture(&config, "GBA screen");
   if (!view->texture)
   {
     view->lend_failed = true;
@@ -246,9 +244,9 @@ static bool ScreenLend(unsigned gba)
 
   for (i = 0; i < SCREEN_BUFFERS; i++)
   {
-    view->staging[i] = g_gfx->CreateStagingTexture(StagingTextureType::Upload, config);
-    if (!view->staging[i] || !view->staging[i]->m_persistent_map || !view->staging[i]->Map() ||
-        (view->staging[i]->GetMappedStride() & 3) != 0)
+    view->staging[i] = gfx_create_staging_texture(GFX_STAGING_UPLOAD, &config);
+    if (!view->staging[i] || !view->staging[i]->persistent_map ||
+        !gfx_staging_map(view->staging[i]) || (view->staging[i]->map_stride & 3) != 0)
     {
       break;
     }
@@ -256,8 +254,8 @@ static bool ScreenLend(unsigned gba)
   if (i == SCREEN_BUFFERS)
   {
     for (i = 0; i < SCREEN_BUFFERS; i++)
-      screen->buffers[i] = reinterpret_cast<u32*>(view->staging[i]->GetMappedPointer());
-    screen->stride = view->staging[0]->GetMappedStride() / sizeof(u32);
+      screen->buffers[i] = reinterpret_cast<u32*>(view->staging[i]->map_pointer);
+    screen->stride = view->staging[0]->map_stride / sizeof(u32);
   }
   else
   {
@@ -265,7 +263,7 @@ static bool ScreenLend(unsigned gba)
 
     for (i = 0; i < SCREEN_BUFFERS; i++)
     {
-      AbstractStagingTextureDelete(view->staging[i]);
+      gfx_staging_delete(view->staging[i]);
       view->staging[i] = nullptr;
     }
     view->memory = static_cast<u32*>(std::calloc(plane * SCREEN_BUFFERS, sizeof(u32)));
@@ -292,7 +290,7 @@ static bool ScreenLend(unsigned gba)
 /* Whether the GPU is done with the buffer the texture was filled from. */
 static bool ViewCopyDone(GBAScreenView* view)
 {
-  return !view->staging[view->copying] || StagingTransferDone(view->staging[view->copying]);
+  return !view->staging[view->copying] || gfx_staging_transfer_done(view->staging[view->copying]);
 }
 
 static void ViewUpload(GBAScreenView* view, int index, u32 width, u32 height)
@@ -300,14 +298,14 @@ static void ViewUpload(GBAScreenView* view, int index, u32 width, u32 height)
   if (view->staging[index])
   {
     const struct gfx_rect rect = gfx_rect_make(0, 0, (int)width, (int)height);
-    view->staging[index]->CopyToTexture(rect, view->texture, rect, 0, 0);
+    gfx_staging_copy_to_texture(view->staging[index], &rect, view->texture, &rect, 0, 0);
   }
   else
   {
     const size_t plane = (size_t)GBA_SCREEN_MAX_WIDTH * GBA_SCREEN_MAX_HEIGHT;
-    view->texture->Load(0, GBA_SCREEN_MAX_WIDTH, GBA_SCREEN_MAX_HEIGHT, GBA_SCREEN_MAX_WIDTH,
-                        reinterpret_cast<const u8*>(view->memory + plane * index),
-                        plane * sizeof(u32));
+    gfx_texture_load(
+        view->texture, 0, GBA_SCREEN_MAX_WIDTH, GBA_SCREEN_MAX_HEIGHT, GBA_SCREEN_MAX_WIDTH,
+        reinterpret_cast<const u8*>(view->memory + plane * index), plane * sizeof(u32), 0);
   }
 }
 
@@ -358,7 +356,7 @@ bool GBAScreensUpdate()
 void GBAScreensDraw(VideoCommon::PostProcessing* post_processor, int width, int height)
 {
   u32 sizes[GBA_SCREENS];
-  const AbstractTexture* textures[GBA_SCREENS];
+  const struct gfx_texture* textures[GBA_SCREENS];
   u32 total_width = 0;
   u32 count = 0;
   u32 scale;

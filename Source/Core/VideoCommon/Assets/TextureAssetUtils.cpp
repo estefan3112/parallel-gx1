@@ -80,8 +80,7 @@ bool LoadMips(const std::string& asset_path, CustomTextureData::ArraySlice* data
 }
 }  // namespace
 bool LoadTextureDataFromFile(const CustomAssetLibrary::AssetID& asset_id,
-                             const std::string& asset_path, AbstractTextureType type,
-                             CustomTextureData* data)
+                             const std::string& asset_path, u32 type, CustomTextureData* data)
 {
   size_t name_end = asset_path.size();
   common_path_split(asset_path.c_str(), asset_path.size(), nullptr, &name_end);
@@ -108,7 +107,7 @@ bool LoadTextureDataFromFile(const CustomAssetLibrary::AssetID& asset_id,
   {
     // PNG could support more complicated texture types in the future
     // but for now just error
-    if (type != AbstractTextureType::Texture_2D)
+    if (type != GFX_TEXTYPE_2D)
     {
       ERROR_LOG(VIDEO, "Asset '%s' error - PNG is not supported for texture type '%u'!",
                 asset_id.c_str(), static_cast<unsigned>(type));

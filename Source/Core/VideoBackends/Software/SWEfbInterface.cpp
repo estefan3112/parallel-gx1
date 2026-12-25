@@ -13,15 +13,15 @@
 
 #include "VideoBackends/Software/CopyRegion.h"
 #include "VideoCommon/BPMemory.h"
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/LookUpTables.h"
-#include "VideoCommon/PerfQueryBase.h"
 #include "VideoCommon/VideoCommon.h"
 
 namespace EfbInterface
 {
 static u8 efb[EFB_WIDTH * EFB_HEIGHT * 6];
 
-static u32 perf_values[PQ_NUM_MEMBERS];
+static u32 perf_values[GFX_QUERY_TYPES];
 
 static inline u32 GetColorOffset(u16 x, u16 y)
 {
@@ -714,7 +714,7 @@ bool ZCompare(u16 x, u16 y, u32 z)
   return pass;
 }
 
-u32 GetPerfQueryResult(PerfQueryType type)
+u32 GetPerfQueryResult(u32 type)
 {
   return perf_values[type];
 }
@@ -724,13 +724,13 @@ void ResetPerfQuery()
   memset(perf_values, 0, sizeof(perf_values));
 }
 
-void IncPerfCounterQuadCount(PerfQueryType type)
+void IncPerfCounterQuadCount(u32 type)
 {
   // NOTE: hardware doesn't process individual pixels but quads instead.
   // Current software renderer architecture works on pixels though, so
   // we have this "quad" hack here to only increment the registers on
   // every fourth rendered pixel
-  static u32 quad[PQ_NUM_MEMBERS];
+  static u32 quad[GFX_QUERY_TYPES];
   if (++quad[type] != 3)
     return;
   quad[type] = 0;

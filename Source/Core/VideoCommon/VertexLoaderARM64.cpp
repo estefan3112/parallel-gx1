@@ -111,7 +111,7 @@ void VertexLoaderARM64::GetVertexAddr(CPArray array, VertexComponentFormat attri
 
 void VertexLoaderARM64::ReadVertex(VertexComponentFormat attribute, ComponentFormat format,
                                    int count_in, int count_out, bool dequantize,
-                                   u8 scaling_exponent, AttributeFormat* native_format,
+                                   u8 scaling_exponent, struct gfx_attribute* native_format,
                                    ARM64Reg reg, u32 offset)
 {
   ARM64Reg coords = count_in == 3 ? ARM64_REG_Q31 : ARM64_REG_D31;

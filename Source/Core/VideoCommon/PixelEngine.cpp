@@ -17,7 +17,7 @@
 
 #include "VideoCommon/BoundingBox.h"
 #include "VideoCommon/Fifo.h"
-#include "VideoCommon/PerfQueryBase.h"
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/VideoBackendBase.h"
 
 #define PE_PENDING_TOKEN_INT (1 << 16)
@@ -110,12 +110,12 @@ static void pe_update_interrupts(pixel_engine_t* pe)
 /* The performance counters, read only, from the video backend: ctx the counter */
 static u16 pe_perf_lo_read(Core::System* system, uintptr_t ctx, u32 addr)
 {
-  return g_video_backend->Video_GetQueryResult((PerfQueryType)ctx) & 0xFFFF;
+  return g_video_backend->Video_GetQueryResult((u32)ctx) & 0xFFFF;
 }
 
 static u16 pe_perf_hi_read(Core::System* system, uintptr_t ctx, u32 addr)
 {
-  return g_video_backend->Video_GetQueryResult((PerfQueryType)ctx) >> 16;
+  return g_video_backend->Video_GetQueryResult((u32)ctx) >> 16;
 }
 
 static void pe_ctrl_write(Core::System* system, uintptr_t ctx, u32 addr, u16 val)
@@ -139,7 +139,7 @@ static void pe_ctrl_write(Core::System* system, uintptr_t ctx, u32 addr, u16 val
 /* The bounding box, read only: reading it turns it off. ctx is which side. */
 static u16 pe_bbox_read(Core::System* system, uintptr_t ctx, u32 addr)
 {
-  g_bounding_box->Disable(system->GetPixelShaderManager());
+  bounding_box_set_active(&(system->GetPixelShaderManager()), false);
   return g_video_backend->Video_GetBoundingBox((int)ctx);
 }
 
@@ -148,14 +148,14 @@ void pe_register_mmio(pixel_engine_t* pe, mmio_mapping_t* mmio, u32 base)
   static const struct
   {
     u32 addr;
-    PerfQueryType pqtype;
+    u32 pqtype;
   } pq_regs[] = {
-      {PE_PERF_ZCOMP_INPUT_ZCOMPLOC_L, PQ_ZCOMP_INPUT_ZCOMPLOC},
-      {PE_PERF_ZCOMP_OUTPUT_ZCOMPLOC_L, PQ_ZCOMP_OUTPUT_ZCOMPLOC},
-      {PE_PERF_ZCOMP_INPUT_L, PQ_ZCOMP_INPUT},
-      {PE_PERF_ZCOMP_OUTPUT_L, PQ_ZCOMP_OUTPUT},
-      {PE_PERF_BLEND_INPUT_L, PQ_BLEND_INPUT},
-      {PE_PERF_EFB_COPY_CLOCKS_L, PQ_EFB_COPY_CLOCKS},
+      {PE_PERF_ZCOMP_INPUT_ZCOMPLOC_L, GFX_QUERY_ZCOMP_INPUT_ZCOMPLOC},
+      {PE_PERF_ZCOMP_OUTPUT_ZCOMPLOC_L, GFX_QUERY_ZCOMP_OUTPUT_ZCOMPLOC},
+      {PE_PERF_ZCOMP_INPUT_L, GFX_QUERY_ZCOMP_INPUT},
+      {PE_PERF_ZCOMP_OUTPUT_L, GFX_QUERY_ZCOMP_OUTPUT},
+      {PE_PERF_BLEND_INPUT_L, GFX_QUERY_BLEND_INPUT},
+      {PE_PERF_EFB_COPY_CLOCKS_L, GFX_QUERY_EFB_COPY_CLOCKS},
   };
   struct
   {

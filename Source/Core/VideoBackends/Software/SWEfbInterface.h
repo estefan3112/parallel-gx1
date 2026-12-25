@@ -4,8 +4,8 @@
 #pragma once
 
 #include "Common/CommonTypes.h"
+#include "VideoCommon/GfxQuery.h"
 #include "VideoCommon/GfxRect.h"
-#include "VideoCommon/PerfQueryBase.h"
 
 namespace EfbInterface
 {
@@ -57,8 +57,8 @@ void EncodeXFB(u8* xfb_in_ram, u32 memory_stride, const struct gfx_rect& source_
 u32 PeekColor(u16 x, u16 y);
 u32 PeekDepth(u16 x, u16 y);
 
-u32 GetPerfQueryResult(PerfQueryType type);
+u32 GetPerfQueryResult(u32 type);
 void ResetPerfQuery();
-void IncPerfCounterQuadCount(PerfQueryType type);
+void IncPerfCounterQuadCount(u32 type);
 }  // namespace EfbInterface
 

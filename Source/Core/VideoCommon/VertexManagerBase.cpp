@@ -17,18 +17,17 @@
 #include "Core/HW/SystemTimers.h"
 #include "Core/System.h"
 
-#include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/BPMemory.h"
 #include "VideoCommon/BoundingBox.h"
 #include "VideoCommon/DataReader.h"
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/GeometryShaderManager.h"
+#include "VideoCommon/Gfx.h"
+#include "VideoCommon/GfxState.h"
 #include "VideoCommon/GraphicsModSystem/Runtime/GraphicsModActionData.h"
 #include "VideoCommon/GraphicsModSystem/Runtime/GraphicsModManager.h"
 #include "VideoCommon/IndexGenerator.h"
-#include "VideoCommon/NativeVertexFormat.h"
 #include "VideoCommon/OpcodeDecoding.h"
-#include "VideoCommon/PerfQueryBase.h"
 #include "VideoCommon/PixelShaderGen.h"
 #include "VideoCommon/PixelShaderManager.h"
 #include "VideoCommon/ShaderGenCommon.h"
@@ -37,6 +36,7 @@
 #include "VideoCommon/VertexLoaderManager.h"
 #include "VideoCommon/VertexShaderManager.h"
 #include "VideoCommon/VideoBackendBase.h"
+#include "VideoCommon/VideoC.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
 #include "VideoCommon/XFMemory.h"
@@ -89,6 +89,9 @@ VertexManagerBase::VertexManagerBase()
       m_cpu_index_buffer(
           static_cast<u16*>(common_allocate_memory_pages(MAXIBUFFERSIZE * sizeof(u16))))
 {
+  // keys, compared by their bytes: padding and all
+  memset(&m_current_pipeline_config, 0, sizeof(m_current_pipeline_config));
+  memset(&m_current_uber_pipeline_config, 0, sizeof(m_current_uber_pipeline_config));
 }
 
 VertexManagerBase::~VertexManagerBase()
@@ -103,7 +106,7 @@ VertexManagerBase::~VertexManagerBase()
 
 bool VertexManagerBase::BaseInitialize()
 {
-  auto& video_events = GetVideoEvents();
+  video_events_t& video_events = *video_events_get();
 
   event_hook_register(
       &m_frame_end_event, &video_events.after_frame_event,
@@ -112,7 +115,7 @@ bool VertexManagerBase::BaseInitialize()
       &m_after_present_event, &video_events.after_present_event,
       [](void* user, void* info) {
         static_cast<VertexManagerBase*>(user)->m_ticks_elapsed =
-            static_cast<const PresentInfo*>(info)->emulated_timestamp;
+            static_cast<const struct present_info*>(info)->emulated_timestamp;
       },
       this);
   index_generator_init(&m_index_generator, g_backend_info.bSupportsPrimitiveRestart,
@@ -333,12 +336,12 @@ void VertexManagerBase::BaseResetBuffer(u32 vertex_stride)
 void VertexManagerBase::BaseDrawCurrentBatch(u32 base_index, u32 num_indices, u32 base_vertex)
 {
   // If bounding box is enabled, we need to flush any changes first, then invalidate what we have.
-  if (g_bounding_box->IsEnabled() && g_ActiveConfig.bBBoxEnable && g_backend_info.bSupportsBBox)
+  if (g_bounding_box->active && g_ActiveConfig.bBBoxEnable && g_backend_info.bSupportsBBox)
   {
-    g_bounding_box->Flush();
+    bounding_box_flush();
   }
 
-  g_gfx->DrawIndexed(base_index, num_indices, base_vertex);
+  gfx_draw_indexed(base_index, num_indices, base_vertex);
 }
 
 void VertexManagerBase::InvalidateConstants()
@@ -507,7 +510,7 @@ void VertexManagerBase::Flush()
   // the names the bound cache entries hold, lent: they stay bound until BindTextures
   const char* texture_names[8];
   u32 num_texture_names = 0;
-  SamplerState samplers[8];
+  SamplerState samplers[8] = {};
   if (!m_cull_all)
   {
     if (!g_ActiveConfig.bGraphicMods)
@@ -627,7 +630,7 @@ void VertexManagerBase::DoState(pointer_wrap_t* p)
                   sizeof(VertexLoaderManager::binormal_cache));
 }
 
-void VertexManagerBase::CalculateZSlope(NativeVertexFormat* format)
+void VertexManagerBase::CalculateZSlope(struct gfx_vertex_format* format)
 {
   float out[12];
   float viewOffset[2] = {xfmem.viewport.xOrig - bpmem.scissorOffset.x * 2,
@@ -641,7 +644,7 @@ void VertexManagerBase::CalculateZSlope(NativeVertexFormat* format)
 
   // Global matrix ID.
   u32 mtxIdx = g_main_cp_state.matrix_index_a.PosNormalMtxIdx;
-  const PortableVertexDeclaration vert_decl = format->GetVertexDeclaration();
+  const struct gfx_vertex_decl vert_decl = format->decl;
 
   // Make sure the buffer contains at least 3 vertices.
   if ((m_cur_buffer_pointer - m_base_buffer_pointer) < (vert_decl.stride * 3))
@@ -694,9 +697,9 @@ void VertexManagerBase::CalculateZSlope(NativeVertexFormat* format)
   m_zslope.dirty = true;
 }
 
-void VertexManagerBase::CalculateNormals(NativeVertexFormat* format)
+void VertexManagerBase::CalculateNormals(struct gfx_vertex_format* format)
 {
-  const PortableVertexDeclaration vert_decl = format->GetVertexDeclaration();
+  const struct gfx_vertex_decl vert_decl = format->decl;
 
   // Only update the binormal/tangent vertex shader constants if the vertex format lacks binormals
   // (VertexLoaderManager::binormal_cache gets updated by the vertex loader when binormals are
@@ -739,36 +742,39 @@ void VertexManagerBase::CalculateNormals(NativeVertexFormat* format)
 
 void VertexManagerBase::UpdatePipelineConfig()
 {
-  NativeVertexFormat* vertex_format = VertexLoaderManager::GetCurrentVertexFormat();
+  struct gfx_vertex_format* vertex_format = VertexLoaderManager::GetCurrentVertexFormat();
   if (vertex_format != m_current_pipeline_config.vertex_format)
   {
     m_current_pipeline_config.vertex_format = vertex_format;
     m_current_uber_pipeline_config.vertex_format =
-        VertexLoaderManager::GetUberVertexFormat(vertex_format->GetVertexDeclaration());
+        VertexLoaderManager::GetUberVertexFormat(vertex_format->decl);
     m_pipeline_config_changed = true;
   }
 
-  VertexShaderUid vs_uid;
-  vertex_shader_uid_get(vs_uid.GetUidData(), VertexLoaderManager::g_current_components);
-  if (vs_uid != m_current_pipeline_config.vs_uid)
+  struct vertex_shader_uid_data vs_uid;
+  memset(&vs_uid, 0, sizeof(vs_uid));
+  vertex_shader_uid_get(&vs_uid, VertexLoaderManager::g_current_components);
+  if (memcmp(&vs_uid, &m_current_pipeline_config.vs_uid, sizeof(vs_uid)))
   {
     m_current_pipeline_config.vs_uid = vs_uid;
-    uber_vertex_shader_uid_get(m_current_uber_pipeline_config.vs_uid.GetUidData());
+    uber_vertex_shader_uid_get(&m_current_uber_pipeline_config.vs_uid);
     m_pipeline_config_changed = true;
   }
 
-  PixelShaderUid ps_uid;
-  pixel_shader_uid_get(ps_uid.GetUidData(), g_bounding_box->IsEnabled());
-  if (ps_uid != m_current_pipeline_config.ps_uid)
+  struct pixel_shader_uid_data ps_uid;
+  memset(&ps_uid, 0, sizeof(ps_uid));
+  pixel_shader_uid_get(&ps_uid, g_bounding_box->active);
+  if (memcmp(&ps_uid, &m_current_pipeline_config.ps_uid, sizeof(ps_uid)))
   {
     m_current_pipeline_config.ps_uid = ps_uid;
-    uber_pixel_shader_uid_get(m_current_uber_pipeline_config.ps_uid.GetUidData());
+    uber_pixel_shader_uid_get(&m_current_uber_pipeline_config.ps_uid);
     m_pipeline_config_changed = true;
   }
 
-  GeometryShaderUid gs_uid;
-  geometry_shader_uid_get(gs_uid.GetUidData(), GetCurrentPrimitiveType());
-  if (gs_uid != m_current_pipeline_config.gs_uid)
+  struct geometry_shader_uid_data gs_uid;
+  memset(&gs_uid, 0, sizeof(gs_uid));
+  geometry_shader_uid_get(&gs_uid, GetCurrentPrimitiveType());
+  if (memcmp(&gs_uid, &m_current_pipeline_config.gs_uid, sizeof(gs_uid)))
   {
     m_current_pipeline_config.gs_uid = gs_uid;
     m_current_uber_pipeline_config.gs_uid = gs_uid;
@@ -779,9 +785,8 @@ void VertexManagerBase::UpdatePipelineConfig()
   {
     m_rasterization_state_changed = false;
 
-    RasterizationState new_rs = {};
-    new_rs.Generate(bpmem, m_current_primitive_type);
-    if (new_rs != m_current_pipeline_config.rasterization_state)
+    const RasterizationState new_rs = rasterization_state_from_bp(&bpmem, m_current_primitive_type);
+    if (new_rs.hex != m_current_pipeline_config.rasterization_state.hex)
     {
       m_current_pipeline_config.rasterization_state = new_rs;
       m_current_uber_pipeline_config.rasterization_state = new_rs;
@@ -793,9 +798,8 @@ void VertexManagerBase::UpdatePipelineConfig()
   {
     m_depth_state_changed = false;
 
-    DepthState new_ds = {};
-    new_ds.Generate(bpmem);
-    if (new_ds != m_current_pipeline_config.depth_state)
+    const DepthState new_ds = depth_state_from_bp(&bpmem);
+    if (new_ds.hex != m_current_pipeline_config.depth_state.hex)
     {
       m_current_pipeline_config.depth_state = new_ds;
       m_current_uber_pipeline_config.depth_state = new_ds;
@@ -807,9 +811,8 @@ void VertexManagerBase::UpdatePipelineConfig()
   {
     m_blending_state_changed = false;
 
-    BlendingState new_bs = {};
-    new_bs.Generate(bpmem);
-    if (new_bs != m_current_pipeline_config.blending_state)
+    const BlendingState new_bs = blending_state_from_bp(&bpmem);
+    if (new_bs.hex != m_current_pipeline_config.blending_state.hex)
     {
       m_current_pipeline_config.blending_state = new_bs;
       m_current_uber_pipeline_config.blending_state = new_bs;
@@ -860,10 +863,10 @@ void VertexManagerBase::UpdatePipelineObject()
       return;
     }
     // Can we background compile shaders? If so, get the pipeline asynchronously.
-    const AbstractPipeline* pipeline = nullptr;
+    const struct gfx_pipeline* pipeline = nullptr;
     const bool built = g_shader_cache->GetPipelineForUidAsync(m_current_pipeline_config,
                                                               &m_current_draw_state, &pipeline);
-    if (built && (!pipeline || pipeline->IsReady()))
+    if (built && (!pipeline || gfx_pipeline_is_ready(pipeline)))
     {
       // Specialized shaders are ready, prefer these.
       m_current_pipeline_object = pipeline;
@@ -909,7 +912,7 @@ void VertexManagerBase::OnDraw()
   u32 diff = m_draw_counter - m_last_efb_copy_draw_counter;
   if (m_unflushed_efb_copy && diff > MINIMUM_DRAW_CALLS_PER_COMMAND_BUFFER_FOR_READBACK)
   {
-    g_gfx->Flush();
+    gfx_flush();
     m_unflushed_efb_copy = false;
     m_last_efb_copy_draw_counter = m_draw_counter;
   }
@@ -930,7 +933,7 @@ void VertexManagerBase::OnDraw()
   {
     m_next_command_buffer_kick++;
     // Kick a command buffer on the background thread.
-    g_gfx->Flush();
+    gfx_flush();
     m_unflushed_efb_copy = false;
     m_last_efb_copy_draw_counter = m_draw_counter;
   }
@@ -967,7 +970,7 @@ void VertexManagerBase::OnEFBCopyToRAM()
   }
 
   m_unflushed_efb_copy = false;
-  g_gfx->Flush();
+  gfx_flush();
 }
 
 void VertexManagerBase::OnEndFrame()
@@ -1075,32 +1078,31 @@ void VertexManagerBase::UploadMotionVectors(PrimitiveType primitive_type, bool g
 void VertexManagerBase::RenderDrawCall(pixel_shader_manager_t& pixel_shader_manager,
                                        geometry_shader_manager_t& geometry_shader_manager,
                                        PrimitiveType primitive_type,
-                                       const AbstractPipeline* current_pipeline)
+                                       const struct gfx_pipeline* current_pipeline)
 {
   // Now we can upload uniforms, as nothing else will override them.
   gsm_set_constants(&geometry_shader_manager, primitive_type);
   psm_set_constants(&pixel_shader_manager);
   UploadUniforms();
   // the draw's motion vectors (a GX pipeline's specialized shaders) and jitter (the ubershaders')
-  if (current_pipeline->m_config.framebuffer_state.motion_vectors &&
-      current_pipeline->m_config.usage != AbstractPipelineUsage::Utility)
+  if (FB_MOTION(current_pipeline->config.framebuffer) &&
+      current_pipeline->config.usage != GFX_PIPELINE_UTILITY)
   {
-    UploadMotionVectors(primitive_type,
-                        current_pipeline->m_config.usage == AbstractPipelineUsage::GX);
+    UploadMotionVectors(primitive_type, current_pipeline->config.usage == GFX_PIPELINE_GX);
   }
 
-  g_gfx->SetPipeline(current_pipeline);
+  gfx_set_pipeline(current_pipeline);
   if (m_current_draw_state_set &&
       (g_backend_info.uDrawStateRasterizationBits | g_backend_info.uDrawStateDepthBits |
        g_backend_info.uDrawStateBlendingBits))
   {
-    g_gfx->SetDrawState(m_current_draw_state.rasterization, m_current_draw_state.depth,
-                        m_current_draw_state.blending);
+    gfx_set_draw_state(m_current_draw_state.rasterization, m_current_draw_state.depth,
+                       m_current_draw_state.blending);
   }
 
   u32 base_vertex, base_index;
   CommitBuffer(index_generator_num_verts(&m_index_generator),
-               VertexLoaderManager::GetCurrentVertexFormat()->GetVertexStride(),
+               VertexLoaderManager::GetCurrentVertexFormat()->decl.stride,
                index_generator_index_len(&m_index_generator), &base_vertex, &base_index);
 
   if (g_backend_info.api_type != API_TYPE_D3D &&
@@ -1113,15 +1115,17 @@ void VertexManagerBase::RenderDrawCall(pixel_shader_manager_t& pixel_shader_mana
     base_vertex <<= 2;
   }
 
-  if (PerfQueryBase::ShouldEmulate())
-    g_perf_query->EnableQuery(bpmem.zcontrol.early_ztest ? PQG_ZCOMP_ZCOMPLOC : PQG_ZCOMP);
+  if (g_ActiveConfig.bPerfQueriesEnable)
+    gfx_enable_query(bpmem.zcontrol.early_ztest ? GFX_QUERY_GROUP_ZCOMP_ZCOMPLOC :
+                                                  GFX_QUERY_GROUP_ZCOMP);
 
   DrawCurrentBatch(base_index, index_generator_index_len(&m_index_generator), base_vertex);
 
   // Track the total emulated state draws
 
-  if (PerfQueryBase::ShouldEmulate())
-    g_perf_query->DisableQuery(bpmem.zcontrol.early_ztest ? PQG_ZCOMP_ZCOMPLOC : PQG_ZCOMP);
+  if (g_ActiveConfig.bPerfQueriesEnable)
+    gfx_disable_query(bpmem.zcontrol.early_ztest ? GFX_QUERY_GROUP_ZCOMP_ZCOMPLOC :
+                                                   GFX_QUERY_GROUP_ZCOMP);
 }
 
 /* The backend interface's view of the vertex manager (VideoCommon/GfxBackend.h) */
@@ -1143,4 +1147,62 @@ extern "C" bool gfx_vertex_manager_waits(const struct gfx_vertex_manager* self)
 extern "C" void gfx_vertex_manager_invalidate_constants(void)
 {
   VertexManagerBase::InvalidateConstants();
+}
+
+/* For C (VideoCommon/VideoC.h) */
+void vertex_manager_flush(void)
+{
+  g_vertex_manager->Flush();
+}
+
+void vertex_manager_on_cpu_efb_access(void)
+{
+  g_vertex_manager->OnCPUEFBAccess();
+}
+
+void vertex_manager_upload_utility_uniforms(const void* uniforms, u32 size)
+{
+  g_vertex_manager->UploadUtilityUniforms(uniforms, size);
+}
+
+void vertex_manager_upload_utility_vertices(const void* vertices, u32 stride, u32 num_vertices,
+                                            const u16* indices, u32 num_indices,
+                                            u32* out_base_vertex, u32* out_base_index)
+{
+  g_vertex_manager->UploadUtilityVertices(vertices, stride, num_vertices, indices, num_indices,
+                                          out_base_vertex, out_base_index);
+}
+
+static_assert(VERTEX_MANAGER_MAX_VERTEX_BYTES == VertexManagerBase::MAXVBUFFERSIZE);
+static_assert(VERTEX_MANAGER_MAX_INDICES == VertexManagerBase::MAXIBUFFERSIZE);
+
+void vertex_manager_default_draw_current_batch(struct gfx_vertex_manager* self, uint32_t base_index,
+                                               uint32_t num_indices, uint32_t base_vertex)
+{
+  reinterpret_cast<VertexManagerBase*>(self)->BaseDrawCurrentBatch(base_index, num_indices,
+                                                                   base_vertex);
+}
+
+void vertex_manager_default_reset_buffer(struct gfx_vertex_manager* self, uint32_t vertex_stride)
+{
+  reinterpret_cast<VertexManagerBase*>(self)->BaseResetBuffer(vertex_stride);
+}
+
+struct gfx_data_reader
+vertex_manager_default_prepare_for_additional_data(struct gfx_vertex_manager* self,
+                                                   uint32_t primitive, uint32_t count,
+                                                   uint32_t stride, bool cullall)
+{
+  return GfxDataReader(reinterpret_cast<VertexManagerBase*>(self)->BasePrepareForAdditionalData(
+      static_cast<OpcodeDecoder::Primitive>(primitive), count, stride, cullall));
+}
+
+void vertex_manager_default_delete(struct gfx_vertex_manager* self)
+{
+  delete reinterpret_cast<VertexManagerBase*>(self);
+}
+
+bool vertex_manager_default_initialize(struct gfx_vertex_manager* self)
+{
+  return reinterpret_cast<VertexManagerBase*>(self)->BaseInitialize();
 }

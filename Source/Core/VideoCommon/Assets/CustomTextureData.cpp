@@ -157,7 +157,7 @@ struct DDSLoadInfo
   u32 height = 0;
   u32 mip_count = 0;
   u32 array_size = 0;
-  AbstractTextureFormat format = AbstractTextureFormat::RGBA8;
+  u32 format = GFX_TEXFMT_RGBA8;
   size_t first_mip_offset = 0;
   size_t first_mip_size = 0;
   u32 first_mip_row_length = 0;
@@ -336,28 +336,28 @@ static bool ParseDDSHeader(RFILE* file, DDSLoadInfo* info)
     // In the future, this could be extended, but these isn't much benefit in doing so currently.
     if (header.ddspf.dwFourCC == MAKEFOURCC('D', 'X', 'T', '1') || dxt10_format == 71)
     {
-      info->format = AbstractTextureFormat::DXT1;
+      info->format = GFX_TEXFMT_DXT1;
       info->block_size = 4;
       info->bytes_per_block = 8;
       needs_s3tc = true;
     }
     else if (header.ddspf.dwFourCC == MAKEFOURCC('D', 'X', 'T', '3') || dxt10_format == 74)
     {
-      info->format = AbstractTextureFormat::DXT3;
+      info->format = GFX_TEXFMT_DXT3;
       info->block_size = 4;
       info->bytes_per_block = 16;
       needs_s3tc = true;
     }
     else if (header.ddspf.dwFourCC == MAKEFOURCC('D', 'X', 'T', '5') || dxt10_format == 77)
     {
-      info->format = AbstractTextureFormat::DXT5;
+      info->format = GFX_TEXFMT_DXT5;
       info->block_size = 4;
       info->bytes_per_block = 16;
       needs_s3tc = true;
     }
     else if (dxt10_format == 98)
     {
-      info->format = AbstractTextureFormat::BPTC;
+      info->format = GFX_TEXFMT_BPTC;
       info->block_size = 4;
       info->bytes_per_block = 16;
       if (!g_backend_info.bSupportsBPTCTextures)
@@ -411,7 +411,7 @@ static bool ParseDDSHeader(RFILE* file, DDSLoadInfo* info)
     }
 
     // All these formats are RGBA, just with byte swapping.
-    info->format = AbstractTextureFormat::RGBA8;
+    info->format = GFX_TEXFMT_RGBA8;
     info->block_size = 1;
     info->bytes_per_block = header.ddspf.dwRGBBitCount / 8;
   }
@@ -635,7 +635,7 @@ bool LoadPNGTexture(CustomTextureData::ArraySlice::Level* level, const u8* buffe
     return false;
 
   // Loaded PNG images are converted to RGBA.
-  level->format = AbstractTextureFormat::RGBA8;
+  level->format = GFX_TEXFMT_RGBA8;
   level->row_length = level->width;
   return true;
 }

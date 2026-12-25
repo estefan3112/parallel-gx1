@@ -1,44 +1,25 @@
-// Copyright 2021 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2009 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+/* The bounding box, which the TEV grows by each pixel it draws */
+#ifndef VIDEOBACKENDS_SOFTWARE_SWBOUNDINGBOX_H
+#define VIDEOBACKENDS_SOFTWARE_SWBOUNDINGBOX_H
 
-#pragma once
+#include <stdint.h>
 
-#include "Common/CommonTypes.h"
+#include <retro_common_api.h>
 
-#include "VideoCommon/BoundingBox.h"
+RETRO_BEGIN_DECLS
 
-namespace BBoxManager
-{
-// Indicates a coordinate of the bounding box.
-enum class Coordinate
-{
-  Left,    // The X coordinate of the left side of the bounding box.
-  Right,   // The X coordinate of the right side of the bounding box.
-  Top,     // The Y coordinate of the top of the bounding box.
-  Bottom,  // The Y coordinate of the bottom of the bounding box.
-};
+struct gfx_bounding_box;
 
-// Gets a particular coordinate for the bounding box.
-u16 GetCoordinate(Coordinate coordinate);
+void sw_bounding_box_update(uint16_t left, uint16_t right, uint16_t top, uint16_t bottom);
 
-// Sets a particular coordinate for the bounding box.
-void SetCoordinate(Coordinate coordinate, u16 value);
+/* What the backend interface calls */
+void sw_bounding_box_read(
+      struct gfx_bounding_box *self, uint32_t index, uint32_t length, int32_t *values);
+void sw_bounding_box_write(
+      struct gfx_bounding_box *self, uint32_t index, const int32_t *values, uint32_t length);
 
-// Updates all bounding box coordinates.
-void Update(u16 left, u16 right, u16 top, u16 bottom);
-}  // namespace BBoxManager
+RETRO_END_DECLS
 
-namespace SW
-{
-class SWBoundingBox final : public BoundingBox
-{
-public:
-  bool Initialize() { return true; }
-
-  /* what the backend interface calls (VideoCommon/GfxBackend.h) */
-public:
-  void Read(u32 index, u32 length, BBoxType* values);
-  void Write(u32 index, const BBoxType* values, u32 length);
-};
-
-}  // namespace SW
+#endif

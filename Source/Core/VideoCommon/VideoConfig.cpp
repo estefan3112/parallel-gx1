@@ -10,11 +10,11 @@
 #include "Core/Core.h"
 #include "Core/System.h"
 
-#include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/BPFunctions.h"
 #include "VideoCommon/BPMemory.h"
 #include "VideoCommon/Fifo.h"
 #include "VideoCommon/FramebufferManager.h"
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/GraphicsModSystem/Runtime/GraphicsModManager.h"
 #include "VideoCommon/PixelShaderManager.h"
 #include "VideoCommon/ShaderGenCommon.h"
@@ -36,7 +36,7 @@ static void CheckConfigAfterFrame(void*, void*)
 
 void VideoConfigInit()
 {
-  event_hook_register(&s_check_config_event, &GetVideoEvents().after_frame_event,
+  event_hook_register(&s_check_config_event, &video_events_get()->after_frame_event,
                       CheckConfigAfterFrame, nullptr);
 }
 
@@ -137,7 +137,7 @@ void CheckForConfigChanges()
   if (changed_bits & (CONFIG_CHANGE_BIT_HOST_CONFIG | CONFIG_CHANGE_BIT_MULTISAMPLES))
   {
     core_display_message("Video config changed, reloading shaders.");
-    g_gfx->WaitForGPUIdle();
+    gfx_wait_for_gpu_idle();
     g_vertex_manager->InvalidatePipelineObject();
     g_shader_cache->SetHostConfig(new_host_config);
     g_shader_cache->Reload();
@@ -152,7 +152,7 @@ void CheckForConfigChanges()
   }
 
   // Notify all listeners
-  hookable_event_trigger(&GetVideoEvents().config_changed_event, &changed_bits);
+  hookable_event_trigger(&video_events_get()->config_changed_event, &changed_bits);
 
   // TODO: Move everything else to the ConfigChanged event
 }

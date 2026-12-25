@@ -2,8 +2,7 @@
 /* The video backend interface: what VideoCommon asks of the backend in
  * use, as one table of functions the backend fills (g_gfx_ops), and the
  * objects it makes. A backend written in C makes the objects as its own
- * structs with these first; one written in C++ has its classes laid out
- * the same (VideoCommon/Abstract*.h, checked in GfxBackend.cpp).
+ * structs with these first. VideoCommon calls it through VideoCommon/Gfx.h.
  *
  * The gfx object, the vertex manager, the bounding box and the queries
  * are VideoCommon's, one of each: their calls take it as self, for a
@@ -24,7 +23,6 @@
 
 RETRO_BEGIN_DECLS
 
-/* AbstractTextureFormat */
 enum gfx_texture_format
 {
    GFX_TEXFMT_RGBA8 = 0,
@@ -45,11 +43,10 @@ enum gfx_texture_format
    GFX_TEXFMT_UNDEFINED
 };
 
-/* AbstractTextureFlag */
+/* What a texture is used as, besides being read */
 #define GFX_TEXFLAG_RENDER_TARGET (1u << 0)
 #define GFX_TEXFLAG_COMPUTE_IMAGE (1u << 1)
 
-/* AbstractTextureType */
 enum gfx_texture_type
 {
    GFX_TEXTYPE_2D_ARRAY = 0,
@@ -57,15 +54,14 @@ enum gfx_texture_type
    GFX_TEXTYPE_CUBE_MAP
 };
 
-/* StagingTextureType */
+/* What the CPU does with a staging texture */
 enum gfx_staging_type
 {
-   GFX_STAGING_READBACK = 0,
-   GFX_STAGING_UPLOAD,
-   GFX_STAGING_MUTABLE
+   GFX_STAGING_READBACK = 0, /* reads what the GPU writes */
+   GFX_STAGING_UPLOAD,       /* writes what the GPU reads */
+   GFX_STAGING_MUTABLE       /* reads and writes, slowly at times */
 };
 
-/* ShaderStage */
 enum gfx_shader_stage
 {
    GFX_STAGE_VERTEX = 0,
@@ -74,7 +70,6 @@ enum gfx_shader_stage
    GFX_STAGE_COMPUTE
 };
 
-/* AbstractPipelineUsage */
 enum gfx_pipeline_usage
 {
    GFX_PIPELINE_GX = 0,
@@ -82,7 +77,6 @@ enum gfx_pipeline_usage
    GFX_PIPELINE_UTILITY
 };
 
-/* TextureConfig */
 struct gfx_texture_config
 {
    uint32_t width;
@@ -102,7 +96,7 @@ struct gfx_sampler_state
    uint32_t tm1;
 };
 
-/* AttributeFormat: a vertex attribute */
+/* A vertex attribute */
 struct gfx_attribute
 {
    uint32_t type;    /* ComponentFormat */
@@ -112,7 +106,7 @@ struct gfx_attribute
    bool     integer;
 };
 
-/* PortableVertexDeclaration */
+/* What a vertex is laid out as; compared by its bytes, padding and all */
 struct gfx_vertex_decl
 {
    int                  stride;
@@ -130,7 +124,7 @@ struct gfx_shader;
 struct gfx_staging_texture;
 struct gfx_vertex_format;
 
-/* AbstractPipelineConfig: the render states are their words
+/* The render states are their words
  * (RenderState.h) */
 struct gfx_pipeline_config
 {
@@ -195,7 +189,7 @@ struct gfx_vertex_format
    struct gfx_vertex_decl decl;
 };
 
-/* SurfaceInfo */
+/* What pictures are drawn into */
 struct gfx_surface_info
 {
    uint32_t width;
@@ -216,8 +210,8 @@ struct gfx_device;
 struct gfx_vertex_manager;
 struct gfx_bounding_box;
 
-/* PerfQueryBase: the queries pending and each group's result
- * (PerfQueryGroup), counted on the GPU thread and read on the CPU one */
+/* The queries pending and each group's result
+ * (enum gfx_query_group), counted on the GPU thread and read on the CPU one */
 #define GFX_PERF_QUERY_GROUPS 3
 struct gfx_perf_query
 {

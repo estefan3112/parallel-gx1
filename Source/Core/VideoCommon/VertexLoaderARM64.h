@@ -33,7 +33,7 @@ private:
   void GetVertexAddr(CPArray array, VertexComponentFormat attribute, ARM64Reg* reg, u32* offset);
   void ReadVertex(VertexComponentFormat attribute, ComponentFormat format, int count_in,
                   int count_out, bool dequantize, u8 scaling_exponent,
-                  AttributeFormat* native_format, ARM64Reg reg, u32 offset);
+                  struct gfx_attribute* native_format, ARM64Reg reg, u32 offset);
   void ReadColor(VertexComponentFormat attribute, ColorFormat format, ARM64Reg reg, u32 offset);
   void GenerateVertexLoader();
 };

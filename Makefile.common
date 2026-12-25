@@ -425,7 +425,13 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/HttpRequest.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/AsyncRequests.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/DriverDetails.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/BoundingBox.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/Gfx.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/GfxBackend.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/PipelineUtils.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/RenderState.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Software/SWBoundingBox.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Software/SWGfx.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullGfx.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/GpuLoop.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPMemory.c \
@@ -702,10 +708,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/DiscIO/WbfsBlob.cpp \
 	$(CORE_DIR)/Source/Core/DiscIO/WIABlob.cpp \
 	$(CORE_DIR)/Source/Core/DiscIO/WiiEncryptionCache.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/AbstractFramebuffer.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/AbstractGfx.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/AbstractStagingTexture.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/AbstractTexture.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/Assets/CustomAssetCache.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/Assets/CustomAssetLoader.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/Assets/CustomTextureData.cpp \
@@ -713,7 +715,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoCommon/Assets/TextureAsset.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/Assets/TextureAssetUtils.cpp \
 		$(CORE_DIR)/Source/Core/VideoCommon/AsyncShaderCompiler.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/BoundingBox.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPFunctions.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPStructs.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/CPUCull.cpp \
@@ -731,19 +732,15 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Runtime/GraphicsModManager.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/HiresTextures.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/OpcodeDecoding.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/PerfQueryBase.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/PipelineUtils.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/PixelEngine.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/PixelShaderManager.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GBAScreens.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/PostProcessing.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/Present.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/RenderState.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/Resources/CustomResourceManager.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/Resources/TextureDataResource.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/ShaderCache.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/TextureCacheBase.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/TextureConfig.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/TextureInfo.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/TextureUtils.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/TMEM.cpp \
@@ -769,10 +766,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/Rasterizer.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/SetupUnit.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/SWmain.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Software/SWBoundingBox.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/SWEfbInterface.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Software/SWGfx.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Software/SWTexture.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/SWVertexLoader.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/Tev.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/TextureEncoder.cpp \

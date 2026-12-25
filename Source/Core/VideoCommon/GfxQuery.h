@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* What every backend written in C does the same with the performance
- * queries (PerfQueryBase.h): their kinds, how many are pending and what
+ * queries: their kinds, how many are pending and what
  * they counted. */
 
 #ifndef VIDEOCOMMON_GFX_QUERY_H
@@ -11,7 +11,7 @@
 
 #include "VideoCommon/GfxBackend.h"
 
-/* PerfQueryGroup: what a draw is counted in. EFB copies are not drawn. */
+/* What a draw is counted in. EFB copies are not drawn. */
 enum gfx_query_group
 {
    GFX_QUERY_GROUP_ZCOMP_ZCOMPLOC = 0,
@@ -19,7 +19,7 @@ enum gfx_query_group
    GFX_QUERY_GROUP_EFB_COPY_CLOCKS
 };
 
-/* PerfQueryType: what the pixel engine is asked */
+/* What the pixel engine is asked */
 enum gfx_query_type
 {
    GFX_QUERY_ZCOMP_INPUT_ZCOMPLOC = 0,
@@ -27,7 +27,8 @@ enum gfx_query_type
    GFX_QUERY_ZCOMP_INPUT,
    GFX_QUERY_ZCOMP_OUTPUT,
    GFX_QUERY_BLEND_INPUT,
-   GFX_QUERY_EFB_COPY_CLOCKS
+   GFX_QUERY_EFB_COPY_CLOCKS,
+   GFX_QUERY_TYPES
 };
 
 /* The native EFB, which counts are scaled to */

@@ -41,16 +41,17 @@
 #include "VideoBackends/Vulkan/VideoBackend.h"
 #endif
 
-#include "VideoCommon/AbstractGfx.h"
+#include "DolphinLibretro/VideoContexts/ContextStatus.h"
 #include "VideoCommon/AsyncRequests.h"
 #include "VideoCommon/BPStructs.h"
 #include "VideoCommon/BoundingBox.h"
 #include "VideoCommon/CPMemory.h"
 #include "VideoCommon/CommandProcessor.h"
 #include "VideoCommon/Fifo.h"
-#include "VideoCommon/GBAScreens.h"
 #include "VideoCommon/FramebufferManager.h"
+#include "VideoCommon/GBAScreens.h"
 #include "VideoCommon/GeometryShaderManager.h"
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/GraphicsModSystem/Runtime/GraphicsModManager.h"
 #include "VideoCommon/PixelEngine.h"
 #include "VideoCommon/PixelShaderManager.h"
@@ -66,7 +67,6 @@
 #include "VideoCommon/VideoState.h"
 #include "VideoCommon/Widescreen.h"
 #include "VideoCommon/XFStateManager.h"
-#include "DolphinLibretro/VideoContexts/ContextStatus.h"
 
 VideoBackendBase* g_video_backend = nullptr;
 
@@ -121,13 +121,13 @@ static void SetNextSwapOnGPU(void* data)
 
 static void FlushPerfQueryOnGPU(void*)
 {
-  g_perf_query->FlushResults();
+  gfx_flush_query_results();
 }
 
 static void ReadBoundingBoxOnGPU(void* data)
 {
   BoundingBoxRead* const read = static_cast<BoundingBoxRead*>(data);
-  read->value = g_bounding_box->Get(read->index);
+  read->value = bounding_box_get(read->index);
 }
 
 static void DoStateOnGPU(void* data)
@@ -179,9 +179,9 @@ void video_output_xfb(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height, 
   g_video_backend->Video_OutputXFB(xfb_addr, fb_width, fb_stride, fb_height, ticks);
 }
 
-u32 VideoBackendBase::Video_GetQueryResult(PerfQueryType type)
+u32 VideoBackendBase::Video_GetQueryResult(u32 type)
 {
-  if (!g_perf_query->ShouldEmulate())
+  if (!g_ActiveConfig.bPerfQueriesEnable)
   {
     return 0;
   }
@@ -189,12 +189,12 @@ u32 VideoBackendBase::Video_GetQueryResult(PerfQueryType type)
   auto& system = Core::System::GetInstance();
   fifo_sync_gpu(&system.GetFifo(), true);
 
-  if (!g_perf_query->IsFlushed())
+  if (!gfx_is_query_flushed())
   {
     async_requests_push_blocking(FlushPerfQueryOnGPU, nullptr);
   }
 
-  return g_perf_query->GetQueryResult(type);
+  return gfx_get_query_result(type);
 }
 
 u16 VideoBackendBase::Video_GetBoundingBox(int index)
@@ -454,11 +454,19 @@ void VideoBackendBase::DoState(pointer_wrap_t* p)
   async_requests_push_blocking(DoStateOnGPU, p);
 }
 
-bool VideoBackendBase::InitializeShared(AbstractGfx* gfx,
-                                        VertexManagerBase* vertex_manager,
-                                        PerfQueryBase* perf_query,
-                                        BoundingBox* bounding_box)
+bool VideoBackendBase::InitializeShared(struct gfx_device* gfx, VertexManagerBase* vertex_manager,
+                                        struct gfx_perf_query* perf_query,
+                                        struct gfx_bounding_box* bounding_box)
 {
+  if (!gfx || !perf_query || !bounding_box)
+  {
+    bounding_box_delete(bounding_box);
+    gfx_perf_query_delete(perf_query);
+    VertexManagerBaseDelete(vertex_manager);
+    gfx_device_delete(gfx);
+    return false;
+  }
+
   const bool is_initialized = libretro_context_is_initialized();
   if(!is_initialized)
   {
@@ -485,10 +493,10 @@ bool VideoBackendBase::InitializeShared(AbstractGfx* gfx,
   g_widescreen = new WidescreenManager();
 
   if (!g_vertex_manager->Initialize() || !g_shader_cache->Initialize() ||
-      !g_perf_query->Initialize() || !g_presenter->Initialize() ||
+      !g_gfx_ops->perf_query_initialize(g_perf_query) || !g_presenter->Initialize() ||
       !g_framebuffer_manager->Initialize(g_ActiveConfig.iEFBScale) ||
       !g_texture_cache->Initialize() ||
-      (g_backend_info.bSupportsBBox && !g_bounding_box->Initialize()) ||
+      (g_backend_info.bSupportsBBox && !bounding_box_initialize(g_bounding_box)) ||
       !g_graphics_mod_manager->Initialize())
   {
     PanicAlert("Failed to initialize renderer classes");
@@ -540,9 +548,9 @@ void VideoBackendBase::ShutdownShared()
   if (g_texture_cache)
     g_texture_cache->Shutdown();
 
-  BoundingBoxDelete(g_bounding_box);
+  bounding_box_delete(g_bounding_box);
   g_bounding_box = nullptr;
-  PerfQueryBaseDelete(g_perf_query);
+  gfx_perf_query_delete(g_perf_query);
   g_perf_query = nullptr;
   delete g_graphics_mod_manager;
   g_graphics_mod_manager = nullptr;
@@ -559,7 +567,7 @@ void VideoBackendBase::ShutdownShared()
   g_vertex_manager = nullptr;
   delete g_widescreen;
   g_widescreen = nullptr;
-  AbstractGfxDelete(g_gfx);
+  gfx_device_delete(g_gfx);
   g_gfx = nullptr;
 
   m_initialized = false;

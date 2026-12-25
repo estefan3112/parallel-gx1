@@ -16,19 +16,17 @@
 #include "Common/MsgHandler.h"
 #include "Core/ConfigManager.h"
 
-#include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/ConstantManager.h"
 #include "VideoCommon/DriverDetails.h"
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/FramebufferShaderGen.h"
-#include "VideoCommon/PipelineUtils.h"
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/Present.h"
 #include "VideoCommon/StutterStats.h"
 #include "VideoCommon/VertexLoaderManager.h"
 #include "VideoCommon/VertexManagerBase.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
-
 
 VideoCommon::ShaderCache* g_shader_cache = nullptr;
 
@@ -52,12 +50,16 @@ enum : u8
 
 static constexpr size_t WorkUidSize()
 {
-  size_t size = sizeof(VertexShaderUid);
-  size = sizeof(UberShader::VertexShaderUid) > size ? sizeof(UberShader::VertexShaderUid) : size;
-  size = sizeof(PixelShaderUid) > size ? sizeof(PixelShaderUid) : size;
-  size = sizeof(UberShader::PixelShaderUid) > size ? sizeof(UberShader::PixelShaderUid) : size;
-  size = sizeof(GXPipelineUid) > size ? sizeof(GXPipelineUid) : size;
-  size = sizeof(GXUberPipelineUid) > size ? sizeof(GXUberPipelineUid) : size;
+  size_t size = sizeof(struct vertex_shader_uid_data);
+  size = sizeof(struct vertex_ubershader_uid_data) > size ?
+             sizeof(struct vertex_ubershader_uid_data) :
+             size;
+  size = sizeof(struct pixel_shader_uid_data) > size ? sizeof(struct pixel_shader_uid_data) : size;
+  size = sizeof(struct pixel_ubershader_uid_data) > size ?
+             sizeof(struct pixel_ubershader_uid_data) :
+             size;
+  size = sizeof(struct gx_pipeline_uid) > size ? sizeof(struct gx_pipeline_uid) : size;
+  size = sizeof(struct gx_uber_pipeline_uid) > size ? sizeof(struct gx_uber_pipeline_uid) : size;
   return size;
 }
 
@@ -65,11 +67,11 @@ struct ShaderCache::WorkItem
 {
   AsyncShaderWork base;  // first
   ShaderCache* cache;
-  void* result;  // AbstractShader* or AbstractPipeline*, owned until retrieved
+  void* result;  // struct gfx_shader* or struct gfx_pipeline*, owned until retrieved
   u8 kind;
   bool stages_ready;
   bool has_config;
-  AbstractPipelineConfig config;
+  struct gfx_pipeline_config config;
   alignas(8) unsigned char uid[WorkUidSize()];
 
   template <typename T>
@@ -78,15 +80,6 @@ struct ShaderCache::WorkItem
     return *reinterpret_cast<T*>(uid);
   }
 };
-
-static_assert(std::is_trivially_destructible_v<VertexShaderUid> &&
-                  std::is_trivially_destructible_v<UberShader::VertexShaderUid> &&
-                  std::is_trivially_destructible_v<PixelShaderUid> &&
-                  std::is_trivially_destructible_v<UberShader::PixelShaderUid> &&
-                  std::is_trivially_destructible_v<GXPipelineUid> &&
-                  std::is_trivially_destructible_v<GXUberPipelineUid> &&
-                  std::is_trivially_destructible_v<AbstractPipelineConfig>,
-              "work items are copied in byte for byte and never destroyed");
 
 struct ShaderCache::WorkChunk
 {
@@ -103,11 +96,11 @@ enum
 
 ShaderCache::ShaderCache() : m_api_type{API_TYPE_NOTHING}
 {
-  disk_cache_init(&m_gx_pipeline_disk_cache, sizeof(SerializedGXPipelineUid));
-  disk_cache_init(&m_gx_uber_pipeline_disk_cache, sizeof(SerializedGXUberPipelineUid));
-  uid_table_init(&m_gx_pipeline_cache, sizeof(GXPipelineUid));
-  uid_table_init(&m_gx_uber_pipeline_cache, sizeof(GXUberPipelineUid));
-  uid_table_init(&m_recorded_uber_pipeline_uids, sizeof(GXUberPipelineUid));
+  disk_cache_init(&m_gx_pipeline_disk_cache, sizeof(struct gx_pipeline_uid_serialized));
+  disk_cache_init(&m_gx_uber_pipeline_disk_cache, sizeof(struct gx_uber_pipeline_uid_serialized));
+  uid_table_init(&m_gx_pipeline_cache, sizeof(struct gx_pipeline_uid));
+  uid_table_init(&m_gx_uber_pipeline_cache, sizeof(struct gx_uber_pipeline_uid));
+  uid_table_init(&m_recorded_uber_pipeline_uids, sizeof(struct gx_uber_pipeline_uid));
   uid_table_init(&m_texture_reinterpret_pipelines, sizeof(u32) * 2);
   uid_table_init(&m_texture_decoding_shaders, sizeof(u32) * 2);
   /* Room from the start for the pipelines and shaders the heaviest games reach: growing
@@ -115,19 +108,19 @@ ShaderCache::ShaderCache() : m_api_type{API_TYPE_NOTHING}
   uid_table_reserve(&m_gx_pipeline_cache, 1024);
   uid_table_reserve(&m_vs_cache.shader_map, 512);
   uid_table_reserve(&m_ps_cache.shader_map, 512);
-  uid_array_init(&m_pending_gx_pipeline_uids, sizeof(SerializedGXPipelineUid));
-  uid_array_init(&m_pending_gx_uber_pipeline_uids, sizeof(SerializedGXUberPipelineUid));
-  uid_array_init(&m_unwritten_gx_pipelines, sizeof(GXPipelineUid));
+  uid_array_init(&m_pending_gx_pipeline_uids, sizeof(struct gx_pipeline_uid_serialized));
+  uid_array_init(&m_pending_gx_uber_pipeline_uids, sizeof(struct gx_uber_pipeline_uid_serialized));
+  uid_array_init(&m_unwritten_gx_pipelines, sizeof(struct gx_pipeline_uid));
 }
 
-static AbstractShader* ShaderOf(const uid_table_value* value)
+static struct gfx_shader* ShaderOf(const uid_table_value* value)
 {
-  return static_cast<AbstractShader*>(value->object);
+  return static_cast<struct gfx_shader*>(value->object);
 }
 
-static AbstractPipeline* PipelineOf(const uid_table_value* value)
+static struct gfx_pipeline* PipelineOf(const uid_table_value* value)
 {
-  return static_cast<AbstractPipeline*>(value->object);
+  return static_cast<struct gfx_pipeline*>(value->object);
 }
 
 /* Deletes every pipeline a table holds, keeping their uids as not compiling. */
@@ -138,7 +131,7 @@ static void DropPipelines(uid_table* cache)
   uid_table_value* value;
   while ((value = uid_table_next(cache, &cursor, &key)))
   {
-    AbstractPipelineDelete(PipelineOf(value));
+    gfx_pipeline_delete(PipelineOf(value));
     value->object = nullptr;
     value->pending = 0;
   }
@@ -151,26 +144,27 @@ static void DropShaders(uid_table* cache)
   const void* key;
   uid_table_value* value;
   while ((value = uid_table_next(cache, &cursor, &key)))
-    AbstractShaderDelete(ShaderOf(value));
+    gfx_shader_delete(ShaderOf(value));
   uid_table_clear(cache);
 }
 
 /* A pipeline built with a shader of its own, which goes once it is built. */
-static AbstractPipeline* PipelineOnce(const AbstractPipelineConfig& config, AbstractShader* shader)
+static struct gfx_pipeline* PipelineOnce(const struct gfx_pipeline_config& config,
+                                         struct gfx_shader* shader)
 {
-  AbstractPipeline* const pipeline = g_gfx->CreatePipeline(config);
-  AbstractShaderDelete(shader);
+  struct gfx_pipeline* const pipeline = gfx_create_pipeline(&config, nullptr, 0);
+  gfx_shader_delete(shader);
   return pipeline;
 }
 
 /* Keeps a pipeline, or that it failed, under key; the table holds it from then on. */
-static const AbstractPipeline* KeepPipeline(uid_table* cache, const void* key,
-                                            AbstractPipeline* pipeline)
+static const struct gfx_pipeline* KeepPipeline(uid_table* cache, const void* key,
+                                               struct gfx_pipeline* pipeline)
 {
   uid_table_value* value = uid_table_get(cache, key);
   if (!value)
   {
-    AbstractPipelineDelete(pipeline);
+    gfx_pipeline_delete(pipeline);
     return nullptr;
   }
   value->object = pipeline;
@@ -223,9 +217,9 @@ bool ShaderCache::Initialize()
 
   /* where the driver compiles on threads of its own, programs are started a few a frame
    * and drawn with once linked */
-  m_async_shader_compiler.SetDeferred(g_gfx->CompilesShadersOnItsOwnThreads());
+  m_async_shader_compiler.SetDeferred(gfx_compiles_shaders_on_its_own_threads());
   event_hook_register(
-      &m_frame_end_handler, &GetVideoEvents().after_frame_event,
+      &m_frame_end_handler, &video_events_get()->after_frame_event,
       [](void* user, void*) { static_cast<ShaderCache*>(user)->RetrieveAsyncShaders(); }, this);
   return true;
 }
@@ -323,15 +317,15 @@ void ShaderCache::RetrieveAsyncShaders()
   size_t i = 0;
   while (i < m_unwritten_gx_pipelines.count)
   {
-    const GXPipelineUid* const uid =
-        static_cast<const GXPipelineUid*>(uid_array_at(&m_unwritten_gx_pipelines, i));
+    const struct gx_pipeline_uid* const uid =
+        static_cast<const struct gx_pipeline_uid*>(uid_array_at(&m_unwritten_gx_pipelines, i));
     const uid_table_value* const it = uid_table_find(&m_gx_pipeline_cache, uid);
-    if (it && it->object && PipelineOf(it)->IsBuilding())
+    if (it && it->object && gfx_pipeline_is_building(PipelineOf(it)))
     {
       i++;
       continue;
     }
-    if (it && it->object && PipelineOf(it)->IsReady())
+    if (it && it->object && gfx_pipeline_is_ready(PipelineOf(it)))
       WriteGXPipelineCacheData(*uid, PipelineOf(it));
     uid_array_swap_remove(&m_unwritten_gx_pipelines, i);
   }
@@ -348,16 +342,17 @@ void ShaderCache::Shutdown()
 }
 
 static void UberPipelineKey(api_type_t api_type, const ShaderHostConfig& host_config,
-                            const GXUberPipelineUid& uid, GXUberPipelineUid* key,
-                            GXDrawState* draw_state);
+                            const struct gx_uber_pipeline_uid& uid,
+                            struct gx_uber_pipeline_uid* key, GXDrawState* draw_state);
 static void GXPipelineKey(api_type_t api_type, const ShaderHostConfig& host_config,
-                          const GXPipelineUid& uid, GXPipelineUid* key, GXDrawState* draw_state);
-static void GXPipelineBuildUid(const GXPipelineUid& key, GXPipelineUid* uid);
+                          const struct gx_pipeline_uid& uid, struct gx_pipeline_uid* key,
+                          GXDrawState* draw_state);
+static void GXPipelineBuildUid(const struct gx_pipeline_uid& key, struct gx_pipeline_uid* uid);
 
-const AbstractPipeline* ShaderCache::GetPipelineForUid(const GXPipelineUid& uid,
-                                                       GXDrawState* draw_state)
+const struct gfx_pipeline* ShaderCache::GetPipelineForUid(const struct gx_pipeline_uid& uid,
+                                                          GXDrawState* draw_state)
 {
-  GXPipelineUid key;
+  struct gx_pipeline_uid key;
   GXPipelineKey(m_api_type, m_host_config, uid, &key, draw_state);
   const uid_table_value* const it = uid_table_find(&m_gx_pipeline_cache, &key);
   if (it && !it->pending)
@@ -365,21 +360,21 @@ const AbstractPipeline* ShaderCache::GetPipelineForUid(const GXPipelineUid& uid,
 
   STUTTER_DRAW_MARK(t);
   const bool exists_in_cache = it != nullptr;
-  AbstractPipeline* pipeline = nullptr;
-  AbstractPipelineConfig pipeline_config;
+  struct gfx_pipeline* pipeline = nullptr;
+  struct gfx_pipeline_config pipeline_config;
   if (GetGXPipelineConfig(key, &pipeline_config))
-    pipeline = g_gfx->CreatePipeline(pipeline_config);
+    pipeline = gfx_create_pipeline(&pipeline_config, nullptr, 0);
   if (g_ActiveConfig.bShaderCache && !exists_in_cache)
     AppendGXPipelineUID(uid);
-  const AbstractPipeline* const kept = InsertGXPipeline(key, pipeline);
+  const struct gfx_pipeline* const kept = InsertGXPipeline(key, pipeline);
   STUTTER_DRAW_SINCE(STUTTER_DRAW_GX_PIPELINE, t);
   return kept;
 }
 
-bool ShaderCache::GetPipelineForUidAsync(const GXPipelineUid& uid, GXDrawState* draw_state,
-                                         const AbstractPipeline** pipeline)
+bool ShaderCache::GetPipelineForUidAsync(const struct gx_pipeline_uid& uid, GXDrawState* draw_state,
+                                         const struct gfx_pipeline** pipeline)
 {
-  GXPipelineUid key;
+  struct gx_pipeline_uid key;
   GXPipelineKey(m_api_type, m_host_config, uid, &key, draw_state);
   const uid_table_value* const it = uid_table_find(&m_gx_pipeline_cache, &key);
   if (it)
@@ -397,10 +392,10 @@ bool ShaderCache::GetPipelineForUidAsync(const GXPipelineUid& uid, GXDrawState* 
   return false;
 }
 
-const AbstractPipeline* ShaderCache::GetUberPipelineForUid(const GXUberPipelineUid& uid,
-                                                           GXDrawState* draw_state)
+const struct gfx_pipeline*
+ShaderCache::GetUberPipelineForUid(const struct gx_uber_pipeline_uid& uid, GXDrawState* draw_state)
 {
-  GXUberPipelineUid key;
+  struct gx_uber_pipeline_uid key;
   /* every one a draw uses is recorded, to be built before the game
    * starts next time */
   if (m_gx_uber_pipeline_uid_cache_file && !uid_table_find(&m_recorded_uber_pipeline_uids, &uid))
@@ -411,11 +406,11 @@ const AbstractPipeline* ShaderCache::GetUberPipelineForUid(const GXUberPipelineU
     return PipelineOf(it);
 
   STUTTER_DRAW_MARK(t);
-  AbstractPipeline* pipeline = nullptr;
-  AbstractPipelineConfig pipeline_config;
+  struct gfx_pipeline* pipeline = nullptr;
+  struct gfx_pipeline_config pipeline_config;
   if (GetGXPipelineConfig(key, &pipeline_config))
-    pipeline = g_gfx->CreatePipeline(pipeline_config);
-  const AbstractPipeline* const kept = InsertGXUberPipeline(key, pipeline);
+    pipeline = gfx_create_pipeline(&pipeline_config, nullptr, 0);
+  const struct gfx_pipeline* const kept = InsertGXUberPipeline(key, pipeline);
   STUTTER_DRAW_SINCE(STUTTER_DRAW_UBER_PIPELINE, t);
   return kept;
 }
@@ -443,7 +438,7 @@ static void SerializePipelineUid(const UidType& uid, SerializedUidType& serializ
   std::memset(reinterpret_cast<u8*>(&serialized_uid), 0, sizeof(serialized_uid));
   // an ubershader pipeline may have none: its shader reads the vertices itself
   if (uid.vertex_format)
-    serialized_uid.vertex_decl = uid.vertex_format->GetVertexDeclaration();
+    serialized_uid.vertex_decl = uid.vertex_format->decl;
   serialized_uid.vs_uid = uid.vs_uid;
   serialized_uid.gs_uid = uid.gs_uid;
   serialized_uid.ps_uid = uid.ps_uid;
@@ -455,6 +450,7 @@ static void SerializePipelineUid(const UidType& uid, SerializedUidType& serializ
 template <typename UidType, typename SerializedUidType>
 static void UnserializePipelineUid(const SerializedUidType& uid, UidType& real_uid)
 {
+  std::memset(&real_uid, 0, sizeof(real_uid));
   real_uid.vertex_format = uid.vertex_decl.stride ?
                                VertexLoaderManager::GetOrCreateMatchingFormat(uid.vertex_decl) :
                                nullptr;
@@ -466,7 +462,7 @@ static void UnserializePipelineUid(const SerializedUidType& uid, UidType& real_u
   real_uid.blending_state.hex = uid.blending_state_bits;
 }
 
-template <ShaderStage stage, typename K, typename T>
+template <u32 stage, typename K, typename T>
 void ShaderCache::LoadShaderCache(T& cache, api_type_t api_type, const char* type,
                                   bool include_gameid)
 {
@@ -479,24 +475,25 @@ void ShaderCache::LoadShaderCache(T& cache, api_type_t api_type, const char* typ
       T& cache = static_cast<CacheReader*>(user)->cache;
       K key;
       memcpy(static_cast<void*>(&key), key_bytes, sizeof(key));
-      AbstractShader* const shader = g_gfx->CreateShaderFromBinary(stage, value, value_size);
+      struct gfx_shader* const shader =
+          gfx_create_shader_from_binary(stage, value, value_size, nullptr);
       if (shader)
       {
         uid_table_value* const entry = uid_table_get(&cache.shader_map, &key);
         if (!entry)
         {
-          AbstractShaderDelete(shader);
+          gfx_shader_delete(shader);
           return;
         }
-        AbstractShaderDelete(ShaderOf(entry));
+        gfx_shader_delete(ShaderOf(entry));
         entry->object = shader;
         entry->pending = 0;
 
         switch (stage)
         {
-        case ShaderStage::Vertex:
+        case GFX_STAGE_VERTEX:
           break;
-        case ShaderStage::Pixel:
+        case GFX_STAGE_PIXEL:
           break;
         default:
           break;
@@ -546,11 +543,11 @@ void ShaderCache::LoadPipelineCache(T& cache, disk_cache_t* disk_cache, api_type
       if (failed || uid_table_find(&cache, &real_uid))
         return;
 
-      AbstractPipelineConfig config;
+      struct gfx_pipeline_config config;
       if (!this_ptr->GetGXPipelineConfig(real_uid, &config))
         return;
 
-      AbstractPipeline* const pipeline = g_gfx->CreatePipeline(config, value, value_size);
+      struct gfx_pipeline* const pipeline = gfx_create_pipeline(&config, value, value_size);
       if (!pipeline)
       {
         // If any of the pipelines fail to create, consider the cache stale.
@@ -561,7 +558,7 @@ void ShaderCache::LoadPipelineCache(T& cache, disk_cache_t* disk_cache, api_type
       uid_table_value* const entry = uid_table_get(&cache, &real_uid);
       if (!entry)
       {
-        AbstractPipelineDelete(pipeline);
+        gfx_pipeline_delete(pipeline);
         return;
       }
       entry->object = pipeline;
@@ -606,28 +603,28 @@ void ShaderCache::LoadCaches()
   // Ubershader caches, if present.
   if (g_backend_info.bSupportsShaderBinaries)
   {
-    LoadShaderCache<ShaderStage::Vertex, UberShader::VertexShaderUid>(m_uber_vs_cache, m_api_type,
-                                                                      "uber-vs", false);
-    LoadShaderCache<ShaderStage::Pixel, UberShader::PixelShaderUid>(m_uber_ps_cache, m_api_type,
-                                                                    "uber-ps", false);
+    LoadShaderCache<GFX_STAGE_VERTEX, struct vertex_ubershader_uid_data>(
+        m_uber_vs_cache, m_api_type, "uber-vs", false);
+    LoadShaderCache<GFX_STAGE_PIXEL, struct pixel_ubershader_uid_data>(m_uber_ps_cache, m_api_type,
+                                                                       "uber-ps", false);
 
     // We also share geometry shaders, as there aren't many variants.
     if (m_host_config.backend_geometry_shaders)
-      LoadShaderCache<ShaderStage::Geometry, GeometryShaderUid>(m_gs_cache, m_api_type, "gs",
-                                                                false);
+      LoadShaderCache<GFX_STAGE_GEOMETRY, struct geometry_shader_uid_data>(m_gs_cache, m_api_type,
+                                                                           "gs", false);
 
     // Specialized shaders, gameid-specific.
-    LoadShaderCache<ShaderStage::Vertex, VertexShaderUid>(m_vs_cache, m_api_type, "specialized-vs",
-                                                          true);
-    LoadShaderCache<ShaderStage::Pixel, PixelShaderUid>(m_ps_cache, m_api_type, "specialized-ps",
-                                                        true);
+    LoadShaderCache<GFX_STAGE_VERTEX, struct vertex_shader_uid_data>(m_vs_cache, m_api_type,
+                                                                     "specialized-vs", true);
+    LoadShaderCache<GFX_STAGE_PIXEL, struct pixel_shader_uid_data>(m_ps_cache, m_api_type,
+                                                                   "specialized-ps", true);
   }
 
   if (g_backend_info.bSupportsPipelineCacheData)
   {
-    LoadPipelineCache<GXPipelineUid, SerializedGXPipelineUid>(
+    LoadPipelineCache<struct gx_pipeline_uid, struct gx_pipeline_uid_serialized>(
         m_gx_pipeline_cache, &m_gx_pipeline_disk_cache, m_api_type, "specialized-pipeline", true);
-    LoadPipelineCache<GXUberPipelineUid, SerializedGXUberPipelineUid>(
+    LoadPipelineCache<struct gx_uber_pipeline_uid, struct gx_uber_pipeline_uid_serialized>(
         m_gx_uber_pipeline_cache, &m_gx_uber_pipeline_disk_cache, m_api_type, "uber-pipeline",
         false);
   }
@@ -645,41 +642,41 @@ void ShaderCache::ClearCaches()
   ClearShaderCache(m_uber_vs_cache);
   ClearShaderCache(m_uber_ps_cache);
 
-  AbstractShaderDelete(m_screen_quad_vertex_shader);
+  gfx_shader_delete(m_screen_quad_vertex_shader);
   m_screen_quad_vertex_shader = nullptr;
-  AbstractShaderDelete(m_texture_copy_vertex_shader);
+  gfx_shader_delete(m_texture_copy_vertex_shader);
   m_texture_copy_vertex_shader = nullptr;
-  AbstractShaderDelete(m_efb_copy_vertex_shader);
+  gfx_shader_delete(m_efb_copy_vertex_shader);
   m_efb_copy_vertex_shader = nullptr;
-  AbstractShaderDelete(m_texcoord_geometry_shader);
+  gfx_shader_delete(m_texcoord_geometry_shader);
   m_texcoord_geometry_shader = nullptr;
-  AbstractShaderDelete(m_color_geometry_shader);
+  gfx_shader_delete(m_color_geometry_shader);
   m_color_geometry_shader = nullptr;
-  AbstractShaderDelete(m_texture_copy_pixel_shader);
+  gfx_shader_delete(m_texture_copy_pixel_shader);
   m_texture_copy_pixel_shader = nullptr;
-  AbstractShaderDelete(m_color_pixel_shader);
+  gfx_shader_delete(m_color_pixel_shader);
   m_color_pixel_shader = nullptr;
 
-  AbstractPipelineDelete(m_efb_copy_to_vram_pipeline);
+  gfx_pipeline_delete(m_efb_copy_to_vram_pipeline);
   m_efb_copy_to_vram_pipeline = nullptr;
   for (size_t i = 0; i < 16; i++)
   {
-    AbstractPipelineDelete(m_efb_copy_format_pipelines[i]);
+    gfx_pipeline_delete(m_efb_copy_format_pipelines[i]);
     m_efb_copy_format_pipelines[i] = nullptr;
     m_efb_copy_format_asked[i] = false;
   }
   for (size_t i = 0; i < 16; i++)
   {
-    AbstractPipelineDelete(m_efb_copy_to_ram_pipelines[i]);
+    gfx_pipeline_delete(m_efb_copy_to_ram_pipelines[i]);
     m_efb_copy_to_ram_pipelines[i] = nullptr;
   }
-  AbstractPipelineDelete(m_copy_rgba8_pipeline);
+  gfx_pipeline_delete(m_copy_rgba8_pipeline);
   m_copy_rgba8_pipeline = nullptr;
-  AbstractPipelineDelete(m_rgba8_stereo_copy_pipeline);
+  gfx_pipeline_delete(m_rgba8_stereo_copy_pipeline);
   m_rgba8_stereo_copy_pipeline = nullptr;
-  for (AbstractPipeline*& pipeline : m_palette_conversion_pipelines)
+  for (struct gfx_pipeline*& pipeline : m_palette_conversion_pipelines)
   {
-    AbstractPipelineDelete(pipeline);
+    gfx_pipeline_delete(pipeline);
     pipeline = nullptr;
   }
   DropPipelines(&m_texture_reinterpret_pipelines);
@@ -697,62 +694,61 @@ void ShaderCache::CompileMissingPipelines()
   while ((value = uid_table_next(&m_gx_pipeline_cache, &cursor, &key)))
   {
     if (!value->object)
-      QueuePipelineCompile(*static_cast<const GXPipelineUid*>(key),
+      QueuePipelineCompile(*static_cast<const struct gx_pipeline_uid*>(key),
                            COMPILE_PRIORITY_SHADERCACHE_PIPELINE);
   }
   cursor = 0;
   while ((value = uid_table_next(&m_gx_uber_pipeline_cache, &cursor, &key)))
   {
     if (!value->object)
-      QueueUberPipelineCompile(*static_cast<const GXUberPipelineUid*>(key),
+      QueueUberPipelineCompile(*static_cast<const struct gx_uber_pipeline_uid*>(key),
                                COMPILE_PRIORITY_UBERSHADER_PIPELINE);
   }
 }
 
-AbstractShader* ShaderCache::CompileVertexShader(const VertexShaderUid& uid) const
+struct gfx_shader* ShaderCache::CompileVertexShader(const struct vertex_shader_uid_data& uid) const
 {
-  const vertex_shader_args args = {&m_host_config, uid.GetUidData(), m_api_type};
-  return g_gfx->CreateShaderFromBuild(ShaderStage::Vertex, vertex_shader_build, &args,
+  const vertex_shader_args args = {&m_host_config, &uid, m_api_type};
+  return gfx_create_shader_from_build(GFX_STAGE_VERTEX, vertex_shader_build, &args,
                                       "Vertex shader");
 }
 
-AbstractShader*
-ShaderCache::CompileVertexUberShader(const UberShader::VertexShaderUid& uid) const
+struct gfx_shader*
+ShaderCache::CompileVertexUberShader(const struct vertex_ubershader_uid_data& uid) const
 {
-  const uber_vertex_shader_args args = {&m_host_config, uid.GetUidData(), m_api_type};
-  return g_gfx->CreateShaderFromBuild(ShaderStage::Vertex, uber_vertex_shader_build, &args,
+  const uber_vertex_shader_args args = {&m_host_config, &uid, m_api_type};
+  return gfx_create_shader_from_build(GFX_STAGE_VERTEX, uber_vertex_shader_build, &args,
                                       "Vertex ubershader");
 }
 
-AbstractShader* ShaderCache::CompilePixelShader(const PixelShaderUid& uid) const
+struct gfx_shader* ShaderCache::CompilePixelShader(const struct pixel_shader_uid_data& uid) const
 {
-  const pixel_shader_args args = {&m_host_config, uid.GetUidData(), m_api_type};
-  return g_gfx->CreateShaderFromBuild(ShaderStage::Pixel, pixel_shader_build, &args,
-                                      "Pixel shader");
+  const pixel_shader_args args = {&m_host_config, &uid, m_api_type};
+  return gfx_create_shader_from_build(GFX_STAGE_PIXEL, pixel_shader_build, &args, "Pixel shader");
 }
 
-AbstractShader*
-ShaderCache::CompilePixelUberShader(const UberShader::PixelShaderUid& uid) const
+struct gfx_shader*
+ShaderCache::CompilePixelUberShader(const struct pixel_ubershader_uid_data& uid) const
 {
-  const uber_pixel_shader_args args = {&m_host_config, uid.GetUidData(), m_api_type};
-  return g_gfx->CreateShaderFromBuild(ShaderStage::Pixel, uber_pixel_shader_build, &args,
+  const uber_pixel_shader_args args = {&m_host_config, &uid, m_api_type};
+  return gfx_create_shader_from_build(GFX_STAGE_PIXEL, uber_pixel_shader_build, &args,
                                       "Pixel ubershader");
 }
 
-const AbstractShader* ShaderCache::InsertVertexShader(const VertexShaderUid& uid,
-                                                      AbstractShader* shader)
+const struct gfx_shader* ShaderCache::InsertVertexShader(const struct vertex_shader_uid_data& uid,
+                                                         struct gfx_shader* shader)
 {
   uid_table_value* const entry = uid_table_get(&m_vs_cache.shader_map, &uid);
   if (!entry)
   {
-    AbstractShaderDelete(shader);
+    gfx_shader_delete(shader);
     return nullptr;
   }
   entry->pending = 0;
 
   if (shader && entry->object)
   {
-    AbstractShaderDelete(shader);
+    gfx_shader_delete(shader);
     shader = nullptr;
   }
   if (shader)
@@ -760,7 +756,7 @@ const AbstractShader* ShaderCache::InsertVertexShader(const VertexShaderUid& uid
     if (g_ActiveConfig.bShaderCache && g_backend_info.bSupportsShaderBinaries)
     {
       size_t binary_size;
-      const u8* binary = shader->GetBinary(&binary_size);
+      const u8* binary = gfx_shader_get_binary(shader, &binary_size);
       if (binary_size)
         disk_cache_append_borrowed(&m_vs_cache.disk_cache, &uid, binary,
                                    static_cast<u32>(binary_size));
@@ -771,20 +767,21 @@ const AbstractShader* ShaderCache::InsertVertexShader(const VertexShaderUid& uid
   return ShaderOf(entry);
 }
 
-const AbstractShader* ShaderCache::InsertVertexUberShader(const UberShader::VertexShaderUid& uid,
-                                                          AbstractShader* shader)
+const struct gfx_shader*
+ShaderCache::InsertVertexUberShader(const struct vertex_ubershader_uid_data& uid,
+                                    struct gfx_shader* shader)
 {
   uid_table_value* const entry = uid_table_get(&m_uber_vs_cache.shader_map, &uid);
   if (!entry)
   {
-    AbstractShaderDelete(shader);
+    gfx_shader_delete(shader);
     return nullptr;
   }
   entry->pending = 0;
 
   if (shader && entry->object)
   {
-    AbstractShaderDelete(shader);
+    gfx_shader_delete(shader);
     shader = nullptr;
   }
   if (shader)
@@ -792,7 +789,7 @@ const AbstractShader* ShaderCache::InsertVertexUberShader(const UberShader::Vert
     if (g_ActiveConfig.bShaderCache && g_backend_info.bSupportsShaderBinaries)
     {
       size_t binary_size;
-      const u8* binary = shader->GetBinary(&binary_size);
+      const u8* binary = gfx_shader_get_binary(shader, &binary_size);
       if (binary_size)
         disk_cache_append_borrowed(&m_uber_vs_cache.disk_cache, &uid, binary,
                                    static_cast<u32>(binary_size));
@@ -803,20 +800,20 @@ const AbstractShader* ShaderCache::InsertVertexUberShader(const UberShader::Vert
   return ShaderOf(entry);
 }
 
-const AbstractShader* ShaderCache::InsertPixelShader(const PixelShaderUid& uid,
-                                                     AbstractShader* shader)
+const struct gfx_shader* ShaderCache::InsertPixelShader(const struct pixel_shader_uid_data& uid,
+                                                        struct gfx_shader* shader)
 {
   uid_table_value* const entry = uid_table_get(&m_ps_cache.shader_map, &uid);
   if (!entry)
   {
-    AbstractShaderDelete(shader);
+    gfx_shader_delete(shader);
     return nullptr;
   }
   entry->pending = 0;
 
   if (shader && entry->object)
   {
-    AbstractShaderDelete(shader);
+    gfx_shader_delete(shader);
     shader = nullptr;
   }
   if (shader)
@@ -824,7 +821,7 @@ const AbstractShader* ShaderCache::InsertPixelShader(const PixelShaderUid& uid,
     if (g_ActiveConfig.bShaderCache && g_backend_info.bSupportsShaderBinaries)
     {
       size_t binary_size;
-      const u8* binary = shader->GetBinary(&binary_size);
+      const u8* binary = gfx_shader_get_binary(shader, &binary_size);
       if (binary_size)
         disk_cache_append_borrowed(&m_ps_cache.disk_cache, &uid, binary,
                                    static_cast<u32>(binary_size));
@@ -835,20 +832,21 @@ const AbstractShader* ShaderCache::InsertPixelShader(const PixelShaderUid& uid,
   return ShaderOf(entry);
 }
 
-const AbstractShader* ShaderCache::InsertPixelUberShader(const UberShader::PixelShaderUid& uid,
-                                                         AbstractShader* shader)
+const struct gfx_shader*
+ShaderCache::InsertPixelUberShader(const struct pixel_ubershader_uid_data& uid,
+                                   struct gfx_shader* shader)
 {
   uid_table_value* const entry = uid_table_get(&m_uber_ps_cache.shader_map, &uid);
   if (!entry)
   {
-    AbstractShaderDelete(shader);
+    gfx_shader_delete(shader);
     return nullptr;
   }
   entry->pending = 0;
 
   if (shader && entry->object)
   {
-    AbstractShaderDelete(shader);
+    gfx_shader_delete(shader);
     shader = nullptr;
   }
   if (shader)
@@ -856,7 +854,7 @@ const AbstractShader* ShaderCache::InsertPixelUberShader(const UberShader::Pixel
     if (g_ActiveConfig.bShaderCache && g_backend_info.bSupportsShaderBinaries)
     {
       size_t binary_size;
-      const u8* binary = shader->GetBinary(&binary_size);
+      const u8* binary = gfx_shader_get_binary(shader, &binary_size);
       if (binary_size)
         disk_cache_append_borrowed(&m_uber_ps_cache.disk_cache, &uid, binary,
                                    static_cast<u32>(binary_size));
@@ -867,23 +865,24 @@ const AbstractShader* ShaderCache::InsertPixelUberShader(const UberShader::Pixel
   return ShaderOf(entry);
 }
 
-const AbstractShader* ShaderCache::CreateGeometryShader(const GeometryShaderUid& uid)
+const struct gfx_shader*
+ShaderCache::CreateGeometryShader(const struct geometry_shader_uid_data& uid)
 {
-  const geometry_shader_args args = {&m_host_config, uid.GetUidData(), m_api_type};
-  AbstractShader* shader = g_gfx->CreateShaderFromBuild(
-      ShaderStage::Geometry, geometry_shader_build, &args, "Geometry shader");
+  const geometry_shader_args args = {&m_host_config, &uid, m_api_type};
+  struct gfx_shader* shader = gfx_create_shader_from_build(
+      GFX_STAGE_GEOMETRY, geometry_shader_build, &args, "Geometry shader");
 
   uid_table_value* const entry = uid_table_get(&m_gs_cache.shader_map, &uid);
   if (!entry)
   {
-    AbstractShaderDelete(shader);
+    gfx_shader_delete(shader);
     return nullptr;
   }
   entry->pending = 0;
 
   if (shader && entry->object)
   {
-    AbstractShaderDelete(shader);
+    gfx_shader_delete(shader);
     shader = nullptr;
   }
   if (shader)
@@ -891,7 +890,7 @@ const AbstractShader* ShaderCache::CreateGeometryShader(const GeometryShaderUid&
     if (g_ActiveConfig.bShaderCache && g_backend_info.bSupportsShaderBinaries)
     {
       size_t binary_size;
-      const u8* binary = shader->GetBinary(&binary_size);
+      const u8* binary = gfx_shader_get_binary(shader, &binary_size);
       if (binary_size)
         disk_cache_append_borrowed(&m_gs_cache.disk_cache, &uid, binary,
                                    static_cast<u32>(binary_size));
@@ -902,10 +901,9 @@ const AbstractShader* ShaderCache::CreateGeometryShader(const GeometryShaderUid&
   return ShaderOf(entry);
 }
 
-bool ShaderCache::NeedsGeometryShader(const GeometryShaderUid& uid) const
+bool ShaderCache::NeedsGeometryShader(const struct geometry_shader_uid_data& uid) const
 {
-  return m_host_config.backend_geometry_shaders &&
-         !geometry_shader_is_passthrough(uid.GetUidData());
+  return m_host_config.backend_geometry_shaders && !geometry_shader_is_passthrough(&uid);
 }
 
 bool ShaderCache::UseGeometryShaderForEFBCopies() const
@@ -913,40 +911,41 @@ bool ShaderCache::UseGeometryShaderForEFBCopies() const
   return m_host_config.backend_geometry_shaders && m_host_config.stereo;
 }
 
-AbstractPipelineConfig ShaderCache::GetGXPipelineConfig(
-    const NativeVertexFormat* vertex_format, const AbstractShader* vertex_shader,
-    const AbstractShader* geometry_shader, const AbstractShader* pixel_shader,
+struct gfx_pipeline_config ShaderCache::GetGXPipelineConfig(
+    const struct gfx_vertex_format* vertex_format, const struct gfx_shader* vertex_shader,
+    const struct gfx_shader* geometry_shader, const struct gfx_shader* pixel_shader,
     const RasterizationState& rasterization_state, const DepthState& depth_state,
-    const BlendingState& blending_state, AbstractPipelineUsage usage)
+    const BlendingState& blending_state, u32 usage)
 {
-  AbstractPipelineConfig config = {};
+  struct gfx_pipeline_config config = {};
   config.usage = usage;
   config.vertex_format = vertex_format;
   config.vertex_shader = vertex_shader;
   config.geometry_shader = geometry_shader;
   config.pixel_shader = pixel_shader;
-  config.rasterization_state = rasterization_state;
-  config.depth_state = depth_state;
-  config.blending_state = blending_state;
-  config.framebuffer_state = g_framebuffer_manager->GetEFBFramebufferState();
+  config.rasterization = rasterization_state.hex;
+  config.depth = depth_state.hex;
+  config.blending = blending_state.hex;
+  config.framebuffer = g_framebuffer_manager->GetEFBFramebufferState().hex;
   return config;
 }
 
-bool ShaderCache::GetGXPipelineConfig(const GXPipelineUid& config_in, AbstractPipelineConfig* out)
+bool ShaderCache::GetGXPipelineConfig(const struct gx_pipeline_uid& config_in,
+                                      struct gfx_pipeline_config* out)
 {
-  GXPipelineUid config;
+  struct gx_pipeline_uid config;
   GXPipelineBuildUid(config_in, &config);
-  const AbstractShader* vs;
+  const struct gfx_shader* vs;
   const uid_table_value* const vs_iter = uid_table_find(&m_vs_cache.shader_map, &config.vs_uid);
   if (vs_iter && !vs_iter->pending)
     vs = ShaderOf(vs_iter);
   else
     vs = InsertVertexShader(config.vs_uid, CompileVertexShader(config.vs_uid));
 
-  PixelShaderUid ps_uid = config.ps_uid;
-  pixel_shader_uid_clear_unused(ps_uid.GetUidData(), m_api_type, &m_host_config);
+  struct pixel_shader_uid_data ps_uid = config.ps_uid;
+  pixel_shader_uid_clear_unused(&ps_uid, m_api_type, &m_host_config);
 
-  const AbstractShader* ps;
+  const struct gfx_shader* ps;
   const uid_table_value* const ps_iter = uid_table_find(&m_ps_cache.shader_map, &ps_uid);
   if (ps_iter && !ps_iter->pending)
     ps = ShaderOf(ps_iter);
@@ -956,7 +955,7 @@ bool ShaderCache::GetGXPipelineConfig(const GXPipelineUid& config_in, AbstractPi
   if (!vs || !ps)
     return false;
 
-  const AbstractShader* gs = nullptr;
+  const struct gfx_shader* gs = nullptr;
   if (NeedsGeometryShader(config.gs_uid))
   {
     const uid_table_value* const gs_iter = uid_table_find(&m_gs_cache.shader_map, &config.gs_uid);
@@ -969,12 +968,12 @@ bool ShaderCache::GetGXPipelineConfig(const GXPipelineUid& config_in, AbstractPi
   }
 
   *out = GetGXPipelineConfig(config.vertex_format, vs, gs, ps, config.rasterization_state,
-                             config.depth_state, config.blending_state, AbstractPipelineUsage::GX);
+                             config.depth_state, config.blending_state, GFX_PIPELINE_GX);
   return true;
 }
 
 /* Edits the uid in place, based on driver bugs and other special configurations. */
-static void ApplyUberDriverBugs(GXUberPipelineUid* out)
+static void ApplyUberDriverBugs(struct gx_uber_pipeline_uid* out)
 {
   static bool s_warned_logic_op;
   if (g_backend_info.bSupportsDynamicVertexLoader)
@@ -985,13 +984,13 @@ static void ApplyUberDriverBugs(GXUberPipelineUid* out)
   if (out->blending_state.logic_op_enable && !g_backend_info.bSupportsLogicOp &&
       !g_backend_info.bSupportsFramebufferFetch)
   {
-    if (!s_warned_logic_op && !out->blending_state.LogicOpApproximationIsExact())
+    if (!s_warned_logic_op && !blending_state_approximation_is_exact(out->blending_state))
     {
       s_warned_logic_op = true;
       WARN_LOG(VIDEO,
                "Approximating logic op with blending, this will produce incorrect rendering.");
     }
-    out->blending_state.ApproximateLogicOpWithBlending();
+    blending_state_approximate_logic_op(&out->blending_state);
   }
 
   if (g_backend_info.bSupportsFramebufferFetch)
@@ -1002,14 +1001,14 @@ static void ApplyUberDriverBugs(GXUberPipelineUid* out)
     out->blending_state.hex = 0;
     out->blending_state.color_update = color_update;
     out->blending_state.alpha_update = alpha_update;
-    out->ps_uid.GetUidData()->no_dual_src = true;
+    out->ps_uid.no_dual_src = true;
   }
   else if (!g_backend_info.bSupportsDualSourceBlend ||
            (driver_has_bug(DRIVER_BUG_BROKEN_DUAL_SOURCE_BLENDING) &&
-            !out->blending_state.RequiresDualSrc()))
+            !blending_state_requires_dual_src(out->blending_state)))
   {
     out->blending_state.use_dual_src = false;
-    out->ps_uid.GetUidData()->no_dual_src = true;
+    out->ps_uid.no_dual_src = true;
   }
 
   if (video_config_vs_line_point_expand(&g_ActiveConfig))
@@ -1018,7 +1017,7 @@ static void ApplyUberDriverBugs(GXUberPipelineUid* out)
     PrimitiveType prim = g_backend_info.bSupportsPrimitiveRestart ? PRIMITIVE_TYPE_TRIANGLE_STRIP :
                                                                     PRIMITIVE_TYPE_TRIANGLES;
     out->rasterization_state.primitive = prim;
-    out->gs_uid.GetUidData()->primitive_type = static_cast<u32>(prim);
+    out->gs_uid.primitive_type = static_cast<u32>(prim);
   }
 }
 
@@ -1035,21 +1034,20 @@ static bool DrawStateSet()
  * alike are one. Where the backend sets some of its state per draw, the key is without that state
  * too, and draw_state gets the state the draws are in. */
 static void UberPipelineKey(api_type_t api_type, const ShaderHostConfig& host_config,
-                            const GXUberPipelineUid& uid, GXUberPipelineUid* key,
-                            GXDrawState* draw_state)
+                            const struct gx_uber_pipeline_uid& uid,
+                            struct gx_uber_pipeline_uid* key, GXDrawState* draw_state)
 {
-  // GXUberPipelineUid is not trivially copyable, as RasterizationState and BlendingState aren't:
-  // copied byte for byte, padding and all, as the key compares.
-  memcpy(static_cast<void*>(key), static_cast<const void*>(&uid), sizeof(*key));
+  // copied byte for byte, padding and all, as the key compares
+  memcpy(key, &uid, sizeof(*key));
   ApplyUberDriverBugs(key);
-  uber_pixel_shader_uid_clear_unused(key->ps_uid.GetUidData(), api_type, &host_config);
+  uber_pixel_shader_uid_clear_unused(&key->ps_uid, api_type, &host_config);
   /* Where ubershaders draw only until the specialized pipeline is built, one sized for every
    * texgen (8) draws them all: the pixel shader reads the draw's count from its uniforms. */
   if (g_ActiveConfig.iShaderCompilationMode == SHADER_COMPILATION_ASYNCHRONOUS_UBERSHADERS)
   {
-    key->vs_uid.GetUidData()->num_texgens = 8;
-    key->ps_uid.GetUidData()->num_texgens = 8;
-    key->gs_uid.GetUidData()->numTexGens = 8;
+    key->vs_uid.num_texgens = 8;
+    key->ps_uid.num_texgens = 8;
+    key->gs_uid.numTexGens = 8;
   }
   if (draw_state)
   {
@@ -1066,15 +1064,15 @@ static void UberPipelineKey(api_type_t api_type, const ShaderHostConfig& host_co
  * sets some of its state per draw, the uid as the driver bugs leave it, without that state and
  * the pixel shader bits the shader does not read, and the state the draws are in. */
 static void GXPipelineKey(api_type_t api_type, const ShaderHostConfig& host_config,
-                          const GXPipelineUid& uid, GXPipelineUid* key, GXDrawState* draw_state)
+                          const struct gx_pipeline_uid& uid, struct gx_pipeline_uid* key,
+                          GXDrawState* draw_state)
 {
+  // copied byte for byte, padding and all, as the key compares
+  memcpy(key, &uid, sizeof(*key));
   if (!DrawStateSet())
-  {
-    memcpy(static_cast<void*>(key), static_cast<const void*>(&uid), sizeof(*key));
     return;
-  }
-  *key = VideoCommon::ApplyDriverBugs(uid);
-  pixel_shader_uid_clear_unused(key->ps_uid.GetUidData(), api_type, &host_config);
+  gx_pipeline_uid_apply_driver_bugs(key);
+  pixel_shader_uid_clear_unused(&key->ps_uid, api_type, &host_config);
   if (draw_state)
   {
     draw_state->rasterization = key->rasterization_state;
@@ -1087,24 +1085,24 @@ static void GXPipelineKey(api_type_t api_type, const ShaderHostConfig& host_conf
 }
 
 /* The uid a specialized pipeline kept under key is built from. */
-static void GXPipelineBuildUid(const GXPipelineUid& key, GXPipelineUid* uid)
+static void GXPipelineBuildUid(const struct gx_pipeline_uid& key, struct gx_pipeline_uid* uid)
 {
-  if (DrawStateSet())
-    memcpy(static_cast<void*>(uid), static_cast<const void*>(&key), sizeof(*uid));
-  else
-    *uid = VideoCommon::ApplyDriverBugs(key);
+  memcpy(uid, &key, sizeof(*uid));
+  if (!DrawStateSet())
+    gx_pipeline_uid_apply_driver_bugs(uid);
 }
 
-bool ShaderCache::GetGXPipelineConfig(const GXUberPipelineUid& config, AbstractPipelineConfig* out)
+bool ShaderCache::GetGXPipelineConfig(const struct gx_uber_pipeline_uid& config,
+                                      struct gfx_pipeline_config* out)
 {
-  const AbstractShader* vs;
+  const struct gfx_shader* vs;
   const uid_table_value* const vs_iter = uid_table_find(&m_uber_vs_cache.shader_map, &config.vs_uid);
   if (vs_iter && !vs_iter->pending)
     vs = ShaderOf(vs_iter);
   else
     vs = InsertVertexUberShader(config.vs_uid, CompileVertexUberShader(config.vs_uid));
 
-  const AbstractShader* ps;
+  const struct gfx_shader* ps;
   const uid_table_value* const ps_iter =
       uid_table_find(&m_uber_ps_cache.shader_map, &config.ps_uid);
   if (ps_iter && !ps_iter->pending)
@@ -1115,7 +1113,7 @@ bool ShaderCache::GetGXPipelineConfig(const GXUberPipelineUid& config, AbstractP
   if (!vs || !ps)
     return false;
 
-  const AbstractShader* gs = nullptr;
+  const struct gfx_shader* gs = nullptr;
   if (NeedsGeometryShader(config.gs_uid))
   {
     const uid_table_value* const gs_iter = uid_table_find(&m_gs_cache.shader_map, &config.gs_uid);
@@ -1127,25 +1125,24 @@ bool ShaderCache::GetGXPipelineConfig(const GXUberPipelineUid& config, AbstractP
       return false;
   }
 
-  *out =
-      GetGXPipelineConfig(config.vertex_format, vs, gs, ps, config.rasterization_state,
-                          config.depth_state, config.blending_state, AbstractPipelineUsage::GXUber);
+  *out = GetGXPipelineConfig(config.vertex_format, vs, gs, ps, config.rasterization_state,
+                             config.depth_state, config.blending_state, GFX_PIPELINE_GX_UBER);
   return true;
 }
 
-const AbstractPipeline* ShaderCache::InsertGXPipeline(const GXPipelineUid& config,
-                                                      AbstractPipeline* pipeline)
+const struct gfx_pipeline* ShaderCache::InsertGXPipeline(const struct gx_pipeline_uid& config,
+                                                         struct gfx_pipeline* pipeline)
 {
   uid_table_value* const entry = uid_table_get(&m_gx_pipeline_cache, &config);
   if (!entry)
   {
-    AbstractPipelineDelete(pipeline);
+    gfx_pipeline_delete(pipeline);
     return nullptr;
   }
   entry->pending = 0;
   if (pipeline && entry->object)
   {
-    AbstractPipelineDelete(pipeline);
+    gfx_pipeline_delete(pipeline);
     pipeline = nullptr;
   }
   if (pipeline)
@@ -1155,7 +1152,7 @@ const AbstractPipeline* ShaderCache::InsertGXPipeline(const GXPipelineUid& confi
     if (g_ActiveConfig.bShaderCache)
     {
       /* its data is there to read once the driver is done with it */
-      if (PipelineOf(entry)->IsBuilding())
+      if (gfx_pipeline_is_building(PipelineOf(entry)))
         uid_array_push(&m_unwritten_gx_pipelines, &config);
       else
         WriteGXPipelineCacheData(config, PipelineOf(entry));
@@ -1171,32 +1168,33 @@ static u8* ReserveCacheData(void* ctx, size_t size)
   return disk_cache_append_begin(static_cast<disk_cache_t*>(ctx), size);
 }
 
-void ShaderCache::WriteGXPipelineCacheData(const GXPipelineUid& config,
-                                           const AbstractPipeline* pipeline)
+void ShaderCache::WriteGXPipelineCacheData(const struct gx_pipeline_uid& config,
+                                           const struct gfx_pipeline* pipeline)
 {
-  const size_t size = pipeline->WriteCacheData(ReserveCacheData, &m_gx_pipeline_disk_cache);
+  const size_t size =
+      gfx_pipeline_write_cache_data(pipeline, ReserveCacheData, &m_gx_pipeline_disk_cache);
   if (size)
   {
-    SerializedGXPipelineUid disk_uid;
+    struct gx_pipeline_uid_serialized disk_uid;
     SerializePipelineUid(config, disk_uid);
     disk_cache_append_end(&m_gx_pipeline_disk_cache, &disk_uid, static_cast<u32>(size));
   }
 }
 
-const AbstractPipeline*
-ShaderCache::InsertGXUberPipeline(const GXUberPipelineUid& config,
-                                  AbstractPipeline* pipeline)
+const struct gfx_pipeline*
+ShaderCache::InsertGXUberPipeline(const struct gx_uber_pipeline_uid& config,
+                                  struct gfx_pipeline* pipeline)
 {
   uid_table_value* const entry = uid_table_get(&m_gx_uber_pipeline_cache, &config);
   if (!entry)
   {
-    AbstractPipelineDelete(pipeline);
+    gfx_pipeline_delete(pipeline);
     return nullptr;
   }
   entry->pending = 0;
   if (pipeline && entry->object)
   {
-    AbstractPipelineDelete(pipeline);
+    gfx_pipeline_delete(pipeline);
     pipeline = nullptr;
   }
   if (pipeline)
@@ -1205,11 +1203,11 @@ ShaderCache::InsertGXUberPipeline(const GXUberPipelineUid& config,
 
     if (g_ActiveConfig.bShaderCache)
     {
-      const size_t size =
-          PipelineOf(entry)->WriteCacheData(ReserveCacheData, &m_gx_uber_pipeline_disk_cache);
+      const size_t size = gfx_pipeline_write_cache_data(PipelineOf(entry), ReserveCacheData,
+                                                        &m_gx_uber_pipeline_disk_cache);
       if (size)
       {
-        SerializedGXUberPipelineUid disk_uid;
+        struct gx_uber_pipeline_uid_serialized disk_uid;
         SerializePipelineUid(config, disk_uid);
         disk_cache_append_end(&m_gx_uber_pipeline_disk_cache, &disk_uid, static_cast<u32>(size));
       }
@@ -1242,15 +1240,16 @@ void ShaderCache::LoadPipelineUIDCache()
       // the cache file may be corrupted, and we should not proceed with loading potentially
       // garbage or invalid UIDs.
       const u64 file_size = rfile_size(m_gx_pipeline_uid_cache_file);
-      const size_t uid_count =
-          static_cast<size_t>(file_size - CACHE_HEADER_SIZE) / sizeof(SerializedGXPipelineUid);
-      const size_t expected_size = uid_count * sizeof(SerializedGXPipelineUid) + CACHE_HEADER_SIZE;
+      const size_t uid_count = static_cast<size_t>(file_size - CACHE_HEADER_SIZE) /
+                               sizeof(struct gx_pipeline_uid_serialized);
+      const size_t expected_size =
+          uid_count * sizeof(struct gx_pipeline_uid_serialized) + CACHE_HEADER_SIZE;
       uid_file_valid = file_size == expected_size;
       if (uid_file_valid)
       {
         for (size_t i = 0; i < uid_count; i++)
         {
-          SerializedGXPipelineUid serialized_uid;
+          struct gx_pipeline_uid_serialized serialized_uid;
           if (rfile_read(m_gx_pipeline_uid_cache_file, &serialized_uid, sizeof(serialized_uid)))
           {
             // This just adds the pipeline to the map, it is compiled later.
@@ -1285,9 +1284,9 @@ void ShaderCache::LoadPipelineUIDCache()
     if (m_gx_pipeline_uid_cache_file)
     {
       // Write the version identifier.
-      rfile_write(m_gx_pipeline_uid_cache_file, &CACHE_FILE_MAGIC, sizeof(GX_PIPELINE_UID_VERSION));
-      rfile_write(m_gx_pipeline_uid_cache_file, &GX_PIPELINE_UID_VERSION,
-                  sizeof(GX_PIPELINE_UID_VERSION));
+      rfile_write(m_gx_pipeline_uid_cache_file, &CACHE_FILE_MAGIC, sizeof(CACHE_FILE_MAGIC));
+      const u32 version = GX_PIPELINE_UID_VERSION;
+      rfile_write(m_gx_pipeline_uid_cache_file, &version, sizeof(version));
 
       // Write any current UIDs out to the file.
       // This way, if we load a UID cache where the data was incomplete (e.g. Dolphin crashed),
@@ -1296,7 +1295,7 @@ void ShaderCache::LoadPipelineUIDCache()
       size_t cursor = 0;
       const void* key;
       while (!DrawStateSet() && uid_table_next(&m_gx_pipeline_cache, &cursor, &key))
-        AppendGXPipelineUID(*static_cast<const GXPipelineUid*>(key));
+        AppendGXPipelineUID(*static_cast<const struct gx_pipeline_uid*>(key));
     }
   }
 
@@ -1309,15 +1308,15 @@ void ShaderCache::ClosePipelineUIDCache()
   // This is left as a method in case we need to append extra data to the file in the future.
   if (m_gx_pipeline_uid_cache_file && m_pending_gx_pipeline_uids.count &&
       !rfile_write(m_gx_pipeline_uid_cache_file, uid_array_at(&m_pending_gx_pipeline_uids, 0),
-                   m_pending_gx_pipeline_uids.count * sizeof(SerializedGXPipelineUid)))
+                   m_pending_gx_pipeline_uids.count * sizeof(struct gx_pipeline_uid_serialized)))
   {
     WARN_LOG(VIDEO, "Writing pipeline UIDs to cache failed.");
   }
   uid_array_clear(&m_pending_gx_pipeline_uids);
   if (m_gx_uber_pipeline_uid_cache_file && m_pending_gx_uber_pipeline_uids.count &&
-      !rfile_write(m_gx_uber_pipeline_uid_cache_file,
-                   uid_array_at(&m_pending_gx_uber_pipeline_uids, 0),
-                   m_pending_gx_uber_pipeline_uids.count * sizeof(SerializedGXUberPipelineUid)))
+      !rfile_write(
+          m_gx_uber_pipeline_uid_cache_file, uid_array_at(&m_pending_gx_uber_pipeline_uids, 0),
+          m_pending_gx_uber_pipeline_uids.count * sizeof(struct gx_uber_pipeline_uid_serialized)))
   {
     WARN_LOG(VIDEO, "Writing ubershader pipeline UIDs to cache failed.");
   }
@@ -1350,14 +1349,14 @@ void ShaderCache::LoadUberPipelineUIDCache()
         existing_version == GX_PIPELINE_UID_VERSION)
     {
       const u64 file_size = rfile_size(file);
-      const u64 count = (file_size - header_size) / sizeof(SerializedGXUberPipelineUid);
+      const u64 count = (file_size - header_size) / sizeof(struct gx_uber_pipeline_uid_serialized);
       u64 i;
 
-      valid = file_size == count * sizeof(SerializedGXUberPipelineUid) + header_size;
+      valid = file_size == count * sizeof(struct gx_uber_pipeline_uid_serialized) + header_size;
       for (i = 0; valid && i < count; i++)
       {
-        SerializedGXUberPipelineUid serialized_uid;
-        GXUberPipelineUid real_uid;
+        struct gx_uber_pipeline_uid_serialized serialized_uid;
+        struct gx_uber_pipeline_uid real_uid;
         if (!rfile_read(file, &serialized_uid, sizeof(serialized_uid)))
         {
           valid = false;
@@ -1367,7 +1366,7 @@ void ShaderCache::LoadUberPipelineUIDCache()
         /* known, not built: built with the ubershaders before the game
          * starts */
         {
-          GXUberPipelineUid key;
+          struct gx_uber_pipeline_uid key;
           UberPipelineKey(m_api_type, m_host_config, real_uid, &key, nullptr);
           uid_table_get(&m_gx_uber_pipeline_cache, &key);
         }
@@ -1385,7 +1384,8 @@ void ShaderCache::LoadUberPipelineUIDCache()
   if (!file && (file = rfile_open(filename.c_str(), "wb")) != nullptr)
   {
     rfile_write(file, &magic, sizeof(magic));
-    rfile_write(file, &GX_PIPELINE_UID_VERSION, sizeof(GX_PIPELINE_UID_VERSION));
+    const u32 version = GX_PIPELINE_UID_VERSION;
+    rfile_write(file, &version, sizeof(version));
   }
   m_gx_uber_pipeline_uid_cache_file = file;
   /* what a session adds is written when the cache closes: room enough
@@ -1395,9 +1395,9 @@ void ShaderCache::LoadUberPipelineUIDCache()
   uid_array_reserve(&m_unwritten_gx_pipelines, 256);
 }
 
-void ShaderCache::AppendGXUberPipelineUID(const GXUberPipelineUid& config)
+void ShaderCache::AppendGXUberPipelineUID(const struct gx_uber_pipeline_uid& config)
 {
-  SerializedGXUberPipelineUid disk_uid;
+  struct gx_uber_pipeline_uid_serialized disk_uid;
 
   if (!m_gx_uber_pipeline_uid_cache_file)
     return;
@@ -1415,15 +1415,15 @@ void ShaderCache::CompileMissingUberPipelines()
   while ((value = uid_table_next(&m_gx_uber_pipeline_cache, &cursor, &key)))
   {
     if (!value->object && !value->pending)
-      QueueUberPipelineCompile(*static_cast<const GXUberPipelineUid*>(key),
+      QueueUberPipelineCompile(*static_cast<const struct gx_uber_pipeline_uid*>(key),
                                COMPILE_PRIORITY_UBERSHADER_PIPELINE);
   }
 }
 
-void ShaderCache::AddSerializedGXPipelineUID(const SerializedGXPipelineUid& uid)
+void ShaderCache::AddSerializedGXPipelineUID(const struct gx_pipeline_uid_serialized& uid)
 {
-  GXPipelineUid real_uid;
-  GXPipelineUid key;
+  struct gx_pipeline_uid real_uid;
+  struct gx_pipeline_uid key;
   UnserializePipelineUid(uid, real_uid);
   GXPipelineKey(m_api_type, m_host_config, real_uid, &key, nullptr);
 
@@ -1431,12 +1431,12 @@ void ShaderCache::AddSerializedGXPipelineUID(const SerializedGXPipelineUid& uid)
   uid_table_get(&m_gx_pipeline_cache, &key);
 }
 
-void ShaderCache::AppendGXPipelineUID(const GXPipelineUid& config)
+void ShaderCache::AppendGXPipelineUID(const struct gx_pipeline_uid& config)
 {
   if (!m_gx_pipeline_uid_cache_file)
     return;
 
-  SerializedGXPipelineUid disk_uid;
+  struct gx_pipeline_uid_serialized disk_uid;
   SerializePipelineUid(config, disk_uid);
   // Keep filesystem writes off the draw path. Save on reload or shutdown.
   uid_array_push(&m_pending_gx_pipeline_uids, &disk_uid);
@@ -1492,8 +1492,8 @@ void ShaderCache::QueueWork(WorkItem* item)
 
   if (item->kind == WORK_PIPELINE)
   {
-    const GXPipelineUid& uid = item->Uid<GXPipelineUid>();
-    GXPipelineUid actual_uid;
+    const struct gx_pipeline_uid& uid = item->Uid<struct gx_pipeline_uid>();
+    struct gx_pipeline_uid actual_uid;
     GXPipelineBuildUid(uid, &actual_uid);
     bool ready = true;
 
@@ -1502,8 +1502,8 @@ void ShaderCache::QueueWork(WorkItem* item)
     if (!vs_it)
       QueueVertexShaderCompile(actual_uid.vs_uid, priority);
 
-    PixelShaderUid ps_uid = actual_uid.ps_uid;
-    pixel_shader_uid_clear_unused(ps_uid.GetUidData(), m_api_type, &m_host_config);
+    struct pixel_shader_uid_data ps_uid = actual_uid.ps_uid;
+    pixel_shader_uid_clear_unused(&ps_uid, m_api_type, &m_host_config);
     const uid_table_value* const ps_it = uid_table_find(&m_ps_cache.shader_map, &ps_uid);
     ready &= ps_it && !ps_it->pending;
     if (!ps_it)
@@ -1519,7 +1519,7 @@ void ShaderCache::QueueWork(WorkItem* item)
   }
   else if (item->kind == WORK_UBER_PIPELINE)
   {
-    const GXUberPipelineUid& uid = item->Uid<GXUberPipelineUid>();
+    const struct gx_uber_pipeline_uid& uid = item->Uid<struct gx_uber_pipeline_uid>();
     bool ready = true;
 
     const uid_table_value* const vs_it = uid_table_find(&m_uber_vs_cache.shader_map, &uid.vs_uid);
@@ -1550,18 +1550,16 @@ void ShaderCache::WorkCompile(AsyncShaderWork* work)
   switch (item->kind)
   {
   case WORK_VERTEX_SHADER:
-    item->result = cache->CompileVertexShader(item->Uid<VertexShaderUid>());
+    item->result = cache->CompileVertexShader(item->Uid<struct vertex_shader_uid_data>());
     break;
   case WORK_VERTEX_UBER_SHADER:
-    item->result =
-        cache->CompileVertexUberShader(item->Uid<UberShader::VertexShaderUid>());
+    item->result = cache->CompileVertexUberShader(item->Uid<struct vertex_ubershader_uid_data>());
     break;
   case WORK_PIXEL_SHADER:
-    item->result = cache->CompilePixelShader(item->Uid<PixelShaderUid>());
+    item->result = cache->CompilePixelShader(item->Uid<struct pixel_shader_uid_data>());
     break;
   case WORK_PIXEL_UBER_SHADER:
-    item->result =
-        cache->CompilePixelUberShader(item->Uid<UberShader::PixelShaderUid>());
+    item->result = cache->CompilePixelUberShader(item->Uid<struct pixel_ubershader_uid_data>());
     break;
   case WORK_EFB_COPY_TO_VRAM_PIPELINE:
     item->result = cache->CompileEFBCopyToVRAMPipeline(&item->Uid<EFBCopyFormat>());
@@ -1571,7 +1569,7 @@ void ShaderCache::WorkCompile(AsyncShaderWork* work)
     break;
   default:
     if (item->has_config)
-      item->result = g_gfx->CreatePipeline(item->config);
+      item->result = gfx_create_pipeline(&item->config, nullptr, 0);
     break;
   }
 }
@@ -1585,22 +1583,20 @@ void ShaderCache::WorkRetrieve(AsyncShaderWork* work)
   switch (item->kind)
   {
   case WORK_VERTEX_SHADER:
-    cache->InsertVertexShader(item->Uid<VertexShaderUid>(),
-                              static_cast<AbstractShader*>(result));
+    cache->InsertVertexShader(item->Uid<struct vertex_shader_uid_data>(),
+                              static_cast<struct gfx_shader*>(result));
     break;
   case WORK_VERTEX_UBER_SHADER:
-    cache->InsertVertexUberShader(
-        item->Uid<UberShader::VertexShaderUid>(),
-        static_cast<AbstractShader*>(result));
+    cache->InsertVertexUberShader(item->Uid<struct vertex_ubershader_uid_data>(),
+                                  static_cast<struct gfx_shader*>(result));
     break;
   case WORK_PIXEL_SHADER:
-    cache->InsertPixelShader(item->Uid<PixelShaderUid>(),
-                             static_cast<AbstractShader*>(result));
+    cache->InsertPixelShader(item->Uid<struct pixel_shader_uid_data>(),
+                             static_cast<struct gfx_shader*>(result));
     break;
   case WORK_PIXEL_UBER_SHADER:
-    cache->InsertPixelUberShader(
-        item->Uid<UberShader::PixelShaderUid>(),
-        static_cast<AbstractShader*>(result));
+    cache->InsertPixelUberShader(item->Uid<struct pixel_ubershader_uid_data>(),
+                                 static_cast<struct gfx_shader*>(result));
     break;
   case WORK_PIPELINE:
     if (!item->stages_ready)
@@ -1609,7 +1605,8 @@ void ShaderCache::WorkRetrieve(AsyncShaderWork* work)
       cache->QueueWork(item);
       return;
     }
-    cache->InsertGXPipeline(item->Uid<GXPipelineUid>(), static_cast<AbstractPipeline*>(result));
+    cache->InsertGXPipeline(item->Uid<struct gx_pipeline_uid>(),
+                            static_cast<struct gfx_pipeline*>(result));
     break;
   case WORK_UBER_PIPELINE:
     if (!item->stages_ready)
@@ -1617,24 +1614,23 @@ void ShaderCache::WorkRetrieve(AsyncShaderWork* work)
       cache->QueueWork(item);
       return;
     }
-    cache->InsertGXUberPipeline(
-        item->Uid<GXUberPipelineUid>(),
-        static_cast<AbstractPipeline*>(result));
+    cache->InsertGXUberPipeline(item->Uid<struct gx_uber_pipeline_uid>(),
+                                static_cast<struct gfx_pipeline*>(result));
     break;
   case WORK_EFB_COPY_TO_VRAM_PIPELINE:
     /* one that failed leaves the one for every format drawing */
     cache->m_efb_copy_format_pipelines[static_cast<u32>(item->Uid<EFBCopyFormat>()) & 15] =
-        static_cast<AbstractPipeline*>(result);
+        static_cast<struct gfx_pipeline*>(result);
     break;
   case WORK_EFB_COPY_TO_RAM_PIPELINE:
   {
     /* a copy may have built it first, on the spot */
-    AbstractPipeline** const slot =
+    struct gfx_pipeline** const slot =
         &cache->m_efb_copy_to_ram_pipelines[static_cast<u32>(item->Uid<EFBCopyFormat>()) & 15];
     if (*slot)
-      AbstractPipelineDelete(static_cast<AbstractPipeline*>(result));
+      gfx_pipeline_delete(static_cast<struct gfx_pipeline*>(result));
     else
-      *slot = static_cast<AbstractPipeline*>(result);
+      *slot = static_cast<struct gfx_pipeline*>(result);
     break;
   }
   }
@@ -1649,15 +1645,15 @@ void ShaderCache::WorkDiscard(AsyncShaderWork* work)
     if (item->kind == WORK_PIPELINE || item->kind == WORK_UBER_PIPELINE ||
         item->kind == WORK_EFB_COPY_TO_VRAM_PIPELINE ||
         item->kind == WORK_EFB_COPY_TO_RAM_PIPELINE)
-      AbstractPipelineDelete(static_cast<AbstractPipeline*>(item->result));
+      gfx_pipeline_delete(static_cast<struct gfx_pipeline*>(item->result));
     else
-      AbstractShaderDelete(static_cast<AbstractShader*>(item->result));
+      gfx_shader_delete(static_cast<struct gfx_shader*>(item->result));
     item->result = nullptr;
   }
   item->cache->ReleaseWork(item);
 }
 
-void ShaderCache::QueueVertexShaderCompile(const VertexShaderUid& uid, u32 priority)
+void ShaderCache::QueueVertexShaderCompile(const struct vertex_shader_uid_data& uid, u32 priority)
 {
   WorkItem* item = AllocWork(WORK_VERTEX_SHADER, priority);
   if (!item)
@@ -1671,7 +1667,8 @@ void ShaderCache::QueueVertexShaderCompile(const VertexShaderUid& uid, u32 prior
   QueueWork(item);
 }
 
-void ShaderCache::QueueVertexUberShaderCompile(const UberShader::VertexShaderUid& uid, u32 priority)
+void ShaderCache::QueueVertexUberShaderCompile(const struct vertex_ubershader_uid_data& uid,
+                                               u32 priority)
 {
   WorkItem* item = AllocWork(WORK_VERTEX_UBER_SHADER, priority);
   if (!item)
@@ -1685,7 +1682,7 @@ void ShaderCache::QueueVertexUberShaderCompile(const UberShader::VertexShaderUid
   QueueWork(item);
 }
 
-void ShaderCache::QueuePixelShaderCompile(const PixelShaderUid& uid, u32 priority)
+void ShaderCache::QueuePixelShaderCompile(const struct pixel_shader_uid_data& uid, u32 priority)
 {
   WorkItem* item = AllocWork(WORK_PIXEL_SHADER, priority);
   if (!item)
@@ -1699,7 +1696,8 @@ void ShaderCache::QueuePixelShaderCompile(const PixelShaderUid& uid, u32 priorit
   QueueWork(item);
 }
 
-void ShaderCache::QueuePixelUberShaderCompile(const UberShader::PixelShaderUid& uid, u32 priority)
+void ShaderCache::QueuePixelUberShaderCompile(const struct pixel_ubershader_uid_data& uid,
+                                              u32 priority)
 {
   WorkItem* item = AllocWork(WORK_PIXEL_UBER_SHADER, priority);
   if (!item)
@@ -1714,7 +1712,7 @@ void ShaderCache::QueuePixelUberShaderCompile(const UberShader::PixelShaderUid& 
 }
 
 /* false when no work item was free to queue it with */
-bool ShaderCache::QueuePipelineCompile(const GXPipelineUid& uid, u32 priority)
+bool ShaderCache::QueuePipelineCompile(const struct gx_pipeline_uid& uid, u32 priority)
 {
   WorkItem* item = AllocWork(WORK_PIPELINE, priority);
   if (!item)
@@ -1729,7 +1727,7 @@ bool ShaderCache::QueuePipelineCompile(const GXPipelineUid& uid, u32 priority)
   return true;
 }
 
-void ShaderCache::QueueUberPipelineCompile(const GXUberPipelineUid& uid, u32 priority)
+void ShaderCache::QueueUberPipelineCompile(const struct gx_uber_pipeline_uid& uid, u32 priority)
 {
   WorkItem* item = AllocWork(WORK_UBER_PIPELINE, priority);
   if (!item)
@@ -1747,70 +1745,74 @@ void ShaderCache::QueueUberShaderPipelines()
 {
   // Create a dummy vertex format with no attributes.
   // All attributes will be enabled in GetUberVertexFormat.
-  PortableVertexDeclaration dummy_vertex_decl = {};
+  struct gfx_vertex_decl dummy_vertex_decl = {};
   dummy_vertex_decl.position.components = 4;
   dummy_vertex_decl.position.type = COMPONENT_FORMAT_FLOAT;
   dummy_vertex_decl.position.enable = true;
   dummy_vertex_decl.stride = sizeof(float) * 4;
-  NativeVertexFormat* dummy_vertex_format =
+  struct gfx_vertex_format* dummy_vertex_format =
       VertexLoaderManager::GetUberVertexFormat(dummy_vertex_decl);
-  auto QueueDummyPipeline =
-      [&](const UberShader::VertexShaderUid& vs_uid, const GeometryShaderUid& gs_uid,
-          const UberShader::PixelShaderUid& ps_uid, const BlendingState& blend) {
-        GXUberPipelineUid config;
-        config.vertex_format = dummy_vertex_format;
-        config.vs_uid = vs_uid;
-        config.gs_uid = gs_uid;
-        config.ps_uid = ps_uid;
-        config.rasterization_state = RenderState::GetCullBackFaceRasterizationState(
-            static_cast<PrimitiveType>(gs_uid.GetUidData()->primitive_type));
-        config.depth_state = RenderState::GetNoDepthTestingDepthState();
-        config.blending_state = blend;
-        if (ps_uid.GetUidData()->uint_output)
-        {
-          // uint_output is only ever enabled when logic ops are enabled.
-          config.blending_state.logic_op_enable = true;
-          config.blending_state.logic_mode = LOGIC_OP_AND;
-        }
+  auto QueueDummyPipeline = [&](const struct vertex_ubershader_uid_data& vs_uid,
+                                const struct geometry_shader_uid_data& gs_uid,
+                                const struct pixel_ubershader_uid_data& ps_uid,
+                                const BlendingState& blend) {
+    struct gx_uber_pipeline_uid config;
+    memset(&config, 0, sizeof(config));
+    config.vertex_format = dummy_vertex_format;
+    config.vs_uid = vs_uid;
+    config.gs_uid = gs_uid;
+    config.ps_uid = ps_uid;
+    config.rasterization_state =
+        rasterization_state_cull_back(static_cast<PrimitiveType>(gs_uid.primitive_type));
+    config.depth_state = depth_state_no_test();
+    config.blending_state = blend;
+    if (ps_uid.uint_output)
+    {
+      // uint_output is only ever enabled when logic ops are enabled.
+      config.blending_state.logic_op_enable = true;
+      config.blending_state.logic_mode = LOGIC_OP_AND;
+    }
 
-        // an empty entry, compiled afterwards, if it is new
-        GXUberPipelineUid key;
-        UberPipelineKey(m_api_type, m_host_config, config, &key, nullptr);
-        uid_table_get(&m_gx_uber_pipeline_cache, &key);
-      };
+    // an empty entry, compiled afterwards, if it is new
+    struct gx_uber_pipeline_uid key;
+    UberPipelineKey(m_api_type, m_host_config, config, &key, nullptr);
+    uid_table_get(&m_gx_uber_pipeline_cache, &key);
+  };
 
   // Populate the pipeline configs with empty entries, these will be compiled afterwards.
-  UberShader::VertexShaderUid vuids[VERTEX_UBERSHADER_UIDS];
-  UberShader::PixelShaderUid puids[PIXEL_UBERSHADER_UIDS];
-  GeometryShaderUid guids[GEOMETRY_SHADER_UIDS];
-  const u32 num_vuids = uber_vertex_shader_uids(vuids[0].GetUidData());
-  const u32 num_puids = uber_pixel_shader_uids(puids[0].GetUidData());
-  const u32 num_guids = geometry_shader_uids(guids[0].GetUidData());
+  struct vertex_ubershader_uid_data vuids[VERTEX_UBERSHADER_UIDS];
+  struct pixel_ubershader_uid_data puids[PIXEL_UBERSHADER_UIDS];
+  struct geometry_shader_uid_data guids[GEOMETRY_SHADER_UIDS];
+  memset(vuids, 0, sizeof(vuids));
+  memset(puids, 0, sizeof(puids));
+  memset(guids, 0, sizeof(guids));
+  const u32 num_vuids = uber_vertex_shader_uids(&vuids[0]);
+  const u32 num_puids = uber_pixel_shader_uids(&puids[0]);
+  const u32 num_guids = geometry_shader_uids(&guids[0]);
   for (u32 v = 0; v < num_vuids; v++)
   {
-    const UberShader::VertexShaderUid& vuid = vuids[v];
+    const struct vertex_ubershader_uid_data& vuid = vuids[v];
     for (u32 p = 0; p < num_puids; p++)
     {
       // UIDs must have compatible texgens, a mismatching combination will never be queried.
-      if (vuid.GetUidData()->num_texgens != puids[p].GetUidData()->num_texgens)
+      if (vuid.num_texgens != puids[p].num_texgens)
         continue;
 
-      UberShader::PixelShaderUid cleared_puid = puids[p];
-      uber_pixel_shader_uid_clear_unused(cleared_puid.GetUidData(), m_api_type, &m_host_config);
+      struct pixel_ubershader_uid_data cleared_puid = puids[p];
+      uber_pixel_shader_uid_clear_unused(&cleared_puid, m_api_type, &m_host_config);
       for (u32 g = 0; g < num_guids; g++)
       {
-        const GeometryShaderUid& guid = guids[g];
-        if (guid.GetUidData()->numTexGens != vuid.GetUidData()->num_texgens ||
-            (!geometry_shader_is_passthrough(guid.GetUidData()) &&
-             !m_host_config.backend_geometry_shaders))
+        const struct geometry_shader_uid_data& guid = guids[g];
+        if (guid.numTexGens != vuid.num_texgens ||
+            (!geometry_shader_is_passthrough(&guid) && !m_host_config.backend_geometry_shaders))
         {
           continue;
         }
-        BlendingState blend = RenderState::GetNoBlendingBlendState();
+        BlendingState blend = blending_state_no_blend();
         QueueDummyPipeline(vuid, guid, cleared_puid, blend);
         /* a logic op draws with dual-source output still asked for, as
-         * BlendingState::Generate leaves it */
-        if (cleared_puid.GetUidData()->uint_output && !cleared_puid.GetUidData()->no_dual_src)
+         * blending_state_from_bp leaves it */
+        if (cleared_puid.uint_output && !cleared_puid.no_dual_src)
         {
           blend.use_dual_src = true;
           QueueDummyPipeline(vuid, guid, cleared_puid, blend);
@@ -1848,7 +1850,7 @@ void ShaderCache::QueueUberShaderPipelines()
             QueueDummyPipeline(vuid, guid, cleared_puid, blend);
             blend.color_update = true;
           }
-          if (!cleared_puid.GetUidData()->no_dual_src && !cleared_puid.GetUidData()->uint_output)
+          if (!cleared_puid.no_dual_src && !cleared_puid.uint_output)
           {
             blend.blend_enable = true;
             blend.use_dual_src = true;
@@ -1862,11 +1864,11 @@ void ShaderCache::QueueUberShaderPipelines()
   }
 }
 
-AbstractPipeline* ShaderCache::CompileEFBCopyToVRAMPipeline(const EFBCopyFormat* format) const
+struct gfx_pipeline* ShaderCache::CompileEFBCopyToVRAMPipeline(const EFBCopyFormat* format) const
 {
-  AbstractShader* const shader = g_gfx->CreateShaderFromBuild(
-      ShaderStage::Pixel, efb_copy_pixel_shader_build, format, "EFB copy to VRAM pixel shader");
-  AbstractPipelineConfig config = {};
+  struct gfx_shader* const shader = gfx_create_shader_from_build(
+      GFX_STAGE_PIXEL, efb_copy_pixel_shader_build, format, "EFB copy to VRAM pixel shader");
+  struct gfx_pipeline_config config = {};
   if (!shader)
     return nullptr;
   config.vertex_format = nullptr;
@@ -1874,15 +1876,15 @@ AbstractPipeline* ShaderCache::CompileEFBCopyToVRAMPipeline(const EFBCopyFormat*
   config.geometry_shader =
       UseGeometryShaderForEFBCopies() ? m_texcoord_geometry_shader : nullptr;
   config.pixel_shader = shader;
-  config.rasterization_state = RenderState::GetNoCullRasterizationState(PRIMITIVE_TYPE_TRIANGLES);
-  config.depth_state = RenderState::GetNoDepthTestingDepthState();
-  config.blending_state = RenderState::GetNoBlendingBlendState();
-  config.framebuffer_state = RenderState::GetRGBA8FramebufferState();
-  config.usage = AbstractPipelineUsage::Utility;
+  config.rasterization = rasterization_state_no_cull(PRIMITIVE_TYPE_TRIANGLES).hex;
+  config.depth = depth_state_no_test().hex;
+  config.blending = blending_state_no_blend().hex;
+  config.framebuffer = framebuffer_state_rgba8().hex;
+  config.usage = GFX_PIPELINE_UTILITY;
   return PipelineOnce(config, shader);
 }
 
-const AbstractPipeline* ShaderCache::GetEFBCopyToVRAMPipeline(EFBCopyFormat format)
+const struct gfx_pipeline* ShaderCache::GetEFBCopyToVRAMPipeline(EFBCopyFormat format)
 {
   const u32 i = static_cast<u32>(format) & 15;
   if (m_efb_copy_format_pipelines[i])
@@ -1901,21 +1903,21 @@ const AbstractPipeline* ShaderCache::GetEFBCopyToVRAMPipeline(EFBCopyFormat form
   return m_efb_copy_to_vram_pipeline;
 }
 
-AbstractPipeline* ShaderCache::CompileEFBCopyToRAMPipeline(EFBCopyFormat format) const
+struct gfx_pipeline* ShaderCache::CompileEFBCopyToRAMPipeline(EFBCopyFormat format) const
 {
   const efb_encoding_args args = {format, m_api_type};
-  AbstractShader* const shader = g_gfx->CreateShaderFromBuild(
-      ShaderStage::Pixel, efb_encoding_shader_build, &args, "EFB copy to RAM pixel shader");
-  AbstractPipelineConfig config = {};
+  struct gfx_shader* const shader = gfx_create_shader_from_build(
+      GFX_STAGE_PIXEL, efb_encoding_shader_build, &args, "EFB copy to RAM pixel shader");
+  struct gfx_pipeline_config config = {};
   if (!shader)
     return nullptr;
   config.vertex_shader = m_screen_quad_vertex_shader;
   config.pixel_shader = shader;
-  config.rasterization_state = RenderState::GetNoCullRasterizationState(PRIMITIVE_TYPE_TRIANGLES);
-  config.depth_state = RenderState::GetNoDepthTestingDepthState();
-  config.blending_state = RenderState::GetNoBlendingBlendState();
-  config.framebuffer_state = RenderState::GetColorFramebufferState(AbstractTextureFormat::BGRA8);
-  config.usage = AbstractPipelineUsage::Utility;
+  config.rasterization = rasterization_state_no_cull(PRIMITIVE_TYPE_TRIANGLES).hex;
+  config.depth = depth_state_no_test().hex;
+  config.blending = blending_state_no_blend().hex;
+  config.framebuffer = framebuffer_state_color(GFX_TEXFMT_BGRA8).hex;
+  config.usage = GFX_PIPELINE_UTILITY;
   return PipelineOnce(config, shader);
 }
 
@@ -1950,9 +1952,9 @@ bool ShaderCache::QueueEFBCopyToRAMPipelines()
   return queued;
 }
 
-const AbstractPipeline* ShaderCache::GetEFBCopyToRAMPipeline(EFBCopyFormat format)
+const struct gfx_pipeline* ShaderCache::GetEFBCopyToRAMPipeline(EFBCopyFormat format)
 {
-  AbstractPipeline** const slot = &m_efb_copy_to_ram_pipelines[static_cast<u32>(format) & 15];
+  struct gfx_pipeline** const slot = &m_efb_copy_to_ram_pipelines[static_cast<u32>(format) & 15];
   if (*slot)
     return *slot;
   STUTTER_MARK(t);
@@ -1966,45 +1968,45 @@ bool ShaderCache::CompileSharedPipelines()
 {
   static const u32 texcoord_varyings[2] = {1, 0};
   static const u32 color_varyings[2] = {0, 1};
-  m_screen_quad_vertex_shader = g_gfx->CreateShaderFromBuild(
-      ShaderStage::Vertex, fb_screen_quad_vertex_build, nullptr, "Screen quad vertex shader");
-  m_texture_copy_vertex_shader = g_gfx->CreateShaderFromBuild(
-      ShaderStage::Vertex, fb_texture_copy_vertex_build, nullptr, "Texture copy vertex shader");
-  m_efb_copy_vertex_shader = g_gfx->CreateShaderFromBuild(
-      ShaderStage::Vertex, efb_copy_vertex_shader_build, nullptr, "EFB copy vertex shader");
+  m_screen_quad_vertex_shader = gfx_create_shader_from_build(
+      GFX_STAGE_VERTEX, fb_screen_quad_vertex_build, nullptr, "Screen quad vertex shader");
+  m_texture_copy_vertex_shader = gfx_create_shader_from_build(
+      GFX_STAGE_VERTEX, fb_texture_copy_vertex_build, nullptr, "Texture copy vertex shader");
+  m_efb_copy_vertex_shader = gfx_create_shader_from_build(
+      GFX_STAGE_VERTEX, efb_copy_vertex_shader_build, nullptr, "EFB copy vertex shader");
   if (!m_screen_quad_vertex_shader || !m_texture_copy_vertex_shader || !m_efb_copy_vertex_shader)
     return false;
 
   if (UseGeometryShaderForEFBCopies())
   {
     m_texcoord_geometry_shader =
-        g_gfx->CreateShaderFromBuild(ShaderStage::Geometry, fb_passthrough_geometry_build,
+        gfx_create_shader_from_build(GFX_STAGE_GEOMETRY, fb_passthrough_geometry_build,
                                      texcoord_varyings, "Texcoord passthrough geometry shader");
     m_color_geometry_shader =
-        g_gfx->CreateShaderFromBuild(ShaderStage::Geometry, fb_passthrough_geometry_build,
+        gfx_create_shader_from_build(GFX_STAGE_GEOMETRY, fb_passthrough_geometry_build,
                                      color_varyings, "Color passthrough geometry shader");
     if (!m_texcoord_geometry_shader || !m_color_geometry_shader)
       return false;
   }
 
-  m_texture_copy_pixel_shader = g_gfx->CreateShaderFromBuild(
-      ShaderStage::Pixel, fb_texture_copy_pixel_build, nullptr, "Texture copy pixel shader");
-  m_color_pixel_shader = g_gfx->CreateShaderFromBuild(ShaderStage::Pixel, fb_color_pixel_build,
+  m_texture_copy_pixel_shader = gfx_create_shader_from_build(
+      GFX_STAGE_PIXEL, fb_texture_copy_pixel_build, nullptr, "Texture copy pixel shader");
+  m_color_pixel_shader = gfx_create_shader_from_build(GFX_STAGE_PIXEL, fb_color_pixel_build,
                                                       nullptr, "Color pixel shader");
   if (!m_texture_copy_pixel_shader || !m_color_pixel_shader)
     return false;
 
-  AbstractPipelineConfig config;
+  struct gfx_pipeline_config config;
   config.vertex_format = nullptr;
   config.vertex_shader = m_texture_copy_vertex_shader;
   config.geometry_shader = nullptr;
   config.pixel_shader = m_texture_copy_pixel_shader;
-  config.rasterization_state = RenderState::GetNoCullRasterizationState(PRIMITIVE_TYPE_TRIANGLES);
-  config.depth_state = RenderState::GetNoDepthTestingDepthState();
-  config.blending_state = RenderState::GetNoBlendingBlendState();
-  config.framebuffer_state = RenderState::GetRGBA8FramebufferState();
-  config.usage = AbstractPipelineUsage::Utility;
-  m_copy_rgba8_pipeline = g_gfx->CreatePipeline(config);
+  config.rasterization = rasterization_state_no_cull(PRIMITIVE_TYPE_TRIANGLES).hex;
+  config.depth = depth_state_no_test().hex;
+  config.blending = blending_state_no_blend().hex;
+  config.framebuffer = framebuffer_state_rgba8().hex;
+  config.usage = GFX_PIPELINE_UTILITY;
+  m_copy_rgba8_pipeline = gfx_create_pipeline(&config, nullptr, 0);
   if (!m_copy_rgba8_pipeline)
     return false;
 
@@ -2015,7 +2017,7 @@ bool ShaderCache::CompileSharedPipelines()
   if (UseGeometryShaderForEFBCopies())
   {
     config.geometry_shader = m_texcoord_geometry_shader;
-    m_rgba8_stereo_copy_pipeline = g_gfx->CreatePipeline(config);
+    m_rgba8_stereo_copy_pipeline = gfx_create_pipeline(&config, nullptr, 0);
     if (!m_rgba8_stereo_copy_pipeline)
       return false;
   }
@@ -2031,8 +2033,8 @@ bool ShaderCache::CompileSharedPipelines()
       shader_text text;
       shader_text_init(&text, SHADER_TEXT_FIRST_CAP);
       palette_shader_text(&text, format, m_api_type);
-      AbstractShader* const shader = g_gfx->CreateShaderFromSource(
-          ShaderStage::Pixel, &text, "Palette conversion pixel shader");
+      struct gfx_shader* const shader =
+          gfx_create_shader_from_source(GFX_STAGE_PIXEL, &text, "Palette conversion pixel shader");
       shader_text_free(&text);
       if (!shader)
         return false;
@@ -2048,22 +2050,21 @@ bool ShaderCache::CompileSharedPipelines()
   return true;
 }
 
-const AbstractPipeline* ShaderCache::GetPaletteConversionPipeline(TLUTFormat format)
+const struct gfx_pipeline* ShaderCache::GetPaletteConversionPipeline(TLUTFormat format)
 {
   ASSERT(static_cast<size_t>(format) < NUM_PALETTE_CONVERSION_SHADERS);
   return m_palette_conversion_pipelines[static_cast<size_t>(format)];
 }
 
 /* Builds and keeps the pipeline reinterpreting from_format as to_format, or that there is none. */
-const AbstractPipeline* ShaderCache::BuildTextureReinterpretPipeline(TextureFormat from_format,
-                                                                     TextureFormat to_format)
+const struct gfx_pipeline* ShaderCache::BuildTextureReinterpretPipeline(TextureFormat from_format,
+                                                                        TextureFormat to_format)
 {
   const u32 key[2] = {static_cast<u32>(from_format), static_cast<u32>(to_format)};
   const TextureFormat formats[2] = {from_format, to_format};
-  AbstractShader* const shader =
-      g_gfx->CreateShaderFromBuild(ShaderStage::Pixel, fb_texture_reinterpret_build, formats,
-                                   "Texture reinterpret pixel shader");
-  AbstractPipelineConfig config;
+  struct gfx_shader* const shader = gfx_create_shader_from_build(
+      GFX_STAGE_PIXEL, fb_texture_reinterpret_build, formats, "Texture reinterpret pixel shader");
+  struct gfx_pipeline_config config;
 
   if (!shader)
     return KeepPipeline(&m_texture_reinterpret_pipelines, key, nullptr);
@@ -2072,16 +2073,16 @@ const AbstractPipeline* ShaderCache::BuildTextureReinterpretPipeline(TextureForm
   config.vertex_shader = m_screen_quad_vertex_shader;
   config.geometry_shader = nullptr;
   config.pixel_shader = shader;
-  config.rasterization_state = RenderState::GetNoCullRasterizationState(PRIMITIVE_TYPE_TRIANGLES);
-  config.depth_state = RenderState::GetNoDepthTestingDepthState();
-  config.blending_state = RenderState::GetNoBlendingBlendState();
-  config.framebuffer_state = RenderState::GetRGBA8FramebufferState();
-  config.usage = AbstractPipelineUsage::Utility;
+  config.rasterization = rasterization_state_no_cull(PRIMITIVE_TYPE_TRIANGLES).hex;
+  config.depth = depth_state_no_test().hex;
+  config.blending = blending_state_no_blend().hex;
+  config.framebuffer = framebuffer_state_rgba8().hex;
+  config.usage = GFX_PIPELINE_UTILITY;
   return KeepPipeline(&m_texture_reinterpret_pipelines, key, PipelineOnce(config, shader));
 }
 
-const AbstractPipeline* ShaderCache::GetTextureReinterpretPipeline(TextureFormat from_format,
-                                                                   TextureFormat to_format)
+const struct gfx_pipeline* ShaderCache::GetTextureReinterpretPipeline(TextureFormat from_format,
+                                                                      TextureFormat to_format)
 {
   const u32 key[2] = {static_cast<u32>(from_format), static_cast<u32>(to_format)};
   const uid_table_value* found = uid_table_find(&m_texture_reinterpret_pipelines, key);
@@ -2089,14 +2090,14 @@ const AbstractPipeline* ShaderCache::GetTextureReinterpretPipeline(TextureFormat
     return PipelineOf(found);
   /* every pair there is was built with the shared pipelines: this one is not one */
   STUTTER_MARK(t);
-  const AbstractPipeline* const kept = BuildTextureReinterpretPipeline(from_format, to_format);
+  const struct gfx_pipeline* const kept = BuildTextureReinterpretPipeline(from_format, to_format);
   STUTTER_SINCE(STUTTER_DRAW_REINTERPRET, t);
   return kept;
 }
 
 /* Builds and keeps the shader decoding format, with its palette's format, or that there is none. */
-const AbstractShader* ShaderCache::BuildTextureDecodingShader(TextureFormat format,
-                                                              const TLUTFormat* palette_format)
+const struct gfx_shader* ShaderCache::BuildTextureDecodingShader(TextureFormat format,
+                                                                 const TLUTFormat* palette_format)
 {
   const u32 key[2] = {static_cast<u32>(format),
                       static_cast<u32>(palette_format ? *palette_format : TLUT_FORMAT_IA8)};
@@ -2107,14 +2108,14 @@ const AbstractShader* ShaderCache::BuildTextureDecodingShader(TextureFormat form
   shader_text text;
   shader_text_init(&text, SHADER_TEXT_FIRST_CAP);
   if (decoding_shader_text(&text, format, palette_format))
-    value->object = g_gfx->CreateShaderFromSource(ShaderStage::Compute, &text,
-                                                  "Texture decoding compute shader");
+    value->object =
+        gfx_create_shader_from_source(GFX_STAGE_COMPUTE, &text, "Texture decoding compute shader");
   shader_text_free(&text);
   return ShaderOf(value);
 }
 
-const AbstractShader* ShaderCache::GetTextureDecodingShader(TextureFormat format,
-                                                            const TLUTFormat* palette_format)
+const struct gfx_shader* ShaderCache::GetTextureDecodingShader(TextureFormat format,
+                                                               const TLUTFormat* palette_format)
 {
   const u32 key[2] = {static_cast<u32>(format),
                       static_cast<u32>(palette_format ? *palette_format : TLUT_FORMAT_IA8)};
@@ -2123,7 +2124,7 @@ const AbstractShader* ShaderCache::GetTextureDecodingShader(TextureFormat format
     return ShaderOf(found);
   /* with GPU texture decoding, every one there is was built with the shared pipelines */
   STUTTER_MARK(t);
-  const AbstractShader* const kept = BuildTextureDecodingShader(format, palette_format);
+  const struct gfx_shader* const kept = BuildTextureDecodingShader(format, palette_format);
   STUTTER_SINCE(STUTTER_DRAW_DECODE, t);
   return kept;
 }
@@ -2169,3 +2170,40 @@ void ShaderCache::CompileTextureConversionPipelines()
   }
 }
 }  // namespace VideoCommon
+
+/* For C (VideoCommon/VideoC.h) */
+const struct gfx_shader* shader_cache_screen_quad_vertex_shader(void)
+{
+  return g_shader_cache->GetScreenQuadVertexShader();
+}
+
+const struct gfx_shader* shader_cache_texture_copy_vertex_shader(void)
+{
+  return g_shader_cache->GetTextureCopyVertexShader();
+}
+
+const struct gfx_shader* shader_cache_texture_copy_pixel_shader(void)
+{
+  return g_shader_cache->GetTextureCopyPixelShader();
+}
+
+const struct gfx_shader* shader_cache_color_pixel_shader(void)
+{
+  return g_shader_cache->GetColorPixelShader();
+}
+
+const struct gfx_shader* shader_cache_texcoord_geometry_shader(void)
+{
+  return g_shader_cache->GetTexcoordGeometryShader();
+}
+
+const struct gfx_shader* shader_cache_color_geometry_shader(void)
+{
+  return g_shader_cache->GetColorGeometryShader();
+}
+
+const struct gfx_pipeline* shader_cache_copy_rgba8_pipeline(bool stereo)
+{
+  return stereo ? g_shader_cache->GetRGBA8StereoCopyPipeline() :
+                  g_shader_cache->GetRGBA8CopyPipeline();
+}

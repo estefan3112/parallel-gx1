@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* The Direct3D 12 backend's occlusion queries and bounding box: VideoCommon
- * makes one of each (PerfQueryBase, BoundingBox), and the backend's own
+ * makes one of each (struct gfx_perf_query, struct gfx_bounding_box), and the backend's own
  * part of them is here, one of each too. */
 
 #ifndef VIDEOBACKENDS_D3D12_DX12QUERIES_H
