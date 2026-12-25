@@ -61,6 +61,7 @@
 #include "VideoCommon/VertexLoaderManager.h"
 #include "VideoCommon/VertexManagerBase.h"
 #include "VideoCommon/VertexShaderManager.h"
+#include "VideoCommon/VideoC.h"
 #include "VideoCommon/VideoConfig.h"
 #include "VideoCommon/VideoState.h"
 #include "VideoCommon/Widescreen.h"
@@ -166,6 +167,11 @@ void VideoBackendBase::Video_OutputXFB(u32 xfb_addr, u32 fb_width, u32 fb_stride
       (st_ticks_per_second(&system.GetSystemTimers()) * refresh_rate_den / refresh_rate_num);
   async_requests_push(SetNextSwapOnGPU, &next_swap_estimated_ticks,
                                           sizeof(next_swap_estimated_ticks));
+}
+
+void video_output_xfb(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height, u64 ticks)
+{
+  g_video_backend->Video_OutputXFB(xfb_addr, fb_width, fb_stride, fb_height, ticks);
 }
 
 u32 VideoBackendBase::Video_GetQueryResult(PerfQueryType type)

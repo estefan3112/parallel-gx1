@@ -17,6 +17,12 @@
  *                 of each round. fifo-wii is for a Wii.
  *    fifo-dual    that with the GPU on its own thread: only the end of each
  *                 round is checked, as the rest is a matter of time.
+ *    vi           random accesses of the video interface, with the beam's
+ *                 position read and states, the same way, and the pictures it
+ *                 shows, their shape and their rate too. vi-wii is for a Wii, vi-dual with the GPU
+ *                 on its own thread, where only the end is checked.
+ *    vi-modes     video modes that end a frame before where the beam is, or
+ *                 have no width or no lines, after which fields go on.
  *    decrementer  is given values, and has to count each down to 0 in the
  *                 time that takes, however large it is.
  *
@@ -55,6 +61,19 @@
 #define CP_BREAKS 0x02u
 #define CP_LINKED 0x10u
 #define CP_IS_IDLE 0x0cu
+
+#define VI_BASE 0xcc002000u
+#define VI_MODE 0x00u /* the vertical timing and the control register */
+#define VI_WIDTH 0x04u
+#define VI_BLANKING 0x08u
+#define VI_ODD 0x0cu
+#define VI_EVEN 0x10u
+#define VI_XFB_TOP 0x1cu
+#define VI_XFB_BOTTOM 0x24u
+#define VI_BEAM 0x2cu
+#define VI_INTERRUPT 0x30u
+#define VI_CLOCK 0x6cu
+#define VI_END 0x78u
 
 #define PI_BASE 0xcc003000u
 #define PI_FIFO_START 0x0cu
@@ -558,6 +577,185 @@ static int fuzz_fifo(u32 rounds, int is_wii, int is_dual)
    return failed || round != rounds;
 }
 
+/* The video interface */
+
+#define XFB (BUFFER + 0x100000u)
+#define XFB_SIZE 0x200000u
+
+static u32 pictures = 0x811c9dc5u;
+static void (*p_av_info)(struct retro_system_av_info *);
+
+/* Each picture, in the software renderer's 32 bits a pixel */
+static void vi_video_cb(const void *data, unsigned width, unsigned height, size_t pitch)
+{
+   unsigned y;
+   if (!data || data == RETRO_HW_FRAME_BUFFER_VALID)
+      return;
+   for (y = 0; y < height; y += 7)
+      pictures = hash(pictures, (const unsigned char *)data + y * pitch, width * 4u);
+   pictures = (pictures ^ width) * 0x01000193u ^ height;
+}
+
+/* A field's lines: equalization 6, @active ones, and what comes before and after, for a field of
+ * 525 half-lines */
+static void vi_write_mode(u32 active)
+{
+   list_add(VI_BASE + VI_MODE, (6u | active << 4) << 16 | 1u);
+}
+
+static void vi_write_blanking(u32 active)
+{
+   list_add(VI_BASE + VI_ODD, 3u << 16 | (504u - active * 2u));
+   list_add(VI_BASE + VI_EVEN, 2u << 16 | (505u - active * 2u));
+}
+
+static void random_vi(u32 *active)
+{
+   u32 reg, value;
+   switch (rnd(12))
+   {
+      case 0:
+         for (reg = 0; reg < VI_END; reg += 4)
+            list_add(VI_BASE + reg + 1u, 0);
+         break;
+      case 1: /* the frame is never shorter on the way */
+         value = 200u + rnd(44);
+         if (value > *active)
+            vi_write_mode(value);
+         vi_write_blanking(value);
+         if (value <= *active)
+            vi_write_mode(value);
+         *active = value;
+         break;
+      case 2:
+         list_add(VI_BASE + VI_WIDTH, rnd(0x7f7f) << 16 | (400u + rnd(70)));
+         break;
+      case 3:
+         list_add(VI_BASE + VI_BLANKING, (330u + rnd(80)) << 17 | (120u + rnd(80)) << 7 | 64u);
+         break;
+      case 4:
+         value = XFB + rnd(XFB_SIZE / 64u) * 32u;
+         list_add(VI_BASE + (rnd(2) ? VI_XFB_TOP : VI_XFB_BOTTOM),
+               rnd(6) == 0 ? 0u : rnd(2) ? value : value >> 5 | 0x10000000u
+               | rnd(8) / 7u << 29);
+         break;
+      case 5: /* the interrupts, some raised by hand */
+         reg = VI_INTERRUPT + rnd(4) * 4u;
+         list_add(VI_BASE + reg, rnd(2) << 31 | rnd(2) << 28 | rnd(540) << 16 | rnd(900));
+         break;
+      case 6:
+         reg = 0x14u + rnd(25) * 4u;
+         if ((reg < VI_XFB_TOP || reg > VI_INTERRUPT + 0xcu) && reg != 0x48u && reg != VI_CLOCK)
+            list_add(VI_BASE + reg, rnd(0));
+         break;
+      case 7:
+         value = 20u + rnd(24);
+         list_add(VI_BASE + 0x48u, (value << 8 | value * (1u + rnd(2))) << 16 | rnd(0x10000));
+         break;
+      case 8:
+         if (rnd(4) == 0)
+            list_add(VI_BASE + VI_CLOCK, rnd(2) << 16 | rnd(4));
+         else if (rnd(8) == 0) /* reset: the interrupts go */
+            list_add(VI_BASE + VI_MODE, (6u | *active << 4) << 16 | 3u | rnd(4) << 8);
+         break;
+      default:
+         for (value = rnd(6); value; value--)
+            list_add(VI_BASE + VI_BEAM + 1u, 0);
+         break;
+   }
+   list_add(VI_BASE + VI_BEAM + 1u, 0);
+   list_add(VI_BASE + VI_INTERRUPT + rnd(4) * 4u + 1u, 0);
+   list_add(PI_BASE + 1u, 0);
+}
+
+static int fuzz_vi(u32 rounds, int is_wii, int is_dual)
+{
+   saved_state_t state;
+   int failed       = 0;
+   u32 active       = 240;
+   u32 saved_active = active;
+   u32 round, i;
+   memset(&state, 0, sizeof(state));
+   for (i = 0; i < XFB_SIZE; i += 4)
+      put_ram(XFB + i, rnd(0));
+   list_length = 0;
+   list_add(VI_BASE + VI_CLOCK, 0);
+   vi_write_mode(active); /* first, for the frame not to get shorter */
+   vi_write_blanking(active);
+   if (!list_run())
+      return 1;
+   for (round = 0; round < rounds; round++)
+   {
+      list_length = 0;
+      for (i = rnd(20) + 1u; i; i--)
+         random_vi(&active);
+      if (!list_run())
+         break;
+      for (i = rnd(3); i; i--)
+         run();
+      printf("%u", round);
+      if (!is_dual)
+      {
+         struct retro_system_av_info info;
+         memset(&info, 0, sizeof(info));
+         p_av_info(&info);
+         printf(" %08x pictures %08x, %.6f by 1 at %.6f Hz",
+               hash(0x811c9dc5u, ram + MAILBOX + LIST, list_length * 8u), pictures,
+               info.geometry.aspect_ratio, info.timing.fps);
+      }
+      if (rnd(8) == 0)
+      {
+         failed      |= !state_save(&state, !is_wii && !is_dual);
+         saved_active = active;
+      }
+      else if (state.is_saved && rnd(12) == 0)
+      {
+         failed |= !state_load(&state);
+         active  = saved_active;
+      }
+      printf("\n");
+   }
+   free(state.data);
+   return failed || round != rounds;
+}
+
+static int vi_modes(void)
+{
+   u32 i;
+   for (i = 0; i < 120; i++)
+   {
+      u32 k;
+      /* long, for the beam to go far down, then short, with no width or with no lines at all */
+      list_length = 0;
+      list_add(VI_BASE + VI_WIDTH, 0x47690000u | (i % 3 == 1 ? 0u : 429u));
+      list_add(VI_BASE + VI_ODD, 0x03ff03ffu);
+      list_add(VI_BASE + VI_EVEN, 0x03ff03ffu);
+      vi_write_mode(i % 2 ? 240 : 1000);
+      if (!list_run())
+         return 1;
+      for (k = rnd(3); k; k--)
+         run();
+      list_length = 0;
+      if (i % 3 == 2)
+      {
+         list_add(VI_BASE + VI_ODD, 0);
+         list_add(VI_BASE + VI_EVEN, 0);
+         list_add(VI_BASE + VI_MODE, 1);
+      }
+      else
+      {
+         vi_write_mode(240);
+         vi_write_blanking(240);
+      }
+      if (!list_run())
+      {
+         printf("after mode %u\n", i);
+         return 1;
+      }
+   }
+   return 0;
+}
+
 static int decrementer(void)
 {
    /* past 2^32 cycles, of which there are 12 for each of its ticks */
@@ -660,15 +858,18 @@ int main(int argc, char **argv)
    {
       fprintf(stderr, "usage: hwregs <out.dol> gc|wii\n"
             "       hwregs <core> <dol> <system dir> <save dir> <mode> [seed] [rounds]\n"
-            "modes: fuzz, fuzz-wii, fifo, fifo-wii, fifo-dual, decrementer\n");
+            "modes: fuzz, fuzz-wii, fifo, fifo-wii, fifo-dual, vi, vi-wii,"
+            " vi-dual, vi-modes, decrementer\n");
       return 2;
    }
    system_dir   = argv[3];
    save_dir     = argv[4];
    sp1_option   = "255";
    mode         = argv[5];
-   if (!strcmp(mode, "fifo-dual"))
+   if (!strcmp(mode, "fifo-dual") || !strcmp(mode, "vi-dual"))
       cpu_thread_option = "enabled";
+   if (!strncmp(mode, "vi", 2))
+      aspect_option = "0"; /* what the registers make it */
    random_state = (argc > 6 ? (u32)atoi(argv[6]) : 1u) * 2654435761u | 1u;
    rounds       = argc > 7 ? (u32)atoi(argv[7]) : 300u;
 
@@ -693,10 +894,11 @@ int main(int argc, char **argv)
    SYM(p_unserialize, bool (*)(const void *, size_t), "retro_unserialize");
    SYM(p_unload_game, void (*)(void), "retro_unload_game");
    SYM(p_deinit, void (*)(void), "retro_deinit");
+   SYM(p_av_info, void (*)(struct retro_system_av_info *), "retro_get_system_av_info");
    SYM(p_memory_data, void *(*)(unsigned), "retro_get_memory_data");
 
    p_set_environment(env_cb);
-   p_set_video_refresh(video_cb);
+   p_set_video_refresh(!strncmp(mode, "vi", 2) ? vi_video_cb : video_cb);
    p_set_audio_sample(audio_cb);
    p_set_audio_sample_batch(audio_batch_cb);
    p_set_input_poll(input_poll_cb);
@@ -721,6 +923,10 @@ int main(int argc, char **argv)
 
    if (!strcmp(mode, "decrementer"))
       failed = decrementer();
+   else if (!strcmp(mode, "vi-modes"))
+      failed = vi_modes();
+   else if (!strncmp(mode, "vi", 2))
+      failed = fuzz_vi(rounds, !strcmp(mode, "vi-wii"), !strcmp(mode, "vi-dual"));
    else if (!strncmp(mode, "fifo", 4))
       failed = fuzz_fifo(rounds, !strcmp(mode, "fifo-wii"), !strcmp(mode, "fifo-dual"));
    else

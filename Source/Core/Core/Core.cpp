@@ -626,35 +626,6 @@ static void SealFieldAudio(Core::System& system)
   field_audio_seal((unsigned)frames);
 }
 
-void Callback_NewField(Core::System& system)
-{
-  if (s_frame_step)
-  {
-    s_frame_step = false;
-    cpu_break(&system.GetCPU());
-  }
-
-
-  // Sealed before the GPU loop is let go, so the retro_run this field ends finds it.
-  SealFieldAudio(system);
-
-  if (system.IsDualCoreMode())
-  {
-    /* fields before the CPU thread reaches its run loop are boot work
-     * (the FIFO player clearing the EFB), not the frontend's frames */
-    const bool gated = cpu_run_state_reached(&system.GetCPU());
-    /* Counted ended before the GPU loop is let go: the frontend's thread
-     * learns of the field from the GPU loop, and the next retro_run must
-     * find it ended, or it grants nothing and waits for a field the CPU
-     * thread, parked at the gate, never runs. */
-    if (gated)
-      retro_atomic_fetch_add_int(&s_fields_ended, 1);
-    fifo_stop_gpu_loop(&system.GetFifo());
-    if (gated)
-      FrameGateWait(system);
-  }
-}
-
 /* The CPU thread, at a field's end or resumed with a field owed: parks
  * until the next field is granted or the thread is asked to stop. Resumed,
  * outside the run loop, it also leaves for a job queued for it: a pause
@@ -731,18 +702,6 @@ void RunField(Core::System& system)
   }
   if (GetState(system) == State::Paused)
     SetState(system, State::Running, false);
-}
-
-void UpdateInputGate(bool require_focus, bool require_full_focus)
-{
-  // If the user accepts background input, controls should pass even if an on screen interface is on
-  const bool focus_passes =
-      !require_focus || ((host_renderer_has_focus() || host_tas_input_has_focus()) &&
-                         !host_ui_blocks_controller_state());
-  // Ignore full focus if we don't require basic focus
-  const bool full_focus_passes =
-      !require_focus || !require_full_focus || (focus_passes && host_renderer_has_full_focus());
-  ControlReference::SetInputGate(focus_passes && full_focus_passes);
 }
 
 void SingleCorePostRunShutdown()
@@ -839,4 +798,49 @@ void core_on_title_directly_booted(core_system_t* system)
 void core_on_es_title_changed(core_system_t* system)
 {
   Core::OnESTitleChanged(*system);
+}
+
+void core_on_new_field(core_system_t* system)
+{
+  if (Core::s_frame_step)
+  {
+    Core::s_frame_step = false;
+    cpu_break(&system->GetCPU());
+  }
+
+  // Sealed before the GPU loop is let go, so the retro_run this field ends finds it.
+  Core::SealFieldAudio(*system);
+
+  if (system->IsDualCoreMode())
+  {
+    /* fields before the CPU thread reaches its run loop are boot work
+     * (the FIFO player clearing the EFB), not the frontend's frames */
+    const bool gated = cpu_run_state_reached(&system->GetCPU());
+    /* Counted ended before the GPU loop is let go: the frontend's thread
+     * learns of the field from the GPU loop, and the next retro_run must
+     * find it ended, or it grants nothing and waits for a field the CPU
+     * thread, parked at the gate, never runs. */
+    if (gated)
+      retro_atomic_fetch_add_int(&Core::s_fields_ended, 1);
+    fifo_stop_gpu_loop(&system->GetFifo());
+    if (gated)
+      Core::FrameGateWait(*system);
+  }
+}
+
+void core_update_input_gate(bool require_focus, bool require_full_focus)
+{
+  // If the user accepts background input, controls should pass even if an on screen interface is on
+  const bool focus_passes =
+      !require_focus || ((host_renderer_has_focus() || host_tas_input_has_focus()) &&
+                         !host_ui_blocks_controller_state());
+  // Ignore full focus if we don't require basic focus
+  const bool full_focus_passes =
+      !require_focus || !require_full_focus || (focus_passes && host_renderer_has_full_focus());
+  ControlReference::SetInputGate(focus_passes && full_focus_passes);
+}
+
+bool core_has_fake_video_mode(core_system_t* system)
+{
+  return fifop_is_running_with_fake_vi_updates(system->GetFifoPlayer());
 }

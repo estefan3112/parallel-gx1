@@ -95,6 +95,15 @@ void core_on_title_directly_booted(core_system_t *system);
 /* ES changed the title, which comes to the former as well */
 void core_on_es_title_changed(core_system_t *system);
 
+/* The CPU thread, at a field's boundary: its audio is sealed, and in dual core the CPU waits until
+ * the frontend wants the next */
+void core_on_new_field(core_system_t *system);
+/* The CPU thread, before the controllers are polled: whether they are, as the frontend's window has
+ * the focus */
+void core_update_input_gate(bool require_focus, bool require_full_focus);
+/* Any thread: whether a FIFO log plays, whose video mode is made up (vi_fake_update) */
+bool core_has_fake_video_mode(core_system_t *system);
+
 RETRO_END_DECLS
 
 #endif

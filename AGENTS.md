@@ -501,10 +501,11 @@ delivery summary, not in the commit message.
   emulated GBA.
   `Tools/stutter/hwregs.sh <core> [reference core]` runs `hwregs.c`'s
   random accesses of the processor and audio interfaces, the gather pipe,
-  the GPU's FIFO on one core and two, and the IPC with IOS, and times the
-  decrementer; it must print PASS. Run it for any change to those, to the
-  command processor or to the timing, and for the FIFO its `fifo-dual`
-  mode on a core built with `-fsanitize=thread` too.
+  the GPU's FIFO and the video interface on one core and two, and the IPC
+  with IOS, and times the decrementer; it must print PASS. Run it for any
+  change to those, to the command processor or to the timing, and for the
+  FIFO and the video interface the `fifo-dual` and `vi-dual` modes on a
+  core built with `-fsanitize=thread` too.
 
 ### Measuring honestly
 

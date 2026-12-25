@@ -56,7 +56,7 @@ struct System::Impl
         m_serial_interface(system),
         m_system_timers(system, &m_power_pc.ppc.ppc_state.spr[SPR_DEC],
                         &m_power_pc.ppc.ppc_state.Exceptions),
-        m_video_interface(system),
+        m_video_interface(system, this),
         m_interpreter(system, &m_power_pc.ppc.ppc_state, &m_mmu.mmu, &m_power_pc.ppc.symbol_db),
         m_jit_interface(system), m_fifo_player(system)
   {
@@ -281,8 +281,13 @@ struct System::Impl
   xf_state_t m_xf_state_manager;
   struct OwnedVI
   {
-    video_interface_t vi{};
-    explicit OwnedVI(System& system) { vi_construct(&vi, &system); }
+    video_interface_t vi;
+    OwnedVI(System& system, Impl* impl)
+    {
+      vi_construct(&vi, &system, &impl->m_core_timing.ct, &impl->m_system_timers.st,
+                   &impl->m_processor_interface.pi, &impl->m_serial_interface.si,
+                   &impl->m_video_events.events.vi_end_field_event);
+    }
     ~OwnedVI() { vi_destroy(&vi); }
     OwnedVI(const OwnedVI&) = delete;
     OwnedVI& operator=(const OwnedVI&) = delete;

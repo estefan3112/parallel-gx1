@@ -17,12 +17,6 @@ class BoundingBox;
 class TextureCacheBase;
 class VertexManagerBase;
 
-enum class FieldType
-{
-  Odd,
-  Even,
-};
-
 class VideoBackendBase
 {
 public:

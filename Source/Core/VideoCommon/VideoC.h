@@ -24,6 +24,9 @@ void opcode_decoder_start_preprocessing(void);
  * the CPU reads are renewed */
 void video_fifo_ran_dry(void);
 
+/* The CPU thread: a field to show at @ticks. @fb_width in pixels, @fb_stride in bytes */
+void video_output_xfb(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height, u64 ticks);
+
 RETRO_END_DECLS
 
 #endif

@@ -7,6 +7,7 @@
 #include <stddef.h>
 
 #include <boolean.h>
+#include <retro_atomic.h>
 #include <retro_common_api.h>
 
 #include "Common/CommonTypes.h"
@@ -14,8 +15,14 @@
 
 RETRO_BEGIN_DECLS
 
-struct pointer_wrap;
+struct core_timing;
+struct ct_event_type;
+struct hookable_event;
 struct mmio_mapping;
+struct pointer_wrap;
+struct processor_interface;
+struct serial_interface;
+struct system_timers;
 
 /* VI Internal Hardware Addresses */
 enum
@@ -336,11 +343,26 @@ typedef union UVIHorizontalStepping
   };
 } UVIHorizontalStepping;
 
+typedef union UVIUnknownAARegister
+{
+  u32 Hex;
+  struct
+  {
+    u16 Lo, Hi;
+  };
+} UVIUnknownAARegister;
+
 /* The video interface: its registers, the half-line count it times fields and interrupts by,
  * and the refresh rate. A plain struct and functions on it, as everything here is to be. */
 typedef struct video_interface
 {
   core_system_t* system;
+  struct core_timing* timing;
+  struct system_timers* timers;
+  struct processor_interface* pi;
+  struct serial_interface* si;
+  /* the VideoEvents' */
+  struct hookable_event* end_field_event;
 
   /* Registers listed in order: */
   UVIVerticalTimingRegister vertical_timing_register;
@@ -360,7 +382,7 @@ typedef struct video_interface
   PictureConfigurationRegister picture_configuration;
   UVIHorizontalScaling horizontal_scaling;
   SVIFilterCoefTables filter_coef_tables;
-  u32 unknown_aa_register;  /* ??? 0x00FF0000 */
+  UVIUnknownAARegister unknown_aa_register;  /* ??? 0x00FF0000 */
   u16 clock;                /* 0: 27MHz, 1: 54MHz */
   UVIDTVStatus dtv_status;
   UVIHorizontalStepping fb_width;  /* Only correct when scaling is enabled? */
@@ -368,9 +390,11 @@ typedef struct video_interface
   /* 0xcc002076 - 0xcc00207f is full of 0x00FF: unknown */
   /* 0xcc002080 - 0xcc002100 even more unknown */
 
-  double target_refresh_rate;
-  u32 target_refresh_rate_numerator;
-  u32 target_refresh_rate_denominator;
+  /* What the registers come to, for any thread: only the CPU thread uses those. A float's bits,
+   * and two u32's. */
+  retro_atomic_int_t shared_aspect_ratio;
+  retro_atomic_int_t shared_refresh_rate_numerator;
+  retro_atomic_int_t shared_refresh_rate_denominator;
 
   u64 ticks_last_line_start;  /* number of ticks when the current full scanline started */
   u32 half_line_count;        /* number of halflines that have occurred for this full frame */
@@ -395,10 +419,14 @@ typedef struct video_interface
   bool config_lock_cursor;
 
   size_t config_changed_callback_id;
+  /* a FIFO log's video mode, from the GPU's side */
+  struct ct_event_type* event_type_fake_mode;
 } video_interface_t;
 
-/* Made with the system; gone with it */
-void vi_construct(video_interface_t* vi, core_system_t* system);
+/* Made with the system, whose parts it uses; gone with it */
+void vi_construct(video_interface_t* vi, core_system_t* system, struct core_timing* timing,
+                  struct system_timers* timers, struct processor_interface* pi,
+                  struct serial_interface* si, struct hookable_event* end_field_event);
 void vi_destroy(video_interface_t* vi);
 
 /* For BS2 HLE */
@@ -409,47 +437,28 @@ void vi_do_state(video_interface_t* vi, struct pointer_wrap* p);
 
 void vi_register_mmio(video_interface_t* vi, struct mmio_mapping* mmio, u32 base);
 
-/* The visible XFB's address */
-u32 vi_xfb_address_top(const video_interface_t* vi);
-u32 vi_xfb_address_bottom(const video_interface_t* vi);
-
-/* Update and draw framebuffer */
-void vi_update(video_interface_t* vi, u64 ticks);
-
 /* The VI event fires only on a half-line where something happens: a field's first or last line,
  * a field boundary, an SI poll, an interrupt's line. vi_on_event runs every half-line up to the
- * event's time, the ones between with no work, and schedules the next one with work. vi_sync
- * brings the half-line count up to now for whatever reads or changes it, short of a half-line
- * with work, which stays its event's; vi_reschedule moves the event after a write that changes
- * where the next one with work is. vi_prepare_for_state leaves the event on the very next
- * half-line, as one per half-line had it, before a savestate is taken. */
+ * event's time, the ones between with no work, and schedules the next one with work.
+ * vi_prepare_for_state leaves the event on the very next half-line, as one per half-line had it,
+ * before a savestate is taken. */
 void vi_on_event(video_interface_t* vi, u64 event_ticks);
-void vi_sync(video_interface_t* vi);
-void vi_reschedule(video_interface_t* vi);
 void vi_prepare_for_state(video_interface_t* vi);
 
-/* Whether to raise a VI interrupt */
-void vi_update_interrupts(video_interface_t* vi);
-
-/* Changes values pertaining to video mode */
-void vi_update_parameters(video_interface_t* vi);
-
+/* Any thread */
 double vi_target_refresh_rate(const video_interface_t* vi);
 u32 vi_target_refresh_rate_numerator(const video_interface_t* vi);
 u32 vi_target_refresh_rate_denominator(const video_interface_t* vi);
 
-u32 vi_ticks_per_sample(const video_interface_t* vi);
+/* The CPU thread. Neither is ever 0. */
 u32 vi_ticks_per_half_line(const video_interface_t* vi);
 u32 vi_ticks_per_field(const video_interface_t* vi);
 
-/* Not adjusted by the VBI clock override */
-u32 vi_nominal_ticks_per_half_line(const video_interface_t* vi);
-
-/* The aspect ratio of VI's active area (rarely matching pure 4:3), for standard aspect ratios
- * only: multiply it by 4/3 for widescreen */
+/* Any thread: the aspect ratio of VI's active area (rarely matching pure 4:3), for standard aspect
+ * ratios only: multiply it by 4/3 for widescreen */
 float vi_aspect_ratio(const video_interface_t* vi);
 
-/* A fake VI mode for a fifolog */
+/* Any thread: a fake VI mode for a fifolog, after a copy to an XFB aligned to 32 bytes */
 void vi_fake_update(video_interface_t* vi, u32 xfb_address, u32 fb_width, u32 fb_stride,
                     u32 fb_height);
 

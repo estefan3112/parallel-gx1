@@ -24,7 +24,6 @@ namespace Core
 class System;
 
 
-void Callback_NewField(Core::System& system);
 
 enum class State
 {
@@ -136,8 +135,6 @@ void FrameGateWait(Core::System& system, bool leave_for_jobs = false);
 bool FrameGateOwed();
 /* Any thread that asks the CPU thread to stop: wakes it from the gate. */
 void FrameGateKick();
-
-void UpdateInputGate(bool require_focus, bool require_full_focus = false);
 
 // takes boot
 void EmuThread(Core::System& system, boot_parameters_t* boot);

@@ -1,7 +1,7 @@
 #!/bin/sh
 # The processor and audio interfaces, the gather pipe, the GPU's FIFO, the IPC
-# with IOS and the decrementer: hwregs.c writes a GameCube and a Wii program
-# that use them and runs them on the core.
+# with IOS, the video interface and the decrementer: hwregs.c writes a
+# GameCube and a Wii program that use them and runs them on the core.
 #
 #    Tools/stutter/hwregs.sh <core> [reference core] [seeds]
 #
@@ -10,7 +10,7 @@
 # core, the GPU takes all of its FIFO, on its own thread too, states save and
 # load, the frontend keeps its signal stack and handler, and the decrementer
 # counts down as long as it is to. A core built with -fsanitize=thread shows
-# races between the CPU's and the GPU's threads in fifo-dual.
+# races between the CPU's and the GPU's threads in fifo-dual and vi-dual.
 #
 # Exits 0 and prints PASS when every check holds, 1 and a FAIL line for
 # each that does not. By hand, for any change to those, to the command
@@ -68,9 +68,11 @@ play() {
 }
 
 play decrementer "$CORE" gc.dol decrementer
+play vi-modes "$CORE" gc.dol vi-modes
 seed=1
 while [ "$seed" -le "$SEEDS" ]; do
-   for set in "gc fuzz" "wii fuzz-wii" "gc fifo" "wii fifo-wii" "gc fifo-dual"; do
+   for set in "gc fuzz" "wii fuzz-wii" "gc fifo" "wii fifo-wii" "gc fifo-dual" \
+         "gc vi" "wii vi-wii" "gc vi-dual"; do
       console=${set% *}
       mode=${set#* }
       play "$mode-$seed" "$CORE" "$console.dol" "$mode" "$seed"
