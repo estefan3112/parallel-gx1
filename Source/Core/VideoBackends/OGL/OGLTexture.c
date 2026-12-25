@@ -742,6 +742,7 @@ static void ogl_framebuffer_delete(struct gfx_framebuffer *base)
    ogl_framebuffer_t *framebuffer = (ogl_framebuffer_t*)base;
    if (!framebuffer)
       return;
+   ogl_forget_framebuffer(framebuffer->fbo);
    glDeleteFramebuffers(1, &framebuffer->fbo);
    free(framebuffer);
 }

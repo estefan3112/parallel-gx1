@@ -63,6 +63,7 @@ static struct
    uint32_t blending;
    GLuint shared_read_framebuffer;
    GLuint shared_draw_framebuffer;
+   GLuint bound_framebuffer; /* what GL draws into */
    float backbuffer_scale;
 } s_gfx;
 
@@ -628,17 +629,25 @@ void ogl_bind_shared_draw_framebuffer(void)
 
 void ogl_restore_framebuffer_binding(void)
 {
-   const ogl_framebuffer_t *framebuffer = (const ogl_framebuffer_t*)*s_gfx.framebuffer;
-   glBindFramebuffer(GL_FRAMEBUFFER, framebuffer ? framebuffer->fbo : 0);
+   glBindFramebuffer(GL_FRAMEBUFFER, s_gfx.bound_framebuffer);
+}
+
+void ogl_forget_framebuffer(GLuint fbo)
+{
+   if (s_gfx.bound_framebuffer == fbo)
+      s_gfx.bound_framebuffer = 0;
 }
 
 static void ogl_set_framebuffer(struct gfx_device *self, struct gfx_framebuffer *framebuffer)
 {
+   const GLuint fbo = ((const ogl_framebuffer_t*)framebuffer)->fbo;
    (void)self;
-   if (*s_gfx.framebuffer == framebuffer)
+   /* by what GL has too: one made at the address of the one that went is not it */
+   if (*s_gfx.framebuffer == framebuffer && s_gfx.bound_framebuffer == fbo)
       return;
-   glBindFramebuffer(GL_FRAMEBUFFER, ((const ogl_framebuffer_t*)framebuffer)->fbo);
-   *s_gfx.framebuffer = framebuffer;
+   glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+   s_gfx.bound_framebuffer = fbo;
+   *s_gfx.framebuffer      = framebuffer;
 }
 
 static void ogl_set_and_clear_framebuffer(struct gfx_device *self,

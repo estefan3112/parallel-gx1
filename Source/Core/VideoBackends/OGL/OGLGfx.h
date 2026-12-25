@@ -44,6 +44,8 @@ void ogl_bind_shared_read_framebuffer(void);
 void ogl_bind_shared_draw_framebuffer(void);
 /* The framebuffer drawn into bound again, after another was */
 void ogl_restore_framebuffer_binding(void);
+/* A framebuffer that goes is drawn into no longer: GL draws into none then */
+void ogl_forget_framebuffer(GLuint fbo);
 
 /* The buffers vertices and indices are streamed through, which a vertex array is made of */
 GLuint ogl_vertex_buffer_id(void);
