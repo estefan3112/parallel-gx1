@@ -464,6 +464,12 @@ static void ogl_set_pipeline(struct gfx_device *self, const struct gfx_pipeline 
    *s_gfx.pipeline = base;
 }
 
+void ogl_forget_pipeline(const struct gfx_pipeline *pipeline)
+{
+   if (*s_gfx.pipeline == pipeline)
+      *s_gfx.pipeline = NULL;
+}
+
 static void ogl_set_texture(struct gfx_device *self, uint32_t index,
       const struct gfx_texture *base)
 {

@@ -37,6 +37,8 @@ void ogl_shaders_create_header(void);
 void ogl_program_use(GLuint id);
 /* Something else bound one: the next is bound whichever it is */
 void ogl_program_forget(void);
+/* Deletes a program, which is in use no longer where it was: GL gives its name to another */
+void ogl_program_delete(GLuint id);
 /* Attributes and outputs by name, as the layouts say where the shader has them: before it links */
 void ogl_program_set_bindings(GLuint id, bool is_compute);
 /* Blocks and samplers by name, where the layouts do not give them: once it linked */

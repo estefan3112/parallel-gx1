@@ -279,7 +279,7 @@ static void program_release(ogl_program_t *program)
 {
    if (retro_atomic_fetch_sub_int(&program->refs, 1) > 1)
       return;
-   glDeleteProgram(program->id);
+   ogl_program_delete(program->id);
    program->id = 0;
    /* unless a newer program took its slot already */
    retro_atomic_cas_ptr(atomic_slot_map_slot(s_programs, program->key, sizeof(program->key)),
@@ -317,6 +317,8 @@ static void ogl_pipeline_delete(struct gfx_pipeline *base)
    ogl_pipeline_t *pipeline = (ogl_pipeline_t*)base;
    if (!pipeline)
       return;
+   /* the next pipeline set is bound, at this one's address or not */
+   ogl_forget_pipeline(base);
    /* the shaders are not the pipeline's */
    program_release(pipeline->program);
    free(pipeline);

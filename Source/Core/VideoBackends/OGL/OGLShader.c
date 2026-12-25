@@ -393,6 +393,16 @@ void ogl_program_forget(void)
    s_current_program = 0;
 }
 
+void ogl_program_delete(GLuint id)
+{
+   if (id && s_current_program == id)
+   {
+      glUseProgram(0);
+      s_current_program = 0;
+   }
+   glDeleteProgram(id);
+}
+
 void ogl_program_set_variables(GLuint id)
 {
    static const char *const blocks[4] = {"PSBlock", "VSBlock", "GSBlock", "UBERBlock"};

@@ -35,6 +35,8 @@ void ogl_efb_size(uint32_t *width, uint32_t *height);
 
 /* A texture is unbound where it is bound, as one that goes is */
 void ogl_unbind_texture(const struct gfx_texture *texture);
+/* A pipeline that goes is the one set no longer */
+void ogl_forget_pipeline(const struct gfx_pipeline *pipeline);
 
 /* The shared framebuffers, which textures are copied through where the extensions for it are
  * not there: slower, and the only way then */
