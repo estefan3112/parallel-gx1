@@ -8,7 +8,8 @@
 # With a reference, random accesses have to read the same on both, and leave
 # the same FIFO and states. Without one, or besides, they do not stop the
 # core, the GPU takes all of its FIFO, on its own thread too, states save and
-# load, and the decrementer counts down as long as it is to. A core built with -fsanitize=thread shows
+# load, the frontend keeps its signal stack and handler, and the decrementer
+# counts down as long as it is to. A core built with -fsanitize=thread shows
 # races between the CPU's and the GPU's threads in fifo-dual.
 #
 # Exits 0 and prints PASS when every check holds, 1 and a FAIL line for

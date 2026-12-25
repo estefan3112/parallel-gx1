@@ -27,6 +27,11 @@
  *
  * C89, no dependencies but libretro.h: builds on Linux (with -ldl) and on
  * Windows. */
+#ifndef _WIN32
+/* sigaltstack */
+#define _XOPEN_SOURCE 600
+#include <signal.h>
+#endif
 #define main exidev_main
 #include "exidev.c"
 #undef main
@@ -586,6 +591,50 @@ static int decrementer(void)
    return failed;
 }
 
+/* The frontend's own signal stack and handler, which some have on every thread: the core leaves
+ * them as they were */
+#ifdef _WIN32
+static void signals_set(void) {}
+static int signals_changed(void) { return 0; }
+#else
+static char signal_stack[0x10000];
+
+static void on_segv(int signal_number)
+{
+   (void)signal_number;
+   abort();
+}
+
+static void signals_set(void)
+{
+   stack_t stack;
+   struct sigaction action;
+   memset(&stack, 0, sizeof(stack));
+   memset(&action, 0, sizeof(action));
+   stack.ss_sp       = signal_stack;
+   stack.ss_size     = sizeof(signal_stack);
+   action.sa_handler = on_segv;
+   action.sa_flags   = SA_ONSTACK;
+   sigaltstack(&stack, NULL);
+   sigaction(SIGSEGV, &action, NULL);
+}
+
+static int signals_changed(void)
+{
+   stack_t stack;
+   struct sigaction action;
+   memset(&stack, 0, sizeof(stack));
+   memset(&action, 0, sizeof(action));
+   sigaltstack(NULL, &stack);
+   sigaction(SIGSEGV, NULL, &action);
+   if (stack.ss_sp == signal_stack && !(stack.ss_flags & SS_DISABLE)
+         && action.sa_handler == on_segv)
+      return 0;
+   fprintf(stderr, "the frontend's signal stack or handler is gone\n");
+   return 1;
+}
+#endif
+
 int main(int argc, char **argv)
 {
    void *core;
@@ -652,6 +701,7 @@ int main(int argc, char **argv)
    p_set_audio_sample_batch(audio_batch_cb);
    p_set_input_poll(input_poll_cb);
    p_set_input_state(input_state_cb);
+   signals_set();
    p_init();
    memset(&game, 0, sizeof(game));
    game.path = argv[2];
@@ -678,5 +728,6 @@ int main(int argc, char **argv)
 
    p_unload_game();
    p_deinit();
+   failed |= signals_changed();
    return failed;
 }

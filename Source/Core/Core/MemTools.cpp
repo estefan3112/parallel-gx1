@@ -3,8 +3,6 @@
 
 #include "Core/MemTools.h"
 
-#include <cstdlib>
-
 #include "Common/CommonFuncs.h"
 #include "Common/MsgHandler.h"
 
@@ -256,6 +254,8 @@ bool IsExceptionHandlerSupported()
 #elif defined(_POSIX_VERSION) && !defined(_M_GENERIC) && !(defined(TARGET_OS_TV) && TARGET_OS_TV)
 
 static struct sigaction old_sa_segv;
+/* the FIFO player runs without it */
+static bool is_installed;
 #if defined(__APPLE__)
 static struct sigaction old_sa_bus;
 #endif
@@ -305,16 +305,10 @@ static void sigsegv_handler(int sig, siginfo_t* info, void* raw_context)
 
 void InstallExceptionHandler()
 {
-  stack_t signal_stack;
-#ifdef __FreeBSD__
-  signal_stack.ss_sp = (char*)malloc(SIGSTKSZ);
-#else
-  signal_stack.ss_sp = malloc(SIGSTKSZ);
-#endif
-  signal_stack.ss_size = SIGSTKSZ;
-  signal_stack.ss_flags = 0;
-  if (sigaltstack(&signal_stack, nullptr) != 0)
-    PanicAlert("sigaltstack failed: %s", common_last_strerror().str);
+  if (is_installed)
+    return;
+  is_installed = true;
+  /* On the stack of the code that faulted: a thread's signal stack is the frontend's */
   struct sigaction sa{};
   sa.sa_sigaction = &sigsegv_handler;
   sa.sa_flags = SA_SIGINFO;
@@ -327,13 +321,9 @@ void InstallExceptionHandler()
 
 void UninstallExceptionHandler()
 {
-  stack_t signal_stack;
-  stack_t old_stack;
-  signal_stack.ss_flags = SS_DISABLE;
-  if (!sigaltstack(&signal_stack, &old_stack) && !(old_stack.ss_flags & SS_DISABLE))
-  {
-    free(old_stack.ss_sp);
-  }
+  if (!is_installed)
+    return;
+  is_installed = false;
   sigaction(SIGSEGV, &old_sa_segv, nullptr);
 #ifdef __APPLE__
   sigaction(SIGBUS, &old_sa_bus, nullptr);
