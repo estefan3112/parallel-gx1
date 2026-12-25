@@ -561,6 +561,7 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/ValueText.c \
 	$(CORE_DIR)/Source/Core/Common/GL/GLUtil.c \
 	$(CORE_DIR)/Source/Core/Common/GL/GLExtensions/GLExtensions.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/OGL/OGLConfig.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/OGL/OGLGfx.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/OGL/OGLPipeline.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/OGL/OGLQueries.c \
@@ -748,7 +749,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoCommon/XFMemory.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/XFStateManager.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/XFStructs.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/OGL/OGLConfig.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/OGL/OGLMain.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullBackend.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/Clipper.cpp \

@@ -723,7 +723,7 @@ bool Video_InitializeBackend()
     return false;
   }
 
-  // this calls InitializeGLExtensions, FillBackendInfo and InitializeShared internally
+  // the backend fills its info and brings itself up
   return g_video_backend->Initialize(efbScale);
 }
 

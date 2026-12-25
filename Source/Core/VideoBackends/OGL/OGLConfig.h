@@ -97,6 +97,8 @@ void ogl_init_driver_info(void);
 /* Fills g_ogl_config and the rest of g_backend_info from the context; false where it lacks
  * something the backend cannot do without */
 bool ogl_populate_config(const gl_context_t *main_gl_context);
+/* What the backend can do, of the context: its extensions are loaded first */
+bool ogl_fill_backend_info(const gl_context_t *context);
 
 RETRO_END_DECLS
 

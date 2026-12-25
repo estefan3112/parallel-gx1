@@ -27,8 +27,5 @@ public:
 
   static constexpr const char* CONFIG_NAME = "OGL";
 
-public:
-  bool InitializeGLExtensions(const gl_context_t* context);
-  bool FillBackendInfo(const gl_context_t* context);
 };
 }  // namespace OGL
