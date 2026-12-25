@@ -609,14 +609,15 @@ void ContextReset(void)
       g_backend_info.bSupportsLogicOp = false;
     }
 
+    /* before the root signatures, which the bounding box and per-pixel lighting shape */
+    UpdateActiveConfig();
+
     if (!dx12_context_create_resources())
     {
       ERROR_LOG(VIDEO, "Failed to create D3D12 global resources");
       dx12_context_destroy();
       return;
     }
-
-    UpdateActiveConfig();
 
     s_gpu_wanted = config_get_bool(&MAIN_CPU_THREAD);
     DX12Output* const output = new DX12Output(
