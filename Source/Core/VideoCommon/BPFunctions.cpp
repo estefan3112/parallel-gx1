@@ -190,15 +190,14 @@ ScissorResult ComputeScissorRects(ScissorPos scissor_top_left, ScissorPos scisso
   return ScissorResult{scissor_top_left, scissor_bottom_right, scissor_offset, viewport};
 }
 
-void SetScissorAndViewport(FramebufferManager* frame_buffer_manager, ScissorPos scissor_top_left,
-                           ScissorPos scissor_bottom_right, ScissorOffset scissor_offset,
-                           XFViewport viewport)
+void SetScissorAndViewport(ScissorPos scissor_top_left, ScissorPos scissor_bottom_right,
+                           ScissorOffset scissor_offset, XFViewport viewport)
 {
   const auto result = BPFunctions::ComputeScissorRects(scissor_top_left, scissor_bottom_right,
                                                        scissor_offset, viewport);
   auto native_rc = result.Best();
 
-  auto target_rc = frame_buffer_manager->ConvertEFBRectangle(native_rc.rect);
+  auto target_rc = fbm_scale_rect(&native_rc.rect);
   auto converted_rc = gfx_framebuffer_rect_native(&target_rc, g_gfx->framebuffer->height);
   gfx_set_scissor_rect(&converted_rc);
 
@@ -216,10 +215,10 @@ void SetScissorAndViewport(FramebufferManager* frame_buffer_manager, ScissorPos 
     raw_height = std::round(raw_height);
   }
 
-  float x = frame_buffer_manager->EFBToScaledXf(raw_x);
-  float y = frame_buffer_manager->EFBToScaledYf(raw_y);
-  float width = frame_buffer_manager->EFBToScaledXf(raw_width);
-  float height = frame_buffer_manager->EFBToScaledYf(raw_height);
+  float x = fbm_scale_xf(raw_x);
+  float y = fbm_scale_yf(raw_y);
+  float width = fbm_scale_xf(raw_width);
+  float height = fbm_scale_yf(raw_height);
   float min_depth = (viewport.farZ - viewport.zRange) / 16777216.0f;
   float max_depth = viewport.farZ / 16777216.0f;
   if (width < 0.f)
@@ -316,9 +315,9 @@ void SetBlendMode()
     - convert the RGBA8 color to RGBA6/RGB8/RGB565 and convert it to RGBA8 again
     - convert the Z24 depth value to Z16 and back to Z24
 */
-bool ClearScreen(FramebufferManager* frame_buffer_manager, const struct gfx_rect& rc,
-                 bool color_enable, bool alpha_enable, bool z_enable, PixelFormat pixel_format,
-                 u32 clear_color_ar, u32 clear_color_gb, u32 clear_z_value)
+bool ClearScreen(const struct gfx_rect& rc, bool color_enable, bool alpha_enable, bool z_enable,
+                 PixelFormat pixel_format, u32 clear_color_ar, u32 clear_color_gb,
+                 u32 clear_z_value)
 {
   // (1): Disable unused color channels
   if (pixel_format == PIXEL_FORMAT_RGB8_Z24 || pixel_format == PIXEL_FORMAT_RGB565_Z16 ||
@@ -342,16 +341,14 @@ bool ClearScreen(FramebufferManager* frame_buffer_manager, const struct gfx_rect
       color = RGBA8ToRGB565ToRGBA8(color);
       z = Z24ToZ16ToZ24(z);
     }
-    frame_buffer_manager->ClearEFB(rc, color_enable, alpha_enable, z_enable, color, z,
-                                   pixel_format);
+    fbm_clear(&rc, color_enable, alpha_enable, z_enable, color, z, pixel_format);
     return true;
   }
 
   return false;
 }
 
-void OnPixelFormatChange(FramebufferManager* frame_buffer_manager, PixelFormat pixel_format,
-                         DepthFormat z_format)
+void OnPixelFormatChange(PixelFormat pixel_format, DepthFormat z_format)
 {
   // TODO : Check for Z compression format change
   // When using 16bit Z, the game may enable a special compression format which we might need to
@@ -369,9 +366,9 @@ void OnPixelFormatChange(FramebufferManager* frame_buffer_manager, PixelFormat p
   if (!g_ActiveConfig.bEFBEmulateFormatChanges)
     return;
 
-  const auto old_format = frame_buffer_manager->GetPrevPixelFormat();
+  const auto old_format = g_fbm.pixel_format;
   const auto new_format = pixel_format;
-  frame_buffer_manager->StorePixelFormat(new_format);
+  g_fbm.pixel_format = new_format;
 
   DEBUG_LOG(VIDEO, "pixelfmt: pixel=%u, zc=%u", static_cast<unsigned>(new_format),
             static_cast<unsigned>(z_format));

@@ -90,8 +90,8 @@ void VideoBackend::FillBackendInfo()
   // the counts every D3D12 device has, narrowed to the device's own after.
   g_backend_info.num_adapters = 0;
   if (dx12_context_exists())
-    g_backend_info.AAModes = dx12_context_aa_modes(
-        d3d_texture_format(static_cast<u32>(FramebufferManager::GetEFBColorFormat()), false));
+    g_backend_info.AAModes =
+        dx12_context_aa_modes(d3d_texture_format(static_cast<u32>(fbm_color_format()), false));
   else
     g_backend_info.AAModes = backend_aa_mode_bit(1) | backend_aa_mode_bit(2) |
                              backend_aa_mode_bit(4) | backend_aa_mode_bit(8);

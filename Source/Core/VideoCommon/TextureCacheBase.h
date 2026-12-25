@@ -89,7 +89,7 @@ struct TCacheEntry
   bool should_force_safe_hashing = false;  // for XFB
   bool is_xfb_copy = false;
   bool is_xfb_container = false;
-  // An XFB copy's depth and motion vectors lent with it (FramebufferManager::LendEFB): the slot,
+  // An XFB copy's depth and motion vectors lent with it (fbm_lend): the slot,
   // -1 when none, and its generation
   s8 lend_slot = -1;
   u32 lend_generation = 0;

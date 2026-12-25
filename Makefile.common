@@ -426,6 +426,7 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoCommon/AsyncRequests.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/DriverDetails.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/BoundingBox.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/FramebufferManager.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/Gfx.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/GfxBackend.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/PipelineUtils.c \
@@ -719,7 +720,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPStructs.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/CPUCull.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/EFBInterface.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/FramebufferManager.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GeometryShaderManager.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Config/GraphicsMod.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Config/GraphicsModGroup.cpp \

@@ -486,7 +486,6 @@ bool VideoBackendBase::InitializeShared(struct gfx_device* gfx, VertexManagerBas
   g_texture_cache = new TextureCacheBase();
 
   g_presenter = new VideoCommon::Presenter();
-  g_framebuffer_manager = new FramebufferManager();
   g_shader_cache = new VideoCommon::ShaderCache();
   delete g_graphics_mod_manager;
   g_graphics_mod_manager = new GraphicsModManager();
@@ -494,8 +493,7 @@ bool VideoBackendBase::InitializeShared(struct gfx_device* gfx, VertexManagerBas
 
   if (!g_vertex_manager->Initialize() || !g_shader_cache->Initialize() ||
       !g_gfx_ops->perf_query_initialize(g_perf_query) || !g_presenter->Initialize() ||
-      !g_framebuffer_manager->Initialize(g_ActiveConfig.iEFBScale) ||
-      !g_texture_cache->Initialize() ||
+      !fbm_init(g_ActiveConfig.iEFBScale) || !g_texture_cache->Initialize() ||
       (g_backend_info.bSupportsBBox && !bounding_box_initialize(g_bounding_box)) ||
       !g_graphics_mod_manager->Initialize())
   {
@@ -557,8 +555,7 @@ void VideoBackendBase::ShutdownShared()
   delete g_texture_cache;
   g_texture_cache = nullptr;
   TCacheEntryPoolFree();
-  delete g_framebuffer_manager;
-  g_framebuffer_manager = nullptr;
+  fbm_free();
   delete g_shader_cache;
   g_shader_cache = nullptr;
   /* nothing compiles now: every thread's rslc block goes */

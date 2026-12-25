@@ -75,8 +75,7 @@ void psm_redo(pixel_shader_manager_t* psm)
 {
   psm->fog_range_adjusted_changed = true;
 
-  psm_set_efb_scale_changed(psm, g_framebuffer_manager->EFBToScaledXf(1),
-                            g_framebuffer_manager->EFBToScaledYf(1));
+  psm_set_efb_scale_changed(psm, fbm_scale_xf(1), fbm_scale_yf(1));
   psm_set_fog_param_changed(psm);
 
   psm->dirty = true;
@@ -113,8 +112,7 @@ void psm_set_constants(pixel_shader_manager_t* psm)
       // so to simplify I use the hi coefficient as K in the shader taking 256 as the scale
       // TODO: Shouldn't this be EFBToScaledXf?
       psm->constants.fogf[2] = ScreenSpaceCenter;
-      psm->constants.fogf[3] =
-          (float)g_framebuffer_manager->EFBToScaledX((int)(2.0f * xfmem.viewport.wd));
+      psm->constants.fogf[3] = (float)fbm_scale((int)(2.0f * xfmem.viewport.wd));
 
       for (i = 0; i < sizeof(bpmem.fogRange.K) / sizeof(bpmem.fogRange.K[0]); i++)
       {

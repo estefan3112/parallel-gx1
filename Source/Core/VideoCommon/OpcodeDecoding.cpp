@@ -270,5 +270,5 @@ void opcode_decoder_start_preprocessing(void)
 void video_fifo_ran_dry(void)
 {
   g_vertex_manager->Flush();
-  g_framebuffer_manager->RefreshPeekCache();
+  fbm_refresh_peeks();
 }

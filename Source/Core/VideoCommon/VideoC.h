@@ -14,8 +14,11 @@
 RETRO_BEGIN_DECLS
 
 struct gfx_data_reader;
+struct gfx_framebuffer;
 struct gfx_pipeline;
 struct gfx_shader;
+struct gfx_texture;
+struct gfx_texture_config;
 struct gfx_vertex_format;
 struct gfx_vertex_manager;
 struct pointer_wrap;
@@ -72,6 +75,13 @@ const struct gfx_shader *shader_cache_texcoord_geometry_shader(void);
 const struct gfx_shader *shader_cache_color_geometry_shader(void);
 /* Copies a texture to an RGBA8 one, both layers of it when stereo */
 const struct gfx_pipeline *shader_cache_copy_rgba8_pipeline(bool stereo);
+
+/* A texture in a savestate, as config has it. Loaded, it comes with a framebuffer where it is a
+ * render target, both the caller's; NULL where it could not be. */
+void texture_cache_serialize_texture(struct gfx_texture *texture,
+      const struct gfx_texture_config *config, struct pointer_wrap *p);
+struct gfx_texture *texture_cache_deserialize_texture(struct pointer_wrap *p,
+      struct gfx_framebuffer **framebuffer);
 
 /* How many times the native EFB's size fits the picture's */
 u32 presenter_auto_integral_scale(void);

@@ -277,6 +277,9 @@ static INLINE struct gfx_texture_config gfx_texture_config_make(u32 width, u32 h
    config.format  = format;
    config.flags   = flags;
    config.type    = (uint8_t)type;
+   config.pad[0]  = 0;
+   config.pad[1]  = 0;
+   config.pad[2]  = 0;
    return config;
 }
 

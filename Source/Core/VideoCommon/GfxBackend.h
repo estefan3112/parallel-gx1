@@ -87,6 +87,7 @@ struct gfx_texture_config
    uint32_t format;  /* enum gfx_texture_format */
    uint32_t flags;   /* GFX_TEXFLAG_* */
    uint8_t  type;    /* enum gfx_texture_type */
+   uint8_t  pad[3];  /* zeros: a savestate has them */
 };
 
 /* SamplerState: its two words */

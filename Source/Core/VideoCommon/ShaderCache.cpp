@@ -926,7 +926,7 @@ struct gfx_pipeline_config ShaderCache::GetGXPipelineConfig(
   config.rasterization = rasterization_state.hex;
   config.depth = depth_state.hex;
   config.blending = blending_state.hex;
-  config.framebuffer = g_framebuffer_manager->GetEFBFramebufferState().hex;
+  config.framebuffer = fbm_framebuffer_state().hex;
   return config;
 }
 

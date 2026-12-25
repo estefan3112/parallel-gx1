@@ -13,8 +13,6 @@
 #include "VideoCommon/GfxRect.h"
 #include "VideoCommon/XFMemory.h"
 
-class FramebufferManager;
-
 namespace BPFunctions
 {
 struct ScissorRange
@@ -164,17 +162,17 @@ ScissorResult ComputeScissorRects(ScissorPos scissor_top_left, ScissorPos scisso
 
 void FlushPipeline();
 void SetGenerationMode();
-void SetScissorAndViewport(FramebufferManager* frame_buffer_manager, ScissorPos scissor_top_left,
+void SetScissorAndViewport(ScissorPos scissor_top_left,
                            ScissorPos scissor_bottom_right, ScissorOffset scissor_offset,
                            XFViewport viewport);
 void SetDepthMode();
 void SetBlendMode();
 
 // Returns true if the EFB was triggered to clear
-bool ClearScreen(FramebufferManager* frame_buffer_manager, const struct gfx_rect& rc,
+bool ClearScreen(const struct gfx_rect& rc,
                  bool color_enable, bool alpha_enable, bool z_enable, PixelFormat pixel_format,
                  u32 clear_color_ar, u32 clear_color_gb, u32 clear_z_value);
 
-void OnPixelFormatChange(FramebufferManager* frame_buffer_manager, PixelFormat pixel_format,
+void OnPixelFormatChange(PixelFormat pixel_format,
                          DepthFormat z_format);
 }  // namespace BPFunctions

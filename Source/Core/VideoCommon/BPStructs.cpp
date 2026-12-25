@@ -187,8 +187,8 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     {
       g_texture_cache->FlushEFBCopies();
       g_texture_cache->FlushStaleBinds();
-      g_framebuffer_manager->InvalidatePeekCache(false);
-      g_framebuffer_manager->RefreshPeekCache();
+      fbm_invalidate_peeks(false);
+      fbm_refresh_peeks();
       auto& system = Core::System::GetInstance();
       if (!fifo_use_deterministic_gpu_thread(&system.GetFifo()))
         pe_set_finish(&system.GetPixelEngine(), cycles_into_future);  // may generate interrupt
@@ -206,8 +206,8 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
   {
     g_texture_cache->FlushEFBCopies();
     g_texture_cache->FlushStaleBinds();
-    g_framebuffer_manager->InvalidatePeekCache(false);
-    g_framebuffer_manager->RefreshPeekCache();
+    fbm_invalidate_peeks(false);
+    fbm_refresh_peeks();
     auto& system = Core::System::GetInstance();
     if (!fifo_use_deterministic_gpu_thread(&system.GetFifo()))
     {
@@ -221,8 +221,8 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
   {
     g_texture_cache->FlushEFBCopies();
     g_texture_cache->FlushStaleBinds();
-    g_framebuffer_manager->InvalidatePeekCache(false);
-    g_framebuffer_manager->RefreshPeekCache();
+    fbm_invalidate_peeks(false);
+    fbm_refresh_peeks();
     auto& system = Core::System::GetInstance();
     if (!fifo_use_deterministic_gpu_thread(&system.GetFifo()))
     {
@@ -358,10 +358,9 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
               depth_cleared || (PE_copy.clear && bpmem.blendmode.color_update && alpha);
           int lend = -1;
           if (xfb_copy && motion_cleared && !is_depth_copy && srcRect.left == 0 &&
-              srcRect.top == 0 && yScale == 1.0f &&
-              g_framebuffer_manager->GetEFBMotionVectorTexture() &&
-              g_framebuffer_manager->LendEFB(srcRect, depth_cleared, g_presenter->GetLentBusy(),
-                                             &xfb_copy->lend_slot, &xfb_copy->lend_generation))
+              srcRect.top == 0 && yScale == 1.0f && g_fbm.motion_vectors &&
+              fbm_lend(&srcRect, depth_cleared, g_presenter->GetLentBusy(), &xfb_copy->lend_slot,
+                       &xfb_copy->lend_generation))
           {
             lend = xfb_copy->lend_slot;
           }
@@ -411,12 +410,12 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
       const auto color_ar = bpmem.clearcolorAR;
       const auto color_gb = bpmem.clearcolorGB;
       const auto z_value = bpmem.clearZValue;
-      ClearScreen(g_framebuffer_manager, srcRect, color_enable, alpha_enable, z_enable,
-                  pixel_format, color_ar, color_gb, z_value);
+      ClearScreen(srcRect, color_enable, alpha_enable, z_enable, pixel_format, color_ar, color_gb,
+                  z_value);
 
       // Scissor rect must be restored.
-      BPFunctions::SetScissorAndViewport(g_framebuffer_manager, bpmem.scissorTL,
-                                         bpmem.scissorBR, bpmem.scissorOffset, xfmem.viewport);
+      BPFunctions::SetScissorAndViewport(bpmem.scissorTL, bpmem.scissorBR, bpmem.scissorOffset,
+                                         xfmem.viewport);
     }
 
     return;
@@ -555,8 +554,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     return;
 
   case BPMEM_ZCOMPARE:  // Set the Z-Compare and EFB pixel format
-    OnPixelFormatChange(g_framebuffer_manager, bpmem.zcontrol.pixel_format,
-                        bpmem.zcontrol.zformat);
+    OnPixelFormatChange(bpmem.zcontrol.pixel_format, bpmem.zcontrol.zformat);
     if (bp.changes & 7)
       SetBlendMode();  // dual source could be activated by changing to PIXELFMT_RGBA6_Z24
     psm_set_zmode_control(&pixel_shader_manager);
@@ -861,10 +859,9 @@ void BPReload()
   // let's not risk actually replaying any writes.
   // note that PixelShaderManager is already covered since it has its own DoState.
   SetGenerationMode();
-  BPFunctions::SetScissorAndViewport(g_framebuffer_manager, bpmem.scissorTL, bpmem.scissorBR,
-                                     bpmem.scissorOffset, xfmem.viewport);
+  BPFunctions::SetScissorAndViewport(bpmem.scissorTL, bpmem.scissorBR, bpmem.scissorOffset,
+                                     xfmem.viewport);
   SetDepthMode();
   SetBlendMode();
-  OnPixelFormatChange(g_framebuffer_manager, bpmem.zcontrol.pixel_format,
-                      bpmem.zcontrol.zformat);
+  OnPixelFormatChange(bpmem.zcontrol.pixel_format, bpmem.zcontrol.zformat);
 }

@@ -77,7 +77,7 @@ void CheckForConfigChanges()
 
   // EFB tile cache doesn't need to notify the backend.
   if (old_efb_access_tile_size != g_ActiveConfig.iEFBAccessTileSize)
-    g_framebuffer_manager->SetEFBCacheTileSize(std::max(g_ActiveConfig.iEFBAccessTileSize, 0));
+    fbm_set_tile_size(std::max(g_ActiveConfig.iEFBAccessTileSize, 0));
 
   // Determine which (if any) settings have changed.
   ShaderHostConfig new_host_config = shader_host_config_current();
@@ -112,7 +112,7 @@ void CheckForConfigChanges()
   if (changed_bits == 0)
     return;
 
-  float old_scale = g_framebuffer_manager->GetEFBScale();
+  float old_scale = g_fbm.scale;
 
   // What the compiler workers have in hand is made with the shaders and framebuffers it was
   // queued for: done before either changes under it
@@ -123,10 +123,10 @@ void CheckForConfigChanges()
   if (changed_bits & (CONFIG_CHANGE_BIT_MULTISAMPLES | CONFIG_CHANGE_BIT_STEREO_MODE |
                       CONFIG_CHANGE_BIT_TARGET_SIZE | CONFIG_CHANGE_BIT_HDR))
   {
-    g_framebuffer_manager->RecreateEFBFramebuffer(g_ActiveConfig.iEFBScale);
+    fbm_recreate(g_ActiveConfig.iEFBScale);
   }
 
-  if (old_scale != g_framebuffer_manager->GetEFBScale())
+  if (old_scale != g_fbm.scale)
   {
     auto& system = Core::System::GetInstance();
     auto& pixel_shader_manager = system.GetPixelShaderManager();
@@ -141,14 +141,14 @@ void CheckForConfigChanges()
     g_vertex_manager->InvalidatePipelineObject();
     g_shader_cache->SetHostConfig(new_host_config);
     g_shader_cache->Reload();
-    g_framebuffer_manager->RecompileShaders();
+    fbm_recompile_shaders();
   }
 
   // Viewport and scissor rect have to be reset since they will be scaled differently.
   if (changed_bits & CONFIG_CHANGE_BIT_TARGET_SIZE)
   {
-    BPFunctions::SetScissorAndViewport(g_framebuffer_manager, bpmem.scissorTL,
-                                       bpmem.scissorBR, bpmem.scissorOffset, xfmem.viewport);
+    BPFunctions::SetScissorAndViewport(bpmem.scissorTL, bpmem.scissorBR, bpmem.scissorOffset,
+                                       xfmem.viewport);
   }
 
   // Notify all listeners

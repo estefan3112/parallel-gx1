@@ -145,7 +145,7 @@ DataReader VertexManagerBase::BasePrepareForAdditionalData(OpcodeDecoder::Primit
                                                            u32 count, u32 stride, bool cullall)
 {
   // Flush all EFB pokes. Since the buffer is shared, we can't draw pokes+primitives concurrently.
-  g_framebuffer_manager->FlushEFBPokes();
+  fbm_flush_pokes();
 
   // The SSE vertex loader can write up to 4 bytes past the end
   u32 const needed_vertex_bytes = count * stride + 4;
@@ -603,7 +603,7 @@ void VertexManagerBase::Flush()
     OnDraw();
 
     // The EFB cache is now potentially stale.
-    g_framebuffer_manager->FlagPeekCacheAsOutOfDate();
+    fbm_flag_peeks_out_of_date();
   }
 
   if (xfmem.numTexGen.numTexGens != bpmem.genMode.numtexgens)
@@ -1046,8 +1046,8 @@ void VertexManagerBase::UploadMotionVectors(PrimitiveType primitive_type, bool g
     return;
 
   // mv_scale: half the viewport in pixels, y down
-  block[0][0] = 0.5f * std::fabs(g_framebuffer_manager->EFBToScaledXf(2.f * xfmem.viewport.wd));
-  block[0][1] = -0.5f * std::fabs(g_framebuffer_manager->EFBToScaledXf(2.f * xfmem.viewport.ht));
+  block[0][0] = 0.5f * std::fabs(fbm_scale_xf(2.f * xfmem.viewport.wd));
+  block[0][1] = -0.5f * std::fabs(fbm_scale_xf(2.f * xfmem.viewport.ht));
   // the jitter, in clip space: a pixel is 1 / mv_scale
   {
     float jitter_x, jitter_y;

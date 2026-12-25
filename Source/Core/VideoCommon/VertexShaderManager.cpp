@@ -289,12 +289,10 @@ static void vsm_set_viewport(vertex_shader_manager_t* vsm)
   // BP registers 0x01-0x04 need to be considered here.
   const float pixel_center_correction = 7.0f / 12.0f - 0.5f;
   const bool bUseVertexRounding = video_config_vertex_rounding(&g_ActiveConfig);
-  const float viewport_width = bUseVertexRounding ?
-                                   (2.f * xfmem.viewport.wd) :
-                                   g_framebuffer_manager->EFBToScaledXf(2.f * xfmem.viewport.wd);
-  const float viewport_height = bUseVertexRounding ?
-                                    (2.f * xfmem.viewport.ht) :
-                                    g_framebuffer_manager->EFBToScaledXf(2.f * xfmem.viewport.ht);
+  const float viewport_width =
+      bUseVertexRounding ? (2.f * xfmem.viewport.wd) : fbm_scale_xf(2.f * xfmem.viewport.wd);
+  const float viewport_height =
+      bUseVertexRounding ? (2.f * xfmem.viewport.ht) : fbm_scale_xf(2.f * xfmem.viewport.ht);
   const float pixel_size_x = 2.f / viewport_width;
   const float pixel_size_y = 2.f / viewport_height;
   constants->pixelcentercorrection[0] = pixel_center_correction * pixel_size_x;
@@ -332,8 +330,8 @@ static void vsm_set_viewport(vertex_shader_manager_t* vsm)
   }
 
   vsm->dirty = true;
-  BPFunctions::SetScissorAndViewport(g_framebuffer_manager, bpmem.scissorTL, bpmem.scissorBR,
-                                     bpmem.scissorOffset, xfmem.viewport);
+  BPFunctions::SetScissorAndViewport(bpmem.scissorTL, bpmem.scissorBR, bpmem.scissorOffset,
+                                     xfmem.viewport);
 }
 
 static void vsm_set_projection(vertex_shader_manager_t* vsm, const char* const* textures,

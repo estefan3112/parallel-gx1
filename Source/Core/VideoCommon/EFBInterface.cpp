@@ -28,7 +28,7 @@ void EFBReinterpretPixelData(EFBReinterpretType convtype)
 {
   if (g_video_backend_kind == VIDEO_BACKEND_NULL || g_video_backend_kind == VIDEO_BACKEND_SOFTWARE)
     return;
-  g_framebuffer_manager->ReinterpretPixelData(convtype);
+  fbm_reinterpret_pixels(convtype);
 }
 
 struct EFBPeek
@@ -56,25 +56,25 @@ struct EFBPokeDepthEvent
 static void PeekColorOnGPU(void* data)
 {
   EFBPeek* const peek = static_cast<EFBPeek*>(data);
-  peek->color = g_framebuffer_manager->PeekEFBColor(peek->x, peek->y);
+  peek->color = fbm_peek_color(peek->x, peek->y);
 }
 
 static void PeekDepthOnGPU(void* data)
 {
   EFBPeek* const peek = static_cast<EFBPeek*>(data);
-  peek->depth = g_framebuffer_manager->PeekEFBDepth(peek->x, peek->y);
+  peek->depth = fbm_peek_depth(peek->x, peek->y);
 }
 
 static void PokeColorOnGPU(void* data)
 {
   const EFBPokeColorEvent* const poke = static_cast<const EFBPokeColorEvent*>(data);
-  g_framebuffer_manager->PokeEFBColor(poke->x, poke->y, poke->color);
+  fbm_poke_color(poke->x, poke->y, poke->color);
 }
 
 static void PokeDepthOnGPU(void* data)
 {
   const EFBPokeDepthEvent* const poke = static_cast<const EFBPokeDepthEvent*>(data);
-  g_framebuffer_manager->PokeEFBDepth(poke->x, poke->y, poke->depth);
+  fbm_poke_depth(poke->x, poke->y, poke->depth);
 }
 
 static u32 PeekColorInternal(u16 x, u16 y)

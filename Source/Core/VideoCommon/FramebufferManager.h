@@ -1,259 +1,216 @@
-// Copyright 2010 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2010 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+/* The EFB: the framebuffer the game draws into, at the internal resolution, and the CPU's reads
+ * and writes of it. There is one, of the video thread. Coordinates are the native EFB's (640 by
+ * 528) unless said otherwise; a scaled one is a texel's. */
+#ifndef VIDEOCOMMON_FRAMEBUFFER_MANAGER_H
+#define VIDEOCOMMON_FRAMEBUFFER_MANAGER_H
 
-#pragma once
-
-#include <memory>
-#include <type_traits>
+#include <boolean.h>
+#include <retro_common_api.h>
+#include <retro_inline.h>
 
 #include "Common/CommonTypes.h"
-
+#include "Common/HookableEvent.h"
+#include "VideoCommon/BPMemory.h"
 #include "VideoCommon/Gfx.h"
-#include "VideoCommon/GfxRect.h"
-#include "VideoCommon/RenderState.h"
-#include "VideoCommon/VideoEvents.h"
 
-struct gfx_vertex_format;
+RETRO_BEGIN_DECLS
+
 struct pointer_wrap;
 
-constexpr u32 NUM_EFB_REINTERPRET_TYPES = 6;
+#define NUM_EFB_REINTERPRET_TYPES 6
+#define FBM_LEND_SLOTS 6
 
-class FramebufferManager final
+struct fbm_poke_vertex;
+struct fbm_cache_tile;
+
+/* The CPU's copy of the EFB's colour or depth, read back a tile at a time; at native
+ * resolution. The tiles are left to right, then top to bottom. */
+struct fbm_cache
 {
-public:
-  FramebufferManager();
-  ~FramebufferManager();
-
-  // Does not require the framebuffer to be created. Slower than direct queries.
-  static u32 GetEFBColorFormat();
-  static u32 GetEFBDepthFormat();
-  static u32 GetEFBDepthCopyFormat();
-  static struct gfx_texture_config GetEFBColorTextureConfig(u32 width, u32 height);
-  static struct gfx_texture_config GetEFBDepthTextureConfig(u32 width, u32 height);
-
-  // Accessors.
-  struct gfx_texture* GetEFBColorTexture() const { return m_efb_color_texture; }
-  struct gfx_texture* GetEFBDepthTexture() const { return m_efb_depth_texture; }
-  // The temporal upscaler's motion vectors, beside the colour; nullptr when not drawn
-  struct gfx_texture* GetEFBMotionVectorTexture() const { return m_efb_mv_texture; }
-  struct gfx_framebuffer* GetEFBFramebuffer() const { return m_efb_framebuffer; }
-  u32 GetEFBWidth() const { return m_efb_color_texture->config.width; }
-  u32 GetEFBHeight() const { return m_efb_color_texture->config.height; }
-  u32 GetEFBLayers() const { return m_efb_color_texture->config.layers; }
-  u32 GetEFBSamples() const { return m_efb_color_texture->config.samples; }
-  bool IsEFBMultisampled() const { return (m_efb_color_texture->config.samples > 1); }
-  bool IsEFBStereo() const { return m_efb_color_texture->config.layers > 1; }
-  FramebufferState GetEFBFramebufferState() const;
-
-  // The temporal upscaler's depth and motion vectors are lent with the picture drawn over them,
-  // not copied: the EFB draws the next one over another of a ring of them. None while the
-  // motion vectors are not drawn.
-  enum
-  {
-    LEND_SLOTS = 6
-  };
-  // At a copy from the EFB's top-left corner whose clear after clears the motion vectors (with
-  // the colour or the depth): lends the depth and motion vectors drawn so far (their slot and
-  // generation), and the EFB goes on over a slot not in busy (a bit for each slot a picture
-  // still shown or handed on was lent). Its depth is kept where the copy (srcRect, native)
-  // leaves it out, or everywhere when the clear does not clear it (depth_cleared). False:
-  // nothing lent.
-  bool LendEFB(const struct gfx_rect& srcRect, bool depth_cleared, u32 busy, s8* slot,
-               u32* generation);
-  // What was lent in the slot of that generation; false when it is drawn over again since
-  bool GetLent(s8 slot, u32 generation, struct gfx_texture** depth,
-               struct gfx_texture** motion_vectors) const;
-
-  // EFB coordinate conversion functions
-  // Use this to convert a whole native EFB rect to backbuffer coordinates
-  struct gfx_rect ConvertEFBRectangle(const struct gfx_rect& rc) const;
-
-  unsigned int GetEFBScale() const;
-
-  // Use this to upscale native EFB coordinates to IDEAL internal resolution
-  int EFBToScaledX(int x) const;
-  int EFBToScaledY(int y) const;
-
-  // Floating point versions of the above - only use them if really necessary
-  float EFBToScaledXf(float x) const;
-  float EFBToScaledYf(float y) const;
-
-  // First-time setup.
-  bool Initialize(int efb_scale);
-
-  // Recreate EFB framebuffers, call when the EFB size (IR) changes.
-  void RecreateEFBFramebuffer(int efb_scale);
-
-  // Recompile shaders, use when MSAA mode changes.
-  void RecompileShaders();
-
-  void BindEFBFramebuffer();
-
-  // Resolve color/depth textures to a non-msaa texture, and return it.
-  struct gfx_texture* ResolveEFBColorTexture(const struct gfx_rect& region);
-  struct gfx_texture* ResolveEFBDepthTexture(const struct gfx_rect& region,
-                                             bool force_r32f = false);
-
-  // Reinterpret pixel format of EFB color texture.
-  // Assumes no render pass is currently in progress.
-  // Swaps EFB framebuffers, so re-bind afterwards.
-  bool ReinterpretPixelData(EFBReinterpretType convtype);
-  PixelFormat GetPrevPixelFormat() const { return m_prev_efb_format; }
-  void StorePixelFormat(PixelFormat new_format) { m_prev_efb_format = new_format; }
-
-  // Clears the EFB using shaders.
-  void ClearEFB(const struct gfx_rect& rc, bool clear_color, bool clear_alpha, bool clear_z,
-                u32 color, u32 z, PixelFormat pixel_format);
-
-  struct gfx_pipeline* GetClearPipeline(bool clear_color, bool clear_alpha, bool clear_z) const;
-
-  // Reads a framebuffer value back from the GPU. This may block if the cache is not current.
-  u32 PeekEFBColor(u32 x, u32 y);
-  float PeekEFBDepth(u32 x, u32 y);
-  void SetEFBCacheTileSize(u32 size);
-  void InvalidatePeekCache(bool forced = true);
-  void RefreshPeekCache();
-  void FlagPeekCacheAsOutOfDate();
-  void EndOfFrame();
-
-  // Writes a value to the framebuffer. This will never block, and writes will be batched.
-  void PokeEFBColor(u32 x, u32 y, u32 color);
-  void PokeEFBDepth(u32 x, u32 y, float depth);
-  void FlushEFBPokes();
-
-  // Save state load/save.
-  void DoState(struct pointer_wrap* p);
-
-protected:
-  struct EFBPokeVertex
-  {
-    float position[4];
-    u32 color;
-  };
-  static_assert(std::is_standard_layout<EFBPokeVertex>::value, "EFBPokeVertex is standard-layout");
-
-  struct EFBCacheTile
-  {
-    bool present;
-    u8 frame_access_mask;
-  };
-
-  // EFB cache - for CPU EFB access
-  // Tiles are ordered left-to-right, then top-to-bottom
-  struct EFBCacheData
-  {
-    struct gfx_texture* texture;
-    struct gfx_framebuffer* framebuffer;
-    struct gfx_staging_texture* readback_texture;
-    struct gfx_pipeline* copy_pipeline;
-    // num_tiles of them, kept as they grow
-    EFBCacheTile* tiles;
-    u32 num_tiles;
-    u32 tiles_capacity;
-    bool out_of_date;
-    bool has_active_tiles;
-    bool needs_refresh;
-    bool needs_flush;
-  };
-
-  bool CreateEFBFramebuffer(int efb_scale);
-  void DestroyEFBFramebuffer();
-
-  bool CompileConversionPipelines();
-  void DestroyConversionPipelines();
-
-  bool CompileReadbackPipelines();
-  void DestroyReadbackPipelines();
-
-  bool CreateReadbackFramebuffer();
-  void DestroyReadbackFramebuffer();
-
-  bool CompileClearPipelines();
-  void DestroyClearPipelines();
-
-  bool CompilePokePipelines();
-  void DestroyPokePipelines();
-
-  bool IsUsingTiledEFBCache() const;
-  bool IsEFBCacheTilePresent(bool depth, u32 x, u32 y, u32* tile_index) const;
-  struct gfx_rect GetEFBCacheTileRect(u32 tile_index) const;
-  void PopulateEFBCache(bool depth, u32 tile_index, bool async = false);
-
-  void CreatePokeVertices(EFBPokeVertex** list, size_t* count, u32 x, u32 y, float z,
-                          u32 color);
-
-  void DrawPokeVertices(const EFBPokeVertex* vertices, u32 vertex_count,
-                        const struct gfx_pipeline* pipeline);
-
-  void CalculateTargetSize(int efb_scale, u32* width, u32* height);
-
-  void DoLoadState(struct pointer_wrap* p);
-  void DoSaveState(struct pointer_wrap* p);
-
-  float m_efb_scale = 1.0f;
-  PixelFormat m_prev_efb_format;
-
-  struct gfx_texture* m_efb_color_texture = nullptr;
-  struct gfx_texture* m_efb_convert_color_texture = nullptr;
-  struct gfx_texture* m_efb_depth_texture = nullptr;
-  struct gfx_texture* m_efb_mv_texture = nullptr;
-  struct gfx_texture* m_efb_resolve_color_texture = nullptr;
-  struct gfx_texture* m_efb_depth_resolve_texture = nullptr;
-
-  struct gfx_framebuffer* m_efb_framebuffer = nullptr;
-  struct gfx_framebuffer* m_efb_convert_framebuffer = nullptr;
-
-  // The ring of lent depth and motion vectors; slot 0 is the EFB's first. framebuffers[0] draws
-  // to the colour texture the EFB was made with, [1] to the one it swaps with to convert.
-  struct LendSlot
-  {
-    struct gfx_texture* depth;
-    struct gfx_texture* motion_vectors;
-    struct gfx_framebuffer* framebuffers[2];
-    u32 generation;
-  };
-  LendSlot m_lend[LEND_SLOTS] = {};
-  u32 m_lend_slots = 0;
-  u32 m_lend_current = 0;
-  // the EFB's colour is the one it swapped to (framebuffers[1])
-  bool m_efb_color_swapped = false;
-  struct gfx_framebuffer* m_efb_color_resolve_framebuffer = nullptr;
-  struct gfx_framebuffer* m_efb_depth_resolve_framebuffer = nullptr;
-  struct gfx_pipeline* m_efb_color_resolve_pipeline = nullptr;
-  struct gfx_pipeline* m_efb_depth_resolve_pipeline = nullptr;
-
-  // Pipeline for restoring the contents of the EFB from a save state
-  struct gfx_pipeline* m_efb_restore_pipeline = nullptr;
-
-  // Format conversion shaders
-  struct gfx_pipeline* m_format_conversion_pipelines[6] = {};
-
-  // EFB cache - for CPU EFB access (EFB peeks/pokes), not for EFB copies
-
-  // Width and height of a tile in pixels at 1x IR. 0 indicates non-tiled, in which case a single
-  // tile is used for the entire EFB.
-  // Note that as EFB peeks and pokes are a CPU feature, they always operate at 1x IR.
-  u32 m_efb_cache_tile_size = 0;
-  // Number of tiles that make up a row in m_efb_color_cache.tiles / m_efb_depth_cache.tiles.
-  u32 m_efb_cache_tile_row_stride = 1;
-  EFBCacheData m_efb_color_cache = {};
-  EFBCacheData m_efb_depth_cache = {};
-
-  // EFB clear pipelines
-  // Indexed by [color_write_enabled][alpha_write_enabled][depth_write_enabled]
-  struct gfx_pipeline* m_clear_pipelines[2][2][2] = {};
-
-  // EFB poke drawing setup
-  struct gfx_vertex_format* m_poke_vertex_format = nullptr;
-  struct gfx_pipeline* m_color_poke_pipeline = nullptr;
-  struct gfx_pipeline* m_depth_poke_pipeline = nullptr;
-  // the pokes batched to draw, room for MAX_POKE_VERTICES once the game pokes
-  EFBPokeVertex* m_color_poke_vertices = nullptr;
-  EFBPokeVertex* m_depth_poke_vertices = nullptr;
-  size_t m_num_color_poke_vertices = 0;
-  size_t m_num_depth_poke_vertices = 0;
-
-  event_hook_t m_end_of_frame_event = {};
+   /* what the EFB is drawn to on its way there, where it cannot be copied straight */
+   struct gfx_texture         *texture;
+   struct gfx_framebuffer     *framebuffer;
+   struct gfx_pipeline        *copy_pipeline;
+   struct gfx_staging_texture *readback;
+   struct fbm_cache_tile      *tiles;
+   u32                         tiles_capacity;
+   bool                        out_of_date;
+   bool                        has_active_tiles;
+   bool                        needs_refresh;
+   bool                        needs_flush;
 };
 
-extern FramebufferManager* g_framebuffer_manager;
+/* A depth and motion vectors texture the EFB draws to. framebuffers[0] draws to the colour
+ * texture the EFB was made with, [1] to the one it swaps with to convert. */
+struct fbm_lend_slot
+{
+   struct gfx_texture     *depth;
+   struct gfx_texture     *motion_vectors;
+   struct gfx_framebuffer *framebuffers[2];
+   u32                     generation;
+};
+
+struct fbm_pokes
+{
+   /* room for a batch once the game pokes */
+   struct fbm_poke_vertex *vertices;
+   u32                     count;
+   struct gfx_pipeline    *pipeline;
+};
+
+struct framebuffer_manager
+{
+   /* read through the functions below */
+   struct gfx_texture     *color;
+   struct gfx_texture     *depth;
+   struct gfx_texture     *motion_vectors;
+   struct gfx_framebuffer *framebuffer;
+   u32                     scale;
+   /* the EFB's format as the game last set it */
+   PixelFormat             pixel_format;
+
+   /* what it swaps with to change the pixel format, over the same depth */
+   struct gfx_texture     *convert_color;
+   struct gfx_framebuffer *convert_framebuffer;
+   struct gfx_pipeline    *convert_pipelines[NUM_EFB_REINTERPRET_TYPES];
+
+   /* single sampled, and the depth in a format that can be read back */
+   struct gfx_texture     *resolved_color;
+   struct gfx_texture     *resolved_depth;
+   struct gfx_framebuffer *resolve_color_framebuffer;
+   struct gfx_framebuffer *resolve_depth_framebuffer;
+   struct gfx_pipeline    *resolve_color_pipeline;
+   struct gfx_pipeline    *resolve_depth_pipeline;
+
+   /* draws what a savestate held */
+   struct gfx_pipeline *restore_pipeline;
+   /* by whether the colour, the alpha and the depth are written */
+   struct gfx_pipeline *clear_pipelines[2][2][2];
+
+   /* The ring of lent depth and motion vectors; slot 0 is the EFB's first */
+   struct fbm_lend_slot lend[FBM_LEND_SLOTS];
+   u32                  lend_slots;
+   u32                  lend_current;
+   /* the EFB's colour is the one it swapped to (framebuffers[1]) */
+   bool                 color_swapped;
+
+   /* the CPU's access. A tile's width and height; 0 for one tile as large as the EFB */
+   u32              tile_size;
+   u32              tiles_wide;
+   u32              num_tiles;
+   struct fbm_cache color_cache;
+   struct fbm_cache depth_cache;
+
+   struct gfx_vertex_format *poke_vertex_format;
+   struct fbm_pokes          color_pokes;
+   struct fbm_pokes          depth_pokes;
+
+   event_hook_t end_of_frame;
+};
+
+extern struct framebuffer_manager g_fbm;
+
+/* The EFB's textures and pipelines for a scale, EFB_SCALE_AUTO_INTEGRAL for the picture's; false
+ * where the backend makes none, and what it did make is freed by fbm_free */
+bool fbm_init(int efb_scale);
+void fbm_free(void);
+/* The scale changed */
+void fbm_recreate(int efb_scale);
+/* What the shaders are made for changed */
+void fbm_recompile_shaders(void);
+
+/* The formats it is made in; the CPU reads the depth as the last */
+u32 fbm_color_format(void);
+u32 fbm_depth_format(void);
+u32 fbm_depth_copy_format(void);
+
+static INLINE u32 fbm_width(void)
+{
+   return g_fbm.color->config.width;
+}
+
+static INLINE u32 fbm_height(void)
+{
+   return g_fbm.color->config.height;
+}
+
+static INLINE u32 fbm_layers(void)
+{
+   return g_fbm.color->config.layers;
+}
+
+/* A framebuffer state for what draws into it */
+FramebufferState fbm_framebuffer_state(void);
+
+/* A native coordinate or size as a scaled one */
+static INLINE int fbm_scale(int native)
+{
+   return native * (int)g_fbm.scale;
+}
+
+float fbm_scale_xf(float x);
+float fbm_scale_yf(float y);
+struct gfx_rect fbm_scale_rect(const struct gfx_rect *rect);
+
+static INLINE void fbm_bind(void)
+{
+   gfx_set_framebuffer(g_fbm.framebuffer);
+}
+
+/* The temporal upscaler's depth and motion vectors are lent with the picture drawn over them, not
+ * copied: the EFB draws the next one over another of a ring of them. None while the motion
+ * vectors are not drawn.
+ *
+ * At a copy from the EFB's top-left corner whose clear after clears the motion vectors (with the
+ * colour or the depth): lends the depth and motion vectors drawn so far (their slot and
+ * generation), and the EFB goes on over a slot not in busy (a bit for each slot a picture still
+ * shown or handed on was lent). Its depth is kept where the copy (rect) leaves it out, or
+ * everywhere when the clear does not clear it (depth_cleared). False: nothing lent. */
+bool fbm_lend(const struct gfx_rect *rect, bool depth_cleared, u32 busy, s8 *slot,
+      u32 *generation);
+/* What was lent in the slot of that generation; false when it is drawn over again since */
+bool fbm_lent(s8 slot, u32 generation, struct gfx_texture **depth,
+      struct gfx_texture **motion_vectors);
+
+/* The EFB's textures as single sampled ones, up to date in the scaled region: themselves where
+ * they are. as_r32f: the depth in a format it can be copied from. */
+struct gfx_texture *fbm_resolve_color(const struct gfx_rect *region);
+struct gfx_texture *fbm_resolve_depth(const struct gfx_rect *region, bool as_r32f);
+
+/* Has the pixels' bits mean what they do in another format. The framebuffer changes: it is to be
+ * bound again. */
+bool fbm_reinterpret_pixels(EFBReinterpretType type);
+
+/* color is ARGB, z 24 bits */
+void fbm_clear(const struct gfx_rect *rect, bool color_enable, bool alpha_enable, bool z_enable,
+      u32 color, u32 z, PixelFormat pixel_format);
+
+static INLINE const struct gfx_pipeline *fbm_clear_pipeline(bool color, bool alpha, bool z)
+{
+   return g_fbm.clear_pipelines[color][alpha][z];
+}
+
+/* The CPU's reads, which wait for the GPU where the tile is not read back yet */
+u32 fbm_peek_color(u32 x, u32 y);
+float fbm_peek_depth(u32 x, u32 y);
+void fbm_set_tile_size(u32 size);
+/* The EFB was drawn to: what was read back is no longer it, at once or, where the settings defer
+ * it, from the next fbm_invalidate_peeks */
+void fbm_flag_peeks_out_of_date(void);
+/* forced: whether it was flagged or not */
+void fbm_invalidate_peeks(bool forced);
+/* Starts reading back the tiles the game read lately, ahead of its asking */
+void fbm_refresh_peeks(void);
+
+/* The CPU's writes, drawn a batch at a time */
+void fbm_poke_color(u32 x, u32 y, u32 color);
+void fbm_poke_depth(u32 x, u32 y, float depth);
+void fbm_flush_pokes(void);
+
+void fbm_do_state(struct pointer_wrap *p);
+
+RETRO_END_DECLS
+
+#endif

@@ -1424,18 +1424,17 @@ RcTcacheEntry TextureCacheBase::DoPartialTextureUpdates(RcTcacheEntry& entry_to_
             entry_to_update->native_height != entry_to_update->GetHeight() ||
             entry->native_width != entry->GetWidth() || entry->native_height != entry->GetHeight())
         {
-          ScaleTextureCacheEntryTo(
-              entry_to_update, g_framebuffer_manager->EFBToScaledX(entry_to_update->native_width),
-              g_framebuffer_manager->EFBToScaledY(entry_to_update->native_height));
-          ScaleTextureCacheEntryTo(entry, g_framebuffer_manager->EFBToScaledX(entry->native_width),
-                                   g_framebuffer_manager->EFBToScaledY(entry->native_height));
+          ScaleTextureCacheEntryTo(entry_to_update, fbm_scale(entry_to_update->native_width),
+                                   fbm_scale(entry_to_update->native_height));
+          ScaleTextureCacheEntryTo(entry, fbm_scale(entry->native_width),
+                                   fbm_scale(entry->native_height));
 
-          src_x = g_framebuffer_manager->EFBToScaledX(src_x);
-          src_y = g_framebuffer_manager->EFBToScaledY(src_y);
-          dst_x = g_framebuffer_manager->EFBToScaledX(dst_x);
-          dst_y = g_framebuffer_manager->EFBToScaledY(dst_y);
-          copy_width = g_framebuffer_manager->EFBToScaledX(copy_width);
-          copy_height = g_framebuffer_manager->EFBToScaledY(copy_height);
+          src_x = fbm_scale(src_x);
+          src_y = fbm_scale(src_y);
+          dst_x = fbm_scale(dst_x);
+          dst_y = fbm_scale(dst_y);
+          copy_width = fbm_scale(copy_width);
+          copy_height = fbm_scale(copy_height);
         }
 
         // If the source rectangle is outside of what we actually have in VRAM, skip the copy.
@@ -1563,7 +1562,7 @@ SamplerState TextureCacheBase::GetSamplerState(u32 index, float custom_tex_scale
     // that have arbitrary contents, eg. are used for fog effects where the
     // distance they kick in at is important to preserve at any resolution.
     // Correct this with the upscaling factor of custom textures.
-    s32 lod_offset = std::log2(g_framebuffer_manager->GetEFBScale() / custom_tex_scale) * 256.f;
+    s32 lod_offset = std::log2(g_fbm.scale / custom_tex_scale) * 256.f;
     state.tm0.lod_bias = std::clamp<s32>(state.tm0.lod_bias + lod_offset, -32768, 32767);
 
     // Anisotropic also pushes mips farther away so it cannot be used either
@@ -2605,9 +2604,8 @@ void TextureCacheBase::StitchXFBCopy(RcTcacheEntry& stitched_entry)
   // copies to be stitched together.
   if (create_upscaled_copy)
   {
-    ScaleTextureCacheEntryTo(stitched_entry,
-                             g_framebuffer_manager->EFBToScaledX(stitched_entry->native_width),
-                             g_framebuffer_manager->EFBToScaledY(stitched_entry->native_height));
+    ScaleTextureCacheEntryTo(stitched_entry, fbm_scale(stitched_entry->native_width),
+                             fbm_scale(stitched_entry->native_height));
   }
 
   for (size_t c = 0; c < num_candidates; c++)
@@ -2643,17 +2641,17 @@ void TextureCacheBase::StitchXFBCopy(RcTcacheEntry& stitched_entry)
     // Scale to internal resolution.
     if (entry->native_width != entry->GetWidth())
     {
-      src_x = g_framebuffer_manager->EFBToScaledX(src_x);
-      src_y = g_framebuffer_manager->EFBToScaledY(src_y);
-      src_width = g_framebuffer_manager->EFBToScaledX(src_width);
-      src_height = g_framebuffer_manager->EFBToScaledY(src_height);
+      src_x = fbm_scale(src_x);
+      src_y = fbm_scale(src_y);
+      src_width = fbm_scale(src_width);
+      src_height = fbm_scale(src_height);
     }
     if (create_upscaled_copy)
     {
-      dst_x = g_framebuffer_manager->EFBToScaledX(dst_x);
-      dst_y = g_framebuffer_manager->EFBToScaledY(dst_y);
-      dst_width = g_framebuffer_manager->EFBToScaledX(dst_width);
-      dst_height = g_framebuffer_manager->EFBToScaledY(dst_height);
+      dst_x = fbm_scale(dst_x);
+      dst_y = fbm_scale(dst_y);
+      dst_width = fbm_scale(dst_width);
+      dst_height = fbm_scale(dst_height);
     }
 
     // If the source rectangle is outside of what we actually have in VRAM, skip the copy.
@@ -2811,8 +2809,8 @@ void TextureCacheBase::CopyRenderTargetToTexture(u32 dstAddr, EFBCopyFormat dstF
   // For the latter, we keep the EFB resolution for the virtual XFB blit.
   u32 tex_w = width;
   u32 tex_h = height;
-  u32 scaled_tex_w = g_framebuffer_manager->EFBToScaledX(width);
-  u32 scaled_tex_h = g_framebuffer_manager->EFBToScaledY(height);
+  u32 scaled_tex_w = fbm_scale(width);
+  u32 scaled_tex_h = fbm_scale(height);
 
   if (scaleByHalf)
   {
@@ -2894,17 +2892,15 @@ void TextureCacheBase::CopyRenderTargetToTexture(u32 dstAddr, EFBCopyFormat dstF
   // We also linear filtering for both box filtering and downsampling higher resolutions to 1x.
   // TODO: This only produces perfect downsampling for 2x IR, other resolutions will need more
   //       complex down filtering to average all pixels and produce the correct result.
-  const bool linear_filter =
-      !is_depth_copy &&
-      (scaleByHalf || g_framebuffer_manager->GetEFBScale() != 1 || y_scale > 1.0f);
+  const bool linear_filter = !is_depth_copy && (scaleByHalf || g_fbm.scale != 1 || y_scale > 1.0f);
 
   RcTcacheEntry entry;
   if (copy_to_vram)
   {
     // create the texture
-    const struct gfx_texture_config config = gfx_texture_config_make(
-        scaled_tex_w, scaled_tex_h, 1, g_framebuffer_manager->GetEFBLayers(), 1, GFX_TEXFMT_RGBA8,
-        GFX_TEXFLAG_RENDER_TARGET, GFX_TEXTYPE_2D_ARRAY);
+    const struct gfx_texture_config config =
+        gfx_texture_config_make(scaled_tex_w, scaled_tex_h, 1, fbm_layers(), 1, GFX_TEXFMT_RGBA8,
+                                GFX_TEXFLAG_RENDER_TARGET, GFX_TEXTYPE_2D_ARRAY);
     entry = AllocateCacheEntry(config);
     if (entry)
     {
@@ -3563,17 +3559,16 @@ void TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_c
     return;
 
   // Flush EFB pokes first, as they're expected to be included.
-  g_framebuffer_manager->FlushEFBPokes();
+  fbm_flush_pokes();
 
   const struct gfx_pipeline* copy_pipeline =
       g_shader_cache->GetEFBCopyToVRAMPipeline(efb_copy_drawn_format(dst_format));
 
-  const auto scaled_src_rect = g_framebuffer_manager->ConvertEFBRectangle(src_rect);
-  const auto framebuffer_rect = gfx_framebuffer_rect_native(
-      &scaled_src_rect, g_framebuffer_manager->GetEFBFramebuffer()->height);
-  struct gfx_texture* src_texture =
-      is_depth_copy ? g_framebuffer_manager->ResolveEFBDepthTexture(framebuffer_rect) :
-                      g_framebuffer_manager->ResolveEFBColorTexture(framebuffer_rect);
+  const auto scaled_src_rect = fbm_scale_rect(&src_rect);
+  const auto framebuffer_rect =
+      gfx_framebuffer_rect_native(&scaled_src_rect, g_fbm.framebuffer->height);
+  struct gfx_texture* src_texture = is_depth_copy ? fbm_resolve_depth(&framebuffer_rect, false) :
+                                                    fbm_resolve_color(&framebuffer_rect);
 
   gfx_begin_utility_drawing();
   gfx_texture_finished_rendering(src_texture);
@@ -3590,8 +3585,8 @@ void TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_c
     u32 copy_flags;
   };
   Uniforms uniforms;
-  const float rcp_efb_width = 1.0f / static_cast<float>(g_framebuffer_manager->GetEFBWidth());
-  const u32 efb_height = g_framebuffer_manager->GetEFBHeight();
+  const float rcp_efb_width = 1.0f / static_cast<float>(fbm_width());
+  const u32 efb_height = fbm_height();
   const float rcp_efb_height = 1.0f / static_cast<float>(efb_height);
   uniforms.src_left = framebuffer_rect.left * rcp_efb_width;
   uniforms.src_top = framebuffer_rect.top * rcp_efb_height;
@@ -3642,7 +3637,7 @@ void TextureCacheBase::CopyEFB(struct gfx_staging_texture* dst, const efb_copy_p
   }
 
   // Flush EFB pokes first, as they're expected to be included.
-  g_framebuffer_manager->FlushEFBPokes();
+  fbm_flush_pokes();
 
   // Get the pipeline which we will be using. If the compilation failed, this will be null.
   const struct gfx_pipeline* copy_pipeline =
@@ -3653,12 +3648,11 @@ void TextureCacheBase::CopyEFB(struct gfx_staging_texture* dst, const efb_copy_p
     return;
   }
 
-  const auto scaled_src_rect = g_framebuffer_manager->ConvertEFBRectangle(src_rect);
-  const auto framebuffer_rect = gfx_framebuffer_rect_native(
-      &scaled_src_rect, g_framebuffer_manager->GetEFBFramebuffer()->height);
-  struct gfx_texture* src_texture =
-      params.depth ? g_framebuffer_manager->ResolveEFBDepthTexture(framebuffer_rect) :
-                     g_framebuffer_manager->ResolveEFBColorTexture(framebuffer_rect);
+  const auto scaled_src_rect = fbm_scale_rect(&src_rect);
+  const auto framebuffer_rect =
+      gfx_framebuffer_rect_native(&scaled_src_rect, g_fbm.framebuffer->height);
+  struct gfx_texture* src_texture = params.depth ? fbm_resolve_depth(&framebuffer_rect, false) :
+                                                   fbm_resolve_color(&framebuffer_rect);
 
   gfx_begin_utility_drawing();
   gfx_texture_finished_rendering(src_texture);
@@ -3675,7 +3669,7 @@ void TextureCacheBase::CopyEFB(struct gfx_staging_texture* dst, const efb_copy_p
     u32 copy_flags;
   };
   Uniforms encoder_params;
-  const u32 efb_height = g_framebuffer_manager->GetEFBHeight();
+  const u32 efb_height = fbm_height();
   const float rcp_efb_height = 1.0f / static_cast<float>(efb_height);
   encoder_params.position_uniform[0] = src_rect.left;
   encoder_params.position_uniform[1] = src_rect.top;
@@ -3923,3 +3917,18 @@ bool TCacheEntry::MemoryUnchanged(bool base)
   return true;
 }
 
+/* For C (VideoCommon/VideoC.h) */
+void texture_cache_serialize_texture(struct gfx_texture* texture,
+                                     const struct gfx_texture_config* config,
+                                     struct pointer_wrap* p)
+{
+  g_texture_cache->SerializeTexture(texture, *config, p);
+}
+
+struct gfx_texture* texture_cache_deserialize_texture(struct pointer_wrap* p,
+                                                      struct gfx_framebuffer** framebuffer)
+{
+  const TextureCacheBase::TexPoolEntry entry = g_texture_cache->DeserializeTexture(p);
+  *framebuffer = entry.framebuffer;
+  return entry.texture;
+}

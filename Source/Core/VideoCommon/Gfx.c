@@ -8,7 +8,7 @@
 
 #include "Common/Image.h"
 #include "Core/SystemC.h"
-#include "VideoCommon/FramebufferManagerC.h"
+#include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/GeometryShaderManager.h"
 #include "VideoCommon/PixelShaderManager.h"
 #include "VideoCommon/ShaderGenCommon.h"
@@ -30,6 +30,12 @@ struct gfx_framebuffer **gfx_device_framebuffer(struct gfx_device *self)
 const struct gfx_pipeline **gfx_device_pipeline(struct gfx_device *self)
 {
    return &self->pipeline;
+}
+
+static void efb_size(uint32_t *width, uint32_t *height)
+{
+   *width = fbm_width();
+   *height = fbm_height();
 }
 
 void gfx_links_fill(struct gfx_links *out)
@@ -54,7 +60,7 @@ void gfx_links_fill(struct gfx_links *out)
    out->max_vertex_bytes = VERTEX_MANAGER_MAX_VERTEX_BYTES;
    out->max_indices = VERTEX_MANAGER_MAX_INDICES;
    out->motion_block_bytes = MV_BLOCK_ROWS * 16;
-   out->efb_size = fbm_efb_size;
+   out->efb_size = efb_size;
    out->current_vertex_format = vertex_loader_current_format;
 }
 
@@ -491,7 +497,7 @@ static void gfx_default_end_utility_drawing(struct gfx_device *self)
 {
    /* Reset framebuffer. Pipeline will be reset at next draw. */
    const struct gfx_viewport_scissor *vp = &self->viewport;
-   fbm_bind_efb();
+   fbm_bind();
    /* Reset our viewport and scissor to the last stored value */
    gfx_set_viewport(vp->x, vp->y, vp->width, vp->height, vp->near_depth, vp->far_depth);
    gfx_set_scissor_rect(&vp->scissor);

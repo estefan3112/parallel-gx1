@@ -86,7 +86,7 @@ void VideoCommon_DoState(pointer_wrap_t* p)
   g_vertex_manager->DoState(p);
   pointer_wrap_do_marker(p, "VertexManager");
 
-  g_framebuffer_manager->DoState(p);
+  fbm_do_state(p);
   pointer_wrap_do_marker(p, "FramebufferManager");
 
   g_texture_cache->DoState(p);
