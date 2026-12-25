@@ -44,7 +44,7 @@ typedef float ClearColor[4];
 // Abstract knows nothing about the internals of the GameCube/Wii, that is all handled elsewhere in
 // VideoCommon.
 
-class ShaderCode;
+struct shader_text;
 
 class AbstractGfx
 {
@@ -127,20 +127,10 @@ public:
    * shows the pictures; kept alive by the caller until it is not. */
   bool IsTextureHeld(const AbstractTexture* texture);
 
-  // Shader modules/objects. The source's text is the backend's to write its header in front
-  // of, or to take.
-  AbstractShader* CreateShaderFromSource(ShaderStage stage, ShaderCode* source,
-                                                         std::string_view name = "");
-  AbstractShader* CreateShaderFromSource(ShaderStage stage, ShaderCode& source,
-                                                         std::string_view name = "")
-  {
-    return CreateShaderFromSource(stage, &source, name);
-  }
-  AbstractShader* CreateShaderFromSource(ShaderStage stage, ShaderCode&& source,
-                                                         std::string_view name = "")
-  {
-    return CreateShaderFromSource(stage, &source, name);
-  }
+  // Shader modules/objects. The source is the backend's to write its header in front of,
+  // or to take: the caller frees what is left of it.
+  AbstractShader* CreateShaderFromSource(ShaderStage stage, shader_text* source,
+                                         std::string_view name = "");
   /* A stage fn builds by calls, compiled for the backend; arg is fn's. */
   AbstractShader* CreateShaderFromBuild(ShaderStage stage, shader_build_fn fn, const void* arg,
                                         std::string_view name = "");

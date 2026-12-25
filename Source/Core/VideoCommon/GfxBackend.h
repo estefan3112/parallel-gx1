@@ -224,8 +224,8 @@ struct gfx_perf_query
    retro_atomic_int_t query_count;
    retro_atomic_int_t results[GFX_PERF_QUERY_GROUPS];
 };
-/* ShaderCode: generated text */
-struct shader_code;
+/* Generated text (ShaderText.h) */
+struct shader_text;
 
 /* Room for a pipeline's cache data: size bytes, or NULL */
 typedef uint8_t *(*gfx_cache_reserve_fn)(void *ctx, size_t size);
@@ -316,7 +316,7 @@ struct gfx_backend_ops
    struct gfx_framebuffer *(*create_framebuffer)(struct gfx_device *self,
          struct gfx_texture *color_attachment, struct gfx_texture *depth_attachment);
    struct gfx_shader *(*create_shader_from_source)(struct gfx_device *self, uint32_t stage,
-         struct shader_code *source, const char *name, size_t name_len);
+         struct shader_text *source, const char *name, size_t name_len);
    struct gfx_shader *(*create_shader_from_build)(struct gfx_device *self, uint32_t stage,
          shader_build_fn fn, const void *arg, const char *name, size_t name_len);
    struct gfx_shader *(*create_shader_from_binary)(struct gfx_device *self, uint32_t stage,

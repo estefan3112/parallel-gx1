@@ -22,6 +22,8 @@
 #include "VideoCommon/GfxRect.h"
 #include "VideoCommon/HiresTextures.h"
 #include "VideoCommon/TextureConfig.h"
+#include "VideoCommon/TextureConversionShader.h"
+#include "VideoCommon/TextureConverterShaderGen.h"
 #include "VideoCommon/TextureDecoder.h"
 #include "VideoCommon/TextureInfo.h"
 #include "VideoCommon/TextureUtils.h"
@@ -40,11 +42,6 @@ class GameTextureAsset;
 
 // The copy filter as the shaders take it: the weights of the row above, the row itself and
 // the row below, each summed
-struct CopyFilterSums
-{
-  u32 w[3];
-};
-
 constexpr std::string_view EFB_DUMP_PREFIX = "efb1";
 constexpr std::string_view XFB_DUMP_PREFIX = "xfb1";
 
@@ -60,7 +57,7 @@ struct TextureAndTLUTFormat
 
   bool operator==(const TextureAndTLUTFormat& other) const
   {
-    if (IsColorIndexed(texfmt))
+    if (texture_format_is_indexed(texfmt))
       return texfmt == other.texfmt && tlutfmt == other.tlutfmt;
 
     return texfmt == other.texfmt;
@@ -68,43 +65,6 @@ struct TextureAndTLUTFormat
 
   TextureFormat texfmt;
   TLUTFormat tlutfmt;
-};
-
-struct EFBCopyParams
-{
-  EFBCopyParams(PixelFormat efb_format_, EFBCopyFormat copy_format_, bool depth_, bool yuv_,
-                bool all_copy_filter_coefs_needed_, bool copy_filter_can_overflow_,
-                bool apply_gamma_)
-      : efb_format(efb_format_), copy_format(copy_format_), depth(depth_), yuv(yuv_),
-        all_copy_filter_coefs_needed(all_copy_filter_coefs_needed_),
-        copy_filter_can_overflow(copy_filter_can_overflow_), apply_gamma(apply_gamma_)
-  {
-  }
-
-  bool operator<(const EFBCopyParams& rhs) const
-  {
-    if (efb_format != rhs.efb_format)
-      return efb_format < rhs.efb_format;
-    if (copy_format != rhs.copy_format)
-      return copy_format < rhs.copy_format;
-    if (depth != rhs.depth)
-      return depth < rhs.depth;
-    if (yuv != rhs.yuv)
-      return yuv < rhs.yuv;
-    if (all_copy_filter_coefs_needed != rhs.all_copy_filter_coefs_needed)
-      return all_copy_filter_coefs_needed < rhs.all_copy_filter_coefs_needed;
-    if (copy_filter_can_overflow != rhs.copy_filter_can_overflow)
-      return copy_filter_can_overflow < rhs.copy_filter_can_overflow;
-    return apply_gamma < rhs.apply_gamma;
-  }
-
-  PixelFormat efb_format;
-  EFBCopyFormat copy_format;
-  bool depth;
-  bool yuv;
-  bool all_copy_filter_coefs_needed;
-  bool copy_filter_can_overflow;
-  bool apply_gamma;
 };
 
 class RcTcacheEntry;
@@ -438,8 +398,6 @@ public:
   // Save States
   void DoState(struct pointer_wrap* p);
 
-  static bool AllCopyFilterCoefsNeeded(const CopyFilterSums& coefficients);
-  static bool CopyFilterCanOverflow(const CopyFilterSums& coefficients);
 
   // Get a new sampler state
   static SamplerState GetSamplerState(u32 index, float custom_tex_scale, bool custom_tex,
@@ -461,15 +419,15 @@ protected:
                           u32 aligned_height, u32 row_stride, const u8* palette,
                           TLUTFormat palette_format);
 
-  void CopyEFB(AbstractStagingTexture* dst, const EFBCopyParams& params, u32 native_width,
+  void CopyEFB(AbstractStagingTexture* dst, const efb_copy_params& params, u32 native_width,
                u32 bytes_per_row, u32 num_blocks_y, u32 memory_stride,
                const struct gfx_rect& src_rect, bool scale_by_half, bool linear_filter,
                float y_scale, float gamma, bool clamp_top, bool clamp_bottom,
-               const CopyFilterSums& filter_coefficients);
+               const copy_filter_sums& filter_coefficients);
   void CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_copy,
                            const struct gfx_rect& src_rect, bool scale_by_half, bool linear_filter,
                            EFBCopyFormat dst_format, bool is_intensity, float gamma, bool clamp_top,
-                           bool clamp_bottom, const CopyFilterSums& filter_coefficients);
+                           bool clamp_bottom, const copy_filter_sums& filter_coefficients);
 
   alignas(16) u8* m_temp = nullptr;
   size_t m_temp_size = 0;
@@ -562,9 +520,9 @@ private:
   u32 m_next_pattern_hash = 0;
 
   // Precomputing the coefficients for the previous, current, and next lines for the copy filter.
-  static CopyFilterSums
+  static copy_filter_sums
   GetRAMCopyFilterCoefficients(const CopyFilterWeights& coefficients);
-  static CopyFilterSums
+  static copy_filter_sums
   GetVRAMCopyFilterCoefficients(const CopyFilterWeights& coefficients);
 
   // Flushes a pending EFB copy to RAM from the host to the guest RAM.

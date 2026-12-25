@@ -714,8 +714,7 @@ RcTcacheEntry TextureCacheBase::CreatePaletteEntryWithOffset(const RcTcacheEntry
   decoded_entry->may_have_overlapping_textures = entry->may_have_overlapping_textures;
 
   const u32 palette_size = entry->format == TEXTURE_FORMAT_I4 ? 32 : 512;
-  if (!g_vertex_manager->UploadTexelBuffer(palette, palette_size,
-                                           TexelBufferFormat::TEXEL_BUFFER_FORMAT_R16_UINT,
+  if (!g_vertex_manager->UploadTexelBuffer(palette, palette_size, TEXEL_BUFFER_FORMAT_R16_UINT,
                                            texel_buffer_offset))
   {
     ERROR_LOG(VIDEO, "Texel buffer upload of %u bytes failed", palette_size);
@@ -1319,7 +1318,7 @@ RcTcacheEntry TextureCacheBase::DoPartialTextureUpdates(RcTcacheEntry& entry_to_
     return entry_to_update;
   entry_to_update->may_have_overlapping_textures = false;
 
-  const bool isPaletteTexture = IsColorIndexed(entry_to_update->format.texfmt);
+  const bool isPaletteTexture = texture_format_is_indexed(entry_to_update->format.texfmt);
 
   // EFB copies are excluded from these updates, until there's an example where a game would
   // benefit from updating. This would require more work to be done.
@@ -1333,10 +1332,10 @@ RcTcacheEntry TextureCacheBase::DoPartialTextureUpdates(RcTcacheEntry& entry_to_
     return {};
   }
 
-  u32 block_width = TexDecoder_GetBlockWidthInTexels(entry_to_update->format.texfmt);
-  u32 block_height = TexDecoder_GetBlockHeightInTexels(entry_to_update->format.texfmt);
-  u32 block_size = block_width * block_height *
-                   TexDecoder_GetTexelSizeInNibbles(entry_to_update->format.texfmt) / 2;
+  u32 block_width = texture_format_block_width(entry_to_update->format.texfmt);
+  u32 block_height = texture_format_block_height(entry_to_update->format.texfmt);
+  u32 block_size =
+      block_width * block_height * texture_format_texel_nibbles(entry_to_update->format.texfmt) / 2;
 
   u32 numBlocksX = (entry_to_update->native_width + block_width - 1) / block_width;
 
@@ -1352,9 +1351,9 @@ RcTcacheEntry TextureCacheBase::DoPartialTextureUpdates(RcTcacheEntry& entry_to_
       if (entry->MemoryUnchanged(false))
       {
         // If the texture formats are not compatible or convertible, skip it.
-        if (!IsCompatibleTextureFormat(entry_to_update->format.texfmt, entry->format.texfmt))
+        if (!texture_formats_are_compatible(entry_to_update->format.texfmt, entry->format.texfmt))
         {
-          if (!CanReinterpretTextureOnGPU(entry_to_update->format.texfmt, entry->format.texfmt))
+          if (!texture_format_can_reinterpret(entry_to_update->format.texfmt, entry->format.texfmt))
           {
             iter.first = TexIndexNext(iter.first);
             continue;
@@ -1832,11 +1831,11 @@ RcTcacheEntry TextureCacheBase::GetTexture(const int textureCacheSafetyColorSamp
   TextureAndTLUTFormat full_format(texture_info.GetTextureFormat(), texture_info.GetTlutFormat());
 
   // Reject invalid tlut format.
-  if (texture_info.GetPaletteSize() && !IsValidTLUTFormat(texture_info.GetTlutFormat()))
+  if (texture_info.GetPaletteSize() && !tlut_format_is_valid(texture_info.GetTlutFormat()))
     return {};
 
   u32 bytes_per_block = (texture_info.GetBlockWidth() * texture_info.GetBlockHeight() *
-                         TexDecoder_GetTexelSizeInNibbles(texture_info.GetTextureFormat())) /
+                         texture_format_texel_nibbles(texture_info.GetTextureFormat())) /
                         2;
 
   // TODO: the texture cache lookup is based on address, but a texture from tmem has no reason
@@ -1923,10 +1922,10 @@ RcTcacheEntry TextureCacheBase::GetTexture(const int textureCacheSafetyColorSamp
         // GPU (e.g. IA4 and I8 or RGB565 and RGBA5). The only known game which reinteprets texels
         // in this manner is Spiderman Shattered Dimensions, where it creates a copy in B8 format,
         // and sets it up as a IA4 texture.
-        if (!IsCompatibleTextureFormat(entry->format.texfmt, texture_info.GetTextureFormat()))
+        if (!texture_formats_are_compatible(entry->format.texfmt, texture_info.GetTextureFormat()))
         {
           // Can we reinterpret this in VRAM?
-          if (CanReinterpretTextureOnGPU(entry->format.texfmt, texture_info.GetTextureFormat()))
+          if (texture_format_can_reinterpret(entry->format.texfmt, texture_info.GetTextureFormat()))
           {
             // Delay the conversion until afterwards, it's possible this texture has already been
             // converted.
@@ -2703,11 +2702,12 @@ void TextureCacheBase::StitchXFBCopy(RcTcacheEntry& stitched_entry)
   }
 }
 
-CopyFilterSums TextureCacheBase::GetRAMCopyFilterCoefficients(const CopyFilterWeights& coefficients)
+copy_filter_sums
+TextureCacheBase::GetRAMCopyFilterCoefficients(const CopyFilterWeights& coefficients)
 {
   // To simplify the backend, we precalculate the three coefficients in common. Coefficients 0, 1
   // are for the row above, 2, 3, 4 are for the current pixel, and 5, 6 are for the row below.
-  CopyFilterSums sums;
+  copy_filter_sums sums;
   sums.w[0] = static_cast<u32>(coefficients.w[0]) + static_cast<u32>(coefficients.w[1]);
   sums.w[1] = static_cast<u32>(coefficients.w[2]) + static_cast<u32>(coefficients.w[3]) +
               static_cast<u32>(coefficients.w[4]);
@@ -2715,12 +2715,12 @@ CopyFilterSums TextureCacheBase::GetRAMCopyFilterCoefficients(const CopyFilterWe
   return sums;
 }
 
-CopyFilterSums
+copy_filter_sums
 TextureCacheBase::GetVRAMCopyFilterCoefficients(const CopyFilterWeights& coefficients)
 {
   // If the user disables the copy filter, only apply it to the VRAM copy.
   // This way games which are sensitive to changes to the RAM copy of the XFB will be unaffected.
-  CopyFilterSums res = GetRAMCopyFilterCoefficients(coefficients);
+  copy_filter_sums res = GetRAMCopyFilterCoefficients(coefficients);
   if (!g_ActiveConfig.bDisableCopyFilter)
     return res;
 
@@ -2731,20 +2731,6 @@ TextureCacheBase::GetVRAMCopyFilterCoefficients(const CopyFilterWeights& coeffic
   res.w[0] = 0;
   res.w[2] = 0;
   return res;
-}
-
-bool TextureCacheBase::AllCopyFilterCoefsNeeded(const CopyFilterSums& coefficients)
-{
-  // If the top/bottom coefficients are zero, no point sampling/blending from these rows.
-  return coefficients.w[0] != 0 || coefficients.w[2] != 0;
-}
-
-bool TextureCacheBase::CopyFilterCanOverflow(const CopyFilterSums& coefficients)
-{
-  // Normally, the copy filter coefficients will sum to at most 64.  If the sum is higher than that,
-  // colors are clamped to the range [0, 255], but if the sum is higher than 128, that clamping
-  // breaks (as colors end up >= 512, which wraps back to 0).
-  return coefficients.w[0] + coefficients.w[1] + coefficients.w[2] >= 128;
 }
 
 void TextureCacheBase::CopyRenderTargetToTexture(u32 dstAddr, EFBCopyFormat dstFormat, u32 width,
@@ -2844,10 +2830,10 @@ void TextureCacheBase::CopyRenderTargetToTexture(u32 dstAddr, EFBCopyFormat dstF
   }
 
   // Get the base (in memory) format of this efb copy.
-  TextureFormat baseFormat = TexDecoder_GetEFBCopyBaseFormat(dstFormat);
+  TextureFormat baseFormat = efb_copy_texture_format(dstFormat);
 
-  u32 blockH = TexDecoder_GetBlockHeightInTexels(baseFormat);
-  const u32 blockW = TexDecoder_GetBlockWidthInTexels(baseFormat);
+  u32 blockH = texture_format_block_height(baseFormat);
+  const u32 blockW = texture_format_block_width(baseFormat);
 
   // Round up source height to multiple of block size
   u32 actualHeight = common_align_up_u32(tex_h, blockH);
@@ -2961,11 +2947,15 @@ void TextureCacheBase::CopyRenderTargetToTexture(u32 dstAddr, EFBCopyFormat dstF
 
   if (copy_to_ram)
   {
-    const CopyFilterSums coefficients = GetRAMCopyFilterCoefficients(filter_coefficients);
+    const copy_filter_sums coefficients = GetRAMCopyFilterCoefficients(filter_coefficients);
     PixelFormat srcFormat = bpmem.zcontrol.pixel_format;
-    EFBCopyParams format(srcFormat, dstFormat, is_depth_copy, isIntensity,
-                         AllCopyFilterCoefsNeeded(coefficients),
-                         CopyFilterCanOverflow(coefficients), gamma != 1.0);
+    const efb_copy_params format = {srcFormat,
+                                    dstFormat,
+                                    is_depth_copy,
+                                    isIntensity,
+                                    copy_filter_needs_all(&coefficients),
+                                    copy_filter_can_overflow(&coefficients),
+                                    gamma != 1.0};
 
     AbstractStagingTexture* const staging_texture = GetEFBCopyStagingTexture();
     if (staging_texture)
@@ -3566,7 +3556,7 @@ void TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_c
                                            bool linear_filter, EFBCopyFormat dst_format,
                                            bool is_intensity, float gamma, bool clamp_top,
                                            bool clamp_bottom,
-                                           const CopyFilterSums& filter_coefficients)
+                                           const copy_filter_sums& filter_coefficients)
 {
   // the null and software renderers keep no copies in VRAM
   if (g_video_backend_kind == VIDEO_BACKEND_NULL || g_video_backend_kind == VIDEO_BACKEND_SOFTWARE)
@@ -3575,8 +3565,8 @@ void TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_c
   // Flush EFB pokes first, as they're expected to be included.
   g_framebuffer_manager->FlushEFBPokes();
 
-  const AbstractPipeline* copy_pipeline = g_shader_cache->GetEFBCopyToVRAMPipeline(
-      TextureConversionShaderGen::GetDrawnFormat(dst_format));
+  const AbstractPipeline* copy_pipeline =
+      g_shader_cache->GetEFBCopyToVRAMPipeline(efb_copy_drawn_format(dst_format));
 
   const auto scaled_src_rect = g_framebuffer_manager->ConvertEFBRectangle(src_rect);
   const auto framebuffer_rect = g_gfx->ConvertFramebufferRectangle(
@@ -3619,8 +3609,8 @@ void TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_c
   const u32 bottom_coord = (clamp_bottom ? framebuffer_rect.bottom : efb_height) - 1;
   uniforms.clamp_bottom = (static_cast<float>(bottom_coord) + .5f) * rcp_efb_height;
   uniforms.pixel_height = g_ActiveConfig.bCopyEFBScaled ? rcp_efb_height : 1.0f / EFB_HEIGHT;
-  uniforms.copy_flags = TextureConversionShaderGen::GetCopyFlags(
-      dst_format, is_depth_copy, is_intensity, uniforms.gamma_rcp, filter_coefficients);
+  uniforms.copy_flags = efb_copy_flags(dst_format, is_depth_copy, is_intensity, uniforms.gamma_rcp,
+                                       &filter_coefficients);
   g_vertex_manager->UploadUtilityUniforms(&uniforms, sizeof(uniforms));
 
   // Use the copy pipeline to render the VRAM copy.
@@ -3635,12 +3625,12 @@ void TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_c
   entry->texture->FinishedRendering();
 }
 
-void TextureCacheBase::CopyEFB(AbstractStagingTexture* dst, const EFBCopyParams& params,
+void TextureCacheBase::CopyEFB(AbstractStagingTexture* dst, const efb_copy_params& params,
                                u32 native_width, u32 bytes_per_row, u32 num_blocks_y,
                                u32 memory_stride, const struct gfx_rect& src_rect,
                                bool scale_by_half, bool linear_filter, float y_scale, float gamma,
                                bool clamp_top, bool clamp_bottom,
-                               const CopyFilterSums& filter_coefficients)
+                               const copy_filter_sums& filter_coefficients)
 {
   if (g_video_backend_kind == VIDEO_BACKEND_NULL)
     return;
@@ -3703,7 +3693,7 @@ void TextureCacheBase::CopyEFB(AbstractStagingTexture* dst, const EFBCopyParams&
   const u32 bottom_coord = (clamp_bottom ? framebuffer_rect.bottom : efb_height) - 1;
   encoder_params.clamp_bottom = (static_cast<float>(bottom_coord) + .5f) * rcp_efb_height;
   memcpy(encoder_params.filter_coefficients, filter_coefficients.w, sizeof(filter_coefficients.w));
-  encoder_params.copy_flags = TextureConversionShaderTiled::GetEncodingFlags(params);
+  encoder_params.copy_flags = efb_encoding_flags(&params);
   g_vertex_manager->UploadUtilityUniforms(&encoder_params, sizeof(encoder_params));
 
   // Because the shader uses gl_FragCoord and we read it back, we must render to the lower-left.
@@ -3732,7 +3722,7 @@ bool TextureCacheBase::DecodeTextureOnGPU(RcTcacheEntry& entry, u32 dst_level, c
                                           u32 row_stride, const u8* palette,
                                           TLUTFormat palette_format)
 {
-  const auto* info = TextureConversionShaderTiled::GetDecodingShaderInfo(format);
+  const auto* info = decoding_shader_find(format);
   if (!info)
     return false;
 
@@ -3779,8 +3769,7 @@ bool TextureCacheBase::DecodeTextureOnGPU(RcTcacheEntry& entry, u32 dst_level, c
   g_vertex_manager->UploadUtilityUniforms(&uniforms, sizeof(uniforms));
 
   u32 groups_x, groups_y;
-  TextureConversionShaderTiled::GetDispatchCount(info, aligned_width, aligned_height, &groups_x,
-                                                 &groups_y);
+  decoding_shader_groups(info, aligned_width, aligned_height, &groups_x, &groups_y);
   const auto copy_rect = entry->texture->GetConfig().GetMipRect(dst_level);
   /* ahead of the draws where the backend can, so no render pass ends for it */
   if (g_gfx->DecodeTextureAhead(shader, info->group_size_x, info->group_size_y, groups_x, groups_y,
@@ -3811,7 +3800,7 @@ u32 TCacheEntry::BytesPerRow() const
 
 u32 TCacheEntry::NumBlocksX() const
 {
-  const u32 blockW = TexDecoder_GetBlockWidthInTexels(format.texfmt);
+  const u32 blockW = texture_format_block_width(format.texfmt);
 
   // Round up source height to multiple of block size
   const u32 actualWidth = common_align_up_u32(native_width, blockW);
@@ -3821,7 +3810,7 @@ u32 TCacheEntry::NumBlocksX() const
 
 u32 TCacheEntry::NumBlocksY() const
 {
-  u32 blockH = TexDecoder_GetBlockHeightInTexels(format.texfmt);
+  u32 blockH = texture_format_block_height(format.texfmt);
   // Round up source height to multiple of block size
   u32 actualHeight = common_align_up_u32(native_height, blockH);
 

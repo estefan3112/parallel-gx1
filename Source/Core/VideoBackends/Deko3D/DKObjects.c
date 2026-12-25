@@ -676,10 +676,10 @@ static const char *const s_shader_header[] = {
 };
 
 static struct gfx_shader *deko_create_shader_from_source(struct gfx_device *self, uint32_t stage,
-      struct shader_code *source, const char *name, size_t name_len)
+      struct shader_text *source, const char *name, size_t name_len)
 {
    char err[512];
-   struct shader_text *code = (struct shader_text*)source;
+   struct shader_text *code = source;
    struct rslc_opts opts;
    struct rslc_result result;
    struct gfx_shader *shader;

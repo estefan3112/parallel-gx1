@@ -164,7 +164,7 @@ bool MakeFBTarget(const GraphicsTargetField& texture_filename_field, std::string
                      "not valid, texture format is not a number");
     return false;
   }
-  if (!IsValidTextureFormat(static_cast<TextureFormat>(format)))
+  if (!texture_format_is_valid(static_cast<TextureFormat>(format)))
   {
     ERROR_LOG(VIDEO, "Failed to load mod configuration file, value in 'texture_filename' is "
                      "not valid, texture format is not valid");

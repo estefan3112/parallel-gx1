@@ -84,12 +84,12 @@ static struct gfx_shader *shader_from_bytecode(uint32_t stage, shader_binary_t *
 }
 
 static struct gfx_shader *dx11_create_shader_from_source(struct gfx_device *self,
-      uint32_t stage, struct shader_code *source, const char *name, size_t name_len)
+      uint32_t stage, struct shader_text *source, const char *name, size_t name_len)
 {
    shader_binary_t bytecode;
    (void)self;
    if (!d3d_shader_compile(D3D_SHADER_MODEL(g_dx11.feature_level), stage,
-            (struct shader_text*)source, &bytecode))
+            source, &bytecode))
       return NULL;
    return shader_from_bytecode(stage, &bytecode, name, name_len);
 }

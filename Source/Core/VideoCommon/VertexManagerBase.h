@@ -30,16 +30,6 @@ struct Slope
   bool dirty;
 };
 
-// View format of the input data to the texture decoding shader.
-enum TexelBufferFormat : u32
-{
-  TEXEL_BUFFER_FORMAT_R8_UINT,
-  TEXEL_BUFFER_FORMAT_R16_UINT,
-  TEXEL_BUFFER_FORMAT_RGBA8_UINT,
-  TEXEL_BUFFER_FORMAT_R32G32_UINT,
-  NUM_TEXEL_BUFFER_FORMATS
-};
-
 namespace OpcodeDecoder
 {
 enum class Primitive : u8;

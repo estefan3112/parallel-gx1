@@ -65,7 +65,7 @@ GXPipelineUid ApplyDriverBugs(const GXPipelineUid& in)
 
   // The motion vectors are the second target, where a second blend source would go: none where
   // the draw does not blend with one
-  if (ShaderHostConfig::GetCurrent().motion_vectors && !blend.RequiresDualSrc())
+  if (shader_host_config_current().motion_vectors && !blend.RequiresDualSrc())
   {
     ps->no_dual_src = true;
     blend.use_dual_src = false;

@@ -152,9 +152,9 @@ void SampleMip(s32 s, s32 t, s32 mip, bool linear, u8 texmap, u8* sample)
     int mipWidth = image_width_minus_1 + 1;
     int mipHeight = image_height_minus_1 + 1;
 
-    const int fmtWidth = TexDecoder_GetBlockWidthInTexels(texfmt);
-    const int fmtHeight = TexDecoder_GetBlockHeightInTexels(texfmt);
-    const int fmtDepth = TexDecoder_GetTexelSizeInNibbles(texfmt);
+    const int fmtWidth = texture_format_block_width(texfmt);
+    const int fmtHeight = texture_format_block_height(texfmt);
+    const int fmtDepth = texture_format_texel_nibbles(texfmt);
 
     image_width_minus_1 >>= mip;
     image_height_minus_1 >>= mip;

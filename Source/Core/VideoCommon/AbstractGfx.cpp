@@ -90,7 +90,6 @@ extern "C" void gfx_links_fill(struct gfx_links* out)
 #define GFX_SAME(c, cm, g, gm) static_assert(offsetof(c, cm) == offsetof(g, gm), #c "." #cm)
 /* and the enums' values theirs */
 #define GFX_ENUM(e, v) static_assert(static_cast<u32>(e) == (v), #e)
-static_assert(sizeof(ShaderCode) == sizeof(shader_text));
 GFX_ENUM(AbstractTextureFormat::RGBA8, GFX_TEXFMT_RGBA8);
 GFX_ENUM(AbstractTextureFormat::BGRA8, GFX_TEXFMT_BGRA8);
 GFX_ENUM(AbstractTextureFormat::RGB10_A2, GFX_TEXFMT_RGB10_A2);
@@ -340,14 +339,14 @@ void AbstractGfx::BaseOnConfigChanged(u32 changed_bits)
   }
 }
 
-AbstractShader* AbstractGfx::CreateShaderFromSource(ShaderStage stage, ShaderCode* source,
+AbstractShader* AbstractGfx::CreateShaderFromSource(ShaderStage stage, shader_text* source,
                                                     std::string_view name)
 {
   STUTTER_MARK(t);
   AbstractShader* const shader =
       reinterpret_cast<AbstractShader*>(g_gfx_ops->create_shader_from_source(
-          reinterpret_cast<struct gfx_device*>(this), static_cast<uint32_t>(stage),
-          reinterpret_cast<struct shader_code*>(source), name.data(), name.size()));
+          reinterpret_cast<struct gfx_device*>(this), static_cast<uint32_t>(stage), source,
+          name.data(), name.size()));
   STUTTER_SINCE(STUTTER_SHADER_CREATE, t);
   return shader;
 }
@@ -766,7 +765,7 @@ static struct gfx_framebuffer* gfx_default_create_framebuffer(struct gfx_device*
 
 static struct gfx_shader* gfx_default_create_shader_from_source(struct gfx_device* self,
                                                                 uint32_t stage,
-                                                                struct shader_code* source,
+                                                                struct shader_text* source,
                                                                 const char* name, size_t name_len)
 {
   (void)self;

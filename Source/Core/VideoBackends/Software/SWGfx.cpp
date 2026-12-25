@@ -80,9 +80,8 @@ bool SWGfx::BindBackbuffer(const ClearColor& clear_color)
   return true;
 }
 
-AbstractShader*
-SWGfx::CreateShaderFromSource(ShaderStage stage, ShaderCode* /* source */,
-                              std::string_view /* name */)
+AbstractShader* SWGfx::CreateShaderFromSource(ShaderStage stage, shader_text* /* source */,
+                                              std::string_view /* name */)
 {
   return new AbstractShader(stage);
 }
@@ -278,13 +277,12 @@ static struct gfx_framebuffer* sw_create_framebuffer(struct gfx_device* self,
 }
 
 static struct gfx_shader* sw_create_shader_from_source(struct gfx_device* self, uint32_t stage,
-                                                       struct shader_code* source, const char* name,
+                                                       struct shader_text* source, const char* name,
                                                        size_t name_len)
 {
   return reinterpret_cast<struct gfx_shader*>(
       static_cast<SW::SWGfx*>(reinterpret_cast<AbstractGfx*>(self))
-          ->CreateShaderFromSource(static_cast<ShaderStage>(stage),
-                                   reinterpret_cast<ShaderCode*>(source),
+          ->CreateShaderFromSource(static_cast<ShaderStage>(stage), source,
                                    std::string_view(name, name_len)));
 }
 

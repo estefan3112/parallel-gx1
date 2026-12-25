@@ -50,7 +50,7 @@ void CheckForConfigChanges()
 {
   video_config_take_changes();
 
-  const ShaderHostConfig old_shader_host_config = ShaderHostConfig::GetCurrent();
+  const ShaderHostConfig old_shader_host_config = shader_host_config_current();
   const stereo_mode_t old_stereo = g_ActiveConfig.stereo_mode;
   const u32 old_multisamples = g_ActiveConfig.iMultisamples;
   const auto old_anisotropy = g_ActiveConfig.iMaxAnisotropy;
@@ -80,7 +80,7 @@ void CheckForConfigChanges()
     g_framebuffer_manager->SetEFBCacheTileSize(std::max(g_ActiveConfig.iEFBAccessTileSize, 0));
 
   // Determine which (if any) settings have changed.
-  ShaderHostConfig new_host_config = ShaderHostConfig::GetCurrent();
+  ShaderHostConfig new_host_config = shader_host_config_current();
   u32 changed_bits = 0;
   if (old_shader_host_config.bits != new_host_config.bits)
     changed_bits |= CONFIG_CHANGE_BIT_HOST_CONFIG;

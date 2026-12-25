@@ -20,15 +20,12 @@
 #include "VideoCommon/AsyncShaderCompiler.h"
 #include "VideoCommon/UidTable.h"
 #include "VideoCommon/GXPipelineTypes.h"
-#include "VideoCommon/GeometryShaderGen.h"
-#include "VideoCommon/PixelShaderGen.h"
 #include "VideoCommon/RenderState.h"
+#include "VideoCommon/ShaderText.h"
+#include "VideoCommon/ShaderUid.h"
 #include "VideoCommon/TextureCacheBase.h"
 #include "VideoCommon/TextureConversionShader.h"
 #include "VideoCommon/TextureConverterShaderGen.h"
-#include "VideoCommon/UberShaderPixel.h"
-#include "VideoCommon/UberShaderVertex.h"
-#include "VideoCommon/VertexShaderGen.h"
 #include "VideoCommon/VideoEvents.h"
 
 class NativeVertexFormat;
@@ -108,9 +105,9 @@ public:
   const AbstractShader* GetColorPixelShader() const { return m_color_pixel_shader; }
 
   // EFB copy to RAM/VRAM pipelines
-  /* The pipeline for an EFB copy to VRAM drawn in format (TextureConversionShaderGen::
-   * GetDrawnFormat), its uniforms saying the rest (GetCopyFlags): the one built for the format,
-   * or, until it is, queued to be, the one for every format. */
+  /* The pipeline for an EFB copy to VRAM drawn in format (efb_copy_drawn_format), its uniforms
+   * saying the rest (efb_copy_flags): the one built for the format, or, until it is, queued to be,
+   * the one for every format. */
   const AbstractPipeline* GetEFBCopyToVRAMPipeline(EFBCopyFormat format);
   /* null where its encoder failed to build */
   const AbstractPipeline* GetEFBCopyToRAMPipeline(EFBCopyFormat format);

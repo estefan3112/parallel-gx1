@@ -8,7 +8,7 @@
  *  - Text is appended as it is (shader_text_puts, shader_text_putn); the
  *    text stays NUL terminated.
  *  - Room is kept in front of the text for a header a backend puts
- *    before it (shader_text_prepend): the header is written into that
+ *    before it (shader_text_prepend_parts): the header is written into that
  *    room, and the header and the text are one span without the text
  *    being copied.
  *  - A failed allocation leaves the text as it was and marks it failed;
@@ -50,19 +50,15 @@ void shader_text_free(struct shader_text *t);
 
 void shader_text_puts(struct shader_text *t, const char *s);
 void shader_text_putn(struct shader_text *t, const char *s, size_t n);
-/* n spaces */
-void shader_text_indent(struct shader_text *t, unsigned n);
 
 /* The text, NUL terminated; "" when nothing was written. */
 const char *shader_text_data(const struct shader_text *t);
 size_t shader_text_len(const struct shader_text *t);
 
-/* Writes head into the room in front of the text and returns where the
- * two begin, as one span of head_len + len bytes; NULL if head does not
- * fit the room. Another prepend replaces it. */
-const char *shader_text_prepend(struct shader_text *t, const char *head, size_t head_len);
-/* The same with a header of count parts, one after the other, together
- * *head_len long. */
+/* Writes a header of count parts, one after the other, into the room in
+ * front of the text and returns where the two begin, as one span of
+ * *head_len + len bytes; NULL if it does not fit the room. Another
+ * prepend replaces it. */
 const char *shader_text_prepend_parts(struct shader_text *t, const char *const *parts,
       int count, size_t *head_len);
 

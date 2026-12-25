@@ -5,13 +5,9 @@
 
 #include <cstring>
 
-#include "VideoCommon/GeometryShaderGen.h"
 #include "VideoCommon/NativeVertexFormat.h"
-#include "VideoCommon/PixelShaderGen.h"
 #include "VideoCommon/RenderState.h"
-#include "VideoCommon/UberShaderPixel.h"
-#include "VideoCommon/UberShaderVertex.h"
-#include "VideoCommon/VertexShaderGen.h"
+#include "VideoCommon/ShaderUid.h"
 
 class NativeVertexFormat;
 

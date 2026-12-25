@@ -9,7 +9,7 @@
 
 namespace TextureEncoder
 {
-void Encode(AbstractStagingTexture* dst, const EFBCopyParams& params, u32 native_width,
+void Encode(AbstractStagingTexture* dst, const efb_copy_params& params, u32 native_width,
             u32 bytes_per_row, u32 num_blocks_y, u32 memory_stride, const struct gfx_rect& src_rect,
             bool scale_by_half, float y_scale, float gamma);
 }

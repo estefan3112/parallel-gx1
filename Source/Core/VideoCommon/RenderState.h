@@ -265,15 +265,3 @@ SamplerState GetLinearSamplerState();
 FramebufferState GetColorFramebufferState(AbstractTextureFormat format);
 FramebufferState GetRGBA8FramebufferState();
 }  // namespace RenderState
-
-// First bit and width of the fields the generated shaders read
-#define SamplerTM0_min_filter_BITS 0, 1
-#define SamplerTM0_mag_filter_BITS 1, 1
-#define SamplerTM0_mipmap_filter_BITS 2, 1
-#define SamplerTM0_wrap_u_BITS 3, 2
-#define SamplerTM0_wrap_v_BITS 5, 2
-#define SamplerTM0_diag_lod_BITS 7, 1
-#define SamplerTM0_lod_bias_BITS 8, 16
-#define SamplerTM0_lod_clamp_BITS 24, 1
-#define SamplerTM1_min_lod_BITS 0, 8
-#define SamplerTM1_max_lod_BITS 8, 8

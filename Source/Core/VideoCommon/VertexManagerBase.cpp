@@ -748,23 +748,26 @@ void VertexManagerBase::UpdatePipelineConfig()
     m_pipeline_config_changed = true;
   }
 
-  VertexShaderUid vs_uid = GetVertexShaderUid();
+  VertexShaderUid vs_uid;
+  vertex_shader_uid_get(vs_uid.GetUidData(), VertexLoaderManager::g_current_components);
   if (vs_uid != m_current_pipeline_config.vs_uid)
   {
     m_current_pipeline_config.vs_uid = vs_uid;
-    m_current_uber_pipeline_config.vs_uid = UberShader::GetVertexShaderUid();
+    uber_vertex_shader_uid_get(m_current_uber_pipeline_config.vs_uid.GetUidData());
     m_pipeline_config_changed = true;
   }
 
-  PixelShaderUid ps_uid = GetPixelShaderUid();
+  PixelShaderUid ps_uid;
+  pixel_shader_uid_get(ps_uid.GetUidData(), g_bounding_box->IsEnabled());
   if (ps_uid != m_current_pipeline_config.ps_uid)
   {
     m_current_pipeline_config.ps_uid = ps_uid;
-    m_current_uber_pipeline_config.ps_uid = UberShader::GetPixelShaderUid();
+    uber_pixel_shader_uid_get(m_current_uber_pipeline_config.ps_uid.GetUidData());
     m_pipeline_config_changed = true;
   }
 
-  GeometryShaderUid gs_uid = GetGeometryShaderUid(GetCurrentPrimitiveType());
+  GeometryShaderUid gs_uid;
+  geometry_shader_uid_get(gs_uid.GetUidData(), GetCurrentPrimitiveType());
   if (gs_uid != m_current_pipeline_config.gs_uid)
   {
     m_current_pipeline_config.gs_uid = gs_uid;

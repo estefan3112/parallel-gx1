@@ -144,13 +144,12 @@ static struct gfx_backend_ops s_gfx_ops;
 
 extern "C" {
 static struct gfx_shader* dx12_create_shader_from_source(struct gfx_device* self, uint32_t stage,
-                                                         struct shader_code* source,
+                                                         struct shader_text* source,
                                                          const char* name, size_t name_len)
 {
   shader_binary_t bytecode;
   (void)self;
-  if (!d3d_shader_compile(dx12_shader_model(), stage, reinterpret_cast<shader_text*>(source),
-                          &bytecode))
+  if (!d3d_shader_compile(dx12_shader_model(), stage, source, &bytecode))
     return nullptr;
   return dx12_shader_from_bytecode(stage, &bytecode, name, name_len);
 }

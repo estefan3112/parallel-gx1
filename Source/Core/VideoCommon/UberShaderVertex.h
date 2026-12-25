@@ -1,38 +1,42 @@
-// Copyright 2015 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2015 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+/* The vertex ubershader: the transform unit's settings read as it runs, for draws whose own
+ * shader is not compiled yet. */
+#ifndef VIDEOCOMMON_UBER_SHADER_VERTEX_H
+#define VIDEOCOMMON_UBER_SHADER_VERTEX_H
 
-#pragma once
+#include <boolean.h>
+#include <retro_common_api.h>
 
-#include "VideoCommon/PixelShaderGen.h"
+#include "Common/CommonTypes.h"
+#include "VideoCommon/ShaderGenCommon.h"
+#include "VideoCommon/VideoConfigC.h"
 
-namespace UberShader
-{
+RETRO_BEGIN_DECLS
+
 #pragma pack(1)
 struct vertex_ubershader_uid_data
 {
-  u32 num_texgens : 4;
-
-  u32 NumValues() const { return sizeof(vertex_ubershader_uid_data); }
+   u32 num_texgens : 4;
 };
 #pragma pack()
 
-using VertexShaderUid = ShaderUid<vertex_ubershader_uid_data>;
-
-VertexShaderUid GetVertexShaderUid();
-
-/* What BuildVertexShader builds the stage for. */
-struct VertexShaderBuildArgs
+/* What uber_vertex_shader_build builds the stage for */
+struct uber_vertex_shader_args
 {
-  const ShaderHostConfig* host_config;
-  const vertex_ubershader_uid_data* uid_data;
-  api_type_t api_type;
+   const ShaderHostConfig *host_config;
+   const struct vertex_ubershader_uid_data *uid_data;
+   api_type_t api_type;
 };
-/* The stage built by calls: for AbstractGfx::CreateShaderFromBuild. */
-bool BuildVertexShader(struct shader_build* sb, const void* arg);
-/* Every vertex ubershader UID, into uids: returns how many. */
-enum
-{
-  VERTEX_UBERSHADER_UIDS = 9
-};
-u32 EnumerateVertexShaderUids(VertexShaderUid* uids);
-}  // namespace UberShader
+/* The stage built by calls: for create_shader_from_build */
+bool uber_vertex_shader_build(struct shader_build *sb, const void *arg);
+
+/* What a draw takes now, into uid_data, zeroed before */
+void uber_vertex_shader_uid_get(struct vertex_ubershader_uid_data *uid_data);
+/* Every uid there is, into uids: returns how many. */
+#define VERTEX_UBERSHADER_UIDS 9
+u32 uber_vertex_shader_uids(struct vertex_ubershader_uid_data *uids);
+
+RETRO_END_DECLS
+
+#endif

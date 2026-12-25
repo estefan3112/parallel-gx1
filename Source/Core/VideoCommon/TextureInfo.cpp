@@ -66,19 +66,18 @@ TextureInfo::TextureInfo(u32 stage, TexBytes data, TexBytes tlut_data, u32 addre
       m_tmem_even(tmem_even), m_tmem_odd(tmem_odd), m_texture_format(texture_format),
       m_tlut_format(tlut_format), m_raw_width(width), m_raw_height(height), m_stage(stage)
 {
-  const bool is_palette_texture = IsColorIndexed(m_texture_format);
+  const bool is_palette_texture = texture_format_is_indexed(m_texture_format);
   if (is_palette_texture)
-    m_palette_size = TexDecoder_GetPaletteSize(m_texture_format);
+    m_palette_size = texture_format_palette_size(m_texture_format);
 
   // TexelSizeInNibbles(format) * width * height / 16;
-  m_block_width = TexDecoder_GetBlockWidthInTexels(m_texture_format);
-  m_block_height = TexDecoder_GetBlockHeightInTexels(m_texture_format);
+  m_block_width = texture_format_block_width(m_texture_format);
+  m_block_height = texture_format_block_height(m_texture_format);
 
   m_expanded_width = common_align_up_u32(m_raw_width, m_block_width);
   m_expanded_height = common_align_up_u32(m_raw_height, m_block_height);
 
-  m_texture_size =
-      TexDecoder_GetTextureSizeInBytes(m_expanded_width, m_expanded_height, m_texture_format);
+  m_texture_size = texture_format_size(m_expanded_width, m_expanded_height, m_texture_format);
 
   if (data.size < m_texture_size)
   {
@@ -212,8 +211,8 @@ TextureInfo::MipLevel::MipLevel(u32 level, const TextureInfo& parent, TexBytes* 
   m_expanded_width = common_align_up_u32(m_raw_width, parent.GetBlockWidth());
   m_expanded_height = common_align_up_u32(m_raw_height, parent.GetBlockHeight());
 
-  m_texture_size = TexDecoder_GetTextureSizeInBytes(m_expanded_width, m_expanded_height,
-                                                    parent.GetTextureFormat());
+  m_texture_size =
+      texture_format_size(m_expanded_width, m_expanded_height, parent.GetTextureFormat());
 
   m_ptr = data->data;
   m_data_valid = data->size >= m_texture_size;

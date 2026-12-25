@@ -298,12 +298,11 @@ static struct gfx_shader *shader_create(uint32_t stage, shader_binary_t *spirv, 
 }
 
 static struct gfx_shader *vk_create_shader_from_source(struct gfx_device *self, uint32_t stage,
-      struct shader_code *source, const char *name, size_t name_len)
+      struct shader_text *source, const char *name, size_t name_len)
 {
    shader_binary_t spirv;
    (void)self;
-   /* a ShaderCode is its text (ShaderGenCommon.h) */
-   if (!compile_source(stage, (struct shader_text*)source, &spirv))
+   if (!compile_source(stage, source, &spirv))
       return NULL;
    return shader_create(stage, &spirv, name, name_len);
 }

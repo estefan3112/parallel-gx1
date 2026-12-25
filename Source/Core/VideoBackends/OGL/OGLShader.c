@@ -589,11 +589,10 @@ static struct gfx_shader *shader_create(uint32_t stage, struct shader_text *sour
 }
 
 static struct gfx_shader *ogl_create_shader_from_source(struct gfx_device *self, uint32_t stage,
-      struct shader_code *source, const char *name, size_t name_len)
+      struct shader_text *source, const char *name, size_t name_len)
 {
    (void)self;
-   /* a ShaderCode is its text (ShaderGenCommon.h) */
-   return shader_create(stage, (struct shader_text*)source, true, name, name_len);
+   return shader_create(stage, source, true, name, name_len);
 }
 
 /* A stage fn builds by calls, printed as the context's GLSL: a whole stage, its #version its

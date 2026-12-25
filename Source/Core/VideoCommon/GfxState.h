@@ -61,4 +61,16 @@ enum gfx_attrib
 #define TM1_MIN_LOD(w)        ((float)((w) & 0xff) / 16.0f)
 #define TM1_MAX_LOD(w)        ((float)(((w) >> 8) & 0xff) / 16.0f)
 
+/* The same fields for shaders, as the start and the bits sb_bitfield_extract takes */
+#define SamplerTM0_min_filter_BITS 0, 1
+#define SamplerTM0_mag_filter_BITS 1, 1
+#define SamplerTM0_mipmap_filter_BITS 2, 1
+#define SamplerTM0_wrap_u_BITS 3, 2
+#define SamplerTM0_wrap_v_BITS 5, 2
+#define SamplerTM0_diag_lod_BITS 7, 1
+#define SamplerTM0_lod_bias_BITS 8, 16
+#define SamplerTM0_lod_clamp_BITS 24, 1
+#define SamplerTM1_min_lod_BITS 0, 8
+#define SamplerTM1_max_lod_BITS 8, 8
+
 #endif

@@ -1,59 +1,81 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+/* EFB copies encoded to RAM and textures decoded from it by the GPU, and palettes looked up there.
+ */
+#ifndef VIDEOCOMMON_TEXTURE_CONVERSION_SHADER_H
+#define VIDEOCOMMON_TEXTURE_CONVERSION_SHADER_H
 
-#pragma once
-
-#include <utility>
+#include <boolean.h>
+#include <retro_common_api.h>
 
 #include "Common/CommonTypes.h"
 #include "VideoCommon/GXEnums.h"
-#include "VideoCommon/ShaderGenCommon.h"
-
+#include "VideoCommon/ShaderBuild.h"
+#include "VideoCommon/ShaderText.h"
 #include "VideoCommon/VideoConfigC.h"
-enum TexelBufferFormat : u32;
-struct EFBCopyParams;
 
-namespace TextureConversionShaderTiled
-{
-u16 GetEncodedSampleCount(EFBCopyFormat format);
+RETRO_BEGIN_DECLS
 
-u32 GetEncodingFlags(const EFBCopyParams& params);
-/* What BuildEncodingShader builds the encoder of an EFB copy to RAM for: the rest of the copy is
- * read from the copy_flags uniform, as GetEncodingFlags packs it. */
-struct EncodingShaderBuildArgs
+/* An EFB copy to RAM */
+struct efb_copy_params
 {
-  EFBCopyFormat format;
-  api_type_t api_type;
-};
-/* The stage built by calls: for AbstractGfx::CreateShaderFromBuild. */
-bool BuildEncodingShader(struct shader_build* sb, const void* arg);
-
-// Information required to compile and dispatch a texture decoding shader.
-struct DecodingShaderInfo
-{
-  TexelBufferFormat buffer_format;
-  u32 palette_size;
-  u32 group_size_x;
-  u32 group_size_y;
-  bool group_flatten;
-  const char* shader_body;
+   PixelFormat efb_format;
+   EFBCopyFormat copy_format;
+   bool depth;
+   bool yuv;
+   bool all_copy_filter_coefs_needed;
+   bool copy_filter_can_overflow;
+   bool apply_gamma;
 };
 
-// Obtain shader information for the specified texture format.
-// If this format does not have a shader written for it, returns nullptr.
-const DecodingShaderInfo* GetDecodingShaderInfo(TextureFormat format);
+u16 efb_encoding_sample_count(EFBCopyFormat format);
+/* What the encoder reads from its copy_flags uniform */
+u32 efb_encoding_flags(const struct efb_copy_params *params);
 
-// Determine how many thread groups should be dispatched for an image of the specified width/height.
-// First is the number of X groups, second is the number of Y groups, Z is always one.
-// The compute groups decoding a width by height texture takes.
-void GetDispatchCount(const DecodingShaderInfo* info, u32 width, u32 height, u32* groups_x,
-                      u32* groups_y);
+/* What efb_encoding_shader_build builds the encoder of a copy for: the rest of the copy is read
+ * from copy_flags. */
+struct efb_encoding_args
+{
+   EFBCopyFormat format;
+   api_type_t api_type;
+};
+/* The stage built by calls: for create_shader_from_build */
+bool efb_encoding_shader_build(struct shader_build *sb, const void *arg);
 
-// Returns the GLSL string containing the texture decoding shader for the specified format.
-ShaderCode GenerateDecodingShader(TextureFormat format, const TLUTFormat* palette_format,
-                                  api_type_t api_type);
+/* How a shader sees the input it decodes */
+typedef u32 TexelBufferFormat;
+enum
+{
+   TEXEL_BUFFER_FORMAT_R8_UINT,
+   TEXEL_BUFFER_FORMAT_R16_UINT,
+   TEXEL_BUFFER_FORMAT_RGBA8_UINT,
+   TEXEL_BUFFER_FORMAT_R32G32_UINT,
+   NUM_TEXEL_BUFFER_FORMATS
+};
 
-// Returns the GLSL string containing the palette conversion shader for the specified format.
-ShaderCode GeneratePaletteConversionShader(TLUTFormat palette_format, api_type_t api_type);
+/* What it takes to compile and dispatch the compute shader that decodes a texture format. */
+struct decoding_shader_info
+{
+   TexelBufferFormat buffer_format;
+   u32 palette_size;
+   u32 group_size_x;
+   u32 group_size_y;
+   bool group_flatten;
+   const char *const *text; /* in pieces, up to a NULL */
+};
+/* format's; NULL where there is no shader for it */
+const struct decoding_shader_info *decoding_shader_find(TextureFormat format);
+/* The compute groups decoding a width by height texture takes: always one deep */
+void decoding_shader_groups(
+      const struct decoding_shader_info *info, u32 width, u32 height, u32 *groups_x, u32 *groups_y);
+/* The GLSL that decodes format, with its palette where palette_format is not NULL, appended to
+ * t; false where there is none. */
+bool decoding_shader_text(
+      struct shader_text *t, TextureFormat format, const TLUTFormat *palette_format);
 
-}  // namespace TextureConversionShaderTiled
+/* The GLSL that looks a texture up in a palette of palette_format, appended to t */
+void palette_shader_text(struct shader_text *t, TLUTFormat palette_format, api_type_t api_type);
+
+RETRO_END_DECLS
+
+#endif

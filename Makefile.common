@@ -432,6 +432,8 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoCommon/CommandProcessor.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/CPMemory.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/Fifo.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/FramebufferShaderGen.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/GeometryShaderGen.c \
 	$(CORE_DIR)/Source/Core/Core/CoreTiming.c \
 	$(CORE_DIR)/Source/Core/Core/State.c \
 	$(CORE_DIR)/Source/Core/Core/HW/Memmap.c \
@@ -445,13 +447,23 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/HW/HW.c \
 	$(CORE_DIR)/Source/Core/Core/HW/VideoInterface.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/IndexGenerator.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/LightingShaderGen.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/PixelShaderGen.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/ShaderArena.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/ShaderBuild.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/ShaderDump.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/ShaderGenCommon.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/ShaderText.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/StutterStats.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/TextureConversionShader.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/TextureConverterShaderGen.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/TextureFormats.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/UberShaderCommon.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/UberShaderPixel.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/UberShaderVertex.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/Upscaler.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/UidTable.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/VertexShaderGen.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/VideoConfig.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/XFMemory.c \
 	$(CORE_DIR)/Source/Core/Core/HW/GBAVFile.c \
@@ -706,8 +718,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoCommon/CPUCull.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/EFBInterface.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/FramebufferManager.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/FramebufferShaderGen.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/GeometryShaderGen.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GeometryShaderManager.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Config/GraphicsMod.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Config/GraphicsModGroup.cpp \
@@ -719,12 +729,10 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Runtime/GraphicsModActionFactory.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Runtime/GraphicsModManager.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/HiresTextures.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/LightingShaderGen.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/OpcodeDecoding.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/PerfQueryBase.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/PipelineUtils.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/PixelEngine.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/PixelShaderGen.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/PixelShaderManager.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GBAScreens.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/PostProcessing.cpp \
@@ -733,18 +741,12 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoCommon/Resources/CustomResourceManager.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/Resources/TextureDataResource.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/ShaderCache.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/ShaderGenCommon.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/TextureCacheBase.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/TextureConfig.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/TextureConversionShader.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/TextureConverterShaderGen.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/TextureDecoder_Common.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/TextureInfo.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/TextureUtils.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/TMEM.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/UberShaderCommon.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/UberShaderPixel.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/UberShaderVertex.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoader.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoaderBase.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoaderManager.cpp \
@@ -753,7 +755,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoader_Position.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoader_TextCoord.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/VertexManagerBase.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/VertexShaderGen.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/VertexShaderManager.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/VideoBackendBase.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/VideoConfig.cpp \

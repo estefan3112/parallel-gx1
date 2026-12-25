@@ -30,9 +30,8 @@ public:
 
   bool BindBackbuffer(const ClearColor& clear_color = {});
 
-  AbstractShader*
-  CreateShaderFromSource(ShaderStage stage, ShaderCode* source,
-                         std::string_view name);
+  AbstractShader* CreateShaderFromSource(ShaderStage stage, shader_text* source,
+                                         std::string_view name);
   AbstractShader* CreateShaderFromBuild(ShaderStage stage, shader_build_fn fn, const void* arg,
                                         std::string_view name);
   AbstractShader* CreateShaderFromBinary(ShaderStage stage, const void* data,

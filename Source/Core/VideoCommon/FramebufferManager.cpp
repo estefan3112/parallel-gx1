@@ -255,7 +255,7 @@ bool FramebufferManager::CreateEFBFramebuffer(int efb_scale)
 
   // Drawn for the temporal upscaler: its motion vectors beside the colour, in both framebuffers
   // as the depth is (Upscaler.h)
-  if (ShaderHostConfig::GetCurrent().motion_vectors)
+  if (shader_host_config_current().motion_vectors)
   {
     m_efb_mv_texture = g_gfx->CreateTexture(
         TextureConfig(width, height, 1, efb_color_texture_config.layers,
@@ -599,12 +599,12 @@ bool FramebufferManager::CompileConversionPipelines()
   for (u32 i = 0; i < NUM_EFB_REINTERPRET_TYPES; i++)
   {
     EFBReinterpretType convtype = static_cast<EFBReinterpretType>(i);
-    const FramebufferShaderGen::FormatConversionArgs args = {convtype, GetEFBSamples()};
+    const fb_format_conversion_args args = {convtype, GetEFBSamples()};
     char shader_name[64];
     snprintf(shader_name, sizeof(shader_name), "Framebuffer conversion pixel shader %u",
              static_cast<unsigned>(convtype));
     AbstractShader* const pixel_shader = g_gfx->CreateShaderFromBuild(
-        ShaderStage::Pixel, FramebufferShaderGen::BuildFormatConversionShader, &args, shader_name);
+        ShaderStage::Pixel, fb_format_conversion_build, &args, shader_name);
     if (!pixel_shader)
       return false;
 
@@ -839,8 +839,7 @@ bool FramebufferManager::CompileReadbackPipelines()
   {
     const u32 samples = GetEFBSamples();
     AbstractShader* const depth_resolve_shader = g_gfx->CreateShaderFromBuild(
-        ShaderStage::Pixel, FramebufferShaderGen::BuildResolveDepthPixelShader, &samples,
-        "Depth resolve pixel shader");
+        ShaderStage::Pixel, fb_resolve_depth_pixel_build, &samples, "Depth resolve pixel shader");
     if (!depth_resolve_shader)
       return false;
 
@@ -854,8 +853,7 @@ bool FramebufferManager::CompileReadbackPipelines()
     {
       config.framebuffer_state.color_texture_format = GetEFBColorFormat();
       AbstractShader* const color_resolve_shader = g_gfx->CreateShaderFromBuild(
-          ShaderStage::Pixel, FramebufferShaderGen::BuildResolveColorPixelShader, &samples,
-          "Color resolve pixel shader");
+          ShaderStage::Pixel, fb_resolve_color_pixel_build, &samples, "Color resolve pixel shader");
       if (!color_resolve_shader)
         return false;
 
@@ -869,8 +867,7 @@ bool FramebufferManager::CompileReadbackPipelines()
 
   // EFB restore pipeline
   AbstractShader* const restore_shader = g_gfx->CreateShaderFromBuild(
-      ShaderStage::Pixel, FramebufferShaderGen::BuildEFBRestorePixelShader, nullptr,
-      "EFB restore pixel shader");
+      ShaderStage::Pixel, fb_efb_restore_pixel_build, nullptr, "EFB restore pixel shader");
   if (!restore_shader)
     return false;
 
@@ -1104,8 +1101,7 @@ void FramebufferManager::ClearEFB(const struct gfx_rect& rc, bool color_enable, 
 bool FramebufferManager::CompileClearPipelines()
 {
   AbstractShader* const vertex_shader = g_gfx->CreateShaderFromBuild(
-      ShaderStage::Vertex, FramebufferShaderGen::BuildClearVertexShader, nullptr,
-      "Clear vertex shader");
+      ShaderStage::Vertex, fb_clear_vertex_build, nullptr, "Clear vertex shader");
   if (!vertex_shader)
     return false;
 
@@ -1295,8 +1291,7 @@ bool FramebufferManager::CompilePokePipelines()
     return false;
 
   AbstractShader* const poke_vertex_shader = g_gfx->CreateShaderFromBuild(
-      ShaderStage::Vertex, FramebufferShaderGen::BuildEFBPokeVertexShader, nullptr,
-      "EFB poke vertex shader");
+      ShaderStage::Vertex, fb_efb_poke_vertex_build, nullptr, "EFB poke vertex shader");
   if (!poke_vertex_shader)
     return false;
 

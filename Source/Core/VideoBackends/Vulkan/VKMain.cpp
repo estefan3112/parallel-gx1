@@ -18,7 +18,7 @@
 
 void vulkan_pipeline_cache_path(char* path, size_t size)
 {
-  strlcpy(path, GetDiskShaderCacheFileName(API_TYPE_VULKAN, "Pipeline", false, true).c_str(), size);
+  shader_cache_file_name(path, size, API_TYPE_VULKAN, "Pipeline", false, true);
 }
 
 namespace Vulkan

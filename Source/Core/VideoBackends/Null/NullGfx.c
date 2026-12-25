@@ -153,7 +153,7 @@ static struct gfx_shader *null_shader(uint32_t stage)
 }
 
 static struct gfx_shader *null_create_shader_from_source(struct gfx_device *self,
-      uint32_t stage, struct shader_code *source, const char *name, size_t name_len)
+      uint32_t stage, struct shader_text *source, const char *name, size_t name_len)
 {
    (void)self;
    (void)source;

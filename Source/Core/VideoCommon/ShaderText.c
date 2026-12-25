@@ -87,18 +87,6 @@ void shader_text_puts(struct shader_text *t, const char *s)
    shader_text_putn(t, s, strlen(s));
 }
 
-void shader_text_indent(struct shader_text *t, unsigned n)
-{
-   char *text;
-
-   if (!shader_text_reserve(t, n))
-      return;
-   text = t->block + SHADER_TEXT_HEAD_ROOM;
-   memset(text + t->len, ' ', n);
-   t->len += n;
-   text[t->len] = '\0';
-}
-
 const char *shader_text_data(const struct shader_text *t)
 {
    return t->block ? t->block + SHADER_TEXT_HEAD_ROOM : s_empty;
@@ -107,17 +95,6 @@ const char *shader_text_data(const struct shader_text *t)
 size_t shader_text_len(const struct shader_text *t)
 {
    return t->len;
-}
-
-const char *shader_text_prepend(struct shader_text *t, const char *head, size_t head_len)
-{
-   char *start;
-
-   if (head_len > SHADER_TEXT_HEAD_ROOM || !shader_text_reserve(t, 0))
-      return NULL;
-   start = t->block + SHADER_TEXT_HEAD_ROOM - head_len;
-   memcpy(start, head, head_len);
-   return start;
 }
 
 const char *shader_text_prepend_parts(struct shader_text *t, const char *const *parts,

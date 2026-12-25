@@ -313,37 +313,48 @@ void SetOutput(float4 color) { ocol0 = color; }
 
 )";
 
-ShaderCode PixelShaderSource(const char* body)
+AbstractShader* CreatePixelShader(const char* body, std::string_view name)
 {
-  ShaderCode source;
-  source.Puts(s_uniform_block);
+  AbstractShader* shader;
+  shader_text text;
+  shader_text* const source = &text;
+  shader_text_init(source, SHADER_TEXT_FIRST_CAP);
+  shader_text_puts(source, s_uniform_block);
   if (g_backend_info.bSupportsGeometryShaders)
-    source.Puts("VARYING_LOCATION(0) in VertexData {\n  float3 v_tex0;\n};\n");
+    shader_text_puts(source, "VARYING_LOCATION(0) in VertexData {\n  float3 v_tex0;\n};\n");
   else
-    source.Puts("VARYING_LOCATION(0) in float3 v_tex0;\n");
-  source.Puts(s_pixel_header);
-  source.Puts(body);
-  return source;
+    shader_text_puts(source, "VARYING_LOCATION(0) in float3 v_tex0;\n");
+  shader_text_puts(source, s_pixel_header);
+  shader_text_puts(source, body);
+  shader = g_gfx->CreateShaderFromSource(ShaderStage::Pixel, source, name);
+  shader_text_free(source);
+  return shader;
 }
 
-ShaderCode VertexShaderSource()
+AbstractShader* CreateVertexShader(std::string_view name)
 {
-  ShaderCode source;
-  source.Puts(s_uniform_block);
+  AbstractShader* shader;
+  shader_text text;
+  shader_text* const source = &text;
+  shader_text_init(source, SHADER_TEXT_FIRST_CAP);
+  shader_text_puts(source, s_uniform_block);
   if (g_backend_info.bSupportsGeometryShaders)
-    source.Puts("VARYING_LOCATION(0) out VertexData {\n  float3 v_tex0;\n};\n");
+    shader_text_puts(source, "VARYING_LOCATION(0) out VertexData {\n  float3 v_tex0;\n};\n");
   else
-    source.Puts("VARYING_LOCATION(0) out float3 v_tex0;\n");
-  source.Puts("void main() {\n"
+    shader_text_puts(source, "VARYING_LOCATION(0) out float3 v_tex0;\n");
+  shader_text_puts(
+      source, "void main() {\n"
               "  v_tex0 = float3(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2), 0.0f);\n"
               "  gl_Position = float4(v_tex0.xy * float2(2.0f, -2.0f) + float2(-1.0f, 1.0f), "
               "0.0f, 1.0f);\n"
               "  v_tex0 = float3(src_rect.xy + (src_rect.zw * v_tex0.xy), float(src_layer));\n");
   // Vulkan's Y axis points down
   if (g_backend_info.api_type == API_TYPE_VULKAN)
-    source.Puts("  gl_Position.y = -gl_Position.y;\n");
-  source.Puts("}\n");
-  return source;
+    shader_text_puts(source, "  gl_Position.y = -gl_Position.y;\n");
+  shader_text_puts(source, "}\n");
+  shader = g_gfx->CreateShaderFromSource(ShaderStage::Vertex, source, name);
+  shader_text_free(source);
+  return shader;
 }
 }  // namespace
 
@@ -446,10 +457,8 @@ void PostProcessing::BlitScreen(const struct gfx_rect& dst, const struct gfx_rec
 
 bool PostProcessing::CompileShaders()
 {
-  m_vertex_shader = g_gfx->CreateShaderFromSource(ShaderStage::Vertex, VertexShaderSource(), "Present vertex shader");
-  m_copy_pixel_shader = g_gfx->CreateShaderFromSource(
-      ShaderStage::Pixel, PixelShaderSource(s_copy_pixel_shader),
-      "Present copy pixel shader");
+  m_vertex_shader = CreateVertexShader("Present vertex shader");
+  m_copy_pixel_shader = CreatePixelShader(s_copy_pixel_shader, "Present copy pixel shader");
   // Only built when color correction or HDR is on: most sessions never use it.
   if (IsColorCorrectionActive())
     CompileCorrectionShader();
@@ -466,9 +475,8 @@ void PostProcessing::CompileCorrectionShader()
 {
   m_correction_shader_tried = true;
   // Optional: without it the output is copied uncorrected.
-  m_correction_pixel_shader = g_gfx->CreateShaderFromSource(
-      ShaderStage::Pixel, PixelShaderSource(s_correction_pixel_shader),
-      "Present correction pixel shader");
+  m_correction_pixel_shader =
+      CreatePixelShader(s_correction_pixel_shader, "Present correction pixel shader");
 }
 
 bool PostProcessing::CompilePipelines()
