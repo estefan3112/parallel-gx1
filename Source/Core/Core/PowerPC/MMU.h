@@ -4,11 +4,11 @@
 #pragma once
 
 #include <cstddef>
-#include <string>
 #include <vector>
 
 #include "Common/AddressMap.h"
 #include "Common/CommonTypes.h"
+#include "Core/PowerPC/MMUC.h"
 #include "Core/PowerPC/PowerPCC.h"
 
 struct pointer_wrap;
@@ -124,34 +124,8 @@ void mmu_destroy(mmu_t* mmu);
 void mmu_reset(mmu_t* mmu);
 void mmu_do_state(mmu_t* mmu, struct pointer_wrap* p, bool sr_changed);
 
-/* Routines for debugger UI, cheats, etc. to access emulated memory from the perspective of the
- * CPU. Not for use by core emulation routines. Use "host" prefix.
- *
- * Reads a value from emulated memory using the currently active MMU settings. If the read fails
- * (eg. address does not correspond to a mapped address in the current address space), a
- * PanicAlert will be shown to the user and zero (or an empty string for the string case) will
- * be returned. */
-u8 mmu_host_read_u8(u32 address);
-u16 mmu_host_read_u16(u32 address);
-u32 mmu_host_read_u32(u32 address);
-u64 mmu_host_read_u64(u32 address);
-double mmu_host_read_f64(u32 address);
-
+/* The host's routines, from the perspective of the CPU, are in MMUC.h, but for this one */
 u32 mmu_host_read_instruction(u32 address);
-std::string mmu_host_get_string(u32 address, size_t size);
-std::u16string mmu_host_get_u16string(u32 address, size_t size);
-
-/* Writes a value to emulated memory using the currently active MMU settings. If the write fails
- * (eg. address does not correspond to a mapped address in the current address space), a
- * PanicAlert will be shown to the user. */
-void mmu_host_write_u8(u32 var, u32 address);
-void mmu_host_write_u16(u32 var, u32 address);
-void mmu_host_write_u32(u32 var, u32 address);
-void mmu_host_write_u64(u64 var, u32 address);
-
-/* Whether a read or write to the given address will resolve to a RAM access with the current
- * MMU settings. */
-bool mmu_host_is_ram_address(u32 address);
 
 /* Same as mmu_host_is_ram_address, but uses IBAT instead of DBAT. */
 bool mmu_host_is_instruction_ram_address(u32 address);
@@ -185,7 +159,6 @@ void mmu_dma_memory_to_lc(mmu_t* mmu, u32 cache_address, u32 mem_address, u32 nu
 
 void mmu_clear_dcache_line(mmu_t* mmu, u32 address); /* Zeroes 32 bytes; 32-byte-aligned */
 void mmu_store_dcache_line(mmu_t* mmu, u32 address);
-void mmu_invalidate_dcache_line(mmu_t* mmu, u32 address);
 void mmu_flush_dcache_line(mmu_t* mmu, u32 address);
 
 /* TLB functions */

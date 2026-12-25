@@ -26,7 +26,7 @@ namespace Gecko
 {
 static constexpr u32 CODE_SIZE = 8;
 static_assert(GECKO_CODE_HANDLER_SIZE <=
-              INSTALLER_END_ADDRESS - INSTALLER_BASE_ADDRESS - CODE_SIZE);
+              GECKO_INSTALLER_END_ADDRESS - GECKO_INSTALLER_BASE_ADDRESS - CODE_SIZE);
 
 enum class Installation
 {
@@ -141,7 +141,7 @@ static Installation InstallCodeHandlerLocked()
 
   // A patch whose code is where the handler or its first code goes leaves the codes out
   if (patch_code_address &&
-      patch_code_address < INSTALLER_BASE_ADDRESS + GECKO_CODE_HANDLER_SIZE + 2 * CODE_SIZE)
+      patch_code_address < GECKO_INSTALLER_BASE_ADDRESS + GECKO_CODE_HANDLER_SIZE + 2 * CODE_SIZE)
   {
     NOTICE_LOG(ACTIONREPLAY, "GeckoCodes: left out, a built-in patch has its code at %08x",
                patch_code_address);
@@ -151,7 +151,7 @@ static Installation InstallCodeHandlerLocked()
   // Install the code handler
   {
     u8* const dest = mem_get_pointer_for_range(&Core::System::GetInstance().GetMemory(),
-                                               INSTALLER_BASE_ADDRESS, GECKO_CODE_HANDLER_SIZE);
+                                               GECKO_INSTALLER_BASE_ADDRESS, GECKO_CODE_HANDLER_SIZE);
     if (!dest)
       return Installation::Failed;
     memcpy(dest, gecko_code_handler, GECKO_CODE_HANDLER_SIZE);
@@ -162,21 +162,21 @@ static Installation InstallCodeHandlerLocked()
   for (u32 h = 0; h < data_size; h += 4)
   {
     // Patch MMIO address
-    if (mmu_host_read_u32(INSTALLER_BASE_ADDRESS + h) == (0x3f000000u | ((mmio_addr ^ 1) << 8)))
+    if (mmu_host_read_u32(GECKO_INSTALLER_BASE_ADDRESS + h) == (0x3f000000u | ((mmio_addr ^ 1) << 8)))
     {
-      NOTICE_LOG(ACTIONREPLAY, "Patching MMIO access at %08x", INSTALLER_BASE_ADDRESS + h);
-      mmu_host_write_u32(0x3f000000u | mmio_addr << 8, INSTALLER_BASE_ADDRESS + h);
+      NOTICE_LOG(ACTIONREPLAY, "Patching MMIO access at %08x", GECKO_INSTALLER_BASE_ADDRESS + h);
+      mmu_host_write_u32(0x3f000000u | mmio_addr << 8, GECKO_INSTALLER_BASE_ADDRESS + h);
     }
   }
 
   const u32 codelist_base_address =
-      INSTALLER_BASE_ADDRESS + data_size - CODE_SIZE;
+      GECKO_INSTALLER_BASE_ADDRESS + data_size - CODE_SIZE;
   // The list ends where the code of the built-in patches turned on begins
-  const u32 codelist_end_address = patch_code_address ? patch_code_address : INSTALLER_END_ADDRESS;
+  const u32 codelist_end_address = patch_code_address ? patch_code_address : GECKO_INSTALLER_END_ADDRESS;
 
   // Write a magic value to 'gameid' (codehandleronly does not actually read this).
-  // This value will be read back and modified over time by HLE_Misc::GeckoCodeHandlerICacheFlush.
-  mmu_host_write_u32(MAGIC_GAMEID, INSTALLER_BASE_ADDRESS);
+  // This value will be read back and modified over time by hle_gecko_code_handler.
+  mmu_host_write_u32(GECKO_MAGIC_GAMEID, GECKO_INSTALLER_BASE_ADDRESS);
 
   // Create GCT in memory
   mmu_host_write_u32(0x00d0c0de, codelist_base_address);
@@ -216,18 +216,18 @@ static Installation InstallCodeHandlerLocked()
   // Stop code. Tells the handler that this is the end of the list.
   mmu_host_write_u32(0xF0000000, next_address);
   mmu_host_write_u32(0x00000000, next_address + 4);
-  mmu_host_write_u32(0, HLE_TRAMPOLINE_ADDRESS);
+  mmu_host_write_u32(0, GECKO_HLE_TRAMPOLINE_ADDRESS);
 
   // Turn on codes
-  mmu_host_write_u8(1, INSTALLER_BASE_ADDRESS + 7);
+  mmu_host_write_u8(1, GECKO_INSTALLER_BASE_ADDRESS + 7);
 
   // Invalidate the icache and any asm codes
   auto& ppc_state = Core::System::GetInstance().GetPPCState();
   auto& memory = Core::System::GetInstance().GetMemory();
   jit_interface_t* const jit_interface = Core::System::GetInstance().GetJitInterface();
-  for (u32 j = 0; j < (INSTALLER_END_ADDRESS - INSTALLER_BASE_ADDRESS); j += 32)
+  for (u32 j = 0; j < (GECKO_INSTALLER_END_ADDRESS - GECKO_INSTALLER_BASE_ADDRESS); j += 32)
   {
-    ppc_icache_invalidate(&ppc_state.iCache, memory, jit_interface, INSTALLER_BASE_ADDRESS + j);
+    ppc_icache_invalidate(&ppc_state.iCache, memory, jit_interface, GECKO_INSTALLER_BASE_ADDRESS + j);
   }
   return Installation::Installed;
 }
@@ -280,7 +280,7 @@ void RunCodeHandler()
   u32 SFP = ppc_state.gpr[1];                     // Stack Frame Pointer
   ppc_state.gpr[1] -= 256;                        // Stack's Red Zone
   ppc_state.gpr[1] -= 16 + 2 * 14 * sizeof(u64);  // Our stack frame
-                                                  // (HLE_Misc::GeckoReturnTrampoline)
+                                                  // (hle_gecko_return)
   ppc_state.gpr[1] -= 8;                          // Fake stack frame for codehandler
   ppc_state.gpr[1] &= 0xFFFFFFF0;                 // Align stack to 16bytes
   u32 SP = ppc_state.gpr[1];                      // Stack Pointer
@@ -300,8 +300,8 @@ void RunCodeHandler()
             "GeckoCodes: Initiating phantom branch-and-link. "
             "PC = %#010x, SP = %#010x, SFP = %#010x",
             ppc_state.pc, SP, SFP);
-  LR(ppc_state) = HLE_TRAMPOLINE_ADDRESS;
-  ppc_state.pc = ppc_state.npc = ENTRY_POINT;
+  LR(ppc_state) = GECKO_HLE_TRAMPOLINE_ADDRESS;
+  ppc_state.pc = ppc_state.npc = GECKO_ENTRY_POINT;
 }
 
 }  // namespace Gecko

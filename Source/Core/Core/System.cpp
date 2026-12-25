@@ -704,6 +704,11 @@ power_pc_t* core_system_ppc(core_system_t* system)
   return system->GetPowerPC();
 }
 
+mmu_t* core_system_mmu(core_system_t* system)
+{
+  return &system->GetMMU();
+}
+
 usb_scan_t* core_system_usb_scan(core_system_t* system)
 {
   return system->GetUsbScan();

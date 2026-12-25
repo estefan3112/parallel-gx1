@@ -225,12 +225,6 @@ void dvdi_set_disc(dvd_interface_t* dvdi, DiscIO::VolumeDisc* disc,
 void dvdi_change_disc(dvd_interface_t* dvdi, const char* new_path);
 bool dvdi_auto_change_disc(dvd_interface_t* dvdi);
 
-/* Returns true and calls boot_set_running_game if both of the
- * following conditions are true:
- * - A disc is inserted
- * - title_id is NULL, or the disc's title ID */
-bool dvdi_update_running_game_metadata(dvd_interface_t* dvdi, const u64* title_id);
-
 /* Exposed for use by emulated BS2; does not perform any checks on drive state */
 void dvdi_audio_buffer_config(dvd_interface_t* dvdi, bool enable_dtk, u8 dtk_buffer_length);
 

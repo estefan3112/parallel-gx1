@@ -328,7 +328,7 @@ void fifop_core_run(fifo_player_t* fp)
     {
     case CPU_STATE_POWER_DOWN:
       cpu_break(cpu);
-      host_message(HOST_MESSAGE_WM_USER_STOP);
+      host_stop();
       break;
 
     case CPU_STATE_STEPPING:

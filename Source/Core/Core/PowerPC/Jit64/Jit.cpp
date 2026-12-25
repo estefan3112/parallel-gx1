@@ -498,8 +498,7 @@ void Jit64::HLEFunction(u32 hook_index)
   gpr.Flush();
   fpr.Flush();
   common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
-  common_x64_abi_call_function_ccp(&m_code.emit, (const void*)(HLE::ExecuteFromJIT), js.compilerPC,
-                                   hook_index, &m_system);
+  common_x64_abi_call_function_c(&m_code.emit, (const void*)(hle_execute), hook_index);
   common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
 }
 
@@ -1357,13 +1356,15 @@ void Jit64::IntializeSpeculativeConstants()
 
 bool Jit64::HandleFunctionHooking(u32 address)
 {
-  const auto result = HLE::TryReplaceFunction(m_ppc_symbol_db, address, PowerPC::CoreMode::JIT);
-  if (!result)
+  u32 hook_index;
+  const enum hle_hook_type type =
+      hle_try_replace_function(&m_ppc_symbol_db, address, PPC_CORE_MODE_JIT, &hook_index);
+  if (type == HLE_HOOK_NONE)
     return false;
 
-  HLEFunction(result.hook_index);
+  HLEFunction(hook_index);
 
-  if (result.type != HLE::HookType::Replace)
+  if (type != HLE_HOOK_REPLACE)
     return false;
 
   common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH), PPCSTATE(npc));

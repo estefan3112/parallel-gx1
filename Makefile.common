@@ -435,6 +435,10 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/HW/Memmap.c \
 	$(CORE_DIR)/Source/Core/Core/HW/CPU.c \
 	$(CORE_DIR)/Source/Core/Core/HW/Wiimote.c \
+	$(CORE_DIR)/Source/Core/Core/DSPEmulator.c \
+	$(CORE_DIR)/Source/Core/Core/HLE/HLE.c \
+	$(CORE_DIR)/Source/Core/Core/HLE/HLE_Misc.c \
+	$(CORE_DIR)/Source/Core/Core/HLE/HLE_OS.c \
 	$(CORE_DIR)/Source/Core/Core/HW/DSP.c \
 	$(CORE_DIR)/Source/Core/Core/HW/HW.c \
 	$(CORE_DIR)/Source/Core/Core/HW/VideoInterface.c \
@@ -540,6 +544,7 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/IOS/DolphinDevice.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/FS/FsDevice.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/IosKernel.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/MIOS.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/IosRequest.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/STM/IosStm.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/IOSC.c \
@@ -790,14 +795,9 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPIntMisc.cpp \
 	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPIntMultiplier.cpp \
 	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPIntTables.cpp \
-	$(CORE_DIR)/Source/Core/Core/DSPEmulator.cpp \
 	$(CORE_DIR)/Source/Core/Core/FifoPlayer/FifoPlayer.cpp \
 	$(CORE_DIR)/Source/Core/Core/GeckoCode.cpp \
 	$(CORE_DIR)/Source/Core/Core/GeckoCodeConfig.cpp \
-	$(CORE_DIR)/Source/Core/Core/HLE/HLE_Misc.cpp \
-	$(CORE_DIR)/Source/Core/Core/HLE/HLE_OS.cpp \
-	$(CORE_DIR)/Source/Core/Core/HLE/HLE_VarArgs.cpp \
-	$(CORE_DIR)/Source/Core/Core/HLE/HLE.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/ASnd.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/AESnd.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/AX.cpp \
@@ -814,7 +814,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDThread.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/FileMonitor.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/IosDevices.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/MIOS.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSI.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSSRV.cpp \
 	$(CORE_DIR)/Source/Core/Core/MemTools.cpp \

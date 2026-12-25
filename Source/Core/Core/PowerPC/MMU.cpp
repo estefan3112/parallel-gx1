@@ -33,7 +33,6 @@
 #include <cstring>
 #include <iterator>
 #include <memory>
-#include <string>
 #include <utility>
 
 #ifdef _M_X86_64
@@ -858,38 +857,6 @@ void mmu_host_write_u64(const u64 var, const u32 address)
   mmu_write_to_hardware<XCheckTLBFlag::NoException>(mmu, address, static_cast<u32>(var >> 32), 4);
   mmu_write_to_hardware<XCheckTLBFlag::NoException>(mmu, address + sizeof(u32),
                                                     static_cast<u32>(var), 4);
-}
-
-std::string mmu_host_get_string(u32 address, size_t size)
-{
-  std::string s;
-  do
-  {
-    if (!mmu_host_is_ram_address(address))
-      break;
-    u8 res = mmu_host_read_u8(address);
-    if (!res)
-      break;
-    s += static_cast<char>(res);
-    ++address;
-  } while (size == 0 || s.length() < size);
-  return s;
-}
-
-std::u16string mmu_host_get_u16string(u32 address, size_t size)
-{
-  std::u16string s;
-  do
-  {
-    if (!mmu_host_is_ram_address(address) || !mmu_host_is_ram_address(address + 1))
-      break;
-    const u16 res = mmu_host_read_u16(address);
-    if (!res)
-      break;
-    s += static_cast<char16_t>(res);
-    address += 2;
-  } while (size == 0 || s.length() < size);
-  return s;
 }
 
 bool mmu_is_optimizable_ram_address(const mmu_t* mmu, const u32 address, const u32 access_size)

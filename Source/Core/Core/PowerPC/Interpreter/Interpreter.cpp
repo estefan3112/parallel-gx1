@@ -87,14 +87,15 @@ void interp_shutdown(interpreter_t* interpreter)
 
 static bool interp_handle_function_hooking(interpreter_t* interpreter, u32 address)
 {
-  const auto result =
-      HLE::TryReplaceFunction(*interpreter->ppc_symbol_db, address, PowerPC::CoreMode::Interpreter);
-  if (!result)
+  u32 hook_index;
+  const enum hle_hook_type type = hle_try_replace_function(
+      interpreter->ppc_symbol_db, address, PPC_CORE_MODE_INTERPRETER, &hook_index);
+  if (type == HLE_HOOK_NONE)
     return false;
 
-  interp_hle_function(interpreter, result.hook_index);
+  interp_hle_function(interpreter, hook_index);
 
-  return result.type != HLE::HookType::Start;
+  return type != HLE_HOOK_START;
 }
 
 int interp_single_step_inner(interpreter_t* interpreter)

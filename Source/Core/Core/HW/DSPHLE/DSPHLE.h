@@ -102,6 +102,11 @@ void dsp_ucode_update(dsp_ucode_t *ucode);
 /* UCODE_NULL for NULL */
 uint32_t dsp_ucode_crc(const dsp_ucode_t *ucode);
 
+/* The HLE's state and a ucode's (UCodes.cpp) */
+struct pointer_wrap;
+void dsp_hle_do_state(dsp_hle_t *hle, struct pointer_wrap *p);
+void dsp_ucode_do_state(dsp_ucode_t *ucode, struct pointer_wrap *p);
+
 /* What the HLE needs of its host (UCodes.cpp), of the Core::System system */
 uint32_t dsp_hle_host_ticks_per_second(void *system);
 uint64_t dsp_hle_host_fake_time_base(void *system);
@@ -116,11 +121,6 @@ namespace Core
 {
 class System;
 }
-struct pointer_wrap;
-
-/* UCodes.cpp */
-void dsp_ucode_do_state(dsp_ucode_t* ucode, struct pointer_wrap* p);
-void dsp_hle_do_state(dsp_hle_t* hle, struct pointer_wrap* p);
 
 static inline Core::System& dsp_hle_get_system(const dsp_hle_t* hle)
 {

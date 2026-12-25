@@ -50,12 +50,12 @@ bool dsp_lle_host_initialize_core(dsp_core_t *core);
 void dsp_lle_host_init_instruction_table(void);
 void dsp_lle_host_disable_dsp_thread(void);
 
+/* Its state (DSPHost.cpp) */
+struct pointer_wrap;
+void dsp_lle_do_state(dsp_lle_t *lle, struct pointer_wrap *p);
+
 #ifdef __cplusplus
 }
-
-struct pointer_wrap;
-/* DSPHost.cpp */
-void dsp_lle_do_state(dsp_lle_t* lle, struct pointer_wrap* p);
 #endif
 
 #endif

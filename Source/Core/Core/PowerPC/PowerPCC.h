@@ -6,6 +6,7 @@
 
 #include <stdint.h>
 
+#include <boolean.h>
 #include <retro_common_api.h>
 
 #include "Core/PowerPC/CPUCoreBase.h"
@@ -15,6 +16,14 @@ RETRO_BEGIN_DECLS
 /* The emulated CPU (PowerPC.h), for C */
 typedef struct power_pc power_pc_t;
 struct pointer_wrap;
+struct symbol_db;
+
+/* What runs the CPU: every JIT, the cached interpreter among them, or the interpreter */
+enum ppc_core_mode
+{
+   PPC_CORE_MODE_INTERPRETER = 0,
+   PPC_CORE_MODE_JIT
+};
 
 /* The BATs' translations, a table entry for each 128 KiB of the address space: the physical
  * address and these bits, whether there is one, whether it is RAM that the host can map, and
@@ -55,6 +64,31 @@ void ppc_reset(power_pc_t *ppc);
 void ppc_set_pc(power_pc_t *ppc, uint32_t pc);
 uint32_t ppc_get_pc(const power_pc_t *ppc);
 uint32_t ppc_get_lr(const power_pc_t *ppc);
+
+/* Its registers, on the CPU thread. The next instruction is where a function that is emulated
+ * leaves for. */
+uint32_t *ppc_gprs(power_pc_t *ppc);
+void ppc_set_lr(power_pc_t *ppc, uint32_t lr);
+void ppc_set_npc(power_pc_t *ppc, uint32_t npc);
+void ppc_set_msr(power_pc_t *ppc, uint32_t msr);
+uint32_t ppc_get_cr(const power_pc_t *ppc);
+void ppc_set_cr(power_pc_t *ppc, uint32_t cr);
+/* Of a paired single, the first is the FPR */
+double ppc_get_ps0(const power_pc_t *ppc, unsigned index);
+void ppc_set_ps(power_pc_t *ppc, unsigned index, uint64_t ps0, uint64_t ps1);
+bool ppc_is_dcache_enabled(const power_pc_t *ppc);
+
+/* Has the instruction at address, or every one, read and compiled again */
+void ppc_invalidate_instruction(power_pc_t *ppc, uint32_t address);
+void ppc_invalidate_instructions(power_pc_t *ppc);
+
+struct symbol_db *ppc_symbols(power_pc_t *ppc);
+
+enum ppc_core_mode ppc_mode(const power_pc_t *ppc);
+/* [NOT THREADSAFE] CPU Thread or Core::State::Uninitialized */
+void ppc_set_mode(power_pc_t *ppc, enum ppc_core_mode new_mode);
+/* CPU Thread only. It's not threadsafe otherwise. */
+void ppc_single_step(power_pc_t *ppc);
 
 uint64_t ppc_read_full_time_base_value(const power_pc_t *ppc);
 

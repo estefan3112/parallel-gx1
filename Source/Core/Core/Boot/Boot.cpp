@@ -162,8 +162,8 @@ static bool LoadBS2(Core::System& system, const char* boot_rom_filename)
 
   if (ipl_hash == Triforce)
   {
-    HLE::Patch(system, 0x813048B8, "OSReport");
-    HLE::Patch(system, 0x8130095C, "OSReport");  // Apploader
+    hle_patch(&system, 0x813048B8, "OSReport");
+    hle_patch(&system, 0x8130095C, "OSReport");  // Apploader
 
     am_mediaboard_map_firmware(true);
   }
@@ -365,7 +365,7 @@ static bool BootExecutable(Core::System& system, const boot_parameters_t* boot)
   auto& ppc_symbol_db = system.GetPPCSymbolDB();
   symbol_db_clear(&ppc_symbol_db);
   if (executable_load_symbols(executable, &ppc_symbol_db))
-    HLE::PatchFunctions(system);
+    hle_patch_functions(&system);
 
   return true;
 }

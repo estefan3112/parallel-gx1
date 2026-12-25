@@ -325,7 +325,7 @@ static void EmuThreadTeardown(EmuThreadStages* stages)
     boot_manager_restore_config();
 
     PatchEngine::Shutdown();
-    HLE::Clear();
+    hle_clear();
     network_capture_close();
   }
   if (stages->sd_sync && config_get_bool(&MAIN_ALLOW_SD_WRITES))
@@ -477,7 +477,7 @@ void EmuThread(Core::System& system, boot_parameters_t* boot)
   cpu_break(&system.GetCPU());
 
   // Load GCM/DOL/ELF whatever ... we boot with the interpreter core
-  ppc_set_mode(system.GetPowerPC(), PowerPC::CoreMode::Interpreter);
+  ppc_set_mode(system.GetPowerPC(), PPC_CORE_MODE_INTERPRETER);
 
   // Determine the CPU thread function
   const auto cpu_thread_func = boot->kind == BOOT_DFF ? FifoPlayerThread : CpuThread;
@@ -500,11 +500,11 @@ void EmuThread(Core::System& system, boot_parameters_t* boot)
   // Setup our core
   if (config_get_int(&MAIN_CPU_CORE) != CPU_CORE_INTERPRETER)
   {
-    ppc_set_mode(system.GetPowerPC(), PowerPC::CoreMode::JIT);
+    ppc_set_mode(system.GetPowerPC(), PPC_CORE_MODE_JIT);
   }
   else
   {
-    ppc_set_mode(system.GetPowerPC(), PowerPC::CoreMode::Interpreter);
+    ppc_set_mode(system.GetPowerPC(), PPC_CORE_MODE_INTERPRETER);
   }
 
   // Single core returns here once the game has booted: Shutdown takes it all down.
@@ -662,7 +662,7 @@ void OnTitleDirectlyBooted(Core::System& system)
     return;
 
   ppc_symbols_load_map_on_boot(&system.GetPPCSymbolDB());
-  HLE::Reload(system);
+  hle_reload(&system);
   PatchEngine::Reload(system);
   wc24_patches_reload();
 

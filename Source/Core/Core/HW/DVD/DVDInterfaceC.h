@@ -54,6 +54,11 @@ void dvdi_reset_drive(dvd_interface_t *dvdi, bool spinup);
 void dvdi_eject_disc(dvd_interface_t *dvdi, dvd_eject_cause_t cause);
 
 bool dvdi_is_disc_inside(const dvd_interface_t *dvdi);
+/* Returns true and calls boot_set_running_game if both of the
+ * following conditions are true:
+ * - A disc is inserted
+ * - title_id is NULL, or the disc's title ID */
+bool dvdi_update_running_game_metadata(dvd_interface_t *dvdi, const uint64_t *title_id);
 void dvdi_set_interrupt_enabled(dvd_interface_t *dvdi, dvd_interrupt_t interrupt, bool enabled);
 void dvdi_clear_interrupt(dvd_interface_t *dvdi, dvd_interrupt_t interrupt);
 
@@ -67,6 +72,11 @@ void dvdi_perform_decrypting_read(dvd_interface_t *dvdi, uint32_t position, uint
 void dvdi_force_out_of_bounds_read(dvd_interface_t *dvdi, dvd_reply_t reply);
 
 bool dvdt_has_disc(const dvd_thread_t *dvdt);
+/* Length bytes from offset of a GameCube disc into to, on the CPU thread, done when it returns:
+ * lent from the image where it can be, else read by the DVD thread straight into to while the
+ * CPU thread waits for it, as it waits for any read that is due. No emulated time passes and the
+ * drive is not told. False when there is no disc or the read fails. */
+bool dvdt_read_now(dvd_thread_t *dvdt, uint8_t *to, uint64_t dvd_offset, uint32_t length);
 /* The TMD and the ticket of the partition at that offset, lent by the disc that is in the drive */
 const struct es_blob *dvdt_tmd(dvd_thread_t *dvdt, uint64_t partition);
 const struct es_blob *dvdt_ticket(dvd_thread_t *dvdt, uint64_t partition);

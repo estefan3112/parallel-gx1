@@ -542,6 +542,10 @@ delivery summary, not in the commit message.
   offers and reads; it must print PASS. Run it for any change to
   `DolphinLibretro/Input.c` or `InputCommon`, with the core from before it
   as a second argument when the mappings are to stay as they are.
+  `Tools/stutter/hlefunc.sh` calls the functions the core emulates, with
+  every CPU core: what a game prints, the cheat code handler's and the exit
+  to the loader; it must print PASS. Run it for any change to `Core/HLE` or
+  to how the CPU cores call it.
 
 ### Measuring honestly
 

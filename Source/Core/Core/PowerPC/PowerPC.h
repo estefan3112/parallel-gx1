@@ -28,12 +28,6 @@ typedef struct ct_event_type ct_event_type_t;
 namespace PowerPC
 {
 
-enum class CoreMode
-{
-  Interpreter,
-  JIT,
-};
-
 // TLB cache
 constexpr size_t TLB_SIZE = 128;
 constexpr size_t NUM_TLBS = 2;
@@ -277,7 +271,7 @@ typedef struct power_pc
 
   cpu_core_t* cpu_core_base;
   bool cpu_core_base_is_injected;
-  PowerPC::CoreMode mode;
+  enum ppc_core_mode mode;
 
   symbol_db_t symbol_db;
 
@@ -294,20 +288,15 @@ void ppc_destroy(power_pc_t* ppc);
 
 void ppc_schedule_invalidate_cache_thread_safe(power_pc_t* ppc, u32 address);
 
-PowerPC::CoreMode ppc_mode(const power_pc_t* ppc);
-/* [NOT THREADSAFE] CPU Thread or Core::State::Uninitialized */
-void ppc_set_mode(power_pc_t* ppc, PowerPC::CoreMode new_mode);
-
 /* Set the current CPU Core to the given implementation until removed. Remove the current
  * injected CPU Core by passing NULL. While an external cpu_core_t is injected, ppc_mode will
- * return CoreMode::Interpreter. Init() will be called when added and Shutdown() when removed.
+ * return PPC_CORE_MODE_INTERPRETER. Init() will be called when added and Shutdown() when removed.
  * [Threadsafety: Same as ppc_set_mode, except it cannot be called from inside the CPU run loop
  * on the CPU Thread - it doesn't make sense for a CPU to remove itself while it is in
  * State::Running] */
 void ppc_inject_external_cpu_core(power_pc_t* ppc, cpu_core_t* core);
 
 /* CPU Thread only. It's not threadsafe otherwise. The JITs call the two exception checks. */
-void ppc_single_step(power_pc_t* ppc);
 void ppc_check_exceptions(power_pc_t* ppc);
 
 void ppc_write_full_time_base_value(power_pc_t* ppc, u64 value);

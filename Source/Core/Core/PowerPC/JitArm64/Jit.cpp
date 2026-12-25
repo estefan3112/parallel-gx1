@@ -340,9 +340,8 @@ void JitArm64::HLEFunction(u32 hook_index)
   gpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);
   fpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);
 
-  common_arm64_abi_call_function3(
-      &m_code.emit, (const void*)(&HLE::ExecuteFromJIT), common_arm64_arg_imm32(js.compilerPC),
-      common_arm64_arg_imm32(hook_index), common_arm64_arg_ptr(&m_system));
+  common_arm64_abi_call_function1(&m_code.emit, (const void*)(&hle_execute),
+                                  common_arm64_arg_imm32(hook_index));
 }
 
 void JitArm64::DoNothing(UGeckoInstruction inst)
@@ -979,13 +978,15 @@ void JitArm64::WriteConditionalExceptionExit(int exception, ARM64Reg temp_gpr, A
 
 bool JitArm64::HandleFunctionHooking(u32 address)
 {
-  const auto result = HLE::TryReplaceFunction(m_ppc_symbol_db, address, PowerPC::CoreMode::JIT);
-  if (!result)
+  u32 hook_index;
+  const enum hle_hook_type type =
+      hle_try_replace_function(&m_ppc_symbol_db, address, PPC_CORE_MODE_JIT, &hook_index);
+  if (type == HLE_HOOK_NONE)
     return false;
 
-  HLEFunction(result.hook_index);
+  HLEFunction(hook_index);
 
-  if (result.type != HLE::HookType::Replace)
+  if (type != HLE_HOOK_REPLACE)
     return false;
 
   common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, DISPATCHER_PC, PPC_REG, PPCSTATE_OFF(npc));

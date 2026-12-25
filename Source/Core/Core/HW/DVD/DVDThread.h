@@ -135,11 +135,6 @@ bool dvdt_update_running_game_metadata(dvd_thread_t* dvdt, const DiscIO::Partiti
 void dvdt_start_read(dvd_thread_t* dvdt, u64 dvd_offset, u32 length,
                      const DiscIO::Partition& partition, dvd_reply_t reply_type,
                      s64 ticks_until_completion);
-/* Length bytes from offset of a GameCube disc into to, on the CPU thread, done when it returns:
- * lent from the image where it can be, else read by the DVD thread straight into to while the
- * CPU thread waits for it, as it waits for any read that is due. No emulated time passes and the
- * drive is not told. False when there is no disc or the read fails. */
-bool dvdt_read_now(dvd_thread_t* dvdt, u8* to, u64 dvd_offset, u32 length);
 void dvdt_start_read_to_emulated_ram(dvd_thread_t* dvdt, u32 output_address, u64 dvd_offset,
                                      u32 length, const DiscIO::Partition& partition,
                                      dvd_reply_t reply_type, s64 ticks_until_completion);

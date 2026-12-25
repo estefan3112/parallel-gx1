@@ -105,7 +105,7 @@ void interp_hle_function(interpreter_t* interpreter, UGeckoInstruction inst)
 
   ASSERT(core_is_cpu_thread());
 
-  HLE::Execute((*interpreter->ppc_state).pc, inst.hex);
+  hle_execute(inst.hex);
 }
 
 void interp_rfi(interpreter_t* interpreter, UGeckoInstruction inst)

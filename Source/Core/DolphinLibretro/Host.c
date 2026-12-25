@@ -3,7 +3,7 @@
 
 #include "Core/Host.h"
 
-#include "Common/Logging/LogC.h"
+#include "DolphinLibretro/Common/GlobalsC.h"
 
 const char *const *host_get_preferred_locales(size_t *count)
 {
@@ -16,9 +16,9 @@ bool host_tas_input_has_focus(void)
    return false;
 }
 
-void host_message(int id)
+void host_stop(void)
 {
-   common_log(COMMON_LOG_LDEBUG, COMMON_LOG_COMMON, __FILE__, __LINE__, "message id: %d\n", id);
+   libretro_request_shutdown();
 }
 
 void host_request_render_window_size(int width, int height)

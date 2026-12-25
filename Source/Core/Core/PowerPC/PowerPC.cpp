@@ -171,7 +171,7 @@ void ppc_construct(power_pc_t* ppc, Core::System* system)
 {
   ppc->cpu_core_base = NULL;
   ppc->cpu_core_base_is_injected = false;
-  ppc->mode = CoreMode::Interpreter;
+  ppc->mode = PPC_CORE_MODE_INTERPRETER;
   ppc->invalidate_cache_thread_safe = NULL;
   ppc->system = system;
   ppc_icache_construct(&ppc->ppc_state.iCache);
@@ -355,7 +355,7 @@ static void ppc_initialize_cpu_core(power_pc_t* ppc, enum cpu_core_kind cpu_core
     break;
   }
 
-  ppc->mode = ppc->cpu_core_base == &interpreter->base ? CoreMode::Interpreter : CoreMode::JIT;
+  ppc->mode = ppc->cpu_core_base == &interpreter->base ? PPC_CORE_MODE_INTERPRETER : PPC_CORE_MODE_JIT;
 }
 
 static void ppc_refresh_config(power_pc_t* ppc)
@@ -401,6 +401,69 @@ uint32_t ppc_get_pc(const power_pc_t* ppc)
 uint32_t ppc_get_lr(const power_pc_t* ppc)
 {
   return LR(ppc->ppc_state);
+}
+
+uint32_t* ppc_gprs(power_pc_t* ppc)
+{
+  return ppc->ppc_state.gpr;
+}
+
+void ppc_set_lr(power_pc_t* ppc, uint32_t lr)
+{
+  LR(ppc->ppc_state) = lr;
+}
+
+void ppc_set_npc(power_pc_t* ppc, uint32_t npc)
+{
+  ppc->ppc_state.npc = npc;
+}
+
+void ppc_set_msr(power_pc_t* ppc, uint32_t msr)
+{
+  ppc->ppc_state.msr.Hex = msr;
+  ppc_msr_updated(ppc);
+}
+
+uint32_t ppc_get_cr(const power_pc_t* ppc)
+{
+  return ppc->ppc_state.cr.Get();
+}
+
+void ppc_set_cr(power_pc_t* ppc, uint32_t cr)
+{
+  ppc->ppc_state.cr.Set(cr);
+}
+
+double ppc_get_ps0(const power_pc_t* ppc, unsigned index)
+{
+  return ppc->ppc_state.ps[index].PS0AsDouble();
+}
+
+void ppc_set_ps(power_pc_t* ppc, unsigned index, uint64_t ps0, uint64_t ps1)
+{
+  ppc->ppc_state.ps[index].ps0 = ps0;
+  ppc->ppc_state.ps[index].ps1 = ps1;
+}
+
+bool ppc_is_dcache_enabled(const power_pc_t* ppc)
+{
+  return ppc->ppc_state.m_enable_dcache;
+}
+
+void ppc_invalidate_instruction(power_pc_t* ppc, uint32_t address)
+{
+  ppc_icache_invalidate(&ppc->ppc_state.iCache, ppc->system->GetMemory(),
+                        ppc->system->GetJitInterface(), address);
+}
+
+void ppc_invalidate_instructions(power_pc_t* ppc)
+{
+  ppc_icache_reset(&ppc->ppc_state.iCache, ppc->system->GetJitInterface());
+}
+
+symbol_db_t* ppc_symbols(power_pc_t* ppc)
+{
+  return &ppc->symbol_db;
 }
 
 void ppc_count_idle_cycles(power_pc_t* ppc, uint32_t cycles)
@@ -450,9 +513,9 @@ void ppc_shutdown(power_pc_t* ppc)
   ppc->cpu_core_base = nullptr;
 }
 
-CoreMode ppc_mode(const power_pc_t* ppc)
+enum ppc_core_mode ppc_mode(const power_pc_t* ppc)
 {
-  return !ppc->cpu_core_base_is_injected ? ppc->mode : CoreMode::Interpreter;
+  return !ppc->cpu_core_base_is_injected ? ppc->mode : PPC_CORE_MODE_INTERPRETER;
 }
 
 static void ppc_apply_mode(power_pc_t* ppc)
@@ -461,11 +524,11 @@ static void ppc_apply_mode(power_pc_t* ppc)
 
   switch (ppc->mode)
   {
-  case CoreMode::Interpreter:  // Switching from JIT to interpreter
+  case PPC_CORE_MODE_INTERPRETER:  // Switching from JIT to interpreter
     ppc->cpu_core_base = &interpreter->base;
     break;
 
-  case CoreMode::JIT:  // Switching from interpreter to JIT.
+  case PPC_CORE_MODE_JIT:  // Switching from interpreter to JIT.
     // Don't really need to do much. It'll work, the cache will refill itself.
     ppc->cpu_core_base = jiti_core(ppc->system->GetJitInterface());
     if (!ppc->cpu_core_base)  // Has a chance to not get a working JIT core if one isn't active on
@@ -475,7 +538,7 @@ static void ppc_apply_mode(power_pc_t* ppc)
   }
 }
 
-void ppc_set_mode(power_pc_t* ppc, CoreMode new_mode)
+void ppc_set_mode(power_pc_t* ppc, enum ppc_core_mode new_mode)
 {
   if (new_mode == ppc->mode)
     return;  // We don't need to do anything.

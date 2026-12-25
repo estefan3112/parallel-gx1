@@ -134,7 +134,7 @@ static s32 HLEFunction(void* state, const void* data)
   auto* const ppc_state = static_cast<PowerPC::PowerPCState*>(state);
   const auto* const operands = static_cast<const HLEFunctionOperands*>(data);
   ppc_state->pc = operands->current_pc;
-  HLE::Execute(operands->current_pc, operands->hook_index);
+  hle_execute(operands->hook_index);
   return NEXT_CALLBACK(operands);
 }
 
@@ -271,15 +271,17 @@ bool CachedInterpreter::HandleFunctionHooking(u32 address)
 {
   // CachedInterpreter inherits from JitBase and is considered a JIT by relevant code.
   // (see JitInterface and how m_mode is set within PowerPC.cpp)
-  const auto result = HLE::TryReplaceFunction(m_ppc_symbol_db, address, PowerPC::CoreMode::JIT);
-  if (!result)
+  u32 hook_index;
+  const enum hle_hook_type type =
+      hle_try_replace_function(&m_ppc_symbol_db, address, PPC_CORE_MODE_JIT, &hook_index);
+  if (type == HLE_HOOK_NONE)
     return false;
 
   if (auto* const operands = static_cast<HLEFunctionOperands*>(
           cached_emitter_write(&m_code.emit, HLEFunction, sizeof(HLEFunctionOperands))))
-    *operands = {address, result.hook_index};
+    *operands = {address, hook_index};
 
-  if (result.type != HLE::HookType::Replace)
+  if (type != HLE_HOOK_REPLACE)
     return false;
 
   js.downcountAmount += js.st.numCycles;

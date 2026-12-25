@@ -784,7 +784,9 @@ u32 PPCAnalyzer::Analyze(u32 address, CodeBlock* block, CodeOp* buffer,
       crDiscardable = 0;
     }
 
-    const bool hle = !!HLE::TryReplaceFunction(ppc_symbol_db, op.address, ppc_mode(power_pc));
+    u32 hook_index;
+    const bool hle = hle_try_replace_function(&ppc_symbol_db, op.address, ppc_mode(power_pc),
+                                              &hook_index) != HLE_HOOK_NONE;
     const bool may_exit_block = hle || op.canEndBlock || op.canCauseException;
 
     const bool opWantsFPRF = op.wantsFPRF;

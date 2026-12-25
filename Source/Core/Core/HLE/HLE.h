@@ -1,81 +1,46 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HLE_HLE_H
+#define CORE_HLE_HLE_H
 
-#include <cstring>
-#include <string_view>
+#include <stdint.h>
 
-#include "Common/CommonTypes.h"
+#include <retro_common_api.h>
 
-namespace Core
+#include "Core/PowerPC/PowerPCC.h"
+#include "Core/SystemC.h"
+
+RETRO_BEGIN_DECLS
+
+struct symbol_db;
+
+/* Functions of the game that the core emulates. All of this is the CPU thread's. */
+enum hle_hook_type
 {
-class System;
-}  // namespace Core
-
-namespace PowerPC
-{
-enum class CoreMode;
-}
-
-typedef struct symbol_db symbol_db_t;
-
-namespace HLE
-{
-using HookFunction = void (*)();
-
-enum class HookType
-{
-  None,     // Do not hook the function
-  Start,    // Hook the beginning of the function and execute the function afterwards
-  Replace,  // Replace the function with the HLE version
+   HLE_HOOK_NONE = 0,
+   HLE_HOOK_START,  /* Hook the beginning of the function and execute the function afterwards */
+   HLE_HOOK_REPLACE /* Replace the function with the HLE version */
 };
 
-enum class HookFlag
-{
-  Generic,  // Miscellaneous function
-  Debug,    // Debug output function
-  Fixed,    // An arbitrary hook mapped to a fixed address instead of a symbol
-};
+/* Hooks the functions the CPU's symbols name, in place of those it hooked before */
+void hle_patch_functions(core_system_t *system);
+void hle_clear(void);
+/* Every hook anew: those at fixed addresses, and hle_patch_functions */
+void hle_reload(core_system_t *system);
 
-struct Hook
-{
-  char name[128];
-  HookFunction function;
-  HookType type;
-  HookFlag flags;
-};
+/* The instruction at address is the start of the function of that name from here on */
+void hle_patch(core_system_t *system, uint32_t address, const char *name);
+/* No instruction is, any more */
+void hle_unpatch(core_system_t *system, const char *name);
 
-struct TryReplaceFunctionResult
-{
-  HookType type = HookType::None;
-  u32 hook_index = 0;
+/* How the CPU, run in this mode, is to take the function starting at address, and for any but
+ * HLE_HOOK_NONE, what to give hle_execute for it */
+enum hle_hook_type hle_try_replace_function(const struct symbol_db *symbols, uint32_t address,
+      enum ppc_core_mode mode, uint32_t *hook_index);
+/* The JITs' code calls it too */
+void hle_execute(uint32_t hook_index);
 
-  explicit operator bool() const { return type != HookType::None; }
-};
+RETRO_END_DECLS
 
-void PatchFixedFunctions(Core::System& system);
-void PatchFunctions(Core::System& system);
-void Clear();
-void Reload(Core::System& system);
-
-void Patch(Core::System& system, u32 pc, std::string_view func_name);
-u32 UnPatch(Core::System& system, std::string_view patch_name);
-void Execute(u32 current_pc, u32 hook_index);
-void ExecuteFromJIT(u32 current_pc, u32 hook_index, Core::System& system);
-
-// Returns the HLE hook index of the address
-u32 GetHookByAddress(u32 address);
-// Returns the HLE hook index if the address matches the function start
-u32 GetHookByFunctionAddress(symbol_db_t& ppc_symbol_db, u32 address);
-HookType GetHookTypeByIndex(u32 index);
-HookFlag GetHookFlagsByIndex(u32 index);
-
-bool IsEnabled(HookFlag flag, PowerPC::CoreMode mode);
-
-// Performs the backend-independent preliminary checking for whether a function
-// can be HLEd. If it can be, the information needed for HLEing it is returned.
-TryReplaceFunctionResult TryReplaceFunction(symbol_db_t& ppc_symbol_db, u32 address,
-                                            PowerPC::CoreMode mode);
-
-}  // namespace HLE
+#endif

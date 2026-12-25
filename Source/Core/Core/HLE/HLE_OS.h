@@ -1,46 +1,34 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HLE_HLE_OS_H
+#define CORE_HLE_HLE_OS_H
 
-#include <cstring>
-#include <string>
-#include <string_view>
+#include <retro_common_api.h>
 
-#include "Common/CommonTypes.h"
+RETRO_BEGIN_DECLS
 
-namespace HLE::SystemVABI
-{
-class VAList;
-}
+/* What a game prints, logged. A message is cut where the log would cut it. */
 
-namespace HLE_OS
-{
-// The arguments of a guest printf, read off its va_list
-class HLEPrintArgs final
-{
-public:
-  HLEPrintArgs(HLE::SystemVABI::VAList* list) : m_va_list(list) {}
+/* ___blank(const char *format, ...), which can have a log type, a this pointer or both first */
+void hle_debug_print(void);
+/* The same with a va_list */
+void hle_debug_vprint(void);
+/* __write_console(int fd, const void *buffer, const u32 *size) */
+void hle_write_console(void);
+/* OSPanic(const char *file, int line, const char *format, ...), which does not return */
+void hle_os_panic(void);
 
-  u32 GetU32();
-  u64 GetU64();
-  double GetF64();
-  // max_length null for none; 0 reads nothing, not even the argument
-  std::string GetString(const u32* max_length);
-  std::u16string GetU16String(const u32* max_length);
+/* These print what goes to stdout or stderr:
+ * int dprintf(int fd, const char *format, ...); */
+void hle_dprintf(void);
+/* int vdprintf(int fd, const char *format, va_list ap); */
+void hle_vdprintf(void);
+/* int fprintf(FILE *stream, const char *format, ...); */
+void hle_fprintf(void);
+/* int vfprintf(FILE *stream, const char *format, va_list ap); */
+void hle_vfprintf(void);
 
-private:
-  HLE::SystemVABI::VAList* m_va_list;
-};
+RETRO_END_DECLS
 
-std::string GetStringVA(HLEPrintArgs* args, std::string_view string);
-
-void HLE_GeneralDebugPrint();
-void HLE_GeneralDebugVPrint();
-void HLE_write_console();
-void HLE_OSPanic();
-void HLE_LogDPrint();
-void HLE_LogVDPrint();
-void HLE_LogFPrint();
-void HLE_LogVFPrint();
-}  // namespace HLE_OS
+#endif
