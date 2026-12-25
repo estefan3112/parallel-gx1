@@ -17,11 +17,6 @@
 #include "VideoCommon/VideoConfigC.h"
 
 #define DX12_SAMPLER_COUNT 16
-/* The stream buffers' sizes (VertexManagerBase) */
-#define DX12_VERTEX_STREAM_SIZE  (48u * 1024u * 1024u)
-#define DX12_INDEX_STREAM_SIZE   (8u * 1024u * 1024u)
-#define DX12_UNIFORM_STREAM_SIZE (64u * 1024u * 1024u)
-#define DX12_TEXEL_STREAM_SIZE   (16u * 1024u * 1024u)
 /* TexelBufferFormat: R8, R16, RGBA8, R32G32 */
 #define DX12_TEXEL_FORMATS 4
 #define DX12_TEXEL_SIZE(format) (1u << (format))
@@ -1035,10 +1030,10 @@ static bool dx12_vertex_manager_initialize(struct gfx_vertex_manager *self)
    dx12_stream_buffer_init(&s_vm.indices);
    dx12_stream_buffer_init(&s_vm.uniforms);
    dx12_stream_buffer_init(&s_vm.texels);
-   if (!dx12_stream_buffer_allocate(&s_vm.vertices, DX12_VERTEX_STREAM_SIZE, false)
-         || !dx12_stream_buffer_allocate(&s_vm.indices, DX12_INDEX_STREAM_SIZE, false)
-         || !dx12_stream_buffer_allocate(&s_vm.uniforms, DX12_UNIFORM_STREAM_SIZE, false)
-         || !dx12_stream_buffer_allocate(&s_vm.texels, DX12_TEXEL_STREAM_SIZE, false))
+   if (!dx12_stream_buffer_allocate(&s_vm.vertices, GFX_VERTEX_STREAM_SIZE, false)
+         || !dx12_stream_buffer_allocate(&s_vm.indices, GFX_INDEX_STREAM_SIZE, false)
+         || !dx12_stream_buffer_allocate(&s_vm.uniforms, GFX_UNIFORM_STREAM_SIZE, false)
+         || !dx12_stream_buffer_allocate(&s_vm.texels, GFX_TEXEL_STREAM_SIZE, false))
    {
       dx12_gfx_alert("Failed to allocate streaming buffers");
       return false;

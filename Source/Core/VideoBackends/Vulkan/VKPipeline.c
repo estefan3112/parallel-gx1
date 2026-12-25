@@ -45,16 +45,6 @@ enum
 #define SHARED_LIBRARY_SHIFT 8
 #define NUM_LIBRARIES 4
 
-/* ShaderAttrib (VideoCommon/VertexShaderGen.h) */
-enum
-{
-   ATTRIB_POSITION        = 0,
-   ATTRIB_POSITION_MATRIX = 1,
-   ATTRIB_NORMAL          = 2,
-   ATTRIB_COLOR0          = 5,
-   ATTRIB_TEXCOORD0       = 8
-};
-
 /* Compared as bytes: zeroed before it is filled */
 struct shared_key
 {
@@ -867,11 +857,11 @@ static struct gfx_vertex_format *vk_create_vertex_format(struct gfx_device *self
       return NULL;
    format->base.decl      = *decl;
    format->num_attributes = 0;
-   add_attributes(format, ATTRIB_POSITION, &decl->position, 1);
-   add_attributes(format, ATTRIB_NORMAL, decl->normals, 3);
-   add_attributes(format, ATTRIB_COLOR0, decl->colors, 2);
-   add_attributes(format, ATTRIB_TEXCOORD0, decl->texcoords, 8);
-   add_attributes(format, ATTRIB_POSITION_MATRIX, &decl->posmtx, 1);
+   add_attributes(format, GFX_ATTRIB_POSITION, &decl->position, 1);
+   add_attributes(format, GFX_ATTRIB_NORMAL, decl->normals, 3);
+   add_attributes(format, GFX_ATTRIB_COLOR0, decl->colors, 2);
+   add_attributes(format, GFX_ATTRIB_TEXCOORD0, decl->texcoords, 8);
+   add_attributes(format, GFX_ATTRIB_POSITION_MATRIX, &decl->posmtx, 1);
    return &format->base;
 }
 

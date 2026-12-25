@@ -28,6 +28,7 @@
 #include "Common/GL/GLContext.h"
 #include "Common/GL/GLUtil.h"
 #include "VideoBackends/OGL/OGLGfx.h"
+#include "VideoCommon/AbstractGfx.h"
 #endif
 
 #include "Common/Logging/Log.h"
@@ -743,7 +744,7 @@ void ContextDestroy(void)
 #ifdef HAS_OPENGL
   if (g_gfx && config_string_is(&MAIN_GFX_BACKEND, "OGL"))
   {
-    static_cast<OGL::OGLGfx*>(g_gfx)->SetSystemFrameBuffer(0);
+    ogl_set_system_framebuffer(0);
   }
 #endif
 

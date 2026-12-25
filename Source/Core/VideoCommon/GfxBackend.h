@@ -434,7 +434,15 @@ struct gfx_links
    uint32_t                   motion_block_bytes;
    /* the EFB drawn into, which the queries' counts are scaled from */
    void                     (*efb_size)(uint32_t *width, uint32_t *height);
+   /* the format of the vertices being loaded, NULL before any */
+   const struct gfx_vertex_format *(*current_vertex_format)(void);
 };
+
+/* What vertices, indices, constants and texel buffers are streamed through */
+#define GFX_VERTEX_STREAM_SIZE  (48u * 1024u * 1024u)
+#define GFX_INDEX_STREAM_SIZE   (8u * 1024u * 1024u)
+#define GFX_UNIFORM_STREAM_SIZE (64u * 1024u * 1024u)
+#define GFX_TEXEL_STREAM_SIZE   (16u * 1024u * 1024u)
 
 void gfx_links_fill(struct gfx_links *out);
 

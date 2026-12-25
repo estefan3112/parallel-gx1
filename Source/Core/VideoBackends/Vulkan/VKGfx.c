@@ -17,12 +17,6 @@
 #include "VideoCommon/DriverDetails.h"
 #include "VideoCommon/VideoBackendKind.h"
 
-/* What vertices, indices, constants and texel buffers are streamed through */
-#define VERTEX_STREAM_SIZE (48u * 1024u * 1024u)
-#define INDEX_STREAM_SIZE (8u * 1024u * 1024u)
-#define UNIFORM_STREAM_SIZE (64u * 1024u * 1024u)
-#define TEXEL_STREAM_SIZE (16u * 1024u * 1024u)
-
 /* TexelBufferFormat: R8, R16, RGBA8, R32G32 */
 #define NUM_TEXEL_FORMATS 4
 #define TEXEL_SIZE(format) (1u << (format))
@@ -523,7 +517,7 @@ static void vk_commit_buffer(struct gfx_vertex_manager *self, uint32_t num_verti
    *out_base_index  = s_vm.indices.offset / (uint32_t)sizeof(uint16_t);
    vulkan_stream_buffer_commit(&s_vm.vertices, num_vertices * vertex_stride);
    vulkan_stream_buffer_commit(&s_vm.indices, num_indices * (uint32_t)sizeof(uint16_t));
-   vulkan_set_vertex_buffer(s_vm.vertices.buffer, 0, VERTEX_STREAM_SIZE);
+   vulkan_set_vertex_buffer(s_vm.vertices.buffer, 0, GFX_VERTEX_STREAM_SIZE);
    vulkan_set_index_buffer(s_vm.indices.buffer, 0, VK_INDEX_TYPE_UINT16);
 }
 
@@ -729,14 +723,14 @@ static bool vk_vertex_manager_initialize(struct gfx_vertex_manager *self)
       return false;
    if (!vulkan_stream_buffer_init(&s_vm.vertices,
             VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
-            VERTEX_STREAM_SIZE, VK_HEAP_UPLOAD)
+            GFX_VERTEX_STREAM_SIZE, VK_HEAP_UPLOAD)
          || !vulkan_stream_buffer_init(&s_vm.indices, VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
-            INDEX_STREAM_SIZE, VK_HEAP_UPLOAD)
+            GFX_INDEX_STREAM_SIZE, VK_HEAP_UPLOAD)
          || !vulkan_stream_buffer_init(&s_vm.uniforms, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-            UNIFORM_STREAM_SIZE, VK_HEAP_UPLOAD)
+            GFX_UNIFORM_STREAM_SIZE, VK_HEAP_UPLOAD)
          /* an element is a byte at the least */
          || !vulkan_stream_buffer_init(&s_vm.texels, VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT,
-            MIN(TEXEL_STREAM_SIZE, g_vulkan.info.max_texel_buffer_elements), VK_HEAP_UPLOAD))
+            MIN(GFX_TEXEL_STREAM_SIZE, g_vulkan.info.max_texel_buffer_elements), VK_HEAP_UPLOAD))
    {
       gfx_alert("Failed to allocate streaming buffers");
       return false;

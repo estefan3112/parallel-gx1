@@ -19,13 +19,16 @@
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/GeometryShaderManager.h"
 #include "VideoCommon/GfxBackend.h"
+#include "VideoCommon/GfxState.h"
 #include "VideoCommon/NativeVertexFormat.h"
 #include "VideoCommon/PerfQueryBase.h"
 #include "VideoCommon/PixelShaderManager.h"
 #include "VideoCommon/ShaderCache.h"
 #include "VideoCommon/ShaderGenCommon.h"
 #include "VideoCommon/StutterStats.h"
+#include "VideoCommon/VertexLoaderManager.h"
 #include "VideoCommon/VertexManagerBase.h"
+#include "VideoCommon/VertexShaderGen.h"
 #include "VideoCommon/VertexShaderManager.h"
 #include "VideoCommon/VideoConfig.h"
 
@@ -51,6 +54,12 @@ static void EFBSize(uint32_t* width, uint32_t* height)
 }
 
 /* What a backend written in C reads where VideoCommon keeps it (VideoCommon/GfxBackend.h) */
+static const struct gfx_vertex_format* CurrentVertexFormat(void)
+{
+  return reinterpret_cast<const struct gfx_vertex_format*>(
+      VertexLoaderManager::GetCurrentVertexFormat());
+}
+
 extern "C" void gfx_links_fill(struct gfx_links* out)
 {
   Core::System& system = Core::System::GetInstance();
@@ -74,6 +83,7 @@ extern "C" void gfx_links_fill(struct gfx_links* out)
   out->max_indices = VertexManagerBase::MAXIBUFFERSIZE;
   out->motion_block_bytes = MV_BLOCK_ROWS * 16;
   out->efb_size = EFBSize;
+  out->current_vertex_format = CurrentVertexFormat;
 }
 
 /* The backend interface's structs are the classes' layout (VideoCommon/GfxBackend.h) */
@@ -97,6 +107,14 @@ GFX_ENUM(AbstractTextureFormat::D32F, GFX_TEXFMT_D32F);
 GFX_ENUM(AbstractTextureFormat::D32F_S8, GFX_TEXFMT_D32F_S8);
 GFX_ENUM(AbstractTextureFormat::RG16F, GFX_TEXFMT_RG16F);
 GFX_ENUM(AbstractTextureFormat::Undefined, GFX_TEXFMT_UNDEFINED);
+GFX_ENUM(ShaderAttrib::Position, GFX_ATTRIB_POSITION);
+GFX_ENUM(ShaderAttrib::PositionMatrix, GFX_ATTRIB_POSITION_MATRIX);
+GFX_ENUM(ShaderAttrib::Normal, GFX_ATTRIB_NORMAL);
+GFX_ENUM(ShaderAttrib::Tangent, GFX_ATTRIB_TANGENT);
+GFX_ENUM(ShaderAttrib::Binormal, GFX_ATTRIB_BINORMAL);
+GFX_ENUM(ShaderAttrib::Color0, GFX_ATTRIB_COLOR0);
+GFX_ENUM(ShaderAttrib::Color1, GFX_ATTRIB_COLOR1);
+GFX_ENUM(ShaderAttrib::TexCoord0, GFX_ATTRIB_TEXCOORD0);
 static_assert(sizeof(PerfQueryBase) == sizeof(gfx_perf_query));
 static_assert(PQG_NUM_MEMBERS == GFX_PERF_QUERY_GROUPS);
 static_assert(sizeof(TextureConfig) == sizeof(gfx_texture_config));

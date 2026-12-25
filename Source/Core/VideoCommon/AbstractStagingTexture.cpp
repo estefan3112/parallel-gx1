@@ -108,10 +108,7 @@ extern "C" bool vulkan_is_fence_done(uint64_t fence);
 extern "C" bool dx12_fence_value_done(uint64_t value);
 #endif
 #ifdef HAS_OPENGL
-namespace OGL
-{
-bool SyncDone(void* sync);
-}
+extern "C" bool ogl_sync_done(void* sync);
 #endif
 
 bool StagingTransferDone(const AbstractStagingTexture* staging)
@@ -133,7 +130,7 @@ bool StagingTransferDone(const AbstractStagingTexture* staging)
 #endif
 #ifdef HAS_OPENGL
   case API_TYPE_OPENGL:
-    return OGL::SyncDone(staging->m_transfer_sync);
+    return ogl_sync_done(staging->m_transfer_sync);
 #endif
   default:
     return true;

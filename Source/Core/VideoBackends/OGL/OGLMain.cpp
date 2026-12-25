@@ -50,13 +50,12 @@ Make AA apply instantly during gameplay if possible
 
 #include "Core/Config/GraphicsSettings.h"
 
-#include "VideoBackends/OGL/OGLBoundingBox.h"
 #include "VideoBackends/OGL/OGLConfig.h"
 #include "VideoBackends/OGL/OGLGfx.h"
-#include "VideoBackends/OGL/OGLPerfQuery.h"
-#include "VideoBackends/OGL/OGLVertexManager.h"
-#include "VideoBackends/OGL/ProgramShaderCache.h"
-#include "VideoBackends/OGL/SamplerCache.h"
+#include "VideoCommon/AbstractGfx.h"
+#include "VideoCommon/BoundingBox.h"
+#include "VideoCommon/PerfQueryBase.h"
+#include "VideoCommon/VertexManagerBase.h"
 
 #include "VideoCommon/TextureCacheBase.h"
 #include "VideoCommon/VideoCommon.h"
@@ -198,7 +197,7 @@ bool VideoBackend::FillBackendInfo(const gl_context_t* context)
     return false;
   }
 
-  if (!PopulateConfig(context))
+  if (!ogl_populate_config(context))
   {
     // Not all needed extensions are supported, so we have to stop here.
     // Else some of the next calls might crash.
@@ -218,23 +217,18 @@ bool VideoBackend::Initialize(float backbuffer_scale)
   if (!FillBackendInfo(&main_gl_context))
     return false;
 
-  OGLGfx* const gfx = new OGLGfx(main_gl_context, backbuffer_scale);
-  ProgramShaderCache::Init();
-  g_sampler_cache = new SamplerCache();
+  AbstractGfx* const gfx = new AbstractGfx();
+  ogl_gfx_install(reinterpret_cast<struct gfx_device*>(gfx), &main_gl_context, backbuffer_scale);
+  UpdateActiveConfig();
+  ogl_gfx_create_caches();
 
-  VertexManagerBase* const vertex_manager = new VertexManager();
-  PerfQueryBase* const perf_query = new PerfQuery(gfx->IsGLES());
-  BoundingBox* const bounding_box = new OGLBoundingBox();
-
-  return InitializeShared(gfx, vertex_manager, perf_query, bounding_box);
+  return InitializeShared(gfx, new VertexManagerBase(), new PerfQueryBase(), new BoundingBox());
 }
 
 void VideoBackend::Shutdown()
 {
   ShutdownShared();
 
-  ProgramShaderCache::Shutdown();
-  delete g_sampler_cache;
-  g_sampler_cache = nullptr;
+  ogl_gfx_destroy_caches();
 }
 }  // namespace OGL

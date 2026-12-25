@@ -1,125 +1,55 @@
-// Copyright 2017 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2017 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef VIDEOBACKENDS_OGL_OGLTEXTURE_H
+#define VIDEOBACKENDS_OGL_OGLTEXTURE_H
 
-#include <cstring>
-#include <memory>
-#include <string>
-#include <string_view>
-#include <vector>
+/* The backend's textures, staging textures and framebuffers, the interface's with what GL
+ * knows them by after (VideoCommon/GfxBackend.h) */
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include <boolean.h>
+#include <retro_common_api.h>
 
 #include "Common/GL/GLExtensions/GLExtensions.h"
+#include "VideoCommon/GfxBackend.h"
 
-#include "VideoCommon/AbstractFramebuffer.h"
-#include "VideoCommon/AbstractStagingTexture.h"
-#include "VideoCommon/AbstractTexture.h"
-#include "VideoCommon/GfxRect.h"
+RETRO_BEGIN_DECLS
 
-namespace OGL
+typedef struct ogl_texture
 {
-class OGLTexture final : public AbstractTexture
+   struct gfx_texture base;
+   GLuint id;
+   GLenum target;
+} ogl_texture_t;
+
+typedef struct ogl_staging_texture
 {
-public:
-  explicit OGLTexture(const TextureConfig& tex_config, std::string_view name);
-  ~OGLTexture();
+   struct gfx_staging_texture base;
+   size_t buffer_size;
+   GLenum target;
+   GLuint buffer;
+} ogl_staging_texture_t;
 
-  void CopyRectangleFromTexture(const AbstractTexture* src, const struct gfx_rect& src_rect,
-                                u32 src_layer, u32 src_level, const struct gfx_rect& dst_rect,
-                                u32 dst_layer, u32 dst_level);
-  void ResolveFromTexture(const AbstractTexture* src, const struct gfx_rect& rect, u32 layer,
-                          u32 level);
-  void Load(u32 level, u32 width, u32 height, u32 row_length, const u8* buffer, size_t buffer_size,
-            u32 layer);
-  u8* LendLoad(u32 level, u32 width, u32 height, u32 row_length, size_t size, u32 layer);
-  void CommitLoad();
-  // The upload stream textures lend: gone before the context
-  static void DestroyUploadBuffer();
-
-  GLuint GetGLTextureId() const { return m_texId; }
-  GLenum GetGLTarget() const
-  {
-    if (m_config.type == AbstractTextureType::Texture_2DArray)
-    {
-      if (m_config.IsMultisampled())
-        return GL_TEXTURE_2D_MULTISAMPLE_ARRAY;
-      else
-        return GL_TEXTURE_2D_ARRAY;
-    }
-    else if (m_config.type == AbstractTextureType::Texture_2D)
-    {
-      if (m_config.IsMultisampled())
-        return GL_TEXTURE_2D_MULTISAMPLE;
-      else
-        return GL_TEXTURE_2D;
-    }
-    else if (m_config.type == AbstractTextureType::Texture_CubeMap)
-    {
-      return GL_TEXTURE_CUBE_MAP;
-    }
-
-    return GL_TEXTURE_2D_ARRAY;
-  }
-  static GLenum GetGLInternalFormatForTextureFormat(AbstractTextureFormat format, bool storage);
-  GLenum GetGLFormatForImageTexture() const;
-
-private:
-  void BlitFramebuffer(OGLTexture* srcentry, const struct gfx_rect& src_rect, u32 src_layer,
-                       u32 src_level, const struct gfx_rect& dst_rect, u32 dst_layer,
-                       u32 dst_level);
-
-  GLuint m_texId;
-  std::string m_name;
-};
-
-class OGLStagingTexture final : public AbstractStagingTexture
+typedef struct ogl_framebuffer
 {
-public:
-  OGLStagingTexture() = delete;
-  ~OGLStagingTexture();
+   struct gfx_framebuffer base;
+   GLuint fbo;
+} ogl_framebuffer_t;
 
-  void CopyFromTexture(const AbstractTexture* src, const struct gfx_rect& src_rect, u32 src_layer,
-                       u32 src_level, const struct gfx_rect& dst_rect);
-  void CopyToTexture(const struct gfx_rect& src_rect, AbstractTexture* dst,
-                     const struct gfx_rect& dst_rect, u32 dst_layer, u32 dst_level);
+/* What a format is to GL, sized where storage is made of it */
+GLenum ogl_texture_internal_format(uint32_t format, bool storage);
 
-  bool Map();
-  void Unmap();
-  void Flush();
+/* The stream textures lend for loads written in place: gone before the context */
+void ogl_texture_destroy_upload_buffer(void);
 
-  static OGLStagingTexture* Create(StagingTextureType type,
-                                                   const TextureConfig& config);
+/* Whether the GPU passed a staging copy's sync object; never waits */
+bool ogl_sync_done(void *sync);
 
-private:
-  OGLStagingTexture(StagingTextureType type, const TextureConfig& config, GLenum target,
-                    GLuint buffer_name, size_t buffer_size, char* map_ptr, size_t map_stride);
+void ogl_texture_fill_ops(struct gfx_backend_ops *ops);
 
-private:
-  GLenum m_target;
-  GLuint m_buffer_name;
-  size_t m_buffer_size;
-};
+RETRO_END_DECLS
 
-class OGLFramebuffer final : public AbstractFramebuffer
-{
-public:
-  OGLFramebuffer(AbstractTexture* color_attachment, AbstractTexture* depth_attachment,
-                 AbstractTextureFormat color_format, AbstractTextureFormat depth_format, u32 width,
-                 u32 height, u32 layers, u32 samples, GLuint fbo);
-  ~OGLFramebuffer();
-
-  static OGLFramebuffer*
-  Create(OGLTexture* color_attachment, OGLTexture* depth_attachment);
-
-  GLuint GetFBO() const { return m_fbo; }
-  void SetFBO(GLuint fbo) { m_fbo = fbo; }
-  // Used for updating the dimensions of the system/window framebuffer.
-
-protected:
-  GLuint m_fbo;
-};
-
-// Whether the GPU passed a staging copy's sync object; never waits.
-bool SyncDone(void* sync);
-
-}  // namespace OGL
+#endif

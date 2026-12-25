@@ -6,6 +6,20 @@
 #ifndef VIDEOCOMMON_GFX_STATE_H
 #define VIDEOCOMMON_GFX_STATE_H
 
+/* ShaderAttrib (VertexShaderGen.h): where a vertex's attributes are bound; the normal's two
+ * and the texture coordinates' seven others follow theirs */
+enum gfx_attrib
+{
+   GFX_ATTRIB_POSITION        = 0,
+   GFX_ATTRIB_POSITION_MATRIX = 1,
+   GFX_ATTRIB_NORMAL          = 2,
+   GFX_ATTRIB_TANGENT         = 3,
+   GFX_ATTRIB_BINORMAL        = 4,
+   GFX_ATTRIB_COLOR0          = 5,
+   GFX_ATTRIB_COLOR1          = 6,
+   GFX_ATTRIB_TEXCOORD0       = 8
+};
+
 /* RasterizationState: CullMode, PrimitiveType */
 #define RS_CULL(w)            ((w) & 3)
 #define RS_PRIMITIVE(w)       (((w) >> 3) & 3)

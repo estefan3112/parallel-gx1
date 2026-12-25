@@ -26,8 +26,6 @@
 
 #include "DolphinLibretro/Common/Options.h"
 
-namespace OGL
-{
 namespace
 {
 struct AAModesText
@@ -48,7 +46,9 @@ struct AAModesText
 };
 }  // namespace
 
-void InitDriverInfo()
+ogl_video_config_t g_ogl_config;
+
+void ogl_init_driver_info(void)
 {
   const std::string_view svendor(g_ogl_config.gl_vendor);
   const std::string_view srenderer(g_ogl_config.gl_renderer);
@@ -237,7 +237,7 @@ void InitDriverInfo()
   driver_details_init(DRIVER_API_OPENGL, vendor, driver, version, family);
 }
 
-bool PopulateConfig(const gl_context_t* m_main_gl_context)
+bool ogl_populate_config(const gl_context_t* m_main_gl_context)
 {
   bool bSuccess = true;
   bool supports_glsl_cache = false;
@@ -379,7 +379,7 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
   g_ogl_config.bSupportsDebug = common_gl_extensions_supports("GL_KHR_debug") ||
                                 common_gl_extensions_supports("GL_ARB_debug_output");
   g_ogl_config.bSupportsTextureStorage = common_gl_extensions_supports("GL_ARB_texture_storage");
-  g_ogl_config.SupportedMultisampleTexStorage = MultisampleTexStorageType::TexStorageNone;
+  g_ogl_config.SupportedMultisampleTexStorage = OGL_MS_TEX_STORAGE_NONE;
   g_ogl_config.bSupportsImageLoadStore =
       common_gl_extensions_supports("GL_ARB_shader_image_load_store");
   g_ogl_config.bSupportsConservativeDepth =
@@ -414,32 +414,30 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
 
   if (common_gl_extensions_supports("GL_EXT_shader_framebuffer_fetch"))
   {
-    g_ogl_config.SupportedFramebufferFetch = EsFbFetchType::FbFetchExt;
+    g_ogl_config.SupportedFramebufferFetch = OGL_ES_FB_FETCH_EXT;
   }
   else if (common_gl_extensions_supports("GL_ARM_shader_framebuffer_fetch"))
   {
-    g_ogl_config.SupportedFramebufferFetch = EsFbFetchType::FbFetchArm;
+    g_ogl_config.SupportedFramebufferFetch = OGL_ES_FB_FETCH_ARM;
   }
   else
   {
-    g_ogl_config.SupportedFramebufferFetch = EsFbFetchType::FbFetchNone;
+    g_ogl_config.SupportedFramebufferFetch = OGL_ES_FB_FETCH_NONE;
   }
   g_backend_info.bSupportsFramebufferFetch =
-      g_ogl_config.SupportedFramebufferFetch != EsFbFetchType::FbFetchNone;
+      g_ogl_config.SupportedFramebufferFetch != OGL_ES_FB_FETCH_NONE;
 
   if (m_main_gl_context->is_gles)
   {
     g_ogl_config.SupportedESPointSize =
-        common_gl_extensions_supports("GL_OES_geometry_point_size") ?
-            EsPointSizeType::PointSizeOes :
-        common_gl_extensions_supports("GL_EXT_geometry_point_size") ?
-            EsPointSizeType::PointSizeExt :
-            EsPointSizeType::PointSizeNone;
+        common_gl_extensions_supports("GL_OES_geometry_point_size") ? OGL_ES_POINT_SIZE_OES :
+        common_gl_extensions_supports("GL_EXT_geometry_point_size") ? OGL_ES_POINT_SIZE_EXT :
+                                                                      OGL_ES_POINT_SIZE_NONE;
     g_ogl_config.SupportedESTextureBuffer =
-        common_gl_extensions_supports("VERSION_GLES_3_2")      ? EsTexbufType::TexbufCore :
-        common_gl_extensions_supports("GL_OES_texture_buffer") ? EsTexbufType::TexbufOes :
-        common_gl_extensions_supports("GL_EXT_texture_buffer") ? EsTexbufType::TexbufExt :
-                                                                 EsTexbufType::TexbufNone;
+        common_gl_extensions_supports("VERSION_GLES_3_2")      ? OGL_ES_TEXBUF_CORE :
+        common_gl_extensions_supports("GL_OES_texture_buffer") ? OGL_ES_TEXBUF_OES :
+        common_gl_extensions_supports("GL_EXT_texture_buffer") ? OGL_ES_TEXBUF_EXT :
+                                                                 OGL_ES_TEXBUF_NONE;
 
     supports_glsl_cache = true;
     g_ogl_config.bSupportsGLSync = true;
@@ -460,14 +458,14 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
 
     if (common_gl_extensions_version() == 300)
     {
-      g_ogl_config.eSupportedGLSLVersion = GlslEs300;
+      g_ogl_config.eSupportedGLSLVersion = OGL_GLSL_ES_300;
       g_ogl_config.bSupportsAEP = false;
       g_ogl_config.bSupportsTextureStorage = true;
       g_backend_info.bSupportsGeometryShaders = false;
     }
     else if (common_gl_extensions_version() == 310)
     {
-      g_ogl_config.eSupportedGLSLVersion = GlslEs310;
+      g_ogl_config.eSupportedGLSLVersion = OGL_GLSL_ES_310;
       g_ogl_config.bSupportsAEP = common_gl_extensions_supports("GL_ANDROID_extension_pack_es31a");
       g_backend_info.bSupportsBindingLayout = true;
       g_ogl_config.bSupportsImageLoadStore = true;
@@ -475,19 +473,19 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
       g_backend_info.bSupportsComputeShaders = true;
       g_backend_info.bSupportsGSInstancing =
           g_backend_info.bSupportsGeometryShaders &&
-          g_ogl_config.SupportedESPointSize != EsPointSizeType::PointSizeNone;
+          g_ogl_config.SupportedESPointSize != OGL_ES_POINT_SIZE_NONE;
       g_backend_info.bSupportsSSAA = g_ogl_config.bSupportsAEP;
       g_backend_info.bSupportsFragmentStoresAndAtomics = true;
       g_ogl_config.bSupportsMSAA = true;
       g_ogl_config.bSupportsTextureStorage = true;
       if (common_gl_extensions_supports("GL_OES_texture_storage_multisample_2d_array"))
-        g_ogl_config.SupportedMultisampleTexStorage = MultisampleTexStorageType::TexStorageOes;
+        g_ogl_config.SupportedMultisampleTexStorage = OGL_MS_TEX_STORAGE_OES;
       g_backend_info.bSupportsBitfield = true;
       g_backend_info.bSupportsDynamicSamplerIndexing = g_ogl_config.bSupportsAEP;
     }
     else
     {
-      g_ogl_config.eSupportedGLSLVersion = GlslEs320;
+      g_ogl_config.eSupportedGLSLVersion = OGL_GLSL_ES_320;
       g_ogl_config.bSupportsAEP = common_gl_extensions_supports("GL_ANDROID_extension_pack_es31a");
 #if defined(HAS_OPENGL) && defined(__WEBOS__)
       g_backend_info.bSupportsBindingLayout =
@@ -499,7 +497,7 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
       g_backend_info.bSupportsGeometryShaders = true;
       g_backend_info.bSupportsComputeShaders = true;
       g_backend_info.bSupportsGSInstancing =
-          g_ogl_config.SupportedESPointSize != EsPointSizeType::PointSizeNone;
+          g_ogl_config.SupportedESPointSize != OGL_ES_POINT_SIZE_NONE;
       g_backend_info.bSupportsPaletteConversion = true;
       g_backend_info.bSupportsSSAA = true;
       g_backend_info.bSupportsFragmentStoresAndAtomics = true;
@@ -515,7 +513,7 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
       g_ogl_config.bSupportsDebug = true;
       g_ogl_config.bSupportsMSAA = true;
       g_ogl_config.bSupportsTextureStorage = true;
-      g_ogl_config.SupportedMultisampleTexStorage = MultisampleTexStorageType::TexStorageCore;
+      g_ogl_config.SupportedMultisampleTexStorage = OGL_MS_TEX_STORAGE_CORE;
       g_backend_info.bSupportsBitfield = true;
       g_backend_info.bSupportsDynamicSamplerIndexing = true;
       g_backend_info.bSupportsSettingObjectNames = true;
@@ -524,7 +522,7 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
   else
   {
     if (common_gl_extensions_supports("GL_ARB_texture_storage_multisample"))
-      g_ogl_config.SupportedMultisampleTexStorage = MultisampleTexStorageType::TexStorageCore;
+      g_ogl_config.SupportedMultisampleTexStorage = OGL_MS_TEX_STORAGE_CORE;
 
     if (common_gl_extensions_version() < 300)
     {
@@ -536,7 +534,7 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
     }
     else if (common_gl_extensions_version() == 300)
     {
-      g_ogl_config.eSupportedGLSLVersion = Glsl130;
+      g_ogl_config.eSupportedGLSLVersion = OGL_GLSL_130;
       g_ogl_config.bSupportsImageLoadStore = false;  // layout keyword is only supported on glsl150+
       g_ogl_config.bSupportsConservativeDepth =
           false;  // layout keyword is only supported on glsl150+
@@ -545,7 +543,7 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
     }
     else if (common_gl_extensions_version() == 310)
     {
-      g_ogl_config.eSupportedGLSLVersion = Glsl140;
+      g_ogl_config.eSupportedGLSLVersion = OGL_GLSL_140;
       g_ogl_config.bSupportsImageLoadStore = false;  // layout keyword is only supported on glsl150+
       g_ogl_config.bSupportsConservativeDepth =
           false;  // layout keyword is only supported on glsl150+
@@ -554,11 +552,11 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
     }
     else if (common_gl_extensions_version() == 320)
     {
-      g_ogl_config.eSupportedGLSLVersion = Glsl150;
+      g_ogl_config.eSupportedGLSLVersion = OGL_GLSL_150;
     }
     else if (common_gl_extensions_version() == 330)
     {
-      g_ogl_config.eSupportedGLSLVersion = Glsl330;
+      g_ogl_config.eSupportedGLSLVersion = OGL_GLSL_330;
       g_ogl_config.bSupportsExplicitLayoutInShader =
           common_gl_extensions_supports("GL_ARB_explicit_attrib_location");
     }
@@ -567,14 +565,14 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
       // TODO: We should really parse the GL_SHADING_LANGUAGE_VERSION token.
       if (common_gl_extensions_version() >= 450)
       {
-        g_ogl_config.eSupportedGLSLVersion = Glsl450;
+        g_ogl_config.eSupportedGLSLVersion = OGL_GLSL_450;
       }
       else
       {
-        g_ogl_config.eSupportedGLSLVersion = Glsl430;
+        g_ogl_config.eSupportedGLSLVersion = OGL_GLSL_430;
       }
       g_ogl_config.bSupportsTextureStorage = true;
-      g_ogl_config.SupportedMultisampleTexStorage = MultisampleTexStorageType::TexStorageCore;
+      g_ogl_config.SupportedMultisampleTexStorage = OGL_MS_TEX_STORAGE_CORE;
       g_ogl_config.bSupportsImageLoadStore = true;
       g_ogl_config.bSupportsExplicitLayoutInShader = true;
       g_backend_info.bSupportsSSAA = true;
@@ -587,7 +585,7 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
     }
     else
     {
-      g_ogl_config.eSupportedGLSLVersion = Glsl400;
+      g_ogl_config.eSupportedGLSLVersion = OGL_GLSL_400;
       g_backend_info.bSupportsSSAA = true;
 
       if (common_gl_extensions_version() == 420)
@@ -608,7 +606,7 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
 
   // Supported by all GS-supporting ES and 4.3+
   g_backend_info.bSupportsGLLayerInFS =
-      g_backend_info.bSupportsGeometryShaders && g_ogl_config.eSupportedGLSLVersion >= Glsl430;
+      g_backend_info.bSupportsGeometryShaders && g_ogl_config.eSupportedGLSLVersion >= OGL_GLSL_430;
 
   g_backend_info.bSupportsBBox = g_backend_info.bSupportsFragmentStoresAndAtomics;
 
@@ -629,8 +627,8 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
       // The sample counts, in descending order; 1 is supported whether listed or not
       u64 color_aa_modes = backend_aa_mode_bit(1);
       {
-        GLenum colorInternalFormat = OGLTexture::GetGLInternalFormatForTextureFormat(
-            FramebufferManager::GetEFBColorFormat(), true);
+        GLenum colorInternalFormat = ogl_texture_internal_format(
+            static_cast<u32>(FramebufferManager::GetEFBColorFormat()), true);
         GLint num_color_sample_counts = 0;
         glGetInternalformativ(GL_TEXTURE_2D_MULTISAMPLE_ARRAY, colorInternalFormat,
                               GL_NUM_SAMPLE_COUNTS, 1, &num_color_sample_counts);
@@ -661,8 +659,8 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
       // The sample counts, in descending order; 1 is supported whether listed or not
       u64 depth_aa_modes = backend_aa_mode_bit(1);
       {
-        GLenum depthInternalFormat = OGLTexture::GetGLInternalFormatForTextureFormat(
-            FramebufferManager::GetEFBColorFormat(), true);
+        GLenum depthInternalFormat = ogl_texture_internal_format(
+            static_cast<u32>(FramebufferManager::GetEFBColorFormat()), true);
         GLint num_depth_sample_counts = 0;
         glGetInternalformativ(GL_TEXTURE_2D_MULTISAMPLE_ARRAY, depthInternalFormat,
                               GL_NUM_SAMPLE_COUNTS, 1, &num_depth_sample_counts);
@@ -729,9 +727,9 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
     g_backend_info.AAModes = backend_aa_mode_bit(1);
   }
 
-  const bool bSupportsIsHelperInvocation = g_ogl_config.bIsES ?
-                                               g_ogl_config.eSupportedGLSLVersion >= GlslEs320 :
-                                               g_ogl_config.eSupportedGLSLVersion >= Glsl450;
+  const bool bSupportsIsHelperInvocation =
+      g_ogl_config.bIsES ? g_ogl_config.eSupportedGLSLVersion >= OGL_GLSL_ES_320 :
+                           g_ogl_config.eSupportedGLSLVersion >= OGL_GLSL_450;
   g_ogl_config.bSupportsKHRShaderSubgroup =
       common_gl_extensions_supports("GL_KHR_shader_subgroup") && bSupportsIsHelperInvocation;
   if (g_ogl_config.bSupportsKHRShaderSubgroup)
@@ -824,5 +822,3 @@ bool PopulateConfig(const gl_context_t* m_main_gl_context)
 
   return true;
 }
-
-}  // namespace OGL

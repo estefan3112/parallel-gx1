@@ -48,7 +48,7 @@
 #include "DolphinLibretro/VR.h"
 #include "DolphinLibretro/Video.h"
 #include "VideoBackends/OGL/OGLGfx.h"
-#include "VideoBackends/OGL/OGLTexture.h"
+#include "VideoCommon/AbstractGfx.h"
 #include "VideoCommon/AsyncRequests.h"
 #include "VideoCommon/Fifo.h"
 #include "VideoCommon/GBAScreens.h"
@@ -486,8 +486,7 @@ void retro_run(void)
    * software renderer's is too long to be kept in the string itself */
   if (g_gfx && g_video_backend_kind == VIDEO_BACKEND_OGL)
   {
-    static_cast<OGL::OGLGfx*>(g_gfx)
-        ->SetSystemFrameBuffer((GLuint)Libretro::Video::hw_render.get_current_framebuffer());
+    ogl_set_system_framebuffer((GLuint)Libretro::Video::hw_render.get_current_framebuffer());
   }
 
   // Turning VR on or off doubles or halves the frame width, so resize it as for EFB scale.

@@ -1,48 +1,64 @@
-// Copyright 2017 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2017 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef VIDEOBACKENDS_OGL_OGLPIPELINE_H
+#define VIDEOBACKENDS_OGL_OGLPIPELINE_H
 
-#include <memory>
+/* The backend's pipelines, the programs they share and its vertex formats */
 
-#include "VideoBackends/OGL/ProgramShaderCache.h"
-#include "VideoCommon/AbstractPipeline.h"
-#include "VideoCommon/RenderState.h"
+#include <stdint.h>
 
-namespace OGL
+#include <boolean.h>
+#include <retro_atomic.h>
+#include <retro_common_api.h>
+
+#include "Common/GL/GLExtensions/GLExtensions.h"
+#include "Common/Quiesce.h"
+#include "VideoCommon/GfxBackend.h"
+
+RETRO_BEGIN_DECLS
+
+typedef struct ogl_vertex_format
 {
-class OGLPipeline final : public AbstractPipeline
+   struct gfx_vertex_format base;
+   GLuint vao;
+} ogl_vertex_format_t;
+
+/* The stages of a pipeline, linked: one for all the pipelines of the same stages */
+typedef struct ogl_program
 {
-public:
-  explicit OGLPipeline(const AbstractPipelineConfig& config, const GLVertexFormat* vertex_format,
-                       RasterizationState rasterization_state, DepthState depth_state,
-                       BlendingState blending_state, PipelineProgram* program, GLenum gl_primitive);
-  ~OGLPipeline();
+   quiesce_node_t node; /* first: freeing it casts it back */
+   uint64_t key[3];     /* the vertex, geometry and pixel shaders' ids */
+   retro_atomic_int_t refs;
+   GLuint id;
+   bool binary_retrieved;
+   /* linked on the driver's threads: checked, and its variables set, once done */
+   bool link_pending;
+   bool link_failed;
+} ogl_program_t;
 
-  const GLVertexFormat* GetVertexFormat() const { return m_vertex_format; }
-  const RasterizationState& GetRasterizationState() const { return m_rasterization_state; }
-  const DepthState& GetDepthState() const { return m_depth_state; }
-  const BlendingState& GetBlendingState() const { return m_blending_state; }
-  const PipelineProgram* GetProgram() const { return m_program; }
-  bool HasVertexInput() const { return m_vertex_format != nullptr; }
-  GLenum GetGLPrimitive() const { return m_gl_primitive; }
-  size_t WriteCacheData(CacheDataReserve reserve, void* ctx) const;
-  bool IsReady() const { return ProgramShaderCache::FinishLink(m_program, false); }
-  bool IsBuilding() const
-  {
-    ProgramShaderCache::FinishLink(m_program, false);
-    return m_program->link_pending;
-  }
-  static OGLPipeline* Create(const AbstractPipelineConfig& config,
-                                             const void* cache_data, size_t cache_data_size);
+typedef struct ogl_pipeline
+{
+   struct gfx_pipeline base;
+   ogl_program_t *program;
+   GLenum primitive;
+} ogl_pipeline_t;
 
-private:
-  const GLVertexFormat* m_vertex_format;
-  RasterizationState m_rasterization_state;
-  DepthState m_depth_state;
-  BlendingState m_blending_state;
-  PipelineProgram* m_program;
-  GLenum m_gl_primitive;
-};
+/* The table of programs, and the vertex array of draws with no vertices */
+void ogl_pipelines_init(void);
+void ogl_pipelines_shutdown(void);
 
-}  // namespace OGL
+/* A program linked on the driver's threads, checked once its link is done: true when it can be
+ * drawn with. With wait, waits for the link; without, false while it runs. */
+bool ogl_program_finish_link(ogl_program_t *program, bool wait);
+
+/* The vertex array of format, or of none for NULL, bound where it is not */
+void ogl_bind_vertex_format(const struct gfx_vertex_format *format);
+/* Whether a format's is bound, which the index buffer is part of */
+bool ogl_is_vertex_format_bound(void);
+
+void ogl_pipeline_fill_ops(struct gfx_backend_ops *ops);
+
+RETRO_END_DECLS
+
+#endif

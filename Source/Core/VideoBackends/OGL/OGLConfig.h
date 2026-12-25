@@ -1,93 +1,103 @@
-// Copyright 2023 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2023 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef VIDEOBACKENDS_OGL_OGLCONFIG_H
+#define VIDEOBACKENDS_OGL_OGLCONFIG_H
+
+/* What the context can do that only this backend asks: the rest is g_backend_info's */
+
+#include <boolean.h>
+#include <retro_common_api.h>
 
 #include "Common/GL/GLContext.h"
 
-namespace OGL
+RETRO_BEGIN_DECLS
+
+/* in order: a later one has what an earlier one has, among its own kind */
+enum ogl_glsl_version
 {
-enum GlslVersion
-{
-  Glsl130,
-  Glsl140,
-  Glsl150,
-  Glsl330,
-  Glsl400,    // and above
-  Glsl430,    // 430 - 440
-  Glsl450,    // 450 - xxx
-  GlslEs300,  // GLES 3.0
-  GlslEs310,  // GLES 3.1
-  GlslEs320,  // GLES 3.2
+   OGL_GLSL_130 = 0,
+   OGL_GLSL_140,
+   OGL_GLSL_150,
+   OGL_GLSL_330,
+   OGL_GLSL_400,    /* and above */
+   OGL_GLSL_430,    /* 430 to 440 */
+   OGL_GLSL_450,    /* and above */
+   OGL_GLSL_ES_300,
+   OGL_GLSL_ES_310,
+   OGL_GLSL_ES_320
 };
 
-enum class EsPointSizeType
+enum ogl_es_point_size
 {
-  PointSizeNone,
-  PointSizeOes,
-  PointSizeExt,
+   OGL_ES_POINT_SIZE_NONE = 0,
+   OGL_ES_POINT_SIZE_OES,
+   OGL_ES_POINT_SIZE_EXT
 };
 
-enum class EsTexbufType
+enum ogl_es_texbuf
 {
-  TexbufNone,
-  TexbufCore,
-  TexbufOes,
-  TexbufExt
+   OGL_ES_TEXBUF_NONE = 0,
+   OGL_ES_TEXBUF_CORE,
+   OGL_ES_TEXBUF_OES,
+   OGL_ES_TEXBUF_EXT
 };
 
-enum class EsFbFetchType
+enum ogl_es_fb_fetch
 {
-  FbFetchNone,
-  FbFetchExt,
-  FbFetchArm,
+   OGL_ES_FB_FETCH_NONE = 0,
+   OGL_ES_FB_FETCH_EXT,
+   OGL_ES_FB_FETCH_ARM
 };
 
-enum class MultisampleTexStorageType
+enum ogl_multisample_tex_storage
 {
-  TexStorageNone,
-  TexStorageCore,
-  TexStorageOes,
+   OGL_MS_TEX_STORAGE_NONE = 0,
+   OGL_MS_TEX_STORAGE_CORE,
+   OGL_MS_TEX_STORAGE_OES
 };
 
-// ogl-only config, so not in VideoConfig.h
-struct VideoConfig
+typedef struct ogl_video_config
 {
-  bool bIsES;
-  bool bSupportsGLPinnedMemory;
-  bool bSupportsGLSync;
-  bool bSupportsGLBaseVertex;
-  bool bSupportsGLBufferStorage;
-  bool bSupportsMSAA;
-  GlslVersion eSupportedGLSLVersion;
-  bool bSupportViewportFloat;
-  bool bSupportsAEP;
-  bool bSupportsDebug;
-  bool bSupportsCopySubImage;
-  EsPointSizeType SupportedESPointSize;
-  EsTexbufType SupportedESTextureBuffer;
-  bool bSupportsTextureStorage;
-  MultisampleTexStorageType SupportedMultisampleTexStorage;
-  bool bSupportsConservativeDepth;
-  bool bSupportsImageLoadStore;
-  bool bSupportsAniso;
-  bool bSupportsBitfield;
-  bool bSupportsTextureSubImage;
-  // The driver compiles and links on threads of its own (GL_KHR/ARB_parallel_shader_compile),
-  // told done with GL_COMPLETION_STATUS.
-  bool bSupportsParallelShaderCompile;
-  EsFbFetchType SupportedFramebufferFetch;
-  bool bSupportsKHRShaderSubgroup;  // basic + arithmetic + ballot
-  bool bSupportsExplicitLayoutInShader;
+   const char *gl_vendor;
+   const char *gl_renderer;
+   const char *gl_version;
+   enum ogl_glsl_version eSupportedGLSLVersion;
+   enum ogl_es_point_size SupportedESPointSize;
+   enum ogl_es_texbuf SupportedESTextureBuffer;
+   enum ogl_multisample_tex_storage SupportedMultisampleTexStorage;
+   enum ogl_es_fb_fetch SupportedFramebufferFetch;
+   bool bIsES;
+   bool bSupportsGLPinnedMemory;
+   bool bSupportsGLSync;
+   bool bSupportsGLBaseVertex;
+   bool bSupportsGLBufferStorage;
+   bool bSupportsMSAA;
+   bool bSupportViewportFloat;
+   bool bSupportsAEP;
+   bool bSupportsDebug;
+   bool bSupportsCopySubImage;
+   bool bSupportsTextureStorage;
+   bool bSupportsConservativeDepth;
+   bool bSupportsImageLoadStore;
+   bool bSupportsAniso;
+   bool bSupportsBitfield;
+   bool bSupportsTextureSubImage;
+   /* The driver compiles and links on threads of its own (GL_KHR/ARB_parallel_shader_compile),
+    * told done with GL_COMPLETION_STATUS */
+   bool bSupportsParallelShaderCompile;
+   bool bSupportsKHRShaderSubgroup; /* basic, arithmetic and ballot */
+   bool bSupportsExplicitLayoutInShader;
+} ogl_video_config_t;
 
-  const char* gl_vendor;
-  const char* gl_renderer;
-  const char* gl_version;
-};
+extern ogl_video_config_t g_ogl_config;
 
-void InitDriverInfo();
-bool PopulateConfig(const gl_context_t* main_gl_context);
+/* The driver's vendor, family and version, for the bugs known of it (DriverDetails.h) */
+void ogl_init_driver_info(void);
+/* Fills g_ogl_config and the rest of g_backend_info from the context; false where it lacks
+ * something the backend cannot do without */
+bool ogl_populate_config(const gl_context_t *main_gl_context);
 
-extern VideoConfig g_ogl_config;
+RETRO_END_DECLS
 
-}  // namespace OGL
+#endif
