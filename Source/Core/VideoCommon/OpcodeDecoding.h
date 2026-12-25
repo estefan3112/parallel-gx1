@@ -12,6 +12,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/Inline.h"
 #include "Common/Swap.h"
+#include "VideoCommon/VideoC.h"
 
 /* Opcodes */
 #define GX_NOP 0x00
@@ -188,9 +189,3 @@ static DOLPHIN_FORCE_INLINE u32 opcode_parse(const u8* data, u32 available,
   cmd->data = data;
   return 1;
 }
-
-/* Runs the commands from @src up to @end, as far as whole ones go; @cycles, where given, the
- * GPU's time they took. Returns where the first one not run starts. */
-u8* opcode_decoder_run_fifo(u8* src, u8* end, u32* cycles);
-/* The deterministic GPU thread's preprocessing pass over them */
-u8* opcode_decoder_preprocess_fifo(u8* src, u8* end);

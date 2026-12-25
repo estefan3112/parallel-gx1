@@ -33,8 +33,14 @@ void ppc_reset(power_pc_t *ppc);
 /* Where it goes on from */
 void ppc_set_pc(power_pc_t *ppc, uint32_t pc);
 uint32_t ppc_get_pc(const power_pc_t *ppc);
+uint32_t ppc_get_lr(const power_pc_t *ppc);
 
 uint64_t ppc_read_full_time_base_value(const power_pc_t *ppc);
+
+/* The CPU thread, which the JITs call too */
+void ppc_check_external_exceptions(power_pc_t *ppc);
+/* The performance monitor counts cycles in which nothing ran */
+void ppc_count_idle_cycles(power_pc_t *ppc, uint32_t cycles);
 
 RETRO_END_DECLS
 

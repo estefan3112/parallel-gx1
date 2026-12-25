@@ -1,35 +1,26 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
 #include "VideoCommon/Fifo.h"
 
-#include <retro_miscellaneous.h>
-
-#include <inttypes.h>
 #include <string.h>
 
-#include "Common/Assert.h"
+#include <retro_miscellaneous.h>
+
 #include "Common/FPURoundMode.h"
+#include "Common/Logging/LogC.h"
 #include "Common/MemoryUtil.h"
 #include "Common/MsgHandler.h"
 #include "Common/PointerWrap.h"
-
 #include "Core/Config/MainSettings.h"
 #include "Core/CoreTiming.h"
 #include "Core/HW/GPFifo.h"
-#include "Core/HW/Memmap.h"
-#include "Core/Host.h"
-#include "Core/System.h"
-
+#include "Core/HW/MemmapC.h"
 #include "VideoCommon/AsyncRequests.h"
-#include "VideoCommon/CPMemory.h"
 #include "VideoCommon/CommandProcessor.h"
-#include "VideoCommon/FramebufferManager.h"
-#include "VideoCommon/OpcodeDecoding.h"
-#include "VideoCommon/VertexLoaderManager.h"
-#include "VideoCommon/VertexManagerBase.h"
-#include "VideoCommon/VideoBackendBase.h"
+#include "VideoCommon/VideoC.h"
 
+#define FIFO_ALERT false, COMMON_MSG_WARNING, COMMON_LOG_MASTER_LOG, __FILE__, __LINE__
 
 #define GPU_TIME_SLOT_SIZE 1000
 
@@ -86,10 +77,13 @@ static void fifo_sync_wakeup_wait(fifo_manager_t* fifo)
   }
 }
 
-void fifo_construct(fifo_manager_t* fifo, Core::System* system, command_processor_t* cp)
+void fifo_construct(fifo_manager_t* fifo, command_processor_t* cp, struct core_timing* timing,
+                    const struct memory_manager* memory)
 {
-  fifo->system = system;
   fifo->cp = cp;
+  fifo->timing = timing;
+  fifo->memory = memory;
+  fifo->is_dual_core = false;
   gpu_loop_init(&fifo->gpu_loop);
   fifo->gpu_loop_interrupted = false;
   retro_atomic_int_init(&fifo->stop_gpu_loop_requested, 0);
@@ -136,12 +130,23 @@ static void fifo_refresh_config(void* user)
 
 void fifo_do_state(fifo_manager_t* fifo, pointer_wrap_t* p)
 {
+  const bool is_read = pointer_wrap_is_read(p);
   u8* write_ptr = fifo_write_ptr(fifo);
   pointer_wrap_do(p, fifo->video_buffer, FIFO_VIDEO_BUFFER_SIZE);
   pointer_wrap_do_offset(p, &write_ptr, fifo->video_buffer);
-  fifo_set_write_ptr(fifo, write_ptr);
   pointer_wrap_do_offset(p, &fifo->video_buffer_read_ptr, fifo->video_buffer);
-  if (pointer_wrap_is_read(p) && fifo->use_deterministic_gpu_thread)
+  if (is_read &&
+      ((size_t)(write_ptr - fifo->video_buffer) > FIFO_VIDEO_BUFFER_SIZE ||
+       (size_t)(fifo->video_buffer_read_ptr - fifo->video_buffer) >
+           (size_t)(write_ptr - fifo->video_buffer)))
+  {
+    /* not a state of ours: nothing of it is in the buffer, and it fails to load */
+    write_ptr = fifo->video_buffer;
+    fifo->video_buffer_read_ptr = fifo->video_buffer;
+    p->mode = POINTER_WRAP_MEASURE;
+  }
+  fifo_set_write_ptr(fifo, write_ptr);
+  if (is_read && fifo->use_deterministic_gpu_thread)
   {
     /* paused */
     fifo->video_buffer_pp_read_ptr = fifo->video_buffer_read_ptr;
@@ -161,7 +166,7 @@ void fifo_init(fifo_manager_t* fifo)
   /* padded so that SIMD overreads in the vertex loader are safe */
   fifo->video_buffer = (u8*)common_allocate_memory_pages(FIFO_VIDEO_BUFFER_SIZE + 4);
   fifo_reset_video_buffer(fifo);
-  if (fifo->system->IsDualCoreMode())
+  if (fifo->is_dual_core)
     gpu_loop_arm(&fifo->gpu_loop);
   retro_atomic_store_release_int(&fifo->sync_ticks, 0);
 }
@@ -169,7 +174,7 @@ void fifo_init(fifo_manager_t* fifo)
 void fifo_shutdown(fifo_manager_t* fifo)
 {
   if (gpu_loop_running(&fifo->gpu_loop))
-    PanicAlert("FIFO shutting down while active");
+    common_msg_alert(FIFO_ALERT, "FIFO shutting down while active");
 
   common_free_memory_pages(fifo->video_buffer, FIFO_VIDEO_BUFFER_SIZE + 4);
   fifo->video_buffer = NULL;
@@ -189,10 +194,10 @@ void fifo_shutdown(fifo_manager_t* fifo)
 
 void fifo_exit_gpu_loop(fifo_manager_t* fifo)
 {
-  cp_fifo_t& cp_fifo = fifo->cp->fifo;
+  cp_fifo_t* const cp_fifo = &fifo->cp->fifo;
 
   /* breaks the CPU thread's wait */
-  cp_store_reg(&cp_fifo.bFF_GPReadEnable, 0);
+  cp_store_reg(&cp_fifo->bFF_GPReadEnable, 0);
   gpu_loop_notify(&fifo->gpu_loop);
   fifo_flush_gpu(fifo);
 
@@ -237,8 +242,8 @@ void fifo_sync_gpu(fifo_manager_t* fifo, bool may_move_read_ptr)
   /* back to the start of the buffers while they are empty, so that they do not wrap around */
   if (may_move_read_ptr && fifo->fifo_aux_write_ptr != fifo->fifo_aux_read_ptr)
   {
-    PanicAlert("Aux FIFO not synced (%p, %p)", (const void*)fifo->fifo_aux_write_ptr,
-               (const void*)fifo->fifo_aux_read_ptr);
+    common_msg_alert(FIFO_ALERT, "Aux FIFO not synced (%p, %p)",
+                     (const void*)fifo->fifo_aux_write_ptr, (const void*)fifo->fifo_aux_read_ptr);
   }
 
   memmove(fifo->fifo_aux_data, fifo->fifo_aux_read_ptr,
@@ -276,7 +281,7 @@ void fifo_push_aux_buffer(fifo_manager_t* fifo, const void* ptr, size_t size)
     {
       /* That syncs up to the last 32 bytes, so this short stretch of the FIFO would have to
        * point to a 2 MB display list or so. */
-      PanicAlert("Absurdly large aux buffer");
+      common_msg_alert(FIFO_ALERT, "Absurdly large aux buffer");
       return;
     }
   }
@@ -303,19 +308,22 @@ void* fifo_pop_aux_buffer(fifo_manager_t* fifo, size_t size)
 static u32 fifo_blocks_to_take(fifo_manager_t* fifo, u32 read_ptr)
 {
   const u32 most = 0x2000 / GATHER_PIPE_SIZE;
-  const cp_fifo_t& cp_fifo = fifo->cp->fifo;
-  const u32 distance = cp_load_reg(&cp_fifo.CPReadWriteDistance);
+  const cp_fifo_t* const cp_fifo = &fifo->cp->fifo;
+  /* what it covers is in RAM */
+  const u32 distance = cp_load_reg_acquire(&cp_fifo->CPReadWriteDistance);
+  const u32 hi_watermark = cp_load_reg(&cp_fifo->CPHiWatermark);
+  const u32 lo_watermark = cp_load_reg(&cp_fifo->CPLoWatermark);
   u32 blocks = distance / GATHER_PIPE_SIZE;
 
   if (fifo->config_sync_gpu || blocks <= 1)
     return 1;
   if (blocks > most)
     blocks = most;
-  if (cp_load_reg(&cp_fifo.bFF_BPEnable))
+  if (cp_load_reg(&cp_fifo->bFF_BPEnable))
   {
-    const u32 breakpoint = cp_load_reg(&cp_fifo.CPBreakpoint);
-    const u32 base = cp_load_reg(&cp_fifo.CPBase);
-    const u32 end = cp_load_reg(&cp_fifo.CPEnd);
+    const u32 breakpoint = cp_load_reg(&cp_fifo->CPBreakpoint);
+    const u32 base = cp_load_reg(&cp_fifo->CPBase);
+    const u32 end = cp_load_reg(&cp_fifo->CPEnd);
     /* the blocks before the breakpoint's, around the end of the FIFO if it is behind */
     u32 before = 0xFFFFFFFF;
     if (breakpoint >= read_ptr)
@@ -328,16 +336,16 @@ static u32 fifo_blocks_to_take(fifo_manager_t* fifo, u32 read_ptr)
       blocks = before / GATHER_PIPE_SIZE;
     }
   }
-  if (distance > cp_fifo.CPHiWatermark)
+  if (distance > hi_watermark)
   {
-    const u32 to_high = (distance - cp_fifo.CPHiWatermark + GATHER_PIPE_SIZE - 1) /
+    const u32 to_high = (distance - hi_watermark + GATHER_PIPE_SIZE - 1) /
                         GATHER_PIPE_SIZE;
     if (to_high < blocks)
       blocks = to_high;
   }
-  if (distance >= cp_fifo.CPLoWatermark)
+  if (distance >= lo_watermark)
   {
-    const u32 to_low = (distance - cp_fifo.CPLoWatermark) / GATHER_PIPE_SIZE + 1;
+    const u32 to_low = (distance - lo_watermark) / GATHER_PIPE_SIZE + 1;
     if (to_low < blocks)
       blocks = to_low;
   }
@@ -350,16 +358,15 @@ static u32 fifo_blocks_to_take(fifo_manager_t* fifo, u32 read_ptr)
 static u32 fifo_read_data(fifo_manager_t* fifo, u32 read_ptr, u32 blocks)
 {
   const size_t size = (size_t)blocks * GATHER_PIPE_SIZE;
-  const cp_fifo_t& cp_fifo = fifo->cp->fifo;
-  memory_manager_t& memory = fifo->system->GetMemory();
+  const cp_fifo_t* const cp_fifo = &fifo->cp->fifo;
   u8* write_ptr = fifo_write_ptr(fifo);
   if (size > (size_t)(fifo->video_buffer + FIFO_VIDEO_BUFFER_SIZE - write_ptr))
   {
     const size_t existing_len = write_ptr - fifo->video_buffer_read_ptr;
     if (size > (size_t)(FIFO_VIDEO_BUFFER_SIZE - existing_len))
     {
-      PanicAlert("FIFO out of bounds (existing %" PRIu64 " + new %" PRIu64 " > %u)",
-                 (u64)existing_len, (u64)size, (unsigned)FIFO_VIDEO_BUFFER_SIZE);
+      common_msg_alert(FIFO_ALERT, "FIFO out of bounds (existing %u + new %u > %u)",
+                       (unsigned)existing_len, (unsigned)size, (unsigned)FIFO_VIDEO_BUFFER_SIZE);
       return read_ptr;
     }
     memmove(fifo->video_buffer, fifo->video_buffer_read_ptr, existing_len);
@@ -368,18 +375,18 @@ static u32 fifo_read_data(fifo_manager_t* fifo, u32 read_ptr, u32 blocks)
   }
   while (blocks)
   {
-    const u32 end = cp_load_reg(&cp_fifo.CPEnd);
+    const u32 end = cp_load_reg(&cp_fifo->CPEnd);
     /* up to the FIFO's last block in one piece */
     u32 run = blocks;
     if (read_ptr <= end && (end - read_ptr) / GATHER_PIPE_SIZE + 1 < run)
       run = (end - read_ptr) / GATHER_PIPE_SIZE + 1;
     else if (read_ptr > end)
       run = 1;
-    mem_copy_from_emu(&memory, write_ptr, read_ptr, (size_t)run * GATHER_PIPE_SIZE);
+    mem_copy_from_emu(fifo->memory, write_ptr, read_ptr, (size_t)run * GATHER_PIPE_SIZE);
     write_ptr += (size_t)run * GATHER_PIPE_SIZE;
     read_ptr += (run - 1) * GATHER_PIPE_SIZE;
     if (read_ptr == end)
-      read_ptr = cp_load_reg(&cp_fifo.CPBase);
+      read_ptr = cp_load_reg(&cp_fifo->CPBase);
     else
       read_ptr += GATHER_PIPE_SIZE;
     blocks -= run;
@@ -404,7 +411,7 @@ static void fifo_read_data_on_cpu(fifo_manager_t* fifo, u32 read_ptr)
 
     if (fifo->video_buffer_pp_read_ptr != fifo->video_buffer_read_ptr)
     {
-      PanicAlert("Desynced read pointers");
+      common_msg_alert(FIFO_ALERT, "Desynced read pointers");
       return;
     }
     write_ptr = fifo_write_ptr(fifo);
@@ -412,13 +419,14 @@ static void fifo_read_data_on_cpu(fifo_manager_t* fifo, u32 read_ptr)
       const size_t existing_len = write_ptr - fifo->video_buffer_pp_read_ptr;
       if (GATHER_PIPE_SIZE > (size_t)(FIFO_VIDEO_BUFFER_SIZE - existing_len))
       {
-        PanicAlert("FIFO out of bounds (existing %" PRIu64 " + new %u > %u)", (u64)existing_len,
-                   (unsigned)GATHER_PIPE_SIZE, (unsigned)FIFO_VIDEO_BUFFER_SIZE);
+        common_msg_alert(FIFO_ALERT, "FIFO out of bounds (existing %u + new %u > %u)",
+                         (unsigned)existing_len, (unsigned)GATHER_PIPE_SIZE,
+                         (unsigned)FIFO_VIDEO_BUFFER_SIZE);
         return;
       }
     }
   }
-  mem_copy_from_emu(&fifo->system->GetMemory(), write_ptr, read_ptr, GATHER_PIPE_SIZE);
+  mem_copy_from_emu(fifo->memory, write_ptr, read_ptr, GATHER_PIPE_SIZE);
   fifo->video_buffer_pp_read_ptr = opcode_decoder_preprocess_fifo(
       fifo->video_buffer_pp_read_ptr, write_ptr + GATHER_PIPE_SIZE);
   /* the GPU loop polls it */
@@ -472,11 +480,12 @@ static void fifo_gpu_loop_step(void* user)
 
   {
     command_processor_t* const command_processor = fifo->cp;
-    cp_fifo_t& cp_fifo = command_processor->fifo;
+    cp_fifo_t* const cp_fifo = &command_processor->fifo;
     cp_set_status_from_gpu(command_processor);
 
-    while (!cp_is_interrupt_waiting(command_processor) && cp_load_reg(&cp_fifo.bFF_GPReadEnable) &&
-           cp_load_reg(&cp_fifo.CPReadWriteDistance) && !fifo_at_breakpoint(&fifo->cp->fifo))
+    while (!cp_is_interrupt_waiting(command_processor) &&
+           cp_load_reg_acquire(&cp_fifo->bFF_GPReadEnable) &&
+           cp_load_reg(&cp_fifo->CPReadWriteDistance) && !fifo_at_breakpoint(cp_fifo))
     {
       u32 cycles_executed = 0;
       u32 read_ptr;
@@ -487,7 +496,7 @@ static void fifo_gpu_loop_step(void* user)
           retro_atomic_load_seq_cst_int(&fifo->sync_ticks) < fifo->config_sync_gpu_min_distance)
         break;
 
-      read_ptr = cp_load_reg(&cp_fifo.CPReadPointer);
+      read_ptr = cp_load_reg(&cp_fifo->CPReadPointer);
       blocks = fifo_blocks_to_take(fifo, read_ptr);
       read_ptr = fifo_read_data(fifo, read_ptr, blocks);
 
@@ -495,11 +504,11 @@ static void fifo_gpu_loop_step(void* user)
       fifo->video_buffer_read_ptr =
           opcode_decoder_run_fifo(fifo->video_buffer_read_ptr, write_ptr, &cycles_executed);
 
-      cp_store_reg(&cp_fifo.CPReadPointer, read_ptr);
-      retro_atomic_fetch_add_seq_cst_int(&cp_fifo.CPReadWriteDistance,
+      cp_store_reg(&cp_fifo->CPReadPointer, read_ptr);
+      retro_atomic_fetch_add_seq_cst_int(&cp_fifo->CPReadWriteDistance,
                                          -(int)(blocks * GATHER_PIPE_SIZE));
       if (write_ptr == fifo->video_buffer_read_ptr)
-        cp_store_reg(&cp_fifo.SafeCPReadPointer, cp_load_reg(&cp_fifo.CPReadPointer));
+        cp_store_reg(&cp_fifo->SafeCPReadPointer, cp_load_reg(&cp_fifo->CPReadPointer));
 
       cp_set_status_from_gpu(command_processor);
 
@@ -528,9 +537,7 @@ static void fifo_gpu_loop_step(void* user)
         fifo_sync_wakeup_set(fifo);
     }
 
-    /* The FIFO is empty and more is unlikely soon: the vertex manager draws what it holds. */
-    g_vertex_manager->Flush();
-    g_framebuffer_manager->RefreshPeekCache();
+    video_fifo_ran_dry();
   }
 }
 
@@ -558,9 +565,9 @@ static int fifo_taken_or_held(void* user)
 {
   fifo_manager_t* const fifo = (fifo_manager_t*)user;
   command_processor_t* const command_processor = fifo->cp;
-  const cp_fifo_t& cp_fifo = command_processor->fifo;
-  return !cp_load_reg(&cp_fifo.CPReadWriteDistance) || !cp_load_reg(&cp_fifo.bFF_GPReadEnable) ||
-         fifo_at_breakpoint(&fifo->cp->fifo) || cp_is_interrupt_waiting(command_processor) ||
+  const cp_fifo_t* const cp_fifo = &command_processor->fifo;
+  return !cp_load_reg(&cp_fifo->CPReadWriteDistance) || !cp_load_reg(&cp_fifo->bFF_GPReadEnable) ||
+         fifo_at_breakpoint(cp_fifo) || cp_is_interrupt_waiting(command_processor) ||
          !fifo_emu_running(fifo);
 }
 
@@ -576,7 +583,7 @@ static void fifo_signal_waiting_burst(fifo_manager_t* fifo)
 
 void fifo_wait_for_gpu_to_take_fifo(fifo_manager_t* fifo)
 {
-  if (!fifo->system->IsDualCoreMode() || fifo->use_deterministic_gpu_thread ||
+  if (!fifo->is_dual_core || fifo->use_deterministic_gpu_thread ||
       fifo->config_sync_gpu)
     return;
 
@@ -586,7 +593,7 @@ void fifo_wait_for_gpu_to_take_fifo(fifo_manager_t* fifo)
 
 void fifo_flush_gpu(fifo_manager_t* fifo)
 {
-  if (!fifo->system->IsDualCoreMode() || fifo->use_deterministic_gpu_thread)
+  if (!fifo->is_dual_core || fifo->use_deterministic_gpu_thread)
     return;
 
   fifo_signal_waiting_burst(fifo);
@@ -601,7 +608,7 @@ bool fifo_at_breakpoint(const cp_fifo_t* cp_fifo)
 
 void fifo_run_gpu_burst(fifo_manager_t* fifo)
 {
-  if (fifo->system->IsDualCoreMode() && !fifo->use_deterministic_gpu_thread &&
+  if (fifo->is_dual_core && !fifo->use_deterministic_gpu_thread &&
       !fifo->config_sync_gpu &&
       cp_load_reg(&fifo->cp->fifo.CPReadWriteDistance) < FIFO_BURST_SIGNAL_AT)
   {
@@ -617,7 +624,7 @@ void fifo_run_gpu_burst(fifo_manager_t* fifo)
 
 void fifo_run_gpu(fifo_manager_t* fifo)
 {
-  const bool is_dual_core = fifo->system->IsDualCoreMode();
+  const bool is_dual_core = fifo->is_dual_core;
 
   fifo->burst_waits = false;
 
@@ -630,7 +637,7 @@ void fifo_run_gpu(fifo_manager_t* fifo)
       fifo->syncing_suspended)
   {
     fifo->syncing_suspended = false;
-    ct_schedule_event(&fifo->system->GetCoreTiming(), GPU_TIME_SLOT_SIZE, fifo->event_sync_gpu,
+    ct_schedule_event(fifo->timing, GPU_TIME_SLOT_SIZE, fifo->event_sync_gpu,
                       GPU_TIME_SLOT_SIZE, CT_FROM_CPU);
   }
 }
@@ -638,16 +645,16 @@ void fifo_run_gpu(fifo_manager_t* fifo)
 static int fifo_run_gpu_on_cpu(fifo_manager_t* fifo, int ticks)
 {
   command_processor_t* const command_processor = fifo->cp;
-  cp_fifo_t& cp_fifo = command_processor->fifo;
+  cp_fifo_t* const cp_fifo = &command_processor->fifo;
   bool reset_simd_state = false;
   int available_ticks = (int)(ticks * fifo->config_sync_gpu_overclock) +
                         retro_atomic_load_seq_cst_int(&fifo->sync_ticks);
-  while (cp_load_reg(&cp_fifo.bFF_GPReadEnable) && cp_load_reg(&cp_fifo.CPReadWriteDistance) &&
-         !fifo_at_breakpoint(&fifo->cp->fifo) && available_ticks >= 0)
+  while (cp_load_reg(&cp_fifo->bFF_GPReadEnable) && cp_load_reg(&cp_fifo->CPReadWriteDistance) &&
+         !fifo_at_breakpoint(cp_fifo) && available_ticks >= 0)
   {
     if (fifo->use_deterministic_gpu_thread)
     {
-      fifo_read_data_on_cpu(fifo, cp_load_reg(&cp_fifo.CPReadPointer));
+      fifo_read_data_on_cpu(fifo, cp_load_reg(&cp_fifo->CPReadPointer));
       gpu_loop_signal(&fifo->gpu_loop);
     }
     else
@@ -659,18 +666,18 @@ static int fifo_run_gpu_on_cpu(fifo_manager_t* fifo, int ticks)
         common_fpu_load_default_simd_state();
         reset_simd_state = true;
       }
-      fifo_read_data(fifo, cp_load_reg(&cp_fifo.CPReadPointer), 1);
+      fifo_read_data(fifo, cp_load_reg(&cp_fifo->CPReadPointer), 1);
       fifo->video_buffer_read_ptr =
           opcode_decoder_run_fifo(fifo->video_buffer_read_ptr, fifo_write_ptr(fifo), &cycles);
       available_ticks -= cycles;
     }
 
-    if (cp_load_reg(&cp_fifo.CPReadPointer) == cp_load_reg(&cp_fifo.CPEnd))
-      cp_store_reg(&cp_fifo.CPReadPointer, cp_load_reg(&cp_fifo.CPBase));
+    if (cp_load_reg(&cp_fifo->CPReadPointer) == cp_load_reg(&cp_fifo->CPEnd))
+      cp_store_reg(&cp_fifo->CPReadPointer, cp_load_reg(&cp_fifo->CPBase));
     else
-      retro_atomic_fetch_add_int(&cp_fifo.CPReadPointer, GATHER_PIPE_SIZE);
+      retro_atomic_fetch_add_int(&cp_fifo->CPReadPointer, GATHER_PIPE_SIZE);
 
-    retro_atomic_fetch_sub_int(&cp_fifo.CPReadWriteDistance, GATHER_PIPE_SIZE);
+    retro_atomic_fetch_sub_int(&cp_fifo->CPReadWriteDistance, GATHER_PIPE_SIZE);
   }
 
   cp_set_status_from_gpu(command_processor);
@@ -689,11 +696,13 @@ static int fifo_run_gpu_on_cpu(fifo_manager_t* fifo, int ticks)
   return -available_ticks + GPU_TIME_SLOT_SIZE;
 }
 
-void fifo_update_deterministic_gpu_thread(fifo_manager_t* fifo)
+void fifo_update_deterministic_gpu_thread(fifo_manager_t* fifo, bool is_dual_core)
 {
   /* Paused, or not running yet, so it can change. Auto followed determinism, which only a
    * movie wanted. */
-  const bool gpu_thread = main_gpu_is_deterministic() && fifo->system->IsDualCoreMode();
+  const bool gpu_thread = main_gpu_is_deterministic() && is_dual_core;
+
+  fifo->is_dual_core = is_dual_core;
 
   if (fifo->use_deterministic_gpu_thread != gpu_thread)
   {
@@ -703,8 +712,7 @@ void fifo_update_deterministic_gpu_thread(fifo_manager_t* fifo)
       /* not kept up in non-deterministic mode */
       fifo->video_buffer_pp_read_ptr = fifo->video_buffer_read_ptr;
       fifo_set_seen_ptr(fifo, fifo->video_buffer_read_ptr);
-      CopyPreprocessCPStateFromMain();
-      VertexLoaderManager::MarkAllDirty();
+      opcode_decoder_start_preprocessing();
     }
   }
 }
@@ -736,27 +744,27 @@ static int fifo_wait_for_gpu_thread(fifo_manager_t* fifo, int ticks)
   return GPU_TIME_SLOT_SIZE;
 }
 
-static void fifo_sync_gpu_callback(Core::System& system, u64 ticks, s64 cycles_late)
+static void fifo_sync_gpu_callback(core_system_t* system, u64 ticks, s64 cycles_late)
 {
-  fifo_manager_t* const fifo = &system.GetFifo();
+  fifo_manager_t* const fifo = core_system_fifo(system);
   int next = -1;
 
   ticks += cycles_late;
-  if (!system.IsDualCoreMode() || fifo->use_deterministic_gpu_thread)
+  if (!fifo->is_dual_core || fifo->use_deterministic_gpu_thread)
     next = fifo_run_gpu_on_cpu(fifo, (int)ticks);
   else if (fifo->config_sync_gpu)
     next = fifo_wait_for_gpu_thread(fifo, (int)ticks);
 
   fifo->syncing_suspended = next < 0;
   if (!fifo->syncing_suspended)
-    ct_schedule_event(&system.GetCoreTiming(), next, fifo->event_sync_gpu, next, CT_FROM_CPU);
+    ct_schedule_event(fifo->timing, next, fifo->event_sync_gpu, next, CT_FROM_CPU);
 }
 
 void fifo_sync_gpu_for_register_access(fifo_manager_t* fifo)
 {
   fifo_sync_gpu(fifo, true);
 
-  if (!fifo->system->IsDualCoreMode() || fifo->use_deterministic_gpu_thread)
+  if (!fifo->is_dual_core || fifo->use_deterministic_gpu_thread)
     fifo_run_gpu_on_cpu(fifo, GPU_TIME_SLOT_SIZE);
   else if (fifo->config_sync_gpu)
     fifo_wait_for_gpu_thread(fifo, GPU_TIME_SLOT_SIZE);
@@ -766,6 +774,6 @@ void fifo_sync_gpu_for_register_access(fifo_manager_t* fifo)
 void fifo_prepare(fifo_manager_t* fifo)
 {
   fifo->event_sync_gpu =
-      ct_register_event(&fifo->system->GetCoreTiming(), "SyncGPUCallback", fifo_sync_gpu_callback);
+      ct_register_event(fifo->timing, "SyncGPUCallback", fifo_sync_gpu_callback);
   fifo->syncing_suspended = true;
 }

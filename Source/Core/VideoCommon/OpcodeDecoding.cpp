@@ -22,8 +22,10 @@
 #include "VideoCommon/CPMemory.h"
 #include "VideoCommon/CommandProcessor.h"
 #include "VideoCommon/Fifo.h"
+#include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/VertexLoaderBase.h"
 #include "VideoCommon/VertexLoaderManager.h"
+#include "VideoCommon/VertexManagerBase.h"
 #include "VideoCommon/XFMemory.h"
 #include "VideoCommon/XFStateManager.h"
 
@@ -257,4 +259,16 @@ u8* opcode_decoder_preprocess_fifo(u8* src, u8* end)
   run.in_display_list = false;
   size = opcode_run_preprocess(src, (u32)(end - src), &run);
   return src + size;
+}
+
+void opcode_decoder_start_preprocessing(void)
+{
+  CopyPreprocessCPStateFromMain();
+  VertexLoaderManager::MarkAllDirty();
+}
+
+void video_fifo_ran_dry(void)
+{
+  g_vertex_manager->Flush();
+  g_framebuffer_manager->RefreshPeekCache();
 }

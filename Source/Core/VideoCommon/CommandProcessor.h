@@ -33,12 +33,25 @@ static INLINE void cp_store_reg(retro_atomic_int_t* reg, u32 value)
   retro_atomic_store_relaxed_int(reg, (int)value);
 }
 
+/* Of what tells the GPU's thread that there is more for it: whatever was written before is there
+ * for a thread that loads this. RAM the distance covers, and the registers behind the switch
+ * that turns reads on. */
+static INLINE u32 cp_load_reg_acquire(const retro_atomic_int_t* reg)
+{
+  return (u32)retro_atomic_load_acquire_int(reg);
+}
+
+static INLINE void cp_store_reg_release(retro_atomic_int_t* reg, u32 value)
+{
+  retro_atomic_store_release_int(reg, (int)value);
+}
+
 typedef struct cp_fifo
 {
   retro_atomic_int_t CPBase;
   retro_atomic_int_t CPEnd;
-  u32 CPHiWatermark;
-  u32 CPLoWatermark;
+  retro_atomic_int_t CPHiWatermark;
+  retro_atomic_int_t CPLoWatermark;
   retro_atomic_int_t CPReadWriteDistance;
   retro_atomic_int_t CPWritePointer;
   retro_atomic_int_t CPReadPointer;
@@ -153,12 +166,22 @@ static INLINE u32 cp_physical_address_mask(bool is_wii)
   return is_wii ? 0x1fffffff : 0x03ffffff;
 }
 
+struct core_timing;
+struct fifo_manager;
+struct processor_interface;
+
 typedef struct command_processor
 {
   core_system_t* system;
+  struct fifo_manager* gpu;
+  struct processor_interface* pi;
+  struct core_timing* timing;
 
   /* shared by the GPU side and the CPU thread: only the FIFO and the CP use it */
   cp_fifo_t fifo;
+  /* cp_ctrl_reg.GPReadEnable for the GPU's side, which cannot look at the register: off before
+   * bFF_GPReadEnable, which the GPU still catches up under */
+  retro_atomic_int_t is_reading_asked;
 
   struct ct_event_type* event_type_update_interrupts;
 
@@ -175,8 +198,9 @@ typedef struct command_processor
   bool is_fifo_error_seen;
 } command_processor_t;
 
-/* Made with the system, before Init */
-void cp_construct(command_processor_t* cp, core_system_t* system);
+/* Made with the system, and what it goes through, before Init */
+void cp_construct(command_processor_t* cp, core_system_t* system, struct fifo_manager* gpu,
+                  struct processor_interface* pi, struct core_timing* timing);
 
 void cp_init(command_processor_t* cp);
 void cp_do_state(command_processor_t* cp, struct pointer_wrap* p);
@@ -186,7 +210,7 @@ void cp_register_mmio(command_processor_t* cp, struct mmio_mapping* mmio, u32 ba
 void cp_set_status_from_gpu(command_processor_t* cp);
 void cp_set_status_from_cpu(command_processor_t* cp);
 void cp_gather_pipe_bursted(command_processor_t* cp);
-void cp_update_interrupts(command_processor_t* cp, u64 userdata);
+void cp_update_interrupts(command_processor_t* cp, bool set);
 
 static INLINE bool cp_is_interrupt_waiting(const command_processor_t* cp)
 {

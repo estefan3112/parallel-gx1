@@ -1,0 +1,29 @@
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+
+#ifndef VIDEOCOMMON_VIDEO_C_H
+#define VIDEOCOMMON_VIDEO_C_H
+
+/* The video code that is C++ still, for C */
+
+#include <retro_common_api.h>
+
+#include "Common/CommonTypes.h"
+
+RETRO_BEGIN_DECLS
+
+/* Runs the commands from @src up to @end, as far as whole ones go; @cycles, where given, the
+ * GPU's time they took. Returns where the first one not run starts. */
+u8 *opcode_decoder_run_fifo(u8 *src, u8 *end, u32 *cycles);
+/* The deterministic GPU thread's preprocessing pass over them */
+u8 *opcode_decoder_preprocess_fifo(u8 *src, u8 *end);
+/* The preprocessing pass starts from the state the GPU is in */
+void opcode_decoder_start_preprocessing(void);
+
+/* The FIFO is empty, and more is unlikely soon: what was gathered is drawn, and the EFB copies
+ * the CPU reads are renewed */
+void video_fifo_ran_dry(void);
+
+RETRO_END_DECLS
+
+#endif

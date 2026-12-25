@@ -29,6 +29,8 @@ struct command_processor;
 struct cp_fifo;
 
 struct ct_event_type;
+struct core_timing;
+struct memory_manager;
 
 #define FIFO_VIDEO_BUFFER_SIZE (2 * 1024 * 1024)
 /* The CPU thread signals the GPU loop once this much of the FIFO waits for it, not for each
@@ -52,9 +54,12 @@ enum
 
 typedef struct fifo_manager
 {
-  core_system_t* system;
-  /* the system's, the GPU's side of which this is */
+  /* the system's: what this is the GPU's side of, the time, and the RAM the FIFO is in */
   struct command_processor* cp;
+  struct core_timing* timing;
+  const struct memory_manager* memory;
+  /* the system's, taken where fifo_update_deterministic_gpu_thread is called */
+  bool is_dual_core;
 
   gpu_loop_t gpu_loop;
   /* the thread that runs the loop: what one turn has to tell fifo_run_gpu_loop */
@@ -110,8 +115,9 @@ typedef struct fifo_manager
   float config_sync_gpu_overclock;
 } fifo_manager_t;
 
-/* Made with the system and after its @cp, before Init; gone with it */
-void fifo_construct(fifo_manager_t* fifo, core_system_t* system, struct command_processor* cp);
+/* Made with the system, whose parts it uses, before Init; gone with it */
+void fifo_construct(fifo_manager_t* fifo, struct command_processor* cp, struct core_timing* timing,
+                    const struct memory_manager* memory);
 void fifo_destroy(fifo_manager_t* fifo);
 
 void fifo_init(fifo_manager_t* fifo);
@@ -120,7 +126,7 @@ void fifo_shutdown(fifo_manager_t* fifo);
 void fifo_prepare(fifo_manager_t* fifo);
 void fifo_do_state(fifo_manager_t* fifo, struct pointer_wrap* p);
 /* Sets up the deterministic GPU thread as the GPU determinism mode asks; called while paused */
-void fifo_update_deterministic_gpu_thread(fifo_manager_t* fifo);
+void fifo_update_deterministic_gpu_thread(fifo_manager_t* fifo, bool is_dual_core);
 
 static INLINE bool fifo_use_deterministic_gpu_thread(const fifo_manager_t* fifo)
 {

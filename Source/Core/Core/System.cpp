@@ -47,9 +47,9 @@ namespace Core
 struct System::Impl
 {
   explicit Impl(System& system)
-      : m_audio_interface(system), m_core_timing(system), m_command_processor{system},
+      : m_audio_interface(system), m_core_timing(system), m_command_processor(system, this),
         m_cpu(system), m_dsp(system), m_dvd_interface(system), m_dvd_thread(system),
-        m_expansion_interface(system), m_fifo(system, &m_command_processor.cp), m_gp_fifo(this),
+        m_expansion_interface(system), m_fifo(this), m_gp_fifo(this),
         m_wii_ipc(system), m_memory(system), m_pixel_engine{system}, m_power_pc(system),
         m_mmu(system, &m_memory.mem, &m_power_pc.ppc),
         m_processor_interface(system, &m_power_pc.ppc.ppc_state.Exceptions),
@@ -61,7 +61,8 @@ struct System::Impl
         m_jit_interface(system), m_fifo_player(system)
   {
     /* the timing counts the slice down in the PPC's downcount */
-    ct_attach(&m_core_timing.ct, &m_power_pc.ppc.ppc_state.downcount);
+    ct_attach(&m_core_timing.ct, &m_power_pc.ppc, &m_power_pc.ppc.ppc_state.downcount,
+              &m_fifo.fifo);
   }
 
   // Built first since other constructors may register hooks right away.
@@ -109,7 +110,11 @@ struct System::Impl
   struct OwnedCommandProcessor
   {
     command_processor_t cp;
-    explicit OwnedCommandProcessor(System& system) { cp_construct(&cp, &system); }
+    OwnedCommandProcessor(System& system, Impl* impl)
+    {
+      cp_construct(&cp, &system, &impl->m_fifo.fifo, &impl->m_processor_interface.pi,
+                   &impl->m_core_timing.ct);
+    }
   } m_command_processor;
   struct OwnedCPU
   {
@@ -155,7 +160,11 @@ struct System::Impl
   struct OwnedFifo
   {
     fifo_manager_t fifo;
-    OwnedFifo(System& system, command_processor_t* cp) { fifo_construct(&fifo, &system, cp); }
+    explicit OwnedFifo(Impl* impl)
+    {
+      fifo_construct(&fifo, &impl->m_command_processor.cp, &impl->m_core_timing.ct,
+                     &impl->m_memory.mem);
+    }
     ~OwnedFifo() { fifo_destroy(&fifo); }
     OwnedFifo(const OwnedFifo&) = delete;
     OwnedFifo& operator=(const OwnedFifo&) = delete;
@@ -559,7 +568,7 @@ void core_system_initialize(void)
 {
   auto& system = Core::System::GetInstance();
   system.Initialize();
-  fifo_update_deterministic_gpu_thread(&system.GetFifo());
+  fifo_update_deterministic_gpu_thread(&system.GetFifo(), system.IsDualCoreMode());
 }
 
 memory_manager_t* core_system_memory(core_system_t* system)

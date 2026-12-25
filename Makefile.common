@@ -428,6 +428,9 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoCommon/GfxBackend.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullGfx.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/GpuLoop.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/CommandProcessor.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/Fifo.c \
+	$(CORE_DIR)/Source/Core/Core/CoreTiming.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/IndexGenerator.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/ShaderArena.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/ShaderBuild.c \
@@ -669,11 +672,9 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPFunctions.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPMemory.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPStructs.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/CommandProcessor.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/CPMemory.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/CPUCull.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/EFBInterface.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/Fifo.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/FramebufferManager.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/FramebufferShaderGen.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GeometryShaderGen.cpp \
@@ -769,7 +770,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/Boot/Boot_BS2Emu.cpp \
 	$(CORE_DIR)/Source/Core/Core/Boot/Boot.cpp \
 	$(CORE_DIR)/Source/Core/Core/Core.cpp \
-	$(CORE_DIR)/Source/Core/Core/CoreTiming.cpp \
 	$(CORE_DIR)/Source/Core/Core/Debugger/Debugger_SymbolMap.cpp \
 	$(CORE_DIR)/Source/Core/Core/DSP/DSPCodeUtil.cpp \
 	$(CORE_DIR)/Source/Core/Core/DSP/DSPCore.cpp \

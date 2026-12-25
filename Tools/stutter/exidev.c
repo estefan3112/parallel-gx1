@@ -96,6 +96,7 @@ static const char *system_dir;
 static const char *save_dir;
 static int device_a, device_b, device_sp1;
 static const char *sp1_option;
+static const char *cpu_thread_option = "disabled";
 static int has_mic;
 static unsigned char *ram;
 static void (*run)(void);
@@ -304,7 +305,7 @@ static bool env_cb(unsigned cmd, void *data)
          if (!strcmp(v->key, "dolphin_renderer"))
             v->value = "Software";
          else if (!strcmp(v->key, "dolphin_main_cpu_thread"))
-            v->value = "disabled";
+            v->value = cpu_thread_option;
          else if (!strcmp(v->key, "dolphin_shared_memory_cards"))
             v->value = "enabled";
          else if (!strcmp(v->key, "dolphin_gc_sp1"))

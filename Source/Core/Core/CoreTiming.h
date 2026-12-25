@@ -7,7 +7,7 @@
 /* A system to schedule events into the emulated machine's future, in main CPU clock cycles.
  *
  * An event's type is registered first, with its callback; events are then scheduled by the type
- * it gave back. HW/SystemTimers.cpp has most of the core's use of it.
+ * it gave back. HW/SystemTimers.c has most of the core's use of it.
  *
  * A callback is told how many cycles late it ran, so a regular event schedules itself again,
  * inside its callback, (period - cycles_late) on.
@@ -86,6 +86,8 @@ typedef struct core_timing
   ct_globals_t globals;
 
   core_system_t* system;
+  struct power_pc* ppc;
+  struct fifo_manager* fifo;
   /* the PPC's, which the slice's time counts down in */
   int* downcount;
 
@@ -124,9 +126,10 @@ typedef struct core_timing
   bool config_sync_on_skip_idle;
 } core_timing_t;
 
-/* Made with the system; the PPC's downcount given once the system is whole; gone with it */
+/* Made with the system; the PPC, its downcount and the FIFO given once the system is whole; gone
+ * with it */
 void ct_construct(core_timing_t* ct, core_system_t* system);
-void ct_attach(core_timing_t* ct, int* downcount);
+void ct_attach(core_timing_t* ct, struct power_pc* ppc, int* downcount, struct fifo_manager* fifo);
 void ct_destroy(core_timing_t* ct);
 
 /* Timing begins at the boundary of slice -1: a first ct_advance ends it and starts slice 0

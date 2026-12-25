@@ -1,17 +1,19 @@
 #!/bin/sh
-# The processor and audio interfaces, the gather pipe, the IPC with IOS and
-# the decrementer: hwregs.c writes a GameCube and a Wii program that use
-# them and runs them on the core.
+# The processor and audio interfaces, the gather pipe, the GPU's FIFO, the IPC
+# with IOS and the decrementer: hwregs.c writes a GameCube and a Wii program
+# that use them and runs them on the core.
 #
 #    Tools/stutter/hwregs.sh <core> [reference core] [seeds]
 #
 # With a reference, random accesses have to read the same on both, and leave
 # the same FIFO and states. Without one, or besides, they do not stop the
-# core, and the decrementer counts down as long as it is to.
+# core, the GPU takes all of its FIFO, on its own thread too, states save and
+# load, and the decrementer counts down as long as it is to. A core built with -fsanitize=thread shows
+# races between the CPU's and the GPU's threads in fifo-dual.
 #
 # Exits 0 and prints PASS when every check holds, 1 and a FAIL line for
-# each that does not. By hand, for any change to those or to the system
-# timers.
+# each that does not. By hand, for any change to those, to the command
+# processor and the FIFO, or to the timing.
 
 set -e
 
@@ -50,14 +52,15 @@ cp -r "$ROOT/Data/Sys" "$DIR/system/parallel-gx1/Sys"
 status=0
 
 # play <name> <core> <dol> <mode> [seed]: from a new save directory, what it
-# prints in $DIR/<name>.txt
+# prints in $DIR/<name>.txt. A reference is there to compare with: its own
+# faults are not counted.
 play() {
    rm -rf "$DIR/save"
    mkdir -p "$DIR/save/User/Config"
    printf '[Core]\nEnableCustomRTC = True\nCustomRTCValue = 1000000000\n' \
       > "$DIR/save/User/Config/Dolphin.ini"
    if ! (cd "$DIR" && "$OUT/hwregs$EXE" "$2" "$3" "$DIR/system" "$DIR/save" "$4" "${5:-1}" \
-         "$ROUNDS") > "$DIR/$1.txt" 2> "$DIR/$1.log"; then
+         "$ROUNDS") > "$DIR/$1.txt" 2> "$DIR/$1.log" && [ "$2" != "$REFERENCE" ]; then
       echo "hwregs: FAIL ($1; see $DIR/$1.txt and .log)"
       status=1
    fi
@@ -66,13 +69,14 @@ play() {
 play decrementer "$CORE" gc.dol decrementer
 seed=1
 while [ "$seed" -le "$SEEDS" ]; do
-   for set in "gc fuzz" "wii fuzz-wii"; do
+   for set in "gc fuzz" "wii fuzz-wii" "gc fifo" "wii fifo-wii" "gc fifo-dual"; do
       console=${set% *}
-      play "$console-$seed" "$CORE" "$console.dol" "${set#* }" "$seed"
+      mode=${set#* }
+      play "$mode-$seed" "$CORE" "$console.dol" "$mode" "$seed"
       [ -n "$REFERENCE" ] || continue
-      play "$console-$seed-reference" "$REFERENCE" "$console.dol" "${set#* }" "$seed"
-      if ! cmp -s "$DIR/$console-$seed.txt" "$DIR/$console-$seed-reference.txt"; then
-         echo "hwregs: FAIL ($console, seed $seed): not as the reference"
+      play "$mode-$seed-reference" "$REFERENCE" "$console.dol" "$mode" "$seed"
+      if ! cmp -s "$DIR/$mode-$seed.txt" "$DIR/$mode-$seed-reference.txt"; then
+         echo "hwregs: FAIL ($mode, seed $seed): not as the reference"
          status=1
       fi
    done

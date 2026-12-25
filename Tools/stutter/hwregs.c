@@ -1,20 +1,28 @@
 /* hwregs: a GameCube or Wii program that does what it is given in RAM with
- * the hardware's registers, its decrementer and its gather pipe, and the
- * frontend that gives it.
+ * the hardware's registers, its decrementer, its gather pipe and the GPU's
+ * FIFO, and the frontend that gives it.
  *
  *    hwregs <out.dol> gc|wii
- *    hwregs <core> <dol> <system dir> <save dir> fuzz|fuzz-wii|decrementer [seed] [rounds]
+ *    hwregs <core> <dol> <system dir> <save dir> <mode> [seed] [rounds]
  *
+ *    The modes:
  *    fuzz         random accesses of the processor interface, the audio
  *                 interface and the gather pipe, with states saved and
  *                 loaded in between; fuzz-wii has the IPC with IOS as well.
  *                 A line for each round has a hash of all that was read, of
  *                 the FIFO and of the state: the same for two cores.
+ *    fifo         a FIFO linked to the command processor, with commands put
+ *                 into it, breakpoints, watermarks, resets and states, the
+ *                 same way. The GPU has to have taken all of it at the end
+ *                 of each round. fifo-wii is for a Wii.
+ *    fifo-dual    that with the GPU on its own thread: only the end of each
+ *                 round is checked, as the rest is a matter of time.
  *    decrementer  is given values, and has to count each down to 0 in the
  *                 time that takes, however large it is.
  *
  * hwregs.sh runs it. Most of the frontend is exidev.c's, and so is the
- * program but for two addresses in the list: a value for DEC_SET goes to the
+ * program but for the addresses of the command processor in the list, which
+ * are 16 bits wide, and two more: a value for DEC_SET goes to the
  * decrementer, and one for DEC_GET comes from there.
  *
  * C89, no dependencies but libretro.h: builds on Linux (with -ldl) and on
@@ -25,6 +33,23 @@
 
 #define DEC_SET 0x4u
 #define DEC_GET 0x8u
+
+#define CP_BASE 0xcc000000u
+#define CP_STATUS 0x00u
+#define CP_CONTROL 0x02u
+#define CP_FIFO_START 0x20u
+#define CP_FIFO_END 0x24u
+#define CP_HIGH_WATERMARK 0x28u
+#define CP_LOW_WATERMARK 0x2cu
+#define CP_DISTANCE 0x30u
+#define CP_WRITE_POINTER 0x34u
+#define CP_READ_POINTER 0x38u
+#define CP_BREAKPOINT 0x3cu
+/* the control register's bits, and the status register's */
+#define CP_READS 0x01u
+#define CP_BREAKS 0x02u
+#define CP_LINKED 0x10u
+#define CP_IS_IDLE 0x0cu
 
 #define PI_BASE 0xcc003000u
 #define PI_FIFO_START 0x0cu
@@ -37,6 +62,8 @@
 #define REQUEST BUFFER /* to IOS, and its path after that */
 #define FIFO (BUFFER + 0x1000u)
 #define FIFO_SIZE 0x400u
+#define GPU_FIFO (BUFFER + 0x4000u)
+#define GPU_FIFO_BLOCKS 128u
 
 /* As the time base, a quarter of the bus clock */
 #define DEC_FREQUENCY 40500000u
@@ -44,11 +71,13 @@
 /* D-form ones and mtspr 0x7c0003a6 or mfspr 0x7c0002a6, with DEC, 22 */
 #define SPR_DEC (22u << 16)
 
+#define BGE 0x40800000u
+
 static int write_hw_program(const char *path, int is_wii)
 {
    u32 header[64];
    u32 idle, next, advance, i, text_size;
-   u32 to_done, to_load, to_set, to_get;
+   u32 to_done, to_load, to_set, to_get, to_wide, to_load_half;
    FILE *f;
 
    d_form(15, 3, 0, 0xc000u | (MAILBOX >> 16));   /* lis r3, uncached */
@@ -68,6 +97,22 @@ static int write_hw_program(const char *path, int is_wii)
    to_set = branch_if(BEQ, 0);
    cmpwi(7, DEC_GET);
    to_get = branch_if(BEQ, 0);
+   d_form(15, 9, 7, 0x3400u);                     /* r9 = r7 - CP_BASE */
+   d_form(10, 0, 9, 0x1000u);                     /* cmplwi */
+   to_wide = branch_if(BGE, 0);
+   d_form(28, 7, 9, 1);
+   to_load_half = branch_if(BNE, 0);
+   d_form(44, 8, 7, 0);                           /* sth */
+   d_form(14, 6, 6, 8);
+   branch(next);
+
+   aim(to_load_half);
+   d_form(40, 8, 7, 0xffffu);                     /* lhz r8, -1(r7) */
+   d_form(36, 8, 6, 4);
+   d_form(14, 6, 6, 8);
+   branch(next);
+
+   aim(to_wide);
    d_form(28, 7, 9, 1);
    to_load = branch_if(BNE, 0);
    d_form(36, 8, 7, 0);
@@ -217,14 +262,47 @@ static void random_ipc(void)
    list_add(PI_BASE + 1u, 0);
 }
 
+/* A state, of the size it has then: requests to IOS that wait add to it. What a Wii's says of
+ * the host's clock, and the serial number made from it, vary from run to run, so only a
+ * GameCube's hash is printed. */
+typedef struct saved_state
+{
+   unsigned char *data;
+   size_t size;
+   int is_saved;
+} saved_state_t;
+
+static int state_save(saved_state_t *state, int has_hash)
+{
+   const size_t size = p_serialize_size();
+   if (size > state->size)
+   {
+      free(state->data);
+      state->data = (unsigned char *)calloc(1, size);
+   }
+   state->size     = size;
+   state->is_saved = state->data && p_serialize(state->data, size);
+   printf(" state");
+   if (has_hash && state->is_saved)
+      printf(" %08x", hash(0x811c9dc5u, state->data, size));
+   if (!state->is_saved)
+      printf(" not saved");
+   return state->is_saved;
+}
+
+static int state_load(const saved_state_t *state)
+{
+   const int is_loaded = p_unserialize(state->data, state->size);
+   printf(is_loaded ? " load" : " not loaded");
+   return is_loaded;
+}
+
 static int fuzz_registers(u32 rounds, int is_wii)
 {
-   const size_t size    = p_serialize_size();
-   unsigned char *state = (unsigned char *)calloc(1, size);
-   int has_state        = 0;
+   saved_state_t state;
+   int failed = 0;
    u32 round, i;
-   if (!state)
-      return 1;
+   memset(&state, 0, sizeof(state));
    list_length = 0;
    list_add(PI_BASE + PI_FIFO_START, FIFO);
    list_add(PI_BASE + PI_FIFO_END, FIFO + FIFO_SIZE - 32u);
@@ -259,16 +337,220 @@ static int fuzz_registers(u32 rounds, int is_wii)
       h = hash(h, ram + MAILBOX + LIST, list_length * 8u);
       printf("%u %08x fifo %08x", round, h, hash(0x811c9dc5u, ram + BUFFER, 0x2000));
       if (rnd(8) == 0)
-      {
-         has_state = p_serialize(state, size);
-         printf(" state %08x", has_state ? hash(0x811c9dc5u, state, size) : 0u);
-      }
-      else if (has_state && rnd(12) == 0)
-         printf(" load %d", (int)p_unserialize(state, size));
+         failed |= !state_save(&state, !is_wii);
+      else if (state.is_saved && rnd(12) == 0)
+         failed |= !state_load(&state);
       printf("\n");
    }
-   free(state);
-   return round != rounds;
+   free(state.data);
+   return failed || round != rounds;
+}
+
+/* The GPU's FIFO */
+
+/* What the program was made to do last: whether the CPU's FIFO is the GPU's, and how many blocks
+ * still fit whatever the GPU does */
+typedef struct gpu_fifo
+{
+   int is_linked;
+   u32 room;
+} gpu_fifo_t;
+
+static void cp_write(u32 reg, u32 value)
+{
+   list_add(CP_BASE + reg, value & 0xffffu);
+}
+
+static void cp_write_both(u32 reg, u32 value)
+{
+   cp_write(reg, value);
+   cp_write(reg + 2u, value >> 16);
+}
+
+static u32 cp_read(u32 reg)
+{
+   return list_add(CP_BASE + reg + 1u, 0);
+}
+
+/* A FIFO of NOPs, the GPU anywhere in it with some of them to go: only where a list starts */
+static void gpu_fifo_set_up(gpu_fifo_t *fifo)
+{
+   const u32 blocks = GPU_FIFO_BLOCKS / 4u + rnd(GPU_FIFO_BLOCKS * 3u / 4u);
+   const u32 base   = GPU_FIFO + rnd(GPU_FIFO_BLOCKS - blocks + 1u) * 32u;
+   const u32 end    = base + (blocks - 1u) * 32u;
+   const u32 first  = rnd(blocks);
+   const u32 taken  = rnd(3) ? 0 : rnd(blocks / 2u);
+   const u32 write  = base + (first + taken) % blocks * 32u;
+   memset(ram + GPU_FIFO, 0, GPU_FIFO_BLOCKS * 32u);
+   cp_write(CP_CONTROL, 0);
+   cp_write_both(CP_FIFO_START, base);
+   cp_write_both(CP_FIFO_END, end);
+   cp_write_both(CP_WRITE_POINTER, write);
+   cp_write_both(CP_READ_POINTER, base + first * 32u);
+   cp_write_both(CP_DISTANCE, taken * 32u);
+   cp_write_both(CP_HIGH_WATERMARK, rnd(blocks) * 32u);
+   cp_write_both(CP_LOW_WATERMARK, rnd(blocks) * 32u);
+   cp_write_both(CP_BREAKPOINT, base + rnd(blocks) * 32u);
+   list_add(PI_BASE + PI_FIFO_START, base);
+   list_add(PI_BASE + PI_FIFO_END, end);
+   list_add(PI_BASE + PI_FIFO_WRITE_POINTER, write);
+   cp_write(CP_CONTROL, CP_LINKED | rnd(0x10));
+   fifo->is_linked = 1;
+   fifo->room      = blocks - 1u - taken;
+}
+
+/* Whole blocks of NOPs and BP registers, whose commands may go on in the next */
+static void random_commands(gpu_fifo_t *fifo)
+{
+   static const unsigned char registers[] = { 0x00, 0x40, 0x41, 0x47, 0x48 };
+   unsigned char data[12 * 32];
+   u32 blocks = rnd(12) + 1u;
+   u32 i;
+   if (blocks > fifo->room)
+      blocks = fifo->room;
+   memset(data, 0, sizeof(data));
+   for (i = rnd(40); i + 5u <= blocks * 32u; i += 5u + (rnd(4) ? 0 : rnd(40)))
+   {
+      data[i]      = 0x61;
+      data[i + 1u] = registers[rnd(5)];
+      data[i + 4u] = (unsigned char)(data[i + 1u] ? rnd(0) : 0);
+   }
+   for (i = 0; i < blocks * 32u; i += 4u)
+      list_add(GATHER_PIPE, (u32)data[i] << 24 | (u32)data[i + 1u] << 16
+            | (u32)data[i + 2u] << 8 | data[i + 3u]);
+   fifo->room -= blocks;
+}
+
+static void random_fifo(gpu_fifo_t *fifo)
+{
+   u32 i;
+   switch (rnd(12))
+   {
+      case 0:
+         for (i = 0; i < 0x40u; i += 2u)
+            if (i < 0x08u || i == 0x0au || i >= CP_FIFO_START)
+               cp_read(i);
+         break;
+      case 1:
+         cp_read(0x40u + rnd(14) * 2u);
+         cp_read(0x64u);
+         break;
+      case 2:
+         cp_write_both(rnd(2) ? CP_HIGH_WATERMARK : CP_LOW_WATERMARK,
+               rnd(4) ? rnd(GPU_FIFO_BLOCKS * 32u) : rnd(0));
+         break;
+      case 3:
+         cp_write_both(CP_BREAKPOINT, GPU_FIFO + rnd(GPU_FIFO_BLOCKS) * 32u);
+         break;
+      case 4:
+         /* the gather pipe is empty then; the FIFO linked, with nothing on */
+         if (fifo->is_linked)
+            list_add(PI_BASE + 0x18u, 1);
+         break;
+      case 5:
+         if (rnd(4) == 0) /* and until it is set up again */
+         {
+            cp_write(CP_CONTROL, rnd(0x10));
+            fifo->is_linked = 0;
+         }
+         break;
+      case 6:
+         cp_write(rnd(3) * 2u + 4u, rnd(0));
+         cp_write(0x0au, rnd(0));
+         break;
+      case 7:
+      case 8:
+         if (fifo->is_linked)
+            cp_write(CP_CONTROL, (rnd(0) & 0xffcfu) | CP_LINKED | (rnd(3) ? CP_READS : 0));
+         break;
+      default:
+         random_commands(fifo);
+         break;
+   }
+   cp_read(CP_STATUS);
+   cp_read(CP_CONTROL);
+   cp_read(CP_DISTANCE + rnd(6) * 2u);
+   list_add(PI_BASE + 1u, 0);
+}
+
+/* The GPU takes what is left: whether it does */
+static int gpu_fifo_empties(void)
+{
+   u32 low, high, status, read_low, read_high, write_low, write_high, k;
+   list_length = 0;
+   cp_write(CP_CONTROL, CP_LINKED | CP_READS);
+   if (!list_run())
+      return 0;
+   for (k = 0; k < 3; k++)
+      run();
+   list_length = 0;
+   low         = cp_read(CP_DISTANCE);
+   high        = cp_read(CP_DISTANCE + 2u);
+   read_low    = cp_read(CP_READ_POINTER);
+   read_high   = cp_read(CP_READ_POINTER + 2u);
+   write_low   = cp_read(CP_WRITE_POINTER);
+   write_high  = cp_read(CP_WRITE_POINTER + 2u);
+   status      = cp_read(CP_STATUS);
+   if (!list_run())
+      return 0;
+   if (!mail_get(low) && !mail_get(high) && mail_get(read_low) == mail_get(write_low)
+         && mail_get(read_high) == mail_get(write_high)
+         && (mail_get(status) & CP_IS_IDLE) == CP_IS_IDLE)
+      return 1;
+   printf("%04x%04x bytes left, read at %04x%04x, written at %04x%04x, status %04x\n",
+         mail_get(high), mail_get(low), mail_get(read_high), mail_get(read_low),
+         mail_get(write_high), mail_get(write_low), mail_get(status));
+   return 0;
+}
+
+static int fuzz_fifo(u32 rounds, int is_wii, int is_dual)
+{
+   saved_state_t state;
+   gpu_fifo_t fifo, saved;
+   u32 round, i;
+   int failed = 0;
+   memset(&state, 0, sizeof(state));
+   fifo.is_linked = 0;
+   fifo.room      = 0;
+   saved          = fifo;
+   for (round = 0; round < rounds; round++)
+   {
+      u32 h       = 0x811c9dc5u;
+      list_length = 0;
+      if (!fifo.is_linked || !fifo.room || rnd(3) == 0)
+         gpu_fifo_set_up(&fifo);
+      for (i = rnd(20) + 1u; i; i--)
+         random_fifo(&fifo);
+      if (!list_run())
+         break;
+      h = hash(h, ram + MAILBOX + LIST, list_length * 8u);
+      h = hash(h, ram + GPU_FIFO, GPU_FIFO_BLOCKS * 32u);
+      printf("%u", round);
+      if (!is_dual)
+         printf(" %08x", h);
+      if (rnd(6) == 0)
+      {
+         failed |= !state_save(&state, !is_wii && !is_dual);
+         saved   = fifo;
+      }
+      else if (state.is_saved && rnd(8) == 0)
+      {
+         failed |= !state_load(&state);
+         fifo    = saved;
+      }
+      printf("\n");
+      if (fifo.is_linked && rnd(2))
+      {
+         if (!gpu_fifo_empties())
+         {
+            failed = 1;
+            break;
+         }
+         fifo.room = 0;
+      }
+   }
+   free(state.data);
+   return failed || round != rounds;
 }
 
 static int decrementer(void)
@@ -328,14 +610,16 @@ int main(int argc, char **argv)
    if (argc < 6)
    {
       fprintf(stderr, "usage: hwregs <out.dol> gc|wii\n"
-            "       hwregs <core> <dol> <system dir> <save dir> fuzz|fuzz-wii|decrementer"
-            " [seed] [rounds]\n");
+            "       hwregs <core> <dol> <system dir> <save dir> <mode> [seed] [rounds]\n"
+            "modes: fuzz, fuzz-wii, fifo, fifo-wii, fifo-dual, decrementer\n");
       return 2;
    }
    system_dir   = argv[3];
    save_dir     = argv[4];
    sp1_option   = "255";
    mode         = argv[5];
+   if (!strcmp(mode, "fifo-dual"))
+      cpu_thread_option = "enabled";
    random_state = (argc > 6 ? (u32)atoi(argv[6]) : 1u) * 2654435761u | 1u;
    rounds       = argc > 7 ? (u32)atoi(argv[7]) : 300u;
 
@@ -387,6 +671,8 @@ int main(int argc, char **argv)
 
    if (!strcmp(mode, "decrementer"))
       failed = decrementer();
+   else if (!strncmp(mode, "fifo", 4))
+      failed = fuzz_fifo(rounds, !strcmp(mode, "fifo-wii"), !strcmp(mode, "fifo-dual"));
    else
       failed = fuzz_registers(rounds, !strcmp(mode, "fuzz-wii"));
 

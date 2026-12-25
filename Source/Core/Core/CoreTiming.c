@@ -1,41 +1,48 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
 #include "Core/CoreTiming.h"
 
 #include <stdlib.h>
 #include <string.h>
 
-#include "Common/Assert.h"
-#include "Common/Logging/Log.h"
+#include "Common/CommonFuncs.h"
+#include "Common/Logging/LogC.h"
+#include "Common/MsgHandler.h"
 #include "Common/PointerWrap.h"
-
 #include "Core/CPUThreadConfigCallback.h"
 #include "Core/Config/MainSettings.h"
-#include "Core/Core.h"
-#include "Core/HW/SystemTimers.h"
-#include "Core/PowerPC/PowerPC.h"
-#include "Core/System.h"
-#include "Core/SystemC.h"
-
+#include "Core/PowerPC/PowerPCC.h"
 #include "VideoCommon/Fifo.h"
-#include "VideoCommon/VideoBackendBase.h"
-#include "VideoCommon/VideoConfig.h"
-#include "VideoCommon/VideoEvents.h"
+
+#define CT_LOG(level) level, COMMON_LOG_POWERPC, __FILE__, __LINE__
 
 #define MAX_SLICE_LENGTH 20000
 
-static void ct_empty_callback(Core::System& system, u64 userdata, s64 cycles_late)
+static void ct_empty_callback(core_system_t* system, u64 userdata, s64 cycles_late)
 {
+  (void)system;
+  (void)userdata;
+  (void)cycles_late;
+}
+
+/* Something the core itself got wrong with @name's event: the user is asked whether to go on */
+static void ct_check_failed(const char* problem, const char* name)
+{
+  if (!common_msg_alert(true, COMMON_MSG_WARNING, COMMON_LOG_POWERPC, __FILE__, __LINE__,
+                        "CoreTiming event \"%s\": %s\n\nIgnore and continue?", name, problem))
+    Crash();
 }
 
 /* the queued events the timing starts with room for: the hardware's, a few each */
 #define CORE_TIMING_FIRST_EVENTS 64
 
-void ct_construct(core_timing_t* ct, Core::System* system)
+void ct_construct(core_timing_t* ct, core_system_t* system)
 {
   memset(&ct->globals, 0, sizeof(ct->globals));
   ct->system = system;
+  ct->ppc = NULL;
+  ct->fifo = NULL;
   ct->downcount = NULL;
   ct->num_event_types = 0;
   ct->event_queue = NULL;
@@ -57,8 +64,10 @@ void ct_construct(core_timing_t* ct, Core::System* system)
   ct->config_sync_on_skip_idle = false;
 }
 
-void ct_attach(core_timing_t* ct, int* downcount)
+void ct_attach(core_timing_t* ct, struct power_pc* ppc, int* downcount, struct fifo_manager* fifo)
 {
+  ct->ppc = ppc;
+  ct->fifo = fifo;
   ct->downcount = downcount;
 }
 
@@ -105,7 +114,8 @@ static void ct_push_event(core_timing_t* ct, const ct_event_t* ev)
   u32 i;
   if (!ct_reserve_events(ct, ct->num_events + 1))
   {
-    ERROR_LOG(POWERPC, "Lost a \"%s\" event: out of memory", ev->type->name);
+    common_log(CT_LOG(COMMON_LOG_LERROR), "Lost a \"%s\" event: out of memory",
+               ev->type->name);
     return;
   }
   queue = ct->event_queue;
@@ -184,16 +194,16 @@ static int ct_cycles_to_downcount(const core_timing_t* ct, int cycles)
 ct_event_type_t* ct_register_event(core_timing_t* ct, const char* name, ct_callback_t callback)
 {
   ct_event_type_t* event_type;
-  ASSERT_MSG(POWERPC, !ct_find_event_type(ct, name),
-             "CoreTiming Event \"%s\" is already registered. Events should only be registered "
-             "during Init to avoid breaking save states.",
-             name);
-  ASSERT_MSG(POWERPC, strlen(name) < CORE_TIMING_NAME_SIZE,
-             "CoreTiming Event \"%s\": name too long", name);
-  ASSERT_MSG(POWERPC, ct->num_event_types < CORE_TIMING_MAX_EVENT_TYPES,
-             "Too many CoreTiming Events");
+  /* only during init, so that states keep working */
+  if (ct_find_event_type(ct, name))
+    ct_check_failed("already registered", name);
+  if (strlen(name) >= CORE_TIMING_NAME_SIZE)
+    ct_check_failed("its name is too long", name);
   if (ct->num_event_types == CORE_TIMING_MAX_EVENT_TYPES)
+  {
+    ct_check_failed("too many types", name);
     return ct->ev_lost;
+  }
   event_type = &ct->event_types[ct->num_event_types++];
   event_type->callback = callback;
   strncpy(event_type->name, name, CORE_TIMING_NAME_SIZE - 1);
@@ -292,7 +302,8 @@ void ct_do_state(core_timing_t* ct, pointer_wrap_t* p)
     {
       (void)pointer_wrap_do_external(p, &name_len);
       ev->type = ct->ev_lost;
-      WARN_LOG(POWERPC, "Lost event from savestate: its type's name is too long");
+      common_log(CT_LOG(COMMON_LOG_LWARNING),
+                 "Lost event from savestate: its type's name is too long");
       continue;
     }
     pointer_wrap_do(p, name, name_len);
@@ -300,9 +311,9 @@ void ct_do_state(core_timing_t* ct, pointer_wrap_t* p)
     ev->type = ct_find_event_type(ct, name);
     if (!ev->type)
     {
-      WARN_LOG(POWERPC,
-               "Lost event from savestate because its type, \"%s\", has not been registered.",
-               name);
+      common_log(CT_LOG(COMMON_LOG_LWARNING),
+                 "Lost event from savestate because its type, \"%s\", has not been registered.",
+                 name);
       ev->type = ct->ev_lost;
     }
   }
@@ -317,18 +328,13 @@ void ct_schedule_event(core_timing_t* ct, s64 cycles_into_future, ct_event_type_
 {
   bool from_cpu_thread;
 
-  ASSERT_MSG(POWERPC, event_type, "Event type is nullptr, will crash now.");
-
   if (from == CT_FROM_ANY)
-  {
     from_cpu_thread = core_is_cpu_thread();
-  }
   else
   {
     from_cpu_thread = from == CT_FROM_CPU;
-    ASSERT_MSG(POWERPC, from_cpu_thread == core_is_cpu_thread(),
-               "A \"%s\" event was scheduled from the wrong thread (%s)", event_type->name,
-               from_cpu_thread ? "CPU" : "non-CPU");
+    if (from_cpu_thread != core_is_cpu_thread())
+      ct_check_failed("scheduled from the wrong thread", event_type->name);
   }
 
   if (from_cpu_thread)
@@ -350,7 +356,8 @@ void ct_schedule_event(core_timing_t* ct, s64 cycles_into_future, ct_event_type_
         (ct_thread_safe_event_t*)object_pool_alloc(ct->ts_pool, sizeof(ct_thread_safe_event_t));
     if (!node)
     {
-      ERROR_LOG(POWERPC, "Lost a \"%s\" event: out of memory", event_type->name);
+      common_log(CT_LOG(COMMON_LOG_LERROR), "Lost a \"%s\" event: out of memory",
+               event_type->name);
       return;
     }
     node->link.next = NULL;
@@ -418,14 +425,12 @@ void ct_move_events(core_timing_t* ct)
 
 void ct_advance(core_timing_t* ct)
 {
-  Core::System& system = *ct->system;
-  power_pc_t* const power_pc = system.GetPowerPC();
   int cycles_executed;
 
   cpu_config_check_for_changes();
 
   /* what went into the FIFO a block at a time without the GPU being told */
-  fifo_signal_burst(&system.GetFifo());
+  fifo_signal_burst(ct->fifo);
 
   ct_move_events(ct);
 
@@ -442,7 +447,7 @@ void ct_advance(core_timing_t* ct)
     const ct_event_t evt = ct->event_queue[0];
     ct_pop_event(ct);
     ct->dispatch_time = (u64)evt.time;
-    evt.type->callback(system, evt.userdata, ct->globals.global_timer - evt.time);
+    evt.type->callback(ct->system, evt.userdata, ct->globals.global_timer - evt.time);
   }
 
   ct->is_global_timer_sane = false;
@@ -455,7 +460,7 @@ void ct_advance(core_timing_t* ct)
 
   *ct->downcount = ct_cycles_to_downcount(ct, ct->globals.slice_length);
 
-  ppc_check_external_exceptions(power_pc);
+  ppc_check_external_exceptions(ct->ppc);
 }
 
 void ct_adjust_event_queue_times(core_timing_t* ct, u32 new_ppc_clock, u32 old_ppc_clock)
@@ -472,23 +477,20 @@ void ct_adjust_event_queue_times(core_timing_t* ct, u32 new_ppc_clock, u32 old_p
 
 void ct_idle(core_timing_t* ct)
 {
-  Core::System& system = *ct->system;
-  PowerPC::PowerPCState& ppc_state = system.GetPPCState();
-
   if (ct->config_sync_on_skip_idle)
-    fifo_flush_gpu(&system.GetFifo());
+    fifo_flush_gpu(ct->fifo);
 
-  PowerPC::UpdatePerformanceMonitor(ppc_state.downcount, 0, 0, ppc_state);
-  ct->idled_cycles += ct_downcount_to_cycles(ct, ppc_state.downcount);
-  ppc_state.downcount = 0;
+  ppc_count_idle_cycles(ct->ppc, (u32)*ct->downcount);
+  ct->idled_cycles += ct_downcount_to_cycles(ct, *ct->downcount);
+  *ct->downcount = 0;
 }
 
 void ct_global_advance(void)
 {
-  ct_advance(&Core::System::GetInstance().GetCoreTiming());
+  ct_advance(core_system_timing(core_system_instance()));
 }
 
 void ct_global_idle(void)
 {
-  ct_idle(&Core::System::GetInstance().GetCoreTiming());
+  ct_idle(core_system_timing(core_system_instance()));
 }

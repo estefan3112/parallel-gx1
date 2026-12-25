@@ -398,6 +398,16 @@ uint32_t ppc_get_pc(const power_pc_t* ppc)
   return ppc->ppc_state.pc;
 }
 
+uint32_t ppc_get_lr(const power_pc_t* ppc)
+{
+  return LR(ppc->ppc_state);
+}
+
+void ppc_count_idle_cycles(power_pc_t* ppc, uint32_t cycles)
+{
+  PowerPC::UpdatePerformanceMonitor(cycles, 0, 0, ppc->ppc_state);
+}
+
 void ppc_reset(power_pc_t* ppc)
 {
   ppc->ppc_state.pagetable_base = 0;
