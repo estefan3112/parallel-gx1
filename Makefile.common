@@ -964,23 +964,23 @@ ifeq ($(ARCH_ARM64),1)
 	$(CORE_DIR)/Source/Core/Common/Arm64Emitter.c \
 	$(CORE_DIR)/Source/Core/Common/ArmCPUDetect.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64Cache.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/Jit.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitAsm.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_BackPatch.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_Branch.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_FloatingPoint.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_Integer.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_LoadStore.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_LoadStoreFloating.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_LoadStorePaired.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_Paired.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_RegCache.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_SystemRegisters.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/Jit_Util.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_Tables.c \
 	$(CORE_DIR)/Source/Core/Common/ArmFPURoundMode.c
    DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoaderARM64.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/Jit.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitAsm.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_BackPatch.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_Branch.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_FloatingPoint.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_Integer.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_LoadStore.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_LoadStoreFloating.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_LoadStorePaired.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_Paired.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_RegCache.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_SystemRegisters.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/Jit_Util.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_Tables.cpp
+	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoaderARM64.cpp
 endif
 ifeq ($(OS_SWITCH),1)
    DOLPHIN_SOURCES_C := $(filter-out %/Common/MemoryUtil.c,$(DOLPHIN_SOURCES_C)) \

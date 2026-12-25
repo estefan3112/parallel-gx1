@@ -1,410 +1,387 @@
-// Copyright 2014 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2014 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_POWERPC_JITARM64_JIT_H
+#define CORE_POWERPC_JITARM64_JIT_H
 
-#include <cstddef>
-#include <map>
+#include <stddef.h>
+
+#include <boolean.h>
+#include <compat/intrinsics.h>
+#include <retro_common_api.h>
 
 #include "Common/Arm64Emitter.h"
-#include "Common/Assert.h"
+#include "Common/BitUtils.h"
+#include "Common/CodePtrMap.h"
+#include "Common/CommonTypes.h"
 #include "Common/FreeRangeSet.h"
-#include "Common/Logging/Log.h"
-
+#include "Core/PowerPC/Gekko.h"
 #include "Core/PowerPC/JitArm64/JitArm64_RegCache.h"
 #include "Core/PowerPC/JitArmCommon/BackPatch.h"
 #include "Core/PowerPC/JitCommon/ConstantPropagation.h"
 #include "Core/PowerPC/JitCommon/JitAsmCommon.h"
-#include "Core/MachineContext.h"
 #include "Core/PowerPC/JitCommon/JitBase.h"
-#include "Core/PowerPC/PPCAnalyst.h"
+#include "Core/PowerPC/JitCommon/JitCache.h"
+#include "Core/SystemC.h"
 
-class JitArm64 final : public jit_base_t, public CommonAsmRoutinesBase
+RETRO_BEGIN_DECLS
+
+/* The slow path of a memory access that runs its fast one until that faults, by the address the
+ * fast one ends at */
+typedef struct arm64_fastmem_site
 {
-public:
-  // the code it generates, and where the next instruction goes
-  arm64_code_block_t m_code{};
+   const u8 *slow_access_code;
+   u32 length; /* the fast path's, in bytes */
+} arm64_fastmem_site_t;
+CODE_PTR_MAP_DEFINE(arm64_fastmem_sites, arm64_fastmem_site_t);
 
-  explicit JitArm64(Core::System& system);
-  JitArm64(const JitArm64&) = delete;
-  JitArm64(JitArm64&&) = delete;
-  JitArm64& operator=(const JitArm64&) = delete;
-  JitArm64& operator=(JitArm64&&) = delete;
-  ~JitArm64();
+/* Code memory, and what of it no block uses */
+typedef struct arm64_code_region
+{
+   arm64_code_block_t near_code;
+   arm64_code_block_t far_code;
+   free_range_set_t free_near;
+   free_range_set_t free_far;
+} arm64_code_region_t;
 
-  void Init();
-  void Shutdown();
+typedef struct jit_arm64
+{
+   jit_base_t base;
 
-  const_prop_t& GetConstantPropagation() { return m_constant_propagation; }
+   /* the code it generates, and where the next instruction goes */
+   arm64_code_block_t code;
+   arm64_code_block_t far_code;
+   bool in_far_code;
+   /* Backed up when we switch to far code. */
+   u8 *near_code;
+   u8 *near_code_end;
+   bool near_code_write_failed;
+   CommonAsmRoutinesBase routines;
 
-  bool IsInCodeSpace(const u8* ptr) const { return common_arm64_block_is_in_space(&m_code, ptr); }
-  bool HandleFault(uintptr_t access_address, SContext* ctx);
-  void DoBacktrace(uintptr_t access_address, SContext* ctx);
-  bool HandleFastmemFault(SContext* ctx);
+   arm64_reg_cache_t gpr;
+   arm64_reg_cache_t fpr;
+   /* the values of the GPRs that are known, gpr's immediates */
+   const_prop_t constants;
 
-  void ClearCache();
+   arm64_fastmem_sites_t fastmem_sites;
 
-  CommonAsmRoutinesBase* GetAsmRoutines() { return this; }
-  void Run();
-  void SingleStep();
+   /* Because B instructions can't jump farther than +/- 128 MiB, code memory is allocated like
+    * this:
+    *
+    * regions[0].far_code: x MiB of unused space, followed by 64 - x MiB of far code
+    * regions[0].near_code: 64 MiB of near code
+    * regions[1].near_code: x MiB of asm routines, followed by 64 - x MiB of near code
+    * regions[1].far_code: 64 MiB of far code
+    *
+    * This ensures that:
+    *
+    * * Any near code can reach any far code of the same region, and vice versa
+    * * Any near code can reach any near code
+    * * Any code can reach any asm routine
+    *
+    * The far code of one region can't reach that of the other, but that isn't needed, because all
+    * blocks have their entry points in near code. */
+   arm64_code_region_t regions[2];
+} jit_arm64_t;
 
-  void Jit(u32 em_address);
-  void Jit(u32 em_address, bool clear_cache_and_retry_on_failure);
+/* The recompiler reached what it should not: says so, once told to go on carries on */
+void jit_arm64_report(const char *what, u32 value, const char *file, int line);
+#define JIT_ARM64_REPORT(what, value) jit_arm64_report((what), (value), __FILE__, __LINE__)
+#define JIT_ARM64_ASSERT(condition) \
+   do \
+   { \
+      if (!(condition)) \
+         JIT_ARM64_REPORT(#condition, 0); \
+   } while (0)
+#ifdef _DEBUG
+#define JIT_ARM64_DEBUG_ASSERT(condition) JIT_ARM64_ASSERT(condition)
+#else
+#define JIT_ARM64_DEBUG_ASSERT(condition) ((void)0)
+#endif
 
+/* An instruction, or a form of one, that is left to the interpreter; for use where the function
+ * holds no registers */
+#define JIT_ARM64_FALLBACK_IF(condition) \
+   do \
+   { \
+      if (condition) \
+      { \
+         jit_arm64_fallback_to_interpreter(jit, inst); \
+         return; \
+      } \
+   } while (0)
+/* The same for a kind of them turned off for debugging: the name of one of jit_base_t's */
+#define JIT_ARM64_DISABLE(setting) JIT_ARM64_FALLBACK_IF(jit->base.bJITOff || jit->base.setting)
 
-  // OPCODES
-  using Instruction = void (JitArm64::*)(UGeckoInstruction);
-  void FallBackToInterpreter(UGeckoInstruction inst);
-  void DoNothing(UGeckoInstruction inst);
-  void HLEFunction(u32 hook_index);
+/* The register a value is accessed through as wide as it is */
+typedef ARM64Reg (*arm64_reg_encoder_t)(ARM64Reg reg);
 
-  void DynaRunTable4(UGeckoInstruction inst);
-  void DynaRunTable19(UGeckoInstruction inst);
-  void DynaRunTable31(UGeckoInstruction inst);
-  void DynaRunTable59(UGeckoInstruction inst);
-  void DynaRunTable63(UGeckoInstruction inst);
+/* Simple functions to switch between near and far code emitting */
+static INLINE void jit_arm64_switch_to_far_code(jit_arm64_t *jit)
+{
+   jit->near_code = jit->code.emit.code;
+   jit->near_code_end = jit->code.emit.code_end;
+   jit->near_code_write_failed = jit->code.emit.write_failed;
+   common_arm64_set_code_ptr_unsafe(&jit->code.emit, jit->far_code.emit.code,
+         jit->far_code.emit.code_end, jit->far_code.emit.write_failed);
+   common_arm64_align_code16(&jit->code.emit);
+   jit->in_far_code = true;
+}
 
-  // Branch
-  void sc(UGeckoInstruction inst);
-  void rfi(UGeckoInstruction inst);
-  void bx(UGeckoInstruction inst);
-  void bcx(UGeckoInstruction inst);
-  void bcctrx(UGeckoInstruction inst);
-  void bclrx(UGeckoInstruction inst);
+static INLINE void jit_arm64_switch_to_near_code(jit_arm64_t *jit)
+{
+   common_arm64_set_code_ptr_unsafe(&jit->far_code.emit, jit->code.emit.code,
+         jit->code.emit.code_end, jit->code.emit.write_failed);
+   common_arm64_set_code_ptr_unsafe(
+         &jit->code.emit, jit->near_code, jit->near_code_end, jit->near_code_write_failed);
+   jit->in_far_code = false;
+}
 
-  // Integer
-  void arith_imm(UGeckoInstruction inst);
-  void boolX(UGeckoInstruction inst);
-  void addx(UGeckoInstruction inst);
-  void addix(UGeckoInstruction inst);
-  void extsXx(UGeckoInstruction inst);
-  void cntlzwx(UGeckoInstruction inst);
-  void negx(UGeckoInstruction inst);
-  void cmp(UGeckoInstruction inst);
-  void cmpl(UGeckoInstruction inst);
-  void cmpi(UGeckoInstruction inst);
-  void cmpli(UGeckoInstruction inst);
-  void rlwinmx(UGeckoInstruction inst);
-  void rlwnmx(UGeckoInstruction inst);
-  void srawix(UGeckoInstruction inst);
-  void mullwx(UGeckoInstruction inst);
-  void mulhwx(UGeckoInstruction inst);
-  void mulhwux(UGeckoInstruction inst);
-  void addic(UGeckoInstruction inst);
-  void mulli(UGeckoInstruction inst);
-  void addzex(UGeckoInstruction inst);
-  void divwx(UGeckoInstruction inst);
-  void subfx(UGeckoInstruction inst);
-  void addcx(UGeckoInstruction inst);
-  void slwx(UGeckoInstruction inst);
-  void srwx(UGeckoInstruction inst);
-  void srawx(UGeckoInstruction inst);
-  void rlwimix(UGeckoInstruction inst);
-  void subfex(UGeckoInstruction inst);
-  void subfzex(UGeckoInstruction inst);
-  void subfic(UGeckoInstruction inst);
-  void addex(UGeckoInstruction inst);
-  void divwux(UGeckoInstruction inst);
-
-  // System Registers
-  void mtmsr(UGeckoInstruction inst);
-  void mfmsr(UGeckoInstruction inst);
-  void mcrf(UGeckoInstruction inst);
-  void mcrxr(UGeckoInstruction inst);
-  void mfsr(UGeckoInstruction inst);
-  void mfsrin(UGeckoInstruction inst);
-  void twx(UGeckoInstruction inst);
-  void mfspr(UGeckoInstruction inst);
-  void mftb(UGeckoInstruction inst);
-  void mtspr(UGeckoInstruction inst);
-  void crXXX(UGeckoInstruction inst);
-  void mfcr(UGeckoInstruction inst);
-  void mtcrf(UGeckoInstruction inst);
-  void mcrfs(UGeckoInstruction inst);
-  void mffsx(UGeckoInstruction inst);
-  void mtfsb0x(UGeckoInstruction inst);
-  void mtfsb1x(UGeckoInstruction inst);
-  void mtfsfix(UGeckoInstruction inst);
-  void mtfsfx(UGeckoInstruction inst);
-
-  // LoadStore
-  void lXX(UGeckoInstruction inst);
-  void stX(UGeckoInstruction inst);
-  void lmw(UGeckoInstruction inst);
-  void stmw(UGeckoInstruction inst);
-  void dcbx(UGeckoInstruction inst);
-  void dcbt(UGeckoInstruction inst);
-  void dcbz(UGeckoInstruction inst);
-  void eieio(UGeckoInstruction inst);
-
-  // LoadStore floating point
-  void lfXX(UGeckoInstruction inst);
-  void stfXX(UGeckoInstruction inst);
-
-  // Floating point
-  void fp_arith(UGeckoInstruction inst);
-  void fp_logic(UGeckoInstruction inst);
-  void fselx(UGeckoInstruction inst);
-  void fcmpX(UGeckoInstruction inst);
-  void frspx(UGeckoInstruction inst);
-  void fctiwx(UGeckoInstruction inst);
-  void fresx(UGeckoInstruction inst);
-  void frsqrtex(UGeckoInstruction inst);
-
-  // Paired
-  void ps_mergeXX(UGeckoInstruction inst);
-  void ps_arith(UGeckoInstruction inst);
-  void ps_sel(UGeckoInstruction inst);
-  void ps_sumX(UGeckoInstruction inst);
-  void ps_res(UGeckoInstruction inst);
-  void ps_rsqrte(UGeckoInstruction inst);
-  void ps_cmpXX(UGeckoInstruction inst);
-
-  // Loadstore paired
-  void psq_lXX(UGeckoInstruction inst);
-  void psq_stXX(UGeckoInstruction inst);
-
-  void ConvertDoubleToSingleLower(size_t guest_reg, ARM64Reg dest_reg, ARM64Reg src_reg);
-  void ConvertDoubleToSinglePair(size_t guest_reg, ARM64Reg dest_reg, ARM64Reg src_reg);
-  void ConvertSingleToDoubleLower(size_t guest_reg, ARM64Reg dest_reg, ARM64Reg src_reg,
-                                  ARM64Reg scratch_reg = ARM64_REG_INVALID_REG);
-  void ConvertSingleToDoublePair(size_t guest_reg, ARM64Reg dest_reg, ARM64Reg src_reg,
-                                 ARM64Reg scratch_reg = ARM64_REG_INVALID_REG);
-
-  void FloatCompare(UGeckoInstruction inst, bool upper = false);
-
-  bool IsFPRStoreSafe(size_t guest_reg) const;
-
-  void rlwinmx_internal(UGeckoInstruction inst, u32 sh);
-
-protected:
-  struct FastmemArea
-  {
-    const u8* fast_access_code;
-    const u8* slow_access_code;
-  };
-
-  void SetBlockLinkingEnabled(bool enabled);
-  void SetOptimizationEnabled(bool enabled);
-
-  void CompileInstruction(ppc_code_op_t& op);
-
-  bool HandleFunctionHooking(u32 address);
-
-  // Simple functions to switch between near and far code emitting
-  void SwitchToFarCode()
-  {
-    m_near_code = m_code.emit.code;
-    m_near_code_end = m_code.emit.code_end;
-    m_near_code_write_failed = m_code.emit.write_failed;
-    common_arm64_set_code_ptr_unsafe(&m_code.emit, m_far_code.emit.code, m_far_code.emit.code_end,
-                                     m_far_code.emit.write_failed);
-    common_arm64_align_code16(&m_code.emit);
-    m_in_far_code = true;
-  }
-
-  void SwitchToNearCode()
-  {
-    common_arm64_set_code_ptr_unsafe(&m_far_code.emit, m_code.emit.code, m_code.emit.code_end,
-                                     m_code.emit.write_failed);
-    common_arm64_set_code_ptr_unsafe(&m_code.emit, m_near_code, m_near_code_end,
-                                     m_near_code_write_failed);
-    m_in_far_code = false;
-  }
-
-  bool IsInFarCode() const { return m_in_far_code; }
-
-  // Dump a memory range of code
-  void DumpCode(const u8* start, const u8* end);
-
-  // This enum is used for selecting an implementation of EmitBackpatchRoutine.
-  enum class MemAccessMode
-  {
-    // Always calls the slow C++ code. For performance reasons, should generally only be used if
-    // the guest address is known in advance and IsOptimizableRAMAddress returns false for it.
-    AlwaysSlowAccess,
-    // Only emits fast access code. Must only be used if the guest address is known in advance
-    // and IsOptimizableRAMAddress returns true for it, otherwise Dolphin will likely crash!
-    AlwaysFastAccess,
-    // Best in most cases. If backpatching is possible (!emitting_routine && jo.fastmem):
-    // Tries to run fast access code, and if that fails, uses backpatching to replace the code
-    // with a call to the slow C++ code. Otherwise: Checks whether the fast access code will work,
-    // then branches to either the fast access code or the slow C++ code.
-    Auto,
-  };
-
-  // This is the core routine for accessing emulated memory, with support for
-  // many different kinds of loads and stores as well as fastmem/backpatching.
-  //
-  // Registers used:
-  //
-  //                 addr     scratch
-  // Store:          X2       X1
-  // Load:           X1
-  // Zero 256:       X1       X30
-  // Store float:    X2       Q0
-  // Load float:     X1
-  //
-  // If mode == AlwaysFastAccess, the addr argument can be any register.
-  // Otherwise it must be the register listed in the table above.
-  //
-  // Additional scratch registers are used in the following situations:
-  //
-  // emitting_routine && mode == Auto:                                            X0
-  // emitting_routine && mode == Auto && !(flags & BackPatchInfo::FLAG_STORE):    X3
-  // emitting_routine && mode != AlwaysSlowAccess && !jo.fastmem:                 X3
-  // mode != AlwaysSlowAccess && !jo.fastmem:                                     X0
-  // !emitting_routine && mode != AlwaysFastAccess && jo.memcheck &&
-  //         (flags & BackPatchInfo::FLAG_LOAD):                                  X0
-  // !emitting_routine && mode != AlwaysSlowAccess && !jo.fastmem:                X30
-  // !emitting_routine && mode == Auto && jo.fastmem:                             X30
-  //
-  // Furthermore:
-  // - Any callee-saved register which isn't marked in gprs_to_push/fprs_to_push may be
-  //   clobbered if mode != AlwaysFastAccess.
-  // - If !emitting_routine && mode != AlwaysFastAccess && jo.memcheck, X30 must not
-  //   contain a guest register.
-  void EmitBackpatchRoutine(u32 flags, MemAccessMode mode, ARM64Reg RS, ARM64Reg addr,
-                            u32 gprs_to_push = 0, u32 fprs_to_push = 0,
-                            bool emitting_routine = false);
-
-  // temp_gpr must be a valid register, but temp_fpr can be INVALID_REG.
-  void FlushPPCStateBeforeSlowAccess(ARM64Reg temp_gpr);
-
-  // Loadstore routines
-  void SafeLoadToReg(u32 dest, s32 addr, s32 offsetReg, u32 flags, s32 offset, bool update);
-  void SafeStoreFromReg(s32 dest, u32 value, s32 regOffset, u32 flags, s32 offset, bool update);
-  // If lookup succeeds, writes upper 15 bits of physical address to addr_out. If not,
-  // jumps to the returned arm64_fixup_branch_t. Clobbers tmp and the 17 lower bits of addr_out.
-  arm64_fixup_branch_t BATAddressLookup(ARM64Reg addr_out, ARM64Reg addr_in, ARM64Reg tmp,
-                                        const void* bat_table);
-  arm64_fixup_branch_t CheckIfSafeAddress(ARM64Reg addr, ARM64Reg tmp1, ARM64Reg tmp2);
-
-  bool DoJit(u32 em_address, jit_block_t* b, u32 nextPC);
-
-  // Finds a free memory region and sets the near and far code emitters to point at that region.
-  // Returns the index of the memory region (either 0 or 1), or -1 if either near code or far
-  // code is full.
-  int SetEmitterStateToFreeCodeRegion();
-
-  void DoDownCount();
-  void Cleanup();
-  void ResetStack();
-  arm64_fixup_branch_t CheckBLRStack(ARM64Reg scratch);
-  void WriteDeepCallExit(const u32* destination);
-
-  void FreeRanges();
-  void GenerateAsmAndResetFreeMemoryRanges();
-  void ResetFreeMemoryRanges(size_t routines_near_size, size_t routines_far_size);
-
-  void IntializeSpeculativeConstants();
-
-  // AsmRoutines
-  // The rest of Jit, once the JIT pages can be written
-  void JitWritingPages(u32 em_address, bool clear_cache_and_retry_on_failure);
-
-  void GenerateAsm();
-  void GenerateCommonAsm();
-  void GenerateFres();
-  void GenerateFrsqrte();
-  void GenerateConvertDoubleToSingle();
-  void GenerateConvertSingleToDouble();
-  void GenerateFPRF(bool single);
-  void GenerateFmaddsEft();
-  void GeneratePsMaddEft();
-  void GenerateQuantizedLoads();
-  void GenerateQuantizedStores();
-
-  void EmitUpdateMembase();
-  void MSRUpdated(u32 msr);
-  void MSRUpdated(ARM64Reg msr);
-
-  // Exits
-  void WriteExit(u32 destination, bool LK = false, u32 exit_address_after_return = 0,
-                 ARM64Reg exit_address_after_return_reg = ARM64_REG_INVALID_REG);
-  void WriteExit(ARM64Reg dest, bool LK = false, u32 exit_address_after_return = 0,
-                 ARM64Reg exit_address_after_return_reg = ARM64_REG_INVALID_REG);
-  void WriteExceptionExit(u32 destination, bool only_external = false,
-                          bool always_exception = false);
-  void WriteExceptionExit(ARM64Reg dest, bool only_external = false, bool always_exception = false);
-  void WriteConditionalExceptionExit(int exception, u64 increment_sp_on_exit = 0);
-  void WriteConditionalExceptionExit(int exception, ARM64Reg temp_gpr,
-                                     ARM64Reg temp_fpr = ARM64_REG_INVALID_REG,
-                                     u64 increment_sp_on_exit = 0);
-  void FakeLKExit(u32 exit_address_after_return,
-                  ARM64Reg exit_address_after_return_reg = ARM64_REG_INVALID_REG);
-  void WriteBLRExit(ARM64Reg dest);
-
-  void GetCRFieldBit(int field, int bit, ARM64Reg out);
-  // This assumes that all bits except for bit 0 (LSB) are set to 0. But if bits_1_to_31_are_set
-  // equals true, it instead assumes that all of bits 1 to 31 are set.
-  void SetCRFieldBit(int field, int bit, ARM64Reg in, bool negate = false,
-                     bool bits_1_to_31_are_set = false);
-  void ClearCRFieldBit(int field, int bit);
-  void SetCRFieldBit(int field, int bit);
-  void FixGTBeforeSettingCRFieldBit(ARM64Reg reg);
-  arm64_fixup_branch_t JumpIfCRFieldBit(int field, int bit, bool jump_if_set);
-
-  void UpdateFPExceptionSummary(ARM64Reg fpscr);
-  void UpdateRoundingMode();
-
-  void ComputeRC0(ARM64Reg reg);
-  void ComputeRC0(u32 imm);
-  void GenerateConstantOverflow(bool overflow);
-  void ComputeCarry(ARM64Reg reg);  // reg must contain 0 or 1
-  void ComputeCarry(bool carry);
-  void ComputeCarry();
-  void LoadCarry();
-  void FlushCarry();
-
-  void reg_imm(u32 d, u32 a, u32 value,
-               void (*op)(arm64_emitter_t*, ARM64Reg, ARM64Reg, u64, ARM64Reg), bool Rc = false);
-  bool MultiplyImmediate(u32 imm, int a, int d, bool rc);
-
-  void SetFPRFIfNeeded(bool single, ARM64Reg reg);
-  void Force25BitPrecision(ARM64Reg output, ARM64Reg input);
-
-  // <Fast path fault location, slow path handler location>
-  std::map<const u8*, FastmemArea> m_fault_to_handler{};
-  Arm64GPRCache gpr;
-  Arm64FPRCache fpr;
-
-  const_prop_t m_constant_propagation = {};
-
-
-
-  // Because B instructions can't jump farther than +/- 128 MiB, code memory is allocated like this:
-  //
-  // m_far_code_0: x MiB of unused space, followed by 64 - x MiB of far code
-  // m_near_code_0: 64 MiB of near code
-  // m_near_code_1: x MiB of asm routines, followed by 64 - x MiB of near code
-  // m_far_code_1: 64 MiB of far code
-  //
-  // This ensures that:
-  //
-  // * Any code in m_near_code_0 can reach any code in m_far_code_0, and vice versa
-  // * Any code in m_near_code_1 can reach any code in m_far_code_1, and vice versa
-  // * Any near code can reach any near code
-  // * Any code can reach any asm routine
-  //
-  // m_far_code_0 and m_far_code_1 can't reach each other, but that isn't needed, because all blocks
-  // have their entry points in near code.
-
-  arm64_code_block_t m_near_code_0{};
-  arm64_code_block_t m_near_code_1{};
-  arm64_code_block_t m_far_code_0{};
-  arm64_code_block_t m_far_code_1{};
-
-  arm64_code_block_t m_far_code{};
-  bool m_in_far_code = false;
-
-  // Backed up when we switch to far code.
-  u8* m_near_code = nullptr;
-  u8* m_near_code_end = nullptr;
-  bool m_near_code_write_failed = false;
-
-  free_range_set_t m_free_ranges_near_0 = {};
-  free_range_set_t m_free_ranges_near_1 = {};
-  free_range_set_t m_free_ranges_far_0 = {};
-  free_range_set_t m_free_ranges_far_1 = {};
+/* How jit_arm64_emit_backpatch_routine implements an access */
+enum arm64_access_mode
+{
+   /* Always calls the slow C code. For performance reasons, should generally only be used if
+    * the guest address is known in advance and mmu_is_optimizable_ram_address returns false for
+    * it. */
+   ARM64_ACCESS_ALWAYS_SLOW,
+   /* Only emits fast access code. Must only be used if the guest address is known in advance
+    * and mmu_is_optimizable_ram_address returns true for it, otherwise Dolphin will likely
+    * crash! */
+   ARM64_ACCESS_ALWAYS_FAST,
+   /* Best in most cases. If backpatching is possible (!emitting_routine && jo.fastmem):
+    * Tries to run fast access code, and if that fails, uses backpatching to replace the code
+    * with a call to the slow C code. Otherwise: Checks whether the fast access code will work,
+    * then branches to either the fast access code or the slow C code. */
+   ARM64_ACCESS_AUTO
 };
+
+/* ---- The compiler of blocks: Jit.c */
+
+/* Calls the interpreter's function for the instruction, with every register written back */
+void jit_arm64_fallback_to_interpreter(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_do_nothing(jit_arm64_t *jit, UGeckoInstruction inst);
+/* Drops every frame the BLR optimization has made. Overwrites X0. */
+void jit_arm64_reset_stack(jit_arm64_t *jit);
+/* Branches while the guest's unreturned calls are within the budget. Overwrites the flags. */
+arm64_fixup_branch_t jit_arm64_check_blr_stack(jit_arm64_t *jit, ARM64Reg scratch);
+/* MEM_REG after MSR.DR may have changed */
+void jit_arm64_emit_update_membase(jit_arm64_t *jit);
+/* After the MSR is written, with a value that is known now, or in a register: what depends on it */
+void jit_arm64_msr_updated_imm(jit_arm64_t *jit, u32 msr);
+void jit_arm64_msr_updated(jit_arm64_t *jit, ARM64Reg msr);
+/* The end of a block, or of a path in one, to an address that is known now, or in a register.
+ * LK: the exit is a call, which comes back to exit_address_after_return, which
+ * exit_address_after_return_reg has if it is valid. */
+void jit_arm64_write_exit(jit_arm64_t *jit, u32 destination, bool LK, u32 exit_address_after_return,
+      ARM64Reg exit_address_after_return_reg);
+void jit_arm64_write_exit_reg(jit_arm64_t *jit, ARM64Reg dest, bool LK,
+      u32 exit_address_after_return, ARM64Reg exit_address_after_return_reg);
+/* The BLR optimization's frame for a call that is compiled into the block. W30 won't contain the
+ * return address anymore after this function has been called! */
+void jit_arm64_fake_lk_exit(
+      jit_arm64_t *jit, u32 exit_address_after_return, ARM64Reg exit_address_after_return_reg);
+/* The end of a block that is a return */
+void jit_arm64_write_blr_exit(jit_arm64_t *jit, ARM64Reg dest);
+/* An end that checks for exceptions first, or only external ones; always_exception: there is one */
+void jit_arm64_write_exception_exit(
+      jit_arm64_t *jit, u32 destination, bool only_external, bool always_exception);
+void jit_arm64_write_exception_exit_reg(
+      jit_arm64_t *jit, ARM64Reg dest, bool only_external, bool always_exception);
+/* An end taken if the exception is pending, with temporary registers for the flush there. temp_fpr
+ * can be INVALID_REG. */
+void jit_arm64_write_conditional_exception_exit_with(jit_arm64_t *jit, int exception,
+      ARM64Reg temp_gpr, ARM64Reg temp_fpr, u64 increment_sp_on_exit);
+
+/* ---- The routines blocks share: JitAsm.c */
+
+/* The dispatcher and the common routines, at the emitter */
+void jit_arm64_generate_asm(jit_arm64_t *jit);
+
+/* ---- Memory accesses: JitArm64_BackPatch.c */
+
+/* This is the core routine for accessing emulated memory, with support for
+ * many different kinds of loads and stores as well as fastmem/backpatching.
+ *
+ * Registers used:
+ *
+ *                 addr     scratch
+ * Store:          X2       X1
+ * Load:           X1
+ * Zero 256:       X1       X30
+ * Store float:    X2       Q0
+ * Load float:     X1
+ *
+ * If mode == ARM64_ACCESS_ALWAYS_FAST, the addr argument can be any register.
+ * Otherwise it must be the register listed in the table above.
+ *
+ * Additional scratch registers are used in the following situations:
+ *
+ * emitting_routine && mode == AUTO:                                            X0
+ * emitting_routine && mode == AUTO && !(flags & BACKPATCH_FLAG_STORE):         X3
+ * emitting_routine && mode != ALWAYS_SLOW && !jo.fastmem:                      X3
+ * mode != ALWAYS_SLOW && !jo.fastmem:                                          X0
+ * !emitting_routine && mode != ALWAYS_FAST && jo.memcheck &&
+ *         (flags & BACKPATCH_FLAG_LOAD):                                       X0
+ * !emitting_routine && mode != ALWAYS_SLOW && !jo.fastmem:                     X30
+ * !emitting_routine && mode == AUTO && jo.fastmem:                             X30
+ *
+ * Furthermore:
+ * - Any callee-saved register which isn't marked in gprs_to_push/fprs_to_push may be
+ *   clobbered if mode != ARM64_ACCESS_ALWAYS_FAST.
+ * - If !emitting_routine && mode != ARM64_ACCESS_ALWAYS_FAST && jo.memcheck, X30 must not
+ *   contain a guest register. */
+void jit_arm64_emit_backpatch_routine(jit_arm64_t *jit, u32 flags, enum arm64_access_mode mode,
+      ARM64Reg RS, ARM64Reg addr, u32 gprs_to_push, u32 fprs_to_push, bool emitting_routine);
+/* The PC goes to the PPC state. temp_gpr must be a valid register. */
+void jit_arm64_flush_ppc_state_before_slow_access(jit_arm64_t *jit, ARM64Reg temp_gpr);
+
+/* ---- The instructions: JitArm64_Tables.c */
+
+/* Before the first instruction is compiled */
+void jit_arm64_tables_init(void);
+void jit_arm64_compile_instruction(jit_arm64_t *jit, UGeckoInstruction inst);
+
+/* ---- Branches: JitArm64_Branch.c */
+
+void jit_arm64_sc(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_rfi(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_bx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_bcx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_bcctrx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_bclrx(jit_arm64_t *jit, UGeckoInstruction inst);
+
+/* ---- Integers: JitArm64_Integer.c */
+
+/* CR0 for a result that is known now */
+void jit_arm64_compute_rc0_imm(jit_arm64_t *jit, u32 imm);
+/* XER.OV and SO for an overflow that is known now */
+void jit_arm64_generate_constant_overflow(jit_arm64_t *jit, bool overflow);
+/* The carry of an instruction, known now */
+void jit_arm64_compute_carry_const(jit_arm64_t *jit, bool carry);
+/* The carry goes to XER if a host flag has it, or it is only known here */
+void jit_arm64_flush_carry(jit_arm64_t *jit);
+void jit_arm64_arith_imm(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_addix(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_boolx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_addx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_extsxx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_cntlzwx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_negx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_cmp(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_cmpl(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_cmpi(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_cmpli(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_rlwinmx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_rlwnmx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_srawix(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_addic(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_mulli(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_mullwx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_mulhwx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_mulhwux(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_addzex(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_subfex(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_subfx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_subfzex(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_subfic(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_addex(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_addcx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_divwux(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_divwx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_slwx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_srwx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_srawx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_rlwimix(jit_arm64_t *jit, UGeckoInstruction inst);
+
+/* ---- Loads and stores: JitArm64_LoadStore.c */
+
+/* Looks the address up in the DBATs, and branches if a fast access might not do for it. Clobbers
+ * tmp1 and tmp2. */
+arm64_fixup_branch_t jit_arm64_check_if_safe_address(
+      jit_arm64_t *jit, ARM64Reg addr, ARM64Reg tmp1, ARM64Reg tmp2);
+void jit_arm64_lxx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_stx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_lmw(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_stmw(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_dcbx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_dcbt(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_dcbz(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_eieio(jit_arm64_t *jit, UGeckoInstruction inst);
+
+/* ---- Floating point loads and stores: JitArm64_LoadStoreFloating.c */
+
+void jit_arm64_lfxx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_stfxx(jit_arm64_t *jit, UGeckoInstruction inst);
+
+/* ---- Paired single loads and stores: JitArm64_LoadStorePaired.c */
+
+void jit_arm64_psq_lxx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_psq_stxx(jit_arm64_t *jit, UGeckoInstruction inst);
+
+/* ---- Floating point: JitArm64_FloatingPoint.c */
+
+/* FPRF for a result, where it is wanted */
+void jit_arm64_set_fprf_if_needed(jit_arm64_t *jit, bool single, ARM64Reg reg);
+/* Emulate the odd truncation/rounding that the PowerPC does on the RHS operand before
+ * a single precision multiply. To be precise, it drops the low 28 bits of the mantissa,
+ * rounding to nearest as it does. */
+void jit_arm64_force_25bit_precision(jit_arm64_t *jit, ARM64Reg output, ARM64Reg input);
+void jit_arm64_fp_arith(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_fp_logic(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_fselx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_frspx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_float_compare(jit_arm64_t *jit, UGeckoInstruction inst, bool upper);
+void jit_arm64_fcmpx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_fctiwx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_fresx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_frsqrtex(jit_arm64_t *jit, UGeckoInstruction inst);
+/* Since the following float conversion functions are used in non-arithmetic PPC float
+ * instructions, they must convert floats bitexact and never flush denormals to zero or turn SNaNs
+ * into QNaNs. This means we can't just use FCVT/FCVTL/FCVTN.
+ *
+ * They convert what guest_reg has, in src_reg, into dest_reg. scratch_reg can be INVALID_REG. */
+void jit_arm64_convert_double_to_single_lower(
+      jit_arm64_t *jit, size_t guest_reg, ARM64Reg dest_reg, ARM64Reg src_reg);
+void jit_arm64_convert_single_to_double_lower(jit_arm64_t *jit, size_t guest_reg, ARM64Reg dest_reg,
+      ARM64Reg src_reg, ARM64Reg scratch_reg);
+void jit_arm64_convert_single_to_double_pair(jit_arm64_t *jit, size_t guest_reg, ARM64Reg dest_reg,
+      ARM64Reg src_reg, ARM64Reg scratch_reg);
+
+/* ---- Paired singles: JitArm64_Paired.c */
+
+void jit_arm64_ps_mergexx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_ps_arith(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_ps_sel(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_ps_sumx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_ps_res(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_ps_rsqrte(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_ps_cmpxx(jit_arm64_t *jit, UGeckoInstruction inst);
+
+/* ---- System registers: JitArm64_SystemRegisters.c */
+
+/* Branches if the bit of the CR field is set, or if it is not */
+arm64_fixup_branch_t jit_arm64_jump_if_cr_field_bit(
+      jit_arm64_t *jit, int field, int bit, bool jump_if_set);
+void jit_arm64_mtmsr(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_mfmsr(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_mcrf(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_mcrxr(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_mfsr(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_mfsrin(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_twx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_mfspr(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_mftb(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_mtspr(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_crxxx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_mfcr(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_mtcrf(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_mcrfs(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_mffsx(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_mtfsb0x(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_mtfsb1x(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_mtfsfix(jit_arm64_t *jit, UGeckoInstruction inst);
+void jit_arm64_mtfsfx(jit_arm64_t *jit, UGeckoInstruction inst);
+
+RETRO_END_DECLS
+
+#endif

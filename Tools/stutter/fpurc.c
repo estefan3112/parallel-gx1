@@ -5,7 +5,8 @@
  * register. Then it converts NaNs and ordinary values to integers with
  * fctiw and fctiwz, with the record bit clear so the recompiler converts
  * them itself, from a double and from a single, storing each result. Then
- * a store of a denormal after a change of the floating point mode, and
+ * a store of a denormal after a change of the floating point mode, each
+ * field of the FPSCR moved to CR, which clears its exception bits, and
  * four compares, one of each result, with the FPSCR stored after each. The
  * program saves CR and every FPR to RAM after, with a marker, and loops.
  *
@@ -89,7 +90,7 @@ static void put32(FILE *f, u32 v)
 }
 
 /* the inputs: doubles, loaded into f0-f7 before each case, then two singles */
-static const u32 inputs[10][2] = {
+static const u32 inputs[11][2] = {
    {0x3ff80000u, 0x00000000u}, /*  1.5 */
    {0xc0040000u, 0x00000000u}, /* -2.5 */
    {0x40200000u, 0x00000000u}, /*  8.0 */
@@ -100,6 +101,7 @@ static const u32 inputs[10][2] = {
    {0xbff00000u, 0x00000000u}, /* -1.0 */
    {0x7fc00000u, 0x3fc00000u}, /* single NaN, single 1.5 (lfs) */
    {0x38100000u, 0x00000000u}, /* the smallest normal single, as a double */
+   {0x00000000u, 0x9ff80700u}, /* every exception bit of the FPSCR, for mtfsf */
 };
 
 int main(int argc, char **argv)
@@ -201,6 +203,22 @@ int main(int argc, char **argv)
    emit((63u << 26) | (29u << 21) | (70u << 1));                        /* mtfsb0 29 */
    emit((17u << 26) | 2u);                                              /* sc */
 
+   /* each field of an FPSCR with every exception bit on into cr1, which clears those of the
+    * field: the FPSCR after it at +0x280 on, CR at +0x2a0 on */
+   emit(d_form(50, 0, 31, 80));                                         /* lfd f0 */
+   for (k = 0; k < 8; k++)
+   {
+      emit((63u << 26) | (255u << 17) | (711u << 1));                   /* mtfsf 255, f0 */
+      emit((63u << 26) | (4u << 21) | (k << 18) | (64u << 1));          /* mcrfs cr1, k */
+      emit((63u << 26) | (31u << 21) | (583u << 1));                    /* mffs f31 */
+      emit(d_form(14, 5, 30, 0x280 + k * 4));                           /* addi r5, r30 */
+      emit((31u << 26) | (31u << 21) | (5u << 11) | (983u << 1));       /* stfiwx f31, 0, r5 */
+      emit((31u << 26) | (4u << 21) | (19u << 1));                      /* mfcr r4 */
+      emit(d_form(36, 4, 30, 0x2a0 + k * 4));                           /* stw r4 */
+   }
+   emit(d_form(50, 0, 31, 72));                                         /* lfd f0 */
+   emit((63u << 26) | (255u << 17) | (4u << 11) | (711u << 1));         /* mtfsf 255, f4 (0.0) */
+
    /* a compare of each result into cr7, the FPSCR after it at +0x400 on */
    for (k = 0; k < ncompares; k++)
    {
@@ -247,7 +265,7 @@ int main(int argc, char **argv)
    }
    for (i = 0; i < ncode; i++)
       put32(f, code[i]);
-   for (i = 0; i < 10; i++)
+   for (i = 0; i < 11; i++)
    {
       put32(f, inputs[i][0]);
       put32(f, inputs[i][1]);

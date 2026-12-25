@@ -539,10 +539,12 @@ delivery summary, not in the commit message.
   checks what is looked up and where the exits go; it must print PASS. Run
   it for any change to that file.
   `Tools/stutter/jit64.sh` compiles made-up blocks of every instruction with
-  Jit64, for CPUs with and without each feature and with each setting, and
-  checks that nothing complains, that no register is left locked, and that a
-  block compiled again is the same code; it must print PASS. Run it for any
-  change to `Core/PowerPC/Jit64` or `Jit64Common`, on x86-64.
+  Jit64, or with JitArm64 for ARM64, for CPUs with and without each feature and
+  with each setting, and checks that nothing complains, that no register is left
+  locked, that a block compiled again is the same code, and on ARM64 that a
+  fault patches the access it is at; it must print PASS. Run it for any change
+  to `Core/PowerPC/Jit64`, `Jit64Common` or `JitArm64`: Jit64 on x86-64,
+  JitArm64 on ARM64 or with qemu, `CC` and `RUN` set as the script says.
   `Tools/stutter/interp.sh` runs the interpreter's instructions on made-up
   registers, and checks that a DSI leaves them as they were, the quantized
   loads and stores, the sums with their flags, and that the recompilers'
