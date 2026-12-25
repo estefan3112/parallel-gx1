@@ -10,7 +10,11 @@
  *  - the quantized loads and stores scale, hold and cut as each GQR says, for
  *    every type and all 64 scales;
  *  - the additions and subtractions give the sum, carry, overflow and CR0 that
- *    64-bit arithmetic does.
+ *    64-bit arithmetic does;
+ *  - the recompilers' constant propagation, where it works an instruction out
+ *    from the registers it knows, leaves what the interpreter does whatever
+ *    the others hold;
+ *  - the constants the recompilers divide by a constant with give the quotient.
  *
  * Exits 0 and prints PASS when every check holds. Builds on Linux and
  * Windows. */
@@ -32,6 +36,8 @@
 #include "Core/HW/GPFifo.h"
 #include "Core/HW/SystemTimers.h"
 #include "Core/PowerPC/Interpreter/Interpreter.h"
+#include "Core/PowerPC/JitCommon/ConstantPropagation.h"
+#include "Core/PowerPC/JitCommon/DivUtils.h"
 #include "Core/PowerPC/JitInterface.h"
 #include "Core/PowerPC/MMU.h"
 #include "Core/PowerPC/PPCTables.h"
@@ -398,6 +404,131 @@ static void check_sums(void)
    }
 }
 
+/* A value that some instruction treats apart, half of the time */
+static u32 rnd_operand(void)
+{
+   static const u32 edges[] = {0, 1, 2, 31, 32, 33, 0x7fffffff, 0x80000000, 0x80000001, 0xffff8000,
+      0xffffffff, 0x8000};
+   return rnd() & 1 ? edges[rnd() % 12] : rnd();
+}
+
+static void check_constant_propagation(void)
+{
+   static const u8 primaries[] = {7, 8, 12, 13, 14, 15, 20, 21, 23, 24, 25, 26, 27, 28, 29};
+   static const u16 ops[] = {8, 520, 40, 552, 10, 522, 266, 778, 11, 75, 235, 747, 459, 971, 491,
+      1003, 104, 616, 24, 28, 60, 124, 284, 316, 412, 444, 476, 536, 792, 26, 824, 922, 954};
+   u32 evaluated[64];
+   u32 n, i;
+
+   memset(evaluated, 0, sizeof(evaluated));
+   for (n = 0; n < 600000; n++)
+   {
+      static ppc_state_t before;
+      const u32 kind = n % 48;
+      const_prop_t known;
+      const_prop_result_t result;
+      UGeckoInstruction inst;
+      u32 field;
+
+      inst.hex = rnd();
+      if (kind < 15)
+      {
+         inst.OPCD = primaries[kind];
+         if (!(rnd() & 3))
+            inst.SIMM_16 = (s16)rnd_operand();
+      }
+      else
+      {
+         inst.OPCD    = 31;
+         inst.SUBOP10 = ops[kind - 15];
+      }
+      /* few registers, so that they are often the same */
+      inst.RD = 3 + inst.RD % 4;
+      if (rnd() & 7)
+         inst.RA = 3 + inst.RA % 4;
+      if (inst.OPCD == 31 && inst.SUBOP10 != 824)
+         inst.RB = 3 + inst.RB % 4;
+
+      set_registers();
+      for (i = 0; i < 32; i++)
+      {
+         s_state.gpr[i]      = rnd_operand();
+         known.gpr_values[i] = s_state.gpr[i];
+      }
+      known.known = rnd() | (rnd() & 1 ? 0 : 0x78);
+
+      result = const_prop_evaluate(&known, inst, ppc_get_op_info(inst)->flags);
+      if (!result.instruction_fully_executed)
+      {
+         if (result.gpr >= 0)
+            fail("a result of an instruction not worked out", inst);
+         continue;
+      }
+      evaluated[kind]++;
+
+      before = s_state;
+      run(inst);
+      if (result.gpr >= 0)
+         before.gpr[result.gpr] = result.gpr_value;
+      if (memcmp(before.gpr, s_state.gpr, sizeof(before.gpr)))
+         fail("a constant", inst);
+      if (s_state.xer_ca != (result.carry ? result.carry == FLAG_SET : before.xer_ca))
+         fail("the carry of a constant", inst);
+      if (s_state.xer_so_ov != (result.overflow == FLAG_SET ? 3 : 0))
+         fail("the overflow of a constant", inst);
+      field = ppc_cr_field(&before, 0);
+      if (result.compute_rc)
+      {
+         field = (s32)result.gpr_value < 0 ? PPC_CR_LT : result.gpr_value ? PPC_CR_GT : PPC_CR_EQ;
+         if (result.overflow == FLAG_SET)
+            field |= PPC_CR_SO;
+      }
+      if (ppc_cr_field(&s_state, 0) != field)
+         fail("CR0 of a constant", inst);
+   }
+
+   for (i = 0; i < 48; i++)
+   {
+      if (evaluated[i])
+         continue;
+      printf("interp: kind %u was never worked out\n", (unsigned)i);
+      s_failures++;
+   }
+}
+
+static void check_divisors(void)
+{
+   u32 n;
+
+   for (n = 0; n < 400000; n++)
+   {
+      const u32 b = rnd_operand() >> (rnd() & 1 ? rnd() & 31 : 0);
+      const u32 a = rnd() & 1 ? rnd_operand() : b * (rnd() >> (rnd() & 31)) - (rnd() & 1);
+      bool wrong  = false;
+
+      if (b & (b - 1))
+      {
+         const unsigned_magic_t m = unsigned_division_constants(b);
+         const u64 product        = (u64)a * m.multiplier + (m.fast ? 0 : m.multiplier);
+         wrong = (u32)(product >> (32 + m.shift)) != a / b;
+      }
+      if (b + 1 > 2 && b != 0x80000000)
+      {
+         const signed_magic_t m = signed_division_constants((s32)b);
+         s64 high               = (s64)(s32)a * m.multiplier >> 32;
+         if ((s32)b > 0 && m.multiplier < 0)
+            high += (s32)a;
+         else if ((s32)b < 0 && m.multiplier > 0)
+            high -= (s32)a;
+         high = (s32)high >> m.shift;
+         if ((s32)high + (s32)((u32)high >> 31) != (s32)a / (s32)b)
+            wrong = true;
+      }
+      if (wrong && s_failures++ < 20)
+         printf("interp: %08x / %08x by its constants\n", (unsigned)a, (unsigned)b);
+   }
+}
+
 int main(int argc, char **argv)
 {
    u32 kinds;
@@ -415,6 +546,8 @@ int main(int argc, char **argv)
    }
    check_quantized();
    check_sums();
+   check_constant_propagation();
+   check_divisors();
 
    if (s_failures)
    {

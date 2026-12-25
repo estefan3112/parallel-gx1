@@ -18,7 +18,6 @@
 #include "Core/PowerPC/JitCommon/DivUtils.h"
 #include "Core/PowerPC/PPCAnalyst.h"
 
-using namespace JitCommon;
 
 void Jit64::GenerateConstantOverflow(s64 val)
 {
@@ -55,7 +54,7 @@ void Jit64::GenerateOverflow(CCFlags cond)
   // rare).
   static const u8 ovtable[4] = {0, 0, XER_SO_MASK, XER_SO_MASK};
   common_x64_movzx(&m_code.emit, 32, 8, RSCRATCH, PPCSTATE(xer_so_ov));
-  common_x64_lea(&m_code.emit, 64, RSCRATCH2, MConst(ovtable));
+  common_x64_lea(&m_code.emit, 64, RSCRATCH2, JIT64_MCONST(this, ovtable));
   common_x64_mov(&m_code.emit, 8, common_x64_r(RSCRATCH), common_x64_mreg_sum(RSCRATCH, RSCRATCH2));
   common_x64_mov(&m_code.emit, 8, PPCSTATE(xer_so_ov), common_x64_r(RSCRATCH));
   common_x64_set_jump_target(&m_code.emit, exit);
@@ -89,7 +88,7 @@ void Jit64::FinalizeCarry(CCFlags cond)
     }
     else
     {
-      JitSetCAIf(cond);
+      jit64_set_ca_if(this, cond);
     }
   }
 }
@@ -111,11 +110,11 @@ void Jit64::FinalizeCarry(bool ca)
     }
     else if (ca)
     {
-      JitSetCA();
+      jit64_set_ca(this);
     }
     else
     {
-      JitClearCA();
+      jit64_clear_ca(this);
     }
   }
 }
@@ -137,11 +136,11 @@ void Jit64::FlushCarry()
   case JIT_CARRY_IN_PPC_STATE:
     break;
   case JIT_CARRY_IN_HOST:
-    JitSetCAIf(CC_C);
+    jit64_set_ca_if(this, CC_C);
     m_code.emit.flags_locked = false;
     break;
   case JIT_CARRY_IN_HOST_INVERTED:
-    JitSetCAIf(CC_NC);
+    jit64_set_ca_if(this, CC_NC);
     m_code.emit.flags_locked = false;
     break;
   }
@@ -1347,7 +1346,7 @@ void Jit64::divwux(UGeckoInstruction inst)
       }
       else
       {
-        UnsignedMagic m = UnsignedDivisionConstants(divisor);
+        const unsigned_magic_t m = unsigned_division_constants(divisor);
 
         // Test for failure in round-up method
         if (!m.fast)
@@ -1644,7 +1643,7 @@ void Jit64::divwx(UGeckoInstruction inst)
     else
     {
       // Optimize signed 32-bit integer division by a constant
-      SignedMagic m = SignedDivisionConstants(divisor);
+      const signed_magic_t m = signed_division_constants(divisor);
 
       common_x64_movsx(&m_code.emit, 64, 32, RSCRATCH, Ra);
 
@@ -1834,7 +1833,7 @@ void Jit64::arithXex(UGeckoInstruction inst)
   bool same_input_sub = !add && regsource && a == b;
 
   if (js.carryFlag == JIT_CARRY_IN_PPC_STATE)
-    JitGetAndClearCAOV(inst.OE);
+    jit64_get_and_clear_ca_ov(this, inst.OE);
   else
     m_code.emit.flags_locked = false;
 
@@ -2549,7 +2548,7 @@ void Jit64::twX(UGeckoInstruction inst)
 
   if (num_fixups)
   {
-    SwitchToFarCode();
+    jit64_switch_to_far_code(this);
 
     RCForkGuard gpr_guard = gpr.Fork();
     RCForkGuard fpr_guard = fpr.Fork();
@@ -2567,7 +2566,7 @@ void Jit64::twX(UGeckoInstruction inst)
     common_x64_mov(&m_code.emit, 32, PPCSTATE(pc), common_x64_imm32(js.compilerPC));
     WriteExceptionExit();
 
-    SwitchToNearCode();
+    jit64_switch_to_near_code(this);
   }
 
   if (!(analyzer.options & PPC_ANALYST_CONDITIONAL_CONTINUE))

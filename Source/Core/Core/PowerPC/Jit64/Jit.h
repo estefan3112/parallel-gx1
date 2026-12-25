@@ -31,7 +31,7 @@
 #include "Core/PowerPC/JitCommon/JitBase.h"
 #include "Core/PowerPC/JitCommon/JitCache.h"
 
-class Jit64 final : public jit_base_t, public QuantizedMemoryRoutines
+class Jit64 final : public jit_base_t, public emu_code_block_t
 {
 public:
   explicit Jit64(Core::System& system);
@@ -69,12 +69,11 @@ public:
   void IntializeSpeculativeConstants();
 
 
-  JitCommon::ConstantPropagation& GetConstantPropagation() { return m_constant_propagation; }
+  const_prop_t& GetConstantPropagation() { return m_constant_propagation; }
 
 
   void ClearCache();
 
-  const CommonAsmRoutines* GetAsmRoutines() { return &asm_routines; }
   // Run!
   void Run();
   void SingleStep();
@@ -262,14 +261,16 @@ private:
   void FreeRanges();
   void ResetFreeMemoryRanges();
 
-  TrampolineCache trampolines{*this};
+  emu_code_block_t m_trampolines{};
 
   GPRRegCache gpr{*this};
   FPURegCache fpr{*this};
 
-  JitCommon::ConstantPropagation m_constant_propagation;
+  const_prop_t m_constant_propagation = {};
 
-  Jit64AsmRoutineManager asm_routines{*this};
+  // The dispatcher and the common routines, and where each is
+  emu_code_block_t m_asm{};
+  CommonAsmRoutinesBase m_routines{};
 
   static constexpr size_t FREE_RANGES_RESERVED = 4096;
   free_range_set_t m_free_ranges_near = {};

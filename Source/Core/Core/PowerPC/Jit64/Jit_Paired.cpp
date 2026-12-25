@@ -90,14 +90,14 @@ void Jit64::ps_muls(UGeckoInstruction inst)
     common_x64_movddup(&m_code.emit, Rc_duplicated, Rc);
     break;
   case 13:  // ps_muls1
-    avx_op(common_x64_vshufpd, common_x64_shufpd, Rc_duplicated, Rc, Rc, 3);
+    jit64_avx_op_imm(this, common_x64_vshufpd, common_x64_shufpd, Rc_duplicated, Rc, Rc, 3, XMM0);
     break;
   default:
     PanicAlert("ps_muls WTF!!!");
   }
 
   if (round_input)
-    Force25BitPrecision(XMM1, common_x64_r(Rc_duplicated), XMM0);
+    jit64_force_25_bit_precision(this, XMM1, common_x64_r(Rc_duplicated), XMM0);
   else if (XMM1 != Rc_duplicated)
     common_x64_movapd_rm(&m_code.emit, XMM1, Rc_duplicated);
   common_x64_mulpd(&m_code.emit, XMM1, Ra);
@@ -131,21 +131,21 @@ void Jit64::ps_mergeXX(UGeckoInstruction inst)
   switch (inst.SUBOP10)
   {
   case 528:
-    avx_op(0x66, 0x14 /* UNPCKLPD */, Rd, Ra, Rb);
+    jit64_avx_op(this, 0x66, 0x14 /* UNPCKLPD */, Rd, Ra, Rb, true, false, XMM0);
     break;  // 00
   case 560:
     if (d != b)
-      avx_op(common_x64_vshufpd, common_x64_shufpd, Rd, Ra, Rb, 2);
+      jit64_avx_op_imm(this, common_x64_vshufpd, common_x64_shufpd, Rd, Ra, Rb, 2, XMM0);
     else if (Ra.IsSimpleReg())
       common_x64_movsd_rm(&m_code.emit, Rd, Ra);
     else
       common_x64_movlpd_rm(&m_code.emit, Rd, Ra);
     break;  // 01
   case 592:
-    avx_op(common_x64_vshufpd, common_x64_shufpd, Rd, Ra, Rb, 1);
+    jit64_avx_op_imm(this, common_x64_vshufpd, common_x64_shufpd, Rd, Ra, Rb, 1, XMM0);
     break;  // 10
   case 624:
-    avx_op(0x66, 0x15 /* UNPCKHPD */, Rd, Ra, Rb);
+    jit64_avx_op(this, 0x66, 0x15 /* UNPCKHPD */, Rd, Ra, Rb, true, false, XMM0);
     break;  // 11
   default:
     ASSERT_MSG(DYNA_REC, 0, "ps_merge - invalid op");
@@ -167,11 +167,11 @@ void Jit64::ps_rsqrte(UGeckoInstruction inst)
   RegCache::Realize(scratch_guard, Rb, Rd);
 
   common_x64_movsd_rm(&m_code.emit, XMM0, Rb);
-  common_x64_call(&m_code.emit, asm_routines.frsqrte);
+  common_x64_call(&m_code.emit, routines->frsqrte);
   common_x64_movsd_mr(&m_code.emit, Rd, XMM0);
 
   common_x64_movhlps(&m_code.emit, XMM0, Rb);
-  common_x64_call(&m_code.emit, asm_routines.frsqrte);
+  common_x64_call(&m_code.emit, routines->frsqrte);
   common_x64_movlhps(&m_code.emit, Rd, XMM0);
 
   FinalizeSingleResult(Rd, Rd);
@@ -192,11 +192,11 @@ void Jit64::ps_res(UGeckoInstruction inst)
   RegCache::Realize(scratch_guard, Rb, Rd);
 
   common_x64_movsd_rm(&m_code.emit, XMM0, Rb);
-  common_x64_call(&m_code.emit, asm_routines.fres);
+  common_x64_call(&m_code.emit, routines->fres);
   common_x64_movsd_mr(&m_code.emit, Rd, XMM0);
 
   common_x64_movhlps(&m_code.emit, XMM0, Rb);
-  common_x64_call(&m_code.emit, asm_routines.fres);
+  common_x64_call(&m_code.emit, routines->fres);
   common_x64_movlhps(&m_code.emit, Rd, XMM0);
 
   FinalizeSingleResult(Rd, Rd);

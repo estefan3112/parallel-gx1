@@ -691,6 +691,8 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitCommon/JitBase.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitCommon/JitCache.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitCommon/ConstantPropagation.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitCommon/DivUtils.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitCommon/JitAsmCommon.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitInterface.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/CPUCoreBase.c \
@@ -833,8 +835,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSI.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSSRV.cpp \
 	$(CORE_DIR)/Source/Core/Core/MemTools.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitCommon/ConstantPropagation.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitCommon/DivUtils.cpp \
 	$(CORE_DIR)/Source/Core/Core/System.cpp \
 	$(CORE_DIR)/Source/Core/UICommon/UICommon.cpp
 ifneq (,$(filter 1,$(OS_UNIX) $(OS_APPLE)))
@@ -847,7 +847,12 @@ ifeq ($(OS_UNIX),1)
 endif
 ifeq ($(ARCH_X86_64),1)
    DOLPHIN_SOURCES_C += \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/JitAsm.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64Common/BlockCache.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64Common/ConstantPool.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64Common/EmuCodeBlock.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64Common/Jit64AsmCommon.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64Common/TrampolineCache.c \
 	$(CORE_DIR)/Source/Core/Common/x64CPUDetect.c \
 	$(CORE_DIR)/Source/Core/Common/x64FPURoundMode.c \
 	$(CORE_DIR)/Source/Core/Common/x64ABI.c \
@@ -875,15 +880,9 @@ ifeq ($(ARCH_X86_64),1)
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit_LoadStorePaired.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit_Paired.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/Jit_SystemRegisters.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/JitAsm.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/RegCache/FPURegCache.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/RegCache/GPRRegCache.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/RegCache/JitRegCache.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64Common/ConstantPool.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64Common/EmuCodeBlock.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64Common/FarCodeCache.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64Common/Jit64AsmCommon.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64Common/TrampolineCache.cpp
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/RegCache/JitRegCache.cpp
 endif
 ifeq ($(HAVE_VULKAN),1)
    DOLPHIN_SOURCES_C += \

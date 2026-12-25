@@ -61,13 +61,15 @@ void Jit64::psq_stXX(UGeckoInstruction inst)
     if (gqrValue == 0)
     {
       if (w)
-        GenQuantizedStore(true, static_cast<EQuantizeType>(type), (gqrValue & 0x3F00) >> 8);
+        jit64_gen_quantized_store(this, true, static_cast<EQuantizeType>(type),
+                                  (gqrValue & 0x3F00) >> 8);
       else
-        GenQuantizedStore(false, static_cast<EQuantizeType>(type), (gqrValue & 0x3F00) >> 8);
+        jit64_gen_quantized_store(this, false, static_cast<EQuantizeType>(type),
+                                  (gqrValue & 0x3F00) >> 8);
     }
     else
     {
-      FlushPCBeforeSlowAccess();
+      jit64_flush_pc(this);
 
       // We know what GQR is here, so we can load RSCRATCH2 and call into the store method directly
       // with just the scale bits.
@@ -75,14 +77,14 @@ void Jit64::psq_stXX(UGeckoInstruction inst)
                      common_x64_imm32(gqrValue & 0x3F00));
 
       if (w)
-        common_x64_call(&m_code.emit, asm_routines.single_store_quantized[type]);
+        common_x64_call(&m_code.emit, routines->single_store_quantized[type]);
       else
-        common_x64_call(&m_code.emit, asm_routines.paired_store_quantized[type]);
+        common_x64_call(&m_code.emit, routines->paired_store_quantized[type]);
     }
   }
   else
   {
-    FlushPCBeforeSlowAccess();
+    jit64_flush_pc(this);
 
     // Some games (e.g. Dirt 2) incorrectly set the unused bits which breaks the lookup table code.
     // Hence, we need to mask out the unused bits. The layout of the GQR register is
@@ -90,9 +92,9 @@ void Jit64::psq_stXX(UGeckoInstruction inst)
     // 0b0011111100000111, or 0x3F07.
     common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_imm32(0x3F07));
     common_x64_and(&m_code.emit, 32, common_x64_r(RSCRATCH2), PPCSTATE_SPR(SPR_GQR0 + i));
-    common_x64_lea(&m_code.emit, 64, RSCRATCH,
-                   common_x64_m(w ? asm_routines.single_store_quantized :
-                                    asm_routines.paired_store_quantized));
+    common_x64_lea(
+        &m_code.emit, 64, RSCRATCH,
+        common_x64_m(w ? routines->single_store_quantized : routines->paired_store_quantized));
     // 8-bit operations do not zero upper 32-bits of 64-bit registers.
     // Here we know that RSCRATCH's least significant byte is zero.
     common_x64_or(&m_code.emit, 8, common_x64_r(RSCRATCH), common_x64_r(RSCRATCH2));
@@ -140,11 +142,12 @@ void Jit64::psq_lXX(UGeckoInstruction inst)
   if (gqrIsConstant)
   {
     const u32 gqrValue = js.constantGqr[i] >> 16;
-    GenQuantizedLoad(w == 1, static_cast<EQuantizeType>(gqrValue & 0x7), (gqrValue & 0x3F00) >> 8);
+    jit64_gen_quantized_load(this, w == 1, static_cast<EQuantizeType>(gqrValue & 0x7),
+                             (gqrValue & 0x3F00) >> 8);
   }
   else
   {
-    FlushPCBeforeSlowAccess();
+    jit64_flush_pc(this);
 
     // Get the high part of the GQR register
     x64_oparg_t gqr = PPCSTATE_SPR(SPR_GQR0 + i);
@@ -153,7 +156,7 @@ void Jit64::psq_lXX(UGeckoInstruction inst)
     common_x64_and(&m_code.emit, 32, common_x64_r(RSCRATCH2), gqr);
     common_x64_lea(
         &m_code.emit, 64, RSCRATCH,
-        common_x64_m(w ? asm_routines.single_load_quantized : asm_routines.paired_load_quantized));
+        common_x64_m(w ? routines->single_load_quantized : routines->paired_load_quantized));
     // 8-bit operations do not zero upper 32-bits of 64-bit registers.
     // Here we know that RSCRATCH's least significant byte is zero.
     common_x64_or(&m_code.emit, 8, common_x64_r(RSCRATCH), common_x64_r(RSCRATCH2));

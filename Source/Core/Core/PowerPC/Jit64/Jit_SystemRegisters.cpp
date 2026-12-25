@@ -501,7 +501,7 @@ void Jit64::mfcr(UGeckoInstruction inst)
   int d = inst.RD;
 
   RCX64Reg scratch_guard = gpr.Scratch(RSCRATCH_EXTRA);
-  common_x64_call(&m_code.emit, asm_routines.mfcr);
+  common_x64_call(&m_code.emit, routines->mfcr);
 
   RCX64Reg Rd = gpr.Bind(d, RCMode::Write);
   RegCache::Realize(Rd);
@@ -711,7 +711,7 @@ void Jit64::mcrfs(UGeckoInstruction inst)
     common_x64_and(&m_code.emit, 32, common_x64_r(RSCRATCH2), common_x64_imm32(0xF));
   }
 
-  common_x64_lea(&m_code.emit, 64, scratch, MConst(ppc_cr_table));
+  common_x64_lea(&m_code.emit, 64, scratch, JIT64_MCONST(this, ppc_cr_table));
   common_x64_mov(&m_code.emit, 64, common_x64_r(scratch),
                  common_x64_mcomplex(scratch, RSCRATCH2, SCALE_8, 0));
   common_x64_mov(&m_code.emit, 64, CROffset(inst.CRFD), common_x64_r(scratch));
@@ -749,7 +749,7 @@ static const u32 s_fpscr_to_mxcsr[8] = {
 // Needs value of FPSCR in RSCRATCH.
 void Jit64::UpdateMXCSR()
 {
-  common_x64_lea(&m_code.emit, 64, RSCRATCH2, MConst(s_fpscr_to_mxcsr));
+  common_x64_lea(&m_code.emit, 64, RSCRATCH2, JIT64_MCONST(this, s_fpscr_to_mxcsr));
   common_x64_and(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm32(7));
   common_x64_ldmxcsr(&m_code.emit, common_x64_mcomplex(RSCRATCH2, RSCRATCH, SCALE_4, 0));
 }
@@ -855,7 +855,7 @@ void Jit64::mtfsfix(UGeckoInstruction inst)
 
   // Field 7 contains NI and RN.
   if (inst.CRFD == 7)
-    common_x64_ldmxcsr(&m_code.emit, MConst(s_fpscr_to_mxcsr, imm & 7));
+    common_x64_ldmxcsr(&m_code.emit, JIT64_MCONST_AT(this, s_fpscr_to_mxcsr, imm & 7));
 }
 
 void Jit64::mtfsfx(UGeckoInstruction inst)

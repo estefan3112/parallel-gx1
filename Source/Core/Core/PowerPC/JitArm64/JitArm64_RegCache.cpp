@@ -186,14 +186,14 @@ Arm64GPRCache::Arm64GPRCache() : Arm64RegCache(GUEST_GPR_COUNT + GUEST_CR_COUNT,
 // Returns if a register is set as an immediate. Only valid for guest GPRs.
 bool Arm64GPRCache::IsImm(size_t preg) const
 {
-  return m_jit->GetConstantPropagation().HasGPR(preg);
+  return const_prop_has(&m_jit->GetConstantPropagation(), preg);
 }
 
 // Gets the immediate that a register is set to. Only valid for guest GPRs.
 u32 Arm64GPRCache::GetImm(size_t preg) const
 {
-  ASSERT(m_jit->GetConstantPropagation().HasGPR(preg));
-  return m_jit->GetConstantPropagation().GetGPR(preg);
+  ASSERT(const_prop_has(&m_jit->GetConstantPropagation(), preg));
+  return const_prop_get(&m_jit->GetConstantPropagation(), preg);
 }
 
 bool Arm64GPRCache::IsCallerSaved(ARM64Reg reg) const
@@ -438,7 +438,7 @@ void Arm64GPRCache::SetImmediateInternal(size_t index, u32 imm, bool dirty)
     UnlockRegister(common_arm64_encode_reg_to_32(reg.GetReg()));
   reg.Discard();
   reg.SetDirty(dirty);
-  m_jit->GetConstantPropagation().SetGPR(index - GUEST_GPR_OFFSET, imm);
+  const_prop_set(&m_jit->GetConstantPropagation(), index - GUEST_GPR_OFFSET, imm);
 }
 
 void Arm64GPRCache::BindForWrite(size_t index, bool will_read, bool will_write)
@@ -481,7 +481,7 @@ void Arm64GPRCache::BindForWrite(size_t index, bool will_read, bool will_write)
   {
     reg.SetDirty(true);
     if (is_gpr)
-      m_jit->GetConstantPropagation().ClearGPR(index - GUEST_GPR_OFFSET);
+      const_prop_forget(&m_jit->GetConstantPropagation(), COMMON_BIT(index - GUEST_GPR_OFFSET));
   }
 }
 

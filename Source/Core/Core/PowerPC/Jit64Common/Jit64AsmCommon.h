@@ -1,43 +1,28 @@
-// Copyright 2015 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2015 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_POWERPC_JIT64COMMON_JIT64_ASM_COMMON_H
+#define CORE_POWERPC_JIT64COMMON_JIT64_ASM_COMMON_H
+
+#include <boolean.h>
+#include <retro_common_api.h>
 
 #include "Common/CommonTypes.h"
 #include "Core/PowerPC/Gekko.h"
 #include "Core/PowerPC/Jit64Common/EmuCodeBlock.h"
 #include "Core/PowerPC/JitCommon/JitAsmCommon.h"
 
-class Jit64;
+RETRO_BEGIN_DECLS
 
-class QuantizedMemoryRoutines : public EmuCodeBlock
-{
-public:
-  explicit QuantizedMemoryRoutines(Jit64& jit) : EmuCodeBlock(jit) {}
-  void GenQuantizedLoad(bool single, EQuantizeType type, int quantize);
-  void GenQuantizedStore(bool single, EQuantizeType type, int quantize);
+/* The code of a quantized load or store, in line in a block for one of the 64 scales, or with
+ * quantize -1 for the one the GQR in RSCRATCH2 has when it runs. See paired_load_quantized and
+ * its like for what they read and leave. */
+void jit64_gen_quantized_load(emu_code_block_t *e, bool single, EQuantizeType type, int quantize);
+void jit64_gen_quantized_store(emu_code_block_t *e, bool single, EQuantizeType type, int quantize);
 
-private:
-  void GenQuantizedLoadFloat(bool single, bool isInline);
-  void GenQuantizedStoreFloat(bool single, bool isInline);
-};
+/* Writes the routines that are not the dispatcher into e and notes where each is */
+void jit64_gen_common_routines(emu_code_block_t *e, CommonAsmRoutinesBase *routines);
 
-class CommonAsmRoutines : public CommonAsmRoutinesBase, public QuantizedMemoryRoutines
-{
-public:
-  explicit CommonAsmRoutines(Jit64& jit) : QuantizedMemoryRoutines(jit) {}
-  void GenFrsqrte();
-  void GenFres();
-  void GenMfcr();
+RETRO_END_DECLS
 
-protected:
-  void GenConvertDoubleToSingle();
-  void GenerateFmaddsEft();
-  void GeneratePsMaddEft();
-  const u8* GenQuantizedLoadRuntime(bool single, EQuantizeType type);
-  const u8* GenQuantizedStoreRuntime(bool single, EQuantizeType type);
-  void GenQuantizedLoads();
-  void GenQuantizedSingleLoads();
-  void GenQuantizedStores();
-  void GenQuantizedSingleStores();
-};
+#endif

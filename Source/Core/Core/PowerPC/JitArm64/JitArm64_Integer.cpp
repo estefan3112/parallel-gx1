@@ -15,7 +15,6 @@
 #include "Core/PowerPC/JitCommon/DivUtils.h"
 #include "Core/PowerPC/PPCTables.h"
 
-using namespace JitCommon;
 
 #define CARRY_IF_NEEDED_COND(carry, inst_without_carry, inst_with_carry, ...)                      \
   do                                                                                               \
@@ -1606,7 +1605,7 @@ void JitArm64::divwux(UGeckoInstruction inst)
       }
       else
       {
-        UnsignedMagic m = UnsignedDivisionConstants(divisor);
+        const unsigned_magic_t m = unsigned_division_constants(divisor);
 
         auto WI = allocate_reg ? gpr.GetScopedReg() : Arm64GPRCache::ScopedARM64Reg(RD);
         ARM64Reg XD = common_arm64_encode_reg_to_64(RD);
@@ -1746,7 +1745,7 @@ void JitArm64::divwx(UGeckoInstruction inst)
     else
     {
       // Optimize signed 32-bit integer division by a constant
-      SignedMagic m = SignedDivisionConstants(divisor);
+      const signed_magic_t m = signed_division_constants(divisor);
 
       ARM64Reg RD = gpr.R(d);
       auto WA = gpr.GetScopedReg();

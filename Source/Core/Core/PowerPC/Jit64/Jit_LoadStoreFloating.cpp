@@ -67,11 +67,11 @@ void Jit64::lfXXX(UGeckoInstruction inst)
   u32 registersInUse = CallerSavedRegistersInUse();
   if (update && jo.memcheck)
     registersInUse |= COMMON_BIT(RSCRATCH2);
-  SafeLoadToReg(RSCRATCH, addr, single ? 32 : 64, offset, registersInUse, false);
+  jit64_safe_load_to_reg(this, RSCRATCH, addr, single ? 32 : 64, offset, registersInUse, false, 0);
 
   if (single)
   {
-    ConvertSingleToDouble(Rd, RSCRATCH, true);
+    jit64_convert_single_to_double(this, Rd, RSCRATCH, true);
   }
   else
   {
@@ -117,7 +117,7 @@ void Jit64::stfXXX(UGeckoInstruction inst)
       RCX64Reg Rs = fpr.Bind(s, RCMode::Read);
       RegCache::Realize(Rs);
       common_x64_movapd_rm(&m_code.emit, XMM0, Rs);
-      common_x64_call(&m_code.emit, asm_routines.cdts);
+      common_x64_call(&m_code.emit, routines->cdts);
     }
   }
   else
@@ -133,8 +133,8 @@ void Jit64::stfXXX(UGeckoInstruction inst)
   if (!indexed && (!a || gpr.IsImm(a)))
   {
     u32 addr = (a ? gpr.Imm32(a) : 0) + imm;
-    bool exception = WriteToConstAddress(accessSize, common_x64_r(RSCRATCH), addr,
-                                         CallerSavedRegistersInUse(), update);
+    bool exception = jit64_write_to_const_address(this, accessSize, common_x64_r(RSCRATCH), addr,
+                                                  CallerSavedRegistersInUse(), update);
 
     if (update)
     {
@@ -146,7 +146,7 @@ void Jit64::stfXXX(UGeckoInstruction inst)
       {
         RCOpArg Ra = gpr.RevertableBind(a, RCMode::Write);
         RegCache::Realize(Ra);
-        MemoryExceptionCheck();
+        jit64_memory_exception_check(this);
         common_x64_mov(&m_code.emit, 32, Ra, common_x64_imm32(addr));
       }
     }
@@ -180,7 +180,8 @@ void Jit64::stfXXX(UGeckoInstruction inst)
   if (update)
     registersInUse |= COMMON_BIT(RSCRATCH2);
 
-  SafeWriteRegToReg(RSCRATCH, RSCRATCH2, accessSize, offset, registersInUse);
+  jit64_safe_write_reg_to_reg(this, common_x64_r(RSCRATCH), RSCRATCH2, accessSize, offset,
+                              registersInUse, 0);
 
   if (update)
     common_x64_mov(&m_code.emit, 32, Ra, common_x64_r(RSCRATCH2));
@@ -207,5 +208,6 @@ void Jit64::stfiwx(UGeckoInstruction inst)
     common_x64_movd_xmm_mr(&m_code.emit, common_x64_r(RSCRATCH), Rs.GetSimpleReg());
   else
     common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH), Rs);
-  SafeWriteRegToReg(RSCRATCH, RSCRATCH2, 32, 0, CallerSavedRegistersInUse());
+  jit64_safe_write_reg_to_reg(this, common_x64_r(RSCRATCH), RSCRATCH2, 32, 0,
+                              CallerSavedRegistersInUse(), 0);
 }

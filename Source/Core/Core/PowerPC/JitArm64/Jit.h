@@ -35,7 +35,7 @@ public:
   void Init();
   void Shutdown();
 
-  JitCommon::ConstantPropagation& GetConstantPropagation() { return m_constant_propagation; }
+  const_prop_t& GetConstantPropagation() { return m_constant_propagation; }
 
   bool IsInCodeSpace(const u8* ptr) const { return common_arm64_block_is_in_space(&m_code, ptr); }
   bool HandleFault(uintptr_t access_address, SContext* ctx);
@@ -369,7 +369,7 @@ protected:
   Arm64GPRCache gpr;
   Arm64FPRCache fpr;
 
-  JitCommon::ConstantPropagation m_constant_propagation;
+  const_prop_t m_constant_propagation = {};
 
 
 

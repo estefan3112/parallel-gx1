@@ -1,120 +1,85 @@
-// Copyright 2023 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2023 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_POWERPC_JITCOMMON_CONSTANT_PROPAGATION_H
+#define CORE_POWERPC_JITCOMMON_CONSTANT_PROPAGATION_H
+
+#include <boolean.h>
+#include <retro_common_api.h>
+#include <retro_inline.h>
 
 #include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
-#include "Core/PowerPC/PowerPC.h"
+#include "Core/PowerPC/Gekko.h"
 
-#include <cstddef>
+RETRO_BEGIN_DECLS
 
-namespace JitCommon
+/* What an instruction writes to a flag: nothing, or the flag cleared or set */
+enum
 {
-// What an instruction writes to a flag: nothing, or the flag cleared or set
-enum class FlagWrite : u8
-{
-  Unwritten,
-  Clear,
-  Set,
+   FLAG_UNWRITTEN = 0,
+   FLAG_CLEAR,
+   FLAG_SET
 };
 
-constexpr FlagWrite WriteFlag(bool value)
+typedef struct const_prop_result
 {
-  return value ? FlagWrite::Set : FlagWrite::Clear;
+   /* If gpr is non-negative, this is the value the instruction writes to that GPR. */
+   u32 gpr_value;
+
+   /* If the instruction couldn't be evaluated or doesn't output to a GPR, this is -1.
+    * Otherwise, this is the GPR that the instruction writes to. */
+   s8 gpr;
+
+   /* Whether the instruction was able to be fully evaluated with no side effects unaccounted for,
+    * or in other words, whether the JIT can skip emitting code for this instruction. */
+   bool instruction_fully_executed;
+
+   /* If true, CR0 needs to be set based on gpr_value. */
+   bool compute_rc;
+
+   /* What the instruction writes to the carry and overflow flags (FLAG_*) */
+   u8 carry;
+   u8 overflow;
+} const_prop_result_t;
+
+/* The GPRs whose values are known where a block is being compiled. All zero knows none. */
+typedef struct const_prop
+{
+   u32 gpr_values[32];
+   u32 known; /* a bit per GPR */
+} const_prop_t;
+
+const_prop_result_t const_prop_evaluate(const const_prop_t *cp, UGeckoInstruction inst, u64 flags);
+
+static INLINE bool const_prop_has(const const_prop_t *cp, size_t gpr)
+{
+   return (cp->known & COMMON_BIT(gpr)) != 0;
 }
 
-struct ConstantPropagationResult final
+static INLINE u32 const_prop_get(const const_prop_t *cp, size_t gpr)
 {
-  constexpr ConstantPropagationResult() = default;
+   return cp->gpr_values[gpr];
+}
 
-  constexpr ConstantPropagationResult(s8 gpr_, u32 gpr_value_, bool compute_rc_ = false)
-      : gpr_value(gpr_value_), gpr(gpr_), instruction_fully_executed(true), compute_rc(compute_rc_)
-  {
-  }
-
-  // If gpr is non-negative, this is the value the instruction writes to that GPR.
-  u32 gpr_value = 0;
-
-  // If the instruction couldn't be evaluated or doesn't output to a GPR, this is -1.
-  // Otherwise, this is the GPR that the instruction writes to.
-  s8 gpr = -1;
-
-  // Whether the instruction was able to be fully evaluated with no side effects unaccounted for,
-  // or in other words, whether the JIT can skip emitting code for this instruction.
-  bool instruction_fully_executed = false;
-
-  // If true, CR0 needs to be set based on gpr_value.
-  bool compute_rc = false;
-
-  // What the instruction writes to the carry flag
-  FlagWrite carry = FlagWrite::Unwritten;
-
-  // What the instruction writes to the overflow flag
-  FlagWrite overflow = FlagWrite::Unwritten;
-};
-
-class ConstantPropagation final
+static INLINE void const_prop_set(const_prop_t *cp, size_t gpr, u32 value)
 {
-public:
-  ConstantPropagationResult EvaluateInstruction(UGeckoInstruction inst, u64 flags) const;
+   cp->known |= COMMON_BIT(gpr);
+   cp->gpr_values[gpr] = value;
+}
 
-  void Apply(ConstantPropagationResult result);
+/* Forgets the GPRs of a mask */
+static INLINE void const_prop_forget(const_prop_t *cp, u32 gprs)
+{
+   cp->known &= ~gprs;
+}
 
-  template <typename... Args>
-  bool HasGPR(Args... gprs) const
-  {
-    return HasGPRs((COMMON_BIT(gprs) | ...));
-  }
+static INLINE void const_prop_apply(const_prop_t *cp, const const_prop_result_t *result)
+{
+   if (result->gpr >= 0)
+      const_prop_set(cp, (size_t)result->gpr, result->gpr_value);
+}
 
-  bool HasGPRs(u32 gprs) const { return (m_gpr_values_known & gprs) == gprs; }
+RETRO_END_DECLS
 
-  u32 GetGPR(size_t gpr) const { return m_gpr_values[gpr]; }
-
-  void SetGPR(size_t gpr, u32 value)
-  {
-    m_gpr_values_known |= COMMON_BIT(gpr);
-    m_gpr_values[gpr] = value;
-  }
-
-  template <typename... Args> void ClearGPR(Args... gprs) { ClearGPRs((COMMON_BIT(gprs) | ...)); }
-
-  void ClearGPRs(u32 gprs) { m_gpr_values_known &= ~gprs; }
-
-  void Clear() { m_gpr_values_known = 0; }
-
-private:
-  ConstantPropagationResult EvaluateMulImm(UGeckoInstruction inst) const;
-  ConstantPropagationResult EvaluateSubImmCarry(UGeckoInstruction inst) const;
-  ConstantPropagationResult EvaluateAddImm(UGeckoInstruction inst) const;
-  ConstantPropagationResult EvaluateAddImmCarry(UGeckoInstruction inst) const;
-  ConstantPropagationResult EvaluateRlwimix(UGeckoInstruction inst) const;
-  ConstantPropagationResult EvaluateRlwinmxRlwnmx(UGeckoInstruction inst, u32 shift) const;
-  ConstantPropagationResult EvaluateBitwiseImm(UGeckoInstruction inst,
-                                               u32 (*do_op)(u32, u32)) const;
-  ConstantPropagationResult EvaluateTable31(UGeckoInstruction inst, u64 flags) const;
-  ConstantPropagationResult EvaluateTable31Negx(UGeckoInstruction inst, u64 flags) const;
-  ConstantPropagationResult EvaluateTable31S(UGeckoInstruction inst) const;
-  ConstantPropagationResult EvaluateTable31AB(UGeckoInstruction inst, u64 flags) const;
-  ConstantPropagationResult EvaluateTable31ABOneRegisterKnown(UGeckoInstruction inst, u64 flags,
-                                                              u32 value, bool known_reg_is_b) const;
-  ConstantPropagationResult EvaluateTable31ABIdenticalRegisters(UGeckoInstruction inst,
-                                                                u64 flags) const;
-  ConstantPropagationResult EvaluateTable31SB(UGeckoInstruction inst) const;
-  ConstantPropagationResult EvaluateTable31SBOneRegisterKnown(UGeckoInstruction inst, u32 value,
-                                                              bool known_reg_is_b) const;
-  ConstantPropagationResult EvaluateTable31SBIdenticalRegisters(UGeckoInstruction inst) const;
-
-  static constexpr ConstantPropagationResult DO_NOTHING = [] {
-    ConstantPropagationResult result;
-    result.instruction_fully_executed = true;
-    return result;
-  }();
-
-  static constexpr size_t GPR_COUNT = 32;
-
-  u32 m_gpr_values[GPR_COUNT];
-  u32 m_gpr_values_known = 0;
-};
-
-}  // namespace JitCommon
+#endif

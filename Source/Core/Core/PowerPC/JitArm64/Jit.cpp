@@ -300,7 +300,7 @@ void JitArm64::FallBackToInterpreter(UGeckoInstruction inst)
   gpr.ResetCRRegisters(js.op->crOut);
 
   // We must also update constant propagation
-  m_constant_propagation.ClearGPRs(js.op->regsOut);
+  const_prop_forget(&m_constant_propagation, js.op->regsOut);
 
   if (js.op->opinfo->flags & FL_SET_MSR)
     EmitUpdateMembase();
@@ -1222,7 +1222,7 @@ bool JitArm64::DoJit(u32 em_address, jit_block_t* b, u32 nextPC)
     }
   }
 
-  m_constant_propagation.Clear();
+  const_prop_forget(&m_constant_propagation, 0xFFFFFFFF);
 
   if (!address_set_contains(&js.noSpeculativeConstantsAddresses, js.blockStart))
   {
@@ -1358,19 +1358,19 @@ bool JitArm64::DoJit(u32 em_address, jit_block_t* b, u32 nextPC)
         FlushCarry();
         gpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);
         fpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);
-        m_constant_propagation.Clear();
+        const_prop_forget(&m_constant_propagation, 0xFFFFFFFF);
 
         CompileInstruction(op);
       }
       else
       {
-        const JitCommon::ConstantPropagationResult constant_propagation_result =
-            m_constant_propagation.EvaluateInstruction(op.inst, opinfo->flags);
+        const const_prop_result_t constant_propagation_result =
+            const_prop_evaluate(&m_constant_propagation, op.inst, opinfo->flags);
 
         if (!constant_propagation_result.instruction_fully_executed)
           CompileInstruction(op);
 
-        m_constant_propagation.Apply(constant_propagation_result);
+        const_prop_apply(&m_constant_propagation, &constant_propagation_result);
 
         if (constant_propagation_result.gpr >= 0)
         {
@@ -1380,12 +1380,11 @@ bool JitArm64::DoJit(u32 em_address, jit_block_t* b, u32 nextPC)
 
         if (constant_propagation_result.instruction_fully_executed)
         {
-          if (constant_propagation_result.carry != JitCommon::FlagWrite::Unwritten)
-            ComputeCarry(constant_propagation_result.carry == JitCommon::FlagWrite::Set);
+          if (constant_propagation_result.carry != FLAG_UNWRITTEN)
+            ComputeCarry(constant_propagation_result.carry == FLAG_SET);
 
-          if (constant_propagation_result.overflow != JitCommon::FlagWrite::Unwritten)
-            GenerateConstantOverflow(constant_propagation_result.overflow ==
-                                     JitCommon::FlagWrite::Set);
+          if (constant_propagation_result.overflow != FLAG_UNWRITTEN)
+            GenerateConstantOverflow(constant_propagation_result.overflow == FLAG_SET);
 
           if (constant_propagation_result.compute_rc)
             ComputeRC0(constant_propagation_result.gpr_value);

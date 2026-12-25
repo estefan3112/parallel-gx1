@@ -540,8 +540,10 @@ delivery summary, not in the commit message.
   it for any change to that file.
   `Tools/stutter/interp.sh` runs the interpreter's instructions on made-up
   registers, and checks that a DSI leaves them as they were, the quantized
-  loads and stores, and the sums with their flags; it must print PASS. Run
-  it for any change to `Core/PowerPC/Interpreter`.
+  loads and stores, the sums with their flags, and that the recompilers'
+  constant propagation and division constants give the same; it must print
+  PASS. Run it for any change to `Core/PowerPC/Interpreter` or to
+  `ConstantPropagation.c` and `DivUtils.c` in `Core/PowerPC/JitCommon`.
   `Tools/stutter/realwm.sh` runs `Core/HW/WiimoteReal` with HID devices
   that are made up: what goes through a real Wii Remote, the slots and the
   pool, and the core going while remotes are found, do not answer or do

@@ -217,7 +217,8 @@ void Jit64::lXXx(UGeckoInstruction inst)
   if (update && storeAddress)
     registersInUse |= COMMON_BIT(RSCRATCH2);
 
-  SafeLoadToReg(Rd, opAddress, accessSize, loadOffset, registersInUse, signExtend);
+  jit64_safe_load_to_reg(this, Rd, opAddress, accessSize, loadOffset, registersInUse, signExtend,
+                         0);
 
   if (update && storeAddress)
     common_x64_mov(&m_code.emit, 32, Ra, opAddress);
@@ -329,7 +330,7 @@ void Jit64::dcbx(UGeckoInstruction inst)
   if (m_ppc_state->feature_flags & FEATURE_FLAG_MSR_IR)
   {
     // Translate effective address to physical address.
-    bat_lookup_failed = BATAddressLookup(addr, tmp, m_jit.m_mmu->ibat_table);
+    bat_lookup_failed = jit64_bat_address_lookup(this, addr, tmp, m_mmu->ibat_table);
     common_x64_mov(&m_code.emit, 32, common_x64_r(tmp), common_x64_r(effective_address));
     common_x64_and(&m_code.emit, 32, common_x64_r(tmp), common_x64_imm32(PPC_BAT_PAGE_SIZE - 1));
     common_x64_and(&m_code.emit, 32, common_x64_r(addr),
@@ -354,7 +355,7 @@ void Jit64::dcbx(UGeckoInstruction inst)
     common_x64_j_cc_to(&m_code.emit, CC_NZ, loop_start);
   }
 
-  SwitchToFarCode();
+  jit64_switch_to_far_code(this);
   common_x64_set_jump_target(&m_code.emit, invalidate_needed);
   if (m_ppc_state->feature_flags & FEATURE_FLAG_MSR_IR)
     common_x64_set_jump_target(&m_code.emit, bat_lookup_failed);
@@ -377,10 +378,10 @@ void Jit64::dcbx(UGeckoInstruction inst)
                                     m_system->GetJitInterface(), effective_address);
   }
   common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse, 0, 0);
-  asm_routines.ResetStack(&m_code.emit);
+  jit64_reset_stack(&m_code.emit);
 
   x64_fixup_branch_t done = common_x64_j(&m_code.emit, X64_JUMP_NEAR);
-  SwitchToNearCode();
+  jit64_switch_to_near_code(this);
   common_x64_set_jump_target(&m_code.emit, done);
 }
 
@@ -429,8 +430,8 @@ void Jit64::dcbz(UGeckoInstruction inst)
     end_dcbz_hack = common_x64_j_cc(&m_code.emit, CC_L, X64_JUMP_SHORT);
   }
 
-  bool emit_fast_path = (m_ppc_state->feature_flags & FEATURE_FLAG_MSR_DR) &&
-                        m_jit.jo.fastmem_arena && !m_accurate_cpu_cache_enabled;
+  bool emit_fast_path = (m_ppc_state->feature_flags & FEATURE_FLAG_MSR_DR) && jo.fastmem_arena &&
+                        !m_accurate_cpu_cache_enabled;
 
   if (emit_fast_path)
   {
@@ -459,10 +460,10 @@ void Jit64::dcbz(UGeckoInstruction inst)
     }
 
     // Slow path: call the general-case code.
-    SwitchToFarCode();
+    jit64_switch_to_far_code(this);
     common_x64_set_jump_target(&m_code.emit, slow);
   }
-  FlushPCBeforeSlowAccess();
+  jit64_flush_pc(this);
   u32 registersInUse = CallerSavedRegistersInUse();
   common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse, 0, 0);
   common_x64_abi_call_function_pr(&m_code.emit, (const void*)mmu_clear_dcache_line, m_mmu,
@@ -472,7 +473,7 @@ void Jit64::dcbz(UGeckoInstruction inst)
   if (emit_fast_path)
   {
     x64_fixup_branch_t end_far_code = common_x64_j(&m_code.emit, X64_JUMP_NEAR);
-    SwitchToNearCode();
+    jit64_switch_to_near_code(this);
     common_x64_set_jump_target(&m_code.emit, end_far_code);
   }
 
@@ -517,7 +518,8 @@ void Jit64::stX(UGeckoInstruction inst)
     const bool exception = [&] {
       RCOpArg Rs = gpr.Use(s, RCMode::Read);
       RegCache::Realize(Rs);
-      return WriteToConstAddress(accessSize, Rs, addr, CallerSavedRegistersInUse(), update);
+      return jit64_write_to_const_address(this, accessSize, Rs, addr, CallerSavedRegistersInUse(),
+                                          update);
     }();
     if (update)
     {
@@ -529,7 +531,7 @@ void Jit64::stX(UGeckoInstruction inst)
       {
         RCOpArg Ra = gpr.RevertableBind(a, RCMode::Write);
         RegCache::Realize(Ra);
-        MemoryExceptionCheck();
+        jit64_memory_exception_check(this);
         common_x64_mov(&m_code.emit, 32, Ra, common_x64_imm32(addr));
       }
     }
@@ -538,7 +540,7 @@ void Jit64::stX(UGeckoInstruction inst)
   {
     RCX64Reg Ra = gpr.Bind(a, update ? RCMode::ReadWrite : RCMode::Read);
     RCOpArg reg_value;
-    if (WriteClobbersRegValue(accessSize, /* swap */ true))
+    if (jit64_write_clobbers_reg_value(accessSize, /* swap */ true))
     {
       if (gpr.IsImm(s))
       {
@@ -557,8 +559,9 @@ void Jit64::stX(UGeckoInstruction inst)
       reg_value = gpr.BindOrImm(s, RCMode::Read);
     }
     RegCache::Realize(Ra, reg_value);
-    SafeWriteRegToReg(reg_value, Ra, accessSize, offset, CallerSavedRegistersInUse(),
-                      SAFE_LOADSTORE_CLOBBER_RSCRATCH_INSTEAD_OF_ADDR);
+    jit64_safe_write_reg_to_reg(this, reg_value, Ra, accessSize, offset,
+                                CallerSavedRegistersInUse(),
+                                SAFE_LOADSTORE_CLOBBER_RSCRATCH_INSTEAD_OF_ADDR);
 
     if (update)
       common_x64_add(&m_code.emit, 32, Ra, common_x64_imm32((u32)offset));
@@ -595,7 +598,7 @@ void Jit64::stXx(UGeckoInstruction inst)
     break;
   }
 
-  const bool does_clobber = WriteClobbersRegValue(accessSize, /* swap */ !byte_reverse);
+  const bool does_clobber = jit64_write_clobbers_reg_value(accessSize, /* swap */ !byte_reverse);
 
   RCOpArg Ra = update ? gpr.Bind(a, RCMode::ReadWrite) : gpr.Use(a, RCMode::Read);
   RCOpArg Rb = gpr.Use(b, RCMode::Read);
@@ -614,8 +617,8 @@ void Jit64::stXx(UGeckoInstruction inst)
   u32 registersInUse = CallerSavedRegistersInUse();
   if (update)
     registersInUse |= COMMON_BIT(RSCRATCH2);
-  SafeWriteRegToReg(Rs, RSCRATCH2, accessSize, 0, registersInUse,
-                    byte_reverse ? SAFE_LOADSTORE_NO_SWAP : 0);
+  jit64_safe_write_reg_to_reg(this, Rs, RSCRATCH2, accessSize, 0, registersInUse,
+                              byte_reverse ? SAFE_LOADSTORE_NO_SWAP : 0);
 
   if (update)
     common_x64_mov(&m_code.emit, 32, Ra, common_x64_r(RSCRATCH2));
@@ -637,8 +640,8 @@ void Jit64::lmw(UGeckoInstruction inst)
   }
   for (int i = d; i < 32; i++)
   {
-    SafeLoadToReg(RSCRATCH, common_x64_r(RSCRATCH2), 32, (i - d) * 4,
-                  CallerSavedRegistersInUse() | COMMON_BIT(RSCRATCH2), false);
+    jit64_safe_load_to_reg(this, RSCRATCH, common_x64_r(RSCRATCH2), 32, (i - d) * 4,
+                           CallerSavedRegistersInUse() | COMMON_BIT(RSCRATCH2), false, 0);
     RCOpArg Ri = gpr.Bind(i, RCMode::Write);
     RegCache::Realize(Ri);
     common_x64_mov(&m_code.emit, 32, Ri, common_x64_r(RSCRATCH));
@@ -668,8 +671,8 @@ void Jit64::stmw(UGeckoInstruction inst)
       common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH2), Ri);
       Ri = RCOpArg::R(RSCRATCH2);
     }
-    SafeWriteRegToReg(Ri, RSCRATCH, 32, (i - d) * 4 + (u32)(s32)inst.SIMM_16,
-                      CallerSavedRegistersInUse());
+    jit64_safe_write_reg_to_reg(this, Ri, RSCRATCH, 32, (i - d) * 4 + (u32)(s32)inst.SIMM_16,
+                                CallerSavedRegistersInUse(), 0);
   }
 }
 

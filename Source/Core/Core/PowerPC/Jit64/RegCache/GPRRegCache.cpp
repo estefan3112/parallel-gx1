@@ -16,19 +16,19 @@ GPRRegCache::GPRRegCache(Jit64& jit) : RegCache{jit, false}
 
 bool GPRRegCache::IsImm(preg_t preg) const
 {
-  return m_jit.GetConstantPropagation().HasGPR(preg);
+  return const_prop_has(&m_jit.GetConstantPropagation(), preg);
 }
 
 u32 GPRRegCache::Imm32(preg_t preg) const
 {
-  ASSERT(m_jit.GetConstantPropagation().HasGPR(preg));
-  return m_jit.GetConstantPropagation().GetGPR(preg);
+  ASSERT(const_prop_has(&m_jit.GetConstantPropagation(), preg));
+  return const_prop_get(&m_jit.GetConstantPropagation(), preg);
 }
 
 s32 GPRRegCache::SImm32(preg_t preg) const
 {
-  ASSERT(m_jit.GetConstantPropagation().HasGPR(preg));
-  return m_jit.GetConstantPropagation().GetGPR(preg);
+  ASSERT(const_prop_has(&m_jit.GetConstantPropagation(), preg));
+  return const_prop_get(&m_jit.GetConstantPropagation(), preg);
 }
 
 x64_oparg_t GPRRegCache::R(preg_t preg) const
@@ -37,9 +37,9 @@ x64_oparg_t GPRRegCache::R(preg_t preg) const
   {
     return common_x64_r(m_regs[preg].GetHostRegister());
   }
-  else if (m_jit.GetConstantPropagation().HasGPR(preg))
+  else if (const_prop_has(&m_jit.GetConstantPropagation(), preg))
   {
-    return common_x64_imm32(m_jit.GetConstantPropagation().GetGPR(preg));
+    return common_x64_imm32(const_prop_get(&m_jit.GetConstantPropagation(), preg));
   }
   else
   {
@@ -55,10 +55,10 @@ void GPRRegCache::StoreRegister(preg_t preg, const x64_oparg_t& new_loc,
   {
     common_x64_mov(m_emitter, 32, new_loc, common_x64_r(m_regs[preg].GetHostRegister()));
   }
-  else if (m_jit.GetConstantPropagation().HasGPR(preg))
+  else if (const_prop_has(&m_jit.GetConstantPropagation(), preg))
   {
     common_x64_mov(m_emitter, 32, new_loc,
-                   common_x64_imm32(m_jit.GetConstantPropagation().GetGPR(preg)));
+                   common_x64_imm32(const_prop_get(&m_jit.GetConstantPropagation(), preg)));
   }
   else
   {
@@ -69,11 +69,11 @@ void GPRRegCache::StoreRegister(preg_t preg, const x64_oparg_t& new_loc,
 
 void GPRRegCache::LoadRegister(preg_t preg, X64Reg new_loc)
 {
-  const JitCommon::ConstantPropagation& constant_propagation = m_jit.GetConstantPropagation();
-  if (constant_propagation.HasGPR(preg))
+  const const_prop_t* constant_propagation = &m_jit.GetConstantPropagation();
+  if (const_prop_has(constant_propagation, preg))
   {
     common_x64_mov(m_emitter, 32, common_x64_r(new_loc),
-                   common_x64_imm32(constant_propagation.GetGPR(preg)));
+                   common_x64_imm32(const_prop_get(constant_propagation, preg)));
   }
   else
   {
@@ -85,7 +85,7 @@ void GPRRegCache::LoadRegister(preg_t preg, X64Reg new_loc)
 
 void GPRRegCache::DiscardImm(preg_t preg)
 {
-  m_jit.GetConstantPropagation().ClearGPR(preg);
+  const_prop_forget(&m_jit.GetConstantPropagation(), COMMON_BIT(preg));
 }
 
 x64_oparg_t GPRRegCache::GetDefaultLocation(preg_t preg) const
@@ -114,7 +114,7 @@ void GPRRegCache::SetImmediate32(preg_t preg, u32 imm_value, bool dirty)
   // processing speculative constants.
   if (dirty)
     DiscardRegister(preg);
-  m_jit.GetConstantPropagation().SetGPR(preg, imm_value);
+  const_prop_set(&m_jit.GetConstantPropagation(), preg, imm_value);
 }
 
 u32 GPRRegCache::GetRegUtilization() const

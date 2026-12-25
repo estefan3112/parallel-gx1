@@ -41,7 +41,7 @@ void Jit64::SetFPRFIfNeeded(const x64_oparg_t& input, bool single)
   else
     common_x64_movsd_rm(&m_code.emit, xmm, input);
 
-  SetFPRF(xmm, single);
+  jit64_set_fprf(this, xmm, single);
 }
 
 void Jit64::FinalizeSingleResult(X64Reg output, const x64_oparg_t& input, bool packed,
@@ -111,7 +111,7 @@ x64_fixup_branch_t Jit64::HandleNaNs(UGeckoInstruction inst, X64Reg xmm, X64Reg 
 
     common_x64_ucomisd(&m_code.emit, xmm, common_x64_r(xmm));
     x64_fixup_branch_t handle_nan = common_x64_j_cc(&m_code.emit, CC_P, X64_JUMP_NEAR);
-    SwitchToFarCode();
+    jit64_switch_to_far_code(this);
     common_x64_set_jump_target(&m_code.emit, handle_nan);
 
     // If any inputs are NaNs, pick the first NaN of them
@@ -135,10 +135,10 @@ x64_fixup_branch_t Jit64::HandleNaNs(UGeckoInstruction inst, X64Reg xmm, X64Reg 
     // Turn SNaNs into QNaNs (or finish writing the PPC default NaN)
     for (u32 i = 0; i < num_fixups; i++)
       common_x64_set_jump_target(&m_code.emit, fixups[i]);
-    common_x64_orpd(&m_code.emit, xmm, MConst(psGeneratedQNaN));
+    common_x64_orpd(&m_code.emit, xmm, JIT64_MCONST(this, psGeneratedQNaN));
 
     x64_fixup_branch_t done = common_x64_j(&m_code.emit, X64_JUMP_NEAR);
-    SwitchToNearCode();
+    jit64_switch_to_near_code(this);
     return done;
   }
   else
@@ -149,20 +149,21 @@ x64_fixup_branch_t Jit64::HandleNaNs(UGeckoInstruction inst, X64Reg xmm, X64Reg 
 
     if (cpu_info.bSSE4_1)
     {
-      avx_op(common_x64_vcmppd, common_x64_cmppd, clobber, common_x64_r(xmm), common_x64_r(xmm),
-             CMP_UNORD);
+      jit64_avx_op_imm(this, common_x64_vcmppd, common_x64_cmppd, clobber, common_x64_r(xmm),
+                       common_x64_r(xmm), CMP_UNORD, XMM0);
       common_x64_ptest(&m_code.emit, clobber, common_x64_r(clobber));
       x64_fixup_branch_t handle_nan = common_x64_j_cc(&m_code.emit, CC_NZ, X64_JUMP_NEAR);
-      SwitchToFarCode();
+      jit64_switch_to_far_code(this);
       common_x64_set_jump_target(&m_code.emit, handle_nan);
 
       // Replace NaNs with PPC default NaN
       ASSERT_MSG(DYNA_REC, clobber == XMM0, "BLENDVPD implicitly uses XMM0");
-      common_x64_blendvpd(&m_code.emit, xmm, MConst(psGeneratedQNaN));
+      common_x64_blendvpd(&m_code.emit, xmm, JIT64_MCONST(this, psGeneratedQNaN));
 
       // If any inputs are NaNs, use those instead
       const auto check_input = [&](const x64_oparg_t& Rx) {
-        avx_op(common_x64_vcmppd, common_x64_cmppd, clobber, Rx, Rx, CMP_UNORD);
+        jit64_avx_op_imm(this, common_x64_vcmppd, common_x64_cmppd, clobber, Rx, Rx, CMP_UNORD,
+                         XMM0);
         common_x64_blendvpd(&m_code.emit, xmm, Rx);
       };
       if (Rc)
@@ -183,13 +184,13 @@ x64_fixup_branch_t Jit64::HandleNaNs(UGeckoInstruction inst, X64Reg xmm, X64Reg 
       common_x64_movmskpd(&m_code.emit, RSCRATCH, common_x64_r(clobber));
       common_x64_test(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_r(RSCRATCH));
       x64_fixup_branch_t handle_nan = common_x64_j_cc(&m_code.emit, CC_NZ, X64_JUMP_NEAR);
-      SwitchToFarCode();
+      jit64_switch_to_far_code(this);
       common_x64_set_jump_target(&m_code.emit, handle_nan);
 
       // Replace NaNs with PPC default NaN
       common_x64_movapd_rm(&m_code.emit, tmp, common_x64_r(clobber));
       common_x64_andnpd(&m_code.emit, clobber, common_x64_r(xmm));
-      common_x64_andpd(&m_code.emit, tmp, MConst(psGeneratedQNaN));
+      common_x64_andpd(&m_code.emit, tmp, JIT64_MCONST(this, psGeneratedQNaN));
       common_x64_orpd(&m_code.emit, tmp, common_x64_r(clobber));
       common_x64_movapd_rm(&m_code.emit, xmm, tmp);
 
@@ -211,13 +212,13 @@ x64_fixup_branch_t Jit64::HandleNaNs(UGeckoInstruction inst, X64Reg xmm, X64Reg 
     }
 
     // Turn SNaNs into QNaNs
-    avx_op(common_x64_vcmppd, common_x64_cmppd, clobber, common_x64_r(xmm), common_x64_r(xmm),
-           CMP_UNORD);
-    common_x64_andpd(&m_code.emit, clobber, MConst(psGeneratedQNaN));
+    jit64_avx_op_imm(this, common_x64_vcmppd, common_x64_cmppd, clobber, common_x64_r(xmm),
+                     common_x64_r(xmm), CMP_UNORD, XMM0);
+    common_x64_andpd(&m_code.emit, clobber, JIT64_MCONST(this, psGeneratedQNaN));
     common_x64_orpd(&m_code.emit, xmm, common_x64_r(clobber));
 
     x64_fixup_branch_t done = common_x64_j(&m_code.emit, X64_JUMP_NEAR);
-    SwitchToNearCode();
+    jit64_switch_to_near_code(this);
     return done;
   }
 }
@@ -287,12 +288,12 @@ void Jit64::fp_arith(UGeckoInstruction inst)
   {
     if (a == d && !preserve_inputs)
     {
-      Force25BitPrecision(XMM0, Rarg2, XMM1);
+      jit64_force_25_bit_precision(this, XMM0, Rarg2, XMM1);
       common_x64_write_sse_op(&m_code.emit, op_prefix, op, Rd, common_x64_r(XMM0), 0);
     }
     else
     {
-      Force25BitPrecision(dest, Rarg2, XMM0);
+      jit64_force_25_bit_precision(this, dest, Rarg2, XMM0);
       common_x64_write_sse_op(&m_code.emit, op_prefix, op, dest, Ra, 0);
     }
   }
@@ -496,16 +497,16 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
       if (error_free_transformation && madds0)
       {
         common_x64_movddup(&m_code.emit, Rc_rounded, Rc);
-        Force25BitPrecision(Rc_rounded, common_x64_r(Rc_rounded), XMM2);
+        jit64_force_25_bit_precision(this, Rc_rounded, common_x64_r(Rc_rounded), XMM2);
       }
       else if (error_free_transformation && madds1)
       {
-        avx_op(common_x64_vshufpd, common_x64_shufpd, Rc_rounded, Rc, Rc, 3);
-        Force25BitPrecision(Rc_rounded, common_x64_r(Rc_rounded), XMM2);
+        jit64_avx_op_imm(this, common_x64_vshufpd, common_x64_shufpd, Rc_rounded, Rc, Rc, 3, XMM0);
+        jit64_force_25_bit_precision(this, Rc_rounded, common_x64_r(Rc_rounded), XMM2);
       }
       else
       {
-        Force25BitPrecision(Rc_rounded, Rc, XMM2);
+        jit64_force_25_bit_precision(this, Rc_rounded, Rc, XMM2);
       }
     }
 
@@ -516,7 +517,7 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
         if (want_rc_rounded)
           common_x64_movapd_rm(&m_code.emit, XMM1, common_x64_r(Rc_rounded));
         else if (round_input)
-          Force25BitPrecision(XMM1, Rc, XMM2);
+          jit64_force_25_bit_precision(this, XMM1, Rc, XMM2);
         else if (Rc.IsSimpleReg())
           common_x64_movapd_rm(&m_code.emit, XMM1, Rc);
         else
@@ -526,7 +527,7 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
       {
         common_x64_movhlps(&m_code.emit, XMM1, want_rc_rounded ? Rc_rounded : Rc.GetSimpleReg());
         if (round_input && !want_rc_rounded)
-          Force25BitPrecision(XMM1, common_x64_r(XMM1), XMM2);
+          jit64_force_25_bit_precision(this, XMM1, common_x64_r(XMM1), XMM2);
       }
 
       // Write the result from the previous loop iteration into result_xmm so we don't lose it.
@@ -554,7 +555,7 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
       }
 
       if (subtract)
-        common_x64_xorps(&m_code.emit, XMM2, MConst(psSignBits));
+        common_x64_xorps(&m_code.emit, XMM2, JIT64_MCONST(this, psSignBits));
 
       u32 scratch_registers_to_save = 0;
       if (packed && i == 0)
@@ -584,7 +585,8 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
       if (madds0)
         common_x64_movddup(&m_code.emit, Rc_duplicated, Rc);
       else if (madds1)
-        avx_op(common_x64_vshufpd, common_x64_shufpd, Rc_duplicated, Rc, Rc, 3);
+        jit64_avx_op_imm(this, common_x64_vshufpd, common_x64_shufpd, Rc_duplicated, Rc, Rc, 3,
+                         XMM0);
       else
         DEBUG_ASSERT(false);
     }
@@ -597,21 +599,21 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
       if (want_rc_duplicated)
         common_x64_movapd_mr(&m_code.emit, common_x64_r(Rc_duplicated), result_xmm);
       if (round_input)
-        Force25BitPrecision(result_xmm, common_x64_r(result_xmm), scratch_xmm);
+        jit64_force_25_bit_precision(this, result_xmm, common_x64_r(result_xmm), scratch_xmm);
     }
     else if (madds1)
     {
-      avx_op(common_x64_vshufpd, common_x64_shufpd, result_xmm, Rc, Rc, 3);
+      jit64_avx_op_imm(this, common_x64_vshufpd, common_x64_shufpd, result_xmm, Rc, Rc, 3, XMM0);
       if (want_rc_duplicated)
         common_x64_movapd_mr(&m_code.emit, common_x64_r(Rc_duplicated), result_xmm);
       if (round_input)
-        Force25BitPrecision(result_xmm, common_x64_r(result_xmm), scratch_xmm);
+        jit64_force_25_bit_precision(this, result_xmm, common_x64_r(result_xmm), scratch_xmm);
     }
     else
     {
       DEBUG_ASSERT(!want_rc_duplicated);
       if (round_input)
-        Force25BitPrecision(result_xmm, Rc, scratch_xmm);
+        jit64_force_25_bit_precision(this, result_xmm, Rc, scratch_xmm);
       else
         common_x64_movapd_rm(&m_code.emit, result_xmm, Rc);
     }
@@ -704,12 +706,13 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
     {
       // a' := s - b
       if (subtract)
-        avx_op(0x66, sseADD, XMM0, common_x64_r(XMM1), Rb);
+        jit64_avx_op(this, 0x66, sseADD, XMM0, common_x64_r(XMM1), Rb, true, false, XMM0);
       else
-        avx_op(0x66, sseSUB, XMM0, common_x64_r(XMM1), Rb);
+        jit64_avx_op(this, 0x66, sseSUB, XMM0, common_x64_r(XMM1), Rb, true, false, XMM0);
 
       // b' := s - a'
-      avx_op(0x66, sseSUB, XMM2, common_x64_r(XMM1), common_x64_r(XMM0));
+      jit64_avx_op(this, 0x66, sseSUB, XMM2, common_x64_r(XMM1), common_x64_r(XMM0), true, false,
+                   XMM0);
 
       // da := a - a'
       if (software_fma)
@@ -718,7 +721,8 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
         const u32 registers_in_use_1 = registers_to_save(scratch_registers_to_save);
         common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registers_in_use_1, 0, 0);
 
-        avx_op(0x00, sseXOR, XMM2, common_x64_r(XMM0), MConst(psSignBits));
+        jit64_avx_op(this, 0x00, sseXOR, XMM2, common_x64_r(XMM0), JIT64_MCONST(this, psSignBits),
+                     true, false, XMM0);
         common_x64_movapd_rm(&m_code.emit, XMM0, common_x64_r(Rc_rounded_duplicated));
         common_x64_movapd_rm(&m_code.emit, XMM1, Ra);
 
@@ -741,7 +745,7 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
         common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registers_in_use_2, 0, 0);
 
         common_x64_movhlps(&m_code.emit, XMM2, XMM0);
-        common_x64_xorps(&m_code.emit, XMM2, MConst(psSignBits));
+        common_x64_xorps(&m_code.emit, XMM2, JIT64_MCONST(this, psSignBits));
         common_x64_movhlps(&m_code.emit, XMM0, Rc_rounded_duplicated);
         common_x64_movhlps(&m_code.emit, XMM1, Ra.GetSimpleReg());
 
@@ -759,29 +763,32 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
       }
       else
       {
-        avx_op(0x66, sseMUL, XMM3, common_x64_r(Rc_rounded_duplicated), Ra);
-        avx_op(0x66, sseSUB, XMM0, common_x64_r(XMM3), common_x64_r(XMM0), true, false, XMM3);
+        jit64_avx_op(this, 0x66, sseMUL, XMM3, common_x64_r(Rc_rounded_duplicated), Ra, true, false,
+                     XMM0);
+        jit64_avx_op(this, 0x66, sseSUB, XMM0, common_x64_r(XMM3), common_x64_r(XMM0), true, false,
+                     XMM3);
       }
 
       // db := b - b'
       // (Transformed into -db := b' - b)
       if (subtract)
-        avx_op(0x66, sseADD, XMM2, common_x64_r(XMM2), Rb);
+        jit64_avx_op(this, 0x66, sseADD, XMM2, common_x64_r(XMM2), Rb, true, false, XMM0);
       else
-        avx_op(0x66, sseSUB, XMM2, common_x64_r(XMM2), Rb);
+        jit64_avx_op(this, 0x66, sseSUB, XMM2, common_x64_r(XMM2), Rb, true, false, XMM0);
 
-      common_x64_call(&m_code.emit, GetAsmRoutines()->ps_madd_eft);
+      common_x64_call(&m_code.emit, routines->ps_madd_eft);
     }
     else
     {
       // a' := s - b
       if (subtract)
-        avx_op(0xF2, sseADD, XMM0, common_x64_r(XMM1), Rb, false);
+        jit64_avx_op(this, 0xF2, sseADD, XMM0, common_x64_r(XMM1), Rb, false, false, XMM0);
       else
-        avx_op(0xF2, sseSUB, XMM0, common_x64_r(XMM1), Rb, false);
+        jit64_avx_op(this, 0xF2, sseSUB, XMM0, common_x64_r(XMM1), Rb, false, false, XMM0);
 
       // b' := s - a'
-      avx_op(0xF2, sseSUB, XMM2, common_x64_r(XMM1), common_x64_r(XMM0), false);
+      jit64_avx_op(this, 0xF2, sseSUB, XMM2, common_x64_r(XMM1), common_x64_r(XMM0), false, false,
+                   XMM0);
 
       // da := a - a'
       if (software_fma)
@@ -789,7 +796,8 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
         const u32 registers_in_use = registers_to_save(scratch_registers_to_save);
         common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registers_in_use, 0, 0);
 
-        avx_op(0x00, sseXOR, XMM2, common_x64_r(XMM0), MConst(psSignBits));
+        jit64_avx_op(this, 0x00, sseXOR, XMM2, common_x64_r(XMM0), JIT64_MCONST(this, psSignBits),
+                     true, false, XMM0);
         common_x64_movapd_rm(&m_code.emit, XMM0, common_x64_r(Rc_rounded_duplicated));
         common_x64_movapd_rm(&m_code.emit, XMM1, Ra);
 
@@ -805,8 +813,10 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
       }
       else
       {
-        avx_op(0xF2, sseMUL, XMM3, common_x64_r(Rc_rounded_duplicated), Ra, false);
-        avx_op(0xF2, sseSUB, XMM0, common_x64_r(XMM3), common_x64_r(XMM0), false, false, XMM3);
+        jit64_avx_op(this, 0xF2, sseMUL, XMM3, common_x64_r(Rc_rounded_duplicated), Ra, false,
+                     false, XMM0);
+        jit64_avx_op(this, 0xF2, sseSUB, XMM0, common_x64_r(XMM3), common_x64_r(XMM0), false, false,
+                     XMM3);
       }
 
       // db := b - b'
@@ -816,7 +826,7 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
       else
         common_x64_subsd(&m_code.emit, XMM2, Rb);
 
-      common_x64_call(&m_code.emit, GetAsmRoutines()->fmadds_eft);
+      common_x64_call(&m_code.emit, routines->fmadds_eft);
     }
   }
 
@@ -825,7 +835,8 @@ void Jit64::fmaddXX(UGeckoInstruction inst)
   // Also, PowerPC's nmadd/nmsub round before the final negation unlike x64's nmadd/nmsub.
   // So, negate using a separate instruction instead of using x64's nmadd/nmsub.
   if (negate)
-    common_x64_xorpd(&m_code.emit, result_xmm, MConst(packed ? psSignBits2 : psSignBits));
+    common_x64_xorpd(&m_code.emit, result_xmm,
+                     JIT64_MCONST(this, packed ? psSignBits2 : psSignBits));
 
   if (packed && m_accurate_nans)
   {
@@ -867,13 +878,16 @@ void Jit64::fsign(UGeckoInstruction inst)
   switch (inst.SUBOP10)
   {
   case 40:  // neg
-    avx_op(0x66, sseXOR, Rd, src, MConst(packed ? psSignBits2 : psSignBits), packed);
+    jit64_avx_op(this, 0x66, sseXOR, Rd, src, JIT64_MCONST(this, packed ? psSignBits2 : psSignBits),
+                 packed, false, XMM0);
     break;
   case 136:  // nabs
-    avx_op(0x66, sseOR, Rd, src, MConst(packed ? psSignBits2 : psSignBits), packed);
+    jit64_avx_op(this, 0x66, sseOR, Rd, src, JIT64_MCONST(this, packed ? psSignBits2 : psSignBits),
+                 packed, false, XMM0);
     break;
   case 264:  // abs
-    avx_op(0x66, sseAND, Rd, src, MConst(packed ? psAbsMask2 : psAbsMask), packed);
+    jit64_avx_op(this, 0x66, sseAND, Rd, src, JIT64_MCONST(this, packed ? psAbsMask2 : psAbsMask),
+                 packed, false, XMM0);
     break;
   default:
     PanicAlert("fsign bleh");
@@ -1137,7 +1151,7 @@ void Jit64::fctiwx(UGeckoInstruction inst)
   // The upper 32 bits of the result are set to 0xfff80000,
   // except for -0.0 where they are set to 0xfff80001 (TODO).
 
-  common_x64_movapd_rm(&m_code.emit, XMM0, MConst(half_qnan_and_s32_max));
+  common_x64_movapd_rm(&m_code.emit, XMM0, JIT64_MCONST(this, half_qnan_and_s32_max));
   common_x64_minsd(&m_code.emit, XMM0, Rb);
   switch (inst.SUBOP10)
   {
@@ -1187,7 +1201,7 @@ void Jit64::frsqrtex(UGeckoInstruction inst)
   RegCache::Realize(scratch_guard, Rb, Rd);
 
   common_x64_movapd_rm(&m_code.emit, XMM0, Rb);
-  common_x64_call(&m_code.emit, asm_routines.frsqrte);
+  common_x64_call(&m_code.emit, routines->frsqrte);
   FinalizeDoubleResult(Rd, common_x64_r(XMM0));
 }
 
@@ -1206,7 +1220,7 @@ void Jit64::fresx(UGeckoInstruction inst)
   RegCache::Realize(scratch_guard, Rb, Rd);
 
   common_x64_movapd_rm(&m_code.emit, XMM0, Rb);
-  common_x64_call(&m_code.emit, asm_routines.fres);
+  common_x64_call(&m_code.emit, routines->fres);
   common_x64_movddup(&m_code.emit, Rd, common_x64_r(XMM0));
   SetFPRFIfNeeded(common_x64_r(XMM0), true);
 }
