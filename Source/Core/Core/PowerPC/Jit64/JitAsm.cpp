@@ -51,7 +51,7 @@ void Jit64AsmRoutineManager::Generate()
   common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, ABI_ALL_CALLEE_SAVED, 8,
                                                  /*frame*/ 16);
 
-  auto& ppc_state = m_jit.m_ppc_state;
+  auto& ppc_state = *m_jit.m_ppc_state;
 
   // Two statically allocated registers.
   // MOV(64, R(RMEM), Imm64((u64)Memory::physical_base));
@@ -60,7 +60,7 @@ void Jit64AsmRoutineManager::Generate()
 
   common_x64_mov(&m_code.emit, 64, PPCSTATE(stored_stack_pointer), common_x64_r(RSP));
   common_x64_lea(&m_code.emit, 64, RSCRATCH,
-                 common_x64_mdisp(RSP, -static_cast<int>(JitBase::BLR_STACK_BUDGET)));
+                 common_x64_mdisp(RSP, -static_cast<int>(JIT_BLR_STACK_BUDGET)));
   common_x64_mov(&m_code.emit, 64, PPCSTATE(blr_stack_limit), common_x64_r(RSCRATCH));
 
   // something that can't pass the BLR test
@@ -99,17 +99,17 @@ void Jit64AsmRoutineManager::Generate()
 
   dispatcher_no_timing_check = common_x64_get_code_ptr(&m_code.emit);
 
-  auto& system = m_jit.m_system;
+  auto& system = *m_jit.m_system;
 
   common_x64_set_jump_target(&m_code.emit, skipToRealDispatch);
 
   dispatcher_no_check = common_x64_get_code_ptr(&m_code.emit);
 
-  // The following is a translation of JitBaseBlockCache::Dispatch into assembly.
+  // The following is a translation of jit_blocks_dispatch into assembly.
   const bool assembly_dispatcher = true;
   if (assembly_dispatcher)
   {
-    if (m_jit.GetBlockCache()->GetEntryPoints())
+    if (m_jit.blocks.entry_points)
     {
       common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH2), PPCSTATE(feature_flags));
       common_x64_shl(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm8(32));
@@ -117,7 +117,7 @@ void Jit64AsmRoutineManager::Generate()
       common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH_EXTRA), PPCSTATE(pc));
       common_x64_or(&m_code.emit, 64, common_x64_r(RSCRATCH_EXTRA), common_x64_r(RSCRATCH2));
 
-      u64 icache = reinterpret_cast<u64>(m_jit.GetBlockCache()->GetEntryPoints());
+      u64 icache = reinterpret_cast<u64>(m_jit.blocks.entry_points);
       common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm64(icache));
       // The entry points map is indexed by ((feature_flags << 30) | (pc >> 2)).
       // The map contains 8-byte pointers and that means we need to shift feature_flags
@@ -128,13 +128,13 @@ void Jit64AsmRoutineManager::Generate()
     else
     {
       // Fast block number lookup.
-      // ((PC >> 2) & mask) * sizeof(JitBlock*) = (PC & (mask << 2)) * 2
+      // ((PC >> 2) & mask) * sizeof(jit_block_t*) = (PC & (mask << 2)) * 2
       common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH), PPCSTATE(pc));
       // Keep a copy for later.
       common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH_EXTRA), common_x64_r(RSCRATCH));
-      u64 icache = reinterpret_cast<u64>(m_jit.GetBlockCache()->GetFastBlockMapFallback());
+      u64 icache = reinterpret_cast<u64>(m_jit.blocks.fallback);
       common_x64_and(&m_code.emit, 32, common_x64_r(RSCRATCH),
-                     common_x64_imm32(JitBaseBlockCache::FAST_BLOCK_MAP_FALLBACK_MASK << 2));
+                     common_x64_imm32(JIT_FALLBACK_MASK << 2));
       if (icache <= INT_MAX)
       {
         common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH),
@@ -153,26 +153,26 @@ void Jit64AsmRoutineManager::Generate()
     x64_fixup_branch_t not_found = common_x64_j_cc(&m_code.emit, CC_Z, X64_JUMP_SHORT);
     x64_fixup_branch_t state_mismatch;
 
-    if (!m_jit.GetBlockCache()->GetEntryPoints())
+    if (!m_jit.blocks.entry_points)
     {
       // Check block.feature_flags.
       common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH2), PPCSTATE(feature_flags));
-      // Also check the block.effectiveAddress. RSCRATCH_EXTRA still has the PC.
+      // Also check the block.effective_address. RSCRATCH_EXTRA still has the PC.
       common_x64_shl(&m_code.emit, 64, common_x64_r(RSCRATCH_EXTRA), common_x64_imm8(32));
       common_x64_or(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_r(RSCRATCH_EXTRA));
 
-      static_assert(offsetof(JitBlockData, feature_flags) + 4 ==
-                    offsetof(JitBlockData, effectiveAddress));
+      static_assert(offsetof(jit_block_t, feature_flags) + 4 ==
+                    offsetof(jit_block_t, effective_address));
 
       common_x64_cmp(
           &m_code.emit, 64, common_x64_r(RSCRATCH2),
-          common_x64_mdisp(RSCRATCH, static_cast<s32>(offsetof(JitBlockData, feature_flags))));
+          common_x64_mdisp(RSCRATCH, static_cast<s32>(offsetof(jit_block_t, feature_flags))));
 
       state_mismatch = common_x64_j_cc(&m_code.emit, CC_NE, X64_JUMP_SHORT);
       // Success; branch to the block we found.
       common_x64_jmpptr(
           &m_code.emit,
-          common_x64_mdisp(RSCRATCH, static_cast<s32>(offsetof(JitBlockData, normalEntry))));
+          common_x64_mdisp(RSCRATCH, static_cast<s32>(offsetof(jit_block_t, normal_entry))));
     }
     else
     {
@@ -181,7 +181,7 @@ void Jit64AsmRoutineManager::Generate()
     }
 
     common_x64_set_jump_target(&m_code.emit, not_found);
-    if (!m_jit.GetBlockCache()->GetEntryPoints())
+    if (!m_jit.blocks.entry_points)
     {
       common_x64_set_jump_target(&m_code.emit, state_mismatch);
     }
@@ -191,13 +191,13 @@ void Jit64AsmRoutineManager::Generate()
 
   // There is no point in calling the dispatcher in the fast lookup table
   // case, since the assembly dispatcher would already have found a block.
-  if (!assembly_dispatcher || !m_jit.GetBlockCache()->GetEntryPoints())
+  if (!assembly_dispatcher || !m_jit.blocks.entry_points)
   {
     // Ok, no block, let's call the slow dispatcher
     common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
     common_x64_mov(&m_code.emit, 64, common_x64_r(ABI_PARAM1),
-                   common_x64_imm64(reinterpret_cast<u64>(static_cast<JitBase*>(&m_jit))));
-    common_x64_abi_call_function(&m_code.emit, (const void*)(JitBase::Dispatch));
+                   common_x64_imm64(reinterpret_cast<u64>(static_cast<jit_base_t*>(&m_jit))));
+    common_x64_abi_call_function(&m_code.emit, (const void*)(jit_base_dispatch));
     common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
 
     common_x64_test(&m_code.emit, 64, common_x64_r(ABI_RETURN), common_x64_r(ABI_RETURN));
@@ -214,9 +214,9 @@ void Jit64AsmRoutineManager::Generate()
 
   common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
   common_x64_mov(&m_code.emit, 64, common_x64_r(ABI_PARAM1),
-                 common_x64_imm64(reinterpret_cast<u64>(static_cast<JitBase*>(&m_jit))));
+                 common_x64_imm64(reinterpret_cast<u64>(static_cast<jit_base_t*>(&m_jit))));
   common_x64_mov(&m_code.emit, 32, common_x64_r(ABI_PARAM2), PPCSTATE(pc));
-  common_x64_abi_call_function(&m_code.emit, (const void*)JitTrampoline);
+  common_x64_abi_call_function(&m_code.emit, (const void*)jit_base_compile);
   common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
 
   // If jitting triggered an ISI exception, MSR.DR may have changed

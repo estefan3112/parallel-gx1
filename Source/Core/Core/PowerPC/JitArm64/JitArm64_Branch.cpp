@@ -186,7 +186,7 @@ void JitArm64::bcx(UGeckoInstruction inst)
       common_arm64_set_jump_target(&m_code.emit, pCTRDontBranch);
   }
 
-  if (!analyzer.HasOption(PPCAnalyst::PPCAnalyzer::OPTION_CONDITIONAL_CONTINUE))
+  if (!(analyzer.options & PPC_ANALYST_CONDITIONAL_CONTINUE))
   {
     gpr.Flush(FlushMode::Full, WA);
     fpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);
@@ -297,7 +297,7 @@ void JitArm64::bclrx(UGeckoInstruction inst)
       common_arm64_set_jump_target(&m_code.emit, pCTRDontBranch);
   }
 
-  if (!analyzer.HasOption(PPCAnalyst::PPCAnalyzer::OPTION_CONDITIONAL_CONTINUE))
+  if (!(analyzer.options & PPC_ANALYST_CONDITIONAL_CONTINUE))
   {
     gpr.Flush(FlushMode::Full, WA);
     fpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);

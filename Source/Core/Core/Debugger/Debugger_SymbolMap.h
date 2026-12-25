@@ -1,30 +1,18 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_DEBUGGER_DEBUGGER_SYMBOLMAP_H
+#define CORE_DEBUGGER_DEBUGGER_SYMBOLMAP_H
 
-#include <cstring>
-#include <string>
-#include <string_view>
-#include <vector>
+#include <retro_common_api.h>
 
-#include "Common/CommonTypes.h"
-#include "Common/Logging/Log.h"
+#include "Core/SystemC.h"
 
-namespace Core
-{
-class System;
-}  // namespace Core
+RETRO_BEGIN_DECLS
 
-namespace Dolphin_Debugger
-{
-struct CallstackEntry
-{
-  std::string Name;
-  u32 vAddress = 0;
-};
+/* Logs what called what is at the PC, a COMMON_LOG_* type at a level. CPU thread only. */
+void debugger_print_callstack(core_system_t *system, int type, int level);
 
-void PrintCallstack(int type, int level);
-void PrintDataBuffer(const Core::System& system, int type, u32 address, u32 size,
-                     std::string_view title);
-}  // namespace Dolphin_Debugger
+RETRO_END_DECLS
+
+#endif

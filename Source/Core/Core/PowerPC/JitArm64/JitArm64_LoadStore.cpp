@@ -132,9 +132,9 @@ void JitArm64::SafeLoadToReg(u32 dest, s32 addr, s32 offsetReg, u32 flags, s32 o
   u32 access_size = BackPatchInfo::GetFlagSize(flags);
   u32 mmio_address = 0;
   if (is_immediate)
-    mmio_address = mmu_is_optimizable_mmio_access(&m_mmu, imm_addr, access_size);
+    mmio_address = mmu_is_optimizable_mmio_access(m_mmu, imm_addr, access_size);
 
-  if (is_immediate && mmu_is_optimizable_ram_address(&m_mmu, imm_addr, access_size))
+  if (is_immediate && mmu_is_optimizable_ram_address(m_mmu, imm_addr, access_size))
   {
     set_addr_reg_if_needed();
     EmitBackpatchRoutine(flags, MemAccessMode::AlwaysFastAccess, dest_reg, XA, regs_in_use,
@@ -145,7 +145,7 @@ void JitArm64::SafeLoadToReg(u32 dest, s32 addr, s32 offsetReg, u32 flags, s32 o
     regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W1));
     regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W30));
     regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(dest_reg));
-    MMIOLoadToReg(m_system, m_system.GetMemory().mmio_mapping, &m_code.emit, regs_in_use,
+    MMIOLoadToReg(*m_system, m_system->GetMemory().mmio_mapping, &m_code.emit, regs_in_use,
                   fprs_in_use, dest_reg, mmio_address, flags);
     addr_reg_set = false;
   }
@@ -279,10 +279,10 @@ void JitArm64::SafeStoreFromReg(s32 dest, u32 value, s32 regOffset, u32 flags, s
   u32 access_size = BackPatchInfo::GetFlagSize(flags);
   u32 mmio_address = 0;
   if (is_immediate)
-    mmio_address = mmu_is_optimizable_mmio_access(&m_mmu, imm_addr, access_size);
+    mmio_address = mmu_is_optimizable_mmio_access(m_mmu, imm_addr, access_size);
 
   if (is_immediate && jo.optimizeGatherPipe &&
-      mmu_is_optimizable_gather_pipe_write(&m_mmu, imm_addr))
+      mmu_is_optimizable_gather_pipe_write(m_mmu, imm_addr))
   {
     int accessSize;
     if (flags & BackPatchInfo::FLAG_SIZE_32)
@@ -310,7 +310,7 @@ void JitArm64::SafeStoreFromReg(s32 dest, u32 value, s32 regOffset, u32 flags, s
 
     js.fifoBytesSinceCheck += accessSize >> 3;
   }
-  else if (is_immediate && mmu_is_optimizable_ram_address(&m_mmu, imm_addr, access_size))
+  else if (is_immediate && mmu_is_optimizable_ram_address(m_mmu, imm_addr, access_size))
   {
     set_addr_reg_if_needed();
     EmitBackpatchRoutine(flags, MemAccessMode::AlwaysFastAccess, RS, XA, regs_in_use, fprs_in_use);
@@ -320,7 +320,7 @@ void JitArm64::SafeStoreFromReg(s32 dest, u32 value, s32 regOffset, u32 flags, s
     regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W1));
     regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W2));
     regs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(ARM64_REG_W30));
-    MMIOWriteRegToAddr(m_system, m_system.GetMemory().mmio_mapping, &m_code.emit, regs_in_use,
+    MMIOWriteRegToAddr(*m_system, m_system->GetMemory().mmio_mapping, &m_code.emit, regs_in_use,
                        fprs_in_use, RS, mmio_address, flags);
     addr_reg_set = false;
   }
@@ -361,7 +361,7 @@ arm64_fixup_branch_t JitArm64::CheckIfSafeAddress(ARM64Reg addr, ARM64Reg tmp1, 
 {
   tmp2 = common_arm64_encode_reg_to_64(tmp2);
 
-  common_arm64_movp2r(&m_code.emit, tmp2, m_mmu.dbat_table);
+  common_arm64_movp2r(&m_code.emit, tmp2, m_mmu->dbat_table);
   common_arm64_lsr(&m_code.emit, tmp1, addr, PPC_BAT_INDEX_SHIFT);
   common_arm64_ldr_reg(&m_code.emit, tmp1, tmp2, common_arm64_arith_option(tmp1, true));
   arm64_fixup_branch_t pass =
@@ -716,7 +716,7 @@ void JitArm64::dcbx(UGeckoInstruction inst)
   // - dcbx rX
   // - addi rX,rX,32
   // - bdnz+ -8
-  const bool make_loop = a == 0 && b != 0 && CanMergeNextInstructions(2) &&
+  const bool make_loop = a == 0 && b != 0 && jit_base_can_merge_next_instructions(this, 2) &&
                          (js.op[1].inst.hex & 0xfc00'ffff) == 0x38000020 &&
                          js.op[1].inst.RA_6 == b && js.op[1].inst.RD_2 == b &&
                          js.op[2].inst.hex == 0x4200fff8;
@@ -802,9 +802,9 @@ void JitArm64::dcbx(UGeckoInstruction inst)
   // Translate effective address to physical address.
   const u8* loop_start = common_arm64_get_code_ptr(&m_code.emit);
   arm64_fixup_branch_t bat_lookup_failed;
-  if (m_ppc_state.feature_flags & FEATURE_FLAG_MSR_IR)
+  if (m_ppc_state->feature_flags & FEATURE_FLAG_MSR_IR)
   {
-    bat_lookup_failed = BATAddressLookup(physical_addr, effective_addr, WA, m_mmu.ibat_table);
+    bat_lookup_failed = BATAddressLookup(physical_addr, effective_addr, WA, m_mmu->ibat_table);
     common_arm64_bfi(&m_code.emit, physical_addr, effective_addr, 0, PPC_BAT_INDEX_SHIFT);
     // Check whether a JIT cache line needs to be invalidated.
     common_arm64_lsr(&m_code.emit, physical_addr, physical_addr,
@@ -815,8 +815,7 @@ void JitArm64::dcbx(UGeckoInstruction inst)
     common_arm64_lsr(&m_code.emit, physical_addr, effective_addr, 5 + 5);
   }
 
-  common_arm64_movp2r(&m_code.emit, common_arm64_encode_reg_to_64(WA),
-                      GetBlockCache()->GetBlockBitSet());
+  common_arm64_movp2r(&m_code.emit, common_arm64_encode_reg_to_64(WA), blocks.valid_lines.words);
   common_arm64_ldr_reg(
       &m_code.emit, physical_addr, common_arm64_encode_reg_to_64(WA),
       common_arm64_arith_option(common_arm64_encode_reg_to_64(physical_addr), true));
@@ -839,7 +838,7 @@ void JitArm64::dcbx(UGeckoInstruction inst)
 
   SwitchToFarCode();
   common_arm64_set_jump_target(&m_code.emit, invalidate_needed);
-  if (m_ppc_state.feature_flags & FEATURE_FLAG_MSR_IR)
+  if (m_ppc_state->feature_flags & FEATURE_FLAG_MSR_IR)
     common_arm64_set_jump_target(&m_code.emit, bat_lookup_failed);
 
   u32 gprs_to_push = gpr.GetCallerSavedUsed();
@@ -857,14 +856,14 @@ void JitArm64::dcbx(UGeckoInstruction inst)
   if (make_loop)
   {
     common_arm64_abi_call_function3(&m_code.emit, (const void*)(&jiti_invalidate_icache_lines),
-                                    common_arm64_arg_ptr(m_system.GetJitInterface()),
+                                    common_arm64_arg_ptr(m_system->GetJitInterface()),
                                     common_arm64_arg_reg(effective_addr),
                                     common_arm64_arg_reg(loop_counter));
   }
   else
   {
     common_arm64_abi_call_function2(&m_code.emit, (const void*)(&jiti_invalidate_icache_line),
-                                    common_arm64_arg_ptr(m_system.GetJitInterface()),
+                                    common_arm64_arg_ptr(m_system->GetJitInterface()),
                                     common_arm64_arg_reg(effective_addr));
   }
 
@@ -892,8 +891,8 @@ void JitArm64::dcbt(UGeckoInstruction inst)
   // This is important because invalidating the block cache when we don't
   // need to is terrible for performance.
   // (Invalidating the jit block cache on dcbst is a heuristic.)
-  if (CanMergeNextInstructions(1) && js.op[1].inst.OPCD == 31 && js.op[1].inst.SUBOP10 == 54 &&
-      js.op[1].inst.RA == inst.RA && js.op[1].inst.RB == inst.RB)
+  if (jit_base_can_merge_next_instructions(this, 1) && js.op[1].inst.OPCD == 31 &&
+      js.op[1].inst.SUBOP10 == 54 && js.op[1].inst.RA == inst.RA && js.op[1].inst.RB == inst.RB)
   {
     js.skipInstructions = 1;
   }

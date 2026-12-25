@@ -167,8 +167,6 @@ public:
 
   void Init(JitArm64* jit);
 
-  // the GPR cache's; the FPR cache has nothing to do
-  void Start(PPCAnalyst::BlockRegStats& stats);
   void DiscardRegisters(u32 regs);
   void ResetRegisters(u32 regs);
   // Flushes the register cache in different ways depending on the mode.
@@ -311,17 +309,12 @@ protected:
   // PowerPC also has 32 paired FPRs
   OpArg m_guest_registers[40];
   const u32 m_num_guest_registers;
-
-  // Register stats for the current block
-  PPCAnalyst::BlockRegStats* m_reg_stats = nullptr;
 };
 
 class Arm64GPRCache final : public Arm64RegCache
 {
 public:
   Arm64GPRCache();
-
-  void Start(PPCAnalyst::BlockRegStats& stats);
 
   // Flushes the register cache in different ways depending on the mode.
   // A temporary register must be supplied when flushing GPRs with FlushMode::MaintainState,

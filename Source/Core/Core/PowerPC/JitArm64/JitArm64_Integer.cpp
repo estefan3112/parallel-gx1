@@ -63,15 +63,15 @@ void JitArm64::GenerateConstantOverflow(bool overflow)
 
 void JitArm64::ComputeCarry(ARM64Reg reg)
 {
-  js.carryFlag = CarryFlag::InPPCState;
+  js.carryFlag = JIT_CARRY_IN_PPC_STATE;
 
   if (!js.op->wantsCA)
     return;
 
-  if (CanMergeNextInstructions(1) && js.op[1].wantsCAInFlags)
+  if (jit_base_can_merge_next_instructions(this, 1) && js.op[1].wantsCAInFlags)
   {
     common_arm64_cmp_imm(&m_code.emit, reg, 1, false);
-    js.carryFlag = CarryFlag::InHostCarry;
+    js.carryFlag = JIT_CARRY_IN_HOST;
   }
   else
   {
@@ -81,18 +81,18 @@ void JitArm64::ComputeCarry(ARM64Reg reg)
 
 void JitArm64::ComputeCarry(bool carry)
 {
-  js.carryFlag = carry ? CarryFlag::ConstantTrue : CarryFlag::ConstantFalse;
+  js.carryFlag = carry ? JIT_CARRY_TRUE : JIT_CARRY_FALSE;
 }
 
 void JitArm64::ComputeCarry()
 {
-  js.carryFlag = CarryFlag::InPPCState;
+  js.carryFlag = JIT_CARRY_IN_PPC_STATE;
 
   if (!js.op->wantsCA)
     return;
 
-  js.carryFlag = CarryFlag::InHostCarry;
-  if (CanMergeNextInstructions(1) && js.op[1].opinfo->type == ::OpType::Integer)
+  js.carryFlag = JIT_CARRY_IN_HOST;
+  if (jit_base_can_merge_next_instructions(this, 1) && js.op[1].opinfo->type == PPC_OP_INTEGER)
     return;
 
   FlushCarry();
@@ -102,23 +102,23 @@ void JitArm64::LoadCarry()
 {
   switch (js.carryFlag)
   {
-  case CarryFlag::InPPCState:
+  case JIT_CARRY_IN_PPC_STATE:
   {
     auto WA = gpr.GetScopedReg();
     common_arm64_ldrb(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF(xer_ca));
     common_arm64_cmp_imm(&m_code.emit, WA, 1, false);
     break;
   }
-  case CarryFlag::InHostCarry:
+  case JIT_CARRY_IN_HOST:
   {
     break;
   }
-  case CarryFlag::ConstantTrue:
+  case JIT_CARRY_TRUE:
   {
     common_arm64_cmp(&m_code.emit, ARM64_REG_WZR, ARM64_REG_WZR);
     break;
   }
-  case CarryFlag::ConstantFalse:
+  case JIT_CARRY_FALSE:
   {
     common_arm64_cmn(&m_code.emit, ARM64_REG_WZR, ARM64_REG_WZR);
     break;
@@ -130,25 +130,25 @@ void JitArm64::FlushCarry()
 {
   switch (js.carryFlag)
   {
-  case CarryFlag::InPPCState:
+  case JIT_CARRY_IN_PPC_STATE:
   {
     break;
   }
-  case CarryFlag::InHostCarry:
+  case JIT_CARRY_IN_HOST:
   {
     auto WA = gpr.GetScopedReg();
     common_arm64_cset(&m_code.emit, WA, CC_CS);
     common_arm64_strb(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF(xer_ca));
     break;
   }
-  case CarryFlag::ConstantTrue:
+  case JIT_CARRY_TRUE:
   {
     auto WA = gpr.GetScopedReg();
     common_arm64_movi2r(&m_code.emit, WA, 1);
     common_arm64_strb(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF(xer_ca));
     break;
   }
-  case CarryFlag::ConstantFalse:
+  case JIT_CARRY_FALSE:
   {
     common_arm64_strb(&m_code.emit, ARM64_INDEX_UNSIGNED, ARM64_REG_WZR, PPC_REG,
                       PPCSTATE_OFF(xer_ca));
@@ -156,7 +156,7 @@ void JitArm64::FlushCarry()
   }
   }
 
-  js.carryFlag = CarryFlag::InPPCState;
+  js.carryFlag = JIT_CARRY_IN_PPC_STATE;
 }
 
 void JitArm64::reg_imm(u32 d, u32 a, u32 value,
@@ -816,7 +816,7 @@ void JitArm64::srawix(UGeckoInstruction inst)
   int a = inst.RA;
   int s = inst.RS;
   int amount = inst.SH;
-  bool inplace_carry = CanMergeNextInstructions(1) && js.op[1].wantsCAInFlags;
+  bool inplace_carry = jit_base_can_merge_next_instructions(this, 1) && js.op[1].wantsCAInFlags;
 
   if (amount == 0)
   {
@@ -1043,14 +1043,15 @@ void JitArm64::addzex(UGeckoInstruction inst)
 
   int a = inst.RA, d = inst.RD;
 
-  if (gpr.IsImm(a) && (gpr.GetImm(a) == 0 || HasConstantCarry()))
+  if (gpr.IsImm(a) &&
+      (gpr.GetImm(a) == 0 || (js.carryFlag == JIT_CARRY_TRUE || js.carryFlag == JIT_CARRY_FALSE)))
   {
     const u32 imm = gpr.GetImm(a);
     const bool is_all_ones = imm == 0xFFFFFFFF;
 
     switch (js.carryFlag)
     {
-    case CarryFlag::InPPCState:
+    case JIT_CARRY_IN_PPC_STATE:
     {
       gpr.BindToRegister(d, false);
       common_arm64_ldrb(&m_code.emit, ARM64_INDEX_UNSIGNED, gpr.R(d), PPC_REG,
@@ -1058,20 +1059,20 @@ void JitArm64::addzex(UGeckoInstruction inst)
       ComputeCarry(false);
       break;
     }
-    case CarryFlag::InHostCarry:
+    case JIT_CARRY_IN_HOST:
     {
       gpr.BindToRegister(d, false);
       common_arm64_cset(&m_code.emit, gpr.R(d), CCFlags::CC_CS);
       ComputeCarry(false);
       break;
     }
-    case CarryFlag::ConstantTrue:
+    case JIT_CARRY_TRUE:
     {
       gpr.SetImmediate(d, imm + 1);
       ComputeCarry(is_all_ones);
       break;
     }
-    case CarryFlag::ConstantFalse:
+    case JIT_CARRY_FALSE:
     {
       gpr.SetImmediate(d, imm);
       ComputeCarry(false);
@@ -1083,7 +1084,7 @@ void JitArm64::addzex(UGeckoInstruction inst)
   {
     switch (js.carryFlag)
     {
-    case CarryFlag::InPPCState:
+    case JIT_CARRY_IN_PPC_STATE:
     {
       const bool allocate_reg = d == a;
       gpr.BindToRegister(d, allocate_reg);
@@ -1097,21 +1098,21 @@ void JitArm64::addzex(UGeckoInstruction inst)
       ComputeCarry();
       break;
     }
-    case CarryFlag::InHostCarry:
+    case JIT_CARRY_IN_HOST:
     {
       gpr.BindToRegister(d, d == a);
       CARRY_IF_NEEDED(common_arm64_adc, common_arm64_adcs, gpr.R(d), gpr.R(a), ARM64_REG_WZR);
       ComputeCarry();
       break;
     }
-    case CarryFlag::ConstantTrue:
+    case JIT_CARRY_TRUE:
     {
       gpr.BindToRegister(d, d == a);
       CARRY_IF_NEEDED(common_arm64_add_imm, common_arm64_adds_imm, gpr.R(d), gpr.R(a), 1, false);
       ComputeCarry();
       break;
     }
-    case CarryFlag::ConstantFalse:
+    case JIT_CARRY_FALSE:
     {
       if (d != a)
       {
@@ -1145,7 +1146,7 @@ void JitArm64::subfex(UGeckoInstruction inst)
 
     switch (js.carryFlag)
     {
-    case CarryFlag::InPPCState:
+    case JIT_CARRY_IN_PPC_STATE:
     {
       gpr.BindToRegister(d, false);
       ARM64Reg RD = gpr.R(d);
@@ -1161,7 +1162,7 @@ void JitArm64::subfex(UGeckoInstruction inst)
       }
       break;
     }
-    case CarryFlag::InHostCarry:
+    case JIT_CARRY_IN_HOST:
     {
       gpr.BindToRegister(d, false);
       ARM64Reg RD = gpr.R(d);
@@ -1184,12 +1185,12 @@ void JitArm64::subfex(UGeckoInstruction inst)
       }
       break;
     }
-    case CarryFlag::ConstantTrue:
+    case JIT_CARRY_TRUE:
     {
       gpr.SetImmediate(d, imm + 1);
       break;
     }
-    case CarryFlag::ConstantFalse:
+    case JIT_CARRY_FALSE:
     {
       gpr.SetImmediate(d, imm);
       break;
@@ -1242,7 +1243,7 @@ void JitArm64::subfex(UGeckoInstruction inst)
         RB = gpr.R(b);
       }
 
-      if (js.carryFlag == CarryFlag::ConstantTrue)
+      if (js.carryFlag == JIT_CARRY_TRUE)
       {
         CARRY_IF_NEEDED(common_arm64_sub, common_arm64_subs, gpr.R(d), RB, gpr.R(a));
       }
@@ -1331,14 +1332,14 @@ void JitArm64::subfzex(UGeckoInstruction inst)
 
   int a = inst.RA, d = inst.RD;
 
-  if (gpr.IsImm(a) && HasConstantCarry())
+  if (gpr.IsImm(a) && (js.carryFlag == JIT_CARRY_TRUE || js.carryFlag == JIT_CARRY_FALSE))
   {
     const u32 imm = ~gpr.GetImm(a);
-    const u32 carry = js.carryFlag == CarryFlag::ConstantTrue;
+    const u32 carry = js.carryFlag == JIT_CARRY_TRUE;
     gpr.SetImmediate(d, imm + carry);
     ComputeCarry(interp_helper_carry(imm, carry));
   }
-  else if (gpr.IsImm(a, 0) && js.carryFlag == CarryFlag::InHostCarry)
+  else if (gpr.IsImm(a, 0) && js.carryFlag == JIT_CARRY_IN_HOST)
   {
     gpr.BindToRegister(d, false);
     // RD = ~0 + carry = -1 + carry = carry ? 0 : -1
@@ -1347,7 +1348,7 @@ void JitArm64::subfzex(UGeckoInstruction inst)
     common_arm64_csetm(&m_code.emit, gpr.R(d), CC_CC);
     // Carry remains unchanged.
   }
-  else if (gpr.IsImm(a, 0xFFFFFFFF) && js.carryFlag == CarryFlag::InHostCarry)
+  else if (gpr.IsImm(a, 0xFFFFFFFF) && js.carryFlag == JIT_CARRY_IN_HOST)
   {
     gpr.BindToRegister(d, false);
     // RD = ~(-1) + carry = 0 + carry = carry ? 1 : 0
@@ -1360,7 +1361,7 @@ void JitArm64::subfzex(UGeckoInstruction inst)
 
     switch (js.carryFlag)
     {
-    case CarryFlag::InPPCState:
+    case JIT_CARRY_IN_PPC_STATE:
     {
       {
         auto WA = gpr.GetScopedReg();
@@ -1371,19 +1372,19 @@ void JitArm64::subfzex(UGeckoInstruction inst)
       ComputeCarry();
       break;
     }
-    case CarryFlag::InHostCarry:
+    case JIT_CARRY_IN_HOST:
     {
       CARRY_IF_NEEDED(common_arm64_sbc, common_arm64_sbcs, gpr.R(d), ARM64_REG_WZR, gpr.R(a));
       ComputeCarry();
       break;
     }
-    case CarryFlag::ConstantTrue:
+    case JIT_CARRY_TRUE:
     {
       CARRY_IF_NEEDED(common_arm64_neg, common_arm64_negs, gpr.R(d), gpr.R(a));
       ComputeCarry();
       break;
     }
-    case CarryFlag::ConstantFalse:
+    case JIT_CARRY_FALSE:
     {
       common_arm64_mvn(&m_code.emit, gpr.R(d), gpr.R(a));
       ComputeCarry(false);
@@ -1453,7 +1454,7 @@ void JitArm64::addex(UGeckoInstruction inst)
 
     switch (js.carryFlag)
     {
-    case CarryFlag::InPPCState:
+    case JIT_CARRY_IN_PPC_STATE:
     {
       gpr.BindToRegister(d, false);
       ARM64Reg RD = gpr.R(d);
@@ -1469,7 +1470,7 @@ void JitArm64::addex(UGeckoInstruction inst)
       }
       break;
     }
-    case CarryFlag::InHostCarry:
+    case JIT_CARRY_IN_HOST:
     {
       gpr.BindToRegister(d, false);
       ARM64Reg RD = gpr.R(d);
@@ -1492,12 +1493,12 @@ void JitArm64::addex(UGeckoInstruction inst)
       }
       break;
     }
-    case CarryFlag::ConstantTrue:
+    case JIT_CARRY_TRUE:
     {
       gpr.SetImmediate(d, imm + 1);
       break;
     }
-    case CarryFlag::ConstantFalse:
+    case JIT_CARRY_FALSE:
     {
       gpr.SetImmediate(d, imm);
       break;
@@ -1535,7 +1536,7 @@ void JitArm64::addex(UGeckoInstruction inst)
         RB = gpr.R(b);
       }
 
-      if (js.carryFlag == CarryFlag::ConstantFalse)
+      if (js.carryFlag == JIT_CARRY_FALSE)
       {
         CARRY_IF_NEEDED(common_arm64_add, common_arm64_adds, gpr.R(d), gpr.R(a), RB);
       }

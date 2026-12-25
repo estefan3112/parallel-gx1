@@ -174,7 +174,7 @@ void JitArm64::lfXX(UGeckoInstruction inst)
     fprs_in_use &= ~COMMON_BIT(common_arm64_decode_reg(VD));
 
   if (is_immediate &&
-      mmu_is_optimizable_ram_address(&m_mmu, imm_addr, BackPatchInfo::GetFlagSize(flags)))
+      mmu_is_optimizable_ram_address(m_mmu, imm_addr, BackPatchInfo::GetFlagSize(flags)))
   {
     EmitBackpatchRoutine(flags, MemAccessMode::AlwaysFastAccess, VD, XA, regs_in_use, fprs_in_use);
   }
@@ -378,7 +378,7 @@ void JitArm64::stfXX(UGeckoInstruction inst)
 
   if (is_immediate)
   {
-    if (jo.optimizeGatherPipe && mmu_is_optimizable_gather_pipe_write(&m_mmu, imm_addr))
+    if (jo.optimizeGatherPipe && mmu_is_optimizable_gather_pipe_write(m_mmu, imm_addr))
     {
       int accessSize;
       if (flags & BackPatchInfo::FLAG_SIZE_64)
@@ -402,7 +402,7 @@ void JitArm64::stfXX(UGeckoInstruction inst)
                        PPCSTATE_OFF(gather_pipe_ptr));
       js.fifoBytesSinceCheck += accessSize >> 3;
     }
-    else if (mmu_is_optimizable_ram_address(&m_mmu, imm_addr, BackPatchInfo::GetFlagSize(flags)))
+    else if (mmu_is_optimizable_ram_address(m_mmu, imm_addr, BackPatchInfo::GetFlagSize(flags)))
     {
       set_addr_reg_if_needed();
       EmitBackpatchRoutine(flags, MemAccessMode::AlwaysFastAccess, V0, XA, regs_in_use,

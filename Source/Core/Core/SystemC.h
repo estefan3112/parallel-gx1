@@ -110,8 +110,10 @@ void core_system_set_is_triforce(bool is_triforce);
 void core_system_set_is_mios(bool is_mios);
 /* The settings a system takes when it starts */
 void core_system_initialize(void);
-/* Of those, whether the MMU is emulated, and the MEM1 size the game asks for */
+/* Of those, whether the MMU is emulated, whether the CPU stops at a panic alert, and the MEM1 size the game asks for */
+bool core_system_is_dual_core(const core_system_t *system);
 bool core_system_is_mmu_enabled(const core_system_t *system);
+bool core_system_is_pause_on_panic(const core_system_t *system);
 u32 core_system_simulated_memory_size(const core_system_t *system);
 
 /* Gets the core ready to run boot, which it takes, on the emulation thread */

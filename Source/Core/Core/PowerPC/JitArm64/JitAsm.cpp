@@ -42,14 +42,14 @@ void JitArm64::GenerateAsm()
   common_arm64_abi_push_registers(&m_code.emit, regs_to_save);
   common_arm64_fp_abi_push_registers(&m_code.emit, regs_to_save_fpr, ARM64_REG_X8);
 
-  common_arm64_movp2r(&m_code.emit, PPC_REG, &m_ppc_state);
+  common_arm64_movp2r(&m_code.emit, PPC_REG, m_ppc_state);
 
   // Store the stack pointer, so we can reset it if the BLR optimization fails.
   common_arm64_add_imm(&m_code.emit, ARM64_REG_X8, ARM64_REG_SP, 0, false);
   common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, ARM64_REG_X8, PPC_REG,
                    PPCSTATE_OFF(stored_stack_pointer));
 
-  common_arm64_subi2r(&m_code.emit, ARM64_REG_X8, ARM64_REG_X8, BLR_STACK_BUDGET, ARM64_REG_X9);
+  common_arm64_subi2r(&m_code.emit, ARM64_REG_X8, ARM64_REG_X8, JIT_BLR_STACK_BUDGET, ARM64_REG_X9);
   common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, ARM64_REG_X8, PPC_REG,
                    PPCSTATE_OFF(blr_stack_limit));
 
@@ -69,9 +69,9 @@ void JitArm64::GenerateAsm()
   //   do
   //   {
   // dispatcher_no_check:
-  //     ExecuteBlock(JitBase::Dispatch());
+  //     ExecuteBlock(jit_base_dispatch());
   // dispatcher:
-  //   } while (m_ppc_state.downcount > 0);
+  //   } while (m_ppc_state->downcount > 0);
   // do_timing:
   //   NPC = PC = DISPATCHER_PC;
   // } while (cpu_state(cpu) == CPU_STATE_RUNNING);
@@ -85,7 +85,7 @@ void JitArm64::GenerateAsm()
 
   dispatcher_no_timing_check = common_arm64_get_code_ptr(&m_code.emit);
 
-  cpu_manager_t* const cpu = &m_system.GetCPU();
+  cpu_manager_t* const cpu = &m_system->GetCPU();
 
   dispatcher_no_check = common_arm64_get_code_ptr(&m_code.emit);
 
@@ -93,7 +93,7 @@ void JitArm64::GenerateAsm()
 
   if (assembly_dispatcher)
   {
-    if (GetBlockCache()->GetEntryPoints())
+    if (blocks.entry_points)
     {
       // Check if there is a block
       ARM64Reg feature_flags = ARM64_REG_W8;
@@ -103,7 +103,7 @@ void JitArm64::GenerateAsm()
 
       common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, feature_flags, PPC_REG,
                        PPCSTATE_OFF(feature_flags));
-      common_arm64_movp2r(&m_code.emit, cache_base, GetBlockCache()->GetEntryPoints());
+      common_arm64_movp2r(&m_code.emit, cache_base, blocks.entry_points);
       // The entry points map is indexed by ((feature_flags << 30) | (pc >> 2)).
       // The map contains 8-byte pointers and that means we need to shift feature_flags
       // left by 33 bits and pc left by 1 bit to get the correct offset in the map.
@@ -129,30 +129,30 @@ void JitArm64::GenerateAsm()
       ARM64Reg entry = ARM64_REG_X14;
 
       // iCache[(address >> 2) & iCache_Mask];
-      common_arm64_movp2r(&m_code.emit, cache_base, GetBlockCache()->GetFastBlockMapFallback());
+      common_arm64_movp2r(&m_code.emit, cache_base, blocks.fallback);
       common_arm64_ubfx(&m_code.emit, pc_masked, DISPATCHER_PC, 2,
-                        common_int_log2(JitBaseBlockCache::FAST_BLOCK_MAP_FALLBACK_ELEMENTS) - 2);
+                        common_int_log2(JIT_FALLBACK_ELEMENTS) - 2);
       common_arm64_ldr_reg(
           &m_code.emit, block, cache_base,
           common_arm64_arith_option(common_arm64_encode_reg_to_64(pc_masked), true));
       arm64_fixup_branch_t not_found = common_arm64_cbz(&m_code.emit, block);
 
-      // b.effectiveAddress != addr || b.feature_flags != feature_flags
-      static_assert(offsetof(JitBlockData, feature_flags) + 4 ==
-                    offsetof(JitBlockData, effectiveAddress));
+      // b.effective_address != addr || b.feature_flags != feature_flags
+      static_assert(offsetof(jit_block_t, feature_flags) + 4 ==
+                    offsetof(jit_block_t, effective_address));
       common_arm64_ldp(&m_code.emit, ARM64_INDEX_SIGNED, feature_flags, pc, block,
-                       offsetof(JitBlockData, feature_flags));
+                       offsetof(jit_block_t, feature_flags));
       common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, feature_flags_2, PPC_REG,
                        PPCSTATE_OFF(feature_flags));
       common_arm64_cmp(&m_code.emit, pc, DISPATCHER_PC);
       arm64_fixup_branch_t pc_mismatch = common_arm64_b_cc(&m_code.emit, CC_NEQ);
 
       common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, entry, block,
-                       offsetof(JitBlockData, normalEntry));
+                       offsetof(jit_block_t, normal_entry));
       common_arm64_cmp(&m_code.emit, feature_flags, feature_flags_2);
       arm64_fixup_branch_t feature_flags_mismatch = common_arm64_b_cc(&m_code.emit, CC_NEQ);
 
-      // return blocks[block_num].normalEntry;
+      // return blocks[block_num].normal_entry;
       common_arm64_br(&m_code.emit, entry);
 
       common_arm64_set_jump_target(&m_code.emit, not_found);
@@ -165,11 +165,11 @@ void JitArm64::GenerateAsm()
 
   // There is no point in calling the dispatcher in the fast lookup table
   // case, since the assembly dispatcher would already have found a block.
-  if (!assembly_dispatcher || !GetBlockCache()->GetEntryPoints())
+  if (!assembly_dispatcher || !blocks.entry_points)
   {
     // Call C version of Dispatch().
-    common_arm64_movp2r(&m_code.emit, ARM64_REG_X8, reinterpret_cast<void*>(&JitBase::Dispatch));
-    common_arm64_movp2r(&m_code.emit, ARM64_REG_X0, static_cast<JitBase*>(this));
+    common_arm64_movp2r(&m_code.emit, ARM64_REG_X8, reinterpret_cast<void*>(&jit_base_dispatch));
+    common_arm64_movp2r(&m_code.emit, ARM64_REG_X0, static_cast<jit_base_t*>(this));
     common_arm64_blr(&m_code.emit, ARM64_REG_X8);
 
     arm64_fixup_branch_t no_block_available = common_arm64_cbz(&m_code.emit, ARM64_REG_X0);
@@ -181,8 +181,8 @@ void JitArm64::GenerateAsm()
 
   // Call JIT
   ResetStack();
-  common_arm64_abi_call_function2(&m_code.emit, (const void*)(&JitTrampoline),
-                                  common_arm64_arg_ptr(static_cast<JitBase*>(this)),
+  common_arm64_abi_call_function2(&m_code.emit, (const void*)(&jit_base_compile),
+                                  common_arm64_arg_ptr(static_cast<jit_base_t*>(this)),
                                   common_arm64_arg_reg(DISPATCHER_PC));
 
   common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, DISPATCHER_PC, PPC_REG, PPCSTATE_OFF(pc));

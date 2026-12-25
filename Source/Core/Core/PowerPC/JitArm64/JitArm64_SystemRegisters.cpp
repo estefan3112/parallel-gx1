@@ -222,7 +222,7 @@ void JitArm64::UpdateRoundingMode()
   common_arm64_abi_push_registers(&m_code.emit, gprs_to_save);
   common_arm64_fp_abi_push_registers(&m_code.emit, fprs_to_save, ARM64_REG_X8);
   common_arm64_abi_call_function1(&m_code.emit, (const void*)(&ppc_rounding_mode_updated),
-                                  common_arm64_arg_ptr(&m_ppc_state));
+                                  common_arm64_arg_ptr(m_ppc_state));
   common_arm64_fp_abi_pop_registers(&m_code.emit, fprs_to_save, ARM64_REG_X8);
   common_arm64_abi_pop_registers(&m_code.emit, gprs_to_save, 0);
 }
@@ -371,7 +371,7 @@ void JitArm64::twx(UGeckoInstruction inst)
                        common_arm64_logical_imm(EXCEPTION_PROGRAM, ARM64_GPR_B32));
   common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF(Exceptions));
 
-  common_arm64_movi2r(&m_code.emit, WA, static_cast<u32>(ProgramExceptionCause::Trap));
+  common_arm64_movi2r(&m_code.emit, WA, PROGRAM_EXCEPTION_TRAP);
   common_arm64_str(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF_SPR(SPR_SRR1));
 
   WriteExceptionExit(js.compilerPC, false, true);
@@ -380,7 +380,7 @@ void JitArm64::twx(UGeckoInstruction inst)
 
   common_arm64_set_jump_target(&m_code.emit, dont_trap);
 
-  if (!analyzer.HasOption(PPCAnalyst::PPCAnalyzer::OPTION_CONDITIONAL_CONTINUE))
+  if (!(analyzer.options & PPC_ANALYST_CONDITIONAL_CONTINUE))
   {
     gpr.Flush(FlushMode::Full, WA);
     fpr.Flush(FlushMode::Full, ARM64_REG_INVALID_REG);
@@ -419,7 +419,7 @@ void JitArm64::mfspr(UGeckoInstruction inst)
     // An inline implementation of CoreTiming::GetFakeTimeBase, since in timer-heavy games the
     // cost of calling out to C for this is actually significant.
 
-    auto& core_timing_globals = m_system.GetCoreTiming().globals;
+    auto& core_timing_globals = m_system->GetCoreTiming().globals;
     common_arm64_movp2r(&m_code.emit, Xg, &core_timing_globals);
 
     common_arm64_ldr(&m_code.emit, ARM64_INDEX_UNSIGNED, WA, PPC_REG, PPCSTATE_OFF(downcount));
@@ -457,7 +457,7 @@ void JitArm64::mfspr(UGeckoInstruction inst)
                      PPCSTATE_OFF_SPR(SPR_TL));
     static_assert((PPCSTATE_OFF_SPR(SPR_TL) & 0x7) == 0);
 
-    if (CanMergeNextInstructions(1))
+    if (jit_base_can_merge_next_instructions(this, 1))
     {
       const UGeckoInstruction& next = js.op[1].inst;
       // Two calls of TU/TL next to each other are extremely common in typical usage, so merge them

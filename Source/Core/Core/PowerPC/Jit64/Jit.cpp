@@ -113,14 +113,17 @@
     and such, but it's currently limited to integer ops only. This can definitely be made better.
 */
 
-Jit64::Jit64(Core::System& system) : JitBase(system, CPU_CORE_JIT64), QuantizedMemoryRoutines(*this)
+Jit64::Jit64(Core::System& system) : QuantizedMemoryRoutines(*this)
 {
+  jit_base_construct(this, &system, CPU_CORE_JIT64);
+  routines = &asm_routines;
 }
 
 Jit64::~Jit64()
 {
   free_range_set_free(&m_free_ranges_near);
   free_range_set_free(&m_free_ranges_far);
+  jit_base_destroy(this);
 }
 
 bool Jit64::HandleFault(uintptr_t access_address, SContext* ctx)
@@ -129,12 +132,12 @@ bool Jit64::HandleFault(uintptr_t access_address, SContext* ctx)
   // Only instructions that access I/O will get these, and there won't be that
   // many of them in a typical program/game.
 
-  auto& memory = m_system.GetMemory();
+  auto& memory = m_system->GetMemory();
   bool missing = false;
 
   if (mem_is_address_in_fastmem_area(&memory, reinterpret_cast<u8*>(access_address)))
   {
-    auto& ppc_state = m_system.GetPPCState();
+    auto& ppc_state = m_system->GetPPCState();
     const uintptr_t memory_base =
         reinterpret_cast<uintptr_t>(ppc_state.msr.DR ? memory.logical_base : memory.physical_base);
 
@@ -150,7 +153,7 @@ bool Jit64::HandleFault(uintptr_t access_address, SContext* ctx)
     // again and stays fast
     else if (ppc_state.msr.DR &&
              common_x64_block_is_in_space(&m_code, reinterpret_cast<u8*>(ctx->CTX_PC)) &&
-             mmu_map_page_for_fastmem_fault(&m_mmu, static_cast<u32>(access_address - memory_base),
+             mmu_map_page_for_fastmem_fault(m_mmu, static_cast<u32>(access_address - memory_base),
                                             &missing))
     {
       return true;
@@ -269,14 +272,14 @@ bool Jit64::BackPatch(SContext* ctx, bool restorable)
 
 void Jit64::Init()
 {
-  InitFastmemArena();
+  jit_base_init_fastmem_arena(this);
 
   /* blocks destroyed and compiled again leave the free code in pieces: room for them from the
    * start, not found by growing in play */
   free_range_set_reserve(&m_free_ranges_near, FREE_RANGES_RESERVED);
   free_range_set_reserve(&m_free_ranges_far, FREE_RANGES_RESERVED);
 
-  RefreshConfig();
+  jit_base_refresh_config(this);
 
   EnableBlockLink();
 
@@ -301,9 +304,9 @@ void Jit64::Init()
                     constpool_size);
   common_x64_block_reset_code_ptr(&m_code);
 
-  InitBLROptimization();
+  jit_base_init_blr_optimization(this);
 
-  blocks.Init();
+  jit_blocks_init(&blocks);
   asm_routines.Init();
 
   // important: do this *after* generating the global asm routines, because we can't use farcode in
@@ -312,9 +315,6 @@ void Jit64::Init()
   m_far_code.Init();
   Clear();
 
-  code_block.m_stats = &js.st;
-  code_block.m_gpa = &js.gpa;
-  code_block.m_fpa = &js.fpa;
   EnableOptimization();
 
   ResetFreeMemoryRanges();
@@ -323,14 +323,14 @@ void Jit64::Init()
 void Jit64::ClearCache()
 {
   m_num_fastmem_sites = 0;
-  blocks.Clear();
-  blocks.ClearRangesToFree();
+  jit_blocks_clear(&blocks);
+  jit_blocks_clear_ranges_to_free(&blocks);
   trampolines.ClearCodeSpace();
   common_x64_block_clear_code_space(&m_far_code.m_code);
   m_const_pool.Clear();
   common_x64_block_clear_code_space(&m_code);
   Clear();
-  RefreshConfig();
+  jit_base_refresh_config(this);
   asm_routines.Regenerate();
   ResetFreeMemoryRanges();
 }
@@ -353,10 +353,11 @@ void Jit64::RestoreFastmemAccesses()
       break;                                                                                       \
     if (freed * 2 <= (map).mask + 1)                                                               \
     {                                                                                              \
-      for (const auto& [from, to] : blocks.GetRangesToFreeNear())                                  \
+      size_t near_range;                                                                           \
+      for (near_range = 0; near_range < blocks.free_near.count; near_range++)                      \
       {                                                                                            \
-        const u8* at;                                                                              \
-        for (at = from; at < to; at++)                                                             \
+        const u8* at = blocks.free_near.data[near_range].from;                                     \
+        for (; at < blocks.free_near.data[near_range].to; at++)                                    \
           name##_erase(&(map), at);                                                                \
       }                                                                                            \
     }                                                                                              \
@@ -379,10 +380,13 @@ void Jit64::RestoreFastmemAccesses()
 void Jit64::FreeRanges()
 {
   size_t freed = 0;
+  size_t range;
   // Check if any code blocks have been freed in the block cache and transfer this information to
   // the local rangesets to allow overwriting them with new code.
-  for (const auto& [from, to] : blocks.GetRangesToFreeNear())
+  for (range = 0; range < blocks.free_near.count; range++)
   {
+    u8* const from = blocks.free_near.data[range].from;
+    u8* const to = blocks.free_near.data[range].to;
     u32 i = 0;
     freed += to - from;
     // code to be written over is not put back
@@ -397,9 +401,10 @@ void Jit64::FreeRanges()
   }
   FORGET_FREED_CODE(back_patch_infos, m_back_patch_info);
   FORGET_FREED_CODE(exception_handlers, m_exception_handler_at_loc);
-  for (const auto& [from, to] : blocks.GetRangesToFreeFar())
-    free_range_set_insert(&m_free_ranges_far, from, to);
-  blocks.ClearRangesToFree();
+  for (range = 0; range < blocks.free_far.count; range++)
+    free_range_set_insert(&m_free_ranges_far, blocks.free_far.data[range].from,
+                          blocks.free_far.data[range].to);
+  jit_blocks_clear_ranges_to_free(&blocks);
 }
 
 void Jit64::ResetFreeMemoryRanges()
@@ -416,10 +421,10 @@ void Jit64::Shutdown()
 {
   common_x64_block_free_code_space(&m_code);
 
-  auto& memory = m_system.GetMemory();
+  auto& memory = m_system->GetMemory();
   mem_shutdown_fastmem_arena(&memory);
 
-  blocks.Shutdown();
+  jit_blocks_shutdown(&blocks);
   m_far_code.Shutdown();
   m_const_pool.Shutdown();
 }
@@ -436,16 +441,16 @@ void Jit64::FallBackToInterpreter(UGeckoInstruction inst)
     common_x64_mov(&m_code.emit, 32, PPCSTATE(npc), common_x64_imm32(js.compilerPC + 4));
   }
 
-  interp_instruction_t instr = interp_get_op(inst);
+  interp_instruction_t instr = ppc_get_op_info(inst)->interpret;
   common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
-  common_x64_abi_call_function_pc(&m_code.emit, (const void*)instr, m_system.GetInterpreter(),
+  common_x64_abi_call_function_pc(&m_code.emit, (const void*)instr, m_system->GetInterpreter(),
                                   inst.hex);
   common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
 
   // If the instruction wrote to any registers which were marked as discarded,
   // we must mark them as no longer discarded
   gpr.Reset(js.op->regsOut);
-  fpr.Reset(js.op->GetFregsOut());
+  fpr.Reset(ppc_code_op_fregs_out(js.op));
 
   // We must also update constant propagation
   m_constant_propagation.ClearGPRs(js.op->regsOut);
@@ -471,7 +476,7 @@ void Jit64::FallBackToInterpreter(UGeckoInstruction inst)
       common_x64_set_jump_target(&m_code.emit, c);
     }
   }
-  else if (ShouldHandleFPExceptionForInstruction(js.op))
+  else if (jit_base_should_handle_fp_exception(this, js.op))
   {
     common_x64_test(&m_code.emit, 32, PPCSTATE(Exceptions), common_x64_imm32(EXCEPTION_PROGRAM));
     x64_fixup_branch_t exception = common_x64_j_cc(&m_code.emit, CC_NZ, X64_JUMP_NEAR);
@@ -517,18 +522,18 @@ bool Jit64::Cleanup()
     x64_fixup_branch_t exit = common_x64_j_cc(&m_code.emit, CC_L, X64_JUMP_SHORT);
     common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
     common_x64_abi_call_function_p(&m_code.emit, (const void*)gp_fifo_update_gather_pipe,
-                                   &m_system.GetGPFifo());
+                                   &m_system->GetGPFifo());
     common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
     common_x64_set_jump_target(&m_code.emit, exit);
     did_something = true;
   }
 
-  if (m_ppc_state.feature_flags & FEATURE_FLAG_PERFMON)
+  if (m_ppc_state->feature_flags & FEATURE_FLAG_PERFMON)
   {
     common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
     common_x64_abi_call_function_cccp(&m_code.emit, (const void*)(ppc_update_performance_monitor),
                                       js.downcountAmount, js.numLoadStoreInst,
-                                      js.numFloatingPointInst, &m_ppc_state);
+                                      js.numFloatingPointInst, m_ppc_state);
     common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
     did_something = true;
   }
@@ -549,7 +554,7 @@ void Jit64::FakeBLCall(u32 after)
   // We may need to fake the BLR stack on inlined CALL instructions.
   // Else we can't return to this location any more.
   common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2),
-                 common_x64_imm64(u64(m_ppc_state.feature_flags) << 32 | after));
+                 common_x64_imm64(u64(m_ppc_state->feature_flags) << 32 | after));
   common_x64_push_r(&m_code.emit, RSCRATCH2);
   x64_fixup_branch_t skip_exit = common_x64_call_forward(&m_code.emit);
   common_x64_pop_r(&m_code.emit, RSCRATCH2);
@@ -593,7 +598,7 @@ void Jit64::MSRUpdated(const x64_oparg_t& msr, X64Reg scratch_reg)
   constexpr u32 dr_bit = 1 << MSR_DR_SHIFT;
 
   // Update mem_ptr
-  auto& memory = m_system.GetMemory();
+  auto& memory = m_system->GetMemory();
   if (common_x64_oparg_is_imm(msr))
   {
     common_x64_mov(&m_code.emit, 64, common_x64_r(RMEM),
@@ -616,7 +621,7 @@ void Jit64::MSRUpdated(const x64_oparg_t& msr, X64Reg scratch_reg)
   static_assert(MSR_IR_SHIFT == 5);
   static_assert(FEATURE_FLAG_MSR_DR == 1 << 0);
   static_assert(FEATURE_FLAG_MSR_IR == 1 << 1);
-  const u32 other_feature_flags = m_ppc_state.feature_flags & ~0x3;
+  const u32 other_feature_flags = m_ppc_state->feature_flags & ~0x3;
   if (common_x64_oparg_is_imm(msr))
   {
     common_x64_mov(
@@ -647,8 +652,8 @@ void Jit64::MSRUpdated(const x64_oparg_t& msr, X64Reg scratch_reg)
     }
     common_x64_cmp(&m_code.emit, 8, PPCSTATE(pagetable_update_pending), common_x64_imm8(0));
     x64_fixup_branch_t update_not_pending = common_x64_j_cc(&m_code.emit, CC_E, X64_JUMP_SHORT);
-    common_x64_abi_call_function_p(&m_code.emit, (const void*)&mmu_page_table_updated_from_jit,
-                                   &m_system.GetMMU());
+    common_x64_abi_call_function_p(&m_code.emit, (const void*)&mmu_page_table_updated,
+                                   &m_system->GetMMU());
     common_x64_set_jump_target(&m_code.emit, update_not_pending);
     if (!common_x64_oparg_is_imm(msr))
       common_x64_set_jump_target(&m_code.emit, dr_unset);
@@ -667,7 +672,7 @@ void Jit64::WriteExit(u32 destination, bool bl, u32 after)
     if (m_check_blr_stack)
       WriteDeepCallExit(&destination);
     common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2),
-                   common_x64_imm64(u64(m_ppc_state.feature_flags) << 32 | after));
+                   common_x64_imm64(u64(m_ppc_state->feature_flags) << 32 | after));
     common_x64_push_r(&m_code.emit, RSCRATCH2);
   }
 
@@ -679,11 +684,11 @@ void Jit64::WriteExit(u32 destination, bool bl, u32 after)
 void Jit64::JustWriteExit(u32 destination, bool bl, u32 after)
 {
   // If nobody has taken care of this yet (this can be removed when all branches are done)
-  JitBlock* b = js.curBlock;
-  JitBlock::LinkData linkData;
-  linkData.exitAddress = destination;
-  linkData.linkStatus = false;
-  linkData.call = bl;
+  jit_block_t* b = js.curBlock;
+  jit_exit_t exit = {};
+  exit.address = destination;
+  exit.linked = false;
+  exit.call = bl;
 
   common_x64_mov(&m_code.emit, 32, PPCSTATE(pc), common_x64_imm32(destination));
 
@@ -697,7 +702,7 @@ void Jit64::JustWriteExit(u32 destination, bool bl, u32 after)
     x64_fixup_branch_t after_fixup = common_x64_j(&m_code.emit, X64_JUMP_NEAR);
     SwitchToNearCode();
 
-    linkData.exitPtrs = m_code.emit.code;
+    exit.code = m_code.emit.code;
     common_x64_call(&m_code.emit, asm_routines.dispatcher_no_timing_check);
 
     common_x64_set_jump_target(&m_code.emit, after_fixup);
@@ -708,14 +713,14 @@ void Jit64::JustWriteExit(u32 destination, bool bl, u32 after)
   {
     common_x64_j_cc_to(&m_code.emit, CC_LE, asm_routines.do_timing);
 
-    linkData.exitPtrs = m_code.emit.code;
+    exit.code = m_code.emit.code;
     // Padding required for correctness, as the JMP length might differ between dispatcher and
     // linked block: if this wrote a Short JMP but then JitBlockCache::WriteLinkBlock wrote a Near
     // JMP, the latter would overwrite other instructions.
     common_x64_jmp(&m_code.emit, asm_routines.dispatcher_no_timing_check, true);
   }
 
-  b->linkData.push_back(linkData);
+  jit_blocks_add_exit(&blocks, b, &exit);
 }
 
 void Jit64::WriteExitDestInRSCRATCH(bool bl, u32 after)
@@ -730,7 +735,7 @@ void Jit64::WriteExitDestInRSCRATCH(bool bl, u32 after)
     if (m_check_blr_stack)
       WriteDeepCallExit(nullptr);
     common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2),
-                   common_x64_imm64(u64(m_ppc_state.feature_flags) << 32 | after));
+                   common_x64_imm64(u64(m_ppc_state->feature_flags) << 32 | after));
     common_x64_push_r(&m_code.emit, RSCRATCH2);
   }
 
@@ -758,10 +763,10 @@ void Jit64::WriteBLRExit()
   bool disturbed = Cleanup();
   if (disturbed)
     common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH), PPCSTATE(pc));
-  if (m_ppc_state.feature_flags != 0)
+  if (m_ppc_state->feature_flags != 0)
   {
     common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH2),
-                   common_x64_imm32(m_ppc_state.feature_flags));
+                   common_x64_imm32(m_ppc_state->feature_flags));
     common_x64_shl(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm8(32));
     common_x64_or(&m_code.emit, 64, common_x64_r(RSCRATCH), common_x64_r(RSCRATCH2));
   }
@@ -779,7 +784,7 @@ void Jit64::WriteRfiExitDestInRSCRATCH()
   Cleanup();
   common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
   common_x64_abi_call_function_p(&m_code.emit, (const void*)ppc_check_exceptions,
-                                 m_system.GetPowerPC());
+                                 m_system->GetPowerPC());
   common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
   EmitUpdateMembase();
   common_x64_sub(&m_code.emit, 32, PPCSTATE(downcount), common_x64_imm32(js.downcountAmount));
@@ -802,7 +807,7 @@ void Jit64::WriteExceptionExit()
   common_x64_mov(&m_code.emit, 32, PPCSTATE(npc), common_x64_r(RSCRATCH));
   common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
   common_x64_abi_call_function_p(&m_code.emit, (const void*)ppc_check_exceptions,
-                                 m_system.GetPowerPC());
+                                 m_system->GetPowerPC());
   common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
   EmitUpdateMembase();
   common_x64_sub(&m_code.emit, 32, PPCSTATE(downcount), common_x64_imm32(js.downcountAmount));
@@ -816,7 +821,7 @@ void Jit64::WriteExternalExceptionExit()
   common_x64_mov(&m_code.emit, 32, PPCSTATE(npc), common_x64_r(RSCRATCH));
   common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
   common_x64_abi_call_function_p(&m_code.emit, (const void*)ppc_check_external_exceptions,
-                                 m_system.GetPowerPC());
+                                 m_system->GetPowerPC());
   common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
   EmitUpdateMembase();
   common_x64_sub(&m_code.emit, 32, PPCSTATE(downcount), common_x64_imm32(js.downcountAmount));
@@ -825,7 +830,7 @@ void Jit64::WriteExternalExceptionExit()
 
 void Jit64::Run()
 {
-  jiti_update_membase(m_system.GetJitInterface());
+  jiti_update_membase(m_system->GetJitInterface());
 
   CompiledCode pExecAddr = (CompiledCode)asm_routines.enter_code;
   pExecAddr();
@@ -833,7 +838,7 @@ void Jit64::Run()
 
 void Jit64::SingleStep()
 {
-  jiti_update_membase(m_system.GetJitInterface());
+  jiti_update_membase(m_system->GetJitInterface());
 
   CompiledCode pExecAddr = (CompiledCode)asm_routines.enter_code;
   pExecAddr();
@@ -842,7 +847,7 @@ void Jit64::SingleStep()
 void Jit64::Jit(u32 em_address)
 {
   if (em_address == m_no_space_address)
-    InterpretBlock(em_address);
+    jit_base_interpret_block(this, em_address);
   else
     Jit(em_address, true);
 }
@@ -857,26 +862,26 @@ void Jit64::Jit(u32 em_address, bool clear_cache_and_retry_on_failure)
     }
     ClearCache();
   }
-  else if (blocks.ResumeBlock(em_address, m_ppc_state.feature_flags))
+  else if (jit_blocks_resume(&blocks, em_address, m_ppc_state->feature_flags))
   {
     return;
   }
   FreeRanges();
 
-  std::size_t block_size = code_buffer_size;
+  std::size_t block_size = JIT_CODE_BUFFER_SIZE;
 
   // Analyze the block, collect all instructions it is made of (including inlining,
   // if that is enabled), reorder instructions for optimal performance, and join joinable
   // instructions.
-  const u32 nextPC = analyzer.Analyze(em_address, &code_block, m_code_buffer, block_size);
+  const u32 nextPC = ppc_analyze_block(&analyzer, em_address, &code_block, m_code_buffer, block_size);
 
-  if (code_block.m_memory_exception)
+  if (code_block.memory_exception)
   {
     // Address of instruction could not be translated
-    m_ppc_state.npc = nextPC;
-    m_ppc_state.Exceptions |= EXCEPTION_ISI;
-    ppc_check_exceptions(m_system.GetPowerPC());
-    jiti_update_membase(m_system.GetJitInterface());
+    m_ppc_state->npc = nextPC;
+    m_ppc_state->Exceptions |= EXCEPTION_ISI;
+    ppc_check_exceptions(m_system->GetPowerPC());
+    jiti_update_membase(m_system->GetJitInterface());
     WARN_LOG(POWERPC, "ISI exception at %#010x", nextPC);
     return;
   }
@@ -886,7 +891,7 @@ void Jit64::Jit(u32 em_address, bool clear_cache_and_retry_on_failure)
     u8* near_start = m_code.emit.code;
     u8* far_start = m_far_code.m_code.emit.code;
 
-    JitBlock* b = blocks.AllocateBlock(em_address);
+    jit_block_t* b = jit_blocks_allocate(&blocks, em_address);
     if (DoJit(em_address, b, nextPC))
     {
       // Code generation succeeded.
@@ -906,10 +911,11 @@ void Jit64::Jit(u32 em_address, bool clear_cache_and_retry_on_failure)
       b->far_begin = far_start;
       b->far_end = far_end;
 
-      blocks.FinalizeBlock(*b, jo.enableBlocklink, code_block, m_code_buffer);
+      jit_blocks_finalize(&blocks, b, jo.enableBlocklink, &code_block, m_code_buffer);
 
       return;
     }
+    jit_blocks_abandon(&blocks, b);
   }
 
   if (clear_cache_and_retry_on_failure)
@@ -923,7 +929,7 @@ void Jit64::Jit(u32 em_address, bool clear_cache_and_retry_on_failure)
   }
 
   // With the whole cache free this block does not fit: it runs without being compiled
-  InterpretBlock(em_address);
+  jit_base_interpret_block(this, em_address);
 }
 
 bool Jit64::SetEmitterStateToFreeCodeRegion()
@@ -949,7 +955,7 @@ bool Jit64::SetEmitterStateToFreeCodeRegion()
   return true;
 }
 
-bool Jit64::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
+bool Jit64::DoJit(u32 em_address, jit_block_t* b, u32 nextPC)
 {
   js.firstFPInstructionFound = false;
   js.isLastInstruction = false;
@@ -961,7 +967,7 @@ bool Jit64::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
   js.numFloatingPointInst = 0;
 
   // TODO: Test if this or AlignCode16 make a difference from GetCodePtr
-  b->normalEntry = common_x64_align_code4(&m_code.emit);
+  b->normal_entry = common_x64_align_code4(&m_code.emit);
 
 #if defined(_DEBUG) || defined(DEBUGFAST) || defined(NAN_CHECK)
   // should help logged stack-traces become more accurate
@@ -977,7 +983,7 @@ bool Jit64::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
 
   js.downcountAmount = 0;
   js.skipInstructions = 0;
-  js.carryFlag = CarryFlag::InPPCState;
+  js.carryFlag = JIT_CARRY_IN_PPC_STATE;
   js.constantGqrValid = 0;
 
   // Assume that GQR values don't change often at runtime. Many paired-heavy games use largely float
@@ -994,7 +1000,7 @@ bool Jit64::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
       common_x64_mov(&m_code.emit, 32, PPCSTATE(pc), common_x64_imm32(js.blockStart));
       common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
       common_x64_abi_call_function_pc(&m_code.emit, (const void*)jiti_compile_exception_check,
-                                      m_system.GetJitInterface(),
+                                      m_system->GetJitInterface(),
                                       static_cast<u32>(JITI_EXCEPTION_PAIRED_QUANTIZE));
       common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
       common_x64_jmp(&m_code.emit, asm_routines.dispatcher_no_check, false);
@@ -1005,7 +1011,7 @@ bool Jit64::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
       for (u32 left = gqr_static; left != 0; left &= left - 1)
       {
         const int gqr = compat_ctz(left);
-        u32 value = GQR(m_ppc_state, gqr);
+        u32 value = GQR(*m_ppc_state, gqr);
         js.constantGqr[gqr] = value;
         common_x64_cmp_or_test(&m_code.emit, 32, PPCSTATE_SPR(SPR_GQR0 + gqr),
                                common_x64_imm32(value));
@@ -1021,20 +1027,20 @@ bool Jit64::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
   }
 
   // Translate instructions
-  for (u32 i = 0; i < code_block.m_num_instructions; i++)
+  for (u32 i = 0; i < code_block.num_instructions; i++)
   {
-    PPCAnalyst::CodeOp& op = m_code_buffer[i];
+    ppc_code_op_t& op = m_code_buffer[i];
 
     js.compilerPC = op.address;
     js.op = &op;
     js.fpr_is_store_safe = op.fprIsStoreSafeBeforeInst;
-    js.instructionsLeft = (code_block.m_num_instructions - 1) - i;
-    const GekkoOPInfo* opinfo = op.opinfo;
+    js.instructionsLeft = (code_block.num_instructions - 1) - i;
+    const ppc_op_info_t* opinfo = op.opinfo;
     js.downcountAmount += opinfo->num_cycles;
     js.fastmemLoadStore = nullptr;
     js.fixupExceptionHandler = false;
 
-    if (i == (code_block.m_num_instructions - 1))
+    if (i == (code_block.num_instructions - 1))
     {
       js.isLastInstruction = true;
     }
@@ -1056,7 +1062,7 @@ bool Jit64::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
         u32 registersInUse = CallerSavedRegistersInUse();
         common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse, 0, 0);
         common_x64_abi_call_function_p(&m_code.emit, (const void*)gp_fifo_fast_check_gather_pipe,
-                                       &m_system.GetGPFifo());
+                                       &m_system->GetGPFifo());
         common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse, 0, 0);
         gatherPipeIntCheck = true;
       }
@@ -1075,7 +1081,7 @@ bool Jit64::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
         common_x64_test(&m_code.emit, 32, PPCSTATE(msr), common_x64_imm32(0x0008000));
         x64_fixup_branch_t noExtIntEnable = common_x64_j_cc(&m_code.emit, CC_Z, X64_JUMP_NEAR);
         common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH),
-                       common_x64_imm_ptr(&m_system.GetProcessorInterface().interrupt_cause));
+                       common_x64_imm_ptr(&m_system->GetProcessorInterface().interrupt_cause));
         common_x64_test(
             &m_code.emit, 32, common_x64_mat_r(RSCRATCH),
             common_x64_imm32(PI_INT_CAUSE_CP | PI_INT_CAUSE_PE_TOKEN | PI_INT_CAUSE_PE_FINISH));
@@ -1239,10 +1245,10 @@ bool Jit64::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
       }
       gpr.Flush(~(op.gprWillBeRead | op.gprWillBeWritten) & (op.regsIn | op.regsOut),
                 RegCache::FlushMode::Full);
-      fpr.Flush(~(op.fprWillBeRead | op.fprWillBeWritten) & (op.fregsIn | op.GetFregsOut()),
+      fpr.Flush(~(op.fprWillBeRead | op.fprWillBeWritten) & (op.fregsIn | ppc_code_op_fregs_out(&op)),
                 RegCache::FlushMode::Full);
       gpr.Flush(~op.gprWillBeWritten & op.regsOut, RegCache::FlushMode::Undirty);
-      fpr.Flush(~op.fprWillBeWritten & op.GetFregsOut(), RegCache::FlushMode::Undirty);
+      fpr.Flush(~op.fprWillBeWritten & ppc_code_op_fregs_out(&op), RegCache::FlushMode::Undirty);
 
       if (opinfo->flags & FL_LOADSTORE)
         ++js.numLoadStoreInst;
@@ -1261,7 +1267,7 @@ bool Jit64::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
     js.skipInstructions = 0;
   }
 
-  if (code_block.m_broken)
+  if (code_block.broken)
   {
     gpr.Flush();
     fpr.Flush();
@@ -1288,9 +1294,9 @@ bool Jit64::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
   return true;
 }
 
-u8 Jit64::ComputeStaticGQRs(const PPCAnalyst::CodeBlock& cb) const
+u8 Jit64::ComputeStaticGQRs(const ppc_code_block_t& cb) const
 {
-  return cb.m_gqr_used & ~cb.m_gqr_modified;
+  return cb.gqr_used & ~cb.gqr_modified;
 }
 
 u32 Jit64::CallerSavedRegistersInUse(u32 additional_registers) const
@@ -1308,11 +1314,11 @@ void Jit64::EnableBlockLink()
 
 void Jit64::EnableOptimization()
 {
-  analyzer.SetOption(PPCAnalyst::PPCAnalyzer::OPTION_CONDITIONAL_CONTINUE);
-  analyzer.SetOption(PPCAnalyst::PPCAnalyzer::OPTION_BRANCH_MERGE);
-  analyzer.SetOption(PPCAnalyst::PPCAnalyzer::OPTION_CROR_MERGE);
-  analyzer.SetOption(PPCAnalyst::PPCAnalyzer::OPTION_CARRY_MERGE);
-  analyzer.SetOption(PPCAnalyst::PPCAnalyzer::OPTION_BRANCH_FOLLOW);
+  analyzer.options |= PPC_ANALYST_CONDITIONAL_CONTINUE;
+  analyzer.options |= PPC_ANALYST_BRANCH_MERGE;
+  analyzer.options |= PPC_ANALYST_CROR_MERGE;
+  analyzer.options |= PPC_ANALYST_CARRY_MERGE;
+  analyzer.options |= PPC_ANALYST_BRANCH_FOLLOW;
 }
 
 void Jit64::IntializeSpeculativeConstants()
@@ -1324,12 +1330,12 @@ void Jit64::IntializeSpeculativeConstants()
   // Insert a check at the start of the block to verify that the value is actually constant.
   // This can save a lot of backpatching and optimize gather pipe writes in more places.
   const u8* target = nullptr;
-  for (u32 left = code_block.m_gpr_inputs; left != 0; left &= left - 1)
+  for (u32 left = code_block.gpr_inputs; left != 0; left &= left - 1)
   {
     const u32 i = compat_ctz(left);
-    u32 compileTimeValue = m_ppc_state.gpr[i];
-    if (mmu_is_optimizable_gather_pipe_write(&m_mmu, compileTimeValue) ||
-        mmu_is_optimizable_gather_pipe_write(&m_mmu, compileTimeValue - 0x8000) ||
+    u32 compileTimeValue = m_ppc_state->gpr[i];
+    if (mmu_is_optimizable_gather_pipe_write(m_mmu, compileTimeValue) ||
+        mmu_is_optimizable_gather_pipe_write(m_mmu, compileTimeValue - 0x8000) ||
         compileTimeValue == 0xCC000000)
     {
       if (!target)
@@ -1339,7 +1345,7 @@ void Jit64::IntializeSpeculativeConstants()
         common_x64_mov(&m_code.emit, 32, PPCSTATE(pc), common_x64_imm32(js.blockStart));
         common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
         common_x64_abi_call_function_pc(&m_code.emit, (const void*)jiti_compile_exception_check,
-                                        m_system.GetJitInterface(),
+                                        m_system->GetJitInterface(),
                                         static_cast<u32>(JITI_EXCEPTION_SPECULATIVE_CONSTANTS));
         common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, 0, 0, 0);
         common_x64_jmp(&m_code.emit, asm_routines.dispatcher_no_check, false);
@@ -1356,7 +1362,7 @@ bool Jit64::HandleFunctionHooking(u32 address)
 {
   u32 hook_index;
   const enum hle_hook_type type =
-      hle_try_replace_function(&m_ppc_symbol_db, address, PPC_CORE_MODE_JIT, &hook_index);
+      hle_try_replace_function(m_ppc_symbol_db, address, PPC_CORE_MODE_JIT, &hook_index);
   if (type == HLE_HOOK_NONE)
     return false;
 
@@ -1366,8 +1372,59 @@ bool Jit64::HandleFunctionHooking(u32 address)
     return false;
 
   common_x64_mov(&m_code.emit, 32, common_x64_r(RSCRATCH), PPCSTATE(npc));
-  js.downcountAmount += js.st.numCycles;
+  js.downcountAmount += code_block.num_cycles;
   WriteExitDestInRSCRATCH();
   return true;
 }
 
+/* ---- For JitBase.h */
+
+jit_base_t* jit64_create(core_system_t* system)
+{
+  return new Jit64(*system);
+}
+
+void jit64_destroy(jit_base_t* jit)
+{
+  delete static_cast<Jit64*>(jit);
+}
+
+void jit64_init(jit_base_t* jit)
+{
+  static_cast<Jit64*>(jit)->Init();
+}
+
+void jit64_shutdown(jit_base_t* jit)
+{
+  static_cast<Jit64*>(jit)->Shutdown();
+}
+
+void jit64_clear_cache(jit_base_t* jit)
+{
+  static_cast<Jit64*>(jit)->ClearCache();
+}
+
+void jit64_run(jit_base_t* jit)
+{
+  static_cast<Jit64*>(jit)->Run();
+}
+
+void jit64_single_step(jit_base_t* jit)
+{
+  static_cast<Jit64*>(jit)->SingleStep();
+}
+
+void jit64_compile(jit_base_t* jit, u32 em_address)
+{
+  static_cast<Jit64*>(jit)->Jit(em_address);
+}
+
+bool jit64_handle_fault(jit_base_t* jit, uintptr_t access_address, void* context)
+{
+  return static_cast<Jit64*>(jit)->HandleFault(access_address, static_cast<SContext*>(context));
+}
+
+void jit64_restore_fastmem_accesses(jit_base_t* jit)
+{
+  static_cast<Jit64*>(jit)->RestoreFastmemAccesses();
+}

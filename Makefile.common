@@ -688,8 +688,27 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/MotionPlus.c \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/WiimoteEmu.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreterEmitter.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitCommon/JitBase.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitCommon/JitCache.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitCommon/JitAsmCommon.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitInterface.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/CPUCoreBase.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/PowerPC.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/PPCCache.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/MMU.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/PPCAnalyst.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/PPCSymbolDB.c \
+	$(CORE_DIR)/Source/Core/Core/Debugger/Debugger_SymbolMap.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Interpreter/Interpreter.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Interpreter/Interpreter_Branch.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Interpreter/Interpreter_FloatingPoint.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Interpreter/Interpreter_Integer.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Interpreter/Interpreter_LoadStore.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Interpreter/Interpreter_LoadStorePaired.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Interpreter/Interpreter_Paired.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Interpreter/Interpreter_SystemRegisters.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/PPCTables.c \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceMic.c
 DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/DiscIO/Blob.cpp \
@@ -779,7 +798,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/Boot/Boot_BS2Emu.cpp \
 	$(CORE_DIR)/Source/Core/Core/Boot/Boot.cpp \
 	$(CORE_DIR)/Source/Core/Core/Core.cpp \
-	$(CORE_DIR)/Source/Core/Core/Debugger/Debugger_SymbolMap.cpp \
 	$(CORE_DIR)/Source/Core/Core/DSP/DSPCodeUtil.cpp \
 	$(CORE_DIR)/Source/Core/Core/DSP/DSPCore.cpp \
 	$(CORE_DIR)/Source/Core/Core/DSP/DSPDisassembler.cpp \
@@ -815,28 +833,8 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSI.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSSRV.cpp \
 	$(CORE_DIR)/Source/Core/Core/MemTools.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreterBlockCache.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Interpreter/Interpreter_Branch.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Interpreter/Interpreter_FloatingPoint.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Interpreter/Interpreter_Integer.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Interpreter/Interpreter_LoadStore.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Interpreter/Interpreter_LoadStorePaired.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Interpreter/Interpreter_Paired.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Interpreter/Interpreter_SystemRegisters.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Interpreter/Interpreter_Tables.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Interpreter/Interpreter.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitCommon/ConstantPropagation.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitCommon/DivUtils.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitCommon/JitAsmCommon.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitCommon/JitBase.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitCommon/JitCache.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/CPUCoreBase.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitInterface.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/MMU.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/PPCAnalyst.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/PPCSymbolDB.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/PPCTables.cpp \
 	$(CORE_DIR)/Source/Core/Core/System.cpp \
 	$(CORE_DIR)/Source/Core/UICommon/UICommon.cpp
 ifneq (,$(filter 1,$(OS_UNIX) $(OS_APPLE)))
@@ -849,6 +847,7 @@ ifeq ($(OS_UNIX),1)
 endif
 ifeq ($(ARCH_X86_64),1)
    DOLPHIN_SOURCES_C += \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64Common/BlockCache.c \
 	$(CORE_DIR)/Source/Core/Common/x64CPUDetect.c \
 	$(CORE_DIR)/Source/Core/Common/x64FPURoundMode.c \
 	$(CORE_DIR)/Source/Core/Common/x64ABI.c \
@@ -880,7 +879,6 @@ ifeq ($(ARCH_X86_64),1)
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/RegCache/FPURegCache.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/RegCache/GPRRegCache.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64/RegCache/JitRegCache.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64Common/BlockCache.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64Common/ConstantPool.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64Common/EmuCodeBlock.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Jit64Common/FarCodeCache.cpp \
@@ -974,12 +972,12 @@ ifeq ($(ARCH_ARM64),1)
    DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/Arm64Emitter.c \
 	$(CORE_DIR)/Source/Core/Common/ArmCPUDetect.c \
+	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64Cache.c \
 	$(CORE_DIR)/Source/Core/Common/ArmFPURoundMode.c
    DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoaderARM64.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/Jit.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitAsm.cpp \
-	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64Cache.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_BackPatch.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_Branch.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_FloatingPoint.cpp \

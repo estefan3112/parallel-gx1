@@ -11,15 +11,15 @@
 #include "Common/FreeRangeSet.h"
 #include "Common/Logging/Log.h"
 
-#include "Core/PowerPC/JitArm64/JitArm64Cache.h"
 #include "Core/PowerPC/JitArm64/JitArm64_RegCache.h"
 #include "Core/PowerPC/JitArmCommon/BackPatch.h"
 #include "Core/PowerPC/JitCommon/ConstantPropagation.h"
 #include "Core/PowerPC/JitCommon/JitAsmCommon.h"
+#include "Core/MachineContext.h"
 #include "Core/PowerPC/JitCommon/JitBase.h"
 #include "Core/PowerPC/PPCAnalyst.h"
 
-class JitArm64 final : public JitBase, public CommonAsmRoutinesBase
+class JitArm64 final : public jit_base_t, public CommonAsmRoutinesBase
 {
 public:
   // the code it generates, and where the next instruction goes
@@ -37,7 +37,6 @@ public:
 
   JitCommon::ConstantPropagation& GetConstantPropagation() { return m_constant_propagation; }
 
-  JitBaseBlockCache* GetBlockCache() { return &blocks; }
   bool IsInCodeSpace(const u8* ptr) const { return common_arm64_block_is_in_space(&m_code, ptr); }
   bool HandleFault(uintptr_t access_address, SContext* ctx);
   void DoBacktrace(uintptr_t access_address, SContext* ctx);
@@ -52,7 +51,6 @@ public:
   void Jit(u32 em_address);
   void Jit(u32 em_address, bool clear_cache_and_retry_on_failure);
 
-  const char* GetName() const { return "JITARM64"; }
 
   // OPCODES
   using Instruction = void (JitArm64::*)(UGeckoInstruction);
@@ -189,7 +187,7 @@ protected:
   void SetBlockLinkingEnabled(bool enabled);
   void SetOptimizationEnabled(bool enabled);
 
-  void CompileInstruction(PPCAnalyst::CodeOp& op);
+  void CompileInstruction(ppc_code_op_t& op);
 
   bool HandleFunctionHooking(u32 address);
 
@@ -282,7 +280,7 @@ protected:
                                         const void* bat_table);
   arm64_fixup_branch_t CheckIfSafeAddress(ARM64Reg addr, ARM64Reg tmp1, ARM64Reg tmp2);
 
-  bool DoJit(u32 em_address, JitBlock* b, u32 nextPC);
+  bool DoJit(u32 em_address, jit_block_t* b, u32 nextPC);
 
   // Finds a free memory region and sets the near and far code emitters to point at that region.
   // Returns the index of the memory region (either 0 or 1), or -1 if either near code or far
@@ -373,7 +371,6 @@ protected:
 
   JitCommon::ConstantPropagation m_constant_propagation;
 
-  JitArm64BlockCache blocks{*this};
 
 
   // Because B instructions can't jump farther than +/- 128 MiB, code memory is allocated like this:

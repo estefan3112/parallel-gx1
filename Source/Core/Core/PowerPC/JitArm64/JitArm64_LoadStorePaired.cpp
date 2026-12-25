@@ -23,7 +23,7 @@ void JitArm64::psq_lXX(UGeckoInstruction inst)
 
   // If fastmem is enabled, the asm routines assume address translation is on.
   FALLBACK_IF(!js.assumeNoPairedQuantize && jo.fastmem &&
-              !(m_ppc_state.feature_flags & FEATURE_FLAG_MSR_DR));
+              !(m_ppc_state->feature_flags & FEATURE_FLAG_MSR_DR));
 
   // X30 is LR
   // X0 is a temporary
@@ -154,7 +154,7 @@ void JitArm64::psq_stXX(UGeckoInstruction inst)
 
   // If fastmem is enabled, the asm routines assume address translation is on.
   FALLBACK_IF(!js.assumeNoPairedQuantize && jo.fastmem &&
-              !(m_ppc_state.feature_flags & FEATURE_FLAG_MSR_DR));
+              !(m_ppc_state->feature_flags & FEATURE_FLAG_MSR_DR));
 
   // X30 is LR
   // X0 is a temporary

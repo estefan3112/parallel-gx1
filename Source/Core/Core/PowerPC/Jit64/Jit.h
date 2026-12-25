@@ -24,20 +24,14 @@
 #include "Core/PowerPC/Jit64/RegCache/FPURegCache.h"
 #include "Core/PowerPC/Jit64/RegCache/GPRRegCache.h"
 #include "Core/PowerPC/Jit64/RegCache/JitRegCache.h"
-#include "Core/PowerPC/Jit64Common/BlockCache.h"
 #include "Core/PowerPC/Jit64Common/Jit64AsmCommon.h"
 #include "Core/PowerPC/Jit64Common/TrampolineCache.h"
 #include "Core/PowerPC/JitCommon/ConstantPropagation.h"
+#include "Core/MachineContext.h"
 #include "Core/PowerPC/JitCommon/JitBase.h"
 #include "Core/PowerPC/JitCommon/JitCache.h"
 
-namespace PPCAnalyst
-{
-struct CodeBlock;
-struct CodeOp;
-}  // namespace PPCAnalyst
-
-class Jit64 final : public JitBase, public QuantizedMemoryRoutines
+class Jit64 final : public jit_base_t, public QuantizedMemoryRoutines
 {
 public:
   explicit Jit64(Core::System& system);
@@ -63,26 +57,24 @@ public:
 
   void Jit(u32 em_address);
   void Jit(u32 em_address, bool clear_cache_and_retry_on_failure);
-  bool DoJit(u32 em_address, JitBlock* b, u32 nextPC);
+  bool DoJit(u32 em_address, jit_block_t* b, u32 nextPC);
 
   // Finds a free memory region and sets the near and far code emitters to point at that region.
   // Returns false if no free memory region can be found for either of the two.
   bool SetEmitterStateToFreeCodeRegion();
 
   u32 CallerSavedRegistersInUse(u32 additional_registers = 0) const;
-  u8 ComputeStaticGQRs(const PPCAnalyst::CodeBlock&) const;
+  u8 ComputeStaticGQRs(const ppc_code_block_t&) const;
 
   void IntializeSpeculativeConstants();
 
 
   JitCommon::ConstantPropagation& GetConstantPropagation() { return m_constant_propagation; }
 
-  JitBlockCache* GetBlockCache() { return &blocks; }
 
   void ClearCache();
 
   const CommonAsmRoutines* GetAsmRoutines() { return &asm_routines; }
-  const char* GetName() const { return "JIT64"; }
   // Run!
   void Run();
   void SingleStep();
@@ -263,14 +255,13 @@ public:
   void eieio(UGeckoInstruction inst);
 
 private:
-  void CompileInstruction(PPCAnalyst::CodeOp& op);
+  void CompileInstruction(ppc_code_op_t& op);
 
   bool HandleFunctionHooking(u32 address);
 
   void FreeRanges();
   void ResetFreeMemoryRanges();
 
-  JitBlockCache blocks{*this};
   TrampolineCache trampolines{*this};
 
   GPRRegCache gpr{*this};

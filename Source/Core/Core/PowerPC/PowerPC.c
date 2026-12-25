@@ -14,6 +14,7 @@
 #include "Core/PowerPC/Interpreter/Interpreter.h"
 #include "Core/PowerPC/JitInterface.h"
 #include "Core/PowerPC/MMU.h"
+#include "Core/PowerPC/PPCTables.h"
 
 /* What a build is refused for: the state's layout is part of the JITs' code */
 typedef char ppc_ps_is_two_doubles[sizeof(ppc_ps_t) == 16 ? 1 : -1];
@@ -132,6 +133,7 @@ void ppc_construct(power_pc_t *ppc, core_system_t *system)
 {
    u32 i, j;
 
+   ppc_tables_init();
    memset(ppc, 0, sizeof(*ppc));
    for (i = 0; i < PPC_NUM_TLBS; i++)
    {

@@ -566,9 +566,19 @@ bool core_system_is_mios(void)
   return Core::System::GetInstance().IsMIOS();
 }
 
+bool core_system_is_dual_core(const core_system_t* system)
+{
+  return system->IsDualCoreMode();
+}
+
 bool core_system_is_mmu_enabled(const core_system_t* system)
 {
   return system->IsMMUMode();
+}
+
+bool core_system_is_pause_on_panic(const core_system_t* system)
+{
+  return system->IsPauseOnPanicMode();
 }
 
 u32 core_system_simulated_memory_size(const core_system_t* system)

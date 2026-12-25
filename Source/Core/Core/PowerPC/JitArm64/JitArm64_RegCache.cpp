@@ -152,12 +152,6 @@ void Arm64RegCache::DiscardRegister(size_t preg)
 #define ARM64_RC_CALL(call)                                                                        \
   (m_is_fpr ? static_cast<Arm64FPRCache*>(this)->call : static_cast<Arm64GPRCache*>(this)->call)
 
-void Arm64RegCache::Start(PPCAnalyst::BlockRegStats& stats)
-{
-  if (!m_is_fpr)
-    static_cast<Arm64GPRCache*>(this)->Start(stats);
-}
-
 void Arm64RegCache::Flush(FlushMode mode, ARM64Reg tmp_reg,
                           IgnoreDiscardedRegisters ignore_discarded_registers)
 {
@@ -186,10 +180,6 @@ void Arm64RegCache::FlushRegister(size_t preg, FlushMode mode, ARM64Reg tmp_reg)
 }
 
 Arm64GPRCache::Arm64GPRCache() : Arm64RegCache(GUEST_GPR_COUNT + GUEST_CR_COUNT, false)
-{
-}
-
-void Arm64GPRCache::Start(PPCAnalyst::BlockRegStats& stats)
 {
 }
 

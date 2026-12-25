@@ -1,209 +1,163 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_POWERPC_PPC_ANALYST_H
+#define CORE_POWERPC_PPC_ANALYST_H
 
-#include <algorithm>
-#include <cstddef>
+#include <boolean.h>
+#include <retro_common_api.h>
+#include <retro_inline.h>
 
 #include "Common/BitUtils.h"
 #include "Common/CommonTypes.h"
 #include "Common/SmallRangeSet.h"
 #include "Core/PowerPC/PPCTables.h"
 
-typedef struct symbol_db symbol_db_t;
-typedef struct symbol symbol_t;
+RETRO_BEGIN_DECLS
 
-namespace PPCAnalyst
+struct symbol;
+
+/* The most instructions a block has */
+#define PPC_ANALYST_MAX_BLOCK_SIZE 32000u
+/* The branch_to of what is not a branch */
+#define PPC_ANALYST_NO_BRANCH 0xffffffffu
+
+/* An instruction of a block */
+typedef struct ppc_code_op
 {
-struct CodeOp  // 16B
+   UGeckoInstruction inst;
+   const ppc_op_info_t *opinfo;
+   u32 address;
+   u32 branchTo; /* PPC_ANALYST_NO_BRANCH when it is not one, or not to a fixed address */
+   u32 regsIn;
+   u32 regsOut;
+   u32 fregsIn;
+   s8 fregOut; /* negative for none */
+   u8 crIn;
+   u8 crOut;
+   bool branchUsesCtr;
+   bool branchIsIdleLoop;
+   bool wantsFPRF;
+   bool wantsCA;
+   bool wantsCAInFlags;
+   bool outputFPRF;
+   bool outputCA;
+   bool canEndBlock;
+   bool canCauseException;
+   bool skipLRStack;
+   bool skip; /* followed BL-s for example */
+   u8 crWillBeRead;
+   u8 crWillBeWritten;
+   u8 crDiscardable;
+   /* which registers are still needed after this instruction in this block */
+   u32 gprWillBeRead;
+   u32 gprWillBeWritten;
+   u32 fprWillBeRead;
+   u32 fprWillBeWritten;
+   /* which registers have values which are known to be unused after this instruction */
+   u32 gprDiscardable;
+   u32 fprDiscardable;
+   /* we do double stores from GPRs, so we don't want to load a PowerPC floating point register
+    * into an XMM only to move it again to a GPR afterwards. */
+   u32 fprInXmm;
+   /* whether an fpr is known to be an actual single-precision value at this point in the block. */
+   u32 fprIsSingle;
+   /* whether an fpr is known to have identical top and bottom halves (e.g. due to a single
+    * instruction) */
+   u32 fprIsDuplicated;
+   /* whether an fpr is the output of a single-precision arithmetic instruction, i.e. whether we
+    * can convert between single and double formats by just using the host machine's instruction
+    * for it. (The reason why we can't always do this is because some games rely on the exact bits
+    * of denormals and SNaNs being preserved as long as no arithmetic operation is performed on
+    * them.) */
+   u32 fprIsStoreSafeBeforeInst;
+   u32 fprIsStoreSafeAfterInst;
+} ppc_code_op_t;
+
+/* The FPR it writes, as a set */
+static INLINE u32 ppc_code_op_fregs_out(const ppc_code_op_t *op)
 {
-  UGeckoInstruction inst;
-  const GekkoOPInfo* opinfo = nullptr;
-  u32 address = 0;
-  u32 branchTo = 0;  // if UINT32_MAX, not a branch
-  u32 regsIn = 0;
-  u32 regsOut = 0;
-  u32 fregsIn = 0;
-  s8 fregOut = 0;
-  u8 crIn = 0;
-  u8 crOut = 0;
-  bool branchUsesCtr = false;
-  bool branchIsIdleLoop = false;
-  u8 wantsCR = 0;
-  bool wantsFPRF = false;
-  bool wantsCA = false;
-  bool wantsCAInFlags = false;
-  u8 outputCR = 0;
-  bool outputFPRF = false;
-  bool outputCA = false;
-  bool canEndBlock = false;
-  bool canCauseException = false;
-  bool skipLRStack = false;
-  bool skip = false;  // followed BL-s for example
-  u8 crWillBeRead = 0;
-  u8 crWillBeWritten = 0;
-  u8 crDiscardable = 0;
-  // which registers are still needed after this instruction in this block
-  u32 gprWillBeRead = 0;
-  u32 gprWillBeWritten = 0;
-  u32 fprWillBeRead = 0;
-  u32 fprWillBeWritten = 0;
-  // which registers have values which are known to be unused after this instruction
-  u32 gprDiscardable = 0;
-  u32 fprDiscardable = 0;
-  // we do double stores from GPRs, so we don't want to load a PowerPC floating point register into
-  // an XMM only to move it again to a GPR afterwards.
-  u32 fprInXmm = 0;
-  // whether an fpr is known to be an actual single-precision value at this point in the block.
-  u32 fprIsSingle = 0;
-  // whether an fpr is known to have identical top and bottom halves (e.g. due to a single
-  // instruction)
-  u32 fprIsDuplicated = 0;
-  // whether an fpr is the output of a single-precision arithmetic instruction, i.e. whether we can
-  // convert between single and double formats by just using the host machine's instruction for it.
-  // (The reason why we can't always do this is because some games rely on the exact bits of
-  // denormals and SNaNs being preserved as long as no arithmetic operation is performed on them.)
-  u32 fprIsStoreSafeBeforeInst = 0;
-  u32 fprIsStoreSafeAfterInst = 0;
+   return op->fregOut >= 0 ? COMMON_BIT(op->fregOut) : 0;
+}
 
-  u32 GetFregsOut() const
-  {
-    u32 result = 0;
+#define PPC_CODE_BLOCK_FETCH_RUNS 4u
 
-    if (fregOut >= 0)
-      result |= COMMON_BIT(fregOut);
+typedef struct ppc_code_block
+{
+   u32 address;
+   u32 num_instructions;
+   u32 num_cycles;
 
-    return result;
-  }
+   /* Whether it uses the FPU */
+   bool uses_fpu;
+
+   /* Are we a broken block? */
+   bool broken;
+
+   /* Did we have a memory exception? */
+   bool memory_exception;
+
+   /* Which GQRs this block uses, if any. */
+   u8 gqr_used;
+
+   /* Which GQRs this block modifies, if any. */
+   u8 gqr_modified;
+
+   /* Which GPRs this block reads from before defining, if any. */
+   u32 gpr_inputs;
+
+   /* Which memory locations are occupied by this block: in place, copied whole into the JIT's
+    * block. */
+   small_range_set_t physical_addresses;
+
+   /* The instructions in the order they were fetched, which is not the order they are left in:
+    * a run for each stretch of addresses, and none where there were more runs than fit. */
+   u32 fetch_from[PPC_CODE_BLOCK_FETCH_RUNS];
+   u32 fetch_count[PPC_CODE_BLOCK_FETCH_RUNS];
+   u32 num_fetch_runs;
+   bool fetch_runs_fit;
+} ppc_code_block_t;
+
+/* What a JIT can take */
+enum
+{
+   /* Conditional branches within the blocks: they end on an unconditional branch or other
+    * ENDBLOCK flagged instruction. */
+   PPC_ANALYST_CONDITIONAL_CONTINUE = 1 << 0,
+
+   /* Inline unconditional branches/calls/returns, and track the LR value to follow
+    * unconditional return instructions. */
+   PPC_ANALYST_BRANCH_FOLLOW = 1 << 1,
+
+   /* Reorder compare/Rc instructions next to their associated branches and
+    * merge in the JIT (for common cases, anyway). */
+   PPC_ANALYST_BRANCH_MERGE = 1 << 2,
+
+   /* Reorder carry instructions next to their associated branches and pass
+    * carry flags in the x86 flags between them, instead of in XER. */
+   PPC_ANALYST_CARRY_MERGE = 1 << 3,
+
+   /* Reorder cror instructions next to their associated fcmp. */
+   PPC_ANALYST_CROR_MERGE = 1 << 4
 };
 
-struct BlockStats
+typedef struct ppc_analyzer
 {
-  u32 numCycles;
-};
+   u32 options; /* PPC_ANALYST_* */
+   bool enable_branch_following;
+   bool enable_float_exceptions;
+   bool enable_div_by_zero_exceptions;
+} ppc_analyzer_t;
 
-struct BlockRegStats
-{
-  bool any;
-};
+/* The block at address, its instructions into ops: at most block_size of them. The address after
+ * it. */
+u32 ppc_analyze_block(const ppc_analyzer_t *analyzer, u32 address, ppc_code_block_t *block,
+      ppc_code_op_t *ops, u32 block_size);
 
-struct CodeBlock
-{
-  // Beginning PPC address.
-  u32 m_address = 0;
+/* Finds the end of the function at address, for the symbol's size. False when it has none. A
+ * max_size other than 0 is where to stop. */
+bool ppc_analyze_function(u32 address, struct symbol *function, u32 max_size);
 
-  // Number of instructions
-  // Gives us the size of the block.
-  u32 m_num_instructions = 0;
+RETRO_END_DECLS
 
-  // Some basic statistics about the block.
-  BlockStats* m_stats = nullptr;
-
-  // Register statistics about the block.
-  BlockRegStats* m_gpa = nullptr;
-  BlockRegStats* m_fpa = nullptr;
-
-  // Are we a broken block?
-  bool m_broken = false;
-
-  // Did we have a memory_exception?
-  bool m_memory_exception = false;
-
-  // Which GQRs this block uses, if any.
-  u8 m_gqr_used = 0;
-
-  // Which GQRs this block modifies, if any.
-  u8 m_gqr_modified = 0;
-
-  // Which GPRs this block reads from before defining, if any.
-  u32 m_gpr_inputs = 0;
-
-  // Which memory locations are occupied by this block: in place, copied whole into the JIT's block.
-  SmallRangeSet m_physical_addresses;
-
-  // The instructions in the order they were fetched, which is not the order they are left in:
-  // a run for each stretch of addresses, and none where there were more runs than fit.
-  static constexpr u32 FETCH_RUNS = 4;
-  u32 m_fetch_from[FETCH_RUNS];
-  u32 m_fetch_count[FETCH_RUNS];
-  u32 m_num_fetch_runs = 0;
-  bool m_fetch_runs_fit = true;
-};
-
-class PPCAnalyzer
-{
-public:
-  enum AnalystOption
-  {
-    // Conditional branch continuing
-    // If the JIT core supports conditional branches within the blocks
-    // Block will end on unconditional branch or other ENDBLOCK flagged instruction.
-    // Requires JIT support to be enabled.
-    OPTION_CONDITIONAL_CONTINUE = (1 << 0),
-
-    // Try to inline unconditional branches/calls/returns.
-    // Also track the LR value to follow unconditional return instructions.
-    // Might require JIT intervention to support it correctly.
-    // Especially if the BLR optimization is used.
-    OPTION_BRANCH_FOLLOW = (1 << 1),
-
-    // Complex blocks support jumping backwards on to themselves.
-    // Happens commonly in loops, pretty complex to support.
-    // May require register caches to use register usage metrics.
-    // XXX: NOT COMPLETE
-    OPTION_COMPLEX_BLOCK = (1 << 2),
-
-    // Similar to complex blocks.
-    // Instead of jumping backwards, this jumps forwards within the block.
-    // Requires JIT support to work.
-    // XXX: NOT COMPLETE
-    OPTION_FORWARD_JUMP = (1 << 3),
-
-    // Reorder compare/Rc instructions next to their associated branches and
-    // merge in the JIT (for common cases, anyway).
-    OPTION_BRANCH_MERGE = (1 << 4),
-
-    // Reorder carry instructions next to their associated branches and pass
-    // carry flags in the x86 flags between them, instead of in XER.
-    OPTION_CARRY_MERGE = (1 << 5),
-
-    // Reorder cror instructions next to their associated fcmp.
-    OPTION_CROR_MERGE = (1 << 6),
-  };
-
-  // Option setting/getting
-  void SetOption(AnalystOption option) { m_options |= option; }
-  void ClearOption(AnalystOption option) { m_options &= ~(option); }
-  bool HasOption(AnalystOption option) const { return !!(m_options & option); }
-  void SetBranchFollowingEnabled(bool enabled) { m_enable_branch_following = enabled; }
-  void SetFloatExceptionsEnabled(bool enabled) { m_enable_float_exceptions = enabled; }
-  void SetDivByZeroExceptionsEnabled(bool enabled) { m_enable_div_by_zero_exceptions = enabled; }
-  u32 Analyze(u32 address, CodeBlock* block, CodeOp* buffer, std::size_t block_size) const;
-
-private:
-  enum class ReorderType
-  {
-    Carry,
-    CMP,
-    CROR
-  };
-
-  bool CanSwapAdjacentOps(const CodeOp& a, const CodeOp& b) const;
-  void ReorderInstructionsCore(u32 instructions, CodeOp* code, bool reverse,
-                               ReorderType type) const;
-  void ReorderInstructions(u32 instructions, CodeOp* code) const;
-  void SetInstructionStats(CodeBlock* block, CodeOp* code, const GekkoOPInfo* opinfo) const;
-  bool IsBusyWaitLoop(CodeBlock* block, CodeOp* code, size_t instructions) const;
-
-  // Options
-  u32 m_options = 0;
-
-  bool m_enable_branch_following = false;
-  bool m_enable_float_exceptions = false;
-  bool m_enable_div_by_zero_exceptions = false;
-};
-
-bool AnalyzeFunction(u32 startAddr, symbol_t& func, u32 max_size = 0);
-
-}  // namespace PPCAnalyst
+#endif

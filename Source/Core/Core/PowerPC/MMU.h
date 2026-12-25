@@ -110,7 +110,7 @@ bool mmu_host_is_ram_address(u32 address);
 /* Same as mmu_host_is_ram_address, but uses IBAT instead of DBAT. */
 bool mmu_host_is_instruction_ram_address(u32 address);
 
-/* Routines for the CPU core to access memory. */
+/* Routines for the CPU core to access memory. The JITs' code calls them too. */
 
 /* Used by interpreter to read instructions, uses iCache */
 u32 mmu_read_opcode(mmu_t *mmu, u32 address);
@@ -120,8 +120,9 @@ mmu_read_instruction_t mmu_try_read_instruction(mmu_t *mmu, u32 address);
  * is what is read once the instruction cache no longer holds its line. */
 bool mmu_peek_instruction(mmu_t *mmu, u32 address, u32 *hex, u32 *in_memory);
 
-u8 mmu_read_u8(mmu_t *mmu, u32 address);
-u16 mmu_read_u16(mmu_t *mmu, u32 address);
+/* zero-extended */
+u32 mmu_read_u8(mmu_t *mmu, u32 address);
+u32 mmu_read_u16(mmu_t *mmu, u32 address);
 u32 mmu_read_u32(mmu_t *mmu, u32 address);
 u64 mmu_read_u64(mmu_t *mmu, u32 address);
 
@@ -147,7 +148,6 @@ void mmu_sdr_updated(mmu_t *mmu);
 void mmu_sr_updated(mmu_t *mmu);
 void mmu_invalidate_tlb_entry(mmu_t *mmu, u32 address);
 void mmu_page_table_updated(mmu_t *mmu);
-void mmu_page_table_updated_from_jit(mmu_t *mmu);
 bool mmu_map_page_for_fastmem_fault(mmu_t *mmu, u32 address, bool *missing);
 /* flush: the blocks compiled with the mapping before go; without, the caller knows the BAT
  * registers are what they were */
@@ -162,20 +162,6 @@ u32 mmu_is_optimizable_mmio_access(const mmu_t *mmu, u32 address, u32 access_siz
 bool mmu_is_optimizable_gather_pipe_write(const mmu_t *mmu, u32 address);
 
 mmu_translation_t mmu_jit_cache_translate_address(mmu_t *mmu, u32 address);
-
-/* Called by the JITs' code: the reads give back the value zero-extended */
-void mmu_clear_dcache_line_from_jit(mmu_t *mmu, u32 address);
-u32 mmu_read_u8_from_jit(mmu_t *mmu, u32 address);
-u32 mmu_read_u16_from_jit(mmu_t *mmu, u32 address);
-u32 mmu_read_u32_from_jit(mmu_t *mmu, u32 address);
-u64 mmu_read_u64_from_jit(mmu_t *mmu, u32 address);
-void mmu_write_u8_from_jit(mmu_t *mmu, u32 var, u32 address);
-void mmu_write_u16_from_jit(mmu_t *mmu, u32 var, u32 address);
-void mmu_write_u32_from_jit(mmu_t *mmu, u32 var, u32 address);
-void mmu_write_u64_from_jit(mmu_t *mmu, u64 var, u32 address);
-void mmu_write_u16_swap_from_jit(mmu_t *mmu, u32 var, u32 address);
-void mmu_write_u32_swap_from_jit(mmu_t *mmu, u32 var, u32 address);
-void mmu_write_u64_swap_from_jit(mmu_t *mmu, u64 var, u32 address);
 
 RETRO_END_DECLS
 

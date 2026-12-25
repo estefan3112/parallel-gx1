@@ -285,17 +285,6 @@ void interp_rfi(interpreter_t *interpreter, UGeckoInstruction inst);
 void interp_sync(interpreter_t *interpreter, UGeckoInstruction inst);
 void interp_isync(interpreter_t *interpreter, UGeckoInstruction inst);
 
-typedef void (*interp_instruction_t)(interpreter_t *interpreter, UGeckoInstruction inst);
-
-interp_instruction_t interp_get_op(UGeckoInstruction inst);
-void interp_run_op(interpreter_t *interpreter, UGeckoInstruction inst);
-
-void interp_run_table4(interpreter_t *interpreter, UGeckoInstruction inst);
-void interp_run_table19(interpreter_t *interpreter, UGeckoInstruction inst);
-void interp_run_table31(interpreter_t *interpreter, UGeckoInstruction inst);
-void interp_run_table59(interpreter_t *interpreter, UGeckoInstruction inst);
-void interp_run_table63(interpreter_t *interpreter, UGeckoInstruction inst);
-
 u32 interp_helper_carry(u32 value1, u32 value2);
 
 /* For the instructions' own files */

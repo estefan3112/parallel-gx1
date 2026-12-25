@@ -485,7 +485,7 @@ void JitArm64::DynaRunTable63(UGeckoInstruction inst)
   (this->*s_dyna_op_table63.fn[inst.SUBOP10])(inst);
 }
 
-void JitArm64::CompileInstruction(PPCAnalyst::CodeOp& op)
+void JitArm64::CompileInstruction(ppc_code_op_t& op)
 {
   (this->*s_dyna_op_table.fn[op.inst.OPCD])(op.inst);
 }

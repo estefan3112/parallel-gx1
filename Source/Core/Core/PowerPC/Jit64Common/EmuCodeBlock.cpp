@@ -132,7 +132,7 @@ x64_fixup_branch_t EmuCodeBlock::CheckIfSafeAddress(const x64_oparg_t& reg_value
 
   // Perform lookup to see if we can use fast path.
   common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH),
-                 common_x64_imm_ptr(m_jit.m_mmu.dbat_table));
+                 common_x64_imm_ptr(m_jit.m_mmu->dbat_table));
   common_x64_shr(&m_code.emit, 32, common_x64_r(RSCRATCH_EXTRA),
                  common_x64_imm8(PPC_BAT_INDEX_SHIFT));
   common_x64_test(&m_code.emit, 32, common_x64_mcomplex(RSCRATCH, RSCRATCH_EXTRA, SCALE_4, 0),
@@ -283,15 +283,15 @@ void EmuCodeBlock::MMIOLoadToReg(mmio_mapping_t* mmio, X64Reg reg_value, u32 reg
   switch (access_size)
   {
   case 8:
-    MMIOLoad<u8>(&m_jit.m_system, &m_code.emit, registers_in_use, reg_value, address, sign_extend,
+    MMIOLoad<u8>(m_jit.m_system, &m_code.emit, registers_in_use, reg_value, address, sign_extend,
                  *mmio_read8_method(mmio, address));
     break;
   case 16:
-    MMIOLoad<u16>(&m_jit.m_system, &m_code.emit, registers_in_use, reg_value, address, sign_extend,
+    MMIOLoad<u16>(m_jit.m_system, &m_code.emit, registers_in_use, reg_value, address, sign_extend,
                   *mmio_read16_method(mmio, address));
     break;
   case 32:
-    MMIOLoad<u32>(&m_jit.m_system, &m_code.emit, registers_in_use, reg_value, address, sign_extend,
+    MMIOLoad<u32>(m_jit.m_system, &m_code.emit, registers_in_use, reg_value, address, sign_extend,
                   *mmio_read32_method(mmio, address));
     break;
   }
@@ -356,9 +356,9 @@ void EmuCodeBlock::SafeLoadToReg(X64Reg reg_value, const x64_oparg_t& opAddress,
 
   x64_fixup_branch_t exit;
   const bool dr_set =
-      (flags & SAFE_LOADSTORE_DR_ON) || (m_jit.m_ppc_state.feature_flags & FEATURE_FLAG_MSR_DR);
+      (flags & SAFE_LOADSTORE_DR_ON) || (m_jit.m_ppc_state->feature_flags & FEATURE_FLAG_MSR_DR);
   const bool fast_check_address =
-      !force_slow_access && dr_set && m_jit.jo.fastmem_arena && !m_jit.m_ppc_state.m_enable_dcache;
+      !force_slow_access && dr_set && m_jit.jo.fastmem_arena && !m_jit.m_ppc_state->m_enable_dcache;
   if (fast_check_address)
   {
     x64_fixup_branch_t slow = CheckIfSafeAddress(common_x64_r(reg_value), reg_addr, registersInUse);
@@ -382,20 +382,16 @@ void EmuCodeBlock::SafeLoadToReg(X64Reg reg_value, const x64_oparg_t& opAddress,
   switch (accessSize)
   {
   case 64:
-    common_x64_abi_call_function_pr(&m_code.emit, (const void*)mmu_read_u64_from_jit, &m_jit.m_mmu,
-                                    reg_addr);
+    common_x64_abi_call_function_pr(&m_code.emit, (const void*)mmu_read_u64, m_jit.m_mmu, reg_addr);
     break;
   case 32:
-    common_x64_abi_call_function_pr(&m_code.emit, (const void*)mmu_read_u32_from_jit, &m_jit.m_mmu,
-                                    reg_addr);
+    common_x64_abi_call_function_pr(&m_code.emit, (const void*)mmu_read_u32, m_jit.m_mmu, reg_addr);
     break;
   case 16:
-    common_x64_abi_call_function_pr(&m_code.emit, (const void*)mmu_read_u16_from_jit, &m_jit.m_mmu,
-                                    reg_addr);
+    common_x64_abi_call_function_pr(&m_code.emit, (const void*)mmu_read_u16, m_jit.m_mmu, reg_addr);
     break;
   case 8:
-    common_x64_abi_call_function_pr(&m_code.emit, (const void*)mmu_read_u8_from_jit, &m_jit.m_mmu,
-                                    reg_addr);
+    common_x64_abi_call_function_pr(&m_code.emit, (const void*)mmu_read_u8, m_jit.m_mmu, reg_addr);
     break;
   }
   common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse, rsp_alignment, 0);
@@ -426,17 +422,17 @@ void EmuCodeBlock::SafeLoadToRegImmediate(X64Reg reg_value, u32 address, int acc
                                           u32 registersInUse, bool signExtend)
 {
   // If the address is known to be RAM, just load it directly.
-  if (m_jit.jo.fastmem_arena && mmu_is_optimizable_ram_address(&m_jit.m_mmu, address, accessSize))
+  if (m_jit.jo.fastmem_arena && mmu_is_optimizable_ram_address(m_jit.m_mmu, address, accessSize))
   {
     UnsafeLoadToReg(reg_value, common_x64_imm32(address), accessSize, 0, signExtend);
     return;
   }
 
   // If the address maps to an MMIO register, inline MMIO read code.
-  u32 mmioAddress = mmu_is_optimizable_mmio_access(&m_jit.m_mmu, address, accessSize);
+  u32 mmioAddress = mmu_is_optimizable_mmio_access(m_jit.m_mmu, address, accessSize);
   if (accessSize != 64 && mmioAddress)
   {
-    auto& memory = m_jit.m_system.GetMemory();
+    auto& memory = m_jit.m_system->GetMemory();
     MMIOLoadToReg(memory.mmio_mapping, reg_value, registersInUse, mmioAddress, accessSize,
                   signExtend);
     return;
@@ -449,20 +445,16 @@ void EmuCodeBlock::SafeLoadToRegImmediate(X64Reg reg_value, u32 address, int acc
   switch (accessSize)
   {
   case 64:
-    common_x64_abi_call_function_pc(&m_code.emit, (const void*)mmu_read_u64_from_jit, &m_jit.m_mmu,
-                                    address);
+    common_x64_abi_call_function_pc(&m_code.emit, (const void*)mmu_read_u64, m_jit.m_mmu, address);
     break;
   case 32:
-    common_x64_abi_call_function_pc(&m_code.emit, (const void*)mmu_read_u32_from_jit, &m_jit.m_mmu,
-                                    address);
+    common_x64_abi_call_function_pc(&m_code.emit, (const void*)mmu_read_u32, m_jit.m_mmu, address);
     break;
   case 16:
-    common_x64_abi_call_function_pc(&m_code.emit, (const void*)mmu_read_u16_from_jit, &m_jit.m_mmu,
-                                    address);
+    common_x64_abi_call_function_pc(&m_code.emit, (const void*)mmu_read_u16, m_jit.m_mmu, address);
     break;
   case 8:
-    common_x64_abi_call_function_pc(&m_code.emit, (const void*)mmu_read_u8_from_jit, &m_jit.m_mmu,
-                                    address);
+    common_x64_abi_call_function_pc(&m_code.emit, (const void*)mmu_read_u8, m_jit.m_mmu, address);
     break;
   }
   common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse, 0, 0);
@@ -536,9 +528,9 @@ void EmuCodeBlock::SafeWriteRegToReg(x64_oparg_t reg_value, X64Reg reg_addr, int
 
   x64_fixup_branch_t exit;
   const bool dr_set =
-      (flags & SAFE_LOADSTORE_DR_ON) || (m_jit.m_ppc_state.feature_flags & FEATURE_FLAG_MSR_DR);
+      (flags & SAFE_LOADSTORE_DR_ON) || (m_jit.m_ppc_state->feature_flags & FEATURE_FLAG_MSR_DR);
   const bool fast_check_address =
-      !force_slow_access && dr_set && m_jit.jo.fastmem_arena && !m_jit.m_ppc_state.m_enable_dcache;
+      !force_slow_access && dr_set && m_jit.jo.fastmem_arena && !m_jit.m_ppc_state->m_enable_dcache;
   if (fast_check_address)
   {
     x64_fixup_branch_t slow = CheckIfSafeAddress(reg_value, reg_addr, registersInUse);
@@ -575,23 +567,23 @@ void EmuCodeBlock::SafeWriteRegToReg(x64_oparg_t reg_value, X64Reg reg_addr, int
   switch (accessSize)
   {
   case 64:
-    common_x64_abi_call_function_prr(
-        &m_code.emit, (const void*)(swap ? mmu_write_u64_from_jit : mmu_write_u64_swap_from_jit),
-        &m_jit.m_mmu, reg, reg_addr);
+    common_x64_abi_call_function_prr(&m_code.emit,
+                                     (const void*)(swap ? mmu_write_u64 : mmu_write_u64_swap),
+                                     m_jit.m_mmu, reg, reg_addr);
     break;
   case 32:
-    common_x64_abi_call_function_prr(
-        &m_code.emit, (const void*)(swap ? mmu_write_u32_from_jit : mmu_write_u32_swap_from_jit),
-        &m_jit.m_mmu, reg, reg_addr);
+    common_x64_abi_call_function_prr(&m_code.emit,
+                                     (const void*)(swap ? mmu_write_u32 : mmu_write_u32_swap),
+                                     m_jit.m_mmu, reg, reg_addr);
     break;
   case 16:
-    common_x64_abi_call_function_prr(
-        &m_code.emit, (const void*)(swap ? mmu_write_u16_from_jit : mmu_write_u16_swap_from_jit),
-        &m_jit.m_mmu, reg, reg_addr);
+    common_x64_abi_call_function_prr(&m_code.emit,
+                                     (const void*)(swap ? mmu_write_u16 : mmu_write_u16_swap),
+                                     m_jit.m_mmu, reg, reg_addr);
     break;
   case 8:
-    common_x64_abi_call_function_prr(&m_code.emit, (const void*)mmu_write_u8_from_jit, &m_jit.m_mmu,
-                                     reg, reg_addr);
+    common_x64_abi_call_function_prr(&m_code.emit, (const void*)mmu_write_u8, m_jit.m_mmu, reg,
+                                     reg_addr);
     break;
   }
   common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse, rsp_alignment, 0);
@@ -627,7 +619,7 @@ bool EmuCodeBlock::WriteToConstAddress(int accessSize, x64_oparg_t arg, u32 addr
 
   // If we already know the address through constant folding, we can do some
   // fun tricks...
-  if (m_jit.jo.optimizeGatherPipe && mmu_is_optimizable_gather_pipe_write(&m_jit.m_mmu, address))
+  if (m_jit.jo.optimizeGatherPipe && mmu_is_optimizable_gather_pipe_write(m_jit.m_mmu, address))
   {
     X64Reg arg_reg = RSCRATCH;
 
@@ -649,13 +641,14 @@ bool EmuCodeBlock::WriteToConstAddress(int accessSize, x64_oparg_t arg, u32 addr
     return false;
   }
   else if (m_jit.jo.fastmem_arena &&
-           mmu_is_optimizable_ram_address(&m_jit.m_mmu, address, accessSize))
+           mmu_is_optimizable_ram_address(m_jit.m_mmu, address, accessSize))
   {
     WriteToConstRamAddress(accessSize, arg, address);
     return false;
   }
-  else if (!update && m_jit.jo.fastmem && (m_jit.m_ppc_state.feature_flags & FEATURE_FLAG_MSR_DR) &&
-           !(m_jit.m_mmu.dbat_table[address >> PPC_BAT_INDEX_SHIFT] & PPC_BAT_MAPPED_BIT))
+  else if (!update && m_jit.jo.fastmem &&
+           (m_jit.m_ppc_state->feature_flags & FEATURE_FLAG_MSR_DR) &&
+           !(m_jit.m_mmu->dbat_table[address >> PPC_BAT_INDEX_SHIFT] & PPC_BAT_MAPPED_BIT))
   {
     // An address the page table translates: fastmem, as for one in a register, the fault
     // handler mapping its page or sending the access to its slow path.
@@ -678,20 +671,20 @@ bool EmuCodeBlock::WriteToConstAddress(int accessSize, x64_oparg_t arg, u32 addr
     switch (accessSize)
     {
     case 64:
-      common_x64_abi_call_function_pac(&m_code.emit, 64, (const void*)mmu_write_u64_from_jit,
-                                       &m_jit.m_mmu, arg, address);
+      common_x64_abi_call_function_pac(&m_code.emit, 64, (const void*)mmu_write_u64, m_jit.m_mmu,
+                                       arg, address);
       break;
     case 32:
-      common_x64_abi_call_function_pac(&m_code.emit, 32, (const void*)mmu_write_u32_from_jit,
-                                       &m_jit.m_mmu, arg, address);
+      common_x64_abi_call_function_pac(&m_code.emit, 32, (const void*)mmu_write_u32, m_jit.m_mmu,
+                                       arg, address);
       break;
     case 16:
-      common_x64_abi_call_function_pac(&m_code.emit, 16, (const void*)mmu_write_u16_from_jit,
-                                       &m_jit.m_mmu, arg, address);
+      common_x64_abi_call_function_pac(&m_code.emit, 16, (const void*)mmu_write_u16, m_jit.m_mmu,
+                                       arg, address);
       break;
     case 8:
-      common_x64_abi_call_function_pac(&m_code.emit, 8, (const void*)mmu_write_u8_from_jit,
-                                       &m_jit.m_mmu, arg, address);
+      common_x64_abi_call_function_pac(&m_code.emit, 8, (const void*)mmu_write_u8, m_jit.m_mmu, arg,
+                                       address);
       break;
     }
     common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse, 0, 0);

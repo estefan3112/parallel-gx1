@@ -77,6 +77,12 @@ static INLINE void common_write_be16(void *data, uint16_t value)
    memcpy(data, &value, sizeof(value));
 }
 
+static INLINE void common_write_be32(void *data, uint32_t value)
+{
+   value = common_swap32(value);
+   memcpy(data, &value, sizeof(value));
+}
+
 /* The value of size bytes at data the other way round, for code written for
  * more than one type of value: with a constant size it is the one swap */
 static INLINE void common_swap_bytes(void *data, size_t size)

@@ -63,27 +63,27 @@ void Jit64::GenerateOverflow(CCFlags cond)
 
 void Jit64::FinalizeCarry(CCFlags cond)
 {
-  js.carryFlag = CarryFlag::InPPCState;
+  js.carryFlag = JIT_CARRY_IN_PPC_STATE;
   if (js.op->wantsCA)
   {
     // Not actually merging instructions, but the effect is equivalent (we can't have
     // breakpoints/etc in between).
-    if (CanMergeNextInstructions(1) && js.op[1].wantsCAInFlags)
+    if (jit_base_can_merge_next_instructions(this, 1) && js.op[1].wantsCAInFlags)
     {
       if (cond == CC_C)
       {
-        js.carryFlag = CarryFlag::InHostCarry;
+        js.carryFlag = JIT_CARRY_IN_HOST;
       }
       else if (cond == CC_NC)
       {
-        js.carryFlag = CarryFlag::InHostCarryInverted;
+        js.carryFlag = JIT_CARRY_IN_HOST_INVERTED;
       }
       else
       {
         // convert the condition to a carry flag (is there a better way?)
         common_x64_setcc(&m_code.emit, cond, common_x64_r(RSCRATCH));
         common_x64_shr(&m_code.emit, 8, common_x64_r(RSCRATCH), common_x64_imm8(1));
-        js.carryFlag = CarryFlag::InHostCarry;
+        js.carryFlag = JIT_CARRY_IN_HOST;
       }
       m_code.emit.flags_locked = true;
     }
@@ -97,17 +97,17 @@ void Jit64::FinalizeCarry(CCFlags cond)
 // Unconditional version
 void Jit64::FinalizeCarry(bool ca)
 {
-  js.carryFlag = CarryFlag::InPPCState;
+  js.carryFlag = JIT_CARRY_IN_PPC_STATE;
   if (js.op->wantsCA)
   {
-    if (CanMergeNextInstructions(1) && js.op[1].wantsCAInFlags)
+    if (jit_base_can_merge_next_instructions(this, 1) && js.op[1].wantsCAInFlags)
     {
       if (ca)
         common_x64_stc(&m_code.emit);
       else
         common_x64_clc(&m_code.emit);
       m_code.emit.flags_locked = true;
-      js.carryFlag = CarryFlag::InHostCarry;
+      js.carryFlag = JIT_CARRY_IN_HOST;
     }
     else if (ca)
     {
@@ -134,19 +134,19 @@ void Jit64::FlushCarry()
 {
   switch (js.carryFlag)
   {
-  case CarryFlag::InPPCState:
+  case JIT_CARRY_IN_PPC_STATE:
     break;
-  case CarryFlag::InHostCarry:
+  case JIT_CARRY_IN_HOST:
     JitSetCAIf(CC_C);
     m_code.emit.flags_locked = false;
     break;
-  case CarryFlag::InHostCarryInverted:
+  case JIT_CARRY_IN_HOST_INVERTED:
     JitSetCAIf(CC_NC);
     m_code.emit.flags_locked = false;
     break;
   }
 
-  js.carryFlag = CarryFlag::InPPCState;
+  js.carryFlag = JIT_CARRY_IN_PPC_STATE;
 }
 
 // Be careful; only set needs_test to false if we can be absolutely sure flags don't need
@@ -354,10 +354,10 @@ void Jit64::reg_imm(UGeckoInstruction inst)
 
 bool Jit64::CheckMergedBranch(u32 crf) const
 {
-  if (!analyzer.HasOption(PPCAnalyst::PPCAnalyzer::OPTION_BRANCH_MERGE))
+  if (!(analyzer.options & PPC_ANALYST_BRANCH_MERGE))
     return false;
 
-  if (!CanMergeNextInstructions(1))
+  if (!jit_base_can_merge_next_instructions(this, 1))
     return false;
 
   const UGeckoInstruction& next = js.op[1].inst;
@@ -457,7 +457,7 @@ void Jit64::DoMergedBranchCondition()
 
   common_x64_set_jump_target(&m_code.emit, pDontBranch);
 
-  if (!analyzer.HasOption(PPCAnalyst::PPCAnalyzer::OPTION_CONDITIONAL_CONTINUE))
+  if (!(analyzer.options & PPC_ANALYST_CONDITIONAL_CONTINUE))
   {
     gpr.Flush();
     fpr.Flush();
@@ -499,7 +499,7 @@ void Jit64::DoMergedBranchImmediate(s64 val)
     fpr.Flush();
     DoMergedBranch();
   }
-  else if (!analyzer.HasOption(PPCAnalyst::PPCAnalyzer::OPTION_CONDITIONAL_CONTINUE))
+  else if (!(analyzer.options & PPC_ANALYST_CONDITIONAL_CONTINUE))
   {
     gpr.Flush();
     fpr.Flush();
@@ -1833,7 +1833,7 @@ void Jit64::arithXex(UGeckoInstruction inst)
   int d = inst.RD;
   bool same_input_sub = !add && regsource && a == b;
 
-  if (js.carryFlag == CarryFlag::InPPCState)
+  if (js.carryFlag == JIT_CARRY_IN_PPC_STATE)
     JitGetAndClearCAOV(inst.OE);
   else
     m_code.emit.flags_locked = false;
@@ -1846,7 +1846,7 @@ void Jit64::arithXex(UGeckoInstruction inst)
     RegCache::Realize(Rd);
 
     // Convert carry to borrow
-    if (js.carryFlag != CarryFlag::InHostCarryInverted)
+    if (js.carryFlag != JIT_CARRY_IN_HOST_INVERTED)
       common_x64_cmc(&m_code.emit);
     common_x64_sbb(&m_code.emit, 32, Rd, Rd);
     invertedCarry = true;
@@ -1857,7 +1857,7 @@ void Jit64::arithXex(UGeckoInstruction inst)
     RCX64Reg Rd = gpr.Bind(d, RCMode::ReadWrite);
     RegCache::Realize(Ra, Rd);
 
-    if (js.carryFlag != CarryFlag::InHostCarryInverted)
+    if (js.carryFlag != JIT_CARRY_IN_HOST_INVERTED)
       common_x64_cmc(&m_code.emit);
     common_x64_sbb(&m_code.emit, 32, Rd, Ra);
     invertedCarry = true;
@@ -1877,14 +1877,14 @@ void Jit64::arithXex(UGeckoInstruction inst)
       common_x64_not(&m_code.emit, 32, Rd);
     // if the source is an immediate, we can invert carry by going from add -> sub and doing src =
     // -1 - src
-    if (js.carryFlag == CarryFlag::InHostCarryInverted && source.IsImm())
+    if (js.carryFlag == JIT_CARRY_IN_HOST_INVERTED && source.IsImm())
     {
       common_x64_sbb(&m_code.emit, 32, Rd, common_x64_imm32(-1 - source.SImm32()));
       invertedCarry = true;
     }
     else
     {
-      if (js.carryFlag == CarryFlag::InHostCarryInverted)
+      if (js.carryFlag == JIT_CARRY_IN_HOST_INVERTED)
         common_x64_cmc(&m_code.emit);
       common_x64_adc(&m_code.emit, 32, Rd, source);
     }
@@ -2559,7 +2559,7 @@ void Jit64::twX(UGeckoInstruction inst)
     common_x64_lock(&m_code.emit);
     common_x64_or(&m_code.emit, 32, PPCSTATE(Exceptions), common_x64_imm32(EXCEPTION_PROGRAM));
     common_x64_mov(&m_code.emit, 32, PPCSTATE_SRR1,
-                   common_x64_imm32(static_cast<u32>(ProgramExceptionCause::Trap)));
+                   common_x64_imm32(PROGRAM_EXCEPTION_TRAP));
 
     gpr.Flush();
     fpr.Flush();
@@ -2570,7 +2570,7 @@ void Jit64::twX(UGeckoInstruction inst)
     SwitchToNearCode();
   }
 
-  if (!analyzer.HasOption(PPCAnalyst::PPCAnalyzer::OPTION_CONDITIONAL_CONTINUE))
+  if (!(analyzer.options & PPC_ANALYST_CONDITIONAL_CONTINUE))
   {
     gpr.Flush();
     fpr.Flush();

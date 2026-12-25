@@ -1012,8 +1012,8 @@ void Jit64::FloatCompare(UGeckoInstruction inst, bool upper)
 
   // Merge neighboring fcmp and cror (the primary use of cror).
   UGeckoInstruction next = js.op[1].inst;
-  if (analyzer.HasOption(PPCAnalyst::PPCAnalyzer::OPTION_CROR_MERGE) &&
-      CanMergeNextInstructions(1) && next.OPCD == 19 && next.SUBOP10 == 449 &&
+  if ((analyzer.options & PPC_ANALYST_CROR_MERGE) &&
+      jit_base_can_merge_next_instructions(this, 1) && next.OPCD == 19 && next.SUBOP10 == 449 &&
       static_cast<u32>(next.CRBA >> 2) == crf && static_cast<u32>(next.CRBB >> 2) == crf &&
       static_cast<u32>(next.CRBD >> 2) == crf)
   {

@@ -43,6 +43,17 @@ static INLINE uint32_t common_with_bit(uint32_t bits, unsigned n, bool set)
    return (bits & ~COMMON_BIT(n)) | ((uint32_t)(set ? 1 : 0) << n);
 }
 
+/* The zero bits above the highest one: all of them for 0 */
+static INLINE unsigned common_clz32(uint32_t bits)
+{
+#ifdef _MSC_VER
+   unsigned long index;
+   return _BitScanReverse(&index, bits) ? 31 - (unsigned)index : 32;
+#else
+   return bits ? (unsigned)__builtin_clz(bits) : 32;
+#endif
+}
+
 static INLINE unsigned common_popcount32(uint32_t bits)
 {
    bits = bits - ((bits >> 1) & 0x55555555u);

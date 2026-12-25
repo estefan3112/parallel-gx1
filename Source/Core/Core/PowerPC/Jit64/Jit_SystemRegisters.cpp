@@ -281,7 +281,7 @@ void Jit64::mtspr(UGeckoInstruction inst)
     u32 regs = CallerSavedRegistersInUse();
     common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, regs, 0, 0);
     common_x64_abi_call_function_p(&m_code.emit, (const void*)ppc_invalidate_instructions,
-                                   m_system.GetPowerPC());
+                                   m_system->GetPowerPC());
     common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, regs, 0, 0);
     common_x64_set_jump_target(&m_code.emit, dont_reset_icache);
     return;
@@ -318,7 +318,7 @@ void Jit64::mfspr(UGeckoInstruction inst)
     RCX64Reg rax = gpr.Scratch(RAX);
     RCX64Reg rcx = gpr.Scratch(RCX);
 
-    auto& core_timing_globals = m_system.GetCoreTiming().globals;
+    auto& core_timing_globals = m_system->GetCoreTiming().globals;
     common_x64_mov(&m_code.emit, 64, rcx, common_x64_imm_ptr(&core_timing_globals));
 
     // An inline implementation of CoreTiming::GetFakeTimeBase, since in timer-heavy games the
@@ -358,7 +358,7 @@ void Jit64::mfspr(UGeckoInstruction inst)
     common_x64_add(&m_code.emit, 64, rax, rdx);
     common_x64_mov(&m_code.emit, 64, PPCSTATE_SPR(SPR_TL), rax);
 
-    if (CanMergeNextInstructions(1))
+    if (jit_base_can_merge_next_instructions(this, 1))
     {
       const UGeckoInstruction& next = js.op[1].inst;
       // Two calls of TU/TL next to each other are extremely common in typical usage, so merge them
@@ -462,7 +462,7 @@ void Jit64::mtmsr(UGeckoInstruction inst)
 
   // Check if a CP interrupt is waiting and keep the GPU emulation in sync (issue 4336)
   common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH),
-                 common_x64_imm_ptr(&m_system.GetProcessorInterface().interrupt_cause));
+                 common_x64_imm_ptr(&m_system->GetProcessorInterface().interrupt_cause));
   common_x64_test(&m_code.emit, 32, common_x64_mat_r(RSCRATCH), common_x64_imm32(PI_INT_CAUSE_CP));
   x64_fixup_branch_t cpInt = common_x64_j_cc(&m_code.emit, CC_NZ, X64_JUMP_NEAR);
 

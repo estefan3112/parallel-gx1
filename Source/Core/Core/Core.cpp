@@ -219,9 +219,9 @@ static void CpuThread(Core::System& system)
   // Clear performance data collected from previous threads.
 
   // The JIT need to be able to intercept faults, for fastmem.
-  const bool exception_handler = EMM::IsExceptionHandlerSupported();
+  const bool exception_handler = emm_is_exception_handler_supported();
   if (exception_handler)
-    EMM::InstallExceptionHandler();
+    emm_install_exception_handler();
 
   StartingToRunning();
 
@@ -234,7 +234,7 @@ static void CpuThread(Core::System& system)
   cpu_run(&system.GetCPU());
 
   if (exception_handler)
-    EMM::UninstallExceptionHandler();
+    emm_uninstall_exception_handler();
 }
 
 /* In single core, the FIFO player's CPU core stays injected after the
@@ -350,7 +350,7 @@ static void EmuThreadTeardown(EmuThreadStages* stages)
 
 namespace
 {
-// Holds what the guest's unreturned calls can leave in a timing slice (JitBase.cpp)
+// Holds what the guest's unreturned calls can leave in a timing slice (JitBase.c)
 constexpr size_t CPU_THREAD_STACK_SIZE = 8 * 1024 * 1024;
 
 struct EmuThreadArgs
@@ -642,8 +642,8 @@ void RunField(Core::System& system)
 
 void SingleCorePostRunShutdown()
 {
-  if (EMM::IsExceptionHandlerSupported())
-    EMM::UninstallExceptionHandler();
+  if (emm_is_exception_handler_supported())
+    emm_uninstall_exception_handler();
 }
 
 static void ReloadTextures(Core::System& system)

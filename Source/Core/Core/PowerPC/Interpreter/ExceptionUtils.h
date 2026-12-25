@@ -1,34 +1,46 @@
-// Copyright 2018 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2018 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_POWERPC_INTERPRETER_EXCEPTION_UTILS_H
+#define CORE_POWERPC_INTERPRETER_EXCEPTION_UTILS_H
+
+#include <retro_inline.h>
 
 #include "Common/CommonTypes.h"
 #include "Core/PowerPC/Gekko.h"
 #include "Core/PowerPC/PowerPC.h"
 
-enum class ProgramExceptionCause : u32
-{
-  FloatingPoint = 1 << (31 - 11),
-  IllegalInstruction = 1 << (31 - 12),
-  PrivilegedInstruction = 1 << (31 - 13),
-  Trap = 1 << (31 - 14),
-};
+/* What a program exception is for, as SRR1 has it */
+#define PROGRAM_EXCEPTION_FLOATING_POINT (1u << (31 - 11))
+#define PROGRAM_EXCEPTION_ILLEGAL (1u << (31 - 12))
+#define PROGRAM_EXCEPTION_PRIVILEGED (1u << (31 - 13))
+#define PROGRAM_EXCEPTION_TRAP (1u << (31 - 14))
 
-inline void GenerateAlignmentException(ppc_state_t& ppc_state, u32 address)
+static INLINE void raise_alignment(ppc_state_t *state, u32 address)
 {
-  ppc_state.Exceptions |= EXCEPTION_ALIGNMENT;
-  ppc_state.spr[SPR_DAR] = address;
+   state->Exceptions  |= EXCEPTION_ALIGNMENT;
+   state->spr[SPR_DAR] = address;
 }
 
-inline void GenerateDSIException(ppc_state_t& ppc_state, u32 address)
+static INLINE void raise_dsi(ppc_state_t *state, u32 address)
 {
-  ppc_state.Exceptions |= EXCEPTION_DSI;
-  ppc_state.spr[SPR_DAR] = address;
+   state->Exceptions  |= EXCEPTION_DSI;
+   state->spr[SPR_DAR] = address;
 }
 
-inline void GenerateProgramException(ppc_state_t& ppc_state, ProgramExceptionCause cause)
+static INLINE void raise_program(ppc_state_t *state, u32 cause)
 {
-  ppc_state.Exceptions |= EXCEPTION_PROGRAM;
-  ppc_state.spr[SPR_SRR1] = static_cast<u32>(cause);
+   state->Exceptions   |= EXCEPTION_PROGRAM;
+   state->spr[SPR_SRR1] = cause;
 }
+
+/* Whether an instruction for the supervisor alone may run; raises the exception where not */
+static INLINE bool is_privileged(ppc_state_t *state)
+{
+   if (!state->msr.PR)
+      return true;
+   raise_program(state, PROGRAM_EXCEPTION_PRIVILEGED);
+   return false;
+}
+
+#endif

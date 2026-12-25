@@ -238,57 +238,54 @@ void JitArm64::EmitBackpatchRoutine(u32 flags, MemAccessMode mode, ARM64Reg RS, 
       if (access_size == 64)
       {
         common_arm64_abi_call_function3(
-            &m_code.emit,
-            (const void*)(reverse ? &mmu_write_u64_swap_from_jit : &mmu_write_u64_from_jit),
-            common_arm64_arg_ptr(&m_mmu), common_arm64_arg_reg(src_reg),
+            &m_code.emit, (const void*)(reverse ? &mmu_write_u64_swap : &mmu_write_u64),
+            common_arm64_arg_ptr(m_mmu), common_arm64_arg_reg(src_reg),
             common_arm64_arg_reg(ARM64_REG_W2));
       }
       else if (access_size == 32)
       {
         common_arm64_abi_call_function3(
-            &m_code.emit,
-            (const void*)(reverse ? &mmu_write_u32_swap_from_jit : &mmu_write_u32_from_jit),
-            common_arm64_arg_ptr(&m_mmu), common_arm64_arg_reg(src_reg),
+            &m_code.emit, (const void*)(reverse ? &mmu_write_u32_swap : &mmu_write_u32),
+            common_arm64_arg_ptr(m_mmu), common_arm64_arg_reg(src_reg),
             common_arm64_arg_reg(ARM64_REG_W2));
       }
       else if (access_size == 16)
       {
         common_arm64_abi_call_function3(
-            &m_code.emit,
-            (const void*)(reverse ? &mmu_write_u16_swap_from_jit : &mmu_write_u16_from_jit),
-            common_arm64_arg_ptr(&m_mmu), common_arm64_arg_reg(src_reg),
+            &m_code.emit, (const void*)(reverse ? &mmu_write_u16_swap : &mmu_write_u16),
+            common_arm64_arg_ptr(m_mmu), common_arm64_arg_reg(src_reg),
             common_arm64_arg_reg(ARM64_REG_W2));
       }
       else
       {
-        common_arm64_abi_call_function3(&m_code.emit, (const void*)(&mmu_write_u8_from_jit),
-                                        common_arm64_arg_ptr(&m_mmu), common_arm64_arg_reg(src_reg),
+        common_arm64_abi_call_function3(&m_code.emit, (const void*)(&mmu_write_u8),
+                                        common_arm64_arg_ptr(m_mmu), common_arm64_arg_reg(src_reg),
                                         common_arm64_arg_reg(ARM64_REG_W2));
       }
     }
     else if (flags & BackPatchInfo::FLAG_ZERO_256)
     {
-      common_arm64_abi_call_function2(&m_code.emit, (const void*)(&mmu_clear_dcache_line_from_jit),
-                                      common_arm64_arg_ptr(&m_mmu),
+      common_arm64_abi_call_function2(&m_code.emit, (const void*)(&mmu_clear_dcache_line),
+                                      common_arm64_arg_ptr(m_mmu),
                                       common_arm64_arg_reg(ARM64_REG_W1));
     }
     else
     {
       if (access_size == 64)
-        common_arm64_abi_call_function2(&m_code.emit, (const void*)(&mmu_read_u64_from_jit),
-                                        common_arm64_arg_ptr(&m_mmu),
+        common_arm64_abi_call_function2(&m_code.emit, (const void*)(&mmu_read_u64),
+                                        common_arm64_arg_ptr(m_mmu),
                                         common_arm64_arg_reg(ARM64_REG_W1));
       else if (access_size == 32)
-        common_arm64_abi_call_function2(&m_code.emit, (const void*)(&mmu_read_u32_from_jit),
-                                        common_arm64_arg_ptr(&m_mmu),
+        common_arm64_abi_call_function2(&m_code.emit, (const void*)(&mmu_read_u32),
+                                        common_arm64_arg_ptr(m_mmu),
                                         common_arm64_arg_reg(ARM64_REG_W1));
       else if (access_size == 16)
-        common_arm64_abi_call_function2(&m_code.emit, (const void*)(&mmu_read_u16_from_jit),
-                                        common_arm64_arg_ptr(&m_mmu),
+        common_arm64_abi_call_function2(&m_code.emit, (const void*)(&mmu_read_u16),
+                                        common_arm64_arg_ptr(m_mmu),
                                         common_arm64_arg_reg(ARM64_REG_W1));
       else
-        common_arm64_abi_call_function2(&m_code.emit, (const void*)(&mmu_read_u8_from_jit),
-                                        common_arm64_arg_ptr(&m_mmu),
+        common_arm64_abi_call_function2(&m_code.emit, (const void*)(&mmu_read_u8),
+                                        common_arm64_arg_ptr(m_mmu),
                                         common_arm64_arg_reg(ARM64_REG_W1));
     }
 

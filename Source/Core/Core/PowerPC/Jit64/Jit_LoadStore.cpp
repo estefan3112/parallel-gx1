@@ -110,9 +110,9 @@ void Jit64::lXXx(UGeckoInstruction inst)
 
   // PowerPC has no 8-bit sign extended load, but x86 does, so merge extsb with the load if we find
   // it.
-  if (CanMergeNextInstructions(1) && accessSize == 8 && js.op[1].inst.OPCD == 31 &&
-      js.op[1].inst.SUBOP10 == 954 && js.op[1].inst.RS == inst.RD && js.op[1].inst.RA == inst.RD &&
-      !js.op[1].inst.Rc)
+  if (jit_base_can_merge_next_instructions(this, 1) && accessSize == 8 &&
+      js.op[1].inst.OPCD == 31 && js.op[1].inst.SUBOP10 == 954 && js.op[1].inst.RS == inst.RD &&
+      js.op[1].inst.RA == inst.RD && !js.op[1].inst.Rc)
   {
     js.downcountAmount++;
     js.skipInstructions = 1;
@@ -237,10 +237,10 @@ void Jit64::dcbx(UGeckoInstruction inst)
   // - dcbx rX
   // - addi rX,rX,32
   // - bdnz+ -8
-  const bool make_loop = inst.RA == 0 && inst.RB != 0 && CanMergeNextInstructions(2) &&
-                         (js.op[1].inst.hex & 0xfc00'ffff) == 0x38000020 &&
-                         js.op[1].inst.RA_6 == inst.RB && js.op[1].inst.RD_2 == inst.RB &&
-                         js.op[2].inst.hex == 0x4200fff8;
+  const bool make_loop =
+      inst.RA == 0 && inst.RB != 0 && jit_base_can_merge_next_instructions(this, 2) &&
+      (js.op[1].inst.hex & 0xfc00'ffff) == 0x38000020 && js.op[1].inst.RA_6 == inst.RB &&
+      js.op[1].inst.RD_2 == inst.RB && js.op[2].inst.hex == 0x4200fff8;
 
   RCOpArg Ra = inst.RA ? gpr.Use(inst.RA, RCMode::Read) : RCOpArg::Imm32(0);
   RCX64Reg Rb = gpr.Bind(inst.RB, make_loop ? RCMode::ReadWrite : RCMode::Read);
@@ -326,10 +326,10 @@ void Jit64::dcbx(UGeckoInstruction inst)
   x64_fixup_branch_t bat_lookup_failed;
   const u8* loop_start = common_x64_get_code_ptr(&m_code.emit);
   common_x64_mov(&m_code.emit, 32, common_x64_r(addr), common_x64_r(effective_address));
-  if (m_ppc_state.feature_flags & FEATURE_FLAG_MSR_IR)
+  if (m_ppc_state->feature_flags & FEATURE_FLAG_MSR_IR)
   {
     // Translate effective address to physical address.
-    bat_lookup_failed = BATAddressLookup(addr, tmp, m_jit.m_mmu.ibat_table);
+    bat_lookup_failed = BATAddressLookup(addr, tmp, m_jit.m_mmu->ibat_table);
     common_x64_mov(&m_code.emit, 32, common_x64_r(tmp), common_x64_r(effective_address));
     common_x64_and(&m_code.emit, 32, common_x64_r(tmp), common_x64_imm32(PPC_BAT_PAGE_SIZE - 1));
     common_x64_and(&m_code.emit, 32, common_x64_r(addr),
@@ -340,8 +340,7 @@ void Jit64::dcbx(UGeckoInstruction inst)
   // Check whether a JIT cache line needs to be invalidated.
   common_x64_shr(&m_code.emit, 32, common_x64_r(addr),
                  common_x64_imm8(5 + 5));  // >> 5 for cache line size, >> 5 for width of bitset
-  common_x64_mov(&m_code.emit, 64, common_x64_r(tmp),
-                 common_x64_imm_ptr(GetBlockCache()->GetBlockBitSet()));
+  common_x64_mov(&m_code.emit, 64, common_x64_r(tmp), common_x64_imm_ptr(blocks.valid_lines.words));
   common_x64_mov(&m_code.emit, 32, common_x64_r(addr), common_x64_mcomplex(tmp, addr, SCALE_4, 0));
   common_x64_mov(&m_code.emit, 32, common_x64_r(tmp), common_x64_r(effective_address));
   common_x64_shr(&m_code.emit, 32, common_x64_r(tmp), common_x64_imm8(5));
@@ -357,7 +356,7 @@ void Jit64::dcbx(UGeckoInstruction inst)
 
   SwitchToFarCode();
   common_x64_set_jump_target(&m_code.emit, invalidate_needed);
-  if (m_ppc_state.feature_flags & FEATURE_FLAG_MSR_IR)
+  if (m_ppc_state->feature_flags & FEATURE_FLAG_MSR_IR)
     common_x64_set_jump_target(&m_code.emit, bat_lookup_failed);
 
   u32 registersInUse = CallerSavedRegistersInUse();
@@ -370,12 +369,12 @@ void Jit64::dcbx(UGeckoInstruction inst)
   if (make_loop)
   {
     common_x64_abi_call_function_prr(&m_code.emit, (const void*)jiti_invalidate_icache_lines,
-                                     m_system.GetJitInterface(), effective_address, loop_counter);
+                                     m_system->GetJitInterface(), effective_address, loop_counter);
   }
   else
   {
     common_x64_abi_call_function_pr(&m_code.emit, (const void*)jiti_invalidate_icache_line,
-                                    m_system.GetJitInterface(), effective_address);
+                                    m_system->GetJitInterface(), effective_address);
   }
   common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse, 0, 0);
   asm_routines.ResetStack(&m_code.emit);
@@ -397,8 +396,8 @@ void Jit64::dcbt(UGeckoInstruction inst)
   // This is important because invalidating the block cache when we don't
   // need to is terrible for performance.
   // (Invalidating the jit block cache on dcbst is a heuristic.)
-  if (CanMergeNextInstructions(1) && js.op[1].inst.OPCD == 31 && js.op[1].inst.SUBOP10 == 54 &&
-      js.op[1].inst.RA == inst.RA && js.op[1].inst.RB == inst.RB)
+  if (jit_base_can_merge_next_instructions(this, 1) && js.op[1].inst.OPCD == 31 &&
+      js.op[1].inst.SUBOP10 == 54 && js.op[1].inst.RA == inst.RA && js.op[1].inst.RB == inst.RB)
   {
     js.skipInstructions = 1;
   }
@@ -430,13 +429,14 @@ void Jit64::dcbz(UGeckoInstruction inst)
     end_dcbz_hack = common_x64_j_cc(&m_code.emit, CC_L, X64_JUMP_SHORT);
   }
 
-  bool emit_fast_path = (m_ppc_state.feature_flags & FEATURE_FLAG_MSR_DR) &&
+  bool emit_fast_path = (m_ppc_state->feature_flags & FEATURE_FLAG_MSR_DR) &&
                         m_jit.jo.fastmem_arena && !m_accurate_cpu_cache_enabled;
 
   if (emit_fast_path)
   {
     // Perform lookup to see if we can use fast path.
-    common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2), common_x64_imm_ptr(m_mmu.dbat_table));
+    common_x64_mov(&m_code.emit, 64, common_x64_r(RSCRATCH2),
+                   common_x64_imm_ptr(m_mmu->dbat_table));
     common_x64_push_r(&m_code.emit, RSCRATCH);
     common_x64_shr(&m_code.emit, 32, common_x64_r(RSCRATCH), common_x64_imm8(PPC_BAT_INDEX_SHIFT));
     common_x64_test(&m_code.emit, 32, common_x64_mcomplex(RSCRATCH2, RSCRATCH, SCALE_4, 0),
@@ -465,7 +465,7 @@ void Jit64::dcbz(UGeckoInstruction inst)
   FlushPCBeforeSlowAccess();
   u32 registersInUse = CallerSavedRegistersInUse();
   common_x64_abi_push_registers_and_adjust_stack(&m_code.emit, registersInUse, 0, 0);
-  common_x64_abi_call_function_pr(&m_code.emit, (const void*)mmu_clear_dcache_line_from_jit, &m_mmu,
+  common_x64_abi_call_function_pr(&m_code.emit, (const void*)mmu_clear_dcache_line, m_mmu,
                                   RSCRATCH);
   common_x64_abi_pop_registers_and_adjust_stack(&m_code.emit, registersInUse, 0, 0);
 

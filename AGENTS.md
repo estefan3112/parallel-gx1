@@ -480,13 +480,14 @@ delivery summary, not in the commit message.
   `Tools/stutter/fpurc.sh <core>` builds `fpurc.c`'s program (floating
   point and paired single instructions with the record bit set, each the
   last use of its result in its block, then fctiw and fctiwz of NaNs and
-  ordinary values from doubles and singles, then a compare of each result
-  with the FPSCR it leaves), runs it on the recompiler
+  ordinary values from doubles and singles, a store of a denormal after a
+  change of the floating point mode, and a compare of each result with the
+  FPSCR it leaves), runs it on the recompiler
   and on the interpreter and compares the CR, FPRs and conversions each
   saved (`--ram`); it must print PASS. Run it for any change to a
-  recompiler's register cache, its interpreter fallback, its float to
-  integer conversions or the AArch64 emitter's vector immediates, on each
-  recompiler: an AArch64 core runs under an emulator with `CC` and `RUN`
+  recompiler's register cache, its interpreter fallback, the analyzer, its
+  float to integer conversions or the AArch64 emitter's vector immediates,
+  on each recompiler: an AArch64 core runs under an emulator with `CC` and `RUN`
   set as the script says.
   `Tools/stutter/memcard.sh <core>` runs `memcard.c`'s program, which
   reads and writes the memory card in slot A, over several sessions with
@@ -528,6 +529,19 @@ delivery summary, not in the commit message.
   in `Core/HW/Memmap.c` on its own, and looks at what the host has mapped,
   with its pages and as with larger ones; it must print PASS. Run it for
   any change to that file or to `Common/MemArena*.c`.
+  `Tools/stutter/mmu.sh` changes the BATs, the segments and the page table
+  at random in `Core/PowerPC/MMU.c` on its own, and checks accesses,
+  exceptions, the page table's entries and the host's mappings against a
+  translation of its own; it must print PASS. Run it for any change to that
+  file.
+  `Tools/stutter/jitcache.sh` makes, runs, invalidates and suspends made-up
+  blocks at random in `Core/PowerPC/JitCommon/JitCache.c` on its own, and
+  checks what is looked up and where the exits go; it must print PASS. Run
+  it for any change to that file.
+  `Tools/stutter/interp.sh` runs the interpreter's instructions on made-up
+  registers, and checks that a DSI leaves them as they were, the quantized
+  loads and stores, and the sums with their flags; it must print PASS. Run
+  it for any change to `Core/PowerPC/Interpreter`.
   `Tools/stutter/realwm.sh` runs `Core/HW/WiimoteReal` with HID devices
   that are made up: what goes through a real Wii Remote, the slots and the
   pool, and the core going while remotes are found, do not answer or do

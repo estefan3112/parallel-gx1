@@ -79,8 +79,6 @@ bool core_system_is_mmu_enabled(const core_system_t *system) { (void)system; ret
 u32 core_system_simulated_memory_size(const core_system_t *system) { (void)system; return 0; }
 struct power_pc *core_system_ppc(core_system_t *system) { (void)system; return NULL; }
 void core_display_message(const char *format, ...) { (void)format; }
-uint32_t ppc_get_pc(const power_pc_t *ppc) { (void)ppc; return 0; }
-uint32_t ppc_get_lr(const power_pc_t *ppc) { (void)ppc; return 0; }
 mmio_mapping_t *mmio_mapping_new(void) { return (mmio_mapping_t *)malloc(1); }
 void mmio_mapping_free(mmio_mapping_t *mmio) { free(mmio); }
 

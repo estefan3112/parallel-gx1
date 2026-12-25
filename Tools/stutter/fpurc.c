@@ -5,6 +5,7 @@
  * register. Then it converts NaNs and ordinary values to integers with
  * fctiw and fctiwz, with the record bit clear so the recompiler converts
  * them itself, from a double and from a single, storing each result. Then
+ * a store of a denormal after a change of the floating point mode, and
  * four compares, one of each result, with the FPSCR stored after each. The
  * program saves CR and every FPR to RAM after, with a marker, and loops.
  *
@@ -88,7 +89,7 @@ static void put32(FILE *f, u32 v)
 }
 
 /* the inputs: doubles, loaded into f0-f7 before each case, then two singles */
-static const u32 inputs[9][2] = {
+static const u32 inputs[10][2] = {
    {0x3ff80000u, 0x00000000u}, /*  1.5 */
    {0xc0040000u, 0x00000000u}, /* -2.5 */
    {0x40200000u, 0x00000000u}, /*  8.0 */
@@ -98,6 +99,7 @@ static const u32 inputs[9][2] = {
    {0x40590000u, 0x00000000u}, /*  100.0 */
    {0xbff00000u, 0x00000000u}, /* -1.0 */
    {0x7fc00000u, 0x3fc00000u}, /* single NaN, single 1.5 (lfs) */
+   {0x38100000u, 0x00000000u}, /* the smallest normal single, as a double */
 };
 
 int main(int argc, char **argv)
@@ -189,6 +191,16 @@ int main(int argc, char **argv)
       emit((17u << 26) | 2u);                                           /* sc */
    }
 
+   /* a single's denormal made, then stored with the non-IEEE mode on, which flushes what is
+    * calculated and not what is stored, at +0x240 */
+   emit(d_form(50, 0, 31, 72));                                         /* lfd f0 */
+   emit(d_form(50, 3, 31, 24));                                         /* lfd f3 */
+   emit((59u << 26) | (31u << 21) | (3u << 6) | (25u << 1));            /* fmuls f31, f0, f3 */
+   emit((63u << 26) | (29u << 21) | (38u << 1));                        /* mtfsb1 29 */
+   emit(d_form(52, 31, 30, 0x240));                                     /* stfs f31 */
+   emit((63u << 26) | (29u << 21) | (70u << 1));                        /* mtfsb0 29 */
+   emit((17u << 26) | 2u);                                              /* sc */
+
    /* a compare of each result into cr7, the FPSCR after it at +0x400 on */
    for (k = 0; k < ncompares; k++)
    {
@@ -235,7 +247,7 @@ int main(int argc, char **argv)
    }
    for (i = 0; i < ncode; i++)
       put32(f, code[i]);
-   for (i = 0; i < 9; i++)
+   for (i = 0; i < 10; i++)
    {
       put32(f, inputs[i][0]);
       put32(f, inputs[i][1]);

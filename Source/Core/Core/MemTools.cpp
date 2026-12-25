@@ -39,8 +39,6 @@
 #endif
 #endif
 
-namespace EMM
-{
 #ifdef _WIN32
 
 static PVOID s_veh_handle;
@@ -93,14 +91,14 @@ static LONG NTAPI Handler(PEXCEPTION_POINTERS pPtrs)
   }
 }
 
-void InstallExceptionHandler()
+void emm_install_exception_handler()
 {
   ASSERT(!s_veh_handle);
   s_veh_handle = AddVectoredExceptionHandler(TRUE, Handler);
   ASSERT(s_veh_handle);
 }
 
-void UninstallExceptionHandler()
+void emm_uninstall_exception_handler()
 {
   ULONG status = RemoveVectoredExceptionHandler(s_veh_handle);
   ASSERT(status);
@@ -108,7 +106,7 @@ void UninstallExceptionHandler()
     s_veh_handle = nullptr;
 }
 
-bool IsExceptionHandlerSupported()
+bool emm_is_exception_handler_supported()
 {
   return true;
 }
@@ -218,7 +216,7 @@ static void ExceptionThread(void* data)
   }
 }
 
-void InstallExceptionHandler()
+void emm_install_exception_handler()
 {
   mach_port_t port;
   CheckKR("mach_port_allocate",
@@ -242,11 +240,11 @@ void InstallExceptionHandler()
                                          MACH_MSG_TYPE_MAKE_SEND_ONCE, &previous));
 }
 
-void UninstallExceptionHandler()
+void emm_uninstall_exception_handler()
 {
 }
 
-bool IsExceptionHandlerSupported()
+bool emm_is_exception_handler_supported()
 {
   return true;
 }
@@ -303,7 +301,7 @@ static void sigsegv_handler(int sig, siginfo_t* info, void* raw_context)
   raise(sig);
 }
 
-void InstallExceptionHandler()
+void emm_install_exception_handler()
 {
   if (is_installed)
     return;
@@ -319,7 +317,7 @@ void InstallExceptionHandler()
 #endif
 }
 
-void UninstallExceptionHandler()
+void emm_uninstall_exception_handler()
 {
   if (!is_installed)
     return;
@@ -330,26 +328,25 @@ void UninstallExceptionHandler()
 #endif
 }
 
-bool IsExceptionHandlerSupported()
+bool emm_is_exception_handler_supported()
 {
   return true;
 }
 
 #else  // _M_GENERIC or unsupported platform
 
-void InstallExceptionHandler()
+void emm_install_exception_handler()
 {
 }
 
-void UninstallExceptionHandler()
+void emm_uninstall_exception_handler()
 {
 }
 
-bool IsExceptionHandlerSupported()
+bool emm_is_exception_handler_supported()
 {
   return false;
 }
 
 #endif
 
-}  // namespace EMM

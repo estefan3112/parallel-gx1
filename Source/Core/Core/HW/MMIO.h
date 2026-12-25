@@ -10,11 +10,11 @@
 #include <boolean.h>
 #include <retro_inline.h>
 
+#include "Core/HW/GPFifo.h"
 #include "Core/SystemC.h"
 
 #ifdef __cplusplus
 #include "Common/Assert.h"
-#include "Core/HW/GPFifo.h"
 
 extern "C" {
 #endif
@@ -399,13 +399,10 @@ static INLINE void mmio_write32(mmio_mapping_t *mmio, mmio_system_t *system, uin
    mmio_handler_write32(mmio_write32_handler(mmio, addr), system, addr, val);
 }
 
-#ifdef __cplusplus
-}
-
 /* Whether a physical address is in the MMIO range. Most games use a virtual memory mapping (via
  * BATs set in the IPL) that matches the physical one for MMIOs. FIFO writes are not MMIO
  * accesses: they go through the gather pipe. */
-static inline bool mmio_is_address(u32 address, bool is_wii)
+static INLINE bool mmio_is_address(u32 address, bool is_wii)
 {
    if (address == GATHER_PIPE_PHYSICAL_ADDRESS)
       return false; /* WG Pipe */
@@ -419,6 +416,9 @@ static inline bool mmio_is_address(u32 address, bool is_wii)
    }
 
    return false;
+}
+
+#ifdef __cplusplus
 }
 #endif
 

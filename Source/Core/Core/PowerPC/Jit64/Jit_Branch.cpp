@@ -70,13 +70,13 @@ void Jit64::bx(UGeckoInstruction inst)
   JITDISABLE(bJITBranchOff);
 
   // We must always process the following sentence
-  // even if the blocks are merged by PPCAnalyst::Flatten().
+  // even if the blocks are merged by the analyzer.
   if (inst.LK)
     common_x64_mov(&m_code.emit, 32, PPCSTATE_LR, common_x64_imm32(js.compilerPC + 4));
 
   // If this is not the last instruction of a block,
   // we will skip the rest process.
-  // Because PPCAnalyst::Flatten() merged the blocks.
+  // Because the analyzer merged the blocks.
   if (!js.isLastInstruction)
   {
     if (inst.LK && !js.op->skipLRStack)
@@ -138,7 +138,7 @@ void Jit64::bcx(UGeckoInstruction inst)
 
   // If this is not the last instruction of a block
   // and an unconditional branch, we will skip the rest process.
-  // Because PPCAnalyst::Flatten() merged the blocks.
+  // Because the analyzer merged the blocks.
   if (!js.isLastInstruction && (inst.BO & BO_DONT_DECREMENT_FLAG) &&
       (inst.BO & BO_DONT_CHECK_CONDITION))
   {
@@ -173,7 +173,7 @@ void Jit64::bcx(UGeckoInstruction inst)
   if ((inst.BO & BO_DONT_DECREMENT_FLAG) == 0)
     common_x64_set_jump_target(&m_code.emit, pCTRDontBranch);
 
-  if (!analyzer.HasOption(PPCAnalyst::PPCAnalyzer::OPTION_CONDITIONAL_CONTINUE))
+  if (!(analyzer.options & PPC_ANALYST_CONDITIONAL_CONTINUE))
   {
     gpr.Flush();
     fpr.Flush();
@@ -231,7 +231,7 @@ void Jit64::bcctrx(UGeckoInstruction inst)
     }
     common_x64_set_jump_target(&m_code.emit, b);
 
-    if (!analyzer.HasOption(PPCAnalyst::PPCAnalyzer::OPTION_CONDITIONAL_CONTINUE))
+    if (!(analyzer.options & PPC_ANALYST_CONDITIONAL_CONTINUE))
     {
       gpr.Flush();
       fpr.Flush();
@@ -298,7 +298,7 @@ void Jit64::bclrx(UGeckoInstruction inst)
   if ((inst.BO & BO_DONT_DECREMENT_FLAG) == 0)
     common_x64_set_jump_target(&m_code.emit, pCTRDontBranch);
 
-  if (!analyzer.HasOption(PPCAnalyst::PPCAnalyzer::OPTION_CONDITIONAL_CONTINUE))
+  if (!(analyzer.options & PPC_ANALYST_CONDITIONAL_CONTINUE))
   {
     gpr.Flush();
     fpr.Flush();
