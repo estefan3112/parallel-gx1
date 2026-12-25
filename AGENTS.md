@@ -499,6 +499,14 @@ delivery summary, not in the commit message.
   off, and sends a controller every command; it must print PASS. Run it
   for any change to the serial interface, the high speed port or the
   emulated GBA.
+  `Tools/stutter/glpictures.sh <core> [reference core]` runs the corpus
+  on the OpenGL renderer (`stutter --backend gl`, built with `-DHAVE_EGL`
+  on a context of EGL's with no window, Mesa's in software where there
+  is no GPU), at two GL versions and on OpenGL ES, with the options that
+  reach the rest of the renderer, fails on any error GL keeps of the
+  core's calls and compares the pictures with a reference core's; it must
+  print PASS. Run it for any change to the OpenGL renderer, with the
+  parent's core as the reference.
   `Tools/stutter/hwregs.sh <core> [reference core]` runs `hwregs.c`'s
   random accesses of the processor and audio interfaces, the gather pipe,
   the GPU's FIFO and the video interface on one core and two, and the IPC
