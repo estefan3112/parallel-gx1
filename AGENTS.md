@@ -507,6 +507,15 @@ delivery summary, not in the commit message.
   core's calls and compares the pictures with a reference core's; it must
   print PASS. Run it for any change to the OpenGL renderer, with the
   parent's core as the reference.
+  `Tools/stutter/d3dpictures.sh <core.dll> [reference core.dll]` does
+  the same for the Direct3D renderers (`stutter --backend d3d11` and
+  `d3d12`, built for Windows with MinGW, `-DHAVE_D3D11` and
+  `-DHAVE_D3D12`, run under Wine on its software devices): Direct3D 11 as
+  a frontend of each version of the interface hands the device over and
+  as one that clears the context after each picture, Direct3D 12 on each
+  version of its interface; it must print PASS. Run it for any change to
+  either Direct3D renderer or to the code both compile shaders with, with
+  the parent's core as the reference.
   `Tools/stutter/hwregs.sh <core> [reference core]` runs `hwregs.c`'s
   random accesses of the processor and audio interfaces, the gather pipe,
   the GPU's FIFO and the video interface on one core and two, the DSP
