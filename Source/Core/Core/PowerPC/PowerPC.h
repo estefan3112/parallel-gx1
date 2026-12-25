@@ -315,7 +315,6 @@ void ppc_check_exceptions(power_pc_t* ppc);
 void ppc_check_external_exceptions(power_pc_t* ppc);
 void ppc_run_loop(power_pc_t* ppc);
 
-u64 ppc_read_full_time_base_value(const power_pc_t* ppc);
 void ppc_write_full_time_base_value(power_pc_t* ppc, u64 value);
 
 void ppc_msr_updated(power_pc_t* ppc);

@@ -1,31 +1,34 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef VIDEOCOMMON_COMMAND_PROCESSOR_H
+#define VIDEOCOMMON_COMMAND_PROCESSOR_H
 
 /* The command processor: the FIFO's registers, which the CPU thread and the GPU side share,
  * its MMIO and its interrupt. A plain struct and functions on it, as everything here is to
  * be. */
 
-#include "Common/CommonTypes.h"
-
+#include <boolean.h>
 #include <retro_atomic.h>
+#include <retro_common_api.h>
+#include <retro_inline.h>
+
+#include "Common/CommonTypes.h"
+#include "Core/SystemC.h"
+
+RETRO_BEGIN_DECLS
 
 struct pointer_wrap;
-typedef struct mmio_mapping mmio_mapping_t;
-namespace Core
-{
-class System;
-}
-typedef struct ct_event_type ct_event_type_t;
+struct mmio_mapping;
+struct ct_event_type;
 
 /* The FIFO registers the CPU and GPU threads share: u32 values in atomic words. */
-static inline u32 cp_load_reg(const retro_atomic_int_t* reg)
+static INLINE u32 cp_load_reg(const retro_atomic_int_t* reg)
 {
   return (u32)retro_atomic_load_relaxed_int(reg);
 }
 
-static inline void cp_store_reg(retro_atomic_int_t* reg, u32 value)
+static INLINE void cp_store_reg(retro_atomic_int_t* reg, u32 value)
 {
   retro_atomic_store_relaxed_int(reg, (int)value);
 }
@@ -145,19 +148,19 @@ typedef union cp_clear_reg
 
 /* The CP's physical addresses ignore some of the upper bits, which depend on the platform: seen
  * by setting its MMIO registers to 0xffffffff and reading them back. */
-static inline u32 cp_physical_address_mask(bool is_wii)
+static INLINE u32 cp_physical_address_mask(bool is_wii)
 {
   return is_wii ? 0x1fffffff : 0x03ffffff;
 }
 
 typedef struct command_processor
 {
-  Core::System* system;
+  core_system_t* system;
 
   /* shared by the GPU side and the CPU thread: only the FIFO and the CP use it */
   cp_fifo_t fifo;
 
-  ct_event_type_t* event_type_update_interrupts;
+  struct ct_event_type* event_type_update_interrupts;
 
   /* STATE_TO_SAVE */
   cp_status_reg_t cp_status_reg;
@@ -173,19 +176,19 @@ typedef struct command_processor
 } command_processor_t;
 
 /* Made with the system, before Init */
-void cp_construct(command_processor_t* cp, Core::System* system);
+void cp_construct(command_processor_t* cp, core_system_t* system);
 
 void cp_init(command_processor_t* cp);
 void cp_do_state(command_processor_t* cp, struct pointer_wrap* p);
 
-void cp_register_mmio(command_processor_t* cp, mmio_mapping_t* mmio, u32 base);
+void cp_register_mmio(command_processor_t* cp, struct mmio_mapping* mmio, u32 base);
 
 void cp_set_status_from_gpu(command_processor_t* cp);
 void cp_set_status_from_cpu(command_processor_t* cp);
 void cp_gather_pipe_bursted(command_processor_t* cp);
 void cp_update_interrupts(command_processor_t* cp, u64 userdata);
 
-static inline bool cp_is_interrupt_waiting(const command_processor_t* cp)
+static INLINE bool cp_is_interrupt_waiting(const command_processor_t* cp)
 {
   return retro_atomic_load_seq_cst_int(&cp->interrupt_waiting) != 0;
 }
@@ -196,3 +199,7 @@ void cp_reset_fifo(command_processor_t* cp);
 
 void cp_handle_unknown_opcode(command_processor_t* cp, u8 cmd_byte, const u8* buffer,
                               bool preprocess);
+
+RETRO_END_DECLS
+
+#endif

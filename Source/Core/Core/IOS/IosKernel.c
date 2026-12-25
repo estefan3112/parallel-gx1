@@ -613,7 +613,7 @@ void ios_kernel_update_ipc(ios_kernel_t *ios)
    {
       const uint32_t request = *u32_deque_front(&ios->requests);
       wii_ipc_clear_x1(ios->ipc);
-      wii_ipc_generate_ack(ios->ipc, request);
+      wii_ipc_generate_ack(ios->ipc);
       u32_deque_pop_front(&ios->requests);
       execute_request(ios, request);
    }
@@ -649,7 +649,7 @@ void ios_kernel_init_ipc(ios_kernel_t *ios)
    if (core_is_uninitialized(ios->system))
       return;
    common_log(COMMON_LOG_LINFO, COMMON_LOG_IOS, __FILE__, __LINE__, "IPC initialised.");
-   wii_ipc_generate_ack(ios->ipc, 0);
+   wii_ipc_generate_ack(ios->ipc);
 }
 
 /* Boots */

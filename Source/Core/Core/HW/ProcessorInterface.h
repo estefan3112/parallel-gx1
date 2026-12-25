@@ -62,6 +62,7 @@ enum
 typedef struct processor_interface
 {
   core_system_t* system;
+  u32* exceptions; /* the CPU's, EXCEPTION_* */
 
   u32 interrupt_cause;
   u32 interrupt_mask;
@@ -84,7 +85,7 @@ typedef struct processor_interface
 } processor_interface_t;
 
 /* Made with the system, before Init */
-void pi_construct(processor_interface_t* pi, core_system_t* system);
+void pi_construct(processor_interface_t* pi, core_system_t* system, u32* exceptions);
 
 void pi_init(processor_interface_t* pi);
 void pi_do_state(processor_interface_t* pi, struct pointer_wrap* p);

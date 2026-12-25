@@ -1,7 +1,8 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef VIDEOCOMMON_FIFO_H
+#define VIDEOCOMMON_FIFO_H
 
 /* The FIFO: the GPU's side of the command processor, taking the blocks the CPU put into the
  * FIFO in emulated RAM and running them through the decoder. Dual core, the GPU loop
@@ -10,22 +11,24 @@
  * scheduled on CoreTiming. A plain struct and functions on it, as everything here is to be. */
 
 #include <stddef.h>
+
+#include <boolean.h>
 #include <retro_atomic.h>
+#include <retro_common_api.h>
+#include <retro_inline.h>
 #include <rthreads/retro_eventcount.h>
 
 #include "Common/CommonTypes.h"
-#include "Common/Config/Config.h"
+#include "Core/SystemC.h"
 #include "VideoCommon/GpuLoop.h"
 
-struct pointer_wrap;
-typedef struct command_processor command_processor_t;
-typedef struct cp_fifo cp_fifo_t;
+RETRO_BEGIN_DECLS
 
-namespace Core
-{
-class System;
-}
-typedef struct ct_event_type ct_event_type_t;
+struct pointer_wrap;
+struct command_processor;
+struct cp_fifo;
+
+struct ct_event_type;
 
 #define FIFO_VIDEO_BUFFER_SIZE (2 * 1024 * 1024)
 /* The CPU thread signals the GPU loop once this much of the FIFO waits for it, not for each
@@ -49,9 +52,9 @@ enum
 
 typedef struct fifo_manager
 {
-  Core::System* system;
+  core_system_t* system;
   /* the system's, the GPU's side of which this is */
-  command_processor_t* cp;
+  struct command_processor* cp;
 
   gpu_loop_t gpu_loop;
   /* the thread that runs the loop: what one turn has to tell fifo_run_gpu_loop */
@@ -72,7 +75,7 @@ typedef struct fifo_manager
   /* depends on several settings and can change at runtime */
   bool use_deterministic_gpu_thread;
 
-  ct_event_type_t* event_sync_gpu;
+  struct ct_event_type* event_sync_gpu;
 
   /* STATE_TO_SAVE
    * The read pointer is always the GPU thread's. In normal mode, so is the write pointer, though
@@ -100,7 +103,7 @@ typedef struct fifo_manager
   retro_atomic_int_t sync_wakeup;
   retro_eventcount_t sync_wakeup_wake;
 
-  size_t config_callback_id = COMMON_CONFIG_NO_CALLBACK;
+  size_t config_callback_id;
   bool config_sync_gpu;
   int config_sync_gpu_max_distance;
   int config_sync_gpu_min_distance;
@@ -108,7 +111,7 @@ typedef struct fifo_manager
 } fifo_manager_t;
 
 /* Made with the system and after its @cp, before Init; gone with it */
-void fifo_construct(fifo_manager_t* fifo, Core::System* system, command_processor_t* cp);
+void fifo_construct(fifo_manager_t* fifo, core_system_t* system, struct command_processor* cp);
 void fifo_destroy(fifo_manager_t* fifo);
 
 void fifo_init(fifo_manager_t* fifo);
@@ -119,12 +122,12 @@ void fifo_do_state(fifo_manager_t* fifo, struct pointer_wrap* p);
 /* Sets up the deterministic GPU thread as the GPU determinism mode asks; called while paused */
 void fifo_update_deterministic_gpu_thread(fifo_manager_t* fifo);
 
-static inline bool fifo_use_deterministic_gpu_thread(const fifo_manager_t* fifo)
+static INLINE bool fifo_use_deterministic_gpu_thread(const fifo_manager_t* fifo)
 {
   return fifo->use_deterministic_gpu_thread;
 }
 
-static inline bool fifo_use_sync_gpu(const fifo_manager_t* fifo)
+static INLINE bool fifo_use_sync_gpu(const fifo_manager_t* fifo)
 {
   return fifo->config_sync_gpu;
 }
@@ -147,7 +150,7 @@ void fifo_run_gpu(fifo_manager_t* fifo);
 void fifo_run_gpu_burst(fifo_manager_t* fifo);
 
 /* The CPU thread, every slice of its time */
-static inline void fifo_signal_burst(fifo_manager_t* fifo)
+static INLINE void fifo_signal_burst(fifo_manager_t* fifo)
 {
   if (fifo->burst_waits && ++fifo->burst_slices >= FIFO_BURST_SLICES)
     fifo_run_gpu(fifo);
@@ -171,4 +174,8 @@ void fifo_reset_video_buffer(fifo_manager_t* fifo);
 void fifo_stop_gpu_loop(fifo_manager_t* fifo);
 
 /* Whether the GPU's read pointer is at an enabled breakpoint */
-bool fifo_at_breakpoint(const cp_fifo_t* cp_fifo);
+bool fifo_at_breakpoint(const struct cp_fifo* cp_fifo);
+
+RETRO_END_DECLS
+
+#endif

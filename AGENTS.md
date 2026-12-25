@@ -492,6 +492,10 @@ delivery summary, not in the commit message.
   off, and sends a controller every command; it must print PASS. Run it
   for any change to the serial interface, the high speed port or the
   emulated GBA.
+  `Tools/stutter/hwregs.sh <core> [reference core]` runs `hwregs.c`'s
+  random accesses of the processor and audio interfaces, the gather pipe
+  and the IPC with IOS, and times the decrementer; it must print PASS.
+  Run it for any change to those or to the system timers.
 
 ### Measuring honestly
 

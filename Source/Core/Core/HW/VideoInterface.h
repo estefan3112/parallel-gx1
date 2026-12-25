@@ -1,24 +1,23 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_VIDEO_INTERFACE_H
+#define CORE_HW_VIDEO_INTERFACE_H
 
-#include <memory>
+#include <stddef.h>
+
+#include <boolean.h>
+#include <retro_common_api.h>
 
 #include "Common/CommonTypes.h"
-#include "Common/Config/Config.h"
+#include "Core/SystemC.h"
 
-enum class FieldType;
+RETRO_BEGIN_DECLS
+
 struct pointer_wrap;
-namespace Core
-{
-class System;
-}
-typedef struct mmio_mapping mmio_mapping_t;
+struct mmio_mapping;
 
-namespace VideoInterface
-{
-// VI Internal Hardware Addresses
+/* VI Internal Hardware Addresses */
 enum
 {
   VI_VERTICAL_TIMING = 0x00,
@@ -35,13 +34,13 @@ enum
   VI_BURST_BLANKING_ODD_LO = 0x16,
   VI_BURST_BLANKING_EVEN_HI = 0x18,
   VI_BURST_BLANKING_EVEN_LO = 0x1a,
-  VI_FB_LEFT_TOP_HI = 0x1c,  // FB_LEFT_TOP is first half of XFB info
+  VI_FB_LEFT_TOP_HI = 0x1c,  /* FB_LEFT_TOP is first half of XFB info */
   VI_FB_LEFT_TOP_LO = 0x1e,
-  VI_FB_RIGHT_TOP_HI = 0x20,  // FB_RIGHT_TOP is only used in 3D mode
+  VI_FB_RIGHT_TOP_HI = 0x20,  /* FB_RIGHT_TOP is only used in 3D mode */
   VI_FB_RIGHT_TOP_LO = 0x22,
-  VI_FB_LEFT_BOTTOM_HI = 0x24,  // FB_LEFT_BOTTOM is second half of XFB info
+  VI_FB_LEFT_BOTTOM_HI = 0x24,  /* FB_LEFT_BOTTOM is second half of XFB info */
   VI_FB_LEFT_BOTTOM_LO = 0x26,
-  VI_FB_RIGHT_BOTTOM_HI = 0x28,  // FB_RIGHT_BOTTOM is only used in 3D mode
+  VI_FB_RIGHT_BOTTOM_HI = 0x28,  /* FB_RIGHT_BOTTOM is only used in 3D mode */
   VI_FB_RIGHT_BOTTOM_LO = 0x2a,
   VI_VERTICAL_BEAM_POSITION = 0x2c,
   VI_HORIZONTAL_BEAM_POSITION = 0x2e,
@@ -78,9 +77,9 @@ enum
   VI_CLOCK = 0x6c,
   VI_DTV_STATUS = 0x6e,
   VI_FBWIDTH = 0x70,
-  VI_BORDER_BLANK_END = 0x72,    // Only used in debug video mode
-  VI_BORDER_BLANK_START = 0x74,  // Only used in debug video mode
-  // VI_INTERLACE                      = 0x850, // ??? MYSTERY OLD CODE
+  VI_BORDER_BLANK_END = 0x72,    /* Only used in debug video mode */
+  VI_BORDER_BLANK_START = 0x74,  /* Only used in debug video mode */
+  /* VI_INTERLACE                      = 0x850, // ??? MYSTERY OLD CODE */
 };
 
 typedef union UVIVerticalTimingRegister
@@ -88,8 +87,8 @@ typedef union UVIVerticalTimingRegister
   u16 Hex;
   struct
   {
-    u16 EQU : 4;   // Equalization pulse in half lines
-    u16 ACV : 10;  // Active video in lines per field (seems always zero)
+    u16 EQU : 4;   /* Equalization pulse in half lines */
+    u16 ACV : 10;  /* Active video in lines per field (seems always zero) */
     u16 : 2;
   };
 } UVIVerticalTimingRegister;
@@ -99,14 +98,14 @@ typedef union UVIDisplayControlRegister
   u16 Hex;
   struct
   {
-    u16 ENB : 1;  // Enables video timing generation and data request
-    u16 RST : 1;  // Clears all data requests and puts VI into its idle state
-    u16 NIN : 1;  // 0: Interlaced, 1: Non-Interlaced: top field drawn at field rate and bottom
-                  // field is not displayed
-    u16 DLR : 1;  // Selects 3D Display Mode
-    u16 LE0 : 2;  // Display Latch; 0: Off, 1: On for 1 field, 2: On for 2 fields, 3: Always on
+    u16 ENB : 1;  /* Enables video timing generation and data request */
+    u16 RST : 1;  /* Clears all data requests and puts VI into its idle state */
+    u16 NIN : 1;  /* 0: Interlaced, 1: Non-Interlaced: top field drawn at field rate and bottom
+                   * field is not displayed */
+    u16 DLR : 1;  /* Selects 3D Display Mode */
+    u16 LE0 : 2;  /* Display Latch; 0: Off, 1: On for 1 field, 2: On for 2 fields, 3: Always on */
     u16 LE1 : 2;
-    u16 FMT : 2;  // 0: NTSC, 1: PAL, 2: MPAL, 3: Debug
+    u16 FMT : 2;  /* 0: NTSC, 1: PAL, 2: MPAL, 3: Debug */
     u16 : 6;
   };
 } UVIDisplayControlRegister;
@@ -120,11 +119,11 @@ typedef union UVIHorizontalTiming0
   };
   struct
   {
-    u32 HLW : 10;  // Halfline Width (W*16 = Width (720))
+    u32 HLW : 10;  /* Halfline Width (W*16 = Width (720)) */
     u32 : 6;
-    u32 HCE : 7;  // Horizontal Sync Start to Color Burst End
+    u32 HCE : 7;  /* Horizontal Sync Start to Color Burst End */
     u32 : 1;
-    u32 HCS : 7;  // Horizontal Sync Start to Color Burst Start
+    u32 HCS : 7;  /* Horizontal Sync Start to Color Burst Start */
     u32 : 1;
   };
 } UVIHorizontalTiming0;
@@ -138,14 +137,14 @@ typedef union UVIHorizontalTiming1
   };
   struct
   {
-    u32 HSY : 7;      // Horizontal Sync Width
-    u32 HBE640 : 10;  // Horizontal Sync Start to horizontal blank end
-    u32 HBS640 : 10;  // Half line to horizontal blanking start
+    u32 HSY : 7;      /* Horizontal Sync Width */
+    u32 HBE640 : 10;  /* Horizontal Sync Start to horizontal blank end */
+    u32 HBS640 : 10;  /* Half line to horizontal blanking start */
     u32 : 5;
   };
 } UVIHorizontalTiming1;
 
-// Exists for both odd and even fields
+/* Exists for both odd and even fields */
 typedef union UVIVBlankTimingRegister
 {
   u32 Hex;
@@ -155,14 +154,14 @@ typedef union UVIVBlankTimingRegister
   };
   struct
   {
-    u32 PRB : 10;  // Pre-blanking in half lines
+    u32 PRB : 10;  /* Pre-blanking in half lines */
     u32 : 6;
-    u32 PSB : 10;  // Post blanking in half lines
+    u32 PSB : 10;  /* Post blanking in half lines */
     u32 : 6;
   };
 } UVIVBlankTimingRegister;
 
-// Exists for both odd and even fields
+/* Exists for both odd and even fields */
 typedef union UVIBurstBlankingRegister
 {
   u32 Hex;
@@ -172,10 +171,10 @@ typedef union UVIBurstBlankingRegister
   };
   struct
   {
-    u32 BS0 : 5;   // Field x start to burst blanking start in halflines
-    u32 BE0 : 11;  // Field x start to burst blanking end in halflines
-    u32 BS2 : 5;   // Field x+2 start to burst blanking start in halflines
-    u32 BE2 : 11;  // Field x+2 start to burst blanking end in halflines
+    u32 BS0 : 5;   /* Field x start to burst blanking start in halflines */
+    u32 BE0 : 11;  /* Field x start to burst blanking end in halflines */
+    u32 BS2 : 5;   /* Field x+2 start to burst blanking start in halflines */
+    u32 BE2 : 11;  /* Field x+2 start to burst blanking end in halflines */
   };
 } UVIBurstBlankingRegister;
 
@@ -188,17 +187,17 @@ typedef union UVIFBInfoRegister
   };
   struct
   {
-    // TODO: mask out lower 9bits/align to 9bits???
-    u32 FBB : 24;  // Base address of the framebuffer in external mem
-    // POFF only seems to exist in the top reg. XOFF, unknown.
-    u32 XOFF : 4;  // Horizontal Offset of the left-most pixel within the first word of the fetched
-                   // picture
-    u32 POFF : 1;  // Page offset: 1: fb address is (address>>5)
-    u32 CLRPOFF : 3;  // ? setting bit 31 clears POFF
+    /* TODO: mask out lower 9bits/align to 9bits??? */
+    u32 FBB : 24;  /* Base address of the framebuffer in external mem */
+    /* POFF only seems to exist in the top reg. XOFF, unknown. */
+    u32 XOFF : 4;  /* Horizontal Offset of the left-most pixel within the first word of the fetched
+                    * picture */
+    u32 POFF : 1;     /* Page offset: 1: fb address is (address>>5) */
+    u32 CLRPOFF : 3;  /* ? setting bit 31 clears POFF */
   };
 } UVIFBInfoRegister;
 
-// VI Interrupt Register
+/* VI Interrupt Register */
 typedef union UVIInterruptRegister
 {
   u32 Hex;
@@ -208,13 +207,13 @@ typedef union UVIInterruptRegister
   };
   struct
   {
-    u32 HCT : 11;  // Horizontal Position
+    u32 HCT : 11;  /* Horizontal Position */
     u32 : 5;
-    u32 VCT : 11;  // Vertical Position
+    u32 VCT : 11;  /* Vertical Position */
     u32 : 1;
-    u32 IR_MASK : 1;  // Interrupt Mask Bit
+    u32 IR_MASK : 1;  /* Interrupt Mask Bit */
     u32 : 2;
-    u32 IR_INT : 1;  // Interrupt Status (1=Active, 0=Clear)
+    u32 IR_INT : 1;  /* Interrupt Status (1=Active, 0=Clear) */
   };
 } UVIInterruptRegister;
 
@@ -227,11 +226,11 @@ typedef union UVILatchRegister
   };
   struct
   {
-    u32 HCT : 11;  // Horizontal Count
+    u32 HCT : 11;  /* Horizontal Count */
     u32 : 5;
-    u32 VCT : 11;  // Vertical Count
+    u32 VCT : 11;  /* Vertical Count */
     u32 : 4;
-    u32 TRG : 1;  // Trigger Flag
+    u32 TRG : 1;  /* Trigger Flag */
   };
 } UVILatchRegister;
 
@@ -251,14 +250,14 @@ typedef union UVIHorizontalScaling
   u16 Hex;
   struct
   {
-    u16 STP : 9;  // Horizontal stepping size (U1.8 Scaler Value) (0x160 Works for 320)
+    u16 STP : 9;  /* Horizontal stepping size (U1.8 Scaler Value) (0x160 Works for 320) */
     u16 : 3;
-    u16 HS_EN : 1;  // Enable Horizontal Scaling
+    u16 HS_EN : 1;  /* Enable Horizontal Scaling */
     u16 : 3;
   };
 } UVIHorizontalScaling;
 
-// Used for tables 0-2
+/* Used for tables 0-2 */
 typedef union UVIFilterCoefTable3
 {
   u32 Hex;
@@ -275,7 +274,7 @@ typedef union UVIFilterCoefTable3
   };
 } UVIFilterCoefTable3;
 
-// Used for tables 3-6
+/* Used for tables 3-6 */
 typedef union UVIFilterCoefTable4
 {
   u32 Hex;
@@ -298,7 +297,7 @@ typedef struct SVIFilterCoefTables
   UVIFilterCoefTable4 Tables36[4];
 } SVIFilterCoefTables;
 
-// Debug video mode only, probably never used in Dolphin...
+/* Debug video mode only, probably never used in Dolphin... */
 typedef union UVIBorderBlankRegister
 {
   u32 Hex;
@@ -308,14 +307,14 @@ typedef union UVIBorderBlankRegister
   };
   struct
   {
-    u32 HBE656 : 10;  // Border Horizontal Blank End
+    u32 HBE656 : 10;  /* Border Horizontal Blank End */
     u32 : 11;
-    u32 HBS656 : 10;  // Border Horizontal Blank start
-    u32 BRDR_EN : 1;  // Border Enable
+    u32 HBS656 : 10;  /* Border Horizontal Blank start */
+    u32 BRDR_EN : 1;  /* Border Enable */
   };
 } UVIBorderBlankRegister;
 
-// ntsc-j and component cable bits
+/* ntsc-j and component cable bits */
 typedef union UVIDTVStatus
 {
   u16 Hex;
@@ -337,37 +336,35 @@ typedef union UVIHorizontalStepping
   };
 } UVIHorizontalStepping;
 
-}  // namespace VideoInterface
-
 /* The video interface: its registers, the half-line count it times fields and interrupts by,
  * and the refresh rate. A plain struct and functions on it, as everything here is to be. */
 typedef struct video_interface
 {
-  Core::System* system;
+  core_system_t* system;
 
   /* Registers listed in order: */
-  VideoInterface::UVIVerticalTimingRegister vertical_timing_register;
-  VideoInterface::UVIDisplayControlRegister display_control_register;
-  VideoInterface::UVIHorizontalTiming0 h_timing_0;
-  VideoInterface::UVIHorizontalTiming1 h_timing_1;
-  VideoInterface::UVIVBlankTimingRegister vblank_timing_odd;
-  VideoInterface::UVIVBlankTimingRegister vblank_timing_even;
-  VideoInterface::UVIBurstBlankingRegister burst_blanking_odd;
-  VideoInterface::UVIBurstBlankingRegister burst_blanking_even;
-  VideoInterface::UVIFBInfoRegister xfb_info_top;
-  VideoInterface::UVIFBInfoRegister xfb_info_bottom;
-  VideoInterface::UVIFBInfoRegister xfb_3d_info_top;  /* Start making your stereoscopic demos! :p */
-  VideoInterface::UVIFBInfoRegister xfb_3d_info_bottom;
-  VideoInterface::UVIInterruptRegister interrupt_register[4];
-  VideoInterface::UVILatchRegister latch_register[2];
-  VideoInterface::PictureConfigurationRegister picture_configuration;
-  VideoInterface::UVIHorizontalScaling horizontal_scaling;
-  VideoInterface::SVIFilterCoefTables filter_coef_tables;
+  UVIVerticalTimingRegister vertical_timing_register;
+  UVIDisplayControlRegister display_control_register;
+  UVIHorizontalTiming0 h_timing_0;
+  UVIHorizontalTiming1 h_timing_1;
+  UVIVBlankTimingRegister vblank_timing_odd;
+  UVIVBlankTimingRegister vblank_timing_even;
+  UVIBurstBlankingRegister burst_blanking_odd;
+  UVIBurstBlankingRegister burst_blanking_even;
+  UVIFBInfoRegister xfb_info_top;
+  UVIFBInfoRegister xfb_info_bottom;
+  UVIFBInfoRegister xfb_3d_info_top;  /* Start making your stereoscopic demos! :p */
+  UVIFBInfoRegister xfb_3d_info_bottom;
+  UVIInterruptRegister interrupt_register[4];
+  UVILatchRegister latch_register[2];
+  PictureConfigurationRegister picture_configuration;
+  UVIHorizontalScaling horizontal_scaling;
+  SVIFilterCoefTables filter_coef_tables;
   u32 unknown_aa_register;  /* ??? 0x00FF0000 */
   u16 clock;                /* 0: 27MHz, 1: 54MHz */
-  VideoInterface::UVIDTVStatus dtv_status;
-  VideoInterface::UVIHorizontalStepping fb_width;  /* Only correct when scaling is enabled? */
-  VideoInterface::UVIBorderBlankRegister border_hblank;
+  UVIDTVStatus dtv_status;
+  UVIHorizontalStepping fb_width;  /* Only correct when scaling is enabled? */
+  UVIBorderBlankRegister border_hblank;
   /* 0xcc002076 - 0xcc00207f is full of 0x00FF: unknown */
   /* 0xcc002080 - 0xcc002100 even more unknown */
 
@@ -397,20 +394,20 @@ typedef struct video_interface
   bool config_background_input;
   bool config_lock_cursor;
 
-  size_t config_changed_callback_id = COMMON_CONFIG_NO_CALLBACK;
+  size_t config_changed_callback_id;
 } video_interface_t;
 
 /* Made with the system; gone with it */
-void vi_construct(video_interface_t* vi, Core::System* system);
+void vi_construct(video_interface_t* vi, core_system_t* system);
 void vi_destroy(video_interface_t* vi);
 
 /* For BS2 HLE */
-void vi_preset(video_interface_t* vi, bool _bNTSC);
+void vi_preset(video_interface_t* vi, bool is_ntsc);
 
 void vi_init(video_interface_t* vi);
 void vi_do_state(video_interface_t* vi, struct pointer_wrap* p);
 
-void vi_register_mmio(video_interface_t* vi, mmio_mapping_t* mmio, u32 base);
+void vi_register_mmio(video_interface_t* vi, struct mmio_mapping* mmio, u32 base);
 
 /* The visible XFB's address */
 u32 vi_xfb_address_top(const video_interface_t* vi);
@@ -456,3 +453,6 @@ float vi_aspect_ratio(const video_interface_t* vi);
 void vi_fake_update(video_interface_t* vi, u32 xfb_address, u32 fb_width, u32 fb_stride,
                     u32 fb_height);
 
+RETRO_END_DECLS
+
+#endif

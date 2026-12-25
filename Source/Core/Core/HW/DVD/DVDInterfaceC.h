@@ -14,7 +14,7 @@ RETRO_BEGIN_DECLS
 struct es_blob;
 
 /* The disc interface (DVDInterface.h) and the thread that reads the disc (DVDThread.h), for C: what
- * IOS uses of them */
+ * IOS and the registers use of them */
 typedef struct dvd_interface dvd_interface_t;
 typedef struct dvd_thread dvd_thread_t;
 
@@ -35,6 +35,15 @@ typedef uint32_t dvd_reply_t;
 #define DVD_REPLY_DTK 3u
 /* dvdt_read_now's: read straight into the caller's buffer, which it waits for */
 #define DVD_REPLY_DIRECT 4u
+
+typedef enum dvd_eject_cause
+{
+   DVD_EJECT_USER,
+   DVD_EJECT_SOFTWARE
+} dvd_eject_cause_t;
+
+void dvdi_reset_drive(dvd_interface_t *dvdi, bool spinup);
+void dvdi_eject_disc(dvd_interface_t *dvdi, dvd_eject_cause_t cause);
 
 bool dvdi_is_disc_inside(const dvd_interface_t *dvdi);
 void dvdi_set_interrupt_enabled(dvd_interface_t *dvdi, dvd_interrupt_t interrupt, bool enabled);

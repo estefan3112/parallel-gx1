@@ -1227,7 +1227,7 @@ static void SetEjectStateOnCPU(void* context)
   auto& system = Core::System::GetInstance();
 
   if (*static_cast<const bool*>(context))
-    dvdi_eject_disc(&system.GetDVDInterface(), DVD::EjectCause::User);
+    dvdi_eject_disc(&system.GetDVDInterface(), DVD_EJECT_USER);
   else if (disk_index < disk_count)
     dvdi_change_disc(&system.GetDVDInterface(), disk_paths[disk_index]);
 }

@@ -33,7 +33,6 @@
 #include "VideoCommon/VideoConfig.h"
 #include "VideoCommon/VideoEvents.h"
 
-using namespace VideoInterface;
 
 
 static void vi_update_refresh_rate(video_interface_t* vi);
@@ -43,6 +42,7 @@ void vi_construct(video_interface_t* vi, Core::System* system)
   vi->system = system;
   vi->target_refresh_rate_denominator = 1;
   vi->config_vi_oc_factor = 1.0f;
+  vi->config_changed_callback_id = COMMON_CONFIG_NO_CALLBACK;
 }
 
 void vi_destroy(video_interface_t* vi)
@@ -102,7 +102,7 @@ void vi_do_state(video_interface_t* vi, pointer_wrap_t* p)
 }
 
 // Executed after Init, before game boot
-void vi_preset(video_interface_t* vi, bool _bNTSC)
+void vi_preset(video_interface_t* vi, bool is_ntsc)
 {
   // NOTE: Make sure all registers are set to the correct initial state. The
   //	variables are not going to start zeroed if another game has been run
@@ -117,7 +117,7 @@ void vi_preset(video_interface_t* vi, bool _bNTSC)
   vi->display_control_register.DLR = 0;
   vi->display_control_register.LE0 = 0;
   vi->display_control_register.LE1 = 0;
-  vi->display_control_register.FMT = _bNTSC ? 0 : 1;
+  vi->display_control_register.FMT = is_ntsc ? 0 : 1;
 
   vi->h_timing_0.HLW = 429;
   vi->h_timing_0.HCE = 105;

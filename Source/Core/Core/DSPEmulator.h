@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
 /* The DSP is emulated by one of two made on this, the HLE's dsp_hle_t (HW/DSPHLE/DSPHLE.h) and
  * the LLE's dsp_lle_t (HW/DSPLLE/DSPLLE.h), which hold it first. Which one is noted when it is
@@ -40,7 +41,11 @@ uint16_t dsp_emu_read_control_register(dsp_emulator_t* emulator);
 uint16_t dsp_emu_write_control_register(dsp_emulator_t* emulator, uint16_t value);
 void dsp_emu_update(dsp_emulator_t* emulator, int cycles);
 void dsp_emu_stop_sound_stream(dsp_emulator_t* emulator);
-uint32_t dsp_emu_update_rate(dsp_emulator_t* emulator);
 #endif
+
+RETRO_BEGIN_DECLS
+/* The cycles from one update to the next */
+uint32_t dsp_emu_update_rate(dsp_emulator_t *emulator);
+RETRO_END_DECLS
 
 #endif

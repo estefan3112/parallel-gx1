@@ -92,12 +92,6 @@ enum class DriveError : u32
   MediumRemovalRequest = 0xb5a01,  // Operator medium removal request.
 };
 
-enum class EjectCause
-{
-  User,
-  Software,
-};
-
 // The registers, as the hardware has them
 // DI Status Register
 union UDISR
@@ -225,7 +219,6 @@ void dvdi_construct(dvd_interface_t* dvdi, Core::System* system);
 void dvdi_destroy(dvd_interface_t* dvdi);
 
 void dvdi_init(dvd_interface_t* dvdi);
-void dvdi_reset_drive(dvd_interface_t* dvdi, bool spinup);
 void dvdi_shutdown(dvd_interface_t* dvdi);
 void dvdi_do_state(dvd_interface_t* dvdi, struct pointer_wrap* p);
 
@@ -234,7 +227,6 @@ void dvdi_register_mmio(dvd_interface_t* dvdi, mmio_mapping_t* mmio, u32 base, b
 /* takes disc; the auto disc change paths are kept when NULL */
 void dvdi_set_disc(dvd_interface_t* dvdi, DiscIO::VolumeDisc* disc,
                    const path_list_t* auto_disc_change_paths);
-void dvdi_eject_disc(dvd_interface_t* dvdi, DVD::EjectCause cause);
 void dvdi_change_disc(dvd_interface_t* dvdi, const char* new_path);
 bool dvdi_auto_change_disc(dvd_interface_t* dvdi);
 

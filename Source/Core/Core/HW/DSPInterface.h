@@ -14,7 +14,7 @@ extern "C" {
 
 typedef struct dsp_interface dsp_interface_t;
 
-/* The interrupts the DSP emulator raises (DSP::DSPInterruptType) */
+/* The interrupts the DSP emulator raises */
 #define DSP_INT_DSP  0x80
 #define DSP_INT_ARAM 0x20
 #define DSP_INT_AID  0x08

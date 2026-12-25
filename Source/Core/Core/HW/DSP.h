@@ -1,73 +1,31 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_DSP_H
+#define CORE_HW_DSP_H
+
+#include <boolean.h>
+#include <retro_common_api.h>
 
 #include "Common/CommonTypes.h"
 #include "Core/HW/DSPInterface.h"
+#include "Core/SystemC.h"
+
+RETRO_BEGIN_DECLS
 
 struct pointer_wrap;
-typedef struct dsp_emulator dsp_emulator_t;
-namespace Core
-{
-class System;
-}
-typedef struct ct_event_type ct_event_type_t;
-typedef struct mmio_mapping mmio_mapping_t;
+struct dsp_emulator;
+struct ct_event_type;
+struct mmio_mapping;
 
-namespace DSP
-{
-enum DSPInterruptType
-{
-  INT_DSP = DSP_INT_DSP,
-  INT_ARAM = DSP_INT_ARAM,
-  INT_AID = DSP_INT_AID,
-};
-
-// aram size and mask
-enum
-{
-  ARAM_SIZE = 0x01000000,  // 16 MB
-  ARAM_MASK = 0x00FFFFFF,
-};
-
-// UDSPControl
-constexpr u16 DSP_CONTROL_MASK = 0x0C07;
-union UDSPControl
-{
-  u16 Hex;
-  struct
-  {
-    // DSP Control
-    u16 DSPReset : 1;  // Write 1 to reset and waits for 0
-    u16 DSPAssertInt : 1;
-    u16 DSPHalt : 1;
-    // Interrupt for DMA to the AI/speakers
-    u16 AID : 1;
-    u16 AID_mask : 1;
-    // ARAM DMA interrupt
-    u16 ARAM : 1;
-    u16 ARAM_mask : 1;
-    // DSP DMA interrupt
-    u16 DSP : 1;
-    u16 DSP_mask : 1;
-    // Other ???
-    u16 DMAState : 1;     // DSPGetDMAStatus() uses this flag. __ARWaitForDMA() uses it too...maybe
-                          // it's just general DMA flag
-    u16 DSPInitCode : 1;  // Indicator that the DSP was initialized?
-    u16 DSPInit : 1;      // DSPInit() writes to this flag
-    u16 pad : 4;
-  };
-  UDSPControl(u16 hex = 0) : Hex(hex) {}
-};
-
-}  // namespace DSP
+#define DSPI_ARAM_SIZE 0x01000000u /* 16 MB */
+#define DSPI_ARAM_MASK 0x00FFFFFFu
 
 /* The DSP interface: the mailboxes and control register in front of the DSP emulator, ARAM and
  * its DMA, and the audio DMA. A plain struct and functions on it, as everything here is to be;
  * the DSP emulators stay C++. */
 
-/* The control register: an interrupt's mask is the bit above it (DSP::INT_*) */
+/* The control register: an interrupt's mask is the bit above it (DSP_INT_*) */
 #define DSPI_CR_RESET 0x0001u /* write 1 to reset and waits for 0 */
 #define DSPI_CR_ASSERT_INT 0x0002u
 #define DSPI_CR_HALT 0x0004u
@@ -81,6 +39,8 @@ union UDSPControl
 #define DSPI_CR_INIT_CODE 0x0400u /* the DSP was initialized? */
 #define DSPI_CR_INIT 0x0800u      /* DSPInit() writes it */
 #define DSPI_CR_PAD 0xF000u
+/* What of it is the DSP emulator's */
+#define DSPI_CR_EMULATOR 0x0C07u
 
 /* The ARAM DMA count */
 #define DSPI_ARAM_CNT_COUNT 0x7FFFFFFFu
@@ -115,9 +75,9 @@ typedef struct dspi_aram
   u8* ptr; /* aka audio ram, auxiliary ram, MEM2, EXRAM, etc... */
 } dspi_aram_t;
 
-typedef struct dsp_interface
+struct dsp_interface
 {
-  Core::System* system;
+  core_system_t* system;
 
   dspi_aram_t aram;
   dspi_audio_dma_t audio_dma;
@@ -128,15 +88,15 @@ typedef struct dsp_interface
   u16 aram_refresh;
   int dsp_slice;
 
-  dsp_emulator_t* dsp_emulator;
+  struct dsp_emulator* dsp_emulator;
   bool is_lle;
 
-  ct_event_type_t* event_type_generate_dsp_interrupt;
-  ct_event_type_t* event_type_complete_aram;
-} dsp_interface_t;
+  struct ct_event_type* event_type_generate_dsp_interrupt;
+  struct ct_event_type* event_type_complete_aram;
+};
 
 /* Made with the system; gone with it, the emulator too */
-void dspi_construct(dsp_interface_t* dspi, Core::System* system);
+void dspi_construct(dsp_interface_t* dspi, core_system_t* system);
 void dspi_destroy(dsp_interface_t* dspi);
 
 void dspi_init(dsp_interface_t* dspi, bool hle);
@@ -144,10 +104,14 @@ void dspi_init(dsp_interface_t* dspi, bool hle);
 void dspi_reinit(dsp_interface_t* dspi, bool hle);
 void dspi_shutdown(dsp_interface_t* dspi);
 void dspi_do_state(dsp_interface_t* dspi, struct pointer_wrap* p);
-void dspi_register_mmio(dsp_interface_t* dspi, mmio_mapping_t* mmio, u32 base);
+void dspi_register_mmio(dsp_interface_t* dspi, struct mmio_mapping* mmio, u32 base);
 
 /* dspi_generate_interrupt_from_emu, dspi_read_aram and dspi_write_aram: DSPInterface.h */
 
 /* CoreTiming's: a block of audio DMA pushed, and a slice of the DSP's time run */
 void dspi_update_audio_dma(dsp_interface_t* dspi);
 void dspi_update_dsp_slice(dsp_interface_t* dspi, int cycles);
+
+RETRO_END_DECLS
+
+#endif

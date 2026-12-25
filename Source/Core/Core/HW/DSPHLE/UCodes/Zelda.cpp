@@ -402,7 +402,7 @@ void ZeldaUCode::HandleMailLight(u32 mail)
     for (size_t i = 0; i < sizeof(m_sync_voice_skip_flags) / sizeof(u16); ++i)
       m_sync_voice_skip_flags[i] = 0xFFFF;
     RenderAudio();
-    dspi_generate_interrupt_from_emu(&dsp_hle_get_system(m_dsphle).GetDSP(), INT_DSP, 0);
+    dspi_generate_interrupt_from_emu(&dsp_hle_get_system(m_dsphle).GetDSP(), DSP_INT_DSP, 0);
     break;
 
   case MailState::HALTED:

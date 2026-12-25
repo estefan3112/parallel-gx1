@@ -46,6 +46,9 @@ typedef enum st_mode
 typedef struct system_timers
 {
   core_system_t* system;
+  /* the CPU's: its DEC, and EXCEPTION_* */
+  u32* decrementer;
+  u32* exceptions;
 
   u32 cpu_core_clock;
 
@@ -72,7 +75,8 @@ typedef struct system_timers
 } system_timers_t;
 
 /* Made with the system */
-void st_construct(system_timers_t* st, core_system_t* system);
+void st_construct(system_timers_t* st, core_system_t* system, u32* decrementer,
+                  u32* exceptions);
 
 /* Split from st_init: VideoInterface's init needs the clock, and st_init VideoInterface */
 void st_pre_init(system_timers_t* st);

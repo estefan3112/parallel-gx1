@@ -1,32 +1,38 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_POWERPC_JIT_INTERFACE_H
+#define CORE_POWERPC_JIT_INTERFACE_H
 
-#include <cstddef>
-#include <memory>
+#include <stddef.h>
+
+#include <boolean.h>
+#include <retro_common_api.h>
+#include <retro_inline.h>
 
 #include "Common/CommonTypes.h"
-#include "Core/MachineContext.h"
 #include "Core/PowerPC/CPUCoreBase.h"
+#include "Core/SystemC.h"
+#ifdef __cplusplus
+#include "Core/MachineContext.h"
 
-typedef struct cpu_core cpu_core_t;
-struct pointer_wrap;
 class JitBase;
+#else
+typedef struct jit_base JitBase;
+#endif
 
-namespace Core
-{
-class System;
-}  // namespace Core
+RETRO_BEGIN_DECLS
+
+struct pointer_wrap;
 
 /* Which JIT the CPU runs with, if any, and what the rest of the core asks of it */
 typedef struct jit_interface
 {
   JitBase* jit;
-  Core::System* system;
+  core_system_t* system;
 } jit_interface_t;
 
-void jiti_construct(jit_interface_t* jiti, Core::System* system);
+void jiti_construct(jit_interface_t* jiti, core_system_t* system);
 void jiti_destroy(jit_interface_t* jiti);
 
 void jiti_do_state(jit_interface_t* jiti, struct pointer_wrap* p);
@@ -35,8 +41,9 @@ cpu_core_t* jiti_init_core(jit_interface_t* jiti, enum cpu_core_kind core);
 cpu_core_t* jiti_core(const jit_interface_t* jiti);
 
 #ifdef _ARCH_32
-static inline bool jiti_wants_page_table_mappings(const jit_interface_t* jiti)
+static INLINE bool jiti_wants_page_table_mappings(const jit_interface_t* jiti)
 {
+  (void)jiti;
   return false;
 }
 #else
@@ -46,7 +53,9 @@ bool jiti_wants_page_table_mappings(const jit_interface_t* jiti);
 void jiti_update_membase(jit_interface_t* jiti);
 
 /* Memory utilities */
+#ifdef __cplusplus
 bool jiti_handle_fault(jit_interface_t* jiti, uintptr_t access_address, SContext* ctx);
+#endif
 void jiti_restore_fastmem_accesses(jit_interface_t* jiti);
 
 /* Clearing the code cache */
@@ -75,3 +84,7 @@ enum jiti_exception_type
 void jiti_compile_exception_check(jit_interface_t* jiti, enum jiti_exception_type type);
 
 void jiti_shutdown(jit_interface_t* jiti);
+
+RETRO_END_DECLS
+
+#endif

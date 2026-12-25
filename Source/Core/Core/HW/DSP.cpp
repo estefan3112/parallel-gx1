@@ -41,9 +41,6 @@
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
 
-using DSP::INT_AID;
-using DSP::INT_ARAM;
-using DSP::INT_DSP;
 
 /* the registers, from the interface's base */
 enum
@@ -80,8 +77,8 @@ void dspi_construct(dsp_interface_t* dspi, Core::System* system)
 {
   dspi->system = system;
   dspi->aram.wii_mode = false;
-  dspi->aram.size = DSP::ARAM_SIZE;
-  dspi->aram.mask = DSP::ARAM_MASK;
+  dspi->aram.size = DSPI_ARAM_SIZE;
+  dspi->aram.mask = DSPI_ARAM_MASK;
   dspi->aram.ptr = NULL;
   memset(&dspi->audio_dma, 0, sizeof(dspi->audio_dma));
   memset(&dspi->aram_dma, 0, sizeof(dspi->aram_dma));
@@ -123,7 +120,7 @@ static void dspi_update_interrupts(dsp_interface_t* dspi)
   // (DSP_CONTROL>>1) & DSP_CONTROL & MASK_OF_ALL_INTERRUPT_BITS
   // We can check if any of the interrupts are enabled and active, all at once.
   const bool ints_set =
-      (((dspi->dsp_control >> 1) & dspi->dsp_control & (INT_DSP | INT_ARAM | INT_AID)) != 0);
+      (((dspi->dsp_control >> 1) & dspi->dsp_control & (DSP_INT_DSP | DSP_INT_ARAM | DSP_INT_AID)) != 0);
 
   pi_set_interrupt(&dspi->system->GetProcessorInterface(), PI_INT_CAUSE_DSP, ints_set);
 }
@@ -131,9 +128,9 @@ static void dspi_update_interrupts(dsp_interface_t* dspi)
 static void dspi_generate_interrupt(dsp_interface_t* dspi, u64 type)
 {
   // The INT_* enumeration members have values that reflect their bit positions in
-  // DSP_CONTROL - we mask by (INT_DSP | INT_ARAM | INT_AID) just to ensure people
+  // DSP_CONTROL - we mask by (DSP_INT_DSP | DSP_INT_ARAM | DSP_INT_AID) just to ensure people
   // don't call this with bogus values.
-  dspi->dsp_control |= (u16)(type & (INT_DSP | INT_ARAM | INT_AID));
+  dspi->dsp_control |= (u16)(type & (DSP_INT_DSP | DSP_INT_ARAM | DSP_INT_AID));
   dspi_update_interrupts(dspi);
 }
 
@@ -146,7 +143,7 @@ static void dspi_complete_aram_callback(Core::System& system, u64 userdata, s64 
 {
   dsp_interface_t* const dspi = &system.GetDSP();
   dspi->dsp_control &= ~DSPI_CR_DMA_STATE;
-  dspi_generate_interrupt(dspi, INT_ARAM);
+  dspi_generate_interrupt(dspi, DSP_INT_ARAM);
 }
 
 void dspi_init(dsp_interface_t* dspi, bool hle)
@@ -177,8 +174,8 @@ void dspi_reinit(dsp_interface_t* dspi, bool hle)
   {
     // On the GameCube, ARAM is accessible only through this interface.
     dspi->aram.wii_mode = false;
-    dspi->aram.size = DSP::ARAM_SIZE;
-    dspi->aram.mask = DSP::ARAM_MASK;
+    dspi->aram.size = DSPI_ARAM_SIZE;
+    dspi->aram.mask = DSPI_ARAM_MASK;
     dspi->aram.ptr = (u8*)common_allocate_memory_pages(dspi->aram.size);
   }
 
@@ -252,8 +249,8 @@ static u16 dspi_mail_from_dsp_lo_read(Core::System* system, uintptr_t ctx, u32 a
 static u16 dspi_control_read(Core::System* system, uintptr_t ctx, u32 addr)
 {
   const dsp_interface_t* const dspi = &system->GetDSP();
-  return (dspi->dsp_control & ~DSP::DSP_CONTROL_MASK) |
-         (dsp_emu_read_control_register(dspi->dsp_emulator) & DSP::DSP_CONTROL_MASK);
+  return (dspi->dsp_control & ~DSPI_CR_EMULATOR) |
+         (dsp_emu_read_control_register(dspi->dsp_emulator) & DSPI_CR_EMULATOR);
 }
 
 static void dspi_control_write(Core::System* system, uintptr_t ctx, u32 addr, u16 val)
@@ -263,11 +260,11 @@ static void dspi_control_write(Core::System* system, uintptr_t ctx, u32 addr, u1
                       DSPI_CR_INIT | DSPI_CR_AID_MASK | DSPI_CR_ARAM_MASK | DSPI_CR_DSP_MASK |
                       DSPI_CR_PAD;
   dsp_interface_t* const dspi = &system->GetDSP();
-  const u16 tmp = (val & ~DSP::DSP_CONTROL_MASK) |
-                  (dsp_emu_write_control_register(dspi->dsp_emulator, val) & DSP::DSP_CONTROL_MASK);
+  const u16 tmp = (val & ~DSPI_CR_EMULATOR) |
+                  (dsp_emu_write_control_register(dspi->dsp_emulator, val) & DSPI_CR_EMULATOR);
 
   // Not really sure if this is correct, but it works...
-  // Kind of a hack because DSP_CONTROL_MASK should make this bit
+  // Kind of a hack because DSPI_CR_EMULATOR should make this bit
   // only viewable to DSP emulator
   if (val & DSPI_CR_RESET)
     dspi->audio_dma.control = 0;
@@ -325,7 +322,7 @@ static void dspi_audio_dma_control_write(Core::System* system, uintptr_t ctx, u3
     // Sky Crawlers crashes at boot if this is scheduled less than 87 cycles in the future.
     // Other Namco games crash too, see issue 9509. For now we will just push it to 200 cycles
     ct_schedule_event(&system->GetCoreTiming(), 200, dspi->event_type_generate_dsp_interrupt,
-                      INT_AID, CT_FROM_CPU);
+                      DSP_INT_AID, CT_FROM_CPU);
   }
 }
 
@@ -476,7 +473,7 @@ void dspi_update_audio_dma(dsp_interface_t* dspi)
       dma->current_source_address = dma->source_address;
       dma->remaining_blocks_count = dma->control & DSPI_AUDIO_DMA_BLOCKS;
 
-      dspi_generate_interrupt(dspi, INT_AID);
+      dspi_generate_interrupt(dspi, DSP_INT_AID);
     }
   }
   else

@@ -557,10 +557,10 @@ static void dvdi_insert_disc_callback(Core::System& system, u64 userdata, s64 cy
 }
 
 // Must only be called on the CPU thread
-void dvdi_eject_disc(dvd_interface_t* dvdi, EjectCause cause)
+void dvdi_eject_disc(dvd_interface_t* dvdi, dvd_eject_cause_t cause)
 {
   ct_schedule_event(&dvdi->system->GetCoreTiming(), 0, dvdi->event_eject_disc, 0, CT_FROM_CPU);
-  if (cause == EjectCause::User)
+  if (cause == DVD_EJECT_USER)
     exi_ipl_rtc_flags |= EXI_RTC_FLAG_EJECT_BUTTON;
 }
 
@@ -573,7 +573,7 @@ void dvdi_change_disc(dvd_interface_t* dvdi, const char* new_path)
     return;
   }
 
-  dvdi_eject_disc(dvdi, EjectCause::User);
+  dvdi_eject_disc(dvdi, DVD_EJECT_USER);
 
   path_list_add(&dvdi->disc_path_to_insert, new_path);
   ct_schedule_event(&dvdi->system->GetCoreTiming(),
@@ -1231,7 +1231,7 @@ void dvdi_execute_command(dvd_interface_t* dvdi, dvd_reply_t reply_type)
     }
     else if (force_eject)
     {
-      dvdi_eject_disc(dvdi, EjectCause::Software);
+      dvdi_eject_disc(dvdi, DVD_EJECT_SOFTWARE);
     }
     break;
   }

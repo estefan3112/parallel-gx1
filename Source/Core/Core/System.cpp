@@ -49,10 +49,14 @@ struct System::Impl
   explicit Impl(System& system)
       : m_audio_interface(system), m_core_timing(system), m_command_processor{system},
         m_cpu(system), m_dsp(system), m_dvd_interface(system), m_dvd_thread(system),
-        m_expansion_interface(system), m_fifo(system, &m_command_processor.cp), m_gp_fifo(system),
+        m_expansion_interface(system), m_fifo(system, &m_command_processor.cp), m_gp_fifo(this),
         m_wii_ipc(system), m_memory(system), m_pixel_engine{system}, m_power_pc(system),
-        m_mmu(system, &m_memory.mem, &m_power_pc.ppc), m_processor_interface(system),
-        m_serial_interface(system), m_system_timers(system), m_video_interface(system),
+        m_mmu(system, &m_memory.mem, &m_power_pc.ppc),
+        m_processor_interface(system, &m_power_pc.ppc.ppc_state.Exceptions),
+        m_serial_interface(system),
+        m_system_timers(system, &m_power_pc.ppc.ppc_state.spr[SPR_DEC],
+                        &m_power_pc.ppc.ppc_state.Exceptions),
+        m_video_interface(system),
         m_interpreter(system, &m_power_pc.ppc.ppc_state, &m_mmu.mmu, &m_power_pc.ppc.symbol_db),
         m_jit_interface(system), m_fifo_player(system)
   {
@@ -159,8 +163,14 @@ struct System::Impl
   geometry_shader_manager_t m_geometry_shader_manager{};
   struct OwnedGPFifo
   {
-    gp_fifo_t gp;
-    explicit OwnedGPFifo(System& system) { gp_fifo_construct(&gp, &system); }
+    alignas(GATHER_PIPE_SIZE) gp_fifo_t gp;
+    explicit OwnedGPFifo(Impl* impl)
+    {
+      gp_fifo_construct(&gp, &impl->m_power_pc.ppc.ppc_state.gather_pipe_ptr,
+                        &impl->m_power_pc.ppc.ppc_state.gather_pipe_base_ptr,
+                        &impl->m_processor_interface.pi, &impl->m_memory.mem,
+                        &impl->m_command_processor.cp, &impl->m_jit_interface.jiti);
+    }
   } m_gp_fifo;
   struct OwnedHSP
   {
@@ -228,7 +238,10 @@ struct System::Impl
   struct OwnedProcessorInterface
   {
     processor_interface_t pi;
-    explicit OwnedProcessorInterface(System& system) { pi_construct(&pi, &system); }
+    OwnedProcessorInterface(System& system, u32* exceptions)
+    {
+      pi_construct(&pi, &system, exceptions);
+    }
   } m_processor_interface;
   struct OwnedSerialInterface
   {
@@ -242,7 +255,10 @@ struct System::Impl
   struct OwnedSystemTimers
   {
     system_timers_t st;
-    explicit OwnedSystemTimers(System& system) { st_construct(&st, &system); }
+    OwnedSystemTimers(System& system, u32* decrementer, u32* exceptions)
+    {
+      st_construct(&st, &system, decrementer, exceptions);
+    }
   } m_system_timers;
   struct OwnedUsbScan
   {
@@ -589,6 +605,36 @@ sram_t* core_system_sram(core_system_t* system)
 processor_interface_t* core_system_processor_interface(core_system_t* system)
 {
   return &system->GetProcessorInterface();
+}
+
+audio_interface_t* core_system_audio_interface(core_system_t* system)
+{
+  return &system->GetAudioInterface();
+}
+
+command_processor_t* core_system_command_processor(core_system_t* system)
+{
+  return &system->GetCommandProcessor();
+}
+
+dsp_interface_t* core_system_dsp(core_system_t* system)
+{
+  return &system->GetDSP();
+}
+
+fifo_manager_t* core_system_fifo(core_system_t* system)
+{
+  return &system->GetFifo();
+}
+
+gp_fifo_t* core_system_gp_fifo(core_system_t* system)
+{
+  return &system->GetGPFifo();
+}
+
+video_interface_t* core_system_video_interface(core_system_t* system)
+{
+  return &system->GetVideoInterface();
 }
 
 serial_interface_t* core_system_serial_interface(core_system_t* system)

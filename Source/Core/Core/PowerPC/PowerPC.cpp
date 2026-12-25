@@ -393,6 +393,11 @@ void ppc_set_pc(power_pc_t* ppc, uint32_t pc)
   ppc->ppc_state.pc = pc;
 }
 
+uint32_t ppc_get_pc(const power_pc_t* ppc)
+{
+  return ppc->ppc_state.pc;
+}
+
 void ppc_reset(power_pc_t* ppc)
 {
   ppc->ppc_state.pagetable_base = 0;

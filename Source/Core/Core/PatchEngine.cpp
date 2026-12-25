@@ -593,14 +593,32 @@ static bool HasFramePatches()
   return Gecko::CountEnabledCodes() != 0 || ActionReplay::CountEnabledCodes() != 0;
 }
 
-bool ApplyFramePatches(Core::System& system)
+void Shutdown()
 {
+  FreePatches();
+  ActionReplay::ApplyCodes(nullptr, 0);
+  Gecko::Shutdown();
+}
+
+void Reload(Core::System& system)
+{
+  Shutdown();
+  LoadPatches();
+  ApplyStartupPatches(system);
+}
+
+}  // namespace PatchEngine
+
+bool patch_engine_apply_frame_patches(core_system_t* system)
+{
+  using namespace PatchEngine;
+
   // Nothing to apply: done, with no walk of the guest's stack, and no retry every 1000 cycles
   // when it is not in a state to walk (an exception vector, the FIFO player).
   if (!HasFramePatches())
     return true;
 
-  const auto& ppc_state = system.GetPPCState();
+  const auto& ppc_state = system->GetPPCState();
 
   ASSERT(core_is_cpu_thread());
 
@@ -625,19 +643,3 @@ bool ApplyFramePatches(Core::System& system)
 
   return true;
 }
-
-void Shutdown()
-{
-  FreePatches();
-  ActionReplay::ApplyCodes(nullptr, 0);
-  Gecko::Shutdown();
-}
-
-void Reload(Core::System& system)
-{
-  Shutdown();
-  LoadPatches();
-  ApplyStartupPatches(system);
-}
-
-}  // namespace PatchEngine

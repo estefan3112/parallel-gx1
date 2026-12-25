@@ -25,7 +25,7 @@ typedef struct dsp_ucode dsp_ucode_t;
 #define UCODE_INIT_AUDIO_SYSTEM 0x00000001
 #define UCODE_NULL 0xFFFFFFFF
 
-/* The DSP control register's bits the HLE looks at (DSP::UDSPControl) */
+/* The DSP control register's bits the HLE looks at (DSPI_CR_*) */
 #define DSP_HLE_CONTROL_RESET     0x0001
 #define DSP_HLE_CONTROL_HALT      0x0004
 #define DSP_HLE_CONTROL_INIT_CODE 0x0400

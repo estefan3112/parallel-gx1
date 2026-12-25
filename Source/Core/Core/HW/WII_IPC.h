@@ -102,7 +102,7 @@ void wii_ipc_register_mmio(wii_ipc_t* ipc, struct mmio_mapping* mmio, u32 base);
 
 /* IOS: a request taken, acked, and replied to */
 void wii_ipc_clear_x1(wii_ipc_t* ipc);
-void wii_ipc_generate_ack(wii_ipc_t* ipc, u32 address);
+void wii_ipc_generate_ack(wii_ipc_t* ipc);
 void wii_ipc_generate_reply(wii_ipc_t* ipc, u32 address);
 
 /* Nothing acked or replied that the PPC has yet to take */

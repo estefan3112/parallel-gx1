@@ -20,11 +20,16 @@ typedef struct core_system core_system_t;
 
 RETRO_BEGIN_DECLS
 
+struct audio_interface;
 struct boot_parameters;
+struct command_processor;
 struct core_timing;
+struct dsp_interface;
 struct dvd_interface;
 struct dvd_thread;
 struct exi;
+struct fifo_manager;
+struct gp_fifo;
 struct hsp;
 struct infinity_base;
 struct ios_kernel;
@@ -36,6 +41,7 @@ struct sky_portal;
 struct sram;
 struct system_timers;
 struct usb_scan;
+struct video_interface;
 struct wii_ipc;
 
 /* The one there is */
@@ -51,6 +57,12 @@ struct exi *core_system_exi(core_system_t *system);
 struct hsp *core_system_hsp(core_system_t *system);
 struct sram *core_system_sram(core_system_t *system);
 struct processor_interface *core_system_processor_interface(core_system_t *system);
+struct audio_interface *core_system_audio_interface(core_system_t *system);
+struct command_processor *core_system_command_processor(core_system_t *system);
+struct dsp_interface *core_system_dsp(core_system_t *system);
+struct fifo_manager *core_system_fifo(core_system_t *system);
+struct gp_fifo *core_system_gp_fifo(core_system_t *system);
+struct video_interface *core_system_video_interface(core_system_t *system);
 struct serial_interface *core_system_serial_interface(core_system_t *system);
 struct wii_ipc *core_system_wii_ipc(core_system_t *system);
 struct power_pc *core_system_ppc(core_system_t *system);

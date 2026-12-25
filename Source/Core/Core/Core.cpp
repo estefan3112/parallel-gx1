@@ -316,17 +316,17 @@ static bool InitializeVideoThreads(Core::System& system)
 
 static void EmuThreadTeardown(EmuThreadStages* stages)
 {
-  Core::System& system = *stages->system;
+  core_system_t* const system = stages->system;
   if (stages->gpu_loop)
   {
     INFO_LOG(CONSOLE, "%s", StopMessage(true, "Wait for Video Loop to exit ...").c_str());
-    fifo_exit_gpu_loop(&system.GetFifo());
+    fifo_exit_gpu_loop(&system->GetFifo());
     INFO_LOG(CONSOLE, "%s", StopMessage(true, "GPU thread stopped.").c_str());
   }
   if (stages->hw)
   {
     INFO_LOG(CONSOLE, "%s", StopMessage(false, "Shutting down HW").c_str());
-    HW::Shutdown(system);
+    HW::Shutdown(*system);
     INFO_LOG(CONSOLE, "%s", StopMessage(false, "HW shutdown").c_str());
   }
   if (stages->config)
