@@ -528,6 +528,9 @@ bool VideoBackendBase::InitializeShared(struct gfx_device* gfx, VertexManagerBas
 
   g_shader_cache->InitializeShaderCache();
   hires_textures_init();
+  /* a context given back mid-game: the texture pack went with the one before */
+  if (is_initialized)
+    hires_textures_update();
 
   return true;
 }
