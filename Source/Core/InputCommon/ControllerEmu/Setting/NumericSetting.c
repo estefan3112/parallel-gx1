@@ -7,7 +7,7 @@
 #include <string.h>
 
 #include "Common/ValueText.h"
-#include "InputCommon/ControllerEmu/ControllerEmuC.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
 
 /* ---- Bits ---- */
 

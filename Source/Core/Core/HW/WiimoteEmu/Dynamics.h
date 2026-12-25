@@ -10,7 +10,7 @@
 #include <retro_common_api.h>
 
 #include "Common/Matrix.h"
-#include "InputCommon/ControllerEmu/ControllerEmuC.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
 
 RETRO_BEGIN_DECLS
 

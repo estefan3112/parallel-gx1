@@ -1,7 +1,7 @@
 /* Copyright 2016 Dolphin Emulator Project
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#include "InputCommon/ControlReference/ControlReferenceC.h"
+#include "InputCommon/ControlReference/ControlReference.h"
 
 #include <stdint.h>
 #include <stdlib.h>

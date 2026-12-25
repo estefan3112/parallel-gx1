@@ -485,8 +485,8 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
   if (((!system.IsWii() || !altGCPorts) && port > 3) || port > 7)
     return;
 
-  WiimoteEmu::Wiimote* wm =
-      static_cast<WiimoteEmu::Wiimote*>(input_config_controller(wiimotes_config(), port));
+  cemu_container_t* wm =
+      input_config_controller(wiimotes_config(), port);
 
   // IR‑related updates
   if (f.irModifier ||
@@ -497,7 +497,7 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
       f.irDeadzone ||
       f.swingModifier)
   {
-    ControllerEmu::ControlGroup* wmIR = wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::Point);
+    cemu_group_t* wmIR = wiimote_emu_get_group(wm, WIIMOTE_EMU_GROUP_POINT);
     const int irMode = Libretro::Options::GetCached<int>(Libretro::Options::wiimote::IR_MODE);
 
     if (f.irOffset)
@@ -552,7 +552,7 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
         cemu_numeric_setting_set_value(wmIR->numeric_settings[5], !vr_aim);      // Auto hide
 
         // Swing‑related updates
-        ControllerEmu::ControlGroup* wmSwing = wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::Swing);
+        cemu_group_t* wmSwing = wiimote_emu_get_group(wm, WIIMOTE_EMU_GROUP_SWING);
 
         // modifier controls swing plus analog
         const char* swingModifier = Libretro::Options::GetCached<const char*>(Libretro::Options::wiimote::SWING_MODIFIER, "");
@@ -571,15 +571,15 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
           {
             snprintf(axis, sizeof(axis), "`%s:%s`", devAnalog, kAxes[i]);
             Modified(expr, swingModifier, axis);
-            wmSwing->SetControlExpression(i, expr);  // Up, Down, Left, Right
+            cemu_group_set_control_expression(wmSwing, i, expr);  // Up, Down, Left, Right
           }
         }
         else
         {
-          wmSwing->SetControlExpression(0, "");
-          wmSwing->SetControlExpression(1, "");
-          wmSwing->SetControlExpression(2, "");
-          wmSwing->SetControlExpression(3, "");
+          cemu_group_set_control_expression(wmSwing, 0, "");
+          cemu_group_set_control_expression(wmSwing, 1, "");
+          cemu_group_set_control_expression(wmSwing, 2, "");
+          cemu_group_set_control_expression(wmSwing, 3, "");
         }
       }
       else
@@ -599,7 +599,7 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
         // mouse
         if (irMode != 0 && irMode != 1)
         {
-          ControllerEmu::ControlGroup* wmTilt = wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::Tilt);
+          cemu_group_t* wmTilt = wiimote_emu_get_group(wm, WIIMOTE_EMU_GROUP_TILT);
           for (i = 0; i < 4; i++)
             Bind(wmTilt, i, "`%s:%s`", devAnalog, kAxes[i]);  // Forward, Backward, Left, Right
         }
@@ -619,8 +619,7 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
   // Size is a constant; games only read it to reject noise.
   if (f.irPassthrough)
   {
-    auto* wmIRPass = static_cast<ControllerEmu::IRPassthrough*>(
-      wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::IRPassthrough));
+    cemu_group_t* wmIRPass = wiimote_emu_get_group(wm, WIIMOTE_EMU_GROUP_IR_PASSTHROUGH);
     const bool passthrough =
       Libretro::Options::GetCached<bool>(Libretro::Options::wiimote::IR_PASSTHROUGH);
 
@@ -640,9 +639,9 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
         }
         else
         {
-          wmIRPass->SetControlExpression(i * 3 + 0, "");
-          wmIRPass->SetControlExpression(i * 3 + 1, "");
-          wmIRPass->SetControlExpression(i * 3 + 2, "");
+          cemu_group_set_control_expression(wmIRPass, i * 3 + 0, "");
+          cemu_group_set_control_expression(wmIRPass, i * 3 + 1, "");
+          cemu_group_set_control_expression(wmIRPass, i * 3 + 2, "");
         }
       }
     }
@@ -650,13 +649,13 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
 
   if (f.swingAngle)
   {
-    ControllerEmu::ControlGroup* wmSwing = wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::Swing);
+    cemu_group_t* wmSwing = wiimote_emu_get_group(wm, WIIMOTE_EMU_GROUP_SWING);
 
     const int swingAngle = Libretro::Options::GetCached<int>(Libretro::Options::wiimote::SWING_ANGLE);
     cemu_numeric_setting_set_value(wmSwing->numeric_settings[0], swingAngle);  // Swing/Angle
   }
 
-  ControllerEmu::ControlGroup* wmHotkeys = wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::Hotkeys);
+  cemu_group_t* wmHotkeys = wiimote_emu_get_group(wm, WIIMOTE_EMU_GROUP_HOTKEYS);
 
   // Sideways toggle
   if (wmHotkeys && f.sideways)
@@ -664,7 +663,7 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
     const char* sidewaysToggle =
       Libretro::Options::GetCached<const char*>(Libretro::Options::wiimote::HOTKEY_SIDEWAYS_TOGGLE, "");
 
-    wmHotkeys->SetControlExpression(0,
+    cemu_group_set_control_expression(wmHotkeys, 0,
       strcmp(sidewaysToggle, MODIFIER_DISABLED_CONTROL) ? sidewaysToggle : "");  // Sideways Toggle (L3 default)
   }
 
@@ -674,22 +673,22 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned 
     const char* uprightToggle =
       Libretro::Options::GetCached<const char*>(Libretro::Options::wiimote::HOTKEY_UPRIGHT_TOGGLE, "");
 
-    wmHotkeys->SetControlExpression(1,
+    cemu_group_set_control_expression(wmHotkeys, 1,
       strcmp(uprightToggle, MODIFIER_DISABLED_CONTROL) ? uprightToggle : "");  // Upright Toggle
   }
 
   // Rumble
   if (f.rumble)
   {
-    ControllerEmu::ControlGroup* wmRumble = wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::Rumble);
+    cemu_group_t* wmRumble = wiimote_emu_get_group(wm, WIIMOTE_EMU_GROUP_RUMBLE);
     bool enableRumble = Libretro::Options::GetCached<bool>(Libretro::Options::sysconf::ENABLE_RUMBLE);
     if (enableRumble)
-      wmRumble->SetControlExpression(0, "Rumble");
+      cemu_group_set_control_expression(wmRumble, 0, "Rumble");
   }
 
   if (f.any())
   {
-    wm->UpdateReferences();
+    cemu_controller_update_references(input_config_controller_state(wm), wm);
 
     bool saveOrLoad = Libretro::Options::GetCached<bool>(Libretro::Options::retroarch_core::SAVE_LOAD_SETTINGS);
     if (!saveOrLoad)
@@ -810,14 +809,14 @@ void refresh_all_wiimote_flags(unsigned port, unsigned device)
 // nullptr if the caller should apply hard-coded defaults instead.
 // SetDefaultDevice is always called before UpdateReferences so profiles without
 // a Device= line still bind to the correct libretro joypad.
-static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned device)
+static cemu_container_t* load_saved_controller_config(unsigned port, unsigned device)
 {
   bool saveOrLoad = Libretro::Options::GetCached<bool>(Libretro::Options::retroarch_core::SAVE_LOAD_SETTINGS);
   if (!saveOrLoad)
     return nullptr;
 
-  WiimoteEmu::Wiimote* wm =
-      static_cast<WiimoteEmu::Wiimote*>(input_config_controller(wiimotes_config(), port));
+  cemu_container_t* wm =
+      input_config_controller(wiimotes_config(), port);
 
   // Rebuild devJoypad here so SetDefaultDevice is always called inside this
   // function, before UpdateReferences, regardless of which load path fires.
@@ -855,10 +854,10 @@ static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned
       path_list_free(&profiles);
       if (loaded)
       {
-        wm->LoadConfig(ini_data_section_make_named(&profile_ini, "Profile"));
+        cemu_controller_load(input_config_controller_state(wm), wm, ini_data_section_make_named(&profile_ini, "Profile"));
         ini_data_free(&profile_ini);
-        wm->SetDefaultDevice(devJoypad);
-        wm->UpdateReferences();
+        Libretro::Input::SetDefaultDevice(input_config_controller_state(wm), devJoypad);
+        cemu_controller_update_references(input_config_controller_state(wm), wm);
         refresh_all_wiimote_flags(port, device);
         input_config_save(wiimotes_config());
         return wm;  // Per-game profile loaded
@@ -880,13 +879,13 @@ static WiimoteEmu::Wiimote* load_saved_controller_config(unsigned port, unsigned
   ini_data_init(&wiimote_new_ini);
   if (ini_data_load(&wiimote_new_ini, wiimote_ini_path.c_str(), false))
   {
-    ini_section* const wm_sec = ini_data_section_named(&wiimote_new_ini, wm->GetName());
+    ini_section* const wm_sec = ini_data_section_named(&wiimote_new_ini, wm->ops->name(wm));
     if (wm_sec)
     {
-      wm->LoadConfig(wm_sec);
+      cemu_controller_load(input_config_controller_state(wm), wm, wm_sec);
       ini_data_free(&wiimote_new_ini);
-      wm->SetDefaultDevice(devJoypad);
-      wm->UpdateReferences();
+      Libretro::Input::SetDefaultDevice(input_config_controller_state(wm), devJoypad);
+      cemu_controller_update_references(input_config_controller_state(wm), wm);
       refresh_all_wiimote_flags(port, device);
       input_config_save(wiimotes_config());
       return wm;  // WiimoteNew.ini loaded
@@ -1067,35 +1066,35 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
                    SIDEVICE_NONE);
   }
 
-  WiimoteEmu::Wiimote* wm = load_saved_controller_config(port, device);
+  cemu_container_t* wm = load_saved_controller_config(port, device);
 
   // defaults already found, so don't overwrite
   if (wm)
     return;
 
   // nothing found — start fresh and apply hard-coded defaults
-  wm = static_cast<WiimoteEmu::Wiimote*>(input_config_controller(wiimotes_config(), port));
+  wm = input_config_controller(wiimotes_config(), port);
 
   // load an empty inifile section, clears everything
   {
     ini_section sec;
     ini_section_init(&sec);
-    wm->LoadConfig(&sec);
+    cemu_controller_load(input_config_controller_state(wm), wm, &sec);
     ini_section_clear(&sec);
   }
 
-  wm->SetDefaultDevice(devJoypad);
+  Libretro::Input::SetDefaultDevice(input_config_controller_state(wm), devJoypad);
 
   WiimoteUpdateFlags f;
 
-  using namespace WiimoteEmu;
   if (device == RETRO_DEVICE_WIIMOTE_CC || device == RETRO_DEVICE_WIIMOTE_CC_PRO)
   {
-    cemu_group_t* ccButtons = wm->GetClassicGroup(WM_CLASSIC_GROUP_BUTTONS);
-    cemu_group_t* ccTriggers = wm->GetClassicGroup(WM_CLASSIC_GROUP_TRIGGERS);
-    cemu_group_t* ccDpad = wm->GetClassicGroup(WM_CLASSIC_GROUP_DPAD);
-    cemu_group_t* ccLeftStick = wm->GetClassicGroup(WM_CLASSIC_GROUP_LEFT_STICK);
-    cemu_group_t* ccRightStick = wm->GetClassicGroup(WM_CLASSIC_GROUP_RIGHT_STICK);
+    wm_extension_t* const ccExtension = wiimote_emu_get_extension(wm, WM_EXTENSION_CLASSIC);
+    cemu_group_t* ccButtons = wm_classic_get_group(ccExtension, WM_CLASSIC_GROUP_BUTTONS);
+    cemu_group_t* ccTriggers = wm_classic_get_group(ccExtension, WM_CLASSIC_GROUP_TRIGGERS);
+    cemu_group_t* ccDpad = wm_classic_get_group(ccExtension, WM_CLASSIC_GROUP_DPAD);
+    cemu_group_t* ccLeftStick = wm_classic_get_group(ccExtension, WM_CLASSIC_GROUP_LEFT_STICK);
+    cemu_group_t* ccRightStick = wm_classic_get_group(ccExtension, WM_CLASSIC_GROUP_RIGHT_STICK);
 
     cemu_group_set_control_expression(ccButtons, 0, "A");                               // A
     cemu_group_set_control_expression(ccButtons, 1, "B");                               // B
@@ -1137,10 +1136,10 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
   }
   else if (device != RETRO_DEVICE_REAL_WIIMOTE)
   {
-    ControllerEmu::ControlGroup* wmButtons = wm->GetWiimoteGroup(WiimoteGroup::Buttons);
-    ControllerEmu::ControlGroup* wmDPad = wm->GetWiimoteGroup(WiimoteGroup::DPad);
-    ControllerEmu::ControlGroup* wmShake = wm->GetWiimoteGroup(WiimoteGroup::Shake);
-    ControllerEmu::ControlGroup* wmTilt = wm->GetWiimoteGroup(WiimoteGroup::Tilt);
+    cemu_group_t* wmButtons = wiimote_emu_get_group(wm, WIIMOTE_EMU_GROUP_BUTTONS);
+    cemu_group_t* wmDPad = wiimote_emu_get_group(wm, WIIMOTE_EMU_GROUP_DPAD);
+    cemu_group_t* wmShake = wiimote_emu_get_group(wm, WIIMOTE_EMU_GROUP_SHAKE);
+    cemu_group_t* wmTilt = wiimote_emu_get_group(wm, WIIMOTE_EMU_GROUP_TILT);
 
     f.irOffset = true;
     f.irYaw = true;
@@ -1150,9 +1149,10 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
 
     if (device == RETRO_DEVICE_WIIMOTE_NC)
     {
-      cemu_group_t* ncButtons = wm->GetNunchukGroup(WM_NUNCHUK_GROUP_BUTTONS);
-      cemu_group_t* ncStick = wm->GetNunchukGroup(WM_NUNCHUK_GROUP_STICK);
-      cemu_group_t* ncShake = wm->GetNunchukGroup(WM_NUNCHUK_GROUP_SHAKE);
+      wm_extension_t* const ncExtension = wiimote_emu_get_extension(wm, WM_EXTENSION_NUNCHUK);
+      cemu_group_t* ncButtons = wm_nunchuk_get_group(ncExtension, WM_NUNCHUK_GROUP_BUTTONS);
+      cemu_group_t* ncStick = wm_nunchuk_get_group(ncExtension, WM_NUNCHUK_GROUP_STICK);
+      cemu_group_t* ncShake = wm_nunchuk_get_group(ncExtension, WM_NUNCHUK_GROUP_SHAKE);
       cemu_group_set_control_expression(ncButtons, 0, "X");                             // C
       cemu_group_set_control_expression(ncButtons, 1, "Y");                             // Z
       Libretro::Input::Bind(ncStick, 0, "`%s:Y0-`", devAnalog);         // Up
@@ -1165,10 +1165,10 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
 
       BindMouse(wmButtons, 0, "A", devMouse, "Left");   // A
       BindMouse(wmButtons, 1, "B", devMouse, "Right");  // B
-      wmButtons->SetControlExpression(2, "Start");                         // 1
-      wmButtons->SetControlExpression(3, "Select");                        // 2
-      wmButtons->SetControlExpression(4, "L");                             // -
-      wmButtons->SetControlExpression(5, "R");                             // +
+      cemu_group_set_control_expression(wmButtons, 2, "Start");                         // 1
+      cemu_group_set_control_expression(wmButtons, 3, "Select");                        // 2
+      cemu_group_set_control_expression(wmButtons, 4, "L");                             // -
+      cemu_group_set_control_expression(wmButtons, 5, "R");                             // +
 
       f.irMode = true;
     }
@@ -1178,15 +1178,15 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
       {
         BindMouse(wmButtons, 0, "A", devMouse, "Left");   // A
         BindMouse(wmButtons, 1, "B", devMouse, "Right");  // B
-        wmButtons->SetControlExpression(2, "X");                             // 1
-        wmButtons->SetControlExpression(3, "Y");                             // 2
+        cemu_group_set_control_expression(wmButtons, 2, "X");                             // 1
+        cemu_group_set_control_expression(wmButtons, 3, "Y");                             // 2
       }
       else
       {
-        wmButtons->SetControlExpression(0, "X");  // A
-        wmButtons->SetControlExpression(1, "Y");  // B
-        wmButtons->SetControlExpression(2, "B");  // 1
-        wmButtons->SetControlExpression(3, "A");  // 2
+        cemu_group_set_control_expression(wmButtons, 0, "X");  // A
+        cemu_group_set_control_expression(wmButtons, 1, "Y");  // B
+        cemu_group_set_control_expression(wmButtons, 2, "B");  // 1
+        cemu_group_set_control_expression(wmButtons, 3, "A");  // 2
       }
 
       if (Libretro::Input::sensor_enabled[port][LIBRETRO_INPUT_ACCELEROMETER] ||
@@ -1198,9 +1198,8 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
         if (Libretro::Input::sensor_enabled[port][LIBRETRO_INPUT_ACCELEROMETER])
         {
           // Accelerometer (6 inputs: Up, Down, Left, Right, Forward, Backward)
-          // Indices must match WiimoteEmu::LoadDefaults ordering (0..5)
-          auto* wmAccel = static_cast<ControllerEmu::IMUAccelerometer*>(
-            wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::IMUAccelerometer));
+          // In the order of WiimoteEmu.c's remote_load_defaults
+          cemu_group_t* wmAccel = wiimote_emu_get_group(wm, WIIMOTE_EMU_GROUP_IMU_ACCELEROMETER);
           if (wmAccel)
           {
             Libretro::Input::Bind(wmAccel, 0, "`%s:AccelZ+`", devSensor);  // Up
@@ -1211,19 +1210,17 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
             Libretro::Input::Bind(wmAccel, 5, "`%s:AccelY+`", devSensor);  // Backward
           }
         }
-        else if (auto* wmAccelOff = static_cast<ControllerEmu::IMUAccelerometer*>(
-                     wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::IMUAccelerometer)))
+        else if (cemu_group_t* wmAccelOff = wiimote_emu_get_group(wm, WIIMOTE_EMU_GROUP_IMU_ACCELEROMETER))
         {
           for (int i = 0; i < 6; i++)
-            wmAccelOff->SetControlExpression(i, "");
+            cemu_group_set_control_expression(wmAccelOff, i, "");
         }
 
         // A sibling, not a child: nested, gyro-without-accelerometer bound neither.
         if (Libretro::Input::sensor_enabled[port][LIBRETRO_INPUT_GYRO])
         {
           // Gyroscope (6 inputs: PitchUp/Down, RollLeft/Right, YawLeft/Right)
-          auto* wmGyro = static_cast<ControllerEmu::IMUGyroscope*>(
-            wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::IMUGyroscope));
+          cemu_group_t* wmGyro = wiimote_emu_get_group(wm, WIIMOTE_EMU_GROUP_IMU_GYROSCOPE);
           if (wmGyro)
           {
             // Right-hand rule about +X left, +Y back, +Z up: +X is pitch down,
@@ -1237,39 +1234,36 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
             Libretro::Input::Bind(wmGyro, 5, "`%s:GyroZ-`", devSensor);  // Yaw Right
           }
         }
-        else if (auto* wmGyroOff = static_cast<ControllerEmu::IMUGyroscope*>(
-                     wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::IMUGyroscope)))
+        else if (cemu_group_t* wmGyroOff = wiimote_emu_get_group(wm, WIIMOTE_EMU_GROUP_IMU_GYROSCOPE))
         {
           for (int i = 0; i < 6; i++)
-            wmGyroOff->SetControlExpression(i, "");
+            cemu_group_set_control_expression(wmGyroOff, i, "");
         }
       }
       else
       {
         // Clear any IMU binding left from a sensor run, or Dolphin reads the unbound accelerometer as free fall.
-        auto* wmAccelOff = static_cast<ControllerEmu::IMUAccelerometer*>(
-            wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::IMUAccelerometer));
-        auto* wmGyroOff = static_cast<ControllerEmu::IMUGyroscope*>(
-            wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::IMUGyroscope));
+        cemu_group_t* wmAccelOff = wiimote_emu_get_group(wm, WIIMOTE_EMU_GROUP_IMU_ACCELEROMETER);
+        cemu_group_t* wmGyroOff = wiimote_emu_get_group(wm, WIIMOTE_EMU_GROUP_IMU_GYROSCOPE);
         for (int i = 0; i < 6; i++)
         {
-          if (wmAccelOff) wmAccelOff->SetControlExpression(i, "");
-          if (wmGyroOff) wmGyroOff->SetControlExpression(i, "");
+          if (wmAccelOff) cemu_group_set_control_expression(wmAccelOff, i, "");
+          if (wmGyroOff) cemu_group_set_control_expression(wmGyroOff, i, "");
         }
         Libretro::Input::Bind(wmTilt, 0, "`%s:Y0-`", devAnalog);  // Forward
         Libretro::Input::Bind(wmTilt, 1, "`%s:Y0+`", devAnalog);  // Backward
         Libretro::Input::Bind(wmTilt, 2, "`%s:X0-`", devAnalog);  // Left
         Libretro::Input::Bind(wmTilt, 3, "`%s:X0+`", devAnalog);  // Right
       }
-      wmButtons->SetControlExpression(4, "Select");                // -
-      wmButtons->SetControlExpression(5, "Start");                 // +
+      cemu_group_set_control_expression(wmButtons, 4, "Select");                // -
+      cemu_group_set_control_expression(wmButtons, 5, "Start");                 // +
     }
 
-    wmButtons->SetControlExpression(6, "R3");  // Home
-    wmDPad->SetControlExpression(0, "Up");     // Up
-    wmDPad->SetControlExpression(1, "Down");   // Down
-    wmDPad->SetControlExpression(2, "Left");   // Left
-    wmDPad->SetControlExpression(3, "Right");  // Right
+    cemu_group_set_control_expression(wmButtons, 6, "R3");  // Home
+    cemu_group_set_control_expression(wmDPad, 0, "Up");     // Up
+    cemu_group_set_control_expression(wmDPad, 1, "Down");   // Down
+    cemu_group_set_control_expression(wmDPad, 2, "Left");   // Left
+    cemu_group_set_control_expression(wmDPad, 3, "Right");  // Right
 
     f.irModifier = true;
     f.swingModifier = true;
@@ -1284,9 +1278,9 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
     BindMouse(wmShake, 2, "R2", devMouse, "Middle");  // Wiimote shake Z
   }
 
-  ControllerEmu::ControlGroup* wmOptions = wm->GetWiimoteGroup(WiimoteGroup::Options);
-  ControllerEmu::Attachments* wmExtension =
-      (ControllerEmu::Attachments*)wm->GetWiimoteGroup(WiimoteGroup::Attachments);
+  cemu_group_t* wmOptions = wiimote_emu_get_group(wm, WIIMOTE_EMU_GROUP_OPTIONS);
+  cemu_group_t* wmExtension =
+      wiimote_emu_get_group(wm, WIIMOTE_EMU_GROUP_ATTACHMENTS);
 
   // Index 0 is "Attach MotionPlus", the only numeric setting here (the
   // attachment selector is kept out of that list). Written on both paths since
@@ -1299,22 +1293,22 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
   cemu_numeric_setting_set_value(wmOptions->numeric_settings[2], false);  // Upright Wiimote
   cemu_numeric_setting_set_value(wmOptions->numeric_settings[3], false);  // Sideways Wiimote
 
-  ControllerEmu::ControlGroup* wmRumble = wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::Rumble);
+  cemu_group_t* wmRumble = wiimote_emu_get_group(wm, WIIMOTE_EMU_GROUP_RUMBLE);
   bool enableRumble = Libretro::Options::GetCached<bool>(Libretro::Options::sysconf::ENABLE_RUMBLE);
   if (enableRumble)
-    wmRumble->SetControlExpression(0, "Rumble");
+    cemu_group_set_control_expression(wmRumble, 0, "Rumble");
 
   switch (device)
   {
   case RETRO_DEVICE_WIIMOTE:
-    wmExtension->SetSelectedAttachment(WM_EXTENSION_NONE);
+    cemu_attachments_set_selected(wmExtension, WM_EXTENSION_NONE);
     config_set_int(config_base_or_current(&WIIMOTE_SOURCES[port].at), &WIIMOTE_SOURCES[port],
                    WIIMOTE_SOURCE_EMULATED);
     wiimote_set_source(port, WIIMOTE_SOURCE_EMULATED);
     break;
 
   case RETRO_DEVICE_WIIMOTE_SW:
-    wmExtension->SetSelectedAttachment(WM_EXTENSION_NONE);
+    cemu_attachments_set_selected(wmExtension, WM_EXTENSION_NONE);
     cemu_numeric_setting_set_value(wmOptions->numeric_settings[3], true);  // Sideways Wiimote
     config_set_int(config_base_or_current(&WIIMOTE_SOURCES[port].at), &WIIMOTE_SOURCES[port],
                    WIIMOTE_SOURCE_EMULATED);
@@ -1322,7 +1316,7 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
     break;
 
   case RETRO_DEVICE_WIIMOTE_NC:
-    wmExtension->SetSelectedAttachment(WM_EXTENSION_NUNCHUK);
+    cemu_attachments_set_selected(wmExtension, WM_EXTENSION_NUNCHUK);
     config_set_int(config_base_or_current(&WIIMOTE_SOURCES[port].at), &WIIMOTE_SOURCES[port],
                    WIIMOTE_SOURCE_EMULATED);
     wiimote_set_source(port, WIIMOTE_SOURCE_EMULATED);
@@ -1330,7 +1324,7 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
 
   case RETRO_DEVICE_WIIMOTE_CC:
   case RETRO_DEVICE_WIIMOTE_CC_PRO:
-    wmExtension->SetSelectedAttachment(WM_EXTENSION_CLASSIC);
+    cemu_attachments_set_selected(wmExtension, WM_EXTENSION_CLASSIC);
     config_set_int(config_base_or_current(&WIIMOTE_SOURCES[port].at), &WIIMOTE_SOURCES[port],
                    WIIMOTE_SOURCE_EMULATED);
     wiimote_set_source(port, WIIMOTE_SOURCE_EMULATED);
@@ -1343,7 +1337,7 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
     break;
   }
 
-  wm->UpdateReferences();
+  cemu_controller_update_references(input_config_controller_state(wm), wm);
   bool saveOrLoad = Libretro::Options::GetCached<bool>(Libretro::Options::retroarch_core::SAVE_LOAD_SETTINGS);
   if (!saveOrLoad)
     input_config_save(wiimotes_config());

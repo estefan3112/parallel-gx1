@@ -1,7 +1,7 @@
 /* Copyright 2013 Dolphin Emulator Project
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#include "InputCommon/ControllerInterface/CoreDeviceC.h"
+#include "InputCommon/ControllerInterface/CoreDevice.h"
 
 #include <stdio.h>
 #include <stdlib.h>

@@ -8,8 +8,8 @@
 #include "Common/FrameClock.h"
 #include "Common/StringUtil.h"
 #include "Common/ValueText.h"
-#include "InputCommon/ControllerEmu/ControllerEmuC.h"
-#include "InputCommon/ControllerInterface/CoreDeviceC.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
+#include "InputCommon/ControllerInterface/CoreDevice.h"
 
 #define CEMU_TAU 6.2831853071795865
 #define CEMU_PI (CEMU_TAU / 2)

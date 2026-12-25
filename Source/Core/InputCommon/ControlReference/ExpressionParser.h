@@ -10,7 +10,7 @@
 #include <retro_atomic.h>
 #include <retro_common_api.h>
 
-#include "InputCommon/ControllerInterface/CoreDeviceC.h"
+#include "InputCommon/ControllerInterface/CoreDevice.h"
 
 RETRO_BEGIN_DECLS
 

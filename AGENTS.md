@@ -523,6 +523,11 @@ delivery summary, not in the commit message.
   pool, and the core going while remotes are found, do not answer or do
   not open; it must print PASS. Run it for any change to that folder or to
   `Core/HW/WiimoteCommon`.
+  `Tools/stutter/emuwm.sh` sends the emulated Wii Remote reports as a title
+  does, and checks its EEPROM, bus, camera, speaker, extensions and
+  savestates; it must print PASS. Run it for any change to
+  `Core/HW/WiimoteEmu`, `Core/HW/WiimoteCommon` or
+  `InputCommon/ControllerEmu`.
 
 ### Measuring honestly
 

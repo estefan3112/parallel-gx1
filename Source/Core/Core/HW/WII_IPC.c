@@ -251,7 +251,7 @@ static void wii_ipc_gpio_out_written(const wii_ipc_t* ipc)
     common_log(IPC_LOG(COMMON_LOG_LINFO), "Ejecting disc due to GPIO write");
     dvdi_eject_disc(core_system_dvd_interface(ipc->system), DVD_EJECT_SOFTWARE);
   }
-  /* SENSOR_BAR is checked by WiimoteEmu::CameraLogic
+  /* SENSOR_BAR is what WiimoteEmu.c's camera sees
    * TODO: AVE, SLOT_LED */
 }
 

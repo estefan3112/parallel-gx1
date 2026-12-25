@@ -93,7 +93,11 @@ void wiimote_device_disconnect(wiimote_device_t *device);
 /* An L2CAP packet from the title, in emulated memory */
 void wiimote_device_receive(wiimote_device_t *device, const uint8_t *data, uint32_t size);
 
-/* An input report for the title, header the HID_HEADER it has; without a device it goes nowhere */
+/* An input report for the title, header the HID_HEADER it has; without a device it goes nowhere.
+ * One is to be written where the title gets it, size bytes of it after the header, and then sent;
+ * NULL where it is dropped, or there is no device. */
+uint8_t *wiimote_device_new_report(wiimote_device_t *device, uint8_t header, uint32_t size);
+void wiimote_device_send_report(wiimote_device_t *device);
 void wiimote_device_report(wiimote_device_t *device, uint8_t header, const uint8_t *data,
       uint32_t size);
 

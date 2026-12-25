@@ -16,7 +16,7 @@
 #include "Core/HW/WiimoteEmu/Encryption.h"
 #include "Core/HW/WiimoteEmu/ExtensionPort.h"
 #include "Core/HW/WiimoteEmu/I2CBus.h"
-#include "InputCommon/ControllerEmu/ControllerEmuC.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
 
 RETRO_BEGIN_DECLS
 

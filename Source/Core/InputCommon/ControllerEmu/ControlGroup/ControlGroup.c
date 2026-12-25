@@ -7,7 +7,7 @@
 
 #include "Common/FrameClock.h"
 #include "Common/Logging/LogC.h"
-#include "InputCommon/ControllerEmu/ControllerEmuC.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
 
 #define CEMU_TAU 6.2831853071795865

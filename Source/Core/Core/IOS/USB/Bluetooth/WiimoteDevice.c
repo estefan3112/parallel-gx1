@@ -423,27 +423,40 @@ static void send_configuration_request(wiimote_device_t *device, uint16_t cid)
    }
 }
 
-void wiimote_device_report(wiimote_device_t *device, uint8_t header, const uint8_t *data,
-      uint32_t size)
+uint8_t *wiimote_device_new_report(wiimote_device_t *device, uint8_t header, uint32_t size)
 {
    const wiimote_channel_t *channel;
    uint8_t *packet;
 
    if (!device)
-      return;
+      return NULL;
    channel = find_channel_for(device, L2CAP_PSM_HID_INTR);
    if (!channel)
    {
       common_log(COMMON_LOG_LWARNING, COMMON_LOG_IOS_WIIMOTE, __FILE__, __LINE__,
             "An input report without a channel for it");
-      return;
+      return NULL;
    }
    packet = new_packet(device, channel->remote_cid, 1 + size);
-   if (packet)
+   if (!packet)
+      return NULL;
+   packet[0] = header;
+   return packet + 1;
+}
+
+void wiimote_device_send_report(wiimote_device_t *device)
+{
+   bluetooth_emu_send_packet(device->host);
+}
+
+void wiimote_device_report(wiimote_device_t *device, uint8_t header, const uint8_t *data,
+      uint32_t size)
+{
+   uint8_t *const report = wiimote_device_new_report(device, header, size);
+   if (report)
    {
-      packet[0] = header;
-      memcpy(packet + 1, data, size);
-      bluetooth_emu_send_packet(device->host);
+      memcpy(report, data, size);
+      wiimote_device_send_report(device);
    }
 }
 

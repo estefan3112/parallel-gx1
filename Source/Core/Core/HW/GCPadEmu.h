@@ -7,7 +7,7 @@
 #include <boolean.h>
 #include <retro_common_api.h>
 
-#include "InputCommon/ControllerEmu/ControllerEmuC.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
 #include "InputCommon/GCPadStatus.h"
 
 RETRO_BEGIN_DECLS

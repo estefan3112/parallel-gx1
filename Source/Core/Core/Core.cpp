@@ -829,7 +829,7 @@ void core_update_input_gate(bool require_focus, bool require_full_focus)
   // Ignore full focus if we don't require basic focus
   const bool full_focus_passes =
       !require_focus || !require_full_focus || (focus_passes && host_renderer_has_full_focus());
-  ControlReference::SetInputGate(focus_passes && full_focus_passes);
+  control_ref_set_input_gate(focus_passes && full_focus_passes);
 }
 
 bool core_has_fake_video_mode(core_system_t* system)

@@ -7,7 +7,7 @@
 #include <string.h>
 
 #include "Core/HW/WiimoteEmu/Extension/DesiredExtensionState.h"
-#include "InputCommon/ControlReference/ControlReferenceC.h"
+#include "InputCommon/ControlReference/ControlReference.h"
 
 #define BUTTON_PLUS 0x04
 #define BUTTON_MINUS 0x10

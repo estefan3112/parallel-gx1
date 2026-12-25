@@ -17,7 +17,7 @@
 #include "Common/Logging/LogC.h"
 #include "Common/Swap.h"
 #include "Core/Config/MainSettings.h"
-#include "InputCommon/ControlReference/ControlReferenceC.h"
+#include "InputCommon/ControlReference/ControlReference.h"
 
 /* What a title is told next, in big endian */
 typedef struct keyboard_message

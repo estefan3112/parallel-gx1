@@ -647,6 +647,7 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteCommon/DataReport.c \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteReal/WiimoteReal.c \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/MotionPlus.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/WiimoteEmu.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreterEmitter.c \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceMic.c
 DOLPHIN_SOURCES_CXX += \
@@ -813,10 +814,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDMath.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDThread.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/FileMonitor.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Camera.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/EmuSubroutines.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Speaker.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/WiimoteEmu.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/IosDevices.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/MIOS.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSI.cpp \

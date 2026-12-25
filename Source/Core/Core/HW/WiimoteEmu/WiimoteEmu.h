@@ -1,306 +1,52 @@
-// Copyright 2010 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2010 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_WIIMOTEEMU_WIIMOTEEMU_H
+#define CORE_HW_WIIMOTEEMU_WIIMOTEEMU_H
 
-#include <string>
+/* The emulated Wii Remote: a controller of the remotes' input config */
 
-#include "Common/Common.h"
-#include "Common/Config/Config.h"
+#include <retro_common_api.h>
 
-#include "Core/HW/WiimoteCommon/HidSource.h"
-#include "Core/HW/WiimoteCommon/WiimoteReport.h"
+#include "Core/HW/WiimoteEmu/Extension/Extension.h"
+#include "InputCommon/ControllerEmu/ControllerEmu.h"
 
-#include "Core/HW/WiimoteEmu/Camera.h"
-#include "Core/HW/WiimoteEmu/Dynamics.h"
-#include "Core/HW/WiimoteEmu/Extension/DesiredExtensionState.h"
-#include "Core/HW/WiimoteEmu/ExtensionPort.h"
-#include "Core/HW/WiimoteEmu/I2CBus.h"
-#include "Core/HW/WiimoteEmu/MotionPlus.h"
-#include "Core/HW/WiimoteEmu/Speaker.h"
+RETRO_BEGIN_DECLS
 
+struct hid_source;
 struct pointer_wrap;
 
-namespace ControllerEmu
+enum wiimote_emu_group
 {
-class Attachments;
-class Buttons;
-class ControlGroup;
-class Cursor;
-class Extension;
-class Force;
-class IMUAccelerometer;
-class IMUGyroscope;
-class IMUCursor;
-class IRPassthrough;
-class ModifySettingsButton;
-class Output;
-class Tilt;
-}  // namespace ControllerEmu
-
-namespace WiimoteEmu
-{
-struct DesiredWiimoteState;
-
-enum class WiimoteGroup
-{
-  Buttons,
-  DPad,
-  Shake,
-  Point,
-  Tilt,
-  Swing,
-  Rumble,
-  Attachments,
-  Options,
-  Hotkeys,
-  IMUAccelerometer,
-  IMUGyroscope,
-  IMUPoint,
-  IRPassthrough,
+   WIIMOTE_EMU_GROUP_BUTTONS,
+   WIIMOTE_EMU_GROUP_DPAD,
+   WIIMOTE_EMU_GROUP_SHAKE,
+   WIIMOTE_EMU_GROUP_POINT,
+   WIIMOTE_EMU_GROUP_TILT,
+   WIIMOTE_EMU_GROUP_SWING,
+   WIIMOTE_EMU_GROUP_RUMBLE,
+   WIIMOTE_EMU_GROUP_ATTACHMENTS,
+   WIIMOTE_EMU_GROUP_OPTIONS,
+   WIIMOTE_EMU_GROUP_HOTKEYS,
+   WIIMOTE_EMU_GROUP_IMU_ACCELEROMETER,
+   WIIMOTE_EMU_GROUP_IMU_GYROSCOPE,
+   WIIMOTE_EMU_GROUP_IMU_POINT,
+   WIIMOTE_EMU_GROUP_IR_PASSTHROUGH,
+   WIIMOTE_EMU_GROUP_COUNT
 };
 
-class Wiimote : public ControllerEmu::EmulatedController, public hid_source_t
-{
-public:
-  static constexpr u16 IR_LOW_X = 0x7F;
-  static constexpr u16 IR_LOW_Y = 0x5D;
-  static constexpr u16 IR_HIGH_X = 0x380;
-  static constexpr u16 IR_HIGH_Y = 0x2A2;
+/* Freed as the config's controllers are */
+cemu_container_t *wiimote_emu_new(unsigned index);
+/* As if just switched on */
+void wiimote_emu_reset(cemu_container_t *remote);
+void wiimote_emu_do_state(cemu_container_t *remote, struct pointer_wrap *p);
+/* What the emulated Bluetooth has of it; NULL for no remote */
+struct hid_source *wiimote_emu_hid_source(cemu_container_t *remote);
 
-  static constexpr u8 ACCEL_ZERO_G = 0x80;
-  static constexpr u8 ACCEL_ONE_G = 0x9A;
+cemu_group_t *wiimote_emu_get_group(cemu_container_t *remote, enum wiimote_emu_group group);
+/* What it can have attached, for the groups of that; attached or not */
+wm_extension_t *wiimote_emu_get_extension(cemu_container_t *remote, wm_extension_number_t number);
 
-  static constexpr u16 PAD_LEFT = 0x01;
-  static constexpr u16 PAD_RIGHT = 0x02;
-  static constexpr u16 PAD_DOWN = 0x04;
-  static constexpr u16 PAD_UP = 0x08;
-  static constexpr u16 BUTTON_PLUS = 0x10;
+RETRO_END_DECLS
 
-  static constexpr u16 BUTTON_TWO = 0x0100;
-  static constexpr u16 BUTTON_ONE = 0x0200;
-  static constexpr u16 BUTTON_B = 0x0400;
-  static constexpr u16 BUTTON_A = 0x0800;
-  static constexpr u16 BUTTON_MINUS = 0x1000;
-  static constexpr u16 BUTTON_HOME = 0x8000;
-
-  static constexpr const char* BUTTONS_GROUP = _trans("Buttons");
-  static constexpr const char* DPAD_GROUP = _trans("D-Pad");
-  static constexpr const char* ACCELEROMETER_GROUP = "IMUAccelerometer";
-  static constexpr const char* GYROSCOPE_GROUP = "IMUGyroscope";
-  static constexpr const char* IR_GROUP = "IR";
-  static constexpr const char* IR_PASSTHROUGH_GROUP = "IRPassthrough";
-
-  static constexpr const char* A_BUTTON = "A";
-  static constexpr const char* B_BUTTON = "B";
-  static constexpr const char* ONE_BUTTON = "1";
-  static constexpr const char* TWO_BUTTON = "2";
-  static constexpr const char* MINUS_BUTTON = "-";
-  static constexpr const char* PLUS_BUTTON = "+";
-  static constexpr const char* HOME_BUTTON = "Home";
-
-  static constexpr const char* UPRIGHT_OPTION = "Upright Wiimote";
-  static constexpr const char* SIDEWAYS_OPTION = "Sideways Wiimote";
-
-  explicit Wiimote(unsigned int index);
-  ~Wiimote() override;
-
-  const char* GetName() const override;
-
-
-  void LoadDefaults() override;
-
-  ControllerEmu::ControlGroup* GetWiimoteGroup(WiimoteGroup group) const;
-  cemu_group_t* GetNunchukGroup(wm_nunchuk_group group) const;
-  cemu_group_t* GetClassicGroup(wm_classic_group group) const;
-
-  // What a hid_source_t of it does
-  void SetWiimoteDeviceIndex(u8 index);
-  void PrepareInput(bool is_sensor_bar_on);
-  void Update();
-  void EventLinked();
-  void EventUnlinked();
-  void InterruptDataOutput(const u8* data, u32 size);
-  // WM_BUTTON_MASK's bits
-  u16 GetCurrentlyPressedButtons();
-
-  void Reset();
-
-  void DoState(struct pointer_wrap* p);
-
-  // Active extension number is exposed for TAS.
-  wm_extension_number_t GetActiveExtensionNumber() const;
-
-private:
-  // Used only for error generation:
-  static constexpr u8 EEPROM_I2C_ADDR = 0x50;
-
-  // static constexpr int EEPROM_SIZE = 16 * 1024;
-  // This is the region exposed over bluetooth:
-  static constexpr int EEPROM_FREE_SIZE = 0x1700;
-
-  void RefreshConfig();
-
-  void StepDynamics();
-  void UpdateButtonsStatus(const DesiredWiimoteState& target_state);
-  void BuildDesiredWiimoteState(DesiredWiimoteState* target_state, bool is_sensor_bar_on);
-  void SendInputReport(const u8* data, u32 size);
-
-  // Returns simulated accelerometer data in m/s^2.
-  common_vec3_t GetAcceleration(common_vec3_t extra_acceleration) const;
-
-  // Returns simulated gyroscope data in radians/s.
-  common_vec3_t GetAngularVelocity(common_vec3_t extra_angular_velocity) const;
-
-  // Returns the transformation of the world around the wiimote.
-  // Used for simulating camera data and for rotating acceleration data.
-  // Does not include orientation transformations.
-  common_mat44_t
-  GetTransformation(const common_mat33_t& extra_rotation = common_mat33_identity()) const;
-
-  // Returns the world rotation from the effects of sideways/upright settings.
-  common_quat_t GetOrientation() const;
-
-  common_vec3_t GetTotalAcceleration() const;
-  common_vec3_t GetTotalAngularVelocity() const;
-  common_mat44_t GetTotalTransformation() const;
-
-  void HandleReportRumble(const wm_output_rumble_t&);
-  void HandleReportLeds(const wm_output_leds_t&);
-  void HandleReportMode(const wm_output_mode_t&);
-  void HandleRequestStatus();
-  void HandleReadData(const wm_output_read_data_t&);
-  void HandleWriteData(const wm_output_write_data_t&);
-  void HandleIRLogicEnable(const wm_output_feature_t&);
-  void HandleIRLogicEnable2(const wm_output_feature_t&);
-  void HandleSpeakerMute(const wm_output_feature_t&);
-  void HandleSpeakerEnable(const wm_output_feature_t&);
-  void HandleSpeakerData(const wm_output_speaker_data_t&);
-
-  template <typename T, typename H>
-  void InvokeHandler(H&& handler, const u8* report, u32 size);
-
-  void HandleExtensionSwap(wm_extension_number_t desired_extension_number,
-                           bool desired_motion_plus);
-  bool ProcessExtensionPortEvent();
-  void SendDataReport(const DesiredWiimoteState& target_state);
-  bool ProcessReadDataRequest();
-
-  void SetRumble(bool on);
-
-  void SendAck(u8 rpt_id, u8 err);
-
-  bool IsSideways() const;
-  bool IsUpright() const;
-
-  wm_extension_t* GetActiveExtension() const;
-  wm_extension_t* GetNoneExtension() const;
-
-  struct ReadRequest
-  {
-    u8 space;  // WM_SPACE_*
-    u8 slave_address;
-    u16 address;
-    u16 size;
-  };
-
-  // This is just the usable 0x1700 bytes:
-  union UsableEEPROMData
-  {
-    struct
-    {
-      // addr: 0x0000
-      u8 ir_calibration_1[11];
-      u8 ir_calibration_2[11];
-
-      u8 accel_calibration_1[10];
-      u8 accel_calibration_2[10];
-
-      // addr: 0x002A
-      u8 user_data[0x0FA0];
-
-      // addr: 0x0FCA
-      u8 mii_data_1[0x02f0];
-      u8 mii_data_2[0x02f0];
-
-      // addr: 0x15AA
-      u8 unk_1[0x0126];
-
-      // addr: 0x16D0
-      u8 unk_2[24];
-      u8 unk_3[24];
-    };
-
-    u8 data[EEPROM_FREE_SIZE];
-  };
-
-  static_assert(EEPROM_FREE_SIZE == sizeof(UsableEEPROMData));
-
-  // Control groups for user input:
-  ControllerEmu::Buttons* m_buttons;
-  ControllerEmu::Buttons* m_dpad;
-  ControllerEmu::Shake* m_shake;
-  ControllerEmu::Cursor* m_ir;
-  ControllerEmu::Tilt* m_tilt;
-  ControllerEmu::Force* m_swing;
-  ControllerEmu::ControlGroup* m_rumble;
-  ControllerEmu::Attachments* m_attachments;
-  ControllerEmu::ControlGroup* m_options;
-  ControllerEmu::ModifySettingsButton* m_hotkeys;
-  ControllerEmu::IMUAccelerometer* m_imu_accelerometer;
-  ControllerEmu::IMUGyroscope* m_imu_gyroscope;
-  ControllerEmu::IMUCursor* m_imu_ir;
-  ControllerEmu::IRPassthrough* m_ir_passthrough;
-
-  ControllerEmu::SettingValue<bool> m_sideways_setting;
-  ControllerEmu::SettingValue<bool> m_upright_setting;
-  ControllerEmu::SettingValue<double> m_battery_setting;
-  ControllerEmu::SettingValue<bool> m_motion_plus_setting;
-  ControllerEmu::SettingValue<double> m_fov_x_setting;
-  ControllerEmu::SettingValue<double> m_fov_y_setting;
-
-  SpeakerLogic m_speaker_logic;
-  wm_motion_plus_t m_motion_plus;
-  CameraLogic m_camera_logic;
-
-  wm_i2c_bus_t m_i2c_bus;
-
-  wm_extension_port_t m_extension_port;
-
-  // Wiimote index, 0-3.
-  // Can also be 4 for Balance Board.
-  // This is used to look up the user button config.
-  const u8 m_index;
-  // The name in config files
-  char m_name[16];
-
-  // The Bluetooth 'slot' this device is connected to.
-  // This is usually the same as m_index, but can differ during Netplay.
-  u8 m_bt_device_index;
-
-  u8 m_reporting_mode;  // WM_INPUT_*
-  bool m_reporting_continuous;
-
-  bool m_speaker_mute;
-
-  wm_input_status_t m_status;
-
-  wm_extension_number_t m_active_extension;
-
-  bool m_is_motion_plus_attached;
-
-  bool m_eeprom_dirty = false;
-  ReadRequest m_read_request;
-  UsableEEPROMData m_eeprom;
-
-  // Dynamics:
-  wm_motion_state_t m_swing_state{};
-  wm_rotational_state_t m_tilt_state{};
-  wm_motion_state_t m_point_state{};
-  wm_positional_state_t m_shake_state{};
-
-  wm_imu_cursor_state_t m_imu_cursor_state{};
-
-  size_t m_config_changed_callback_id = COMMON_CONFIG_NO_CALLBACK;
-};
-}  // namespace WiimoteEmu
+#endif
