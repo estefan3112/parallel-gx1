@@ -3502,8 +3502,10 @@ TexIndexNode* TextureCacheBase::InvalidateTexture(TexIndexNode* iter,
     else
     {
       // The texture data has already been copied into the staging texture, so it's valid to
-      // optimistically release the texture data. Will slightly lower VRAM usage.
-      if (!entry->IsLocked())
+      // optimistically release the texture data. Will slightly lower VRAM usage. Not from a stage
+      // it is still bound to, which can draw with it again: only the address index and the pending
+      // copies may hold it.
+      if (!entry->IsLocked() && entry->refs <= 2)
         ReleaseToPool(entry.get());
     }
   }
