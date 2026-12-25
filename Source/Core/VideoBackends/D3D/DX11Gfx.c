@@ -562,16 +562,19 @@ static void dx11_perf_query_delete(struct gfx_perf_query *self)
    gfx_default_ops.perf_query_delete(self);
 }
 
-/* A count of samples as the native EFB would have counted */
-static uint64_t query_native_count(uint64_t count)
+/* A query's count of samples, as pixels the native EFB would have counted: its result, and
+ * the query is pending no longer */
+static void query_take(struct gfx_perf_query *self, uint64_t count)
 {
+   const struct active_query *entry = &s_queries.queries[s_queries.first];
+   uint64_t native_count;
    uint32_t width, height;
    s_gfx.links.efb_size(&width, &height);
-   return gfx_query_native_count(count, width, height);
-}
-
-static void query_done(struct gfx_perf_query *self)
-{
+   native_count = gfx_query_native_count(count, width, height);
+   /* of pixels, not samples */
+   if (g_ActiveConfig.iMultisamples > 1)
+      native_count /= g_ActiveConfig.iMultisamples;
+   gfx_query_add_result(self, entry->group, (uint32_t)native_count);
    s_queries.first = (s_queries.first + 1) % NUM_QUERIES;
    retro_atomic_fetch_sub_int(&self->query_count, 1);
 }
@@ -579,20 +582,13 @@ static void query_done(struct gfx_perf_query *self)
 /* The oldest pending query's result, waited for */
 static void query_flush_one(struct gfx_perf_query *self)
 {
-   const struct active_query *entry = &s_queries.queries[s_queries.first];
-   UINT64 result                    = 0;
-   uint64_t native_result;
-   HRESULT hr = S_FALSE;
+   ID3D11Asynchronous *query =
+      (ID3D11Asynchronous*)s_queries.queries[s_queries.first].query;
+   UINT64 result = 0;
+   HRESULT hr    = S_FALSE;
    while (hr != S_OK)
-      hr = CTX->lpVtbl->GetData(CTX, (ID3D11Asynchronous*)entry->query, &result,
-            sizeof(result), 0);
-
-   native_result = query_native_count(result);
-   /* of pixels, not samples */
-   if (g_ActiveConfig.iMultisamples > 1)
-      native_result /= g_ActiveConfig.iMultisamples;
-   gfx_query_add_result(self, entry->group, (uint32_t)native_result);
-   query_done(self);
+      hr = CTX->lpVtbl->GetData(CTX, query, &result, sizeof(result), 0);
+   query_take(self, result);
 }
 
 /* The results that are there already */
@@ -600,14 +596,13 @@ static void queries_flush_ready(struct gfx_perf_query *self)
 {
    while (gfx_query_count(self) != 0)
    {
-      const struct active_query *entry = &s_queries.queries[s_queries.first];
-      UINT64 result                    = 0;
-      if (CTX->lpVtbl->GetData(CTX, (ID3D11Asynchronous*)entry->query, &result, sizeof(result),
+      ID3D11Asynchronous *query =
+         (ID3D11Asynchronous*)s_queries.queries[s_queries.first].query;
+      UINT64 result = 0;
+      if (CTX->lpVtbl->GetData(CTX, query, &result, sizeof(result),
                D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK)
          break;
-      retro_atomic_store_release_int(&self->results[entry->group],
-            (int)(uint32_t)query_native_count(result));
-      query_done(self);
+      query_take(self, result);
    }
 }
 
