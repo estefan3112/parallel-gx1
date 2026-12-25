@@ -124,11 +124,7 @@ void mmu_destroy(mmu_t* mmu);
 void mmu_reset(mmu_t* mmu);
 void mmu_do_state(mmu_t* mmu, struct pointer_wrap* p, bool sr_changed);
 
-/* The host's routines, from the perspective of the CPU, are in MMUC.h, but for this one */
-u32 mmu_host_read_instruction(u32 address);
-
-/* Same as mmu_host_is_ram_address, but uses IBAT instead of DBAT. */
-bool mmu_host_is_instruction_ram_address(u32 address);
+/* The host's routines, from the perspective of the CPU, are in MMUC.h */
 
 /* Routines for the CPU core to access memory. */
 

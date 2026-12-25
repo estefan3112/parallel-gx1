@@ -324,7 +324,7 @@ static void EmuThreadTeardown(EmuThreadStages* stages)
     // not when it is still running.
     boot_manager_restore_config();
 
-    PatchEngine::Shutdown();
+    patch_engine_shutdown();
     hle_clear();
     network_capture_close();
   }
@@ -663,7 +663,7 @@ void OnTitleDirectlyBooted(Core::System& system)
 
   ppc_symbols_load_map_on_boot(&system.GetPPCSymbolDB());
   hle_reload(&system);
-  PatchEngine::Reload(system);
+  patch_engine_reload(&system);
   wc24_patches_reload();
 
   // Note: Wii is handled by ES title change

@@ -5,7 +5,9 @@
 #define CORE_CHEAT_CODES_H
 
 #include <stddef.h>
+#include <stdint.h>
 
+#include <boolean.h>
 #include <retro_common_api.h>
 
 RETRO_BEGIN_DECLS
@@ -19,6 +21,17 @@ struct ini_data;
 void cheat_codes_read_enabled(const struct ini_data *ini, const char *section, void *codes,
       size_t count, size_t stride, size_t name_offset,
       size_t enabled_offset);
+
+/* What the readers of the codes share. Room for one more item behind the count there are, of size
+ * bytes each: the items, moved where there was none, or NULL, with them as they were. */
+void *cheat_codes_grow(void *items, uint32_t count, uint32_t *capacity, size_t size);
+/* A terminated copy, from malloc */
+char *cheat_codes_copy_text(const char *text, size_t length);
+/* The next field of a line, which goes past it; fields are one separator or more apart */
+bool cheat_codes_next_field(const char **text, size_t *length, char separator, const char **field,
+      size_t *field_length);
+/* A field that is all hexadecimal digits, of 32 bits */
+bool cheat_codes_parse_hex(const char *field, size_t length, uint32_t *value);
 
 RETRO_END_DECLS
 

@@ -8,17 +8,11 @@
 #include "Common/CallGate.h"
 #include "DolphinLibretro/Common/GlobalsC.h"
 
-#include "Core/ActionReplay.h"
-#include "Core/GeckoCode.h"
-
 namespace Libretro
 {
 // The C globals under their C++ names
 inline constexpr retro_environment_t& environ_cb = libretro_environ_cb;
 inline constexpr bool& g_emuthread_launched = libretro_emuthread_launched;
-// Defined in Boot.cpp
-extern Gecko::GeckoCodeList g_gecko_codes;
-extern ActionReplay::ARCodeList g_ar_codes;
 
 /* retro_run may return with the field it started still running on the
  * CPU thread, when that thread is held up. Whatever pauses the CPU

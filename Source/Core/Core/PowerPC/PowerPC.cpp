@@ -51,12 +51,6 @@ void PairedSingle::SetPS1(double value)
   ps1 = std::bit_cast<u64>(value);
 }
 
-static void InvalidateCacheThreadSafe(Core::System& system, u64 userdata, s64 cyclesLate)
-{
-  ppc_icache_invalidate(&system.GetPPCState().iCache, system.GetMemory(), system.GetJitInterface(),
-                        static_cast<u32>(userdata));
-}
-
 void UpdatePerformanceMonitor(u32 cycles, u32 num_load_stores, u32 num_fp_inst,
                               PowerPCState& ppc_state)
 {
@@ -172,7 +166,6 @@ void ppc_construct(power_pc_t* ppc, Core::System* system)
   ppc->cpu_core_base = NULL;
   ppc->cpu_core_base_is_injected = false;
   ppc->mode = PPC_CORE_MODE_INTERPRETER;
-  ppc->invalidate_cache_thread_safe = NULL;
   ppc->system = system;
   ppc_icache_construct(&ppc->ppc_state.iCache);
   ppc_cache_construct(&ppc->ppc_state.dCache);
@@ -377,8 +370,6 @@ void ppc_init(power_pc_t* ppc, enum cpu_core_kind cpu_core)
       [](void* user) { ppc_refresh_config(static_cast<power_pc_t*>(user)); }, ppc);
   ppc_refresh_config(ppc);
 
-  ppc->invalidate_cache_thread_safe = ct_register_event(
-      &ppc->system->GetCoreTiming(), "invalidateEmulatedCache", InvalidateCacheThreadSafe);
 
   ppc_reset(ppc);
 
@@ -439,6 +430,12 @@ double ppc_get_ps0(const power_pc_t* ppc, unsigned index)
   return ppc->ppc_state.ps[index].PS0AsDouble();
 }
 
+void ppc_get_ps(const power_pc_t* ppc, unsigned index, uint64_t values[2])
+{
+  values[0] = ppc->ppc_state.ps[index].ps0;
+  values[1] = ppc->ppc_state.ps[index].ps1;
+}
+
 void ppc_set_ps(power_pc_t* ppc, unsigned index, uint64_t ps0, uint64_t ps1)
 {
   ppc->ppc_state.ps[index].ps0 = ps0;
@@ -448,6 +445,11 @@ void ppc_set_ps(power_pc_t* ppc, unsigned index, uint64_t ps0, uint64_t ps1)
 bool ppc_is_dcache_enabled(const power_pc_t* ppc)
 {
   return ppc->ppc_state.m_enable_dcache;
+}
+
+bool ppc_is_translating(const power_pc_t* ppc)
+{
+  return ppc->ppc_state.msr.DR && ppc->ppc_state.msr.IR;
 }
 
 void ppc_invalidate_instruction(power_pc_t* ppc, uint32_t address)
@@ -486,22 +488,6 @@ void ppc_reset(power_pc_t* ppc)
   ppc_icache_reset(&ppc->ppc_state.iCache, ppc->system->GetJitInterface());
   ppc_cache_reset(&ppc->ppc_state.dCache);
   mmu_reset(&ppc->system->GetMMU());
-}
-
-void ppc_schedule_invalidate_cache_thread_safe(power_pc_t* ppc, u32 address)
-{
-  cpu_manager_t* const cpu = &ppc->system->GetCPU();
-
-  if (cpu_state(cpu) == CPU_STATE_RUNNING && !core_is_cpu_thread())
-  {
-    ct_schedule_event(&ppc->system->GetCoreTiming(), 0, ppc->invalidate_cache_thread_safe, address,
-                      CT_FROM_NON_CPU);
-  }
-  else
-  {
-    ppc_icache_invalidate(&ppc->ppc_state.iCache, ppc->system->GetMemory(),
-                          ppc->system->GetJitInterface(), static_cast<u32>(address));
-  }
 }
 
 void ppc_shutdown(power_pc_t* ppc)

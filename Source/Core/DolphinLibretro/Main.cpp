@@ -19,7 +19,6 @@
 #include "Common/PointerWrap.h"
 #include "Common/Thread.h"
 #include "Common/scmrev.h"
-#include "Core/ActionReplay.h"
 #include "Core/Boot/Boot.h"
 #include "Core/BootManager.h"
 #include "Core/Config/GraphicsSettings.h"
@@ -27,17 +26,15 @@
 #include "Core/Config/SYSCONFSettings.h"
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
-#include "Core/GeckoCode.h"
-#include "Core/GeckoCodeConfig.h"
 #include "Core/HW/CPU.h"
 #include "Core/HW/Memmap.h"
 #include "Core/HW/ProcessorInterface.h"
 #include "Core/HW/VideoInterface.h"
 #include "Core/HW/WiimoteReal/WiimoteReal.h"
-#include "Core/PatchEngine.h"
 #include "Core/State.h"
 #include "Core/System.h"
 #include "Core/SystemC.h"
+#include "DolphinLibretro/Cheats.h"
 #include "DolphinLibretro/Audio.h"
 #include "DolphinLibretro/Common/Globals.h"
 #include "DolphinLibretro/Common/Options.h"
@@ -104,7 +101,6 @@ double g_core_refresh_rate{0};
 static bool s_refresh_rate_settled = false;
 // The rate the frontend paces by: what it was last given with the AV info
 static double s_frontend_fps = 0.0;
-extern void reload_cheats_from_ini();
 
 // Dolphin stretches its picture over the frame and the frontend gets the
 // Aspect Ratio mode's ratio, so the picture is not scaled twice; Stretch and
@@ -963,78 +959,6 @@ void* retro_get_memory_data(unsigned id)
   return NULL;
 }
 
-/* Whether @c, written as RetroArch's cheat file has it (each op "%08X %08X",
- * joined by '+'), is @code; nothing is built to compare. */
-static bool ar_code_matches(const ActionReplay::ARCode& c, const char* code)
-{
-  bool first = true;
-  for (u32 o = 0; o < c.num_ops; o++)
-  {
-    char text[24];
-    const int n = snprintf(text, sizeof(text), "%s%08X %08X", first ? "" : "+", c.ops[o].cmd_addr,
-                           c.ops[o].value);
-    if (n <= 0 || strncmp(code, text, static_cast<size_t>(n)) != 0)
-      return false;
-    code += n;
-    first = false;
-  }
-  return *code == '\0';
-}
-
-/* The same for a Gecko code: its lines as written, joined by '+'. */
-static bool gecko_code_matches(const Gecko::GeckoCode& c, const char* code)
-{
-  bool first = true;
-  for (u32 l = 0; l < c.num_lines; l++)
-  {
-    const char* const line = c.lines[l].original_line;
-    const size_t len = strlen(line);
-    if (!first && *code++ != '+')
-      return false;
-    if (strncmp(code, line, len) != 0)
-      return false;
-    code += len;
-    first = false;
-  }
-  return *code == '\0';
-}
-
-static void enable_cheat_by_code(bool enabled, const char* code)
-{
-  for (u32 a = 0; a < Libretro::g_ar_codes.count; a++)
-  {
-    ActionReplay::ARCode& c = Libretro::g_ar_codes.codes[a];
-    if (ar_code_matches(c, code))
-    {
-      c.enabled = enabled;
-      return;
-    }
-  }
-
-  for (u32 g = 0; g < Libretro::g_gecko_codes.count; g++)
-  {
-    Gecko::GeckoCode& c = Libretro::g_gecko_codes.codes[g];
-    if (gecko_code_matches(c, code))
-    {
-      c.enabled = enabled;
-      return;
-    }
-  }
-}
-
-// CPU thread: the cheats off
-static void ShutdownPatches(void*)
-{
-  PatchEngine::Shutdown();
-}
-
-// CPU thread: the game's Action Replay and Gecko codes, as they are now
-static void ApplyCheats(void*)
-{
-  ActionReplay::ApplyCodes(Libretro::g_ar_codes.codes, Libretro::g_ar_codes.count);
-  Gecko::SetActiveCodes(Libretro::g_gecko_codes.codes, Libretro::g_gecko_codes.count);
-}
-
 // reset cheats to off
 void retro_cheat_reset(void)
 {
@@ -1049,10 +973,8 @@ void retro_cheat_reset(void)
     return;
 
   Libretro::FinishFieldInFlight();
-  Core::RunOnCPUThread(Core::System::GetInstance(), ShutdownPatches, NULL);
+  libretro_cheats_reset();
   Libretro::ResumeAfterField();
-
-  Libretro::reload_cheats_from_ini();
 }
 
 // Enable/disable a cheat
@@ -1078,11 +1000,9 @@ void retro_cheat_set(unsigned index, bool enabled, const char *code)
     return;
   }
 
-  // Look up by code as index is unreliable
-  enable_cheat_by_code(enabled, code);
-
   Libretro::FinishFieldInFlight();
-  Core::RunOnCPUThread(Core::System::GetInstance(), ApplyCheats, NULL);
+  // By code as index is unreliable
+  libretro_cheats_set(code, enabled);
   Libretro::ResumeAfterField();
 }
 } // extern "C"

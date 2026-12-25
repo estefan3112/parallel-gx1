@@ -55,7 +55,7 @@ void hle_gecko_code_handler(void)
  * and PC before the magic, invisible BL instruction happened. */
 void hle_gecko_return(void)
 {
-   /* Stack frame is built in GeckoCode.cpp, Gecko::RunCodeHandler. */
+   /* Stack frame is built in GeckoCode.c, gecko_run_code_handler. */
    power_pc_t *const ppc = core_system_ppc(core_system_instance());
    uint32_t *const gprs  = ppc_gprs(ppc);
    const uint32_t sp     = gprs[1];

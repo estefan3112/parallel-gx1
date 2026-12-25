@@ -4,9 +4,8 @@
 #include "Core/CheatCodes.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
-
-#include <boolean.h>
 
 #include "Common/IniData.h"
 
@@ -44,4 +43,71 @@ void cheat_codes_read_enabled(const struct ini_data *ini, const char *section, v
          }
       }
    }
+}
+
+void *cheat_codes_grow(void *items, uint32_t count, uint32_t *capacity, size_t size)
+{
+   void *grown;
+   uint32_t room;
+
+   if (count < *capacity)
+      return items;
+   room  = *capacity ? *capacity * 2 : 8;
+   grown = realloc(items, room * size);
+   if (grown)
+      *capacity = room;
+   return grown;
+}
+
+char *cheat_codes_copy_text(const char *text, size_t length)
+{
+   char *const copy = (char*)malloc(length + 1);
+   if (copy)
+   {
+      memcpy(copy, text, length);
+      copy[length] = '\0';
+   }
+   return copy;
+}
+
+bool cheat_codes_next_field(const char **text, size_t *length, char separator, const char **field,
+      size_t *field_length)
+{
+   const char *at        = *text;
+   const char *const end = at + *length;
+
+   while (at < end && *at == separator)
+      at++;
+   *field = at;
+   while (at < end && *at != separator)
+      at++;
+   *field_length = (size_t)(at - *field);
+   *text         = at;
+   *length       = (size_t)(end - at);
+   return *field_length != 0;
+}
+
+bool cheat_codes_parse_hex(const char *field, size_t length, uint32_t *value)
+{
+   uint32_t parsed = 0;
+   size_t i;
+
+   for (i = 0; i < length; i++)
+   {
+      const char c = field[i];
+      uint32_t digit;
+      if (c >= '0' && c <= '9')
+         digit = (uint32_t)(c - '0');
+      else if (c >= 'A' && c <= 'F')
+         digit = (uint32_t)(c - 'A' + 10);
+      else if (c >= 'a' && c <= 'f')
+         digit = (uint32_t)(c - 'a' + 10);
+      else
+         return false;
+      if (parsed >> 28)
+         return false;
+      parsed = parsed << 4 | digit;
+   }
+   *value = parsed;
+   return length != 0;
 }

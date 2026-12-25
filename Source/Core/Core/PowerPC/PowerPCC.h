@@ -75,8 +75,12 @@ uint32_t ppc_get_cr(const power_pc_t *ppc);
 void ppc_set_cr(power_pc_t *ppc, uint32_t cr);
 /* Of a paired single, the first is the FPR */
 double ppc_get_ps0(const power_pc_t *ppc, unsigned index);
+void ppc_get_ps(const power_pc_t *ppc, unsigned index, uint64_t values[2]);
 void ppc_set_ps(power_pc_t *ppc, unsigned index, uint64_t ps0, uint64_t ps1);
 bool ppc_is_dcache_enabled(const power_pc_t *ppc);
+/* Whether both its data and its instructions are at translated addresses, as the game's are but in
+ * an exception's first instructions */
+bool ppc_is_translating(const power_pc_t *ppc);
 
 /* Has the instruction at address, or every one, read and compiled again */
 void ppc_invalidate_instruction(power_pc_t *ppc, uint32_t address);

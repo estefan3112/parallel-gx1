@@ -31,7 +31,6 @@
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/GeckoCode.h"
-#include "Core/GeckoCodeConfig.h"
 #include "Core/HW/DVD/DVDInterface.h"
 #include "Core/HW/EXI/EXI_Device.h"
 #include "Core/HW/HSP/HSP_Device.h"
@@ -40,6 +39,7 @@
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
 #include "Core/WiiNand.h"
+#include "DolphinLibretro/Cheats.h"
 #include "DolphinLibretro/Audio.h"
 #include "DolphinLibretro/Common/Globals.h"
 #include "DolphinLibretro/Common/Options.h"
@@ -68,9 +68,6 @@
 
 namespace Libretro
 {
-Gecko::GeckoCodeList g_gecko_codes;
-ActionReplay::ARCodeList g_ar_codes;
-
 // Disk swapping
 static unsigned disk_index = 0;
 static bool eject_state;
@@ -147,117 +144,6 @@ static void ResetGBPlayer()
   GBPlayer_active = false;
   GBPlayer_direct = false;
   GBPlayer_rom_path.clear();
-}
-
-// silence forward declaration warnings
-void reload_cheats_from_ini();
-
-void reload_cheats_from_ini()
-{
-  // Load Dolphin INI files
-  ini_data globalIni;
-  ini_data localIni;
-  ini_data_init(&globalIni);
-  ini_data_init(&localIni);
-  core_config_load_default_ini(&globalIni);
-  core_config_load_user_ini(&localIni);
-
-  // Load ActionReplay codes
-  ActionReplay::LoadCodes(&globalIni, &localIni, &Libretro::g_ar_codes);
-
-  // Load Gecko codes
-  Gecko::LoadCodes(&globalIni, &localIni, &Libretro::g_gecko_codes);
-
-  ini_data_free(&localIni);
-  ini_data_free(&globalIni);
-}
-
-// Writes the codes as a RetroArch .cht named after the game, beside the system directory
-static void generate_cht_from_ini(const char* file_name, size_t file_name_len)
-{
-  const char* sysdir = nullptr;
-  char cheatFile[PATH_MAX_LENGTH];
-  size_t base_len;
-  size_t i;
-  int len;
-
-  if (!Libretro::environ_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &sysdir) || !sysdir)
-    return;
-
-  // the system directory's parent, when it has one
-  base_len = strlen(sysdir);
-  for (i = base_len; i; i--)
-  {
-    if (sysdir[i - 1] == '/' || sysdir[i - 1] == '\\')
-    {
-      base_len = i - 1;
-      break;
-    }
-  }
-
-  len = snprintf(cheatFile, sizeof(cheatFile), "%.*s/cheats/dolphin-emu/%.*s.cht", (int)base_len,
-                 sysdir, (int)file_name_len, file_name);
-  if (len < 0 || (size_t)len >= sizeof(cheatFile))
-    return;
-
-  if (common_file_exists(cheatFile))
-  {
-    INFO_LOG(BOOT, "Cheats: pre-existing cht file found: %s", cheatFile);
-    return;
-  }
-
-  size_t total = Libretro::g_ar_codes.count + Libretro::g_gecko_codes.count;
-  if (total == 0)
-  {
-    INFO_LOG(BOOT, "Cheats: not generating cht file as no ActionReply or Gecko codes found");
-    return;
-  }
-
-  if (!common_file_create_full_path(cheatFile))
-    return;
-
-  RFILE* const out =
-      filestream_open(cheatFile, RETRO_VFS_FILE_ACCESS_WRITE, RETRO_VFS_FILE_ACCESS_HINT_NONE);
-  unsigned cheat_index = 0;
-  bool written = out != nullptr;
-
-  if (written)
-  {
-    filestream_printf(out, "cheats = %u\n\n", static_cast<unsigned>(total));
-
-    for (u32 a = 0; a < Libretro::g_ar_codes.count; a++)
-    {
-      const ActionReplay::ARCode& c = Libretro::g_ar_codes.codes[a];
-      filestream_printf(out, "cheat%u_desc = \"%s\"\ncheat%u_code = \"", cheat_index, c.name,
-                        cheat_index);
-      for (u32 o = 0; o < c.num_ops; o++)
-        filestream_printf(out, "%s%08X %08X", o ? "+" : "", c.ops[o].cmd_addr, c.ops[o].value);
-      filestream_printf(out, "\"\ncheat%u_enable = %s\n\n", cheat_index++,
-                        c.enabled ? "true" : "false");
-    }
-
-    for (u32 g = 0; g < Libretro::g_gecko_codes.count; g++)
-    {
-      const Gecko::GeckoCode& c = Libretro::g_gecko_codes.codes[g];
-      filestream_printf(out, "cheat%u_desc = \"%s\"\ncheat%u_code = \"", cheat_index, c.name,
-                        cheat_index);
-      for (u32 l = 0; l < c.num_lines; l++)
-        filestream_printf(out, "%s%s", l ? "+" : "", c.lines[l].original_line);
-      filestream_printf(out, "\"\ncheat%u_enable = %s\n\n", cheat_index++,
-                        c.enabled ? "true" : "false");
-    }
-
-    written = !filestream_error(out);
-    written = filestream_close(out) == 0 && written;
-  }
-
-  if (!written)
-  {
-    ERROR_LOG(BOOT, "Cheats: unable to create a new cht file at: %s", cheatFile);
-    return;
-  }
-
-  INFO_LOG(BOOT, "Cheats: cht file created successfully at: %s", cheatFile);
 }
 
 // Offers the disc's built-in patches as core options and takes the ones turned on for this
@@ -685,7 +571,7 @@ bool retro_load_game(const struct retro_game_info* game)
 
   config_set_bool(CONFIG_LAYER_BASE, &MAIN_ENABLE_CHEATS,
                   Libretro::GetOption<bool>(core::CHEATS_ENABLED, /*def=*/false));
-  Gecko::SetCodeHandlerEnabled(Libretro::GetOption<bool>(core::GECKO_CODE_HANDLER, /*def=*/true));
+  gecko_set_code_handler_enabled(Libretro::GetOption<bool>(core::GECKO_CODE_HANDLER, /*def=*/true));
 
   config_set_bool(CONFIG_LAYER_BASE, &MAIN_SKIP_IPL,
                   Libretro::GetOption<bool>(core::SKIP_GC_BIOS, /*def=*/true));
@@ -1106,8 +992,8 @@ bool retro_load_game(const struct retro_game_info* game)
 
   if (importCheats)
   {
-    Libretro::reload_cheats_from_ini();
-    Libretro::generate_cht_from_ini(game_path + dir_end, name_end - dir_end);
+    libretro_cheats_load();
+    libretro_cheats_write_file(game_path + dir_end, name_end - dir_end);
   }
 
   /* The software and null renderers draw without a hardware context: no
@@ -1211,8 +1097,7 @@ void retro_unload_game(void)
   Core::UndeclareAsGPUThread();
   Libretro::ResetDiskControlState();
   /* the game's cheat codes go with it */
-  ActionReplay::FreeCodeList(&Libretro::g_ar_codes);
-  Gecko::FreeCodeList(&Libretro::g_gecko_codes);
+  libretro_cheats_free();
   Libretro::ResetGBPlayer();
   /* a power-off the frontend never heard of goes with the game */
   Libretro::TakeShutdownRequest();

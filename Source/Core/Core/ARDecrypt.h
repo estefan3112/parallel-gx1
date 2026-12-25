@@ -1,25 +1,23 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_AR_DECRYPT_H
+#define CORE_AR_DECRYPT_H
 
-#include <cstddef>
+#include <stddef.h>
+
+#include <retro_common_api.h>
 
 #include "Core/ActionReplay.h"
 
-namespace ActionReplay
-{
+RETRO_BEGIN_DECLS
 
-struct GameIDAndRegion
-{
-  // FYI: The "game id" here doesn't seem to match what we are familiar with.
-  u32 game_id;
-  u32 region;
-};
+/* An encrypted line's characters, without the dashes */
+#define AR_ENCRYPTED_LINE_SIZE 13
 
-// The encrypted lines, ENCRYPTED_LINE_SIZE characters each and one after the other, decrypted
-// behind the code's lines.
-constexpr size_t ENCRYPTED_LINE_SIZE = 13;
-void DecryptARCode(const char* encrypted_lines, size_t count, ARCode* code);
+/* The encrypted lines of a code, one right after the other, decrypted behind the code's lines */
+void ar_decrypt_code(const char *encrypted_lines, size_t count, ar_code_t *code);
 
-}  // namespace ActionReplay
+RETRO_END_DECLS
+
+#endif

@@ -546,6 +546,12 @@ delivery summary, not in the commit message.
   every CPU core: what a game prints, the cheat code handler's and the exit
   to the loader; it must print PASS. Run it for any change to `Core/HLE` or
   to how the CPU cores call it.
+  `Tools/stutter/cheats.sh` turns the codes of an INI file on and off as a
+  frontend does, with every CPU core: what each Action Replay and Gecko
+  code and patch writes, that nothing else does, and the cheat file; it
+  must print PASS. Run it for any change to `Core/ActionReplay.c`,
+  `Core/ARDecrypt.c`, `Core/CheatCodes.c`, `Core/GeckoCode.c`,
+  `Core/PatchEngine.c` or `DolphinLibretro/Cheats.c`.
 
 ### Measuring honestly
 

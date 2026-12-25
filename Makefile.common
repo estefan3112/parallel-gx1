@@ -537,7 +537,11 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/NCD/NcdDevice.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/WD/WdDevice.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/Network/SslDevice.c \
+	$(CORE_DIR)/Source/Core/Core/ActionReplay.c \
+	$(CORE_DIR)/Source/Core/Core/ARDecrypt.c \
 	$(CORE_DIR)/Source/Core/Core/CheatCodes.c \
+	$(CORE_DIR)/Source/Core/Core/GeckoCode.c \
+	$(CORE_DIR)/Source/Core/Core/PatchEngine.c \
 	$(CORE_DIR)/Source/Core/Core/NetworkCapture.c \
 	$(CORE_DIR)/Source/Core/Core/Wc24Patches.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/Crypto/IosCrypto.c \
@@ -593,6 +597,7 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextures/DITConfiguration.c \
 	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextures/DITSpecification.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Audio.c \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/Cheats.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Host.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Input.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/InputDevices.c \
@@ -774,8 +779,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Main.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Video.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Output.cpp \
-	$(CORE_DIR)/Source/Core/Core/ActionReplay.cpp \
-	$(CORE_DIR)/Source/Core/Core/ARDecrypt.cpp \
 	$(CORE_DIR)/Source/Core/Core/Boot/Boot_BS2Emu.cpp \
 	$(CORE_DIR)/Source/Core/Core/Boot/Boot.cpp \
 	$(CORE_DIR)/Source/Core/Core/Core.cpp \
@@ -796,8 +799,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPIntMultiplier.cpp \
 	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPIntTables.cpp \
 	$(CORE_DIR)/Source/Core/Core/FifoPlayer/FifoPlayer.cpp \
-	$(CORE_DIR)/Source/Core/Core/GeckoCode.cpp \
-	$(CORE_DIR)/Source/Core/Core/GeckoCodeConfig.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/ASnd.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/AESnd.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/AX.cpp \
@@ -817,7 +818,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSI.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSSRV.cpp \
 	$(CORE_DIR)/Source/Core/Core/MemTools.cpp \
-	$(CORE_DIR)/Source/Core/Core/PatchEngine.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreterBlockCache.cpp \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/ConditionRegister.cpp \

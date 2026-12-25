@@ -277,16 +277,12 @@ typedef struct power_pc
 
   size_t registered_config_callback_id = COMMON_CONFIG_NO_CALLBACK;
 
-  ct_event_type_t* invalidate_cache_thread_safe;
-
   Core::System* system;
 } power_pc_t;
 
 void ppc_construct(power_pc_t* ppc, Core::System* system);
 /* the caches' tables and the symbols freed */
 void ppc_destroy(power_pc_t* ppc);
-
-void ppc_schedule_invalidate_cache_thread_safe(power_pc_t* ppc, u32 address);
 
 /* Set the current CPU Core to the given implementation until removed. Remove the current
  * injected CPU Core by passing NULL. While an external cpu_core_t is injected, ppc_mode will

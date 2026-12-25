@@ -26,6 +26,8 @@ uint32_t mmu_host_read_u32(uint32_t address);
 uint64_t mmu_host_read_u64(uint32_t address);
 double mmu_host_read_f64(uint32_t address);
 
+uint32_t mmu_host_read_instruction(uint32_t address);
+
 /* Writes a value to emulated memory using the currently active MMU settings. If the write fails
  * (eg. address does not correspond to a mapped address in the current address space), a
  * PanicAlert will be shown to the user. */
@@ -37,6 +39,9 @@ void mmu_host_write_u64(uint64_t var, uint32_t address);
 /* Whether a read or write to the given address will resolve to a RAM access with the current
  * MMU settings. */
 bool mmu_host_is_ram_address(uint32_t address);
+
+/* Same as mmu_host_is_ram_address, but uses IBAT instead of DBAT. */
+bool mmu_host_is_instruction_ram_address(uint32_t address);
 
 void mmu_invalidate_dcache_line(mmu_t *mmu, uint32_t address);
 
