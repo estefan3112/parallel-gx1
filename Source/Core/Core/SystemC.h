@@ -107,6 +107,9 @@ bool core_is_cpu_thread(void);
 /* Whether it runs or is paused, and whether nothing is set up */
 bool core_is_running(core_system_t *system);
 bool core_is_uninitialized(core_system_t *system);
+/* Has the CPU thread run it, and waits until it did; runs it right here where there is no CPU
+ * thread. Never on a thread the CPU thread waits for. */
+void core_run_on_cpu_thread(core_system_t *system, void (*run)(void *context), void *context);
 /* Emulation reached a title the emulator boots itself */
 void core_on_title_directly_booted(core_system_t *system);
 /* ES changed the title, which comes to the former as well */

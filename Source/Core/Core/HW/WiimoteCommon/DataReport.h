@@ -1,127 +1,48 @@
-// Copyright 2019 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2019 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_HW_WIIMOTE_COMMON_DATA_REPORT_H
+#define CORE_HW_WIIMOTE_COMMON_DATA_REPORT_H
 
-#include "Common/CommonTypes.h"
+/* What a Wii Remote's data reports have in them, by their id, the mode */
+
+#include <stdint.h>
+
+#include <boolean.h>
+#include <retro_common_api.h>
+
 #include "Common/Matrix.h"
-#include "Core/HW/WiimoteCommon/WiimoteConstants.h"
-#include "Core/HW/WiimoteCommon/WiimoteHid.h"
-#include "Core/HW/WiimoteCommon/WiimoteReport.h"
-#include "InputCommon/ControllerEmu/ControllerEmu.h"
 
-namespace WiimoteCommon
+RETRO_BEGIN_DECLS
+
+/* The most bytes of one after its id */
+#define WM_DATA_REPORT_MAX 21
+
+/* The offsets are from the byte after the id; a part of size 0 is not there */
+typedef struct wm_data_layout
 {
-/* Where each part of a Wiimote "Data" report lies, by mode. */
-struct DataReportLayout
-{
-  enum AccelKind : u8
-  {
-    ACCEL_NONE,
-    ACCEL_NORMAL,      /* 8 MSBs per axis after the core, LSBs in the core's spare bits */
-    ACCEL_INTERLEAVE1, /* X's 8 bits; Z's 4 MSBs in the core's spare bits */
-    ACCEL_INTERLEAVE2  /* Y's 8 bits; Z's 4 LSBs in the core's spare bits */
-  };
+   uint8_t size;
+   uint8_t has_buttons; /* in the first two bytes */
+   uint8_t accel;       /* 0 for none */
+   uint8_t ir_offset;
+   uint8_t ir_size;
+   uint8_t ir_format_offset; /* what of the camera's data it starts at */
+   uint8_t ext_offset;
+   uint8_t ext_size;
+} wm_data_layout_t;
 
-  u8 data_size; /* the report's bytes after its id */
-  bool has_core;
-  AccelKind accel;
-  IRReportFormat ir_format;
-  u8 ir_offset;
-  u8 ir_size;
-  u8 ir_format_offset;
-  u8 ext_offset;
-  u8 ext_size;
-};
+bool wm_is_data_mode(uint8_t mode);
+/* Of a mode that is none, a report with nothing in it */
+const wm_data_layout_t *wm_data_layout_of(uint8_t mode);
 
-/* A Data report of one mode over borrowed bytes: what is not in the report reads as nothing,
- * and writing it does nothing. Made by value; nothing is allocated. */
-class DataReportManipulator
-{
-public:
-  using CoreData = ButtonData;
+/* data is the report after its id. The buttons are WM_BUTTON_MASK's bits, 0 where it has none;
+ * writing a part it does not have does nothing. */
+uint16_t wm_data_buttons(const wm_data_layout_t *layout, const uint8_t *data);
+void wm_data_set_buttons(const wm_data_layout_t *layout, uint8_t *data, uint16_t buttons);
+/* 10 bits an axis */
+void wm_data_set_accel(const wm_data_layout_t *layout, uint8_t *data,
+      const common_vec3_u16_t *accel);
 
-  bool HasCore() const { return layout->has_core; }
-  bool HasAccel() const { return layout->accel != DataReportLayout::ACCEL_NONE; }
-  bool HasIR() const { return layout->ir_size != 0; }
-  bool HasExt() const { return layout->ext_size != 0; }
+RETRO_END_DECLS
 
-  void GetCoreData(CoreData*) const;
-  void GetAccelData(AccelData*) const;
-
-  void SetCoreData(const CoreData&);
-  void SetAccelData(const AccelData&);
-
-  u8* GetIRDataPtr() { return HasIR() ? data_ptr + layout->ir_offset : nullptr; }
-  const u8* GetIRDataPtr() const { return HasIR() ? data_ptr + layout->ir_offset : nullptr; }
-  u32 GetIRDataSize() const { return layout->ir_size; }
-  u32 GetIRDataFormatOffset() const { return layout->ir_format_offset; }
-  IRReportFormat GetIRReportFormat() const { return layout->ir_format; }
-
-  u8* GetExtDataPtr() { return HasExt() ? data_ptr + layout->ext_offset : nullptr; }
-  const u8* GetExtDataPtr() const { return HasExt() ? data_ptr + layout->ext_offset : nullptr; }
-  u32 GetExtDataSize() const { return layout->ext_size; }
-
-  u8* GetDataPtr() { return data_ptr; }
-  const u8* GetDataPtr() const { return data_ptr; }
-
-  u32 GetDataSize() const { return layout->data_size; }
-
-  const DataReportLayout* layout;
-  u8* data_ptr;
-};
-
-/* The manipulator for a mode over @data_ptr; a mode that is not a Data report's has nothing in
- * it */
-DataReportManipulator MakeDataReportManipulator(InputReportID rpt_id, u8* data_ptr);
-
-class DataReportBuilder
-{
-public:
-  explicit DataReportBuilder(InputReportID rpt_id);
-
-  using CoreData = ButtonData;
-
-  void SetMode(InputReportID rpt_id);
-  InputReportID GetMode() const;
-
-  static bool IsValidMode(InputReportID rpt_id);
-
-  bool HasCore() const;
-  bool HasAccel() const;
-  bool HasIR() const;
-  bool HasExt() const;
-
-  u32 GetIRDataSize() const;
-  u32 GetExtDataSize() const;
-
-  u32 GetIRDataFormatOffset() const;
-  IRReportFormat GetIRReportFormat() const;
-
-  void GetCoreData(CoreData*) const;
-  void GetAccelData(AccelData*) const;
-
-  void SetCoreData(const CoreData&);
-  void SetAccelData(const AccelData&);
-
-  u8* GetIRDataPtr();
-  const u8* GetIRDataPtr() const;
-  u8* GetExtDataPtr();
-  const u8* GetExtDataPtr() const;
-
-  u8* GetDataPtr();
-  const u8* GetDataPtr() const;
-
-  u32 GetDataSize() const;
-
-  // The largest report is 0x3d (21 extension bytes).
-  static constexpr int MAX_DATA_SIZE = 21;
-
-private:
-  typedef u8 Payload[MAX_DATA_SIZE];
-  TypedInputData<Payload> m_data;
-
-  DataReportManipulator m_manip;
-};
-
-}  // namespace WiimoteCommon
+#endif

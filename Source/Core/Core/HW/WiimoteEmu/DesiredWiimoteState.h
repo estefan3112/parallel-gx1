@@ -14,11 +14,11 @@ namespace WiimoteEmu
 struct DesiredWiimoteState
 {
   // 1g in Z direction, which is the default returned by an unmoving emulated Wiimote.
-  static constexpr WiimoteCommon::AccelData DEFAULT_ACCELERATION = WiimoteCommon::AccelData(
-      {Wiimote::ACCEL_ZERO_G << 2, Wiimote::ACCEL_ZERO_G << 2, Wiimote::ACCEL_ONE_G << 2});
+  static constexpr common_vec3_u16_t DEFAULT_ACCELERATION = {
+      {Wiimote::ACCEL_ZERO_G << 2, Wiimote::ACCEL_ZERO_G << 2, Wiimote::ACCEL_ONE_G << 2}};
 
-  WiimoteCommon::ButtonData buttons{};  // non-button state in this is ignored
-  WiimoteCommon::AccelData acceleration = DEFAULT_ACCELERATION;
+  u16 buttons = 0;  // only WM_BUTTON_MASK's bits count
+  common_vec3_u16_t acceleration = DEFAULT_ACCELERATION;
   // No light detected by the IR camera unless set: a CameraPoint is "not visible" when made.
   CameraPoint camera_points[CameraLogic::NUM_POINTS];
   // Gyroscope data, valid when has_motion_plus is set.

@@ -9,7 +9,6 @@
 #include "Common/Config/Config.h"
 
 #include "Core/HW/WiimoteCommon/HidSource.h"
-#include "Core/HW/WiimoteCommon/WiimoteHid.h"
 #include "Core/HW/WiimoteCommon/WiimoteReport.h"
 
 #include "Core/HW/WiimoteEmu/Camera.h"
@@ -122,7 +121,8 @@ public:
   void EventLinked();
   void EventUnlinked();
   void InterruptDataOutput(const u8* data, u32 size);
-  WiimoteCommon::ButtonData GetCurrentlyPressedButtons();
+  // WM_BUTTON_MASK's bits
+  u16 GetCurrentlyPressedButtons();
 
   void Reset();
 
@@ -165,20 +165,20 @@ private:
   common_vec3_t GetTotalAngularVelocity() const;
   common_mat44_t GetTotalTransformation() const;
 
-  void HandleReportRumble(const WiimoteCommon::OutputReportRumble&);
-  void HandleReportLeds(const WiimoteCommon::OutputReportLeds&);
-  void HandleReportMode(const WiimoteCommon::OutputReportMode&);
-  void HandleRequestStatus(const WiimoteCommon::OutputReportRequestStatus&);
-  void HandleReadData(const WiimoteCommon::OutputReportReadData&);
-  void HandleWriteData(const WiimoteCommon::OutputReportWriteData&);
-  void HandleIRLogicEnable(const WiimoteCommon::OutputReportEnableFeature&);
-  void HandleIRLogicEnable2(const WiimoteCommon::OutputReportEnableFeature&);
-  void HandleSpeakerMute(const WiimoteCommon::OutputReportEnableFeature&);
-  void HandleSpeakerEnable(const WiimoteCommon::OutputReportEnableFeature&);
-  void HandleSpeakerData(const WiimoteCommon::OutputReportSpeakerData&);
+  void HandleReportRumble(const wm_output_rumble_t&);
+  void HandleReportLeds(const wm_output_leds_t&);
+  void HandleReportMode(const wm_output_mode_t&);
+  void HandleRequestStatus();
+  void HandleReadData(const wm_output_read_data_t&);
+  void HandleWriteData(const wm_output_write_data_t&);
+  void HandleIRLogicEnable(const wm_output_feature_t&);
+  void HandleIRLogicEnable2(const wm_output_feature_t&);
+  void HandleSpeakerMute(const wm_output_feature_t&);
+  void HandleSpeakerEnable(const wm_output_feature_t&);
+  void HandleSpeakerData(const wm_output_speaker_data_t&);
 
   template <typename T, typename H>
-  void InvokeHandler(H&& handler, const WiimoteCommon::OutputReportGeneric& rpt, u32 size);
+  void InvokeHandler(H&& handler, const u8* report, u32 size);
 
   void HandleExtensionSwap(wm_extension_number_t desired_extension_number,
                            bool desired_motion_plus);
@@ -188,7 +188,7 @@ private:
 
   void SetRumble(bool on);
 
-  void SendAck(WiimoteCommon::OutputReportID rpt_id, WiimoteCommon::ErrorCode err);
+  void SendAck(u8 rpt_id, u8 err);
 
   bool IsSideways() const;
   bool IsUpright() const;
@@ -198,7 +198,7 @@ private:
 
   struct ReadRequest
   {
-    WiimoteCommon::AddressSpace space;
+    u8 space;  // WM_SPACE_*
     u8 slave_address;
     u16 address;
     u16 size;
@@ -278,12 +278,12 @@ private:
   // This is usually the same as m_index, but can differ during Netplay.
   u8 m_bt_device_index;
 
-  WiimoteCommon::InputReportID m_reporting_mode;
+  u8 m_reporting_mode;  // WM_INPUT_*
   bool m_reporting_continuous;
 
   bool m_speaker_mute;
 
-  WiimoteCommon::InputReportStatus m_status;
+  wm_input_status_t m_status;
 
   wm_extension_number_t m_active_extension;
 

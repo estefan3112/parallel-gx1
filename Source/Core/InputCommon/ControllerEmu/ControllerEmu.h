@@ -39,50 +39,6 @@ constexpr const char* named_directions[] = {DIRECTION_UP, DIRECTION_DOWN, DIRECT
 
 namespace ControllerEmu
 {
-// Represents calibration data found on Wii Remotes + extensions with a zero and a max value.
-// (e.g. accelerometer data)
-// Bits of precision specified to handle common situation of differing precision in the actual data.
-template <typename T, size_t Bits> struct TwoPointCalibration
-{
-  TwoPointCalibration() = default;
-  TwoPointCalibration(const T& zero_, const T& max_) : zero{zero_}, max{max_} {}
-
-  static constexpr size_t BITS_OF_PRECISION = Bits;
-
-  T zero{};
-  T max{};
-};
-
-// Represents calibration data with a min, zero, and max value. (e.g. joystick data)
-template <typename T, size_t Bits> struct ThreePointCalibration
-{
-  ThreePointCalibration() = default;
-  ThreePointCalibration(const T& min_, const T& zero_, const T& max_)
-      : min{min_}, zero{zero_}, max{max_}
-  {
-  }
-
-  static constexpr size_t BITS_OF_PRECISION = Bits;
-
-  T min{};
-  T zero{};
-  T max{};
-};
-
-// Represents a raw/uncalibrated N-dimensional value of input data. (e.g. Joystick X and Y)
-// Underlying type may be an unsigned type or a vector of an unsigned type.
-template <typename T, size_t Bits> struct RawValue
-{
-  constexpr RawValue() = default;
-  constexpr explicit RawValue(const T& value_) : value{value_} {}
-
-  static constexpr size_t BITS_OF_PRECISION = Bits;
-
-  T value{};
-
-  constexpr bool operator==(const RawValue& other) const = default;
-};
-
 // Maps a float from -1.0..+1.0 to an integer in the provided range.
 template <typename T, typename F>
 T MapFloat(F input_value, T zero_value, T neg_1_value = std::numeric_limits<T>::min(),

@@ -108,8 +108,7 @@ bool IsRunningOrStarting(Core::System& system);
 bool IsUninitialized(Core::System& system);
 
 // SetState can be called from any thread.
-void SetState(Core::System& system, State state, bool report_state_change = true,
-              bool override_achievement_restrictions = false);
+void SetState(Core::System& system, State state);
 State GetState(Core::System& system);
 
 // Emulation reached a title the emulator boots itself: its symbol map, patches and textures

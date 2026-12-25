@@ -5,6 +5,7 @@
 
 #include <retro_miscellaneous.h>
 
+#include <cmath>
 #include <cstring>
 #include <iterator>
 #include <utility>
@@ -18,19 +19,16 @@
 #include "Core/Core.h"
 #include "Core/HW/Wiimote.h"
 #include "Core/HW/WiimoteCommon/DataReport.h"
-#include "Core/HW/WiimoteCommon/WiimoteHid.h"
 
 namespace WiimoteEmu
 {
-using namespace WiimoteCommon;
-
-void Wiimote::HandleReportMode(const OutputReportMode& dr)
+void Wiimote::HandleReportMode(const wm_output_mode_t& dr)
 {
-  if (!DataReportBuilder::IsValidMode(dr.mode))
+  if (!wm_is_data_mode(dr.mode))
   {
     // A real wiimote ignores the entire message if the mode is invalid.
     WARN_LOG(WIIMOTE, "Game requested invalid report mode: %#04x",
-             (unsigned)(static_cast<u8>(dr.mode)));
+             (unsigned)dr.mode);
     return;
   }
 
@@ -42,22 +40,21 @@ void Wiimote::HandleReportMode(const OutputReportMode& dr)
   m_reporting_mode = dr.mode;
 
   if (dr.ack)
-    SendAck(OutputReportID::ReportMode, ErrorCode::Success);
+    SendAck(WM_OUTPUT_REPORT_MODE, WM_ERROR_NONE);
 }
 
 // Tests that we have enough bytes for the report before we run the handler.
 template <typename T, typename H>
-void Wiimote::InvokeHandler(H&& handler, const WiimoteCommon::OutputReportGeneric& rpt, u32 size)
+void Wiimote::InvokeHandler(H&& handler, const u8* data, u32 size)
 {
   if (size < sizeof(T))
   {
-    ERROR_LOG(WIIMOTE, "InvokeHandler: report: %#04x invalid size: %u",
-              (unsigned)(static_cast<u8>(rpt.rpt_id)), size);
+    ERROR_LOG(WIIMOTE, "InvokeHandler: report: %#04x invalid size: %u", (unsigned)data[-1], size);
     return;
   }
 
   T report;
-  std::memcpy(&report, &rpt.data[0], sizeof(report));
+  std::memcpy(&report, data, sizeof(report));
   (this->*handler)(report);
 }
 
@@ -79,8 +76,8 @@ void Wiimote::InterruptDataOutput(const u8* data, u32 size)
     return;
   }
 
-  const auto& rpt = *reinterpret_cast<const OutputReportGeneric*>(data);
-  const int rpt_size = size - OutputReportGeneric::HEADER_SIZE;
+  const u8* const rpt = data + 1;
+  const u32 rpt_size = size - 1;
 
   if (rpt_size == 0)
   {
@@ -90,59 +87,59 @@ void Wiimote::InterruptDataOutput(const u8* data, u32 size)
 
   // WiiBrew:
   // In every single Output Report, bit 0 (0x01) of the first byte controls the Rumble feature.
-  InvokeHandler<OutputReportRumble>(&Wiimote::HandleReportRumble, rpt, rpt_size);
+  InvokeHandler<wm_output_rumble_t>(&Wiimote::HandleReportRumble, rpt, rpt_size);
 
-  switch (rpt.rpt_id)
+  switch (data[0])
   {
-  case OutputReportID::Rumble:
+  case WM_OUTPUT_RUMBLE:
     // This is handled above.
     break;
-  case OutputReportID::LED:
-    InvokeHandler<OutputReportLeds>(&Wiimote::HandleReportLeds, rpt, rpt_size);
+  case WM_OUTPUT_LED:
+    InvokeHandler<wm_output_leds_t>(&Wiimote::HandleReportLeds, rpt, rpt_size);
     break;
-  case OutputReportID::ReportMode:
-    InvokeHandler<OutputReportMode>(&Wiimote::HandleReportMode, rpt, rpt_size);
+  case WM_OUTPUT_REPORT_MODE:
+    InvokeHandler<wm_output_mode_t>(&Wiimote::HandleReportMode, rpt, rpt_size);
     break;
-  case OutputReportID::IRLogicEnable:
-    InvokeHandler<OutputReportEnableFeature>(&Wiimote::HandleIRLogicEnable, rpt, rpt_size);
+  case WM_OUTPUT_IR_LOGIC_ENABLE:
+    InvokeHandler<wm_output_feature_t>(&Wiimote::HandleIRLogicEnable, rpt, rpt_size);
     break;
-  case OutputReportID::SpeakerEnable:
-    InvokeHandler<OutputReportEnableFeature>(&Wiimote::HandleSpeakerEnable, rpt, rpt_size);
+  case WM_OUTPUT_SPEAKER_ENABLE:
+    InvokeHandler<wm_output_feature_t>(&Wiimote::HandleSpeakerEnable, rpt, rpt_size);
     break;
-  case OutputReportID::RequestStatus:
-    InvokeHandler<OutputReportRequestStatus>(&Wiimote::HandleRequestStatus, rpt, rpt_size);
+  case WM_OUTPUT_REQUEST_STATUS:
+    HandleRequestStatus();
     break;
-  case OutputReportID::WriteData:
-    InvokeHandler<OutputReportWriteData>(&Wiimote::HandleWriteData, rpt, rpt_size);
+  case WM_OUTPUT_WRITE_DATA:
+    InvokeHandler<wm_output_write_data_t>(&Wiimote::HandleWriteData, rpt, rpt_size);
     break;
-  case OutputReportID::ReadData:
-    InvokeHandler<OutputReportReadData>(&Wiimote::HandleReadData, rpt, rpt_size);
+  case WM_OUTPUT_READ_DATA:
+    InvokeHandler<wm_output_read_data_t>(&Wiimote::HandleReadData, rpt, rpt_size);
     break;
-  case OutputReportID::SpeakerData:
-    InvokeHandler<OutputReportSpeakerData>(&Wiimote::HandleSpeakerData, rpt, rpt_size);
+  case WM_OUTPUT_SPEAKER_DATA:
+    InvokeHandler<wm_output_speaker_data_t>(&Wiimote::HandleSpeakerData, rpt, rpt_size);
     break;
-  case OutputReportID::SpeakerMute:
-    InvokeHandler<OutputReportEnableFeature>(&Wiimote::HandleSpeakerMute, rpt, rpt_size);
+  case WM_OUTPUT_SPEAKER_MUTE:
+    InvokeHandler<wm_output_feature_t>(&Wiimote::HandleSpeakerMute, rpt, rpt_size);
     break;
-  case OutputReportID::IRLogicEnable2:
-    InvokeHandler<OutputReportEnableFeature>(&Wiimote::HandleIRLogicEnable2, rpt, rpt_size);
+  case WM_OUTPUT_IR_LOGIC_ENABLE2:
+    InvokeHandler<wm_output_feature_t>(&Wiimote::HandleIRLogicEnable2, rpt, rpt_size);
     break;
   default:
-    PanicAlert("HidOutputReport: Unknown report ID %#04x", (unsigned)(static_cast<u8>(rpt.rpt_id)));
+    PanicAlert("HidOutputReport: Unknown report ID %#04x", (unsigned)data[0]);
     break;
   }
 }
 
-void Wiimote::SendAck(OutputReportID rpt_id, ErrorCode error_code)
+void Wiimote::SendAck(u8 rpt_id, u8 error_code)
 {
-  TypedInputData<InputReportAck> rpt(InputReportID::Ack);
-  auto& ack = rpt.payload;
+  wm_input_ack_t ack;
 
+  ack.report_id = WM_INPUT_ACK;
   ack.buttons = m_status.buttons;
-  ack.rpt_id = rpt_id;
+  ack.acknowledged_id = rpt_id;
   ack.error_code = error_code;
 
-  SendInputReport(rpt.GetData(), rpt.GetSize());
+  SendInputReport(reinterpret_cast<const u8*>(&ack), sizeof(ack));
 }
 
 void Wiimote::HandleExtensionSwap(wm_extension_number_t desired_extension_number,
@@ -234,23 +231,25 @@ void Wiimote::HandleExtensionSwap(wm_extension_number_t desired_extension_number
   }
 }
 
-void Wiimote::HandleRequestStatus(const OutputReportRequestStatus&)
+void Wiimote::HandleRequestStatus()
 {
   // FYI: buttons are updated in Update() for determinism
 
   // Update status struct
   m_status.extension = wm_extension_port_is_device_connected(&m_extension_port);
-  m_status.SetEstimatedCharge(m_battery_setting.GetValue() / ciface::BATTERY_INPUT_MAX_VALUE);
+  // A linear fit of the middles of the levels that the home menu's charge bars stand for
+  const float charge = float(m_battery_setting.GetValue() / ciface::BATTERY_INPUT_MAX_VALUE);
+  m_status.battery = u8(std::lround((charge + 0.013f) / 2.46f * 0xff));
 
   // Less than 0x20 triggers the low-battery flag:
   m_status.battery_low = m_status.battery < 0x20;
 
-  TypedInputData<InputReportStatus> rpt(InputReportID::Status);
-  rpt.payload = m_status;
-  SendInputReport(rpt.GetData(), rpt.GetSize());
+  u8 report[1 + sizeof(m_status)] = {WM_INPUT_STATUS};
+  std::memcpy(report + 1, &m_status, sizeof(m_status));
+  SendInputReport(report, sizeof(report));
 }
 
-void Wiimote::HandleWriteData(const OutputReportWriteData& wd)
+void Wiimote::HandleWriteData(const wm_output_write_data_t& wd)
 {
   if (m_read_request.size)
   {
@@ -271,16 +270,16 @@ void Wiimote::HandleWriteData(const OutputReportWriteData& wd)
     return;
   }
 
-  ErrorCode error_code = ErrorCode::Success;
+  u8 error_code = WM_ERROR_NONE;
 
-  switch (static_cast<AddressSpace>(wd.space))
+  switch (wd.space)
   {
-  case AddressSpace::EEPROM:
+  case WM_SPACE_EEPROM:
   {
     if (address + wd.size > EEPROM_FREE_SIZE)
     {
       WARN_LOG(WIIMOTE, "WriteData: address + size out of bounds!");
-      error_code = ErrorCode::InvalidAddress;
+      error_code = WM_ERROR_INVALID_ADDRESS;
     }
     else
     {
@@ -290,14 +289,14 @@ void Wiimote::HandleWriteData(const OutputReportWriteData& wd)
   }
   break;
 
-  case AddressSpace::I2CBus:
-  case AddressSpace::I2CBusAlt:
+  case WM_SPACE_I2C:
+  case WM_SPACE_I2C_ALT:
   {
     // Attempting to access the EEPROM directly over i2c results in error 8.
     if (EEPROM_I2C_ADDR == m_read_request.slave_address)
     {
       WARN_LOG(WIIMOTE, "Attempt to write EEPROM directly.");
-      error_code = ErrorCode::InvalidAddress;
+      error_code = WM_ERROR_INVALID_ADDRESS;
       break;
     }
 
@@ -307,7 +306,7 @@ void Wiimote::HandleWriteData(const OutputReportWriteData& wd)
     if (bytes_written != wd.size)
     {
       // A real wiimote gives error 7 for failed write to i2c bus (mainly a non-existent slave)
-      error_code = ErrorCode::Nack;
+      error_code = WM_ERROR_NACK;
     }
   }
   break;
@@ -315,38 +314,38 @@ void Wiimote::HandleWriteData(const OutputReportWriteData& wd)
   default:
     WARN_LOG(WIIMOTE, "WriteData: invalid address space: %#x", (unsigned)wd.space);
     // A real wiimote gives error 6:
-    error_code = ErrorCode::InvalidSpace;
+    error_code = WM_ERROR_INVALID_SPACE;
     break;
   }
 
   // Real wiimotes seem to always ACK data writes.
-  SendAck(OutputReportID::WriteData, error_code);
+  SendAck(WM_OUTPUT_WRITE_DATA, error_code);
 }
 
-void Wiimote::HandleReportRumble(const WiimoteCommon::OutputReportRumble& rpt)
+void Wiimote::HandleReportRumble(const wm_output_rumble_t& rpt)
 {
   SetRumble(rpt.rumble);
 
   // FYI: A real wiimote never seems to ACK a rumble report:
 }
 
-void Wiimote::HandleReportLeds(const WiimoteCommon::OutputReportLeds& rpt)
+void Wiimote::HandleReportLeds(const wm_output_leds_t& rpt)
 {
   m_status.leds = rpt.leds;
 
   if (rpt.ack)
-    SendAck(OutputReportID::LED, ErrorCode::Success);
+    SendAck(WM_OUTPUT_LED, WM_ERROR_NONE);
 }
 
-void Wiimote::HandleIRLogicEnable2(const WiimoteCommon::OutputReportEnableFeature& rpt)
+void Wiimote::HandleIRLogicEnable2(const wm_output_feature_t& rpt)
 {
   // FYI: We ignore this and update camera data regardless.
 
   if (rpt.ack)
-    SendAck(OutputReportID::IRLogicEnable2, ErrorCode::Success);
+    SendAck(WM_OUTPUT_IR_LOGIC_ENABLE2, WM_ERROR_NONE);
 }
 
-void Wiimote::HandleIRLogicEnable(const WiimoteCommon::OutputReportEnableFeature& rpt)
+void Wiimote::HandleIRLogicEnable(const wm_output_feature_t& rpt)
 {
   // Note: Wiibrew currently refers to this report (0x13) as "Enable IR Pixel Clock"
   // however my testing shows this affects the relevant status bit and whether or not
@@ -357,26 +356,26 @@ void Wiimote::HandleIRLogicEnable(const WiimoteCommon::OutputReportEnableFeature
   m_camera_logic.SetEnabled(m_status.ir);
 
   if (rpt.ack)
-    SendAck(OutputReportID::IRLogicEnable, ErrorCode::Success);
+    SendAck(WM_OUTPUT_IR_LOGIC_ENABLE, WM_ERROR_NONE);
 }
 
-void Wiimote::HandleSpeakerMute(const WiimoteCommon::OutputReportEnableFeature& rpt)
+void Wiimote::HandleSpeakerMute(const wm_output_feature_t& rpt)
 {
   m_speaker_mute = rpt.enable;
 
   if (rpt.ack)
-    SendAck(OutputReportID::SpeakerMute, ErrorCode::Success);
+    SendAck(WM_OUTPUT_SPEAKER_MUTE, WM_ERROR_NONE);
 }
 
-void Wiimote::HandleSpeakerEnable(const WiimoteCommon::OutputReportEnableFeature& rpt)
+void Wiimote::HandleSpeakerEnable(const wm_output_feature_t& rpt)
 {
   m_status.speaker = rpt.enable;
 
   if (rpt.ack)
-    SendAck(OutputReportID::SpeakerEnable, ErrorCode::Success);
+    SendAck(WM_OUTPUT_SPEAKER_ENABLE, WM_ERROR_NONE);
 }
 
-void Wiimote::HandleSpeakerData(const WiimoteCommon::OutputReportSpeakerData& rpt)
+void Wiimote::HandleSpeakerData(const wm_output_speaker_data_t& rpt)
 {
   // TODO: Does speaker_mute stop speaker data processing?
   // and what about speaker_enable?
@@ -400,7 +399,7 @@ void Wiimote::HandleSpeakerData(const WiimoteCommon::OutputReportSpeakerData& rp
   // More investigation is needed.
 }
 
-void Wiimote::HandleReadData(const OutputReportReadData& rd)
+void Wiimote::HandleReadData(const wm_output_read_data_t& rd)
 {
   if (m_read_request.size)
   {
@@ -408,19 +407,19 @@ void Wiimote::HandleReadData(const OutputReportReadData& rd)
     WARN_LOG(WIIMOTE, "ReadData: attempting read during active request.");
 
     // A real wm+ sends a busy ack in this situation.
-    SendAck(OutputReportID::ReadData, ErrorCode::Busy);
+    SendAck(WM_OUTPUT_READ_DATA, WM_ERROR_BUSY);
     return;
   }
 
   // Save the request and process it on the next "Update()" call(s)
-  m_read_request.space = static_cast<AddressSpace>(rd.space);
+  m_read_request.space = rd.space;
   m_read_request.slave_address = rd.slave_address;
   m_read_request.address = common_read_be16(rd.address);
   // A zero size request is just ignored, like on the real wiimote.
   m_read_request.size = common_read_be16(rd.size);
 
   DEBUG_LOG(WIIMOTE, "Wiimote::ReadData: %u @ %#04x @ %#04x (%u)",
-            (unsigned)(static_cast<u8>(m_read_request.space)),
+            (unsigned)m_read_request.space,
             (unsigned)m_read_request.slave_address, (unsigned)m_read_request.address,
             (unsigned)m_read_request.size);
 
@@ -444,20 +443,17 @@ bool Wiimote::ProcessReadDataRequest()
     return false;
   }
 
-  TypedInputData<InputReportReadDataReply> rpt(InputReportID::ReadDataReply);
-  auto& reply = rpt.payload;
+  wm_input_read_data_reply_t reply{};
 
+  reply.report_id = WM_INPUT_READ_DATA_REPLY;
   reply.buttons = m_status.buttons;
   reply.address = common_swap16(m_read_request.address);
 
-  // Pre-fill with zeros in case of read-error or read < 16-bytes:
-  memset(reply.data, 0, sizeof(reply.data));
-
-  ErrorCode error_code = ErrorCode::Success;
+  u8 error_code = WM_ERROR_NONE;
 
   switch (m_read_request.space)
   {
-  case AddressSpace::EEPROM:
+  case WM_SPACE_EEPROM:
   {
     if (m_read_request.address + m_read_request.size > EEPROM_FREE_SIZE)
     {
@@ -467,7 +463,7 @@ bool Wiimote::ProcessReadDataRequest()
       // The real Wiimote generate an error for the first
       // request to 0x1770 if we don't replicate that the game will never
       // read the calibration data at the beginning of Eeprom.
-      error_code = ErrorCode::InvalidAddress;
+      error_code = WM_ERROR_INVALID_ADDRESS;
     }
     else
     {
@@ -478,14 +474,14 @@ bool Wiimote::ProcessReadDataRequest()
   }
   break;
 
-  case AddressSpace::I2CBus:
-  case AddressSpace::I2CBusAlt:
+  case WM_SPACE_I2C:
+  case WM_SPACE_I2C_ALT:
   {
     // Attempting to access the EEPROM directly over i2c results in error 8.
     if (EEPROM_I2C_ADDR == m_read_request.slave_address)
     {
       WARN_LOG(WIIMOTE, "Attempt to read EEPROM directly.");
-      error_code = ErrorCode::InvalidAddress;
+      error_code = WM_ERROR_INVALID_ADDRESS;
       break;
     }
 
@@ -499,7 +495,7 @@ bool Wiimote::ProcessReadDataRequest()
       DEBUG_LOG(WIIMOTE, "Responding with read error 7 @ %#x @ %#x (%u)",
                 (unsigned)m_read_request.slave_address, (unsigned)m_read_request.address,
                 (unsigned)m_read_request.size);
-      error_code = ErrorCode::Nack;
+      error_code = WM_ERROR_NACK;
       break;
     }
 
@@ -508,13 +504,13 @@ bool Wiimote::ProcessReadDataRequest()
   break;
 
   default:
-    WARN_LOG(WIIMOTE, "ReadData: invalid address space: %#x", (unsigned)int(m_read_request.space));
+    WARN_LOG(WIIMOTE, "ReadData: invalid address space: %#x", (unsigned)m_read_request.space);
     // A real wiimote gives error 6:
-    error_code = ErrorCode::InvalidSpace;
+    error_code = WM_ERROR_INVALID_SPACE;
     break;
   }
 
-  if (ErrorCode::Success != error_code)
+  if (WM_ERROR_NONE != error_code)
   {
     // Stop processing request on read error:
     m_read_request.size = 0;
@@ -528,9 +524,9 @@ bool Wiimote::ProcessReadDataRequest()
     m_read_request.size -= bytes_to_read;
   }
 
-  reply.error = static_cast<u8>(error_code);
+  reply.error = error_code;
 
-  SendInputReport(rpt.GetData(), rpt.GetSize());
+  SendInputReport(reinterpret_cast<const u8*>(&reply), sizeof(reply));
 
   return true;
 }

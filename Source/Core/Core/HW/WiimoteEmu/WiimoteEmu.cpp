@@ -29,8 +29,6 @@
 #include "Core/HW/Wiimote.h"
 
 #include "Core/HW/WiimoteCommon/DataReport.h"
-#include "Core/HW/WiimoteCommon/WiimoteConstants.h"
-#include "Core/HW/WiimoteCommon/WiimoteHid.h"
 #include "Core/HW/WiimoteEmu/DesiredWiimoteState.h"
 #include "Core/HW/WiimoteEmu/WiimoteEmuC.h"
 #include "Core/HW/WiimoteEmu/Extension/DesiredExtensionState.h"
@@ -40,8 +38,6 @@
 
 namespace WiimoteEmu
 {
-using namespace WiimoteCommon;
-
 static const u16 button_bitmasks[] = {
     Wiimote::BUTTON_A,     Wiimote::BUTTON_B,    Wiimote::BUTTON_ONE, Wiimote::BUTTON_TWO,
     Wiimote::BUTTON_MINUS, Wiimote::BUTTON_PLUS, Wiimote::BUTTON_HOME};
@@ -57,7 +53,7 @@ void Wiimote::Reset()
   SetRumble(false);
 
   // Wiimote starts in non-continuous CORE mode:
-  m_reporting_mode = InputReportID::ReportCore;
+  m_reporting_mode = WM_INPUT_CORE;
   m_reporting_continuous = false;
 
   m_speaker_mute = false;
@@ -201,7 +197,7 @@ static const hid_source_ops_t HID_SOURCE_OPS = {
       FromSource(source)->InterruptDataOutput(data, size);
     },
     [](hid_source_t* source) -> bool {
-      return (FromSource(source)->GetCurrentlyPressedButtons().hex & ButtonData::BUTTON_MASK) != 0;
+      return (FromSource(source)->GetCurrentlyPressedButtons() & WM_BUTTON_MASK) != 0;
     },
 };
 
@@ -398,18 +394,18 @@ bool Wiimote::ProcessExtensionPortEvent()
     return false;
 
   // FYI: This happens even during a read request which continues after the status report is sent.
-  m_reporting_mode = InputReportID::ReportDisabled;
+  m_reporting_mode = WM_INPUT_DISABLED;
 
   DEBUG_LOG(WIIMOTE, "Sending status report due to extension status change.");
 
-  HandleRequestStatus(OutputReportRequestStatus{});
+  HandleRequestStatus();
 
   return true;
 }
 
 void Wiimote::UpdateButtonsStatus(const DesiredWiimoteState& target_state)
 {
-  m_status.buttons.hex = target_state.buttons.hex & ButtonData::BUTTON_MASK;
+  m_status.buttons = target_state.buttons & WM_BUTTON_MASK;
 }
 
 static void GetPassthroughCameraPoints(ControllerEmu::IRPassthrough* ir_passthrough,
@@ -447,15 +443,15 @@ void Wiimote::BuildDesiredWiimoteState(DesiredWiimoteState* target_state, bool i
   StepDynamics();
 
   // Fetch pressed buttons from user input.
-  target_state->buttons.hex = 0;
-  m_buttons->GetState(&target_state->buttons.hex, button_bitmasks);
-  m_dpad->GetState(&target_state->buttons.hex,
+  target_state->buttons = 0;
+  m_buttons->GetState(&target_state->buttons, button_bitmasks);
+  m_dpad->GetState(&target_state->buttons,
                    IsSideways() ? dpad_sideways_bitmasks : dpad_bitmasks);
 
   // Calculate accelerometer state.
   // Calibration values are 8-bit but we want 10-bit precision, so << 2.
-  target_state->acceleration = WiimoteCommon::AccelData(
-      wm_convert_accel_data(GetTotalAcceleration(), ACCEL_ZERO_G << 2, ACCEL_ONE_G << 2));
+  target_state->acceleration =
+      wm_convert_accel_data(GetTotalAcceleration(), ACCEL_ZERO_G << 2, ACCEL_ONE_G << 2);
 
   // Calculate IR camera state.
   if (m_ir_passthrough->IsEnabled() && m_ir_passthrough->AreInputsBound())
@@ -551,46 +547,47 @@ void Wiimote::Update()
 
 void Wiimote::SendDataReport(const DesiredWiimoteState& target_state)
 {
-  if (InputReportID::ReportDisabled == m_reporting_mode)
+  if (WM_INPUT_DISABLED == m_reporting_mode)
   {
     // The wiimote is in this disabled after an extension change.
     // Input reports are not sent, even on button change.
     return;
   }
 
-  if (InputReportID::ReportCore == m_reporting_mode && !m_reporting_continuous)
+  if (WM_INPUT_CORE == m_reporting_mode && !m_reporting_continuous)
   {
     // TODO: we only need to send a report if the data changed when m_reporting_continuous is
     // disabled. It's probably only sensible to check this with REPORT_CORE
   }
 
-  DataReportBuilder rpt_builder(m_reporting_mode);
+  const wm_data_layout_t* const layout = wm_data_layout_of(m_reporting_mode);
+  u8 report[1 + WM_DATA_REPORT_MAX] = {m_reporting_mode};
+  u8* const data = report + 1;
 
   // Core buttons:
-  if (rpt_builder.HasCore())
+  if (layout->has_buttons)
   {
-    rpt_builder.SetCoreData(m_status.buttons);
+    wm_data_set_buttons(layout, data, m_status.buttons);
   }
 
   // Acceleration:
-  if (rpt_builder.HasAccel())
+  if (layout->accel)
   {
-    rpt_builder.SetAccelData(target_state.acceleration);
+    wm_data_set_accel(layout, data, &target_state.acceleration);
   }
 
   // IR Camera:
-  if (rpt_builder.HasIR())
+  if (layout->ir_size)
   {
     // Note: Camera logic currently contains no changing state so we can just update it here.
     // If that changes this should be moved to Wiimote::Update();
     m_camera_logic.Update(target_state.camera_points);
 
     // The real wiimote reads camera data from the i2c bus starting at offset 0x37:
-    const u8 camera_data_offset =
-        CameraLogic::REPORT_DATA_OFFSET + rpt_builder.GetIRDataFormatOffset();
+    const u8 camera_data_offset = CameraLogic::REPORT_DATA_OFFSET + layout->ir_format_offset;
 
-    u8* ir_data = rpt_builder.GetIRDataPtr();
-    const u8 ir_size = rpt_builder.GetIRDataSize();
+    u8* ir_data = data + layout->ir_offset;
+    const u8 ir_size = layout->ir_size;
 
     if (ir_size !=
         wm_i2c_bus_read(&m_i2c_bus, CameraLogic::I2C_ADDR, camera_data_offset, ir_size, ir_data))
@@ -602,7 +599,7 @@ void Wiimote::SendDataReport(const DesiredWiimoteState& target_state)
   }
 
   // Extension port:
-  if (rpt_builder.HasExt())
+  if (layout->ext_size)
   {
     // Prepare extension input first as motion-plus may read from it.
     // This currently happens in Wiimote::Update();
@@ -618,8 +615,8 @@ void Wiimote::SendDataReport(const DesiredWiimoteState& target_state)
       wm_motion_plus_prepare_input(&m_motion_plus, &gyroscope_data);
     }
 
-    u8* ext_data = rpt_builder.GetExtDataPtr();
-    const u8 ext_size = rpt_builder.GetExtDataSize();
+    u8* ext_data = data + layout->ext_offset;
+    const u8 ext_size = layout->ext_size;
 
     if (ext_size != wm_i2c_bus_read(&m_i2c_bus, WM_EXTENSION_REPORT_I2C_SLAVE,
                                     WM_EXTENSION_REPORT_I2C_ADDR, ext_size, ext_data))
@@ -630,22 +627,22 @@ void Wiimote::SendDataReport(const DesiredWiimoteState& target_state)
   }
 
   // Send the report:
-  SendInputReport(rpt_builder.GetDataPtr(), rpt_builder.GetDataSize());
+  SendInputReport(report, 1 + layout->size);
 
   // The interleaved reporting modes toggle back and forth:
-  if (InputReportID::ReportInterleave1 == m_reporting_mode)
-    m_reporting_mode = InputReportID::ReportInterleave2;
-  else if (InputReportID::ReportInterleave2 == m_reporting_mode)
-    m_reporting_mode = InputReportID::ReportInterleave1;
+  if (WM_INPUT_INTERLEAVE1 == m_reporting_mode)
+    m_reporting_mode = WM_INPUT_INTERLEAVE2;
+  else if (WM_INPUT_INTERLEAVE2 == m_reporting_mode)
+    m_reporting_mode = WM_INPUT_INTERLEAVE1;
 }
 
-ButtonData Wiimote::GetCurrentlyPressedButtons()
+u16 Wiimote::GetCurrentlyPressedButtons()
 {
   const auto input_scope = ReadScope();
 
-  ButtonData buttons{};
-  m_buttons->GetState(&buttons.hex, button_bitmasks);
-  m_dpad->GetState(&buttons.hex, IsSideways() ? dpad_sideways_bitmasks : dpad_bitmasks);
+  u16 buttons = 0;
+  m_buttons->GetState(&buttons, button_bitmasks);
+  m_dpad->GetState(&buttons, IsSideways() ? dpad_sideways_bitmasks : dpad_bitmasks);
 
   return buttons;
 }

@@ -10,7 +10,7 @@
 #include "Common/CommonFuncs.h"
 #include "Common/Logging/LogC.h"
 #include "Common/MsgHandler.h"
-#include "Core/HW/WiimoteReal/WiimoteRealC.h"
+#include "Core/HW/WiimoteReal/WiimoteReal.h"
 
 #if defined(_MSC_VER)
 #define CIFACE_THREAD_LOCAL __declspec(thread)

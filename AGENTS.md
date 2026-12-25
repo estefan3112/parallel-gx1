@@ -518,6 +518,11 @@ delivery summary, not in the commit message.
   in `Core/HW/Memmap.c` on its own, and looks at what the host has mapped,
   with its pages and as with larger ones; it must print PASS. Run it for
   any change to that file or to `Common/MemArena*.c`.
+  `Tools/stutter/realwm.sh` runs `Core/HW/WiimoteReal` with HID devices
+  that are made up: what goes through a real Wii Remote, the slots and the
+  pool, and the core going while remotes are found, do not answer or do
+  not open; it must print PASS. Run it for any change to that folder or to
+  `Core/HW/WiimoteCommon`.
 
 ### Measuring honestly
 

@@ -644,6 +644,8 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Extension/UDrawTablet.c \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/ExtensionPort.c \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/I2CBus.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteCommon/DataReport.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteReal/WiimoteReal.c \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/MotionPlus.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreterEmitter.c \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceMic.c
@@ -811,12 +813,10 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDMath.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDThread.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/FileMonitor.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteCommon/DataReport.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Camera.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/EmuSubroutines.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/Speaker.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteEmu/WiimoteEmu.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteReal/WiimoteReal.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/IosDevices.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/MIOS.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSI.cpp \
@@ -937,8 +937,8 @@ else
 endif
 endif
 ifeq ($(HAVE_HIDAPI),1)
-   DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteReal/IOhidapi.cpp
+   DOLPHIN_SOURCES_C += \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteReal/IOhidapi.c
 endif
 ifeq ($(HAVE_LIBUSB),1)
    DOLPHIN_SOURCES_C += \
@@ -959,9 +959,8 @@ ifeq ($(OS_WIN),1)
 	$(CORE_DIR)/Source/Core/Common/WindowsRegistry.c \
 	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerWin.c
    DOLPHIN_SOURCES_C += \
-	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAP_Win32.c
-   DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/Core/HW/WiimoteReal/IOWin.cpp
+	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAP_Win32.c \
+	$(CORE_DIR)/Source/Core/Core/HW/WiimoteReal/IOWin.c
 endif
 ifeq ($(HAVE_D3D),1)
    DOLPHIN_SOURCES_CXX += \

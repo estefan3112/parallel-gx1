@@ -53,7 +53,6 @@
 #include "Core/HW/SystemTimers.h"
 #include "Core/HW/VideoInterface.h"
 #include "Core/HW/Wiimote.h"
-#include "Core/HW/WiimoteReal/WiimoteRealC.h"
 #include "Core/Host.h"
 #include "Core/IOS/IosKernel.h"
 #include "Core/MemTools.h"
@@ -206,7 +205,7 @@ static void CPUSetInitialExecutionState(Core::System& system)
 {
   // The CPU starts in stepping state, and will wait until a new state is set before executing.
   const bool paused = g_core_config.boot_to_pause;
-  SetState(system, paused ? State::Paused : State::Running, true, true);
+  SetState(system, paused ? State::Paused : State::Running);
 }
 
 // Create the CPU thread, which is a CPU + Video thread in Single Core mode.
@@ -521,8 +520,7 @@ void EmuThread(Core::System& system, boot_parameters_t* boot)
 
 // Set or get the running state
 
-void SetState(Core::System& system, State state, bool report_state_change,
-              bool override_achievement_restrictions)
+void SetState(Core::System& system, State state)
 {
   {
     // State cannot be controlled until the CPU Thread is operational
@@ -535,18 +533,11 @@ void SetState(Core::System& system, State state, bool report_state_change,
       // NOTE: GetState() will return State::Paused immediately, even before anything has
       //   stopped (including the CPU).
       cpu_set_stepping(&system.GetCPU(), true);  // Break
-      wiimote_real_pause();
       ResetRumble();
       break;
     case State::Running:
-    {
       cpu_set_stepping(&system.GetCPU(), false);
-      /* a frame step runs for one frame only: nothing for the remotes to
-       * resume, and nothing posted to their manager every frame */
-      if (report_state_change)
-        wiimote_real_resume();
       break;
-    }
     default:
       PanicAlert("Invalid state");
       break;
@@ -646,7 +637,7 @@ void RunField(Core::System& system)
     core_frame_gate_kick();
   }
   if (GetState(system) == State::Paused)
-    SetState(system, State::Running, false);
+    SetState(system, State::Running);
 }
 
 void SingleCorePostRunShutdown()
@@ -730,6 +721,11 @@ bool core_is_running(core_system_t* system)
   return Core::IsRunning(*system);
 }
 
+void core_run_on_cpu_thread(core_system_t* system, void (*run)(void* context), void* context)
+{
+  Core::RunOnCPUThread(*system, run, context);
+}
+
 bool core_is_uninitialized(core_system_t* system)
 {
   return Core::IsUninitialized(*system);
@@ -793,7 +789,7 @@ void core_frame_gate_kick(void)
 void core_step_frame(core_system_t* system)
 {
   Core::s_frame_step = true;
-  Core::SetState(*system, Core::State::Running, false, true);
+  Core::SetState(*system, Core::State::Running);
 }
 
 void core_on_new_field(core_system_t* system)

@@ -25,7 +25,7 @@
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/HW/ProcessorInterface.h"
-#include "Core/HW/WiimoteReal/WiimoteRealC.h"
+#include "Core/HW/WiimoteReal/WiimoteReal.h"
 #include "Core/IOS/IosKernel.h"
 #include "Core/IOS/STM/IosStm.h"
 #include "Core/System.h"

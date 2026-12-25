@@ -11,7 +11,7 @@
 #include "Core/HW/CPU.h"
 #include "Core/HW/WiimoteCommon/HidSource.h"
 #include "Core/HW/WiimoteEmu/WiimoteEmuC.h"
-#include "Core/HW/WiimoteReal/WiimoteRealC.h"
+#include "Core/HW/WiimoteReal/WiimoteReal.h"
 #include "Core/IOS/USB/Bluetooth/BluetoothEmu.h"
 #include "Core/State.h"
 #include "Core/SystemC.h"
