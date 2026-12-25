@@ -653,7 +653,7 @@ static void ReloadTextures(Core::System& system)
   if (system.IsWii() && !config_get_bool(&MAIN_BLUETOOTH_PASSTHROUGH_ENABLED))
     wiimotes_generate_textures();
 
-  HiresTexture::Update();
+  hires_textures_update();
 }
 
 void OnTitleDirectlyBooted(Core::System& system)

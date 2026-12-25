@@ -33,11 +33,7 @@ struct gfx_staging_texture;
 struct pointer_wrap;
 struct SamplerState;
 
-namespace VideoCommon
-{
-class CustomTextureData;
-class GameTextureAsset;
-}  // namespace VideoCommon
+struct custom_texture;
 
 // The copy filter as the shaders take it: the weights of the row above, the row itself and
 // the row below, each summed
@@ -144,8 +140,7 @@ struct TCacheEntry
   // The name graphics mods know it by, empty until it is needed
   char texture_info_name[TextureInfo::NAME_SIZE] = "";
 
-  TimePoint last_load_time;
-  HiresTexture* hires_texture = nullptr;  // the pack keeps it
+  struct hires_texture* hires_texture = nullptr;  // the pack keeps it
 
   TCacheEntry(struct gfx_texture* tex, struct gfx_framebuffer* fb);
 
@@ -451,8 +446,6 @@ private:
     int frameCount;
   };
 
-  static bool DidLinkedAssetsChange(const TCacheEntry& entry);
-
   TCacheEntry* LoadImpl(u32 stage, bool force_reload);
 
   bool CreateUtilityTextures();
@@ -461,7 +454,7 @@ private:
 
   RcTcacheEntry CreateTextureEntry(const TextureCreationInfo& creation_info,
                                    const TextureInfo& texture_info, int safety_color_sample_size,
-                                   VideoCommon::CustomTextureData* custom_texture_data,
+                                   const struct custom_texture* custom_texture,
                                    bool custom_arbitrary_mipmaps, bool skip_texture_dump);
 
   RcTcacheEntry GetXFBFromCache(u32 address, u32 width, u32 height, u32 stride);

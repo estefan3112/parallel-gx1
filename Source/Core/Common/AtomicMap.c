@@ -20,13 +20,6 @@ struct atomic_slot_map
    retro_atomic_ptr_t heads[1]; /* buckets entries */
 };
 
-struct atomic_value_map
-{
-   atomic_slot_map_t *slots;
-   quiesce_free_fn    free_value;
-   quiesce_t          quiesce;
-};
-
 /* FNV-1a */
 static size_t atomic_map_hash(const void *key, size_t len)
 {
@@ -154,76 +147,4 @@ void atomic_slot_map_for_each(atomic_slot_map_t *map,
       for (; node; node = node->next)
          fn(&node->slot, ctx);
    }
-}
-
-atomic_value_map_t *atomic_value_map_new(size_t buckets, quiesce_free_fn free_value)
-{
-   atomic_value_map_t *map = (atomic_value_map_t*)malloc(sizeof(*map));
-
-   if (!map)
-      return NULL;
-   map->slots = atomic_slot_map_new(buckets);
-   if (!map->slots)
-   {
-      free(map);
-      return NULL;
-   }
-   map->free_value = free_value;
-   quiesce_init(&map->quiesce);
-   return map;
-}
-
-static void atomic_value_map_free_slot(retro_atomic_ptr_t *slot, void *ctx)
-{
-   atomic_value_map_t *map   = (atomic_value_map_t*)ctx;
-   quiesce_node_t     *value = (quiesce_node_t*)retro_atomic_load_acquire_ptr(slot);
-
-   if (value)
-      map->free_value(value);
-}
-
-void atomic_value_map_free(atomic_value_map_t *map)
-{
-   if (!map)
-      return;
-   atomic_slot_map_for_each(map->slots, atomic_value_map_free_slot, map);
-   quiesce_deinit(&map->quiesce);
-   atomic_slot_map_free(map->slots);
-   free(map);
-}
-
-void atomic_value_map_enter(atomic_value_map_t *map)
-{
-   quiesce_enter(&map->quiesce);
-}
-
-void atomic_value_map_exit(atomic_value_map_t *map)
-{
-   quiesce_exit(&map->quiesce);
-}
-
-quiesce_node_t *atomic_value_map_get(atomic_value_map_t *map,
-      const void *key, size_t len)
-{
-   retro_atomic_ptr_t *slot = atomic_slot_map_find(map->slots, key, len);
-   return slot ? (quiesce_node_t*)retro_atomic_load_acquire_ptr(slot) : NULL;
-}
-
-void atomic_value_map_set(atomic_value_map_t *map,
-      const void *key, size_t len, quiesce_node_t *value)
-{
-   retro_atomic_ptr_t *slot;
-   quiesce_node_t     *old = NULL;
-
-   quiesce_enter(&map->quiesce);
-   /* Erasing a key that was never added adds nothing. */
-   slot = value ? atomic_slot_map_slot(map->slots, key, len)
-                : atomic_slot_map_find(map->slots, key, len);
-   if (slot)
-      old = (quiesce_node_t*)retro_atomic_exchange_ptr(slot, value);
-   else if (value)
-      map->free_value(value);
-   if (old)
-      quiesce_retire(&map->quiesce, old, map->free_value);
-   quiesce_exit(&map->quiesce);
 }

@@ -37,9 +37,8 @@
 
 #include "VideoBackends/Software/TextureEncoder.h"
 
-#include "VideoCommon/Assets/CustomTextureData.h"
-#include "VideoCommon/Assets/TextureAssetUtils.h"
 #include "VideoCommon/BPMemory.h"
+#include "VideoCommon/CustomTexture.h"
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/Gfx.h"
 #include "VideoCommon/GraphicsModSystem/Runtime/FBInfo.h"
@@ -48,7 +47,6 @@
 #include "VideoCommon/OpcodeDecoding.h"
 #include "VideoCommon/PixelShaderManager.h"
 #include "VideoCommon/Present.h"
-#include "VideoCommon/Resources/CustomResourceManager.h"
 #include "VideoCommon/ShaderCache.h"
 #include "VideoCommon/TMEM.h"
 #include "VideoCommon/TextureConversionShader.h"
@@ -512,8 +510,6 @@ void TextureCacheBase::Shutdown()
   // Clear pending EFB copies first, so we don't try to flush them.
   ClearPendingEFBCopies();
 
-  HiresTexture::Shutdown();
-
   // For correctness, we need to invalidate textures before the gpu context starts shutting down.
   Invalidate();
 }
@@ -570,7 +566,7 @@ void TextureCacheBase::OnConfigChanged(const video_config_t& config)
   if (config.bHiresTextures != m_backup_config.hires_textures ||
       config.bCacheHiresTextures != m_backup_config.cache_hires_textures)
   {
-    HiresTexture::Update();
+    hires_textures_update();
   }
 
   // TODO: Invalidating texcache is really stupid in some of these cases
@@ -675,16 +671,6 @@ void TextureCacheBase::SetBackupConfig(const video_config_t& config)
   m_backup_config.disable_vram_copies = config.bDisableCopyToVRAM;
   m_backup_config.arbitrary_mipmap_detection = config.bArbitraryMipmapDetection;
   m_backup_config.graphics_mods = config.bGraphicMods;
-}
-
-bool TextureCacheBase::DidLinkedAssetsChange(const TCacheEntry& entry)
-{
-  if (!entry.hires_texture)
-    return false;
-
-  const auto* resource = entry.hires_texture->LoadTexture();
-
-  return resource->GetLoadTime() > entry.last_load_time;
 }
 
 RcTcacheEntry TextureCacheBase::CreatePaletteEntryWithOffset(const RcTcacheEntry& entry,
@@ -1749,10 +1735,16 @@ TCacheEntry* TextureCacheBase::Load(u32 stage)
 {
   if (auto entry = LoadImpl(stage, false))
   {
-    if (!DidLinkedAssetsChange(*entry))
+    if (!entry->hires_texture)
+      return entry;
+    // the pack's texture takes the place of the game's once it is loaded
+    if (entry->is_custom_tex)
     {
+      hires_texture_touch(entry->hires_texture);
       return entry;
     }
+    if (!hires_texture_request(entry->hires_texture))
+      return entry;
 
     InvalidateTexture(GetTexCacheIter(entry));
     return LoadImpl(stage, true);
@@ -2078,38 +2070,32 @@ RcTcacheEntry TextureCacheBase::GetTexture(const int textureCacheSafetyColorSamp
     InvalidateTexture(oldest_entry);
   }
 
-  HiresTexture* hires_texture = nullptr;
+  struct hires_texture* hires_texture = nullptr;
   bool has_arbitrary_mipmaps = false;
   bool skip_texture_dump = false;
-  // borrowed from the resource
-  VideoCommon::CustomTextureData* custom_texture_data = nullptr;
-  TimePoint load_time = {};
+  const struct custom_texture* custom_texture = nullptr;
   if (g_ActiveConfig.bHiresTextures)
   {
-    hires_texture = HiresTexture::Search(texture_info);
+    const TextureInfo::NameDetails name = texture_info.CalculateTextureName();
+    hires_texture =
+        hires_textures_search(name.base_name, name.texture_name, name.tlut_name, name.format_name);
     if (hires_texture)
     {
-      has_arbitrary_mipmaps = hires_texture->HasArbitraryMipmaps();
-      const auto resource = hires_texture->LoadTexture();
-      load_time = resource->GetLoadTime();
-      custom_texture_data = resource->GetData();
-      if (custom_texture_data && !VideoCommon::ValidateTextureData(
-                                     hires_texture->GetId(), *custom_texture_data,
-                                     texture_info.GetRawWidth(), texture_info.GetRawHeight()))
+      has_arbitrary_mipmaps = hires_texture_has_arbitrary_mipmaps(hires_texture);
+      custom_texture = hires_texture_request(hires_texture);
+      if (custom_texture)
       {
-        custom_texture_data = nullptr;
-        load_time = {};
+        custom_texture_check_size(custom_texture, hires_texture_path(hires_texture),
+                                  texture_info.GetRawWidth(), texture_info.GetRawHeight());
       }
       skip_texture_dump = true;
     }
   }
 
-  auto entry =
-      CreateTextureEntry(TextureCreationInfo{base_hash, full_hash, bytes_per_block, palette_size},
-                         texture_info, textureCacheSafetyColorSampleSize, custom_texture_data,
-                         has_arbitrary_mipmaps, skip_texture_dump);
+  auto entry = CreateTextureEntry(
+      TextureCreationInfo{base_hash, full_hash, bytes_per_block, palette_size}, texture_info,
+      textureCacheSafetyColorSampleSize, custom_texture, has_arbitrary_mipmaps, skip_texture_dump);
   entry->hires_texture = hires_texture;
-  entry->last_load_time = load_time;
   if (g_ActiveConfig.bGraphicMods)
   {
     texture_info.CalculateTextureName().GetFullName(entry->texture_info_name,
@@ -2118,13 +2104,12 @@ RcTcacheEntry TextureCacheBase::GetTexture(const int textureCacheSafetyColorSamp
   return entry;
 }
 
-// Note: the following function assumes all CustomTextureData has a single slice.  This is verified
-// with the 'GameTexture::Validate' function after the data is loaded. Only a single slice is
-// expected because each texture is loaded into a texture array
-RcTcacheEntry TextureCacheBase::CreateTextureEntry(
-    const TextureCreationInfo& creation_info, const TextureInfo& texture_info,
-    const int safety_color_sample_size, VideoCommon::CustomTextureData* custom_texture_data,
-    const bool custom_arbitrary_mipmaps, bool skip_texture_dump)
+RcTcacheEntry TextureCacheBase::CreateTextureEntry(const TextureCreationInfo& creation_info,
+                                                   const TextureInfo& texture_info,
+                                                   const int safety_color_sample_size,
+                                                   const struct custom_texture* custom_texture,
+                                                   const bool custom_arbitrary_mipmaps,
+                                                   bool skip_texture_dump)
 {
 #ifdef __APPLE__
   const bool no_mips = g_ActiveConfig.bNoMipmapping;
@@ -2133,20 +2118,19 @@ RcTcacheEntry TextureCacheBase::CreateTextureEntry(
 #endif
 
   RcTcacheEntry entry;
-  if (custom_texture_data)
+  if (custom_texture)
   {
-    const u32 texLevels = no_mips ? 1 : custom_texture_data->m_slices[0].m_level_count;
-    const auto& first_level = custom_texture_data->m_slices[0].m_levels[0];
+    const u32 texLevels = no_mips ? 1 : custom_texture->level_count;
+    const auto& first_level = custom_texture->levels[0];
     const struct gfx_texture_config config =
         gfx_texture_config_make(first_level.width, first_level.height, texLevels, 1, 1,
                                 first_level.format, 0, GFX_TEXTYPE_2D_ARRAY);
     entry = AllocateCacheEntry(config);
     if (!entry) [[unlikely]]
       return entry;
-    const auto& slice = custom_texture_data->m_slices[0];
-    for (u32 level_index = 0; level_index < std::min(texLevels, slice.m_level_count); ++level_index)
+    for (u32 level_index = 0; level_index < texLevels; ++level_index)
     {
-      const auto& level = slice.m_levels[level_index];
+      const auto& level = custom_texture->levels[level_index];
       gfx_texture_load(entry->texture, level_index, level.width, level.height, level.row_length,
                        level.data.data, level.data.size, 0);
     }

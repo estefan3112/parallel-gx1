@@ -43,10 +43,6 @@ typedef struct processor_interface processor_interface_t;
 typedef struct serial_interface serial_interface_t;
 typedef struct system_timers system_timers_t;
 typedef struct usb_scan usb_scan_t;
-namespace VideoCommon
-{
-class CustomResourceManager;
-}  // namespace VideoCommon
 typedef struct video_interface video_interface_t;
 
 namespace Core
@@ -122,7 +118,6 @@ public:
   vertex_shader_manager_t& GetVertexShaderManager() const;
   xf_state_t& GetXFState() const;
   video_interface_t& GetVideoInterface() const;
-  VideoCommon::CustomResourceManager& GetCustomResourceManager() const;
   struct video_events& GetVideoEvents() const;
 
 private:

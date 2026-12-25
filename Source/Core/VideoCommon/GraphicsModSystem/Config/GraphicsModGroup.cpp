@@ -72,15 +72,15 @@ void GraphicsModGroupConfig::Load()
 
   path_list_t directories;
   path_list_init(&directories);
-  GetTextureDirectoriesWithGameId(common_file_user_path(D_GRAPHICSMOD_IDX), m_game_id.c_str(),
-                                  &directories);
+  hires_texture_directories(common_file_user_path(D_GRAPHICSMOD_IDX), m_game_id.c_str(),
+                            &directories);
   for (unsigned i = 0; i < directories.count; i++)
     try_add_mod(path_list_get(&directories, i), GraphicsModConfig::Source::User);
 
   const std::string system_directory =
       std::string(common_file_sys_directory()) + DOLPHIN_SYSTEM_GRAPHICS_MOD_DIR;
   path_list_clear(&directories);
-  GetTextureDirectoriesWithGameId(system_directory.c_str(), m_game_id.c_str(), &directories);
+  hires_texture_directories(system_directory.c_str(), m_game_id.c_str(), &directories);
   for (unsigned i = 0; i < directories.count; i++)
     try_add_mod(path_list_get(&directories, i), GraphicsModConfig::Source::System);
   path_list_free(&directories);

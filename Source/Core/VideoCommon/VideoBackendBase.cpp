@@ -53,10 +53,10 @@
 #include "VideoCommon/GeometryShaderManager.h"
 #include "VideoCommon/Gfx.h"
 #include "VideoCommon/GraphicsModSystem/Runtime/GraphicsModManager.h"
+#include "VideoCommon/HiresTextures.h"
 #include "VideoCommon/PixelEngine.h"
 #include "VideoCommon/PixelShaderManager.h"
 #include "VideoCommon/Present.h"
-#include "VideoCommon/Resources/CustomResourceManager.h"
 #include "VideoCommon/TMEM.h"
 #include "VideoCommon/TextureCacheBase.h"
 #include "VideoCommon/VertexLoaderManager.h"
@@ -527,15 +527,14 @@ bool VideoBackendBase::InitializeShared(struct gfx_device* gfx, VertexManagerBas
   }
 
   g_shader_cache->InitializeShaderCache();
-  system.GetCustomResourceManager().Initialize();
+  hires_textures_init();
 
   return true;
 }
 
 void VideoBackendBase::ShutdownShared()
 {
-  auto& system = Core::System::GetInstance();
-  system.GetCustomResourceManager().Shutdown();
+  hires_textures_free();
   /* the GBAs render into the GPU's memory: given back before it goes */
   GBAScreensRevoke();
   delete g_presenter;

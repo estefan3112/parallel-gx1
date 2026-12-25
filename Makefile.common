@@ -431,7 +431,9 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoCommon/PixelShaderManager.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/VertexShaderManager.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/XFStateManager.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/CustomTexture.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/FramebufferManager.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/HiresTextures.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/Gfx.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/GfxBackend.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/PipelineUtils.c \
@@ -735,12 +737,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/DiscIO/WbfsBlob.cpp \
 	$(CORE_DIR)/Source/Core/DiscIO/WIABlob.cpp \
 	$(CORE_DIR)/Source/Core/DiscIO/WiiEncryptionCache.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/Assets/CustomAssetCache.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/Assets/CustomAssetLoader.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/Assets/CustomTextureData.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/Assets/DirectFilesystemAssetLibrary.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/Assets/TextureAsset.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/Assets/TextureAssetUtils.cpp \
 		$(CORE_DIR)/Source/Core/VideoCommon/AsyncShaderCompiler.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPStructs.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/CPUCull.cpp \
@@ -754,14 +750,11 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Runtime/Actions/SkipAction.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Runtime/GraphicsModActionFactory.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Runtime/GraphicsModManager.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/HiresTextures.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/OpcodeDecoding.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/PixelEngine.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GBAScreens.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/PostProcessing.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/Present.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/Resources/CustomResourceManager.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/Resources/TextureDataResource.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/ShaderCache.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/TextureCacheBase.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/TextureInfo.cpp \

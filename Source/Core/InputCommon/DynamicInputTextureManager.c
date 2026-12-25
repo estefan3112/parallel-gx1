@@ -13,7 +13,7 @@
 #include "Common/FileUtil.h"
 #include "Common/PathList.h"
 #include "Core/ConfigManager.h"
-#include "VideoCommon/HiresTexturesC.h"
+#include "VideoCommon/HiresTextures.h"
 
 void dit_manager_free(dit_manager_t *manager)
 {
@@ -43,8 +43,7 @@ void dit_manager_load(dit_manager_t *manager)
    for (i = 0; i < id_count; i++)
    {
       path_list_clear(&directories);
-      video_hires_texture_dirs_with_game_id(common_file_user_path(D_DYNAMICINPUT_IDX), ids[i],
-                                            &directories);
+      hires_texture_directories(common_file_user_path(D_DYNAMICINPUT_IDX), ids[i], &directories);
       if (directories.count)
          break;
    }

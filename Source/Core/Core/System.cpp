@@ -38,7 +38,6 @@
 #include "VideoCommon/GeometryShaderManager.h"
 #include "VideoCommon/PixelEngine.h"
 #include "VideoCommon/PixelShaderManager.h"
-#include "VideoCommon/Resources/CustomResourceManager.h"
 #include "VideoCommon/VertexShaderManager.h"
 #include "VideoCommon/VideoEvents.h"
 #include "VideoCommon/XFStateManager.h"
@@ -318,7 +317,6 @@ struct System::Impl
     OwnedJitInterface(const OwnedJitInterface&) = delete;
     OwnedJitInterface& operator=(const OwnedJitInterface&) = delete;
   } m_jit_interface;
-  VideoCommon::CustomResourceManager m_custom_resource_manager;
   struct OwnedFifoPlayer
   {
     fifo_player_t fp;
@@ -528,11 +526,6 @@ xf_state_t& System::GetXFState() const
 video_interface_t& System::GetVideoInterface() const
 {
   return m_impl->m_video_interface.vi;
-}
-
-VideoCommon::CustomResourceManager& System::GetCustomResourceManager() const
-{
-  return m_impl->m_custom_resource_manager;
 }
 
 video_events_t& System::GetVideoEvents() const

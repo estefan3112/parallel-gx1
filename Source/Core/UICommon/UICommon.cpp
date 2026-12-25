@@ -3,9 +3,7 @@
 
 #include "UICommon/UICommon.h"
 
-#include <algorithm>
 #include <clocale>
-#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <locale>
@@ -16,7 +14,6 @@
 #include "Common/Config/Config.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/LogManager.h"
-#include "Common/MathUtil.h"
 #include "Common/MsgHandler.h"
 
 #include "Core/Config/HostDefaults.h"
@@ -191,22 +188,4 @@ bool TriggerSTMPowerEvent()
   return true;
 }
 
-std::string FormatSize(u64 bytes, int decimals)
-{
-  // i18n: The symbol for the unit "bytes"
-  const char* const unit_symbols[] = {_trans("B"),   _trans("KiB"), _trans("MiB"), _trans("GiB"),
-                                      _trans("TiB"), _trans("PiB"), _trans("EiB")};
-
-  // Find largest power of 2 less than size.
-  // div 10 to get largest named unit less than size
-  // 10 == log2(1024) (number of B in a KiB, KiB in a MiB, etc)
-  // Max value is 63 / 10 = 6
-  const int unit = common_int_log2(std::max<u64>(bytes, 1)) / 10;
-
-  // Don't need exact values, only 5 most significant digits
-  const double unit_size = std::pow(2, unit * 10);
-  char text[48];
-  snprintf(text, sizeof(text), "%.*f %s", decimals, bytes / unit_size, unit_symbols[unit]);
-  return text;
-}
 }  // namespace UICommon
