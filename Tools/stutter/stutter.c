@@ -4,7 +4,7 @@
  *
  *    stutter <core> <content> [options]
  *
- *    --backend vulkan|software|deko3d  renderer (vulkan)
+ *    --backend vulkan|software|deko3d|gl  renderer (vulkan)
  *    --frames N                  retro_run calls at most (300)
  *    --new N                     stop once N new pictures were presented
  *    --boot N                    the first N runs are boot, reported apart (1)
@@ -41,7 +41,11 @@
  * Windows (MSYS2 MINGW64): the same, without -ldl -lpthread. The Vulkan
  * loader is opened at run time. The deko3d renderer runs without its console
  * on a stand-in for the library (Tools/deko3d/mock.h), built in with
- * -DHAVE_DEKO3D (Tools/deko3d/pictures.sh). */
+ * -DHAVE_DEKO3D (Tools/deko3d/pictures.sh). The OpenGL renderer draws into a
+ * context of EGL's with no window, built in with -DHAVE_EGL and linked with
+ * -lEGL, at the highest version the driver has, at the one STUTTER_GL_VERSION
+ * names (3.3) or on OpenGL ES (es); with --check, the errors GL keeps of the
+ * core's calls are counted and fail the run. */
 #ifndef _WIN32
 #define _POSIX_C_SOURCE 200112L
 #endif
@@ -69,6 +73,10 @@
 #ifdef HAVE_DEKO3D
 #include <libretro_deko3d.h>
 #include "mock.h"
+#endif
+
+#ifdef HAVE_EGL
+#include <EGL/egl.h>
 #endif
 
 #define SYNC_COUNT 3
@@ -442,6 +450,192 @@ static void dk_finish(void)
 }
 #endif
 
+#ifdef HAVE_EGL
+/* OpenGL: a context with no window, and the framebuffer the core is told is the frontend's */
+
+#define GLV_FRAMEBUFFER 0x8D40
+#define GLV_READ_FRAMEBUFFER 0x8CA8
+#define GLV_COLOR_ATTACHMENT0 0x8CE0
+#define GLV_TEXTURE_2D 0x0DE1
+#define GLV_RGBA 0x1908
+#define GLV_RGBA8 0x8058
+#define GLV_UNSIGNED_BYTE 0x1401
+#define GLV_PACK_ALIGNMENT 0x0D05
+#define GLV_PACK_ROW_LENGTH 0x0D02
+#define GLV_PIXEL_PACK_BUFFER 0x88EB
+#define GLV_MAX_SIDE 4096
+#define GLV_EGL_OPENGL_ES3_BIT 0x0040
+#ifndef EGL_PLATFORM_SURFACELESS_MESA
+#define EGL_PLATFORM_SURFACELESS_MESA 0x31DD
+#endif
+#ifndef EGL_CONTEXT_MAJOR_VERSION
+#define EGL_CONTEXT_MAJOR_VERSION 0x3098
+#define EGL_CONTEXT_MINOR_VERSION 0x30FB
+#define EGL_CONTEXT_OPENGL_PROFILE_MASK 0x30FD
+#define EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT 0x00000001
+#endif
+
+static EGLDisplay gl_display;
+static EGLContext gl_context;
+static unsigned gl_fbo, gl_texture;
+static void (*gl_GenFramebuffers)(int, unsigned *);
+static void (*gl_BindFramebuffer)(unsigned, unsigned);
+static void (*gl_FramebufferTexture2D)(unsigned, unsigned, unsigned, unsigned, int);
+static void (*gl_GenTextures)(int, unsigned *);
+static void (*gl_BindTexture)(unsigned, unsigned);
+static void (*gl_TexImage2D)(unsigned, int, int, int, int, int, unsigned, unsigned,
+      const void *);
+static void (*gl_ReadPixels)(int, int, int, int, unsigned, unsigned, void *);
+static void (*gl_PixelStorei)(unsigned, int);
+static void (*gl_BindBuffer)(unsigned, unsigned);
+static void (*gl_Finish)(void);
+static unsigned (*gl_GetError)(void);
+static unsigned gl_errors;
+
+/* OpenGL ES, at the version the core asks for, where STUTTER_GL_VERSION is es */
+static int gl_wants_es(void)
+{
+   const char *version = getenv("STUTTER_GL_VERSION");
+   return version && !strcmp(version, "es");
+}
+
+static uintptr_t gl_current_framebuffer(void) { return gl_fbo; }
+static retro_proc_address_t gl_proc_address(const char *sym)
+{
+   return (retro_proc_address_t)eglGetProcAddress(sym);
+}
+
+#define GLFN(name) memcpy(&gl_##name, &fn, sizeof(fn) * ((fn = eglGetProcAddress("gl" #name)) != 0))
+
+static int gl_bring_up(void)
+{
+   EGLint config_attribs[5];
+   const int es = gl_wants_es();
+   EGLint context_attribs[7];
+   EGLConfig config;
+   EGLint count = 0, n = 0;
+   __eglMustCastToProperFunctionPointerType fn;
+   const char *version = getenv("STUTTER_GL_VERSION");
+   unsigned major = hw.version_major, minor = hw.version_minor;
+   EGLDisplay (*get_platform_display)(EGLenum, void *, const EGLint *);
+
+   fn = eglGetProcAddress("eglGetPlatformDisplayEXT");
+   memcpy(&get_platform_display, &fn, sizeof(fn));
+   config_attribs[0] = EGL_SURFACE_TYPE;
+   config_attribs[1] = EGL_PBUFFER_BIT;
+   config_attribs[2] = EGL_RENDERABLE_TYPE;
+   config_attribs[3] = es ? GLV_EGL_OPENGL_ES3_BIT : EGL_OPENGL_BIT;
+   config_attribs[4] = EGL_NONE;
+   gl_display = get_platform_display
+         ? get_platform_display(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, NULL)
+         : eglGetDisplay(EGL_DEFAULT_DISPLAY);
+   if (gl_display == EGL_NO_DISPLAY || !eglInitialize(gl_display, NULL, NULL)
+         || !eglBindAPI(es ? EGL_OPENGL_ES_API : EGL_OPENGL_API)
+         || !eglChooseConfig(gl_display, config_attribs, &config, 1, &count) || count < 1)
+      return 0;
+   /* the highest version there is, as a frontend asks for, or the one named */
+   if (version && (!*version || es))
+      version = NULL;
+   if (version)
+      sscanf(version, "%u.%u", &major, &minor);
+   else if (hw.context_type == RETRO_HW_CONTEXT_OPENGL_CORE)
+   {
+      major = 4;
+      minor = 6;
+   }
+   for (;;)
+   {
+      n = 0;
+      context_attribs[n++] = EGL_CONTEXT_MAJOR_VERSION;
+      context_attribs[n++] = (EGLint)major;
+      context_attribs[n++] = EGL_CONTEXT_MINOR_VERSION;
+      context_attribs[n++] = (EGLint)minor;
+      if (hw.context_type == RETRO_HW_CONTEXT_OPENGL_CORE)
+      {
+         context_attribs[n++] = EGL_CONTEXT_OPENGL_PROFILE_MASK;
+         context_attribs[n++] = EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT;
+      }
+      context_attribs[n] = EGL_NONE;
+      gl_context = eglCreateContext(gl_display, config, EGL_NO_CONTEXT, context_attribs);
+      if (gl_context != EGL_NO_CONTEXT || version || es || major < 4 || minor == 0)
+         break;
+      minor--;
+   }
+   if (gl_context == EGL_NO_CONTEXT
+         || !eglMakeCurrent(gl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, gl_context))
+      return 0;
+   GLFN(GenFramebuffers);
+   GLFN(BindFramebuffer);
+   GLFN(FramebufferTexture2D);
+   GLFN(GenTextures);
+   GLFN(BindTexture);
+   GLFN(TexImage2D);
+   GLFN(ReadPixels);
+   GLFN(PixelStorei);
+   GLFN(BindBuffer);
+   GLFN(Finish);
+   GLFN(GetError);
+   if (!gl_GenFramebuffers || !gl_BindFramebuffer || !gl_FramebufferTexture2D || !gl_GenTextures
+         || !gl_BindTexture || !gl_TexImage2D || !gl_ReadPixels || !gl_PixelStorei
+         || !gl_BindBuffer || !gl_Finish || !gl_GetError)
+      return 0;
+   gl_GenTextures(1, &gl_texture);
+   gl_BindTexture(GLV_TEXTURE_2D, gl_texture);
+   gl_TexImage2D(GLV_TEXTURE_2D, 0, GLV_RGBA8, GLV_MAX_SIDE, GLV_MAX_SIDE, 0, GLV_RGBA,
+         GLV_UNSIGNED_BYTE, NULL);
+   gl_BindTexture(GLV_TEXTURE_2D, 0);
+   gl_GenFramebuffers(1, &gl_fbo);
+   gl_BindFramebuffer(GLV_FRAMEBUFFER, gl_fbo);
+   gl_FramebufferTexture2D(GLV_FRAMEBUFFER, GLV_COLOR_ATTACHMENT0, GLV_TEXTURE_2D, gl_texture,
+         0);
+   gl_BindFramebuffer(GLV_FRAMEBUFFER, 0);
+   return 1;
+}
+
+/* The errors GL has kept of what the core called since they were last taken */
+static void gl_take_errors(void)
+{
+   unsigned n;
+   for (n = 0; n < 64 && gl_GetError() != 0; n++)
+      gl_errors++;
+}
+
+/* The picture in the frontend's framebuffer, its top row first */
+static void gl_check_image(unsigned w, unsigned h)
+{
+   unsigned char *px, *row;
+   unsigned y;
+   if (w > GLV_MAX_SIDE || h > GLV_MAX_SIDE || !(px = (unsigned char *)malloc((size_t)w * h * 4))
+         || !(row = (unsigned char *)malloc((size_t)w * 4)))
+   {
+      fprintf(stderr, "frame %u: a picture of %ux%u\n", frame_no, w, h);
+      failed = 1;
+      return;
+   }
+   gl_Finish();
+   gl_BindFramebuffer(GLV_READ_FRAMEBUFFER, gl_fbo);
+   gl_BindBuffer(GLV_PIXEL_PACK_BUFFER, 0);
+   gl_PixelStorei(GLV_PACK_ALIGNMENT, 4);
+   gl_PixelStorei(GLV_PACK_ROW_LENGTH, 0);
+   gl_ReadPixels(0, 0, (int)w, (int)h, GLV_RGBA, GLV_UNSIGNED_BYTE, px);
+   if (hw.bottom_left_origin)
+      for (y = 0; y < h / 2; y++)
+      {
+         unsigned char *a = px + (size_t)y * w * 4, *b = px + (size_t)(h - 1 - y) * w * 4;
+         memcpy(row, a, (size_t)w * 4);
+         memcpy(a, b, (size_t)w * 4);
+         memcpy(b, row, (size_t)w * 4);
+      }
+   printf("picture frame=%u corpus=%u size=%ux%u hash=%016llx\n", frame_no,
+         picture_corpus_frame(px, w, h, (size_t)w * 4), w, h, hash_bytes(px, (size_t)w * h * 4));
+   if (probe)
+      print_probe(px, w, h, (size_t)w * 4, 0);
+   write_picture(px, w, h, (size_t)w * 4);
+   free(row);
+   free(px);
+}
+#endif
+
 static void check_image(const struct retro_vulkan_image *img, unsigned w, unsigned h)
 {
    unsigned char *px = read_image(img->create_info.image, img->image_layout,
@@ -642,6 +836,14 @@ static void video_cb(const void *data, unsigned w, unsigned h, size_t pitch)
       return;
    }
    frames_new++;
+#ifdef HAVE_EGL
+   if (!strcmp(backend, "gl"))
+   {
+      if (check)
+         gl_check_image(w, h);
+      return;
+   }
+#endif
 #ifdef HAVE_DEKO3D
    if (!strcmp(backend, "deko3d"))
    {
@@ -690,8 +892,27 @@ static bool env_cb(unsigned cmd, void *data)
       case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:
          *(unsigned *)data = strcmp(backend, "deko3d") ? RETRO_HW_CONTEXT_VULKAN :
                RETRO_HW_CONTEXT_DEKO3D;
+         if (!strcmp(backend, "gl"))
+            *(unsigned *)data = RETRO_HW_CONTEXT_OPENGL_CORE;
+#ifdef HAVE_EGL
+         if (!strcmp(backend, "gl") && gl_wants_es())
+            *(unsigned *)data = RETRO_HW_CONTEXT_OPENGLES_VERSION;
+#endif
          return strcmp(backend, "software") != 0;
       case RETRO_ENVIRONMENT_SET_HW_RENDER:
+#ifdef HAVE_EGL
+         if (!strcmp(backend, "gl"))
+         {
+            struct retro_hw_render_callback *cb = (struct retro_hw_render_callback *)data;
+            if (cb->context_type != (gl_wants_es() ? RETRO_HW_CONTEXT_OPENGLES_VERSION :
+                     RETRO_HW_CONTEXT_OPENGL_CORE))
+               return false;
+            cb->get_current_framebuffer = gl_current_framebuffer;
+            cb->get_proc_address        = gl_proc_address;
+            hw                          = *cb;
+            return true;
+         }
+#endif
          if (!strcmp(backend, "deko3d"))
          {
             hw = *(struct retro_hw_render_callback *)data;
@@ -959,6 +1180,9 @@ int main(int argc, char **argv)
 #ifdef HAVE_DEKO3D
          && strcmp(backend, "deko3d")
 #endif
+#ifdef HAVE_EGL
+         && strcmp(backend, "gl")
+#endif
       )
    {
       fprintf(stderr, "backend %s: vulkan or software\n", backend);
@@ -1031,6 +1255,17 @@ int main(int argc, char **argv)
       }
       hw.context_reset();
    }
+#ifdef HAVE_EGL
+   if (!strcmp(backend, "gl"))
+   {
+      if (!gl_bring_up())
+      {
+         fprintf(stderr, "no OpenGL context\n");
+         return 1;
+      }
+      hw.context_reset();
+   }
+#endif
 #ifdef HAVE_DEKO3D
    if (!strcmp(backend, "deko3d"))
    {
@@ -1053,6 +1288,10 @@ int main(int argc, char **argv)
       t = now_ms();
       p_run();
       run_ms[frame_no] = now_ms() - t;
+#ifdef HAVE_EGL
+      if (check && !strcmp(backend, "gl"))
+         gl_take_errors();
+#endif
       if (refresh_calls != 1)
          bad_runs++;
       if (frame_no < boot)
@@ -1151,6 +1390,15 @@ int main(int argc, char **argv)
 #endif
    if (hw.context_destroy)
       hw.context_destroy();
+#ifdef HAVE_EGL
+   /* with what it called to take the renderer down */
+   if (check && !strcmp(backend, "gl"))
+   {
+      gl_take_errors();
+      printf("gl errors=%u\n", gl_errors);
+      failed |= gl_errors != 0;
+   }
+#endif
 #ifdef HAVE_DEKO3D
    if (!strcmp(backend, "deko3d"))
    {
