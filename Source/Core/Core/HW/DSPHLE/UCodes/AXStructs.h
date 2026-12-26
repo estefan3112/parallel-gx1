@@ -272,8 +272,8 @@ typedef struct ax_pb_wii
 
    ax_pb_mixer_wii_t mixer;
    ax_pb_initial_time_delay_t initial_time_delay;
-   ax_pb_dpop_wii_t dpop;
    ax_pb_updates_wii_t updates; /* Not present in all versions of the struct. */
+   ax_pb_dpop_wii_t dpop;
    ax_pb_volume_envelope_t vol_env;
    ax_pb_audio_addr_t audio_addr;
    ax_pb_adpcm_info_t adpcm;

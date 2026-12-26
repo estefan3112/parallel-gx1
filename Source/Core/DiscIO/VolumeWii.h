@@ -29,7 +29,7 @@ public:
   static constexpr u32 BLOCKS_PER_GROUP = 0x40;
 
   static constexpr u64 BLOCK_HEADER_SIZE = 0x0400;
-  static constexpr u64 BLOCK_DATA_SIZE = 0x7C00;
+  static constexpr u64 BLOCK_DATA_SIZE = DISC_WII_BLOCK_DATA_SIZE;
   static constexpr u64 BLOCK_TOTAL_SIZE = BLOCK_HEADER_SIZE + BLOCK_DATA_SIZE;
 
   static constexpr u64 GROUP_HEADER_SIZE = BLOCK_HEADER_SIZE * BLOCKS_PER_GROUP;

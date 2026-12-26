@@ -8,6 +8,7 @@
 #include "Common/MsgHandler.h"
 #include "Common/PointerWrap.h"
 #include "Core/Config/SessionSettings.h"
+#include "Core/HW/DVD/DVDThread.h"
 #include "Core/HW/MMIO.h"
 #include "Core/HW/WII_IPC.h"
 #include "Core/IOS/ES/EsDevice.h"

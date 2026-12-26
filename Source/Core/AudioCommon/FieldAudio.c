@@ -226,12 +226,12 @@ static void mix_frame(field_mix_t *mix, int32_t l, int32_t r)
    mix->prev_r = r;
 }
 
-void field_audio_mix_be_rl(enum field_audio_mix id, const int16_t *pairs, size_t frames)
+void field_audio_mix_rl(enum field_audio_mix id, const int16_t *pairs, size_t frames)
 {
    field_mix_t *mix = &s_mixes[id];
    size_t i;
    for (i = 0; i < frames; i++)
-      mix_frame(mix, from_be(pairs[i * 2 + 1]), from_be(pairs[i * 2]));
+      mix_frame(mix, pairs[i * 2 + 1], pairs[i * 2]);
 }
 
 void field_audio_mix_frame(enum field_audio_mix id, int16_t left, int16_t right)

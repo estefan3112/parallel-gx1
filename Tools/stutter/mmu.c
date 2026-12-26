@@ -143,10 +143,10 @@ void pi_set_interrupt(processor_interface_t *pi, u32 cause, bool set)
 void gp_fifo_write8(gp_fifo_t *gp, u8 value) { (void)gp; note(value); }
 void gp_fifo_write16(gp_fifo_t *gp, u16 value) { (void)gp; note(value + 0x100000u); }
 void gp_fifo_write32(gp_fifo_t *gp, u32 value) { (void)gp; note(value ^ 0x55555555u); }
-u32 EFBPeekColor(u16 x, u16 y) { return x * 0x10001u + y * 0x1234567u; }
-u32 EFBPeekDepth(u16 x, u16 y) { return x * 0x101u + y * 0x54321u; }
-void EFBPokeColor(u16 x, u16 y, u32 color) { note(x); note(y); note(color); }
-void EFBPokeDepth(u16 x, u16 y, u32 depth) { note(x); note(y); note(~depth); }
+u32 efb_peek_color(u16 x, u16 y) { return x * 0x10001u + y * 0x1234567u; }
+u32 efb_peek_depth(u16 x, u16 y) { return x * 0x101u + y * 0x54321u; }
+void efb_poke_color(u16 x, u16 y, u32 color) { note(x); note(y); note(color); }
+void efb_poke_depth(u16 x, u16 y, u32 depth) { note(x); note(y); note(~depth); }
 
 uint8_t mmio_handler_read8_invalid(mmio_read8_t *handler, mmio_system_t *system,
       uint32_t address)

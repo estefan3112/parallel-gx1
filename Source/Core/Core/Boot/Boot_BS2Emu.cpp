@@ -77,7 +77,7 @@ static void ReadDiscID(Core::System& system, const DiscIO::VolumeDisc& disc)
   // Transition out of the DiscIdNotRead state (which the drive should be in at this point,
   // on the assumption that this is only used for the first read)
   if (ReadDisc(system, disc, 0, 0x00000000, 0x20, DiscIO::PARTITION_NONE))
-    dvdi_set_drive_state(&system.GetDVDInterface(), DVD::DriveState::ReadyNoReadsMade);
+    dvdi_set_drive_state(&system.GetDVDInterface(), DVD_DRIVE_READY_NO_READS_MADE);
 }
 
 static void RunFunction(Core::System& system, u32 address)

@@ -45,7 +45,7 @@ static const DiscIO::VolumeDisc* SetDisc(dvd_interface_t& dvd_interface, DiscIO:
   // No list means no disc changes, as an empty one does.
   path_list_t none;
   path_list_init(&none);
-  dvdi_set_disc(&dvd_interface, disc, auto_disc_change_paths ? auto_disc_change_paths : &none);
+  dvdi_set_disc(&dvd_interface, DiscIO::ToC(disc), auto_disc_change_paths ? auto_disc_change_paths : &none);
   return disc;
 }
 
@@ -196,8 +196,10 @@ static void CopyDefaultExceptionHandlers(Core::System& system)
     mem_write_u32(&memory, RFI_INSTRUCTION, address);
 }
 
-void boot_set_running_game(const DiscIO::Volume& volume, const DiscIO::Partition& partition)
+void boot_set_running_partition(const disc_volume_t* disc, uint64_t partition_offset)
 {
+  const DiscIO::Volume& volume = *DiscIO::FromC(disc);
+  const DiscIO::Partition partition(partition_offset);
   const bool game_partition = partition == volume.GetGamePartition();
   u64 title_id;
   u16 revision;
@@ -234,8 +236,7 @@ void boot_set_running_title(const es_blob_t* tmd, disc_platform_t platform)
 
 void boot_set_running_disc(const disc_volume_t* disc)
 {
-  const DiscIO::Volume& volume = *DiscIO::FromC(disc);
-  boot_set_running_game(volume, volume.GetGamePartition());
+  boot_set_running_partition(disc, DiscIO::FromC(disc)->GetGamePartition().offset);
 }
 
 static void SetRunningTitle(const IOS::ES::TMDReader& tmd, disc_region_t* region)

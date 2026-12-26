@@ -321,6 +321,92 @@ void disc_volume_game_id(const disc_volume_t* volume, char* out, size_t size)
   std::snprintf(out, size, "%s", id.c_str());
 }
 
+bool disc_volume_title_id(const disc_volume_t* volume, uint64_t partition, uint64_t* title_id)
+{
+  return DiscIO::FromC(volume)->GetTitleID(DiscIO::Partition(partition), title_id);
+}
+
+const es_blob_t* disc_volume_tmd(const disc_volume_t* volume, uint64_t partition)
+{
+  return &static_cast<const es_blob_t&>(
+      DiscIO::FromC(volume)->GetTMD(DiscIO::Partition(partition)));
+}
+
+const es_blob_t* disc_volume_ticket(const disc_volume_t* volume, uint64_t partition)
+{
+  return &static_cast<const es_blob_t&>(
+      DiscIO::FromC(volume)->GetTicket(DiscIO::Partition(partition)));
+}
+
+bool disc_volume_is_datel(const disc_volume_t* volume)
+{
+  return DiscIO::FromC(volume)->IsDatelDisc();
+}
+
+bool disc_volume_is_directory(const disc_volume_t* volume)
+{
+  return DiscIO::FromC(volume)->GetBlobType() == DiscIO::BlobType::DIRECTORY;
+}
+
+uint64_t disc_volume_data_size(const disc_volume_t* volume, bool* accurate)
+{
+  *accurate = DiscIO::FromC(volume)->GetDataSizeType() == DiscIO::DataSizeType::Accurate;
+  return DiscIO::FromC(volume)->GetDataSize();
+}
+
+uint64_t disc_volume_biggest_offset(const disc_volume_t* volume)
+{
+  return DiscIO::GetBiggestReferencedOffset(*DiscIO::FromC(volume));
+}
+
+bool disc_volume_has_large_blocks(const disc_volume_t* volume)
+{
+  const DiscIO::BlobReader& blob = DiscIO::FromC(volume)->GetBlobReader();
+  return !blob.HasFastRandomAccessInBlock() && blob.GetBlockSize() > 0x200000;
+}
+
+bool disc_volume_read(const disc_volume_t* volume, uint64_t partition, uint64_t offset,
+                      uint64_t length, uint8_t* data)
+{
+  return DiscIO::FromC(volume)->Read(offset, length, data, DiscIO::Partition(partition));
+}
+
+const uint8_t* disc_volume_view(const disc_volume_t* volume, uint64_t partition, uint64_t offset,
+                                uint64_t length)
+{
+  return DiscIO::FromC(volume)->View(offset, length, DiscIO::Partition(partition));
+}
+
+void disc_volume_prefetch(const disc_volume_t* volume, uint64_t partition, uint64_t offset,
+                          uint64_t length)
+{
+  DiscIO::FromC(volume)->Prefetch(offset, length, DiscIO::Partition(partition));
+}
+
+bool disc_volume_has_wii_hashes(const disc_volume_t* volume)
+{
+  return DiscIO::FromC(volume)->HasWiiHashes();
+}
+
+uint64_t disc_volume_raw_offset(const disc_volume_t* volume, uint64_t partition, uint64_t offset)
+{
+  return DiscIO::FromC(volume)->PartitionOffsetToRawOffset(offset, DiscIO::Partition(partition));
+}
+
+bool disc_volume_file_at(const disc_volume_t* volume, uint64_t partition, uint64_t offset,
+                         uint64_t* file_offset, uint32_t* file_size, char* path, size_t path_size)
+{
+  const DiscIO::FileSystem* const file_system =
+      DiscIO::FromC(volume)->GetFileSystem(DiscIO::Partition(partition));
+  DiscIO::FileInfo file_info;
+  if (!file_system || !file_system->FindFileInfo(offset, &file_info))
+    return false;
+  *file_offset = file_info.GetOffset();
+  *file_size = file_info.GetSize();
+  std::snprintf(path, path_size, "%s", file_info.GetPath().c_str());
+  return true;
+}
+
 static const DiscIO::VolumeWAD* FromCWAD(const disc_volume_t* wad)
 {
   return static_cast<const DiscIO::VolumeWAD*>(DiscIO::FromC(wad));

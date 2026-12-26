@@ -14,7 +14,7 @@
 #include "Core/DSPEmulator.h"
 #include "Core/HLE/HLE.h"
 #include "Core/HW/DSP.h"
-#include "Core/HW/DVD/DVDInterfaceC.h"
+#include "Core/HW/DVD/DVDInterface.h"
 #include "Core/HW/Memmap.h"
 #include "Core/HW/SystemTimers.h"
 #include "Core/HW/Wiimote.h"

@@ -87,7 +87,12 @@ static void ax_apply_updates(AX_PB *pb, const u8 *updates, u32 ms)
    for (i = start; i < start + count; i++)
    {
       const u8 *const update = updates + i * sizeof(ax_pb_update_t);
-      const u32 word         = common_read_be16(update);
+      u32 word               = common_read_be16(update);
+#ifdef AX_WII
+      /* it is where the word is in emulated memory, which has the shorter high-pass filter */
+      if (word >= (offsetof(AX_PB, biquad) + sizeof(ax_pb_high_pass_filter_t)) / sizeof(u16))
+         word += (sizeof(ax_pb_biquad_filter_t) - sizeof(ax_pb_high_pass_filter_t)) / sizeof(u16);
+#endif
       if (word < sizeof(*pb) / sizeof(u16))
          ((u16*)pb)[word] = common_read_be16(update + 2);
    }

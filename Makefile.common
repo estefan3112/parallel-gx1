@@ -679,6 +679,10 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Log.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/VR.c \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/AMMediaboard.c \
+	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDInterface.c \
+	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDMath.c \
+	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDThread.c \
+	$(CORE_DIR)/Source/Core/Core/HW/DVD/FileMonitor.c \
 	$(CORE_DIR)/Source/Core/Core/HW/MagCard/MagneticCardReader.c \
 	$(CORE_DIR)/Source/Core/Core/HW/SI/SI.c \
 	$(CORE_DIR)/Source/Core/Core/HW/SI/SI_Device.c \
@@ -810,10 +814,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/Boot/Boot.cpp \
 	$(CORE_DIR)/Source/Core/Core/Core.cpp \
 	$(CORE_DIR)/Source/Core/Core/FifoPlayer/FifoPlayer.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDInterface.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDMath.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDThread.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/DVD/FileMonitor.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/IosDevices.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSI.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSSRV.cpp \

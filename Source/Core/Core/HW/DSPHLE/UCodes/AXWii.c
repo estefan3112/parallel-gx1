@@ -95,10 +95,16 @@ typedef struct ax_pb_part
    u16 size;
 } ax_pb_part_t;
 
-/* The Wii PB memory layout changed twice. For HLE, we use the largest struct version, and leave
- * what a version does not have zero. */
+/* The Wii PB memory layout changed twice: the updates went, then the high-pass filter became a
+ * biquad one and the remote got a filter. What is there is one behind another in all of them. For
+ * HLE, we use the largest struct version, and leave what a version does not have zero.
+ *
+ * The microcodes 0xfa450138 (whose PB is 0x120 bytes), 0x347112ba and 0x4cc52064 (0x140) read
+ * theirs from just these places. Those of 0xd9c4bf34 and 0xadbc06bd are not checked: they come
+ * between the first and the others. */
 static u32 ax_wii_pb_parts(u32 crc, ax_pb_part_t *parts)
 {
+   const u32 no_remote_iir = offsetof(ax_pb_wii_t, remote_iir);
    const u32 updates     = offsetof(ax_pb_wii_t, updates);
    const u32 updates_end = updates + sizeof(ax_pb_updates_wii_t);
    /* the high-pass filter is a bit smaller than the biquad one that took its place */
@@ -114,7 +120,7 @@ static u32 ax_wii_pb_parts(u32 crc, ax_pb_part_t *parts)
       parts[0].size   = gap;
       parts[1].offset = gap_end;
       parts[1].memory = gap;
-      parts[1].size   = sizeof(ax_pb_wii_t) - gap_end;
+      parts[1].size   = no_remote_iir - gap_end;
       return 2;
    case 0x347112ba:
    case 0x4cc52064:
@@ -130,10 +136,9 @@ static u32 ax_wii_pb_parts(u32 crc, ax_pb_part_t *parts)
       parts[1].offset = updates_end;
       parts[1].memory = updates;
       parts[1].size   = gap - updates_end;
-      /* TODO: that is as many bytes after the filter as the updates have; is it so? */
       parts[2].offset = gap_end;
-      parts[2].memory = gap;
-      parts[2].size   = sizeof(ax_pb_wii_t) - gap_end;
+      parts[2].memory = gap - (updates_end - updates);
+      parts[2].size   = no_remote_iir - gap_end;
       return 3;
    }
 }

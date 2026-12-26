@@ -562,6 +562,12 @@ delivery summary, not in the commit message.
   more with the `CFLAGS` for sanitizers that the script gives. Where a change
   is meant to make other samples, `stutter-out/hleucode 1 1 print` prints the
   table of digests for `hleucode.c`.
+  `Tools/stutter/discdrive.sh` gives the disc interface and the thread that
+  reads the disc made-up commands with made-up discs, and checks that they do
+  what they did and when, and that a state of them goes on the same; it must
+  print PASS. Run it for any change to `Core/HW/DVD` but `AMMediaboard.c`,
+  once more with the `CFLAGS` for each sanitizer that the script gives. Its
+  digests are printed by `stutter-out/discdrive 60 1 print`.
   `Tools/stutter/interp.sh` runs the interpreter's instructions on made-up
   registers, and checks that a DSI leaves them as they were, the quantized
   loads and stores, the sums with their flags, and that the recompilers'

@@ -14,12 +14,6 @@ class FileInfo;
 struct Partition;
 class Volume;
 
-constexpr u64 MINI_DVD_SIZE = 1459978240;  // GameCube
-constexpr u64 SL_DVD_SIZE = 4699979776;    // Wii retail
-constexpr u64 SL_DVD_R_SIZE = 4707319808;  // Wii RVT-R
-constexpr u64 DL_DVD_SIZE = 8511160320;    // Wii retail
-constexpr u64 DL_DVD_R_SIZE = 8543666176;  // Wii RVT-R
-
 constexpr u32 GAMECUBE_DISC_MAGIC = 0xC2339F3D;
 constexpr u32 WII_DISC_MAGIC = 0x5D1C9EA3;
 

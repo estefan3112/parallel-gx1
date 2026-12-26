@@ -5,7 +5,8 @@
  * It checks that
  *  - every version of each microcode makes the same samples, mails and
  *    interrupts of its programs as when the digests below were taken, which was
- *    from the C++ ones these came from;
+ *    from the C++ ones these came from, but for the four of AXWii that read
+ *    voices from the wrong places there;
  *  - a state saved between two mails and loaded into another DSP goes on the
  *    same, and is saved again the same;
  *  - programs with wrong addresses, counts and mails end, and touch nothing but
@@ -590,7 +591,7 @@ static void ax_voices(u32 crc, u32 count)
 
 static void axwii_voices(u32 crc, u32 count)
 {
-   static const u8 safe[] = {6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 58, 59, 88, 89, 90};
+   static const u8 safe[] = {6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 58, 59, 88, 89, 90, 106, 108, 109};
    const bool updates     = crc == 0xfa450138 || crc == 0x7699af32;
    const bool biquad      = crc == 0x347112ba || crc == 0x4cc52064;
    u32 i, k;
@@ -608,29 +609,29 @@ static void axwii_voices(u32 crc, u32 count)
       ax_volume_words(12);
       for (k = 0; k < 7; k++)
          word(0);
-      words(12);
       if (updates)
       {
          for (k = 0; k < 3; k++)
             word(spoil(below(3) ? 0 : below(8)));
          address(spoil(UPDATES + below(64) * 128));
       }
+      words(12);
       ax_volume_words(1);
       ax_sample_words();
       ax_low_pass_words();
       word(below(2));
       words(biquad ? 9 : 3);
-      if (!updates && !biquad)
-         s_at += 10;
       word(below(2));
       words(1);
       ax_volume_words(8);
       words(13);
-      filter = below(4);
-      word(filter);
+      /* only the later ones have a filter for the remote */
+      filter = biquad ? below(4) : 0;
+      if (biquad)
+         word(filter);
       if (filter == 2)
          words(9);
-      else
+      else if (biquad)
       {
          word(around_zero(10000));
          word(below(0x7FFF));
@@ -1133,12 +1134,12 @@ static const program_t s_programs[] = {
       {"ax", 0x4e8a8b21, run_ax, NULL, false, 0x6d941da8},
       {"ax", 0x07f88145, run_ax, NULL, false, 0x4e9e9f0f},
       {"ax", 0xe2136399, run_ax, NULL, false, 0x4e9e9f0f},
-      {"ax", 0x347112ba, run_ax, NULL, true, 0x3f7e1f08},
-      {"ax", 0xfa450138, run_ax, NULL, true, 0x8773167c},
-      {"ax", 0xadbc06bd, run_ax, NULL, true, 0x714a4803},
-      {"ax", 0x4cc52064, run_ax, NULL, true, 0x3f7e1f08},
-      {"ax", 0xd9c4bf34, run_ax, NULL, true, 0xd4789eee},
-      {"ax", 0x7699af32, run_ax, NULL, true, 0x8773167c},
+      {"ax", 0x347112ba, run_ax, NULL, true, 0x9bba28df},
+      {"ax", 0xfa450138, run_ax, NULL, true, 0xc11c632f},
+      {"ax", 0xadbc06bd, run_ax, NULL, true, 0x1506a40f},
+      {"ax", 0x4cc52064, run_ax, NULL, true, 0x9bba28df},
+      {"ax", 0xd9c4bf34, run_ax, NULL, true, 0x6c93f3ce},
+      {"ax", 0x7699af32, run_ax, NULL, true, 0xc11c632f},
       {"zelda", 0x86840740, run_zelda, zelda_setup, false, 0x6c5fd665},
       {"zelda", 0x6ca33a6d, run_zelda, zelda_setup, false, 0x92d7487f},
       {"zelda", 0xd643001f, run_zelda, zelda_setup, true, 0x92c0b145},
@@ -1347,6 +1348,59 @@ static void boundary_cases(void)
    take_mails();
    boundary_case("a voice of a version not known does not play", 0x2ea36ce6,
          common_read_be16(s_ram + VOICES + (60 - 5) * 2 + 14) == 96);
+
+   /* where the blocks have what: the fields that follow the parts not all of them have. An update
+    * lets the voice through to the remote's speaker in the last millisecond, by the word it has in
+    * emulated memory; and with none of the updates, the remote's fields come 5 words earlier. */
+   for (i = 0; i < 3; i++)
+   {
+      static const u32 crcs[]    = {0xfa450138, 0xd9c4bf34, 0x347112ba};
+      static const u8 remotes[]  = {106, 101, 107};
+      const u32 base             = i ? 55 : 60; /* the sample's address */
+      const u32 remote           = VOICES + remotes[i] * 2;
+      u32 k;
+      bool ok = true;
+      begin(crcs[i], true);
+      put16(VOICES + 16, 1);
+      put16(VOICES + base * 2 - 4, 0x7FFF);
+      put16(VOICES + base * 2 + 2, 0x0A);
+      put16(VOICES + base * 2 + 10, 0x7000);
+      put16(VOICES + base * 2 + 48, 0x800);
+      put16(VOICES + (base + 28) * 2, 1);
+      put16(VOICES + 8, 1);
+      put16(remote + 2, 0x0001);
+      put16(remote + 4, 0x7FFF);
+      for (k = 0; k < 0x10000; k++)
+         s_aram[k] = 0x40;
+      if (i)
+         put16(remote, 1);
+      else
+      {
+         put16(VOICES + 41 * 2 + 4, 1);
+         put32(VOICES + 44 * 2, UPDATES);
+         put16(UPDATES, 106);
+         put16(UPDATES + 2, 1);
+      }
+      s_at = LIST;
+      word(4);
+      address(VOICES);
+      if (!i)
+         word(5);
+      word(i ? 0x0D : 0x0E);
+      for (k = 0; k < 4; k++)
+         address(OUTPUT + k * 0x100);
+      word(i ? 0x0E : 0x0F);
+      mail(0xBABE0020);
+      mail(LIST);
+      take_mails();
+      for (k = 0; k < 18; k++)
+      {
+         const bool loud = common_read_be16(s_ram + OUTPUT + k * 2) != 0;
+         if (k == (i ? 0u : 12u) || k == 17 || (!i && k < 12))
+            ok = ok && loud == (i || k >= 12);
+      }
+      boundary_case("a voice's fields for the remote are elsewhere", crcs[i], ok);
+   }
 
    /* a program with more commands counted than sent */
    begin(0x86840740, false);

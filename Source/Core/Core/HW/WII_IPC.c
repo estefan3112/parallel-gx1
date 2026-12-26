@@ -6,7 +6,7 @@
 #include "Common/Logging/LogC.h"
 #include "Common/PointerWrap.h"
 #include "Core/CoreTiming.h"
-#include "Core/HW/DVD/DVDInterfaceC.h"
+#include "Core/HW/DVD/DVDInterface.h"
 #include "Core/HW/MMIO.h"
 #include "Core/HW/ProcessorInterface.h"
 #include "Core/HW/SystemTimers.h"

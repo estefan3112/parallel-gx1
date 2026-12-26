@@ -8,7 +8,7 @@
 
 #include <retro_common_api.h>
 
-#include "Core/HW/DVD/DVDInterfaceC.h"
+#include "Core/HW/DVD/DVDInterface.h"
 #include "Core/IOS/IosKernel.h"
 
 RETRO_BEGIN_DECLS
