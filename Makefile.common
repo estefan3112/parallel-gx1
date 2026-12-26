@@ -433,6 +433,8 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoCommon/EFBInterface.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/GBAScreens.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/GeometryShaderManager.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModConfig.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsMods.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/OpcodeDecoding.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/PixelEngine.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/PixelShaderManager.c \
@@ -450,8 +452,17 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoCommon/GfxBackend.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/PipelineUtils.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/RenderState.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Software/Clipper.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Software/Rasterizer.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/SWBoundingBox.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Software/SWEfbInterface.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/SWGfx.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Software/SWVertexLoader.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Software/SetupUnit.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Software/Tev.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Software/TextureEncoder.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Software/TextureSampler.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Software/TransformUnit.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullGfx.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullBackend.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/GpuLoop.c \
@@ -782,26 +793,6 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/PPCTables.c \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceMic.c
 DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Config/GraphicsMod.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Config/GraphicsModGroup.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Config/GraphicsTarget.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Runtime/Actions/MoveAction.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Runtime/Actions/PrintAction.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Runtime/Actions/ScaleAction.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Runtime/Actions/SkipAction.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Runtime/GraphicsModActionFactory.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Runtime/GraphicsModManager.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Software/Clipper.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Software/EfbCopy.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Software/Rasterizer.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Software/SetupUnit.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Software/SWmain.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Software/SWEfbInterface.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Software/SWVertexLoader.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Software/Tev.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Software/TextureEncoder.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Software/TextureSampler.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Software/TransformUnit.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Boot.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Main.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Video.cpp \

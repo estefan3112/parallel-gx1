@@ -23,7 +23,6 @@
 #include "VideoCommon/ShaderGenCommon.h"
 #include "VideoCommon/TextureCache.h"
 #include "VideoCommon/VertexManager.h"
-#include "VideoCommon/VideoC.h"
 #include "VideoCommon/VideoConfigC.h"
 #include "VideoCommon/VideoEvents.h"
 

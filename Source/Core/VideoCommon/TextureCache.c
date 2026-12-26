@@ -1,6 +1,7 @@
 /* Copyright 2010 Dolphin Emulator Project
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+#include "VideoCommon/GraphicsMods.h"
 #include "VideoCommon/Present.h"
 #include "VideoCommon/ShaderCache.h"
 #include "VideoCommon/TextureCache.h"
@@ -40,7 +41,6 @@
 #include "VideoCommon/Upscaler.h"
 #include "VideoCommon/VertexManager.h"
 #include "VideoCommon/VideoBackendKind.h"
-#include "VideoCommon/VideoC.h"
 #include "VideoCommon/VideoEvents.h"
 
 #define EFB_WIDTH GFX_NATIVE_EFB_WIDTH
@@ -2437,7 +2437,7 @@ static void encode_copy(struct gfx_staging_texture *staging, const struct efb_co
    /* straight from its EFB */
    if (g_video_backend_kind == VIDEO_BACKEND_SOFTWARE)
    {
-      sw_texture_encoder_encode(staging, &params, native_width, row, rows, copy->stride,
+      sw_texture_encoder_encode(staging, &params, row, rows, copy->stride,
             &copy->rect, copy->scale_by_half, copy->y_scale, copy->gamma);
       return;
    }

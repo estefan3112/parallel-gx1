@@ -4,7 +4,7 @@
 #ifndef VIDEOCOMMON_VIDEO_C_H
 #define VIDEOCOMMON_VIDEO_C_H
 
-/* What the CPU asks of the video code, and the video code that is C++ still */
+/* What the CPU asks of the video code */
 
 #include <boolean.h>
 #include <retro_common_api.h>
@@ -14,7 +14,6 @@
 
 RETRO_BEGIN_DECLS
 
-struct common_mat44;
 struct gfx_vertex_format;
 struct pointer_wrap;
 
@@ -30,25 +29,6 @@ void video_do_state(struct pointer_wrap *p);
 
 /* The format of the vertices being loaded, NULL before any */
 const struct gfx_vertex_format *vertex_loader_current_format(void);
-
-/* The graphics mods' changes to XF's projection, for what draws with textures (their names):
- * whether there are any, and made to matrix */
-bool graphics_mods_have_projection(const char *const *textures, u32 num_textures);
-void graphics_mods_on_projection(const char *const *textures, u32 num_textures,
-      struct common_mat44 *matrix);
-
-/* Those changes to a copy of the EFB that is about to be made, as large as the console sees it:
- * whether it is left out, and the size it is drawn in */
-bool graphics_mods_before_efb(u32 width, u32 height, TextureFormat format, u32 *scaled_width,
-      u32 *scaled_height);
-/* A draw with textures of these names is about to be made: whether it is left out */
-bool graphics_mods_skip_draw(const char *const *textures, u32 num_textures);
-/* A texture of a name is loaded */
-void graphics_mods_on_texture_load(const char *name);
-/* With the video code, the running game's mods where they are on; and as they are turned on */
-bool graphics_mods_init(void);
-void graphics_mods_load(void);
-void graphics_mods_free(void);
 
 RETRO_END_DECLS
 

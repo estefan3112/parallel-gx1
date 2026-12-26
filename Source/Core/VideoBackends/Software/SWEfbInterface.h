@@ -1,60 +1,36 @@
-// Copyright 2009 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2009 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef VIDEOBACKENDS_SOFTWARE_SWEFBINTERFACE_H
+#define VIDEOBACKENDS_SOFTWARE_SWEFBINTERFACE_H
+
+#include <boolean.h>
 
 #include "Common/CommonTypes.h"
-#include "VideoCommon/GfxQuery.h"
-#include "VideoCommon/GfxRect.h"
+#include "VideoCommon/VideoCommon.h"
 
-namespace EfbInterface
-{
-// xfb color format - packed so the compiler doesn't mess with alignment
-#pragma pack(push, 1)
-struct yuv422_packed
-{
-  u8 Y;
-  u8 UV;
-};
-#pragma pack(pop)
+struct gfx_rect;
 
-// But this struct is only used internally, so we could optimise alignment
-struct yuv444
-{
-  u8 Y;
-  s8 U;
-  s8 V;
-};
+/* The software renderer's EFB: three bytes each for a pixel's color and its depth. Colors outside
+ * of it are SW_ALPHA and so on (SWVertex.h). */
 
-enum
-{
-  ALP_C,
-  BLU_C,
-  GRN_C,
-  RED_C
-};
+#define SW_EFB_PIXEL 3
+#define SW_EFB_STRIDE (EFB_WIDTH * SW_EFB_PIXEL)
 
-// color order is ABGR in order to emulate RGBA on little-endian hardware
+/* Whether z passes the test at a pixel, where it is written then */
+bool sw_efb_test_depth(u16 x, u16 y, u32 z);
+/* A color, which is changed, is blended with a pixel's */
+void sw_efb_blend(u16 x, u16 y, u8 *color);
 
-// does full blending of an incoming pixel
-void BlendTev(u16 x, u16 y, u8* color);
+/* A pixel's color or depth as it is kept, with those after it; a copy may read a few rows on past
+ * the end */
+const u8 *sw_efb_pixels(int x, int y, bool depth);
 
-// compare z at location x,y
-// writes it if it passes
-// returns result of compare.
-bool ZCompare(u16 x, u16 y, u32 z);
+/* A rectangle as the num_rows rows of an XFB, stride bytes apart, which y_scale makes of it */
+void sw_efb_encode_xfb(u8 *out, u32 stride, u32 num_rows, const struct gfx_rect *rect,
+      float y_scale, float gamma);
 
-// sets the color and alpha
-void SetColor(u16 x, u16 y, u8* color);
-void SetDepth(u16 x, u16 y, u32 depth);
+/* One pixel more for a counter (GFX_QUERY_*), which counts in quads */
+void sw_count_quad_pixel(u32 type);
 
-u8* GetPixelPointer(u16 x, u16 y, bool depth);
-
-void EncodeXFB(u8* xfb_in_ram, u32 memory_stride, const struct gfx_rect& source_rect, float y_scale,
-               float gamma);
-
-u32 GetPerfQueryResult(u32 type);
-void ResetPerfQuery();
-void IncPerfCounterQuadCount(u32 type);
-}  // namespace EfbInterface
-
+#endif

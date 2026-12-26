@@ -8,14 +8,15 @@
 
 #include <retro_miscellaneous.h>
 
+#include "VideoBackends/Software/Rasterizer.h"
 #include "VideoBackends/Software/SWBoundingBox.h"
 #include "VideoCommon/BoundingBox.h"
 #include "VideoCommon/Gfx.h"
 #include "VideoCommon/GfxFormat.h"
 #include "VideoCommon/VideoBackend.h"
 #include "VideoCommon/VideoBackendKind.h"
-#include "VideoCommon/VideoC.h"
 #include "VideoCommon/VideoConfigC.h"
+#include "DolphinLibretro/Common/GlobalsC.h"
 
 /* A texel in a texture's memory */
 #define SW_TEXEL 4u
@@ -277,7 +278,7 @@ static void sw_set_scissor_rect(struct gfx_device *self, const struct gfx_rect *
 {
    (void)self;
    (void)rect;
-   sw_scissor_changed();
+   sw_rasterizer_set_scissor();
 }
 
 static void sw_clear_region(struct gfx_device *self, const struct gfx_rect *rect,
@@ -368,7 +369,7 @@ static void sw_show_image(struct gfx_device *self, const struct gfx_texture *tex
          *dst++ = ((uint32_t)s[0] << 16) | ((uint32_t)s[1] << 8) | s[2];
    }
 
-   sw_video_refresh(s_picture, (unsigned)width, (unsigned)height,
+   libretro_video_cb(s_picture, (unsigned)width, (unsigned)height,
          (size_t)width * sizeof(*s_picture));
 }
 
@@ -471,7 +472,7 @@ static bool sw_init(float backbuffer_scale)
    struct gfx_perf_query *perf_query;
    (void)backbuffer_scale;
 
-   sw_renderer_init();
+   sw_rasterizer_init();
    sw_gfx_install();
    gfx = gfx_device_new();
    perf_query = gfx_perf_query_new();

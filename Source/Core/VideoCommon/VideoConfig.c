@@ -16,12 +16,12 @@
 #include "VideoCommon/DriverDetails.h"
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/Gfx.h"
+#include "VideoCommon/GraphicsMods.h"
 #include "VideoCommon/PixelShaderManager.h"
 #include "VideoCommon/ShaderCache.h"
 #include "VideoCommon/ShaderGenCommon.h"
 #include "VideoCommon/TextureCache.h"
 #include "VideoCommon/VertexManager.h"
-#include "VideoCommon/VideoC.h"
 #include "VideoCommon/VideoEvents.h"
 
 /* The scale of what is drawn wide and high counts for the first frame */

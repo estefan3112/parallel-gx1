@@ -1,33 +1,26 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef VIDEOBACKENDS_SOFTWARE_SETUP_UNIT_H
+#define VIDEOBACKENDS_SOFTWARE_SETUP_UNIT_H
 
 #include "Common/CommonTypes.h"
-#include "VideoBackends/Software/NativeVertexFormat.h"
-#include "VideoCommon/IndexGenerator.h"
+#include "VideoBackends/Software/SWVertex.h"
 
-class SetupUnit
+/* Puts vertices together to primitives, each clipped and drawn with its last one */
+struct sw_setup
 {
-  u32 m_PrimType = PRIM_QUADS;
-  int m_VertexCounter = 0;
-
-  OutputVertexData m_Vertices[3];
-  OutputVertexData* m_VertPointer[3]{};
-  OutputVertexData* m_VertWritePointer{};
-
-  void SetupQuad();
-  void SetupTriangle();
-  void SetupTriStrip();
-  void SetupTriFan();
-  void SetupLine();
-  void SetupLineStrip();
-  void SetupPoint();
-
-public:
-  void Init(u32 primitive_type);
-
-  OutputVertexData* GetVertex();
-
-  void SetupVertex();
+   u32 primitive; /* IndexGenerator.h */
+   int count;
+   struct sw_vertex storage[3];
+   struct sw_vertex *vertices[3];
+   struct sw_vertex *next;
 };
+
+void sw_setup_init(struct sw_setup *setup, u32 primitive);
+/* Where the next vertex goes, zeroed; lent */
+struct sw_vertex *sw_setup_next_vertex(struct sw_setup *setup);
+/* It is there */
+void sw_setup_vertex_done(struct sw_setup *setup);
+
+#endif

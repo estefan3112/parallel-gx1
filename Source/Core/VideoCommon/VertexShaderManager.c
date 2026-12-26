@@ -17,7 +17,7 @@
 #include "VideoCommon/CPMemory.h"
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/GeometryShaderManager.h"
-#include "VideoCommon/VideoC.h"
+#include "VideoCommon/GraphicsMods.h"
 #include "VideoCommon/VideoConfigC.h"
 #include "VideoCommon/XFMemory.h"
 #include "VideoCommon/XFStateManager.h"

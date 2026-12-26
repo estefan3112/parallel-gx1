@@ -4,23 +4,17 @@
 #define SW_TEXTURE_ENCODER_H
 
 #include <boolean.h>
-#include <retro_common_api.h>
 
 #include "Common/CommonTypes.h"
-#include "VideoCommon/GfxRect.h"
-
-RETRO_BEGIN_DECLS
 
 struct efb_copy_params;
+struct gfx_rect;
 struct gfx_staging_texture;
 
 /* Encodes a copy of the software renderer's EFB as the console has it in RAM, into what it is read
- * back through */
+ * back through: num_rows rows of blocks, of bytes_per_row each and memory_stride apart */
 void sw_texture_encoder_encode(struct gfx_staging_texture *dst,
-      const struct efb_copy_params *params, u32 native_width, u32 bytes_per_row, u32 num_blocks_y,
-      u32 memory_stride, const struct gfx_rect *src_rect, bool scale_by_half, float y_scale,
-      float gamma);
-
-RETRO_END_DECLS
+      const struct efb_copy_params *params, u32 bytes_per_row, u32 num_rows, u32 memory_stride,
+      const struct gfx_rect *src_rect, bool scale_by_half, float y_scale, float gamma);
 
 #endif

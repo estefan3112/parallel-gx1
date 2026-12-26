@@ -25,6 +25,7 @@
 #include "VideoCommon/GBAScreens.h"
 #include "VideoCommon/GeometryShaderManager.h"
 #include "VideoCommon/Gfx.h"
+#include "VideoCommon/GraphicsMods.h"
 #include "VideoCommon/HiresTextures.h"
 #include "VideoCommon/PixelEngine.h"
 #include "VideoCommon/PixelShaderManager.h"
@@ -293,8 +294,7 @@ bool video_backend_init_shared(struct gfx_device *gfx, struct gfx_perf_query *pe
    if (!vertex_manager_init() || !shader_cache_init()
          || !g_gfx_ops->perf_query_initialize(g_perf_query) || !presenter_init()
          || !fbm_init(g_ActiveConfig.iEFBScale) || !has_texture_cache
-         || (g_backend_info.bSupportsBBox && !bounding_box_initialize(g_bounding_box))
-         || !graphics_mods_init())
+         || (g_backend_info.bSupportsBBox && !bounding_box_initialize(g_bounding_box)))
    {
       common_msg_alert(false, COMMON_MSG_WARNING, COMMON_LOG_MASTER_LOG, __FILE__, __LINE__,
             "Failed to initialize renderer classes");
@@ -302,6 +302,7 @@ bool video_backend_init_shared(struct gfx_device *gfx, struct gfx_perf_query *pe
       return false;
    }
 
+   graphics_mods_init();
    if (!game_goes_on)
       init_emulated_state();
 

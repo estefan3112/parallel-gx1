@@ -11,7 +11,6 @@
 
 #include "VideoCommon/CPMemory.h"
 #include "VideoCommon/VertexManager.h"
-#include "VideoCommon/VideoC.h"
 #include "VideoCommon/XFMemory.h"
 
 void xf_state_init(xf_state_t *xf)

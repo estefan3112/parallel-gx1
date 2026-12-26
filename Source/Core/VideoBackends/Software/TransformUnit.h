@@ -1,15 +1,13 @@
-// Copyright 2009 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2009 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef VIDEOBACKENDS_SOFTWARE_TRANSFORM_UNIT_H
+#define VIDEOBACKENDS_SOFTWARE_TRANSFORM_UNIT_H
 
-struct InputVertexData;
-struct OutputVertexData;
+struct sw_input_vertex;
+struct sw_vertex;
 
-namespace TransformUnit
-{
-void TransformPosition(const InputVertexData* src, OutputVertexData* dst);
-void TransformNormal(const InputVertexData* src, OutputVertexData* dst);
-void TransformColor(const InputVertexData* src, OutputVertexData* dst);
-void TransformTexCoord(const InputVertexData* src, OutputVertexData* dst);
-}  // namespace TransformUnit
+/* What XF makes of a vertex, all but the screen position; out is zeroed before */
+void sw_transform_vertex(const struct sw_input_vertex *in, struct sw_vertex *out);
+
+#endif
