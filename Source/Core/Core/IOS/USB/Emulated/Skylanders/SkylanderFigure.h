@@ -6,13 +6,12 @@
 
 #include <stdint.h>
 
+#include <retro_common_api.h>
 #include <streams/file_stream.h>
 
 #include "Core/IOS/USB/Emulated/Skylanders/SkylanderList.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 #define SKY_BLOCK_COUNT 0x40
 #define SKY_BLOCK_SIZE 0x10
@@ -87,8 +86,6 @@ void sky_figure_get_data(const sky_figure_t *figure, sky_figure_data_t *out);
 /* The data's fields its normalized type keeps written into the figure, which is saved */
 void sky_figure_set_data(sky_figure_t *figure, const sky_figure_data_t *data);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

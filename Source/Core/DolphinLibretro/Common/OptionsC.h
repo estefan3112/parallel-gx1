@@ -34,7 +34,6 @@ bool libretro_options_is_updated(const char *key);
  * the frontend next changes the option. */
 bool libretro_options_get_cached_bool(const char *key, bool def);
 int libretro_options_get_cached_int(const char *key, int def);
-double libretro_options_get_cached_double(const char *key, double def);
 const char *libretro_options_get_cached_string(const char *key, const char *def);
 
 /* The frontend's value asked for now, or def; the text is good until the next one is asked for */

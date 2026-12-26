@@ -47,39 +47,24 @@ enum SwitchButton
 #define GC_PAD_C_STICK_CENTER_Y 0x80
 #define GC_PAD_C_STICK_RADIUS 0x7f
 
-#ifdef __cplusplus
-/* C++ makes one as gc_pad_status_init does */
-#define GC_PAD_STATUS_DEFAULT(v) = v
-#else
-#define GC_PAD_STATUS_DEFAULT(v)
-#endif
-
 typedef struct GCPadStatus
 {
-#ifdef __cplusplus
-   static const uint8_t MAIN_STICK_CENTER_X = GC_PAD_MAIN_STICK_CENTER_X;
-   static const uint8_t MAIN_STICK_CENTER_Y = GC_PAD_MAIN_STICK_CENTER_Y;
-   static const uint8_t MAIN_STICK_RADIUS = GC_PAD_MAIN_STICK_RADIUS;
-   static const uint8_t C_STICK_CENTER_X = GC_PAD_C_STICK_CENTER_X;
-   static const uint8_t C_STICK_CENTER_Y = GC_PAD_C_STICK_CENTER_Y;
-   static const uint8_t C_STICK_RADIUS = GC_PAD_C_STICK_RADIUS;
-#endif
-
-   uint16_t button GC_PAD_STATUS_DEFAULT(0); /* Or-ed PAD_BUTTON_* and PAD_TRIGGER_* bits */
-   uint8_t stickX GC_PAD_STATUS_DEFAULT(GC_PAD_MAIN_STICK_CENTER_X); /* 0 <= stickX <= 255 */
-   uint8_t stickY GC_PAD_STATUS_DEFAULT(GC_PAD_MAIN_STICK_CENTER_Y); /* 0 <= stickY <= 255 */
-   uint8_t substickX GC_PAD_STATUS_DEFAULT(GC_PAD_C_STICK_CENTER_X); /* 0 <= substickX <= 255 */
-   uint8_t substickY GC_PAD_STATUS_DEFAULT(GC_PAD_C_STICK_CENTER_Y); /* 0 <= substickY <= 255 */
-   uint8_t triggerLeft GC_PAD_STATUS_DEFAULT(0);                     /* 0 <= triggerLeft  <= 255 */
-   uint8_t triggerRight GC_PAD_STATUS_DEFAULT(0);                    /* 0 <= triggerRight <= 255 */
-   uint8_t analogA GC_PAD_STATUS_DEFAULT(0);                         /* 0 <= analogA      <= 255 */
-   uint8_t analogB GC_PAD_STATUS_DEFAULT(0);                         /* 0 <= analogB      <= 255 */
+   uint16_t button; /* Or-ed PAD_BUTTON_* and PAD_TRIGGER_* bits */
+   /* the sticks, triggers and analog buttons: 0 to 255 */
+   uint8_t stickX;
+   uint8_t stickY;
+   uint8_t substickX;
+   uint8_t substickY;
+   uint8_t triggerLeft;
+   uint8_t triggerRight;
+   uint8_t analogA;
+   uint8_t analogB;
    /* Triforce */
-   uint8_t switches GC_PAD_STATUS_DEFAULT(0);
-   bool isConnected GC_PAD_STATUS_DEFAULT(true);
+   uint8_t switches;
+   bool isConnected;
 } GCPadStatus;
 
-/* As C++ makes one: released, centered and connected */
+/* Released, centered and connected */
 static INLINE void gc_pad_status_init(GCPadStatus *status)
 {
    status->button = 0;

@@ -8,8 +8,7 @@
 #include <retro_atomic.h>
 #include <retro_inline.h>
 
-/* A flag set and read across threads. Zeroed it is clear; in C++ it is
- * zeroed when it is made. */
+/* A flag set and read across threads. Zeroed it is clear. */
 typedef struct common_flag
 {
    retro_atomic_int_t val;

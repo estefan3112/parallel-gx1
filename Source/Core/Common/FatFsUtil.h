@@ -7,10 +7,9 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 #define COMMON_SD_UNPACK_TEXT "Unpack SD Card Now"
 
@@ -38,8 +37,6 @@ bool common_fatfs_sync_sd_image_to_folder(void);
 bool common_fatfs_run(const common_fatfs_callbacks_t *callbacks, void (*function)(void *user),
                       void *user);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

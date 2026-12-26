@@ -7,12 +7,11 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
 #include "Core/DSPEmulator.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The DSP emulated at the instruction level, by the DSP core's interpreter or JIT, on the CPU
  * thread or on a thread of its own. It holds its dsp_emulator_t first. */
@@ -53,8 +52,6 @@ void dsp_lle_host_disable_dsp_thread(void);
 struct pointer_wrap;
 void dsp_lle_do_state(dsp_lle_t *lle, struct pointer_wrap *p);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

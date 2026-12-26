@@ -182,57 +182,9 @@ void common_x64_abi_call_function(x64_emitter_t *e, const void *func)
 #define ABI_MOV_P(reg, value) \
    common_x64_mov(e, 64, common_x64_r(reg), common_x64_imm64((uint64_t)(value)))
 
-void common_x64_abi_call_function_c16(x64_emitter_t *e, const void *func, uint16_t param1)
-{
-   ABI_MOV_C(ABI_PARAM1, param1);
-   common_x64_abi_call_function(e, func);
-}
-
-void common_x64_abi_call_function_cc16(x64_emitter_t *e, const void *func, uint32_t param1,
-                                       uint16_t param2)
-{
-   ABI_MOV_C(ABI_PARAM1, param1);
-   ABI_MOV_C(ABI_PARAM2, param2);
-   common_x64_abi_call_function(e, func);
-}
-
 void common_x64_abi_call_function_c(x64_emitter_t *e, const void *func, uint32_t param1)
 {
    ABI_MOV_C(ABI_PARAM1, param1);
-   common_x64_abi_call_function(e, func);
-}
-
-void common_x64_abi_call_function_cc(x64_emitter_t *e, const void *func, uint32_t param1,
-                                     uint32_t param2)
-{
-   ABI_MOV_C(ABI_PARAM1, param1);
-   ABI_MOV_C(ABI_PARAM2, param2);
-   common_x64_abi_call_function(e, func);
-}
-
-void common_x64_abi_call_function_cp(x64_emitter_t *e, const void *func, uint32_t param1,
-                                     const void *param2)
-{
-   ABI_MOV_C(ABI_PARAM1, param1);
-   ABI_MOV_P(ABI_PARAM2, param2);
-   common_x64_abi_call_function(e, func);
-}
-
-void common_x64_abi_call_function_ccc(x64_emitter_t *e, const void *func, uint32_t param1,
-                                      uint32_t param2, uint32_t param3)
-{
-   ABI_MOV_C(ABI_PARAM1, param1);
-   ABI_MOV_C(ABI_PARAM2, param2);
-   ABI_MOV_C(ABI_PARAM3, param3);
-   common_x64_abi_call_function(e, func);
-}
-
-void common_x64_abi_call_function_ccp(x64_emitter_t *e, const void *func, uint32_t param1,
-                                      uint32_t param2, const void *param3)
-{
-   ABI_MOV_C(ABI_PARAM1, param1);
-   ABI_MOV_C(ABI_PARAM2, param2);
-   ABI_MOV_P(ABI_PARAM3, param3);
    common_x64_abi_call_function(e, func);
 }
 
@@ -249,14 +201,6 @@ void common_x64_abi_call_function_cccp(x64_emitter_t *e, const void *func, uint3
 void common_x64_abi_call_function_p(x64_emitter_t *e, const void *func, const void *param1)
 {
    ABI_MOV_P(ABI_PARAM1, param1);
-   common_x64_abi_call_function(e, func);
-}
-
-void common_x64_abi_call_function_pp(x64_emitter_t *e, const void *func, const void *param1,
-                                     const void *param2)
-{
-   ABI_MOV_P(ABI_PARAM1, param1);
-   ABI_MOV_P(ABI_PARAM2, param2);
    common_x64_abi_call_function(e, func);
 }
 
@@ -277,25 +221,12 @@ void common_x64_abi_call_function_ppc(x64_emitter_t *e, const void *func, const 
    common_x64_abi_call_function(e, func);
 }
 
-void common_x64_abi_call_function_r(x64_emitter_t *e, const void *func, X64Reg reg1)
-{
-   if (reg1 != ABI_PARAM1)
-      common_x64_mov(e, 32, common_x64_r(ABI_PARAM1), common_x64_r(reg1));
-   common_x64_abi_call_function(e, func);
-}
-
 void common_x64_abi_call_function_pr(x64_emitter_t *e, const void *func, const void *ptr,
                                      X64Reg reg1)
 {
    if (reg1 != ABI_PARAM2)
       common_x64_mov(e, 64, common_x64_r(ABI_PARAM2), common_x64_r(reg1));
    ABI_MOV_P(ABI_PARAM1, ptr);
-   common_x64_abi_call_function(e, func);
-}
-
-void common_x64_abi_call_function_rr(x64_emitter_t *e, const void *func, X64Reg reg1, X64Reg reg2)
-{
-   common_x64_movtwo(e, 64, ABI_PARAM1, reg1, 0, ABI_PARAM2, reg2);
    common_x64_abi_call_function(e, func);
 }
 
@@ -307,15 +238,6 @@ void common_x64_abi_call_function_prr(x64_emitter_t *e, const void *func, const 
    common_x64_abi_call_function(e, func);
 }
 
-void common_x64_abi_call_function_ac(x64_emitter_t *e, int bits, const void *func, x64_oparg_t arg1,
-                                     uint32_t param2)
-{
-   if (!common_x64_oparg_is_simple_reg_eq(arg1, ABI_PARAM1))
-      common_x64_mov(e, bits, common_x64_r(ABI_PARAM1), arg1);
-   ABI_MOV_C(ABI_PARAM2, param2);
-   common_x64_abi_call_function(e, func);
-}
-
 void common_x64_abi_call_function_pac(x64_emitter_t *e, int bits, const void *func,
                                       const void *ptr1, x64_oparg_t arg2, uint32_t param3)
 {
@@ -323,12 +245,5 @@ void common_x64_abi_call_function_pac(x64_emitter_t *e, int bits, const void *fu
       common_x64_mov(e, bits, common_x64_r(ABI_PARAM2), arg2);
    ABI_MOV_C(ABI_PARAM3, param3);
    ABI_MOV_P(ABI_PARAM1, ptr1);
-   common_x64_abi_call_function(e, func);
-}
-
-void common_x64_abi_call_function_a(x64_emitter_t *e, int bits, const void *func, x64_oparg_t arg1)
-{
-   if (!common_x64_oparg_is_simple_reg_eq(arg1, ABI_PARAM1))
-      common_x64_mov(e, bits, common_x64_r(ABI_PARAM1), arg1);
    common_x64_abi_call_function(e, func);
 }

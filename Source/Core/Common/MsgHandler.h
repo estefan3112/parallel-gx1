@@ -10,12 +10,11 @@
 #endif
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
 #include "Common/Logging/LogC.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* Message alerts */
 enum
@@ -48,10 +47,10 @@ bool common_msg_alert(bool yes_no, int style, int log_type, const char *file, in
 #endif
    ;
 
-#ifdef __cplusplus
-}
+RETRO_END_DECLS
 
-/* C++ callers' shorthands; C callers call common_msg_alert themselves */
+#ifdef __cplusplus
+/* The Metal backend's shorthands; C callers call common_msg_alert themselves */
 #define GenericAlert(yes_no, style, log_type, ...) \
   common_msg_alert(yes_no, style, COMMON_LOG_##log_type, __FILE__, __LINE__, __VA_ARGS__)
 #define SuccessAlert(...) GenericAlert(false, COMMON_MSG_INFORMATION, MASTER_LOG, __VA_ARGS__)

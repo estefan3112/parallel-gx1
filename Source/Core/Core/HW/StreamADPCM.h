@@ -6,11 +6,10 @@
 #ifndef CORE_HW_STREAM_ADPCM_H
 #define CORE_HW_STREAM_ADPCM_H
 
+#include <retro_common_api.h>
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The disc's streamed audio: blocks of ADPCM, two channels */
 #define STREAM_ADPCM_ONE_BLOCK_SIZE 32
@@ -30,8 +29,6 @@ void stream_adpcm_reset_filter(stream_adpcm_t *dec);
 /* STREAM_ADPCM_SAMPLES_PER_BLOCK stereo samples, interleaved, from one block */
 void stream_adpcm_decode_block(stream_adpcm_t *dec, int16_t *pcm, const uint8_t *adpcm);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

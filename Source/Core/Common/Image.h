@@ -8,10 +8,9 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* Where a decoded image goes: size octets the caller owns, or NULL to give up */
 typedef uint8_t *(*common_image_alloc_t)(void *user, size_t size);
@@ -24,8 +23,6 @@ bool common_load_png(const uint8_t *input, size_t input_size, common_image_alloc
 bool common_save_png(const char *path, const uint8_t *input, uint32_t width, uint32_t height,
       uint32_t stride);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

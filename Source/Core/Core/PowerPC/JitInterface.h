@@ -43,9 +43,6 @@ void jiti_update_membase(jit_interface_t *jiti);
 bool jiti_handle_fault(jit_interface_t *jiti, uintptr_t access_address, void *context);
 void jiti_restore_fastmem_accesses(jit_interface_t *jiti);
 
-/* Clearing the code cache */
-void jiti_clear_cache(jit_interface_t *jiti);
-
 /* This clear is "safe" in the sense that it's okay to run from inside a JIT'ed block: it clears
  * the instruction cache, but not the JIT'ed code. */
 void jiti_clear_safe(jit_interface_t *jiti);

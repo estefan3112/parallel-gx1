@@ -7,12 +7,11 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
 #include "Core/IOS/USB/Emulated/Skylanders/SkylanderFigure.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The status is 32 bits, 2 per figure */
 #define SKY_MAX_FIGURES 16
@@ -71,8 +70,6 @@ void sky_portal_query_block(const sky_portal_t *portal, uint8_t sky_num, uint8_t
 void sky_portal_write_block(sky_portal_t *portal, uint8_t sky_num, uint8_t block,
       const uint8_t *src, uint8_t *reply);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

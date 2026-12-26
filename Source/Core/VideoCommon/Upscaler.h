@@ -26,10 +26,9 @@
 
 #include <boolean.h>
 #include <libretro.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* ---- the frontend's thread */
 
@@ -115,8 +114,6 @@ void upscaler_publish(unsigned slot);
  * a state load): the upscaler starts over */
 void upscaler_reset(void);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

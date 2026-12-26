@@ -8,10 +8,9 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* Values as settings keep them in text, the same whatever the host's locale is.
  *
@@ -38,15 +37,11 @@ void common_value_format_bool(char *out, size_t size, bool value);
 /* decimal */
 void common_value_format_signed(char *out, size_t size, int64_t value);
 /* hex, "0x" and the digits of the type: 4 for 16 bits, 8 for 32, 16 for 64 */
-void common_value_format_u16(char *out, size_t size, uint16_t value);
 void common_value_format_u32(char *out, size_t size, uint32_t value);
-void common_value_format_u64(char *out, size_t size, uint64_t value);
 /* The shortest decimal form that reads back as the same value, always with a decimal point */
 void common_value_format_float(char *out, size_t size, float value);
 void common_value_format_double(char *out, size_t size, double value);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

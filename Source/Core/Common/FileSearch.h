@@ -7,12 +7,11 @@
 #include <stddef.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
 #include "Common/PathList.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The paths under the directories whose names end in one of the extensions (any case), added
  * to result, which is then sorted without repeats; with no extensions, every entry. Paths use
@@ -24,8 +23,6 @@ void common_file_search(const char *const *directories, size_t directory_count,
 void common_file_search_one(const char *directory, const char *ext, bool recursive,
       path_list_t *result);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

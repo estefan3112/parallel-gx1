@@ -9,12 +9,11 @@
 #include <string.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 #include <retro_inline.h>
 #include <streams/file_stream.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* A file read at offsets, through libretro-common's filestream: mapped where the platform can,
  * so dfile_read_at() copies straight out of the mapping and dfile_view() lends from it, both
@@ -40,10 +39,6 @@ void dfile_move(dfile_t *dst, dfile_t *src);
 
 /* size octets at offset, or false; the file's offset is left as it is */
 bool dfile_read_at(dfile_t *f, uint64_t offset, void *out, uint64_t size);
-/* size octets at the file's offset, which moves past them; or false, and it stays */
-bool dfile_read(dfile_t *f, void *out, uint64_t size);
-/* whence is a RETRO_VFS_SEEK_POSITION_*; false, offset kept, where it would go below 0 */
-bool dfile_seek(dfile_t *f, int64_t offset, int whence);
 /* 0 when closed or on error */
 uint64_t dfile_size(const dfile_t *f);
 /* asks the OS to start reading [offset, offset + size) in; returns at once */
@@ -58,8 +53,6 @@ static INLINE const uint8_t *dfile_view(const dfile_t *f, uint64_t offset, uint6
    return NULL;
 }
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

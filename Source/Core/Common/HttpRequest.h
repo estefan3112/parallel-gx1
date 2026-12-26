@@ -8,10 +8,9 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* Blocking HTTP requests through the HTTP service, with what the last reply held. */
 typedef struct common_http_request
@@ -49,8 +48,6 @@ bool common_http_request_post(common_http_request_t *request, const char *url,
 bool common_http_request_post_multiform(common_http_request_t *request, const char *url,
       const common_http_multiform_t *multiform, size_t multiform_count);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

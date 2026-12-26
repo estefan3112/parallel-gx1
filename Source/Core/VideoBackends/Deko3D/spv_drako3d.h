@@ -9,12 +9,11 @@
  * of binding numbered by drako3d's slots, and a uniform block in the push
  * constants' place. C89. */
 
+#include <retro_common_api.h>
 #include <stddef.h>
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 enum dk2_kind
 {
@@ -52,8 +51,6 @@ int dk2_from_spirv(const uint32_t *words, size_t count, dk2_slot_t slot, const v
 
 void dk2_free(dk2_shader *sh);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

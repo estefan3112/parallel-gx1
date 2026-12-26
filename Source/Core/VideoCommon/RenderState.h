@@ -117,11 +117,6 @@ DepthState depth_state_from_bp(const BPMemory *bp);
 BlendingState blending_state_from_bp(const BPMemory *bp);
 SamplerState sampler_state_from_bp(const BPMemory *bp, u32 index);
 
-/* A word no state has: compares unlike every one */
-RasterizationState rasterization_state_invalid(void);
-DepthState depth_state_invalid(void);
-BlendingState blending_state_invalid(void);
-
 RasterizationState rasterization_state_no_cull(PrimitiveType primitive);
 RasterizationState rasterization_state_cull_back(PrimitiveType primitive);
 DepthState depth_state_no_test(void);

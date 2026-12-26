@@ -130,8 +130,6 @@ void ciface_qualifier_from_string(ciface_device_qualifier_t *qualifier, const ch
  * 0 for a qualifier of nothing. */
 size_t ciface_qualifier_to_string(const ciface_device_qualifier_t *qualifier, char *buf,
                                   size_t size);
-bool ciface_qualifier_equals(const ciface_device_qualifier_t *a,
-                             const ciface_device_qualifier_t *b);
 bool ciface_qualifier_matches(const ciface_device_qualifier_t *qualifier,
                               const ciface_device_t *device);
 

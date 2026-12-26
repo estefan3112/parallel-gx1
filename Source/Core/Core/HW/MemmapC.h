@@ -58,7 +58,6 @@ void mem_write_u16(memory_manager_t *mem, uint16_t var, uint32_t address);
 void mem_write_u32(memory_manager_t *mem, uint32_t var, uint32_t address);
 void mem_write_u64(memory_manager_t *mem, uint64_t var, uint32_t address);
 void mem_write_u32_swap(memory_manager_t *mem, uint32_t var, uint32_t address);
-void mem_write_u64_swap(memory_manager_t *mem, uint64_t var, uint32_t address);
 
 /* Byteswapped copies of 16- and 32-bit words, size in bytes */
 void mem_copy_from_emu_swapped16(const memory_manager_t *mem, void *data, uint32_t address,

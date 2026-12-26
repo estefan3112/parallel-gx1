@@ -6,12 +6,7 @@
 
 /* The names the core has for the types of a fixed size, and its times */
 
-#ifdef __cplusplus
-/* std:: names too */
-#include <cstdint>
-#else
 #include <stdint.h>
-#endif
 
 #ifdef _WIN32
 #include <tchar.h>

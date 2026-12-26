@@ -85,12 +85,7 @@ static INLINE void dx12_texture_transition(struct dx12_texture *tex, D3D12_RESOU
    barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
    barrier.Transition.StateBefore = tex->state;
    barrier.Transition.StateAfter  = state;
-   /* the header is the C++ backend's too, where COM objects are classes */
-#ifdef __cplusplus
-   dx12_cmdlist->ResourceBarrier(1, &barrier);
-#else
    dx12_cmdlist->lpVtbl->ResourceBarrier(dx12_cmdlist, 1, &barrier);
-#endif
    tex->state = state;
 }
 

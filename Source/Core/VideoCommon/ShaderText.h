@@ -18,11 +18,10 @@
 #ifndef VIDEOCOMMON_SHADER_TEXT_H
 #define VIDEOCOMMON_SHADER_TEXT_H
 
+#include <retro_common_api.h>
 #include <stddef.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* printf-style format checking, for the generators' own formatters */
 #if defined(__GNUC__) || defined(__clang__)
@@ -62,8 +61,6 @@ size_t shader_text_len(const struct shader_text *t);
 const char *shader_text_prepend_parts(struct shader_text *t, const char *const *parts,
       int count, size_t *head_len);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

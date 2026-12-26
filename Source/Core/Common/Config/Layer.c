@@ -221,37 +221,6 @@ static bool config_table_insert_private(config_layer_t *layer, config_table_t *t
    return true;
 }
 
-bool common_config_layer_delete(config_layer_t *layer, int system, const char *section,
-                                const char *key)
-{
-   retro_atomic_store_release_int(&layer->is_dirty, 1);
-   for (;;)
-   {
-      bool found;
-      config_table_t *const table = config_load_table(layer);
-      const uint32_t index = config_lower_bound(table, system, section, key, &found);
-      config_layer_entry_t entry;
-      config_table_t *copy;
-      if (!found || !table->entries[index].value)
-         return false;
-
-      if (!retro_atomic_load_acquire_int(&layer->shared))
-      {
-         free(table->entries[index].value);
-         table->entries[index].value = NULL;
-         return true;
-      }
-
-      entry = table->entries[index];
-      entry.value = NULL;
-      copy = config_table_with(table, index, false, &entry);
-      if (!copy)
-         return false;
-      if (config_publish_table(layer, table, copy, table->entries[index].value))
-         return true;
-   }
-}
-
 bool common_config_layer_set(config_layer_t *layer, int system, const char *section,
                              const char *key, const char *new_value)
 {

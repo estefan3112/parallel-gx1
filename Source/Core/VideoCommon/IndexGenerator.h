@@ -4,11 +4,10 @@
 #ifndef VIDEOCOMMON_INDEX_GENERATOR_H
 #define VIDEOCOMMON_INDEX_GENERATOR_H
 
+#include <retro_common_api.h>
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* Writes the indices of each GX primitive as triangles, lines or points
  * straight into the buffer it is started on (a backend's mapped index
@@ -51,8 +50,6 @@ uint32_t index_generator_remaining(const struct index_generator *g, unsigned pri
 #define index_generator_num_verts(g) ((g)->base_index)
 #define index_generator_index_len(g) ((uint32_t)((g)->current - (g)->base))
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

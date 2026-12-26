@@ -7,11 +7,10 @@
 #include <stddef.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 #include <rthreads/rthreads.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The host's id of the calling thread where it has one cheaply (Windows, macOS); 0 elsewhere */
 int common_current_thread_id(void);
@@ -26,8 +25,6 @@ bool common_start_detached_thread(void (*entry)(void *), void *data);
 /* Joins *thread, if there is one, and forgets it */
 void common_join_thread(sthread_t **thread);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

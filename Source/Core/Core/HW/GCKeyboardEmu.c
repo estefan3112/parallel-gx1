@@ -335,13 +335,6 @@ cemu_container_t *gc_keyboard_new(unsigned index)
    return &kb->container;
 }
 
-cemu_group_t *gc_keyboard_get_group(cemu_container_t *container, enum gc_keyboard_group group)
-{
-   if ((unsigned)group >= GC_KEYBOARD_NUM_GROUPS)
-      return NULL;
-   return ((gc_keyboard_t *)container)->keys[group];
-}
-
 KeyboardStatus gc_keyboard_get_input(cemu_container_t *container)
 {
    gc_keyboard_t *const kb = (gc_keyboard_t *)container;

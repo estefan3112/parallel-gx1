@@ -4,6 +4,8 @@
 #ifndef COMMON_LOGGING_LOG_C_H
 #define COMMON_LOGGING_LOG_C_H
 
+#include <retro_common_api.h>
+
 #if defined(__MINGW32__)
 /* __MINGW_PRINTF_FORMAT, the printf its headers picked */
 #include <stdio.h>
@@ -11,9 +13,7 @@
 
 /* The log's types and levels, and its messages */
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 enum common_log_type
 {
@@ -107,8 +107,6 @@ void common_log(int level, int type, const char *file, int line, const char *for
 #endif
    ;
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

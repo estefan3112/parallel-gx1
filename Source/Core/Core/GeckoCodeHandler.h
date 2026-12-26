@@ -27,14 +27,12 @@
  * preserve the emulation performance. */
 #define GECKO_MAGIC_GAMEID 0xD01F1BADu
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+#include <retro_common_api.h>
+
+RETRO_BEGIN_DECLS
 
 extern const unsigned char gecko_code_handler[GECKO_CODE_HANDLER_SIZE];
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

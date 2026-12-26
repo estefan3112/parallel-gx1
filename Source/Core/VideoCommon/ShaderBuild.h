@@ -9,10 +9,9 @@
 #include <boolean.h>
 #include <gfx/shaders/rslc.h>
 #include <gfx/shaders/rslc_build.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* Whose resource layout a stage is built for. */
 enum shader_build_api
@@ -102,8 +101,6 @@ uint32_t sb_ind_coord(const struct shader_build *sb, const struct rslc_var *coor
       const struct rslc_var *shift, const struct rslc_var *efb_scale, uint32_t surface,
       unsigned n);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

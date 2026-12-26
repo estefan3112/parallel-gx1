@@ -12,7 +12,6 @@
 RETRO_BEGIN_DECLS
 
 /* Read by the JITs' code */
-extern const PPC_ALIGNED(16) u8 pbswapShuffle1x4[16];
 extern const PPC_ALIGNED(16) u8 pbswapShuffle2x4[16];
 extern const PPC_ALIGNED(16) float m_one[4];
 extern const PPC_ALIGNED(16) float m_quantizeTableS[128];

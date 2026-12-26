@@ -4,9 +4,9 @@
 #ifndef COMMON_VERSION_H
 #define COMMON_VERSION_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+#include <retro_common_api.h>
+
+RETRO_BEGIN_DECLS
 
 /* The revision the core was built from, as strings that live as long as the program */
 
@@ -17,8 +17,6 @@ const char *common_scm_rev_str(void);
 /* The commit's full hash */
 const char *common_scm_rev_git_str(void);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

@@ -6,10 +6,9 @@
 #define COMMON_CPU_DETECT_H
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 enum cpu_vendor
 {
@@ -58,8 +57,6 @@ extern CPUInfo cpu_info;
  * may read cpu_info before that. */
 void common_cpu_detect(void);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

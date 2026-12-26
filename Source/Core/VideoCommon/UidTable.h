@@ -4,12 +4,11 @@
 #ifndef VIDEOCOMMON_UID_TABLE_H
 #define VIDEOCOMMON_UID_TABLE_H
 
+#include <retro_common_api.h>
 #include <stddef.h>
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* What a shader or pipeline uid maps to: the object built for it, which
  * the owner deletes, and whether it is still being compiled. */
@@ -77,8 +76,6 @@ void uid_array_swap_remove(struct uid_array *a, size_t i);
 #define uid_array_at(a, i) ((void*)((a)->data + (i) * (a)->elem_size))
 #define uid_array_clear(a) ((a)->count = 0)
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

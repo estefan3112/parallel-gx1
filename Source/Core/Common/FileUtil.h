@@ -8,12 +8,11 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
 #include "Common/RFile.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* User directory indices for GetUserPath */
 enum
@@ -184,8 +183,6 @@ bool common_file_write_string(const char *filename, const char *data, size_t len
 /* The whole file into a malloc'd, terminated buffer of *length octets; the caller frees it. */
 bool common_file_read_string(const char *filename, char **data, size_t *length);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

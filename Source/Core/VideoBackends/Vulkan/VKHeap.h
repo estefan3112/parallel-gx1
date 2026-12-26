@@ -33,6 +33,7 @@
 #define VK_HEAP_H
 
 #include <stddef.h>
+#include <retro_common_api.h>
 
 #ifndef VULKAN_CORE_H_
 #ifndef VK_NO_PROTOTYPES
@@ -41,9 +42,7 @@
 #include <vulkan/vulkan.h>
 #endif
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The entry points the heap calls, passed in: the loader that has them is
  * the renderer's. The *2 ones are optional (NULL without Vulkan 1.1 or
@@ -191,8 +190,6 @@ VkResult vk_heap_flush(vk_heap_t *heap, const vk_heap_alloc_t *alloc,
 VkResult vk_heap_invalidate(vk_heap_t *heap, const vk_heap_alloc_t *alloc,
       VkDeviceSize offset, VkDeviceSize size);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

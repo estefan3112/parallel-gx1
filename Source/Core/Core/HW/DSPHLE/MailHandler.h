@@ -8,13 +8,12 @@
 
 #include <boolean.h>
 #include <queues/retro_deque.h>
+#include <retro_common_api.h>
 #include <retro_inline.h>
 
 #include "Core/HW/DSPInterface.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 
 /* A mail the HLE microcode wrote, and whether reading it raises the DSP interrupt */
@@ -76,8 +75,6 @@ uint16_t dsp_mail_read_low(dsp_mail_handler_t* mh);
 struct pointer_wrap;
 void dsp_mail_do_state(dsp_mail_handler_t* mh, struct pointer_wrap* p);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

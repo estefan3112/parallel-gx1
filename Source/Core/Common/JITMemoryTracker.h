@@ -7,12 +7,11 @@
 #include <stddef.h>
 
 #include <retro_atomic.h>
+#include <retro_common_api.h>
 
 #include "Common/Quiesce.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* JIT regions whose write and execute permissions are switched by hand, with nesting: on iOS
  * without a dual mapping. A zeroed tracker is empty. */
@@ -33,8 +32,6 @@ void common_jit_tracker_unregister(common_jit_tracker_t *tracker, void *ptr);
 void common_jit_tracker_write_enable_execute_disable(common_jit_tracker_t *tracker, void *ptr);
 void common_jit_tracker_write_disable_execute_enable(common_jit_tracker_t *tracker, void *ptr);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

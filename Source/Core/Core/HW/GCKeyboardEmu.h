@@ -27,8 +27,6 @@ enum gc_keyboard_group
 cemu_container_t *gc_keyboard_new(unsigned index);
 
 KeyboardStatus gc_keyboard_get_input(cemu_container_t *keyboard);
-/* Null for no such group */
-cemu_group_t *gc_keyboard_get_group(cemu_container_t *keyboard, enum gc_keyboard_group group);
 
 RETRO_END_DECLS
 

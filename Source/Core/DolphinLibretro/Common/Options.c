@@ -2109,12 +2109,6 @@ int libretro_options_get_cached_int(const char *key, int def)
    return (i < 0 || !s_cache[i].has_int) ? def : (int)s_cache[i].int_value;
 }
 
-double libretro_options_get_cached_double(const char *key, double def)
-{
-   const int i = Find(key);
-   return (i < 0 || !s_cache[i].has_double) ? def : s_cache[i].double_value;
-}
-
 /* The value itself, without a copy: good until the frontend next changes the option. */
 const char *libretro_options_get_cached_string(const char *key, const char *def)
 {

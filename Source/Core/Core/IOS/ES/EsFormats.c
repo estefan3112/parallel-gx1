@@ -335,12 +335,6 @@ bool es_content_is_optional(const es_content_t *content)
    return (content->type & 0x4000) != 0;
 }
 
-bool es_content_equal(const es_content_t *a, const es_content_t *b)
-{
-   return a->id == b->id && a->index == b->index && a->type == b->type && a->size == b->size
-      && !memcmp(a->sha1, b->sha1, sizeof(a->sha1));
-}
-
 /* Tickets */
 
 #define ES_TICKET(ticket, member) ((ticket)->bytes + offsetof(es_ticket_t, member))
@@ -498,11 +492,6 @@ size_t es_cert_size(const uint8_t *data, size_t size)
 static const uint8_t *es_cert_header(const uint8_t *cert)
 {
    return cert + es_signature_size(es_signature_type(cert));
-}
-
-uint32_t es_cert_id(const uint8_t *cert)
-{
-   return common_read_be32(es_cert_header(cert) + offsetof(es_cert_header_t, id));
 }
 
 uint32_t es_cert_public_key_type(const uint8_t *cert)

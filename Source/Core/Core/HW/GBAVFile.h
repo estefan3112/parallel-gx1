@@ -10,9 +10,9 @@
 #ifndef GBA_VFILE_H
 #define GBA_VFILE_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+#include <retro_common_api.h>
+
+RETRO_BEGIN_DECLS
 
 struct VFile;
 
@@ -20,8 +20,6 @@ struct VFile;
  * Returns NULL when the file cannot be opened. */
 struct VFile* gba_vfile_open(const char* path, int writable);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

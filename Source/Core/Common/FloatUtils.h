@@ -7,11 +7,10 @@
 #include <stdint.h>
 #include <string.h>
 
+#include <retro_common_api.h>
 #include <retro_inline.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The bits of an IEEE double and float. The most significant bit of the fraction is an is-quiet
  * bit on all architectures we care about. */
@@ -122,8 +121,6 @@ extern const common_base_and_dec_t common_fres_expected[32];
 double common_approximate_reciprocal_square_root(double val);
 double common_approximate_reciprocal(double val);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

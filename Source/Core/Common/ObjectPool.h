@@ -4,19 +4,13 @@
 #ifndef DOLPHIN_COMMON_OBJECTPOOL_H
 #define DOLPHIN_COMMON_OBJECTPOOL_H
 
+#include <retro_common_api.h>
 #include <stddef.h>
 
-#ifdef __cplusplus
-#include <new>
-#endif
+RETRO_BEGIN_DECLS
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-/* Objects of one size, from chunks made a few at a time, for a class's
- * operator new and delete: any thread allocates and frees, without
- * locks, and after the chunks are made nothing allocates.
+/* Objects of one size, from chunks made a few at a time: any thread
+ * allocates and frees, without locks, and after the chunks are made nothing allocates.
  *
  * A freed object is pushed on a stack; an allocation takes the stack
  * whole (an exchange, so no ABA), keeps one and pushes the rest back,
@@ -38,32 +32,6 @@ void *object_pool_alloc(object_pool_t *pool, size_t size);
 /* Frees an object object_pool_alloc returned, whichever made it. */
 void object_pool_free(void *object);
 
-#ifdef __cplusplus
-}
-
-/* A class whose objects come from its own pool: OBJECT_POOL_MEMBERS in it,
- * OBJECT_POOL_DEFINE(Class, chunk slots) in its source; CreatePool before
- * the first object, DestroyPool once the last is gone. */
-#define OBJECT_POOL_MEMBERS                                                                        \
-  static void* operator new(size_t size);                                                    \
-  static void operator delete(void* ptr);                                                         \
-  static void CreatePool();                                                                        \
-  static void DestroyPool();
-
-#define OBJECT_POOL_DEFINE(C, slots)                                                               \
-  static object_pool_t* s_##C##_pool;                                                             \
-  void* C::operator new(size_t size) { return object_pool_alloc(s_##C##_pool, size); }      \
-  void C::operator delete(void* ptr) { object_pool_free(ptr); }                                   \
-  void C::CreatePool()                                                                             \
-  {                                                                                                \
-    if (!s_##C##_pool)                                                                            \
-      s_##C##_pool = object_pool_create(sizeof(C), (slots));                                      \
-  }                                                                                                \
-  void C::DestroyPool()                                                                            \
-  {                                                                                                \
-    object_pool_destroy(s_##C##_pool);                                                            \
-    s_##C##_pool = nullptr;                                                                       \
-  }
-#endif
+RETRO_END_DECLS
 
 #endif

@@ -8,11 +8,10 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 #include <streams/file_stream.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The little libretro-common's filestream leaves to its callers, for files opened as with
  * fopen(): everything else is filestream_* on the RFILE. */
@@ -57,8 +56,6 @@ typedef struct rfile_loan
 bool rfile_loan_begin(rfile_loan_t *loan, const char *path);
 void rfile_loan_end(rfile_loan_t *loan);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

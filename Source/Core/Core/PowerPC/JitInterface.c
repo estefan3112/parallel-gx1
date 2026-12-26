@@ -143,12 +143,6 @@ void jiti_restore_fastmem_accesses(jit_interface_t *jiti)
 #endif
 }
 
-void jiti_clear_cache(jit_interface_t *jiti)
-{
-   if (jiti->jit)
-      cpu_core_clear_cache(&jiti->jit->core);
-}
-
 void jiti_clear_safe(jit_interface_t *jiti)
 {
    if (jiti->jit)

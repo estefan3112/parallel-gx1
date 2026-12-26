@@ -205,13 +205,3 @@ void interp_check_exceptions(interpreter_t *interpreter)
    ppc_check_exceptions(core_system_ppc(interpreter->system));
    interpreter->end_block = true;
 }
-
-const char *interp_name(const interpreter_t *interpreter)
-{
-   (void)interpreter;
-#ifdef _ARCH_64
-   return "Interpreter64";
-#else
-   return "Interpreter32";
-#endif
-}

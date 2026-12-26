@@ -262,19 +262,3 @@ wm_extension_t *wm_drums_new(void)
 
    return extension;
 }
-
-cemu_group_t *wm_drums_get_group(wm_extension_t *extension, enum wm_drums_group group)
-{
-   wm_drums_t *const dr = (wm_drums_t *)extension;
-   switch (group)
-   {
-      case WM_DRUMS_GROUP_BUTTONS:
-         return dr->buttons;
-      case WM_DRUMS_GROUP_PADS:
-         return dr->pads;
-      case WM_DRUMS_GROUP_STICK:
-         return dr->stick;
-      default:
-         return NULL;
-   }
-}

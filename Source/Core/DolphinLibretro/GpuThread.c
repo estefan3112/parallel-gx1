@@ -99,11 +99,6 @@ void libretro_gpu_thread_set_wanted(bool wanted)
    s_wanted = wanted;
 }
 
-bool libretro_gpu_thread_wanted(void)
-{
-   return s_wanted;
-}
-
 bool libretro_gpu_thread_running(void)
 {
    return s_thread != NULL;

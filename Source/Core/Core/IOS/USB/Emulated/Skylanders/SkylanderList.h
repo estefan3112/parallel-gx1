@@ -4,11 +4,10 @@
 #ifndef CORE_IOS_USB_SKYLANDER_LIST_H
 #define CORE_IOS_USB_SKYLANDER_LIST_H
 
+#include <retro_common_api.h>
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 enum sky_game
 {
@@ -63,8 +62,6 @@ const sky_data_t *sky_find(uint16_t figure_id, uint16_t variant_id);
  * SKY_TYPE_UNKNOWN */
 enum sky_type sky_normalize_type(enum sky_type type);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

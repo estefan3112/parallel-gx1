@@ -7,10 +7,9 @@
 #include <boolean.h>
 #include <queues/mpsc_stack.h>
 #include <retro_atomic.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* Deferred freeing for read-mostly shared data, without locks.
  *
@@ -52,8 +51,6 @@ void quiesce_exit(quiesce_t *q);
  * once no reader that could have seen it is inside. */
 void quiesce_retire(quiesce_t *q, quiesce_node_t *node, quiesce_free_fn free_fn);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

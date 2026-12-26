@@ -87,8 +87,6 @@ const char *common_config_layer_get(const config_layer_t *layer, int system, con
 bool common_config_layer_set(config_layer_t *layer, int system, const char *section,
                              const char *key, const char *value);
 /* Whether there was a value */
-bool common_config_layer_delete(config_layer_t *layer, int system, const char *section,
-                                const char *key);
 void common_config_layer_load(config_layer_t *layer);
 /* Only when something changed since it was loaded or saved */
 void common_config_layer_save(config_layer_t *layer);

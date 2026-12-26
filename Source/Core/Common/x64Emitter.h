@@ -11,16 +11,14 @@
 #include <string.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 #include <retro_inline.h>
 
 #include "Common/MemoryUtil.h"
 #include "Common/x64ABI.h"
 #include "Common/x64Reg.h"
 
-#ifdef __cplusplus
-extern "C"
-{
-#endif
+RETRO_BEGIN_DECLS
 
 typedef enum CCFlags
 {
@@ -374,7 +372,6 @@ void common_x64_write_simple1_byte(x64_emitter_t *e, int bits, uint8_t byte, X64
 void common_x64_write_simple2_byte(x64_emitter_t *e, int bits, uint8_t byte1, uint8_t byte2,
                                    X64Reg reg);
 void common_x64_cwd(x64_emitter_t *e, int bits);
-void common_x64_cbw(x64_emitter_t *e, int bits);
 void common_x64_push(x64_emitter_t *e, int bits, x64_oparg_t reg);
 void common_x64_pop(x64_emitter_t *e, int bits, x64_oparg_t reg);
 void common_x64_bswap(x64_emitter_t *e, int bits, X64Reg reg);
@@ -461,8 +458,6 @@ void common_x64_write_ssse3_op(x64_emitter_t *e, uint8_t opPrefix, uint16_t op, 
                                x64_oparg_t arg, int extrabytes);
 void common_x64_write_sse41_op(x64_emitter_t *e, uint8_t opPrefix, uint16_t op, X64Reg regOp,
                                x64_oparg_t arg, int extrabytes);
-void common_x64_pinsrw(x64_emitter_t *e, X64Reg dest, x64_oparg_t arg, uint8_t subreg);
-void common_x64_pinsrd(x64_emitter_t *e, X64Reg dest, x64_oparg_t arg, uint8_t subreg);
 void common_x64_pshufd(x64_emitter_t *e, X64Reg regOp, x64_oparg_t arg, uint8_t shuffle);
 void common_x64_pshuflw(x64_emitter_t *e, X64Reg regOp, x64_oparg_t arg, uint8_t shuffle);
 void common_x64_vcmppd(x64_emitter_t *e, X64Reg regOp1, X64Reg regOp2, x64_oparg_t arg,
@@ -473,7 +468,6 @@ void common_x64_vpsllq(x64_emitter_t *e, X64Reg regOp1, X64Reg regOp2, uint8_t s
 void common_x64_vzeroupper(x64_emitter_t *e);
 void common_x64_rorx(x64_emitter_t *e, int bits, X64Reg regOp, x64_oparg_t arg, uint8_t rotate);
 void common_x64_lock(x64_emitter_t *e);
-void common_x64_rep(x64_emitter_t *e);
 
 #define common_x64_align_code4(e) common_x64_align_code_to((e), 4)
 
@@ -911,42 +905,22 @@ static INLINE bool common_x64_block_is_in_space_or_child_space(const x64_code_bl
  * The letters name the parameters passed: C a 32-bit constant, C16 a 16-bit one, P a pointer,
  * R a register and A an operand. */
 void common_x64_abi_call_function(x64_emitter_t *e, const void *func);
-void common_x64_abi_call_function_c16(x64_emitter_t *e, const void *func, uint16_t param1);
-void common_x64_abi_call_function_cc16(x64_emitter_t *e, const void *func, uint32_t param1,
-                                       uint16_t param2);
 void common_x64_abi_call_function_c(x64_emitter_t *e, const void *func, uint32_t param1);
-void common_x64_abi_call_function_cc(x64_emitter_t *e, const void *func, uint32_t param1,
-                                     uint32_t param2);
-void common_x64_abi_call_function_cp(x64_emitter_t *e, const void *func, uint32_t param1,
-                                     const void *param2);
-void common_x64_abi_call_function_ccc(x64_emitter_t *e, const void *func, uint32_t param1,
-                                      uint32_t param2, uint32_t param3);
-void common_x64_abi_call_function_ccp(x64_emitter_t *e, const void *func, uint32_t param1,
-                                      uint32_t param2, const void *param3);
 void common_x64_abi_call_function_cccp(x64_emitter_t *e, const void *func, uint32_t param1,
                                        uint32_t param2, uint32_t param3, const void *param4);
 void common_x64_abi_call_function_p(x64_emitter_t *e, const void *func, const void *param1);
-void common_x64_abi_call_function_pp(x64_emitter_t *e, const void *func, const void *param1,
-                                     const void *param2);
 void common_x64_abi_call_function_pc(x64_emitter_t *e, const void *func, const void *param1,
                                      uint32_t param2);
 void common_x64_abi_call_function_ppc(x64_emitter_t *e, const void *func, const void *param1,
                                       const void *param2, uint32_t param3);
-/* Pass a register as a parameter. */
-void common_x64_abi_call_function_r(x64_emitter_t *e, const void *func, X64Reg reg1);
 /* Pass a pointer and register as a parameter. */
 void common_x64_abi_call_function_pr(x64_emitter_t *e, const void *func, const void *ptr,
                                      X64Reg reg1);
-/* Pass two registers as parameters. */
-void common_x64_abi_call_function_rr(x64_emitter_t *e, const void *func, X64Reg reg1, X64Reg reg2);
 /* Pass a pointer and two registers as parameters. */
 void common_x64_abi_call_function_prr(x64_emitter_t *e, const void *func, const void *ptr,
                                       X64Reg reg1, X64Reg reg2);
-void common_x64_abi_call_function_ac(x64_emitter_t *e, int bits, const void *func, x64_oparg_t arg1,
-                                     uint32_t param2);
 void common_x64_abi_call_function_pac(x64_emitter_t *e, int bits, const void *func,
                                       const void *ptr1, x64_oparg_t arg2, uint32_t param3);
-void common_x64_abi_call_function_a(x64_emitter_t *e, int bits, const void *func, x64_oparg_t arg1);
 
 /* Helper for the functions above. May be used by itself as well. */
 void common_x64_movtwo(x64_emitter_t *e, int bits, X64Reg dst1, X64Reg src1, int32_t offset,
@@ -961,8 +935,6 @@ size_t common_x64_abi_push_registers_and_adjust_stack(x64_emitter_t *e, uint32_t
 void common_x64_abi_pop_registers_and_adjust_stack(x64_emitter_t *e, uint32_t mask,
                                                    size_t rsp_alignment, size_t needed_frame_size);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

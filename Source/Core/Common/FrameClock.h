@@ -5,12 +5,11 @@
 #define DOLPHIN_COMMON_FRAMECLOCK_H
 
 #include <boolean.h>
+#include <retro_common_api.h>
 #include <stdint.h>
 #include <retro_atomic.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The core's only timebase outside emulated time: the count of
  * retro_run calls. Background threads that used to act every so many
@@ -43,8 +42,6 @@ int frame_clock_prepare_wait(void);
 void frame_clock_cancel_wait(void);
 void frame_clock_commit_wait(int key);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

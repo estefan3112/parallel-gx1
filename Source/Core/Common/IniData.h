@@ -7,10 +7,9 @@
 #include <stddef.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The sections of an INI file. A section holds keys with a value each, in
  * the order they were first set, and the lines that are no key: those
@@ -99,8 +98,6 @@ bool ini_join_key(char *key, size_t size, const char *first, const char *second,
 /* Typed values, read and written as Common/ValueText.h keeps them, by a terminated key. A
  * get gives the default, and false, when the section has no such key or its value does not
  * read as the type. */
-bool ini_section_get_bool(const struct ini_section *section, const char *key, bool *value,
-      bool default_value);
 bool ini_section_get_int(const struct ini_section *section, const char *key, int *value,
       int default_value);
 bool ini_section_get_double(const struct ini_section *section, const char *key,
@@ -118,8 +115,6 @@ bool ini_section_set_double(struct ini_section *section, const char *key, double
 bool ini_section_line(const struct ini_section *section, size_t index,
       bool remove_comments, const char **text, size_t *len);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

@@ -26,9 +26,6 @@ typedef struct wm_drawsome_tablet_data
 } wm_drawsome_tablet_data_t;
 
 wm_extension_t *wm_drawsome_tablet_new(void);
-/* Null for no such group */
-cemu_group_t *wm_drawsome_tablet_get_group(wm_extension_t *extension,
-                                           enum wm_drawsome_tablet_group group);
 
 RETRO_END_DECLS
 

@@ -247,16 +247,6 @@ bool ini_join_key(char *key, size_t size, const char *first, const char *second,
    return true;
 }
 
-bool ini_section_get_bool(const struct ini_section *section, const char *key, bool *value,
-      bool default_value)
-{
-   const char *found = ini_section_get(section, key, strlen(key));
-   if (found && common_value_parse_bool(found, value))
-      return true;
-   *value = default_value;
-   return false;
-}
-
 bool ini_section_get_int(const struct ini_section *section, const char *key, int *value,
       int default_value)
 {

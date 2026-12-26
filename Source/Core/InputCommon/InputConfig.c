@@ -21,16 +21,6 @@
 /* The game ID with no game running */
 #define NO_GAME_ID "00000000"
 
-void input_config_init(input_config_t *config, const char *ini_name, const char *gui_name,
-                       const char *profile_directory_name, const char *profile_key)
-{
-   memset(config, 0, sizeof(*config));
-   config->ini_name = ini_name;
-   config->gui_name = gui_name;
-   config->profile_directory_name = profile_directory_name;
-   config->profile_key = profile_key;
-}
-
 void input_config_deinit(input_config_t *config)
 {
    input_config_unregister_hotplug(config);

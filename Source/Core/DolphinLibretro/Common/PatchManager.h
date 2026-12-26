@@ -4,12 +4,11 @@
 #ifndef DOLPHIN_LIBRETRO_PATCHMANAGER_H
 #define DOLPHIN_LIBRETRO_PATCHMANAGER_H
 
+#include <retro_common_api.h>
 #include <stddef.h>
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The patch draws the game 16:9, so its picture goes out widescreen */
 #define PATCH_MANAGER_WIDESCREEN 1u
@@ -136,8 +135,6 @@ int patch_manager_read_image(uint8_t *to, uint64_t offset, uint32_t length);
  * in, which they fill from the other end; 0 when the patches keep none there */
 uint32_t patch_manager_low_memory(const char *game_id);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

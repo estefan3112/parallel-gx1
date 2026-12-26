@@ -4,18 +4,15 @@
 #ifndef COMMON_RANDOM_H
 #define COMMON_RANDOM_H
 
+#include <retro_common_api.h>
 #include <stddef.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* Fills buffer with random bytes using a cryptographically secure pseudo-random number
  * generator. */
 void common_random_generate(void *buffer, size_t size);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

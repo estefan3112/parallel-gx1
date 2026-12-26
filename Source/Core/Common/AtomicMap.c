@@ -89,15 +89,6 @@ void atomic_slot_map_free(atomic_slot_map_t *map)
    free(map);
 }
 
-retro_atomic_ptr_t *atomic_slot_map_find(atomic_slot_map_t *map,
-      const void *key, size_t len)
-{
-   atomic_map_node_t *node = atomic_map_find(
-         (atomic_map_node_t*)retro_atomic_load_acquire_ptr(
-            atomic_map_bucket(map, key, len)), NULL, key, len);
-   return node ? &node->slot : NULL;
-}
-
 retro_atomic_ptr_t *atomic_slot_map_slot(atomic_slot_map_t *map,
       const void *key, size_t len)
 {

@@ -13,12 +13,11 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
 #include "Common/RFile.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 enum
 {
@@ -40,8 +39,6 @@ void common_pcap_close(common_pcap_t *pcap);
 void common_pcap_add_packet(common_pcap_t *pcap, const void *head, size_t head_size,
       const void *tail, size_t tail_size);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

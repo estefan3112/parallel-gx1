@@ -45,7 +45,6 @@ void tri_queue_write(tri_queue_t *queue, const void *data, u32 size);
 void tri_queue_write_byte(tri_queue_t *queue, u8 value);
 /* Of the ones that wait */
 void tri_queue_consume(tri_queue_t *queue, u32 count);
-void tri_queue_take(tri_queue_t *queue, u8 *out, u32 count);
 
 typedef enum tri_serial_kind
 {

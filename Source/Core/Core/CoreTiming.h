@@ -39,11 +39,7 @@ typedef struct ct_globals
 
 /* An event's function: what it needs beyond userdata (which a state saves) it finds through
  * the system. */
-#ifdef __cplusplus
-typedef void (*ct_callback_t)(core_system_t& system, u64 userdata, s64 cycles_late);
-#else
 typedef void (*ct_callback_t)(core_system_t* system, u64 userdata, s64 cycles_late);
-#endif
 
 /* The name a state saves an event of the type under: unique, and at most this long. */
 #define CORE_TIMING_NAME_SIZE 48

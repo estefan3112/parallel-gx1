@@ -5,11 +5,6 @@
 
 static input_config_t s_config = INPUT_CONFIG_INIT("GCKeyNew", "Keyboard", "GCKey", "GCKey");
 
-input_config_t *keyboard_get_config(void)
-{
-   return &s_config;
-}
-
 void keyboard_shutdown(void)
 {
    input_config_deinit(&s_config);
@@ -38,11 +33,6 @@ void keyboard_load_config(void)
 void keyboard_generate_dynamic_input_textures(void)
 {
    input_config_generate_textures(&s_config);
-}
-
-cemu_group_t *keyboard_get_group(int port, enum gc_keyboard_group group)
-{
-   return gc_keyboard_get_group(input_config_controller(&s_config, port), group);
 }
 
 KeyboardStatus keyboard_get_status(int port)

@@ -50,21 +50,3 @@ CPU_CORE_CALL(shutdown)
 CPU_CORE_CALL(clear_cache)
 CPU_CORE_CALL(run)
 CPU_CORE_CALL(single_step)
-
-const char *cpu_core_name(const cpu_core_t *core)
-{
-   switch (core->kind)
-   {
-      case CPU_CORE_INTERPRETER:
-         return interp_name((const interpreter_t*)core);
-      case CPU_CORE_CACHED_INTERPRETER:
-         return "Cached Interpreter";
-      case CPU_CORE_FIFO_PLAYER:
-         return "FifoPlayer";
-      case CPU_CORE_JIT64:
-         return "JIT64";
-      case CPU_CORE_JITARM64:
-         return "JITARM64";
-   }
-   return "";
-}

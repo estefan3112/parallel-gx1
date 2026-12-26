@@ -29,8 +29,6 @@ typedef struct wm_drums_desired_state
 } wm_drums_desired_state_t;
 
 wm_extension_t *wm_drums_new(void);
-/* Null for no such group */
-cemu_group_t *wm_drums_get_group(wm_extension_t *extension, enum wm_drums_group group);
 
 RETRO_END_DECLS
 

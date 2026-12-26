@@ -158,19 +158,9 @@ void common_value_format_signed(char *out, size_t size, int64_t value)
    snprintf(out, size, "%" PRId64, value);
 }
 
-void common_value_format_u16(char *out, size_t size, uint16_t value)
-{
-   snprintf(out, size, "0x%04x", (unsigned)value);
-}
-
 void common_value_format_u32(char *out, size_t size, uint32_t value)
 {
    snprintf(out, size, "0x%08x", (unsigned)value);
-}
-
-void common_value_format_u64(char *out, size_t size, uint64_t value)
-{
-   snprintf(out, size, "0x%016" PRIx64, value);
 }
 
 /* the decimal point, where the form has none: after the digits, not after a NaN or an exponent */

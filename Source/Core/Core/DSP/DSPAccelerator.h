@@ -7,13 +7,12 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 #include <retro_inline.h>
 
 #include "Core/HW/DSPInterface.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* Whose accelerator it is, which decides what its end exceptions do */
 enum
@@ -129,8 +128,6 @@ void dsp_hle_axwii_sample_read_end(dsp_accelerator_t* acc);
 /* DSPCore.c */
 void dsp_accel_do_state(dsp_accelerator_t* acc, struct pointer_wrap* p);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

@@ -17,7 +17,7 @@ struct pointer_wrap;
 /* The CPU thread, or with it parked. One that does not fit leaves @p in another mode. */
 void core_do_state(core_system_t *system, struct pointer_wrap *p);
 
-/* The emulated Wii Remotes, and the Gecko codes, whose files are C++ still */
+/* The emulated Wii Remotes, and the Gecko codes */
 void wiimotes_do_state(struct pointer_wrap *p);
 void gecko_do_state(struct pointer_wrap *p);
 

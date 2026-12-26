@@ -8,14 +8,13 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 #include <retro_inline.h>
 
 #include "Core/DSPEmulator.h"
 #include "Core/HW/DSPHLE/MailHandler.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* A microcode (UCodes/UCodes.h) */
 typedef struct dsp_ucode dsp_ucode_t;
@@ -106,8 +105,6 @@ void dsp_ucode_update(dsp_ucode_t *ucode);
 uint32_t dsp_ucode_crc(const dsp_ucode_t *ucode);
 void dsp_ucode_do_state(dsp_ucode_t *ucode, struct pointer_wrap *p);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

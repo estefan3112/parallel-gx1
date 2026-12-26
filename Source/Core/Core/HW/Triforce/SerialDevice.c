@@ -56,12 +56,6 @@ void tri_queue_consume(tri_queue_t *queue, u32 count)
       queue->start = queue->end = 0;
 }
 
-void tri_queue_take(tri_queue_t *queue, u8 *out, u32 count)
-{
-   memcpy(out, tri_queue_bytes(queue), count);
-   tri_queue_consume(queue, count);
-}
-
 /* The count, then the bytes */
 static void tri_queue_do_state(tri_queue_t *queue, struct pointer_wrap *p)
 {

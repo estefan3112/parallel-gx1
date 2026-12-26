@@ -37,11 +37,10 @@ distribution.
 #include <stddef.h>
 #include <stdint.h>
 
+#include <retro_common_api.h>
 #include <retro_endianness.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 typedef uint8_t CardFlashId[12];
 
@@ -118,8 +117,6 @@ void sram_init(sram_t *sram, const char *filename);
 void sram_set_card_flash_id(sram_t *sram, const uint8_t *buffer, int card_index);
 void sram_fix_checksums(sram_t *sram);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

@@ -172,8 +172,3 @@ bool ciface_qualifier_matches(const ciface_device_qualifier_t *qualifier,
    return device->id == qualifier->cid && !strcmp(device->name, qualifier->name) &&
           !strcmp(device->source, qualifier->source);
 }
-
-bool ciface_qualifier_equals(const ciface_device_qualifier_t *a, const ciface_device_qualifier_t *b)
-{
-   return a->cid == b->cid && !strcmp(a->name, b->name) && !strcmp(a->source, b->source);
-}

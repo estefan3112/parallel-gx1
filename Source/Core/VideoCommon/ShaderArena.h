@@ -32,10 +32,9 @@
 #define VIDEOCOMMON_SHADER_ARENA_H
 
 #include <gfx/shaders/rslc.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 void shader_arena_use(struct rslc_opts *opts);
 int shader_arena_grow(const char *err);
@@ -54,8 +53,6 @@ void shader_arenas_free(void);
  * thread about to compile (a worker starting) allocates nothing on its first compiles */
 void shader_arena_prepare(size_t text_size, int texts);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

@@ -4,11 +4,10 @@
 #ifndef DOLPHIN_COMMON_PARALLEL_FOR_H
 #define DOLPHIN_COMMON_PARALLEL_FOR_H
 
+#include <retro_common_api.h>
 #include <stddef.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 typedef void (*parallel_for_fn)(void *ctx, size_t index);
 
@@ -27,8 +26,6 @@ void parallel_for(size_t count, parallel_for_fn fn, void *ctx);
  * retro_deinit); the next parallel_for starts the pool again. */
 void parallel_for_deinit(void);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

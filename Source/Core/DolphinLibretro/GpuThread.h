@@ -19,7 +19,6 @@ RETRO_BEGIN_DECLS
 
 /* Whether the context just made is to have one */
 void libretro_gpu_thread_set_wanted(bool wanted);
-bool libretro_gpu_thread_wanted(void);
 bool libretro_gpu_thread_running(void);
 /* Started where it is wanted and there is none; it may not be there after that */
 void libretro_gpu_thread_ensure(void);

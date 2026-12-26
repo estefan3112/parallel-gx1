@@ -13,12 +13,6 @@ void string_set_free(string_set_t *set)
    memset(set, 0, sizeof(*set));
 }
 
-void string_set_clear(string_set_t *set)
-{
-   set->pool_size = 0;
-   set->count     = 0;
-}
-
 /* The first slot whose string does not sort before the string of length
  * characters; *found says whether it is that string. */
 static size_t string_set_find(const string_set_t *set, const char *string,
@@ -84,11 +78,4 @@ int string_set_add(string_set_t *set, const char *string, size_t length)
    set->pool_size    += length + 1;
    set->count++;
    return 1;
-}
-
-int string_set_has(const string_set_t *set, const char *string, size_t length)
-{
-   int found;
-   string_set_find(set, string, length, &found);
-   return found;
 }

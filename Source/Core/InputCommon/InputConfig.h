@@ -46,8 +46,6 @@ typedef struct input_config
       } \
    }
 
-void input_config_init(input_config_t *config, const char *ini_name, const char *gui_name,
-                       const char *profile_directory_name, const char *profile_key);
 /* Unregisters, frees the controllers and the textures' configuration */
 void input_config_deinit(input_config_t *config);
 

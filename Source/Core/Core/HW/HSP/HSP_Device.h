@@ -4,6 +4,7 @@
 #ifndef CORE_HW_HSP_HSP_DEVICE_H
 #define CORE_HW_HSP_HSP_DEVICE_H
 
+#include <retro_common_api.h>
 #include <stdint.h>
 
 #include "Core/SystemC.h"
@@ -25,9 +26,7 @@ typedef struct hsp_device
    int type;
 } hsp_device_t;
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 struct ct_event_type;
 struct pointer_wrap;
@@ -42,8 +41,6 @@ void hsp_gbplayer_read(hsp_device_t *device, uint32_t address, uint8_t *data);
 void hsp_gbplayer_write(hsp_device_t *device, uint32_t address, const uint8_t *data);
 void hsp_gbplayer_do_state(hsp_device_t *device, struct pointer_wrap *p);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

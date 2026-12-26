@@ -4,12 +4,11 @@
 #ifndef CORE_IOS_USB_SKYLANDER_CRYPTO_H
 #define CORE_IOS_USB_SKYLANDER_CRYPTO_H
 
+#include <retro_common_api.h>
 #include <stddef.h>
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* CRC-16/CCITT-FALSE */
 uint16_t sky_crc16(const uint8_t *data, size_t size);
@@ -21,8 +20,6 @@ void sky_checksum_type6(const uint8_t *data_start, uint8_t *output);
 /* out: 11 octets, "XXXXX-XXXXX", or "N/A" padded with zeroes for code 0 */
 void sky_toy_code(uint64_t code, uint8_t *out);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

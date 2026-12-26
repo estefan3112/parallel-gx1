@@ -8,14 +8,13 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
 #if defined(__linux__) || defined(__HAIKU__)
 #include <sys/socket.h>
 #endif
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 struct sockaddr_in;
 
@@ -59,10 +58,8 @@ enum common_mac_consumer
 /* Room for an address as text, with its terminator */
 #define COMMON_IP_ADDRESS_TEXT_SIZE      16
 #define COMMON_MAC_ADDRESS_TEXT_SIZE     18
-#define COMMON_IPV4_PORT_RANGE_TEXT_SIZE 48
 
-/* Text returned by value: C++ callers can pass .str on within the same full-expression; C
- * callers keep the struct in a local first. */
+/* Text returned by value: callers keep the struct in a local. */
 typedef struct common_ip_address_text
 {
    char str[COMMON_IP_ADDRESS_TEXT_SIZE];
@@ -72,11 +69,6 @@ typedef struct common_mac_address_text
 {
    char str[COMMON_MAC_ADDRESS_TEXT_SIZE];
 } common_mac_address_text_t;
-
-typedef struct common_ipv4_port_range_text
-{
-   char str[COMMON_IPV4_PORT_RANGE_TEXT_SIZE];
-} common_ipv4_port_range_text_t;
 
 /* Pass this to all `send` calls to avoid SIGPIPE. */
 #if defined(__linux__) || defined(__HAIKU__)
@@ -318,8 +310,6 @@ uint16_t common_ipv4_port_value(const common_ipv4_port_t *port);
 bool common_ipv4_port_range_is_match(const common_ipv4_port_range_t *range,
                                      common_ipv4_port_t subject);
 /* The range in common_string_to_ipv4_port_range's syntax */
-common_ipv4_port_range_text_t
-common_ipv4_port_range_to_string(const common_ipv4_port_range_t *range);
 
 /* Dotted decimal */
 common_ip_address_text_t common_ip_address_to_string(common_ip_address_t ip_address);
@@ -350,8 +340,6 @@ const char *common_net_str_error(void);
 /* Sets SO_NOSIGPIPE when available. */
 bool common_net_set_platform_socket_options(int fd);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

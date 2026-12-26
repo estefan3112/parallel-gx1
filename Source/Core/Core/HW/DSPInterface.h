@@ -4,13 +4,12 @@
 #ifndef CORE_HW_DSP_INTERFACE_H
 #define CORE_HW_DSP_INTERFACE_H
 
+#include <retro_common_api.h>
 #include <stdint.h>
 
 /* The DSP interface (DSP.h) as the DSP's emulators see it, for C: its interrupts and the ARAM. */
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 typedef struct dsp_interface dsp_interface_t;
 
@@ -25,8 +24,6 @@ void dspi_generate_interrupt_from_emu(dsp_interface_t *dspi, int type, int cycle
 uint8_t dspi_read_aram(const dsp_interface_t *dspi, uint32_t address);
 void dspi_write_aram(dsp_interface_t *dspi, uint8_t value, uint32_t address);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

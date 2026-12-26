@@ -7,10 +7,9 @@
 #include <stddef.h>
 
 #include <retro_atomic.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* A map any thread may read and write without a lock, keyed by bytes.
  * A key is only ever added: its node is pushed at the head of its
@@ -27,15 +26,10 @@ void atomic_slot_map_free(atomic_slot_map_t *map);
 /* The key's slot, made the first time; NULL only when out of memory. */
 retro_atomic_ptr_t *atomic_slot_map_slot(atomic_slot_map_t *map,
       const void *key, size_t len);
-/* The key's slot if it has one, NULL otherwise. */
-retro_atomic_ptr_t *atomic_slot_map_find(atomic_slot_map_t *map,
-      const void *key, size_t len);
 /* Calls fn on every slot; for teardown, while no other thread uses the map. */
 void atomic_slot_map_for_each(atomic_slot_map_t *map,
       void (*fn)(retro_atomic_ptr_t *slot, void *ctx), void *ctx);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

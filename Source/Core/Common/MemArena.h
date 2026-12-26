@@ -9,6 +9,7 @@
 
 #include <boolean.h>
 #include <retro_inline.h>
+#include <retro_common_api.h>
 
 #ifdef __APPLE__
 #include <mach/mach.h>
@@ -16,9 +17,7 @@
 
 #include "Common/DynamicLibrary.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 #ifdef _WIN32
 /* A part of the reserved region: a placeholder, free, or a view mapped there */
@@ -159,8 +158,6 @@ static INLINE void lazy_region_ensure_pages_writable(lazy_region_t *region, size
 #endif
 }
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

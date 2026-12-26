@@ -13,10 +13,9 @@
 #include <stddef.h>
 
 #include <libretro.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The frontend's callbacks, as it sets them */
 void gbp_hle_set_environment(retro_environment_t cb);
@@ -50,8 +49,6 @@ size_t gbp_hle_memory_size(unsigned id);
 void gbp_hle_cheat_reset(void);
 void gbp_hle_cheat_set(unsigned index, int enabled, const char *code);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

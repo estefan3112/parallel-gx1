@@ -9,7 +9,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/Logging/LogManager.h"
 
-/* C++ callers' shorthands for common_log; C callers call it themselves. The arguments are
+/* The Metal backend's shorthands for common_log; C callers call it themselves. The arguments are
  * evaluated only when the message goes somewhere, so they must not do anything the code relies
  * on. t is a COMMON_LOG_* type and v a COMMON_LOG_L* level; the others take the type without its
  * COMMON_LOG_. */

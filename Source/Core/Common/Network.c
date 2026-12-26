@@ -96,61 +96,6 @@ common_ip_address_text_t common_ip_address_to_string(common_ip_address_t ip_addr
    return text;
 }
 
-common_ipv4_port_range_text_t
-common_ipv4_port_range_to_string(const common_ipv4_port_range_t *range)
-{
-   common_ipv4_port_range_text_t text;
-   char ip_suffix[COMMON_IP_ADDRESS_TEXT_SIZE + 1];
-   const common_ip_address_text_t first_ip_text =
-         common_ip_address_to_string(range->first.ip_address);
-   const char *const first_ip    = first_ip_text.str;
-   char *const out               = text.str;
-   const size_t out_len          = sizeof(text.str);
-   const uint32_t first_ip_value = net_ip_value(&range->first.ip_address);
-   const uint32_t last_ip_value  = net_ip_value(&range->last.ip_address);
-   uint32_t different_bits       = first_ip_value ^ last_ip_value;
-   unsigned common_high_bits     = 32;
-
-   for (; different_bits; different_bits >>= 1)
-      common_high_bits--;
-
-   ip_suffix[0] = '\0';
-
-   if (common_high_bits == 32)
-   {
-      /* Identical first and last IP. */
-   }
-   else if ((uint32_t)((last_ip_value - first_ip_value + 1) << common_high_bits) == 0)
-   {
-      /* An exact network range can use CIDR notation. */
-      snprintf(ip_suffix, sizeof(ip_suffix), "/%u", common_high_bits);
-   }
-   else if (common_high_bits >= 24)
-   {
-      /* Only the last octet is different. */
-      snprintf(ip_suffix, sizeof(ip_suffix), "-%u",
-               range->last.ip_address.bytes[COMMON_IPV4_ADDR_LEN - 1]);
-   }
-   else
-   {
-      /* Plainly specified range. */
-      const common_ip_address_text_t last_ip =
-            common_ip_address_to_string(range->last.ip_address);
-      snprintf(ip_suffix, sizeof(ip_suffix), "-%s", last_ip.str);
-   }
-
-   if (range->first.port == 0)
-      snprintf(out, out_len, "%s%s", first_ip, ip_suffix);
-   else if (range->first.port == range->last.port)
-      snprintf(out, out_len, "%s%s:%u", first_ip, ip_suffix,
-               (unsigned)net_read_be16(&range->first.port));
-   else
-      snprintf(out, out_len, "%s%s:%u-%u", first_ip, ip_suffix,
-               (unsigned)net_read_be16(&range->first.port),
-               (unsigned)net_read_be16(&range->last.port));
-   return text;
-}
-
 /* One octet, as the settings' numbers are read, from the characters of [begin, end) */
 static bool net_parse_octet(const char *begin, const char *end, uint8_t *out)
 {

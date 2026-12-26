@@ -278,7 +278,6 @@ bool es_tmd_find_content(const es_blob_t *tmd, uint32_t id, es_content_t *conten
 
 bool es_content_is_shared(const es_content_t *content);
 bool es_content_is_optional(const es_content_t *content);
-bool es_content_equal(const es_content_t *a, const es_content_t *b);
 
 /* Tickets, of which a file can have several, though most have one. All but the first take a valid
  * one, and tell of the first ticket where they are of one. */
@@ -308,7 +307,6 @@ void es_ticket_get_view(const uint8_t *tickets, uint32_t index, uint8_t *out);
 /* The size of the one at the start of data, which can go on past it; 0 when it is none */
 size_t es_cert_size(const uint8_t *data, size_t size);
 /* These of a whole one */
-uint32_t es_cert_id(const uint8_t *cert);
 uint32_t es_cert_public_key_type(const uint8_t *cert);
 /* The key, lent, and its size, with an RSA key's exponent, 4 bytes, after it */
 const uint8_t *es_cert_public_key(const uint8_t *cert, size_t *size);

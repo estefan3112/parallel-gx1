@@ -8,13 +8,12 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 #include <retro_inline.h>
 
 /* Tiny matrix/vector library. */
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 typedef union common_vec2
 {
@@ -356,7 +355,6 @@ static INLINE common_vec4_t common_vec4_div(common_vec4_t a, float scalar)
 common_quat_t common_quat_make(float w, float x, float y, float z);
 common_quat_t common_quat_identity(void);
 common_quat_t common_quat_rotate_x(float rad);
-common_quat_t common_quat_rotate_y(float rad);
 common_quat_t common_quat_rotate_z(float rad);
 common_quat_t common_quat_rotate(float rad, const common_vec3_t *axis);
 float common_quat_norm(const common_quat_t *q);
@@ -373,20 +371,14 @@ common_mat33_t common_mat33_from_quat(const common_quat_t *q);
 common_mat33_t common_mat33_rotate_x(float rad);
 common_mat33_t common_mat33_rotate_y(float rad);
 common_mat33_t common_mat33_rotate_z(float rad);
-common_mat33_t common_mat33_rotate(float rad, const common_vec3_t *axis);
-common_mat33_t common_mat33_scale(const common_vec3_t *vec);
 /* result = a x b; result may be a or b */
 void common_mat33_mul(const common_mat33_t *a, const common_mat33_t *b, common_mat33_t *result);
 void common_mat33_mul_vec3(const common_mat33_t *a, const common_vec3_t *vec,
                            common_vec3_t *result);
-float common_mat33_determinant(const common_mat33_t *m);
-common_mat33_t common_mat33_inverted(const common_mat33_t *m);
-common_mat33_t common_mat33_transposed(const common_mat33_t *m);
 
 common_mat44_t common_mat44_identity(void);
 common_mat44_t common_mat44_from_mat33(const common_mat33_t *m33);
 common_mat44_t common_mat44_from_quat(const common_quat_t *q);
-common_mat44_t common_mat44_from_array(const float *arr);
 common_mat44_t common_mat44_translate(const common_vec3_t *vec);
 common_mat44_t common_mat44_perspective(float fov_y, float aspect_ratio, float z_near,
                                         float z_far);
@@ -397,12 +389,7 @@ void common_mat44_mul_vec4(const common_mat44_t *a, const common_vec4_t *vec,
 /* For when a vec4 isn't needed, a multiplication that takes a vec3 and w */
 common_vec3_t common_mat44_transform(const common_mat44_t *m, const common_vec3_t *point,
                                      float w);
-float common_mat44_determinant(const common_mat44_t *m);
-common_mat44_t common_mat44_inverted(const common_mat44_t *m);
-common_mat44_t common_mat44_transposed(const common_mat44_t *m);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

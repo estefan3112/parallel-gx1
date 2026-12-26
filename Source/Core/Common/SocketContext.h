@@ -4,13 +4,13 @@
 #ifndef COMMON_SOCKET_CONTEXT_H
 #define COMMON_SOCKET_CONTEXT_H
 
+#include <retro_common_api.h>
+
 #ifdef _WIN32
 #include <winsock2.h>
 #endif
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* Winsock started for as long as its owner uses sockets; nothing on other systems. Winsock
  * counts WSAStartup calls itself and tears down at the matching last WSACleanup, so each
@@ -24,8 +24,6 @@ void common_socket_context_init(common_socket_context_t *context);
 /* After the owner's last socket is closed */
 void common_socket_context_free(common_socket_context_t *context);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

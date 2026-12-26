@@ -4,15 +4,13 @@
 #ifndef COMMON_HRWRAP_H
 #define COMMON_HRWRAP_H
 
+#include <retro_common_api.h>
 #include <windows.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
-/* An HRESULT as text, "message (0x........)", returned whole: C++ callers pass
- * common_hr_text(hr).text to a printf-style log or alert; C callers keep the struct in a
- * local first. */
+/* An HRESULT as text, "message (0x........)", returned whole: callers keep the struct in a
+ * local. */
 typedef struct common_hresult_text
 {
    char text[384];
@@ -20,8 +18,6 @@ typedef struct common_hresult_text
 
 common_hresult_text_t common_hr_text(HRESULT hr);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

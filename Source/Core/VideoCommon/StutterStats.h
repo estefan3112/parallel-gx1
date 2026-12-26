@@ -4,6 +4,8 @@
 #ifndef VIDEOCOMMON_STUTTER_STATS_H
 #define VIDEOCOMMON_STUTTER_STATS_H
 
+#include <retro_common_api.h>
+
 /* What the stutter harness (Tools/stutter) counts: each kind of shader
  * and pipeline work, how many times it happened and the CPU cycles it
  * took, by where it ran. Only the stats build (make STATS=1) has them;
@@ -15,9 +17,7 @@
 #include <libretro.h>
 #endif
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The order is the harness's: new kinds go at the end. */
 enum stutter_stat
@@ -99,8 +99,6 @@ RETRO_API unsigned parallel_gx1_stutter_stats(unsigned long long *counts,
 #define STUTTER_EMIT_SINCE(t, words) ((void)0)
 #endif
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

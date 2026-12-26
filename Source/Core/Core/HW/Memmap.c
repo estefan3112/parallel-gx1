@@ -803,11 +803,6 @@ void mem_write_u32_swap(memory_manager_t *mem, u32 value, u32 address)
    mem_copy_to_emu(mem, address, &value, sizeof(value));
 }
 
-void mem_write_u64_swap(memory_manager_t *mem, u64 value, u32 address)
-{
-   mem_copy_to_emu(mem, address, &value, sizeof(value));
-}
-
 static void mem_copy_swapped16(void *to, const void *from, size_t size)
 {
    u16 *const dst       = (u16*)to;

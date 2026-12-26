@@ -284,27 +284,6 @@ SamplerState sampler_state_from_bp(const BPMemory *bp, u32 index)
    return state;
 }
 
-RasterizationState rasterization_state_invalid(void)
-{
-   RasterizationState state;
-   state.hex = 0xffffffffu;
-   return state;
-}
-
-DepthState depth_state_invalid(void)
-{
-   DepthState state;
-   state.hex = 0xffffffffu;
-   return state;
-}
-
-BlendingState blending_state_invalid(void)
-{
-   BlendingState state;
-   state.hex = 0xffffffffu;
-   return state;
-}
-
 RasterizationState rasterization_state_no_cull(PrimitiveType primitive)
 {
    RasterizationState state;

@@ -4,12 +4,11 @@
 #ifndef COMMON_HASH_H
 #define COMMON_HASH_H
 
+#include <retro_common_api.h>
 #include <stddef.h>
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 uint32_t common_hash_adler32(const uint8_t *data, size_t len);
 /* JUNK. DO NOT USE FOR NEW THINGS */
@@ -34,8 +33,6 @@ int common_cpu_has_crc32(void);
 int common_cpu_has_crc_fold(void);
 #endif
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

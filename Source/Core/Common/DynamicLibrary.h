@@ -7,10 +7,9 @@
 #include <stddef.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* A platform-independent handle on a loaded dynamic library. A zeroed one has none open; one
  * that is open stays so until common_dynamic_library_close. */
@@ -40,8 +39,6 @@ void common_dynamic_library_close(common_dynamic_library_t *lib);
  * specified symbol does not exist in this library. */
 void *common_dynamic_library_symbol(const common_dynamic_library_t *lib, const char *name);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

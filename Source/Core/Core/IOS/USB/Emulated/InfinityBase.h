@@ -8,11 +8,10 @@
 
 #include <boolean.h>
 #include <queues/retro_deque.h>
+#include <retro_common_api.h>
 #include <streams/file_stream.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 #define INFINITY_NUM_BLOCKS 0x14
 #define INFINITY_BLOCK_SIZE 0x10
@@ -91,8 +90,6 @@ void infinity_base_descramble_and_seed(infinity_base_t *base, const uint8_t *buf
       uint8_t sequence, uint8_t *reply);
 void infinity_base_next_and_scramble(infinity_base_t *base, uint8_t sequence, uint8_t *reply);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

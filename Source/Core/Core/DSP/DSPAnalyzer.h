@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 #include <retro_inline.h>
 
 /* The update SR analysis is not perfect: it does not properly handle modified SR values if SR is
@@ -16,9 +17,7 @@
  * disable the analysis for if SR needs to be set. */
 #define DISABLE_UPDATE_SR_ANALYSIS
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The flags of an address */
 enum
@@ -91,8 +90,6 @@ static INLINE bool dsp_analyzer_is_check_exceptions(const dsp_analyzer_t* analyz
 {
   return (analyzer->code_flags[address] & DSP_CODE_CHECK_EXC) != 0;
 }
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

@@ -7,10 +7,9 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* A stopwatch in milliseconds of the frontend's time: the frame clock, not the host's */
 typedef struct common_timer
@@ -23,7 +22,6 @@ typedef struct common_timer
 uint64_t common_timer_now_ms(void);
 
 void common_timer_start(common_timer_t *timer);
-void common_timer_stop(common_timer_t *timer);
 /* Up to now while running; 0 if never started */
 uint64_t common_timer_elapsed_ms(const common_timer_t *timer);
 
@@ -35,8 +33,6 @@ void common_date_read(void);
 int64_t common_date_local(void);
 int64_t common_date_utc(void);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

@@ -1,11 +1,10 @@
 /* allocs: the stutter harness's allocation tracer. The harness defines the
  * C allocator's entry points, so the core's calls land here before glibc's;
- * one made while counting, whose caller is inside the core, counts. The
- * core links its C++ runtime statically, so operator new is inside it too.
+ * one made while counting, whose caller is inside the core, counts.
  * Calls from the driver, the C library or the harness do not count.
  *
  * Each counted call's site is kept by the two frames above the allocator
- * (the second for the caller of operator new and the like), as offsets in
+ * (the second for the caller of a wrapper), as offsets in
  * the core, for addr2line -e <core>.
  *
  * C89. glibc on Linux only; elsewhere, nothing is counted. */

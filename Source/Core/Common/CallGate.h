@@ -6,10 +6,9 @@
 
 #include <boolean.h>
 #include <retro_atomic.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* Lets a callback be unregistered while other threads may be calling
  * it, without a lock on the calling path. A caller passes the gate to
@@ -47,8 +46,6 @@ void call_gate_drain(call_gate_t *gate);
  * close is undone. */
 void call_gate_reopen(call_gate_t *gate);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

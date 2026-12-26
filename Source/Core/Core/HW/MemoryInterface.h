@@ -7,13 +7,12 @@
 /* The memory interface's registers: memory protection and its timers, kept and read back but
  * not acted on. A plain struct and functions on it, as everything here is to be. */
 
+#include <retro_common_api.h>
 #include <stdint.h>
 
 #include "Core/HW/MMIO.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 typedef struct mi_region
 {
@@ -45,8 +44,6 @@ typedef struct memory_interface
 void mi_init(memory_interface_t *mi);
 void mi_register_mmio(memory_interface_t *mi, mmio_mapping_t *mmio, uint32_t base);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

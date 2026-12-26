@@ -30,8 +30,6 @@ typedef struct wm_guitar_data
 } wm_guitar_data_t;
 
 wm_extension_t *wm_guitar_new(void);
-/* Null for no such group */
-cemu_group_t *wm_guitar_get_group(wm_extension_t *extension, enum wm_guitar_group group);
 
 RETRO_END_DECLS
 

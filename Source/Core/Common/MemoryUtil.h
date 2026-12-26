@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
 #ifdef __APPLE__
 #include <TargetConditionals.h>
@@ -16,9 +17,7 @@
 #include <libretro.h>
 #endif
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* This is purposely not a full wrapper for virtualalloc/mmap, but it provides exactly the
  * primitive operations that Dolphin needs. */
@@ -74,8 +73,6 @@ bool common_write_protect_memory(void *ptr, size_t size, bool allow_execute);
 bool common_unwrite_protect_memory(void *ptr, size_t size, bool allow_execute);
 size_t common_mem_physical(void);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

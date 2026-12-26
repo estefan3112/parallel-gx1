@@ -30,8 +30,6 @@ typedef struct wm_turntable_data
 } wm_turntable_data_t;
 
 wm_extension_t *wm_turntable_new(void);
-/* Null for no such group */
-cemu_group_t *wm_turntable_get_group(wm_extension_t *extension, enum wm_turntable_group group);
 
 RETRO_END_DECLS
 

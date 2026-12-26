@@ -4,11 +4,10 @@
 #ifndef DOLPHIN_COMMON_STRINGSET_H
 #define DOLPHIN_COMMON_STRINGSET_H
 
+#include <retro_common_api.h>
 #include <stddef.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* A set of strings: their characters NUL-terminated one after another in
  * one pool, and their offsets in another block kept sorted by string, so
@@ -26,16 +25,10 @@ typedef struct string_set
 
 /* Frees the set's blocks; it is then empty. */
 void string_set_free(string_set_t *set);
-/* Empties the set, keeping its blocks. */
-void string_set_clear(string_set_t *set);
 /* Puts the string of length characters in; 1 when it was put in, 0 when
  * it was there already or memory ran out. */
 int string_set_add(string_set_t *set, const char *string, size_t length);
-/* Whether the set has the string of length characters. */
-int string_set_has(const string_set_t *set, const char *string, size_t length);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

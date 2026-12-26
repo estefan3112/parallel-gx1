@@ -44,8 +44,6 @@ int common_log_effective_level(void);
 void common_log_set_config_level(int level);
 
 void common_log_set_enable(int type, bool enable);
-const char *common_log_short_name(int type);
-const char *common_log_full_name(int type);
 
 /* A null function takes the one there away */
 void common_log_register_listener(int id, common_log_listener_fn log, void *context);

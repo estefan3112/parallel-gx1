@@ -16,6 +16,7 @@
 #endif
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
 #ifndef _WIN32
 
@@ -39,25 +40,18 @@
 #endif
 #define fileno _fileno
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 __declspec(dllimport) void __stdcall DebugBreak(void);
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 #define Crash() \
    { \
       DebugBreak(); \
    }
 #endif /* _WIN32 */
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
-/* An error message, returned by value: C++ callers can pass .str on within the same
- * full-expression; C callers keep the struct in a local first. */
+/* An error message, returned by value: callers keep the struct in a local. */
 #define COMMON_ERROR_STRING_SIZE 768
 typedef struct common_error_string
 {
@@ -93,8 +87,6 @@ common_macos_version_t common_get_macos_version(void);
 /* Whether the core runs as a packaged (UWP) app */
 bool common_is_uwp(void);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

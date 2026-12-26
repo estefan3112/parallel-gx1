@@ -90,29 +90,6 @@ bool dfile_read_at(dfile_t *f, uint64_t offset, void *out, uint64_t size)
    }
 }
 
-bool dfile_read(dfile_t *f, void *out, uint64_t size)
-{
-   if (!dfile_read_at(f, f->offset, out, size))
-      return false;
-   f->offset += size;
-   return true;
-}
-
-bool dfile_seek(dfile_t *f, int64_t offset, int whence)
-{
-   uint64_t base = 0;
-   if (!f->file)
-      return false;
-   if (whence == RETRO_VFS_SEEK_POSITION_CURRENT)
-      base = f->offset;
-   else if (whence == RETRO_VFS_SEEK_POSITION_END)
-      base = dfile_size(f);
-   if (offset < 0 && (uint64_t)-offset > base)
-      return false;
-   f->offset = base + (uint64_t)offset;
-   return true;
-}
-
 uint64_t dfile_size(const dfile_t *f)
 {
    int64_t size;

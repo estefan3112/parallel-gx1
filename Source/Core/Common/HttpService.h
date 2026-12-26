@@ -10,10 +10,9 @@
 #include <boolean.h>
 #include <queues/mpsc_stack.h>
 #include <retro_atomic.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* HTTP transfers on one thread of their own.
  *
@@ -56,8 +55,6 @@ void http_service_deinit(void);
 /* Runs @job on the HTTP thread and returns when it has finished. */
 void http_service_run(http_job_t *job);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

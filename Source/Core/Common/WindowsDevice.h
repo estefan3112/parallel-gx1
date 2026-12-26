@@ -4,6 +4,8 @@
 #ifndef COMMON_WINDOWS_DEVICE_H
 #define COMMON_WINDOWS_DEVICE_H
 
+#include <retro_common_api.h>
+
 #ifdef _WIN32
 
 #include <stddef.h>
@@ -21,9 +23,7 @@
 #include <devpropdef.h>
 #include <setupapi.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* Room, in characters with the terminator, for the device strings read here: instance IDs
  * (MAX_DEVICE_ID_LEN), class names, endpoint IDs and device names */
@@ -65,9 +65,7 @@ void common_win_device_change_register(common_win_device_change_t *change,
 /* No callback runs once this returns; nothing to do when not registered */
 void common_win_device_change_unregister(common_win_device_change_t *change);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif
 

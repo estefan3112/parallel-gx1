@@ -227,15 +227,6 @@ struct cemu_group
 
    union cemu_group_data
    {
-#ifdef __cplusplus
-      /* The atomics are classes in C++: the union leaves their making to the group's init */
-      cemu_group_data()
-      {
-      }
-      ~cemu_group_data()
-      {
-      }
-#endif
       struct
       {
          cemu_stick_gate_t gate;
@@ -376,7 +367,6 @@ void cemu_buttons_init(cemu_group_t *group, const char *ini_name, const char *ui
 /* ORs into *buttons the bitmask of each pressed control, in order */
 void cemu_buttons_get_state_u8(cemu_group_t *group, uint8_t *buttons, const uint8_t *bitmasks);
 void cemu_buttons_get_state_u16(cemu_group_t *group, uint16_t *buttons, const uint16_t *bitmasks);
-void cemu_buttons_get_state_u32(cemu_group_t *group, uint32_t *buttons, const uint32_t *bitmasks);
 
 void cemu_modify_settings_init(cemu_group_t *group, const char *name);
 void cemu_modify_settings_add_input(cemu_group_t *group, const char *button_name, bool toggle);

@@ -20,12 +20,6 @@ void common_timer_start(common_timer_t *timer)
    timer->running  = true;
 }
 
-void common_timer_stop(common_timer_t *timer)
-{
-   timer->end_ms  = common_timer_now_ms();
-   timer->running = false;
-}
-
 uint64_t common_timer_elapsed_ms(const common_timer_t *timer)
 {
    const uint64_t end = timer->running ? common_timer_now_ms() : timer->end_ms;

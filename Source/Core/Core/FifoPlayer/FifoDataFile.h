@@ -8,10 +8,9 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 #define FDF_BP_MEM_SIZE 256
 #define FDF_CP_MEM_SIZE 256
@@ -111,8 +110,6 @@ void fdf_free(fifo_data_file_t *file);
 bool fdf_is_wii(const fifo_data_file_t *file);
 bool fdf_has_broken_efb_copies(const fifo_data_file_t *file);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

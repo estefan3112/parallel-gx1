@@ -8,10 +8,9 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The TCP and UDP sockets the core's links use (the GBA link, USB Gecko,
  * the broadband adapters, the DSU client), as plain descriptors, over
@@ -67,8 +66,6 @@ bool net_local_ipv4(uint32_t *addr);
 /* Resolves @host (a name or a dotted address) to an IPv4 address. */
 bool net_resolve_ipv4(const char *host, uint32_t *addr);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

@@ -8,10 +8,9 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* A generic symbol map, for the CPU's to build on. */
 
@@ -75,8 +74,6 @@ bool symbol_db_is_empty(const symbol_db_t *db);
 /* Whether there were symbols to clear */
 bool symbol_db_clear(symbol_db_t *db);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

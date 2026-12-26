@@ -10,10 +10,9 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The encrypted 256 bytes of a Wii setting.txt */
 #define SETTINGS_SIZE 0x100
@@ -48,8 +47,6 @@ bool settings_reader_get(const settings_reader_t *reader, const char *key, char 
 /* Writes a serial number of 9 digits made from the time. */
 void settings_generate_serial_number(char *out, size_t out_size);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

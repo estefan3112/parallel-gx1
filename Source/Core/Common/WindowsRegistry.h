@@ -5,10 +5,9 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* Values under HKEY_LOCAL_MACHINE\subkey; false where there is none of that type */
 
@@ -17,8 +16,6 @@ bool common_registry_read_u64(uint64_t *value, const char *subkey, const char *n
 /* A REG_SZ, unexpanded, cut to fit size octets with its terminator; "" when there is none */
 bool common_registry_read_string(char *value, size_t size, const char *subkey, const char *name);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

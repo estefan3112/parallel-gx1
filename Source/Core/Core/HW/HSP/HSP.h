@@ -4,6 +4,7 @@
 #ifndef CORE_HW_HSP_HSP_H
 #define CORE_HW_HSP_HSP_H
 
+#include <retro_common_api.h>
 #include <stdint.h>
 
 #include "Core/HW/HSP/HSP_Device.h"
@@ -12,9 +13,7 @@
 /* The high speed port: the device on it, read and written a transfer at a time by ARAM DMA past
  * ARAM's end. */
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 struct ct_event_type;
 struct pointer_wrap;
@@ -39,8 +38,6 @@ void hsp_write(hsp_t *hsp, uint32_t address, const uint8_t *data);
 
 void hsp_do_state(hsp_t *hsp, struct pointer_wrap *p);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

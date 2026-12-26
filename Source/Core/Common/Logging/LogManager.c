@@ -275,16 +275,6 @@ bool common_log_is_enabled(int type, int level)
           common_log_effective_level() >= level;
 }
 
-const char *common_log_short_name(int type)
-{
-   return s_log_names[type].short_name;
-}
-
-const char *common_log_full_name(int type)
-{
-   return s_log_names[type].full_name;
-}
-
 void common_log_register_listener(int id, common_log_listener_fn log, void *context)
 {
    s_listeners[id].log = log;

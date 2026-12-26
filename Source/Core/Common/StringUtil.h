@@ -15,18 +15,16 @@
 #include <wchar.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 #include <retro_inline.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The longest text one log message shows */
 #define COMMON_LOG_TEXT_SIZE 1024
 
-/* Text for a log message, returned by value: C++ callers can pass .str on within the same
- * full-expression; C callers keep the struct in a local first. What does not fit is cut, as
- * the log would cut it. */
+/* Text for a log message, returned by value: callers keep the struct in a local. What does
+ * not fit is cut, as the log would cut it. */
 typedef struct common_log_text
 {
    char str[COMMON_LOG_TEXT_SIZE];
@@ -138,8 +136,6 @@ size_t common_wchar_to_utf8(char *out, size_t out_size, const wchar_t *in, size_
 size_t common_utf8_to_wchar(wchar_t *out, size_t out_size, const char *in, size_t in_length);
 #endif
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

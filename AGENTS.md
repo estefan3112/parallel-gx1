@@ -3,53 +3,32 @@
 Instructions for anyone, human or agent, changing this core. Read the
 section that covers the code you touch before touching it.
 
-## MSVC C89, gradually
+## MSVC C89
 
-The core is rewritten into C89 that MSVC compiles, a piece at a time, as
-code is touched. No big-bang rewrite: each change leaves the code it
-touches closer, and never adds C++ that was not there.
+The core is C89 that MSVC compiles, and builds without a C++ compiler. No
+C++ comes back, in new files or in a change to an old one. The Metal
+backend's files (`VideoBackends/Metal`) are C++ still; no makefile builds
+them.
 
-- **New files are C89.** `.c` files, test harnesses and tools included:
-  declarations at the top of a block, `/* */` comments, no designated
-  initializers, compound literals, VLAs or `//`.
-- **Code touched in C++ files is written C89-shaped.** A struct and
-  functions in place of a class, a switch on a kind in place of a
-  virtual call, an explicit init and free in place of a constructor and
-  destructor, no exceptions and no RTTI. Its codegen is checked to be
-  faster than the C++ form, or at worst neutral.
-- **A class that loses its virtual functions can move inside the
-  object.** Once a base has no vtable, the compiler may place another,
-  still polymorphic base first, so the base no longer starts at the
-  object's address (`JitBase` sits 0x178 bytes into `Jit64`). A pointer
-  baked into emitted code, or passed through `void*` or `u64`, is cast to
-  the base type first (`static_cast<JitBase*>(this)`); a raw `this` there
-  makes the callee read the wrong bytes.
-- **The STL goes, all of it.** Not only in code a change touches: it
-  is taken out subsystem by subsystem, the code that runs during play
-  first. `std::vector`, `std::function`, `std::array`, `std::string`,
-  the maps and sets and the rest give way to their C89 forms: fixed
-  arrays where a bound is known, a
-  pointer, count and capacity grown by doubling and kept where it is
-  not, a function pointer and context in place of a callable, and a
-  tagged record in place of a captured lambda. A list that is cleared
-  keeps its storage, so play stops allocating once it has grown.
-- **Formatting is printf.** Logs (`ERROR_LOG` and the rest), alerts
-  (`PanicAlert`, `PanicYesNo`, ...) and assertions (`ASSERT_MSG`) take
-  printf formats that the compiler checks; 64-bit values go through
-  `PRIu64`/`PRIx64` with a `(u64)` cast, since `long` differs between
-  platforms. Text is built into a stack buffer with `snprintf`, or with
-  `StringFromFormat` where an API wants a `std::string`. fmt is gone and
-  does not come back.
+- **C89 it is.** The core, test harnesses and tools: declarations at the
+  top of a block, `/* */` comments, no designated initializers, compound
+  literals, VLAs, variadic macros or `//`. Headers have their
+  declarations between `RETRO_BEGIN_DECLS` and `RETRO_END_DECLS`.
+- **Lists have a home.** Fixed arrays where a bound is known, a pointer,
+  count and capacity grown by doubling and kept where it is not. A list
+  that is cleared keeps its storage, so play stops allocating once it has
+  grown. Work for later is a function pointer and a context, or a tagged
+  record.
+- **Formatting is printf.** Logs (`common_log`) and alerts
+  (`common_msg_alert`) take printf formats that the compiler checks;
+  64-bit values go through `PRIu64`/`PRIx64` with a `(u64)` cast, since
+  `long` differs between platforms. Text is built into a stack buffer
+  with `snprintf`.
 - **Frames stay small.** A function's stack frame is 4 KiB at most.
-- **A file with no C++ left becomes a `.c` file.** Its header keeps
-  `extern "C"` guards while C++ still includes it.
-  In `Makefile.common` it moves to a `SOURCES_C` list, in the same
-  platform's block.
-- **A `std::string` that becomes a `const char*` loses `==`.** Every
-  `==` and `!=` on the variable, and on whatever it is passed to, turns
-  into a `strcmp`; a comparison left behind compiles and compares
-  addresses, never matching. Grep the variable's name through the whole
-  function after converting it.
+- **What nothing calls goes.** A build with `-ffunction-sections` and
+  `-Wl,--gc-sections,--print-gc-sections` names it; what only another
+  platform calls stays, and so does a feature the frontend cannot reach
+  yet.
 - **Warnings are read, not only errors.** After a build, the logs of all
   three platforms are searched for warnings in the files the change
   touched; `-Waddress`, `-Wstring-compare` and `-Wformat-truncation`
@@ -70,13 +49,13 @@ work over through atomics and eventcounts, and nothing waits on a clock.
   (`core_run_field`), so between two runs it runs nothing; a field still
   running is never granted twice. A request that stops the CPU thread
   (pause, savestate, shutdown, a CPU-thread job) kicks it out of the gate
-  (`FrameGateKick`), where it stops as a break at the field's end would,
+  (`core_frame_gate_kick`), where it stops as a break at the field's end would,
   and owes the gate a wait before it runs on. Fields before the CPU
   thread reaches its run loop are boot work and are not gated. No
   per-frame pause and resume of the CPU thread.
 - **No timed waits.** A thread waits for work, a field or a request on
   an eventcount, with no timeout. The one bound is the wedge guard: the
-  frontend's thread waits at most `FIELD_WEDGE_US` (one second) with
+  frontend's thread waits at most `LIBRETRO_FIELD_WEDGE_US` (one second) with
   nothing at all arriving, so a wedged CPU or GPU thread degrades to
   repeated frames and not to a frozen frontend. A disc read, a compile
   or a slow field never reaches it, and it is never a pace.
@@ -89,8 +68,8 @@ work over through atomics and eventcounts, and nothing waits on a clock.
   event per half-line would have left; a savestate leaves the event as
   the old layout had it, so states load in either build.
 - **Stop by request, not by polling.** A thread is parked, interrupted
-  or quit by setting a flag and notifying it (`InterruptGpuLoop`,
-  `GpuThreadPark`), never by a loop that comes up for air every few
+  or quit by setting a flag and notifying it (`fifo_interrupt_gpu_loop`,
+  `libretro_gpu_thread_park`), never by a loop that comes up for air every few
   milliseconds to look.
 - **Park, never spin.** An idle thread parks on its eventcount with the
   two-check protocol: check, prepare the wait, check again, then commit
@@ -104,7 +83,7 @@ work over through atomics and eventcounts, and nothing waits on a clock.
   stands in for it. Work for it goes in as a job (`core_run_on_cpu_thread`,
   an mpsc stack), a function and context in a node its owner keeps until
   the job is taken, so nothing is allocated: in dual core the CPU thread leaves the run loop at the
-  slice's end, or the frame gate, for it (`CPU::State::RunJobs`); in
+  slice's end, or the frame gate, for it (`Core/HW/CPU.c`); in
   single core it takes the jobs as its next frame starts. A caller that
   needs the result waits on an eventcount, and never from a thread the
   CPU thread waits for. Jobs left at shutdown are dropped and their
@@ -113,7 +92,7 @@ work over through atomics and eventcounts, and nothing waits on a clock.
   block only as it runs it, while the console's CP has read it in long
   before. Before the CPU reads the read pointer or the distance with a
   last block or less left, it waits on an eventcount until the GPU has
-  taken it or cannot (`WaitForGpuToTakeFifo`), whether or not the GPU
+  taken it or cannot (`fifo_wait_for_gpu_to_take_fifo`), whether or not the GPU
   loop is running yet: a game that saves its FIFO there and puts it
   back later would otherwise have that block run twice.
 - **The GPU loop is `GpuLoop.c`.** It runs a step when signalled and
@@ -146,22 +125,19 @@ allocation fails it.
   is a `RETRO_DEQUE_DEFINE` from libretro-common, made with its owner
   and kept for its life; `Common/RetroDeque.h` has the shared u32 and
   u8 queues and `DO_RETRO_DEQUE`, which writes a queue's state exactly
-  as a `std::deque`'s was. Nodes that already carry an `mpsc_stack`
+  as states have always had it. Nodes that already carry an `mpsc_stack`
   link are appended in order through it, not copied into a container.
-  The macro splits its arguments on commas, so an element type such as
-  `std::array<u8, 32>` is given a typedef first. A queue of owning
-  pointers frees what is left in its owner's destructor.
+  A queue of owning pointers frees what is left when its owner goes.
 - **Fixed bounds where the hardware gives one.** A per-frame list with a
   natural bound is a fixed array; past it, the frame stops recording
   rather than allocating (the CPU-access and command-buffer-kick
   lists).
 - **Large tables are untouched pages.** Memory that is mostly zero and
-  written sparsely comes from `Common::AllocateMemoryPages`, which the
-  system zeroes lazily, not `calloc` or a value-initialized vector.
-- **No hidden allocators.** `std::string`, `StringFromFormat`, iostream
-  parsing, `std::function` captures and growing containers allocate.
-  None of them run per frame, per draw or per field; a setting read in
-  play is read where config changes, not with `Config::Get` per call.
+  written sparsely comes from `common_allocate_memory_pages`, which the
+  system zeroes lazily, not `calloc`.
+- **No hidden allocators.** A list or text that grows allocates: neither
+  does per frame, per draw or per field. A setting read in play is read
+  where config changes, not looked up per call.
 - **Find it with the tracer.** `Tools/stutter/allocs.c` names each site
   after boot; deepen its stack to find the owner. A site that is
   "one-time" is still a stall at the moment it happens, so it goes too.
@@ -185,7 +161,7 @@ boot and never grows.
 
 **A page gets its host mapping when fastmem first faults on it.** The
 pages a game maps with its page table are not mapped on the host when
-the page table changes or when R is set: `MMU::MapPageForFastmemFault`
+the page table changes or when R is set: `mmu_map_page_for_fastmem_fault`
 maps one from the JIT's fault handler, the access then run again as it
 is, not backpatched. A game that swaps pages in and out pays the host a
 mapping only for those its code reads or writes through fastmem; each
@@ -206,10 +182,10 @@ reason a reader can see.
   before the owner frees or reuses the memory: a borrowed slice outlives
   every consumer, including the driver call it is passed to.
 - **Producers write where the data ends up.** A decoder writes into the
-  memory the backend lends for the upload (`AbstractTexture::LendLoad`),
+  memory the backend lends for the upload (`gfx_texture_lend_load`),
   a driver into the store it will be written to disk from
-  (`LinearDiskCache::SingleValue`), a generator into the buffer the
-  driver reads. No intermediate buffer, no `std::vector` returned by
+  (`disk_cache_single_value`), a generator into the buffer the
+  driver reads. No intermediate buffer, no copy returned by
   value only to be copied somewhere else.
 - **No slurps.** Files are mapped, or read in place through
   libretro-common's filestream/VFS. A file read whole into a fresh
@@ -266,7 +242,7 @@ back at any point of a game: after losing its device
 
 - **Only what is the backend's goes with the context.** Textures,
   pipelines, shaders, native vertex formats and the like are freed in
-  `ShutdownShared` and made again on the new context. What is the
+  `video_backend_shutdown_shared` and made again on the new context. What is the
   CPU's or the emulated machine's (vertex loaders and their decoders,
   the command processor, FIFO, BP, XF and TMEM state) is set up once,
   when the game starts, and stays until it is unloaded.
@@ -351,7 +327,7 @@ you touch, and fix it when you find it.
 ## Shader generators build by calls
 
 - **A generator builds its stage through rslc's builder**
-  (`VideoCommon/ShaderBuild.h`, `AbstractGfx::CreateShaderFromBuild`), not
+  (`VideoCommon/ShaderBuild.h`, `gfx_create_shader_from_build`), not
   by writing GLSL for a backend to parse. The backend asks rslc for its own
   destination: SPIR-V for Vulkan, DXBC for D3D11, DXIL for D3D12, GLSL for
   OpenGL, MSL for Metal. Resource layouts come from the `sb_*` helpers,
@@ -416,7 +392,7 @@ The plan this section enforces, phase by phase, is
      formatted temporaries and no heap allocation during play.
 6. **Stable identity.** Keys are uids compared byte for byte:
    - zero the padding before hashing;
-   - clear the bits a shader does not read (`ClearUnused*`);
+   - clear the bits a shader does not read (`*_uid_clear_unused`);
    - include the backend, the target (SPIR-V version, DXBC/DXIL, GLSL
      dialect) and the host config.
    Never key on a pointer or an address. Changing what a key means, even

@@ -291,7 +291,7 @@ ifeq ($(HAVE_DEKO3D),1)
    endif
 endif
 
-FLAGS += -fno-strict-aliasing -fno-exceptions -fomit-frame-pointer
+FLAGS += -fno-strict-aliasing -fomit-frame-pointer
 
 # Everything the core does not export stays hidden; the libretro entry points
 # carry visibility("default") through RETRO_API.

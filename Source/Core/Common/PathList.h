@@ -7,10 +7,9 @@
 #include <stddef.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* A list of paths: their text packed, each terminated, in one buffer,
  * and their offsets in another, both grown by doubling and kept, so a
@@ -45,8 +44,6 @@ void path_list_move(path_list_t* dst, path_list_t* src);
 /* Sorts the paths bytewise and drops repeats, as a set of strings keeps them. */
 void path_list_sort_unique(path_list_t* list);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

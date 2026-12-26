@@ -109,17 +109,3 @@ wm_extension_t *wm_tatacon_new(void)
 
    return extension;
 }
-
-cemu_group_t *wm_tatacon_get_group(wm_extension_t *extension, enum wm_tatacon_group group)
-{
-   wm_tatacon_t *const tc = (wm_tatacon_t *)extension;
-   switch (group)
-   {
-      case WM_TATACON_GROUP_CENTER:
-         return tc->center;
-      case WM_TATACON_GROUP_RIM:
-         return tc->rim;
-      default:
-         return NULL;
-   }
-}

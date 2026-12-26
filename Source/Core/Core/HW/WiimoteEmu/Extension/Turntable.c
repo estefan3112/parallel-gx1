@@ -193,25 +193,3 @@ wm_extension_t *wm_turntable_new(void)
 
    return extension;
 }
-
-cemu_group_t *wm_turntable_get_group(wm_extension_t *extension, enum wm_turntable_group group)
-{
-   wm_turntable_t *const tt = (wm_turntable_t *)extension;
-   switch (group)
-   {
-      case WM_TURNTABLE_GROUP_BUTTONS:
-         return tt->buttons;
-      case WM_TURNTABLE_GROUP_STICK:
-         return tt->stick;
-      case WM_TURNTABLE_GROUP_EFFECT_DIAL:
-         return tt->effect_dial;
-      case WM_TURNTABLE_GROUP_LEFT_TABLE:
-         return tt->left_table;
-      case WM_TURNTABLE_GROUP_RIGHT_TABLE:
-         return tt->right_table;
-      case WM_TURNTABLE_GROUP_CROSSFADE:
-         return tt->crossfade;
-      default:
-         return NULL;
-   }
-}

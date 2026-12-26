@@ -9,16 +9,13 @@
 
 #include <boolean.h>
 #include <retro_atomic.h>
+#include <retro_common_api.h>
 #include <retro_inline.h>
 
 #include "Core/HW/GPFifo.h"
 #include "Core/SystemC.h"
 
-#ifdef __cplusplus
-#include "Common/Assert.h"
-
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The system the handlers are called for */
 typedef core_system_t mmio_system_t;
@@ -38,13 +35,6 @@ typedef core_system_t mmio_system_t;
  * block ID being bit 24 (CC vs. CD). */
 static INLINE uint32_t mmio_unique_id(uint32_t address)
 {
-#ifdef __cplusplus
-   DEBUG_ASSERT_MSG(MEMMAP,
-                    ((address & 0xFFFF0000) == 0x0C000000) ||
-                        ((address & 0xFFFF0000) == 0x0D000000) ||
-                        ((address & 0xFFFF0000) == 0x0D800000),
-                    "Trying to get the ID of a non-existing MMIO address.");
-#endif
 
    return (((address >> 24) & 1) << 16) | (address & 0xFFFF);
 }
@@ -420,8 +410,6 @@ static INLINE bool mmio_is_address(u32 address, bool is_wii)
    return false;
 }
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

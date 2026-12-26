@@ -8,10 +8,9 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* Large enough for every NAND path built below, terminator included */
 #define COMMON_NAND_PATH_SIZE 64
@@ -46,8 +45,6 @@ bool common_nand_escape_path(const char *path, char *out, size_t out_size);
  * terminates the result. */
 size_t common_nand_unescape_file_name(char *name, size_t length);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

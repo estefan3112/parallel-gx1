@@ -792,14 +792,6 @@ void common_x64_cwd(x64_emitter_t *e, int bits)
    common_x64_write8(e, 0x99);
 }
 
-void common_x64_cbw(x64_emitter_t *e, int bits)
-{
-   if (bits == 8)
-      common_x64_write8(e, 0x66);
-   common_x64_rex(e, bits == 32, 0, 0, 0);
-   common_x64_write8(e, 0x98);
-}
-
 void common_x64_push(x64_emitter_t *e, int bits, x64_oparg_t reg)
 {
    if (common_x64_oparg_is_simple_reg(reg))
@@ -1860,18 +1852,6 @@ void common_x64_write_sse41_op(x64_emitter_t *e, uint8_t opPrefix, uint16_t op, 
    common_x64_write_sse_op(e, opPrefix, op, regOp, arg, extrabytes);
 }
 
-void common_x64_pinsrw(x64_emitter_t *e, X64Reg dest, x64_oparg_t arg, uint8_t subreg)
-{
-   common_x64_write_sse_op(e, 0x66, 0xC4, dest, arg, 0);
-   common_x64_write8(e, subreg);
-}
-
-void common_x64_pinsrd(x64_emitter_t *e, X64Reg dest, x64_oparg_t arg, uint8_t subreg)
-{
-   common_x64_write_sse41_op(e, 0x66, 0x3A22, dest, arg, 0);
-   common_x64_write8(e, subreg);
-}
-
 void common_x64_pshufd(x64_emitter_t *e, X64Reg regOp, x64_oparg_t arg, uint8_t shuffle)
 {
    common_x64_write_sse_op(e, 0x66, 0x70, regOp, arg, 1);
@@ -1921,11 +1901,6 @@ void common_x64_rorx(x64_emitter_t *e, int bits, X64Reg regOp, x64_oparg_t arg, 
 void common_x64_lock(x64_emitter_t *e)
 {
    common_x64_write8(e, 0xF0);
-}
-
-void common_x64_rep(x64_emitter_t *e)
-{
-   common_x64_write8(e, 0xF3);
 }
 
 static void x64_block_note_code_ptr(x64_code_block_t *block, const uint8_t *ptr)

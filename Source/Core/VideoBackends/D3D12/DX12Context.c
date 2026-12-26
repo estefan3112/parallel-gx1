@@ -524,7 +524,7 @@ static bool dx12_build_root_signature(ID3D12RootSignature **out,
    ID3DBlob *error_blob = NULL;
    HRESULT hr;
 
-   /* the one replaced goes first, as the C++ ComPtr's & let it go */
+   /* the one replaced goes first */
    DX12_RELEASE(*out);
    memset(&desc, 0, sizeof(desc));
    desc.NumParameters = num_params;
@@ -681,7 +681,6 @@ void dx12_context_destroy(void)
       dx12_descriptor_heap_destroy(&ctx->dsv_heap);
       dx12_descriptor_heap_destroy(&ctx->rtv_heap);
       dx12_descriptor_heap_destroy(&ctx->srv_heap);
-      /* the objects in the order the C++ members went */
       DX12_RELEASE(ctx->compute_root_signature);
       DX12_RELEASE(ctx->utility_root_signature);
       DX12_RELEASE(ctx->gx_root_signature);

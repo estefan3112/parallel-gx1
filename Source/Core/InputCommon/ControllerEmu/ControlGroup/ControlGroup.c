@@ -395,13 +395,6 @@ void cemu_buttons_get_state_u16(cemu_group_t *group, uint16_t *buttons, const ui
       *buttons |= (uint16_t)(bitmasks[i] * cemu_control_pressed(group->controls[i]));
 }
 
-void cemu_buttons_get_state_u32(cemu_group_t *group, uint32_t *buttons, const uint32_t *bitmasks)
-{
-   int i;
-   for (i = 0; i < group->num_controls; i++)
-      *buttons |= bitmasks[i] * (uint32_t)cemu_control_pressed(group->controls[i]);
-}
-
 /* ---- Settings-modifying buttons ---- */
 
 void cemu_modify_settings_init(cemu_group_t *group, const char *name)

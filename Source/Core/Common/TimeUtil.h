@@ -7,10 +7,9 @@
 #include <time.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* Threadsafe and error-checking localtime(): fills local_time, false when t cannot be
  * converted. */
@@ -19,8 +18,6 @@ bool common_local_time(time_t t, struct tm *local_time);
 /* Threadsafe gmtime(): fills out, false when t cannot be converted. */
 bool common_gm_time(time_t t, struct tm *out);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

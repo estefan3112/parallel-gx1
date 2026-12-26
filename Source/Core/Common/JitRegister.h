@@ -10,10 +10,9 @@
 #endif
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The Linux perf map of generated code, /tmp/perf-$pid.map or perf_dir/perf-$pid.map. A map is
  * opened when perf_dir is not empty or PERF_BUILDID_DIR is set. */
@@ -31,8 +30,6 @@ void common_jit_register(const void *start, const void *end, const char *format,
 #endif
    ;
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

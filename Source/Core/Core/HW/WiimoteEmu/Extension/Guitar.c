@@ -205,25 +205,3 @@ wm_extension_t *wm_guitar_new(void)
 
    return extension;
 }
-
-cemu_group_t *wm_guitar_get_group(wm_extension_t *extension, enum wm_guitar_group group)
-{
-   wm_guitar_t *const gt = (wm_guitar_t *)extension;
-   switch (group)
-   {
-      case WM_GUITAR_GROUP_BUTTONS:
-         return gt->buttons;
-      case WM_GUITAR_GROUP_FRETS:
-         return gt->frets;
-      case WM_GUITAR_GROUP_STRUM:
-         return gt->strum;
-      case WM_GUITAR_GROUP_WHAMMY:
-         return gt->whammy;
-      case WM_GUITAR_GROUP_STICK:
-         return gt->stick;
-      case WM_GUITAR_GROUP_SLIDER_BAR:
-         return gt->slider_bar;
-      default:
-         return NULL;
-   }
-}

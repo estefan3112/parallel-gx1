@@ -7,17 +7,14 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* Makes a blank FAT32 image of disk_size_mb megabytes (8 to 32768) at filename; false, with no
  * file left behind, when the size is out of range or the image cannot be written. */
 bool common_sd_card_create(uint64_t disk_size_mb, const char *filename);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

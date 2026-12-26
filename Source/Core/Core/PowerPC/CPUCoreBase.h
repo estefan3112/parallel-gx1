@@ -4,11 +4,10 @@
 #ifndef CORE_POWERPC_CPU_CORE_BASE_H
 #define CORE_POWERPC_CPU_CORE_BASE_H
 
+#include <retro_common_api.h>
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* Which CPU core it is: the calls below branch on it to that core's own function. The settings
  * keep the numbers; the gaps are from cores that are gone. */
@@ -41,10 +40,7 @@ void cpu_core_shutdown(cpu_core_t *core);
 void cpu_core_clear_cache(cpu_core_t *core);
 void cpu_core_run(cpu_core_t *core);
 void cpu_core_single_step(cpu_core_t *core);
-const char *cpu_core_name(const cpu_core_t *core);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

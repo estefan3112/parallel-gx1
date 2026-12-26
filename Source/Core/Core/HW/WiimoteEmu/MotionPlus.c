@@ -58,7 +58,7 @@ static const uint8_t s_challenge_y1[0x40] = {
 
 #define VALUE_SCALE (CALIBRATION_SCALE_OFFSET >> (CALIBRATION_BITS - BITS_OF_PRECISION))
 #define MP_TAU 6.2831853071795865
-/* In float, as the C++ constants were */
+/* In float: a double would round otherwise */
 #define VALUE_SCALE_DEGREES ((float)VALUE_SCALE / (float)MP_TAU * 360)
 #define SLOW_SCALE (VALUE_SCALE_DEGREES / CALIBRATION_SLOW_SCALE_DEGREES)
 #define FAST_SCALE (VALUE_SCALE_DEGREES / CALIBRATION_FAST_SCALE_DEGREES)

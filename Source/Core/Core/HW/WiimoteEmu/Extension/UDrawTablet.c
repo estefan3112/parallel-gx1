@@ -160,19 +160,3 @@ wm_extension_t *wm_udraw_tablet_new(void)
 
    return extension;
 }
-
-cemu_group_t *wm_udraw_tablet_get_group(wm_extension_t *extension, enum wm_udraw_tablet_group group)
-{
-   wm_udraw_tablet_t *const ud = (wm_udraw_tablet_t *)extension;
-   switch (group)
-   {
-      case WM_UDRAW_TABLET_GROUP_BUTTONS:
-         return ud->buttons;
-      case WM_UDRAW_TABLET_GROUP_STYLUS:
-         return ud->stylus;
-      case WM_UDRAW_TABLET_GROUP_TOUCH:
-         return ud->touch;
-      default:
-         return NULL;
-   }
-}

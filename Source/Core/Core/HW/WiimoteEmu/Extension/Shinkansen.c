@@ -157,19 +157,3 @@ wm_extension_t *wm_shinkansen_new(void)
 
    return extension;
 }
-
-cemu_group_t *wm_shinkansen_get_group(wm_extension_t *extension, enum wm_shinkansen_group group)
-{
-   wm_shinkansen_t *const sk = (wm_shinkansen_t *)extension;
-   switch (group)
-   {
-      case WM_SHINKANSEN_GROUP_LEVERS:
-         return sk->levers;
-      case WM_SHINKANSEN_GROUP_BUTTONS:
-         return sk->buttons;
-      case WM_SHINKANSEN_GROUP_LIGHT:
-         return sk->led;
-      default:
-         return NULL;
-   }
-}

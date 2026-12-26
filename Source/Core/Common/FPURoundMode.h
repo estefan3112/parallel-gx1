@@ -7,10 +7,9 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_common_api.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The host's SIMD control state (MXCSR, FPCR) as the guest's FPSCR asks for it. The state
  * belongs to the calling thread; the saved state is one for the whole process. */
@@ -39,8 +38,6 @@ void common_fpu_load_default_simd_state(void);
 int common_cpu_has_afp(void);
 #endif
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

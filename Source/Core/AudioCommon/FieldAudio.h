@@ -4,12 +4,11 @@
 #ifndef DOLPHIN_AUDIOCOMMON_FIELDAUDIO_H
 #define DOLPHIN_AUDIOCOMMON_FIELDAUDIO_H
 
+#include <retro_common_api.h>
 #include <stddef.h>
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+RETRO_BEGIN_DECLS
 
 /* The console's audio output, one video field at a time.
  *
@@ -92,8 +91,6 @@ void field_audio_set_sealed_hook(void (*hook)(void));
 int field_audio_take(const int16_t **samples, unsigned *frames);
 void field_audio_release(void);
 
-#ifdef __cplusplus
-}
-#endif
+RETRO_END_DECLS
 
 #endif

@@ -136,18 +136,3 @@ wm_extension_t *wm_drawsome_tablet_new(void)
 
    return extension;
 }
-
-cemu_group_t *wm_drawsome_tablet_get_group(wm_extension_t *extension,
-                                           enum wm_drawsome_tablet_group group)
-{
-   wm_drawsome_tablet_t *const ds = (wm_drawsome_tablet_t *)extension;
-   switch (group)
-   {
-      case WM_DRAWSOME_TABLET_GROUP_STYLUS:
-         return ds->stylus;
-      case WM_DRAWSOME_TABLET_GROUP_TOUCH:
-         return ds->touch;
-      default:
-         return NULL;
-   }
-}
