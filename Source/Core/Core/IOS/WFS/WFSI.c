@@ -80,6 +80,7 @@ typedef struct wfsi_device
 
    struct aes_ctx aes;
    uint8_t iv[AES_BLOCK_SIZE];
+   bool has_key;
    wfs_archive_t archive;
    char extract_path[WFS_PATH_SIZE];
 } wfsi_device_t;
@@ -234,6 +235,7 @@ static int32_t import_init(wfsi_device_t *wfsi, const ios_ioctl_request_t *reque
    es_ticket_title_key(&ticket, wfsi->base.kernel->iosc.is_devkit, key);
    es_blob_free(&ticket);
    aes_init(&wfsi->aes, key, sizeof(key));
+   wfsi->has_key = true;
 
    make_title(&wfsi->import, es_tmd_title_id(&wfsi->tmd), es_tmd_group_id(&wfsi->tmd));
    if (wfsi->patch_type == WFSI_PATCH_1)
@@ -261,7 +263,7 @@ static int32_t import_prepare(wfsi_device_t *wfsi, const ios_ioctl_request_t *re
    return IPC_SUCCESS;
 }
 
-/* Data that is not in the console's memory is not imported */
+/* Data that is not in the console's memory, or that there is no key for yet, is not imported */
 static int32_t import_content(wfsi_device_t *wfsi, const ios_ioctl_request_t *request)
 {
    const memory_manager_t *const memory = wfsi->base.kernel->memory;
@@ -272,6 +274,8 @@ static int32_t import_content(wfsi_device_t *wfsi, const ios_ioctl_request_t *re
 
    if (size == 0)
       return IPC_SUCCESS;
+   if (!wfsi->has_key)
+      return WFS_EINVAL;
    encrypted = mem_get_pointer_for_range(memory, address, size);
    /* Decrypted straight onto the end of the archive; a ragged size is left zeroed */
    decrypted = encrypted ? wfs_archive_append(&wfsi->archive, size) : NULL;

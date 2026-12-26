@@ -992,6 +992,19 @@ static void test_no_tmd(void)
       fail("the size of one that is not there", out32(0));
 }
 
+/* Content before any import: there is no key to decrypt it with. Not in the digest. */
+static void test_no_key(void)
+{
+   const u32 digest = s_digest;
+   s_test           = "no key";
+   memset(s_ram + AT_IN, 0, 0x40);
+   in32(0x10, AT_DATA);
+   in32(0x14, 0x40);
+   if (call(s_wfsi, 0x04, 0) != -10003 || call(s_wfsi, 0x87, 0) != -10003)
+      fail("content without a key", 0);
+   s_digest = digest;
+}
+
 static archive_t s_archive, s_patch;
 
 static void test_install(void)
@@ -1179,6 +1192,7 @@ int main(int argc, char **argv)
       test_limits();
       test_hanging();
       test_others();
+      test_no_key();
       test_install();
       test_no_tmd();
       test_no_kind();
