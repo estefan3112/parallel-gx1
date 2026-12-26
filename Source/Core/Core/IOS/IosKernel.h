@@ -170,7 +170,7 @@ ios_device_t *ios_oh0_device_new(ios_kernel_t *ios, const char *path);
 void ios_init(core_system_t *system);
 void ios_shutdown(core_system_t *system);
 
-/* From C++ still */
+/* From IosDevices.c, IosKernel.c and IosSockets.c, for the kernel alone */
 
 /* The devices of the kernel's version but for the first ones */
 void ios_kernel_add_devices(ios_kernel_t *ios);

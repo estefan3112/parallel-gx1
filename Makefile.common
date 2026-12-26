@@ -474,6 +474,10 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoCommon/GeometryShaderGen.c \
 	$(CORE_DIR)/Source/Core/Core/CoreTiming.c \
 	$(CORE_DIR)/Source/Core/Core/State.c \
+	$(CORE_DIR)/Source/Core/Core/Core.c \
+	$(CORE_DIR)/Source/Core/Core/System.c \
+	$(CORE_DIR)/Source/Core/Core/MemTools.c \
+	$(CORE_DIR)/Source/Core/UICommon/UICommon.c \
 	$(CORE_DIR)/Source/Core/Core/HW/Memmap.c \
 	$(CORE_DIR)/Source/Core/Core/HW/CPU.c \
 	$(CORE_DIR)/Source/Core/Core/HW/Wiimote.c \
@@ -559,6 +563,7 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/DSP/Interpreter/DSPIntTables.c \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPLLE/DSPHost.c \
 	$(CORE_DIR)/Source/Core/Core/FifoPlayer/FifoDataFile.c \
+	$(CORE_DIR)/Source/Core/Core/FifoPlayer/FifoPlayer.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/HidV4Device.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/Oh0Device.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/USB/UsbDevice.c \
@@ -635,6 +640,10 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/IOS/DolphinDevice.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/FS/FsDevice.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/IosKernel.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/IosDevices.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WfsArchive.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSI.c \
+	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSSRV.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/MIOS.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/IosRequest.c \
 	$(CORE_DIR)/Source/Core/Core/IOS/STM/IosStm.c \
@@ -796,15 +805,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Boot.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Main.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Video.cpp \
-	$(CORE_DIR)/Source/Core/DolphinLibretro/Output.cpp \
-	$(CORE_DIR)/Source/Core/Core/Core.cpp \
-	$(CORE_DIR)/Source/Core/Core/FifoPlayer/FifoPlayer.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/IosDevices.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSI.cpp \
-	$(CORE_DIR)/Source/Core/Core/IOS/WFS/WFSSRV.cpp \
-	$(CORE_DIR)/Source/Core/Core/MemTools.cpp \
-	$(CORE_DIR)/Source/Core/Core/System.cpp \
-	$(CORE_DIR)/Source/Core/UICommon/UICommon.cpp
+	$(CORE_DIR)/Source/Core/DolphinLibretro/Output.cpp
 ifneq (,$(filter 1,$(OS_UNIX) $(OS_APPLE)))
    DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerNix.c

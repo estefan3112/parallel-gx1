@@ -36,7 +36,7 @@
 #include "Core/Core.h"
 #include "Core/HW/VideoInterface.h"
 #include "Core/Host.h"
-#include "Core/System.h"
+#include "Core/SystemC.h"
 #include "DolphinLibretro/Common/Options.h"
 #include "DolphinLibretro/VR.h"
 #include "DolphinLibretro/VideoContexts/ContextStatus.h"
@@ -133,7 +133,7 @@ int GetAdjustedBaseHeight()
     // since the cartridge region stays PAL even after the in-game 60 Hz switch.
     const bool is_480_line_output =
       retro_get_region() == RETRO_REGION_NTSC ||
-      vi_target_refresh_rate(&Core::System::GetInstance().GetVideoInterface()) > 55.0;
+      vi_target_refresh_rate(core_system_video_interface(core_system_instance())) > 55.0;
 
     return is_480_line_output ? 480 : 576;
   }
@@ -951,10 +951,9 @@ bool CreateDevice2(retro_vulkan_context* context, VkInstance instance, VkPhysica
 
 static void GpuThreadMain(void* data)
 {
-  Core::System& system = Core::System::GetInstance();
+  core_system_t* const system = core_system_instance();
   (void)data;
 
-  Core::DeclareAsGPUThread();
   for (;;)
   {
     if (retro_atomic_load_acquire_int(&s_gpu_quit))
@@ -979,7 +978,7 @@ static void GpuThreadMain(void* data)
       retro_atomic_thread_fence_seq_cst();
       continue;
     }
-    if (fifo_run_gpu_loop(&system.GetFifo(), 0) == FIFO_GPU_LOOP_FIELD)
+    if (fifo_run_gpu_loop(core_system_fifo(system), 0) == FIFO_GPU_LOOP_FIELD)
     {
       retro_atomic_fetch_add_int(&s_gpu_fields, 1);
       retro_eventcount_notify(&s_gpu_from_gpu);
@@ -1007,7 +1006,7 @@ bool GpuThreadRunning()
 
 void GpuThreadEnsure()
 {
-  if (s_gpu_thread || !s_gpu_wanted || !Core::System::GetInstance().IsDualCoreMode())
+  if (s_gpu_thread || !s_gpu_wanted || !core_system_is_dual_core(core_system_instance()))
     return;
   if (!s_gpu_events_ready)
   {
@@ -1035,7 +1034,7 @@ void GpuThreadStop()
     return;
   retro_atomic_store_release_int(&s_gpu_quit, 1);
   retro_eventcount_notify(&s_gpu_to_gpu);
-  fifo_interrupt_gpu_loop(&Core::System::GetInstance().GetFifo());
+  fifo_interrupt_gpu_loop(core_system_fifo(core_system_instance()));
   sthread_join(s_gpu_thread);
   s_gpu_thread = nullptr;
   g_frontend_takes_frames = false;
@@ -1098,7 +1097,7 @@ void GpuThreadPark()
   retro_atomic_store_release_int(&s_gpu_park, 1);
   /* against the GPU thread's unparking: it sees this request, or this sees it running */
   retro_atomic_thread_fence_seq_cst();
-  fifo_interrupt_gpu_loop(&Core::System::GetInstance().GetFifo());
+  fifo_interrupt_gpu_loop(core_system_fifo(core_system_instance()));
   for (;;)
   {
     const int key = retro_eventcount_prepare_wait(&s_gpu_from_gpu);

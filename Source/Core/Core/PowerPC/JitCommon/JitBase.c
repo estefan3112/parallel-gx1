@@ -23,7 +23,7 @@
  *   JIT_BLR_STACK_BUDGET of them are left. A frame is 16 bytes and its call costs a cycle at least,
  *   so a slice of 20000 cycles leaves 320 KiB at most, times the overclock: 2.5 MiB at the 8x that
  *   the clock option and a patch's field rate can reach. The CPU thread's own stack
- *   (Core::CPU_THREAD_STACK_SIZE) holds that, and its calls check nothing.
+ *   (CPU_THREAD_STACK_SIZE, Core.c) holds that, and its calls check nothing.
  * - On the frontend's thread (single core), whose stack is not the core's to size, each call checks
  *   the budget first, and past it drops the frames and goes through the dispatcher.
  * A return whose frame was dropped finds no match, and goes through the dispatcher too. */

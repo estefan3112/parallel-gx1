@@ -3,7 +3,7 @@
 
 #include "VideoBackends/Metal/MTLVertexManager.h"
 
-#include "Core/System.h"
+#include "Core/SystemC.h"
 
 #include "VideoBackends/Metal/MTLStateTracker.h"
 
@@ -89,13 +89,16 @@ void Metal::VertexManager::CommitBuffer(u32 num_vertices, u32 vertex_stride, u32
 
 void Metal::VertexManager::UploadUniforms()
 {
-  auto& system = Core::System::GetInstance();
-  auto& vertex_shader_manager = system.GetVertexShaderManager();
-  auto& geometry_shader_manager = system.GetGeometryShaderManager();
-  auto& pixel_shader_manager = system.GetPixelShaderManager();
-  g_state_tracker->InvalidateUniforms(vertex_shader_manager.dirty, geometry_shader_manager.dirty,
-                                      pixel_shader_manager.dirty);
-  vertex_shader_manager.dirty = false;
-  geometry_shader_manager.dirty = false;
-  pixel_shader_manager.dirty = false;
+  core_system_t* const system = core_system_instance();
+  vertex_shader_manager_t* const vertex_shader_manager =
+          core_system_vertex_shader_manager(system);
+  geometry_shader_manager_t* const geometry_shader_manager =
+          core_system_geometry_shader_manager(system);
+  pixel_shader_manager_t* const pixel_shader_manager =
+          core_system_pixel_shader_manager(system);
+  g_state_tracker->InvalidateUniforms(vertex_shader_manager->dirty, geometry_shader_manager->dirty,
+                                      pixel_shader_manager->dirty);
+  vertex_shader_manager->dirty = false;
+  geometry_shader_manager->dirty = false;
+  pixel_shader_manager->dirty = false;
 }

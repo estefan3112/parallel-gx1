@@ -14,7 +14,6 @@
 #include "Core/FifoPlayer/FifoDataFile.h"
 #include "Core/PowerPC/CPUCoreBase.h"
 #include "Core/SystemC.h"
-#include "VideoCommon/CPMemory.h"
 
 RETRO_BEGIN_DECLS
 
@@ -55,18 +54,17 @@ enum frame_part_type
    FRAME_PART_EFB_COPY
 };
 
-typedef struct FramePart
+typedef struct frame_part
 {
-   enum frame_part_type m_type;
-   u32 m_start;
-   u32 m_end;
-   CPState m_cpmem;
-} FramePart;
+   enum frame_part_type type;
+   u32 start;
+   u32 end;
+} frame_part_t;
 
 /* A frame's parts in an allocation grown by doubling; the player frees it */
 typedef struct analyzed_frame_info
 {
-   FramePart *parts;
+   frame_part_t *parts;
    size_t part_count;
    size_t part_capacity;
 } analyzed_frame_info_t;

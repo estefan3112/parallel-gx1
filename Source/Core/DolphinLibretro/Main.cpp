@@ -32,7 +32,7 @@
 #include "Core/HW/VideoInterface.h"
 #include "Core/HW/WiimoteReal/WiimoteReal.h"
 #include "Core/State.h"
-#include "Core/System.h"
+#include "Core/SystemC.h"
 #include "Core/SystemC.h"
 #include "DolphinLibretro/Audio.h"
 #include "DolphinLibretro/Cheats.h"
@@ -125,17 +125,17 @@ static void ApplyAspectMode()
 
 void FinishFieldInFlight()
 {
-  Core::System& system = Core::System::GetInstance();
+  core_system_t* const system = core_system_instance();
 
   /* without the video backend, after the context is gone, there is no
    * GPU to run */
-  if (!system.IsDualCoreMode() || !Core::IsRunning(system) || !g_vertex_manager.created)
+  if (!core_system_is_dual_core(system) || !core_is_running(system) || !g_vertex_manager.created)
     return;
   if (Libretro::Video::GpuThreadRunning())
   {
     /* the GPU thread finishes the field; parked then, until
      * ResumeAfterField, so this thread has the video state */
-    while (Core::IsFieldInFlight() && Core::GetState(system) == Core::State::Running)
+    while (core_is_field_in_flight() && core_get_state(system) == CORE_STATE_RUNNING)
       Libretro::Video::GpuThreadWaitField(Libretro::Video::FIELD_WEDGE_US, nullptr);
     Libretro::Video::GpuThreadPark();
     return;
@@ -143,8 +143,8 @@ void FinishFieldInFlight()
   /* stepping is what the end of a field leaves; a field's end already
    * asked for stops the loop at once, so it is run until the CPU thread
    * has really stopped */
-  while (Core::IsFieldInFlight() && Core::GetState(system) == Core::State::Running)
-    fifo_run_gpu_loop(&system.GetFifo(), 0);
+  while (core_is_field_in_flight() && core_get_state(system) == CORE_STATE_RUNNING)
+    fifo_run_gpu_loop(core_system_fifo(system), 0);
 }
 
 void ResumeAfterField()
@@ -203,7 +203,7 @@ static void FlushBeforeRequests(void)
 /* The CPU thread, after it asked something of the video thread */
 static void WakeForRequest(void)
 {
-  fifo_run_gpu(&Core::System::GetInstance().GetFifo());
+  fifo_run_gpu(core_system_fifo(core_system_instance()));
 }
 
 void retro_init(void)
@@ -211,6 +211,7 @@ void retro_init(void)
   common_cpu_detect();
   /* the frontend thread's SIMD state is the default the GPU decodes with */
   common_fpu_init();
+  core_system_create();
   async_requests_init();
   async_requests_set_hooks(FlushBeforeRequests, WakeForRequest);
 
@@ -234,6 +235,7 @@ void retro_deinit(void)
   http_service_deinit();
   Libretro::Options::FreePatchOptions();
   async_requests_free();
+  core_system_destroy();
 #ifdef __SWITCH__
   common_executable_memory_release();
 #endif
@@ -300,7 +302,7 @@ void retro_get_system_av_info(retro_system_av_info* info)
 
   if (widescreen_active())
     Libretro::widescreen = widescreen_is_game_widescreen() || g_Config.bWidescreenHack;
-  else if (Core::System::GetInstance().IsWii())
+  else if (core_system_is_wii())
     Libretro::widescreen = config_get_bool(&SYSCONF_WIDESCREEN);
 
   info->geometry.aspect_ratio = Libretro::frame_aspect = Libretro::FrameAspect();
@@ -310,8 +312,8 @@ void retro_get_system_av_info(retro_system_av_info* info)
   if (Libretro::vr_frame)
     info->geometry.aspect_ratio *= 2.0;
 
-  Core::System& system = Core::System::GetInstance();
-  double fps = vi_target_refresh_rate(&system.GetVideoInterface());
+  core_system_t* const system = core_system_instance();
+  double fps = vi_target_refresh_rate(core_system_video_interface(system));
   if (fps <= 0.0)
     fps = (retro_get_region() == RETRO_REGION_NTSC) ? (60.0 / 1.001) : 50.0;
   // Before the game runs the console has no fields yet: a patch that changes how many it has
@@ -334,7 +336,7 @@ void retro_reset(void)
     gbp_hle_reset();
     return;
   }
-  pi_reset_button_tap(&Core::System::GetInstance().GetProcessorInterface());
+  pi_reset_button_tap(core_system_processor_interface(core_system_instance()));
 }
 
 void retro_run(void)
@@ -390,9 +392,9 @@ void retro_run(void)
 
   libretro_input_update();
 
-  Core::System& system = Core::System::GetInstance();
+  core_system_t* const system = core_system_instance();
 
-  if (Core::GetState(system) == Core::State::Starting &&
+  if (core_get_state(system) == CORE_STATE_STARTING &&
       !Libretro::g_emuthread_launched)
   {
     /* The video backend did not come up (the log says why): booting would
@@ -405,32 +407,29 @@ void retro_run(void)
       Libretro::environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
       return;
     }
-    if (system.IsDualCoreMode())
+    if (core_system_is_dual_core(system))
     {
-      Core::StartEmuThread(system, Core::g_boot_params);
-      Core::g_boot_params = nullptr;
+      core_start(system);
 
       /* until the CPU thread has reached its run loop, this thread runs
        * the GPU: what the CPU thread does first may wait on it, as the
        * FIFO player clearing the EFB does */
       Libretro::Video::D3D11Lock();
       /* the CPU thread interrupts the loop as it gets there */
-      while (!cpu_run_state_reached(&system.GetCPU()) &&
-             Core::GetState(system) != Core::State::Uninitialized)
-        fifo_run_gpu_loop(&system.GetFifo(), Libretro::Video::FIELD_WEDGE_US);
+      while (!cpu_run_state_reached(core_system_cpu(system)) &&
+             core_get_state(system) != CORE_STATE_UNINITIALIZED)
+        fifo_run_gpu_loop(core_system_fifo(system), Libretro::Video::FIELD_WEDGE_US);
       Libretro::Video::D3D11Unlock();
     }
     else
     {
-      boot_parameters_t* const boot = Core::g_boot_params;
-      Core::g_boot_params = nullptr;
-      Core::EmuThread(system, boot);
+      core_start(system);
     }
 
     /* The boot failed, the DSP or the disc not coming up (the log says
      * why): the emulation thread has shut the hardware down again, so
      * stop here instead of running a CPU that is not there. */
-    if (Core::GetState(system) == Core::State::Uninitialized)
+    if (core_get_state(system) == CORE_STATE_UNINITIALIZED)
     {
       ERROR_LOG(BOOT, "The boot failed; not running.");
       libretro_log_frontend(RETRO_LOG_ERROR, "The boot failed; see the log.", 5000);
@@ -440,28 +439,28 @@ void retro_run(void)
 
     Libretro::g_emuthread_launched = true;
 
-    Libretro::g_core_refresh_rate = vi_target_refresh_rate(&system.GetVideoInterface());
+    Libretro::g_core_refresh_rate = vi_target_refresh_rate(core_system_video_interface(system));
     Libretro::s_refresh_rate_settled = false;
 
     // Expose GameCube and Wii memory maps to libretro
     {
-      auto& memory = system.GetMemory();
+      memory_manager_t* const memory = core_system_memory(system);
       struct retro_memory_descriptor descs[2] = {};
       unsigned num_descs = 0;
 
-      descs[num_descs].ptr = memory.ram;
+      descs[num_descs].ptr = memory->ram;
       descs[num_descs].start = 0x80000000;
-      descs[num_descs].len = memory.ram_size_real;
+      descs[num_descs].len = memory->ram_size_real;
       descs[num_descs].flags = RETRO_MEMDESC_BIGENDIAN | RETRO_MEMORY_SYSTEM_RAM;
       descs[num_descs].addrspace = "MEM1";
 
       num_descs++;
 
-      if (system.IsWii())
+      if (core_system_is_wii())
       {
-        descs[num_descs].ptr = memory.exram;
+        descs[num_descs].ptr = memory->exram;
         descs[num_descs].start = 0x90000000;
-        descs[num_descs].len = memory.exram_size_real;
+        descs[num_descs].len = memory->exram_size_real;
         descs[num_descs].flags = RETRO_MEMDESC_BIGENDIAN | RETRO_MEMORY_SYSTEM_RAM;
         descs[num_descs].addrspace = "MEM2";
         num_descs++;
@@ -555,7 +554,7 @@ void retro_run(void)
   }
 
   // target refresh rate has changed - e.g. user has chosen 60 Hz for a PAL game
-  double new_rate = vi_target_refresh_rate(&system.GetVideoInterface());
+  double new_rate = vi_target_refresh_rate(core_system_video_interface(system));
 
   if (round(Libretro::g_core_refresh_rate * 1e6) != round(new_rate * 1e6))
   {
@@ -735,7 +734,7 @@ void retro_run(void)
   RETRO_PERFORMANCE_INIT(dolphin_main_func);
   RETRO_PERFORMANCE_START(dolphin_main_func);
 
-  if (system.IsDualCoreMode())
+  if (core_system_is_dual_core(system))
   {
     /* The field is waited for as long as it takes: the frontend owns the
      * pace, and nothing here decides it by the clock. Only a wedged
@@ -746,8 +745,8 @@ void retro_run(void)
       /* the GPU thread runs the field, and EndFrame hands it over */
       Libretro::Video::GpuThreadEnsure();
       if (Libretro::Video::GpuThreadRunning())
-        fifo_arm_gpu_loop(&system.GetFifo());
-      Core::RunField(system);
+        fifo_arm_gpu_loop(core_system_fifo(system));
+      core_run_field(system);
       Libretro::Video::GpuThreadWaitField(Libretro::Video::FIELD_WEDGE_US,
                                           libretro_audio_push_fields_early);
     }
@@ -755,9 +754,9 @@ void retro_run(void)
     {
       Libretro::Video::D3D11Lock();
       g_frontend_takes_frames = true;
-      fifo_arm_gpu_loop(&system.GetFifo());
-      Core::RunField(system);
-      while (fifo_run_gpu_loop(&system.GetFifo(), Libretro::Video::FIELD_WEDGE_US) ==
+      fifo_arm_gpu_loop(core_system_fifo(system));
+      core_run_field(system);
+      while (fifo_run_gpu_loop(core_system_fifo(system), Libretro::Video::FIELD_WEDGE_US) ==
              FIFO_GPU_LOOP_INTERRUPTED)
       {
       }
@@ -769,7 +768,7 @@ void retro_run(void)
   {
     Libretro::Video::D3D11Lock();
     g_frontend_takes_frames = true;
-    cpu_run_single_frame(&system.GetCPU());
+    cpu_run_single_frame(core_system_cpu(system));
     g_frontend_takes_frames = false;
     Libretro::Video::D3D11Unlock();
   }
@@ -788,7 +787,7 @@ void retro_run(void)
   if (Libretro::Input::g_has_microphone_support)
   {
     // As the field was run, which can have changed the rate
-    const double field_rate = vi_target_refresh_rate(&system.GetVideoInterface());
+    const double field_rate = vi_target_refresh_rate(core_system_video_interface(system));
     libretro_input_poll_microphones(field_rate > 1.0 ? field_rate : 60.0);
   }
 
@@ -803,7 +802,7 @@ static void MeasureState(void* context)
 {
   pointer_wrap_t p;
   pointer_wrap_init(&p, (u8**)context, sizeof(size_t), POINTER_WRAP_MEASURE);
-  core_do_state(&Core::System::GetInstance(), &p);
+  core_do_state(core_system_instance(), &p);
 }
 
 size_t retro_serialize_size(void)
@@ -813,20 +812,20 @@ size_t retro_serialize_size(void)
   if (gbp_hle_active())
     return gbp_hle_serialize_size();
 
-  Core::System& system = Core::System::GetInstance();
-  if (!Core::IsRunning(system))
+  core_system_t* const system = core_system_instance();
+  if (!core_is_running(system))
     return 0;
 
   Libretro::FinishFieldInFlight();
 
-  if (system.IsDualCoreMode())
+  if (core_system_is_dual_core(system))
     async_requests_set_passthrough(true);
 
   Libretro::Video::D3D11Lock();
-  Core::RunOnCPUThread(Core::System::GetInstance(), MeasureState, &size);
+  core_run_on_cpu_thread(core_system_instance(), MeasureState, &size);
   Libretro::Video::D3D11Unlock();
 
-  if (system.IsDualCoreMode())
+  if (core_system_is_dual_core(system))
     async_requests_set_passthrough(false);
   Libretro::ResumeAfterField();
 
@@ -837,18 +836,18 @@ bool retro_serialize(void* data, size_t size)
 {
   if (gbp_hle_active())
     return gbp_hle_serialize(data, size) != 0;
-  Core::System& system = Core::System::GetInstance();
-  if (!Core::IsRunning(system))
+  core_system_t* const system = core_system_instance();
+  if (!core_is_running(system))
     return false;
 
   Libretro::FinishFieldInFlight();
 
-  if (system.IsDualCoreMode())
+  if (core_system_is_dual_core(system))
     async_requests_set_passthrough(true);
 
   const bool was_cpu = core_is_cpu_thread();
   if (!was_cpu)
-    Core::DeclareAsCPUThread();
+    core_declare_cpu_thread(true);
 
   bool complete;
   Libretro::Video::D3D11Lock();
@@ -856,16 +855,16 @@ bool retro_serialize(void* data, size_t size)
     /* this thread is the CPU thread here: the state is written in place */
     pointer_wrap_t p;
     pointer_wrap_init(&p, (u8**)&data, size, POINTER_WRAP_WRITE);
-    core_do_state(&system, &p);
+    core_do_state(system, &p);
     /* a state that did not fit, or that something in it refused, ends in another mode */
     complete = p.mode == POINTER_WRAP_WRITE;
   }
   Libretro::Video::D3D11Unlock();
 
   if (!was_cpu)
-    Core::UndeclareAsCPUThread();
+    core_declare_cpu_thread(false);
 
-  if (system.IsDualCoreMode())
+  if (core_system_is_dual_core(system))
     async_requests_set_passthrough(false);
   Libretro::ResumeAfterField();
 
@@ -876,18 +875,18 @@ bool retro_unserialize(const void* data, size_t size)
 {
   if (gbp_hle_active())
     return gbp_hle_unserialize(data, size) != 0;
-  Core::System& system = Core::System::GetInstance();
-  if (!Core::IsRunning(system))
+  core_system_t* const system = core_system_instance();
+  if (!core_is_running(system))
     return false;
 
   Libretro::FinishFieldInFlight();
 
-  if (system.IsDualCoreMode())
+  if (core_system_is_dual_core(system))
     async_requests_set_passthrough(true);
 
   const bool was_cpu = core_is_cpu_thread();
   if (!was_cpu)
-    Core::DeclareAsCPUThread();
+    core_declare_cpu_thread(true);
 
   bool complete;
   Libretro::Video::D3D11Lock();
@@ -895,7 +894,7 @@ bool retro_unserialize(const void* data, size_t size)
     /* this thread is the CPU thread here: the state is read in place */
     pointer_wrap_t p;
     pointer_wrap_init(&p, (u8**)&data, size, POINTER_WRAP_READ);
-    core_do_state(&system, &p);
+    core_do_state(system, &p);
     /* a state that did not fit, or that something in it refused, ends in another mode */
     complete = p.mode == POINTER_WRAP_READ;
   }
@@ -911,9 +910,9 @@ bool retro_unserialize(const void* data, size_t size)
   Libretro::Video::D3D11Unlock();
 
   if (!was_cpu)
-    Core::UndeclareAsCPUThread();
+    core_declare_cpu_thread(false);
 
-  if (system.IsDualCoreMode())
+  if (core_system_is_dual_core(system))
     async_requests_set_passthrough(false);
   Libretro::ResumeAfterField();
 
@@ -924,11 +923,9 @@ unsigned retro_get_region()
 {
   if (gbp_hle_active())
     return RETRO_REGION_NTSC;
-  Core::System& system = Core::System::GetInstance();
-
   if (disc_region_is_ntsc(g_core_config.region) ||
-      (Core::System::GetInstance().IsWii() && config_get_bool(&SYSCONF_PAL60)) ||
-      system.IsTriforce())
+      (core_system_is_wii() && config_get_bool(&SYSCONF_PAL60)) ||
+      core_system_is_triforce())
     return RETRO_REGION_NTSC;
 
   return RETRO_REGION_PAL;
@@ -943,9 +940,9 @@ size_t retro_get_memory_size(unsigned id)
 {
   if (gbp_hle_active())
     return gbp_hle_memory_size(id);
-  auto& memory = Core::System::GetInstance().GetMemory();
+  memory_manager_t* const memory = core_system_memory(core_system_instance());
   if (id == RETRO_MEMORY_SYSTEM_RAM)
-    return memory.ram_size_real;
+    return memory->ram_size_real;
   return 0;
 }
 
@@ -953,9 +950,9 @@ void* retro_get_memory_data(unsigned id)
 {
   if (gbp_hle_active())
     return gbp_hle_memory_data(id);
-  auto& memory = Core::System::GetInstance().GetMemory();
+  memory_manager_t* const memory = core_system_memory(core_system_instance());
   if (id == RETRO_MEMORY_SYSTEM_RAM)
-    return memory.ram;
+    return memory->ram;
   return NULL;
 }
 

@@ -12,7 +12,7 @@
 #include "Common/Align.h"
 #include "Common/Assert.h"
 
-#include "Core/System.h"
+#include "Core/SystemC.h"
 
 #include "VideoBackends/Metal/MTLObjectCache.h"
 #include "VideoBackends/Metal/MTLPipeline.h"
@@ -880,9 +880,10 @@ void Metal::StateTracker::PrepareRender()
     {
       m_flags.has_gx_vs_uniform = true;
       Map map = Allocate(UploadBuffer::Uniform, sizeof(VertexShaderConstants), AlignMask::Uniform);
-      auto& system = Core::System::GetInstance();
-      auto& vertex_shader_manager = system.GetVertexShaderManager();
-      memcpy(map.cpu_buffer, &vertex_shader_manager.constants, sizeof(VertexShaderConstants));
+      core_system_t* const system = core_system_instance();
+      vertex_shader_manager_t* const vertex_shader_manager =
+          core_system_vertex_shader_manager(system);
+      memcpy(map.cpu_buffer, &vertex_shader_manager->constants, sizeof(VertexShaderConstants));
       SetVertexBufferNow(1, map.gpu_buffer, map.gpu_offset);
       if (pipe->UsesFragmentBuffer(1))
         SetFragmentBufferNow(1, map.gpu_buffer, map.gpu_offset);
@@ -890,9 +891,10 @@ void Metal::StateTracker::PrepareRender()
     if (!m_flags.has_gx_gs_uniform && pipe->UsesVertexBuffer(2))
     {
       m_flags.has_gx_gs_uniform = true;
-      auto& system = Core::System::GetInstance();
-      auto& geometry_shader_manager = system.GetGeometryShaderManager();
-      [m_current_render_encoder setVertexBytes:&geometry_shader_manager.constants
+      core_system_t* const system = core_system_instance();
+      geometry_shader_manager_t* const geometry_shader_manager =
+          core_system_geometry_shader_manager(system);
+      [m_current_render_encoder setVertexBytes:&geometry_shader_manager->constants
                                         length:sizeof(GeometryShaderConstants)
                                        atIndex:2];
     }
@@ -900,9 +902,10 @@ void Metal::StateTracker::PrepareRender()
     {
       m_flags.has_gx_ps_uniform = true;
       Map map = Allocate(UploadBuffer::Uniform, sizeof(PixelShaderConstants), AlignMask::Uniform);
-      auto& system = Core::System::GetInstance();
-      auto& pixel_shader_manager = system.GetPixelShaderManager();
-      memcpy(map.cpu_buffer, &pixel_shader_manager.constants, sizeof(PixelShaderConstants));
+      core_system_t* const system = core_system_instance();
+      pixel_shader_manager_t* const pixel_shader_manager =
+          core_system_pixel_shader_manager(system);
+      memcpy(map.cpu_buffer, &pixel_shader_manager->constants, sizeof(PixelShaderConstants));
       SetFragmentBufferNow(0, map.gpu_buffer, map.gpu_offset);
     }
   }

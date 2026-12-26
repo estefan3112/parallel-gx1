@@ -38,7 +38,7 @@
 #include "Core/HW/VideoInterface.h"
 #include "Core/HW/WiimoteReal/WiimoteReal.h"
 #include "Core/PowerPC/PowerPC.h"
-#include "Core/System.h"
+#include "Core/SystemC.h"
 #include "Core/WiiNand.h"
 #include "DolphinLibretro/Cheats.h"
 #include "DolphinLibretro/Audio.h"
@@ -315,8 +315,8 @@ static void UndoFailedLoad(bool input_up)
 {
   if (input_up)
     libretro_input_shutdown();
-  UICommon::ShutdownControllers();
-  UICommon::Shutdown();
+  ui_common_shutdown_controllers();
+  ui_common_shutdown();
   Libretro::ResetDiskControlState();
   Libretro::ResetGBPlayer();
 }
@@ -459,7 +459,7 @@ bool retro_load_game(const struct retro_game_info* game)
   const bool game_memory_card =
       save_dir && *save_dir && !Libretro::GetOption<bool>(sysconf_gc::SHARED_MEMORY_CARDS, true);
 
-  UICommon::SetUserDirectory(user_dir);
+  ui_common_set_user_directory(user_dir.c_str());
   /* Shader caches live in the system directory whatever the save directory is: they belong to
    * the core and the host's GPU, not to a game's saves. */
   if (system_dir && *system_dir)
@@ -469,8 +469,8 @@ bool retro_load_game(const struct retro_game_info* game)
     common_file_create_full_path(shader_dir.c_str());
     common_file_set_user_path(D_SHADERCACHE_IDX, shader_dir.c_str());
   }
-  UICommon::CreateDirectories();
-  UICommon::Init();
+  ui_common_create_directories();
+  ui_common_init();
   /* the GBAs on the controller ports boot from the BIOS in the system
    * directory when it is there, where the frontend's GBA cores look too */
   if (system_dir && *system_dir)
@@ -1047,7 +1047,7 @@ bool retro_load_game_special(unsigned game_type, const struct retro_game_info* i
 
 void retro_unload_game(void)
 {
-  auto& system = Core::System::GetInstance();
+  core_system_t* const system = core_system_instance();
 
   patch_manager_select(nullptr, 0);
 
@@ -1059,13 +1059,14 @@ void retro_unload_game(void)
 
   /* the video backend's teardown uses the context */
   Libretro::Video::D3D11Lock();
-  if (Core::IsRunning(system))
+  if (core_is_running(system))
   {
     Libretro::FinishFieldInFlight();
     Libretro::Video::GpuThreadStop();
-    Core::Stop(system);
-    Core::Shutdown(system);
+    core_stop(system);
   }
+  /* also after a boot that failed, whose thread is there until it is waited for */
+  core_shutdown(system);
 
   if (!libretro_context_is_destroyed() && g_video_backend)
     g_video_backend->shutdown();
@@ -1074,7 +1075,7 @@ void retro_unload_game(void)
   vlm_clear();
 
   // these are disabled in Shutdown on fullscreen/window toggle
-  fifo_shutdown(&system.GetFifo());
+  fifo_shutdown(core_system_fifo(system));
 
   // Rest of shutdown
   libretro_context_mark_initialized(false);
@@ -1082,19 +1083,18 @@ void retro_unload_game(void)
   Libretro::g_emuthread_launched = false;
   libretro_input_shutdown();
   libretro_vr_shutdown();
-  UICommon::ShutdownControllers();
-  UICommon::Shutdown();
+  ui_common_shutdown_controllers();
+  ui_common_shutdown();
 
-  if (!system.IsDualCoreMode())
+  if (!core_system_is_dual_core(system))
   {
-    Core::SingleCorePostRunShutdown();
+    core_release_fault_handler();
 
     // otherwise it is still called CPU-GPU Thread
     common_set_current_thread_name("retroarch");
   }
 
-  Core::UndeclareAsCPUThread();
-  Core::UndeclareAsGPUThread();
+  core_declare_cpu_thread(false);
   Libretro::ResetDiskControlState();
   /* the game's cheat codes go with it */
   libretro_cheats_free();
@@ -1109,12 +1109,12 @@ namespace Libretro
 /* CPU thread: the disc out, or the selected one in; the context is the bool asking for out */
 static void SetEjectStateOnCPU(void* context)
 {
-  auto& system = Core::System::GetInstance();
+  core_system_t* const system = core_system_instance();
 
   if (*static_cast<const bool*>(context))
-    dvdi_eject_disc(&system.GetDVDInterface(), DVD_EJECT_USER);
+    dvdi_eject_disc(core_system_dvd_interface(system), DVD_EJECT_USER);
   else if (disk_index < disk_count)
-    dvdi_change_disc(&system.GetDVDInterface(), disk_paths[disk_index]);
+    dvdi_change_disc(core_system_dvd_interface(system), disk_paths[disk_index]);
 }
 
 static bool retro_set_eject_state(bool ejected)
@@ -1125,7 +1125,7 @@ static bool retro_set_eject_state(bool ejected)
   eject_state = ejected;
 
   Libretro::FinishFieldInFlight();
-  Core::RunOnCPUThread(Core::System::GetInstance(), SetEjectStateOnCPU, &ejected);
+  core_run_on_cpu_thread(core_system_instance(), SetEjectStateOnCPU, &ejected);
   Libretro::ResumeAfterField();
 
   return true;

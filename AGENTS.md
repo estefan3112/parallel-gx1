@@ -67,7 +67,7 @@ work over through atomics and eventcounts, and nothing waits on a clock.
   milliseconds counts frames (`Common/FrameClock.h`) instead.
 - **One field per `retro_run`, through the frame gate.** The CPU thread
   parks at the end of each field until `retro_run` grants the next
-  (`Core::RunField`), so between two runs it runs nothing; a field still
+  (`core_run_field`), so between two runs it runs nothing; a field still
   running is never granted twice. A request that stops the CPU thread
   (pause, savestate, shutdown, a CPU-thread job) kicks it out of the gate
   (`FrameGateKick`), where it stops as a break at the field's end would,
@@ -101,7 +101,7 @@ work over through atomics and eventcounts, and nothing waits on a clock.
   eventcounts. A mutex added to fix a race is the wrong fix: give the
   state one owner.
 - **The CPU thread owns the machine.** No other thread pauses it and
-  stands in for it. Work for it goes in as a job (`Core::RunOnCPUThread`,
+  stands in for it. Work for it goes in as a job (`core_run_on_cpu_thread`,
   an mpsc stack), a function and context in a node its owner keeps until
   the job is taken, so nothing is allocated: in dual core the CPU thread leaves the run loop at the
   slice's end, or the frame gate, for it (`CPU::State::RunJobs`); in
@@ -574,6 +574,16 @@ delivery summary, not in the commit message.
   are read no further than they go; it must print PASS. Run it for any change
   to `DiscIO`, once more with the `CFLAGS` for each sanitizer that the script
   gives. `DIGEST=1 Tools/stutter/discimage.sh 12 1` prints its digest.
+  `Tools/stutter/wfs.sh` makes the requests of a title that installs to a USB
+  drive, with made-up files, archives and patches, and checks what comes of
+  them on the host and in RAM, also of archives with errors in them; it must
+  print PASS. Run it for any change to `Core/IOS/WFS`, once more with the
+  `CFLAGS` for sanitizers that the script gives. `DIGEST=1
+  Tools/stutter/wfs.sh 6 1` prints its digest.
+  `Tools/stutter/fifolog.sh <core>` has the core play FIFO logs that are made
+  up, in single and in dual core: whole ones, and ones that end within a
+  command, have no data or no frames, or write outside the RAM. It must print
+  PASS. Run it for any change to `Core/FifoPlayer`, or to `Core/Core.c`.
   `Tools/stutter/interp.sh` runs the interpreter's instructions on made-up
   registers, and checks that a DSI leaves them as they were, the quantized
   loads and stores, the sums with their flags, and that the recompilers'

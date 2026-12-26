@@ -47,7 +47,7 @@ typedef struct dsp_hle_state
 typedef struct dsp_hle
 {
    dsp_emulator_t base;
-   void *system; /* the Core::System */
+   void *system; /* the core_system_t */
    dsp_hle_state_t dsp_state;
    uint8_t *ucode_storage;
    size_t ucode_slot_size;
@@ -58,7 +58,7 @@ typedef struct dsp_hle
    dsp_mail_handler_t mail_handler;
 } dsp_hle_t;
 
-/* NULL when out of memory; system is the Core::System, dspi its DSP interface */
+/* NULL when out of memory; system is the core_system_t, dspi its DSP interface */
 dsp_hle_t *dsp_hle_new(void *system, dsp_interface_t *dspi);
 void dsp_hle_delete(dsp_hle_t *hle);
 

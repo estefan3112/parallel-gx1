@@ -1,111 +1,53 @@
-// Copyright 2016 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2016 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef CORE_IOS_WFS_WFSSRV_H
+#define CORE_IOS_WFS_WFSSRV_H
 
-#include <string>
+#include <stddef.h>
+#include <stdint.h>
 
-#include "Common/CommonTypes.h"
-#include "Common/RFile.h"
-#include "Core/IOS/Device.h"
+#include <boolean.h>
+#include <retro_common_api.h>
+#include <retro_miscellaneous.h>
+
 #include "Core/IOS/IosKernel.h"
 
-namespace IOS::HLE
-{
-namespace WFS
-{
-std::string NativePath(const std::string& wfs_path);
-/* A string in the console's memory: null terminated where size is 0, else at most that long */
-std::string GuestString(const memory_manager_t* mem, u32 em_address, size_t size);
-}
+RETRO_BEGIN_DECLS
+
+/* WFS, the file system of titles that install to a USB drive, is a folder of the host's */
 
 enum
 {
-  WFS_EINVAL = -10003,          // Invalid argument.
-  WFS_EBADFD = -10026,          // Invalid file descriptor.
-  WFS_EEXIST = -10027,          // File already exists.
-  WFS_ENOENT = -10028,          // No such file or directory.
-  WFS_FILE_IS_OPENED = -10032,  // Cannot perform operation on an opened file.
+   WFS_EINVAL = -10003,        /* Invalid argument. */
+   WFS_EBADFD = -10026,        /* Invalid file descriptor. */
+   WFS_EEXIST = -10027,        /* File already exists. */
+   WFS_ENOENT = -10028,        /* No such file or directory. */
+   WFS_FILE_IS_OPENED = -10032 /* Cannot perform operation on an opened file. */
 };
 
-class WFSSRVDevice : public Device
+/* Room for a path on it: requests have at most 510 characters for one */
+#define WFS_PATH_SIZE 512
+
+/* A path of the host's */
+typedef struct wfs_native_path
 {
-public:
-  WFSSRVDevice(ios_kernel_t* ios, const char* device_name);
-  ~WFSSRVDevice();
+   char path[PATH_MAX_LENGTH];
+} wfs_native_path_t;
 
-  IPCReply IOCtl(const IOCtlRequest& request);
+/* Where path is on the host, in native; empty, which no file has, when it does not fit */
+const char *wfs_native_path(const char *path, wfs_native_path_t *native);
 
-  s32 Rename(std::string source, std::string dest) const;
-  void SetHomeDir(const std::string& home_dir);
+/* The string at address in the console's memory: of at most size octets, or null terminated where
+ * size is 0. False, with out empty, when it does not fit. */
+bool wfs_guest_string(const memory_manager_t *memory, uint32_t address, size_t size, char *out,
+      size_t out_size);
 
-private:
-  // WFS device name, e.g. msc01/msc02.
-  std::string m_device_name;
+/* /dev/usb/wfssrv; NULL when out of memory */
+ios_device_t *ios_wfssrv_device_new(ios_kernel_t *kernel);
+/* What ~ is in its paths */
+void ios_wfssrv_set_home(ios_device_t *device, const char *path);
 
-  // Home / current directories.
-  std::string m_home_directory;
-  std::string m_current_directory;
+RETRO_END_DECLS
 
-  std::string NormalizePath(const std::string& path) const;
-
-  enum
-  {
-    IOCTL_WFS_INIT = 0x02,
-    IOCTL_WFS_SHUTDOWN = 0x03,
-    IOCTL_WFS_DEVICE_INFO = 0x04,
-    IOCTL_WFS_GET_DEVICE_NAME = 0x05,
-    IOCTL_WFS_UNMOUNT_VOLUME = 0x06,
-    IOCTL_WFS_UNKNOWN_8 = 0x08,
-    IOCTL_WFS_FLUSH = 0x0a,
-    IOCTL_WFS_MKDIR = 0x0c,
-    IOCTL_WFS_GLOB_START = 0x0d,
-    IOCTL_WFS_GLOB_NEXT = 0x0e,
-    IOCTL_WFS_GLOB_END = 0x0f,
-    IOCTL_WFS_SET_HOMEDIR = 0x10,
-    IOCTL_WFS_CHDIR = 0x11,
-    IOCTL_WFS_GET_HOMEDIR = 0x12,
-    IOCTL_WFS_GETCWD = 0x13,
-    IOCTL_WFS_DELETE = 0x15,
-    IOCTL_WFS_RENAME = 0x16,
-    IOCTL_WFS_GET_ATTRIBUTES = 0x17,
-    IOCTL_WFS_CREATE_OPEN = 0x19,
-    IOCTL_WFS_OPEN = 0x1A,
-    IOCTL_WFS_GET_SIZE = 0x1B,
-    IOCTL_WFS_CLOSE = 0x1E,
-    IOCTL_WFS_READ = 0x20,
-    IOCTL_WFS_WRITE = 0x22,
-    IOCTL_WFS_ATTACH_DETACH = 0x2d,
-    IOCTL_WFS_ATTACH_DETACH_2 = 0x2e,
-    IOCTL_WFS_RENAME_2 = 0x41,
-    IOCTL_WFS_CLOSE_2 = 0x47,
-    IOCTL_WFS_READ_ABSOLUTE = 0x48,
-    IOCTL_WFS_WRITE_ABSOLUTE = 0x49,
-  };
-
-  struct FileDescriptor
-  {
-    bool in_use = false;
-    std::string path;
-    int mode = 0;
-    size_t position = 0;
-    RFILE* file = nullptr;
-
-    bool Open();
-  };
-  static constexpr u16 MAX_FDS = 64;
-  FileDescriptor m_fds[MAX_FDS];
-  u16 m_fd_count = 0;  // one past the last descriptor in use
-
-  FileDescriptor* FindFileDescriptor(u16 fd);
-  // MAX_FDS when all of them are in use
-  u16 GetNewFileDescriptor();
-  void ReleaseFileDescriptor(u16 fd);
-
-  // List of addresses of IPC requests left hanging that need closing at
-  // shutdown time.
-  u32* m_hanging = nullptr;  // grown by doubling and kept
-  size_t m_hanging_count = 0;
-  size_t m_hanging_capacity = 0;
-};
-}  // namespace IOS::HLE
+#endif

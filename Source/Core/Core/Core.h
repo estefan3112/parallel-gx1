@@ -1,83 +1,53 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-// Core
+#ifndef CORE_CORE_H
+#define CORE_CORE_H
 
-// The external interface to the emulator core. Plus some extras.
-// This is another part of the emu that needs cleaning - Core.cpp really has
-// too much random junk inside.
+#include <boolean.h>
+#include <retro_common_api.h>
 
-#pragma once
-
-#include <cstring>
-#include <memory>
-#include <rthreads/rthreads.h>
-#include <string>
-#include <string_view>
-
-#include "Common/CommonTypes.h"
 #include "Core/SystemC.h"
 
-typedef struct boot_parameters boot_parameters_t;
+RETRO_BEGIN_DECLS
 
-namespace Core
+/* The run of the emulated console, as the frontend's thread has it: started, a field at a time,
+ * and ended. What the emulator itself calls is in SystemC.h. */
+
+typedef enum core_state
 {
-class System;
+   CORE_STATE_UNINITIALIZED = 0,
+   CORE_STATE_PAUSED,
+   CORE_STATE_RUNNING,
+   CORE_STATE_STOPPING,
+   CORE_STATE_STARTING
+} core_state_t;
 
-enum class State
-{
-  Uninitialized,
-  Paused,
-  Running,
-  Stopping,
-  Starting,
-};
+core_state_t core_get_state(core_system_t *system);
+/* Paused or running, from any thread; nothing while it is neither */
+void core_set_state(core_system_t *system, core_state_t state);
 
-// These three are normally called from the Host thread. However, they can be called from any thread
-// that isn't launched by the emulator core.
-void Stop(Core::System& system);
-void Shutdown(Core::System& system);
+/* Boots what core_init was given and runs it: in dual core on a thread of its own, false when that
+ * cannot be made; in single core here, returning once it has booted. A boot that failed leaves the
+ * state uninitialized. */
+bool core_start(core_system_t *system);
+/* Asks the emulation to end, where there is one */
+void core_stop(core_system_t *system);
+/* Waits until it has, and takes down what is left of it, also where it never began */
+void core_shutdown(core_system_t *system);
+/* Single core: the host's faults go to the frontend's handler again */
+void core_release_fault_handler(void);
+/* What core_init was given, where nothing took it */
+void core_free_boot(void);
 
-void DeclareAsCPUThread();
-void UndeclareAsCPUThread();
-void DeclareAsGPUThread();
-void UndeclareAsGPUThread();
+/* The caller is the CPU thread from here on, or not */
+void core_declare_cpu_thread(bool is_cpu_thread);
 
-std::string StopMessage(bool main_thread, std::string_view message);
+/* The frame gate (dual core; Core.c): retro_run lets the CPU thread run the next field; whether
+ * one is granted and has not ended */
+void core_run_field(core_system_t *system);
+bool core_is_field_in_flight(void);
 
-// Returns true when GetState returns Running or Paused.
-bool IsRunning(Core::System& system);
-// Returns true when GetState returns Starting, Running or Paused.
-bool IsRunningOrStarting(Core::System& system);
-// Returns true when GetState returns Uninitialized.
-bool IsUninitialized(Core::System& system);
+RETRO_END_DECLS
 
-// SetState can be called from any thread.
-void SetState(Core::System& system, State state);
-State GetState(Core::System& system);
-
-// Emulation reached a title the emulator boots itself: its symbol map, patches and textures
-void OnTitleDirectlyBooted(Core::System& system);
-// ES changed the title: its controller profiles and textures. A GameCube's never comes here; a
-// Wii's comes to OnTitleDirectlyBooted as well.
-void OnESTitleChanged(Core::System& system);
-
-// Runs run(context) on the CPU thread: queued for it from another, which waits until it is done.
-// Never called from a thread the CPU thread waits for.
-void RunOnCPUThread(Core::System& system, void (*run)(void* context), void* context);
-
-/* The frame gate (dual core; Core.cpp): retro_run lets the CPU thread
- * run the next field; whether one is granted and not yet ended. */
-void RunField(Core::System& system);
-bool IsFieldInFlight();
-
-// takes boot
-void EmuThread(Core::System& system, boot_parameters_t* boot);
-void SingleCorePostRunShutdown();
-extern boot_parameters_t* g_boot_params;  // owned until the emulation thread takes it
-// Starts EmuThread on its own thread (dual core); s_emu_thread is its handle.
-// takes boot
-bool StartEmuThread(Core::System& system, boot_parameters_t* boot);
-extern sthread_t* s_emu_thread;
-
-}  // namespace Core
+#endif

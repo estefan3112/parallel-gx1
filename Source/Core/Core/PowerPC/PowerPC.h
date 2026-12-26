@@ -357,7 +357,7 @@ void ppc_invalidate_instruction(power_pc_t *ppc, u32 address);
 void ppc_invalidate_instructions(power_pc_t *ppc);
 
 enum ppc_core_mode ppc_mode(const power_pc_t *ppc);
-/* [NOT THREADSAFE] CPU Thread or Core::State::Uninitialized */
+/* [NOT THREADSAFE] CPU Thread or CORE_STATE_UNINITIALIZED */
 void ppc_set_mode(power_pc_t *ppc, enum ppc_core_mode new_mode);
 
 /* Set the current CPU Core to the given implementation until removed. Remove the current

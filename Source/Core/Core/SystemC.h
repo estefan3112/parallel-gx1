@@ -14,18 +14,10 @@
 
 #include "Common/CommonTypes.h"
 
-#ifdef __cplusplus
-namespace Core
-{
-class System;
-}
-/* The emulated console: a Core::System (System.h), opaque to C */
-typedef Core::System core_system_t;
-#else
-typedef struct core_system core_system_t;
-#endif
-
 RETRO_BEGIN_DECLS
+
+/* The emulated console */
+typedef struct core_system core_system_t;
 
 struct audio_interface;
 struct boot_parameters;
@@ -63,8 +55,11 @@ struct video_interface;
 struct wii_ipc;
 struct xf_state;
 
-/* The one there is */
+/* The one there is, from core_system_create to core_system_destroy: the frontend's thread calls
+ * these as it starts and ends the core */
 core_system_t *core_system_instance(void);
+void core_system_create(void);
+void core_system_destroy(void);
 
 /* Its parts */
 struct memory_manager *core_system_memory(core_system_t *system);
@@ -115,7 +110,8 @@ void core_system_set_is_triforce(bool is_triforce);
 void core_system_set_is_mios(bool is_mios);
 /* The settings a system takes when it starts */
 void core_system_initialize(void);
-/* Of those, whether the MMU is emulated, whether the CPU stops at a panic alert, and the MEM1 size the game asks for */
+/* Of those, whether the CPU has a thread of its own, whether the MMU is emulated, whether the CPU
+ * stops at a panic alert, and the MEM1 size the game asks for */
 bool core_system_is_dual_core(const core_system_t *system);
 bool core_system_is_mmu_enabled(const core_system_t *system);
 bool core_system_is_pause_on_panic(const core_system_t *system);
