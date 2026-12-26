@@ -20,24 +20,6 @@ typedef enum disc_platform
    DISC_PLATFORM_ELF_OR_DOL
 } disc_platform_t;
 
-typedef enum disc_country
-{
-   DISC_COUNTRY_EUROPE = 0,
-   DISC_COUNTRY_JAPAN,
-   DISC_COUNTRY_USA,
-   DISC_COUNTRY_AUSTRALIA,
-   DISC_COUNTRY_FRANCE,
-   DISC_COUNTRY_GERMANY,
-   DISC_COUNTRY_ITALY,
-   DISC_COUNTRY_KOREA,
-   DISC_COUNTRY_NETHERLANDS,
-   DISC_COUNTRY_RUSSIA,
-   DISC_COUNTRY_SPAIN,
-   DISC_COUNTRY_TAIWAN,
-   DISC_COUNTRY_WORLD,
-   DISC_COUNTRY_UNKNOWN
-} disc_country_t;
-
 /* This numbering matches Nintendo's GameCube/Wii region numbering. */
 typedef enum disc_region
 {
@@ -70,7 +52,6 @@ typedef enum disc_language
 
 const char *disc_region_name(disc_region_t region);
 
-bool disc_platform_is_disc(disc_platform_t platform);
 bool disc_region_is_ntsc(disc_region_t region);
 /* The region a GameCube would have: NTSC-K is only a Wii's, and is NTSC-J there, as Korean
  * GameCubes are */
@@ -80,7 +61,6 @@ disc_region_t disc_region_to_gamecube(disc_region_t region);
 int disc_language_to_gamecube(disc_language_t language);
 disc_language_t disc_language_from_gamecube(int language);
 
-disc_country_t disc_region_typical_country(disc_region_t region);
 /* The region of a Wii's SYSCONF country */
 disc_region_t disc_region_of_sysconf_country(uint8_t country_code);
 /* The region and the country of the country code in a game ID. expected is the region the disc
@@ -88,8 +68,6 @@ disc_region_t disc_region_of_sysconf_country(uint8_t country_code);
  * Avoid the region if you can: country codes aren't always reliable region indicators. */
 disc_region_t disc_region_of_country_code(uint8_t country_code, disc_platform_t platform,
       disc_region_t expected, const uint16_t *revision);
-disc_country_t disc_country_of_code(uint8_t country_code, disc_platform_t platform,
-      disc_region_t region, const uint16_t *revision);
 /* The region of the Wii Menu with that title version */
 disc_region_t disc_region_of_sys_menu(uint16_t title_version);
 

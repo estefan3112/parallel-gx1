@@ -12,7 +12,7 @@
 
 #include "Common/CommonTypes.h"
 #include "Core/SystemC.h"
-#include "DiscIO/BlobC.h"
+#include "DiscIO/Blob.h"
 
 RETRO_BEGIN_DECLS
 

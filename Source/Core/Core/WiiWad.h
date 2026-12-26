@@ -8,7 +8,7 @@
 #include <retro_common_api.h>
 
 #include "Core/IOS/ES/EsCore.h"
-#include "DiscIO/VolumeC.h"
+#include "DiscIO/Volume.h"
 
 RETRO_BEGIN_DECLS
 

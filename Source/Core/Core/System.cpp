@@ -626,6 +626,11 @@ fifo_player_t* core_system_fifo_player(core_system_t* system)
   return system->GetFifoPlayer();
 }
 
+symbol_db_t* core_system_ppc_symbols(core_system_t* system)
+{
+  return &system->GetPPCSymbolDB();
+}
+
 pixel_shader_manager_t* core_system_pixel_shader_manager(core_system_t* system)
 {
   return &system->GetPixelShaderManager();

@@ -1,52 +1,26 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-// DiscScrubber removes the pseudorandom padding data from discs
+#ifndef DISCIO_DISC_SCRUBBER_H
+#define DISCIO_DISC_SCRUBBER_H
 
-// Note: the technique is inspired by Wiiscrubber, but much simpler - intentionally :)
-
-#pragma once
+#include <retro_common_api.h>
 
 #include "Common/CommonTypes.h"
 
-namespace DiscIO
-{
-class FileInfo;
-class Volume;
-struct Partition;
+RETRO_BEGIN_DECLS
 
-class DiscScrubber final
-{
-public:
-  DiscScrubber();
-  ~DiscScrubber();
-  DiscScrubber(DiscScrubber&& other) noexcept;
-  // A copy that cannot get its table scrubs nothing
-  DiscScrubber(const DiscScrubber& other);
-  DiscScrubber& operator=(const DiscScrubber&) = delete;
+struct disc_volume;
 
-  bool SetupScrub(const Volume& disc);
+/* Finds the padding of a disc, pseudorandom data that nothing on the disc refers to.
+ * Note: the technique is inspired by Wiiscrubber, but much simpler - intentionally :) */
 
-  // Returns true if the specified 32 KiB block only contains unused data
-  bool CanBlockBeScrubbed(u64 offset) const;
+#define DISC_CLUSTER_SIZE 0x8000
 
-  static constexpr size_t CLUSTER_SIZE = 0x8000;
+/* For each cluster of the disc a byte: 1 when it only has padding, 0 when it is used. For the
+ * caller to free; NULL when the disc's file systems cannot be read. */
+u8 *disc_scrub(const struct disc_volume *volume);
 
-private:
-  void MarkAsUsed(u64 offset, u64 size);
-  void MarkAsUsedE(u64 partition_data_offset, u64 offset, u64 size);
-  u64 ToClusterOffset(u64 offset) const;
-  bool ReadFromVolume(const Volume& disc, u64 offset, u32& buffer, const Partition& partition);
-  bool ReadFromVolume(const Volume& disc, u64 offset, u64& buffer, const Partition& partition);
-  bool ParseDisc(const Volume& disc);
-  bool ParsePartitionData(const Volume& disc, const Partition& partition);
-  void ParseFileSystemData(u64 partition_data_offset, const FileInfo& directory);
+RETRO_END_DECLS
 
-  u8* m_free_table = nullptr;  // one byte per cluster, nonzero when free
-  size_t m_cluster_count = 0;
-  u64 m_file_size = 0;
-  bool m_has_wii_hashes = false;
-  bool m_is_scrubbing = false;
-};
-
-}  // namespace DiscIO
+#endif

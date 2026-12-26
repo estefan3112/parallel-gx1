@@ -11,7 +11,7 @@
 #include "Common/PathList.h"
 #include "Core/HW/StreamADPCM.h"
 #include "Core/SystemC.h"
-#include "DiscIO/VolumeC.h"
+#include "DiscIO/Volume.h"
 
 RETRO_BEGIN_DECLS
 

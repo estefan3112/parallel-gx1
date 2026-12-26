@@ -11,7 +11,7 @@
 
 #include "Common/PathList.h"
 #include "Core/Boot/Executable.h"
-#include "DiscIO/VolumeC.h"
+#include "DiscIO/Volume.h"
 
 RETRO_BEGIN_DECLS
 
@@ -49,7 +49,7 @@ void boot_parameters_free(boot_parameters_t *boot);
 void boot_read_m3u(const char *m3u_path, const char *folder_path, path_list_t *paths);
 
 /* Tells the settings (core_game_set) what runs, and gives the region, for the title of a disc, of
- * a WAD or of the NAND (Boot.cpp); false when a title cannot be booted */
+ * a WAD or of the NAND (Boot.c); false when a title cannot be booted */
 void boot_set_running_disc(const disc_volume_t *disc);
 /* As the game in the partition at that offset */
 void boot_set_running_partition(const disc_volume_t *disc, uint64_t partition);

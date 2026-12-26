@@ -584,6 +584,8 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/Config/WiimoteSettings.c \
 	$(CORE_DIR)/Source/Core/Core/ConfigLoaders/IsSettingSaveable.c \
 	$(CORE_DIR)/Source/Core/Core/ConfigManager.c \
+	$(CORE_DIR)/Source/Core/Core/Boot/Boot.c \
+	$(CORE_DIR)/Source/Core/Core/Boot/BootBS2.c \
 	$(CORE_DIR)/Source/Core/Core/Boot/BootParameters.c \
 	$(CORE_DIR)/Source/Core/Core/Boot/Dol.c \
 	$(CORE_DIR)/Source/Core/Core/Boot/Elf.c \
@@ -633,7 +635,23 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/WiiWad.c \
 	$(CORE_DIR)/Source/Core/Core/WiiRoot.c \
 	$(CORE_DIR)/Source/Core/Core/SysConf.c \
+	$(CORE_DIR)/Source/Core/DiscIO/Blob.c \
+	$(CORE_DIR)/Source/Core/DiscIO/CISOBlob.c \
+	$(CORE_DIR)/Source/Core/DiscIO/CachedBlob.c \
+	$(CORE_DIR)/Source/Core/DiscIO/CompressedBlob.c \
+	$(CORE_DIR)/Source/Core/DiscIO/DirectoryBlob.c \
+	$(CORE_DIR)/Source/Core/DiscIO/DiscScrubber.c \
 	$(CORE_DIR)/Source/Core/DiscIO/Enums.c \
+	$(CORE_DIR)/Source/Core/DiscIO/Fst.c \
+	$(CORE_DIR)/Source/Core/DiscIO/NFSBlob.c \
+	$(CORE_DIR)/Source/Core/DiscIO/TGCBlob.c \
+	$(CORE_DIR)/Source/Core/DiscIO/Volume.c \
+	$(CORE_DIR)/Source/Core/DiscIO/VolumeGC.c \
+	$(CORE_DIR)/Source/Core/DiscIO/VolumeWad.c \
+	$(CORE_DIR)/Source/Core/DiscIO/VolumeWii.c \
+	$(CORE_DIR)/Source/Core/DiscIO/WbfsBlob.c \
+	$(CORE_DIR)/Source/Core/DiscIO/WIABlob.c \
+	$(CORE_DIR)/Source/Core/DiscIO/WiiEncryption.c \
 	$(CORE_DIR)/Source/Core/Common/FloatUtils.c \
 	$(CORE_DIR)/Source/Core/Common/Logging/FileListener.c \
 	$(CORE_DIR)/Source/Core/Common/Logging/LogManager.c \
@@ -764,28 +782,6 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/PPCTables.c \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceMic.c
 DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/DiscIO/Blob.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/CISOBlob.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/CachedBlob.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/CompressedBlob.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/DirectoryBlob.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/DiscExtractor.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/DiscScrubber.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/DiscUtils.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/FileBlob.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/FileSystemGCWii.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/NFSBlob.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/SplitFileBlob.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/TGCBlob.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/Volume.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/VolumeDisc.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/VolumeFileBlobReader.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/VolumeGC.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/VolumeWad.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/VolumeWii.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/WbfsBlob.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/WIABlob.cpp \
-	$(CORE_DIR)/Source/Core/DiscIO/WiiEncryptionCache.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Config/GraphicsMod.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Config/GraphicsModGroup.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Config/GraphicsTarget.cpp \
@@ -810,8 +806,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Main.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Video.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Output.cpp \
-	$(CORE_DIR)/Source/Core/Core/Boot/Boot_BS2Emu.cpp \
-	$(CORE_DIR)/Source/Core/Core/Boot/Boot.cpp \
 	$(CORE_DIR)/Source/Core/Core/Core.cpp \
 	$(CORE_DIR)/Source/Core/Core/FifoPlayer/FifoPlayer.cpp \
 	$(CORE_DIR)/Source/Core/Core/IOS/IosDevices.cpp \

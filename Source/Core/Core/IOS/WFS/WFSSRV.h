@@ -9,7 +9,6 @@
 #include "Common/RFile.h"
 #include "Core/IOS/Device.h"
 #include "Core/IOS/IosKernel.h"
-#include "DiscIO/Volume.h"
 
 namespace IOS::HLE
 {

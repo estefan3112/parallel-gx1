@@ -1,174 +1,134 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef DISCIO_VOLUME_H
+#define DISCIO_VOLUME_H
 
-#include <compare>
-#include <limits>
-#include <map>
-#include <memory>
-#include <string>
+#include <stddef.h>
+#include <stdint.h>
 
-#include "Common/CommonTypes.h"
-#include "Common/Swap.h"
-#include "Core/IOS/ES/Formats.h"
+#include <boolean.h>
+#include <retro_common_api.h>
+
 #include "DiscIO/Enums.h"
-#include "DiscIO/VolumeC.h"
 
-namespace DiscIO
-{
-class BlobReader;
-enum class BlobType;
-enum class DataSizeType;
-class FileSystem;
-class VolumeDisc;
-class VolumeWAD;
+RETRO_BEGIN_DECLS
 
-struct Partition final
-{
-  constexpr Partition() = default;
-  constexpr explicit Partition(u64 offset_) : offset(offset_) {}
-  constexpr bool operator==(const Partition& other) const { return offset == other.offset; }
-  constexpr auto operator<=>(const Partition other) const { return offset <=> other.offset; }
-  u64 offset{std::numeric_limits<u64>::max()};
-};
+struct disc_blob;
+struct disc_fst;
+struct es_blob;
 
-constexpr Partition PARTITION_NONE(std::numeric_limits<u64>::max() - 1);
+/* A GameCube, Triforce or Wii disc, or a WAD */
+typedef struct disc_volume disc_volume_t;
 
-// The class a Volume is
-enum class VolumeKind : u8
-{
-  GC,
-  Wii,
-  WAD,
-};
+/* A partition is its offset on the disc; this is none, for all of the disc as it is */
+#define DISC_PARTITION_NONE UINT64_C(0xfffffffffffffffe)
 
-// A GameCube or Wii disc (VolumeGC, VolumeWii, both a VolumeDisc) or a WAD (VolumeWAD). Which one
-// is noted when it is made, and its functions go to that class through a branch on that, not a
-// table of virtual functions; the ones with a default here go to it only where it has its own.
-// One is owned through a plain pointer and freed with DestroyVolume, as the class it is.
-class Volume
-{
-public:
-  Volume(const Volume&) = delete;
-  Volume& operator=(const Volume&) = delete;
+/* The data in each block of an encrypted partition, which its hashes come before */
+#define DISC_WII_BLOCK_DATA_SIZE 0x7C00
 
-  VolumeKind GetKind() const { return m_kind; }
+/* Where a disc has its magic number, and the numbers */
+#define DISC_WII_MAGIC_ADDRESS      0x18
+#define DISC_WII_MAGIC              0x5D1C9EA3u
+#define DISC_GAMECUBE_MAGIC_ADDRESS 0x1C
+#define DISC_GAMECUBE_MAGIC         0xC2339F3Du
 
-  bool Read(u64 offset, u64 length, u8* buffer, const Partition& partition) const;
-  // What Read() would put in buffer, lent from the image instead, valid while this volume
-  // lives; nullptr when it cannot be lent (compressed, encrypted or assembled images).
-  // Thread-safe.
-  const u8* View(u64 offset, u64 length, const Partition& partition) const;
-  // Asks the OS to start reading what View() lends; returns at once.
-  void Prefetch(u64 offset, u64 length, const Partition& partition) const;
-  // Each false, leaving out alone, when the read fails
-  template <typename T>
-  bool ReadSwapped(u64 offset, const Partition& partition, T* out) const
-  {
-    T temp;
-    if (!Read(offset, sizeof(T), reinterpret_cast<u8*>(&temp), partition))
-      return false;
-    common_swap_bytes(&temp, sizeof(T));
-    *out = temp;
-    return true;
-  }
-  bool ReadSwappedAndShifted(u64 offset, const Partition& partition, u64* out) const
-  {
-    u32 temp;
-    if (!ReadSwapped<u32>(offset, partition, &temp))
-      return false;
-    *out = static_cast<u64>(temp) << GetOffsetShift();
-    return true;
-  }
+/* What the disc, or a partition of the Wii's, begins with */
+#define DISC_HEADER_SIZE       0x440
+#define DISC_BI2_ADDRESS       0x440
+#define DISC_BI2_SIZE          0x2000
+#define DISC_APPLOADER_ADDRESS 0x2440
 
-  bool HasWiiHashes() const;
-  size_t GetPartitionCount() const;
-  // PARTITION_NONE past the last one
-  Partition GetPartition(size_t index) const;
-  Partition GetGamePartition() const;
-  // False when the volume has no title ID
-  bool GetTitleID(u64* title_id) const { return GetTitleID(GetGamePartition(), title_id); }
-  bool GetTitleID(const Partition& partition, u64* title_id) const;
-  const IOS::ES::TicketReader& GetTicket(const Partition& partition) const;
-  const IOS::ES::TMDReader& GetTMD(const Partition& partition) const;
-  // The partition's certificate chain and its size, or nullptr and 0 when it has none
-  const u8* GetCertificateChain(const Partition& partition, size_t* size) const;
-  // Where the content with this index lies, padded to 0x40 bytes; false when there is none
-  bool GetContentLocation(u16 index, u64* offset, u64* size) const;
-  bool CheckContentIntegrity(const es_content_t& content, const u8* encrypted_data,
-                             size_t encrypted_size, const IOS::ES::TicketReader& ticket) const;
-  // Returns a non-owning pointer. Returns nullptr if the file system couldn't be read.
-  const FileSystem* GetFileSystem(const Partition& partition) const;
-  u64 PartitionOffsetToRawOffset(u64 offset, const Partition& partition) const;
-  std::string GetGameID(const Partition& partition = PARTITION_NONE) const;
-  std::string GetGameTDBID(const Partition& partition = PARTITION_NONE) const;
-  std::string GetMakerID(const Partition& partition = PARTITION_NONE) const;
-  // False when the volume has no revision
-  bool GetRevision(const Partition& partition, u16* revision) const;
-  disc_platform_t GetVolumeType() const;
-  bool IsDatelDisc() const;
-  bool IsNKit() const;
-  disc_region_t GetRegion() const;
-  disc_country_t GetCountry(const Partition& partition = PARTITION_NONE) const;
-  u32 GetSimulatedMemorySize() const;
-  BlobType GetBlobType() const;
-  // Size of virtual disc (may be inaccurate depending on the blob type)
-  u64 GetDataSize() const;
-  DataSizeType GetDataSizeType() const;
-  // Size on disc (compressed size)
-  u64 GetRawSize() const;
-  const BlobReader& GetBlobReader() const;
+/* The disc or the WAD at path, closed with disc_volume_close; NULL when it is not one. A disc is
+ * cached in memory where the settings say so. */
+disc_volume_t *disc_volume_open_disc(const char *path);
+disc_volume_t *disc_volume_open_wad(const char *path);
+/* The disc the reader has, which is taken, as it is; NULL when it is not one */
+disc_volume_t *disc_volume_open_blob(struct disc_blob *blob);
+/* NULL is let be */
+void disc_volume_close(disc_volume_t *volume);
+/* What it reads through, lent */
+const struct disc_blob *disc_volume_blob(const disc_volume_t *volume);
 
-protected:
-  explicit Volume(VolumeKind kind) : m_kind(kind) {}
-  // not virtual: DestroyVolume destroys a volume as the class it is
-  ~Volume() = default;
+disc_region_t disc_volume_region(const disc_volume_t *volume);
+disc_platform_t disc_volume_platform(const disc_volume_t *volume);
+/* The game ID that a partition has, into out, cut to size, empty when it cannot be read */
+void disc_volume_game_id(const disc_volume_t *volume, uint64_t partition, char *out, size_t size);
+/* The same as GameTDB has it: empty for a Datel disc, whose ID tells nothing */
+void disc_volume_gametdb_id(const disc_volume_t *volume, uint64_t partition, char *out,
+      size_t size);
+/* False when there is none */
+bool disc_volume_revision(const disc_volume_t *volume, uint64_t partition, uint16_t *revision);
+/* The size of the memory that the game is to see, 0 for all of it */
+uint32_t disc_volume_memory_size(const disc_volume_t *volume);
 
-  static std::string FilterGameID(const char* data, size_t size);
+/* A Wii disc's partitions, by their offsets, which rise; those of others are none */
+uint32_t disc_volume_num_partitions(const disc_volume_t *volume);
+uint64_t disc_volume_partition(const disc_volume_t *volume, uint32_t index);
+/* The one with the game, DISC_PARTITION_NONE where there is none */
+uint64_t disc_volume_game_partition(const disc_volume_t *volume);
+/* A partition's title ID; false when it has none */
+bool disc_volume_title_id(const disc_volume_t *volume, uint64_t partition, uint64_t *title_id);
+/* A partition's TMD and ticket, lent; ones that are not valid when it has none */
+const struct es_blob *disc_volume_tmd(const disc_volume_t *volume, uint64_t partition);
+const struct es_blob *disc_volume_ticket(const disc_volume_t *volume, uint64_t partition);
+/* A partition's files, lent; NULL when they cannot be read. Read at the first call. */
+const struct disc_fst *disc_volume_fst(const disc_volume_t *volume, uint64_t partition);
 
-  // the shift of offsets in the disc's headers: the Wii's own, 0 elsewhere
-  u32 GetOffsetShift() const;
+bool disc_volume_is_datel(const disc_volume_t *volume);
+/* Whether it is made of a directory's files, not of an image */
+bool disc_volume_is_directory(const disc_volume_t *volume);
+/* The disc's size, and whether that is what a drive would find */
+uint64_t disc_volume_data_size(const disc_volume_t *volume, bool *accurate);
+/* The end of the last thing the disc refers to */
+uint64_t disc_volume_biggest_offset(const disc_volume_t *volume);
+/* Whether a read of a little of it reads very much of the image */
+bool disc_volume_has_large_blocks(const disc_volume_t *volume);
 
-  static constexpr size_t NUMBER_OF_LANGUAGES = 10;
-  static constexpr size_t NAME_CHARS_LENGTH = 42;
-  static constexpr size_t NAME_BYTES_LENGTH = NAME_CHARS_LENGTH * sizeof(char16_t);
-  static constexpr size_t NAMES_TOTAL_CHARS = NAME_CHARS_LENGTH * NUMBER_OF_LANGUAGES;
-  static constexpr size_t NAMES_TOTAL_BYTES = NAME_BYTES_LENGTH * NUMBER_OF_LANGUAGES;
+/* The bytes at offset of a partition; one thread at a time */
+bool disc_volume_read(const disc_volume_t *volume, uint64_t partition, uint64_t offset,
+      uint64_t length, uint8_t *data);
+bool disc_volume_read_be32(const disc_volume_t *volume, uint64_t partition, uint64_t offset,
+      uint32_t *value);
+/* An offset or a size, which a Wii disc counts in words */
+bool disc_volume_read_offset(const disc_volume_t *volume, uint64_t partition, uint64_t offset,
+      uint64_t *value);
+/* The rest are for any thread, also while another reads: */
 
-  static const IOS::ES::TicketReader INVALID_TICKET;
-  static const IOS::ES::TMDReader INVALID_TMD;
+/* What disc_volume_read would give, lent from the image instead, valid while this volume lives;
+ * NULL when it cannot be lent (compressed, encrypted or assembled images) */
+const uint8_t *disc_volume_view(const disc_volume_t *volume, uint64_t partition, uint64_t offset,
+      uint64_t length);
+/* Asks the OS to start reading what disc_volume_view lends; returns at once */
+void disc_volume_prefetch(const disc_volume_t *volume, uint64_t partition, uint64_t offset,
+      uint64_t length);
+bool disc_volume_has_wii_hashes(const disc_volume_t *volume);
+/* Where the offset in a partition is on the disc */
+uint64_t disc_volume_raw_offset(const disc_volume_t *volume, uint64_t partition, uint64_t offset);
 
-private:
-  const VolumeKind m_kind;
-};
+/* The file that has the byte at offset of a partition, where it begins, its size and its path, cut
+ * to path_size; false when there is none. Not while another thread reads. */
+bool disc_volume_file_at(const disc_volume_t *volume, uint64_t partition, uint64_t offset,
+      uint64_t *file_offset, uint32_t *file_size, char *path, size_t path_size);
 
-// Destroys a volume as the class it is and frees it; nullptr does nothing.
-void DestroyVolume(Volume* volume);
+/* Where the executable begins, and its size; false when the disc does not say */
+bool disc_volume_dol(const disc_volume_t *volume, uint64_t partition, uint64_t *offset,
+      uint32_t *size);
 
-// A volume made is the caller's, freed with DestroyVolume; nullptr if none could be. These take
-// the reader they are given, a volume made or not.
-VolumeDisc* CreateDisc(BlobReader* reader);
-VolumeDisc* CreateDisc(const char* path);
-// This version enables caching when the "Load Games into Memory" setting is enabled.
-VolumeDisc* CreateDiscForCore(const char* path);
+/* Of a WAD only: its title */
 
-VolumeWAD* CreateWAD(BlobReader* reader);
-VolumeWAD* CreateWAD(const char* path);
-Volume* CreateVolume(BlobReader* reader);
+/* Lent; one that is not valid when the WAD has none */
+const struct es_blob *disc_wad_tmd(const disc_volume_t *wad);
+/* A copy for the caller to free, with the common key that its contents are encrypted by; one that
+ * is not valid when the WAD has none */
+void disc_wad_ticket(const disc_volume_t *wad, struct es_blob *ticket);
+/* The certificates, lent, and their size; NULL and 0 when there are none */
+const uint8_t *disc_wad_certs(const disc_volume_t *wad, size_t *size);
+/* Where the content with that index is, encrypted; false when there is none */
+bool disc_wad_content_location(const disc_volume_t *wad, uint16_t index, uint64_t *offset,
+      uint64_t *size);
+bool disc_wad_read(const disc_volume_t *wad, uint64_t offset, uint64_t size, uint8_t *data);
 
-// A volume as C (VolumeC.h) has it, and back
-inline disc_volume_t* ToC(Volume* volume)
-{
-  return reinterpret_cast<disc_volume_t*>(volume);
-}
-inline Volume* FromC(disc_volume_t* volume)
-{
-  return reinterpret_cast<Volume*>(volume);
-}
-inline const Volume* FromC(const disc_volume_t* volume)
-{
-  return reinterpret_cast<const Volume*>(volume);
-}
+RETRO_END_DECLS
 
-}  // namespace DiscIO
+#endif

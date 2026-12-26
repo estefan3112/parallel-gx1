@@ -55,6 +55,7 @@ struct processor_interface;
 struct serial_interface;
 struct sky_portal;
 struct sram;
+struct symbol_db;
 struct system_timers;
 struct usb_scan;
 struct vertex_shader_manager;
@@ -88,6 +89,8 @@ struct video_interface *core_system_video_interface(core_system_t *system);
 struct serial_interface *core_system_serial_interface(core_system_t *system);
 struct wii_ipc *core_system_wii_ipc(core_system_t *system);
 struct power_pc *core_system_ppc(core_system_t *system);
+/* What the CPU's addresses are called */
+struct symbol_db *core_system_ppc_symbols(core_system_t *system);
 struct mmu *core_system_mmu(core_system_t *system);
 struct interpreter *core_system_interpreter(core_system_t *system);
 struct jit_interface *core_system_jit_interface(core_system_t *system);

@@ -568,6 +568,12 @@ delivery summary, not in the commit message.
   print PASS. Run it for any change to `Core/HW/DVD` but `AMMediaboard.c`,
   once more with the `CFLAGS` for each sanitizer that the script gives. Its
   digests are printed by `stutter-out/discdrive 60 1 print`.
+  `Tools/stutter/discimage.sh` makes discs up, writes them in every image
+  format, as a directory's files and as WADs, and checks that they are read
+  back as they were, also through the cache in memory, and that damaged ones
+  are read no further than they go; it must print PASS. Run it for any change
+  to `DiscIO`, once more with the `CFLAGS` for each sanitizer that the script
+  gives. `DIGEST=1 Tools/stutter/discimage.sh 12 1` prints its digest.
   `Tools/stutter/interp.sh` runs the interpreter's instructions on made-up
   registers, and checks that a DSI leaves them as they were, the quantized
   loads and stores, the sums with their flags, and that the recompilers'

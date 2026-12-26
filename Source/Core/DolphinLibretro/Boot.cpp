@@ -158,7 +158,7 @@ static void SelectGamePatches(const boot_parameters_t* boot)
   patch_manager_select(nullptr, 0);
   if (boot->kind != BOOT_DISC)
     return;
-  disc_volume_game_id(boot->volume, game_id, sizeof(game_id));
+  disc_volume_game_id(boot->volume, DISC_PARTITION_NONE, game_id, sizeof(game_id));
   game = patch_manager_find(game_id);
   if (!game)
     return;
@@ -203,7 +203,7 @@ static void SetRegionFreeFallback(const boot_parameters_t* boot)
   if (!boot->volume || disc_volume_region(boot->volume) != DISC_REGION_UNKNOWN)
     return;
 
-  disc_volume_game_id(boot->volume, game_id, sizeof(game_id));
+  disc_volume_game_id(boot->volume, DISC_PARTITION_NONE, game_id, sizeof(game_id));
   if (strlen(game_id) < 4)
     return;
 

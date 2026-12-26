@@ -14,7 +14,7 @@
 RETRO_BEGIN_DECLS
 
 /* /dev/di, the disc drive: the DI's registers written as IOS does, and the partition that is open.
- * A partition is its offset on the disc or DISC_PARTITION_NONE (DiscIO/VolumeC.h). */
+ * A partition is its offset on the disc or DISC_PARTITION_NONE (DiscIO/Volume.h). */
 
 /* When the emulation starts */
 void ios_di_register_events(core_timing_t *timing);

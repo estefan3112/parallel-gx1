@@ -18,6 +18,7 @@
 #include "Common/Logging/Log.h"
 #include "Common/RFile.h"
 #include "Common/StringUtil.h"
+#include "Common/Swap.h"
 #include "Core/HW/Memmap.h"
 #include "Core/IOS/ES/Formats.h"
 #include "Core/IOS/IosKernel.h"

@@ -15,7 +15,7 @@
 #include "Core/HW/DVD/FileMonitor.h"
 #include "Core/SystemC.h"
 #include "DiscIO/Enums.h"
-#include "DiscIO/VolumeC.h"
+#include "DiscIO/Volume.h"
 
 RETRO_BEGIN_DECLS
 

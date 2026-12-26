@@ -251,7 +251,7 @@ bool dvdt_is_inserted_disc_running(dvd_thread_t *dvdt)
    if (!dvdt->disc)
       return false;
    wait_until_idle(dvdt);
-   disc_volume_game_id(dvdt->disc, id, sizeof(id));
+   disc_volume_game_id(dvdt->disc, DISC_PARTITION_NONE, id, sizeof(id));
    running = !strcmp(id, core_game_enter()->id);
    core_game_exit();
    return running;

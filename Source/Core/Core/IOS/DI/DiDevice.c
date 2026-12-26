@@ -12,7 +12,7 @@
 #include "Core/HW/MMIO.h"
 #include "Core/HW/WII_IPC.h"
 #include "Core/IOS/ES/EsDevice.h"
-#include "DiscIO/VolumeC.h"
+#include "DiscIO/Volume.h"
 
 /* The DI's registers */
 #define DI_SR 0x0d806000u

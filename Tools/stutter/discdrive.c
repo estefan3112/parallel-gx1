@@ -36,7 +36,7 @@
 #include "Core/HW/MMIO.h"
 #include "Core/HW/SystemTimers.h"
 #include "Core/IOS/DI/DiDevice.h"
-#include "DiscIO/VolumeC.h"
+#include "DiscIO/Volume.h"
 
 #define RAM_SIZE   0x400000
 #define IMAGE_SIZE 0x100000
@@ -439,8 +439,9 @@ disc_platform_t disc_volume_platform(const disc_volume_t *disc)
    return disc->wii ? DISC_PLATFORM_WII_DISC : DISC_PLATFORM_GAMECUBE_DISC;
 }
 
-void disc_volume_game_id(const disc_volume_t *disc, char *out, size_t size)
+void disc_volume_game_id(const disc_volume_t *disc, uint64_t partition, char *out, size_t size)
 {
+   (void)partition;
    (void)size;
    strcpy(out, disc->lent ? "GAMEID" : "OTHER");
 }
