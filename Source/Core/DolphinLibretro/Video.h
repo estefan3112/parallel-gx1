@@ -3,7 +3,7 @@
 #include <libretro.h>
 #include "DolphinLibretro/Common/Globals.h"
 #include "DolphinLibretro/Common/Options.h"
-#include "VideoCommon/VideoBackendBase.h"
+#include "VideoCommon/VideoBackend.h"
 #include "VideoCommon/VideoConfig.h"
 #include "Common/Logging/Log.h"
 #ifdef _WIN32

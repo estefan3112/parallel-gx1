@@ -9,9 +9,13 @@
 #include <retro_miscellaneous.h>
 
 #include "VideoBackends/Software/SWBoundingBox.h"
+#include "VideoCommon/BoundingBox.h"
+#include "VideoCommon/Gfx.h"
 #include "VideoCommon/GfxFormat.h"
+#include "VideoCommon/VideoBackend.h"
 #include "VideoCommon/VideoBackendKind.h"
 #include "VideoCommon/VideoC.h"
+#include "VideoCommon/VideoConfigC.h"
 
 /* A texel in a texture's memory */
 #define SW_TEXEL 4u
@@ -448,3 +452,33 @@ void sw_gfx_install(void)
    g_gfx_ops                            = &s_sw_ops;
    g_video_backend_kind                 = VIDEO_BACKEND_SOFTWARE;
 }
+
+static void sw_fill_info(void)
+{
+   g_backend_info.api_type = API_TYPE_NOTHING;
+   g_backend_info.MaxTextureSize = 16384;
+   g_backend_info.bSupportsDualSourceBlend = true;
+   g_backend_info.bSupportsEarlyZ = true;
+   g_backend_info.bSupportsLogicOp = true;
+   g_backend_info.bSupportsBBox = true;
+   g_backend_info.bSupportsPartialMultisampleResolve = true;
+   g_backend_info.AAModes = backend_aa_mode_bit(1);
+}
+
+static bool sw_init(float backbuffer_scale)
+{
+   struct gfx_device *gfx;
+   struct gfx_perf_query *perf_query;
+   (void)backbuffer_scale;
+
+   sw_renderer_init();
+   sw_gfx_install();
+   gfx = gfx_device_new();
+   perf_query = gfx_perf_query_new();
+   return video_backend_init_shared(gfx, perf_query, bounding_box_new());
+}
+
+const struct video_backend g_software_backend = {
+   VIDEO_BACKEND_SOFTWARE, "Software Renderer", sw_fill_info, sw_init,
+   video_backend_shutdown_shared
+};

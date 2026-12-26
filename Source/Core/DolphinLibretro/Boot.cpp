@@ -57,7 +57,7 @@
 #include "VideoCommon/Fifo.h"
 #include "VideoCommon/GBAScreens.h"
 #include "VideoCommon/VertexLoaderManager.h"
-#include "VideoCommon/VideoBackendBase.h"
+#include "VideoCommon/VideoBackend.h"
 #include "VideoCommon/VideoConfig.h"
 
 #include "DiscIO/Enums.h"
@@ -845,7 +845,7 @@ bool retro_load_game(const struct retro_game_info* game)
    * no geometry shader stage, and the ubershader ones are the triangles' (a third as many). */
   config_set_bool(CONFIG_LAYER_BASE, &GFX_PREFER_VS_FOR_LINE_POINT_EXPANSION,
                   Libretro::Video::hw_render.context_type == RETRO_HW_CONTEXT_VULKAN);
-  VideoBackendBase::PopulateBackendInfo();
+  video_backend_populate_info();
   config_read_string(
       &MAIN_GFX_BACKEND,
       [](void*, const char* name) { NOTICE_LOG(VIDEO, "Using GFX backend: %s", name); }, nullptr);
@@ -1068,7 +1068,7 @@ void retro_unload_game(void)
   }
 
   if (!libretro_context_is_destroyed() && g_video_backend)
-    g_video_backend->Shutdown();
+    g_video_backend->shutdown();
   Libretro::Video::D3D11Unlock();
   /* the vertex loaders outlive a context, not the game */
   vlm_clear();

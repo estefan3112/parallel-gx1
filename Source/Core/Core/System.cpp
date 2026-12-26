@@ -621,6 +621,11 @@ pixel_engine_t* core_system_pixel_engine(core_system_t* system)
   return &system->GetPixelEngine();
 }
 
+fifo_player_t* core_system_fifo_player(core_system_t* system)
+{
+  return system->GetFifoPlayer();
+}
+
 pixel_shader_manager_t* core_system_pixel_shader_manager(core_system_t* system)
 {
   return &system->GetPixelShaderManager();

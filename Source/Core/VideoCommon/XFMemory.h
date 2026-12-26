@@ -248,9 +248,13 @@ static INLINE u32 lit_channel_light_mask(LitChannel channel)
    return channel.enablelighting ? (channel.lightMask0_3 | (channel.lightMask4_7 << 4)) : 0;
 }
 
-void LoadXFReg(u16 base_address, u8 transfer_size, const u8 *data);
-void LoadIndexedXF(CPArray array, u32 index, u16 address, u8 size);
-void PreprocessIndexedXF(CPArray array, u32 index, u16 address, u8 size);
+/* What the FIFO's commands do. count words at data are written from an address on, in XF memory
+ * and the registers after it. */
+void xf_load_registers(u16 base_address, u8 count, const u8 *data);
+/* The same words from an array's index in emulated memory */
+void xf_load_indexed(CPArray array, u32 index, u16 address, u8 count);
+/* The preprocessing pass hands them to the GPU thread */
+void xf_preprocess_indexed(CPArray array, u32 index, u8 count);
 
 RETRO_END_DECLS
 

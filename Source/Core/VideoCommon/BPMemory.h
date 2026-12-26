@@ -849,14 +849,6 @@ typedef union AllTexUnits
 } AllTexUnits;
 
 /* All of BP memory */
-
-typedef struct BPCmd
-{
-   int address;
-   int changes;
-   int newvalue;
-} BPCmd;
-
 typedef struct BPMemory
 {
    GenMode genMode;            /* 0x00 */
@@ -933,8 +925,10 @@ typedef struct CopyFilterWeights
 
 extern BPMemory bpmem;
 
-void LoadBPReg(u8 reg, u32 value, int cycles_into_future);
-void LoadBPRegPreprocess(u8 reg, u32 value, int cycles_into_future);
+/* What the FIFO's command does (BPStructs.c), that many cycles after the current time */
+void bp_load_register(u8 reg, u32 value, int cycles_into_future);
+/* What the preprocessing pass does of it: the interrupts */
+void bp_preprocess_register(u8 reg, u32 value, int cycles_into_future);
 
 /* ---- fields that are put together, or whose place is counted */
 

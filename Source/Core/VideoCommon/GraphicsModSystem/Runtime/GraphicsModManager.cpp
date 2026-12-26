@@ -565,6 +565,19 @@ void graphics_mods_on_texture_load(const char* name)
     list.actions[i]->OnTextureLoad(&load);
 }
 
+bool graphics_mods_init(void)
+{
+  delete g_graphics_mod_manager;
+  g_graphics_mod_manager = new GraphicsModManager();
+  return g_graphics_mod_manager->Initialize();
+}
+
+void graphics_mods_free(void)
+{
+  delete g_graphics_mod_manager;
+  g_graphics_mod_manager = nullptr;
+}
+
 void graphics_mods_load(void)
 {
   g_graphics_mod_manager->LoadGameMods();

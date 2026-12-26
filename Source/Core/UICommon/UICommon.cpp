@@ -32,8 +32,7 @@
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
 #include "InputCommon/GCAdapter.h"
 
-
-#include "VideoCommon/VideoBackendBase.h"
+#include "VideoCommon/VideoBackend.h"
 #include "VideoCommon/VideoConfig.h"
 
 namespace UICommon
@@ -114,7 +113,7 @@ void Init()
   core_config_init();
   video_config_init();
   common_log_manager_init();
-  VideoBackendBase::ActivateBackend();
+  video_backend_activate();
 
   RefreshConfig();
 }

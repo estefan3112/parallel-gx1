@@ -4,7 +4,7 @@
 #ifndef VIDEOCOMMON_VIDEO_C_H
 #define VIDEOCOMMON_VIDEO_C_H
 
-/* The video code that is C++ still, for C */
+/* What the CPU asks of the video code, and the video code that is C++ still */
 
 #include <boolean.h>
 #include <retro_common_api.h>
@@ -18,20 +18,12 @@ struct common_mat44;
 struct gfx_vertex_format;
 struct pointer_wrap;
 
-/* Runs the commands from @src up to @end, as far as whole ones go; @cycles, where given, the
- * GPU's time they took. Returns where the first one not run starts. */
-u8 *opcode_decoder_run_fifo(u8 *src, u8 *end, u32 *cycles);
-/* The deterministic GPU thread's preprocessing pass over them */
-u8 *opcode_decoder_preprocess_fifo(u8 *src, u8 *end);
-/* The preprocessing pass starts from the state the GPU is in */
-void opcode_decoder_start_preprocessing(void);
-
-/* The FIFO is empty, and more is unlikely soon: what was gathered is drawn, and the EFB copies
- * the CPU reads are renewed */
-void video_fifo_ran_dry(void);
-
 /* The CPU thread: a field to show at @ticks. @fb_width in pixels, @fb_stride in bytes */
 void video_output_xfb(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height, u64 ticks);
+
+/* The CPU thread: a performance counter (GFX_QUERY_*), and a side of the bounding box */
+u32 video_query_result(u32 type);
+u16 video_bounding_box(u32 side);
 
 /* The CPU thread, or with it parked: in dual core the GPU's thread does it, and this waits */
 void video_do_state(struct pointer_wrap *p);
@@ -53,8 +45,10 @@ bool graphics_mods_before_efb(u32 width, u32 height, TextureFormat format, u32 *
 bool graphics_mods_skip_draw(const char *const *textures, u32 num_textures);
 /* A texture of a name is loaded */
 void graphics_mods_on_texture_load(const char *name);
-/* The running game's mods, on being turned on */
+/* With the video code, the running game's mods where they are on; and as they are turned on */
+bool graphics_mods_init(void);
 void graphics_mods_load(void);
+void graphics_mods_free(void);
 
 RETRO_END_DECLS
 

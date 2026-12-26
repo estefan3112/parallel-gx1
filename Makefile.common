@@ -429,15 +429,20 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoCommon/DriverDetails.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/BoundingBox.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPFunctions.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/BPStructs.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/EFBInterface.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/GBAScreens.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/GeometryShaderManager.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/OpcodeDecoding.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/PixelEngine.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/PixelShaderManager.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/PostProcessing.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/Present.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/VideoBackend.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/VertexShaderManager.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/VideoState.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/XFStateManager.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/XFStructs.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/CustomTexture.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/FramebufferManager.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/HiresTextures.c \
@@ -448,6 +453,7 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/SWBoundingBox.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/SWGfx.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullGfx.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullBackend.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/GpuLoop.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPMemory.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/CommandProcessor.c \
@@ -640,6 +646,7 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/GL/GLExtensions/GLExtensions.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/OGL/OGLConfig.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/OGL/OGLGfx.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/OGL/OGLMain.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/OGL/OGLPipeline.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/OGL/OGLQueries.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/OGL/OGLShader.c \
@@ -775,7 +782,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/DiscIO/WbfsBlob.cpp \
 	$(CORE_DIR)/Source/Core/DiscIO/WIABlob.cpp \
 	$(CORE_DIR)/Source/Core/DiscIO/WiiEncryptionCache.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/BPStructs.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Config/GraphicsMod.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Config/GraphicsModGroup.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Config/GraphicsTarget.cpp \
@@ -785,12 +791,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Runtime/Actions/SkipAction.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Runtime/GraphicsModActionFactory.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Runtime/GraphicsModManager.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/OpcodeDecoding.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/PixelEngine.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/VideoBackendBase.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/XFStructs.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/OGL/OGLMain.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullBackend.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/Clipper.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/EfbCopy.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Software/Rasterizer.cpp \
@@ -872,6 +872,7 @@ ifeq ($(HAVE_VULKAN),1)
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/StateTracker.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/StreamBuffer.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKGfx.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKMain.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKHeap.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKPipeline.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKQueries.c \
@@ -880,13 +881,13 @@ ifeq ($(HAVE_VULKAN),1)
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VulkanContext.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VulkanLoader.c
    DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKMain.cpp \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Vulkan.cpp
 endif
 ifeq ($(HAVE_DEKO3D),1)
    DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoBackends/Deko3D/DKContext.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Deko3D/DKGfx.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/Deko3D/DKMain.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Deko3D/DKBaked.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Deko3D/DKObjects.c
 # the shaders' machine code: the Switch's by the core's own compiler, the
@@ -929,12 +930,10 @@ ifeq ($(OS_WIN),1)
 	$(CORE_DIR)/Source/Core/Core/HW/WiimoteReal/IOWin.c
 endif
 ifeq ($(HAVE_D3D),1)
-   DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D/D3DMain.cpp \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/VideoBackend.cpp
    DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3DCommon/D3DFormat.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3DCommon/D3DShader.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/D3D/D3DMain.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D/DX11Context.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D/DX11Gfx.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D/DX11Objects.c \
@@ -943,6 +942,7 @@ ifeq ($(HAVE_D3D),1)
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Context.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Gfx.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Heaps.c \
+	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Main.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Objects.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Queries.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Textures.c

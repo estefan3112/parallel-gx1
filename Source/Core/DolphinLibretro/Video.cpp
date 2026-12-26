@@ -18,9 +18,8 @@
 #include "VideoBackends/D3D/DX11Context.h"
 #include "VideoBackends/D3D/DX11Gfx.h"
 #include "VideoBackends/D3D/DX11State.h"
-#include "VideoBackends/D3D/VideoBackend.h"
 #include "VideoBackends/D3D12/Common.h"
-#include "VideoBackends/D3D12/VideoBackend.h"
+#include "VideoBackends/D3D12/DX12Main.h"
 #endif
 
 #ifdef HAS_OPENGL
@@ -41,6 +40,7 @@
 #include "DolphinLibretro/Common/Options.h"
 #include "DolphinLibretro/VR.h"
 #include "DolphinLibretro/VideoContexts/ContextStatus.h"
+#include "DolphinLibretro/VideoContexts/GLContext.h"
 
 #include "VideoCommon/AsyncRequests.h"
 #include "VideoCommon/BoundingBox.h"
@@ -49,7 +49,7 @@
 #include "VideoCommon/Upscaler.h"
 #include "VideoCommon/VertexLoaderManager.h"
 #include "VideoCommon/VertexManager.h"
-#include "VideoCommon/VideoBackendBase.h"
+#include "VideoCommon/VideoBackend.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
 
@@ -442,7 +442,7 @@ static bool ContextResetDeko3D()
     gfx_device_delete(gfx);
     return false;
   }
-  return g_video_backend->InitializeShared(gfx, gfx_perf_query_new(), bounding_box_new());
+  return video_backend_init_shared(gfx, gfx_perf_query_new(), bounding_box_new());
 }
 #endif
 
@@ -454,9 +454,7 @@ static void ContextResetD3D11(retro_hw_render_interface_d3d11* d3d, int efbScale
   if (!dx11_context_set(d3d->device, d3d->context, d3d->featureLevel))
     WARN_LOG(VIDEO, "Missing Direct3D 11.1 support. Logical operations will not be supported.");
 
-  DX11::VideoBackend* d3d11 = static_cast<DX11::VideoBackend*>(g_video_backend);
-
-  if (!d3d11)
+  if (!g_video_backend)
   {
     WARN_LOG(VIDEO, "D3D11 backend is null");
     return;
@@ -474,7 +472,7 @@ static void ContextResetD3D11(retro_hw_render_interface_d3d11* d3d, int efbScale
     return;
   }
 
-  /* made in this order, each taken by InitializeShared */
+  /* made in this order, each taken by video_backend_init_shared */
   struct gfx_device* const gfx = gfx_device_new();
   if (!dx11_gfx_install(gfx, output, static_cast<float>(efbScale)))
   {
@@ -485,7 +483,7 @@ static void ContextResetD3D11(retro_hw_render_interface_d3d11* d3d, int efbScale
   struct gfx_perf_query* const perf_query = gfx_perf_query_new();
   struct gfx_bounding_box* const bounding_box = bounding_box_new();
 
-  if (d3d11->InitializeShared(gfx, perf_query, bounding_box))
+  if (video_backend_init_shared(gfx, perf_query, bounding_box))
     libretro_context_mark_initialized(true);
 }
 #endif
@@ -589,13 +587,13 @@ void ContextReset(void)
     ID3D12Device* ra_device = static_cast<ID3D12Device*>(d3d12->device);
     ID3D12CommandQueue* ra_queue = static_cast<ID3D12CommandQueue*>(d3d12->queue);
 
-    if (!DX12::CreateContext(ra_device, ra_queue))
+    if (!dx12_create_frontend_context(ra_device, ra_queue))
     {
       ERROR_LOG(VIDEO, "Failed to create D3D12 context with external device");
       return;
     }
 
-    static_cast<DX12::VideoBackend*>(g_video_backend)->FillD3D12BackendInfo();
+    dx12_fill_backend_info();
     video_config_verify_validity(&g_Config);
 
     Microsoft::WRL::ComPtr<ID3D12Device1> device1;
@@ -628,12 +626,12 @@ void ContextReset(void)
 
     /* VideoCommon's objects; the backend's part of them is its own (DX12Gfx.c) */
     struct gfx_device* const gfx = gfx_device_new();
-    DX12::InstallGfx(gfx, output, static_cast<float>(efbScale));
+    dx12_gfx_install(gfx, output, static_cast<float>(efbScale));
     /* the backend's part of these is its own (DX12Queries.c) */
     struct gfx_perf_query* const perf_query = gfx_perf_query_new();
     struct gfx_bounding_box* const bounding_box = bounding_box_new();
 
-    if (!g_video_backend->InitializeShared(gfx, perf_query, bounding_box))
+    if (!video_backend_init_shared(gfx, perf_query, bounding_box))
     {
       ERROR_LOG(VIDEO, "Failed to initialize shared components");
       dx12_context_destroy();
@@ -706,7 +704,7 @@ bool Video_InitializeBackend()
     struct gfx_device* const gfx = gfx_device_new();
     vulkan_gfx_install(gfx, output, efbScale);
     video_config_activate();
-    return g_video_backend->InitializeShared(gfx, gfx_perf_query_new(), bounding_box_new());
+    return video_backend_init_shared(gfx, gfx_perf_query_new(), bounding_box_new());
   }
 #endif
 
@@ -715,8 +713,8 @@ bool Video_InitializeBackend()
     return false;
   }
 
-  // the backend fills its info and brings itself up
-  return g_video_backend->Initialize(efbScale);
+  // the backend fills its info and brings itself up, where it needs no device of the frontend's
+  return g_video_backend->init && g_video_backend->init(efbScale);
 }
 
 void ContextDestroy(void)
@@ -742,7 +740,7 @@ void ContextDestroy(void)
 
   if (g_video_backend)
   {
-    g_video_backend->Shutdown();
+    g_video_backend->shutdown();
   }
 
   switch (hw_render.context_type)
@@ -869,7 +867,7 @@ static bool CreateDeviceInternal(
     unsigned num_required_device_layers, const VkPhysicalDeviceFeatures* required_features,
     retro_vulkan_create_device_wrapper_t create_device_wrapper, void* opaque)
 {
-  assert(g_video_backend->GetConfigName() == "Vulkan");
+  assert(g_video_backend->kind == VIDEO_BACKEND_VULKAN);
 
   vulkan_load_library();
 
@@ -1199,6 +1197,21 @@ void EndFrame()
 }
 }  // namespace Video
 }  // namespace Libretro
+
+bool libretro_gl_context(gl_context_t* context)
+{
+  const int efb_scale =
+      Libretro::Options::GetCached<int>(Libretro::Options::gfx_settings::EFB_SCALE, 1);
+  const unsigned context_type = libretro_hw_render.context_type;
+
+  context->get_proc_address = libretro_hw_render.get_proc_address;
+  context->video_cb = libretro_video_cb;
+  context->backbuffer_width = Libretro::Video::GetAdjustedBaseWidth() * efb_scale;
+  context->backbuffer_height = Libretro::Video::GetAdjustedBaseHeight() * efb_scale;
+  context->is_gles = context_type == RETRO_HW_CONTEXT_OPENGLES_VERSION ||
+                     context_type == RETRO_HW_CONTEXT_OPENGLES3;
+  return libretro_context_is_ready();
+}
 
 void retro_set_video_refresh(retro_video_refresh_t cb)
 {

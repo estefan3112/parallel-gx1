@@ -18,7 +18,9 @@
 #include "Core/HW/MemmapC.h"
 #include "VideoCommon/AsyncRequests.h"
 #include "VideoCommon/CommandProcessor.h"
-#include "VideoCommon/VideoC.h"
+#include "VideoCommon/FramebufferManager.h"
+#include "VideoCommon/OpcodeDecoding.h"
+#include "VideoCommon/VertexManager.h"
 
 #define FIFO_ALERT false, COMMON_MSG_WARNING, COMMON_LOG_MASTER_LOG, __FILE__, __LINE__
 
@@ -285,7 +287,11 @@ void fifo_push_aux_buffer(fifo_manager_t* fifo, const void* ptr, size_t size)
       return;
     }
   }
-  memcpy(fifo->fifo_aux_write_ptr, ptr, size);
+  /* data that is not in memory is zeros, so that the GPU thread still finds what comes after */
+  if (ptr)
+    memcpy(fifo->fifo_aux_write_ptr, ptr, size);
+  else
+    memset(fifo->fifo_aux_write_ptr, 0, size);
   fifo->fifo_aux_write_ptr += size;
 }
 
@@ -537,7 +543,10 @@ static void fifo_gpu_loop_step(void* user)
         fifo_sync_wakeup_set(fifo);
     }
 
-    video_fifo_ran_dry();
+    /* more is unlikely soon: what was gathered is drawn, and the EFB copies the CPU reads are
+     * renewed */
+    vertex_manager_flush();
+    fbm_refresh_peeks();
   }
 }
 

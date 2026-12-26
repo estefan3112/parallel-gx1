@@ -25,6 +25,7 @@ void sw_draw_current_batch(struct gfx_vertex_manager *self, uint32_t base_index,
       uint32_t num_indices, uint32_t base_vertex);
 struct gfx_data_reader sw_prepare_for_additional_data(struct gfx_vertex_manager *self,
       uint32_t primitive, uint32_t count, uint32_t stride, bool cullall);
+void sw_renderer_init(void);
 void sw_scissor_changed(void);
 void sw_clear_efb(void);
 /* The EFB as the CPU peeks it: color as ARGB, and depth */

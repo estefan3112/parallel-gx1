@@ -17,7 +17,7 @@ void shader_dump_path(char *path, size_t size, const char *stage);
 /* Logs that rslc could not compile stage, and writes its text and err there */
 void shader_dump_failed(const char *stage, const char *text, size_t len, const char *err);
 
-/* What the backend in use is called in file names (VideoBackendBase.cpp) */
+/* What the backend in use is called in file names (VideoBackend.c) */
 const char *video_backend_config_name(void);
 
 RETRO_END_DECLS

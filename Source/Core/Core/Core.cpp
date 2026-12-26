@@ -74,7 +74,6 @@
 #include "VideoCommon/AsyncRequests.h"
 #include "VideoCommon/Fifo.h"
 #include "VideoCommon/HiresTextures.h"
-#include "VideoCommon/VideoBackendBase.h"
 #include "VideoCommon/VideoEvents.h"
 
 namespace Core
