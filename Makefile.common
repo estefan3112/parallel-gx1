@@ -519,6 +519,13 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/HW/SystemTimers.c \
 	$(CORE_DIR)/Source/Core/Core/HW/WII_IPC.c \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/MailHandler.c \
+	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/AESnd.c \
+	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/ASnd.c \
+	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/AX.c \
+	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/AXWii.c \
+	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/GBA.c \
+	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/UCodes.c \
+	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/Zelda.c \
 	$(CORE_DIR)/Source/Core/Core/HW/DSPLLE/DSPLLE.c \
 	$(CORE_DIR)/Source/Core/Core/DSP/DSPCaptureLogger.c \
 	$(CORE_DIR)/Source/Core/Core/DSP/DSPCore.c \
@@ -803,16 +810,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/Core/Boot/Boot.cpp \
 	$(CORE_DIR)/Source/Core/Core/Core.cpp \
 	$(CORE_DIR)/Source/Core/Core/FifoPlayer/FifoPlayer.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/ASnd.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/AESnd.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/AX.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/AXWii.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/CARD.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/GBA.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/INIT.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/ROM.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/UCodes.cpp \
-	$(CORE_DIR)/Source/Core/Core/HW/DSPHLE/UCodes/Zelda.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDInterface.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDMath.cpp \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDThread.cpp \

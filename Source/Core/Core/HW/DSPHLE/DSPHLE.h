@@ -17,7 +17,7 @@
 extern "C" {
 #endif
 
-/* A microcode, as UCodes.cpp makes it (a DSP::HLE::UCodeInterface) */
+/* A microcode (UCodes/UCodes.h) */
 typedef struct dsp_ucode dsp_ucode_t;
 
 /* The ucodes every DSP starts with, and none */
@@ -76,7 +76,7 @@ void dsp_hle_update(dsp_hle_t *hle, int cycles);
  * ms. */
 uint32_t dsp_hle_update_rate(dsp_hle_t *hle);
 
-/* The ucode for crc made the running one, the one before destroyed */
+/* The ucode for crc made the running one, in place of the one before */
 void dsp_hle_set_ucode(dsp_hle_t *hle, uint32_t crc);
 /* TODO do it better? Assumes that every odd call to this func is by the persistent ucode. Even
  * callers are deleted. */
@@ -84,47 +84,29 @@ void dsp_hle_swap_ucode(dsp_hle_t *hle, uint32_t crc);
 
 /* The ucode for crc built in the slot neither live ucode is in; NULL for UCODE_NULL */
 dsp_ucode_t *dsp_hle_build_ucode(dsp_hle_t *hle, uint32_t crc);
-/* *ucode destroyed (its slot kept) and NULL */
-void dsp_hle_destroy_ucode(dsp_ucode_t **ucode);
-
 static INLINE dsp_mail_handler_t *dsp_hle_mail_handler(dsp_hle_t *hle)
 {
    return &hle->mail_handler;
 }
 
-/* The ucodes (UCodes.cpp) */
+struct pointer_wrap;
+void dsp_hle_do_state(dsp_hle_t *hle, struct pointer_wrap *p);
+
+/* ---- The ucodes (UCodes.c) */
+
+/* The bytes one ucode is built in: as many as the largest takes, and a multiple of 16 */
 size_t dsp_ucode_storage_size(void);
+/* The ucode for crc built in storage of so many bytes; NULL for UCODE_NULL. It holds nothing to be
+ * freed. */
 dsp_ucode_t *dsp_ucode_build(void *storage, uint32_t crc, dsp_hle_t *hle, bool wii);
-void dsp_ucode_destroy(dsp_ucode_t *ucode);
 void dsp_ucode_initialize(dsp_ucode_t *ucode);
 void dsp_ucode_handle_mail(dsp_ucode_t *ucode, uint32_t mail);
 void dsp_ucode_update(dsp_ucode_t *ucode);
 /* UCODE_NULL for NULL */
 uint32_t dsp_ucode_crc(const dsp_ucode_t *ucode);
-
-/* The HLE's state and a ucode's (UCodes.cpp) */
-struct pointer_wrap;
-void dsp_hle_do_state(dsp_hle_t *hle, struct pointer_wrap *p);
 void dsp_ucode_do_state(dsp_ucode_t *ucode, struct pointer_wrap *p);
 
-/* What the HLE needs of its host (UCodes.cpp), of the Core::System system */
-uint32_t dsp_hle_host_ticks_per_second(void *system);
-uint64_t dsp_hle_host_fake_time_base(void *system);
-void dsp_hle_host_force_exception_check(void *system, int cycles);
-/* The alert of a write to the DSP's mailbox, which the CPU can't do */
-void dsp_hle_host_alert_dsp_mailbox_write(uint16_t value);
-
 #ifdef __cplusplus
-}
-
-namespace Core
-{
-class System;
-}
-
-static inline Core::System& dsp_hle_get_system(const dsp_hle_t* hle)
-{
-  return *static_cast<Core::System*>(hle->system);
 }
 #endif
 

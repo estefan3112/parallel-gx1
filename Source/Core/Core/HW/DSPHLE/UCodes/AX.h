@@ -1,207 +1,117 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-// High-level emulation for the AX GameCube UCode.
-//
-// TODO:
-//  * Depop support
-//  * ITD support
-//  * Polyphase sample interpolation support (not very useful)
-//  * Dolby Pro 2 mixing with recent AX versions
+/* High-level emulation for the AX GameCube UCode, and what the Wii's shares with it.
+ *
+ * TODO:
+ *  * Depop support
+ *  * ITD support
+ *  * Polyphase sample interpolation support (not very useful)
+ *  * Dolby Pro 2 mixing with recent AX versions */
 
-#pragma once
+#ifndef CORE_HW_DSPHLE_UCODES_AX_H
+#define CORE_HW_DSPHLE_UCODES_AX_H
 
-#include <memory>
+#include <retro_common_api.h>
 
 #include "Common/CommonTypes.h"
-#include "Common/Swap.h"
 #include "Core/DSP/DSPAccelerator.h"
-#include "Core/HW/DSPHLE/DSPHLE.h"
 #include "Core/HW/DSPHLE/UCodes/UCodes.h"
-#include "Core/HW/Memmap.h"
-#include "Core/System.h"
 
-namespace DSP::HLE
+RETRO_BEGIN_DECLS
+
+/* The buffers voices are mixed to: a left, a right and a surround one of each bus. C is the
+ * Wii's. */
+enum
 {
-struct AXPB;
+   AX_MAIN = 0,
+   AX_AUXA = 3,
+   AX_AUXB = 6,
+   AX_AUXC = 9,
 
-// We can't directly use the mixer_control field from the PB because it does
-// not mean the same in all AX versions. The AX UCode converts the
-// mixer_control value to an AXMixControl bitfield.
-enum AXMixControl
-{
-  // clang-format off
-  MIX_MAIN_L      = 0x000001,
-  MIX_MAIN_L_RAMP = 0x000002,
-  MIX_MAIN_R      = 0x000004,
-  MIX_MAIN_R_RAMP = 0x000008,
-  MIX_MAIN_S      = 0x000010,
-  MIX_MAIN_S_RAMP = 0x000020,
+   AX_LEFT = 0,
+   AX_RIGHT = 1,
+   AX_SURROUND = 2,
 
-  MIX_AUXA_L      = 0x000040,
-  MIX_AUXA_L_RAMP = 0x000080,
-  MIX_AUXA_R      = 0x000100,
-  MIX_AUXA_R_RAMP = 0x000200,
-  MIX_AUXA_S      = 0x000400,
-  MIX_AUXA_S_RAMP = 0x000800,
-
-  MIX_AUXB_L      = 0x001000,
-  MIX_AUXB_L_RAMP = 0x002000,
-  MIX_AUXB_R      = 0x004000,
-  MIX_AUXB_R_RAMP = 0x008000,
-  MIX_AUXB_S      = 0x010000,
-  MIX_AUXB_S_RAMP = 0x020000,
-
-  MIX_AUXC_L      = 0x040000,
-  MIX_AUXC_L_RAMP = 0x080000,
-  MIX_AUXC_R      = 0x100000,
-  MIX_AUXC_R_RAMP = 0x200000,
-  MIX_AUXC_S      = 0x400000,
-  MIX_AUXC_S_RAMP = 0x800000,
-
-  MIX_ALL_RAMPS   = 0xAAAAAA,
-  // clang-format on
+   AX_GC_BUFFERS = 9,
+   AX_WII_BUFFERS = 12,
+   /* the Wii Remotes' speakers: a main and an aux one of each */
+   AX_WM_BUFFERS = 8
 };
 
-class AXUCode /* not final: subclassed by AXWiiUCode */ : public UCodeInterface
+/* 32 samples per millisecond, 5 of these a frame on the GameCube and 3 on the Wii */
+#define AX_SAMPLES_PER_MS 32
+#define AX_GC_SAMPLES     (AX_SAMPLES_PER_MS * 5)
+#define AX_WII_SAMPLES    (AX_SAMPLES_PER_MS * 3)
+#define AX_WM_SAMPLES     (6 * 3)
+
+/* A voice's mixer_control does not mean the same in all AX versions, so it is converted to
+ * these: two bits a buffer, in the buffers' order */
+#define AX_MIX(buffer)      (1u << (2 * (buffer)))
+#define AX_MIX_RAMP(buffer) (2u << (2 * (buffer)))
+
+#define AX_CMDLIST_WORDS 512
+#define AX_COEFFS        0x800
+
+typedef struct ax_ucode
 {
-public:
-  AXUCode(dsp_hle_t* dsphle, u32 crc);
-  ~AXUCode() override;
+   dsp_ucode_t base;
+   void (*run_commands)(struct ax_ucode *ax);
 
-  void Initialize() override;
-  void HandleMail(u32 mail) override;
-  void Update() override;
-  void DoState(struct pointer_wrap* p) override;
+   s32 samples[AX_GC_BUFFERS][AX_GC_SAMPLES];
 
-protected:
-  // CPU sends 0xBABE0000 | cmdlist_size to the DSP
-  static constexpr u32 MAIL_CMDLIST = 0xBABE0000;
-  static constexpr u32 MAIL_CMDLIST_MASK = 0xFFFF0000;
+   u16 cmdlist[AX_CMDLIST_WORDS];
+   u32 cmdlist_size;
+   /* where the next word is taken from */
+   u32 cmdlist_pos;
+   /* how many lists were gone on to from the first */
+   u32 cmdlist_count;
 
-  // 32 * 5 because 32 samples per millisecond, for max 5 milliseconds.
-  int m_samples_main_left[32 * 5]{};
-  int m_samples_main_right[32 * 5]{};
-  int m_samples_main_surround[32 * 5]{};
-  int m_samples_auxA_left[32 * 5]{};
-  int m_samples_auxA_right[32 * 5]{};
-  int m_samples_auxA_surround[32 * 5]{};
-  int m_samples_auxB_left[32 * 5]{};
-  int m_samples_auxB_right[32 * 5]{};
-  int m_samples_auxB_surround[32 * 5]{};
+   u32 mail_state;
 
-  u16 m_cmdlist[512]{};
-  u32 m_cmdlist_size = 0;
+   /* Table of coefficients for polyphase sample rate conversion.
+    * The coefficients aren't always available (they are part of the DSP DROM)
+    * so we also need to know if they are valid or not. */
+   bool coeffs_loaded;
+   u32 coeffs_checksum;
+   s16 coeffs[AX_COEFFS];
 
-  // Table of coefficients for polyphase sample rate conversion.
-  // The coefficients aren't always available (they are part of the DSP DROM)
-  // so we also need to know if they are valid or not.
-  bool m_coeffs_loaded = false;
-  u32 m_coeffs_checksum = 0;
-  s16 m_coeffs[0x800]{};
+   u16 compressor_pos;
 
-  u16 m_compressor_pos = 0;
+   dsp_accelerator_t accelerator;
+} ax_ucode_t;
 
-  dsp_accelerator_t m_accelerator{};
+/* ---- The command list. What is read past its end is 0. */
 
-  // Constructs without any GC-specific state, so it can be used by the deriving AXWii.
-  AXUCode(dsp_hle_t* dsphle, u32 crc, bool dummy);
+u16 ax_next_word(ax_ucode_t *ax);
+u32 ax_next_address(ax_ucode_t *ax);
+/* A list of @size words at @address in place of the one before: false when it is too large, not
+ * in emulated memory, or one of too many a frame. */
+bool ax_copy_cmdlist(ax_ucode_t *ax, u32 address, u32 size);
 
-  void InitializeShared();
+/* ---- Samples in emulated memory: @count big endian ones of 32 bits, lent; NULL, and nothing is
+ * to be mixed, where they are not all there */
 
-  bool LoadResamplingCoefficients(bool require_same_checksum, u32 desired_checksum);
+const u8 *ax_lend_samples(ax_ucode_t *ax, u32 address, u32 count);
+void ax_upload_samples(ax_ucode_t *ax, u32 address, const s32 *samples, u32 count);
+void ax_add_samples(s32 *to, const u8 *from, u32 count);
+void ax_sub_samples(s32 *to, const u8 *from, u32 count);
+/* Each multiplied by its volume, in 1.15 */
+void ax_add_samples_with_ramp(s32 *to, const u8 *from, const u16 *volumes, u32 count);
+/* A frame's right and left ones in turn, saturated to 16 bits */
+void ax_output_samples(ax_ucode_t *ax, u32 address, const s32 *left, const s32 *right, u32 count);
+/* Buffer @index of those told of at @init as each starts: a value, and how it goes on */
+void ax_init_buffer(s32 *buffer, const u8 *init, u32 index, u32 count);
 
-  // Copy a command list from memory to our temp buffer
-  void CopyCmdList(u32 addr, u16 size);
+/* ---- */
 
-  // Convert a mixer_control bitfield to our internal representation for that
-  // value. Required because that bitfield has a different meaning in some
-  // versions of AX.
-  AXMixControl ConvertMixerControl(u32 mixer_control);
+void ax_initialize(dsp_ucode_t *ucode);
+void ax_handle_mail(dsp_ucode_t *ucode, u32 mail);
+void ax_update(dsp_ucode_t *ucode);
+void ax_do_state(dsp_ucode_t *ucode, struct pointer_wrap *p);
+void ax_run_compressor(
+      ax_ucode_t *ax, u16 threshold, u16 release_frames, u32 table_address, u32 samples);
 
-  virtual void HandleCommandList();
-  void SignalWorkEnd();
+RETRO_END_DECLS
 
-  struct BufferDesc
-  {
-    int* ptr;
-    int samples_per_milli;
-  };
-
-  template <int Millis, size_t BufCount>
-  void InitMixingBuffers(u32 init_addr, const BufferDesc (&buffers)[BufCount])
-  {
-    auto& system = dsp_hle_get_system(m_dsphle);
-    auto& memory = system.GetMemory();
-    u16 init_array[3 * BufCount];
-    mem_copy_from_emu_swapped16(&memory, init_array, init_addr, sizeof(init_array));
-    for (size_t i = 0; i < BufCount; ++i)
-    {
-      const BufferDesc& buf = buffers[i];
-      s32 value = s32((u32(init_array[3 * i]) << 16) | init_array[3 * i + 1]);
-      s16 delta = init_array[3 * i + 2];
-      if (value == 0)
-      {
-        memset(buf.ptr, 0, Millis * buf.samples_per_milli * sizeof(int));
-      }
-      else
-      {
-        for (int j = 0; j < Millis * buf.samples_per_milli; ++j)
-          buf.ptr[j] = value + j * delta;
-      }
-    }
-  }
-  void SetupProcessing(u32 init_addr);
-  void DownloadAndMixWithVolume(u32 addr, u16 vol_main, u16 vol_auxa, u16 vol_auxb);
-  void ProcessPBList(u32 pb_addr);
-  void MixAUXSamples(int aux_id, u32 write_addr, u32 read_addr);
-  void UploadLRS(u32 dst_addr);
-  void SetMainLR(u32 src_addr);
-  void RunCompressor(u16 threshold, u16 release_stages, u32 table_addr, u32 millis);
-  void OutputSamples(u32 out_addr, u32 surround_addr);
-  void MixAUXBLR(u32 ul_addr, u32 dl_addr);
-  void SetOppositeLR(u32 src_addr);
-  void SendAUXAndMix(u32 main_auxa_up, u32 auxb_s_up, u32 main_l_dl, u32 main_r_dl, u32 auxb_l_dl,
-                     u32 auxb_r_dl);
-
-  // Handle save states for main AX.
-  void DoAXState(struct pointer_wrap* p);
-
-private:
-  void ReadPB(memory_manager_t& memory, u32 addr, AXPB& pb);
-  void WritePB(memory_manager_t& memory, u32 addr, const AXPB& pb);
-
-  enum CmdType
-  {
-    CMD_SETUP = 0x00,
-    CMD_DL_AND_VOL_MIX = 0x01,
-    CMD_PB_ADDR = 0x02,
-    CMD_PROCESS = 0x03,
-    CMD_MIX_AUXA = 0x04,
-    CMD_MIX_AUXB = 0x05,
-    CMD_UPLOAD_LRS = 0x06,
-    CMD_SET_LR = 0x07,
-    CMD_UNK_08 = 0x08,
-    CMD_MIX_AUXB_NOWRITE = 0x09,
-    CMD_UNK_0A = 0x0A,
-    CMD_UNK_0B = 0x0B,
-    CMD_UNK_0C = 0x0C,
-    CMD_MORE = 0x0D,
-    CMD_OUTPUT = 0x0E,
-    CMD_END = 0x0F,
-    CMD_MIX_AUXB_LR = 0x10,
-    CMD_SET_OPPOSITE_LR = 0x11,
-    CMD_COMPRESSOR = 0x12,
-    CMD_SEND_AUX_AND_MIX = 0x13,
-  };
-
-  enum class MailState
-  {
-    WaitingForCmdListSize,
-    WaitingForCmdListAddress,
-    WaitingForNextTask,
-  };
-
-  MailState m_mail_state = MailState::WaitingForCmdListSize;
-};
-}  // namespace DSP::HLE
+#endif

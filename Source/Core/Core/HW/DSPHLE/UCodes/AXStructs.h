@@ -1,325 +1,304 @@
-// Copyright 2008 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2008 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+/* The parameter blocks (PBs) of AX's voices, as the game has them, of 16-bit words */
+
+#ifndef CORE_HW_DSPHLE_UCODES_AX_STRUCTS_H
+#define CORE_HW_DSPHLE_UCODES_AX_STRUCTS_H
 
 #include "Common/CommonTypes.h"
 
-namespace DSP::HLE
+typedef struct ax_volume
 {
-struct VolumeData
+   u16 volume;
+   u16 volume_delta;
+} ax_volume_t;
+
+typedef struct ax_pb_mixer
 {
-  u16 volume;
-  u16 volume_delta;
-};
+   ax_volume_t main_left, main_right;
+   ax_volume_t auxA_left, auxA_right;
+   ax_volume_t auxB_left, auxB_right;
+   /* This somewhat strange-looking order of surround channels
+    * allows the ucode to use the 2-channel IROM function mix_two_add()
+    * when mixing (auxb_s and main_s) or (main_s and auxa_s). */
+   ax_volume_t auxB_surround;
+   ax_volume_t main_surround;
+   ax_volume_t auxA_surround;
+} ax_pb_mixer_t;
 
-struct PBMixer
+typedef struct ax_pb_mixer_wii
 {
-  VolumeData main_left, main_right;
-  VolumeData auxA_left, auxA_right;
-  VolumeData auxB_left, auxB_right;
-  // This somewhat strange-looking order of surround channels
-  // allows the ucode to use the 2-channel IROM function mix_two_add()
-  // when mixing (auxb_s and main_s) or (main_s and auxa_s).
-  VolumeData auxB_surround;
-  VolumeData main_surround;
-  VolumeData auxA_surround;
-};
+   ax_volume_t main_left, main_right;
+   ax_volume_t auxA_left, auxA_right;
+   ax_volume_t auxB_left, auxB_right;
+   /* Note: the following elements usage changes a little in DPL2 mode
+    * TODO: implement and comment it in the mixer */
+   ax_volume_t auxC_left, auxC_right;
+   ax_volume_t main_surround;
+   ax_volume_t auxA_surround;
+   ax_volume_t auxB_surround;
+   ax_volume_t auxC_surround;
+} ax_pb_mixer_wii_t;
 
-struct PBMixerWii
+typedef struct ax_pb_mixer_wm
 {
-  VolumeData main_left, main_right;
-  VolumeData auxA_left, auxA_right;
-  VolumeData auxB_left, auxB_right;
-  // Note: the following elements usage changes a little in DPL2 mode
-  // TODO: implement and comment it in the mixer
-  VolumeData auxC_left, auxC_right;
-  VolumeData main_surround;
-  VolumeData auxA_surround;
-  VolumeData auxB_surround;
-  VolumeData auxC_surround;
-};
+   ax_volume_t main0, aux0;
+   ax_volume_t main1, aux1;
+   ax_volume_t main2, aux2;
+   ax_volume_t main3, aux3;
+} ax_pb_mixer_wm_t;
 
-struct PBMixerWM
+typedef struct ax_pb_initial_time_delay
 {
-  VolumeData main0, aux0;
-  VolumeData main1, aux1;
-  VolumeData main2, aux2;
-  VolumeData main3, aux3;
-};
+   u16 on;
+   u16 addrMemHigh;
+   u16 addrMemLow;
+   u16 offsetLeft;
+   u16 offsetRight;
+   u16 targetLeft;
+   u16 targetRight;
+} ax_pb_initial_time_delay_t;
 
-struct PBInitialTimeDelay
+typedef struct ax_pb_update
 {
-  u16 on;
-  u16 addrMemHigh;
-  u16 addrMemLow;
-  u16 offsetLeft;
-  u16 offsetRight;
-  u16 targetLeft;
-  u16 targetRight;
-};
+   u16 pb_offset;
+   u16 new_value;
+} ax_pb_update_t;
+#define PB_UPDATES_MAX 32
 
-struct PBUpdate
+/* Update data - read these each 1ms subframe and use them!
+ * It seems that to provide higher time precisions for MIDI events, some games
+ * use this thing to update the parameter blocks per 1ms sub-block (a block is 5ms).
+ * Using this data should fix games that are missing MIDI notes. */
+typedef struct ax_pb_updates
 {
-  u16 pb_offset;
-  u16 new_value;
-};
-enum
+   u16 num_updates[5];
+   u16 data_hi; /* These point to main RAM. */
+   u16 data_lo;
+} ax_pb_updates_t;
+
+/* Same for Wii, where frames are only 3 ms. */
+typedef struct ax_pb_updates_wii
 {
-  PB_UPDATES_MAX = 32
-};
+   u16 num_updates[3];
+   u16 data_hi;
+   u16 data_lo;
+} ax_pb_updates_wii_t;
 
-// Update data - read these each 1ms subframe and use them!
-// It seems that to provide higher time precisions for MIDI events, some games
-// use this thing to update the parameter blocks per 1ms sub-block (a block is 5ms).
-// Using this data should fix games that are missing MIDI notes.
-struct PBUpdates
+/* The DSP stores the final sample values for each voice after every frame of processing.
+ * The values are then accumulated for all dropped voices, added to the next frame of audio,
+ * and ramped down on a per-sample basis to provide a gentle "roll off." */
+typedef struct ax_pb_dpop
 {
-  u16 num_updates[5];
-  u16 data_hi;  // These point to main RAM.
-  u16 data_lo;
-};
+   s16 main_left;
+   s16 auxA_left;
+   s16 auxB_left;
 
-// Same for Wii, where frames are only 3 ms.
-struct PBUpdatesWii
+   s16 main_right;
+   s16 auxA_right;
+   s16 auxB_right;
+
+   s16 main_surround;
+   s16 auxA_surround;
+   s16 auxB_surround;
+} ax_pb_dpop_t;
+
+typedef struct ax_pb_dpop_wii
 {
-  u16 num_updates[3];
-  u16 data_hi;
-  u16 data_lo;
-};
+   s16 main_left;
+   s16 auxA_left;
+   s16 auxB_left;
+   s16 auxC_left;
 
-// The DSP stores the final sample values for each voice after every frame of processing.
-// The values are then accumulated for all dropped voices, added to the next frame of audio,
-// and ramped down on a per-sample basis to provide a gentle "roll off."
-struct PBDpop
+   s16 main_right;
+   s16 auxA_right;
+   s16 auxB_right;
+   s16 auxC_right;
+
+   s16 main_surround;
+   s16 auxA_surround;
+   s16 auxB_surround;
+   s16 auxC_surround;
+} ax_pb_dpop_wii_t;
+
+typedef struct ax_pb_dpop_wm
 {
-  s16 main_left;
-  s16 auxA_left;
-  s16 auxB_left;
+   s16 main0;
+   s16 main1;
+   s16 main2;
+   s16 main3;
 
-  s16 main_right;
-  s16 auxA_right;
-  s16 auxB_right;
+   s16 aux0;
+   s16 aux1;
+   s16 aux2;
+   s16 aux3;
+} ax_pb_dpop_wm_t;
 
-  s16 main_surround;
-  s16 auxA_surround;
-  s16 auxB_surround;
-};
-
-struct PBDpopWii
+typedef struct ax_pb_volume_envelope
 {
-  s16 main_left;
-  s16 auxA_left;
-  s16 auxB_left;
-  s16 auxC_left;
+   s16 cur_volume; /* Volume at start of frame */
+   s16 cur_volume_delta; /* Signed per sample delta (96 samples per frame) */
+} ax_pb_volume_envelope_t;
 
-  s16 main_right;
-  s16 auxA_right;
-  s16 auxB_right;
-  s16 auxC_right;
-
-  s16 main_surround;
-  s16 auxA_surround;
-  s16 auxB_surround;
-  s16 auxC_surround;
-};
-
-struct PBDpopWM
+typedef struct ax_pb_unknown2
 {
-  s16 main0;
-  s16 main1;
-  s16 main2;
-  s16 main3;
+   u16 unknown_reserved[3];
+} ax_pb_unknown2_t;
 
-  s16 aux0;
-  s16 aux1;
-  s16 aux2;
-  s16 aux3;
-};
-
-struct PBVolumeEnvelope
+typedef struct ax_pb_audio_addr
 {
-  s16 cur_volume;        // Volume at start of frame
-  s16 cur_volume_delta;  // Signed per sample delta (96 samples per frame)
-};
+   u16 looping;
+   u16 sample_format;
+   u16 loop_addr_hi; /* Start of loop: a shared "zero" buffer if one-shot mode is active */
+   u16 loop_addr_lo;
+   u16 end_addr_hi; /* End of sample (and loop), inclusive */
+   u16 end_addr_lo;
+   u16 cur_addr_hi;
+   u16 cur_addr_lo;
+} ax_pb_audio_addr_t;
 
-struct PBUnknown2
+typedef struct ax_pb_adpcm_info
 {
-  u16 unknown_reserved[3];
-};
+   s16 coefs[16];
+   u16 gain;
+   u16 pred_scale;
+   s16 yn1;
+   s16 yn2;
+} ax_pb_adpcm_info_t;
 
-struct PBAudioAddr
+typedef struct ax_pb_sample_rate_converter
 {
-  u16 looping;
-  u16 sample_format;
-  u16 loop_addr_hi;  // Start of loop (this will point to a shared "zero" buffer if one-shot mode is
-                     // active)
-  u16 loop_addr_lo;
-  u16 end_addr_hi;  // End of sample (and loop), inclusive
-  u16 end_addr_lo;
-  u16 cur_addr_hi;
-  u16 cur_addr_lo;
-};
+   /* ratio = (f32)ratio * 0x10000;
+    * valid range is 1/512 to 4.0000 */
+   u16 ratio_hi; /* integer part of sampling ratio */
+   u16 ratio_lo; /* fraction part of sampling ratio */
+   u16 cur_addr_frac;
+   s16 last_samples[4];
+} ax_pb_sample_rate_converter_t;
 
-struct PBADPCMInfo
+typedef struct ax_pb_sample_rate_converter_wm
 {
-  s16 coefs[16];
-  u16 gain;
-  u16 pred_scale;
-  s16 yn1;
-  s16 yn2;
-};
+   u16 cur_addr_frac;
+   s16 last_samples[4];
+} ax_pb_sample_rate_converter_wm_t;
 
-struct PBSampleRateConverter
+typedef struct ax_pb_adpcm_loop_info
 {
-  // ratio = (f32)ratio * 0x10000;
-  // valid range is 1/512 to 4.0000
-  u16 ratio_hi;  // integer part of sampling ratio
-  u16 ratio_lo;  // fraction part of sampling ratio
-  u16 cur_addr_frac;
-  s16 last_samples[4];
-};
+   u16 pred_scale;
+   u16 yn1;
+   u16 yn2;
+} ax_pb_adpcm_loop_info_t;
 
-struct PBSampleRateConverterWM
+typedef struct ax_pb_low_pass_filter
 {
-  u16 cur_addr_frac;
-  s16 last_samples[4];
-};
+   u16 on;
+   s16 yn1;
+   u16 a0;
+   s16 b0;
+} ax_pb_low_pass_filter_t;
 
-struct PBADPCMLoopInfo
+typedef struct ax_pb
 {
-  u16 pred_scale;
-  u16 yn1;
-  u16 yn2;
-};
+   u16 next_pb_hi;
+   u16 next_pb_lo;
+   u16 this_pb_hi;
+   u16 this_pb_lo;
 
-struct PBLowPassFilter
+   u16 src_type; /* Type of sample rate converter (none, ?, linear) */
+   u16 coef_select;
+   u16 mixer_control;
+
+   u16 running; /* 1 = playing, anything else = stopped */
+   u16 is_stream; /* 1 = stream, anything else = one shot */
+
+   ax_pb_mixer_t mixer;
+   ax_pb_initial_time_delay_t initial_time_delay;
+   ax_pb_updates_t updates;
+   ax_pb_dpop_t dpop;
+   ax_pb_volume_envelope_t vol_env;
+   ax_pb_unknown2_t unknown3;
+   ax_pb_audio_addr_t audio_addr;
+   ax_pb_adpcm_info_t adpcm;
+   ax_pb_sample_rate_converter_t src;
+   ax_pb_adpcm_loop_info_t adpcm_loop_info;
+   ax_pb_low_pass_filter_t lpf; /* Not in the first version (AX.c) */
+   u16 loop_counter;
+
+   u16 padding[24];
+} ax_pb_t;
+
+typedef struct ax_pb_high_pass_filter
 {
-  u16 on;
-  s16 yn1;
-  u16 a0;
-  s16 b0;
-};
+   u16 on;
+   u16 unk[3];
+} ax_pb_high_pass_filter_t;
 
-struct AXPB
+typedef struct ax_pb_biquad_filter
 {
-  u16 next_pb_hi;
-  u16 next_pb_lo;
-  u16 this_pb_hi;
-  u16 this_pb_lo;
+   u16 on;
+   s16 xn1; /* History data */
+   s16 xn2;
+   s16 yn1;
+   s16 yn2;
+   s16 b0; /* Filter coefficients */
+   s16 b1;
+   s16 b2;
+   s16 a1;
+   s16 a2;
+} ax_pb_biquad_filter_t;
 
-  u16 src_type;  // Type of sample rate converter (none, ?, linear)
-  u16 coef_select;
-  u16 mixer_control;
-
-  u16 running;    // 1 = playing, anything else = stopped
-  u16 is_stream;  // 1 = stream, anything else = one shot
-
-  PBMixer mixer;
-  PBInitialTimeDelay initial_time_delay;
-  PBUpdates updates;
-  PBDpop dpop;
-  PBVolumeEnvelope vol_env;
-  PBUnknown2 unknown3;
-  PBAudioAddr audio_addr;
-  PBADPCMInfo adpcm;
-  PBSampleRateConverter src;
-  PBADPCMLoopInfo adpcm_loop_info;
-  PBLowPassFilter lpf;  // Skipped when writing to/reading from MRAM/ARAM for certain AX UCodes
-  u16 loop_counter;
-
-  u16 padding[24];
-};
-
-struct PBHighPassFilter
+typedef union ax_pb_inf_impulse_response_wm
 {
-  u16 on;
-  u16 unk[3];
-};
+   u16 on; /* 0: off, 2: biquad, other: low-pass */
+   ax_pb_low_pass_filter_t lpf;
+   ax_pb_biquad_filter_t biquad;
+} ax_pb_inf_impulse_response_wm_t;
 
-struct PBBiquadFilter
+typedef struct ax_pb_wii
 {
-  u16 on;
-  s16 xn1;  // History data
-  s16 xn2;
-  s16 yn1;
-  s16 yn2;
-  s16 b0;  // Filter coefficients
-  s16 b1;
-  s16 b2;
-  s16 a1;
-  s16 a2;
-};
+   u16 next_pb_hi;
+   u16 next_pb_lo;
+   u16 this_pb_hi;
+   u16 this_pb_lo;
 
-union PBInfImpulseResponseWM
-{
-  u16 on;  // 0: off, 2: biquad, other: low-pass
-  PBLowPassFilter lpf;
-  PBBiquadFilter biquad;
-};
+   u16 src_type; /* Type of sample rate converter (none, 4-tap, linear) */
+   u16 coef_select; /* coef for the 4-tap src */
+   u16 mixer_control_hi;
+   u16 mixer_control_lo;
 
-struct AXPBWii
-{
-  u16 next_pb_hi;
-  u16 next_pb_lo;
-  u16 this_pb_hi;
-  u16 this_pb_lo;
+   u16 running; /* 1=RUN   0=STOP */
+   u16 is_stream; /* 1 = stream, 0 = one shot */
 
-  u16 src_type;     // Type of sample rate converter (none, 4-tap, linear)
-  u16 coef_select;  // coef for the 4-tap src
-  u16 mixer_control_hi;
-  u16 mixer_control_lo;
+   ax_pb_mixer_wii_t mixer;
+   ax_pb_initial_time_delay_t initial_time_delay;
+   ax_pb_dpop_wii_t dpop;
+   ax_pb_updates_wii_t updates; /* Not present in all versions of the struct. */
+   ax_pb_volume_envelope_t vol_env;
+   ax_pb_audio_addr_t audio_addr;
+   ax_pb_adpcm_info_t adpcm;
+   ax_pb_sample_rate_converter_t src;
+   ax_pb_adpcm_loop_info_t adpcm_loop_info;
+   ax_pb_low_pass_filter_t lpf;
+   /* Older versions have the shorter high-pass filter here (ax_pb_high_pass_filter_t) */
+   ax_pb_biquad_filter_t biquad;
+   /* the Wii Remote's speaker */
+   u16 remote;
+   u16 remote_mixer_control;
 
-  u16 running;    // 1=RUN   0=STOP
-  u16 is_stream;  // 1 = stream, 0 = one shot
+   ax_pb_mixer_wm_t remote_mixer;
+   ax_pb_dpop_wm_t remote_dpop;
+   ax_pb_sample_rate_converter_wm_t remote_src;
+   ax_pb_inf_impulse_response_wm_t remote_iir;
 
-  PBMixerWii mixer;
-  PBInitialTimeDelay initial_time_delay;
-  PBDpopWii dpop;
-  PBUpdatesWii updates;  // Not present in all versions of the struct.
-  PBVolumeEnvelope vol_env;
-  PBAudioAddr audio_addr;
-  PBADPCMInfo adpcm;
-  PBSampleRateConverter src;
-  PBADPCMLoopInfo adpcm_loop_info;
-  PBLowPassFilter lpf;
-  union
-  {
-    PBHighPassFilter hpf;
-    PBBiquadFilter biquad;
-  };
-
-  // WIIMOTE :D
-  u16 remote;
-  u16 remote_mixer_control;
-
-  PBMixerWM remote_mixer;
-  PBDpopWM remote_dpop;
-  PBSampleRateConverterWM remote_src;
-  PBInfImpulseResponseWM remote_iir;
-
-  u16 pad[2];  // align us, captain! (32B)
-};
-
-// TODO: All these enums have changed a lot for Wii
-enum
-{
-  AUDIOFORMAT_ADPCM = 0,
-  AUDIOFORMAT_PCM8 = 0x19,
-  AUDIOFORMAT_PCM16 = 0xA,
-};
+   u16 pad[2]; /* to a multiple of 32 bytes */
+} ax_pb_wii_t;
 
 enum
 {
-  SRCTYPE_POLYPHASE = 0,
-  SRCTYPE_LINEAR = 1,
-  SRCTYPE_NEAREST = 2,
+   SRCTYPE_POLYPHASE = 0,
+   SRCTYPE_LINEAR = 1,
+   SRCTYPE_NEAREST = 2
 };
 
-// Both may be used at once
-enum
-{
-  FILTER_LOWPASS = 1,
-  FILTER_BIQUAD = 2,
-};
-}  // namespace DSP::HLE
+#endif

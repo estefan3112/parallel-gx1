@@ -6,6 +6,11 @@
 #include <stdlib.h>
 
 #include "Common/Logging/LogC.h"
+#include "Common/MsgHandler.h"
+#include "Common/PointerWrap.h"
+#include "Core/CoreTiming.h"
+#include "Core/HW/SystemTimers.h"
+#include "Core/SystemC.h"
 
 dsp_hle_t *dsp_hle_new(void *system, dsp_interface_t *dspi)
 {
@@ -16,7 +21,6 @@ dsp_hle_t *dsp_hle_new(void *system, dsp_interface_t *dspi)
    hle->base.wii         = false;
    hle->system           = system;
    hle->ucode_slot_size  = dsp_ucode_storage_size();
-   /* as aligned as any ucode needs, as operator new aligns */
    hle->ucode_storage    = (uint8_t*)malloc(2 * hle->ucode_slot_size);
    if (!hle->ucode_storage)
    {
@@ -31,8 +35,6 @@ void dsp_hle_delete(dsp_hle_t *hle)
 {
    if (!hle)
       return;
-   dsp_hle_destroy_ucode(&hle->ucode);
-   dsp_hle_destroy_ucode(&hle->last_ucode);
    free(hle->ucode_storage);
    dsp_mail_deinit(&hle->mail_handler);
    free(hle);
@@ -46,19 +48,12 @@ dsp_ucode_t *dsp_hle_build_ucode(dsp_hle_t *hle, uint32_t crc)
    return dsp_ucode_build(slot, crc, hle, hle->base.wii);
 }
 
-void dsp_hle_destroy_ucode(dsp_ucode_t **ucode)
-{
-   if (*ucode)
-      dsp_ucode_destroy(*ucode);
-   *ucode = NULL;
-}
-
 bool dsp_hle_initialize(dsp_hle_t *hle, bool is_wii, bool dsp_thread)
 {
    (void)dsp_thread;
    hle->base.wii = is_wii;
-   dsp_hle_destroy_ucode(&hle->ucode);
-   dsp_hle_destroy_ucode(&hle->last_ucode);
+   hle->ucode      = NULL;
+   hle->last_ucode = NULL;
 
    dsp_hle_set_ucode(hle, UCODE_ROM);
 
@@ -73,7 +68,7 @@ bool dsp_hle_initialize(dsp_hle_t *hle, bool is_wii, bool dsp_thread)
 
 void dsp_hle_shutdown(dsp_hle_t *hle)
 {
-   dsp_hle_destroy_ucode(&hle->ucode);
+   hle->ucode = NULL;
 }
 
 void dsp_hle_update(dsp_hle_t *hle, int cycles)
@@ -83,9 +78,14 @@ void dsp_hle_update(dsp_hle_t *hle, int cycles)
       dsp_ucode_update(hle->ucode);
 }
 
+static system_timers_t *dsp_hle_timers(dsp_hle_t *hle)
+{
+   return core_system_timers((core_system_t*)hle->system);
+}
+
 uint32_t dsp_hle_update_rate(dsp_hle_t *hle)
 {
-   return dsp_hle_host_ticks_per_second(hle->system) / 1000;
+   return st_ticks_per_second(dsp_hle_timers(hle)) / 1000;
 }
 
 static void dsp_hle_send_mail_to_dsp(dsp_hle_t *hle, uint32_t mail)
@@ -102,7 +102,7 @@ static void dsp_hle_send_mail_to_dsp(dsp_hle_t *hle, uint32_t mail)
 void dsp_hle_set_ucode(dsp_hle_t *hle, uint32_t crc)
 {
    dsp_mail_clear_pending(&hle->mail_handler);
-   dsp_hle_destroy_ucode(&hle->ucode);
+   hle->ucode = NULL;
    hle->ucode = dsp_hle_build_ucode(hle, crc);
    dsp_ucode_initialize(hle->ucode);
 }
@@ -113,7 +113,7 @@ void dsp_hle_swap_ucode(dsp_hle_t *hle, uint32_t crc)
 
    if (hle->last_ucode && dsp_ucode_crc(hle->last_ucode) == crc)
    {
-      dsp_hle_destroy_ucode(&hle->ucode);
+      hle->ucode = NULL;
       hle->ucode      = hle->last_ucode;
       hle->last_ucode = NULL;
    }
@@ -124,7 +124,7 @@ void dsp_hle_swap_ucode(dsp_hle_t *hle, uint32_t crc)
          hle->last_ucode = hle->ucode;
          hle->ucode      = NULL;
       }
-      dsp_hle_destroy_ucode(&hle->ucode);
+      hle->ucode = NULL;
       hle->ucode = dsp_hle_build_ucode(hle, crc);
       dsp_ucode_initialize(hle->ucode);
    }
@@ -145,13 +145,19 @@ uint16_t dsp_hle_read_mailbox_low(dsp_hle_t *hle, bool cpu_mailbox)
    return dsp_mail_read_low(&hle->mail_handler);
 }
 
+static void dsp_hle_alert_dsp_mailbox_write(uint16_t value)
+{
+   common_msg_alert(false, COMMON_MSG_WARNING, COMMON_LOG_MASTER_LOG, __FILE__, __LINE__,
+         "CPU can't write %08x to DSP mailbox", (unsigned)value);
+}
+
 void dsp_hle_write_mailbox_high(dsp_hle_t *hle, bool cpu_mailbox, uint16_t value)
 {
    if (cpu_mailbox)
       hle->dsp_state.cpu_mailbox = (hle->dsp_state.cpu_mailbox & 0xFFFF)
          | ((uint32_t)value << 16);
    else
-      dsp_hle_host_alert_dsp_mailbox_write(value);
+      dsp_hle_alert_dsp_mailbox_write(value);
 }
 
 void dsp_hle_write_mailbox_low(dsp_hle_t *hle, bool cpu_mailbox, uint16_t value)
@@ -164,7 +170,7 @@ void dsp_hle_write_mailbox_low(dsp_hle_t *hle, bool cpu_mailbox, uint16_t value)
       hle->dsp_state.cpu_mailbox &= 0x7FFFFFFF;
    }
    else
-      dsp_hle_host_alert_dsp_mailbox_write(value);
+      dsp_hle_alert_dsp_mailbox_write(value);
 }
 
 /* Other DSP functions */
@@ -200,7 +206,7 @@ uint16_t dsp_hle_write_control_register(dsp_hle_t *hle, uint16_t value)
       dsp_hle_set_ucode(hle, UCODE_INIT_AUDIO_SYSTEM);
       temp |= DSP_HLE_CONTROL_INIT_CODE;
       /* Number obtained from real hardware on a Wii, but it's not perfectly consistent */
-      hle->control_reg_init_code_clear_time = dsp_hle_host_fake_time_base(hle->system) + 130;
+      hle->control_reg_init_code_clear_time = st_fake_time_base(dsp_hle_timers(hle)) + 130;
    }
 
    hle->dsp_control = temp;
@@ -211,10 +217,53 @@ uint16_t dsp_hle_read_control_register(dsp_hle_t *hle)
 {
    if (hle->dsp_control & DSP_HLE_CONTROL_INIT_CODE)
    {
-      if (dsp_hle_host_fake_time_base(hle->system) >= hle->control_reg_init_code_clear_time)
+      if (st_fake_time_base(dsp_hle_timers(hle)) >= hle->control_reg_init_code_clear_time)
          hle->dsp_control &= (uint16_t)~DSP_HLE_CONTROL_INIT_CODE;
       else
-         dsp_hle_host_force_exception_check(hle->system, 50); /* Keep checking */
+         /* Keep checking */
+         ct_force_exception_check(core_system_timing((core_system_t*)hle->system), 50);
    }
    return hle->dsp_control;
+}
+
+/* ---- States */
+
+/* Where a ucode is not of the kind the state was made with, one of that is built in its place. */
+void dsp_hle_do_state(dsp_hle_t *hle, struct pointer_wrap *p)
+{
+   const uint32_t old_crc      = dsp_ucode_crc(hle->ucode);
+   const uint32_t old_last_crc = dsp_ucode_crc(hle->last_ucode);
+   uint32_t crc                = old_crc;
+   uint32_t last_crc           = old_last_crc;
+   bool is_hle                 = true;
+
+   pointer_wrap_do_bool(p, &is_hle);
+   if (!is_hle && pointer_wrap_is_read(p))
+   {
+      core_display_message("State is incompatible with current DSP engine. Aborting load state.");
+      p->mode = POINTER_WRAP_VERIFY;
+      return;
+   }
+
+   POINTER_WRAP_DO(p, hle->dsp_control);
+   POINTER_WRAP_DO(p, hle->control_reg_init_code_clear_time);
+   POINTER_WRAP_DO(p, hle->dsp_state);
+   POINTER_WRAP_DO(p, crc);
+   POINTER_WRAP_DO(p, last_crc);
+
+   /* both go first, for their storage to be free */
+   if (crc != old_crc)
+      hle->ucode = NULL;
+   if (last_crc != old_last_crc)
+      hle->last_ucode = NULL;
+   if (crc != old_crc)
+      hle->ucode = dsp_hle_build_ucode(hle, crc);
+   if (last_crc != old_last_crc)
+      hle->last_ucode = dsp_hle_build_ucode(hle, last_crc);
+
+   if (hle->ucode)
+      dsp_ucode_do_state(hle->ucode, p);
+   if (hle->last_ucode)
+      dsp_ucode_do_state(hle->last_ucode, p);
+   dsp_mail_do_state(&hle->mail_handler, p);
 }

@@ -4,6 +4,7 @@
 #include "Core/HW/DSPHLE/MailHandler.h"
 
 #include "Common/Logging/LogC.h"
+#include "Common/PointerWrap.h"
 #include "Core/HW/DSPInterface.h"
 
 void dsp_mail_init(dsp_mail_handler_t *mh, dsp_interface_t *dsp)
@@ -65,4 +66,32 @@ uint16_t dsp_mail_read_low(dsp_mail_handler_t *mh)
     * next read of the high word will have the top bit cleared.) */
    mh->last_mail &= ~0x80000000u;
    return (uint16_t)(mh->last_mail & 0xffff);
+}
+
+void dsp_mail_do_state(dsp_mail_handler_t *mh, struct pointer_wrap *p)
+{
+   /* the count, then each mail and its interrupt flag */
+   const bool read = pointer_wrap_is_read(p);
+   uint32_t size   = (uint32_t)dsp_pending_mails_count(&mh->pending_mails);
+   uint32_t i;
+
+   POINTER_WRAP_DO(p, size);
+   if (read)
+      dsp_pending_mails_clear(&mh->pending_mails);
+   for (i = 0; i < size; i++)
+   {
+      dsp_pending_mail_t pending = {0, false};
+      if (!read)
+         pending = *dsp_pending_mails_at(&mh->pending_mails, i);
+      POINTER_WRAP_DO(p, pending.mail);
+      pointer_wrap_do_bool(p, &pending.interrupt);
+      if (!read)
+         continue;
+      /* a state that ends before this has no more of them */
+      if (!pointer_wrap_is_read(p))
+         return;
+      dsp_pending_mails_push_back_growing(&mh->pending_mails, &pending);
+   }
+   POINTER_WRAP_DO(p, mh->last_mail);
+   pointer_wrap_do_bool(p, &mh->halted);
 }

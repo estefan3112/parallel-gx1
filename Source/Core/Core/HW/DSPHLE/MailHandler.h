@@ -73,12 +73,11 @@ static INLINE void dsp_mail_clear_pending(dsp_mail_handler_t* mh)
 uint16_t dsp_mail_read_high(dsp_mail_handler_t* mh);
 uint16_t dsp_mail_read_low(dsp_mail_handler_t* mh);
 
+struct pointer_wrap;
+void dsp_mail_do_state(dsp_mail_handler_t* mh, struct pointer_wrap* p);
+
 #ifdef __cplusplus
 }
-
-struct pointer_wrap;
-/* UCodes.cpp */
-void dsp_mail_do_state(dsp_mail_handler_t* mh, struct pointer_wrap* p);
 #endif
 
 #endif

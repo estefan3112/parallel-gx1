@@ -555,6 +555,13 @@ delivery summary, not in the commit message.
   both come to the same; it must print PASS. Run it for any change to
   `VideoCommon`'s `VertexLoader` files, on x86-64 and on ARM64 or with qemu,
   `CC` and `RUN` set as the script says.
+  `Tools/stutter/hleucode.sh` runs the DSP HLE's microcodes on made-up
+  programs, and checks that each makes the samples and mails it did, that a
+  state of it goes on the same, and that programs with anything wrong in them
+  end; it must print PASS. Run it for any change to `Core/HW/DSPHLE`, once
+  more with the `CFLAGS` for sanitizers that the script gives. Where a change
+  is meant to make other samples, `stutter-out/hleucode 1 1 print` prints the
+  table of digests for `hleucode.c`.
   `Tools/stutter/interp.sh` runs the interpreter's instructions on made-up
   registers, and checks that a DSI leaves them as they were, the quantized
   loads and stores, the sums with their flags, and that the recompilers'
