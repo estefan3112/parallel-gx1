@@ -1,232 +1,153 @@
-#pragma once
+/* Copyright 2026 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#include <memory>
+#ifndef DOLPHIN_LIBRETRO_OUTPUT_H
+#define DOLPHIN_LIBRETRO_OUTPUT_H
 
+#include <stdint.h>
+
+#include <boolean.h>
 #include <retro_atomic.h>
+#include <retro_common_api.h>
 
-#include "DolphinLibretro/Video.h"
-#include "VideoCommon/FrameOutput.h"
+#include "VideoCommon/GfxBackend.h"
 
-namespace Libretro
+RETRO_BEGIN_DECLS
+
+/* Where a backend draws the picture it presents, and what hands that picture to the frontend, which
+ * owns the window: a render target the frontend reads in place, not a swap chain. The backend's
+ * device has it as its output (gfx_output_*, VideoCommon/GfxBackend.h) and deletes it. */
+typedef struct libretro_output libretro_output_t;
+
+typedef struct libretro_output_ops
 {
-namespace Video
-{
-/* The output in use, told when the frontend is about to read the last
- * picture handed on, and asked to hand over what another thread
- * published. */
-void OutputKeepReadable();
-void OutputHandOver();
+   /* The framebuffer this frame's picture goes into, once the frontend is done with what it last
+    * read from it */
+   struct gfx_framebuffer *(*acquire)(libretro_output_t *output);
+   /* The picture is complete: hands it on */
+   void (*present)(libretro_output_t *output);
+   /* Hands on the top-left width x height of a texture as the picture, where it is, in place of one
+    * drawn into what acquire returns; false when this output only hands on its own targets. The
+    * caller keeps the texture and its contents as they are for as long as it is the last picture
+    * handed on. */
+   bool (*present_texture)(libretro_output_t *output, const struct gfx_texture *texture,
+         uint32_t width, uint32_t height);
+   /* Whether a texture handed on so may still be read by the frontend, now or later: the caller
+    * keeps it alive until it is not. NULL where none is kept. */
+   bool (*is_texture_held)(libretro_output_t *output, const struct gfx_texture *texture);
+   /* The frontend is about to read the last picture handed on, again or for the first time, the
+    * core having gone on drawing since: what it reads is left the way it reads it. NULL where it
+    * is anyway. */
+   void (*keep_readable)(libretro_output_t *output);
+   /* Hands the newest picture another thread published over to the frontend, on its thread. NULL
+    * where none does. */
+   void (*hand_over)(libretro_output_t *output);
+   void (*destroy)(libretro_output_t *output);
+} libretro_output_ops_t;
 
-/* A threaded output's pictures between the GPU thread, which publishes
- * them, and the frontend's, which hands them over: the newest published
- * (pending), the one being handed over (taking) and the one shown
- * (handed), each one of the output's images (TARGET, its index) or a
- * texture handed on in place (DIRECT, the index of its description).
- * The frontend may read any of the three. */
+/* The start of each API's own */
+struct libretro_output
+{
+   const libretro_output_ops_t *ops;
+   uint32_t width;
+   uint32_t height;
+};
+
+/* The output in use, which the two after this are for; NULL for none */
+void libretro_output_set_active(libretro_output_t *output);
+/* It is not, if it was */
+void libretro_output_unset_active(const libretro_output_t *output);
+void libretro_output_keep_readable(void);
+void libretro_output_hand_over(void);
+
+/* What the texture handed on next was drawn with, for the temporal upscaler, once: its place in the
+ * ring it is lent from, -1 when there is nothing (gfx_output_lend_next) */
+int libretro_output_take_lend(const struct gfx_texture **depth,
+      const struct gfx_texture **motion_vectors);
+
+/* What each sync index of the frontend can name: the frontend reads the picture where it is drawn,
+ * so there is one target per index the frontend can be reading from while the next picture is
+ * drawn. */
+#define LIBRETRO_OUTPUT_MAX_SLOTS 32
+
+/* The sync indices a mask names: one past the highest */
+uint32_t libretro_output_slot_count(unsigned mask);
+struct gfx_texture_config libretro_output_config(const libretro_output_t *output);
+
+/* ---- A threaded output's pictures between the GPU thread, which publishes them, and the
+ * frontend's, which hands them over: the newest published (pending), the one being handed over
+ * (taking) and the one shown (handed), each one of the output's images (LIBRETRO_PUB_TARGET, its
+ * index) or a texture handed on in place (LIBRETRO_PUB_DIRECT, the index of its description). The
+ * frontend may read any of the three. */
 enum
 {
-  PUB_NONE,
-  PUB_TARGET,
-  PUB_DIRECT
+   LIBRETRO_PUB_NONE,
+   LIBRETRO_PUB_TARGET,
+   LIBRETRO_PUB_DIRECT
 };
 
-enum
+/* Images of the output's own: the one drawn into, and the two the frontend may read, as one
+ * published and not being handed over is drawn into again in place */
+#define LIBRETRO_QUEUE_IMAGES 3
+/* Descriptions of textures handed on in place: at most three are read */
+#define LIBRETRO_QUEUE_DIRECT 4
+
+typedef struct libretro_picture
 {
-  /* images of the output's own: the one drawn into, and the two the
-   * frontend may read, as one published and not being handed over is
-   * drawn into again in place */
-  QUEUE_IMAGES = 3,
-  /* descriptions of textures handed on in place: at most three read */
-  QUEUE_DIRECT = 4
-};
+   int kind; /* LIBRETRO_PUB_* */
+   uint32_t index;
+   /* the queue's slot it was published in (0-3) */
+   uint32_t slot;
+   const void *texture;
+   uint32_t width;
+   uint32_t height;
+   uint64_t fence_value;
+} libretro_picture_t;
 
-struct Published
+/* A published picture's description, written by the GPU thread and read by the frontend's; relaxed
+ * fields, ordered by the generation that names the slot. */
+typedef struct libretro_queue_slot
 {
-  int kind;
-  u32 index;
-  /* the queue's slot it was published in (0-3) */
-  u32 slot;
-  const void* texture;
-  u32 width;
-  u32 height;
-  u64 fence_value;
-};
+   retro_atomic_int_t kind_index; /* kind << 8 | index */
+   retro_atomic_int_t size;       /* width << 16 | height */
+   retro_atomic_ptr_t texture;
+   retro_atomic_64_t fence_value;
+} libretro_queue_slot_t;
 
-/* A published picture's description, written by the GPU thread and read
- * by the frontend's; relaxed fields, ordered by the generation that
- * names the slot. */
-struct PublishedSlot
-{
-  /* kind << 8 | index */
-  retro_atomic_int_t kind_index;
-  /* width << 16 | height */
-  retro_atomic_int_t size;
-  retro_atomic_ptr_t texture;
-  retro_atomic_64_t fence_value;
-};
-
-/* Lock-free: one producer (the GPU thread) and one consumer (the
- * frontend's thread).
- *   pending  generation published last, slot generation & 3, with
- *            QUEUE_TAKEN set once the consumer took it; 0 when none.
- *            The consumer claims it, and the producer reclaims an
- *            untaken one, each with a CAS: exactly one of them wins.
- *   taking   the picture the consumer is handing over, handed the one
- *            handed last, each (kind << 8 | index) + 1 or 0; written
- *            only by the consumer, taking before its claim.
+/* Lock-free: one producer (the GPU thread) and one consumer (the frontend's thread).
+ *   pending  generation published last, slot generation & 3, with a bit set once the consumer took
+ *            it; 0 when none. The consumer claims it, and the producer reclaims an untaken one,
+ *            each with a CAS: exactly one of them wins.
+ *   taking   the picture the consumer is handing over, handed the one handed last, each
+ *            (kind << 8 | index) + 1 or 0; written only by the consumer, taking before its claim.
  * The rest is the producer's own. */
-struct OutputQueue
+typedef struct libretro_queue
 {
-  PublishedSlot slots[4];
-  retro_atomic_int_t pending;
-  retro_atomic_int_t taking;
-  retro_atomic_int_t handed;
-  int generation;
-  const void* direct_textures[QUEUE_DIRECT];
-};
+   libretro_queue_slot_t slots[4];
+   retro_atomic_int_t pending;
+   retro_atomic_int_t taking;
+   retro_atomic_int_t handed;
+   int generation;
+   const void *direct_textures[LIBRETRO_QUEUE_DIRECT];
+} libretro_queue_t;
 
-void QueueInit(OutputQueue* queue);
-/* GPU thread: the image to draw the next picture into */
-u32 QueueAcquireTarget(OutputQueue* queue);
-/* GPU thread: a description's slot the frontend is not using */
-u32 QueueFreeDirect(OutputQueue* queue);
-void QueuePublish(OutputQueue* queue, int kind, u32 index, const void* texture, u32 width,
-                  u32 height, u64 fence_value);
-/* frontend's thread: the picture to hand over, if a new one */
-bool QueueTake(OutputQueue* queue, Published* out);
-/* frontend's thread: handed over, and the frontend's frame reading it
- * submitted */
-void QueueHanded(OutputQueue* queue);
-bool QueueHolds(OutputQueue* queue, const void* texture);
-/* the textures handed on in place that the frontend may read, at most
- * three */
-u32 QueueHeldDirect(OutputQueue* queue, const void** textures);
+void libretro_queue_init(libretro_queue_t *queue);
 
-/* What each sync index of the frontend can name: the frontend reads the
- * picture where it is drawn, so there is one target per index the
- * frontend can be reading from while the next picture is drawn. */
-enum
-{
-  OUTPUT_MAX_SLOTS = 32
-};
+/* The GPU thread: the image to draw the next picture into */
+uint32_t libretro_queue_acquire_target(libretro_queue_t *queue);
+/* a description's slot the frontend is not using */
+uint32_t libretro_queue_free_direct(libretro_queue_t *queue);
+void libretro_queue_publish(libretro_queue_t *queue, int kind, uint32_t index,
+      const void *texture, uint32_t width, uint32_t height, uint64_t fence_value);
+/* the textures handed on in place that the frontend may read, at most three, into textures */
+uint32_t libretro_queue_held_direct(libretro_queue_t *queue, const void **textures);
+bool libretro_queue_holds(libretro_queue_t *queue, const void *texture);
 
-#ifdef _WIN32
-/* Direct3D 11: with version 2 of the interface one target per sync
- * index, named with set_texture and read where it is; with version 1
- * one target, which the frontend reads from pixel shader slot 0 while
- * video_refresh runs. */
-class DX11Output final : public FrameOutput
-{
-public:
-  DX11Output(retro_hw_render_interface_d3d11* v2, u32 width, u32 height);
-  ~DX11Output();
-  bool Create();
+/* The frontend's thread: the picture to hand over, if there is a new one */
+bool libretro_queue_take(libretro_queue_t *queue, libretro_picture_t *out);
+/* handed over, and the frontend's frame reading it submitted */
+void libretro_queue_handed(libretro_queue_t *queue);
 
-  struct gfx_framebuffer* Acquire();
-  void Present();
-  bool PresentTexture(const struct gfx_texture* texture, u32 width, u32 height);
-  u32 GetWidth() const { return m_width; }
-  u32 GetHeight() const { return m_height; }
+RETRO_END_DECLS
 
-private:
-  struct gfx_texture* m_textures[OUTPUT_MAX_SLOTS] = {};
-  struct gfx_framebuffer* m_framebuffers[OUTPUT_MAX_SLOTS] = {};
-  retro_hw_render_interface_d3d11* m_v2;   /* NULL on version 1 */
-  u32 m_width;
-  u32 m_height;
-  u32 m_current;
-};
-
-/* Direct3D 12: with version 2 of the interface one target per sync
- * index, handed over with the fence its picture completes on and read
- * where it is; with version 1 one target, which the frontend copies.
- * Threaded, the GPU thread draws and publishes and the frontend's thread
- * hands over (OutputQueue), and a texture handed on in place is kept in
- * the state the frontend reads it in at every execution while the
- * frontend may read it. */
-class DX12Output final : public FrameOutput
-{
-public:
-  DX12Output(retro_hw_render_interface_d3d12* iface, u32 width, u32 height, bool threaded);
-  ~DX12Output();
-  bool Create();
-
-  struct gfx_framebuffer* Acquire();
-  void Present();
-  bool PresentTexture(const struct gfx_texture* texture, u32 width, u32 height);
-  void KeepReadable();
-  bool IsTextureHeld(const struct gfx_texture* texture);
-  bool HandOver();
-  u32 GetWidth() const { return m_width; }
-  u32 GetHeight() const { return m_height; }
-
-private:
-  void Hand(dx12_texture* texture, u32 width, u32 height);
-  void Publish(int kind, u32 index, dx12_texture* texture, u32 width, u32 height);
-  static void BeforeExecute(void* opaque);
-
-  bool m_threaded;
-  OutputQueue m_queue;
-
-  dx12_texture* m_textures[OUTPUT_MAX_SLOTS] = {};
-  dx12_framebuffer* m_framebuffers[OUTPUT_MAX_SLOTS] = {};
-  /* A texture handed on where it is: version 2 reads it until another
-   * picture is handed on, so it is kept in the state the frontend reads
-   * it in meanwhile. */
-  dx12_texture* m_direct;
-  retro_hw_render_interface_d3d12* m_iface;
-  u32 m_width;
-  u32 m_height;
-  u32 m_current;
-  bool m_v2;
-};
 #endif
-
-#ifdef HAS_VULKAN
-/* Vulkan: one image per sync index, read by the frontend where it is,
- * in shader-read layout, on the queue both submit to.
- *
- * Threaded, the GPU thread draws and publishes and the frontend's thread
- * hands over (OutputQueue), and a texture handed on in place is kept in
- * shader-read layout at every submission while the frontend may read
- * it. */
-class VKOutput final : public FrameOutput
-{
-public:
-  VKOutput(retro_hw_render_interface_vulkan* iface, u32 width, u32 height, bool threaded);
-  ~VKOutput();
-  bool Create();
-
-  struct gfx_framebuffer* Acquire();
-  void Present();
-  bool PresentTexture(const struct gfx_texture* texture, u32 width, u32 height);
-  void KeepReadable();
-  bool IsTextureHeld(const struct gfx_texture* texture);
-  bool HandOver();
-  u32 GetWidth() const { return m_width; }
-  u32 GetHeight() const { return m_height; }
-
-private:
-  void DropDirect();
-  static void BeforeSubmit(void* opaque, VkCommandBuffer command_buffer);
-
-  bool m_threaded;
-  OutputQueue m_queue;
-  retro_vulkan_image m_direct_images[QUEUE_DIRECT];
-
-  retro_vulkan_image m_images[OUTPUT_MAX_SLOTS];
-  vulkan_texture_t* m_textures[OUTPUT_MAX_SLOTS] = {};
-  vulkan_framebuffer_t* m_framebuffers[OUTPUT_MAX_SLOTS] = {};
-  /* A texture handed on where it is, through its 2D view: the frontend
-   * reads it until another picture is handed on, so it is kept in
-   * shader-read layout meanwhile. */
-  retro_vulkan_image m_direct_image;
-  vulkan_texture_t* m_direct;
-  retro_hw_render_interface_vulkan* m_iface;
-  u32 m_width;
-  u32 m_height;
-  u32 m_current;
-};
-#endif
-}  // namespace Video
-}  // namespace Libretro

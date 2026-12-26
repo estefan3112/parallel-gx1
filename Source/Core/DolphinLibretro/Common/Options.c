@@ -1887,7 +1887,7 @@ static int CompareKeys(const void *a, const void *b)
 }
 
 /* The index of the option named key, or -1. */
-/* The keys are one object each (inline constexpr in Options.h), the
+/* The keys are one object each (OptionsC.h), the
  * pointers callers pass and option_defs hold alike: a key's index is found
  * by its address, in a slot the binary search fills. A slot is checked
  * against option_defs before it is trusted, so a racing writer can only

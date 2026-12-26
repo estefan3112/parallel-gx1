@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* The deko3d backend as VideoCommon picks it by name. It is made on the frontend's device
- * (DolphinLibretro/Video.cpp). */
+ * (DolphinLibretro/Video.c). */
 
 #include <stddef.h>
 

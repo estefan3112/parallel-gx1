@@ -50,7 +50,7 @@ VkRenderPass vulkan_get_render_pass(VkFormat color_format, VkFormat depth_format
 /* The driver's cache to disk; and to disk, then the one of the settings now */
 void vulkan_save_pipeline_cache(void);
 void vulkan_reload_pipeline_cache(void);
-/* Where on disk, by the settings (VKMain.cpp) */
+/* Where on disk, by the settings (VKMain.c) */
 void vulkan_pipeline_cache_path(char *path, size_t size);
 
 /* The most descriptors of a type one set of any layout holds: a pool with this many for each set

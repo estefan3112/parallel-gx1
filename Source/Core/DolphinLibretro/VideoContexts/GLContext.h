@@ -10,7 +10,7 @@
 
 RETRO_BEGIN_DECLS
 
-/* The frontend's OpenGL context (Video.cpp), with a picture of the size the frontend was told of;
+/* The frontend's OpenGL context (Video.c), with a picture of the size the frontend was told of;
  * false until it is ready */
 bool libretro_gl_context(gl_context_t *context);
 

@@ -25,7 +25,7 @@ void dx12_context_execute(bool wait);
 void dx12_reset_sampler_allocators(void);
 void dx12_recreate_gx_root_signature(void);
 
-/* The device's part of self, drawing into output (a FrameOutput, NULL
+/* The device's part of self, drawing into output (a libretro_output_t, NULL
  * headless) at backbuffer_scale; it is the one in use after this */
 void dx12_gfx_init(struct gfx_device *self, void *output, float backbuffer_scale,
       const struct gfx_links *links);

@@ -83,9 +83,8 @@ MGBA_INC  := -I$(EXT_DIR)/mGBA/mgba/include -I$(EXT_DIR)/mGBA/makefile
 # ----------------------------------------------------------------------------
 # LIBRETRO_COMMON
 LIBRETRO_COMMON_SOURCES_C :=
-LIBRETRO_COMMON_SOURCES_CXX :=
 LIBRETRO_COMMON_SOURCES_ASM :=
-LIBRETRO_COMMON_SOURCES_OBJCXX :=
+LIBRETRO_COMMON_SOURCES_OBJC :=
 LIBRETRO_COMMON_SOURCES_C += \
 	$(CORE_DIR)/Externals/libretro-common/compat/compat_posix_string.c \
 	$(CORE_DIR)/Externals/libretro-common/compat/compat_strcasestr.c \
@@ -148,18 +147,16 @@ LIBRETRO_COMMON_SOURCES_C += \
 
 # FATFS
 FATFS_SOURCES_C :=
-FATFS_SOURCES_CXX :=
 FATFS_SOURCES_ASM :=
-FATFS_SOURCES_OBJCXX :=
+FATFS_SOURCES_OBJC :=
 FATFS_SOURCES_C += \
 	$(CORE_DIR)/Externals/FatFs/ff.c \
 	$(CORE_DIR)/Externals/FatFs/ffunicode.c
 
 # HIDAPI
 HIDAPI_SOURCES_C :=
-HIDAPI_SOURCES_CXX :=
 HIDAPI_SOURCES_ASM :=
-HIDAPI_SOURCES_OBJCXX :=
+HIDAPI_SOURCES_OBJC :=
 ifeq ($(OS_UNIX),1)
    HIDAPI_SOURCES_C += \
 	$(CORE_DIR)/Externals/hidapi/hidapi-src/libusb/hid.c
@@ -175,9 +172,8 @@ endif
 
 # LIBUSB
 LIBUSB_SOURCES_C :=
-LIBUSB_SOURCES_CXX :=
 LIBUSB_SOURCES_ASM :=
-LIBUSB_SOURCES_OBJCXX :=
+LIBUSB_SOURCES_OBJC :=
 LIBUSB_SOURCES_C += \
 	$(CORE_DIR)/Externals/libusb/libusb/libusb/core.c \
 	$(CORE_DIR)/Externals/libusb/libusb/libusb/descriptor.c \
@@ -210,9 +206,8 @@ endif
 
 # MGBA
 MGBA_SOURCES_C :=
-MGBA_SOURCES_CXX :=
 MGBA_SOURCES_ASM :=
-MGBA_SOURCES_OBJCXX :=
+MGBA_SOURCES_OBJC :=
 MGBA_SOURCES_C += \
 	$(CORE_DIR)/Externals/mGBA/mgba/src/core/bitmap-cache.c \
 	$(CORE_DIR)/Externals/mGBA/mgba/src/core/cache-set.c \
@@ -379,9 +374,8 @@ endif
 
 # DOLPHIN
 DOLPHIN_SOURCES_C :=
-DOLPHIN_SOURCES_CXX :=
 DOLPHIN_SOURCES_ASM :=
-DOLPHIN_SOURCES_OBJCXX :=
+DOLPHIN_SOURCES_OBJC :=
 DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/AudioCommon/FieldAudio.c \
 	$(CORE_DIR)/Source/Core/Common/AtomicMap.c \
@@ -710,11 +704,18 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextures/DITConfiguration.c \
 	$(CORE_DIR)/Source/Core/InputCommon/DynamicInputTextures/DITSpecification.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Audio.c \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/Boot.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Cheats.c \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/Disks.c \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/GpuThread.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Host.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Input.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/InputDevices.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/Log.c \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/Main.c \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/Output.c \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/Settings.c \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/Video.c \
 	$(CORE_DIR)/Source/Core/DolphinLibretro/VR.c \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/AMMediaboard.c \
 	$(CORE_DIR)/Source/Core/Core/HW/DVD/DVDInterface.c \
@@ -801,11 +802,6 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/Interpreter/Interpreter_SystemRegisters.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/PPCTables.c \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/EXI_DeviceMic.c
-DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/DolphinLibretro/Boot.cpp \
-	$(CORE_DIR)/Source/Core/DolphinLibretro/Main.cpp \
-	$(CORE_DIR)/Source/Core/DolphinLibretro/Video.cpp \
-	$(CORE_DIR)/Source/Core/DolphinLibretro/Output.cpp
 ifneq (,$(filter 1,$(OS_UNIX) $(OS_APPLE)))
    DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/Logging/ConsoleListenerNix.c
@@ -865,9 +861,9 @@ ifeq ($(HAVE_VULKAN),1)
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKShader.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VKTexture.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VulkanContext.c \
-	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VulkanLoader.c
-   DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/DolphinLibretro/Vulkan.cpp
+	$(CORE_DIR)/Source/Core/VideoBackends/Vulkan/VulkanLoader.c \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/OutputVulkan.c \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/Vulkan.c
 endif
 ifeq ($(HAVE_DEKO3D),1)
    DOLPHIN_SOURCES_C += \
@@ -931,7 +927,9 @@ ifeq ($(HAVE_D3D),1)
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Main.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Objects.c \
 	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Queries.c \
-	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Textures.c
+	$(CORE_DIR)/Source/Core/VideoBackends/D3D12/DX12Textures.c \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/OutputD3D11.c \
+	$(CORE_DIR)/Source/Core/DolphinLibretro/OutputD3D12.c
 endif
 ifeq ($(ARCH_ARM64),1)
    DOLPHIN_SOURCES_C += \
@@ -970,8 +968,8 @@ ifeq ($(OS_APPLE),1)
    DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/MemArenaDarwin.c \
 	$(CORE_DIR)/Source/Core/Core/HW/EXI/BBA/TAP_Unix.c
-   DOLPHIN_SOURCES_OBJCXX += \
-	$(CORE_DIR)/Source/Core/Common/CommonFuncsObjC.mm
+   DOLPHIN_SOURCES_OBJC += \
+	$(CORE_DIR)/Source/Core/Common/CommonFuncsObjC.m
 endif
 ifeq ($(OS_IOS),1)
    DOLPHIN_SOURCES_C += \
@@ -981,9 +979,8 @@ endif
 # ----------------------------------------------------------------------------
 # Per-library flags
 # ----------------------------------------------------------------------------
-# <LIB>_FLAGS applies to every object of that library, <LIB>_CFLAGS and
-# <LIB>_CXXFLAGS to its C and C++ objects only. Third-party code builds
-# with warnings off.
+# <LIB>_FLAGS applies to every object of that library, <LIB>_CFLAGS to its C
+# objects only. Third-party code builds with warnings off.
 
 
 FATFS_FLAGS := -w -I$(EXT_DIR)/FatFs
@@ -1060,14 +1057,13 @@ DOLPHIN_FLAGS := \
 	-isystem $(EXT_DIR)/libusb/libusb/libusb \
 	-Wall -Wtype-limits -Wsign-compare -Wignored-qualifiers -Wuninitialized -Wshadow \
 	-Winit-self -Wmissing-declarations -Wimplicit-fallthrough -Werror=format -Wno-trigraphs
-DOLPHIN_CXXFLAGS := -std=c++23
 ifeq ($(HAVE_HIDAPI),1)
    DOLPHIN_FLAGS += -DHAVE_HIDAPI=1
 endif
 ifeq ($(OS_WIN),1)
    DOLPHIN_FLAGS += -DNOMINMAX -DUNICODE -D_UNICODE -DWIN32_LEAN_AND_MEAN \
 	-D_CRT_NONSTDC_NO_WARNINGS -D_CRT_SECURE_NO_DEPRECATE -D_CRT_SECURE_NO_WARNINGS \
-	-D_SCL_SECURE_NO_WARNINGS -D_SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING \
+	-D_SCL_SECURE_NO_WARNINGS \
 	-D_WINSOCK_DEPRECATED_NO_WARNINGS -DSTRSAFE_NO_DEPRECATE -DHID_API_NO_EXPORT_DEFINE
 endif
 ifeq ($(OS_ANDROID),1)

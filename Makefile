@@ -12,7 +12,7 @@ endif
 
 # Windows is recognised from the environment every Windows shell sets (all
 # MSYS2 environments included, whatever uname -s reports there) or from a
-# MinGW-w64 compiler, so a cross build needs only CC/CXX.
+# MinGW-w64 compiler, so a cross build needs only CC.
 ifeq ($(platform),)
    platform = unix
    UNAME_S := $(shell uname -s 2>/dev/null)
@@ -31,9 +31,6 @@ endif
 ifneq (,$(filter win win64,$(platform)))
    ifeq ($(origin CC),default)
       CC := gcc
-   endif
-   ifeq ($(origin CXX),default)
-      CXX := g++
    endif
 endif
 
@@ -84,7 +81,6 @@ HAVE_DEKO3D        ?= 0
 
 FLAGS    :=
 CFLAGS   :=
-CXXFLAGS :=
 LDFLAGS  :=
 LIBS     :=
 
@@ -104,9 +100,9 @@ ifneq (,$(filter unix webos,$(platform)))
       HAVE_HIDAPI := 1
    endif
    ifeq ($(LINK_STATIC_LIBCPLUSPLUS),1)
-      LDFLAGS += -static-libgcc -static-libstdc++
+      LDFLAGS += -static-libgcc
    endif
-   LIBS += -lpthread -ldl -lrt
+   LIBS += -lpthread -ldl -lrt -lm
 
 # macOS
 else ifeq ($(platform), osx)
@@ -153,7 +149,6 @@ else ifneq (,$(filter ios-arm64 tvos-arm64,$(platform)))
       MINVER_FLAG := -miphoneos-version-min=$(IOS_MINVER)
    endif
    CC      = cc -arch arm64 -isysroot $(IOSSDK)
-   CXX     = c++ -arch arm64 -isysroot $(IOSSDK)
    FLAGS   += $(MINVER_FLAG) -DIPHONEOS
    LDFLAGS += $(MINVER_FLAG)
    LIBS += -framework CoreFoundation -framework Foundation -framework IOKit -lobjc -lresolv
@@ -174,10 +169,8 @@ else ifneq (,$(filter android-arm64 android-x86_64,$(platform)))
    NDK_ROOT ?= $(ANDROID_NDK_ROOT)
    ANDROID_NDK_LLVM ?= $(NDK_ROOT)/toolchains/llvm/prebuilt/linux-x86_64
    CC  = $(ANDROID_NDK_LLVM)/bin/clang --target=$(ANDROID_TRIPLE)
-   CXX = $(ANDROID_NDK_LLVM)/bin/clang++ --target=$(ANDROID_TRIPLE)
    AR  = $(ANDROID_NDK_LLVM)/bin/llvm-ar
    FLAGS   += -DANDROID -funwind-tables
-   LDFLAGS += -static-libstdc++
    LIBS += -landroid -llog -latomic -lm -ldl
 
 # Nintendo Switch homebrew (devkitA64 and libnx): a static library, which
@@ -192,7 +185,6 @@ else ifeq ($(platform), libnx)
    LIBNX     ?= $(DEVKITPRO)/libnx
    PORTLIBS  ?= $(DEVKITPRO)/portlibs/switch
    CC  = $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-gcc
-   CXX = $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-g++
    AR  = $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-ar
    FLAGS += -D__SWITCH__=1 -DSWITCH=1 -DHAVE_LIBNX=1 -D_GNU_SOURCE \
 	-mtune=cortex-a57 -mtp=soft -fPIE -ffunction-sections \
@@ -208,14 +200,13 @@ else ifeq ($(platform), libounce)
    OS_SWITCH := 1
    TARGET    := $(TARGET_NAME)_libretro_libounce.elf
    CC  := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-gcc
-   CXX := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-g++
    AR  := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-ar
    fpic   := $(SWITCH2_SHARED_ARCH)
    SHARED := -shared -Wl,-soname,$(TARGET:.elf=.nro) -Wl,--version-script=link.T
    FLAGS += -D__SWITCH__=1 -D__SWITCH2__=1 -DSWITCH=1 -DHAVE_LIBNX=1 -D_GNU_SOURCE \
 	-I$(DEVKITPRO)/portlibs/switch2/include -I$(DEVKITPRO)/portlibs/switch/include \
 	-I$(DEVKITPRO)/libounce/include
-   LIBS += -L$(DEVKITPRO)/portlibs/switch2/lib -luam2rt -lstdc++ -lnx
+   LIBS += -L$(DEVKITPRO)/portlibs/switch2/lib -luam2rt -lstdc++ -lnx -lm
    HAVE_VULKAN    := 0
    HAVE_DEKO3D    := 1
    DEKO3D_SWITCH2 := 1
@@ -230,7 +221,7 @@ else
    HAVE_LIBUSB      := 1
    HAVE_HIDAPI      := 1
    HAVE_D3D         := 1
-   LDFLAGS += -static-libgcc -static-libstdc++ -static
+   LDFLAGS += -static-libgcc -static
    LIBS += -lsetupapi -lcfgmgr32 -lshlwapi -liphlpapi -lwinmm -lws2_32 -lbcrypt \
 	-ladvapi32 -lcrypt32 -lsecur32 -lole32 -loleaut32 -luuid -lshell32 \
 	-luser32 -lgdi32 -lkernel32 -lwinpthread
@@ -250,7 +241,7 @@ ifeq ($(STATS), 1)
 endif
 
 # PERF_TEST=1: the frontend's performance counters around retro_run's
-# field and frame hand-over (DolphinLibretro/Main.cpp); its objects and
+# field and frame hand-over (DolphinLibretro/Main.c); its objects and
 # core sit beside the release ones.
 ifeq ($(PERF_TEST), 1)
    OBJ_DIR := $(OBJ_DIR)-perf
@@ -307,8 +298,7 @@ FLAGS += -fno-strict-aliasing -fno-exceptions -fomit-frame-pointer
 ifneq (,$(fpic))
    FLAGS += $(fpic) -fno-semantic-interposition
 endif
-FLAGS    += -fvisibility=hidden
-CXXFLAGS += -fvisibility-inlines-hidden
+FLAGS += -fvisibility=hidden
 
 ifeq ($(DEBUG), 1)
    FLAGS += -O0 -g -D_DEBUG
@@ -326,9 +316,8 @@ ifneq ($(SANITIZER),)
    LDFLAGS += -fsanitize=$(SANITIZER)
 endif
 
-CFLAGS   := $(FLAGS) $(CFLAGS)
-CXXFLAGS := $(FLAGS) $(CXXFLAGS)
-LDFLAGS  += $(fpic) $(SHARED)
+CFLAGS  := $(FLAGS) $(CFLAGS)
+LDFLAGS += $(fpic) $(SHARED)
 
 # ----------------------------------------------------------------------------
 # Objects
@@ -339,7 +328,7 @@ LDFLAGS  += $(fpic) $(SHARED)
 obj_of = $(patsubst %,$(OBJ_DIR)/%.o,$(1))
 
 define LIB_template
-$(1)_OBJECTS := $$(call obj_of,$$($(1)_SOURCES_C) $$($(1)_SOURCES_CXX) $$($(1)_SOURCES_ASM) $$($(1)_SOURCES_OBJCXX))
+$(1)_OBJECTS := $$(call obj_of,$$($(1)_SOURCES_C) $$($(1)_SOURCES_ASM) $$($(1)_SOURCES_OBJC))
 $$($(1)_OBJECTS): GROUP := $(1)
 OBJECTS += $$($(1)_OBJECTS)
 endef
@@ -350,7 +339,7 @@ DEPS := $(OBJECTS:.o=.d)
 
 # The toolchain and configuration a tree was built with; a change wipes it,
 # since nothing in an object's name says which compiler produced it.
-BUILD_TAG := $(CC)|$(CXX)|$(platform)|$(arch)|$(DEBUG)|$(LTO)|$(SANITIZER)|$(HAVE_VULKAN)$(HAVE_DEKO3D:0=)
+BUILD_TAG := $(CC)|$(platform)|$(arch)|$(DEBUG)|$(LTO)|$(SANITIZER)|$(HAVE_VULKAN)$(HAVE_DEKO3D:0=)
 BUILD_TAG_STATUS := $(shell \
 	if [ "`cat $(OBJ_DIR)/.build-tag 2>/dev/null`" != "$(BUILD_TAG)" ]; then \
 		rm -rf $(OBJ_DIR); mkdir -p $(OBJ_DIR); \
@@ -383,7 +372,7 @@ ifeq ($(STATIC_LINKING),1)
 	rm -f $@
 	$(AR) rcs $@ $(LINK_OBJECTS)
 else
-	$(CXX) -o $@ $(LINK_OBJECTS) $(LDFLAGS) $(LIBS)
+	$(CC) -o $@ $(LINK_OBJECTS) $(LDFLAGS) $(LIBS)
 endif
 
 ifeq ($(platform), libounce)
@@ -398,20 +387,10 @@ $(OBJ_DIR)/%.c.o: %.c
 	@$(if $(E),echo CC $<,)
 	$(CC) $(CFLAGS) $($(GROUP)_FLAGS) $($(GROUP)_CFLAGS) $(FILE_FLAGS_$(abspath $<)) -MMD -MP -c $< -o $@
 
-$(OBJ_DIR)/%.cpp.o: %.cpp
+$(OBJ_DIR)/%.m.o: %.m
 	@mkdir -p $(@D)
-	@$(if $(E),echo CXX $<,)
-	$(CXX) $(CXXFLAGS) $($(GROUP)_FLAGS) $($(GROUP)_CXXFLAGS) $(FILE_FLAGS_$(abspath $<)) -MMD -MP -c $< -o $@
-
-$(OBJ_DIR)/%.cc.o: %.cc
-	@mkdir -p $(@D)
-	@$(if $(E),echo CXX $<,)
-	$(CXX) $(CXXFLAGS) $($(GROUP)_FLAGS) $($(GROUP)_CXXFLAGS) $(FILE_FLAGS_$(abspath $<)) -MMD -MP -c $< -o $@
-
-$(OBJ_DIR)/%.mm.o: %.mm
-	@mkdir -p $(@D)
-	@$(if $(E),echo OBJCXX $<,)
-	$(CXX) -x objective-c++ $(CXXFLAGS) $($(GROUP)_FLAGS) $($(GROUP)_CXXFLAGS) $(FILE_FLAGS_$(abspath $<)) -MMD -MP -c $< -o $@
+	@$(if $(E),echo OBJC $<,)
+	$(CC) $(CFLAGS) $($(GROUP)_FLAGS) $(FILE_FLAGS_$(abspath $<)) -MMD -MP -c $< -o $@
 
 $(OBJ_DIR)/%.S.o: %.S
 	@mkdir -p $(@D)

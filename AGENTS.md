@@ -615,6 +615,14 @@ delivery summary, not in the commit message.
   must print PASS. Run it for any change to `Core/ActionReplay.c`,
   `Core/ARDecrypt.c`, `Core/CheatCodes.c`, `Core/GeckoCode.c`,
   `Core/PatchEngine.c` or `DolphinLibretro/Cheats.c`.
+  `Tools/stutter/frontend.sh <core> [reference core]` does what a frontend
+  may do around a game: loads nothing or half of what the Game Boy Player
+  takes, a second game after a larger one, changes the discs, saves and
+  loads states, and gives the options values by chance, changing them while
+  the game runs. With a reference core, the settings they come to and the
+  sizes the frontend is told have to be that one's. It must print PASS. Run
+  it for any change to `DolphinLibretro/Main.c`, `Boot.c`, `Disks.c`,
+  `Settings.c` or `Video.c`.
 
 ### Measuring honestly
 

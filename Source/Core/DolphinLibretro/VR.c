@@ -85,7 +85,7 @@ void libretro_vr_apply_config(void)
 
    /* The headset's field of view must cover each eye's whole half of the frame. Without VR,
     * Dolphin stretches over the frame and the frontend is given the option's aspect ratio
-    * (Main.cpp, FrameAspect). */
+    * (Main.c, frame_aspect). */
    const int aspect = mode == LIBRETRO_VR_IMMERSIVE || !enabled
                             ? ASPECT_MODE_STRETCH
                             : libretro_options_get_int(libretro_option_gfx_settings_aspect_ratio,

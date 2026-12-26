@@ -51,7 +51,7 @@ environment) are detected; other targets take `platform=`:
 | tvOS | `make platform=tvos-arm64` | `parallel_gamecubewii_libretro_tvos.dylib` |
 | Android | `make platform=android-arm64` (or `android-x86_64`), NDK from `ANDROID_NDK_ROOT` | `parallel_gamecubewii_libretro_android.so` |
 
-Cross builds pass the compilers, e.g. `make CC=aarch64-linux-gnu-gcc CXX=aarch64-linux-gnu-g++`.
+Cross builds pass the compiler, e.g. `make CC=aarch64-linux-gnu-gcc`.
 `DEBUG=1`, `LTO=-flto` and `SANITIZER=address,undefined` are available everywhere.
 
 ## Uninstalling

@@ -25,7 +25,7 @@ struct video_backend
    /* What it can do, into g_backend_info */
    void (*fill_info)(void);
    /* Brought up, at a scale of the output. NULL where the frontend owns the device: its glue does
-    * it, once it has that (DolphinLibretro/Video.cpp). */
+    * it, once it has that (DolphinLibretro/Video.c). */
    bool (*init)(float backbuffer_scale);
    void (*shutdown)(void);
 };

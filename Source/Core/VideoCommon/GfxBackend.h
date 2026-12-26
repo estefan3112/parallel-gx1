@@ -441,7 +441,7 @@ struct gfx_links
 
 void gfx_links_fill(struct gfx_links *out);
 
-/* A frame output (FrameOutput.h), which a device draws its pictures into;
+/* A frame output (DolphinLibretro/Output.h), which a device draws its pictures into;
  * NULL is let be by gfx_output_delete alone */
 struct gfx_framebuffer *gfx_output_acquire(void *output);
 void gfx_output_present(void *output);

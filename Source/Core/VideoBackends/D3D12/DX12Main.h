@@ -13,7 +13,7 @@ RETRO_BEGIN_DECLS
 
 struct gfx_device;
 
-/* The backend brought up on the frontend's device (DolphinLibretro/Video.cpp) */
+/* The backend brought up on the frontend's device (DolphinLibretro/OutputD3D12.c) */
 
 /* What it can do, into g_backend_info: again once the context has the device */
 void dx12_fill_backend_info(void);

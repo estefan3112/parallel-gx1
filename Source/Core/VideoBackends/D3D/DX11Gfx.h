@@ -12,8 +12,8 @@
 
 RETRO_BEGIN_DECLS
 
-/* Makes self the device in use (g_gfx_ops), drawing its pictures into output (FrameOutput.h),
- * which it takes, at backbuffer_scale. False if out of memory. */
+/* Makes self the device in use (g_gfx_ops), drawing its pictures into output
+ * (DolphinLibretro/Output.h), which it takes, at backbuffer_scale. False if out of memory. */
 bool dx11_gfx_install(struct gfx_device *self, void *output, float backbuffer_scale);
 
 /* Everything bound on the context again, after someone else used it */
