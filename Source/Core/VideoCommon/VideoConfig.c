@@ -3,6 +3,8 @@
 
 #include "VideoCommon/VideoConfig.h"
 
+#include <string.h>
+
 #include <retro_atomic.h>
 #include <retro_miscellaneous.h>
 
@@ -33,6 +35,31 @@ static size_t s_callback_id = COMMON_CONFIG_NO_CALLBACK;
 /* The settings changed while the game runs: the video side takes them after its next frame. */
 static retro_atomic_int_t s_refresh_wanted;
 static event_hook_t s_after_frame_hook;
+/* What the upscaler wants, and what of it g_Config has */
+static retro_atomic_int_t s_upscaler_scale;
+static int s_upscaler_scale_taken;
+/* VIDEO_CPU_* */
+static retro_atomic_int_t s_cpu_settings;
+
+/* The settings, and what the upscaler wants instead */
+static void refresh(void)
+{
+   const int scale = retro_atomic_load_relaxed_int(&s_upscaler_scale);
+   video_config_refresh(&g_Config);
+   video_config_verify_validity(&g_Config);
+   g_Config.bMotionVectors = scale > 0;
+   if (scale > 0)
+   {
+      g_Config.iMultisamples = 1;
+      g_Config.iEFBScale     = scale;
+   }
+   s_upscaler_scale_taken = scale;
+}
+
+void video_config_set_upscaler_scale(int scale)
+{
+   retro_atomic_store_relaxed_int(&s_upscaler_scale, scale);
+}
 
 static void video_config_changed(void *user)
 {
@@ -44,17 +71,15 @@ static void video_config_changed(void *user)
       retro_atomic_store_release_int(&s_refresh_wanted, 1);
       return;
    }
-   video_config_refresh(&g_Config);
-   video_config_verify_validity(&g_Config);
+   refresh();
 }
 
 static void take_changes(void)
 {
-   if (!retro_atomic_load_acquire_int(&s_refresh_wanted)
-         || !retro_atomic_exchange_int(&s_refresh_wanted, 0))
-      return;
-   video_config_refresh(&g_Config);
-   video_config_verify_validity(&g_Config);
+   const bool is_wanted = retro_atomic_load_acquire_int(&s_refresh_wanted)
+      && retro_atomic_exchange_int(&s_refresh_wanted, 0);
+   if (is_wanted || retro_atomic_load_relaxed_int(&s_upscaler_scale) != s_upscaler_scale_taken)
+      refresh();
 }
 
 void video_config_refresh(video_config_t *config)
@@ -238,7 +263,19 @@ bool video_config_active_side_by_side(void)
 
 void video_config_activate(void)
 {
-   g_ActiveConfig = g_Config;
+   const video_config_t *const now = &g_Config;
+   /* byte for byte, as check_changes compares them */
+   memcpy(&g_ActiveConfig, now, sizeof(g_ActiveConfig));
+   retro_atomic_store_relaxed_int(&s_cpu_settings,
+         (now->bImmediateXFB ? VIDEO_CPU_IMMEDIATE_XFB : 0)
+         | (now->bPerfQueriesEnable ? VIDEO_CPU_PERF_QUERIES : 0)
+         | (now->bBBoxEnable ? VIDEO_CPU_BBOX : 0)
+         | (now->bEFBAccessEnable ? VIDEO_CPU_EFB_ACCESS : 0));
+}
+
+bool video_config_cpu_has(int setting)
+{
+   return (retro_atomic_load_relaxed_int(&s_cpu_settings) & setting) != 0;
 }
 
 static u32 changed_bit(bool changed, u32 bit)
@@ -250,7 +287,10 @@ static u32 changed_bit(bool changed, u32 bit)
 static u32 changed_bits_since(const video_config_t *old, u32 old_host_bits, u32 host_bits)
 {
    const video_config_t *const now = &g_ActiveConfig;
-   return changed_bit(old_host_bits != host_bits, CONFIG_CHANGE_BIT_HOST_CONFIG)
+   /* mono depth is in the EFB copies' shaders, which are made again with the others */
+   return changed_bit(old_host_bits != host_bits
+                     || old->bStereoEFBMonoDepth != now->bStereoEFBMonoDepth,
+               CONFIG_CHANGE_BIT_HOST_CONFIG)
          | changed_bit(old->stereo_mode != now->stereo_mode, CONFIG_CHANGE_BIT_STEREO_MODE)
          | changed_bit(old->iMultisamples != now->iMultisamples, CONFIG_CHANGE_BIT_MULTISAMPLES)
          | changed_bit(old->iMaxAnisotropy != now->iMaxAnisotropy, CONFIG_CHANGE_BIT_ANISOTROPY)
@@ -280,6 +320,8 @@ static void check_changes(void *user, void *data)
    (void)data;
 
    take_changes();
+   if (!memcmp(&g_ActiveConfig, &g_Config, sizeof(g_Config)))
+      return;
    old_host_config = shader_host_config_current();
    old = g_ActiveConfig;
    video_config_activate();

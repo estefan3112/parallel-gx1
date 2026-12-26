@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #include <boolean.h>
+#include <retro_atomic.h>
 #include <retro_inline.h>
 
 #include "Core/HW/GPFifo.h"
@@ -293,7 +294,8 @@ static INLINE uint16_t mmio_handler_read16(mmio_read16_t *h, mmio_system_t *syst
       case MMIO_HANDLER_CONSTANT:
          return h->value;
       case MMIO_HANDLER_DIRECT:
-         return (uint16_t)(*h->ptr & h->mask);
+         /* a register can be half of a word another thread reads whole (the CP's) */
+         return (uint16_t)(retro_atomic_load_relaxed_u16((retro_atomic_u16_t*)h->ptr) & h->mask);
       case MMIO_HANDLER_COMPLEX:
          return h->fn(system, h->ctx, addr);
       default:
@@ -340,7 +342,7 @@ static INLINE void mmio_handler_write16(mmio_write16_t *h, mmio_system_t *system
       case MMIO_HANDLER_NOP:
          return;
       case MMIO_HANDLER_DIRECT:
-         *h->ptr = (uint16_t)(val & h->mask);
+         retro_atomic_store_relaxed_u16((retro_atomic_u16_t*)h->ptr, (uint16_t)(val & h->mask));
          return;
       case MMIO_HANDLER_COMPLEX:
          h->fn(system, h->ctx, addr, val);

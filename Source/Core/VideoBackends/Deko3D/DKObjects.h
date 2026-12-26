@@ -109,7 +109,7 @@ bool deko_shader_upload(struct deko_shader *shader);
 /* The pools the objects come from, made at boot, so that play allocates
  * nothing. shader_cache: whether shaders keep their module for the disk
  * cache once their code is in GPU memory. */
-void deko_objects_init(const bool *shader_cache);
+void deko_objects_init(bool shader_cache);
 void deko_objects_shutdown(void);
 
 /* The entries of the interface that make and are these objects */

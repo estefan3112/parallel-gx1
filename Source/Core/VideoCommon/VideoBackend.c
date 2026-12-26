@@ -154,7 +154,7 @@ void video_output_xfb(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height, 
    if (!s_initialized || !presenter_active())
       return;
 
-   if (!g_ActiveConfig.bImmediateXFB)
+   if (!video_config_cpu_has(VIDEO_CPU_IMMEDIATE_XFB))
    {
       struct vi_swap swap;
       swap.xfb_addr = xfb_addr;
@@ -182,7 +182,7 @@ static void flush_queries_on_gpu(void *data)
 
 u32 video_query_result(u32 type)
 {
-   if (!g_ActiveConfig.bPerfQueriesEnable)
+   if (!video_config_cpu_has(VIDEO_CPU_PERF_QUERIES))
       return 0;
    fifo_sync_gpu(core_system_fifo(core_system_instance()), true);
    if (!gfx_is_query_flushed())
@@ -208,7 +208,7 @@ u16 video_bounding_box(u32 side)
    static bool told_unsupported;
    struct bounding_box_read read;
 
-   if (!g_ActiveConfig.bBBoxEnable)
+   if (!video_config_cpu_has(VIDEO_CPU_BBOX))
    {
       if (!told_disabled)
          common_log(COMMON_LOG_LERROR, COMMON_LOG_VIDEO, __FILE__, __LINE__,
@@ -289,6 +289,10 @@ bool video_backend_init_shared(struct gfx_device *gfx, struct gfx_perf_query *pe
    g_perf_query = perf_query;
    g_bounding_box = bounding_box;
 
+   /* before what is made here takes from the settings: nothing tells it of them again until they
+    * change */
+   video_config_verify_validity(&g_Config);
+   video_config_activate();
    has_texture_cache = texture_cache_init();
    widescreen_init();
    if (!vertex_manager_init() || !shader_cache_init()
@@ -306,8 +310,6 @@ bool video_backend_init_shared(struct gfx_device *gfx, struct gfx_perf_query *pe
    if (!game_goes_on)
       init_emulated_state();
 
-   video_config_verify_validity(&g_Config);
-   video_config_activate();
    if (g_Config.bDumpTextures)
       core_display_message("Texture Dumping is enabled. This will reduce performance.");
 

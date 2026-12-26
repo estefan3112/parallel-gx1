@@ -109,10 +109,11 @@ typedef struct fifo_manager
   retro_eventcount_t sync_wakeup_wake;
 
   size_t config_callback_id;
-  bool config_sync_gpu;
-  int config_sync_gpu_max_distance;
-  int config_sync_gpu_min_distance;
-  float config_sync_gpu_overclock;
+  /* the settings, which any thread changes and both sides read */
+  retro_atomic_int_t config_sync_gpu;
+  retro_atomic_int_t config_sync_gpu_max_distance;
+  retro_atomic_int_t config_sync_gpu_min_distance;
+  retro_atomic_int_t config_sync_gpu_overclock; /* a float's bits */
 } fifo_manager_t;
 
 /* Made with the system, whose parts it uses, before Init; gone with it */
@@ -135,7 +136,7 @@ static INLINE bool fifo_use_deterministic_gpu_thread(const fifo_manager_t* fifo)
 
 static INLINE bool fifo_use_sync_gpu(const fifo_manager_t* fifo)
 {
-  return fifo->config_sync_gpu;
+  return retro_atomic_load_relaxed_int(&fifo->config_sync_gpu) != 0;
 }
 
 /* With the deterministic GPU thread, until the GPU is done with what it has */

@@ -547,7 +547,7 @@ static const char *cp_unknown_opcode_advice(const command_processor_t *cp)
       return "This error is usually caused by the emulated GPU desyncing with the emulated CPU, "
          "but your current settings make this unlikely to happen. The error may also be caused by "
          "a game bug.";
-   if (ct_sync_on_skip_idle(cp->timing) || cp->gpu->config_sync_gpu)
+   if (ct_sync_on_skip_idle(cp->timing) || fifo_use_sync_gpu(cp->gpu))
       return "This error is usually caused by the emulated GPU desyncing with the emulated CPU. "
          "Turn off the \"Dual Core\" setting to avoid this.";
    return "Please change the \"SyncOnSkipIdle\" setting to \"True\"! "

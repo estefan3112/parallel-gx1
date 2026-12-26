@@ -15,7 +15,7 @@
 #include "VideoCommon/PixelEngine.h"
 #include "VideoCommon/VideoBackendKind.h"
 #include "VideoCommon/VideoCommon.h"
-#include "VideoCommon/VideoConfigC.h"
+#include "VideoCommon/VideoConfig.h"
 
 /* An access the video thread makes: a peek's value comes back in it */
 struct efb_access
@@ -55,7 +55,7 @@ static void poke_depth_on_gpu(void *data)
 
 static bool skips_access(u16 x, u16 y)
 {
-   return !g_ActiveConfig.bEFBAccessEnable || x >= EFB_WIDTH || y >= EFB_HEIGHT;
+   return !video_config_cpu_has(VIDEO_CPU_EFB_ACCESS) || x >= EFB_WIDTH || y >= EFB_HEIGHT;
 }
 
 static bool skips_poke(u16 x, u16 y)

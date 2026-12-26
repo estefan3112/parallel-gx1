@@ -108,10 +108,10 @@ void fifo_construct(fifo_manager_t* fifo, command_processor_t* cp, struct core_t
   retro_atomic_int_init(&fifo->sync_wakeup, 0);
   retro_eventcount_init(&fifo->sync_wakeup_wake);
   fifo->config_callback_id = COMMON_CONFIG_NO_CALLBACK;
-  fifo->config_sync_gpu = false;
-  fifo->config_sync_gpu_max_distance = 0;
-  fifo->config_sync_gpu_min_distance = 0;
-  fifo->config_sync_gpu_overclock = 0.0f;
+  retro_atomic_int_init(&fifo->config_sync_gpu, 0);
+  retro_atomic_int_init(&fifo->config_sync_gpu_max_distance, 0);
+  retro_atomic_int_init(&fifo->config_sync_gpu_min_distance, 0);
+  retro_atomic_int_init(&fifo->config_sync_gpu_overclock, 0);
 }
 
 void fifo_destroy(fifo_manager_t* fifo)
@@ -124,10 +124,33 @@ void fifo_destroy(fifo_manager_t* fifo)
 static void fifo_refresh_config(void* user)
 {
   fifo_manager_t* const fifo = (fifo_manager_t*)user;
-  fifo->config_sync_gpu = config_get_bool(&MAIN_SYNC_GPU);
-  fifo->config_sync_gpu_max_distance = config_get_int(&MAIN_SYNC_GPU_MAX_DISTANCE);
-  fifo->config_sync_gpu_min_distance = config_get_int(&MAIN_SYNC_GPU_MIN_DISTANCE);
-  fifo->config_sync_gpu_overclock = config_get_float(&MAIN_SYNC_GPU_OVERCLOCK);
+  const float overclock = config_get_float(&MAIN_SYNC_GPU_OVERCLOCK);
+  int bits;
+  memcpy(&bits, &overclock, sizeof(bits));
+  retro_atomic_store_relaxed_int(&fifo->config_sync_gpu, config_get_bool(&MAIN_SYNC_GPU));
+  retro_atomic_store_relaxed_int(&fifo->config_sync_gpu_max_distance,
+                                 config_get_int(&MAIN_SYNC_GPU_MAX_DISTANCE));
+  retro_atomic_store_relaxed_int(&fifo->config_sync_gpu_min_distance,
+                                 config_get_int(&MAIN_SYNC_GPU_MIN_DISTANCE));
+  retro_atomic_store_relaxed_int(&fifo->config_sync_gpu_overclock, bits);
+}
+
+static int fifo_max_distance(const fifo_manager_t* fifo)
+{
+  return retro_atomic_load_relaxed_int(&fifo->config_sync_gpu_max_distance);
+}
+
+static int fifo_min_distance(const fifo_manager_t* fifo)
+{
+  return retro_atomic_load_relaxed_int(&fifo->config_sync_gpu_min_distance);
+}
+
+static float fifo_gpu_overclock(const fifo_manager_t* fifo)
+{
+  const int bits = retro_atomic_load_relaxed_int(&fifo->config_sync_gpu_overclock);
+  float overclock;
+  memcpy(&overclock, &bits, sizeof(overclock));
+  return overclock;
 }
 
 void fifo_do_state(fifo_manager_t* fifo, pointer_wrap_t* p)
@@ -321,7 +344,7 @@ static u32 fifo_blocks_to_take(fifo_manager_t* fifo, u32 read_ptr)
   const u32 lo_watermark = cp_load_reg(&cp_fifo->CPLoWatermark);
   u32 blocks = distance / GATHER_PIPE_SIZE;
 
-  if (fifo->config_sync_gpu || blocks <= 1)
+  if (fifo_use_sync_gpu(fifo) || blocks <= 1)
     return 1;
   if (blocks > most)
     blocks = most;
@@ -498,8 +521,8 @@ static void fifo_gpu_loop_step(void* user)
       u32 blocks;
       u8* write_ptr;
 
-      if (fifo->config_sync_gpu &&
-          retro_atomic_load_seq_cst_int(&fifo->sync_ticks) < fifo->config_sync_gpu_min_distance)
+      if (fifo_use_sync_gpu(fifo) &&
+          retro_atomic_load_seq_cst_int(&fifo->sync_ticks) < fifo_min_distance(fifo))
         break;
 
       read_ptr = cp_load_reg(&cp_fifo->CPReadPointer);
@@ -518,13 +541,13 @@ static void fifo_gpu_loop_step(void* user)
 
       cp_set_status_from_gpu(command_processor);
 
-      if (fifo->config_sync_gpu)
+      if (fifo_use_sync_gpu(fifo))
       {
         int old;
-        cycles_executed = (u32)(int)(cycles_executed / fifo->config_sync_gpu_overclock);
+        cycles_executed = (u32)(int)(cycles_executed / fifo_gpu_overclock(fifo));
         old = retro_atomic_fetch_add_seq_cst_int(&fifo->sync_ticks, -(int)cycles_executed);
-        if (old >= fifo->config_sync_gpu_max_distance &&
-            old - (int)cycles_executed < fifo->config_sync_gpu_max_distance)
+        if (old >= fifo_max_distance(fifo) &&
+            old - (int)cycles_executed < fifo_max_distance(fifo))
         {
           fifo_sync_wakeup_set(fifo);
         }
@@ -539,7 +562,7 @@ static void fifo_gpu_loop_step(void* user)
     if (retro_atomic_load_seq_cst_int(&fifo->sync_ticks) > 0)
     {
       const int old = retro_atomic_exchange_int(&fifo->sync_ticks, 0);
-      if (old >= fifo->config_sync_gpu_max_distance)
+      if (old >= fifo_max_distance(fifo))
         fifo_sync_wakeup_set(fifo);
     }
 
@@ -593,7 +616,7 @@ static void fifo_signal_waiting_burst(fifo_manager_t* fifo)
 void fifo_wait_for_gpu_to_take_fifo(fifo_manager_t* fifo)
 {
   if (!fifo->is_dual_core || fifo->use_deterministic_gpu_thread ||
-      fifo->config_sync_gpu)
+      fifo_use_sync_gpu(fifo))
     return;
 
   fifo_signal_waiting_burst(fifo);
@@ -618,7 +641,7 @@ bool fifo_at_breakpoint(const cp_fifo_t* cp_fifo)
 void fifo_run_gpu_burst(fifo_manager_t* fifo)
 {
   if (fifo->is_dual_core && !fifo->use_deterministic_gpu_thread &&
-      !fifo->config_sync_gpu &&
+      !fifo_use_sync_gpu(fifo) &&
       cp_load_reg(&fifo->cp->fifo.CPReadWriteDistance) < FIFO_BURST_SIGNAL_AT)
   {
     if (!fifo->burst_waits)
@@ -642,7 +665,7 @@ void fifo_run_gpu(fifo_manager_t* fifo)
     gpu_loop_signal(&fifo->gpu_loop);
 
   /* wakes the sync GPU callback where it is suspended */
-  if ((!is_dual_core || fifo->use_deterministic_gpu_thread || fifo->config_sync_gpu) &&
+  if ((!is_dual_core || fifo->use_deterministic_gpu_thread || fifo_use_sync_gpu(fifo)) &&
       fifo->syncing_suspended)
   {
     fifo->syncing_suspended = false;
@@ -656,7 +679,7 @@ static int fifo_run_gpu_on_cpu(fifo_manager_t* fifo, int ticks)
   command_processor_t* const command_processor = fifo->cp;
   cp_fifo_t* const cp_fifo = &command_processor->fifo;
   bool reset_simd_state = false;
-  int available_ticks = (int)(ticks * fifo->config_sync_gpu_overclock) +
+  int available_ticks = (int)(ticks * fifo_gpu_overclock(fifo)) +
                         retro_atomic_load_seq_cst_int(&fifo->sync_ticks);
   while (cp_load_reg(&cp_fifo->bFF_GPReadEnable) && cp_load_reg(&cp_fifo->CPReadWriteDistance) &&
          !fifo_at_breakpoint(cp_fifo) && available_ticks >= 0)
@@ -739,15 +762,15 @@ static int fifo_wait_for_gpu_thread(fifo_manager_t* fifo, int ticks)
     return -1;
 
   /* wakes the GPU */
-  if (old < fifo->config_sync_gpu_min_distance && now >= fifo->config_sync_gpu_min_distance)
+  if (old < fifo_min_distance(fifo) && now >= fifo_min_distance(fifo))
     fifo_run_gpu(fifo);
 
   /* the GPU still asleep: longer */
-  if (now < fifo->config_sync_gpu_min_distance)
-    return GPU_TIME_SLOT_SIZE + fifo->config_sync_gpu_min_distance - now;
+  if (now < fifo_min_distance(fifo))
+    return GPU_TIME_SLOT_SIZE + fifo_min_distance(fifo) - now;
 
   /* waits for the GPU */
-  if (now >= fifo->config_sync_gpu_max_distance)
+  if (now >= fifo_max_distance(fifo))
     fifo_sync_wakeup_wait(fifo);
 
   return GPU_TIME_SLOT_SIZE;
@@ -761,7 +784,7 @@ static void fifo_sync_gpu_callback(core_system_t* system, u64 ticks, s64 cycles_
   ticks += cycles_late;
   if (!fifo->is_dual_core || fifo->use_deterministic_gpu_thread)
     next = fifo_run_gpu_on_cpu(fifo, (int)ticks);
-  else if (fifo->config_sync_gpu)
+  else if (fifo_use_sync_gpu(fifo))
     next = fifo_wait_for_gpu_thread(fifo, (int)ticks);
 
   fifo->syncing_suspended = next < 0;
@@ -775,7 +798,7 @@ void fifo_sync_gpu_for_register_access(fifo_manager_t* fifo)
 
   if (!fifo->is_dual_core || fifo->use_deterministic_gpu_thread)
     fifo_run_gpu_on_cpu(fifo, GPU_TIME_SLOT_SIZE);
-  else if (fifo->config_sync_gpu)
+  else if (fifo_use_sync_gpu(fifo))
     fifo_wait_for_gpu_thread(fifo, GPU_TIME_SLOT_SIZE);
 }
 

@@ -94,4 +94,22 @@ highest ${O}shader_compilation_mode=2 ${O}max_anisotropy=3 ${O}xfb_to_texture_en
 es
 es ${O}bbox_enabled=enabled ${O}per_queries_enable=enabled ${O}anti_aliasing=2
 EOF
+
+# The resolution changed while the game runs: another option changing with it
+# (one the pictures do not show) must not set it back
+T="--turn dolphin_"
+turned="${O}efb_scale=1 ${T}efb_scale=2"
+run "$CORE" native "" ${O}efb_scale=1
+run "$CORE" scale "" $turned
+run "$CORE" scale-and-more "" $turned \
+   ${O}defer_efb_copies=enabled ${T}defer_efb_copies=disabled
+if cmp -s "$OUT/gl-native/pictures.txt" "$OUT/gl-scale/pictures.txt"; then
+   echo "glpictures: FAIL (the resolution did not change; see $OUT/gl-scale)"
+   status=1
+elif cmp -s "$OUT/gl-scale/pictures.txt" "$OUT/gl-scale-and-more/pictures.txt"; then
+   echo "glpictures resolution changed with another option: PASS"
+else
+   echo "glpictures: FAIL (another option set the resolution back; see $OUT/gl-scale-and-more)"
+   status=1
+fi
 exit $status

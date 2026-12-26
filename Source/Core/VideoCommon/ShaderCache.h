@@ -42,7 +42,7 @@ void shader_cache_load(void);
  * waiting for all of it. */
 void shader_cache_shutdown(void);
 
-/* What the shaders are made for; reloaded after it is set */
+/* What the shaders are made for, with g_ActiveConfig's mono depth; reloaded after it is set */
 void shader_cache_set_host_config(const ShaderHostConfig *host_config);
 /* Makes every shader and pipeline again */
 void shader_cache_reload(void);

@@ -506,8 +506,9 @@ delivery summary, not in the commit message.
   on a context of EGL's with no window, Mesa's in software where there
   is no GPU), at two GL versions and on OpenGL ES, with the options that
   reach the rest of the renderer, fails on any error GL keeps of the
-  core's calls and compares the pictures with a reference core's; it must
-  print PASS. Run it for any change to the OpenGL renderer, with the
+  core's calls and compares the pictures with a reference core's. It also
+  changes the resolution while the game runs, alone and with another
+  option. It must print PASS. Run it for any change to the OpenGL renderer, with the
   parent's core as the reference.
   `Tools/stutter/d3dpictures.sh <core.dll> [reference core.dll]` does
   the same for the Direct3D renderers (`stutter --backend d3d11` and
@@ -623,6 +624,12 @@ delivery summary, not in the commit message.
   sizes the frontend is told have to be that one's. It must print PASS. Run
   it for any change to `DolphinLibretro/Main.c`, `Boot.c`, `Disks.c`,
   `Settings.c` or `Video.c`.
+  `Tools/stutter/races.sh <core>` plays the corpus and a FIFO log in dual
+  core with a core built with the thread sanitizer (`make
+  SANITIZER=thread TARGET=stutter-out/tsan.so`, which rebuilds everything),
+  on the software renderer and Vulkan, changing settings while it runs, and
+  fails on any data race in the core's code. Run it for any change to what
+  two threads share.
 
 ### Measuring honestly
 

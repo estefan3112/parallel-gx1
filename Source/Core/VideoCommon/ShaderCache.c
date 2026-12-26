@@ -128,6 +128,8 @@ static struct
    bool active;
    api_type_t api_type;
    ShaderHostConfig host_config;
+   /* stereo's depth copies are the first eye's */
+   bool mono_depth;
 
    struct shader_table shaders[NUM_SHADER_KINDS];
 
@@ -692,9 +694,13 @@ static struct gfx_pipeline *build_pipeline_once(
 /* On any thread; format NULL for the pipeline for every format */
 static struct gfx_pipeline *compile_efb_copy_to_vram(const EFBCopyFormat *format)
 {
-   struct gfx_shader *const shader = gfx_create_shader_from_build(
-         GFX_STAGE_PIXEL, efb_copy_pixel_shader_build, format, "EFB copy to VRAM pixel shader");
+   struct efb_copy_args args;
+   struct gfx_shader *shader;
    struct gfx_pipeline_config config;
+   args.format = format;
+   args.mono_depth = s_cache.mono_depth;
+   shader = gfx_create_shader_from_build(
+         GFX_STAGE_PIXEL, efb_copy_pixel_shader_build, &args, "EFB copy to VRAM pixel shader");
    if (!shader)
       return NULL;
    utility_config(&config, s_cache.efb_copy_vs,
@@ -1632,6 +1638,7 @@ bool shader_cache_init(void)
 
    s_cache.api_type = g_backend_info.api_type;
    s_cache.host_config = shader_host_config_current();
+   s_cache.mono_depth = g_ActiveConfig.bStereoEFBMonoDepth;
    if (!compile_shared_pipelines())
       return false;
    for (i = 0; i < WORK_CHUNKS_AT_BOOT; i++)
@@ -1745,6 +1752,7 @@ void shader_cache_shutdown(void)
 void shader_cache_set_host_config(const ShaderHostConfig *host_config)
 {
    s_cache.host_config = *host_config;
+   s_cache.mono_depth = g_ActiveConfig.bStereoEFBMonoDepth;
 }
 
 void shader_cache_reload(void)

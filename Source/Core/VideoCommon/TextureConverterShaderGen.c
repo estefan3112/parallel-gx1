@@ -360,7 +360,8 @@ bool efb_copy_pixel_shader_build(struct shader_build *sb, const void *arg)
 {
    static const unsigned in_dirs[2] = {RSLC_B_IN, RSLC_B_IN};
    static const char *const in_names[2] = {"uv", "y_offset"};
-   const EFBCopyFormat *const format = (const EFBCopyFormat *)arg;
+   const struct efb_copy_args *const args = (const struct efb_copy_args *)arg;
+   const EFBCopyFormat *const format = args->format;
    const struct rslc_type *in_types[2];
    struct copy_block blk;
    struct rslc_b_quals q;
@@ -384,7 +385,7 @@ bool efb_copy_pixel_shader_build(struct shader_build *sb, const void *arg)
       struct rslc_var *y_offset = rslc_b_param(sample_efb, 1);
       struct rslc_var *tex_sample, *depth;
       z = sb_swz(sb, sb_ref(sb, uv), "z");
-      if (g_ActiveConfig.bStereoEFBMonoDepth)
+      if (args->mono_depth)
          z = rslc_b_select(sb->b, copy_flag(sb, &blk, 16u), sb_f(sb, 0.0), z);
       e = sb_call(sb, "clamp", 3,
             sb_bin(sb, RSLC_B_ADD, sb_swz(sb, sb_ref(sb, uv), "y"),

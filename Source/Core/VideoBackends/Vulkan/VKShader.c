@@ -67,9 +67,12 @@ static const char s_subgroup_header[] =
 
 static object_pool_t *s_shaders;
 static retro_atomic_int_t s_last_uid;
+/* The shader cache is on: the compiler threads, which make most shaders, cannot ask the settings */
+static bool s_keeps_binaries;
 
 void vulkan_shaders_init(void)
 {
+   s_keeps_binaries = g_ActiveConfig.bShaderCache;
    if (!s_shaders)
       s_shaders = object_pool_create(sizeof(vulkan_shader_t), SHADERS_PER_CHUNK);
 }
@@ -269,7 +272,7 @@ static struct gfx_shader *shader_create(uint32_t stage, shader_binary_t *spirv, 
    shader->uid              = (uint32_t)retro_atomic_fetch_add_int(&s_last_uid, 1) + 1u;
    shader->compute_pipeline = VK_NULL_HANDLE;
    shader->module           = module_create(spirv);
-   if (!g_ActiveConfig.bShaderCache)
+   if (!s_keeps_binaries)
       shader_binary_free(spirv);
    shader->spirv            = *spirv;
    if (shader->module == VK_NULL_HANDLE)

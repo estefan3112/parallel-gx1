@@ -23,7 +23,7 @@ struct deko_gfx_links
 {
    struct gfx_links            common;
    retro_video_refresh_t       video_refresh;
-   const bool                 *shader_cache;
+   bool                        shader_cache;
 };
 
 /* Brings the backend up on the frontend's device, drawing pictures of

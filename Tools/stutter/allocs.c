@@ -12,7 +12,7 @@
 #define _GNU_SOURCE
 #include <stdio.h> /* glibc says it is glibc here */
 
-#if defined(__linux__) && defined(__GLIBC__)
+#if defined(__linux__) && defined(__GLIBC__) && !defined(STUTTER_NO_ALLOCS)
 #include <execinfo.h>
 #include <link.h>
 #include <pthread.h>

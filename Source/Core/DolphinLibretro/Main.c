@@ -140,7 +140,7 @@ static float frame_aspect(void)
 static bool is_widescreen(void)
 {
    if (widescreen_active())
-      return widescreen_is_game_widescreen() || g_Config.bWidescreenHack;
+      return widescreen_is_game_widescreen() || config_get_bool(&GFX_WIDESCREEN_HACK);
    if (core_system_is_wii())
       return config_get_bool(&SYSCONF_WIDESCREEN);
    return s_told.is_widescreen;
@@ -438,18 +438,6 @@ static void update_upscaler(void)
    upscaler_poll(can_upscale && !libretro_vr_enabled(), EFB_WIDTH, height);
    if (upscaler_requested())
       scale = upscaler_efb_scale(EFB_WIDTH, height);
-   if (scale > 0)
-   {
-      g_Config.bMotionVectors = true;
-      g_Config.iMultisamples  = 1;
-      g_Config.iEFBScale      = scale;
-   }
-   else if (g_Config.bMotionVectors)
-   {
-      g_Config.bMotionVectors = false;
-      g_Config.iMultisamples  = config_get_uint(&GFX_MSAA);
-      video_config_verify_validity(&g_Config);
-   }
    libretro_video_set_upscaler_scale(scale);
 }
 
@@ -465,12 +453,15 @@ static void update_frame_size(void)
       is_resized = is_vr != s_told.is_vr;
    }
    update_upscaler();
-   if (libretro_video_efb_scale() != s_told.scale)
+   if (libretro_options_is_updated(libretro_option_gfx_settings_efb_scale))
+   {
+      config_set_int(CONFIG_LAYER_CURRENT_RUN, &GFX_EFB_SCALE,
+            libretro_options_get_cached_int(libretro_option_gfx_settings_efb_scale, 1));
       is_resized = true;
-   if (libretro_options_is_updated(libretro_option_gfx_settings_efb_scale) || is_resized)
+   }
+   if (libretro_video_efb_scale() != s_told.scale || is_resized)
    {
       const enum retro_hw_context_type type = libretro_hw_render.context_type;
-      g_Config.iEFBScale                    = libretro_video_efb_scale();
       tell_av_info(type == RETRO_HW_CONTEXT_D3D11 || type == RETRO_HW_CONTEXT_D3D12
                   ? RETRO_ENVIRONMENT_SET_GEOMETRY
                   : RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO);
@@ -534,10 +525,12 @@ static void update_before_launch(void)
 #endif
    }
    if (libretro_options_is_updated(libretro_option_gfx_settings_widescreen_hack))
-      g_Config.bWidescreenHack = libretro_options_get_cached_bool(
-            libretro_option_gfx_settings_widescreen_hack, false);
+      config_set_bool(CONFIG_LAYER_CURRENT_RUN, &GFX_WIDESCREEN_HACK,
+            libretro_options_get_cached_bool(libretro_option_gfx_settings_widescreen_hack, false));
    /* Cropped to 4:3 where the geometry told is 480 lines (NTSC / PAL60), tracked per frame */
-   g_Config.bCropToAspectRatio = libretro_video_base_height() == 480;
+   if (config_get_bool(&GFX_CROP_TO_ASPECT_RATIO) != (libretro_video_base_height() == 480))
+      config_set_bool(CONFIG_LAYER_CURRENT_RUN, &GFX_CROP_TO_ASPECT_RATIO,
+            libretro_video_base_height() == 480);
 }
 
 /* One field of the console. The field is waited for as long as it takes: the frontend owns the

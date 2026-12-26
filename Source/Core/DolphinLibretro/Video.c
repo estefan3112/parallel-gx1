@@ -78,6 +78,7 @@ int libretro_video_efb_scale(void)
 void libretro_video_set_upscaler_scale(int scale)
 {
    s_upscaler_scale = scale;
+   video_config_set_upscaler_scale(scale);
 }
 
 int libretro_video_base_width(void)
@@ -183,7 +184,7 @@ static bool start_deko3d(int scale)
 
    gfx_links_fill(&links.common);
    links.video_refresh = libretro_video_cb;
-   links.shader_cache  = &g_ActiveConfig.bShaderCache;
+   links.shader_cache  = g_ActiveConfig.bShaderCache;
 
    gfx = gfx_device_new();
    if (!deko_gfx_create(gfx, iface, (uint32_t)(libretro_video_base_width() * scale),
@@ -472,7 +473,7 @@ void libretro_video_end_frame(void)
 void libretro_video_reset_run(void)
 {
    memset(&s_frames, 0, sizeof(s_frames));
-   s_upscaler_scale = 0;
+   libretro_video_set_upscaler_scale(0);
 }
 
 void retro_set_video_refresh(retro_video_refresh_t cb)

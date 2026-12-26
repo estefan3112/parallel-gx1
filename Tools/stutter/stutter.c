@@ -11,6 +11,8 @@
  *    --budget MS                 a run over this is over budget (16.667)
  *    --system DIR, --save DIR    the frontend's directories (.)
  *    --opt key=value             a core option, any number of them
+ *    --turn key=value            its value in every other 5 runs instead of
+ *                                the --opt before it, any number of them
  *    --check                     hash each new picture (no timing then)
  *    --probe                     with --check: also give each new picture's
  *                                colour at the middle of its top and bottom
@@ -152,7 +154,10 @@ static void lock_give(void) { pthread_mutex_unlock(&queue_lock); }
 static const char *backend = "vulkan";
 static const char *sysdir = ".", *savedir = ".";
 static const char *opt_key[MAX_OPTS], *opt_val[MAX_OPTS];
+static const char *turn_val[MAX_OPTS]; /* --turn, or NULL */
 static unsigned n_opts;
+#define TURN_RUNS 5
+static int is_turned;
 static int check, probe;
 static const char *picture_dir;
 
@@ -1412,8 +1417,12 @@ static bool env_cb(unsigned cmd, void *data)
 #endif
          return true;
       case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
-         *(bool *)data = false;
+      {
+         const int turn = frame_no / TURN_RUNS % 2;
+         *(bool *)data  = turn != is_turned;
+         is_turned      = turn;
          return true;
+      }
       case RETRO_ENVIRONMENT_GET_VARIABLE:
       {
          struct retro_variable *v = (struct retro_variable *)data;
@@ -1426,7 +1435,7 @@ static bool env_cb(unsigned cmd, void *data)
          for (i = 0; i < n_opts; i++)
             if (!strcmp(v->key, opt_key[i]))
             {
-               v->value = opt_val[i];
+               v->value = is_turned && turn_val[i] ? turn_val[i] : opt_val[i];
                return true;
             }
          return false;
@@ -1641,6 +1650,19 @@ int main(int argc, char **argv)
          opt_key[n_opts] = argv[i];
          opt_val[n_opts] = eq + 1;
          n_opts++;
+      }
+      else if (!strcmp(a, "--turn") && strchr(v, '='))
+      {
+         const size_t key = (size_t)(strchr(v, '=') - v);
+         unsigned at      = n_opts;
+         while (at && (strlen(opt_key[at - 1]) != key || strncmp(opt_key[at - 1], v, key)))
+            at--;
+         if (!at)
+         {
+            fprintf(stderr, "--turn %s without its --opt\n", v);
+            return 2;
+         }
+         turn_val[at - 1] = v + key + 1;
       }
       else
       {

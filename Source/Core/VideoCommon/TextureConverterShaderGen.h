@@ -29,8 +29,15 @@ enum
    /* from bit 8, how the format takes each channel (efb_copy_flags) */
 };
 
-/* Stages built by calls: for create_shader_from_build. The pixel shader's arg is the
- * const EFBCopyFormat* it is built for, or NULL for the one that reads it from copy_flags. */
+/* Stages built by calls: for create_shader_from_build. The pixel shader's arg is a
+ * const struct efb_copy_args*. */
+struct efb_copy_args
+{
+   /* it is built for, or NULL for the one that reads it from copy_flags */
+   const EFBCopyFormat *format;
+   /* stereo's depth copies are the first eye's (bStereoEFBMonoDepth) */
+   bool mono_depth;
+};
 bool efb_copy_vertex_shader_build(struct shader_build *sb, const void *arg);
 bool efb_copy_pixel_shader_build(struct shader_build *sb, const void *arg);
 

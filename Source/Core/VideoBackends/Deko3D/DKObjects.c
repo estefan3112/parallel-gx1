@@ -55,12 +55,12 @@ enum
 };
 
 static object_pool_t *s_pools[POOL_COUNT];
-static const bool *s_shader_cache;
+static bool s_shader_cache;
 
 /* What most specialized shaders' modules fit in: a larger one is malloc's */
 #define DEKO_MODULE_SIZE 8192u
 
-void deko_objects_init(const bool *shader_cache)
+void deko_objects_init(bool shader_cache)
 {
    s_shader_cache = shader_cache;
    s_pools[POOL_TEXTURE]       = object_pool_create(sizeof(struct deko_texture), 256);
@@ -789,7 +789,7 @@ bool deko_shader_upload(struct deko_shader *shader)
    dkShaderMakerDefaults(&maker, shader->code.block, shader->code.offset);
    maker.control = shader->module;
    dkShaderInitialize(&shader->shader, &maker);
-   if (!*s_shader_cache)
+   if (!s_shader_cache)
    {
       object_pool_free(shader->module);
       shader->module = NULL;

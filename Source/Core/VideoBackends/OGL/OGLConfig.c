@@ -15,7 +15,7 @@
 #include "DolphinLibretro/Common/OptionsC.h"
 #include "VideoBackends/OGL/OGLTexture.h"
 #include "VideoCommon/DriverDetails.h"
-#include "VideoCommon/VideoConfigC.h"
+#include "VideoCommon/VideoConfig.h"
 
 ogl_video_config_t g_ogl_config;
 
@@ -593,7 +593,7 @@ bool ogl_populate_config(const gl_context_t *context)
       return false;
 
    video_config_verify_validity(&g_Config);
-   g_ActiveConfig = g_Config;
+   video_config_activate();
 
    core_display_message("Video Info: %s, %s, %s", config->gl_vendor, config->gl_renderer,
          config->gl_version);
