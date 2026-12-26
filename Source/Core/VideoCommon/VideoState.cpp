@@ -20,7 +20,7 @@
 #include "VideoCommon/TextureCache.h"
 #include "VideoCommon/TextureDecoder.h"
 #include "VideoCommon/VertexLoaderManager.h"
-#include "VideoCommon/VertexManagerBase.h"
+#include "VideoCommon/VertexManager.h"
 #include "VideoCommon/VertexShaderManager.h"
 #include "VideoCommon/Widescreen.h"
 #include "VideoCommon/XFMemory.h"
@@ -83,7 +83,7 @@ void VideoCommon_DoState(pointer_wrap_t* p)
   gsm_do_state(&system.GetGeometryShaderManager(), p);
   pointer_wrap_do_marker(p, "GeometryShaderManager");
 
-  g_vertex_manager->DoState(p);
+  vertex_manager_do_state(p);
   pointer_wrap_do_marker(p, "VertexManager");
 
   fbm_do_state(p);
@@ -98,7 +98,7 @@ void VideoCommon_DoState(pointer_wrap_t* p)
   bounding_box_do_state(p);
   pointer_wrap_do_marker(p, "Bounding Box");
 
-  g_widescreen->DoState(p);
+  widescreen_do_state(p);
   pointer_wrap_do_marker(p, "Widescreen");
 
   xf_state_do_state(&system.GetXFState(), p);

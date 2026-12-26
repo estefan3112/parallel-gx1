@@ -24,11 +24,10 @@
 #include "VideoCommon/Gfx.h"
 #include "VideoCommon/PixelShaderManager.h"
 #include "VideoCommon/RenderState.h"
-#include "VideoCommon/VertexManagerBase.h"
+#include "VideoCommon/VertexManager.h"
 #include "VideoCommon/VertexShaderManager.h"
 
 #include "VideoCommon/FramebufferManager.h"
-#include "VideoCommon/ShaderCache.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
 

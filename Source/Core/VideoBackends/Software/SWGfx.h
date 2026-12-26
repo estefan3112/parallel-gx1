@@ -25,7 +25,6 @@ void sw_draw_current_batch(struct gfx_vertex_manager *self, uint32_t base_index,
       uint32_t num_indices, uint32_t base_vertex);
 struct gfx_data_reader sw_prepare_for_additional_data(struct gfx_vertex_manager *self,
       uint32_t primitive, uint32_t count, uint32_t stride, bool cullall);
-void sw_vertex_manager_delete(struct gfx_vertex_manager *self);
 void sw_scissor_changed(void);
 void sw_clear_efb(void);
 void sw_reset_queries(void);

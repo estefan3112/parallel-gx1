@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "VideoCommon/VideoConfig.h"
+#include "VideoCommon/ShaderCache.h"
 
 #include <algorithm>
 
@@ -19,7 +20,8 @@
 #include "VideoCommon/PixelShaderManager.h"
 #include "VideoCommon/ShaderGenCommon.h"
 #include "VideoCommon/TextureCache.h"
-#include "VideoCommon/VertexManagerBase.h"
+#include "VideoCommon/VertexManager.h"
+#include "VideoCommon/VideoEvents.h"
 #include "VideoCommon/XFMemory.h"
 
 static event_hook_t s_check_config_event;
@@ -66,8 +68,7 @@ void CheckForConfigChanges()
   const bool old_motion_vectors = g_ActiveConfig.bMotionVectors;
 
   UpdateActiveConfig();
-  g_vertex_manager->OnConfigChange();
-
+  vertex_manager_on_config_change();
 
   if (g_ActiveConfig.bGraphicMods && !old_graphics_mods_enabled)
     g_graphics_mod_manager->LoadGameMods();
@@ -117,7 +118,7 @@ void CheckForConfigChanges()
   // What the compiler workers have in hand is made with the shaders and framebuffers it was
   // queued for: done before either changes under it
   if (changed_bits & (CONFIG_CHANGE_BIT_HOST_CONFIG | CONFIG_CHANGE_BIT_MULTISAMPLES))
-    g_shader_cache->WaitForAsyncCompiler();
+    shader_cache_wait();
 
   // Framebuffer changed?
   if (changed_bits & (CONFIG_CHANGE_BIT_MULTISAMPLES | CONFIG_CHANGE_BIT_STEREO_MODE |
@@ -138,9 +139,9 @@ void CheckForConfigChanges()
   {
     core_display_message("Video config changed, reloading shaders.");
     gfx_wait_for_gpu_idle();
-    g_vertex_manager->InvalidatePipelineObject();
-    g_shader_cache->SetHostConfig(new_host_config);
-    g_shader_cache->Reload();
+    vertex_manager_invalidate_pipeline();
+    shader_cache_set_host_config(&new_host_config);
+    shader_cache_reload();
     fbm_recompile_shaders();
   }
 

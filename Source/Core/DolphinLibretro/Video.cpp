@@ -31,6 +31,7 @@
 #endif
 
 #include "Common/Logging/Log.h"
+#include "Common/MsgHandler.h"
 #include "Core/Config/GraphicsSettings.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/Core.h"
@@ -47,7 +48,7 @@
 #include "VideoCommon/Present.h"
 #include "VideoCommon/Upscaler.h"
 #include "VideoCommon/VertexLoaderManager.h"
-#include "VideoCommon/VertexManagerBase.h"
+#include "VideoCommon/VertexManager.h"
 #include "VideoCommon/VideoBackendBase.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
@@ -441,8 +442,7 @@ static bool ContextResetDeko3D()
     gfx_device_delete(gfx);
     return false;
   }
-  return g_video_backend->InitializeShared(gfx, new VertexManagerBase(), gfx_perf_query_new(),
-                                           bounding_box_new());
+  return g_video_backend->InitializeShared(gfx, gfx_perf_query_new(), bounding_box_new());
 }
 #endif
 
@@ -482,11 +482,10 @@ static void ContextResetD3D11(retro_hw_render_interface_d3d11* d3d, int efbScale
     g_gfx_ops->device_delete(gfx);
     return;
   }
-  VertexManagerBase* const vertex_manager = new VertexManagerBase();
   struct gfx_perf_query* const perf_query = gfx_perf_query_new();
   struct gfx_bounding_box* const bounding_box = bounding_box_new();
 
-  if (d3d11->InitializeShared(gfx, vertex_manager, perf_query, bounding_box))
+  if (d3d11->InitializeShared(gfx, perf_query, bounding_box))
     libretro_context_mark_initialized(true);
 }
 #endif
@@ -630,12 +629,11 @@ void ContextReset(void)
     /* VideoCommon's objects; the backend's part of them is its own (DX12Gfx.c) */
     struct gfx_device* const gfx = gfx_device_new();
     DX12::InstallGfx(gfx, output, static_cast<float>(efbScale));
-    VertexManagerBase* const vertex_manager = new VertexManagerBase();
     /* the backend's part of these is its own (DX12Queries.c) */
     struct gfx_perf_query* const perf_query = gfx_perf_query_new();
     struct gfx_bounding_box* const bounding_box = bounding_box_new();
 
-    if (!g_video_backend->InitializeShared(gfx, vertex_manager, perf_query, bounding_box))
+    if (!g_video_backend->InitializeShared(gfx, perf_query, bounding_box))
     {
       ERROR_LOG(VIDEO, "Failed to initialize shared components");
       dx12_context_destroy();
@@ -708,8 +706,7 @@ bool Video_InitializeBackend()
     struct gfx_device* const gfx = gfx_device_new();
     vulkan_gfx_install(gfx, output, efbScale);
     UpdateActiveConfig();
-    return g_video_backend->InitializeShared(gfx, new VertexManagerBase(), gfx_perf_query_new(),
-                                             bounding_box_new());
+    return g_video_backend->InitializeShared(gfx, gfx_perf_query_new(), bounding_box_new());
   }
 #endif
 

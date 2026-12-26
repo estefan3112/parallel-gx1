@@ -24,7 +24,7 @@
 #include "VideoCommon/Fifo.h"
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/VertexLoaderManager.h"
-#include "VideoCommon/VertexManagerBase.h"
+#include "VideoCommon/VertexManager.h"
 #include "VideoCommon/XFMemory.h"
 #include "VideoCommon/XFStateManager.h"
 
@@ -269,6 +269,6 @@ void opcode_decoder_start_preprocessing(void)
 
 void video_fifo_ran_dry(void)
 {
-  g_vertex_manager->Flush();
+  vertex_manager_flush();
   fbm_refresh_peeks();
 }

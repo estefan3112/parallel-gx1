@@ -9,7 +9,7 @@
 #include "VideoBackends/Software/Clipper.h"
 #include "VideoCommon/OpcodeDecoding.h"
 
-void SetupUnit::Init(OpcodeDecoder::Primitive primitive_type)
+void SetupUnit::Init(u32 primitive_type)
 {
   m_PrimType = primitive_type;
 
@@ -28,32 +28,31 @@ OutputVertexData* SetupUnit::GetVertex()
 
 void SetupUnit::SetupVertex()
 {
-  using OpcodeDecoder::Primitive;
   switch (m_PrimType)
   {
-  case Primitive::GX_DRAW_QUADS:
+  case PRIM_QUADS:
     SetupQuad();
     break;
-  case Primitive::GX_DRAW_QUADS_2:
+  case PRIM_QUADS_2:
     WARN_LOG(VIDEO, "Non-standard primitive drawing command GL_DRAW_QUADS_2");
     SetupQuad();
     break;
-  case Primitive::GX_DRAW_TRIANGLES:
+  case PRIM_TRIANGLES:
     SetupTriangle();
     break;
-  case Primitive::GX_DRAW_TRIANGLE_STRIP:
+  case PRIM_TRIANGLE_STRIP:
     SetupTriStrip();
     break;
-  case Primitive::GX_DRAW_TRIANGLE_FAN:
+  case PRIM_TRIANGLE_FAN:
     SetupTriFan();
     break;
-  case Primitive::GX_DRAW_LINES:
+  case PRIM_LINES:
     SetupLine();
     break;
-  case Primitive::GX_DRAW_LINE_STRIP:
+  case PRIM_LINE_STRIP:
     SetupLineStrip();
     break;
-  case Primitive::GX_DRAW_POINTS:
+  case PRIM_POINTS:
     SetupPoint();
     break;
   }

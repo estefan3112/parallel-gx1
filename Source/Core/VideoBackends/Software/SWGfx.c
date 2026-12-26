@@ -441,7 +441,6 @@ void sw_gfx_install(void)
    s_sw_ops.staging_map                 = sw_staging_map;
    s_sw_ops.staging_flush               = sw_staging_flush;
    s_sw_ops.device_delete               = sw_device_delete;
-   s_sw_ops.vertex_manager_delete       = sw_vertex_manager_delete;
    s_sw_ops.bounding_box_read           = sw_bounding_box_read;
    s_sw_ops.bounding_box_write          = sw_bounding_box_write;
    s_sw_ops.reset_query                 = sw_reset_query;

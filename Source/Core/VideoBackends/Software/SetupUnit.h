@@ -5,15 +5,11 @@
 
 #include "Common/CommonTypes.h"
 #include "VideoBackends/Software/NativeVertexFormat.h"
-
-namespace OpcodeDecoder
-{
-enum class Primitive : u8;
-}
+#include "VideoCommon/IndexGenerator.h"
 
 class SetupUnit
 {
-  OpcodeDecoder::Primitive m_PrimType{};
+  u32 m_PrimType = PRIM_QUADS;
   int m_VertexCounter = 0;
 
   OutputVertexData m_Vertices[3];
@@ -29,7 +25,7 @@ class SetupUnit
   void SetupPoint();
 
 public:
-  void Init(OpcodeDecoder::Primitive primitive_type);
+  void Init(u32 primitive_type);
 
   OutputVertexData* GetVertex();
 

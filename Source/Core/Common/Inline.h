@@ -12,4 +12,13 @@
 #define DOLPHIN_FORCE_INLINE INLINE __attribute__((always_inline))
 #endif
 
+/* A condition that nearly always holds, or hardly ever */
+#if defined(__GNUC__)
+#define COMMON_LIKELY(x) __builtin_expect(!!(x), 1)
+#define COMMON_UNLIKELY(x) __builtin_expect(!!(x), 0)
+#else
+#define COMMON_LIKELY(x) (x)
+#define COMMON_UNLIKELY(x) (x)
+#endif
+
 #endif

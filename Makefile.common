@@ -424,6 +424,8 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/Common/FileSearch.c \
 	$(CORE_DIR)/Source/Core/Common/HttpRequest.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/AsyncRequests.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/AsyncShaderCompiler.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/CPUCull.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/DriverDetails.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/BoundingBox.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPFunctions.c \
@@ -464,6 +466,9 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoCommon/LightingShaderGen.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/PixelShaderGen.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/ShaderArena.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/ShaderCache.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/VertexManager.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/Widescreen.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/ShaderBuild.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/ShaderDump.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/ShaderGenCommon.c \
@@ -758,9 +763,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/DiscIO/WbfsBlob.cpp \
 	$(CORE_DIR)/Source/Core/DiscIO/WIABlob.cpp \
 	$(CORE_DIR)/Source/Core/DiscIO/WiiEncryptionCache.cpp \
-		$(CORE_DIR)/Source/Core/VideoCommon/AsyncShaderCompiler.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPStructs.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/CPUCull.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/EFBInterface.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Config/GraphicsMod.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Config/GraphicsModGroup.cpp \
@@ -776,12 +779,9 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoCommon/GBAScreens.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/PostProcessing.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/Present.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/ShaderCache.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/VertexManagerBase.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/VideoBackendBase.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/VideoConfig.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/VideoState.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/Widescreen.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/XFStructs.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/OGL/OGLMain.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullBackend.cpp \

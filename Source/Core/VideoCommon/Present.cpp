@@ -23,7 +23,8 @@
 #include "VideoCommon/Gfx.h"
 #include "VideoCommon/PostProcessing.h"
 #include "VideoCommon/Upscaler.h"
-#include "VideoCommon/VertexManagerBase.h"
+#include "VideoCommon/VertexManager.h"
+#include "VideoCommon/VideoC.h"
 #include "VideoCommon/VideoConfig.h"
 #include "VideoCommon/VideoEvents.h"
 #include "VideoCommon/Widescreen.h"
@@ -430,7 +431,7 @@ float Presenter::CalculateDrawAspectRatio(aspect_mode_t aspect_mode, bool allow_
 
     // This will scale up the source ~4:3 resolution to its equivalent ~16:9 resolution
     if (aspect_mode == ASPECT_MODE_FORCE_WIDE ||
-        (aspect_mode == ASPECT_MODE_AUTO && g_widescreen->IsGameWidescreen()))
+        (aspect_mode == ASPECT_MODE_AUTO && widescreen_is_game_widescreen()))
     {
       resulting_aspect_ratio = SourceAspectRatioToWidescreen(source_aspect_ratio);
     }
@@ -581,7 +582,7 @@ void Presenter::ApplyStandardAspectCrop(float* width, float* height, bool allow_
   {
   default:
   case ASPECT_MODE_AUTO:
-    expected_aspect = g_widescreen->IsGameWidescreen() ? (16.0f / 9.0f) : (4.0f / 3.0f);
+    expected_aspect = widescreen_is_game_widescreen() ? (16.0f / 9.0f) : (4.0f / 3.0f);
     break;
   case ASPECT_MODE_FORCE_WIDE:
     expected_aspect = 16.0f / 9.0f;
@@ -624,7 +625,7 @@ void Presenter::UpdateDrawRectangle()
     float source_aspect_ratio = vi_aspect_ratio(vi);
     // If the game is meant to be in widescreen (or forced to),
     // scale the source aspect ratio to it.
-    if (g_widescreen->IsGameWidescreen())
+    if (widescreen_is_game_widescreen())
       source_aspect_ratio = SourceAspectRatioToWidescreen(source_aspect_ratio);
 
     const float adjust = source_aspect_ratio / draw_aspect_ratio;
@@ -838,7 +839,7 @@ void Presenter::Present()
   // Since we use the common pipelines here and draw vertices if a batch is currently being
   // built by the vertex loader, we end up trampling over its pointer, as we share the buffer
   // with the loader, and it has not been unmapped yet. Force a pipeline flush to avoid this.
-  g_vertex_manager->Flush();
+  vertex_manager_flush();
 
   UpdateDrawRectangle();
 

@@ -1,714 +1,526 @@
-// Copyright 2022 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2022 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#if defined(USE_FMA)
-#define VECTOR_NAMESPACE CPUCull_FMA
-#elif defined(USE_AVX)
-#define VECTOR_NAMESPACE CPUCull_AVX
-#elif defined(USE_SSE41)
-#define VECTOR_NAMESPACE CPUCull_SSE41
-#elif defined(USE_SSE3)
-#define VECTOR_NAMESPACE CPUCull_SSE3
-#elif defined(USE_SSE)
-#define VECTOR_NAMESPACE CPUCull_SSE
-#elif defined(USE_NEON)
-#define VECTOR_NAMESPACE CPUCull_NEON
-#elif defined(NO_SIMD)
-#define VECTOR_NAMESPACE CPUCull_Scalar
+/* One set of the culling functions, for the instructions CULL_* says: CPUCull.c, whose this is,
+ * includes it for each. Without a guard, therefore. */
+
+#if defined(CULL_FMA)
+#define CULL_NAME(name) name##_fma
+#define CULL_PLAIN(name) name##_avx
+#elif defined(CULL_AVX)
+#define CULL_NAME(name) name##_avx
+#define CULL_PLAIN(name) name##_avx
+#elif defined(CULL_SSE41)
+#define CULL_NAME(name) name##_sse41
+#define CULL_PLAIN(name) name##_sse41
+#elif defined(CULL_SSE3)
+#define CULL_NAME(name) name##_sse3
+#define CULL_PLAIN(name) name##_sse3
+#elif defined(CULL_SSE)
+#define CULL_NAME(name) name##_sse
+#define CULL_PLAIN(name) name##_sse
+#elif defined(CULL_NEON)
+#define CULL_NAME(name) name##_neon
+#define CULL_PLAIN(name) name##_neon
 #else
-#error This file is meant to be used by CPUCull.cpp only!
+#define CULL_NAME(name) name##_scalar
+#define CULL_PLAIN(name) name##_scalar
 #endif
 
-#if defined(__GNUC__) && defined(USE_FMA) && !(defined(__AVX__) && defined(__FMA__))
-#define ATTR_TARGET __attribute__((target("avx,fma")))
-#elif defined(__GNUC__) && defined(USE_AVX) && !defined(__AVX__)
-#define ATTR_TARGET __attribute__((target("avx")))
-#elif defined(__GNUC__) && defined(USE_SSE41) && !defined(__SSE4_1__)
-#define ATTR_TARGET __attribute__((target("sse4.1")))
-#elif defined(__GNUC__) && defined(USE_SSE3) && !defined(__SSE3__)
-#define ATTR_TARGET __attribute__((target("sse3")))
+#if defined(__GNUC__) && defined(CULL_FMA) && !(defined(__AVX__) && defined(__FMA__))
+#define CULL_TARGET __attribute__((target("avx,fma")))
+#elif defined(__GNUC__) && defined(CULL_AVX) && !defined(__AVX__)
+#define CULL_TARGET __attribute__((target("avx")))
+#elif defined(__GNUC__) && defined(CULL_SSE41) && !defined(__SSE4_1__)
+#define CULL_TARGET __attribute__((target("sse4.1")))
+#elif defined(__GNUC__) && defined(CULL_SSE3) && !defined(__SSE3__)
+#define CULL_TARGET __attribute__((target("sse3")))
 #else
-#define ATTR_TARGET
+#define CULL_TARGET
 #endif
 
-namespace VECTOR_NAMESPACE
-{
-#if defined(USE_SSE)
-typedef __m128 Vector;
-#elif defined(USE_NEON)
-typedef float32x4_t Vector;
-#else
-struct alignas(16) Vector
-{
-  float x, y, z, w;
-};
-#endif
-static_assert(sizeof(Vector) == 16);
+#define CULL_INLINE CULL_TARGET static DOLPHIN_FORCE_INLINE
 
-#ifdef USE_NEON
-ATTR_TARGET DOLPHIN_FORCE_INLINE static Vector vsetr_f32(float x, float y, float z, float w)
-{
-  float tmp[4] = {x, y, z, w};
-  return vld1q_f32(tmp);
-}
-ATTR_TARGET DOLPHIN_FORCE_INLINE static void vuzp12q_f32(Vector& a, Vector& b)
-{
-  Vector tmp = vuzp2q_f32(a, b);
-  a = vuzp1q_f32(a, b);
-  b = tmp;
-}
-#endif
-#ifdef USE_SSE
-template <int i>
-ATTR_TARGET DOLPHIN_FORCE_INLINE static Vector vector_broadcast(Vector v)
-{
-  return _mm_shuffle_ps(v, v, _MM_SHUFFLE(i, i, i, i));
-}
-#endif
-#ifdef USE_AVX
-template <int i>
-ATTR_TARGET DOLPHIN_FORCE_INLINE static __m256 vector_broadcast(__m256 v)
-{
-  return _mm256_shuffle_ps(v, v, _MM_SHUFFLE(i, i, i, i));
-}
+/* a * b + c */
+#if defined(CULL_FMA)
+#define CULL_MADD(a, b, c) _mm_fmadd_ps(a, b, c)
+#define CULL_MADD2(a, b, c) _mm256_fmadd_ps(a, b, c)
+#elif defined(CULL_SSE)
+#define CULL_MADD(a, b, c) _mm_add_ps(c, _mm_mul_ps(a, b))
+#define CULL_MADD2(a, b, c) _mm256_add_ps(c, _mm256_mul_ps(a, b))
 #endif
 
-#ifdef USE_AVX
-ATTR_TARGET DOLPHIN_FORCE_INLINE static void TransposeYMM(__m256& o0, __m256& o1,  //
-                                                          __m256& o2, __m256& o3)
+#ifdef CULL_AVX
+/* Two vertices at a time: a vector of each */
+CULL_INLINE void CULL_NAME(transpose2)(__m256 *rows)
 {
-  __m256d tmp0 = _mm256_castps_pd(_mm256_unpacklo_ps(o0, o1));
-  __m256d tmp1 = _mm256_castps_pd(_mm256_unpacklo_ps(o2, o3));
-  __m256d tmp2 = _mm256_castps_pd(_mm256_unpackhi_ps(o0, o1));
-  __m256d tmp3 = _mm256_castps_pd(_mm256_unpackhi_ps(o2, o3));
-  o0 = _mm256_castpd_ps(_mm256_unpacklo_pd(tmp0, tmp1));
-  o1 = _mm256_castpd_ps(_mm256_unpackhi_pd(tmp0, tmp1));
-  o2 = _mm256_castpd_ps(_mm256_unpacklo_pd(tmp2, tmp3));
-  o3 = _mm256_castpd_ps(_mm256_unpackhi_pd(tmp2, tmp3));
+   const __m256d tmp0 = _mm256_castps_pd(_mm256_unpacklo_ps(rows[0], rows[1]));
+   const __m256d tmp1 = _mm256_castps_pd(_mm256_unpacklo_ps(rows[2], rows[3]));
+   const __m256d tmp2 = _mm256_castps_pd(_mm256_unpackhi_ps(rows[0], rows[1]));
+   const __m256d tmp3 = _mm256_castps_pd(_mm256_unpackhi_ps(rows[2], rows[3]));
+   rows[0] = _mm256_castpd_ps(_mm256_unpacklo_pd(tmp0, tmp1));
+   rows[1] = _mm256_castpd_ps(_mm256_unpackhi_pd(tmp0, tmp1));
+   rows[2] = _mm256_castpd_ps(_mm256_unpacklo_pd(tmp2, tmp3));
+   rows[3] = _mm256_castpd_ps(_mm256_unpackhi_pd(tmp2, tmp3));
 }
 
-ATTR_TARGET DOLPHIN_FORCE_INLINE static void LoadTransposedYMM(const void* source, __m256& o0,
-                                                               __m256& o1, __m256& o2, __m256& o3)
+CULL_INLINE void CULL_NAME(load_projection2)(__m256 *proj, const float *source)
 {
-  const Vector* vsource = static_cast<const Vector*>(source);
-  o0 = _mm256_broadcast_ps(&vsource[0]);
-  o1 = _mm256_broadcast_ps(&vsource[1]);
-  o2 = _mm256_broadcast_ps(&vsource[2]);
-  o3 = _mm256_broadcast_ps(&vsource[3]);
-  TransposeYMM(o0, o1, o2, o3);
+   proj[0] = _mm256_broadcast_ps((const __m128 *)&source[0]);
+   proj[1] = _mm256_broadcast_ps((const __m128 *)&source[4]);
+   proj[2] = _mm256_broadcast_ps((const __m128 *)&source[8]);
+   proj[3] = _mm256_broadcast_ps((const __m128 *)&source[12]);
+   CULL_NAME(transpose2)(proj);
 }
 
-ATTR_TARGET DOLPHIN_FORCE_INLINE static void LoadPosYMM(const void* sourcel, const void* sourceh,
-                                                        __m256& o0, __m256& o1, __m256& o2)
+CULL_INLINE void CULL_NAME(load_position2)(__m256 *pos, const float *source)
 {
-  const Vector* vsourcel = static_cast<const Vector*>(sourcel);
-  const Vector* vsourceh = static_cast<const Vector*>(sourceh);
-  o0 = _mm256_insertf128_ps(_mm256_castps128_ps256(vsourcel[0]), vsourceh[0], 1);
-  o1 = _mm256_insertf128_ps(_mm256_castps128_ps256(vsourcel[1]), vsourceh[1], 1);
-  o2 = _mm256_insertf128_ps(_mm256_castps128_ps256(vsourcel[2]), vsourceh[2], 1);
+   pos[0] = _mm256_broadcast_ps((const __m128 *)&source[0]);
+   pos[1] = _mm256_broadcast_ps((const __m128 *)&source[4]);
+   pos[2] = _mm256_broadcast_ps((const __m128 *)&source[8]);
+   pos[3] = _mm256_setr_ps(0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+   CULL_NAME(transpose2)(pos);
 }
 
-ATTR_TARGET DOLPHIN_FORCE_INLINE static void
-LoadTransposedPosYMM(const void* source, __m256& o0, __m256& o1, __m256& o2, __m256& o3)
+CULL_INLINE __m256 CULL_NAME(project2)(__m256 v, const __m256 *proj)
 {
-  const Vector* vsource = static_cast<const Vector*>(source);
-  o0 = _mm256_broadcast_ps(&vsource[0]);
-  o1 = _mm256_broadcast_ps(&vsource[1]);
-  o2 = _mm256_broadcast_ps(&vsource[2]);
-  o3 = _mm256_setr_ps(0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f);
-  TransposeYMM(o0, o1, o2, o3);
+   __m256 output = _mm256_mul_ps(CULL_BROADCAST2(v, 0), proj[0]);
+   output = CULL_MADD2(CULL_BROADCAST2(v, 1), proj[1], output);
+   output = CULL_MADD2(CULL_BROADCAST2(v, 2), proj[2], output);
+   output = CULL_MADD2(CULL_BROADCAST2(v, 3), proj[3], output);
+   return output;
 }
 
-ATTR_TARGET DOLPHIN_FORCE_INLINE static __m256 ApplyMatrixYMM(__m256 v, __m256 m0, __m256 m1,
-                                                              __m256 m2, __m256 m3)
+/* The vertices at v0 and v1, transformed by the matrix that pos is, or by those they name, as they
+ * have */
+CULL_INLINE __m256 CULL_NAME(transform2)(const u8 *v0, const u8 *v1, const __m256 *pos,
+      const __m256 *proj, bool has_z, bool has_matrix)
 {
-  __m256 output = _mm256_mul_ps(vector_broadcast<0>(v), m0);
-#ifdef USE_FMA
-  output = _mm256_fmadd_ps(vector_broadcast<1>(v), m1, output);
-  output = _mm256_fmadd_ps(vector_broadcast<2>(v), m2, output);
-  output = _mm256_fmadd_ps(vector_broadcast<3>(v), m3, output);
-#else
-  output = _mm256_add_ps(output, _mm256_mul_ps(vector_broadcast<1>(v), m1));
-  output = _mm256_add_ps(output, _mm256_mul_ps(vector_broadcast<2>(v), m2));
-  output = _mm256_add_ps(output, _mm256_mul_ps(vector_broadcast<3>(v), m3));
-#endif
-  return output;
-}
-
-ATTR_TARGET DOLPHIN_FORCE_INLINE static __m256
-TransformVertexNoTransposeYMM(__m256 vertex, __m256 pos0, __m256 pos1, __m256 pos2,  //
-                              __m256 proj0, __m256 proj1, __m256 proj2, __m256 proj3)
-{
-  __m256 mul0 = _mm256_mul_ps(vertex, pos0);
-  __m256 mul1 = _mm256_mul_ps(vertex, pos1);
-  __m256 mul2 = _mm256_mul_ps(vertex, pos2);
-  __m256 mul3 = _mm256_setr_ps(0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f);
-  __m256 output = _mm256_hadd_ps(_mm256_hadd_ps(mul0, mul1), _mm256_hadd_ps(mul2, mul3));
-  return ApplyMatrixYMM(output, proj0, proj1, proj2, proj3);
-}
-
-template <bool PositionHas3Elems>
-ATTR_TARGET DOLPHIN_FORCE_INLINE static __m256
-TransformVertexYMM(__m256 vertex, __m256 pos0, __m256 pos1, __m256 pos2, __m256 pos3,  //
-                   __m256 proj0, __m256 proj1, __m256 proj2, __m256 proj3)
-{
-  __m256 output = pos3;  // vertex.w is always 1.0
-#ifdef USE_FMA
-  output = _mm256_fmadd_ps(vector_broadcast<0>(vertex), pos0, output);
-  output = _mm256_fmadd_ps(vector_broadcast<1>(vertex), pos1, output);
-  if constexpr (PositionHas3Elems)
-    output = _mm256_fmadd_ps(vector_broadcast<2>(vertex), pos2, output);
-#else
-  output = _mm256_add_ps(output, _mm256_mul_ps(vector_broadcast<0>(vertex), pos0));
-  output = _mm256_add_ps(output, _mm256_mul_ps(vector_broadcast<1>(vertex), pos1));
-  if constexpr (PositionHas3Elems)
-    output = _mm256_add_ps(output, _mm256_mul_ps(vector_broadcast<2>(vertex), pos2));
-#endif
-  return ApplyMatrixYMM(output, proj0, proj1, proj2, proj3);
-}
-
-template <bool PositionHas3Elems, bool PerVertexPosMtx>
-ATTR_TARGET DOLPHIN_FORCE_INLINE static __m256
-LoadTransform2Vertices(const u8* v0data, const u8* v1data,                  //
-                       __m256 pos0, __m256 pos1, __m256 pos2, __m256 pos3,  //
-                       __m256 proj0, __m256 proj1, __m256 proj2, __m256 proj3)
-{
-  __m256 v01;
-  if constexpr (PerVertexPosMtx)
-  {
-    // Vertex data layout always starts with posmtx data if available, then position data
-    // Convenient for us, that means offsets are always fixed
-    u32 v0idx = v0data[0] & 0x3f;
-    u32 v1idx = v1data[0] & 0x3f;
-    v0data += sizeof(u32);
-    v1data += sizeof(u32);
-
-    const float* v0fdata = reinterpret_cast<const float*>(v0data);
-    const float* v1fdata = reinterpret_cast<const float*>(v1data);
-
-    LoadPosYMM(&xfmem.posMatrices[v0idx * 4], &xfmem.posMatrices[v1idx * 4], pos0, pos1, pos2);
-
-    if constexpr (PositionHas3Elems)
-    {
-      __m256 base = _mm256_set1_ps(1.0f);
-      v01 = _mm256_blend_ps(_mm256_loadu2_m128(v1fdata, v0fdata), base, 0x88);
-    }
-    else
-    {
-      __m256 base = _mm256_unpacklo_ps(_mm256_setzero_ps(), _mm256_set1_ps(1.0f));
-      __m256 v1 = _mm256_castpd_ps(_mm256_broadcast_sd(reinterpret_cast<const double*>(v1data)));
-      __m128 v0 = _mm_loadl_pi(_mm_setzero_ps(), reinterpret_cast<const __m64*>(v0data));
-      v01 = _mm256_blend_ps(_mm256_castps128_ps256(v0), v1, 0x30);
-      v01 = _mm256_blend_ps(v01, base, 0xcc);
-    }
-
-    v01 = TransformVertexNoTransposeYMM(v01, pos0, pos1, pos2, proj0, proj1, proj2, proj3);
-  }
-  else
-  {
-    const float* v0fdata = reinterpret_cast<const float*>(v0data);
-    const float* v1fdata = reinterpret_cast<const float*>(v1data);
-    if constexpr (PositionHas3Elems)
-    {
-      v01 = _mm256_loadu2_m128(v1fdata, v0fdata);
-    }
-    else
-    {
-      __m256 v1 = _mm256_castpd_ps(_mm256_broadcast_sd(reinterpret_cast<const double*>(v1data)));
-      __m128 v0 = _mm_loadl_pi(_mm_setzero_ps(), reinterpret_cast<const __m64*>(v0data));
-      v01 = _mm256_blend_ps(_mm256_castps128_ps256(v0), v1, 0x30);
-    }
-
+   __m256 v01;
+   if (has_matrix)
+   {
+      /* The matrix index always comes first where there is one, then the position */
+      const float *const m0 = &xfmem.posMatrices[(v0[0] & 0x3f) * 4];
+      const float *const m1 = &xfmem.posMatrices[(v1[0] & 0x3f) * 4];
+      const float *const f0 = (const float *)(v0 + sizeof(u32));
+      const float *const f1 = (const float *)(v1 + sizeof(u32));
+      __m256 x, y, z;
+      if (has_z)
+         v01 = _mm256_blend_ps(_mm256_loadu2_m128(f1, f0), _mm256_set1_ps(1.0f), 0x88);
+      else
+      {
+         const __m256 base = _mm256_unpacklo_ps(_mm256_setzero_ps(), _mm256_set1_ps(1.0f));
+         const __m256 high = _mm256_castpd_ps(_mm256_broadcast_sd((const double *)f1));
+         const __m128 low = _mm_loadl_pi(_mm_setzero_ps(), (const __m64 *)f0);
+         v01 = _mm256_blend_ps(_mm256_castps128_ps256(low), high, 0x30);
+         v01 = _mm256_blend_ps(v01, base, 0xcc);
+      }
+      x = _mm256_mul_ps(v01, CULL_LOAD2(&m0[0], &m1[0]));
+      y = _mm256_mul_ps(v01, CULL_LOAD2(&m0[4], &m1[4]));
+      z = _mm256_mul_ps(v01, CULL_LOAD2(&m0[8], &m1[8]));
+      v01 = _mm256_hadd_ps(_mm256_hadd_ps(x, y),
+            _mm256_hadd_ps(z, _mm256_setr_ps(0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f)));
+   }
+   else
+   {
+      const float *const f0 = (const float *)v0;
+      const float *const f1 = (const float *)v1;
+      __m256 output;
+      if (has_z)
+         v01 = _mm256_loadu2_m128(f1, f0);
+      else
+      {
+         const __m256 high = _mm256_castpd_ps(_mm256_broadcast_sd((const double *)f1));
+         const __m128 low = _mm_loadl_pi(_mm_setzero_ps(), (const __m64 *)f0);
+         v01 = _mm256_blend_ps(_mm256_castps128_ps256(low), high, 0x30);
+      }
 #ifdef __clang__
-    // Clang's optimizer is dumb, yay
-    // It sees TransformVertexYMM doing broadcasts and is like
-    // "let's broadcast *before* we combine v0 and v1!  Then we can use vbroadcastss!"
-    // Prevent it from "optimizing" here
-    asm("" : "+x"(v01)::);
+      /* Clang's optimizer sees the broadcasts below, and broadcasts before the two vertices are
+       * put together, to use vbroadcastss, which is slower: kept from it here */
+      __asm__("" : "+x"(v01)::);
 #endif
-
-    v01 = TransformVertexYMM<PositionHas3Elems>(v01, pos0, pos1, pos2, pos3,  //
-                                                proj0, proj1, proj2, proj3);
-  }
-
-  return v01;
+      output = pos[3]; /* w is always 1.0 */
+      output = CULL_MADD2(CULL_BROADCAST2(v01, 0), pos[0], output);
+      output = CULL_MADD2(CULL_BROADCAST2(v01, 1), pos[1], output);
+      if (has_z)
+         output = CULL_MADD2(CULL_BROADCAST2(v01, 2), pos[2], output);
+      v01 = output;
+   }
+   return CULL_NAME(project2)(v01, proj);
 }
-
-#endif
-
-#ifndef USE_AVX
-// Note: Assumes 16-byte aligned source
-ATTR_TARGET DOLPHIN_FORCE_INLINE static void LoadTransposed(const void* source, Vector& o0,
-                                                            Vector& o1, Vector& o2, Vector& o3)
+#else
+CULL_INLINE void CULL_NAME(load_projection)(cull_vector *proj, const float *source)
 {
-#if defined(USE_SSE)
-  const Vector* vsource = static_cast<const Vector*>(source);
-  o0 = vsource[0];
-  o1 = vsource[1];
-  o2 = vsource[2];
-  o3 = vsource[3];
-  _MM_TRANSPOSE4_PS(o0, o1, o2, o3);
-#elif defined(USE_NEON)
-  float32x4x4_t ld = vld4q_f32(static_cast<const float*>(source));
-  o0 = ld.val[0];
-  o1 = ld.val[1];
-  o2 = ld.val[2];
-  o3 = ld.val[3];
+#if defined(CULL_SSE)
+   proj[0] = _mm_load_ps(&source[0]);
+   proj[1] = _mm_load_ps(&source[4]);
+   proj[2] = _mm_load_ps(&source[8]);
+   proj[3] = _mm_load_ps(&source[12]);
+   _MM_TRANSPOSE4_PS(proj[0], proj[1], proj[2], proj[3]);
+#elif defined(CULL_NEON)
+   const float32x4x4_t ld = vld4q_f32(source);
+   proj[0] = ld.val[0];
+   proj[1] = ld.val[1];
+   proj[2] = ld.val[2];
+   proj[3] = ld.val[3];
 #else
-  const Vector* vsource = static_cast<const Vector*>(source);
-  // clang-format off
-  o0.x = vsource[0].x; o0.y = vsource[1].x; o0.z = vsource[2].x; o0.w = vsource[3].x;
-  o1.x = vsource[0].y; o1.y = vsource[1].y; o1.z = vsource[2].y; o1.w = vsource[3].y;
-  o2.x = vsource[0].z; o2.y = vsource[1].z; o2.z = vsource[2].z; o2.w = vsource[3].z;
-  o3.x = vsource[0].w; o3.y = vsource[1].w; o3.z = vsource[2].w; o3.w = vsource[3].w;
-  // clang-format on
+   int i;
+   for (i = 0; i < 4; i++)
+   {
+      proj[i].x = source[i];
+      proj[i].y = source[i + 4];
+      proj[i].z = source[i + 8];
+      proj[i].w = source[i + 12];
+   }
 #endif
 }
 
-ATTR_TARGET DOLPHIN_FORCE_INLINE static void LoadTransposedPos(const void* source, Vector& o0,
-                                                               Vector& o1, Vector& o2, Vector& o3)
+CULL_INLINE void CULL_NAME(load_position)(cull_vector *pos, const float *source)
 {
-  const Vector* vsource = static_cast<const Vector*>(source);
-#if defined(USE_SSE)
-  o0 = vsource[0];
-  o1 = vsource[1];
-  o2 = vsource[2];
-  o3 = _mm_setr_ps(0.0f, 0.0f, 0.0f, 1.0f);
-  _MM_TRANSPOSE4_PS(o0, o1, o2, o3);
-#elif defined(USE_NEON)
-  float32x4x2_t ld01 = vld2q_f32(static_cast<const float*>(source));
-  o0 = ld01.val[0];
-  o1 = ld01.val[1];
-  o2 = vsource[2];
-  o3 = vsetr_f32(0.0f, 0.0f, 0.0f, 1.0f);
-  vuzp12q_f32(o2, o3);
-  vuzp12q_f32(o0, o2);
-  vuzp12q_f32(o1, o3);
+#if defined(CULL_SSE)
+   pos[0] = _mm_load_ps(&source[0]);
+   pos[1] = _mm_load_ps(&source[4]);
+   pos[2] = _mm_load_ps(&source[8]);
+   pos[3] = _mm_setr_ps(0.0f, 0.0f, 0.0f, 1.0f);
+   _MM_TRANSPOSE4_PS(pos[0], pos[1], pos[2], pos[3]);
+#elif defined(CULL_NEON)
+   const float32x4x2_t ld01 = vld2q_f32(source);
+   const float32x4_t last = vsetq_lane_f32(1.0f, vdupq_n_f32(0.0f), 3);
+   const float32x4_t row2 = vld1q_f32(&source[8]);
+   const float32x4_t xz2 = vuzp1q_f32(row2, last);
+   const float32x4_t yw2 = vuzp2q_f32(row2, last);
+   pos[0] = vuzp1q_f32(ld01.val[0], xz2);
+   pos[2] = vuzp2q_f32(ld01.val[0], xz2);
+   pos[1] = vuzp1q_f32(ld01.val[1], yw2);
+   pos[3] = vuzp2q_f32(ld01.val[1], yw2);
 #else
-  // clang-format off
-  o0.x = vsource[0].x; o0.y = vsource[1].x; o0.z = vsource[2].x; o0.w = 0.0f;
-  o1.x = vsource[0].y; o1.y = vsource[1].y; o1.z = vsource[2].y; o1.w = 0.0f;
-  o2.x = vsource[0].z; o2.y = vsource[1].z; o2.z = vsource[2].z; o2.w = 0.0f;
-  o3.x = vsource[0].w; o3.y = vsource[1].w; o3.z = vsource[2].w; o3.w = 1.0f;
-  // clang-format on
+   int i;
+   for (i = 0; i < 4; i++)
+   {
+      pos[i].x = source[i];
+      pos[i].y = source[i + 4];
+      pos[i].z = source[i + 8];
+      pos[i].w = i == 3 ? 1.0f : 0.0f;
+   }
 #endif
 }
 #endif
 
-#ifndef USE_NEON
-ATTR_TARGET DOLPHIN_FORCE_INLINE static void LoadPos(const void* source,  //
-                                                     Vector& o0, Vector& o1, Vector& o2)
+CULL_INLINE cull_vector CULL_NAME(project)(cull_vector v, const cull_vector *proj)
 {
-  const Vector* vsource = static_cast<const Vector*>(source);
-  o0 = vsource[0];
-  o1 = vsource[1];
-  o2 = vsource[2];
-}
+   cull_vector output;
+#if defined(CULL_SSE)
+   output = _mm_mul_ps(CULL_BROADCAST(v, 0), proj[0]);
+   output = CULL_MADD(CULL_BROADCAST(v, 1), proj[1], output);
+   output = CULL_MADD(CULL_BROADCAST(v, 2), proj[2], output);
+   output = CULL_MADD(CULL_BROADCAST(v, 3), proj[3], output);
+#elif defined(CULL_NEON)
+   output = vmulq_laneq_f32(proj[0], v, 0);
+   output = vfmaq_laneq_f32(output, proj[1], v, 1);
+   output = vfmaq_laneq_f32(output, proj[2], v, 2);
+   output = vfmaq_laneq_f32(output, proj[3], v, 3);
+#else
+   output.x = v.x * proj[0].x + v.y * proj[1].x + v.z * proj[2].x + v.w * proj[3].x;
+   output.y = v.x * proj[0].y + v.y * proj[1].y + v.z * proj[2].y + v.w * proj[3].y;
+   output.z = v.x * proj[0].z + v.y * proj[1].z + v.z * proj[2].z + v.w * proj[3].z;
+   output.w = v.x * proj[0].w + v.y * proj[1].w + v.z * proj[2].w + v.w * proj[3].w;
 #endif
+   return output;
+}
 
-ATTR_TARGET DOLPHIN_FORCE_INLINE static Vector ApplyMatrix(Vector v, Vector m0, Vector m1,
-                                                           Vector m2, Vector m3)
+/* The vertex at data, transformed as transform2 does */
+CULL_INLINE cull_vector CULL_NAME(transform)(
+      const u8 *data, const cull_vector *pos, const cull_vector *proj, bool has_z, bool has_matrix)
 {
-#if defined(USE_SSE)
-  Vector output = _mm_mul_ps(vector_broadcast<0>(v), m0);
-#ifdef USE_FMA
-  output = _mm_fmadd_ps(vector_broadcast<1>(v), m1, output);
-  output = _mm_fmadd_ps(vector_broadcast<2>(v), m2, output);
-  output = _mm_fmadd_ps(vector_broadcast<3>(v), m3, output);
+   const float *const f = (const float *)(has_matrix ? data + sizeof(u32) : data);
+   cull_vector vertex;
+   cull_vector output;
+#if defined(CULL_NEON)
+   cull_vector own[4];
+   if (has_matrix)
+   {
+      CULL_NAME(load_position)(own, &xfmem.posMatrices[(data[0] & 0x3f) * 4]);
+      pos = own;
+   }
+   vertex = has_z ? vld1q_f32(f) : vcombine_f32(vld1_f32(f), vdup_n_f32(0.0f));
+   output = pos[3]; /* w is always 1.0 */
+   output = vfmaq_laneq_f32(output, pos[0], vertex, 0);
+   output = vfmaq_laneq_f32(output, pos[1], vertex, 1);
+   if (has_z)
+      output = vfmaq_laneq_f32(output, pos[2], vertex, 2);
+#elif defined(CULL_SSE)
+   if (has_matrix)
+   {
+      const float *const matrix = &xfmem.posMatrices[(data[0] & 0x3f) * 4];
+      const __m128 last = _mm_setr_ps(0.0f, 0.0f, 0.0f, 1.0f);
+      __m128 x, y, z;
+      if (!has_z)
+         vertex = _mm_loadl_pi(last, (const __m64 *)f);
+      else
+      {
+#ifdef CULL_SSE41
+         vertex = _mm_blend_ps(_mm_loadu_ps(f), _mm_set1_ps(1.0f), 8);
 #else
-  output = _mm_add_ps(output, _mm_mul_ps(vector_broadcast<1>(v), m1));
-  output = _mm_add_ps(output, _mm_mul_ps(vector_broadcast<2>(v), m2));
-  output = _mm_add_ps(output, _mm_mul_ps(vector_broadcast<3>(v), m3));
+         const __m128 mask = _mm_castsi128_ps(_mm_setr_epi32(-1, -1, -1, 0));
+         vertex = _mm_or_ps(_mm_and_ps(_mm_loadu_ps(f), mask), last);
 #endif
-  return output;
-#elif defined(USE_NEON)
-  Vector output = vmulq_laneq_f32(m0, v, 0);
-  output = vfmaq_laneq_f32(output, m1, v, 1);
-  output = vfmaq_laneq_f32(output, m2, v, 2);
-  output = vfmaq_laneq_f32(output, m3, v, 3);
-  return output;
+      }
+      x = _mm_mul_ps(vertex, _mm_load_ps(&matrix[0]));
+      y = _mm_mul_ps(vertex, _mm_load_ps(&matrix[4]));
+      z = _mm_mul_ps(vertex, _mm_load_ps(&matrix[8]));
+#ifdef CULL_SSE3
+      output = _mm_hadd_ps(_mm_hadd_ps(x, y), _mm_hadd_ps(z, last));
 #else
-  Vector output;
-  output.x = v.x * m0.x + v.y * m1.x + v.z * m2.x + v.w * m3.x;
-  output.y = v.x * m0.y + v.y * m1.y + v.z * m2.y + v.w * m3.y;
-  output.z = v.x * m0.z + v.y * m1.z + v.z * m2.z + v.w * m3.z;
-  output.w = v.x * m0.w + v.y * m1.w + v.z * m2.w + v.w * m3.w;
-  return output;
+      {
+         const __m128 xz = _mm_add_ps(_mm_unpacklo_ps(x, z), _mm_unpackhi_ps(x, z));
+         const __m128 yw = _mm_add_ps(_mm_unpacklo_ps(y, last), _mm_unpackhi_ps(y, last));
+         output = _mm_add_ps(_mm_unpacklo_ps(xz, yw), _mm_unpackhi_ps(xz, yw));
+      }
 #endif
+   }
+   else
+   {
+      vertex = has_z ? _mm_loadu_ps(f) : _mm_loadl_pi(_mm_setzero_ps(), (const __m64 *)f);
+      output = pos[3]; /* w is always 1.0 */
+      output = CULL_MADD(CULL_BROADCAST(vertex, 0), pos[0], output);
+      output = CULL_MADD(CULL_BROADCAST(vertex, 1), pos[1], output);
+      if (has_z)
+         output = CULL_MADD(CULL_BROADCAST(vertex, 2), pos[2], output);
+   }
+#else
+   vertex.x = f[0];
+   vertex.y = f[1];
+   vertex.z = has_z ? f[2] : 0.0f;
+   if (has_matrix)
+   {
+      const float *const m = &xfmem.posMatrices[(data[0] & 0x3f) * 4];
+      output.x = vertex.x * m[0] + vertex.y * m[1] + vertex.z * m[2] + m[3];
+      output.y = vertex.x * m[4] + vertex.y * m[5] + vertex.z * m[6] + m[7];
+      output.z = vertex.x * m[8] + vertex.y * m[9] + vertex.z * m[10] + m[11];
+   }
+   else
+   {
+      output.x = pos[3].x + (vertex.x * pos[0].x + vertex.y * pos[1].x);
+      output.y = pos[3].y + (vertex.x * pos[0].y + vertex.y * pos[1].y);
+      output.z = pos[3].z + (vertex.x * pos[0].z + vertex.y * pos[1].z);
+      if (has_z)
+      {
+         output.x += vertex.z * pos[2].x;
+         output.y += vertex.z * pos[2].y;
+         output.z += vertex.z * pos[2].z;
+      }
+   }
+   output.w = 1.0f;
+#endif
+   return CULL_NAME(project)(output, proj);
 }
 
-#ifndef USE_NEON
-ATTR_TARGET DOLPHIN_FORCE_INLINE static Vector
-TransformVertexNoTranspose(Vector vertex, Vector pos0, Vector pos1, Vector pos2,  //
-                           Vector proj0, Vector proj1, Vector proj2, Vector proj3)
+CULL_INLINE void CULL_NAME(transform_all)(cull_vector *output, const u8 *vertices, u32 stride,
+      u32 count, const float *projection, bool has_z, bool has_matrix)
 {
-#ifdef USE_SSE
-  Vector mul0 = _mm_mul_ps(vertex, pos0);
-  Vector mul1 = _mm_mul_ps(vertex, pos1);
-  Vector mul2 = _mm_mul_ps(vertex, pos2);
-  Vector mul3 = _mm_setr_ps(0.0f, 0.0f, 0.0f, 1.0f);
-#ifdef USE_SSE3
-  Vector output = _mm_hadd_ps(_mm_hadd_ps(mul0, mul1), _mm_hadd_ps(mul2, mul3));
+   const u32 idx = g_main_cp_state.matrix_index_a.PosNormalMtxIdx & 0x3f;
+   const float *const pos_matrix = &xfmem.posMatrices[idx * 4];
+   u32 i;
+#ifdef CULL_AVX
+   __m256 proj[4], pos[4];
+   CULL_NAME(load_projection2)(proj, projection);
+   CULL_NAME(load_position2)(pos, pos_matrix);
+   for (i = 1; i < count; i += 2)
+   {
+      _mm256_store_ps((float *)output,
+            CULL_NAME(transform2)(vertices, vertices + stride, pos, proj, has_z, has_matrix));
+      vertices += stride * 2;
+      output += 2;
+   }
+   if (count & 1)
+   {
+      cull_vector proj1[4], pos1[4];
+      for (i = 0; i < 4; i++)
+      {
+         proj1[i] = _mm256_castps256_ps128(proj[i]);
+         pos1[i] = _mm256_castps256_ps128(pos[i]);
+      }
+      *output = CULL_NAME(transform)(vertices, pos1, proj1, has_z, has_matrix);
+   }
 #else
-  Vector t0 = _mm_add_ps(_mm_unpacklo_ps(mul0, mul2), _mm_unpackhi_ps(mul0, mul2));
-  Vector t1 = _mm_add_ps(_mm_unpacklo_ps(mul1, mul3), _mm_unpackhi_ps(mul1, mul3));
-  Vector output = _mm_add_ps(_mm_unpacklo_ps(t0, t1), _mm_unpackhi_ps(t0, t1));
+   cull_vector proj[4], pos[4];
+   CULL_NAME(load_projection)(proj, projection);
+   CULL_NAME(load_position)(pos, pos_matrix);
+   for (i = 0; i < count; i++)
+   {
+      *output++ = CULL_NAME(transform)(vertices, pos, proj, has_z, has_matrix);
+      vertices += stride;
+   }
 #endif
-#else
-  Vector output;
-  output.x = vertex.x * pos0.x + vertex.y * pos0.y + vertex.z * pos0.z + vertex.w * pos0.w;
-  output.y = vertex.x * pos1.x + vertex.y * pos1.y + vertex.z * pos1.z + vertex.w * pos1.w;
-  output.z = vertex.x * pos2.x + vertex.y * pos2.y + vertex.z * pos2.z + vertex.w * pos2.w;
-  output.w = 1.0f;
-#endif
-  output = ApplyMatrix(output, proj0, proj1, proj2, proj3);
-  return output;
 }
-#endif
 
-template <bool PositionHas3Elems>
-ATTR_TARGET DOLPHIN_FORCE_INLINE static Vector
-TransformVertex(Vector vertex, Vector pos0, Vector pos1, Vector pos2, Vector pos3,  //
-                Vector proj0, Vector proj1, Vector proj2, Vector proj3)
+#ifndef CULL_FMA
+/* As the software renderer's Clipper.cpp has it: whether nothing is seen of a triangle */
+CULL_INLINE bool CULL_NAME(cull_triangle)(
+      const cull_vector *pa, const cull_vector *pb, const cull_vector *pc, CullMode mode)
 {
-  Vector output = pos3;  // vertex.w is always 1.0
-#if defined(USE_FMA)
-  output = _mm_fmadd_ps(vector_broadcast<0>(vertex), pos0, output);
-  output = _mm_fmadd_ps(vector_broadcast<1>(vertex), pos1, output);
-  if constexpr (PositionHas3Elems)
-    output = _mm_fmadd_ps(vector_broadcast<2>(vertex), pos2, output);
-#elif defined(USE_SSE)
-  output = _mm_add_ps(output, _mm_mul_ps(vector_broadcast<0>(vertex), pos0));
-  output = _mm_add_ps(output, _mm_mul_ps(vector_broadcast<1>(vertex), pos1));
-  if constexpr (PositionHas3Elems)
-    output = _mm_add_ps(output, _mm_mul_ps(vector_broadcast<2>(vertex), pos2));
-#elif defined(USE_NEON)
-  output = vfmaq_laneq_f32(output, pos0, vertex, 0);
-  output = vfmaq_laneq_f32(output, pos1, vertex, 1);
-  if constexpr (PositionHas3Elems)
-    output = vfmaq_laneq_f32(output, pos2, vertex, 2);
+   const cull_vector a = *pa;
+   const cull_vector b = *pb;
+   const cull_vector c = *pc;
+   float normal_z_dir;
+#if defined(CULL_SSE)
+   const __m128 wxzya = _mm_shuffle_ps(a, a, _MM_SHUFFLE(1, 2, 0, 3));
+   const __m128 wxzyc = _mm_shuffle_ps(c, c, _MM_SHUFFLE(1, 2, 0, 3));
+   const __m128 ywzxb = _mm_shuffle_ps(b, b, _MM_SHUFFLE(0, 2, 3, 1));
+   const __m128 part2 = _mm_mul_ps(_mm_sub_ps(_mm_mul_ps(a, wxzyc), _mm_mul_ps(c, wxzya)), ywzxb);
+#ifdef CULL_SSE3
+   const __m128 part3 = _mm_movehdup_ps(part2);
 #else
-  output.x += vertex.x * pos0.x + vertex.y * pos1.x;
-  output.y += vertex.x * pos0.y + vertex.y * pos1.y;
-  output.z += vertex.x * pos0.z + vertex.y * pos1.z;
-  if constexpr (PositionHas3Elems)
-  {
-    output.x += vertex.z * pos2.x;
-    output.y += vertex.z * pos2.y;
-    output.z += vertex.z * pos2.z;
-  }
+   const __m128 part3 = CULL_BROADCAST(part2, 1);
 #endif
-  output = ApplyMatrix(output, proj0, proj1, proj2, proj3);
-  return output;
+   normal_z_dir = _mm_cvtss_f32(_mm_add_ss(_mm_add_ss(part2, part3), CULL_BROADCAST(part2, 3)));
+#elif defined(CULL_NEON)
+   const float32x4_t zero = vdupq_n_f32(0.0f);
+   const float32x4_t wx0ya = vextq_f32(a, vzip1q_f32(a, zero), 3);
+   const float32x4_t wx0yc = vextq_f32(c, vzip1q_f32(c, zero), 3);
+   const float32x4_t ywxxb = vuzp2q_f32(b, vdupq_laneq_f32(b, 0));
+   normal_z_dir = vaddvq_f32(vmulq_f32(vsubq_f32(vmulq_f32(a, wx0yc), vmulq_f32(c, wx0ya)), ywxxb));
+#else
+   normal_z_dir = (c.w * a.x - a.w * c.x) * b.y + (c.x * a.y - a.x * c.y) * b.w
+         + (c.y * a.w - a.y * c.w) * b.x;
+#endif
+   if (mode == CULL_MODE_NONE          ? normal_z_dir == 0 :
+               mode == CULL_MODE_FRONT ? normal_z_dir <= 0 :
+                                         normal_z_dir >= 0)
+      return true;
+
+      /* or all of it is on the outside of one of the sides */
+#if defined(CULL_SSE)
+   {
+      const __m128 xyab = _mm_unpacklo_ps(a, b);
+      const __m128 zwab = _mm_unpackhi_ps(a, b);
+      const __m128 allx = _mm_shuffle_ps(xyab, c, _MM_SHUFFLE(0, 0, 1, 0));
+      const __m128 ally = _mm_shuffle_ps(xyab, c, _MM_SHUFFLE(1, 1, 3, 2));
+      const __m128 allpw = _mm_shuffle_ps(zwab, c, _MM_SHUFFLE(3, 3, 3, 2));
+      const __m128 allnw = _mm_xor_ps(allpw, _mm_set1_ps(-0.0f));
+      const __m128i x_gt_pw = _mm_castps_si128(_mm_cmple_ps(allpw, allx));
+      const __m128i y_gt_pw = _mm_castps_si128(_mm_cmple_ps(allpw, ally));
+      const __m128i x_lt_nw = _mm_castps_si128(_mm_cmplt_ps(allx, allnw));
+      const __m128i y_lt_nw = _mm_castps_si128(_mm_cmplt_ps(ally, allnw));
+      const __m128i outside = _mm_packs_epi16(
+            _mm_packs_epi32(x_lt_nw, y_lt_nw), _mm_packs_epi32(x_gt_pw, y_gt_pw));
+      return _mm_movemask_epi8(_mm_cmpeq_epi32(_mm_set1_epi32(~0), outside)) != 0;
+   }
+#elif defined(CULL_NEON)
+   {
+      const float64x2_t xyab = vreinterpretq_f64_f32(vzip1q_f32(a, b));
+      const float64x2_t xycc = vreinterpretq_f64_f32(vzip1q_f32(c, c));
+      const float32x4_t allx = vreinterpretq_f32_f64(vzip1q_f64(xyab, xycc));
+      const float32x4_t ally = vreinterpretq_f32_f64(vzip2q_f64(xyab, xycc));
+      const float32x4_t allpw = vextq_f32(vzip2q_f32(a, b), vdupq_laneq_f32(c, 3), 2);
+      const float32x4_t allnw = vnegq_f32(allpw);
+      const uint16x8_t x_gt_pw = vreinterpretq_u16_u32(vcgtq_f32(allx, allpw));
+      const uint16x8_t y_gt_pw = vreinterpretq_u16_u32(vcgtq_f32(ally, allpw));
+      const uint16x8_t x_lt_nw = vreinterpretq_u16_u32(vcltq_f32(allx, allnw));
+      const uint16x8_t y_lt_nw = vreinterpretq_u16_u32(vcltq_f32(ally, allnw));
+      const uint8x16_t lt_nw = vreinterpretq_u8_u16(vuzp1q_u16(x_lt_nw, y_lt_nw));
+      const uint8x16_t gt_pw = vreinterpretq_u8_u16(vuzp1q_u16(x_gt_pw, y_gt_pw));
+      return vmaxvq_u32(vreinterpretq_u32_u8(vuzp1q_u8(lt_nw, gt_pw))) == 0xffffffff;
+   }
+#else
+   return (a.x < -a.w && b.x < -b.w && c.x < -c.w) || (a.y < -a.w && b.y < -b.w && c.y < -c.w)
+         || (a.x > a.w && b.x > b.w && c.x > c.w) || (a.y > a.w && b.y > b.w && c.y > c.w);
+#endif
 }
 
-template <bool PositionHas3Elems, bool PerVertexPosMtx>
-ATTR_TARGET DOLPHIN_FORCE_INLINE static Vector
-LoadTransformVertex(const u8* data, Vector pos0, Vector pos1, Vector pos2, Vector pos3,
-                    Vector proj0, Vector proj1, Vector proj2, Vector proj3)
+CULL_INLINE bool CULL_NAME(cull_all)(const cull_vector *v, u32 count, u32 primitive, CullMode mode)
 {
-  Vector vertex;
-  if constexpr (PerVertexPosMtx)
-  {
-    // Vertex data layout always starts with posmtx data if available, then position data
-    // Convenient for us, that means offsets are always fixed
-    u32 idx = data[0] & 0x3f;
-    data += sizeof(u32);
-
-    const float* fdata = reinterpret_cast<const float*>(data);
-
-#ifdef USE_NEON
-    LoadTransposedPos(&xfmem.posMatrices[idx * 4], pos0, pos1, pos2, pos3);
-
-    if constexpr (PositionHas3Elems)
-    {
-      vertex = vld1q_f32(fdata);
-    }
-    else
-    {
-      vertex = vcombine_f32(vld1_f32(fdata), vdup_n_f32(0.0f));
-    }
-
-    vertex = TransformVertex<PositionHas3Elems>(vertex, pos0, pos1, pos2, pos3,  //
-                                                proj0, proj1, proj2, proj3);
-#else
-    LoadPos(&xfmem.posMatrices[idx * 4], pos0, pos1, pos2);
-
-    if constexpr (PositionHas3Elems)
-    {
-#if defined(USE_SSE)
-#ifdef USE_SSE41
-      Vector base = _mm_set1_ps(1.0f);
-      vertex = _mm_blend_ps(_mm_loadu_ps(fdata), base, 8);
-#else
-      Vector base = _mm_setr_ps(0.0f, 0.0f, 0.0f, 1.0f);
-      Vector mask = _mm_castsi128_ps(_mm_setr_epi32(-1, -1, -1, 0));
-      vertex = _mm_or_ps(_mm_and_ps(_mm_loadu_ps(fdata), mask), base);
-#endif
-#else
-      vertex.x = fdata[0];
-      vertex.y = fdata[1];
-      vertex.z = fdata[2];
-      vertex.w = 1.0f;
-#endif
-    }
-    else
-    {
-#if defined(USE_SSE)
-      Vector base = _mm_setr_ps(0.0f, 0.0f, 0.0f, 1.0f);
-      vertex = _mm_loadl_pi(base, reinterpret_cast<const __m64*>(fdata));
-#else
-      vertex.x = fdata[0];
-      vertex.y = fdata[1];
-      vertex.z = 0.0f;
-      vertex.w = 1.0f;
-#endif
-    }
-
-    vertex = TransformVertexNoTranspose(vertex, pos0, pos1, pos2, proj0, proj1, proj2, proj3);
-#endif
-  }
-  else
-  {
-    const float* fdata = reinterpret_cast<const float*>(data);
-    if constexpr (PositionHas3Elems)
-    {
-#if defined(USE_SSE)
-      vertex = _mm_loadu_ps(fdata);
-#elif defined(USE_NEON)
-      vertex = vld1q_f32(fdata);
-#else
-      vertex.x = fdata[0];
-      vertex.y = fdata[1];
-      vertex.z = fdata[2];
-      vertex.w = 1.0f;
-#endif
-    }
-    else
-    {
-#if defined(USE_SSE)
-      vertex = _mm_loadl_pi(_mm_setzero_ps(), reinterpret_cast<const __m64*>(fdata));
-#elif defined(USE_NEON)
-      vertex = vcombine_f32(vld1_f32(fdata), vdup_n_f32(0.0f));
-#else
-      vertex.x = fdata[0];
-      vertex.y = fdata[1];
-      vertex.z = 0.0f;
-      vertex.w = 1.0f;
-#endif
-    }
-
-    vertex = TransformVertex<PositionHas3Elems>(vertex, pos0, pos1, pos2, pos3,  //
-                                                proj0, proj1, proj2, proj3);
-  }
-
-  return vertex;
+   u32 i;
+   if (primitive == PRIM_QUADS)
+   {
+      for (i = 3; i < count; i += 4)
+      {
+         if (!CULL_NAME(cull_triangle)(&v[i - 3], &v[i - 2], &v[i - 1], mode)
+               || !CULL_NAME(cull_triangle)(&v[i - 3], &v[i - 1], &v[i], mode))
+            return false;
+      }
+      /* three vertices left over are a triangle */
+      return i != count || CULL_NAME(cull_triangle)(&v[i - 3], &v[i - 2], &v[i - 1], mode);
+   }
+   if (primitive == PRIM_TRIANGLES)
+   {
+      for (i = 2; i < count; i += 3)
+      {
+         if (!CULL_NAME(cull_triangle)(&v[i - 2], &v[i - 1], &v[i], mode))
+            return false;
+      }
+   }
+   else if (primitive == PRIM_TRIANGLE_STRIP)
+   {
+      u32 wind = 0;
+      for (i = 2; i < count; i++)
+      {
+         if (!CULL_NAME(cull_triangle)(&v[i - 2], &v[i - 1 + wind], &v[i - wind], mode))
+            return false;
+         wind ^= 1;
+      }
+   }
+   else
+   {
+      for (i = 2; i < count; i++)
+      {
+         if (!CULL_NAME(cull_triangle)(&v[0], &v[i - 1], &v[i], mode))
+            return false;
+      }
+   }
+   return true;
 }
-
-template <bool PositionHas3Elems, bool PerVertexPosMtx>
-ATTR_TARGET static void TransformVertices(void* output, const void* vertices, u32 stride, int count)
-{
-  const vertex_shader_manager_t& vsmanager = Core::System::GetInstance().GetVertexShaderManager();
-  const u8* cvertices = static_cast<const u8*>(vertices);
-  Vector* voutput = static_cast<Vector*>(output);
-  u32 idx = g_main_cp_state.matrix_index_a.PosNormalMtxIdx & 0x3f;
-#ifdef USE_AVX
-  __m256 proj0, proj1, proj2, proj3;
-  __m256 pos0, pos1, pos2, pos3;
-  LoadTransposedYMM(vsmanager.constants.projection, proj0, proj1, proj2, proj3);
-  LoadTransposedPosYMM(&xfmem.posMatrices[idx * 4], pos0, pos1, pos2, pos3);
-  for (int i = 1; i < count; i += 2)
-  {
-    const u8* v0data = cvertices;
-    const u8* v1data = cvertices + stride;
-    __m256 v01 = LoadTransform2Vertices<PositionHas3Elems, PerVertexPosMtx>(
-        v0data, v1data, pos0, pos1, pos2, pos3, proj0, proj1, proj2, proj3);
-    _mm256_store_ps(reinterpret_cast<float*>(voutput), v01);
-    cvertices += stride * 2;
-    voutput += 2;
-  }
-  if (count & 1)
-  {
-    *voutput = LoadTransformVertex<PositionHas3Elems, PerVertexPosMtx>(
-        cvertices,                                                     //
-        _mm256_castps256_ps128(pos0), _mm256_castps256_ps128(pos1),    //
-        _mm256_castps256_ps128(pos2), _mm256_castps256_ps128(pos3),    //
-        _mm256_castps256_ps128(proj0), _mm256_castps256_ps128(proj1),  //
-        _mm256_castps256_ps128(proj2), _mm256_castps256_ps128(proj3));
-  }
-#else
-  Vector proj0, proj1, proj2, proj3;
-  Vector pos0, pos1, pos2, pos3;
-  LoadTransposed(vsmanager.constants.projection, proj0, proj1, proj2, proj3);
-  LoadTransposedPos(&xfmem.posMatrices[idx * 4], pos0, pos1, pos2, pos3);
-  for (int i = 0; i < count; i++)
-  {
-    *voutput = LoadTransformVertex<PositionHas3Elems, PerVertexPosMtx>(
-        cvertices, pos0, pos1, pos2, pos3, proj0, proj1, proj2, proj3);
-    cvertices += stride;
-    voutput += 1;
-  }
-#endif
-}
-
-template <CullMode Mode>
-ATTR_TARGET DOLPHIN_FORCE_INLINE static bool CullTriangle(const CPUCull::TransformedVertex& a,
-                                                          const CPUCull::TransformedVertex& b,
-                                                          const CPUCull::TransformedVertex& c)
-{
-  if (Mode == CULL_MODE_ALL)
-    return true;
-
-  Vector va = reinterpret_cast<const Vector&>(a);
-  Vector vb = reinterpret_cast<const Vector&>(b);
-  Vector vc = reinterpret_cast<const Vector&>(c);
-
-  // See videosoftware Clipper.cpp
-
-#if defined(USE_SSE)
-  Vector wxzya = _mm_shuffle_ps(va, va, _MM_SHUFFLE(1, 2, 0, 3));
-  Vector wxzyc = _mm_shuffle_ps(vc, vc, _MM_SHUFFLE(1, 2, 0, 3));
-  Vector ywzxb = _mm_shuffle_ps(vb, vb, _MM_SHUFFLE(0, 2, 3, 1));
-  Vector part0 = _mm_mul_ps(va, wxzyc);
-  Vector part1 = _mm_mul_ps(vc, wxzya);
-  Vector part2 = _mm_mul_ps(_mm_sub_ps(part0, part1), ywzxb);
-#ifdef USE_SSE3
-  Vector part3 = _mm_movehdup_ps(part2);
-#else
-  Vector part3 = vector_broadcast<1>(part2);
-#endif
-  Vector part4 = vector_broadcast<3>(part2);
-  Vector part5 = _mm_add_ss(_mm_add_ss(part2, part3), part4);
-  float normal_z_dir;
-  _mm_store_ss(&normal_z_dir, part5);
-#elif defined(USE_NEON)
-  Vector zero = vdupq_n_f32(0.0f);
-  Vector wx0ya = vextq_f32(va, vzip1q_f32(va, zero), 3);
-  Vector wx0yc = vextq_f32(vc, vzip1q_f32(vc, zero), 3);
-  Vector ywxxb = vuzp2q_f32(vb, vdupq_laneq_f32(vb, 0));
-  Vector part0 = vmulq_f32(va, wx0yc);
-  Vector part1 = vmulq_f32(vc, wx0ya);
-  Vector part2 = vmulq_f32(vsubq_f32(part0, part1), ywxxb);
-  float normal_z_dir = vaddvq_f32(part2);
-#else
-  float normal_z_dir = (c.w * a.x - a.w * c.x) * b.y +  //
-                       (c.x * a.y - a.x * c.y) * b.w +  //
-                       (c.y * a.w - a.y * c.w) * b.x;
-#endif
-  bool cull = false;
-  switch (Mode)
-  {
-  case CULL_MODE_NONE:
-    cull = normal_z_dir == 0;
-    break;
-  case CULL_MODE_FRONT:
-    cull = normal_z_dir <= 0;
-    break;
-  case CULL_MODE_BACK:
-    cull = normal_z_dir >= 0;
-    break;
-  case CULL_MODE_ALL:
-    cull = true;
-    break;
-  }
-  if (cull)
-    return true;
-
-#if defined(USE_SSE)
-  Vector xyab = _mm_unpacklo_ps(va, vb);
-  Vector zwab = _mm_unpackhi_ps(va, vb);
-  Vector allx = _mm_shuffle_ps(xyab, vc, _MM_SHUFFLE(0, 0, 1, 0));
-  Vector ally = _mm_shuffle_ps(xyab, vc, _MM_SHUFFLE(1, 1, 3, 2));
-  Vector allpw = _mm_shuffle_ps(zwab, vc, _MM_SHUFFLE(3, 3, 3, 2));
-  Vector allnw = _mm_xor_ps(allpw, _mm_set1_ps(-0.0f));
-  __m128i x_gt_pw = _mm_castps_si128(_mm_cmple_ps(allpw, allx));
-  __m128i y_gt_pw = _mm_castps_si128(_mm_cmple_ps(allpw, ally));
-  __m128i x_lt_nw = _mm_castps_si128(_mm_cmplt_ps(allx, allnw));
-  __m128i y_lt_nw = _mm_castps_si128(_mm_cmplt_ps(ally, allnw));
-  __m128i any_out_of_bounds = _mm_packs_epi16(_mm_packs_epi32(x_lt_nw, y_lt_nw),  //
-                                              _mm_packs_epi32(x_gt_pw, y_gt_pw));
-  cull |= 0 != _mm_movemask_epi8(_mm_cmpeq_epi32(_mm_set1_epi32(~0), any_out_of_bounds));
-#elif defined(USE_NEON)
-  float64x2_t xyab = vreinterpretq_f64_f32(vzip1q_f32(va, vb));
-  float64x2_t xycc = vreinterpretq_f64_f32(vzip1q_f32(vc, vc));
-  float32x4_t allx = vreinterpretq_f32_f64(vzip1q_f64(xyab, xycc));
-  float32x4_t ally = vreinterpretq_f32_f64(vzip2q_f64(xyab, xycc));
-  float32x4_t allpw = vextq_f32(vzip2q_f32(va, vb), vdupq_laneq_f32(vc, 3), 2);
-  float32x4_t allnw = vnegq_f32(allpw);
-  uint16x8_t x_gt_pw = vreinterpretq_u16_u32(vcgtq_f32(allx, allpw));
-  uint16x8_t y_gt_pw = vreinterpretq_u16_u32(vcgtq_f32(ally, allpw));
-  uint16x8_t x_lt_nw = vreinterpretq_u16_u32(vcltq_f32(allx, allnw));
-  uint16x8_t y_lt_nw = vreinterpretq_u16_u32(vcltq_f32(ally, allnw));
-  uint8x16_t lt_nw = vreinterpretq_u8_u16(vuzp1q_u16(x_lt_nw, y_lt_nw));
-  uint8x16_t gt_pw = vreinterpretq_u8_u16(vuzp1q_u16(x_gt_pw, y_gt_pw));
-  uint32x4_t any_out_of_bounds = vreinterpretq_u32_u8(vuzp1q_u8(lt_nw, gt_pw));
-  cull |= 0xFFFFFFFF == vmaxvq_u32(any_out_of_bounds);
-#else
-  cull |= a.x < -a.w && b.x < -b.w && c.x < -c.w;
-  cull |= a.y < -a.w && b.y < -b.w && c.y < -c.w;
-  cull |= a.x > a.w && b.x > b.w && c.x > c.w;
-  cull |= a.y > a.w && b.y > b.w && c.y > c.w;
 #endif
 
-  return cull;
-}
+/* The function for each kind of vertex, and for each primitive and cull mode. Those with fused
+ * multiply-add would not find every degenerate triangle: the ones without are used there. */
+#define CULL_TRANSFORM(name, has_z, has_matrix)                                                    \
+   CULL_TARGET static void CULL_NAME(name)(                                                        \
+         cull_vector * output, const u8 *vertices, u32 stride, u32 count, const float *projection) \
+   {                                                                                               \
+      CULL_NAME(transform_all)                                                                     \
+      (output, vertices, stride, count, projection, has_z, has_matrix);                            \
+   }
+#define CULL_PRIMITIVE(name, primitive, mode)                                                      \
+   CULL_TARGET static bool CULL_NAME(name)(const cull_vector *v, u32 count)                        \
+   {                                                                                               \
+      return CULL_NAME(cull_all)(v, count, primitive, mode);                                       \
+   }
 
-template <OpcodeDecoder::Primitive Primitive, CullMode Mode>
-ATTR_TARGET static bool AreAllVerticesCulled(const CPUCull::TransformedVertex* transformed,
-                                             int count)
-{
-  switch (Primitive)
-  {
-  case OpcodeDecoder::Primitive::GX_DRAW_QUADS:
-  case OpcodeDecoder::Primitive::GX_DRAW_QUADS_2:
-  {
-    int i = 3;
-    for (; i < count; i += 4)
-    {
-      if (!CullTriangle<Mode>(transformed[i - 3], transformed[i - 2], transformed[i - 1]))
-        return false;
-      if (!CullTriangle<Mode>(transformed[i - 3], transformed[i - 1], transformed[i - 0]))
-        return false;
-    }
-    // three vertices remaining, so render a triangle
-    if (i == count)
-    {
-      if (!CullTriangle<Mode>(transformed[i - 3], transformed[i - 2], transformed[i - 1]))
-        return false;
-    }
-    break;
-  }
-  case OpcodeDecoder::Primitive::GX_DRAW_TRIANGLES:
-    for (int i = 2; i < count; i += 3)
-    {
-      if (!CullTriangle<Mode>(transformed[i - 2], transformed[i - 1], transformed[i - 0]))
-        return false;
-    }
-    break;
-  case OpcodeDecoder::Primitive::GX_DRAW_TRIANGLE_STRIP:
-  {
-    bool wind = false;
-    for (int i = 2; i < count; ++i)
-    {
-      if (!CullTriangle<Mode>(transformed[i - 2], transformed[i - !wind], transformed[i - wind]))
-        return false;
-      wind = !wind;
-    }
-    break;
-  }
-  case OpcodeDecoder::Primitive::GX_DRAW_TRIANGLE_FAN:
-    for (int i = 2; i < count; ++i)
-    {
-      if (!CullTriangle<Mode>(transformed[0], transformed[i - 1], transformed[i]))
-        return false;
-    }
-    break;
-  }
+CULL_TRANSFORM(transform_xy, false, false)
+CULL_TRANSFORM(transform_matrix_xy, false, true)
+CULL_TRANSFORM(transform_xyz, true, false)
+CULL_TRANSFORM(transform_matrix_xyz, true, true)
 
-  return true;
-}
+#ifndef CULL_FMA
+CULL_PRIMITIVE(quads_none, PRIM_QUADS, CULL_MODE_NONE)
+CULL_PRIMITIVE(quads_back, PRIM_QUADS, CULL_MODE_BACK)
+CULL_PRIMITIVE(quads_front, PRIM_QUADS, CULL_MODE_FRONT)
+CULL_PRIMITIVE(triangles_none, PRIM_TRIANGLES, CULL_MODE_NONE)
+CULL_PRIMITIVE(triangles_back, PRIM_TRIANGLES, CULL_MODE_BACK)
+CULL_PRIMITIVE(triangles_front, PRIM_TRIANGLES, CULL_MODE_FRONT)
+CULL_PRIMITIVE(strip_none, PRIM_TRIANGLE_STRIP, CULL_MODE_NONE)
+CULL_PRIMITIVE(strip_back, PRIM_TRIANGLE_STRIP, CULL_MODE_BACK)
+CULL_PRIMITIVE(strip_front, PRIM_TRIANGLE_STRIP, CULL_MODE_FRONT)
+CULL_PRIMITIVE(fan_none, PRIM_TRIANGLE_FAN, CULL_MODE_NONE)
+CULL_PRIMITIVE(fan_back, PRIM_TRIANGLE_FAN, CULL_MODE_BACK)
+CULL_PRIMITIVE(fan_front, PRIM_TRIANGLE_FAN, CULL_MODE_FRONT)
+#endif
 
-}  // namespace VECTOR_NAMESPACE
+static const struct cull_functions CULL_NAME(s_functions) = {
+      {{CULL_NAME(transform_xy), CULL_NAME(transform_matrix_xy)},
+            {CULL_NAME(transform_xyz), CULL_NAME(transform_matrix_xyz)}},
+      {{CULL_PLAIN(quads_none), CULL_PLAIN(quads_back), CULL_PLAIN(quads_front)},
+            {CULL_PLAIN(quads_none), CULL_PLAIN(quads_back), CULL_PLAIN(quads_front)},
+            {CULL_PLAIN(triangles_none), CULL_PLAIN(triangles_back), CULL_PLAIN(triangles_front)},
+            {CULL_PLAIN(strip_none), CULL_PLAIN(strip_back), CULL_PLAIN(strip_front)},
+            {CULL_PLAIN(fan_none), CULL_PLAIN(fan_back), CULL_PLAIN(fan_front)}}};
 
-#undef ATTR_TARGET
-#undef VECTOR_NAMESPACE
+#undef CULL_PRIMITIVE
+#undef CULL_TRANSFORM
+#undef CULL_MADD
+#undef CULL_MADD2
+#undef CULL_INLINE
+#undef CULL_TARGET
+#undef CULL_PLAIN
+#undef CULL_NAME

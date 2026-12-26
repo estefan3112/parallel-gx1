@@ -15,7 +15,8 @@
 #include "VideoCommon/Present.h"
 #include "VideoCommon/RenderState.h"
 #include "VideoCommon/ShaderGenCommon.h"
-#include "VideoCommon/VertexManagerBase.h"
+#include "VideoCommon/ShaderText.h"
+#include "VideoCommon/VertexManager.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
 
@@ -421,7 +422,7 @@ void PostProcessing::BlitFromTexture(const struct gfx_rect& dst, const struct gf
 
   FillUniformBuffer(src, src_tex, MAX(src_layer, 0), gfx_framebuffer_rect(g_gfx->framebuffer),
                     g_presenter->GetTargetRectangle());
-  g_vertex_manager->UploadUtilityUniforms(m_uniform_staging_buffer, UNIFORM_STAGING_SIZE);
+  vertex_manager_upload_utility_uniforms(m_uniform_staging_buffer, UNIFORM_STAGING_SIZE);
 
   gfx_set_viewport_and_scissor(gfx_framebuffer_rect_native(&dst, g_gfx->framebuffer->height));
   gfx_set_pipeline(pipeline);
@@ -442,7 +443,7 @@ void PostProcessing::BlitScreen(const struct gfx_rect& dst, const struct gfx_rec
   gfx_set_sampler_state(0, sampler_state_point());
   gfx_set_texture(0, src_tex);
   FillUniformBuffer(src, src_tex, 0, dst, dst);
-  g_vertex_manager->UploadUtilityUniforms(m_uniform_staging_buffer, UNIFORM_STAGING_SIZE);
+  vertex_manager_upload_utility_uniforms(m_uniform_staging_buffer, UNIFORM_STAGING_SIZE);
   gfx_set_viewport_and_scissor(gfx_framebuffer_rect_native(&dst, g_gfx->framebuffer->height));
   gfx_set_pipeline(m_screen_pipeline);
   gfx_draw(0, 3);

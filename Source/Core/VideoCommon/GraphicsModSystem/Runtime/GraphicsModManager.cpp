@@ -543,6 +543,20 @@ bool graphics_mods_before_efb(u32 width, u32 height, TextureFormat format, u32* 
   return skip;
 }
 
+bool graphics_mods_skip_draw(const char* const* textures, u32 num_textures)
+{
+  bool skip = false;
+  GraphicsModActionData::DrawStarted draw_started{&skip};
+  u32 i, a;
+  for (i = 0; i < num_textures; i++)
+  {
+    const GraphicsModActionList list = g_graphics_mod_manager->GetDrawStartedActions(textures[i]);
+    for (a = 0; a < list.count; a++)
+      list.actions[a]->OnDrawStarted(&draw_started);
+  }
+  return skip;
+}
+
 void graphics_mods_on_texture_load(const char* name)
 {
   GraphicsModActionData::TextureLoad load{name};

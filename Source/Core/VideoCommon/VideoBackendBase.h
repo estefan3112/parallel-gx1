@@ -14,7 +14,6 @@ struct pointer_wrap;
 
 struct gfx_device;
 struct gfx_bounding_box;
-class VertexManagerBase;
 
 class VideoBackendBase
 {
@@ -42,8 +41,8 @@ public:
   void DoState(struct pointer_wrap* p);
 
   // Every backend, with its own gfx, vertex manager, perf query and bounding box
-  bool InitializeShared(struct gfx_device* gfx, VertexManagerBase* vertex_manager,
-                        struct gfx_perf_query* perf_query, struct gfx_bounding_box* bounding_box);
+  bool InitializeShared(struct gfx_device* gfx, struct gfx_perf_query* perf_query,
+                        struct gfx_bounding_box* bounding_box);
   void ShutdownShared();
 
   const VideoBackendKind backend_kind;

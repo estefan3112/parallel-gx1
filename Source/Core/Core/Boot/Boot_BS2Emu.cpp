@@ -38,7 +38,7 @@
 #include "DiscIO/Enums.h"
 #include "DiscIO/VolumeDisc.h"
 
-#include "VideoCommon/VertexManagerBase.h"
+#include "VideoCommon/VertexManager.h"
 #include "VideoCommon/XFMemory.h"
 #include "VideoCommon/XFStateManager.h"
 
@@ -321,7 +321,7 @@ bool boot_disc_gc(Core::System& system, const DiscIO::VolumeDisc& volume)
   xfmem.postMatrices[0x3d * 4 + 0] = 1.0f;
   xfmem.postMatrices[0x3e * 4 + 1] = 1.0f;
   xfmem.postMatrices[0x3f * 4 + 2] = 1.0f;
-  g_vertex_manager->Flush();
+  vertex_manager_flush();
   xf_state_t* const xf_state = &system.GetXFState();
   xf_state_invalidate_range(xf_state, XFMEM_POSTMATRICES + 0x3d * 4, XFMEM_POSTMATRICES_END);
 

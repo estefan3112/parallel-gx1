@@ -3,6 +3,7 @@
 
 #include "VideoCommon/VideoBackendBase.h"
 #include <retro_miscellaneous.h>
+#include "VideoCommon/ShaderCache.h"
 #include "VideoCommon/ShaderDump.h"
 
 #include "VideoCommon/ShaderArena.h"
@@ -17,6 +18,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
+#include "Common/MsgHandler.h"
 #include "Common/PointerWrap.h"
 #include "Common/StringUtil.h"
 
@@ -60,7 +62,7 @@
 #include "VideoCommon/TMEM.h"
 #include "VideoCommon/TextureCache.h"
 #include "VideoCommon/VertexLoaderManager.h"
-#include "VideoCommon/VertexManagerBase.h"
+#include "VideoCommon/VertexManager.h"
 #include "VideoCommon/VertexShaderManager.h"
 #include "VideoCommon/VideoC.h"
 #include "VideoCommon/VideoConfig.h"
@@ -454,15 +456,13 @@ void VideoBackendBase::DoState(pointer_wrap_t* p)
   async_requests_push_blocking(DoStateOnGPU, p);
 }
 
-bool VideoBackendBase::InitializeShared(struct gfx_device* gfx, VertexManagerBase* vertex_manager,
-                                        struct gfx_perf_query* perf_query,
+bool VideoBackendBase::InitializeShared(struct gfx_device* gfx, struct gfx_perf_query* perf_query,
                                         struct gfx_bounding_box* bounding_box)
 {
   if (!gfx || !perf_query || !bounding_box)
   {
     bounding_box_delete(bounding_box);
     gfx_perf_query_delete(perf_query);
-    VertexManagerBaseDelete(vertex_manager);
     gfx_device_delete(gfx);
     return false;
   }
@@ -479,19 +479,17 @@ bool VideoBackendBase::InitializeShared(struct gfx_device* gfx, VertexManagerBas
 
   /* taken: deleted by ShutdownShared */
   g_gfx = gfx;
-  g_vertex_manager = vertex_manager;
   g_perf_query = perf_query;
   g_bounding_box = bounding_box;
 
   const bool has_texture_cache = texture_cache_init();
 
   g_presenter = new VideoCommon::Presenter();
-  g_shader_cache = new VideoCommon::ShaderCache();
   delete g_graphics_mod_manager;
   g_graphics_mod_manager = new GraphicsModManager();
-  g_widescreen = new WidescreenManager();
+  widescreen_init();
 
-  if (!g_vertex_manager->Initialize() || !g_shader_cache->Initialize() ||
+  if (!vertex_manager_init() || !shader_cache_init() ||
       !g_gfx_ops->perf_query_initialize(g_perf_query) || !g_presenter->Initialize() ||
       !fbm_init(g_ActiveConfig.iEFBScale) || !has_texture_cache ||
       (g_backend_info.bSupportsBBox && !bounding_box_initialize(g_bounding_box)) ||
@@ -526,7 +524,7 @@ bool VideoBackendBase::InitializeShared(struct gfx_device* gfx, VertexManagerBas
     core_display_message("Texture Dumping is enabled. This will reduce performance.");
   }
 
-  g_shader_cache->InitializeShaderCache();
+  shader_cache_load();
   hires_textures_init();
   /* a context given back mid-game: the texture pack went with the one before */
   if (is_initialized)
@@ -543,8 +541,7 @@ void VideoBackendBase::ShutdownShared()
   delete g_presenter;
   g_presenter = nullptr;
 
-  if (g_shader_cache)
-    g_shader_cache->Shutdown();
+  shader_cache_shutdown();
   texture_cache_shutdown();
 
   bounding_box_delete(g_bounding_box);
@@ -555,14 +552,11 @@ void VideoBackendBase::ShutdownShared()
   g_graphics_mod_manager = nullptr;
   texture_cache_free();
   fbm_free();
-  delete g_shader_cache;
-  g_shader_cache = nullptr;
+  shader_cache_free();
   /* nothing compiles now: every thread's rslc block goes */
   shader_arenas_free();
-  VertexManagerBaseDelete(g_vertex_manager);
-  g_vertex_manager = nullptr;
-  delete g_widescreen;
-  g_widescreen = nullptr;
+  vertex_manager_free();
+  widescreen_free();
   gfx_device_delete(g_gfx);
   g_gfx = nullptr;
 

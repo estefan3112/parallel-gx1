@@ -123,6 +123,8 @@ bool core_is_cpu_thread(void);
 /* Whether it runs or is paused, and whether nothing is set up */
 bool core_is_running(core_system_t *system);
 bool core_is_uninitialized(core_system_t *system);
+/* Whether it is being shut down */
+bool core_is_stopping(core_system_t *system);
 /* Has the CPU thread run it, and waits until it did; runs it right here where there is no CPU
  * thread. Never on a thread the CPU thread waits for. */
 void core_run_on_cpu_thread(core_system_t *system, void (*run)(void *context), void *context);

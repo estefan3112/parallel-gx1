@@ -32,7 +32,7 @@
 #include "VideoCommon/TextureCache.h"
 #include "VideoCommon/TextureDecoder.h"
 #include "VideoCommon/Upscaler.h"
-#include "VideoCommon/VertexManagerBase.h"
+#include "VideoCommon/VertexManager.h"
 #include "VideoCommon/VideoBackendBase.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
@@ -87,7 +87,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     }
   }
 
-  g_vertex_manager->Flush();
+  vertex_manager_flush();
 
   ((u32*)&bpmem)[bp.address] = bp.newvalue;
 
@@ -107,7 +107,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
 
     // Only when cull mode changes.
     if (bp.changes & 0xC000)
-      g_vertex_manager->SetRasterizationStateChanged();
+      vertex_manager_rasterization_changed();
     return;
   case BPMEM_IND_MTXA:  // Index Matrix Changed
   case BPMEM_IND_MTXB:
@@ -145,7 +145,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     DEBUG_LOG(VIDEO, "zmode: test=%s, func=%u, upd=%s", bpmem.zmode.test_enable ? "true" : "false",
               static_cast<unsigned>(bpmem.zmode.func),
               bpmem.zmode.update_enable ? "true" : "false");
-    g_vertex_manager->SetDepthStateChanged();
+    vertex_manager_depth_changed();
     psm_set_zmode_control(&pixel_shader_manager);
     return;
   case BPMEM_BLENDMODE:  // Blending Control
@@ -163,7 +163,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
           bpmem.blendmode.subtract ? "true" : "false",
           static_cast<unsigned>(bpmem.blendmode.logic_mode));
 
-      g_vertex_manager->SetBlendingStateChanged();
+      vertex_manager_blending_changed();
 
       psm_set_blend_mode_changed(&pixel_shader_manager);
     }
@@ -177,7 +177,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
       pixel_shader_manager.dest_alpha_dirty = true;
     }
     if (bp.changes & 0x100)
-      g_vertex_manager->SetBlendingStateChanged();
+      vertex_manager_blending_changed();
     return;
 
   // This is called when the game is done drawing the new frame (eg: like in DX: Begin(); Draw();
@@ -492,7 +492,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
     if (bp.changes)
     {
       psm_set_alpha_test_changed(&pixel_shader_manager);
-      g_vertex_manager->SetBlendingStateChanged();
+      vertex_manager_blending_changed();
     }
     return;
   case BPMEM_BIAS:  // BIAS
@@ -572,8 +572,8 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
   case BPMEM_ZCOMPARE:  // Set the Z-Compare and EFB pixel format
     bp_on_pixel_format_change();
     if (bp.changes & 7)
-      g_vertex_manager->SetBlendingStateChanged();  // dual source could be activated by changing to
-                                                    // PIXELFMT_RGBA6_Z24
+      vertex_manager_blending_changed();  // dual source could be activated by changing to
+                                          // PIXELFMT_RGBA6_Z24
     psm_set_zmode_control(&pixel_shader_manager);
     return;
 
@@ -875,9 +875,9 @@ void BPReload()
   // restore anything that goes straight to the renderer.
   // let's not risk actually replaying any writes.
   // note that PixelShaderManager is already covered since it has its own DoState.
-  g_vertex_manager->SetRasterizationStateChanged();
+  vertex_manager_rasterization_changed();
   bp_set_scissor_and_viewport();
-  g_vertex_manager->SetDepthStateChanged();
-  g_vertex_manager->SetBlendingStateChanged();
+  vertex_manager_depth_changed();
+  vertex_manager_blending_changed();
   bp_on_pixel_format_change();
 }

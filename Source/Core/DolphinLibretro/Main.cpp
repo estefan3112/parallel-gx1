@@ -51,7 +51,7 @@
 #include "VideoCommon/Gfx.h"
 #include "VideoCommon/Present.h"
 #include "VideoCommon/Upscaler.h"
-#include "VideoCommon/VertexManagerBase.h"
+#include "VideoCommon/VertexManager.h"
 #include "VideoCommon/VideoBackendKind.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
@@ -108,7 +108,8 @@ static float FrameAspect()
 {
   const auto aspect_mode = static_cast<aspect_mode_t>(
       Options::GetCached<int>(Options::gfx_settings::ASPECT_RATIO, ASPECT_MODE_STRETCH));
-  if (aspect_mode == ASPECT_MODE_STRETCH || libretro_vr_enabled() || !g_presenter || !g_widescreen)
+  if (aspect_mode == ASPECT_MODE_STRETCH || libretro_vr_enabled() || !g_presenter ||
+      !widescreen_active())
     return widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
   const float aspect = g_presenter->CalculateDrawAspectRatio(aspect_mode, false);
   return aspect > 0.0f ? aspect : (widescreen ? 16.0f / 9.0f : 4.0f / 3.0f);
@@ -128,7 +129,7 @@ void FinishFieldInFlight()
 
   /* without the video backend, after the context is gone, there is no
    * GPU to run */
-  if (!system.IsDualCoreMode() || !Core::IsRunning(system) || !g_vertex_manager)
+  if (!system.IsDualCoreMode() || !Core::IsRunning(system) || !g_vertex_manager.created)
     return;
   if (Libretro::Video::GpuThreadRunning())
   {
@@ -196,7 +197,7 @@ cb(RETRO_ENVIRONMENT_SET_SUBSYSTEM_INFO, (void*)subsystems);
 /* The video thread, before it runs what the CPU thread asked: what was drawn goes first */
 static void FlushBeforeRequests(void)
 {
-  g_vertex_manager->Flush();
+  vertex_manager_flush();
 }
 
 /* The CPU thread, after it asked something of the video thread */
@@ -297,8 +298,8 @@ void retro_get_system_av_info(retro_system_av_info* info)
   info->geometry.max_width   = Libretro::Video::GetAdjustedBaseWidth() * efbScale;
   info->geometry.max_height  = max_height * efbScale;
 
-  if (g_widescreen)
-    Libretro::widescreen = g_widescreen->IsGameWidescreen() || g_Config.bWidescreenHack;
+  if (widescreen_active())
+    Libretro::widescreen = widescreen_is_game_widescreen() || g_Config.bWidescreenHack;
   else if (Core::System::GetInstance().IsWii())
     Libretro::widescreen = config_get_bool(&SYSCONF_WIDESCREEN);
 
@@ -396,7 +397,7 @@ void retro_run(void)
   {
     /* The video backend did not come up (the log says why): booting would
      * draw through it at once, so stop here instead. */
-    if (!g_vertex_manager)
+    if (!g_vertex_manager.created)
     {
       ERROR_LOG(BOOT, "The video backend failed to initialize; not booting.");
       libretro_log_frontend(RETRO_LOG_ERROR, "The video driver failed to initialize; see the log.",
@@ -544,8 +545,8 @@ void retro_run(void)
     Libretro::environ_cb(RETRO_ENVIRONMENT_SET_GEOMETRY, &info);
   }
 
-  if ((g_widescreen &&
-       Libretro::widescreen != (g_widescreen->IsGameWidescreen() || g_Config.bWidescreenHack)) ||
+  if ((widescreen_active() &&
+       Libretro::widescreen != (widescreen_is_game_widescreen() || g_Config.bWidescreenHack)) ||
       fabsf(Libretro::FrameAspect() - Libretro::frame_aspect) > 0.001f)
   {
     retro_system_av_info info;

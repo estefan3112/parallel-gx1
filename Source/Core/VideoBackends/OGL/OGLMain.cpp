@@ -22,7 +22,7 @@
 #include "VideoBackends/OGL/OGLGfx.h"
 #include "VideoCommon/BoundingBox.h"
 #include "VideoCommon/Gfx.h"
-#include "VideoCommon/VertexManagerBase.h"
+#include "VideoCommon/VertexManager.h"
 
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
@@ -81,7 +81,7 @@ bool VideoBackend::Initialize(float backbuffer_scale)
   UpdateActiveConfig();
   ogl_gfx_create_caches();
 
-  return InitializeShared(gfx, new VertexManagerBase(), gfx_perf_query_new(), bounding_box_new());
+  return InitializeShared(gfx, gfx_perf_query_new(), bounding_box_new());
 }
 
 void VideoBackend::Shutdown()

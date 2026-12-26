@@ -184,6 +184,7 @@ void vsm_set_projection_matrix(vertex_shader_manager_t *vsm, xf_state_t *xf_stat
       xf_state->projection_changed = false;
       vsm_load_projection(vsm, &corrected_matrix);
       memcpy(vsm->constants.projection, corrected_matrix.data, 4 * sizeof(float4));
+      vsm->dirty = true;
    }
 }
 

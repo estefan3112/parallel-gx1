@@ -33,23 +33,6 @@
 #define GX_PRIMITIVE_SHIFT 3
 #define GX_VAT_MASK 0x07
 
-namespace OpcodeDecoder
-{
-// The values GX_PRIMITIVE_MASK and GX_PRIMITIVE_SHIFT extract. GX_DRAW_QUADS_2 behaves as
-// GX_DRAW_QUADS.
-enum class Primitive : u8
-{
-  GX_DRAW_QUADS = 0x0,           // 0x80
-  GX_DRAW_QUADS_2 = 0x1,         // 0x88
-  GX_DRAW_TRIANGLES = 0x2,       // 0x90
-  GX_DRAW_TRIANGLE_STRIP = 0x3,  // 0x98
-  GX_DRAW_TRIANGLE_FAN = 0x4,    // 0xA0
-  GX_DRAW_LINES = 0x5,           // 0xA8
-  GX_DRAW_LINE_STRIP = 0x6,      // 0xB0
-  GX_DRAW_POINTS = 0x7           // 0xB8
-};
-}  // namespace OpcodeDecoder
-
 /* What a command is */
 enum opcode_kind
 {
@@ -65,9 +48,9 @@ enum opcode_kind
   OPCODE_DISPLAY_LIST,
   /* a BP register: sub_command, value */
   OPCODE_BP,
-  /* a primitive: primitive, sub_command (the VAT), count vertices from data on; only its header
-   * is in the size, the reader adds count times the vertex size it finds and checks they are
-   * there */
+  /* a primitive: primitive (IndexGenerator.h), sub_command (the VAT), count vertices from data
+   * on; only its header is in the size, the reader adds count times the vertex size it finds and
+   * checks they are there */
   OPCODE_PRIMITIVE,
   /* an unknown or unimplemented one: sub_command is the opcode */
   OPCODE_UNKNOWN

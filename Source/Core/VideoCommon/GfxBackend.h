@@ -199,7 +199,7 @@ struct gfx_surface_info
    uint32_t format;  /* enum gfx_texture_format */
 };
 
-/* DataReader: where vertex data is written, and its end */
+/* Where vertex data is written, and its end */
 struct gfx_data_reader
 {
    uint8_t *buffer;

@@ -1,6 +1,7 @@
 /* Copyright 2010 Dolphin Emulator Project
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+#include "VideoCommon/ShaderCache.h"
 #include "VideoCommon/TextureCache.h"
 
 #include <math.h>
@@ -36,6 +37,7 @@
 #include "VideoCommon/TextureFormats.h"
 #include "VideoCommon/TextureIndex.h"
 #include "VideoCommon/Upscaler.h"
+#include "VideoCommon/VertexManager.h"
 #include "VideoCommon/VideoBackendKind.h"
 #include "VideoCommon/VideoC.h"
 #include "VideoCommon/VideoEvents.h"

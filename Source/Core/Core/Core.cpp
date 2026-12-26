@@ -731,6 +731,11 @@ bool core_is_uninitialized(core_system_t* system)
   return Core::IsUninitialized(*system);
 }
 
+bool core_is_stopping(core_system_t* system)
+{
+  return Core::GetState(*system) == Core::State::Stopping;
+}
+
 void core_on_title_directly_booted(core_system_t* system)
 {
   Core::OnTitleDirectlyBooted(*system);

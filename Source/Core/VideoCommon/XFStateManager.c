@@ -10,6 +10,7 @@
 #include "Common/PointerWrap.h"
 
 #include "VideoCommon/CPMemory.h"
+#include "VideoCommon/VertexManager.h"
 #include "VideoCommon/VideoC.h"
 #include "VideoCommon/XFMemory.h"
 

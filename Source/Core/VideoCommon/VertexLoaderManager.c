@@ -12,9 +12,11 @@
 #include "Core/HW/Memmap.h"
 #include "Core/SystemC.h"
 #include "VideoCommon/BPMemory.h"
+#include "VideoCommon/CPUCull.h"
 #include "VideoCommon/Gfx.h"
 #include "VideoCommon/IndexGenerator.h"
 #include "VideoCommon/UidTable.h"
+#include "VideoCommon/VertexManager.h"
 #include "VideoCommon/VertexShaderManager.h"
 #include "VideoCommon/VideoC.h"
 #include "VideoCommon/VideoConfigC.h"
@@ -382,7 +384,7 @@ void vlm_run_vertices(
       /* These went to the CPU's memory: where some are seen after all, they are drawn, and copied
        * to the GPU's, which is slow to read them back from. */
       if (can_cpu_cull && !cull_all &&
-            !vertex_manager_are_all_vertices_culled(
+            !cpu_cull_all_culled(
                   &loader->native_vtx_decl, primitive, dst, loaded))
       {
          memmove(vertex_manager_disable_cull_all(stride), dst, loaded * stride);

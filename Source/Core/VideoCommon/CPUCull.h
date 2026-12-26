@@ -1,33 +1,29 @@
-// Copyright 2022 Dolphin Emulator Project
-// SPDX-License-Identifier: GPL-2.0-or-later
+/* Copyright 2022 Dolphin Emulator Project
+ * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#pragma once
+#ifndef VIDEOCOMMON_CPU_CULL_H
+#define VIDEOCOMMON_CPU_CULL_H
 
-#include "VideoCommon/BPMemory.h"
-#include "VideoCommon/DataReader.h"
-#include "VideoCommon/GfxBackend.h"
-#include "VideoCommon/OpcodeDecoding.h"
+#include <boolean.h>
+#include <retro_common_api.h>
 
-class CPUCull
-{
-public:
-  ~CPUCull();
-  void Init();
-  bool AreAllVerticesCulled(const struct gfx_vertex_decl& decl,
-                            OpcodeDecoder::Primitive primitive, const u8* src, u32 count);
+#include "Common/CommonTypes.h"
 
-  struct alignas(16) TransformedVertex
-  {
-    float x, y, z, w;
-  };
+RETRO_BEGIN_DECLS
 
-  using TransformFunction = void (*)(void*, const void*, u32, int);
-  using CullFunction = bool (*)(const CPUCull::TransformedVertex*, int);
+struct gfx_vertex_decl;
 
-private:
-  // room for the most vertices a draw has (its count is 16 bits), made in Init
-  static constexpr u32 MAX_VERTICES = 65536;
-  TransformedVertex* m_transform_buffer = nullptr;
-  TransformFunction m_transform_table[2][2]{};
-  CullFunction m_cull_table[5][4]{};  // by Primitive up to the triangle fan, then by CullMode
-};
+/* Finds on the CPU the primitives of which nothing is seen, for the GPU to get fewer commands */
+
+/* The functions for the CPU there is, and the memory the vertices are transformed to */
+void cpu_cull_init(void);
+void cpu_cull_free(void);
+
+/* Whether nothing is seen of a primitive (IndexGenerator.h, those of triangles) of count vertices,
+ * which the vertex loader wrote to src as decl says */
+bool cpu_cull_all_culled(const struct gfx_vertex_decl* decl, u32 primitive, const u8* src,
+                         u32 count);
+
+RETRO_END_DECLS
+
+#endif
