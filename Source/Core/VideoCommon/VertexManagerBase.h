@@ -83,8 +83,8 @@ public:
 
   PrimitiveType GetCurrentPrimitiveType() const { return m_current_primitive_type; }
   void AddIndices(OpcodeDecoder::Primitive primitive, u32 num_vertices);
-  bool AreAllVerticesCulled(VertexLoaderBase* loader, OpcodeDecoder::Primitive primitive,
-                            const u8* src, u32 count);
+  bool AreAllVerticesCulled(const struct gfx_vertex_decl& decl,
+                            OpcodeDecoder::Primitive primitive, const u8* src, u32 count);
   DataReader PrepareForAdditionalData(OpcodeDecoder::Primitive primitive, u32 count, u32 stride,
                                       bool cullall);
   /// Switch cullall off after a call to PrepareForAdditionalData with cullall true

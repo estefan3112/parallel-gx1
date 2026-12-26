@@ -14,6 +14,19 @@ extern "C" {
  * straight into the buffer it is started on (a backend's mapped index
  * buffer, or a CPU one for culled batches). */
 
+/* GX primitive numbers */
+enum
+{
+   PRIM_QUADS = 0,
+   PRIM_QUADS_2,
+   PRIM_TRIANGLES,
+   PRIM_TRIANGLE_STRIP,
+   PRIM_TRIANGLE_FAN,
+   PRIM_LINES,
+   PRIM_LINE_STRIP,
+   PRIM_POINTS
+};
+
 typedef uint16_t *(*index_generator_fn)(uint16_t *out, uint32_t num_verts, uint32_t index);
 
 struct index_generator

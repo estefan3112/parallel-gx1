@@ -5,16 +5,16 @@
 
 #include "VideoCommon/BPMemory.h"
 #include "VideoCommon/DataReader.h"
+#include "VideoCommon/GfxBackend.h"
 #include "VideoCommon/OpcodeDecoding.h"
-#include "VideoCommon/VertexLoaderBase.h"
 
 class CPUCull
 {
 public:
   ~CPUCull();
   void Init();
-  bool AreAllVerticesCulled(VertexLoaderBase* loader, OpcodeDecoder::Primitive primitive,
-                            const u8* src, u32 count);
+  bool AreAllVerticesCulled(const struct gfx_vertex_decl& decl,
+                            OpcodeDecoder::Primitive primitive, const u8* src, u32 count);
 
   struct alignas(16) TransformedVertex
   {

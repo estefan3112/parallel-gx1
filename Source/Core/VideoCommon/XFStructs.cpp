@@ -47,7 +47,7 @@ static void XFRegWritten(Core::System& system, xf_state_t* xf_state, u32 address
       break;
 
     case XFMEM_VTXSPECS:  //__GXXfVtxSpecs, wrote 0004
-      VertexLoaderManager::g_needs_cp_xf_consistency_check = true;
+      vlm_needs_cp_xf_consistency_check = true;
       break;
 
     case XFMEM_SETNUMCHAN:
@@ -97,11 +97,11 @@ static void XFRegWritten(Core::System& system, xf_state_t* xf_state, u32 address
 
     case XFMEM_SETMATRIXINDA:
       xf_state_set_tex_matrix_changed_a(xf_state, value);
-      VertexLoaderManager::g_needs_cp_xf_consistency_check = true;
+      vlm_needs_cp_xf_consistency_check = true;
       break;
     case XFMEM_SETMATRIXINDB:
       xf_state_set_tex_matrix_changed_b(xf_state, value);
-      VertexLoaderManager::g_needs_cp_xf_consistency_check = true;
+      vlm_needs_cp_xf_consistency_check = true;
       break;
 
     case XFMEM_SETVIEWPORT:

@@ -68,7 +68,7 @@ void SWVertexLoader::DrawCurrentBatch(u32 base_index, u32 num_indices, u32 base_
 
     // parse the videocommon format to our own struct format (m_vertex)
     SetFormat();
-    ParseVertex(VertexLoaderManager::GetCurrentVertexFormat()->decl, index);
+    ParseVertex(vlm_get_current_vertex_format()->decl, index);
 
     // transform this vertex so that it can be used for rasterization (outVertex)
     OutputVertexData* outVertex = m_setup_unit.GetVertex();

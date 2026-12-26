@@ -19,6 +19,7 @@ struct gfx_data_reader;
 struct gfx_framebuffer;
 struct gfx_pipeline;
 struct gfx_shader;
+struct gfx_vertex_decl;
 struct gfx_vertex_format;
 struct gfx_vertex_manager;
 struct pointer_wrap;
@@ -43,6 +44,18 @@ void video_do_state(struct pointer_wrap *p);
 
 /* The vertex manager: what it gathered of the game's is drawn */
 void vertex_manager_flush(void);
+/* Vertices of a primitive (IndexGenerator.h) on their way: where @count of them go, @stride bytes
+ * each. With @cull_all they are not to be drawn, and stay in the CPU's memory. */
+u8 *vertex_manager_prepare_for_vertices(u32 primitive, u32 count, u32 stride, bool cull_all);
+/* They are to be drawn after all: where they go then */
+u8 *vertex_manager_disable_cull_all(u32 stride);
+/* They are there, @count of them after all, with the indices of the primitive */
+void vertex_manager_add_vertices(u32 primitive, u32 count, u32 stride);
+/* Whether anything gathered is to be drawn */
+bool vertex_manager_has_sendable_vertices(void);
+/* Whether nothing is seen of the @count vertices at @vertices, for triangles and quads */
+bool vertex_manager_are_all_vertices_culled(const struct gfx_vertex_decl *decl, u32 primitive,
+      const u8 *vertices, u32 count);
 /* The CPU is about to wait for what was drawn */
 void vertex_manager_on_cpu_efb_access(void);
 /* Utility drawing's constants, and its vertices, with indices or NULL */

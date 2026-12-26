@@ -7,19 +7,6 @@
 
 #define RESTART 0xFFFFu
 
-/* GX primitive numbers */
-enum
-{
-   PRIM_QUADS = 0,
-   PRIM_QUADS_2,
-   PRIM_TRIANGLES,
-   PRIM_TRIANGLE_STRIP,
-   PRIM_TRIANGLE_FAN,
-   PRIM_LINES,
-   PRIM_LINE_STRIP,
-   PRIM_POINTS
-};
-
 #define TRI(p, a, b, c)                                                        \
    do                                                                         \
    {                                                                          \

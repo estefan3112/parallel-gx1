@@ -29,7 +29,7 @@
 #include "VideoCommon/BPMemory.h"
 #include "VideoCommon/CommandProcessor.h"
 #include "VideoCommon/OpcodeDecoding.h"
-#include "VideoCommon/VertexLoaderBase.h"
+#include "VideoCommon/VertexLoader.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/XFMemory.h"
 
@@ -91,8 +91,8 @@ static u32 AnalyzeCommand(fifo_playback_analyzer_t* analyzer, const u8* data, u3
   case OPCODE_PRIMITIVE:
   {
     const u32 vertices_size =
-        cmd.count * VertexLoaderBase::GetVertexSize(analyzer->cpmem.vtx_desc,
-                                                    analyzer->cpmem.vtx_attr[cmd.sub_command]);
+        cmd.count * vertex_loader_get_vertex_size(analyzer->cpmem.vtx_desc,
+                                                  &analyzer->cpmem.vtx_attr[cmd.sub_command]);
     if (available - size < vertices_size)
       return 0;
     size += vertices_size;

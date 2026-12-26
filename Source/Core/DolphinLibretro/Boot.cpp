@@ -1071,7 +1071,7 @@ void retro_unload_game(void)
     g_video_backend->Shutdown();
   Libretro::Video::D3D11Unlock();
   /* the vertex loaders outlive a context, not the game */
-  VertexLoaderManager::Clear();
+  vlm_clear();
 
   // these are disabled in Shutdown on fullscreen/window toggle
   fifo_shutdown(&system.GetFifo());

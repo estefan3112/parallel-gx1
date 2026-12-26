@@ -33,6 +33,7 @@
 #include "VideoCommon/ShaderGenCommon.h"
 #include "VideoCommon/TextureCache.h"
 #include "VideoCommon/Upscaler.h"
+#include "VideoCommon/VertexComponents.h"
 #include "VideoCommon/VertexLoaderManager.h"
 #include "VideoCommon/VertexShaderManager.h"
 #include "VideoCommon/VideoBackendBase.h"
@@ -134,11 +135,11 @@ void VertexManagerBase::AddIndices(OpcodeDecoder::Primitive primitive, u32 num_v
   index_generator_add(&m_index_generator, static_cast<unsigned>(primitive), num_vertices);
 }
 
-bool VertexManagerBase::AreAllVerticesCulled(VertexLoaderBase* loader,
+bool VertexManagerBase::AreAllVerticesCulled(const struct gfx_vertex_decl& decl,
                                              OpcodeDecoder::Primitive primitive, const u8* src,
                                              u32 count)
 {
-  return m_cpu_cull.AreAllVerticesCulled(loader, primitive, src, count);
+  return m_cpu_cull.AreAllVerticesCulled(decl, primitive, src, count);
 }
 
 DataReader VertexManagerBase::BasePrepareForAdditionalData(OpcodeDecoder::Primitive primitive,
@@ -504,7 +505,7 @@ void VertexManagerBase::Flush()
     pixel_shader_manager.constants.time_ms = seconds_elapsed * 1000;
   }
 
-  CalculateNormals(VertexLoaderManager::GetCurrentVertexFormat());
+  CalculateNormals(vlm_get_current_vertex_format());
   // Calculate ZSlope for zfreeze
   const auto used_textures = UsedTextures();
   bool vr_textured = false;
@@ -555,7 +556,7 @@ void VertexManagerBase::Flush()
   if (!bpmem.genMode.zfreeze)
   {
     // Must be done after vsm_set_constants()
-    CalculateZSlope(VertexLoaderManager::GetCurrentVertexFormat());
+    CalculateZSlope(vlm_get_current_vertex_format());
   }
   else if (m_zslope.dirty && !m_cull_all)  // or apply any dirty ZSlopes
   {
@@ -621,11 +622,11 @@ void VertexManagerBase::DoState(pointer_wrap_t* p)
   }
 
   POINTER_WRAP_DO(p, m_zslope);
-  pointer_wrap_do(p, VertexLoaderManager::normal_cache, sizeof(VertexLoaderManager::normal_cache));
-  pointer_wrap_do(p, VertexLoaderManager::tangent_cache,
-                  sizeof(VertexLoaderManager::tangent_cache));
-  pointer_wrap_do(p, VertexLoaderManager::binormal_cache,
-                  sizeof(VertexLoaderManager::binormal_cache));
+  pointer_wrap_do(p, vlm_normal_cache, sizeof(vlm_normal_cache));
+  pointer_wrap_do(p, vlm_tangent_cache,
+                  sizeof(vlm_tangent_cache));
+  pointer_wrap_do(p, vlm_binormal_cache,
+                  sizeof(vlm_binormal_cache));
 }
 
 void VertexManagerBase::CalculateZSlope(struct gfx_vertex_format* format)
@@ -657,13 +658,13 @@ void VertexManagerBase::CalculateZSlope(struct gfx_vertex_format* format)
   {
     // If this vertex format has per-vertex position matrix IDs, look it up.
     if (vert_decl.posmtx.enable)
-      mtxIdx = VertexLoaderManager::position_matrix_index_cache[2 - i];
+      mtxIdx = vlm_position_matrix_index_cache[2 - i];
 
     if (vert_decl.position.components == 2)
-      VertexLoaderManager::position_cache[2 - i][2] = 0;
+      vlm_position_cache[2 - i][2] = 0;
 
     vsm_transform_to_clip_space(&vertex_shader_manager,
-                                &VertexLoaderManager::position_cache[2 - i][0], &out[i * 4],
+                                &vlm_position_cache[2 - i][0], &out[i * 4],
                                 mtxIdx);
 
     // Transform to Screenspace
@@ -700,58 +701,58 @@ void VertexManagerBase::CalculateNormals(struct gfx_vertex_format* format)
   const struct gfx_vertex_decl vert_decl = format->decl;
 
   // Only update the binormal/tangent vertex shader constants if the vertex format lacks binormals
-  // (VertexLoaderManager::binormal_cache gets updated by the vertex loader when binormals are
+  // (vlm_binormal_cache gets updated by the vertex loader when binormals are
   // present, though)
   if (vert_decl.normals[1].enable)
     return;
 
-  VertexLoaderManager::tangent_cache[3] = 0;
-  VertexLoaderManager::binormal_cache[3] = 0;
+  vlm_tangent_cache[3] = 0;
+  vlm_binormal_cache[3] = 0;
 
   auto& system = Core::System::GetInstance();
   auto& vertex_shader_manager = system.GetVertexShaderManager();
-  if (memcmp(vertex_shader_manager.constants.cached_tangent, VertexLoaderManager::tangent_cache,
-             sizeof(VertexLoaderManager::tangent_cache)))
+  if (memcmp(vertex_shader_manager.constants.cached_tangent, vlm_tangent_cache,
+             sizeof(vlm_tangent_cache)))
   {
-    memcpy(vertex_shader_manager.constants.cached_tangent, VertexLoaderManager::tangent_cache,
-           sizeof(VertexLoaderManager::tangent_cache));
+    memcpy(vertex_shader_manager.constants.cached_tangent, vlm_tangent_cache,
+           sizeof(vlm_tangent_cache));
     vertex_shader_manager.dirty = true;
   }
-  if (memcmp(vertex_shader_manager.constants.cached_binormal, VertexLoaderManager::binormal_cache,
-             sizeof(VertexLoaderManager::binormal_cache)))
+  if (memcmp(vertex_shader_manager.constants.cached_binormal, vlm_binormal_cache,
+             sizeof(vlm_binormal_cache)))
   {
-    memcpy(vertex_shader_manager.constants.cached_binormal, VertexLoaderManager::binormal_cache,
-           sizeof(VertexLoaderManager::binormal_cache));
+    memcpy(vertex_shader_manager.constants.cached_binormal, vlm_binormal_cache,
+           sizeof(vlm_binormal_cache));
     vertex_shader_manager.dirty = true;
   }
 
   if (vert_decl.normals[0].enable)
     return;
 
-  VertexLoaderManager::normal_cache[3] = 0;
-  if (memcmp(vertex_shader_manager.constants.cached_normal, VertexLoaderManager::normal_cache,
-             sizeof(VertexLoaderManager::normal_cache)))
+  vlm_normal_cache[3] = 0;
+  if (memcmp(vertex_shader_manager.constants.cached_normal, vlm_normal_cache,
+             sizeof(vlm_normal_cache)))
   {
-    memcpy(vertex_shader_manager.constants.cached_normal, VertexLoaderManager::normal_cache,
-           sizeof(VertexLoaderManager::normal_cache));
+    memcpy(vertex_shader_manager.constants.cached_normal, vlm_normal_cache,
+           sizeof(vlm_normal_cache));
     vertex_shader_manager.dirty = true;
   }
 }
 
 void VertexManagerBase::UpdatePipelineConfig()
 {
-  struct gfx_vertex_format* vertex_format = VertexLoaderManager::GetCurrentVertexFormat();
+  struct gfx_vertex_format* vertex_format = vlm_get_current_vertex_format();
   if (vertex_format != m_current_pipeline_config.vertex_format)
   {
     m_current_pipeline_config.vertex_format = vertex_format;
     m_current_uber_pipeline_config.vertex_format =
-        VertexLoaderManager::GetUberVertexFormat(vertex_format->decl);
+        vlm_get_uber_vertex_format(&vertex_format->decl);
     m_pipeline_config_changed = true;
   }
 
   struct vertex_shader_uid_data vs_uid;
   memset(&vs_uid, 0, sizeof(vs_uid));
-  vertex_shader_uid_get(&vs_uid, VertexLoaderManager::g_current_components);
+  vertex_shader_uid_get(&vs_uid, vlm_current_components);
   if (memcmp(&vs_uid, &m_current_pipeline_config.vs_uid, sizeof(vs_uid)))
   {
     m_current_pipeline_config.vs_uid = vs_uid;
@@ -1100,7 +1101,7 @@ void VertexManagerBase::RenderDrawCall(pixel_shader_manager_t& pixel_shader_mana
 
   u32 base_vertex, base_index;
   CommitBuffer(index_generator_num_verts(&m_index_generator),
-               VertexLoaderManager::GetCurrentVertexFormat()->decl.stride,
+               vlm_get_current_vertex_format()->decl.stride,
                index_generator_index_len(&m_index_generator), &base_vertex, &base_index);
 
   if (g_backend_info.api_type != API_TYPE_D3D &&
@@ -1151,6 +1152,36 @@ extern "C" void gfx_vertex_manager_invalidate_constants(void)
 void vertex_manager_flush(void)
 {
   g_vertex_manager->Flush();
+}
+
+u8* vertex_manager_prepare_for_vertices(u32 primitive, u32 count, u32 stride, bool cull_all)
+{
+  return g_vertex_manager
+      ->PrepareForAdditionalData(static_cast<Primitive>(primitive), count, stride, cull_all)
+      .GetPointer();
+}
+
+u8* vertex_manager_disable_cull_all(u32 stride)
+{
+  return g_vertex_manager->DisableCullAll(stride).GetPointer();
+}
+
+void vertex_manager_add_vertices(u32 primitive, u32 count, u32 stride)
+{
+  g_vertex_manager->AddIndices(static_cast<Primitive>(primitive), count);
+  g_vertex_manager->FlushData(count, stride);
+}
+
+bool vertex_manager_has_sendable_vertices(void)
+{
+  return g_vertex_manager->HasSendableVertices();
+}
+
+bool vertex_manager_are_all_vertices_culled(const struct gfx_vertex_decl* decl, u32 primitive,
+                                            const u8* vertices, u32 count)
+{
+  return g_vertex_manager->AreAllVerticesCulled(*decl, static_cast<Primitive>(primitive), vertices,
+                                                count);
 }
 
 void vertex_manager_on_cpu_efb_access(void)

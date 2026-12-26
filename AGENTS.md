@@ -550,6 +550,11 @@ delivery summary, not in the commit message.
   that both come to the same registers, stacks, memory, hardware registers and
   exceptions; it must print PASS. Run it for any change to `Core/DSP`, on
   x86-64, where that recompiler is.
+  `Tools/stutter/vertexloader.sh` decodes made-up vertices of made-up layouts
+  by the generated vertex loader and by the one of C functions, and checks that
+  both come to the same; it must print PASS. Run it for any change to
+  `VideoCommon`'s `VertexLoader` files, on x86-64 and on ARM64 or with qemu,
+  `CC` and `RUN` set as the script says.
   `Tools/stutter/interp.sh` runs the interpreter's instructions on made-up
   registers, and checks that a DSI leaves them as they were, the quantized
   loads and stores, the sums with their flags, and that the recompilers'

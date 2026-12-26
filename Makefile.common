@@ -483,6 +483,9 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoCommon/UberShaderVertex.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/Upscaler.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/UidTable.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoader.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoaderManager.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoaderSoft.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/VertexShaderGen.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/VideoConfig.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/XFMemory.c \
@@ -774,13 +777,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoCommon/PostProcessing.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/Present.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/ShaderCache.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoader.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoaderBase.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoaderManager.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoader_Color.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoader_Normal.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoader_Position.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoader_TextCoord.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/VertexManagerBase.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/VideoBackendBase.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/VideoConfig.cpp \
@@ -869,9 +865,8 @@ ifeq ($(ARCH_X86_64),1)
 	$(CORE_DIR)/Source/Core/Common/x64CPUDetect.c \
 	$(CORE_DIR)/Source/Core/Common/x64FPURoundMode.c \
 	$(CORE_DIR)/Source/Core/Common/x64ABI.c \
-	$(CORE_DIR)/Source/Core/Common/x64Emitter.c
-   DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoaderX64.cpp
+	$(CORE_DIR)/Source/Core/Common/x64Emitter.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoaderX64.c
 endif
 ifeq ($(HAVE_VULKAN),1)
    DOLPHIN_SOURCES_C += \
@@ -975,9 +970,8 @@ ifeq ($(ARCH_ARM64),1)
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_SystemRegisters.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/Jit_Util.c \
 	$(CORE_DIR)/Source/Core/Core/PowerPC/JitArm64/JitArm64_Tables.c \
-	$(CORE_DIR)/Source/Core/Common/ArmFPURoundMode.c
-   DOLPHIN_SOURCES_CXX += \
-	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoaderARM64.cpp
+	$(CORE_DIR)/Source/Core/Common/ArmFPURoundMode.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/VertexLoaderARM64.c
 endif
 ifeq ($(OS_SWITCH),1)
    DOLPHIN_SOURCES_C := $(filter-out %/Common/MemoryUtil.c,$(DOLPHIN_SOURCES_C)) \

@@ -23,7 +23,6 @@
 #include "VideoCommon/CommandProcessor.h"
 #include "VideoCommon/Fifo.h"
 #include "VideoCommon/FramebufferManager.h"
-#include "VideoCommon/VertexLoaderBase.h"
 #include "VideoCommon/VertexLoaderManager.h"
 #include "VideoCommon/VertexManagerBase.h"
 #include "VideoCommon/XFMemory.h"
@@ -45,29 +44,29 @@ static DOLPHIN_FORCE_INLINE void opcode_cp(u8 command, u32 value, bool preproces
   {
     if (sub_command == MATINDEX_A)
     {
-      VertexLoaderManager::g_needs_cp_xf_consistency_check = true;
+      vlm_needs_cp_xf_consistency_check = true;
       xf_state_set_tex_matrix_changed_a(&Core::System::GetInstance().GetXFState(), value);
     }
     else if (sub_command == MATINDEX_B)
     {
-      VertexLoaderManager::g_needs_cp_xf_consistency_check = true;
+      vlm_needs_cp_xf_consistency_check = true;
       xf_state_set_tex_matrix_changed_b(&Core::System::GetInstance().GetXFState(), value);
     }
     else if (sub_command == VCD_LO || sub_command == VCD_HI)
     {
-      VertexLoaderManager::g_main_vat_dirty = 0xFF;
-      VertexLoaderManager::g_bases_dirty = true;
-      VertexLoaderManager::g_needs_cp_xf_consistency_check = true;
+      vlm_main_vat_dirty = 0xFF;
+      vlm_bases_dirty = true;
+      vlm_needs_cp_xf_consistency_check = true;
     }
     else if (sub_command == CP_VAT_REG_A || sub_command == CP_VAT_REG_B ||
              sub_command == CP_VAT_REG_C)
     {
-      VertexLoaderManager::g_main_vat_dirty |= COMMON_BIT(command & CP_VAT_MASK);
-      VertexLoaderManager::g_needs_cp_xf_consistency_check = true;
+      vlm_main_vat_dirty |= COMMON_BIT(command & CP_VAT_MASK);
+      vlm_needs_cp_xf_consistency_check = true;
     }
     else if (sub_command == ARRAY_BASE)
     {
-      VertexLoaderManager::g_bases_dirty = true;
+      vlm_bases_dirty = true;
     }
     cp_state_load(&g_main_cp_state, command, value);
   }
@@ -75,12 +74,12 @@ static DOLPHIN_FORCE_INLINE void opcode_cp(u8 command, u32 value, bool preproces
   {
     if (sub_command == VCD_LO || sub_command == VCD_HI)
     {
-      VertexLoaderManager::g_preprocess_vat_dirty = 0xFF;
+      vlm_preprocess_vat_dirty = 0xFF;
     }
     else if (sub_command == CP_VAT_REG_A || sub_command == CP_VAT_REG_B ||
              sub_command == CP_VAT_REG_C)
     {
-      VertexLoaderManager::g_preprocess_vat_dirty |= COMMON_BIT(command & CP_VAT_MASK);
+      vlm_preprocess_vat_dirty |= COMMON_BIT(command & CP_VAT_MASK);
     }
     cp_state_load(&g_preprocess_cp_state, command, value);
   }
@@ -197,22 +196,23 @@ static DOLPHIN_FORCE_INLINE u32 opcode_run_body(const u8* data, u32 available, b
 
     case OPCODE_PRIMITIVE:
     {
-      const VertexLoaderBase* const loader =
-          preprocess ? VertexLoaderManager::RefreshLoader<true>(cmd.sub_command) :
-                       VertexLoaderManager::RefreshLoader<false>(cmd.sub_command);
-      const u32 vertex_size = loader->m_vertex_size;
-      const u32 vertices_size = cmd.count * vertex_size;
-      const OpcodeDecoder::Primitive primitive = (OpcodeDecoder::Primitive)cmd.primitive;
-      u32 bytes;
+      vertex_loader_t* loader = NULL;
+      u32 vertices_size;
+      if (preprocess)
+        vertices_size = cmd.count * vlm_preprocess_vertex_size(cmd.sub_command);
+      else
+      {
+        loader = vlm_refresh_loader(cmd.sub_command);
+        vertices_size =
+            cmd.count * (loader ? loader->vertex_size :
+                                  vertex_loader_get_vertex_size(
+                                      g_main_cp_state.vtx_desc,
+                                      &g_main_cp_state.vtx_attr[cmd.sub_command]));
+      }
       if (available - size < command_size + vertices_size)
         return size;
-      bytes = preprocess ?
-                  VertexLoaderManager::RunVertices<true>(cmd.sub_command, primitive, cmd.count,
-                                                         cmd.data) :
-                  VertexLoaderManager::RunVertices<false>(cmd.sub_command, primitive, cmd.count,
-                                                          cmd.data);
-      ASSERT(bytes == vertices_size);
-      (void)bytes;
+      if (!preprocess)
+        vlm_run_vertices(loader, cmd.sub_command, cmd.primitive, cmd.count, cmd.data);
       command_size += vertices_size;
       /* 4 GPU ticks per vertex, 3 CPU ticks per GPU tick */
       run->cycles += cmd.count * 4 * 3 + 6;
@@ -264,7 +264,7 @@ u8* opcode_decoder_preprocess_fifo(u8* src, u8* end)
 void opcode_decoder_start_preprocessing(void)
 {
   g_preprocess_cp_state = g_main_cp_state;
-  VertexLoaderManager::MarkAllDirty();
+  vlm_mark_all_dirty();
 }
 
 void video_fifo_ran_dry(void)

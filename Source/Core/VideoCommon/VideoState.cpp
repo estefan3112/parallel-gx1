@@ -109,6 +109,6 @@ void VideoCommon_DoState(pointer_wrap_t* p)
   {
     // Inform backend of new state from registers.
     BPReload();
-    VertexLoaderManager::MarkAllDirty();
+    vlm_mark_all_dirty();
   }
 }

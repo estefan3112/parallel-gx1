@@ -453,7 +453,7 @@ static void UnserializePipelineUid(const SerializedUidType& uid, UidType& real_u
 {
   std::memset(&real_uid, 0, sizeof(real_uid));
   real_uid.vertex_format = uid.vertex_decl.stride ?
-                               VertexLoaderManager::GetOrCreateMatchingFormat(uid.vertex_decl) :
+                               vlm_get_or_create_matching_format(&uid.vertex_decl) :
                                nullptr;
   real_uid.vs_uid = uid.vs_uid;
   real_uid.gs_uid = uid.gs_uid;
@@ -1752,7 +1752,7 @@ void ShaderCache::QueueUberShaderPipelines()
   dummy_vertex_decl.position.enable = true;
   dummy_vertex_decl.stride = sizeof(float) * 4;
   struct gfx_vertex_format* dummy_vertex_format =
-      VertexLoaderManager::GetUberVertexFormat(dummy_vertex_decl);
+      vlm_get_uber_vertex_format(&dummy_vertex_decl);
   auto QueueDummyPipeline = [&](const struct vertex_ubershader_uid_data& vs_uid,
                                 const struct geometry_shader_uid_data& gs_uid,
                                 const struct pixel_ubershader_uid_data& ps_uid,

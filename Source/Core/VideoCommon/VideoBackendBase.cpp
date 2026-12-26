@@ -510,7 +510,7 @@ bool VideoBackendBase::InitializeShared(struct gfx_device* gfx, VertexManagerBas
     fifo_init(&system.GetFifo());
     pe_init(&system.GetPixelEngine());
     BPInit();
-    VertexLoaderManager::Init();
+    vlm_init();
     vsm_init(&system.GetVertexShaderManager());
     gsm_init(&system.GetGeometryShaderManager());
     psm_init(&system.GetPixelShaderManager());
@@ -569,5 +569,5 @@ void VideoBackendBase::ShutdownShared()
   m_initialized = false;
 
   /* the loaders stay with the emulated state, for a context given back mid-game */
-  VertexLoaderManager::ClearNativeFormats();
+  vlm_clear_native_formats();
 }

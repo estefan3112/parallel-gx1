@@ -140,14 +140,14 @@ void CPUCull::Init()
   SetCullFunctions<Prim::GX_DRAW_TRIANGLE_FAN>(m_cull_table[u8(Prim::GX_DRAW_TRIANGLE_FAN)]);
 }
 
-bool CPUCull::AreAllVerticesCulled(VertexLoaderBase* loader, OpcodeDecoder::Primitive primitive,
-                                   const u8* src, u32 count)
+bool CPUCull::AreAllVerticesCulled(const struct gfx_vertex_decl& decl,
+                                   OpcodeDecoder::Primitive primitive, const u8* src, u32 count)
 {
   ASSERT_MSG(VIDEO, primitive < OpcodeDecoder::Primitive::GX_DRAW_LINES,
              "CPUCull should not be called on lines or points");
-  const u32 stride = loader->m_native_vtx_decl.stride;
-  const bool posHas3Elems = loader->m_native_vtx_decl.position.components >= 3;
-  const bool perVertexPosMtx = loader->m_native_vtx_decl.posmtx.enable;
+  const u32 stride = decl.stride;
+  const bool posHas3Elems = decl.position.components >= 3;
+  const bool perVertexPosMtx = decl.posmtx.enable;
   if (!m_transform_buffer || count > MAX_VERTICES) [[unlikely]]
     return false;
 
