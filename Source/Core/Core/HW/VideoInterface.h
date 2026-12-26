@@ -85,7 +85,7 @@ enum
   VI_DTV_STATUS = 0x6e,
   VI_FBWIDTH = 0x70,
   VI_BORDER_BLANK_END = 0x72,    /* Only used in debug video mode */
-  VI_BORDER_BLANK_START = 0x74,  /* Only used in debug video mode */
+  VI_BORDER_BLANK_START = 0x74   /* Only used in debug video mode */
   /* VI_INTERLACE                      = 0x850, // ??? MYSTERY OLD CODE */
 };
 

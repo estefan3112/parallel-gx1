@@ -1,6 +1,7 @@
 /* Copyright 2010 Dolphin Emulator Project
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+#include "VideoCommon/Present.h"
 #include "VideoCommon/ShaderCache.h"
 #include "VideoCommon/TextureCache.h"
 

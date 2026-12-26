@@ -43,7 +43,7 @@
 
 static constexpr float s_gammaLUT[4] = {1.0f, 1.7f, 2.2f, 2.2f};  // by GammaCorrection
 
-void BPInit()
+void bp_init()
 {
   memset(reinterpret_cast<u8*>(&bpmem), 0, sizeof(bpmem));
   bpmem.bpMask = 0xFFFFFF;
@@ -375,7 +375,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
           int lend = -1;
           if (xfb_copy && motion_cleared && !copy.is_depth && srcRect.left == 0 &&
               srcRect.top == 0 && yScale == 1.0f && g_fbm.motion_vectors &&
-              fbm_lend(&srcRect, depth_cleared, g_presenter->GetLentBusy(), &xfb_copy->lend_slot,
+              fbm_lend(&srcRect, depth_cleared, presenter_lent_busy(), &xfb_copy->lend_slot,
                        &xfb_copy->lend_generation))
           {
             lend = xfb_copy->lend_slot;
@@ -403,7 +403,7 @@ static void BPWritten(pixel_shader_manager_t& pixel_shader_manager, xf_state_t* 
         if (g_ActiveConfig.bImmediateXFB)
         {
           // below div two to convert from bytes to pixels - it expects width, not stride
-          g_presenter->ImmediateSwap(destAddr, destStride / 2, destStride, height);
+          presenter_immediate_swap(destAddr, destStride / 2, destStride, height);
         }
         else
         {
@@ -870,7 +870,7 @@ void LoadBPRegPreprocess(u8 reg, u32 value, int cycles_into_future)
 }
 
 // Called when loading a saved state.
-void BPReload()
+void bp_reload()
 {
   // restore anything that goes straight to the renderer.
   // let's not risk actually replaying any writes.

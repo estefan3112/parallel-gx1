@@ -68,7 +68,7 @@ bool VideoBackend::Initialize(float backbuffer_scale)
 {
   null_gfx_install();
   g_video_backend_kind = VIDEO_BACKEND_NULL;
-  UpdateActiveConfig();
+  video_config_activate();
 
   struct gfx_device* const gfx = gfx_device_new();
   struct gfx_perf_query* const perf_query = gfx_perf_query_new();
@@ -80,7 +80,7 @@ bool VideoBackend::Initialize(float backbuffer_scale)
 void VideoBackend::Shutdown()
 {
   ShutdownShared();
-  UpdateActiveConfig();
+  video_config_activate();
 }
 
 std::string VideoBackend::GetDisplayName() const

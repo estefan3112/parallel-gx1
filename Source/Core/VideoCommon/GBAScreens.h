@@ -10,13 +10,6 @@
 
 #include "Common/CommonTypes.h"
 
-#ifdef __cplusplus
-namespace VideoCommon
-{
-class PostProcessing;
-}
-#endif
-
 /* The screens of the GBAs on the controller ports, drawn over the
  * output's bottom right corner when shown.
  *
@@ -37,34 +30,32 @@ enum
 RETRO_BEGIN_DECLS
 
 /* The frontend's thread: whether the screens are shown. */
-void GBAScreensSetShown(bool shown);
+void gba_screens_set_shown(bool shown);
 
 /* A GBA's own threads. Start once its core runs, with what makes its
  * thread let go of a lent buffer: detach(context) has the GBA's thread
- * call GBAScreenDetached, and returns. Stop once the GBA's thread is
+ * call gba_screen_detached, and returns. Stop once the GBA's thread is
  * gone, before the core goes. */
-void GBAScreenStart(unsigned gba, void (*detach)(void* context), void* context);
-void GBAScreenStop(unsigned gba);
+void gba_screen_start(unsigned gba, void (*detach)(void *context), void *context);
+void gba_screen_stop(unsigned gba);
 
 /* The GBA's thread, as a frame ends: hands it over if it was rendered
  * into a lent buffer, and returns the buffer the next one goes into and
  * its stride in pixels, or NULL to render into its own. */
-u32* GBAScreenFrameEnd(unsigned gba, u32 width, u32 height, size_t* stride);
+u32 *gba_screen_frame_end(unsigned gba, u32 width, u32 height, size_t *stride);
 /* The GBA's thread: the lent buffer it renders into now, or NULL. */
-u32* GBAScreenBuffer(unsigned gba, size_t* stride);
+u32 *gba_screen_buffer(unsigned gba, size_t *stride);
 /* The GBA's thread, told to let go: renders into its own buffer now. */
-void GBAScreenDetached(unsigned gba);
+void gba_screen_detached(unsigned gba);
 
-RETRO_END_DECLS
-
-#ifdef __cplusplus
 /* The GPU thread, before the output's picture is drawn: takes the frames
  * the GBAs finished; true if any screen is drawn over the picture. */
-bool GBAScreensUpdate();
+bool gba_screens_update(void);
 /* The GPU thread, with the output bound: draws them. */
-void GBAScreensDraw(VideoCommon::PostProcessing* post_processor, int width, int height);
+void gba_screens_draw(int width, int height);
 /* Before the video backend goes: takes the buffers back. */
-void GBAScreensRevoke();
-#endif
+void gba_screens_revoke(void);
+
+RETRO_END_DECLS
 
 #endif

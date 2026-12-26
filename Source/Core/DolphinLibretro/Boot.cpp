@@ -626,7 +626,7 @@ bool retro_load_game(const struct retro_game_info* game)
 
     config_set_int(CONFIG_LAYER_BASE, &MAIN_EXI_DEVICE[EXI_SLOT_SP1], static_cast<int>(device));
   }
-  GBAScreensSetShown(Libretro::GetOption<bool>(sysconf_gc::GBA_SCREENS, /*def=*/true));
+  gba_screens_set_shown(Libretro::GetOption<bool>(sysconf_gc::GBA_SCREENS, /*def=*/true));
 
   // SYSCONF.IPL
   config_set_bool(CONFIG_LAYER_BASE, &SYSCONF_WIDESCREEN,

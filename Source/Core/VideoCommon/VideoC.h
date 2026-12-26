@@ -53,11 +53,8 @@ bool graphics_mods_before_efb(u32 width, u32 height, TextureFormat format, u32 *
 bool graphics_mods_skip_draw(const char *const *textures, u32 num_textures);
 /* A texture of a name is loaded */
 void graphics_mods_on_texture_load(const char *name);
-
-/* The frames the game showed */
-int presenter_frame_count(void);
-/* How many times the native EFB's size fits the picture's */
-u32 presenter_auto_integral_scale(void);
+/* The running game's mods, on being turned on */
+void graphics_mods_load(void);
 
 RETRO_END_DECLS
 

@@ -40,13 +40,13 @@
 #endif
 
 /* The temporal upscaler's: what the texture handed on next was drawn
- * with, given by the GPU thread just before (FrameOutputLendNext) */
+ * with, given by the GPU thread just before (gfx_output_lend_next) */
 static const struct gfx_texture* s_lend_depth;
 static const struct gfx_texture* s_lend_motion_vectors;
 static int s_lend = -1;
 
-void FrameOutputLendNext(const struct gfx_texture* depth, const struct gfx_texture* motion_vectors,
-                         int lend)
+void gfx_output_lend_next(const struct gfx_texture* depth, const struct gfx_texture* motion_vectors,
+                          int lend)
 {
   s_lend_depth = depth;
   s_lend_motion_vectors = motion_vectors;

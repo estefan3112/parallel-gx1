@@ -1,9 +1,10 @@
 /* Copyright 2008 Dolphin Emulator Project
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#include "VideoCommon/VideoConfigC.h"
+#include "VideoCommon/VideoConfig.h"
 
 #include <retro_atomic.h>
+#include <retro_miscellaneous.h>
 
 #include "Common/CPUDetect.h"
 #include "Common/Config/Config.h"
@@ -11,7 +12,17 @@
 #include "Core/CPUThreadConfigCallback.h"
 #include "Core/Config/GraphicsSettings.h"
 #include "Core/SystemC.h"
+#include "VideoCommon/BPFunctions.h"
 #include "VideoCommon/DriverDetails.h"
+#include "VideoCommon/FramebufferManager.h"
+#include "VideoCommon/Gfx.h"
+#include "VideoCommon/PixelShaderManager.h"
+#include "VideoCommon/ShaderCache.h"
+#include "VideoCommon/ShaderGenCommon.h"
+#include "VideoCommon/TextureCache.h"
+#include "VideoCommon/VertexManager.h"
+#include "VideoCommon/VideoC.h"
+#include "VideoCommon/VideoEvents.h"
 
 /* The scale of what is drawn wide and high counts for the first frame */
 video_config_t g_Config = {1.0f, 1.0f, 1, 1, TRI_STATE_AUTO, TRI_STATE_AUTO, true};
@@ -21,6 +32,7 @@ backend_info_t g_backend_info = {API_TYPE_NOTHING, 16384, true};
 static size_t s_callback_id = COMMON_CONFIG_NO_CALLBACK;
 /* The settings changed while the game runs: the video side takes them after its next frame. */
 static retro_atomic_int_t s_refresh_wanted;
+static event_hook_t s_after_frame_hook;
 
 static void video_config_changed(void *user)
 {
@@ -36,21 +48,13 @@ static void video_config_changed(void *user)
    video_config_verify_validity(&g_Config);
 }
 
-void video_config_take_changes(void)
+static void take_changes(void)
 {
    if (!retro_atomic_load_acquire_int(&s_refresh_wanted)
          || !retro_atomic_exchange_int(&s_refresh_wanted, 0))
       return;
    video_config_refresh(&g_Config);
    video_config_verify_validity(&g_Config);
-}
-
-void video_config_forget_changes(void)
-{
-   if (s_callback_id == COMMON_CONFIG_NO_CALLBACK)
-      return;
-   cpu_config_remove_callback(s_callback_id);
-   s_callback_id = COMMON_CONFIG_NO_CALLBACK;
 }
 
 void video_config_refresh(video_config_t *config)
@@ -230,4 +234,109 @@ uint32_t video_config_shader_precompiler_threads(const video_config_t *config)
 bool video_config_active_side_by_side(void)
 {
    return g_ActiveConfig.stereo_mode == STEREO_MODE_SIDE_BY_SIDE;
+}
+
+void video_config_activate(void)
+{
+   g_ActiveConfig = g_Config;
+}
+
+static u32 changed_bit(bool changed, u32 bit)
+{
+   return changed ? bit : 0;
+}
+
+/* The settings that matter to what was made with those before (CONFIG_CHANGE_BIT_*) */
+static u32 changed_bits_since(const video_config_t *old, u32 old_host_bits, u32 host_bits)
+{
+   const video_config_t *const now = &g_ActiveConfig;
+   return changed_bit(old_host_bits != host_bits, CONFIG_CHANGE_BIT_HOST_CONFIG)
+         | changed_bit(old->stereo_mode != now->stereo_mode, CONFIG_CHANGE_BIT_STEREO_MODE)
+         | changed_bit(old->iMultisamples != now->iMultisamples, CONFIG_CHANGE_BIT_MULTISAMPLES)
+         | changed_bit(old->iMaxAnisotropy != now->iMaxAnisotropy, CONFIG_CHANGE_BIT_ANISOTROPY)
+         | changed_bit(old->texture_filtering_mode != now->texture_filtering_mode,
+               CONFIG_CHANGE_BIT_FORCE_TEXTURE_FILTERING)
+         | changed_bit(old->bBBoxEnable != now->bBBoxEnable, CONFIG_CHANGE_BIT_BBOX)
+         /* with motion vectors the EFB has another target: made again before its pipelines are */
+         | changed_bit(old->iEFBScale != now->iEFBScale
+                     || old->bMotionVectors != now->bMotionVectors,
+               CONFIG_CHANGE_BIT_TARGET_SIZE)
+         | changed_bit(old->aspect_mode != now->aspect_mode
+                     || old->suggested_aspect_mode != now->suggested_aspect_mode
+                     || old->bWidescreenHack != now->bWidescreenHack,
+               CONFIG_CHANGE_BIT_ASPECT_RATIO)
+         | changed_bit(old->bHDR != now->bHDR, CONFIG_CHANGE_BIT_HDR);
+}
+
+/* After every frame */
+static void check_changes(void *user, void *data)
+{
+   ShaderHostConfig old_host_config, host_config;
+   video_config_t old;
+   float old_scale;
+   u32 changed_bits;
+
+   (void)user;
+   (void)data;
+
+   take_changes();
+   old_host_config = shader_host_config_current();
+   old = g_ActiveConfig;
+   video_config_activate();
+   vertex_manager_on_config_change();
+
+   if (g_ActiveConfig.bGraphicMods && !old.bGraphicMods)
+      graphics_mods_load();
+   texture_cache_on_config_changed(&g_ActiveConfig);
+   /* the backend need not know */
+   if (old.iEFBAccessTileSize != g_ActiveConfig.iEFBAccessTileSize)
+      fbm_set_tile_size(MAX(g_ActiveConfig.iEFBAccessTileSize, 0));
+
+   host_config = shader_host_config_current();
+   changed_bits = changed_bits_since(&old, old_host_config.bits, host_config.bits);
+   if (changed_bits == 0)
+      return;
+   old_scale = g_fbm.scale;
+
+   /* What the compiler workers have in hand is made with the shaders and framebuffers it was
+    * queued for: done before either changes under it */
+   if (changed_bits & (CONFIG_CHANGE_BIT_HOST_CONFIG | CONFIG_CHANGE_BIT_MULTISAMPLES))
+      shader_cache_wait();
+
+   if (changed_bits
+         & (CONFIG_CHANGE_BIT_MULTISAMPLES | CONFIG_CHANGE_BIT_STEREO_MODE
+               | CONFIG_CHANGE_BIT_TARGET_SIZE | CONFIG_CHANGE_BIT_HDR))
+      fbm_recreate(g_ActiveConfig.iEFBScale);
+   if (old_scale != g_fbm.scale)
+      psm_redo(core_system_pixel_shader_manager(core_system_instance()));
+
+   if (changed_bits & (CONFIG_CHANGE_BIT_HOST_CONFIG | CONFIG_CHANGE_BIT_MULTISAMPLES))
+   {
+      core_display_message("Video config changed, reloading shaders.");
+      gfx_wait_for_gpu_idle();
+      vertex_manager_invalidate_pipeline();
+      shader_cache_set_host_config(&host_config);
+      shader_cache_reload();
+      fbm_recompile_shaders();
+   }
+
+   /* they scale with the EFB */
+   if (changed_bits & CONFIG_CHANGE_BIT_TARGET_SIZE)
+      bp_set_scissor_and_viewport();
+
+   hookable_event_trigger(&video_events_get()->config_changed_event, &changed_bits);
+}
+
+void video_config_init(void)
+{
+   event_hook_register(
+         &s_after_frame_hook, &video_events_get()->after_frame_event, check_changes, NULL);
+}
+
+void video_config_shutdown(void)
+{
+   event_hook_remove(&s_after_frame_hook);
+   if (s_callback_id != COMMON_CONFIG_NO_CALLBACK)
+      cpu_config_remove_callback(s_callback_id);
+   s_callback_id = COMMON_CONFIG_NO_CALLBACK;
 }

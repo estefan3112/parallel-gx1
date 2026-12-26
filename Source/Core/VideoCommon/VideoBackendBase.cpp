@@ -110,15 +110,14 @@ struct BoundingBoxRead
 static void ViSwapOnGPU(void* data)
 {
   const ViSwapEvent* const swap = static_cast<const ViSwapEvent*>(data);
-  g_presenter->ViSwap(swap->xfb_addr, swap->fb_width, swap->fb_stride, swap->fb_height,
-                      swap->ticks);
+  presenter_vi_swap(swap->xfb_addr, swap->fb_width, swap->fb_stride, swap->fb_height, swap->ticks);
 }
 
 static void SetNextSwapOnGPU(void* data)
 {
   u64 ticks;
   std::memcpy(&ticks, data, sizeof(ticks));
-  g_presenter->SetNextSwapEstimatedTicks(ticks);
+  presenter_set_next_swap_ticks(ticks);
 }
 
 static void FlushPerfQueryOnGPU(void*)
@@ -134,13 +133,13 @@ static void ReadBoundingBoxOnGPU(void* data)
 
 static void DoStateOnGPU(void* data)
 {
-  VideoCommon_DoState((pointer_wrap_t*)data);
+  video_state_do((pointer_wrap_t*)data);
 }
 
 void VideoBackendBase::Video_OutputXFB(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height,
                                        u64 ticks)
 {
-  if (!m_initialized || !g_presenter)
+  if (!m_initialized || !presenter_active())
     return;
 
   auto& system = Core::System::GetInstance();
@@ -449,7 +448,7 @@ void VideoBackendBase::DoState(pointer_wrap_t* p)
   auto& system = Core::System::GetInstance();
   if (!system.IsDualCoreMode())
   {
-    VideoCommon_DoState(p);
+    video_state_do(p);
     return;
   }
 
@@ -484,13 +483,12 @@ bool VideoBackendBase::InitializeShared(struct gfx_device* gfx, struct gfx_perf_
 
   const bool has_texture_cache = texture_cache_init();
 
-  g_presenter = new VideoCommon::Presenter();
   delete g_graphics_mod_manager;
   g_graphics_mod_manager = new GraphicsModManager();
   widescreen_init();
 
   if (!vertex_manager_init() || !shader_cache_init() ||
-      !g_gfx_ops->perf_query_initialize(g_perf_query) || !g_presenter->Initialize() ||
+      !g_gfx_ops->perf_query_initialize(g_perf_query) || !presenter_init() ||
       !fbm_init(g_ActiveConfig.iEFBScale) || !has_texture_cache ||
       (g_backend_info.bSupportsBBox && !bounding_box_initialize(g_bounding_box)) ||
       !g_graphics_mod_manager->Initialize())
@@ -507,7 +505,7 @@ bool VideoBackendBase::InitializeShared(struct gfx_device* gfx, struct gfx_perf_
     cp_init(&system.GetCommandProcessor());
     fifo_init(&system.GetFifo());
     pe_init(&system.GetPixelEngine());
-    BPInit();
+    bp_init();
     vlm_init();
     vsm_init(&system.GetVertexShaderManager());
     gsm_init(&system.GetGeometryShaderManager());
@@ -517,7 +515,7 @@ bool VideoBackendBase::InitializeShared(struct gfx_device* gfx, struct gfx_perf_
   }
 
   video_config_verify_validity(&g_Config);
-  UpdateActiveConfig();
+  video_config_activate();
 
   if (g_Config.bDumpTextures)
   {
@@ -537,9 +535,8 @@ void VideoBackendBase::ShutdownShared()
 {
   hires_textures_free();
   /* the GBAs render into the GPU's memory: given back before it goes */
-  GBAScreensRevoke();
-  delete g_presenter;
-  g_presenter = nullptr;
+  gba_screens_revoke();
+  presenter_free();
 
   shader_cache_shutdown();
   texture_cache_shutdown();

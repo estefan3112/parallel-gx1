@@ -429,9 +429,14 @@ DOLPHIN_SOURCES_C += \
 	$(CORE_DIR)/Source/Core/VideoCommon/DriverDetails.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/BoundingBox.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPFunctions.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/EFBInterface.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/GBAScreens.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/GeometryShaderManager.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/PixelShaderManager.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/PostProcessing.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/Present.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/VertexShaderManager.c \
+	$(CORE_DIR)/Source/Core/VideoCommon/VideoState.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/XFStateManager.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/CustomTexture.c \
 	$(CORE_DIR)/Source/Core/VideoCommon/FramebufferManager.c \
@@ -764,7 +769,6 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/DiscIO/WIABlob.cpp \
 	$(CORE_DIR)/Source/Core/DiscIO/WiiEncryptionCache.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/BPStructs.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/EFBInterface.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Config/GraphicsMod.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Config/GraphicsModGroup.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Config/GraphicsTarget.cpp \
@@ -776,12 +780,7 @@ DOLPHIN_SOURCES_CXX += \
 	$(CORE_DIR)/Source/Core/VideoCommon/GraphicsModSystem/Runtime/GraphicsModManager.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/OpcodeDecoding.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/PixelEngine.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/GBAScreens.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/PostProcessing.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/Present.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/VideoBackendBase.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/VideoConfig.cpp \
-	$(CORE_DIR)/Source/Core/VideoCommon/VideoState.cpp \
 	$(CORE_DIR)/Source/Core/VideoCommon/XFStructs.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/OGL/OGLMain.cpp \
 	$(CORE_DIR)/Source/Core/VideoBackends/Null/NullBackend.cpp \

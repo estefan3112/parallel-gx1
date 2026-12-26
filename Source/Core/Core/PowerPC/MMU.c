@@ -604,8 +604,8 @@ static u32 efb_read(u32 address)
       return 0;
    }
    if (address & 0x00400000)
-      return EFBPeekDepth(EFB_X(address), EFB_Y(address));
-   return EFBPeekColor(EFB_X(address), EFB_Y(address));
+      return efb_peek_depth(EFB_X(address), EFB_Y(address));
+   return efb_peek_color(EFB_X(address), EFB_Y(address));
 }
 
 static void efb_write(u32 data, u32 address)
@@ -618,9 +618,9 @@ static void efb_write(u32 data, u32 address)
             "Unimplemented Z+Color EFB write. %08x @ 0x%08x", (unsigned)data, (unsigned)address);
    }
    else if (address & 0x00400000)
-      EFBPokeDepth(EFB_X(address), EFB_Y(address), data);
+      efb_poke_depth(EFB_X(address), EFB_Y(address), data);
    else
-      EFBPokeColor(EFB_X(address), EFB_Y(address), data);
+      efb_poke_color(EFB_X(address), EFB_Y(address), data);
 }
 
 static void break_on_panic(mmu_t *mmu)

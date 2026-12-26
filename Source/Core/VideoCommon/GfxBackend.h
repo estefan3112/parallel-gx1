@@ -447,6 +447,12 @@ struct gfx_framebuffer *gfx_output_acquire(void *output);
 void gfx_output_present(void *output);
 bool gfx_output_present_texture(void *output, const struct gfx_texture *texture,
       uint32_t width, uint32_t height);
+/* The depth and motion vectors drawn with the texture gfx_output_present_texture hands on next,
+ * lent from place lend of the EFB's ring (FramebufferManager, Upscaler.h) and kept as they are as
+ * long as the texture is: handed over beside it to the temporal upscaler. Given just before it;
+ * without, the picture has none. */
+void gfx_output_lend_next(const struct gfx_texture *depth,
+      const struct gfx_texture *motion_vectors, int lend);
 bool gfx_output_is_texture_held(void *output, const struct gfx_texture *texture);
 void gfx_output_delete(void *output);
 /* get_surface_info of a device drawing into output, NULL for none */

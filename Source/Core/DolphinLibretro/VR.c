@@ -16,7 +16,7 @@
 #include "DolphinLibretro/Common/GlobalsC.h"
 #include "DolphinLibretro/Common/OptionsC.h"
 #include "DolphinLibretro/Input.h"
-#include "VideoCommon/PresentC.h"
+#include "VideoCommon/Present.h"
 #include "VideoCommon/VRCamera.h"
 #include "VideoCommon/VideoConfigC.h"
 
@@ -321,7 +321,7 @@ void libretro_vr_update(float eye_aspect_ratio)
       vr_set_stereo_mode(frontend_flat ? STEREO_MODE_OFF : STEREO_MODE_SIDE_BY_SIDE);
    }
 
-   video_present_backbuffer_size(&width, &height);
+   presenter_backbuffer_size(&width, &height);
 
    if (!(status & RETRO_VIDEO_VIEWS_STATUS_PRESENTS) || width < 2 || height == 0)
    {

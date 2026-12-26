@@ -78,7 +78,7 @@ bool VideoBackend::Initialize(float backbuffer_scale)
 
   struct gfx_device* const gfx = gfx_device_new();
   ogl_gfx_install(gfx, &main_gl_context, backbuffer_scale);
-  UpdateActiveConfig();
+  video_config_activate();
   ogl_gfx_create_caches();
 
   return InitializeShared(gfx, gfx_perf_query_new(), bounding_box_new());

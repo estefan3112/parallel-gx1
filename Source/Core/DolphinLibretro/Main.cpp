@@ -108,10 +108,10 @@ static float FrameAspect()
 {
   const auto aspect_mode = static_cast<aspect_mode_t>(
       Options::GetCached<int>(Options::gfx_settings::ASPECT_RATIO, ASPECT_MODE_STRETCH));
-  if (aspect_mode == ASPECT_MODE_STRETCH || libretro_vr_enabled() || !g_presenter ||
+  if (aspect_mode == ASPECT_MODE_STRETCH || libretro_vr_enabled() || !presenter_active() ||
       !widescreen_active())
     return widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
-  const float aspect = g_presenter->CalculateDrawAspectRatio(aspect_mode, false);
+  const float aspect = presenter_draw_aspect_ratio(aspect_mode, false);
   return aspect > 0.0f ? aspect : (widescreen ? 16.0f / 9.0f : 4.0f / 3.0f);
 }
 
@@ -375,8 +375,8 @@ void retro_run(void)
 
   if (Libretro::Options::IsUpdated(Libretro::Options::sysconf_gc::GBA_SCREENS))
   {
-    GBAScreensSetShown(Libretro::Options::GetCached<bool>(
-      Libretro::Options::sysconf_gc::GBA_SCREENS, true));
+    gba_screens_set_shown(
+        Libretro::Options::GetCached<bool>(Libretro::Options::sysconf_gc::GBA_SCREENS, true));
   }
 
   if (Libretro::Options::IsUpdated(Libretro::Options::gfx_settings::WIDESCREEN_HACK))
@@ -754,23 +754,23 @@ void retro_run(void)
     else
     {
       Libretro::Video::D3D11Lock();
-      VideoCommon::g_frontend_takes_frames = true;
+      g_frontend_takes_frames = true;
       fifo_arm_gpu_loop(&system.GetFifo());
       Core::RunField(system);
       while (fifo_run_gpu_loop(&system.GetFifo(), Libretro::Video::FIELD_WEDGE_US) ==
              FIFO_GPU_LOOP_INTERRUPTED)
       {
       }
-      VideoCommon::g_frontend_takes_frames = false;
+      g_frontend_takes_frames = false;
       Libretro::Video::D3D11Unlock();
     }
   }
   else
   {
     Libretro::Video::D3D11Lock();
-    VideoCommon::g_frontend_takes_frames = true;
+    g_frontend_takes_frames = true;
     cpu_run_single_frame(&system.GetCPU());
-    VideoCommon::g_frontend_takes_frames = false;
+    g_frontend_takes_frames = false;
     Libretro::Video::D3D11Unlock();
   }
 

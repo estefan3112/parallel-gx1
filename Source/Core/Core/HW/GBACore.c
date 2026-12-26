@@ -256,7 +256,7 @@ static void set_video_buffer(gba_core_t *core)
       return;
    }
 
-   lent = core->on_screen ? GBAScreenBuffer((unsigned)core->number, &stride) : NULL;
+   lent = core->on_screen ? gba_screen_buffer((unsigned)core->number, &stride) : NULL;
    mgba->currentVideoSize(mgba, &width, &height);
    pixels = width * height;
    if (pixels > GBA_CORE_MAX_PIXELS)
@@ -292,7 +292,7 @@ static void video_frame_ended(void *context)
    u32 *next;
 
    core->core->currentVideoSize(core->core, &width, &height);
-   next = GBAScreenFrameEnd((unsigned)core->number, width, height, &stride);
+   next = gba_screen_frame_end((unsigned)core->number, width, height, &stride);
    if (next)
    {
       core->core->setVideoBuffer(core->core, (mColor*)next, stride);
@@ -384,7 +384,7 @@ static void run_event(void *user, void *item)
    if (event->type == GBA_EVENT_DETACH_SCREEN)
    {
       leave_screen(core);
-      GBAScreenDetached((unsigned)core->number);
+      gba_screen_detached((unsigned)core->number);
       return;
    }
 
@@ -612,7 +612,7 @@ bool gba_core_start(gba_core_t *core, u64 ticks)
       return false;
    }
    if (core->number < GBA_SCREENS)
-      GBAScreenStart((unsigned)core->number, detach_screen, core);
+      gba_screen_start((unsigned)core->number, detach_screen, core);
    return true;
 }
 
@@ -621,7 +621,7 @@ void gba_core_stop(gba_core_t *core)
    work_queue_shutdown(&core->queue);
    /* The thread is gone, so nothing renders into a lent buffer now */
    if (core->number < GBA_SCREENS)
-      GBAScreenStop((unsigned)core->number);
+      gba_screen_stop((unsigned)core->number);
    /* A detach that the thread was gone for */
    work_queue_cancel(&core->queue);
    core->on_screen = false;

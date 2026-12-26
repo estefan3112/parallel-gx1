@@ -53,13 +53,5 @@ public:
   u32 GetFormat() const { return GFX_TEXFMT_RGBA8; }
 };
 
-/* The depth and motion vectors drawn with the texture PresentTexture hands
- * on next, lent from place lend of the EFB's ring (FramebufferManager,
- * Upscaler.h) and kept as they are as long as the texture is: handed over
- * beside it to the temporal upscaler. Given just before PresentTexture;
- * without, the picture has none. */
-void FrameOutputLendNext(const struct gfx_texture* depth, const struct gfx_texture* motion_vectors,
-                         int lend);
-
 /* Deletes a frame output as the backend's own class; NULL is let be. */
 void FrameOutputDelete(FrameOutput* frame_output);

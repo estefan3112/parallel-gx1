@@ -13,6 +13,7 @@
 #include "Core/Config/GraphicsSettings.h"
 
 #include "VideoBackends/Software/CopyRegion.h"
+#include "VideoBackends/Software/SWGfx.h"
 #include "VideoCommon/BPMemory.h"
 #include "VideoCommon/Gfx.h"
 #include "VideoCommon/LookUpTables.h"
@@ -738,16 +739,16 @@ void IncPerfCounterQuadCount(u32 type)
   ++perf_values[type];
 }
 
-u32 PeekColor(u16 x, u16 y)
+}  // namespace EfbInterface
+
+u32 sw_peek_color(u16 x, u16 y)
 {
-  const u32 color = GetColor(x, y);
+  const u32 color = EfbInterface::GetColor(x, y);
   // rgba to argb
   return (color >> 8) | (color & 0xff) << 24;
 }
 
-u32 PeekDepth(u16 x, u16 y)
+u32 sw_peek_depth(u16 x, u16 y)
 {
-  return GetDepth(x, y);
+  return EfbInterface::GetDepth(x, y);
 }
-
-}  // namespace EfbInterface

@@ -564,3 +564,8 @@ void graphics_mods_on_texture_load(const char* name)
   for (u32 i = 0; i < list.count; i++)
     list.actions[i]->OnTextureLoad(&load);
 }
+
+void graphics_mods_load(void)
+{
+  g_graphics_mod_manager->LoadGameMods();
+}

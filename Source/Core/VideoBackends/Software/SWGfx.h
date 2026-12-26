@@ -27,6 +27,9 @@ struct gfx_data_reader sw_prepare_for_additional_data(struct gfx_vertex_manager 
       uint32_t primitive, uint32_t count, uint32_t stride, bool cullall);
 void sw_scissor_changed(void);
 void sw_clear_efb(void);
+/* The EFB as the CPU peeks it: color as ARGB, and depth */
+uint32_t sw_peek_color(uint16_t x, uint16_t y);
+uint32_t sw_peek_depth(uint16_t x, uint16_t y);
 void sw_reset_queries(void);
 uint32_t sw_query_result(uint32_t type);
 void sw_video_refresh(const void *data, unsigned width, unsigned height, size_t pitch);

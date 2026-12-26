@@ -333,10 +333,6 @@ extern video_config_t g_ActiveConfig;
 void video_config_refresh(video_config_t *config);
 /* What the backend cannot do is off after this */
 void video_config_verify_validity(video_config_t *config);
-/* A change that waits for the end of a frame is taken into g_Config: once a frame */
-void video_config_take_changes(void);
-/* Changes are no longer taken */
-void video_config_forget_changes(void);
 
 bool video_config_using_uber_shaders(const video_config_t *config);
 /* Compiler threads while the game runs, and before it starts */

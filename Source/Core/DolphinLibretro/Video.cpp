@@ -429,7 +429,7 @@ static bool ContextResetDeko3D()
     ERROR_LOG(VIDEO, "Failed to get the deko3d rendering interface!");
     return false;
   }
-  UpdateActiveConfig();
+  video_config_activate();
 
   gfx_links_fill(&links.common);
   links.video_refresh = video_cb;
@@ -464,7 +464,7 @@ static void ContextResetD3D11(retro_hw_render_interface_d3d11* d3d, int efbScale
 
   dx11_fill_backend_info();
   video_config_verify_validity(&g_Config);
-  UpdateActiveConfig();
+  video_config_activate();
 
   DX11Output* const output = new DX11Output(
     s_d3d11_v2, GetAdjustedBaseWidth() * efbScale, GetAdjustedBaseHeight() * efbScale);
@@ -606,7 +606,7 @@ void ContextReset(void)
     }
 
     /* before the root signatures, which the bounding box and per-pixel lighting shape */
-    UpdateActiveConfig();
+    video_config_activate();
 
     if (!dx12_context_create_resources())
     {
@@ -669,7 +669,7 @@ bool Video_InitializeBackend()
     vulkan_fill_backend_info_features(&g_vulkan.info);
     vulkan_fill_backend_info_multisample_modes(g_vulkan.physical_device, &g_vulkan.info);
     vulkan_fill_backend_info_draw_state(&g_backend_info);
-    UpdateActiveConfig();
+    video_config_activate();
 
     // Remaining classes are also dependent on object cache.
     if (!vulkan_objects_create())
@@ -705,7 +705,7 @@ bool Video_InitializeBackend()
 
     struct gfx_device* const gfx = gfx_device_new();
     vulkan_gfx_install(gfx, output, efbScale);
-    UpdateActiveConfig();
+    video_config_activate();
     return g_video_backend->InitializeShared(gfx, gfx_perf_query_new(), bounding_box_new());
   }
 #endif
@@ -1027,7 +1027,7 @@ void GpuThreadEnsure()
   retro_atomic_store_release_int(&s_gpu_park, 0);
   retro_atomic_store_release_int(&s_gpu_parked, 0);
   s_gpu_fields_seen = retro_atomic_load_acquire_int(&s_gpu_fields);
-  VideoCommon::g_frontend_takes_frames = true;
+  g_frontend_takes_frames = true;
   s_gpu_thread = sthread_create(GpuThreadMain, nullptr);
 }
 
@@ -1040,7 +1040,7 @@ void GpuThreadStop()
   fifo_interrupt_gpu_loop(&Core::System::GetInstance().GetFifo());
   sthread_join(s_gpu_thread);
   s_gpu_thread = nullptr;
-  VideoCommon::g_frontend_takes_frames = false;
+  g_frontend_takes_frames = false;
 }
 
 /* The field has ended, the thread is going, or there is audio the caller asked to be woken for */
@@ -1113,14 +1113,14 @@ void GpuThreadPark()
   }
   /* a field swapped while the frontend's thread has the video state,
    * a savestate's say, is not presented */
-  VideoCommon::g_frontend_takes_frames = false;
+  g_frontend_takes_frames = false;
 }
 
 void GpuThreadUnpark()
 {
   if (!s_gpu_thread)
     return;
-  VideoCommon::g_frontend_takes_frames = true;
+  g_frontend_takes_frames = true;
   retro_atomic_store_release_int(&s_gpu_park, 0);
   retro_eventcount_notify(&s_gpu_to_gpu);
 }

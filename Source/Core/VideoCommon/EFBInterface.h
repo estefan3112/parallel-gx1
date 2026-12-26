@@ -7,17 +7,16 @@
 #include <retro_common_api.h>
 
 #include "Common/CommonTypes.h"
-#include "VideoCommon/GXEnums.h"
 
 RETRO_BEGIN_DECLS
 
-/* CPU access to the EFB, for the backend in use (g_video_backend_kind):
- * the hardware backends go through the framebuffer manager, the software
- * renderer reads its own EFB and the null renderer reads zero. */
-u32 EFBPeekColor(u16 x, u16 y);
-u32 EFBPeekDepth(u16 x, u16 y);
-void EFBPokeColor(u16 x, u16 y, u32 color);
-void EFBPokeDepth(u16 x, u16 y, u32 depth);
+/* The CPU's access to the EFB, in the backend in use (g_video_backend_kind): the hardware ones go
+ * through the framebuffer manager, the software renderer has its own EFB, which is only read, and
+ * the null renderer reads as zero. */
+u32 efb_peek_color(u16 x, u16 y);
+u32 efb_peek_depth(u16 x, u16 y);
+void efb_poke_color(u16 x, u16 y, u32 color);
+void efb_poke_depth(u16 x, u16 y, u32 depth);
 
 RETRO_END_DECLS
 
